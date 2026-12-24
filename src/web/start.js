@@ -642,6 +642,10 @@ function joinedDraw(dw,svg,B,F,W,narrow){const k=ui.step,again=k==='restart',joi
 /* grouped as Team and This computer group it */const key4=k=>{const t=String(k||'').toUpperCase(),n=t.length,g=[4,5,3].find(q=>n%q===0)||4;return t.replace(new RegExp(`(.{${g}})(?=.)`,'g'),'$1 ')};
 const wordsBlock=(K,who)=>[h('ol',{cls:'words n9 mono','aria-label':'The twelve words'},K.words.map(w=>h('li',{},w))),h('div',{cls:'keys9'},h('div',{},h('span',{},'Yours'),h('span',{},K.mine.map(m=>h('span',{cls:'kl'},m.machine+' ',h('code',{cls:'mono'},key4(m.key)))))),h('div',{},h('span',{},`${who}\u2019s`),h('span',{},K.theirs.map(m=>h('span',{cls:'kl'},m.machine+' ',h('code',{cls:'mono'},key4(m.key)),m.compared===false&&K.theirs.some(x=>x.compared)?h('b',{},' new since you compared'):null)))))];
 D.wordsBlock=wordsBlock;
+/* the joined screen reads this computer's agents again when the person comes back to it, and every ten seconds while one is
+   found and not connected: connected meanwhile from a terminal (huddle setup), it no longer offers to connect it */
+let agentsAt=-1e9;const agentsAgain=async()=>{if(ui.step!=='joined'||document.hidden||Math.abs(performance.now()-agentsAt)<4000||!ui.agents)return;agentsAt=performance.now();try{const c=await API.computer(),was=JSON.stringify(ui.agents.map(a=>[a.id,a.state]));if(ui.step!=='joined')return;readAgents(c);if(JSON.stringify(ui.agents.map(a=>[a.id,a.state]))!==was)C.redraw()}catch(e){}};
+addEventListener('focus',agentsAgain);document.addEventListener('visibilitychange',agentsAgain);setInterval(()=>{if(ui.agents?.some(a=>a.state==='found'))agentsAgain()},10000);
 S.joinedAgentsLoad=async()=>{try{readAgents(await API.computer())}catch(e){}if(!ui.files&&ui.agents?.some(a=>a.state==='found')){ui.filesAsked=true;try{ui.files=await API.agentFiles()}catch(e){ui.files={}}}};
 /* what the window will change, as the prototype says it: the files of each agent it connects */
 const connectsSaid=found=>{const fs=found.map(a=>[a.name,files(a)]);if(!fs.length)return'It connects the agents found on this computer.';

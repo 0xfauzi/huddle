@@ -546,7 +546,7 @@ def part_live():
         P.click("alice", "a folder")
         P.fill("alice", "Another folder, as its full path", code)
         P.click("alice", "Check it")
-        P.click("alice", f"Start in {code}")  # it starts (Huddle\'s window first)
+        P.click("alice", "Start in ~/code/api")  # it starts (Huddle\'s window first)
         w = P.confirm("alice")
         P.check("a new session goes through Huddle's window, which names the folder", "code/api" in w, w)
         P.see("alice", "Type this code", not_=True, ms=30000)
@@ -601,8 +601,10 @@ def part_live():
         P.see("alice", "Also list the tests", ms=30000)
         P.check("alice's page shows bob's suggestion", True)
         P.click("alice", "Send bob\u2019s suggestion to Claude", within="Also list the tests", ms=15000)
-        # the stand-in echoes the turn as Claude got it: from bob, sent on by alice
-        P.see("bob", 'fake reply to: <huddle-turn from="bob"', ms=30000)
+        # the stand-in echoes the start of the turn as Claude got it (bob's words in Huddle's frame); the page shows
+        # what Claude said without that frame (page_live part end): a second answer on bob's page
+        if not until(lambda: P.text("bob").count("fake reply to:") >= 2, 30):
+            raise Step("bob's page shows no answer to the suggestion alice sent on:\n" + P.text("bob")[-800:])
         P.see("bob", "Waiting for alice", not_=True, ms=10000)
         P.check("alice sends bob's suggestion on, and both pages show Claude's answer", True)
 
@@ -633,7 +635,7 @@ def part_live():
         until(lambda: re.search(r"ls\ssrc\s*\n\s*Worked", P.text("bob")), 30)
         P.check("bob reads that ls src worked", re.search(r"ls\ssrc\s*\n\s*Worked", P.text("bob")) is not None,
                 P.text("bob")[-800:])
-        P.see("bob", 'fake reply to: <huddle-drive from="bob"')
+        P.see("bob", 'fake reply to: RUN: ls src')
         P.check("bob drives a turn, alice answers its approval on her page, and the turn ends", True)
         P.shot("bob", "drove")
         # ---- alice takes the wheel back, at once ----

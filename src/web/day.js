@@ -265,7 +265,7 @@ function folderList(P,st,FR,o){const box=h('div',{cls:'nsf9',id:'fold9'});
  const typed=D.field('sm mono','Another folder, as its full path',{wrap:1,placeholder:rows.length?'or type the full path':'its full path, for example ~/code/web',value:ui.typed,input:v=>{ui.typed=v;ui.checked=null},enter:()=>check(P,st),max:4096});
  const ck=ui.checked;
  const said=ckSaid(P,ck);
- box.append(h('div',{cls:'ft9'},typed,D.btn('Check it',()=>check(P,st),'k o s')),ck?(ck.error?D.bad(ck.error):h('div',{},D.say(said,'m'),ck.wait?null:D.row(D.btn(`Start in ${ck.path}`,()=>{pick({n:ck.shown||ck.path});ui.checked=ck/* what it found stays said beside the folder */;/* it says start: it starts (Huddle's window first) */o.go?.()},'k s')))):null);
+ box.append(h('div',{cls:'ft9'},typed,D.btn('Check it',()=>check(P,st),'k o s')),ck?(ck.error?D.bad(ck.error):h('div',{},D.say(said,'m'),ck.wait?null:D.row(/* named as the sentence above names it: from ~ when it is in the home folder */D.btn(`Start in ${ck.shown||ck.path}`,()=>{pick({n:ck.shown||ck.path});ui.checked=ck/* what it found stays said beside the folder */;/* it says start: it starts (Huddle's window first) */o.go?.()},'k s')))):null);
  return box}
 /* what the check found, in a sentence */
 const inRepos=(P,repo)=>!!repo&&(P.repos||C.view()?.projects?.find(p=>p.name===P.name)?.repos||[]).includes(repo);
@@ -274,7 +274,7 @@ function ckSaid(P,ck){if(!ck||ck.error)return'';ck={...ck,path:ck.shown||ck.path
 /* a typed folder: Huddle looks at it at once, as the start would, and says what it holds or what is wrong with it */
 async function check(P,st){const p=ui.typed.trim();if(!p){ui.checked={error:'Type the folder\u2019s full path first, for example ~/code/web.'};C.redraw();C.say(ui.checked.error);C.$('#fold9 .ft9 input')?.focus();return}ui.checked={path:p,wait:true};C.redraw();
  /* Huddle looks at it now, as the start would: there, a folder, not kept off; and which repository it holds */
- try{const r=await API.folderCheck(p);if(ui.typed.trim()!==p)return;ui.checked={path:p,shown:r.path||p,repo:r.repo||null,ok:true,typed:true}/* named as typed: the button says what the person wrote; the sentence and the row say it as Huddle does, from ~ when it is in the home folder */}catch(e){ui.checked={error:e.message}}C.redraw();
+ try{const r=await API.folderCheck(p);if(ui.typed.trim()!==p)return;ui.checked={path:p,shown:r.path||p,repo:r.repo||null,ok:true,typed:true}/* the sentence, the button and the row say it as Huddle does, from ~ when it is in the home folder */}catch(e){ui.checked={error:e.message}}C.redraw();
  /* the sentence and its Start come under the field: said too */C.say(ui.checked.error||ckSaid(P,ui.checked))}
 
 /* ---------- this week ---------- */

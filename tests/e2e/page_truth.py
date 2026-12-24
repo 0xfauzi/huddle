@@ -238,7 +238,7 @@ def part_live():
         P.click("alice", "a folder")
         P.fill("alice", "Another folder, as its full path", code)
         P.click("alice", "Check it")
-        P.click("alice", f"Start in {code}")  # it starts (Huddle\'s window first)
+        P.click("alice", "Start in ~/code/api")  # it starts (Huddle\'s window first)
         P.confirm("alice")
         P.see("alice", "You drive", ms=60000)
         P.open_huddle("bob")

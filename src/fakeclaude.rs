@@ -786,11 +786,15 @@ pub fn run_stream(args: &[String]) {
 }
 
 /// What the fake answers about: the first 60 characters of the turn's text, or of a teammate's message in it (a
-/// `<huddle-message>` frame, whose sender's address is for the agent, not for the page that shows the answer).
+/// `<huddle-message>` frame, whose sender's address is for the agent, not for the page that shows the answer), or of a
+/// driver's prompt (a `<huddle-drive>` frame: a real Claude Code answers the driver's words, not the frame round them).
 fn replied_to(text: &str) -> String {
     let t = match text.strip_prefix("<huddle-message ").and_then(|r| r.split_once(">\n")) {
         Some((_, body)) => body,
-        None => text,
+        None => match text.strip_prefix("<huddle-drive ").and_then(|r| r.split_once(">\n")) {
+            Some((_, body)) => body.split("\n</huddle-drive>").next().unwrap_or(body),
+            None => text,
+        },
     };
     t.chars().take(60).collect()
 }

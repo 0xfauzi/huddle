@@ -108,7 +108,7 @@ def part_waits():
         P.click("alice", "a folder")
         P.fill("alice", "Another folder, as its full path", code)
         P.click("alice", "Check it")
-        P.click("alice", f"Start in {code}")
+        P.click("alice", "Start in ~/code/api")
         P.confirm("alice")
         P.see("alice", "You drive", ms=30000)
 

@@ -264,6 +264,8 @@ HUD.api={
  /* what was typed in a session's box and not sent, kept on this computer by Huddle (src/daemon/web/drafts.rs) */
  drafts:()=>get('/api/drafts'),
  keepDraft:(session,text)=>post('/api/drafts',{session,text}),
+ /* the same as the page goes: sent with keepalive, so that it arrives after the page is gone (no answer is read) */
+ keepDraftNow:(session,text)=>{try{fetch('/api/drafts',{...opts({session,text}),keepalive:true}).catch(()=>{})}catch(e){}},
 
  /* ---- sessions that are not live (src/daemon/web/follow.rs) ---- */
  /* what is hosted here, this computer's join, halts and processes left over; waits up to `wait` s for news */
