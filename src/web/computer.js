@@ -554,8 +554,12 @@ function record(){const sec=h('section',{cls:'sec9','data-scroll':1},h('h2',{cls
  else if(!Rec.count){const strip=h('div',{cls:'rec-strip'});sec.append(strip);requestAnimationFrame(()=>{if(strip.isConnected)recStrip(strip)});
   sec.append(h('p',{cls:'sent2 rec9s'},'Nothing asked yet. Each request a project\u2019s rule makes wait, and each answer, is kept here from the first one on.'))}
  else{const strip=h('div',{cls:'rec-strip'});if(Rec.hours?.length){sec.append(strip);requestAnimationFrame(()=>{if(strip.isConnected)recStrip(strip)})}
-  const all=D.today(Rec.since)?'everything since '+C.hm(Rec.since):'everything since '+D.day(Rec.since),opts=Object.keys(RANGE).map(k=>k==='everything'?all:k);
-  sec.append(sentC('rec9s',`${C.plural(Rec.count,'request')} ${D.today(Rec.since)?'today':'since '+D.day(Rec.since)}. Showing `,pick9(ui.range==='everything'?all:ui.range,opts,v=>{ui.range=v===all?'everything':v;Rec=null;C.redraw()},'Showing'),Rec.hours?.length&&Rec.rows.length?', inked above.':'.'));
+  /* a range is offered only where it shows less than everything: a record begun today is never "today and yesterday" */
+  const all=D.today(Rec.since)?'everything since '+C.hm(Rec.since):'everything since '+D.day(Rec.since),keys=Object.keys(RANGE).filter(k=>k==='everything'||midnightBack(RANGE[k])>Rec.since),opts=keys.map(k=>k==='everything'?all:k);
+  if(!keys.includes(ui.range)&&ui.range!=='everything')ui.range='everything';
+  const ink=Rec.hours?.length&&Rec.rows.length?', inked above.':'.';
+  sec.append(keys.length>1?sentC('rec9s',`${C.plural(Rec.count,'request')} ${D.today(Rec.since)?'today':'since '+D.day(Rec.since)}. Showing `,pick9(ui.range==='everything'?all:ui.range,opts,v=>{ui.range=v===all?'everything':v;Rec=null;C.redraw()},'Showing'),ink)
+   :sentC('rec9s',`${C.plural(Rec.count,'request')} ${D.today(Rec.since)?'today, since Huddle began here at '+C.hm(Rec.since):'since '+D.day(Rec.since)+', when Huddle began here'}`,ink));
   if(!Rec.rows.length)sec.append(D.say('Nothing asked in this time.','m'));
   const byDay=new Map();for(const e of[...Rec.rows].sort((a,b)=>b.at-a.at)){const k=D.today(e.at)?'Today':C.dayWord(e.at).replace(/^./,c=>c.toUpperCase());if(!byDay.has(k))byDay.set(k,[]);byDay.get(k).push(e)}
   for(const[d,es]of byDay){sec.append(h('h3',{cls:'h9 rec9d'},d));const ul=h('ul',{cls:'rec9'});sec.append(ul);for(const e of es)ul.append(recRow(e))}
