@@ -59,6 +59,16 @@ def look(P, who, what):
     time.sleep(0.5)
 
 
+def marks_of(P, who):
+    """Who joined, left and drove, as `who`'s Huddle keeps it: (at, kind, person)."""
+    import sqlite3
+    db = sqlite3.connect(f"file:{os.path.join(P.hh(who), 'history', 'history.db')}?mode=ro", uri=True)
+    try:
+        return db.execute("SELECT at, kind, person FROM marks ORDER BY at").fetchall()
+    finally:
+        db.close()
+
+
 def body(P, who):
     return P.text(who)
 
@@ -180,11 +190,22 @@ def part_hoststop():
         P.check("alice's Huddle stays stopped after huddle stop", "Huddle on this computer stopped at" in a
                 and "Huddle is back" not in a and "Go live again" not in a, a[:800])
         not_ended_by_her(P, "her Huddle was stopped")
+        back_at = time.time() * 1000
         P.cli("alice", "team")
         time.sleep(12)
         observe(P, "started")
         time.sleep(20)
         observe(P, "started30")
+        # she goes live again: her record has bob leave when her Huddle stopped, not when it started again
+        P.click("alice", "Go live again")
+        code = until(lambda: (re.search(r"Going live again\n+([A-Z0-9]{4})\n", body(P, "alice")) or [None, None])[1], 20)
+        P.answer_window("alice", code)
+        P.see("alice", "Send to Claude", ms=60000)
+        time.sleep(2)
+        left = [(at, p) for at, k, p in marks_of(P, "alice") if k == "left"]
+        print("alice's leaves, s after she started again:", [(round((at - back_at) / 1000), p) for at, p in left], flush=True)
+        P.check("alice's record has bob leave when her Huddle stopped, not when it started again",
+                any(p == "bob" for at, p in left) and all(at < back_at - 20000 for at, p in left if p == "bob"), left)
     return run("hoststop", {"alice": "mbp", "bob": "xps"}, go)
 
 
@@ -217,11 +238,17 @@ def part_guestkill():
         observe(P, "killed4")
         time.sleep(30)
         observe(P, "killed35")
+        back_at = time.time() * 1000
         P.cli("bob", "team")
         time.sleep(12)
         observe(P, "started")
         time.sleep(20)
         observe(P, "started30")
+        # bob's own record: if it says he left, he left when his Huddle stopped, not 35 s later when it started again
+        marks = marks_of(P, "bob")
+        print("bob's marks:", [(round((at - back_at) / 1000), k, p) for at, k, p in marks], flush=True)
+        P.check("bob's record does not have him leave when his Huddle started again",
+                all(at < back_at - 20000 for at, k, p in marks if k == "left" and p == "bob"), marks)
     return run("guestkill", {"alice": "mbp", "bob": "xps"}, go)
 
 

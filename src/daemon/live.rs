@@ -2521,6 +2521,22 @@ impl Daemon {
                 let ev = Event::Answered { request, outcome: "lost".into(), by: "stopped".into() };
                 self.live_emit(&run, &mut st, ev);
             }
+            drop(st);
+            // Kept: whoever was in it leaves it now, when Huddle stops, not when it next starts (a computer off for the
+            // night is not in it all night). After a crash the next Huddle takes the last moment kept.
+            let ended = Event::Ended { why: "stopped".into(), reopen: None };
+            self.history_live(&run.session, None, Some(&run.folder), now(), &ended);
+        }
+        // So does this person's own time in a session joined elsewhere.
+        let joined = {
+            let l = self.live.lock().unwrap();
+            l.guest.origin.filter(|_| !l.guest.over()).map(|o| (o, l.guest.session.clone()))
+        };
+        if let Some((origin, session)) = joined
+            && let Some(host) = self.team_state().and_then(|t| t.member(&origin).map(|m| m.person.clone()))
+        {
+            let ended = Event::Ended { why: "stopped".into(), reopen: None };
+            self.history_live(&session, Some(&host), None, now(), &ended);
         }
     }
 

@@ -489,6 +489,8 @@ impl Daemon {
                     first_at: at,
                     last_at: at,
                 };
+                // (read before this view moves it on)
+                let seen_last = k.with(|h| h.last_at(session)).flatten();
                 k.with(|h| h.session(&row));
                 let people: BTreeSet<String> = info.people.iter().map(|p| p.name.clone()).collect();
                 // The first view of this session since Huddle started here: who the kept marks say is in it. A session
@@ -530,8 +532,9 @@ impl Daemon {
                 }
                 *before = people;
                 drop(seen);
-                // Those lost to a restart left when the Huddle before this one stopped, at the latest.
-                let left_at = if first { k.began.min(at) } else { at };
+                // Those lost to a restart left when the Huddle before this one stopped, at the latest: what it last saw
+                // of the session then, not when this one started (a computer off for the night left in the night).
+                let left_at = if first { seen_last.unwrap_or(k.began).min(k.began).min(at) } else { at };
                 k.with(|h| {
                     marks.iter().try_for_each(|(kind, person)| {
                         h.mark(session, if *kind == "left" { left_at } else { at }, kind, person)
@@ -2003,13 +2006,14 @@ mod tests {
         let marks = d.hist.with(|h| h.marks("LIVE1")).unwrap();
         assert!(marks.iter().any(|m| m.kind == "driver" && m.person == "alice"), "{marks:?}");
         assert_eq!(d.hist.with(|h| h.role("LIVE1")).unwrap().unwrap(), ("guest".to_string(), "bob".to_string()));
-        // Huddle starts again and the session goes live again with only bob: alice, who was in it, leaves it here.
+        // Huddle starts again and the session goes live again with only bob: alice, who was in it, leaves it here, when
+        // the Huddle before last saw it (17), not when this one saw it again (20).
         d.hist.live_seen.lock().unwrap().clear();
         d.history_live("LIVE1", host, None, 20, &info(None, &["bob"]));
         let marks = d.hist.with(|h| h.marks("LIVE1")).unwrap();
-        let at20: Vec<(&str, &str)> =
-            marks.iter().filter(|m| m.at == 20).map(|m| (m.kind.as_str(), m.person.as_str())).collect();
-        assert_eq!(at20, [("left", "alice")], "{marks:?}");
+        let left: Vec<(i64, &str)> =
+            marks.iter().filter(|m| m.kind == "left").map(|m| (m.at, m.person.as_str())).collect();
+        assert_eq!(left, [(17, "alice")], "{marks:?}");
         // bob leaves it at 25 with nothing said in it since 20: kept to then, and he is out of it then, as the host's
         // Huddle keeps it (not at 20, the last event seen here).
         d.history_live("LIVE1", host, None, 25, &live::Event::Ended { why: "left".into(), reopen: None });

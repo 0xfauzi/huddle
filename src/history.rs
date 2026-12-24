@@ -355,6 +355,21 @@ impl History {
         Ok(())
     }
 
+    /// The last moment kept of `session` here (a view of it, a turn's start or end, a mark), if it is kept.
+    pub fn last_at(&self, session: &str) -> Result<Option<i64>> {
+        Ok(self
+            .db
+            .query_row(
+                "SELECT max(last_at,
+                            coalesce((SELECT max(coalesce(ended_at, started_at)) FROM turns WHERE session = ?1), 0),
+                            coalesce((SELECT max(at) FROM marks WHERE session = ?1), 0))
+                 FROM sessions WHERE session = ?1",
+                [session],
+                |r| r.get(0),
+            )
+            .optional()?)
+    }
+
     /// The session `session` began no later than `at` (an earlier turn of a joined session came in).
     pub fn session_began(&self, session: &str, at: i64) -> Result<()> {
         self.db.execute("UPDATE sessions SET first_at = min(first_at, ?2) WHERE session = ?1", params![session, at])?;
