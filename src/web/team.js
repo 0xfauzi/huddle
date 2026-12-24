@@ -342,7 +342,7 @@ const sender=(V,w)=>{const m=(V.messages||[]).find(x=>x.id===w.id),id=m?._from||
  return(V.sessions||[]).find(x=>x.id===id)||(V.sessions||[]).find(x=>x.person===who&&lab(x)===nm)||null};
 /* what a request to approve is about, in the words of its notification (foryou.rs): "wants to run npm test" */
 const wantsTo=text=>{const[tool,...r]=String(text||'').split(':'),what=r.join(':').trim().replace(/^\$\s+/,'').split('\n')[0],t=tool.trim(),run=/^(Bash|exec_command|shell)$/.test(t),cut=what.length>100?what.slice(0,99)+'\u2026':what;
- return cut?run?['wants to run ',h('span',{cls:'mono'},cut)]:[`wants to ${C.toolDoes(t,what).does}: `,h('span',{cls:'mono'},cut)]:[`wants to ${C.toolDoes(t,'').does}`]};
+ return cut?run?['wants to run ',h('span',{cls:'mono'},C.units9(cut))]:[`wants to ${C.toolDoes(t,what).does}: `,h('span',{cls:'mono'},C.units9(cut))]:[`wants to ${C.toolDoes(t,'').does}`]};
 function waits(){const V=withEve(C.view()||{}),out=[],ss=new Map((V.sessions||[]).map(s=>[s.id,s]));
  for(const w of V.waiting||[]){const s=ss.get(w.session),where=s?lab(s):'your session',who=String(w.from).split('/')[0];
   /* the sender's agent by name when the day shows its session, else "agent": never a guess */

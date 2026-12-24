@@ -210,7 +210,8 @@ heard = bot.communicate(timeout=30)[0]
 check("listen prints it, from alex/terminal, with the CLI reply line",
       "summarise the open PRs" in heard and 'from="alex/terminal"' in heard and "huddle send alex/terminal --from alex/bot" in heard, heard)
 out = run("send", "alex/terminal", "--from", "alex/bot", "two PRs open, both green")
-check("after listen exits, the bot can still send with --from", "alex/terminal" in out and "refused" not in out, out)
+# (a person's own mailbox goes by the person in the receipt: "→ alex: on alex's Huddle page")
+check("after listen exits, the bot can still send with --from", "→ alex:" in out and "refused" not in out, out)
 out = run("listen", "--as", "terminal", "--wait", "3")
 check("the terminal reads the reply with `huddle listen --as terminal`", "both green" in out and 'from="alex/bot"' in out, out)
 out = run("listen", "--as", "terminal", "--wait", "0")
