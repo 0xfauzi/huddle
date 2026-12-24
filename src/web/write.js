@@ -91,7 +91,7 @@ const machineOf=s=>s.machine||'that computer';
 /* a person's computers by name ("mbp and air"), as this computer knows them */
 const compsOf=p=>((ui.to?.people||[]).find(x=>x.person===p)?.computers||[]).map(c=>c.machine).filter(Boolean);
 /* what a message to a person's own page says before it goes: where it goes, and when it shows */
-const pageBefore=p=>{const c=compsOf(p);return`It goes to ${whose(p)} ${c.length>1?'computers':'computer'}${c.length?', '+C.list(c)+',':''} and shows when ${p} opens Huddle.`};
+const pageBefore=p=>{const c=compsOf(p);return`It goes to ${whose(p)} ${c.length>1?'computers':'computer'}${c.length?', '+C.list(c)+',':''} and shows on ${whose(p)} Huddle page: at once if it is open, or when ${p} opens Huddle.`};
 /* the stages of a message to a person, only what is known: on their computer, told on their screen, shown on their
    open page, seen, answered */
 function pageStage(st,t,p,mach){switch(st){
@@ -100,7 +100,7 @@ function pageStage(st,t,p,mach){switch(st){
   case'shown':return{stop:'through',end:'ring',kind:'given',say:`Shown on ${whose(p)} Huddle page at ${t}. Not seen yet.`};
   /* Huddle on their computer put it on their screen (a notification): told, not yet seen on a page */
   case'told':return{stop:'through',end:'ring',kind:'given',say:`${p} was told on their screen at ${t}${mach?` (${mach})`:''}. Not seen yet.`};
-  case'accepted':case'handed_to_agent':return{stop:'through',end:'ring',kind:'given',say:`On ${whose(p)} computer since ${t}${mach?` (${mach})`:''}. It shows when ${p} opens Huddle.`};
+  case'accepted':case'handed_to_agent':return{stop:'through',end:'ring',kind:'given',say:`On ${whose(p)} computer since ${t}${mach?` (${mach})`:''}. Not shown on ${whose(p)} Huddle page yet: it shows there when the page is open.`};
   default:return null}}
 function before(s){const w=ui.check?.[s.session];
  if(!w)return{stop:'ask'};
@@ -236,7 +236,8 @@ async function send(){if(ui.phase!=='draft')return;const L=chosenList(),text=ui.
   else for(const x of rs)ui.result[x.session]=x;
   const place9=ui.how==='pages'&&ui.place?.session?ui.place:null;ui.place=null;ui.sent={place:place9,ids:r.ids||[],text,how:howWords(),files:ui.files.map(f=>({name:f.name,size:f.size})),notify:ui.notify,quiet:[...new Set(rs.map(x=>x.quiet).filter(Boolean))]};ui.chosen=new Set(L.map(s=>s.session));ui.sentList=L;
   ui.phase='sent';ui.motion='send';const n=rs.length,held1=rs.filter(x=>x.state==='held').length,wait1=rs.filter(x=>x.state==='queued').length,ref=rs.filter(x=>x.state==='refused').length;
-  C.say(`Sent to ${words(n)}.`+(held1?` ${cap(words(held1))} held.`:'')+(wait1?` ${cap(words(wait1))} ${wait1===1?'waits':'wait'} on this computer until theirs takes ${wait1===1?'it':'them'}.`:'')/* queued: not yet taken by that computer, which can be a moment ("One waits" read as if it were held) */+(ref?` ${cap(words(ref))} not sent.`:''));
+  /* only what is known: what waits on this computer (queued: not yet taken by theirs, which can be a moment) or was refused is not said to be sent */const gone=n-wait1-ref;
+  C.say([gone?`Sent to ${words(gone)}.`+(held1?` ${cap(words(held1))} held.`:''):'',wait1?(n===1?'It waits on this computer until theirs takes it.':`${cap(words(wait1))} ${wait1===1?'waits':'wait'} on this computer until theirs takes ${wait1===1?'it':'them'}.`):'',ref?(n===1?'Not sent.':`${cap(words(ref))} not sent.`):''].filter(Boolean).join(' '));
   follow();C.refetch?.(300);C.redraw();requestAnimationFrame(()=>C.$('[data-k=again]')?.focus())}
  catch(e){ui.phase='draft';ui.err=e.message&&!/fetch|network|Failed|does not answer/i.test(e.message)?(/no longer reach/.test(e.message)?'Huddle on this computer started again, so this page cannot reach it. Nothing was sent; what you wrote is still here.':e.message):'Huddle on this computer did not answer. Nothing was sent; what you wrote is still here.';C.say(ui.err);C.redraw()}}
 /* what happened then: the stages a teammate's computer tells this one */
@@ -482,7 +483,7 @@ async function refuseAll(){const ids=[...held.chosen],list=held.list.slice(),n=g
 W.heldReset=()=>{held.phase='held';held.done=null};
 /* Huddle's window answered (the page reads its state): passed on, or not, and the list read again */
 W.heldConfirmed=st=>{if(held.phase!=='code')return;
- if(st.state==='confirmed'){const n=groupsOf(held.pendingList.filter(m=>held.pending.includes(m.id))).length;held.phase='passed';held.done={ids:held.pending,at:Date.now(),list:held.pendingList};held.motion=1;held.focus='close';held.focusUntil=Date.now()+3000;C.say(`Passed on ${words(n)}.`)}
+ if(st.state==='confirmed'){const n=groupsOf(held.pendingList.filter(m=>held.pending.includes(m.id))).length;mark('passed',held.pending);held.phase='passed';held.done={ids:held.pending,at:Date.now(),list:held.pendingList};held.motion=1;held.focus='close';held.focusUntil=Date.now()+3000;C.say(`Passed on ${words(n)}.`)}
  else{held.phase='held';held.err=st.state==='unavailable'?(st.message||'Huddle could not open its window, so nothing was done.'):(held.pending?.length&&groupsOf(held.pendingList.filter(m=>held.pending.includes(m.id))).length===1?'The window was closed. It stays held.':'The window was closed. They stay held.')}
  loadHeld(true);C.refetch?.(100);C.redraw()};
 
@@ -623,7 +624,7 @@ function nextWait(b){const w=b?.closest?.('.tm-wait,.en,[data-fy]');const box=w?
  requestAnimationFrame(put)}
 function shownWait(m,o,earlier=[]){told([m.id]);const p=String(m.from).split('/')[0],box=String(m.from).split('/')[1]?.split('@')[0]||'terminal',agent=box!=='terminal';
  const s=(C.view()?.sessions||[]).find(x=>x.id===m.from_session);const ag=agent?C.agentName(s?.agent||'claude-code'):null;
- const ask=HUD.told?.waits.find(t=>t.kind==='asks'&&t.key==='shown:'+m.id);const lead=agent?`${p}\u2019s ${ag} in ${s?.label||box} ${m.answers||m.reply_to?'answered':'wrote to'} you, ${D.when(m.at)}.`:m.answers||m.reply_to?`${p} answered you, ${D.when(m.at)}.`:ask?`${p} asks to join ${ask.label||'your session'}, ${D.when(m.at)}.`/* as the notification says (foryou.rs) */:m.why==='screen'?`${p} wants you to see this, ${D.when(m.at)}.`:`${p} wrote to you, ${D.when(m.at)}.`;
+ const ask=HUD.told?.waits.find(t=>t.kind==='asks'&&t.key==='shown:'+m.id);const lead=agent?`${p}\u2019s ${ag} in ${s?.label||box} ${m.answers||m.reply_to?'answered':'wrote to'} you, ${D.when(m.at)}.`:m.answers||m.reply_to?`${p} answered you, ${D.when(m.at)}.`:ask?`${p} asks to join ${ask.label||'your session'}, ${D.when(m.at)}.`/* as the notification says (foryou.rs) */:`${p} wrote to you, ${D.when(m.at)}.`/* one wording with the notification, asked to be shown on the screen or not */;
  const reply={id:m.id,person:p,agent:agent?(s?.agent||'claude-code'):null,session:s?.label||box,machine:String(m.from).split('@')[1]||'',at:m.at,text:m.text,screen:m.why==='screen',wait:1};
  /* a long one is cut at about four lines, so that the day stays on the first screen; the rest is a press away */
  const long=String(m.text||'').length>260||String(m.text||'').split('\n').length>4,whole=WHOLE.has(m.id);
@@ -660,7 +661,7 @@ function answered(){const V=C.view()||{},now=Date.now(),ws=new Set((V.waiting||[
 W.answeredLine=sid=>{if(!sid)return null;const V=C.view()||{},rows=answered();if((V.waiting||[]).some(w=>w.kind==='approval'&&w.session===sid))return null;
  const r=rows.filter(x=>x.session===sid).sort((a,b)=>a.answered_at-b.answered_at).at(-1);if(!r)return null;
  const cmd=String(r.summary||'').replace(/^\$\s+/,'');
- return h('p',{cls:'did9 blk'},`You ${r.answer==='allowed'?'allowed':'refused'} it at ${C.hm(r.answered_at)}${r.note?`: ${r.note}`:'.'}`,cmd?h('span',{cls:'mono all9'},cmd):null)};
+ return h('p',{cls:'did9 blk','data-at':r.answered_at},`You ${r.answer==='allowed'?'allowed':'refused'} it at ${C.hm(r.answered_at)}${r.note?`: ${r.note}`:'.'}`,cmd?h('span',{cls:'mono all9'},cmd):null)};
 W.letIn=(p,sid)=>{const s=sessOf(sid);if(!s||mayWatch(s,p,me()))return null;const P=(C.view()?.projects||[]).find(P=>(s.projects||[]).includes(P.name)&&P.people.some(q=>q.name===p));if(!P)return null;
  const key='letin:'+p+':'+sid,c=D.code(key);if(c)return h('span',{cls:'cw9','data-k':key},`Type ${c.code} into the window`,h('span',{cls:'w9l'},' Huddle opened'));
  return D.win(D.lnk(`Let ${p} watch it`,()=>D.ask(key,API.grant(p,'watch-full',P.name,60,s.id)).then(()=>C.refetch?.(100)),{'data-k':key}))};
@@ -670,15 +671,19 @@ async function loadRefused(){if(Date.now()-held.refusedAt<15000)return;held.refu
 /* What this page refused itself, and the traces the person said they saw: kept while the page is open, never in the
    browser's storage (the page keeps nothing there). A trace that comes back after a reload says "another Huddle page"
    truthfully: that page is gone, and only the person knows it was theirs. */
-const MEM={here:new Set(),seen:new Set()},stored=k=>MEM[k],dismissed=()=>MEM.seen;
+const MEM={here:new Set(),seen:new Set(),passed:new Set()},stored=k=>MEM[k],dismissed=()=>MEM.seen;
 function mark(k,ids){for(const i of ids)MEM[k].add(i)}
 function refusedWaits(){const seen=dismissed(),here=stored('here'),rows=(held.refused||[]).filter(r=>!seen.has(r.id)&&!(r.by==='other_page'&&here.has(r.id)));if(!rows.length)return[];
- const groups=new Map;for(const r of rows){const k=r.by+'|'+r.from_person+'|'+Math.floor(r.at/(10*MIN));if(!groups.has(k))groups.set(k,[]);groups.get(k).push(r)}
- return[...groups.values()].map(g=>{const r=g[0],M=groupsOf(g.map(x=>({...x,files:[]}))),n=M.length,where=r.by==='other_page'?'on another Huddle page of this computer':r.by==='page_unseen'?'by a program using a Huddle page that nobody opened':'by a program on this computer, not on a Huddle page',open=held.program.has(r.id);
-  const w=h('div',{cls:'tm-wait mt9'},h('p',{},`${n===1?'A held message':cap(words(n))+' held messages'} from ${r.from_person} ${n===1?'was':'were'} refused at ${C.hm(r.at)} ${where}.`),
-   h('p',{cls:'mt9m'},`If that was not you, an agent here may have done it. ${r.from_person} was told ${n===1?'it was':'they were'} refused. `,h('button',{cls:'lnk','aria-expanded':String(open),on:()=>{open?held.program.delete(r.id):held.program.add(r.id);C.redraw()}},open?'Hide them':'Read them')),
-   open?h('ul',{cls:'mt9l'},M.map(({m:x,list})=>h('li',{},h('small',{},`${x.from_person} to your ${C.list(list.map(toName))}, ${C.hm(x.at)}`),x.text?h('q',{},C.marked(x.text)):h('small',{},'Its words are no longer kept.')))):null,
-   h('div',{cls:'row9 r0'},D.btn('Seen',()=>{mark('seen',g.map(x=>x.id));C.redraw()},'k s o')));return w})}
+ /* DECISIONS 12: no false alarm. Refusals made on another Huddle page of this computer (often the person's own, before a
+    reload) or by a program here are one quiet grey line for all of them, true and findable, away once read: never a
+    black wait. Reading them shows each, who wrote it and when, and what refused it. */
+ const M=groupsOf(rows.map(x=>({...x,files:[]}))),n=M.length,ppl=[...new Set(rows.map(r=>r.from_person))],ts=[...new Set(M.map(({m})=>C.hm(m.at)))],open=held.program.has('all');
+ const byP=rows.every(r=>r.by!=='other_page'),how=byP?'A program here':'You or a program here',from=ppl.length<=3?C.list(ppl):'teammates';
+ const said=`${how} refused ${n===1?'a held message':words(n)+' held messages'} from ${from}, ${ts.length<=3?C.list(ts):'the first at '+ts[0]}. `;
+ const where=r=>r.by==='other_page'?'on another Huddle page of this computer':r.by==='page_unseen'?'by a program using a Huddle page that nobody opened':'by a program on this computer, not on a Huddle page';
+ const w=h('div',{cls:'mt9q','data-quiet':'1'},h('p',{},said,h('button',{cls:'lnk','aria-expanded':String(open),on:()=>{if(open){held.program.delete('all');mark('seen',rows.map(x=>x.id))}else held.program.add('all');C.redraw()}},open?'Done':n===1?'Read it':'Read them')),
+  open?h('ul',{cls:'mt9l'},M.map(({m:x,list})=>h('li',{},h('small',{},`${x.from_person} to your ${C.list(list.map(toName))}, ${C.hm(x.at)}, refused ${where(x)}. ${x.from_person} was told.`),x.text?h('q',{},C.marked(x.text)):h('small',{},'Its words are no longer kept.')))):null);
+ return[w]}
 /* The waits the Team page shows from this lane: messages on this person's screen, all that is held, refusals by a
    program. `o.answer(reply)` opens the answer; `o.held()` opens the held panel. */
 W.waits=(o)=>{loadRefused();const V=C.view()||{},out=[];
@@ -708,7 +713,7 @@ W.waits=(o)=>{loadRefused();const V=C.view()||{},out=[];
  /* a message that waits in a session of yours for your agent to read it (it reads it at its next pause): said here
     too, so a message to your agent is known on Team as well as on the day; one line for all of them */
  {const mine=new Map((V.sessions||[]).filter(x=>x.person===C.me()&&(x.live||x.end==null)).map(x=>[x.id,x]));
-  const Q=(V.messages||[]).filter(m=>m.dir==='received'&&m.stage==='waiting'&&mine.has(m.to_session)&&!seenNow.has('q:'+m.id));
+  const Q=(V.messages||[]).filter(m=>m.dir==='received'&&m.stage==='waiting'&&mine.has(m.to_session)&&!seenNow.has('q:'+m.id)&&!MEM.passed.has(m.id)/* passed on by this person here a moment ago: they know, it does not come back as a new wait */);
   if(Q.length){const m=Q[Q.length-1],s=mine.get(m.to_session),[who]=String(m.from||'').split('/'),ag=C.agentName(s.agent,1)||'agent';
    const by=/\/terminal(@|$)/.test(String(m.from))?who:`${who}\u2019s agent`;const t=Q.length===1?`${by} wrote to your ${ag} in ${s.label||'session'} at ${C.hm(m.at)}. It waits there for its next pause.`:`${cap(words(Q.length))} messages wait for your agents to read them, the last from ${who} at ${C.hm(m.at)}.`;
    out.push(h('div',{cls:'tm-wait'},h('p',{},t),h('div',{cls:'row9 r0'},D.btn('Look at it',()=>HUD.nav.session(s.id),'k s'),D.btn('Seen',()=>{for(const x of Q)seenNow.add('q:'+x.id);C.redraw()},'k s o'))))}}

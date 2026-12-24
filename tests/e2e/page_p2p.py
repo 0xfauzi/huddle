@@ -66,7 +66,7 @@ def part_person():
         team(P, "bob")
         P.click("bob", "alice")
         P.click("bob", "Write to alice")
-        P.see("bob", "shows when alice opens Huddle")
+        P.see("bob", "at once if it is open, or when alice opens Huddle")
         P.check("before bob writes, his page says it goes to alice's computer and shows when she opens Huddle", True)
         P.click("bob", "Close")
         P.click("alice", "Seen")

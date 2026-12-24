@@ -575,6 +575,18 @@ impl Stream {
                     "Edit",
                     json!({ "file_path": file, "old_string": "pub fn a() {}", "new_string": new.join("\n") }),
                 )
+            } else if let Some(e) = line.strip_prefix("INSERT: ") {
+                // `INSERT: src/lib.rs 20`: that many new lines between two it keeps, as an edit that adds a test
+                // between others does (the kept lines are in both old_string and new_string)
+                let (path, n) = e.trim().split_once(' ').unwrap_or((e.trim(), "3"));
+                let new: Vec<String> =
+                    (1..=n.trim().parse::<usize>().unwrap_or(3)).map(|i| format!("pub fn f{i}() {{}}")).collect();
+                let file = Path::new(&self.cwd).join(path).display().to_string();
+                self.call(
+                    "Edit",
+                    json!({ "file_path": file, "old_string": "pub fn a() {}\n\npub fn z() {}",
+                            "new_string": format!("pub fn a() {{}}\n\n{}\n\npub fn z() {{}}", new.join("\n")) }),
+                )
             } else if let Some(p) = line.strip_prefix("PLAN: ") {
                 self.call("ExitPlanMode", json!({ "plan": p }))
             } else if let Some(m) = line.strip_prefix("MODE: ") {

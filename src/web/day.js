@@ -301,7 +301,7 @@ S.refuse=w0=>{RF={id:w0.id,note:'',said:null,focus:true};C.redraw()};
    note that went with it (ten minutes, then it is in the record of approvals) */
 const REFUSED=new Map();
 S.refusedLine=sid=>{const now=Date.now();for(const[k,r]of REFUSED)if(now-r.at>600000)REFUSED.delete(k);const waits=new Set((C.view()?.waiting||[]).map(w=>w.id));const r=[...REFUSED.entries()].filter(([k,r])=>r.session===(sid||null)&&!waits.has(k)).map(x=>x[1]).at(-1);if(!r)return null;
- return h('p',{cls:'did9 blk'},`You refused ${r.who}\u2019s request at ${C.hm(r.at)}`,r.note?`: ${r.note}`:'.',h('span',{cls:'mono all9'},r.cmd))};
+ return h('p',{cls:'did9 blk','data-at':r.at},`You refused ${r.who}\u2019s request at ${C.hm(r.at)}`,r.note?`: ${r.note}`:'.',h('span',{cls:'mono all9'},r.cmd))};
 S.refuseBox=w0=>{const who=w0.from.split('/')[0];
  if(RF.said)return[h('b',{},RF.said)];
  const nt=h('input',{cls:'f9 sm','aria-label':`Why, for ${who}\u2019s agent`,placeholder:'Why not, in a few words',maxlength:2000});nt.value=RF.note;

@@ -430,6 +430,86 @@ pub fn mark_hidden(text: &str) -> (String, u32) {
     (out, n)
 }
 
+/// An edit as lines to read: `- ` for a line that goes, `+ ` for a line that comes, two spaces for a line of
+/// `old` that stays (found by the longest run of lines both share), so that a person sees what changes, not the
+/// same lines once removed and once added back. A run of more than six lines that stay keeps three at each change
+/// and one line that says how many stay between. Every line that goes or comes is there.
+fn edit_lines(old: &str, new: &str) -> String {
+    let a: Vec<&str> = old.lines().collect();
+    let b: Vec<&str> = new.lines().collect();
+    let (n, m) = (a.len(), b.len());
+    // (kind, text): 0 stays, 1 goes, 2 comes
+    let mut ops: Vec<(u8, &str)> = Vec::new();
+    let pre = a.iter().zip(&b).take_while(|(x, y)| x == y).count();
+    let suf = a[pre..].iter().rev().zip(b[pre..].iter().rev()).take_while(|(x, y)| x == y).count();
+    let (am, bm) = (&a[pre..n - suf], &b[pre..m - suf]);
+    ops.extend(a[..pre].iter().map(|l| (0, *l)));
+    if am.len().saturating_mul(bm.len()) <= 400_000 {
+        // longest common lines of the middle, then walk it
+        let (p, q) = (am.len(), bm.len());
+        let mut t = vec![0u32; (p + 1) * (q + 1)];
+        for i in (0..p).rev() {
+            for j in (0..q).rev() {
+                t[i * (q + 1) + j] = if am[i] == bm[j] {
+                    t[(i + 1) * (q + 1) + j + 1] + 1
+                } else {
+                    t[(i + 1) * (q + 1) + j].max(t[i * (q + 1) + j + 1])
+                };
+            }
+        }
+        let (mut i, mut j) = (0, 0);
+        while i < p || j < q {
+            if i < p && j < q && am[i] == bm[j] {
+                ops.push((0, am[i]));
+                i += 1;
+                j += 1;
+            } else if i < p && (j == q || t[(i + 1) * (q + 1) + j] >= t[i * (q + 1) + j + 1]) {
+                ops.push((1, am[i]));
+                i += 1;
+            } else {
+                ops.push((2, bm[j]));
+                j += 1;
+            }
+        }
+    } else {
+        ops.extend(am.iter().map(|l| (1, *l)));
+        ops.extend(bm.iter().map(|l| (2, *l)));
+    }
+    ops.extend(a[n - suf..].iter().map(|l| (0, *l)));
+    let mut out: Vec<String> = Vec::new();
+    let mut k = 0;
+    while k < ops.len() {
+        if ops[k].0 != 0 {
+            out.push(format!("{}{}", if ops[k].0 == 1 { "- " } else { "+ " }, ops[k].1));
+            k += 1;
+            continue;
+        }
+        let end = ops[k..].iter().position(|o| o.0 != 0).map_or(ops.len(), |e| k + e);
+        let (first, last) = (k == 0, end == ops.len());
+        let run = &ops[k..end];
+        let keep_head = if first { 0 } else { 3 };
+        let keep_tail = if last { 0 } else { 3 };
+        if run.len() > 6 && run.len() > keep_head + keep_tail + 1 {
+            out.extend(run[..keep_head].iter().map(|o| format!("  {}", o.1)));
+            let between = run.len() - keep_head - keep_tail;
+            let lines = if between == 1 { "1 line".to_string() } else { format!("{between} lines") };
+            let place = if first && !last {
+                " before it"
+            } else if last && !first {
+                " after it"
+            } else {
+                ""
+            };
+            out.push(format!("  ({lines}{place} stay as they are)"));
+            out.extend(run[run.len() - keep_tail..].iter().map(|o| format!("  {}", o.1)));
+        } else {
+            out.extend(run.iter().map(|o| format!("  {}", o.1)));
+        }
+        k = end;
+    }
+    out.join("\n")
+}
+
 /// What a permission request shows: for a command, the command; for an edit, the file path first and the change as
 /// `-` and `+` lines; for a new file, its path and its lines with `+`; for a question, each question and its choices;
 /// for a plan, the plan; otherwise the whole input as JSON. Whole, never cut; hidden characters marked.
@@ -443,7 +523,7 @@ pub fn shown(tool: &str, input: &Value) -> (String, u32) {
             serde_json::to_string_pretty(&input["asks"]).unwrap_or_default()
         ),
         "Bash" => s("command").to_string(),
-        "Edit" => format!("{}\n{}\n{}", s("file_path"), lines("- ", s("old_string")), lines("+ ", s("new_string"))),
+        "Edit" => format!("{}\n{}", s("file_path"), edit_lines(s("old_string"), s("new_string"))),
         "Write" => format!("{}\n{}", s("file_path"), lines("+ ", s("content"))),
         "ExitPlanMode" => s("plan").to_string(),
         // Codex's file changes: each path, how it changes, and its diff.
@@ -1624,6 +1704,24 @@ mod tests {
         assert_eq!(s.len(), 300_000, "never cut");
         let (s, _) = shown("Edit", &json!({ "file_path": "/w/a.rs", "old_string": "one\ntwo", "new_string": "three" }));
         assert_eq!(s, "/w/a.rs\n- one\n- two\n+ three");
+        // An edit that adds lines between lines it keeps shows the kept ones once, as lines that stay (seen: a new
+        // test added after an old one read as the old test removed and added back, the new lines out of view).
+        let old = "def test_fern():\n    assert a\n\nif __name__:\n    test_fern()";
+        let new = "def test_fern():\n    assert a\n\ndef test_cactus():\n    assert b\n\nif __name__:\n    test_fern()\n    test_cactus()";
+        let (s, _) = shown("Edit", &json!({ "file_path": "/w/t.py", "old_string": old, "new_string": new }));
+        assert_eq!(
+            s,
+            "/w/t.py\n  def test_fern():\n      assert a\n  \n+ def test_cactus():\n+     assert b\n+ \n  if __name__:\n      test_fern()\n+     test_cactus()"
+        );
+        let many: String = (0..20).map(|i| format!("l{i}\n")).collect();
+        let (s, _) = shown(
+            "Edit",
+            &json!({ "file_path": "/w/m", "old_string": many, "new_string": many.replace("l10\n", "ten\n") }),
+        );
+        assert_eq!(
+            s,
+            "/w/m\n  (7 lines before it stay as they are)\n  l7\n  l8\n  l9\n- l10\n+ ten\n  l11\n  l12\n  l13\n  (6 lines after it stay as they are)"
+        );
         let (s, _) = shown("Write", &json!({ "file_path": "/w/n.txt", "content": "hi" }));
         assert_eq!(s, "/w/n.txt\n+ hi");
         let q = json!({ "questions": [{ "question": "Red or blue?", "options": [{ "label": "Red" }, { "label": "Blue" }] }] });

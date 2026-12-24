@@ -250,10 +250,28 @@ def part_waits():
         P.click("alice", "Do not allow")
         P.see("alice", "It wants to change this file", ms=20000, not_=True)
 
+        # ---- an edit between lines it keeps: the change reads as a change, the kept lines as kept ----
+        P.fill("alice", "What should Claude do?", "INSERT: src/lib.rs 2")
+        P.click("alice", "Send to Claude")
+        P.see("alice", "It wants to change this file", ms=30000)
+        df = js(P, "alice", "[...document.querySelectorAll('#stop .df div')].map(d=>[d.className,d.textContent])")
+        P.check("an edit shows only what changes as added (the lines it keeps stay plain, not removed and added again)",
+                df and [c for c, _ in df].count("ad") == 3 and not any(c == "rm" for c, _ in df)
+                and any(c == "cx" and "pub fn a()" in t for c, t in df), df)
+        P.shot("alice", "edit-kept")
+        time.sleep(1)
+        P.click("alice", "Do not allow")
+        P.see("alice", "It wants to change this file", ms=20000, not_=True)
+
         # ---- gate: carol's five minutes, and a wait that ends when the hook stops ----
         P.fill("alice", "What should Claude do?", "RUN: ls -la src")
         P.click("alice", "Send to Claude")
         P.see("alice", "for carol to approve this", ms=30000)
+        look = js(P, "alice", "(()=>{const b=document.querySelector('#stop');return [b.className,getComputedStyle(b)"
+                              ".backgroundColor,b.getAttribute('aria-label')]})()")
+        P.check("a request carol answers is not drawn black on alice's page (black is only what waits for her)",
+                "theirs9" in look[0] and look[1] in ("rgba(0, 0, 0, 0)", "transparent")
+                and "someone else" in (look[2] or ""), look)
         left = until(lambda: re.search(r"\b(\d):\d\d left", P.text("alice")), 20)
         P.check("a command carol must approve waits about five minutes, as the rule says",
                 left and int(left.group(1)) >= 4, P.text("alice")[:1500])
@@ -297,7 +315,9 @@ def part_waits():
         P.see("bob", "alice drives", ms=30000)
         P.click("alice", "Session")
         P.click("alice", "Let drive", ms=20000)
-        P.confirm("alice")
+        w = P.confirm("alice")
+        P.check("Huddle's window for Let drive says the commands the rule holds wait for carol, not only for alice",
+                "wait for carol" in (w or "") and "cannot answer them" not in (w or ""), (w or "")[:900])
         P.click("bob", "Session")
         P.see("bob", "You drive now", ms=30000)
         P.fill("bob", "What should Claude do?", "RUN: cargo test login")

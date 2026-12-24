@@ -1392,3 +1392,15 @@ textarea.f9{resize:none;overflow:hidden;min-height:0;display:block;white-space:p
 .rec9 li code.rec9w{white-space:pre-wrap}
 /* (team lane) in the project panel, what a person pressed may do there now: one quiet line each, close together */
 .pinfo ul.rg-pk{margin:6px 0 0}.pinfo ul.rg-pk li{padding:3px 0}
+
+/* (waits, last round) a request someone else answers (the approvers a project rule names, or the host for a guest): the
+   same words in the right column, on the page's paper, grey where the black box is white; black is for what waits for you */
+.stop.theirs9{background:none;color:var(--ink);border-radius:0;padding-top:14px;padding-bottom:4px}
+.stop.theirs9 p,.stop.theirs9 .of,.stop.theirs9 .gate .left,.stop.theirs9 .df div,.stop.theirs9 .cl i{color:var(--mid)}
+.stop.theirs9 .df .ad,.stop.theirs9 .warn,.stop.theirs9 .cmd,.stop.theirs9 h3{color:var(--ink)}
+.stop.theirs9 .gate i{background:linear-gradient(90deg,var(--who) calc(var(--left,1)*100%),var(--rule) 0)}
+.stop.theirs9 .df.long,.stop.theirs9 .cmd.long{scrollbar-color:var(--bar) transparent;box-shadow:0 1px 0 var(--rule)}
+/* (waits, last round) refusals made on another page of this computer or by a program here: one quiet grey line under what
+   waits, its list once opened (DECISIONS 12) */
+.mt9q{margin:14px 0 0;max-width:420px}.mt9q>p{margin:0;font-size:14px;line-height:20px;color:var(--mid)}.mt9q .lnk{color:var(--mid)}
+.mt9q .mt9l{margin:8px 0 0;padding:0;list-style:none}.mt9q .mt9l li{margin:0 0 8px}.mt9q .mt9l small{display:block;color:var(--mid);font-size:13px;line-height:18px}.mt9q .mt9l q{font-size:14px;line-height:20px}

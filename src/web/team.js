@@ -386,7 +386,7 @@ S.draw=()=>{if(!T){D.mount(h('section',{id:'team'},h('p',{cls:'lead9'},err||'Rea
  for(const p of M.people){p.say=say(M,p);if(M.people.length<=8)p.say.aria=null}
  /* a change is drawn moving once, on the drawing that first shows it; the next drawings show it still */
  changes(M);if(ui.flash&&Date.now()-flashT>100){ui.flash=null;ui.flashWho=null}
- const sec=h('section',{id:'team',cls:'tg-team'+(ui.flash?' tg-'+ui.flash:'')}),L=lede(M),WT9=waits();
+ const sec=h('section',{id:'team',cls:'tg-team'+(ui.flash?' tg-'+ui.flash:'')}),L=lede(M),WT0=waits(),WT9=WT0.filter(w=>!w.el?.dataset?.quiet),Q9=WT0.filter(w=>w.el?.dataset?.quiet)/* quiet lines (refusals this person or a program here made): grey, under what waits, never counted with it (DECISIONS 12) */;
  const top=h('div',{cls:'tm-top'+(panel&&!narrow?' tm-col':'')});sec.append(top);
  top.append(h('h1',{cls:'tm-lede',tabindex:'-1'},nob(L[0]),h('span',{},nob(L[1]))));
  /* what waits for you stands beside the headline, so the drawing stays on the first screen: two in full, the rest in
@@ -394,7 +394,8 @@ S.draw=()=>{if(!T){D.mount(h('section',{id:'team'},h('p',{cls:'lead9'},err||'Rea
  if(WT9.length){const shown=ui.allWaits||WT9.length<=2?WT9:WT9.slice(0,2),more=WT9.length-shown.length;
   const els=shown.map((w,i)=>{const e=w.el||h('div',{cls:'tm-wait','data-fy':w.k||null},h('p',{},w.t),D.btn(w.b,w.go,'k s',w.a?{'aria-label':w.a}:{}));if(i)for(const b of e.querySelectorAll('button.k:not(.o)'))b.classList.add('o');return e});
   if(more)els.push(h('div',{cls:'tm-wait tm-wmore','data-fy':WT9.slice(shown.length).map(w=>w.k).filter(Boolean).join(' ')||null},D.lnk(`${capital(num(more))} more ${more===1?'waits':'wait'} for you`,()=>{ui.allWaits=true;C.redraw();requestAnimationFrame(()=>C.$('#team .tm-waits .tm-wait:nth-child(3) button')?.focus())})));
-  top.append(h('div',{cls:'tm-waits',role:'region','aria-label':'Waits for you'},els))}
+  top.append(h('div',{cls:'tm-waits',role:'region','aria-label':'Waits for you'},els,Q9.map(w=>w.el)))}
+ else if(Q9.length)top.append(h('div',{cls:'tm-waits'},Q9.map(w=>w.el)));
  /* No window on this computer: nothing up front; what needs it says so on itself (D.win), This computer says why */
  const big=M.people.length>8;
  /* what can be done from here: one line at the right of the clock, Invite someone and This computer, and one more word
