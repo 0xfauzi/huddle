@@ -11,7 +11,12 @@ Part `last` (the last round's faults): a long folder typed for a new session; Jo
 a command that waits for an approver whose wait runs out, then one the approver allows; a teammate's Huddle that goes
 away, then is taken out of the team; the next morning, yesterday's session opened from the day by host and guest.
 
-    python3 tests/e2e/page_live.py [session|last]   (both by default; HUDDLE_STORY_SHOTS=folder keeps the screenshots)
+Part `friends` (the friends' round): one start for a checked folder; a long command never allowed while cut; the
+turns' marks on a guest's page at once; a refused command never said to have failed; a turn started by an agent's
+message named for it, its message under it; one's own session on one's other computer; yesterday's times and the
+night between; the status line once live; no lone figure at 720.
+
+    python3 tests/e2e/page_live.py [session|last|friends]   (all by default; HUDDLE_STORY_SHOTS=folder keeps the screenshots)
 """
 
 import json
@@ -427,7 +432,254 @@ def part_live_last():
     return P
 
 
-PARTS = {"session": part_live_session, "last": part_live_last}
+def refuse_window(P, who, note="Not now"):
+    """`who` answers the oldest approval asked of them in Huddle's window, and refuses it with a note."""
+    pid, fd = pty.fork()
+    if pid == 0:
+        os.execve(ps.BIN, [ps.BIN, "approvals", "answer"], P.env(who))
+    out, done, end = b"", False, time.time() + 60
+    while time.time() < end:
+        r, _, _ = select.select([fd], [], [], 0.3)
+        if r:
+            try:
+                c = os.read(fd, 4096)
+            except OSError:
+                break
+            if not c:
+                break
+            out += c
+        m = re.search(rb"type this code into it[^:]*: (\w{4})", out)
+        if m and not done:
+            done = True
+            part = os.path.join(P.hh(who), "confirm-answer.part")
+            with open(part, "w") as f:
+                f.write("refuse\n" + m.group(1).decode() + "\n" + note)
+            os.replace(part, os.path.join(P.hh(who), "confirm-answer"))
+    os.waitpid(pid, 0)
+    return out.decode(errors="replace")
+
+
+# the newest turn's heading words (name and time), and how many of the drawing's turn marks are drawn
+HEADS = "[...document.querySelectorAll('#map .ask:not(.strip) small')].map(s=>s.innerText.replace(/\\n/g,' ')).join(' | ')"
+MARKS = "[...document.querySelectorAll('#braid title')].filter(t=>/prompt/.test(t.textContent)).length"
+# the approval box: its command's box whole or cut, and its Allow once
+BOX = ("(()=>{const c=document.querySelector('#stop .cmd,#stop .df'),y=document.getElementById('yes');"
+       "if(!c||!y)return 'none';return (c.scrollHeight>c.clientHeight+6?'cut':'whole')+' '+(y.disabled?'off':'on')+' '+y.textContent})()")
+# where a message stands in the Messages row, and the column of the turn whose prompt has `t` in it
+MSGCOL = ("(t=>{const a=[...document.querySelectorAll('#map .ask')].find(a=>a.innerText.includes(t)),"
+          "m=[...document.querySelectorAll('#map .cell.inb')].find(c=>c.innerText.includes(t.slice(0,24))||c.querySelector('.mt'));"
+          "if(!a||!m)return 'none';return (a.closest('.c')||a).style.gridColumn+' '+(m.closest('.c')||m).style.gridColumn})")
+# the braid's lone figures: numbers set over narrow turns
+NUMS9 = "[...document.querySelectorAll('#map .ask.strip small')].map(s=>s.textContent.trim()).filter(Boolean).join(',')"
+
+
+def part_live_friends():
+    """The friends' round, its eleven faults as two (and three) people meet them. A new session folder checked: one
+    start and the folder named. A long command that waits for carol: never allowed while cut. bob joins: the turn's
+    marks are there at once. carol refuses a command: it never ran, on both pages and after both are opened again.
+    carol's agent writes into the idle session: its turn says so, the message stands under it. bob's second computer
+    sees his own session on xps as his. The next morning: yesterday's turns keep their times, the days are named,
+    the status line says live once live, and at 720 no lone figure stands at the edge."""
+    import page_back_live as bl
+    import page_rights
+    import page_day as pd
+    P = bl.Yesterday("live-friends", {"alice": "mbp", "bob": "xps", "carol": "nuc", "bob2": "x1"})
+    try:
+        team3(P)
+        P.cli("alice", "setup", "--no-service")
+        code = checkout(P, "alice")
+        P.cli("alice", "project", "create", "api", "--repo", "acme/api")
+        for g in ("bob", "carol"):
+            P.cli("alice", "project", "add", "api", g)
+        until(lambda: "api" in P.cli("bob", "project") and "api" in P.cli("carol", "project"), 30)
+        P.in_terminal("alice", "grant", "bob", "watch-full", "--project", "api", "--for", "4h")
+        P.in_terminal("alice", "grant", "carol", "approve", "--project", "api", "--for", "4h")
+        P.in_terminal("alice", "gate", "set", "api", "class:shell", "--approver", "carol", "--wait", "2m")
+        P.open_huddle("alice")
+
+        # (2) the New session row, a folder checked: one way to start, and the folder named in its sentence
+        P.click("alice", "Start a session", ms=30000)
+        P.click("alice", "a folder")
+        P.fill("alice", "Another folder, as its full path", code)
+        P.click("alice", "Check it")
+        P.see("alice", "~/code/api holds acme/api")
+        starts = js(P, "alice", "[...document.querySelectorAll('button')].filter(b=>/^Start (it|in )/.test(b.textContent)&&b.offsetParent).map(b=>b.textContent).join(' | ')")
+        t = P.text("alice")
+        P.check("checked, the row has one start and its sentence names the folder",
+                starts == f"Start in {code}" and "Start Claude Code in ~/code/api." in t and "in a folder" not in t,
+                f"{starts} / {t[:700]}")
+        P.shot("alice", "folder-checked")
+        P.click("alice", f"Start in {code}")
+        P.confirm("alice")
+        P.see("alice", "You drive", ms=60000)
+        P.click("alice", "Open")
+
+        # (1) a command of one long line that waits for carol, then alice; at 1440x900 it shows whole. In a short
+        # window it is cut: Allow once stays off until it is read to its end
+        long = ("d=$(mktemp -d) && cp src/lib.rs \"$d/\" && cd \"$d\" && for i in 1 2 3 4 5 6 7 8; do echo \"line $i with "
+                "some words\" >> notes.txt; done && wc -l notes.txt && head -3 notes.txt && grep -c words notes.txt && "
+                "echo checked all eight lines in a scratch folder; cd - >/dev/null; rm -rf \"$d\"")
+        send(P, "alice", "Try it in a scratch folder\nRUN: " + long)
+        P.see("alice", "Waiting for carol", ms=30000)
+        approve_window(P, "carol")
+        P.see("alice", "It wants to run this", ms=30000)
+        time.sleep(1.5)
+        b = js(P, "alice", BOX)
+        P.check("at 1440x900 the long command shows whole in the approval box, Allow once on", b == "whole on Allow once", b)
+        P.shot("alice", "long-command-1440")
+        send_short = "Again, in another scratch folder\nRUN: " + long.replace("scratch", "spare")
+        P.click("alice", "Allow once")
+        P.see("alice", "fake reply to: Try it in a scratch folder", ms=30000)
+        P.B("size", "alice", width=1440, height=560)
+        time.sleep(0.5)
+        send(P, "alice", send_short)
+        P.see("alice", "Waiting for carol", ms=30000)
+        approve_window(P, "carol")
+        P.see("alice", "It wants to run this", ms=30000)
+        time.sleep(1.5)
+        b = js(P, "alice", BOX)
+        P.check("in a short window the command is cut and Allow once is off until it is read",
+                b in ("cut off Scroll to the end to allow", "whole on Allow once"), b)
+        P.shot("alice", "long-command-short")
+        if b.startswith("cut"):
+            js(P, "alice", "(()=>{const c=document.querySelector('#stop .cmd,#stop .df');c.scrollTop=c.scrollHeight;c.dispatchEvent(new Event('scroll'));return 1})()")
+            time.sleep(0.5)
+            b = js(P, "alice", BOX)
+            P.check("... read to its end, Allow once is on", b.endswith("on Allow once"), b)
+        P.click("alice", "Allow once")
+        P.see("alice", "fake reply to: Again, in another", ms=30000)
+        P.B("size", "alice", width=1440, height=900)
+
+        # (6) bob joins: the turns' marks are drawn on his page at once, as on alice's
+        P.open_huddle("bob")
+        P.click("bob", "Join", ms=30000)
+        P.click("bob", "Open", ms=30000)
+        time.sleep(0.8)
+        n = js(P, "bob", MARKS)
+        P.check("bob, just joined, sees the turns' marks (ring and count)", (n or 0) >= 2, n)
+        P.shot("bob", "joined-marks")
+
+        # (9) carol refuses a command: it never ran, on both pages, and after both are opened again
+        send(P, "alice", "Run the login tests\nRUN: cargo test login")
+        P.see("alice", "Waiting for carol", ms=30000)
+        refuse_window(P, "carol", "Not on main")
+        P.see("alice", "fake reply to: Run the login tests", ms=60000)
+        time.sleep(2)
+        for w in ("alice", "bob"):
+            until(lambda: "cargo test login / Not run: carol did not allow it" in (js(P, w, RAN) or ""), 20)
+            P.check(f"{w}'s page, live: the refused command reads Not run: carol did not allow it",
+                    "cargo test login / Not run: carol did not allow it" in (js(P, w, RAN) or ""), js(P, w, RAN))
+        for w in ("alice", "bob"):
+            P.open_huddle(w)  # (Yesterday's: the page's clock where the computer's is, a day behind)
+            settle(P, w)
+            P.click(w, "Session", within="Zoom", withinRole="navigation")
+        for w in ("alice", "bob"):
+            until(lambda: "Not run: carol did not allow it" in (js(P, w, RAN) or ""), 20)
+            r = js(P, w, RAN) or ""
+            P.check(f"... and on {w}'s page opened again (from Huddle's history), never Failed",
+                    "cargo test login / Not run: carol did not allow it" in r and "login / Failed" not in r, r)
+
+        # the page opened again only watches: alice lets it act (Huddle's window), as the host's page that drives
+        P.click("alice", "Let this page act")
+        cd = until(lambda: (re.search(r"\n([A-Z0-9]{4})\n", P.text("alice")) or [None, None])[1], 20)
+        P.answer_window("alice", cd)
+        P.see("alice", "Send to Claude", ms=30000)
+
+        # (8, 11) carol's agent writes into the idle session: its turn is headed with carol's agent, in her
+        # colour, and the message stands under that turn
+        cc = checkout(P, "carol")  # (her checkout of acme/api: an agent there writes to api's sessions)
+        page_rights.session(P, "carol", "carol-agent", cc, "Write the parser tests")
+        until(lambda: "api-claude" in P.cli("carol", "who"), 60, step=2)
+        class _W:  # what page_day's MCP helper needs of its world
+            env, bg = P.env, []
+        m = pd.mcp(_W, "carol", "carol-agent", cc)
+        try:
+            m.call(7, "tools/call", {"name": "send_message", "arguments": {
+                "to": "alice/api-claude@mbp", "message": "From the parser branch: the empty-file case has its own test."}})
+            res = m.stdout.readline()
+            P.check("carol's agent sends its message with its Huddle tool", '"isError":false' in res, res[:500])
+        finally:
+            m.kill()
+        P.see("alice", "fake reply to: From the parser branch", ms=60000)
+        time.sleep(2)
+        h = js(P, "alice", HEADS) or ""
+        P.check("the turn carol's agent started is headed carol\u2019s agent, never alice",
+                "carol\u2019s agent" in h.split(" | ")[-1], h)
+        col = js(P, "alice", MSGCOL + "('From the parser branch')") or ""
+        P.check("its message stands under that turn in Messages", col != "none" and len(set(col.split())) == 1, col)
+        P.shot("alice", "agent-message")
+
+        # (10) bob's second computer: his own session on xps is his, never offered to join
+        out = P.cli("bob", "invite", "--me")
+        ticket = re.search(r"(hd1-\S+)", out)
+        P.cli("bob2", "join", ticket.group(1) if ticket else "?", "--as", "bob", "--no-setup")
+        until(lambda: "api" in P.cli("bob2", "project"), 60)
+        bc = checkout(P, "bob")
+        page_rights.session(P, "bob", "bob-term", bc, "Tidy the error messages in lib.rs")
+        P.open_huddle("bob2")
+        P.click("bob2", "Project", within="Zoom", withinRole="navigation")
+        until(lambda: "your other computer" in P.text("bob2"), 30)
+        row = js(P, "bob2", "[...document.querySelectorAll('section.sess')].map(e=>e.innerText).find(t=>t.includes('your other computer'))||'none'") or ""
+        P.check("on x1, bob's session on xps reads Claude Code on xps, your other computer, with no Ask to join",
+                "on xps, your other computer" in row and "Ask to join" not in row and "your computer" not in row.replace("your other computer", ""), row)
+        P.shot("bob2", "own-session-elsewhere")
+        P.B("close", "bob2")
+        P.opened.pop("bob2", None)
+
+        # (4, 5, 7, 3) the next morning: Huddle and the pages start again; alice goes on with yesterday's session
+        for w in ("bob", "alice"):
+            bl.crash_page(P, w)
+        for p in bl.claude_pids(P, code):
+            os.kill(p, 9)
+        time.sleep(2)
+        P.morning()
+        for w in ("alice", "bob", "carol"):
+            P.cli(w, "team")
+        for w in ("alice", "bob"):
+            P.open_huddle(w)
+        time.sleep(5)
+        P.click("alice", "api-claude", ms=30000)
+        P.see("alice", "Run the login tests", ms=30000)
+        time.sleep(1.5)
+        h = js(P, "alice", HEADS) or ""
+        P.check("yesterday's turns keep their times in their headings", all(re.search(r"\d\d:\d\d", x) for x in h.split(" | ")), h)
+        g = js(P, "alice", "(()=>{const bs=[...document.querySelectorAll('button')],l=bs.find(b=>b.textContent==='What they see from its start'),b=bs.find(b=>b.textContent==='Go live');"
+               "if(!l||!b)return 'none';return Math.abs(l.getBoundingClientRect().top+l.offsetHeight/2-b.getBoundingClientRect().top-b.offsetHeight/2)<14?'one line':'apart'})()")
+        P.check("not live: Go live stands on the line of What they see from its start (the box no taller than the turns)", g == "one line", g)
+        P.shot("alice", "morning-not-live")
+        P.click("alice", "Go live")
+        win = until(lambda: (re.search(r"Going live\n+([A-Z0-9]{4})\n", P.text("alice")) or [None, None])[1], 20)
+        P.answer_window("alice", win)
+        P.see("alice", "Send to Claude", ms=60000)
+        time.sleep(1)
+        tell = js(P, "alice", "document.querySelector('#tell')?.textContent") or ""
+        P.check("once live, the status line says it is live, not going live", "going live" not in tell and "is live" in tell, tell)
+        send(P, "alice", "Go on from yesterday: add a test for the list")
+        P.see("alice", "fake reply to: Go on from yesterday", ms=30000)
+        time.sleep(1.5)
+        t = P.text("alice")
+        h = js(P, "alice", HEADS) or ""
+        P.check("the night between is marked: Yesterday over yesterday's turns, Today over today's",
+                "Yesterday" in t and "Today" in t and all(re.search(r"\d\d:\d\d", x) for x in h.split(" | ")), h + " / " + t[:600])
+        P.shot("alice", "morning-turn")
+        P.B("size", "alice", width=720, height=900)
+        P.B("dark", "alice", dark=True)
+        time.sleep(1)
+        nums = js(P, "alice", NUMS9)
+        P.check("at 720 no lone figure stands at the drawing's edge", nums != "1", nums)
+        P.shot("alice", "morning-720-dark")
+        P.B("dark", "alice", dark=False)
+        P.B("size", "alice", width=1440, height=900)
+    except Exception as e:
+        P.check("the friends' round ran to its end", False, repr(e)[:600])
+        for w in P.opened:
+            P.shot(w, f"failed-{w}")
+    finally:
+        P.finish()
+    return P
+
+
+PARTS = {"session": part_live_session, "last": part_live_last, "friends": part_live_friends}
 
 if __name__ == "__main__":
     import threading
