@@ -885,6 +885,7 @@ function letWatch(q){const who=q.fromHost,sx=VIEW.sessions.find(x=>x.id===S.sid)
  const key='watch9:'+who+':'+sx.id+':'+q.id,c=CODES.get(key);
  /* once they may: said beside the message it was given from, nothing beside the others */
  const may=P.people.find(x=>x.name===who).may.some(g=>g.grantor===ME&&g.right==='watch-full'&&(!g.session||g.session===lab(sx)||g.session===sx.id));if(may)return ANSWERED.get(key)?.state==='confirmed'?h('small',{},`${who} may watch it.`):null;
+ if(!c&&HUD.state?.window?.ok===false)return null;/* (giving a right asks in Huddle's window: none is offered where it cannot open) */
  return c?h('small',{cls:'wait9'},`Type ${c.code} into the window Huddle opened.`):h('button',{cls:'lnk',on:async()=>{try{const x=await API.grant(who,'watch-full',P.name,60,sx.id);if(x.confirm)showCode(key,x.confirm);else refetch(100)}catch(e){failed(key,e.message,e.why)}}},`Let ${who} watch it for an hour`)}
 function msgs(){const byAddr=new Map;for(const s of VIEW.sessions){byAddr.set(`${s.person}/${s.id}`,s.id);if(s.label)byAddr.set(`${s.person}/${s.label}`,s.id)}
  const got=new Set((VIEW.messages||[]).filter(m=>m.dir==='received').map(m=>m.id));/* to one's own session: sent and received, one message */
