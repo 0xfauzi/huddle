@@ -141,6 +141,7 @@ def part_live_session():
         # a hidden file (a dot name) is never read for its text, but that a turn changed it is said
         P.check("... the hidden .gitignore among them, changed but not counted",
                 until(lambda: ".gitignore" in P.text("bob"), 20) and ".gitignore" in P.text("bob"), t[:1500])
+        time.sleep(2)  # the picture once the view has settled (the zoom moves for a moment)
         P.shot("bob", "joined-late")
         # how much each changed: the Turn view counts the lines of the newest turn, and the one before it
         P.click("bob", "Turn", within="Zoom", withinRole="navigation")
@@ -148,6 +149,7 @@ def part_live_session():
         t = P.text("bob")
         P.check("... and in the Turn view how many lines each turn added to them",
                 re.search(r"README\.md\s*\n?\s*3 added", t) is not None, t[:1500])
+        time.sleep(2)
         P.shot("bob", "joined-late-turn")
         P.click("bob", "Session", within="Zoom", withinRole="navigation")
 

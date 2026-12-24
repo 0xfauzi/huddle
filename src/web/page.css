@@ -667,6 +667,7 @@ ul.opts9{list-style:none;margin:0 0 14px;padding:0;display:grid;gap:4px}ul.opts9
 #join9:not([style*="--jx"])::after{display:none}
 .before9{position:absolute;top:52px;left:var(--g);width:calc(var(--jx,100%) - var(--g) - 8px);height:0;border-top:1.5px solid var(--rule);text-align:center}
 .before9.rt{text-align:right}
+.before9.jend9>span{position:absolute;right:0;top:-10px}
 .before9>span{position:relative;top:-10px;background:var(--bg);padding:0 10px;font-size:14px;line-height:19.6px;color:var(--mid);white-space:nowrap}
 .room9{display:flex;gap:0;align-self:start;padding-top:66px;box-sizing:border-box;flex-wrap:wrap}.room9:has(.big9){align-self:end;padding:0 0 10px}
 .ph9{width:122px;padding-right:20px;box-sizing:border-box}
