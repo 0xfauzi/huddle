@@ -19,7 +19,11 @@ night between; the status line once live; no lone figure at 720.
 Part `end` (the last fix round): the Start of a checked folder named from ~; a teammate not let watch opening a live
 session; no frame of Huddle's in What Claude said; a reload by the browser's button asks nothing and keeps what was typed.
 
-    python3 tests/e2e/page_live.py [session|last|friends|close|end]   (all by default; HUDDLE_STORY_SHOTS=folder keeps the screenshots)
+Part `again` (true after a crash): four in one live session, each on a strand and lane of their own; carol's Huddle
+stops, dana is taken out, alice's Huddle crashes; bob's suggestion reads the same on both pages; after Go live again
+the list of who is in it holds only who is in it now, the others stand on the drawing, ending where they left.
+
+    python3 tests/e2e/page_live.py [session|last|friends|close|end|again]   (all by default; HUDDLE_STORY_SHOTS=folder keeps the screenshots)
 """
 
 import json
@@ -977,8 +981,113 @@ def part_live_end():
     return P
 
 
+ENDS = ("JSON.stringify({ends:[...document.querySelectorAll('#ends .end')].filter(e=>e.offsetParent&&getComputedStyle(e).visibility!=='hidden'&&e.querySelector('b')&&getComputedStyle(e.querySelector('b')).visibility!=='hidden')"
+        ".map(e=>[e.dataset.p,Math.round(e.getBoundingClientRect().top),e.innerText.replace(/\\s+/g,' ')]),"
+        "inses:[...document.querySelectorAll('#ends .inses p, #todo .inses p')].map(p=>p.innerText.replace(/\\s+/g,' ')),"
+        "notes:[...document.querySelectorAll('#next .note, #next .sug, #todo .note')].map(n=>n.innerText.replace(/\\s+/g,' '))})")
+
+
+def part_live_again():
+    """Four people in alice's live session (bob, carol, dana as guests): each strand on a lane of its own, each name
+    at its own strand. bob suggests; carol's Huddle stops; dana is taken out of the team; then alice's Huddle crashes.
+    Once it is back she goes live again from the page and bob joins again: the people of the session, on both pages,
+    are only alice and bob; carol and dana stand on the drawing only, their strands ending where they left. bob's
+    suggestion reads the same on both pages, before and after going live again."""
+    import signal
+    import page_back_live as bl
+    P = Part("live-again", {"alice": "mbp", "bob": "xps", "carol": "nuc", "dana": "box"})
+
+    def more(P):
+        link = json.loads(P.cli("alice", "link", "--json"))["link"]
+        for w in ("carol", "dana"):
+            P.cli(w, "join", link, "--as", w, "--no-setup")
+        until(lambda: all(w in P.cli("alice", "team") for w in ("carol", "dana")), 30)
+        for x, y in (("alice", "carol"), ("carol", "alice"), ("alice", "dana"), ("dana", "alice")):
+            P.in_terminal(x, "verify", y)
+    try:
+        code = bl.live_pair(P, after_team=more, guests=("bob", "carol", "dana"))
+        for g in ("carol", "dana"):
+            P.open_huddle(g)
+            P.click(g, "Join", ms=30000)
+            P.click(g, "Open", ms=30000)
+            P.see(g, "fake reply to: Say hello", ms=30000)
+        send(P, "alice", "Second turn")
+        for w in ("alice", "bob", "carol", "dana"):
+            P.see(w, "fake reply to: Second turn", ms=30000)
+        time.sleep(2)
+        for w in ("alice", "bob"):
+            P.shot(w, f"four-{w}")
+            e = json.loads(js(P, w, ENDS))
+            tops = [t for _, t, _ in e["ends"]]
+            P.check(f"four in the session: on {w}'s page each name stands at a strand of its own", len(e["ends"]) == 4
+                    and len(set(tops)) == 4 and min(abs(a - b) for a in tops for b in tops if a != b) >= 30, e)
+        send(P, "bob", "Run the Safari test next", suggest=True)
+        P.see("alice", "Run the Safari test next", ms=30000)
+        P.cli("carol", "stop")
+        time.sleep(3)
+        P.in_terminal("alice", "remove", "dana")
+        time.sleep(4)
+        for w in ("alice", "bob"):
+            P.shot(w, f"out-{w}")
+            e = json.loads(js(P, w, ENDS))
+            P.check(f"carol stopped, dana taken out: {w}'s page still names each at a strand of its own", len({t for _, t, _ in e["ends"]}) == 4, e)
+        os.kill(P.pid("alice"), signal.SIGKILL)
+        time.sleep(3)
+        P.cli("alice", "team")
+        until(lambda: not bl.claude_pids(P, code), 40)
+        P.see("alice", "Go live again", ms=40000)
+        time.sleep(2)
+        for w in ("alice", "bob"):
+            P.shot(w, f"ended-{w}")
+        t = {w: P.text(w) for w in ("alice", "bob")}
+        P.check("after the crash bob's suggestion reads the same on both pages: not sent, the session ended",
+                all("Run the Safari test next" in t[w] and "Not sent: the session ended." in t[w] and "Waiting for alice" not in t[w]
+                    for w in t), t["bob"][:1500])
+        P.click("alice", "Go live again")
+        c = P.code_shown("alice")
+        P.answer_window("alice", c)
+        P.see("alice", "Send to Claude", ms=60000)
+        P.see("bob", "Join again", ms=40000)
+        time.sleep(2)
+        for w in ("alice", "bob"):
+            P.shot(w, f"again-{w}")
+        e = json.loads(js(P, "alice", ENDS))
+        P.check("live again, before bob joins again: alice's list of who is in it holds her alone",
+                [x[0] for x in e["ends"]] == ["alice"] and "not joined" not in P.text("alice"), e)
+        P.click("bob", "Join again")
+        P.see("bob", "Suggest to alice", ms=30000)
+        time.sleep(3)
+        for w in ("alice", "bob"):
+            P.shot(w, f"rejoined-{w}")
+            for wd, dark in ((1440, True), (720, False), (720, True)):
+                P.B("size", w, width=wd, height=900)
+                P.B("dark", w, dark=dark)
+                time.sleep(0.8)
+                P.shot(w, f"rejoined-{w}-{wd}{'-dark' if dark else ''}")
+            P.B("size", w, width=1440, height=900)
+            P.B("dark", w, dark=False)
+            time.sleep(0.8)
+        ea, eb = json.loads(js(P, "alice", ENDS)), json.loads(js(P, "bob", ENDS))
+        P.check("bob in again: alice's list holds alice and bob, not carol or dana",
+                sorted(x[0] for x in ea["ends"]) == ["alice", "bob"] and "not joined" not in P.text("alice"), ea)
+        P.check("bob in again: bob's list holds alice and him, not carol or dana",
+                [x.split()[0] for x in eb["inses"] or [y[2] for y in eb["ends"]]] in (["alice", "You"],), eb)
+        names = js(P, "alice", "JSON.stringify([...document.querySelectorAll('#braid text')].map(t=>t.textContent))")
+        P.check("carol and dana stand on alice's drawing, where their strands end", "carol" in names and "dana" in names, names)
+        b = P.text("bob")
+        P.check("bob's suggestion from before the crash is not said to wait for alice in the new run",
+                "Waiting for alice" not in b and ("Not sent: the session ended." in b or "Run the Safari test next" not in b), b[:1500])
+    except Exception as e:
+        P.check("the part ran to its end", False, repr(e)[:600])
+        for w in P.opened:
+            P.shot(w, f"failed-{w}")
+    finally:
+        P.finish()
+    return P
+
+
 PARTS = {"session": part_live_session, "last": part_live_last, "friends": part_live_friends, "close": part_live_close,
-         "end": part_live_end}
+         "end": part_live_end, "again": part_live_again}
 
 if __name__ == "__main__":
     import threading

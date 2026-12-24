@@ -30,7 +30,7 @@ header p{margin:0;color:var(--mid)}
 #zoom button[aria-disabled=true]{color:var(--mid);cursor:default}
 
 #scroll{flex:1;min-height:0;overflow:auto;position:relative}
-#map{position:relative;min-height:100%;display:grid;grid-template-rows:auto 140px repeat(var(--n),auto) 1fr;padding:0 28px 24px 0;isolation:isolate}
+#map{position:relative;min-height:100%;display:grid;grid-template-rows:auto var(--br8,140px) repeat(var(--n),auto) 1fr;padding:0 28px 24px 0;isolation:isolate}
 #braid{grid-row:2;grid-column:1/-1;position:sticky;top:0;background:var(--bg);pointer-events:none;z-index:2;overflow:visible}#ends{position:sticky;top:0;z-index:3}[hidden]{display:none!important}
 .g{text-align:left}button.g:not(.thin){display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-start;width:100%}.cell.thin{padding:2px 0;height:20px;display:block;width:100%}.g.thin{display:flex;font-size:13px;line-height:14px;white-space:nowrap;padding:3px 10px 3px 28px}.g.thin{padding-right:6px}.g.thin span,.g.thin small{min-width:0;overflow:hidden;text-overflow:ellipsis}.g.thin b{font-size:13px;line-height:14px;font-weight:500;flex:none}button.g:hover b,.more:hover{text-decoration:underline;text-underline-offset:3px;text-decoration-thickness:1px}.g.more{color:var(--mid)}
 .cell.thin svg{display:block}.cell.dot{padding-right:0}.ask.dot{padding-right:0}.c:has(>.ask.dot){overflow:visible}.strip .did,.strip.thin svg{visibility:visible}.did{display:block;max-width:4px;height:4px;border-radius:50%;margin:7px auto 0;background:var(--dot)}.did.not{background:var(--ink);width:7px!important;max-width:none;height:7px;margin:5.5px -3px 0 calc(50% - 3.5px)}
@@ -138,7 +138,7 @@ button.ask:not(.open):hover b{text-decoration:underline;text-decoration-thicknes
 .q div{display:flex;gap:7px;flex-wrap:wrap}
 
 /* a stop: the only solid black in the picture */
-#todo{align-self:start;z-index:3;display:grid;gap:18px;padding-bottom:20px;position:sticky;top:140px}#todo .q{margin-left:22px}#todo:not(:has(.stop)){padding-top:16px}
+#todo{align-self:start;z-index:3;display:grid;gap:18px;padding-bottom:20px;position:sticky;top:var(--br8,140px)}#todo .q{margin-left:22px}#todo:not(:has(.stop)){padding-top:16px}
 .stop{background:var(--ink);color:var(--inv);margin:-1px 0 0 -34px;padding:22px 22px 24px 56px;border-radius:0 18px 18px 18px;transform-origin:0 0;}
 .stop p{margin:0;font-size:14px;color:var(--invmid)}
 .stop .cmd{font-size:19px;line-height:1.35;font-weight:500;margin:8px 0 18px;overflow-wrap:break-word;max-height:30vh;overflow:auto}
@@ -699,7 +699,7 @@ ul.opts9{list-style:none;margin:0 0 14px;padding:0;display:grid;gap:4px}ul.opts9
 /* a phone: the earlier turns stacked over the newest one */
 #map.ta9 .tf9+.ask,#map.ta9 .tr9+.ask,#map.ta9 .tr9+.tf9+.ask{padding-top:6px}
 #map.tiny .tr9{padding:0 0 22px}#map.tiny .tr9>small{display:block;font-size:13px;color:var(--mid);margin-bottom:12px}#map.tiny .tr9 .phs9{display:flex}
-#map.ta9{grid-template-rows:auto 140px repeat(var(--n),auto) auto auto 1fr}#map.ta9 #next{justify-content:flex-start;padding-top:22px}
+#map.ta9{grid-template-rows:auto var(--br8,140px) repeat(var(--n),auto) auto auto 1fr}#map.ta9 #next{justify-content:flex-start;padding-top:22px}
 #map.tiny .tf9{align-self:auto;padding:0 0 22px;pointer-events:auto}#map.tiny .tf9 li{white-space:normal}#map.tiny .tf9:not(.open9) li{white-space:nowrap}
 .tf9 .tf9b{all:unset;cursor:pointer;display:block;overflow:hidden;text-overflow:ellipsis}.tf9 .tf9b:focus-visible{outline:2px solid var(--ink);outline-offset:2px}.tf9.open9 li{margin-bottom:8px}.tf9.open9 .tf9b span{color:var(--ink)}
 #map.wide9 .cover9{position:sticky;right:0;background:var(--bg);z-index:3;pointer-events:none;margin-right:-28px}#map.wide9 .cover9.l9{right:auto;left:0;margin:0}#map.wide9 .c.gut{z-index:4}
@@ -903,7 +903,7 @@ button.mr9b:hover .mr9n b{text-decoration:underline;text-decoration-thickness:2p
 .mx9w{display:block;font-size:15px;line-height:21px;color:var(--ink);margin:2px 0 0}.mx9w.mg{font-weight:600}.mx9w.wf{color:var(--mid)}
 .mx9>li .row9{margin-top:10px}.mx9e{margin:0 0 10px;font-size:15px}
 /* "Write to them": the last item of the project's people line */
-#who .mw9go .lnk{font-size:15px;color:var(--ink);text-decoration-color:var(--ink)}#who .mw9p{margin-left:14px;font-size:14px;color:var(--ink)}#who .mw9go .lnk.on{text-decoration-thickness:2px}
+#who .mw9go .lnk{font-size:15px;color:var(--ink);text-decoration-color:var(--ink)}#who .mw9p{margin-left:8px;font-size:14px;color:var(--ink)}#who .mw9go .lnk.on{text-decoration-thickness:2px}
 /* while Write is open the day dims the sessions that would not get it; the arrival thread sits over the strands */
 #cv>section.sess.mw9dim>svg{opacity:.16}#cv>section.sess.mw9dim>.lb,#cv>section.sess.mw9dim>.en{opacity:.32}
 #cv>section.sess>svg,#cv>section.sess>.lb{transition:opacity .2s}
@@ -1184,7 +1184,7 @@ button.mr9b:hover .mr9n b{text-decoration:underline;text-decoration-thickness:2p
 .agx .lnk{font-size:15px;color:var(--ink)}
 .agd>.s9{overflow:visible}
 .sent2.m6{margin-top:6px}
-.c9r .h9.mt4{margin-top:34px}
+.c9r .h9.mt4{margin-top:34px}.c9r .sent2+.say.m{margin:4px 0 12px}
 .hw9{margin:6px 0 14px}.hw9 p{font-weight:500}
 .c9r .sent2.m{color:var(--mid);font-size:17px}.hw9 .row9{margin-top:0}
 /* Less often: each group of sentences beside the drawing of what it changes */

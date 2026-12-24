@@ -230,7 +230,7 @@ whether their page is open or not, and with their computer off (then it waits, a
   `GET /api/write/between`, kept 30 days (`mail_kept`). "Read what you and alice wrote" opens the person panel with the
   keyboard on "You and alice" and the waiting message in view; while it is open, her wait leaves the top of Team.
 - **Where to write from.** The person always first, the agent second and smaller. Team: "Write to everyone" (their
-  Huddle pages) and a person's "Write to alice". A project's people line: "alice Write to alice", then "Write to the
+  Huddle pages) and a person's "Write to alice". A project's people line: "alice Write", then "Write to the
   sessions". Write's To list: "alice's Huddle page" before any session. A teammate's session row and head: "Write to
   alice, or to their Claude Code"; its messages panel writes to alice ("Write to alice", "Send to alice", with the
   session as the place), "Or write to their Claude Code in api-claude" below. One's own session head: "Write to alice,
