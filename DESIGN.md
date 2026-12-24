@@ -2877,8 +2877,8 @@ before the session went live (the person's own turns, from hooks, and earlier li
 whose events were no longer kept. They come from the host's `history.db`, so only for the days it keeps
 (`[history] keep_days`, 30 by default).
 
-**What goes.** Per turn (`live::EarlierTurn`): who sent it and who suggested it, when it started and ended and how, the
-prompt, the agent's last reply, each tool's name and its command or input with whether it worked (at most 100, the rest
+**What goes.** Per turn (`live::EarlierTurn`): who sent it and who suggested it, when it started and ended and how (for a
+guest's turn stopped when the wheel came back, why, in the words the live session said it), the prompt, the agent's last reply, each tool's name and its command or input with whether it worked (at most 100, the rest
 counted), and the changed files with lines added and removed (at most 200, the rest counted), with the turn's line
 state. Not snapshots or diffs, not permission requests, not messages. A tool's input is the live stream's: for a tool
 that writes or edits a file (Write, Edit) it holds the text written, cut at 4,000 characters, as it does live; the

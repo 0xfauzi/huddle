@@ -753,6 +753,9 @@ pub struct EarlierTurn {
     pub hidden_files: i64,
     #[serde(default)]
     pub more_files: i64,
+    /// Why it was stopped when the wheel came back to the host, as the host's record keeps it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stopped: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -1195,6 +1198,7 @@ pub fn earlier_for_guest(t: &EarlierTurn, home: &str) -> EarlierTurn {
         hidden_files: hidden,
         more_files: t.more_files.max(0) + beyond,
         files,
+        stopped: t.stopped.as_ref().map(|w| for_guest_field(w, 300, home).0),
     }
 }
 
