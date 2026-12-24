@@ -629,7 +629,7 @@ mod tests {
                 let mut other = r.clone();
                 other.body.id = ulid::Ulid::generate().to_string();
                 let from = SecretKey::generate().public();
-                let i = Inbound { request: other, input: input.clone(), grant: w.grant.clone(), from };
+                let i = Inbound { request: other, input: input.clone(), grant: w.grant.clone(), from, driver: None };
                 ap.inbound.insert(i.request.body.id.clone(), i);
             }
         }
