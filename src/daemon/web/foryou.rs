@@ -54,6 +54,26 @@ impl Daemon {
         }
     }
 
+    /// A press on a notification while a page that acts for the person is open (`Daemon::acting_conns`): that page
+    /// goes to `go` and asks its browser to come to the front, in place of a second page that could only watch. The
+    /// page's token, when there is one.
+    pub(in crate::daemon) fn web_bring(&self, go: &str) -> Option<String> {
+        let acting = self.acting_conns();
+        let token = {
+            let mut w = self.web.lock().unwrap();
+            let t = w
+                .pages
+                .iter()
+                .filter(|(_, p)| p.streams > 0 && acting.contains(&p.conn))
+                .max_by_key(|(_, p)| p.conn)
+                .map(|(t, _)| t.clone())?;
+            w.gos.insert(t.clone(), go.to_string());
+            t
+        };
+        self.foryou_changed.notify_waiters();
+        Some(token)
+    }
+
     /// What the stream says of what is for the person, when it changed: the count, and what came after `after`.
     pub(super) fn foryou_stream(&self, after: &mut u64, hash: &mut Option<blake3::Hash>) -> Option<Value> {
         let mut v = self.foryou_page(*after);

@@ -1405,3 +1405,6 @@ textarea.f9{resize:none;overflow:hidden;min-height:0;display:block;white-space:p
    waits, its list once opened (DECISIONS 12) */
 .mt9q{margin:14px 0 0;max-width:420px}.mt9q>p{margin:0;font-size:14px;line-height:20px;color:var(--mid)}.mt9q .lnk{color:var(--mid)}
 .mt9q .mt9l{margin:8px 0 0;padding:0;list-style:none}.mt9q .mt9l li{margin:0 0 8px}.mt9q .mt9l small{display:block;color:var(--mid);font-size:13px;line-height:18px}.mt9q .mt9l q{font-size:14px;line-height:20px}
+
+/* back lane, closing round: what a question that went with a stopped Huddle asked breaks a long name anywhere rather than run past the page */
+#next .lost9 code{overflow-wrap:anywhere}

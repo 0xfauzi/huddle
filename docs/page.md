@@ -306,8 +306,13 @@ tell it again. At start, what waits that was never told and came in the last 15 
   shows on Team (a suggestion, a request, a held message) counts as drawn there too.
   Never twice for one thing; what comes within about a second is one notification; what was answered meanwhile is
   not shown; a notification goes away by itself after 10 minutes. *A press on it:* on Linux, where the desktop's
-  notification server takes actions, it opens Huddle's page at the place it was about (a new page; a browser does not
-  let Huddle bring an open tab forward), with the keyboard on the button of what it was about. Huddle waits for that
+  notification server takes actions, it opens Huddle's page at the place it was about, with the keyboard on the button
+  of what it was about. Where a page that acts for the person is open (it acts in a live session here, or joined a
+  teammate's), the press brings it up there instead: that page goes to the place and asks its browser to come to the
+  front, and only when it did not come within 2 seconds does a new page open beside it. A new page only watches a live
+  session until the person lets it act in Huddle's window, as every page Huddle opens: its launch file can be read by
+  any program of the person's, so no launch carries the right to act, and the page says so in one line beside "Let
+  this page act". Huddle waits for that
   press with one `notify-send --wait` at a time: a new notification replaces the one before (`--replace-id`) and ends
   its waiting; the waiting ends with Huddle too. On macOS the notification is the system's, from Script Editor's
   name, and a press opens nothing of Huddle's; on Windows the toast is PowerShell's and a press opens nothing. Neither

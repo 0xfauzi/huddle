@@ -3448,7 +3448,9 @@ ended without `Ended`, and the page says the same for both.
 - Before a guest sends: a guest's text that starts with `/` or `!`, or holds an `@` that starts a word, is refused on
   the page with one sentence ("Text starting with / or ! is for alice to type." or "A word starting with @ would
   attach a file from alice's computer. Write it without the @."), and the text stays.
-- A view page: "Another page acts for you now. This one can watch, stop Claude, take back and end."
+- A view page: "This page only watches" and one line, "Another page of yours, or a terminal, acts for you now." or "A
+  new page watches until you let it act.", beside "Let this page act" (a press on a notification brings what it was
+  about up on the page that acts, where one is open, rather than opening one more that watches).
 - A host page with another holder open: the strip says "Claude Code has this session open in another terminal (pid
   N). Type /exit there; until then nothing is sent." and the button does nothing.
 - A self-started turn that was stopped, and a mode that was set back: one quiet line each.
