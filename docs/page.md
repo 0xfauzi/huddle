@@ -386,13 +386,16 @@ checks every page route has. Where Huddle does not know something it says `null`
 in a repository no project of this person's (shared with its owner) lists appears, in a list or in a count.
 
 - `GET /api/team/days` (`src/daemon/web/days.rs`): `{now, from, keep_days, cut, sessions: [{id, person, machine,
-  agent, label, start, end, last_at, project, together, with?}]}`. Every session the activity log holds
+  agent, label, start, end, last_at, project, runs, together, with?}]}`. Every session the activity log holds
   (`activity.keep_days`, 14 by default); `from` is the later of now minus those days and the log's oldest row. A
   teammate's session is listed only if a project this computer and that session's computer are both in lists its
   repository now (the log is held to the projects as they stand, whatever it was given before); `project` is the first
   such project by name. This person's own sessions are listed with the first of their projects that lists the
   repository, or `null`. `end` is `null` only while it runs: no end event after its start, its computer online, and
-  an event in the last hour (a choice); else its last event. `together`: `[[from, to], ...]`, the stretches this
+  an event in the last hour (a choice); else its last event. `runs`: `[[from, to], ...]`, its stretches of work, events
+  no two of which are more than an hour apart, each widened to the live session's joins, handovers and host's leave
+  kept here (never a guest's leave, which a Huddle that was off writes late): a session that went live again the next
+  morning is two stretches, not one through the night, and the Team draws only those. `together`: `[[from, to], ...]`, the stretches this
   person and `person` were both in the session, from the join and leave marks history keeps of a live session this
   person joined as a guest (empty when there are none, and for this person's own sessions). `with`, on a live session
   this person hosted: `[{person, together}]` for each person who joined it. Sessions history kept that the log no
@@ -415,7 +418,9 @@ in a repository no project of this person's (shared with its owner) lists appear
   when its link closes, and every 5 minutes while it is up), so a computer offline since before Huddle started still
   has a time, at most 5 minutes early; one never seen has `null`.
 - `GET /api/record/rows?days=N` (1 to 366; 0 or none: all) or `?since=ms`: `{count, since, from, cut, rows: [{id, at,
-  session, person, where, repo, tool, summary, asked_here, answer, by, note, answered_at}]}`. One row per request this
+  session, person, where, repo, tool, summary, whole, asked_here, answer, by, note, answered_at}]}`. `summary` is the
+  call's first line in at most 80 characters; `whole` is the call as its approver was shown it (every line, at most
+  4000 characters, with a mark where it was cut), which the page shows. One row per request this
   computer's record holds: asked by an agent here (`asked_here: true`) or asked of this person. `answer`: `allowed`,
   `refused`, `timeout`, `no-approver`, `busy`, `withdrawn`, or `null` while it waits; the first ending counts, and
   `answered_at` is when it ended (missing while it waits). `session` is the id of the session that asked. The page

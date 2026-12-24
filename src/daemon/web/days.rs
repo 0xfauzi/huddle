@@ -78,9 +78,13 @@ impl Daemon {
         let now = util::now_ms();
         let keep_days = self.cfg().activity.keep_days;
         let since = now - i64::from(keep_days) * DAY_MS;
-        let (spans, oldest) = {
+        let (spans, oldest, runs) = {
             let g = self.inner.lock().unwrap();
-            (g.store.activity_spans(since, MAX_SESSIONS + 1)?, g.store.activity_oldest()?)
+            (
+                g.store.activity_spans(since, MAX_SESSIONS + 1)?,
+                g.store.activity_oldest()?,
+                g.store.activity_runs(since, RUNNING_MS)?,
+            )
         };
         let from = since.max(oldest.unwrap_or(now)).min(now);
         let me = self.key.public();
@@ -137,6 +141,31 @@ impl Daemon {
             };
             let running =
                 !gone && !s.ended && online.get(&s.origin).copied().unwrap_or(false) && now - s.last < RUNNING_MS;
+            // its stretches of work: a session quiet for an hour and more (its host's laptop shut at night, Go live
+            // the next morning) is drawn where it worked, never as one band through the quiet hours
+            let mut worked =
+                runs.get(&(s.origin.clone(), s.session.clone())).cloned().unwrap_or_else(|| vec![(s.first, s.last)]);
+            // A live session runs on between its events: who joined it, who took the wheel, who left, as the marks
+            // kept here say, belong to the stretch they fall in.
+            if let Some((_, marks)) = kept.get(&s.session) {
+                for m in marks {
+                    let opens = m.kind == "joined" || m.kind == "driver";
+                    if !(opens || m.kind == "left") || m.at > now {
+                        continue;
+                    }
+                    // A mark widens the stretch it falls in or ends just after, never one an hour and more away: a
+                    // guest's Huddle that was off writes its leave when it starts again, hours late. A join also
+                    // starts the stretch it comes just before (a host who goes live again joins a moment before its
+                    // first event); a leave starts nothing.
+                    let i = worked.partition_point(|r| r.0 <= m.at);
+                    if i > 0 && m.at <= worked[i - 1].1 + RUNNING_MS {
+                        let r = &mut worked[i - 1];
+                        r.1 = r.1.max(m.at);
+                    } else if opens && i < worked.len() && worked[i].0 - m.at <= RUNNING_MS {
+                        worked[i].0 = m.at;
+                    }
+                }
+            }
             let mut item = json!({
                 "id": s.session,
                 "person": person,
@@ -147,13 +176,18 @@ impl Daemon {
                 "end": (!running).then_some(if gone { s.last.min(m.ts) } else { s.last }),
                 "last_at": s.last,
                 "project": project,
+                "runs": pairs(&worked),
                 "together": [],
             });
             if let Some((row, marks)) = kept.get(&s.session) {
                 if row.role == "guest" && !mine && row.host == person && origin != me {
+                    // (only while it worked: a guest whose Huddle was off missed the host's leave in the night)
                     let t = both(
-                        &presence(marks, &self.person, &row.host, row.first_at, row.last_at),
-                        &presence(marks, &person, &row.host, row.first_at, row.last_at),
+                        &both(
+                            &presence(marks, &self.person, &row.host, row.first_at, row.last_at),
+                            &presence(marks, &person, &row.host, row.first_at, row.last_at),
+                        ),
+                        &worked,
                     );
                     item["together"] = pairs(&t);
                 } else if row.role == "host" && origin == me {

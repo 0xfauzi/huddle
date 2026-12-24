@@ -988,6 +988,77 @@ def night(W):
     return {"live": L.id}
 
 
+def small_hours(W):
+    """ana and luis (last/use3, the weekend team): the team begins yesterday at 00:30; ana hosts plants-claude live
+    from 00:49, luis joins at 00:50, drives from 00:51 and gives the wheel back at 00:54; his computer goes off at
+    00:55, ana's at 00:57. This morning luis's computer is on again at 07:59, ana's at 08:00, she presses Go live on
+    the same session and luis joins it again at 08:01."""
+    import page_r_team as RT
+    W.today -= 2 * DAY
+    W.at(0, 30)
+    link = RT.init(W, "ana", "weekend")
+    W.setup("ana")
+    W.at(0, 32)
+    RT.join(W, "luis", link)
+    W.setup("luis")
+    RT.verify(W, "ana", "luis")
+    RT.project(W, "ana", "plants", "acme/plants", ["luis"])
+    W.at(0, 49)
+    L = RT.Live(W, "ana", RT.checkout(W, "ana", "plants", "plants"))
+    L.prompt("Read water.py and say what it does.")
+    L.grant("luis", "watch-full", 120, project="plants")
+    L.grant("luis", "drive", 60, project="plants")
+    W.at(0, 50)
+    L.join("luis")
+    W.at(0, 51)
+    L.pass_to("luis")
+    L.guest("luis", "Write test_water.py with one test.")
+    L.edit("src/lib.rs")
+    W.at(0, 54)
+    L.act("luis", {"act": "give_back"})
+    time.sleep(1.5)
+    W.at(0, 55)
+    W.cli("luis", "stop")
+    W.pages.pop("luis", None)
+    W.at(0, 57)
+    kill_claude(W, "ana")
+    W.cli("ana", "stop")
+    W.pages.pop("ana", None)
+    time.sleep(2)
+    W.today += DAY
+    W.at(7, 59)
+    W.cli("luis", "team")
+    W.at(8, 0)
+    W.cli("ana", "team")
+    time.sleep(2)
+    pg = W.page("ana")
+    r = pg.post("/api/start", {"session": L.id})
+    out = pg.window(r)
+    if (out or {}).get("state") != "confirmed":
+        raise Step(f"ana could not go live again: {r} {out}")
+    if not until(lambda: any(s.get("live") and s["id"] == L.id for s in pg.get(f"/api/view?since={W.today}")["view"]["sessions"]), 40):
+        raise Step("plants-claude is not live again")
+    W.at(8, 1)
+    L.grant("luis", "watch-full", 120, project="plants")
+    L.join("luis")
+    # a long command a project rule held for luis's answer, refused: the record says it whole on both pages
+    W.at(8, 3)
+    pg.post("/api/gate/set", {"project": "plants", "rules": ["writes"], "approvers": ["luis"]})
+    L.grant("luis", "approve", 60, project="plants")
+    cmd = 'grep -rniE "v1/users|per_page|page_size|pagesize|limit" --include=*.py . --exclude-dir=node_modules --exclude-dir=.venv'
+    pl = {"session_id": "s-gate", "cwd": L.cwd, "permission_mode": "default", "hook_event_name": "PreToolUse",
+          "tool_name": "Bash", "tool_input": {"command": cmd}, "tool_use_id": "toolu_1"}
+    g = subprocess.Popen([BIN, "gate-hook", "claude-code", "--budget", "40"], env=W.env("ana"),
+                         stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    g.stdin.write(json.dumps(pl).encode())
+    g.stdin.close()
+    req = until(lambda: (json.loads(W.cli("luis", "approvals", "--json")).get("inbound") or [None])[0], 30)
+    W.page("luis").post("/api/approvals/refuse", {"request": req["id"] if req else "none", "note": ""})
+    g.wait(60)
+    W.at(8, 6)
+    return {"live": L.id, "cmd": cmd}
+
+
 def names(W):
     """Two sessions of one name, of different people (dana's and alice's Team headlines in last/use2), and bob on two
     computers with a session on each (40-bob-two-computers): alice's api is hers with bob and carol; dana's web is
@@ -1041,6 +1112,7 @@ def names(W):
 
 
 WORLDS_LAST = {"night": ({"ines": "ines-laptop", "omar": "omar-pc"}, night),
+               "small": ({"ana": "mbp", "luis": "xps"}, small_hours),
                "names": ({"alice": "mbp", "bob": "xps", "bob2": "desk", "carol": "air", "dana": "nuc", "eli": "fw"}, names)}
 
 
@@ -1101,6 +1173,65 @@ def part_night():
     except Exception as e:
         traceback.print_exc()
         W.check("the night part ran to its end", False, e)
+    finally:
+        W.finish()
+    return W
+
+
+RUNS_JS = """(async () => { const d = await HUD.api.days(); const f = t => new Date(t).toTimeString().slice(0, 5);
+  return (d.sessions || []).map(s => [s.label, (s.runs || []).map(r => r.map(f)), (s.together || []).map(r => r.map(f))]); })()"""
+RECORD_JS = "[...document.querySelectorAll('.rec9 li')].map(e => e.innerText.replace(/\\s+/g, ' '))"
+
+
+def part_small():
+    """The morning after a session in the small hours (last/close-team.json 1 to 4, last/use3): ana hosted
+    plants-claude from 00:49 yesterday, luis was in it from 00:50 to 00:55, ana's laptop went off at 00:57; this morning
+    it runs live again and luis is back in it. Team, on both pages, draws yesterday where the work was, never a band to
+    midnight nor luis in it through the night; the record of approvals says a long command whole; the project panel
+    says what luis may do in it."""
+    import page_r_team as RT
+    W = team_world(RT, "small", WORLDS_LAST["small"][0])
+    try:
+        info = small_hours(W)
+        for who, other in (("ana", "luis"), ("luis", "ana")):
+            open_at(W, who)
+            runs = W.do(who, "eval", js=RUNS_JS) or []
+            pl = next((r for r in runs if r[0] == "plants-claude"), None)
+            W.check(f"{who}'s Huddle: plants-claude worked yesterday 00:49 to 00:5x, then again from 08:00, not through the night",
+                    pl and len(pl[1]) == 2 and pl[1][0][0] == "00:49" and "00:54" <= pl[1][0][1] <= "00:58"
+                    and pl[1][1][0] >= "07:59", runs)
+            if who == "luis":
+                W.check("luis's Huddle: he and ana were in it together yesterday only until it stopped",
+                        pl and pl[2] and all(b <= "00:58" for _, b in pl[2]), runs)
+            ax = W.do(who, "eval", js=HOURS) or []
+            W.check(f"{who}'s Team axis: yesterday ends after its last work, not at a midnight nobody saw",
+                    ax and not any(h in ax for h in ("10:00", "14:00", "18:00", "22:00")), ax)
+            t = W.text(who)
+            W.check(f"{who}'s Team: luis is in plants-claude since 08:01, not since yesterday",
+                    re.search(r"(in it|watches) since 08:01", t), t[:800])
+            W.check(f"{who}'s Team: what plants-claude is about is not yesterday's first prompt",
+                    "Read water.py" not in t, t[:800])
+            W.shot(who, "team")
+        for who in ("ana", "luis"):
+            W.click(who, "This computer")
+            W.click(who, "The record of approvals")
+            W.see(who, "rule made wait")
+            rec = W.do(who, "eval", js=RECORD_JS) or []
+            W.check(f"{who}'s record of approvals says the refused command whole",
+                    any(info["cmd"] in r and ("Refused by luis" in r or "Refused by you" in r) for r in rec), rec)
+            W.shot(who, "record")
+        W.do("ana", "eval", js="HUD.nav.project('plants'); HUD.core.openSide({p9: 'plants'})")
+        W.see("ana", "Before an agent acts")
+        W.do("ana", "eval", js="document.querySelector('#side [data-k=\"pn:luis\"]').click()")
+        side = until(lambda: (lambda t: t if "may approve" in t else None)(
+            W.do("ana", "eval", js="document.querySelector('#side')?.innerText || ''") or ""), 10) or ""
+        W.check("ana's project panel: luis, pressed, says what he may do in plants",
+                "luis may watch all of plants in full" in side and "luis may approve commands in all of plants" in side
+                and "Press a name to see" not in side, side[:700])
+        W.shot("ana", "panel-luis")
+    except Exception as e:
+        traceback.print_exc()
+        W.check("the small part ran to its end", False, e)
     finally:
         W.finish()
     return W
@@ -1167,7 +1298,7 @@ def part_names():
 
 
 PARTS = {"computer": part_computer, "relay": part_relay, "nowindow": part_nowindow, "evening": part_evening, "five": part_five, "evening5": part_evening5,
-         "night": part_night, "names": part_names}
+         "night": part_night, "names": part_names, "small": part_small}
 
 
 if __name__ == "__main__":

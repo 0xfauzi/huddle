@@ -2256,6 +2256,36 @@ impl Store {
         Ok(self.db.query_row("SELECT MIN(at) FROM activity", [], |r| r.get(0))?)
     }
 
+    /// The stretches of work of each session with an event from `since` on, keyed by (origin, session): runs of
+    /// events no two of which are more than `gap` apart. A session that went live again the next morning is two runs,
+    /// not one through the night.
+    #[allow(clippy::type_complexity)]
+    pub fn activity_runs(&self, since: i64, gap: i64) -> Result<HashMap<(String, String), Vec<(i64, i64)>>> {
+        let mut st = self.db.prepare_cached(
+            "SELECT origin, session, at, prev FROM (
+                 SELECT origin, session, at,
+                        LAG(at) OVER (PARTITION BY origin, session ORDER BY at, id) AS prev,
+                        LEAD(at) OVER (PARTITION BY origin, session ORDER BY at, id) AS next
+                   FROM activity WHERE at >= ?1)
+              WHERE prev IS NULL OR at - prev > ?2 OR next IS NULL OR next - at > ?2
+              ORDER BY origin, session, at",
+        )?;
+        let mut out: HashMap<(String, String), Vec<(i64, i64)>> = HashMap::new();
+        let rows = st.query_map(params![since, gap], |r| {
+            Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, i64>(2)?, r.get::<_, Option<i64>>(3)?))
+        })?;
+        for row in rows {
+            let (origin, session, at, prev) = row?;
+            let runs = out.entry((origin, session)).or_default();
+            // the first event, or one after a gap, begins a run; the last event before a gap ends one
+            match runs.last_mut() {
+                Some(r) if prev.is_some_and(|p| at - p <= gap) => r.1 = at,
+                _ => runs.push((at, at)),
+            }
+        }
+        Ok(out)
+    }
+
     /// Each session with an event from `since` on, as one row: who, where and when, from all of its events then (at
     /// most `limit` sessions, the latest first).
     pub fn activity_spans(&self, since: i64, limit: usize) -> Result<Vec<Span>> {
