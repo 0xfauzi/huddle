@@ -39,7 +39,9 @@ function myInk(){const me=HUD.boot?.me,c=me?C.col(me):'',dark=matchMedia('(prefe
 /* what someone wrote to this person waits as one thing per writer, as Team draws it and the notification says it ("bob wrote to you, three times") */
 const gkey=t=>t.kind==='message'?'m:'+(t.from||t.title):t.key;
 const groups=ws=>{const m=new Map;for(const t of ws){const k=gkey(t);m.set(k,(m.get(k)||0)+1)}return m};
-function tab(){const n=groups(T.waits).size;document.title=n?`(${n}) Huddle`:'Huddle';const k=Math.min(n,3),c=myInk();for(let i=0;i<4;i++){const l=document.getElementById('ic'+i);if(!l)continue;const was=l.getAttribute('href'),u=was.replace(/icon-\d(-[0-9a-f]{6})?\.svg$/,`icon-${i}${c?'-'+c:''}.svg`);if(u!==was)l.setAttribute('href',u);/* the one icon in use; the others are not loaded */if(l.getAttribute('rel')!==(i===k?'icon':'x-off'))l.setAttribute('rel',i===k?'icon':'x-off')}}
+/* (a computer taken out of its team, or no team yet: nothing waits for its person here, whatever was heard before) */
+const teamless=()=>!!HUD.state&&!HUD.state.team;
+function tab(){const n=teamless()?0:groups(T.waits).size;if(teamless())T.waits=[];document.title=n?`(${n}) Huddle`:'Huddle';const k=Math.min(n,3),c=myInk();for(let i=0;i<4;i++){const l=document.getElementById('ic'+i);if(!l)continue;const was=l.getAttribute('href'),u=was.replace(/icon-\d(-[0-9a-f]{6})?\.svg$/,`icon-${i}${c?'-'+c:''}.svg`);if(u!==was)l.setAttribute('href',u);/* the one icon in use; the others are not loaded */if(l.getAttribute('rel')!==(i===k?'icon':'x-off'))l.setAttribute('rel',i===k?'icon':'x-off')}}
 matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change',tab);
 
 /* what the screen in view says itself: the wheel, on the session's own page (follow.js) */
@@ -114,7 +116,7 @@ function pill(){const b=document.getElementById('waits');if(!b)return;
  const said=(t.kind==='message'||t.kind==='suggestion')&&t.body?String(t.body).replace(/\s+/g,' ').trim():'';/* a suggestion says its words too, as its notification does */
  /* an ask names its session; on that session's own page the name can go when the line is short of room (fit) */
  const nm=t.kind==='asks'&&t.label&&t.session&&place()==='session:'+t.session?t.title.lastIndexOf(' '+t.label):-1,title=nm>0?[t.title.slice(0,nm),h('span',{cls:'wnm9'},t.title.slice(nm))]:t.title;
- b.replaceChildren(h('button',{cls:'k s',on:()=>go(t),'aria-label':`${words}${said?`: ${said.slice(0,200)}`:''}${more?`, and ${nw(more)} more`:''}. Go to it`},h('span',{cls:'t9'},title),h('span',{cls:'d9'},`${n1>1?`, ${nw(n1)} times`:''}${dl||dayOf(t)}`),said?h('span',{cls:'b9'},`: ${said}`):null),more?h('button',{cls:'lnk',on:()=>HUD.nav.place('team')},`and ${nw(more)} more`):null,let9||null);
+ b.replaceChildren(h('button',{cls:'k s',on:()=>go(t),'aria-label':`${words}${said?`: ${said.slice(0,200)}`:''}${more?`, and ${nw(more)} more`:''}`.replace(/[.!?]*$/,'')+'. Go to it'},h('span',{cls:'t9'},title),h('span',{cls:'d9'},`${n1>1?`, ${nw(n1)} times`:''}${dl||dayOf(t)}`),said?h('span',{cls:'b9'},`: ${said}`):null),more?h('button',{cls:'lnk',on:()=>HUD.nav.place('team')},`and ${nw(more)} more`):null,let9||null);
  b.dataset.fy=out.map(x=>x.key).join(' ');b.hidden=false;/* an ask to join is shown whole in the line too */if((said||t.kind==='asks')&&t.key.startsWith('shown:'))HUD.screens.write?.toldShown?.([t.key.slice(6)]);
  if(had){const n=[...b.querySelectorAll('button')].find(x=>(x.dataset.k||x.textContent)===had);n?.focus({preventScroll:true})}
  fit(b)}
@@ -130,5 +132,5 @@ addEventListener('resize',()=>{const b=document.getElementById('waits');if(b)fit
    this computer is in a team: a message can come before Team is ever opened) */
 T.first=()=>{const out=[...T.waits].sort((a,c)=>rank(a)-rank(c)||(a.kind==='message'?c.at-a.at:a.at-c.at));if(!out.length)return null;const t=out[0],dl=t.until?`, answer by ${C.hm(t.until)}`:'';
  return{t,more:out.length-1,when:dl||dayOf(t),said:t.kind==='message'&&t.body?String(t.body).replace(/\s+/g,' ').trim():'',keys:out.map(x=>x.key),go:()=>go(t),nw}};
-T.pill=pill;setInterval(pill,1000);addEventListener('scroll',()=>requestAnimationFrame(pill),{passive:true,capture:true});
+T.pill=pill;setInterval(pill,1000);setInterval(()=>{if(teamless()&&T.waits.length)tab()},1000);addEventListener('scroll',()=>requestAnimationFrame(pill),{passive:true,capture:true});
 }
