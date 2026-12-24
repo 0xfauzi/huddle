@@ -13,12 +13,14 @@ One part, in order (each step stands on the one before):
 - told: what bob writes about her live session while her page is open shows in her header line; his receipt says
   shown, not seen, and her page's title counts it. With carol's message too, at 720 with a panel open the line says
   one more waits, and the title counts two.
-- held: what bob's and carol's agents write to alice's session is held for her; the words say whose agents, one each.
+- held: what bob's and carol's agents write to alice's session is held for her; the words say whose agents, one each,
+  each by one name (bob's Claude Code). She refuses carol's: carol's agent is told in its inbox, and bob's, still held,
+  has Pass it on and Refuse it in the same panel.
 - edge: alice answers bob from Team: the answer's drawing ends where the page's words do, not past the panel.
 - edit: a change of twenty lines to approve keeps Allow once and Do not allow in sight; Allow once waits until the
-  whole change was seen.
+  whole change was seen, at 720 too, its words inside the card.
 - gate: a command carol must approve waits about five minutes, as the rule says, and the page says it waits for
-  carol. When the hook stops waiting, the wait is gone from alice's page and from carol's.
+  carol; bob, in the project, sees on his row that it waits for carol. When the hook stops waiting, the wait is gone from alice's page and from carol's.
 - followed: bob asks to join carol's session, which is not live: carol's page has Let bob watch it for it.
 - driven: bob drives alice's session and his prompt runs a command carol must approve: carol's page and Huddle's window
   say bob asks and drives alice's session. Once carol allowed it, her row keeps a line that she did, with the command.
@@ -210,10 +212,27 @@ def part_waits():
         P.click("alice", "Team")
         P.see("alice", "Two messages from", ms=30000)
         t = P.text("alice")
-        P.check("one message from each one's agent: the words say so, one agent each",
-                re.search(r"Two messages from (bob|carol)\u2019s agent and (bob|carol)\u2019s agent are held", t)
-                and "agents and" not in t, t[:1500])
+        P.check("one message from each one's agent: the words say so, one name for each sender (bob's Claude Code)",
+                re.search(r"Two messages from (bob|carol)\u2019s Claude Code and (bob|carol)\u2019s Claude Code are held",
+                          t) and "agents and" not in t, t[:1500])
         P.shot("alice", "held")
+        # (last round) she refuses carol's and keeps bob's: what is still held can be passed on or refused from there
+        P.click("alice", "Read them")
+        P.see("alice", "Pass on both", ms=10000)
+        js(P, "alice", "(()=>{const b=[...document.querySelectorAll('#side9 li button,#side li button')].find(b=>"
+                       "/The login test is flaky/.test(b.textContent));b.click();return 1})()")
+        P.click("alice", "Refuse it")
+        P.see("alice", "Keep it", ms=10000)
+        P.click("alice", "Refuse it")
+        P.see("alice", "Refused one", ms=20000)
+        rest = js(P, "alice", "[...document.querySelectorAll('.mh9a button')].map(b=>b.textContent)")
+        P.check("after refusing one, the one still held has Pass it on and Refuse it there, not only Close",
+                "Pass it on" in rest and "Refuse it" in rest, rest)
+        P.shot("alice", "held-refused-one")
+        told = until(lambda: (lambda t: t if "refused your message" in t else None)(agents[1].tool("check_inbox")), 30)
+        P.check("the agent whose message was refused is told so in its inbox, by Huddle, never as a teammate",
+                bool(told) and "<huddle-notice" in told and "alice refused your message" in told, told)
+        P.click("alice", "Close")
 
         # ---- edge: alice answers bob from Team: the drawing ends where the page's words do ----
         P.cli("bob", "send", "alice", "Can you review my branch?")
@@ -241,6 +260,18 @@ def part_waits():
         P.check("a change of twenty lines keeps Allow once and Do not allow in sight, Allow once waiting for the end",
                 len(box["b"]) == 2 and all(y <= box["h"] for _, _, y in box["b"]) and box["b"][0][1] is True, box)
         P.shot("alice", "edit")
+        # (last round) the end was in sight at this width only once it is scrolled to: at 720 it waits too, with
+        # its words wrapped inside the card
+        P.B("size", "alice", width=720, height=900)
+        time.sleep(1)
+        nar = js(P, "alice", "(()=>{const y=document.getElementById('yes'),c=y.closest('.stop').getBoundingClientRect(),"
+                             "r=y.getBoundingClientRect();return [y.disabled,y.textContent,r.right<=c.right+1,"
+                             "y.scrollWidth<=y.clientWidth+1]})()")
+        P.check("at 720 Allow once still waits for the end, and its words stay inside the card",
+                nar[0] is True and nar[1] == "Scroll to the end to allow" and nar[2] and nar[3], nar)
+        P.shot("alice", "edit-720")
+        P.B("size", "alice", width=1440, height=900)
+        time.sleep(1)
         js(P, "alice", "(()=>{const d=document.querySelector('.df.long');d.scrollTop=d.scrollHeight;return 1})()")
         P.see("alice", "Allow once", ms=10000)
         on = js(P, "alice", "[...document.querySelectorAll('#stop button')].find(b=>b.textContent==='Allow once')"
@@ -281,6 +312,14 @@ def part_waits():
         P.click("carol", "Project")
         P.see("carol", "alice asks for your approval", ms=30000)
         P.shot("alice", "gated")
+        # (last round) everyone in the project sees that it waits, and for whom: bob's row says so
+        P.click("bob", "Project")
+        if "Write another" in P.text("bob"):
+            P.click("bob", "Close")  # (his write panel stands where the day's right column is)
+        P.see("bob", "Waits for carol", ms=30000)
+        P.check("bob, in the project but not its approver, sees that alice's session waits for carol",
+                "to approve a command, until" in P.text("bob"), P.text("bob")[:1500])
+        P.shot("bob", "gated-bob")
         hooks = until(lambda: gate_hooks(P, "alice"), 10) or []
         P.check("the gate hook of alice's Claude Code waits", bool(hooks), hooks)
         for pid in hooks:
@@ -289,7 +328,10 @@ def part_waits():
         P.see("carol", "alice asks for your approval", ms=30000, not_=True)
         P.check("when the hook stops waiting, the wait is gone from alice's page and from carol's", True)
         # the stand-in then asks its host, as Claude Code does
-        P.click("alice", "Do not allow", ms=30000)
+        P.see("alice", "Do not allow", ms=30000)
+        time.sleep(1.2)  # (an answer counts once the request has been in sight a moment)
+        P.click("alice", "Do not allow")
+        P.see("alice", "Do not allow", ms=20000, not_=True)
 
         # ---- followed: bob asks to join carol's session, which is not live ----
         agents[1].prompt("Look at the parser")
@@ -299,7 +341,7 @@ def part_waits():
                                           "==='Ask to join').pop();if(b){b.click();return true}[...document.querySelectorAll("
                                           "'button')].find(b=>b.textContent==='Close')?.click();return false})()"), 20):
             raise Step("bob: carol's session has no Ask to join")
-        P.see("bob", "It points to carol\u2019s api-claude", ms=10000)
+        P.see("bob", "It asks to join carol\u2019s api-claude", ms=10000)
         P.click("bob", "Send to carol")
         P.click("carol", "Team")
         P.see("carol", "bob asks to join api-claude", ms=30000)
@@ -354,7 +396,7 @@ def part_waits():
         P.fill("bob", "What you write", "The parser test passes here.")
         P.click("bob", "Send to carol")
         P.see("bob", "Waits on your computer since", ms=30000)
-        P.see("bob", "It goes to carol when one of their computers is back.", ms=5000)
+        P.see("bob", "It goes to carol when their computer is back.", ms=5000)
         P.check("bob's receipt says it waits on his computer until carol's is back, naming her", True)
         P.shot("bob", "away")
     except Step as e:

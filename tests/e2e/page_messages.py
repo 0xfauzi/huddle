@@ -603,7 +603,8 @@ def part_screens():
         team_tab(P, "alice")
         P.see("alice", "bob wrote to your api-claude and api-claude-2 at")
         P.check("one message to her two sessions is one wait, from bob himself, not his agent",
-                "bob\u2019s agent" not in P.text("alice") and "It is held for you." in P.text("alice"), P.text("alice")[:1500])
+                "bob\u2019s agent" not in P.text("alice") and "bob\u2019s Claude Code" not in P.text("alice")
+                and "It is held for you." in P.text("alice"), P.text("alice")[:1500])
         P.click("alice", "Read it")
         P.see("alice", "One held for you")
         P.check("... and one row in the held panel, to both sessions",
@@ -626,7 +627,8 @@ def part_screens():
         tos = [s for s in to_of(P, "bob")["sessions"] if s["person"] == "alice"]
         for s, day in zip(tos, ("today", "tomorrow")):
             b1.tool("send_message", to=f"alice/{s['name']}", message=f"Can I rebase your branch onto main {day}?")
-        P.see("alice", "Two messages from bob\u2019s agents are held for you", ms=30000)
+        # (one name for one sender: his agent by its name, as everywhere else)
+        P.see("alice", "Two messages from bob\u2019s Claude Code are held for you", ms=30000)
         P.click("alice", "Read them")
         P.click("alice", "Refuse both")
         P.see("alice", "Refuse both? bob is told.")

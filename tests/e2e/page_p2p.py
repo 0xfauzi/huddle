@@ -8,7 +8,8 @@ it (page_messages.Agent). Uses Part from page_story.py.
 Parts (side by side):
 - person: bob writes to alice by her name with no project and no agent of hers running: it shows on her Huddle page
   (never refused, never held). Drawn on her page, bob's page says it is shown there; she says she saw it: bob's page says so. She answers from her page: bob's page has her
-  answer, and "You and alice" on his Team page has both sides.
+  answer, and "You and alice" on his Team page has both sides. A third message she reads in the whole exchange is
+  seen on both sides, with nothing to press, and her title counts it no more.
 - two: alice has two computers. What bob writes reaches both, once; Seen on one is gone on the other, and bob's page
   says she saw it. Answered on one, it is gone on the other, whose exchange says on which computer she answered.
 - agent: bob's agent writes to alice by name: her page says whose agent wrote it, from which session. Her answer goes
@@ -90,6 +91,22 @@ def part_person():
                 all(x in t for x in ("You and alice", "Are you free at eight?", "Yes, at eight.", "alice answered at")),
                 t[t.find("You and alice"):][:600])
         P.shot("bob", "exchange")
+        # (last round) reading the whole exchange counts as seen, on both sides: no Seen to press
+        P.cli("bob", "send", "alice", "Third: shall I bring the notes?")
+        P.open_huddle("alice")
+        P.see("alice", "bring the notes")
+        team(P, "alice")
+        P.click("alice", "bob")
+        P.see("alice", "You and bob")
+        # she reads down to its end (the exchange is the panel's last part)
+        P.do("alice", "eval", js="[...document.querySelectorAll('ol.mx9 li[data-m]')].pop().scrollIntoView({block:'end'});1")
+        seen = until(lambda: [m for m in between(P, "bob", "alice") if "bring the notes" in (m.get("text") or "")
+                              and m.get("stage") == "seen"] or None, 20)
+        P.check("alice reads the whole exchange with bob: bob's Huddle hears she saw his third message",
+                bool(seen), between(P, "bob", "alice"))
+        title = until(lambda: (lambda t: t if not t.startswith("(") else None)(
+            P.do("alice", "eval", js="document.title")), 10)
+        P.check("... and her page's title counts it no more", bool(title), P.do("alice", "eval", js="document.title"))
     except Step as e:
         P.check("the part ran to its end", False, e)
     finally:
@@ -103,7 +120,7 @@ def part_two():
         team_cli(P)
         second_computer(P)
         out = P.cli("bob", "send", "alice", "One for both of your computers.")
-        P.check("written to alice once", out.count("alice/terminal") == 1, out)
+        P.check("written to alice once", out.count("\u2192 alice:") == 1 and "terminal" not in out, out)
         P.open_huddle("alice")
         P.open_huddle("alice2")
         P.open_huddle("bob")
