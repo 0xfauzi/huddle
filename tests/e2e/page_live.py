@@ -623,7 +623,7 @@ def part_live_friends():
         time.sleep(2)
         h = js(P, "alice", HEADS) or ""
         t = P.text("alice")
-        fr = (re.search(r"From (carol\u2019s [^\n]+?) in api-claude", t) or [None, ""])[1]
+        fr = (re.search(r"\nFrom (carol\u2019s [^\n]+?)(?: in api-claude)?\n", t) or [None, ""])[1]
         P.check("the turn carol's agent started is headed by the name Messages gives the sender, never alice",
                 bool(fr) and h.split(" | ")[-1].startswith(fr + " "), f"{fr!r} {h}")
         P.check("one name for one sender: the headline says it as Messages does, never Huddle's wrapper",
