@@ -570,7 +570,7 @@ def part_live():
         P.check("bob's page says the message is from him, not from a terminal",
                 "terminal" not in P.text("bob").replace("Codex starts in its own terminal", "").lower(), P.text("bob")[:1200])
         P.click("alice", "Project")
-        P.see("alice", "bob wrote to you", ms=30000)
+        P.see("alice", "bob asks to join", ms=30000)  # (as Team and the line of what waits name an ask)
         P.see("alice", "Can I join api-claude?", ms=15000)
         P.see("alice", "Let bob watch it", ms=15000)
         P.check("alice's project day shows bob's ask where the session is, with the one answer: letting him watch", True)
