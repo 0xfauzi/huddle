@@ -66,6 +66,18 @@ CAME = ("(()=>{const c=v=>{const t=document.createElement('i');t.style.color=v;d
         "return {strand:p&&getComputedStyle(p).stroke,pin:pin&&getComputedStyle(pin).fill,touch:t?getComputedStyle(t).stroke:null,mine:c(HUD.draw.col(me)),ink:c('var(--ink)')}})()")
 
 
+# The joined screen's clock against the scale it says it has (tS at x0, now at nowX): every time written stands at its
+# minute, and the touch where your strand meets the computer that let you in stands within the minute it says.
+CLOCK = r"""(()=>{const ax=document.querySelector('#sdraw .tm-axis');if(!ax||!ax.dataset.scale)return {none:true};
+const [tS,now,x0,x1]=ax.dataset.scale.split(' ').map(Number),X=t=>x0+(t-tS)/(now-tS)*(x1-x0),a=ax.getBoundingClientRect().left,day=new Date(now);
+const at=s=>{const[h,m]=s.split(':').map(Number);const d=new Date(day);d.setHours(h,m,0,0);return +d};
+const off=[...ax.querySelectorAll('.tm-t')].filter(e=>!e.hidden&&!e.classList.contains('now')&&/^\d\d:\d\d$/.test(e.textContent)).map(e=>{const r=e.getBoundingClientRect(),x=(e.classList.contains('st')?r.left:(r.left+r.right)/2)-a;return [e.textContent,Math.round(x),Math.round(X(at(e.textContent)))]}).filter(([t,x,w])=>Math.abs(x-w)>3);
+const t=document.querySelector('#sdraw .jn-touch'),ev=document.querySelector('#sdraw .jn-t'),m=ev&&(ev.title||ev.textContent).match(/at (\d\d:\d\d)/);
+let touch=null;if(t&&m){const s=t.closest('svg').getBoundingClientRect().left,cx=t.getBoundingClientRect().left+t.getBoundingClientRect().width/2-s,lo=X(at(m[1])),hi=X(at(m[1])+60000);touch={said:m[1],x:Math.round(cx),from:Math.round(lo),to:Math.round(hi),ok:cx>=lo-2&&cx<=Math.min(hi,x1)+2}}
+const r=ev&&ev.getBoundingClientRect(),cut=ev&&ev.scrollWidth>ev.clientWidth+1;
+return {off,touch,cut,labels:[...ax.querySelectorAll('.tm-t')].filter(e=>!e.hidden).map(e=>e.textContent)}})()"""
+
+
 def colours(P, who, names):
     return P.do(who, "eval", js=COLOURS.replace("NAMES", json.dumps(names)))
 
@@ -160,6 +172,22 @@ def part_first():
                 bool(came) and came.get("strand") == came.get("mine") and came.get("mine") != came.get("ink")
                 and (came.get("touch") or came.get("pin")) == came.get("mine")
                 and (came.get("touch") is None) == ("pin" in came), came)
+        # the screen as it is drawn now and as it would be drawn one and three minutes on (the page's own clock moved,
+        # then a redraw): the fault was seen two minutes after a join, with the 22:56 tick between the first join and now
+        for wd in (1440, 720):
+            P.do("bob", "size", width=wd, height=900)
+            for later in (0, 70000, 190000):
+                P.do("bob", "eval", js=f"(()=>{{window.__now0=window.__now0||Date.now;Date.now=()=>window.__now0()+{later};HUD.screens.start.draw(true)}})()")
+                time.sleep(0.5)
+                clock = P.do("bob", "eval", js=CLOCK)
+                clock["later"] = P.do("bob", "eval", js="document.querySelector('#sdraw .tm-t.now')?.textContent")
+                P.check(f"at {wd} wide, {later // 60000} minutes on, bob's joined screen has one straight clock: every time written stands at its "
+                        "minute, and his strand touches alice's computer within the minute the words say it let him in, with those words whole",
+                        clock and not clock.get("none") and not clock["off"] and clock["touch"] and clock["touch"]["ok"] and not clock["cut"], clock)
+                if later == 190000:
+                    P.shot("bob", f"joined-later-{wd}")
+        P.do("bob", "eval", js="(()=>{if(window.__now0)Date.now=window.__now0;HUD.screens.start.draw(true)})()")
+        P.do("bob", "size", width=1440, height=900)
         P.do("bob", "eval", js="window.dispatchEvent(new Event('resize'))")
         P.do("bob", "size", width=1200, height=900)
         time.sleep(0.15)
