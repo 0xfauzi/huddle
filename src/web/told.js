@@ -36,7 +36,10 @@ setInterval(front,1000);addEventListener('focus',()=>front());addEventListener('
    anything waits (web/foryou.rs, icon) */
 let inkOf='',ink='';
 function myInk(){const me=HUD.boot?.me,c=me?C.col(me):'',dark=matchMedia('(prefers-color-scheme: dark)').matches,k=c+dark;if(k===inkOf)return ink;inkOf=k;const e=document.createElement('i');e.style.color=c;document.body.append(e);const m=getComputedStyle(e).color.match(/[\d.]+/g);e.remove();ink=me&&m?m.slice(0,3).map(x=>Math.round(+x).toString(16).padStart(2,'0')).join(''):'';return ink}
-function tab(){const n=T.waits.length;document.title=n?`(${n}) Huddle`:'Huddle';const k=Math.min(n,3),c=myInk();for(let i=0;i<4;i++){const l=document.getElementById('ic'+i);if(!l)continue;const was=l.getAttribute('href'),u=was.replace(/icon-\d(-[0-9a-f]{6})?\.svg$/,`icon-${i}${c?'-'+c:''}.svg`);if(u!==was)l.setAttribute('href',u);/* the one icon in use; the others are not loaded */if(l.getAttribute('rel')!==(i===k?'icon':'x-off'))l.setAttribute('rel',i===k?'icon':'x-off')}}
+/* what someone wrote to this person waits as one thing per writer, as Team draws it and the notification says it ("bob wrote to you, three times") */
+const gkey=t=>t.kind==='message'?'m:'+(t.from||t.title):t.key;
+const groups=ws=>{const m=new Map;for(const t of ws){const k=gkey(t);m.set(k,(m.get(k)||0)+1)}return m};
+function tab(){const n=groups(T.waits).size;document.title=n?`(${n}) Huddle`:'Huddle';const k=Math.min(n,3),c=myInk();for(let i=0;i<4;i++){const l=document.getElementById('ic'+i);if(!l)continue;const was=l.getAttribute('href'),u=was.replace(/icon-\d(-[0-9a-f]{6})?\.svg$/,`icon-${i}${c?'-'+c:''}.svg`);if(u!==was)l.setAttribute('href',u);/* the one icon in use; the others are not loaded */if(l.getAttribute('rel')!==(i===k?'icon':'x-off'))l.setAttribute('rel',i===k?'icon':'x-off')}}
 matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change',tab);
 
 /* what the screen in view says itself: the wheel, on the session's own page (follow.js) */
@@ -102,16 +105,16 @@ let pillKey='';
 function pill(){const b=document.getElementById('waits');if(!b)return;
  const on=HUD.boot?.me&&!(HUD.nav.where?.()==="start"),seen=new Set(on?drawn(true):[]),out=on?T.waits.filter(t=>!seen.has(t.key)).sort((a,c)=>rank(a)-rank(c)||(a.kind==='message'?c.at-a.at:a.at-c.at)):[];
  if(!out.length){if(!b.hidden){b.hidden=true;b.replaceChildren();b.removeAttribute('data-fy');pillKey=''}return}
- const t=out[0],more=out.length-1,dl=t.until?`, answer by ${C.hm(t.until)}`:'',words=`${t.title}${dl||dayOf(t)}`;
+ const G=groups(out),t=out[0],n1=G.get(gkey(t)),more=G.size-1,dl=t.until?`, answer by ${C.hm(t.until)}`:'',words=`${t.title}${n1>1?`, ${nw(n1)} times`:''}${dl||dayOf(t)}`;
  const let9=t.kind==='asks'&&t.session&&HUD.screens.write?.letIn?.(t.from,t.session),k=[words,more,let9?.dataset?.k||'',let9?.textContent||''].join('|');
  if(k===pillKey&&!b.hidden)return;
  /* the keyboard on a control of the line stays on it when the line is drawn again */
  const a=document.activeElement,had=b.contains(a)?(a.dataset.k||a.textContent):null;pillKey=k;
  /* a message says its first words too, as far as the line has room: then it is shown on this page, and its writer hears so */
- const said=t.kind==='message'&&t.body?String(t.body).replace(/\s+/g,' ').trim():'';
+ const said=(t.kind==='message'||t.kind==='suggestion')&&t.body?String(t.body).replace(/\s+/g,' ').trim():'';/* a suggestion says its words too, as its notification does */
  /* an ask names its session; on that session's own page the name can go when the line is short of room (fit) */
  const nm=t.kind==='asks'&&t.label&&t.session&&place()==='session:'+t.session?t.title.lastIndexOf(' '+t.label):-1,title=nm>0?[t.title.slice(0,nm),h('span',{cls:'wnm9'},t.title.slice(nm))]:t.title;
- b.replaceChildren(h('button',{cls:'k s',on:()=>go(t),'aria-label':`${words}${said?`: ${said.slice(0,200)}`:''}${more?`, and ${nw(more)} more`:''}. Go to it`},h('span',{cls:'t9'},title),h('span',{cls:'d9'},dl||dayOf(t)),said?h('span',{cls:'b9'},`: ${said}`):null),more?h('button',{cls:'lnk',on:()=>HUD.nav.place('team')},`and ${nw(more)} more`):null,let9||null);
+ b.replaceChildren(h('button',{cls:'k s',on:()=>go(t),'aria-label':`${words}${said?`: ${said.slice(0,200)}`:''}${more?`, and ${nw(more)} more`:''}. Go to it`},h('span',{cls:'t9'},title),h('span',{cls:'d9'},`${n1>1?`, ${nw(n1)} times`:''}${dl||dayOf(t)}`),said?h('span',{cls:'b9'},`: ${said}`):null),more?h('button',{cls:'lnk',on:()=>HUD.nav.place('team')},`and ${nw(more)} more`):null,let9||null);
  b.dataset.fy=out.map(x=>x.key).join(' ');b.hidden=false;/* an ask to join is shown whole in the line too */if((said||t.kind==='asks')&&t.key.startsWith('shown:'))HUD.screens.write?.toldShown?.([t.key.slice(6)]);
  if(had){const n=[...b.querySelectorAll('button')].find(x=>(x.dataset.k||x.textContent)===had);n?.focus({preventScroll:true})}
  fit(b)}

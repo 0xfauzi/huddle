@@ -344,6 +344,30 @@ fn told_file() -> std::path::PathBuf {
     crate::paths::home().join("foryou-told")
 }
 
+/// What a tool does, in the words the page's request box uses ("run a command", not "Bash").
+fn tool_does(tool: &str) -> String {
+    match tool {
+        "Bash" | "exec_command" | "shell" => "run a command".into(),
+        "Edit" | "MultiEdit" => "change a file".into(),
+        "Write" => "write a file".into(),
+        "NotebookEdit" => "change a notebook".into(),
+        "Read" => "read a file".into(),
+        "Grep" => "search the files".into(),
+        "Glob" => "look for files".into(),
+        "WebFetch" => "fetch a web page".into(),
+        "WebSearch" => "search the web".into(),
+        "Task" => "start a helper agent".into(),
+        "apply_patch" => "change files".into(),
+        "AskUserQuestion" => "ask you a question".into(),
+        "ExitPlanMode" => "show you its plan".into(),
+        t => match t.strip_prefix("mcp__").and_then(|r| r.split_once("__")) {
+            Some((server, name)) => format!("use {}, a tool of {}", name.replace('_', " "), server.replace('_', " ")),
+            None if t.is_empty() => "use a tool".into(),
+            None => format!("use {t}"),
+        },
+    }
+}
+
 /// The person a sender address names (`bob/terminal@xps`, `bob/api-claude`).
 fn person_of(from: &str) -> &str {
     from.split(['/', '@']).next().unwrap_or(from)
@@ -421,8 +445,12 @@ impl Daemon {
                     let name =
                         label(&w.session).unwrap_or_else(|| w.from.split_once('/').map_or("", |x| x.1).to_string());
                     let what = util::one_line(what.trim().trim_start_matches("$ "), 120);
-                    let does =
-                        if what.is_empty() { format!("wants to use {tool}") } else { format!("wants to run {what}") };
+                    let tool = tool.trim();
+                    let does = match (what.is_empty(), matches!(tool, "Bash" | "exec_command" | "shell")) {
+                        (true, _) => format!("wants to {}", tool_does(tool)),
+                        (false, true) => format!("wants to run {what}"),
+                        (false, false) => format!("wants to {}: {what}", tool_does(tool)),
+                    };
                     out.push(
                         Thing::new(
                             format!("approval:{}", w.id),
@@ -447,14 +475,19 @@ impl Daemon {
                 "permission" => {
                     let sid = w.session.clone().unwrap_or_default();
                     let name = label(&w.session).unwrap_or_else(|| w.from.clone());
-                    let (tool, _) = w.text.split_once(':').unwrap_or((&w.text, ""));
+                    let (tool, rest) = w.text.split_once(':').unwrap_or((&w.text, ""));
+                    // In words, as the page's request box says it (never a tool's name alone), with the command or
+                    // file it is about when there is one.
+                    let does = tool_does(tool.trim());
+                    let what = util::one_line(rest.trim(), 120);
+                    let what = if what.is_empty() { String::new() } else { format!(": {what}") };
                     out.push(
                         Thing::new(
                             format!("permission:{}", w.id),
                             "permission",
                             &format!("session:{sid}"),
                             format!("{name} asks you"),
-                            format!("{} wants to use {tool} in {name}. Only you can answer.", agent_of(&w.session)),
+                            format!("{} wants to {does} in {name}{what}. Only you can answer.", agent_of(&w.session)),
                             &format!("session:{sid}"),
                         )
                         .waits(w.at)
