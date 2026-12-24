@@ -186,6 +186,9 @@ G.draw=(M,o)=>{
   const mem=r.members.filter(m=>Y[m.name]!=null);if(!mem.length)continue;
   /* a slot that is a row at now lies on that row; one in between lies between them; one beyond, a row further */
   const known={};for(const n of gr?gr.names:[])if(L.at[n]!=null&&Y[n]!=null)known[L.at[n]]=Y[n];
+  /* one who was in it and is drawn on a row of another group (they left it, or work in a session of their own now) keeps
+     their slot on their own row: never a lane worked out past the host's, a line floating over someone else's strand */
+  for(const m of mem)if(L.at[m.name]!=null&&known[L.at[m.name]]==null&&!(gr?.names||[]).includes(m.name))known[L.at[m.name]]=Y[m.name];
   if(!Object.keys(known).length)known[L.at[r.host]??0]=Y[r.host]??Y[mem[0].name];
   const ks=Object.keys(known).map(Number).sort((a,b)=>a-b);
   const lane=s=>{if(known[s]!=null)return known[s];let lo=null,hi=null;for(const k of ks){if(k<s)lo=k;else if(hi==null)hi=k}
@@ -253,13 +256,22 @@ G.draw=(M,o)=>{
   if(pts.length&&pts[pts.length-1].x<stop)pts.push({x:stop,y:yh,w:pts[pts.length-1].w});
   strand[n]=pts;
   /* the stretches a braid draws are cut out; each piece meets the braid flat, at the braid's own ends */
-  const cut=(span[n]||[]).sort((a,b)=>a[0]-b[0]),live=xl==null?pts:pts.filter(q=>q.x<=xl-4.5),pieces=[];let cur=[],fs=x0>xs+.5||xs<todayX0-ramp;
+  const cut=(span[n]||[]).sort((a,b)=>a[0]-b[0]),live=xl==null?pts:pts.filter(q=>q.x<=xl-4.5),pieces=[];let cur=[],fs=x0>xs+.5||xs<todayX0-ramp,cs=false;
   const at=(x)=>{const q=live.reduce((u,v)=>Math.abs(v.x-x)<Math.abs(u.x-x)?v:u,live[0]);return{x,y:yh,w:q?q.w:hair}};
   for(const q of live){const inn=cut.find(([a,b])=>q.x>a&&q.x<b);
-   if(inn){if(cur.length){cur.push(at(inn[0]));pieces.push([cur,fs,true])}cur=[];fs=null}
-   else{if(fs===null){const e=cut.filter(([a,b])=>b<=q.x).pop();cur=[at(e[1])];fs=true}cur.push(q)}}
-  if(cur.length)pieces.push([cur,fs,false]);
-  for(const[pc,f0,f1]of pieces){const flat=f0&&f1?'both':f0?'start':f1?'end':'';ribbon(pc,col,gMid,flat,n)}
+   if(inn){if(cur.length){cur.push(at(inn[0]));pieces.push([cur,fs,true,cs])}cur=[];fs=null}
+   else{if(fs===null){const e=cut.filter(([a,b])=>b<=q.x).pop();cur=[at(e[1])];fs=true;cs=true}cur.push(q)}}
+  if(cur.length)pieces.push([cur,fs,false,cs]);
+  /* where a braid takes the row over, the strand meets it at a hair, as the braid itself meets the row: a band (your own
+     session) ends round before it and starts round after it, a thinner strand eases down and up; a weight changes along
+     a curve, never in a step, and a sliver left between the braid's end and now is not drawn as a knob */
+  for(const[pc0,f0,f1,c0]of pieces){if(!pc0.length)continue;const x0=pc0[0].x,x1=pc0[pc0.length-1].x,len=x1-x0,yy=pc0[0].y;if(c0&&len<3)continue;
+   let pc=pc0,e0=f0,e1=f1;const fat=q=>q&&q.w>TH+2;
+   if(f1&&fat(pc[pc.length-1])){const xb=x1-pc[pc.length-1].w/2-2;pc=pc.filter(q=>q.x<=xb);ribbon([{x:Math.max(x0,xb-4),y:yy,w:hair},{x:x1,y:yy,w:hair}],col,gMid,'both',n);e1=false}
+   if(c0&&fat(pc[0])){const xb=x0+pc[0].w/2+2;pc=pc.filter(q=>q.x>=xb);ribbon([{x:x0,y:yy,w:hair},{x:Math.min(x1,xb+4),y:yy,w:hair}],col,gMid,'both',n);e0=false}
+   if(pc.length<2)continue;const p0=pc[0].x,p1=pc[pc.length-1].x,T=Math.max(1,Math.min(2*ramp,(p1-p0)/(e1&&c0&&e0?2:1)));
+   pc=pc.map(q=>{let w=q.w;if(e1&&f1)w=hair+(w-hair)*K.sst(Math.min(1,(p1-q.x)/T));if(c0&&e0)w=hair+(w-hair)*K.sst(Math.min(1,(q.x-p0)/T));return{...q,w}});
+   const flat=e0&&e1?'both':e0?'start':e1?'end':'';ribbon(pc,col,gMid,flat,n)}
   /* your own session: a fine seam across the band where a request went in */
   if(mine)for(const s of p.solos){const a=X(s.start)+ramp,b=Math.min(s.end!=null?X(s.end):nowX,nowX)-3;let last=-1e9;for(const t of s.turns||[]){const x=X(t);if(x<a||x>b||x-last<3.5||cut.some(([u,v])=>x>u&&x<v))continue;gTop.append(D.turn(x,yh,BG,{M:MH}));last=x}}
   /* a session of theirs that waits for you to join (told.js): a black bar across their strand where it began to wait */
