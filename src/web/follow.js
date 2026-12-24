@@ -111,7 +111,7 @@ const KIND={Read:'r',NotebookRead:'r',Grep:'s',Glob:'s',LS:'r',Edit:'e',MultiEdi
 const WORD={r:'Read',s:'Search',e:'Edit',o:'Run',w:'Web'};
 const CLASS={read:'r',edit:'e',write:'e',shell:'o',search:'s',web:'w'};
 const kindOf=(tool,cls)=>KIND[tool]||CLASS[cls]||(/bash|shell|exec|command/i.test(tool||'')?'o':/edit|write|patch/i.test(tool||'')?'e':'r');
-const turn9=(o)=>({id:0,ms:o.at,at:hm(o.at),by:o.by,via:o.via==='suggest'?1:0,text:o.text||'',said:o.said||'',d:{},n:{},steps:'',did:[],ran:null,st:o.run?'works':'',drv:o.drv||o.by,how:o.how||null,...o.x});
+const turn9=(o)=>({id:0,ms:o.at,at:hm(o.at),by:o.by,via:o.via==='suggest'?1:0,text:o.text||'',said:C.unframe(o.said),d:{},n:{},steps:'',did:[],ran:null,st:o.run?'works':'',drv:o.drv||o.by,how:o.how||null,...o.x});
 
 /* a teammate's session followed: events before this page began to follow (what was done), content since (what was
    said and run, in full). A turn that ended before the page followed has what was done and not its words: it says so */

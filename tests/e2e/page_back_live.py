@@ -94,7 +94,7 @@ def live_pair(P, drive=True, drive_for="1h", after_team=None, join=True, guests=
     P.click("alice", "a folder")
     P.fill("alice", "Another folder, as its full path", code)
     P.click("alice", "Check it")
-    P.click("alice", f"Start in {code}")  # it starts (Huddle's window first)
+    P.click("alice", "Start in ~/code/api")  # it starts (Huddle's window first)
     w = P.confirm("alice")
     if "code/api" not in w:
         raise Step("Huddle's window for the new session does not name its folder: " + w[:400])
@@ -298,7 +298,7 @@ def part_nowin():
         P.click("alice", "a folder")
         P.fill("alice", "Another folder, as its full path", code)
         P.click("alice", "Check it")
-        P.click("alice", f"Start in {code}")
+        P.click("alice", "Start in ~/code/api")
         time.sleep(2)
         observe(P, "start", ("alice",), 2500)
         P.check("Start it cannot be pressed, and the page says why once",

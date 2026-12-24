@@ -556,7 +556,7 @@ def part_claude():
         P.click("alice", "a folder")
         P.fill("alice", "Another folder, as its full path", code)
         P.click("alice", "Check it")
-        P.click("alice", f"Start in {code}")  # it starts (Huddle\'s window first)
+        P.click("alice", "Start in ~/code/api")  # it starts (Huddle\'s window first)
         P.confirm("alice")
         P.see("alice", "You drive", ms=60000)
         P.check("the real Claude Code starts live from alice's page", True)
@@ -905,8 +905,14 @@ while True:
         P.check("carol's page opens at the workspace product's address", o.get("ok"), (o, text_of(os.path.join(P.D, "fwd.err"))))
         P.opened["carol"] = True
         P.click("carol", "Join a team with a link, or four words", loose=True)
+        # the no-screen note is one line, so that the start's choices stay in view; what it changes is one press away
+        P.see("carol", "Huddle cannot open its window on this computer.")
+        P.check("the no-screen note is one line up front, what it changes folded",
+                "Some changes are confirmed only in that window" not in P.text("carol"), P.text("carol")[:900])
+        P.click("carol", "What that changes")
         P.see("carol", "Make them on a computer of yours that has a screen")
         P.says_true("carol", "workspace start")
+        P.click("carol", "Less")
         P.fill("carol", "Team link or four words", link)
         P.click("carol", "Join acme as carol")
         both = lambda: ways("carol").get("alice") == "relay" and ways("carol").get("bob") == "relay"

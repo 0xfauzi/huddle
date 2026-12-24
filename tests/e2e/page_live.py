@@ -16,7 +16,10 @@ turns' marks on a guest's page at once; a refused command never said to have fai
 message named for it, its message under it; one's own session on one's other computer; yesterday's times and the
 night between; the status line once live; no lone figure at 720.
 
-    python3 tests/e2e/page_live.py [session|last|friends]   (all by default; HUDDLE_STORY_SHOTS=folder keeps the screenshots)
+Part `end` (the last fix round): the Start of a checked folder named from ~; a teammate not let watch opening a live
+session; no frame of Huddle's in What Claude said; a reload by the browser's button asks nothing and keeps what was typed.
+
+    python3 tests/e2e/page_live.py [session|last|friends|close|end]   (all by default; HUDDLE_STORY_SHOTS=folder keeps the screenshots)
 """
 
 import json
@@ -97,7 +100,7 @@ def part_live_session():
         P.click("alice", "a folder")
         P.fill("alice", "Another folder, as its full path", code)
         P.click("alice", "Check it")
-        P.click("alice", f"Start in {code}")  # it starts (Huddle\'s window first)
+        P.click("alice", "Start in ~/code/api")  # it starts (Huddle\'s window first)
         P.confirm("alice")
         time.sleep(3)
         P.see("alice", "You drive", ms=60000)
@@ -308,7 +311,7 @@ def part_live_last():
         P.see("alice", "~/code/api holds acme/api")
         P.check("checked, the folder is said from ~ as Huddle says it", True)
         P.shot("alice", "folder-checked")
-        P.click("alice", f"Start in {code}")
+        P.click("alice", "Start in ~/code/api")
         P.confirm("alice")
         P.see("alice", "You drive", ms=60000)
         time.sleep(1)
@@ -514,10 +517,10 @@ def part_live_friends():
         starts = js(P, "alice", "[...document.querySelectorAll('button')].filter(b=>/^Start (it|in )/.test(b.textContent)&&b.offsetParent).map(b=>b.textContent).join(' | ')")
         t = P.text("alice")
         P.check("checked, the row has one start and its sentence names the folder",
-                starts == f"Start in {code}" and "Start Claude Code in ~/code/api." in t and "in a folder" not in t,
+                starts == "Start in ~/code/api" and "Start Claude Code in ~/code/api." in t and "in a folder" not in t,
                 f"{starts} / {t[:700]}")
         P.shot("alice", "folder-checked")
-        P.click("alice", f"Start in {code}")
+        P.click("alice", "Start in ~/code/api")
         P.confirm("alice")
         P.see("alice", "You drive", ms=60000)
         P.click("alice", "Open")
@@ -861,7 +864,119 @@ def part_live_close():
     return P
 
 
-PARTS = {"session": part_live_session, "last": part_live_last, "friends": part_live_friends, "close": part_live_close}
+def part_live_end():
+    """The last round (end-live): the New session's Start names the folder as its sentence does (~/code/api); carol, in
+    the project but not let watch, opens alice's live session and reads what it is and how to join, at 1440 light and
+    720 dark; bob drives a turn and What Claude said never shows the frame Huddle puts round his prompt; bob's page,
+    reloaded by the browser's own button (not a key) with nothing typed, asks nothing and comes back in the session; with
+    words typed, they are there again after it."""
+    P = Part("live-end", {"alice": "mbp", "bob": "xps", "carol": "nuc"})
+    try:
+        team3(P)
+        P.cli("alice", "setup", "--no-service")
+        code = checkout(P, "alice")
+        P.cli("alice", "project", "create", "api", "--repo", "acme/api")
+        for w in ("bob", "carol"):
+            P.in_terminal("alice", "project", "add", "api", w)
+        until(lambda: "api" in P.cli("bob", "project") and "api" in P.cli("carol", "project"), 30)
+        for r in ("watch-full", "drive"):
+            P.in_terminal("alice", "grant", "bob", r, "--project", "api", "--for", "1h")
+        P.open_huddle("alice")
+        P.click("alice", "Start a session", ms=30000)
+        P.click("alice", "a folder")
+        P.fill("alice", "Another folder, as its full path", code)
+        P.click("alice", "Check it")
+        P.see("alice", "~/code/api holds acme/api")
+        starts = js(P, "alice", "[...document.querySelectorAll('button')].filter(b=>/^Start /.test(b.textContent)&&b.offsetParent).map(b=>b.textContent).join(' | ')")
+        P.check("the folder checked, its Start names it from ~ as the sentence above it does, not the whole long path",
+                starts == "Start in ~/code/api" and code not in starts, starts)
+        P.shot("alice", "folder-checked")
+        P.click("alice", "Start in ~/code/api")
+        P.confirm("alice")
+        P.see("alice", "You drive", ms=60000)
+        P.click("alice", "Open")
+        send(P, "alice", "Read src/lib.rs")
+        P.see("alice", "fake reply to: Read src/lib.rs", ms=30000)
+        head = js(P, "alice", "document.querySelector('#where')?.innerText||''")
+        P.check("the session's header has no model id", "claude-" not in head and "Model" not in head, head)
+
+        # carol, in api but not let watch, opens alice's live session
+        P.open_huddle("carol")
+        sid = until(lambda: js(P, "carol", "(HUD.core.view()?.sessions||[]).find(s=>s.person==='alice'&&s.hosted&&!s.end)?.id||null"), 30)
+        settle(P, "carol")
+        time.sleep(1)
+        until(lambda: js(P, "carol", f"HUD.nav.shown()==={json.dumps(sid)}||(HUD.nav.session({json.dumps(sid)}),false)"), 15, step=1)
+        P.see("carol", "alice runs it live now.", ms=20000)
+        settle(P, "carol")
+        for wd, dark in ((1440, False), (720, True)):
+            P.B("size", "carol", width=wd, height=900)
+            P.B("dark", "carol", dark=dark)
+            time.sleep(0.8)
+            t = P.text("carol")
+            P.check(f"carol at {wd}{' dark' if dark else ''}: the session says it is alice's, live, and how to join",
+                    "alice runs it live now." in t and "Ask to join" in t, t[:900])
+            # alice's name at the right is not a stray label: her live band runs to it, at its height
+            at = js(P, "carol", "(()=>{const n=[...document.querySelectorAll('#ends .end')].find(e=>e.dataset.p==='alice'),"
+                    "p=document.querySelector('#braid path');if(!n||!p)return 'none';const a=n.getBoundingClientRect(),"
+                    "b=p.getBoundingClientRect();return Math.abs((a.top+a.bottom)/2-(b.top+b.bottom)/2)<8&&b.right<a.left&&b.width>200?'at':'off '+JSON.stringify([a.top,a.bottom,b.top,b.bottom,b.right,a.left])})()")
+            P.check(f"... and alice's live band runs to her name, at its height", at == "at", at)
+            P.shot("carol", f"no-watch-{wd}{'-dark' if dark else ''}")
+        P.B("dark", "carol", dark=False)
+        P.B("size", "carol", width=1440, height=900)
+
+        # bob joins, alice lets him drive, he drives a turn: no frame in What Claude said, on either page
+        P.open_huddle("bob")
+        P.click("bob", "Join", ms=30000)
+        P.click("bob", "Open", ms=30000)
+        P.click("alice", "Let drive", ms=30000)
+        P.confirm("alice")
+        P.see("bob", "Send to Claude", ms=30000)
+        time.sleep(1)
+        send(P, "bob", "List the files")
+        until(lambda: P.text("bob").count("fake reply to:") >= 2, 30)
+        time.sleep(1)
+        for w in ("alice", "bob"):
+            said = js(P, w, "[...document.querySelectorAll('.said')].map(e=>e.innerText).join(' | ')") or ""
+            P.check(f"{w}'s What Claude said shows no frame of Huddle's (<huddle-drive>, <huddle-turn>)",
+                    "fake reply to:" in said and "huddle-drive" not in said and "huddle-turn" not in said
+                    and "huddle-" not in P.text(w), said[:600])
+        P.shot("alice", "bob-drove-alice")
+
+        # bob's page, reloaded by the browser's button, nothing typed: no question, back in the session
+        n0 = len([x for x in P.B("log", "bob").get("value", {}).get("log", []) if "dialog" in x])
+        P.B("reload", "bob")
+        P.see("bob", "Send to Claude", ms=20000)
+        settle(P, "bob")
+        dl = [x for x in P.B("log", "bob").get("value", {}).get("log", []) if "dialog" in x][n0:]
+        P.check("bob's page, reloaded by the browser's button with nothing typed, asks nothing and is back in the session",
+                not dl and "List the files" in P.text("bob"), (dl, P.text("bob")[:600]))
+        # words typed and not sent: reloaded again, by the button, they are there again, and nothing was asked
+        js(P, "bob", "(()=>{const t=document.querySelector('#msg');t.focus();t.value='half a thought';t.dispatchEvent(new Event('input',{bubbles:true}));return true})()")
+        P.B("reload", "bob")
+        P.see("bob", "Send to Claude", ms=20000)
+        settle(P, "bob")
+        got = until(lambda: js(P, "bob", "document.querySelector('#msg')?.value||null"), 10)
+        dl = [x for x in P.B("log", "bob").get("value", {}).get("log", []) if "dialog" in x][n0:]
+        P.check("... with words typed, they are in the box again after the reload, and nothing was asked",
+                got == "half a thought" and not dl, (got, dl))
+        P.shot("bob", "after-reload-draft")
+        # and with the key, the same
+        P.do("bob", "press", key="F5")
+        time.sleep(1.5)
+        P.see("bob", "Send to Claude", ms=20000)
+        got = until(lambda: js(P, "bob", "document.querySelector('#msg')?.value||null"), 10)
+        P.check("... and after F5 too", got == "half a thought", got)
+    except Exception as e:
+        P.check("the part ran to its end", False, repr(e)[:600])
+        for w in P.opened:
+            P.shot(w, f"failed-{w}")
+    finally:
+        P.finish()
+    return P
+
+
+PARTS = {"session": part_live_session, "last": part_live_last, "friends": part_live_friends, "close": part_live_close,
+         "end": part_live_end}
 
 if __name__ == "__main__":
     import threading
