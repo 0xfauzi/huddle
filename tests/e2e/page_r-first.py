@@ -13,7 +13,7 @@ a part runs.
 
 FIRST_SHOTS=folder: every state is also shot at 1440, 720 and 400 wide, light and dark, at twice the pixels.
 """
-import json, os, re, subprocess, sys, time
+import json, os, re, shutil, subprocess, sys, time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import page_story as S
@@ -30,6 +30,10 @@ MEASURE = r"""(()=>{const sec=document.querySelector('#start');if(!sec)return{no
  for(const[t,b]of texts)if(ink.some(([x,y,w])=>x+w>b.left+1&&x-w<b.right-1&&y+w>b.top+3&&y-w<b.bottom-3))out.over.push(t);
  for(let i=0;i<texts.length;i++)for(let j=i+1;j<texts.length;j++){const a=texts[i][1],b=texts[j][1];if(a.left<b.right-1&&a.right>b.left+1&&Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top)>0.35*Math.min(a.height,b.height)&&texts[i][0]!==texts[j][0])out.over.push(texts[i][0]+' / '+texts[j][0])}
  const min=innerWidth<=480?44:24;for(const b of sec.querySelectorAll('button,input,a')){const r=b.getBoundingClientRect();if(r.width&&(r.height<min-0.5&&!(innerWidth<=480&&r.height>=24&&b.classList.contains('lnk')))&&b.offsetParent)out.small.push((b.innerText||b.getAttribute('aria-label')||'').slice(0,30)+' '+Math.round(r.height))}
+ const rgb=c=>{const m=c.match(/[\d.]+/g).map(Number);return m},lum=([r,g,b])=>{const f=v=>{v/=255;return v<=.03928?v/12.92:((v+.055)/1.055)**2.4};return .2126*f(r)+.7152*f(g)+.0722*f(b)};
+ const bgOf=e=>{for(let n=e;n;n=n.parentElement){const c=getComputedStyle(n).backgroundColor;const v=rgb(c);if(v.length<4||v[3]>0)return v}return[255,255,255]};
+ out.contrast=[];const seen=new Set();for(const[t,b]of texts){};for(const n of sec.querySelectorAll('*')){if(seen.has(n)||!n.childNodes.length||![...n.childNodes].some(c=>c.nodeType===3&&c.textContent.trim()))continue;if(n.closest('.sr,svg,[disabled],[aria-disabled=true]'))continue;seen.add(n);const st=getComputedStyle(n);if(st.visibility==='hidden'||+st.opacity===0)continue;
+  const fg=rgb(st.color),bg=bgOf(n),a=lum(fg),c=lum(bg),r=(Math.max(a,c)+.05)/(Math.min(a,c)+.05),big=parseFloat(st.fontSize)>=24||parseFloat(st.fontSize)>=18.66&&+st.fontWeight>=700;if(r<(big?3:4.5))out.contrast.push(n.textContent.trim().slice(0,24)+' '+r.toFixed(2))}
  const k=sec.querySelector('.f1step .k:not([disabled]),.f1flow .k:not([disabled]),.f1step .wc,.f1flow .wc');out.fold=k?k.getBoundingClientRect().bottom<=innerHeight:null;return out})()"""
 
 
@@ -56,7 +60,7 @@ def state(P, who, k):
     time.sleep(0.9)  # the motion of a new step ends
     m = P.do(who, "eval", js=MEASURE)
     P.check(f"{who}: {k}: no words over a strand or words, no sideways scroll, presses big enough, the step above the fold",
-            not m.get("none") and not m["over"] and not m["scroll"] and not m["small"] and m["fold"] is not False, m)
+            not m.get("none") and not m["over"] and not m["scroll"] and not m["small"] and not m["contrast"] and m["fold"] is not False, m)
     P.says_true(who, k)
     P.shot(who, k)
     if ALL:
@@ -67,7 +71,7 @@ def state(P, who, k):
                 P.do(who, "size", width=w, height=900)
                 time.sleep(0.5)
                 m = P.do(who, "eval", js=MEASURE)
-                if m.get("over") or m.get("scroll") or m.get("small") or (w == 1440 and m.get("fold") is False):
+                if m.get("over") or m.get("scroll") or m.get("small") or m.get("contrast") or (w == 1440 and m.get("fold") is False):
                     P.check(f"{who}: {k} at {w}{' dark' if dark else ''} keeps the rules", False, m)
                 P.do(who, "shot", path=os.path.join(ALL, f"{k}-{w}{'-dark' if dark else ''}.png"))
         P.do(who, "dark", dark=False)
@@ -75,8 +79,42 @@ def state(P, who, k):
         time.sleep(0.4)
 
 
-def part_story():
-    P = Part("first", {"alice": "mbp", "bob": "xps"})
+REAL_CLAUDE = os.environ.get("HUDDLE_REAL_CLAUDE") or shutil.which("claude") or (
+    "/opt/node22/bin/claude" if os.path.exists("/opt/node22/bin/claude") else None)
+
+
+def real_claude(P):
+    """The real Claude Code in place of the stand-in (its smallest model, each person's own home), with what lets it
+    reach its model and nothing of the session that runs this test (as page_loose.py does)."""
+    keep = {k: os.environ[k] for k in ("HTTPS_PROXY", "HTTP_PROXY", "https_proxy", "http_proxy", "NO_PROXY", "no_proxy",
+                                       "NODE_EXTRA_CA_CERTS", "SSL_CERT_FILE") if k in os.environ}
+    keep.update({k: v for k, v in os.environ.items() if k.startswith("ANTHROPIC_")})
+    drop = sorted(k for k in os.environ if k != "CLAUDE_CONFIG_DIR" and re.match(
+        r"(CLAUDE|CCR_|SESSION_INGRESS|DOCUMENTS_MCP|AI_AGENT|GLOBAL_AGENT|JAVA_TOOL|PLAYWRIGHT|npm_config)", k))
+    # the smallest model for turns only: on `claude mcp add` it would land in the MCP entry Huddle writes
+    run = ("env " + " ".join(f"-u {k}" for k in drop) + " " + " ".join(f"{k}='{v}'" for k, v in keep.items())
+           + f" PATH='{os.path.dirname(os.path.realpath(REAL_CLAUDE))}:{os.path.dirname(REAL_CLAUDE)}:'\"$PATH\""
+           + f" '{REAL_CLAUDE}' \"$@\"")
+    with open(os.path.join(P.fake, "claude"), "w") as f:
+        f.write(f"#!/bin/sh\ncase \"$1\" in mcp|config|--version|-v) exec {run};; esac\nexec {run} --model haiku\n")
+    os.chmod(os.path.join(P.fake, "claude"), 0o755)
+
+
+def part_claude():
+    """The story with the real Claude Code: the session alice starts from the first minutes is the real one, and
+    bob, once joined, sees its answer. Real model turns: only with HUDDLE_REAL_CLAUDE_OK=1."""
+    if not REAL_CLAUDE or os.environ.get("HUDDLE_REAL_CLAUDE_OK") != "1":
+        print("SKIP: claude: set HUDDLE_REAL_CLAUDE_OK=1 to run the real Claude Code", flush=True)
+        return Part("claude", {})
+    return part_story(real=True)
+
+
+def part_story(real=False):
+    P = Part("claude" if real else "first", {"alice": "mbp", "bob": "xps"})
+    global state
+    if real:
+        real_claude(P)
+        state = lambda P, who, k: P.check(f"{who}: the page shows {k}", until(lambda: P.do(who, "eval", js="document.querySelector('#start')?.dataset.k") == k, 30), P.text(who)[:600])
     try:
         code = checkout(P, "alice")
         open2(P, "alice")
@@ -158,6 +196,9 @@ def part_story():
         P.click("alice", "Make a project with bob")
         state(P, "alice", "project-name")
         P.fill("alice", "Project name", "api")
+        # a repository seen here before is offered first: the real Claude Code may have reported one; take another
+        another = """(()=>{const b=[...document.querySelectorAll('button.pick')].find(b=>/^NAME:/.test(b.getAttribute('aria-label')||''));if(!b)return false;b.click();const o=[...document.querySelectorAll('.opts9 button')].find(o=>o.textContent==='another');o&&o.click();return!!o})()"""
+        P.do("alice", "eval", js=another.replace("NAME", "Repository"))
         P.fill("alice", "Repository, as owner/name", "acme/api")
         P.click("alice", "Make api")
         P.code_shown("alice")
@@ -170,6 +211,7 @@ def part_story():
         state(P, "bob", "b-added")
 
         # ---- the first session, live, and bob in it ----
+        P.do("alice", "eval", js=another.replace("NAME", "Folder"))
         if P.do("alice", "count", role="textbox", name="The folder, as its full path"):
             P.fill("alice", "The folder, as its full path", code)
         P.click("alice", "Start it")
@@ -197,6 +239,20 @@ def part_story():
         state(P, "alice", "together")
         P.click("alice", "Open the session")
         P.see("alice", "Send to Claude", ms=30000)
+        if real:
+            P.fill("alice", "What should Claude do?", "Reply with the single word ready, and nothing else.")
+            P.click("alice", "Send to Claude")
+            P.check("the real Claude Code answers in the session alice started from the first minutes",
+                    until(lambda: re.search(r"\bready\b", P.text("alice").split("and nothing else.", 1)[-1], re.I), 120),
+                    P.text("alice")[:1500])
+            P.shot("alice", "real-turn")
+            P.click("bob", "Open the session")
+            P.see("bob", "Reply with the single word ready", ms=60000)
+            P.check("bob, in the session from the first minutes, sees alice's turn and the real answer",
+                    until(lambda: re.search(r"\bready\b", P.text("bob").split("and nothing else.", 1)[-1], re.I), 60),
+                    P.text("bob")[:1500])
+            P.shot("bob", "real-turn")
+            return P
         P.check("alice opens the session from the first minutes", True)
         # bob leaves acme from his page: the first minutes, as this computer saw them, end where it left
         P.click("bob", "Open the team")
@@ -212,6 +268,7 @@ def part_story():
             P.shot(w, f"failed-{w}")
             print(f"--- {w}'s page:\n{P.text(w)[:3000]}")
             if os.environ.get("FIRST_DEBUG"):
+                print(f"--- {w}'s agents:", json.dumps(P.B("eval", w, js="fetch('/api/agents',{headers:{}}).then(r=>r.status).catch(e=>String(e))").get("value")), json.dumps(P.B("eval", w, js="HUD.api.computer().then(c=>c.agents.map(a=>[a.id,a.state,a.note,a.problems]))").get("value"))[:3000])
                 print(f"--- {w}'s view:", json.dumps(P.B("eval", w, js="HUD.api.view(Date.now()-864e5).then(v=>({s:v.view.sessions.map(x=>({id:x.id,person:x.person,live:x.live,end:x.end,projects:x.projects,label:x.label})),live:v.live,pr:v.view.projects.map(p=>({n:p.name,people:p.people}))}))").get("value"))[:4000])
     finally:
         P.finish()
@@ -420,7 +477,7 @@ def part_restart():
     return P
 
 
-PARTS = {"story": part_story, "fails": part_fails, "alt": part_alt, "restart": part_restart}
+PARTS = {"story": part_story, "fails": part_fails, "alt": part_alt, "restart": part_restart, "claude": part_claude}
 
 if __name__ == "__main__":
     import shutil, threading
