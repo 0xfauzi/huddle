@@ -5,7 +5,7 @@
 {
 const C=HUD.core,D=HUD.draw,API=HUD.api,{h}=C;
 const S={};HUD.screens.computer=S;
-let M=null,Doc=null,Rec=null,err=null,loading=null;
+let M=null,Doc=null,Rec=null,err=null,loading=null,BORN=null;/* (when Huddle began here, as the strand above reads it) */
 const ui={will:{},open:null,saved:null,connecting:null,sure:null,folders:false,folderTyped:'',folderPick:null,relayTyped:'',reach:'',said:{},check:null,range:'today and yesterday',licence:null,gone:false};
 /* this computer is read and drawn at once; the checks, which take seconds (they reach teammates' computers), run beside
    it and are drawn when they end. A saved setting reads the computer again, not the checks. */
@@ -144,7 +144,7 @@ function agentsLay(box){box.replaceChildren();
  const HR=3600000,m0=K.midnight(now),any=A.some(a=>(a.spans||[]).length);
  /* agents that came today (a new computer): the clock starts when the first was connected, as ?p9=computer-first,
     with no days and no hours from before any of them existed; its hours are named on the hour only */
- const known=A.filter(a=>a.connected_at||(a.spans||[]).length),born=Math.min(...known.map(a=>a.connected_at||Infinity),...starts),
+ const known=A.filter(a=>a.connected_at||(a.spans||[]).length),born=BORN=Math.min(...known.map(a=>a.connected_at||Infinity),...starts),
   young=any&&known.every(a=>a.connected_at&&a.connected_at>=m0)&&born>=m0&&born<now;
  /* never shorter than the Team's young clock (twenty minutes, DECISIONS 19): a session of seconds is not stretched over
     the page; the time before the first agent came is blank, with no label in it */
@@ -554,8 +554,8 @@ function record(){const sec=h('section',{cls:'sec9','data-scroll':1},h('h2',{cls
  else if(!Rec.count){const strip=h('div',{cls:'rec-strip'});sec.append(strip);requestAnimationFrame(()=>{if(strip.isConnected)recStrip(strip)});
   sec.append(h('p',{cls:'sent2 rec9s'},'Nothing asked yet. Each request a project\u2019s rule makes wait, and each answer, is kept here from the first one on.'))}
  else{const strip=h('div',{cls:'rec-strip'});if(Rec.hours?.length){sec.append(strip);requestAnimationFrame(()=>{if(strip.isConnected)recStrip(strip)})}
-  const all='everything since '+D.day(Rec.since),opts=Object.keys(RANGE).map(k=>k==='everything'?all:k);
-  sec.append(sentC('rec9s',`${C.plural(Rec.count,'request')} since ${D.day(Rec.since)}. Showing `,pick9(ui.range==='everything'?all:ui.range,opts,v=>{ui.range=v===all?'everything':v;Rec=null;C.redraw()},'Showing'),Rec.hours?.length&&Rec.rows.length?', inked above.':'.'));
+  const all=D.today(Rec.since)?'everything since '+C.hm(Rec.since):'everything since '+D.day(Rec.since),opts=Object.keys(RANGE).map(k=>k==='everything'?all:k);
+  sec.append(sentC('rec9s',`${C.plural(Rec.count,'request')} ${D.today(Rec.since)?'today':'since '+D.day(Rec.since)}. Showing `,pick9(ui.range==='everything'?all:ui.range,opts,v=>{ui.range=v===all?'everything':v;Rec=null;C.redraw()},'Showing'),Rec.hours?.length&&Rec.rows.length?', inked above.':'.'));
   if(!Rec.rows.length)sec.append(D.say('Nothing asked in this time.','m'));
   const byDay=new Map();for(const e of[...Rec.rows].sort((a,b)=>b.at-a.at)){const k=D.today(e.at)?'Today':C.dayWord(e.at).replace(/^./,c=>c.toUpperCase());if(!byDay.has(k))byDay.set(k,[]);byDay.get(k).push(e)}
   for(const[d,es]of byDay){sec.append(h('h3',{cls:'h9 rec9d'},d));const ul=h('ul',{cls:'rec9'});sec.append(ul);for(const e of es)ul.append(recRow(e))}
@@ -573,14 +573,18 @@ function recRow(e){const me=C.me(),you=p=>p===me?'you':p,st=D.svg(60,22);st.styl
   e.answer==='timeout'?'No answer in time: refused':e.answer==='no-approver'?'No one could answer: refused':e.answer==='busy'?'Refused: too many were waiting':e.answer==='withdrawn'?'Withdrawn':e.answer;
  return h('li',{},h('span',{cls:'t'},C.hm(e.at)),st,h('div',{},h('span',{},who+(e.where?' in '+e.where:'')),e.summary!=null?h('code',{cls:'mono rec9w'},e.whole||e.summary):h('span',{cls:'nt'},'Without the command: this copy left it out.')),h('span',{cls:/refused|Refused/.test(ans)?'a no':'a'},ans))}
 /* the whole record since its first request: a thread that swells with each day's requests; the days shown are inked */
-function recStrip(strip){strip.replaceChildren();const me=C.me(),DAY=864e5,t0=midnightBack(1),first=new Date(Rec.count?Math.min(Rec.since,midnightBack(14)):midnightBack(50));/* two weeks at least: a record begun today is not one point */first.setHours(0,0,0,0);
- const N=Math.max(1,Math.round((t0-first.getTime())/DAY)+1),B=Math.max(N-1,13),cnt=new Array(N).fill(0);
- for(const[at,n]of Rec.hours||[]){const d=new Date(at);d.setHours(0,0,0,0);const i=N-1-Math.round((t0-d.getTime())/DAY);if(i>=0&&i<N)cnt[i]+=n}
+function recStrip(strip){strip.replaceChildren();const me=C.me(),HR=36e5,
+ /* a record begun today (Huddle came to this computer today) is drawn over today's hours, from when it began to now:
+    never an axis of days before Huddle was here; an older one over its days, two weeks at least */
+ begun=Rec.since??(isFinite(BORN)?BORN:null),hourly=!!begun&&begun>=midnightBack(1),U=hourly&&Date.now()-begun<3*HR?6e5:HR/* (ten minutes while it is younger than three hours) */,DAY=hourly?U:864e5,t0=hourly?Math.floor(Date.now()/U)*U:midnightBack(1),
+ first=new Date(hourly?Math.min(Math.floor(begun/U)*U,t0-U):Rec.count?Math.min(Rec.since,midnightBack(14)):midnightBack(50));if(!hourly)first.setHours(0,0,0,0);
+ const N=Math.max(1,Math.round((t0-first.getTime())/DAY)+1),B=Math.max(N-1,hourly?1:13),cnt=new Array(N).fill(0);
+ for(const[at,n]of Rec.hours||[]){const d=new Date(hourly?Math.floor(at/U)*U:at);if(hourly);else d.setHours(0,0,0,0);const i=N-1-Math.round((t0-d.getTime())/DAY);if(i>=0&&i<N)cnt[i]+=n}
  const W=Math.min(980,strip.getBoundingClientRect().width||900),X=d=>6+(d+B-(N-1))/B*(W-12),y=34,big=Math.max(...cnt),k=big>6?6/big:1;
  const pts=[];for(let x=X(0);x<=W-6;x+=1.5){const d=(x-6)/(W-12)*B-(B-(N-1));let w=1.25;cnt.forEach((n,i)=>{if(n)w=Math.max(w,1.25+n*k*1.5*Math.exp(-(((d-i)*1.5)**2)))});pts.push({x,y,w})}
- const n=RANGE[ui.range],cut=n?X(N-n-.5):-1,svg=D.svg(W,56);svg.style.position='relative';strip.append(svg);
+ const n=hourly?null:RANGE[ui.range],cut=n?X(N-n-.5):-1,svg=D.svg(W,56);svg.style.position='relative';strip.append(svg);
  const a=pts.filter(q=>q.x<cut),b=pts.filter(q=>q.x>=cut);if(a.length>1)svg.append(D.ribbon(a,null,{col:'var(--bar)'}));if(b.length>1)svg.append(D.ribbon(b,me));
- const step=Math.max(1,Math.round(B/3.6)),L=[[X(0),D.day(first.getTime()),'st']];for(let d=step;d<N-1;d+=step)if(W-X(d)>110)L.push([X(d),D.day(first.getTime()+d*DAY),'']);L.push([X(N-1),'Today','en now']);
+ const lab=t=>hourly?C.hm(t):D.day(t),step=Math.max(1,Math.round(B/3.6)),L=[[X(0),lab(first.getTime()),'st']];for(let d=step;d<N-1;d+=step)if(W-X(d)>110&&X(d)-X(0)>90)L.push([X(d),lab(first.getTime()+d*DAY),'']);L.push([X(N-1),hourly?'Now':'Today','en now']);
  D.axis(strip,L,{y:0})}
 async function exportRec(redact){try{const b=await API.approvalsExport(redact);saveFile(`huddle-approvals-${M.machine}${redact?'-without-commands':''}.json`,JSON.stringify(b,null,1),'application/json');said('export','Saved to your downloads.')}catch(e){said('export',e.message)}}
 /* What the check of a copy found, in a person's words: each finding of the verifier (approval.rs, its check and detail)

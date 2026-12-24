@@ -121,7 +121,10 @@ R.access=(M,o)=>{const Wd=o.width,narrow=!!o.narrow,me=M.me,now=M.now;
   if(G&&G.to===r.name)r.items.push({g:{id:'~give',grantor:me,grantee:r.name,right:G.right,project:G.project,label:G.label,issued_at:now,expires_at:now+G.hours*HOUR,state:'give'},side:'they'});
   for(const t of r.items){const g=t.g;t.live=g.state==='live'||g.state==='give';t.tag=R.tag(g,me);t.lw=narrow?0:tw(t.tag,14,600)+8;
    t.end=g.state==='give'?`until ${hm(g.expires_at)}`:g.state==='live'?hm(g.expires_at):g.state==='expired'?`ran out ${hm(g.expires_at)}`:g.ended_by&&g.ended_by!==me?`${g.ended_by} ${g.ended_by===g.grantee?'gave it back':'took it back'} ${hm(g.ended_at)}`:!g.ended_by&&g.state==='void'?`ended ${hm(g.ended_at)}`:`${g.ended_by===me&&g.grantee===me?'given':'taken'} back ${hm(g.ended_at)}`;
-   t.ew=narrow?0:tw(t.end,14)+(t.live&&g.state!=='give'?84:0)}}
+   t.ew=narrow?0:tw(t.end,14)+(t.live&&g.state!=='give'?84:0);
+   /* a right taken back within minutes: its words stand with its name, before it, out of the way of the rights that
+      rise beside it (and the clock makes room for them there) */
+   if(!narrow&&!t.live&&g.state!=='expired'&&(g.ended_at||0)-g.issued_at<4*MIN){t.endLeft=true;t.lw+=t.ew+4;t.ew=0}}}
  /* what the clock spans: from a little before the first right drawn to now, and on to a little after the last ring */
  const items=M.rows.flatMap(r=>r.items),firsts=items.map(t=>t.g.issued_at).filter(t=>t>=M.since);
  const ends=items.filter(t=>t.live).map(t=>t.g.expires_at),last=Math.max(now+15*MIN,...ends);
@@ -135,7 +138,11 @@ R.access=(M,o)=>{const Wd=o.width,narrow=!!o.narrow,me=M.me,now=M.now;
  for(let k=0;k<6;k++){const n=need(T0),base=(now-T0)/(fut-T0);share=Math.min(.75,Math.max(.45,base,n));if(n<=.75)break;T0=Math.max(M.since,T0-(now-T0)*.5)}
  /* the clock starts at an even time */
  {const st=tick(Math.min(.75,share)*futX/Math.max(MIN,now-T0)),m=K.midnight(now)-86400000;T0=Math.max(M.since,Math.floor((T0-m)/st)*st+m)}
- const c=R.clock(0,futX,now,T0,fut,share);
+ /* one minute is as wide before now as after it: the future reaches as far as the past's pace allows, and only when
+    that would leave a ring off the end does the past take the future's pace instead (a start at an odd minute) */
+ let fut2=fut;{const sh=Math.max(.25,Math.min(.75,share)),pxP=sh*futX/Math.max(MIN,now-T0),F=now+(1-sh)*futX/pxP;
+  if(F>=last+2*MIN)fut2=F;else{const st=10*MIN,m=K.midnight(now)-86400000;T0=Math.max(M.since,Math.floor((now-sh*(fut-now)/(1-sh)-m)/st)*st+m);share=(now-T0)/(fut-T0)}}
+ const c=R.clock(0,futX,now,T0,fut2,share);
  const svg=sv('svg',{width:Wd,height:10,'aria-hidden':'true',class:'tm-ink'});stage.append(svg);
  const gBack=sv('g',{}),gHair=sv('g',{}),gMid=sv('g',{}),gTop=sv('g',{}),gHit=sv('g',{class:'rg-hits'});svg.append(gBack,gHair,gMid,gTop,gHit);
  const ax=h('div',{cls:'tm-axis'});stage.append(ax);R.axis(ax,c);
@@ -146,12 +153,16 @@ R.access=(M,o)=>{const Wd=o.width,narrow=!!o.narrow,me=M.me,now=M.now;
    t.after=!narrow&&(g.state==='give'?t.x2+9+t.ew+t.lw+8<nameX-16||t.x1-t.lw-10<0:t.x1-t.lw-10<0);if(t.after){t.ew+=t.lw+8;}
    /* the words after an ended thread never lie across now: when they would, they go after it */
    t.ex=g.late&&g.late.length?c.XF(g.expires_at)+9:t.x2+(t.live||g.late?9:g.state==='expired'?6:9);
+   /* a right taken back within minutes: its words stand with its name, before it, out of the way of the rights that rise beside it */
    if(!narrow&&!t.live&&t.ex<c.nowX+4&&t.ex+t.ew>c.nowX-6){if(t.after){t.ex=c.nowX+10;t.ew+=t.ex-t.x2}else{/* (they go with its name before it, where they say when it ended; never past now, away from the cut) */t.endLeft=true;t.lw+=t.ew+4;t.ew=0}}}
   /* lanes: each thread takes the lane nearest the strand that is free from its words before it to its words after */
   let nUp=0,nDn=0;
   for(const side of['they','you']){const L=[];/* the newest right nearest the strand: it rises after the others, so it crosses none of them, and a right just given
      stays where its preview was */
-  const list=it.filter(q=>q.side===side).sort((a,b)=>(b.g.state==='give')-(a.g.state==='give')||(b.live-a.live)||b.g.issued_at-a.g.issued_at);
+  /* (a right taken back within minutes of its giving is ordered as a live one: by when it was given, so the newest lies
+     nearest and rises inside the others' bend, never a slash cut up across their bands and words) */
+   const lv=q=>q.live||q.x2-q.x1<ramp*4;
+   const list=it.filter(q=>q.side===side).sort((a,b)=>(b.g.state==='give')-(a.g.state==='give')||(lv(b)-lv(a))||b.g.issued_at-a.g.issued_at);
    for(const t of list){let k=0;const a=t.x1-(t.after?0:t.lw+10),b=t.x2+(narrow?14:t.ew+18);
     if(t.g.state==='give'){t.lane=1;L[0]=b;nUp=Math.max(nUp,1);continue}
     while(L[k]!=null&&L[k]>a)k++;L[k]=b;t.lane=k+1;if(side==='they')nUp=Math.max(nUp,k+1);else nDn=Math.max(nDn,k+1)}}
@@ -351,8 +362,11 @@ function lede(M){const me=M.me,live=M.grants.filter(g=>g.state==='live'),gave=li
  const by=new Map();for(const g of[...gave].sort((a,b)=>STR[b.right]-STR[a.right]||(!!b.label)-(!!a.label)||b.expires_at-a.expires_at))if(!by.has(g.grantee))by.set(g.grantee,g);
  const first=[...by.values()];let black;
  if(!first.length){const last=M.grants.filter(g=>g.grantor===me&&g.state!=='live').sort((a,b)=>(b.ended_at||0)-(a.ended_at||0))[0];black='No one may act in your sessions now.'+(last?` The last right ${last.state==='expired'?'ran out':'was taken back'} at ${hm(last.ended_at||last.expires_at)}.`:'')}
- else{const a=first[0];black=`${a.grantee} may ${R.may(a,me)} until ${when(a.expires_at)}.`;
-  const soon=gave.filter(g=>g!==a&&g.expires_at-now<30*MIN).sort((x,y)=>x.expires_at-y.expires_at)[0];
+ else{const a=first[0],also=gave.filter(g=>g!==a&&g.grantee===a.grantee).sort((x,y)=>STR[y.right]-STR[x.right]);
+  /* every live right of the one named first is said, not the strongest alone: "Take back all 2" then reads true */
+  const one=also.every(g=>Math.abs(g.expires_at-a.expires_at)<MIN);
+  black=one?`${a.grantee} may ${C.list([a,...also].map(g=>R.may(g,me)))} until ${when(a.expires_at)}.`:`${a.grantee} may ${R.may(a,me)} until ${when(a.expires_at)}, and ${C.list(also.map(g=>`${R.may(g,me)} until ${when(g.expires_at)}`))}.`;
+  const soon=gave.filter(g=>g!==a&&!also.includes(g)&&g.expires_at-now<30*MIN).sort((x,y)=>x.expires_at-y.expires_at)[0];
   if(soon)black+=` ${soon.grantee}\u2019s right to ${R.may(soon,me).replace(/ in full$/,'')} runs out at ${hm(soon.expires_at)}.`;
   else if(first.length>1)black+=` ${C.list(first.slice(1).map(g=>g.grantee))} ${first.length>2?'have':'has'} rights in yours too.`}
  /* only got, none given: what you may do leads, and that no one may act in yours is said after it */
@@ -521,8 +535,8 @@ function personParts(w,o={}){
  out.push(R.msgs(list,{who:w,me,now:Date.now(),width:PW(),policy:pol}));
  const opts=[['accept',P2.accept],['hold',P2.hold],['refuse',P2.refuse]].filter(x=>!(HUD.state?.window?.ok===false&&x[0]==='accept'&&pol!=='accept'));
  out.push(h('p',{cls:'rg-pol'},'From now on they are ',h('span',{cls:'rg-nw'},cd?h('b',{},P2[s.polAsk]||P2.accept):D.pick(P2[pol],opts,async v=>{if(v===pol)return;s.polSaid=null;s.polAsk=v;
-  const r=await ask('rpol:'+w,API.inbound(w,v),async st2=>{await personLoad(w);const now=s.A.people.find(p=>p.person===w);s.polSaid=now&&now.inbound===v?`From now on they are ${P2[v]}.`:null;C.redraw()});
-  if(r.ok&&!r.confirm){s.polSaid=r.said||(v==='hold'?`From now on what ${w}\u2019s agents send waits for you.`:v==='refuse'?`From now on it is refused, and ${w}\u2019s agent is told.`:`From now on they are ${P2[v]}.`);await personLoad(w)}else C.redraw()},`Messages from ${w}\u2019s agents`),
+  const r=await ask('rpol:'+w,API.inbound(w,v),async st2=>{await personLoad(w);const now=s.A.people.find(p=>p.person===w);s.polSaid=now&&now.inbound===v?(v==='accept'?`What ${w}\u2019s agents send now reaches your agents without asking you.`:v==='hold'?`From now on what ${w}\u2019s agents send waits for you.`:`From now on it is refused, and ${w}\u2019s agent is told.`):null;C.redraw()});
+  if(r.ok&&!r.confirm){s.polSaid=r.said||(v==='hold'?`From now on what ${w}\u2019s agents send waits for you.`:v==='refuse'?`From now on it is refused, and ${w}\u2019s agent is told.`:`What ${w}\u2019s agents send now reaches your agents without asking you.`);/* the sentence above already says "From now on they are delivered": said once (FOUND) */await personLoad(w)}else C.redraw()},`Messages from ${w}\u2019s agents`),
   a.inbound_own||cd||s.polSaid?'.':','),a.inbound_own||cd||s.polSaid?'':' as for everyone.'));
  const held=a.held||0;
  if(cd)out.push(D.wcode(cd.code,s.polAsk==='accept'?`Delivered means ${w}\u2019s agents reach yours without asking you first.`:`More of what ${w}\u2019s agents send would reach your agents.`,()=>D.hide('rpol:'+w)));
@@ -620,8 +634,8 @@ function msgs9(S9,w,s,A,a,me,open=0){
  const PW9={accept:'delivered to your agents',hold:'held for you',refuse:'refused'},pol=a.inbound||A.inbound_default||'hold',pcd=D.code('rpol:'+w);
  const opts=[['accept','delivered'],['hold','held for you'],['refuse','refused']].filter(x=>!(HUD.state?.window?.ok===false&&x[0]==='accept'&&pol!=='accept'));
  const ch=pcd?null:D.pick('Change',opts,async v=>{if(v===pol)return;s.polSaid=null;s.polAsk=v;
-  const r=await ask('rpol:'+w,API.inbound(w,v),async()=>{await personLoad(w);const now=s.A.people.find(p=>p.person===w);s.polSaid=now&&now.inbound===v?`From now on they are ${PW9[v]}.`:null;C.redraw()});
-  if(r.ok&&!r.confirm){s.polSaid=r.said||(v==='hold'?`From now on what ${w}\u2019s agents send waits for you.`:v==='refuse'?`From now on it is refused, and ${w}\u2019s agent is told.`:`From now on they are ${PW9[v]}.`);await personLoad(w)}else C.redraw()},`Messages from ${w}\u2019s agents`);
+  const r=await ask('rpol:'+w,API.inbound(w,v),async()=>{await personLoad(w);const now=s.A.people.find(p=>p.person===w);s.polSaid=now&&now.inbound===v?(v==='accept'?`What ${w}\u2019s agents send now reaches your agents without asking you.`:v==='hold'?`From now on what ${w}\u2019s agents send waits for you.`:`From now on it is refused, and ${w}\u2019s agent is told.`):null;C.redraw()});
+  if(r.ok&&!r.confirm){s.polSaid=r.said||(v==='hold'?`From now on what ${w}\u2019s agents send waits for you.`:v==='refuse'?`From now on it is refused, and ${w}\u2019s agent is told.`:`What ${w}\u2019s agents send now reaches your agents without asking you.`);/* the sentence above already says "From now on they are delivered": said once (FOUND) */await personLoad(w)}else C.redraw()},`Messages from ${w}\u2019s agents`);
  ch?.querySelector('button')?.setAttribute('aria-label',`Messages from ${w}\u2019s agents: ${PW9[pol]}. Change`);
  const held=Math.max(0,(a.held||0)-open);
  /* "as for everyone but eli": who has a choice of their own that differs */

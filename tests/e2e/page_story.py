@@ -486,7 +486,7 @@ def part_team():
         P.shot("alice", "remove-code")
         P.confirm("alice")
         P.see("alice", "bob\u2019s computers no longer reach yours.", ms=20000)
-        P.check("alice's page says bob is taken out", re.search(r"bob\s+taken out at \d\d:\d\d", P.text("alice")),
+        P.check("alice's page says bob is taken out", re.search(r"bob\s+taken out (by you )?at \d\d:\d\d", P.text("alice")),
                 P.text("alice")[:600])
         team = P.cli("alice", "team")
         P.check("confirmed, bob is out of acme at once", "xps" not in team or "removed" in team.lower(), team)

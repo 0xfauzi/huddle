@@ -218,7 +218,7 @@ function model(sid){const s=sess(sid)||null,L=LIVE.get(sid)||null,info=L?.info||
  const lastStart=L?[...L.items].reverse().find(i=>i.event.e==='turn_started')?.seq||0:0,lastEnd=L?[...L.items].reverse().find(i=>i.event.e==='turn_ended')?.seq||0:0,still=[...notices].reverse().find(n=>(n.kind==='still-running'||n.kind==='failed'||n.kind==='refused'||n.kind==='retrying'&&n.seq>lastEnd)&&n.seq>lastStart)?.text||null;
  /* why driving went back to the host (a `driver` notice), said on both pages with its time, until the next turn starts,
     five minutes at most: past that it is no longer news, and the strand keeps who drove when */
- const dn=[...notices].reverse().find(n=>n.kind==='driver'),drove=dn&&dn.seq>lastStart&&Date.now()-(dn.at||0)<5*60e3?`At ${hm(dn.at)}, ${meSaid(dn.text).replace(/^(You|Your) /,w=>w.toLowerCase())}`:null;
+ const dn=[...notices].reverse().find(n=>n.kind==='driver'),drove=dn&&dn.seq>lastStart&&Date.now()-(dn.at||0)<5*60e3?`At ${hm(dn.at)}, ${meSaid(dn.text).replace(/^(You|Your) /,w=>w.toLowerCase())}`+(/* the wheel came back, and then the right to drive went too: a guest is told both (LEAD 8) */!isHost&&/took the wheel back/.test(dn.text||'')&&!(VIEW?.projects||[]).filter(p=>!s?.projects||s.projects.includes(p.name)).flatMap(p=>p.people.find(q=>q.me)?.may||[]).some(m=>m.grantor===host&&m.right==='drive'&&(!m.session||m.session===sid||m.session===s?.label||m.session===info?.label))?` ${host} took back your right to drive.`:''):null;
  /* one turn at most works: the one the live session says runs, or, for a session not live here, its last one while
     it has no end */
  turns.sort((a,b)=>a.ms-b.ms).forEach((t,i)=>{t.id=i+1;t.st=L?(info?.running&&!L.ended&&t.lid===info.running.turn?'works':''):(!t.how&&!s?.end&&i===turns.length-1?'works':'');if(t.st==='works'&&L)t.since=info.running.at});
@@ -893,6 +893,7 @@ function letWatch(q){const who=q.fromHost,sx=VIEW.sessions.find(x=>x.id===S.sid)
  const key='watch9:'+who+':'+sx.id+':'+q.id,c=CODES.get(key);
  /* once they may: said beside the message it was given from, nothing beside the others */
  const may=P.people.find(x=>x.name===who).may.some(g=>g.grantor===ME&&g.right==='watch-full'&&(!g.session||g.session===lab(sx)||g.session===sx.id));if(may)return ANSWERED.get(key)?.state==='confirmed'?h('small',{},`${who} may watch it.`):null;
+ if(!c&&HUD.state?.window?.ok===false)return null;/* (giving a right asks in Huddle's window: none is offered where it cannot open) */
  return c?h('small',{cls:'wait9'},`Type ${c.code} into the window Huddle opened.`):h('button',{cls:'lnk',on:async()=>{try{const x=await API.grant(who,'watch-full',P.name,60,sx.id);if(x.confirm)showCode(key,x.confirm);else refetch(100)}catch(e){failed(key,e.message,e.why)}}},`Let ${who} watch it for an hour`)}
 function msgs(){const byAddr=new Map;for(const s of VIEW.sessions){byAddr.set(`${s.person}/${s.id}`,s.id);if(s.label)byAddr.set(`${s.person}/${s.label}`,s.id)}
  const got=new Set((VIEW.messages||[]).filter(m=>m.dir==='received').map(m=>m.id));/* to one's own session: sent and received, one message */

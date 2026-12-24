@@ -421,6 +421,7 @@ D.braid=(B,o={})=>{const M=o.M||D.M(o.size),TH=o.in??M.in,BG=o.drive??M.drive,ha
      one begun the day before, would otherwise be millions of points far off to the left) */
   for(let x=Math.min(xe,Math.max(xs,-64));;x=Math.min(xe,x+1.5)){const q=Math.min(Math.max(x,m.from),stop),ly=laneY(n,q),dw=width(n,q);let y=ly,w=dw;
    if(x<m.from&&moves&&dw>TH+2){/* one who comes in at the wheel: their line runs level into the band's round start */const r=dw/2;y=row+(ly-row)*sst((x-xs)/(m.from-r-xs));w=Math.max(hair,2*Math.sqrt(Math.max(0,r*r-Math.pow(Math.max(0,m.from-x),2))))}
+   else if(x<m.from&&row!=null&&!moves&&dw>TH+2){/* one who starts it at the wheel on their own row (the host): the hair runs into the band's round start, as a live session's band begins, never a long point */const r=dw/2;w=Math.max(hair,2*Math.sqrt(Math.max(0,r*r-Math.pow(Math.max(0,m.from-x),2))))}
    else if(x<m.from&&row!=null){const u=sst((x-xs)/(m.from-xs));y=row+(ly-row)*u;w=moves?hair+(dw-hair)*sst((x-(m.from-5))/5):hair+(dw-hair)*u}
    if(back&&x>stop){const u=sst((x-stop)/Math.max(1,xe-stop));y=ly+(row-ly)*u;w=goes?dw+(hair-dw)*sst((x-stop)/5):dw+(hair-dw)*u}
    P.push({x,y,w});if(x>=xe)break}
