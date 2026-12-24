@@ -1373,5 +1373,15 @@ textarea.f9{resize:none;overflow:hidden;min-height:0;display:block;white-space:p
 .was b .was9{font:inherit;color:var(--ink);text-decoration-color:var(--bar)}
 .was b .was9:hover{text-decoration-color:var(--ink)}
 #next #back9{margin:10px 0 0;font-size:13px;line-height:18px;color:var(--mid)}
+
+/* (live lane, friends' round) a command of one long line is set in the commands' smaller type, so that most are shown
+   whole; one that still does not fit scrolls, and Allow once waits until its end was in sight (decision 4) */
+.stop .cmd.mid{font-size:15px;line-height:22px;font-weight:400}
+.ask .day9{position:absolute;left:0;bottom:100%;margin-bottom:6px;color:var(--mid);font-style:normal;white-space:nowrap}
+.ask>small{position:relative}
+/* (live lane) the day's word over the first turn of each day takes room above the headings, not from the header's */
+#map.days9:not(.tiny) .ask{padding-top:44px}
+/* (live lane) the lens over the long past says a prompt in four lines at most: a long one stood the height of the screen at 720 */
+#lens b{display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
 /* back lane, last round: why the wheel came back, and the words under the names, break a long path or command anywhere rather than run past the page */
 .drove,.drove p,.x9s{overflow-wrap:anywhere}
