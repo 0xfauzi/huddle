@@ -1404,3 +1404,13 @@ textarea.f9{resize:none;overflow:hidden;min-height:0;display:block;white-space:p
    waits, its list once opened (DECISIONS 12) */
 .mt9q{margin:14px 0 0;max-width:420px}.mt9q>p{margin:0;font-size:14px;line-height:20px;color:var(--mid)}.mt9q .lnk{color:var(--mid)}
 .mt9q .mt9l{margin:8px 0 0;padding:0;list-style:none}.mt9q .mt9l li{margin:0 0 8px}.mt9q .mt9l small{display:block;color:var(--mid);font-size:13px;line-height:18px}.mt9q .mt9l q{font-size:14px;line-height:20px}
+/* (messages lane, last round) Come and look: under where it points, whether they can watch it, in the quiet line's type */
+:is(#side,#side9,#p9) .mw9to .mw9l2.mw9lw{font-size:14px;line-height:19px;color:var(--mid);padding:4px 0 2px}
+:is(#side,#side9,#p9) .mw9to .mw9lw .wc{margin-top:6px}
+/* (waits lane, last round) Allow once held until the end is read: its words wrap in a narrow card, never past its edge */
+.stop .btns #yes:disabled{white-space:normal;height:auto;min-height:40px;max-width:100%;line-height:20px;text-align:left}
+/* a session's name in a wait's sentence stays whole: it does not break at its hyphen */
+.tm-wait .nwr9{white-space:nowrap}
+/* "Read what you and alice wrote" under "One earlier waits too.": on its own line with room above, so its focus ring
+   cuts through no words (and does not read as a line under the sentence above) */
+:is(#side,#side9,#p9,#team,main) .mt9m .lnk{display:inline-block;margin-top:6px;line-height:20px}

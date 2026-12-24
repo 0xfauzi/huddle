@@ -337,12 +337,12 @@ const sender=(V,w)=>{const m=(V.messages||[]).find(x=>x.id===w.id),id=m?._from||
 function waits(){const V=withEve(C.view()||{}),out=[],ss=new Map((V.sessions||[]).map(s=>[s.id,s]));
  for(const w of V.waiting||[]){const s=ss.get(w.session),where=s?lab(s):'your session',who=String(w.from).split('/')[0];
   /* the sender's agent by name when the day shows its session, else "agent": never a guess */
-  const fs=sender(V,w),ag=fs?C.agentName(fs.agent,1):'agent';
+  const fs=sender(V,w),ag=fs?C.agentName(fs.agent):'agent';/* one name for one sender: "bob’s Claude Code" */
   if(w.kind==='held'&&HUD.screens.write?.heldCount()>1)continue;
   const k=w.kind==='held'?'held:'+who:`${w.kind==='hosted'?'suggestion':w.kind}:${w.id}`;
   if(w.kind==='held')out.push({k,t:`${/\/terminal(@|$)/.test(String(w.from))?who:`${who}\u2019s ${ag}`} wrote to ${where} at ${hm(w.at)}. It is held for you.`,b:'Read it',go:()=>openPanel('held',null,w)});
   /* an approval and an agent's question are answered on the project day, at the session's row: Look at it goes there, to its first button */
-  else if(w.kind==='approval'){/* asked by the guest who drove it then, in its owner's session */const by=w.by||who,in9=s?lab(s):String(w.from).split('/')[1]||'session';out.push({k,t:`${by} asks you to approve a command in ${w.by?`${who}\u2019s ${in9}`:in9}. Answer by ${hm(w.at)}.`,b:'Look at it',a:`Look at ${by}\u2019s approval request`,go:()=>w.session?HUD.nav.wait(w.session,k):HUD.nav.project()})}
+  else if(w.kind==='approval'){/* asked by the guest who drove it then, in its owner's session */const by=w.by||who,in9=s?lab(s):String(w.from).split('/')[1]||'session';/* (a session's name stays whole on its line: it does not break at its hyphen) */out.push({k,t:[`${by} asks you to approve a command in ${w.by?`${who}\u2019s `:''}`,h('span',{cls:'nwr9'},in9),`. Answer by ${hm(w.at)}.`],b:'Look at it',go:()=>w.session?HUD.nav.wait(w.session,k):HUD.nav.project()})}
   else out.push({k,t:w.kind==='question'?`Your agent in ${where} asks you something.`:w.kind==='suggestion'?`${who} suggests something in ${where}.`:w.kind==='halt'/* a halt and a process left over ask nothing: they wait for what only the host may do */?`Your agent in ${where} stops at each tool call until you let it use its tools again.`:w.kind==='leftover'?`Your agent in ${where} still runs on its own, since Huddle started again.`:`Your agent in ${where} asks for permission.`,b:'Look at it',a:w.kind==='question'?`Look at your agent\u2019s question in ${where}`:w.kind==='suggestion'?`Look at ${who}\u2019s suggestion`:`Look at your agent\u2019s request in ${where}`,go:()=>!w.session?HUD.nav.project():w.kind==='suggestion'?HUD.nav.session(w.session):HUD.nav.wait(w.session,k)})}
  /* a teammate's session that runs now and that they let this person watch or drive: it waits for them to join (told.js) */
  /* messages on this person's screen, all that is held at once, refusals by a program (write.js) */
@@ -509,7 +509,7 @@ function sidePanel(M){const k=ui.panel,w=ui.who,p=T.people.find(q=>q.name===w),S
   else S9.push(D.row(D.win(D.btn('Make the words',async()=>{ui.noWin=null;const r=await D.ask('me-words',API.invite(true,24));if(said(r))return;if(r.ok&&r.said&&!r.confirm){ui.meWords=r.said;C.redraw()}},'k o'))));
   if(ui.noWin)S9.push(D.bad(ui.noWin))}
  else if(k==='held'){const m=ui.held,V=C.view()||{},s=(V.sessions||[]).find(x=>x.id===m?.session),who=String(m?.from||'').split('/')[0];
-  const fs=m?sender(V,m):null,ag=fs?C.agentName(fs.agent,1):'agent',mine=s?C.agentName(s.agent,1):'agent';
+  const fs=m?sender(V,m):null,ag=fs?C.agentName(fs.agent):'agent',mine=s?C.agentName(s.agent):'agent';
   /* written on the page or with `huddle send` (from no session): the person wrote it, not an agent of theirs */
   const typed=/\/terminal(@|$)/.test(String(m?.from||''))&&!m?.from_session;
   /* once passed on or refused, the heading says so; its Close at the top is the panel's one Close (FOUND 7) */
