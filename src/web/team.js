@@ -264,7 +264,8 @@ function say(M,p){const me=C.me(),big=M.people.length>8,inR=M.ropes.filter(x=>x.
   /* who may add them to a project of yours, when you may not: said, as a fact */
   if(ask&&!said)x+=` ${ask.owner} can add ${p.name} to ${ask.name}.`;
   /* adding them to a project asks in Huddle's window: where it cannot open, the button makes the project only, and says so */
-  if(HUD.state?.window?.ok===false){acts[0][0]=into?`Open ${into.name}`:'Make a project';x+=` Adding ${p.name} to it needs Huddle\u2019s window, which cannot open on this computer.`}}
+  /* (only when the adding is yours to do: when someone else adds them, this computer's window has nothing to do with it) */
+  if(HUD.state?.window?.ok===false&&!(ask&&!said)&&acts?.[0]){acts[0][0]=into?`Open ${into.name}`:'Make a project';x+=` Adding ${p.name} to it needs Huddle\u2019s window, which cannot open on this computer.`}}
  /* another computer of yours, while its words wait and once it is in (design3 invite-me-words, invite-me-joined) */
  if(p.me){const ml=meLine(T.people.find(q=>q.me)||{});if(ml){x=ml;xl=null}}
  /* (said last, so that no other line hides it, also for someone new) */
