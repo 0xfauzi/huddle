@@ -1358,9 +1358,159 @@ def part_last():
     return P
 
 
+def part_out():
+    """Four people, one taken out while in a live session (last/true-team.json): every person in alice's live session
+    has a lane of their own, dana too after she is taken out; a session is named by its own name on Team after it ended
+    (carol's web-claude, never the project's "web"); bob reads who took dana out and when, in words a person says; the
+    Project day offers no Write to dana; a slot someone left is never given to one who came in later; who may do what
+    names a right given for one session by that session; alice's panel for bob has what the two wrote first."""
+    import page_rights as PR
+    import page_back_live as BL
+    from page_story import checkout
+    ppl = {"alice": "mbp", "bob": "xps", "carol": "nuc", "dana": "desk"}
+    P = Part("teamout", ppl)
+    try:
+        link = json.loads(P.cli("alice", "init", "acme", "--as", "alice", "--no-setup", "--json"))["link"]
+        for w in ("bob", "carol", "dana"):
+            P.cli(w, "join", link, "--as", w, "--no-setup")
+        if not until(lambda: len(re.findall(r"direct \d|relay \d", P.cli("alice", "team"))) >= 3, 60):
+            raise Step("the four computers do not reach each other: " + P.cli("alice", "team"))
+        P.cli("alice", "setup", "--no-service")
+        code = checkout(P, "alice", "web")
+        r = subprocess.run([BIN, "project", "create", "web"], env=P.env("alice"), capture_output=True, text=True, cwd=code, timeout=60)
+        if r.returncode:
+            raise Step("no project: " + r.stdout + r.stderr)
+        P.in_terminal("alice", "project", "add", "web", "bob", "carol", "dana")
+        until(lambda: all("web" in P.cli(w, "project") for w in ("bob", "carol", "dana")), 30)
+        for x in ("bob", "carol", "dana"):
+            P.in_terminal("alice", "verify", x)
+            P.in_terminal(x, "verify", "alice")
+            P.in_terminal("alice", "grant", x, "watch-full", "--project", "web", "--for", "1h")
+            checkout(P, x, "web")
+        for w in ppl:
+            P.open_huddle(w)
+
+        def golive(w, prompt, first):
+            P.do(w, "click", text="Project", exact=True)
+            time.sleep(2)
+            try:
+                P.click(w, "Start a session", ms=5000)
+            except Step:
+                P.click(w, "Start it", ms=20000)
+            time.sleep(2)
+            if "Start in ~/code/web" not in P.text(w):
+                # (Start it opens the folders when none is chosen; "a folder" opens them otherwise, and a second press closes them)
+                P.B("eval", w, js="(()=>{const k='f:Another folder, as its full path';if([...document.querySelectorAll(`[data-k=\"${k}\"]`)].some(e=>e.offsetParent))return 'open';"
+                    "const b=[...document.querySelectorAll('button')].find(e=>e.textContent.trim()==='a folder'&&e.offsetParent);if(b)b.click();return !!b})()")
+                time.sleep(1)
+                # (set as a person's typing does, by the field's key: the Project day may be drawn again as the view comes in)
+                ok = P.B("eval", w, js="(async()=>{const k='f:Another folder, as its full path';for(let i=0;i<40;i++){const b=[...document.querySelectorAll(`[data-k=\"${k}\"]`)].find(e=>e.offsetParent);"
+                         "if(b){b.focus();b.value=%s;b.dispatchEvent(new Event('input',{bubbles:true}));return true}await new Promise(r=>setTimeout(r,250))}return document.body.innerText.slice(-800)})()"
+                         % json.dumps(P.home(w) + "/code/web")).get("value")
+                if ok is not True:
+                    P.shot(w, "out-no-folder-field")
+                    raise Step(f"{w}: no folder field: {ok}")
+                try:
+                    P.click(w, "Check it", ms=8000)
+                except Step:
+                    P.shot(w, "out-no-check")
+                    raise Step(f"{w}: no Check it: " + P.text(w)[-1200:])
+                time.sleep(2)
+            P.click(w, "Start in ~/code/web")
+            P.confirm(w)
+            P.see(w, "You drive", ms=60000)
+            P.click(w, "Open")
+            BL.send(P, w, prompt)
+            P.see(w, "fake reply to: " + prompt, ms=30000)
+
+        # carol's own live session, ended: on bob's Team it is web-claude, never "web"
+        golive("carol", "Look at the web app", True)
+        P.click("carol", "End session")
+        P.click("carol", "End it")
+        time.sleep(8)
+        P.B("eval", "alice", js="location.reload()")
+        time.sleep(4)
+        golive("alice", "Fix the double render", True)
+        for g in ("bob", "carol", "dana"):
+            P.do(g, "click", text="Project", exact=True)
+            P.click(g, "Join", ms=30000)
+            time.sleep(2)
+            if "fake reply to: Fix the double render" not in P.text(g):
+                P.click(g, "Open", ms=15000)
+            P.see(g, "fake reply to: Fix the double render", ms=30000)
+        P.do("alice", "click", text="Session", exact=True)
+        time.sleep(2)
+        ends = P.B("eval", "alice", js="[...document.querySelectorAll('#ends .end[data-p]')].map(e=>[e.dataset.p,Math.round(e.getBoundingClientRect().top)])").get("value") or []
+        tops = [t for _, t in ends]
+        P.check("alice's Session: each of the four has a row of their own at the end of the braid",
+                len(ends) == 4 and all(abs(a - b) >= 20 for i, a in enumerate(tops) for b in tops[i + 1:]), ends)
+        P.shot("alice", "out-session-four")
+        P.in_terminal("alice", "remove", "dana")
+        time.sleep(8)
+        ends = P.B("eval", "alice", js="[...document.querySelectorAll('#ends .end[data-p]')].map(e=>[e.dataset.p,Math.round(e.getBoundingClientRect().top),e.textContent])").get("value") or []
+        byp = {p: t for p, t, _ in ends}
+        P.check("alice's Session: dana, taken out, ends on her own row, never on bob's",
+                "dana" in byp and "bob" in byp and abs(byp["dana"] - byp["bob"]) >= 20
+                and not any("bobdana" in x for _, _, x in ends), ends)
+        P.shot("alice", "out-session-dana-out")
+        P.do("bob", "click", text="Team", exact=True)
+        until(lambda: "out of acme" in P.text("bob"), 30)
+        t = P.text("bob")
+        P.check("bob's Team: carol's ended session is called web-claude, never by the project's name",
+                "web-claude" in t and not re.search(r"\b(in|works in) web(?![-\w])", t), t[:900])
+        P.check("bob's Team: who took dana out and when, as a person says it",
+                re.search(r"taken out by alice at \d\d:\d\d\b", t) is not None and "at yesterday" not in t and "at today" not in t, t[:900])
+        lab = P.B("eval", "bob", js="[...document.querySelectorAll('#team button,#team .lb,#team .tm-lb')].map(e=>e.getAttribute('aria-label')||'').filter(x=>/session/.test(x))").get("value") or []
+        P.check("bob's Team: no session is labelled by its project", not any(re.search(r"session web(?![-\w])", x) for x in lab), lab)
+        P.shot("bob", "out-team-bob")
+        sl = P.B("eval", "bob", js="JSON.stringify(HUD.teamdraw.lanes({host:'alice',start:0,members:[{name:'alice',joined:0},{name:'carol',joined:10,left:20},{name:'dana',joined:30}],drive:[[0,'alice']]},new Set(['dana'])).at)").get("value")
+        sl = json.loads(sl or "{}")
+        P.check("Team lanes: one who came in after carol left never gets carol's slot", sl.get("carol") is not None and sl.get("carol") != sl.get("dana"), sl)
+        P.do("alice", "click", text="Project", exact=True)
+        time.sleep(3)
+        t = P.text("alice")
+        P.check("alice's Project day: nothing offers to write to dana, who is out", "Write to dana" not in t, t[:1200])
+        P.shot("alice", "out-project-alice")
+        # a right for one session is named by that session
+        v = P.B("eval", "alice", js="JSON.stringify(HUD.core.view().sessions.filter(s=>s.person==='alice'&&(s.live||s.hosted)).map(s=>[s.id,s.label]))").get("value")
+        live = json.loads(v or "[]")
+        if live:
+            PR.window(P, "alice", PR.api(P, "alice", "grant", "bob", "drive", "web", 30, live[0][0]))
+            P.B("eval", "alice", js="HUD.nav.place('rights')")
+            time.sleep(3)
+            t = P.text("alice").replace("\u2011", "-")
+            P.check("Who may do what: a right for one session is named by its session's own name",
+                    f"drive {live[0][1]}" in t and not re.search(r"drive web(?![-\w])", t), t[:900])
+            P.shot("alice", "out-rights-alice")
+        # what alice and bob wrote comes first in bob's panel
+        P.B("eval", "alice", js="HUD.nav.place('team')")
+        time.sleep(2)
+        P.B("eval", "alice", js="HUD.screens.team.openPerson('bob')")
+        P.click("alice", "Write to bob")
+        time.sleep(1)
+        P.B("eval", "alice", js="(()=>{const t=[...document.querySelectorAll('textarea')].find(e=>e.offsetParent);t.focus();t.value='Tomorrow at nine I pair with you.';t.dispatchEvent(new Event('input',{bubbles:true}))})()")
+        P.click("alice", "Send to bob")
+        time.sleep(3)
+        P.B("eval", "alice", js="HUD.screens.team.openPerson('bob')")
+        time.sleep(3)
+        order = P.B("eval", "alice", js="(()=>{const hs=[...document.querySelectorAll('h2,h3,h4')].map(e=>e.textContent.trim());return hs})()").get("value") or []
+        iy = next((i for i, x in enumerate(order) if x == "You and bob"), None)
+        ic = next((i for i, x in enumerate(order) if x == "Computers"), None)
+        P.check("alice's panel for bob: what the two wrote comes before his computers and rights",
+                iy is not None and ic is not None and iy < ic, order)
+        t = P.text("alice")
+        P.check("the panel says once how bob's agents' messages are delivered", t.count("From now on") <= 1, t[-900:])
+        P.shot("alice", "out-panel-bob")
+    except Exception as e:
+        P.check(f"part ran to the end ({type(e).__name__}: {e})", False, traceback.format_exc()[-1500:])
+    finally:
+        P.finish()
+    return P
+
+
 PARTS = {"computer": part_computer, "relay": part_relay, "nowindow": part_nowindow, "evening": part_evening, "five": part_five, "evening5": part_evening5,
          "night": part_night, "names": part_names, "small": part_small,
-         "last": part_last}
+         "last": part_last, "out": part_out}
 
 
 if __name__ == "__main__":
