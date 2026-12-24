@@ -248,6 +248,9 @@ pub(super) struct Web {
     resumes: HashMap<String, Resume>,
     /// This daemon is exiting and handed its pages over: `Some(true)` for a stop, `Some(false)` for a restart.
     leaving: Option<bool>,
+    /// Where a page that acts goes at once, by its token: a press on a notification brought it up there
+    /// (`web_bring`).
+    gos: HashMap<String, String>,
 }
 
 /// `[web]` as the server uses it: the configured outside address, and a fixed port.
@@ -1334,7 +1337,8 @@ impl Daemon {
                         Ok(b) => b,
                         Err(s) => return refuse(s),
                     };
-                    self.web_post(&token, conn, &path, &body).await
+                    // A window this request opens shows its code on this page (`confirm::FROM_PAGE`).
+                    super::confirm::FROM_PAGE.scope((), self.web_post(&token, conn, &path, &body)).await
                 } else {
                     self.web_get(&token, conn, &path, &query(&parts.uri)).await
                 }
@@ -1763,6 +1767,13 @@ impl Daemon {
                 }
                 // What it is drawn with is read again now, not at the next look.
                 view_at = tokio::time::Instant::now() - Duration::from_secs(VIEW_CHECK_SECS);
+            }
+            // A press on a notification, brought up on this page (it acts for the person): where it goes.
+            let go = self.web.lock().unwrap().gos.remove(token);
+            if let Some(go) = go
+                && tx.send(line(json!({ "k": "go", "go": go }))).await.is_err()
+            {
+                return;
             }
             let ids: HashSet<String> = self.live_ids().into_iter().collect();
             for id in &ids {

@@ -370,6 +370,12 @@ impl Daemon {
         }
     }
 
+    /// The connection of this machine's join of a teammate's session, while there is one: the page or terminal that
+    /// acts in it for the person.
+    pub(super) fn joined_guest_conn(&self) -> Option<u64> {
+        self.joined.lock().unwrap().as_guest.as_ref().map(|g| g.conn)
+    }
+
     /// The connection `conn` closed: hosting through it ends, and a join tied to it leaves (true when one did).
     pub(super) fn joined_conn_closed(&self, conn: u64) -> bool {
         let ended: Vec<String> = {
