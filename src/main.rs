@@ -856,9 +856,20 @@ async fn main() -> Result<()> {
         }
         // `huddle` alone: get set up if needed, else show who's around.
         None => {
-            let in_team = Link::new(None).call::<TeamInfo>(Request::Team).await.is_ok();
+            let team = Link::new(None).call::<TeamInfo>(Request::Team).await;
+            let in_team = team.is_ok();
+            // Taken out of a team: who and when, before anything else.
+            if let Err(e) = &team
+                && e.to_string().starts_with("this computer is no longer in ")
+            {
+                let said = e.to_string();
+                println!("{}{}.", said[..1].to_uppercase(), &said[1..]);
+            }
             if !in_team && wizard::interactive() {
                 return wizard::guided(wizard::onboard(None, None, None, None)).await.or_else(|e| json_error(false, e));
+            }
+            if !in_team && team.as_ref().is_err_and(|e| e.to_string().starts_with("this computer is no longer in ")) {
+                return Ok(());
             }
             if !in_team {
                 println!(
@@ -1677,8 +1688,18 @@ async fn cli(cmd: Cmd) -> Result<()> {
             }
         }
         Cmd::Stop => {
-            if !stop_daemon().await {
+            // Before it stops, so no hook of a live Claude Code starts it again in between.
+            let _ = crate::util::write_private(&paths::stopped_by_hand(), b"");
+            let stopped = stop_daemon().await;
+            if !stopped {
+                let _ = std::fs::remove_file(paths::stopped_by_hand());
                 println!("The daemon is not running.");
+            } else if !crate::setup::service_installed() {
+                // Hooks of an agent here start it again when they need it (a gate on its tools cannot wait): said.
+                println!(
+                    "Huddle stopped. It starts again when you run `{CLI}`, or when an agent here that uses Huddle \
+                     asks for it."
+                );
             }
         }
         Cmd::Daemon { .. }

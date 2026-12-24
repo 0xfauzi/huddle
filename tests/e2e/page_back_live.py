@@ -133,7 +133,7 @@ def not_ended_by_her(P, how):
     """bob's page says the live session ended, and not that alice ended it: she did not."""
     t = body(P, "bob")
     P.check(f"bob reads that the live session ended, not that alice ended it ({how})",
-            "alice ended this session" not in t and "alice ended it" not in t and ("ended" in t or "stopped" in t),
+            "alice ended this session" not in t and "alice ended it" not in t and ("ended" in t or "stopped" in t or "link to alice\u2019s computer was lost" in t),
             t[:1200])
 
 
@@ -169,11 +169,16 @@ def run(name, people, body_, kind=None):
 def part_hoststop():
     def go(P):
         live_pair(P)
-        P.cli("alice", "stop")
+        said = P.cli("alice", "stop")
+        P.check("huddle stop says who starts it again", "when an agent here that uses Huddle asks for it" in said, said)
         time.sleep(4)
         observe(P, "stopped4")
         time.sleep(25)
         observe(P, "stopped30")
+        # the live Claude Code it closed does not start it again on its way out
+        a = body(P, "alice")
+        P.check("alice's Huddle stays stopped after huddle stop", "Huddle on this computer stopped at" in a
+                and "Huddle is back" not in a and "Go live again" not in a, a[:800])
         not_ended_by_her(P, "her Huddle was stopped")
         P.cli("alice", "team")
         time.sleep(12)
@@ -329,6 +334,14 @@ def part_removed():
         b = body(P, "bob")
         P.check("bob's page says his computer is out of acme and keeps what he wrote",
                 "no longer in acme" in b and "Unsent words of bob" in b, b[:1500])
+        tab(P, "alice", "Project")
+        time.sleep(3)
+        observe(P, "removed-project", ("alice",), 2500)
+        look(P, "alice", "removed-project")
+        a = body(P, "alice")
+        P.check("alice's Project day no longer counts bob among the people who may join (he is out of acme)",
+                "bob away" not in a and "so that bob can join" not in a and "bob may watch" not in a
+                and "bob can drive" not in a, a[:2500])
         P.says_true("alice", "removed")
         P.says_true("bob", "removed")
     return run("removed", {"alice": "mbp", "bob": "xps"}, go)
@@ -590,6 +603,10 @@ def part_hostback():
         P.see("alice", "Send to Claude", ms=60000)
         P.see("bob", "Join again", ms=40000)
         observe(P, "live-again", n=1500)
+        look(P, "bob", "live-again")
+        b = body(P, "bob")
+        P.check("once alice is live again, bob's headline says so, not that her Huddle stopped",
+                not re.search(r"computer stopped at \d\d:\d\d\.\n", b) and re.search(r"alice runs \S+ live again", b) is not None, b[:1500])
         P.click("bob", "Join again")
         P.see("bob", "Suggest to alice", ms=30000)
         let_drive(P)
@@ -1037,7 +1054,102 @@ def part_outstopped():
     return run("outstopped", {"alice": "mbp", "bob": "xps"}, go)
 
 
-PARTS = {"outreload": part_outreload, "outreload2": lambda: part_outreload(True), "outreload3": lambda: part_outreload("kill"), "crashwhy": part_crashwhy, "guestcrash": part_guestcrash, "morning": part_morning, "outstopped": part_outstopped,
+def part_outopen():
+    """alice takes bob out of acme while bob's Huddle is stopped and no page of his is open; then bob opens Huddle (the
+    app entry). His Huddle learns of it as it starts and starts again: the first page it opens is Huddle's, and says
+    that alice took him out, and when; the terminal says it too."""
+    def go(P):
+        team_cli(P)
+        P.cli("bob", "stop")
+        time.sleep(3)
+        out = P.in_terminal("alice", "remove", "bob")
+        print("remove:", out[-300:], flush=True)
+        time.sleep(2)
+        P.open_huddle("bob", scale=SCALE)
+        time.sleep(6)
+        observe(P, "first-page", ("bob",), 1500)
+        look(P, "bob", "first-page")
+        url = ev(P, "bob", "location.href")
+        b = body(P, "bob")
+        P.check("the first page bob opens is Huddle's own, not the browser's error", str(url).startswith("http://127.0.0.1"), url)
+        P.check("it says that alice took his computer out of acme, and when",
+                "no longer in acme" in b and re.search(r"alice took it out at \d\d:\d\d", b) is not None, b[:1200])
+        t = P.cli("bob")
+        print("huddle:", t[-400:], flush=True)
+        P.check("plain huddle in a terminal says it too", "alice took" in t and "acme" in t, t[-400:])
+        P.says_true("bob", "outopen")
+    return run("outopen", {"alice": "mbp", "bob": "xps"}, go)
+
+
+def part_endit():
+    """alice ends the live session from her page. Her Session tab and her Project day say the same of it: that she
+    ended it, and that she can go live again from the page; bob's says that she ended it."""
+    def go(P):
+        live_pair(P)
+        P.click("alice", "End session")
+        P.see("alice", "End the live session?")
+        P.click("alice", "End it")
+        P.see("bob", "alice ended it at ", ms=30000)
+        time.sleep(3)
+        observe(P, "ended", n=1500)
+        look(P, "alice", "ended")
+        a = body(P, "alice")
+        P.check("alice's Session tab says she ended it, and offers to go live again",
+                re.search(r"You ended it at \d\d:\d\d", a) is not None and "Go live again" in a, a[:1500])
+        P.check("alice's page gives no terminal command", "claude --resume" not in a and "Copy" not in a, a[:1500])
+        tab(P, "alice", "Project")
+        time.sleep(2)
+        observe(P, "ended-project", ("alice",), 2500)
+        look(P, "alice", "ended-project")
+        a = body(P, "alice")
+        P.check("alice's Project day says the same of it (not 'Ready to go live' as if it never ran)",
+                "Ready to go live" not in a and re.search(r"[Ee]nded (it )?at \d\d:\d\d", a) is not None, a[:2500])
+        P.says_true("alice", "endit")
+        P.says_true("bob", "endit")
+    return run("endit", {"alice": "mbp", "bob": "xps"}, go)
+
+
+def part_guestsleep(driving=False):
+    """bob drives a turn, alice takes the wheel back and works on; then bob's computer stops answering (his Huddle
+    stands still, as on a computer gone to sleep). alice's Session drawing ends bob's strand whole, on his own row,
+    and says he is not reached; when his computer wakes, he is back in it. `driving`: it stops answering while bob
+    drives a long turn, so alice drives again at once."""
+    def go(P):
+        live_pair(P)
+        let_drive(P)
+        send(P, "bob", "From bob before the sleep")
+        P.see("alice", 'fake reply to: <huddle-drive from="bob"', ms=30000)
+        if driving:
+            send(P, "bob", "A long one from bob\nSLEEP: 60000")
+            time.sleep(3)
+        else:
+            P.click("alice", "Take back", ms=20000)
+            time.sleep(2)
+            send(P, "alice", "alice works on")
+            P.see("alice", "fake reply to: alice works on", ms=30000)
+        pid = P.pid("bob")
+        os.kill(pid, signal.SIGSTOP)
+        try:
+            gone = lambda: re.search(r"\nbob\n(not reached|lost)", body(P, "alice"))
+            until(gone, 75, step=2)
+            time.sleep(3)
+            observe(P, "asleep", ("alice",), 1500)
+            look(P, "alice", "asleep")
+            P.check("alice's page says bob is not reached", gone() is not None, body(P, "alice")[:1500])
+            ends = ev(P, "alice", """(()=>{const n=document.querySelector('.nm9 .nm, .names'),out=[];
+              for(const p of document.querySelectorAll('svg path')){const c=getComputedStyle(p).stroke;if(!c)continue;
+               try{const b=p.getBBox();out.push([c,Math.round(b.x+b.width),Math.round(b.y),Math.round(b.height)])}catch(e){}}
+              return out})()""")
+            print("strands:", ends, flush=True)
+        finally:
+            os.kill(pid, signal.SIGCONT)
+        time.sleep(15)
+        observe(P, "awake", n=1500)
+        P.says_true("alice", "guestsleep")
+    return run("guestsleep2" if driving else "guestsleep", {"alice": "mbp", "bob": "xps"}, go)
+
+
+PARTS = {"guestsleep": part_guestsleep, "guestsleep2": lambda: part_guestsleep(True), "endit": part_endit, "outopen": part_outopen, "outreload": part_outreload, "outreload2": lambda: part_outreload(True), "outreload3": lambda: part_outreload("kill"), "crashwhy": part_crashwhy, "guestcrash": part_guestcrash, "morning": part_morning, "outstopped": part_outstopped,
          "watchagain": part_watchagain, "twogrants": part_twogrants, "drivekill": part_drivekill, "rejoin": part_rejoin, "hostback": part_hostback, "update": part_update, "join2": part_join2, "relay": part_relay, "net": part_net, "nowin": part_nowin, "fourth": part_fourth, "runout": part_runout, "removed": part_removed, "race": part_race,
          "twice": part_twice, "look": part_look, "hoststop": part_hoststop, "hostkill": part_hostkill, "guestkill": part_guestkill,
          "crash": part_crash}

@@ -267,6 +267,8 @@ impl Claude {
         for v in DROPPED_VARS {
             cmd.env_remove(v);
         }
+        // Its hooks never start a Huddle: one that was stopped stays stopped once this Claude Code ends.
+        cmd.env(crate::client::LIVE_CHILD, "1");
         cmd.stderr(Stdio::piped());
         #[cfg(unix)]
         let (reader, writer) = {

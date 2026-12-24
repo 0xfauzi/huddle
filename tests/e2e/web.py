@@ -746,7 +746,7 @@ try:
     # The page asks first: ending stops the agent for everyone.
     B.wait("alice", "!!document.querySelector('#endyes')", 10)
     B.ok("click", "alice", sel="#endyes")
-    check("alice ends the session; both pages say so", B.wait("alice", has_text("Go on alone"), 30)
+    check("alice ends the session; both pages say so", B.wait("alice", has_text("You ended it at "), 30)
           and B.wait("bob", has_text("alice ended it at "), 30),
           B.js("bob", "document.body.innerText.slice(0,900)"))
     shot(B, "alice", "host-ended-1440")

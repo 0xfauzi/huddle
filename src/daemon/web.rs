@@ -38,6 +38,10 @@
 //!   A daemon that ends without a stop (killed, crashed) hands nothing over, so the same file stands written whenever
 //!   the open pages change (`STANDING_FILE`): the next daemon takes those pages back from it as after a stop, and
 //!   serves their port at start, without waiting for `huddle page`.
+//!   A launch not yet claimed (the browser still on its way to `/claim`) is handed over with its code too, and on unix
+//!   the daemon a restart starts (`daemon --after`) is handed the listening socket itself (`KEPT`), so a browser that
+//!   asks while one daemon makes way for the next waits for the next instead of being refused: a page that was
+//!   loading, or a launch file sent just then (a computer that learns at start it was taken out of its team), opens.
 
 use super::Daemon;
 use crate::proto::{ConfirmStarted, PageOpened};
@@ -160,6 +164,68 @@ async fn bind_again(port: u16) -> Option<tokio::net::TcpListener> {
     None
 }
 
+/// A copy of the listening socket, open until this daemon exits, for the daemon a restart starts (see "Restart").
+#[cfg(unix)]
+static KEPT: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(-1);
+
+#[cfg(all(unix, not(test)))]
+fn keep_for_next(listener: &tokio::net::TcpListener) {
+    use std::os::fd::AsRawFd;
+    // SAFETY: duplicates a descriptor this process holds open; the copy is closed on exec and at exit only.
+    let fd = unsafe { libc::fcntl(listener.as_raw_fd(), libc::F_DUPFD_CLOEXEC, 3) };
+    if fd >= 0 {
+        let old = KEPT.swap(fd, Ordering::SeqCst);
+        if old >= 0 {
+            // SAFETY: the copy kept before, owned by nothing else.
+            unsafe { libc::close(old) };
+        }
+    }
+}
+
+/// The listening socket's copy (`KEPT`), to hand to the daemon a restart starts.
+#[cfg(unix)]
+pub(crate) fn kept_listener() -> Option<i32> {
+    let fd = KEPT.load(Ordering::SeqCst);
+    (fd >= 0).then_some(fd)
+}
+
+/// The socket the daemon before this one handed down (`HUDDLE_WEB_FD`, read once), if it is what it should be: a TCP
+/// socket that listens on 127.0.0.1. Taken, it is never handed on to what this daemon starts.
+#[cfg(unix)]
+fn handed_listener() -> Option<std::net::TcpListener> {
+    use std::os::fd::{FromRawFd, IntoRawFd};
+    static TAKEN: AtomicBool = AtomicBool::new(false);
+    if TAKEN.swap(true, Ordering::SeqCst) {
+        return None;
+    }
+    let fd: i32 = crate::paths::env_var_os("WEB_FD")?.to_str()?.parse().ok().filter(|fd| *fd > 2)?;
+    // SAFETY: looks at the descriptor without taking it: fstat and getsockopt on initialised values of their sizes.
+    unsafe {
+        let mut st: libc::stat = std::mem::zeroed();
+        if libc::fstat(fd, &raw mut st) != 0 || st.st_mode & libc::S_IFMT != libc::S_IFSOCK {
+            return None;
+        }
+        let mut on: libc::c_int = 0;
+        let mut len = std::mem::size_of_val(&on) as libc::socklen_t;
+        if libc::getsockopt(fd, libc::SOL_SOCKET, libc::SO_ACCEPTCONN, (&raw mut on).cast(), &raw mut len) != 0
+            || on == 0
+        {
+            return None;
+        }
+        libc::fcntl(fd, libc::F_SETFD, libc::FD_CLOEXEC);
+    }
+    // SAFETY: a listening socket this process was handed for this, and nothing else holds it here.
+    let l = unsafe { std::net::TcpListener::from_raw_fd(fd) };
+    match l.local_addr() {
+        Ok(a) if a.ip() == std::net::IpAddr::from(std::net::Ipv4Addr::LOCALHOST) => Some(l),
+        _ => {
+            // not ours to close
+            let _ = l.into_raw_fd();
+            None
+        }
+    }
+}
+
 type Body = UnsyncBoxBody<Bytes, Infallible>;
 type Response = hyper::Response<Body>;
 /// What a page was last sent of a live session (acting, bound, lost, earlier, mine, window, others act): sent again
@@ -270,6 +336,19 @@ struct HandOver {
     #[serde(default)]
     stopped: bool,
     pages: Vec<HandedPage>,
+    /// Launches not yet claimed, with their codes (as the launch files hold them).
+    #[serde(default)]
+    launches: Vec<HandedLaunch>,
+}
+
+#[derive(serde::Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct HandedLaunch {
+    code: String,
+    file: PathBuf,
+    at: i64,
+    join: Option<(String, String)>,
+    go: Option<String>,
 }
 
 #[derive(serde::Serialize, Deserialize)]
@@ -1037,6 +1116,9 @@ impl Daemon {
     fn web_serve(self: &Arc<Self>, listener: tokio::net::TcpListener) -> Result<u16> {
         let reach = Reach::load();
         let port = listener.local_addr()?.port();
+        // (not in unit tests: their daemons share one process, and a copy kept would hold another test's port)
+        #[cfg(all(unix, not(test)))]
+        keep_for_next(&listener);
         let mut w = self.web.lock().unwrap();
         w.reach = reach;
         if let Some(s) = &w.server {
@@ -1226,7 +1308,12 @@ impl Daemon {
                 self.web_resume(&body)
             }
             Route::Asset { key, name } => {
-                if !self.web.lock().unwrap().pages.values().any(|p| p.key == key) {
+                // A page handed over keeps loading its files before it comes back (it may have been loading then).
+                let known = {
+                    let w = self.web.lock().unwrap();
+                    w.pages.values().any(|p| p.key == key) || w.resumes.values().any(|r| r.key == key)
+                };
+                if !known {
                     return refuse(StatusCode::NOT_FOUND);
                 }
                 let (kind, bytes) = asset(&name).expect("route checked it");
@@ -1341,6 +1428,11 @@ impl Daemon {
             }
         };
         self.web_standing();
+        // Claimed while this daemon makes way for the next one (its pages handed over already): handed over too.
+        let leaving = self.web.lock().unwrap().leaving;
+        if let (Ok(_), Some(stopped)) = (&claimed, leaving) {
+            self.hand_over(stopped);
+        }
         if let Some(c) = dropped {
             self.drop_conn(c);
         }
@@ -1787,7 +1879,22 @@ impl Daemon {
                 .filter(|(_, r)| r.claimed.is_none() && now - r.at < LAUNCH_MS)
                 .map(|(hash, r)| HandedPage { hash: hash.clone(), answer: r.answer.clone(), key: r.key.clone() })
                 .collect();
-            if w.pages.is_empty() && waiting.is_empty() {
+            let launches: Vec<HandedLaunch> = if stopped {
+                Vec::new()
+            } else {
+                w.launches
+                    .iter()
+                    .filter(|(_, l)| l.claimed.is_none() && now - l.at < LAUNCH_MS)
+                    .map(|(code, l)| HandedLaunch {
+                        code: code.clone(),
+                        file: l.file.clone(),
+                        at: l.at,
+                        join: l.join.clone(),
+                        go: l.go.clone(),
+                    })
+                    .collect()
+            };
+            if w.pages.is_empty() && waiting.is_empty() && launches.is_empty() {
                 return false;
             }
             // Each page keeps the code it was given with its token: a second restart asked for before this one is
@@ -1800,7 +1907,7 @@ impl Daemon {
                 .collect();
             w.leaving = Some(stopped && w.leaving != Some(false));
             let dir = w.dir.clone().unwrap_or_else(|| crate::paths::home().join("live"));
-            (dir, HandOver { port, at: now_ms(), stopped, pages })
+            (dir, HandOver { port, at: now_ms(), stopped, pages, launches })
         };
         let written = (|| -> Result<()> {
             std::fs::create_dir_all(&dir)?;
@@ -1832,6 +1939,7 @@ impl Daemon {
                     .values()
                     .map(|p| HandedPage { hash: code_id(&p.bye.0), answer: p.bye.1.clone(), key: p.key.clone() })
                     .collect(),
+                launches: Vec::new(),
             });
             (dir, over)
         };
@@ -1860,24 +1968,58 @@ impl Daemon {
 
     /// At start: the pages the daemon before this one handed over, on the port they know. The file goes at once,
     /// read or not; an old one, or a port this daemon cannot have, brings no page back.
-    pub(super) async fn web_take_over(self: &Arc<Self>) {
+    pub(super) async fn web_take_over(self: &Arc<Self>, after: bool) {
         let Some(dir) = self.web.lock().unwrap().dir.clone() else { return };
+        // The socket itself, from the daemon before this one: what waits on it is answered here.
+        #[cfg(unix)]
+        let passed = after.then(handed_listener).flatten();
+        #[cfg(not(unix))]
+        let passed: Option<std::net::TcpListener> = {
+            let _ = after;
+            None
+        };
+        let passed = passed.and_then(|l| {
+            l.set_nonblocking(true).ok()?;
+            tokio::net::TcpListener::from_std(l).ok()
+        });
         // A daemon that handed over leaves the hand-over file; one that ended without a stop, only the standing one.
         let (file, standing) = (dir.join(HAND_OVER_FILE), dir.join(STANDING_FILE));
         let bytes = std::fs::read(&file).or_else(|_| std::fs::read(&standing));
         let _ = std::fs::remove_file(&file);
         let _ = std::fs::remove_file(&standing);
-        let Ok(bytes) = bytes else { return };
+        // Nothing handed over, but the socket was: served all the same, so nothing that waits on it hangs.
+        let serve_passed = |d: &Arc<Self>, l: Option<tokio::net::TcpListener>| {
+            if let Some(l) = l
+                && let Err(e) = d.web_serve(l)
+            {
+                super::log(&format!("the page's socket not taken over: {e:#}"));
+            }
+        };
+        let Ok(bytes) = bytes else { return serve_passed(self, passed) };
         let Ok(over) = serde_json::from_slice::<HandOver>(&bytes) else {
-            return super::log("hand-over file unreadable: no page comes back");
+            super::log("hand-over file unreadable: no page comes back");
+            return serve_passed(self, passed);
         };
         let now = now_ms();
         let age = now - over.at;
-        if !(0..if over.stopped { STOPPED_KEEP_MS } else { LAUNCH_MS }).contains(&age) || over.pages.is_empty() {
-            return;
+        if !(0..if over.stopped { STOPPED_KEEP_MS } else { LAUNCH_MS }).contains(&age)
+            || (over.pages.is_empty() && over.launches.is_empty())
+        {
+            return serve_passed(self, passed);
         }
-        let Some(listener) = bind_again(over.port).await else {
-            return super::log(&format!("port {} is taken: open pages do not come back", over.port));
+        let passed = match passed {
+            Some(l) if l.local_addr().is_ok_and(|a| a.port() == over.port) => Some(l),
+            other => {
+                serve_passed(self, other);
+                None
+            }
+        };
+        let listener = match passed {
+            Some(l) => l,
+            None => match bind_again(over.port).await {
+                Some(l) => l,
+                None => return super::log(&format!("port {} is taken: open pages do not come back", over.port)),
+            },
         };
         // After a stop, the pages have as long from now as after a restart.
         let at = if over.stopped { now } else { over.at };
@@ -1885,6 +2027,10 @@ impl Daemon {
             let mut w = self.web.lock().unwrap();
             for p in over.pages.into_iter().filter(|p| is_hex128(&p.answer) && is_hex128(&p.key)) {
                 w.resumes.insert(p.hash, Resume { key: p.key, answer: p.answer, at, claimed: None });
+            }
+            // A launch keeps the time it began: it is good for as long as it was.
+            for l in over.launches.into_iter().filter(|l| is_hex128(&l.code)) {
+                w.launches.insert(l.code, Launch { file: l.file, at: l.at, claimed: None, join: l.join, go: l.go });
             }
         }
         if let Err(e) = self.web_serve(listener) {
