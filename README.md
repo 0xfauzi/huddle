@@ -12,8 +12,8 @@ Huddle is a fork of [Reason Network](https://github.com/reason-machines/reason-n
 
 - **Projects.** Upstream shows every session to everyone in the team. Here a teammate's machine is told of a session,
   and can message it, only when a project lists the session's repository and both people are in that project.
-- **No account, no website, no installer.** You build it, start a team, and send teammates a code. People go by the
-  name they join with. Nothing signs you in and nothing updates itself.
+- **No account, no website to sign in to.** You install the program (or build it), start a team on its page, and
+  send teammates the link. People go by the name they join with. Nothing signs you in and nothing updates itself.
 
 It does not connect to Reason Network builds.
 
