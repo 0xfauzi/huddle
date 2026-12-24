@@ -55,9 +55,15 @@ pub(super) fn refusal(machine: &str, why: &str, raise: Raise<'_>) -> String {
     );
     let today = match raise {
         Raise::Confirm { command } => format!(
-            "Today: run `{command}` on a computer of yours that has a screen and is in this team (join it there with \
-             your team link). What counts only on this computer (verifying keys here, going live with a session that \
-             runs here) cannot be confirmed here yet."
+            "Today: {} on a computer of yours that has a screen and is in this team (join it there with your team \
+             link). What counts only on this computer (verifying keys here, going live with a session that runs here) \
+             cannot be confirmed here yet.",
+            // Asked for on the page: the same press on that computer's page, not a command.
+            if command == super::confirm::ON_THE_PAGE {
+                "do it on Huddle's page".to_string()
+            } else {
+                format!("run `{command}`")
+            }
         ),
         Raise::Approval { request } => format!(
             "Today: answer it on a computer of yours that has a screen, if the request reached it, or refuse it here \

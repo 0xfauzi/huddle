@@ -570,6 +570,21 @@ impl Daemon {
         self.live.lock().unwrap().runs.get(id).cloned()
     }
 
+    /// The pages and terminals that act for the person now: the one that acts in each live session that runs here,
+    /// and the one that joined a teammate's session.
+    pub(super) fn acting_conns(&self) -> HashSet<u64> {
+        let runs: Vec<Arc<Run>> = self.live.lock().unwrap().runs.values().cloned().collect();
+        let mut out: HashSet<u64> = runs
+            .iter()
+            .filter_map(|r| {
+                let st = r.st.lock().unwrap();
+                if st.ended.is_some() { None } else { st.acting() }
+            })
+            .collect();
+        out.extend(self.joined_guest_conn());
+        out
+    }
+
     /// Puts an event on the session's stream and sends it to its guests.
     fn live_emit(&self, run: &Run, st: &mut RunState, event: Event) {
         let item = st.push(now(), live::for_host(event));
@@ -680,6 +695,9 @@ impl Daemon {
         let earlier = self.earlier_words(&id, &label, "Claude Code", from_now);
         body.push_str(&format!("\n\n{earlier}"));
         body.push_str(&match conn {
+            Some(c) if self.web_has_page(c) => {
+                "\n\nConfirming also lets the Huddle page that shows this code send prompts and allow requests.".into()
+            }
             Some(_) => "\n\nConfirming also lets the page or terminal that shows this code send prompts and allow requests."
                 .into(),
             None => format!(
@@ -935,6 +953,9 @@ impl Daemon {
         let earlier = self.earlier_words(&id, &label, "Codex", from_now);
         body.push_str(&format!("\n\n{earlier}"));
         body.push_str(&match conn {
+            Some(c) if self.web_has_page(c) => "\n\nConfirming also lets the Huddle page that shows this code send your \
+                                                guests' suggestions and allow requests."
+                .into(),
             Some(_) => "\n\nConfirming also lets the page or terminal that shows this code send your guests' \
                         suggestions and allow requests."
                 .into(),

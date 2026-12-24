@@ -54,6 +54,12 @@ pub(super) enum Confirmation {
 /// `command` of a window asked for on Huddle's page: the code shows there, not in a terminal.
 pub(super) const ON_THE_PAGE: &str = "Huddle's page";
 
+tokio::task_local! {
+    /// Set while a Huddle page's request is answered (`web`): a window it opens shows its code on that page, whatever
+    /// command would ask for the same from a terminal, so the window never sends the person to a terminal.
+    pub(super) static FROM_PAGE: ();
+}
+
 /// What the person did if they asked for this window themselves. Most of what has a command is also on the page.
 fn asked_by(command: &str) -> String {
     if command == ON_THE_PAGE {
@@ -234,6 +240,10 @@ impl Daemon {
 
     /// `begin_confirm`, for work that waits.
     pub(super) fn begin_confirm_async(self: &Arc<Self>, text: ConfirmText, then: ThenAsync) -> Result<ConfirmStarted> {
+        let mut text = text;
+        if FROM_PAGE.try_with(|_| ()).is_ok() {
+            text.command = ON_THE_PAGE.into();
+        }
         let (ticket, code) = {
             let mut c = self.confirms.lock().unwrap();
             c.pending.retain(|_, p| p.done.is_none() || p.at.elapsed() < KEEP_DONE);
