@@ -117,7 +117,7 @@ unsent, since the page cannot tell it from closing the tab.
 | `keys(person)` | `GET /api/people/words?person=` | | `{person, words: [12], digest, status, legacy, mine: [{machine, key}], theirs: [{machine, key}]}` |
 | `compare(person, digest)` | `POST /api/people/compare` | `{person, digest}` | `{confirm}`: the window shows the same words |
 | `forget(person)` | `POST /api/people/forget` | `{person}` | `{said}` |
-| `days()` | `GET /api/team/days` | | `{now, from, keep_days, cut, sessions: [{id, person, machine, agent, label, start, end, last_at, project, together: [[from, to]], with?}]}` |
+| `days()` | `GET /api/team/days` | | `{now, from, keep_days, cut, sessions: [{id, person, machine, agent, label, start, end, last_at, project, runs: [[from, to]], together: [[from, to]], with?}]}` |
 
 The Team drawing reads `days()` for each person's 13 days before today (a bead per session, cut into days on the
 browser's clock, a session across midnight in both days) and the stretches you were in one session together (a line
