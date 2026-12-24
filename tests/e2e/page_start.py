@@ -416,11 +416,17 @@ def part_second():
     try:
         link = json.loads(P.cli("alice", "init", "acme", "--as", "alice", "--no-setup", "--no-relay", "--json"))["link"]
         P.cli("bob", "join", link, "--as", "bob", "--no-setup")
-        out = P.cli("bob", "invite", "--me", "--code")
-        code = next(iter(re.findall(r"\b[a-z]+(?:-[a-z]+){3}\b", out)), None) or next(
-            iter(re.findall(r"\b[a-z]+(?:-[a-z]+){3}\b", P.in_terminal("bob", "invite", "--me", "--code"))), None)
-        if not code:
-            raise Step(f"no words: {out}")
+        # bob makes the words on his Team page, and the page stays open while his other computer comes in
+        P.open_huddle("bob", width=1440)
+        P.click("bob", "Team", exact=True)
+        P.click("bob", "Invite someone")
+        P.click("bob", "Make the words")
+        P.confirm("bob")
+        if not until(lambda: re.search(r"\b[a-z]+(?:-[a-z]+){3}\b", P.text("bob")), 30):
+            raise Step(f"no words on bob's page: {P.text('bob')[:900]}")
+        code = re.search(r"\b[a-z]+(?:-[a-z]+){3}\b", P.text("bob")).group(0)
+        time.sleep(1)
+        P.shot("bob", "invite-me-words")
         P.open_huddle("alice2", width=1440)
         P.see("alice2", "Nobody else is here yet.")
         line = ("(()=>{const f=document.querySelector('[aria-label=\"Your name\"]');f.focus();const sh=getComputedStyle(f).boxShadow;"
@@ -457,6 +463,11 @@ def part_second():
         P.see("alice2", "This computer is in acme.", ms=90000)
         team = P.cli("alice", "team")
         P.check("reading the words used nothing: the same words then let the computer in, under bob, by the name given on the page", "bob-studio-2" in team, team)
+        joined = until(lambda: "bob-studio-2" in P.text("bob"), 30)
+        time.sleep(2.5)
+        P.shot("bob", "invite-me-joined")
+        P.check("bob's Team page says his other computer is in, without a reload, and the words are gone from it",
+                joined and code not in P.text("bob"), P.text("bob")[:900])
         came = P.do("alice2", "eval", js=CAME) or {}
         P.check("once in, bob's strand and pin keep the colour they had while joining: no change, since it was known",
                 came.get("strand") == hue.get("p1") and came.get("pin") == hue.get("p1") and came.get("mine") == hue.get("p1"), [came, hue])
