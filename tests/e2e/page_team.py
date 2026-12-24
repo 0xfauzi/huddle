@@ -1266,7 +1266,7 @@ def part_names():
                 held and len(held) >= 4 and all(ok for _, ok, _ in held), held)
         # bob's people line on api: alice gave him the right to drive when she hands the wheel over; she has not
         W.click("bob", "Project", exact=True)
-        W.see("bob", "Write to alice")
+        W.see("bob", "Write to the sessions")
         t = W.text("bob")
         W.check("bob's people line: alice may hand him the wheel, not that she lets him drive",
                 "alice may hand you the wheel" in t and "alice lets you drive" not in t, t[:400])

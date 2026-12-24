@@ -201,9 +201,12 @@ G.draw=(M,o)=>{
       so it left the session as it went away): the strand stops there instead, flat, and away is said with a ring */
    if(m.left&&!rem&&to!=null&&(to>endX-JW||G.wentAway(m,p))){stop=Math.min(to,nowX);to=null}
    return{name:n,from:Math.max(todayX0,X(n===r.host?r.start:m.joined)),to,stop,row:Y[n]}});
+  /* two crossings may meet with no level run between them, as the prototype's braid beside an open panel: where the runs
+     are close the crossings draw in a little, so opening a panel does not turn the braid into pieces */
+  const CX=(()=>{const c=Math.min(MH.cross,P*.42),d=r.drive.filter(q=>Y[q[1]]!=null).map(q=>X(q[0])),g=d.slice(1).map((x,i)=>x-d[i]).filter(v=>v>=40);return Math.min(c,Math.max(22,Math.min(...g,1e9)/2+2))})();
   const B=D.braid({start:X(r.start),end:endX,now:nowX,members,drive:r.drive.filter(d=>Y[d[1]]!=null).map(([t,n])=>[X(t),n]),
    lanes:L.kf.map(([t,ln])=>[X(t),Object.fromEntries(Object.entries(ln).filter(([n])=>Y[n]!=null))]),turns:(r.turns||[]).map(X)},
-   {lane,M:MH,drive:BG,in:TH,cross:Math.min(MH.cross,P*.42),join:JW});
+   {lane,M:MH,drive:BG,in:TH,cross:CX,join:JW,brief:2*CX-6});
   /* what has just happened moves once: the stretch of who just came in, or who just took the wheel */
   for(const e of B.els){const w=e.dataset?.who;if(o.flash==='join'&&o.who===w&&e.classList.contains('tm-s'))e.classList.add('tg-in');if(o.flash==='drive'&&o.who===w&&e.classList.contains('tm-over'))e.classList.add('tg-in')}
   gDrv.append(...B.els);
@@ -396,7 +399,7 @@ G.draw=(M,o)=>{
   for(const r of names){r.classList.remove('l1w');const dd=r.querySelector('.d[data-short]');if(dd){dd.textContent=dd.dataset.whole;if(dd.scrollWidth>dd.clientWidth+1)dd.textContent=dd.dataset.short}
    /* and where even the short of it does not fit beside the name, it goes under the name, whole */const d1=r.querySelector('.d');if(d1&&d1.scrollWidth>d1.clientWidth+1)r.classList.add('l1w')}
   /* the line under a name says as much as the room to the next name holds (one line, or two where there is room), so a row never runs into the one under it */
-  {const rs=[...names].filter(r=>r.offsetParent).sort((a,b)=>a.offsetTop-b.offsetTop);rs.forEach((r,i)=>{const x=r.querySelector(':scope>.x'),l1=r.querySelector('.l1');if(!x||!l1)return;const bt=r.querySelector(':scope>.row9'),room=(rs[i+1]?rs[i+1].offsetTop:r.offsetTop+200)-r.offsetTop-l1.offsetHeight-8-(bt?bt.offsetHeight+12:0),lh=parseFloat(getComputedStyle(x).lineHeight)||21;x.style.webkitLineClamp=String(Math.max(1,Math.min(r.classList.contains('last')?3:2,Math.floor(room/lh))))})}
+  {const rs=[...names].filter(r=>r.offsetParent).sort((a,b)=>a.offsetTop-b.offsetTop);rs.forEach((r,i)=>{const x=r.querySelector(':scope>.x'),l1=r.querySelector('.l1');if(!x||!l1)return;const bt=r.querySelector(':scope>.row9'),room=(rs[i+1]?rs[i+1].offsetTop:r.offsetTop+200)-r.offsetTop-l1.offsetHeight-16-(bt?bt.offsetHeight+12:0),lh=parseFloat(getComputedStyle(x).lineHeight)||21;x.style.webkitLineClamp=String(Math.max(1,Math.min(r.classList.contains('last')?3:2,Math.floor(room/lh))))})}
   /* where the one thing to do, shown on hover, would stand over the phrase, the phrase gives way to it whole */
   for(const r of names){const a=r.querySelector('.tm-do'),dd=r.querySelector('.d');if(a&&dd)r.classList.toggle('tight',dd.getBoundingClientRect().right>a.getBoundingClientRect().left-4)}
   for(const n in strand)for(const q of strand[n])obs.push([q.x-.8,q.y-q.w/2-1,q.x+.8,q.y+q.w/2+1]);

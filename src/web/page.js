@@ -1141,7 +1141,7 @@ function project(resize){const M=$('#map'),V=$('#proj'),was=!M.hidden&&opened&&S
   cv.querySelectorAll('#threads .f').forEach(p=>{const q=p.getTotalLength(),at=p.getBBox().x/cw;play(p,[{strokeDasharray:q,strokeDashoffset:q},{strokeDasharray:q,strokeDashoffset:0}],{duration:520,delay:300+at*900})});play($('#knots'),[{opacity:0},{opacity:1}],{duration:300,delay:1500})}
  V.dataset.last=P.name;opened=opened||true;/* a row's ask line kept to its two lines ends on a whole word and an ellipsis, never mid-letter (the engine's clamp draws none here) */clampWords(V.querySelectorAll('.lb>p'));shown='';HUD.screens.day?.after(P,V,{W,sm,pad,right,cw});HUD.screens.write?.after?.(P,V,{W,sm,pad,right,cw});HUD.draw.again(fk9,V);
  /* the key line keeps one line: with a panel open beside the day, "Write to them" goes first rather than wrap (it is in the panel's place then) */
- const kl=$('#who',V),wg=kl?.querySelector('.mw9go');if(wg&&U.side&&!U.side.w9&&!sm){const t0=kl.firstElementChild?.offsetTop;if(wg.offsetTop>t0+4)wg.hidden=true}
+ const kl=$('#who',V),wg=kl?.querySelector('.mw9go');if(wg&&U.side&&!U.side.w9&&!sm){const t0=kl.firstElementChild?.offsetTop,wraps=()=>[...kl.children].some(e=>e.offsetParent&&e.offsetTop>t0+4);if(wraps())wg.hidden=true;if(wraps())kl.querySelectorAll('.mw9p').forEach(e=>{e.hidden=true})}
  /* one filled button on the day: the first thing that waits for you (DECISIONS 11); every later one is outlined */
  {const f=[...V.querySelectorAll('.en .k.s:not(.o)')].filter(b=>b.offsetParent);f.slice(1).forEach(b=>b.classList.add('o'))}}
 /* when, with its day when that is not today: at 21:44, yesterday at 21:44, on Monday at 21:44 */

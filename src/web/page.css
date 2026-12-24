@@ -903,7 +903,7 @@ button.mr9b:hover .mr9n b{text-decoration:underline;text-decoration-thickness:2p
 .mx9w{display:block;font-size:15px;line-height:21px;color:var(--ink);margin:2px 0 0}.mx9w.mg{font-weight:600}.mx9w.wf{color:var(--mid)}
 .mx9>li .row9{margin-top:10px}.mx9e{margin:0 0 10px;font-size:15px}
 /* "Write to them": the last item of the project's people line */
-#who .mw9go .lnk{font-size:15px;color:var(--ink);text-decoration-color:var(--ink)}#who .mw9p{margin-left:14px;font-size:14px;color:var(--ink)}#who .mw9go .lnk.on{text-decoration-thickness:2px}
+#who .mw9go .lnk{font-size:15px;color:var(--ink);text-decoration-color:var(--ink)}#who .mw9p{margin-left:8px;font-size:14px;color:var(--ink)}#who .mw9go .lnk.on{text-decoration-thickness:2px}
 /* while Write is open the day dims the sessions that would not get it; the arrival thread sits over the strands */
 #cv>section.sess.mw9dim>svg{opacity:.16}#cv>section.sess.mw9dim>.lb,#cv>section.sess.mw9dim>.en{opacity:.32}
 #cv>section.sess>svg,#cv>section.sess>.lb{transition:opacity .2s}
@@ -1184,7 +1184,7 @@ button.mr9b:hover .mr9n b{text-decoration:underline;text-decoration-thickness:2p
 .agx .lnk{font-size:15px;color:var(--ink)}
 .agd>.s9{overflow:visible}
 .sent2.m6{margin-top:6px}
-.c9r .h9.mt4{margin-top:34px}
+.c9r .h9.mt4{margin-top:34px}.c9r .sent2+.say.m{margin:4px 0 12px}
 .hw9{margin:6px 0 14px}.hw9 p{font-weight:500}
 .c9r .sent2.m{color:var(--mid);font-size:17px}.hw9 .row9{margin-top:0}
 /* Less often: each group of sentences beside the drawing of what it changes */
