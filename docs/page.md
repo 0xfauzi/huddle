@@ -401,7 +401,9 @@ in a repository no project of this person's (shared with its owner) lists appear
   when its link closes, and every 5 minutes while it is up), so a computer offline since before Huddle started still
   has a time, at most 5 minutes early; one never seen has `null`.
 - `GET /api/record/rows?days=N` (1 to 366; 0 or none: all) or `?since=ms`: `{count, since, from, cut, rows: [{id, at,
-  session, person, where, repo, tool, summary, asked_here, answer, by, note, answered_at}]}`. One row per request this
+  session, person, where, repo, tool, summary, whole, asked_here, answer, by, note, answered_at}]}`. `summary` is the
+  call's first line in at most 80 characters; `whole` is the call as its approver was shown it (every line, at most
+  4000 characters, with a mark where it was cut), which the page shows. One row per request this
   computer's record holds: asked by an agent here (`asked_here: true`) or asked of this person. `answer`: `allowed`,
   `refused`, `timeout`, `no-approver`, `busy`, `withdrawn`, or `null` while it waits; the first ending counts, and
   `answered_at` is when it ended (missing while it waits). `session` is the id of the session that asked. The page

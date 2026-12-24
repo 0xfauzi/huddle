@@ -1385,3 +1385,7 @@ textarea.f9{resize:none;overflow:hidden;min-height:0;display:block;white-space:p
 #lens b{display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
 /* back lane, last round: why the wheel came back, and the words under the names, break a long path or command anywhere rather than run past the page */
 .drove,.drove p,.x9s{overflow-wrap:anywhere}
+/* (team lane, last round) the record of approvals shows each command whole, as the approver was shown it, its lines kept */
+.rec9 li code.rec9w{white-space:pre-wrap}
+/* (team lane) in the project panel, what a person pressed may do there now: one quiet line each, close together */
+.pinfo ul.rg-pk{margin:6px 0 0}.pinfo ul.rg-pk li{padding:3px 0}
