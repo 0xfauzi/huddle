@@ -156,7 +156,9 @@ HUD.api={
  async computer(){const[a,s,f,hs,t,p]=await Promise.all([get('/api/agents'),get('/api/settings'),get('/api/folders'),get('/api/history').catch(()=>null),get('/api/team'),get('/api/people').catch(()=>null)]);
   const A=agents(a),S=settings(s),mine=p?people(p).people.find(x=>x.me)?.machines.find(m=>m.here):null;
   return{machine:t.machine,team:t.team?.name||null,key:mine?.key||null,version:t.version||null,service:A.service,agents:A.agents,days_from:A.days_from,settings:{...S,folders_off:f.off||[]},
-   folders_seen:f.sessions_ran_in||[],folders_ran:f.ran||null,history:hs,history_bytes:hs?(hs.db_bytes||0)+(hs.snapshot_bytes||0):null}},
+   folders_seen:f.sessions_ran_in||[],folders_ran:f.ran||null,history:hs,history_bytes:hs?(hs.db_bytes||0)+(hs.snapshot_bytes||0):null,
+   /* the team's people and their computers, for the way this computer's work goes (This computer) */
+   people:p?people(p):null}},
  connectAgents:(ids,service)=>post('/api/agents',service==null?{connect:ids}:{connect:ids,service:!!service}),
  disconnectAgents:ids=>post('/api/agents',{disconnect:ids}),
  serviceOff:()=>post('/api/agents',{service:false}),

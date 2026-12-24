@@ -447,11 +447,14 @@ def part_team():
 
         # ---- a setting that shows teammates less (at once), and one that shows more (through the window) ----
         P.click("alice", "This computer")
+        # each setting lives at its place on the way this computer's work goes: pressing the place opens it
+        P.click("alice", "Their agents\u2019 messages are delivered to your agents")
         P.see("alice", "Messages from teammates")
         P.click("alice", "Messages from teammates\u2019 agents: delivered. Change")
         P.click("alice", "held for you")
         conf = lambda: text_of(os.path.join(P.hh("alice"), "config.toml"))
         P.check("a stricter setting is saved at once", until(lambda: re.search(r'default\s*=\s*"hold"', conf()), 10), conf())
+        P.click("alice", "Teammates see the last folder and the branch")
         P.click("alice", "What teammates see: the last folder and the branch. Change")
         P.click("alice", "the full path")
         w = P.confirm("alice")
@@ -544,6 +547,7 @@ def part_live():
         # ---- alice holds what teammates write to her agents; bob asks to join; alice passes it on ----
         P.click("alice", "Team")
         P.click("alice", "This computer")
+        P.click("alice", "Their agents\u2019 messages are delivered to your agents")
         P.click("alice", "Messages from teammates\u2019 agents: delivered. Change")
         P.click("alice", "held for you")
         P.open_huddle("bob")
@@ -644,6 +648,7 @@ def part_live():
         # ---- bob leaves the team from his page ----
         P.click("bob", "Team")
         P.click("bob", "This computer")
+        P.click("bob", "Their agents\u2019 messages are delivered to your agents")
         P.click("bob", "Leave acme")
         P.click("bob", "Leave acme", within="Leave acme on this computer?")
         P.see("bob", "Start a team", ms=30000)
