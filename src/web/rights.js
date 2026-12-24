@@ -521,8 +521,8 @@ function personParts(w,o={}){
  out.push(R.msgs(list,{who:w,me,now:Date.now(),width:PW(),policy:pol}));
  const opts=[['accept',P2.accept],['hold',P2.hold],['refuse',P2.refuse]].filter(x=>!(HUD.state?.window?.ok===false&&x[0]==='accept'&&pol!=='accept'));
  out.push(h('p',{cls:'rg-pol'},'From now on they are ',h('span',{cls:'rg-nw'},cd?h('b',{},P2[s.polAsk]||P2.accept):D.pick(P2[pol],opts,async v=>{if(v===pol)return;s.polSaid=null;s.polAsk=v;
-  const r=await ask('rpol:'+w,API.inbound(w,v),async st2=>{await personLoad(w);const now=s.A.people.find(p=>p.person===w);s.polSaid=now&&now.inbound===v?`From now on they are ${P2[v]}.`:null;C.redraw()});
-  if(r.ok&&!r.confirm){s.polSaid=r.said||(v==='hold'?`From now on what ${w}\u2019s agents send waits for you.`:v==='refuse'?`From now on it is refused, and ${w}\u2019s agent is told.`:`From now on they are ${P2[v]}.`);await personLoad(w)}else C.redraw()},`Messages from ${w}\u2019s agents`),
+  const r=await ask('rpol:'+w,API.inbound(w,v),async st2=>{await personLoad(w);const now=s.A.people.find(p=>p.person===w);s.polSaid=now&&now.inbound===v?(v==='accept'?`What ${w}\u2019s agents send now reaches your agents without asking you.`:v==='hold'?`From now on what ${w}\u2019s agents send waits for you.`:`From now on it is refused, and ${w}\u2019s agent is told.`):null;C.redraw()});
+  if(r.ok&&!r.confirm){s.polSaid=r.said||(v==='hold'?`From now on what ${w}\u2019s agents send waits for you.`:v==='refuse'?`From now on it is refused, and ${w}\u2019s agent is told.`:`What ${w}\u2019s agents send now reaches your agents without asking you.`);/* the sentence above already says "From now on they are delivered": said once (FOUND) */await personLoad(w)}else C.redraw()},`Messages from ${w}\u2019s agents`),
   a.inbound_own||cd||s.polSaid?'.':','),a.inbound_own||cd||s.polSaid?'':' as for everyone.'));
  const held=a.held||0;
  if(cd)out.push(D.wcode(cd.code,s.polAsk==='accept'?`Delivered means ${w}\u2019s agents reach yours without asking you first.`:`More of what ${w}\u2019s agents send would reach your agents.`,()=>D.hide('rpol:'+w)));
@@ -620,8 +620,8 @@ function msgs9(S9,w,s,A,a,me,open=0){
  const PW9={accept:'delivered to your agents',hold:'held for you',refuse:'refused'},pol=a.inbound||A.inbound_default||'hold',pcd=D.code('rpol:'+w);
  const opts=[['accept','delivered'],['hold','held for you'],['refuse','refused']].filter(x=>!(HUD.state?.window?.ok===false&&x[0]==='accept'&&pol!=='accept'));
  const ch=pcd?null:D.pick('Change',opts,async v=>{if(v===pol)return;s.polSaid=null;s.polAsk=v;
-  const r=await ask('rpol:'+w,API.inbound(w,v),async()=>{await personLoad(w);const now=s.A.people.find(p=>p.person===w);s.polSaid=now&&now.inbound===v?`From now on they are ${PW9[v]}.`:null;C.redraw()});
-  if(r.ok&&!r.confirm){s.polSaid=r.said||(v==='hold'?`From now on what ${w}\u2019s agents send waits for you.`:v==='refuse'?`From now on it is refused, and ${w}\u2019s agent is told.`:`From now on they are ${PW9[v]}.`);await personLoad(w)}else C.redraw()},`Messages from ${w}\u2019s agents`);
+  const r=await ask('rpol:'+w,API.inbound(w,v),async()=>{await personLoad(w);const now=s.A.people.find(p=>p.person===w);s.polSaid=now&&now.inbound===v?(v==='accept'?`What ${w}\u2019s agents send now reaches your agents without asking you.`:v==='hold'?`From now on what ${w}\u2019s agents send waits for you.`:`From now on it is refused, and ${w}\u2019s agent is told.`):null;C.redraw()});
+  if(r.ok&&!r.confirm){s.polSaid=r.said||(v==='hold'?`From now on what ${w}\u2019s agents send waits for you.`:v==='refuse'?`From now on it is refused, and ${w}\u2019s agent is told.`:`What ${w}\u2019s agents send now reaches your agents without asking you.`);/* the sentence above already says "From now on they are delivered": said once (FOUND) */await personLoad(w)}else C.redraw()},`Messages from ${w}\u2019s agents`);
  ch?.querySelector('button')?.setAttribute('aria-label',`Messages from ${w}\u2019s agents: ${PW9[pol]}. Change`);
  const held=Math.max(0,(a.held||0)-open);
  /* "as for everyone but eli": who has a choice of their own that differs */
