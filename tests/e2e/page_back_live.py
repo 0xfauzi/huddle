@@ -1104,7 +1104,47 @@ def part_endit():
     return run("endit", {"alice": "mbp", "bob": "xps"}, go)
 
 
-PARTS = {"endit": part_endit, "outopen": part_outopen, "outreload": part_outreload, "outreload2": lambda: part_outreload(True), "outreload3": lambda: part_outreload("kill"), "crashwhy": part_crashwhy, "guestcrash": part_guestcrash, "morning": part_morning, "outstopped": part_outstopped,
+def part_guestsleep(driving=False):
+    """bob drives a turn, alice takes the wheel back and works on; then bob's computer stops answering (his Huddle
+    stands still, as on a computer gone to sleep). alice's Session drawing ends bob's strand whole, on his own row,
+    and says he is not reached; when his computer wakes, he is back in it. `driving`: it stops answering while bob
+    drives a long turn, so alice drives again at once."""
+    def go(P):
+        live_pair(P)
+        let_drive(P)
+        send(P, "bob", "From bob before the sleep")
+        P.see("alice", 'fake reply to: <huddle-drive from="bob"', ms=30000)
+        if driving:
+            send(P, "bob", "A long one from bob\nSLEEP: 60000")
+            time.sleep(3)
+        else:
+            P.click("alice", "Take back", ms=20000)
+            time.sleep(2)
+            send(P, "alice", "alice works on")
+            P.see("alice", "fake reply to: alice works on", ms=30000)
+        pid = P.pid("bob")
+        os.kill(pid, signal.SIGSTOP)
+        try:
+            gone = lambda: re.search(r"\nbob\n(not reached|lost)", body(P, "alice"))
+            until(gone, 75, step=2)
+            time.sleep(3)
+            observe(P, "asleep", ("alice",), 1500)
+            look(P, "alice", "asleep")
+            P.check("alice's page says bob is not reached", gone() is not None, body(P, "alice")[:1500])
+            ends = ev(P, "alice", """(()=>{const n=document.querySelector('.nm9 .nm, .names'),out=[];
+              for(const p of document.querySelectorAll('svg path')){const c=getComputedStyle(p).stroke;if(!c)continue;
+               try{const b=p.getBBox();out.push([c,Math.round(b.x+b.width),Math.round(b.y),Math.round(b.height)])}catch(e){}}
+              return out})()""")
+            print("strands:", ends, flush=True)
+        finally:
+            os.kill(pid, signal.SIGCONT)
+        time.sleep(15)
+        observe(P, "awake", n=1500)
+        P.says_true("alice", "guestsleep")
+    return run("guestsleep2" if driving else "guestsleep", {"alice": "mbp", "bob": "xps"}, go)
+
+
+PARTS = {"guestsleep": part_guestsleep, "guestsleep2": lambda: part_guestsleep(True), "endit": part_endit, "outopen": part_outopen, "outreload": part_outreload, "outreload2": lambda: part_outreload(True), "outreload3": lambda: part_outreload("kill"), "crashwhy": part_crashwhy, "guestcrash": part_guestcrash, "morning": part_morning, "outstopped": part_outstopped,
          "watchagain": part_watchagain, "twogrants": part_twogrants, "drivekill": part_drivekill, "rejoin": part_rejoin, "hostback": part_hostback, "update": part_update, "join2": part_join2, "relay": part_relay, "net": part_net, "nowin": part_nowin, "fourth": part_fourth, "runout": part_runout, "removed": part_removed, "race": part_race,
          "twice": part_twice, "look": part_look, "hoststop": part_hoststop, "hostkill": part_hostkill, "guestkill": part_guestkill,
          "crash": part_crash}
