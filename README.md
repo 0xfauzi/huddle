@@ -693,7 +693,13 @@ cargo build && python3 tests/e2e/names.py     # a session keeps its name and mai
 cargo build && python3 tests/e2e/reconnect.py # a reconnect or a restart never delivers a message twice
 cargo build && python3 tests/e2e/open.py        # the app entry, the program's fixed place, the message, take off
 cargo build && python3 tests/e2e/web.py         # the page in Chromium (Playwright), as host and guest, and its server
+cargo build && python3 tests/e2e/page_story.py  # the whole story in the page: two people, clicks and typing only
+cargo build && python3 tests/e2e/page_team.py five   # one part of one area of the page (each page_*.py lists its PARTS)
 ```
+
+CI runs `hooks.py`, `names.py` and `reconnect.py`. The `page_*.py` scripts use the page as people do, against real
+daemons, one area each; docs/page.md, "Checks", lists them. They need Node.js with Playwright and its Chromium
+(`NODE_PATH=$(npm root -g)`), and each part opens a browser of its own, so run a few parts at a time.
 
 `web.py` needs Node.js with the `playwright` package and its Chromium installed; `HUDDLE_WEB_SHOTS=DIR` keeps its
 screenshots.
@@ -702,8 +708,8 @@ When a check in `grants.py` or `joined.py` fails, the script keeps its working f
 `output.log` holds all it printed, each machine's folder its full `daemon.log`, and the wire taps are beside them.
 When every check passes the folder is removed (`HUDDLE_E2E_KEEP=1` keeps it).
 
-The other scripts in `tests/e2e` come from upstream and have not been run against Huddle yet. macOS and Windows
-builds are not yet checked either.
+The other scripts in `tests/e2e` each check or measure one feature; the top of each says what it needs and how to
+run it. macOS and Windows builds are not yet checked.
 
 ## Contributing
 

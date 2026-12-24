@@ -251,7 +251,7 @@ A row whose check fails in the tour fails the part.
 | `huddle doctor --report` | Health: See every check, Save the report | `health > See every check = Save the report` |
 | `huddle doctor --peer` | Health: See every check, Try to reach a teammate's computers | `health > See every check = Try to reach` |
 | `huddle doctor --relay` | This computer: Network, Change, Test it | `more = cannot reach each other directly` |
-| `huddle stop` | No screen: installing (a new version starts when Huddle starts again); when Huddle stops, the page says so and starts it again from its own button | - |
+| `huddle stop` | No screen: installing (a new version starts when Huddle starts again); when Huddle stops, the page says so, looks for it every few seconds and comes back with it (a page cannot start a program) | - |
 | `huddle daemon` | No screen: agents and scripts (the background service runs it) | - |
 | `huddle daemon --service` | No screen: installing (the service manager runs it) | - |
 | `huddle daemon --after` | No screen: installing (a restart hands over to the next daemon) | - |
@@ -357,6 +357,6 @@ A row whose check fails in the tour fails the part.
 | Doctor: each check with ok, problem, unknown and what to do | This computer: Health, See every check | `health > See every check = Every check` |
 | Doctor: dial a person now; test a relay; save the report | Health: Try to reach; Network: Test it; Save the report | `health > See every check = Save the report` |
 | The page cannot open (Huddle will not start) | No screen: installing (the app entry says so, not the page) | - |
-| Huddle on this computer has stopped, with a way back that is not a terminal | Every place: the stopped page starts Huddle again | story:team |
+| Huddle on this computer has stopped, with a way back that is not a terminal | Every place: a bar over the page says when it stopped and how it comes back on this computer: by itself where it runs in the background, from Huddle in the applications (or the Start menu) where the app entry is there; only where neither is, by typing huddle in a terminal. The page looks for it every few seconds (Try now) and comes back with it | story:team; e2e:page_back stop |
 | The window cannot be shown here: say why and what to do | Every place: a line at the top, and each action that needs the window marked | story:team |
 | About: version, the fonts' licence | Network, storage: Huddle 0.1.0, Read the licence | `more = Read the licence` |

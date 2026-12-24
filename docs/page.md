@@ -32,7 +32,7 @@ and the reference differ, this text decides. A rule that cannot hold is changed 
 As in the reference: columns are turns, rows are files; the request hangs from the cut in the strand; the box to write in stands where the next turn will be; a long session folds older turns. Changed lines come from the history step (see below); where a turn has none, say so in words and do not draw zero.
 
 ## Rules that hold whatever the drawing does
-- Only the host answers the agent's permission requests. The command or change is shown whole. Hidden, control and direction-changing characters are marked where they are. If it scrolls, Allow stays off until the end was shown. Too large to show: deny only.
+- Only the host answers the agent's permission requests. The command or change is shown whole. Hidden, control and direction-changing characters are marked where they are. If it scrolls, Allow stays off until the end was shown ("Scroll to the end to allow"), and the box gives up whole lines so that Allow and Deny stay in the window. Too large to show: deny only.
 - Allow and Deny ignore presses for 700 ms after a request appears or changes (a choice), and the daemon refuses earlier answers. An answer carries the request's id and the hash of what was shown. No key answers a request, and focus never moves to it by itself. No "always allow".
 - Text being written is never lost: not on a change of driver, a lost link or a refusal. The button says what sending does. After a change of driver it does nothing for 700 ms.
 - Anything that gives more rights (going live, letting someone drive, granting, approving for a teammate) is confirmed in the window Huddle opens, never by the page alone. Anything that takes rights back works at once.
@@ -359,6 +359,20 @@ settings, taking a person out; a project, a live session watched from its start,
 suggestion, driving, an approval, rights taken back, and leaving. Its parts run side by side, in under a minute. Run:
 `cargo build && NODE_PATH=$(npm root -g) python3 tests/e2e/page_story.py` (name parts to run only those;
 `HUDDLE_STORY_SHOTS=folder` keeps the screenshots).
+
+Each of the other `tests/e2e/page_*.py` is one area of the page used the same way, against real daemons: back
+(`page_back.py`, `page_back_live.py`: restarts, crashes, a cut network, removal, reloads), cover (`page_cover.py`: what
+a day or a week came to, and the tour of `docs/page-coverage.md`), the project day (`page_day.py`), live sessions
+(`page_live.py`), the loose ends (`page_loose.py`), messages (`page_messages.py`, `page_p2p.py`), rights
+(`page_rights.py`, `page_rights_ui.py`), sessions (`page_sessions.py`), the start (`page_start.py`), Team
+(`page_team.py`), what the page says being true (`page_truth.py`), a VPN (`page_vpn.py`, as root, in network
+namespaces) and what waits (`page_waits.py`); `page_data.py` reads the drawings' data by HTTP. Each is cut into parts
+(its `PARTS`), named on the command line to run only those; a part opens its own browser, so run a few at a time.
+Parts that need the real Claude Code take `REAL_CLAUDE_MODEL` (and `HUDDLE_REAL_CLAUDE_OK=1` in `page_loose.py`).
+Worlds that happened on a day (`page_day.py`, `page_team.py`) run on a clock of their own (`tests/e2e/day_clock.c`)
+that can only be moved back; `page_team.py` puts a world whose day goes on later than the time of the run on the
+day before, and opens its pages with the browser's clock where the world's is.
+`page_r_team.py` and `page_touch.py` check nothing: they build worlds and keep them running to look at.
 
 The reference's checks:
 At 1440, 1280, 1100, 720 and 400 wide, light and dark, as host and as guest: every state of the reference, compared with it by picture; labels never overlap; a day with 41 messages and one with twelve sessions; a 300-line command; hidden characters; a 200-character word; markup in every text; text arriving while the pointer is over Allow; a driver change while typing; a session of 2,000 turns; no redraw while idle; the longest frame of each transition, measured.
