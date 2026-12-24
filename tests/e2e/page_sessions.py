@@ -330,7 +330,12 @@ def part_hold():
         wt = [x["text"] for x in (hosted_of(api(P, "alice", "hosting(0,0)"), sid) or {}).get("waiting", [])]
         print("what waits for alice after she woke:", wt, flush=True)
         P.check("bob's Huddle says whether he is still in it, and why not", jb.get("joined") is True
-                or "join again" in (jb.get("why") or ""), jb)
+                or "joins again by itself" in (jb.get("why") or ""), jb)
+        if not jb.get("joined") and "by itself" in (jb.get("why") or ""):
+            # what it said is so: it joins again by itself, now that her computer answers
+            r = poll(P, "bob", "hosting(0,0)", lambda r: (r.get("joined") or {}).get("joined"), 30)
+            jb = r.get("joined") or {}
+            P.check("bob's Huddle joins again by itself, as it said", jb.get("joined") is True, jb)
         if not jb.get("joined"):
             j = api(P, "bob", f"joinSession('alice',{json.dumps(sid)})")
             P.check("bob joins again once her computer answers", (j.get("joined") or {}).get("joined"), j)
