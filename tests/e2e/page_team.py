@@ -686,14 +686,20 @@ def part_nowindow():
     return P
 
 
-def team_world(RT, name, people):
+def team_world(RT, name, people, ends=None):
     """A world of page_r_team.py in this story's own folder (TeamWorld's /tmp/rt-NAME is for worlds kept open to look
-    at)."""
+    at). A world whose day goes on to `ends` (hh, mm) is a day of the past when the real clock has not come to that
+    time yet today (a run in the morning, or just after midnight): its clock can only be moved back. Open its pages
+    with open_at, so that the browser's clock is where the world's is."""
     class Own(RT.TeamWorld):
         def __init__(self):
             page_day.World.__init__(self, name, people)
             self.pages, self.person = {}, {w: w.rstrip("2") for w in people}
-    return Own()
+    W = Own()
+    t = time.localtime()
+    if ends and t.tm_hour * 60 + t.tm_min < ends[0] * 60 + ends[1] + 15:
+        W.today -= RT.DAY
+    return W
 
 
 # a control focused on Team, then the page drawn again four times: the keyboard stays on the same control, and for a
@@ -727,12 +733,12 @@ def part_five():
     a person's panel is open shows there within seconds, named as the window named the session (newcomers.json 6)."""
     import page_r_team as RT
     people, build = RT.WORLDS["five"]
-    W = team_world(RT, "five", people)
+    W = team_world(RT, "five", people, ends=(15, 25))
     try:
         info = build(W) or {}
-        W.open_huddle("alice")
-        W.click("alice", "Team", exact=True)
-        W.see("alice", "Invite someone")
+        # an hour on, with nobody working: eli's faster-ci has had no work for an hour, so it is quiet, not ended
+        W.at(15, 25)
+        open_at(W, "alice")
         held = W.do("alice", "eval", js=FOCUS_JS)
         W.check("Team: each control keeps the keyboard while the page is drawn again",
                 held and len(held) >= 8 and all(ok for _, ok, _ in held) and sum(n == 0 for _, _, n in held) >= len(held) // 2,
@@ -878,13 +884,11 @@ def part_evening5():
     begins near the first session, not hours before."""
     import page_r_team as RT
     people, build = RT.WORLDS["evening5"]
-    W = team_world(RT, "evening5", people)
+    W = team_world(RT, "evening5", people, ends=(18, 57))
     try:
         build(W)
         for who in ("alice", "bob", "dana"):
-            W.open_huddle(who)
-            W.click(who, "Team", exact=True)
-            W.see(who, "Invite someone")
+            open_at(W, who)
         t = W.text("alice")
         W.check("alice's You row says both sessions she is in (one row, no lane of hers in web-claude)",
                 "host api-claude, watch web-claude" in t, t[:900])
@@ -1109,7 +1113,7 @@ def part_names():
     right, taken back after four minutes, is drawn for those minutes and its words stand before now; no hour stands
     beside now on the axes; a redraw keeps the keyboard where it is."""
     import page_r_team as RT
-    W = team_world(RT, "names", WORLDS_LAST["names"][0])
+    W = team_world(RT, "names", WORLDS_LAST["names"][0], ends=(19, 1))
     try:
         names(W)
         for who in ("alice", "bob", "dana"):
