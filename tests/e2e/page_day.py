@@ -557,7 +557,7 @@ LOOK = """(()=>{const r=e=>e.getBoundingClientRect(),cv=document.querySelector('
 const boxes=[...cv.querySelectorAll('.lb,.en')].filter(e=>r(e).height>0).map(e=>({c:e.className,b:r(e)}));
 let hits=[];for(let i=0;i<boxes.length;i++)for(let j=i+1;j<boxes.length;j++){const a=boxes[i].b,b=boxes[j].b;
 if(a.left<b.right-1&&b.left<a.right-1&&a.top<b.bottom-1&&b.top<a.bottom-1)hits.push(boxes[i].c+' / '+boxes[j].c)}
-return{hits,waits:[...cv.querySelectorAll('.en b')].map(b=>b.textContent),stitch:[...cv.querySelectorAll('.tm-fl .mono')].map(e=>e.textContent),
+const loose=[...cv.querySelectorAll('g[data-m] path.f')].map(p=>{const n=p.getTotalLength(),q=[...Array(41)].map((_,i)=>p.getPointAtLength(n*i/40).x);return q.some((x,i)=>i&&x<q[i-1]-.6)?q[0].toFixed()+' to '+q.at(-1).toFixed():null}).filter(Boolean);return{loose,hits,waits:[...cv.querySelectorAll('.en b')].map(b=>b.textContent),stitch:[...cv.querySelectorAll('.tm-fl .mono')].map(e=>e.textContent),
 ticks:[...cv.querySelectorAll('.hr')].map(e=>e.textContent),wide:document.documentElement.scrollWidth<=innerWidth}})()"""
 
 
@@ -583,6 +583,10 @@ def check_busy(W):
             raise Step(f"{name}: these overlap: {g['hits']}")
         if not g["wide"]:
             raise Step(f"{name}: the page is wider than the window")
+        # a message's line runs on in time from the strand that sent it, and never swings back (one sent by a session
+        # begun a moment ago once started after now)
+        if g.get("loose"):
+            raise Step(f"{name}: a message line runs back in time: {g['loose']}")
     plat = got["day-busy-platform-1440"]["waits"]
     for want in ("bob asks for your approval", "Your Claude asks you"):
         if not any(want in w for w in plat):
