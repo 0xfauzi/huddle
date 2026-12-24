@@ -123,5 +123,9 @@ function fit(b){if(b.hidden)return;b.classList.remove('f1','f2','f3');const hd=b
  over=()=>ow(b)||ow(t)||ow(hd)||ow(document.getElementById('where'))||ow(document.getElementById('zoom'));
  for(const f of['f1','f2']){if(!over())return;b.classList.add(f)}if(over()){b.classList.remove('f1','f2');b.classList.add('f3')}}
 addEventListener('resize',()=>{const b=document.getElementById('waits');if(b)fit(b)});
+/* the first thing that waits and the words of its line, for a screen that draws its own header (the start screen once
+   this computer is in a team: a message can come before Team is ever opened) */
+T.first=()=>{const out=[...T.waits].sort((a,c)=>rank(a)-rank(c)||(a.kind==='message'?c.at-a.at:a.at-c.at));if(!out.length)return null;const t=out[0],dl=t.until?`, answer by ${C.hm(t.until)}`:'';
+ return{t,more:out.length-1,when:dl||dayOf(t),said:t.kind==='message'&&t.body?String(t.body).replace(/\s+/g,' ').trim():'',keys:out.map(x=>x.key),go:()=>go(t),nw}};
 T.pill=pill;setInterval(pill,1000);addEventListener('scroll',()=>requestAnimationFrame(pill),{passive:true,capture:true});
 }

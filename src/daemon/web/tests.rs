@@ -1274,6 +1274,10 @@ async fn team_days_hold_shared_work_only_and_the_stretches_together() {
     assert_eq!(s("A1")["project"], Value::Null, "alex's own, outside any project");
     assert_eq!(s("A1")["person"], json!("alex"));
     assert_eq!(s("BL")["together"], json!([[t0 + 10 * hour, t0 + 11 * hour]]), "{v}");
+    // Its stretches of work: quiet from +11 h to +12 h, an hour, so two; the marks widen the first to the leave.
+    assert_eq!(s("BL")["runs"], json!([[t0 + 9 * hour, t0 + 11 * hour], [t0 + 12 * hour, t0 + 12 * hour]]), "{v}");
+    // A session quiet through a night is two stretches, never one band through the quiet hours.
+    assert_eq!(s("B2")["runs"], json!([[t0 + 20 * hour, t0 + 20 * hour], [t0 + 30 * hour, t0 + 30 * hour]]), "{v}");
     assert_eq!(s("B1")["together"], json!([]));
     // The log starts at its oldest row, never before.
     assert_eq!(v["from"].as_i64(), Some(t0));

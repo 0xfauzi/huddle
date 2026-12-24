@@ -57,7 +57,16 @@ const NUMW=['no','one','two','three','four','five','six','seven','eight','nine']
    the paste step, and joining says which team it leaves first */
 S.open=o=>{if(o.left){ui.left={...o.left,people:o.left.people||(HUD.state?.people||[]).filter(n=>n!==HUD.state?.me)};ui.step='first';ui.from='left'}if(o.join){ui.left=null;ui.from=null;ui.read=null;ui.text='';ui.err=null;ui.step='paste'}};
 S.head=()=>{};
-S.refresh=()=>{};
+/* what waits for this person, heard while a screen of a team shows (told.js): drawn again only when it changed */
+const inTeam9=()=>!!HUD.state?.team&&['joined','done','agents-done'].includes(ui.step);
+S.refresh=()=>{if(!inTeam9())return;const k=JSON.stringify(HUD.told?.first?.()?.keys||[]);if(k!==ui.waitKey){ui.waitKey=k;C.redraw()}};
+/* the line of what waits, in this screen's own header (the page's header, where it stands on every other screen, is
+   not shown here): the same words and the same way to it, the first thing only, the rest counted */
+function waitLine(){const fw=inTeam9()&&HUD.told?.first?.();if(!fw)return null;const t=fw.t;
+ if(fw.said&&t.key.startsWith('shown:'))HUD.screens.write?.toldShown?.([t.key.slice(6)]);
+ return h('span',{cls:'jw9',role:'region','aria-label':'What waits for you','data-fy':fw.keys.join(' ')},
+  h('button',{cls:'k s',on:fw.go,'aria-label':`${t.title}${fw.when}${fw.said?`: ${fw.said.slice(0,200)}`:''}${fw.more?`, and ${fw.nw(fw.more)} more`:''}. Go to it`},h('span',{cls:'t9'},t.title),h('span',{cls:'d9'},fw.when),fw.said?h('span',{cls:'b9'},`: ${fw.said}`):null),
+  fw.more?h('button',{cls:'lnk',on:()=>HUD.nav.place('team')},`and ${fw.nw(fw.more)} more`):null)}
 const home=()=>{if(HUD.state?.team){ui.read=null;ui.text='';ui.err=null;HUD.nav.place('team')}else go('first',{read:null,text:'',err:null})};
 const go=(step,o={})=>{Object.assign(ui,o);ui.step=step;C.redraw();requestAnimationFrame(()=>{const f=C.$('#p9 [data-first]'),t=C.$('#p9 h1');/* the keyboard starts where the step's work is; a screen reader still hears a new headline, once */if(f){f.focus({preventScroll:true});if(t&&t.innerText!==ui.said9)C.say(t.innerText)}else t?.focus({preventScroll:true});ui.said9=t?.innerText})};
 /* your colour. Nobody is drawn in ink: black is only for what waits for you. In a team: the team's. Before: the colour
@@ -105,7 +114,11 @@ async function loadFirstRun(){try{readAgents(await API.computer())}catch(e){ui.a
    first run shows, and drawn again only when what is true changed. */
 let watchT=0,peopleKey='';
 const pkey=t=>JSON.stringify(t.people.map(p=>[p.name,p.removed,p.online,p.keys,p.machines.map(m=>[m.name,m.online,m.via,m.compared])]));
-async function readPeople(){let t=null;try{t=await API.people()}catch(e){return}if(!t)return;D.setTeam(t.people);ui.teamData=t;
+async function readPeople(){let t=null;try{t=await API.people()}catch(e){t=null}
+ /* no team to read, or one without this computer: a teammate may have taken it out while this screen shows, and the
+   restart that tells the page so may have come and gone unseen (a busy computer): Huddle's state decides, at once */
+ if(!t||!t.people?.some(p=>p.me)){if(!['done','agents-done','joined'].includes(ui.step))return;let st=null;try{st=await API.state()}catch(e){}if(st&&!st.team&&HUD.nav.where()==='start')await S.resumed();return}
+ D.setTeam(t.people);ui.teamData=t;
  const k=pkey(t);if(k!==peopleKey){peopleKey=k;C.redraw()}}
 function watchTeam(){clearTimeout(watchT);if(!['done','agents-done','joined'].includes(ui.step)||HUD.nav.where()!=='start')return;
  (document.hidden?Promise.resolve():readPeople().then(readProjects)).then(()=>{watchT=setTimeout(watchTeam,4000)})}
@@ -128,6 +141,7 @@ const serveLine=(k,u)=>{const p=(/^\w+:\/\/[^/]*?:(\d+)/.exec(u||'')||/^[^/:]+:(
 const cmdWords=t=>t.split(' ').flatMap((w,i)=>[i?' ':'',/^-/.test(w)?h('span',{cls:'nwr9'},w):w]);
 const relayOf=()=>ui.relay==='pc'?{kind:'here',address:(ui.relayAddr||'').trim()}:ui.relay==='own'?{kind:'own',url:ui.relayUrl.trim()}:ui.relay==='none'||ui.relay==='vpn'?{kind:'none'}:null;
 async function create(){const name=(ui.name??HUD.state?.suggest??'').trim(),team=ui.team.trim();if(!name){ui.err={msg:'Your name is empty. Type it on the line at the left: teammates see it.'};C.redraw();return}
+ if(!/[\p{L}\p{N}]/u.test(name)){ui.err={msg:'That name cannot be used: a name needs letters or digits. Type another on the line at the left.'};C.redraw();return}
  if(!okTeam(team)){ui.err={msg:'A team name is up to 32 letters, numbers, spaces and dashes.'};C.redraw();return}
  ui.err=null;ui.from='start';go('working');const r=await D.ask('start',API.createTeam(team,name,false,relayOf()));
  /* the relay chosen would not take the team: said on the relay step, with what to do there, not on the name */
@@ -137,7 +151,10 @@ async function create(){const name=(ui.name??HUD.state?.suggest??'').trim(),team
 let readT=0,readN=0;
 /* Reading tells only what the link holds: the team's name and how many computers it names. Four words hold nothing to
    show before joining. */
-async function read(){clearTimeout(readT);const t=ui.text.trim();if(!t)return;const n=++readN;/* quiet: what was wrong is said once, in the page's words, by the step it goes to (not the daemon's) */const r=await quiet(API.readLink(t));if(n!==readN)return;
+/* what was pasted, as Huddle reads it: a team link a mail program wrapped (a space or a line break inside it) is one
+   link still, so the spaces in it go; four words keep theirs (Skit Equal Scrap Cycle) */
+const pasted9=()=>{const t=String(ui.text||'').trim();return/^hd1-/i.test(t)?t.replace(/\s+/g,''):t};
+async function read(){clearTimeout(readT);const t=pasted9();/* the field shows the link as it is read: whole, without the space a mail program put in it */if(t!==String(ui.text||'').trim()&&/^hd1-/i.test(t))ui.text=t;if(!t)return;const n=++readN;/* quiet: what was wrong is said once, in the page's words, by the step it goes to (not the daemon's) */const r=await quiet(API.readLink(t));if(n!==readN)return;
  if(!r.ok){const why=r.why==='bad'?'not-link':r.why;go(['old','used'].includes(why)?why:'not-link',{read:null,err:{msg:r.error}});return}
  ui.read={team:r.kind==='link'?r.team:null,computers:r.computers||0,kind:r.kind,name:null,here:r.here||null,vpn:!!r.vpn};
  /* a computer already in a team is asked first whether to leave it, before anything else */
@@ -155,11 +172,15 @@ const quiet=async p=>{try{const r=await p;if(r.restart)HUD.screens.stopped?.rest
 /* Each refusal is told apart by Huddle (src/invite.rs, Refusal), and each has its own step here. */
 /* the name to join as, and the button that says it: changed as the name is typed, not only once it is drawn again */
 /* an emptied name stays empty (??): it is asked for, never put back */
+/* the name on the first screen, before a way is taken: asked for where it is typed when it is empty or has no letter
+   or digit, with the keyboard put there */
+const nameOk9=()=>{const n=(ui.name??HUD.state?.suggest??'').trim(),msg=!n?'Type the name teammates will see, on the line at the left.':/[\p{L}\p{N}]/u.test(n)?null:'That name cannot be used: a name needs letters or digits. Type another on the line at the left.';
+ if(!msg)return true;ui.err={msg,name9:1};C.redraw();requestAnimationFrame(()=>C.$('#p9 [aria-label="Your name"]')?.focus());return false};
 const joinAs=()=>slug9((ui.joinName??ui.name??HUD.state?.suggest??'').trim());
 const joinLabel=r=>{const n=joinAs();return n?(r?.team?`Join ${r.team} as ${n}`:`Join as ${n}`):(r?.team?`Join ${r.team}`:'Join')};
 function joinWords(){const sp=document.querySelector('[data-k=join-name]'),b=document.querySelector('[data-k=join-read]');if(sp)sp.textContent=joinAs()||'the name above';const yo=document.querySelector('[data-k=join-you]');if(yo)yo.textContent=joinAs()||'you';if(b)b.textContent=joinLabel(ui.read)}
 async function join(leave){const name=(ui.read.kind==='me'?ui.read.name:ui.joinName??ui.name??HUD.state?.suggest??'').trim();if(!name){ui.err={msg:'Type the name teammates will see, on the line at the left.'};C.redraw();requestAnimationFrame(()=>C.$('#p9 [aria-label="Your name"]')?.focus());return}
- ui.from='join';ui.joinCol=mine();go('joining');const r=await quiet(API.joinTeam(ui.text.trim(),name,leave,false,ui.read.kind==='me'?(ui.machine||'').trim()||null:null));
+ ui.from='join';ui.joinCol=mine();go('joining');const r=await quiet(API.joinTeam(pasted9(),name,leave,false,ui.read.kind==='me'?(ui.machine||'').trim()||null:null));
  if(r.ok){if(r.team)ui.read.team=r.team;if(!r.restart)S.resumed();return}
  const w=r.why;
  if(w==='taken')go('taken',{err:{name,msg:r.error}});
@@ -182,7 +203,7 @@ S.draw=()=>{/* a page opened after a teammate took this computer out while its H
  if(S.shown!==k){const was=S.shown;S.shown=k;anim.t=performance.now();/* an answer to what was just pressed (a taken name, an old link) stays where it was pressed */if(was&&!['name-bad','taken','other','old','used','not-link','unanswered','offline'].includes(k))requestAnimationFrame(()=>{for(const e of[C.$('#scroll'),document.scrollingElement])if(e)e.scrollTop=0})}
  const tight=['done','agents-done','joined','joining'].includes(k)||(k==='restart'&&ui.from==='join'),sec=h('section',{id:'start',cls:tight?'tight':''});
  const L=(HEAD[k]||HEAD.first)();const head=ui.left&&k==='first'?HEAD.left():L;
- sec.append(h('p',{cls:'mark'},'Huddle',st.machine?h('span',{},`On ${ui.read?.kind==='me'||k==='joined'&&mineToo()?'a new':'this'} computer, `,h('span',{cls:'nwr9'},st.machine)):null),h('h1',{cls:'lede',tabindex:-1},...whole(head[0])),h('p',{cls:'lede2'},...whole(head[1])),/* what was being written in that session, kept to copy while this page is open */ui.left?.draft&&k==='first'?h('p',{cls:'lede2'},'What you had written there: ',h('code',{cls:'mono'},ui.left.draft)):null,['first','name','relay','paste','read','done','joined'].includes(k)?D.winNote():null);
+ sec.append(h('p',{cls:'mark'},'Huddle',st.machine?h('span',{},`On ${ui.read?.kind==='me'||k==='joined'&&mineToo()?'a new':'this'} computer, `,h('span',{cls:'nwr9'},st.machine)):null,waitLine()),h('h1',{cls:'lede',tabindex:-1},...whole(head[0])),h('p',{cls:'lede2'},...whole(head[1])),/* what was being written in that session, kept to copy while this page is open */ui.left?.draft&&k==='first'?h('p',{cls:'lede2'},'What you had written there: ',h('code',{cls:'mono'},ui.left.draft)):null,['first','name','relay','paste','read','done','joined'].includes(k)?D.winNote():null);
  const dw=h('div',{id:'sdraw'});sec.append(dw);const svg=D.svg(W,440);dw.append(svg);const B=[],F=[];
  if(k==='done'||k==='agents-done')firstRun(dw,svg,B,F,W,narrow);
  else if(k==='joined'||k==='joining'||(k==='restart'&&ui.from==='join'))joinedDraw(dw,svg,B,F,W,narrow);
@@ -215,7 +236,8 @@ function fork(dw,svg,B,F,W,narrow){const k=ui.step,col=mine(),joinish=['paste','
  /* on a phone the way not taken bends down late, so it stays clear of the caption under your name */
  const up=D.curve(fx-6,y0,ex,yu,.55),dn=D.curve(fx-6,y0,ex,yd,.55);/* both leave from under the strand's round end */
  if(choose){const pu=D.fibre(up,'var(--bar)',1.5),pd=D.fibre(dn,'var(--bar)',1.5);B.unshift(pu,pd);
-  const fu=D.at(h('button',{cls:'fork','data-first':1,on:()=>{/* a team is started as someone: with no name (a workspace knows none), said here, where it is typed */if(!(ui.name??HUD.state?.suggest??'').trim()){ui.err={msg:'Type the name teammates will see, on the line at the left.'};C.redraw();requestAnimationFrame(()=>C.$('#p9 [aria-label="Your name"]')?.focus());return}go('name',{err:null})}},h('b',{},'Start a team'),h('span',{},'and send the link')),ex+22,yu),fd=D.at(h('button',{cls:'fork',on:()=>go('paste',{err:null})},h('b',{},'Join a team'),h('span',{},'with a link, or four words')),ex+22,yd);
+  const fu=D.at(h('button',{cls:'fork','data-first':1,on:()=>{/* a team is started as someone: with no name (a workspace knows none), said here, where it is typed; a name
+   Huddle cannot keep (no letter, no digit: "!!!") is said here too, never three steps on at Start */if(!nameOk9())return;go('name',{err:null})}},h('b',{},'Start a team'),h('span',{},'and send the link')),ex+22,yu),fd=D.at(h('button',{cls:'fork',on:()=>{if(nameOk9())go('paste',{err:null})}},h('b',{},'Join a team'),h('span',{},'with a link, or four words')),ex+22,yd);
   const hov=(b,p)=>{b.onmouseenter=()=>{p.style.stroke=col;p.style.strokeWidth=5};b.onfocus=()=>{if(b.matches(':focus-visible'))b.onmouseenter()};b.onmouseleave=b.onblur=()=>{p.style.stroke='var(--bar)';p.style.strokeWidth=1.5}};hov(fu,pu);hov(fd,pd);
   if(narrow){fu.style.left=fd.style.left=ex+14+'px';fu.style.width=fd.style.width=W-ex-14+'px'}
   dw.append(fu,fd);if(ui.err)dw.append(D.at(D.bad(ui.err.msg),0,narrow?y0+64:y0+46,{w:narrow?fx-16:Math.min(fx-30,400)}));dw.style.minHeight=yd+80+'px';svg.setAttribute('height',yd+80);return}
@@ -346,7 +368,7 @@ function joinField(dw,B,F,o){const{W,y0,fx,ex,yd,col,narrow}=o,k=ui.step,r=ui.re
  if(k==='used')f.append(D.bad('These were used, or their hours are over.'),D.say('Ask the person who gave them to you for new ones.','m'),D.row(D.lnk('Back',()=>home())));
  if(k==='taken'){const nm=D.field('mid',`Your name in ${r.team}`,{value:ui.joinName===ui.err.name?'':ui.joinName,input:v=>{ui.joinName=v},max:32,placeholder:'Another name'});
   nm.dataset.first=1;inp.removeAttribute('data-first');nm.oninput=()=>{ui.joinName=nm.value;const b=f.querySelector('[data-k=join-as]');if(b)b.textContent=nm.value.trim()&&nm.value.trim()!==ui.err.name?`Join ${r.team} as ${nm.value.trim()}`:`Join ${r.team}`};
-  f.append(D.say(`If that ${ui.err.name} is you on another computer, use four words from that computer instead of the link.`,'m'),h('div',{cls:'mt2'},nm,h('span',{cls:'cap m9t'},`Your name in ${r.team}.`)),D.row(D.btn(ui.joinName&&ui.joinName!==ui.err.name?`Join ${r.team} as ${ui.joinName}`:`Join ${r.team}`,()=>{if(!ui.joinName?.trim()||ui.joinName.trim()===ui.err.name){nm.focus();return}join(false)},'k',{'data-k':'join-as'})))}
+  f.append(D.say(ui.read?.kind==='words'?`If that ${ui.err.name} is you on another computer, these words are for a new person: on that computer, open Invite someone on Team, make the words under Another computer of yours, and type those here instead.`:`If that ${ui.err.name} is you on another computer, use four words from that computer instead of the link.`,'m'),h('div',{cls:'mt2'},nm,h('span',{cls:'cap m9t'},`Your name in ${r.team}.`)),D.row(D.btn(ui.joinName&&ui.joinName!==ui.err.name?`Join ${r.team} as ${ui.joinName}`:`Join ${r.team}`,()=>{if(!ui.joinName?.trim()||ui.joinName.trim()===ui.err.name){nm.focus();return}join(false)},'k',{'data-k':'join-as'})))}
  if(k==='other')f.append(D.bad(`Leave ${ui.err.other} to join ${r.team}?`),D.say(`Joining ${r.team||'that team'} takes this computer out of ${ui.err.other}: ${(()=>{const o=(HUD.state?.people||[]).filter(n=>n!==HUD.state?.me);return o.length===1?`${o[0]} stops`:o.length?C.list(o.length>3?[...o.slice(0,3),'the others']:o)+' stop':`${ui.err.other}\u2019s people stop`})()} seeing it, and you leave its projects. Coming back takes a new link from ${ui.err.other}.`,'m'),D.row(D.btn(`Leave ${ui.err.other} and join ${r.team}`,()=>join(true)),D.btn(`Stay in ${ui.err.other}`,()=>home(),'k o')));
  if(k==='offline')f.append(r.vpn?D.say(`${r.team} connects over a VPN: check that it is on here.`,'m'):null,D.say('Ask the person who sent it to open Huddle on their computer, or for a new link made while they are online. Then try again.','m'),D.row(D.btn('Try again',()=>join(false),'k o')),h('p',{cls:'cap m9t'},`Tried at ${C.hm(ui.tried)}.`));
  const need=Math.max(fieldTop+(narrow?380:320),by+120);dw.style.minHeight=need+'px';dw.querySelector('svg').setAttribute('height',need);
@@ -471,7 +493,7 @@ const whole9=text=>{const el=[...document.querySelectorAll('[data-link]')].find(
  el.textContent=text;el.classList.remove('one');el.classList.add('whole9');const r=document.createRange();r.selectNodeContents(el);const s=getSelection();s.removeAllRanges();s.addRange(r);return true};
 document.addEventListener('copy',e=>{const s=getSelection(),el=s?.anchorNode&&(s.anchorNode.nodeType===1?s.anchorNode:s.anchorNode.parentElement)?.closest?.('[data-link]');
  if(el&&el.contains(s.focusNode)&&el.textContent!==el.dataset.link){e.clipboardData.setData('text/plain',el.dataset.link);e.preventDefault()}});
-const copyBtn=(text,label,cls)=>D.btn(label,e=>{const b=e.currentTarget;const no=()=>{const w=whole9(text);b.textContent=w?'Copy it with your keys':'Select it and copy';C.say(w?'This browser did not let the page copy. It is selected whole: press Control C, or Command C on a Mac.':'This browser did not let the page copy. Select the text and copy it.')};
+const copyBtn=(text,label,cls)=>D.btn(label,e=>{const b=e.currentTarget;const no=()=>{const w=whole9(text);b.textContent=w?(HUD.state?.os==='mac'?'Press Command C':'Press Control C'):'Select it and copy';C.say(w?'This browser did not let the page copy. It is selected whole: press Control C, or Command C on a Mac.':'This browser did not let the page copy. Select the text and copy it.')};
  if(!navigator.clipboard?.writeText){no();return}navigator.clipboard.writeText(text).then(()=>{b.textContent='Copied';C.say('Copied');/* true for a moment, then the button is itself again */setTimeout(()=>{if(b.textContent==='Copied')b.textContent=label},4000)},no)},cls);
 D.copyBtn=copyBtn;
 
@@ -586,7 +608,7 @@ function joinedTime(dw,svg,B,F,W,narrow){const t=ui.teamData,second=mineToo(),st
   const team=D.lnk('Open the team',()=>HUD.nav.place('team'));
   if(second)nz.append(h('p',{cls:'say'},ui.joinedAgents&&onS?`${onS} here.`:found.length?`${fn} ${found.length===1?'was':'were'} found here.`:'Your projects let it in.'),D.row(agentsBtn?conn():null,team));
   else{nz.append(agentsBtn||cmpBtn?h('div',{cls:'row9 jn-b'},agentsBtn?conn():null,cmpBtn?D.win(D.btn(`Compare words with ${who}`,async()=>{try{ui.cmp=await API.keys(who);ui.cmpBad=false;C.redraw()}catch(e){C.alert9(e.message)}},agentsBtn?'k o':'k')):null):null,
-   h('p',{cls:'say m'+(agentsBtn||cmpBtn?' m9t':'')},onS&&(ui.joinedAgents||!found.length)?`${onS}. `:found.length?`${fn} ${found.length===1?'was':'were'} found on this computer. `:'',ui.compared?`Words compared with ${who}. `:'',
+   h('p',{cls:'say m'+(agentsBtn||cmpBtn?' m9t':'')},onS&&(ui.joinedAgents||!found.length)?`${onS}. `:found.length?`${fn} ${found.length===1?'was':'were'} found on this computer. `:'',ui.compared&&who?`Words compared with ${who}. `:'',
     ...(inProj().length?[`${projSaid()} `,h('span',{cls:'nwr9'},D.lnk(`Open ${inProj()[0].name}`,()=>HUD.nav.project(inProj()[0].name)),'.'),' ',team]
      :[`Ask ${C.list(ps.filter(p=>!p.me).slice(0,3).map(p=>p.name)).replace(/ and ([^ ]+)$/,' or $1')||'someone in the team'} to add you to a project, or `,h('span',{cls:'nwr9'},D.lnk('make one',()=>HUD.screens.day.newProject()),'.'),' ',team])))}}
  requestAnimationFrame(()=>{const bot=Math.max(Hh,...[...dw.children].filter(c=>c!==svg&&!c.classList.contains('tm-axis')).map(c=>c.offsetTop+c.offsetHeight));svg.setAttribute('height',Hh+10);dw.style.minHeight=(bot+30)+'px'});

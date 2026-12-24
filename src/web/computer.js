@@ -571,7 +571,7 @@ function recRow(e){const me=C.me(),you=p=>p===me?'you':p,st=D.svg(60,22);st.styl
  const q=s=>s?` \u201c${String(s).replace(/[.\s]*$/,'.')}\u201d`:'';
  const ans=e.answer==null?'Waits for an answer':e.answer==='allowed'?`Yes, from ${you(e.by)}`:e.answer==='refused'?`Refused${e.by?' by '+you(e.by):''}${e.note?':'+q(e.note):''}`:
   e.answer==='timeout'?'No answer in time: refused':e.answer==='no-approver'?'No one could answer: refused':e.answer==='busy'?'Refused: too many were waiting':e.answer==='withdrawn'?'Withdrawn':e.answer;
- return h('li',{},h('span',{cls:'t'},C.hm(e.at)),st,h('div',{},h('span',{},who+(e.where?' in '+e.where:'')),e.summary!=null?h('code',{cls:'mono'},e.summary):h('span',{cls:'nt'},'Without the command: this copy left it out.')),h('span',{cls:/refused|Refused/.test(ans)?'a no':'a'},ans))}
+ return h('li',{},h('span',{cls:'t'},C.hm(e.at)),st,h('div',{},h('span',{},who+(e.where?' in '+e.where:'')),e.summary!=null?h('code',{cls:'mono rec9w'},e.whole||e.summary):h('span',{cls:'nt'},'Without the command: this copy left it out.')),h('span',{cls:/refused|Refused/.test(ans)?'a no':'a'},ans))}
 /* the whole record since its first request: a thread that swells with each day's requests; the days shown are inked */
 function recStrip(strip){strip.replaceChildren();const me=C.me(),DAY=864e5,t0=midnightBack(1),first=new Date(Rec.count?Math.min(Rec.since,midnightBack(14)):midnightBack(50));/* two weeks at least: a record begun today is not one point */first.setHours(0,0,0,0);
  const N=Math.max(1,Math.round((t0-first.getTime())/DAY)+1),B=Math.max(N-1,13),cnt=new Array(N).fill(0);

@@ -9,7 +9,8 @@
   from the moment each joined.
 - relay: alice starts acme on her own server, a real `huddle relay serve` that serves another team: the page says
   it answered and shows acme's key; once the server serves that key too, acme starts on it.
-- states: a name taken, an old link, four words, a computer already in a team with someone, everyone offline.
+- states: a name taken, a link with a space inside, an old link, four words (and a name taken by them), a message on
+  the joined screen, a computer already in a team with someone, '!!!' as a name, everyone offline.
 - second: bob's other computer joins with four words from `huddle invite --me`: the page asks the computer that made
   them while reading (nothing is used) and draws the own-computer form: bob's name fixed, this computer's name in
   the team, which he changes, and Join as bob; the team then has that computer under bob. Bob is the second to join
@@ -297,8 +298,10 @@ def part_states():
     P = Part("states", {"alice": "mbp", "carol": "tp", "dan": "mini", "erin": "nuc", "frank": "box", "gina": "pi"})
     try:
         link1 = json.loads(P.cli("alice", "init", "acme", "--as", "alice", "--no-setup", "--no-relay", "--json"))["link"]
-        paste(P, "carol", link1, "alice")
+        # a link a mail program wrapped (a space inside it) is still the link
+        paste(P, "carol", link1[:30] + " " + link1[30:], "alice")
         P.see("carol", "The link is for acme.")
+        P.check("a link with a space inside it is read as the link, never as cut off", "cut off" not in P.text("carol"))
         P.click("carol", "Join acme as alice")
         P.see("carol", "acme has an alice already.", ms=60000)
         P.check("a taken name: the page asks for another, in its own words", "--as" not in P.text("carol"), P.text("carol"))
@@ -324,10 +327,28 @@ def part_states():
         P.fill("dan", "Team link or four words", words)
         # the field reads what is pasted in it, without a press; the computer that made the words names the team
         P.see("dan", "The words are for acme.", ms=30000)
+        # a taken name, by four words: the advice is about words, never "instead of the link"
+        P.fill("dan", "Your name", "alice")
+        P.click("dan", "Join acme as alice")
+        P.see("dan", "acme has an alice already.", ms=60000)
+        t = P.text("dan")
+        P.check("a taken name after four words: the advice speaks of words for another computer of yours, not of a link",
+                "instead of the link" not in t and "Another computer of yours" in t, t[:900])
+        P.fill("dan", "Your name in acme", "dan")
         P.click("dan", "Join acme as dan")
         P.see("dan", "You are in acme.", ms=60000)
         P.check("an old link says so, and four words from alice let dan in", True)
         P.shot("dan", "words-in")
+        # alice writes to dan while his joined screen shows: the screen says it at once, at its top, and leads to it
+        P.cli("alice", "send", "dan", "welcome, dan", timeout=60)
+        P.see("dan", "alice wrote to you", ms=30000)
+        line = P.do("dan", "eval", js="(()=>{const e=document.querySelector('#start .jw9');if(!e)return null;const r=e.getBoundingClientRect();return [e.innerText,Math.round(r.top),Math.round(document.querySelector('#start h1').getBoundingClientRect().top)]})()")
+        P.check("a message on the joined screen stands in its header row, with its words, above the headline",
+                line and "alice wrote to you" in line[0] and "welcome, dan" in line[0] and line[1] < line[2], line)
+        P.shot("dan", "words-in-message")
+        P.click("dan", "alice wrote to you", loose=True)
+        P.see("dan", "Answer", ms=20000)
+        P.check("... and pressing it opens Team, where the message is answered", "welcome, dan" in P.text("dan"), P.text("dan")[:600])
         # erin is in zeta with frank, and asks to join acme from the page
         lz = json.loads(P.cli("erin", "init", "zeta", "--as", "erin", "--no-setup", "--no-relay", "--json"))["link"]
         P.cli("frank", "join", lz, "--as", "frank", "--no-setup")
@@ -343,6 +364,14 @@ def part_states():
         P.check("... staying goes back to zeta's Team, not to the first screen", "Nobody else is here yet" not in P.text("erin"))
         for w in ("alice", "carol", "dan"):
             P.cli(w, "stop", timeout=60)
+        # a name Huddle cannot keep is said on the first screen, in the page's words, where it is typed
+        P.open_huddle("gina")
+        P.fill("gina", "Your name", "!!!")
+        P.click("gina", "Start a team", loose=True)
+        P.see("gina", "That name cannot be used", ms=10000)
+        P.check("'!!!' as a name is refused on the first screen, never three steps on",
+                "Nobody else is here yet." in P.text("gina") and "Name the team." not in P.text("gina")
+                and P.do("gina", "eval", js="document.activeElement?.getAttribute('aria-label')") == "Your name", P.text("gina")[:500])
         paste(P, "gina", link)
         P.see("gina", "The link is for acme.")
         P.click("gina", "Join acme as gina")
@@ -461,6 +490,9 @@ def part_nowindow():
             raise Step(f"the launch page did not open: {o}")
         P.opened["wes"] = True
         P.see("wes", "Open your Huddle page.")
+        st = P.do("wes", "eval", js="(()=>{const b=document.querySelector('button'),i=document.querySelector('input');return [getComputedStyle(document.body).fontFamily,getComputedStyle(b).borderRadius,getComputedStyle(i).borderTopStyle]})()")
+        P.check("the launch page is in the page's type, with a pill button and an underlined field", st and "Host" in st[0] and st[1] not in ("0px", "") and st[2] in ("none", "hidden"), st)
+        P.shot("wes", "launch")
         P.fill("wes", "Code or address", url.group(1))
         P.click("wes", "Open")
         P.see("wes", "Nobody else is here yet.")
@@ -521,8 +553,8 @@ def part_twowin():
         # A browser that does not let the page copy: the link stands whole, selected, and the button says what to press.
         P.do("alice", "eval", js="(()=>{navigator.clipboard.writeText=()=>Promise.reject(new Error('denied'));return 1})()")
         P.click("alice", "Copy the link")
-        got = P.do("alice", "eval", js="(()=>{const e=document.querySelector('[data-link]');return [e.textContent===e.dataset.link,String(getSelection())===e.dataset.link,[...document.querySelectorAll('button')].some(b=>b.textContent==='Copy it with your keys')]})()")
-        P.check("copy refused: the whole link stands selected, and the button says to copy it with the keys", got == [True, True, True], got)
+        got = P.do("alice", "eval", js="(()=>{const e=document.querySelector('[data-link]');return [e.textContent===e.dataset.link,String(getSelection())===e.dataset.link,[...document.querySelectorAll('button')].some(b=>/^Press (Control|Command) C$/.test(b.textContent))]})()")
+        P.check("copy refused: the whole link stands selected, and the button names the keys that copy it", got == [True, True, True], got)
         P.shot("alice", "copy-refused")
     except Step as e:
         P.check("the story goes on in the page", False, e)

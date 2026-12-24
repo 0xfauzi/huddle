@@ -204,7 +204,9 @@ def part_away():
         P.see("bob", "computers are away")
         P.do("bob", "press", key="Control+Enter")
         P.see("bob", "Sent at")
-        P.check("bob's page says it waits on his computer", "computers are away" in P.text("bob"), P.text("bob")[:800])
+        # before sending: alice's computers are away; once sent: it waits on his computer, and goes when one is back
+        P.check("bob's page says it waits on his computer", re.search(r"Waits on your computer since \d\d:\d\d\. It goes to "
+                r"alice when one of their computers is back\.", P.text("bob")), P.text("bob")[:800])
         P.cli("alice", "team", timeout=60)  # mbp is back first; air stays off
         P.open_huddle("alice")
         P.see("alice", "Around later?", ms=40000)

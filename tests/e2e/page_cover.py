@@ -246,6 +246,11 @@ def world(P, people=("alice", "bob", "carol")):
             if at + mins * 60 > time.time():
                 at = time.time() - mins * 60 - 1800
             today = d == 0
+            # and never before today's midnight: a run soon after midnight has only that much of today, so a session
+            # of today is made shorter to fit it (its last tool calls come up to 25 minutes after its last prompt)
+            if today and at < midnight(0):
+                at = midnight(0) + 60
+                mins = max(2, min(mins, int((time.time() - at) / 60) - 25))
             session(P, w, f"{w}-{i}", dirs[w], at, mins, n, fs, random.Random(f"{w}{i}"), ended=not today)
         P.set_clock(w, 0)
 

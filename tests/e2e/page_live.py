@@ -195,6 +195,13 @@ def part_live_session():
         P.click("bob", "Open", ms=30000)
         P.see("bob", "Your suggestion", ms=30000)
         P.check("bob joins again after his Huddle came back", True)
+        # he joins after alice took the wheel back: on both pages the strand ends with the wheel in her hands
+        time.sleep(4)
+        for w in ("alice", "bob"):
+            th = thick(P, w)
+            P.check(f"{w}'s page, bob in again after the take-back: the band ends in alice's colour, not bob's",
+                    th.get("end") not in (None, "-") and th.get("end") == th.get("Add_a_greeti") != th.get("List_the_fil"), th)
+            P.shot(w, f"after-takeback-{w}")
 
         # alice ends it, on the page
         P.click("alice", "End session")
@@ -680,7 +687,181 @@ def part_live_friends():
     return P
 
 
-PARTS = {"session": part_live_session, "last": part_live_last, "friends": part_live_friends}
+# for each turn's column, the colour drawn thickest across the braid there (a band is over 14 px tall, a hair a few)
+THICK = ("(()=>{const sv=document.getElementById('braid');if(!sv)return null;const R=sv.getBoundingClientRect();"
+         "const ps=[...sv.querySelectorAll('path')].map(p=>[p,getComputedStyle(p).fill,p.getScreenCTM()]).filter(([p,f,m])=>m&&/^rgb/.test(f)&&!/rgb\\((0, 0, 0|255, 255, 255)\\)/.test(f)).map(([p,f,m])=>[p,f,m.inverse()]);"
+         "const A=[...document.querySelectorAll('#map .ask:not(.strip)')].map(a=>{const r=a.getBoundingClientRect();return [r.left+Math.min(40,r.width/2),(a.querySelector('b')?.textContent||'').slice(0,12)]});"
+         "return [...A,[Math.max(...ps.map(([p])=>p.getBoundingClientRect().right))-22,'end']].map(([x,w])=>{const n={};"
+         "for(let y=R.top;y<R.bottom;y++){for(const [p,f,M] of ps.slice().reverse())if(p.isPointInFill(new DOMPoint(x,y).matrixTransform(M))){n[f]=(n[f]||0)+1;break}}"
+         "const b=Object.entries(n).sort((p,q)=>q[1]-p[1])[0];return w.replace(/ /g,'_')+'='+(b&&b[1]>14?b[0].replace(/ /g,''):'-')}).join(' ')})()")
+
+
+def thick(P, w):
+    return dict(x.rsplit("=", 1) for x in (js(P, w, THICK) or "").split())
+
+
+def part_live_close():
+    """The closing round (close-live.json and FOUND.md of 23 and 24 December), as two people meet it on running
+    Huddles. alice hosts, bob drives; bob's computer goes off while his turn waits for alice; he comes back, drives a
+    turn whose command alice refuses and one she allows, and gives the wheel back. Both pages say of each command what
+    became of it (never "failed" of one refused, never one that did not run), on Session and on Turn. The next morning
+    alice opens yesterday's session: it ends with the wheel back with her. She goes live and bob joins before any
+    turn: his band of yesterday stays drawn on both pages."""
+    import page_back_live as bl
+    P = bl.Yesterday("live-close", {"alice": "mbp", "bob": "xps"})
+    try:
+        code = bl.live_pair(P)
+        send(P, "alice", "Look at the parser\nRUN: echo parsed")
+        allow(P)
+        P.see("alice", "fake reply to: Look at the parser", ms=30000)
+        bl.let_drive(P)
+        # bob's turn asks alice to allow an edit; his computer goes off while it waits
+        send(P, "bob", "Add a test for cactus\nEDIT: src/test_cactus.rs 4\nRUN: echo cactus")
+        P.see("alice", "It wants to", ms=30000)
+        time.sleep(1.5)
+        bl.crash_page(P, "bob")
+        until(lambda: "stopped answering" in P.text("alice"), 40)
+        time.sleep(3)
+        P.cli("bob", "team")
+        P.open_huddle("bob")
+        P.click("bob", "Join", ms=30000)
+        P.click("bob", "Open", ms=30000)
+        P.see("bob", "Suggest to alice", ms=30000)
+        bl.let_drive(P)
+        # alice refuses the command of bob's next turn, and allows the one after
+        send(P, "bob", "Show the shop\nRUN: cat src/shop_items.rs")
+        P.see("alice", "It wants to run this", ms=30000)
+        time.sleep(1)
+        P.click("alice", "Do not allow")
+        P.see("alice", "fake reply to: <huddle-drive", ms=30000)
+        time.sleep(1)
+        send(P, "bob", "Run the water test\nRUN: echo water_test ok")
+        allow(P)
+        P.see("bob", "water_test ok", ms=30000)
+        time.sleep(1)
+        P.click("bob", "Give back", ms=30000)
+        P.see("alice", "gave the right to drive back", ms=30000)
+        time.sleep(2)
+        for w in ("alice", "bob"):
+            P.shot(w, f"given-back-{w}")
+            r = js(P, w, RAN) or ""
+            P.check(f"{w}'s Session: bob's refused command reads Not run, never Failed",
+                    "cat src/shop_items.rs / Not run:" in r and "shop_items.rs / Failed" not in r, r)
+            P.check(f"{w}'s Session: the turn cut by bob's computer lists no command it never ran",
+                    "echo cactus" not in r, r)
+            bl.tab(P, w, "Turn")
+            js(P, w, "[...document.querySelectorAll('button')].find(b=>/^Turn 4,/.test(b.getAttribute('aria-label')||''))?.click()")
+            time.sleep(1)
+            d = js(P, w, "document.querySelector('.did-l')?.innerText||''") or ""
+            P.check(f"{w}'s Turn of the refused command: not run, and who did not allow it, never failed",
+                    "not run: alice did not allow it" in d.replace("\u2019", "'") and "failed" not in d, d)
+            P.shot(w, f"turn-refused-{w}")
+            bl.tab(P, w, "Session")
+        # the next morning: both computers were off; alice opens yesterday's session
+        for w in ("bob", "alice"):
+            bl.crash_page(P, w)
+        for p in bl.claude_pids(P, code):
+            os.kill(p, 9)
+        time.sleep(2)
+        P.morning()
+        for w in ("alice", "bob"):
+            P.cli(w, "team")
+        P.open_huddle("alice")
+        time.sleep(4)
+        P.click("alice", "api-claude", ms=30000)
+        P.see("alice", "Run the water test", ms=30000)
+        time.sleep(2)
+        P.shot("alice", "morning-not-live")
+        th = thick(P, "alice")
+        P.check("not live, yesterday's session ends with the wheel back with alice: her band is thick at its end",
+                th.get("Say_hello") == th.get("end") != th.get("Run_the_wate"), th)
+        P.click("alice", "Go live")
+        win = until(lambda: (re.search(r"Going live\n+([A-Z0-9]{4})\n", P.text("alice")) or [None, None])[1], 20)
+        P.answer_window("alice", win)
+        P.see("alice", "Send to Claude", ms=60000)
+        # bob, whose right to watch ran out overnight, opens her live session: it says it has turns, never "No turns yet"
+        P.open_huddle("bob")
+        until(lambda: js(P, "bob", "(()=>{const b=[...document.querySelectorAll('button.nm9')].find(b=>b.textContent==='api-claude');b?.click();return !!b})()"), 30)
+        P.see("bob", "runs it live now", ms=30000)
+        time.sleep(1.5)
+        b = P.text("bob")
+        P.check("bob, who may not watch it yet, still reads the turns he was in, never No turns yet",
+                "No turns yet" not in b and "Run the water test" in b, b[:1500])
+        P.shot("bob", "may-not-watch-bob")
+        P.in_terminal("alice", "grant", "bob", "watch-full", "--project", "api", "--for", "1h")
+        # a change of twenty lines waits for alice while the row "bob may join" stands over it: both answers in sight
+        time.sleep(3)
+        send(P, "alice", "EDIT: src/lib.rs 20")
+        P.see("alice", "Do not allow", ms=30000)
+        time.sleep(1.5)
+        EB = ("(()=>{const b=[...document.querySelectorAll('#stop button')].filter(x=>/allow/i.test(x.textContent)).map(x=>[x.textContent,x.disabled,Math.round(x.getBoundingClientRect().bottom)]);return {b,h:innerHeight}})()")
+        for hgt in (900, 760):
+            P.B("size", "alice", width=1440, height=hgt)
+            time.sleep(1.5)
+            box = js(P, "alice", EB) or {}
+            P.check(f"at 1440x{hgt}, with bob's row over the box, both answers stand in sight and Allow once waits until the whole change was seen",
+                    len(box.get("b", [])) == 2 and all(y <= box["h"] for _, _, y in box["b"])
+                    and box["b"][0][:2] == ["Scroll to the end to allow", True], box)
+            P.shot("alice", f"edit-in-sight-{hgt}-alice")
+        P.B("size", "alice", width=1440, height=900)
+        P.click("alice", "Do not allow")
+        P.see("alice", "fake reply to: EDIT", ms=30000)
+        P.click("bob", "Project", within="Zoom", withinRole="navigation")
+        P.click("bob", "Join", ms=40000)
+        P.click("bob", "Open", ms=30000)
+        P.see("bob", "Suggest to alice", ms=30000)
+        time.sleep(3)
+        for w in ("alice", "bob"):
+            P.shot(w, f"morning-joined-{w}")
+            th = thick(P, w)
+            P.check(f"{w}'s page, bob in again: his band of yesterday's turns is drawn, alice's of today's",
+                    th.get("Show_the_sho") == th.get("Run_the_wate") not in ("-", None, th.get("EDIT:_src/li")) and th.get("EDIT:_src/li") not in ("-", None), th)
+        fold = js(P, "bob", "document.querySelector('.fold9 small')?.textContent||''") or ""
+        P.check("bob's page: the fold of earlier turns says their day once",
+                fold.startswith("Yesterday") and fold.count("yesterday") == 0, fold)
+        # a command with options as a headline: "--watch=false" stays whole, never "-- --" then "watch=false"
+        send(P, "alice", "RUN: echo npm test -- --watch=false --reporter=dot")
+        P.see("alice", "--reporter=dot", ms=30000)
+        time.sleep(2)
+        P.click("alice", "Allow once", ms=30000)
+        P.see("alice", "fake reply to: RUN: echo npm", ms=30000)
+        time.sleep(2)
+        HL = ("(()=>{const a=[...document.querySelectorAll('#map button.ask:not(.strip)')].at(-1),b=a?.querySelector('b');if(!b)return null;"
+              "const r=document.createRange(),lines=[];for(const n of [...b.querySelectorAll('*'),b].flatMap(e=>[...e.childNodes]).filter(n=>n.nodeType===3))"
+              "for(let i=0;i<n.length;i++){r.setStart(n,i);r.setEnd(n,i+1);const q=r.getClientRects()[0];if(!q)continue;const y=Math.round(q.top);let l=lines.find(l=>Math.abs(l.y-y)<4);if(!l)lines.push(l={y,t:''});l.t+=n.data[i]}"
+              "lines.sort((x,y)=>x.y-y.y);return {lines:lines.map(l=>l.t),w:Math.round(b.getBoundingClientRect().width),sw:b.scrollWidth}})()")
+        for w in ("alice", "bob"):
+            hl = js(P, w, HL) or {}
+            ls = [x.strip() for x in hl.get("lines", [])]
+            P.check(f"{w}'s page: the headline 'RUN: echo npm test -- --watch=false --reporter=dot' breaks between options, never inside one, and stays in its column",
+                    bool(ls) and not any(x.endswith("--") or x.startswith("watch") or x.startswith("reporter") for x in ls) and hl.get("sw", 0) <= hl.get("w", 0) + 2, hl)
+            P.shot(w, f"headline-options-{w}")
+            ov = js(P, w, "[...document.querySelectorAll('#map .cell')].filter(c=>c.textContent.includes('fake reply to: RUN: echo npm')&&c.scrollWidth>c.clientWidth+1).length")
+            P.check(f"{w}'s page: what Claude said of it stays inside its cell, never cut at the edge", ov == 0, ov)
+        # the same at 720 and in the dark, for both
+        for w in ("alice", "bob"):
+            P.B("size", w, width=720, height=900)
+            P.B("dark", w, dark=True)
+            time.sleep(2)
+            hl = js(P, w, HL) or {}
+            ls = [x.strip() for x in hl.get("lines", [])]
+            P.check(f"{w}'s page at 720, dark: the headline still breaks between options",
+                    bool(ls) and not any(x.endswith("--") or x.startswith("watch") or x.startswith("reporter") for x in ls) and hl.get("sw", 0) <= hl.get("w", 0) + 2, hl)
+            P.shot(w, f"close-720-dark-{w}")
+            P.B("dark", w, dark=False)
+            P.B("size", w, width=1440, height=900)
+        P.says_true("alice", "close")
+        P.says_true("bob", "close")
+    except Exception as e:
+        P.check("the closing round ran to its end", False, repr(e)[:600])
+        for w in P.opened:
+            P.shot(w, f"failed-{w}")
+    finally:
+        P.finish()
+    return P
+
+
+PARTS = {"session": part_live_session, "last": part_live_last, "friends": part_live_friends, "close": part_live_close}
 
 if __name__ == "__main__":
     import threading

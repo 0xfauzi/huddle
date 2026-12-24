@@ -64,13 +64,16 @@ const lab=s=>{if(NAMED[s?.id])return NAMED[s.id];let l=String(s?.label||'');cons
 function about(s){/* (a run after the session went live again: only what is said of it now, or asked in it) */if(s.again)return(WT?.sessions||[]).find(x=>x.person===s.person&&x.activity===s.sid)?.doing||s.strand?.asks?.[0]?.text||null;
  if(s.line?.kind==='status')return s.line.text;
  const w=(WT?.sessions||[]).find(x=>x.person===s.person&&(x.activity===s.id||x.name===s.label));if(w?.doing)return w.doing;
- const a=s.strand?.asks?.[0]?.text;if(a)return a;if(s.mine&&s.line?.kind==='prompt')return s.line.text;
+ /* (asked in its last stretch of work: never yesterday's first prompt of a session that went live again) */
+ const r0=(DAYS?.sessions||[]).find(x=>x.id===s.id)?.runs?.at(-1)?.[0]??0,a=(s.strand?.asks||[]).find(q=>q.at>=r0-1000)?.text;if(a)return a;if(s.mine&&s.line?.kind==='prompt')return s.line.text;
  /* else what it changed, as the prototype says it ("Changed ci.yml and Cargo.toml.") */
  const f=[...new Set((s.files||[]).map(x=>String(x).split('/').pop()))];return f.length?`Changed ${f.length>3?`${f[0]}, ${f[1]} and ${f.length-2} more files`:C.list(f)}.`:null}
 /* each person's sessions over the 13 days, cut at local midnights into one [first, last] a day, and the together stretches */
 function history(name,days){const hist=Array(13).fill(null),tog=Array(13).fill(null);if(!DAYS)return{hist,tog};
  const put=(arr,a,b)=>{for(let i=0;i<13;i++){const d=days[i],f=Math.max(a,d.at),t=Math.min(b,d.end-1);/* a session of one moment counts too */if(t>=f)(arr[i]||(arr[i]=[])).push([f,t])}};
- for(const s of DAYS.sessions||[])if(s.person===name){/* (a session that went live again later: its runs, not the night between) */for(const[a,b]of RUNS.get(s.id)||[[s.start,s.end??Date.now()]])put(hist,a,b);for(const[a,b]of s.together||[])put(tog,a,b)}
+ for(const s of DAYS.sessions||[])if(s.person===name){/* (a session that went live again later: its runs, not the night between) */for(const[a,b]of s.runs?.length?s.runs:RUNS.get(s.id)||[[s.start,s.end??Date.now()]])put(hist,a,b);for(const[a,b]of s.together||[])put(tog,a,b)}
+  /* the minutes someone was in another's live session are a day with work for them too: their own pill, not a bare hair */
+  else for(const[a,b]of(name===C.me()?s.together:s.person===C.me()?s.with?.find(w=>w.person===name)?.together:null)||[])put(hist,a,b)
  for(let i=0;i<13;i++)if(hist[i]){const r=hist[i];hist[i]=[[Math.min(...r.map(x=>x[0])),Math.max(...r.map(x=>x[1]))]]}
  return{hist,tog}}
 /* the days Huddle keeps (GET /api/team/days) and today: whether a person had a session that reached Huddle, this
@@ -87,7 +90,10 @@ const over=s=>!s.live&&s.end!=null&&s.online!==false;
 const LEFT=new Map;
 function ropesOf(V,names,now,m0){const out=[];
  for(const s of V.sessions||[]){const st=s.strand;if(!st||!names.has(s.person))continue;const end=ended(s,now);if(end!=null&&end<m0)continue;
-  const mk=(st.marks||[]).filter(m=>(m.kind==='joined'||m.kind==='left')&&names.has(m.person)&&m.person!==s.person).sort((a,b)=>a.at-b.at);
+  let mk=(st.marks||[]).filter(m=>(m.kind==='joined'||m.kind==='left')&&names.has(m.person)&&m.person!==s.person).sort((a,b)=>a.at-b.at);
+  /* someone who had left before what this page holds of the session begins (their computer went off in the night,
+     and they joined again this morning) is in it from their join after that, never through the night */
+  {const out=new Set();for(const m of mk)if(m.at<s.start-1000)(m.kind==='left'?out.add(m.person):out.delete(m.person));mk=mk.filter(m=>!(out.has(m.person)&&m.at<s.start-1000))}
   if(!mk.some(m=>m.kind==='joined'))continue;
   const mem=new Map([[s.person,{name:s.person,joined:s.start}]]);
   for(const m of mk){const e=mem.get(m.person);if(m.kind==='joined'){if(!e)mem.set(m.person,{name:m.person,joined:m.at});else if(e.left!=null){/* back after leaving: "since" is the latest join, the time away is kept */(e.away||(e.away=[])).push([e.left,m.at]);e.since=m.at;delete e.left}}else if(e)e.left=m.at}
@@ -130,7 +136,8 @@ const GAP=5*60000;let RUNS=new Map;
 function runsOf(s){const st=s.strand;if(!st)return[s];
  const hm=(st.marks||[]).filter(m=>m.person===s.person&&(m.kind==='joined'||m.kind==='left')).sort((a,b)=>a.at-b.at);
  if(!hm.some(m=>m.kind==='left'))return[s];
- const rs=[];let a=s.start;
+ /* (the view holds the session from today's first moment on: a run that began before it begins at its host's join) */
+ const rs=[];let a=Math.min(s.start,hm[0].at);
  for(const m of hm){if(m.kind==='left'&&a!=null){rs.push([a,m.at]);a=null}else if(m.kind==='joined'&&a==null)a=m.at}
  if(a==null&&(s.live||s.hosted)&&rs.length&&(s.last_at||0)>rs.at(-1)[1]+GAP)a=s.last_at;
  if(a!=null)rs.push([a,null]);else if(rs.length)rs[rs.length-1][1]=s.end??rs.at(-1)[1];
@@ -255,7 +262,9 @@ function say(M,p){const me=C.me(),big=M.people.length>8,inR=M.ropes.filter(x=>x.
   /* words just compared stay said; the buttons say the rest */
   x=said?`${where()} Words compared ${cmpW}.`.trim():fresh?`${where()} ${(q=>q.length?`${p.name} is in ${C.list(q)}, which you are not in.`:`${p.name} is in no project yet.`)(theirs(p.name))}`.trim():`${p.by===me?`You let ${p.name} in, ${cameBy(p)}. `:''}You share no project yet, so Huddle shows none of ${p.name}\u2019s sessions.`;xl=null;
   /* who may add them to a project of yours, when you may not: said, as a fact */
-  if(ask&&!said)x+=` ${ask.owner} can add ${p.name} to ${ask.name}.`}
+  if(ask&&!said)x+=` ${ask.owner} can add ${p.name} to ${ask.name}.`;
+  /* adding them to a project asks in Huddle's window: where it cannot open, the button makes the project only, and says so */
+  if(HUD.state?.window?.ok===false){acts[0][0]=into?`Open ${into.name}`:'Make a project';x+=` Adding ${p.name} to it needs Huddle\u2019s window, which cannot open on this computer.`}}
  /* another computer of yours, while its words wait and once it is in (design3 invite-me-words, invite-me-joined) */
  if(p.me){const ml=meLine(T.people.find(q=>q.me)||{});if(ml){x=ml;xl=null}}
  /* (said last, so that no other line hides it, also for someone new) */

@@ -335,8 +335,8 @@ HUD.screens.newproj={open(){const pre=NP.pre;NP.pre=null;NP.with=HUD.screens.new
   for(const r of rows)r.on=NP.repos.has(r.n);
   /* said as Huddle keeps it (util::slug): "Tienda Web" is made as tienda-web, and the button and a line say so before it is pressed */
   const label=()=>{const n=NP.name.trim();return n?`Make ${C.slug(n)||n}`:'Make it'},asIs=()=>{const n=NP.name.trim(),sl=C.slug(n);return sl&&sl!==n?`Its name in Huddle: ${sl}.`:''};
-  const nm=D.field('big','Project name',{placeholder:'Name it',value:NP.name,input:v=>{NP.name=v;const b=C.$('#pmake9');if(b)b.textContent=label();const a=C.$('#pas9');if(a)a.textContent=asIs()},enter:make,max:40});nm.dataset.first=1;
-  const typed=D.field('sm mono','Repository, as owner/name',{placeholder:rows.length?'Another repository: owner/name':'Repository: owner/name',value:NP.typed,input:v=>{NP.typed=v},enter:make});
+  const nm=D.field('big','Project name',{placeholder:'Name it',value:NP.name,input:v=>{NP.name=v;unbad();const b=C.$('#pmake9');if(b)b.textContent=label();const a=C.$('#pas9');if(a)a.textContent=asIs()},enter:make,max:40});nm.dataset.first=1;
+  const typed=D.field('sm mono','Repository, as owner/name',{placeholder:rows.length?'Another repository: owner/name':'Repository: owner/name',value:NP.typed,input:v=>{NP.typed=v;unbad()},enter:make});
   /* adding someone is confirmed in Huddle's window: where it cannot open (a workspace), the project is made, and adding is said to need a computer with a screen */
   const noWin=HUD.state?.window?.ok===false;
   const after=[h('p',{cls:'say m',id:'pas9'},asIs()),D.say(NP.with?(noWin?`It is made here. Adding ${NP.with} needs Huddle\u2019s window, which cannot open on this computer: add ${NP.with} from a computer of yours with a screen.`:`Then ${NP.with} is added to it, through Huddle\u2019s window.`):'Only you are in it until you add people.','m'),NP.err?D.bad(NP.err):null,D.row(D.btn(label(),make,'k',{id:'pmake9'}),D.lnk('Cancel',()=>HUD.nav.project(null)))];
@@ -349,6 +349,8 @@ HUD.screens.newproj={open(){const pre=NP.pre;NP.pre=null;NP.with=HUD.screens.new
   if(!narrow){nb.style.cssText+=`;left:${G.knot+26}px;top:${G.yP-62}px;width:${W-G.knot-30}px`;ab.style.cssText+=`;left:${G.knot+26}px;top:${G.yP+22}px;width:${W-G.knot-30}px`;G.box.append(nb,ab)}else box.append(nb,ab);
   box.append(h('div',{cls:'np9t'},typed));
   D.mount(box)}};
+/* a fault said is gone as soon as a field changes: it said what was wrong before, not now */
+const unbad=()=>{if(!NP.err)return;NP.err=null;C.$('.pbox p.bad')?.remove()};
 /* every fault at once, never one after the other: a name with accents or spaces is made as Huddle keeps it (said under the field), a repository's full address is read as owner/name */
 async function make(){const name=C.slug(NP.name.trim()),repos=[...NP.repos],t=NP.typed.trim(),bad=[];if(t){const r=C.repoOf(t);if(r){if(!repos.includes(r))repos.push(r)}else bad.push('A repository is written owner/name, or as its address.')}
  if(!name)bad.push(NP.name.trim()?'A project name needs a letter or a number.':'Type a name for the project.');if(!repos.length&&!t)bad.push('Choose or type at least one repository.');
