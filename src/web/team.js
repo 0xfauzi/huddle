@@ -209,13 +209,13 @@ function say(M,p){const me=C.me(),big=M.people.length>8,inR=M.ropes.filter(x=>x.
  const k=KEYS(p),ms=p.machines||[],on=ms.filter(m=>m.online),off=ms.filter(m=>!m.online),fresh=G.fresh(M,p);
  const others=M.projs.filter(q=>q.people?.some(x=>!x.me)),shared=p.me?null:M.projs.find(q=>q.people?.some(x=>x.name===p.name));
  let d,dt,x=null,xl=null,act=null,acts=null;
- if(p.removed){const w=p.src?.left?'left':'taken out';return{d:`${w} at ${since(p.removed)}`,dt:w,x:`${p.name}\u2019s computers no longer reach yours.`,aria:`${p.name}, ${w} at ${since(p.removed)}`}}
+ if(p.removed){const ob=!p.src?.left&&p.src?.outBy,w=p.src?.left?'left':ob?`taken out by ${ob===C.me()?'you':ob}`:'taken out';return{d:`${w} at ${since(p.removed)}`,dt:w,x:`${p.name}\u2019s computers no longer reach yours.`,aria:`${p.name}, ${w} at ${since(p.removed)}`}}
  /* the phrase beside the name: what they do now */
  if(r){let drv=r.host,at=r.start;for(const[t,n]of r.drive)if(t<=M.now&&n!==drv){drv=n;at=t}
   const m=r.members.find(q=>q.name===p.name);
   if(drv===p.name&&p.name!==r.host){d=`${p.me?'drive':'drives'} since ${hm(at)}`;dt='drives'}
   else if(p.name===r.host){d=p.me?`host ${r.label}`:`hosts ${r.label}`;dt=p.me?'host':'hosts'}
-  else{d=`${m.watch?p.me?'watch':'watches':'in it'} since ${hm(m.since||m.joined)}`;dt=m.watch?'watches':'in it'}
+  else{d=`${m.watch?p.me?'watch':'watches':`in ${r.label}`} since ${hm(m.since||m.joined)}`;dt=m.watch?'watches':'in it'}
   /* in a second session at the same time (its braid draws no lane of theirs): said beside the first */
   if(r2){const m2=r2.members.find(q=>q.name===p.name);d+=`, ${m2.watch?p.me?'watch':'watches':p.me?'are in':'is in'} ${r2.label}`}}
  /* a team's first days: when each came in, as long as no one shares a session yet */
@@ -285,7 +285,7 @@ function lede(M){const me=C.me(),ps=M.people.filter(p=>!p.me&&!p.removed),big=M.
  /* what has just happened comes first: someone was taken out, someone came in; but a session you share with someone
     is said before their coming in */
  const out=M.people.filter(p=>p.removed&&p.removed>=M.now-15*60000).sort((a,b)=>b.removed-a.removed)[0];
- if(out)return out.src?.left?[`${out.name} left ${M.name}.`,` ${out.name}\u2019s strand ends where ${out.name} left.`]:[`${out.name} is out of ${M.name}.`,` ${out.name}\u2019s strand ends where ${ui.tookOut[out.name]?`you took ${out.name} out`:`${out.name} was taken out`}.`];
+ if(out)return out.src?.left?[`${out.name} left ${M.name}.`,` ${out.name}\u2019s strand ends where ${out.name} left.`]:[`${out.name} is out of ${M.name}.`,` ${out.name}\u2019s strand ends where ${ui.tookOut[out.name]?`you took ${out.name} out`:out.src?.outBy?`${out.src.outBy===C.me()?'you':out.src.outBy} took ${out.name} out`:`${out.name} was taken out`}.`];
  if(!ps.length)return[`Only you are in ${M.name}.`,' Send the link to the people you work with. Their rows start here.'];
  const mine=M.ropes.find(r=>r.end==null&&r.members.some(m=>m.name===me&&!m.left));
  const neu=ps.filter(p=>G.fresh(M,p)&&!(mine&&mine.members.some(m=>m.name===p.name&&!m.left))).sort((a,b)=>b.joined-a.joined)[0];
@@ -359,7 +359,7 @@ function changes(M){const me=C.me(),snap={drv:{},in:{},out:new Set(M.people.filt
  const P=PREV;PREV=snap;if(!P)return;let f=null,who=null,said=null;
  for(const r of M.ropes){if(!P.in[r.id])continue;for(const n of snap.in[r.id])if(!P.in[r.id].has(n)){f='join';who=n;said=`${n===me?'You':n} joined ${r.label}.`}
   if(P.drv[r.id]&&P.drv[r.id]!==snap.drv[r.id]){f='drive';who=snap.drv[r.id];said=who===me?`You drive ${r.label} now.`:`${who} drives ${r.label} now.`}}
- for(const n of snap.out)if(!P.out.has(n)){f='out';who=n;said=M.people.find(p=>p.name===n)?.src?.left?`${n} left.`:`${n} is taken out.`}
+ for(const n of snap.out)if(!P.out.has(n)){f='out';who=n;said=M.people.find(p=>p.name===n)?.src?.left?`${n} left.`:(b=>b?`${b===C.me()?'You':b} took ${n} out.`:`${n} is taken out.`)(M.people.find(p=>p.name===n)?.src?.outBy)}
  for(const id of P.held)if(!snap.held.has(id)&&M.msgs.some(m=>m.id===id)){f='passed';who=null}
  if(f){ui.flash=f;ui.flashWho=who;flashT=Date.now();if(said)C.say(said)}}
 
@@ -556,7 +556,7 @@ function personPanel(S9,M,w,p,giving,top,inSince){const me=C.me(),mp=M.people.fi
   /* (away: Computers says since when, as the prototype's offline has it; no line of its own here) */
   else if(!mp.online&&!mp.removed);
   else{const sd=mp.say.d?mp.say:say({...M,people:[mp]},mp);if(sd.d)now=capital(sd.d)+'.';if(typeof sd.x==='string'&&!sd.xl)now+=(now?' ':'')+sd.x;
-   const L=mp.solos.filter(x=>x.end==null);if(L.length&&!M.ropes.some(x=>x.end==null&&x.members.some(m=>m.name===w&&!m.left)))alone=L[L.length-1]}}
+   const L=mp.solos.filter(x=>x.end==null);if(L.length&&!M.ropes.some(x=>x.end==null&&x.members.some(m=>m.name===w&&!m.left)))alone=L}}
  /* writing to them is one underlined word after what they do now, as the names column does it */
  /* (giving keeps to what it is about, as the prototype's give: no line of what they do now) */
  /* (no line of what they do now, as when they are away: the word stands last in the row of words under what they may,
@@ -587,14 +587,17 @@ function personPanel(S9,M,w,p,giving,top,inSince){const me=C.me(),mp=M.people.fi
     pj?D.row(D.btn(`See it in ${pj}`,()=>HUD.nav.project(pj),'k o')):null)}}
   if(!alone)return;
   /* as the prototype has it (person-gus): Ask to join. Joining is where the session is: the project day, with the asking
-     sentence ready to send to it; one whom they already let watch in full joins at once */
-  const V=C.view()||{},sx=(V.sessions||[]).find(x=>x.id===alone.id),pj=sx?.projects?.[0],
-   may=sx&&sx.online!==false&&(V.people||[]).find(q=>q.me)?.may?.some(m=>m.grantor===w&&m.right==='watch-full'&&(!m.session||m.session===alone.label||m.session===alone.id));
-  const go=D.lnk(`Open ${alone.label}`,()=>HUD.nav.session(alone.id));
-  const jt=HUD.told?.joinOf(alone.id);
-  S.push(h('h3',{},'Now'),D.say(`${w} works in ${alone.label}.`),D.row(
-   jt?D.btn('Join',()=>HUD.told.join(jt),'k o s'):may?D.btn('Join',async()=>{try{const r=await API.joinSession(w,sx.label||sx.id);if(r.joined&&!r.joined.joined){C.say(`Not joined: ${r.joined.why||'no reason given'}.`);return}HUD.nav.session(alone.id)}catch(e){C.say(e.message)}},'k o s')
-   :pj&&sx.label?D.btn('Ask to join',()=>{HUD.nav.project(pj);requestAnimationFrame(()=>HUD.core.openSide({talk:alone.id,ask:1}))},'k o s'):null,go))};
+     sentence ready to send to it; one whom they already let watch in full joins at once. Every session they work in
+     now is named, as the Team row names them, each with its way in (two of one name are told apart by when they began) */
+  const V=C.view()||{},labs=alone.map(a=>a.label),twin=new Set(labs).size<labs.length,u=[...new Set(labs)];
+  S.push(h('h3',{},'Now'),D.say(`${w} works in ${u.length===1&&labs.length>1?`two sessions called ${u[0]}`:C.list(u)}.`));
+  for(const a of alone){const sx=(V.sessions||[]).find(x=>x.id===a.id),pj=sx?.projects?.[0],
+   may=sx&&sx.online!==false&&(V.people||[]).find(q=>q.me)?.may?.some(m=>m.grantor===w&&m.right==='watch-full'&&(!m.session||m.session===a.label||m.session===a.id));
+   const nm=twin?`${a.label}, begun at ${hm(a.start)}`:a.label,go=D.lnk(`Open ${nm}`,()=>HUD.nav.session(a.id));
+   const jt=HUD.told?.joinOf(a.id),one=alone.length===1;
+   S.push(D.row(
+    jt?D.btn(one?'Join':`Join ${nm}`,()=>HUD.told.join(jt),'k o s'):may?D.btn(one?'Join':`Join ${nm}`,async()=>{try{const r=await API.joinSession(w,sx.label||sx.id);if(r.joined&&!r.joined.joined){C.say(`Not joined: ${r.joined.why||'no reason given'}.`);return}HUD.nav.session(a.id)}catch(e){C.say(e.message)}},'k o s')
+    :pj&&sx.label?D.btn(one?'Ask to join':`Ask to join ${nm}`,()=>{HUD.nav.project(pj);requestAnimationFrame(()=>HUD.core.openSide({talk:a.id,ask:1}))},'k o s'):null,go))}};
  if(HUD.rights?.teamRights)HUD.rights.teamRights(S9,w,o);else{if(giving)giveBlock(S9,w);else rights(S9,w,o.write);o.after(S9)}
  if(giving)return;
  if(asking)S9.push(h('div',{cls:'mt2'},...takeOut(w,null,`${w}\u2019s computers stop reaching yours and ${w} leaves every project. The team link changes too, so the one ${w} has stops working.`,`Keep ${w}`,()=>{ui.sureTeam=false})));

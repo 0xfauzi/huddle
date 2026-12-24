@@ -394,6 +394,8 @@ impl Daemon {
                 "removed_at": (!m.active).then_some(m.ts),
                 // Taken out by the computer itself: its person left (`huddle leave`), nobody took it out.
                 "left": !m.active && s.by == m.endpoint,
+                // Who took it out, when someone did: said beside "is out of the team" on everyone's page.
+                "out_by": (!m.active && s.by != m.endpoint).then(|| name(&s.by).map(|(p, _)| p)).flatten(),
                 "joined": joined,
                 "let_in_by": by.map(|(p, mach)| json!({ "person": p, "machine": mach })),
                 "online": info.is_some_and(|i| i.online),
