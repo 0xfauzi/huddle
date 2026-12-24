@@ -88,6 +88,7 @@ CREATE TABLE IF NOT EXISTS turns (
     hidden_files INTEGER NOT NULL DEFAULT 0,
     more_files INTEGER NOT NULL DEFAULT 0,
     more_tools INTEGER NOT NULL DEFAULT 0,
+    stopped TEXT,
     UNIQUE (session, started_at, source)
 );
 CREATE INDEX IF NOT EXISTS turns_session ON turns (session, started_at);
@@ -172,6 +173,10 @@ pub struct Turn {
     /// Changed files and tool calls beyond the caps: counted only.
     pub more_files: i64,
     pub more_tools: i64,
+    /// Why a guest's turn was stopped when the wheel came back to the host, in the words the live session said it
+    /// ("bob's computer stopped answering"), kept so that a later change of hands, or a restart, never says another.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stopped: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -264,11 +269,12 @@ fn turn_row(r: &rusqlite::Row) -> rusqlite::Result<Turn> {
         hidden_files: r.get(12)?,
         more_files: r.get(13)?,
         more_tools: r.get(14)?,
+        stopped: r.get(15)?,
     })
 }
 
 const TURN_COLS: &str = "id, session, source, by, suggested_by, started_at, ended_at, how, prompt, reply, lines, \
-                         snap_ms, hidden_files, more_files, more_tools";
+                         snap_ms, hidden_files, more_files, more_tools, stopped";
 
 impl History {
     /// The database at `path`, made 0600 in a 0700 folder.
@@ -314,6 +320,14 @@ impl History {
             })? > 0;
         if !has_whole {
             db.execute_batch("ALTER TABLE files ADD COLUMN whole TEXT;")?;
+        }
+        // And before a stopped turn kept why it was stopped.
+        let has_stopped: bool =
+            db.query_row("SELECT count(*) FROM pragma_table_info('turns') WHERE name = 'stopped'", [], |r| {
+                r.get::<_, i64>(0)
+            })? > 0;
+        if !has_stopped {
+            db.execute_batch("ALTER TABLE turns ADD COLUMN stopped TEXT;")?;
         }
         // Deleted rows are overwritten, not just let go.
         db.execute_batch("PRAGMA secure_delete = ON;")?;
@@ -432,6 +446,13 @@ impl History {
             "UPDATE turns SET ended_at = ?2, how = ?3 WHERE id = ?1 AND ended_at IS NULL",
             params![turn, at, how],
         )?;
+        Ok(())
+    }
+
+    /// Why the turn was stopped (the first reason counts: a later change of hands is not why it stopped).
+    pub fn turn_stopped(&self, turn: i64, why: &str) -> Result<()> {
+        self.db
+            .execute("UPDATE turns SET stopped = ?2 WHERE id = ?1 AND stopped IS NULL", params![turn, cut(why, 300)])?;
         Ok(())
     }
 

@@ -1373,3 +1373,5 @@ textarea.f9{resize:none;overflow:hidden;min-height:0;display:block;white-space:p
 .was b .was9{font:inherit;color:var(--ink);text-decoration-color:var(--bar)}
 .was b .was9:hover{text-decoration-color:var(--ink)}
 #next #back9{margin:10px 0 0;font-size:13px;line-height:18px;color:var(--mid)}
+/* back lane, last round: why the wheel came back, and the words under the names, break a long path or command anywhere rather than run past the page */
+.drove,.drove p,.x9s{overflow-wrap:anywhere}
