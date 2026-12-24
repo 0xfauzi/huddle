@@ -373,13 +373,20 @@ fn person_of(from: &str) -> &str {
     from.split(['/', '@']).next().unwrap_or(from)
 }
 
-/// Who wrote, as said to the person: the teammate themselves (from their terminal or page), or their session, which
-/// is never said to be them (`bob's api-claude`).
-fn writer(from: &str) -> String {
+/// Who wrote, as said to the person: the teammate themselves (from their terminal or page), or their agent, which is
+/// never said to be them. One name for one sender, as the page says it: `bob’s Claude Code` (the agent its session
+/// runs, when a session of theirs here says which), else `bob’s agent`.
+fn writer(from: &str, sessions: &[crate::history::SessionView]) -> String {
     let who = person_of(from);
     match from.split('@').next().and_then(|a| a.split_once('/')).map(|x| x.1) {
         None | Some("terminal" | "") => who.to_string(),
-        Some(session) => format!("{who}'s {session}"),
+        Some(session) => {
+            let s = sessions.iter().find(|s| s.person == who && (s.label == session || s.id == session));
+            match s.filter(|s| !s.agent.is_empty()) {
+                Some(s) => format!("{who}\u{2019}s {}", crate::agent::display_name(&s.agent)),
+                None => format!("{who}\u{2019}s agent"),
+            }
+        }
     }
 }
 
@@ -525,12 +532,17 @@ impl Daemon {
                 format!("{} messages, the first to {to}.", ws.len())
             };
             // From whom, as written: the teammate, or their agent (a session of theirs), never one for the other.
-            let agents = ws.iter().filter(|w| writer(&w.from) != who).count();
-            let by = match agents {
-                0 => who.clone(),
-                n if n == ws.len() && n == 1 => format!("{who}'s agent"),
-                n if n == ws.len() => format!("{who}'s agents"),
-                _ => format!("{who} and {who}'s agents"),
+            let names: std::collections::BTreeSet<String> =
+                ws.iter().map(|w| writer(&w.from, &view.sessions)).filter(|n| n != &who).collect();
+            let agents = ws.iter().filter(|w| writer(&w.from, &view.sessions) != who).count();
+            let one = names.iter().next().filter(|n| names.len() == 1 && !n.ends_with(" agent")).cloned();
+            let by = match (agents, one) {
+                (0, _) => who.clone(),
+                (n, Some(name)) if n == ws.len() => name,
+                (n, _) if n == ws.len() && n == 1 => format!("{who}\u{2019}s agent"),
+                (n, _) if n == ws.len() => format!("{who}\u{2019}s agents"),
+                (_, Some(name)) => format!("{who} and {name}"),
+                _ => format!("{who} and {who}\u{2019}s agents"),
             };
             let title = if ws.len() == 1 {
                 format!("A message from {by} is held for you")
@@ -543,15 +555,16 @@ impl Daemon {
         }
         let grants = self.grants_list(false).unwrap_or_default();
         let mut let_in: Vec<String> = Vec::new();
-        // A teammate wrote to the person themselves, or asked to be shown on their screen. Written from where a live
-        // session of the person's runs, by a teammate who may not watch it yet, it asks to join it (the page's "Ask to
-        // join"): it waits for the person to let them watch, and is answered once they may.
+        // A teammate wrote to the person themselves, or asked to be shown on their screen. Sent as an ask to join a
+        // session of the person's (the page's "Ask to join", which the message carries: never taken from where it
+        // points alone), by a teammate who may not watch it yet, it waits for the person to let them watch, and is
+        // answered once they may. A plain message that points to the session is a message, with its words.
         for s in &view.shown {
             let who = person_of(&s.from).to_string();
-            let by = writer(&s.from);
+            let by = writer(&s.from, &view.sessions);
             // (A session of the person's that has not ended: live from the page, or run in a terminal, where letting
             // them watch it lets them follow it, and join it once it goes live.)
-            let theirs = s.place.as_ref().and_then(|p| {
+            let theirs = s.place.as_ref().filter(|p| p.ask).and_then(|p| {
                 view.sessions.iter().find(|x| x.id == p.session && x.person == self.person && x.end.is_none())
             });
             let lets = |x: &crate::history::SessionView| {

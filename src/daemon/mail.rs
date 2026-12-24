@@ -1409,6 +1409,44 @@ impl Daemon {
             .is_some_and(|to| render::without_machine(&to).split_once('/').is_some_and(|(p, _)| p == person));
         if theirs {
             let _ = g.store.receipt_fate(id, stage);
+            // Refused by its person while it was held for them: the agent that wrote it is told, in its inbox (once:
+            // a fate told again as the machines connect finds its notice there already).
+            if stage == "rejected"
+                && let Ok(Some((sender, to))) = g.store.receipt_ends(id)
+                && !render::from_terminal(&sender)
+            {
+                // (What was sent is not kept here once it went: its words are said only when this store has them.)
+                let said = g
+                    .store
+                    .message(id)
+                    .ok()
+                    .flatten()
+                    .map(|m| format!(" What you wrote: \"{}\".", util::one_line(&m.body, 200)))
+                    .unwrap_or_default();
+                let mut note = Message {
+                    id: format!("{id}.refused"),
+                    from: render::HUDDLE_NOTICE.into(),
+                    from_agent: None,
+                    from_repo: None,
+                    to: sender,
+                    via: None,
+                    reply_to: Some(id.to_string()),
+                    body: format!(
+                        "{person} refused your message {id} to {}. It was held for {person}, and it did not reach their \
+                         agent.{said} You can write to {person} instead (their Huddle page), not to their agents.",
+                        render::without_machine(&to),
+                    ),
+                    wake: false,
+                    notify: false,
+                    sent_at: util::now_ms(),
+                    approval: None,
+                    files: Vec::new(),
+                    place: None,
+                };
+                if g.store.insert(&mut note, false).unwrap_or(false) {
+                    self.arrived.notify_waiters();
+                }
+            }
         }
     }
 

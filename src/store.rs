@@ -633,7 +633,7 @@ impl Store {
     pub fn mail_kept(&self, since: i64, until: i64, limit: usize) -> Result<Vec<crate::history::MessageView>> {
         self.mail_kept_where(
             "SELECT id, dir, sender, recipient, body, reply_to, sent_at, stage, from_session, to_session, place,
-             updated_at FROM mail_kept WHERE sent_at >= ?1 AND sent_at < ?2 ORDER BY sent_at, rowid LIMIT ?3",
+             updated_at, seen_at FROM mail_kept WHERE sent_at >= ?1 AND sent_at < ?2 ORDER BY sent_at, rowid LIMIT ?3",
             since,
             until,
             limit,
@@ -646,7 +646,7 @@ impl Store {
     pub fn mail_may_wait(&self, since: i64, until: i64, limit: usize) -> Result<Vec<crate::history::MessageView>> {
         let mut v = self.mail_kept_where(
             "SELECT id, dir, sender, recipient, body, reply_to, sent_at, stage, from_session, to_session, place,
-             updated_at FROM mail_kept WHERE sent_at < ?2 AND ((dir = 'received' AND sent_at >= ?1
+             updated_at, seen_at FROM mail_kept WHERE sent_at < ?2 AND ((dir = 'received' AND sent_at >= ?1
              AND stage NOT IN ('held', 'replied', 'refused', 'dropped')) OR (dir = 'sent' AND id IN (SELECT reply_to
              FROM mail_kept WHERE dir = 'received' AND sent_at >= ?1 AND sent_at < ?2 AND reply_to IS NOT NULL)))
              ORDER BY sent_at DESC, rowid DESC LIMIT ?3",
@@ -681,6 +681,7 @@ impl Store {
                     to_session: r.get(9)?,
                     place: r.get::<_, Option<String>>(10)?.and_then(|p| serde_json::from_str(&p).ok()),
                     stage_at: r.get(11)?,
+                    seen_at: r.get(12)?,
                     ..Default::default()
                 })
             })?
@@ -1163,6 +1164,12 @@ impl Store {
             }
             let _ = self.count(crate::util::now_ms(), Counted::Received);
             let _ = self.observe_reply(&m);
+            // Passed on by the person, who read it to do so: seen by them, so it does not come back to them as a new
+            // wait in the session it went to (it waits there for the agent, not for them).
+            let _ = self.db.execute(
+                "UPDATE mail_kept SET seen_at = COALESCE(seen_at, ?2) WHERE dir = 'received' AND id = ?1",
+                params![m.id, crate::util::now_ms()],
+            );
             done.push(m);
         }
         Ok((done, unsaved))
