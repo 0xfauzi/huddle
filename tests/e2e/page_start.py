@@ -467,7 +467,7 @@ def part_second():
         time.sleep(2.5)
         P.shot("bob", "invite-me-joined")
         P.check("bob's Team page says his other computer is in, without a reload, and the words are gone from it",
-                joined and code not in P.text("bob"), P.text("bob")[:900])
+                joined and code not in P.text("bob"), P.text("bob"))
         came = P.do("alice2", "eval", js=CAME) or {}
         P.check("once in, bob's strand and pin keep the colour they had while joining: no change, since it was known",
                 came.get("strand") == hue.get("p1") and came.get("pin") == hue.get("p1") and came.get("mine") == hue.get("p1"), [came, hue])

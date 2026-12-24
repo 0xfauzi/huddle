@@ -207,7 +207,7 @@ os.execv("{BIN}", ["{BIN}", "fake-claude-stream", *a])
         for n in os.listdir(self.fake):
             os.chmod(os.path.join(self.fake, n), 0o755)
 
-    def in_terminal(self, who, *args):
+    def in_terminal(self, who, *args, refused=False, tries=20):
         """The command line on a terminal, for what a part sets up before its own story: once it shows the code for
         Huddle's window, the code is typed into the window."""
         pid, fd = pty.fork()
@@ -228,11 +228,15 @@ os.execv("{BIN}", ["{BIN}", "fake-claude-stream", *a])
             if m and not answered:
                 answered = True
                 self.answer_window(who, m.group(1).decode())
-        try:
-            os.waitpid(pid, 0)
-        except ChildProcessError:
-            pass
-        return out.decode(errors="replace")
+        _, status = os.waitpid(pid, 0)
+        out = out.decode(errors="replace")
+        # A setup command that was refused is not to show later as a fault of the page.
+        if os.waitstatus_to_exitcode(status) and "Another confirmation window is open" in out and tries:
+            time.sleep(0.5)  # the window answered a moment ago is still closing: a script is faster than a person
+            return self.in_terminal(who, *args, refused=refused, tries=tries - 1)
+        if os.waitstatus_to_exitcode(status) and not refused:
+            raise Step(f"huddle {' '.join(args)} on {who}'s computer failed: {out}")
+        return out
 
     def pid(self, who):
         try:

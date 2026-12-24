@@ -191,7 +191,7 @@ const meWords=t=>{t=String(t||'');const w=t.match(/\b([a-z]+(?:-[a-z]+){3})\b/),
 /* under You, while those words wait for your other computer, and once it is in */
 function meLine(p){const w=ui.meWait;if(!w)return null;const now=Date.now(),mine=p.machines||[];
  const nw=mine.find(m=>!w.had.has(m.name));
- if(nw&&!w.joined){w.joined=nw.name;w.joinedAt=now;w.by=nw.by_machine||null}
+ if(nw&&!w.joined){w.joined=nw.name;w.joinedAt=now;w.by=nw.by_machine||null;C.say(`${w.joined} is in.${w.by?` ${w.by} let it in.`:''}`)}
  if(w.joined){if(now-w.joinedAt>30*60000){ui.meWait=null;return null}/* (one line under the name, so it never reaches the row under it: This computer says the rest) */return`${w.joined} is in.${w.by?` ${w.by} let it in.`:''}`}
  if(now>w.until){ui.meWait=null;return null}
  /* the prototype's line under You, the words in mono inside it. Words someone has to type are never cut (DECISIONS 26):
