@@ -168,7 +168,7 @@ async fn bind_again(port: u16) -> Option<tokio::net::TcpListener> {
 #[cfg(unix)]
 static KEPT: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(-1);
 
-#[cfg(unix)]
+#[cfg(all(unix, not(test)))]
 fn keep_for_next(listener: &tokio::net::TcpListener) {
     use std::os::fd::AsRawFd;
     // SAFETY: duplicates a descriptor this process holds open; the copy is closed on exec and at exit only.
@@ -1116,7 +1116,8 @@ impl Daemon {
     fn web_serve(self: &Arc<Self>, listener: tokio::net::TcpListener) -> Result<u16> {
         let reach = Reach::load();
         let port = listener.local_addr()?.port();
-        #[cfg(unix)]
+        // (not in unit tests: their daemons share one process, and a copy kept would hold another test's port)
+        #[cfg(all(unix, not(test)))]
         keep_for_next(&listener);
         let mut w = self.web.lock().unwrap();
         w.reach = reach;

@@ -636,7 +636,7 @@ async fn a_page_reconnects_once_to_the_next_daemon_with_its_code() {
     assert!(!held.contains(&code) && !held.contains(&token), "{held}");
     assert!(held.contains(blake3::hash(code.as_bytes()).to_hex().as_str()));
     drop(old);
-    new.web_take_over().await;
+    new.web_take_over(false).await;
     assert!(!over.exists(), "the file goes once read");
     let post = [("Origin", format!("http://127.0.0.1:{port}")), ("Content-Type", "application/json".into())];
     let post: Vec<(&str, &str)> = post.iter().map(|(k, v)| (*k, v.as_str())).collect();
@@ -669,6 +669,46 @@ async fn a_page_reconnects_once_to_the_next_daemon_with_its_code() {
 }
 
 #[tokio::test]
+async fn a_launch_not_yet_opened_opens_on_the_next_daemon() {
+    // A restart soon after `huddle page` (a removal learnt, say): the browser opens the launch file only then.
+    let dir = std::env::temp_dir().join(format!("huddle-web-test-{}", random_hex()));
+    let old = Arc::new(super::super::test_daemon(crate::config::Config::default()));
+    *old.web.lock().unwrap() = Web::at(dir.clone());
+    let opened = old.page_open(None).await.unwrap();
+    let file = std::fs::read_to_string(&opened.file).unwrap();
+    let code = file.split("name=\"code\" value=\"").nth(1).unwrap().split('"').next().unwrap().to_string();
+    assert!(old.web_hand_over(), "an unclaimed launch is handed over");
+    old.web_stop();
+    drop(old);
+    let new = Arc::new(super::super::test_daemon(crate::config::Config::default()));
+    *new.web.lock().unwrap() = Web::at(dir.clone());
+    new.web_take_over(false).await;
+    let form = [("Content-Type", "application/x-www-form-urlencoded"), ("Origin", "null")];
+    let (status, page) = http(opened.port, "POST", "/claim", &form, &format!("code={code}")).await;
+    assert_eq!(status, 200, "{page}");
+    assert!(page.contains("\"token\":\""), "{page}");
+    // Once only, as on the daemon that wrote it.
+    let (status, _) = http(opened.port, "POST", "/claim", &form, &format!("code={code}")).await;
+    assert_ne!(status, 200);
+    new.web_stop();
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[tokio::test]
+async fn a_stopping_daemon_hands_over_no_launch() {
+    let dir = std::env::temp_dir().join(format!("huddle-web-test-{}", random_hex()));
+    let old = Arc::new(super::super::test_daemon(crate::config::Config::default()));
+    *old.web.lock().unwrap() = Web::at(dir.clone());
+    let _opened = old.page_open(None).await.unwrap();
+    old.web_hand_over_stopping();
+    let held = std::fs::read_to_string(dir.join(HAND_OVER_FILE)).unwrap_or_default();
+    let v: Value = serde_json::from_str(&held).unwrap_or(Value::Null);
+    assert!(v["launches"].as_array().is_none_or(|l| l.is_empty()), "{held}");
+    old.web_stop();
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[tokio::test]
 async fn an_old_hand_over_brings_no_page_back() {
     let (old, new, dir, port, _token, code, _answer) = handed_over().await;
     drop(old);
@@ -676,7 +716,7 @@ async fn an_old_hand_over_brings_no_page_back() {
     let mut v: Value = serde_json::from_slice(&std::fs::read(&over).unwrap()).unwrap();
     v["at"] = json!(now_ms() - LAUNCH_MS - 1);
     std::fs::write(&over, serde_json::to_vec(&v).unwrap()).unwrap();
-    new.web_take_over().await;
+    new.web_take_over(false).await;
     assert!(!over.exists(), "an old file goes too");
     assert!(new.web.lock().unwrap().server.is_none() && new.web.lock().unwrap().resumes.is_empty());
     let post = [("Origin", format!("http://127.0.0.1:{port}")), ("Content-Type", "application/json".into())];
@@ -1068,7 +1108,7 @@ async fn a_second_restart_keeps_each_pages_code() {
 async fn the_answer_comes_back_for_the_id_before_the_code_is_sent() {
     let (old, new, dir, port, _token, code, answer) = handed_over().await;
     drop(old);
-    new.web_take_over().await;
+    new.web_take_over(false).await;
     let post = [("Origin", format!("http://127.0.0.1:{port}")), ("Content-Type", "application/json".into())];
     let post: Vec<(&str, &str)> = post.iter().map(|(k, v)| (*k, v.as_str())).collect();
     let id = code_id(&code);

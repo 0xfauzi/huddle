@@ -43,6 +43,11 @@ const RULES: &[Rule] = &[
         from: "not in a team yet: `huddle init <team>` or `huddle join <invite>`",
         to: "not in a team yet: start one or join one first",
     },
+    Rule {
+        line: "`{CLI} join <invite>` joins with a new invite, `{CLI} init \\",
+        from: ". `huddle join <invite>` joins with a new invite, `huddle init <team>` starts a team",
+        to: ". A new invite joins it again, or start a team",
+    },
     // projects (teamops.rs, directory.rs)
     Rule {
         line: "It lists no repository yet (`{CLI} project repo {} <owner/name>`).",
@@ -575,6 +580,12 @@ mod tests {
                 "nobody called zed in this team (the Team page shows who is)",
             ),
             ("Approved. 2 more waiting: run `huddle approvals answer` again.", "Approved. 2 more waiting."),
+            (
+                "this computer is no longer in acme: ana took it out at 09:12. `huddle join <invite>` joins with a new \
+                 invite, `huddle init <team>` starts a team",
+                "this computer is no longer in acme: ana took it out at 09:12. A new invite joins it again, or start a \
+                 team",
+            ),
             (
                 "a text of a person's own, with `backticks` and --force",
                 "a text of a person's own, with `backticks` and --force",
