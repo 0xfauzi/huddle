@@ -539,12 +539,12 @@ function joinedTime(dw,svg,B,F,W,narrow){const t=ui.teamData,second=mineToo(),st
  if(comes){const c=D.col(meP.name),ya=inv&&YY[here.by_machine]!=null?YY[here.by_machine]:null,km=lines(meP).length,sp=SP(km);
   /* one more of your computers: it comes in from above, so its line settles just above your others and runs with them into your name */const yr=second?Y[meP.name]-(km-1)/2*sp-(narrow?6:8):Y[meP.name],yE=second?Y[meP.name]:yr,xt=second||!inv?nowX-(narrow?14:24):/* it touches the strand of who let it in at the time it was let in, as the axis reads, wherever that is */Math.max(x0+2,Math.min(nowX-(narrow?6:10),X(here.joined||now))),yt=own>0?Y[meP.name]-Math.min(50,Math.round(P*.6)):y0-50-ex0,mx=nowX+(meetX-nowX)*.5,ya9=second?null:ya,yb=ya9??yr;
   /* the words of the joint: measured, then where they stand decides where the strand comes in from. It comes in level
-     from the left of the joint (the prototype's run of about 100 px, at least 24); its words end before it. Where a
+     from the left of the joint (the prototype's run of about 100 px, at least 60, so that it bends softly); its words end before it. Where a
      joint early on the clock leaves no room for them there, they stand after the joint, at the height it comes from */
   const by=here.by_machine;ev=h('span',{cls:'jn-t',title:by?`${here.name} let in by ${ui.byWho||by} at ${C.hm(here.joined||now)}`:null},here.name,narrow||!by?null:h('span',{},` let in by ${ui.byWho||by} at ${C.hm(here.joined||now)}`));
   /* measured in the page itself (the drawing is not in it yet), then put in the drawing */
   document.body.append(ev);const ew=Math.ceil(ev.getBoundingClientRect().width)||evW;dw.append(ev);const run=narrow?56:100,lw=ew+14;let xa1=xa,evAt=null;
-  if(ya9!=null){const a=Math.max(x0,xt-run);xa1=Math.min(xt-24,Math.max(a,lw));
+  if(ya9!=null){const a=Math.max(x0,xt-run),soft=narrow?40:60;xa1=Math.min(xt-soft,Math.max(a,lw));
    if(xa1<lw||xa1<x0){xa1=a;evAt=xt+14+ew<=nowX-8?{left:xt+14}:{right:W-xa1+12}}else evAt={right:W-xa1+12}}
   else evAt={right:W-xa+12};
   /* each curve leaves and arrives level, its pulls inside its own span, so a narrow screen gets no wobble; one that

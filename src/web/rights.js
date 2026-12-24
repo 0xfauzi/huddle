@@ -146,7 +146,7 @@ R.access=(M,o)=>{const Wd=o.width,narrow=!!o.narrow,me=M.me,now=M.now;
    t.after=!narrow&&(g.state==='give'?t.x2+9+t.ew+t.lw+8<nameX-16||t.x1-t.lw-10<0:t.x1-t.lw-10<0);if(t.after){t.ew+=t.lw+8;}
    /* the words after an ended thread never lie across now: when they would, they go after it */
    t.ex=g.late&&g.late.length?c.XF(g.expires_at)+9:t.x2+(t.live||g.late?9:g.state==='expired'?6:9);
-   if(!narrow&&!t.live&&t.ex<c.nowX+4&&t.ex+t.ew>c.nowX-6){t.ex=c.nowX+10;t.ew+=t.ex-t.x2}}
+   if(!narrow&&!t.live&&t.ex<c.nowX+4&&t.ex+t.ew>c.nowX-6){if(t.after){t.ex=c.nowX+10;t.ew+=t.ex-t.x2}else{/* (they go with its name before it, where they say when it ended; never past now, away from the cut) */t.endLeft=true;t.lw+=t.ew+4;t.ew=0}}}
   /* lanes: each thread takes the lane nearest the strand that is free from its words before it to its words after */
   let nUp=0,nDn=0;
   for(const side of['they','you']){const L=[];/* the newest right nearest the strand: it rises after the others, so it crosses none of them, and a right just given
@@ -167,7 +167,7 @@ R.access=(M,o)=>{const Wd=o.width,narrow=!!o.narrow,me=M.me,now=M.now;
    /* rights that leave the strand together fan out as one: the same length of bend, so that none cuts across another */
    const xs=t.x1,tr=Math.max(ramp,...it.filter(q=>q.side===t.side&&Math.abs(q.x1-xs)<ramp).map(q=>Math.abs(q.y-yh)*1.1)),xe=live||give?c.nowX:t.x2,fresh=live&&!t.pre&&xe-xs<tr,xeR=fresh?xs+tr:xe;
    /* to now: a ribbon that leaves the strand, and for one that ran out, bends back into it */
-   if(!give){const pts=[],rp=t.pre?0:tr,back=g.state==='expired'?tr:0;
+   if(!give){/* a right that lasted less than its bend takes it shorter, so that it is drawn at its height for the minutes it lasted, up to its cut */const life=xe-xs,short=!live&&life<tr*1.6,rp=t.pre?0:short?Math.max(4,life*(g.state==='expired'?.45:.6)):tr,back=g.state==='expired'?(short?Math.max(4,life*.45):tr):0,pts=[];
     for(let x=xs;x<=xeR+.01;x+=1.25){const u=rp?K.sst((x-xs)/rp):1,v=back?K.sst((xe-x)/back):1,uw=u,vw=v;pts.push({x,y:yh+(ty-yh)*Math.min(u,v),w:hair+(w-hair)*Math.min(uw,vw)})}
     /* a gap only where it passes over a nearer right that began before it, and never in its own strand */
     const over=it.some(q=>q!==t&&q.side===t.side&&q.lane<t.lane&&q.x1<xs-ramp),hp=over?pts.filter(q=>Math.abs(q.y-yh)>q.w/2+5):[];
@@ -199,6 +199,7 @@ R.access=(M,o)=>{const Wd=o.width,narrow=!!o.narrow,me=M.me,now=M.now;
    const ex=t.ex;
    const ac='rg-aft'+(give?' give':'');
    if(t.after)stage.append(D.at(h('span',{cls:ac,'data-ge':g.id},btn,end,take),ex,ty));
+   else if(t.endLeft){const lb=D.at(h('span',{cls:'rg-aft rg-bef','data-ge':g.id},btn,end),null,ty);lb.style.right=(Wd-xs+(t.pre?6:8))+'px';stage.append(lb)}
    else{const lb=D.at(btn,null,ty);lb.style.right=(Wd-xs+(t.pre?6:8))+'px';stage.append(lb,D.at(h('span',{cls:ac,'data-ge':g.id},end,take),ex,ty))}}
   /* the name, and what is true now that the threads do not say */
   const nm=h('div',{cls:'tm-r rg-r'+(r.p.online?'':' off')+(o.focus===r.name?' keep':''),'data-who':r.name},h('div',{cls:'l1'},h('button',{cls:'nm','data-k':'nm:'+r.name,on:()=>o.onName?.(r.name)},r.name),narrow?null:h('span',{cls:'d'},r.say.d)),!narrow&&r.say.x?h('p',{cls:'x'},cap(r.say.x)+'.'):null);

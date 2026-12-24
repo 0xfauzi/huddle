@@ -22,7 +22,7 @@ function place(){const p=HUD.nav.where();if(p==='team')return'team';if(p==='sess
 /* the keys of what waits that the screen draws in view now: what carries data-fy, shown, and within the window's height
    (a line that folds some away, "2 more wait for you", carries theirs too: it says they are there). `own` leaves out
    the header's line (pill), which stands for what the screen does not draw. */
-function drawn(own){const out=new Set,H=innerHeight;for(const e of document.querySelectorAll('[data-fy]')){if(own&&e.closest('#waits'))continue;const r=e.getBoundingClientRect();if(!r.width&&!r.height||r.bottom<=0||r.top>=H)continue;for(const k of e.dataset.fy.split(' '))if(k)out.add(k)}
+function drawn(own){const out=new Set,H=innerHeight;for(const e of document.querySelectorAll('[data-fy]')){if(own&&e.closest('#waits'))continue;const r=e.getBoundingClientRect();if(!r.width&&!r.height||r.bottom<=0||r.top>=H)continue;/* what is dimmed or faded out (an open panel steps the day back) is not shown: what waits there is in the line, or its count. An entrance (an animation running) counts as shown: the line is read again each second */{let o=1;for(let a=e;a&&a!==document.body;a=a.parentElement)if(!a.getAnimations?.().length)o*=+getComputedStyle(a).opacity;if(o<.5)continue}for(const k of e.dataset.fy.split(' '))if(k)out.add(k)}
  /* a session's own page draws what its agent asks of its host and what guests suggest there (follow.js) */
  const pl=place();if(pl.startsWith('session:'))for(const w of C.view()?.waiting||[])if(w.session===pl.slice(8)&&/^(permission|suggestion|hosted)$/.test(w.kind))out.add(`${w.kind==='hosted'?'suggestion':w.kind}:${w.id}`);
  /* and, to one who may join it, its Join (the right column's first words) */
@@ -109,14 +109,19 @@ function pill(){const b=document.getElementById('waits');if(!b)return;
  const a=document.activeElement,had=b.contains(a)?(a.dataset.k||a.textContent):null;pillKey=k;
  /* a message says its first words too, as far as the line has room: then it is shown on this page, and its writer hears so */
  const said=t.kind==='message'&&t.body?String(t.body).replace(/\s+/g,' ').trim():'';
- b.replaceChildren(h('button',{cls:'k s',on:()=>go(t),'aria-label':`${words}${said?`: ${said.slice(0,200)}`:''}${more?`, and ${nw(more)} more`:''}. Go to it`},h('span',{cls:'t9'},t.title),h('span',{cls:'d9'},dl||dayOf(t)),said?h('span',{cls:'b9'},`: ${said}`):null),more?h('button',{cls:'lnk',on:()=>HUD.nav.place('team')},`and ${nw(more)} more`):null,let9||null);
+ /* an ask names its session; on that session's own page the name can go when the line is short of room (fit) */
+ const nm=t.kind==='asks'&&t.label&&t.session&&place()==='session:'+t.session?t.title.lastIndexOf(' '+t.label):-1,title=nm>0?[t.title.slice(0,nm),h('span',{cls:'wnm9'},t.title.slice(nm))]:t.title;
+ b.replaceChildren(h('button',{cls:'k s',on:()=>go(t),'aria-label':`${words}${said?`: ${said.slice(0,200)}`:''}${more?`, and ${nw(more)} more`:''}. Go to it`},h('span',{cls:'t9'},title),h('span',{cls:'d9'},dl||dayOf(t)),said?h('span',{cls:'b9'},`: ${said}`):null),more?h('button',{cls:'lnk',on:()=>HUD.nav.place('team')},`and ${nw(more)} more`):null,let9||null);
  b.dataset.fy=out.map(x=>x.key).join(' ');b.hidden=false;/* an ask to join is shown whole in the line too */if((said||t.kind==='asks')&&t.key.startsWith('shown:'))HUD.screens.write?.toldShown?.([t.key.slice(6)]);
  if(had){const n=[...b.querySelectorAll('button')].find(x=>(x.dataset.k||x.textContent)===had);n?.focus({preventScroll:true})}
  fit(b)}
-/* the line stays on the header's one row, beside the tabs, whatever it holds: what it can do without goes first (how
-   many more, which its button says to a screen reader too), then the window's words get shorter; the code itself, and
-   the line's first words, stay */
-function fit(b){if(b.hidden)return;b.classList.remove('f1','f2');const t=b.querySelector(':scope>.k .t9'),over=()=>b.scrollWidth>b.clientWidth+1||!!t&&t.scrollWidth>t.clientWidth+1;if(!over())return;b.classList.add('f1');if(!over())return;b.classList.add('f2')}
+/* the line stays on the header's one row, beside the tabs, as long as all of it fits whole there: the header's own
+   words on one line, the tabs whole, the pill's first words whole. First the window's words get shorter, then an ask
+   leaves out the name of the session whose page this is; and when that is not enough, the line takes a row of its own
+   under the header, whole, as at a half-screen's width. How many more wait is always said. */
+function fit(b){if(b.hidden)return;b.classList.remove('f1','f2','f3');const hd=b.closest('header'),t=b.querySelector(':scope>.k .t9'),ow=e=>!!e&&e.scrollWidth>e.clientWidth+1,
+ over=()=>ow(b)||ow(t)||ow(hd)||ow(document.getElementById('where'))||ow(document.getElementById('zoom'));
+ for(const f of['f1','f2']){if(!over())return;b.classList.add(f)}if(over()){b.classList.remove('f1','f2');b.classList.add('f3')}}
 addEventListener('resize',()=>{const b=document.getElementById('waits');if(b)fit(b)});
 T.pill=pill;setInterval(pill,1000);addEventListener('scroll',()=>requestAnimationFrame(pill),{passive:true,capture:true});
 }

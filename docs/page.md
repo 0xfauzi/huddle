@@ -66,7 +66,7 @@ As in the reference: columns are turns, rows are files; the request hangs from t
 
 ## What Huddle must keep for this page (the history step)
 Only on this person's own computer, only for sessions they host or take part in, for 30 days (a choice; one setting changes the number, 0 keeps nothing, one command deletes it now), files readable by this user only:
-- turns: who, when, prompt, the agent's last reply, tools used with worked or failed, requests and who answered;
+- turns: who, when, prompt, the agent's last reply, tools used with worked or failed, requests and who answered, and for a guest's turn stopped when the wheel came back, why ("bob's computer stopped answering"), so that a later change of hands or a restart never puts another reason on it;
 - changed files and changed lines per turn, from git snapshots before and after the turn, with a separate index and object folder so that the person's repository is never changed. Measured earlier: 23 ms median in Huddle's own repository, 84 ms median with 50,000 files, 1.8 s the first time. Ignored files are not seen; what the person edits by hand during a turn is counted with the agent's changes: the page says "changed during this turn". Files the redaction rules hide stay hidden. No git repository: no lines, and the page says so.
 - messages to and from this person's own sessions, with their stage. Today the text is dropped after delivery or a day after reading: change README and DESIGN where they promise that.
 - Nothing kept here is ever sent to another computer because of this step. (Changed later, by the owner's decision: a guest who joins a live session gets its earlier turns kept here; see "Earlier turns of a guest" below.)
@@ -401,9 +401,11 @@ in a repository no project of this person's (shared with its owner) lists appear
   when its link closes, and every 5 minutes while it is up), so a computer offline since before Huddle started still
   has a time, at most 5 minutes early; one never seen has `null`.
 - `GET /api/record/rows?days=N` (1 to 366; 0 or none: all) or `?since=ms`: `{count, since, from, cut, rows: [{id, at,
-  person, where, repo, tool, summary, asked_here, answer, by, note}]}`. One row per request this computer's record
-  holds: asked by an agent here (`asked_here: true`) or asked of this person. `answer`: `allowed`, `refused`,
-  `timeout`, `no-approver`, `busy`, `withdrawn`, or `null` while it waits; the first ending counts. `summary` is the
+  session, person, where, repo, tool, summary, asked_here, answer, by, note, answered_at}]}`. One row per request this
+  computer's record holds: asked by an agent here (`asked_here: true`) or asked of this person. `answer`: `allowed`,
+  `refused`, `timeout`, `no-approver`, `busy`, `withdrawn`, or `null` while it waits; the first ending counts, and
+  `answered_at` is when it ended (missing while it waits). `session` is the id of the session that asked. The page
+  shows the approver's own latest answer of the day at that session's row ("You allowed it at 23:40", the command). `summary` is the
   first line of the call as the window showed it, at most 80 characters (`null` in a copy without inputs). `count`
   and `since` cover the whole record. At most 2000 rows, the latest, with `cut`. A `days` that is not a number is 400.
 - `GET /api/licence`: `{text}`, the fonts' licence (`src/web/OFL.txt`).

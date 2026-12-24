@@ -45,6 +45,7 @@ impl Daemon {
                 out.push(json!({
                     "id": r.id,
                     "at": row.at,
+                    "session": r.session,
                     "person": r.owner,
                     "where": r.label,
                     "repo": r.repo,
@@ -64,6 +65,7 @@ impl Daemon {
                     out[i]["answer"] = json!(answer);
                     out[i]["by"] = json!(by);
                     out[i]["note"] = json!(note);
+                    out[i]["answered_at"] = json!(row.at);
                 }
             }
         }

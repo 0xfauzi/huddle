@@ -364,11 +364,20 @@ impl Daemon {
             ap.outbound.insert(id.clone(), o);
         }
         let mut guard = Waiting { d: self.clone(), id: id.clone(), done: false };
+        // A guest who drives the session now typed what made this call: the approver is told who (not asked of them).
+        let driver = self
+            .joined
+            .lock()
+            .unwrap()
+            .hosted
+            .get(&ask.sref.session)
+            .and_then(|h| h.driver.person().map(str::to_string));
         for s in &sent {
             let w = Wire::ApprovalAsk {
                 request: Box::new(request.clone()),
                 grant: s.grant.clone(),
                 input: ask.input.clone(),
+                driver: driver.clone(),
             };
             if !self.send_approval_wire(&s.endpoint, w) {
                 log(&format!("approval {id}: not sent to {}", s.endpoint.fmt_short()));
@@ -607,6 +616,7 @@ impl Daemon {
                     deadline: r.deadline,
                     opens: opens(&r.id),
                     session: r.session.clone(),
+                    driver: i.driver.clone(),
                 }
             })
             .collect();
@@ -761,7 +771,7 @@ pub(super) mod tests {
     /// The request in an ask frame.
     pub(in super::super) fn asked(w: &Wire) -> (Signed<ApprovalRequest>, String, String) {
         match w {
-            Wire::ApprovalAsk { request, grant, input } => ((**request).clone(), grant.clone(), input.clone()),
+            Wire::ApprovalAsk { request, grant, input, .. } => ((**request).clone(), grant.clone(), input.clone()),
             other => panic!("not an ask: {other:?}"),
         }
     }
@@ -1103,7 +1113,7 @@ pub(super) mod tests {
         let (h, frames) = start(&w.a, w.ask()).await;
         let (req, grant, input) = asked(&frames[0].1);
         let id = req.body.id.clone();
-        w.b.take_approval_ask(w.a.key.public(), req, grant, input);
+        w.b.take_approval_ask(w.a.key.public(), req, grant, input, None);
         // As a crash: the waiting map is gone, and no row is written.
         w.a.approvals.lock().unwrap().outbound.clear();
         h.abort();

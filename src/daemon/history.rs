@@ -305,6 +305,7 @@ fn held_turn(session: &str, t: &live::EarlierTurn) -> h::TurnFull {
             hidden_files: t.hidden_files,
             more_files: t.more_files,
             more_tools: t.more_tools,
+            stopped: t.stopped.clone(),
         },
         tools: t
             .tools
@@ -606,6 +607,12 @@ impl Daemon {
                     k.with(|h| h.guest_files(id, &rows));
                 }
             }
+            // The wheel came back while a guest's turn ran, and that turn was stopped for it: why, as the turn's.
+            live::Event::Notice { kind, turn: Some(turn), text, .. } if kind == "driver" => {
+                if let Some(id) = turn_of(*turn) {
+                    k.with(|h| h.turn_stopped(id, &stop_reason(text)));
+                }
+            }
             live::Event::TurnEnded { turn, how } => {
                 if let Some(id) = turn_of(*turn) {
                     k.with(|h| h.turn_end(id, at, how));
@@ -699,6 +706,7 @@ impl Daemon {
                         at: t.started_at,
                         end: t.ended_at,
                         how: t.how,
+                        stopped: t.stopped,
                         prompt: t.prompt.unwrap_or_default(),
                         reply: t.reply.unwrap_or_default(),
                         tools: tools
@@ -1169,6 +1177,7 @@ impl Daemon {
                 from: m.from.clone(),
                 text: m.body.clone(),
                 at: m.sent_at,
+                by: None,
             });
         }
         let shown = if older.is_empty() {
@@ -1188,6 +1197,7 @@ impl Daemon {
                 from: a.asker.clone(),
                 text: a.question().to_string(),
                 at: a.at,
+                by: None,
             })
             .collect();
         {
@@ -1209,6 +1219,7 @@ impl Daemon {
                 from: format!("{}/{}", a.owner, a.label),
                 text: format!("{}: {}", a.tool, if a.whole.is_empty() { &a.summary } else { &a.whole }),
                 at: a.deadline,
+                by: a.driver.clone(),
             });
         }
         waiting.sort_by_key(|w| w.at);
@@ -1530,6 +1541,13 @@ fn sender_words(from: &str) -> String {
 
 /// The first prompt of the session and of each stretch one driver drove (`drivers`: when, and the guest who drove
 /// from then, None for the host), each on one line: what the Team drawing hangs over the stretches of a braid.
+/// The reason a `driver` notice gives, without what follows it ("bob's computer stopped answering: alice drives
+/// again. ..." is "bob's computer stopped answering").
+fn stop_reason(text: &str) -> String {
+    let end = [": ", ". "].iter().filter_map(|m| text.find(m)).min().unwrap_or(text.len());
+    text[..end].trim_end_matches('.').to_string()
+}
+
 fn asks_of(turns: &[h::Turn], drivers: &[(i64, Option<String>)]) -> Vec<h::Ask> {
     let mut ts: Vec<&h::Turn> =
         turns.iter().filter(|t| t.prompt.as_deref().is_some_and(|p| !p.trim().is_empty())).collect();

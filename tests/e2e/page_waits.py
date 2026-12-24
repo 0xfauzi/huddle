@@ -9,12 +9,20 @@ One part, in order (each step stands on the one before):
 - ask: bob's Ask to join opens the write panel with his ask in it and Send ready. Shown on alice's project day, his
   receipt says so. On her session's page the header line names it and keeps to the header's row beside the tabs, with
   Huddle's window code too. Letting him watch answers it: it waits no more on her page, and his receipt says she saw it.
+  At 1440 and 1280 the line names the session whole (its name is not cut).
+- told: what bob writes about her live session while her page is open shows in her header line; his receipt says
+  shown, not seen, and her page's title counts it. With carol's message too, at 720 with a panel open the line says
+  one more waits, and the title counts two.
 - held: what bob's and carol's agents write to alice's session is held for her; the words say whose agents, one each.
 - edge: alice answers bob from Team: the answer's drawing ends where the page's words do, not past the panel.
 - edit: a change of twenty lines to approve keeps Allow once and Do not allow in sight; Allow once waits until the
   whole change was seen.
 - gate: a command carol must approve waits about five minutes, as the rule says, and the page says it waits for
   carol. When the hook stops waiting, the wait is gone from alice's page and from carol's.
+- followed: bob asks to join carol's session, which is not live: carol's page has Let bob watch it for it.
+- driven: bob drives alice's session and his prompt runs a command carol must approve: carol's page and Huddle's window
+  say bob asks and drives alice's session. Once carol allowed it, her row keeps a line that she did, with the command.
+- away: carol's Huddle stops; what bob writes to her waits on his computer, and his receipt says so, naming carol.
 """
 import json, os, re, shutil, signal, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -34,6 +42,26 @@ def header_fits(P, who):
                       ".filter(c=>getComputedStyle(c).display!=='none'&&getComputedStyle(c).position!=='absolute')"
                       ".map(r);const bad=kids.filter(k=>k.right>z.left+1||k.left<a.left-1);return bad.length?"
                       "JSON.stringify({line:[a.left,a.right],tabs:z.left,kids:kids.map(k=>[k.left,k.right])}):'fits'})()")
+
+
+def name_whole(P, who):
+    """The first thing in the line of what waits, and whether its words show whole (not cut with an ellipsis)."""
+    return js(P, who, "(()=>{const t=document.querySelector('#waits>.k .t9');return t?[t.textContent,"
+                      "t.scrollWidth<=t.clientWidth+1]:null})()")
+
+
+def allow_in_window(P, who):
+    """`who` reads the approval window Huddle opened and allows it with the code the page shows."""
+    code = P.code_shown(who)
+    if not code:
+        raise Step(f"{who}: the page shows no code for the approval window:\n{P.text(who)[:1200]}")
+    text = P.window_text(who)
+    os.remove(os.path.join(P.hh(who), "confirm-text"))
+    part = os.path.join(P.hh(who), "confirm-answer.part")
+    with open(part, "w") as f:
+        f.write(f"allow\n{code}\n")
+    os.replace(part, os.path.join(P.hh(who), "confirm-answer"))
+    return text or ""
 
 
 def gate_hooks(P, who):
@@ -103,9 +131,18 @@ def part_waits():
         P.click("alice", "Session")
         P.see("alice", "You, next", ms=20000)
         P.see("alice", "bob asks to join api-claude", ms=20000)
-        fit = header_fits(P, "alice")
+        fit = until(lambda: (lambda f: f if f == "fits" else None)(header_fits(P, "alice")), 5) or header_fits(P, "alice")
         P.check("on her session's page, the header's line of what waits keeps to its row, beside the tabs", fit == "fits",
                 fit)
+        nm = name_whole(P, "alice")
+        P.check("... and names the session whole", nm and "api-claude" in nm[0] and nm[1] and " ," not in nm[0], nm)
+        P.do("alice", "size", width=1280, height=900)
+        time.sleep(1)
+        fit, nm = header_fits(P, "alice"), name_whole(P, "alice")
+        P.check("at 1280 too: it keeps clear of the tabs and the session's name is whole",
+                fit == "fits" and nm and "api-claude" in nm[0] and nm[1], [fit, nm])
+        P.shot("alice", "ask-1280")
+        P.do("alice", "size", width=1440, height=900)
         js(P, "alice", "[...document.querySelectorAll('#waits button')].find(b=>b.textContent==='Let bob watch it')"
                         ".click();1")
         P.see("alice", "into the window", ms=20000)
@@ -118,6 +155,46 @@ def part_waits():
         P.check("letting bob watch answers his ask: it waits no more on alice's page", True)
         P.see("bob", "alice saw it at", ms=20000)
         P.check("... and bob's receipt says she saw it", True)
+
+        # ---- told: bob writes about her session while she has it open; it is shown to her, not taken as seen ----
+        P.click("alice", "Session")
+        P.click("bob", "Close")
+        P.click("bob", "Project")
+        js(P, "bob", "[...document.querySelectorAll('section.sess button')].find(b=>b.textContent==='Write to alice')"
+                     ".click();1")
+        P.see("bob", "It points to alice\u2019s api-claude", ms=10000)
+        P.fill("bob", "What you write", "Sorry about the crash! Want me to try again tomorrow?")
+        P.click("bob", "Send to alice")
+        P.see("alice", "bob wrote to you", ms=30000)
+        P.see("bob", "Shown on alice\u2019s Huddle page", ms=20000)
+        time.sleep(4)
+        P.check("what bob wrote about her open session shows in alice's header line, and stays not seen",
+                "alice saw it" not in P.text("bob") and "bob wrote to you" in (js(P, "alice",
+                "document.getElementById('waits')?.innerText") or ""), P.text("bob")[:800])
+        title = js(P, "alice", "document.title")
+        P.check("... and her page's title counts it", title.startswith("(1)"), title)
+        P.shot("alice", "told-header")
+        P.cli("carol", "send", "alice", "Running the parser tests now, ten minutes.")
+        P.see("alice", "and one more", ms=30000)
+        P.do("alice", "size", width=720, height=900)
+        P.click("alice", "Project")
+        js(P, "alice", "[...document.querySelectorAll('#who button')].find(b=>b.textContent==='Write to bob').click();1")
+        if not until(lambda: js(P, "alice", "!!document.querySelector('#wmsg')?.offsetParent"), 10):
+            raise Step("alice: Write to bob opened no write panel")
+        time.sleep(1)
+        more = js(P, "alice", "(()=>{const m=[...document.querySelectorAll('#waits *')].find(e=>/^and one more$/"
+                              ".test(e.textContent.trim()));return [!!m&&!!m.offsetParent&&m.getBoundingClientRect().width>0,"
+                              "document.title]})()")
+        P.check("at 720 with a panel open, the line says one more waits, as the title counts two",
+                more and more[0] and more[1].startswith("(2)"), more)
+        P.shot("alice", "told-720")
+        P.click("alice", "Close")
+        P.do("alice", "size", width=1440, height=900)
+        P.click("alice", "Team")
+        for _ in range(2):
+            P.click("alice", "Seen", ms=20000)
+            time.sleep(1.5)
+        P.see("alice", "Sorry about the crash!", ms=20000, not_=True)
 
         # ---- held: what the agents of bob and carol write is held, and the words say whose ----
         for w in ("bob", "carol"):
@@ -195,8 +272,71 @@ def part_waits():
         P.check("when the hook stops waiting, the wait is gone from alice's page and from carol's", True)
         # the stand-in then asks its host, as Claude Code does
         P.click("alice", "Do not allow", ms=30000)
+
+        # ---- followed: bob asks to join carol's session, which is not live ----
+        agents[1].prompt("Look at the parser")
+        P.click("bob", "Project")
+        # (with a panel open the day's right column steps aside: what is open is closed first)
+        if not until(lambda: js(P, "bob", "(()=>{const b=[...document.querySelectorAll('button')].filter(b=>b.textContent"
+                                          "==='Ask to join').pop();if(b){b.click();return true}[...document.querySelectorAll("
+                                          "'button')].find(b=>b.textContent==='Close')?.click();return false})()"), 20):
+            raise Step("bob: carol's session has no Ask to join")
+        P.see("bob", "It points to carol\u2019s api-claude", ms=10000)
+        P.click("bob", "Send to carol")
+        P.click("carol", "Team")
+        P.see("carol", "bob asks to join api-claude", ms=30000)
+        P.see("carol", "Let bob watch it", ms=10000)
+        P.check("an ask about carol's session that is not live has Let bob watch it on her page", True)
+        P.shot("carol", "followed")
+        P.click("carol", "Seen")
+
+        # ---- driven: bob drives alice's session; carol's request names him, and her page keeps that she answered ----
+        P.click("bob", "Close")
+        P.click("bob", "Project")
+        P.click("bob", "Join", ms=20000)
+        P.see("bob", "alice drives", ms=30000)
+        P.click("alice", "Session")
+        P.click("alice", "Let drive", ms=20000)
+        P.confirm("alice")
+        P.click("bob", "Session")
+        P.see("bob", "You drive now", ms=30000)
+        P.fill("bob", "What should Claude do?", "RUN: cargo test login")
+        P.click("bob", "Send to Claude")
+        time.sleep(1)
+        if "took the wheel" in P.text("bob"):
+            P.click("bob", "Send to Claude")
+        P.click("carol", "Project")
+        P.see("carol", "bob asks for your approval", ms=30000)
+        P.see("carol", "bob drives alice\u2019s api-claude.", ms=5000)
+        P.click("carol", "Team")
+        P.see("carol", "bob asks you to approve a command in alice\u2019s api-claude", ms=10000)
+        P.check("carol's page says bob asks, in alice's session: not that alice asks", "alice asks" not in P.text("carol"),
+                P.text("carol")[:800])
+        P.click("carol", "Project")
+        P.click("carol", "Open the window")
+        text = allow_in_window(P, "carol")
+        P.check("Huddle's window says bob drives it", "Driven by: bob" in text, text[:800])
+        P.see("carol", "You allowed it at", ms=45000)
+        P.see("carol", "cargo test login", ms=5000)
+        P.check("once carol allowed it, her row keeps a line that she did, with the command", True)
+        P.shot("carol", "allowed")
         for who in ("alice", "bob", "carol"):
             P.says_true(who, "the end")
+
+        # ---- away: carol's Huddle stops; what bob writes to her waits on his computer, and says so ----
+        for a in agents:
+            a.close()
+        agents = []
+        P.cli("carol", "stop")
+        P.see("carol", "Huddle on this computer stopped", ms=30000)
+        P.click("bob", "Project")
+        js(P, "bob", "[...document.querySelectorAll('#who button')].find(b=>b.textContent==='Write to carol').click();1")
+        P.fill("bob", "What you write", "The parser test passes here.")
+        P.click("bob", "Send to carol")
+        P.see("bob", "Waits on your computer since", ms=30000)
+        P.see("bob", "It goes to carol when one of their computers is back.", ms=5000)
+        P.check("bob's receipt says it waits on his computer until carol's is back, naming her", True)
+        P.shot("bob", "away")
     except Step as e:
         P.check("the part ran to its end", False, e)
         for who in P.people:

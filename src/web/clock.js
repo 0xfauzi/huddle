@@ -62,8 +62,9 @@ K.axis=(box,c,o={})=>{const hm=HUD.core.hm,D=HUD.draw,L=[];
  /* o.today: a short today (under two hours, early in the day) is named where it begins, as ?p9=team-first (DECISIONS 19) */
  if(c.histW&&o.today&&c.now-c.T0<2*HOUR)L.push([c.tx0,'Today','st']);
  const wd=t=>t.length*(o.em||7.6)+2,pxh=(c.nowX-c.tx0)/((c.now-c.T0)/HOUR),step=K.step(pxh,o.tiny,o.least);
- /* a clock that reaches back past midnight names the midnight by its date */
- const m0=K.midnight(c.now);for(let t=Math.ceil((c.T0-m0)/step)*step+m0;t<c.now;t+=step){const x=c.X(t);if(x-c.tx0<(c.histW?o.first??(o.tiny?14:-1):wd('Today')+20)||c.nowX-x<(o.tiny?34:52)||hm(t)===hm(c.now))continue;L.push([x,t===m0&&c.T0<m0?D.day(t):hm(t),''])}
+ /* a clock that reaches back past midnight names the midnight by its date; an hour a few minutes before now is not
+    named beside now ("23:00 23:02" reads as two clocks) */
+ const m0=K.midnight(c.now);for(let t=Math.ceil((c.T0-m0)/step)*step+m0;t<c.now;t+=step){const x=c.X(t);if(x-c.tx0<(c.histW?o.first??(o.tiny?14:-1):wd('Today')+20)||c.nowX-x<(o.tiny?34:52)||c.now-t<step*.5&&c.nowX-x<140||hm(t)===hm(c.now))continue;L.push([x,t===m0&&c.T0<m0?D.day(t):hm(t),''])}
  /* a clock of minutes has no hour inside it: its first moment is named where today's part begins */
  if(c.now-c.T0<HOUR&&c.histW&&step>=HOUR&&!o.today)L.push([c.tx0,hm(c.T0),'st']);
  /* placed by draw.js: labels that would touch are left out, the first day's and now's last of all */

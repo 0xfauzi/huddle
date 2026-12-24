@@ -769,6 +769,133 @@ def part_guestcrash():
     return run("guestcrash", {"alice": "mbp", "bob": "xps"}, go)
 
 
+def part_crashwhy():
+    """bob drives a turn that ran a command and then asks alice to allow an edit of a file with a long path; bob's
+    computer goes off. alice reads which file the question was for, by its name in the session's folder, whole (no
+    path of her disk, no word cut half way). bob comes back, alice lets him drive again, and he gives the right back:
+    the turn his crash stopped still says his computer stopped answering, on both pages, and not that anybody took the
+    wheel back or gave a right back. Then alice's Huddle stops with the session live and starts again: the session,
+    not live now, says the same of that turn, on both pages."""
+    LONG = "tests/integration/test_retry_with_backoff_and_a_rather_long_name.py"
+
+    def why_row(P, who, whose):
+        t = body(P, who)
+        return f"Stopped: {whose} computer stopped answering" in t and "took the wheel back" not in t \
+            and "gave the right to drive back\n" not in t.split("What was run", 1)[-1][:400], t
+
+    def go(P):
+        code = live_pair(P)
+        let_drive(P)
+        send(P, "bob", f"Write the test\nRUN: echo ready\nEDIT: {LONG} 12")
+        P.see("alice", "It wants to run this on your computer", ms=30000)
+        settle(P, "alice")
+        P.click("alice", "Allow once")
+        until(lambda: "It wants to run this on your computer" not in body(P, "alice"), 30)
+        P.see("alice", "Claude has been waiting for your answer", ms=30000)
+        time.sleep(1.5)
+        observe(P, "asked", n=1500)
+        crash_page(P, "bob")
+        until(lambda: "stopped answering" in body(P, "alice"), 40)
+        time.sleep(3)
+        observe(P, "crashed", ("alice",), 2500)
+        look(P, "alice", "crashed")
+        a = body(P, "alice")
+        P.check("alice reads which file the question was for, by its name in the folder, whole",
+                f"was waiting for you to allow it to edit {LONG} in bob\u2019s turn" in a and code not in a, a[:2500])
+        ok, a = why_row(P, "alice", "bob\u2019s")
+        P.check("alice's Session says bob's turn stopped as his computer stopped answering", ok, a[:2500])
+        P.check("nothing of the words runs past the right edge of alice's page",
+                ev(P, "alice", "[...document.querySelectorAll('main p, main span, main div')].every(e=>e.getBoundingClientRect().right<=innerWidth+1)"),
+                "")
+        P.cli("bob", "team")
+        P.open_huddle("bob", scale=SCALE)
+        P.see("bob", "You were in api-claude", ms=30000)
+        time.sleep(2)
+        observe(P, "bob-opens", ("bob",), 1500)
+        look(P, "bob", "bob-opens")
+        title = ev(P, "bob", "document.title")
+        P.check("what waits for bob after his crash says what it is, where its black bar and Join are",
+                title == "(1) Huddle" and "You were in api-claude" in body(P, "bob"), (title, body(P, "bob")[:1200]))
+        P.click("bob", "Join", ms=30000)
+        P.click("bob", "Open", ms=30000)
+        P.see("bob", "Suggest to alice", ms=30000)
+        time.sleep(2)
+        observe(P, "bob-back", ("alice", "bob"), 2500)
+        P.check("once bob is back in, nothing waits for him", ev(P, "bob", "document.title") == "Huddle",
+                ev(P, "bob", "document.title"))
+        let_drive(P)
+        P.click("bob", "Give back", ms=30000)
+        P.see("alice", "bob gave the right to drive back", ms=30000)
+        time.sleep(2)
+        observe(P, "given-back", ("alice", "bob"), 2500)
+        look(P, "alice", "given-back")
+        ok, a = why_row(P, "alice", "bob\u2019s")
+        P.check("after bob gave the right back, alice's row still says why his turn stopped", ok, a[:2500])
+        ok, b = why_row(P, "bob", "your")
+        P.check("and bob's says it in his words", ok, b[:2500])
+        # alice's computer restarts with the session live: Huddle and Claude Code go, and Huddle starts again
+        crash_page(P, "alice")
+        for p in claude_pids(P, code):
+            os.kill(p, signal.SIGKILL)
+        time.sleep(2)
+        P.cli("alice", "team")
+        P.open_huddle("alice", scale=SCALE)
+        time.sleep(3)
+        tab(P, "alice", "Session")
+        P.see("alice", "Write the test", ms=30000)
+        time.sleep(3)
+        observe(P, "restarted", ("alice", "bob"), 2500)
+        look(P, "alice", "restarted")
+        ok, a = why_row(P, "alice", "bob\u2019s")
+        P.check("after the restart, alice's session that is not live says the same of bob's turn", ok, a[:2500])
+        tab(P, "bob", "Session")
+        P.see("bob", "Write the test", ms=30000)
+        ok, b = why_row(P, "bob", "your")
+        P.check("and so does bob's", ok, b[:2500])
+        P.says_true("alice", "crashwhy")
+        P.says_true("bob", "crashwhy")
+    return run("crashwhy", {"alice": "mbp", "bob": "xps"}, go)
+
+
+def part_outreload(away=False):
+    """alice takes bob out of acme while his page is open (with `away`: while his Huddle is stopped, which starts
+    again after). His Huddle starts again by itself, and his page says he is
+    out. A minute later he presses F5, and later still opens the page he was given before: each time the page comes
+    back (never the browser's error page), and says how to go on."""
+    def go(P):
+        team_cli(P)
+        P.open_huddle("bob", scale=SCALE)
+        time.sleep(3)
+        if away == "kill":
+            os.kill(P.pid("bob"), signal.SIGKILL)
+            time.sleep(3)
+        elif away:
+            P.cli("bob", "stop")
+            time.sleep(3)
+        out = P.in_terminal("alice", "remove", "bob")
+        print("remove:", out[-300:], flush=True)
+        if away:
+            time.sleep(3)
+            P.cli("bob", "team")
+        P.see("bob", "no longer in acme", ms=40000)
+        observe(P, "out", ("bob",), 1200)
+        port = ev(P, "bob", "location.port")
+        for i in range(int(os.environ.get("BACK_OUT_WAIT", "8"))):
+            time.sleep(10)
+            alive = subprocess.run(["curl", "-s", "-o", "/dev/null", "-w", "%{http_code}", f"http://127.0.0.1:{port}/"],
+                                   capture_output=True, text=True).stdout
+            print(f"after {10 * (i + 1)} s: port {port} answers {alive!r}; streams:",
+                  ev(P, "bob", "document.title"), flush=True)
+        url = P.B("reload", "bob")
+        time.sleep(4)
+        observe(P, "reloaded", ("bob",), 1200)
+        b = body(P, "bob")
+        P.check("F5 a minute after bob was taken out brings the page back, saying he is out",
+                "chrome-error" not in str(url) and "no longer in acme" in b, (url, b[:800]))
+        P.says_true("bob", "outreload")
+    return run("outreload" + {False: "", True: "2", "kill": "3"}[away], {"alice": "mbp", "bob": "xps"}, go)
+
+
 class Yesterday(S.Part):
     """A Part whose programs run a day behind (tests/e2e/day_clock.c preloaded) until `morning()`: then on the real
     clock, so that what they did is yesterday's."""
@@ -910,7 +1037,7 @@ def part_outstopped():
     return run("outstopped", {"alice": "mbp", "bob": "xps"}, go)
 
 
-PARTS = {"guestcrash": part_guestcrash, "morning": part_morning, "outstopped": part_outstopped,
+PARTS = {"outreload": part_outreload, "outreload2": lambda: part_outreload(True), "outreload3": lambda: part_outreload("kill"), "crashwhy": part_crashwhy, "guestcrash": part_guestcrash, "morning": part_morning, "outstopped": part_outstopped,
          "watchagain": part_watchagain, "twogrants": part_twogrants, "drivekill": part_drivekill, "rejoin": part_rejoin, "hostback": part_hostback, "update": part_update, "join2": part_join2, "relay": part_relay, "net": part_net, "nowin": part_nowin, "fourth": part_fourth, "runout": part_runout, "removed": part_removed, "race": part_race,
          "twice": part_twice, "look": part_look, "hoststop": part_hoststop, "hostkill": part_hostkill, "guestkill": part_guestkill,
          "crash": part_crash}

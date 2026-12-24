@@ -1093,6 +1093,9 @@ pub struct InboundInfo {
     /// The owner's session it is of (its activity id), as the request says.
     #[serde(default)]
     pub session: String,
+    /// The guest who drives that session now, whose prompt made the call, as the gate machine says.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub driver: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

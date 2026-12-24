@@ -119,6 +119,10 @@ pub enum Wire {
         request: Box<Signed<crate::approval::ApprovalRequest>>,
         grant: String,
         input: String,
+        /// The guest who drives the session now, whose prompt made the call, when not its owner: said to the approver
+        /// beside the owner's session. Not signed: what the gate machine says, which the request does not bind.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        driver: Option<String>,
     },
     /// The approver's machine's receipt of a request: `queued`, `busy` or `refused`.
     ApprovalReceived {
@@ -2067,8 +2071,8 @@ impl Net {
             Wire::GrantRevoke { revoke } => daemon.take_revoke(peer, *revoke),
             Wire::ContentWanted { grants } => daemon.content_wanted(peer, link, grants),
             Wire::Content { content } => daemon.take_content(peer, *content),
-            Wire::ApprovalAsk { request, grant, input } => {
-                let reply = daemon.take_approval_ask(peer, *request, grant, input);
+            Wire::ApprovalAsk { request, grant, input, driver } => {
+                let reply = daemon.take_approval_ask(peer, *request, grant, input, driver);
                 if announced(&self.approval_links.lock().unwrap(), &peer, link) {
                     let _ = tx.send(reply);
                 }
@@ -2954,6 +2958,7 @@ mod tests {
                 request: Box::new(Signed::new(request.clone(), &key, &domain, crate::approval::REQUEST_KIND)),
                 grant: answer.grant.clone(),
                 input,
+                driver: None,
             },
             Wire::ApprovalReceived { request: request.id.clone(), state: "queued".into() },
             Wire::ApprovalAnswer { answer: Box::new(Signed::new(answer, &key, &domain, crate::approval::ANSWER_KIND)) },
@@ -3159,6 +3164,7 @@ mod tests {
             request: Box::new(Signed::new(request, &key, "d", crate::approval::REQUEST_KIND)),
             grant: "g".into(),
             input: "{}".into(),
+            driver: None,
         };
         assert_eq!(tag(&ask), "approval_ask");
         // The ALPN strings, as earlier builds speak them.

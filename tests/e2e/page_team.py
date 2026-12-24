@@ -925,13 +925,256 @@ def part_evening5():
     return W
 
 
-PARTS = {"computer": part_computer, "relay": part_relay, "nowindow": part_nowindow, "evening": part_evening, "five": part_five, "evening5": part_evening5}
+# ---------------------------------------------------------------- the last round's worlds (last/use2)
+
+def kill_claude(W, who):
+    """The stand-in of Claude Code that runs in `who`'s folders: gone as a laptop that is shut is gone."""
+    for p in os.listdir("/proc"):
+        if p.isdigit() and "fake-claude-stream" in text_of(f"/proc/{p}/cmdline").replace("\0", " ") \
+                and f"HUDDLE_HOME={W.hh(who)}" in text_of(f"/proc/{p}/environ").replace("\0", " "):
+            subprocess.run(["kill", "-9", p], capture_output=True)
+
+
+def night(W):
+    """ines and omar, yesterday evening (friends-54): ines hosts notes-claude live from 22:58, omar joins at 23:00 and
+    drives from 23:03 until ines takes the wheel back at 23:06; at 23:09 ines's laptop goes off (her Huddle and her
+    Claude Code with it). This morning, on the true clock, ines starts Huddle again and presses Go live on the same
+    session: it runs live again from now, with its turns of the night before."""
+    import page_r_team as RT
+    W.today -= DAY
+    W.at(22, 50)
+    link = RT.init(W, "ines", "nightowls")
+    W.setup("ines")
+    W.at(22, 52)
+    RT.join(W, "omar", link)
+    W.setup("omar")
+    RT.verify(W, "ines", "omar")
+    RT.project(W, "ines", "notes", "acme/notes", ["omar"])
+    W.at(22, 58)
+    L = RT.Live(W, "ines", RT.checkout(W, "ines", "notes", "notes"))
+    L.prompt("Read notes.py and tell me in two sentences what it does.")
+    L.grant("omar", "watch-full", 120, project="notes")
+    L.grant("omar", "drive", 60, project="notes")
+    W.at(23, 0)
+    L.join("omar")
+    W.at(23, 2)
+    L.prompt("Add a list command that prints every note, one per line.")
+    L.edit("src/lib.rs")
+    W.at(23, 3)
+    L.pass_to("omar")
+    L.guest("omar", "Write test_notes.py with one test for list_notes.")
+    W.at(23, 6)
+    L.take()
+    W.at(23, 9)
+    kill_claude(W, "ines")
+    W.cli("ines", "stop")
+    W.pages.pop("ines", None)
+    time.sleep(3)
+    W.real_time()
+    W.today += DAY
+    W.cli("ines", "team")
+    time.sleep(2)
+    pg = W.page("ines")
+    r = pg.post("/api/start", {"session": L.id})
+    out = pg.window(r)
+    if (out or {}).get("state") != "confirmed":
+        raise Step(f"ines could not go live again: {r} {out}")
+    W.check("notes-claude runs live again this morning",
+            until(lambda: any(s.get("live") and s["id"] == L.id for s in pg.get(f"/api/view?since={W.today}")["view"]["sessions"]), 40))
+    return {"live": L.id}
+
+
+def names(W):
+    """Two sessions of one name, of different people (dana's and alice's Team headlines in last/use2), and bob on two
+    computers with a session on each (40-bob-two-computers): alice's api is hers with bob and carol; dana's web is
+    hers with bob and eli. bob (xps) and carol each work in a session called api-claude, bob (desk) and eli each in
+    one called web-claude; bob's api-claude writes to carol's. alice gives bob watch and drive over api (kept: the wheel
+    is never handed over), and carol watch and drive, which she takes back four minutes later (65-who-may-do-what).
+    The day goes on to 19:01, a minute after the hour (two clock labels at now)."""
+    import page_r_team as RT
+    W.at(18, 39)
+    link = RT.init(W, "alice")
+    W.setup("alice")
+    W.at(18, 40)
+    for who in ("bob", "carol", "dana", "eli"):
+        RT.join(W, who, link)
+        W.setup(who)
+    for a, b in (("alice", "bob"), ("alice", "carol"), ("dana", "bob"), ("dana", "eli")):
+        RT.verify(W, a, b)
+    RT.project(W, "alice", "api", "acme/api", ["bob", "carol"])
+    RT.project(W, "dana", "web", "acme/web", ["bob", "eli"])
+    W.at(18, 41)
+    RT.join_words(W, "bob2", "bob")
+    RT.verify(W, "alice", "bob")
+    RT.verify(W, "dana", "bob")
+    W.at(18, 44)
+    W.busy = []
+    for who, name, repo in (("bob", "api-claude", "api"), ("carol", "api-claude", "api"),
+                            ("bob2", "web-claude", "web"), ("eli", "web-claude", "web")):
+        s = RT.Solo(W, who, "claude-code", f"t-{who}-{repo}", name, repo=repo).start().prompt("go on")
+        W.busy.append((s, "src/lib.rs"))
+        if who == "bob":
+            sb = s
+    print(sb.send("carol/api-claude", "I changed the parser in src/lib.rs, keep it in mind."), flush=True)
+    W.at(18, 46)
+    pg = W.page("alice")
+    def give(to, right, minutes):
+        r = pg.post("/api/rights/give", {"to": to, "right": right, "project": "api", "minutes": minutes})
+        out = pg.window(r)
+        if (out or {}).get("state") != "confirmed":
+            raise Step(f"alice could not give {to} {right}: {r} {out}")
+    give("bob", "watch-full", 120)
+    give("bob", "drive", 60)
+    RT.go(W, 18, 48)
+    give("carol", "watch-full", 90)
+    give("carol", "drive", 60)
+    RT.go(W, 18, 52)
+    g = next(g for g in pg.get("/api/access")["grants"] if g["grantee"] == "carol" and g["right"] == "drive" and g["state"] == "live")
+    r = pg.post("/api/rights/take", {"grant": g["id"]})
+    print("take back:", r, flush=True)
+    RT.go(W, 19, 1)
+    return {}
+
+
+WORLDS_LAST = {"night": ({"ines": "ines-laptop", "omar": "omar-pc"}, night),
+               "names": ({"alice": "mbp", "bob": "xps", "bob2": "desk", "carol": "air", "dana": "nuc", "eli": "fw"}, names)}
+
+
+def open_at(W, who, width=1440):
+    """`who`'s page, as the app entry opens it, with the browser's clock where the world's is."""
+    f = os.path.join(W.D, f"opened-{who}")
+    before = len(text_of(f).split())
+    subprocess.run([BIN, "page", "--app"], env=W.env(who), capture_output=True, text=True, timeout=120,
+                   stdin=subprocess.DEVNULL)
+    files = until(lambda: text_of(f).split()[before:] or None, 30) or []
+    if not files:
+        raise Step(f"no page was opened for {who}")
+    o = W.B("open", who, file=files[-1], width=width, height=900, shift=W.shift)
+    if not o.get("ok"):
+        raise Step(f"the page did not open for {who}: {o}")
+    W.opened[who] = True
+    W.click(who, "Team", exact=True)
+    W.see(who, "Invite someone")
+    time.sleep(1.5)
+
+
+LEDE = "document.querySelector('#team .tm-lede')?.innerText||''"
+TITLES = "[...document.querySelectorAll('#team [aria-label*=\"session \"]')].map(e=>e.getAttribute('aria-label'))"
+# the hour labels of an axis (Team's, or Project's) and now's, left to right
+HOURS = """[...document.querySelectorAll('.tm-axis .tm-t, #proj .hr, #proj .nw')].filter(e => e.offsetParent)
+  .map(e => [Math.round(e.getBoundingClientRect().left), e.textContent.trim()]).sort((a, b) => a[0] - b[0]).map(x => x[1])"""
+
+
+def part_night():
+    """The morning after a live session (last/use2 friends-54): ines hosted notes-claude yesterday from 22:58, omar was
+    in it from 23:00 (and drove), and her laptop went off at 23:09; this morning she pressed Go live on it again. Team,
+    on both pages, draws the night as it was: yesterday's stretch on yesterday, today's run from when it went live
+    again, never one band through the night; what it is about is not yesterday's first prompt."""
+    import page_r_team as RT
+    W = team_world(RT, "night", WORLDS_LAST["night"][0])
+    try:
+        info = night(W)
+        mn = lambda t: int(t[:2]) * 60 + int(t[3:])
+        now = mn(time.strftime("%H:%M", time.localtime()))
+        def runs_now(who):
+            ts = W.do(who, "eval", js=TITLES) or []
+            nt = [t for t in ts if "notes-claude" in t]
+            since = [re.search(r"since (\d\d:\d\d)", t) for t in nt]
+            return (nt and all(m and 0 <= (now - mn(m.group(1))) % 1440 < 30 for m in since)), ts
+        for who in ("omar", "ines"):
+            open_at(W, who)
+            # (omar's Huddle hears that it runs again from ines's within a few seconds)
+            ok = until(lambda: runs_now(who)[0] or None, 40)
+            W.check(f"{who}'s Team: notes-claude runs since it went live again this morning, not since yesterday 22:58",
+                    ok, runs_now(who)[1])
+            t = W.text(who)
+            W.check(f"{who}'s Team: what notes-claude is about now is not yesterday's first prompt",
+                    "Read notes.py and tell me" not in t, t[:900])
+            W.shot(who, "team")
+        lede = W.do("ines", "eval", js=LEDE)
+        W.check("ines's headline: they were in notes-claude together yesterday, 23:00 to 23:09",
+                re.search(r"together yesterday, 23:0\d to 23:09", lede or ""), lede)
+    except Exception as e:
+        traceback.print_exc()
+        W.check("the night part ran to its end", False, e)
+    finally:
+        W.finish()
+    return W
+
+
+def part_names():
+    """Sessions of one name (last/use2: Team headlines, 40-bob-two-computers, 65-who-may-do-what, the people line of
+    pictures 25 to 27, the axis at 23:01): two people's api-claude are two sessions, said so; bob's two sessions at once
+    on one strand are named as two, with where each runs; bob's drive right is no wheel in his hands; carol's drive
+    right, taken back after four minutes, is drawn for those minutes and its words stand before now; no hour stands
+    beside now on the axes; a redraw keeps the keyboard where it is."""
+    import page_r_team as RT
+    W = team_world(RT, "names", WORLDS_LAST["names"][0])
+    try:
+        names(W)
+        for who in ("alice", "bob", "dana"):
+            open_at(W, who)
+        for who, rx in (("alice", r"bob and carol each work in their own api.claude\."),
+                        ("dana", r"bob and eli each work in their own web.claude\.")):
+            lede = W.do(who, "eval", js=LEDE)
+            W.check(f"{who}'s headline: two sessions of one name are two people's own", re.search(rx, lede or ""), lede)
+        for who in ("alice", "bob", "dana"):
+            ax = W.do(who, "eval", js=HOURS) or []
+            W.check(f"{who}'s Team axis: no hour beside now at 19:0x", ax and not any(re.match(r"19:00", x) for x in ax), ax)
+        ts = W.do("bob", "eval", js=TITLES) or []
+        W.check("bob's Team: his two sessions at once on his strand are named as two, with their computers",
+                any("api-claude and web-claude" in t or "web-claude and api-claude" in t for t in ts)
+                and ("On xps and desk." in W.text("bob") or "On desk and xps." in W.text("bob")), ts)
+        W.shot("bob", "team")
+        held = W.do("bob", "eval", js=FOCUS_JS)
+        W.check("bob's Team: each control keeps the keyboard while the page is drawn again",
+                held and len(held) >= 4 and all(ok for _, ok, _ in held), held)
+        # bob's people line on api: alice gave him the right to drive when she hands the wheel over; she has not
+        W.click("bob", "Project", exact=True)
+        W.see("bob", "Write to alice")
+        t = W.text("bob")
+        W.check("bob's people line: alice may hand him the wheel, not that she lets him drive",
+                "alice may hand you the wheel" in t and "alice lets you drive" not in t, t[:400])
+        ax = W.do("bob", "eval", js=HOURS) or []
+        W.check("bob's Project axis: no hour beside now at 19:0x", ax and "19:00" not in ax, ax)
+        W.shot("bob", "project")
+        # Who may do what, on alice's page: carol's drive, 18:48 to 18:52
+        W.click("alice", "More", exact=True)
+        W.click("alice", "Who may do what")
+        W.see("alice", "taken back 18:52")
+        geo = W.do("alice", "eval", js="""(() => { const st = document.querySelector('.rg-stage'), sb = st.getBoundingClientRect();
+          const now = st.querySelector('.tm-now, line.tm-now'); const nx = now ? now.getBoundingClientRect().left : null;
+          const w = [...st.querySelectorAll('.rg-end')].find(e => /taken back 18:52/.test(e.textContent));
+          const g = w && st.querySelector(`.rg-th[data-g="${w.dataset.ge}"] .rg-band`); const b = g && g.getBoundingClientRect();
+          const cut = w && st.querySelector(`.rg-cut[data-g="${w.dataset.ge}"]`); const c = cut && cut.getBoundingClientRect();
+          return {now: nx, words: w && w.getBoundingClientRect().right, band: b && [b.left, b.right, b.top], cut: c && [c.left, c.top + 5]}; })()""")
+        W.check("Who may do what: carol's drive right is drawn up to where it was taken back, at its height",
+                geo and geo["band"] and geo["cut"] and geo["band"][1] >= geo["cut"][0] - 3
+                and abs(geo["band"][2] - geo["cut"][1]) < 3, geo)
+        W.check("Who may do what: 'taken back 18:52' stands before now, not past it",
+                geo and geo["words"] and geo["now"] and geo["words"] < geo["now"], geo)
+        W.shot("alice", "rights")
+    except Exception as e:
+        traceback.print_exc()
+        W.check("the names part ran to its end", False, e)
+    finally:
+        W.finish()
+    return W
+
+
+PARTS = {"computer": part_computer, "relay": part_relay, "nowindow": part_nowindow, "evening": part_evening, "five": part_five, "evening5": part_evening5,
+         "night": part_night, "names": part_names}
 
 
 if __name__ == "__main__":
     a = sys.argv[1:] or ["story"]  # run bare, as every e2e script is: its checks
     if a[0] in PARTS:  # a part named alone, as the other page scripts take it
         a = ["story", *a]
+    if a[0] == "world":  # a world of the last round, kept running in /tmp/rt-NAME (touch its stop file)
+        import page_r_team as RT
+        RT.WORLDS.update(WORLDS_LAST)
+        RT.up(a[1])
+        sys.exit(0)
     if a[0] not in ("up", "down", "look", "story"):
         sys.exit(__doc__)
     if a[0] == "up":
