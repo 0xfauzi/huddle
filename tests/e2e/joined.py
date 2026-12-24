@@ -480,7 +480,9 @@ try:
     time.sleep(3)
     mark = len(tap_lines("alice"))
     out = cli("carol", "join-session", f"alice/{S}", "--json", HUDDLE_TEST_NO_FEATURE="joined-v1")
-    check("carol's join fails: older than joined sessions", "older than joined sessions" in out, out)
+    # said in the page's words since 40d56f9: the link is what is missing, an old Huddle the rarer case, said last
+    check("carol's join fails: older than joined sessions", "cannot be reached now" in out
+          and "may be too old to share a live session" in out, out)
     time.sleep(3)
     joined_t = ("join_ask", "join_state", "join_leave", "guest_send", "guest_receipt")
     to_carol = [x["frame"].get("t") for x in tap_lines("alice")[mark:] if x["peer"] == ids["carol"]

@@ -353,8 +353,9 @@ try:
     me_words = re.search(r"([a-z]+-[a-z]+-[a-z]+-[a-z]+)", done.get("message", ""))
     check("once confirmed, the page gets the words", done.get("state") == "confirmed" and me_words, done)
     wt = text_of(os.path.join(H["alice"], "confirm-text"))
+    # in plain words since b063700: each project alice is in, not each project of mbp's
     check("the window says what the words do", all(x in wt for x in (
-        "another computer of yours", "joins the team acme as alice", "counts as alice's computer in each project mbp",
+        "another computer of yours", "joins the team acme as alice", "counts as alice's computer in each project alice is in",
         "within 24 hours", "while mbp is online", "once")), wt)
 
     # ---- eli, before joining ----

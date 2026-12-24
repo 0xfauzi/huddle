@@ -434,7 +434,9 @@ try:
     for s in servers:
         s.stop()
     lines = "".join(open(s.log).read() for s in servers).strip().splitlines()
-    plain = re.compile(r"^\[\d+\] relay: (Huddle relay on .*|no address discovery .*|address discovery on UDP .*|"
+    # each line is stamped with its UTC time (ee89af7), not milliseconds since 1970
+    plain = re.compile(r"^\[\d{4}-\d\d-\d\d \d\d:\d\d:\d\dZ\] relay: (Huddle relay on .*|no address discovery .*|"
+                       r"address discovery on UDP .*|"
                        r"health check: .*|stopping|team [0-9a-f]{10} lets \d+ computers? in|let in [0-9a-f]{10}|"
                        r"refused [0-9a-f]{10}: .*|dropped [0-9a-f]{10}: .*|let [0-9a-f]{10} in by a pass, to join)$")
     odd = [l for l in lines if not plain.match(l)]
