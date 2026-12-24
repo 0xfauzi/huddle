@@ -210,6 +210,9 @@ body.bare header{display:none}
 #start{position:relative;min-height:calc(100vh - 44px);padding:56px 0 40px}#start.tight{padding-top:32px}
 #start .mark{font-size:15px;font-weight:600;letter-spacing:-.01em;margin:0 0 36px;display:flex;flex-wrap:wrap;gap:4px 18px;align-items:baseline}#start.tight .mark{margin-bottom:22px}
 #start .mark span{font-weight:400;color:var(--mid)}
+/* what waits, in the start screen's own header row once in a team (start.js waitLine): as the page header's #waits */
+#start .mark .jw9{margin:-9px 0 -9px auto;display:flex;align-items:center;gap:14px;min-width:0;max-width:100%}#start .mark .jw9 span{color:inherit;font-weight:inherit}
+#start .mark .jw9>.k{display:inline-flex;white-space:nowrap;max-width:min(46vw,560px);min-width:0}#start .mark .jw9>.k .t9{overflow:hidden;text-overflow:ellipsis;min-width:0;flex:0 1 auto}#start .mark .jw9>.k .d9{flex:none}#start .mark .jw9>.k .b9{overflow:hidden;text-overflow:ellipsis;min-width:0;flex:0 1000 auto;font-weight:400}#start .mark .jw9>.lnk{white-space:nowrap;font-size:15px;font-weight:400}
 #sdraw{position:relative;margin-top:48px;min-height:420px}#start.tight #sdraw{margin-top:30px}
 .me9{position:absolute;width:min(300px,40%)}.me9 .cap{margin-top:8px}
 .fork{position:absolute;display:block;text-align:left;transform:translateY(-50%)}
