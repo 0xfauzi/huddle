@@ -1688,7 +1688,11 @@ async fn cli(cmd: Cmd) -> Result<()> {
             }
         }
         Cmd::Stop => {
-            if !stop_daemon().await {
+            // Before it stops, so no hook of a live Claude Code starts it again in between.
+            let _ = crate::util::write_private(&paths::stopped_by_hand(), b"");
+            let stopped = stop_daemon().await;
+            if !stopped {
+                let _ = std::fs::remove_file(paths::stopped_by_hand());
                 println!("The daemon is not running.");
             } else if !crate::setup::service_installed() {
                 // Hooks of an agent here start it again when they need it (a gate on its tools cannot wait): said.

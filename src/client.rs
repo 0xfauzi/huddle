@@ -241,15 +241,17 @@ fn holder(path: &std::path::Path) -> Option<u32> {
 /// What a call says when no daemon runs and the client may not start one (`Link::existing`).
 pub const NOT_RUNNING: &str = "the network daemon isn't running";
 
-/// Set in the environment of a Claude Code a live session started: its hooks and tools wait for a daemon that is
-/// running or starting, and never start one (after `huddle stop`, Huddle stays stopped when that Claude Code ends).
+/// Set in the environment of a Claude Code a live session started: after `huddle stop` its hooks and tools never start
+/// Huddle again, so it stays stopped when that Claude Code ends. After a crash they do, as any agent's.
 pub const LIVE_CHILD: &str = "HUDDLE_LIVE_CHILD";
 
 async fn connect_or_start(start: bool) -> Result<ipc::Stream> {
     if let Ok(s) = ipc::connect().await {
         return Ok(s);
     }
-    if !start || std::env::var_os(LIVE_CHILD).is_some() && running_daemon().is_none() {
+    if !start
+        || std::env::var_os(LIVE_CHILD).is_some() && running_daemon().is_none() && paths::stopped_by_hand().exists()
+    {
         bail!(NOT_RUNNING);
     }
     // One is running (it may be starting or restarting): wait for it rather than start another.

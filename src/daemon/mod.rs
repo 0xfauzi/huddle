@@ -107,6 +107,7 @@ pub async fn run(service: bool, after: bool) -> Result<()> {
         log("another daemon is already running");
         return Ok(());
     };
+    let _ = std::fs::remove_file(paths::stopped_by_hand());
     let mut listener = ipc::Listener::bind()?;
     let daemon = Arc::new(Daemon::open()?);
     // Pages the daemon before this one handed over come back first, before anything slower.

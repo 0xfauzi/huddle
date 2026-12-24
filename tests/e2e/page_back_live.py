@@ -169,11 +169,16 @@ def run(name, people, body_, kind=None):
 def part_hoststop():
     def go(P):
         live_pair(P)
-        P.cli("alice", "stop")
+        said = P.cli("alice", "stop")
+        P.check("huddle stop says who starts it again", "when an agent here that uses Huddle asks for it" in said, said)
         time.sleep(4)
         observe(P, "stopped4")
         time.sleep(25)
         observe(P, "stopped30")
+        # the live Claude Code it closed does not start it again on its way out
+        a = body(P, "alice")
+        P.check("alice's Huddle stays stopped after huddle stop", "Huddle on this computer stopped at" in a
+                and "Huddle is back" not in a and "Go live again" not in a, a[:800])
         not_ended_by_her(P, "her Huddle was stopped")
         P.cli("alice", "team")
         time.sleep(12)
