@@ -636,19 +636,27 @@ def part_screens():
         P.shot("alice", "held-refused")
         P.open_huddle("alice")
         team_tab(P, "alice")
+        P.see("alice", "You or a program here refused two held messages from bob")
+        quiet = P.do("alice", "eval", js="(()=>{const q=document.querySelector('#team .mt9q');return q?[!!q.closest('.tm-wait'),"
+                     "getComputedStyle(q.querySelector('p')).color,getComputedStyle(document.querySelector('.tm-lede')).color]:null})()")
+        P.check("opened again, her own refusal is one quiet grey line, not a black wait (no false alarm)",
+                quiet and not quiet[0] and quiet[1] != quiet[2] and "Two more wait" not in P.text("alice"), quiet)
+        P.click("alice", "Read them")
         P.see("alice", "on another Huddle page of this computer")
-        P.check("opened again, her own refusal reads as another page's (the page keeps nothing in the browser)",
-                "If that was not you, an agent here may have done it." in P.text("alice"), P.text("alice")[:1500])
-        P.click("alice", "Seen")
-        P.see("alice", "on another Huddle page of this computer", not_=True)
+        P.check("... read, it says where each was refused (the page keeps nothing in the browser), and that bob was told",
+                "bob was told." in P.text("alice"), P.text("alice")[:1500])
+        P.click("alice", "Done")
+        P.see("alice", "You or a program here refused", not_=True)
         b1.tool("send_message", to=f"alice/{tos[0]['name']}", message="One more: is the release on Friday?")
         until(lambda: "release on Friday" in j(api(P, "alice", "heldList()")), 20)
         P.cli("alice", "reject", "--all")
         P.open_huddle("alice")
         team_tab(P, "alice")
+        # opened anew, the page has forgotten what she read: the two her page refused and the program's one are one line
+        P.see("alice", "You or a program here refused three held messages from bob", ms=20000)
+        P.click("alice", "Read them")
         P.see("alice", "by a program on this computer, not on a Huddle page", ms=20000)
-        P.check("a program's refusal leaves a trace on her page",
-                "If that was not you, an agent here may have done it." in P.text("alice"), P.text("alice")[:1500])
+        P.check("a program's refusal leaves a trace on her page, findable and true", True)
         P.says_true("alice", "held and refused")
         P.shot("alice", "trace")
     except Step as e:

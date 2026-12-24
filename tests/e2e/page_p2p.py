@@ -66,7 +66,7 @@ def part_person():
         team(P, "bob")
         P.click("bob", "alice")
         P.click("bob", "Write to alice")
-        P.see("bob", "shows when alice opens Huddle")
+        P.see("bob", "at once if it is open, or when alice opens Huddle")
         P.check("before bob writes, his page says it goes to alice's computer and shows when she opens Huddle", True)
         P.click("bob", "Close")
         P.click("alice", "Seen")
@@ -204,7 +204,9 @@ def part_away():
         P.see("bob", "computers are away")
         P.do("bob", "press", key="Control+Enter")
         P.see("bob", "Sent at")
-        P.check("bob's page says it waits on his computer", "computers are away" in P.text("bob"), P.text("bob")[:800])
+        P.see("bob", "Waits on your computer since")
+        P.check("bob's page says it waits on his computer, until one of alice's is back",
+                "It goes to alice when one of their computers is back." in P.text("bob"), P.text("bob")[:800])
         P.cli("alice", "team", timeout=60)  # mbp is back first; air stays off
         P.open_huddle("alice")
         P.see("alice", "Around later?", ms=40000)
