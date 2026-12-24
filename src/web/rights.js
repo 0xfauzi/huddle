@@ -19,12 +19,11 @@ const HOUR=3600000,MIN=60000;
 const hm=C.hm;
 
 /* ---------- words (the daemon's: watch in full, approve commands, drive) ---------- */
-/* A session is named as Team names it: the name it was given (less its agent's suffix), else what was first asked in
-   it, else its agent and repository; never letters of its id (the daemon's fallback, "Claude Code m2wf", is not used).
-   A right over one session is labelled by the daemon only on the giver's computer, and never read as the whole project. */
-const SHORTA={'claude-code':'claude','claude-desktop':'claude'};
-const sname=s=>{if(!s)return null;let l=String(s.label||'');const a=s.agent||'',sh=(SHORTA[a]||a).replace(/[^a-z0-9]/g,'');
- if(l&&sh){const m=l.match(new RegExp('^(.+)-'+sh+'(-\\d+)?$'));if(m)l=m[1]}if(l)return l;
+/* A session is named as every screen names it: the name it has, whole ("web-claude", never its project's "web"), else
+   what was first asked in it, else its agent and repository; never letters of its id (the daemon's fallback, "Claude
+   Code m2wf", is not used). A right over one session is labelled by the daemon only on the giver's computer, and never
+   read as the whole project. */
+const sname=s=>{if(!s)return null;const l=String(s.label||''),a=s.agent||'';if(l)return l;
  const ln=typeof s.line==='string'?s.line:s.line&&(s.line.kind==='prompt'||s.line.kind==='status')?s.line.text:'',q=String(ln||'').trim().replace(/\s+/g,' ');
  if(q)return`\u201c${q.length>40?q.slice(0,38).trimEnd()+'\u2026':q}\u201d`;
  const repo=String(s.repo||'').split('/').pop(),f=[...new Set((s.files||[]).map(x=>String(x).split('/').pop()))],fs=f.length>2?`${f[0]}, ${f[1]} and ${f.length-2} more`:C.list(f);
@@ -173,17 +172,25 @@ R.access=(M,o)=>{const Wd=o.width,narrow=!!o.narrow,me=M.me,now=M.now;
   const off=!r.p.online,xl=off&&r.p.last_seen&&r.p.last_seen>T0?c.XF(r.p.last_seen):null;
   gHair.append(sv('path',{d:`M0 ${yh}H${off?(xl??0):nameX-12}`,class:'tm-hair',style:`stroke:${col};stroke-width:${hair}`}));
   if(off){gHair.append(sv('path',{d:`M${xl??0} ${yh}H${nameX-12}`,class:'tm-hair',style:`stroke:var(--life);stroke-width:${hair}`}));if(xl)gTop.append(sv('circle',{cx:xl,cy:yh,r:4.2,class:'tm-ring',style:`stroke:${col}`}))}
+  /* the words before a thread end before any farther right of the same side climbs through their height: a right that
+     leaves the strand earlier rises past the lanes under its own, and never through their words */
+  const trOf=q=>Math.max(ramp,...it.filter(z=>z.side===q.side&&Math.abs(z.x1-q.x1)<ramp).map(z=>Math.abs(z.y-yh)*1.1)),inv=f=>{let u=0;while(u<1&&K.sst(u)<f)u+=.01;return u};
+  const clear=t=>Math.min(1e9,...it.filter(q=>q!==t&&q.side===t.side&&q.lane>t.lane&&!q.pre&&q.g.state!=='give').map(q=>q.x1+trOf(q)*inv(t.lane/q.lane)-10));
   for(const t of it){const g=t.g,live=g.state==='live',give=g.state==='give',w=W[g.right],tc=t.side==='they'?col:mine,ty=t.y,grey=!live&&!give;
    const gg=sv('g',{class:'rg-th'+(grey?' old':'')+(give?' give':''),'data-g':g.id});gMid.append(gg);
    /* rights that leave the strand together fan out as one: the same length of bend, so that none cuts across another */
    const xs=t.x1,tr=Math.max(ramp,...it.filter(q=>q.side===t.side&&Math.abs(q.x1-xs)<ramp).map(q=>Math.abs(q.y-yh)*1.1)),xe=live||give?c.nowX:t.x2,fresh=live&&!t.pre&&xe-xs<tr,xeR=fresh?xs+tr:xe;
    /* to now: a ribbon that leaves the strand, and for one that ran out, bends back into it */
-   if(!give){/* a right that lasted less than its bend takes it shorter, so that it is drawn at its height for the minutes it lasted, up to its cut */const life=xe-xs,short=!live&&life<tr*1.6,rp=t.pre?0:short?Math.max(4,life*(g.state==='expired'?.45:.6)):tr,back=g.state==='expired'?(short?Math.max(4,life*.45):tr):0,pts=[];
-    for(let x=xs;x<=xeR+.01;x+=1.25){const u=rp?K.sst((x-xs)/rp):1,v=back?K.sst((xe-x)/back):1,uw=u,vw=v;pts.push({x,y:yh+(ty-yh)*Math.min(u,v),w:hair+(w-hair)*Math.min(uw,vw)})}
+   if(!give){/* a right that ran out sooner than its bend takes it shorter, so that it is drawn at its height for the minutes it lasted;
+    one taken back (or ended with its person) that soon keeps the bend every right leaves the strand with, and is cut where
+    it was taken back, part way up: a soft start and the cut, never a steep wedge that swells to a drive's weight in a few pixels */
+    const life=xe-xs,short=!live&&life<tr*1.6,cutUp=short&&!t.pre&&g.state!=='expired',rp=t.pre?0:cutUp?tr:short?Math.max(4,life*.45):tr,back=g.state==='expired'?(short?Math.max(4,life*.45):tr):0,pts=[],xEnd=cutUp?Math.max(xe,xs+6):xeR;
+    for(let x=xs;x<=xEnd+.01;x+=1.25){const u=rp?K.sst((x-xs)/rp):1,v=back?K.sst((xe-x)/back):1,uw=u,vw=v;pts.push({x,y:yh+(ty-yh)*Math.min(u,v),w:hair+(w-hair)*Math.min(uw,vw)})}
     /* a gap only where it passes over a nearer right that began before it, and never in its own strand */
     const over=it.some(q=>q!==t&&q.side===t.side&&q.lane<t.lane&&q.x1<xs-ramp),hp=over?pts.filter(q=>Math.abs(q.y-yh)>q.w/2+5):[];
     if(hp.length>1)gg.append(sv('path',{d:K.ribbon(hp.map(q=>({...q,w:q.w+5})),{flatStart:true}),class:'rg-halo'}));
-    if(pts.length>1){gg.append(sv('path',{d:K.ribbon(pts,{flatStart:t.pre}),class:'rg-band',style:`fill:${grey?'var(--dot)':tc}`}))}}
+    if(pts.length>1){gg.append(sv('path',{d:K.ribbon(pts,{flatStart:t.pre}),class:'rg-band',style:`fill:${grey?'var(--dot)':tc}`}))}
+    if(cutUp&&pts.length)t.cutAt=pts.at(-1)}
    else{/* not given yet: a grey thread from the strand at now */
     const pts=[];for(let x=c.nowX;x<=c.nowX+tr;x+=1.25){const u=K.sst((x-c.nowX)/tr);pts.push({x,y:yh+(ty-yh)*u,w:1.4+(Math.min(w,4)-1.4)*u})}gg.append(sv('path',{d:K.ribbon(pts,{flatStart:false}),class:'rg-band',style:`fill:${tc}`}))}
    /* after now: a pale band to the ring where it runs out */
@@ -195,7 +202,7 @@ R.access=(M,o)=>{const Wd=o.width,narrow=!!o.narrow,me=M.me,now=M.now;
     gTop.append(sv('path',{d:`M${c.nowX} ${ty}H${xr-4.6}`,class:'rg-fut rg-ghost','data-g':g.id,style:`stroke:color-mix(in srgb,${tc} 30%,var(--bg));stroke-width:${w}`}),sv('circle',{cx:xr,cy:ty,r:4.6,class:'tm-ring rg-ring rg-ghost','data-g':g.id,style:`stroke:${tc}`}))}
    /* taken back, and a computer has not heard yet: a grey hair on to where it would have ended */
    if(g.state==='revoked'&&g.late&&g.late.length){const xr=c.XF(g.expires_at);gg.append(sv('path',{d:`M${t.x2+6} ${ty}H${xr-4.6}`,class:'rg-latehair'}),sv('circle',{cx:xr,cy:ty,r:narrow?3.8:4.6,class:'tm-ring',style:'stroke:var(--dot)'}))}
-   if(g.state==='revoked'||g.state==='void')gTop.append(sv('line',{x1:t.x2+1.5,x2:t.x2+1.5,y1:ty-w/2-5,y2:ty+w/2+5,class:'tm-cut rg-cut','data-g':g.id}));
+   if(g.state==='revoked'||g.state==='void'){const q=t.cutAt,cx=q?q.x+1.5:t.x2+1.5,cy=q?q.y:ty,cw=q?q.w:w;gTop.append(sv('line',{x1:cx,x2:cx,y1:cy-cw/2-5,y2:cy+cw/2+5,class:'tm-cut rg-cut','data-g':g.id}))}
    if((g.watching||[]).length&&live)gTop.append(sv('circle',{cx:c.nowX,cy:ty,r:2.2,class:'rg-using'}));
    /* a wide, unseen stroke to point at or press */
    gHit.append(sv('path',{d:`M${xs} ${ty}H${live||give?t.x2:t.x2}`,class:'rg-hit','data-g':g.id}));
@@ -210,8 +217,8 @@ R.access=(M,o)=>{const Wd=o.width,narrow=!!o.narrow,me=M.me,now=M.now;
    const ex=t.ex;
    const ac='rg-aft'+(give?' give':'');
    if(t.after)stage.append(D.at(h('span',{cls:ac,'data-ge':g.id},btn,end,take),ex,ty));
-   else if(t.endLeft){const lb=D.at(h('span',{cls:'rg-aft rg-bef','data-ge':g.id},btn,end),null,ty);lb.style.right=(Wd-xs+(t.pre?6:8))+'px';stage.append(lb)}
-   else{const lb=D.at(btn,null,ty);lb.style.right=(Wd-xs+(t.pre?6:8))+'px';stage.append(lb,D.at(h('span',{cls:ac,'data-ge':g.id},end,take),ex,ty))}}
+   else if(t.endLeft){const lb=D.at(h('span',{cls:'rg-aft rg-bef','data-ge':g.id},btn,end),null,ty);lb.style.right=(Wd-Math.min(xs-(t.pre?6:8),clear(t)))+'px';stage.append(lb)}
+   else{const lb=D.at(btn,null,ty);lb.style.right=(Wd-Math.min(xs-(t.pre?6:8),clear(t)))+'px';stage.append(lb,D.at(h('span',{cls:ac,'data-ge':g.id},end,take),ex,ty))}}
   /* the name, and what is true now that the threads do not say */
   const nm=h('div',{cls:'tm-r rg-r'+(r.p.online?'':' off')+(o.focus===r.name?' keep':''),'data-who':r.name},h('div',{cls:'l1'},h('button',{cls:'nm','data-k':'nm:'+r.name,on:()=>o.onName?.(r.name)},r.name),narrow?null:h('span',{cls:'d'},r.say.d)),!narrow&&r.say.x?h('p',{cls:'x'},cap(r.say.x)+'.'):null);
   nm.style.setProperty('--who',col);stage.append(D.at(nm,nameX,yh,{w:nameW}))}
@@ -540,7 +547,8 @@ function personParts(w,o={}){
   a.inbound_own||cd||s.polSaid?'.':','),a.inbound_own||cd||s.polSaid?'':' as for everyone.'));
  const held=a.held||0;
  if(cd)out.push(D.wcode(cd.code,s.polAsk==='accept'?`Delivered means ${w}\u2019s agents reach yours without asking you first.`:`More of what ${w}\u2019s agents send would reach your agents.`,()=>D.hide('rpol:'+w)));
- else if(s.polSaid)out.push(D.done(s.polSaid));
+ /* (what was chosen is said once: the sentence above reads "From now on they are delivered to your agents." once it is
+    done; no second line repeats it) */
  else out.push(D.say((list.length?`${C.plural(list.length,'message')} today${held?`; ${held} ${held===1?'waits':'wait'} for you since ${hm(a.held_since)}`:''}. `:held?`${held} ${held===1?'waits':'wait'} for you since ${hm(a.held_since)}. `:'None today. ')+(pol==='hold'?'A held one waits until you pass it on or refuse it.':pol==='refuse'?`A refused one never reaches your agents, and ${w}\u2019s agent is told.`:'A delivered one reaches your agents without asking you.'),'m'));
  return out}
 const placesForA=(A,w)=>{const a=A.people.find(p=>p.person===w),shared=a?a.projects:[];const ss=(A.sessions||[]).filter(s=>!s.end&&(s.projects||[]).some(p=>shared.includes(p))).sort((a,b)=>(b.live-a.live)||(b.last_at-a.last_at));
