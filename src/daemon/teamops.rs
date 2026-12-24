@@ -702,6 +702,23 @@ impl Daemon {
     /// Why there is no team to show: none joined, or, with no identity kept here, perhaps a rebuilt workspace whose
     /// state was not kept.
     fn not_in_a_team(&self) -> anyhow::Error {
+        // Taken out of a team: said first, with who and when, as the page says it.
+        let removed = self.inner.lock().unwrap().store.get(REMOVED_KEY).ok().flatten();
+        if let Some(r) = removed.and_then(|v| serde_json::from_str::<serde_json::Value>(&v).ok()) {
+            let team = r["team"].as_str().unwrap_or("the team");
+            let now = util::now_ms();
+            let at = r["when"].as_i64().or_else(|| r["at"].as_i64()).map(|t| crate::render::hhmm_past(t, now));
+            let at = at.map(|t| if t.starts_with(char::is_numeric) { format!("at {t}") } else { t });
+            let who = match (r["by"].as_str(), at) {
+                (Some(by), Some(at)) => format!(": {by} took it out {at}"),
+                (None, Some(at)) => format!(": it was taken out {at}"),
+                _ => String::new(),
+            };
+            return anyhow!(
+                "this computer is no longer in {team}{who}. `{CLI} join <invite>` joins with a new invite, `{CLI} init \
+                 <team>` starts a team"
+            );
+        }
         if self.key_kept.load(std::sync::atomic::Ordering::SeqCst) {
             anyhow!("not in a team yet: `{CLI} init <team>` or `{CLI} join <invite>`")
         } else {

@@ -36,6 +36,8 @@ mod teamops;
 mod verify;
 mod watchfull;
 mod web;
+#[cfg(unix)]
+pub(crate) use web::kept_listener;
 
 // For the message an app entry shows when the page cannot open (`crate::open`), and the Start menu shortcut.
 #[cfg(target_os = "macos")]
@@ -108,7 +110,7 @@ pub async fn run(service: bool, after: bool) -> Result<()> {
     let mut listener = ipc::Listener::bind()?;
     let daemon = Arc::new(Daemon::open()?);
     // Pages the daemon before this one handed over come back first, before anything slower.
-    daemon.web_take_over().await;
+    daemon.web_take_over(after).await;
     if daemon.cfg().debug_log {
         daemon.known_to_debug_log(daemon.team_state().as_ref());
         match crate::debuglog::start() {

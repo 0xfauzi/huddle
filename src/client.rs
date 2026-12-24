@@ -326,6 +326,31 @@ fn spawn_daemon(flag: Option<&str>) -> Result<std::process::Child> {
     spawn(&mut daemon_command("", &[], flag)?)
 }
 
+/// The daemon a restart starts (`--after`) is handed the page's listening socket (unix), so that a browser asking in
+/// between waits for it instead of being refused; any other daemon is handed none.
+fn hand_socket(cmd: &mut Command, flag: Option<&str>) {
+    #[cfg(unix)]
+    match crate::daemon::kept_listener().filter(|_| flag == Some("--after")) {
+        Some(fd) => {
+            cmd.env("HUDDLE_WEB_FD", fd.to_string());
+            // SAFETY: only fcntl, which may be called between fork and exec, on a descriptor this process holds.
+            unsafe {
+                std::os::unix::process::CommandExt::pre_exec(cmd, move || {
+                    if libc::fcntl(fd, libc::F_SETFD, 0) == -1 {
+                        return Err(std::io::Error::last_os_error());
+                    }
+                    Ok(())
+                });
+            }
+        }
+        None => {
+            cmd.env_remove("HUDDLE_WEB_FD");
+        }
+    }
+    #[cfg(not(unix))]
+    let _ = (cmd, flag);
+}
+
 /// `huddle daemon [flag]`, logging to `~/.huddle/daemon.log`, run by `wrapper` (with its own arguments) if not empty.
 fn daemon_command(wrapper: &str, args: &[&str], flag: Option<&str>) -> Result<Command> {
     paths::ensure_home()?;
@@ -336,6 +361,7 @@ fn daemon_command(wrapper: &str, args: &[&str], flag: Option<&str>) -> Result<Co
         cmd.args(args).arg(&exe);
     }
     cmd.arg("daemon").args(flag).stdin(Stdio::null()).stdout(log.try_clone()?).stderr(log);
+    hand_socket(&mut cmd, flag);
     Ok(cmd)
 }
 

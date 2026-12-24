@@ -1037,7 +1037,34 @@ def part_outstopped():
     return run("outstopped", {"alice": "mbp", "bob": "xps"}, go)
 
 
-PARTS = {"outreload": part_outreload, "outreload2": lambda: part_outreload(True), "outreload3": lambda: part_outreload("kill"), "crashwhy": part_crashwhy, "guestcrash": part_guestcrash, "morning": part_morning, "outstopped": part_outstopped,
+def part_outopen():
+    """alice takes bob out of acme while bob's Huddle is stopped and no page of his is open; then bob opens Huddle (the
+    app entry). His Huddle learns of it as it starts and starts again: the first page it opens is Huddle's, and says
+    that alice took him out, and when; the terminal says it too."""
+    def go(P):
+        team_cli(P)
+        P.cli("bob", "stop")
+        time.sleep(3)
+        out = P.in_terminal("alice", "remove", "bob")
+        print("remove:", out[-300:], flush=True)
+        time.sleep(2)
+        P.open_huddle("bob", scale=SCALE)
+        time.sleep(6)
+        observe(P, "first-page", ("bob",), 1500)
+        look(P, "bob", "first-page")
+        url = ev(P, "bob", "location.href")
+        b = body(P, "bob")
+        P.check("the first page bob opens is Huddle's own, not the browser's error", str(url).startswith("http://127.0.0.1"), url)
+        P.check("it says that alice took his computer out of acme, and when",
+                "no longer in acme" in b and re.search(r"alice took it out at \d\d:\d\d", b) is not None, b[:1200])
+        t = P.cli("bob")
+        print("huddle:", t[-400:], flush=True)
+        P.check("plain huddle in a terminal says it too", "alice took" in t and "acme" in t, t[-400:])
+        P.says_true("bob", "outopen")
+    return run("outopen", {"alice": "mbp", "bob": "xps"}, go)
+
+
+PARTS = {"outopen": part_outopen, "outreload": part_outreload, "outreload2": lambda: part_outreload(True), "outreload3": lambda: part_outreload("kill"), "crashwhy": part_crashwhy, "guestcrash": part_guestcrash, "morning": part_morning, "outstopped": part_outstopped,
          "watchagain": part_watchagain, "twogrants": part_twogrants, "drivekill": part_drivekill, "rejoin": part_rejoin, "hostback": part_hostback, "update": part_update, "join2": part_join2, "relay": part_relay, "net": part_net, "nowin": part_nowin, "fourth": part_fourth, "runout": part_runout, "removed": part_removed, "race": part_race,
          "twice": part_twice, "look": part_look, "hoststop": part_hoststop, "hostkill": part_hostkill, "guestkill": part_guestkill,
          "crash": part_crash}

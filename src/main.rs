@@ -856,9 +856,20 @@ async fn main() -> Result<()> {
         }
         // `huddle` alone: get set up if needed, else show who's around.
         None => {
-            let in_team = Link::new(None).call::<TeamInfo>(Request::Team).await.is_ok();
+            let team = Link::new(None).call::<TeamInfo>(Request::Team).await;
+            let in_team = team.is_ok();
+            // Taken out of a team: who and when, before anything else.
+            if let Err(e) = &team
+                && e.to_string().starts_with("this computer is no longer in ")
+            {
+                let said = e.to_string();
+                println!("{}{}.", said[..1].to_uppercase(), &said[1..]);
+            }
             if !in_team && wizard::interactive() {
                 return wizard::guided(wizard::onboard(None, None, None, None)).await.or_else(|e| json_error(false, e));
+            }
+            if !in_team && team.as_ref().is_err_and(|e| e.to_string().starts_with("this computer is no longer in ")) {
+                return Ok(());
             }
             if !in_team {
                 println!(
