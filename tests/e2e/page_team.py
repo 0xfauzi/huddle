@@ -1208,7 +1208,7 @@ def part_small():
                     ax and not any(h in ax for h in ("10:00", "14:00", "18:00", "22:00")), ax)
             t = W.text(who)
             W.check(f"{who}'s Team: luis is in plants-claude since 08:01, not since yesterday",
-                    re.search(r"(in it|watches) since 08:01", t), t[:800])
+                    re.search(r"(in it|watch(es)?) since 08:01", t), t[:800])
             W.check(f"{who}'s Team: what plants-claude is about is not yesterday's first prompt",
                     "Read water.py" not in t, t[:800])
             W.shot(who, "team")
@@ -1216,7 +1216,8 @@ def part_small():
             W.click(who, "This computer")
             W.click(who, "The record of approvals")
             W.see(who, "rule made wait")
-            rec = W.do(who, "eval", js=RECORD_JS) or []
+            # (the heading shows before the list has been read)
+            rec = until(lambda: W.do(who, "eval", js=RECORD_JS) or None, 20) or []
             W.check(f"{who}'s record of approvals says the refused command whole",
                     any(info["cmd"] in r and ("Refused by luis" in r or "Refused by you" in r) for r in rec), rec)
             W.shot(who, "record")

@@ -180,7 +180,7 @@ def part_waits():
         P.see("alice", "and one more", ms=30000)
         P.do("alice", "size", width=720, height=900)
         P.click("alice", "Project")
-        js(P, "alice", "document.querySelector('#who button.mw9p[title="Write to bob"]').click();1")
+        js(P, "alice", "document.querySelector('#who button.mw9p[title=\"Write to bob\"]').click();1")
         if not until(lambda: js(P, "alice", "!!document.querySelector('#wmsg')?.offsetParent"), 10):
             raise Step("alice: Write to bob opened no write panel")
         time.sleep(1)
@@ -392,7 +392,7 @@ def part_waits():
         P.cli("carol", "stop")
         P.see("carol", "Huddle on this computer stopped", ms=30000)
         P.click("bob", "Project")
-        js(P, "bob", "document.querySelector('#who button.mw9p[title="Write to carol"]').click();1")
+        js(P, "bob", "document.querySelector('#who button.mw9p[title=\"Write to carol\"]').click();1")
         P.fill("bob", "What you write", "The parser test passes here.")
         P.click("bob", "Send to carol")
         P.see("bob", "Waits on your computer since", ms=30000)
