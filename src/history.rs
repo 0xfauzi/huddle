@@ -451,10 +451,8 @@ impl History {
 
     /// Why the turn was stopped (the first reason counts: a later change of hands is not why it stopped).
     pub fn turn_stopped(&self, turn: i64, why: &str) -> Result<()> {
-        self.db.execute(
-            "UPDATE turns SET stopped = ?2 WHERE id = ?1 AND stopped IS NULL",
-            params![turn, cut(why, 300)],
-        )?;
+        self.db
+            .execute("UPDATE turns SET stopped = ?2 WHERE id = ?1 AND stopped IS NULL", params![turn, cut(why, 300)])?;
         Ok(())
     }
 

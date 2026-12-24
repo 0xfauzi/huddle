@@ -1972,7 +1972,11 @@ impl Daemon {
         self.live_info(&run, &mut st);
         // The turn it stopped, named: its row says why it stopped in these words, and both records keep them, so that
         // a later change of hands, or a restart, never puts another reason on it.
-        self.live_emit(&run, &mut st, Event::Notice { kind: "driver".into(), text: because, turn: stopped, files: Vec::new() });
+        self.live_emit(
+            &run,
+            &mut st,
+            Event::Notice { kind: "driver".into(), text: because, turn: stopped, files: Vec::new() },
+        );
     }
 
     /// A guest of the live session `id` is gone, and not by pressing Leave: why, on the host's page (`guest`).

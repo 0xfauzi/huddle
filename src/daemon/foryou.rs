@@ -584,7 +584,9 @@ impl Daemon {
                 let (title, body) = if before {
                     (
                         format!("You were in {name}"),
-                        format!("It still runs on {who}'s computer, and {who} still lets you in: join it again from Huddle's page."),
+                        format!(
+                            "It still runs on {who}'s computer, and {who} still lets you in: join it again from Huddle's page."
+                        ),
                     )
                 } else if drive {
                     (
