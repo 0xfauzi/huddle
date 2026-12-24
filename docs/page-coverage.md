@@ -330,7 +330,7 @@ A row whose check fails in the tour fails the part.
 | Invite: four words for a friend, with hours | Team: Invite someone, Make four words | `invite = Make four words` |
 | Invite: words for another computer of yours (window, then words, hours) | Team: Invite someone, Another computer of yours | `invite = Make the words` |
 | Team: people, machines, online, how reached, offline since, keys compared or not | Team; a teammate, Computers | `person = Online, directly. Words compared.` |
-| Team: remove a person or machine (are you sure, then Huddle's window); leave (are you sure); back to Start | Team: a teammate; This computer: Leave acme | `person = Take bob out of acme` |
+| Team: remove a person or machine (are you sure, then Huddle's window); leave (are you sure); back to Start; the computer taken out told so on its own page, whichever screen it shows | Team: a teammate; This computer: Leave acme; Start: This computer is no longer in acme | `person = Take bob out of acme`; story:team; e2e:page_back_live removed |
 | Keys: the 12 words, both people's machines, window code, compared, changed since, forget | Team: Compare words; a teammate | story:team |
 | Projects: list; empty | The day: one project at a time; New project | `day = New project` |
 | Projects: create, with repositories seen here, typed, or every session | New project | `newproj = Make a project.` |
