@@ -1621,7 +1621,15 @@ impl Daemon {
             "/api/join" => {
                 let Some(b) = parse::<JoinBody>(body) else { return refuse(StatusCode::BAD_REQUEST) };
                 match self.join_session(conn, &b.host, &b.session).await {
-                    Ok(v) => reply_json(json!({ "joined": v })),
+                    Ok(v) => {
+                        // Joined from what the host wrote about it: that is seen (write.rs, `seen_from`).
+                        if v.joined {
+                            self.seen_from(&v.host, now_ms(), |s| {
+                                s.place.as_ref().is_some_and(|p| p.session == v.session)
+                            });
+                        }
+                        reply_json(json!({ "joined": v }))
+                    }
                     Err(e) => said_no(e),
                 }
             }

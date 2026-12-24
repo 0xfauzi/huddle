@@ -1419,3 +1419,7 @@ textarea.f9{resize:none;overflow:hidden;min-height:0;display:block;white-space:p
 
 /* back lane, closing round: what a question that went with a stopped Huddle asked breaks a long name anywhere rather than run past the page */
 #next .lost9 code{overflow-wrap:anywhere}
+/* (waits lane, true round) a link in running words takes the keyboard as a thick underline, never a box over the lines above and
+   below it; a receipt's first words stand clear of the line that comes in over them */
+:is(p,small,span,q,li)>.lnk:focus-visible{outline:none;color:var(--ink);text-decoration-line:underline;text-decoration-color:var(--ink);text-decoration-thickness:3px;text-underline-offset:4px}
+:is(#side,#side9,#p9) .mw9k>.mw9sum:first-child{padding-top:12px}
