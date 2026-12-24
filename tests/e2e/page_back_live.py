@@ -329,6 +329,14 @@ def part_removed():
         b = body(P, "bob")
         P.check("bob's page says his computer is out of acme and keeps what he wrote",
                 "no longer in acme" in b and "Unsent words of bob" in b, b[:1500])
+        tab(P, "alice", "Project")
+        time.sleep(3)
+        observe(P, "removed-project", ("alice",), 2500)
+        look(P, "alice", "removed-project")
+        a = body(P, "alice")
+        P.check("alice's Project day no longer counts bob among the people who may join (he is out of acme)",
+                "bob away" not in a and "so that bob can join" not in a and "bob may watch" not in a
+                and "bob can drive" not in a, a[:2500])
         P.says_true("alice", "removed")
         P.says_true("bob", "removed")
     return run("removed", {"alice": "mbp", "bob": "xps"}, go)
