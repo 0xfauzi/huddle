@@ -279,6 +279,7 @@ impl Daemon {
                  runs Huddle's sidecar): forward mode only (pass without --direct)."
             );
         }
+        let gate_who = self.gate_approvers(repo.as_deref());
         let sref = SessionRef { session: id.clone(), repo };
         let use_ = match self.may_use(&person, &machine, Right::Drive, &sref, util::now_ms()) {
             Some(g) => GrantUse::Live { ends: self.grant_end(&g).unwrap_or(0), id: g },
@@ -287,12 +288,35 @@ impl Daemon {
         let mut body = match route.filter(|_| direct) {
             Some(Route::Live) => {
                 let a = crate::agent::display_name(&agent);
+                // Who answers: the host, and, where a project rule holds commands, the approvers it names (so the
+                // window never says "you only" where a teammate answers them).
+                let asks = match gate_who {
+                    None => format!("{a}'s permission requests come to you only; {person} cannot answer them."),
+                    Some(v) if v.is_empty() => format!(
+                        "{a}'s permission requests come to you; the commands your project's rule holds wait for a \
+                         teammate who may approve them."
+                    ),
+                    Some(v) => {
+                        let names = match v.split_last() {
+                            Some((last, rest)) if !rest.is_empty() => format!("{} or {last}", rest.join(", ")),
+                            _ => v.join(""),
+                        };
+                        let them = if v.contains(&person) {
+                            format!(" ({person} is one of them, so {person} may answer those)")
+                        } else {
+                            String::new()
+                        };
+                        format!(
+                            "{a}'s permission requests come to you; the commands your project's rule holds wait for \
+                             {names}{them}."
+                        )
+                    }
+                };
                 format!(
                     "{person}'s prompts will go into the live session of {label} as soon as {a} is idle, without you. \
                      You see every prompt and everything {a} does as it happens, and can stop a turn or take the right \
-                     back at any time. {a}'s permission requests come to you only; {person} cannot answer them. \
-                     {person}'s turns use your plan and your permission settings: calls your settings allow run \
-                     without asking."
+                     back at any time. {asks} {person}'s turns use your plan and your permission settings: calls your \
+                     settings allow run without asking."
                 )
             }
             Some(Route::ClaudeInbox) => format!(

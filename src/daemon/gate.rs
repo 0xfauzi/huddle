@@ -322,6 +322,30 @@ impl Daemon {
         team.projects().into_iter().any(|p| !p.archived && p.has(&me) && p.lists(repo) && policies.contains_key(&p.id))
     }
 
+    /// The approvers named by the gate policies of this machine's projects that list `repo` (none named: whoever holds
+    /// a live approve grant), or None when no policy covers `repo`. Windows that say who answers a session's requests
+    /// use it, so they do not say "you only" where a project rule sends commands to a teammate.
+    pub(super) fn gate_approvers(&self, repo: Option<&str>) -> Option<Vec<String>> {
+        let team = self.team_state()?;
+        let me = self.key.public();
+        let policies = self.gate.lock().unwrap().policies.clone();
+        let mut out: Option<Vec<String>> = None;
+        for p in team.projects() {
+            if p.archived || !p.has(&me) || !p.lists(repo) {
+                continue;
+            }
+            if let Some((pol, _)) = policies.get(&p.id) {
+                let v = out.get_or_insert_with(Vec::new);
+                for a in &pol.approvers {
+                    if !v.contains(a) {
+                        v.push(a.clone());
+                    }
+                }
+            }
+        }
+        out
+    }
+
     /// The repositories a call is judged in, each with the call's facts as seen from there: the working folder's (as
     /// git names it now), the session's as it was registered, every one this session's calls were seen in before,
     /// and the repository of each file the call names and each folder a shell command names (`git -C`, `cd`). So a
