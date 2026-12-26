@@ -1496,6 +1496,11 @@ async fn cli(cmd: Cmd) -> Result<()> {
                 println!("{}", serde_json::to_string_pretty(&digest)?);
             } else {
                 print!("{}", render::digest(&digest));
+                if !digest.people.is_empty() {
+                    println!(
+                        "File counts use reported edit and write events. Shell changes visible in local snapshots may be missing."
+                    );
+                }
             }
         }
         Cmd::Stop => {
