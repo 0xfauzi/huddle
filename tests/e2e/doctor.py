@@ -15,6 +15,7 @@ BIN = os.path.join(ROOT, "target", "debug", "huddle")
 D = tempfile.mkdtemp(prefix="huddle-doctor-")
 PEOPLE = {"alex": "laptop", "bob": "xps"}
 H = {who: os.path.join(D, who, "huddle") for who in PEOPLE}
+H["alex"] = os.path.join(D, "alex", "Alex's state")
 HOME = {who: os.path.join(D, who, "home") for who in PEOPLE}
 FAKE_BIN = os.path.join(D, "bin")
 WINDOW_OPENED = os.path.join(D, "window-opened")
@@ -219,6 +220,39 @@ try:
           l is not None and "the proxy refused: HTTP/1.1 403 Forbidden" in l and "from https_proxy" in l, out)
     check("and the line after says to have the proxy allow it", "ask whoever runs it to allow relay.invalid:443" in out,
           out)
+
+    # Codex launches the installed commands in a fresh shell, outside the setup environment.
+    profile = os.path.join(D, "codex")
+    os.mkdir(profile)
+    hooks = os.path.join(profile, "hooks.json")
+    other = {"hooks": [{"type": "command", "command": "echo unrelated"}]}
+    with open(hooks, "w") as f:
+        json.dump({"hooks": {"Stop": [other]}}, f)
+    cli("alex", "setup", "--no-service", CODEX_HOME=profile)
+    settings_paths = [hooks, os.path.join(profile, "config.toml")]
+    installed = [open(path).read() for path in settings_paths]
+    cli("alex", "setup", "--no-service", CODEX_HOME=profile)
+    check("repeating Codex setup leaves both files unchanged", installed == [open(p).read() for p in settings_paths])
+    groups = json.loads(installed[0])["hooks"]
+    fresh = env("alex", CODEX_HOME=profile)
+    del fresh["HUDDLE_HOME"]
+    for event in ("SessionStart", "UserPromptSubmit", "PostToolUse", "Stop", "SessionEnd"):
+        cmd, = [h["command"] for g in groups[event] for h in g["hooks"] if g != other]
+        payload = dict(session_id="codex-fresh", cwd=work, hook_event_name=event, prompt="hello",
+                       tool_name="shell", tool_input={"command": "true"})
+        subprocess.run(["/bin/sh", "-c", cmd], input=json.dumps(payload), env=fresh, cwd=work,
+                       capture_output=True, text=True, timeout=20, check=True)
+    out = cli("alex", "doctor", CODEX_HOME=profile)
+    check("doctor recognizes the installed Codex configuration",
+          line(out, "ok", "Codex: hooks and MCP entry: installed and current") is not None, out)
+    check("Codex hooks reach the configured daemon from a fresh shell",
+          line(out, "ok", "Codex: last hook:") is not None, out)
+    default_home = os.path.join(HOME["alex"], ".huddle")
+    if os.path.exists(default_home):
+        cli("alex", "stop", HUDDLE_HOME=default_home)
+    check("no hook used the default home", not os.path.exists(default_home))
+    cli("alex", "setup", "--remove", "--no-service", CODEX_HOME=profile)
+    check("removing Codex hooks preserves unrelated commands", json.load(open(hooks))["hooks"] == {"Stop": [other]})
 
     # ---- The daemon stopped.
     cli("alex", "stop")

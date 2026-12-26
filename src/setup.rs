@@ -783,6 +783,7 @@ fn codex(exe: &Path, remove: bool, dry: bool) -> Result<Option<Report>> {
     }
     let mut r = Report { agent: "Codex", ..Default::default() };
 
+    let home = crate::paths::env_var("HOME").ok();
     let cfg_path = dir.join("config.toml");
     let text = std::fs::read_to_string(&cfg_path).unwrap_or_default();
     let mut doc: toml_edit::DocumentMut = text.parse().with_context(|| format!("parsing {}", cfg_path.display()))?;
@@ -810,8 +811,8 @@ fn codex(exe: &Path, remove: bool, dry: bool) -> Result<Option<Report>> {
         t["args"] = toml_edit::value(toml_edit::Array::from_iter(["mcp"]));
         let mut env = toml_edit::InlineTable::new();
         env.insert("HUDDLE_AGENT", "codex".into());
-        if let Ok(h) = crate::paths::env_var("HOME") {
-            env.insert("HUDDLE_HOME", h.into());
+        if let Some(h) = &home {
+            env.insert("HUDDLE_HOME", h.as_str().into());
         }
         t["env"] = toml_edit::value(env);
         // Room for check_inbox(wait_secs) long-polls.
@@ -824,7 +825,14 @@ fn codex(exe: &Path, remove: bool, dry: bool) -> Result<Option<Report>> {
     let hooks_path = dir.join("hooks.json");
     let mut v = read_json(&hooks_path)?;
     let group = |event: &str, matcher: bool, timeout: u64| {
-        let mut g = json!({ "hooks": [{ "type": "command", "command": shell_cmd(exe, &format!("hook codex {event}")), "timeout": timeout }] });
+        // Codex launches hooks independently of MCP and may not inherit setup's environment.
+        let command = shell_cmd(exe, &format!("hook codex {event}"));
+        let command = match &home {
+            None => command,
+            Some(h) if cfg!(windows) => format!("$env:HUDDLE_HOME = '{}'; {command}", h.replace('\'', "''")),
+            Some(h) => format!("HUDDLE_HOME='{}' {command}", h.replace('\'', "'\\''")),
+        };
+        let mut g = json!({ "hooks": [{ "type": "command", "command": command, "timeout": timeout }] });
         if matcher {
             g["matcher"] = json!("*");
         }
