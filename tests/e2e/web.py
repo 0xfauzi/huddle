@@ -558,6 +558,8 @@ try:
     check("markup in a prompt and a reply is shown as text and runs nothing",
           B.wait("alice", has_text("rename two to three <img"), 15)
           and B.js("alice", SAFE), B.js("alice", "document.body.innerText.slice(0,900)"))
+    check("history without current presence shows the last observation",
+          B.js("alice", r"/Unknown · last seen \d\d:\d\d/.test(document.body.innerText)"))
     shot(B, "alice", "host-project-light-1440")
     B("size", "alice", width=1440, height=900, dark=True)
     shot(B, "alice", "host-project-dark-1440")
@@ -582,6 +584,9 @@ try:
     check("once confirmed, the session is live on the page",
           B.wait("alice", "[...document.querySelectorAll('.sess.live')].length>0", 30),
           B.js("alice", "document.body.innerText.slice(0,900)"))
+    check("a hosted session is idle before the first turn",
+          B.wait("alice", "document.querySelector('.sess.live .lb')?.innerText.includes('Idle · Hosted')", 5))
+    shot(B, "alice", "host-idle")
     B.ok("click", "alice", sel=f"{sel} .nm9")
     check("opening it shows the session, and alice can write", B.wait("alice", "!!document.querySelector('#msg')"),
           B.js("alice", "document.body.innerText.slice(0,900)"))
@@ -610,6 +615,9 @@ try:
     for bad in ["/clear", "!rm -rf .", "read @secrets.txt please"]:
         B.ok("type", "bob", sel="#msg", text=bad)
         B.ok("click", "bob", sel="#send")
+        if bad == "/clear":
+            B("size", "bob", width=1250, height=900, dark=False)
+            time.sleep(0.4)
         check(f"bob's {bad.split()[0]} is refused beside the box", B.wait("bob", "!!document.querySelector('#no-send')", 5),
               B.js("bob", "document.body.innerText.slice(0,600)"))
     B.ok("type", "bob", sel="#msg", text=f"RUN: echo '{XSS}' > src/out.txt")
@@ -840,8 +848,9 @@ finally:
         B.close()
     for who in PEOPLE:
         cli(who, "stop")
-    ok = all(results) and results
+    ok = sys.exc_info()[0] is None and bool(results) and all(results)
     print(f"{sum(results)}/{len(results)} checks passed in {time.time() - T0:.0f} s")
     if ok and os.environ.get("HUDDLE_E2E_KEEP") != "1":
         shutil.rmtree(D, ignore_errors=True)
-    sys.exit(0 if ok else 1)
+    if sys.exc_info()[0] is None:
+        sys.exit(0 if ok else 1)

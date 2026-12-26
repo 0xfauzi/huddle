@@ -616,6 +616,7 @@ impl Daemon {
                     None
                 },
                 last_at: last.map(|e| e.ev.at).or(row.map(|r| r.last_at)).unwrap_or(start),
+                presence: None,
                 online: online.get(&origin).copied().unwrap_or(false) || origin == me,
                 live,
                 line: status.map(|s| h::Line { kind: "status".into(), text: s }),
@@ -626,10 +627,19 @@ impl Daemon {
                 messages: 0,
                 strand: None,
             };
-            if let Some(repo) = &sv.repo
-                && let Some(t) = &team
-            {
-                sv.projects = t.projects().iter().filter(|p| p.repos.contains(repo)).map(|p| p.name.clone()).collect();
+            if let Some(t) = &team {
+                let source = origin.parse().ok().or_else(|| (origin.is_empty() && sv.mine).then(|| self.key.public()));
+                sv.projects = t
+                    .projects()
+                    .iter()
+                    .filter(|p| {
+                        !p.archived
+                            && p.has(&self.key.public())
+                            && source.is_some_and(|id| p.has(&id))
+                            && p.lists(sv.repo.as_deref())
+                    })
+                    .map(|p| p.name.clone())
+                    .collect();
             }
             // Only for a session this person is in: its turns, drivers and latest prompt.
             if role.is_some() {

@@ -15,8 +15,17 @@ const { chromium } = require('playwright');
 const readline = require('readline');
 
 (async () => {
-  const browser = await chromium.launch();
+  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
   const pages = {};
+  const evidence = process.env.HUDDLE_WEB_SHOTS;
+  let trace = 0;
+  async function close(name) {
+    const rec = pages[name];
+    if (!rec) return;
+    if (rec.trace) await rec.ctx.tracing.stop({ path: rec.trace });
+    await rec.ctx.close();
+    delete pages[name];
+  }
   const out = (o) => process.stdout.write(JSON.stringify(o) + '\n');
   const rl = readline.createInterface({ input: process.stdin });
   const get = (n) => { const p = pages[n]; if (!p) throw new Error('no page ' + n); return p; };
@@ -32,12 +41,12 @@ const readline = require('readline');
       }
     });
   });
-  rl.on('close', async () => { await queue; await browser.close(); process.exit(0); });
+  rl.on('close', async () => { await queue; for (const name of Object.keys(pages)) await close(name); await browser.close(); process.exit(0); });
 
   async function run(m) {
     switch (m.cmd) {
       case 'open': {
-        if (pages[m.page]) await pages[m.page].ctx.close();
+        await close(m.page);
         const ctx = await browser.newContext({ viewport: { width: m.width || 1440, height: m.height || 900 },
           deviceScaleFactor: m.scale || 2, colorScheme: m.dark ? 'dark' : 'light',
           reducedMotion: m.still ? 'reduce' : 'no-preference' });
@@ -58,9 +67,17 @@ const readline = require('readline');
         page.on('dialog', (d) => { rec.log.push('dialog: ' + d.message()); d.accept(); });
         page.on('request', (r) => rec.requests.push({ url: r.url(), method: r.method(), headers: r.headers() }));
         pages[m.page] = rec;
-        await page.goto('file://' + m.file);
+        // Some managed browsers block file navigation. Submit the same single-use launch form.
+        if (process.env.HUDDLE_E2E_INLINE_LAUNCH === '1') {
+          await page.setContent(require('node:fs').readFileSync(m.file, 'utf8'), { waitUntil: 'commit' });
+        } else await page.goto('file://' + m.file);
         await page.waitForURL(/^http:\/\/127\.0\.0\.1:\d+\/claim$/, { timeout: 15000 });
         await page.waitForLoadState('domcontentloaded');
+        if (evidence) {
+          require('node:fs').mkdirSync(evidence, { recursive: true });
+          await ctx.tracing.start({ screenshots: true, snapshots: true });
+          rec.trace = require('node:path').join(evidence, m.page + '-' + (++trace) + '.zip');
+        }
         return page.url();
       }
       case 'eval': return await get(m.page).page.evaluate(m.js);
@@ -126,7 +143,7 @@ const readline = require('readline');
           await new Promise((r) => setTimeout(r, ms)); o.disconnect(); return n ? { n, what } : 0;
         }, m.ms || 3000);
       }
-      case 'close': { const r = pages[m.page]; if (r) { await r.ctx.close(); delete pages[m.page]; } return true; }
+      case 'close': await close(m.page); return true;
       default: throw new Error('unknown command ' + m.cmd);
     }
   }
