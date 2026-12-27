@@ -1342,6 +1342,7 @@ ul.hl9 li .k{grid-column:3;grid-row:1}
 /* (nothing-untrue) a phone: the words of a live session that ended, or was left, stand over its turns */
 #map.tiny #next.top9{grid-area:auto!important;position:absolute;top:0;left:16px;right:16px;z-index:2;padding:6px 0 18px;background:var(--bg)}
 /* a phone or a tablet has no Ctrl Enter: the keys are named only where there may be some */
+/* where the box's column is narrow, the button keeps its place at the right and the key's name goes (its title says it) */@media (max-width:899px){#next .act .key:not(.kw9){display:none}#next .act .key:not(.kw9)+.k{margin-left:auto}}
 @media (max-width:599px),(hover:none) and (pointer:coarse){#next .act .key:not(.kw9),.mw9key{display:none}#next .act>.k:only-child,#next .act .key:not(.kw9)+.k{margin-left:auto}}
 /* (being told) a heading the page moves the keyboard to, without it: no ring of the browser's own (a press on a
    notification opens the page on the button of what waits, which has the page's own ring) */
@@ -1857,8 +1858,15 @@ section.fold9 svg path.tm-hair{stroke-linecap:round}
 #todo .q.pq9 .lk9{margin-top:8px}#todo .q.pq9 .lk9 .lnk{font-size:14px}
 #todo .pn9{margin-left:22px;display:grid;gap:4px}#todo .pn9 .lnk{font-size:14px}
 #todo>.say9{margin-left:22px}
-#ends .end .fo9w{color:var(--mid);white-space:nowrap}
-#ends .end .fo9w.fo9:not(.on) .lnk{margin-left:12px;font-size:14px;opacity:0;transition:opacity .15s}
-#ends .end:hover .fo9w .lnk,#ends .end .fo9w .lnk:focus-visible{opacity:1}
-#ends .end .fo9w.on .lnk{font-size:inherit}
-@media (prefers-reduced-motion:reduce){#ends .end .fo9w .lnk{transition:none}}
+#ends .end .vw9{color:var(--mid);white-space:nowrap}
+/* what a person can press at a strand's end stands at the column's edge, whatever stands beside the name (drawings 2, 5 and 8b) */
+#ends .end>.lnk{margin-left:auto;flex:none}#ends .end>.k{order:2}#ends .end:has(>.k) .vw9{order:1}#map.x9m.tiny .end>.lnk{margin-left:0}
+#ends .end .vw9.fo9:not(.on) .lnk{margin-left:12px;font-size:14px;opacity:0;transition:opacity .15s}
+#ends .end:hover .vw9 .lnk,#ends .end .vw9 .lnk:focus-visible{opacity:1}
+#ends .end .vw9.on .lnk{font-size:inherit}
+@media (prefers-reduced-motion:reduce){#ends .end .vw9 .lnk{transition:none}}
+
+/* ---- suggest: a suggestion and what becomes of it (suggest.js; prototype of working together, moment 4) ---- */
+.q .sg9l{gap:12px;margin-top:9px}.q .sg9l .lnk{font-size:14px}
+.sg9i{display:block;width:100%;border:0;border-bottom:1.5px solid var(--ink);background:none;color:var(--ink);font:400 15px/22px Host,system-ui,sans-serif;padding:4px 0 6px;margin:6px 0 11px;border-radius:0;outline:0}
+.sg9i::placeholder{color:var(--mid)}.sg9i:focus-visible{box-shadow:0 1px 0 var(--ink)}

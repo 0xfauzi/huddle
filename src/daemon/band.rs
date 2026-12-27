@@ -684,7 +684,7 @@ impl Daemon {
                 Err(e) => no(format!("{e:#}")),
             },
             "take" => match self.band_end(code, "taken", &format!("{} took it into their prompt", self.person)) {
-                Ok(()) => {
+                Ok(_) => {
                     json!({ "ok": true, "words": format!("{who}'s words are in your prompt: change them, send them."), "fill": text })
                 }
                 Err(e) => no(format!("{e:#}")),
@@ -696,7 +696,7 @@ impl Daemon {
             _ => {
                 let words = crate::together::plain(words, 500);
                 match self.band_end(code, "answered", &format!("{} answered: {words}", self.person)) {
-                    Ok(()) => said(format!("Answered {who}. Nothing reached Claude.")),
+                    Ok(_) => said(format!("Answered {who}. Nothing reached Claude.")),
                     Err(e) => no(format!("{e:#}")),
                 }
             }
@@ -706,28 +706,32 @@ impl Daemon {
     /// Takes the waiting suggestion `code` out of the queue and tells its author: `state` `taken` or `answered`, with
     /// `note` saying it in words. A guest's Huddle shows a state it does not know with its note ("your suggestion ...
     /// was taken: bob took it into their prompt"), so an older one says it too.
-    fn band_end(&self, code: &str, state: &str, note: &str) -> anyhow::Result<()> {
-        let p = {
+    pub(super) fn band_end(&self, code: &str, state: &str, note: &str) -> anyhow::Result<super::joined::Pending> {
+        let (session, p) = {
             let mut st = self.joined.lock().unwrap();
             let found = st.hosted.values_mut().find_map(|h| {
-                let i = h.waiting.iter().position(|p| p.code == code)?;
+                let i = h.waiting.iter().position(|p| super::confirm::code_matches(code, &p.code))?;
                 Some((h.session.clone(), h.waiting.remove(i)?))
             });
             let Some((session, p)) = found else { anyhow::bail!("That suggestion waits no more.") };
-            let b = &p.signed.body;
-            let mut r = super::joined::row("receipt", &session, format!("{} ({})", note, b.guest));
-            (r.person, r.code, r.state) = (Some(b.guest.clone()), Some(p.code.clone()), Some(state.into()));
-            st.push(r);
-            p
+            (session, p)
         };
+        self.suggestion_say(&session, &p, state, note);
         self.joined_changed.notify_waiters();
+        Ok(p)
+    }
+
+    /// Says what became of the suggestion `p`, which waits no more: in this computer's rows, and to its author.
+    pub(super) fn suggestion_say(&self, session: &str, p: &super::joined::Pending, state: &str, note: &str) {
         let b = &p.signed.body;
+        let mut r = super::joined::row("receipt", session, format!("{} ({})", note, b.guest));
+        (r.person, r.code, r.state) = (Some(b.guest.clone()), Some(p.code.clone()), Some(state.into()));
+        self.joined.lock().unwrap().push(r);
         self.send_joined(
             &p.signed.by,
             None,
             crate::net::Wire::GuestReceipt { id: b.id.clone(), state: state.into(), note: note.to_string() },
         );
-        Ok(())
     }
 }
 
@@ -742,7 +746,14 @@ fn suggestion_ending(r: &crate::proto::JoinRow, host: &str) -> String {
             let w = r.note.rsplit_once(" answered: ").map(|x| x.1.trim()).unwrap_or_default();
             format!("{host} answered your suggestion: {w}")
         }
-        ("receipt", Some("ignored")) => format!("{host} set your suggestion aside. Nothing of it reached Claude."),
+        ("receipt", Some("changed")) => {
+            let w = r.note.split_once(" changed: ").map(|x| x.1.trim()).unwrap_or_default();
+            format!("{host} sent your suggestion, changed: {w}")
+        }
+        ("receipt", Some("ignored")) => match r.note.split_once(" aside: ") {
+            Some((_, why)) => format!("{host} set your suggestion aside: {}", why.trim()),
+            None => format!("{host} set your suggestion aside. Nothing of it reached Claude."),
+        },
         ("receipt", Some("dropped" | "refused" | "failed")) => {
             let why = r.note.split_once(": ").map_or(r.note.as_str(), |x| x.1);
             format!("Your suggestion was not sent: {why}")

@@ -1726,7 +1726,9 @@ impl Daemon {
                 format!("your {} {} went into the session", role.noun(), short(&id))
             }
             "released" => format!("{host} forwarded your {} {} into the session", role.noun(), short(&id)),
+            "ignored" if note.contains(" aside: ") => format!("your {} {}: {note}", role.noun(), short(&id)),
             "ignored" => format!("{host} dropped your {} {}", role.noun(), short(&id)),
+            "taken" | "answered" | "changed" => format!("your {} {}: {note}", role.noun(), short(&id)),
             other => format!("your {} {} was {other}: {note}", role.noun(), short(&id)),
         };
         let mut r = row("receipt", &session, said);

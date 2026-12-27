@@ -89,6 +89,7 @@ CREATE TABLE IF NOT EXISTS turns (
     more_files INTEGER NOT NULL DEFAULT 0,
     more_tools INTEGER NOT NULL DEFAULT 0,
     stopped TEXT,
+    changed INTEGER NOT NULL DEFAULT 0,
     UNIQUE (session, started_at, source)
 );
 CREATE INDEX IF NOT EXISTS turns_session ON turns (session, started_at);
@@ -166,6 +167,9 @@ pub struct Turn {
     pub source: String,
     pub by: Option<String>,
     pub suggested_by: Option<String>,
+    /// The host changed the suggestion before sending it: the words are the host's.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub changed: bool,
     pub started_at: i64,
     pub ended_at: Option<i64>,
     /// `done`, `interrupted`, `failed`, or None while it runs (or when its end was not seen).
@@ -288,11 +292,12 @@ fn turn_row(r: &rusqlite::Row) -> rusqlite::Result<Turn> {
         more_files: r.get(13)?,
         more_tools: r.get(14)?,
         stopped: r.get(15)?,
+        changed: r.get(16)?,
     })
 }
 
 const TURN_COLS: &str = "id, session, source, by, suggested_by, started_at, ended_at, how, prompt, reply, lines, \
-                         snap_ms, hidden_files, more_files, more_tools, stopped";
+                         snap_ms, hidden_files, more_files, more_tools, stopped, changed";
 
 impl History {
     /// The database at `path`, made 0600 in a 0700 folder.
@@ -346,6 +351,14 @@ impl History {
             })? > 0;
         if !has_stopped {
             db.execute_batch("ALTER TABLE turns ADD COLUMN stopped TEXT;")?;
+        }
+        // And before a turn kept that its suggestion was changed.
+        let has_changed: bool =
+            db.query_row("SELECT count(*) FROM pragma_table_info('turns') WHERE name = 'changed'", [], |r| {
+                r.get::<_, i64>(0)
+            })? > 0;
+        if !has_changed {
+            db.execute_batch("ALTER TABLE turns ADD COLUMN changed INTEGER NOT NULL DEFAULT 0;")?;
         }
         // Deleted rows are overwritten, not just let go.
         db.execute_batch("PRAGMA secure_delete = ON;")?;
@@ -410,6 +423,12 @@ impl History {
         )?;
         let rows = st.query_map(params![since, until], session_row)?.collect::<rusqlite::Result<_>>()?;
         Ok(rows)
+    }
+
+    /// The turn's words are the host's, made from a suggestion they changed.
+    pub fn turn_changed(&self, id: i64) -> Result<()> {
+        self.db.execute("UPDATE turns SET changed = 1 WHERE id = ?1", params![id])?;
+        Ok(())
     }
 
     /// A turn begins (once: the same session, time and source is the same turn, so a replayed event adds nothing).
@@ -772,6 +791,9 @@ impl History {
         let prompt = (!t.prompt.is_empty()).then_some(t.prompt.as_str());
         let id =
             self.turn_start(session, &t.source, t.by.as_deref(), t.suggested_by.as_deref(), t.at, prompt, lines)?;
+        if t.changed {
+            self.turn_changed(id)?;
+        }
         if !t.reply.is_empty() {
             self.set_reply(id, &t.reply)?;
         }
@@ -1206,6 +1228,8 @@ pub struct TurnBrief {
     pub source: String,
     pub by: Option<String>,
     pub suggested_by: Option<String>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub changed: bool,
     pub at: i64,
     pub end: Option<i64>,
     pub how: Option<String>,

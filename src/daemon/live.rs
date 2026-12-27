@@ -118,6 +118,15 @@ struct Queued {
     /// What the views show.
     shown: String,
     suggested_by: Option<String>,
+    /// The host changed the suggestion before sending it.
+    changed: bool,
+}
+
+/// A suggestion the host took into their own prompt and has not sent yet.
+pub(super) struct Taken {
+    pub(super) code: String,
+    pub(super) text: String,
+    pub(super) from: super::joined::Pending,
 }
 
 /// A permission request waiting for the host.
@@ -145,7 +154,7 @@ struct View {
 
 /// The host's side of one live session.
 pub(super) struct Run {
-    session: String,
+    pub(super) session: String,
     key: String,
     label: String,
     folder: String,
@@ -171,7 +180,7 @@ impl Run {
     }
 
     /// The agent's name in a sentence.
-    fn agent_name(&self) -> &'static str {
+    pub(super) fn agent_name(&self) -> &'static str {
         if self.codex() { "Codex" } else { "Claude Code" }
     }
 
@@ -209,6 +218,8 @@ pub(super) struct RunState {
     turns: u64,
     running: Option<Turn>,
     queue: VecDeque<Queued>,
+    /// Suggestions taken into the host's prompt (`daemon::suggest`).
+    pub(super) taken: VecDeque<Taken>,
     pending: BTreeMap<String, Asked>,
     /// A guest drove since the host's last own prompt: a turn the agent starts by itself is stopped.
     guest_drove: bool,
@@ -347,7 +358,7 @@ impl EarlierHeld {
 #[derive(Default)]
 struct GuestLive {
     origin: Option<EndpointId>,
-    session: String,
+    pub(super) session: String,
     info: Option<Info>,
     items: VecDeque<Item>,
     bytes: usize,
@@ -1520,6 +1531,7 @@ impl Daemon {
                         source: "self".into(),
                         by: by.map(|b| b.0),
                         suggested_by: None,
+                        changed: false,
                         at,
                         text: String::new(),
                     },
@@ -1689,6 +1701,7 @@ impl Daemon {
                             source: "terminal".into(),
                             by: Some(self.person.clone()),
                             suggested_by: None,
+                            changed: false,
                             at,
                             text: cap(&text, MAX_HOST_FIELD),
                         };
@@ -1952,7 +1965,14 @@ impl Daemon {
                 }
                 Next::Host(q) => {
                     let mut st = run.st.lock().unwrap();
-                    if !self.live_write(&run, &mut st, &q.text, Source::Host, q.shown.clone(), q.suggested_by.clone()) {
+                    if !self.live_write(
+                        &run,
+                        &mut st,
+                        &q.text,
+                        Source::Host,
+                        q.shown.clone(),
+                        q.suggested_by.clone().map(|s| (s, q.changed)),
+                    ) {
                         return;
                     }
                 }
@@ -2022,8 +2042,10 @@ impl Daemon {
         text: &str,
         source: Source,
         shown: String,
-        suggested_by: Option<String>,
+        suggested: Option<(String, bool)>,
     ) -> bool {
+        let changed = suggested.as_ref().is_some_and(|s| s.1);
+        let suggested_by = suggested.map(|s| s.0);
         st.turns += 1;
         let turn = st.turns;
         let (src, by) = match &source {
@@ -2039,7 +2061,15 @@ impl Daemon {
         self.live_emit(
             run,
             st,
-            Event::TurnStarted { turn, source: src.into(), by, suggested_by, at, text: cap(&shown, MAX_HOST_FIELD) },
+            Event::TurnStarted {
+                turn,
+                source: src.into(),
+                by,
+                suggested_by,
+                changed,
+                at,
+                text: cap(&shown, MAX_HOST_FIELD),
+            },
         );
         self.live_info(run, st);
         if let Err(why) = run.engine.turn(text) {
@@ -3169,7 +3199,7 @@ impl Daemon {
         if run.st.lock().unwrap().ended.is_some() {
             bail!("The live session of {} ended.", run.label);
         }
-        if run.codex() && matches!(action, Action::Prompt { .. }) {
+        if run.codex() && matches!(action, Action::Prompt { .. } | Action::Adopt { .. } | Action::SendFrom { .. }) {
             bail!("In a live Codex session you type your own prompts in your Codex terminal.");
         }
         let acting = run.st.lock().unwrap().acting() == Some(conn);
@@ -3179,7 +3209,10 @@ impl Daemon {
         match action {
             Action::Prompt { text, seen, take } => said(self.live_prompt(&run, text, seen, take)?),
             Action::Send { code, seen } => said(self.live_send(&run, &code, seen)?),
-            Action::Dismiss { code } => said(self.ignore(&code)?),
+            Action::Dismiss { code, why } => said(self.suggestion_aside(&code, why.as_deref())?),
+            Action::Adopt { code } => said(self.suggestion_take(&run, &code)?),
+            Action::SendFrom { code, text, seen } => said(self.live_send_from(&run, &code, text, seen)?),
+            Action::Reply { code, text } => said(self.suggestion_answer(&run, &code, &text)?),
             Action::Answer { request, hash, answer } => said(self.live_answer(&run, &request, &hash, answer, acting)?),
             Action::Stop => said(self.live_stop(&run, None)?),
             Action::Pass { person, turns } => {
@@ -3210,7 +3243,7 @@ impl Daemon {
     /// only through a window the host confirms with the code the caller shows.
     fn live_act_window(self: &Arc<Self>, run: &Arc<Run>, action: Action, conn: u64) -> Result<LiveActed> {
         let (head, body) = match &action {
-            Action::Prompt { text, .. } => (
+            Action::Prompt { text, .. } | Action::SendFrom { text, .. } => (
                 format!("Send a prompt as you into the live session of {}", run.label),
                 format!("{} gets this text as your own prompt:\n\n{}", run.agent_name(), live::mark_hidden(text).0),
             ),
@@ -3269,7 +3302,7 @@ impl Daemon {
         let (at, until) =
             (crate::render::hhmm(now), crate::render::hhmm(now + super::confirm::CONFIRM_SECS as i64 * 1000));
         let what = match &action {
-            Action::Prompt { text, .. } => format!(
+            Action::Prompt { text, .. } | Action::SendFrom { text, .. } => format!(
                 "{who} asked at {at} to put \u{201c}{}\u{201d} into this session as your prompt.",
                 crate::util::one_line(text, 300)
             ),
@@ -3289,6 +3322,7 @@ impl Daemon {
                 match action {
                     Action::Prompt { text, seen, take } => d.live_prompt(&run, text, seen, take),
                     Action::Send { code, seen } => d.live_send(&run, &code, seen),
+                    Action::SendFrom { code, text, seen } => d.live_send_from(&run, &code, text, seen),
                     Action::Answer { request, hash, answer } => d.live_answer(&run, &request, &hash, answer, true),
                     _ => bail!("nothing to do"),
                 }
@@ -3301,6 +3335,19 @@ impl Daemon {
 
     /// The host's prompt: queued for when the agent is idle. With `take`, the driver right is taken back first.
     fn live_prompt(self: &Arc<Self>, run: &Arc<Run>, text: String, seen: u64, take: bool) -> Result<String> {
+        self.live_prompt_from(run, text, seen, take, None)
+    }
+
+    /// The same, with `from`: whose suggestion it was made from, and whether the host changed it.
+    fn live_prompt_from(
+        self: &Arc<Self>,
+        run: &Arc<Run>,
+        text: String,
+        seen: u64,
+        take: bool,
+        from: Option<(String, bool)>,
+    ) -> Result<String> {
+        let changed = from.as_ref().is_some_and(|f| f.1);
         if text.trim().is_empty() {
             bail!("Nothing to send.");
         }
@@ -3326,7 +3373,12 @@ impl Daemon {
                 bail!("{} of your prompts are waiting already.", live::MAX_HOST_QUEUE);
             }
             at_once = st.idle() && st.queue.is_empty();
-            st.queue.push_back(Queued { text: text.clone(), shown: text, suggested_by: None });
+            st.queue.push_back(Queued {
+                text: text.clone(),
+                shown: text,
+                suggested_by: from.as_ref().map(|f| f.0.clone()),
+                changed,
+            });
             st.guest_drove = false;
             st.self_stopped = false;
             self.live_info(run, &mut st);
@@ -3336,6 +3388,16 @@ impl Daemon {
             return Ok(format!("Sent to {}.", run.agent_name()));
         }
         Ok(format!("Queued: it goes in when {} is idle.", run.agent_name()))
+    }
+
+    /// The host's prompt, made from the suggestion taken with `code`. One this run does not know any more (Huddle
+    /// started again meanwhile) goes in as any prompt of the host's.
+    fn live_send_from(self: &Arc<Self>, run: &Arc<Run>, code: &str, text: String, seen: u64) -> Result<String> {
+        let from = self.suggestion_of(run, code, &text);
+        let changed = from.as_ref().is_some_and(|f| f.1);
+        let said = self.live_prompt_from(run, text.clone(), seen, false, from)?;
+        self.suggestion_sent(run, code, &text, changed);
+        Ok(said)
     }
 
     /// The host sends a waiting suggestion in (`huddle turn CODE`'s check and record row, then the queue).
@@ -3367,7 +3429,7 @@ impl Daemon {
         {
             let mut st = run.st.lock().unwrap();
             at_once = st.idle() && st.queue.is_empty();
-            st.queue.push_back(Queued { text: prompt, shown: text, suggested_by: Some(input.guest) });
+            st.queue.push_back(Queued { text: prompt, shown: text, suggested_by: Some(input.guest), changed: false });
             self.live_info(run, &mut st);
         }
         self.live_kick(&run.session);
@@ -4724,7 +4786,12 @@ mod tests {
         // A turn Huddle put in is stopped at the end.
         let w = world();
         let run = live_as(&w, crate::agent::CODEX, Some(codex_facts())).await;
-        run.st.lock().unwrap().queue.push_back(Queued { text: "t".into(), shown: "t".into(), suggested_by: None });
+        run.st.lock().unwrap().queue.push_back(Queued {
+            text: "t".into(),
+            shown: "t".into(),
+            suggested_by: None,
+            changed: false,
+        });
         w.a.live_kick(&w.id);
         until(|| run.st.lock().unwrap().running.is_some()).await;
         w.a.live_end(&w.id, "alice ended it").await;

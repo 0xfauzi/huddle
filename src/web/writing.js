@@ -141,7 +141,7 @@ function bind(b,ta){if(ta._w===b){return}ta._w=b;
 const MARKS=new Map(),QUIET=new Set();
 function marksPaint(){const ends=C.$('#ends');if(!ends)return;const now=Date.now();
  for(const e of ends.querySelectorAll('.end[data-p]')){const p=e.dataset.p,sp=e.querySelector(':scope>span');if(!sp)continue;const on=[...MARKS].some(([k,t])=>k.endsWith('\n'+p)&&t>now);
-  const m=sp.querySelector('.wmk9');if(on&&!m)sp.append(h('span',{cls:'wmk9'},sp.textContent.trim()?', is writing':'is writing'));else if(!on&&m)m.remove()}}
+  const m=sp.querySelector('.wmk9'),f=sp.firstChild;/* "alice is writing" while they write, in place of the plain "follows" (prototype, moment 3); what else the row says stays */if(on&&!m){if(f?.nodeType===3&&f.data.trim()==='follows'){sp._f9=f.data;f.data=''}sp.append(h('span',{cls:'wmk9'},sp.textContent.trim()?', is writing':innerWidth<900?'writes':'is writing'))}else if(!on&&m){m.remove();if(sp._f9&&sp.firstChild?.nodeType===3&&!sp.firstChild.data)sp.firstChild.data=sp._f9;sp._f9=null}}}
 setInterval(marksPaint,1000);
 W.got=m=>{if(m.mark!=null&&m.session&&m.who){const k=K(m.session,m.who);if(m.mark)MARKS.set(k,Date.now()+3500);else MARKS.delete(k);marksPaint();return}
  if(!m.session||!m.owner)return;const k=K(m.session,m.owner);

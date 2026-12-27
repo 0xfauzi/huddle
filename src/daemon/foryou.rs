@@ -145,7 +145,21 @@ impl Thing {
         let agent = if agent.is_empty() { "the agent" } else { crate::agent::display_name(agent) };
         let (title, body) = match state {
             "released" => (format!("{host} sent your {noun} to {agent}"), format!("In {label}.")),
-            "ignored" => (format!("{host} set your {noun} aside"), format!("In {label}. It was not sent.")),
+            "ignored" => match note.split_once(" aside: ") {
+                Some((_, why)) => (format!("{host} set your {noun} aside"), util::one_line(why, 160)),
+                None => (format!("{host} set your {noun} aside"), format!("In {label}. It was not sent.")),
+            },
+            "taken" => {
+                (format!("{host} took your {noun} into their prompt"), format!("In {label}."))
+            }
+            "changed" => (
+                format!("{host} sent your {noun}, changed"),
+                util::one_line(note.split_once(" changed: ").map_or(note, |x| x.1), 160),
+            ),
+            "answered" => (
+                format!("{host} answered your {noun}"),
+                util::one_line(note.split_once(" answered: ").map_or(note, |x| x.1), 160),
+            ),
             _ => (
                 format!("Your {noun} was not sent"),
                 format!("In {label}: {}.", util::one_line(note.trim_start_matches("not sent: "), 160)),

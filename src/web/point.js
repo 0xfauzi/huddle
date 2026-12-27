@@ -72,10 +72,10 @@ async function unpoint(){P.mine=null;try{await post({op:'unpoint',session:P.sid}
 
 /* ---- at each person's strand: Follow, and who follows whom ---- */
 function ends(S){const F=P.follow,fo=F.following,fs=F.followers||[];if(!P.data)return;
- for(const e of document.querySelectorAll('#ends .end[data-p]')){const p=e.dataset.p;e.querySelector('.fo9w')?.remove();
-  if(p===me()){if(fs.length)e.append(h('span',{cls:'fo9w'},`, ${and(fs)} follow${fs.length>1?'':'s'} you`));continue}
+ for(const e of document.querySelectorAll('#ends .end[data-p]')){const p=e.dataset.p;e.querySelector('.vw9')?.remove();
+  if(p===me()){if(fs.length)e.append(h('span',{cls:'vw9'},`, ${and(fs)} follow${fs.length>1?'':'s'} you`));continue}
   if(!S.people?.includes(p))continue;
-  e.append(fo===p?h('span',{cls:'fo9w fo9 on'},', you follow ',lnk('Stop',()=>follow(''))):h('span',{cls:'fo9w fo9'},lnk('Follow',()=>follow(p),{'aria-label':`Follow ${p}: your view goes where theirs goes`})))}}
+  e.append(fo===p?h('span',{cls:'vw9 fo9 on'},', you follow ',lnk('Stop',()=>follow(''))):h('span',{cls:'vw9 fo9'},lnk('Follow',()=>follow(p),{'aria-label':`Follow ${p}: your view goes where theirs goes`})))}}
 
 /* ---- the session's column ---- */
 P.column=(S,todo)=>{if(!S||P.gone)return;if(S.sid!==P.sid){P.sid=S.sid;P.data=null;P.form=null;P.faded=null;read(S.sid);return}const d=P.data;if(!d)return;const out=[];
