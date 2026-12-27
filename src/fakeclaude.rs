@@ -611,10 +611,12 @@ impl Stream {
             }
         }
         let mut reply = format!("fake reply to: {}", replied_to(text));
-        // `WRITE: words`: the reply is those words, written one at a time first (`--include-partial-messages`).
+        // `WRITE: words`: the reply is those words, written one at a time first (`--include-partial-messages`). A `\n`
+        // in them is a new line (an answer with a block of code).
         if ended == Ended::Done
             && let Some(w) = text.lines().find_map(|l| l.strip_prefix("WRITE: "))
         {
+            let w = &w.replace("\\n", "\n");
             reply = w.to_string();
             for (i, word) in w.split_inclusive(' ').enumerate() {
                 if i > 0 && !self.sleep(40) {

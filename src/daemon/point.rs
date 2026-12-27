@@ -70,6 +70,18 @@ pub(super) struct State {
 }
 
 /// Who a session's people are, as this computer knows them now.
+/// A teammate's point as the add-on's band says it (`point_band`).
+pub(super) struct BandPoint {
+    pub id: String,
+    /// "alice points at retry.py line 11: this return runs after the last sleep"
+    pub head: String,
+    /// "11      return call()", or empty when the line is not known here
+    pub code: String,
+    /// what "put in my prompt" writes: "retry.py line 11 (return call()): "
+    pub lead: String,
+    at_ms: i64,
+}
+
 struct Room {
     host: String,
     /// The host's computer, when this one is a guest's.
@@ -107,9 +119,19 @@ impl Daemon {
         }
         let guest = {
             let j = self.joined.lock().unwrap();
-            j.as_guest.as_ref().filter(|g| g.session == id).map(|g| (g.host.clone(), g.origin))
+            j.as_guest
+                .as_ref()
+                .filter(|g| g.session == id)
+                .map(|g| (g.host.clone(), g.origin, g.view.as_ref().map(|v| v.guests.clone()).unwrap_or_default()))
         };
-        if let Some((host, origin)) = guest {
+        if let Some((host, origin, guests)) = guest {
+            // The other guests, as the host's computer last told this one (the join's view), and those in its room.
+            let mut also = also;
+            for g in guests {
+                if !also.contains(&g) {
+                    also.push(g);
+                }
+            }
             return Some(Room { host, origin: Some(origin), members: BTreeMap::new(), also });
         }
         let (host, _, origin) = looking?;
@@ -150,6 +172,12 @@ impl Daemon {
         if let Some(o) = r.origin {
             if !net.peer_has(&o, together::POINT_FEATURE) {
                 old.push(r.host.clone());
+            }
+            // The other guests: the host's computer passes a point on only to a computer that takes it.
+            for p in r.also.iter().filter(|p| **p != self.person && **p != r.host) {
+                if self.takes_points(p) == Some(false) {
+                    old.push(p.clone());
+                }
             }
         } else {
             for (p, m) in &r.members {
@@ -392,7 +420,11 @@ impl Daemon {
         let words = if reached.is_empty() {
             format!("You point at {at}, but nobody in the session can see it now.")
         } else {
-            format!("You point at {at}. {} sees it; it fades when the next turn ends.", and_list(&reached))
+            format!(
+                "You point at {at}. {} {} it; it fades when the next turn ends.",
+                and_list(&reached),
+                if reached.len() == 1 { "sees" } else { "see" }
+            )
         };
         json!({ "ok": true, "words": words, "id": p.id, "seen_by": reached, "old": old })
     }
@@ -528,10 +560,11 @@ impl Daemon {
     /// A teammate's computer that takes these frames is linked again: it is told what it follows, and a guest's
     /// computer asks its host's for the points it missed.
     pub(super) fn point_link_up(&self, peer: &EndpointId, who: &str) {
+        // Each side says, on each link-up, whether it follows the other's person: a Huddle that restarted has
+        // forgotten whom it followed, and its "no" ends what the other side still believed.
         let following = self.point.lock().unwrap().following.clone();
-        if following.as_ref().is_some_and(|(f, _)| f == who) {
-            self.point_send(peer, &Frame::Follow { on: true });
-        }
+        let on = following.as_ref().is_some_and(|(f, _)| f == who);
+        self.point_send(peer, &Frame::Follow { on });
         let sessions: Vec<String> = {
             let j = self.joined.lock().unwrap();
             j.as_guest.as_ref().filter(|g| g.origin == *peer).map(|g| g.session.clone()).into_iter().collect()
@@ -623,20 +656,25 @@ impl Daemon {
                 }
             }
             Frame::Follow { on } => {
-                {
+                let changed = {
                     let mut st = self.point.lock().unwrap();
-                    if on {
-                        st.followers.insert(who.into(), peer);
-                    } else {
-                        st.followers.remove(who);
-                    }
                     st.sent.remove(who);
-                }
-                log(&format!("point: {who} {} this person's view", if on { "follows" } else { "no longer follows" }));
+                    if on {
+                        st.followers.insert(who.into(), peer) != Some(peer)
+                    } else {
+                        st.followers.remove(who).is_some()
+                    }
+                };
                 if on {
                     self.where_to(who, &peer);
                 }
-                self.point_push(json!({ "k": "point", "follow": true }));
+                if changed {
+                    log(&format!(
+                        "point: {who} {} this person's view",
+                        if on { "follows" } else { "no longer follows" }
+                    ));
+                    self.point_push(json!({ "k": "point", "follow": true }));
+                }
             }
             Frame::Where(w) => {
                 let ok = self.point.lock().unwrap().following.as_ref().is_some_and(|(f, _)| f == who);
@@ -719,6 +757,43 @@ impl Daemon {
         let text = std::fs::read_to_string(&real).ok()?;
         let l = text.lines().nth(line as usize - 1)?;
         Some(together::plain_line(l, together::MAX_POINT_TEXT))
+    }
+
+    /// For the add-on's band (band.rs): the points in `session` that the band shows, as words. A teammate's newest
+    /// point first (line 2, its line of code from this computer's checkout when the session runs here), then this
+    /// person's own (line 3).
+    pub(super) fn point_band(&self, session: &str) -> (Option<BandPoint>, Option<String>) {
+        let mut theirs: Option<BandPoint> = None;
+        let mut mine = None;
+        for p in self.points_in(session) {
+            let at = if p.file.is_empty() { format!("line {}", p.line) } else { format!("{} line {}", p.file, p.line) };
+            if p.who == self.person {
+                mine = Some(format!("You point at {at}. It fades when the next turn ends."));
+                continue;
+            }
+            if theirs.as_ref().is_some_and(|t| t.at_ms >= p.at) {
+                continue;
+            }
+            let text = if p.text.is_empty() {
+                self.point_read_line(session, &p.file, p.line).unwrap_or_default()
+            } else {
+                p.text.clone()
+            };
+            let head = if p.words.is_empty() {
+                format!("{} points at {at}", p.who)
+            } else {
+                format!("{} points at {at}: {}", p.who, p.words)
+            };
+            let code = if text.is_empty() { String::new() } else { format!("{:<8}{}", p.line, text.trim_end()) };
+            let lead = format!(
+                "{}line {}{}: ",
+                if p.file.is_empty() { String::new() } else { format!("{} ", p.file) },
+                p.line,
+                if text.trim().is_empty() { String::new() } else { format!(" ({})", text.trim()) }
+            );
+            theirs = Some(BandPoint { id: p.id.clone(), head, code, lead, at_ms: p.at });
+        }
+        (theirs, mine)
     }
 
     /// The folder the session `id` runs in on this computer.
