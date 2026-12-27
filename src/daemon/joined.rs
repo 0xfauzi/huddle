@@ -26,7 +26,7 @@ use crate::{
 use anyhow::{Result, anyhow, bail};
 use iroh::EndpointId;
 use std::{
-    collections::{BTreeMap, HashMap, VecDeque},
+    collections::{BTreeMap, HashMap, HashSet, VecDeque},
     sync::Arc,
     time::Duration,
 };
@@ -195,6 +195,10 @@ pub(super) struct State {
     /// By the session's key: what its next prompt hook tells the model once, after the host passed the driver right
     /// again following a halt (`drive::notice_text`). In memory only.
     pub(super) notices: HashMap<String, String>,
+    /// By the session's key: the host let it use tools again after a halt (`huddle resume`, or Huddle's page), so its
+    /// next prompt, whoever's, tells the model once that the earlier stop no longer applies; without it the model goes
+    /// on refusing. In memory only.
+    pub(super) resumed: HashSet<String>,
 }
 
 pub(super) fn row(kind: &str, session: &str, note: String) -> JoinRow {
@@ -841,6 +845,7 @@ impl Daemon {
         // What waited for them to answer (`approve`) goes back to the host at once.
         let gone = if lost == "lost" { "stopped answering" } else { "left the session" };
         self.handed_back(id, &g.person, &format!("{} {gone}", g.person));
+        self.wheel_gone(id, &g.person);
         // Why a guest who did not drive is gone, on the host's live page: a computer that stopped answering did not
         // leave, and one taken out of the team did not either. (A driver's going is said by `driver_lost`.)
         if !drove {
