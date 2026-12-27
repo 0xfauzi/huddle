@@ -920,6 +920,8 @@ impl Daemon {
         let mut turns_ids: std::collections::HashSet<String> = self.live_run_ids().into_iter().collect();
         turns_ids.extend(self.remote_turns_only_ids());
         let (waits, waits_here) = (self.remote_waits(), self.approval_waits());
+        let theirs_now = self.remote_states();
+        let states = self.local_states();
         let mut sessions = Vec::new();
         let bucket_ms = ((until.min(now) - since) / 96).max(60_000);
         let mut ids: Vec<(String, String)> = by_session.keys().cloned().collect();
@@ -997,7 +999,15 @@ impl Daemon {
                 .collect();
             let live = live_ids.contains(&id);
             let hosted = hosted_ids.contains(&id);
-            let status = doing.get(&id).cloned();
+            let far = theirs_now.get(&id).filter(|_| origin != me);
+            let status = if origin == me { doing.get(&id).cloned() } else { far.and_then(|f| f.1.clone()) };
+            let state = if ended {
+                None
+            } else if origin == me {
+                states.get(&id).cloned()
+            } else {
+                far.and_then(|f| f.0.clone())
+            };
             let mut sv = h::SessionView {
                 id: id.clone(),
                 label: last.map(|e| e.ev.label.clone()).or(row.map(|r| r.label.clone())).unwrap_or_default(),
@@ -1019,6 +1029,7 @@ impl Daemon {
                 online: online.get(&origin).copied().unwrap_or(false) || origin == me,
                 live,
                 hosted,
+                state,
                 turns_only: turns_ids.contains(&id),
                 waits: waits
                     .get(&id)
@@ -1252,6 +1263,7 @@ impl Daemon {
             keep_days: self.cfg().history.keep_days.min(crate::config::MAX_HISTORY_DAYS),
             projects,
             sessions,
+            boxes: self.boxes(team.as_ref()),
             earlier,
             messages,
             waiting,
@@ -1502,6 +1514,69 @@ impl Daemon {
         for (key, l) in &g.live {
             if let Ok(Some(id)) = g.store.activity_session_of(key) {
                 out.insert(self.addr(&l.name), id);
+            }
+        }
+        out
+    }
+
+    /// The named mailboxes this person can write to and be written from: their own here, and those a teammate's
+    /// presence tells of. Never `terminal`, which stands for the person.
+    fn boxes(&self, team: Option<&crate::team::TeamState>) -> Vec<h::BoxView> {
+        let of = |repo: &Option<String>| -> Vec<String> {
+            let (Some(r), Some(t)) = (repo.as_deref().map(crate::project::repo_key), team) else { return Vec::new() };
+            t.projects().iter().filter(|p| p.repos.contains(&r)).map(|p| p.name.clone()).collect()
+        };
+        let mut out = Vec::new();
+        {
+            let g = self.inner.lock().unwrap();
+            let live = g.live.values().filter(|l| l.mailbox).map(|l| (l.name.clone(), l.git.repo.clone(), l.since));
+            let off = self.remembered(&g).into_iter().filter(|r| r.mailbox).map(|r| (r.name, r.repo, r.last_seen));
+            for (name, repo, at) in live.chain(off).filter(|(n, ..)| n != "terminal") {
+                out.push(h::BoxView {
+                    name,
+                    person: self.person.clone(),
+                    machine: self.machine.clone(),
+                    mine: true,
+                    projects: of(&repo),
+                    repo,
+                    online: true,
+                    at: Some(at),
+                });
+            }
+        }
+        if let (Some(net), Some(team)) = (self.net(), team) {
+            for (peer, r) in net.remotes() {
+                let Some(m) = team.member(&peer).filter(|m| m.active) else { continue };
+                for name in r.presence.boxes.iter().filter(|n| *n != "terminal") {
+                    let s = r.presence.sessions.iter().find(|s| &s.name == name && s.agent == "cli");
+                    let repo = match s {
+                        Some(s) => s.repo.clone(),
+                        None => r.presence.places.get(name).cloned(),
+                    };
+                    out.push(h::BoxView {
+                        name: name.clone(),
+                        person: m.person.clone(),
+                        machine: m.machine.clone(),
+                        mine: m.person == self.person,
+                        projects: of(&repo),
+                        repo,
+                        online: r.online,
+                        at: s.and_then(|s| s.since),
+                    });
+                }
+            }
+        }
+        out.sort_by(|a, b| (&a.person, &a.name, &a.machine).cmp(&(&b.person, &b.name, &b.machine)));
+        out
+    }
+
+    /// Whether each of this machine's sessions is `busy` or `idle`, where that is known, by activity id.
+    fn local_states(&self) -> HashMap<String, String> {
+        let g = self.inner.lock().unwrap();
+        let mut out = HashMap::new();
+        for (key, l) in &g.live {
+            if let (Some((st, _)), Ok(Some(id))) = (&l.status, g.store.activity_session_of(key)) {
+                out.insert(id, st.clone());
             }
         }
         out

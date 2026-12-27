@@ -485,7 +485,12 @@ impl Daemon {
             {
                 bail!("expected a shell status report");
             }
-            return self.session_hook_with(h, None).await;
+            // What it reports is logged as any session's life is, so that it stands on the day here and for teammates.
+            let h = HookCall { activity: Some(ActivityInput::default()), ..h };
+            let mut kept = Vec::new();
+            let reply = self.session_hook_now(h, &mut kept).await;
+            self.flush_activity();
+            return reply;
         }
         self.saw_hook(&h);
         // A hosted session: whether it is in a turn, and (Claude Code only) the halt a take-back set (`drive`).

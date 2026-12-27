@@ -178,13 +178,13 @@ A row whose check fails in the tour fails the part.
 | `huddle reject` | What waits for you: drop a held message | story:live |
 | `huddle reject --all` | Held for you: Refuse both, every message held | e2e:page_messages screens |
 | `huddle listen` | No screen: agents and scripts (an agent without Huddle's tools waits for a message) | - |
-| `huddle listen --as` | No screen: agents and scripts | - |
+| `huddle listen --as` | The project day: the mailbox's own row, its messages, and Write | e2e:page_mailboxes |
 | `huddle listen --session` | No screen: scripts in a shell without an agent's hooks | - |
 | `huddle listen --wait` | No screen: agents and scripts | - |
 | `huddle status` | No screen: agents and scripts (an agent says what it is doing; the day shows it) | - |
 | `huddle status --name` | No screen: agents and scripts | - |
-| `huddle status --session` | No screen: scripts in a shell without an agent's hooks (the session shows on the day like any other) | - |
-| `huddle status --state` | No screen: scripts, with `--session` | - |
+| `huddle status --session` | The project day and Team: the shell session's own row, with the task it reports | e2e:page_mailboxes |
+| `huddle status --state` | The project day: Working, Idle or Ended at that row's end | e2e:page_mailboxes |
 
 ### Sessions, joining, live
 

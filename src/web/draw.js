@@ -113,7 +113,13 @@ const find9=(m,all)=>{const one=(L,i)=>L.filter(x=>x.tagName===m.tag)[Math.max(0
  if(m.k)t=one(all(`[data-k="${CSS.escape(m.k)}"]`),0);if(!t&&m.id)t=one(all('#'+CSS.escape(m.id)),0);if(t)return t;
  const F=all(FOC);return one(F.filter(x=>SIG(x)===m.s),m.n)||one(F.filter(x=>LOOSE9(SIG(x))===m.l),m.ln)};
 const like9=(a,n,inner)=>{for(const x of[...a.attributes])if(!n.hasAttribute(x.name))a.removeAttribute(x.name);for(const x of n.attributes)if(a.getAttribute(x.name)!==x.value){/* (a style through the CSSOM, which the page's rules allow) */if(x.name==='style')a.style.cssText=n.style.cssText;else a.setAttribute(x.name,x.value)}
- /* a field keeps its own handlers (they read the field itself) and what is typed in it */if(FIELD9.test(a.tagName))return;for(const p of ON9)if(a[p]!==n[p])a[p]=n[p];if(inner)a.replaceChildren(...n.childNodes)};
+ for(const p of ON9)if(a[p]!==n[p])a[p]=n[p];
+ /* a field keeps what is typed in it. The code that drew its twin goes on holding the twin (its Send reads it, its
+    handlers now serve this field): from here on the twin stands for the field, so what is sent is what is typed, to
+    whom the new drawing says, never the words as they were at the redraw */
+ if(FIELD9.test(a.tagName)){twin9(n,a);return}if(inner)a.replaceChildren(...n.childNodes)};
+const twin9=(n,a)=>{for(const p of['value','checked','selectedIndex','selectionStart','selectionEnd','files','style','scrollHeight','scrollTop','isConnected','parentNode','parentElement'])if(p in a)Object.defineProperty(n,p,{configurable:true,get:()=>a[p],set:v=>{a[p]=v}});
+ for(const p of['focus','blur','select','setSelectionRange','after','before','remove','replaceWith','closest','dispatchEvent','setAttribute','removeAttribute','getBoundingClientRect'])if(typeof a[p]==='function')Object.defineProperty(n,p,{configurable:true,value:(...x)=>a[p](...x)})};
 D.graft=(root,nodes,lost)=>{nodes=nodes.flat(9).filter(x=>x!=null&&x!==false);const a=document.activeElement;
  if(!a||a===root||!root.contains(a)){root.replaceChildren(...nodes);return false}
  const m=desc9(a,root),inNew=s=>nodes.flatMap(n=>n.nodeType!==1?[]:[...(n.matches(s)?[n]:[]),...n.querySelectorAll(s)]),n=find9(m,inNew);

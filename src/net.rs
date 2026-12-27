@@ -226,6 +226,10 @@ pub struct Presence {
     /// machines give none of them to a new session. Older engines leave it out, and ignore it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub kept: Vec<String>,
+    /// Of the names in `sessions` and `known`, the mailboxes a person gave a name (`listen --as`). Older engines leave
+    /// it out, and ignore it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub boxes: Vec<String>,
     /// What this machine's engine takes beyond what every version does (`files`). Older engines leave it out, and
     /// ignore it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -2308,6 +2312,13 @@ fn tidy_presence(mut p: Presence) -> Presence {
         .collect();
     p.kept = p
         .kept
+        .iter()
+        .take(100)
+        .map(|n| util::slug(n).chars().take(64).collect())
+        .filter(|n: &String| !n.is_empty())
+        .collect();
+    p.boxes = p
+        .boxes
         .iter()
         .take(100)
         .map(|n| util::slug(n).chars().take(64).collect())

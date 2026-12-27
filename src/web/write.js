@@ -195,15 +195,21 @@ const FOCUS={k:null,at:0};
 const lab=(p,rest)=>[h('b',{},Who(p)),rest?h('span',{},rest):null];
 
 /* ---------- writing ---------- */
-W.open=(o={})=>{const fresh=ui.phase==='sent';if(fresh)again(false);ui.lost=null;
+/* what was typed belongs to those it was written to: another recipient (or another message answered) finds an empty field,
+   and going back finds the words again. Never one person's words before another's Send (issue 11) */
+const DK=new Map(),dkey=()=>ui.mode==='answer'?'a:'+ui.reply?.id:ui.how==='pages'?`p:${[...ui.pages||[]].sort()}|${ui.proj}|${ui.place?.session||''}`:`s:${/^one:/.test(ui.how)?ui.how:''}|${ui.proj}`;
+function stash(){if(ui.phase!=='draft')return;const k=dkey();if(ui.text.trim()||ui.files.length)DK.set(k,{text:ui.text,files:ui.files,given:ui.given});else DK.delete(k);Object.assign(ui,{text:'',files:[],given:'',fileErr:null})}
+function unstash(){Object.assign(ui,DK.get(dkey())||{text:'',files:[],given:''});const ta=C.$('#wtext9');if(ta&&ta.value!==ui.text){ta.value=ui.text;ta.dispatchEvent(new Event('input'))}}
+W.open=(o={})=>{const fresh=ui.phase==='sent';if(fresh)again(false);ui.lost=null;stash();
  ui.where=o.where||'project';ui.proj=o.proj!==undefined?o.proj:ui.proj;ui.mode=o.reply?'answer':'write';ui.reply=o.reply||null;ui.one=o.one||null;
- if(o.reply){ui.text=ui.text&&ui.answering===o.reply.id?ui.text:'';ui.answering=o.reply.id;ui.fyi=false;ui.notify=false;ui.files=[];ui.check=null;ui.checkKey='';
+ if(o.reply){ui.answering=o.reply.id;ui.fyi=false;ui.notify=false;ui.check=null;ui.checkKey='';
   /* answered already, maybe on another computer of this person's: read the exchange afresh before offering the field */
   ui.again=false;ui.replyFresh=false;const p=o.reply.person,b=BT[p];if(b)b.at=0;const L=loadBetween(p);
   const done=()=>{if(!ui.replyFresh&&ui.reply?.id===o.reply.id){ui.replyFresh=true;C.redraw()}};(L.loading||Promise.resolve()).then(done,done);setTimeout(done,2000)}
  else if(o.how){ui.how=o.how;ui.touched=false}
- else if(!ui.touched)ui.how=ui.proj&&(!ui.to||projOf(ui.proj))?'project':'all';
- ui.open=ui.where;ui.motion='draw';ui.err=null;
+ /* Write to the sessions, after a person's own page was written to: the sessions again, not that person */else if(ui.how==='pages')ui.touched=false;
+ if(!o.reply&&!o.how&&!ui.touched)ui.how=ui.proj&&(!ui.to||projOf(ui.proj))?'project':'all';
+ unstash();ui.open=ui.where;ui.motion='draw';ui.err=null;
  loadTo().then(()=>{if(!ui.touched&&ui.mode==='write'){if(ui.how==='project'&&!projOf(ui.proj))ui.how='all';ui.chosen=new Set(pickFor(ui.how).map(s=>s.session))}settle()});
  if(ui.to&&!ui.touched&&ui.mode==='write'){ui.chosen=new Set(pickFor(ui.how).map(s=>s.session))}
  settle();
@@ -321,7 +327,7 @@ W.panel=(o={})=>{if(!ui.open)return null;const sent=ui.phase==='sent';
 /* from elsewhere on the page: a few words to one person's Huddle page (a wait at the gate: Ask bob) */
 /* (the words given, such as "Can I join api-claude?", go in unless the person has words of their own in the field: an
    empty field, or the words an earlier press put there, take them) */
-W.toPerson=(p,proj,text,place)=>{W.start({where:'project',proj});const put=text&&(!ui.text.trim()||ui.text===ui.given);if(put){ui.text=text;ui.given=text}ui.err=null;ui.place=place||null;toPage([p]);
+W.toPerson=(p,proj,text,place)=>{W.start({where:'project',proj});stash();ui.how='pages';ui.pages=[p];ui.place=place||null;unstash();const put=text&&(!ui.text.trim()||ui.text===ui.given);if(put){ui.text=text;ui.given=text}ui.err=null;toPage([p]);
  /* the field drawn by start() is kept through the redraw with what it held (draw.js graft): the words go in it too */
  if(put){const ta=C.$('#wtext9');if(ta&&ta.value!==text){ta.value=text;ta.dispatchEvent(new Event('input'))}}};
 /* the person themselves, first: their own Huddle page, which no agent of theirs reads (on Team, a person, a session, a

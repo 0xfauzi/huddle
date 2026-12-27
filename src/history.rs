@@ -942,6 +942,10 @@ pub struct View {
     pub projects: Vec<ProjectView>,
     /// Sessions with activity or turns in the period.
     pub sessions: Vec<SessionView>,
+    /// The mailboxes people gave a name (`huddle listen --as`), this person's own and those of teammates this computer
+    /// is told of. No agent works in one, so none is a session.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub boxes: Vec<BoxView>,
     /// Sessions of the days before, briefly.
     pub earlier: Vec<Earlier>,
     /// Messages sent or received by this person's own sessions in the period.
@@ -958,6 +962,21 @@ pub struct View {
     /// answer and whether they can now (`Daemon::gate_waits`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub gates: Vec<GateWait>,
+}
+
+/// A named mailbox (`View::boxes`).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct BoxView {
+    pub name: String,
+    pub person: String,
+    pub machine: String,
+    pub mine: bool,
+    /// The repository of the folder it was opened in, and the projects that list it.
+    pub repo: Option<String>,
+    pub projects: Vec<String>,
+    pub online: bool,
+    /// When its Huddle last had it opened, where known.
+    pub at: Option<i64>,
 }
 
 /// A tool call of this person's own session waiting at the approval gate (`View::gates`).
@@ -1050,6 +1069,9 @@ pub struct SessionView {
     /// is in it: whoever its person lets watch it in full can join it now. `live` says this computer is in it.
     #[serde(default)]
     pub hosted: bool,
+    /// `busy` or `idle`, where it runs now and its agent (or its shell) says which.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub state: Option<String>,
     /// Huddle runs it as a live session (here, or on a teammate's computer as its presence says): a message to it waits
     /// for its next turn, which only its host or driver starts.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]

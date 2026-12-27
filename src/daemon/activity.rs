@@ -42,6 +42,13 @@ impl Daemon {
         repo: Option<&str>,
         now: i64,
     ) -> Result<Vec<Event>> {
+        // A shell session (`huddle status --session`) says what it is at, not that a prompt came: busy begins work,
+        // idle ends it.
+        let kind = match (agent, kind) {
+            ("shell", "busy") => "start",
+            ("shell", "idle") => "stop",
+            _ => kind,
+        };
         // Antigravity's prompt hook runs before every model call, not once per prompt.
         if !self.cfg().activity.capture
             || agent == "cli"
@@ -714,6 +721,27 @@ impl Daemon {
                     && g.store.activity_known(&origin, id).unwrap_or(false)
                 {
                     out.insert(id.clone());
+                }
+            }
+        }
+        out
+    }
+
+    /// What teammates' sessions say of themselves now, by activity id: `busy` or `idle` where their machine knows it,
+    /// and, of a shell session (`huddle status --session`), the task it reported.
+    pub(super) fn remote_states(&self) -> HashMap<String, (Option<String>, Option<String>)> {
+        let Some(net) = self.net() else { return HashMap::new() };
+        let remotes = net.remotes();
+        let g = self.inner.lock().unwrap();
+        let mut out = HashMap::new();
+        for (peer, r) in remotes.iter().filter(|(_, r)| r.online) {
+            let origin = peer.to_string();
+            for s in &r.presence.sessions {
+                if let Some(id) = &s.activity
+                    && g.store.activity_known(&origin, id).unwrap_or(false)
+                {
+                    let state = Some(s.status.clone()).filter(|s| s == "busy" || s == "idle");
+                    out.insert(id.clone(), (state, s.doing.clone().filter(|_| s.agent == "shell")));
                 }
             }
         }

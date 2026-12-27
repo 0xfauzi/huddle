@@ -531,7 +531,7 @@ setInterval(()=>{if(place()&&!document.hidden&&!UI.busy&&!document.activeElement
 
 /* ================================================================ the project day: first sight */
 /* the session's line on the day says it in words, with one link for what can be done there */
-S.dayWords=s=>{if(!H&&!ACC)return null;const sid=s.id,Hh=hostedOf(sid),Hs=hostableOf(sid),out=[];
+S.dayWords=s=>{if(!H&&!ACC||s.agent==='shell'/* no conversation to host or follow */)return null;const sid=s.id,Hh=hostedOf(sid),Hs=hostableOf(sid),out=[];
  if(s.mine&&Hh){const d=Hh.driver;out.push(`, hosted since ${hm(Hh.since)}. `,d?`${d.person} drives until ${hm(d.until)}.`:Hh.guests?.length?`${C.list(Hh.guests.map(g=>g.person))} ${Hh.guests.length===1?'is':'are'} in it. `:'',' ',D.lnk('Open it',()=>HUD.nav.session(sid)))}
  else if(s.mine&&Hs?.ok&&!s.live&&!s.end)out.push('. Only you see it in full. ',D.lnk('Host it',()=>HUD.nav.session(sid)));
  else if(s.mine&&!s.end/* what ended sends nothing more */){const fb=followedBy(s);if(fb.length)out.push(`. ${fb[0].p} follows it in full since ${hm(Math.max(fb[0].since,s.start||0))/* not before it began */}. `,D.lnk(`Take back ${fb[0].p}\u2019s right`,()=>A.revoke(fb[0].grant.id).then(r=>{C.say(r.said||'Taken back.');ACCAT=0}).catch(e=>C.say(e.message))))}

@@ -81,11 +81,15 @@ impl Shared {
             .collect();
         // Where each offline name works, so a teammate's agent can still be held to its own project.
         let places = known.iter().filter_map(|n| Some((n.clone(), self.offline.get(n)?.0.clone()?))).collect();
+        // Only the mailboxes among the names it is told of anyway.
+        let told = |n: &String| known.contains(n) || sessions.iter().any(|s| &s.name == n && s.agent == "cli");
+        let boxes = self.full.boxes.iter().filter(|n| told(n)).cloned().collect();
         // Addresses are added by the network, the same for every teammate (`Net::with_addrs`).
         Presence {
             sessions,
             known,
             kept: Vec::new(),
+            boxes,
             features: self.full.features.clone(),
             places,
             addrs: Default::default(),
@@ -381,7 +385,7 @@ impl Daemon {
     }
 
     /// Sessions this machine remembers (gone for now), but none from a folder that is off.
-    fn remembered(&self, g: &super::Inner) -> Vec<Remembered> {
+    pub(super) fn remembered(&self, g: &super::Inner) -> Vec<Remembered> {
         let live: HashSet<&str> =
             g.live.values().flat_map(|l| std::iter::once(l.name.as_str()).chain(l.former.as_deref())).collect();
         let mut known = g.store.sessions().unwrap_or_default();
@@ -450,6 +454,14 @@ impl Daemon {
                     .flat_map(|r| std::iter::once(r.name.clone()).chain(offline_formers.get(&r.name).cloned())),
             )
             .collect();
+        let boxes: Vec<String> = g
+            .live
+            .values()
+            .filter(|l| l.mailbox)
+            .map(|l| l.name.clone())
+            .chain(known.iter().filter(|r| r.mailbox).map(|r| r.name.clone()))
+            .take(PRESENCE_NAMES)
+            .collect();
         let known: Vec<String> = known
             .into_iter()
             .flat_map(|r| {
@@ -484,6 +496,7 @@ impl Daemon {
             sessions,
             known: formers.into_iter().chain(known).take(PRESENCE_NAMES).collect(),
             kept: kept.into_iter().take(PRESENCE_NAMES).collect(),
+            boxes,
             features,
             places: Default::default(),
             addrs: Default::default(),

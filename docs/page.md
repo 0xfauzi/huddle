@@ -195,6 +195,13 @@ your line runs from the left toward each session's strand and stops where the me
 Two people in a team write to each other as people, not to each other's agents, whether or not anything of theirs runs,
 whether their page is open or not, and with their computer off (then it waits, and the writer sees that).
 
+- **Named mailboxes.** A mailbox someone opened with `huddle listen --as review` is a row of the project day once it was
+  opened, written to or written from that day (`view.boxes`, told to teammates as `Presence.boxes`): a thin strand with
+  no swelling, because no agent works in one, whose it is, its messages and Write. One not used that day is named under
+  the day. A shell session (`huddle status --session`) is a session: what it reports (busy, idle, end) goes into the
+  activity log like a hook's events, with the task as its line.
+- **What is typed stays with whom it is for.** The field beside the day keeps a draft for each session and mailbox, the
+  Write panel one for each person or group of sessions, and sending clears only the words that were sent.
 - **The person's mailbox.** Everyone has one, `<person>/terminal`, on each of their computers (Huddle registers it when
   it starts). A bare name (`huddle send alice`, send_message to "alice", Write to alice) is that mailbox, never an agent
   of alice's. Every active member of the team may write there, project or not: it shows on alice's Huddle page and
@@ -368,7 +375,7 @@ suggestion, driving, an approval, rights taken back, and leaving. Its parts run 
 Each of the other `tests/e2e/page_*.py` is one area of the page used the same way, against real daemons: back
 (`page_back.py`, `page_back_live.py`: restarts, crashes, a cut network, removal, reloads), cover (`page_cover.py`: what
 a day or a week came to, and the tour of `docs/page-coverage.md`), the project day (`page_day.py`), live sessions
-(`page_live.py`), the loose ends (`page_loose.py`), messages (`page_messages.py`, `page_p2p.py`), rights
+(`page_live.py`), the loose ends (`page_loose.py`), mailboxes and shell sessions (`page_mailboxes.py`), messages (`page_messages.py`, `page_p2p.py`), rights
 (`page_rights.py`, `page_rights_ui.py`), sessions (`page_sessions.py`), the start (`page_start.py`), Team
 (`page_team.py`), what the page says being true (`page_truth.py`), a VPN (`page_vpn.py`, as root, in network
 namespaces) and what waits (`page_waits.py`); `page_data.py` reads the drawings' data by HTTP. Each is cut into parts
