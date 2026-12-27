@@ -396,7 +396,7 @@ async function team() {
   await world('team');
   const al = await open(A);
   await audit(al, 'day');
-  await press(al, 'Pass it on');
+  await press(al, /^Give it to /);
   await expectText(al, 'asks for your approval', 'day-approval');
   await press(al, 'Refuse');
   await al.getByLabel(/^Why, for/).fill('Use cargo clean.');

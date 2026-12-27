@@ -18,6 +18,9 @@ SHOTS = os.environ.get("HUDDLE_SHOTS") or ps.SHOTS
 def keep(name, text):
     os.makedirs(SHOTS, exist_ok=True)
     open(os.path.join(SHOTS, name + ".txt"), "w").write(text)
+    who = "bob" if "host" in name else "alice"
+    ansi = subprocess.run(ap.TM + ["capture-pane", "-e", "-p", "-t", who], capture_output=True, text=True).stdout
+    open(os.path.join(SHOTS, name + ".ansi"), "w").write(ansi)
 
 
 def window(P, who):
@@ -76,6 +79,8 @@ def main():
         ok = ap.wait_cap("alice", "tell bob to deny", 90)
         c = ap.cap("alice")
         keep("bandcmds-band-80", c)
+        P.shot("alice", "m8-alice-1440")
+        P.shot("bob", "m8-bob-1440")
         line = next((l for l in c.splitlines() if "waits for bob to allow" in l), "")
         keyl = next((l for l in c.splitlines() if "tell bob it is fine" in l), "")
         P.check("80 columns: the keys have a line of their own", ok and line and keyl and line != keyl, c[-1200:])

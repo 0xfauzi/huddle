@@ -815,6 +815,8 @@ W.waits=(o)=>{loadRefused();const V=C.view()||{},out=[];
    const by=/\/terminal(@|$)/.test(String(m.from))?who:`${who}\u2019s ${senderAg(m.from,m.from_session)}`;const t=Q.length===1?`${by} wrote to your ${ag} in ${s.label||'session'} at ${C.hm(m.at)}. It waits there for its next pause.`:`${cap(words(Q.length))} messages wait for your agents to read them, the last from ${who} at ${C.hm(m.at)}.`;
    out.push(h('div',{cls:'tm-wait'},h('p',{},t),h('div',{cls:'row9 r0'},D.btn('Look at it',()=>HUD.nav.session(s.id),'k s'),D.btn('Seen',()=>{for(const x of Q)seenNow.add('q:'+x.id);C.redraw()},'k s o'))))}}
  out.push(...refusedWaits());return out};
+/* the messages held for one session of yours, as moment 7 draws them in that session's column (page.js) */
+W.heldFor=(sid,o)=>heldAs((C.view()?.waiting||[]).filter(w=>w.kind==='held'&&w.session===sid)).map(g=>heldWait(g.ws,o));
 W.heldCount=()=>(C.view()?.waiting||[]).filter(w=>w.kind==='held').length;
 
 /* ---------- on the project's day ---------- */

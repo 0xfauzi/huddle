@@ -68,6 +68,7 @@ def run(P):
     v = ev(P, "alice", "document.querySelector('#msg').value")
     P.check("Take in puts bob's words in alice's box", v.endswith(WORDS + " instead of calling again"), v)
     # 4. alice writes together; both type at once under delay and loss.
+    P.click("alice", "Show the words")
     P.click("alice", "Write together")
     P.see("bob", "open to you", ms=8000)
     ev(P, "alice", CHAOS + "('#msg',4,11)")

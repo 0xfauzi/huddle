@@ -127,6 +127,11 @@ impl Daemon {
         })
     }
 
+    /// The guest who drives `id` when its running turn ends, if a pass waits for that.
+    pub(super) fn wheel_next(&self, id: &str) -> Option<String> {
+        self.wheel.lock().unwrap().next.get(id).map(|n| n.person.clone())
+    }
+
     /// A guest now drives `id` (a pass took effect): their counted turns begin, if the host chose some.
     pub(super) fn wheel_passed(&self, id: &str, person: &str) {
         let mut w = self.wheel.lock().unwrap();

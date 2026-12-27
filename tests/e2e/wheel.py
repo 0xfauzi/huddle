@@ -42,11 +42,12 @@ try:
     check("bob reads he drives when this turn ends", until(lambda: "You drive when this turn ends." in P.text("bob"), 8))
     check("bob does not drive while alice's turn runs", "Send to Claude" not in P.text("bob"))
     check("bob drives once the turn ended", until(lambda: "Give back" in P.text("bob"), 15))
+    time.sleep(1)  # a press as the wheel changes hands is not sent (page.js RW, 0.7 s): a person looks first
     # 2. Take back while bob's turn runs; the why line.
     L.send(P, "bob", "SLEEP: 8000")
     time.sleep(1.5)
     P.click("alice", "Take back")
-    check("bob's turn is stopped by the take-back", until(lambda: "Stopped: alice took the wheel back" in P.text("bob"), 8))
+    check("bob's turn is stopped by the take-back", until(lambda: "alice took the wheel back. Your turn stopped; what was changed stays." in P.text("bob"), 8), P.text("bob")[-900:])
     P.fill("alice", "Why, for bob (optional)", "I want to read the change first")
     P.click("alice", "Send to bob")
     check("bob reads alice's why", until(lambda: "alice says why" in P.text("bob") and "I want to read the change first" in P.text("bob"), 8))
@@ -58,6 +59,7 @@ try:
     P.fill("bob", "What should Claude do?", "Say goodbye")
     P.click("bob", "Send this, then give the wheel back")
     check("bob's last prompt runs to its end", until(lambda: "fake reply to: Say goodbye" in P.text("alice"), 15))
+    check("bob's own prompt is not called a suggestion of his", "with your words" not in P.text("bob"), P.text("bob")[-900:])
     check("alice drives again", until(lambda: "Let drive" in P.text("alice") and "Give back" not in P.text("bob"), 10))
     # 5. One counted turn.
     # bob gave the right back with the wheel: alice gives it again, then passes for one turn
@@ -68,10 +70,15 @@ try:
         P.confirm("alice")
     take()
     until(lambda: "Give back" in P.text("bob"), 8)
+    # sent at once: told to look first; sent again, it goes
+    L.send(P, "bob", "Say one")
+    check("a prompt sent as the wheel changes hands waits for a second look",
+          until(lambda: "You just took the wheel: check where this goes" in P.text("bob"), 3), P.text("bob")[-900:])
+    time.sleep(1)
     L.send(P, "bob", "Say one")
     check("the wheel comes back after bob's one counted turn",
           until(lambda: "counted turns are done" in P.text("alice") or "turns are done" in P.text("bob"), 15),
-          str(r)[:300])
+          P.text("alice")[-900:] + "\n--bob--\n" + P.text("bob")[-900:])
 except Exception as e:
     check("no step failed", False, f"{type(e).__name__}: {e}")
     for w in P.opened:

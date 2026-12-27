@@ -17,6 +17,15 @@ use crate::{
 };
 use std::collections::BTreeMap;
 
+/// What finding the agents and checking their files gave, kept for `AGENTS_KEPT`: it reads many files and the page asks
+/// for it on every open, before its first drawing. A change from the page (connect, disconnect, take off) forgets it.
+type AgentsSeen = (Vec<crate::setup::Found>, (Vec<crate::setup::AgentChecks>, Vec<&'static str>));
+static AGENTS_SEEN: std::sync::Mutex<Option<(std::time::Instant, AgentsSeen)>> = std::sync::Mutex::new(None);
+const AGENTS_KEPT: std::time::Duration = std::time::Duration::from_secs(10);
+fn agents_forget() {
+    *AGENTS_SEEN.lock().unwrap() = None;
+}
+
 /// How far back the page shows the days an agent's sessions ran (a choice, the design's 14 days).
 const AGENT_DAYS: i64 = 14;
 
@@ -267,11 +276,15 @@ impl Daemon {
                 if b.connect.len() + b.disconnect.len() > 64 {
                     return Some(refuse(StatusCode::BAD_REQUEST));
                 }
-                self.page_agents_change(b.connect, b.disconnect, b.service).await
+                let r = self.page_agents_change(b.connect, b.disconnect, b.service).await;
+                agents_forget();
+                r
             }
             "/api/agents/take-off" => {
                 body!(Nothing);
-                self.page_take_off().await
+                let r = self.page_take_off().await;
+                agents_forget();
+                r
             }
             "/api/settings" => {
                 let b = body!(SettingsBody);
@@ -341,10 +354,20 @@ impl Daemon {
     /// connected to it (where Huddle kept that), and its last hook event; the agents not found; whether the login
     /// service is installed.
     async fn page_agents(self: &Arc<Self>) -> Result<Value> {
-        let exe = crate::setup::exe()?;
-        let (found, checks) =
-            tokio::task::spawn_blocking(move || (crate::setup::detect(&exe), crate::setup::agent_checks(&exe, false)))
+        let kept =
+            AGENTS_SEEN.lock().unwrap().as_ref().filter(|(at, _)| at.elapsed() < AGENTS_KEPT).map(|(_, v)| v.clone());
+        let (found, checks) = match kept {
+            Some(v) => v,
+            None => {
+                let exe = crate::setup::exe()?;
+                let v = tokio::task::spawn_blocking(move || {
+                    (crate::setup::detect(&exe), crate::setup::agent_checks(&exe, false))
+                })
                 .await?;
+                *AGENTS_SEEN.lock().unwrap() = Some((std::time::Instant::now(), v.clone()));
+                v
+            }
+        };
         let since = util::now_ms() - AGENT_DAYS * 86_400_000;
         let starts = self
             .inner
