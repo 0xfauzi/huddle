@@ -754,6 +754,7 @@ function sessionDraw(resize){capOnce=null;const M=$('#map'),entering=M.hidden,ti
  /* a window of Huddle's that something other than this page opened (an agent's tool, a command) waits on this computer: said here, with what it asks */
  if(me()&&S.L?.window&&!CODES.get(S.sid)&&!S.end&&!LIVE.get(S.sid)?.ended){const w=h('div',{cls:'q win9',role:'status'},h('small',{},'A Huddle window waits on this computer'),h('p',{},S.L.window),h('small',{},/as your prompt/.test(S.L.window)?'Close the window to say no. To send it yourself, type it in your box.':'Close the window to say no.'));w.style.setProperty('--who','var(--ink)');todo.append(w)}
  todo.append(...S.notes.map(note));
+ /* leaving, coming back, decisions and the record (record9.js) */HUD.rec9?.todo(S,todo,{me:ME,live:LIVE.get(S.sid),redraw,host:me()});
  if(S.earlier&&!['getting','from-now','off','none','old'].includes(S.eState))todo.append(h('p',{cls:'notice9'},S.earlier));
  if(S.L&&S.L.not_kept)todo.append(h('p',{cls:'notice9'},`${S.L.not_kept} earlier events were not kept.`));
  const br=$('#braid')||sv('svg',{id:'braid','aria-hidden':'true'});document.querySelectorAll('.ghost').forEach(e=>e.remove());/* what can be done now comes first for the keyboard and a screen reader: the box, what waits, who is in; then the turns */HUD.draw.keep(M,()=>M.replaceChildren(...(S.req?[todo,next]:[next,todo]),ends,...kids.filter(k=>k!==next&&k!==todo&&k!==ends),br));
