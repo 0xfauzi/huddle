@@ -146,9 +146,13 @@ impl Daemon {
                 };
             }
             ("", None) if host_of.is_some() => {
-                return no("Whom? /drive NAME lets a teammate in this session drive it. /drive NAME 3 for three turns.");
+                return no(
+                    "Whom? /drive NAME lets a teammate in this session drive it. /drive NAME 3 for three turns.",
+                );
             }
-            ("", None) => return no("You are in no teammate's session: /look NAME first, then /drive asks for the wheel."),
+            ("", None) => {
+                return no("You are in no teammate's session: /look NAME first, then /drive asks for the wheel.");
+            }
             _ => {}
         }
         let Some((id, label)) = host_of else {
@@ -166,7 +170,9 @@ impl Daemon {
             let asked = self.wheel_info(&id).is_some_and(|w| w.asked.iter().any(|p| *p == person));
             let then = if asked { String::new() } else { format!(" Then {person} says yes or not now.") };
             self.wheel_let(&id, &person, turns, false).map(|(w, c)| match c {
-                Some(c) if !c.code.is_empty() => format!("Huddle's window asks you first: type {} into it.{then}", c.code),
+                Some(c) if !c.code.is_empty() => {
+                    format!("Huddle's window asks you first: type {} into it.{then}", c.code)
+                }
                 _ => w,
             })
         } else {
@@ -176,8 +182,9 @@ impl Daemon {
                      until you take it back."
                 ));
             }
-            self.pass(&person, Some(&id), 60, true, None, false)
-                .map(|c| format!("Huddle's window asks you first: type {} into it. /back takes it back at once.", c.code))
+            self.pass(&person, Some(&id), 60, true, None, false).map(|c| {
+                format!("Huddle's window asks you first: type {} into it. /back takes it back at once.", c.code)
+            })
         };
         match r {
             Ok(w) => said(w),
@@ -206,7 +213,9 @@ impl Daemon {
         let guest = self.bc_guest();
         let Some((id, label)) = self.bc_hosted(me) else {
             return match guest {
-                Some((_, host, label, _)) => no(format!("You do not drive {label}: {host} does. /drive asks for the wheel.")),
+                Some((_, host, label, _)) => {
+                    no(format!("You do not drive {label}: {host} does. /drive asks for the wheel."))
+                }
                 None => no("Nobody else drives here, and you drive no teammate's session."),
             };
         };
@@ -226,7 +235,11 @@ impl Daemon {
             Ok(w) => {
                 let first = w.lines().next().unwrap_or_default().to_string();
                 let words = format!("{first} /why WORDS tells them why, if you like.");
-                if send && !text.is_empty() { json!({ "ok": true, "words": words, "submit": text }) } else { said(words) }
+                if send && !text.is_empty() {
+                    json!({ "ok": true, "words": words, "submit": text })
+                } else {
+                    said(words)
+                }
             }
             Err(e) => no(format!("{e:#}")),
         }
@@ -249,7 +262,9 @@ impl Daemon {
     /// `/decide WORDS`: a decision, in this person's own words, in the session they are in (as its guest or its host).
     fn bc_decide(&self, words: &str) -> Value {
         if words.is_empty() {
-            return no("/decide WORDS writes down what you decided, as yours. Only what a person writes is a decision.");
+            return no(
+                "/decide WORDS writes down what you decided, as yours. Only what a person writes is a decision.",
+            );
         }
         let session = self.bc_guest().map(|g| g.0).unwrap_or_default();
         match self.decide(&session, words) {
@@ -257,8 +272,10 @@ impl Daemon {
             Err(e) => {
                 let e = format!("{e:#}");
                 if e.contains("live session") && !e.contains("ended") {
-                    no("Decisions are written down in a session Huddle runs live, as its host or its guest: there is none \
-                        here now.")
+                    no(
+                        "Decisions are written down in a session Huddle runs live, as its host or its guest: there is none \
+                        here now.",
+                    )
                 } else {
                     no(e)
                 }
@@ -272,7 +289,8 @@ impl Daemon {
         if let Some((s, ..)) = self.bc_guest() {
             tried.push(s);
         }
-        if let Some(l) = self.together_strip()["sessions"].as_array().and_then(|a| a.iter().find(|x| x["mine"] == false))
+        if let Some(l) =
+            self.together_strip()["sessions"].as_array().and_then(|a| a.iter().find(|x| x["mine"] == false))
             && let Some(s) = l["session"].as_str()
         {
             tried.push(s.into());
@@ -296,7 +314,9 @@ impl Daemon {
 /// An error from a pass, in the band's plain words.
 fn plain_err(e: &str, person: &str, label: &str) -> String {
     if e.contains("has not joined") {
-        return format!("{person} has not joined {label}: {person} looks first (/look in their Claude Code, or Join on the page).");
+        return format!(
+            "{person} has not joined {label}: {person} looks first (/look in their Claude Code, or Join on the page)."
+        );
     }
     e.to_string()
 }
