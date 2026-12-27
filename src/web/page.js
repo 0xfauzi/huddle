@@ -1221,7 +1221,7 @@ function again9(a){for(const[k,v]of a.drafts||[])if(typeof v==='string')DRAFT.se
  if(a.scroll>0){let n=0;const put=()=>{const sc=$('#scroll');sc.scrollTop=a.scroll;if(sc.scrollTop<a.scroll-2&&++n<12)setTimeout(put,150)};setTimeout(put,120)}}
 let size1='';const ro=new ResizeObserver(()=>{const k=$('#scroll').clientWidth;if(k!==size1&&VIEW){size1=k;draw(true)}size1=k});
 /* what the new screens use of this file */
-/* when this person left a session they are a guest of, as this page saw it (told.js, team.js) *//* the wheel's lines and acts (wheel.js) */HUD.wheelCtx={act:(a,then)=>act(a,then),items:sid=>LIVE.get(sid)?.items||[],redraw:()=>redraw()};
+/* when this person left a session they are a guest of, as this page saw it (told.js, team.js) *//* the wheel's lines and acts (wheel.js) */HUD.wheelCtx={sid:()=>S.sid,act:(a,then)=>act(a,then),items:sid=>LIVE.get(sid)?.items||[],redraw:()=>redraw()};
 HUD.guestLeft=sid=>{const L=LIVE.get(sid);return L?.role==='guest'&&L.left&&!L.ended?L.left:null};
 HUD.core={$,h,sv,say,unframe,cmd9,cmdAll,units9,vis,vist,marked,md,hm,two,plural,slug,repoOf,list,poss,base,agentName,col,tint,alert9,showCode,CODES,still,play,dayWord,toolDoes,
  me:()=>ME,view:()=>VIEW,live:id=>{const L=LIVE.get(id);return!!L&&!L.ended},

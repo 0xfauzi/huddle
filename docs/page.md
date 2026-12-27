@@ -447,6 +447,23 @@ for that guest, not the host:
 - the host's Huddle answers the agent with the input it was asked with, never another: what the guest allowed is that.
   When nobody can be asked (the guest's Huddle is off or too old), the request goes back to the host as any request.
 The plain way (a guest tells the host "it is fine") waits for the found lane's channel and is not on the page yet.
+## The wheel (phase 10, `wheel.js`, daemon `wheel.rs`)
+Who drives a live session, in the right column of both pages, beside the strands of the braid.
+- **Let drive while a turn runs.** The host's Let drive does not stop the turn: both pages say "alice drives when this
+  turn ends." (the host may Keep the wheel), and the wheel changes hands when it ends; the strands cross there.
+- **Huddle's window once.** The first Let drive of a person in a session goes through Huddle's window; while that drive
+  right holds, giving the wheel to them again in the same session is at once.
+- **Take back** stays at once and stops the guest's running turn. Then the host may say why in one line ("Why, for
+  alice (optional)", Send to alice); the guest reads it in the host's words ("bob says why"), until the wheel moves.
+- **Give back.** The guest gives the wheel back at once, or with "Send this, then give the wheel back": the prompt goes
+  in first and runs to its end (a wheel given back never stops a running turn; it ends the drive right as before).
+- **Counted turns.** A pass for a number of turns (1 to 20, `turns` on the pass act) gives the wheel back by itself
+  after the last; both pages say "turn 1 of 2". The page has no control for it yet: the act and the add-on have it.
+- **After a halt.** When the host lets a halted Claude Code session use tools again (`huddle resume`), its next prompt
+  tells the model once that the earlier stop no longer applies; without that line a real session goes on refusing.
+- **Not there yet.** The guest's "Ask to drive" and the host's offer the guest says yes to need the link between
+  Huddles that carries them; until then Let drive passes as before and the page draws no ask.
+
 ## Leaving, coming back, the record (working together, step 10)
 
 In a session's right column, under what waits (`src/web/record9.js`; the prototype's moment 9):
@@ -466,6 +483,28 @@ In a session's right column, under what waits (`src/web/record9.js`; the prototy
   changed; "Counted from what happened; kept on this computer." **Copy** and **Save as text** give the same as plain
   text with the turns in order. Counted on each computer from what that computer kept (`src/daemon/decide.rs`), so it
   needs nothing from anyone else and stays as long as that computer keeps turns.
+
+## Writing together in a live session (phase 10, `writing.js`)
+
+Under the box of a live session, one line says who sees what of it, and its links change that. Off by default; only
+people in the session now; in memory only on each computer, never kept, never logged (the debug frame log keeps a
+frame's size only), and nothing reaches an agent until the driver sends it (`src/daemon/writing.rs`,
+`src/together_text.rs`; `GET`/`POST /api/writing`, `{k:'writing'}` on the stream).
+
+- **The mark.** "bob sees that you are writing, not the words." While someone types, the others read "is writing" at
+  their name in the people list, never the words. **Write unseen** stops the mark ("Nobody sees that you are writing.").
+- **Show the words.** The others see the box as it is typed, in the writer's colour, under the people ("bob writes for
+  this session; you see the words"); the driver has **Take in**, which adds them to their own box. A guest still offers
+  theirs with Suggest. **Hide them** takes them away at once.
+- **Write together.** The others type in the box too, each in their colour with a named cursor; the box's writer sends
+  it ("bob writes in this box with you, each in their own colour. You send it."). **Write alone** keeps it shown, read
+  only.
+- **How it holds.** Every character has an id; a change names the character it follows, so changes taken in any order,
+  twice, or late give the same text on every computer. The host's computer numbers each change and passes it on; a gap
+  brings the whole box again; a change not acknowledged goes again. Only changes are sent (about 300 bytes a key);
+  composing (an input method) is never cut, and undo undoes one's own typing only.
+- **Unhappy paths.** A person who leaves stops seeing the box at once (the host drops them); a Huddle that restarts
+  starts empty; a teammate whose Huddle is too old is named once ("alice's Huddle is too old to show words as they are written: they see only what is sent.").
 
 ## Checks
 `tests/web/run.js` drives the page by real clicks against a stub daemon (`tests/web/stub.js`): a new person starts

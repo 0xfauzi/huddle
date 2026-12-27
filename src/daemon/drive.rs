@@ -1099,6 +1099,12 @@ impl Daemon {
     /// a prompt the host typed, a turn the session started itself, or a stale frame does not get it; every such prompt
     /// gets it, until the next take. Only for the session's own prompt events, not a subagent's.
     pub(super) fn drive_notice(&self, key: &str, event: &str, drive_epoch: Option<u64>) -> Option<String> {
+        if event == "prompt" {
+            let mut st = self.joined.lock().unwrap();
+            if st.resumed.remove(key) {
+                return Some(RESUMED_TEXT.into());
+            }
+        }
         let epoch = drive_epoch.filter(|_| event == "prompt")?;
         let st = self.joined.lock().unwrap();
         let current = st.hosted.values().any(|h| {
@@ -1138,6 +1144,7 @@ impl Daemon {
             let mut st = self.joined.lock().unwrap();
             let cleared = st.halts.remove(&key).is_some();
             if cleared {
+                st.resumed.insert(key.clone());
                 let ids: Vec<String> = st.hosted.values().filter(|h| h.key == key).map(|h| h.session.clone()).collect();
                 for id in ids {
                     st.push(row("halt", &id, "you resumed: the halt is cleared".into()));
@@ -1450,6 +1457,11 @@ fn mode_warning(mode: Option<&str>) -> String {
         _ => String::new(),
     }
 }
+
+/// What the next prompt after a resume tells the model, once: a real Claude Code session went on refusing tools after
+/// a halt was cleared until a context line said the stop no longer applied.
+const RESUMED_TEXT: &str = "Huddle: the host let this session use tools again, so the earlier Huddle notice that ended \
+                            a turn no longer applies. Tools may be used again.";
 
 pub(super) fn notice_text(host: &str, guest: &str) -> String {
     format!(
