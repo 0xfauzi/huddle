@@ -135,7 +135,8 @@ their rules, starts a session, and looks after this computer.
 - **Arrive.** A guest who joins a live session sees it from its start (built before, in `page.js`).
 - **No screen, a passkey.** On a computer with no screen (a workspace), `passkey.js` sends what Huddle's window
   confirms elsewhere to the team relay's confirm page, from the button where the thing waits: Allow with your passkey
-  beside a teammate's call, Give, Let drive, adding someone to a project, Use it for the relay, They all match. Those
+  beside a teammate's call, Give, Let drive, adding someone to a project, Use it for the relay, Take them out (of the
+  team), Make the words (for another computer of yours), They all match. Those
   buttons are not marked "Needs Huddle's window" once the person has a passkey; the note at the top says what the
   passkey covers and what still needs a computer with a screen. The Computer page has "Your passkey": add one; one
   waiting for a teammate to bind it, until when; each that counts, bound by whom, on which computer, when, with Take it
