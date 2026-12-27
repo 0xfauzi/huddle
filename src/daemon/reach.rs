@@ -46,7 +46,11 @@ pub fn words_at(will: &str, agent: &str, person: &str, machine: &str, name: &str
     }
     let s = S { agent, person: person.to_string(), machine, name };
     let mine = s.person == me;
-    let ag = if s.agent == "cli" { "it".to_string() } else { agent::display_name(&s.agent).to_string() };
+    let ag = match s.agent {
+        "cli" => "it".to_string(),
+        "shell" => "the shell session".to_string(),
+        a => agent::display_name(a).to_string(),
+    };
     let theirs = if mine { "you".to_string() } else { s.person.clone() };
     let cli = s.agent == "cli";
     let (short, long) = match will {
@@ -83,6 +87,8 @@ pub fn words_at(will: &str, agent: &str, person: &str, machine: &str, name: &str
             format!("{}'s Huddle on {} is older and does not say when {ag} reads it.", s.person, s.machine),
         ),
     };
+    let mut c = long.chars();
+    let long = c.next().map(|f| f.to_uppercase().chain(c).collect()).unwrap_or_default();
     (short, long)
 }
 
