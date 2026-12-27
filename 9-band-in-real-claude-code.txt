@@ -1,0 +1,40 @@
+
+ ▐▛███▛█   Claude Code v2.1.358
+▝▜██████▀  Haiku 5.5 · Claude subscription
+ ▝▝   ▝▝   ~/code/web
+
+▎ Auto mode is now Claude Code's default permission mode.
+▎ Auto mode lets Claude handle permission prompts automatically. Claude checks each tool call for risky actions and prompt
+▎ injection before executing, runs the ones it assesses as lower-risk, and blocks the rest.
+▎ https://code.claude.com/docs/en/permission-modes
+
+❯ Show me retry.py with line numbers. Do not change anything.
+
+  Searched for 1 pattern, read 1 file
+
+● Here is retry.py at /home/user/huddle-kit/labs/work/world/lab/home-bob/code/web/retry.py, with line numbers. I didn't change
+  anything.
+
+  1       import time
+  2
+  3
+  4       def retry(call, tries=5, base=0.1):
+  5           """Call `call` until it works, waiting longer each time."""
+  6           for n in range(tries):
+  7               try:
+  8                   return call()
+  9               except Exception:
+  10                  time.sleep(base * 2 ** n)
+  11          return call()
+  12
+
+✻ Brewed for 3s · done 7:13 PM
+alice is looking at web-claude                                                                                                [-]
+alice points at retry.py line 11: this return runs after the last sleep [ 1 put in my prompt ] [ 2 open on the page ]
+11          return call()
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  huddle: on | alice and carol in web | alice joined | you drive
+  ⏵⏵ auto mode on (shift+tab to cycle)
