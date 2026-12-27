@@ -1,0 +1,6 @@
+#!/bin/bash
+# Usage: pagelint [worktree]. A name used in the page's files that nothing defines.
+W=$(cd "${1:-.}" && git rev-parse --show-toplevel); L=$(cd "$(dirname "$0")/../lint" && pwd)
+[ -d "$L/node_modules" ] || (cd "$L" && npm install --silent --no-audit --no-fund) || exit 1
+D=$(mktemp -d "$L/run.XXXXXX"); trap 'rm -rf "$D"' EXIT; cp "$W"/src/web/*.js "$D"/; cd "$L" && npx --no-install eslint "$(basename "$D")"
+r=$?; [ $r = 0 ] && echo "pagelint: fine" || echo "pagelint: a name nothing defines"; exit $r
