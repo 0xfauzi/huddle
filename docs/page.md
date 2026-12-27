@@ -249,6 +249,11 @@ whether their page is open or not, and with their computer off (then it waits, a
   The receiving computer decides as mail arrives (`daemon/boxes.rs`, kept in the store, so it holds after a restart);
   teammates' computers hear of the names given up in their presence (`Presence.boxes_gone`, which an older Huddle
   ignores) and say so before sending to a retired one.
+- **When it will be read, before it is written.** Under the field beside the day for a teammate's agent, and on each
+  row of the Write panel, the sentence `huddle who` and `list_team` say too (`src/daemon/reach.rs`, read through the
+  write check by `src/web/reach.js`, asked again after 8 s at most): at once, at its next step, in its next turn, only
+  when asked, after its person passes it on, when it runs again, when its computer is back, or unknown for a teammate
+  whose Huddle is too old to say how its sessions take mail.
 - **What is typed stays with whom it is for.** The field beside the day keeps a draft for each session and mailbox, the
   Write panel one for each person or group of sessions, and sending clears only the words that were sent.
 - **The person's mailbox.** Everyone has one, `<person>/terminal`, on each of their computers (Huddle registers it when
