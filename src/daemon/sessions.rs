@@ -378,6 +378,9 @@ impl Daemon {
             if others.kept.contains(n) {
                 bail!("'{n}' belongs to a session on another of your machines that is offline; pick another name");
             }
+            if let Some(why) = super::boxes::reserved(&g.store, n) {
+                bail!("{why}; pick another name");
+            }
             if let Some(r) = g.store.session_by_name(n)?.filter(|r| r.key != key && self.holds(r, now)) {
                 if rename == Rename::Automatic || r.mailbox || key.starts_with("proc:") || key.starts_with("cli:") {
                     bail!(
@@ -789,6 +792,10 @@ impl Daemon {
             self.recheck_terminal(&self.my_names_elsewhere(now));
         }
         if !known {
+            // A mailbox name the person gave up or put away (`boxes`).
+            if agent == "cli" {
+                self.box_may_register(&self.inner.lock().unwrap(), &key)?;
+            }
             let remembered_cwd = self.inner.lock().unwrap().store.session_by_key(&key)?.map(|r| r.cwd);
             let cwd = cwd.or(remembered_cwd).unwrap_or_else(|| "/".into());
             let git = self.git(&cwd).await;
@@ -1214,7 +1221,7 @@ fn pick_name(
     };
     let free = |n: &str| -> Result<bool> {
         let kept_here = g.store.session_by_name(n)?.is_some_and(|r| r.key != reg.key && holds(&r));
-        Ok(!live(n) && !kept_here && !elsewhere.kept.contains(n))
+        Ok(!live(n) && !kept_here && !elsewhere.kept.contains(n) && super::boxes::reserved(&g.store, n).is_none())
     };
     let asked = reg.name.as_deref().map(util::name_slug).filter(|s| !s.is_empty());
     // One of the person's own mailboxes is the name it asks for: once that is free again, it goes back to it (its mail

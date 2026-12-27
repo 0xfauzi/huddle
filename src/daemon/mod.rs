@@ -7,6 +7,7 @@ mod antigravity;
 mod approvals;
 mod approver;
 mod ask;
+mod boxes;
 mod confirm;
 pub(crate) use confirm::window_check;
 mod diagnostics;
@@ -861,6 +862,8 @@ impl Daemon {
             }
             Request::Grants { all } => json!(self.grants_list(all)?),
             Request::GrantRevoke { id, to, right, all } => json!(self.grant_revoke(id, to, right, all)?),
+            Request::Mailboxes { change: None } => json!(self.boxes_list()?),
+            Request::Mailboxes { change: Some(c) } => json!(self.boxes_change(c)?),
             Request::Held => json!(self.inner.lock().unwrap().store.held()?),
             Request::ActivitySince { after, since, filter, wait_secs, content, notices } => {
                 // Content is asked for, and kept, only while this connection's watch runs (`drop_conn` ends it).

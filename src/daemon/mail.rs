@@ -1117,8 +1117,17 @@ impl Daemon {
         if person != self.person {
             bail!("{} is not on this machine", msg.to);
         }
-        let name = name.to_string();
         let asked = msg.to.clone();
+        // One of the person's mailboxes renamed, put away or retired (`boxes`): this side decides, as it arrives.
+        let (name, box_note) = match self.arrival(name) {
+            super::boxes::Arrival::Plain => (name.to_string(), None),
+            super::boxes::Arrival::Retired(why) => return Ok(("refused".into(), why)),
+            super::boxes::Arrival::Away(note) => (name.to_string(), Some(note)),
+            super::boxes::Arrival::Moved(to, note) => {
+                msg.to = self.addr(&to);
+                (to, Some(note))
+            }
+        };
         // Which of the sender's sessions wrote, where this machine was told of it (its presence here, which the
         // projects both machines share decide) and holds its activity: never more than that.
         let from_session = msg.from.split_once('/').and_then(|(_, n)| self.remote_activity_of(&peer, n));
@@ -1251,6 +1260,10 @@ impl Daemon {
                 Some(q) if to_person && state != "refused" => (state, format!("{note}; {q}")),
                 _ => (state, note),
             }
+        };
+        let res = match box_note {
+            Some(n) if res.0 != "refused" && res.0 != "retry" => (res.0, format!("{}; {n}", res.1)),
+            _ => res,
         };
         if to_person {
             self.mirror_mine(&msg);
