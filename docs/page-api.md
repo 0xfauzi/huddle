@@ -79,7 +79,7 @@ does not lose it. The page puts it back in the box when the person comes back to
 
 | Function | Route | Sends | Gets |
 |---|---|---|---|
-| `drafts()` | `GET /api/drafts` | | `{drafts: [{session, text, at}]}` (at most 40, kept 7 days, `drafts.json`, readable by this user only) |
+| `drafts()` | `GET /api/drafts` | | `{drafts: [{session, text, at}]}` (at most 40, for 7 days at most, in Huddle's memory only: never written to disk, gone when Huddle stops) |
 | `keepDraft(session, text)` | `POST /api/drafts` | `{session, text}`; an empty `text` forgets it (the page sends that once the words are sent) | `{}` |
 
 ## Reload and a second tab
@@ -254,7 +254,7 @@ the same request (refused: two steps). Admins, people and computers not in yet (
 
 | Function | Route | Sends | Gets |
 |---|---|---|---|
-| `computer()` | `GET /api/agents`, `/api/settings`, `/api/folders`, `/api/history`, `/api/team`, `/api/people` | | `{machine, team, key, version, service, agents, days_from, settings, folders_seen, folders_ran, history, history_bytes}` |
+| `computer()` | `GET /api/agents`, `/api/settings`, `/api/folders`, `/api/history`, `/api/team`, `/api/people` | | `{machine, team, key, version, service, agents, days_from, settings, folders_seen, folders_ran, history, history_bytes}`; each agent carries `health`: `{last: {event, at, before_start} or null, started_at, connected, since, hooks_only, trusted, program, next}` (`next`: `setup`, `trust`, `restart`, `install`, `prompt`, `prompt-again`, `nothing`), event kinds, times and counts only |
 | `connectAgents(ids, service)`, `disconnectAgents(ids)`, `serviceOff()` | `POST /api/agents` | `{connect}`, `{disconnect}`, `{service}` | `{confirm}` to connect; `{said}` to take out |
 | `uninstall()` | `POST /api/agents/take-off` | `{}` | `{said, stopping, next}` |
 | `historyClear()` | `POST /api/history/clear` | `{}` | `{said, history}` |
@@ -269,6 +269,8 @@ the same request (refused: two steps). Admins, people and computers not in yet (
 | `approvalsExport(redact)` | `GET /api/record(?redact=1)` | | the bundle `huddle approvals export` writes; the page saves it as a file |
 | `approvalsCheck(copy)` | `POST /api/record/check` | `{copy, strict}` | `{report: {ok, rows, checked_since, failures, warnings, counts, team, allows, guest_turns}, held_to_this_team, person, machine, machine_name, exported_at, commands_left_out}` (see "Rights and checks") |
 | `licence()` | `GET /api/licence` | | `{text}` |
+| `mailboxes()` | `GET /api/mailboxes` | | `{person, machine, boxes: [{name, last_used, unread, held, from, listening, away, own}], gone: [{name, to, at}]}`: the person's own mailboxes here (`terminal` is `own`); `gone` the names given up, `to` set for one renamed |
+| `mailbox(name, act, to, sure)` | `POST /api/mailboxes` | `{name, act: rename, archive, restore or retire, to, sure}` | `{done, said}`: without `sure` nothing changes and `said` is what would happen to its mail (restore is done at once); a refusal is `{error}`. The person's own mailboxes, so no window |
 
 `window: {ok: false, why}` in `GET /api/team` means Huddle cannot open its window here (a server, a developer
 workspace). The page then says so once, at the top of the screen, and marks every action that is confirmed only in
@@ -318,7 +320,7 @@ with Codex's stand-in and the real Claude Code.
 | `follow(person, session, cursor, wait)` | `GET /api/follow?person=&session=&events=&content=&wait=` | | see Following |
 | `followStop()` | `POST /api/follow/stop` | `{}` | `{said}` |
 | `joinSession(host, session)` | `POST /api/join` (web.rs) | `{host, session}` | `{joined: JoinedView}`; the join lasts while this page's connection does |
-| `suggest(text, role)` | `POST /api/guest/suggest` | `{text, role: "suggest" or "drive"}` | `{row}`: the guest's own row, `state: "sent"` |
+| `suggest(text, role, session)` | `POST /api/guest/suggest` | `{text, role: "suggest" or "drive", session}`: refused when this person is in another session now | `{row}`: the guest's own row, `state: "sent"` |
 | `guestLeave()` | `POST /api/guest/leave` | `{}` | `{said}` |
 
 Every time is ms since the epoch. A refusal is `{error, why}`; `why` is one of: `no-team`, `not-yours` (not a session

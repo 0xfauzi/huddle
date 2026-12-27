@@ -63,7 +63,7 @@ A row whose check fails in the tour fails the part.
 | `huddle invite --me` | Team: Invite someone, Another computer of yours (through Huddle's window) | `invite = Another computer of yours` |
 | `huddle invite --code` | Team: Invite someone, Make four words; once used, who used them and when, and Four new words | `invite = Make four words` |
 | `huddle invite --hours` | Team: Invite someone, how many hours the words work, chosen before Make four words | `invite = Four words for one person` |
-| `huddle team` | Team: each person, their computers, how each is reached | `team = On xps.` |
+| `huddle team` | Team: each person, their computers, how each is reached | `team = On mbp.` |
 | `huddle team --json` | No screen: agents and scripts | - |
 | `huddle who` | The project day (who works on what now) and Team | `day = Running now` |
 | `huddle who --all` | Team: a teammate, Computers: each one online or when last in | `person = Computers` |
@@ -126,6 +126,18 @@ A row whose check fails in the tour fails the part.
 | `huddle grants` | Team: a teammate, bob may, in your sessions, and You may, in bob's sessions; More, Who may do what: each right on a strand, to the ring where it ends | `person = bob may, in your sessions` |
 | `huddle grants --all` | Who may do what: a right that ended today stays on its strand, greyed, with when it ended | `who = taken back` |
 | `huddle grants --json` | No screen: agents and scripts | - |
+| `huddle knock` | No screen yet: working together's screens come with the next lanes; the strip they read is served (docs/together.md) | - |
+| `huddle knock --session` | No screen yet: see `huddle knock` | - |
+| `huddle knock --withdraw` | No screen yet: see `huddle knock` | - |
+| `huddle knock --instead` | No screen yet: see `huddle knock` | - |
+| `huddle knock --json` | No screen: agents and scripts | - |
+| `huddle look` | No screen yet: see `huddle knock` | - |
+| `huddle look --session` | No screen yet: see `huddle knock` | - |
+| `huddle look --stop` | No screen yet: see `huddle knock` | - |
+| `huddle look --json` | No screen: agents and scripts | - |
+| `huddle strip` | No screen yet: see `huddle knock` | - |
+| `huddle strip --follow` | No screen: agents and scripts (the add-on and the status line follow the strip on their own socket) | - |
+| `huddle strip --json` | No screen: agents and scripts | - |
 | `huddle revoke` | The project, a person in it: Take back, beside each right | story:live |
 | `huddle revoke --to` | Team: a teammate, Take back everything | `person = Take back everything` |
 | `huddle revoke --right` | Who may do what: Take back, beside each right (one right at a time; there is no taking back by kind) | `who = Take back` |
@@ -133,6 +145,7 @@ A row whose check fails in the tour fails the part.
 | `huddle approvals` | What waits for you, above the project day: bob asks for your approval, with the command | `day = bob asks for your approval` |
 | `huddle approvals --json` | No screen: agents and scripts | - |
 | `huddle approvals answer` | What waits for you: Open the window | story:live |
+| (approve, one session) | A live session's right column: Let alice answer deletes, commits and pushes (Huddle's window); Take it back | `tests/e2e/approve.py` |
 | `huddle approvals refuse` | What waits for you: Refuse, then the note and Refuse | `day > Refuse = Why, for bob’s agent` |
 | `huddle approvals refuse --note` | What waits for you: Refuse, the note on one line | `day > Refuse = Why, for bob’s agent` |
 | `huddle approvals log` | This computer: The record of approvals | `record = Every request a project’s rule made wait for an approver` |
@@ -181,6 +194,15 @@ A row whose check fails in the tour fails the part.
 | `huddle listen --as` | The project day: the mailbox's own row, its messages, and Write | e2e:page_mailboxes |
 | `huddle listen --session` | No screen: scripts in a shell without an agent's hooks | - |
 | `huddle listen --wait` | No screen: agents and scripts | - |
+| `huddle mailbox` | This computer: Your mailboxes here, one sentence each (last used, unread and from whom, a listen waiting) | `computer = Your mailboxes here` |
+| `huddle mailbox --json` | No screen: scripts | - |
+| `huddle mailbox rename` | This computer: Your mailboxes here, Rename, its new name, then the sentence of what happens to its mail and Rename it | e2e:reach_boxes |
+| `huddle mailbox rename --yes` | Rename it, under the sentence that says what happens to its mail | e2e:reach_boxes |
+| `huddle mailbox archive` | This computer: Your mailboxes here, Put away, then the sentence of what happens to its mail | e2e:reach_boxes |
+| `huddle mailbox archive --yes` | Put it away, under that sentence | e2e:reach_boxes |
+| `huddle mailbox restore` | This computer: Your mailboxes here, Put away: Bring back | e2e:reach_boxes |
+| `huddle mailbox retire` | This computer: Your mailboxes here, Retire, then the sentence of what happens to its mail | e2e:reach_boxes |
+| `huddle mailbox retire --yes` | Retire it, under that sentence | e2e:reach_boxes |
 | `huddle status` | No screen: agents and scripts (an agent says what it is doing; the day shows it) | - |
 | `huddle status --name` | No screen: agents and scripts | - |
 | `huddle status --session` | The project day and Team: the shell session's own row, with the task it reports | e2e:page_mailboxes |
@@ -253,7 +275,7 @@ A row whose check fails in the tour fails the part.
 | `huddle setup --no-service` | This computer: whether Huddle starts by itself when you log in | `computer = Huddle does not start by itself when you log in.` |
 | `huddle setup --app` | No screen: installing (puts the app entry in place) | - |
 | `huddle folder` | This computer: Keep a folder off; a folder kept off: let it on again (through Huddle's window) | `computer = Keep a folder off` |
-| `huddle doctor` | This computer: Health; See every check | `health = Checked ` |
+| `huddle doctor` | This computer: each agent's row says what reaches Huddle from it and the one step left; Health; See every check | `health = Checked ` |
 | `huddle doctor --report` | Health: See every check, Save the report | `health > See every check = Save the report` |
 | `huddle doctor --peer` | Health: See every check, Try to reach a teammate's computers | `health > See every check = Try to reach` |
 | `huddle doctor --relay` | This computer: Network, Change, Test it | `more = cannot reach each other directly` |
@@ -293,7 +315,7 @@ A row whose check fails in the tour fails the part.
 | `config: auto_update` | No screen: installing (new versions) | - |
 | `config: port` | Network, storage: Teammates reach this computer on any free port; Port, any free port or one typed | `more > Port: any free port. Change = port 41641` |
 | `config: debug_log` | Network, storage: A debug log is not written | `more = A debug log is not written.` |
-| `config: inbound.default` | This computer: Messages from teammates' agents to yours are delivered | `computer = Messages from teammates` |
+| `config: inbound.default` | This computer: Messages from teammates' agents to yours are held for you | `computer = Messages from teammates` |
 | `config: inbound.people.NAME` | Team: a teammate, Messages from bob's agents | `person = Messages from bob` |
 | `config: folders.PATH` | This computer: Keep a folder off | `computer = Keep a folder off` |
 | `config: activity.capture` | Network, storage: What your sessions do is shown to people who may see the session | `more = What your sessions do` |
@@ -339,6 +361,7 @@ A row whose check fails in the tour fails the part.
 | Team: remove a person or machine (are you sure, then Huddle's window); leave (are you sure); back to Start; the computer taken out told so on its own page, whichever screen it shows | Team: a teammate; This computer: Leave acme; Start: This computer is no longer in acme | `person = Take bob out of acme`; story:team; e2e:page_back_live removed |
 | Keys: the 12 words, both people's machines, window code, compared, changed since, forget | Team: Compare words; a teammate | story:team |
 | Projects: list; empty | The day: one project at a time; New project | `day = New project` |
+| Project day: the clock's part of the day (last 15 minutes, last hour, today, zoom, move, back to now, kept across a session) and the room for each row's words | The day: the words in the clock's row; the hours (keys), the drawing (wheel, drag) | e2e:timeline |
 | Projects: create, with repositories seen here, typed, or every session | New project | `newproj = Make a project.` |
 | One project: members, admins, repositories, machines not in yet; changes; archive | The project's panel, beside its day: People, Repositories, Before an agent acts, End this project | `proj = Yours. carol may change it too.` |
 | Rights: given and got, give with length and scope, take back, drop, ended today | Team: a teammate, bob may, Give bob more; More, Who may do what | `who = watch all of api` |
@@ -366,3 +389,7 @@ A row whose check fails in the tour fails the part.
 | Huddle on this computer has stopped, with a way back that is not a terminal | Every place: a bar over the page says when it stopped and how it comes back on this computer: by itself where it runs in the background, from Huddle in the applications (or the Start menu) where the app entry is there; only where neither is, by typing huddle in a terminal. The page looks for it every few seconds (Try now) and comes back with it | story:team; e2e:page_back stop |
 | The window cannot be shown here: say why and what to do | Every place: a line at the top, and each action that needs the window marked | story:team |
 | About: version, the fonts' licence | Network, storage: Huddle 0.1.0, Read the licence | `more = Read the licence` |
+| Leaving a live session by closing the page: the others see "left" in about two seconds, not half a minute | No screen of its own: the page says goodbye as it closes (`POST /api/bye`) | e2e:record |
+| Since you left: back in a session one left, what happened meanwhile (turns by whom, decisions, who came and went) | Session: the right column, Since you left (N minutes), Read the record | e2e:record |
+| A decision written down in a live session, seen by everyone in it | Session: Write down a decision (the host); each decision under what waits, who and when | e2e:record |
+| The record of a session together: who, when, turns by whom, suggestions, decisions, what was allowed for someone, files; copied or saved as text | Session (live or kept, from the project's day): Read the record, Copy, Save as text | e2e:record |

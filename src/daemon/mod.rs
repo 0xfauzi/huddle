@@ -5,9 +5,12 @@
 mod activity;
 mod antigravity;
 mod approvals;
+mod approve;
 mod approver;
 mod ask;
+mod boxes;
 mod confirm;
+mod decide;
 pub(crate) use confirm::window_check;
 mod diagnostics;
 mod directory;
@@ -18,12 +21,14 @@ mod gate;
 mod grants;
 mod history;
 mod joined;
+mod leave;
 mod live;
 mod live_claude;
 mod live_codex;
 mod mail;
 mod notify;
 mod ownrelay;
+mod reach;
 mod reason;
 mod record;
 #[cfg(test)]
@@ -33,9 +38,13 @@ pub(crate) use record::fixture as record_fixture;
 mod sessions;
 mod statusline;
 mod teamops;
+mod together;
+mod together_sock;
 mod verify;
 mod watchfull;
 mod web;
+mod wheel;
+mod writing;
 #[cfg(unix)]
 pub(crate) use web::kept_listener;
 
@@ -150,10 +159,16 @@ pub async fn run(service: bool, after: bool) -> Result<()> {
     tokio::spawn(daemon.clone().settings_loop());
     tokio::spawn(daemon.clone().joined_loop());
     tokio::spawn(daemon.clone().history_prune_loop());
+    web::forget_drafts_file();
     tokio::spawn(daemon.clone().home_loop());
     tokio::spawn(daemon.clone().relay_loop());
+    tokio::spawn(daemon.clone().writing_loop());
     tokio::spawn(daemon.clone().web_keep_open());
     tokio::spawn(daemon.clone().foryou_loop());
+    tokio::spawn(daemon.clone().together_loop());
+    tokio::spawn(daemon.clone().together_serve());
+    // An updated Huddle writes its Claude Code add-on again (`setup::claude_addon`).
+    tokio::task::spawn_blocking(|| crate::setup::claude_addon::refresh().inspect(|l| log(l)));
     loop {
         let stream = listener.accept().await?;
         tokio::spawn(daemon.clone().serve(stream));
@@ -293,10 +308,14 @@ pub struct Daemon {
     approvals: Mutex<approvals::Approvals>,
     /// The approval gate's policies and state, folded from the approval record (see `gate`).
     gate: Mutex<gate::GateState>,
+    /// The handed way's asks in flight (see `approve`). A leaf lock.
+    approve: Mutex<approve::State>,
     /// The settings watch (see `record`). Taken before `inner`, never after.
     watch: Mutex<record::Watch>,
     /// Joined sessions, both sides, in memory only (see `joined`). Never held while `inner` is taken.
     joined: Mutex<joined::State>,
+    /// The wheel of live sessions, both sides, in memory only (see `wheel`). Taken last: no other lock is taken while it is held.
+    wheel: Mutex<wheel::State>,
     /// Woken on every joined-session row, for `JoinedSince` long-polls.
     joined_changed: Notify,
     /// Woken when a hosted session's hooks say it is idle, for direct releases (`drive`).
@@ -307,8 +326,16 @@ pub struct Daemon {
     hist: history::Keeper,
     /// Woken on every live-session event, for `LiveSince` long-polls.
     live_changed: Notify,
+    /// Working together: knocks, looking, marks (see `together`). A leaf lock.
+    together: Mutex<together::State>,
+    /// Woken when the strip may have changed, for the streams that carry it.
+    together_changed: Notify,
+    /// Counts rights given, taken back or dropped here, so that an open page reads them at once (`web_stream`).
+    rights_moved: std::sync::atomic::AtomicU64,
     /// The page's web server, its launches and its pages (see `web`). A leaf lock.
     web: Mutex<web::Web>,
+    /// Writing together: the boxes shown in live sessions, in memory only (see `writing`). A leaf lock.
+    writing: Mutex<writing::State>,
     /// The last hook event of each agent since this daemon started, for `huddle doctor` (see `diagnostics`).
     hooks_seen: Mutex<HashMap<String, HookSeen>>,
     /// The sessions whose hooks reached this daemon since it started, by key: whether the last one said its folder is
@@ -516,6 +543,7 @@ impl Daemon {
             log(&note);
         }
         daemon.usage = crate::usage::Usage::open(paths::home().join("usage.sqlite"));
+        daemon.together_load();
         Ok(daemon)
     }
 
@@ -583,19 +611,25 @@ impl Daemon {
             confirm_done: Notify::new(),
             full: Default::default(),
             approvals: Default::default(),
+            approve: Default::default(),
             gate: Default::default(),
             watch: Default::default(),
             joined: Default::default(),
+            wheel: Default::default(),
             joined_changed: Notify::new(),
             drive_idle: Notify::new(),
             live: Default::default(),
             hist: Default::default(),
             live_changed: Notify::new(),
+            together: Default::default(),
+            together_changed: Notify::new(),
+            rights_moved: Default::default(),
             web: Mutex::new(web::Web::at(paths::home().join("live"))),
             hooks_seen: Default::default(),
             heard: Default::default(),
             own_relay: Default::default(),
             // `open` says whether it is; a test's daemon never writes one.
+            writing: Default::default(),
             key_kept: std::sync::atomic::AtomicBool::new(true),
             #[cfg(test)]
             fake_claude_dir: Default::default(),
@@ -644,6 +678,11 @@ impl Daemon {
     }
 
     async fn serve(self: Arc<Self>, stream: ipc::Accepted) {
+        // The process on the other end, for acts only a person may ask for (`together::agent_ancestor`).
+        #[cfg(unix)]
+        let pid = stream.peer_cred().ok().and_then(|c| c.pid());
+        #[cfg(not(unix))]
+        let pid: Option<i32> = None;
         let (rd, mut wr) = tokio::io::split(stream);
         let (tx, mut rx) = mpsc::unbounded_channel::<String>();
         let conn = {
@@ -653,6 +692,7 @@ impl Daemon {
             g.conns.insert(id, tx.clone());
             id
         };
+        self.together.lock().unwrap().peers.insert(conn, pid);
         let writer = tokio::spawn(async move {
             while let Some(mut line) = rx.recv().await {
                 line.push('\n');
@@ -684,6 +724,7 @@ impl Daemon {
                     | Request::JoinedSince { .. }
                     | Request::LiveSince { .. }
                     | Request::LiveAct { .. }
+                    | Request::Strip { .. }
             );
             let (this, tx) = (self.clone(), tx.clone());
             // Each request runs on its own task: an inbox long-poll must not block the connection.
@@ -701,6 +742,7 @@ impl Daemon {
             }
         }
         waits.abort_all();
+        self.together.lock().unwrap().peers.remove(&conn);
         self.drop_conn(conn);
         writer.abort();
     }
@@ -861,6 +903,8 @@ impl Daemon {
             }
             Request::Grants { all } => json!(self.grants_list(all)?),
             Request::GrantRevoke { id, to, right, all } => json!(self.grant_revoke(id, to, right, all)?),
+            Request::Mailboxes { change: None } => json!(self.boxes_list()?),
+            Request::Mailboxes { change: Some(c) } => json!(self.boxes_change(c)?),
             Request::Held => json!(self.inner.lock().unwrap().store.held()?),
             Request::ActivitySince { after, since, filter, wait_secs, content, notices } => {
                 // Content is asked for, and kept, only while this connection's watch runs (`drop_conn` ends it).
@@ -901,6 +945,33 @@ impl Daemon {
             Request::LiveEarlier => json!(self.live_earlier_view()),
             Request::PageOpen { join } => json!(self.page_open(join).await?),
             Request::StatusLine { agent, session_id } => json!(self.status_line(&agent, &session_id)),
+            Request::Together { act } => {
+                let pid = self.together.lock().unwrap().peers.get(&conn).copied().flatten();
+                let person = match together::agent_ancestor(pid) {
+                    Some(why) => Err(why),
+                    None => Ok(()),
+                };
+                match serde_json::from_value::<crate::together::Act>(act) {
+                    Ok(act) => self.together_act(act, person).await,
+                    Err(e) => together::refused("bad_request", format!("Huddle cannot read this act: {e}")),
+                }
+            }
+            Request::Strip { after, wait_secs } => {
+                let until = tokio::time::Instant::now() + Duration::from_secs(wait_secs.min(MAX_WAIT));
+                loop {
+                    let woke = self.together_changed.notified();
+                    tokio::pin!(woke);
+                    woke.as_mut().enable();
+                    if self.together_seq() > after || tokio::time::Instant::now() >= until {
+                        break;
+                    }
+                    let _ = tokio::time::timeout_at(until, woke).await;
+                }
+                let s = self.together_strip();
+                self.together_shown(&together::waits_in(&s));
+                s
+            }
+            Request::AnswerWaiting { words } => json!(self.answer_waiting(words).await?),
             Request::GateShow => {
                 // `gate set`, `on`, `off` and `clear` ask for this once they have written the settings files.
                 let this = self.clone();

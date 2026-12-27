@@ -17,11 +17,12 @@ use std::{
 mod antigravity;
 mod app;
 mod checks;
+pub mod claude_addon;
 mod gemini;
 mod hermes;
 mod zcode;
 
-pub use checks::{agent_checks, agent_checks_told, agents_present};
+pub use checks::{AgentChecks, agent_checks, agent_checks_told, agents_present};
 
 /// The service's name. A non-default `HUDDLE_HOME` gets its own, so a second instance (or a test) can never
 /// replace the real one.
@@ -411,6 +412,7 @@ fn claude(exe: &Path, remove: bool, dry: bool) -> Result<Option<Report>> {
             } else {
                 "nothing to remove".into()
             });
+            claude_addon::apply(&bin, true, dry, &mut r);
             return Ok(Some(r));
         }
     }
@@ -430,6 +432,7 @@ fn claude(exe: &Path, remove: bool, dry: bool) -> Result<Option<Report>> {
         }
         r.did(format!("added the {AGENT_NAME} MCP server (user scope)"));
     }
+    claude_addon::apply(&bin, false, dry, &mut r);
     Ok(Some(r))
 }
 
@@ -549,12 +552,16 @@ fn claude_status_line(settings: &mut Map<String, Value>, exe: &Path, remove: boo
     };
     match ours {
         None => {
-            settings.insert("statusLine".into(), json!({ "type": "command", "command": cmd, "refreshInterval": 5 }));
+            settings.insert("statusLine".into(), json!({ "type": "command", "command": cmd, "refreshInterval": 2 }));
             None
         }
         Some(true) => {
             let entry = settings.get_mut("statusLine").and_then(Value::as_object_mut)?;
             entry.insert("command".into(), json!(cmd));
+            // Ours from before it refreshed every 2 seconds: a message's first words show within 2 s.
+            if entry.get("refreshInterval") == Some(&json!(5)) {
+                entry.insert("refreshInterval".into(), json!(2));
+            }
             None
         }
         Some(false) => {
@@ -563,8 +570,8 @@ fn claude_status_line(settings: &mut Map<String, Value>, exe: &Path, remove: boo
             (!(theirs.contains("huddle") && theirs.contains(" statusline"))).then(|| {
                 format!(
                     "Claude Code already has a status line of yours, so Huddle left it as it is. To show Huddle's part \
-                     too, have your status line command pass its stdin to `{cmd}` and print what that prints (one \
-                     line). README.md, \"Status line\", has an example."
+                     too, have your status line command pass its stdin to `{cmd}` and print what that prints (up \
+                     to three lines). README.md, \"Status line\", has an example."
                 )
             })
         }
@@ -2215,7 +2222,7 @@ mod tests {
         let mut r = Report::default();
         claude_settings_at(&path, &exe, false, false, &mut r).unwrap();
         let v = read_json(&path).unwrap();
-        assert_eq!(v["statusLine"], json!({ "type": "command", "command": cmd, "refreshInterval": 5 }));
+        assert_eq!(v["statusLine"], json!({ "type": "command", "command": cmd, "refreshInterval": 2 }));
         assert!(r.notes.is_empty(), "{:?}", r.notes);
         // An earlier install at another path is Huddle's too: brought up to date, the person's other keys kept.
         let mut v = read_json(&path).unwrap();

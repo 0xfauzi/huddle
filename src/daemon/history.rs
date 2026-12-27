@@ -616,6 +616,12 @@ impl Daemon {
                     k.with(|h| h.guest_files(id, &rows));
                 }
             }
+            // A decision a person wrote down (`decide.rs`), kept with who wrote it.
+            live::Event::Notice { kind, text, .. } if kind == "decided" => {
+                if let Some((by, words)) = super::decide::decided_parts(text) {
+                    k.with(|h| h.note(session, at, "decided", by, words));
+                }
+            }
             // The wheel came back while a guest's turn ran, and that turn was stopped for it: why, as the turn's.
             live::Event::Notice { kind, turn: Some(turn), text, .. } if kind == "driver" => {
                 if let Some(id) = turn_of(*turn) {
@@ -954,9 +960,11 @@ impl Daemon {
             let start = evs.first().map(|e| e.ev.at).or(row.map(|r| r.first_at)).unwrap_or(since);
             let ended = ended(&evs);
             let mut activity: BTreeMap<i64, u32> = BTreeMap::new();
+            let mut minutes: BTreeMap<i64, u32> = BTreeMap::new();
             let mut files: Vec<String> = Vec::new();
             for e in &evs {
                 *activity.entry((e.ev.at - start) / bucket_ms).or_default() += 1;
+                *minutes.entry((e.ev.at - start) / 60_000).or_default() += 1;
                 if matches!(e.ev.class.as_deref(), Some("edit" | "write"))
                     && let Some(t) = &e.ev.target
                     && !files.contains(t)
@@ -1038,6 +1046,7 @@ impl Daemon {
                 line: status.map(|s| h::Line { kind: "status".into(), text: s }),
                 bucket_ms,
                 activity: activity.into_iter().collect(),
+                minutes: minutes.into_iter().collect(),
                 files,
                 also_changing,
                 overlaps: overlap_refs,

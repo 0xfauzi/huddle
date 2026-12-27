@@ -1019,6 +1019,8 @@ impl Daemon {
                     l.push_failed = true;
                     l.reg.tier = Tier::Turn;
                 }
+                // Teammates say "at its next step" from now on, before they write (reach.rs).
+                self.presence_changed();
             }
         }
     }
@@ -1083,7 +1085,11 @@ impl Daemon {
             msg.approval = None;
             msg.body.push_str("\n\n(It came with an approval that didn't verify.)");
         }
-        let policy = self.cfg().policy_for(&sender);
+        // What this person's own other computers send is theirs: it waits for no one, unless they said so of themselves.
+        let own = sender == self.person
+            && !self.cfg().inbound.people.contains_key(&sender)
+            && self.cfg().unreadable.is_none();
+        let policy = if own { Policy::Accept } else { self.cfg().policy_for(&sender) };
         // Written to the person themselves (their own mailbox, which no agent reads). What a teammate writes there
         // themselves always reaches them: holding and refusing are about what reaches the person's agents. What a
         // teammate's agent writes there is refused where that teammate's agents are refused, and never held: it waits
@@ -1117,8 +1123,17 @@ impl Daemon {
         if person != self.person {
             bail!("{} is not on this machine", msg.to);
         }
-        let name = name.to_string();
         let asked = msg.to.clone();
+        // One of the person's mailboxes renamed, put away or retired (`boxes`): this side decides, as it arrives.
+        let (name, box_note) = match self.arrival(name) {
+            super::boxes::Arrival::Plain => (name.to_string(), None),
+            super::boxes::Arrival::Retired(why) => return Ok(("refused".into(), why)),
+            super::boxes::Arrival::Away(note) => (name.to_string(), Some(note)),
+            super::boxes::Arrival::Moved(to, note) => {
+                msg.to = self.addr(&to);
+                (to, Some(note))
+            }
+        };
         // Which of the sender's sessions wrote, where this machine was told of it (its presence here, which the
         // projects both machines share decide) and holds its activity: never more than that.
         let from_session = msg.from.split_once('/').and_then(|(_, n)| self.remote_activity_of(&peer, n));
@@ -1220,8 +1235,9 @@ impl Daemon {
             } else {
                 render::shown_from(&msg.from, &machine)
             };
-            // A held message's files are saved only once the person approves it. One to the person is never held.
-            let held = policy == Policy::Hold && !to_person;
+            // A held message's files are saved only once the person approves it. One to the person is never held, nor a
+            // person's own answer to what this agent asked them: the agent's turn asked for it.
+            let held = policy == Policy::Hold && !to_person && !answers_ours;
             // Held for a session whose name is kept, it is that session's: it goes when the session does.
             let kept = held && g.store.session_by_name(name).context(Unavailable)?.is_some_and(|r| r.kept());
             // Counted once, when it is new here; a held one once approved.
@@ -1251,6 +1267,10 @@ impl Daemon {
                 Some(q) if to_person && state != "refused" => (state, format!("{note}; {q}")),
                 _ => (state, note),
             }
+        };
+        let res = match box_note {
+            Some(n) if res.0 != "refused" && res.0 != "retry" => (res.0, format!("{}; {n}", res.1)),
+            _ => res,
         };
         if to_person {
             self.mirror_mine(&msg);
@@ -1826,7 +1846,7 @@ mod tests {
         std::fs::create_dir_all(&home).unwrap();
         let path = home.join("network.db");
         let store = crate::store::Store::open(&path, home.join("inbox")).unwrap();
-        let d = Arc::new(Daemon::with(crate::config::Config::default(), store, SecretKey::generate()).unwrap());
+        let d = Arc::new(Daemon::with(crate::config::Config::delivering(), store, SecretKey::generate()).unwrap());
         (d, rusqlite::Connection::open(path).unwrap(), home)
     }
 
@@ -2594,7 +2614,7 @@ mod tests {
 
     #[test]
     fn a_teammate_sending_to_an_offline_session_is_told_when_its_mail_may_be_dropped() {
-        let cfg = crate::config::Config { person: Some("alex".into()), ..Default::default() };
+        let cfg = crate::config::Config { person: Some("alex".into()), ..crate::config::Config::delivering() };
         let d = Arc::new(super::super::test_daemon(cfg));
         let bob = SecretKey::generate();
         let mut team = TeamState::found("acme", &d.person, &d.machine, &d.key);
@@ -2627,7 +2647,7 @@ mod tests {
 
     #[test]
     fn a_message_from_a_teammates_terminal_is_answered_on_that_machine() {
-        let cfg = crate::config::Config { person: Some("alex".into()), ..Default::default() };
+        let cfg = crate::config::Config { person: Some("alex".into()), ..crate::config::Config::delivering() };
         let d = Arc::new(super::super::test_daemon(cfg));
         let bob = SecretKey::generate();
         let mut team = TeamState::found("acme", &d.person, &d.machine, &d.key);

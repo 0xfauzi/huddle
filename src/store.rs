@@ -1380,6 +1380,11 @@ impl Store {
     }
 
     /// Unread mail follows a rename. On reclaim, keep the claimant attached so a later registration cannot inherit the mail.
+    /// The database itself, for a subject that keeps a table of its own (`daemon/boxes.rs`).
+    pub fn db(&self) -> &Connection {
+        &self.db
+    }
+
     pub fn rename(&self, person: &str, old_name: &str, new_name: &str, claimant: Option<&str>) -> Result<()> {
         let transaction = self.db.unchecked_transaction()?;
         transaction.execute(

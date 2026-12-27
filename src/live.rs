@@ -276,6 +276,27 @@ pub struct Info {
     /// can tell that the host is gone. 0 from older builds, which do not: their guests wait for the link to close.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub beat_ms: u64,
+    /// The wheel: who asked for it, who it is offered to, who drives when this turn ends, counted turns
+    /// (`daemon::wheel`). An older guest ignores it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wheel: Option<Wheel>,
+}
+
+/// How the wheel of a live session stands, beyond who drives now (`Info::driver`).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Wheel {
+    /// Guests who asked to drive and wait for the host's answer, oldest first.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub asked: Vec<String>,
+    /// The guest the host offered the wheel to, who has not said yes yet.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub offered: Option<String>,
+    /// Who drives when the running turn ends (both said yes; a handover waits for the turn's end).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next: Option<String>,
+    /// Counted turns of the driver: how many began, of how many.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub turns: Option<(u32, u32)>,
 }
 
 fn is_zero(n: &u64) -> bool {
@@ -322,10 +343,26 @@ pub enum Action {
     Answer { request: String, hash: String, answer: Answer },
     /// Stops the running turn (the host's at any time; a guest's only during their own).
     Stop,
-    /// Puts up the pass window for this guest.
-    Pass { person: String },
+    /// Lets this guest drive (Huddle's window the first time in this session): at once if they asked, else offered to
+    /// them; `turns`: for that many turns, then the wheel comes back by itself.
+    Pass {
+        person: String,
+        #[serde(default)]
+        turns: Option<u32>,
+    },
     /// Takes the driver right back.
     Take,
+    /// After a take-back, why: the guest who drove reads it.
+    Why { text: String },
+    /// The wheel, short acts (`daemon::wheel`): a guest's `ask`, `withdraw`, `take_it` (an offer), `not_now` (an offer);
+    /// the host's `not_now` (an ask, of `person`) and `withdraw` (an offer).
+    Wheel {
+        what: String,
+        #[serde(default)]
+        person: Option<String>,
+    },
+    /// The guest who drives sends this prompt, and gives the wheel back once it has gone in.
+    GiveBackAfter { text: String },
     /// Ends the live session.
     End,
     /// A guest's suggestion or (when they drive) prompt.

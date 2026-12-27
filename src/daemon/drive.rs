@@ -372,7 +372,15 @@ impl Daemon {
                 format!("{CLI} pass {person}{}", if direct { " --direct" } else { "" })
             },
         };
-        self.begin_confirm(text, Box::new(move |d| d.pass_confirmed(&id, &person, machine, direct, minutes, use_)))
+        // Huddle's window asks once per person per session (the owner's decision 3): a later handover to the same
+        // person in the same live session, asked on the page, goes without it.
+        // Only under a drive grant that still holds: a right to give again goes through the window.
+        let known = live && from_page && matches!(use_, GrantUse::Live { .. }) && self.wheel_known(&id, &person);
+        let then = move |d: &Arc<Daemon>| d.pass_confirmed(&id, &person, machine, direct, minutes, use_);
+        if known {
+            return Ok(super::wheel::passed_without_window(then(self)?));
+        }
+        self.begin_confirm(text, Box::new(then))
     }
 
     /// As if the host confirmed `huddle pass person` in the window (tests of other modules): the guest's live drive
@@ -422,6 +430,24 @@ impl Daemon {
         if !self.may_use_under(person, &machine, Right::Drive, &sref, util::now_ms(), &grant) {
             bail!("Nothing changed: the drive grant {} does not give {person} {label} now.", short(&grant));
         }
+        // While a turn runs, the wheel changes hands when it ends (`wheel::wheel_turn_ended`).
+        if let Some(said) = self.wheel_hold(id, person, machine, direct, &grant) {
+            self.broadcast_view(id);
+            return Ok(said);
+        }
+        self.pass_apply(id, person, machine, direct, grant)
+    }
+
+    /// The pass takes effect: `person` on `machine` drives the session `id` under `grant` from now on.
+    pub(super) fn pass_apply(
+        &self,
+        id: &str,
+        person: &str,
+        machine: EndpointId,
+        direct: bool,
+        grant: String,
+    ) -> Result<String> {
+        let label = self.joined.lock().unwrap().hosted.get(id).map(|h| h.label.clone()).unwrap_or_default();
         let mode = if direct { Mode::Direct } else { Mode::Forward };
         let agent = self.joined.lock().unwrap().hosted.get(id).map(|h| h.agent.clone()).unwrap_or_default();
         let (dropped, epoch, key) = {
@@ -487,6 +513,7 @@ impl Daemon {
             why: "pass".into(),
         };
         self.record_now(&change, Refs { session: Some(id), ..Default::default() }, None);
+        self.wheel_passed(id, person);
         self.broadcast_view(id);
         log(&format!("{person} drives {label} now ({})", mode.as_str()));
         Ok(format!(
@@ -528,6 +555,11 @@ impl Daemon {
         Ok(out)
     }
 
+    /// The driver's counted turns of the session `id` are done: the host drives again, between turns.
+    pub(super) fn drive_turns_done(&self, id: &str) {
+        self.back_to_host(id, "turns-done", false);
+    }
+
     /// A guest who drove the session `id` no longer may: the host drives again. `why` is the driver change's reason.
     pub(super) fn driver_lost(&self, id: &str, why: &str) {
         // A driver whose computer is no longer in the team did not leave the session, nor did a right merely end:
@@ -564,7 +596,8 @@ impl Daemon {
             let dropped = drain_prompts(h);
             let mut writing = h.writing.clone();
             // A live session has no halt: its own daemon stops the turn (`live_driver_back`).
-            let halted = (halt || was_direct) && h.agent == crate::agent::CLAUDE_CODE && !h.live;
+            // Counted turns that are done come back between turns: nothing of the guest's runs.
+            let halted = (halt || was_direct) && h.agent == crate::agent::CLAUDE_CODE && !h.live && why != "turns-done";
             let key = h.key.clone();
             // A prompt offered to an opencode session that its plugin has not polled for yet is withdrawn: it was
             // never written.
@@ -617,6 +650,7 @@ impl Daemon {
                 "grant-ended" => format!("{person}'s drive grant ended: you drive again"),
                 "removed" => format!("{person} was taken out of the team: you drive again"),
                 "left-team" => format!("{person} left the team: you drive again"),
+                "turns-done" => format!("{person}'s counted turns are done: you drive again"),
                 other => format!("{person} no longer drives ({other}): you drive again"),
             };
             let note = if halted && !matches!(why, "take" | "take-revoke") {
@@ -659,9 +693,16 @@ impl Daemon {
             "host-page-gone" => format!("{me} has no Huddle page open: {me} drives again."),
             "removed" => format!("{who} was taken out of {}: {me} drives again.", self.team_shown()),
             "left-team" => format!("{who} left {}: {me} drives again.", self.team_shown()),
+            "turns-done" => format!("{who}'s turns are done: {me} drives again."),
             _ => format!("{who} no longer drives: {me} drives again."),
         };
-        self.live_driver_back(id, because);
+        // Only a take-back (or the guest going) stops the guest's running turn: a wheel given back, or counted turns
+        // that are done, change hands between turns, so a last prompt runs to its end.
+        let given = why == "grant-ended"
+            && self.grant_revoked(&back.grant)
+            && self.grant_ended_by(&back.grant).as_deref() == Some(who.as_str());
+        self.wheel_back(id);
+        self.live_driver_back(id, because, !given && why != "turns-done");
         self.joined_changed.notify_waiters();
         self.drive_idle.notify_waiters();
         let said = match why {
@@ -672,6 +713,7 @@ impl Daemon {
             "grant-ended" => "dropped: your drive grant ended".into(),
             "removed" => "dropped: your computer was taken out of the team".into(),
             "left-team" => "dropped: you left the team".into(),
+            "turns-done" => "dropped: your counted turns were done".into(),
             other => format!("dropped: {other}"),
         };
         self.drop_prompts(&back.dropped, &said);

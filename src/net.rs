@@ -124,6 +124,9 @@ pub enum Wire {
         /// beside the owner's session. Not signed: what the gate machine says, which the request does not bind.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         driver: Option<String>,
+        /// What led to the call (`approval::AskContext`): not signed, the gate machine's word.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        context: Option<Box<crate::approval::AskContext>>,
     },
     /// The approver's machine's receipt of a request: `queued`, `busy` or `refused`.
     ApprovalReceived {
@@ -214,6 +217,11 @@ pub enum Wire {
         #[serde(default)]
         why: String,
     },
+    // Working-together frames: knocks, looking, the mark that someone writes. They go only on a link whose other end
+    // announced `together::FEATURE` on it (`Net::send_together`); a kind inside it this engine does not know is ignored.
+    Together {
+        frame: Box<crate::together::Frame>,
+    },
 }
 
 /// What a machine tells its teammates about itself.
@@ -249,6 +257,10 @@ pub struct Presence {
     /// where it runs, also while this machine is off. Older engines leave it out, and ignore it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub relay_here: Option<String>,
+    /// The person's mailbox names given up or put away here (`daemon/boxes.rs`): `to:<name>` renamed, `away`,
+    /// `retired`, so a teammate's send to one says what happened. Older engines leave it out, and ignore it.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub boxes_gone: std::collections::BTreeMap<String, String>,
 }
 
 /// Announced by an engine that uses no public relay or address lookup (DESIGN.md, "Relays"). A teammate's machine
@@ -374,6 +386,8 @@ pub struct Net {
     live_links: Mutex<HashMap<EndpointId, u64>>,
     /// Each teammate's machine that announced `live::EARLIER_FEATURE`, with the link it did so on.
     earlier_links: Mutex<HashMap<EndpointId, u64>>,
+    /// Each teammate's machine that announced `together::FEATURE`, with the link it did so on.
+    together_links: Mutex<HashMap<EndpointId, u64>>,
     /// When this machine last asked each teammate's for events it missed (see `activity::GAP_PULL_EVERY`).
     gap_pulled: Mutex<HashMap<EndpointId, Instant>>,
     /// The history pull under way with each teammate's machine.
@@ -1085,6 +1099,15 @@ fn tap(dir: &str, peer: &EndpointId, frame: &[u8]) {
         std::fs::OpenOptions::new().create(true).append(true).open(path).ok().map(Mutex::new)
     });
     if let Some(f) = file {
+        // What people type for one another is never in it: only that a frame of it went, and its size.
+        if frame.windows(11).any(|w| w == b"\"k\":\"text\"") {
+            let line = format!(
+                "{{\"dir\":\"{dir}\",\"peer\":\"{peer}\",\"frame\":{{\"k\":\"text\",\"bytes\":{}}}}}\n",
+                frame.len()
+            );
+            let _ = f.lock().unwrap().write_all(line.as_bytes());
+            return;
+        }
         let mut line = format!("{{\"dir\":\"{dir}\",\"peer\":\"{peer}\",\"frame\":").into_bytes();
         line.extend_from_slice(frame);
         line.extend_from_slice(b"}\n");
@@ -1396,6 +1419,7 @@ impl Net {
             joined_links: Default::default(),
             live_links: Default::default(),
             earlier_links: Default::default(),
+            together_links: Default::default(),
             gap_pulled: Default::default(),
             pull_rounds: Default::default(),
             pull_answers: Default::default(),
@@ -1591,6 +1615,21 @@ impl Net {
         let Some(l) = links.get(peer) else { return false };
         announced(&self.fate_links.lock().unwrap(), peer, l.id)
             && l.tx.send(Wire::Fate { id: id.to_string(), stage: stage.to_string() }).is_ok()
+    }
+
+    /// Sends a working-together frame to `peer`, if its other end announced `together::FEATURE` on the link it is on
+    /// now.
+    pub fn send_together(&self, peer: &EndpointId, f: &crate::together::Frame) -> bool {
+        let links = self.links.lock().unwrap();
+        let Some(l) = links.get(peer) else { return false };
+        announced(&self.together_links.lock().unwrap(), peer, l.id)
+            && l.tx.send(Wire::Together { frame: Box::new(f.clone()) }).is_ok()
+    }
+
+    /// Whether `peer` takes working-together frames on the link it is on now.
+    pub fn together_link(&self, peer: &EndpointId) -> bool {
+        let links = self.links.lock().unwrap();
+        links.get(peer).is_some_and(|l| announced(&self.together_links.lock().unwrap(), peer, l.id))
     }
 
     /// The link to `peer`, if activity frames may go on it: its other end announced `activity::FEATURE` on this very
@@ -1976,11 +2015,16 @@ impl Net {
             if capable.get(&peer) == Some(&id) {
                 capable.remove(&peer);
             }
+            let mut capable = self.together_links.lock().unwrap();
+            if capable.get(&peer) == Some(&id) {
+                capable.remove(&peer);
+            }
         }
         // Whatever it asked for on this link ends with it.
         if let Some(daemon) = self.daemon.upgrade() {
             daemon.content_link_closed(&peer, id);
             daemon.joined_link_closed(&peer, id);
+            daemon.together_link_closed(&peer);
         }
         if let Some(r) = self.remote.lock().unwrap().get_mut(&peer) {
             r.last_seen = util::now_ms();
@@ -2072,6 +2116,13 @@ impl Net {
                         && !crate::paths::test_no_feature(crate::live::EARLIER_FEATURE);
                     note_feature(&mut self.earlier_links.lock().unwrap(), peer, link, current, has);
                 }
+                // Working-together frames likewise; the first time, this machine sends what waits for that computer.
+                let together_first = {
+                    let current = self.links.lock().unwrap().get(&peer).is_some_and(|l| l.id == link);
+                    let has = rem.presence.has(crate::together::FEATURE)
+                        && !crate::paths::test_no_feature(crate::together::FEATURE);
+                    note_feature(&mut self.together_links.lock().unwrap(), peer, link, current, has)
+                };
                 daemon.save_presence(&peer, &rem);
                 self.remote.lock().unwrap().insert(peer, rem);
                 if first {
@@ -2095,6 +2146,9 @@ impl Net {
                         let _ = tx.send(w);
                     }
                 }
+                if together_first {
+                    daemon.together_link_up(&peer);
+                }
             }
             Wire::Msg { msg } => {
                 let id = msg.id.clone();
@@ -2110,8 +2164,17 @@ impl Net {
             Wire::Fate { .. } => {}
             Wire::Ack { id, state, note, to } => {
                 daemon.acked(&peer, &id, &state, to);
-                if let Some(waiter) = self.acks.lock().unwrap().remove(&id) {
-                    let _ = waiter.send((state, note));
+                let waiter = self.acks.lock().unwrap().remove(&id);
+                match waiter {
+                    Some(waiter) => {
+                        let _ = waiter.send((state, note));
+                    }
+                    // Mail that waited here while the other side was away, refused as it arrived (a mailbox renamed or
+                    // retired meanwhile, `daemon/boxes.rs`): nobody waits for the answer, so its reason is kept here.
+                    None if state == "refused" => {
+                        log(&format!("message {id}, kept here until now, was refused: {note}"))
+                    }
+                    None => {}
                 }
             }
             Wire::Activity { events } => {
@@ -2148,8 +2211,8 @@ impl Net {
             Wire::GrantRevoke { revoke } => daemon.take_revoke(peer, *revoke),
             Wire::ContentWanted { grants } => daemon.content_wanted(peer, link, grants),
             Wire::Content { content } => daemon.take_content(peer, *content),
-            Wire::ApprovalAsk { request, grant, input, driver } => {
-                let reply = daemon.take_approval_ask(peer, *request, grant, input, driver);
+            Wire::ApprovalAsk { request, grant, input, driver, context } => {
+                let reply = daemon.take_approval_ask(peer, *request, grant, input, driver, context.map(|c| *c));
                 if announced(&self.approval_links.lock().unwrap(), &peer, link) {
                     let _ = tx.send(reply);
                 }
@@ -2161,6 +2224,10 @@ impl Net {
             Wire::ApprovalSettled { request, outcome } => daemon.take_approval_settled(peer, request, outcome),
             Wire::RelayCheckAsk { url } => daemon.take_relay_check(peer, url),
             Wire::RelayCheckAnswer { url, reached, why } => daemon.take_relay_checked(peer, url, reached, why),
+            Wire::Together { frame } if announced(&self.together_links.lock().unwrap(), &peer, link) => {
+                daemon.take_together(peer, *frame)
+            }
+            Wire::Together { .. } => {}
             // Each needs the feature announced on this very link; anything else is ignored.
             _ if !announced(&self.joined_links.lock().unwrap(), &peer, link) => log(&format!(
                 "joined-session frame from {} on a link that does not take them: ignored",
@@ -2330,6 +2397,19 @@ fn tidy_presence(mut p: Presence) -> Presence {
         .map(|(n, r)| (util::slug(&n).chars().take(64).collect::<String>(), line(&r, 100)))
         .filter(|(n, r)| !n.is_empty() && !r.is_empty())
         .collect();
+    p.boxes_gone = std::mem::take(&mut p.boxes_gone)
+        .into_iter()
+        .take(100)
+        .map(|(n, v)| {
+            let v = match v.strip_prefix("to:") {
+                Some(to) => format!("to:{}", util::slug(to).chars().take(64).collect::<String>()),
+                None if v == "away" => v,
+                None => "retired".into(),
+            };
+            (util::slug(&n).chars().take(64).collect::<String>(), v)
+        })
+        .filter(|(n, v)| !n.is_empty() && v != "to:")
+        .collect();
     p.features.truncate(20);
     p.features.iter_mut().for_each(|f| *f = util::slug(f).chars().take(32).collect());
     // Taken from at most as many machines as a team has, each at most as many addresses as the book keeps.
@@ -2475,6 +2555,8 @@ mod tests {
             hosted: false,
             turns_only: false,
             waits: None,
+            takes: None,
+            reach: None,
         };
         let p = tidy_presence(Presence { sessions: vec![s], ..Default::default() });
         let d = crate::proto::Directory {
@@ -2516,6 +2598,8 @@ mod tests {
             hosted: false,
             turns_only: false,
             waits: None,
+            takes: None,
+            reach: None,
         };
         let p = tidy_presence(Presence { sessions: vec![s], ..Default::default() });
         assert_eq!(p.sessions[0].doing.as_deref(), Some("Join the Huddle: (team link)"));
@@ -3045,6 +3129,7 @@ mod tests {
                 grant: answer.grant.clone(),
                 input,
                 driver: None,
+                context: None,
             },
             Wire::ApprovalReceived { request: request.id.clone(), state: "queued".into() },
             Wire::ApprovalAnswer { answer: Box::new(Signed::new(answer, &key, &domain, crate::approval::ANSWER_KIND)) },
@@ -3251,6 +3336,7 @@ mod tests {
             grant: "g".into(),
             input: "{}".into(),
             driver: None,
+            context: None,
         };
         assert_eq!(tag(&ask), "approval_ask");
         // The ALPN strings, as earlier builds speak them.

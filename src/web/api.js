@@ -72,7 +72,7 @@ const LABEL={claude:'claude-code'};
 function agents(r){const since=r.since||Date.now()-14*DAY,from=midnight(Date.now())-13*DAY;
  const out=(r.agents||[]).map(a=>{const ss=(a.sessions||[]).filter(t=>t>=from),days=Array(14).fill(0);for(const t of ss){const i=Math.round((midnight(t)-from)/DAY);if(i>=0&&i<14)days[i]++}
   const pr=a.problems||[];return{id:a.id,kind:LABEL[a.id]||a.id,name:a.name,hint:a.hint||null,state:!a.connected?'found':a.finished?'connected':'unfinished',problems:pr,
-   note:a.connected&&!a.finished&&pr.length?[pr[0].what.replace(/^./,c=>c.toUpperCase())+': '+pr[0].detail,todo(pr[0].todo)].filter(Boolean).join('. ').replace(/\.\./g,'.'):null,files:[],sessions:ss,days,spans:a.spans||[],connected_at:a.connected_at||null,last_hook:a.last_hook||null,open:a.open??null}});
+   note:a.connected&&!a.finished&&pr.length?[pr[0].what.replace(/^./,c=>c.toUpperCase())+': '+pr[0].detail,todo(pr[0].todo)].filter(Boolean).join('. ').replace(/\.\./g,'.'):null,files:[],sessions:ss,days,spans:a.spans||[],connected_at:a.connected_at||null,last_hook:a.last_hook||null,open:a.open??null,health:a.health||null}});
  for(const n of r.not_found||[])out.push({id:typeof n==='string'?n:n.id||n.name,name:typeof n==='string'?n:n.name||n.id,state:'missing',days:[],sessions:[],files:[],problems:[]});
  return{agents:out,service:!!r.service,byUp:!!r.workspace,since,days_from:from}}
 /* GET /api/settings: the values by the keys `huddle config` uses */
@@ -259,14 +259,19 @@ HUD.api={
  inboundRule:async()=>settings(await get('/api/settings')),
  act:(session,action)=>post('/api/act',{session,action}),
  viewAct:action=>post('/api/view-act',{action}),
+ /* approving with the one who knows (approve.js): who answers a session's risky calls, and handing or taking it back */
+ approveState:session=>get('/api/approve',{session}),hand:(session,to)=>post('/api/approve/hand',{session,to}),unhand:session=>post('/api/approve/unhand',{session}),
  goLive:(session,from_now)=>post('/api/start',{session,from_now}),
  bind:session=>post('/api/bind',{session}),
  joinSession:(host,session)=>post('/api/join',{host,session}),
  front:(front,place,keys)=>post('/api/front',{front,place,keys}),
- /* what was typed in a session's box and not sent, kept on this computer by Huddle (src/daemon/web/drafts.rs) */
+ /* what was typed in a session's box and not sent, held in the memory of Huddle on this computer (src/daemon/web/drafts.rs) */
  drafts:()=>get('/api/drafts'),
  keepDraft:(session,text)=>post('/api/drafts',{session,text}),
  /* the same as the page goes: sent with keepalive, so that it arrives after the page is gone (no answer is read) */
+ /* the record of a session kept on this computer, and a decision written down in it (record9.js); goodbye as the page goes, with keepalive */
+ record9:session=>get('/api/record9',{session}),decide9:(session,text)=>post('/api/record9/decide',{session,text}),
+ bye:()=>{try{fetch('/api/bye',{...opts({}),keepalive:true}).catch(()=>{})}catch(e){}},
  keepDraftNow:(session,text)=>{try{fetch('/api/drafts',{...opts({session,text}),keepalive:true}).catch(()=>{})}catch(e){}},
 
  /* ---- sessions that are not live (src/daemon/web/follow.rs) ---- */
@@ -282,8 +287,18 @@ HUD.api={
  leftoverEnd:session=>post('/api/leftover/end',{session}),
  follow:(person,session,cur,wait)=>get('/api/follow',{person,session,events:cur?.events||0,content:cur?.content||0,wait}),
  followStop:()=>post('/api/follow/stop',{}),
- suggest:(text,role)=>post('/api/guest/suggest',{text,role:role||'suggest'}),
+ suggest:(text,role,session)=>post('/api/guest/suggest',{text,role:role||'suggest',session}),
  guestLeave:()=>post('/api/guest/leave',{}),
+ /* ---- writing together in a live session (src/daemon/writing.rs): the boxes shown in it, and changes to them ---- */
+ writingGet:session=>get('/api/writing',{session}),
+ writing:body=>post('/api/writing',body),
+
+ /* ---- working together (src/daemon/web/strip.rs, docs/together.md): the strip, and the acts (room.js) ---- */
+ strip:()=>get('/api/together/strip'),
+ together:act=>post('/api/together/act',act),
+ /* GET /api/mailboxes: the person's own mailboxes here; POST: one changed, or (sure false) what it would do */
+ mailboxes:()=>get('/api/mailboxes'),
+ mailbox:(name,act,to,sure)=>post('/api/mailboxes',{name,act,to:to||undefined,sure:!!sure}),
 };
 HUD.time={midnight,DAY};
 Object.freeze(HUD.api);

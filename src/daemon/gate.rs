@@ -270,6 +270,7 @@ impl Daemon {
             policy_hash,
             approvers: policy.approvers.clone(),
             wait_ms,
+            context: None,
         };
         // A live session's views show that the gate waits, and for whom (they have no buttons for it). A rule with no
         // approvers named asks whoever holds a live approve grant over the session (`request_approval`): those, then,

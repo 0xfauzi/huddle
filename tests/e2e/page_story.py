@@ -332,6 +332,13 @@ os.execv("{BIN}", ["{BIN}", "fake-claude-stream", *a])
             return m.group(1) if m else None
         return until(read, ms / 1000)
 
+    def delivers(self, *people):
+        """These people chose to have teammates' mail delivered to their agents (the default holds it for them)."""
+        for who in people:
+            os.makedirs(self.hh(who), exist_ok=True)
+            with open(os.path.join(self.hh(who), "config.toml"), "a") as f:
+                f.write('[inbound]\ndefault = "accept"\n')
+
     def confirm(self, who, cancel=False):
         """Huddle's window opened for what the person just asked: read the code off the page, type it in the window."""
         code = self.code_shown(who)
@@ -462,10 +469,10 @@ def part_team():
         # ---- a setting that shows teammates less (at once), and one that shows more (through the window) ----
         P.click("alice", "This computer")
         P.see("alice", "Messages from teammates")
-        P.click("alice", "Messages from teammates\u2019 agents: delivered. Change")
-        P.click("alice", "held for you")
+        P.click("alice", "Messages from teammates\u2019 agents: held for you. Change")
+        P.click("alice", "refused")
         conf = lambda: text_of(os.path.join(P.hh("alice"), "config.toml"))
-        P.check("a stricter setting is saved at once", until(lambda: re.search(r'default\s*=\s*"hold"', conf()), 10), conf())
+        P.check("a stricter setting is saved at once", until(lambda: re.search(r'default\s*=\s*"refuse"', conf()), 10), conf())
         P.click("alice", "What teammates see: the last folder and the branch. Change")
         P.click("alice", "the full path")
         w = P.confirm("alice")
