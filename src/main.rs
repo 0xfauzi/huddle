@@ -17,6 +17,7 @@ mod doing;
 #[cfg(all(debug_assertions, unix))]
 mod fakeclaude;
 mod files;
+mod footer;
 mod gate;
 mod gatehook;
 mod git;
