@@ -622,7 +622,7 @@ ul.opts9{list-style:none;margin:0 0 14px;padding:0;display:grid;gap:4px}ul.opts9
 /* inline code in a reply keeps to the theme's mono sizes: 12.5/19 in a cell, 14/22 and 17/25 in the reply read in full */
 .said .ic{font-size:12.5px;line-height:19px}.open .said.full p .ic{font-size:14px;line-height:22px}.open .said.full p:first-child .ic{font-size:17px;line-height:25px}
 .said ul.md,.said ol.md{margin:0 0 12px;padding-left:20px}.said li{margin:0 0 4px}.open .said.full li{font-size:16px;line-height:24px}
-.said pre.cb{font-size:13px;line-height:18px;margin:0 0 12px;padding:6px 0 6px 12px;border-left:2px solid var(--rule);white-space:pre-wrap;overflow-wrap:break-word}
+.said pre.cb{font-size:13px;line-height:18px;margin:0 0 12px;padding:6px 0;white-space:pre-wrap;overflow-wrap:break-word}
 .plan.md9{margin:6px 0 18px;padding-left:0;font-size:15px;line-height:21px;max-height:34vh;overflow:auto}.plan.md9 p{margin:0 0 8px}
 .plan.md9 ol,.plan.md9 ul{margin:0 0 10px;padding-left:20px}.plan.md9 li{margin:0 0 4px}
 .plan.md9 pre.cb{font-size:13px;line-height:18px;margin:0 0 10px;padding:4px 0 4px 12px;border-left:2px solid var(--invmid);white-space:pre-wrap;overflow-wrap:break-word}
@@ -1852,7 +1852,7 @@ section.fold9 svg path.tm-hair{stroke-linecap:round}
 .askp9 .room9s{margin-top:14px}
 .askp9w{overflow-wrap:anywhere}.askp9l{display:block;margin-top:4px;color:var(--ink);overflow-wrap:anywhere;text-wrap:pretty}
 /* ---- point: pointing at a line, following a person's view (point.js; prototype of working together, moment 2) ---- */
-.said pre.cb .pl9{display:block;position:relative;border-radius:2px;margin-left:-6px;padding-left:6px}
+.said pre.cb .pl9{display:block;position:relative;border-radius:2px}
 .said pre.cb .pl9.pt9{background:color-mix(in srgb,var(--who) 22%,transparent)}
 .said pre.cb .ln9n{color:var(--mid)}
 .said pre.cb .pl9.hov9{background:var(--rule)}

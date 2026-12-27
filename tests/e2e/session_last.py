@@ -92,6 +92,8 @@ def moment2():
     P.click("bob", "Session")
     point.point(P, "bob", 11, "this return runs after the last sleep")
     P.see("alice", "this return runs after the last sleep", ms=10000)
+    time.sleep(1)
+    shots("m2-turn", who=("bob",))
     P.click("bob", "Session")
     time.sleep(1)
     ev("alice", "(()=>{const t=document.querySelector('#msg');t.focus();t.select();document.execCommand('insertText',false,'retry.py line 11 (return call()): raise the last error');return 1})()")
