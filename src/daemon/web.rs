@@ -153,6 +153,7 @@ const PAGE_SCRIPTS: &[(&str, &str)] = &[
     ("room.js", include_str!("../web/room.js")),
     // An agent asks a named person (`daemon/askperson.rs`): its boxes in the room.
     ("askperson.js", include_str!("../web/askperson.js")),
+    ("fine.js", include_str!("../web/fine.js")),
     ("point.js", include_str!("../web/point.js")),
     ("approve.js", include_str!("../web/approve.js")),
     ("record9.js", include_str!("../web/record9.js")),

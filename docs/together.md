@@ -268,6 +268,31 @@ after 5 s. Limits: one open question per session, 20 an hour per computer, 10 wa
 most. In memory only: a restart forgets them. Rights: only the agent's own person lets it go, only the person asked
 answers (acts from a person's keys only, section 5); a frame is taken only from a computer of the person it names.
 
+### tell_fine: a guest's word about a request that waits for the host
+
+The plain way of approving with the one who knows (moment 8). A guest in a live session, at a permission request that
+waits for the host, sends `{"act":"tell_fine","request":ID,"fine":true|false,"words":"..."}` (words optional, at
+most 300 characters; `request` empty: the one that waits now). The strip's `waits` has it first, kind `fine`: "Claude
+waits for bob to allow: CMD" with keys `1 tell bob it is fine` and `2 tell bob to deny` (`answer` `fine` or `deny`;
+`/answer fine WORDS` and `/answer deny WORDS` in the add-on), `said` once said, and `old` when the host's Huddle does
+not announce `fine-v1`: then nothing is sent and the guest reads "bob's Huddle is too old to take your word: nothing
+was sent. Tell bob yourself." It goes as frame `fine` to the host's computer, which takes it only from a computer in
+that live session now, of the person it names, while that request waits; at most 3 words per person and request, 20
+per computer in ten minutes. There it is a quiet line on the session's stream, `alice says: fine, I asked for it.`
+(notice kind `fine`), which an older guest Huddle shows as a line and the page draws at the request. It gives no
+right: the host still answers alone, and nothing in it answers a request. Only live sessions: in a Claude Code
+session shared in place the request is Claude Code's own dialog in the host's terminal, which no guest sees today.
+
+### decide: a decision written down, by host or guest
+
+`{"act":"decide","session":ID,"words":"..."}` (at most 400 characters; `session` empty: the live session this computer
+hosts or is in), the same as the page's "Write down a decision" (`POST /api/record9/decide`). On the host's computer it
+goes on the session's stream as `NAME decided: WORDS` (notice kind `decided`, `decide.rs`). On a guest's computer it
+goes as frame `decided` to the host's, which takes it only from a computer in that live session now, of the person it
+names (at most 10 per computer in ten minutes), and puts it on the stream with the guest's name: the record on every
+computer says whose it is. A host whose Huddle does not announce `decide-v1` is named ("bob's Huddle is too old to
+take a decision from you: nothing was written. Ask bob to write it down."), and nothing is sent.
+
 ### Named here, not built yet
 
 These acts are read and answered `{"ok": false, "error": "not_yet", "words": "Huddle cannot do this yet."}`:
@@ -277,8 +302,6 @@ These acts are read and answered `{"ok": false, "error": "not_yet", "words": "Hu
 - `ask_wheel`, `offer_wheel`, `take_wheel`, `give_back`: who drives. (`huddle pass` and `huddle take` do this today in
   the terminal; the strip's `drives` reads it.)
 - `point`: point at a line of a file or a step.
-- `tell_fine`: tell the host it is fine (an approval goes on as it is).
-- `decide`: answer something the session waits on.
 - `leave`: today the same as `stop_looking`.
 
 **Not built yet**: every act in this list, beyond `leave`.
@@ -369,6 +392,8 @@ announcement):
 
 | `ask` | asking agent's person's computer, each computer of the person asked that announced `ask-person-v1` | `{id, from, to, agent, session, label, question, at}` |
 | `ask_back` | a computer of the person asked, the asker's | `{id, stage: arrived, shown, not_now, answered, words?}` |
+| `fine` | a guest's computer, the host's | `{session, request, fine, words?}`; only with `fine-v1` |
+| `decided` | a guest's computer, the host's | `{session, words}`; only with `decide-v1` |
 
 A computer takes a frame only as from the person whose computer sent it: a `knock` whose `from` is not the sender's
 person, a `mark` from anyone not in the session, a `look` without the right, and anything from a computer not in the

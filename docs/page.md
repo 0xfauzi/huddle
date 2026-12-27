@@ -472,7 +472,12 @@ for that guest, not the host:
   allows, and it shows the hash) and Deny with a word; no answer in 3 minutes is a no;
 - the host's Huddle answers the agent with the input it was asked with, never another: what the guest allowed is that.
   When nobody can be asked (the guest's Huddle is off or too old), the request goes back to the host as any request.
-The plain way (a guest tells the host "it is fine") waits for the found lane's channel and is not on the page yet.
+The plain way (phase 10, `fine.js`, daemon `fine.rs`): at a request that waits for the host of a live session, a guest
+reads it in black with "A word for bob, if you like", **Tell bob it is fine** and **Tell bob to deny**, and "bob
+answers on bob's computer. Your word goes to bob, not to Claude." Once said, the guest reads "You told bob it is fine"
+(grey) and that only bob can answer. The host reads "alice says: fine, I asked for it." at the request, under the
+command, and still has Allow once and Do not allow as before: the word gives no right. With an older Huddle on the
+host's computer the guest reads that it is too old to take the word, and nothing is sent. Only live sessions.
 ## The wheel (phase 10, `wheel.js`, daemon `wheel.rs`)
 Who drives a live session, in the right column of both pages, beside the strands of the braid.
 - **Let drive while a turn runs.** The host's Let drive does not stop the turn: both pages say "alice drives when this
@@ -500,10 +505,12 @@ In a session's right column, under what waits (`src/web/record9.js`; the prototy
 - **Since you left (N minutes)**, once a guest comes back into a session they left: who drove how many turns, what was
   decided, who came and went, then **Read the record**. It stays for the
   visit.
-- **Write down a decision** (the host of a live session): a heading, one field ("What did you decide?"), **Write it
+- **Write down a decision** (the host of a live session, and each guest in it: phase 10, `guestdecide.rs`): a heading, one field ("What did you decide?"), **Write it
   down** and **Not now**; Ctrl Enter writes it, Escape closes it. Everyone in the session sees `alice decided: ...` with
   the time, and each computer keeps it. A decision is only what a person writes, never an agent's summary. A guest whose Huddle is older than this one does not show it
-  (it ignores the new kind of notice); it is still in the host's record.
+  (it ignores the new kind of notice); it is still in the host's record. A guest's decision goes to the host's
+  computer, which writes it down with the guest's name, so every record says whose it is ("alice decided: ..."); with
+  an older Huddle on the host's computer the guest reads that it is too old to take it, and nothing is written.
 - **Read the record**, once the session is over (and from Since you left): the label and its time, who was in it, turns
   by whom, suggestions sent, what was allowed for someone, what was decided (who, when), the files
   changed; "Counted from what happened; kept on this computer." **Copy** and **Save as text** give the same as plain

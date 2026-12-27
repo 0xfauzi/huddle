@@ -16,6 +16,13 @@ pub const ASK_FEATURE: &str = "ask-person-v1";
 pub const MAX_QUESTION: usize = 500;
 /// A person's answer to it, at most (characters).
 pub const MAX_ANSWER: usize = 1000;
+/// Announced by an engine that takes a guest's word about a request that waits for the host (`Frame::Fine`): a
+/// together-v1 engine without it would drop the word without a sign, so the guest is told instead.
+pub const FINE_FEATURE: &str = "fine-v1";
+/// Announced by an engine that takes a decision a guest wrote down (`Frame::Decided`).
+pub const DECIDE_FEATURE: &str = "decide-v1";
+/// A guest's word with "it is fine" or "deny it", at most (characters).
+pub const MAX_FINE: usize = 300;
 
 /// A knock's words, at most (characters).
 pub const MAX_WORDS: usize = 500;
@@ -85,6 +92,19 @@ pub enum Frame {
     /// From a guest's computer to the host's, about the wheel of the live session `session`: `ask`, `withdraw`, `take`
     /// (yes to an offer), `not_now`. The host's Huddle decides; how it stands comes back in the session's own state.
     Wheel { session: String, what: String },
+    /// From a guest's computer to the host's: the guest's word about the permission request `request` that waits for
+    /// the host in the live session `session` (`fine`: it is fine, or deny it, with optional `words`). Gives no right:
+    /// the host reads it at the request and still answers alone (src/daemon/fine.rs).
+    /// From a guest's computer to the host's: a decision the guest wrote down in the live session `session`, in their
+    /// own words (src/daemon/guestdecide.rs). The host's Huddle puts it on everyone's stream with the guest's name.
+    Decided { session: String, words: String },
+    Fine {
+        session: String,
+        request: String,
+        fine: bool,
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        words: String,
+    },
     /// Writing together in a live session: a change to a shown box, the whole box, or asking for it (`together_text`).
     Text(crate::together_text::TextFrame),
     /// A person points at a line of a session (`daemon::point`): from the pointer's computer to the host's, and from
@@ -285,8 +305,24 @@ pub enum Act {
         #[serde(default)]
         who: String,
     },
-    TellFine {},
-    Decide {},
+    /// A guest tells the host of the live session they are in that the request waiting there is fine (`fine`), or
+    /// to deny it, with optional `words` (src/daemon/fine.rs). `request` empty: the one that waits now.
+    TellFine {
+        #[serde(default)]
+        request: String,
+        #[serde(default)]
+        fine: bool,
+        #[serde(default)]
+        words: String,
+    },
+    /// Write down a decision in a live session one hosts or is a guest of (`session` empty: the one this computer
+    /// hosts live, or is in). In one's own words (src/daemon/decide.rs, guestdecide.rs).
+    Decide {
+        #[serde(default)]
+        session: String,
+        #[serde(default)]
+        words: String,
+    },
     Leave {},
 }
 
@@ -408,6 +444,19 @@ impl Frame {
                     return None;
                 }
                 Frame::Wheel { session, what }
+            }
+            Frame::Decided { session, words } => {
+                let words = plain(&words, 400);
+                if !short_id(&session) || words.is_empty() {
+                    return None;
+                }
+                Frame::Decided { session, words }
+            }
+            Frame::Fine { session, request, fine, words } => {
+                if !short_id(&session) || !short_id(&request) {
+                    return None;
+                }
+                Frame::Fine { session, request, fine, words: plain(&words, MAX_FINE) }
             }
             Frame::Room(r) => {
                 if !short_id(&r.session) {
