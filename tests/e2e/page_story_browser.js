@@ -102,6 +102,7 @@ const readline = require('readline');
       case 'download': { const [d] = await Promise.all([get(m.page).page.waitForEvent('download', { timeout: ms }), find(m).click({ timeout: ms })]); await d.saveAs(m.path); return d.suggestedFilename(); }
       case 'choose': { await find(m).selectOption(m.value, { timeout: ms }); return true; }
       case 'press': await get(m.page).page.keyboard.press(m.key); return true;
+      case 'hover': { const l = m.css ? get(m.page).page.locator(m.css).first() : find(m); await l.scrollIntoViewIfNeeded({ timeout: ms }).catch(() => {}); await l.hover({ timeout: ms }); return true; }
       case 'size': await get(m.page).page.setViewportSize({ width: m.width, height: m.height || 900 }); return true;
       case 'dark': await get(m.page).page.emulateMedia({ colorScheme: m.dark ? 'dark' : 'light' }); return true;
       case 'enabled': return await find(m).isEnabled({ timeout: ms });
