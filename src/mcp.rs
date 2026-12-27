@@ -11,7 +11,8 @@ use rmcp::{
     ErrorData as McpError, Peer, RoleServer, ServerHandler, ServiceExt,
     handler::server::{router::tool::ToolRouter, wrapper::Parameters},
     model::{
-        CallToolResult, ContentBlock, Implementation, ListToolsResult, PaginatedRequestParams, ServerCapabilities,
+        CallToolResult, ContentBlock, Implementation, ListResourcesResult, ListToolsResult, PaginatedRequestParams,
+        ReadResourceRequestParams, ReadResourceResponse, ReadResourceResult, ResourceContents, ServerCapabilities,
         ServerConfig,
     },
     service::RequestContext,
@@ -450,7 +451,7 @@ impl ReasonNetworkMcp {
 #[tool_handler(router = self.tool_router)]
 impl ServerHandler for ReasonNetworkMcp {
     fn get_info(&self) -> ServerConfig {
-        ServerConfig::new(ServerCapabilities::builder().enable_tools().build())
+        ServerConfig::new(ServerCapabilities::builder().enable_tools().enable_resources().build())
             .with_server_info(Implementation::new(crate::AGENT_NAME, env!("CARGO_PKG_VERSION")))
             .with_instructions(instructions())
     }
@@ -465,7 +466,41 @@ impl ServerHandler for ReasonNetworkMcp {
         if self.pushed(self.agent(&ctx.peer, None)) {
             tools.retain(|t| t.name != "check_inbox");
         }
+        if self.agent(&ctx.peer, None) == "codex" {
+            tools.push(crate::footer::tool());
+        }
         Ok(ListToolsResult::with_all_items(tools))
+    }
+
+    /// Codex's footer (`footer.rs`): the one resource, read about once a second, only reads.
+    async fn list_resources(
+        &self,
+        _request: Option<PaginatedRequestParams>,
+        ctx: RequestContext<RoleServer>,
+    ) -> Result<ListResourcesResult, McpError> {
+        let codex = self.agent(&ctx.peer, None) == "codex";
+        Ok(ListResourcesResult::with_all_items(if codex { vec![crate::footer::resource()] } else { vec![] }))
+    }
+
+    async fn read_resource(
+        &self,
+        request: ReadResourceRequestParams,
+        _ctx: RequestContext<RoleServer>,
+    ) -> Result<ReadResourceResponse, McpError> {
+        if request.uri != crate::footer::URI {
+            return Err(McpError::resource_not_found(format!("no resource {}", request.uri), None));
+        }
+        let id = crate::footer::thread_id(request.meta.as_ref().map(|m| &m.0.0)).unwrap_or_default();
+        let info =
+            self.link.call::<StatusLineInfo>(Request::StatusLine { agent: "codex".into(), session_id: id }).await.ok();
+        let text = crate::footer::render(info.as_ref()).to_string();
+        let contents = ResourceContents::TextResourceContents {
+            uri: crate::footer::URI.into(),
+            mime_type: Some("application/json".into()),
+            text,
+            meta: None,
+        };
+        Ok(ReadResourceResponse::Complete(ReadResourceResult::new(vec![contents])))
     }
 }
 
