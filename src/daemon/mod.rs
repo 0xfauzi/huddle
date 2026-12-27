@@ -9,6 +9,7 @@ mod approve;
 mod approver;
 mod ask;
 mod confirm;
+mod decide;
 pub(crate) use confirm::window_check;
 mod diagnostics;
 mod directory;
@@ -19,6 +20,7 @@ mod gate;
 mod grants;
 mod history;
 mod joined;
+mod leave;
 mod live;
 mod live_claude;
 mod live_codex;
@@ -37,6 +39,7 @@ mod teamops;
 mod verify;
 mod watchfull;
 mod web;
+mod wheel;
 #[cfg(unix)]
 pub(crate) use web::kept_listener;
 
@@ -303,6 +306,8 @@ pub struct Daemon {
     watch: Mutex<record::Watch>,
     /// Joined sessions, both sides, in memory only (see `joined`). Never held while `inner` is taken.
     joined: Mutex<joined::State>,
+    /// The wheel of live sessions, both sides, in memory only (see `wheel`). Taken last: no other lock is taken while it is held.
+    wheel: Mutex<wheel::State>,
     /// Woken on every joined-session row, for `JoinedSince` long-polls.
     joined_changed: Notify,
     /// Woken when a hosted session's hooks say it is idle, for direct releases (`drive`).
@@ -595,6 +600,7 @@ impl Daemon {
             gate: Default::default(),
             watch: Default::default(),
             joined: Default::default(),
+            wheel: Default::default(),
             joined_changed: Notify::new(),
             drive_idle: Notify::new(),
             live: Default::default(),
