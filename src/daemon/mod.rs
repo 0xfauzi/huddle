@@ -15,6 +15,7 @@ mod confirm;
 mod decide;
 mod fine;
 mod guestdecide;
+mod bandcmds;
 pub(crate) use confirm::window_check;
 mod diagnostics;
 mod directory;

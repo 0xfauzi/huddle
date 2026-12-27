@@ -293,6 +293,16 @@ names (at most 10 per computer in ten minutes), and puts it on the stream with t
 computer says whose it is. A host whose Huddle does not announce `decide-v1` is named ("bob's Huddle is too old to
 take a decision from you: nothing was written. Ask bob to write it down."), and nothing is sent.
 
+### The wheel from the add-on, and the offer's wait
+
+The add-on's `/drive`, `/back`, `/why`, `/decide` and `/record` (src/daemon/bandcmds.rs) do not go through the acts
+`ask_wheel`, `offer_wheel`, `take_wheel` and `give_back` below: they call what the page's live actions call (`wheel.rs`,
+`drive.rs`, `decide.rs`), with the same rights (a pass needs Huddle's window; a take-back is the host's alone). The
+strip carries one wait for them: kind `wheel`, id `wheel-offer`, on a guest's computer while the host of the live
+session joined offers that guest the wheel (`bob offers you the wheel of web-bob.`, keys 1 `take`, 3 `not_now`). The
+act `answer` with that id says yes or not now, as the page's Take it and Not now do; the page draws its own and leaves
+this wait out of its list.
+
 ### Named here, not built yet
 
 These acts are read and answered `{"ok": false, "error": "not_yet", "words": "Huddle cannot do this yet."}`:

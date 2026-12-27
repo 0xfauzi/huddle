@@ -36,8 +36,31 @@ suggestion or a message. `/tell NAME words`: a message to a person, never to the
 `/huddle share NAME`, `/huddle` (the pane), `/huddle help`. A prompt that starts with `>` while one looks at a session is
 a suggestion to its host: it is not sent to one's own Claude, and the box is given back if Huddle cannot take it.
 `/point FILE:LINE words` points at a line for the others in the session one looks at (or the one shared in place
-here); `/point back` takes it back. `/together`, `/drive`, `/back`, `/decide` and `/record` answer that a later
-Huddle does them.
+here); `/point back` takes it back.
+
+The wheel, decisions and the record (src/daemon/bandcmds.rs), each the same act the page has:
+
+- `/drive`, for a guest of a live session: asks the host for the wheel (`You asked bob for the wheel of web-bob.`);
+  `/drive withdraw` takes the ask back. In a session the host runs in their own Claude Code there is no ask: the band
+  says to ask with `/tell`.
+- `/drive NAME`, for the host: Huddle's window first, then NAME drives (they asked) or is offered the wheel (they did
+  not); `/drive NAME 3` counts three turns (live sessions). The guest's band shows the offer on line 2: `bob offers you
+  the wheel of web-bob. [1 take it] [3 not now]` (`/answer take`, `/answer not now`, `/drive yes`).
+- `/back`: the host takes the wheel back at once, no window; the guest who drives gives it back. `/back send`: the host
+  takes it back and what is in the prompt box goes in as the host's prompt; the guest who drives sends it as their
+  last prompt, then gives the wheel back. A guest who does not drive is told so. `/why WORDS` after a take-back: every
+  guest reads it as the host's words (live sessions; elsewhere the band says to use `/tell`).
+- `/decide WORDS`: a decision in one's own words, in the live session one is in, as its host or its guest (a guest's
+  goes to the host's computer and is written down with the guest's name).
+- `/record`: the record of the session one looks at, or one's own, counted, as kept on this computer, in the
+  transcript (several lines; the band does not repeat it).
+- Which hosted session these mean: the one where a guest drives, else one's own if someone joined it, else the one
+  session someone joined, else one's own.
+
+`/together` still answers that a later Huddle does it: on the page, "Show the words" does it.
+
+At 80 columns a request's words and its keys do not fit on one line: the keys get a line of their own (the add-on reads
+the terminal's width where Claude Code gives it, and counts 80 where it does not).
 
 ## How it talks to Huddle
 
