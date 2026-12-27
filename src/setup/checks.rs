@@ -38,6 +38,7 @@ fn present(a: &Agent) -> bool {
 }
 
 /// One agent's checks, under its name.
+#[derive(Clone)]
 pub struct AgentChecks {
     /// As `setup` names it (`claude`, `codex`).
     pub id: &'static str,

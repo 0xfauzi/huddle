@@ -1912,3 +1912,8 @@ section.fold9 svg path.tm-hair{stroke-linecap:round}
 #todo .q.hw9s>p{margin:0 0 10px;color:var(--ink)}
 #todo .q.hw9s .row9{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;margin:0 0 8px}
 #todo .q.hw9s .row9 .lnk{font-size:14px}
+/* narrow: the clock's words at the right end of the people line */
+#who .zr9li{margin-left:auto}#who .zr9li .zr9{position:static;display:flex;gap:0 18px}
+#who .mw9one{font-size:14px;color:var(--ink);text-decoration-color:var(--ink)}
+#fold9 .ft9 textarea[wrap=off]{white-space:pre;overflow-x:auto;overflow-y:hidden}
+.pw9s{white-space:nowrap}
