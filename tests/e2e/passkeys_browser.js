@@ -201,6 +201,8 @@ const cmds = {
   async allow({ swap, phone, want }) {
     const p = pages.alice;
     await p.evaluate(() => { HUD.passkey.refresh(); HUD.nav.project(); HUD.core.refetch(0); });
+    // the day read again: a call answered a moment ago is gone from it
+    await p.waitForTimeout(1500);
     await p.getByRole('button', { name: 'Allow with your passkey' }).first().waitFor({ timeout: 40000 });
     if (want) await until(p, want, 40000);
     if (!swap) return confirmVia(p, 'Allow with your passkey', { phone });

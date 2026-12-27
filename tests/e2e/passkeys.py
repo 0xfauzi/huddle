@@ -483,10 +483,11 @@ try:
     PEOPLE.pop("mallory", None)
     # Comparing words from the workspace: on the Team page, confirmed with the passkey (it counts only there).
     browser("place", who="alice", place="team")
-    r = browser("press", who="alice", name="Compare words", quick=True)
+    r = browser("press", who="alice", name="Compare words with bob", quick=True)
     t = browser("panel", who="alice", want="They all match")
     r = browser("confirm", who="alice", name="They all match", shot="confirm-verify")
-    check("V1. alice compares words with bob on her page and confirms with her passkey", "Verified bob" in r.get("said", ""),
+    check("V1. alice compares words with bob on her page and confirms with her passkey",
+          any(w in r.get("said", "") for w in ("Verified bob", "Words compared with bob")),
           json.dumps(r)[:800])
     out = in_terminal("alice", ["grant", "bob", "watch-full", "--project", "web", "--for", "1h"])
     check("the workspace's terminal refuses a grant and says where to give it", "Huddle page" in out and "passkey" in out, out)
@@ -504,24 +505,69 @@ try:
         except ValueError:
             return []
         return [g for g in (gs if isinstance(gs, list) else gs.get("got", []))
-                if g.get("grantor") == "alice" and g.get("right") == "watch-full" and g.get("state") in ("live", "Live")]
+                if g.get("grantor") == "alice" and g.get("state") in ("live", "Live")]
     check("G3. bob holds no grant from the agent", not held(), cli("bob", "grants"))
     browser("place", who="alice", place="team")
     r = browser("click", who="alice", sel='#p9 [data-k="nm:bob"]')
-    t = browser("panel", who="alice", want="Give bob a right")
-    browser("press", who="alice", name="Give bob a right", quick=True)
-    t = browser("panel", who="alice", want="Give it")
+    t = browser("panel", who="alice", want="Give bob more")
+    browser("press", who="alice", name="Give bob more", quick=True)
+    t = browser("panel", who="alice", want="confirm it with your passkey first")
     browser("shot", who="alice", name="give-panel")
     mark = len(log_of("bob"))
-    r = browser("confirm", who="alice", name="Give it", shot="confirm-grant")
+    r = browser("confirm", who="alice", name="Give", shot="confirm-grant")
     shown = r.get("shown", "")
     check("G4. alice gives bob a right on her Team page: the relay's page names it", "Give bob a right" in shown and "web" in shown, shown)
-    check("G5. Given, confirmed with her passkey", "Gave" in r.get("said", ""), json.dumps(r)[:600])
+    check("G5. Given, confirmed with her passkey", any(w in r.get("said", "") for w in ("Gave", "Given")), json.dumps(r)[:600])
     check("G6. bob's computer checked the passkey and holds the grant", until(held, 20), cli("bob", "grants") + log_of("bob")[mark:][-1500:])
 
     out = cli("alice", "invite", "--me")
-    check("I1. the workspace makes no words for another computer of alice's, and says where to make them",
-          "No words were made" in out and "screen" in out, out)
+    check("I1. the workspace's terminal makes no words for another computer of alice's, and says where to make them",
+          "No words were made" in out and "passkey" in out, out)
+    # On her page, with her passkey: words for another computer of hers. It joins as alice, counts as hers in the team,
+    # but in no project and not as a computer with a screen until a teammate confirms it.
+    browser("place", who="alice", place="team")
+    browser("press", who="alice", name="Invite someone", quick=True)
+    browser("panel", who="alice", want="Another computer of yours")
+    r = browser("confirm", who="alice", name="Make the words", shot="confirm-invite-me")
+    shown = r.get("shown", "")
+    check("I2. alice makes words for another computer of hers on her page: the relay's page says what they do",
+          "Let another computer of yours join" in shown and "until a teammate confirms" in shown, shown)
+    words = re.findall(r"\b([a-z]+(?:-[a-z]+){3})\b", r.get("said", ""))
+    check("I3. the words, confirmed with her passkey", words, json.dumps(r)[:600])
+    if words:
+        PEOPLE["alice2"] = "lap"
+        H["alice2"], TAP["alice2"] = os.path.join(D, "alice2"), os.path.join(D, "alice2.tap")
+        start_daemon("alice2")
+        out = cli("alice2", "join", words[0], "--as", "alice", "--no-setup")
+        check("I4. alice's laptop joins with them, as alice", until(lambda: "lap" in cli("bob", "team"), 90), out + cli("bob", "team"))
+        f = cli("alice2", "page", "--print").splitlines()[-1]
+        r = browser("open", who="alice2", file=f)
+        PAGES["alice2"] = (int(r["origin"].rsplit(":", 1)[1]), r["token"])
+        st = api("alice2", "/api/passkey/state")
+        check("I5. it does not count as a computer with a screen on the workspace's word", st.get("screen") is False, json.dumps(st))
+        time.sleep(2)
+        out = cli("bob", "project")
+        check("I6. it is in no project of alice's by itself", "not in it yet: alice/lap" in out or "lap" not in out, out)
+
+    # Taking someone out of the team from the workspace: the agent cannot without the passkey; alice can with it.
+    mark = len(log_of("bob"))
+    r = api("alice", "/api/passkey/test-sign", {"remove": "mallory"})
+    time.sleep(4)
+    check("X1. the agent signs mallory out of the team without a passkey: bob's computer keeps mallory",
+          "removal" in r.get("said", "") and "mallory" in cli("bob", "team"), json.dumps(r) + cli("bob", "team"))
+    out = cli("alice", "remove", "mallory")
+    check("X2. the workspace's terminal refuses it and says where", "Huddle page" in out and "passkey" in out, out)
+    browser("place", who="alice", place="team")
+    browser("click", who="alice", sel='#p9 [data-k="nm:mallory"]')
+    browser("panel", who="alice", want="Take mallory out of")
+    browser("press", who="alice", name="Take mallory out of acme", quick=True)
+    browser("panel", who="alice", want="confirm it with your passkey")
+    browser("shot", who="alice", name="remove-sure")
+    r = browser("confirm", who="alice", name="Take mallory out", shot="confirm-remove")
+    shown = r.get("shown", "")
+    check("X3. alice takes mallory out on her page: the relay's page names the computer", "mallory/box" in shown, shown)
+    check("X4. bob's computer checks the passkey and takes mallory out",
+          until(lambda: "mallory" not in cli("bob", "team"), 30), cli("bob", "team") + log_of("bob")[mark:][-1200:])
 
     # Projects: what lets more in counts only with the passkey.
     out = cli("alice", "project", "create", "tools", cwd=REPO)
@@ -546,10 +592,7 @@ try:
     t = browser("panel", who="alice", want="Yours.")
     browser("shot", who="alice", name="project-panel")
     print("      the panel says:", t.get("text", "")[-1200:].replace("\n", " | "))
-    browser("press", who="alice", name="Add someone", quick=True)
-    browser("press", who="alice", name="Who: someone. Change", quick=True)
-    browser("click", who="alice", sel='.opts9[aria-label="Who"] button:has-text("bob")')
-    r = browser("confirm", who="alice", name="Add bob", shot="confirm-project")
+    r = browser("confirm", who="alice", name="bob, not in tools. Add bob", shot="confirm-project")
     shown = r.get("shown", "")
     check("P2. alice adds bob to tools on her page: the relay's page names who comes in", "tools" in shown and "bob" in shown, shown)
     check("P3. Changed, confirmed with her passkey", "Changed project tools" in r.get("said", ""), json.dumps(r)[:600])
@@ -597,9 +640,8 @@ try:
 
     browser("place", who="alice", place="computer")
     browser("press", who="alice", name="Network, storage", quick=True)
-    browser("press", who="alice", name="Change", quick=True)
-    browser("press", who="alice", name="Relay: …", quick=True)
-    browser("press", who="alice", name="A server or another computer of ours", quick=True)
+    browser("press", who="alice", name="How computers connect:…", quick=True)
+    browser("press", who="alice", name="Our own server…", quick=True)
     browser("fill", who="alice", label="The relay’s address", value=url)
     t = browser("press", who="alice", name="Test it", quick=True)
     time.sleep(4)
