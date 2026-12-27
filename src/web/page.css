@@ -735,6 +735,7 @@ ul.opts9{list-style:none;margin:0 0 14px;padding:0;display:grid;gap:4px}ul.opts9
 :is(#proj,#side) .k:not(.o):not(.idle):not([disabled]):hover{opacity:1}
 /* what follow.js says of a session (watch it until, only you see it in full) is a line of its own under what is true now */
 #cv .en>.dw9{flex-basis:100%}
+#cv .en.en9b{transform:translateY(-9.5px)}
 /* a project made just now says so in the panel's lede, at the prototype's 16/22 (?p9=proj-made) */
 #side .as.as9new{font-size:16px;line-height:22px;margin:0 0 4px}
 /* narrow: the hours stand over the rows, but the "now" line would cross the words stacked under each strand */
