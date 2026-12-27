@@ -70,6 +70,7 @@ pub(super) struct State {
 
 /// Who a session's people are, as this computer knows them now.
 /// A teammate's point as the add-on's band says it (`point_band`).
+#[cfg_attr(not(unix), allow(dead_code))] // read only by the add-on's band, on the Unix-only socket
 pub(super) struct BandPoint {
     pub id: String,
     /// "alice points at retry.py line 11: this return runs after the last sleep"
@@ -761,6 +762,7 @@ impl Daemon {
     /// For the add-on's band (band.rs): the points in `session` that the band shows, as words. A teammate's newest
     /// point first (line 2, its line of code from this computer's checkout when the session runs here), then this
     /// person's own (line 3).
+    #[cfg_attr(not(unix), allow(dead_code))]
     pub(super) fn point_band(&self, session: &str) -> (Option<BandPoint>, Option<String>) {
         let mut theirs: Option<BandPoint> = None;
         let mut mine = None;

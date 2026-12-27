@@ -14,6 +14,9 @@
 //! was started from, carry no agent's markers (`together::agent_ancestor`, from the kernel's peer credentials). A
 //! model's Bash tool that reaches this socket is refused, and so is the add-on's own `$.process.run`.
 
+// The local programs' socket is Unix-only: on Windows this is built and tested but never served.
+#![cfg_attr(not(unix), allow(dead_code))]
+
 use super::{Daemon, log, together};
 use crate::joined::Role;
 use crate::together::Act;

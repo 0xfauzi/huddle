@@ -294,6 +294,7 @@ impl Daemon {
         let file = kept_file();
         let part = file.with_extension("json.part");
         if std::fs::write(&part, text).is_ok() {
+            #[cfg(unix)]
             let _ = crate::util::chmod(&part, 0o600);
             let _ = std::fs::rename(&part, &file);
         }
