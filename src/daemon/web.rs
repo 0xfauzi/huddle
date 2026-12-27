@@ -152,6 +152,7 @@ const PAGE_SCRIPTS: &[(&str, &str)] = &[
     ("approve.js", include_str!("../web/approve.js")),
     ("record9.js", include_str!("../web/record9.js")),
     ("zoom.js", include_str!("../web/zoom.js")),
+    ("wheel.js", include_str!("../web/wheel.js")),
     ("reach.js", include_str!("../web/reach.js")),
 ];
 const HOST_FONT: &[u8] = include_bytes!("../web/host.woff2");
