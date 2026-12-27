@@ -45,6 +45,8 @@ impl Spec {
             "--output-format",
             "stream-json",
             "--verbose",
+            // the reply as it is written (`stream_event`), besides each finished message
+            "--include-partial-messages",
             "--permission-prompt-tool",
             "stdio",
         ]
@@ -82,6 +84,8 @@ pub(super) enum Out {
     },
     /// A finished text block of the agent's.
     Text(String),
+    /// Words of the text block being written now (Claude Code's `text_delta`, Codex's `item/agentMessage/delta`).
+    Piece(String),
     ToolUse {
         call: String,
         name: String,
@@ -189,6 +193,13 @@ pub(super) fn parse(line: &str) -> Vec<Out> {
                 })
                 .collect()
         }
+        // Only the words of a text block; thinking and a tool call's input as it is written are never passed on.
+        (Some("stream_event"), _) => match (v["event"]["type"].as_str(), v["event"]["delta"]["type"].as_str()) {
+            (Some("content_block_delta"), Some("text_delta")) => {
+                s(&v["event"]["delta"], "text").filter(|t| !t.is_empty()).map(Out::Piece).into_iter().collect()
+            }
+            _ => vec![Out::Quiet],
+        },
         (Some("result"), _) => vec![Out::Result {
             failed: v["is_error"].as_bool().unwrap_or(false) || v["subtype"] != "success",
             session_id: s(&v, "session_id"),

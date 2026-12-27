@@ -132,7 +132,7 @@ const PAGE_JS: &str = include_str!("../web/page.js");
 /// The page's scripts, each by subject, in the order page.html loads them: the daemon's routes (api.js), the project
 /// day and sessions (page.js), shared drawing (draw.js), the time axis (clock.js) and the Team drawing (teamdraw.js),
 /// then one file per screen.
-const PAGE_SCRIPTS: [(&str, &str); 15] = [
+const PAGE_SCRIPTS: [(&str, &str); 16] = [
     ("api.js", include_str!("../web/api.js")),
     ("page.js", PAGE_JS),
     ("draw.js", include_str!("../web/draw.js")),
@@ -148,6 +148,7 @@ const PAGE_SCRIPTS: [(&str, &str); 15] = [
     ("sum.js", include_str!("../web/sum.js")),
     ("stopped.js", include_str!("../web/stopped.js")),
     ("told.js", include_str!("../web/told.js")),
+    ("words9.js", include_str!("../web/words9.js")),
 ];
 const HOST_FONT: &[u8] = include_bytes!("../web/host.woff2");
 const MONO_FONT: &[u8] = include_bytes!("../web/mono.woff2");
@@ -1747,6 +1748,7 @@ impl Daemon {
         // What is for the person: told to this page from now on (`foryou`); what waits, at once.
         let (mut told_after, mut told_hash) = (self.foryou_seq(), None);
         let mut said_bye = false;
+        let mut pieces_sent = HashMap::new();
         loop {
             // Restarting: the page's code to come back with, once. A stop says nothing: the stream ends.
             let bye = {
@@ -1812,6 +1814,14 @@ impl Daemon {
                 v["k"] = json!("live");
                 v["s"] = json!(id);
                 if tx.send(line(v)).await.is_err() {
+                    return;
+                }
+            }
+            // The agent's words as they are written (`live::pieces`): only what this page has not drawn.
+            for id in &ids {
+                if let Some(v) = self.piece_line(id, &mut pieces_sent)
+                    && tx.send(line(v)).await.is_err()
+                {
                     return;
                 }
             }

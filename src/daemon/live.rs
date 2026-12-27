@@ -46,6 +46,10 @@ use std::{
 };
 use tokio::sync::mpsc;
 
+/// Words as they are written: `pieces.rs`, beside this file.
+#[path = "pieces.rs"]
+mod pieces;
+
 /// The store key of the Claude Code processes this daemon started, by hosted session (`Running`).
 const RUNNING_KEY: &str = "live_running";
 /// The longest a `LiveSince` waits.
@@ -194,6 +198,8 @@ struct Start {
 
 #[derive(Default)]
 struct RunState {
+    /// The agent's message being written now (`pieces`), never kept.
+    writing: Option<pieces::Writing>,
     items: VecDeque<Item>,
     bytes: usize,
     seq: u64,
@@ -348,6 +354,8 @@ struct GuestLive {
     not_kept: u64,
     /// When the host's machine last sent a frame of it.
     heard: i64,
+    /// The agent's message being written now, as the host's machine sends it (`pieces`), never kept.
+    writing: Option<pieces::Writing>,
     earlier: EarlierHeld,
     /// When this machine's join of it ended from here, and whether because the last page holding it closed (not a
     /// press of Leave): the page then says that the person left, and when, never that a connection was lost.
@@ -588,6 +596,7 @@ impl Daemon {
 
     /// Puts an event on the session's stream and sends it to its guests.
     fn live_emit(&self, run: &Run, st: &mut RunState, event: Event) {
+        pieces::on_event(&mut st.writing, &event);
         let item = st.push(now(), live::for_host(event));
         // Kept on this machine for the page (a leaf lock).
         self.history_live(&run.session, None, Some(&run.folder), item.at, &item.event);
@@ -1456,7 +1465,12 @@ impl Daemon {
             if !run.codex()
                 && matches!(
                     o,
-                    Out::Init { .. } | Out::Text(_) | Out::ToolUse { .. } | Out::ToolDone { .. } | Out::Ask { .. }
+                    Out::Init { .. }
+                        | Out::Text(_)
+                        | Out::Piece(_)
+                        | Out::ToolUse { .. }
+                        | Out::ToolDone { .. }
+                        | Out::Ask { .. }
                 )
                 && st.running.is_none()
             {
@@ -1535,6 +1549,7 @@ impl Daemon {
                 Out::Text(text) => {
                     self.live_emit(run, &mut st, Event::Text { turn, text: cap(&text, MAX_HOST_FIELD) });
                 }
+                Out::Piece(text) => self.piece(run, &mut st, text),
                 Out::ToolUse { call, name, input } => {
                     let input = cap(&tool_shown(&name, &input), MAX_HOST_FIELD);
                     self.live_emit(run, &mut st, Event::Tool { turn, call, name, input });
@@ -3341,6 +3356,13 @@ impl Daemon {
         if !self.joined_with(&peer, &session) {
             return;
         }
+        // Words as they are written: put together for the pages, never kept.
+        if let Event::Piece { turn, block, n, text } = &item.event {
+            if self.live.lock().unwrap().guest.session == session {
+                self.take_piece(*turn, *block, *n, text);
+            }
+            return;
+        }
         // Kept on this machine for the page: a session this person takes part in. Replays add nothing.
         if item.seq > 0
             && let Some(host) = self.team_state().and_then(|t| t.member(&peer).map(|m| m.person.clone()))
@@ -3376,6 +3398,7 @@ impl Daemon {
         if g.items.back().is_some_and(|i| i.seq >= item.seq) {
             return;
         }
+        pieces::on_event(&mut g.writing, &event);
         let it = Item { seq: item.seq, at: item.at, event };
         g.bytes += live::item_bytes(&it);
         g.items.push_back(it);
