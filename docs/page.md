@@ -154,7 +154,11 @@ your line runs from the left toward each session's strand and stops where the me
   api-claude-2". When every row would say the same words, the sentence over them says them once; a screen reader still
   hears each row's own words. Taken out of the project while writing, the panel says so and keeps only the sessions
   still in reach. Ctrl Enter (Cmd Enter) sends from the text too; the choices in the sentence move with the arrow
-  keys. A message for the person themselves waits on Team with Answer and Seen; an agent that answered reads
+  keys. A message for the person themselves waits on Team with Yes, Later and No (sent at once as the answer, also by
+  the keys y, l and n while the wait has the keyboard), then Answer and Seen as words; it goes, and "You answered bob:
+  later" stands in its place for ten minutes. An answer to the person says what it answers ("To your 'can you pair at
+  3?'"). The same answers come from a terminal with `huddle answer [bob] yes`; Claude Code's status line says "1 from
+  bob: can you pair at 3?" without marking it seen. An agent that answered reads
   "bob's Claude Code in cache-warmup answered you". A refusal this page did not make waits there as a trace, with who
   refused and how, until Seen. The page keeps nothing in the browser's storage, so on a page opened again the person's own
   earlier refusal reads "on another Huddle page", which is true: only they know that page was theirs.

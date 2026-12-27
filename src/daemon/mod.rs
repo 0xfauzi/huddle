@@ -905,6 +905,7 @@ impl Daemon {
             Request::LiveEarlier => json!(self.live_earlier_view()),
             Request::PageOpen { join } => json!(self.page_open(join).await?),
             Request::StatusLine { agent, session_id } => json!(self.status_line(&agent, &session_id)),
+            Request::AnswerWaiting { words } => json!(self.answer_waiting(words).await?),
             Request::GateShow => {
                 // `gate set`, `on`, `off` and `clear` ask for this once they have written the settings files.
                 let this = self.clone();
