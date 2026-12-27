@@ -200,6 +200,16 @@ const RULES: &[Rule] = &[
     },
     // the health checks (diagnostics.rs, doctor.rs): the page has each of these steps
     Rule {
+        line: "run `{CLI} stop`; the next command starts the new one",
+        from: "run `huddle stop`; the next command starts the new one",
+        to: "restart Huddle once: it then runs the new copy",
+    },
+    Rule {
+        line: "none here (no `systemctl --user`): Huddle starts when you run `{CLI}` or open its page",
+        from: "none here (no `systemctl --user`): Huddle starts when you run `huddle` or open its page",
+        to: "none here: Huddle starts when it is used or its page is opened",
+    },
+    Rule {
         line: "run `{CLI} gate on`",
         from: ": run `huddle gate on`",
         to: ": turn it on again under Rules on This computer",

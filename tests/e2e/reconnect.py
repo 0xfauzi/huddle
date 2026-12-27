@@ -131,6 +131,12 @@ with open(FAKE_CODEX, "w") as f:
     f.write(f'#!/bin/sh\nprintf "%s\\n" "$*" >> {QUEUE_LOG}\necho "Queued message"\n')
 os.chmod(FAKE_CODEX, 0o755)
 
+# What teammates write is held for its person by default; these checks are about delivery, so both deliver it.
+for who in ("alex", "alice"):
+    os.makedirs(os.path.join(D, who), exist_ok=True)
+    with open(os.path.join(D, who, "config.toml"), "w") as f:
+        f.write('[inbound]\ndefault = "accept"\n')
+
 pull = None
 try:
     out = cli("alex", "init", "again", "--as", "alex", "--no-setup")

@@ -805,7 +805,7 @@ mod tests {
             assert!(cfg.warning().is_some());
             assert!(cfg.off_in("/private/work") && !cfg.off_in("/public"));
             assert_eq!(cfg.policy_for("bob"), Policy::Refuse);
-            assert_eq!(cfg.policy_for("carol"), Policy::Accept);
+            assert_eq!(cfg.policy_for("carol"), Policy::Hold);
         });
     }
 
@@ -893,7 +893,7 @@ mod tests {
         for text in ["", "future_setting = true"] {
             let cfg = Config::read_private(text);
             assert!(!cfg.off_in("/work"));
-            assert_eq!(cfg.policy_for("alice"), Policy::Accept);
+            assert_eq!(cfg.policy_for("alice"), Policy::Hold);
             assert!(cfg.warning().is_none());
         }
     }

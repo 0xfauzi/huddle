@@ -1831,7 +1831,10 @@ mod tests {
         std::fs::create_dir_all(&home).unwrap();
         let path = home.join("network.db");
         let store = crate::store::Store::open(&path, home.join("inbox")).unwrap();
-        let d = Arc::new(Daemon::with(crate::config::Config::default(), store, SecretKey::generate()).unwrap());
+        // What teammates send is delivered here, as a person who chose `accept` has it.
+        let inbound = crate::config::Inbound { default: crate::config::Policy::Accept, ..Default::default() };
+        let cfg = crate::config::Config { inbound, ..Default::default() };
+        let d = Arc::new(Daemon::with(cfg, store, SecretKey::generate()).unwrap());
         (d, rusqlite::Connection::open(path).unwrap(), home)
     }
 
@@ -2599,7 +2602,8 @@ mod tests {
 
     #[test]
     fn a_teammate_sending_to_an_offline_session_is_told_when_its_mail_may_be_dropped() {
-        let cfg = crate::config::Config { person: Some("alex".into()), ..Default::default() };
+        let inbound = crate::config::Inbound { default: crate::config::Policy::Accept, ..Default::default() };
+        let cfg = crate::config::Config { person: Some("alex".into()), inbound, ..Default::default() };
         let d = Arc::new(super::super::test_daemon(cfg));
         let bob = SecretKey::generate();
         let mut team = TeamState::found("acme", &d.person, &d.machine, &d.key);
@@ -2632,7 +2636,9 @@ mod tests {
 
     #[test]
     fn a_message_from_a_teammates_terminal_is_answered_on_that_machine() {
-        let cfg = crate::config::Config { person: Some("alex".into()), ..Default::default() };
+        // Delivered, not held (held is the default), so it is read as the agent reads it.
+        let inbound = crate::config::Inbound { default: crate::config::Policy::Accept, ..Default::default() };
+        let cfg = crate::config::Config { person: Some("alex".into()), inbound, ..Default::default() };
         let d = Arc::new(super::super::test_daemon(cfg));
         let bob = SecretKey::generate();
         let mut team = TeamState::found("acme", &d.person, &d.machine, &d.key);

@@ -47,7 +47,11 @@ struct World {
 /// Alex's machine, in a team with bob, carol and alex's own desktop. The project `api` lists `acme/api` and has alex
 /// and bob in it; nothing lists `acme/web`; carol is in no project.
 fn world() -> World {
-    let d = Arc::new(test_daemon(Config { person: Some("alex".into()), ..Default::default() }));
+    let d = Arc::new(test_daemon(Config {
+        person: Some("alex".into()),
+        inbound: crate::config::Inbound { default: crate::config::Policy::Accept, ..Default::default() },
+        ..Default::default()
+    }));
     let (bob, carol, desk) = (SecretKey::generate(), SecretKey::generate(), SecretKey::generate());
     let mut team = TeamState::found("acme", &d.person, &d.machine, &d.key);
     team.put_member(&d.key, bob.public(), "bob", "xps", true);
