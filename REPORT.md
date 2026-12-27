@@ -76,3 +76,15 @@ The kit's pagelint is not in this kit's bin/ (only winlint): not run.
 - A grant that ends by its time (not taken back) in a terminal session: untested with the real Claude Code.
 - Outside my lane, written not fixed: page.js plain-way headline (above); "What Claude said" shows its first line in
   grey and the rest in ink after a denied request (session page, seen in the lab); "is writing" dots while nobody writes.
+
+## 5. After the lead's note (23:20)
+
+- (1) alice's terminal while a pass waits for the turn's end: the status line says "you drive, bob when this turn ends"
+  (see 2). The band's line 1 still says only who is online during the wait.
+- (2) The dropped guest's words: bob's page now reads "You are not in web-claude now. alice no longer shares web-claude
+  with you." (a time that ran out: "The time alice shared web-claude with you for is over."). The daemon's reason string
+  stays as it is, because pages match on "grant ended", "taken back" and "ran out"; only follow.js shows other words.
+  Seen in realwheel with the real Claude Code (12/12). page.js's own "alice took back your right to watch." (another
+  view of the same moment) is pinned by page_back_live.py and page_story.py and was left. The same view still offers
+  "Join again" after the right was taken back, which cannot succeed without a new grant: found, not fixed.
+- claude/p10-together at 5cfc861 is merged into claude/last-agents (f7b4f98).
