@@ -355,6 +355,9 @@ impl Daemon {
         let name = |e: &iroh::EndpointId| team.member(e).map(|m| (m.person.clone(), m.machine.clone()));
         let mut people: BTreeMap<String, Vec<Value>> = BTreeMap::new();
         let mut first: BTreeMap<String, (i64, Option<String>)> = BTreeMap::new();
+        // A person taken out and let in again joined when their computer now in the team did: their first join
+        // counts only while none of their computers is in the team.
+        let mut first_any: BTreeMap<String, (i64, Option<String>)> = BTreeMap::new();
         for s in team.members.values() {
             let m = &s.body;
             // A computer that left (or was taken out) and was let in again: its latest admission is its member
@@ -370,9 +373,14 @@ impl Daemon {
             let info = shown.get(&m.endpoint.to_string());
             let by_other = by.as_ref().filter(|(p, _)| *p != m.person).map(|(p, _)| p.clone());
             if let Some(at) = joined {
-                let f = first.entry(m.person.clone()).or_insert((at, by_other.clone()));
-                if at < f.0 {
-                    *f = (at, by_other);
+                for (map, counts) in [(&mut first, m.active), (&mut first_any, true)] {
+                    if !counts {
+                        continue;
+                    }
+                    let f = map.entry(m.person.clone()).or_insert((at, by_other.clone()));
+                    if at < f.0 {
+                        *f = (at, by_other.clone());
+                    }
                 }
             }
             // How it came in: with an invite made for one (four words, or a one-time link), which then names it
@@ -421,7 +429,8 @@ impl Daemon {
             .into_iter()
             .map(|(person, computers)| {
                 let active = computers.iter().any(|c| c["active"] == json!(true));
-                let (joined, let_in_by) = first.get(&person).cloned().unwrap_or((0, None));
+                let (joined, let_in_by) =
+                    first.get(&person).or_else(|| first_any.get(&person)).cloned().unwrap_or((0, None));
                 json!({
                     "person": person,
                     "me": person == self.person,

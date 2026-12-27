@@ -359,7 +359,7 @@ function waits(){const V=withEve(C.view()||{}),out=[],ss=new Map((V.sessions||[]
  for(const w of V.waiting||[]){const s=ss.get(w.session),where=s?lab(s):'your session',who=String(w.from).split('/')[0];
   /* the sender's agent by name when the day shows its session, else "agent": never a guess */
   const fs=sender(V,w),ag=fs?C.agentName(fs.agent):'agent';/* one name for one sender: "bob’s Claude Code" */
-  if(w.kind==='held'&&HUD.screens.write?.heldCount()>1)continue;
+  /* held messages wait as write.js draws them (each with Give it, or all in one line): not a second time here */if(w.kind==='held'&&HUD.screens.write?.waits)continue;
   const k=w.kind==='held'?'held:'+who:`${w.kind==='hosted'?'suggestion':w.kind}:${w.id}`;
   if(w.kind==='held')out.push({k,t:`${/\/terminal(@|$)/.test(String(w.from))?who:`${who}\u2019s ${ag}`} wrote to ${where} at ${hm(w.at)}. It is held for you.`,b:'Read it',go:()=>openPanel('held',null,w)});
   /* an approval and an agent's question are answered on the project day, at the session's row: Look at it goes there, to its first button */
