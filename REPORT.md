@@ -68,6 +68,9 @@ was made, and a stroke down to the band inside the turn it became.
 2. "A large ring then a filled dot 16 px on": the ring is where the guest joined; the dot was the suggestion, drawn as a round
    dot. Fixed: it is now a soft swell, as in moment 4 (`suggest.js`). It still sits 16 px after the ring when the suggestion
    came right after joining.
-3. The band and the strand end 13 px before the names; drawn: about 36 px. NOT fixed. I moved the live end (`nx-6`) and the end
-   did not move, so the end is set somewhere else in `braid()`. I took the change back rather than leave crossings I had not checked.
+3. The band and the strand ended 13 px before the names; drawn: about 36 px. Fixed: live strands now end 36 px short at 1440
+   and 720, and a crossing at the end ends 23 px earlier too, so it still levels out before the end (`lab` and the crossing edges
+   in `braid()`; a phone keeps its old ends). Looked at in m3, m5 at 1440 and m5 at 720. The rules under the turns still end at 1072,
+   as drawn. Seen at 720 and not fixed: a grey dot under "What was run" at the left edge, and the suggestion's stroke falling into
+   the crossing when the turn is narrow.
 4. The box 4 px higher than drawn: not looked at.
