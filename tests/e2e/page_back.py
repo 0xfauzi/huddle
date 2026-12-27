@@ -315,7 +315,7 @@ def part_window():
             P.check(f"bob's message {n + 1} is held for alice", until(lambda: text in P.cli("alice", "held"), 20), out)
         P.see("alice", "Can I join your session?", ms=30000)
         # the first: the window is closed without an answer
-        P.click("alice", "Pass it on")
+        P.click("alice", "Give it to Codex")
         code_ = P.code_shown("alice")
         P.answer_window("alice", cancel=True)
         t = time.time()
@@ -325,7 +325,7 @@ def part_window():
         P.shot("alice", "window-closed")
         P.says_true("alice", "the window closed")
         # again, and answered
-        P.click("alice", "Pass it on")
+        P.click("alice", "Give it to Codex")
         P.confirm("alice")
         t = time.time()
         P.see("alice", "Type", not_=True, ms=10000)
