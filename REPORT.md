@@ -1,0 +1,60 @@
+# Lane session: the live session page (moments 2, 5, 7)
+
+Branch `claude/last-session` (b81260e, p10-together 244f518 merged in). Files changed: `src/web/writing.js`, `src/web/page.js`,
+`src/web/page.css` (rules at the end under "lane session", plus two edits to `.said pre.cb`), one line added to `src/web/write.js`
+(an export, team's file), `tests/e2e/writing.py` (one click), new `tests/e2e/session_last.py`.
+
+How I looked: `tests/e2e/session_last.py` runs two real Huddles (alice hosts, bob is in it) with Huddle's stand-in for Claude Code
+and takes pictures at 1440 light, 1440 dark and 720 of each state. The sheets below are drawing on the left, program on the right,
+both at 1440x900. In the drawings bob hosts and alice is the guest; in the program it is the other way round, so names and colours
+are swapped (the host is blue here, orange in the drawings). Done with `cargo test web::` (45 passed) and `node --check` after
+every change. There is no `pagelint` in the kit (LAST.md names one), so it was not run. No Rust changed: `cargo clippy` and
+`cargo fmt` not run.
+
+## The listed faults
+
+| Fault | Now |
+|---|---|
+| The line about the guest's own box stands under the host's box | Fixed. The line about your box now stands first in the column, under who drives and over the points and notes, as in drawing 2; other people's boxes come after it (`writing.js`, a marker set in `page.js`). |
+| At 720 "Write unseen / Show the words / Write together" one per line, hanging dot | Fixed by going back to the prototype (`working-together/proto/moments.js`): two words, "Write unseen · Show the words". "Write together" is offered once the words are shown (it was already there). At 720 the second word goes under the first and the dot is hidden when it would end a line (measured: column 194 px, the two words 85 and 103 px). |
+| A cursor's name tag covers the caption above the box, and the host's words | Fixed by taking the tag away. It covered the caption on the first line and the line above on any other; the cursor and the words are in the writer's colour and the line under the box already names who writes in it. Seen in `m5-together`: bob's "In " and cursor in orange, nothing over "You, next". |
+| "Write to bob, or to it" in the host's head | Fixed: "Write to bob, or to this Claude Code". Not seen on screen (that head shows only for a session that is not live). |
+| Host's "What was run" shows `find…` cut to one word | Not reproduced. The stand-in's `find` needed an approval I could not get through from the script, so I used a long `git log …` instead: the whole command showed on both sides. What I did see: "git" stood alone on a line over "log --oneline -n". Fixed: a short first word now stays with the options after it (`opt9` in `page.js`). The `find` case stays untested. |
+| After bob joins from the page his strand end reads "bob" with nothing after it | Not seen: after Join from the page alice's end read "bob follows" every run (checked by script). Not fixed, because there was nothing to see. |
+| alice's box stays open to bob ("Take in") after the wheel passes to him | Seen, fixed. When the wheel passes from the writer, their page closes the box, and a guest's page stops drawing a box opened by someone who no longer drives. Checked by script: no `.wop9` on bob's page while he drives. |
+| "sees that you are writing" under an empty box | Not seen with an empty box (checked by script after joining and after the take-back). The existing rule hides it until the first letter; not changed. |
+
+## Moment by moment, what still differs
+
+**m2-host.png** (drawing 2-bob beside alice's page)
+- Matches: the box and its caption, Send to Claude, follows/drive at the ends, the follow thread falling to the point on the strand, "bob sees that you are writing, not the words." first in the column (fixed), code in the answer at the column's edge (fixed: the 2 px rule and 12 px inset were not in the drawing).
+- Differs, test data: the headlines carry the stand-in's script ("WRITE: …", "RUN: …"), so they are longer and the turns' widths differ. No bead counts (the stand-in makes no edits), no file rows.
+- Differs, program: the answer is cut to 250 px with a fade at the top (`words9.js`, `.said.live9`), where the drawing shows all of the code. Deliberate in `words9.js`; not changed.
+- Differs, program: the focused box's line is 5 px (focus), the drawing shows 2 px (not focused).
+- Differs, program: four links under the column ("Ask someone in", "Write to bob", "Write down a decision", "Let bob answer deletes, commits and pushes") that the drawing does not have. Other lanes' actions; not removed.
+
+**m2-guest-turn.png** (drawing 2-alice beside bob's Turn view)
+- Matches: the pointed line in the pointer's own colour, "You point at line 11: "…". alice sees it; it fades when the next turn ends." under the line.
+- Differs: "1 2" over the earlier turns left of the strand. `page.js` numbers earlier turns in Turn and File on purpose (comment near line 945); the drawing has no numbers. Not changed: it is a written rule.
+- Differs: the box stands lower because the stand-in's headline is six lines long (the box ends level with the headline).
+
+**m5-…-after-take-back.png**
+- Matches: the braid crossing twice, "You drive again. bob's turn stopped; what was changed stays.", "Sent to bob: …" in ink, on the guest "alice took the wheel back. Your turn stopped; …" and "alice says why" with the bar in the host's colour.
+- Differs: the passing strand is shaded darker where the strands cross; the drawing shows a clean gap. I did not zoom to 200% on it.
+- Differs: "What was run" is in mono (THEME rule 4); the drawing sets "pytest -q --durations=5 worked" in 600 sans.
+- Differs: the guest's "Your point at line 11 has faded" line is extra.
+
+**m7-host-held.png** Before this round a message held for this session showed only as the black pill in the header. Now it also
+stands in the session column as drawn: "bob wrote to your Claude", the words, an outlined "Give it to Claude", "Answer bob", "Not
+now", "Claude gets it only if you give it." (`W.heldFor` in `write.js`, drawn in `page.js`; Give, the window code and Not now are
+write.js's own). Not pressed in the script: Give it and Answer bob in this place are untested. The header pill (team lane) still
+shows; the drawing has none.
+
+**m7-guest-sent.png** Differs: what bob sent stands in a "Messages" row under the turns ("From you … Shown to alice at 23:18");
+the drawing puts it in the right column ("You to alice's Claude, 13:03 … Shown to alice 13:03"). Not changed.
+
+## Not looked at
+- Dark and 720 were taken for every state (in the run's shots folder) but only the 720 of m2 was looked at closely; the dark pictures were not compared.
+- No 200% zoom of joints and ends. No contrast, target size or overlap measurement by script.
+- Moments 2, 5 and 7 at 400. The real Claude Code (stand-in only).
+- Outside my lane, seen and not fixed: the header's black pill for a held message (team); a guest's "Write to alice / Write down a decision" links (record9, write) that no drawing has.
