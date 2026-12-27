@@ -2165,6 +2165,18 @@ impl Daemon {
         out
     }
 
+    /// The live session joined from here and still in (not ended, not left): the host's computer and the session.
+    pub(super) fn live_guest_in(&self) -> Option<(EndpointId, String)> {
+        let g = {
+            let l = self.live.lock().unwrap();
+            l.guest
+                .origin
+                .filter(|_| !l.guest.session.is_empty() && !l.guest.over())
+                .map(|o| (o, l.guest.session.clone()))
+        };
+        g.filter(|(o, s)| self.joined_with(o, s))
+    }
+
     /// The live sessions this machine is in, for the page: (session, `host` or `guest`).
     pub(super) fn live_roles(&self) -> Vec<(String, &'static str)> {
         let (mut v, guest) = {
@@ -2510,7 +2522,11 @@ impl Daemon {
             _ => {
                 // Nobody could be asked: the host answers it, as any request, and both pages say why.
                 self.live_emit(&run, &mut st, settled("returned", None));
-                let text = format!("{by} could not be asked ({why}), so it waits for {}.", self.person);
+                let text = if outcome == "returned" {
+                    format!("{why}, so it waits for {}.", self.person)
+                } else {
+                    format!("{by} could not be asked ({why}), so it waits for {}.", self.person)
+                };
                 self.live_notice(&run, &mut st, "handed", text);
                 let (shown, hidden) = live::shown(&a.tool, &a.input);
                 let notes = live::notes(&a.tool, &a.input);

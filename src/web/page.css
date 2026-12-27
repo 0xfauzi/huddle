@@ -1459,6 +1459,7 @@ textarea.f9{resize:none;overflow:hidden;min-height:0;display:block;white-space:p
 .stop.ap9a .ap9n::placeholder{color:var(--invmid)}
 .stop.ap9a .also{color:var(--invmid);font-size:14px;margin-top:12px}
 #map.tiny #todo .ap9h,#map.tiny .ap9l{margin-left:0}
+#todo .ap9g div{align-items:center;gap:16px}
 /* ==== record lane: leaving, coming back, decisions, the record (record9.js; prototype collab/proto moment 9) ==== */
 #todo>.since9,#todo>.rec9,#todo>.ask9,#todo>.dec9,#todo>.un9{margin-left:22px}
 #map.tiny #todo>:is(.since9,.rec9,.ask9,.dec9,.un9){margin-left:0}
@@ -1506,6 +1507,27 @@ textarea.f9{resize:none;overflow:hidden;min-height:0;display:block;white-space:p
 .wh9b{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 #todo .wh9q p{margin:2px 0 0;color:var(--ink)}
 .wh9s h3{margin-top:0}
+
+/* ---- WRITING TOGETHER (writing.js): who sees what of your box, words shown as they are typed, a box written together ---- */
+.wun9 .say9{margin:0;font-size:14px;line-height:19px;color:var(--mid);text-wrap:pretty}.wun9 .say9+.say9{margin-top:6px}.wun9 .lnk{font-size:14px}
+#todo>.wun9{margin-left:22px}
+.wsh9 p{white-space:pre-wrap;overflow-wrap:anywhere}
+.wcur9{position:relative;display:inline-block;width:0;height:1em;vertical-align:-.12em}
+.wcur9::before{content:'';position:absolute;left:-1px;top:-.08em;bottom:-.12em;width:2px;background:var(--who);border-radius:1px}
+.wcur9 b{position:absolute;left:-1px;bottom:calc(100% + 1px);font:600 11px/14px Host,ui-sans-serif,sans-serif;letter-spacing:0;color:var(--on-who,#fff);background:var(--who);padding:0 4px;border-radius:3px 3px 3px 0;white-space:nowrap;pointer-events:none}
+.wsh9 .wcur9 b{display:none}
+.wrel9{position:relative}
+.wbk9{position:absolute;pointer-events:none;white-space:pre-wrap;overflow-wrap:break-word;color:var(--ink);z-index:0;box-sizing:border-box;overflow:hidden}
+.wbk9[hidden]{display:none}
+textarea.wtx9{color:transparent!important;-webkit-text-fill-color:transparent;position:relative;z-index:1}
+textarea.wtx9::selection{color:transparent;background:color-mix(in srgb,var(--mine,var(--ink)) 22%,transparent)}
+.wop9 textarea{width:100%;min-height:26px;border:0;box-shadow:inset 0 -2px var(--mine);background:none;resize:none;font:500 17px/23px Host,ui-sans-serif,sans-serif;letter-spacing:-.015em;padding:2px 0 8px;margin:6px 0 4px;outline:none;caret-color:var(--mine);color:var(--ink);border-radius:0}
+.wop9 textarea:focus{box-shadow:inset 0 -4px var(--mine)}
+.wop9 .wtk9:empty{display:none}
+.wmk9{color:var(--mid)}
+/* what a session does, cut to two lines on the drawing, is read whole where the keyboard or the pointer is on its name */
+#cv .lb:focus-within,#cv .lb:hover{z-index:3}
+#cv .lb:focus-within p,#cv .lb:hover p{-webkit-line-clamp:none;display:block;overflow:visible;background:var(--bg);box-shadow:0 0 0 6px var(--bg)}
 
 
 /* ---- words as they are written (words9.js) ---- */
