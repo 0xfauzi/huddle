@@ -529,6 +529,11 @@ pub enum Request {
         all: bool,
     },
     Held,
+    /// The person's own mailboxes here (`huddle mailbox`): listed, or one changed (`daemon/boxes.rs`).
+    Mailboxes {
+        #[serde(default)]
+        change: Option<crate::boxes::BoxChange>,
+    },
     /// Activity events this machine may show, after `after`, waiting up to `wait_secs` for one (`huddle watch`).
     ActivitySince {
         #[serde(default)]
@@ -1301,6 +1306,28 @@ pub struct DoctorInfo {
     /// The approval gate's and record's lines (as `ApprovalDoctor`).
     #[serde(default)]
     pub gate: Vec<String>,
+    /// When this daemon started (ms). Older daemons leave it out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub started_at: Option<i64>,
+    /// Each agent's sessions here now: how many have Huddle's MCP server connected (see `doctor::agents`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub reach: Vec<AgentReach>,
+}
+
+/// One agent's sessions as this daemon holds them now: those whose MCP server (`huddle mcp`) is connected to it, and
+/// those known only from their hooks whose program still runs. Counts and times only: no names, folders or prompts.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AgentReach {
+    /// As its hooks name it (`claude-code`, `codex`).
+    pub agent: String,
+    #[serde(default)]
+    pub connected: usize,
+    /// When the longest-connected of them registered.
+    #[serde(default)]
+    pub since: Option<i64>,
+    /// Sessions whose hooks reach Huddle, whose program still runs, with no MCP server connected.
+    #[serde(default)]
+    pub hooks_only: usize,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
