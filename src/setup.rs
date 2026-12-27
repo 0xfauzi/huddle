@@ -17,6 +17,7 @@ use std::{
 mod antigravity;
 mod app;
 mod checks;
+pub mod claude_addon;
 mod gemini;
 mod hermes;
 mod zcode;
@@ -411,6 +412,7 @@ fn claude(exe: &Path, remove: bool, dry: bool) -> Result<Option<Report>> {
             } else {
                 "nothing to remove".into()
             });
+            claude_addon::apply(&bin, true, dry, &mut r);
             return Ok(Some(r));
         }
     }
@@ -430,6 +432,7 @@ fn claude(exe: &Path, remove: bool, dry: bool) -> Result<Option<Report>> {
         }
         r.did(format!("added the {AGENT_NAME} MCP server (user scope)"));
     }
+    claude_addon::apply(&bin, false, dry, &mut r);
     Ok(Some(r))
 }
 
