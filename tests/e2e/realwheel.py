@@ -106,7 +106,7 @@ def main():
 
         # (b) bob's watch-full right ends: he is told so and sees no more.
         P.in_terminal("alice", "revoke", "--to", "bob", "--right", "watch-full")
-        told = ps.until(lambda: ("ended" in P.text("bob") or "taken back" in P.text("bob")) or None, 30)
+        told = ps.until(lambda: "alice no longer shares" in P.text("bob") or None, 30)
         P.shot("bob", "realwheel-b-told")
         note("bob's page after revoke: " + P.text("bob")[:800].replace("\n", " | "))
         P.check("(b) bob is told his right ended", told, P.text("bob")[:800])
