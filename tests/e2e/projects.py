@@ -79,6 +79,12 @@ def until(what, limit=45):
 
 
 os.makedirs(FAKE_BIN)
+# These scripts are about what happens once mail goes through: everyone here chose to deliver teammates' mail to their agents
+# (the default holds it for its person: page_team.py, page_rights.py).
+for home in H.values():
+    os.makedirs(home, exist_ok=True)
+    with open(os.path.join(home, "config.toml"), "w") as f:
+        f.write('[inbound]\ndefault = "accept"\n')
 os.makedirs(os.path.join(D, "home"))
 for name in ("open", "xdg-open", "osascript", "notify-send"):
     with open(os.path.join(FAKE_BIN, name), "w") as f:

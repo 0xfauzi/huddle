@@ -79,7 +79,7 @@ does not lose it. The page puts it back in the box when the person comes back to
 
 | Function | Route | Sends | Gets |
 |---|---|---|---|
-| `drafts()` | `GET /api/drafts` | | `{drafts: [{session, text, at}]}` (at most 40, kept 7 days, `drafts.json`, readable by this user only) |
+| `drafts()` | `GET /api/drafts` | | `{drafts: [{session, text, at}]}` (at most 40, for 7 days at most, in Huddle's memory only: never written to disk, gone when Huddle stops) |
 | `keepDraft(session, text)` | `POST /api/drafts` | `{session, text}`; an empty `text` forgets it (the page sends that once the words are sent) | `{}` |
 
 ## Reload and a second tab
@@ -318,7 +318,7 @@ with Codex's stand-in and the real Claude Code.
 | `follow(person, session, cursor, wait)` | `GET /api/follow?person=&session=&events=&content=&wait=` | | see Following |
 | `followStop()` | `POST /api/follow/stop` | `{}` | `{said}` |
 | `joinSession(host, session)` | `POST /api/join` (web.rs) | `{host, session}` | `{joined: JoinedView}`; the join lasts while this page's connection does |
-| `suggest(text, role)` | `POST /api/guest/suggest` | `{text, role: "suggest" or "drive"}` | `{row}`: the guest's own row, `state: "sent"` |
+| `suggest(text, role, session)` | `POST /api/guest/suggest` | `{text, role: "suggest" or "drive", session}`: refused when this person is in another session now | `{row}`: the guest's own row, `state: "sent"` |
 | `guestLeave()` | `POST /api/guest/leave` | `{}` | `{said}` |
 
 Every time is ms since the epoch. A refusal is `{error, why}`; `why` is one of: `no-team`, `not-yours` (not a session
