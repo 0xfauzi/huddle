@@ -421,6 +421,25 @@ for that guest, not the host:
 - the host's Huddle answers the agent with the input it was asked with, never another: what the guest allowed is that.
   When nobody can be asked (the guest's Huddle is off or too old), the request goes back to the host as any request.
 The plain way (a guest tells the host "it is fine") waits for the found lane's channel and is not on the page yet.
+## Leaving, coming back, the record (working together, step 10)
+
+In a session's right column, under what waits (`src/web/record9.js`; the prototype's moment 9):
+
+- **A page that closes says goodbye** (`POST /api/bye`, with `keepalive`): Huddle lets it go 1.5 s after its last stream
+  closed, not 30 s, so the host's page says "left" within about two seconds. A reload claims its place again first and
+  is not a leave (`src/daemon/leave.rs`).
+- **Since you left (N minutes)**, once a guest comes back into a session they left: who drove how many turns, what was
+  decided, who came and went, then **Read the record**. It stays for the
+  visit.
+- **Write down a decision** (the host of a live session): a heading, one field ("What did you decide?"), **Write it
+  down** and **Not now**; Ctrl Enter writes it, Escape closes it. Everyone in the session sees `alice decided: ...` with
+  the time, and each computer keeps it. A decision is only what a person writes, never an agent's summary. A guest's
+  Huddle older than this one still shows it, as a quiet line.
+- **Read the record**, once the session is over (and from Since you left): the label and its time, who was in it, turns
+  by whom, suggestions sent, what was allowed for someone, what was decided (who, when), the files
+  changed; "Counted from what happened; kept on this computer." **Copy** and **Save as text** give the same as plain
+  text with the turns in order. Counted on each computer from what that computer kept (`src/daemon/decide.rs`), so it
+  needs nothing from anyone else and stays as long as that computer keeps turns.
 
 ## Checks
 `tests/web/run.js` drives the page by real clicks against a stub daemon (`tests/web/stub.js`): a new person starts

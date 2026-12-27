@@ -622,6 +622,17 @@ impl Daemon {
         self.live_emit(run, st, Event::Notice { kind: kind.into(), text, turn: None, files: Vec::new() });
     }
 
+    /// A decision written down in the live session `session` hosted here (`decide.rs`), on everyone's stream.
+    pub(super) fn live_decided(&self, session: &str, line: String) -> Result<()> {
+        let run = self.live_host_run(Some(session))?;
+        let mut st = run.st.lock().unwrap();
+        if st.ended.is_some() {
+            bail!("The live session of {} ended.", run.label);
+        }
+        self.live_notice(&run, &mut st, "decided", line);
+        Ok(())
+    }
+
     // Starting.
 
     /// `huddle live SESSION`: checks the session and puts up the start window; once the host confirms it with the code
