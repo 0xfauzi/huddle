@@ -132,10 +132,10 @@ function after(s){const r=ui.result[s.session];if(!r)return before(s);const at=r
   /* not yet on any computer of theirs: it waits on this one, said so, never "its inbox" */
   if(st==='queued'||st==='offline'||w==='offline')return{stop:'away',kind:'offline',hair:1,say:`Waits on your computer since ${C.hm(r.at)}. It goes to ${s.person} when ${awayOf(s.person).theirs}.`,pl:`Each waits on your computer since ${C.hm(r.at)}.`}}
  switch(st){
-  case'handed_to_agent':case'replied':return r.state==='held'||w==='held'?{stop:'through',end:'dot',kind:'given',say:`${s.person} passed it on at ${t}.`,pl:`${s.person} passed them on at ${t}.`}:{stop:'through',end:'dot',kind:'given',say:late?`Given at ${t}.`:null};
-  case'held':return{stop:'held',kind:'held',holder:s.person,say:`Held by ${s.person} since ${t}.`};
+  case'handed_to_agent':case'replied':return r.state==='held'||w==='held'?{stop:'through',end:'dot',kind:'given',say:`${s.person} gave it to ${C.agentName(s.agent)||'their agent'} at ${t}.`,pl:`${s.person} gave them to ${C.agentName(s.agent)||'their agent'} at ${t}.`}:{stop:'through',end:'dot',kind:'given',say:late?`Given at ${t}.`:null};
+  case'held':return{stop:'held',kind:'held',holder:s.person,say:`Shown to ${s.person} at ${t}. It reaches ${C.agentName(s.agent)||'their agent'} only if ${s.person} gives it.`};
   case'seen':return{stop:'through',end:'dot',kind:'given',say:`${s.person} saw it at ${t}.`,pl:`Seen at ${t}.`};
-  case'rejected':return{stop:'cut',kind:'refused',say:`${s.person} refused it at ${t}.`,strong:1};
+  case'rejected':return{stop:'cut',kind:'refused',say:moved?`${s.person} said not now at ${t}.`:`${s.person} refused it at ${t}.`,strong:1};
   case'expired':return{stop:'cut',kind:'refused',say:'Not given: it waited a day.',strong:1};
   case'accepted':
    /* their computer has it: on a person's own page it waits for them there (a ring, as what is read later); seen, a
@@ -603,13 +603,13 @@ function reachOf(m,p,M=[]){const t=C.hm(m.stage_at||m.at),to=String(m.to).split(
  if(m.by_my_agent&&m.stage==='rejected')return{stop:'cut',say:`Refused by ${p} at ${t}: ${p} refuses messages from your agents. You can still write to ${p}.`};
  if(!m.sent_here&&!m.by_my_agent){const on=String(m.from).split('@')[1];return{stop:'off',say:on?`Written on ${on}: how far it went shows there.`:'Written on another computer of yours: how far it went shows there.'}}
  if(to&&to!=='terminal'){const ag=AG(sessOf(m.to_session)?.agent||'claude-code');
-  return m.stage==='handed_to_agent'||m.stage==='replied'?{stop:'through',end:'dot',say:`${p}’s ${ag} has it since ${t}.`}:m.stage==='rejected'?{stop:'cut',say:`${p} refused it at ${t}.`}:m.stage==='held'?{stop:'held',say:`Held by ${p} since ${t}.`}:m.stage==='queued'?{stop:'away',hair:1,say:`Waits here for ${mach||'their computer'}. It goes when it is back.`}:{stop:'through',end:'ring',say:`On ${p}’s computer since ${t}.`}}
+  return m.stage==='handed_to_agent'||m.stage==='replied'?{stop:'through',end:'dot',say:`${p}’s ${ag} has it since ${t}.`}:m.stage==='rejected'?{stop:'cut',say:(m.stage_at||0)>(m.at||0)+1500?`${p} said not now at ${t}. ${ag} did not get it.`:`${p} refused it at ${t}.`}:m.stage==='held'?{stop:'held',say:`Shown to ${p} at ${t}. ${p}’s ${ag} gets it only if ${p} gives it.`}:m.stage==='queued'?{stop:'away',hair:1,say:`Waits here for ${mach||'their computer'}. It goes when it is back.`}:{stop:'through',end:'ring',say:`On ${p}’s computer since ${t}.`}}
  /* answered: the newest answer, and how many there are (answered on two computers is two answers) */
  const ans=M.filter(x=>x.dir!=='sent'&&x.reply_to===m.id).sort((a,b)=>a.at-b.at);
  if(ans.length)return{stop:'through',end:'ans',say:ans.length>1?`${p} answered ${words(ans.length)} times, the newest at ${C.hm(ans.at(-1).at)}.`:`${p} answered at ${C.hm(ans[0].at)}.`};
  const x=pageStage(m.stage,t,p,mach);if(x)return x;
  switch(m.stage){
-  case'held':return{stop:'held',say:`Held by ${p} since ${t}.`};
+  case'held':return{stop:'held',say:`Shown to ${p} at ${t}.`};
   case'rejected':return{stop:'cut',say:`${p}’s computer refused it at ${t}.`};
   case'expired':return{stop:'cut',say:`${mach||'Their computer'} was away for a day, so it was not given.`};
   default:{const c=(ui.to?.people||[]).find(x=>x.person===p)?.computers?.find(x=>x.machine===mach);
