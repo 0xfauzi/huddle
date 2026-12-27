@@ -42,6 +42,6 @@ P.pill=(b,t,more,nw)=>{const w=t.w;if(!P.is(w))return false;
 P.lines=sid=>(HUD.room?.strip?.asked||[]).filter(o=>o.kind==='ask'&&o.session===sid).slice(0,2).map(o=>o.line.length>180?o.line.slice(0,179).trimEnd()+'\u2026':o.line);
 /* the asker's own lines: where the questions their agents asked stand (the strip's `asked`, kind ask) */
 P.asked=sid=>{const S=HUD.room?.strip;if(!S)return[];return(S.asked||[]).filter(o=>o.kind==='ask'&&(!sid||o.session===sid)).slice(0,2).map(o=>{
- const e=h('div',{cls:'un9 askp9a','data-k':'asked:'+o.id},h('p',{cls:'say9 ink'},o.stage==='answered'?`${o.to} answered your ${o.agent}`:`Your ${o.agent} asked ${o.to}: ${o.words}`),h('p',{cls:'say9'+(o.stage==='answered'?' ink askp9w':'')},o.stage==='answered'?o.answer:o.line));
+ const e=h('div',{cls:'un9 askp9a','data-k':'asked:'+o.id},/* (as drawn, moment 6: "Sent to alice, from your Claude." in ink, where it is under it) */...(o.stage==='answered'?[h('p',{cls:'say9 ink'},`${o.to} answered your ${o.agent}`),h('p',{cls:'say9 ink askp9w'},o.answer)]:(m=>m?[h('p',{cls:'say9 ink'},m[1]),h('p',{cls:'say9'},m[2])]:[h('p',{cls:'say9 ink'},o.line)])(/^(Sent to [^.]*\.) (.+)$/.exec(o.line||''))));
  return e})};
 }

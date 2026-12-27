@@ -480,14 +480,8 @@ impl Daemon {
             let at = together::hhmm(a.at);
             let line = match o.stage.as_str() {
                 "sent" => format!("Sent to {to}, from your {agent}, {at}."),
-                "arrived" => format!("Sent to {to}, from your {agent}, {at}. On {to}'s computer."),
-                "shown" if now - o.since > together::QUIET_AFTER_MS => {
-                    format!(
-                        "Sent to {to}, from your {agent}. It shows where {to} is since {}.",
-                        together::hhmm(o.since)
-                    )
-                }
-                "shown" => format!("Sent to {to}, from your {agent}, {at}. It shows where {to} is."),
+                // (as drawn, moment 6: what was done, then where it is and since when)
+                "arrived" | "shown" => format!("Sent to {to}, from your {agent}. On {to}'s computer since {at}."),
                 "answered" => format!("{to} answered your {agent}: {}", o.answer),
                 "kept" => format!("You did not send your {agent}'s question to {to}."),
                 "not_now" => format!("{to} said not now to your {agent}'s question."),
