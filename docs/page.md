@@ -200,6 +200,18 @@ whether their page is open or not, and with their computer off (then it waits, a
   no swelling, because no agent works in one, whose it is, its messages and Write. One not used that day is named under
   the day. A shell session (`huddle status --session`) is a session: what it reports (busy, idle, end) goes into the
   activity log like a hook's events, with the task as its line.
+- **One's own mailboxes.** This computer has "Your mailboxes here" (`src/web/boxes.js`, `huddle mailbox`): each of
+  the person's mailboxes on it, one sentence each, with when it was last used, what is unread and from whom, and
+  whether a listen waits on it now; `terminal` first, which stands for the person and cannot be changed. Rename, Put
+  away and Retire first show Huddle's own sentence of what happens to the mail in it and to mail sent to its name
+  later, with the button under it; Bring back is at once. They are the person's own, so no window. Put away: out of
+  the directory (`who`, `list_team`, the page's lists, what teammates are told), its mail kept, mail sent to it still
+  taken. Renamed: its mail moves with it, and mail to the old name, also mail a teammate's computer kept while it was
+  offline, goes to the same mailbox under its new name, the sender told so. Retired: its unread mail is refused (the
+  senders' computers are told), mail to the name is refused with the reason, and no session takes the name again.
+  The receiving computer decides as mail arrives (`daemon/boxes.rs`, kept in the store, so it holds after a restart);
+  teammates' computers hear of the names given up in their presence (`Presence.boxes_gone`, which an older Huddle
+  ignores) and say so before sending to a retired one.
 - **What is typed stays with whom it is for.** The field beside the day keeps a draft for each session and mailbox, the
   Write panel one for each person or group of sessions, and sending clears only the words that were sent.
 - **The person's mailbox.** Everyone has one, `<person>/terminal`, on each of their computers (Huddle registers it when

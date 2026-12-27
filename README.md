@@ -525,6 +525,8 @@ huddle send alice/api-claude --notify "approve the deploy?"   # and pop it up on
 huddle send alice/api-claude --file schema.json "the schema"  # with a small text file
 huddle send 'repo:api' "deploying api at 5"                   # everyone you share that repository with
 huddle listen --as terminal                                   # replies to what you sent from this terminal
+huddle mailbox                                                # your own mailboxes: last use, unread, who listens
+huddle mailbox rename review api-review                       # says what happens to its mail; --yes does it
 huddle setup                                                  # which agents are on it, and how messages are handled
 huddle folder ~/personal off                                  # sessions in ~/personal stay off the network
 huddle watch                                                  # what agent sessions are doing, as it happens
@@ -562,6 +564,11 @@ huddle status --session review --state end
 - End removes live presence. Normal offline mail rules still apply. After six hours without a report or
   a daemon restart, report again before listening. A permanent `listen --as` mailbox is separate and
   visible across shared projects.
+- `huddle mailbox` lists your permanent mailboxes with their last use, unread mail and whether a `listen` waits on
+  one now. `rename`, `archive` (out of `who`, mail kept), `restore` and `retire` (the name is given up for good) each
+  say first what happens to the mail in it and to mail sent to its name later, and do it with `--yes`. Mail to a
+  renamed name reaches the same mailbox under its new name, and the sender is told; mail to a retired name is
+  refused with the reason. Neither ever reaches another session.
 
 ## How it works
 

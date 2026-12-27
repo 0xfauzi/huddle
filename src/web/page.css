@@ -1424,3 +1424,9 @@ textarea.f9{resize:none;overflow:hidden;min-height:0;display:block;white-space:p
    below it; a receipt's first words stand clear of the line that comes in over them */
 :is(p,small,span,q,li)>.lnk:focus-visible{outline:none;color:var(--ink);text-decoration-line:underline;text-decoration-color:var(--ink);text-decoration-thickness:3px;text-underline-offset:4px}
 :is(#side,#side9,#p9) .mw9k>.mw9sum:first-child{padding-top:12px}
+
+/* lane reach: boxes */
+.bx9a{white-space:nowrap}.bx9 .sent2 .bx9a .lnk{margin-left:12px}.bx9 .sent2 .bx9a .lnk:first-child{margin-left:0}
+.bx9 .sent2 b{font-weight:600}
+.bx9f{margin:-2px 0 16px}.bx9f .f9{max-width:320px;margin-bottom:10px}
+.bx9 .sure{margin:0 0 18px}

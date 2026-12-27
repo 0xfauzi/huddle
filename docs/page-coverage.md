@@ -181,6 +181,15 @@ A row whose check fails in the tour fails the part.
 | `huddle listen --as` | The project day: the mailbox's own row, its messages, and Write | e2e:page_mailboxes |
 | `huddle listen --session` | No screen: scripts in a shell without an agent's hooks | - |
 | `huddle listen --wait` | No screen: agents and scripts | - |
+| `huddle mailbox` | This computer: Your mailboxes here, one sentence each (last used, unread and from whom, a listen waiting) | `computer = Your mailboxes here` |
+| `huddle mailbox --json` | No screen: scripts | - |
+| `huddle mailbox rename` | This computer: Your mailboxes here, Rename, its new name, then the sentence of what happens to its mail and Rename it | e2e:reach_boxes |
+| `huddle mailbox rename --yes` | Rename it, under the sentence that says what happens to its mail | e2e:reach_boxes |
+| `huddle mailbox archive` | This computer: Your mailboxes here, Put away, then the sentence of what happens to its mail | e2e:reach_boxes |
+| `huddle mailbox archive --yes` | Put it away, under that sentence | e2e:reach_boxes |
+| `huddle mailbox restore` | This computer: Your mailboxes here, Put away: Bring back | e2e:reach_boxes |
+| `huddle mailbox retire` | This computer: Your mailboxes here, Retire, then the sentence of what happens to its mail | e2e:reach_boxes |
+| `huddle mailbox retire --yes` | Retire it, under that sentence | e2e:reach_boxes |
 | `huddle status` | No screen: agents and scripts (an agent says what it is doing; the day shows it) | - |
 | `huddle status --name` | No screen: agents and scripts | - |
 | `huddle status --session` | The project day and Team: the shell session's own row, with the task it reports | e2e:page_mailboxes |

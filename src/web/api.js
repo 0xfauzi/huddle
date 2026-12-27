@@ -282,6 +282,9 @@ HUD.api={
  followStop:()=>post('/api/follow/stop',{}),
  suggest:(text,role)=>post('/api/guest/suggest',{text,role:role||'suggest'}),
  guestLeave:()=>post('/api/guest/leave',{}),
+ /* GET /api/mailboxes: the person's own mailboxes here; POST: one changed, or (sure false) what it would do */
+ mailboxes:()=>get('/api/mailboxes'),
+ mailbox:(name,act,to,sure)=>post('/api/mailboxes',{name,act,to:to||undefined,sure:!!sure}),
 };
 HUD.time={midnight,DAY};
 Object.freeze(HUD.api);

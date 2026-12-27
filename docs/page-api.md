@@ -269,6 +269,8 @@ the same request (refused: two steps). Admins, people and computers not in yet (
 | `approvalsExport(redact)` | `GET /api/record(?redact=1)` | | the bundle `huddle approvals export` writes; the page saves it as a file |
 | `approvalsCheck(copy)` | `POST /api/record/check` | `{copy, strict}` | `{report: {ok, rows, checked_since, failures, warnings, counts, team, allows, guest_turns}, held_to_this_team, person, machine, machine_name, exported_at, commands_left_out}` (see "Rights and checks") |
 | `licence()` | `GET /api/licence` | | `{text}` |
+| `mailboxes()` | `GET /api/mailboxes` | | `{person, machine, boxes: [{name, last_used, unread, held, from, listening, away, own}], gone: [{name, to, at}]}`: the person's own mailboxes here (`terminal` is `own`); `gone` the names given up, `to` set for one renamed |
+| `mailbox(name, act, to, sure)` | `POST /api/mailboxes` | `{name, act: rename, archive, restore or retire, to, sure}` | `{done, said}`: without `sure` nothing changes and `said` is what would happen to its mail (restore is done at once); a refusal is `{error}`. The person's own mailboxes, so no window |
 
 `window: {ok: false, why}` in `GET /api/team` means Huddle cannot open its window here (a server, a developer
 workspace). The page then says so once, at the top of the screen, and marks every action that is confirmed only in
