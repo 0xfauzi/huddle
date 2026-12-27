@@ -1558,10 +1558,10 @@ impl Daemon {
                 let Some(t) = q.get("ticket").filter(|t| t.len() <= 64) else { return refuse(StatusCode::NOT_FOUND) };
                 match self.confirm_wait(t, 0).await {
                     Ok(s) => reply_json(json!(s)),
-            crate::daemon::writing::PATH => reply_json(self.writing_get(q.get("session").map_or("", |s| s.as_str()))),
                     Err(e) => said_no(e),
                 }
             }
+            crate::daemon::writing::PATH => reply_json(self.writing_get(q.get("session").map_or("", |s| s.as_str()))),
             p if follow::ours(p) => self.web_follow_get(conn, p, q).await,
             p if foryou::ours(p) => self.web_foryou_get(q),
             p if strip::ours(p) => self.web_strip_get(),
@@ -1645,9 +1645,9 @@ impl Daemon {
                     "approve" => crate::grant::Right::Approve,
                     _ => return refuse(StatusCode::BAD_REQUEST),
                 };
-            crate::daemon::writing::PATH => reply_json(self.writing_post(body)),
                 confirm(self.grant_issue_from_page(&b.to, right, None, Some(b.project), b.minutes.clamp(1, 24 * 60)))
             }
+            crate::daemon::writing::PATH => reply_json(self.writing_post(body)),
             p if follow::ours(p) => self.web_follow_post(conn, p, body).await,
             p if foryou::ours(p) => self.web_foryou_post(token, p, body),
             p if strip::ours(p) => self.web_strip_post(p, body).await,
@@ -1706,9 +1706,9 @@ impl Daemon {
             p.streams += 1;
             p.streamed = true;
         }
+        let (tx, rx) = mpsc::channel::<Bytes>(64);
         // Writing together: changes to the boxes shown in live sessions, as they come (`writing`).
         self.writing_feed(tx.clone());
-        let (tx, rx) = mpsc::channel::<Bytes>(64);
         // Working together's strip, on the same stream: at once, then each time it changes (docs/together.md).
         let (d, strip_tx) = (self.clone(), tx.clone());
         tokio::spawn(async move { d.together_feed(&strip_tx, |v| v["k"] = json!("strip")).await });
