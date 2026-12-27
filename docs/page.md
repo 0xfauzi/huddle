@@ -158,7 +158,12 @@ your line runs from the left toward each session's strand and stops where the me
   the keys y, l and n while the wait has the keyboard), then Answer and Seen as words; it goes, and "You answered bob:
   later" stands in its place for ten minutes. An answer to the person says what it answers ("To your 'can you pair at
   3?'"). The same answers come from a terminal with `huddle answer [bob] yes`; Claude Code's status line says "1 from
-  bob: can you pair at 3?" without marking it seen. An agent that answered reads
+  bob: can you pair at 3?" without marking it seen. Up to three messages held for the person's agents wait on Team one
+  by one, as moment 7 draws them: "bob wrote to your Claude Code in web-claude", the words, Give it to Claude Code,
+  Answer bob, Not now, and "Claude Code gets it only if you give it." The first Give from a page opens Huddle's window,
+  which also lets that page give with one press until it closes or Huddle restarts (kept in memory only, by the page's
+  connection, whose token no other program has); a status line says "bob wrote to this session, it waits for you: ...".
+  An agent that answered reads
   "bob's Claude Code in cache-warmup answered you". A refusal this page did not make waits there as a trace, with who
   refused and how, until Seen. The page keeps nothing in the browser's storage, so on a page opened again the person's own
   earlier refusal reads "on another Huddle page", which is true: only they know that page was theirs.
