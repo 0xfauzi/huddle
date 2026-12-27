@@ -38,7 +38,7 @@ async function act(a,ok){if(R.busy)return null;R.busy=true;let r=null;try{r=awai
    live; else followed in full, as the right the knock carried allows */
 async function look(w){const r=await act({act:'answer',id:w.id,answer:'look'});if(!r||r.ok===false)return;const v=C.view(),s=v?.sessions?.find(x=>x.id===w.session);
  if(s&&!s.mine&&!s.end&&!(C.live(w.session)&&!HUD.guestLeft?.(w.session)))await HUD.nav.join(w.host,s.label||w.label);HUD.nav.session(w.session)}
-function knockBox(w,col){const keys={look:()=>look(w),later:()=>act({act:'answer',id:w.id,answer:'later'}),not_now:()=>act({act:'answer',id:w.id,answer:'not_now'}),on_my_way:()=>act({act:'answer',id:w.id,answer:'on_my_way'})};
+function knockBox(w,col){if(HUD.askp?.is(w))return HUD.askp.box(w,col);const keys={look:()=>look(w),later:()=>act({act:'answer',id:w.id,answer:'later'}),not_now:()=>act({act:'answer',id:w.id,answer:'not_now'}),on_my_way:()=>act({act:'answer',id:w.id,answer:'on_my_way'})};
  const title=w.kind==='share'?`${w.from} asks to look at ${w.label} with you`:`${w.from} asks you to look at ${w.label}`;
  const b=w.kind==='share'?[btn('Share it',()=>act({act:'answer',id:w.id,answer:'share'}),'k s'),lnk('Not now',keys.not_now)]
   :[btn('Look',keys.look,'k s'),btn('In 10 minutes',keys.later),w.said?null:lnk('On my way',keys.on_my_way),lnk('Not now',keys.not_now)];
@@ -80,7 +80,7 @@ R.column=S=>{if(!R.strip||!S?.sid)return[];R.cur=S.sid;const out=[];
  const mine=S.s?S.s.mine:S.role!=='guest'&&S.host===me();
  if(mine&&!S.over&&!S.ended){const c=C.CODES.get('room:'+S.sid);
   if(c)out.push(h('div',{cls:'room9c',role:'status'},h('p',{cls:'big'},h('strong',{'aria-label':'Code '+c.code.split('').join(' ')},c.code)),h('p',{cls:'sub'},h('b',{},'Type this code into the window Huddle opened.')),c.said?h('p',{cls:'sub'},String(c.said).replace(/^Huddle's window asks you: type \w+ there\.\s*/,'')):null));
-  out.push(...askedLines(S));
+  out.push(...askedLines(S),...(HUD.askp?.asked?.(S.sid)||[]));
   if(R.form&&R.form.sid===S.sid&&!c)out.push(askForm(S));
   else if(!c&&askable(S).length)out.push(h('div',{cls:'un9 room9i'},lnk('Ask someone in',()=>{R.form={sid:S.sid,to:askable(S).length===1?askable(S)[0].name:null,words:''};R.err=null;C.redraw();setTimeout(()=>document.getElementById('room9why')?.focus(),50)})))}
  return out};
@@ -120,7 +120,7 @@ function writeLine(){const n=document.getElementById('next'),w=S0().writing||(wO
  if(!n)return;if(!on){e?.remove();return}if(!e){/* in the box's own label line, so nothing moves when it comes and goes */e=h('span',{cls:'room9w','aria-live':'polite'});const l=n.querySelector('label[for=msg]');if(l)l.prepend(e);else n.prepend(e)}if(e.textContent!==w.line)e.textContent=w.line}
 
 /* the header's black line (told.js) counts and says a knock where the screen in view does not draw it */
-R.told=()=>R.waits().map(w=>({key:'knock:'+w.id,kind:'knock',title:w.kind==='share'?`${w.from} asks to look at ${w.label} with you`:`${w.from} asks you to look at ${w.label}`,body:w.words||'',at:w.at,from:w.from,session:w.session,places:[],w}));
+R.told=()=>R.waits().map(w=>({key:'knock:'+w.id,kind:'knock',title:HUD.askp?.is(w)?HUD.askp.title(w):w.kind==='share'?`${w.from} asks to look at ${w.label} with you`:`${w.from} asks you to look at ${w.label}`,body:w.words||'',at:w.at,from:w.from,session:w.session,places:[],w}));
 R.go=t=>{/* on the project day or Team: the black box stands at the top of the page until it is answered */R.top=t.w.id;C.redraw();HUD.screens[HUD.nav.where()]?.refresh?.()};
 R.look=look;R.act=act;R.box=knockBox;
 }
