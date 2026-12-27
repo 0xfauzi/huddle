@@ -356,6 +356,20 @@ in or asks them something (a session to join, asking to join, a request to appro
 that. What waited 10 minutes is no longer shown on the screen (the page has it). On a computer with nothing to show
 notifications with, nothing fails: the page has all of it.
 
+## Approving with the one who knows (phase 10, `approve.js`)
+A host lets one guest of a live session answer the deletes, commits and pushes its agent asks to run (right column,
+under the people: "Let alice answer deletes, commits and pushes"; Huddle's window names the person, the session and
+those kinds of command; the right is an approve right over that one session and ends with it). Such a request then waits
+for that guest, not the host:
+- the host reads, in the guest's colour, "alice answers this one. Claude waits.", the command whole, Deny, and that
+  they can still deny it themselves; "Take it back" is beside the line that says who answers, and works at once;
+- the guest reads it in black: "bob's Claude wants to run, in your turn", the command whole, "Asked for:" the prompt,
+  "This turn so far:" what ran and whether it worked (the host's Huddle's word), Open the window (only Huddle's window
+  allows, and it shows the hash) and Deny with a word; no answer in 3 minutes is a no;
+- the host's Huddle answers the agent with the input it was asked with, never another: what the guest allowed is that.
+  When nobody can be asked (the guest's Huddle is off or too old), the request goes back to the host as any request.
+The plain way (a guest tells the host "it is fine") waits for the found lane's channel and is not on the page yet.
+
 ## Checks
 `tests/web/run.js` drives the page by real clicks against a stub daemon (`tests/web/stub.js`): a new person starts
 a team, a second person joins, both reach a live session, then every screen and state on a full sample team and on

@@ -132,7 +132,7 @@ const PAGE_JS: &str = include_str!("../web/page.js");
 /// The page's scripts, each by subject, in the order page.html loads them: the daemon's routes (api.js), the project
 /// day and sessions (page.js), shared drawing (draw.js), the time axis (clock.js) and the Team drawing (teamdraw.js),
 /// then one file per screen.
-const PAGE_SCRIPTS: [(&str, &str); 15] = [
+const PAGE_SCRIPTS: [(&str, &str); 16] = [
     ("api.js", include_str!("../web/api.js")),
     ("page.js", PAGE_JS),
     ("draw.js", include_str!("../web/draw.js")),
@@ -148,6 +148,7 @@ const PAGE_SCRIPTS: [(&str, &str); 15] = [
     ("sum.js", include_str!("../web/sum.js")),
     ("stopped.js", include_str!("../web/stopped.js")),
     ("told.js", include_str!("../web/told.js")),
+    ("approve.js", include_str!("../web/approve.js")),
 ];
 const HOST_FONT: &[u8] = include_bytes!("../web/host.woff2");
 const MONO_FONT: &[u8] = include_bytes!("../web/mono.woff2");
@@ -1562,6 +1563,7 @@ impl Daemon {
             p if follow::ours(p) => self.web_follow_get(conn, p, q).await,
             p if foryou::ours(p) => self.web_foryou_get(q),
             p if drafts::ours(p) => self.web_drafts_get(),
+            p if approve::ours(p) => self.web_approve_get(q),
             "/api/access" | "/api/keys" | "/api/reach" | "/api/report" | "/api/projects/loosens" => {
                 self.web_rights_get(path, q).await.unwrap_or_else(|| refuse(StatusCode::NOT_FOUND))
             }
@@ -1646,6 +1648,7 @@ impl Daemon {
             p if follow::ours(p) => self.web_follow_post(conn, p, body).await,
             p if foryou::ours(p) => self.web_foryou_post(token, p, body),
             p if drafts::ours(p) => self.web_drafts_post(body),
+            p if approve::ours(p) => self.web_approve_post(p, body),
             _ => match path.strip_prefix("/api/team/") {
                 Some(what) => self.web_team(token, what, body).await,
                 None => match self.web_write_post(conn, path, body).await {
@@ -2143,6 +2146,7 @@ impl Daemon {
 
 mod actions;
 mod agentfiles;
+mod approve;
 mod computer;
 mod days;
 mod drafts;
