@@ -237,7 +237,8 @@ function folderRows(P,st){const R=ranRows();if(!R)return null;if(R.error&&!RAN.F
 /* who can join a session started here, as is true: those you let watch all your sessions in the project already; the
    others once you let them watch this one (the start window gives no one a right) */
 function liveWords(P,me){const q=P.people.filter(q=>!q.me),may=q.filter(x=>(x.may||[]).some(m=>m.grantor===me&&m.right==='watch-full'&&!m.session)).map(x=>x.name),not=q.map(x=>x.name).filter(n=>!may.includes(n));
- return'Live from the start.'+(may.length?` ${C.list(may)} may watch your sessions here, so they can join it.`:'')+(not.length?` ${C.list(not)} can join once you let them watch it.`:'')}
+ /* round 3: names up to four; past that, how many (a list of eighteen names is three lines nobody reads) */const nm=(l,o)=>l.length>4?`${o?'The other ':''}${l.length} people in the project`:C.list(l);
+ return'Live from the start.'+(may.length?` ${nm(may)} may watch your sessions here, so they can join it.`:'')+(not.length?` ${nm(not,may.length)} can join once you let them watch it.`:'')}
 function newSession(P,g){let go;const me=C.me(),st=ui.ns[P.name]||(ui.ns[P.name]={agent:'claude-code',folder:null}),cd=D.code('new:'+P.name);
  const FR=folderRows(P,st),rows=FR?.rows||[];if(!st.folder&&rows[0])st.folder=rows[0].n;
  const others=P.people.filter(q=>!q.me).map(q=>q.name),codex=st.agent==='codex',fold=ui.picking===P.name;

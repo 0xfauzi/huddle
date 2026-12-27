@@ -119,23 +119,20 @@ P9.foldRow=(m,g)=>{const{k,X,mins,sm,rh}=g,v=V(),ls=m.list,n=ls.length,me=ME();
  /* one heading a state: folded it counts what it hides, shown it says what they are (FAULTS2 7) */
  const nameT=m.shown?`${plural(n,'session')} not near yours`:`${plural(n,'more session')} today`;
  const pr=pairsOf(ls),H=v.held,part=H?.from&&H.from>Date.now()-13.5*DAY;
- const line=[`${n===1?'One session':plural(n,'session')} by ${names(people)}. `];
- /* what it knows, never more: a partial store says so (LEAD3 1) */
- /* round 4: when one of them shares a file with you through a wide change, the sentence says which kind it counts, so the
-    next sentence does not read as its contradiction */const sw0=ls.some(s=>s.near_sweep?.length),what=sw0?'works in a folder with you now, or changed a file you changed in a turn of 40 files or fewer':'changed a file of yours or works in a folder with you now';
- /* round 5: of these sessions, not of these people: one of them may have another session open above, near you */
- const these=n===1?'this session':n===2?'either session':'these sessions',nn=n===1?'It':`None of ${these}`;
- line.push(part?`In what this computer holds (from ${date(H.from)}), ${n===1?'it':'none of '+these} ${n===1?what.replace(/^works/,'does not work').replace(/^changed a file of yours or/,'changed no file of yours and'):what}. `:n===1?`It changed no file of yours and does not work in a folder with you now. `:`${nn} ${what}. `);
- if(pr.length)line.push(`${pr[0].a} and ${pr[0].b} both changed `,h('span',{cls:'mono'},base(pr[0].file)),` (${hm(pr[0].at)})${pr.length>1?`, and ${plural(pr.length-1,'more pair')}`:''}. `);
- /* a file of yours that only one of your changes of over 40 files touched: said as a person would (FAULTS2 8) */
- const sw=ls.find(s=>s.near_sweep?.length);if(sw){const f=sw.near_sweep[0],big=V().sessions.find(x=>x.person===me&&(x.files||[]).includes(f)&&(x.files||[]).length>R.WIDE);
-  line.push(`${sw.person} did change `,h('span',{cls:'mono'},base(f)),big?`, which you changed only in your ${big.label}, a turn of over 40 files.`:', which you changed only in a turn of over 40 files.')}
+ /* round 3 of last-project: two short sentences at most. Who is in it, then the one file two of them met in, if any;
+    the honest limit of what this computer holds is small grey text; the rule a session folds by is not explained,
+    and the wide-change wording waits in the opened state */
+ const line=[`By ${names(people,4)}. ${n===1?'It does not work near you now.':'None works near you now.'}`];
+ if(pr.length)line.push(` ${pr[0].a} and ${pr[0].b} both changed `,h('span',{cls:'mono'},base(pr[0].file)),'.',pr.length>1?' ':'',pr.length>1?h('button',{cls:'lnk fo9p',on:()=>toggleFold(m)},plural(pr.length-1,'more pair')):'');
+ const lim=part?h('small',{cls:'fo9k'},`As far as this computer knows, since ${date(H.from)}.`):null;
+ const sw=ls.find(s=>s.near_sweep?.length),open9=[];if(sw){const f=sw.near_sweep[0],big=V().sessions.find(x=>x.person===me&&(x.files||[]).includes(f)&&(x.files||[]).length>R.WIDE);
+  open9.push(`${sw.person} did change `,h('span',{cls:'mono'},base(f)),big?`, which you changed only in your ${big.label}, a turn of over 40 files.`:', which you changed only in a turn of over 40 files.')}
  const tog=()=>h('button',{cls:'lnk fo9t9',on:()=>toggleFold(m),'aria-expanded':String(m.shown)},m.shown?'Fold them':'Show them');
- const lb=h('div',{cls:'lb fold9'},h('button',{cls:'nm9',on:()=>toggleFold(m),'aria-expanded':String(m.shown)},nameT),m.shown?null:h('p',{},...line),sm?null:h('small',{cls:'meta9'},tog()));
+ const lb=h('div',{cls:'lb fold9'},h('button',{cls:'nm9',on:()=>toggleFold(m),'aria-expanded':String(m.shown)},nameT),m.shown?(open9.length?h('p',{},...open9):null):h('p',{},...line),m.shown?null:lim,sm?null:h('small',{cls:'meta9'},tog()));
  const W0=sm?g.W-g.pad*2:g.cw,M=D.M(sm?'narrow':'wide');
  /* the mark of a folded session: one thin hairline in its owner's colour over its hours, nothing joining it to another
     (FAULTS2 5). Three lanes at the most; what does not fit is said in words left of the strip */
- const LW=3,LP=7,lineLen=line.map(x=>typeof x==='string'?x:x.textContent||'').join('').length,per=sm?Math.max(40,W0/8.6)/* round 4: a half screen holds ~80 characters a line; 52 left an empty band over the lanes */:Math.max(60,Math.min(640,g.cw*.6)/7.6),lbH=m.shown?40:34+22*Math.ceil(lineLen/per)+26;
+ const LW=3,LP=7,lineLen=line.map(x=>typeof x==='string'?x:x.textContent||'').join('').length,per=sm?Math.max(40,W0/8.6)/* round 4: a half screen holds ~80 characters a line; 52 left an empty band over the lanes */:Math.max(60,Math.min(640,g.cw*.6)/7.6),lbH=m.shown?40+(open9.length?22*Math.ceil(open9.map(x=>typeof x==='string'?x:x.textContent||'').join('').length/per):0):34+22*Math.ceil(lineLen/per)+(lim?20:0)+26;
  const x0=X(mins(g.T0)),x1=X(mins(g.now)),span=s=>{const a=X(mins(Math.max(s.start,g.T0))),b=X(mins(s.end||g.now));return[Math.max(x0,a),Math.max(a+6,Math.min(x1-6,b))]}/* round 4: clear of the now line */;
  let more=0;const lanes=[[],[],[]];
  for(const s of[...ls].sort((a,b)=>a.start-b.start)){const[a,b]=span(s);const j=lanes.findIndex(r=>!r.some(([u,w])=>a<w+6&&u<b+6));if(j<0){more++;continue}lanes[j].push([a,b,s])}
@@ -156,6 +153,13 @@ P9.after=(P,Vw,g)=>{const r9=FIND.r,q=findQ()&&r9&&(r9.folders.length||r9.files.
   sec.classList.toggle('mw9dim',!!q&&id!=='fold9'&&!matches(C.view().sessions.find(s=>s.id===id)||{},q))}
  for(const e of Vw.querySelectorAll('[data-st9]')){const[a,b]=e.getAttribute('data-st9').split(' '),m=id=>matches(C.view().sessions.find(s=>s.id===id)||{},q);e.classList.toggle('mw9dim',!!q&&!m(a)&&!m(b))}
  S9.reveal.clear();
+ /* round 3: a right-column note never runs into the next row's: where one is taller than the room down to the next
+    (an ended row's "Also changed ..." with twenty people), its last sentence stops at the lines that fit, whole in its title */
+ {const cv=Vw.querySelector('#cv');if(cv){const ens=[...cv.querySelectorAll('.en')].filter(e=>e.offsetHeight&&e.querySelector(':scope>span')).map(e=>({e,t:e.offsetTop+(e.offsetParent!==cv?e.offsetParent.offsetTop:0),l:e.getBoundingClientRect().left}));
+  const all=[...cv.querySelectorAll('.en')].filter(e=>e.offsetHeight).map(e=>({t:e.getBoundingClientRect().top,l:e.getBoundingClientRect().left}));
+  for(const a of ens){const r=a.e.getBoundingClientRect(),nx=all.filter(b=>Math.abs(b.l-r.left)<40&&b.t>r.top+4).sort((p,q)=>p.t-q.t)[0];if(!nx)continue;const room=nx.t-r.top-8;if(r.height<=room)continue;
+   const sp=a.e.querySelector(':scope>span'),lh=parseFloat(getComputedStyle(sp).lineHeight)||19,keep=Math.max(1,Math.floor((room-(r.height-sp.offsetHeight))/lh));
+   sp.title=sp.textContent;Object.assign(sp.style,{display:'-webkit-box',webkitBoxOrient:'vertical',webkitLineClamp:String(keep),overflow:'hidden'})}}}
  /* Earlier: the newest 8 days' sessions stay, the rest fold under one link (60 rows were a wall) */
  {const ul=Vw.querySelector('#past ul'),li=ul?[...ul.children]:[];Vw.querySelector('#past .pm9')?.remove();if(li.length>10){const k=li.length-8;li.forEach((e,i)=>e.hidden=i>=8&&!S9.pastOpen);ul.after(h('p',{cls:'pm9'},S9.pastOpen?'':`and ${plural(k,'more session')} held, back to ${date(V().held?.from||Date.now())}. `,h('button',{cls:'lnk',on:()=>{S9.pastOpen=!S9.pastOpen;C.redraw()}},S9.pastOpen?'Fold them':'Show them')))}}
  /* the first busy day, once; while you were away */

@@ -1917,3 +1917,8 @@ section.fold9 svg path.tm-hair{stroke-linecap:round}
 #who .mw9one{font-size:14px;color:var(--ink);text-decoration-color:var(--ink)}
 #fold9 .ft9 textarea[wrap=off]{white-space:pre;overflow-x:auto;overflow-y:hidden}
 .pw9s{white-space:nowrap}
+#cv .lb.fold9 .fo9k{display:block;font-size:13px;line-height:18px;color:var(--mid);margin-top:2px}
+#cv .lb.fold9 p .fo9p{font-size:inherit}
+/* round 3: the range words beside the now time keep a clear gap from it (29 px against their own 18), so "23:18" and
+   "Last 15 minutes" do not read as one */
+#cv>.zr9:not(.up){padding-left:14px}
