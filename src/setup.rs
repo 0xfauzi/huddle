@@ -444,16 +444,19 @@ fn claude_settings(exe: &Path, remove: bool, dry: bool, r: &mut Report) -> Resul
 }
 
 fn claude_settings_at(path: &Path, exe: &Path, remove: bool, dry: bool, r: &mut Report) -> Result<()> {
-    let rule = format!("mcp__{AGENT_NAME}__ask_user");
+    // `ask_person` too: Huddle itself holds its question for the person, who lets it go or not.
+    let rules = [format!("mcp__{AGENT_NAME}__ask_user"), format!("mcp__{AGENT_NAME}__ask_person")];
     let mut v = read_json(path)?;
     let perms = obj(obj(&mut v)?.entry("permissions").or_insert_with(|| json!({})))?;
     let Some(allow) = perms.entry("allow").or_insert_with(|| json!([])).as_array_mut() else {
         return Err(anyhow!("{}: permissions.allow isn't a list", path.display()));
     };
-    if remove {
-        allow.retain(|x| *x != rule);
-    } else if !allow.iter().any(|x| *x == rule) {
-        allow.push(json!(rule));
+    for rule in &rules {
+        if remove {
+            allow.retain(|x| x != rule);
+        } else if !allow.iter().any(|x| x == rule) {
+            allow.push(json!(rule));
+        }
     }
     // Nothing of the user's own left: no empty lists behind.
     if allow.is_empty() {
@@ -2173,7 +2176,7 @@ mod tests {
         let v = read_json(&path).unwrap();
         assert_eq!(v["model"], "opus");
         assert_eq!(v["disableAllHooks"], false);
-        assert_eq!(v["permissions"]["allow"], json!(["Bash(ls)", "mcp__huddle__ask_user"]));
+        assert_eq!(v["permissions"]["allow"], json!(["Bash(ls)", "mcp__huddle__ask_user", "mcp__huddle__ask_person"]));
         assert_eq!(v["hooks"]["Notification"][0]["hooks"][0]["command"], "their-notify");
         let post = v["hooks"]["PostToolUse"].as_array().unwrap();
         assert_eq!(post[0]["hooks"][0]["command"], "their-logger");
@@ -2445,7 +2448,7 @@ mod tests {
         let path = file("settings.json", "{\"model\": \"opus\"}\n");
         claude_settings_at(&path, &exe, false, false, &mut Report::default()).unwrap();
         let v = read_json(&path).unwrap();
-        assert_eq!(v["permissions"]["allow"], json!(["mcp__huddle__ask_user"]));
+        assert_eq!(v["permissions"]["allow"], json!(["mcp__huddle__ask_user", "mcp__huddle__ask_person"]));
         assert_eq!(v["hooks"].as_object().unwrap().len(), 6);
         // What `setup --remove` goes by when Claude Code's command is not found.
         assert!(claude_hooks_in(&path));

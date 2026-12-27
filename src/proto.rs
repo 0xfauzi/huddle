@@ -312,6 +312,13 @@ pub enum Request {
         #[serde(default)]
         about: Option<String>,
     },
+    /// Asks a teammate, a person, on behalf of the session `key`: its own person lets the question go first, then the
+    /// teammate answers in words. Waits up to 10 minutes (src/daemon/askperson.rs).
+    AskPerson {
+        key: String,
+        person: String,
+        question: String,
+    },
     /// The client gave up on this session's `Inbox` or `Ask` wait (the agent cancelled it): end it, and push what it
     /// was waiting for the usual way.
     StopWaiting {

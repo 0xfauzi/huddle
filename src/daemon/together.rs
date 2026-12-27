@@ -400,7 +400,7 @@ impl Daemon {
         }
         let r = match act {
             Act::Knock { to, session, words } => self.act_knock(&to, session.as_deref(), &words).await,
-            Act::Answer { id, answer } => self.act_answer(&id, &answer).await,
+            Act::Answer { id, answer } if !self.ask_has(&id) => self.act_answer(&id, &answer).await,
             Act::Withdraw { id } => self.act_withdraw(&id, "withdrawn", None),
             Act::Instead { id, to } => self.act_instead(&id, &to).await,
             Act::Look { host, session, words } => self.act_look(&host, session.as_deref(), &words).await,
@@ -417,6 +417,9 @@ impl Daemon {
                 )
             }
             Act::Share { session, with } => self.act_share(&session, &with, None).await,
+            // An agent's question to a person (askperson.rs).
+            Act::Answer { id, answer } if self.ask_has(&id) => self.ask_act(&id, &answer, ""),
+            Act::AskAnswer { id, words } => self.ask_act(&id, "words", &words),
             a @ (Act::Point { .. } | Act::Unpoint { .. } | Act::Follow { .. }) => Ok(self.point_act(a)),
             _ => Ok(refused("not_yet", "Huddle cannot do this yet.")),
         };
@@ -1058,6 +1061,8 @@ impl Daemon {
                 }
             }
             Frame::Mark { session, who: writer, on } => self.take_mark(peer, &who, &session, &writer, on),
+            Frame::Ask(a) => self.take_ask(peer, &who, a),
+            Frame::AskBack { id, stage, words } => self.take_ask_back(&who, &id, &stage, &words),
             f @ (Frame::Point(_)
             | Frame::Unpoint { .. }
             | Frame::PointsWant { .. }
@@ -1518,6 +1523,7 @@ impl Daemon {
 
     /// What a page or a local program showed: the knocks among them are said to their askers as shown, once.
     pub(super) fn together_shown(&self, ids: &[String]) {
+        self.ask_shown(ids);
         let tell: Vec<(String, String)> = {
             let mut t = self.together.lock().unwrap();
             ids.iter()
@@ -1629,7 +1635,7 @@ impl Daemon {
         }
         let mut waits: Vec<&In> = t.inn.values().filter(|i| i.waits(now)).collect();
         waits.sort_by_key(|i| -i.k.at);
-        let waits: Vec<Value> = waits
+        let mut waits: Vec<Value> = waits
             .into_iter()
             .map(|i| {
                 let k = &i.k;
@@ -1658,7 +1664,7 @@ impl Daemon {
         let mut asked: Vec<&Out> =
             t.out.values().filter(|o| !settled(&o.stage) || now - o.stage_at < 10 * 60_000).collect();
         asked.sort_by_key(|o| -o.k.at);
-        let asked: Vec<Value> = asked
+        let mut asked: Vec<Value> = asked
             .into_iter()
             .take(20)
             .map(|o| {
@@ -1688,6 +1694,7 @@ impl Daemon {
             };
             json!({ "session": s, "seen_by": seen, "line": line })
         });
+        self.ask_strip(&mut waits, &mut asked, now);
         let old: Vec<String> = people
             .iter()
             .filter(|p| p["huddle"] == "old")

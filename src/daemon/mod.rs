@@ -8,6 +8,7 @@ mod approvals;
 mod approve;
 mod approver;
 mod ask;
+mod askperson;
 mod band;
 mod boxes;
 mod confirm;
@@ -331,6 +332,8 @@ pub struct Daemon {
     live_changed: Notify,
     /// Working together: knocks, looking, marks (see `together`). A leaf lock.
     together: Mutex<together::State>,
+    /// Agents' questions to people, both ways, in memory only (see `askperson`). A leaf lock.
+    askp: Mutex<askperson::State>,
     /// Woken when the strip may have changed, for the streams that carry it.
     together_changed: Notify,
     /// Counts rights given, taken back or dropped here, so that an open page reads them at once (`web_stream`).
@@ -627,6 +630,7 @@ impl Daemon {
             hist: Default::default(),
             live_changed: Notify::new(),
             together: Default::default(),
+            askp: Default::default(),
             together_changed: Notify::new(),
             rights_moved: Default::default(),
             web: Mutex::new(web::Web::at(paths::home().join("live"))),
@@ -731,6 +735,7 @@ impl Daemon {
                 f.body,
                 Request::Inbox { .. }
                     | Request::Ask { .. }
+                    | Request::AskPerson { .. }
                     | Request::ActivitySince { .. }
                     | Request::ConfirmWait { .. }
                     | Request::GateCheck(_)
@@ -807,6 +812,7 @@ impl Daemon {
             Request::Inbox { key, wait_secs, peek } => json!(self.inbox(key, wait_secs.min(MAX_WAIT), peek).await?),
             Request::Unread { key } => json!(self.unread(&key)?),
             Request::Ask { key, question, about } => json!(self.ask(key, question, about).await?),
+            Request::AskPerson { key, person, question } => json!(self.ask_person(key, person, question).await?),
             Request::StopWaiting { key } => {
                 self.stop_waiting(&key).await;
                 Value::Null
