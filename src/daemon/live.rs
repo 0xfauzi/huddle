@@ -158,7 +158,7 @@ pub(super) struct Run {
     /// Huddle started it, live from its first turn: there is no turn from before it went live.
     fresh: bool,
     engine: Engine,
-    st: Mutex<RunState>,
+    pub(super) st: Mutex<RunState>,
 }
 
 impl Run {
@@ -193,7 +193,7 @@ struct Start {
 }
 
 #[derive(Default)]
-struct RunState {
+pub(super) struct RunState {
     items: VecDeque<Item>,
     bytes: usize,
     seq: u64,
@@ -390,6 +390,11 @@ impl GuestLive {
 }
 
 impl RunState {
+    /// Whether a turn runs now (`daemon::wheel` waits for its end to hand over).
+    pub(super) fn turn_runs(&self) -> bool {
+        self.running.is_some()
+    }
+
     fn push(&mut self, at: i64, event: Event) -> Item {
         self.seq += 1;
         let item = Item { seq: self.seq, at, event };
@@ -569,7 +574,7 @@ impl Daemon {
         self.net().is_some_and(|n| n.send_earlier(peer, link, w))
     }
 
-    fn live_run(&self, id: &str) -> Option<Arc<Run>> {
+    pub(super) fn live_run(&self, id: &str) -> Option<Arc<Run>> {
         self.live.lock().unwrap().runs.get(id).cloned()
     }
 
@@ -609,7 +614,7 @@ impl Daemon {
         self.live_changed.notify_waiters();
     }
 
-    fn live_notice(&self, run: &Run, st: &mut RunState, kind: &str, text: String) {
+    pub(super) fn live_notice(&self, run: &Run, st: &mut RunState, kind: &str, text: String) {
         self.live_emit(run, st, Event::Notice { kind: kind.into(), text, turn: None, files: Vec::new() });
     }
 
@@ -1457,6 +1462,7 @@ impl Daemon {
 
     fn live_out(self: &Arc<Self>, run: &Arc<Run>, o: Out) {
         let mut kick = false;
+        let mut turn_ended = false;
         let mut ended: Option<String> = None;
         {
             let driver = self.live_driver(&run.session);
@@ -1743,6 +1749,7 @@ impl Daemon {
                             "done"
                         };
                         self.live_emit(run, &mut st, Event::TurnEnded { turn: t.turn, how: how.into() });
+                        turn_ended = true;
                     }
                     self.live_info(run, &mut st);
                     kick = true;
@@ -1764,6 +1771,10 @@ impl Daemon {
             let id = run.session.clone();
             tokio::spawn(async move { this.live_end(&id, &why).await });
             return;
+        }
+        // A handover that waited for this turn's end takes effect before anything waiting is released.
+        if turn_ended {
+            self.wheel_turn_ended(&run.session);
         }
         if kick {
             self.live_kick(&run.session);
@@ -2005,6 +2016,7 @@ impl Daemon {
             Source::Mail => ("message", Some(self.person.clone())),
         };
         st.running = Some(Turn { turn, source, at: now(), stop: false, stop_sent: 0, inited: false });
+        self.wheel_turn_began(&run.session, by.as_deref());
         let at = now();
         self.live_emit(
             run,
@@ -2023,9 +2035,9 @@ impl Daemon {
 
     // Driver changes.
 
-    /// The driver right left a guest of the session `id`: a turn of theirs (or one the agent started by itself while
-    /// they drove) is stopped.
-    pub(super) fn live_driver_back(&self, id: &str, because: String) {
+    /// The driver right left a guest of the session `id`: with `stop` (a take-back, or the guest gone), a turn of theirs
+    /// (or one the agent started by itself while they drove) is stopped; a wheel given back lets it run to its end.
+    pub(super) fn live_driver_back(&self, id: &str, because: String, stop: bool) {
         let Some(run) = self.live_run(id) else { return };
         let mut st = run.st.lock().unwrap();
         st.guest_drove = true;
@@ -2047,6 +2059,7 @@ impl Daemon {
         }
         let mut stopped = None;
         if let Some(t) = st.running.as_mut()
+            && stop
             && matches!(t.source, Source::Guest { .. } | Source::SelfStarted { by: Some(_) })
             && !t.stop
         {
@@ -2592,7 +2605,7 @@ impl Daemon {
     }
 
     /// How the session stands, as `Info`; put on the stream when it changed.
-    fn live_info(&self, run: &Run, st: &mut RunState) {
+    pub(super) fn live_info(&self, run: &Run, st: &mut RunState) {
         let info = self.info_of(run, st);
         if st.last_info.as_ref() != Some(&info) {
             st.last_info = Some(info.clone());
@@ -2662,6 +2675,7 @@ impl Daemon {
             state: if st.ended.is_some() { "ended" } else { "live" }.into(),
             acting: false,
             beat_ms: live::BEAT_MS,
+            wheel: self.wheel_info(&run.session),
         }
     }
 
@@ -3084,6 +3098,14 @@ impl Daemon {
                     }
                     Action::Stop => said(self.live_guest_stop()?),
                     Action::GiveBack => said(self.live_guest_give_back()?),
+                    Action::GiveBackAfter { text } => said(self.wheel_give_back_after(&text)?),
+                    Action::Wheel { what, .. } => said(match what.as_str() {
+                        "ask" => self.wheel_guest_ask(true)?,
+                        "withdraw" => self.wheel_guest_ask(false)?,
+                        "take_it" => self.wheel_guest_offer(true)?,
+                        "not_now" => self.wheel_guest_offer(false)?,
+                        other => bail!("Not a wheel act: {other}."),
+                    }),
                     Action::Leave => {
                         bail!("Leave by closing the join view (`:leave`).")
                     }
@@ -3111,15 +3133,15 @@ impl Daemon {
             Action::Dismiss { code } => said(self.ignore(&code)?),
             Action::Answer { request, hash, answer } => said(self.live_answer(&run, &request, &hash, answer, acting)?),
             Action::Stop => said(self.live_stop(&run, None)?),
-            Action::Pass { person } => {
+            Action::Pass { person, turns } => {
                 self.live_pass_refresh(&run.session).await;
-                let c = self.pass(&person, Some(&run.session), 60, true, None, page)?;
-                Ok(LiveActed {
-                    said: format!("Confirm in the window huddle opened. {person} cannot drive until you do."),
-                    confirm: Some(c),
-                })
+                let (said, confirm) = self.wheel_let(&run.session, &person, turns, page)?;
+                Ok(LiveActed { said, confirm })
             }
             Action::Take => said(self.take(Some(&run.session), false)?),
+            Action::Why { text } => said(self.wheel_why(&run.session, &text)?),
+            Action::Wheel { what, person } => said(self.wheel_host_act(&run.session, &what, person.as_deref())?),
+            Action::GiveBackAfter { .. } => bail!("That is a guest's action."),
             Action::End => {
                 self.live_end(&run.session, &format!("{} ended it", self.person)).await;
                 match run.reopen(&run.st.lock().unwrap()) {

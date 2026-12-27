@@ -436,8 +436,8 @@ In a session's right column, under what waits (`src/web/record9.js`; the prototy
   visit.
 - **Write down a decision** (the host of a live session): a heading, one field ("What did you decide?"), **Write it
   down** and **Not now**; Ctrl Enter writes it, Escape closes it. Everyone in the session sees `alice decided: ...` with
-  the time, and each computer keeps it. A decision is only what a person writes, never an agent's summary. A guest's
-  Huddle older than this one still shows it, as a quiet line.
+  the time, and each computer keeps it. A decision is only what a person writes, never an agent's summary. A guest whose Huddle is older than this one does not show it
+  (it ignores the new kind of notice); it is still in the host's record.
 - **Read the record**, once the session is over (and from Since you left): the label and its time, who was in it, turns
   by whom, suggestions sent, what was allowed for someone, what was decided (who, when), the files
   changed; "Counted from what happened; kept on this computer." **Copy** and **Save as text** give the same as plain
