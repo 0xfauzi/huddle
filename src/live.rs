@@ -289,6 +289,9 @@ pub struct Info {
     /// (`daemon::wheel`). An older guest ignores it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub wheel: Option<Wheel>,
+    /// The host's Huddle takes a guest's ask for the wheel. Absent from older ones: their guests are offered no ask.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub asks: bool,
 }
 
 /// How the wheel of a live session stands, beyond who drives now (`Info::driver`).

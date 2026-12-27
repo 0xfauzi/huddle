@@ -69,7 +69,7 @@ function askedLines(S){const out=[],now=Date.now();
   const live=(o.can||[]).length>0&&!/^(looking|shared)$/.test(o.stage),others=teammates().filter(p=>p.name!==o.to&&p.online);
   if(/^(looking|shared)$/.test(o.stage))continue;
   out.push(h('div',{cls:'un9 room9a','data-k':'asked:'+o.id},/^(looking|shared)$/.test(o.stage)?null:say(`Asked ${o.to} to look at ${o.label}.`,true),o.line?say(o.line,/^(looking|shared)$/.test(o.stage)):null,
-   live?h('p',{cls:'say9'},lnk('Take it back',()=>act({act:'withdraw',id:o.id})),...(o.can.includes('instead')&&others.length&&/not_now|later|sending|arrived|shown/.test(o.stage)?[' \u00b7 ',...others.slice(0,2).flatMap((p,i)=>[i?' \u00b7 ':'',lnk(`Ask ${p.name} instead`,()=>act({act:'instead',id:o.id,to:p.name}))])]:[])):null));
+   live?h('p',{cls:'say9 ch9'},lnk('Take it back',()=>act({act:'withdraw',id:o.id})),...(o.can.includes('instead')&&others.length&&/not_now|later|sending|arrived|shown/.test(o.stage)?[...others.slice(0,2).flatMap((p,i)=>[lnk(`Ask ${p.name} instead`,()=>act({act:'instead',id:o.id,to:p.name}))])]:[])):null));
   if(!live&&now-(o.since||0)>10*60000)out.pop()}
  return out}
 
@@ -88,8 +88,7 @@ R.column=S=>{if(!R.strip||!S?.sid)return[];R.cur=S.sid;const out=[];
 /* ---- at a person's strand: follows, is writing, expected ---- */
 /* what the strip adds to the words at a strand's end: never more than one or two words, and never what someone writes */
 R.phrase=(sid,p,was)=>{const s=R.sess(sid);if(!s)return was;const parts=[];
- if(p!==me()&&(s.follows||[]).includes(p)&&!/^(drives?|hosts?|left|lost)/.test(was||''))parts.push(p===me()?'follow':'follows');
- /* (writing says they are here: one phrase, so the end stays on one line at 720) */if(p!==me()&&(s.writing||[]).includes(p))parts.splice(0,parts.length,'is writing');
+  /* (writing says they are here: one phrase, so the end stays on one line at 720) */if(p!==me()&&(s.writing||[]).includes(p))parts.splice(0,parts.length,'is writing');
  if(!parts.length)return was;const base=/^(since \d\d:\d\d, )?can suggest$|^in it, can suggest$|^$/.test(was||'')?'':was;return[base,...parts].filter(Boolean).join(', ')};
 /* who was asked in and is not here yet: their name at their own lane, "expected", and the open ring of draw.js at now */
 R.expected=S=>{const s=R.sess(S.sid);if(!s||!s.mine)return[];return[...new Set([...(s.asked||[]),...(s.follows||[])])].filter(p=>!S.people.includes(p))};

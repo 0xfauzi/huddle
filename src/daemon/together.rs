@@ -1008,6 +1008,7 @@ impl Daemon {
             }
             Frame::Look { session, on } => self.take_look(peer, &who, &session, on),
             Frame::Text(t) => self.take_text(peer, &who, t),
+            Frame::Wheel { session, what } => self.take_wheel(peer, &who, &session, &what),
             Frame::Room(r) => {
                 let ok = {
                     let mut t = self.together.lock().unwrap();

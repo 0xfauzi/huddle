@@ -2715,6 +2715,7 @@ impl Daemon {
             acting: false,
             beat_ms: live::BEAT_MS,
             wheel: self.wheel_info(&run.session),
+            asks: !run.codex(),
         }
     }
 

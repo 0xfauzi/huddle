@@ -64,9 +64,12 @@ pub enum Frame {
     /// The mark that someone writes in `session`: never the words. From a writer's computer to the host's, and from the
     /// host's to the others in the session (then `who` is the writer).
     Mark { session: String, who: String, on: bool },
-    /// A kind this engine does not know: ignored.
+    /// From a guest's computer to the host's, about the wheel of the live session `session`: `ask`, `withdraw`, `take`
+    /// (yes to an offer), `not_now`. The host's Huddle decides; how it stands comes back in the session's own state.
+    Wheel { session: String, what: String },
     /// Writing together in a live session: a change to a shown box, the whole box, or asking for it (`together_text`).
     Text(crate::together_text::TextFrame),
+    /// A kind this engine does not know: ignored.
     #[serde(other)]
     Unknown,
 }
