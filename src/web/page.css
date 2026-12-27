@@ -1901,3 +1901,7 @@ section.fold9 svg path.tm-hair{stroke-linecap:round}
 /* the people line's top margin stays inside the day: with it collapsed through, the day (min-height 100%) was 10 px taller than the
    window, and any focus scrolled the whole page, header and clock, 10 px up */
 #proj{display:flow-root}
+/* a held message at its session's end: what giving it means, under the answers (moment 7) */
+.en .hd9n{display:block;margin-top:8px;font-size:13px;line-height:18px;color:var(--mid)}
+.en .hd9a{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px}.en .hd9a .lnk{white-space:nowrap}
+.en .hd9a .lnk{font-size:14px}.en .hd9h,.en .hd9n,.en .hd9a{flex-basis:100%}
