@@ -2,8 +2,13 @@ name: ci
 
 on:
   push:
-    branches: [main, "claude/**"]
+    branches: [main, "claude/**", "!claude/e2e/**"]
   pull_request:
+
+# A newer push to a branch replaces the run of the one before it; on main every push is checked to its end.
+concurrency:
+  group: ci-${{ github.ref == 'refs/heads/main' && github.sha || github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
