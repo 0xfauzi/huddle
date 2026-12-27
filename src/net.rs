@@ -486,6 +486,27 @@ async fn reaches(key: &SecretKey, relays: &[RelayUrl], proxy: &Option<RelayUrl>)
     reached
 }
 
+fn proxy_tls() -> Result<iroh::tls::CaTlsConfig> {
+    use rustls::pki_types::{CertificateDer, pem::PemObject};
+
+    // On top of what this computer already trusts (a company's own authority installed on it).
+    let tls = crate::relay::trust();
+    let Some(path) = crate::paths::env_var_os("RELAY_CA_FILE") else { return Ok(tls) };
+    let bytes = std::fs::read(path).map_err(|e| anyhow!("cannot read HUDDLE_RELAY_CA_FILE: {e}"))?;
+    let mut roots = Vec::new();
+    // Iroh silently ignores malformed trust anchors. Reject a broken bundle before starting a connection.
+    let mut store = rustls::RootCertStore::empty();
+    for cert in CertificateDer::pem_slice_iter(&bytes) {
+        let cert = cert.map_err(|_| anyhow!("invalid PEM in HUDDLE_RELAY_CA_FILE"))?;
+        store.add(cert.clone()).map_err(|_| anyhow!("invalid certificate in HUDDLE_RELAY_CA_FILE"))?;
+        roots.push(cert);
+    }
+    if roots.is_empty() {
+        bail!("no PEM certificates in HUDDLE_RELAY_CA_FILE");
+    }
+    Ok(tls.with_extra_roots(roots))
+}
+
 async fn endpoint(
     key: &SecretKey,
     relays: &[RelayUrl],
@@ -510,7 +531,7 @@ async fn endpoint(
             .ca_tls_config(crate::relay::trust())
             .dns_resolver(private_dns());
         if let Some(at) = &at {
-            b = b.proxy_url(at.clone().into());
+            b = b.proxy_url(at.clone().into()).ca_tls_config(proxy_tls()?);
         }
         if lan {
             b = b.address_lookup(NoRelays(MdnsAddressLookup::builder().build(key.public())?));
@@ -663,7 +684,12 @@ fn io_reason(e: &std::io::Error) -> String {
 
 /// Whether `proxy` (an http one) opens a tunnel to `host:port` with CONNECT within `limit`: `Ok` on a 2xx answer, else
 /// the proxy's status line or why it could not be reached. An https proxy is not checked here (`Err`).
-pub async fn connect_through(proxy: &RelayUrl, host: &str, port: u16, limit: Duration) -> Result<(), String> {
+pub async fn connect_through(
+    proxy: &RelayUrl,
+    host: &str,
+    port: u16,
+    limit: Duration,
+) -> Result<tokio::net::TcpStream, String> {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     if proxy.scheme() != "http" {
         return Err("an https proxy is not checked by huddle doctor".into());
@@ -696,7 +722,7 @@ pub async fn connect_through(proxy: &RelayUrl, host: &str, port: u16, limit: Dur
         let line = String::from_utf8_lossy(&head).trim().to_string();
         let code = line.split_whitespace().nth(1).unwrap_or("");
         if code.starts_with('2') {
-            Ok(())
+            Ok(s)
         } else if line.is_empty() {
             Err("the proxy gave no answer".into())
         } else {
@@ -731,8 +757,54 @@ fn pct_decode(s: &str) -> String {
 
 /// Whether `url` answers as an iroh relay, the `proxy` way, within 10 s: asked by a throwaway endpoint with a new key
 /// that publishes nothing and looks nothing up (this machine's own endpoint and key are not used).
-pub async fn relay_answers(url: &RelayUrl, proxy: Option<RelayUrl>) -> bool {
-    reaches(&SecretKey::generate(), std::slice::from_ref(url), &proxy).await
+pub async fn relay_answers(url: &RelayUrl, proxy: Option<RelayUrl>) -> Result<bool> {
+    if reaches(&SecretKey::generate(), std::slice::from_ref(url), &proxy).await {
+        return Ok(true);
+    }
+    // Iroh can retry a failed TLS handshake without publishing an error. Only diagnose a certificate
+    // failure when a separate handshake through the same proxy confirms it with the same trust roots.
+    if let Some(proxy) = proxy.filter(|_| url.scheme() == "https") {
+        let config = proxy_tls()?.client_config(iroh::tls::default_provider())?;
+        if matches!(
+            tokio::time::timeout(Duration::from_secs(5), certificate_rejected(url, &proxy, config)).await,
+            Ok(true)
+        ) {
+            bail!("TLS certificate verification failed");
+        }
+    }
+    Ok(false)
+}
+
+async fn certificate_rejected(url: &RelayUrl, proxy: &RelayUrl, config: rustls::ClientConfig) -> bool {
+    use tokio::io::{AsyncBufReadExt, BufReader};
+    let Some(host) = url.host_str() else { return false };
+    let Ok(name) = rustls::pki_types::ServerName::try_from(host.to_owned()) else { return false };
+    let Ok(stream) =
+        connect_through(proxy, host, url.port_or_known_default().unwrap_or(443), Duration::from_secs(5)).await
+    else {
+        return false;
+    };
+    // CONNECT consumed the status line. Skip the remaining headers, bounded in time and size.
+    let mut stream = BufReader::new(stream);
+    let mut headers = Vec::new();
+    use tokio::io::AsyncReadExt;
+    let mut limited = (&mut stream).take(16384);
+    loop {
+        let start = headers.len();
+        match limited.read_until(b'\n', &mut headers).await {
+            Ok(0) | Err(_) => return false,
+            Ok(_) if &headers[start..] == b"\r\n" => break,
+            _ => {}
+        }
+    }
+    let connector = tokio_rustls::TlsConnector::from(Arc::new(config));
+    match connector.connect(name, stream).await {
+        Ok(_) => false,
+        Err(e) => matches!(
+            e.get_ref().and_then(|e| e.downcast_ref::<rustls::Error>()),
+            Some(rustls::Error::InvalidCertificate(_))
+        ),
+    }
 }
 
 impl Net {

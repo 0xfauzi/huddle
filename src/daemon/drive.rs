@@ -1645,7 +1645,7 @@ mod tests {
             keep: false,
             name: None,
             dirs: Vec::new(),
-            codex_home: None,
+            codex_home: Some("/work/.codex".into()),
             seen: None,
         };
         w.a.hook(call).await.unwrap();
@@ -1698,14 +1698,14 @@ mod tests {
         w.a.fake_bins.lock().unwrap().insert("codex", bin);
         pass_now(&w, "bob", w.b.key.public(), true).unwrap();
         bob_drives(&w, "run the tests");
-        until(|| !direct_turns(&w).is_empty() && log.exists()).await;
+        // The released receipt follows process exit. The shell creates the log before printf writes it.
+        until(|| receipts(&take_sent(&w.a, &w.b.key.public())).iter().any(|(_, s, _)| s == "released")).await;
         let args = std::fs::read_to_string(&log).unwrap();
         assert!(
-            args.starts_with("default|queue --thread t1 --message <huddle-drive from=\"bob\" host=\"alice\""),
+            args.starts_with("/work/.codex|queue --thread t1 --message <huddle-drive from=\"bob\" host=\"alice\""),
             "{args}"
         );
         assert!(args.contains(" verified>\nrun the tests\n</huddle-drive>"), "{args}");
-        until(|| receipts(&take_sent(&w.a, &w.b.key.public())).iter().any(|(_, s, _)| s == "released")).await;
         assert_eq!(direct_turns(&w), vec![Some("run the tests".to_string())]);
         // A failing `codex queue` is a failed write, in the record too.
         std::fs::write(dir.join("codex"), "#!/bin/sh\necho 'no app-server' >&2\nexit 1\n").unwrap();

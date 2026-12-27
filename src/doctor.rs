@@ -330,7 +330,7 @@ async fn ways_to(host: &str, port: u16) -> Ways {
     let (direct, proxy) = tokio::join!(net::tcp_reach(host, port, TCP_WAIT), async {
         match net::proxy_from_env(host) {
             Some((var, url)) => {
-                let r = net::connect_through(&url, host, port, TCP_WAIT).await;
+                let r = net::connect_through(&url, host, port, TCP_WAIT).await.map(drop);
                 Some((var, net::way_shown(Some(&url)), r, url))
             }
             None => None,
@@ -546,19 +546,22 @@ async fn relay_check(url: String) -> Check {
         None => Check::problem(&what, &format!("not reached ({})", ways.said()), &unreached_todo(&host, port, &ways)),
         Some(way) => {
             let how = net::way_shown(way.as_ref());
-            if net::relay_answers(&parsed, way).await {
-                Check::ok(&what, &format!("answers as a relay, {how} ({})", ways.said()))
-            } else if crate::relay::is_huddle(&url).await {
+            match net::relay_answers(&parsed, way).await {
+                Ok(true) => Check::ok(&what, &format!("answers as a relay, {how} ({})", ways.said())),
+                Err(e) => Check::problem(
+                    &what,
+                    &format!("reached {how}, but {e}"),
+                    "check the relay address and certificate; for a trusted proxy CA, check HUDDLE_RELAY_CA_FILE",
+                ),
                 // It refuses a test from outside its teams: the daemon's own line says whether this computer is on it.
-                Check::ok(
+                Ok(false) if crate::relay::is_huddle(&url).await => Check::ok(
                     &what,
                     &format!(
                         "answers as Huddle's own relay, which lets in only its teams' computers ({})",
                         ways.said()
                     ),
-                )
-            } else if crate::relay::untrusted_certificate(&url).await {
-                Check::problem(
+                ),
+                Ok(false) if crate::relay::untrusted_certificate(&url).await => Check::problem(
                     &what,
                     &format!(
                         "reached {how}: it answered, with a certificate this computer does not trust ({})",
@@ -566,13 +569,12 @@ async fn relay_check(url: String) -> Check {
                     ),
                     "if it is your company's own certificate, install the company's certificate authority on this \
                      computer; otherwise give the relay a certificate from a public authority",
-                )
-            } else {
-                Check::problem(
+                ),
+                Ok(false) => Check::problem(
                     &what,
                     &format!("reached {how}, but it did not answer as a relay within 10 s ({})", ways.said()),
                     "check the address: is an iroh relay running there?",
-                )
+                ),
             }
         }
     }
@@ -699,7 +701,8 @@ fn sessions_section(info: Option<&DoctorInfo>) -> Section {
         Some(i) if i.hooks.is_empty() => c.push(Check::unknown(
             "hook events",
             "none seen from any agent on this machine",
-            "send one prompt in the agent (or app) you want to check, then run `huddle doctor` again",
+            "send one prompt in the agent (or app) you want to check, then run `huddle doctor` again. For a shell \
+             without hooks, use `huddle status --session cloud --state idle`",
         )),
         Some(i) => {
             for h in &i.hooks {

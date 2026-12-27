@@ -66,6 +66,7 @@ pub struct HookCall {
     pub through_reason: Option<bool>,
     pub agent: String,
     /// `start`, `prompt`, `tool`, `stop`, `end`, or `doing` (only reports what the session is doing).
+    /// Shell sessions explicitly report `busy`, `idle` or `end` without supplying activity.
     pub event: String,
     pub session_id: String,
     #[serde(default)]

@@ -532,6 +532,37 @@ huddle digest --since 1w                                      # what they did th
 huddle doctor                                                 # what is wrong on this machine (changes nothing)
 ```
 
+### Agents with shell access only
+
+If your agent can run commands but cannot load hooks or MCP tools, run these commands from the same
+directory in a checkout covered by a shared project. Each person needs their own Huddle daemon on the team.
+For example, Alex can report work and check for a message from Bob.
+
+```sh
+huddle status --session review --state busy "checking the migration"
+huddle who
+huddle listen --session review --wait 30
+```
+
+Use the address printed by `status` when sending. If Alex got `alex/review` and Bob registered
+`bob/cloud` in his checkout, Alex can reply and finish with
+
+```sh
+huddle send bob/cloud --from alex/review "The migration passed"
+huddle status --session review --state idle
+huddle status --session review --state end
+```
+
+- The first busy or idle report registers the session. Its local name and working directory identify it.
+  If the address gets a suffix, keep using the original local name with `--session`.
+- Teammates see these reports as `shell` in `huddle who` only for repositories their shared projects cover.
+  A new report replaces the description. Leave it out to clear it. Share only what teammates should see.
+- Listening reads waiting mail once per command. It neither starts a session nor reports a turn.
+  Shell reports supply no transcript or tool events. They do not count as native hooks in `huddle doctor`.
+- End removes live presence. Normal offline mail rules still apply. After six hours without a report or
+  a daemon restart, report again before listening. A permanent `listen --as` mailbox is separate and
+  visible across shared projects.
+
 ## How it works
 
 Each computer runs a small daemon. Teammates' computers connect directly (on the same network, or a VPN, with
@@ -669,6 +700,24 @@ send it.
 
 To see whether an app (Claude Code's desktop app, an editor extension) runs Huddle's hooks: send one prompt there, then
 run `huddle doctor` and look under "Sessions seen". More in [DESIGN.md](DESIGN.md#troubleshooting).
+
+### Trusted proxy certificates
+
+If a managed proxy re-signs HTTPS connections, set `HUDDLE_RELAY_CA_FILE` to the absolute path of a PEM file
+containing your administrator's trusted CA certificates. Set it alongside `HTTPS_PROXY` in the environment of
+both the command and the daemon. Restart the daemon after changing the file or its path. For example, in a
+shell that starts Huddle on demand, run
+
+```sh
+export HUDDLE_RELAY_CA_FILE=/path/to/organization-ca.pem
+huddle stop
+huddle who
+huddle doctor
+```
+
+This adds roots to the proxied iroh endpoint's TLS configuration, including the relay and any other HTTPS
+services that endpoint uses. Direct endpoints keep their normal trust settings. Certificate and hostname checks
+stay enabled. Use only a CA you trust and keep the file protected from changes by other users.
 
 ## Uninstall
 

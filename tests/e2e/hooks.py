@@ -348,10 +348,13 @@ cmeta = {"sessionId": "cancel-1", "threadId": "cancel-1"}
 
 # The team link is a standing way into the team: what agents read never carries it, and they point their user to it.
 link = run("link")
-ticket = re.search(r"huddle join (hd1-[A-Za-z0-9_-]+)", link).group(1)
+match = re.search(r"^huddle join (hd1-[A-Za-z0-9_-]+)$", link, re.MULTILINE)
+check("link prints a join command", match is not None)
+if not match:
+    raise SystemExit("cannot test invite redaction without a join command")
+invite, ticket = match.group(0), match.group(1)
 secret = base64.urlsafe_b64decode(ticket[4:] + "=" * (-len(ticket[4:]) % 4))[16:32].hex()
-check("link still prints the invite line", "Whoever runs this line" in link, link)
-invite = f"huddle join {ticket}"
+check("link still prints the invite line", "Whoever runs this line" in link)
 # A first prompt that is the pasted invite line: the session's title, or its task, is made from it.
 pasted = os.path.join(D, "pasted-transcript.jsonl")
 with open(pasted, "w") as f:

@@ -291,6 +291,12 @@ const RULES: &[Rule] = &[
         from: "send one prompt in the agent (or app) you want to check, then run `huddle doctor` again",
         to: "send one prompt in the agent (or app) you want to check, then check again",
     },
+    // a shell reports itself from the shell: nothing to press on the page
+    Rule {
+        line: "without hooks, use `huddle status --session cloud --state idle`",
+        from: ". For a shell without hooks, use `huddle status --session cloud --state idle`",
+        to: "",
+    },
     Rule {
         line: "not in a team yet (`{CLI} init` or `{CLI} join`)",
         from: "not in a team yet (`huddle init` or `huddle join`)",

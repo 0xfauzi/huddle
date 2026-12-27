@@ -715,6 +715,7 @@ impl Daemon {
                     None => Channel::Pull,
                 }
             }
+            _ if l.reg.agent == "shell" => Channel::Pull,
             _ if l.last_hook.is_some() => Channel::Hook,
             _ => Channel::Pull,
         };
@@ -1592,7 +1593,8 @@ impl Daemon {
             self.read_by_person(&read_mine);
             if !messages.is_empty() || tokio::time::Instant::now() >= deadline {
                 // A `huddle listen` session replies with the CLI.
-                let text = render::for_agent(&messages, agent.as_deref(), agent.as_deref() == Some("cli"));
+                let text =
+                    render::for_agent(&messages, agent.as_deref(), matches!(agent.as_deref(), Some("cli" | "shell")));
                 return Ok(Inbox { messages, text });
             }
             let _ = tokio::time::timeout_at(deadline, arrived).await;
