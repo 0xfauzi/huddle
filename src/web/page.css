@@ -1447,6 +1447,8 @@ textarea.f9{resize:none;overflow:hidden;min-height:0;display:block;white-space:p
 .room9x b{color:var(--ink)}
 /* the header's black line, for a knock: its words, then Look and the two quiet answers on the same line */
 #waits .kn9{cursor:default;max-width:min(560px,46vw);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#waits .kl9{background:var(--bg);color:var(--ink);box-shadow:inset 0 0 0 1.5px var(--ink)}
+#next .room9w{display:block;color:var(--mid)}
+#waits>.k.kl9{min-width:0;flex:none;justify-content:center}
 /* ---- approve: approving with the one who knows (approve.js; DESIGN.md moment 8, prototype 8b) ---- */
 #todo .ap9h{margin-left:22px}#todo .ap9h small{font-size:13px;color:var(--mid);display:block}#todo .ap9h .s2{margin-top:8px}
 #todo .ap9h .ap9cmd{display:block;font-size:15px;line-height:22px;font-weight:500;margin:4px 0 12px;color:var(--ink);background:none;padding:0;white-space:pre-wrap;overflow-wrap:anywhere}
