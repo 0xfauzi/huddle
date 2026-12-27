@@ -138,7 +138,13 @@ their rules, starts a session, and looks after this computer.
   tritan vision. Where two neighbours still come closer than 10 (a choice), one of them gets a dash pattern beside the
   colour, everywhere that person is drawn; the tree's label shows the pattern too. The harness measures this again.
 - **This computer.** Its agents, each a line of its last 14 days feeding this computer's strand (one that is connected
-  but has sent nothing is dotted, with an open ring, and says the one step left); the settings people change, as
+  but has sent nothing is dotted, with an open ring, and says the one step left). Beside each, in sentences and never a
+  word of state, what reaches Huddle from it, as `huddle doctor` groups it per agent: its last event and when ("Its last
+  prompt came at 17:12"), whether that came before Huddle started again ("not known until its next prompt"), its
+  sessions with Huddle's tools now, and the one thing to do: one prompt, or starting again a session that reaches Huddle
+  without Huddle's tools; "Look again" while a prompt is awaited. What Huddle cannot know is said as not known, so Health
+  does not count it again. All of it stays on this computer: event kinds, times and counts, no folder and no prompt
+  (`tests/e2e/reach_health.py`). Then the settings people change, as
   sentences; health in one line unless something waits; and, behind "Less often", the rare settings, the record of
   approvals with a check of a copy someone sent, leaving the team, and taking Huddle off.
 - **Rights and checks** (`rights.js`). "Who may do what" on the team: today's clock, a strand per person, each right a
@@ -245,6 +251,18 @@ whether their page is open or not, and with their computer off (then it waits, a
   through once and for all. Never held: what is written to the person, what their own other computers send, and a
   person's own answer to what this agent asked them.
 - **A draft is never on disk.** Huddle holds what was typed and not sent in its memory, for a page that comes back.
+- **One's own mailboxes.** This computer has "Your mailboxes here" (`src/web/boxes.js`, `huddle mailbox`): each of
+  the person's mailboxes on it, one sentence each, with when it was last used, what is unread and from whom, and
+  whether a listen waits on it now; `terminal` first, which stands for the person and cannot be changed. Rename, Put
+  away and Retire first show Huddle's own sentence of what happens to the mail in it and to mail sent to its name
+  later, with the button under it; Bring back is at once. They are the person's own, so no window. Put away: out of
+  the directory (`who`, `list_team`, the page's lists, what teammates are told), its mail kept, mail sent to it still
+  taken. Renamed: its mail moves with it, and mail to the old name, also mail a teammate's computer kept while it was
+  offline, goes to the same mailbox under its new name, the sender told so. Retired: its unread mail is refused (the
+  senders' computers are told), mail to the name is refused with the reason, and no session takes the name again.
+  The receiving computer decides as mail arrives (`daemon/boxes.rs`, kept in the store, so it holds after a restart);
+  teammates' computers hear of the names given up in their presence (`Presence.boxes_gone`, which an older Huddle
+  ignores) and say so before sending to a retired one.
 - **What is typed stays with whom it is for.** The field beside the day keeps a draft for each session and mailbox, the
   Write panel one for each person or group of sessions, and sending clears only the words that were sent.
 - **The person's mailbox.** Everyone has one, `<person>/terminal`, on each of their computers (Huddle registers it when
