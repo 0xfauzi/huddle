@@ -40,6 +40,18 @@ const plain = (s: unknown) =>
     .replace(/\u001b\[[0-?]*[ -/]*[@-~]/g, ' ')
     .replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, ' ')
 
+// An answer of several lines (the record): each line plain, the lines kept.
+const lines = (s: unknown) => String(s ?? '').split('\n').map(plain).join('\n')
+
+// The terminal's width where Claude Code says it; 80 where it does not.
+const columns = () => {
+  try {
+    return Number((globalThis as any).process?.stdout?.columns) || 80
+  } catch {
+    return 80
+  }
+}
+
 async function post($: any, path: string, body: unknown): Promise<any> {
   try {
     const r = await $.http.fetch(`http://huddle${path}`, {
@@ -79,7 +91,7 @@ async function answered($: any, a: any) {
   if (a?.submit) await $.prompt.submit({ text: String(a.submit) }).catch(() => {})
   if (a?.pane === 'open') await openPane($)
   if (a?.pane === 'close') paneOpen = false
-  if (a?.words) say($, a.words)
+  if (a?.words && !a?.quiet) say($, a.words)
   return a
 }
 
@@ -153,8 +165,9 @@ const COMMANDS: [string, string, string][] = [
   ['quiet', 'Write without teammates seeing that you write', 'off to stop'],
   ['together', 'Let teammates see your words as you write', 'off to stop'],
   ['point', 'Point at a line or a step of the session you look at', 'FILE:LINE note'],
-  ['drive', 'Ask for the wheel, or offer it', 'NAME'],
-  ['back', 'Take the wheel back, or give it back', ''],
+  ['drive', 'Ask for the wheel, or let someone drive', 'NAME, NAME TURNS, withdraw'],
+  ['back', 'Take the wheel back, or give it back', 'send, to send what you wrote too'],
+  ['why', 'Say why you took the wheel back', 'words'],
   ['decide', 'Write down what was decided', 'words'],
   ['record', 'What happened in this session, counted', ''],
 ]
@@ -171,8 +184,17 @@ export const register: Register = on => {
   for (const [name] of COMMANDS)
     on('command.run', { command: name }, async ($, e) => {
       sessionId = (await $.session.id().catch(() => sessionId)) || sessionId
-      const a = await answered($, await post($, '/band/cmd', { cmd: name, args: e.args, session: sessionId }))
-      return { text: plain(a?.words ?? ''), isTextDisplayOnly: true as const }
+      let args = e.args
+      // `/back send` sends what is in the prompt box: the add-on reads it, Huddle never sees the box otherwise.
+      const sending = name === 'back' && /^\s*send\s*$/.test(String(args ?? ''))
+      if (sending) {
+        const box = await $.prompt.read().catch(() => ({ text: '' }))
+        args = `send ${String(box?.text ?? '')}`
+      }
+      const r = await post($, '/band/cmd', { cmd: name, args, session: sessionId })
+      if (sending && r?.ok) await $.prompt.fill({ text: '', mode: 'replace' }).catch(() => {})
+      const a = await answered($, r)
+      return { text: lines(a?.words ?? ''), isTextDisplayOnly: true as const }
     })
 
   on('prompt.edit', async ($, e, next) => {
@@ -208,23 +230,37 @@ export const register: Register = on => {
     const [l1 = '', l2 = '', ...rest] = lines
     const keys = (band.keys ?? []).slice(0, 3)
     const l3 = said || rest[0] || ''
+    // At 80 columns a request's words and its keys do not fit on one line: the keys get a line of their own, so the
+    // words are not cut short.
+    const keysWidth = keys.reduce((n, k) => n + plain(k.label).length + 6, 0)
+    const ownLine = keys.length > 0 && l2.length + keysWidth + 2 > columns()
+    const keyButtons = keys.map(k => (
+      <Button
+        key={`k${k.key}`}
+        hotkey={k.key}
+        label={`${k.key} ${plain(k.label)}`}
+        onPress={async () => {
+          const body = { ...(k.body as object), session: sessionId }
+          void (await answered($, await post($, k.path, body)))
+        }}
+      />
+    ))
+    if (ownLine)
+      return (
+        <Box flexDirection="column">
+          {l1 ? <Text dimColor wrap="truncate">{l1}</Text> : null}
+          {l2 ? <Text bold wrap="wrap">{l2}</Text> : null}
+          <Box gap="sm">{keyButtons}</Box>
+          {l3 ? <Text dimColor wrap="truncate">{l3}</Text> : null}
+        </Box>
+      )
     return (
       <Box flexDirection="column">
         {l1 ? <Text dimColor wrap="truncate">{l1}</Text> : null}
         {l2 || keys.length ? (
           <Box gap="sm">
             <Text bold wrap="truncate">{l2}</Text>
-            {keys.map(k => (
-              <Button
-                key={`k${k.key}`}
-                hotkey={k.key}
-                label={`${k.key} ${plain(k.label)}`}
-                onPress={async () => {
-                  const body = { ...(k.body as object), session: sessionId }
-                  void (await answered($, await post($, k.path, body)))
-                }}
-              />
-            ))}
+            {keyButtons}
           </Box>
         ) : null}
         {l3 ? <Text dimColor wrap="truncate">{l3}</Text> : null}

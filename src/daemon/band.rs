@@ -14,6 +14,9 @@
 //! was started from, carry no agent's markers (`together::agent_ancestor`, from the kernel's peer credentials). A
 //! model's Bash tool that reaches this socket is refused, and so is the add-on's own `$.process.run`.
 
+// The local programs' socket is Unix-only: on Windows this is built and tested but never served.
+#![cfg_attr(not(unix), allow(dead_code))]
+
 use super::{Daemon, log, together};
 use crate::joined::Role;
 use crate::together::Act;
@@ -563,9 +566,10 @@ impl Daemon {
             "take" | "send" | "aside" => self.band_suggestion(me.as_ref(), &c.cmd, args, ""),
             "point" => self.band_point(me.as_ref(), word, rest).await,
             "point-key" => self.band_point_key(me.as_ref(), word, rest),
-            "together" | "drive" | "back" | "decide" | "record" => {
-                no(format!("/{} comes with a later Huddle: this one cannot do it yet.", c.cmd))
-            }
+            "drive" | "back" | "why" | "decide" | "record" => self.band_more(me.as_ref(), &c.cmd, args).await,
+            "together" => no(
+                "/together comes with a later Huddle: this one cannot do it yet. On the page, Show the words does it.",
+            ),
             other => no(format!("Huddle knows no /{other}.")),
         }
     }
@@ -667,9 +671,11 @@ impl Daemon {
         let s = self.together_strip();
         let waits = s["waits"].as_array().cloned().unwrap_or_default();
         // An agent's question to a person (askperson.rs): answered in words, or let go.
-        if let Some(v) =
-            waits.first().and_then(|w| self.ask_band_answer(w, args).or_else(|| self.fine_band_answer(w, args)))
-        {
+        if let Some(v) = waits.first().and_then(|w| {
+            self.ask_band_answer(w, args)
+                .or_else(|| self.fine_band_answer(w, args))
+                .or_else(|| self.offer_band_answer(w, args))
+        }) {
             return v;
         }
         let Some(w) = waits.first() else {

@@ -1890,3 +1890,8 @@ section.fold9 svg path.tm-hair{stroke-linecap:round}
 .stop .fine9s{color:var(--ink)}
 .stop p.fine9h{font-weight:500;font-size:15px;line-height:21px;color:var(--inv);margin:0 0 18px}
 .stop .fine9 .btns+.inherit{margin-top:14px}
+/* ---- lookask: ask to look at a teammate's session (lookask.js) ---- */
+.la9{margin-top:14px;display:flex;flex-direction:column;align-items:flex-start;gap:6px}
+.la9 .say9{margin:0}
+.la9f{margin-top:18px}
+.la9>.k{align-self:flex-end}

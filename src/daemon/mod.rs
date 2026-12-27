@@ -10,6 +10,7 @@ mod approver;
 mod ask;
 mod askperson;
 mod band;
+mod bandcmds;
 mod boxes;
 mod confirm;
 mod decide;

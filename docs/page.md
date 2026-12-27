@@ -478,6 +478,15 @@ answers on bob's computer. Your word goes to bob, not to Claude." Once said, the
 (grey) and that only bob can answer. The host reads "alice says: fine, I asked for it." at the request, under the
 command, and still has Allow once and Do not allow as before: the word gives no right. With an older Huddle on the
 host's computer the guest reads that it is too old to take the word, and nothing is sent. Only live sessions.
+## Ask to look at a teammate's session (phase 10, `lookask.js`)
+Where a teammate's session cannot be joined yet (it is live and they have not let you watch it in full, or it runs in
+their agent and is not shared), the session's box offers **Ask to look**: "Ask bob to look at web-claude with you",
+"Why (bob reads it first)", **Ask bob** and **Not now**. It sends the act `look`: with a right to watch it already you
+look at once; otherwise bob reads "carol asks to look at web-claude with you: ..." with **Share it** (Huddle's window,
+naming carol and the session) and **Not now**. Under the box carol reads how it stands ("Asked bob to let you look at
+web-claude at 19:47. bob has not answered yet.", Withdraw), and once bob shares it, Join. With an older Huddle on
+bob's computer the page shows Ask to join, as before.
+
 ## The wheel (phase 10, `wheel.js`, daemon `wheel.rs`)
 Who drives a live session, in the right column of both pages, beside the strands of the braid.
 - **Let drive while a turn runs.** The host's Let drive does not stop the turn: both pages say "alice drives when this

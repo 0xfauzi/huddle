@@ -717,6 +717,17 @@ impl Daemon {
         Some((g.origin?, g.info.as_ref()?.host.clone(), g.session.clone()))
     }
 
+    /// The live session joined from here, as its stream says it now: host, label, who drives, the wheel (bandcmds.rs).
+    pub(super) fn live_guest_wheel(&self) -> Option<(String, String, Option<String>, Option<live::Wheel>)> {
+        let l = self.live.lock().unwrap();
+        let g = &l.guest;
+        if g.session.is_empty() || g.over() || g.left.is_some() {
+            return None;
+        }
+        let i = g.info.as_ref()?;
+        Some((i.host.clone(), i.label.clone(), i.driver.clone(), i.wheel.clone()))
+    }
+
     // Starting.
 
     /// `huddle live SESSION`: checks the session and puts up the start window; once the host confirms it with the code

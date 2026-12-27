@@ -11,16 +11,19 @@
 //! started from, carries no agent's markers (`agent_ancestor`, from the kernel's peer credentials). Reading needs no
 //! more than the socket (this user's own).
 
-use super::{Daemon, log, together};
+// The local programs' socket is Unix-only: on Windows this is built and tested but never served.
+#![cfg_attr(not(unix), allow(dead_code))]
+
+#[cfg(unix)]
+use super::log;
+use super::{Daemon, together};
 use crate::together::{Act, MAX_ACT_BODY, MAX_STREAMS};
 use http_body_util::{BodyExt, Full, Limited, StreamBody, combinators::UnsyncBoxBody};
 use hyper::{
     Method, StatusCode,
     body::{Bytes, Frame, Incoming},
     header::{self, HeaderValue},
-    service::service_fn,
 };
-use hyper_util::rt::TokioIo;
 use serde_json::{Value, json};
 use std::{
     convert::Infallible,
@@ -31,6 +34,8 @@ use std::{
     time::Duration,
 };
 use tokio::sync::mpsc;
+#[cfg(unix)]
+use {hyper::service::service_fn, hyper_util::rt::TokioIo};
 
 type Body = UnsyncBoxBody<Bytes, Infallible>;
 type Response = hyper::Response<Body>;

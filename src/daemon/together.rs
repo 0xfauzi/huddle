@@ -294,6 +294,7 @@ impl Daemon {
         let file = kept_file();
         let part = file.with_extension("json.part");
         if std::fs::write(&part, text).is_ok() {
+            #[cfg(unix)]
             let _ = crate::util::chmod(&part, 0o600);
             let _ = std::fs::rename(&part, &file);
         }
@@ -402,6 +403,9 @@ impl Daemon {
         let r = match act {
             Act::Knock { to, session, words } => self.act_knock(&to, session.as_deref(), &words).await,
             Act::Answer { id, answer } if self.fine_has(&id) => self.fine_act(&id, answer == "fine", ""),
+            Act::Answer { id, answer } if id == super::bandcmds::OFFER_ID => {
+                self.wheel_guest_offer(answer == "take").map(|w| json!({ "ok": true, "words": w }))
+            }
             Act::Answer { id, answer } if !self.ask_has(&id) => self.act_answer(&id, &answer).await,
             Act::Withdraw { id } => self.act_withdraw(&id, "withdrawn", None),
             Act::Instead { id, to } => self.act_instead(&id, &to).await,
@@ -1704,6 +1708,7 @@ impl Daemon {
         });
         self.ask_strip(&mut waits, &mut asked, now);
         self.fine_strip(&mut waits);
+        self.offer_strip(&mut waits);
         let old: Vec<String> = people
             .iter()
             .filter(|p| p["huddle"] == "old")
