@@ -77,8 +77,10 @@ talking over iroh on the local network).
 3. Walk 2, from nothing, as two people, with the new README and a program installed by `sh install.sh --file`,
    looking at every screen: 17:41 to 17:50 from install to uninstall. Every step passed (below).
 4. The release workflow was started by hand on this branch (run 52145423975): Linux x86_64 and aarch64 (musl) and
-   Windows x86_64 and aarch64 built. macOS aarch64 was still running at the time of writing; macOS x86_64 never got
-   a runner from GitHub ("not acquired by Runner ... even after multiple attempts"), so it is unproven, not broken.
+   Windows x86_64 and aarch64 and macOS aarch64 built. macOS x86_64 never got a runner from GitHub ("not acquired
+   by Runner ... even after multiple attempts"), so it is unproven, not broken.
+5. CI on 00c00c2 (run 52149244620): test on Ubuntu and Windows and the e2e job passed. The macOS test job was still
+   running at 18:32 UTC; the earlier macOS run failed only on the 17 tests that commit fixes.
 
 ## What works, and how it was seen (walk 2)
 
@@ -125,8 +127,6 @@ talking over iroh on the local network).
 - Downloading a real artifact zip from GitHub (its storage host is refused here); `--file` was tested with a zip of
   the same layout.
 - A published release and `sh install.sh` without arguments against it.
-- CI on the newest commit (00c00c2) had not finished when this was written; the earlier runs failed only on the
-  tests fixed in that commit.
 
 ## Times measured (walk 1, main README)
 
