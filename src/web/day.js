@@ -115,14 +115,17 @@ S.stitch=(cv,L,X,Y,k,mins,nx)=>{const WL=[],seen=new Set,W=parseFloat(cv.style.w
     from any thread (where one meets a strand above all), and its words stand where no thread passes */
  const TP=[...cv.querySelectorAll('#threads path')].flatMap(e=>{let n=0;try{n=e.getTotalLength()}catch{}if(!(n>0))return[];const pts=[];for(let l=0;l<=n;l+=4)pts.push(e.getPointAtLength(l));pts.push(e.getPointAtLength(n));return[pts]}),near=TP.flat(),
   clear=(x,a,b)=>near.every(e=>Math.hypot(e.x-x,e.y-a)>=10&&Math.hypot(e.x-x,e.y-b)>=10);
- for(const{s,o}of all){const t=by.get(o.session);if(!t||Y[o.session]==null||Y[s.id]==null)continue;const key=[s.id,o.session].sort().join('|')+'|'+o.file;if(seen.has(key))continue;seen.add(key);
-  let x=Math.min(nx-6,X(mins(o.at)));const a=Math.min(Y[s.id],Y[o.session]),b=Math.max(Y[s.id],Y[o.session]),r=4.2*k;
+ for(const{s,o}of all){const t=by.get(o.session);if(!t||Y[o.session]==null||Y[s.id]==null)continue;/* places: one thread per pair of sessions, not per file: two files found a minute apart drew two labels on one spot */const key=[s.id,o.session].sort().join('|');if(seen.has(key))continue;seen.add(key);const nf=new Set(all.filter(e=>[e.s.id,e.o.session].sort().join('|')===key).map(e=>e.o.file)).size;
+  /* places: never between one person's own sessions, and the knots only where both strands are, inset from their ends so
+     both stand on the body of the band or strand (FAULTS2 25); two sessions that never ran at once get no thread, their rows say it in words */
+  if(s.person===t.person)continue;let lo=X(mins(Math.max(s.start,t.start))),hi=Math.min(nx-6,X(mins(Math.min(s.end||Date.now(),t.end||Date.now()))));if(hi<lo)continue;if(hi-lo>24*k){lo+=12*k;hi-=12*k}else{lo=hi=(lo+hi)/2}
+  let x=Math.max(lo,Math.min(hi,X(mins(o.at))));const a=Math.min(Y[s.id],Y[o.session]),b=Math.max(Y[s.id],Y[o.session]),r=4.2*k;
   /* a little either way, never past now nor off the strands' ends: the nearest place clear of the threads, else where it was found */
-  {const x0=x;for(let d=2;d<=12&&!clear(x,a,b);d+=2){if(x0+d<=nx-6&&clear(x0+d,a,b)){x=x0+d;break}if(clear(x0-d,a,b)){x=x0-d;break}}}
+  {const x0=x;for(let d=2;d<=12&&!clear(x,a,b);d+=2){if(x0+d<=hi&&clear(x0+d,a,b)){x=x0+d;break}if(x0-d>=lo&&clear(x0-d,a,b)){x=x0-d;break}}}
   /* the one file changed in two sessions: draw.js's grey thread with a grey knot on each strand (THEME 2) */
   const[h0,l0,k1,k2]=D.stitch(x,a,b,{M:D.M('wide',k)});svg.append(h0,l0);front.append(k1,k2);
   const[p,q]=[s,t].sort((u,v)=>Y[u.id]-Y[v.id]),who=u=>u.person===C.me()?'your':u.person+'\u2019s',said=`${C.base(o.file)}: ${who(p)} ${p.label||C.agentName(p.agent)} and ${who(q)} ${q.label||C.agentName(q.agent)} both changed it, ${C.hm(o.at)}`;
-  const lab=D.stitchWords(C.base(o.file),'changed in both');lab.title=said;lab.style.left=x+10+'px';lab.style.top=(a+b)/2+'px';cv.append(lab);WL.push([lab,x,a,b,h0,l0]);n++}
+  const lab=D.stitchWords(C.base(o.file),nf>1?`and ${nf-1} more changed in both`:'changed in both');/* places: Find dims a stitch with its two rows */for(const e of[h0,l0,k1,k2,lab])e.setAttribute('data-st9',s.id+' '+o.session);lab.title=said;lab.style.left=x+10+'px';lab.style.top=(a+b)/2+'px';cv.append(lab);WL.push([lab,x,a,b,h0,l0]);n++}
  if(n){cv.prepend(svg);cv.append(front)}/* the thread behind the strands, its knots on them */;
  /* its words never stand on a session's words: on the left of the thread where the right is taken */
  const box=e=>e.getBoundingClientRect(),hit=(u,v)=>u.left<v.right&&v.left<u.right&&u.top<v.bottom&&v.top<u.bottom,lbs=[...cv.querySelectorAll('.lb>*,.en')].map(box);

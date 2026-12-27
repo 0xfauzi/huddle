@@ -79,7 +79,8 @@ The page's stream and `/api/together/*` need the page's token like every page ro
   hosts, `state` is `waiting` (the host's computer has not answered yet), `in`, or `refused` (`why` says why, in words).
 - **What waits for this person**: `waits`, newest first. Each has its kind (`knock`: come and look; `share`: someone
   asks to look at a session of this person's), who (`from`), where (`host`, `session`, `label`), their words (`words`,
-  already plain: see section 6), the sentence to show (`line`) and which keys answer it (`keys`, then `also` for answers
+  already plain: see section 6), when it reached this computer (`at`, by this computer's clock: the asker's may be
+  hours apart), the sentence to show (`line`) and which keys answer it (`keys`, then `also` for answers
   without a key of their own). A key with `"window": true` opens Huddle's window. `said` is what this person answered
   already, if anything that leaves it waiting.
 - **What this person asked**: `asked`, newest first, the last 20, the settled ones for 10 minutes. `stage` is where it
@@ -173,7 +174,11 @@ no window.
 ```
 
 `answer`: `look`, `later` (in 10 minutes it waits again), `not_now`, `on_my_way` for a knock; `share`, `not_now` for an
-ask to look (`share` opens Huddle's window when the right is new). `id` may also be the asker's name: their newest.
+ask to look (`share` opens Huddle's window when the right is new). `id` may also be the asker's name: their newest that waits, else their newest put off with `later` (who said "in
+10 minutes" may come at once all the same). "In 10 minutes" is counted by the asker's computer on its own clock, from
+when the answer reached it; when the 10 minutes are over its stage goes back to `shown`, as the knock waits again on
+the computer of the person asked. An answer given on one computer of the person asked ends the knock on their other
+computers (a `withdraw` with `why` "answered" from the asker's computer); `on_my_way` leaves it waiting on all of them.
 In a terminal: `huddle answer [PERSON] ANSWER` (`look`, `later` or `in 10 minutes`, `not-now`, `on-my-way`, `share`)
 answers the knock or ask that waits from PERSON (else the newest) when ANSWER is one of its answers; anything else is
 an answer to a message, as `huddle answer` was before. Refusals: `not_found`, `bad_answer`. The asker's strip moves on at once (`looking`, `later` with the time, ...). The
@@ -296,9 +301,18 @@ What this does not stop, said plainly:
   programs of the same user, and Huddle does not pretend to.
 - So the check stops the usual way an agent would act for the person (a command it runs in its shell, through its
   Bash tool, or through the add-on's tools), not a program written to get around it.
-- The add-on runs inside Claude Code's own process, so an act it sends would be refused. A person's key press in the
-  add-on must therefore reach Huddle another way. **Not built yet**: the add-on's route for key presses (one choice: the
-  add-on opens the page at the place, and the page acts).
+- **Claude Code's own process is taken as the person.** Claude Code gives its markers to the programs it starts (its
+  Bash tool, the add-on's `$.process.run`), not to itself: the process's own environment, as the kernel shows it, has
+  none (seen with Claude Code 2.1.358). So what the add-on sends from inside Claude Code (`$.http` on the local
+  programs' socket: `/act`, and the band's `/band/cmd`, src/daemon/band.rs) is taken as the person's. That is the
+  add-on's route for the person's key presses and commands, and it makes a rule for whoever builds the add-on:
+  **an act goes only from a key, a command or a `>` prompt the person typed; never from a tool, an MCP server or
+  anything else the model can call**, because a tool the add-on gives the model runs in that same process and Huddle
+  could not tell it from a key. (Claude Code does not let the model run `/huddle` or `/knock`: PROOFS, section 7.)
+- **A page the agent opens.** `huddle page` and the MCP tool `open` are open to agents (they only show the page), and
+  the page's launch file is this user's, so an agent's commands can read its code and claim the page themselves.
+  Huddle does not stop that today; it is a program written to get around the check, as above.
+- A connection whose process the kernel does not name is not taken as the person's (`not_a_person`).
 - The acts that give a right open Huddle's window on the computer's screen, which only a person can answer; that holds
   whatever program asked.
 - **Not built yet**: the check on computers other than Linux. On macOS and Windows every local program is taken as
@@ -307,7 +321,8 @@ What this does not stop, said plainly:
 ## 6. Text from people and agents
 
 Words, labels and names that come over the wire are made plain before they reach the strip: control characters
-(line ends too) become a space, a terminal's escape sequences go whole, the bidirectional overrides and the line and
+(line ends too) become a space, a terminal's escape sequences go whole (a control sequence to its last
+character; a string such as a window title or a link to its end, or to the end of the words when it never ends), the bidirectional overrides and the line and
 paragraph separators go, runs of spaces become one, and the length is cut (500 for words, 80 for labels). A surface
 shows them as text, never as markup.
 
@@ -321,21 +336,28 @@ announcement):
 |---|---|---|
 | `knock` | asker's computer, each computer of the person asked | `{id, kind, from, to, host, session, label, words, at}` |
 | `stage` | a computer of the person asked, the asker's | `{id, stage, until?}` |
-| `withdraw` | the asker's computer, the person asked's | `{id, why}` |
+| `withdraw` | the asker's computer, the person asked's | `{id, why}`: `withdrawn`, `ended`, `expired`, `instead:NAME`, `answered` (on another computer of theirs) |
 | `look` | follower's computer, host's | `{session, on}` |
 | `room` | host's computer, follower's | `{session, label, ok, why?, follows, writing, drives?}` |
 | `mark` | writer's computer, host's; host's, the others' | `{session, who, on}` |
 
 A computer takes a frame only as from the person whose computer sent it: a `knock` whose `from` is not the sender's
 person, a `mark` from anyone not in the session, a `look` without the right, and anything from a computer not in the
-team are dropped. What waits and what was asked is kept in `$HUDDLE_HOME/together.json` (mode 600) and sent again when
+team are dropped. Before that each frame is held to what is taken, and dropped whole when it is not: an `id` or a
+`session` is 1 to 64 letters, digits, `-` or `_`; a knock's `kind` is `knock` or `share`; a `stage` is one of
+`arrived`, `shown`, `on_my_way`, `later`, `not_now`, `looking`, `shared` (its `until` is not read: the asker counts
+the 10 minutes); words and labels are made plain and cut as in section 6, a room's `why` at 200 characters; names are
+made names (lower case, letters, digits and `-`, at most 40); a room's `follows` and `writing` at most 32 names; a
+knock's `at` is replaced by when it arrived. A replayed knock (an `id` already here) changes nothing and is answered
+with where it stands. What waits and what was asked is kept in `$HUDDLE_HOME/together.json` (mode 600) and sent again when
 a link comes back.
 
 ## 8. Not built yet, in one list
 
 - The screens: the page, the add-on and the status lines do not show the strip yet (the routes are there).
 - Suggestions and their four endings, the wheel acts, point, tell the host it is fine, decide (section 3).
-- The add-on's route for key presses (section 5).
+- The add-on's own rule (section 5: acts only from the person's keys, never from a tool the model can call) is the
+  add-on's to keep; Huddle cannot check it.
 - The person check on macOS and Windows (section 5).
 - A knock's right is given for 8 hours (fewer when `[grants] max_hours` says so), as the window says. It is not
   taken back the moment the session ends; it is only of no more use then.
