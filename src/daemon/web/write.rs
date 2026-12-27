@@ -498,21 +498,6 @@ impl Daemon {
                     }
                     Some(Target::Remote { machine, machine_name, online, .. }) => {
                         let rem = remotes.get(machine);
-                        let running = rec.agent == "person"
-                            || rem.is_some_and(|r| r.presence.sessions.iter().any(|s| s.name == rec.name));
-                        let turns_only =
-                            rem.is_some_and(|r| r.presence.sessions.iter().any(|s| s.name == rec.name && s.turns_only));
-                        let pull = rem.is_some_and(|r| {
-                            r.presence.sessions.iter().any(|s| s.name == rec.name && s.tier == Tier::Pull)
-                        });
-                        // Only a session its computer can wake gets it now (mail.rs, `deliver`): one reached by
-                        // hooks alone reads it at its next tool call or when its turn ends, as the result says then.
-                        let unwoken = rem.is_some_and(|r| {
-                            r.presence
-                                .sessions
-                                .iter()
-                                .any(|s| s.name == rec.name && matches!(s.tier, Tier::Turn | Tier::None))
-                        });
                         let takes_files = rem.is_some_and(|r| r.presence.has(crate::files::FEATURE));
                         match rem.and_then(|r| r.presence.inbound) {
                             _ if !online => ("offline", String::new(), Some(now + OUTBOX_MS)),
@@ -528,18 +513,34 @@ impl Daemon {
                             _ if !b.files.is_empty() && !takes_files => {
                                 ("refused", format!("{machine_name} runs an older Huddle that takes no files."), None)
                             }
-                            Some(Policy::Hold) => ("held", String::new(), None),
-                            _ if !running => ("waits", String::new(), None),
-                            _ if turns_only => ("turn", String::new(), None),
-                            _ if pull => ("inbox", String::new(), None),
-                            _ if b.fyi || (unwoken && rec.agent != "person") => ("pause", String::new(), None),
-                            _ => ("now", String::new(), None),
+                            // The same answer `huddle who` and list_team give (reach.rs).
+                            _ => match crate::daemon::reach::remote_will(
+                                rem,
+                                &rec.name,
+                                *online,
+                                rec.person == self.person,
+                            ) {
+                                "now" if b.fyi => ("pause", String::new(), None),
+                                w => (w, String::new(), None),
+                            },
                         }
                     }
                 },
             };
             let mut v = rec.json();
             v["will"] = json!(will);
+            if rec.agent != "person" {
+                let (short, words) = crate::daemon::reach::words_at(
+                    will,
+                    &rec.agent,
+                    &rec.person,
+                    &rec.machine,
+                    &rec.name,
+                    &self.person,
+                );
+                v["short"] = json!(short);
+                v["words"] = json!(words);
+            }
             v["why"] = if why.is_empty() { Value::Null } else { json!(why) };
             v["until"] = json!(until);
             out.push(v);

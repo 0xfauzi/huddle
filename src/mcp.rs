@@ -416,7 +416,7 @@ impl ReasonNetworkMcp {
                  send it: ask them to type it on Huddle's page or in the session. If you meant to answer someone who \
                  wrote to you, use send_message to their address (a person by their name: it shows on their Huddle page)."
             ),
-            "pass" => acted(self.link.call(act(Action::Pass { person: text()? })).await?),
+            "pass" => acted(self.link.call(act(Action::Pass { person: text()?, turns: None })).await?),
             "take" => acted(self.link.call(act(Action::Take)).await?),
             "stop" => acted(self.link.call(act(Action::Stop)).await?),
             "end" => acted(self.link.call(act(Action::End)).await?),

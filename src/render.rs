@@ -130,7 +130,7 @@ pub fn directory(d: &Directory, agent: bool, paint: Paint) -> String {
     if agent && d.team.is_some() {
         let _ = writeln!(out, "To invite people, your user runs `{} invite` on one of their computers.", crate::CLI);
     }
-    if !d.sessions.is_empty() {
+    if !d.sessions.is_empty() && d.sessions.iter().any(|s| s.reach.is_none()) {
         if agent {
             out.push_str(
                 "push = sees messages right away, even when idle · turn = at its next step · pull = when it checks\n",
@@ -179,11 +179,21 @@ impl Layout {
             "idle" | "offline" => DIM,
             _ => "",
         };
-        let tier = match s.tier {
-            Tier::None => paint.on(DIM, "not on Huddle"),
-            Tier::Push => paint.on(GREEN, "push"),
-            Tier::Turn => paint.on(CYAN, "turn"),
-            t => paint.on(DIM, t.as_str()),
+        // When a message sent now is read there (reach.rs); the tier alone from an older daemon.
+        let tier = match (&s.reach, s.tier) {
+            (Some(r), _) => {
+                let style = match r.will.as_str() {
+                    "now" => GREEN,
+                    "pause" | "turn" => CYAN,
+                    "held" => YELLOW,
+                    _ => DIM,
+                };
+                paint.on(style, &r.short)
+            }
+            (None, Tier::None) => paint.on(DIM, "not on Huddle"),
+            (None, Tier::Push) => paint.on(GREEN, "push"),
+            (None, Tier::Turn) => paint.on(CYAN, "turn"),
+            (None, t) => paint.on(DIM, t.as_str()),
         };
         let cols = [paint.on(BOLD, &pad(0)), paint.on(DIM, &pad(1)), paint.on(status, &pad(2)), pad(3), tier];
         let mut line = format!("  {}", cols.join(&gap));
@@ -197,6 +207,17 @@ impl Layout {
         if let Some(doing) = &s.doing {
             let label = if self.agent { format!("doing: {doing}") } else { format!("↳ {doing}") };
             let _ = writeln!(out, "  {:w$}{gap}{}", "", paint.on(DIM, &label), w = self.width[0]);
+        }
+        // An agent reads the whole sentence; a person the short form above, and what else they may do there.
+        if let Some(r) = &s.reach {
+            let pad = format!("  {:w$}{gap}", "", w = self.width[0]);
+            if self.agent && r.will != "none" {
+                let _ = writeln!(out, "{pad}message read: {}", r.words);
+            }
+            if let Some(may) = &r.may {
+                let label = if self.agent { format!("may: {may}") } else { format!("↳ {may}") };
+                let _ = writeln!(out, "{pad}{}", paint.on(DIM, &label));
+            }
         }
     }
 }
@@ -1537,6 +1558,8 @@ mod tests {
             hosted: false,
             turns_only: false,
             waits: None,
+            takes: None,
+            reach: None,
         };
         Directory {
             scope: None,
