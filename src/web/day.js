@@ -276,11 +276,13 @@ function folderList(P,st,FR,o){const box=h('div',{cls:'nsf9',id:'fold9'});
  if(rows.length){box.append(D.say(`Folders your sessions ran in, in repositories of ${P.name}. Press one.`,'m'));
   const G=repoDraw(o.w,'project',rows,o.sm?{pick,slot:o.w-14}:{slotLabel:'the new session',slot:o.nx-9,now:o.nx-150,knot:o.nx-60,pick});box.append(G.box)}
  else box.append(D.say(`None of your sessions ran in a repository of ${P.name} yet. Type the folder.`,'m'));
- const typed=D.field('sm mono','Another folder, as its full path',{wrap:1,placeholder:rows.length?'or type the full path':'its full path, for example ~/code/web',value:ui.typed,input:v=>{ui.typed=v;ui.checked=null},enter:()=>check(P,st),max:4096});
+ const typed=D.field('sm mono','Another folder, as its full path',{wrap:1,placeholder:rows.length?'or type the full path':'its full path, for example ~/code/web',value:ui.typed,input:v=>{ui.typed=v;ui.checked=null},enter:()=>check(P,st),max:4096});/* a path is never broken inside a name (a hyphen is part of it): it stays on one line and scrolls in the field */typed.setAttribute('wrap','off');
  const ck=ui.checked;
  const said=ckSaid(P,ck);
- box.append(h('div',{cls:'ft9'},typed,D.btn('Check it',()=>check(P,st),'k o s')),ck?(ck.error?D.bad(ck.error):h('div',{},D.say(said,'m'),ck.wait?null:D.row(/* named as the sentence above names it: from ~ when it is in the home folder */D.btn(`Start in ${ck.shown||ck.path}`,()=>{pick({n:ck.shown||ck.path});ui.checked=ck/* what it found stays said beside the folder */;/* it says start: it starts (Huddle's window first) */o.go?.()},'k s')))):null);
+ box.append(h('div',{cls:'ft9'},typed,D.btn('Check it',()=>check(P,st),'k o s')),ck?(ck.error?D.bad(pathWords(ck.error)):h('div',{},D.say(pathWords(said),'m'),ck.wait?null:D.row(/* named as the sentence above names it: from ~ when it is in the home folder */D.btn(`Start in ${ck.shown||ck.path}`,()=>{pick({n:ck.shown||ck.path});ui.checked=ck/* what it found stays said beside the folder */;/* it says start: it starts (Huddle's window first) */o.go?.()},'k s')))):null);
  return box}
+/* a sentence with folder paths in it: each path breaks only after a slash, never inside a name at its hyphen */
+const pathWords=t=>String(t||'').split(/((?:~|\/)[^\s,:;]*\/?[^\s,:;.]*)/).map((x,i)=>i%2?h('span',{cls:'pw9'},x.split('/').map((seg,j)=>[j?'/':'',j?h('wbr'):null,h('span',{cls:'pw9s'},seg)])):x);
 /* what the check found, in a sentence */
 const inRepos=(P,repo)=>!!repo&&(P.repos||C.view()?.projects?.find(p=>p.name===P.name)?.repos||[]).includes(repo);
 function ckSaid(P,ck){if(!ck||ck.error)return'';ck={...ck,path:ck.shown||ck.path};const repos=P.repos||C.view()?.projects?.find(p=>p.name===P.name)?.repos||[];const others=C.list((P.people||[]).filter(q=>!q.me).map(q=>q.name)),not=others?`, and ${others} could not see it or join it`:'';
@@ -288,7 +290,7 @@ function ckSaid(P,ck){if(!ck||ck.error)return'';ck={...ck,path:ck.shown||ck.path
 /* a typed folder: Huddle looks at it at once, as the start would, and says what it holds or what is wrong with it */
 async function check(P,st){const p=ui.typed.trim();if(!p){ui.checked={error:'Type the folder\u2019s full path first, for example ~/code/web.'};C.redraw();C.say(ui.checked.error);C.$('#fold9 .ft9 input')?.focus();return}ui.checked={path:p,wait:true};C.redraw();
  /* Huddle looks at it now, as the start would: there, a folder, not kept off; and which repository it holds */
- try{const r=await API.folderCheck(p);if(ui.typed.trim()!==p)return;ui.checked={path:p,shown:r.path||p,repo:r.repo||null,ok:true,typed:true}/* the sentence, the button and the row say it as Huddle does, from ~ when it is in the home folder */}catch(e){ui.checked={error:e.message}}C.redraw();
+ try{const r=await API.folderCheck(p);if(ui.typed.trim()!==p)return;ui.checked={path:p,shown:r.path||p,repo:r.repo||null,ok:true,typed:true};/* the field says it as Huddle does: from ~ when it is in the home folder */if(r.path&&r.path!==p&&/^~/.test(r.path)){ui.typed=r.path;ui.checked.path=r.path}/* the sentence, the button and the row say it as Huddle does, from ~ when it is in the home folder */}catch(e){ui.checked={error:e.message}}C.redraw();
  /* the sentence and its Start come under the field: said too */C.say(ui.checked.error||ckSaid(P,ui.checked))}
 
 /* ---------- this week ---------- */
