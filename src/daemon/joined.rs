@@ -838,6 +838,9 @@ impl Daemon {
         if let Some(view) = view {
             self.send_joined(peer, Some(g.link), Wire::JoinState { view: Box::new(view) });
         }
+        // What waited for them to answer (`approve`) goes back to the host at once.
+        let gone = if lost == "lost" { "stopped answering" } else { "left the session" };
+        self.handed_back(id, &g.person, &format!("{} {gone}", g.person));
         // Why a guest who did not drive is gone, on the host's live page: a computer that stopped answering did not
         // leave, and one taken out of the team did not either. (A driver's going is said by `driver_lost`.)
         if !drove {
