@@ -43,6 +43,7 @@ mod snapshot;
 mod statusline;
 mod store;
 mod team;
+mod together;
 mod tray;
 mod usage;
 mod util;
@@ -485,6 +486,42 @@ enum Cmd {
     Gate {
         #[command(subcommand)]
         cmd: Option<GateCmd>,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Ask a teammate to come and look at a session of yours here (with Huddle's window, the first time they may
+    /// watch it). With --withdraw: take your knock to them back; with --instead OTHER: ask OTHER in their place
+    Knock {
+        person: String,
+        /// What it is about, in a few words
+        words: Vec<String>,
+        /// The session, by name (default: your newest one running here)
+        #[arg(long)]
+        session: Option<String>,
+        #[arg(long)]
+        withdraw: bool,
+        #[arg(long)]
+        instead: Option<String>,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Look at a teammate's session with them (if it is not shared with you yet, ask them to share it). With --stop:
+    /// stop looking
+    Look {
+        person: Option<String>,
+        words: Vec<String>,
+        #[arg(long)]
+        session: Option<String>,
+        #[arg(long)]
+        stop: bool,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Who is here, what waits for you and what you asked, as Huddle's surfaces show it. With --follow: each time it
+    /// changes
+    Strip {
+        #[arg(long)]
+        follow: bool,
         #[arg(long)]
         json: bool,
     },
@@ -1004,8 +1041,15 @@ async fn cli(cmd: Cmd) -> Result<()> {
             }
         }
         Cmd::Answer { words } => {
-            let said: String = link.call(Request::AnswerWaiting { words }).await?;
-            println!("{}", shown(&said));
+            // A knock or an ask to look that waits (from the person named, else the newest), answered with one of
+            // its own answers, is answered as that (docs/together.md); anything else answers a message.
+            let strip: serde_json::Value = link.call(Request::Strip { after: 0, wait_secs: 0 }).await?;
+            if let Some(act) = knock_answer(&strip, &words) {
+                together_cmd(&link, act, false).await?;
+            } else {
+                let said: String = link.call(Request::AnswerWaiting { words }).await?;
+                println!("{}", shown(&said));
+            }
         }
         Cmd::Send { to, message, reply_to, fyi, notify, from, files, purpose } => {
             // An agent in a folder that is off sends nothing, as no session (nor its files).
@@ -1405,6 +1449,59 @@ async fn cli(cmd: Cmd) -> Result<()> {
                 }
             };
             confirm_flow(&link, started, json).await?;
+        }
+        Cmd::Knock { person, words, session, withdraw, instead, json } => {
+            let act = if withdraw || instead.is_some() {
+                let strip: serde_json::Value = link.call(Request::Strip { after: 0, wait_secs: 0 }).await?;
+                let who = util::slug(&person);
+                let id = strip["asked"]
+                    .as_array()
+                    .and_then(|a| {
+                        a.iter().find(|o| o["to"] == who.as_str() && !o["can"].as_array().is_none_or(|c| c.is_empty()))
+                    })
+                    .and_then(|o| o["id"].as_str())
+                    .map(str::to_string);
+                let Some(id) = id else {
+                    println!("No knock of yours to {who} waits now.");
+                    return Ok(());
+                };
+                match instead {
+                    Some(to) => serde_json::json!({ "act": "instead", "id": id, "to": to }),
+                    None => serde_json::json!({ "act": "withdraw", "id": id }),
+                }
+            } else {
+                serde_json::json!({ "act": "knock", "to": person, "session": session, "words": words.join(" ") })
+            };
+            together_cmd(&link, act, json).await?;
+        }
+        Cmd::Look { person, words, session, stop, json } => {
+            let act = match (stop, person) {
+                (true, _) => serde_json::json!({ "act": "stop_looking" }),
+                (false, Some(p)) => {
+                    serde_json::json!({ "act": "look", "host": p, "session": session, "words": words.join(" ") })
+                }
+                (false, None) => {
+                    println!("Whose session? `{CLI} look PERSON`, or `{CLI} look --stop`.");
+                    return Ok(());
+                }
+            };
+            together_cmd(&link, act, json).await?;
+        }
+        Cmd::Strip { follow, json } => {
+            let mut after = 0;
+            loop {
+                let strip: serde_json::Value =
+                    link.call(Request::Strip { after, wait_secs: if follow && after > 0 { 600 } else { 0 } }).await?;
+                after = strip["seq"].as_u64().unwrap_or(0).max(1);
+                if json {
+                    println!("{}", shown(&serde_json::to_string(&strip)?));
+                } else {
+                    print!("{}", shown(&strip_text(&strip)));
+                }
+                if !follow {
+                    break;
+                }
+            }
         }
         Cmd::Grants { all, json } => {
             let grants: Vec<GrantInfo> = link.call(Request::Grants { all }).await?;
@@ -3049,6 +3146,94 @@ async fn confirm_flow(link: &std::sync::Arc<Link>, started: ConfirmStarted, json
             return Ok(status.state);
         }
     }
+}
+
+/// Sends a working-together act, and says what came of it; a window it opened is waited for here.
+async fn together_cmd(link: &std::sync::Arc<Link>, act: serde_json::Value, json: bool) -> Result<()> {
+    let v: serde_json::Value = link.call(Request::Together { act }).await?;
+    if json && v.get("window").is_none() {
+        println!("{}", shown(&serde_json::to_string_pretty(&v)?));
+        return Ok(());
+    }
+    if v["ok"] != serde_json::json!(true) {
+        println!("{}", shown(v["words"].as_str().unwrap_or("Huddle refused it.")));
+        std::process::exit(1);
+    }
+    match serde_json::from_value::<ConfirmStarted>(v["window"].clone()) {
+        Ok(started) => {
+            confirm_flow(link, started, json).await?;
+        }
+        Err(_) => println!("{}", shown(v["words"].as_str().unwrap_or("Done."))),
+    }
+    Ok(())
+}
+
+/// `huddle answer [PERSON] ANSWER` as an answer to a knock or an ask to look that waits, when it is one.
+fn knock_answer(strip: &serde_json::Value, words: &[String]) -> Option<serde_json::Value> {
+    let waits = strip["waits"].as_array()?;
+    let from = |w: &serde_json::Value, p: &str| w["from"].as_str() == Some(p);
+    let (wait, answer) = match words {
+        [one] => (waits.first()?, one.clone()),
+        [who, rest @ ..] if waits.iter().any(|w| from(w, &util::slug(who))) => {
+            (waits.iter().find(|w| from(w, &util::slug(who)))?, rest.join(" "))
+        }
+        _ => return None,
+    };
+    let answer = answer.trim().to_lowercase().replace([' ', '-'], "_");
+    let answer = match answer.as_str() {
+        "in_10_minutes" => "later".to_string(),
+        "share_it" => "share".to_string(),
+        _ => answer,
+    };
+    let fits =
+        wait["keys"].as_array()?.iter().chain(wait["also"].as_array()?.iter()).any(|k| k["answer"] == answer.as_str());
+    fits.then(|| serde_json::json!({ "act": "answer", "id": wait["id"], "answer": answer }))
+}
+
+/// The strip in lines, for a terminal.
+fn strip_text(s: &serde_json::Value) -> String {
+    let mut out = String::new();
+    let list = |k: &str| s[k].as_array().cloned().unwrap_or_default();
+    for w in list("waits") {
+        let keys: Vec<String> = w["keys"]
+            .as_array()
+            .map(|k| {
+                k.iter()
+                    .map(|k| format!("{} {}", k["answer"].as_str().unwrap_or(""), k["label"].as_str().unwrap_or("")))
+                    .collect()
+            })
+            .unwrap_or_default();
+        out.push_str(&format!("{}\n  answer: {}\n", w["line"].as_str().unwrap_or(""), keys.join(", ")));
+    }
+    for a in list("asked") {
+        out.push_str(&format!("{}\n", a["line"].as_str().unwrap_or("")));
+    }
+    for x in list("sessions") {
+        let names = |k: &str| {
+            x[k].as_array()
+                .map(|a| a.iter().filter_map(|n| n.as_str()).collect::<Vec<_>>().join(", "))
+                .unwrap_or_default()
+        };
+        let mut line = format!("{} ({}):", x["label"].as_str().unwrap_or(""), x["host"].as_str().unwrap_or(""));
+        if !names("follows").is_empty() {
+            line.push_str(&format!(" {} follows,", names("follows")));
+        }
+        if !names("writing").is_empty() {
+            line.push_str(&format!(" {} writes,", names("writing")));
+        }
+        if let Some(d) = x["drives"].as_str() {
+            line.push_str(&format!(" {d} drives"));
+        }
+        out.push_str(line.trim_end_matches(',').trim_end_matches(':'));
+        out.push('\n');
+    }
+    for n in list("notes") {
+        out.push_str(&format!("{}\n", n.as_str().unwrap_or("")));
+    }
+    if out.is_empty() {
+        out.push_str("Nothing waits for you.\n");
+    }
+    out
 }
 
 /// What `huddle approvals verify` prints.
