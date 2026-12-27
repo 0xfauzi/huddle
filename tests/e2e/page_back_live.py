@@ -802,9 +802,10 @@ def part_guestcrash():
         observe(P, "bob-back", ("alice", "bob"), 2500)
         look(P, "bob", "bob-back")
         b = body(P, "bob")
-        P.check("what bob had typed before his computer went off is in the box again, and his page says so",
-                "Then also check that base is used for the wait" in draft_of(P, "bob")
-                and "What you typed here before is back in the box" in b, (draft_of(P, "bob"), b[:1500]))
+        # Words not sent are held in memory only, never on disk: they go with the computer, and nothing says they are back.
+        P.check("what bob had typed before his computer went off was kept nowhere, and his page claims nothing else",
+                "Then also check" not in draft_of(P, "bob") and "What you typed here before is back in the box" not in b,
+                (draft_of(P, "bob"), b[:1500]))
         P.check("bob reads the question was his turn's, in his words", "in your turn" in b
                 and "Not run: your computer stopped answering" in b, b[:1500])
         send(P, "bob", "Then also check that base is used for the wait", suggest=True)
