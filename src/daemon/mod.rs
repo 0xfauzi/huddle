@@ -8,6 +8,7 @@ mod approvals;
 mod approve;
 mod approver;
 mod ask;
+mod band;
 mod boxes;
 mod confirm;
 mod decide;

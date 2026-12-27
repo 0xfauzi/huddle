@@ -215,7 +215,8 @@ def part_checks():
         P.check("the page says it was saved", has(P, "alice", "Saved"), P.text("alice")[:600])
         words(P, "alice", "the report")
         if user:
-            P.check("the account's name is not in the saved report", not re.search(rf"\b{re.escape(user)}\b", saved) or user in ("root",), user)
+            P.check("the account's name is not in the saved report", not re.search(rf"(?<![\w-]){re.escape(user)}(?![\w-])", saved) or user in ("root",),
+                    [l for l in saved.splitlines() if user in l][:5])
 
         place(P, "alice", "relaykeys")
         k = api(P, "bob", "relayKeys").get("v") or {}

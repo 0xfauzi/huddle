@@ -397,3 +397,4 @@ A row whose check fails in the tour fails the part.
 | A message to your agent shown to you first: Give it to Claude Code (Huddle's window the first time from a page, then one press while it is open), Answer bob, Not now | Team: bob wrote to your Claude Code in web-claude | e2e:lines |
 | The sender's way back: Shown to alice, given to alice's Claude Code, alice said not now | Project: a session's messages | e2e:lines |
 | Status lines (Claude Code, tmux, Antigravity) and Codex's footer: who is here, who drives, "1 from bob: can you pair at 3?", never marking it read, every 2 s | No screen: `huddle statusline`, Codex's statusline provider on `huddle mcp` | e2e:lines |
+| Writing together in a live session: the mark that someone writes, their words as they type, one box written by several | Session: the line under the box (Write unseen, Show the words, Write together, Write alone, Hide them); Take in for the driver | e2e:writing |
