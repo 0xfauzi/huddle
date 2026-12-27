@@ -678,6 +678,14 @@ impl Daemon {
         }
     }
 
+    /// Why a page opened for the program on connection `conn` only shows: the program carries an agent's markers
+    /// itself (`huddle page` in an agent's shell, the MCP tool's open). Only the program itself: a test harness that
+    /// starts `huddle` with a clean environment from an agent's session keeps pages that act.
+    fn agent_caller(&self, conn: u64) -> Option<String> {
+        let pid = self.together.lock().unwrap().peers.get(&conn).copied().flatten();
+        together::agent_within(pid, 1)
+    }
+
     async fn serve(self: Arc<Self>, stream: ipc::Accepted) {
         // The process on the other end, for acts only a person may ask for (`together::agent_ancestor`).
         #[cfg(unix)]
@@ -880,7 +888,13 @@ impl Daemon {
                 self.keep_key()?;
                 json!(self.key.public().to_string())
             }
-            Request::PageLink { join } => json!(self.page_link(join).await?),
+            Request::PageLink { join } => {
+                let l = self.page_link(join).await?;
+                if let Some(why) = self.agent_caller(conn) {
+                    web::link_by_agent(&mut self.web.lock().unwrap(), &l.code, why);
+                }
+                json!(l)
+            }
             Request::Projects => json!(self.projects()?),
             Request::View { since, until, session } => json!(self.view(since, until, session)?),
             Request::ViewAct { action } => json!(self.view_act(action).await?),
@@ -944,7 +958,14 @@ impl Daemon {
             Request::LiveAct { session, action } => json!(self.live_act(conn, session, action).await?),
             Request::LiveStatus => json!(self.live_status()),
             Request::LiveEarlier => json!(self.live_earlier_view()),
-            Request::PageOpen { join } => json!(self.page_open(join).await?),
+            Request::PageOpen { join } => {
+                let o = self.page_open(join).await?;
+                // Opened for a program an agent started (`huddle page` in its shell, the MCP tool's open): it only shows.
+                if let Some(why) = self.agent_caller(conn) {
+                    web::launch_by_agent(&mut self.web.lock().unwrap(), &o.file, why);
+                }
+                json!(o)
+            }
             Request::StatusLine { agent, session_id } => json!(self.status_line(&agent, &session_id)),
             Request::Together { act } => {
                 let pid = self.together.lock().unwrap().peers.get(&conn).copied().flatten();
