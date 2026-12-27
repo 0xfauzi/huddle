@@ -1424,3 +1424,8 @@ textarea.f9{resize:none;overflow:hidden;min-height:0;display:block;white-space:p
    below it; a receipt's first words stand clear of the line that comes in over them */
 :is(p,small,span,q,li)>.lnk:focus-visible{outline:none;color:var(--ink);text-decoration-line:underline;text-decoration-color:var(--ink);text-decoration-thickness:3px;text-underline-offset:4px}
 :is(#side,#side9,#p9) .mw9k>.mw9sum:first-child{padding-top:12px}
+/* ---------- lines: one-word answers, what an answer answers (moment 7) ---------- */
+.tm-wait .qa9{gap:8px;align-items:center;flex-wrap:wrap}
+.tm-wait .qa9 .lnk{margin-left:4px}
+.tm-wait .mt9a{display:block;color:var(--mid);margin:2px 0 4px}
+.qa9d{color:var(--mid)}
