@@ -132,7 +132,7 @@ const PAGE_JS: &str = include_str!("../web/page.js");
 /// The page's scripts, each by subject, in the order page.html loads them: the daemon's routes (api.js), the project
 /// day and sessions (page.js), shared drawing (draw.js), the time axis (clock.js) and the Team drawing (teamdraw.js),
 /// then one file per screen.
-const PAGE_SCRIPTS: [(&str, &str); 15] = [
+const PAGE_SCRIPTS: [(&str, &str); 16] = [
     ("api.js", include_str!("../web/api.js")),
     ("page.js", PAGE_JS),
     ("draw.js", include_str!("../web/draw.js")),
@@ -148,6 +148,7 @@ const PAGE_SCRIPTS: [(&str, &str); 15] = [
     ("sum.js", include_str!("../web/sum.js")),
     ("stopped.js", include_str!("../web/stopped.js")),
     ("told.js", include_str!("../web/told.js")),
+    ("writing.js", include_str!("../web/writing.js")),
 ];
 const HOST_FONT: &[u8] = include_bytes!("../web/host.woff2");
 const MONO_FONT: &[u8] = include_bytes!("../web/mono.woff2");
@@ -1331,6 +1332,7 @@ impl Daemon {
                     let max = match path.as_str() {
                         RECORD_CHECK => MAX_RECORD_BODY,
                         WRITE_SEND => MAX_WRITE_BODY,
+                        crate::daemon::writing::PATH => crate::daemon::writing::MAX_BODY,
                         _ => MAX_BODY,
                     };
                     let body = match read_body(body, max).await {
@@ -1556,6 +1558,7 @@ impl Daemon {
                 let Some(t) = q.get("ticket").filter(|t| t.len() <= 64) else { return refuse(StatusCode::NOT_FOUND) };
                 match self.confirm_wait(t, 0).await {
                     Ok(s) => reply_json(json!(s)),
+            crate::daemon::writing::PATH => reply_json(self.writing_get(q.get("session").map_or("", |s| s.as_str()))),
                     Err(e) => said_no(e),
                 }
             }
@@ -1641,6 +1644,7 @@ impl Daemon {
                     "approve" => crate::grant::Right::Approve,
                     _ => return refuse(StatusCode::BAD_REQUEST),
                 };
+            crate::daemon::writing::PATH => reply_json(self.writing_post(body)),
                 confirm(self.grant_issue_from_page(&b.to, right, None, Some(b.project), b.minutes.clamp(1, 24 * 60)))
             }
             p if follow::ours(p) => self.web_follow_post(conn, p, body).await,
@@ -1700,6 +1704,8 @@ impl Daemon {
             p.streams += 1;
             p.streamed = true;
         }
+        // Writing together: changes to the boxes shown in live sessions, as they come (`writing`).
+        self.writing_feed(tx.clone());
         let (tx, rx) = mpsc::channel::<Bytes>(64);
         let (d, token) = (self.clone(), token.to_string());
         tokio::spawn(async move {

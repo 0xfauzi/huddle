@@ -1085,6 +1085,15 @@ fn tap(dir: &str, peer: &EndpointId, frame: &[u8]) {
         std::fs::OpenOptions::new().create(true).append(true).open(path).ok().map(Mutex::new)
     });
     if let Some(f) = file {
+        // What people type for one another is never in it: only that a frame of it went, and its size.
+        if frame.windows(11).any(|w| w == b"\"k\":\"text\"") {
+            let line = format!(
+                "{{\"dir\":\"{dir}\",\"peer\":\"{peer}\",\"frame\":{{\"k\":\"text\",\"bytes\":{}}}}}\n",
+                frame.len()
+            );
+            let _ = f.lock().unwrap().write_all(line.as_bytes());
+            return;
+        }
         let mut line = format!("{{\"dir\":\"{dir}\",\"peer\":\"{peer}\",\"frame\":").into_bytes();
         line.extend_from_slice(frame);
         line.extend_from_slice(b"}\n");

@@ -282,6 +282,9 @@ HUD.api={
  followStop:()=>post('/api/follow/stop',{}),
  suggest:(text,role)=>post('/api/guest/suggest',{text,role:role||'suggest'}),
  guestLeave:()=>post('/api/guest/leave',{}),
+ /* ---- writing together in a live session (src/daemon/writing.rs): the boxes shown in it, and changes to them ---- */
+ writingGet:session=>get('/api/writing',{session}),
+ writing:body=>post('/api/writing',body),
 };
 HUD.time={midnight,DAY};
 Object.freeze(HUD.api);

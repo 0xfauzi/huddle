@@ -1424,3 +1424,20 @@ textarea.f9{resize:none;overflow:hidden;min-height:0;display:block;white-space:p
    below it; a receipt's first words stand clear of the line that comes in over them */
 :is(p,small,span,q,li)>.lnk:focus-visible{outline:none;color:var(--ink);text-decoration-line:underline;text-decoration-color:var(--ink);text-decoration-thickness:3px;text-underline-offset:4px}
 :is(#side,#side9,#p9) .mw9k>.mw9sum:first-child{padding-top:12px}
+/* ---- WRITING TOGETHER (writing.js): who sees what of your box, words shown as they are typed, a box written together ---- */
+.wun9 .say9{margin:0;font-size:14px;line-height:19px;color:var(--mid);text-wrap:pretty}.wun9 .say9+.say9{margin-top:6px}.wun9 .lnk{font-size:14px}
+#todo>.wun9{margin-left:22px}
+.wsh9 p{white-space:pre-wrap;overflow-wrap:anywhere}
+.wcur9{position:relative;display:inline-block;width:0;height:1em;vertical-align:-.12em}
+.wcur9::before{content:'';position:absolute;left:-1px;top:-.08em;bottom:-.12em;width:2px;background:var(--who);border-radius:1px}
+.wcur9 b{position:absolute;left:-1px;bottom:calc(100% + 1px);font:600 11px/14px Host,ui-sans-serif,sans-serif;letter-spacing:0;color:var(--on-who,#fff);background:var(--who);padding:0 4px;border-radius:3px 3px 3px 0;white-space:nowrap;pointer-events:none}
+.wsh9 .wcur9 b{display:none}
+.wrel9{position:relative}
+.wbk9{position:absolute;pointer-events:none;white-space:pre-wrap;overflow-wrap:break-word;color:var(--ink);z-index:0;box-sizing:border-box;overflow:hidden}
+.wbk9[hidden]{display:none}
+textarea.wtx9{color:transparent!important;-webkit-text-fill-color:transparent;position:relative;z-index:1}
+textarea.wtx9::selection{color:transparent;background:color-mix(in srgb,var(--mine,var(--ink)) 22%,transparent)}
+.wop9 textarea{width:100%;min-height:26px;border:0;box-shadow:inset 0 -2px var(--mine);background:none;resize:none;font:500 17px/23px Host,ui-sans-serif,sans-serif;letter-spacing:-.015em;padding:2px 0 8px;margin:6px 0 4px;outline:none;caret-color:var(--mine);color:var(--ink);border-radius:0}
+.wop9 textarea:focus{box-shadow:inset 0 -4px var(--mine)}
+.wop9 .wtk9:empty{display:none}
+.wmk9{color:var(--mid)}

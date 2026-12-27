@@ -38,6 +38,7 @@ mod proto;
 mod relay;
 mod render;
 mod settings;
+mod together_text;
 mod setup;
 mod snapshot;
 mod statusline;

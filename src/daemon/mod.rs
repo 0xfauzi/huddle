@@ -36,6 +36,7 @@ mod teamops;
 mod verify;
 mod watchfull;
 mod web;
+mod writing;
 #[cfg(unix)]
 pub(crate) use web::kept_listener;
 
@@ -152,6 +153,7 @@ pub async fn run(service: bool, after: bool) -> Result<()> {
     tokio::spawn(daemon.clone().history_prune_loop());
     tokio::spawn(daemon.clone().home_loop());
     tokio::spawn(daemon.clone().relay_loop());
+    tokio::spawn(daemon.clone().writing_loop());
     tokio::spawn(daemon.clone().web_keep_open());
     tokio::spawn(daemon.clone().foryou_loop());
     loop {
@@ -309,6 +311,8 @@ pub struct Daemon {
     live_changed: Notify,
     /// The page's web server, its launches and its pages (see `web`). A leaf lock.
     web: Mutex<web::Web>,
+    /// Writing together: the boxes shown in live sessions, in memory only (see `writing`). A leaf lock.
+    writing: Mutex<writing::State>,
     /// The last hook event of each agent since this daemon started, for `huddle doctor` (see `diagnostics`).
     hooks_seen: Mutex<HashMap<String, HookSeen>>,
     /// The sessions whose hooks reached this daemon since it started, by key: whether the last one said its folder is
@@ -596,6 +600,7 @@ impl Daemon {
             heard: Default::default(),
             own_relay: Default::default(),
             // `open` says whether it is; a test's daemon never writes one.
+            writing: Default::default(),
             key_kept: std::sync::atomic::AtomicBool::new(true),
             #[cfg(test)]
             fake_claude_dir: Default::default(),
