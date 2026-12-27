@@ -19,15 +19,15 @@ const btn=(t,on,c='k o s',o={})=>h('button',{cls:c,on,...o},t);
 const say=(t,ink)=>h('p',{cls:'say9'+(ink?' ink':'')},t);
 const Q=t=>'\u201c'+t+'\u201d';
 const and=a=>a.length<2?a.join(''):a.slice(0,-1).join(', ')+' and '+a.at(-1);
-const P={sid:null,got:null,form:null,words:'',put:new Set,faded:null,follow:{following:null,where:null,followers:[]},note:null,busy:false,mine:null,here:'',navAt:0,gone:false};
+const P={sid:null,read:null,form:null,words:'',put:new Set,faded:null,follow:{following:null,where:null,followers:[]},note:null,busy:false,mine:null,here:'',navAt:0,gone:false};
 HUD.point=P;
 const get=session=>A.pointGet(session),post=b=>A.point(b);
 
 /* ---- what Huddle says ---- */
 async function read(sid){if(P.gone)return;try{const d=await get(sid||'');if(sid&&sid!==P.sid)return;
-  const was=P.got?.points?.find(p=>p.who===me());const now=d.points?.find(p=>p.who===me());
-  /* my point went, and not because I took it back: it faded with the turn */if(was&&!now&&P.mine===was.id)P.faded={line:was.line,file:was.file,at:Date.now(),host:d.host||P.got?.host};
-  P.mine=now?.id||null;P.got=d;P.follow=d.follow||P.follow;C.redraw()}catch(e){if(e.why==='missing')P.gone=true}}
+  const was=P.read?.points?.find(p=>p.who===me());const now=d.points?.find(p=>p.who===me());
+  /* my point went, and not because I took it back: it faded with the turn */if(was&&!now&&P.mine===was.id)P.faded={line:was.line,file:was.file,at:Date.now(),host:d.host||P.read?.host};
+  P.mine=now?.id||null;P.read=d;P.follow=d.follow||P.follow;C.redraw()}catch(e){if(e.why==='missing')P.gone=true}}
 P.got=m=>{if(m.follow){if(m.where&&P.follow.following&&m.who===P.follow.following){P.follow.where=m.where;go(m.where)}read(P.sid);return}if(m.session&&m.session===P.sid)read(P.sid)};
 
 /* ---- following: go where they are ---- */
@@ -57,7 +57,7 @@ const sees=S=>{const o=others(S);return o.length?and(o):'the others'};
 const seeIt=S=>`${sees(S)} ${others(S).length===1?'sees':'see'} it`;
 let hovBtn=null;
 function decorate(S){const map=document.querySelector('#map');if(!map||!S)return;const lv=map.classList.contains('turn')?'turn':map.classList.contains('file')?'file':'session';
- const pts=(P.got?.in&&P.got.points)||[],can=P.got?.in&&others(S).length>0&&(lv==='turn'||lv==='file');
+ const pts=(P.read?.in&&P.read.points)||[],can=P.read?.in&&others(S).length>0&&(lv==='turn'||lv==='file');
  for(const pre of map.querySelectorAll('.c[data-t] .said pre.cb')){const t=turnOf(S,pre);if(!t)continue;const ls=lines(pre);if(!ls.length)continue;
   for(const p of pts.filter(p=>p.place==='answer'&&near(t,p.turn))){const e=ls.find(l=>l.dataset.t.trim()===p.text.trim()&&(l.dataset.n===String(p.line)))||ls.find(l=>l.dataset.t.trim()===p.text.trim());if(!e)continue;e.classList.add('pt9');e.style.setProperty('--who',C.col(p.who));
    if(p.who===me()&&(lv==='turn'||lv==='file'))e.after(h('span',{cls:'say9 pw9'},`You point at line ${p.line}: ${Q(p.words||p.text.trim())}. ${seeIt(S)}; it fades when the next turn ends.`,' ',lnk('Take it back',unpoint)))}
@@ -76,7 +76,7 @@ async function point(){const f=P.form;if(!f||P.busy)return;if(!P.words.trim()){d
 async function unpoint(){P.mine=null;try{await post({op:'unpoint',session:P.sid})}catch(e){}read(P.sid)}
 
 /* ---- at each person's strand: Follow, and who follows whom ---- */
-function ends(S){const F=P.follow,fo=F.following,fs=F.followers||[];if(!P.got)return;
+function ends(S){const F=P.follow,fo=F.following,fs=F.followers||[];if(!P.read)return;
  for(const e of document.querySelectorAll('#ends .end[data-p]')){const p=e.dataset.p;e.querySelector('.pfw9')?.remove();
   /* a phrase that starts with a comma goes inside the row's last word, so the row's gap does not part it from the comma */
   const at=x=>{const w=[...e.querySelectorAll(':scope>span:not(.pfw9)')].pop()||e.querySelector(':scope>b');w?w.append(x):e.append(x)};
@@ -85,14 +85,14 @@ function ends(S){const F=P.follow,fo=F.following,fs=F.followers||[];if(!P.got)re
   fo===p?at(h('span',{cls:'pfw9 pf9 on'},', you follow ',lnk('Stop',()=>follow('')))):e.append(h('span',{cls:'pfw9 pf9'},lnk('Follow',()=>follow(p),{'aria-label':`Follow ${p}: your view goes where theirs goes`})))}}
 
 /* ---- the session's column ---- */
-P.column=(S,todo)=>{if(!S||P.gone)return;if(S.sid!==P.sid){P.sid=S.sid;P.got=null;P.form=null;P.faded=null;read(S.sid);return}const d=P.got;if(!d)return;const out=[];
- const lv=document.querySelector('#map')?.classList.contains('turn')?'turn':document.querySelector('#map')?.classList.contains('file')?'file':'session';
+P.column=(S,todo)=>{if(!S||P.gone)return;if(S.sid!==P.sid){P.sid=S.sid;P.read=null;P.form=null;P.faded=null;read(S.sid);return}const d=P.read;if(!d)return;const out=[];
+ const at=HUD.pointCtx?.here?.(),openAt=p=>at?.level==='turn'&&near({ms:at.ms},p.turn);
  for(const p of (d.in?d.points:[]).filter(p=>p.who!==me())){const t=S.turns.find(t=>near(t,p.turn)),put=P.put.has(p.id),where=p.file?`${p.file}, line ${p.line}`:`line ${p.line}`;
   const e=h('div',{cls:'q pq9'},h('small',{},put?`${p.who}\u2019s point, in your prompt`:`${p.who} points at ${where}${p.place==='answer'?', in Claude\u2019s answer':''}`),p.text?h('pre',{cls:'code9q mono'},`${p.line}  ${p.text}`):null,p.words?h('p',{},p.words):null,
-   put?h('small',{cls:'s2'},'It stays until the next turn ends.'):h('div',{},btn('Put in my prompt',()=>putIn(p))),!put&&t?h('div',{cls:'lk9'},lnk('Open the turn',()=>{HUD.pointCtx?.go('turn',t.ms,null)})):!put&&p.place==='file'&&fileIn(S,p.file)?h('div',{cls:'lk9'},lnk('Open the file',()=>{const n=fileIn(S,p.file),tt=[...S.turns].reverse().find(x=>x.n?.[S.files.indexOf(n)]);HUD.pointCtx?.go('file',tt?.ms||S.turns.at(-1)?.ms||0,n)})):null);
+   put?h('small',{cls:'s2'},'It stays until the next turn ends.'):h('div',{},btn('Put in my prompt',()=>putIn(p))),!put&&t&&!openAt(p)?h('div',{cls:'lk9'},lnk('Open the turn',()=>{HUD.pointCtx?.go('turn',t.ms,null)})):!put&&p.place==='file'&&fileIn(S,p.file)?h('div',{cls:'lk9'},lnk('Open the file',()=>{const n=fileIn(S,p.file),tt=[...S.turns].reverse().find(x=>x.n?.[S.files.indexOf(n)]);HUD.pointCtx?.go('file',tt?.ms||S.turns.at(-1)?.ms||0,n)})):null);
   e.style.setProperty('--who',C.col(p.who));out.push(e)}
  const mine=(d.in?d.points:[]).find(p=>p.who===me());
- if(mine&&!(lv!=='session'&&document.querySelector('#map .pw9')))out.push(h('div',{cls:'pn9'},say(`You point at ${mine.file?mine.file+' line '+mine.line:'line '+mine.line}. ${seeIt(S)}; it fades when the next turn ends.`),h('p',{cls:'say9'},lnk('Take it back',unpoint))));
+ /* where the open turn shows the line, it is said there */if(mine&&!(mine.place==='answer'&&openAt(mine)))out.push(h('div',{cls:'pn9'},say(`You point at ${mine.file?mine.file+', line '+mine.line:'line '+mine.line}. ${seeIt(S)}; it fades when the next turn ends.`),h('p',{cls:'say9'},lnk('Take it back',unpoint))));
  if(P.faded&&Date.now()-P.faded.at<120000&&!mine)out.push(say(`Your point at line ${P.faded.line} has faded: ${P.faded.host===me()?'your':(P.faded.host||'the')+'\u2019s'} next turn has ended.`));
  if(d.in&&d.old?.length&&(mine||P.form))out.push(say(`${and(d.old)}\u2019s Huddle is too old to see points.`));
  const F=P.follow;if(F.following){const w=F.where;out.push(h('div',{cls:'pn9 pf9'},say(`You follow ${F.following}\u2019s view.`,true),say(w&&!w.can?`${F.following} is somewhere you cannot see: your view stays here.`:`Where ${F.following} goes on Huddle\u2019s page, yours goes, until you scroll or click.`),h('p',{cls:'say9'},lnk('Stop',()=>follow('')))))}
@@ -101,7 +101,7 @@ P.column=(S,todo)=>{if(!S||P.gone)return;if(S.sid!==P.sid){P.sid=S.sid;P.got=nul
 function putIn(p){const ta=document.querySelector('#msg');if(!ta)return;const lead=`${p.file?p.file+' ':''}line ${p.line}${p.text?` (${p.text.trim()})`:''}: `;ta.focus();ta.setSelectionRange(0,ta.value.length);document.execCommand('insertText',false,lead+(ta.value.startsWith(lead)?ta.value.slice(lead.length):ta.value));ta.setSelectionRange(9e9,9e9);P.put.add(p.id);C.redraw()}
 
 /* ---- on the strands: a thin stroke from the pointer's strand down to the turn, ending in an open ring ---- */
-P.braid=({Q,yy,C:cols,S,endOf})=>{const d=P.got;if(!d?.in||!S||!cols)return;
+P.braid=({Q,yy,C:cols,S,endOf})=>{const d=P.read;if(!d?.in||!S||!cols)return;
  for(const p of d.points){const i=S.turns.findIndex(t=>near(t,p.turn));if(i<0||!cols[i]||!S.people?.includes(p.who))continue;const t=S.turns[i],to=t.drv||S.host;if(to===p.who)continue;
   /* where both strands are drawn: in the turn's column, and on the pointer's strand (one who joined later starts later) */const[a0,b]=cols[i],e=endOf?.[p.who],a=Math.max(a0,e?e[0]+14:a0),hi=Math.min(b,e?e[1]-8:b);if(hi<=a)continue;const x=a+(hi-a)*(a>a0?.5:.45),y0=yy(p.who,x),y1=yy(to,x);if(!isFinite(y0)||!isFinite(y1))continue;const dir=Math.sign(y1-y0)||1,r=4.2;
   const l=sv('line',{x1:x,y1:y0,x2:x,y2:y1-dir*r,'stroke-width':2,'stroke-linecap':'round',class:'pst9'});l.style.stroke=C.col(p.who);Q.append(l);Q.append(HUD.draw.ring(x,y1,p.who,{r,sw:2.2}))}};
