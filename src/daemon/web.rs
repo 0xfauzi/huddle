@@ -156,6 +156,7 @@ const PAGE_SCRIPTS: &[(&str, &str)] = &[
     ("zoom.js", include_str!("../web/zoom.js")),
     ("wheel.js", include_str!("../web/wheel.js")),
     ("reach.js", include_str!("../web/reach.js")),
+    ("words9.js", include_str!("../web/words9.js")),
 ];
 const HOST_FONT: &[u8] = include_bytes!("../web/host.woff2");
 const MONO_FONT: &[u8] = include_bytes!("../web/mono.woff2");
@@ -1797,6 +1798,7 @@ impl Daemon {
         // What is for the person: told to this page from now on (`foryou`); what waits, at once.
         let (mut told_after, mut told_hash) = (self.foryou_seq(), None);
         let mut said_bye = false;
+        let mut pieces_sent = HashMap::new();
         loop {
             // Restarting: the page's code to come back with, once. A stop says nothing: the stream ends.
             let bye = {
@@ -1875,6 +1877,14 @@ impl Daemon {
                 v["k"] = json!("live");
                 v["s"] = json!(id);
                 if tx.send(line(v)).await.is_err() {
+                    return;
+                }
+            }
+            // The agent's words as they are written (`live::pieces`): only what this page has not drawn.
+            for id in &ids {
+                if let Some(v) = self.piece_line(id, &mut pieces_sent)
+                    && tx.send(line(v)).await.is_err()
+                {
                     return;
                 }
             }

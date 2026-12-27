@@ -75,6 +75,15 @@ pub enum Event {
         turn: u64,
         text: String,
     },
+    /// Words of the agent's message `block` of turn `turn` (the count of its finished messages before it) as they are
+    /// written: batch `n` of that message, to be put after batch `n - 1`. Never kept, never logged: only put on the
+    /// wire, to guests whose machine announced `PIECES_FEATURE`. The finished `Text` replaces them.
+    Piece {
+        turn: u64,
+        block: u32,
+        n: u32,
+        text: String,
+    },
     /// A tool call: its kind and what it acts on, as shown.
     Tool {
         turn: u64,
@@ -714,6 +723,9 @@ pub fn for_guest(ev: &Event, home: &str) -> Option<Event> {
             text: f(text, MAX_PROMPT),
         },
         Event::Text { turn, text } => Event::Text { turn: *turn, text: f(text, crate::joined::MAX_REPLY) },
+        Event::Piece { turn, block, n, text } => {
+            Event::Piece { turn: *turn, block: *block, n: *n, text: f(text, MAX_PIECE_CHARS) }
+        }
         Event::Tool { turn, call, name, input } => {
             let max = if name == "Bash" { MAX_COMMAND } else { MAX_INPUT };
             Event::Tool { turn: *turn, call: call.clone(), name: f(name, 200), input: f(input, max) }
@@ -795,6 +807,7 @@ pub fn for_host(ev: Event) -> Event {
             Event::TurnStarted { turn, source, by, suggested_by, at, text: m(text) }
         }
         Event::Text { turn, text } => Event::Text { turn, text: m(text) },
+        Event::Piece { turn, block, n, text } => Event::Piece { turn, block, n, text: m(text) },
         Event::Tool { turn, call, name, input } => Event::Tool { turn, call, name, input: m(input) },
         Event::ToolDone { call, output, error } => Event::ToolDone { call, output: m(output), error },
         Event::Waiting { items } => {
@@ -810,6 +823,17 @@ pub fn for_host(ev: Event) -> Event {
         other => other,
     }
 }
+
+// Words as they are written (DESIGN.md of working together, step 5).
+
+/// What a machine announces in its presence when it takes `Event::Piece` in a live frame. An older build would read
+/// the frame as broken and drop the link, so it is never sent one.
+pub const PIECES_FEATURE: &str = "live-pieces-v1";
+/// How long words gather before they go out together (a choice: ten times a second reads as writing, not as a flicker).
+pub const PIECE_BATCH_MS: u64 = 100;
+/// The most characters of one message held as it is written, on the host's machine and a guest's (the guest's caps
+/// say 4,000 for a finished message; past that the finished message is what shows).
+pub const MAX_PIECE_CHARS: usize = crate::joined::MAX_REPLY;
 
 /// The size of an item on the wire.
 pub fn item_bytes(item: &Item) -> usize {
@@ -1480,6 +1504,8 @@ pub fn line(item: &Item, agent: &str) -> String {
             format!("{clock} [turn {turn}] {who}: {}", indent(text))
         }
         Event::Text { text, .. } => format!("{clock} {agent}: {}", indent(text)),
+        // Never on a stream that is read back: words as written are only drawn.
+        Event::Piece { .. } => String::new(),
         Event::Tool { name, input, .. } => format!("{clock}   {name} {}", crate::util::one_line(input, 200)),
         Event::ToolDone { output, error, .. } => {
             format!("{clock}   {} {}", if *error { "failed:" } else { "->" }, crate::util::one_line(output, 200))

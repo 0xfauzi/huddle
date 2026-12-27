@@ -46,6 +46,10 @@ use std::{
 };
 use tokio::sync::mpsc;
 
+/// Words as they are written: `pieces.rs`, beside this file.
+#[path = "pieces.rs"]
+mod pieces;
+
 /// The store key of the Claude Code processes this daemon started, by hosted session (`Running`).
 const RUNNING_KEY: &str = "live_running";
 /// The longest a `LiveSince` waits.
@@ -194,6 +198,8 @@ struct Start {
 
 #[derive(Default)]
 pub(super) struct RunState {
+    /// The agent's message being written now (`pieces`), never kept.
+    writing: Option<pieces::Writing>,
     items: VecDeque<Item>,
     bytes: usize,
     seq: u64,
@@ -348,6 +354,8 @@ struct GuestLive {
     not_kept: u64,
     /// When the host's machine last sent a frame of it.
     heard: i64,
+    /// The agent's message being written now, as the host's machine sends it (`pieces`), never kept.
+    writing: Option<pieces::Writing>,
     earlier: EarlierHeld,
     /// When this machine's join of it ended from here, and whether because the last page holding it closed (not a
     /// press of Leave): the page then says that the person left, and when, never that a connection was lost.
@@ -595,6 +603,7 @@ impl Daemon {
 
     /// Puts an event on the session's stream and sends it to its guests.
     fn live_emit(&self, run: &Run, st: &mut RunState, event: Event) {
+        pieces::on_event(&mut st.writing, &event);
         let item = st.push(now(), live::for_host(event));
         // Kept on this machine for the page (a leaf lock).
         self.history_live(&run.session, None, Some(&run.folder), item.at, &item.event);
@@ -1482,7 +1491,12 @@ impl Daemon {
             if !run.codex()
                 && matches!(
                     o,
-                    Out::Init { .. } | Out::Text(_) | Out::ToolUse { .. } | Out::ToolDone { .. } | Out::Ask { .. }
+                    Out::Init { .. }
+                        | Out::Text(_)
+                        | Out::Piece(_)
+                        | Out::ToolUse { .. }
+                        | Out::ToolDone { .. }
+                        | Out::Ask { .. }
                 )
                 && st.running.is_none()
             {
@@ -1561,6 +1575,7 @@ impl Daemon {
                 Out::Text(text) => {
                     self.live_emit(run, &mut st, Event::Text { turn, text: cap(&text, MAX_HOST_FIELD) });
                 }
+                Out::Piece(text) => self.piece(run, &mut st, text),
                 Out::ToolUse { call, name, input } => {
                     let input = cap(&tool_shown(&name, &input), MAX_HOST_FIELD);
                     self.live_emit(run, &mut st, Event::Tool { turn, call, name, input });
@@ -1643,7 +1658,10 @@ impl Daemon {
                     }
                 }
                 Out::Answered { request } => {
-                    self.handed_stop(&request);
+                    if self.handed_stop(&request) {
+                        let ev = Event::GateSettled { request: request.clone(), outcome: "withdrawn".into(), by: None };
+                        self.live_emit(run, &mut st, ev);
+                    }
                     if st.pending.remove(&request).is_some() {
                         let ev = Event::Answered { request, outcome: "answered".into(), by: "terminal".into() };
                         self.live_emit(run, &mut st, ev);
@@ -2474,7 +2492,12 @@ impl Daemon {
         if st.ended.is_some() {
             return;
         }
-        let Some(a) = st.pending.get(request).cloned() else { return };
+        let Some(a) = st.pending.get(request).cloned() else {
+            // no longer waiting (the turn was stopped, or the host answered it): its gate is not left standing
+            let ev = Event::GateSettled { request: request.to_string(), outcome: "withdrawn".into(), by: None };
+            self.live_emit(&run, &mut st, ev);
+            return;
+        };
         let settled = |o: &str, by: Option<&str>| Event::GateSettled {
             request: request.to_string(),
             outcome: o.to_string(),
@@ -3394,7 +3417,12 @@ impl Daemon {
         run.engine.answer(&full, &a.input, &answer).map_err(|e| anyhow!(e))?;
         st.pending.remove(&full);
         // A teammate the host let answer it is no longer asked (`approve`).
-        self.handed_stop(&full);
+        if self.handed_stop(&full) {
+            let outcome = if matches!(answer, Answer::Allow { .. }) { "approved" } else { "not approved" };
+            let ev =
+                Event::GateSettled { request: full.clone(), outcome: outcome.into(), by: Some(self.person.clone()) };
+            self.live_emit(run, &mut st, ev);
+        }
         if matches!(answer, Answer::Allow { .. }) && live::in_background(&a.tool, &a.input) {
             let c = a.input.get("command").and_then(Value::as_str).unwrap_or_default();
             st.background.push(util::one_line(c, 300));
@@ -3540,6 +3568,13 @@ impl Daemon {
         if !self.joined_with(&peer, &session) {
             return;
         }
+        // Words as they are written: put together for the pages, never kept.
+        if let Event::Piece { turn, block, n, text } = &item.event {
+            if self.live.lock().unwrap().guest.session == session {
+                self.take_piece(*turn, *block, *n, text);
+            }
+            return;
+        }
         // Kept on this machine for the page: a session this person takes part in. Replays add nothing.
         if item.seq > 0
             && let Some(host) = self.team_state().and_then(|t| t.member(&peer).map(|m| m.person.clone()))
@@ -3575,6 +3610,7 @@ impl Daemon {
         if g.items.back().is_some_and(|i| i.seq >= item.seq) {
             return;
         }
+        pieces::on_event(&mut g.writing, &event);
         let it = Item { seq: item.seq, at: item.at, event };
         g.bytes += live::item_bytes(&it);
         g.items.push_back(it);
