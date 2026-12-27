@@ -261,7 +261,7 @@ HUD.api={
  bind:session=>post('/api/bind',{session}),
  joinSession:(host,session)=>post('/api/join',{host,session}),
  front:(front,place,keys)=>post('/api/front',{front,place,keys}),
- /* what was typed in a session's box and not sent, kept on this computer by Huddle (src/daemon/web/drafts.rs) */
+ /* what was typed in a session's box and not sent, held in the memory of Huddle on this computer (src/daemon/web/drafts.rs) */
  drafts:()=>get('/api/drafts'),
  keepDraft:(session,text)=>post('/api/drafts',{session,text}),
  /* the same as the page goes: sent with keepalive, so that it arrives after the page is gone (no answer is read) */
@@ -280,7 +280,7 @@ HUD.api={
  leftoverEnd:session=>post('/api/leftover/end',{session}),
  follow:(person,session,cur,wait)=>get('/api/follow',{person,session,events:cur?.events||0,content:cur?.content||0,wait}),
  followStop:()=>post('/api/follow/stop',{}),
- suggest:(text,role)=>post('/api/guest/suggest',{text,role:role||'suggest'}),
+ suggest:(text,role,session)=>post('/api/guest/suggest',{text,role:role||'suggest',session}),
  guestLeave:()=>post('/api/guest/leave',{}),
 };
 HUD.time={midnight,DAY};

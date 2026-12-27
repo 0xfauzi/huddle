@@ -200,6 +200,11 @@ whether their page is open or not, and with their computer off (then it waits, a
   no swelling, because no agent works in one, whose it is, its messages and Write. One not used that day is named under
   the day. A shell session (`huddle status --session`) is a session: what it reports (busy, idle, end) goes into the
   activity log like a hook's events, with the task as its line.
+- **A teammate's agent does not start yours.** What a teammate, or an agent of theirs, writes to an agent of this
+  person's is held for the person by default, who passes it on in Huddle's window or lets that teammate's messages
+  through once and for all. Never held: what is written to the person, what their own other computers send, and a
+  person's own answer to what this agent asked them.
+- **A draft is never on disk.** Huddle holds what was typed and not sent in its memory, for a page that comes back.
 - **What is typed stays with whom it is for.** The field beside the day keeps a draft for each session and mailbox, the
   Write panel one for each person or group of sessions, and sending clears only the words that were sent.
 - **The person's mailbox.** Everyone has one, `<person>/terminal`, on each of their computers (Huddle registers it when

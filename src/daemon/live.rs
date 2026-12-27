@@ -352,6 +352,8 @@ struct GuestLive {
     /// When this machine's join of it ended from here, and whether because the last page holding it closed (not a
     /// press of Leave): the page then says that the person left, and when, never that a connection was lost.
     left: Option<(i64, bool)>,
+    /// The session it was left for, when this person joined another one: they are in one at a time.
+    left_for: Option<String>,
 }
 
 /// Live-session state, in memory but for `RUNNING_KEY`. Never held while `joined` or `inner` is taken.
@@ -2739,6 +2741,7 @@ impl Daemon {
                     lost: false,
                     left_at: None,
                     left_closed: false,
+                    left_for: None,
                     earlier: 0,
                     mine: Vec::new(),
                     window: st.window.as_ref().filter(|(t, _)| self.confirm_pending(t)).map(|(_, w)| w.clone()),
@@ -2786,6 +2789,7 @@ impl Daemon {
                         lost,
                         left_at: g.left.filter(|_| !ended).map(|(at, _)| at),
                         left_closed: g.left.is_some_and(|(_, closed)| closed),
+                        left_for: g.left_for.clone().filter(|_| !ended && g.left.is_some()),
                         role: "guest".into(),
                         session: g.session.clone(),
                         label: g.info.as_ref().map(|i| i.label.clone()).unwrap_or_default(),
@@ -2828,6 +2832,7 @@ impl Daemon {
         {
             let at = now();
             l.guest.left = Some((at, page_closed));
+            l.guest.left_for = None;
             gone = Some((origin, l.guest.session.clone(), at));
         }
         drop(l);
@@ -2840,6 +2845,23 @@ impl Daemon {
             self.history_live(&session, Some(&host), None, at, &left);
         }
         self.live_changed.notify_waiters();
+    }
+
+    /// This person joins `label` (`session` on `origin`): the live session they were in, if another, is left for it.
+    /// Its silence from now on is their leaving, never a lost link.
+    pub(super) fn live_guest_left_for(&self, origin: &EndpointId, session: &str, label: &str) {
+        {
+            let l = self.live.lock().unwrap();
+            let g = &l.guest;
+            if g.left.is_some() || g.origin.is_none() || g.origin == Some(*origin) && g.session == session {
+                return;
+            }
+        }
+        self.live_guest_left(false);
+        let mut l = self.live.lock().unwrap();
+        if l.guest.left.is_some() {
+            l.guest.left_for = Some(label.to_string());
+        }
     }
 
     /// The connection `conn` closed: it is no longer a view.
@@ -2901,7 +2923,10 @@ impl Daemon {
         let run = match host {
             Ok(r) => r,
             Err(e) => {
-                // This machine's join.
+                // This machine's join. What was written or pressed at one session is never done in another.
+                if let Some(sel) = sel.as_deref() {
+                    self.guest_is_in(sel)?;
+                }
                 return match action {
                     Action::Input { text } => {
                         let role = {
@@ -3245,10 +3270,12 @@ impl Daemon {
     // The guest's side.
 
     /// Why nothing may be sent from this machine's join now, if it may not: the host's machine of the live session it
-    /// joined went quiet (`GuestLive::lost`).
-    pub(super) fn live_guest_lost(&self) -> Option<String> {
+    /// joined went quiet (`GuestLive::lost`). What an earlier live session of theirs did says nothing of `session`, the
+    /// one they are in now: one shared from its person's own terminal has no live stream here at all.
+    pub(super) fn live_guest_lost(&self, origin: &EndpointId, session: &str) -> Option<String> {
         let l = self.live.lock().unwrap();
-        l.guest.lost(now()).then(|| {
+        let this = l.guest.origin == Some(*origin) && l.guest.session == session;
+        (this && l.guest.lost(now())).then(|| {
             let host = l.guest.info.as_ref().map(|i| i.host.clone()).unwrap_or_default();
             format!("The connection to {host}'s computer is gone: nothing was sent. Join again once it is back.")
         })
@@ -3306,6 +3333,7 @@ impl Daemon {
         l.guest.info = info.map(|i| *i);
         l.guest.heard = now();
         l.guest.left = None;
+        l.guest.left_for = None;
         drop(l);
         self.live_changed.notify_waiters();
         self.live_earlier_next();
