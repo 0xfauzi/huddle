@@ -57,7 +57,7 @@ function record(r,me){const L=[],row=(t,...d)=>{d=d.filter(Boolean);if(d.length)
  row('Allowed for someone',...(r.allowed||[]).map(a=>`${a.by} allowed ${String(a.what).split('\n')[0]} (${hm(a.at)})`));
  row('Decided',...decisions(r).map(d=>`${d.text} (${d.by===me?'you':d.by}, ${hm(d.at)}${d.agreed.length?`; ${list(d.agreed.map(p=>p===me?'you':p))} agreed`:''})`));
  row('Changed',(r.changed||[]).map(c=>`${c.path.split('/').pop()} +${c.added}${c.removed?` \u2212${c.removed}`:''}`).join(', '));
- const save=()=>{const b=new Blob([r.text],{type:'text/plain;charset=utf-8'}),u=URL.createObjectURL(b),a=h('a',{href:u,download:`${String(r.label).replace(/[^\w.-]+/g,'-')}-${new Date(r.from).toISOString().slice(0,10)}.txt`});document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),2000)};
+ const save=()=>{const text=r.text,type='text/plain;charset=utf-8',name=`${String(r.label).replace(/[^\w.-]+/g,'-')}-${new Date(r.from).toISOString().slice(0,10)}.txt`;const u=URL.createObjectURL(new Blob([text],{type}));const a=h('a',{href:u,download:name});document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),2000)};
  return h('section',{cls:'rec9','aria-label':'The record'},h('dl',{cls:'rec9p'},L),h('p',{cls:'say9'},`Counted from what happened; kept on this computer.`),
   h('div',{cls:'btns9'},h('button',{cls:'lnk',on:e=>{navigator.clipboard?.writeText(r.text).then(()=>{e.target.textContent='Copied'}).catch(()=>{})}},'Copy'),h('button',{cls:'lnk',on:save},'Save as text'),h('button',{cls:'lnk',on:()=>{R.open=null;C.redraw()}},'Close')))}
 

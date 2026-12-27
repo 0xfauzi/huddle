@@ -11,10 +11,10 @@
 <script type="application/json" id="boot" nonce="{{NONCE}}">{{BOOT}}</script>
 <script nonce="{{NONCE}}">
 /* A script of the page that did not load leaves a page that cannot work: it comes back by itself, twice at most, then says so. */
-/* First of all: the address stays /claim, as a plain one. A reload asks for it again, and the browser asks nothing about a form. */
+/* First of all: the address stays /claim and holds nothing else. A reload asks for it again, and the browser asks nothing about a form. */
 try{window.history.replaceState(null,'',location.pathname)}catch(e){}
-{const c=JSON.parse(document.getElementById('boot').textContent).back?.code,k='huddle.again';let r={};try{r=JSON.parse(sessionStorage.getItem(k)||'{}')}catch(e){}let on=false;
-addEventListener('error',e=>{if(e.target?.tagName!=='SCRIPT'||on)return;on=true;document.documentElement.dataset.gone='1';const n=(r.tries||0)+1;
+{const c=JSON.parse(document.getElementById('boot').textContent).back?.code,k='huddle.again';let r={};try{r=JSON.parse(sessionStorage.getItem(k)||'{}')}catch(e){}let loud=false;
+addEventListener('error',e=>{if(e.target?.tagName!=='SCRIPT'||loud)return;loud=true;document.documentElement.dataset.gone='1';const n=(r.tries||0)+1;
 if(c&&n<3){try{sessionStorage.setItem(k,JSON.stringify({...r,code:c,at:Date.now(),tries:n}))}catch(e){}location.reload();return}
 addEventListener('load',()=>{const p=document.createElement('p');p.setAttribute('role','alert');p.style.cssText='position:fixed;left:28px;top:120px;max-width:560px;margin:0;font-size:19px;line-height:26px;font-weight:500';p.textContent='Part of this page did not load, so it cannot work. Close it, then open Huddle again.';document.body.append(p)})},true)}
 </script>

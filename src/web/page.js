@@ -87,7 +87,7 @@ const wb=s=>marked(s).flatMap(x=>typeof x==='string'?opt9(x).flatMap(y=>typeof y
 const inl=(s,one)=>{const w=one?marked:wb;return String(s).split(/(`[^`\n]+`|\*\*[^*\n]+\*\*)/).map((x,i)=>i%2?x[0]==='`'?h('code',{cls:'ic'},w(x.slice(1,-1))):h('strong',{},w(x.slice(2,-2))):w(x))};
 /* the first sentence of an answer, in one line: a block of code in it reads as code in the line (never its fences), and a
    sentence ends at . ? or ! before a space, never at a dot inside a name (src/lib.rs) */
-const first1=s=>{const t=flat(String(s).trim()).replace(/```[\w+-]*\s*([\s\S]*?)```/g,(m,c)=>c.trim()?'`'+c.trim().replace(/\s+/g,' ').replace(/`/g,"'")+'`':'').replace(/\s+/g,' ').trim();return t.match(/^.*?[.?!](?=\s|$)/)?.[0]||t};
+const first1=s=>{const t=flat(String(s).trim()).replace(/```[\w+-]*\s*([\s\S]*?)```/g,(m,c,i,all)=>/\n/.test(c.trim())&&all.replace(/```[\s\S]*?```/g,'').trim()?/* lines of code run together say nothing: the words around them do, the turn shows the block */' ':c.trim()?'`'+c.trim().replace(/\s+/g,' ').replace(/`/g,"'")+'`':'').replace(/\s+/g,' ').trim();return t.match(/^.*?[.?!](?=\s|$)/)?.[0]||t};
 const flat=s=>String(s).replace(/^\s*(?:[-*\u2022]|\d+[.)]|#+)\s+/,'');
 function md(s){const out=[];let list=null,code=null,para=[];const flush=()=>{if(para.length){out.push(h('p',{},inl(para.join(' '))));para=[]}};
  for(const l of String(s).split('\n')){if(code){if(/^\s*```/.test(l)){out.push(h('pre',{cls:'mono cb'},marked(code.join('\n'))));code=null}else code.push(l);continue}

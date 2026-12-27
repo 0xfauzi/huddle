@@ -58,7 +58,7 @@
   // The words for a folder: whole when it is one or two deep, else its last two folders after '.../'. The whole path
   // stands in the title (hover) and on the place's own page, so the short words never hide which folder it is.
   // Round 4 (LEAD3 10): never cut so that two folders read the same. When the last two names of a folder are also the
-  // last two of another folder this computer holds (.../api/endpoints/ in src/sentry/ and in src/sentry/integrations/),
+  // last two of another folder this computer holds (.../web/endpoints/ in src/sentry/ and in src/sentry/integrations/),
   // it says one more name, until it is the only one.
   let SUFFIX = null;
   function setDirs(paths) {

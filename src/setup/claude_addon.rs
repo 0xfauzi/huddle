@@ -230,7 +230,7 @@ pub fn refresh() -> Option<String> {
 pub fn health() -> Option<(bool, String)> {
     let bin = agent::find_bin("claude")?;
     if left_out() {
-        return Some((true, "Huddle beside the prompt: left out (`huddle setup` asks again)".into()));
+        return Some((true, format!("Huddle beside the prompt: left out (`{} setup` asks again)", crate::CLI)));
     }
     if !installed() {
         return Some((false, format!("Huddle beside the prompt is not installed: run `{} setup`", crate::CLI)));

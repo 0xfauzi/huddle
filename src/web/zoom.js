@@ -48,9 +48,9 @@ Z.geo=g=>{if(G&&G.p!==g.p){held=null;anim=null}G=g};
    every drawing in #cv, in #cv's own px */
 Z.fade=(cv,els)=>{if(!G)return;const cutL=G.v0>G.d0+1e-3,cutR=G.v1<G.d1-1e-3,L=G.x0,R=G.x0+G.w;let m=document.getElementById('zfade');
  if(!cutL&&!cutR){return}
- if(!m){m=C().sv('svg',{id:'zfade',width:0,height:0,'aria-hidden':'true',style:'position:absolute;width:0;height:0'});m.innerHTML='<defs><linearGradient id="zfg" gradientUnits="userSpaceOnUse"></linearGradient><mask id="zfm" maskUnits="userSpaceOnUse" x="-4000" y="-4000" width="12000" height="200000"><rect x="-4000" y="-4000" width="12000" height="200000" fill="url(#zfg)"/></mask></defs>';document.body.append(m)}
+ if(!m){m=C().sv('svg',{id:'zfade',width:0,height:0,'aria-hidden':'true',style:'position:absolute;width:0;height:0'});const sv=C().sv,box={x:-4000,y:-4000,width:12000,height:200000},d=sv('defs',{}),k=sv('mask',{id:'zfm',maskUnits:'userSpaceOnUse',...box});k.append(sv('rect',{...box,fill:'url(#zfg)'}));d.append(sv('linearGradient',{id:'zfg',gradientUnits:'userSpaceOnUse'}),k);m.append(d);document.body.append(m)}
  const g=m.querySelector('#zfg'),x1=L-EDGE*.35,x2=R+EDGE*.35;g.setAttribute('x1',x1);g.setAttribute('x2',x2);const at=x=>((x-x1)/(x2-x1)).toFixed(4);
- g.innerHTML=`<stop offset="0" stop-color="#fff" stop-opacity="${cutL?0:1}"/><stop offset="${at(L+(cutL?EDGE:0))}" stop-color="#fff"/><stop offset="${at(R-(cutR?EDGE:0))}" stop-color="#fff"/><stop offset="1" stop-color="#fff" stop-opacity="${cutR?0:1}"/>`;
+ g.replaceChildren(...[[0,cutL?0:1],[at(L+(cutL?EDGE:0)),1],[at(R-(cutR?EDGE:0)),1],[1,cutR?0:1]].map(([o,a])=>C().sv('stop',{offset:o,'stop-color':'#fff','stop-opacity':a})));
  for(const s of els){if(!s||s.querySelector(':scope>g.zf9'))continue;const w=C().sv('g',{class:'zf9',mask:'url(#zfm)'});w.append(...s.childNodes);s.append(w)}};
 /* a session's target: its true span, at least 28 px wide (centred on it), never beyond the window */
 Z.hit=(ov,xa,xb)=>{const L=G?G.x0-4:-1e9,R=G?G.x0+G.w+4:1e9;let a=Math.max(L,xa),b=Math.min(R,xb);if(b<a){ov.hidden=true;return}const need=28;if(b-a<need){const c=(a+b)/2;a=Math.max(L,c-need/2);b=Math.min(R,a+need);a=Math.min(a,b-need)}ov.style.left=a+'px';ov.style.width=b-a+'px'};

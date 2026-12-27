@@ -266,6 +266,10 @@ pub(super) fn refused(code: &str, words: impl Into<String>) -> Value {
     json!({ "ok": false, "error": code, "words": words.into() })
 }
 
+/// Who follows a session with their computer; the session looked at (host, session, the host's computer); and who the
+/// host says looks at it too.
+type RoomOf = (Vec<(String, EndpointId)>, Option<(String, String, Option<EndpointId>)>, Vec<String>);
+
 impl Daemon {
     pub(super) fn together_load(&self) {
         let kept: Kept =

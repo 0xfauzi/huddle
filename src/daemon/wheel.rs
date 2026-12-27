@@ -89,6 +89,7 @@ impl Daemon {
         grant: &str,
     ) -> Option<String> {
         let running = self.wheel_running(id);
+        let live = self.live_run(id).is_some();
         let mut w = self.wheel.lock().unwrap();
         w.known.insert((id.to_string(), person.to_string()));
         let mut asked = false;
@@ -107,14 +108,23 @@ impl Daemon {
         if w.offered.get(id).is_some_and(|(p, _)| p == person) {
             w.offered.remove(id);
         }
-        if !running {
+        // Claude Code in a terminal says nothing when a turn is stopped with Esc, so what its hooks said can name a turn
+        // that no longer runs: the same handover asked a second time takes effect at once.
+        let again = !live && w.next.get(id).is_some_and(|n| n.person == person);
+        if !running || again {
             w.next.remove(id);
             return None;
         }
         w.next.insert(id.to_string(), Next { person: person.into(), machine, direct, grant: grant.into() });
         drop(w);
         log(&format!("{person} drives {id} when its turn ends"));
-        Some(format!("{person} drives when this turn ends."))
+        Some(if live {
+            format!("{person} drives when this turn ends.")
+        } else {
+            format!(
+                "{person} drives when this turn ends. If you stopped it, let {person} drive again: it takes effect at once."
+            )
+        })
     }
 
     /// A guest now drives `id` (a pass took effect): their counted turns begin, if the host chose some.
@@ -128,6 +138,12 @@ impl Daemon {
                 w.counted.remove(id);
             }
         }
+    }
+
+    /// As if the host chose `n` turns for `person`'s next pass (tests of other modules).
+    #[cfg(test)]
+    pub(super) fn wheel_count_next(&self, id: &str, person: &str, n: u32) {
+        self.wheel.lock().unwrap().turns_for.insert((id.into(), person.into()), n);
     }
 
     /// The wheel came back to the host of `id` (taken, given back, left, lost): nothing waits on it any more.
