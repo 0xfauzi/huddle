@@ -12,11 +12,11 @@ const lnk=(t,on,o={})=>h('button',{cls:'lnk',on,...o},t);
 /* the form open, by session, and its words: in this page's memory only */
 const open=new Set,words=new Map;
 const asked=S=>(HUD.room?.strip?.asked||[]).filter(o=>o.kind==='share'&&o.to===S.host&&o.session===S.sid);
-L.at=S=>{const st=HUD.room?.strip;if(!st||!S?.host||S.host===C.me?.())return null;const host=S.host,lab=S.s?.label||S.label||'this session';
+L.at=(S,o9a={})=>{const st=HUD.room?.strip;if(!st||!S?.host||S.host===C.me?.())return null;const host=S.host,lab=S.s?.label||S.label||'this session';
  const p=(st.people||[]).find(x=>x.name===host);if(p?.huddle==='old')return null;
  const mine=asked(S),live=mine.find(o=>(o.can||[]).length);
  if(live)return h('div',{cls:'la9'},h('p',{cls:'say9 ink'},o9(live)),lnk('Withdraw',()=>HUD.room.act({act:'withdraw',id:live.id})));
- if(!open.has(S.sid))return h('div',{cls:'la9'},mine[0]?h('p',{cls:'say9'},o9(mine[0])):null,btn(`Ask to look`,()=>{open.add(S.sid);C.redraw();setTimeout(()=>document.getElementById('la9w')?.focus(),30)},'k o',{'aria-label':`Ask ${host} to look at ${lab} with you`}));
+ if(!open.has(S.sid))return h('div',{cls:'la9'},mine[0]?h('p',{cls:'say9'},o9(mine[0])):null,btn(o9a.again?'Ask to look again':`Ask to look`,()=>{open.add(S.sid);C.redraw();setTimeout(()=>document.getElementById('la9w')?.focus(),30)},'k o',{'aria-label':`Ask ${host} to look at ${lab} with you`}));
  const ta=document.getElementById('la9w')||h('textarea',{id:'la9w',maxlength:500,rows:1,placeholder:'What should you look at together?','aria-label':`Why (${host} reads it first)`});
  ta.value=words.get(S.sid)||'';ta.oninput=()=>{words.set(S.sid,ta.value);ta.style.height='0';ta.style.height=ta.scrollHeight+'px'};
  const send=()=>HUD.room.act({act:'look',host,session:S.s?.label||S.sid,words:(words.get(S.sid)||'').trim()},()=>{open.delete(S.sid);words.delete(S.sid)});

@@ -4,7 +4,7 @@
     before her turn ends, and must drive once it ends.
 (b) alice takes back bob's watch-full grant: bob is told so and sees nothing of alice's next turn.
     build first; run with bin/clean (no tie to an agent session; AI_AGENT unset too)."""
-import json, os, subprocess, sys, time
+import json, os, re, subprocess, sys, time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import page_story as ps  # noqa: E402
@@ -65,6 +65,8 @@ def main():
         fp.join(P, "bob", "alice")
         P.shot("bob", "realwheel-joined")
         note("bob's page: " + P.text("bob")[:500].replace("\n", " | "))
+        P.check("alice's band says bob looks at her session", ap.wait_cap("alice", "bob is looking at", 20), ap.cap("alice")[-600:])
+        keep("realwheel-band-joined-80", ap.cap("alice"))
 
         # (a) A turn runs; alice passes the wheel; bob drives only when it ends. Seen every half second.
         ap.prompt("alice", "Run exactly this one Bash command and nothing else: sleep 25 && echo DONE$((6*7))")
@@ -115,15 +117,46 @@ def main():
         time.sleep(6)
         P.shot("bob", "realwheel-b-after")
         P.check("(b) bob sees nothing of alice's next turn", "PELICAN" not in P.text("bob"), P.text("bob")[:800])
-        P.open_huddle("bob")
-        time.sleep(3)
-        P.shot("bob", "realwheel-b-reload")
-        P.check("(b) not after a reload either", "PELICAN" not in P.text("bob"), P.text("bob")[:800])
+        # Asking to look again (joining cannot work without the right), pressed through to alice's yes.
+        P.check("(b) bob is offered Ask to look again, not Join again",
+                "Ask to look again" in P.text("bob") and "Join again" not in fp.buttons(P, "bob"), fp.buttons(P, "bob"))
+        P.click("bob", "Ask alice to look at web-claude with you")
+        P.click("bob", "Ask alice", ms=10000)
+        P.check("alice's band: bob asks to look, 1 share it", ap.wait_cap("alice", "share it", 30), ap.cap("alice")[-800:])
+        keep("realwheel-askagain-80", ap.cap("alice"))
+        time.sleep(1)
+        ap.keys("alice", "1")
+        code = ps.until(lambda: (lambda m: m.group(1).replace(" ", "") if m else None)(
+            re.search(r"type ((?:[A-Z0-9] ?){4}) (?:into it|there)", ap.cap("alice").replace("\n", " "))), 20)
+        if code:
+            P.answer_window("alice", code, False)
+        back = ps.until(lambda: ("You are not in" not in P.text("bob") and "Leave" in fp.buttons(P, "bob")) or None, 60)
+        P.shot("bob", "realwheel-b-back")
+        P.check("(b) bob is back in after alice's yes", back, P.text("bob")[:800])
+        ap.prompt("alice", "Say only the word OSPREY, in capitals.")
+        P.check("(b) and sees her next turn again", ps.until(lambda: "OSPREY" in P.text("bob") or None, 60), P.text("bob")[:800])
+
+        # (c) A right that ends by its own time (the shortest, one minute): bob reads the time is over, sees no more.
+        P.in_terminal("alice", "revoke", "--to", "bob", "--right", "watch-full")
+        ps.until(lambda: "alice no longer shares" in P.text("bob") or None, 30)
+        P.in_terminal("alice", "grant", "--project", "web", "bob", "watch-full", "--for", "1m")
+        t_g = time.time()
+        P.click("bob", "Join again", ms=30000)
+        P.check("(c) bob is in again under the one-minute right",
+                ps.until(lambda: ("Leave" in fp.buttons(P, "bob")) or None, 30), P.text("bob")[:600])
+        over = ps.until(lambda: "is over" in P.text("bob") or None, 120)
+        note(f"time over shown {time.time() - t_g:.0f}s after the grant; page: " + P.text("bob")[:500].replace("\n", " | "))
+        P.shot("bob", "realwheel-c-over")
+        P.check("(c) bob reads that the time is over", over, P.text("bob")[:800])
+        ap.prompt("alice", "Say only the word HERON, in capitals.")
+        ap.wait_cap("alice", "HERON", 60)
+        time.sleep(6)
+        P.check("(c) bob sees nothing after", "HERON" not in P.text("bob"), P.text("bob")[:800])
         logs = "".join(open(os.path.join(P.hh(w_), f)).read() for w_ in ("alice", "bob") for f in os.listdir(P.hh(w_))
                        if f.endswith(".log"))
         P.check("no panic in the logs", "panicked" not in logs)
-        P.check("no PELICAN in bob's daemon logs", "PELICAN" not in "".join(
-            open(os.path.join(P.hh("bob"), f)).read() for f in os.listdir(P.hh("bob")) if f.endswith(".log")))
+        P.check("no PELICAN in bob's daemon logs", not any(w in "".join(
+            open(os.path.join(P.hh("bob"), f)).read() for f in os.listdir(P.hh("bob")) if f.endswith(".log")) for w in ("PELICAN", "HERON")))
     finally:
         subprocess.run(ap.TM + ["kill-server"], capture_output=True)
         P.finish()

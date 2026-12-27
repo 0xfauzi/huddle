@@ -669,7 +669,7 @@ def part_live():
         P.click("alice", "bob", loose=True, within="People in this project", withinRole="list")
         P.click("alice", "Take back: bob may drive when you let them")
         P.click("alice", "Take back: bob may watch your sessions in full")
-        P.see("bob", "alice took back your right to watch.", ms=20000)
+        P.see("bob", "alice no longer shares", ms=20000)
         P.check("taking back watching ends bob's view at once, and his page says so (not a lost connection)",
                 "connection" not in P.text("bob"), P.text("bob")[:2000])
         P.shot("bob", "rights-back")

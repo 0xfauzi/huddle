@@ -736,7 +736,7 @@ def part_watchagain():
     def go(P):
         live_pair(P, drive=False)
         print(P.in_terminal("alice", "revoke", "--to", "bob", "--right", "watch-full"), flush=True)
-        P.see("bob", "took back your right to watch", ms=30000)
+        P.see("bob", "alice no longer shares", ms=30000)
         first = end_at(P)
         observe(P, "taken1", n=900)
         time.sleep(3)
@@ -754,7 +754,7 @@ def part_watchagain():
                 (first, second))
         b = body(P, "bob")
         P.check("bob reads again that alice took back his right to watch, and is offered nothing it no longer allows",
-                "took back your right to watch" in b and "live session ended" not in b and "Join again" not in b
+                "alice no longer shares" in b and "live session ended" not in b and "Join again" not in b
                 and "You still follow it" not in b and "You\nfollow" not in b, b[:1500])
         P.says_true("bob", "watchagain")
     return run("watchagain", {"alice": "mbp", "bob": "xps"}, go)
