@@ -116,7 +116,7 @@ function fill(b,bk,ta){const v=b.view.length||!b.doc.ch.length?b.view:viewOf(b),
  flush();if(marks.has(v.length))for(const p of marks.get(v.length))out.push(cur(p,named(p)));out.push('\u200b');
  bk.replaceChildren(...out);
  /* with others' words or cursors in it, the textarea's own letters stand aside for the coloured ones behind */
- const many=v.some(c=>c.id[1]!==me)||marks.size>0;bk.hidden=!many;if(ta){ta.classList.toggle('wtx9',many);if(many)match(ta,bk)}}
+ const many=v.some(c=>c.id[1]!==me)||marks.size>0;bk.hidden=!many;if(ta){/* an empty box keeps its own letters and its placeholder: only a cursor is drawn behind */ta.classList.toggle('wtx9',many&&v.length>0);if(many)match(ta,bk)}}
 const cur=(p,named=true)=>{const e=h('i',{cls:'wcur9','aria-hidden':'true'},named?h('b',{},p):null);e.style.setProperty('--who',C.col(p));return e};
 /* the coloured copy lies exactly under the letters typed */
 function match(ta,bk){const s=getComputedStyle(ta);for(const k of['fontFamily','fontSize','fontWeight','lineHeight','letterSpacing','paddingTop','paddingRight','paddingBottom','paddingLeft','textIndent','wordSpacing'])bk.style[k]=s[k];bk.style.width=ta.clientWidth+'px';bk.style.height=ta.clientHeight+'px';bk.style.top=ta.offsetTop+'px';bk.style.left=ta.offsetLeft+'px';/* clipped only when the box scrolls: a cursor's name over the first line stays in sight */bk.style.overflow=ta.scrollHeight>ta.clientHeight+1?'hidden':'visible';bk.scrollTop=ta.scrollTop}
