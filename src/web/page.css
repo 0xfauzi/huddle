@@ -1508,6 +1508,11 @@ textarea.f9{resize:none;overflow:hidden;min-height:0;display:block;white-space:p
 #todo .wh9q p{margin:2px 0 0;color:var(--ink)}
 .wh9s h3{margin-top:0}
 
+/* lane reach: boxes */
+.bx9a{white-space:nowrap}.bx9 .sent2 .bx9a .lnk{margin-left:12px}.bx9 .sent2 .bx9a .lnk:first-child{margin-left:0}
+.bx9 .sent2 b{font-weight:600}
+.bx9f{margin:-2px 0 16px}.bx9f .f9{max-width:320px;margin-bottom:10px}
+.bx9 .sure{margin:0 0 18px}
 /* ---- WRITING TOGETHER (writing.js): who sees what of your box, words shown as they are typed, a box written together ---- */
 .wun9 .say9{margin:0;font-size:14px;line-height:19px;color:var(--mid);text-wrap:pretty}.wun9 .say9+.say9{margin-top:6px}.wun9 .lnk{font-size:14px}
 #todo>.wun9{margin-left:22px}
@@ -1525,3 +1530,6 @@ textarea.wtx9::selection{color:transparent;background:color-mix(in srgb,var(--mi
 .wop9 textarea:focus{box-shadow:inset 0 -4px var(--mine)}
 .wop9 .wtk9:empty{display:none}
 .wmk9{color:var(--mid)}
+/* what a session does, cut to two lines on the drawing, is read whole where the keyboard or the pointer is on its name */
+#cv .lb:focus-within,#cv .lb:hover{z-index:3}
+#cv .lb:focus-within p,#cv .lb:hover p{-webkit-line-clamp:none;display:block;overflow:visible;background:var(--bg);box-shadow:0 0 0 6px var(--bg)}

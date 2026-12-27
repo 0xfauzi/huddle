@@ -141,6 +141,7 @@ const PAGE_SCRIPTS: &[(&str, &str)] = &[
     ("start.js", include_str!("../web/start.js")),
     ("team.js", include_str!("../web/team.js")),
     ("computer.js", include_str!("../web/computer.js")),
+    ("boxes.js", include_str!("../web/boxes.js")),
     ("day.js", include_str!("../web/day.js")),
     ("follow.js", include_str!("../web/follow.js")),
     ("write.js", include_str!("../web/write.js")),
@@ -1588,6 +1589,7 @@ impl Daemon {
             p if strip::ours(p) => self.web_strip_get(),
             p if drafts::ours(p) => self.web_drafts_get(),
             p if approve::ours(p) => self.web_approve_get(q),
+            "/api/mailboxes" => self.boxes_list().map(|l| reply_json(json!(l))).unwrap_or_else(said_no),
             "/api/access" | "/api/keys" | "/api/reach" | "/api/report" | "/api/projects/loosens" => {
                 self.web_rights_get(path, q).await.unwrap_or_else(|| refuse(StatusCode::NOT_FOUND))
             }
@@ -1682,6 +1684,12 @@ impl Daemon {
             p if strip::ours(p) => self.web_strip_post(p, body).await,
             p if drafts::ours(p) => self.web_drafts_post(body),
             p if approve::ours(p) => self.web_approve_post(p, body),
+            "/api/mailboxes" => match parse::<crate::boxes::BoxChange>(body) {
+                Some(c) if c.name.len() <= 64 && c.to.as_ref().is_none_or(|t| t.len() <= 64) => {
+                    self.boxes_change(c).map(|d| reply_json(json!(d))).unwrap_or_else(said_no)
+                }
+                _ => refuse(StatusCode::BAD_REQUEST),
+            },
             _ => match path.strip_prefix("/api/team/") {
                 Some(what) => self.web_team(token, what, body).await,
                 None => match self.web_write_post(conn, path, body).await {
