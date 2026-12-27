@@ -775,7 +775,7 @@ ul.opts9{list-style:none;margin:0 0 14px;padding:0;display:grid;gap:4px}ul.opts9
 .ran pre.run9{margin:8px 0 0;padding:0 0 0 12px;border-left:1px solid var(--rule);font-size:13px;line-height:18px;color:var(--ink);white-space:pre-wrap;overflow-wrap:anywhere;max-height:360px;overflow:auto}
 /* a command with options is kept whole (span.nb9) and stays in the command's ink, not the grey of how it went */
 .ran b .nb9{color:inherit}
-.nb9.nbw9{white-space:normal}.nb9u{white-space:nowrap}.ran b .nb9u{color:inherit}.nbw9b .nb9u{white-space:normal;overflow-wrap:anywhere}.nb9d{white-space:nowrap}
+.nb9.nbw9{white-space:normal}.nb9u{white-space:nowrap}.ran b .nb9u{color:inherit}.nbw9b .nb9u{white-space:normal;overflow-wrap:anywhere}.nb9d{white-space:nowrap}.ran b .nb9d{color:inherit}
 
 
 /* ---------- write.js: later additions ---------- */
@@ -1917,3 +1917,8 @@ section.fold9 svg path.tm-hair{stroke-linecap:round}
 #who .mw9one{font-size:14px;color:var(--ink);text-decoration-color:var(--ink)}
 #fold9 .ft9 textarea[wrap=off]{white-space:pre;overflow-x:auto;overflow-y:hidden}
 .pw9s{white-space:nowrap}
+/* lane session: a finished answer reads from its start (words9.js done) */
+.said.live9.done9{justify-content:flex-start;max-height:520px;-webkit-mask-image:none;mask-image:none}
+.said.live9.done9.cut9{-webkit-mask-image:linear-gradient(#000 calc(100% - 36px),transparent);mask-image:linear-gradient(#000 calc(100% - 36px),transparent)}
+.said.live9.done9.open9{max-height:none}
+.more9a{font-size:14px;margin-top:6px;justify-self:start;align-self:start}

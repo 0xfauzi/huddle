@@ -161,6 +161,24 @@ def moment7():
     print("send to the session:", out[-300:])
     time.sleep(8)
     shots("m7-mail", more=False)
+    t = P.text("bob")
+    P.check("bob's own stopped prompt is not said to have missed Claude", "did not reach" not in t, [l for l in t.splitlines() if "reach" in l])
+    try:
+        P.click("alice", "Give it to Claude", ms=8000)
+        code = P.code_shown("alice", ms=6000)
+        if code:
+            P.answer_window("alice", code, False)
+        time.sleep(6)
+        shots("m7-given", more=False)
+    except Exception as e:
+        P.check("Give it to Claude went through", False, e)
+
+
+def moment8():
+    L.send(P, "alice", "Clean the caches and commit the fix to retry.py.\nRUN: rm -rf .pytest_cache __pycache__ && git add retry.py && git commit -m 'Raise the last error instead of calling again'")
+    P.see("alice", "Allow once", ms=30000)
+    time.sleep(2)
+    shots("m8-waits")
     print("session", sid)
 
 
@@ -169,6 +187,7 @@ step("moment2", moment2)
 step("moment3", moment3)
 step("moment5", moment5)
 step("moment7", moment7)
+step("moment8", moment8)
 P.finish()
 for r in P.results:
     if isinstance(r, tuple) and not r[1]:

@@ -94,7 +94,7 @@ P.column=(S,todo)=>{if(!S||P.gone)return;if(S.sid!==P.sid){P.sid=S.sid;P.read=nu
   e.style.setProperty('--who',C.col(p.who));out.push(e)}
  const mine=(d.in?d.points:[]).find(p=>p.who===me());
  /* where the open turn shows the line, it is said there */if(mine&&!(mine.place==='answer'&&openAt(mine)))out.push(h('div',{cls:'pn9'},say(`You point at ${mine.file?mine.file+', line '+mine.line:'line '+mine.line}. ${seeIt(S)}; it fades when the next turn ends.`),h('p',{cls:'say9'},lnk('Take it back',unpoint))));
- if(P.faded&&Date.now()-P.faded.at<120000&&!mine)out.push(say(`Your point at line ${P.faded.line} has faded: ${P.faded.host===me()?'your':(P.faded.host||'the')+'\u2019s'} next turn has ended.`));
+ if(P.faded&&Date.now()-P.faded.at<120000&&!mine)out.push(say(`Your point at line ${P.faded.line} has faded: the next turn has ended.`));/* (whose turn that was is not known here: the one who drove it, not always the host) */
  if(d.in&&d.old?.length&&(mine||P.form))out.push(say(`${and(d.old)}\u2019s Huddle is too old to see points.`));
  const F=P.follow;if(F.following){const w=F.where;out.push(h('div',{cls:'pn9 pf9'},say(`You follow ${F.following}\u2019s view.`,true),say(w&&!w.can?`${F.following} is somewhere you cannot see: your view stays here.`:`Where ${F.following} goes on Huddle\u2019s page, yours goes, until you scroll or click.`),h('p',{cls:'say9'},lnk('Stop',()=>follow('')))))}
  if(P.note)out.push(say(P.note));
