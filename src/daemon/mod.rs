@@ -8,6 +8,8 @@ mod approvals;
 mod approve;
 mod approver;
 mod ask;
+mod band;
+mod boxes;
 mod confirm;
 mod decide;
 pub(crate) use confirm::window_check;
@@ -43,6 +45,7 @@ mod verify;
 mod watchfull;
 mod web;
 mod wheel;
+mod writing;
 #[cfg(unix)]
 pub(crate) use web::kept_listener;
 
@@ -160,6 +163,7 @@ pub async fn run(service: bool, after: bool) -> Result<()> {
     web::forget_drafts_file();
     tokio::spawn(daemon.clone().home_loop());
     tokio::spawn(daemon.clone().relay_loop());
+    tokio::spawn(daemon.clone().writing_loop());
     tokio::spawn(daemon.clone().web_keep_open());
     tokio::spawn(daemon.clone().foryou_loop());
     tokio::spawn(daemon.clone().together_loop());
@@ -331,6 +335,8 @@ pub struct Daemon {
     rights_moved: std::sync::atomic::AtomicU64,
     /// The page's web server, its launches and its pages (see `web`). A leaf lock.
     web: Mutex<web::Web>,
+    /// Writing together: the boxes shown in live sessions, in memory only (see `writing`). A leaf lock.
+    writing: Mutex<writing::State>,
     /// The last hook event of each agent since this daemon started, for `huddle doctor` (see `diagnostics`).
     hooks_seen: Mutex<HashMap<String, HookSeen>>,
     /// The sessions whose hooks reached this daemon since it started, by key: whether the last one said its folder is
@@ -624,6 +630,7 @@ impl Daemon {
             heard: Default::default(),
             own_relay: Default::default(),
             // `open` says whether it is; a test's daemon never writes one.
+            writing: Default::default(),
             key_kept: std::sync::atomic::AtomicBool::new(true),
             #[cfg(test)]
             fake_claude_dir: Default::default(),
@@ -897,6 +904,8 @@ impl Daemon {
             }
             Request::Grants { all } => json!(self.grants_list(all)?),
             Request::GrantRevoke { id, to, right, all } => json!(self.grant_revoke(id, to, right, all)?),
+            Request::Mailboxes { change: None } => json!(self.boxes_list()?),
+            Request::Mailboxes { change: Some(c) } => json!(self.boxes_change(c)?),
             Request::Held => json!(self.inner.lock().unwrap().store.held()?),
             Request::ActivitySince { after, since, filter, wait_secs, content, notices } => {
                 // Content is asked for, and kept, only while this connection's watch runs (`drop_conn` ends it).

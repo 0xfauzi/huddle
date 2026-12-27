@@ -166,7 +166,7 @@ def part_live_session():
         # bob suggests; alice sends it; alice lets bob drive; bob asks for a command; alice allows it
         send(P, "bob", "Also add a test for hello", suggest=True)
         P.click("alice", "Send bob\u2019s suggestion to Claude", within="Also add a test", ms=20000)
-        P.see("bob", "fake reply to:", ms=30000)
+        P.see("bob", "fake reply to: Also add a test", ms=30000)
         P.click("alice", "Let drive", ms=30000)
         w = P.confirm("alice")
         P.check("letting bob drive goes through Huddle's window, which names him", "bob" in w, w)
@@ -503,6 +503,7 @@ def part_live_friends():
     import page_rights
     import page_day as pd
     P = bl.Yesterday("live-friends", {"alice": "mbp", "bob": "xps", "carol": "nuc", "bob2": "x1"})
+    P.delivers("alice")
     try:
         team3(P)
         P.cli("alice", "setup", "--no-service")

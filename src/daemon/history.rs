@@ -960,9 +960,11 @@ impl Daemon {
             let start = evs.first().map(|e| e.ev.at).or(row.map(|r| r.first_at)).unwrap_or(since);
             let ended = ended(&evs);
             let mut activity: BTreeMap<i64, u32> = BTreeMap::new();
+            let mut minutes: BTreeMap<i64, u32> = BTreeMap::new();
             let mut files: Vec<String> = Vec::new();
             for e in &evs {
                 *activity.entry((e.ev.at - start) / bucket_ms).or_default() += 1;
+                *minutes.entry((e.ev.at - start) / 60_000).or_default() += 1;
                 if matches!(e.ev.class.as_deref(), Some("edit" | "write"))
                     && let Some(t) = &e.ev.target
                     && !files.contains(t)
@@ -1044,6 +1046,7 @@ impl Daemon {
                 line: status.map(|s| h::Line { kind: "status".into(), text: s }),
                 bucket_ms,
                 activity: activity.into_iter().collect(),
+                minutes: minutes.into_iter().collect(),
                 files,
                 also_changing,
                 overlaps: overlap_refs,
@@ -1107,7 +1110,10 @@ impl Daemon {
                         && let Some((at, p)) = latest
                         && !(role.as_deref() == Some("guest") && moved_on(at))
                     {
-                        sv.line = Some(h::Line { kind: "prompt".into(), text: util::one_line(&p, 200) });
+                        sv.line = Some(h::Line {
+                            kind: "prompt".into(),
+                            text: util::one_line(&crate::doing::unframed(&p), 200),
+                        });
                     }
                     sv.strand = Some(strand);
                 }

@@ -500,6 +500,13 @@ longer (up to 0.7 s here), as its snapshot stores the whole tree. Details: [DESI
 - **Messages reach each agent on its delivery path.** Claude Code, Codex, opencode, pi and Reason receive them during a
   session, and idle sessions can wake. Command Code, Cursor, Gemini, Copilot and Grok receive them after a tool call or
   at the end of a turn. DeepSeek Harness gets them when it checks its inbox. Every tool result says if mail is waiting.
+- **Before you write, you see when it will be read.** `huddle who`, `list_team` and the page's write boxes say the
+  same words for each session: at once (it is woken if idle), at its next step, in its next turn (a live session), only
+  when asked (it checks its inbox, or someone runs `huddle listen`), after its person passes it on (they hold what
+  teammates' agents send, the default), when it runs again, when its computer is back, or unknown when the teammate's
+  Huddle is too old to say. Each computer tells its teammates how it hands mail to each of its sessions now, and tells
+  again when a session falls back (its push fails). `list_team` adds, for a session hosted live, whether the one asking
+  may join it, or that its person has not let them watch it.
 - **Check progress without resending.** `message_status` reports outgoing messages as queued, accepted, handed to the
   agent or replied to. Reuse `idempotency_key` to retry the same `send_message`; receipts are kept seven days. A
   message's text leaves the recipient's mailbox a day after it was given to the agent; [History](#history) keeps a
@@ -519,12 +526,14 @@ longer (up to 0.7 s here), as its snapshot stores the whole tree. Details: [DESI
   [Activity](#activity).
 
 ```sh
-huddle who                                                    # who's around and what their sessions are doing
+huddle who                                                    # who's around, what they do, when a message is read
 huddle send alice/api-claude "did the token format change?"   # message one of alice's agents
 huddle send alice/api-claude --notify "approve the deploy?"   # and pop it up on alice's screen
 huddle send alice/api-claude --file schema.json "the schema"  # with a small text file
 huddle send 'repo:api' "deploying api at 5"                   # everyone you share that repository with
 huddle listen --as terminal                                   # replies to what you sent from this terminal
+huddle mailbox                                                # your own mailboxes: last use, unread, who listens
+huddle mailbox rename review api-review                       # says what happens to its mail; --yes does it
 huddle setup                                                  # which agents are on it, and how messages are handled
 huddle folder ~/personal off                                  # sessions in ~/personal stay off the network
 huddle watch                                                  # what agent sessions are doing, as it happens
@@ -562,6 +571,11 @@ huddle status --session review --state end
 - End removes live presence. Normal offline mail rules still apply. After six hours without a report or
   a daemon restart, report again before listening. A permanent `listen --as` mailbox is separate and
   visible across shared projects.
+- `huddle mailbox` lists your permanent mailboxes with their last use, unread mail and whether a `listen` waits on
+  one now. `rename`, `archive` (out of `who`, mail kept), `restore` and `retire` (the name is given up for good) each
+  say first what happens to the mail in it and to mail sent to its name later, and do it with `--yes`. Mail to a
+  renamed name reaches the same mailbox under its new name, and the sender is told; mail to a retired name is
+  refused with the reason. Neither ever reaches another session.
 
 ## How it works
 
@@ -684,11 +698,16 @@ huddle doctor --report          # also write the report to ~/huddle-doctor.txt (
 
 It checks: this program's and the daemon's versions; the team's relay, if it has one (reached directly, through the
 proxy in `HTTPS_PROXY`, or not, and why, such as a proxy that refuses it), and without one what that means; local-network
-discovery, and each teammate's machine (connected now, direct or relayed, or when last seen); each agent found here
-(its program and version, whether Huddle's hooks and MCP entry are what `huddle setup` writes today, Codex's hook
-trust, the approval gate); the last hook event of each agent and, where its hooks say, which program hosted that session
-(a terminal, `claude -p`, `codex exec`; other hosts show as unknown); and which program would show a confirmation
-window. It exits 1 when there is a problem.
+discovery, and each teammate's machine (connected now, direct or relayed, or when last seen); then one section for
+each agent found here (and for one whose hooks reached Huddle though its program was not found), with all of it
+together: its program and version; whether Huddle's hooks, MCP entry and (Claude Code) status line are what `huddle
+setup` writes today; trust where the agent asks for it (Codex's trust entry for each hook; for Claude Code and Gemini
+CLI, which ask once per folder, only whether a hook has run at all); its last hook event, when, and whether that came
+before the daemon last started; which program hosted that session where its hooks say (a terminal, `claude -p`, `codex
+exec`); and how many of its sessions have Huddle's MCP server connected now (a session whose hooks reach Huddle while
+no MCP server of Huddle's is connected to it is a problem: its agent has no Huddle tools). What Huddle cannot know is
+`unknown`, not `PROBLEM`; each agent ends with one `next` line, the single most useful thing to do. Then the approval
+gate and which program would show a confirmation window. It exits 1 when there is a problem.
 
 It changes nothing: it does not start the daemon (any other command does), set anything up or repair anything. With
 `--peer` the daemon dials that teammate's machines now, and `--report` writes the report file. It runs each agent's
@@ -699,7 +718,7 @@ with `--as` and machine names (by default, the computer's host name) may identif
 send it.
 
 To see whether an app (Claude Code's desktop app, an editor extension) runs Huddle's hooks: send one prompt there, then
-run `huddle doctor` and look under "Sessions seen". More in [DESIGN.md](DESIGN.md#troubleshooting).
+run `huddle doctor` and look at that agent's `last event` line. More in [DESIGN.md](DESIGN.md#troubleshooting).
 
 ### Trusted proxy certificates
 

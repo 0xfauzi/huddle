@@ -26,6 +26,23 @@ and the reference differ, this text decides. A rule that cannot hold is changed 
   person watch-full in the project.
 - One panel at the right for the one open thing: a conversation with a box to write in, a person's access, or the go-live code. On a narrow window it goes below.
 - Added to the reference (built): when something that waits for this person is outside the visible part, the header shows one black button, "One more thing waits for you" or "3 more things wait for you" (each wait counted, also two in one session), that scrolls to the first. It goes when nothing is hidden.
+- The clock's part of the day (issue 27, `zoom.js`): by default the whole day so far. In the clock's own row, right of
+  now (above the clock where a panel or a half screen leaves no room there), three words: Last 15 minutes, Last hour,
+  Today, the one shown underlined in ink. A pinch, or Ctrl or Cmd with the wheel, zooms at the pointer over the drawing;
+  the wheel alone zooms over the hours; a sideways wheel or a drag on the drawing moves it; the hours take the focus,
+  and there plus and minus zoom, the arrows move by a quarter, Home goes to the day's start, End or N back to now, 0
+  to the whole day. Five minutes is the least shown. A window that ends at now follows now; one that ends in the past
+  stays there whatever arrives, its end time grey where now was, and "Back to now" before the three words. Strands
+  that run on past an edge fade out there (never cut square). Sessions with nothing in the window leave the drawing
+  (never one that waits for this person) and are named once under it, each name bringing the window to its session;
+  while a hand moves the window the rows stay as they were and are counted again when it lets go. The window is kept
+  per project for the tab: opening a session and coming back finds it. A session's target is at least 28 px wide
+  around its true span; its drawn length stays true. The change of window from the words and keys is a soft slide of
+  320 ms; none with reduced motion.
+- The room for a row's words (issue 28): a row's name, what it does (two lines) and its line of where and whose stand
+  left of the strand's start when they fit there in one, two and one lines, measured in the page's type; otherwise
+  above the strand, where the drawing's width is theirs. What a session does, cut at two lines, is read whole where
+  the keyboard or the pointer is on its name.
 - Earlier days: a list under the drawing, of the sessions that ran in the project's repositories (the view's `earlier[].projects`). Empty project: one sentence that says what to do.
 
 ## Session, Turn, File
@@ -107,7 +124,13 @@ their rules, starts a session, and looks after this computer.
   tritan vision. Where two neighbours still come closer than 10 (a choice), one of them gets a dash pattern beside the
   colour, everywhere that person is drawn; the tree's label shows the pattern too. The harness measures this again.
 - **This computer.** Its agents, each a line of its last 14 days feeding this computer's strand (one that is connected
-  but has sent nothing is dotted, with an open ring, and says the one step left); the settings people change, as
+  but has sent nothing is dotted, with an open ring, and says the one step left). Beside each, in sentences and never a
+  word of state, what reaches Huddle from it, as `huddle doctor` groups it per agent: its last event and when ("Its last
+  prompt came at 17:12"), whether that came before Huddle started again ("not known until its next prompt"), its
+  sessions with Huddle's tools now, and the one thing to do: one prompt, or starting again a session that reaches Huddle
+  without Huddle's tools; "Look again" while a prompt is awaited. What Huddle cannot know is said as not known, so Health
+  does not count it again. All of it stays on this computer: event kinds, times and counts, no folder and no prompt
+  (`tests/e2e/reach_health.py`). Then the settings people change, as
   sentences; health in one line unless something waits; and, behind "Less often", the rare settings, the record of
   approvals with a check of a copy someone sent, leaving the team, and taking Huddle off.
 - **Rights and checks** (`rights.js`). "Who may do what" on the team: today's clock, a strand per person, each right a
@@ -214,6 +237,23 @@ whether their page is open or not, and with their computer off (then it waits, a
   through once and for all. Never held: what is written to the person, what their own other computers send, and a
   person's own answer to what this agent asked them.
 - **A draft is never on disk.** Huddle holds what was typed and not sent in its memory, for a page that comes back.
+- **One's own mailboxes.** This computer has "Your mailboxes here" (`src/web/boxes.js`, `huddle mailbox`): each of
+  the person's mailboxes on it, one sentence each, with when it was last used, what is unread and from whom, and
+  whether a listen waits on it now; `terminal` first, which stands for the person and cannot be changed. Rename, Put
+  away and Retire first show Huddle's own sentence of what happens to the mail in it and to mail sent to its name
+  later, with the button under it; Bring back is at once. They are the person's own, so no window. Put away: out of
+  the directory (`who`, `list_team`, the page's lists, what teammates are told), its mail kept, mail sent to it still
+  taken. Renamed: its mail moves with it, and mail to the old name, also mail a teammate's computer kept while it was
+  offline, goes to the same mailbox under its new name, the sender told so. Retired: its unread mail is refused (the
+  senders' computers are told), mail to the name is refused with the reason, and no session takes the name again.
+  The receiving computer decides as mail arrives (`daemon/boxes.rs`, kept in the store, so it holds after a restart);
+  teammates' computers hear of the names given up in their presence (`Presence.boxes_gone`, which an older Huddle
+  ignores) and say so before sending to a retired one.
+- **When it will be read, before it is written.** Under the field beside the day for a teammate's agent, and on each
+  row of the Write panel, the sentence `huddle who` and `list_team` say too (`src/daemon/reach.rs`, read through the
+  write check by `src/web/reach.js`, asked again after 8 s at most): at once, at its next step, in its next turn, only
+  when asked, after its person passes it on, when it runs again, when its computer is back, or unknown for a teammate
+  whose Huddle is too old to say how its sessions take mail.
 - **What is typed stays with whom it is for.** The field beside the day keeps a draft for each session and mailbox, the
   Write panel one for each person or group of sessions, and sending clears only the words that were sent.
 - **The person's mailbox.** Everyone has one, `<person>/terminal`, on each of their computers (Huddle registers it when
@@ -407,6 +447,23 @@ for that guest, not the host:
 - the host's Huddle answers the agent with the input it was asked with, never another: what the guest allowed is that.
   When nobody can be asked (the guest's Huddle is off or too old), the request goes back to the host as any request.
 The plain way (a guest tells the host "it is fine") waits for the found lane's channel and is not on the page yet.
+## The wheel (phase 10, `wheel.js`, daemon `wheel.rs`)
+Who drives a live session, in the right column of both pages, beside the strands of the braid.
+- **Let drive while a turn runs.** The host's Let drive does not stop the turn: both pages say "alice drives when this
+  turn ends." (the host may Keep the wheel), and the wheel changes hands when it ends; the strands cross there.
+- **Huddle's window once.** The first Let drive of a person in a session goes through Huddle's window; while that drive
+  right holds, giving the wheel to them again in the same session is at once.
+- **Take back** stays at once and stops the guest's running turn. Then the host may say why in one line ("Why, for
+  alice (optional)", Send to alice); the guest reads it in the host's words ("bob says why"), until the wheel moves.
+- **Give back.** The guest gives the wheel back at once, or with "Send this, then give the wheel back": the prompt goes
+  in first and runs to its end (a wheel given back never stops a running turn; it ends the drive right as before).
+- **Counted turns.** A pass for a number of turns (1 to 20, `turns` on the pass act) gives the wheel back by itself
+  after the last; both pages say "turn 1 of 2". The page has no control for it yet: the act and the add-on have it.
+- **After a halt.** When the host lets a halted Claude Code session use tools again (`huddle resume`), its next prompt
+  tells the model once that the earlier stop no longer applies; without that line a real session goes on refusing.
+- **Not there yet.** The guest's "Ask to drive" and the host's offer the guest says yes to need the link between
+  Huddles that carries them; until then Let drive passes as before and the page draws no ask.
+
 ## Leaving, coming back, the record (working together, step 10)
 
 In a session's right column, under what waits (`src/web/record9.js`; the prototype's moment 9):
@@ -426,6 +483,28 @@ In a session's right column, under what waits (`src/web/record9.js`; the prototy
   changed; "Counted from what happened; kept on this computer." **Copy** and **Save as text** give the same as plain
   text with the turns in order. Counted on each computer from what that computer kept (`src/daemon/decide.rs`), so it
   needs nothing from anyone else and stays as long as that computer keeps turns.
+
+## Writing together in a live session (phase 10, `writing.js`)
+
+Under the box of a live session, one line says who sees what of it, and its links change that. Off by default; only
+people in the session now; in memory only on each computer, never kept, never logged (the debug frame log keeps a
+frame's size only), and nothing reaches an agent until the driver sends it (`src/daemon/writing.rs`,
+`src/together_text.rs`; `GET`/`POST /api/writing`, `{k:'writing'}` on the stream).
+
+- **The mark.** "bob sees that you are writing, not the words." While someone types, the others read "is writing" at
+  their name in the people list, never the words. **Write unseen** stops the mark ("Nobody sees that you are writing.").
+- **Show the words.** The others see the box as it is typed, in the writer's colour, under the people ("bob writes for
+  this session; you see the words"); the driver has **Take in**, which adds them to their own box. A guest still offers
+  theirs with Suggest. **Hide them** takes them away at once.
+- **Write together.** The others type in the box too, each in their colour with a named cursor; the box's writer sends
+  it ("bob writes in this box with you, each in their own colour. You send it."). **Write alone** keeps it shown, read
+  only.
+- **How it holds.** Every character has an id; a change names the character it follows, so changes taken in any order,
+  twice, or late give the same text on every computer. The host's computer numbers each change and passes it on; a gap
+  brings the whole box again; a change not acknowledged goes again. Only changes are sent (about 300 bytes a key);
+  composing (an input method) is never cut, and undo undoes one's own typing only.
+- **Unhappy paths.** A person who leaves stops seeing the box at once (the host drops them); a Huddle that restarts
+  starts empty; a teammate whose Huddle is too old is named once ("alice's Huddle is too old to show words as they are written: they see only what is sent.").
 
 ## Checks
 `tests/web/run.js` drives the page by real clicks against a stub daemon (`tests/web/stub.js`): a new person starts

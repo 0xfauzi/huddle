@@ -65,8 +65,20 @@ Z.axis=(cv,o)=>{if(!G)return;const{h}=C(),cur=st(G.p),past=cur.mode==='pin'&&G.v
  const hand=h('div',{cls:'zh9',tabindex:'0',role:'group','aria-label':`${said()} Plus and minus zoom, the arrows move it, End comes back to now.`});hand.style.left='0';hand.style.width=G.x0+G.w+'px';cv.append(hand);
  hand.onkeydown=e=>{if(e.metaKey||e.ctrlKey||e.altKey)return;const k=e.key,s=span();let did=1;if(k==='+'||k==='=')zoom(1/1.6);else if(k==='-'||k==='_')zoom(1.6);else if(k==='ArrowLeft')pan(-s/4);else if(k==='ArrowRight')pan(s/4);else if(k==='End'||k==='n'||k==='N')put(G.d1-s,G.d1,{soft:1});else if(k==='Home')put(G.d0,G.d0+s,{soft:1});else if(k==='0')put(G.d0,G.d1,{soft:1});else did=0;
   if(did){e.preventDefault();e.stopPropagation();requestAnimationFrame(()=>requestAnimationFrame(()=>{const n=document.querySelector('#cv .zh9');if(n){n.focus({preventScroll:true});n.setAttribute('aria-label',`${said()} Plus and minus zoom, the arrows move it, End comes back to now.`)}}))}};
- if(past){const nw=cv.querySelector(':scope>.nw');if(nw)nw.hidden=true;const e9=h('i',{cls:'nw zend9','aria-hidden':'true'},h('b',{},tm(G.v1)));e9.style.left=G.x0+G.w+'px';e9.style.top='0';cv.append(e9)}
+ if(past){const nw=cv.querySelector(':scope>.nw');if(nw)nw.hidden=true;const e9=h('i',{cls:'nw zend9'+(o.sm?' sm':''),'aria-hidden':'true'},h('b',{},tm(G.v1)));e9.style.left=G.x0+G.w+'px';e9.style.top='0';cv.append(e9)}
  cv.classList.toggle('zoomed',Z.on(G.p))};
+/* a strand's moments of work, as many as the window shown holds (96 across it, as the day's own buckets), each where its
+   work was and never outside the session's true span: from Huddle's count per minute where it sends one, else from
+   the day's buckets */
+Z.marks=(s,end)=>{const fine=s.minutes?.length>0,b=fine?MIN:s.bucket_ms||MIN,src=fine?s.minutes:s.activity||[],w=G?Math.max(b,(G.v1-G.v0)*MIN/96):b,k=Math.max(1,Math.round(w/b)),e=Math.max(s.start,end||Date.now()),g=new Map;
+ for(const[i,c]of src){const j=Math.floor(i/k);g.set(j,(g.get(j)||0)+c)}
+ return[...g].map(([j,c])=>({t:Math.max(s.start,Math.min(e,s.start+(j*k+k/2)*b)),w:c}))};
+/* the room a row's words need beside its strand (issue 28): the name on one line, what it does on at most two, the line
+   of where and whose on one; measured in the page's own type. Words that need more than the room left of the strand
+   stand above it, where the drawing's width is theirs */
+const RUL=document.createElement('canvas').getContext('2d');
+const wd=(t,f)=>{RUL.font=f;return RUL.measureText(String(t||'')).width};
+Z.need=(name,line,meta)=>Math.ceil(Math.max(wd(name,'600 21px Host'),Math.min(560,wd(line,'15px Host')/2+28),wd(meta,'13px Host'))+6);
 /* gestures over the day, set once on #proj: the wheel with Ctrl (and a trackpad's pinch, which Chromium sends so) zooms at
    the pointer, sideways wheel moves; over the hours the plain wheel zooms; a drag on the drawing moves it */
 let wired=false,endT=0;

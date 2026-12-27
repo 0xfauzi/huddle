@@ -1019,6 +1019,7 @@ impl Daemon {
                 }
             }
             Frame::Look { session, on } => self.take_look(peer, &who, &session, on),
+            Frame::Text(t) => self.take_text(peer, &who, t),
             Frame::Room(r) => {
                 let ok = {
                     let mut t = self.together.lock().unwrap();

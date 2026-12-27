@@ -1,8 +1,10 @@
 mod activity;
 mod addrbook;
 mod agent;
+mod agent_health;
 mod antigravity;
 mod approval;
+mod boxes;
 mod bridge;
 mod claude;
 mod client;
@@ -15,6 +17,7 @@ mod doing;
 #[cfg(all(debug_assertions, unix))]
 mod fakeclaude;
 mod files;
+mod footer;
 mod gate;
 mod gatehook;
 mod git;
@@ -44,6 +47,7 @@ mod statusline;
 mod store;
 mod team;
 mod together;
+mod together_text;
 mod tray;
 mod usage;
 mod util;
@@ -767,6 +771,15 @@ enum Cmd {
         #[arg(long, default_value_t = 600)]
         wait: u64,
     },
+    /// Your own mailboxes here (the names `listen --as` made, and `terminal`): when each was last used, what is
+    /// unread, and whether a `listen` waits on it now. Rename one, put it away, bring it back or retire it: each first
+    /// says what happens to its mail, and does it with --yes
+    Mailbox {
+        #[command(subcommand)]
+        cmd: Option<MailboxCmd>,
+        #[arg(long)]
+        json: bool,
+    },
     /// Run the MCP server on stdio (what agents launch)
     Mcp,
     /// Local JSON-lines transport for native agent adapters
@@ -797,6 +810,34 @@ enum Cmd {
     FakeClaudeStream {
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
         args: Vec<String>,
+    },
+}
+
+#[derive(Subcommand)]
+enum MailboxCmd {
+    /// Give a mailbox another name: its mail moves with it, and mail to the old name still reaches it
+    Rename {
+        name: String,
+        new: String,
+        /// Do it (without: only say what would happen)
+        #[arg(long)]
+        yes: bool,
+    },
+    /// Put a mailbox away: out of `who` and teammates' lists, its mail kept
+    #[command(alias = "put-away")]
+    Archive {
+        name: String,
+        #[arg(long)]
+        yes: bool,
+    },
+    /// Bring back a mailbox you put away
+    #[command(alias = "bring-back")]
+    Restore { name: String },
+    /// Give a mailbox's name up for good: its unread mail is dropped, and mail to it is refused from then on
+    Retire {
+        name: String,
+        #[arg(long)]
+        yes: bool,
     },
 }
 
@@ -1287,6 +1328,37 @@ async fn cli(cmd: Cmd) -> Result<()> {
                 // Only a legacy mailbox infers a turn from reading mail.
                 if session.is_none() {
                     let _ = cli_session(&link, &id, "prompt").await;
+                }
+            }
+        }
+        Cmd::Mailbox { cmd: None, json } => {
+            let l: boxes::BoxList = link.call(Request::Mailboxes { change: None }).await?;
+            if json {
+                println!("{}", shown(&serde_json::to_string_pretty(&l)?));
+            } else {
+                print!("{}", shown(&boxes::render(&l, util::now_ms())));
+            }
+        }
+        Cmd::Mailbox { cmd: Some(cmd), json } => {
+            if agent_shell() {
+                bail!("mailboxes are yours to change: run `{CLI} mailbox` in your own terminal, not through an agent");
+            }
+            let (name, act, to, sure) = match cmd {
+                MailboxCmd::Rename { name, new, yes } => (name, "rename", Some(new), yes),
+                MailboxCmd::Archive { name, yes } => (name, "archive", None, yes),
+                MailboxCmd::Restore { name } => (name, "restore", None, true),
+                MailboxCmd::Retire { name, yes } => (name, "retire", None, yes),
+            };
+            let change = boxes::BoxChange { name, act: act.into(), to: to.clone(), sure };
+            let d: boxes::BoxDone = link.call(Request::Mailboxes { change: Some(change) }).await?;
+            if json {
+                println!("{}", serde_json::to_string_pretty(&d)?);
+            } else if !d.done {
+                println!("{}\nNothing has changed yet: run it again with --yes to do it.", shown(&d.said));
+            } else {
+                println!("{}", shown(&d.said));
+                if let Some(to) = to.filter(|_| act == "rename") {
+                    println!("`{CLI} listen --as {}` reads it now.", util::slug(&to));
                 }
             }
         }

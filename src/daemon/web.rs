@@ -141,6 +141,7 @@ const PAGE_SCRIPTS: &[(&str, &str)] = &[
     ("start.js", include_str!("../web/start.js")),
     ("team.js", include_str!("../web/team.js")),
     ("computer.js", include_str!("../web/computer.js")),
+    ("boxes.js", include_str!("../web/boxes.js")),
     ("day.js", include_str!("../web/day.js")),
     ("follow.js", include_str!("../web/follow.js")),
     ("write.js", include_str!("../web/write.js")),
@@ -148,6 +149,7 @@ const PAGE_SCRIPTS: &[(&str, &str)] = &[
     ("sum.js", include_str!("../web/sum.js")),
     ("stopped.js", include_str!("../web/stopped.js")),
     ("told.js", include_str!("../web/told.js")),
+    ("writing.js", include_str!("../web/writing.js")),
     ("room.js", include_str!("../web/room.js")),
     ("approve.js", include_str!("../web/approve.js")),
     ("record9.js", include_str!("../web/record9.js")),
@@ -1351,6 +1353,7 @@ impl Daemon {
                     let max = match path.as_str() {
                         RECORD_CHECK => MAX_RECORD_BODY,
                         WRITE_SEND => MAX_WRITE_BODY,
+                        crate::daemon::writing::PATH => crate::daemon::writing::MAX_BODY,
                         _ => MAX_BODY,
                     };
                     let body = match read_body(body, max).await {
@@ -1579,12 +1582,14 @@ impl Daemon {
                     Err(e) => said_no(e),
                 }
             }
+            crate::daemon::writing::PATH => reply_json(self.writing_get(q.get("session").map_or("", |s| s.as_str()))),
             p if super::decide::ours(p) => self.record9_get(q).map_or_else(said_no, reply_json),
             p if follow::ours(p) => self.web_follow_get(conn, p, q).await,
             p if foryou::ours(p) => self.web_foryou_get(q),
             p if strip::ours(p) => self.web_strip_get(),
             p if drafts::ours(p) => self.web_drafts_get(),
             p if approve::ours(p) => self.web_approve_get(q),
+            "/api/mailboxes" => self.boxes_list().map(|l| reply_json(json!(l))).unwrap_or_else(said_no),
             "/api/access" | "/api/keys" | "/api/reach" | "/api/report" | "/api/projects/loosens" => {
                 self.web_rights_get(path, q).await.unwrap_or_else(|| refuse(StatusCode::NOT_FOUND))
             }
@@ -1673,11 +1678,18 @@ impl Daemon {
                 };
                 confirm(self.grant_issue_from_page(&b.to, right, None, Some(b.project), b.minutes.clamp(1, 24 * 60)))
             }
+            crate::daemon::writing::PATH => reply_json(self.writing_post(body)),
             p if follow::ours(p) => self.web_follow_post(conn, p, body).await,
             p if foryou::ours(p) => self.web_foryou_post(token, p, body),
             p if strip::ours(p) => self.web_strip_post(p, body).await,
             p if drafts::ours(p) => self.web_drafts_post(body),
             p if approve::ours(p) => self.web_approve_post(p, body),
+            "/api/mailboxes" => match parse::<crate::boxes::BoxChange>(body) {
+                Some(c) if c.name.len() <= 64 && c.to.as_ref().is_none_or(|t| t.len() <= 64) => {
+                    self.boxes_change(c).map(|d| reply_json(json!(d))).unwrap_or_else(said_no)
+                }
+                _ => refuse(StatusCode::BAD_REQUEST),
+            },
             _ => match path.strip_prefix("/api/team/") {
                 Some(what) => self.web_team(token, what, body).await,
                 None => match self.web_write_post(conn, path, body).await {
@@ -1733,6 +1745,8 @@ impl Daemon {
             p.streamed = true;
         }
         let (tx, rx) = mpsc::channel::<Bytes>(64);
+        // Writing together: changes to the boxes shown in live sessions, as they come (`writing`).
+        self.writing_feed(tx.clone());
         // Working together's strip, on the same stream: at once, then each time it changes (docs/together.md).
         let (d, strip_tx) = (self.clone(), tx.clone());
         tokio::spawn(async move { d.together_feed(&strip_tx, |v| v["k"] = json!("strip")).await });

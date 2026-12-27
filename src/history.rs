@@ -1137,6 +1137,10 @@ pub struct SessionView {
     /// Activity per `bucket_ms`, from `start`: how many events, for the swell of a strand.
     pub bucket_ms: i64,
     pub activity: Vec<(i64, u32)>,
+    /// The same per minute from `start`, for a clock narrowed to part of the day (the project day's zoom): where
+    /// work was to the minute. Empty from a Huddle that does not count it; the page then uses `activity`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub minutes: Vec<(i64, u32)>,
     /// Files it edited or wrote, most recent first (at most 20).
     pub files: Vec<String>,
     /// Files another person's session also changed (overlaps).

@@ -198,12 +198,12 @@ try:
     check("bob's machine is connected now", line(out, "ok", "bob/xps: connected now") is not None, out)
     check("and answers when dialed (--peer)", line(out, "ok", "peer bob/xps: answered") is not None, out)
     check("Claude Code's hooks and MCP entry are installed and current",
-          line(out, "ok", "Claude Code: hooks: installed and current") is not None
-          and line(out, "ok", "Claude Code: MCP entry:") is not None, out)
+          line(out, "ok", "hooks: installed and current") is not None
+          and line(out, "ok", "MCP entry:") is not None, out)
     check("Claude Code's version is read from its program", "(2.1.353 (Claude Code))" in out, out)
     check("the last hook event is named, and the session's host program from its hooks",
-          line(out, "ok", "Claude Code: last hook: prompt event") is not None
-          and line(out, "ok", "Claude Code: hosted by: a terminal") is not None and "tmux" in out, out)
+          line(out, "ok", "last event: prompt at") is not None
+          and line(out, "ok", "hosted by: a terminal") is not None and "tmux" in out, out)
     check("local-network discovery is on", line(out, "ok", "local-network discovery: on") is not None, out)
     check("the window helper is named, and no window opened",
           line(out, "ok", "helper: a test's stand-in") is not None and not os.path.exists(WINDOW_OPENED), out)
@@ -226,14 +226,14 @@ try:
     json.dump(s, open(settings, "w"))
     code, out = run("alex", "doctor")
     check("with Huddle's hooks taken out of Claude Code's settings, doctor says so and what to do",
-          line(out, "PROBLEM", "Claude Code: hooks: not in ~/.claude/settings.json") is not None
+          line(out, "PROBLEM", "hooks: not in ~/.claude/settings.json") is not None
           and "run `huddle setup`" in out, out)
     check("and exits 1", code == 1, str(code))
     check("and changes nothing there", json.load(open(settings)) == s, open(settings).read())
     cli("alex", "setup", "--no-service")
     out = cli("alex", "doctor")
     check("setup puts them back, and doctor says so",
-          line(out, "ok", "Claude Code: hooks: installed and current") is not None, out)
+          line(out, "ok", "hooks: installed and current") is not None, out)
 
     # ---- A relay that can't be reached: refused, and refused by a proxy.
     port = free_port()
@@ -271,9 +271,9 @@ try:
                        capture_output=True, text=True, timeout=20, check=True)
     out = cli("alex", "doctor", CODEX_HOME=profile)
     check("doctor recognizes the installed Codex configuration",
-          line(out, "ok", "Codex: hooks and MCP entry: installed and current") is not None, out)
+          line(out, "ok", "hooks and MCP entry: installed and current") is not None, out)
     check("Codex hooks reach the configured daemon from a fresh shell",
-          line(out, "ok", "Codex: last hook:") is not None, out)
+          line(out, "ok", "last event:") is not None, out)
     default_home = os.path.join(HOME["alex"], ".huddle")
     if os.path.exists(default_home):
         cli("alex", "stop", HUDDLE_HOME=default_home)
@@ -288,7 +288,7 @@ try:
     check("with the daemon stopped, doctor says it is not running and what to do",
           line(out, "PROBLEM", "daemon: not running") is not None and "run `huddle who`" in out, out)
     check("the team and the hooks seen are unknown, not guessed",
-          line(out, "unknown", "team:") is not None and line(out, "unknown", "hook events:") is not None, out)
+          line(out, "unknown", "team:") is not None and line(out, "unknown", "last event:") is not None, out)
     time.sleep(3)
     out = cli("alex", "doctor")
     check("and doctor did not start it: asked again, it is still not running",

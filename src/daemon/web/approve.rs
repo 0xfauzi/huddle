@@ -71,6 +71,9 @@ impl Daemon {
                     }
                     who = Some(to);
                 }
+                if let Some(to) = &who {
+                    self.handed_back(&b.session, to, &format!("{} took it back from {to}", self.person));
+                }
                 match who {
                     Some(to) => reply_json(json!({ "said": format!("{to} no longer answers for this session.") })),
                     None => reply_json(json!({ "said": "Nobody else answers for this session." })),
