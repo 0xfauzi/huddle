@@ -965,7 +965,6 @@ impl Daemon {
             .map(|s| {
                 json!({
                     "title": s.title,
-                    "next": s.next,
                     "checks": s.checks.iter().map(|c| json!({
                         "state": state_word(c.state),
                         "what": c.what,

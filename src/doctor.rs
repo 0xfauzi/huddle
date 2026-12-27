@@ -627,13 +627,8 @@ async fn agents_section(info: Option<&DoctorInfo>, tell: Tell<'_>) -> Vec<Sectio
         c.push(Check::info("not found here", &missing.join(", ")));
     }
     if info.is_some_and(|i| i.hooks.is_empty()) {
-        c.push(Check::info(
-            "hook events",
-            &format!(
-                "none seen from any agent on this machine; a shell without hooks says what it does with `{CLI} status \
-                 --session cloud --state idle`"
-            ),
-        ));
+        let shell = "For a shell without hooks, use `huddle status --session cloud --state idle`";
+        c.push(Check::info("hook events", &format!("none seen from any agent on this machine. {shell}")));
     }
     match info {
         Some(i) => {
