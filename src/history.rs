@@ -802,6 +802,9 @@ pub struct SessionView {
     /// Its last event, running or not.
     #[serde(default)]
     pub last_at: i64,
+    /// Current directory status, when a matching session is still present on the page.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub presence: Option<String>,
     pub online: bool,
     pub live: bool,
     /// The line of text: `status` (set with `huddle status`), `prompt` (the latest, of a session this person is

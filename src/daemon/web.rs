@@ -17,7 +17,7 @@
 //! as a terminal view is, binds through the same window, and its join ends with it (`drop_conn`).
 
 use super::Daemon;
-use crate::proto::{ConfirmStarted, PageOpened};
+use crate::proto::{ConfirmStarted, PageOpened, SessionInfo};
 use crate::util::now_ms;
 use anyhow::{Result, anyhow, bail};
 use http_body_util::{BodyExt, Full, Limited, StreamBody, combinators::UnsyncBoxBody};
@@ -408,6 +408,54 @@ impl Web {
     }
 }
 
+fn add_presence(view: &mut crate::history::View, row: SessionInfo, projects: Vec<String>) {
+    use crate::history::{Line, SessionView};
+    if row.status == "offline" {
+        return;
+    }
+    if let Some(s) = view.sessions.iter_mut().rev().find(|s| {
+        s.end.is_none()
+            && s.person == row.person
+            && s.machine == row.machine
+            && s.label == row.name
+            && s.agent == row.agent
+    }) {
+        s.presence = Some(row.status);
+        s.branch = row.branch;
+        s.projects = projects;
+        return;
+    }
+    let address = format!("{}/{}", row.person, row.name);
+    let id = blake3::hash(format!("{}\0{address}", row.machine).as_bytes());
+    // A peer's timestamp marks the last status change. Include earlier messages in the strand.
+    let mut start = row.since.unwrap_or(view.since).min(view.now);
+    let mut messages = 0;
+    for m in &view.messages {
+        if m.from == address || m.to == address {
+            start = start.min(m.at);
+            messages += 1;
+        }
+    }
+    view.sessions.push(SessionView {
+        id: format!("presence-{id}"),
+        mine: row.person == view.person,
+        person: row.person,
+        machine: row.machine,
+        label: row.name,
+        agent: row.agent,
+        repo: row.repo,
+        branch: row.branch,
+        projects,
+        start,
+        last_at: start,
+        online: true,
+        messages,
+        presence: Some(row.status),
+        line: Some(Line { kind: "presence".into(), text: String::new() }),
+        ..Default::default()
+    });
+}
+
 impl Daemon {
     /// A launch of the page: the file to open in a browser. At most one launch waits at a time (a choice): a new one
     /// replaces the one before, whose file is deleted.
@@ -757,10 +805,51 @@ impl Daemon {
         }
     }
 
+    // Presence fills gaps in today's page without creating history or granting live access.
+    // Read the registry directly: a full directory scan would probe every working tree on each stream tick.
+    fn page_presence(&self, view: &mut crate::history::View) {
+        let me = self.key.public();
+        let team = self.team_state();
+        let projects = team.as_ref().map(|t| t.projects()).unwrap_or_default();
+        let mut rows = Vec::new();
+        {
+            let g = self.inner.lock().unwrap();
+            for l in g.live.values() {
+                let mut row = self.row(&l.name, &l.reg.agent, "", Some(&l.git));
+                row.since = Some(l.since);
+                if let Some((status, _)) = &l.status {
+                    row.status.clone_from(status);
+                }
+                rows.push((me, row));
+            }
+        }
+        if let (Some(net), Some(team)) = (self.net(), team.as_ref()) {
+            for (id, remote) in net.remotes() {
+                let Some(member) = team.member(&id).filter(|m| m.active && remote.online) else { continue };
+                for mut row in remote.presence.sessions {
+                    row.person.clone_from(&member.person);
+                    row.machine.clone_from(&member.machine);
+                    rows.push((id, row));
+                }
+            }
+        }
+        rows.sort_by(|a, b| (a.0 != me, a.0, &a.1.name).cmp(&(b.0 != me, b.0, &b.1.name)));
+        for (id, row) in rows {
+            let names: Vec<_> = projects
+                .iter()
+                .filter(|p| !p.archived && p.has(&me) && p.has(&id) && p.lists(row.repo.as_deref()))
+                .map(|p| p.name.clone())
+                .collect();
+            if id == me || !names.is_empty() {
+                add_presence(view, row, names);
+            }
+        }
+    }
+
     /// The project view as the page reads it: the daemon's view, and for each of this person's sessions here what
     /// going live would meet.
     fn page_view(&self, since: Option<i64>, session: Option<String>) -> Result<Value> {
-        let view = self.view(since, None, session)?;
+        let mut view = self.view(since, None, session)?;
         let live: Vec<Value> = self.live_roles().into_iter().map(|(s, r)| json!({ "session": s, "role": r })).collect();
         let mut ready = serde_json::Map::new();
         // A session that ended in its terminal is the one that can go live, so ended ones count too (the latest 40,
@@ -774,6 +863,7 @@ impl Daemon {
                 ready.insert(s.id.clone(), json!({ "state": state, "why": why }));
             }
         }
+        self.page_presence(&mut view);
         Ok(json!({ "view": view, "live": live, "ready": ready }))
     }
 
