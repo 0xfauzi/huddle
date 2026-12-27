@@ -204,11 +204,16 @@ fn settled(stage: &str) -> bool {
 /// its environment in `/proc`). None: no sign of one. A program that detached itself from the agent that started it,
 /// or that writes into another process, is not found this way (docs/together.md, "Keys").
 pub(super) fn agent_ancestor(pid: Option<i32>) -> Option<String> {
+    agent_within(pid, 64)
+}
+
+/// The same, for the process itself and at most `depth - 1` it was started from.
+pub(super) fn agent_within(pid: Option<i32>, depth: usize) -> Option<String> {
     #[cfg(target_os = "linux")]
     {
         // A local connection whose process the kernel does not name is not taken as the person's.
         let Some(mut pid) = pid else { return Some("Huddle cannot see which program asks".into()) };
-        for _ in 0..64 {
+        for _ in 0..depth {
             if pid <= 1 {
                 return None;
             }
@@ -247,7 +252,7 @@ pub(super) fn agent_ancestor(pid: Option<i32>) -> Option<String> {
     }
     #[cfg(not(target_os = "linux"))]
     {
-        let _ = pid;
+        let _ = (pid, depth);
         None
     }
 }
@@ -297,6 +302,23 @@ impl Daemon {
         self.together_changed.notify_waiters();
     }
 
+    /// For pointing and following (`point`): who follows this person's session `id` (with their computer), the
+    /// session this person looks at (host, session, the host's computer), and who the host says looks at it too.
+    pub(super) fn together_room_of(
+        &self,
+        id: &str,
+    ) -> (Vec<(String, EndpointId)>, Option<(String, String, Option<EndpointId>)>, Vec<String>) {
+        let t = self.together.lock().unwrap();
+        let f = t.follows.get(id).map(|f| f.iter().map(|(p, x)| (p.clone(), x.machine)).collect()).unwrap_or_default();
+        let l = t
+            .looking
+            .as_ref()
+            .filter(|l| l.session == id)
+            .map(|l| (l.host.clone(), l.session.clone(), l.origin.parse().ok()));
+        let r = t.room.as_ref().filter(|r| r.session == id).map(|r| r.follows.clone()).unwrap_or_default();
+        (f, l, r)
+    }
+
     pub(super) fn together_seq(&self) -> u64 {
         self.together.lock().unwrap().seq
     }
@@ -318,7 +340,7 @@ impl Daemon {
     }
 
     /// Sends `f` to every computer of `person` that takes it now; how many took it.
-    fn send_to_person(&self, person: &str, f: &Frame) -> usize {
+    pub(super) fn send_to_person(&self, person: &str, f: &Frame) -> usize {
         self.machines_of(person).iter().filter(|m| self.send_frame(m, f)).count()
     }
 
@@ -398,6 +420,7 @@ impl Daemon {
             // An agent's question to a person (askperson.rs).
             Act::Answer { id, answer } if self.ask_has(&id) => self.ask_act(&id, &answer, ""),
             Act::AskAnswer { id, words } => self.ask_act(&id, "words", &words),
+            a @ (Act::Point { .. } | Act::Unpoint { .. } | Act::Follow { .. }) => Ok(self.point_act(a)),
             _ => Ok(refused("not_yet", "Huddle cannot do this yet.")),
         };
         r.unwrap_or_else(|e| refused("refused", format!("{e:#}")))
@@ -419,7 +442,7 @@ impl Daemon {
     }
 
     /// The person `to` in this team, not this person.
-    fn teammate(&self, to: &str) -> Result<String> {
+    pub(super) fn teammate(&self, to: &str) -> Result<String> {
         let to = util::slug(to);
         if to == self.person {
             bail!("That is you.");
@@ -1023,6 +1046,7 @@ impl Daemon {
             }
             Frame::Look { session, on } => self.take_look(peer, &who, &session, on),
             Frame::Text(t) => self.take_text(peer, &who, t),
+            Frame::Wheel { session, what } => self.take_wheel(peer, &who, &session, &what),
             Frame::Room(r) => {
                 let ok = {
                     let mut t = self.together.lock().unwrap();
@@ -1039,6 +1063,11 @@ impl Daemon {
             Frame::Mark { session, who: writer, on } => self.take_mark(peer, &who, &session, &writer, on),
             Frame::Ask(a) => self.take_ask(peer, &who, a),
             Frame::AskBack { id, stage, words } => self.take_ask_back(&who, &id, &stage, &words),
+            f @ (Frame::Point(_)
+            | Frame::Unpoint { .. }
+            | Frame::PointsWant { .. }
+            | Frame::Follow { .. }
+            | Frame::Where(_)) => self.take_point(peer, &who, f),
             Frame::Unknown => {}
         }
     }
@@ -1279,6 +1308,7 @@ impl Daemon {
     /// A teammate's computer says on a new link that it takes these frames: what waits for it goes again.
     pub fn together_link_up(self: &Arc<Self>, peer: &EndpointId) {
         let Some(who) = self.person_of_machine(peer) else { return };
+        self.point_link_up(peer, &who);
         let (knocks, stages, look) = {
             let t = self.together.lock().unwrap();
             let knocks: Vec<Knock> = t

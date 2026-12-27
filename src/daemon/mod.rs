@@ -37,6 +37,7 @@ mod record;
 pub(crate) use drive::fixture as drive_fixture;
 #[cfg(test)]
 pub(crate) use record::fixture as record_fixture;
+mod point;
 mod sessions;
 mod statusline;
 mod teamops;
@@ -338,6 +339,8 @@ pub struct Daemon {
     rights_moved: std::sync::atomic::AtomicU64,
     /// The page's web server, its launches and its pages (see `web`). A leaf lock.
     web: Mutex<web::Web>,
+    /// Pointing at a line, following a person's view (see `point`). A leaf lock.
+    point: Mutex<point::State>,
     /// Writing together: the boxes shown in live sessions, in memory only (see `writing`). A leaf lock.
     writing: Mutex<writing::State>,
     /// The last hook event of each agent since this daemon started, for `huddle doctor` (see `diagnostics`).
@@ -634,6 +637,7 @@ impl Daemon {
             heard: Default::default(),
             own_relay: Default::default(),
             // `open` says whether it is; a test's daemon never writes one.
+            point: Default::default(),
             writing: Default::default(),
             key_kept: std::sync::atomic::AtomicBool::new(true),
             #[cfg(test)]
@@ -680,6 +684,14 @@ impl Daemon {
         if let Some(net) = self.net() {
             net.presence_changed();
         }
+    }
+
+    /// Why a page opened for the program on connection `conn` only shows: the program carries an agent's markers
+    /// itself (`huddle page` in an agent's shell, the MCP tool's open). Only the program itself: a test harness that
+    /// starts `huddle` with a clean environment from an agent's session keeps pages that act.
+    fn agent_caller(&self, conn: u64) -> Option<String> {
+        let pid = self.together.lock().unwrap().peers.get(&conn).copied().flatten();
+        together::agent_within(pid, 1)
     }
 
     async fn serve(self: Arc<Self>, stream: ipc::Accepted) {
@@ -886,7 +898,13 @@ impl Daemon {
                 self.keep_key()?;
                 json!(self.key.public().to_string())
             }
-            Request::PageLink { join } => json!(self.page_link(join).await?),
+            Request::PageLink { join } => {
+                let l = self.page_link(join).await?;
+                if let Some(why) = self.agent_caller(conn) {
+                    web::link_by_agent(&mut self.web.lock().unwrap(), &l.code, why);
+                }
+                json!(l)
+            }
             Request::Projects => json!(self.projects()?),
             Request::View { since, until, session } => json!(self.view(since, until, session)?),
             Request::ViewAct { action } => json!(self.view_act(action).await?),
@@ -950,7 +968,14 @@ impl Daemon {
             Request::LiveAct { session, action } => json!(self.live_act(conn, session, action).await?),
             Request::LiveStatus => json!(self.live_status()),
             Request::LiveEarlier => json!(self.live_earlier_view()),
-            Request::PageOpen { join } => json!(self.page_open(join).await?),
+            Request::PageOpen { join } => {
+                let o = self.page_open(join).await?;
+                // Opened for a program an agent started (`huddle page` in its shell, the MCP tool's open): it only shows.
+                if let Some(why) = self.agent_caller(conn) {
+                    web::launch_by_agent(&mut self.web.lock().unwrap(), &o.file, why);
+                }
+                json!(o)
+            }
             Request::StatusLine { agent, session_id } => json!(self.status_line(&agent, &session_id)),
             Request::Together { act } => {
                 let pid = self.together.lock().unwrap().peers.get(&conn).copied().flatten();
@@ -978,7 +1003,17 @@ impl Daemon {
                 self.together_shown(&together::waits_in(&s));
                 s
             }
-            Request::AnswerWaiting { words } => json!(self.answer_waiting(words).await?),
+            Request::AnswerWaiting { words } => {
+                // An answer goes out in the person's own name: never from a program an agent started.
+                let pid = self.together.lock().unwrap().peers.get(&conn).copied().flatten();
+                if let Some(why) = together::agent_ancestor(pid) {
+                    log(&format!("refused `huddle answer` from a program an agent started: {why}"));
+                    anyhow::bail!(
+                        "Huddle takes an answer in your name only from your own keys, not from a program an agent started."
+                    );
+                }
+                json!(self.answer_waiting(words).await?)
+            }
             Request::GateShow => {
                 // `gate set`, `on`, `off` and `clear` ask for this once they have written the settings files.
                 let this = self.clone();

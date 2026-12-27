@@ -623,6 +623,23 @@ impl Daemon {
                     .waits(s.at),
             );
         }
+        // A guest of a live session here asks to drive it.
+        for (sid, who, at) in self.wheel_waits() {
+            let name = view.sessions.iter().find(|s| s.id == sid).map(|s| s.label.clone()).unwrap_or_default();
+            let name = if name.is_empty() { "your session".to_string() } else { name };
+            out.push(
+                Thing::new(
+                    format!("wheel-ask:{sid}:{who}:{at}"),
+                    "drive-ask",
+                    &who,
+                    format!("{who} asks to drive {name}"),
+                    "Answer on Huddle's page. You keep the wheel until you do.".into(),
+                    &format!("session:{sid}"),
+                )
+                .about(&sid, &name)
+                .waits(at),
+            );
+        }
         // A teammate lets them watch it in full (which is what lets one join), and maybe drive: a session of theirs
         // that runs now waits for them to join. A right to drive alone lets no one in.
         {

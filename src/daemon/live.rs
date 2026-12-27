@@ -2066,7 +2066,9 @@ impl Daemon {
             Some(Source::Guest { person, .. } | Source::SelfStarted { by: Some((person, _)) }) => Some(person.clone()),
             _ => None,
         };
-        if let (Some(whose), Some(a)) = (whose, st.pending.values().next()) {
+        // Only when the turn is stopped: a wheel given back lets the turn run on, and its question still waits for the
+        // host (seen on two Huddles: the note said "nothing waits" while Allow once still let the command run).
+        if let (true, Some(whose), Some(a)) = (stop, whose, st.pending.values().next()) {
             let what = asked_words(&a.tool, &a.input, &run.folder, a.too_large);
             because.push_str(&format!(
                 " {} was waiting for {} to allow {what} in {whose}\u{2019}s turn: that turn was stopped, so it was not \
@@ -2150,6 +2152,13 @@ impl Daemon {
             std::thread::yield_now();
         }
         false
+    }
+
+    /// Whether the live session `id` hosted here is in a turn now (`point`: a point fades when the next turn ends).
+    pub(super) fn live_in_turn(&self, id: &str) -> Option<bool> {
+        let run = self.live.lock().unwrap().runs.get(id).cloned()?;
+        let st = run.st.lock().unwrap();
+        Some(st.running.is_some())
     }
 
     /// The live sessions hosted here and the one joined from here that have not ended, by activity id.
@@ -2715,6 +2724,7 @@ impl Daemon {
             acting: false,
             beat_ms: live::BEAT_MS,
             wheel: self.wheel_info(&run.session),
+            asks: !run.codex(),
         }
     }
 

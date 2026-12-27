@@ -153,6 +153,7 @@ const PAGE_SCRIPTS: &[(&str, &str)] = &[
     ("room.js", include_str!("../web/room.js")),
     // An agent asks a named person (`daemon/askperson.rs`): its boxes in the room.
     ("askperson.js", include_str!("../web/askperson.js")),
+    ("point.js", include_str!("../web/point.js")),
     ("approve.js", include_str!("../web/approve.js")),
     ("record9.js", include_str!("../web/record9.js")),
     ("zoom.js", include_str!("../web/zoom.js")),
@@ -343,6 +344,8 @@ struct Resume {
     at: i64,
     /// The token it reconnected with; a second use finds it set.
     claimed: Option<String>,
+    /// As `Page::agent`.
+    agent: Option<String>,
 }
 
 /// What a restarting daemon leaves for the next one (see "Restart" above).
@@ -368,6 +371,9 @@ struct HandedLaunch {
     at: i64,
     join: Option<(String, String)>,
     go: Option<String>,
+    /// As `Page::agent`: it only shows, after the restart too.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    agent: Option<String>,
 }
 
 #[derive(serde::Serialize, Deserialize)]
@@ -377,6 +383,9 @@ struct HandedPage {
     hash: String,
     answer: String,
     key: String,
+    /// As `Page::agent`: it only shows, after the restart too.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    agent: Option<String>,
 }
 
 /// The server's open connections, oldest first.
@@ -460,6 +469,8 @@ struct Launch {
     join: Option<(String, String)>,
     /// The place the page opens at, for a press on a notification (`foryou`).
     go: Option<String>,
+    /// Asked for by a program an agent started (`together::agent_ancestor`): its page only shows, it never acts.
+    agent: Option<String>,
 }
 
 struct Page {
@@ -477,6 +488,11 @@ struct Page {
     bye: (String, String),
     /// When it said it closes (`POST /api/bye`, `leave.rs`): it goes `leave::BYE_MS` after its last stream closed.
     said_bye: Option<i64>,
+    /// Opened from a launch an agent's program asked for: it shows, and acts for nobody (`web_post` refuses).
+    agent: Option<String>,
+    /// The code it came back with (a reload), until its event stream opens: a second reload that cut the first short
+    /// shows that code again, as the page the first one was sent never ran.
+    came: Option<String>,
 }
 
 impl Page {
@@ -489,6 +505,8 @@ impl Page {
             streamed: false,
             bye: (random_hex(), random_hex()),
             said_bye: None,
+            agent: None,
+            came: None,
         }
     }
 
@@ -553,6 +571,24 @@ fn reply_json(mut v: Value) -> Response {
 /// A refusal of the daemon's, in plain words, for the page to show.
 fn said_no(e: anyhow::Error) -> Response {
     reply_json(json!({ "error": format!("{e:#}") }))
+}
+
+/// Said on a page an agent's program opened, for anything it would do in the person's name.
+pub(super) const AGENT_PAGE: &str = "This page was opened by a program an agent started, so it only shows. To act, open \
+                                     Huddle yourself: from your applications, or with huddle page in your own terminal.";
+
+/// Marks the launch `file` as asked for by a program an agent started: the page it opens only shows.
+pub(super) fn launch_by_agent(w: &mut Web, file: &str, why: String) {
+    if let Some(l) = w.launches.values_mut().find(|l| l.file.as_os_str() == file) {
+        l.agent = Some(why);
+    }
+}
+
+/// The same for a link's code (`page_link`).
+pub(super) fn link_by_agent(w: &mut Web, code: &str, why: String) {
+    if let Some(l) = w.launches.get_mut(code) {
+        l.agent = Some(why);
+    }
 }
 
 /// How a person opens their page again, said where a launch cannot be claimed.
@@ -635,8 +671,8 @@ fn notice(status: StatusCode, h1: &str, text: &str) -> Response {
 
 /// What `GET /claim` answers: a reload of the page (whose address stays `/claim`), or that address typed or copied into
 /// another tab. As the page goes, it leaves the code it comes back with in its tab's own storage (`sessionStorage`,
-/// which another tab, even a copy of this one, does not share: see the page's `pagehide`); this page takes it out at
-/// once and posts it here, and the page comes back as it was, with what it may do. Without one, it says what to do.
+/// which another tab, even a copy of this one, does not share: see the page's `pagehide`); this page
+/// posts it here, and the page comes back as it was, with what it may do. Without one, it says what to do.
 /// Nothing in it is a secret, so it is answered every way in.
 fn again_page(nonce: &str) -> String {
     let grace = PAGE_GRACE_MS;
@@ -649,7 +685,6 @@ fn again_page(nonce: &str) -> String {
     let script = format!(
         "let r=null;try{{r=JSON.parse(sessionStorage.getItem('huddle.again')||'null')}}catch(e){{}}\
          const c=r&&typeof r.code==='string'&&/^[0-9a-f]{{32}}$/.test(r.code)&&Date.now()-r.at<{grace}?r.code:null;\
-         if(r){{delete r.code;sessionStorage.setItem('huddle.again',JSON.stringify(r))}}\
          if(c){{document.getElementById('c').value=c;document.getElementById('f').submit()}}\
          else{{sessionStorage.removeItem('huddle.again');document.querySelector('h1').textContent='This address \
          opens no page by itself.';document.getElementById('w').hidden=false}}"
@@ -1055,7 +1090,8 @@ impl Daemon {
             let waiting: Vec<String> =
                 w.launches.iter().filter(|(_, l)| l.claimed.is_none()).map(|(c, _)| c.clone()).collect();
             let old = waiting.iter().filter_map(|c| w.launches.remove(c)).map(|l| l.file).collect();
-            w.launches.insert(code, Launch { file: file.clone(), at: now_ms(), claimed: None, join, go: None });
+            w.launches
+                .insert(code, Launch { file: file.clone(), at: now_ms(), claimed: None, join, go: None, agent: None });
             old
         };
         for f in old {
@@ -1351,10 +1387,19 @@ impl Daemon {
                 full(StatusCode::OK, kind, bytes)
             }
             Route::Api { token, path, post } => {
-                let conn = match self.web.lock().unwrap().pages.get(&token) {
-                    Some(p) => p.conn,
+                let (conn, agent) = match self.web.lock().unwrap().pages.get(&token) {
+                    Some(p) => (p.conn, p.agent.clone()),
                     None => return refuse(StatusCode::FORBIDDEN),
                 };
+                // A page an agent's program opened shows what the person may see, but never acts in their name and never
+                // reads what they typed and did not send.
+                if let Some(why) = agent {
+                    let shows = if post { path == "/api/bye" || foryou::ours(&path) } else { !drafts::ours(&path) };
+                    if !shows {
+                        super::log(&format!("a page an agent's program opened was refused {path}: {why}"));
+                        return said_no(anyhow!(AGENT_PAGE));
+                    }
+                }
                 if post {
                     let max = match path.as_str() {
                         RECORD_CHECK => MAX_RECORD_BODY,
@@ -1382,7 +1427,8 @@ impl Daemon {
     /// `again`: the page reloaded (`again_page`) shows the code it comes back with (`Page::bye`), which it held in
     /// memory alone until it went. While Huddle still knows that page (`PAGE_GRACE_MS` after its stream closed), the
     /// code gets the same page back under a new token and key: the same connection, so what it joined and was let do
-    /// stays, and the old token opens nothing from then on. A code is taken once; a later use finds no page.
+    /// stays, and the old token opens nothing from then on. A code is taken once; a later use finds no page, but for the
+    /// one that came with it and whose event stream never opened (`Page::came`).
     fn web_claim(self: &Arc<Self>, body: &[u8]) -> Response {
         let form = String::from_utf8_lossy(body);
         let field = |name: &str| {
@@ -1411,11 +1457,18 @@ impl Daemon {
         let claimed = {
             let mut w = self.web.lock().unwrap();
             if let Some(again) = &again {
-                let old = w.pages.iter().find(|(_, p)| &p.bye.0 == again).map(|(t, _)| t.clone());
+                let old = w
+                    .pages
+                    .iter()
+                    .find(|(_, p)| &p.bye.0 == again || !p.streamed && p.came.as_ref() == Some(again))
+                    .map(|(t, _)| t.clone());
                 match old.and_then(|t| w.pages.remove(&t)) {
                     Some(was) => {
                         let (token, key) = (random_hex(), random_hex());
-                        let page = Page::new(was.conn, key.clone(), now);
+                        let mut page = Page::new(was.conn, key.clone(), now);
+                        // A page an agent's program opened stays one that acts for nobody.
+                        page.agent = was.agent;
+                        page.came = Some(again.clone());
                         let back = page.back();
                         w.pages.insert(token.clone(), page);
                         Ok((token, key, None, (None, None), back, true))
@@ -1439,7 +1492,8 @@ impl Daemon {
                         let l = w.launches.get_mut(&code).expect("looked up above");
                         l.claimed = Some(token.clone());
                         let (file, join, go) = (l.file.clone(), l.join.clone(), l.go.clone());
-                        let page = Page::new(conn, key.clone(), now);
+                        let mut page = Page::new(conn, key.clone(), now);
+                        page.agent = l.agent.clone();
                         let back = page.back();
                         w.pages.insert(token.clone(), page);
                         Ok((token, key, Some(file), (join, go), back, false))
@@ -1604,6 +1658,7 @@ impl Daemon {
                 }
             }
             crate::daemon::writing::PATH => reply_json(self.writing_get(q.get("session").map_or("", |s| s.as_str()))),
+            crate::daemon::point::PATH => reply_json(self.point_get(q.get("session").map_or("", |s| s.as_str()))),
             p if super::decide::ours(p) => self.record9_get(q).map_or_else(said_no, reply_json),
             p if follow::ours(p) => self.web_follow_get(conn, p, q).await,
             p if foryou::ours(p) => self.web_foryou_get(q),
@@ -1700,6 +1755,7 @@ impl Daemon {
                 confirm(self.grant_issue_from_page(&b.to, right, None, Some(b.project), b.minutes.clamp(1, 24 * 60)))
             }
             crate::daemon::writing::PATH => reply_json(self.writing_post(body)),
+            crate::daemon::point::PATH => reply_json(self.point_post(body)),
             p if follow::ours(p) => self.web_follow_post(conn, p, body).await,
             p if foryou::ours(p) => self.web_foryou_post(token, p, body),
             p if strip::ours(p) => self.web_strip_post(p, body).await,
@@ -1771,6 +1827,7 @@ impl Daemon {
         let (tx, rx) = mpsc::channel::<Bytes>(64);
         // Writing together: changes to the boxes shown in live sessions, as they come (`writing`).
         self.writing_feed(tx.clone());
+        self.point_feed(tx.clone());
         // Working together's strip, on the same stream: at once, then each time it changes (docs/together.md).
         let (d, strip_tx) = (self.clone(), tx.clone());
         tokio::spawn(async move { d.together_feed(&strip_tx, |v| v["k"] = json!("strip")).await });
@@ -1992,7 +2049,12 @@ impl Daemon {
                 .resumes
                 .iter()
                 .filter(|(_, r)| r.claimed.is_none() && now - r.at < LAUNCH_MS)
-                .map(|(hash, r)| HandedPage { hash: hash.clone(), answer: r.answer.clone(), key: r.key.clone() })
+                .map(|(hash, r)| HandedPage {
+                    hash: hash.clone(),
+                    answer: r.answer.clone(),
+                    key: r.key.clone(),
+                    agent: r.agent.clone(),
+                })
                 .collect();
             let launches: Vec<HandedLaunch> = if stopped {
                 Vec::new()
@@ -2006,6 +2068,7 @@ impl Daemon {
                         at: l.at,
                         join: l.join.clone(),
                         go: l.go.clone(),
+                        agent: l.agent.clone(),
                     })
                     .collect()
             };
@@ -2017,7 +2080,12 @@ impl Daemon {
             let pages = w
                 .pages
                 .values()
-                .map(|p| HandedPage { hash: code_id(&p.bye.0), answer: p.bye.1.clone(), key: p.key.clone() })
+                .map(|p| HandedPage {
+                    hash: code_id(&p.bye.0),
+                    answer: p.bye.1.clone(),
+                    key: p.key.clone(),
+                    agent: p.agent.clone(),
+                })
                 .chain(waiting)
                 .collect();
             w.leaving = Some(stopped && w.leaving != Some(false));
@@ -2052,7 +2120,12 @@ impl Daemon {
                 pages: w
                     .pages
                     .values()
-                    .map(|p| HandedPage { hash: code_id(&p.bye.0), answer: p.bye.1.clone(), key: p.key.clone() })
+                    .map(|p| HandedPage {
+                        hash: code_id(&p.bye.0),
+                        answer: p.bye.1.clone(),
+                        key: p.key.clone(),
+                        agent: p.agent.clone(),
+                    })
                     .collect(),
                 launches: Vec::new(),
             });
@@ -2141,11 +2214,14 @@ impl Daemon {
         {
             let mut w = self.web.lock().unwrap();
             for p in over.pages.into_iter().filter(|p| is_hex128(&p.answer) && is_hex128(&p.key)) {
-                w.resumes.insert(p.hash, Resume { key: p.key, answer: p.answer, at, claimed: None });
+                w.resumes.insert(p.hash, Resume { key: p.key, answer: p.answer, at, claimed: None, agent: p.agent });
             }
             // A launch keeps the time it began: it is good for as long as it was.
             for l in over.launches.into_iter().filter(|l| is_hex128(&l.code)) {
-                w.launches.insert(l.code, Launch { file: l.file, at: l.at, claimed: None, join: l.join, go: l.go });
+                w.launches.insert(
+                    l.code,
+                    Launch { file: l.file, at: l.at, claimed: None, join: l.join, go: l.go, agent: l.agent },
+                );
             }
         }
         if let Err(e) = self.web_serve(listener) {
@@ -2185,8 +2261,8 @@ impl Daemon {
                 Some(r) if r.claimed.is_none() && now - r.at < LAUNCH_MS && !full => {
                     let token = random_hex();
                     r.claimed = Some(token.clone());
-                    let (key, answer) = (r.key.clone(), r.answer.clone());
-                    Some((token, key, answer))
+                    let (key, answer, agent) = (r.key.clone(), r.answer.clone(), r.agent.clone());
+                    Some((token, key, answer, agent))
                 }
                 Some(r) => {
                     if let Some(t) = r.claimed.clone() {
@@ -2200,9 +2276,10 @@ impl Daemon {
         if let Some(c) = dropped {
             self.drop_conn(c);
         }
-        let Some((token, key, answer)) = got else { return refuse(StatusCode::FORBIDDEN) };
+        let Some((token, key, answer, agent)) = got else { return refuse(StatusCode::FORBIDDEN) };
         let conn = self.web_conn();
-        let page = Page::new(conn, key, now);
+        let mut page = Page::new(conn, key, now);
+        page.agent = agent;
         let back = page.back();
         self.web.lock().unwrap().pages.insert(token.clone(), page);
         self.web_standing();

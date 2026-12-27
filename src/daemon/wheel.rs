@@ -11,7 +11,7 @@
 //! asks in the window again and forgets asks and offers, which is the safe side.
 
 use super::{Daemon, joined::Driver, log};
-use crate::{live, util};
+use crate::{live, together::Frame, util};
 use anyhow::{Result, anyhow, bail};
 use iroh::EndpointId;
 use std::{
@@ -43,6 +43,11 @@ pub(super) struct State {
     asked: HashMap<String, Vec<String>>,
     /// Host side: the guest of a session the host offered the wheel to, and the turns offered.
     offered: HashMap<String, (String, Option<u32>)>,
+    /// Host side: a pass the page began for a guest who did not ask (session, person): once the host confirmed it, it
+    /// is an offer, which the guest answers.
+    offering: HashSet<(String, String)>,
+    /// When an ask or an offer began to wait: (session, the guest). What the person it waits for is told once.
+    since: HashMap<(String, String), i64>,
     /// Host side: turns the host chose for a guest's next pass (session, person).
     turns_for: HashMap<(String, String), u32>,
     /// Host side: the handover of a session that waits for its turn to end.
@@ -86,8 +91,18 @@ impl Daemon {
         let running = self.wheel_running(id);
         let mut w = self.wheel.lock().unwrap();
         w.known.insert((id.to_string(), person.to_string()));
+        let mut asked = false;
         if let Some(a) = w.asked.get_mut(id) {
+            asked = a.iter().any(|p| p == person);
             a.retain(|p| p != person);
+        }
+        // Both say yes: a guest who did not ask is offered the wheel, and drives when they take it.
+        if w.offering.remove(&(id.to_string(), person.to_string())) && !asked {
+            let turns = w.turns_for.get(&(id.to_string(), person.to_string())).copied();
+            w.offered.insert(id.to_string(), (person.to_string(), turns));
+            drop(w);
+            log(&format!("the wheel of {id} is offered to {person}"));
+            return Some(format!("You offered {person} the wheel. It moves when {person} says yes."));
         }
         if w.offered.get(id).is_some_and(|(p, _)| p == person) {
             w.offered.remove(id);
@@ -178,6 +193,13 @@ impl Daemon {
         self.wheel_changed(id);
     }
 
+    /// The asks for the wheel of sessions hosted here that wait for this person: session, guest, since when.
+    pub(super) fn wheel_waits(&self) -> Vec<(String, String, i64)> {
+        let w = self.wheel.lock().unwrap();
+        let at = |s: &String, p: &String| w.since.get(&(s.clone(), p.clone())).copied().unwrap_or_default();
+        w.asked.iter().flat_map(|(s, a)| a.iter().map(move |p| (s.clone(), p.clone(), at(s, p)))).collect()
+    }
+
     /// How the wheel of `id` stands, for the live session's state.
     pub(super) fn wheel_info(&self, id: &str) -> Option<live::Wheel> {
         let w = self.wheel.lock().unwrap();
@@ -209,13 +231,14 @@ impl Daemon {
         // A guest whose Huddle cannot say yes (older, or not reached now) is passed as before: the host's yes is the
         // only one there can be, and the guest's page says they drive.
         let can_answer = self.wheel_guest_answers(id, person);
-        if !asked && can_answer {
+        {
             let mut w = self.wheel.lock().unwrap();
-            w.offered.insert(id.to_string(), (person.to_string(), turns));
-            drop(w);
-            self.wheel_changed(id);
-            self.wheel_send_offer(id, person, true);
-            return Ok((format!("Offered {person} the wheel. {person} says yes or not now."), None));
+            let key = (id.to_string(), person.to_string());
+            if !asked && can_answer {
+                w.offering.insert(key);
+            } else {
+                w.offering.remove(&key);
+            }
         }
         self.wheel_pass(id, person, turns, page)
     }
@@ -239,7 +262,7 @@ impl Daemon {
         if c.code.is_empty() {
             // The page shows it: plain words, not the grant's record or the command line's way back.
             let note = c.note.unwrap_or_default();
-            let said = if note.contains("when this turn ends") {
+            let said = if note.contains("when this turn ends") || note.contains("offered") {
                 note
             } else {
                 format!("{person} drives now. Take back gives you the wheel at once.")
@@ -251,7 +274,6 @@ impl Daemon {
 
     /// A guest of `id` asked to drive (from their Huddle): it waits for the host's answer. If the host had offered it
     /// to them, this is their yes.
-    #[allow(dead_code)] // called once an ask comes over the link between Huddles (not there yet)
     pub(super) fn wheel_asked(self: &Arc<Self>, id: &str, person: &str) {
         let offered = {
             let mut w = self.wheel.lock().unwrap();
@@ -264,6 +286,12 @@ impl Daemon {
                 let a = w.asked.entry(id.to_string()).or_default();
                 if !a.iter().any(|p| p == person) {
                     a.push(person.to_string());
+                    // Asked, taken back and asked again within ten minutes is one thing to be told of, not many.
+                    let now = util::now_ms();
+                    let at = w.since.entry((id.to_string(), person.to_string())).or_insert(now);
+                    if now - *at > 10 * 60 * 1000 {
+                        *at = now;
+                    }
                 }
                 None
             }
@@ -288,7 +316,6 @@ impl Daemon {
     }
 
     /// A guest of `id` withdrew their ask, or said not now to an offer.
-    #[allow(dead_code)] // called once an ask comes over the link between Huddles (not there yet)
     pub(super) fn wheel_withdrawn(&self, id: &str, person: &str, not_now: bool) {
         let mut w = self.wheel.lock().unwrap();
         if let Some(a) = w.asked.get_mut(id) {
@@ -320,14 +347,13 @@ impl Daemon {
                 if !had {
                     bail!("{person} does not wait for the wheel.");
                 }
-                self.wheel_send_answer(id, person, "not_now");
+                self.live_wheel_notice(id, format!("{} said not now to {person}.", self.person));
                 self.wheel_changed(id);
                 Ok(format!("{person} reads that you said not now."))
             }
             "withdraw" => {
                 let p = self.wheel.lock().unwrap().offered.remove(id).map(|(p, _)| p);
                 let Some(p) = p else { bail!("You offered the wheel to nobody.") };
-                self.wheel_send_offer(id, &p, false);
                 self.wheel_changed(id);
                 Ok(format!("You took back the offer to {p}."))
             }
@@ -355,6 +381,7 @@ impl Daemon {
 
     /// Something about the wheel changed: the live session's state goes out again.
     fn wheel_changed(&self, id: &str) {
+        self.foryou_poke();
         if let Some(run) = self.live_run(id) {
             let mut st = run.st.lock().unwrap();
             self.live_info(&run, &mut st);
@@ -382,7 +409,7 @@ impl Daemon {
             bail!("{host}'s Huddle is too old to be asked for the wheel. {host} can still let you drive.");
         }
         self.wheel.lock().unwrap().my_ask = on.then(|| (host.clone(), session.clone()));
-        if !self.wheel_send_ask(&origin, &session, on) && on {
+        if !self.wheel_send(&origin, &session, if on { "ask" } else { "withdraw" }) && on {
             bail!("{host}'s computer is not reached now: nothing was asked.");
         }
         Ok(if on {
@@ -396,12 +423,12 @@ impl Daemon {
     pub(super) fn wheel_guest_offer(&self, take: bool) -> Result<String> {
         let (host, session, origin, label) = self.wheel_joined()?;
         if take {
-            if !self.wheel_send_ask(&origin, &session, true) {
+            if !self.wheel_send(&origin, &session, "take") {
                 bail!("{host}'s computer is not reached now: the wheel did not move.");
             }
             return Ok(format!("You said yes. You drive {label} when {host}'s Huddle hands it over."));
         }
-        self.wheel_send_answer_up(&origin, &session, "not_now");
+        self.wheel_send(&origin, &session, "not_now");
         Ok(format!("You said not now to the wheel of {label}."))
     }
 
@@ -442,37 +469,57 @@ impl Daemon {
         Ok(format!("Your last prompt is on its way. The wheel goes back to {host} once it has gone in."))
     }
 
-    // Transport, until working-together frames carry the wheel (`together::FEATURE`): none, so asks and offers stay on
-    // the host's page and a guest is passed as before.
+    // Between the two Huddles: a guest's ask, yes, not now and withdrawal go as `together::Frame::Wheel`; how it
+    // stands goes back to every guest in the live session's own state (`live::Info::wheel`).
 
-    /// Whether the guest `person` of `id` can answer an offer of the wheel from their Huddle.
-    fn wheel_guest_answers(&self, _id: &str, _person: &str) -> bool {
-        false
+    /// Whether the guest `person` of `id` can answer an offer of the wheel from their Huddle now.
+    fn wheel_guest_answers(&self, id: &str, person: &str) -> bool {
+        let machine = self
+            .joined
+            .lock()
+            .unwrap()
+            .hosted
+            .get(id)
+            .and_then(|h| h.guests.iter().find(|(_, g)| g.person == person).map(|(m, _)| *m));
+        machine.is_some_and(|m| self.net().is_some_and(|n| n.together_link(&m)))
     }
 
     /// Whether the host's Huddle on `origin` takes a guest's ask for the wheel.
-    fn wheel_host_answers(&self, _origin: &EndpointId) -> bool {
-        false
+    fn wheel_host_answers(&self, origin: &EndpointId) -> bool {
+        self.net().is_some_and(|n| n.together_link(origin))
     }
 
-    fn wheel_send_ask(&self, _origin: &EndpointId, _session: &str, _on: bool) -> bool {
-        false
+    fn wheel_send(&self, origin: &EndpointId, session: &str, what: &str) -> bool {
+        let f = Frame::Wheel { session: session.into(), what: what.into() };
+        self.net().is_some_and(|n| n.send_together(origin, &f))
     }
 
-    fn wheel_send_answer_up(&self, _origin: &EndpointId, _session: &str, _what: &str) -> bool {
-        false
-    }
-
-    fn wheel_send_offer(&self, _id: &str, _person: &str, _on: bool) -> bool {
-        false
-    }
-
-    fn wheel_send_answer(&self, _id: &str, _person: &str, _what: &str) -> bool {
-        false
+    /// A guest's word about the wheel of a session hosted here, from the computer `peer` of `who`: only from a guest who
+    /// is in that session now, on that computer.
+    pub(super) fn take_wheel(self: &Arc<Self>, peer: EndpointId, who: &str, session: &str, what: &str) {
+        let here = self
+            .joined
+            .lock()
+            .unwrap()
+            .hosted
+            .get(session)
+            .is_some_and(|h| h.live && h.guests.get(&peer).is_some_and(|g| g.person == who));
+        if !here || self.wheel_driver(session).as_deref() == Some(who) {
+            return;
+        }
+        match what {
+            "ask" => self.wheel_asked(session, who),
+            // A yes to an offer that is gone (withdrawn meanwhile) is no ask: nothing moves.
+            "take" if self.wheel.lock().unwrap().offered.get(session).is_some_and(|(p, _)| p == who) => {
+                self.wheel_asked(session, who)
+            }
+            "withdraw" => self.wheel_withdrawn(session, who, false),
+            "not_now" => self.wheel_withdrawn(session, who, true),
+            _ => {}
+        }
     }
 
     /// Who drives `id` now, by name.
-    #[allow(dead_code)] // called once an ask comes over the link between Huddles (not there yet)
     pub(super) fn wheel_driver(&self, id: &str) -> Option<String> {
         self.joined.lock().unwrap().hosted.get(id).and_then(|h| match &h.driver {
             Driver::Guest { person, .. } => Some(person.clone()),

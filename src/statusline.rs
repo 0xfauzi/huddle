@@ -61,12 +61,13 @@ pub fn render(i: &StatusLineInfo) -> String {
         "off" => "huddle: off (this folder is off the network)".to_string(),
         _ => "huddle: does not see this session yet".to_string(),
     }];
-    if i.hosted {
-        parts.push(if i.guests.is_empty() {
-            "hosting, nobody joined".to_string()
-        } else {
-            format!("{} joined", i.guests.iter().map(|g| name(g)).collect::<Vec<_>>().join(", "))
-        });
+    // With the add-on every Claude Code session is shared in place from its start, so a session nobody joined says
+    // nothing of hosting or driving: "hosting, nobody joined | you drive" read as if the person hosted the session
+    // they were looking at.
+    if i.hosted && (!i.guests.is_empty() || i.driver.is_some()) {
+        if !i.guests.is_empty() {
+            parts.push(format!("{} joined", i.guests.iter().map(|g| name(g)).collect::<Vec<_>>().join(", ")));
+        }
         parts.push(match (&i.driver, &i.mode) {
             (Some(d), Some(m)) => format!("{} drives ({m})", name(d)),
             (Some(d), None) => format!("{} drives", name(d)),
@@ -171,7 +172,7 @@ mod tests {
     fn hosted_joined_driver_halt() {
         let mut i = info("live");
         i.hosted = true;
-        assert_eq!(render(&i), "huddle: on | hosting, nobody joined | you drive");
+        assert_eq!(render(&i), "huddle: on");
         i.guests = vec!["bob".into(), "carol".into()];
         assert_eq!(render(&i), "huddle: on | bob, carol joined | you drive");
         i.driver = Some("bob".into());

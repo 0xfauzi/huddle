@@ -710,7 +710,7 @@ ul.opts9{list-style:none;margin:0 0 14px;padding:0;display:grid;gap:4px}ul.opts9
 #oops{position:fixed;left:28px;bottom:24px;z-index:30;max-width:520px;margin:0;padding:12px 16px;background:var(--bg);color:var(--ink);font-size:14px;line-height:19px;font-weight:500;box-shadow:0 0 0 1px var(--ink)}
 
 /* What was run: the command in the commands' type, how it ended on its own line under it (live lane, last round) */
-.ran b.mono{font-size:13.5px;line-height:18px;font-weight:400}.ran .how9{display:block;margin-top:2px}.ran b.bad+.how9{color:var(--ink)}
+.ran b.mono{font-size:13.5px;line-height:18px;font-weight:400}.ran .how9{font:400 14px/18px Host,ui-sans-serif,sans-serif}.ran b.mono:has(+.how9){display:inline}.ran b.bad+.how9{color:var(--ink)}
 
 
 /* ---------- the project day: later additions ---------- */
@@ -1500,14 +1500,14 @@ textarea.f9{resize:none;overflow:hidden;min-height:0;display:block;white-space:p
 /* ---- the wheel (wheel.js): asked, offered, when this turn ends, why ---- */
 #todo>.wh9,#todo>.wh9u,#todo>.wh9w{margin-left:22px}
 .wh9{margin:0;font-size:14px;line-height:19px;color:var(--ink);text-wrap:pretty}
-.wh9u{margin:-12px 0 0;font-size:14px;line-height:19px}.wh9u .lnk{font-size:14px}
+.wh9u{margin:0;font-size:15px;line-height:20px}.wh9u .lnk{font-size:15px}
 #todo>.wh9+.wh9{margin-top:-10px}
 .wh9w .wh9l{display:block;font-size:13px;color:var(--mid);margin-bottom:2px}
 .wh9w .why9{display:block;width:100%;font:500 16px/22px Host,ui-sans-serif,sans-serif;color:var(--ink);background:none;border:0;border-radius:0;box-shadow:inset 0 -2px var(--ink);padding:6px 0 7px;margin-bottom:12px;outline:none;caret-color:var(--ink)}
 .wh9w .why9:focus{box-shadow:inset 0 -3px var(--ink)}.wh9w .why9::placeholder{color:var(--off);opacity:1}
 .wh9b{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 #todo .wh9q p{margin:2px 0 0;color:var(--ink)}
-.wh9s h3{margin-top:0}
+.wh9s h3{margin-top:0}.stop.wh9s p{margin:0 0 16px;font-size:16px;line-height:22px;color:var(--inv);text-wrap:pretty}.stop.wh9s .lnk{color:var(--inv)}.wh9.soft9,.wq.soft9{color:var(--mid)}#todo:has(.stop) .more9{display:none}#todo .un9[hidden]{display:none}
 
 /* lane reach: boxes */
 .bx9a{white-space:nowrap}.bx9 .sent2 .bx9a .lnk{margin-left:12px}.bx9 .sent2 .bx9a .lnk:first-child{margin-left:0}
@@ -1549,6 +1549,14 @@ textarea.wtx9::selection{color:transparent;background:color-mix(in srgb,var(--mi
 .said.live9.done9{color:var(--mid)}
 .said.live9>*{flex:none}.said.live9 ul.md,.said.live9 ol.md{margin:0 0 6px}
 
+/* ---- the live session's column (the agreed drawings of working together): the box, who is in it, what happens now, then
+   what else can be done, as one quiet list ---- */
+#todo .more9{list-style:none;margin:10px 0 0 22px;padding:0;display:grid;gap:9px;justify-items:start}
+#todo .more9 .lnk{font-size:14px;line-height:19px;color:var(--mid)}#todo .more9 .lnk:hover{color:var(--ink)}
+.ch9{display:flex;flex-wrap:wrap;gap:4px 16px}.ch9 .lnk{font-size:14px;line-height:19px}
+#map.tiny #todo .more9{margin-left:0}
+@media(min-width:900px){#map:not(.tiny):not(.x9m) #next{padding-top:clamp(22px,13vh - 57px,64px)}}
+.gen9{margin:0;font-size:14px;line-height:19px;color:var(--mid)}#map .cell.gen9r{height:auto;padding-top:9px;padding-bottom:12px}#map .g.gen9r{line-height:19px}
 /* ---- places (parts.js, where.js): the parts of a giant project, from the giant-projects prototype's parts.css, in this
    page's variables only. A path wraps after a slash at every width (page.js wbr), never cut short ---- */
 /* the project day */
@@ -1840,3 +1848,26 @@ section.fold9 svg path.tm-hair{stroke-linecap:round}
 .stop .k.idle{background:none;color:var(--invmid);box-shadow:inset 0 0 0 1.5px var(--invmid)}
 .askp9 .room9s{margin-top:14px}
 .askp9w{overflow-wrap:anywhere}
+/* ---- point: pointing at a line, following a person's view (point.js; prototype of working together, moment 2) ---- */
+.said pre.cb .pl9{display:block;position:relative;border-radius:2px;margin-left:-6px;padding-left:6px}
+.said pre.cb .pl9.pt9{background:color-mix(in srgb,var(--who) 22%,transparent)}
+.said pre.cb .pl9.hov9{background:var(--rule)}
+.said pre.cb .pl9 .w.lnk{position:absolute;right:0;top:0;padding:0 10px;font:400 13px/18px Host,ui-sans-serif,sans-serif;color:var(--ink);background:var(--rule);text-underline-offset:3px}
+.said pre.cb .why9{display:flex;gap:10px;align-items:center;margin:8px 0 12px 4ch;max-width:calc(62ch - 4ch);white-space:normal;font:500 16px/22px Host,ui-sans-serif,sans-serif}
+.said pre.cb .why9 .lnk{font-size:14px}
+.pi9{flex:1;min-width:0;font:500 16px/22px Host,ui-sans-serif,sans-serif;color:var(--ink);background:transparent;border:0;border-radius:0;padding:6px 0;min-height:34px;box-sizing:border-box;box-shadow:inset 0 -2px var(--who);outline:none;-webkit-appearance:none;appearance:none}
+.pi9::placeholder{color:var(--mid);font-weight:400;opacity:1}
+.pi9:focus-visible{box-shadow:inset 0 -3px var(--who)}
+.said pre.cb .say9.pw9{display:block;white-space:normal;font:400 14px/19px Host,ui-sans-serif,sans-serif;margin:2px 0 12px;max-width:52ch;color:var(--mid)}
+.said pre.cb .say9.pw9 .lnk{font-size:14px}
+#todo .q.pq9 pre.code9q{margin:4px 0 8px;font-size:14px;line-height:20px;white-space:pre;overflow:hidden;text-overflow:clip;color:var(--ink)}
+#todo .q.pq9 p{font-size:15px;line-height:21px;color:var(--ink)}
+#todo .q.pq9 .s2{margin-top:2px}
+#todo .q.pq9 .lk9{margin-top:8px}#todo .q.pq9 .lk9 .lnk{font-size:14px}
+#todo .pn9{margin-left:22px;display:grid;gap:4px}#todo .pn9 .lnk{font-size:14px}
+#todo>.say9{margin-left:22px}
+#ends .end .fo9w{color:var(--mid);white-space:nowrap}
+#ends .end .fo9w.fo9:not(.on) .lnk{margin-left:12px;font-size:14px;opacity:0;transition:opacity .15s}
+#ends .end:hover .fo9w .lnk,#ends .end .fo9w .lnk:focus-visible{opacity:1}
+#ends .end .fo9w.on .lnk{font-size:inherit}
+@media (prefers-reduced-motion:reduce){#ends .end .fo9w .lnk{transition:none}}

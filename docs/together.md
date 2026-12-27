@@ -305,6 +305,10 @@ These acts are read and answered `{"ok": false, "error": "not_yet", "words": "Hu
 An act changes what others see, gives a right, or answers for a person. So Huddle takes acts only from the person:
 
 - **The page** is the person: its token is given to the browser Huddle opened, and kept in that page.
+  A page opened for a program that itself carries an agent's marker (`huddle page` or `huddle page --print` in an
+  agent's shell, the MCP tool's open) only shows: every act from it, and reading what the person typed and did not send
+  (`/api/drafts`), is refused with "This page was opened by a program an agent started, so it only shows." `huddle
+  answer` (an answer in the person's name) is refused like the acts above.
 - **The local programs' socket and Huddle's own socket**: Huddle asks the kernel which process is on the other end
   (its peer credentials), then walks up from it through every process it was started from. If any of them carries an
   agent's marker in its environment (`CLAUDECODE`, `AI_AGENT`, `CODEX_SANDBOX...`, `CODEX_THREAD_ID`,
