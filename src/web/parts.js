@@ -318,7 +318,7 @@ HUD.screens.theirs={zoom:()=>'project',keep:()=>TH.id?{id:TH.id,file:TH.file}:nu
  const W=$('#scroll').clientWidth,sm=W<900,pad=sm?16:28,cw=W-pad*2,me=ME(),sx=C.view()?.sessions.find(x=>x.id===d.id);
  const ag=d.agent==='codex'?'Codex':'Claude Code',end=d.end||Date.now(),all=[...new Set(d.turns.flatMap(t=>t.files))];
  const back=h('button',{cls:'lnk',on:()=>HUD.nav.project()},'Back to the day');
- const head=h('div',{cls:'th9h'},h('h1',{},d.label),h('p',{cls:'as'},`${ag} on ${d.who}\u2019s computer, ${dayOf(d.start)} ${hm(d.start)} to ${d.end?(d.end>=midnight()&&d.start<midnight()?'today ':'')+hm(d.end):'now'}. `,h('button',{cls:'lnk',on:()=>C.openSide?.({talk:d.id})},`Write to ${d.who}`)),
+ const head=h('div',{cls:'th9h'},h('h1',{},d.label),h('p',{cls:'as'},`${ag} on ${d.who}\u2019s computer, ${dayOf(d.start)} ${hm(d.start)}${d.end&&hm(d.end)===hm(d.start)&&d.end-d.start<36e5?'':' to '+(d.end?(d.end>=midnight()&&d.start<midnight()?'today ':'')+hm(d.end):'now')}. `,h('button',{cls:'lnk',on:()=>C.openSide?.({talk:d.id})},`Write to ${d.who}`)),
   h('p',{cls:'held9'},`Huddle has the files ${d.who}\u2019s agent changed, not their lines: you are not in this session.`));
  /* its strand over its own hours, a bell at each turn as strong as the files it changed */
  const t0=d.start,t1=end,/* at 1440 the strand starts where the rows' turn ticks start, past the folder names, so a tick stands under its bell */off=sm?12:316,X=t=>off+(t-t0)/Math.max(1,t1-t0)*(cw-off-12-(sm?0:340)),wd=sm?cw:cw-340;
@@ -326,7 +326,7 @@ HUD.screens.theirs={zoom:()=>'project',keep:()=>TH.id?{id:TH.id,file:TH.file}:nu
  /* bells as wide as the drawing allows, so a long hair with three turns keeps soft swells, not points (round 4) *//* round 5: turns closer than a bell's width make one bell, at their middle, as strong as the strongest: overlapping bells
     summed to a flat top with shoulders (THEME 1) */const sp9=Math.max(7,Math.min(22,(X(t1)-X(t0))/Math.max(1,d.turns.length)/4));
  svg.append(...D.strand(X(t0),X(t1),40,d.who,{M,hair:3.4,sw:3.4,work:[{a:X(t0),b:X(t1),xs:bellsOf(d.turns.filter(t=>t.files.length).map(t=>[X(t.at),.6+.4*t.files.length/mx]),sp9*2.6)}],amp:12,spread:sp9,ramp:.01}).els);
- const ax=h('div',{cls:'th9ax'},h('span',{cls:'hr'},hm(t0)),h('span',{cls:'hr e'},d.end?hm(t1):'now'));ax.lastChild.style.left=X(t1)+'px';ax.firstChild.style.left=X(t0)+'px';
+ const ax=h('div',{cls:'th9ax'},h('span',{cls:'hr'},hm(t0)),h('span',{cls:'hr e'},d.end?(hm(t1)===hm(t0)?'':hm(t1)):'now'));ax.lastChild.style.left=X(t1)+'px';ax.firstChild.style.left=X(t0)+'px';
  const draw9=h('div',{cls:'th9d'},ax,svg);draw9.style.width=wd+'px';
  /* the rows by folder, at most 12; each opens into its files */
  const firstAt=new Map;for(const t of d.turns)for(const p of t.files)if(!firstAt.has(p))firstAt.set(p,t.at);const rr=R.rows([...firstAt].map(([path,at])=>({path,at})),12),rows=[...rr.rows.map(r=>({...r,key:r.dir+(r.own?'/.':'')}))];
