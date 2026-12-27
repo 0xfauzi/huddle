@@ -26,6 +26,23 @@ and the reference differ, this text decides. A rule that cannot hold is changed 
   person watch-full in the project.
 - One panel at the right for the one open thing: a conversation with a box to write in, a person's access, or the go-live code. On a narrow window it goes below.
 - Added to the reference (built): when something that waits for this person is outside the visible part, the header shows one black button, "One more thing waits for you" or "3 more things wait for you" (each wait counted, also two in one session), that scrolls to the first. It goes when nothing is hidden.
+- The clock's part of the day (issue 27, `zoom.js`): by default the whole day so far. In the clock's own row, right of
+  now (above the clock where a panel or a half screen leaves no room there), three words: Last 15 minutes, Last hour,
+  Today, the one shown underlined in ink. A pinch, or Ctrl or Cmd with the wheel, zooms at the pointer over the drawing;
+  the wheel alone zooms over the hours; a sideways wheel or a drag on the drawing moves it; the hours take the focus,
+  and there plus and minus zoom, the arrows move by a quarter, Home goes to the day's start, End or N back to now, 0
+  to the whole day. Five minutes is the least shown. A window that ends at now follows now; one that ends in the past
+  stays there whatever arrives, its end time grey where now was, and "Back to now" before the three words. Strands
+  that run on past an edge fade out there (never cut square). Sessions with nothing in the window leave the drawing
+  (never one that waits for this person) and are named once under it, each name bringing the window to its session;
+  while a hand moves the window the rows stay as they were and are counted again when it lets go. The window is kept
+  per project for the tab: opening a session and coming back finds it. A session's target is at least 28 px wide
+  around its true span; its drawn length stays true. The change of window from the words and keys is a soft slide of
+  320 ms; none with reduced motion.
+- The room for a row's words (issue 28): a row's name, what it does (two lines) and its line of where and whose stand
+  left of the strand's start when they fit there in one, two and one lines, measured in the page's type; otherwise
+  above the strand, where the drawing's width is theirs. What a session does, cut at two lines, is read whole where
+  the keyboard or the pointer is on its name.
 - Earlier days: a list under the drawing, of the sessions that ran in the project's repositories (the view's `earlier[].projects`). Empty project: one sentence that says what to do.
 
 ## Session, Turn, File
