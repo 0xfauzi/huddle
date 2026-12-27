@@ -417,7 +417,7 @@ fn the_page_never_reads_text_as_html() {
             js.split("url(").skip(1).all(|rest| rest.starts_with('#') || rest.starts_with("${'#'")),
             "{name} has url("
         );
-        if name == "api.js" {
+        if *name == "api.js" {
             // Every request: a path, set apart from any address by its leading slash, of the Huddle that served it.
             for rest in js.split("fetch(").skip(1) {
                 assert!(
