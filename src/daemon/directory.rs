@@ -85,6 +85,8 @@ impl Shared {
         let told = |n: &String| known.contains(n) || sessions.iter().any(|s| &s.name == n && s.agent == "cli");
         let boxes = self.full.boxes.iter().filter(|n| told(n)).cloned().collect();
         // Addresses are added by the network, the same for every teammate (`Net::with_addrs`).
+        // The person's mailbox names given up or put away: to anyone who may write to the person's mailboxes.
+        let boxes_gone = if seen(None, true) { self.full.boxes_gone.clone() } else { Default::default() };
         Presence {
             sessions,
             known,
@@ -95,6 +97,7 @@ impl Shared {
             addrs: Default::default(),
             inbound,
             relay_here: None,
+            boxes_gone,
         }
     }
 }
@@ -257,6 +260,15 @@ impl Daemon {
                 row.label = Some(label).filter(|l| !l.is_empty());
             }
             row.unread = g.store.unread_count(&row.address)?;
+            // How a message reaches it now, for teammates to say so before they write (reach.rs).
+            // A mailbox (`cli`) is read when someone waits on it with `huddle listen`, or else when someone next does.
+            let takes = match self.will_reach(&g, &l.reg.key) {
+                _ if row.turns_only => "turn",
+                "now" => "now",
+                _ if l.reg.agent == "cli" => "inbox",
+                w => w,
+            };
+            row.takes = Some(takes.into());
             row.is_me = me == Some(l.reg.key.as_str());
             rows.push(row);
         }
@@ -375,6 +387,8 @@ impl Daemon {
             hosted: false,
             turns_only: false,
             waits: None,
+            takes: None,
+            reach: None,
         }
     }
 
@@ -390,6 +404,7 @@ impl Daemon {
             g.live.values().flat_map(|l| std::iter::once(l.name.as_str()).chain(l.former.as_deref())).collect();
         let mut known = g.store.sessions().unwrap_or_default();
         known.retain(|r| !live.contains(r.name.as_str()) && !self.cfg().off_in(&r.cwd));
+        super::boxes::leave_out_away(&g.store, &mut known);
         known
     }
 
@@ -489,6 +504,7 @@ impl Daemon {
             crate::net::PRIVATE_FEATURE.into(),
             crate::net::FATE_FEATURE.into(),
             crate::relay::CHECK_FEATURE.into(),
+            crate::together::FEATURE.into(),
         ];
         // An end-to-end test can stand in for an older Huddle that lacks one feature (debug builds only).
         features.retain(|f| !crate::paths::test_no_feature(f));
@@ -502,6 +518,7 @@ impl Daemon {
             addrs: Default::default(),
             inbound: None,
             relay_here: None,
+            boxes_gone: super::boxes::gone_for_presence(&g.store),
         }
     }
 
@@ -578,6 +595,7 @@ impl Daemon {
             )
         };
         rows.sort_by_key(rank);
+        self.fill_reach(&mut rows);
         let scope_note = scope.as_ref().map(|scope| match &asking {
             Some(repo) => match (scope.names(repo.as_deref()).as_slice(), repo) {
                 ([], Some(repo)) => format!(
@@ -781,14 +799,21 @@ impl Daemon {
                 let machine = all.iter().find(|c| {
                     agent.is_none() && found.is_empty() && c.person == person && at.is_some_and(|m| c.machine == m)
                 });
-                match machine.map(|c| &c.place) {
-                    Some(Place::Remote(id, online)) if person != self.person => vec![Target::Remote {
-                        address: spec.to_string(),
-                        machine: *id,
-                        machine_name: at.unwrap_or_default().to_string(),
-                        online: *online,
-                    }],
-                    _ => self.pick(found, spec, &target)?,
+                // A mailbox name its person gave up or put away: said, or sent where its mail goes now (`boxes`).
+                let gone =
+                    if found.is_empty() && machine.is_none() { self.box_hint(g, remotes, person, name) } else { None };
+                if let Some(t) = gone {
+                    vec![t?]
+                } else {
+                    match machine.map(|c| &c.place) {
+                        Some(Place::Remote(id, online)) if person != self.person => vec![Target::Remote {
+                            address: spec.to_string(),
+                            machine: *id,
+                            machine_name: at.unwrap_or_default().to_string(),
+                            online: *online,
+                        }],
+                        _ => self.pick(found, spec, &target)?,
+                    }
                 }
             }
         } else if people.iter().any(|p| p == spec) && !cands.iter().any(|c| c.name == spec) {

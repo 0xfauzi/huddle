@@ -14,7 +14,9 @@ const RULES='deletes, commits and pushes';
 /* what Huddle says of a session, by its id: who answers its risky calls, and what led to the requests asked of this person */
 const ST=new Map();
 async function load(sid){try{const r=await A.approveState(sid);const was=JSON.stringify(ST.get(sid)?.d??null);ST.set(sid,{d:r,at:Date.now()});if(JSON.stringify(r)!==was)C.redraw()}catch(e){}}
-function state(sid,fresh){const s=ST.get(sid);if(!s||fresh||Date.now()-s.at>3000){ST.set(sid,{d:s?.d??null,at:Date.now()});load(sid)}return ST.get(sid)?.d||null}
+/* the session in view is asked again every two seconds while the page is in front: a window answered elsewhere, or a right that ended, shows without waiting for the next draw */
+let LAST=null;setInterval(()=>{if(LAST&&!document.hidden&&C.live(LAST))load(LAST)},2000);
+function state(sid,fresh){LAST=sid;const s=ST.get(sid);if(!s||fresh||Date.now()-s.at>3000){ST.set(sid,{d:s?.d??null,at:Date.now()});load(sid)}return ST.get(sid)?.d||null}
 const lnk=(t,on,x={})=>h('button',{cls:'lnk',on,...x},t);
 const btn=(t,on,cls='k o s',x={})=>h('button',{cls,on,...x},t);
 const ofWho=(e,p)=>{e.style.setProperty('--who',C.col(p));return e};
@@ -38,7 +40,7 @@ HUD.approve={
  gate(S,q,o){const who=q.who,all=q.all||[who];if(!all.includes(who))return null;const d=state(S.sid);
   const cmd=()=>h('div',{cls:'cmd mono ap9cmd',tabindex:0,'aria-label':'The whole request'},C.units9?C.units9(String(q.cmd||'')):String(q.cmd||''));
   if(o.me){/* the host: who answers it, and Deny, which is always there */
-   return ofWho(h('section',{id:'stop',cls:'q ap9h ap9g','aria-label':`A request ${who} answers`},h('small',{},`${who} answers this one. ${S.ag} waits.`),cmd(),h('div',{},btn('Deny',()=>o.act({act:'answer',request:q.id,hash:'',answer:{decision:'deny',message:''}}),'k o s',{id:'no'})),h('small',{cls:'s2'},`You let ${who} allow what ${S.ag} asks to run in ${S.L?.label||S.s?.label||'this session'} until it ends. You can still deny it yourself.`)),who)}
+   return ofWho(h('section',{id:'stop',cls:'q ap9h ap9g','aria-label':`A request ${who} answers`},h('small',{},`${who} answers this one. ${S.ag} waits.`),cmd(),h('div',{},btn('Deny',()=>o.act({act:'answer',request:q.id,hash:'',answer:{decision:'deny',message:''}}),'k o s',{id:'no'}),lnk('Take it back',()=>unhand(S))),h('small',{cls:'s2'},`You let ${who} allow what ${S.ag} asks to run in ${S.L?.label||S.s?.label||'this session'} until it ends. You can still deny it yourself.`)),who)}
   if(!all.includes(C.me()))return null;
   /* the one asked: in black, with what led to it, as the host's Huddle says; only the window allows */
   const ask=(C.view()?.waiting||[]).find(w=>w.kind==='approval'&&w.session===S.sid)||(C.view()?.waiting||[]).find(w=>w.kind==='approval'&&String(w.from).startsWith(S.host+'/'));

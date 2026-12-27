@@ -43,6 +43,7 @@ fn patience(req: &Request) -> Duration {
         }
         // A confirmation window is up for at most two minutes.
         Request::ConfirmWait { .. } => Duration::from_secs(300),
+        Request::Strip { wait_secs, .. } => Duration::from_secs(wait_secs.saturating_add(30)),
         // The gate waits for a teammate's answer, within the hook's budget.
         Request::GateCheck(c) => Duration::from_secs(c.budget_secs.saturating_add(30)),
         // `huddle doctor`: not long, for a stuck daemon; with a peer to dial, as long as that takes.
