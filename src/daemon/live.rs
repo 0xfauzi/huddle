@@ -2495,7 +2495,11 @@ impl Daemon {
             _ => {
                 // Nobody could be asked: the host answers it, as any request, and both pages say why.
                 self.live_emit(&run, &mut st, settled("returned", None));
-                let text = format!("{by} could not be asked ({why}), so it waits for {}.", self.person);
+                let text = if outcome == "returned" {
+                    format!("{why}, so it waits for {}.", self.person)
+                } else {
+                    format!("{by} could not be asked ({why}), so it waits for {}.", self.person)
+                };
                 self.live_notice(&run, &mut st, "handed", text);
                 let (shown, hidden) = live::shown(&a.tool, &a.input);
                 let notes = live::notes(&a.tool, &a.input);

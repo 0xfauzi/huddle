@@ -746,6 +746,18 @@ pub enum Request {
         agent: String,
         session_id: String,
     },
+    /// Working together: one act (`together::Act`, as JSON), taken only from a process no agent started. Replies the
+    /// act's answer, `{"ok": ...}`.
+    Together {
+        act: serde_json::Value,
+    },
+    /// The strip (docs/together.md), once its `seq` is past `after`, waiting up to `wait_secs` for that.
+    Strip {
+        #[serde(default)]
+        after: u64,
+        #[serde(default)]
+        wait_secs: u64,
+    },
     /// `huddle answer`: answers the newest message that waits for this person (from the person `words` starts with,
     /// when it names one) with the rest of `words`. Replies with what happened, in words.
     AnswerWaiting {

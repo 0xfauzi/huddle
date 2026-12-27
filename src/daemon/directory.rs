@@ -504,6 +504,7 @@ impl Daemon {
             crate::net::PRIVATE_FEATURE.into(),
             crate::net::FATE_FEATURE.into(),
             crate::relay::CHECK_FEATURE.into(),
+            crate::together::FEATURE.into(),
         ];
         // An end-to-end test can stand in for an older Huddle that lacks one feature (debug builds only).
         features.retain(|f| !crate::paths::test_no_feature(f));
