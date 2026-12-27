@@ -222,10 +222,10 @@ impl Daemon {
         turns: Option<u32>,
         page: bool,
     ) -> Result<(String, Option<crate::proto::ConfirmStarted>)> {
-        if let Some(n) = turns {
-            if n == 0 || n > MAX_TURNS {
-                bail!("Counted turns go from 1 to {MAX_TURNS}.");
-            }
+        if let Some(n) = turns
+            && (n == 0 || n > MAX_TURNS)
+        {
+            bail!("Counted turns go from 1 to {MAX_TURNS}.");
         }
         let asked = self.wheel.lock().unwrap().asked.get(id).is_some_and(|a| a.iter().any(|p| p == person));
         // A guest whose Huddle cannot say yes (older, or not reached now) is passed as before: the host's yes is the
