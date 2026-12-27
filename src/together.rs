@@ -45,6 +45,7 @@ pub const MAX_ACT_BODY: usize = 4096;
 /// Mark frames taken from one teammate's computer in a second, at most; more are dropped (a choice).
 pub const MARKS_IN_PER_SEC: usize = 20;
 /// Streams of the strip open at once on the local programs' socket, at most (a choice).
+#[cfg_attr(not(unix), allow(dead_code))]
 pub const MAX_STREAMS: usize = 8;
 
 /// One frame between teammates' Huddles about working together. `k` names its kind.

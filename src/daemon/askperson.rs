@@ -518,6 +518,7 @@ impl Daemon {
     }
 
     /// `/answer WORDS` in the add-on, when the first thing that waits is a question from a teammate's agent.
+    #[cfg_attr(not(unix), allow(dead_code))] // the add-on's band is on the Unix-only socket
     pub(super) fn ask_band_answer(&self, first: &Value, args: &str) -> Option<Value> {
         let id = first["id"].as_str()?;
         let r = match first["kind"].as_str()? {

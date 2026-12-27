@@ -1998,6 +1998,7 @@ mod tests {
             source: "host".into(),
             by: Some("bob".into()),
             suggested_by: None,
+            changed: false,
             at: now,
             text: "hdl-bob-live".into(),
         };
@@ -2058,6 +2059,7 @@ mod tests {
             source: "guest".into(),
             by: Some("alice".into()),
             suggested_by: None,
+            changed: false,
             at: 10,
             text: "fix the header".into(),
         };

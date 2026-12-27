@@ -14,6 +14,9 @@
 //! was started from, carry no agent's markers (`together::agent_ancestor`, from the kernel's peer credentials). A
 //! model's Bash tool that reaches this socket is refused, and so is the add-on's own `$.process.run`.
 
+// The local programs' socket is Unix-only: on Windows this is built and tested but never served.
+#![cfg_attr(not(unix), allow(dead_code))]
+
 use super::{Daemon, log, together};
 use crate::joined::Role;
 use crate::together::Act;
@@ -400,11 +403,7 @@ impl Daemon {
         // My own suggestion's ending, while I look at a session.
         let mine_said = looking.as_ref().and_then(|l| {
             let session = l["session"].as_str()?;
-            let r = self
-                .guest_mine(session)
-                .into_iter()
-                .filter(|r| r.kind == "receipt" || r.kind == "suggestion")
-                .last()?;
+            let r = self.guest_mine(session).into_iter().rfind(|r| r.kind == "receipt" || r.kind == "suggestion")?;
             let fresh = crate::util::now_ms() - r.at < 10 * 60_000;
             fresh.then(|| suggestion_ending(&r, l["host"].as_str().unwrap_or("the host")))
         });

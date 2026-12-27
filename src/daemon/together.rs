@@ -33,6 +33,10 @@ use std::{
     time::Duration,
 };
 
+/// What `together_room_of` gives: who follows (person, computer), the session looked at (host, session, the host's
+/// computer), and who else the host says looks at it.
+type RoomOf = (Vec<(String, EndpointId)>, Option<(String, String, Option<EndpointId>)>, Vec<String>);
+
 /// What this person asked of a teammate, and how it stands.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub(super) struct Out {
@@ -290,6 +294,7 @@ impl Daemon {
         let file = kept_file();
         let part = file.with_extension("json.part");
         if std::fs::write(&part, text).is_ok() {
+            #[cfg(unix)]
             let _ = crate::util::chmod(&part, 0o600);
             let _ = std::fs::rename(&part, &file);
         }
@@ -304,10 +309,7 @@ impl Daemon {
 
     /// For pointing and following (`point`): who follows this person's session `id` (with their computer), the
     /// session this person looks at (host, session, the host's computer), and who the host says looks at it too.
-    pub(super) fn together_room_of(
-        &self,
-        id: &str,
-    ) -> (Vec<(String, EndpointId)>, Option<(String, String, Option<EndpointId>)>, Vec<String>) {
+    pub(super) fn together_room_of(&self, id: &str) -> RoomOf {
         let t = self.together.lock().unwrap();
         let f = t.follows.get(id).map(|f| f.iter().map(|(p, x)| (p.clone(), x.machine)).collect()).unwrap_or_default();
         let l = t
