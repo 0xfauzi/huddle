@@ -1456,3 +1456,4 @@ textarea.f9{resize:none;overflow:hidden;min-height:0;display:block;white-space:p
 .stop.ap9a .ap9n::placeholder{color:var(--invmid)}
 .stop.ap9a .also{color:var(--invmid);font-size:14px;margin-top:12px}
 #map.tiny #todo .ap9h,#map.tiny .ap9l{margin-left:0}
+#todo .ap9g div{align-items:center;gap:16px}
