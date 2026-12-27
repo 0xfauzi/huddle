@@ -45,7 +45,45 @@ pub fn of(s: &Source) -> Option<String> {
         (None, Some(k)) => k,
         (None, None) => return None,
     };
-    Some(clip(&crate::team::without_tickets(&line)))
+    Some(clip(&crate::team::without_tickets(&unframed(&line))))
+}
+
+/// A line that starts with the frame Huddle hands a teammate's message to an agent in (`<huddle-message from="bob"
+/// id="...">can you pair at 3?`), as a person reads it: `bob: can you pair at 3?`, or `A message from bob` when the
+/// line was cut before the words (Claude Code titles a conversation by its first prompt). Huddle's own notice reads
+/// `Huddle: ...`. Any other line is as it was. Never an id or markup on a screen.
+pub fn unframed(line: &str) -> String {
+    let t = line.trim_start();
+    let (tag, rest) = if let Some(r) = t.strip_prefix("<huddle-message") {
+        ("message", r)
+    } else if let Some(r) = t.strip_prefix("<huddle-notice") {
+        ("notice", r)
+    } else {
+        return line.to_string();
+    };
+    if !rest.starts_with([' ', '>', '\n']) && !rest.is_empty() {
+        return line.to_string();
+    }
+    let (attrs, body) = rest.split_once('>').unwrap_or((rest, ""));
+    let from = attrs.split_once("from=\"").and_then(|(_, r)| r.split_once('"')).map(|(f, _)| f).unwrap_or("");
+    // A person by name; an agent's address `bob/web-claude` as `bob's web-claude`; never the computer after `@`.
+    let from = from.split('@').next().unwrap_or("");
+    let who = match from.split_once('/') {
+        Some((p, "terminal")) => p.to_string(),
+        Some((p, s)) => format!("{p}\u{2019}s {s}"),
+        None => from.to_string(),
+    };
+    let body = body.split("</huddle-").next().unwrap_or("");
+    let body = body.split_whitespace().collect::<Vec<_>>().join(" ");
+    let body = body.trim_end_matches(['.', '\u{2026}']).trim();
+    match (tag, who.is_empty(), body.is_empty()) {
+        ("notice", _, true) => "A notice from Huddle".into(),
+        ("notice", _, false) => format!("Huddle: {body}"),
+        (_, true, true) => "A teammate\u{2019}s message".into(),
+        (_, true, false) => body.to_string(),
+        (_, false, true) => format!("A message from {who}"),
+        (_, false, false) => format!("{who}: {body}"),
+    }
 }
 
 /// A Claude Code session's title alone (its `ai-title`), which says what the conversation is about.
@@ -237,6 +275,24 @@ mod tests {
             s.visit(&serde_json::from_str(l).unwrap());
         }
         s
+    }
+
+    #[test]
+    fn a_message_frame_reads_as_who_wrote_it_and_their_words() {
+        let t = |s: &str| unframed(s);
+        assert_eq!(t("<huddle-message from=\"bob\" id=\"01MAW4BZZ\">..."), "A message from bob");
+        assert_eq!(
+            t("<huddle-message from=\"bob\" id=\"01MAW\">\ncan you pair at 3?\n</huddle-message>"),
+            "bob: can you pair at 3?"
+        );
+        assert_eq!(
+            t("<huddle-message from=\"carol/web-codex@fw\" agent=\"codex\" id=\"x\">is fetch() used?"),
+            "carol\u{2019}s web-codex: is fetch() used?"
+        );
+        assert_eq!(t("<huddle-message from=\"bob\" id=\"01MA"), "A message from bob");
+        assert_eq!(t("<huddle-notice id=\"a\" about=\"\">refused"), "Huddle: refused");
+        assert_eq!(t("<huddle-messages are fun"), "<huddle-messages are fun");
+        assert_eq!(t("fix the retry"), "fix the retry");
     }
 
     #[test]

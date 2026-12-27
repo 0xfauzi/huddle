@@ -132,6 +132,13 @@ with open(FAKE_CODEX, "w") as f:
 os.chmod(FAKE_CODEX, 0o755)
 
 pull = None
+# These scripts are about what happens once mail goes through: everyone here chose to deliver teammates' mail to their agents
+# (the default holds it for its person: page_team.py, page_rights.py).
+for home in [os.path.join(D, who) for who in MACHINE]:
+    os.makedirs(home, exist_ok=True)
+    with open(os.path.join(home, "config.toml"), "w") as f:
+        f.write('[inbound]\ndefault = "accept"\n')
+
 try:
     out = cli("alex", "init", "again", "--as", "alex", "--no-setup")
     check("a team", "You are alex on laptop." in out, out)

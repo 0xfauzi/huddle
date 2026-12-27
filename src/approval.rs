@@ -254,6 +254,44 @@ fn is_ulid(s: &str) -> bool {
 }
 
 /// `len` lowercase hex digits.
+/// What the gate machine tells an approver beside a request, so that they answer knowing what led to it: the prompt of
+/// the turn that made the call, what that turn did so far, and the agent's own reason (Codex gives one). Not signed:
+/// the gate machine's word, shown as such, never what the request's hash binds. An engine from before it leaves it
+/// out, and one that gets it ignores what it does not know.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AskContext {
+    /// The turn's prompt, at most `MAX_CONTEXT_PROMPT` characters.
+    #[serde(default)]
+    pub prompt: String,
+    /// What the turn ran or changed before the call, oldest first, at most `MAX_CONTEXT_STEPS` lines.
+    #[serde(default)]
+    pub so_far: Vec<String>,
+    /// The agent's own reason for the call, at most `MAX_CONTEXT_PROMPT` characters.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+    /// The host let this one person answer the session's risky calls (the handed way): the approver may be its driver.
+    #[serde(default)]
+    pub handed: bool,
+}
+
+/// Bounds of `AskContext`, a choice.
+pub const MAX_CONTEXT_PROMPT: usize = 600;
+pub const MAX_CONTEXT_STEPS: usize = 6;
+pub const MAX_CONTEXT_STEP: usize = 160;
+
+impl AskContext {
+    /// The same, cut to its bounds, each text made one plain line.
+    pub fn tidy(mut self) -> Self {
+        let line = |s: &str, n: usize| crate::util::one_line(s, n);
+        self.prompt = line(&self.prompt, MAX_CONTEXT_PROMPT);
+        let skip = self.so_far.len().saturating_sub(MAX_CONTEXT_STEPS);
+        self.so_far =
+            self.so_far.iter().skip(skip).map(|s| line(s, MAX_CONTEXT_STEP)).filter(|s| !s.is_empty()).collect();
+        self.reason = self.reason.map(|r| line(&r, MAX_CONTEXT_PROMPT)).filter(|r| !r.is_empty());
+        self
+    }
+}
+
 pub fn is_hex(s: &str, len: usize) -> bool {
     s.len() == len && s.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
 }

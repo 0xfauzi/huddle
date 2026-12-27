@@ -35,6 +35,20 @@ const MAX_CHOICES: usize = 100;
 /// How long a teammate's computer that is away keeps a message in this one's outbox (`Store::outbox_for`).
 const OUTBOX_MS: i64 = 7 * 86_400_000;
 
+/// The Huddle pages (by their connection) whose person gave a held message to their agents in Huddle's window: from
+/// then on that page gives with one press. Why that is enough: the page's token lives only in that browser tab's memory
+/// (never in a cookie, storage, the address or a file), so a program on this computer that claims a page of its own
+/// gets a connection that is not here, and its own first give opens the window, whose code it cannot type for the
+/// person. Memory only: a restart, or the page closing, forgets it. Letting a teammate wake an agent for good stays a
+/// window each time (`Policy`, This computer). What a program running as the same user can still do (read the browser's
+/// memory, drive the screen) is as DESIGN.md, "Confirming in person", says.
+fn givers() -> &'static crate::locks::Mutex<HashSet<u64>> {
+    static G: std::sync::OnceLock<crate::locks::Mutex<HashSet<u64>>> = std::sync::OnceLock::new();
+    G.get_or_init(Default::default)
+}
+/// Pages remembered so, at most; past it, they start over (each gives in the window once more).
+const MAX_GIVERS: usize = 64;
+
 /// Whom the page writes to, as the person chose it.
 #[derive(Deserialize, Clone, Debug, PartialEq)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
@@ -715,6 +729,51 @@ impl Daemon {
         rows.into_iter().filter_map(|v| Some((v["id"].as_str()?.to_string(), v))).collect()
     }
 
+    /// `huddle answer [person] words`: answers the newest message that waits for this person, from `person` when the
+    /// first word names a teammate, as the page's Answer does (the writer hears it was answered). What happened, in
+    /// words.
+    pub(in crate::daemon) async fn answer_waiting(self: &Arc<Self>, words: Vec<String>) -> Result<String> {
+        let people: Vec<String> = self.team_state().map(|t| t.people()).unwrap_or_default();
+        let named = words.len() > 1 && people.iter().any(|p| p == &words[0] && p != &self.person);
+        let (who, text) = if named { (Some(words[0].clone()), &words[1..]) } else { (None, &words[..]) };
+        let text = text.join(" ");
+        if text.trim().is_empty() {
+            bail!("Say your answer: huddle answer yes, later, no, or your own words.");
+        }
+        let rows = {
+            let g = self.inner.lock().unwrap();
+            self.waiting_rows(&g.store)
+        };
+        let person_of = |from: &str| crate::render::without_machine(from).split('/').next().unwrap_or("").to_string();
+        let Some(m) = rows.iter().rev().find(|m| who.as_ref().is_none_or(|w| &person_of(&m.from) == w)) else {
+            return Ok(match who {
+                Some(w) => format!("Nothing from {w} waits for you."),
+                None => "Nothing waits for you.".into(),
+            });
+        };
+        let to = person_of(&m.from);
+        let first = util::one_line(&util::plain(&crate::doing::unframed(&m.body)), 60);
+        let body = SendBody {
+            to: Vec::new(),
+            body: text.clone(),
+            notify: false,
+            fyi: false,
+            reply_to: Some(m.id.clone()),
+            files: Vec::new(),
+            place: None,
+        };
+        let sent = self.write_send(body).await?;
+        let r = &sent["recipients"][0];
+        let state = r["state"].as_str().unwrap_or("refused");
+        let note = r["note"].as_str().unwrap_or_default();
+        let said = util::one_line(&util::plain(&text), 80);
+        Ok(match state {
+            "refused" => format!("Not sent to {to}: {note}"),
+            _ if note.is_empty() => format!("Answered {to} ({first}): {said}"),
+            _ => format!("Answered {to} ({first}): {said}. {}", cap(note)),
+        })
+    }
+
     /// What has happened to messages this person sent (from the page, or `huddle send` at their terminal).
     async fn write_sent(self: &Arc<Self>, ids: &[String]) -> Result<Value> {
         let from = self.terminal().await;
@@ -831,9 +890,34 @@ impl Daemon {
             body: format!("Pass on {what}:\n\n{list}Confirm only if you chose this on your Huddle page just now."),
             command: super::super::confirm::ON_THE_PAGE.into(),
         };
+        // Given once in the window from this page: from then on, until the page closes, one press gives (see GIVERS).
+        if givers().lock().unwrap().contains(&conn) {
+            let k = self.settle(&ids, true)?;
+            let said = match k {
+                0 => "They were no longer held.".to_string(),
+                1 => "Given to your agent.".to_string(),
+                k => format!("Given to your agents: {k} messages."),
+            };
+            return Ok(json!({ "said": said, "given": k, "ids": ids }));
+        }
+        let text = super::super::confirm::ConfirmText {
+            body: format!(
+                "{}\n\nConfirming also lets this Huddle page give what is held to your agents with one press, until \
+                 the page is closed or Huddle restarts. Nothing else can do that without this window.",
+                text.body
+            ),
+            ..text
+        };
         let started = self.begin_confirm(
             text,
             Box::new(move |d: &Arc<Daemon>| {
+                {
+                    let mut g = givers().lock().unwrap();
+                    if g.len() >= MAX_GIVERS {
+                        g.clear();
+                    }
+                    g.insert(conn);
+                }
                 let k = d.settle(&ids, true)?;
                 Ok(match k {
                     0 => "They were no longer held.".into(),
@@ -1051,6 +1135,11 @@ impl Choice {
 }
 
 /// The mailbox or session an address names (`terminal` for a person's own).
+fn cap(s: &str) -> String {
+    let mut c = s.chars();
+    c.next().map(|f| f.to_uppercase().chain(c).collect()).unwrap_or_default()
+}
+
 fn render_box(a: &str) -> String {
     crate::render::without_machine(a).split_once('/').map_or("", |(_, b)| b).to_string()
 }

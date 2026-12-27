@@ -1357,6 +1357,7 @@ impl Daemon {
         if let Some(b) = before {
             self.send_joined(&b.origin, None, Wire::JoinLeave { session: b.session });
         }
+        self.live_guest_left_for(&origin, &id, &label);
         // A new join asks for the earlier turns it does not hold yet.
         self.live_earlier_rejoin();
         self.send_joined(&origin, None, Wire::JoinAsk { session: id.clone() });
@@ -1584,6 +1585,17 @@ impl Daemon {
         }
     }
 
+    /// Refuses unless the session this person is in as a guest is `sel` (its id or label): what they write at one
+    /// session's page must never reach another they joined since.
+    pub(super) fn guest_is_in(&self, sel: &str) -> Result<()> {
+        let st = self.joined.lock().unwrap();
+        let Some(v) = st.as_guest.as_ref().and_then(|g| g.view.as_ref()).filter(|v| v.joined) else { return Ok(()) };
+        if v.session != sel && v.label != sel {
+            bail!("You left this session when you joined {}: nothing was sent. Join it again to write here.", v.label);
+        }
+        Ok(())
+    }
+
     /// Signs and sends a line the guest typed: a suggestion, or (Part B) a driver's prompt.
     pub(super) fn guest_send(&self, text: &str, role: Role) -> Result<JoinRow> {
         let team = self.team_state().ok_or_else(|| anyhow!("not in a team"))?;
@@ -1593,7 +1605,7 @@ impl Daemon {
         };
         let view =
             view.ok_or_else(|| anyhow!("You are not in a joined session: run `{} join-session`.", crate::CLI))?;
-        if let Some(why) = self.live_guest_lost() {
+        if let Some(why) = self.live_guest_lost(&view.origin, &view.session) {
             bail!(why);
         }
         // Pasted Windows line ends: a carriage return is a control character, which an input may not hold.
