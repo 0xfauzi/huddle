@@ -39,11 +39,12 @@ G.typed=(sid,v)=>{if(!v.trim())G.taken.delete(sid)};
 
 /* the author's line, for what is over: null when the words are shown with what became of them instead */
 G.fate=(st,note,host)=>{const w=k=>note.split(k).slice(1).join(k).trim();
- return st==='changed'?`${host} sent your suggestion, changed: ${w(' changed: ')}`:st==='answered'?`${host} answered your suggestion: ${w(' answered: ')}`:st==='taken'?`${host} took your suggestion into their prompt.`:st==='ignored'&&/ aside: /.test(note)?`${host} set your suggestion aside: ${w(' aside: ')}`:null};
+ return st==='released'?`${host} sent it, with your words.`:st==='changed'?`${host} sent your suggestion, changed: ${w(' changed: ')}`:st==='answered'?`${host} answered your suggestion: ${w(' answered: ')}`:st==='taken'?`${host} took your suggestion into their prompt.`:st==='ignored'&&/ aside: /.test(note)?`${host} set your suggestion aside: ${w(' aside: ')}`:null};
 G.line=t=>h('p',{cls:'wh9'},t);
 
 /* after a turn's time: whose suggestion its words came from */
-G.from=t=>t.sug&&t.changed?` from ${t.sug===C().me()?'your':t.sug+'\u2019s'} suggestion, changed`:'';
+/* (as the agreed drawing heads it: the driver's name and time, then "with alice's words"; changed, "from alice's suggestion, changed") */
+G.from=(t,w=999)=>{if(!t.sug||t.sug===t.by)return'';const o=t.sug===C().me()?'your':t.sug+'\u2019s';return t.changed?(w<300?'':` from ${o} suggestion, changed`):w<200?'':` with ${o} words`};
 
 /* the dots and strokes on the drawing: one dot where each suggestion was made, one stroke where a turn came of one */
 G.braid=({S,Q,C:cols,yy,ww,tx,endOf,sv,col,lane,reach})=>{const seen=[];

@@ -28,6 +28,10 @@ const col=p=>D.col(p);
 const AG=a=>a==='person'?'Huddle page':C.agentName(a);
 const kb=n=>n<1024?`${n} bytes`:`${Math.ceil(n/1024)} KB`;
 const MIN=60000;
+/* the people taken out of the team (or who left): a message they wrote that is still held cannot be given or answered */
+const OUT=new Set();let outAt=0;
+const outOf=n=>{if(Date.now()-outAt>15000){outAt=Date.now();API.people().then(r=>{const o=(r.people||[]).filter(p=>p.removed).map(p=>p.name).sort().join('\n');if(o!==[...OUT].sort().join('\n')){OUT.clear();for(const x of o.split('\n'))if(x)OUT.add(x);C.redraw()}},()=>{})}return OUT.has(n)};
+HUD.outOfTeam=outOf;
 
 /* ---------- state: one draft, kept across redraws and closes ---------- */
 const ui={open:null,mode:'write',how:'project',proj:null,chosen:new Set(),touched:false,text:'',files:[],fileErr:null,fyi:false,notify:false,
@@ -693,9 +697,11 @@ function heldWait(xs,o){const x=xs[0],ids=xs.map(v=>v.id);const[who,rest='']=Str
  const notNow=async()=>{const r=await D.ask('notnow:'+x.id,API.held(false,ids));if(r.ok){C.say(`Not now. ${who} is told.`);C.refetch?.(100)}};
  const reply={id:x.id,person:who,agent:byPerson?null:'claude-code',session:rest||'terminal',machine:String(x.from).split('@')[1]||'',at:x.at,text:x.text,screen:false,wait:1};
  const w=h('div',{cls:'tm-wait mt9 hw9','data-fy':'held:'+who},h('p',{},`${by} wrote to your ${ag}${names.length?' in '+C.list(names):''}, ${D.when(x.at)}.`),h('q',{},C.marked(x.text)),
+  ...(outOf(who)?[h('div',{cls:'row9 r0 qa9'},h('button',{cls:'lnk',on:async()=>{const r=await D.ask('notnow:'+x.id,API.held(false,ids));if(r.ok){C.say('Set aside.');C.refetch?.(100)}}},'Set it aside')),
+   h('small',{cls:'hw9n'},`${who} is no longer in the team, so it cannot be given or answered. Your ${ag} has not seen it.`)]:[
   c?h('small',{cls:'cw9'},`Type ${c.code} into the window Huddle opened. Once you do, this page gives with one press while it is open.`):null,
   h('div',{cls:'row9 r0 qa9'},D.win(D.btn(`Give it to ${all}`,give,'k s')),h('button',{cls:'lnk',on:()=>o.answer(reply)},`Answer ${who}`),h('button',{cls:'lnk',on:notNow},'Not now')),
-  h('small',{cls:'hw9n'},xs.length===1?`${ag} gets it only if you give it.`:'They get it only if you give it.'));
+  h('small',{cls:'hw9n'},xs.length===1?`${ag} gets it only if you give it.`:'They get it only if you give it.')]));
  w.style.setProperty('--who',col(who));return w}
 /* the one-word answers and their keys */
 const QUICK=[['y','yes'],['l','later'],['n','no']];

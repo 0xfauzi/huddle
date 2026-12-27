@@ -1445,7 +1445,7 @@ textarea.f9{resize:none;overflow:hidden;min-height:0;display:block;white-space:p
 .ask9 textarea::placeholder{color:var(--mid)}.ask9 textarea:focus-visible{box-shadow:inset 0 -3px var(--ink)}
 .ask9>.say9{margin:-6px 0 14px}.btns9{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.btns9 .k.idle{opacity:.45}
 .room9c .big strong{font:500 44px/1 'Spline Sans Mono',ui-monospace,monospace;letter-spacing:.02em}.room9c .sub{margin:12px 0 0;font-size:14px;line-height:19px;color:var(--mid)}.room9c .sub b{color:var(--ink);font-weight:600}
-.room9k h3{margin-top:0}.room9k .morex{font-size:16px;line-height:22px;color:var(--inv);margin:-4px 0 18px;overflow-wrap:anywhere}.room9k .lnk{color:var(--invmid);font-size:14px}.room9k .room9s{margin-top:14px}
+.room9k h3{margin-top:0}.room9k h3 .nwrap9{display:inline-block;max-width:100%;hyphens:manual;overflow-wrap:anywhere}.room9k .morex{font-size:16px;line-height:22px;color:var(--inv);margin:-4px 0 18px;overflow-wrap:anywhere}.room9k .lnk{color:var(--invmid);font-size:14px}.room9k .room9s{margin-top:14px}
 .room9x b{color:var(--ink)}
 /* the header's black line, for a knock: its words, then Look and the two quiet answers on the same line */
 #waits .kn9{cursor:default;max-width:min(560px,46vw);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#waits .kl9{background:var(--bg);color:var(--ink);box-shadow:inset 0 0 0 1.5px var(--ink)}
@@ -1848,8 +1848,8 @@ section.fold9 svg path.tm-hair{stroke-linecap:round}
 .stop textarea.fl9.inv9:not(:placeholder-shown){box-shadow:inset 0 -2px var(--inv)}
 .stop textarea.fl9.inv9::placeholder{color:var(--invmid);opacity:1}
 .stop textarea.fl9.inv9:focus-visible{box-shadow:inset 0 -2px var(--inv)}
-.stop .k.idle{background:none;color:var(--invmid);box-shadow:inset 0 0 0 1.5px var(--invmid)}
-.askp9 .room9s{margin-top:14px}
+/* (as drawn, moment 6: a step that cannot be taken yet is the same pill, filled grey, its word in the box's own colour) */.stop .k.idle{background:#8e8e96;color:#0d0d0f;box-shadow:none;opacity:1}
+.askp9 .room9s{margin-top:8px}
 .askp9w{overflow-wrap:anywhere}.askp9l{display:block;margin-top:4px;color:var(--ink);overflow-wrap:anywhere;text-wrap:pretty}
 /* ---- point: pointing at a line, following a person's view (point.js; prototype of working together, moment 2) ---- */
 .said pre.cb .pl9{display:block;position:relative;border-radius:2px}

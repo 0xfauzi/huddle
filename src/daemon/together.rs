@@ -151,7 +151,7 @@ fn kept_file() -> std::path::PathBuf {
 }
 
 /// The words of the person asked, for the asker ("alice: in 10 minutes (13:12)").
-fn stage_line(o: &Out, now: i64) -> String {
+fn stage_line(o: &Out, _now: i64) -> String {
     let to = &o.k.to;
     let label = &o.k.label;
     let at = together::hhmm(o.stage_at);
@@ -178,9 +178,8 @@ fn stage_line(o: &Out, now: i64) -> String {
         "asking" => format!("Huddle's window asks you first: {to} may not watch {label} yet."),
         "not_asked" => format!("The window was closed: {to} was not asked."),
         "sending" => format!("{to} is offline. It waits for {to}'s computers until {label} ends."),
-        "arrived" => format!("Asked {} . On {to}'s computer.", together::hhmm(o.k.at)).replace(" .", "."),
-        "shown" if now - o.stage_at >= together::QUIET_AFTER_MS => format!("It shows where {to} is since {at}."),
-        "shown" => format!("Asked {}. It shows where {to} is.", together::hhmm(o.k.at)),
+        // (as the agreed drawing of moment 1 says it, at 12 s: where the knock is, and since when)
+        "arrived" | "shown" => format!("On {to}'s computer since {at}."),
         "on_my_way" => format!("{to}: on my way"),
         "later" => format!("{to}: in 10 minutes ({})", o.until.map(together::hhmm).unwrap_or_default()),
         "not_now" => format!("{to}: not now"),
