@@ -13,6 +13,7 @@ use super::{
     approver::Inbound,
     drive::{GrantUse, PassPrep},
 };
+use crate::locks::Mutex;
 use crate::{
     approval::{self, ApprovalAnswer, ApprovalRequest, Decision},
     grant::{Grant, Right},
@@ -30,7 +31,7 @@ use anyhow::{Result, anyhow, bail};
 use iroh::EndpointId;
 use serde::Deserialize;
 use serde_json::{Value, json};
-use std::{collections::HashMap, sync::Arc, sync::Mutex, time::Duration};
+use std::{collections::HashMap, sync::Arc, time::Duration};
 
 fn log(msg: &str) {
     eprintln!("[{}] passkeys: {msg}", util::now_ms());
@@ -826,7 +827,8 @@ impl Daemon {
             let record = grant_record(&team, &signed, &st, &origin).map_err(|e| anyhow!(e))?;
             (What::Grant { signed: Box::new(signed), ask }, record, st, None, Some(text))
         } else if let Some(ask) = b.pass {
-            let prep = self.pass_prepare(&ask.person, ask.session.as_deref(), ask.minutes.unwrap_or(60), true, None)?;
+            let prep =
+                self.pass_prepare(&ask.person, ask.session.as_deref(), ask.minutes.unwrap_or(60), true, None, true)?;
             let st = stamp(i64::MAX);
             let (signed, record) = match &prep.use_ {
                 GrantUse::Issue(plan) => {
@@ -1013,11 +1015,9 @@ impl Daemon {
         log(&format!("bind request for a passkey of {} made", self.person));
         Ok(json!({
             "words": words,
-            "said": format!(
-                "Your passkey is made. It counts once a teammate binds it: ask them to open their Huddle page and press \
-                 Bind beside your name, then read them the six words from the relay's page (not from here). They must \
-                 see the same six words."
-            ),
+            "said": "Your passkey is made. It counts once a teammate binds it: ask them to open their Huddle page and \
+                     press Bind beside your name, then read them the six words from the relay's page (not from here). \
+                     They must see the same six words.",
         }))
     }
 
@@ -1415,7 +1415,7 @@ mod tests {
         let soft = with_passkey(&w);
         let (h, frames) = start(&w.a, w.ask()).await;
         let (req, grant, input) = asked(&frames[0].1);
-        let _ = w.b.take_approval_ask(w.a.key.public(), req.clone(), grant, input.clone());
+        let _ = w.b.take_approval_ask(w.a.key.public(), req.clone(), grant, input.clone(), None);
         let begun =
             w.b.passkey_begin(BeginBody {
                 request: Some(req.body.id.clone()),

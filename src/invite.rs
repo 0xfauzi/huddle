@@ -108,8 +108,8 @@ pub enum Refusal {
     Other,
     /// No machine the link names answered.
     Offline,
-    /// No computer answered four words: they were used, their time is over, or the computer that made them is offline
-    /// (the computer that made them stops answering once they are used, so these cannot be told apart from here).
+    /// No computer answered four words: a word is wrong (it names no computer), their time is over, or the computer
+    /// that made them is offline (these cannot be told apart from here; used words are answered, as `Used`).
     Unanswered,
     /// The name has no letters or digits.
     Name,
@@ -142,14 +142,25 @@ pub fn refusal(e: &anyhow::Error, words: bool) -> Refusal {
     }
 }
 
+/// Whether an address is one of the ranges Tailscale (and Headscale) give a computer. Other VPNs use ordinary private
+/// ranges, which say nothing.
+fn on_tailscale(ip: &std::net::IpAddr) -> bool {
+    match ip {
+        std::net::IpAddr::V4(v4) => v4.octets()[0] == 100 && (v4.octets()[1] & 0xc0) == 64,
+        std::net::IpAddr::V6(v6) => v6.segments()[..3] == [0xfd7a, 0x115c, 0xa1e0],
+    }
+}
+
 /// What a team link holds, for a person to see before joining with it: the team's name, how many computers it names
-/// to ask, and whether the team runs its own relay. Never its secret.
+/// to ask, whether the team runs its own relay,
+/// and whether, without one, the computer that made the link is on a VPN such as Tailscale. Never its secret.
 pub fn link_holds(t: &Ticket) -> serde_json::Value {
     serde_json::json!({
         "kind": "link",
         "team": team::shown_name(&t.name),
         "computers": t.peers.len(),
         "own_relay": t.relay.is_some(),
+        "vpn": t.relay.is_none() && t.hint_ips.iter().any(|a| on_tailscale(&a.ip())),
     })
 }
 
@@ -212,7 +223,10 @@ mod tests {
     fn what_a_link_shows_before_joining_holds_no_secret() {
         let t = ticket();
         let v = link_holds(&t);
-        assert_eq!(v, serde_json::json!({ "kind": "link", "team": "acme", "computers": 2, "own_relay": false }));
+        assert_eq!(
+            v,
+            serde_json::json!({ "kind": "link", "team": "acme", "computers": 2, "own_relay": false, "vpn": false })
+        );
         assert!(!v.to_string().contains(&t.secret) && !v.to_string().contains(&t.team));
     }
 
@@ -233,7 +247,7 @@ mod tests {
         assert_eq!(r("couldn't reach any machine on this link (are they online?)"), Refusal::Offline);
         assert_eq!(r("couldn't reach the machine that made the invite (is it online?)"), Refusal::Offline);
         let words = refusal(&anyhow!("couldn't reach the machine that made the invite (is it online?)"), true);
-        assert_eq!(words, Refusal::Unanswered, "four words nobody answers: used, too old, or offline");
+        assert_eq!(words, Refusal::Unanswered, "four words nobody answers: a word wrong, too old, or offline");
         assert_eq!(r("your name needs letters or digits"), Refusal::Name);
         assert_eq!(r("the team did not add this machine"), Refusal::Failed);
         let tagged = serde_json::to_value(Refusal::Theirs { person: "alice".into() }).unwrap();

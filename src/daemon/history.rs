@@ -18,6 +18,7 @@
 //! Locks: `Keeper::db` is a leaf: nothing else is taken while it is held, so it can be taken under any other lock.
 
 use super::{Daemon, log};
+use crate::locks::Mutex;
 use crate::{
     activity::{self, Event},
     grant::Content,
@@ -30,7 +31,7 @@ use anyhow::{Result, anyhow, bail};
 use std::{
     collections::{BTreeMap, BTreeSet, HashMap},
     path::{Path, PathBuf},
-    sync::{Arc, Mutex},
+    sync::Arc,
     time::Duration,
 };
 
@@ -40,6 +41,13 @@ pub(super) const BEFORE_WAIT: Duration = Duration::from_secs(2);
 pub(super) const SNAP_LIMIT: Duration = Duration::from_secs(60);
 /// How often what is kept is pruned (a choice).
 pub(super) const PRUNE_EVERY: Duration = Duration::from_secs(3600);
+/// The most reading one file's change for its shape may take (a choice).
+const SHAPE_WAIT: Duration = Duration::from_secs(5);
+/// The most earlier turns read for who wrote a line of a whole shape (a choice: each is one diff of one file).
+const WHOLE_TURNS: usize = 8;
+/// Where nothing of the history is kept longer, the messages of this long ago that were never seen or answered still
+/// wait for the person (a choice: a fortnight away is the longest of usual absences).
+const WAITS_BACK_MS: i64 = 14 * 86_400_000;
 
 /// Where a hook's content goes in history: its session and turn, and the tool call it is for.
 #[derive(Debug, Clone, PartialEq)]
@@ -60,6 +68,11 @@ pub(super) struct Keeper {
     live_seen: Arc<Mutex<HashMap<String, Seen>>>,
     /// A hosted live session's snapshot taken for the turn about to be written (`live_before`).
     live_before: Arc<Mutex<HashMap<String, Before>>>,
+    /// The hidden files each turn's snapshot before found (`Snap::dots`), until its snapshot after: kept here only, so
+    /// a turn begun before a restart says nothing of them.
+    dots_before: Arc<Mutex<HashMap<i64, crate::snapshot::Dots>>>,
+    /// When this Huddle started: guests of a session live before it were gone by then.
+    began: i64,
 }
 
 /// A live session's driver and people, as last seen.
@@ -67,7 +80,7 @@ type Seen = (Option<String>, BTreeSet<String>);
 
 #[derive(Debug, Clone)]
 enum Before {
-    Taken { store: String, tree: String, ms: i64 },
+    Taken { store: String, tree: String, ms: i64, dots: crate::snapshot::Dots },
     Lines(&'static str),
 }
 
@@ -79,6 +92,8 @@ impl Default for Keeper {
             live_turns: Default::default(),
             live_seen: Default::default(),
             live_before: Default::default(),
+            dots_before: Default::default(),
+            began: util::now_ms(),
         }
     }
 }
@@ -110,7 +125,9 @@ impl Keeper {
         let Some(snaps) = self.snaps() else { return Before::Lines(lines::FAILED) };
         let task = tokio::spawn(async move { snaps.take(&work, SNAP_LIMIT).await });
         match tokio::time::timeout(BEFORE_WAIT, task).await {
-            Ok(Ok(Ok(s))) => Before::Taken { store: s.store, tree: s.tree, ms: s.took.as_millis() as i64 },
+            Ok(Ok(Ok(s))) => {
+                Before::Taken { store: s.store, tree: s.tree, ms: s.took.as_millis() as i64, dots: s.dots }
+            }
             Ok(Ok(Err(e))) => {
                 log(&format!("history: snapshot failed: {e:#}"));
                 Before::Lines(lines::FAILED)
@@ -123,7 +140,10 @@ impl Keeper {
 
     fn set_before(&self, turn: i64, b: Before) {
         self.with(|h| match b {
-            Before::Taken { store, tree, ms } => h.snap_before(turn, &store, &tree, ms),
+            Before::Taken { store, tree, ms, dots } => {
+                self.dots_before.lock().unwrap().insert(turn, dots);
+                h.snap_before(turn, &store, &tree, ms)
+            }
             Before::Lines(l) => h.set_lines(turn, l),
         });
     }
@@ -142,6 +162,7 @@ impl Keeper {
             return;
         }
         let Some(snaps) = self.snaps() else { return };
+        let dots_before = self.dots_before.lock().unwrap().remove(&turn);
         let counted = async {
             let after = snaps.take(work, SNAP_LIMIT).await?;
             if after.store != store {
@@ -154,14 +175,38 @@ impl Keeper {
             Ok((after, changed)) => {
                 let (shown, hidden): (Vec<_>, Vec<_>) =
                     changed.into_iter().partition(|c| activity::valid_target("edit", &c.path));
-                let files: Vec<FileRow> = shown
+                let mut files: Vec<FileRow> = shown
                     .into_iter()
                     .map(|c| FileRow {
                         path: c.path,
                         added: c.added.map(|n| n as i64),
                         removed: c.removed.map(|n| n as i64),
+                        shape: None,
+                        whole: None,
                     })
                     .collect();
+                // The shape of each change (`live::shape_of_diff`): what a guest's page draws in place of the lines,
+                // which stay here. The first files with lines, each read once, while the turn's files wait.
+                for f in files.iter_mut().filter(|f| f.added.is_some()).take(live::SHAPE_FILES) {
+                    match snaps.file_diff(&store, &before, &after.tree, &f.path, live::SHAPE_CONTEXT, SHAPE_WAIT).await
+                    {
+                        Ok(d) => {
+                            f.shape = live::shape_of_diff(&d);
+                            if f.shape.is_some() {
+                                f.whole = self.whole_of(turn, &snaps, &store, &after.tree, &f.path, &d).await;
+                            }
+                        }
+                        Err(e) => log(&format!("history: the shape of a change: {e:#}")),
+                    }
+                }
+                // A hidden file made, changed or deleted (`.gitignore`): a change too, with no lines counted.
+                if let Some(d) = &dots_before {
+                    for path in crate::snapshot::dots_changed(d, &after.dots) {
+                        if activity::valid_target("edit", &path) && !files.iter().any(|f| f.path == path) {
+                            files.push(FileRow { path, added: Some(0), removed: Some(0), shape: None, whole: None });
+                        }
+                    }
+                }
                 self.with(|h| h.snap_after(turn, &after.tree, after.took.as_millis() as i64, &files, hidden.len()));
             }
             Err(e) => {
@@ -169,6 +214,55 @@ impl Keeper {
                 self.with(|h| h.set_lines(turn, lines::FAILED));
             }
         }
+    }
+
+    /// The whole shape of a file after `turn` (`live::whole_shape`): what a guest's File draws. Each line kept around
+    /// the change is said as written by this turn, by one of the session's turns before it (the newest of the last
+    /// `WHOLE_TURNS` that changed the file and wrote a line of the same words, as the host's own File tells), or as
+    /// there before. Read here, from the snapshots; only signs and numbers leave.
+    async fn whole_of(
+        &self,
+        turn: i64,
+        snaps: &Snaps,
+        store: &str,
+        tree: &str,
+        path: &str,
+        diff: &str,
+    ) -> Option<String> {
+        let bytes = snaps.show(store, tree, path, SHAPE_WAIT).await.ok().flatten()?;
+        if bytes.contains(&0) {
+            return None;
+        }
+        let text = String::from_utf8_lossy(&bytes).into_owned();
+        let added = live::added_of(diff);
+        // The session's turns before this one that changed the file, newest first, with how far back each is.
+        let session = self.with(|h| h.snap_trees(turn)).flatten()?.session;
+        let all = self.with(|h| h.turns(&session, 500)).unwrap_or_default();
+        let at = all.iter().position(|t| t.id == turn)?;
+        let mut by: HashMap<String, usize> = HashMap::new();
+        let mut read = 0;
+        for (k, e) in all[..at].iter().rev().enumerate() {
+            if read == WHOLE_TURNS {
+                break;
+            }
+            if !self.with(|h| h.files(e.id)).unwrap_or_default().iter().any(|x| x.path == path) {
+                continue;
+            }
+            read += 1;
+            let Some(t) = self.with(|h| h.snap_trees(e.id)).flatten() else { continue };
+            let (Some(st), Some(b), Some(a)) = (t.store, t.before, t.after) else { continue };
+            if st != store {
+                continue;
+            }
+            let Ok(d) = snaps.file_diff(&st, &b, &a, path, 0, SHAPE_WAIT).await else { continue };
+            for l in d.lines().filter(|l| l.starts_with('+') && !l.starts_with("+++")) {
+                let w = l[1..].trim();
+                if !w.is_empty() {
+                    by.entry(w.to_string()).or_insert(k + 1);
+                }
+            }
+        }
+        live::whole_shape(&text, &added, &|w| by.get(w).copied())
     }
 
     /// Lets go of what is older than `keep_ms` (everything for 0), and of snapshots no kept turn names.
@@ -212,6 +306,7 @@ fn held_turn(session: &str, t: &live::EarlierTurn) -> h::TurnFull {
             hidden_files: t.hidden_files,
             more_files: t.more_files,
             more_tools: t.more_tools,
+            stopped: t.stopped.clone(),
         },
         tools: t
             .tools
@@ -226,7 +321,17 @@ fn held_turn(session: &str, t: &live::EarlierTurn) -> h::TurnFull {
             })
             .collect(),
         requests: Vec::new(),
-        files: t.files.iter().map(|f| FileRow { path: f.path.clone(), added: f.added, removed: f.removed }).collect(),
+        files: t
+            .files
+            .iter()
+            .map(|f| FileRow {
+                path: f.path.clone(),
+                added: f.added,
+                removed: f.removed,
+                shape: live::shape_join(f.shape.as_deref(), f.at.as_deref()),
+                whole: f.whole.as_deref().and_then(live::whole_clean),
+            })
+            .collect(),
     }
 }
 
@@ -324,9 +429,9 @@ impl Daemon {
                 }
                 "tool" => {
                     if let Some(call) = &r.call {
-                        let shown = c.command.as_ref().or(c.input.as_ref());
+                        let shown = c.command.clone().or_else(|| c.input.as_deref().map(tool_words));
                         if let Some(s) = shown {
-                            h.tool_shown(r.turn, call, s)?;
+                            h.tool_shown(r.turn, call, &s)?;
                         }
                     }
                 }
@@ -385,10 +490,36 @@ impl Daemon {
                     first_at: at,
                     last_at: at,
                 };
+                // (read before this view moves it on)
+                let seen_last = k.with(|h| h.last_at(session)).flatten();
                 k.with(|h| h.session(&row));
                 let people: BTreeSet<String> = info.people.iter().map(|p| p.name.clone()).collect();
+                // The first view of this session since Huddle started here: who the kept marks say is in it. A session
+                // that goes live again after a restart has lost the guests it had (their joins ended with the old
+                // Huddle), and they leave here, or the day would show them in it still.
+                let first = !k.live_seen.lock().unwrap().contains_key(session);
+                let kept = if !first {
+                    None
+                } else {
+                    k.with(|h| h.marks(session)).map(|ms| {
+                        let mut inn = BTreeSet::new();
+                        for m in ms {
+                            match m.kind.as_str() {
+                                "joined" => {
+                                    inn.insert(m.person);
+                                }
+                                "left" => {
+                                    inn.remove(&m.person);
+                                }
+                                _ => {}
+                            }
+                        }
+                        inn
+                    })
+                };
                 let mut seen = k.live_seen.lock().unwrap();
-                let (driver, before) = seen.entry(session.to_string()).or_insert_with(|| (None, BTreeSet::new()));
+                let (driver, before) =
+                    seen.entry(session.to_string()).or_insert_with(|| (None, kept.unwrap_or_default()));
                 let mut marks = Vec::new();
                 if *driver != info.driver {
                     marks.push(("driver", info.driver.clone().unwrap_or_default()));
@@ -402,7 +533,14 @@ impl Daemon {
                 }
                 *before = people;
                 drop(seen);
-                k.with(|h| marks.iter().try_for_each(|(kind, person)| h.mark(session, at, kind, person)));
+                // Those lost to a restart left when the Huddle before this one stopped, at the latest: what it last saw
+                // of the session then, not when this one started (a computer off for the night left in the night).
+                let left_at = if first { seen_last.unwrap_or(k.began).min(k.began).min(at) } else { at };
+                k.with(|h| {
+                    marks.iter().try_for_each(|(kind, person)| {
+                        h.mark(session, if *kind == "left" { left_at } else { at }, kind, person)
+                    })
+                });
             }
             live::Event::TurnStarted { turn, source, by, suggested_by, at, text } => {
                 let b = if host.is_some() {
@@ -457,14 +595,31 @@ impl Daemon {
             live::Event::Answered { request, outcome, by } => {
                 k.with(|h| h.answered(session, request, outcome, by, at));
             }
+            // A call the project's rule held and no approver allowed: kept with its call, so that a Session page read
+            // later says it was not run, and who refused it, where the call alone would read "Failed".
+            live::Event::GateSettled { request, outcome, by } if outcome != "approved" => {
+                k.with(|h| h.gate_refused(session, request, by.as_deref().unwrap_or(""), at));
+            }
             // A joined session's turn: its changed files, as the host's machine counted them.
             live::Event::Notice { kind, turn: Some(turn), files, .. } if kind == "files" && host.is_some() => {
                 if let Some(id) = turn_of(*turn) {
                     let rows: Vec<FileRow> = files
                         .iter()
-                        .map(|f| FileRow { path: f.path.clone(), added: f.added, removed: f.removed })
+                        .map(|f| FileRow {
+                            path: f.path.clone(),
+                            added: f.added,
+                            removed: f.removed,
+                            shape: live::shape_join(f.shape.as_deref(), f.at.as_deref()),
+                            whole: f.whole.as_deref().and_then(live::whole_clean),
+                        })
                         .collect();
                     k.with(|h| h.guest_files(id, &rows));
+                }
+            }
+            // The wheel came back while a guest's turn ran, and that turn was stopped for it: why, as the turn's.
+            live::Event::Notice { kind, turn: Some(turn), text, .. } if kind == "driver" => {
+                if let Some(id) = turn_of(*turn) {
+                    k.with(|h| h.turn_stopped(id, &stop_reason(text)));
                 }
             }
             live::Event::TurnEnded { turn, how } => {
@@ -473,6 +628,34 @@ impl Daemon {
                     if host.is_none() {
                         k.after(id, work_of(folder));
                     }
+                }
+            }
+            // The end, as the host's Huddle says it, or for a guest its own leaving (or the host's machine saying it is
+            // no longer in it): whoever was still in it leaves then, as far as this record goes, and the kept session
+            // lasts to then. Both sides keep the same moment, so the host's Team and the guest's say the same
+            // "together, 20:45 to 20:51": the guest's record ended at the last event it saw, which can be a minute
+            // earlier.
+            // (Only a session seen here: what never showed is not made a row with no name.)
+            live::Event::Ended { .. } => {
+                let gone: Option<Vec<String>> = k
+                    .live_seen
+                    .lock()
+                    .unwrap()
+                    .get_mut(session)
+                    .map(|(_, before)| std::mem::take(before).into_iter().collect());
+                if let Some(gone) = gone {
+                    let row = SessionRow {
+                        session: session.to_string(),
+                        role: role.into(),
+                        host: host.unwrap_or(&self.person).to_string(),
+                        label: String::new(),
+                        agent: String::new(),
+                        repo: None,
+                        first_at: at,
+                        last_at: at,
+                    };
+                    k.with(|h| h.session(&row));
+                    k.with(|h| gone.iter().try_for_each(|p| h.mark(session, at, "left", p)));
                 }
             }
             _ => {}
@@ -532,6 +715,7 @@ impl Daemon {
                         at: t.started_at,
                         end: t.ended_at,
                         how: t.how,
+                        stopped: t.stopped,
                         prompt: t.prompt.unwrap_or_default(),
                         reply: t.reply.unwrap_or_default(),
                         tools: tools
@@ -542,7 +726,14 @@ impl Daemon {
                         lines: t.lines,
                         files: files
                             .into_iter()
-                            .map(|f| live::EarlierFile { path: f.path, added: f.added, removed: f.removed })
+                            .map(|f| live::EarlierFile {
+                                path: f.path,
+                                added: f.added,
+                                removed: f.removed,
+                                shape: f.shape,
+                                at: None,
+                                whole: f.whole,
+                            })
                             .collect(),
                         hidden_files: t.hidden_files,
                         more_files: t.more_files,
@@ -707,9 +898,14 @@ impl Daemon {
             let earlier = g.store.activity_range(earlier_from.min(since), Some(since))?;
             let overlaps = g.store.overlap_range(since, Some(until))?;
             let messages = g.store.mail_kept(since, until, 2000)?;
+            // What waits for the person is chosen by "not seen and not answered", never by the day it was written: what
+            // came before the period may still wait (a message of last night, read in the morning).
+            let wait_from = now - if keep_ms > 0 { keep_ms } else { WAITS_BACK_MS };
+            let older = if wait_from < since { g.store.mail_may_wait(wait_from, since, 200)? } else { Vec::new() };
             let held = g.store.held()?;
-            (events, earlier, overlaps, messages, held)
+            (events, earlier, overlaps, (messages, older), held)
         };
+        let (messages, older) = messages;
         let doing = self.local_doing();
         // By machine and session: an id is the origin's own, so another machine's events never join a session of
         // this person's that has the same id.
@@ -721,6 +917,11 @@ impl Daemon {
         let live_ids = self.live_running_ids();
         let mut hosted_ids = self.hosting_ids();
         hosted_ids.extend(self.remote_hosted_ids());
+        let mut turns_ids: std::collections::HashSet<String> = self.live_run_ids().into_iter().collect();
+        turns_ids.extend(self.remote_turns_only_ids());
+        let (waits, waits_here) = (self.remote_waits(), self.approval_waits());
+        let theirs_now = self.remote_states();
+        let states = self.local_states();
         let mut sessions = Vec::new();
         let bucket_ms = ((until.min(now) - since) / 96).max(60_000);
         let mut ids: Vec<(String, String)> = by_session.keys().cloned().collect();
@@ -798,7 +999,15 @@ impl Daemon {
                 .collect();
             let live = live_ids.contains(&id);
             let hosted = hosted_ids.contains(&id);
-            let status = doing.get(&id).cloned();
+            let far = theirs_now.get(&id).filter(|_| origin != me);
+            let status = if origin == me { doing.get(&id).cloned() } else { far.and_then(|f| f.1.clone()) };
+            let state = if ended {
+                None
+            } else if origin == me {
+                states.get(&id).cloned()
+            } else {
+                far.and_then(|f| f.0.clone())
+            };
             let mut sv = h::SessionView {
                 id: id.clone(),
                 label: last.map(|e| e.ev.label.clone()).or(row.map(|r| r.label.clone())).unwrap_or_default(),
@@ -820,6 +1029,12 @@ impl Daemon {
                 online: online.get(&origin).copied().unwrap_or(false) || origin == me,
                 live,
                 hosted,
+                state,
+                turns_only: turns_ids.contains(&id),
+                waits: waits
+                    .get(&id)
+                    .cloned()
+                    .or_else(|| if person == self.person { waits_here.get(&id).cloned() } else { None }),
                 line: status.map(|s| h::Line { kind: "status".into(), text: s }),
                 bucket_ms,
                 activity: activity.into_iter().collect(),
@@ -865,16 +1080,26 @@ impl Daemon {
                         .filter(|m| m.kind == "driver")
                         .map(|m| (m.at, (!m.person.is_empty()).then(|| m.person.clone())))
                         .collect();
-                    let latest = turns.iter().rev().find_map(|t| t.prompt.clone());
+                    let latest = turns.iter().rev().find_map(|t| t.prompt.clone().map(|p| (t.started_at, p)));
                     let asks = asks_of(&turns, &drivers);
                     Ok((
                         h::Strand { drivers, marks, turns: briefs, older_turns: total - turns.len() as i64, asks },
                         latest,
                     ))
                 });
+                // A guest keeps the turns of the time they were in it: when the host has given it a prompt since,
+                // the last one kept here is not what it does now, and the line falls back to what it changed.
+                // The host's prompt for that kept turn is the one nearest its start (two clocks, so within 30 s): one
+                // after it is newer. With none near, one more than 30 s later is.
+                let prompts: Vec<i64> = evs.iter().filter(|e| e.ev.kind == "prompt").map(|e| e.ev.at).collect();
+                let moved_on = |at: i64| match prompts.iter().copied().min_by_key(|p| (p - at).abs()) {
+                    Some(near) if (near - at).abs() <= 30_000 => prompts.iter().any(|p| *p > near),
+                    _ => prompts.iter().any(|p| *p > at + 30_000),
+                };
                 if let Some((strand, latest)) = strand {
                     if sv.line.is_none()
-                        && let Some(p) = latest
+                        && let Some((at, p)) = latest
+                        && !(role.as_deref() == Some("guest") && moved_on(at))
                     {
                         sv.line = Some(h::Line { kind: "prompt".into(), text: util::one_line(&p, 200) });
                     }
@@ -912,10 +1137,20 @@ impl Daemon {
             {
                 x.projects = t.projects().iter().filter(|p| p.repos.contains(repo)).map(|p| p.name.clone()).collect();
             }
+            // The files it changed, the first three, as today's sessions say them ("files": joined by ", ").
             if matches!(e.ev.class.as_deref(), Some("edit" | "write"))
                 && let Some(t) = &e.ev.target
             {
-                x.line = Some(h::Line { kind: "files".into(), text: t.clone() });
+                let mut fs: Vec<String> = x
+                    .line
+                    .as_ref()
+                    .filter(|l| l.kind == "files")
+                    .map(|l| l.text.split(", ").map(String::from).collect())
+                    .unwrap_or_default();
+                if fs.len() < 3 && !fs.contains(t) {
+                    fs.push(t.clone());
+                }
+                x.line = Some(h::Line { kind: "files".into(), text: fs.join(", ") });
             }
         }
         let mut earlier: Vec<h::Earlier> = earlier.into_values().collect();
@@ -936,14 +1171,20 @@ impl Daemon {
             let a = crate::render::without_machine(a);
             names.get(a).or_else(|| theirs.get(a)).cloned()
         };
-        let messages: Vec<h::MessageView> = messages
-            .into_iter()
-            .map(|mut m| {
-                m.from_session = m.from_session.take().or_else(|| now_called(&m.from));
-                m.to_session = m.to_session.take().or_else(|| now_called(&m.to));
-                m
-            })
-            .collect();
+        let named = |messages: Vec<h::MessageView>| -> Vec<h::MessageView> {
+            messages
+                .into_iter()
+                .map(|mut m| {
+                    m.from_session = m.from_session.take().or_else(|| now_called(&m.from));
+                    m.to_session = m.to_session.take().or_else(|| now_called(&m.to));
+                    m
+                })
+                .collect()
+        };
+        let messages = named(messages);
+        let mut older = older;
+        self.page_messages_more(&mut older);
+        let older = named(older);
         for s in &mut sessions {
             s.messages = messages
                 .iter()
@@ -961,9 +1202,14 @@ impl Daemon {
                 from: m.from.clone(),
                 text: m.body.clone(),
                 at: m.sent_at,
+                by: None,
             });
         }
-        let shown = self.shown_waiting(&messages, &names);
+        let shown = if older.is_empty() {
+            self.shown_waiting(&messages, &names)
+        } else {
+            self.shown_waiting(&[older, messages.clone()].concat(), &names)
+        };
         let mut questions: Vec<h::Waiting> = self
             .asks
             .lock()
@@ -976,6 +1222,7 @@ impl Daemon {
                 from: a.asker.clone(),
                 text: a.question().to_string(),
                 at: a.at,
+                by: None,
             })
             .collect();
         {
@@ -995,8 +1242,9 @@ impl Daemon {
                 // on another person's session.
                 session: sessions.iter().any(|s| s.id == a.session && s.person == a.owner).then_some(a.session),
                 from: format!("{}/{}", a.owner, a.label),
-                text: format!("{}: {}", a.tool, a.summary),
+                text: format!("{}: {}", a.tool, if a.whole.is_empty() { &a.summary } else { &a.whole }),
                 at: a.deadline,
+                by: a.driver.clone(),
             });
         }
         waiting.sort_by_key(|w| w.at);
@@ -1015,12 +1263,44 @@ impl Daemon {
             keep_days: self.cfg().history.keep_days.min(crate::config::MAX_HISTORY_DAYS),
             projects,
             sessions,
+            boxes: self.boxes(team.as_ref()),
             earlier,
             messages,
             waiting,
             shown,
             detail,
+            gates: self.gate_waits(),
         })
+    }
+
+    /// The tool calls of this person's own sessions that wait at the approval gate now: who was asked, and who holds
+    /// approve but could not be reached (an approver offline), with when Huddle last heard from them.
+    fn gate_waits(&self) -> Vec<h::GateWait> {
+        let list = self.approvals_list().outbound;
+        if list.is_empty() {
+            return Vec::new();
+        }
+        let machines = self.machines();
+        let seen = |p: &str| machines.iter().filter(|m| m.person == p).filter_map(|m| m.last_seen).max();
+        list.into_iter()
+            .map(|o| h::GateWait {
+                id: o.id,
+                session: o.session,
+                text: format!("{}: {}", o.tool, if o.whole.is_empty() { &o.summary } else { &o.whole }),
+                at: o.created_at,
+                deadline: o.deadline,
+                approvers: o
+                    .asked
+                    .iter()
+                    .map(|p| h::GateApprover { name: p.clone(), online: true, since: None })
+                    .chain(o.unreached.iter().map(|p| h::GateApprover {
+                        name: p.clone(),
+                        online: false,
+                        since: seen(p),
+                    }))
+                    .collect(),
+            })
+            .collect()
     }
 
     /// The session `id` in full, if this person is in it: never one they are not in, whatever else this machine
@@ -1058,11 +1338,18 @@ impl Daemon {
                     });
                 }
                 let older_turns = total - out.len() as i64;
-                Ok(h::Detail { session: id.to_string(), role: role.clone(), turns: out, older_turns, earlier: None })
+                Ok(h::Detail {
+                    session: id.to_string(),
+                    role: role.clone(),
+                    turns: out,
+                    older_turns,
+                    ..Default::default()
+                })
             })
             .ok_or_else(|| anyhow!("history could not be read"))?;
-        if let Some((earlier, note)) = joined {
+        if let Some((earlier, note, state)) = joined {
             detail.earlier = note;
+            detail.earlier_state = state.map(str::to_string);
             let have: std::collections::HashSet<(i64, String)> =
                 detail.turns.iter().map(|t| (t.turn.started_at, t.turn.source.clone())).collect();
             for t in earlier.iter().filter(|t| !have.contains(&(t.at, t.source.clone()))) {
@@ -1192,9 +1479,17 @@ impl Daemon {
                     .get(&id)
                     .map(|a| format!("{} asks: {}", a.asker, a.question()))
                     .ok_or_else(|| anyhow!("no question is up for that session now"))?;
+                // The window shows what is confirmed: the question, the answer and the note that goes with it.
+                let yes_no = if approve { "yes" } else { "no" };
+                let note_words = util::one_line(note.trim(), 400);
+                let answer = if note_words.is_empty() {
+                    format!("Your answer: {yes_no}.")
+                } else {
+                    format!("Your answer: {yes_no}, with the note: {note_words}")
+                };
                 let text = super::confirm::ConfirmText {
-                    action: format!("Answer {} to an agent's question", if approve { "yes" } else { "no" }),
-                    body: util::one_line(&question, 600),
+                    action: format!("Answer {yes_no} to an agent's question"),
+                    body: format!("{}\n\n{answer}", util::one_line(&question, 600)),
                     command: super::confirm::ON_THE_PAGE.into(),
                 };
                 let started =
@@ -1219,6 +1514,69 @@ impl Daemon {
         for (key, l) in &g.live {
             if let Ok(Some(id)) = g.store.activity_session_of(key) {
                 out.insert(self.addr(&l.name), id);
+            }
+        }
+        out
+    }
+
+    /// The named mailboxes this person can write to and be written from: their own here, and those a teammate's
+    /// presence tells of. Never `terminal`, which stands for the person.
+    fn boxes(&self, team: Option<&crate::team::TeamState>) -> Vec<h::BoxView> {
+        let of = |repo: &Option<String>| -> Vec<String> {
+            let (Some(r), Some(t)) = (repo.as_deref().map(crate::project::repo_key), team) else { return Vec::new() };
+            t.projects().iter().filter(|p| p.repos.contains(&r)).map(|p| p.name.clone()).collect()
+        };
+        let mut out = Vec::new();
+        {
+            let g = self.inner.lock().unwrap();
+            let live = g.live.values().filter(|l| l.mailbox).map(|l| (l.name.clone(), l.git.repo.clone(), l.since));
+            let off = self.remembered(&g).into_iter().filter(|r| r.mailbox).map(|r| (r.name, r.repo, r.last_seen));
+            for (name, repo, at) in live.chain(off).filter(|(n, ..)| n != "terminal") {
+                out.push(h::BoxView {
+                    name,
+                    person: self.person.clone(),
+                    machine: self.machine.clone(),
+                    mine: true,
+                    projects: of(&repo),
+                    repo,
+                    online: true,
+                    at: Some(at),
+                });
+            }
+        }
+        if let (Some(net), Some(team)) = (self.net(), team) {
+            for (peer, r) in net.remotes() {
+                let Some(m) = team.member(&peer).filter(|m| m.active) else { continue };
+                for name in r.presence.boxes.iter().filter(|n| *n != "terminal") {
+                    let s = r.presence.sessions.iter().find(|s| &s.name == name && s.agent == "cli");
+                    let repo = match s {
+                        Some(s) => s.repo.clone(),
+                        None => r.presence.places.get(name).cloned(),
+                    };
+                    out.push(h::BoxView {
+                        name: name.clone(),
+                        person: m.person.clone(),
+                        machine: m.machine.clone(),
+                        mine: m.person == self.person,
+                        projects: of(&repo),
+                        repo,
+                        online: r.online,
+                        at: s.and_then(|s| s.since),
+                    });
+                }
+            }
+        }
+        out.sort_by(|a, b| (&a.person, &a.name, &a.machine).cmp(&(&b.person, &b.name, &b.machine)));
+        out
+    }
+
+    /// Whether each of this machine's sessions is `busy` or `idle`, where that is known, by activity id.
+    fn local_states(&self) -> HashMap<String, String> {
+        let g = self.inner.lock().unwrap();
+        let mut out = HashMap::new();
+        for (key, l) in &g.live {
+            if let (Some((st, _)), Ok(Some(id))) = (&l.status, g.store.activity_session_of(key)) {
+                out.insert(id, st.clone());
             }
         }
         out
@@ -1272,6 +1630,13 @@ fn sender_words(from: &str) -> String {
 
 /// The first prompt of the session and of each stretch one driver drove (`drivers`: when, and the guest who drove
 /// from then, None for the host), each on one line: what the Team drawing hangs over the stretches of a braid.
+/// The reason a `driver` notice gives, without what follows it ("bob's computer stopped answering: alice drives
+/// again. ..." is "bob's computer stopped answering").
+fn stop_reason(text: &str) -> String {
+    let end = [": ", ". "].iter().filter_map(|m| text.find(m)).min().unwrap_or(text.len());
+    text[..end].trim_end_matches('.').to_string()
+}
+
 fn asks_of(turns: &[h::Turn], drivers: &[(i64, Option<String>)]) -> Vec<h::Ask> {
     let mut ts: Vec<&h::Turn> =
         turns.iter().filter(|t| t.prompt.as_deref().is_some_and(|p| !p.trim().is_empty())).collect();
@@ -1290,6 +1655,19 @@ fn asks_of(turns: &[h::Turn], drivers: &[(i64, Option<String>)]) -> Vec<h::Ask> 
         out.push(h::Ask { at: t.started_at, by: d, text });
     }
     out
+}
+
+/// What a tool other than a command worked on, as a person reads it: the file, address, search or task its input
+/// names (an Edit's `file_path`, a Grep's `pattern`), else its input as it came (compact JSON).
+fn tool_words(input: &str) -> String {
+    let Ok(serde_json::Value::Object(o)) = serde_json::from_str::<serde_json::Value>(input) else {
+        return input.to_string();
+    };
+    let keys = ["file_path", "notebook_path", "absolute_path", "filePath", "target_file", "Path", "url", "query"];
+    keys.iter()
+        .chain(&["pattern", "path", "description"])
+        .find_map(|k| o.get(*k).and_then(|v| v.as_str()).filter(|v| !v.trim().is_empty()))
+        .map_or_else(|| input.to_string(), str::to_string)
 }
 
 #[cfg(test)]
@@ -1442,6 +1820,7 @@ mod tests {
         std::fs::write(repo.join("a.txt"), "one\nthree\nfour\n").unwrap();
         std::fs::write(repo.join("b.bin"), [0u8, 1, 2, 0, 3]).unwrap();
         std::fs::write(repo.join(".env"), "SECRET=hdl-not-kept\n").unwrap();
+        std::fs::write(repo.join(".gitignore"), "target/\n").unwrap();
         let t = d.hook(tool(&repo, "toolu_1", false)).await.unwrap().content.unwrap();
         d.hook_content(&t, content(None, Some("sed -i s/two/three/ a.txt"), None)).unwrap();
         let t = d.hook(tool(&repo, "toolu_2", true)).await.unwrap().content.unwrap();
@@ -1456,9 +1835,11 @@ mod tests {
         assert_eq!((turn.how.as_deref(), turn.by.as_deref()), (Some("done"), Some(d.person.as_str())));
         assert_eq!(turn.lines, lines::COUNTED, "{turn:?}");
         let files = d.hist.with(|h| h.files(turn.id)).unwrap();
-        let f: Vec<(&str, Option<i64>, Option<i64>)> =
+        let mut f: Vec<(&str, Option<i64>, Option<i64>)> =
             files.iter().map(|f| (f.path.as_str(), f.added, f.removed)).collect();
-        assert_eq!(f, [("a.txt", Some(2), Some(1)), ("b.bin", None, None)]);
+        f.sort();
+        // A hidden file the turn made is said, with no lines counted; one whose name holds secrets (.env) is not.
+        assert_eq!(f, [(".gitignore", Some(0), Some(0)), ("a.txt", Some(2), Some(1)), ("b.bin", None, None)]);
         let tools = d.hist.with(|h| h.tools(turn.id)).unwrap();
         let t: Vec<(&str, Option<&str>, Option<bool>)> =
             tools.iter().map(|t| (t.call.as_str(), t.shown.as_deref(), t.ok)).collect();
@@ -1706,6 +2087,26 @@ mod tests {
         let marks = d.hist.with(|h| h.marks("LIVE1")).unwrap();
         assert!(marks.iter().any(|m| m.kind == "driver" && m.person == "alice"), "{marks:?}");
         assert_eq!(d.hist.with(|h| h.role("LIVE1")).unwrap().unwrap(), ("guest".to_string(), "bob".to_string()));
+        // Huddle starts again and the session goes live again with only bob: alice, who was in it, leaves it here, when
+        // the Huddle before last saw it (17), not when this one saw it again (20).
+        d.hist.live_seen.lock().unwrap().clear();
+        d.history_live("LIVE1", host, None, 20, &info(None, &["bob"]));
+        let marks = d.hist.with(|h| h.marks("LIVE1")).unwrap();
+        let left: Vec<(i64, &str)> =
+            marks.iter().filter(|m| m.kind == "left").map(|m| (m.at, m.person.as_str())).collect();
+        assert_eq!(left, [(17, "alice")], "{marks:?}");
+        // bob leaves it at 25 with nothing said in it since 20: kept to then, and he is out of it then, as the host's
+        // Huddle keeps it (not at 20, the last event seen here).
+        d.history_live("LIVE1", host, None, 25, &live::Event::Ended { why: "left".into(), reopen: None });
+        let marks = d.hist.with(|h| h.marks("LIVE1")).unwrap();
+        let at25: Vec<(&str, &str)> =
+            marks.iter().filter(|m| m.at == 25).map(|m| (m.kind.as_str(), m.person.as_str())).collect();
+        assert_eq!(at25, [("left", "bob")], "{marks:?}");
+        let row = d.hist.with(|h| h.sessions_between(0, 100)).unwrap();
+        assert_eq!(row.iter().find(|r| r.session == "LIVE1").map(|r| r.last_at), Some(25));
+        // A session never seen here ends: no row with no name is made for it.
+        d.history_live("NEVER", host, None, 26, &live::Event::Ended { why: "ended".into(), reopen: None });
+        assert!(d.hist.with(|h| h.role("NEVER")).unwrap().is_none());
     }
 }
 

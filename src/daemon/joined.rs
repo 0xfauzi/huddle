@@ -370,8 +370,14 @@ impl Daemon {
         }
     }
 
-    /// The connection `conn` closed: hosting through it ends, and a join tied to it leaves.
-    pub(super) fn joined_conn_closed(&self, conn: u64) {
+    /// The connection of this machine's join of a teammate's session, while there is one: the page or terminal that
+    /// acts in it for the person.
+    pub(super) fn joined_guest_conn(&self) -> Option<u64> {
+        self.joined.lock().unwrap().as_guest.as_ref().map(|g| g.conn)
+    }
+
+    /// The connection `conn` closed: hosting through it ends, and a join tied to it leaves (true when one did).
+    pub(super) fn joined_conn_closed(&self, conn: u64) -> bool {
         let ended: Vec<String> = {
             let st = self.joined.lock().unwrap();
             st.hosted.values().filter(|h| h.conn == conn).map(|h| h.session.clone()).collect()
@@ -387,10 +393,12 @@ impl Daemon {
                 _ => None,
             }
         };
+        let was = left.is_some();
         if let Some(g) = left {
             self.send_joined(&g.origin, None, Wire::JoinLeave { session: g.session.clone() });
             self.joined_changed.notify_waiters();
         }
+        was
     }
 
     /// The session `key` ended here: so does hosting it.
@@ -408,6 +416,20 @@ impl Daemon {
     /// Ends hosting the live session `id` (`why` as guests are told).
     pub(super) fn end_hosting_now(&self, id: &str, why: &str) {
         self.end_hosting(id, &|_| why.to_string(), "live-ended");
+    }
+
+    /// The session (activity id) this machine is in as a guest now, if any (not one left, lost or ended).
+    pub(super) fn guest_in(&self) -> Option<String> {
+        let st = self.joined.lock().unwrap();
+        st.as_guest.as_ref().and_then(|g| g.view.as_ref()).filter(|v| v.joined).map(|v| v.session.clone())
+    }
+
+    /// Whether this machine's person drives `session` now, as its guest (false: in it, someone else drives; None: not
+    /// in it).
+    pub(super) fn guest_drives(&self, session: &str) -> Option<bool> {
+        let st = self.joined.lock().unwrap();
+        let v = st.as_guest.as_ref().and_then(|g| g.view.as_ref()).filter(|v| v.joined && v.session == session)?;
+        Some(v.driver.as_deref() == Some(self.person.as_str()))
     }
 
     /// Whether this machine's join is of the session `session` hosted on `peer`'s machine.
@@ -537,6 +559,8 @@ impl Daemon {
             /// Joined already on this link: its view again, and nothing else.
             Again(JoinedView),
         }
+        // A guest who came in now (not again, nor from another machine of theirs): for the host to know.
+        let mut came = false;
         let answer = {
             let mut st = self.joined.lock().unwrap();
             match st.hosted.get_mut(&session) {
@@ -580,6 +604,7 @@ impl Daemon {
                         Some((p, g.link, self.view_closed(h, "you joined from another machine")))
                     });
                     let since = h.guests.get(&peer).map_or(now, |g| g.since);
+                    came = !h.guests.contains_key(&peer) && other.is_none();
                     let g = Guest { person: person.clone(), link, watch_grant: grant.clone(), since };
                     h.guests.insert(peer, g);
                     let role = if h.driver.machine() == Some(&peer) { "driver" } else { "navigator" };
@@ -598,7 +623,16 @@ impl Daemon {
                 if view.why.is_none() {
                     let label = self.sref_label(&session);
                     view.label = label.clone();
-                    view.why = Some(format!("{} is not hosting {label} now", self.person));
+                    // Live here when Huddle stopped (killed, or the computer went down): said so, not that the host
+                    // stopped hosting it.
+                    view.why = Some(if self.live_stopped_with_huddle(&session) {
+                        format!(
+                            "Huddle on {}'s computer stopped, and the live session of {label} ended with it",
+                            self.person
+                        )
+                    } else {
+                        format!("{} is not hosting {label} now", self.person)
+                    });
                 }
                 self.send_joined(&peer, Some(link), Wire::JoinState { view: Box::new(view) });
             }
@@ -613,6 +647,10 @@ impl Daemon {
                     self.send_joined(&p, Some(l), Wire::JoinState { view: Box::new(view) });
                 }
                 log(&format!("{person} ({}) joined a hosted session", peer.fmt_short()));
+                if came {
+                    let label = self.sref_label(&session);
+                    self.for_you_event(super::foryou::Thing::came(&person, &label, &session));
+                }
                 self.broadcast_view(&session);
                 // A live session's state and kept events, after the view that says they joined.
                 self.live_joined(&session);
@@ -654,7 +692,20 @@ impl Daemon {
                 .collect()
         };
         for s in sessions {
-            if self.remove_guest(&s, peer, Some(link), "left (the link closed)", None, "left") {
+            // What waited from it is dropped with it, and forgotten as seen: a guest that joins again sends what got no
+            // final answer once more (see `joined_link_up`), and it waits again, checked anew.
+            let ids: Vec<String> = {
+                let st = self.joined.lock().unwrap();
+                let h = st.hosted.get(&s);
+                h.map(|h| h.waiting.iter().filter(|w| w.signed.by == *peer).map(|w| w.signed.body.id.clone()).collect())
+                    .unwrap_or_default()
+            };
+            if self.remove_guest(&s, peer, Some(link), "left (the link closed)", None, "lost") {
+                let mut st = self.joined.lock().unwrap();
+                for id in &ids {
+                    st.seen.remove(id);
+                }
+                drop(st);
                 self.broadcast_view(&s);
             }
         }
@@ -677,6 +728,10 @@ impl Daemon {
             );
             st.push(row("note", &session, note));
             drop(st);
+            // Whether it still hosts it is not known until it says so again.
+            if let Some(net) = self.net() {
+                net.forget_hosted(peer);
+            }
             self.joined_changed.notify_waiters();
         }
     }
@@ -684,7 +739,7 @@ impl Daemon {
     /// A link to `peer` that takes joined-session frames is up. When this machine's join of a session there ended
     /// only because the link closed, it asks to join again, once: the host's machine says whether it still hosts it
     /// and still lets this person in (a right taken back, or a session no longer hosted, ends it for good).
-    pub fn joined_link_up(&self, peer: &EndpointId) {
+    pub fn joined_link_up(self: &Arc<Self>, peer: &EndpointId) {
         let ask = {
             let mut st = self.joined.lock().unwrap();
             match st.as_guest.as_mut() {
@@ -699,8 +754,40 @@ impl Daemon {
         if let Some(session) = ask {
             log(&format!("the link to {} is back: joining its session again", peer.fmt_short()));
             self.live_earlier_rejoin();
-            self.send_joined(peer, None, Wire::JoinAsk { session });
+            self.send_joined(peer, None, Wire::JoinAsk { session: session.clone() });
+            // The host's machine answers only a person it lets in: no answer in the time a join waits means the
+            // session ended there, or the right to watch it did (its host left the team and came back, say).
+            let (d, peer) = (self.clone(), *peer);
+            tokio::spawn(async move {
+                tokio::time::sleep(Duration::from_secs(joined::JOIN_WAIT_SECS)).await;
+                d.rejoin_unanswered(&peer, &session);
+            });
         }
+    }
+
+    /// A join asked again after the link closed got no answer: it ends, saying so.
+    fn rejoin_unanswered(&self, peer: &EndpointId, session: &str) {
+        let why = {
+            let mut st = self.joined.lock().unwrap();
+            let Some(g) = st.as_guest.as_mut().filter(|g| g.origin == *peer && g.session == session && g.rejoining)
+            else {
+                return;
+            };
+            g.rejoining = false;
+            let why = format!(
+                "{}'s computer did not answer when you came back: it may be busy, or the session or your right to watch it ended",
+                g.host
+            );
+            if let Some(v) = g.view.as_mut() {
+                v.why = Some(why.clone());
+            }
+            let note = format!("you are no longer in {}'s session: {why}", g.host);
+            st.push(row("note", session, note));
+            why
+        };
+        log(&format!("the join asked again of {} got no answer: it ended", peer.fmt_short()));
+        self.live_guest_closed(peer, session, &why);
+        self.joined_changed.notify_waiters();
     }
 
     /// Takes the guest `peer` (joined on `link`, if given) out of the session `id`, its waiting inputs with it. With
@@ -751,8 +838,39 @@ impl Daemon {
         if let Some(view) = view {
             self.send_joined(peer, Some(g.link), Wire::JoinState { view: Box::new(view) });
         }
+        // Why a guest who did not drive is gone, on the host's live page: a computer that stopped answering did not
+        // leave, and one taken out of the team did not either. (A driver's going is said by `driver_lost`.)
+        if !drove {
+            let who = &g.person;
+            let said = match (self.out_of_team(peer), lost) {
+                (Some("removed"), _) => Some(format!("{who} was taken out of {}.", self.team_shown())),
+                (Some(_), _) => Some(format!("{who} left {}.", self.team_shown())),
+                (None, "lost") => Some(format!("{who}'s computer stopped answering.")),
+                _ => None,
+            };
+            if let Some(text) = said {
+                self.live_guest_gone(id, text);
+            }
+        }
         self.joined_changed.notify_waiters();
         true
+    }
+
+    /// Why the teammate's machine `m` is no longer in the team, if it is not: `removed` (someone took it out) or
+    /// `left-team` (its person left).
+    pub(super) fn out_of_team(&self, m: &EndpointId) -> Option<&'static str> {
+        let g = self.inner.lock().unwrap();
+        let t = g.team.as_ref()?;
+        if t.is_active(m) {
+            return None;
+        }
+        let s = t.members.get(&m.to_string())?;
+        Some(if s.by == *m { "left-team" } else { "removed" })
+    }
+
+    /// The team's name as people read it.
+    pub(super) fn team_shown(&self) -> String {
+        self.team_state().map_or_else(|| "the team".into(), |t| t.shown_name())
     }
 
     /// A guest's signed suggestion (or prompt) for a session hosted here. Checked in order: it is a guest of that
@@ -1010,8 +1128,27 @@ impl Daemon {
         }
         let b = &p.signed.body;
         let note = format!("{} dropped it", self.person);
-        self.send_joined(&p.signed.by, None, Wire::GuestReceipt { id: b.id.clone(), state: "ignored".into(), note });
-        Ok(format!("Dropped {}'s {} {}; {} is told.", b.guest, b.role.noun(), p.code, b.guest))
+        let told = self.send_joined(
+            &p.signed.by,
+            None,
+            Wire::GuestReceipt { id: b.id.clone(), state: "ignored".into(), note },
+        );
+        // Said as it is: the guest's computer heard it now, or hears what became of it when its link is back.
+        Ok(if told {
+            format!(
+                "Set {}'s {} aside. Nothing of it went in; {} sees that under what they wrote.",
+                b.guest,
+                b.role.noun(),
+                b.guest
+            )
+        } else {
+            format!(
+                "Set {}'s {} aside. Nothing of it went in; {}'s computer is not connected now.",
+                b.guest,
+                b.role.noun(),
+                b.guest
+            )
+        })
     }
 
     /// Every `joined::TICK_SECS`: waiting inputs that waited too long are dropped, guests whose watch-full grant no
@@ -1089,7 +1226,19 @@ impl Daemon {
         for (session, repo, peer, person, grant) in guests {
             let sref = SessionRef { session: session.clone(), repo };
             if !self.may_use_under(&person, &peer, Right::WatchFull, &sref, now, &grant) {
-                let why = "your watch-full grant ended";
+                // Why, as the guest's page says it: taken back, or its time ran out ("grant ended" first, which an
+                // older guest's page reads).
+                let row = {
+                    let g = self.inner.lock().unwrap();
+                    g.team.as_ref().and_then(|t| g.store.grant(&crate::grant::domain(t), &grant).ok().flatten())
+                };
+                let why = match &row {
+                    Some((_, _, Some(_))) => "your watch-full grant ended: it was taken back",
+                    Some((s, at, None)) if now >= crate::grant::effective_expiry(&s.body, *at) => {
+                        "your watch-full grant ended: its time ran out"
+                    }
+                    _ => "your watch-full grant ended",
+                };
                 let what = "left: their watch-full grant ended";
                 if self.remove_guest(&session, &peer, None, what, Some(why), "grant-ended") {
                     self.broadcast_view(&session);
@@ -1182,7 +1331,12 @@ impl Daemon {
         }
         let machine = team.member(&origin).map_or_else(|| origin.fmt_short().to_string(), |m| m.machine.clone());
         if self.joined_link_of(&origin).is_none() {
-            bail!("{host}'s machine {machine} is not connected, or its Huddle is older than joined sessions.");
+            // In the page's words: the link is what is missing now (a network cut, its Huddle stopped), and it can be
+            // asked again; an old Huddle there is the rare case, said last.
+            bail!(
+                "{host}'s computer ({machine}) cannot be reached now: join again once it answers. (If it can be \
+                 reached, its Huddle may be too old to share a live session.)"
+            );
         }
         let before = {
             let mut st = self.joined.lock().unwrap();
@@ -1215,7 +1369,12 @@ impl Daemon {
                 let st = self.joined.lock().unwrap();
                 match &st.as_guest {
                     Some(g) if g.conn == conn && g.session == id => g.view.clone(),
-                    _ => bail!("Another join from this machine took over."),
+                    // Another page or terminal of this computer joined meanwhile: one live session at a time.
+                    Some(g) => bail!(
+                        "This computer joined {} from another page meanwhile, and is in one live session at a time.",
+                        g.view.as_ref().map_or(g.session.as_str(), |v| v.label.as_str())
+                    ),
+                    None => bail!("This computer left {label} from another page meanwhile."),
                 }
             };
             match view {
@@ -1232,8 +1391,9 @@ impl Daemon {
             if tokio::time::Instant::now() >= deadline {
                 self.joined_clear_guest(conn);
                 bail!(
-                    "{machine} did not let you join {label}: {host} must be running `{} host {label}`, and you need a \
-                     live watch-full grant for it and to be in its project.",
+                    "{host}'s computer ({machine}) did not answer yet: it may be busy, so try again. If that does not \
+                     help, {label} is not live now (`{} host {label}` there), or you hold no live watch-full grant for \
+                     it or are not in its project.",
                     crate::CLI
                 );
             }
@@ -1264,6 +1424,30 @@ impl Daemon {
         }
     }
 
+    /// The guest who drives hands the wheel back: the drive grant the host's machine named in its join state is taken
+    /// back (signed, sent to the host's machine, which then drives again), as the join view's `:give-back` does.
+    pub(super) fn live_guest_give_back(&self) -> Result<String> {
+        let (grant, host) = {
+            let st = self.joined.lock().unwrap();
+            let g = st.as_guest.as_ref().ok_or_else(|| anyhow!("You have joined no live session."))?;
+            (g.view.as_ref().and_then(|v| v.drive_grant.clone()), g.host.clone())
+        };
+        let Some(grant) = grant else { bail!("You do not drive: there is nothing to give back.") };
+        self.foryou_gave_back();
+        if self.grant_take(Some(grant), None, None, false)?.is_empty() {
+            bail!("Your drive grant has ended already: {host} drives again.");
+        }
+        Ok(format!("You gave the wheel back. {host} drives again."))
+    }
+
+    /// The session this machine is in as a guest, as `(host, label)`: what a page is told it was in when it is no
+    /// longer in the team.
+    pub(super) fn guest_was_in(&self) -> Option<(String, String)> {
+        let st = self.joined.lock().unwrap();
+        let g = st.as_guest.as_ref()?;
+        Some((g.host.clone(), g.view.as_ref().map_or_else(|| g.session.clone(), |v| v.label.clone())))
+    }
+
     /// What the host's machine says of this machine's join: taken only from the machine joined, about the session
     /// joined, from the host it names.
     pub fn take_join_state(&self, peer: EndpointId, view: JoinedView) {
@@ -1284,6 +1468,17 @@ impl Daemon {
             let (origin, session) = (g.origin, g.session.clone());
             let why = view.why.clone().unwrap_or_else(|| "the host's machine closed it".into());
             drop(st);
+            // Its Huddle stops: nothing there is hosted until it says so again.
+            if why.contains("machine restarted")
+                && let Some(net) = self.net()
+            {
+                net.forget_hosted(&origin);
+            } else if (why.contains("is not hosting") || why.contains("computer stopped"))
+                && let Some(net) = self.net()
+            {
+                // Not hosted there now: no page offers to join it until its host says it hosts it again.
+                net.forget_hosted_session(&origin, &session, &view.label);
+            }
             self.live_guest_closed(&origin, &session, &why);
             st = self.joined.lock().unwrap();
         }
@@ -1298,7 +1493,8 @@ impl Daemon {
                 if now - signed.body.sent_at < RESEND_MAX_MS {
                     again.push((signed, text));
                 } else {
-                    lost.push((id, signed.body.role));
+                    let waited = g.sent.get(&id).is_some_and(|(_, s)| s == "queued");
+                    lost.push((id, signed.body.role, waited));
                 }
             }
             again.sort_by_key(|(s, _)| s.body.sent_at);
@@ -1313,7 +1509,7 @@ impl Daemon {
                 if again.is_empty() {
                     String::new()
                 } else {
-                    format!(": sent again what had not reached {} ({})", view.host, again.len())
+                    format!(": sent again what {} had not answered ({})", view.host, again.len())
                 }
             )),
             _ if !view.joined => {
@@ -1332,20 +1528,32 @@ impl Daemon {
             Some(b) if b.guests != view.guests => Some(format!("in the session now: {}", view.guests.join(", "))),
             _ => None,
         };
+        // The wheel given to them, or gone from them (not when they gave it back themselves).
+        let wheel = match &before {
+            Some(b) if view.joined && b.you != view.you && view.you == "driver" => Some(true),
+            Some(b) if view.joined && b.you == "driver" && view.you != "driver" => Some(false),
+            _ => None,
+        };
         if let Some(note) = note {
             let changed = before.as_ref().is_some_and(|b| b.driver != view.driver || b.you != view.you);
             let kind = if before.is_some() && view.joined && changed { "driver" } else { "note" };
             st.push(row(kind, &view.session, note));
         }
-        for (id, role) in &lost {
+        for (id, role, waited) in &lost {
             if let Some(g) = st.as_guest.as_mut() {
                 g.sent.insert(id.clone(), (*role, "lost".into()));
             }
-            let mut r = row(
-                "receipt",
-                &view.session,
-                format!("your {} {} did not reach {}: send it again", role.noun(), short(id), view.host),
-            );
+            let said = if *waited {
+                format!(
+                    "{}'s computer dropped your {} {} when the link closed: send it again",
+                    view.host,
+                    role.noun(),
+                    short(id)
+                )
+            } else {
+                format!("your {} {} did not reach {}: send it again", role.noun(), short(id), view.host)
+            };
+            let mut r = row("receipt", &view.session, said);
             (r.code, r.state) = (Some(id.clone()), Some("lost".into()));
             st.push(r);
         }
@@ -1359,6 +1567,21 @@ impl Daemon {
             self.send_joined(&peer, None, Wire::GuestSend { input: Box::new(signed), text });
         }
         self.joined_changed.notify_waiters();
+        match wheel {
+            Some(true) => self.for_you_event(super::foryou::Thing::wheel(
+                (&view.host, &view.agent),
+                &view.label,
+                &view.session,
+                true,
+            )),
+            Some(false) if !self.foryou_gave_back_lately() => self.for_you_event(super::foryou::Thing::wheel(
+                (&view.host, &view.agent),
+                &view.label,
+                &view.session,
+                false,
+            )),
+            _ => {}
+        }
     }
 
     /// Signs and sends a line the guest typed: a suggestion, or (Part B) a driver's prompt.
@@ -1433,7 +1656,8 @@ impl Daemon {
             let mut r = row(
                 role.noun(),
                 &view.session,
-                format!("your {} {} is on its way to {}", role.noun(), short(&id), view.host),
+                // Said on the page too, read aloud: no code in it (the row keeps its code for the command line).
+                format!("Your {} is on its way to {}.", role.noun(), view.host),
             );
             (r.person, r.code, r.text, r.state) =
                 (Some(self.person.clone()), Some(id), Some(text.to_string()), Some("sent".into()));
@@ -1441,7 +1665,19 @@ impl Daemon {
             st.rows.back().cloned().expect("just pushed")
         };
         self.joined_changed.notify_waiters();
+        self.live_changed.notify_waiters();
         Ok(r)
+    }
+
+    /// This person's inputs into the joined session `session` and the receipts for them, oldest first.
+    pub(super) fn guest_mine(&self, session: &str) -> Vec<JoinRow> {
+        let st = self.joined.lock().unwrap();
+        let ours = |r: &JoinRow| {
+            r.session == session
+                && r.code.is_some()
+                && (r.kind == "receipt" || (matches!(r.kind.as_str(), "suggestion" | "prompt") && r.text.is_some()))
+        };
+        st.rows.iter().filter(|r| ours(r)).cloned().collect()
     }
 
     /// What the host's machine says became of an input this machine sent.
@@ -1454,7 +1690,11 @@ impl Daemon {
         };
         let state = util::one_line(&state, 16);
         *s = state.clone();
-        g.unanswered.remove(&id);
+        // One that waits for the host stays until it is answered for good: the host's machine drops what waits from a
+        // guest whose link closed, and it is sent again once the join is made again.
+        if state != "queued" {
+            g.unanswered.remove(&id);
+        }
         let role = *role;
         let session = g.session.clone();
         let host = g.host.clone();
@@ -1472,8 +1712,21 @@ impl Daemon {
         let mut r = row("receipt", &session, said);
         (r.code, r.state) = (Some(id.clone()), Some(state.clone()));
         st.push(r);
+        let (label, agent) = st
+            .as_guest
+            .as_ref()
+            .and_then(|g| g.view.as_ref())
+            .map(|v| (v.label.clone(), v.agent.clone()))
+            .unwrap_or_default();
         drop(st);
         self.joined_changed.notify_waiters();
+        // The live session's page says it under what was written.
+        self.live_changed.notify_waiters();
+        // What became of what they suggested is theirs to know (a prompt they drove that went in by itself is not news).
+        if !(state == "released" && note == DIRECT_RELEASED) && state != "queued" {
+            let what = (id.as_str(), role.noun(), agent.as_str());
+            self.for_you_event(super::foryou::Thing::fate(what, &host, &label, &session, (&state, &note)));
+        }
         if matches!(state.as_str(), "released" | "refused" | "dropped" | "ignored" | "failed") {
             let refs = super::record::Refs { request: Some(&id), session: Some(&session), call: None };
             self.record_now(&crate::approval::RecordBody::GuestOutcome { state, note }, refs, None);
@@ -2007,6 +2260,29 @@ pub(crate) mod tests {
         assert!(take_sent(&w.a, &w.b.key.public()).is_empty());
     }
 
+    /// A race seen with real daemons under load (page_back.py asleep): alice's computer wakes, takes bob's suggestion
+    /// from the link that was open before, then sees that link close, which drops it. bob's Huddle joins again and sends
+    /// what had no answer: it must wait for alice, not be refused as already received.
+    #[tokio::test]
+    async fn an_input_dropped_with_a_closed_link_is_taken_when_sent_again() {
+        let w = world();
+        let g = grant(&w, "bob");
+        hosting(&w);
+        bob_joins(&w).await.unwrap();
+        take_sent(&w.a, &w.b.key.public());
+        let s = input(&w, &w.b.key, "bob", &g, "are you there?");
+        w.a.take_guest_send(w.b.key.public(), A_LINK, s.clone(), "are you there?".into());
+        assert_eq!(waiting(&w).len(), 1);
+        w.a.joined_link_closed(&w.b.key.public(), A_LINK);
+        assert_eq!(waiting(&w).len(), 0);
+        bob_joins(&w).await.unwrap();
+        take_sent(&w.a, &w.b.key.public());
+        w.a.take_guest_send(w.b.key.public(), A_LINK, s, "are you there?".into());
+        let r = receipts(&take_sent(&w.a, &w.b.key.public()));
+        assert_eq!(r.iter().map(|(_, s, _)| s.as_str()).collect::<Vec<_>>(), ["queued"], "{r:?}");
+        assert_eq!(waiting(&w).len(), 1);
+    }
+
     #[tokio::test]
     async fn a_replayed_or_stale_input_is_refused() {
         let w = world();
@@ -2080,7 +2356,7 @@ pub(crate) mod tests {
     async fn ignore_drops_and_tells_the_guest() {
         let w = world();
         let code = suggested(&w, "hi").await;
-        assert_eq!(w.a.ignore(&code).unwrap(), format!("Dropped bob's suggestion {code}; bob is told."));
+        assert!(w.a.ignore(&code).unwrap().starts_with("Set bob's suggestion aside. Nothing of it went in;"));
         assert!(waiting(&w).is_empty());
         assert!(w.a.ignore(&code).is_err());
         pump(&w.a, &w.b);
@@ -2137,7 +2413,7 @@ pub(crate) mod tests {
         let sent = take_sent(&w.a, &w.b.key.public());
         assert!(
             sent.iter().any(|f| matches!(f, Wire::JoinState { view }
-            if !view.joined && view.why.as_deref() == Some("your watch-full grant ended"))),
+            if !view.joined && view.why.as_deref() == Some("your watch-full grant ended: it was taken back"))),
             "{sent:?}"
         );
         assert!(w.a.turn(&code, None).is_err());

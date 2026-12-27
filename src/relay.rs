@@ -15,6 +15,7 @@
 //! computer let in, refused or dropped (a short form of its id). Never anything that passes through it: that is
 //! encrypted end to end between the two computers, and the relay only forwards it.
 
+use crate::locks::Mutex;
 use crate::team::TeamState;
 use anyhow::{Result, anyhow, bail};
 use http_body_util::{BodyExt, Full, Limited};
@@ -38,7 +39,7 @@ use std::{
     collections::{HashMap, HashSet},
     net::SocketAddr,
     num::NonZeroU32,
-    sync::{Arc, Mutex},
+    sync::Arc,
     time::Duration,
 };
 use tokio::{net::TcpListener, sync::Notify};
@@ -83,7 +84,7 @@ pub const NOT_SENT_BY_A_MEMBER: &str = "this member list was not sent by a compu
 pub const NOT_A_MEMBER: &str = "not a computer of a team this relay serves";
 
 fn log(msg: &str) {
-    eprintln!("[{}] relay: {msg}", crate::util::now_ms());
+    eprintln!("[{}] relay: {msg}", crate::render::utc_stamp(crate::util::now_ms()));
 }
 
 /// What a relay needs of a team's state: its founder, its signed entries and who is in it. Invites, the team link's
@@ -101,6 +102,16 @@ pub fn roster(t: &TeamState) -> TeamState {
 /// A team's key for a relay's operator: the id of the computer that founded it (`huddle relay serve --team`).
 pub fn team_key(t: &TeamState) -> String {
     t.founder.to_string()
+}
+
+/// The line that starts a relay server for the team with key `key`, where the team looks for it: at `relay`'s port
+/// when its address names one other than the relay's default (a relay behind a load balancer listens on the default).
+pub fn serve_line(key: &str, relay: Option<&str>) -> String {
+    let port = relay.and_then(|r| r.parse::<iroh::RelayUrl>().ok()).and_then(|u| u.port());
+    match port {
+        Some(p) if p != DEFAULT_PORT => format!("{} relay serve --team {key} --listen 0.0.0.0:{p}", crate::CLI),
+        _ => format!("{} relay serve --team {key}", crate::CLI),
+    }
 }
 
 /// Why a member list was not taken.
@@ -293,7 +304,12 @@ impl Gate {
             let n = g.teams.get(&roster.id).map_or(0, |t| t.state.active().count());
             if changed {
                 g.allowed = g.teams.values().flat_map(|t| t.state.active().map(|m| m.endpoint)).collect();
-                log(&format!("team {} lets {n} computers in", short(&roster.id)));
+                // Named by its key, as `--team` gave it (the founder's computer), not by its id, which no one typed.
+                log(&format!(
+                    "team {} lets {n} computer{} in",
+                    roster.founder.fmt_short(),
+                    if n == 1 { "" } else { "s" }
+                ));
             }
             n
         };
@@ -379,8 +395,24 @@ impl AccessControl for Gate {
         let id = r.endpoint_id();
         let mut g = self.0.lock().unwrap();
         if !g.lets_in(&id, crate::util::now_ms()) {
+            // Just after the relay started, no team has sent its member list yet: said so, not as a stranger.
+            let waiting: Vec<String> = g
+                .founders
+                .iter()
+                .filter(|f| !g.teams.values().any(|t| t.state.founder == **f))
+                .map(|f| f.fmt_short().to_string())
+                .collect();
             drop(g);
-            log(&format!("refused {}: {NOT_A_MEMBER}", id.fmt_short()));
+            let why = if waiting.is_empty() {
+                NOT_A_MEMBER.to_string()
+            } else {
+                format!(
+                    "not let in yet, waiting for the member list of team {} (a computer of the team sends it when it \
+                     finds the relay again)",
+                    waiting.join(", ")
+                )
+            };
+            log(&format!("refused {}: {why}", id.fmt_short()));
             return Access::Deny { reason: Some(NOT_A_MEMBER.into()) };
         }
         if g.connected.len() >= g.max_clients {
@@ -397,10 +429,6 @@ impl AccessControl for Gate {
     fn on_disconnect(&self, _id: EndpointId, connection: ConnectionId) {
         self.0.lock().unwrap().connected.remove(&connection);
     }
-}
-
-fn short(s: &str) -> &str {
-    &s[..s.len().min(10)]
 }
 
 /// How a relay is served.
@@ -659,10 +687,8 @@ pub async fn introduce(url: &str, team: &TeamState, key: &iroh::SecretKey) -> Re
 /// What a person is told of a relay that does not serve their team.
 pub fn not_served(url: &str, team: &TeamState) -> String {
     format!(
-        "relay {url} does not serve this team: whoever runs it adds the team with `{} relay serve --team {}` (or \
-         HUDDLE_RELAY_TEAMS)",
-        crate::CLI,
-        team_key(team)
+        "relay {url} does not serve this team: whoever runs it adds the team with `{}` (or HUDDLE_RELAY_TEAMS)",
+        serve_line(&team_key(team), Some(url))
     )
 }
 
@@ -720,6 +746,12 @@ pub fn trust() -> iroh_relay::tls::CaTlsConfig {
 /// computer outside the team is refused there), asked directly.
 pub async fn is_huddle(url: &str) -> bool {
     matches!(request(url, Method::GET, "/", Vec::new(), None).await, Ok((StatusCode::OK, b)) if b.starts_with(b"Huddle relay"))
+}
+
+/// Whether the relay at `url` answered with a certificate this computer does not trust (it answered: not "nothing
+/// there").
+pub async fn untrusted_certificate(url: &str) -> bool {
+    matches!(request(url, Method::GET, "/", Vec::new(), None).await, Err(e) if format!("{e:#}").contains("certificate"))
 }
 
 /// A request to the relay at `url`, directly: its status and (the start of) its body.

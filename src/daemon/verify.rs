@@ -19,11 +19,29 @@ impl Daemon {
     /// a window count: older ones could have been written by any local process (DESIGN.md, "Confirming in person").
     pub(super) fn key_checks(&self, team: &TeamState) -> HashMap<EndpointId, verify::Record> {
         let key = verify::team_key(&team.id, &team.founder);
-        let rows = self.inner.lock().unwrap().store.key_checks(&key).unwrap_or_default();
+        let (rows, times, then) = {
+            let g = self.inner.lock().unwrap();
+            (
+                g.store.key_checks(&key).unwrap_or_default(),
+                g.store.key_check_times(&key).unwrap_or_default(),
+                g.store.key_check_mine(&key).unwrap_or_default(),
+            )
+        };
+        // Words compared before this machine left the team and came back are not current: the other side compared
+        // them with the entry this machine had then, and forgot them when it left. Compared with the entry this
+        // machine had when the words were compared, never by time: this machine's entry carries the clock of the
+        // machine that let it in, the comparison this machine's own.
+        let mine = team.members.get(&self.key.public().to_string()).map(|m| m.body.ts);
         rows.into_iter()
             .filter(|(_, (_, _, confirmed))| *confirmed)
             .map(|(e, (person, entry, _))| {
-                let current = team.members.get(&e.to_string()).is_some_and(|m| m.body.active && m.body.ts == entry);
+                let since_mine = mine.is_none_or(|t| match then.get(&e.to_string()).copied().unwrap_or(0) {
+                    // a mark from before this was recorded: its time is all there is
+                    0 => times.get(&e.to_string()).is_none_or(|at| *at >= t),
+                    was => was == t,
+                });
+                let current =
+                    since_mine && team.members.get(&e.to_string()).is_some_and(|m| m.body.active && m.body.ts == entry);
                 (e, verify::Record { person, current })
             })
             .collect()
@@ -71,14 +89,14 @@ impl Daemon {
 
     /// Puts up a window asking the person at this computer to confirm that the code for `digest` matched. Only their
     /// answer there, with the code the terminal shows, records `person`'s machines as verified.
-    pub(super) fn verify_start(self: &Arc<Self>, person: &str, digest: &str) -> Result<ConfirmStarted> {
+    pub(super) fn verify_start(self: &Arc<Self>, person: &str, digest: &str, page: bool) -> Result<ConfirmStarted> {
         let team = self.verifiable(person)?;
         let (now, mine, theirs) = self.code(&team, person)?;
         if HEXLOWER.encode(&now) != digest {
             bail!("the machines changed since the code was shown: run `{CLI} verify {person}` again");
         }
         let words: Vec<String> = verify::words(&now).chunks(4).map(|g| g.join(" ")).collect();
-        let text = ConfirmText {
+        let mut text = ConfirmText {
             action: format!("Mark {person}'s machine keys as verified"),
             command: format!("{CLI} verify {person}"),
             body: format!(
@@ -87,10 +105,14 @@ impl Daemon {
                  machines: {}\nYour machines: {}",
                 self.machine,
                 words.join("  "),
-                shown(&team, &theirs).join(", "),
-                shown(&team, &mine).join(", ")
+                grouped(&shown(&team, &theirs)),
+                grouped(&shown(&team, &mine))
             ),
         };
+        // Asked for on the page, the window names the code the page shows, not a terminal's.
+        if page {
+            text.command = super::confirm::ON_THE_PAGE.into();
+        }
         let (person, digest) = (person.to_string(), digest.to_string());
         // Checked again once the person answers: the team may have changed while the window was up.
         self.begin_confirm(text, Box::new(move |d| d.verified_in_person(&person, &digest)))
@@ -109,7 +131,9 @@ impl Daemon {
         // Each machine with the member entry it has now: if it leaves the team and comes back, it has another.
         let machines: Vec<(EndpointId, i64)> =
             theirs.iter().map(|e| (*e, team.members.get(&e.to_string()).map_or(0, |m| m.body.ts))).collect();
-        self.inner.lock().unwrap().store.put_key_checks(&key, person, &machines, digest, util::now_ms())?;
+        // This machine's own entry now: the comparison holds while it is the same (see `key_checks`).
+        let mine = team.members.get(&self.key.public().to_string()).map_or(0, |m| m.body.ts);
+        self.inner.lock().unwrap().store.put_key_checks(&key, person, &machines, digest, util::now_ms(), mine)?;
         let n = theirs.len();
         Ok(format!(
             "Verified {person}'s {n} machine{} on this machine. Your other machines verify on their own; {person} runs \
@@ -166,6 +190,20 @@ pub(super) fn shown(team: &TeamState, endpoints: &[EndpointId]) -> Vec<String> {
         .iter()
         .map(|e| format!("{} ({})", team.member(e).map_or("?", |m| m.machine.as_str()), e.fmt_short()))
         .collect()
+}
+
+/// The machines as the page shows them beside the words, `xps (1A2B3 C4D5E)`, so the window and the page read alike.
+fn grouped(shown: &[String]) -> String {
+    let one = |s: &String| match s.rsplit_once(" (") {
+        Some((name, key)) => {
+            let key = key.trim_end_matches(')').to_uppercase();
+            let parts: Vec<String> =
+                key.as_bytes().chunks(5).map(|c| String::from_utf8_lossy(c).into_owned()).collect();
+            format!("{name} ({})", parts.join(" "))
+        }
+        None => s.clone(),
+    };
+    shown.iter().map(one).collect::<Vec<_>>().join(", ")
 }
 
 #[cfg(test)]
@@ -250,8 +288,8 @@ mod tests {
     }
 
     /// The person at the screen, typing what `typed` holds when the window shows.
-    fn at_the_screen(d: &Daemon) -> Arc<std::sync::Mutex<String>> {
-        let typed = Arc::new(std::sync::Mutex::new(String::new()));
+    fn at_the_screen(d: &Daemon) -> Arc<crate::locks::Mutex<String>> {
+        let typed = Arc::new(crate::locks::Mutex::new(String::new()));
         let t = typed.clone();
         *d.fake_dialog.lock().unwrap() = Some(Arc::new(move |_: &ConfirmText| {
             super::super::confirm::DialogOutput::Answered { confirm: true, typed: t.lock().unwrap().clone() }
@@ -287,10 +325,10 @@ mod tests {
         let (d, _, _) = alex_and_bob();
         let d = Arc::new(d);
         let typed = at_the_screen(&d);
-        let started = d.verify_start("bob", &digest_of(&d, "bob")).unwrap();
+        let started = d.verify_start("bob", &digest_of(&d, "bob"), false).unwrap();
         assert_eq!(d.key_check("bob"), KeyCheck::Unverified);
         // A digest that is not the current code is refused before any window.
-        assert!(d.verify_start("bob", &"0".repeat(64)).unwrap_err().to_string().contains("changed since"));
+        assert!(d.verify_start("bob", &"0".repeat(64), false).unwrap_err().to_string().contains("changed since"));
         *typed.lock().unwrap() = started.code.clone();
         let status = d.confirm_wait(&started.ticket, 10).await.unwrap();
         assert_eq!(status.state, crate::proto::ConfirmState::Confirmed, "{status:?}");
@@ -307,7 +345,7 @@ mod tests {
         let (d, alex, _) = alex_and_bob();
         let d = Arc::new(d);
         let typed = at_the_screen(&d);
-        let started = d.verify_start("bob", &digest_of(&d, "bob")).unwrap();
+        let started = d.verify_start("bob", &digest_of(&d, "bob"), false).unwrap();
         *typed.lock().unwrap() = started.code.clone();
         // bob gets another machine while the window is up.
         let tablet = SecretKey::generate();

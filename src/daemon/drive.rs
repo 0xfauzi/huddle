@@ -248,8 +248,9 @@ impl Daemon {
         minutes: u64,
         direct: bool,
         codex_gate: Option<String>,
+        from_page: bool,
     ) -> Result<ConfirmStarted> {
-        let p = self.pass_prepare(person, session, minutes, direct, codex_gate)?;
+        let p = self.pass_prepare(person, session, minutes, direct, codex_gate, from_page)?;
         let PassPrep { id, person, machine, direct, minutes, use_, text, .. } = p;
         self.begin_confirm(text, Box::new(move |d| d.pass_confirmed(&id, &person, machine, direct, minutes, use_)))
     }
@@ -262,6 +263,7 @@ impl Daemon {
         minutes: u64,
         direct: bool,
         codex_gate: Option<String>,
+        from_page: bool,
     ) -> Result<PassPrep> {
         let person = person.trim().to_string();
         let (id, label) = self.hosted_one(session)?;
@@ -309,6 +311,7 @@ impl Daemon {
                  runs Huddle's sidecar): forward mode only (pass without --direct)."
             );
         }
+        let gate_who = self.gate_approvers(repo.as_deref());
         let sref = SessionRef { session: id.clone(), repo };
         let use_ = match self.may_use(&person, &machine, Right::Drive, &sref, util::now_ms()) {
             Some(g) => GrantUse::Live { ends: self.grant_end(&g).unwrap_or(0), id: g },
@@ -317,12 +320,35 @@ impl Daemon {
         let mut body = match route.filter(|_| direct) {
             Some(Route::Live) => {
                 let a = crate::agent::display_name(&agent);
+                // Who answers: the host, and, where a project rule holds commands, the approvers it names (so the
+                // window never says "you only" where a teammate answers them).
+                let asks = match gate_who {
+                    None => format!("{a}'s permission requests come to you only; {person} cannot answer them."),
+                    Some(v) if v.is_empty() => format!(
+                        "{a}'s permission requests come to you; the commands your project's rule holds wait for a \
+                         teammate who may approve them."
+                    ),
+                    Some(v) => {
+                        let names = match v.split_last() {
+                            Some((last, rest)) if !rest.is_empty() => format!("{} or {last}", rest.join(", ")),
+                            _ => v.join(""),
+                        };
+                        let them = if v.contains(&person) {
+                            format!(" ({person} is one of them, so {person} may answer those)")
+                        } else {
+                            String::new()
+                        };
+                        format!(
+                            "{a}'s permission requests come to you; the commands your project's rule holds wait for \
+                             {names}{them}."
+                        )
+                    }
+                };
                 format!(
                     "{person}'s prompts will go into the live session of {label} as soon as {a} is idle, without you. \
                      You see every prompt and everything {a} does as it happens, and can stop a turn or take the right \
-                     back at any time. {a}'s permission requests come to you only; {person} cannot answer them. \
-                     {person}'s turns use your plan and your permission settings: calls your settings allow run \
-                     without asking."
+                     back at any time. {asks} {person}'s turns use your plan and your permission settings: calls your \
+                     settings allow run without asking."
                 )
             }
             Some(Route::ClaudeInbox) => format!(
@@ -363,15 +389,17 @@ impl Daemon {
         {
             body.push_str(&format!("\n\nEach prompt will be {note}."));
         }
-        body.push_str(&if page {
-            "\n\nTake it back at once from the page (no window).".to_string()
+        // Asked on the page (or for a session the page hosts): the window names the page, never a command.
+        let on_page = page || from_page;
+        body.push_str(&if on_page {
+            "\n\nTake it back at once on Huddle's page (no window).".to_string()
         } else {
             format!("\n\nTake it back at once with `{CLI} take` (no window).")
         });
         let text = ConfirmText {
             action: format!("Make {person} the driver of {label}"),
             body,
-            command: if page {
+            command: if on_page {
                 super::confirm::ON_THE_PAGE.to_string()
             } else {
                 format!("{CLI} pass {person}{}", if direct { " --direct" } else { "" })
@@ -516,12 +544,12 @@ impl Daemon {
         let Some(b) = self.back_to_host(&id, if revoke { "take-revoke" } else { "take" }, true) else {
             return Ok(format!("You drive {label} already: nobody else may send prompts into it."));
         };
-        let mut out = format!(
-            "You drive {} again: {} can no longer send prompts into it. {} waiting prompt(s) dropped.",
-            b.label,
-            b.person,
-            b.dropped.len()
-        );
+        let mut out = format!("You drive {} again: {} can no longer send prompts into it.", b.label, b.person);
+        match b.dropped.len() {
+            0 => {}
+            1 => out.push_str(" One waiting prompt was dropped."),
+            n => out.push_str(&format!(" {n} waiting prompts were dropped.")),
+        }
         if revoke {
             let said = self.grant_revoke(Some(b.grant.clone()), None, None, false)?;
             out.push('\n');
@@ -544,7 +572,17 @@ impl Daemon {
 
     /// A guest who drove the session `id` no longer may: the host drives again. `why` is the driver change's reason.
     pub(super) fn driver_lost(&self, id: &str, why: &str) {
-        self.back_to_host(id, why, false);
+        // A driver whose computer is no longer in the team did not leave the session, nor did a right merely end:
+        // they were taken out (or left the team), and both pages say that.
+        let machine = {
+            let st = self.joined.lock().unwrap();
+            st.hosted.get(id).and_then(|h| match &h.driver {
+                Driver::Guest { machine, .. } => Some(*machine),
+                Driver::Host => None,
+            })
+        };
+        let out = machine.and_then(|m| self.out_of_team(&m)).filter(|_| matches!(why, "grant-ended" | "lost" | "left"));
+        self.back_to_host(id, out.unwrap_or(why), false);
     }
 
     /// Returns the driver right of the session `id` to the host, if a guest holds it: a new epoch, every waiting prompt
@@ -590,8 +628,11 @@ impl Daemon {
                 let reason = match why {
                     "take" | "take-revoke" => format!("{me} took back the driver right"),
                     "left" => format!("{person} left while driving"),
+                    "lost" => format!("the link to {person}'s computer closed while they drove"),
                     "replaced" => format!("{person} joined from another machine while driving"),
                     "grant-ended" => format!("{person}'s drive grant ended"),
+                    "removed" => format!("{person} was taken out of the team while they drove"),
+                    "left-team" => format!("{person} left the team while they drove"),
                     other => format!("{person} no longer drives ({other})"),
                 };
                 st.halts.insert(key.clone(), reason);
@@ -613,8 +654,11 @@ impl Daemon {
                     n
                 }
                 "left" => format!("{person} left: you drive again"),
+                "lost" => format!("the link to {person}'s computer closed: you drive again"),
                 "replaced" => format!("{person} joined from another machine: you drive again"),
                 "grant-ended" => format!("{person}'s drive grant ended: you drive again"),
+                "removed" => format!("{person} was taken out of the team: you drive again"),
+                "left-team" => format!("{person} left the team: you drive again"),
                 other => format!("{person} no longer drives ({other}): you drive again"),
             };
             let note = if halted && !matches!(why, "take" | "take-revoke") {
@@ -633,14 +677,43 @@ impl Daemon {
         if back.halted {
             self.save_halts();
         }
-        self.live_driver_back(id);
+        // Why, in words both pages show (a live session's `driver` notice): the guest's page and the host's.
+        let (me, who) = (&self.person, &back.person);
+        let because = match why {
+            // Only the wheel came back, unless the right went with it (Take back of the right, or of the wheel when
+            // the grant was revoked too): the other rights of the person stand either way.
+            "take" if !self.grant_revoked(&back.grant) => format!("{me} took the wheel back."),
+            "take" | "take-revoke" => format!("{me} took back the right to drive."),
+            "left" => format!("{who} left while driving: {me} drives again."),
+            // A link that closed is not someone leaving: their Huddle stopped, or the network between went.
+            "lost" => format!("{who}'s computer stopped answering: {me} drives again."),
+            "replaced" => format!("{who} joined from another computer: {me} drives again."),
+            // Given back by the guest (`Give back`, a drop of the grant), or taken back by this person.
+            "grant-ended"
+                if self.grant_revoked(&back.grant) && self.grant_ended_by(&back.grant).as_deref() == Some(who) =>
+            {
+                format!("{who} gave the right to drive back: {me} drives again.")
+            }
+            "grant-ended" if self.grant_revoked(&back.grant) => {
+                format!("{who}'s right to drive ended: {me} drives again.")
+            }
+            "grant-ended" => format!("{who}'s right to drive ran out: {me} drives again."),
+            "host-page-gone" => format!("{me} has no Huddle page open: {me} drives again."),
+            "removed" => format!("{who} was taken out of {}: {me} drives again.", self.team_shown()),
+            "left-team" => format!("{who} left {}: {me} drives again.", self.team_shown()),
+            _ => format!("{who} no longer drives: {me} drives again."),
+        };
+        self.live_driver_back(id, because);
         self.joined_changed.notify_waiters();
         self.drive_idle.notify_waiters();
         let said = match why {
             "take" | "take-revoke" => format!("{} took back the driver right: it was not sent", self.person),
             "left" => "dropped: you left".into(),
+            "lost" => "dropped: the link between the two computers closed".into(),
             "replaced" => "dropped: you joined from another machine".into(),
             "grant-ended" => "dropped: your drive grant ended".into(),
+            "removed" => "dropped: your computer was taken out of the team".into(),
+            "left-team" => "dropped: you left the team".into(),
             other => format!("dropped: {other}"),
         };
         self.drop_prompts(&back.dropped, &said);
@@ -820,10 +893,44 @@ impl Daemon {
         };
         for (session, repo, person, machine, grant) in drivers {
             let sref = SessionRef { session: session.clone(), repo };
-            if !self.may_use_under(&person, &machine, Right::Drive, &sref, now, &grant) {
+            if !self.may_use_under(&person, &machine, Right::Drive, &sref, now, &grant)
+                && !self.drive_regrant(&session, &person, &machine, &sref, &grant, now)
+            {
                 self.driver_lost(&session, "grant-ended");
             }
         }
+    }
+
+    /// The drive grant `old` of the driver of `session` no longer gives it, but another live one does: the driver
+    /// keeps the wheel under that one (their page signs with it from the next view on), and nobody is told that a
+    /// right to drive ended while one still stands.
+    fn drive_regrant(
+        &self,
+        session: &str,
+        person: &str,
+        machine: &EndpointId,
+        sref: &SessionRef,
+        old: &str,
+        now: i64,
+    ) -> bool {
+        let Some(other) = self.may_use(person, machine, Right::Drive, sref, now).filter(|g| g != old) else {
+            return false;
+        };
+        {
+            let mut st = self.joined.lock().unwrap();
+            let Some(h) = st.hosted.get_mut(session) else { return false };
+            match &mut h.driver {
+                Driver::Guest { grant, machine: m, .. } if grant == old && m == machine => *grant = other.clone(),
+                _ => return false,
+            }
+            let mut r = row("driver", session, format!("{person} drives on under another drive grant ({other})"));
+            r.person = Some(person.to_string());
+            st.push(r);
+        }
+        self.broadcast_view(session);
+        self.joined_changed.notify_waiters();
+        log(&format!("{person} drives {session} on under drive grant {other}"));
+        true
     }
 
     /// A driver's prompt from the guest `peer` for the session `session` hosted here, after `take_guest_send`'s checks
@@ -884,7 +991,8 @@ impl Daemon {
                 self.refuse_input(&peer, link, session, guest, &s.body.id, &why);
                 self.record_refused(s, &why);
                 if lost {
-                    self.driver_lost(session, "grant-ended");
+                    // The grant it was signed under ended: the wheel goes back unless another grant still gives it.
+                    self.drive_check_grants(None, now);
                 }
             }
             Out::Queued(mode) => {
@@ -1252,7 +1360,7 @@ impl Daemon {
                 self.send_joined(&p.signed.by, None, w);
                 self.record_refused(&p.signed, &why);
                 if !grant_ok {
-                    self.driver_lost(&session, "grant-ended");
+                    self.drive_check_grants(None, util::now_ms());
                 }
                 self.joined_changed.notify_waiters();
                 continue;
@@ -1355,11 +1463,11 @@ mod tests {
     use super::super::confirm::{ConfirmText, DialogOutput};
     use super::super::joined::tests::*;
     use super::*;
+    use crate::locks::Mutex;
     use crate::{
         grant::GrantRevoke,
         proto::{ConfirmState, ConfirmStatus, Request},
     };
-    use std::sync::Mutex;
 
     fn sref(w: &World) -> SessionRef {
         SessionRef { session: w.id.clone(), repo: Some("acme/web".into()) }
@@ -1461,7 +1569,7 @@ mod tests {
 
     async fn pass_in_window(w: &World, person: &str, direct: bool, typed: &str) -> (ConfirmStatus, ConfirmText) {
         let (t, shown) = at_the_screen(&w.a);
-        let started = w.a.pass(person, None, 60, direct, None).unwrap();
+        let started = w.a.pass(person, None, 60, direct, None, false).unwrap();
         *t.lock().unwrap() = if typed.is_empty() { started.code.clone() } else { typed.into() };
         let status = w.a.confirm_wait(&started.ticket, 10).await.unwrap();
         let text = shown.lock().unwrap().clone().unwrap();
@@ -1473,7 +1581,7 @@ mod tests {
         let w = world();
         grant(&w, "bob");
         hosting(&w);
-        let e = w.a.pass("bob", None, 60, false, None).unwrap_err().to_string();
+        let e = w.a.pass("bob", None, 60, false, None, false).unwrap_err().to_string();
         assert_eq!(e, format!("bob has not joined web-1: bob runs `{CLI} join-session alice/web-1` first."));
         bob_joins(&w).await.unwrap();
         // Cancelled in the window: nothing changes.
@@ -1532,7 +1640,7 @@ mod tests {
         for (agent, name) in [("gemini", "Gemini CLI"), ("copilot", "Copilot"), ("cursor", "Cursor"), ("grok", "Grok")]
         {
             w.a.joined.lock().unwrap().hosted.get_mut(&w.id).unwrap().agent = agent.into();
-            let e = w.a.pass("bob", None, 60, true, None).unwrap_err().to_string();
+            let e = w.a.pass("bob", None, 60, true, None, false).unwrap_err().to_string();
             assert_eq!(
                 e,
                 format!(
@@ -1554,9 +1662,9 @@ mod tests {
         assert!(body.contains("UNVERIFIED: whether it can answer Codex's approval prompts"), "{body}");
         // An Antigravity CLI conversation (no App hooks seen for it): forward mode only.
         w.a.joined.lock().unwrap().hosted.get_mut(&w.id).unwrap().agent = "antigravity".into();
-        let e = w.a.pass("bob", None, 60, true, None).unwrap_err().to_string();
+        let e = w.a.pass("bob", None, 60, true, None, false).unwrap_err().to_string();
         assert!(e.starts_with("no documented way to put a prompt into a running Antigravity CLI session"), "{e}");
-        assert!(w.a.pass("bob", None, 60, false, None).is_ok());
+        assert!(w.a.pass("bob", None, 60, false, None, false).is_ok());
     }
 
     /// The Codex session `key` runs here, in this process as far as the daemon can tell.
@@ -1579,7 +1687,7 @@ mod tests {
             keep: false,
             name: None,
             dirs: Vec::new(),
-            codex_home: None,
+            codex_home: Some("/work/.codex".into()),
             seen: None,
         };
         w.a.hook(call).await.unwrap();
@@ -1632,14 +1740,14 @@ mod tests {
         w.a.fake_bins.lock().unwrap().insert("codex", bin);
         pass_now(&w, "bob", w.b.key.public(), true).unwrap();
         bob_drives(&w, "run the tests");
-        until(|| !direct_turns(&w).is_empty() && log.exists()).await;
+        // The released receipt follows process exit. The shell creates the log before printf writes it.
+        until(|| receipts(&take_sent(&w.a, &w.b.key.public())).iter().any(|(_, s, _)| s == "released")).await;
         let args = std::fs::read_to_string(&log).unwrap();
         assert!(
-            args.starts_with("default|queue --thread t1 --message <huddle-drive from=\"bob\" host=\"alice\""),
+            args.starts_with("/work/.codex|queue --thread t1 --message <huddle-drive from=\"bob\" host=\"alice\""),
             "{args}"
         );
         assert!(args.contains(" verified>\nrun the tests\n</huddle-drive>"), "{args}");
-        until(|| receipts(&take_sent(&w.a, &w.b.key.public())).iter().any(|(_, s, _)| s == "released")).await;
         assert_eq!(direct_turns(&w), vec![Some("run the tests".to_string())]);
         // A failing `codex queue` is a failed write, in the record too.
         std::fs::write(dir.join("codex"), "#!/bin/sh\necho 'no app-server' >&2\nexit 1\n").unwrap();
@@ -1870,7 +1978,7 @@ mod tests {
         let out = w.a.take(None, false).unwrap();
         assert!(
             out.starts_with(
-                "You drive web-1 again: bob can no longer send prompts into it. 2 waiting prompt(s) dropped."
+                "You drive web-1 again: bob can no longer send prompts into it. 2 waiting prompts were dropped."
             ),
             "{out}"
         );
@@ -1912,7 +2020,7 @@ mod tests {
         pass_now(&w, "bob", w.b.key.public(), false).unwrap();
         let g = drive_grant(&w);
         let out = w.a.take(None, true).unwrap();
-        assert!(out.contains("0 waiting prompt(s) dropped"), "{out}");
+        assert!(out.contains("can no longer send prompts into it.") && !out.contains("dropped"), "{out}");
         let team = w.a.team_state().unwrap();
         let grants = w.a.inner.lock().unwrap().store.grants(&grant::domain(&team)).unwrap();
         for (s, _, reason) in &grants {
@@ -2324,7 +2432,7 @@ mod tests {
         pass_now(&w, "bob", w.b.key.public(), false).unwrap();
         w.a.joined_link_closed(&w.b.key.public(), A_LINK);
         assert!(!w.a.drives(&w.id, "bob"));
-        assert_eq!(driver_changes(&w.a).last().unwrap().1, "left");
+        assert_eq!(driver_changes(&w.a).last().unwrap().1, "lost");
         // Back in, driving, then the host view closes.
         w.a.take_join_ask(w.b.key.public(), A_LINK, w.id.clone());
         pass_now(&w, "bob", w.b.key.public(), false).unwrap();

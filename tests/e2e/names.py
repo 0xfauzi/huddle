@@ -316,7 +316,8 @@ try:
     check("…which gets it when it's back, as itself", "from the desk" in back and out == "lars/proj-claude", (out, back))
     check("…from the desk's terminal, by name", 'send_message to "lars/terminal@desk"' in back, back)
     out = cli("one", "send", "lars/terminal@desk", "--from", "proj-claude", "got it, desk")
-    check("a reply to it goes to that computer", "→ lars/terminal" in out and "refused" not in out, out)
+    # (a person's mailbox goes by the person in the receipt: "→ lars: queued: no answer from desk yet")
+    check("a reply to it goes to that computer", "→ lars:" in out and "refused" not in out, out)
     out = until(lambda: cli("two", "listen", "--as", "terminal", "--wait", "5"), lambda o: "got it, desk" in o, secs=30)
     check("…and its terminal reads it", "got it, desk" in out, out)
     out = cli("one", "listen", "--as", "terminal", "--wait", "0")
@@ -335,7 +336,12 @@ try:
     until(lambda: cli("one", "team"), lambda o: not re.search(r"olga\s+oldbox\s+(direct|relay)", o))
     out = cli("three", "join", words_for_me("one"), "--as", "lars", "--no-setup")
     check("a third computer joins while the older one is off", "Joined team names as lars on pad." in out, out)
-    until(lambda: cli("three", "who"), lambda o: "terminal-2" in o)
+    # Both of lars's others must have been heard from first: until then either name still looks free (and the terminal
+    # goes to the next one the next time it's used). (`who` here lists this computer's own `terminal` too: what counts
+    # is the laptop's, under its own heading.)
+    out = until(lambda: cli("three", "who"), lambda o: "terminal-2" in o and re.search(
+        r"^● lars · laptop · (?!not seen)[^\n]*\n(  [^\n]*\n)*?  terminal ", o, re.M) is not None)
+    check("the third computer hears from both of lars's others", "terminal-2" in out and "lars · laptop · not seen" not in out, out)
     out = cli("three", "listen", "--as", "terminal", "--wait", "0")
     check("…and its terminal takes the next free name", "You are lars/terminal-3." in out, out)
 finally:

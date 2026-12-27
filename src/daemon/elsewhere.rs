@@ -68,9 +68,15 @@ pub(super) fn refusal(machine: &str, why: &str, raise: Raise<'_>) -> String {
             crate::CLI
         ),
         Raise::Confirm { command } => format!(
-            "Run `{command}` on a computer of yours that has a screen and is in this team (join it there with your \
-             team link). What counts only on this computer (verifying keys here, going live with a session that runs \
-             here) cannot be confirmed here: anything that could confirm it here, an agent here could too."
+            "{} on a computer of yours that has a screen and is in this team (join it there with your team link). \
+             What counts only on this computer (verifying keys here, going live with a session that runs here) cannot \
+             be confirmed here: anything that could confirm it here, an agent here could too.",
+            // Asked for on the page: the same press on that computer's page, not a command.
+            if command == super::confirm::ON_THE_PAGE {
+                "Do it on Huddle's page".to_string()
+            } else {
+                format!("Run `{command}`")
+            }
         ),
         Raise::Approval { request } => format!(
             "Allow it with your passkey on your Huddle page here (`{} page`), where it waits beside the session, or \
@@ -108,7 +114,7 @@ mod tests {
         assert_eq!(way(Err(why.clone())), Way::None(why.clone()));
         assert!(no_screen(&why));
         assert!(no_screen("the daemon has neither WAYLAND_DISPLAY nor DISPLAY set. If it runs"));
-        assert!(!no_screen("no window program: install zenity"));
+        assert!(!no_screen("Huddle's window needs the program zenity, which is not on this computer"));
         let r = refusal("ws", &why, Raise::Confirm { command: "huddle live api" });
         assert!(r.starts_with("Nothing was recorded on ws: there is no screen here"), "{r}");
         assert!(r.contains("Run `huddle live api` on a computer of yours that has a screen"), "{r}");

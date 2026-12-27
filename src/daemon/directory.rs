@@ -81,15 +81,20 @@ impl Shared {
             .collect();
         // Where each offline name works, so a teammate's agent can still be held to its own project.
         let places = known.iter().filter_map(|n| Some((n.clone(), self.offline.get(n)?.0.clone()?))).collect();
+        // Only the mailboxes among the names it is told of anyway.
+        let told = |n: &String| known.contains(n) || sessions.iter().any(|s| &s.name == n && s.agent == "cli");
+        let boxes = self.full.boxes.iter().filter(|n| told(n)).cloned().collect();
         // Addresses are added by the network, the same for every teammate (`Net::with_addrs`).
         Presence {
             sessions,
             known,
             kept: Vec::new(),
+            boxes,
             features: self.full.features.clone(),
             places,
             addrs: Default::default(),
             inbound,
+            relay_here: None,
         }
     }
 }
@@ -107,6 +112,9 @@ struct Cand {
     /// For the default name a session here went by before its title named it, the name it goes by now: it reaches that
     /// session by name only.
     former: Option<String>,
+    /// When its machine was last heard from (a teammate's): of a person's computers, the one seen last takes what is
+    /// written to the person.
+    seen: i64,
 }
 
 enum Place {
@@ -133,8 +141,21 @@ impl Daemon {
 
         // With Claude Code on Huddle, every open Claude session is on it: sessions started before Huddle was set
         // up have no Huddle tools, but take messages through their own socket and reply with the CLI.
+        // And a session Huddle itself runs live here is on it whatever the rest: its row carries the activity and
+        // `hosted` that teammates' pages offer Join by.
         if claude::wired() {
             self.claude_scanned(&claude, &gits, util::now_ms());
+        } else {
+            let ours: Vec<ClaudeSession> = claude
+                .iter()
+                .filter(|c| {
+                    c.session_id.as_ref().is_some_and(|id| self.live_run_key(&format!("{}:{id}", agent::CLAUDE_CODE)))
+                })
+                .cloned()
+                .collect();
+            if !ours.is_empty() {
+                self.claude_scanned(&ours, &gits, util::now_ms());
+            }
         }
         // A Claude Code session someone renamed goes by that name here too, and a title never renames it.
         let renames: Vec<(String, String)> = {
@@ -200,6 +221,8 @@ impl Daemon {
         self.name_after_titles(&titles);
 
         let hosting = self.hosting_ids();
+        let runs = self.live_run_ids();
+        let mut waits = self.approval_waits();
         let mut g = self.inner.lock().unwrap();
         self.prune(&mut g);
         for l in g.live.values_mut() {
@@ -228,6 +251,8 @@ impl Daemon {
             row.tier = l.reg.tier;
             if let Ok(Some((id, label))) = g.store.activity_ref(&l.reg.key) {
                 row.hosted = hosting.contains(&id);
+                row.turns_only = runs.contains(&id);
+                row.waits = waits.remove(&id);
                 row.activity = Some(id);
                 row.label = Some(label).filter(|l| !l.is_empty());
             }
@@ -348,6 +373,8 @@ impl Daemon {
             activity: None,
             label: None,
             hosted: false,
+            turns_only: false,
+            waits: None,
         }
     }
 
@@ -358,7 +385,7 @@ impl Daemon {
     }
 
     /// Sessions this machine remembers (gone for now), but none from a folder that is off.
-    fn remembered(&self, g: &super::Inner) -> Vec<Remembered> {
+    pub(super) fn remembered(&self, g: &super::Inner) -> Vec<Remembered> {
         let live: HashSet<&str> =
             g.live.values().flat_map(|l| std::iter::once(l.name.as_str()).chain(l.former.as_deref())).collect();
         let mut known = g.store.sessions().unwrap_or_default();
@@ -427,6 +454,14 @@ impl Daemon {
                     .flat_map(|r| std::iter::once(r.name.clone()).chain(offline_formers.get(&r.name).cloned())),
             )
             .collect();
+        let boxes: Vec<String> = g
+            .live
+            .values()
+            .filter(|l| l.mailbox)
+            .map(|l| l.name.clone())
+            .chain(known.iter().filter(|r| r.mailbox).map(|r| r.name.clone()))
+            .take(PRESENCE_NAMES)
+            .collect();
         let known: Vec<String> = known
             .into_iter()
             .flat_map(|r| {
@@ -461,10 +496,12 @@ impl Daemon {
             sessions,
             known: formers.into_iter().chain(known).take(PRESENCE_NAMES).collect(),
             kept: kept.into_iter().take(PRESENCE_NAMES).collect(),
+            boxes,
             features,
             places: Default::default(),
             addrs: Default::default(),
             inbound: None,
+            relay_here: None,
         }
     }
 
@@ -587,6 +624,7 @@ impl Daemon {
                     cli: l.reg.agent == "cli",
                     place: Place::Local(Some(l.reg.key.clone())),
                     former: former.cloned(),
+                    seen: i64::MAX,
                 });
             }
         }
@@ -604,6 +642,7 @@ impl Daemon {
                     cli: r.agent == "cli",
                     place: Place::Local(None),
                     former: is_former,
+                    seen: i64::MAX,
                 });
             }
         }
@@ -621,6 +660,7 @@ impl Daemon {
                     cli: s.agent == "cli",
                     place: Place::Remote(*id, rem.online),
                     former: None,
+                    seen: rem.last_seen,
                 });
             }
             for n in rem.presence.known.iter().filter(|n| !names.contains(n.as_str())) {
@@ -634,8 +674,29 @@ impl Daemon {
                     cli: n == "terminal",
                     place: Place::Remote(*id, rem.online),
                     former: None,
+                    seen: rem.last_seen,
                 });
             }
+        }
+        // Everyone in the team can be written to as a person, whether or not any agent of theirs runs and whether or not
+        // their computer was ever heard from: each computer of theirs has the person's own mailbox (`terminal`).
+        let me = self.key.public();
+        for m in team.active().filter(|m| m.endpoint != me) {
+            if out.iter().any(|c| c.name == "terminal" && matches!(c.place, Place::Remote(id, _) if id == m.endpoint)) {
+                continue;
+            }
+            let rem = remotes.get(&m.endpoint);
+            out.push(Cand {
+                person: m.person.clone(),
+                name: "terminal".into(),
+                machine: m.machine.clone(),
+                live: false,
+                repo: None,
+                cli: true,
+                place: Place::Remote(m.endpoint, rem.is_some_and(|r| r.online)),
+                former: None,
+                seen: rem.map_or(0, |r| r.last_seen),
+            });
         }
         out
     }
@@ -653,6 +714,10 @@ impl Daemon {
             Some((s, m)) if !s.is_empty() && !m.is_empty() => (s, Some(m)),
             _ => (to, None),
         };
+        // A teammate's own mailbox at one of their computers is the person, wherever they are now: it goes to the one
+        // that is online (`pick`), which passes it to their others. (Your own `terminal@<machine>` stays that computer's.)
+        let at = at
+            .filter(|_| spec.split_once('/').is_none_or(|(person, name)| name != "terminal" || person == self.person));
         // An agent reaches a teammate's session only where a project both machines are in lists its own repository
         // and that session's; a person at a terminal reaches whatever their machine is shown.
         let agent = exclude.and_then(|k| g.live.get(k)).filter(|l| l.reg.agent != "cli");
@@ -710,25 +775,29 @@ impl Daemon {
             if name == "*" {
                 live_matching(&|c| c.person == person)
             } else {
-                self.pick(
-                    cands.iter().copied().filter(|c| c.person == person && c.name == name).collect(),
-                    spec,
-                    &target,
-                )?
+                let found = cands.iter().copied().filter(|c| c.person == person && c.name == name).collect::<Vec<_>>();
+                // A person answering a teammate's agent that wrote to them, at the machine it wrote from: sent there even
+                // where no project shows that session here; that machine takes it only as an answer to that session.
+                let machine = all.iter().find(|c| {
+                    agent.is_none() && found.is_empty() && c.person == person && at.is_some_and(|m| c.machine == m)
+                });
+                match machine.map(|c| &c.place) {
+                    Some(Place::Remote(id, online)) if person != self.person => vec![Target::Remote {
+                        address: spec.to_string(),
+                        machine: *id,
+                        machine_name: at.unwrap_or_default().to_string(),
+                        online: *online,
+                    }],
+                    _ => self.pick(found, spec, &target)?,
+                }
             }
         } else if people.iter().any(|p| p == spec) && !cands.iter().any(|c| c.name == spec) {
-            // Messages go to agents, never to a person.
-            let mut theirs: Vec<String> = cands
-                .iter()
-                .filter(|c| c.person == spec && c.live)
-                .map(|c| format!("{}/{}", c.person, c.name))
-                .collect();
-            theirs.sort();
-            theirs.dedup();
-            if theirs.is_empty() {
-                bail!("messages go to agent sessions, and {spec} has none on Huddle right now");
-            }
-            bail!("messages go to agent sessions; {spec}'s are: {}", theirs.join(", "));
+            // A person's name is the person: their own mailbox, which shows on their Huddle page and no agent reads.
+            self.pick(
+                cands.iter().copied().filter(|c| c.person == spec && c.name == "terminal").collect(),
+                spec,
+                &target,
+            )?
         } else {
             self.pick(cands.iter().copied().filter(|c| c.name == spec).collect(), spec, &target)?
         };
@@ -743,13 +812,20 @@ impl Daemon {
         let live: Vec<&&Cand> = found.iter().filter(|c| c.live).collect();
         let mut pool: Vec<&&Cand> = if live.is_empty() { found.iter().collect() } else { live };
         // Each machine has its own `<you>/terminal`: unnamed on one that has its own, it is that one (another is
-        // `…@<machine>`). Anywhere else, two are ambiguous, as two sessions of any one name are.
+        // `…@<machine>`). A teammate's person is one person however many computers they have: what is written to them
+        // goes to one of them, online first, else the one seen last, and that computer passes it to their others
+        // (`Daemon::mirror_mine`), so it is had once and seen or answered once.
         let local = |c: &&&Cand| matches!(c.place, Place::Local(_));
-        if pool.len() > 1
-            && pool.iter().all(|c| c.name == "terminal" && c.person == pool[0].person)
-            && pool.iter().any(local)
-        {
+        let person = pool.len() > 1 && pool.iter().all(|c| c.name == "terminal" && c.person == pool[0].person);
+        if person && pool.iter().any(local) {
             pool.retain(local);
+        } else if person {
+            let online = |c: &&&Cand| matches!(c.place, Place::Remote(_, true));
+            if pool.iter().any(online) {
+                pool.retain(online);
+            }
+            pool.sort_by_key(|c| std::cmp::Reverse(c.seen));
+            pool.truncate(1);
         }
         match pool.as_slice() {
             [] => bail!(
@@ -1256,7 +1332,7 @@ mod tests {
     }
 
     #[test]
-    fn on_a_teammates_machine_two_terminals_of_one_person_are_ambiguous_and_one_is_found() {
+    fn on_a_teammates_machine_two_terminals_of_one_person_are_one_person() {
         let cfg = crate::config::Config { person: Some("bob".into()), ..Default::default() };
         let d = super::super::test_daemon(cfg);
         let (laptop, desk) = (iroh::SecretKey::generate(), iroh::SecretKey::generate());
@@ -1277,15 +1353,20 @@ mod tests {
             HashMap::from([(laptop.public(), remote(vec![terminal.clone()])), (desk.public(), remote(vec![]))]);
         let found = d.resolve(&g, &remotes, "alex/terminal", None).unwrap();
         assert!(matches!(&found[..], [Target::Remote { machine_name, .. }] if machine_name == "laptop"));
-        // Both: which one, by machine (a reply to a message from one names it).
-        let remotes =
-            HashMap::from([(laptop.public(), remote(vec![terminal.clone()])), (desk.public(), remote(vec![terminal]))]);
-        let e = d.resolve(&g, &remotes, "alex/terminal", None).err().unwrap().to_string();
-        assert!(
-            e.contains("is ambiguous") && e.contains("alex/terminal@laptop") && e.contains("alex/terminal@desk"),
-            "{e}"
-        );
-        assert_eq!(d.resolve(&g, &remotes, "alex/terminal@desk", None).unwrap().len(), 1);
+        // Both: alex is one person, so it goes to one of them (which passes it to the other).
+        let remotes = HashMap::from([
+            (laptop.public(), remote(vec![terminal.clone()])),
+            (desk.public(), remote(vec![terminal.clone()])),
+        ]);
+        assert_eq!(d.resolve(&g, &remotes, "alex/terminal", None).unwrap().len(), 1);
+        assert_eq!(d.resolve(&g, &remotes, "alex", None).unwrap().len(), 1);
+        // Named at one computer (an answer to what alex wrote there), it is still alex: with that one away, it goes at
+        // once to the one alex is at, never waiting for the one named.
+        let mut away = remote(vec![terminal.clone()]);
+        away.online = false;
+        let remotes = HashMap::from([(laptop.public(), remote(vec![terminal])), (desk.public(), away)]);
+        let found = d.resolve(&g, &remotes, "alex/terminal@desk", None).unwrap();
+        assert!(matches!(&found[..], [Target::Remote { machine_name, .. }] if machine_name == "laptop"));
     }
 
     #[test]

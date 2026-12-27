@@ -320,6 +320,7 @@ impl Daemon {
             sent_at: util::now_ms(),
             approval: None,
             files: Vec::new(),
+            place: None,
         };
         if let Err(e) = g.store.insert(&mut msg, false) {
             return log(&format!("couldn't keep a late answer: {e}"));
@@ -616,6 +617,7 @@ mod tests {
             sent_at: 0,
             approval: None,
             files: Vec::new(),
+            place: None,
         };
         let a = d.approval(&request, true, "deploy?".into(), "may I deploy?".into(), "");
         assert_eq!(a.asker, "bob/terminal");

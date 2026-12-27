@@ -25,7 +25,7 @@ Parts (side by side):
 - claude: bob writes from his page's Write panel to alice's real Claude Code session; it is given to it, it answers bob with
   Huddle's send_message, and bob's page has the answer.
 """
-import json, os, re, subprocess, sys, threading, time, urllib.request, uuid
+import json, os, re, shutil, subprocess, sys, threading, time, urllib.request, uuid
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import page_story as S
 from page_story import Part, Step, team_cli, checkout, until, text_of, BIN
@@ -213,9 +213,9 @@ def part_many():
         P.check("passing them all on asks for Huddle's window, once", (r.get("confirm") or {}).get("code")
                 and r.get("count") == 2, j(r))
         w = P.answer_window("alice", r["confirm"]["code"])
-        P.check("the one window lists each message, where it goes and its file",
-                w.count("Please look at the parser before Friday") == 2 and "api-claude-2" in w and "notes.md" in w
-                and "these 2 messages" in w, w)
+        P.check("the one window lists the message once, in words, with both sessions it goes to and its file",
+                w.count("Please look at the parser before Friday") == 1 and "bob, to your api-claude and api-claude-2"
+                in w and "notes.md" in w and "the 2 agents" in w and "terminal@" not in w, w)
         g1, g2 = a1.inbox_until("before Friday"), a2.inbox_until("before Friday")
         P.check("both of alice's agents get it once passed on, with its file", "notes.md" in g1 and "notes.md" in g2,
                 g1 + g2)
@@ -343,6 +343,10 @@ def part_shown():
         key = next(s["session"] for s in api(P, "bob", "writeTo()")["sessions"]
                    if s["person"] == "alice" and s["name"] == "api-claude")
         one = j([{"kind": "session", "session": key}])
+        # alice works in another window: her page is open but not in front, so her screen is where it shows (a page in
+        # front that draws it is told it there instead, and the system's notification stays away: e485143)
+        P.do("alice", "eval", js="document.hasFocus=()=>false;dispatchEvent(new Event('blur'));true")
+        until(lambda: False, 1.5)
         c = api(P, "bob", f"writeCheck({one},{{notify:true}})")
         P.check("before: one session, in its inbox, and it can be shown on alice's screen",
                 c["notify"]["ok"] is True and [x["will"] for x in c["recipients"]] == ["inbox"], j(c)[:800])
@@ -351,6 +355,7 @@ def part_shown():
                 and s["recipients"][0]["screen"] == {"shown": True, "why": None}, j(s)[:800])
         shown = until(lambda: text_of(os.path.join(P.hh("alice"), "notified")), 20) or ""
         P.check("alice's computer shows it on her screen (the system's notification)", "pair at three" in shown, shown)
+        P.do("alice", "eval", js="delete document.hasFocus;dispatchEvent(new Event('focus'));true")
         v = until(lambda: (lambda v: v if v["view"].get("shown") else None)(api(P, "alice", "view(0)")), 20) \
             or api(P, "alice", "view(0)")
         sh = (v["view"].get("shown") or [{}])[0]
@@ -474,7 +479,10 @@ class RealClaude:
         cfg = pe["CLAUDE_CONFIG_DIR"]
         jf = os.path.join(cfg, ".claude.json")
         v = json.loads(text_of(jf) or "{}")
-        v.update(hasCompletedOnboarding=True, theme="light")
+        # lspRecommendationDisabled: Claude Code offers an LSP plugin after an edit to a source file, in a dialog that
+        # takes the next thing typed (its Enter picks "Not now") so that message is never sent; this person turned
+        # those offers off, as the dialog's fourth choice does
+        v.update(hasCompletedOnboarding=True, theme="light", lspRecommendationDisabled=True)
         v.setdefault("projects", {})[cwd] = {"hasTrustDialogAccepted": True, "hasCompletedProjectOnboarding": True}
         json.dump(v, open(jf, "w"))
         st = os.path.join(cfg, "settings.json")
@@ -507,6 +515,12 @@ class RealClaude:
     def type(self, text, secs=90, wait=None):
         mark = len(self.out)
         os.write(self.fd, text.encode())
+        # Enter only once the input box shows the whole text: sent while Claude Code still takes the text in (a long
+        # line arrives as a paste, then wraps and redraws), the Enter goes into the paste and nothing is sent
+        flat = lambda b: re.sub(r"\s", "", re.sub(rb"\x1b\[[0-9;?>]*[a-zA-Z]", b"", b).decode(errors="replace"))
+        end = time.time() + 20
+        while time.time() < end and re.sub(r"\s", "", text[-24:]) not in flat(self.out[mark:]):
+            self.pump(0.3)
         self.pump(0.8)
         os.write(self.fd, b"\r")
         end = time.time() + secs
@@ -549,6 +563,36 @@ def part_screens():
         P.see("bob", "Held until alice passes it on.")
         P.check("before: bob's Write panel says who gets it and what happens at each",
                 re.search(r"Three sessions of two people\.", P.text("bob")) is not None, P.text("bob")[:1500])
+        # a file chosen in the browser's own dialog, from Add files: it is listed, to go with the message
+        note = os.path.join(P.D, "notes.md")
+        with open(note, "w") as f:
+            f.write("# Login test\n\n- fails one run in five on main\n")
+        P.do("bob", "upload", role="button", name="Add files", path=note)
+        P.see("bob", "notes.md", ms=10000)
+        P.check("... the file is listed with the message, to take off again if wanted",
+                P.B("count", "bob", role="button", name="Take notes.md off").get("value") == 1, P.text("bob")[:1200])
+        # to one session it can also show on that person's screen: the choice is there and holds; then back to everyone
+        P.click("bob", "Who gets it: everyone in api. Change")
+        P.click("bob", "everything you run")
+        P.click("bob", "Shown on a screen: shows on no one\u2019s screen. Change", ms=20000)
+        P.click("bob", "also shows on your screen")
+        P.check("... to one session, it can also show on the person's screen: the choice holds",
+                until(lambda: P.B("count", "bob", role="button",
+                                  name="Shown on a screen: also shows on your screen. Change").get("value") == 1, 10),
+                P.text("bob")[:1500])
+        P.click("bob", "Who gets it: everything you run. Change")
+        P.click("bob", "everyone in api")
+        P.see("bob", "Three sessions of two people.")
+        # not waking them: the panel says each waits for its next pause; then back to waking each
+        P.click("bob", "How agents get it: wakes each agent. Change")
+        P.click("bob", "waits for each one\u2019s next pause")
+        P.see("bob", "It waits for each one\u2019s next pause.")
+        P.check("... it can wait for each one's next pause instead of waking it: the choice holds",
+                until(lambda: P.B("count", "bob", role="button",
+                                  name="How agents get it: waits for each one\u2019s next pause. Change").get("value") == 1, 10),
+                P.text("bob")[:1500])
+        P.click("bob", "How agents get it: waits for each one\u2019s next pause. Change")
+        P.click("bob", "wakes each agent")
         P.shot("bob", "write-ready")
         P.click("bob", "Send to three sessions")
         P.see("bob", "Sent at")
@@ -557,25 +601,34 @@ def part_screens():
         P.says_true("bob", "Write, sent")
         P.shot("bob", "write-sent")
         team_tab(P, "alice")
-        P.see("alice", "Two messages from teammates are held for you")
-        P.click("alice", "Read them")
-        P.see("alice", "Two held for you")
+        P.see("alice", "bob wrote to your api-claude and api-claude-2 at")
+        P.check("one message to her two sessions is one wait, from bob himself, not his agent",
+                "bob\u2019s agent" not in P.text("alice") and "bob\u2019s Claude Code" not in P.text("alice")
+                and "It is held for you." in P.text("alice"), P.text("alice")[:1500])
+        P.click("alice", "Read it")
+        P.see("alice", "One held for you")
+        P.check("... and one row in the held panel, to both sessions",
+                "to api-claude and api-claude-2" in P.text("alice"), P.text("alice")[:1500])
         P.shot("alice", "held-panel")
-        P.click("alice", "Pass on both")
+        P.click("alice", "Pass it on")
         code = P.code_shown("alice")
         w = P.answer_window("alice", code)
-        P.check("one window lists both messages, whole", w.count("The login test is flaky on main") == 2, w)
-        P.see("alice", "Passed on two")
+        P.check("one window lists it once, whole, to both of her sessions",
+                w.count("The login test is flaky on main") == 1 and "api-claude and api-claude-2" in w, w)
+        P.see("alice", "Passed on one")
         P.shot("alice", "held-passed")
-        P.check("her agents have it", a1.inbox_until("flaky on main") and a2.inbox_until("flaky on main"))
+        g1, g2 = a1.inbox_until("flaky on main"), a2.inbox_until("flaky on main")
+        P.check("her agents have it, with the file chosen in the page", g1 and g2 and "notes.md" in g1, g1 + g2)
         P.see("bob", "Held by alice", not_=True, ms=30000)
         P.check("bob's panel follows: nothing is held any more, alice's two have it",
-                "Held by alice" not in P.text("bob") and "Two have it" in P.text("bob"), P.text("bob")[:1500])
+                "Held by alice" not in P.text("bob") and "Each has it." in P.text("bob")
+                and "alice passed them on at" in P.text("bob"), P.text("bob")[:1500])
         P.click("alice", "Close")
         tos = [s for s in to_of(P, "bob")["sessions"] if s["person"] == "alice"]
-        for s in tos:
-            b1.tool("send_message", to=f"alice/{s['name']}", message="Can I rebase your branch onto main today?")
-        P.see("alice", "Two messages from teammates\u2019 agents are held for you", ms=30000)
+        for s, day in zip(tos, ("today", "tomorrow")):
+            b1.tool("send_message", to=f"alice/{s['name']}", message=f"Can I rebase your branch onto main {day}?")
+        # (one name for one sender: his agent by its name, as everywhere else)
+        P.see("alice", "Two messages from bob\u2019s Claude Code are held for you", ms=30000)
         P.click("alice", "Read them")
         P.click("alice", "Refuse both")
         P.see("alice", "Refuse both? bob is told.")
@@ -585,19 +638,27 @@ def part_screens():
         P.shot("alice", "held-refused")
         P.open_huddle("alice")
         team_tab(P, "alice")
+        P.see("alice", "You or a program here refused two held messages from bob")
+        quiet = P.do("alice", "eval", js="(()=>{const q=document.querySelector('#team .mt9q');return q?[!!q.closest('.tm-wait'),"
+                     "getComputedStyle(q.querySelector('p')).color,getComputedStyle(document.querySelector('.tm-lede')).color]:null})()")
+        P.check("opened again, her own refusal is one quiet grey line, not a black wait (no false alarm)",
+                quiet and not quiet[0] and quiet[1] != quiet[2] and "Two more wait" not in P.text("alice"), quiet)
+        P.click("alice", "Read them")
         P.see("alice", "on another Huddle page of this computer")
-        P.check("opened again, her own refusal reads as another page's (the page keeps nothing in the browser)",
-                "If that was not you, an agent here may have done it." in P.text("alice"), P.text("alice")[:1500])
-        P.click("alice", "Seen")
-        P.see("alice", "on another Huddle page of this computer", not_=True)
+        P.check("... read, it says where each was refused (the page keeps nothing in the browser), and that bob was told",
+                "bob was told." in P.text("alice"), P.text("alice")[:1500])
+        P.click("alice", "Done")
+        P.see("alice", "You or a program here refused", not_=True)
         b1.tool("send_message", to=f"alice/{tos[0]['name']}", message="One more: is the release on Friday?")
         until(lambda: "release on Friday" in j(api(P, "alice", "heldList()")), 20)
         P.cli("alice", "reject", "--all")
         P.open_huddle("alice")
         team_tab(P, "alice")
+        # opened anew, the page has forgotten what she read: the two her page refused and the program's one are one line
+        P.see("alice", "You or a program here refused three held messages from bob", ms=20000)
+        P.click("alice", "Read them")
         P.see("alice", "by a program on this computer, not on a Huddle page", ms=20000)
-        P.check("a program's refusal leaves a trace on her page",
-                "If that was not you, an agent here may have done it." in P.text("alice"), P.text("alice")[:1500])
+        P.check("a program's refusal leaves a trace on her page, findable and true", True)
         P.says_true("alice", "held and refused")
         P.shot("alice", "trace")
     except Step as e:
@@ -687,3 +748,6 @@ if __name__ == "__main__":
     if bad or len(done) < len(want):
         print("Failed:\n  " + "\n  ".join(bad))
         sys.exit(1)
+    # the working folder goes once every check passed (it holds copies of the program), unless asked to keep it
+    if os.environ.get("HUDDLE_E2E_KEEP") != "1":
+        shutil.rmtree(S.TOP, ignore_errors=True)

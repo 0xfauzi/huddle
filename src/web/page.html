@@ -1,12 +1,13 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <title>Huddle</title>
+<link rel="icon" type="image/svg+xml" href="/a/{{KEY}}/icon-0.svg" id="ic0"><link rel="x-off" type="image/svg+xml" href="/a/{{KEY}}/icon-1.svg" id="ic1"><link rel="x-off" type="image/svg+xml" href="/a/{{KEY}}/icon-2.svg" id="ic2"><link rel="x-off" type="image/svg+xml" href="/a/{{KEY}}/icon-3.svg" id="ic3">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <link rel="stylesheet" href="/a/{{KEY}}/page.css">
 </head><body>
-<header><h1></h1><p id="where"></p><button id="waits" class="k s" hidden></button><button id="leave" hidden></button><nav id="zoom" aria-label="Zoom"><button data-z="team">Team</button><button data-z="project">Project</button><button data-z="session">Session</button><button data-z="turn">Turn</button><button data-z="file">File</button><i></i></nav></header>
-<div id="scroll"><main id="map" hidden></main><main id="proj" hidden></main><main id="p9" hidden></main></div><div class="sr" role="status" id="tell"></div>
+<header><h1></h1><p id="where"></p><button id="leave" hidden></button><div id="waits" role="region" aria-label="What waits for you" hidden></div><nav id="zoom" aria-label="Zoom"><button data-z="team">Team</button><button data-z="project">Project</button><button data-z="session">Session</button><button data-z="turn">Turn</button><button data-z="file">File</button><i></i></nav></header>
+<div id="scroll" tabindex="-1"><main id="map" hidden></main><main id="proj" hidden></main><main id="p9" hidden></main></div><div class="sr" role="status" id="tell"></div>
 <script type="application/json" id="boot" nonce="{{NONCE}}">{{BOOT}}</script>
 <script src="/a/{{KEY}}/api.js" nonce="{{NONCE}}"></script>
 <script src="/a/{{KEY}}/page.js" nonce="{{NONCE}}"></script>
@@ -23,4 +24,5 @@
 <script src="/a/{{KEY}}/sum.js" nonce="{{NONCE}}"></script>
 <script src="/a/{{KEY}}/stopped.js" nonce="{{NONCE}}"></script>
 <script src="/a/{{KEY}}/passkey.js" nonce="{{NONCE}}"></script>
+<script src="/a/{{KEY}}/told.js" nonce="{{NONCE}}"></script>
 </body></html>

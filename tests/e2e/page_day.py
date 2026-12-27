@@ -23,7 +23,7 @@ Worlds:
 - none: a project where nothing ran today (yesterday did).
 - one: a project with one session that started a few minutes ago.
 """
-import http.client, json, os, re, struct, subprocess, sys, threading, time
+import http.client, json, os, re, shutil, struct, subprocess, sys, threading, time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import page_story  # noqa: E402
@@ -474,9 +474,40 @@ def quiet(W):
     return {}
 
 
+def evening(W):
+    """Two friends, ana and ben, one evening that passes midnight: ana's session began at 21:40 yesterday and runs on at
+    00:25, where the world's clock stays (the page is opened at that time); ben's ran 22:10 to 23:05, and one of a few
+    minutes at 23:50; ben's agent wrote to ana's session at 22:50."""
+    W.at(19, 0, day=-3)
+    team(W, ["ana", "ben"])
+    project(W, "ana", "splitbill", ["acme/splitbill"], ["ben"])
+    for who in W.people:
+        W.cli(who, "setup", "--no-service")
+    S = lambda *a, **k: Session(W, *a, **k)
+    W.at(21, 40, day=-1)
+    a = S("ana", "claude-code", "e-ana-1", "splitbill", "split-evenly").start().prompt("split the bill evenly, to the cent")
+    W.at(21, 52, day=-1); a.edit("src/split.rs")
+    W.at(22, 5, day=-1); a.run("cargo test")
+    W.at(22, 10, day=-1)
+    b = S("ben", "codex", "e-ben-1", "splitbill", "receipts").start().prompt("read the totals from a receipt")
+    W.at(22, 30, day=-1); a.edit("src/split.rs", "tests/split.rs")
+    W.at(22, 40, day=-1); b.edit("src/receipt.rs")
+    W.at(22, 50, day=-1); until(lambda: "Error" not in b.send("ana/split-evenly", "The receipt totals are in src/receipt.rs: split those."), 30, 1)
+    W.at(23, 5, day=-1); b.stop().end()
+    W.at(23, 20, day=-1); a.edit("src/split.rs")
+    W.at(23, 50, day=-1)
+    t = S("ben", "claude-code", "e-ben-2", "splitbill", "readme-typo").start().prompt("fix the typo in the readme")
+    W.at(23, 53, day=-1); t.edit("README.md"); t.stop().end()
+    W.at(23, 58, day=-1); a.edit("src/split.rs")
+    W.at(0, 12); a.edit("src/round.rs")
+    W.at(0, 20); a.prompt("round the last cent to whoever paid").edit("src/round.rs")
+    W.at(0, 25)
+    return {}
+
+
 def keep(W, wait=True):
     """Writes world.json (each person's environment), then waits until the file `stop` appears."""
-    info = {"dir": W.D, "people": {}}
+    info = {"dir": W.D, "people": {}, "shift": W.shift}
     for who in W.people:
         info["people"][who] = {"env": {k: v for k, v in W.env(who).items()
                                        if k.startswith(("HUDDLE", "HOME", "LD_", "PATH", "XDG", "CLAUDE", "CODEX", "USER"))}}
@@ -526,7 +557,7 @@ LOOK = """(()=>{const r=e=>e.getBoundingClientRect(),cv=document.querySelector('
 const boxes=[...cv.querySelectorAll('.lb,.en')].filter(e=>r(e).height>0).map(e=>({c:e.className,b:r(e)}));
 let hits=[];for(let i=0;i<boxes.length;i++)for(let j=i+1;j<boxes.length;j++){const a=boxes[i].b,b=boxes[j].b;
 if(a.left<b.right-1&&b.left<a.right-1&&a.top<b.bottom-1&&b.top<a.bottom-1)hits.push(boxes[i].c+' / '+boxes[j].c)}
-return{hits,waits:[...cv.querySelectorAll('.en b')].map(b=>b.textContent),stitch:[...cv.querySelectorAll('.st9')].map(e=>e.textContent),
+const loose=[...cv.querySelectorAll('g[data-m] path.f')].map(p=>{const n=p.getTotalLength(),q=[...Array(41)].map((_,i)=>p.getPointAtLength(n*i/40).x);return q.some((x,i)=>i&&x<q[i-1]-.6)?q[0].toFixed()+' to '+q.at(-1).toFixed():null}).filter(Boolean);return{loose,hits,waits:[...cv.querySelectorAll('.en b')].map(b=>b.textContent),stitch:[...cv.querySelectorAll('.tm-fl .mono')].map(e=>e.textContent),
 ticks:[...cv.querySelectorAll('.hr')].map(e=>e.textContent),wide:document.documentElement.scrollWidth<=innerWidth}})()"""
 
 
@@ -552,6 +583,10 @@ def check_busy(W):
             raise Step(f"{name}: these overlap: {g['hits']}")
         if not g["wide"]:
             raise Step(f"{name}: the page is wider than the window")
+        # a message's line runs on in time from the strand that sent it, and never swings back (one sent by a session
+        # begun a moment ago once started after now)
+        if g.get("loose"):
+            raise Step(f"{name}: a message line runs back in time: {g['loose']}")
     plat = got["day-busy-platform-1440"]["waits"]
     for want in ("bob asks for your approval", "Your Claude asks you"):
         if not any(want in w for w in plat):
@@ -566,31 +601,33 @@ def check_busy(W):
 
 def check_quiet(W):
     got = browser(W, "alice", [
-        {"name": "day-none-1440", "js": pick(0), "eval": "document.querySelector('#cv')?.innerText||document.body.innerText"},
+        {"name": "day-none-1440", "js": pick(0), "eval": "document.querySelector('#proj')?.innerText||document.body.innerText"},
         {"name": "day-one-1440", "js": pick(1), "eval": LOOK},
         {"name": "day-one-400", "w": 400, "h": 900, "js": pick(1), "eval": LOOK}])
-    if "Nothing ran in this project today" not in got["day-none-1440"]:
+    if not re.search(r"Nothing ran in \S+ today", got["day-none-1440"]):
         raise Step("the empty day: " + got["day-none-1440"][:300])
     for name in ("day-one-1440", "day-one-400"):
         g = got[name]
         if g["hits"] or not g["wide"]:
             raise Step(f"{name}: {g}")
     ticks = got["day-one-1440"]["ticks"]
-    # six minutes of work: the axis spans minutes, not the whole day
+    # six minutes of work: the axis keeps the morning the agreed drawing gives a short day, never the whole day
     hours = {t.split(":")[0] for t in ticks}
-    if len(hours) > 2 or len(ticks) < 3:
+    if len(hours) > 5 or len(ticks) < 3:
         raise Step(f"the one-session day's axis: {ticks}")
-    print("quiet days: empty project says so; one short session fills the axis", ticks, flush=True)
+    print("quiet days: empty project says so; one short session on a morning's axis", ticks, flush=True)
 
 
 if __name__ == "__main__":
     args = sys.argv[1:]
     if args and args[0] == "--keep":
         name = args[1]
-        W = World(name, {"busy": BUSY}.get(name, {"alice": "mbp", "bob": "xps"}))
+        W = World(name, {"busy": BUSY, "evening": {"ana": "studio", "ben": "thinkpad"}}.get(name, {"alice": "mbp", "bob": "xps"}))
         try:
             if name == "busy":
                 busy_waits(W, busy(W))
+            elif name == "evening":
+                evening(W)
             else:
                 quiet(W)
             keep(W)
@@ -611,4 +648,13 @@ if __name__ == "__main__":
                 failed = True
             finally:
                 finish(W)
+        # the working folder goes once both days passed (its worlds hold copies of the program), unless asked to keep
+        # it; the pictures stay, wherever they are
+        if not failed and os.environ.get("HUDDLE_E2E_KEEP") != "1":
+            for e in os.listdir(page_story.TOP):
+                p = os.path.join(page_story.TOP, e)
+                if os.path.abspath(p) != os.path.abspath(SHOTS):
+                    shutil.rmtree(p, ignore_errors=True) if os.path.isdir(p) else os.remove(p)
+            if not os.listdir(page_story.TOP):
+                os.rmdir(page_story.TOP)
         sys.exit(1 if failed else 0)

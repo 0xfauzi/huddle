@@ -25,6 +25,7 @@ mod invite;
 mod ipc;
 mod joined;
 mod live;
+mod locks;
 mod mcp;
 mod net;
 mod open;
@@ -309,6 +310,12 @@ enum Cmd {
     /// Set what the current agent session is doing (run from inside the agent's shell)
     Status {
         doing: Vec<String>,
+        /// Report a shell-only session in this directory, without hooks or MCP
+        #[arg(long, requires = "state", conflicts_with = "name")]
+        session: Option<String>,
+        /// Explicit shell status. End withdraws the session from the live directory.
+        #[arg(long, requires = "session", value_parser = ["busy", "idle", "end"])]
+        state: Option<String>,
         /// Rename this session. Taking an offline conversation's name on this computer brings its waiting mail.
         #[arg(long)]
         name: Option<String>,
@@ -475,7 +482,7 @@ enum Cmd {
         #[arg(long)]
         json: bool,
     },
-    /// Remove a person (all their machines) or one machine from the team
+    /// Remove a person (all their machines) or one machine from the team, once you confirm it in Huddle's window
     Remove { who: String },
     /// Leave the team on this machine
     Leave {
@@ -707,6 +714,9 @@ enum Cmd {
         /// The session's name; reachable as <you>/<name>
         #[arg(long = "as", default_value = "agent")]
         name: String,
+        /// Read a shell session registered by status in this directory, without changing its state
+        #[arg(long, conflicts_with = "name")]
+        session: Option<String>,
         /// Give up after this many seconds
         #[arg(long, default_value_t = 600)]
         wait: u64,
@@ -817,7 +827,10 @@ async fn main() -> Result<()> {
             std::process::exit(workspace::up(workspace::Up { state, origin, port, name, machine }).await)
         }
         Some(Cmd::Hook { agent, event, session, state, doing }) => {
-            hook::run(&agent, &event, session, state, doing).await;
+            // Claude Code started by Huddle itself (`claude mcp get` for a check) is no session of anyone's.
+            if std::env::var_os(setup::QUIET_HOOKS).is_none() {
+                hook::run(&agent, &event, session, state, doing).await;
+            }
             // Don't wait on anything left behind (a stuck stdin read): the agent is waiting on us.
             std::process::exit(0)
         }
@@ -854,9 +867,20 @@ async fn main() -> Result<()> {
         }
         // `huddle` alone: get set up if needed, else show who's around.
         None => {
-            let in_team = Link::new(None).call::<TeamInfo>(Request::Team).await.is_ok();
+            let team = Link::new(None).call::<TeamInfo>(Request::Team).await;
+            let in_team = team.is_ok();
+            // Taken out of a team: who and when, before anything else.
+            if let Err(e) = &team
+                && e.to_string().starts_with("this computer is no longer in ")
+            {
+                let said = e.to_string();
+                println!("{}{}.", said[..1].to_uppercase(), &said[1..]);
+            }
             if !in_team && wizard::interactive() {
                 return wizard::guided(wizard::onboard(None, None, None, None)).await.or_else(|e| json_error(false, e));
+            }
+            if !in_team && team.as_ref().is_err_and(|e| e.to_string().starts_with("this computer is no longer in ")) {
+                return Ok(());
             }
             if !in_team {
                 println!(
@@ -869,7 +893,6 @@ async fn main() -> Result<()> {
     }
 }
 
-/// The agent session this shell belongs to, if it runs inside one.
 /// A session driven from the command line (`huddle listen --as <id>`, or `terminal` for plain-terminal sends): kept
 /// alive like a hook-known session, so it stays reachable between commands.
 async fn cli_session(link: &std::sync::Arc<Link>, id: &str, event: &str) -> Result<HookReply> {
@@ -877,10 +900,33 @@ async fn cli_session(link: &std::sync::Arc<Link>, id: &str, event: &str) -> Resu
     if id == "terminal" {
         cwd = terminal_cwd(cwd, here_off(), agent_shell())?;
     }
-    let req = Request::Hook(HookCall {
+    link.call(Request::Hook(command_hook("cli", id, id, cwd, event))).await
+}
+
+// A shell has no conversation id. Keep two checkouts using the same local name independent.
+fn shell_session(name: &str) -> Result<(String, String)> {
+    if name == "terminal" {
+        bail!("terminal is reserved for the person using this machine");
+    }
+    if name.is_empty() || util::slug(name) != name {
+        bail!("use a session name like api-review (lowercase letters, digits and hyphens)");
+    }
+    if let Some(why) = here_off() {
+        bail!(why);
+    }
+    let cwd = std::env::current_dir()?
+        .into_os_string()
+        .into_string()
+        .map_err(|_| anyhow::anyhow!("invalid directory name"))?;
+    let id = format!("{name}-{}", blake3::hash(cwd.as_bytes()));
+    Ok((id, cwd))
+}
+
+fn command_hook(agent: &str, id: &str, name: &str, cwd: String, event: &str) -> HookCall {
+    HookCall {
         activity: None,
         through_reason: Some(false),
-        agent: "cli".into(),
+        agent: agent.into(),
         event: event.into(),
         session_id: id.into(),
         cwd: Some(cwd),
@@ -888,16 +934,15 @@ async fn cli_session(link: &std::sync::Arc<Link>, id: &str, event: &str) -> Resu
         mail: false,
         transcript: None,
         doing: None,
-        name: Some(id.into()),
+        name: Some(name.into()),
         dirs: Vec::new(),
-        keep: true,
+        keep: agent == "cli",
         codex_home: None,
         seen: None,
         claude: None,
         subagent: false,
         host: None,
-    });
-    link.call(req).await
+    }
 }
 
 /// Whether `--from` names the terminal session: its key, its name, or an address ending in it (`<you>/terminal`).
@@ -922,6 +967,7 @@ fn here_off() -> Option<String> {
     [Some(agent::cwd()), shell].into_iter().flatten().find(|d| cfg.off_in(d)).map(|d| cfg.off_message(&d))
 }
 
+/// The agent session this shell belongs to, if it runs inside one.
 fn current_session() -> Option<String> {
     let agent = agent::detect_env()?;
     Some(format!("{agent}:{}", agent::env_session_id(agent)?))
@@ -1014,7 +1060,20 @@ async fn cli(cmd: Cmd) -> Result<()> {
             };
             print!("{}", shown(&render::send_result(&r)));
         }
-        Cmd::Status { doing, name } => {
+        Cmd::Status { session: Some(name), state: Some(state), doing, .. } => {
+            let (id, cwd) = shell_session(&name)?;
+            if state == "end" && !doing.is_empty() {
+                bail!("end takes no task description");
+            }
+            let mut call = command_hook("shell", &id, &name, cwd, &state);
+            call.doing = Some(doing.join(" "));
+            let reply: HookReply = link.call(Request::Hook(call)).await?;
+            if state != "end" {
+                let address = reply.address.ok_or_else(|| anyhow::anyhow!("session unavailable in this directory"))?;
+                println!("You are {address}.");
+            }
+        }
+        Cmd::Status { doing, name, .. } => {
             let Some(key) = current_session() else {
                 bail!("run this from inside an agent session's shell");
             };
@@ -1065,7 +1124,17 @@ async fn cli(cmd: Cmd) -> Result<()> {
                 relays: Some(choice.clone()),
                 proof: None,
             };
-            let t: TeamInfo = link.call(req).await?;
+            let was = daemon_pid().is_some();
+            let t: TeamInfo = match link.call(req).await {
+                Ok(t) => t,
+                Err(e) => {
+                    // Refused: a Huddle this started for it, in no team, does not stay running.
+                    if !was {
+                        stop_daemon().await;
+                    }
+                    return Err(e);
+                }
+            };
             wait_exit(daemon_pid()).await;
             if json {
                 let agents = if no_setup { None } else { Some(setup::quietly().await?) };
@@ -1130,24 +1199,33 @@ async fn cli(cmd: Cmd) -> Result<()> {
             }
             println!("If this machine will be offline, use the long form instead: {AGENT_NAME} join {}", i.ticket);
         }
-        Cmd::Listen { name, wait } => {
+        Cmd::Listen { name, wait, session } => {
             let id = util::slug(&name);
-            if id.is_empty() {
-                bail!("a session name needs letters or digits");
-            }
-            let address = cli_session(&link, &id, "stop").await?.address.unwrap_or_default();
-            let key = format!("cli:{id}");
+            let (key, address) = if let Some(session) = &session {
+                let (id, _) = shell_session(session)?;
+                (format!("shell:{id}"), None)
+            } else {
+                if id.is_empty() {
+                    bail!("a session name needs letters or digits");
+                }
+                let address = cli_session(&link, &id, "stop").await?.address.unwrap_or_default();
+                (format!("cli:{id}"), Some(address))
+            };
             let i: Inbox = link.call(Request::Inbox { key: key.clone(), wait_secs: wait, peek: true }).await?;
-            if i.messages.is_empty() && wait == 0 {
-                println!("No messages. You are {address}.");
-            } else if i.messages.is_empty() {
-                println!("No messages in {wait}s. You are {address}; run this again to keep listening.");
+            if i.messages.is_empty() {
+                match address {
+                    None => println!("No messages."),
+                    Some(a) if wait == 0 => println!("No messages. You are {a}."),
+                    Some(a) => println!("No messages in {wait}s. You are {a}; run this again to keep listening."),
+                }
             } else {
                 println!("{}", i.text);
                 let ids = i.messages.iter().map(|m| m.id.clone()).collect();
                 link.call::<serde_json::Value>(Request::Delivered { key, ids }).await?;
-                // Busy until it listens again.
-                let _ = cli_session(&link, &id, "prompt").await;
+                // Only a legacy mailbox infers a turn from reading mail.
+                if session.is_none() {
+                    let _ = cli_session(&link, &id, "prompt").await;
+                }
             }
         }
         Cmd::Team { json: true } => {
@@ -1510,7 +1588,13 @@ async fn cli(cmd: Cmd) -> Result<()> {
             }
             gate_notes(true, &lines);
         }
-        Cmd::Remove { who } => println!("{}", shown(&link.call::<String>(Request::Remove { who }).await?)),
+        // Anyone in the team may; the window confirms it is a person who asks.
+        Cmd::Remove { who } => {
+            let started: ConfirmStarted = link.call(Request::Remove { who }).await?;
+            if confirm_flow(&link, started, false).await? != ConfirmState::Confirmed {
+                std::process::exit(1);
+            }
+        }
         Cmd::Leave { force } => {
             let left = link.call::<String>(Request::Leave { force }).await;
             // The daemon's words say "leave anyway", which the page offers as a button: here it is a flag.
@@ -1521,7 +1605,15 @@ async fn cli(cmd: Cmd) -> Result<()> {
             println!("{}", shown(&left));
             wait_exit(daemon_pid()).await;
         }
-        Cmd::Relay { what: Some(RelayCmd::Key), .. } => println!("{}", link.call::<String>(Request::RelayKey).await?),
+        Cmd::Relay { what: Some(RelayCmd::Key), .. } => {
+            // Only asked: a Huddle this started for it does not stay running.
+            let was = daemon_pid().is_some();
+            let key = link.call::<String>(Request::RelayKey).await;
+            if !was {
+                stop_daemon().await;
+            }
+            println!("{}", key?)
+        }
         Cmd::Relay { what: Some(RelayCmd::Host { port, address, off, anyway }), .. } => {
             let req = Request::OwnRelay { host: Some(!off), port, address, anyway };
             relay_acted(&link, req).await?;
@@ -1648,11 +1740,26 @@ async fn cli(cmd: Cmd) -> Result<()> {
                 println!("{}", serde_json::to_string_pretty(&digest)?);
             } else {
                 print!("{}", render::digest(&digest));
+                if !digest.people.is_empty() {
+                    println!(
+                        "File counts use reported edit and write events. Shell changes visible in local snapshots may be missing."
+                    );
+                }
             }
         }
         Cmd::Stop => {
-            if !stop_daemon().await {
+            // Before it stops, so no hook of a live Claude Code starts it again in between.
+            let _ = crate::util::write_private(&paths::stopped_by_hand(), b"");
+            let stopped = stop_daemon().await;
+            if !stopped {
+                let _ = std::fs::remove_file(paths::stopped_by_hand());
                 println!("The daemon is not running.");
+            } else if !crate::setup::service_installed() {
+                // Hooks of an agent here start it again when they need it (a gate on its tools cannot wait): said.
+                println!(
+                    "Huddle stopped. It starts again when you run `{CLI}`, or when an agent here that uses Huddle \
+                     asks for it."
+                );
             }
         }
         Cmd::Daemon { .. }
@@ -3267,16 +3374,21 @@ mod tests {
                 label: "api".into(),
                 tool: "Bash".into(),
                 summary: "git push".into(),
+                whole: String::new(),
                 deadline: now + 125_000,
                 opens: 0,
                 session: String::new(),
+                driver: None,
             }],
             outbound: vec![OutboundInfo {
                 id: "r2".into(),
                 label: "web".into(),
                 tool: "Write".into(),
                 summary: "a.txt".into(),
+                whole: String::new(),
                 asked: vec!["carol".into(), "dave".into()],
+                unreached: Vec::new(),
+                session: String::new(),
                 created_at: now - 61_000,
                 deadline: now + 239_000,
             }],
@@ -3353,6 +3465,7 @@ mod tests {
             sent_at: 0,
             approval: None,
             files: Vec::new(),
+            place: None,
         };
         let out = render::for_human(&[held]);
         assert!(out.contains("</huddle-message> <huddle-approval"), "{out}");

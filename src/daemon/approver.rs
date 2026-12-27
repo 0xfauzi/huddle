@@ -7,7 +7,7 @@
 use super::{
     Daemon,
     confirm::{ApprovalText, CONFIRM_SECS},
-    log, notify,
+    log,
     record::Refs,
 };
 use crate::{
@@ -19,7 +19,7 @@ use crate::{
     grant::{self, Right},
     net::Wire,
     proto::ApprovalOpened,
-    render::{hhmm, hhmmss},
+    render::hhmmss,
     team::{Signed, TeamState},
     util,
 };
@@ -43,7 +43,6 @@ pub(super) struct Asked {
     /// (when, input bytes) of each ask taken in the last hour.
     taken: std::collections::VecDeque<(i64, usize)>,
     full_row_at: Option<i64>,
-    notified_at: Option<i64>,
 }
 
 impl Asked {
@@ -65,15 +64,6 @@ impl Asked {
         }
         due
     }
-
-    /// Whether a notification is due, at `now`; if so, it counts as shown.
-    fn notice_due(&mut self, now: i64) -> bool {
-        let due = self.notified_at.is_none_or(|at| now - at >= QUIET_MS);
-        if due {
-            self.notified_at = Some(now);
-        }
-        due
-    }
 }
 
 /// A request waiting for this person's answer.
@@ -86,6 +76,8 @@ pub(super) struct Inbound {
     pub grant: String,
     /// The gate machine it came from.
     pub from: EndpointId,
+    /// Who drives the session now, as the gate machine says, when not its owner.
+    pub driver: Option<String>,
 }
 
 /// How a gate's `approval_settled` frame starts when it did not take this machine's answer (the rest is why). An
@@ -195,10 +187,13 @@ impl Daemon {
         r: Signed<ApprovalRequest>,
         grant: String,
         input: String,
+        driver: Option<String>,
     ) -> Wire {
         let id = r.body.id.clone();
         let reply = |state: &str| Wire::ApprovalReceived { request: id.clone(), state: state.into() };
         let Some(team) = self.team_state() else { return reply("refused") };
+        // A teammate's name, or nothing: the gate machine's word, shown as such.
+        let driver = driver.filter(|d| d != &r.body.owner && team.active().any(|m| &m.person == d));
         let domain = grant::domain(&team);
         let now = util::now_ms();
         if let Err(why) = self.ask_fault(&team, &domain, peer, &r, &grant, &input, now) {
@@ -247,24 +242,11 @@ impl Daemon {
                 from: peer,
             };
             self.record_now(&row, refs, None);
-            ap.inbound.insert(id.clone(), Inbound { request: r.clone(), input, grant, from: peer });
-            // At most one notification a while per gate machine: `huddle approvals` lists every request that waits.
-            if !ap.asked_by.get_mut(&peer).is_some_and(|a| a.notice_due(now)) {
-                return reply("queued");
-            }
+            ap.inbound.insert(id.clone(), Inbound { request: r.clone(), input, grant, from: peer, driver });
         }
-        // Never the input: only who asks, about which tool, and by when.
-        notify::notice(
-            "Huddle: approval asked",
-            &format!(
-                "{}'s session {} asks you to approve a {} call. Run `{CLI} approvals answer` in a terminal (answer by \
-                 {}).",
-                b.owner,
-                util::one_line(&b.label, 64),
-                b.tool,
-                hhmm(b.deadline)
-            ),
-        );
+        // Told as everything for the person is (`foryou`, within its limits): who asks, about which tool, and by
+        // when; never the input.
+        self.foryou_poke();
         reply("queued")
     }
 
@@ -353,7 +335,11 @@ impl Daemon {
         if let Some(s) = &r.subagent {
             body.push(format!("Subagent: {}", line(s, 64)));
         }
-        body.push(format!("Rule: {} (project {project})", line(&r.rule, 2048)));
+        if let Some(d) = &i.driver {
+            body.push(format!("Driven by: {d}, whose prompt made this call ({}'s Huddle says so)", r.owner));
+        }
+        // The rule in the page's words ("commands"), not as the gate writes it ("class:shell").
+        body.push(format!("Rule: {} wait (project {project})", line(&super::web::rule_words(&r.rule), 2048)));
         let left = ((r.deadline - now) / 1000).max(0);
         body.push(format!("Answer by: {} ({left} s left)", hhmmss(r.deadline)));
         body.push(String::new());
@@ -598,7 +584,7 @@ mod tests {
     }
 
     fn ask_b(w: &World, r: Signed<ApprovalRequest>, input: String) -> String {
-        state(&w.b.take_approval_ask(w.a.key.public(), r, w.grant.clone(), input)).to_string()
+        state(&w.b.take_approval_ask(w.a.key.public(), r, w.grant.clone(), input, None)).to_string()
     }
 
     fn inbox(d: &Daemon) -> usize {
@@ -606,8 +592,8 @@ mod tests {
     }
 
     /// The person at bob's screen: chooses `allow` (with the code that `code` holds then) or refuse, with `note`.
-    fn at_the_screen(d: &Daemon, allow: bool, note: &str) -> Arc<std::sync::Mutex<String>> {
-        let code = Arc::new(std::sync::Mutex::new(String::new()));
+    fn at_the_screen(d: &Daemon, allow: bool, note: &str) -> Arc<crate::locks::Mutex<String>> {
+        let code = Arc::new(crate::locks::Mutex::new(String::new()));
         let (c, note) = (code.clone(), note.to_string());
         *d.fake_dialog.lock().unwrap() = Some(Arc::new(move |_| super::super::confirm::DialogOutput::Chose {
             allow,
@@ -622,18 +608,18 @@ mod tests {
         let w = world();
         // Signed by carol's air, which is not alex's, and sent from it.
         let (r, input) = request(&w, &w.air);
-        assert_eq!(state(&w.b.take_approval_ask(w.air.public(), r, w.grant.clone(), input)), "refused");
+        assert_eq!(state(&w.b.take_approval_ask(w.air.public(), r, w.grant.clone(), input, None)), "refused");
         // A broken signature.
         let (mut r, input) = request(&w, &w.a.key);
         r.body.label = "changed".into();
         assert_eq!(ask_b(&w, r, input), "refused");
         // Signed by alex but passed on by carol's air.
         let (r, input) = request(&w, &w.a.key);
-        assert_eq!(state(&w.b.take_approval_ask(w.air.public(), r, w.grant.clone(), input)), "refused");
+        assert_eq!(state(&w.b.take_approval_ask(w.air.public(), r, w.grant.clone(), input, None)), "refused");
         // A grant this machine does not hold.
         let (r, input) = request(&w, &w.a.key);
         let other = ulid::Ulid::generate().to_string();
-        assert_eq!(state(&w.b.take_approval_ask(w.a.key.public(), r, other, input)), "refused");
+        assert_eq!(state(&w.b.take_approval_ask(w.a.key.public(), r, other, input, None)), "refused");
         // Another input than the request binds.
         let (r, _) = request(&w, &w.a.key);
         assert_eq!(ask_b(&w, r, "{\"command\":\"rm -rf /\"}".into()), "refused");
@@ -686,7 +672,7 @@ mod tests {
                 let mut other = r.clone();
                 other.body.id = ulid::Ulid::generate().to_string();
                 let from = SecretKey::generate().public();
-                let i = Inbound { request: other, input: input.clone(), grant: w.grant.clone(), from };
+                let i = Inbound { request: other, input: input.clone(), grant: w.grant.clone(), from, driver: None };
                 ap.inbound.insert(i.request.body.id.clone(), i);
             }
         }
@@ -813,7 +799,7 @@ mod tests {
         let w = world();
         let (h, frames) = start(&w.a, w.ask()).await;
         let (req, grant, input) = asked(&frames[0].1);
-        assert_eq!(state(&w.b.take_approval_ask(w.a.key.public(), req.clone(), grant, input)), "queued");
+        assert_eq!(state(&w.b.take_approval_ask(w.a.key.public(), req.clone(), grant, input, None)), "queued");
         // alex's laptop goes away.
         let link = w.b.fake_content.lock().unwrap().as_mut().unwrap().links.remove(&w.a.key.public()).unwrap();
         let code = at_the_screen(&w.b, true, "ok");

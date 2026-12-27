@@ -162,7 +162,18 @@ async fn handle(
     }
     if agent == agent::CLAUDE_CODE {
         let out = claude_halt(ev, reply.halt.as_deref()).or_else(|| claude_notice(ev, reply.notice.as_deref()));
-        return out.map(|out| (out, key, Vec::new()));
+        if out.is_some() {
+            return out.map(|out| (out, key, Vec::new()));
+        }
+        // A live session Huddle runs: its inbox takes nothing, so the daemon hands its mail to the turn here.
+        let name = match ev {
+            "prompt" => "UserPromptSubmit",
+            "tool" => "PostToolUse",
+            _ => return None,
+        };
+        let text = reply.text?;
+        let out = json!({ "hookSpecificOutput": { "hookEventName": name, "additionalContext": text } });
+        return Some((out.to_string(), key, reply.ids));
     }
     let ids = reply.ids;
     // An older daemon doesn't say: then at session start, as before.

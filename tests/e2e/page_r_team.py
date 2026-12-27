@@ -2,7 +2,9 @@
 world runs on its own clock).
 
     python3 tests/e2e/page_r_team.py up WORLD      builds WORLD in /tmp/rt-WORLD and keeps it running (touch stop)
-    python3 tests/e2e/page_r_team.py story         the Team story by clicks on the five, side by side with the rest
+
+It checks nothing by itself: it builds the worlds the Team screens are looked at in. The Team story by clicks is
+tests/e2e/page_team.py.
 
 Worlds, each looked at from alice's page:
 - five: a working Tuesday. alice hosts retry-timeouts, a live session bob and carol joined; the wheel went to bob at
@@ -12,6 +14,7 @@ Worlds, each looked at from alice's page:
 - two-new: bob joined yesterday at 18:03, an hour after alice started acme. No session anywhere.
 - two-second: the same team two days on; alice had a session yesterday, in no project bob is in.
 - two-deep: bob hosts onboarding-flow and alice joined; four drives, each with what its driver asked.
+- two-fresh: alice started acme at 14:00 and made payments; bob joined at 14:12 and is in it; no words compared.
 - alone: alice started acme two minutes ago.
 - away: dana was last seen a week ago; bob and eli work alone today.
 - twenty: 20 people, two braids, people alone, quiet ones and some away.
@@ -28,9 +31,6 @@ import page_story  # noqa: E402
 from page_story import BIN, ROOT, Step, until, text_of  # noqa: E402
 import page_day  # noqa: E402
 from page_day import World, Session, Page, MIN, HOUR, DAY, real_ms  # noqa: E402
-
-PICS = os.environ.get("RT_PICS") or "/tmp/claude-0/s/695587826819/scratchpad/p9/built"
-
 
 def now_ms():
     return int(time.time() * 1000)
@@ -215,9 +215,9 @@ class Live:
     def settle(self):
         time.sleep(1.5)
 
-    def grant(self, who, right, minutes):
+    def grant(self, who, right, minutes, project="api"):
         pg = self.W.page(self.host)
-        r = pg.post("/api/grant", {"to": self.W.person[who], "right": right, "project": "api", "minutes": minutes})
+        r = pg.post("/api/grant", {"to": self.W.person[who], "right": right, "project": project, "minutes": minutes})
         out = pg.window(r)
         if (out or {}).get("state") != "confirmed":
             raise Step(f"{self.host} could not give {who} {right}: {r} {out}")
@@ -400,6 +400,45 @@ def two_new(W, days=1):
     return {}
 
 
+def two_fresh(W):
+    """alice started acme at 14:00 and made payments; bob joined at 14:12, no words compared: at 14:20 bob is new."""
+    W.at(14, 0)
+    link = init(W, "alice")
+    W.setup("alice")
+    W.at(14, 12)
+    join(W, "bob", link)
+    W.setup("bob")
+    W.at(14, 14)
+    project(W, "alice", "payments", "acme/payments", ["bob"])
+    W.at(14, 20)
+    return {}
+
+
+def first_msg(W, early=2):
+    """alice started acme at 07:58 (first-msg0: at 08:00, the minute her session begins) and hosts retry-timeouts from 08:00, the first thing of the day, so its band begins
+    at the left edge of today; bob's Claude starts at 08:00 and writes to it at 08:01, in its first minute, and alice
+    holds it."""
+    W.at(7, 60 - early) if early else W.at(8, 0)
+    link = init(W, "alice")
+    W.setup("alice")
+    project(W, "alice", "api", "acme/api", [])
+    W.at(7, 60 - early // 2) if early else None
+    join(W, "bob", link)
+    W.setup("bob")
+    add(W, "alice", "api", "bob")
+    hold(W, "alice")
+    W.at(8, 0)
+    L = Live(W, "alice", checkout(W, "alice", "retry-timeouts"))
+    L.prompt("Make 409 final, and add a test that fails without the change.")
+    L.edit("src/retry.rs")
+    led = Solo(W, "bob", "claude-code", "t-bob-ledger", "ledger-export").start().prompt("export the ledger as CSV")
+    W.busy = [(L, "src/retry.rs"), (led, "src/ledger.rs")]
+    W.at(8, 1)
+    print(led.send("alice/" + L.label, "ledger-export reads the retry limit too: keep RETRY_LIMIT."), flush=True)
+    go(W, 8, 40)
+    return {}
+
+
 def two_deep(W):
     rnd = random.Random(2)
     W.at(9, 0, day=-12)
@@ -488,6 +527,57 @@ def away(W):
     return {}
 
 
+def evening5(W, until_=None):
+    """The testers' evening, as five people lived it (last/use1 five-*): acme begun at 18:39, everyone in at 18:40.
+    api is alice's, with bob and carol; web is dana's, with eli and alice. bob has a second computer, desk, let in
+    with four words. alice hosts api-claude, bob and carol join it; bob's Claude Code writes to it and alice holds
+    that. dana hosts web-claude, eli joins it, and at 18:53 alice watches it too; at 18:55 dana takes eli out."""
+    W.at(18, 39)
+    link = init(W, "alice")
+    W.setup("alice")
+    W.at(18, 40)
+    for who in ("bob", "carol", "dana", "eli"):
+        join(W, who, link)
+        W.setup(who)
+    for who in ("bob", "carol", "dana"):
+        verify(W, "alice", who)
+    verify(W, "dana", "eli")
+    project(W, "alice", "api", "acme/api", ["bob", "carol"])
+    project(W, "dana", "web", "acme/web", ["eli", "alice"])
+    W.at(18, 41)
+    join_words(W, "bob2", "bob")
+    verify(W, "alice", "bob")  # bob's new computer: words compared again
+    W.at(18, 42)
+    hold(W, "alice")
+    L = Live(W, "alice", checkout(W, "alice", "api", "api"))
+    L.prompt("Read src/lib.rs and say what it does.")
+    L.edit("src/lib.rs")
+    L.grant("bob", "watch-full", 120)
+    L.grant("carol", "watch-full", 120)
+    W.at(18, 43)
+    L.join("carol")
+    b = Solo(W, "bob", "claude-code", "t-bob-api", "api-claude-bob", repo="api").start().prompt("make the parser faster")
+    print(b.send("alice/" + L.label, "I changed the parser in src/lib.rs, keep it in mind."), flush=True)
+    W.at(18, 44)
+    if until_ == "44":  # (the world as it was at 18:44: the message held, those who came in still new)
+        return {"live": L.id}
+    W.at(18, 45)
+    Wb = Live(W, "dana", checkout(W, "dana", "web", "web"))
+    Wb.prompt("Add a second line to NOTES.md.")
+    Wb.edit("src/lib.rs")
+    Wb.grant("eli", "watch-full", 120, project="web")
+    W.at(18, 46)
+    L.join("bob")
+    Wb.join("eli")
+    W.at(18, 53)
+    Wb.grant("alice", "watch-full", 120, project="web")
+    Wb.join("alice")
+    W.at(18, 55)
+    W.in_terminal("dana", "remove", "eli")
+    W.at(18, 57)
+    return {"live": L.id, "web": Wb.id}
+
+
 TWENTY = ["alice", "bob", "carol", "dana", "eli", "farid", "grace", "hiro", "ines", "jon", "kemal", "lena", "mo",
           "nora", "omar", "priya", "quinn", "rosa", "sam", "tara"]
 
@@ -558,9 +648,15 @@ WORLDS = {
     "two-new": ({"alice": "alice-laptop", "bob": "bob-xps"}, two_new),
     "two-second": ({"alice": "alice-laptop", "bob": "bob-xps"}, lambda W: two_new(W, 2)),
     "two-deep": ({"alice": "alice-laptop", "bob": "bob-xps"}, two_deep),
+    "two-fresh": ({"alice": "alice-laptop", "bob": "bob-xps"}, two_fresh),
+    "first-msg": ({"alice": "alice-laptop", "bob": "bob-xps"}, first_msg),
+    "first-msg0": ({"alice": "alice-laptop", "bob": "bob-xps"}, lambda W: first_msg(W, 0)),
     "alone": ({"alice": "alice-laptop"}, alone),
     "twenty": ({w: f"{w}-laptop" for w in TWENTY}, twenty),
     "away": ({"alice": "alice-laptop", "bob": "bob-mbp", "dana": "dana-desktop", "eli": "eli-laptop"}, away),
+    "evening5": ({"alice": "mbp", "bob": "xps", "bob2": "desk", "carol": "tp", "dana": "fw", "eli": "mini"}, evening5),
+    "evening5-44": ({"alice": "mbp", "bob": "xps", "bob2": "desk", "carol": "tp", "dana": "fw", "eli": "mini"},
+                    lambda W: evening5(W, "44")),
 }
 
 
@@ -596,5 +692,7 @@ def up(name):
 
 
 if __name__ == "__main__":
-    if sys.argv[1:2] == ["up"]:
+    if sys.argv[1:2] == ["up"] and len(sys.argv) == 3:
         up(sys.argv[2])
+    else:
+        sys.exit(__doc__.split("\n\n")[1])

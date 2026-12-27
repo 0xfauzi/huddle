@@ -1,5 +1,6 @@
 //! Team membership and the network: create, join, invite, remove, leave; and what the network layer asks of us.
 
+use super::confirm::{ConfirmText, ON_THE_PAGE};
 use super::{Daemon, Inner, log};
 use crate::{
     CLI,
@@ -8,6 +9,7 @@ use crate::{
     net::{self, JoinRequest, Net, Remote, Wire},
     proof,
     proto::*,
+    render,
     team::{self, TeamState, Ticket},
     util,
 };
@@ -28,6 +30,9 @@ const SEEN_EVERY_MS: i64 = 300_000;
 /// How long leaving waits for a teammate to be online to hear it, when none is yet (a choice: a daemon that has just
 /// started reaches teammates on its network within seconds, slower on a busy computer).
 const LEAVE_WAIT: Duration = Duration::from_secs(10);
+
+/// Who took this machine out of its team, and the session it was in then (JSON), until it is in a team again.
+pub(super) const REMOVED_KEY: &str = "removed:last";
 
 /// The addresses of this machine a team link carries. With a relay, the private ones help (same LAN, no internet) and
 /// the public one is found through the relay. Without one, they are how a joiner finds the team at all: every one
@@ -133,10 +138,18 @@ impl Daemon {
         let net = Net::start(self, endpoint, relay, remote);
         log(&format!("team {} · machine {}", team.shown_name(), net.id().fmt_short()));
         *self.net.write().unwrap() = Some(net.clone());
+        // The person's own mailbox (`<person>/terminal`): everyone in the team can write to the person from the start,
+        // before anything here has used it.
+        if self.inner.lock().unwrap().store.session_by_name("terminal").ok().flatten().is_none() {
+            let this = self.clone();
+            tokio::spawn(async move {
+                this.terminal().await;
+            });
+        }
         self.activity_rescope();
         self.grants_rescope();
         net.activity_resync();
-        // Invite codes made here that are still good: listen for them again.
+        // Invite codes made here whose time is not over: listen for them again (a used one answers that it was used).
         let codes: Vec<(String, i64)> = {
             let g = self.inner.lock().unwrap();
             g.store
@@ -146,7 +159,7 @@ impl Daemon {
                 .collect()
         };
         for (code, expires) in codes {
-            if team.invite_unused(&invite::secret(&code)) {
+            if team.invite_in_time(&invite::secret(&code)) {
                 net.listen_invite(invite::key(&code), expires, relay, self.cfg().lan()).await?;
             } else {
                 self.inner.lock().unwrap().store.delete_prefix(&format!("code:{code}"))?;
@@ -162,6 +175,30 @@ impl Daemon {
     }
 
     pub fn outbox_for(&self, id: &EndpointId) -> Vec<Message> {
+        // What waits for a person goes to whichever of their computers is back first: written to them while all were
+        // away, it waited for the one seen last, and is this one's now (which passes it to their others).
+        if let Some(t) = self.team_state()
+            && let Some(m) = t.member(id).filter(|_| t.is_active(id))
+        {
+            let mailbox = format!("{}/terminal", m.person);
+            let others: Vec<(EndpointId, String)> = t
+                .active()
+                .filter(|o| o.person == m.person && o.endpoint != *id)
+                .map(|o| (o.endpoint, o.machine.clone()))
+                .collect();
+            let g = self.inner.lock().unwrap();
+            for (other, machine) in others {
+                let waiting = g.store.outbox_for(&other.to_string(), util::now_ms()).map(|r| r.0).unwrap_or_default();
+                for msg in waiting.iter().filter(|w| render::without_machine(&w.to) == mailbox) {
+                    let _ = g.store.outbox_retarget(&msg.id, &id.to_string());
+                    let _ = g.store.readdress_receipt(
+                        &msg.id,
+                        &format!("{mailbox}@{machine}"),
+                        &format!("{mailbox}@{}", m.machine),
+                    );
+                }
+            }
+        }
         let (messages, expired) =
             self.inner.lock().unwrap().store.outbox_for(&id.to_string(), util::now_ms()).unwrap_or_default();
         if expired > 0 {
@@ -179,7 +216,7 @@ impl Daemon {
     /// Takes in a teammate's copy of the team state, passing it on if it taught us something.
     pub fn merge_state(self: &Arc<Self>, other: &TeamState) {
         let me = self.key.public();
-        let (state, removed, gone, relay_changed) = {
+        let (state, removed, gone, relay_changed, by, when, team_name) = {
             let mut g = self.inner.lock().unwrap();
             let Some(team) = g.team.as_mut() else { return };
             let relay = team.meta.body.relay.clone();
@@ -193,12 +230,20 @@ impl Daemon {
             let state = team.clone();
             let relay_changed = state.meta.body.relay != relay;
             let gone = !after.contains(&me);
+            // Who took this machine out (the one who signed its entry), for the page to say.
+            let by = gone
+                .then(|| team.members.get(&me.to_string()).map(|m| m.by))
+                .flatten()
+                .and_then(|by| team.member(&by).map(|m| m.person.clone()));
+            // and when, as the one who did it signed it
+            let when = gone.then(|| team.members.get(&me.to_string()).map(|m| m.body.ts)).flatten();
+            let team_name = team.shown_name();
             // Removed: what came with the news (a team link that replaced the one this machine knew, from a teammate
             // on an older build) is never written here, not even to the database's log.
             if !gone {
                 let _ = self.save_team(&g);
             }
-            (state, before.difference(&after).copied().collect::<Vec<_>>(), gone, relay_changed)
+            (state, before.difference(&after).copied().collect::<Vec<_>>(), gone, relay_changed, by, when, team_name)
         };
         if let Some(net) = self.net() {
             net.broadcast(&Wire::State { state: Box::new(state) });
@@ -209,6 +254,7 @@ impl Daemon {
         }
         if gone {
             log("this machine was removed from the team");
+            let was_in = self.guest_was_in();
             let mut g = self.inner.lock().unwrap();
             g.team = None;
             let _ = self.save_team(&g);
@@ -216,6 +262,16 @@ impl Daemon {
             self.activity_forget_team(&g);
             self.grants_forget_team(&g);
             let _ = g.store.scrub();
+            // What the page says once Huddle is back without a team: who took this computer out, of which team, and
+            // the session it was in then (kept until it joins or starts a team).
+            let said = serde_json::json!({
+                "team": team_name,
+                "by": by,
+                "at": util::now_ms(),
+                "when": when,
+                "session": was_in.map(|(host, label)| serde_json::json!({ "host": host, "label": label })),
+            });
+            let _ = g.store.set(REMOVED_KEY, &said.to_string());
             drop(g);
             self.restart_soon_from_team();
         } else {
@@ -261,6 +317,53 @@ impl Daemon {
             net.dial_now();
         }
         Ok(state)
+    }
+
+    /// What an invite is, asked by someone who holds it, without using it (`net::peek`): the team's name, and whose own
+    /// computers it is for, with that person's place in the order people joined: the page draws the new computer in
+    /// their colour before it is in. The order is the page's (`/api/people`): first let in, then by name.
+    pub fn peek_invite(&self, req: &JoinRequest) -> Result<(String, Option<String>, Option<usize>)> {
+        let team = self.team_state().ok_or_else(|| anyhow!("this machine is not in a team any more"))?;
+        if !req.team.is_empty() && req.team != team.id {
+            bail!("this invite is for a different team");
+        }
+        let person = team.peek(&req.secret)?;
+        let rank = person.as_ref().and_then(|p| {
+            let mut first: HashMap<&str, i64> = HashMap::new();
+            for s in team.members.values() {
+                let f = first.entry(s.body.person.as_str()).or_insert(i64::MAX);
+                if let Some(a) = team.admissions.get(&s.body.endpoint.to_string()) {
+                    *f = (*f).min(a.body.ts);
+                }
+            }
+            // Never let in (an older record): first, as the page sorts a person with no time.
+            let mut order: Vec<(i64, &str)> =
+                first.into_iter().map(|(n, at)| (if at == i64::MAX { 0 } else { at }, n)).collect();
+            order.sort();
+            order.iter().position(|(_, n)| n == p)
+        });
+        Ok((team.shown_name(), person, rank))
+    }
+
+    /// Reads four words at the computer that made them, before joining: which team, and whether they were made for
+    /// another computer of one person's (`huddle invite --me`), so the page asks for no name it would refuse. Nothing is
+    /// used. From a key of its own, so it never stands in for this computer on the network.
+    pub(super) async fn peek_words(&self, text: &str) -> Result<(String, Option<String>, Option<usize>)> {
+        let invite::Invitation::Words(code) = invite::read(text)? else { bail!("{}", invite::NOT_AN_INVITE) };
+        let (endpoint, _) = net::bind_settled(iroh::SecretKey::generate(), None, self.cfg().lan()).await?;
+        let req = JoinRequest {
+            team: String::new(),
+            secret: invite::secret(&code),
+            person: String::new(),
+            machine: String::new(),
+            proof: None,
+            owner_only: false,
+            peek: true,
+        };
+        let peer = EndpointAddr::new(invite::key(&code).public());
+        let r = net::peek(&endpoint, &peer, &req, Duration::from_secs(12)).await;
+        endpoint.close().await;
+        r
     }
 
     /// Starts a team, on the relay it chose (its own, or none yet) from the first moment.
@@ -336,6 +439,7 @@ impl Daemon {
         self: &Arc<Self>,
         invite_text: &str,
         person: &str,
+        machine: Option<&str>,
         proof: Option<String>,
     ) -> Result<TeamInfo> {
         // A proof that doesn't verify here won't anywhere: say so before leaving anything.
@@ -359,7 +463,7 @@ impl Daemon {
             let _one = self.net_lock.lock().await;
             self.stop_net_now().await;
         }
-        let res = self.join_with(invite_text, &person, proof).await;
+        let res = self.join_with(invite_text, &person, machine, proof).await;
         if let Err(e) = &res {
             log(&format!("couldn't join: {e:#}"));
             if solo {
@@ -369,11 +473,19 @@ impl Daemon {
         res
     }
 
-    async fn join_with(self: &Arc<Self>, invite_text: &str, person: &str, proof: Option<String>) -> Result<TeamInfo> {
+    async fn join_with(
+        self: &Arc<Self>,
+        invite_text: &str,
+        person: &str,
+        machine: Option<&str>,
+        proof: Option<String>,
+    ) -> Result<TeamInfo> {
         let person = util::slug(person);
         if person.is_empty() {
             bail!("your name needs letters or digits");
         }
+        // The name this computer goes by in the team: its own, unless the person gave it another as it joins.
+        let machine = machine.map(util::slug).filter(|m| !m.is_empty()).unwrap_or_else(|| self.machine.clone());
         // A code points at the key the inviting machine listens on for it; a ticket lists machines.
         let (team, secret, relay, peers) = match invite::read(invite_text)? {
             invite::Invitation::Words(code) => {
@@ -404,9 +516,10 @@ impl Daemon {
             team: team.clone(),
             secret,
             person: person.clone(),
-            machine: self.machine.clone(),
+            machine: machine.clone(),
             proof: proof.clone(),
             owner_only: proof.is_some(),
+            peek: false,
         };
         // Another computer of an account that holds a name is best let in by one of that person's own machines, which
         // every build takes: ask for that first, and once more shortly if a machine on the link couldn't be reached (it
@@ -454,7 +567,7 @@ impl Daemon {
             relay: state.meta.body.relay.clone(),
             relay_connected: None,
             person: person.clone(),
-            machine: self.machine.clone(),
+            machine: machine.clone(),
             machines: Vec::new(),
             features: vec![crate::files::FEATURE.into(), "usage-v1".into()],
             messages: Vec::new(),
@@ -466,6 +579,12 @@ impl Daemon {
             self.save_team(&g)?;
         }
         self.become_person(&person)?;
+        if machine != self.machine {
+            let mut cfg =
+                Config::load_strict().map_err(|e| anyhow!("fix {} first: {e}", crate::paths::config().display()))?;
+            cfg.machine = Some(machine);
+            cfg.save()?;
+        }
         self.restart_soon();
         Ok(info)
     }
@@ -595,6 +714,23 @@ impl Daemon {
     /// Why there is no team to show: none joined, or, with no identity kept here, perhaps a rebuilt workspace whose
     /// state was not kept.
     fn not_in_a_team(&self) -> anyhow::Error {
+        // Taken out of a team: said first, with who and when, as the page says it.
+        let removed = self.inner.lock().unwrap().store.get(REMOVED_KEY).ok().flatten();
+        if let Some(r) = removed.and_then(|v| serde_json::from_str::<serde_json::Value>(&v).ok()) {
+            let team = r["team"].as_str().unwrap_or("the team");
+            let now = util::now_ms();
+            let at = r["when"].as_i64().or_else(|| r["at"].as_i64()).map(|t| crate::render::hhmm_past(t, now));
+            let at = at.map(|t| if t.starts_with(char::is_numeric) { format!("at {t}") } else { t });
+            let who = match (r["by"].as_str(), at) {
+                (Some(by), Some(at)) => format!(": {by} took it out {at}"),
+                (None, Some(at)) => format!(": it was taken out {at}"),
+                _ => String::new(),
+            };
+            return anyhow!(
+                "this computer is no longer in {team}{who}. `{CLI} join <invite>` joins with a new invite, `{CLI} init \
+                 <team>` starts a team"
+            );
+        }
         if self.key_kept.load(std::sync::atomic::Ordering::SeqCst) {
             anyhow!("not in a team yet: `{CLI} init <team>` or `{CLI} join <invite>`")
         } else {
@@ -814,35 +950,45 @@ impl Daemon {
         })
     }
 
+    /// Asks the person at this computer, in Huddle's window, to take `who` out of the team: anyone in the team may, and
+    /// it is confirmed in person, so that no program (an agent with a shell) can take a teammate out by itself. `page`:
+    /// asked for on the page.
+    pub(super) fn remove_start(self: &Arc<Self>, who: &str, page: bool) -> Result<ConfirmStarted> {
+        let team = self.team_state().ok_or_else(|| anyhow!("not in a team"))?;
+        let hits = team_hits(&team, &self.key.public(), who)?;
+        let (action, body) = remove_words(&team, &hits);
+        let (from, command) = if page {
+            ("on your Huddle page", ON_THE_PAGE.to_string())
+        } else {
+            ("in a terminal here", format!("{CLI} remove {who}"))
+        };
+        let body = format!("{body}\n\nConfirm only if you just asked for this {from}.");
+        let text = ConfirmText { action, body, command };
+        let who = who.to_string();
+        self.begin_confirm(
+            text,
+            Box::new(move |d| {
+                // The window named who and which computers go: if that is no longer so, nobody goes.
+                let team = d.team_state().ok_or_else(|| anyhow!("not in a team"))?;
+                if !team_hits(&team, &d.key.public(), &who).is_ok_and(|now| now == hits) {
+                    bail!("Nobody was taken out: the team changed while the window was open. Ask again.");
+                }
+                let said = d.remove(&who)?;
+                Ok(if page {
+                    "Done. The team link changed too: Invite someone shows the new one.".into()
+                } else {
+                    said
+                })
+            }),
+        )
+    }
+
+    /// Takes `who` out. Reached only from a window the person confirmed (`remove_start`).
     pub(super) fn remove(self: &Arc<Self>, who: &str) -> Result<String> {
-        let me = self.key.public();
         let (state, removed) = {
             let mut g = self.inner.lock().unwrap();
             let team = g.team.as_mut().ok_or_else(|| anyhow!("not in a team"))?;
-            // `person`, `person/machine`, a machine name, or the start of a machine's key.
-            let hits: Vec<(EndpointId, String, String)> = team
-                .active()
-                .filter(|m| match who.split_once('/') {
-                    Some((p, mach)) => m.person == p && m.machine == mach,
-                    None => {
-                        m.person == who
-                            || m.machine == who
-                            || (who.len() >= 6 && m.endpoint.to_string().starts_with(who))
-                    }
-                })
-                .map(|m| (m.endpoint, m.person.clone(), m.machine.clone()))
-                .collect();
-            if hits.is_empty() {
-                bail!("no person or machine called '{who}' in the team");
-            }
-            let people: HashSet<&String> = hits.iter().map(|h| &h.1).collect();
-            if people.len() > 1 && !team.people().iter().any(|p| p == who) {
-                let opts: Vec<String> = hits.iter().map(|h| format!("{}/{}", h.1, h.2)).collect();
-                bail!("'{who}' matches machines of several people; say which: {}", opts.join(", "));
-            }
-            if hits.iter().any(|h| h.0 == me) {
-                bail!("that includes this machine; use `{CLI} leave` instead");
-            }
+            let hits = team_hits(team, &self.key.public(), who)?;
             for (id, person, machine) in &hits {
                 team.put_member(&self.key, *id, person, machine, false);
             }
@@ -943,6 +1089,26 @@ impl Daemon {
         {
             warning =
                 format!("Kept without an answer from it: {why}. Until it answers, computers connect only directly.\n");
+        }
+        // Every teammate's computer online now tests it too (at an address on this network or a VPN): one that tried
+        // and could not reach it would follow the team there and be cut off.
+        if let Some(u) = url.as_deref().filter(|_| !relays.unchecked) {
+            let missed: Vec<String> = self
+                .ask_teammates(u)
+                .await
+                .into_iter()
+                .filter(|(_, ok, why)| !*ok && !why.starts_with("not tested"))
+                .map(|(who, _, _)| who.replacen('/', "\u{2019}s ", 1))
+                .collect();
+            if !missed.is_empty() {
+                let they = if missed.len() == 1 { "it" } else { "they" };
+                bail!(
+                    "{} could not reach {u}. Moved there, {they} would be cut off from {team}, so {team} stays on the \
+                     relay it has. Choose a relay {they} can reach.",
+                    missed.join(", "),
+                    team = team.shown_name()
+                );
+            }
         }
         let state = {
             let mut g = self.inner.lock().unwrap();
@@ -1047,6 +1213,59 @@ fn sign_in_needs_a_link(invite_text: &str, proof: Option<&str>) -> Result<()> {
         bail!("signing in joins a team with its link, not a four-word code: ask for the team link");
     }
     Ok(())
+}
+
+/// The computers `who` names, all of one person: `person`, `person/machine`, a machine name, or the start of a
+/// machine's key. A person's name means that person, also where someone else's computer has the same name.
+fn team_hits(team: &TeamState, me: &EndpointId, who: &str) -> Result<Vec<(EndpointId, String, String)>> {
+    let is_person = team.active().any(|m| m.person == who);
+    let hits: Vec<(EndpointId, String, String)> = team
+        .active()
+        .filter(|m| match who.split_once('/') {
+            _ if is_person => m.person == who,
+            Some((p, mach)) => m.person == p && m.machine == mach,
+            None => m.machine == who || (who.len() >= 6 && m.endpoint.to_string().starts_with(who)),
+        })
+        .map(|m| (m.endpoint, m.person.clone(), m.machine.clone()))
+        .collect();
+    if hits.is_empty() {
+        bail!("no person or machine called '{who}' in the team");
+    }
+    if hits.iter().any(|h| h.1 != hits[0].1) {
+        let opts: Vec<String> = hits.iter().map(|h| format!("{}/{}", h.1, h.2)).collect();
+        bail!("'{who}' matches machines of several people; say which: {}", opts.join(", "));
+    }
+    if hits.iter().any(|h| h.0 == *me) {
+        bail!("that includes this machine; use `{CLI} leave` instead");
+    }
+    Ok(hits)
+}
+
+/// The window that asks to take `hits` (computers of one person) out: its one line, and what it says.
+fn remove_words(team: &TeamState, hits: &[(EndpointId, String, String)]) -> (String, String) {
+    let who = &hits[0].1;
+    let computers = hits.iter().map(|h| h.2.as_str()).collect::<Vec<_>>().join(", ");
+    let one = hits.len() == 1;
+    let s = if one { "s" } else { "" };
+    if team.active().filter(|m| m.person == *who).count() == hits.len() {
+        (
+            format!("Take {who} out of {}", team.name()),
+            format!(
+                "{who} leaves the team and every project in it, for everyone. {who}'s computer{} stop{s} reaching the \
+                 team's at once: {computers}.\n\nThe team link changes too, so the one {who} has stops working.",
+                if one { "" } else { "s" }
+            ),
+        )
+    } else {
+        (
+            format!("Take {who}'s computer{} {computers} out of {}", if one { "" } else { "s" }, team.name()),
+            format!(
+                "{computers} leave{s} the team and every project in it, for everyone, and stop{s} reaching the team's \
+                 computers at once. {who} stays, with the others.\n\nThe team link changes too, so the one known \
+                 there stops working."
+            ),
+        )
+    }
 }
 
 #[cfg(test)]

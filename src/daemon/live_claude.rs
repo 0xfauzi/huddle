@@ -247,7 +247,7 @@ pub(super) fn control_line(id: &str, request: Value) -> String {
 /// A running Claude Code.
 pub(super) struct Claude {
     /// Lines to write; dropping it closes Claude Code's input.
-    tx: std::sync::Mutex<Option<mpsc::UnboundedSender<String>>>,
+    tx: crate::locks::Mutex<Option<mpsc::UnboundedSender<String>>>,
     pub(super) pid: u32,
     /// Signals for the process (Unix signal numbers; on Windows any one kills it).
     kill: mpsc::UnboundedSender<i32>,
@@ -267,6 +267,8 @@ impl Claude {
         for v in DROPPED_VARS {
             cmd.env_remove(v);
         }
+        // Its hooks never start a Huddle: one that was stopped stays stopped once this Claude Code ends.
+        cmd.env(crate::client::LIVE_CHILD, "1");
         cmd.stderr(Stdio::piped());
         #[cfg(unix)]
         let (reader, writer) = {
@@ -306,7 +308,7 @@ impl Claude {
             }
             let _ = w.shutdown().await;
         });
-        let err_buf = std::sync::Arc::new(std::sync::Mutex::new(Vec::<u8>::new()));
+        let err_buf = std::sync::Arc::new(crate::locks::Mutex::new(Vec::<u8>::new()));
         if let Some(mut e) = stderr {
             let buf = err_buf.clone();
             tokio::spawn(async move {
@@ -369,7 +371,7 @@ impl Claude {
             let _ = out.send(Out::Exited { code: status.and_then(|s| s.code()), stderr });
         });
         Ok(Claude {
-            tx: std::sync::Mutex::new(Some(tx)),
+            tx: crate::locks::Mutex::new(Some(tx)),
             pid,
             kill: kill_tx,
             exited: exit_rx,
@@ -438,7 +440,7 @@ pub(super) enum Engine {
     Codex(super::live_codex::Codex),
     /// A unit test's stand-in: what the daemon asked of it, in order.
     #[cfg(test)]
-    Test(std::sync::Mutex<Vec<String>>),
+    Test(crate::locks::Mutex<Vec<String>>),
 }
 
 impl Engine {

@@ -60,8 +60,9 @@ pub struct SendArgs {
     /// Reuse this key when retrying the same message after a lost response. A new key sends a new message.
     #[serde(default)]
     pub idempotency_key: Option<String>,
-    /// "person/session@machine" from list_team; a reply goes to the message's from (with notify, `to` may be your
-    /// user's name).
+    /// "person/session@machine" from list_team for an agent session; a person's name (your own user's or a
+    /// teammate's) for the person themselves: it shows on their Huddle page, never to their agents, and says which
+    /// agent of whose wrote it. A reply goes to the message's from.
     pub to: String,
     /// The message, with the point in the first line.
     pub message: String,
@@ -238,7 +239,8 @@ impl ReasonNetworkMcp {
         Ok(self.finish(&key, res, true).await)
     }
 
-    #[tool(description = "Send a message to one teammate's agent session, optionally with small text files.")]
+    #[tool(description = "Send a message to one teammate's agent session, or to a person (by their name: it shows \
+                          on their Huddle page), optionally with small text files.")]
     async fn send_message(
         &self,
         Parameters(a): Parameters<SendArgs>,
@@ -334,9 +336,10 @@ impl ReasonNetworkMcp {
     #[tool(description = "Live sessions, only when your user asks in their own words: open (their Huddle page, in \
                           their browser: you get the path of a file to open, never a code), start (one of their Claude \
                           Code or Codex sessions goes live for teammates; a window asks them first), join (a teammate's), \
-                          events, send, pass, take, stop, allow, deny, end, status. Allow, a host's send, start and \
-                          pass open a window on your user's screen with a code: tell them the code and that it is \
-                          their decision. Never answer a request of your own session.")]
+                          events, pass, take, stop, allow, deny, end, status. Allow, start and pass open a window on \
+                          your user's screen with a code: tell them the code and that it is their decision. Never answer \
+                          a request of your own session. You cannot put a prompt into a live session: your user types \
+                          their own. To answer someone who wrote to you, use send_message to their address.")]
     async fn live(&self, Parameters(a): Parameters<LiveArgs>) -> Result<CallToolResult, McpError> {
         let res = self.live_action(a).await.map(|t| render::defang(&t));
         Ok(match res {
@@ -404,13 +407,14 @@ impl ReasonNetworkMcp {
                 out.push(format!("(last event {}{})", page.last, if page.ended { ", ended" } else { "" }));
                 out.join("\n")
             }
-            "send" => {
-                let t = text()?;
-                match self.link.call::<LiveActed>(act(Action::Prompt { text: t.clone(), seen: 0, take: false })).await {
-                    Ok(r) => acted(r),
-                    Err(_) => acted(self.link.call(act(Action::Input { text: t })).await?),
-                }
-            }
+            // A prompt or a suggestion in the user's name is theirs to send (an agent never speaks as a person): an
+            // agent's call opens no window whose code it would then hand them, as the window says never to type one an
+            // agent gives. The answer to a person who wrote goes to that person.
+            "send" => anyhow::bail!(
+                "Not sent. send puts text into a live session as your user's own prompt or suggestion, so only they \
+                 send it: ask them to type it on Huddle's page or in the session. If you meant to answer someone who \
+                 wrote to you, use send_message to their address (a person by their name: it shows on their Huddle page)."
+            ),
             "pass" => acted(self.link.call(act(Action::Pass { person: text()? })).await?),
             "take" => acted(self.link.call(act(Action::Take)).await?),
             "stop" => acted(self.link.call(act(Action::Stop)).await?),

@@ -66,6 +66,7 @@ pub struct HookCall {
     pub through_reason: Option<bool>,
     pub agent: String,
     /// `start`, `prompt`, `tool`, `stop`, `end`, or `doing` (only reports what the session is doing).
+    /// Shell sessions explicitly report `busy`, `idle` or `end` without supplying activity.
     pub event: String,
     pub session_id: String,
     #[serde(default)]
@@ -392,7 +393,8 @@ pub enum Request {
         #[serde(default)]
         new: bool,
     },
-    /// Remove a person (all their machines) or one machine from the team.
+    /// Remove a person (all their machines) or one machine from the team, once the person at this computer confirms it
+    /// in Huddle's window. Replies `ConfirmStarted`.
     Remove {
         who: String,
     },
@@ -871,6 +873,22 @@ pub struct Message {
     /// a message for a machine whose presence says it takes files.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub files: Vec<Attachment>,
+    /// Where a person wrote it from on their page (a session, a turn of it), so that the one it goes to can open it with
+    /// the rights they already have. An engine from before it drops this field.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub place: Option<MsgPlace>,
+}
+
+/// The place a message was written from: a session's activity id, and one of its turns.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MsgPlace {
+    pub session: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub turn: Option<String>,
+    /// Sent as an ask to join that session (the page's "Ask to join"): only then is it one. Never taken from the place
+    /// alone. An engine from before it drops this field, and its message is a plain one.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub ask: bool,
 }
 
 /// A small text file carried in a message.
@@ -1070,12 +1088,19 @@ pub struct InboundInfo {
     pub tool: String,
     /// The first line of the call as shown, at most 80 characters.
     pub summary: String,
+    /// The whole call as shown, every line (at most 4000 characters, with a mark saying what was cut): the page shows
+    /// this, so what is approved is seen before Yes.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub whole: String,
     pub deadline: i64,
     /// How many windows were opened for it.
     pub opens: u8,
     /// The owner's session it is of (its activity id), as the request says.
     #[serde(default)]
     pub session: String,
+    /// The guest who drives that session now, whose prompt made the call, as the gate machine says.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub driver: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -1084,8 +1109,17 @@ pub struct OutboundInfo {
     pub label: String,
     pub tool: String,
     pub summary: String,
+    /// The whole call as shown (as `InboundInfo::whole`).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub whole: String,
     /// The people asked.
     pub asked: Vec<String>,
+    /// The people who hold approve over the session, but none of whose computers could be reached to ask.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub unreached: Vec<String>,
+    /// The session's activity id.
+    #[serde(default)]
+    pub session: String,
     pub created_at: i64,
     pub deadline: i64,
 }
@@ -1422,6 +1456,21 @@ pub struct SessionInfo {
     /// teammates whom its person lets watch it in full can join it now. Older engines leave it out, and ignore it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub hosted: bool,
+    /// Its person's Huddle runs it (a live session started or opened on the page): only its host's and its driver's
+    /// prompts start its turns, so a message waits for its next turn and wakes nothing. Older engines leave it out.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub turns_only: bool,
+    /// A request of its agent's waits for the answer of the people the project's rule names (its gate), until a time:
+    /// everyone told of the session can see that it waits, and for whom. Older engines leave it out, and ignore it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub waits: Option<SessionWaits>,
+}
+
+/// Who a session's waiting request is asked of, and until when it waits (the gate's deadline).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SessionWaits {
+    pub people: Vec<String>,
+    pub until: i64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -1591,14 +1640,32 @@ pub struct LivePage {
     /// This connection was bound in a window; it acts while it is the newest bound view.
     pub bound: bool,
     pub acting: bool,
+    /// Another view acts (a page of this person's that is open, or `huddle` outside the page): this one only watches
+    /// because of it. False when no view acts, such as after the page that acted was closed.
+    #[serde(default)]
+    pub others_act: bool,
     /// A guest's page: the host's machine has said nothing for `live::LOST_AFTER_MS` while the session was live, so the
     /// connection to it counts as gone and nothing is sent.
     #[serde(default)]
     pub lost: bool,
+    /// A guest's page: when this machine's join ended from here (the person left, or the last page holding it
+    /// closed, `left_closed`), so the page says they left and when, not that a connection was lost.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub left_at: Option<i64>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub left_closed: bool,
     /// A guest's page: changes whenever earlier turns came from the host's machine, or what it said of them did, so
     /// the page reads the session again (`View::detail`).
     #[serde(default)]
     pub earlier: u64,
+    /// A guest's page: what this person sent into the session and what the host's machine said became of each, as the
+    /// join's rows have them (an input's row, then its receipts), so the page says it where it was written.
+    #[serde(default)]
+    pub mine: Vec<JoinRow>,
+    /// A host's page: what a window of Huddle's that is up now asks about this session, when something other than
+    /// this page opened it (an agent's tool, a command), so the page says that it waits and for what.
+    #[serde(default)]
+    pub window: Option<String>,
 }
 
 /// What came of a live action: a line, and the window it put up, if it needs one.

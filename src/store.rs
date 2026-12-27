@@ -15,6 +15,19 @@ use std::{
     path::{Path, PathBuf},
 };
 
+/// One session of this computer's, as the activity log has it (see `activity_session_spans`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SessionSpan {
+    pub agent: String,
+    pub start: i64,
+    pub last: i64,
+    pub ended: bool,
+    pub turns: Vec<i64>,
+}
+
+/// A message of the person's own exchange: the message, its direction, when the person saw it, and its stage.
+pub type MineRow = (Message, String, Option<i64>, String);
+
 pub struct Store {
     db: Connection,
     inbox: PathBuf,
@@ -145,6 +158,7 @@ CREATE TABLE IF NOT EXISTS key_checks (
     at INTEGER NOT NULL,
     entry INTEGER NOT NULL DEFAULT 0,
     confirmed INTEGER NOT NULL DEFAULT 0,
+    mine INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (team, endpoint)
 );
 CREATE TABLE IF NOT EXISTS activity (
@@ -313,8 +327,60 @@ impl Store {
                 "UPDATE sent_receipts SET stage='handed_to_agent',updated_at=?2 WHERE id=?1 AND stage <> 'replied'",
                 params![id, now],
             )?;
+            self.db
+                .execute("UPDATE messages SET handed_at = COALESCE(handed_at, ?2) WHERE id = ?1", params![id, now])?;
         }
         Ok(())
+    }
+
+    /// What became of the messages `person` sent here since `since`, as their computers are told it (`Wire::Fate`):
+    /// (id, sender, stage), handed to an agent or refused while held. At most `limit`, the newest.
+    pub fn fates_from(&self, person: &str, since: i64, limit: usize) -> Result<Vec<(String, String, &'static str)>> {
+        let mut out = Vec::new();
+        for (sql, stage) in [
+            (
+                "SELECT id, sender FROM messages WHERE handed_at >= ?2 AND substr(sender, 1, length(?1) + 1) = ?1 || '/'
+                 ORDER BY handed_at DESC LIMIT ?3",
+                "handed_to_agent",
+            ),
+            (
+                "SELECT id, sender FROM refusals WHERE at >= ?2 AND substr(sender, 1, length(?1) + 1) = ?1 || '/'
+                 ORDER BY at DESC LIMIT ?3",
+                "rejected",
+            ),
+        ] {
+            let mut st = self.db.prepare_cached(sql)?;
+            let rows = st.query_map(params![person, since, limit as i64], |r| Ok((r.get(0)?, r.get(1)?, stage)))?;
+            out.extend(rows.collect::<rusqlite::Result<Vec<_>>>()?);
+        }
+        // Written to this person's own mailbox: drawn on their page, seen, answered (`Wire::Fate` sent at the time is lost
+        // on a computer that was off then). The oldest stage first: the receipt there only moves forward.
+        let mut st = self.db.prepare_cached(
+            "SELECT id, sender, shown_at, seen_at, stage FROM mail_kept WHERE dir = 'received' AND sent_at >= ?2
+             AND substr(sender, 1, length(?1) + 1) = ?1 || '/' AND (shown_at IS NOT NULL OR seen_at IS NOT NULL
+             OR stage = 'replied') ORDER BY sent_at DESC LIMIT ?3",
+        )?;
+        let rows = st.query_map(params![person, since, limit as i64], |r| {
+            Ok((
+                r.get::<_, String>(0)?,
+                r.get::<_, String>(1)?,
+                r.get::<_, Option<i64>>(2)?,
+                r.get::<_, Option<i64>>(3)?,
+                r.get::<_, String>(4)?,
+            ))
+        })?;
+        for (id, sender, shown, seen, stage) in rows.collect::<rusqlite::Result<Vec<_>>>()? {
+            if shown.is_some() {
+                out.push((id.clone(), sender.clone(), "shown"));
+            }
+            if seen.is_some() {
+                out.push((id.clone(), sender.clone(), "seen"));
+            }
+            if stage == "replied" {
+                out.push((id, sender, "replied"));
+            }
+        }
+        Ok(out)
     }
 
     pub fn send_outcome(&self, id: &str, state: &str) -> Result<()> {
@@ -393,7 +459,15 @@ impl Store {
     /// The database at `path`, and the folder `inbox` that messages' files are saved in.
     pub fn open(path: &Path, inbox: PathBuf) -> Result<Self> {
         let db = Connection::open(path)?;
+        // A store made just now is where Huddle on this computer began: nothing before then can be known here.
+        let fresh = !db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'kv'")?.exists([])?;
         db.execute_batch(SCHEMA)?;
+        if fresh {
+            db.execute(
+                "INSERT OR IGNORE INTO kv (key, value) VALUES ('began', ?1)",
+                [crate::util::now_ms().to_string()],
+            )?;
+        }
         // Added when a title could name a session: a session remembered from before may have had its name chosen, and
         // nothing says which, so a title names none of them. One transaction, so the table is never there without them.
         {
@@ -475,6 +549,11 @@ impl Store {
         if !db.prepare("SELECT 1 FROM pragma_table_info('key_checks') WHERE name='confirmed'")?.exists([])? {
             db.execute("ALTER TABLE key_checks ADD COLUMN confirmed INTEGER NOT NULL DEFAULT 0", [])?;
         }
+        // The `ts` of this machine's own member entry when the words were compared (see `Daemon::key_checks`). Rows
+        // from before it get 0: for those the time of the comparison is all there is.
+        if !db.prepare("SELECT 1 FROM pragma_table_info('key_checks') WHERE name='mine'")?.exists([])? {
+            db.execute("ALTER TABLE key_checks ADD COLUMN mine INTEGER NOT NULL DEFAULT 0", [])?;
+        }
         // The label a session's events carry, fixed when it is first logged (see `activity_next`).
         if !db.prepare("SELECT 1 FROM pragma_table_info('activity_sessions') WHERE name='label'")?.exists([])? {
             db.execute("ALTER TABLE activity_sessions ADD COLUMN label TEXT", [])?;
@@ -490,10 +569,19 @@ impl Store {
             // this machine was told of that session).
             ("from_session", "TEXT"),
             ("to_session", "TEXT"),
+            // Where a person wrote it from (`MsgPlace`, as JSON).
+            ("place", "TEXT"),
+            // Written to the person: when a Huddle page of theirs first drew it (its writer is told: `shown`).
+            ("shown_at", "INTEGER"),
         ] {
             if !db.prepare("SELECT 1 FROM pragma_table_info('mail_kept') WHERE name=?1")?.exists([column])? {
                 db.execute(&format!("ALTER TABLE mail_kept ADD COLUMN {column} {definition}"), [])?;
             }
+        }
+        // When an agent was handed a message that came from another computer: told to its sender's computers again
+        // when they connect, since the word sent at the time (`Wire::Fate`) is lost on a computer offline then.
+        if !db.prepare("SELECT 1 FROM pragma_table_info('messages') WHERE name='handed_at'")?.exists([])? {
+            db.execute("ALTER TABLE messages ADD COLUMN handed_at INTEGER", [])?;
         }
         db.execute_batch(
             "CREATE TABLE IF NOT EXISTS refusals (
@@ -519,7 +607,7 @@ impl Store {
         }
         self.db.execute(
             "INSERT OR IGNORE INTO mail_kept (id, dir, sender, recipient, body, reply_to, sent_at, stage, updated_at,
-             notify, files) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?7, ?9, ?10)",
+             notify, files, place) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?7, ?9, ?10, ?11)",
             params![
                 m.id,
                 dir,
@@ -530,7 +618,8 @@ impl Store {
                 m.sent_at,
                 stage,
                 m.notify,
-                m.files.iter().map(|f| f.name.as_str()).collect::<Vec<_>>().join("\n")
+                m.files.iter().map(|f| f.name.as_str()).collect::<Vec<_>>().join("\n"),
+                m.place.as_ref().map(|p| serde_json::to_string(p).expect("a place serializes"))
             ],
         )?;
         // An answer from here: the message it answers was replied to.
@@ -545,12 +634,49 @@ impl Store {
         Ok(())
     }
 
+    /// What an agent of the person's own asked to be shown on their screen: it waits in their own mailbox (`mine`) as
+    /// what a teammate writes to them does, or nothing would show it.
+    pub fn keep_for_person(&self, m: &Message, mine: &str) -> Result<()> {
+        self.keep_copy(m, "received", mine, "waiting")
+    }
+
     /// The messages kept for the page sent from `since` on, before `until`, oldest first (at most `limit`).
     pub fn mail_kept(&self, since: i64, until: i64, limit: usize) -> Result<Vec<crate::history::MessageView>> {
-        let mut st = self.db.prepare_cached(
-            "SELECT id, dir, sender, recipient, body, reply_to, sent_at, stage, from_session, to_session FROM mail_kept
-             WHERE sent_at >= ?1 AND sent_at < ?2 ORDER BY sent_at, rowid LIMIT ?3",
+        self.mail_kept_where(
+            "SELECT id, dir, sender, recipient, body, reply_to, sent_at, stage, from_session, to_session, place,
+             updated_at, seen_at FROM mail_kept WHERE sent_at >= ?1 AND sent_at < ?2 ORDER BY sent_at, rowid LIMIT ?3",
+            since,
+            until,
+            limit,
+        )
+    }
+
+    /// The messages received from `since` on, before `until`, that may still wait for the person (not held, answered,
+    /// refused or dropped), the newest `limit`, with the messages of this person's they answer: what waits is chosen
+    /// by whether it was seen or answered, never by the day it was written. Oldest first.
+    pub fn mail_may_wait(&self, since: i64, until: i64, limit: usize) -> Result<Vec<crate::history::MessageView>> {
+        let mut v = self.mail_kept_where(
+            "SELECT id, dir, sender, recipient, body, reply_to, sent_at, stage, from_session, to_session, place,
+             updated_at, seen_at FROM mail_kept WHERE sent_at < ?2 AND ((dir = 'received' AND sent_at >= ?1
+             AND stage NOT IN ('held', 'replied', 'refused', 'dropped')) OR (dir = 'sent' AND id IN (SELECT reply_to
+             FROM mail_kept WHERE dir = 'received' AND sent_at >= ?1 AND sent_at < ?2 AND reply_to IS NOT NULL)))
+             ORDER BY sent_at DESC, rowid DESC LIMIT ?3",
+            since,
+            until,
+            limit,
         )?;
+        v.reverse();
+        Ok(v)
+    }
+
+    fn mail_kept_where(
+        &self,
+        sql: &str,
+        since: i64,
+        until: i64,
+        limit: usize,
+    ) -> Result<Vec<crate::history::MessageView>> {
+        let mut st = self.db.prepare_cached(sql)?;
         let rows = st
             .query_map(params![since, until, limit as i64], |r| {
                 Ok(crate::history::MessageView {
@@ -564,10 +690,85 @@ impl Store {
                     stage: r.get(7)?,
                     from_session: r.get(8)?,
                     to_session: r.get(9)?,
+                    place: r.get::<_, Option<String>>(10)?.and_then(|p| serde_json::from_str(&p).ok()),
+                    stage_at: r.get(11)?,
+                    seen_at: r.get(12)?,
                     ..Default::default()
                 })
             })?
             .collect::<rusqlite::Result<_>>()?;
+        Ok(rows)
+    }
+
+    /// One of this person's own computers says message `id`, written to the person, was seen or answered there: it is
+    /// here too, so it waits on neither.
+    pub fn mail_mine_fate(&self, id: &str, stage: &str, at: i64) -> Result<()> {
+        self.db.execute(
+            "UPDATE mail_kept SET seen_at = COALESCE(seen_at, ?2) WHERE dir = 'received' AND id = ?1",
+            params![id, at],
+        )?;
+        if stage == "replied" {
+            self.db.execute(
+                "UPDATE mail_kept SET stage = 'replied', updated_at = ?2 WHERE dir = 'received' AND id = ?1",
+                params![id, at],
+            )?;
+        }
+        Ok(())
+    }
+
+    /// What this person wrote to someone from another computer of theirs, kept here too so that the exchange is whole
+    /// on each of their computers. Whether it is new here.
+    pub fn keep_mirror_sent(&self, m: &Message) -> Result<bool> {
+        let before = self.db.query_row("SELECT 1 FROM mail_kept WHERE id = ?1 AND dir = 'sent'", [&m.id], |_| Ok(()));
+        if before.optional()?.is_some() {
+            return Ok(false);
+        }
+        self.keep_copy(m, "sent", &m.to, "accepted")?;
+        Ok(true)
+    }
+
+    /// What was written to the person (`mine`, their mailbox `person/terminal`) and what they wrote to someone's
+    /// mailbox or in answer, from `since` on: for their other computers (`Daemon::fate_sync_for`). Each message, its
+    /// direction, when it was seen here, and its stage here.
+    pub fn mail_mine(&self, mine: &str, since: i64) -> Result<Vec<MineRow>> {
+        let mut st = self.db.prepare_cached(
+            "SELECT id, dir, sender, recipient, body, reply_to, sent_at, stage, seen_at, notify, place FROM mail_kept
+             WHERE sent_at >= ?2 AND (
+               (dir = 'received' AND (recipient = ?1 OR recipient LIKE ?1 || '@%'))
+               OR (dir = 'sent' AND (sender = ?1 OR sender LIKE ?1 || '@%')
+                   AND (recipient LIKE '%/terminal' OR recipient LIKE '%/terminal@%' OR reply_to IS NOT NULL)))
+             ORDER BY sent_at LIMIT 500",
+        )?;
+        let rows = st
+            .query_map(params![mine, since], |r| {
+                let m = Message {
+                    id: r.get(0)?,
+                    from: r.get(2)?,
+                    from_agent: None,
+                    from_repo: None,
+                    to: r.get(3)?,
+                    via: None,
+                    reply_to: r.get(5)?,
+                    body: r.get(4)?,
+                    wake: false,
+                    notify: r.get(9)?,
+                    sent_at: r.get(6)?,
+                    approval: None,
+                    files: Vec::new(),
+                    place: r.get::<_, Option<String>>(10)?.and_then(|p| serde_json::from_str(&p).ok()),
+                };
+                Ok((m, r.get(1)?, r.get(8)?, r.get(7)?))
+            })?
+            .collect::<rusqlite::Result<_>>()?;
+        Ok(rows)
+    }
+
+    /// When the person saw each message written to them that they have seen, by id, from `since` on.
+    pub fn mail_seen_at(&self, since: i64) -> Result<HashMap<String, i64>> {
+        let mut st = self.db.prepare_cached(
+            "SELECT id, seen_at FROM mail_kept WHERE dir = 'received' AND seen_at IS NOT NULL AND sent_at >= ?1",
+        )?;
+        let rows = st.query_map([since], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<rusqlite::Result<_>>()?;
         Ok(rows)
     }
 
@@ -608,6 +809,14 @@ impl Store {
     pub fn mail_seen(&self, id: &str, at: i64) -> Result<bool> {
         Ok(self.db.execute(
             "UPDATE mail_kept SET seen_at = COALESCE(seen_at, ?2) WHERE dir = 'received' AND id = ?1",
+            params![id, at],
+        )? > 0)
+    }
+
+    /// A Huddle page of the person drew message `id`, written to them: when it first did. Whether this is the first time.
+    pub fn mail_shown_here(&self, id: &str, at: i64) -> Result<bool> {
+        Ok(self.db.execute(
+            "UPDATE mail_kept SET shown_at = ?2 WHERE dir = 'received' AND id = ?1 AND shown_at IS NULL",
             params![id, at],
         )? > 0)
     }
@@ -787,6 +996,16 @@ impl Store {
     }
 
     /// Who message `id` was sent to, as its receipt says.
+    /// Who sent `id` from here and to whom (both as stored), when it was sent from here.
+    pub fn receipt_ends(&self, id: &str) -> Result<Option<(String, String)>> {
+        Ok(self
+            .db
+            .query_row("SELECT sender, recipient FROM sent_receipts WHERE id = ?1", [id], |r| {
+                Ok((r.get(0)?, r.get(1)?))
+            })
+            .optional()?)
+    }
+
     pub fn receipt_recipient(&self, id: &str) -> Result<Option<String>> {
         Ok(self.db.query_row("SELECT recipient FROM sent_receipts WHERE id = ?1", [id], |r| r.get(0)).optional()?)
     }
@@ -796,8 +1015,14 @@ impl Store {
     pub fn receipt_fate(&self, id: &str, stage: &str) -> Result<()> {
         let keep: &[&str] = match stage {
             "replied" => &["replied"],
-            "handed_to_agent" => &["handed_to_agent", "replied"],
-            _ => &["handed_to_agent", "replied", "rejected"],
+            // Seen by the person it was written to (their own mailbox): only an answer comes after.
+            "seen" => &["seen", "replied"],
+            // Drawn on a Huddle page of theirs: only seen or an answer comes after.
+            "shown" => &["shown", "seen", "replied", "handed_to_agent", "rejected"],
+            // Told on their screen (the computer's own notification): drawn on their page, seen or answered after.
+            "told" => &["told", "shown", "seen", "replied", "handed_to_agent", "rejected"],
+            "handed_to_agent" => &["handed_to_agent", "replied", "seen"],
+            _ => &["handed_to_agent", "replied", "rejected", "seen", "shown", "told"],
         };
         let keep = keep.iter().map(|s| format!("'{s}'")).collect::<Vec<_>>().join(",");
         self.db.execute(
@@ -950,6 +1175,12 @@ impl Store {
             }
             let _ = self.count(crate::util::now_ms(), Counted::Received);
             let _ = self.observe_reply(&m);
+            // Passed on by the person, who read it to do so: seen by them, so it does not come back to them as a new
+            // wait in the session it went to (it waits there for the agent, not for them).
+            let _ = self.db.execute(
+                "UPDATE mail_kept SET seen_at = COALESCE(seen_at, ?2) WHERE dir = 'received' AND id = ?1",
+                params![m.id, crate::util::now_ms()],
+            );
             done.push(m);
         }
         Ok((done, unsaved))
@@ -960,6 +1191,12 @@ impl Store {
             "INSERT OR REPLACE INTO outbox (id, target, msg, created_at) VALUES (?1, ?2, ?3, ?4)",
             params![m.id, target, serde_json::to_string(m)?, m.sent_at],
         )?;
+        Ok(())
+    }
+
+    /// An undelivered message goes to another machine instead (another computer of the same person).
+    pub fn outbox_retarget(&self, id: &str, target: &str) -> Result<()> {
+        self.db.execute("UPDATE outbox SET target = ?2 WHERE id = ?1", params![id, target])?;
         Ok(())
     }
 
@@ -1048,6 +1285,15 @@ impl Store {
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
+    /// The `ts` of this machine's own member entry when each machine of `team` was marked as compared (0: not known,
+    /// a mark from before it was recorded), for marks made through the window.
+    pub fn key_check_mine(&self, team: &str) -> Result<HashMap<String, i64>> {
+        let mut st =
+            self.db.prepare_cached("SELECT endpoint, mine FROM key_checks WHERE team = ?1 AND confirmed = 1")?;
+        let rows = st.query_map([team], |r| Ok((r.get(0)?, r.get(1)?)))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
     /// Whether `team` holds marks for `person` made before marks needed a confirmation window.
     pub fn legacy_key_checks(&self, team: &str, person: &str) -> Result<bool> {
         let mut st =
@@ -1064,14 +1310,15 @@ impl Store {
         machines: &[(iroh::EndpointId, i64)],
         digest: &str,
         at: i64,
+        mine: i64,
     ) -> Result<()> {
         let transaction = self.db.unchecked_transaction()?;
         transaction.execute("DELETE FROM key_checks WHERE team = ?1 AND person = ?2", params![team, person])?;
         for (e, entry) in machines {
             transaction.execute(
-                "INSERT OR REPLACE INTO key_checks (team, endpoint, person, digest, at, entry, confirmed) VALUES (?1, \
-                 ?2, ?3, ?4, ?5, ?6, 1)",
-                params![team, e.to_string(), person, digest, at, entry],
+                "INSERT OR REPLACE INTO key_checks (team, endpoint, person, digest, at, entry, confirmed, mine) \
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, 1, ?7)",
+                params![team, e.to_string(), person, digest, at, entry, mine],
             )?;
         }
         transaction.commit()?;
@@ -1092,6 +1339,15 @@ impl Store {
 
     pub fn get(&self, key: &str) -> Result<Option<String>> {
         Ok(self.db.query_row("SELECT value FROM kv WHERE key = ?1", [key], |r| r.get(0)).optional()?)
+    }
+
+    /// Since when this computer can know what agents did: when its store was made, or the first activity it holds if
+    /// that is older (a teammate's work, or one read from before). None for a store made before this was kept.
+    pub fn began(&self) -> Result<Option<i64>> {
+        let made: Option<i64> = self.get("began")?.and_then(|v| v.parse().ok());
+        let Some(made) = made else { return Ok(None) };
+        let first: Option<i64> = self.db.query_row("SELECT MIN(at) FROM activity", [], |r| r.get(0))?;
+        Ok(Some(first.map_or(made, |f| f.min(made))))
     }
 
     pub fn set(&self, key: &str, value: &str) -> Result<()> {
@@ -1613,6 +1869,15 @@ impl Store {
         )?)
     }
 
+    /// The requests of the whole record counted by the hour (`at` / one hour) they were asked in, oldest first.
+    pub fn record_request_hours(&self) -> Result<Vec<(i64, i64)>> {
+        let mut st = self.db.prepare_cached(
+            "SELECT at / 3600000, COUNT(*) FROM approval_record WHERE kind IN ('request', 'received') GROUP BY 1 ORDER BY 1",
+        )?;
+        let rows = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
     /// Every row of `kind`, in order.
     // Part B's gate and part C's verify read the record through this.
     #[cfg_attr(not(test), allow(dead_code))]
@@ -1661,6 +1926,9 @@ impl Store {
             .optional()?)
     }
 }
+
+/// A session of `activity_starts_by_folder`: its folder, the repository its events name, its first and last event.
+pub type FolderSession = (String, Option<String>, i64, i64);
 
 /// The activity log. `activity_sessions` maps a session's agent key (which holds the agent's own session id) to the
 /// opaque id its events go by: it stays on this machine.
@@ -1868,6 +2136,30 @@ impl Store {
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
+    /// Each of `origin`'s sessions since `since`, per agent: its first and last event, whether it ended (an `end`
+    /// event), and when each of its prompts came (at most 60, the latest), for This computer's agent lines.
+    pub fn activity_session_spans(&self, origin: &str, since: i64) -> Result<Vec<SessionSpan>> {
+        let mut statement = self.db.prepare_cached(
+            "SELECT agent, MIN(at), MAX(at), MAX(kind = 'end'), GROUP_CONCAT(CASE WHEN kind = 'prompt' THEN at END) \
+             FROM activity WHERE origin = ?1 AND at >= ?2 GROUP BY agent, session ORDER BY 2",
+        )?;
+        let rows = statement.query_map(rusqlite::params![origin, since], |r| {
+            let prompts: Option<String> = r.get(4)?;
+            let mut turns: Vec<i64> =
+                prompts.unwrap_or_default().split(',').filter_map(|t| t.trim().parse().ok()).collect();
+            turns.sort_unstable();
+            let cut = turns.len().saturating_sub(60);
+            Ok(SessionSpan {
+                agent: r.get(0)?,
+                start: r.get(1)?,
+                last: r.get(2)?,
+                ended: r.get::<_, i64>(3)? != 0,
+                turns: turns.split_off(cut),
+            })
+        })?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
     pub fn activity_repos(&self, origin: &str) -> Result<Vec<Option<String>>> {
         let mut statement = self.db.prepare_cached("SELECT DISTINCT repo FROM activity WHERE origin = ?1")?;
         let repos = statement.query_map([origin], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
@@ -1933,6 +2225,19 @@ impl Store {
         Ok(gone)
     }
 
+    /// Drops `origin`'s events in `repo` stamped at `from` or later (a machine taken out keeps its days before), and
+    /// overlaps with sessions left with none. Returns how many events went.
+    pub fn activity_delete_from(&self, origin: &str, repo: Option<&str>, from: i64) -> Result<usize> {
+        let transaction = self.db.unchecked_transaction()?;
+        let gone = transaction.execute(
+            "DELETE FROM activity WHERE origin = ?1 AND repo IS ?2 AND at >= ?3",
+            params![origin, repo, from],
+        )?;
+        orphaned_overlaps(&transaction)?;
+        transaction.commit()?;
+        Ok(gone)
+    }
+
     /// Drops every event of a machine other than `me`, and overlaps with sessions left with none. Returns how many
     /// events went.
     pub fn activity_delete_remote(&self, me: &str) -> Result<usize> {
@@ -1957,15 +2262,15 @@ impl Store {
     /// When each of `origin`'s sessions from `since` on first did something, with the folder it ran in (as its hooks
     /// said, else as a remembered session's) and the repository its events name, the earliest first. Sessions whose
     /// folder this machine never kept are not here.
-    pub fn activity_starts_by_folder(&self, origin: &str, since: i64) -> Result<Vec<(String, Option<String>, i64)>> {
+    pub fn activity_starts_by_folder(&self, origin: &str, since: i64) -> Result<Vec<FolderSession>> {
         let mut st = self.db.prepare_cached(
-            "SELECT COALESCE(k.cwd, s.cwd), MAX(a.repo), MIN(a.at) FROM activity a
+            "SELECT COALESCE(k.cwd, s.cwd), MAX(a.repo), MIN(a.at), MAX(a.at) FROM activity a
                JOIN activity_sessions k ON k.session = a.session
                LEFT JOIN sessions s ON s.key = k.key AND s.mailbox = 0 AND s.cwd <> ''
               WHERE a.origin = ?1 AND a.at >= ?2 AND COALESCE(k.cwd, s.cwd) IS NOT NULL
               GROUP BY a.session ORDER BY 3 LIMIT 20000",
         )?;
-        let rows = st.query_map(params![origin, since], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?;
+        let rows = st.query_map(params![origin, since], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
@@ -1988,6 +2293,36 @@ impl Store {
 
     pub fn activity_oldest(&self) -> Result<Option<i64>> {
         Ok(self.db.query_row("SELECT MIN(at) FROM activity", [], |r| r.get(0))?)
+    }
+
+    /// The stretches of work of each session with an event from `since` on, keyed by (origin, session): runs of
+    /// events no two of which are more than `gap` apart. A session that went live again the next morning is two runs,
+    /// not one through the night.
+    #[allow(clippy::type_complexity)]
+    pub fn activity_runs(&self, since: i64, gap: i64) -> Result<HashMap<(String, String), Vec<(i64, i64)>>> {
+        let mut st = self.db.prepare_cached(
+            "SELECT origin, session, at, prev FROM (
+                 SELECT origin, session, at,
+                        LAG(at) OVER (PARTITION BY origin, session ORDER BY at, id) AS prev,
+                        LEAD(at) OVER (PARTITION BY origin, session ORDER BY at, id) AS next
+                   FROM activity WHERE at >= ?1)
+              WHERE prev IS NULL OR at - prev > ?2 OR next IS NULL OR next - at > ?2
+              ORDER BY origin, session, at",
+        )?;
+        let mut out: HashMap<(String, String), Vec<(i64, i64)>> = HashMap::new();
+        let rows = st.query_map(params![since, gap], |r| {
+            Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, i64>(2)?, r.get::<_, Option<i64>>(3)?))
+        })?;
+        for row in rows {
+            let (origin, session, at, prev) = row?;
+            let runs = out.entry((origin, session)).or_default();
+            // the first event, or one after a gap, begins a run; the last event before a gap ends one
+            match runs.last_mut() {
+                Some(r) if prev.is_some_and(|p| at - p <= gap) => r.1 = at,
+                _ => runs.push((at, at)),
+            }
+        }
+        Ok(out)
     }
 
     /// Each session with an event from `since` on, as one row: who, where and when, from all of its events then (at
@@ -2303,6 +2638,7 @@ fn message(r: &Row) -> rusqlite::Result<Message> {
         sent_at: r.get(9)?,
         approval: r.get::<_, Option<String>>(10)?.and_then(|a| serde_json::from_str(&a).ok()),
         files: Vec::new(),
+        place: None,
     })
 }
 
@@ -2365,8 +2701,8 @@ mod tests {
         let store = Store::open(Path::new(":memory:"), temp_inbox()).unwrap();
         let k = |b: u8| iroh::SecretKey::from_bytes(&[b; 32]).public();
         let (b1, b2, b3, c1) = (k(1), k(2), k(3), k(4));
-        store.put_key_checks("t/f", "bob", &[(b1, 11), (b2, 12)], "d1", 1).unwrap();
-        store.put_key_checks("t/f", "carol", &[(c1, 13)], "d2", 2).unwrap();
+        store.put_key_checks("t/f", "bob", &[(b1, 11), (b2, 12)], "d1", 1, 0).unwrap();
+        store.put_key_checks("t/f", "carol", &[(c1, 13)], "d2", 2, 0).unwrap();
         let got = store.key_checks("t/f").unwrap();
         assert_eq!(got.len(), 3);
         assert_eq!(
@@ -2374,13 +2710,13 @@ mod tests {
             (&("bob".into(), 11, true), &("bob".into(), 12, true), &("carol".into(), 13, true))
         );
         // Verifying again replaces the person's whole set, and leaves others'.
-        store.put_key_checks("t/f", "bob", &[(b3, 14)], "d3", 3).unwrap();
+        store.put_key_checks("t/f", "bob", &[(b3, 14)], "d3", 3, 0).unwrap();
         let got = store.key_checks("t/f").unwrap();
         assert_eq!(got.keys().filter(|e| got[*e].0 == "bob").collect::<Vec<_>>(), vec![&b3]);
         assert_eq!(got.get(&c1).map(|r| r.0.as_str()), Some("carol"));
         // Another team (or a copy of this one under another founder) sees none of it.
         assert!(store.key_checks("t/other").unwrap().is_empty());
-        store.put_key_checks("t/other", "bob", &[(b1, 11)], "d4", 4).unwrap();
+        store.put_key_checks("t/other", "bob", &[(b1, 11)], "d4", 4, 0).unwrap();
         assert_eq!(store.key_checks("t/f").unwrap().get(&b1), None);
         // Forgetting a person drops theirs only, in that team only.
         assert_eq!(store.forget_key_checks("t/f", "bob").unwrap(), 1);
@@ -2713,6 +3049,7 @@ mod tests {
             sent_at: 0,
             approval: None,
             files: Vec::new(),
+            place: None,
         };
         store.insert(&mut to("1", "gone"), false).unwrap();
         store.insert(&mut to("2", "recent"), false).unwrap();
@@ -2788,6 +3125,7 @@ mod tests {
             sent_at: 0,
             approval: None,
             files: Vec::new(),
+            place: None,
         }
     }
 
@@ -2985,7 +3323,7 @@ mod tests {
         assert!(store.legacy_key_checks("t/f", "bob").unwrap());
         assert!(!store.legacy_key_checks("t/f", "carol").unwrap());
         // A mark made now replaces it and counts.
-        store.put_key_checks("t/f", "bob", &[(b1, 5)], "d2", 2).unwrap();
+        store.put_key_checks("t/f", "bob", &[(b1, 5)], "d2", 2, 0).unwrap();
         assert_eq!(store.key_checks("t/f").unwrap().get(&b1), Some(&("bob".to_string(), 5, true)));
         assert!(!store.legacy_key_checks("t/f", "bob").unwrap());
         drop(store);
@@ -3309,6 +3647,7 @@ mod tests {
             sent_at: 0,
             approval: None,
             files: vec![file("notes.md", "# notes\n"), file("run.log", "ok\n")],
+            place: None,
         }
     }
 

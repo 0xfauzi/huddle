@@ -2,6 +2,7 @@
 //! (direct on the LAN or hole-punched over the internet, relayed over HTTPS otherwise). On it, a single stream
 //! of length-prefixed JSON frames carries team state, presence, messages and acks.
 
+use crate::locks::Mutex;
 use crate::{
     activity::{self, Cursor, Event, WireEvent},
     daemon::Daemon,
@@ -23,7 +24,7 @@ use std::{
     collections::{HashMap, HashSet},
     net::{Ipv4Addr, Ipv6Addr},
     sync::{
-        Arc, Mutex, Weak,
+        Arc, Weak,
         atomic::{AtomicU64, Ordering},
     },
     time::{Duration, Instant},
@@ -123,6 +124,10 @@ pub enum Wire {
         request: Box<Signed<crate::approval::ApprovalRequest>>,
         grant: String,
         input: String,
+        /// The guest who drives the session now, whose prompt made the call, when not its owner: said to the approver
+        /// beside the owner's session. Not signed: what the gate machine says, which the request does not bind.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        driver: Option<String>,
     },
     /// The approver's machine's receipt of a request: `queued`, `busy` or `refused`.
     ApprovalReceived {
@@ -229,6 +234,10 @@ pub struct Presence {
     /// machines give none of them to a new session. Older engines leave it out, and ignore it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub kept: Vec<String>,
+    /// Of the names in `sessions` and `known`, the mailboxes a person gave a name (`listen --as`). Older engines leave
+    /// it out, and ignore it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub boxes: Vec<String>,
     /// What this machine's engine takes beyond what every version does (`files`). Older engines leave it out, and
     /// ignore it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -244,6 +253,10 @@ pub struct Presence {
     /// that their page can say before sending. Older engines leave it out, and ignore it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub inbound: Option<crate::config::Policy>,
+    /// The team's relay, when this machine serves it (its address), so that a teammate that cannot reach it can say
+    /// where it runs, also while this machine is off. Older engines leave it out, and ignore it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub relay_here: Option<String>,
 }
 
 /// Announced by an engine that uses no public relay or address lookup (DESIGN.md, "Relays"). A teammate's machine
@@ -272,13 +285,29 @@ pub struct JoinRequest {
     /// `TeamState::redeem`).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub owner_only: bool,
+    /// Only read the invite, using nothing: the team's name, and whose own computers it is for (see `peek`). Sent with
+    /// no person and no machine, so a build before this refuses it as a nameless join and uses nothing either.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub peek: bool,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(tag = "t", rename_all = "snake_case")]
 enum JoinReply {
-    Ok { state: Box<TeamState> },
-    Err { error: String },
+    Ok {
+        state: Box<TeamState>,
+    },
+    Err {
+        error: String,
+    },
+    /// The answer to a `peek`: the team, and the person the invite is for when it was made for their own computers,
+    /// with their place in the order people joined (0 for the first), which gives their colour on the page.
+    Peek {
+        team: String,
+        person: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        rank: Option<usize>,
+    },
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -322,6 +351,8 @@ pub struct Net {
     me: EndpointId,
     daemon: Weak<Daemon>,
     links: Mutex<HashMap<EndpointId, Link>>,
+    /// How each teammate's computer was last reached, as `link_info` last found it: through a relay (true) or directly.
+    last_way: Mutex<HashMap<EndpointId, bool>>,
     remote: Mutex<HashMap<EndpointId, Remote>>,
     acks: Mutex<HashMap<String, oneshot::Sender<(String, String)>>>,
     dialing: Mutex<HashSet<EndpointId>>,
@@ -467,6 +498,27 @@ async fn reaches(key: &SecretKey, relays: &[RelayUrl], proxy: &Option<RelayUrl>)
     reached
 }
 
+fn proxy_tls() -> Result<iroh::tls::CaTlsConfig> {
+    use rustls::pki_types::{CertificateDer, pem::PemObject};
+
+    // On top of what this computer already trusts (a company's own authority installed on it).
+    let tls = crate::relay::trust();
+    let Some(path) = crate::paths::env_var_os("RELAY_CA_FILE") else { return Ok(tls) };
+    let bytes = std::fs::read(path).map_err(|e| anyhow!("cannot read HUDDLE_RELAY_CA_FILE: {e}"))?;
+    let mut roots = Vec::new();
+    // Iroh silently ignores malformed trust anchors. Reject a broken bundle before starting a connection.
+    let mut store = rustls::RootCertStore::empty();
+    for cert in CertificateDer::pem_slice_iter(&bytes) {
+        let cert = cert.map_err(|_| anyhow!("invalid PEM in HUDDLE_RELAY_CA_FILE"))?;
+        store.add(cert.clone()).map_err(|_| anyhow!("invalid certificate in HUDDLE_RELAY_CA_FILE"))?;
+        roots.push(cert);
+    }
+    if roots.is_empty() {
+        bail!("no PEM certificates in HUDDLE_RELAY_CA_FILE");
+    }
+    Ok(tls.with_extra_roots(roots))
+}
+
 async fn endpoint(
     key: &SecretKey,
     relays: &[RelayUrl],
@@ -491,7 +543,7 @@ async fn endpoint(
             .ca_tls_config(crate::relay::trust())
             .dns_resolver(private_dns());
         if let Some(at) = &at {
-            b = b.proxy_url(at.clone().into());
+            b = b.proxy_url(at.clone().into()).ca_tls_config(proxy_tls()?);
         }
         if lan {
             b = b.address_lookup(NoRelays(MdnsAddressLookup::builder().build(key.public())?));
@@ -644,7 +696,12 @@ fn io_reason(e: &std::io::Error) -> String {
 
 /// Whether `proxy` (an http one) opens a tunnel to `host:port` with CONNECT within `limit`: `Ok` on a 2xx answer, else
 /// the proxy's status line or why it could not be reached. An https proxy is not checked here (`Err`).
-pub async fn connect_through(proxy: &RelayUrl, host: &str, port: u16, limit: Duration) -> Result<(), String> {
+pub async fn connect_through(
+    proxy: &RelayUrl,
+    host: &str,
+    port: u16,
+    limit: Duration,
+) -> Result<tokio::net::TcpStream, String> {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     if proxy.scheme() != "http" {
         return Err("an https proxy is not checked by huddle doctor".into());
@@ -677,7 +734,7 @@ pub async fn connect_through(proxy: &RelayUrl, host: &str, port: u16, limit: Dur
         let line = String::from_utf8_lossy(&head).trim().to_string();
         let code = line.split_whitespace().nth(1).unwrap_or("");
         if code.starts_with('2') {
-            Ok(())
+            Ok(s)
         } else if line.is_empty() {
             Err("the proxy gave no answer".into())
         } else {
@@ -712,8 +769,54 @@ fn pct_decode(s: &str) -> String {
 
 /// Whether `url` answers as an iroh relay, the `proxy` way, within 10 s: asked by a throwaway endpoint with a new key
 /// that publishes nothing and looks nothing up (this machine's own endpoint and key are not used).
-pub async fn relay_answers(url: &RelayUrl, proxy: Option<RelayUrl>) -> bool {
-    reaches(&SecretKey::generate(), std::slice::from_ref(url), &proxy).await
+pub async fn relay_answers(url: &RelayUrl, proxy: Option<RelayUrl>) -> Result<bool> {
+    if reaches(&SecretKey::generate(), std::slice::from_ref(url), &proxy).await {
+        return Ok(true);
+    }
+    // Iroh can retry a failed TLS handshake without publishing an error. Only diagnose a certificate
+    // failure when a separate handshake through the same proxy confirms it with the same trust roots.
+    if let Some(proxy) = proxy.filter(|_| url.scheme() == "https") {
+        let config = proxy_tls()?.client_config(iroh::tls::default_provider())?;
+        if matches!(
+            tokio::time::timeout(Duration::from_secs(5), certificate_rejected(url, &proxy, config)).await,
+            Ok(true)
+        ) {
+            bail!("TLS certificate verification failed");
+        }
+    }
+    Ok(false)
+}
+
+async fn certificate_rejected(url: &RelayUrl, proxy: &RelayUrl, config: rustls::ClientConfig) -> bool {
+    use tokio::io::{AsyncBufReadExt, BufReader};
+    let Some(host) = url.host_str() else { return false };
+    let Ok(name) = rustls::pki_types::ServerName::try_from(host.to_owned()) else { return false };
+    let Ok(stream) =
+        connect_through(proxy, host, url.port_or_known_default().unwrap_or(443), Duration::from_secs(5)).await
+    else {
+        return false;
+    };
+    // CONNECT consumed the status line. Skip the remaining headers, bounded in time and size.
+    let mut stream = BufReader::new(stream);
+    let mut headers = Vec::new();
+    use tokio::io::AsyncReadExt;
+    let mut limited = (&mut stream).take(16384);
+    loop {
+        let start = headers.len();
+        match limited.read_until(b'\n', &mut headers).await {
+            Ok(0) | Err(_) => return false,
+            Ok(_) if &headers[start..] == b"\r\n" => break,
+            _ => {}
+        }
+    }
+    let connector = tokio_rustls::TlsConnector::from(Arc::new(config));
+    match connector.connect(name, stream).await {
+        Ok(_) => false,
+        Err(e) => matches!(
+            e.get_ref().and_then(|e| e.downcast_ref::<rustls::Error>()),
+            Some(rustls::Error::InvalidCertificate(_))
+        ),
+    }
 }
 
 impl Net {
@@ -1052,6 +1155,10 @@ pub async fn join(endpoint: &Endpoint, relays: &[RelayUrl], peers: &[EndpointAdd
                 );
                 return Joined { result: Ok((*state, addr.id)), unreachable };
             }
+            // Only a read is answered this way; a join that gets it was not let in.
+            Ok(Ok((JoinReply::Peek { .. }, _))) => {
+                last = Some(anyhow!("the computer that made the invite answered a join as a read"));
+            }
             Ok(Ok((JoinReply::Err { error }, _))) => {
                 // The other machine's words, for a terminal: no escape codes or line breaks.
                 if let Err(e) = refused.add(req, error.replace(char::is_control, " ")) {
@@ -1067,6 +1174,12 @@ pub async fn join(endpoint: &Endpoint, relays: &[RelayUrl], peers: &[EndpointAdd
                 last = Some(match off_relay(endpoint, relays) {
                     // Not that they're offline: this computer got nowhere. (No "closed" in these: see `unreached`.)
                     Some(why) => anyhow!("this computer couldn't reach a relay ({why})"),
+                    // Four words carry no relay (whatever the team has): nothing is known of one here, so none is named.
+                    None if req.team.is_empty() => anyhow!(
+                        "couldn't reach the machine that made the invite (is it online?). Four words are answered only \
+                         by the computer that made them, while it is online and on this network or VPN, and only within \
+                         their hours; a word misheard reaches no computer"
+                    ),
                     None if relays.is_empty() && named > 1 => anyhow!(
                         "couldn't reach any machine on this link (are they online?). The team has no relay, so one of \
                          them must be reachable directly: on this network, or over a VPN"
@@ -1095,6 +1208,41 @@ pub async fn join(endpoint: &Endpoint, relays: &[RelayUrl], peers: &[EndpointAdd
         (None, None) => anyhow!("the invite lists no machines"),
     };
     Joined { result: Err(e), unreachable }
+}
+
+/// Reads four words at the computer that made them without using them (`JoinRequest::peek`): the team's name, and the
+/// person whose own computers they are for, if they were made for that. Waits at most `wait` for that computer.
+pub async fn peek(
+    endpoint: &Endpoint,
+    peer: &EndpointAddr,
+    req: &JoinRequest,
+    wait: Duration,
+) -> Result<(String, Option<String>, Option<usize>)> {
+    let attempt = || async {
+        let conn = endpoint.connect(peer.clone(), JOIN_ALPN).await?;
+        let (mut send, mut recv) = conn.open_bi().await?;
+        write_frame(&mut send, req).await?;
+        send.finish()?;
+        let reply: JoinReply = read_frame(&mut recv).await?;
+        conn.close(0u32.into(), b"read");
+        anyhow::Ok(reply)
+    };
+    let deadline = tokio::time::Instant::now() + wait;
+    loop {
+        match tokio::time::timeout_at(deadline, attempt()).await {
+            // Words made seconds ago may not have published their address yet: look again shortly.
+            Ok(Err(e)) if unpublished(&e) && tokio::time::Instant::now() + Duration::from_secs(2) < deadline => {
+                tokio::time::sleep(Duration::from_secs(2)).await;
+            }
+            Ok(Ok(JoinReply::Peek { team, person, rank })) => return Ok((team, person, rank)),
+            Ok(Ok(JoinReply::Err { error })) => bail!(error.replace(char::is_control, " ")),
+            Ok(Ok(JoinReply::Ok { .. })) => bail!("the computer that made the words answered a read as a join"),
+            // No computer has published itself for these words (a word misheard, or theirs is offline): as unreached.
+            Ok(Err(e)) if unpublished(&e) => bail!("couldn't reach the machine that made the invite (is it online?)"),
+            Ok(Err(e)) => return Err(e),
+            Err(_) => bail!("couldn't reach the machine that made the invite (is it online?)"),
+        }
+    }
 }
 
 /// What the machines asked so far refused a join with. A refusal is final: another machine would say the same. Except
@@ -1137,10 +1285,10 @@ fn unpublished(e: &anyhow::Error) -> bool {
 #[derive(Debug, Clone)]
 struct PeerProto(Weak<Net>);
 
-/// The join protocol, on the main endpoint (tickets) or on an invite code's own endpoint (`Some(its id)`, closed
-/// once the code is used).
+/// The join protocol, on the main endpoint (tickets) or on an invite code's own endpoint (closed once the code's time
+/// is over).
 #[derive(Debug, Clone)]
-struct JoinProto(Weak<Net>, Option<EndpointId>);
+struct JoinProto(Weak<Net>);
 
 impl std::fmt::Debug for Net {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -1183,19 +1331,25 @@ impl ProtocolHandler for JoinProto {
             let (mut send, mut recv) = conn.accept_bi().await?;
             let req: JoinRequest = read_frame(&mut recv).await?;
             let daemon = net.daemon.upgrade().ok_or_else(|| anyhow!("shutting down"))?;
-            let (reply, joined) = match daemon.redeem(joiner, &req) {
-                Ok(state) => {
-                    log(&format!("{} joined as {} on {}", joiner.fmt_short(), req.person, req.machine));
-                    (JoinReply::Ok { state: Box::new(state) }, true)
+            let reply = if req.peek {
+                match daemon.peek_invite(&req) {
+                    Ok((team, person, rank)) => JoinReply::Peek { team, person, rank },
+                    Err(e) => JoinReply::Err { error: format!("{e:#}") },
                 }
-                Err(e) => (JoinReply::Err { error: format!("{e:#}") }, false),
+            } else {
+                match daemon.redeem(joiner, &req) {
+                    Ok(state) => {
+                        log(&format!("{} joined as {} on {}", joiner.fmt_short(), req.person, req.machine));
+                        JoinReply::Ok { state: Box::new(state) }
+                    }
+                    Err(e) => JoinReply::Err { error: format!("{e:#}") },
+                }
             };
             write_frame(&mut send, &reply).await?;
             send.finish()?;
             let _ = tokio::time::timeout(Duration::from_secs(5), conn.closed()).await;
-            if joined && let Some(code) = self.1 {
-                net.close_invite(&code);
-            }
+            // Used words stay answered until their time is over, with "already used": a second person who types them
+            // is told that, not that this computer is offline (`listen_invite` closes them when their time is over).
             Ok(())
         }
         .await;
@@ -1220,7 +1374,7 @@ impl Net {
             router: Mutex::new(Some(
                 Router::builder(endpoint.clone())
                     .accept(ALPN, PeerProto(weak.clone()))
-                    .accept(JOIN_ALPN, JoinProto(weak.clone(), None))
+                    .accept(JOIN_ALPN, JoinProto(weak.clone()))
                     .spawn(),
             )),
             invites: Default::default(),
@@ -1232,6 +1386,7 @@ impl Net {
             udp,
             daemon: Arc::downgrade(daemon),
             links: Default::default(),
+            last_way: Default::default(),
             // Saved by an older build, maybe, which tidied less.
             remote: Mutex::new(
                 remote.into_iter().map(|(id, r)| (id, Remote { presence: tidy_presence(r.presence), ..r })).collect(),
@@ -1304,7 +1459,7 @@ impl Net {
         }
     }
 
-    /// Listens for a joiner on an invite code's own key until `expires` (ms) or until it is used.
+    /// Listens for a joiner on an invite code's own key until `expires` (ms); once used, it answers that it was.
     pub async fn listen_invite(
         self: &Arc<Self>,
         key: SecretKey,
@@ -1314,7 +1469,7 @@ impl Net {
     ) -> Result<()> {
         let endpoint = bind(key, relay, lan, None).await?.endpoint;
         let id = endpoint.id();
-        let router = Router::builder(endpoint).accept(JOIN_ALPN, JoinProto(Arc::downgrade(self), Some(id))).spawn();
+        let router = Router::builder(endpoint).accept(JOIN_ALPN, JoinProto(Arc::downgrade(self))).spawn();
         self.invites.lock().unwrap().insert(id, router);
         let (net, left) = (Arc::downgrade(self), (expires - util::now_ms()).max(0) as u64);
         tokio::spawn(async move {
@@ -1376,6 +1531,27 @@ impl Net {
         self.links.lock().unwrap().contains_key(peer)
     }
 
+    /// `peer`'s Huddle stopped, or the link to it closed: what it said it hosts is not hosted now, until it says so
+    /// again (its next presence), so no page offers to join a session nobody hosts.
+    pub fn forget_hosted(&self, peer: &EndpointId) {
+        if let Some(r) = self.remote.lock().unwrap().get_mut(peer) {
+            for s in &mut r.presence.sessions {
+                s.hosted = false;
+            }
+        }
+    }
+
+    /// `peer` said it does not host the session `session` (`label`) now: not offered to join until it says so again.
+    pub fn forget_hosted_session(&self, peer: &EndpointId, session: &str, label: &str) {
+        if let Some(r) = self.remote.lock().unwrap().get_mut(peer) {
+            for s in &mut r.presence.sessions {
+                if s.name == session || s.label.as_deref() == Some(label) {
+                    s.hosted = false;
+                }
+            }
+        }
+    }
+
     pub fn remotes(&self) -> HashMap<EndpointId, Remote> {
         let online: HashSet<EndpointId> = self.links.lock().unwrap().keys().copied().collect();
         let mut r = self.remote.lock().unwrap().clone();
@@ -1389,7 +1565,13 @@ impl Net {
         let conn = self.links.lock().unwrap().get(peer)?.conn.clone();
         let paths = conn.paths();
         let p = paths.iter().find(|p| p.is_selected())?;
+        self.last_way.lock().unwrap().insert(*peer, p.is_relay());
         Some(LinkInfo { relay: p.is_relay(), rtt_ms: p.rtt().as_millis() as u64 })
+    }
+
+    /// Whether `peer` was last reached through a relay (`None`: not seen connected since this network started).
+    pub fn last_relay(&self, peer: &EndpointId) -> Option<bool> {
+        self.last_way.lock().unwrap().get(peer).copied()
     }
 
     /// Sends a message and waits briefly for the receiving machine's verdict. `None`: not connected or no
@@ -1653,6 +1835,7 @@ impl Net {
     fn with_addrs(&self, daemon: &Daemon, mut p: Presence) -> Presence {
         let members = daemon.team_state().map(|t| t.active().map(|m| m.endpoint).collect()).unwrap_or_default();
         p.addrs = self.book.told(&self.me, &self.direct_addrs(), &members);
+        p.relay_here = daemon.relay_served_here();
         p
     }
 
@@ -1842,6 +2025,7 @@ impl Net {
                     let members = team.active().map(|m| m.endpoint).collect();
                     self.book.learn_from(&self.me, &members, &rem.presence.addrs, util::now_ms());
                 }
+                daemon.relay_host_note(&peer, rem.presence.relay_here.as_deref());
                 // Activity frames go on this link from now on, and the first time it says so, this machine asks for
                 // what it missed: it is new, back, or reconnected.
                 let first = {
@@ -1868,12 +2052,12 @@ impl Net {
                     let has = rem.presence.has(crate::grant::WATCH_FEATURE);
                     note_feature(&mut self.content_links.lock().unwrap(), peer, link, current, has)
                 };
-                // Fate frames likewise.
-                {
+                // Fate frames likewise; the first time, this machine says again what became of that person's messages.
+                let fates_first = {
                     let current = self.links.lock().unwrap().get(&peer).is_some_and(|l| l.id == link);
                     let has = rem.presence.has(FATE_FEATURE) && !crate::paths::test_no_feature(FATE_FEATURE);
-                    note_feature(&mut self.fate_links.lock().unwrap(), peer, link, current, has);
-                }
+                    note_feature(&mut self.fate_links.lock().unwrap(), peer, link, current, has)
+                };
                 // Approval frames likewise; the first time, this machine sends the answers it could not deliver.
                 let approvals_first = {
                     let current = self.links.lock().unwrap().get(&peer).is_some_and(|l| l.id == link);
@@ -1911,6 +2095,11 @@ impl Net {
                 }
                 if approvals_first {
                     for w in daemon.approval_sync_for(&peer) {
+                        let _ = tx.send(w);
+                    }
+                }
+                if fates_first {
+                    for w in daemon.fate_sync_for(&peer) {
                         let _ = tx.send(w);
                     }
                 }
@@ -1967,8 +2156,8 @@ impl Net {
             Wire::GrantRevoke { revoke } => daemon.take_revoke(peer, *revoke),
             Wire::ContentWanted { grants } => daemon.content_wanted(peer, link, grants),
             Wire::Content { content } => daemon.take_content(peer, *content),
-            Wire::ApprovalAsk { request, grant, input } => {
-                let reply = daemon.take_approval_ask(peer, *request, grant, input);
+            Wire::ApprovalAsk { request, grant, input, driver } => {
+                let reply = daemon.take_approval_ask(peer, *request, grant, input, driver);
                 if announced(&self.approval_links.lock().unwrap(), &peer, link) {
                     let _ = tx.send(reply);
                 }
@@ -2136,6 +2325,13 @@ fn tidy_presence(mut p: Presence) -> Presence {
         .map(|n| util::slug(n).chars().take(64).collect())
         .filter(|n: &String| !n.is_empty())
         .collect();
+    p.boxes = p
+        .boxes
+        .iter()
+        .take(100)
+        .map(|n| util::slug(n).chars().take(64).collect())
+        .filter(|n: &String| !n.is_empty())
+        .collect();
     p.places = std::mem::take(&mut p.places)
         .into_iter()
         .take(100)
@@ -2285,6 +2481,8 @@ mod tests {
             activity: None,
             label: None,
             hosted: false,
+            turns_only: false,
+            waits: None,
         };
         let p = tidy_presence(Presence { sessions: vec![s], ..Default::default() });
         let d = crate::proto::Directory {
@@ -2324,6 +2522,8 @@ mod tests {
             activity: None,
             label: None,
             hosted: false,
+            turns_only: false,
+            waits: None,
         };
         let p = tidy_presence(Presence { sessions: vec![s], ..Default::default() });
         assert_eq!(p.sessions[0].doing.as_deref(), Some("Join the Huddle: (team link)"));
@@ -2362,6 +2562,7 @@ mod tests {
             machine: "mini".into(),
             proof: proof.map(String::from),
             owner_only,
+            peek: false,
         };
         let taken = "'alex' is already in this team; join with another name (--as)";
         let same = "only one of alex's own computers lets this one in as alex (same_account_needs_owner)";
@@ -2389,6 +2590,7 @@ mod tests {
             machine: "mini".into(),
             proof: None,
             owner_only: false,
+            peek: false,
         };
         let joined = join(&endpoint, &[], &[EndpointAddr::new(key.public())], &req).await;
         endpoint.close().await;
@@ -2408,6 +2610,7 @@ mod tests {
             machine: "mini".into(),
             proof: None,
             owner_only: false,
+            peek: false,
         };
         let peers = [EndpointAddr::new(key.public()), EndpointAddr::new(SecretKey::generate().public())];
         let joined = join(&endpoint, &[], &peers, &req).await;
@@ -2849,6 +3052,7 @@ mod tests {
                 request: Box::new(Signed::new(request.clone(), &key, &domain, crate::approval::REQUEST_KIND)),
                 grant: answer.grant.clone(),
                 input,
+                driver: None,
             },
             Wire::ApprovalReceived { request: request.id.clone(), state: "queued".into() },
             Wire::ApprovalAnswer {
@@ -3013,6 +3217,7 @@ mod tests {
             sent_at: 0,
             approval: None,
             files: Vec::new(),
+            place: None,
         };
         assert_eq!(tag(&Wire::Msg { msg }), "msg");
         let g = crate::grant::Grant {
@@ -3056,6 +3261,7 @@ mod tests {
             request: Box::new(Signed::new(request, &key, "d", crate::approval::REQUEST_KIND)),
             grant: "g".into(),
             input: "{}".into(),
+            driver: None,
         };
         assert_eq!(tag(&ask), "approval_ask");
         // The ALPN strings, as earlier builds speak them.

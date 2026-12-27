@@ -57,15 +57,91 @@ fn duration(minutes: u64) -> String {
     format!("{n} {unit}{}", if n == 1 { "" } else { "s" })
 }
 
-fn explain(right: Right, grantee: &str) -> String {
+/// The rights in plain words, as the page says them.
+fn right_words(right: Right) -> &'static str {
+    match right {
+        Right::WatchFull => "watch in full",
+        Right::Approve => "approve commands",
+        Right::Drive => "drive",
+    }
+}
+
+/// See `Daemon::session_words`.
+pub(super) fn page_name(
+    label: &str,
+    agent: &str,
+    repo: Option<&str>,
+    line: Option<&crate::history::Line>,
+    files: &[String],
+) -> String {
+    let short: String = match agent {
+        "claude-code" | "claude-desktop" => "claude".into(),
+        a => a.chars().filter(|c| c.is_ascii_lowercase() || c.is_ascii_digit()).collect(),
+    };
+    let mut l = label.trim().to_string();
+    if !short.is_empty()
+        && let Some(i) = l.rfind(&format!("-{short}"))
+        && i > 0
+    {
+        let rest = &l[i + 1 + short.len()..];
+        if rest.is_empty() || (rest.starts_with('-') && rest.len() > 1 && rest[1..].chars().all(|c| c.is_ascii_digit()))
+        {
+            l.truncate(i);
+        }
+    }
+    if !l.is_empty() {
+        return l;
+    }
+    let asked = line
+        .filter(|x| x.kind == "prompt" || x.kind == "status")
+        .map(|x| x.text.split_whitespace().collect::<Vec<_>>().join(" "))
+        .unwrap_or_default();
+    if !asked.is_empty() {
+        let q = if asked.chars().count() > 40 {
+            format!("{}\u{2026}", asked.chars().take(38).collect::<String>().trim_end())
+        } else {
+            asked
+        };
+        return format!("\u{201c}{q}\u{201d}");
+    }
+    let repo = repo.and_then(|r| r.rsplit('/').next()).filter(|r| !r.is_empty());
+    let mut names: Vec<&str> = Vec::new();
+    for f in files {
+        let n = f.rsplit('/').next().unwrap_or(f);
+        if !names.contains(&n) {
+            names.push(n);
+        }
+    }
+    let on = match names.len() {
+        0 => String::new(),
+        1 => names[0].to_string(),
+        2 => format!("{} and {}", names[0], names[1]),
+        n => format!("{}, {} and {} more", names[0], names[1], n - 2),
+    };
+    let agent = crate::agent::display_name(agent);
+    match (on.is_empty(), repo) {
+        (false, Some(r)) => format!("the session on {on} in {r}"),
+        (false, None) => format!("the session on {on}"),
+        (true, Some(r)) if !agent.is_empty() => format!("{agent} in {r}"),
+        (true, Some(r)) => format!("the session in {r}"),
+        (true, None) if !agent.is_empty() => agent.to_string(),
+        (true, None) => "a session".to_string(),
+    }
+}
+
+fn explain(right: Right, grantee: &str, one: bool) -> String {
+    // one session, or every session of the project: the words say which
+    let those = if one { "that session" } else { "those sessions" };
     match right {
         Right::WatchFull => format!(
-            "watch-full: {grantee} sees the prompts, commands, file edits and tool output of those sessions as they \
-             happen, including any secrets in them. Huddle keeps none of it on disk. While you host a session with \
-             `huddle host`, guests also see Claude's replies in it."
+            "Watch in full: {grantee} sees the prompts, commands, file edits and tool output of {those} as they \
+             happen, including any secrets in them. While you host {}, {grantee} can join it and also sees \
+             the agent's replies in it; {grantee}'s Huddle keeps what they saw there for as long as their computer keeps \
+             the turns of sessions they were in (30 days unless they changed it).",
+            if one { "it" } else { "one of them" }
         ),
-        Right::Approve => format!("approve: {grantee} may answer approval requests from those sessions."),
-        Right::Drive => format!("drive: {grantee} may send prompts into those sessions."),
+        Right::Approve => format!("Approve commands: {grantee} may answer approval requests from {those}."),
+        Right::Drive => format!("Drive: {grantee} may send prompts into {those}."),
     }
 }
 
@@ -81,8 +157,52 @@ impl Daemon {
         project: Option<String>,
         minutes: u64,
     ) -> Result<ConfirmStarted> {
+        self.grant_issue_at(to, right, session, project, minutes, false)
+    }
+
+    /// `grant_issue` asked for on Huddle's page: the window says so ("If you did not just ask for this on Huddle's
+    /// page yourself"), never the command with the right's short name that the page never showed.
+    pub(super) fn grant_issue_from_page(
+        self: &Arc<Self>,
+        to: &str,
+        right: Right,
+        session: Option<String>,
+        project: Option<String>,
+        minutes: u64,
+    ) -> Result<ConfirmStarted> {
+        self.grant_issue_at(to, right, session, project, minutes, true)
+    }
+
+    fn grant_issue_at(
+        self: &Arc<Self>,
+        to: &str,
+        right: Right,
+        session: Option<String>,
+        project: Option<String>,
+        minutes: u64,
+        page: bool,
+    ) -> Result<ConfirmStarted> {
         let plan = self.validate_issue(to, right, session.as_deref(), project.as_deref(), minutes)?;
-        let text = self.issue_text(&plan, right);
+        // The same right again, ending no later than the one there is: nothing would change, so no window is asked.
+        let had = self.team_state().and_then(|t| {
+            self.live_same(&grant::domain(&t), to, right, &plan.project.id, plan.session.as_ref().map(|s| &s.0))
+        });
+        if let Some(had) = had
+            && util::now_ms().saturating_add(minutes_ms(plan.minutes)) <= had.expires_at
+        {
+            bail!(
+                "{to} may {} in {} until {} already, longer than this would give. Nothing changed.",
+                right_words(right),
+                self.scope_text(&plan),
+                hhmm(had.expires_at)
+            );
+        }
+        let mut text = self.issue_text(&plan, right);
+        if page {
+            // Asked on the page: the window sends nobody to a terminal.
+            text.command = super::confirm::ON_THE_PAGE.into();
+            text.body = text.body.replace(&format!(" or with `{CLI} revoke`"), "");
+        }
         let to = to.to_string();
         // Checked again once the person answers: the team may have changed while the window was up.
         self.begin_confirm(
@@ -102,7 +222,7 @@ impl Daemon {
                         plan.project.name
                     );
                 }
-                d.give(&again, right)
+                d.give(&again, right, page)
             }),
         )
     }
@@ -114,35 +234,37 @@ impl Daemon {
         let until = util::now_ms().saturating_add(minutes_ms(plan.minutes));
         let endpoints: Vec<EndpointId> = plan.to.iter().map(|p| p.endpoint).collect();
         let machines = team.as_ref().map(|t| shown(t, &endpoints)).unwrap_or_default();
-        let (grantee, r) = (&plan.grantee, right.as_str());
+        let (grantee, r, plain) = (&plan.grantee, right.as_str(), right_words(right));
         let had = team.as_ref().and_then(|t| {
             self.live_same(&grant::domain(t), grantee, right, &plan.project.id, plan.session.as_ref().map(|s| &s.0))
         });
         if let Some(had) = had {
             let until = until.max(had.expires_at);
             return ConfirmText {
-                action: format!("Let {grantee} keep {r} over {scope} for longer"),
+                action: format!("Let {grantee} {plain} in {scope} for longer"),
                 command: format!("{CLI} grant {grantee} {r} ..."),
                 body: format!(
-                    "Someone at this computer asked to give {grantee} the right {r} over {scope} again. {grantee} has \
-                     it until {} already: it would last until {} instead, as one right.\n\n{}\n\n{grantee}'s \
-                     machines that get it: {}\n\nYou can take it back at any time with `{CLI} revoke`.",
+                    "Someone at this computer asked to let {grantee} {plain} in {scope} again. {grantee} may \
+                     already, until {}: it would last until {} instead, as one right.\n\n{}\n\n{grantee}'s \
+                     machines that get it: {}\n\nYou can take it back at any time, on Huddle's page or \
+                     with `{CLI} revoke`.",
                     hhmm(had.expires_at),
                     hhmm(until),
-                    explain(right, grantee),
+                    explain(right, grantee, plan.session.is_some()),
                     machines.join(", ")
                 ),
             };
         }
         ConfirmText {
-            action: format!("Give {grantee} {r} over {scope}"),
+            action: format!("Let {grantee} {plain} in {scope}"),
             command: format!("{CLI} grant {grantee} {r} ..."),
             body: format!(
-                "Someone at this computer asked to give {grantee} the right {r} over {scope} for {}, until {}.\n\n{}\n\n\
-                 {grantee}'s machines that get it: {}\n\nYou can take it back at any time with `{CLI} revoke`.",
+                "Someone at this computer asked to let {grantee} {plain} in {scope} for {}, until {}.\n\n{}\n\n\
+                 {grantee}'s machines that get it: {}\n\nYou can take it back at any time, on Huddle's page or \
+                 with `{CLI} revoke`.",
                 duration(plan.minutes),
                 hhmm(until),
-                explain(right, grantee),
+                explain(right, grantee, plan.session.is_some()),
                 machines.join(", ")
             ),
         }
@@ -150,9 +272,34 @@ impl Daemon {
 
     fn scope_text(&self, plan: &Plan) -> String {
         match &plan.session {
-            Some((_, label, _)) => format!("your session {label} on {} (project {})", self.machine, plan.project.name),
+            Some((scope, label, _)) => format!(
+                "your session {} on {} (project {})",
+                self.session_words(&scope.session, label),
+                self.machine,
+                plan.project.name
+            ),
             None => format!("every session of yours in project {}", plan.project.name),
         }
+    }
+
+    /// A session of this computer's named as the page names it (rights.js `sname`): its label less its agent's suffix,
+    /// else what was asked in it, in quotes, else the files it changed, else its agent and repository. Never the end
+    /// of its id: a person reading the window knows the session by what the page showed them.
+    pub(super) fn session_words(&self, id: &str, label: &str) -> String {
+        self.page_session(id).unwrap_or_else(|| page_name(label, "", None, None, &[]))
+    }
+
+    /// `session_words` for a session of the last two weeks here, if the page could show it.
+    fn page_session(&self, id: &str) -> Option<String> {
+        let now = util::now_ms();
+        let v = self.view(Some(now - 14 * 86_400_000), None, None).ok()?;
+        let s = v.sessions.into_iter().find(|s| s.id == id)?;
+        // A labelled session is named in full, as the project day, the session and the header name it: "api" for
+        // both api-claude and api-claude-2 would leave the person to guess which one the window is about.
+        if !s.label.trim().is_empty() {
+            return Some(s.label.trim().to_string());
+        }
+        Some(page_name(&s.label, &s.agent, s.repo.as_deref(), s.line.as_ref(), &s.files))
     }
 
     /// Works out the grant `huddle grant` asks for, or says why it can't be given.
@@ -269,8 +416,18 @@ impl Daemon {
 
     /// Gives what `plan` says, now: only the person's answer in a confirmation window leads here
     /// (`confirm::begin_confirm`), and tests.
-    fn give(&self, plan: &Plan, right: Right) -> Result<String> {
+    fn give(&self, plan: &Plan, right: Right, page: bool) -> Result<String> {
         let g = self.give_grant(plan, right)?;
+        if page {
+            // On the page, in the words the page and the window used: what they may now, where, until when.
+            return Ok(format!(
+                "{} may {} in {} until {}. Taking it back works at once.",
+                g.grantee,
+                right_words(right),
+                self.scope_text(plan),
+                hhmm(g.expires_at)
+            ));
+        }
         Ok(format!(
             "Gave {} {} over {} until {} (grant {}). `{CLI} revoke {}` takes it back.",
             g.grantee,
@@ -382,14 +539,16 @@ impl Daemon {
         };
         let g = self.inner.lock().unwrap();
         if let Some((key, label)) = g.store.activity_session_key(s)? {
-            // A session with no name is called as the page calls it: its agent and the end of its id.
-            let unnamed = || {
+            // A session with no name is called as the page calls it (`page_name`): what was asked in it, the files it
+            // changed, or its agent and repository; its agent and the end of its id only if the page has never seen it.
+            let named = if label.is_empty() { name_of(&g, &key) } else { Some(label) };
+            let repo = self.repo_of_session(&g, &key, s);
+            drop(g);
+            let label = named.or_else(|| self.page_session(s)).unwrap_or_else(|| {
                 let agent = key.split_once(':').map_or("", |(a, _)| a);
                 let tail: String = s.chars().rev().take(4).collect::<Vec<_>>().into_iter().rev().collect();
                 format!("{} {}", crate::agent::display_name(agent), tail.to_lowercase())
-            };
-            let label = if label.is_empty() { name_of(&g, &key).unwrap_or_else(unnamed) } else { label };
-            let repo = self.repo_of_session(&g, &key, s);
+            });
             return Ok((key, s.to_string(), label, repo));
         }
         let name = match s.split_once('/') {
@@ -596,6 +755,8 @@ impl Daemon {
         // A grant to this person: if a watch here asks for content, the grantor's machines hear it wants this one too.
         if new && g.body.grantee == self.person {
             self.content_wanted_update();
+            // It may be for the person now: a session of the grantor's that runs waits for them to join (`foryou`).
+            self.foryou_poke();
         }
     }
 
@@ -623,6 +784,7 @@ impl Daemon {
             }
             self.content_stop(&r.body.grant);
             self.joined_grant_ended(&r.body.grant);
+            self.foryou_poke();
         }
     }
 
@@ -685,6 +847,26 @@ impl Daemon {
         grant: &str,
     ) -> bool {
         self.may_use_in(person, machine, right, session, now, Some(grant)).is_some()
+    }
+
+    /// Whether the grant `id` held here was revoked (given back or taken back), not only ended by its time.
+    /// Who ended the grant `id` before its time: its grantor, or its grantee who dropped it.
+    pub(super) fn grant_ended_by(&self, id: &str) -> Option<String> {
+        let g = self.inner.lock().unwrap();
+        let domain = grant::domain(g.team.as_ref()?);
+        g.store
+            .revokes(&domain)
+            .ok()?
+            .into_iter()
+            .find(|(gid, _)| gid == id)
+            .and_then(|(_, s)| s.map(|s| s.body.person))
+    }
+
+    pub(super) fn grant_revoked(&self, id: &str) -> bool {
+        let g = self.inner.lock().unwrap();
+        let Some(team) = g.team.as_ref() else { return false };
+        let domain = grant::domain(team);
+        g.store.grants(&domain).is_ok_and(|v| v.iter().any(|(s, _, r)| s.body.id == id && r.is_some()))
     }
 
     fn may_use_in(
@@ -861,7 +1043,7 @@ impl Daemon {
         project: Option<&str>,
     ) -> String {
         let plan = self.validate_issue(to, right, session, project, 60).unwrap();
-        let said = self.give(&plan, right).unwrap();
+        let said = self.give(&plan, right, false).unwrap();
         said.split("(grant ").nth(1).and_then(|r| r.split(')').next()).unwrap().to_string()
     }
 }
@@ -886,6 +1068,28 @@ fn name_of(g: &Inner, key: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_session_is_named_as_the_page_names_it() {
+        use crate::history::Line;
+        let line = |kind: &str, text: &str| Line { kind: kind.into(), text: text.into() };
+        assert_eq!(page_name("retry-timeouts-claude", "claude-code", None, None, &[]), "retry-timeouts");
+        assert_eq!(page_name("retry-timeouts-codex-2", "codex", None, None, &[]), "retry-timeouts");
+        assert_eq!(page_name("api-claude-x", "claude-code", None, None, &[]), "api-claude-x");
+        let asked = line("prompt", "Make 409 final,   and add a test that fails without the change.");
+        assert_eq!(
+            page_name("", "claude-code", Some("acme/api"), Some(&asked), &[]),
+            "\u{201c}Make 409 final, and add a test that fa\u{2026}\u{201d}"
+        );
+        let files = ["src/a.rs".to_string(), "src/b.rs".into(), "lib/a.rs".into(), "c.rs".into()];
+        assert_eq!(
+            page_name("", "codex", Some("acme/api"), None, &files),
+            "the session on a.rs, b.rs and 1 more in api"
+        );
+        assert_eq!(page_name("", "claude-code", Some("acme/api"), None, &[]), "Claude Code in api");
+        assert_eq!(right_words(Right::WatchFull), "watch in full");
+    }
+    use crate::locks::Mutex;
     use crate::{
         config::Config,
         git::GitInfo,
@@ -893,7 +1097,6 @@ mod tests {
         proto::{ConfirmState, ConfirmStatus, SessionReg, Tier},
     };
     use iroh::SecretKey;
-    use std::sync::Mutex;
 
     /// alex's laptop (this daemon) and desk, bob's xps, carol's air; project api lists acme/api with alex and bob.
     struct World {
@@ -918,6 +1121,51 @@ mod tests {
         team.project_change(&d.key, "api", &Change { add: vec!["bob".into()], ..Default::default() }).unwrap();
         d.inner.lock().unwrap().team = Some(team);
         World { d, desk, xps, air }
+    }
+
+    /// Taking someone out asks in the window first, says who and which computers go, and does it only as asked.
+    #[tokio::test]
+    async fn nobody_is_taken_out_without_the_window() {
+        let w = world();
+        let typed = Arc::new(crate::locks::Mutex::new(String::new()));
+        let seen = Arc::new(crate::locks::Mutex::new(Vec::new()));
+        let (t, s) = (typed.clone(), seen.clone());
+        *w.d.fake_dialog.lock().unwrap() = Some(Arc::new(move |c: &ConfirmText| {
+            s.lock().unwrap().push(format!("{}\n{}", c.action, c.body));
+            super::super::confirm::DialogOutput::Answered { confirm: true, typed: t.lock().unwrap().clone() }
+        }));
+        let people = || w.d.team_state().unwrap().people();
+        let names = |v: &[&str]| v.iter().map(|p| p.to_string()).collect::<Vec<_>>();
+        // A wrong code: nobody goes.
+        let c = w.d.remove_start("bob", true).unwrap();
+        assert_eq!(w.d.confirm_wait(&c.ticket, 10).await.unwrap().state, ConfirmState::Refused);
+        assert_eq!(people(), names(&["alex", "bob", "carol"]));
+        // bob gets another computer, and carol one called bob, while the window is up: it did not name them.
+        let c = w.d.remove_start("bob", true).unwrap();
+        *typed.lock().unwrap() = c.code.clone();
+        let (more, other) = (SecretKey::generate(), SecretKey::generate());
+        {
+            let mut g = w.d.inner.lock().unwrap();
+            let team = g.team.as_mut().unwrap();
+            team.put_member(&w.d.key, more.public(), "bob", "studio", true);
+            team.put_member(&w.d.key, other.public(), "carol", "bob", true);
+        }
+        let r = w.d.confirm_wait(&c.ticket, 10).await.unwrap();
+        assert!(r.state == ConfirmState::Refused && r.message.contains("the team changed"), "{r:?}");
+        assert_eq!(people(), names(&["alex", "bob", "carol"]));
+        // The code: bob goes with both computers, and carol keeps the one called bob.
+        let c = w.d.remove_start("bob", true).unwrap();
+        *typed.lock().unwrap() = c.code.clone();
+        assert_eq!(w.d.confirm_wait(&c.ticket, 10).await.unwrap().state, ConfirmState::Confirmed);
+        assert_eq!(people(), names(&["alex", "carol"]));
+        assert_eq!(w.d.team_state().unwrap().active().filter(|m| m.person == "carol").count(), 2);
+        let last = seen.lock().unwrap().last().unwrap().clone();
+        assert!(
+            last.starts_with("Take bob out of acme\n") && last.contains("xps") && last.contains("studio"),
+            "{last}"
+        );
+        // This computer is left, not taken out.
+        assert!(w.d.remove_start("alex", true).unwrap_err().to_string().contains("leave"));
     }
 
     fn verify(d: &Daemon, person: &str) {
@@ -972,7 +1220,7 @@ mod tests {
     /// A grant given as if the person confirmed it: for tests whose subject is not the window.
     fn give(d: &Daemon, to: &str, right: Right, session: Option<&str>, project: Option<&str>) -> String {
         let plan = d.validate_issue(to, right, session, project, 60).unwrap();
-        d.give(&plan, right).unwrap();
+        d.give(&plan, right, false).unwrap();
         rows(d).last().unwrap().0.body.id.clone()
     }
 

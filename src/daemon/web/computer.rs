@@ -20,6 +20,30 @@ use std::collections::BTreeMap;
 /// How far back the page shows the days an agent's sessions ran (a choice, the design's 14 days).
 const AGENT_DAYS: i64 = 14;
 
+/// Where each daemon's health check for its page is while it runs (by the daemon's address, as one process may run
+/// more than one in tests): steps done, steps in all (0 while not yet known), and the question it is on.
+static CHECKING: std::sync::LazyLock<crate::locks::Mutex<HashMap<usize, Step>>> =
+    std::sync::LazyLock::new(Default::default);
+
+/// Steps done, steps in all, and the question the check is on.
+type Step = (usize, usize, String);
+
+/// Takes the daemon's health check off `CHECKING` when it ends, or when the page stops waiting for it.
+struct Checking(usize);
+
+impl Checking {
+    fn set(&self, f: impl FnOnce(&mut Step)) {
+        let mut all = CHECKING.lock().unwrap_or_else(|e| e.into_inner());
+        f(all.entry(self.0).or_default());
+    }
+}
+
+impl Drop for Checking {
+    fn drop(&mut self) {
+        CHECKING.lock().unwrap_or_else(|e| e.into_inner()).remove(&self.0);
+    }
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct AgentsBody {
@@ -193,6 +217,14 @@ impl Daemon {
                 let peer = q.get("peer").filter(|p| !p.is_empty() && p.len() <= 200).cloned();
                 reply_json(words::health_words(self.page_health(peer).await))
             }
+            // while a check runs: how far it is ("6 of 12") and what it asks now; `{}` when none runs
+            "/api/health/progress" => {
+                let at = CHECKING.lock().unwrap_or_else(|e| e.into_inner()).get(&(Arc::as_ptr(self) as usize)).cloned();
+                reply_json(match at {
+                    Some((done, all, now)) => json!({ "done": done, "all": all, "now": now }),
+                    None => json!({}),
+                })
+            }
             _ => return None,
         })
     }
@@ -288,8 +320,9 @@ impl Daemon {
 
     /// `GET /api/agents`: each agent found here, whether Huddle is connected to it and whether its setup is finished
     /// (no problem in the checks `huddle doctor` runs on its files), when its sessions here started in the last 14
-    /// days (from the activity log), and its last hook event; the agents not found; whether the login service is
-    /// installed.
+    /// days (from the activity log), each session's first and last event and its prompts (`spans`), when Huddle was
+    /// connected to it (where Huddle kept that), and its last hook event; the agents not found; whether the login
+    /// service is installed.
     async fn page_agents(self: &Arc<Self>) -> Result<Value> {
         let exe = crate::setup::exe()?;
         let (found, checks) =
@@ -303,6 +336,14 @@ impl Daemon {
             .store
             .activity_session_starts(&self.key.public().to_string(), since)
             .unwrap_or_default();
+        let spans = self
+            .inner
+            .lock()
+            .unwrap()
+            .store
+            .activity_session_spans(&self.key.public().to_string(), since)
+            .unwrap_or_default();
+        let connected = crate::setup::connected_times();
         let hooks = self.hooks_known();
         let agents: Vec<Value> = found
             .iter()
@@ -324,14 +365,25 @@ impl Daemon {
                     "finished": f.wired && problems.is_empty(),
                     "problems": problems,
                     "sessions": starts.iter().filter(|(a, _)| a == name).map(|(_, at)| at).collect::<Vec<_>>(),
+                    "spans": spans.iter().filter(|s| s.agent == name).map(|s| json!({
+                        "start": s.start, "last": s.last, "ended": s.ended, "turns": s.turns,
+                    })).collect::<Vec<_>>(),
+                    "connected_at": connected.get(f.id).filter(|_| f.wired),
                     "last_hook": hooks.iter().find(|h| h.agent == name).map(|h| h.at),
+                    // Claude Code's sessions open now (its registry): those started before it was connected get
+                    // Huddle once restarted. Unknown for the other agents.
+                    "open": (f.id == "claude").then(|| crate::claude::scan().len()),
                 })
             })
             .collect();
         Ok(json!({
             "agents": agents,
-            "not_found": checks.1,
+            // One whose sessions reach Huddle runs here, whatever its program or settings folder is called.
+            "not_found": checks.1.iter().filter(|n| !hooks.iter().any(|h| crate::agent::display_name(&h.agent) == **n))
+                .collect::<Vec<_>>(),
             "service": crate::setup::service_installed(),
+            // started by a workspace's start (`huddle up` ran here), which needs no login service
+            "workspace": crate::workspace::record().is_some(),
             "since": since,
         }))
     }
@@ -386,7 +438,10 @@ impl Daemon {
         }
         if !connect.is_empty() || service == Some(true) {
             match self.connect_window(exe, connect, service == Some(true)).await {
-                Ok(c) => out["confirm"] = json!(c),
+                Ok((c, will)) => {
+                    out["confirm"] = json!(c);
+                    out["will"] = will;
+                }
                 Err(e) => out["error"] = json!(format!("{e:#}")),
             }
         }
@@ -397,13 +452,14 @@ impl Daemon {
     }
 
     /// The window for connecting agents and keeping Huddle running: what each does, and each file that changes, as a
-    /// dry run of the same code finds them.
+    /// dry run of the same code finds them. Also returned for the page, which lists them beside the window's code:
+    /// `{changes: [{agent, files}], notes}`.
     async fn connect_window(
         self: &Arc<Self>,
         exe: std::path::PathBuf,
         ids: Vec<&'static str>,
         service: bool,
-    ) -> Result<ConfirmStarted> {
+    ) -> Result<(ConfirmStarted, Value)> {
         let running = super::super::running();
         let on = service.then_some(true);
         let dry = crate::setup::apply_in(&exe, &ids, &[], on, true, running).await;
@@ -438,7 +494,14 @@ impl Daemon {
             lines.push(n.clone());
         }
         let text = page_text(title, &lines);
-        self.begin_confirm_async(
+        let will = json!({
+            "changes": dry.changes.iter().filter(|(_, c)| !c.is_empty()).map(|(agent, c)| json!({
+                "agent": agent,
+                "files": c.iter().map(|l| l.strip_prefix("updated ").unwrap_or(l)).collect::<Vec<_>>(),
+            })).collect::<Vec<_>>(),
+            "notes": dry.notes,
+        });
+        let started = self.begin_confirm_async(
             text,
             Box::new(move |_d| {
                 Box::pin(async move {
@@ -459,7 +522,8 @@ impl Daemon {
                     Ok(said)
                 })
             }),
-        )
+        )?;
+        Ok((started, will))
     }
 
     /// What connecting agents does, for the window.
@@ -658,6 +722,7 @@ impl Daemon {
             crate::team::TeamState::found(name, "nobody", &self.machine, &self.key)
         });
         let key = crate::relay::team_key(&team);
+        let began = std::time::Instant::now();
         // `serves`: Huddle's own relay, and whether it lets this team in; null for another relay. A relay that answered
         // never reads as one that did not.
         let tested = async {
@@ -681,7 +746,9 @@ impl Daemon {
         };
         reply_json(match tested.await {
             Ok((ok, serves, said)) => {
-                json!({ "ok": ok, "answered": true, "serves": serves, "said": said, "url": url, "key": key })
+                // `ms`: how long the test took, asked and answered, as the page says it ("Reached it in 38 ms").
+                let ms = began.elapsed().as_millis() as u64;
+                json!({ "ok": ok, "answered": true, "serves": serves, "said": said, "url": url, "key": key, "ms": ms })
             }
             Err(e) => {
                 let said = format!("{e:#}");
@@ -745,18 +812,22 @@ impl Daemon {
             .store
             .activity_starts_by_folder(&self.key.public().to_string(), since)
             .unwrap_or_default();
-        let mut by: BTreeMap<String, (Option<String>, Vec<i64>)> =
-            ran.iter().map(|f| (f.clone(), (None, Vec::new()))).collect();
-        for (cwd, repo, at) in starts {
+        // `ends`, beside `sessions`: each session's last event, so the page draws a past session as long as it ran.
+        type Ran = (Option<String>, Vec<i64>, Vec<i64>);
+        let mut by: BTreeMap<String, Ran> = ran.iter().map(|f| (f.clone(), (None, Vec::new(), Vec::new()))).collect();
+        for (cwd, repo, at, last) in starts {
             let e = by.entry(util::tilde(&cwd)).or_default();
             if repo.is_some() {
                 e.0 = repo;
             }
             e.1.push(at);
+            e.2.push(last);
         }
         let rows: Vec<Value> = by
             .into_iter()
-            .map(|(folder, (repo, sessions))| json!({ "folder": folder, "repo": repo, "sessions": sessions }))
+            .map(|(folder, (repo, sessions, ends))| {
+                json!({ "folder": folder, "repo": repo, "sessions": sessions, "ends": ends })
+            })
             .collect();
         json!({ "off": off, "sessions_ran_in": ran, "odd": saved.odd_folders(), "ran": rows, "since": since })
     }
@@ -818,13 +889,43 @@ impl Daemon {
     /// `GET /api/health`: the checks `huddle doctor` runs (the same code, given this daemon's own answer), the report
     /// as `doctor --report` writes it (for "save the report"), and what of it the page can put right.
     async fn page_health(self: &Arc<Self>, peer: Option<String>) -> Value {
+        let at = Checking(Arc::as_ptr(self) as usize);
+        // reaching one person's computers comes first, and takes as long as the slowest of them
+        let first = match &peer {
+            Some(p) => {
+                let (person, machine) = p.split_once('/').map_or((p.as_str(), None), |(a, b)| (a, Some(b)));
+                let theirs: Vec<String> = self
+                    .machines()
+                    .into_iter()
+                    .filter(|m| !m.is_me && m.person == person && machine.is_none_or(|x| x == m.machine))
+                    .map(|m| m.machine)
+                    .collect();
+                format!(
+                    "can this computer reach {}?",
+                    if theirs.is_empty() { format!("{person}\u{2019}s computers") } else { and_list(&theirs) }
+                )
+            }
+            None => "is Huddle running here?".into(),
+        };
+        at.set(|c| *c = (0, 0, first));
         let info = self.doctor(peer.clone()).await;
         let gate_bad = info
             .gate
             .iter()
             .any(|l| ["broken", "missing", "not read", "without onFailure"].iter().any(|w| l.contains(w)));
         let opts = crate::doctor::Options { report: None, peer, relays: Vec::new() };
-        let sections = crate::doctor::sections(crate::doctor::Daemon::Answered(Box::new(info)), &opts).await;
+        let daemon = crate::doctor::Daemon::Answered(Box::new(info));
+        // the person's computers, reached first, are one step done
+        let probed = usize::from(opts.peer.is_some());
+        let all = crate::doctor::steps(&daemon, &opts) + probed;
+        at.set(|c| *c = (probed, all, c.2.clone()));
+        let tell = |now: Option<String>| {
+            at.set(|c| match now {
+                Some(q) => c.2 = q,
+                None => c.0 = (c.0 + 1).min(c.1),
+            })
+        };
+        let sections = crate::doctor::sections_told(daemon, &opts, &tell).await;
         let now = util::now_ms();
         let report = crate::doctor::report_text(&sections, now, &opts);
         let shown: Vec<Value> = sections
@@ -862,7 +963,13 @@ impl Daemon {
             let (found, _) = crate::setup::agent_checks(&exe, false);
             found
                 .into_iter()
-                .filter(|a| a.checks.iter().any(|c| c.state == crate::doctor::State::Problem))
+                // writing the entries again puts right what writing put wrong; whether the agent trusts Huddle's hooks
+                // is the agent's own question, which connecting again does not answer
+                .filter(|a| {
+                    a.checks
+                        .iter()
+                        .any(|c| c.state == crate::doctor::State::Problem && !c.what.starts_with("hooks trusted"))
+                })
                 .map(|a| a.id)
                 .filter(|id| wired.contains(id))
                 .collect()
@@ -889,7 +996,7 @@ impl Daemon {
                         Err(e) => return said_no(e),
                     };
                     match self.connect_window(exe, ids, false).await {
-                        Ok(c) => out["confirm"] = json!(c),
+                        Ok((c, _)) => out["confirm"] = json!(c),
                         Err(e) => out["error"] = json!(format!("{e:#}")),
                     }
                 }

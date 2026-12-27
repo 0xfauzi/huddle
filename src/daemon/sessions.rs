@@ -38,8 +38,8 @@ impl Daemon {
     /// How fast hooks let us reach an agent's session (`push_failed`: its push channel didn't work).
     fn hook_tier(&self, agent: &str, push_failed: bool) -> Tier {
         match agent {
-            // Native Hermes queues push events, otherwise its explicit inbox tool is the reader.
-            "hermes" => Tier::Pull,
+            // A shell only listens explicitly. Hermes without native push also pulls its inbox.
+            "hermes" | "shell" => Tier::Pull,
             "codex" if !push_failed && agent::find_bin("codex").is_some() => Tier::Push,
             // Their plugin or extension delivers into idle sessions; Reason's CLI sends into its sessions.
             "opencode" | "pi" | "reason" => Tier::Push,
@@ -64,7 +64,14 @@ impl Daemon {
         reg: SessionReg,
         git: GitInfo,
     ) -> Result<(Registered, (String, Vec<Message>))> {
-        self.register_among(conn, reg, git, self.my_names_elsewhere(util::now_ms()))
+        self.register_among(conn, reg, git, self.my_names_elsewhere(util::now_ms()), false)
+    }
+
+    /// `register_quiet` for a session a hook names: it counts as heard from now. Until the hook has done the rest,
+    /// `prune` (which every send runs) would otherwise drop it as a hook-only session no hook was heard from, and
+    /// mail sent to it meanwhile would take it to be offline.
+    fn register_hooked(&self, reg: SessionReg, git: GitInfo) -> Result<(Registered, (String, Vec<Message>))> {
+        self.register_among(None, reg, git, self.my_names_elsewhere(util::now_ms()), true)
     }
 
     /// `register_quiet`, with `others`, my session names on my other machines.
@@ -74,6 +81,7 @@ impl Daemon {
         mut reg: SessionReg,
         git: GitInfo,
         others: Elsewhere,
+        hooked: bool,
     ) -> Result<(Registered, (String, Vec<Message>))> {
         // Every session comes in here: one in a folder that is off never does.
         if self.cfg().off_in(&reg.cwd) {
@@ -121,7 +129,7 @@ impl Daemon {
         if let Some(l) = g.live.get_mut(&key) {
             // Known already (e.g. from a hook, now the MCP server connects, or a reconnect). Asking for the name it
             // has settles it, as asking for any name does.
-            if reg.name.as_deref().map(util::slug).is_some_and(|n| n == l.name) {
+            if reg.name.as_deref().map(util::name_slug).is_some_and(|n| n == l.name) {
                 g.store.settle_name(&key)?;
             }
             if conn.is_some() {
@@ -183,7 +191,7 @@ impl Daemon {
                     doing: None,
                     since: now,
                     status: None,
-                    last_hook: None,
+                    last_hook: hooked.then_some(now),
                     push_failed: false,
                     transcript: None,
                     retry: None,
@@ -355,7 +363,7 @@ impl Daemon {
         if from_title && !g.live.get(key).is_some_and(|l| title_may_name(g, key, l).unwrap_or(false)) {
             return Ok(None);
         }
-        let new_name = name.as_deref().map(util::slug);
+        let new_name = name.as_deref().map(util::name_slug);
         let mut reclaim = false;
         if let Some(n) = new_name.as_deref() {
             if n.is_empty() {
@@ -468,6 +476,22 @@ impl Daemon {
     /// A hook fired in an agent: keep its session alive, track busy/idle, hand back mail to inject. What it logged
     /// goes to teammates' machines once it is done.
     pub(super) async fn hook(self: &Arc<Self>, h: HookCall) -> Result<HookReply> {
+        // Explicit shell reports share the hook-only lifecycle, but are neither native hooks nor turns.
+        if h.agent == "shell" {
+            if !matches!(h.event.as_str(), "busy" | "idle" | "end")
+                || h.mail
+                || h.activity.is_some()
+                || h.transcript.is_some()
+            {
+                bail!("expected a shell status report");
+            }
+            // What it reports is logged as any session's life is, so that it stands on the day here and for teammates.
+            let h = HookCall { activity: Some(ActivityInput::default()), ..h };
+            let mut kept = Vec::new();
+            let reply = self.session_hook_now(h, &mut kept).await;
+            self.flush_activity();
+            return reply;
+        }
         self.saw_hook(&h);
         // A hosted session: whether it is in a turn, and (Claude Code only) the halt a take-back set (`drive`).
         let key = format!("{}:{}", h.agent, h.session_id);
@@ -524,6 +548,11 @@ impl Daemon {
         if h.cwd.iter().chain(&h.dirs).any(|d| self.cfg().off_in(d)) {
             return Ok(HookReply::default());
         }
+        // A live session Huddle runs takes no mail into its inbox: its turns' hooks hand it over.
+        let (text, ids) = self.live_run_mail(&key, &h.event)?;
+        if text.is_some() {
+            return Ok(HookReply { text, ids, ..Default::default() });
+        }
         if let Some(input) = h.activity {
             let known = {
                 let g = self.inner.lock().unwrap();
@@ -563,6 +592,83 @@ impl Daemon {
             return Ok(HookReply { content: self.content_ticket_for(e, hist), ..Default::default() });
         }
         Ok(HookReply::default())
+    }
+
+    /// The mail a live session that Huddle runs gets from its hook `event`: as a turn starts, everything waiting; mid
+    /// turn, what should interrupt. Its process refuses posts to its inbox (`live_claude`), so this is its only way.
+    fn live_run_mail(&self, key: &str, event: &str) -> Result<(Option<String>, Vec<String>)> {
+        if !matches!(event, "prompt" | "tool") || !self.live_run_key(key) {
+            return Ok((None, Vec::new()));
+        }
+        let mut g = self.inner.lock().unwrap();
+        let Some(l) = g.live.get(key) else { return Ok((None, Vec::new())) };
+        let (address, agent) = (self.addr(&l.name), l.reg.agent.clone());
+        let msgs: Vec<Message> = g
+            .pending(&address)?
+            .into_iter()
+            .filter(|m| (event != "tool" || m.wake) && !g.in_flight.contains_key(&m.id))
+            .collect();
+        if msgs.is_empty() {
+            return Ok((None, Vec::new()));
+        }
+        let ids: Vec<String> = msgs.iter().map(|m| m.id.clone()).collect();
+        for id in &ids {
+            g.in_flight.insert(id.clone(), Instant::now());
+        }
+        Ok((Some(render::for_agent(&msgs, Some(&agent), false)), ids))
+    }
+
+    /// Whether mail waits for the live session `key` that Huddle runs (none of it on its way already).
+    pub(super) fn live_mail_waits(&self, key: &str) -> bool {
+        let mut g = self.inner.lock().unwrap();
+        let Some(l) = g.live.get(key) else { return false };
+        let address = self.addr(&l.name);
+        g.pending(&address).is_ok_and(|ms| ms.iter().any(|m| !g.in_flight.contains_key(&m.id)))
+    }
+
+    /// The mail for the live session `key` as a turn of its own, for when it is idle and its host drives: what the agent
+    /// gets (the frames its hook would hand it), what the views show, and the messages' ids. Marked on
+    /// their way, so that the turn's own hook does not hand them over again.
+    pub(super) fn live_mail_turn(&self, key: &str) -> Option<(String, String, Vec<String>)> {
+        let (text, ids) = self.live_run_mail(key, "prompt").ok()?;
+        let text = text?;
+        let g = self.inner.lock().unwrap();
+        let msgs: Vec<Message> = ids.iter().filter_map(|id| g.store.message(id).ok().flatten()).collect();
+        let shown = msgs
+            .iter()
+            .map(|m| {
+                // A person writes from their own box, `terminal`; an agent from its session's name.
+                let (person, rest) = m.from.split_once('/').unwrap_or((m.from.as_str(), "terminal"));
+                let box_ = rest.split('@').next().unwrap_or(rest);
+                let who = if box_ == "terminal" { person.to_string() } else { format!("{person}'s agent in {box_}") };
+                format!("A message from {who}: {}", m.body.trim())
+            })
+            .collect::<Vec<_>>()
+            .join("\n\n");
+        Some((text, shown, ids))
+    }
+
+    /// The messages a mail turn carried were written into the session (`written`), or were not and wait for its next
+    /// turn's hook.
+    pub(super) fn live_mail_given(&self, key: &str, ids: Vec<String>, written: bool) {
+        let mut g = self.inner.lock().unwrap();
+        if !written {
+            for id in &ids {
+                g.in_flight.remove(id);
+            }
+            return;
+        }
+        let changed = g.store.mark_read(&ids, util::now_ms()).unwrap_or_default();
+        for id in &changed {
+            self.usage.stage(id, "delivered");
+        }
+        for id in &ids {
+            g.in_flight.remove(id);
+        }
+        let _ = self.gave_agent(&g, &changed);
+        if let Some(l) = g.live.get_mut(key) {
+            l.retry = None;
+        }
     }
 
     /// A hook of an agent whose hooks keep its session alive and hand it mail; with a content ticket when a grantee
@@ -668,6 +774,8 @@ impl Daemon {
             {
                 let _ = g.store.touch_session(&l.name, now);
                 log(&format!("session {} ended", self.addr(&l.name)));
+                // An inbox waiter checks that its session still exists when woken.
+                self.arrived.notify_waiters();
                 self.presence_changed();
             }
             return Ok(HookReply::default());
@@ -694,7 +802,7 @@ impl Daemon {
                 name,
                 claude_dir: None,
             };
-            self.register_quiet(None, reg, git)?;
+            self.register_hooked(reg, git)?;
         }
         // A name the person gave with `listen --as`: one of their own mailboxes from now on.
         if keep && agent == "cli" {
@@ -739,12 +847,14 @@ impl Daemon {
             l.codex_home = codex_home;
             g.store.remember_codex_home(&key, l.codex_home.as_deref())?;
         }
-        // Only a report: it says nothing about the session's activity or how to reach it.
+        if (event == "doing" || agent == "shell")
+            && let Some(d) = doing
+        {
+            let d = crate::team::without_tickets(d.trim());
+            l.doing = Some(d.chars().take(200).collect::<String>()).filter(|d| !d.is_empty());
+        }
+        // A description alone says nothing about the session's activity or how to reach it.
         if event == "doing" {
-            if let Some(d) = doing {
-                let d = crate::team::without_tickets(d.trim());
-                l.doing = Some(d.chars().take(200).collect::<String>()).filter(|d| !d.is_empty());
-            }
             return Ok(HookReply::default());
         }
         l.through_reason = through_reason;
@@ -754,7 +864,10 @@ impl Daemon {
         if pid.is_some() {
             l.reg.pid = pid;
         }
-        let status = if matches!(event, "prompt" | "tool") { "busy" } else { "idle" };
+        let status = match (agent, event) {
+            ("shell", "busy") | (_, "prompt" | "tool") => "busy",
+            _ => "idle",
+        };
         if l.status.as_ref().is_none_or(|(s, _)| s != status) {
             l.status = Some((status.to_string(), now));
         }
@@ -909,7 +1022,9 @@ impl Daemon {
         // Its `huddle watch`, if it asked for content, ended.
         self.content_watch(conn, false);
         // So did hosting through it, and a join tied to it.
-        self.joined_conn_closed(conn);
+        if self.joined_conn_closed(conn) {
+            self.live_guest_left(true);
+        }
         // And a live session's view.
         self.live_conn_closed(conn);
         let now = util::now_ms();
@@ -1101,7 +1216,7 @@ fn pick_name(
         let kept_here = g.store.session_by_name(n)?.is_some_and(|r| r.key != reg.key && holds(&r));
         Ok(!live(n) && !kept_here && !elsewhere.kept.contains(n))
     };
-    let asked = reg.name.as_deref().map(util::slug).filter(|s| !s.is_empty());
+    let asked = reg.name.as_deref().map(util::name_slug).filter(|s| !s.is_empty());
     // One of the person's own mailboxes is the name it asks for: once that is free again, it goes back to it (its mail
     // from the suffixed name comes along).
     if reg.key.starts_with("cli:")
@@ -1171,6 +1286,21 @@ mod tests {
         assert_eq!(g.live["claude-code:b"].reg.claude_dir.as_deref(), Some("/home/u/.claude-b"));
     }
 
+    /// A hook registers its session, lets go of the lock, and finishes with it after: a send in between prunes
+    /// hook-only sessions no hook was heard from, and must not take this one for one (mail to it would go as if it
+    /// were offline). One registered otherwise, with no connection and no hook, still goes at once.
+    #[test]
+    fn a_session_a_hook_is_registering_is_not_pruned_before_the_hook_is_done() {
+        let d = super::super::test_daemon(Default::default());
+        let codex = SessionReg { agent_session_id: Some("t".into()), ..named("codex:t", "codex", None) };
+        d.register_hooked(codex, GitInfo::default()).unwrap();
+        d.register_quiet(None, named("gemini:g", "gemini", None), GitInfo::default()).unwrap();
+        let mut g = d.inner.lock().unwrap();
+        d.prune(&mut g);
+        assert!(g.live.contains_key("codex:t"));
+        assert!(!g.live.contains_key("gemini:g"));
+    }
+
     /// Registers a session through an MCP server of its own, as Claude Code runs one per session; a `cli` one as
     /// `listen --as` does, as one of the person's own mailboxes.
     fn join(d: &Daemon, reg: SessionReg) -> Registered {
@@ -1221,6 +1351,7 @@ mod tests {
             sent_at: 0,
             approval: None,
             files: Vec::new(),
+            place: None,
         };
         d.inner.lock().unwrap().store.insert(&mut m, false).unwrap();
     }
@@ -2056,6 +2187,7 @@ mod tests {
             sent_at: 0,
             approval: None,
             files: Vec::new(),
+            place: None,
         };
         assert_eq!(d.receive(bob.public(), msg).unwrap().0, "held");
         let g = d.inner.lock().unwrap();
@@ -2106,6 +2238,7 @@ mod tests {
             sent_at: 0,
             approval: None,
             files: Vec::new(),
+            place: None,
         };
         let (state, note) = d.receive(bob.public(), from_bob(&h1, "api-claude")).unwrap();
         assert_eq!(state, "held");
@@ -2158,6 +2291,7 @@ mod tests {
             sent_at: 0,
             approval: None,
             files: Vec::new(),
+            place: None,
         }
     }
 
@@ -2525,7 +2659,7 @@ mod tests {
         let others = Elsewhere { live: HashSet::from([TITLED.to_string()]), ..Default::default() };
         let reg = SessionReg { name: Some(TITLED.into()), ..claude("a") };
         let suffixed = format!("{TITLED}-2");
-        let name = d.register_among(Some(conn_of(&reg.key)), reg, GitInfo::default(), others).unwrap().0.name;
+        let name = d.register_among(Some(conn_of(&reg.key)), reg, GitInfo::default(), others, false).unwrap().0.name;
         assert_eq!(name, suffixed);
         // Its old name is still its own, live as remembered.
         assert_eq!(d.inner.lock().unwrap().live["claude-code:a"].former.as_deref(), Some("api-claude"));
@@ -2736,6 +2870,8 @@ mod tests {
                     activity: None,
                     label: None,
                     hosted: false,
+                    turns_only: false,
+                    waits: None,
                 }],
                 known: vec![kept.into()],
                 kept: vec![kept.into()],

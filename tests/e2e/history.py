@@ -201,6 +201,10 @@ try:
     files = sorted((f["path"], f["added"], f["removed"]) for f in turn.get("files", []))
     check("its lines, counted from snapshots: hidden and ignored files left out", t.get("lines") == "counted"
           and files == [("src/app.rs", 2, 1), ("src/new.rs", 1, 0)], f"{t.get('lines')} {files}")
+    digest = cli("alice", "digest", "--since", "1h")
+    check("shell changes stay local and the digest explains its coverage",
+          "0 files edited" in digest and "reported edit and write events" in digest
+          and "local snapshots" in digest and "src/new.rs" not in digest, digest)
     after = fingerprint(repo)
     changed = sorted(k for k in set(mid[0]) | set(after[0]) if mid[0].get(k) != after[0].get(k))
     check("alice's repository is not changed (.git by hash, status, stash, refs)", after == mid,
@@ -270,6 +274,11 @@ try:
         text += "\n[history]\nkeep_days = 0\n"
     open(cfg_path, "w").write(text)
     claude("user-prompt-submit", hook_event_name="UserPromptSubmit", prompt=f"again {M['prompt']}")
+    claude("post-tool-use", hook_event_name="PostToolUse", tool_name="Edit", tool_use_id="edit1",
+           tool_input={"file_path": os.path.join(repo, "src", "app.rs"), "old_string": "one", "new_string": "two"})
+    digest = cli("alice", "digest", "--since", "1h")
+    check("reported edits count with local history disabled", "1 file edited" in digest
+          and "reported edit and write events" in digest and "src/app.rs" in digest, digest)
     claude("stop", hook_event_name="Stop", stop_hook_active=False, last_assistant_message="ok")
     st = cli_json("alice", "history", "--json")
     check("with keep_days = 0 nothing is kept", st.get("turns") == 0 and st.get("keep_days") == 0, str(st))

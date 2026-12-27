@@ -27,7 +27,7 @@ const SESSIONS_BACK_MS: i64 = 7 * 86_400_000;
 const MAX_SESSIONS: usize = 40;
 
 /// A rule of the gate (`src/gate.rs`) in the page's words.
-fn rule_words(r: &str) -> String {
+pub(crate) fn rule_words(r: &str) -> String {
     match r {
         "all" => "every tool call".into(),
         "writes" => "changes and commands".into(),
@@ -158,6 +158,21 @@ impl Daemon {
                     .filter(|m| !checks.get(&m.endpoint).is_some_and(|r| r.person == to && r.current))
                     .map(|m| m.machine.clone())
                     .collect();
+                // This computer left the team and came back after the words were compared: it is the one that came.
+                let mine = team.members.get(&self.key.public().to_string()).map(|m| m.body.ts);
+                let back = team
+                    .active()
+                    .filter(|m| m.person == to)
+                    .all(|m| checks.contains_key(&m.endpoint) && mine.is_some_and(|t| m.ts < t));
+                if back {
+                    return why(
+                        "words",
+                        format!(
+                            "This computer joined the team again after you compared words with {to}, and a right goes \
+                             only to a teammate whose words you compared since. Compare words with {to} again first."
+                        ),
+                    );
+                }
                 let (which, came) = match new.len() {
                     0 => (format!("{to} has a computer that"), "came"),
                     1 => (format!("{to}\u{2019}s computer {}", new[0]), "came"),
@@ -258,7 +273,7 @@ impl Daemon {
         if let Some(w) = self.give_why_not(to, session.as_deref(), project.as_deref(), minutes) {
             return reply_json(json!({ "error": w.words, "why": w.kind }));
         }
-        match self.grant_issue(to, right, session, project, minutes) {
+        match self.grant_issue_from_page(to, right, session, project, minutes) {
             Ok(c) => reply_json(json!({ "confirm": c })),
             Err(e) => said_no(e),
         }
@@ -356,6 +371,13 @@ impl Daemon {
         let now = util::now_ms();
         let me = self.person.clone();
         let all = self.grants_list(true)?;
+        let view = self.view(Some(now - SESSIONS_BACK_MS), None, None)?;
+        // Each session of this computer's as the page and the window name it (`grants::page_name`).
+        let called = |id: &str| {
+            view.sessions.iter().find(|s| s.id == id).map(|s| {
+                super::super::grants::page_name(&s.label, &s.agent, s.repo.as_deref(), s.line.as_ref(), &s.files)
+            })
+        };
         let live_given = all.iter().filter(|g| g.mine && g.state == GrantState::Live).count();
         let grants: Vec<Value> = all
             .into_iter()
@@ -372,7 +394,7 @@ impl Daemon {
                 if g.label.is_none()
                     && g.machine.as_deref() == Some(self.machine.as_str())
                     && let Some(id) = &g.session
-                    && let Ok((_, _, label, _)) = self.resolve_session(id)
+                    && let Some(label) = called(id).or_else(|| self.resolve_session(id).ok().map(|(_, _, l, _)| l))
                 {
                     v["label"] = json!(label);
                 }
@@ -420,14 +442,13 @@ impl Daemon {
                 })
             })
             .collect();
-        let view = self.view(Some(now - SESSIONS_BACK_MS), None, None)?;
         let mut sessions: Vec<Value> = view
             .sessions
             .iter()
             .filter(|s| s.mine && s.machine == self.machine)
             .map(|s| {
-                // The name the window gives it: its label, or its agent and the end of its id.
-                let name = self.resolve_session(&s.id).map(|r| r.2).unwrap_or_else(|_| s.label.clone());
+                // The name the window gives it: the page's own (`grants::page_name`).
+                let name = called(&s.id).unwrap_or_else(|| s.label.clone());
                 json!({
                     "id": s.id, "label": s.label, "name": name, "agent": s.agent, "repo": s.repo, "projects": s.projects,
                     "start": s.start, "end": s.end, "last_at": s.last_at, "live": s.live,
@@ -545,7 +566,7 @@ impl Daemon {
             "machine_key": self.key.public().to_string(),
             "team": team.as_ref().map(|t| t.shown_name()),
             "team_key": team_key,
-            "serve": team_key.as_ref().map(|k| format!("huddle relay serve --team {k}")),
+            "serve": team_key.as_ref().map(|k| crate::relay::serve_line(k, team.as_ref().and_then(|t| t.meta.body.relay.as_deref()))),
         })
     }
 

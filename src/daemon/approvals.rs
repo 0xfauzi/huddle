@@ -69,6 +69,8 @@ pub(super) struct Outbound {
     hash: String,
     sref: SessionRef,
     sent: Vec<Sent>,
+    /// The people who hold approve over the session but whose computers it could not reach, as asked.
+    unsent: Vec<String>,
     /// The machines that said their queue is full.
     busy: HashSet<EndpointId>,
     /// The machines that turned the request away.
@@ -167,6 +169,15 @@ pub(super) fn summary(tool: &str, input: &str) -> String {
     let v = serde_json::from_str(input).unwrap_or(serde_json::Value::Null);
     let shown = approval::render_input(tool, &v);
     util::one_line(&approval::shown(shown.lines().next().unwrap_or_default(), 200).0, 80)
+}
+
+/// The whole call as a person sees it on the page before approving it: every line, at most 4000 characters, with a
+/// mark saying what was cut or tidied. The input's every field, exactly, is the window's to show, where Yes is.
+pub(super) fn whole(tool: &str, input: &str) -> String {
+    let v = serde_json::from_str(input).unwrap_or(serde_json::Value::Null);
+    let shown = approval::render_input(tool, &v);
+    let call = shown.split("\n\nEvery field of the input, exactly:").next().unwrap_or_default();
+    approval::shown_marked(call, 4000)
 }
 
 impl Daemon {
@@ -286,6 +297,7 @@ impl Daemon {
         }
         let (sent, offline): (Vec<Sent>, Vec<Sent>) =
             holders.iter().cloned().partition(|s| self.approval_link_of(&s.endpoint));
+        let unreached: Vec<String> = offline.iter().map(|s| s.person.clone()).collect();
         let unsent: Vec<(String, String)> = offline
             .iter()
             .map(|s| {
@@ -325,9 +337,8 @@ impl Daemon {
                     let who = names(&holders);
                     let older = offline.iter().any(|s| self.peer_connected(&s.endpoint));
                     format!(
-                        "{} {} one, but none of their machines {}",
+                        "{} may approve it, but none of their machines {}",
                         who.join(", "),
-                        if who.len() == 1 { "holds" } else { "hold" },
                         if older {
                             "can take approval requests now (one that is connected runs a Huddle older than approvals)"
                         } else {
@@ -349,6 +360,7 @@ impl Daemon {
                 hash,
                 sref: ask.sref.clone(),
                 sent: sent.clone(),
+                unsent: unreached,
                 busy: HashSet::new(),
                 refused: HashSet::new(),
                 tx,
@@ -357,11 +369,20 @@ impl Daemon {
             ap.outbound.insert(id.clone(), o);
         }
         let mut guard = Waiting { d: self.clone(), id: id.clone(), done: false };
+        // A guest who drives the session now typed what made this call: the approver is told who (not asked of them).
+        let driver = self
+            .joined
+            .lock()
+            .unwrap()
+            .hosted
+            .get(&ask.sref.session)
+            .and_then(|h| h.driver.person().map(str::to_string));
         for s in &sent {
             let w = Wire::ApprovalAsk {
                 request: Box::new(request.clone()),
                 grant: s.grant.clone(),
                 input: ask.input.clone(),
+                driver: driver.clone(),
             };
             if !self.send_approval_wire(&s.endpoint, w) {
                 log(&format!("approval {id}: not sent to {}", s.endpoint.fmt_short()));
@@ -602,6 +623,24 @@ impl Daemon {
             .collect()
     }
 
+    /// Whom a request of each session here waits for now, and until when: the people it was asked of (and those it could
+    /// not reach), told to the session's teammates in its presence so that each of them sees that it waits. By the
+    /// session's activity id; read before `inner` is locked, since an answer that comes takes `approvals`, then `inner`.
+    pub(super) fn approval_waits(&self) -> HashMap<String, crate::proto::SessionWaits> {
+        let ap = self.approvals.lock().unwrap();
+        let mut all: HashMap<String, crate::proto::SessionWaits> = HashMap::new();
+        for o in ap.outbound.values() {
+            let r = &o.request.body;
+            if all.get(&r.session).is_some_and(|w| w.until <= r.deadline) {
+                continue;
+            }
+            let mut people = names(&o.sent);
+            people.extend(o.unsent.iter().filter(|p| !people.contains(p)).cloned().collect::<Vec<_>>());
+            all.insert(r.session.clone(), crate::proto::SessionWaits { people, until: r.deadline });
+        }
+        all
+    }
+
     /// The requests waiting for this person's answer, earliest deadline first, and this machine's requests waiting for
     /// a teammate's.
     pub(super) fn approvals_list(&self) -> ApprovalsList {
@@ -624,9 +663,11 @@ impl Daemon {
                     label: util::one_line(&r.label, 64),
                     tool: r.tool.clone(),
                     summary: summary(&r.tool, &i.input),
+                    whole: whole(&r.tool, &i.input),
                     deadline: r.deadline,
                     opens: opens(&r.id),
                     session: r.session.clone(),
+                    driver: i.driver.clone(),
                 }
             })
             .collect();
@@ -641,7 +682,10 @@ impl Daemon {
                     label: util::one_line(&r.label, 64),
                     tool: r.tool.clone(),
                     summary: summary(&r.tool, &o.input),
+                    whole: whole(&r.tool, &o.input),
                     asked: names(&o.sent),
+                    unreached: o.unsent.iter().filter(|p| !names(&o.sent).contains(p)).cloned().collect(),
+                    session: r.session.clone(),
                     created_at: r.created_at,
                     deadline: r.deadline,
                 }
@@ -778,7 +822,7 @@ pub(super) mod tests {
     /// The request in an ask frame.
     pub(in super::super) fn asked(w: &Wire) -> (Signed<ApprovalRequest>, String, String) {
         match w {
-            Wire::ApprovalAsk { request, grant, input } => ((**request).clone(), grant.clone(), input.clone()),
+            Wire::ApprovalAsk { request, grant, input, .. } => ((**request).clone(), grant.clone(), input.clone()),
             other => panic!("not an ask: {other:?}"),
         }
     }
@@ -865,7 +909,7 @@ pub(super) mod tests {
         assert!(frames.is_empty());
         let d = h.await.unwrap();
         assert!(
-            matches!(&d, Decided::NoApprover { why, .. } if why == "bob holds one, but none of their machines is connected"),
+            matches!(&d, Decided::NoApprover { why, .. } if why == "bob may approve it, but none of their machines is connected"),
             "{d:?}"
         );
         let body: RecordBody = serde_json::from_str(&rows(&w.a)[0].body).unwrap();
@@ -1121,7 +1165,7 @@ pub(super) mod tests {
         let (h, frames) = start(&w.a, w.ask()).await;
         let (req, grant, input) = asked(&frames[0].1);
         let id = req.body.id.clone();
-        w.b.take_approval_ask(w.a.key.public(), req, grant, input);
+        w.b.take_approval_ask(w.a.key.public(), req, grant, input, None);
         // As a crash: the waiting map is gone, and no row is written.
         w.a.approvals.lock().unwrap().outbound.clear();
         h.abort();

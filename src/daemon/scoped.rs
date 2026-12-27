@@ -97,6 +97,7 @@ fn msg(from: &str, to: &str) -> Message {
         sent_at: 0,
         approval: None,
         files: Vec::new(),
+        place: None,
     }
 }
 
@@ -181,10 +182,12 @@ fn a_teammates_message_is_taken_only_for_a_session_of_a_project_they_are_in() {
     // The others he is told exactly what he is told of a name nobody has, so he can't tell they exist.
     assert_eq!(take(&w.bob, "bob/web", &w.web), refused(&w.web));
     assert_eq!(take(&w.bob, "bob/web", &w.notes), refused(&w.notes));
-    // Carol, in no project: none of them, the terminal included.
-    for to in [&w.api, &w.web, &w.notes, &w.terminal] {
+    // Carol, in no project: none of the sessions. Alex themselves, yes: everyone in the team may write to the person
+    // (their own mailbox, on their Huddle page), project or not.
+    for to in [&w.api, &w.web, &w.notes] {
         assert_eq!(take(&w.carol, "carol/x", to), refused(to));
     }
+    assert_ne!(take(&w.carol, "carol/x", &w.terminal).0, "refused");
     // Alex's own desktop: all of them.
     for to in [&w.api, &w.web, &w.notes] {
         assert_ne!(take(&w.desk, "alex/other", to).0, "refused", "{to}");
@@ -201,7 +204,8 @@ fn a_message_stops_being_taken_when_its_sender_leaves_the_project() {
     assert_ne!(w.d.receive(w.bob.public(), msg("bob/web", &w.api)).unwrap().0, "refused");
     change(&w, Change { remove: vec!["bob".into()], ..Default::default() });
     assert_eq!(w.d.receive(w.bob.public(), msg("bob/web", &w.api)).unwrap().0, "refused");
-    assert_eq!(w.d.receive(w.bob.public(), msg("bob/web", &w.terminal)).unwrap().0, "refused");
+    // Still in the team: what he writes to alex themselves still reaches alex.
+    assert_ne!(w.d.receive(w.bob.public(), msg("bob/web", &w.terminal)).unwrap().0, "refused");
 }
 
 #[test]

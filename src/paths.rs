@@ -127,6 +127,12 @@ pub fn lock() -> PathBuf {
     home().join("daemon.lock")
 }
 
+/// Left by `huddle stop`, gone when a daemon starts: a Claude Code a live session started does not start Huddle again
+/// while it is there (one that crashed, it does).
+pub fn stopped_by_hand() -> PathBuf {
+    home().join("stopped-by-hand")
+}
+
 /// Claude Code's own directory (`CLAUDE_CONFIG_DIR`, else `~/.claude`).
 pub fn claude_dir() -> PathBuf {
     std::env::var_os("CLAUDE_CONFIG_DIR").map(PathBuf::from).unwrap_or_else(|| user_home().join(".claude"))

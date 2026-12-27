@@ -16,7 +16,7 @@ use super::{
 use crate::{
     approval::{self, MAX_CWD, MAX_INPUT_BYTES, MIN_WAIT_SECS, RECENT_CALLS, RecordBody},
     gate::{self, Policy},
-    grant::{self, SessionRef},
+    grant::{self, Right, SessionRef},
     proto::{GateCall, GateShown, GateVerdict, PolicyShown, SeenCall},
     util,
 };
@@ -133,7 +133,7 @@ fn reason(d: &Decided, rule: &str, secs: i64) -> String {
             asked.join(", ")
         ),
         Decided::NoApprover { why, .. } => format!(
-            "Huddle: this tool call needs a teammate's approval ({rule}), but {why}, so it was not run. Tell your user."
+            "Huddle: this tool call needs a teammate's approval ({rule}) and was not run: {why}. Tell your user."
         ),
         Decided::Busy { .. } => format!(
             "Huddle: this tool call needs a teammate's approval ({rule}), but every approver's queue is full, so it \
@@ -152,6 +152,22 @@ fn request_of(d: &Decided) -> Option<String> {
         | Decided::NoApprover { request, .. }
         | Decided::Busy { request } => Some(request.clone()),
         Decided::Failed(_) => None,
+    }
+}
+
+/// A gate's wait as a live session's views show it: settled as withdrawn when the wait is dropped unanswered.
+struct ShownGate {
+    d: Arc<Daemon>,
+    session: String,
+    call: String,
+    on: bool,
+}
+
+impl Drop for ShownGate {
+    fn drop(&mut self) {
+        if self.on {
+            self.d.live_gate_settled(&self.session, &self.call, "withdrawn", None);
+        }
     }
 }
 
@@ -220,8 +236,7 @@ impl Daemon {
         if self.cfg().off_in(&cwd) {
             let why = "this folder is off for Huddle, so no teammate can be asked".to_string();
             let text = format!(
-                "Huddle: this tool call needs a teammate's approval ({rule}), but {why}, so it was not run. Tell your \
-                 user."
+                "Huddle: this tool call needs a teammate's approval ({rule}) and was not run: {why}. Tell your user."
             );
             return Ok(denied_here(why, text));
         }
@@ -256,11 +271,36 @@ impl Daemon {
             approvers: policy.approvers.clone(),
             wait_ms,
         };
-        // A live session's views show that the gate waits, and for whom (they have no buttons for it).
-        self.live_gate(&session, &c.tool_use_id, &c.tool, &input, &policy.approvers, &rule, now + wait_ms);
+        // A live session's views show that the gate waits, and for whom (they have no buttons for it). A rule with no
+        // approvers named asks whoever holds a live approve grant over the session (`request_approval`): those, then,
+        // so that the page does not say "must approve" of no one.
+        let shown: Vec<String> = if policy.approvers.is_empty() {
+            let mut v: Vec<String> = team
+                .active()
+                .filter(|m| m.person != self.person && !self.drives(&ask.sref.session, &m.person))
+                .filter(|m| self.may_use(&m.person, &m.endpoint, Right::Approve, &ask.sref, now).is_some())
+                .map(|m| m.person.clone())
+                .collect();
+            v.sort();
+            v.dedup();
+            v
+        } else {
+            policy.approvers.clone()
+        };
+        self.live_gate(&session, &c.tool_use_id, &c.tool, &input, &shown, &rule, now + wait_ms);
+        // The call that asked may stop waiting before anyone answers (the agent's hook gave up, the session went):
+        // then the wait is withdrawn, and its views say so, so that no page shows it waiting for ever.
+        let mut shown_wait =
+            ShownGate { d: self.clone(), session: session.clone(), call: c.tool_use_id.clone(), on: true };
         let decided = self.request_approval(ask).await;
+        shown_wait.on = false;
         let outcome = if matches!(decided, Decided::Allowed { .. }) { "approved" } else { "not approved" };
-        self.live_gate_settled(&session, &c.tool_use_id, outcome);
+        // Who answered: the one who refused, or the one who said yes (the host's own prompt that may follow says so).
+        let by = match &decided {
+            Decided::Refused { approver, .. } | Decided::Allowed { approver, .. } => Some(approver.as_str()),
+            _ => None,
+        };
+        self.live_gate_settled(&session, &c.tool_use_id, outcome, by);
         let request = request_of(&decided);
         if let Some(r) = &request {
             let allowed = matches!(decided, Decided::Allowed { .. });
@@ -280,6 +320,30 @@ impl Daemon {
         let me = self.key.public();
         let policies = self.gate.lock().unwrap().policies.clone();
         team.projects().into_iter().any(|p| !p.archived && p.has(&me) && p.lists(repo) && policies.contains_key(&p.id))
+    }
+
+    /// The approvers named by the gate policies of this machine's projects that list `repo` (none named: whoever holds
+    /// a live approve grant), or None when no policy covers `repo`. Windows that say who answers a session's requests
+    /// use it, so they do not say "you only" where a project rule sends commands to a teammate.
+    pub(super) fn gate_approvers(&self, repo: Option<&str>) -> Option<Vec<String>> {
+        let team = self.team_state()?;
+        let me = self.key.public();
+        let policies = self.gate.lock().unwrap().policies.clone();
+        let mut out: Option<Vec<String>> = None;
+        for p in team.projects() {
+            if p.archived || !p.has(&me) || !p.lists(repo) {
+                continue;
+            }
+            if let Some((pol, _)) = policies.get(&p.id) {
+                let v = out.get_or_insert_with(Vec::new);
+                for a in &pol.approvers {
+                    if !v.contains(a) {
+                        v.push(a.clone());
+                    }
+                }
+            }
+        }
+        out
     }
 
     /// The repositories a call is judged in, each with the call's facts as seen from there: the working folder's (as

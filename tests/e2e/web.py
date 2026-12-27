@@ -21,7 +21,8 @@ and in the browser, as host and as guest through one live session on the stand-i
   rule for a long command, take back, stop and end; bob's page sees each;
 - script and markup in a teammate's suggestion (then the command it becomes), a message, a prompt, the agent's reply
   and a command's output are shown as text, run nothing and make no element; so is a teammate's name holding markup,
-  which no daemon sends (names are slugs), so the browser rewrites the view's replies to put it there;
+  which no daemon sends (names are slugs), so the browser rewrites the view's, the team's and the people's replies to
+  put it there;
 - a guest's text starting with / or ! or holding @word is refused beside the box; text being written survives a redraw;
 - the page draws nothing while nothing happens; the busy day (twelve sessions, 41 messages) and the request are laid
   out without overlap at 1440, 1280, 1100, 720 and 400 wide, light and dark, as host and as guest; the longest frame of
@@ -195,8 +196,9 @@ def launch(who, *args):
     return f, port, code
 
 
-def raw(port, data, read=65536):
-    """Sends bytes as they are and returns the reply's bytes (status line first)."""
+def raw(port, data, read=1 << 22):
+    """Sends bytes as they are and returns the reply's bytes (status line first), whole: the small pages carry their
+    fonts, so they are longer than one read."""
     s = socket.create_connection(("127.0.0.1", port), timeout=5)
     end = time.time() + 8
     try:
@@ -489,7 +491,7 @@ try:
     check("the launch file is gone once claimed", until(lambda: not os.path.exists(f), 5), f)
     r = claim(port, code)
     check("the same code a second time opens nothing", status(r) == 403 and b'"token"' not in body_of(r)
-          and b"opened once already" in body_of(r), r[:300])
+          and b"This code was used once already." in body_of(r), r[:300])
     s1, v = api(port, tok, "GET", "/api/view")
     check("and the first page's token was dropped with it", s1 == 403, (s1, v))
 
@@ -617,7 +619,7 @@ try:
           B.js("bob", "document.body.innerText.slice(0,900)"))
     B.ok("click", "bob", sel=f"#proj [data-s=\"{S}\"] .nm9")
     check("bob sees the session and a box for suggestions",
-          B.wait("bob", "!!document.querySelector('#msg')&&document.querySelector('#send').textContent==='Suggest'"),
+          B.wait("bob", "!!document.querySelector('#msg')&&document.querySelector('#send').textContent==='Suggest to alice'"),
           B.js("bob", "document.body.innerText.slice(0,900)"))
     check("bob joined after it began: his page shows the turn from before he joined", B.wait("bob", has_text(EARLY), 30),
           B.js("bob", "document.body.innerText.slice(0,900)"))
@@ -637,6 +639,11 @@ try:
         B.ok("click", "bob", sel="#send")
         check(f"bob's {bad.split()[0]} is refused beside the box", B.wait("bob", "!!document.querySelector('#no-send')", 5),
               B.js("bob", "document.body.innerText.slice(0,600)"))
+        # a redraw (they come often while the agent works) does not take the reason away; typing does (the next one)
+        B.js("bob", "dispatchEvent(new Event('resize'))")
+        time.sleep(0.6)
+        check(f"and why {bad.split()[0]} was refused stays through a redraw", B.js("bob", "!!document.querySelector('#no-send')"),
+              B.js("bob", "document.querySelector('#next')?.innerText"))
     B.ok("type", "bob", sel="#msg", text=f"RUN: echo '{XSS}' > src/out.txt")
     B.ok("click", "bob", sel="#send")
     check("bob's suggestion, with markup, waits on alice's page as text",
@@ -721,7 +728,9 @@ try:
     B.ok("click", "alice", sel="#let")
     check("letting bob drive shows a code", B.wait("alice", "!!document.querySelector('.cw9')||document.querySelector('#tell').textContent.includes('Type')", 15),
           B.js("alice", "document.body.innerText.slice(0,900)"))
-    pc = B.js("alice", "(document.querySelector('#tell').textContent.match(/Type ((?:\\w ){3}\\w)/)||[])[1]")
+    # the code as the page shows it beside bob's name; the line for screen readers (#tell) may come a moment later
+    pc = B.js("alice", "((document.querySelector('.cw9')?.textContent||'').match(/^Type (\\w+) into/)||"
+                       "document.querySelector('#tell').textContent.match(/Type ((?:\\w ){3}\\w)/)||[])[1]")
     write_answer("alice", "confirm\n" + (pc or "").replace(" ", ""))
     check("bob drives", B.wait("bob", "document.querySelector('#send')?.textContent.startsWith('Send to')", 30),
           B.js("bob", "document.body.innerText.slice(0,900)"))
@@ -730,7 +739,7 @@ try:
     B.ok("type", "bob", sel="#msg", text="draft that must survive")
     B.ok("click", "alice", sel="#take")
     check("alice takes back at once; bob's page says so and keeps what he was writing",
-          B.wait("bob", "document.querySelector('#send')?.textContent==='Suggest'", 15)
+          B.wait("bob", "document.querySelector('#send')?.textContent==='Suggest to alice'", 15)
           and B.js("bob", "document.querySelector('#msg')?.value==='draft that must survive'"),
           B.js("bob", "document.body.innerText.slice(0,900)"))
 
@@ -742,8 +751,8 @@ try:
     # The page asks first: ending stops the agent for everyone.
     B.wait("alice", "!!document.querySelector('#endyes')", 10)
     B.ok("click", "alice", sel="#endyes")
-    check("alice ends the session; both pages say so", B.wait("alice", has_text("Go on alone"), 30)
-          and B.wait("bob", has_text("alice ended this session"), 30),
+    check("alice ends the session; both pages say so", B.wait("alice", has_text("You ended it at "), 30)
+          and B.wait("bob", has_text("alice ended it at "), 30),
           B.js("bob", "document.body.innerText.slice(0,900)"))
     shot(B, "alice", "host-ended-1440")
     shot(B, "bob", "guest-ended-1440")
@@ -848,7 +857,8 @@ try:
     check("the turn and file levels draw, with no stray words", all(drawn), drawn)
 
     # A teammate's name holding markup. Huddle makes every name it is given a slug, so no daemon sends one; this page's
-    # browser rewrites the daemon's view replies to put markup in bob's name, to check how the page draws a name.
+    # browser rewrites the daemon's view, team and people replies to put markup in bob's name, to check how the page
+    # draws a name.
     fn, _, _ = launch("alice", "page", "--print")
     evil = f'bob<img src=x onerror="window.__pwned=3"><b id="{X}">b</b>'
     B.ok("open", "name", file=fn, width=1440, height=900, rewrite=[['"bob"', json.dumps(evil)]])

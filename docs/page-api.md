@@ -25,7 +25,10 @@ there, and `tests/e2e/page_story.py` drives the page against real daemons throug
   Until then the page asks no relay question: it shows the relay step and the Network block on This computer only
   when `GET /api/team` lists `relay_choices`, and starts a team without a `relay` field (this daemon refuses unknown
   fields). There is no public relay to fall back to in either case: the choices are one of the team's computers, a
-  server of its own, or none yet.
+  server of its own, or none yet. On the page "We use a VPN, such as Tailscale" is `{"kind": "none"}` too: over a VPN
+  the computers connect directly. The page reads `relay_addresses` (`kind: "vpn"`) to say whether this computer is on one,
+  and `POST /api/team/read` says `vpn: true` for a link made without a relay by a computer with an address of
+  Tailscale's ranges, so that whoever joins is told before trying.
 
 Where a route is missing (an older daemon answers 404), the page says what it cannot show and draws nothing in its
 place (`maybe()` in `api.js`). `tests/web/stub.js` answers every route here with these shapes, the relay ones too, so
@@ -71,6 +74,32 @@ missed the line, or one left open across `huddle stop` and a later start, comes 
 After 60 s with no answer the page says Huddle did not come back and what is true about starting it again on this
 computer (from `os`, `service` and `app`, below).
 
+What a person typed in a session's box, and did not send, is kept on their own computer, so a crash or a closed page
+does not lose it. The page puts it back in the box when the person comes back to the session, and says so under it:
+
+| Function | Route | Sends | Gets |
+|---|---|---|---|
+| `drafts()` | `GET /api/drafts` | | `{drafts: [{session, text, at}]}` (at most 40, kept 7 days, `drafts.json`, readable by this user only) |
+| `keepDraft(session, text)` | `POST /api/drafts` | `{session, text}`; an empty `text` forgets it (the page sends that once the words are sent) | `{}` |
+
+## Reload and a second tab
+
+A page is opened once, by a `POST /claim` with a one-use code (the launch file, or a workspace's launch page at `/`).
+Once it has its token the page turns its history entry into a plain `GET /claim` (`history.replaceState`), so that a
+reload asks the browser nothing. When the tab unloads, the page writes its `back.code` (the restart code, which lives
+only as long as the page's token: 30 s after its last stream closed) with where it was (place, project, session, the
+words not yet sent, the scroll) to the tab's `sessionStorage` (`huddle.again`).
+
+`GET /claim` with no query answers a small page with no token in it. Its script reads `huddle.again`: with a code under
+30 s old it takes the code out of the store and posts `again=CODE` to `/claim` (same origin, same CSP form rule). The
+server finds the page whose restart code that is, drops its token and gives a new one on the same connection, so the
+rights to act that page held (a live session it acts in) go on. The new page reads the rest of `huddle.again` and goes
+back to where it was. Without a record (a copied address in another tab, a bookmark, a page closed longer than 30 s,
+Huddle started again since) the same small page says in words that the address opens no page by itself, to go back to
+the tab where the page is open, or to open Huddle again from the applications or with `huddle page`. F5 and Ctrl+R skip
+the page's own "leave this page?" question; the browser's reload button still asks it while something is live or
+unsent, since the page cannot tell it from closing the tab.
+
 ## This computer and the team
 
 | Function | Route | Sends | Gets |
@@ -78,16 +107,17 @@ computer (from `os`, `service` and `app`, below).
 | `state()` | `GET /api/team`, then `GET /api/people` in a team, and `GET /api/agents` | | `{me, machine, suggest, team: {name, people, computers, others, relay, since} or null, people: [names], mine: [machine names], os, app, version, relay, relays (`relay_choices` **relay**, else null), relayAddress (`relay_address` **relay**), relayAddresses (`relay_addresses`: `[{address, kind: network, vpn, public or name, interface}]`, this computer's own, read from its interfaces, before a team too), window: {ok, why}, service}` |
 | `createTeam(team, person, end_live, relay)` | `POST /api/team/start` (+ `relay` **relay**) | `{name, person, end_live}`, and `relay` only when the daemon lists `relay_choices`: relay `{kind: "here", address}`, `{kind: "own", url}` or `{kind: "none"}` | `{team, person, machine, restart}` |
 | `readLink(text)` | `POST /api/team/read` | `{link}` | a link: `{kind: "link", team, computers, own_relay, here}`; four words: `{kind: "words", here}` |
-| `joinTeam(text, person, leave, end_live)` | `POST /api/team/join` | `{link, person, leave, end_live}` | `{team, person, machine, left, restart}`, or `{error, refusal: {kind}}` |
+| `peekWords(text)` | `POST /api/team/peek` | `{link}` | four words read at the computer that made them, nothing used (up to 12 s): `{team, person, rank}` (`person` when they were made for that person's own computers, `huddle invite --me`; else null; `rank`: that person's place in the order people joined, 0 for the first, as `/api/people` orders them, so the page draws the computer in their colour before it is in; null from an older build), or `{error, refusal: {kind}}` (`used`, `old`, `unanswered`: nobody answered, or a build before this) |
+| `joinTeam(text, person, leave, end_live, machine)` | `POST /api/team/join` | `{link, person, machine, leave, end_live}` | `{team, person, machine, left, restart}`, or `{error, refusal: {kind}}`. `machine`: the name this computer goes by in the team, when the person gave it another |
 | `leaveTeam(force, end_live)` | `POST /api/team/leave` | `{force, end_live}` | `{said, restart}` |
 | `link(renew)` | `POST /api/team/link` | `{new}` | `{team, link, line}` |
 | `invite(me, hours)` | `POST /api/team/words` | `{me, hours}` | someone new: `{kind, words, link, hours}`; another computer of mine: `{confirm}` |
 | `people()` | `GET /api/people` | | `{name, since, people: [{name, me, joined, let_in_by, removed_at, computers: [{name, joined, let_in_by: {person, machine}, online, last_seen, older, removed_at, link, keys, here, compared, compared_at}]}]}` |
-| `removeFromTeam(person, machine)` | `POST /api/people/remove` | `{who}`: `person` or `person/machine` | `{said}` |
+| `removeFromTeam(person, machine)` | `POST /api/people/remove` | `{who}`: `person` or `person/machine` | `{confirm}`: anyone in the team may; the window names who and which computers go, and only a yes there takes them out |
 | `keys(person)` | `GET /api/people/words?person=` | | `{person, words: [12], digest, status, legacy, mine: [{machine, key}], theirs: [{machine, key}]}` |
 | `compare(person, digest)` | `POST /api/people/compare` | `{person, digest}` | `{confirm}`: the window shows the same words |
 | `forget(person)` | `POST /api/people/forget` | `{person}` | `{said}` |
-| `days()` | `GET /api/team/days` | | `{now, from, keep_days, cut, sessions: [{id, person, machine, agent, label, start, end, last_at, project, together: [[from, to]], with?}]}` |
+| `days()` | `GET /api/team/days` | | `{now, from, keep_days, cut, sessions: [{id, person, machine, agent, label, start, end, last_at, project, runs: [[from, to]], together: [[from, to]], with?}]}` |
 
 The Team drawing reads `days()` for each person's 13 days before today (a bead per session, cut into days on the
 browser's clock, a session across midnight in both days) and the stretches you were in one session together (a line
@@ -169,7 +199,8 @@ must tell refusals apart, `why` says which (`e.why` in `api.js`).
 send `project` too), `many`. The window then says what, to whom, over which session or project, for how long and
 until when; once confirmed the grant goes to the grantee's computers at once (their `access()` shows it as `got`).
 Giving a right the person has already, over the same sessions, makes no second one: the window says it would last until
-the later end instead, and the one there is goes on until then, on both sides, with its id.
+the later end instead, and the one there is goes on until then, on both sides, with its id. Asked for no later than
+the one there is, nothing would change: no window opens, and the answer is `{error}` saying until when it lasts already.
 A refusal from the window itself (one is open, three in 10 minutes, no screen here) comes as `{error}` with no `why`.
 
 `POST /api/rights/take` works at once and answers `said`, one sentence per person and direction ("bob may no longer
@@ -229,12 +260,12 @@ the same request (refused: two steps). Admins, people and computers not in yet (
 | `historyClear()` | `POST /api/history/clear` | `{}` | `{said, history}` |
 | `setting(key, value, end_live)` | `POST /api/settings` | `{changes: {key: value}, end_live}` | `{said}`, `{confirm}` when it gives more away, `{restart}` |
 | `folderOff(path)`, `folderOn(path)` | `POST /api/folders` | `{folder, off}` | `{said, restart}`; on: `{confirm}` |
-| `folders()` | `GET /api/folders` | | `{off, sessions_ran_in, odd, ran: [{folder, repo, sessions: [start ms]}], since}` |
+| `folders()` | `GET /api/folders` | | `{off, sessions_ran_in, odd, ran: [{folder, repo, sessions: [start ms], ends: [last event ms]}], since}` |
 | `doctor(peer)` | `GET /api/health(?peer=)` | | `{sections: [{title, checks: [{what, detail, todo, state}]}], repairs}`; the page numbers the checks and draws them as branches with marks (ok, problem, unknown, info) |
 | `fix(id)` | `POST /api/health/repair` | `{repairs: [id]}` | `{said}` or `{confirm}` |
 | `relay(relay, end_live)` | `POST /api/relay` (+ `relay` **relay**) | `{url, relay, end_live}` | `{confirm}`, then a restart |
 | `relayTest(url)` | `POST /api/relay/test` **relay** | `{url}` | `{ok, answered, serves, said, url, key, why}`: it changes nothing, so no window |
-| `approvals(days)` | `GET /api/record/rows?days=` | | `{count, since, from, cut, rows: [{id, at, person, where, repo, tool, summary, asked_here, answer, by, note}]}` |
+| `approvals(days)` | `GET /api/record/rows?days=` | | `{count, since, from, cut, rows: [{id, at, session, person, where, repo, tool, summary, whole, asked_here, answer, by, note, answered_at}]}` |
 | `approvalsExport(redact)` | `GET /api/record(?redact=1)` | | the bundle `huddle approvals export` writes; the page saves it as a file |
 | `approvalsCheck(copy)` | `POST /api/record/check` | `{copy, strict}` | `{report: {ok, rows, checked_since, failures, warnings, counts, team, allows, guest_turns}, held_to_this_team, person, machine, machine_name, exported_at, commands_left_out}` (see "Rights and checks") |
 | `licence()` | `GET /api/licence` | | `{text}` |
@@ -249,7 +280,7 @@ the daemon's message.
 
 | Function | Route | Sends | Gets |
 |---|---|---|---|
-| `view(since, session)` | `GET /api/view` | | `{team, view, live, ready}`; each session also has `overlaps: [{file, session, person, at}]`; a session's `strand` (only in a session this person is in) also has `asks: [{at, by, text}]`, what each driver first asked as they took the wheel (`by` null for the host, `text` one line of at most 160 characters) and `hosted` (it runs live, hosted from its person's Huddle, whether or not this computer is in it: `live` says this computer is in it); each message has `from_session` and `to_session` (activity ids, see below) |
+| `view(since, session)` | `GET /api/view` | | `{team, view, live, ready, up}` (`up`: a mark of the Huddle that answers, new each time it starts: a page that sees it change ends the live sessions it showed that this one does not list in `live`); each session also has `overlaps: [{file, session, person, at}]`; a session's `strand` (only in a session this person is in) also has `asks: [{at, by, text}]`, what each driver first asked as they took the wheel (`by` null for the host, `text` one line of at most 160 characters) and `hosted` (it runs live, hosted from its person's Huddle, whether or not this computer is in it: `live` says this computer is in it); each message has `from_session` and `to_session` (activity ids, see below); `gates: [{id, session, text, at, deadline, approvers: [{name, online, since}]}]`, the tool calls of this person's own sessions that wait at the approval gate now: who was asked (`online`), and who holds approve but could not be reached, with when Huddle last heard from them |
 | `diff`, `confirm`, `act`, `viewAct`, `goLive`, `bind`, `joinSession` | `GET /api/diff`, `GET /api/confirm`, `POST /api/act`, `POST /api/view-act`, `POST /api/start`, `POST /api/bind`, `POST /api/join` | | unchanged |
 | `projects()` | `GET /api/projects`, `GET /api/gate` | | `{projects: [{id, name, owner, mine, admins, people, machines, repos, keys, waiting, gate: {rules, approvers, wait_s}}], gate_here, repos_seen}` |
 | `projectCreate(name, repos, people)` | `POST /api/projects/create` | `{name, repos, people}` | `{said, project}` |
@@ -329,7 +360,8 @@ possible now, with the reason, rather than let it fail.
   },
   halts: [{key, session, label, agent, why, at, running}],   // at: null for a halt kept from before a restart;
                                                              // running: the session's agent still runs
-  leftovers: [{session, label, folder, agent, pid, started_at, checked, why}],
+  leftovers: [{session, label, folder, agent, pid, started_at, checked, why}],   // folder as ~/... under the home folder
+  up_since,                         // when this Huddle started (ms; null where the system does not say)
   pages_open,                       // Huddle pages open on this computer now
   windows: {ok, why, open, left, free_at}   // Huddle's window, as in `GET /api/access`: whether it can open here (why
                                             // not), whether one is up now, how many more may open in these 10
@@ -358,8 +390,11 @@ still hosts it". Once the host's computer answers again, the guest's Huddle asks
 machine decides as for any join, so a right taken back or a session no longer hosted ends it for good (`why` says
 which), and it is not asked again. Back in, it sends again, once, each input no receipt answered (one sent into the
 sleep): the host's machine knows an input by its id, so one it took before is not taken twice (it gives its receipt
-again). An input older than four minutes is not sent again: the guest's rows say it did not reach the host. Seen
-end to end in tests/e2e/page_back.py, part `asleep` (both computers' sleeps).
+again). One that already waited for the host (receipt `queued`) is sent again too: the host's machine drops what
+waits from a guest whose link closed, and forgets those ids, so it waits again, checked anew (a right taken back
+meanwhile refuses it). An input older than four minutes is not sent again: the guest's rows say it did not reach the
+host, or that the host's computer dropped it. Seen end to end in tests/e2e/page_back.py, parts `asleep` (both
+computers' sleeps) and `asleep2` (a suggestion that waited before the sleep; the session ended while the guest slept).
 
 **Passing.** Only a guest who has joined can be let drive, for a chosen time, through the window, in forward mode: each
 of their prompts waits in `waiting` (`role: "prompt"`) to be copied in or dropped. Taking back is at once; it drops
@@ -408,6 +443,7 @@ back, so a period that holds it can grow when asked again.
 {scope: {kind: "project"|"person"|"all", project, person},
  from, to, now, step (ms of a beat), quiet (ms between two stretches),
  kept_from,           // nothing before this is kept here (keep_days ago): a period before it is unknown, not empty
+ began,               // since when this computer can know: when its store was made, or its first activity if older; null if unknown
  keep_days, overlap_minutes,
  cut: null,           // the period is read whole: nothing is left out at a number of events
  known: {max_events, capture_here, messages_kept, record_here},
@@ -422,7 +458,10 @@ BLOCK = {repos,
    next,              // its first event after `to` (looked for up to a week after), else null
    busy_ms, stretches: [[from, to]], prompts, tools, by_class: {class: n}, commands: {word: n},
    edited: [[file, n]], changes: [[at, person, file]], beats: [[at, n]],
-   with: [{person, from, to, drove}]}],   // who was in a live session with its host, from this computer's marks
+   with: [{person, from, to, drove}],     // who was in a live session with its host, from this computer's marks
+   turns: [{at, end, how, source, by, prompt, reply, files: [[path, added, removed]], more_files}] | null}],
+                      // its turns in the period (the last 24; prompt and reply cut at 400 characters, 6 files a turn):
+                      // only for sessions this computer's history keeps, else null
  files: [{file, repo, by: {person: n}, total, at: [[at, person]]}], files_changed,
  overlaps: [{file, repo, at, a: {person, label, machine, at}, b: {person, label, machine, at}}],
  asked: [record rows of the project's repositories in the period: {id, at, person, where, repo, tool, summary,
@@ -433,8 +472,13 @@ BLOCK = {repos,
 
 What this computer cannot know is said, not drawn as nothing: before `kept_from` nothing is kept; after a computer's
 `heard_until` its sessions may not be here yet; a computer whose log filled (`log_full`) is known only from its
-`known_from`; `text` and `with` are only known for sessions this computer's history keeps; `messages` are only those
+`known_from`; `text`, `turns` and `with` are only known for sessions this computer's history keeps; `messages` are only those
 to or from this person's sessions (kept while `messages_kept`); `asked` only what this computer's own record holds.
+
+The page (`sum.js`) draws a day of a few people, up to three pieces of work and up to twelve turns close: its clock
+runs over the minutes in which something happened (and now, when it is near), and each kept turn's ask, what came of
+it and what it changed stand over its moment on the strand; a teammate's session that this computer does not keep the
+asks of shows when it changed what. A week whose work was all on one day is drawn as that day, and says so.
 
 Refusals (`{error}`): "A summary covers a day, a week or up to 32 days, from its start to its end.", "This computer
 is in no team yet.", "There is no project called NAME in your team.", "You are not in NAME: only its people see what
@@ -465,12 +509,14 @@ it.
 |---|---|---|---|
 | `writeTo()` | `GET /api/write/to` | | `{me, machine, sessions: [S], people: [{person, me, sessions, running, computers: [{person, machine, me, online, last_seen}]}], projects: [{project, repos, people, running}], limits: {files, file_bytes, total_bytes, text_bytes, sessions}}` |
 | `writeCheck(to, {notify, fyi, files, reply})` | `POST /api/write/check` | `{to: [choice], notify, fyi, files: [{name, bytes}], reply_to}` | `{choices: [{choice, sessions, why}], recipients: [S + {will, why, until}], counts: {will: n}, cut, notify: {ok, why}, files: {ok, why, total_bytes, each: [{name, bytes, ok, why}]}, fyi}` |
-| `writeSend(to, body, {notify, fyi, files, reply})` | `POST /api/write/send` | `{to: [choice], body, notify, fyi, reply_to, files: [{name, content}]}` | `{ids, choices, recipients: [S + {at, id, state, note, screen, stage, stage_at}], files: [{name, bytes}]}` |
+| `writeSend(to, body, {notify, fyi, files, reply, place})` | `POST /api/write/send` | `{to: [choice], body, notify, fyi, reply_to, files: [{name, content}], place: {session, turn} or null}` | `{ids, choices, recipients: [S + {at, id, state, note, screen, stage, stage_at}], files: [{name, bytes}]}` |
 | `writeSent(ids)` | `GET /api/write/sent?ids=a,b` | at most 100 | `{messages: [{id, to, stage, at, stage_at}]}` |
 | `heldList()` | `GET /api/write/held` | | `{held: [{id, at, from, from_person, from_agent, by_person, to, session, text, files, notify, wakes, reply_to, via, until}]}` |
 | `held(pass, ids)` | `POST /api/write/held` | `{pass, ids}` (none: all held now) | refuse: `{said, refused, ids}` at once; pass on: `{confirm, count}`, one window listing each |
 | `refused(since)` | `GET /api/write/refused?since=` | default: the last 7 days | `{rows: [{id, at, by, from, from_person, to, session, text}]}` |
 | `seen(id)` | `POST /api/write/seen` | `{id}` | `{seen, at}` |
+| `writeShown(ids)` | `POST /api/write/shown` | `{ids}` (at most 100) | `{told}`: the page drew these messages written to this person; the first time for each, its writer's computer is told `shown` |
+| `writeBetween(person)` | `GET /api/write/between?person=` | the last 30 days | `{person, me, messages: [{id, dir, at, text, reply_to, from, to, by_person, agent_session, from_session, place, files, stage, stage_at, sent_here, seen_at}]}`: what this person and `person` wrote to each other (to each other's Huddle page, or answering one), oldest first; `stage` of one sent: `queued`, `accepted`, `shown`, `seen`, `replied`, `rejected`; `stage_at` when it got there; `by_my_agent` on what an agent of this person's wrote to `person`, and on `person`'s answers to it; `seen_at` of one received |
 
 - **`will`** (before): `now` (given to the agent now: it wakes, or reads it between tool calls), `pause` (with `fyi`:
   at its next pause, not woken), `inbox` (an agent that reads its inbox when it checks), `held` (that computer holds
@@ -510,7 +556,8 @@ it.
   its Huddle told this one of it (a session in a project you share, as its presence gives it) and this computer holds
   its activity: else `null`. `writeTo()`'s sessions carry the same `session` id (`activity`, `label` on the wire). A
   message an agent read with `check_inbox` is `handed_to_agent` on the sender's page too, from whichever of the
-  sender's computers sent it.
+  sender's computers sent it; a computer that was offline then is told when it connects again (as is a held message
+  refused meanwhile, `rejected`), for a week.
 - **Names**: a session renamed with `huddle status --name` (by its person, or by its agent) goes by the new name in
   `view()`, `days()`, `writeTo()` and the messages, here and on teammates' pages, at once.
 - **`view()` adds** `view.shown: [{id, why, session, from, from_session, to, text, files, at, reply_to, answers}]`:

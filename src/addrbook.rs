@@ -8,13 +8,13 @@
 //! whose address did not: that teammate learns the new one from the connection and passes it on. Kept in `addrs.json`
 //! in the state folder, so a restart dials where teammates were.
 
+use crate::locks::Mutex;
 use iroh::EndpointId;
 use serde::{Deserialize, Serialize};
 use std::{
     collections::{BTreeMap, HashSet},
     net::SocketAddr,
     path::PathBuf,
-    sync::Mutex,
 };
 
 /// Addresses kept per machine, newest first.

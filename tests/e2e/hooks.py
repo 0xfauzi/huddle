@@ -194,9 +194,12 @@ check("session-end removes the session", gem_name not in out, out)
 out = run("hook", "cursor", "post-tool-use", stdin="{}")
 check("a hook without a session id does nothing", out == "", out)
 
-# Messages go to agent sessions only; a plain terminal sends as <me>/terminal and reads replies with listen.
+# A bare name is the person (a teammate's own mailbox, never their agents); alex is the only person here, and writing
+# to oneself is refused and sends nothing. A plain terminal sends as <me>/terminal and reads replies with listen.
 out = run("send", "alex", "hello me")
-check("a person is not an address: the error lists their agent sessions", "messages go to agent sessions; alex's are:" in out, out)
+check("writing to oneself by name is refused, and nothing is sent",
+      out.startswith("Error:") and "'alex'" in out, out)
+check("... nothing waits in alex's own mailbox", "No messages." in run("listen", "--as", "terminal", "--wait", "0"))
 out = run("send", "nobody-here", "x")
 check("an unknown name is an error", "no session called 'nobody-here'" in out, out)
 bot = subprocess.Popen([BIN, "listen", "--as", "bot", "--wait", "20"], env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
@@ -207,7 +210,8 @@ heard = bot.communicate(timeout=30)[0]
 check("listen prints it, from alex/terminal, with the CLI reply line",
       "summarise the open PRs" in heard and 'from="alex/terminal"' in heard and "huddle send alex/terminal --from alex/bot" in heard, heard)
 out = run("send", "alex/terminal", "--from", "alex/bot", "two PRs open, both green")
-check("after listen exits, the bot can still send with --from", "alex/terminal" in out and "refused" not in out, out)
+# (a person's own mailbox goes by the person in the receipt: "→ alex: on alex's Huddle page")
+check("after listen exits, the bot can still send with --from", "→ alex:" in out and "refused" not in out, out)
 out = run("listen", "--as", "terminal", "--wait", "3")
 check("the terminal reads the reply with `huddle listen --as terminal`", "both green" in out and 'from="alex/bot"' in out, out)
 out = run("listen", "--as", "terminal", "--wait", "0")
@@ -344,10 +348,13 @@ cmeta = {"sessionId": "cancel-1", "threadId": "cancel-1"}
 
 # The team link is a standing way into the team: what agents read never carries it, and they point their user to it.
 link = run("link")
-ticket = re.search(r"huddle join (hd1-[A-Za-z0-9_-]+)", link).group(1)
+match = re.search(r"^huddle join (hd1-[A-Za-z0-9_-]+)$", link, re.MULTILINE)
+check("link prints a join command", match is not None)
+if not match:
+    raise SystemExit("cannot test invite redaction without a join command")
+invite, ticket = match.group(0), match.group(1)
 secret = base64.urlsafe_b64decode(ticket[4:] + "=" * (-len(ticket[4:]) % 4))[16:32].hex()
-check("link still prints the invite line", "Whoever runs this line" in link, link)
-invite = f"huddle join {ticket}"
+check("link still prints the invite line", "Whoever runs this line" in link)
 # A first prompt that is the pasted invite line: the session's title, or its task, is made from it.
 pasted = os.path.join(D, "pasted-transcript.jsonl")
 with open(pasted, "w") as f:

@@ -42,6 +42,13 @@ impl Daemon {
         repo: Option<&str>,
         now: i64,
     ) -> Result<Vec<Event>> {
+        // A shell session (`huddle status --session`) says what it is at, not that a prompt came: busy begins work,
+        // idle ends it.
+        let kind = match (agent, kind) {
+            ("shell", "busy") => "start",
+            ("shell", "idle") => "stop",
+            _ => kind,
+        };
         // Antigravity's prompt hook runs before every model call, not once per prompt.
         if !self.cfg().activity.capture
             || agent == "cli"
@@ -285,8 +292,17 @@ impl Daemon {
             Some(team) => (|| {
                 let mut gone = 0;
                 let mut scopes = HashMap::new();
+                let admitted = team.admitted();
                 for (origin, repo) in g.store.activity_pairs(&me.to_string())? {
-                    let keep = origin.parse::<EndpointId>().ok().is_some_and(|o| {
+                    let o = origin.parse::<EndpointId>().ok();
+                    // A machine taken out keeps what it did before (the Team draws its days up to the cut, as
+                    // ?p9=removed does); only what it did from then on goes. Those events were seen here then.
+                    let out = o.and_then(|o| team.member(&o).filter(|m| !m.active && admitted.contains(&o)));
+                    if let Some(m) = out {
+                        gone += g.store.activity_delete_from(&origin, repo.as_deref(), m.ts)?;
+                        continue;
+                    }
+                    let keep = o.is_some_and(|o| {
                         let Some(m) = team.member(&o).filter(|_| team.is_active(&o)) else { return false };
                         let theirs = scopes.entry(o).or_insert_with(|| team.scope(&o));
                         may_see(team, theirs, &m.person, &me, repo.as_deref(), false)
@@ -671,6 +687,26 @@ impl Daemon {
         self.joined.lock().unwrap().hosted.keys().cloned().collect()
     }
 
+    /// The teammates' sessions their Huddle runs as live sessions, which take mail only into their next turn, as their
+    /// machines' presence says: only sessions this machine is told of and whose activity it holds, by activity id.
+    pub(super) fn remote_turns_only_ids(&self) -> HashSet<String> {
+        let Some(net) = self.net() else { return HashSet::new() };
+        let remotes = net.remotes();
+        let g = self.inner.lock().unwrap();
+        let mut out = HashSet::new();
+        for (peer, r) in &remotes {
+            let origin = peer.to_string();
+            for s in r.presence.sessions.iter().filter(|s| s.turns_only) {
+                if let Some(id) = &s.activity
+                    && g.store.activity_known(&origin, id).unwrap_or(false)
+                {
+                    out.insert(id.clone());
+                }
+            }
+        }
+        out
+    }
+
     /// The teammates' sessions that run live, hosted from their machines, as those machines' presence says: only
     /// sessions this machine is told of and whose activity it holds, by activity id.
     pub(super) fn remote_hosted_ids(&self) -> HashSet<String> {
@@ -685,6 +721,47 @@ impl Daemon {
                     && g.store.activity_known(&origin, id).unwrap_or(false)
                 {
                     out.insert(id.clone());
+                }
+            }
+        }
+        out
+    }
+
+    /// What teammates' sessions say of themselves now, by activity id: `busy` or `idle` where their machine knows it,
+    /// and, of a shell session (`huddle status --session`), the task it reported.
+    pub(super) fn remote_states(&self) -> HashMap<String, (Option<String>, Option<String>)> {
+        let Some(net) = self.net() else { return HashMap::new() };
+        let remotes = net.remotes();
+        let g = self.inner.lock().unwrap();
+        let mut out = HashMap::new();
+        for (peer, r) in remotes.iter().filter(|(_, r)| r.online) {
+            let origin = peer.to_string();
+            for s in &r.presence.sessions {
+                if let Some(id) = &s.activity
+                    && g.store.activity_known(&origin, id).unwrap_or(false)
+                {
+                    let state = Some(s.status.clone()).filter(|s| s == "busy" || s == "idle");
+                    out.insert(id.clone(), (state, s.doing.clone().filter(|_| s.agent == "shell")));
+                }
+            }
+        }
+        out
+    }
+
+    /// What the sessions teammates' presences tell of wait for (a request their gate asked of named people), by
+    /// activity id, where this machine holds the session's activity.
+    pub(super) fn remote_waits(&self) -> HashMap<String, crate::proto::SessionWaits> {
+        let Some(net) = self.net() else { return HashMap::new() };
+        let remotes = net.remotes();
+        let g = self.inner.lock().unwrap();
+        let mut out = HashMap::new();
+        for (peer, r) in &remotes {
+            let origin = peer.to_string();
+            for s in &r.presence.sessions {
+                if let (Some(id), Some(w)) = (&s.activity, &s.waits)
+                    && g.store.activity_known(&origin, id).unwrap_or(false)
+                {
+                    out.insert(id.clone(), w.clone());
                 }
             }
         }
@@ -1276,20 +1353,30 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_machine_removed_from_the_team_loses_its_events_here() {
+    async fn a_machine_removed_from_the_team_keeps_only_what_it_did_before_here() {
         let w = world();
-        w.d.take_activity(w.desk.public(), vec![wire(&ulid(), 1, "acme/web")], true);
+        let before = WireEvent { at: crate::util::now_ms() - 60_000, ..wire(&ulid(), 1, "acme/web") };
+        w.d.take_activity(w.desk.public(), vec![before], true);
         w.d.take_activity(w.bob.public(), vec![wire(&ulid(), 1, "acme/api")], true);
         {
             let mut g = w.d.inner.lock().unwrap();
             let t = g.team.as_mut().unwrap();
             t.put_member(&w.d.key, w.desk.public(), "alex", "desk", false);
+            // One stamped after the removal (its clock ahead of this one's) that was kept before the entry came.
+            let later = WireEvent { at: crate::util::now_ms() + 60_000, ..wire(&ulid(), 1, "acme/web") };
+            let ev =
+                Event { id: 0, origin: w.desk.public().to_string(), person: "alex".into(), received_at: 0, ev: later };
+            g.store.activity_insert(&[ev]).unwrap();
         }
+        assert_eq!(kept(&w.d).len(), 3);
+        // The Team draws a person taken out up to the cut: what came before stays, what is stamped after goes.
         w.d.activity_rescope();
-        assert_eq!(kept(&w.d).into_iter().map(|k| k.1).collect::<Vec<_>>(), ["bob"]);
+        let mut left = kept(&w.d).into_iter().map(|k| k.1).collect::<Vec<_>>();
+        left.sort();
+        assert_eq!(left, ["alex", "bob"]);
         // And the event of a removed machine that comes anyway is not taken.
-        w.d.take_activity(w.desk.public(), vec![wire(&ulid(), 1, "acme/web")], true);
-        assert_eq!(kept(&w.d).len(), 1);
+        w.d.take_activity(w.desk.public(), vec![wire(&ulid(), 2, "acme/web")], true);
+        assert_eq!(kept(&w.d).len(), 2);
         w.d.activity_forget_team(&w.d.inner.lock().unwrap());
         assert!(kept(&w.d).is_empty());
     }

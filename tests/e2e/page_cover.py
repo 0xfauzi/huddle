@@ -25,7 +25,7 @@ gate: he allows, refuses with a note, and lets one time out. Nothing is written 
 `HUDDLE_COVER_SERVE=1 python3 tests/e2e/page_cover.py` builds the week and leaves the daemons running, printing
 how to run each person's commands, until the file it names is deleted (for looking at the page by hand).
 """
-import datetime, json, os, pty, random, re, select, subprocess, sys, threading, time
+import datetime, functools, json, os, pty, random, re, select, shutil, subprocess, sys, threading, time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import page_story as S  # noqa: E402
@@ -221,8 +221,9 @@ WEEK = {
 }
 
 
-def world(P, people=("alice", "bob", "carol")):
-    """acme with alice, bob and carol; project api with all three; a week of their sessions in it."""
+def world(P, people=("alice", "bob", "carol"), before=False):
+    """acme with alice, bob and carol; project api with all three; a week of their sessions in it. With `before`, alice
+    also worked seven days ago: always in the last calendar week, which the six days of WEEK do not reach on a Sunday."""
     link = json.loads(P.cli("alice", "init", "acme", "--as", "alice", "--no-setup", "--json"))["link"]
     for w in people[1:]:
         out = P.cli(w, "join", link, "--as", w, "--no-setup")
@@ -238,6 +239,8 @@ def world(P, people=("alice", "bob", "carol")):
     dirs = {w: checkout(P, w, "api") for w in people}
     rng = random.Random(7)
     plan = {w: [(d, h, m, n, [FILES[i] for i in fs]) for d, h, m, n, fs in WEEK[w]] for w in people}
+    if before:
+        plan["alice"].insert(0, (7, 10, 150, 5, [FILES[i] for i in (0, 1, 2, 5)]))
 
     def run(w):
         for i, (d, hr, mins, n, fs) in enumerate(plan[w]):
@@ -246,6 +249,11 @@ def world(P, people=("alice", "bob", "carol")):
             if at + mins * 60 > time.time():
                 at = time.time() - mins * 60 - 1800
             today = d == 0
+            # and never before today's midnight: a run soon after midnight has only that much of today, so a session
+            # of today is made shorter to fit it (its last tool calls come up to 25 minutes after its last prompt)
+            if today and at < midnight(0):
+                at = midnight(0) + 60
+                mins = max(2, min(mins, int((time.time() - at) / 60) - 25))
             session(P, w, f"{w}-{i}", dirs[w], at, mins, n, fs, random.Random(f"{w}{i}"), ended=not today)
         P.set_clock(w, 0)
 
@@ -255,7 +263,7 @@ def world(P, people=("alice", "bob", "carol")):
         t.start()
     for t in ts:
         t.join()
-    approvals(P, dirs["alice"], "alice-3", midnight(1) + 10.5 * 3600)
+    approvals(P, dirs["alice"], "alice-4" if before else "alice-3", midnight(1) + 10.5 * 3600)
     return dirs
 
 
@@ -275,7 +283,8 @@ def serve():
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 # A sentence that sends a person to a command: a command of Huddle's in backticks, or one to type.
-COMMAND = re.compile(r"`huddle\b|\bhuddle (init|join|leave|link|invite|team|who|verify|grant|grants|revoke|approvals|"
+# a command is written as typed, in lower case: "bob's Huddle page" is the page, not `huddle page`
+COMMAND = re.compile(r"`huddle\b|(?-i:\bhuddle )(init|join|leave|link|invite|team|who|verify|grant|grants|revoke|approvals|"
                      r"gate|remove|relay|folder|held|approve|reject|setup|watch|digest|host|join-session|turn|ignore|"
                      r"pass|take|page|live|resume|doctor|stop|project|history|send|listen|status)\b|--force|\bterminal\b",
                      re.I)
@@ -394,7 +403,7 @@ def part_week():
     try:
         world(P)
         P.open_huddle("alice")
-        P.see("alice", "This week", ms=30000)
+        P.see("alice", "Before today", ms=30000)
         check_week(P)
         # dave is in the team but not in api
         link = re.search(r"hd1-\S+", P.cli("alice", "link"))
@@ -425,18 +434,32 @@ def rows():
 def go(P, who, place):
     """`who`'s page at `place`, reached by clicking as a person does."""
     zoom = lambda name: P.click(who, name, within="Zoom", withinRole="navigation")
-    if place in ("day", "week", "newproj"):
+    if place in ("day", "newproj"):
         zoom("Project")
-        if place == "week" and "From what this computer keeps." not in P.text(who):
-            P.click(who, "This week")
+        # the day whole: the project's panel, open from a row before, is closed
+        if P.B("count", who, text="Before an agent acts", exact=True).get("value"):
+            P.click(who, "Close")
+            P.see(who, "Before an agent acts", not_=True, ms=10000)
         if place == "newproj":
             P.click(who, "New project")
-    elif place in ("team", "invite", "person"):
+    elif place == "proj":
+        zoom("Project")
+        # the panel read afresh: closed first when it is open (its button opens and closes it)
+        if P.B("count", who, text="Before an agent acts", exact=True).get("value"):
+            P.click(who, "Close")
+            P.see(who, "Before an agent acts", not_=True, ms=10000)
+        P.click(who, "The project api: people, repositories, rules")
+        P.see(who, "Before an agent acts", ms=20000)
+    elif place in ("team", "invite", "person", "who"):
         zoom("Team")
         if place == "invite":
             P.click(who, "Invite someone")
         if place == "person":
             P.click(who, "bob")
+        if place == "who":
+            if P.B("count", who, role="button", name="More").get("value"):  # once open, it reads Less
+                P.click(who, "More")
+            P.click(who, "Who may do what")
     elif place in ("computer", "more", "record", "health"):
         zoom("Team")
         P.click(who, "This computer")
@@ -455,6 +478,14 @@ def go(P, who, place):
         raise Step(f"no place called {place}")
 
 
+def week_of(P, who, other):
+    """Last week, as a person opens it from a teammate on Team (bob's last week); Of what then names the project."""
+    P.click(who, "Team", within="Zoom", withinRole="navigation")
+    P.click(who, other)
+    P.click(who, f"{other}\u2019s last week")
+    until(lambda: "Reading " not in P.text(who) and "last week" in P.text(who), 40)
+
+
 def press(P, who, name):
     """What a person presses by its words: a button, else a link, else the words themselves."""
     for kw in ({"role": "button", "name": name}, {"role": "link", "name": name}, {"text": name, "exact": True}):
@@ -470,13 +501,15 @@ def context(t, m):
     return t[max(0, m.start() - 120):m.end() + 80].replace("\n", " / ")
 
 
-def tour(P):
+def tour(P, before=None):
     seen = {}
     for key, walk in rows():
         steps, _, want = walk.partition(" = ")
         place, *clicks = [x.strip() for x in steps.split(" > ")]
         who = "dave" if place == "start" else "alice"
         try:
+            if before and key in before:
+                before[key]()
             go(P, who, place)
             for c in clicks:
                 press(P, who, c)
@@ -492,19 +525,89 @@ def tour(P):
         t = P.text(who)
         seen[walk] = t
         P.check(f"{key}: {walk}", ok, f"{why}\n{t[:1500]}")
-    # the words of every place walked keep the page's rules
-    bad = sorted({context(t, m) for t in seen.values() for m in [COMMAND.search(t)] if m})
+    # rows done by another script's part: the part is there, and it clicks through the page
+    for line in open(os.path.join(ROOT, "docs", "page-coverage.md")):
+        h = re.search(r"\| harness:(\w+) \|\s*$", line)
+        if h:
+            src = text_of(os.path.join(ROOT, "tests", "web", "run.js")) or ""
+            body = re.search(rf"^async function {h.group(1)}\(.*?(?=^async function |\Z)", src, re.S | re.M)
+            P.check(f"{line.split('|')[1].strip()}: harness:{h.group(1)} clicks through the page",
+                    body and "await press(" in body.group(0), h.group(0))
+            continue
+        m = re.search(r"\| e2e:(\w+) (\w+) \|\s*$", line)
+        if not m:
+            continue
+        src = text_of(os.path.join(ROOT, "tests", "e2e", m.group(1) + ".py")) or ""
+        body = re.search(rf"^def part_{m.group(2)}\(\):\n(.*?)(?=^def |\Z)", src, re.S | re.M)
+        P.check(f"{line.split('|')[1].strip()}: e2e:{m.group(1)} {m.group(2)} clicks through the page",
+                body and re.search(r"\b[PW]\.click\(", body.group(1)), m.group(0))
+    # the words of every place walked keep the page's rules; the two sentences of the agreed prototypes that name a
+    # terminal because it is the only true way are kept out (as page_story.says_true does)
+    agreed = ("Codex starts in its own terminal: open one in the folder and run codex there.",
+              "Open in a terminal. Type /exit there to go live.")
+    clean = lambda t: functools.reduce(lambda a, x: a.replace(x, ""), agreed, t)
+    bad = sorted({context(t, m) for t in map(clean, seen.values()) for m in [COMMAND.search(t)] if m})
     P.check("no place walked names a command or sends a person to a terminal", not bad, bad)
+
+
+def rights(P, dirs):
+    """What the rows of rights and projects walk past: alice gave bob two rights in api that run now and one she took
+    back, and let carol change the project; bob lets alice approve his commands in api. Each through Huddle's window,
+    as on a terminal. Returns what makes bob's agent ask alice, for the rows of what waits for her."""
+    for args in (("watch-full", "--for", "2h"), ("approve", "--for", "2h"), ("drive", "--for", "1h")):
+        out = P.in_terminal("alice", "grant", "--project", "api", "bob", *args)
+        if "Gave bob" not in out:
+            raise Step(f"alice could not give bob {args[0]}: {out[-400:]}")
+    out = P.in_terminal("alice", "revoke", "--to", "bob", "--right", "drive")
+    if "drive" not in P.cli("alice", "grants", "--all"):
+        raise Step(f"no right taken back today: {out[-400:]}")
+    out = P.in_terminal("alice", "project", "admin", "api", "carol")
+    if not until(lambda: "carol" in P.cli("alice", "project", "--json").split('"admins"')[-1][:200], 20):
+        raise Step(f"carol may not change api: {out[-400:]}")
+    out = P.in_terminal("bob", "grant", "--project", "api", "alice", "approve", "--for", "2h")
+    if "Gave alice" not in out:
+        raise Step(f"bob could not let alice approve: {out[-400:]}")
+    out = P.in_terminal("bob", "gate", "set", "api", "class:shell", "--approver", "alice")
+    if "alice" not in out:
+        raise Step(f"bob could not make his commands wait for alice: {out[-400:]}")
+    asked = []
+
+    def ask():
+        """bob's Claude Code asks to push; it waits for alice (a short wait in this world: asked again for each row,
+        once the one before has ended, so that one request waits)."""
+        for g in asked:
+            g.wait(90)
+        # alice's day no longer shows the one before, so that what she presses is this one
+        go(P, "alice", "day")
+        P.see("alice", "bob asks for your approval", not_=True, ms=30000)
+        p = {"session_id": "bob-0", "cwd": dirs["bob"], "permission_mode": "default", "hook_event_name": "PreToolUse",
+             "tool_name": "Bash", "tool_input": {"command": "git push origin main"}, "tool_use_id": f"toolu_ask{len(asked)}"}
+        g = subprocess.Popen([S.BIN, "gate-hook", "claude-code", "--budget", "60"], env=P.env("bob"),
+                             stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        g.stdin.write(json.dumps(p).encode())
+        g.stdin.close()
+        asked.append(g)
+        if not until(lambda: "git push origin main" in P.cli("alice", "approvals"), 20):
+            raise Step("bob's agent's call does not wait for alice")
+        P.see("alice", "bob asks for your approval", ms=20000)
+    return ask, asked
 
 
 def part_tour():
     P = Shifted("tour", {"alice": "mbp", "bob": "xps", "carol": "nuc", "dave": "air"})
     try:
-        world(P)
+        dirs = world(P, before=True)
+        ask, asked = rights(P, dirs)
         P.open_huddle("alice")
         P.open_huddle("dave")
         P.see("dave", "Start a team", ms=30000)
-        tour(P)
+        before = {k: ask for k in ("huddle approvals", "huddle approvals refuse", "huddle approvals refuse --note",
+                                   "Approvals: waiting for you; your sessions' requests; refuse with a note")}
+        # the row of turning the rules on again: they are off on alice's computer first, as from her terminal
+        before["huddle gate on"] = lambda: P.in_terminal("alice", "gate", "off")
+        tour(P, before=before)
+        for g in asked:
+            g.wait(90)
         words(P)
     except Step as e:
         P.check("the tour goes on in the page", False, e)
@@ -536,7 +639,103 @@ def words(P):
         P.check(f"{what}: no command, no terminal in what the page is told", not bad, bad)
 
 
-PARTS = {"week": part_week, "tour": part_tour}
+# ---------------------------------------------------------------- the main path, with the real Claude Code
+
+def part_claude():
+    """alice works with the real Claude Code in api; from her project day she opens what today came to, finds that
+    session in the lane of her Claude Code, named so on every day, opens it, and goes on to the session itself. bob's
+    page draws the same session as alice's Claude Code, with the files it changed: what alice asked stays on her computer."""
+    import page_sessions as PS
+    P = Part("claude", {"alice": "mbp", "bob": "xps"})
+    cc = None
+    try:
+        S.team_cli(P)
+        code = S.checkout(P, "alice")
+        P.cli("alice", "setup", "--no-service")
+        PS.project_cli(P, code)
+        if not os.environ.get("REAL_CLAUDE_MODEL"):
+            raise Step("set REAL_CLAUDE_MODEL to the model the real Claude Code should use")
+        cc = PS.RealClaude(P, "alice", code, allow=("Bash(ls:*)", "Edit", "Write"))
+        cc.start()
+        ask = "Add a function named double to src/lib.rs that returns twice its i32 argument"
+        out = cc.type(ask + ". Change nothing else, and run no command.", secs=150)
+        lib = text_of(os.path.join(code, "src", "lib.rs")) or ""
+        P.check("the real Claude Code changes lib.rs for alice", "double" in lib, out[-800:] + "\n" + lib)
+        out = cc.type("Use the Bash tool to run: ls src. Then say in one short sentence what is there.", wait_for="lib.rs")
+        P.check("... and runs a command for her", "lib.rs" in out, out[-600:])
+        P.open_huddle("alice")
+        P.click("alice", "Project", within="Zoom", withinRole="navigation")
+        P.see("alice", "Before today", ms=30000)
+        # Huddle on alice's computer began today: Before today says so, its links still open those days
+        t = P.text("alice")
+        P.check("Before today says Huddle here began today, so it knows nothing of last week or yesterday",
+                "Huddle on this computer began on" in t and "so it knows nothing of last week or yesterday" in t, t[:1500])
+        # (a week this computer knows nothing of is plain words there: a link would open a page that says only that)
+        P.check("... and offers no link to a last week it knows nothing of",
+                not P.B("count", "alice", role="button", name="last week", exact=True).get("value"), t[:1500])
+        week_of(P, "alice", "bob")
+        P.check("... and last week, opened from Team, says it cannot know, not that nobody worked",
+                "does not know what last week came to" in P.text("alice") and "Nobody worked" not in P.text("alice"),
+                P.text("alice")[:800])
+        P.click("alice", "Of what:", loose=True)
+        P.click("alice", "api", exact=True)
+        P.click("alice", "Which days:", loose=True)
+        P.click("alice", "Today", exact=True)
+        until(lambda: "worked in api today" in P.text("alice"), 40)
+        t = until(lambda: (lambda x: "Reading " not in x and x)(P.text("alice")), 40) or P.text("alice")
+        want = "Add a function named double"
+        P.check("alice's evening in api: what she asked her Claude Code stands under the lane's name (DECISIONS 32), "
+                "with the file it changed", want in t and "lib.rs" in t and "Your Claude Code" in t, t[:1500])
+        P.check("... busy for minutes, as Huddle logged it, not rounded up to the drawing's steps",
+                re.search(r"worked in api today: [1-5] minutes?[,.]", t), t[:400])
+        d = api(P, "alice", "HUD.api.sum('api',HUD.time.midnight(Date.now()),Date.now()+60000)").get("ok") or {}
+        tu = [u for s in d.get("sessions", []) if s.get("here") for u in (s.get("turns") or [])]
+        P.check("the route gives her kept session's turns: what was asked, what came of it, the files it changed",
+                any(want in (u.get("prompt") or "") and u.get("reply") and any("lib.rs" in f[0] for f in u.get("files", []))
+                    for u in tu), tu[:3])
+        P.shot("alice", "today")
+        # a week whose work was all today draws today, and says so; an ask leads to its session
+        P.click("alice", "All of this week", exact=True)
+        until(lambda: "worked in api this week, all of it today" in P.text("alice"), 40)
+        t = P.text("alice")
+        P.check("the week, all of it today, is drawn as today: the same words under the lane's name",
+                want in t and "lib.rs" in t, t[:1500])
+        P.shot("alice", "week")
+        # all of it one press away: drawn as today, the lane of one session opens that session, as its name says
+        lane = P.B("eval", "alice", js="[...document.querySelectorAll('button.cv-ln')].map(b=>b.getAttribute('aria-label'))")
+        lane = (lane.get("value") or [""])[0] or ""
+        P.check("the lane's name says what pressing it does", lane.startswith("Your Claude Code, " + want)
+                and lane.endswith("Open the session"), lane)
+        P.click("alice", "Your Claude Code, " + want, loose=True)
+        P.see("alice", ask, ms=20000)
+        P.check("Open the session goes to the session, with what alice asked in it", ask in P.text("alice"),
+                P.text("alice")[:1200])
+        # bob's page draws alice's session too, as her Claude Code with what it changed: her prompts stay on her computer
+        P.open_huddle("bob")
+        P.click("bob", "Project", within="Zoom", withinRole="navigation")
+        P.see("bob", "Before today", ms=30000)
+        week_of(P, "bob", "alice")
+        P.click("bob", "Of what:", loose=True)
+        P.click("bob", "api", exact=True)
+        P.click("bob", "Which days:", loose=True)
+        P.click("bob", "Today", exact=True)
+        until(lambda: "worked in api today" in P.text("bob"), 40)
+        t = until(lambda: (lambda x: "Reading " not in x and "lib.rs" in x and x)(P.text("bob")), 60) or P.text("bob")
+        P.check("bob's today in api draws alice's session as her Claude Code, with the file it changed, without her prompt",
+                "lib.rs" in t and "alice\u2019s Claude Code" in t and want not in t, t[:1500])
+        P.shot("bob", "today-bob")
+        bad = [m.group(0) for x in (P.text("alice"), t) for m in COMMAND.finditer(x)]
+        P.check("no command and no terminal on either page", not bad, bad)
+    except Step as e:
+        P.check("the main path goes on in the page", False, e)
+    finally:
+        if cc:
+            cc.close()
+        P.finish()
+    return P
+
+
+PARTS = {"week": part_week, "tour": part_tour, "claude": part_claude}
 
 if __name__ == "__main__":
     if os.environ.get("HUDDLE_COVER_SERVE"):
@@ -551,4 +750,8 @@ if __name__ == "__main__":
         t.join()
     bad = [n for P in done for n, ok in P.results if not ok]
     print(f"{sum(len(P.results) for P in done) - len(bad)} passed, {len(bad)} failed", flush=True)
-    sys.exit(1 if bad else 0)
+    if bad or len(done) < len(want):  # a part that stopped with an error has no results: it failed too
+        sys.exit(1)
+    # the working folder goes once every check passed (it holds copies of the program), unless asked to keep it
+    if os.environ.get("HUDDLE_E2E_KEEP") != "1":
+        shutil.rmtree(S.TOP, ignore_errors=True)

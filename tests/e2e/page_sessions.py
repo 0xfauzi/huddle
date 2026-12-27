@@ -13,7 +13,7 @@ The other agent is Codex's stand-in: its hooks, called as Codex calls them (`hud
 the project's repository. Part `claude` uses the real Claude Code, in a pseudo-terminal, on the model named in
 REAL_CLAUDE_MODEL (a small one keeps it quick).
 """
-import json, os, re, subprocess, sys, threading, time
+import json, os, re, shutil, subprocess, sys, threading, time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import page_story as ps
@@ -92,9 +92,9 @@ def windowed(P, who, r, cancel=False):
 
 def words_ok(P, where, *texts):
     """What a route says to a person keeps the page's rules: no emoji, em dash, gendered pronoun or terminal."""
-    # Huddle's window ends with the same lines wherever it was asked from (confirm.rs): only what comes before is this
-    # route's.
-    t = " ".join(str(x).split("Type the code from your terminal")[0] for x in texts)
+    # Huddle's window ends with the same lines wherever it was asked from (confirm.rs), and names the page when the page
+    # asked: what comes before is this route's, and the end must not send the person to a terminal either.
+    t = " ".join(str(x) for x in texts)
     bad = [why + f' ("{m.group(0)}")' for rx, why in ps.BANNED for m in [rx.search(t)] if m]
     bad += ["a command" for _ in [0] if re.search(r"`huddle|huddle (turn|take|resume|host|pass|join-session)\b", t)]
     P.check(f"{where}: plain words, no terminal", not bad, f"{bad}: {t[:600]}")
@@ -225,7 +225,9 @@ def part_host():
         r = poll(P, "alice", "hosting(0,0)", lambda r: (hosted_of(r, sid) or {}).get("waiting"))
         code2 = hosted_of(r, sid)["waiting"][0]["code"]
         d = api(P, "alice", f"hostDrop({json.dumps(code2)})")
-        P.check("alice drops a suggestion, at once", "Dropped" in (d.get("said") or ""), d)
+        P.check("alice drops a suggestion, at once: nothing of it went in, and bob is told",
+                "Set bob\u2019s suggestion aside" in (d.get("said") or "").replace("'", "\u2019")
+                and "Nothing of it went in" in (d.get("said") or ""), d)
         words_ok(P, "dropping", d.get("said"))
         r = poll(P, "bob", "hosting(0,0)", lambda r: any(x.get("state") == "ignored" for x in r["rows"]))
         P.check("bob's Huddle hears that alice dropped it", any(x.get("state") == "ignored" for x in r["rows"]), r["rows"])
@@ -238,7 +240,8 @@ def part_host():
         r = api(P, "alice", f"hostPass({json.dumps(sid)},'bob',30)")
         w, s = windowed(P, "alice", r)
         P.check("letting bob drive goes through Huddle's window, which says his prompts wait on her page and for how long",
-                "bob" in w and "wait on your Huddle page" in w and "30 minutes" in w and "from the page" in w, w)
+                "bob" in w and "wait on your Huddle page" in w and "30 minutes" in w
+                and "Take it back at once on Huddle's page" in w and "Type the code Huddle's page shows" in w, w)
         words_ok(P, "the pass window", w)
         P.check("... and once confirmed, bob drives", s.get("state") == "confirmed", s)
         r = poll(P, "alice", "hosting(0,0)", lambda r: (hosted_of(r, sid) or {}).get("driver"))
@@ -327,7 +330,12 @@ def part_hold():
         wt = [x["text"] for x in (hosted_of(api(P, "alice", "hosting(0,0)"), sid) or {}).get("waiting", [])]
         print("what waits for alice after she woke:", wt, flush=True)
         P.check("bob's Huddle says whether he is still in it, and why not", jb.get("joined") is True
-                or "join again" in (jb.get("why") or ""), jb)
+                or "joins again by itself" in (jb.get("why") or ""), jb)
+        if not jb.get("joined") and "by itself" in (jb.get("why") or ""):
+            # what it said is so: it joins again by itself, now that her computer answers
+            r = poll(P, "bob", "hosting(0,0)", lambda r: (r.get("joined") or {}).get("joined"), 30)
+            jb = r.get("joined") or {}
+            P.check("bob's Huddle joins again by itself, as it said", jb.get("joined") is True, jb)
         if not jb.get("joined"):
             j = api(P, "bob", f"joinSession('alice',{json.dumps(sid)})")
             P.check("bob joins again once her computer answers", (j.get("joined") or {}).get("joined"), j)
@@ -363,6 +371,8 @@ class RealClaude:
         e.update(HOME=pe["HOME"], CLAUDE_CONFIG_DIR=pe["CLAUDE_CONFIG_DIR"], HUDDLE_HOME=pe["HUDDLE_HOME"],
                  HUDDLE_MACHINE=pe["HUDDLE_MACHINE"], HUDDLE_NO_UPDATE="1", HUDDLE_NO_SERVICE="1",
                  TERM="xterm-256color")
+        # Huddle is on the person's PATH, as an install puts it there: `! huddle turn CODE` runs in this shell
+        e["PATH"] = os.path.dirname(os.path.abspath(ps.BIN)) + os.pathsep + e.get("PATH", "")
         self.env = e
         cfg = pe["CLAUDE_CONFIG_DIR"]
         j = os.path.join(cfg, ".claude.json")
@@ -454,13 +464,13 @@ def part_claude():
                 and f.get("until"), json.dumps(f)[:1200])
         cur = f.get("cursor")
         time.sleep(2)  # alice's computer hears that bob follows
-        got, stamps = [], {}
+        got, stamps, last = [], {}, [None]
         stop = threading.Event()
 
         def follow():
             c = cur
             while not stop.is_set():
-                r = api(P, "bob", f"follow('alice',{json.dumps(sid)},{json.dumps(c)},5)")
+                r = last[0] = api(P, "bob", f"follow('alice',{json.dumps(sid)},{json.dumps(c)},5)")
                 if r.get("cursor"):
                     c = r["cursor"]
                 for x in r.get("content") or []:
@@ -478,7 +488,7 @@ def part_claude():
         cmd = next((x for x in got if "ls src" in (x.get("command") or "")), None)
         prm = next((x for x in got if "Use the Bash tool" in (x.get("prompt") or "")), None)
         P.check("bob's Huddle has alice's prompt, the command and its output, in full", cmd and prm
-                and "lib.rs" in (cmd.get("output") or ""), json.dumps(got)[:1500])
+                and "lib.rs" in (cmd.get("output") or ""), json.dumps(got)[:1500] or json.dumps(last[0])[:1500])
         if cmd:
             lag = stamps.get(cmd["command"], 0) - t_sent
             print(f"the command reached bob {lag:.1f} s after alice sent the prompt (her turn took {t_done - t_sent:.1f} s)",
@@ -542,35 +552,70 @@ def part_claude():
     return P
 
 
+def real_claude_for_huddle(P, who, cwd, allow):
+    """The real Claude Code in the place of the stand-in, for the Claude Code Huddle starts itself: a `claude` first on
+    the person's PATH that runs the real one with the network of this environment (only its proxy, certificates and
+    sign-in, kept in the part's folder, which goes when the part ends) and the small model given from outside."""
+    if not os.environ.get("REAL_CLAUDE_MODEL"):
+        raise Step("set REAL_CLAUDE_MODEL to the model the real Claude Code should use")
+    RealClaude(P, who, cwd, allow=allow)  # its folder trusted and the commands allowed, as for one typed into
+    keep = re.compile(r"^(HTTPS?_PROXY|https?_proxy|NO_PROXY|no_proxy|NODE_EXTRA_CA_CERTS|SSL_CERT_FILE|ANTHROPIC_.*|"
+                      r"CLAUDE_SESSION_INGRESS_TOKEN_FILE|CLAUDE_CODE_PROXY_RESOLVES_HOSTS|CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST|"
+                      r"CLAUDE_CODE_REMOTE|CLAUDE_CODE_USE_CCR_V2|CLAUDE_CODE_REMOTE_ENVIRONMENT_TYPE|CCR_.*)$")
+    envf = os.path.join(P.D, "claude-net.json")
+    fd = os.open(envf, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w") as f:
+        json.dump({k: v for k, v in os.environ.items() if keep.match(k)}, f)
+    real = shutil.which("claude", path=os.environ.get("PATH", "")) or "claude"
+    w = os.path.join(P.fake, "claude")
+    with open(w, "w") as f:
+        f.write(f"""#!/usr/bin/env python3
+import json, os, sys
+e = dict(os.environ); e.update({{k: v for k, v in json.load(open({envf!r})).items() if k not in e}})
+e.setdefault("DISABLE_AUTOUPDATER", "1")
+a = sys.argv[1:]
+if a[:1] == ["-p"] and "--model" not in a:
+    a = a + ["--model", {os.environ["REAL_CLAUDE_MODEL"]!r}]
+os.execve({real!r}, [{real!r}] + a, e)
+""")
+    os.chmod(w, 0o755)
+
+
 def part_leftover():
-    """alice's live session is in the middle of a long step when Huddle stops; once Huddle is back, her Huddle says the
-    Claude Code it started still runs, which process, since when and that it checked it is its own; she ends it."""
+    """alice's live session, the real Claude Code that Huddle started, is in the middle of a long step when Huddle
+    stops; once Huddle is back, her Huddle says the Claude Code it started still runs, which process, since when and
+    that it checked it is its own; she ends it from the page."""
     P = Part("leftover", {"alice": "mbp", "bob": "xps"})
     try:
         team_cli(P)
         P.cli("alice", "setup", "--no-service")
         code = checkout(P, "alice")
         project_cli(P, code)
-        P.open_huddle("alice")
+        real_claude_for_huddle(P, "alice", code, allow=("Bash(sleep:*)",))
+        P.open_huddle("alice", scale=2 if SHOTS_OWNER else 1)
+        # the project's day, as redesigned: its New session row, opened from "Start a session" when nothing ran today
+        P.see("alice", "Start a session", ms=30000)
+        P.click("alice", "Start a session")
         P.click("alice", "a folder")
         P.fill("alice", "Another folder, as its full path", code)
         P.click("alice", "Check it")
-        P.click("alice", f"Start in {code}")
-        P.click("alice", "Start it")
+        P.click("alice", "Start in ~/code/api")  # it starts (Huddle\'s window first)
         P.confirm("alice")
-        P.see("alice", "You drive", ms=30000)
+        P.see("alice", "You drive", ms=60000)
         P.click("alice", "Open")
-        P.fill("alice", "What should Claude do?", "SLEEP: 120000")
+        P.fill("alice", "What should Claude do?", "Use the Bash tool to run: sleep 150. Then say done.")
         P.click("alice", "Send to Claude")
-        P.see("alice", "Stop Claude", ms=20000)
+        P.see("alice", "Stop Claude", ms=30000)
         reg = os.path.join(P.home("alice"), ".claude", "sessions")
-        pids = until(lambda: [int(f[:-5]) for f in os.listdir(reg) if f.endswith(".json")] if os.path.isdir(reg) else None, 10)
-        P.check("Claude Code (the stand-in) runs the long step", pids, os.listdir(reg) if os.path.isdir(reg) else reg)
+        pids = until(lambda: [int(f[:-5]) for f in os.listdir(reg) if f.endswith(".json")] if os.path.isdir(reg) else None, 30)
+        P.check("the real Claude Code that Huddle started runs the long step", pids, os.listdir(reg) if os.path.isdir(reg) else reg)
+        # the sleep has started when its command shows on the page
+        P.see("alice", "sleep 150", ms=60000)
         P.cli("alice", "stop", timeout=60)
         alive = lambda pid: os.path.exists(f"/proc/{pid}") and "zombie" not in text_of(f"/proc/{pid}/status").lower()
         P.check("after Huddle stopped, the Claude Code it started still runs", pids and alive(pids[0]), pids)
         P.cli("alice", "team")
-        P.open_huddle("alice")
+        P.open_huddle("alice", scale=2 if SHOTS_OWNER else 1)
         r = poll(P, "alice", "hosting(0,0)", lambda r: r.get("leftovers"), 30)
         lo = (r.get("leftovers") or [{}])[0]
         started = os.stat(f"/proc/{pids[0]}").st_mtime * 1000 if pids else 0
@@ -584,9 +629,19 @@ def part_leftover():
                 and str(pids[0]) in wl[0]["text"], v["view"]["waiting"])
         none = api(P, "alice", "leftoverEnd('no-such-session')")
         P.check("ending something Huddle did not start is refused, with a reason", none.get("why") == "gone", none)
-        e = api(P, "alice", f"leftoverEnd({json.dumps(lo.get('session'))})")
-        P.check("alice ends it, and it has ended", "has ended" in (e.get("said") or "") and not alive(pids[0]), e)
-        words_ok(P, "ending a leftover", e.get("said"))
+        go(P, "alice", lo.get("session"))
+        P.see("alice", "still runs", ms=20000)
+        txt = P.B("eval", "alice", js="document.body.innerText").get("value") or ""
+        P.check("... the page names it by its session, folder and time, not by a process number, and says when Huddle "
+                "started again", str(pids[0]) not in txt and "started again at" in txt and "/tmp/" not in txt, txt[:600])
+        P.check("... Huddle says when it started again", isinstance(r.get("up_since"), int) and r["up_since"] > lo["started_at"],
+                r.get("up_since"))
+        look(P, "alice", "leftover")
+        P.click("alice", "End it")
+        P.see("alice", "has ended", ms=20000)
+        P.see("alice", "Ended at", ms=15000)
+        P.check("alice ends it from the page, and it has ended", until(lambda: not alive(pids[0]) or None, 10), pids)
+        look(P, "alice", "leftover-ended")
         r = api(P, "alice", "hosting(0,0)")
         P.check("... nothing is left over now", r.get("leftovers") == [], r.get("leftovers"))
     except Step as e:
@@ -600,7 +655,251 @@ def part_leftover():
     return P
 
 
-PARTS = {"host": part_host, "hold": part_hold, "claude": part_claude, "leftover": part_leftover}
+SCAN = os.environ.get("HUDDLE_SESSIONS_SCAN")  # with HUDDLE_THEME_SCAN (theme/scan.js): each screen's styles, for the theme check
+SCAN_JS = os.environ.get("HUDDLE_THEME_SCAN", "")
+SHOTS_OWNER = os.environ.get("HUDDLE_SESSIONS_SHOTS")  # pictures for the owner: sessions-<state>-<width>[-dark].png
+MEASURE = r"""(()=>{const out=[];const D=document.documentElement;if(D.scrollWidth>innerWidth+1)out.push('sideways scroll '+D.scrollWidth);
+ const lum=c=>{const m=c.match(/[\d.]+/g).map(Number);const f=v=>{v/=255;return v<=.03928?v/12.92:Math.pow((v+.055)/1.055,2.4)};return .2126*f(m[0])+.7152*f(m[1])+.0722*f(m[2])};
+ const bgOf=el=>{for(let e=el;e;e=e.parentElement){const c=getComputedStyle(e).backgroundColor;const m=c.match(/[\d.]+/g);if(m&&(m[3]===undefined||+m[3]>.5))return c}return getComputedStyle(document.body).backgroundColor};
+ const root=document.querySelector('.sx')||document.body,T=[],w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);
+ while(w.nextNode()){const t=w.currentNode;if(!t.data.trim())continue;const el=t.parentElement,cs=getComputedStyle(el);if(cs.visibility==='hidden'||cs.display==='none'||+cs.opacity===0||el.closest('.sr,[hidden]'))continue;
+  const rg=document.createRange();rg.selectNodeContents(t);let clip=el,cut=false;for(let e=el;e&&e!==root;e=e.parentElement)if(getComputedStyle(e).overflow!=='visible'){clip=e;cut=true;break}const box=clip.getBoundingClientRect();for(const q0 of rg.getClientRects()){/* what a box that clips shows of it, also sideways (a title cut with an ellipsis before its time) */const L=Math.max(q0.left,box.left),R=Math.min(q0.right,box.right),q=cut?{left:L,right:R,width:R-L,top:q0.top,bottom:q0.bottom}:q0;if(q.width<2||q.top>=box.bottom-1)continue;if(q.left<-1||q.right>innerWidth+1)out.push('text off the page "'+t.data.trim().slice(0,30)+'"');T.push({el,q,txt:t.data.trim().slice(0,30)})}
+  const a=lum(cs.color),b=lum(bgOf(el)),cr=(Math.max(a,b)+.05)/(Math.min(a,b)+.05);if(cr<4.5)out.push('contrast '+cr.toFixed(2)+' "'+t.data.trim().slice(0,30)+'"')}
+ for(let i=0;i<T.length;i++)for(let j=i+1;j<T.length;j++){const a=T[i].q,c=T[j].q;if(T[i].el===T[j].el||T[i].el.contains(T[j].el)||T[j].el.contains(T[i].el))continue;const ox=Math.min(a.right,c.right)-Math.max(a.left,c.left),oy=Math.min(a.bottom,c.bottom)-Math.max(a.top,c.top);if(ox>2&&oy>3)out.push('text over text "'+T[i].txt+'" / "'+T[j].txt+'"')}
+ const pts=[];for(const s of root.querySelectorAll('svg path, svg line')){let L=0;try{L=s.getTotalLength()}catch(e){}const m=s.getScreenCTM();if(!m||!L||getComputedStyle(s).stroke==='none')continue;for(let d=0;d<=L;d+=4){const P=s.getPointAtLength(d);pts.push([m.a*P.x+m.c*P.y+m.e,m.b*P.x+m.d*P.y+m.f])}}
+ for(const t of T){const q=t.q;let hit=0;for(const[x,y]of pts)if(x>q.left+1&&x<q.right-1&&y>q.top+2&&y<q.bottom-2){hit++;if(hit>1)break}if(hit>1)out.push('text over strand "'+t.txt+'"')}
+ /* the theme's pills: 34 px high, 40 for the main step; the header's words are the page's, not this screen's */const min=34;for(const e of root.querySelectorAll('button,a,textarea')){const q=e.getBoundingClientRect();if(!q.width||e.closest('header,#zoom,#where,nav'))continue;const inl=e.classList.contains('lnk')||e.classList.contains('pick')||e.tagName==='A';
+  if(!inl&&q.height<min-.5)out.push('target '+Math.round(q.width)+'x'+Math.round(q.height)+' "'+e.textContent.trim().slice(0,20)+'"');if(inl&&q.height<(innerWidth<500?24:18))out.push('inline target '+Math.round(q.height)+' "'+e.textContent.trim().slice(0,20)+'"')}
+ if(innerWidth>=1400){const k=root.querySelector('#next .k:not(.o)')||root.querySelector('#next .k');if(k&&k.getBoundingClientRect().bottom>innerHeight)out.push('main action below the fold')}
+ return [...new Set(out)]})()"""
+
+
+PAUSE = set(filter(None, os.environ.get("HUDDLE_SESSIONS_PAUSE", "").split(",")))
+LAB = os.environ.get("HUDDLE_SESSIONS_LAB")
+
+
+def pause(P, state):
+    """For one who draws these screens: the story stops at `state` (HUDDLE_SESSIONS_PAUSE=halt,taken) with its real
+    daemons running, and runs the browser commands written to LAB/cmd.json ({"who", "c", ...}) until one says "go".
+    The page's files are read again on each reload, so a change to the page is seen at once."""
+    if state not in PAUSE or not LAB:
+        return
+    os.makedirs(LAB, exist_ok=True)
+    with open(os.path.join(LAB, "at"), "w") as f:
+        f.write(state)
+    end, n = time.time() + 3600, 0
+    while time.time() < end:
+        c = os.path.join(LAB, "cmd.json")
+        if not os.path.exists(c):
+            time.sleep(0.3)
+            continue
+        try:
+            m = json.load(open(c))
+        except ValueError:
+            time.sleep(0.2)
+            continue
+        os.remove(c)
+        if m.get("c") == "go":
+            break
+        who, cmd = m.pop("who", "alice"), m.pop("c")
+        try:
+            if cmd == "reopen":  # the page opened again, as the app entry does, on the screen it showed: it reads its files anew
+                at = P.B("eval", who, js="HUD.nav.shown?.()||null").get("value")
+                P.open_huddle(who, scale=2 if SHOTS_OWNER else 1)
+                time.sleep(2)
+                r = P.B("eval", who, js=f"(HUD.nav.session({json.dumps(at)}),1)") if at else {"ok": True}
+                time.sleep(2)
+            else:
+                r = P.B(cmd, who, **m)
+        except Exception as e:  # the lab goes on; the error is the answer
+            r = {"error": str(e)}
+        n += 1
+        with open(os.path.join(LAB, "out.json.tmp"), "w") as f:
+            json.dump(r, f)
+        os.replace(os.path.join(LAB, "out.json.tmp"), os.path.join(LAB, "out.json"))
+    os.remove(os.path.join(LAB, "at"))
+
+
+def look(P, who, state, widths=(1440, 720, 400)):
+    """The screen as it is now, at each width, light and dark: measured, and pictured for the owner when asked."""
+    pause(P, state)
+    bad = []
+    for dark in (False, True):
+        P.B("dark", who, dark=dark)
+        for w in widths:
+            P.B("size", who, width=w, height=860 if w < 500 else 900)
+            time.sleep(0.4)
+            bad += [f"{w}{' dark' if dark else ''}: {x}" for x in (P.B("eval", who, js=MEASURE).get("value") or [])]
+            if SCAN and not dark:  # the theme's own check (theme/check.js) reads what this scan of the page returns
+                os.makedirs(SCAN, exist_ok=True)
+                with open(os.path.join(SCAN, f"{state}-{w}.json"), "w") as f:
+                    json.dump(P.B("eval", who, js=text_of(SCAN_JS)).get("value"), f)
+            if SHOTS_OWNER:
+                os.makedirs(SHOTS_OWNER, exist_ok=True)
+                P.B("shot", who, path=os.path.join(SHOTS_OWNER, f"sessions-{state}-{w}{'-dark' if dark else ''}.png"))
+    P.B("dark", who, dark=False)
+    P.B("size", who, width=1440, height=900)
+    time.sleep(0.4)
+    P.shot(who, state)
+    # the page's own words keep its rules; what people and agents wrote (prompts, replies, output) is theirs
+    own = P.B("eval", who, js="(()=>{const c=document.body.cloneNode(true);c.querySelectorAll('[hidden],.ask b,.said,.ran b,.q p,.cmd,.did-l b,"
+              "q,pre,code,textarea').forEach(e=>e.remove());return c.innerText})()").get("value") or ""
+    words = [why for rx, why in ps.BANNED if rx.search(own)]
+    P.check(f"{who}: {state}: no emoji, em dash, gendered pronoun or terminal in the page's own words", not words, words)
+    P.check(f"{who}: {state}: no sideways scroll, no text over text or strands, contrast and targets kept, at 1440, 720 "
+            "and 400, light and dark", not bad, "\n".join(bad[:20]))
+
+
+def go(P, who, sid):
+    """The person opens the session (as a click on it on the team's day does)."""
+    P.B("eval", who, js=f"HUD.nav.session({json.dumps(sid)});1")
+    time.sleep(1.5)
+
+
+def part_screens():
+    """The page, clicked through by alice and bob with the real Claude Code: bob follows alice's session in full and
+    sees each step as it happens; she hosts it from the page, bob joins and suggests, she copies it into Claude Code;
+    she lets him drive, takes the wheel back, sees the halt, and lets it use its tools again through Huddle's window;
+    she stops hosting."""
+    P = Part("screens", {"alice": "mbp", "bob": "xps"})
+    cc = None
+    try:
+        team_cli(P)
+        code = checkout(P, "alice")
+        P.cli("alice", "setup", "--no-service")
+        project_cli(P, code)
+        if not os.environ.get("REAL_CLAUDE_MODEL"):
+            raise Step("set REAL_CLAUDE_MODEL to the model the real Claude Code should use")
+        cc = RealClaude(P, "alice", code)
+        cc.start()
+        cc.type("Reply with the single word: pineapple", wait_for="pineapple")
+        grant_watch(P)
+        P.open_huddle("alice", scale=2 if SHOTS_OWNER else 1)
+        P.open_huddle("bob", scale=2 if SHOTS_OWNER else 1)
+        sid = session_id(P, "alice", "claude")
+        if not sid:
+            raise Step("alice's page does not know her Claude Code session")
+        label = (api(P, "alice", "view(0)")["view"].get("sessions") or [{}])
+        label = next((x.get("label") for x in label if x.get("id") == sid), None) or ""
+
+        # what alice sees before anyone follows: hosting offered
+        go(P, "alice", sid)
+        P.see("alice", "Host it", ms=20000)
+        look(P, "alice", "offer")
+        # bob follows it in full, from the page
+        go(P, "bob", sid)
+        P.click("bob", "Follow it")
+        P.see("bob", "Stop following")
+        out = cc.type("Use the Bash tool to run: ls src. Then say in one short sentence what is there.", wait_for="lib.rs")
+        # the newest turn's command and how it went stand in What was run, as every turn's; what it printed is one
+        # underlined word after it
+        P.see("bob", "What it printed", ms=30000)
+        look(P, "bob", "follow")
+        P.click("bob", "What it printed")
+        P.see("bob", "lib.rs", ms=5000)
+        P.click("bob", "Hide what it printed")
+        # in the turn, as in a live session, what it printed is one press away
+        P.click("bob", "Turn")
+        P.click("bob", "What it printed")
+        P.see("bob", "lib.rs", ms=10000)
+        go(P, "bob", sid)
+        go(P, "alice", sid)
+        P.see("alice", "bob follows it in full")
+        look(P, "alice", "followed")
+
+        # alice hosts it; bob joins and suggests; she copies it into Claude Code
+        P.click("alice", "Host it")
+        w = P.confirm("alice")
+        P.check("hosting goes through Huddle's window", "join" in w, w[:300])
+        P.see("alice", "Stop hosting", ms=20000)
+        go(P, "bob", sid)
+        P.click("bob", "Join it")
+        P.see("bob", "Your suggestion", ms=20000)
+        look(P, "bob", "joined")
+        P.see("alice", "bob joined", ms=20000)
+        look(P, "alice", "hosted")
+        # bob's line in the column says his state whole ("bob can suggest", then Let bob drive): Write to bob is in
+        # the session's head, once, and never pushed into his line
+        wr = P.do("alice", "eval", js="[...document.querySelectorAll('button,a')].filter(e=>e.offsetParent&&e.innerText.trim()"
+                                      "==='Write to bob').map(e=>!!e.closest('header,.sh9,h1,.s9h')||e.getBoundingClientRect().top<70)")
+        P.check("alice's column: bob's line is whole, and Write to bob is once, in the head",
+                wr == [True] and re.search(r"bob\s+can suggest\s+Let bob drive", P.text("alice")), (wr, P.text("alice")[:900]))
+        P.fill("bob", "Your suggestion", "Use the Bash tool to run: ls -a. Then say what is there.")
+        P.click("bob", "Suggest to alice")
+        P.see("alice", "ls -a", ms=20000)
+        look(P, "alice", "waits")
+        look(P, "bob", "sent")
+        P.click("alice", "Copy for Claude Code")
+        P.see("alice", "Paste it into Claude Code", ms=10000)
+        txt = until(lambda: P.do("alice", "clipboard") or None, 10) or ""
+        P.check("Copy gives the one line that brings bob's words into Claude Code", re.fullmatch(r"! huddle turn \w+", txt.strip()),
+                txt or P.text("alice")[-1500:])
+        out = cc.type(txt.strip(), wait_for="src", secs=90)
+        P.check("alice pastes it into the real Claude Code: bob's words go in, marked as his, and it acts on them",
+                "src" in out.split(txt.strip()[-6:])[-1] and "bob" in out, out[-900:])
+        P.see("bob", "copied", ms=20000)
+        look(P, "bob", "copied")
+        # a second suggestion, which she drops: bob is told nothing of it reached Claude Code
+        P.fill("bob", "Your suggestion", "Use the Bash tool to run: rm -rf src.")
+        P.click("bob", "Suggest to alice")
+        P.see("alice", "rm -rf src", ms=20000)
+        P.click("alice", "Drop")
+        P.see("alice", "Dropped at", ms=10000)
+        P.see("bob", "alice did not take it", ms=20000)
+        P.check("... a dropped suggestion is gone from what waits, on her side",
+                "Copy for Claude Code" not in P.text("alice"), P.text("alice")[-1500:])
+        look(P, "bob", "dropped")
+
+        # she lets bob drive, then takes the wheel back
+        P.click("alice", "Let bob drive")  # the pill at bob's strand
+        P.click("alice", "How long bob drives: an hour. Change")
+        P.click("alice", "half an hour")
+        P.click("alice", "Let bob drive")  # the one in the column, under how long
+        w = P.confirm("alice")
+        P.check("letting bob drive goes through Huddle's window", "bob" in w, w[:300])
+        P.see("bob", "You drive until", ms=20000)
+        d = [h["driver"] for h in api(P, "alice", "hosting(0,0)").get("hosted", []) if h.get("driver")]
+        P.check("... for the half hour picked in the sentence",
+                len(d) == 1 and 28 <= (d[0]["until"] - time.time() * 1000) / 60000 <= 30.5, d)
+        P.see("bob", "You drive until", ms=20000)
+        look(P, "alice", "driving")
+        P.click("alice", "Take back")
+        P.see("alice", "stops at each tool call", ms=20000)
+        out = cc.type("Use the Bash tool to run: ls. Then say what is there.", secs=60)
+        P.see("alice", "Huddle ended this turn", ms=20000)
+        look(P, "alice", "halt")
+        look(P, "bob", "taken")
+        P.click("alice", "Let it use its tools again")
+        w = P.confirm("alice")
+        P.check("letting it use its tools again goes through Huddle's window", "tool calls run again" in w, w[:300])
+        P.see("alice", "uses its tools again", ms=20000)
+        P.check("... and the halt is gone", not api(P, "alice", "hosting(0,0)")["halts"])
+        look(P, "alice", "resumed")
+        out = cc.type("Huddle lets you use tools again now. Use the Bash tool to run: ls src.", wait_for="lib.rs")
+        if "lib.rs" not in out:  # a small model, just stopped twice, may answer from memory without trying: ask once more
+            out = cc.type("Please try the Bash tool again now: ls src", wait_for="lib.rs")
+        P.check("the real Claude Code runs its tool calls again", "lib.rs" in out, out[-600:])
+
+        # she stops hosting
+        P.click("alice", "Stop hosting")
+        P.see("alice", "You stopped hosting", ms=20000)
+        look(P, "alice", "stopped")
+        P.see("bob", "stopped hosting", ms=30000)
+        look(P, "bob", "guest-stopped")
+    except Step as e:
+        P.check("the story goes on in the page", False, e)
+        for w in P.people:
+            if w in P.opened:
+                P.shot(w, f"failed-{w}")
+                print(f"--- {w}'s page:\n{P.text(w)[:3000]}")
+    finally:
+        if cc:
+            cc.close()
+        P.finish()
+    return P
+
+
+PARTS = {"host": part_host, "hold": part_hold, "claude": part_claude, "leftover": part_leftover, "screens": part_screens}
 
 if __name__ == "__main__":
     want = sys.argv[1:] or list(PARTS)
@@ -616,3 +915,6 @@ if __name__ == "__main__":
     if bad or len(done) < len(want):
         print("Failed:\n  " + "\n  ".join(bad))
         sys.exit(1)
+    # the working folder goes once every check passed (it holds copies of the program), unless asked to keep it
+    if os.environ.get("HUDDLE_E2E_KEEP") != "1":
+        shutil.rmtree(ps.TOP, ignore_errors=True)

@@ -4,12 +4,13 @@
 //! `turn_aborted` when it is interrupted. The last two run no Stop hook, and a single tool call can run for hours
 //! without any hook, so only the rollout tells a running turn from one that is over.
 
+use crate::locks::Mutex;
 use std::{
     collections::HashMap,
     fs::File,
     io::{Read, Seek, SeekFrom},
     path::{Path, PathBuf},
-    sync::{Mutex, OnceLock},
+    sync::OnceLock,
 };
 
 /// How much is read at a time, from the end back, to find the last turn event.

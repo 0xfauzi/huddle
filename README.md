@@ -12,20 +12,17 @@ Huddle is a fork of [Reason Network](https://github.com/reason-machines/reason-n
 
 - **Projects.** Upstream shows every session to everyone in the team. Here a teammate's machine is told of a session,
   and can message it, only when a project lists the session's repository and both people are in that project.
-- **No account, no website, no installer.** You build it, start a team, and send teammates a code. People go by the
-  name they join with. Nothing signs you in and nothing updates itself.
+- **No account, no website to sign in to.** You install the program (or build it), start a team on its page, and
+  send teammates the link. People go by the name they join with. Nothing signs you in and nothing updates itself.
 
 It does not connect to Reason Network builds.
 
 ## Get started
 
-**Install script** (macOS, Linux, Windows), once a release is published. It picks the archive for your computer,
-downloads it and its checksum from the GitHub release, checks the checksum before unpacking, and puts `huddle` in a
-folder of your own (`~/.local/bin`; on Windows `%LOCALAPPDATA%\Programs\huddle`). It says whether that folder is on
-your PATH. On a computer with a desktop it then puts Huddle in your applications (`huddle setup --app`) and opens your
-Huddle page, where you start or join a team; later, open Huddle from your applications to come back to it. It needs
-no administrator rights. The repository is public, so a plain download works (if github.com refuses one,
-the script uses the GitHub CLI when you are signed in to it). Download the script, read it, then run it:
+**1. Install Huddle.** The install script (macOS, Linux, Windows) picks the archive for your computer, downloads it
+and its checksum from the GitHub release, checks the checksum before unpacking, and puts `huddle` in a folder of your
+own (`~/.local/bin`; on Windows `%LOCALAPPDATA%\Programs\huddle`). It says whether that folder is on your PATH, and
+needs no administrator rights. Download the script, read it, then run it:
 
 ```sh
 curl -fsSLO https://raw.githubusercontent.com/0xfauzi/huddle/main/install.sh
@@ -37,16 +34,37 @@ Invoke-WebRequest https://raw.githubusercontent.com/0xfauzi/huddle/main/install.
 powershell -ExecutionPolicy Bypass -File install.ps1            # or -Version v0.1.0
 ```
 
-No release has been published yet, and install.ps1 has not been run on Windows: until then, build from source.
-Builds are not signed: docs/two-person-test.md, step 0, says what macOS and Windows may show the first time.
-
-**From source** (Rust 1.85 or later):
+No release has been published yet, and install.ps1 has not been run on Windows. Until there is a release, the script
+says so and gives these two lines, which build Huddle from source (Rust 1.85 or later, from https://rustup.rs) and
+open its page:
 
 ```sh
-cargo install --path .       # puts `huddle` in ~/.cargo/bin
+git clone https://github.com/0xfauzi/huddle && cd huddle
+cargo install --path . && huddle page
 ```
 
-Start a team on your computer:
+Builds are not signed: docs/two-person-test.md, step 0, says what macOS and Windows may show the first time.
+
+**2. Open your Huddle page.** On a computer with a desktop the install script already put Huddle in your applications
+and opened the page; open Huddle from your applications to come back to it. Or, from a terminal:
+
+```sh
+huddle page
+```
+
+Everything else is on the page: start a team, or join one with the link or the four words a teammate sends you;
+connect the agents found on your computer; make a project and add people to it; invite someone. Nothing more needs a
+terminal.
+
+**In a remote developer workspace** (a dev container, GitHub Codespaces, Coder, a server over SSH), the workspace's
+start hook runs `huddle up`, which keeps Huddle's state where the workspace keeps files and starts it in the
+background; you open the page through a forwarded port, and confirm trust on a computer of yours with a screen.
+[docs/workspaces.md](docs/workspaces.md) has the steps for each product, the dev container feature
+(`deploy/devcontainer/huddle`) and the Coder module (`deploy/coder`).
+
+### The same from a terminal
+
+Everything the page does, the `huddle` command does too. Start a team on your computer:
 
 ```sh
 huddle init acme --as alex   # creates the team, wires up the agents found here, installs the background service
@@ -62,11 +80,8 @@ huddle join hd1-... --as bob
 Anyone with the link can join the team, so send it privately; `huddle link --new` replaces it. For another computer
 of your own, use `huddle invite --me`.
 
-**In a remote developer workspace** (a dev container, GitHub Codespaces, Coder, a server over SSH), the workspace's
-start hook runs `huddle up`, which keeps Huddle's state where the workspace keeps files and starts it in the
-background; you join once by hand, open the page through a forwarded port, and confirm trust on a computer of yours
-with a screen. [docs/workspaces.md](docs/workspaces.md) has the steps for each product, the dev container feature
-(`deploy/devcontainer/huddle`) and the Coder module (`deploy/coder`).
+Anyone in the team can take someone out, or one lost computer: on the Team page, or with
+`huddle remove bob` (`bob/studio` for one computer). You confirm it in Huddle's window, and the team link changes.
 
 At this point Alex and Bob are in the same team and see nothing of each other. That is the default. Sharing starts
 with a project:
@@ -517,6 +532,37 @@ huddle digest --since 1w                                      # what they did th
 huddle doctor                                                 # what is wrong on this machine (changes nothing)
 ```
 
+### Agents with shell access only
+
+If your agent can run commands but cannot load hooks or MCP tools, run these commands from the same
+directory in a checkout covered by a shared project. Each person needs their own Huddle daemon on the team.
+For example, Alex can report work and check for a message from Bob.
+
+```sh
+huddle status --session review --state busy "checking the migration"
+huddle who
+huddle listen --session review --wait 30
+```
+
+Use the address printed by `status` when sending. If Alex got `alex/review` and Bob registered
+`bob/cloud` in his checkout, Alex can reply and finish with
+
+```sh
+huddle send bob/cloud --from alex/review "The migration passed"
+huddle status --session review --state idle
+huddle status --session review --state end
+```
+
+- The first busy or idle report registers the session. Its local name and working directory identify it.
+  If the address gets a suffix, keep using the original local name with `--session`.
+- Teammates see these reports as `shell` in `huddle who` only for repositories their shared projects cover.
+  A new report replaces the description. Leave it out to clear it. Share only what teammates should see.
+- Listening reads waiting mail once per command. It neither starts a session nor reports a turn.
+  Shell reports supply no transcript or tool events. They do not count as native hooks in `huddle doctor`.
+- End removes live presence. Normal offline mail rules still apply. After six hours without a report or
+  a daemon restart, report again before listening. A permanent `listen --as` mailbox is separate and
+  visible across shared projects.
+
 ## How it works
 
 Each computer runs a small daemon. Teammates' computers connect directly (on the same network, or a VPN, with
@@ -525,12 +571,14 @@ team members can connect, and a computer can only speak for its own person. Mess
 out when they are back. State lives in `~/.huddle`.
 
 **Private: no public servers.** Huddle uses no public relay and looks nothing up on public servers (not iroh's, not
-Reason's, nobody's). Whoever starts a team chooses: the team's own relay
-(Huddle's own, on one of your computers or on a small server your company runs, checked before it is kept), or none
-yet, and then only computers on the same network or a VPN connect. Huddle's relay lets in only the computers of the
-teams it serves, and drops one as soon as it is taken out of its team. A relay sees which computers connect and when,
-never what they say. Computers find each other through that relay, the addresses in the team link and those teammates
-pass on, and the local network.
+Reason's, nobody's). Whoever starts a team chooses: the team's own relay (Huddle's own, on one of your computers or on
+a small server your company runs, checked before it is kept), or none yet, and then only computers on the same network
+or a VPN connect. A VPN such as Tailscale is enough by itself: everyone turns it on, and no relay is needed
+(Tailscale's own servers introduce the computers, and carry their encrypted traffic when two cannot connect directly;
+Headscale is a version you run yourself). Huddle's relay lets in only the computers of the teams it serves, and drops
+one as soon as it is taken out of its team. A relay sees which computers connect and when, never what they say.
+Computers find each other through that relay, the addresses in the team link and those teammates pass on, and the
+local network.
 
 ```sh
 huddle init acme --relay https://relay.example.com   # start a team on its own relay
@@ -653,6 +701,24 @@ send it.
 To see whether an app (Claude Code's desktop app, an editor extension) runs Huddle's hooks: send one prompt there, then
 run `huddle doctor` and look under "Sessions seen". More in [DESIGN.md](DESIGN.md#troubleshooting).
 
+### Trusted proxy certificates
+
+If a managed proxy re-signs HTTPS connections, set `HUDDLE_RELAY_CA_FILE` to the absolute path of a PEM file
+containing your administrator's trusted CA certificates. Set it alongside `HTTPS_PROXY` in the environment of
+both the command and the daemon. Restart the daemon after changing the file or its path. For example, in a
+shell that starts Huddle on demand, run
+
+```sh
+export HUDDLE_RELAY_CA_FILE=/path/to/organization-ca.pem
+huddle stop
+huddle who
+huddle doctor
+```
+
+This adds roots to the proxied iroh endpoint's TLS configuration, including the relay and any other HTTPS
+services that endpoint uses. Direct endpoints keep their normal trust settings. Certificate and hostname checks
+stay enabled. Use only a CA you trust and keep the file protected from changes by other users.
+
 ## Uninstall
 
 ```sh
@@ -676,7 +742,13 @@ cargo build && python3 tests/e2e/names.py     # a session keeps its name and mai
 cargo build && python3 tests/e2e/reconnect.py # a reconnect or a restart never delivers a message twice
 cargo build && python3 tests/e2e/open.py        # the app entry, the program's fixed place, the message, take off
 cargo build && python3 tests/e2e/web.py         # the page in Chromium (Playwright), as host and guest, and its server
+cargo build && python3 tests/e2e/page_story.py  # the whole story in the page: two people, clicks and typing only
+cargo build && python3 tests/e2e/page_team.py five   # one part of one area of the page (each page_*.py lists its PARTS)
 ```
+
+CI runs `hooks.py`, `names.py` and `reconnect.py`. The `page_*.py` scripts use the page as people do, against real
+daemons, one area each; docs/page.md, "Checks", lists them. They need Node.js with Playwright and its Chromium
+(`NODE_PATH=$(npm root -g)`), and each part opens a browser of its own, so run a few parts at a time.
 
 `web.py` needs Node.js with the `playwright` package and its Chromium installed; `HUDDLE_WEB_SHOTS=DIR` keeps its
 screenshots.
@@ -685,8 +757,8 @@ When a check in `grants.py` or `joined.py` fails, the script keeps its working f
 `output.log` holds all it printed, each machine's folder its full `daemon.log`, and the wire taps are beside them.
 When every check passes the folder is removed (`HUDDLE_E2E_KEEP=1` keeps it).
 
-The other scripts in `tests/e2e` come from upstream and have not been run against Huddle yet. macOS and Windows
-builds are not yet checked either.
+The other scripts in `tests/e2e` each check or measure one feature; the top of each says what it needs and how to
+run it. macOS and Windows builds are not yet checked.
 
 ## Contributing
 

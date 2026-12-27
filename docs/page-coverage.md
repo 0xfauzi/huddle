@@ -16,19 +16,27 @@ command: it is said in the page's words, or it never reaches the page.
 The last column is a walk through the page, and `tests/e2e/page_cover.py` (part `tour`) takes it, on real daemons
 (three people, a team, a project and a week of real hook events; a fourth computer in no team for the start page):
 
-- `day`: the project day, as the page opens. `week`: the day, then This week.
+- `day`: the project day, as the page opens; its Before today leads to what a day or a week came to.
 - `team`; `invite`: the Team page, then Invite someone; `person`: the Team page, then a teammate (bob).
 - `computer`: This computer. `more`: This computer, then Network, storage. `record`: This computer, then The record
   of approvals. `health`: This computer, once its checks are read.
 - `newproj`: New project. `start`: a computer in no team.
 - `> X` clicks X; `= words`: those words are on the page then.
+- `proj`: the project day, then The project api: people, repositories, rules (its panel). `who`: Team, More, Who may
+  do what.
+- Before the walks, alice has given bob two rights in api that run now and taken a third back, carol may change api,
+  and bob lets alice approve his commands; before the rows of what waits for her, bob's agent asks her, and before the
+  row of turning the rules on, they are off on her computer.
 - `story:live`, `story:team`: done in the page by `tests/e2e/page_story.py` (that part), with clicks and typing,
   against real daemons; the tour does not repeat them.
-- **lane X**: being built at the time of writing, in that lane (sessions: `follow.js`, hosted and not live sessions;
-  messages: `write.js`, writing to many, held; rights: `rights.js`, rights, checks and projects; cover: `sum.js`, what a
-  day or a week came to). The last workflow closes them.
+- `e2e:SCRIPT PART`: what needs a session that runs where Huddle reaches it (an agent of a teammate, a session you
+  host): done in the page by `tests/e2e/SCRIPT.py` (that part), with clicks and typing, against real daemons. The tour
+  checks that the part is there and does that in the page.
+- `harness:PART`: what needs days that have gone by (a record of approvals older than today): done in the page by
+  `tests/web/run.js` (that part), with clicks, on made-up answers in place of Huddle's. The tour checks that the part
+  is there and clicks.
 
-A row whose check fails in the tour fails the part. Rows of a lane are not walked until that lane lands.
+A row whose check fails in the tour fails the part.
 
 ## Commands and flags
 
@@ -41,7 +49,7 @@ A row whose check fails in the tour fails the part. Rows of a lane are not walke
 | `huddle init --as` | Start: Your name | `start = Your name` |
 | `huddle init --no-setup` | Start: the agents are connected afterwards, one by one, on This computer | `computer = Agents on this computer` |
 | `huddle init --relay` | Start: the relay question, Our own server (shown when this Huddle takes relay choices) | `start = Start a team` |
-| `huddle init --no-relay` | Start: the relay question, None yet | `start = Start a team` |
+| `huddle init --no-relay` | Start: the relay question, None yet, or We use a VPN, such as Tailscale | `start = Start a team` |
 | `huddle init --anyway` | Start: the relay question keeps an address that did not answer, after Test it | `start = Start a team` |
 | `huddle init --json` | No screen: agents and scripts | - |
 | `huddle join` | Start: Join a team, Team link or four words | `start > Join a team = Team link or four words` |
@@ -53,7 +61,7 @@ A row whose check fails in the tour fails the part. Rows of a lane are not walke
 | `huddle link --json` | No screen: agents and scripts | - |
 | `huddle invite` | Team: Invite someone, Four words for one person | `invite = Four words for one person` |
 | `huddle invite --me` | Team: Invite someone, Another computer of yours (through Huddle's window) | `invite = Another computer of yours` |
-| `huddle invite --code` | Team: Invite someone, Make four words | `invite = Make four words` |
+| `huddle invite --code` | Team: Invite someone, Make four words; once used, who used them and when, and Four new words | `invite = Make four words` |
 | `huddle invite --hours` | Team: Invite someone, how many hours the words work, chosen before Make four words | `invite = Four words for one person` |
 | `huddle team` | Team: each person, their computers, how each is reached | `team = On xps.` |
 | `huddle team --json` | No screen: agents and scripts | - |
@@ -61,7 +69,7 @@ A row whose check fails in the tour fails the part. Rows of a lane are not walke
 | `huddle who --all` | Team: a teammate, Computers: each one online or when last in | `person = Computers` |
 | `huddle who --json` | No screen: agents and scripts | - |
 | `huddle endpoint` | This computer: Key | `computer = Key ` |
-| `huddle remove` | Team: a teammate, Take bob out of acme; one computer: Take out | `person = Take bob out of acme` |
+| `huddle remove` | Team: a teammate, Take bob out of acme; one computer: Take out; then Huddle's window | `person = Take bob out of acme` |
 | `huddle leave` | This computer: Less often, Leave acme | `computer = Leave acme` |
 | `huddle leave --force` | This computer: Leave acme, then leave anyway when no teammate is online | `computer = Leave acme` |
 | `huddle relay` | This computer: Network, the team's relay, Change (through Huddle's window) | `more = cannot reach each other directly` |
@@ -93,42 +101,42 @@ A row whose check fails in the tour fails the part. Rows of a lane are not walke
 |---|---|---|
 | `huddle project` | The day: one project at a time, each named at the top; the project's people, repositories and rules beside it | `day = acme/api` |
 | `huddle project --json` | No screen: agents and scripts | - |
-| `huddle project create` | New project: its repositories, Make it | `newproj = Make it` |
-| `huddle project create --repo` | New project: Its repositories | `newproj = Its repositories` |
+| `huddle project create` | New project: its name (with the name Huddle will use under it, Its name in Huddle), its repositories, Make it | `newproj = Make it` |
+| `huddle project create --repo` | New project: the repositories seen here, pressed, or another typed (Repository, as owner/name or its address) | `newproj = Repository, as owner/name` |
 | `huddle project add` | The project, its people: "bob, not in this project. Add" (through Huddle's window) | story:live |
-| `huddle project remove` | The project, its people: take someone out: lane rights | lane rights |
-| `huddle project repo` | The project, its repositories: lane rights | lane rights |
-| `huddle project repo --remove` | The project, its repositories: lane rights | lane rights |
-| `huddle project admin` | The project, who may change it: lane rights | lane rights |
-| `huddle project admin --remove` | The project, who may change it: lane rights | lane rights |
-| `huddle project archive` | The project: end it: lane rights | lane rights |
+| `huddle project remove` | The project's panel (The project api: people, repositories, rules): press a person, Take bob out | `proj > bob, in api = Take bob out` |
+| `huddle project repo` | The project's panel: Add a repository (as owner/name or its address) | `proj > Add a repository = Repository, as owner/name` |
+| `huddle project repo --remove` | The project's panel: Take out, beside each repository (the panel, then Huddle's window, name the rules that stop counting) | `proj = Take out` |
+| `huddle project admin` | The project's panel: press a person, Let them change the project (through Huddle's window) | `proj > bob, in api = Let them change the project` |
+| `huddle project admin --remove` | The project's panel: press someone who may change it, Take that back | `proj > carol, in api = Take that back` |
+| `huddle project archive` | The project's panel: End this project (through Huddle's window) | `proj = End this project` |
 
 ### Keys, rights, approvals
 
 | Key | Where on the page, or why no screen | Checked |
 |---|---|---|
-| `huddle verify` | Team: Compare words (the twelve words, then Huddle's window) | `team = Compare words` |
+| `huddle verify` | Team: Compare words (the twelve words, then Huddle's window); then when they were compared | `team = Compare words` |
 | `huddle verify --forget` | Team: a teammate, Forget the compared words | `person = Forget the compared words` |
 | `huddle verify --json` | No screen: agents and scripts | - |
-| `huddle grant` | Team: a teammate, Give bob more (through Huddle's window) | `person = Give bob more` |
-| `huddle grant --session` | Giving one session only: lane rights | lane rights |
-| `huddle grant --project` | Giving a whole project: lane rights | lane rights |
-| `huddle grant --for` | How long a right lasts: lane rights | lane rights |
+| `huddle grant` | Team: a teammate, Give bob more (a sentence, then Huddle's window); or More, Who may do what, Give a right | `person = Give bob more` |
+| `huddle grant --session` | Give bob more: Sessions, every session or one of yours in the project | `person > Give bob more > Sessions: every session. Change = only` |
+| `huddle grant --project` | Give bob more: Project, each project you share | `person > Give bob more = in api` |
+| `huddle grant --for` | Give bob more: For how long, 30 minutes to the longest this computer allows | `person > Give bob more > For how long: 1 hour. Change = 8 hours, the longest you allow` |
 | `huddle grant --json` | No screen: agents and scripts | - |
-| `huddle grants` | Team: a teammate, bob may, in your sessions | `person = bob may, in your sessions` |
-| `huddle grants --all` | Rights that ended today: lane rights | lane rights |
+| `huddle grants` | Team: a teammate, bob may, in your sessions, and You may, in bob's sessions; More, Who may do what: each right on a strand, to the ring where it ends | `person = bob may, in your sessions` |
+| `huddle grants --all` | Who may do what: a right that ended today stays on its strand, greyed, with when it ended | `who = taken back` |
 | `huddle grants --json` | No screen: agents and scripts | - |
 | `huddle revoke` | The project, a person in it: Take back, beside each right | story:live |
-| `huddle revoke --to` | Take back all of one person's: lane rights | lane rights |
-| `huddle revoke --right` | Take back one kind: lane rights | lane rights |
-| `huddle revoke --all` | Take back everything: lane rights | lane rights |
-| `huddle approvals` | What waits for you, at the top of every place; your sessions' own requests: lane rights | lane rights |
+| `huddle revoke --to` | Team: a teammate, Take back everything | `person = Take back everything` |
+| `huddle revoke --right` | Who may do what: Take back, beside each right (one right at a time; there is no taking back by kind) | `who = Take back` |
+| `huddle revoke --all` | Who may do what: Take back all, every right you gave; each right you got has its own Drop, on that person's panel | `who = Take back all 2` |
+| `huddle approvals` | What waits for you, above the project day: bob asks for your approval, with the command | `day = bob asks for your approval` |
 | `huddle approvals --json` | No screen: agents and scripts | - |
 | `huddle approvals answer` | What waits for you: Open the window | story:live |
-| `huddle approvals refuse` | Refuse with a note: lane rights | lane rights |
-| `huddle approvals refuse --note` | Refuse with a note: lane rights | lane rights |
-| `huddle approvals log` | This computer: The record of approvals | `record = Every request asked and answered on this computer` |
-| `huddle approvals log --since` | The record of approvals: today and yesterday, then earlier days | `record = Showing today and yesterday.` |
+| `huddle approvals refuse` | What waits for you: Refuse, then the note and Refuse | `day > Refuse = Why, for bob’s agent` |
+| `huddle approvals refuse --note` | What waits for you: Refuse, the note on one line | `day > Refuse = Why, for bob’s agent` |
+| `huddle approvals log` | This computer: The record of approvals | `record = Every request a project’s rule made wait for an approver` |
+| `huddle approvals log --since` | The record of approvals: Showing today and yesterday, this week, or everything | harness:computerScreens |
 | `huddle approvals log --json` | No screen: agents and scripts | - |
 | `huddle approvals export` | The record of approvals: Save a copy | `record = Save a copy` |
 | `huddle approvals export --out` | The record of approvals: Save a copy (the browser's downloads) | `record = Save a copy` |
@@ -142,16 +150,16 @@ A row whose check fails in the tour fails the part. Rows of a lane are not walke
 | `huddle approvals verify --team` | No screen: the page holds a copy to this computer's team by itself | - |
 | `huddle approvals verify --approver` | No screen: agents and scripts (an auditor's keys learnt elsewhere) | - |
 | `huddle approvals verify --guest` | No screen: agents and scripts (an auditor's keys learnt elsewhere) | - |
-| `huddle gate` | Each project's rules: lane rights | lane rights |
+| `huddle gate` | The project's panel: Before an agent acts | `proj = Before an agent acts` |
 | `huddle gate --json` | No screen: agents and scripts | - |
-| `huddle gate show` | Each project's rules: lane rights | lane rights |
+| `huddle gate show` | The project's panel: what waits, for whom, how long; whether the rules are on on this computer | `proj = A call waits up to 5 minutes` |
 | `huddle gate show --json` | No screen: agents and scripts | - |
-| `huddle gate set` | Each project's rules: lane rights | lane rights |
-| `huddle gate set --approver` | Each project's rules, who approves: lane rights | lane rights |
-| `huddle gate set --wait` | Each project's rules, how long a call waits: lane rights | lane rights |
-| `huddle gate clear` | Each project's rules: lane rights | lane rights |
-| `huddle gate off` | The gate on this computer: lane rights | lane rights |
-| `huddle gate on` | The gate on this computer: lane rights | lane rights |
+| `huddle gate set` | The project's panel: What waits (stricter at once, looser through Huddle's window) | `proj > What waits: commands. Change = git push` |
+| `huddle gate set --approver` | The project's panel: Who approves | `proj > Who approves: bob. Change = anyone you let approve` |
+| `huddle gate set --wait` | The project's panel: How long a call waits | `proj > How long: 5 minutes. Change = 9 minutes` |
+| `huddle gate clear` | The project's panel: What waits, nothing | `proj > What waits: commands. Change = nothing` |
+| `huddle gate off` | The project's panel: Turn them off here (through Huddle's window) | `proj = Turn them off here` |
+| `huddle gate on` | The project's panel, once off here: Turn them on here (at once: it is stricter) | `proj > Turn them on here = Turn them off here` |
 
 ### Messages
 
@@ -160,20 +168,23 @@ A row whose check fails in the tour fails the part. Rows of a lane are not walke
 | `huddle send` | A session: write to its agent | story:live |
 | `huddle send --purpose` | No screen: agents and scripts (an agent's own category) | - |
 | `huddle send --reply-to` | A message: reply | story:live |
-| `huddle send --fyi` | Write without waking it: lane messages | lane messages |
-| `huddle send --notify` | Write and show it on the person's screen: lane messages | lane messages |
+| `huddle send --fyi` | Write: It wakes each agent, or waits for each one's next pause | e2e:page_messages screens |
+| `huddle send --notify` | Write, to one session: also shows on that person's screen | e2e:page_messages screens |
 | `huddle send --from` | No screen: agents and scripts (sending as one agent session of this computer) | - |
-| `huddle send --file` | Write with files: lane messages | lane messages |
+| `huddle send --file` | Write: Add files, from the browser's own dialog | e2e:page_messages screens |
 | `huddle held` | What waits for you: messages held for you | story:live |
 | `huddle approve` | What waits for you: pass a held message on (through Huddle's window) | story:live |
-| `huddle approve --all` | Pass every held message on: lane messages | lane messages |
+| `huddle approve --all` | Held for you: Pass it on, every message held (through Huddle's window) | e2e:page_messages screens |
 | `huddle reject` | What waits for you: drop a held message | story:live |
-| `huddle reject --all` | Drop every held message: lane messages | lane messages |
+| `huddle reject --all` | Held for you: Refuse both, every message held | e2e:page_messages screens |
 | `huddle listen` | No screen: agents and scripts (an agent without Huddle's tools waits for a message) | - |
-| `huddle listen --as` | No screen: agents and scripts | - |
+| `huddle listen --as` | The project day: the mailbox's own row, its messages, and Write | e2e:page_mailboxes |
+| `huddle listen --session` | No screen: scripts in a shell without an agent's hooks | - |
 | `huddle listen --wait` | No screen: agents and scripts | - |
 | `huddle status` | No screen: agents and scripts (an agent says what it is doing; the day shows it) | - |
 | `huddle status --name` | No screen: agents and scripts | - |
+| `huddle status --session` | The project day and Team: the shell session's own row, with the task it reports | e2e:page_mailboxes |
+| `huddle status --state` | The project day: Working, Idle or Ended at that row's end | e2e:page_mailboxes |
 
 ### Sessions, joining, live
 
@@ -181,36 +192,36 @@ A row whose check fails in the tour fails the part. Rows of a lane are not walke
 |---|---|---|
 | `huddle watch` | The project day: each session as it runs, what it changed | `day = Running now` |
 | `huddle watch --project` | The project day: one project at a time | `day = acme/api` |
-| `huddle watch --person` | Team: a teammate, The last 13 days, in your projects | `person = The last 13 days, in your projects` |
+| `huddle watch --person` | Team: a teammate, The days since the team began, in your projects | `person = The days since the team began, in your projects` |
 | `huddle watch --since` | The day; This week; Earlier | `day = Earlier` |
 | `huddle watch --json` | No screen: agents and scripts | - |
 | `huddle watch --once` | No screen: agents and scripts | - |
-| `huddle digest` | The day: This week, each day of it; what a day or a week came to (`GET /api/sum`, docs/page-api.md): lane cover, the drawing | `week = From what this computer keeps.` |
-| `huddle digest --since` | This week: a day, or the week | `week = Yesterday` |
-| `huddle digest --project` | The project day it is reached from | `week = This week` |
-| `huddle digest --person` | What a day or a week came to, for one person across the projects you share (`GET /api/sum?person=`, served; the drawing is lane cover's design, still being made) | lane cover |
+| `huddle digest` | What a day or a week came to (`sum.js`, from `GET /api/sum`): the project day, Before today, Last week or Yesterday or a day of the last eight; Team, Last week | `day > Last week = What changed most` |
+| `huddle digest --since` | What it came to: Which days (Today, Yesterday, This week, Last week), the day or week before and after, a day of the week, All of the week | `day > Last week > The week before = The week after` |
+| `huddle digest --project` | What it came to: Of what (each project, all projects, each person) | `day > Last week = in api` |
+| `huddle digest --person` | What it came to for one person across the projects you share: Team, a teammate, their last week; or Of what, a person | `person > bob’s last week = for bob` |
 | `huddle digest --json` | No screen: agents and scripts | - |
-| `huddle host` | Host a session that is not live: lane sessions | lane sessions |
+| `huddle host` | A session of yours that is not live: Host it (through Huddle's window) | e2e:page_sessions screens |
 | `huddle host --json` | No screen: agents and scripts | - |
-| `huddle join-session` | A teammate's live session: Join | story:live |
+| `huddle join-session` | A teammate's live session, or a session they host, that they let you watch in full: Join | story:live |
 | `huddle join-session --web` | A teammate's live session: Join (the page is the web join) | story:live |
 | `huddle join-session --json` | No screen: agents and scripts | - |
-| `huddle turn` | A guest's waiting suggestion in a session that is not live: lane sessions | lane sessions |
-| `huddle ignore` | Drop a guest's suggestion in a session that is not live: lane sessions | lane sessions |
+| `huddle turn` | A session you host: a guest's suggestion, Copy for Claude Code (the line that brings it in) | e2e:page_sessions screens |
+| `huddle ignore` | A session you host: a guest's suggestion, Drop | e2e:page_sessions screens |
 | `huddle pass` | A live session: Let drive (through Huddle's window) | story:live |
-| `huddle pass --direct` | Driving a session that is not live: lane sessions | lane sessions |
-| `huddle pass --for` | How long a guest drives: lane sessions | lane sessions |
+| `huddle pass --direct` | A session you host: Let bob drive (through Huddle's window) | e2e:page_sessions screens |
+| `huddle pass --for` | A session you host: Let bob drive for half an hour to eight hours | e2e:page_sessions screens |
 | `huddle pass --session` | A live session's own Let drive | story:live |
 | `huddle pass --json` | No screen: agents and scripts | - |
 | `huddle take` | A live session: take the wheel back | story:live |
 | `huddle take --revoke` | A live session: take the wheel and the rights back | story:live |
 | `huddle take --session` | A live session's own take back | story:live |
-| `huddle resume` | Clear the halt after a take-back, in a session that is not live: lane sessions | lane sessions |
-| `huddle resume --session` | lane sessions | lane sessions |
+| `huddle resume` | A session you host, after you took the wheel back: Let it use its tools again (through Huddle's window) | e2e:page_sessions screens |
+| `huddle resume --session` | The same, in that session's own column | e2e:page_sessions screens |
 | `huddle live` | One of your sessions that ended or closed: Go live; a new one: New session, Start it | `day = Start it` |
 | `huddle live --json` | No screen: agents and scripts | - |
 | `huddle live --from-now` | Go live: whether people who join see it from its start (New session: Live from the start) | `day = Live from the start` |
-| `huddle live status` | The day: each live session; processes a restart left: lane sessions | lane sessions |
+| `huddle live status` | The day: each live session; one a restart left still runs, with End it | e2e:page_sessions leftover |
 | `huddle live end` | A live session: end it | story:live |
 | `huddle live stop` | A live session: stop the turn | story:live |
 | `huddle live allow` | A live session: allow what it asks (bound page) | story:live |
@@ -246,7 +257,7 @@ A row whose check fails in the tour fails the part. Rows of a lane are not walke
 | `huddle doctor --report` | Health: See every check, Save the report | `health > See every check = Save the report` |
 | `huddle doctor --peer` | Health: See every check, Try to reach a teammate's computers | `health > See every check = Try to reach` |
 | `huddle doctor --relay` | This computer: Network, Change, Test it | `more = cannot reach each other directly` |
-| `huddle stop` | No screen: installing (a new version starts when Huddle starts again); when Huddle stops, the page says so and starts it again from its own button | - |
+| `huddle stop` | No screen: installing (a new version starts when Huddle starts again); when Huddle stops, the page says so, looks for it every few seconds and comes back with it (a page cannot start a program) | - |
 | `huddle daemon` | No screen: agents and scripts (the background service runs it) | - |
 | `huddle daemon --service` | No screen: installing (the service manager runs it) | - |
 | `huddle daemon --after` | No screen: installing (a restart hands over to the next daemon) | - |
@@ -280,7 +291,7 @@ A row whose check fails in the tour fails the part. Rows of a lane are not walke
 | `config: tray` | This computer: the menu bar icon (macOS only, shown there) | `computer = Agents on this computer` |
 | `config: reason` | No screen: agents and scripts (Reason's own sessions, listed to agents) | - |
 | `config: auto_update` | No screen: installing (new versions) | - |
-| `config: port` | Network, storage: Teammates reach this computer on any free port, Choose a port | `more = Choose a port` |
+| `config: port` | Network, storage: Teammates reach this computer on any free port; Port, any free port or one typed | `more > Port: any free port. Change = port 41641` |
 | `config: debug_log` | Network, storage: A debug log is not written | `more = A debug log is not written.` |
 | `config: inbound.default` | This computer: Messages from teammates' agents to yours are delivered | `computer = Messages from teammates` |
 | `config: inbound.people.NAME` | Team: a teammate, Messages from bob's agents | `person = Messages from bob` |
@@ -289,7 +300,7 @@ A row whose check fails in the tour fails the part. Rows of a lane are not walke
 | `config: activity.keep_days` | Network, storage: What sessions did, days | `more = What sessions did:` |
 | `config: activity.max_events` | Network, storage: What sessions did, at most events | `more = events.` |
 | `config: activity.overlap_minutes` | Network, storage: Two sessions are changing the same file when they touch it within minutes | `more = Two sessions are changing the same file` |
-| `config: grants.max_hours` | This computer: Access you give lasts at most hours | `computer = Access you give lasts at most` |
+| `config: grants.max_hours` | This computer: Access you give lasts at most hours (from 1 to 24; another number is said not kept) | `computer = Access you give lasts at most` |
 | `config: history.keep_days` | Network, storage: The turns of sessions you were in, days | `more = The turns of sessions you were in:` |
 | `config: web.origin` | No screen: server (a workspace's address, set by `huddle up`) | - |
 | `config: web.port` | No screen: server (a workspace's forwarded port, set by `huddle up`) | - |
@@ -324,15 +335,15 @@ A row whose check fails in the tour fails the part. Rows of a lane are not walke
 | Invite: team link with Copy; replace the link | Team: Invite someone | `invite = Make a new link` |
 | Invite: four words for a friend, with hours | Team: Invite someone, Make four words | `invite = Make four words` |
 | Invite: words for another computer of yours (window, then words, hours) | Team: Invite someone, Another computer of yours | `invite = Make the words` |
-| Team: people, machines, online, how reached, offline since, keys compared or not | Team | `team = Words compared.` |
-| Team: remove a person or machine (are you sure); leave (are you sure); back to Start | Team: a teammate; This computer: Leave acme | `person = Take bob out of acme` |
+| Team: people, machines, online, how reached, offline since, keys compared or not | Team; a teammate, Computers | `person = Online, directly. Words compared.` |
+| Team: remove a person or machine (are you sure, then Huddle's window); leave (are you sure); back to Start; the computer taken out told so on its own page, whichever screen it shows | Team: a teammate; This computer: Leave acme; Start: This computer is no longer in acme | `person = Take bob out of acme`; story:team; e2e:page_back_live removed |
 | Keys: the 12 words, both people's machines, window code, compared, changed since, forget | Team: Compare words; a teammate | story:team |
 | Projects: list; empty | The day: one project at a time; New project | `day = New project` |
-| Projects: create, with repositories seen here, typed, or every session | New project | `newproj = Its repositories` |
-| One project: members, admins, repositories, machines not in yet; changes; archive | The project beside its day: lane rights | lane rights |
-| Rights: given and got, give with length and scope, take back, drop, ended today | Team: a teammate, bob may: lane rights | lane rights |
-| Approvals: waiting for you; your sessions' requests; refuse with a note | What waits for you: lane rights | lane rights |
-| Gate per project; gate on this computer | Each project's rules: lane rights | lane rights |
+| Projects: create, with repositories seen here, typed, or every session | New project | `newproj = Make a project.` |
+| One project: members, admins, repositories, machines not in yet; changes; archive | The project's panel, beside its day: People, Repositories, Before an agent acts, End this project | `proj = Yours. carol may change it too.` |
+| Rights: given and got, give with length and scope, take back, drop, ended today | Team: a teammate, bob may, Give bob more; More, Who may do what | `who = watch all of api` |
+| Approvals: waiting for you; your sessions' requests; refuse with a note | What waits for you, above the project day: Open the window, Refuse | `day = Open the window` |
+| Gate per project; gate on this computer | The project's panel: Before an agent acts | `proj = On this computer the rules are on.` |
 | The record: log, export (download) | This computer: The record of approvals | `record = Save a copy` |
 | Agents: found and wired, found and not, not found; changes; apply; done with notes | This computer: Agents on this computer | `computer = Not found here` |
 | Background service: on or off | This computer: when you log in | `computer = when you log in` |
@@ -341,17 +352,17 @@ A row whose check fails in the tour fails the part. Rows of a lane are not walke
 | Settings: sharing (paths, sessions without Huddle, local network, activity, folders) | This computer; Network, storage | `more = What teammates see` |
 | Settings: keeping (activity days and events, overlap minutes, history days, delete now) | Network, storage: What this computer keeps | `more = Delete them now` |
 | Settings: rights, longest grant | This computer: Access you give lasts at most | `computer = Access you give lasts at most` |
-| Settings: network (relay, port, debug log; menu bar icon) | Network, storage: Network | `more = Choose a port` |
+| Settings: network (relay, port, debug log; menu bar icon) | Network, storage: Network | `more = When two computers cannot reach each other directly` |
 | Settings: each change saved; window code; Huddle restarting | This computer | story:team |
 | Sessions: start a new Claude Code session in a folder | The day: New session, Start it | `day = Start it` |
-| Sessions: resume after a take-back | lane sessions | lane sessions |
-| Sessions: host a session that is not live; a waiting suggestion with Copy and Drop | lane sessions | lane sessions |
-| Sessions: send to several, pop-up on the person's screen, don't wake it | lane messages | lane messages |
-| Sessions: processes a restart left | lane sessions | lane sessions |
-| Sessions: a day or week summary (digest) | The day: This week; the drawing: lane cover (`GET /api/sum` is served) | `week = From what this computer keeps.` |
+| Sessions: resume after a take-back | A session you host: Let it use its tools again | e2e:page_sessions screens |
+| Sessions: host a session that is not live; a waiting suggestion with Copy and Drop | A session of yours that is not live: Host it; a guest's suggestion: Copy for Claude Code, Drop | e2e:page_sessions screens |
+| Sessions: send to several, pop-up on the person's screen, don't wake it | Write to the sessions (the sessions in a project): who gets it, whether it wakes each, also on a screen | e2e:page_messages screens |
+| Sessions: processes a restart left | The day: a session a restart left that still runs, End it | e2e:page_sessions leftover |
+| Sessions: a day or week summary (digest) | What it came to: the loom of a day or a week, reached from the project day's Before today | `day > Last week = What changed most` |
 | Doctor: each check with ok, problem, unknown and what to do | This computer: Health, See every check | `health > See every check = Every check` |
 | Doctor: dial a person now; test a relay; save the report | Health: Try to reach; Network: Test it; Save the report | `health > See every check = Save the report` |
 | The page cannot open (Huddle will not start) | No screen: installing (the app entry says so, not the page) | - |
-| Huddle on this computer has stopped, with a way back that is not a terminal | Every place: the stopped page starts Huddle again | story:team |
+| Huddle on this computer has stopped, with a way back that is not a terminal | Every place: a bar over the page says when it stopped and how it comes back on this computer: by itself where it runs in the background, from Huddle in the applications (or the Start menu) where the app entry is there; only where neither is, by typing huddle in a terminal. The page looks for it every few seconds (Try now) and comes back with it | story:team; e2e:page_back stop |
 | The window cannot be shown here: say why and what to do | Every place: a line at the top, and each action that needs the window marked | story:team |
 | About: version, the fonts' licence | Network, storage: Huddle 0.1.0, Read the licence | `more = Read the licence` |

@@ -31,6 +31,7 @@
 use super::super::log;
 use super::actions::{page_text, parse};
 use super::*;
+use crate::locks::Mutex;
 use crate::{
     grant::{self, Right, SessionRef},
     history as h,
@@ -38,7 +39,7 @@ use crate::{
     proto::{ActivityFilter, WatchCursor},
     util,
 };
-use std::{collections::BTreeMap, sync::Mutex};
+use std::collections::BTreeMap;
 
 /// The store key `live.rs` keeps the processes live sessions started under (`RUNNING_KEY` there).
 const RUNNING_KEY: &str = "live_running";
@@ -462,9 +463,9 @@ impl Daemon {
         let rows: Vec<&crate::proto::JoinRow> = page
             .rows
             .iter()
-            .filter(|r| {
-                hosted_ids.contains(&r.session) || joined.as_ref().is_some_and(|j| j["session"] == json!(r.session))
-            })
+            // Also after hosting ended: who wrote which turn, and what became of their words, stays readable on the
+            // page of the person who hosted it (a reload must not make a guest's turn the host's).
+            .filter(|r| !live.contains(&r.session))
             .collect();
         let (open, left, free_at) = self.window_room();
         let w = super::super::confirm::window_check();
@@ -477,6 +478,8 @@ impl Daemon {
             "halts": self.halts_shown(&halts, &halt_at),
             "leftovers": self.leftovers(),
             "pages_open": pages_open,
+            // when this Huddle started: a left-over process and a kept halt are drawn after it
+            "up_since": proc_started_ms(std::process::id()),
             "windows": {
                 "ok": w.not_ready.is_none(),
                 "why": w.not_ready.as_deref().map(super::words::page_words),
@@ -617,6 +620,7 @@ impl Daemon {
                         from: p.signed.body.guest.clone(),
                         text: p.text.clone(),
                         at: p.arrived,
+                        by: None,
                     })
                 })
                 .collect();
@@ -626,6 +630,11 @@ impl Daemon {
         {
             let g = self.inner.lock().unwrap();
             for (key, why) in &halts {
+                // A halt waits for its host only while its agent runs: once no process of it is left, nothing of the
+                // guest's goes on, and nothing waits (the session's page still says how it stands).
+                if !g.live.contains_key(key) {
+                    continue;
+                }
                 let Some(session) = g.store.activity_session_of(key).ok().flatten() else { continue };
                 out.push(h::Waiting {
                     kind: "halt".into(),
@@ -634,6 +643,7 @@ impl Daemon {
                     from: self.person.clone(),
                     text: why.clone(),
                     at: halt_at.get(key).copied().unwrap_or(0),
+                    by: None,
                 });
             }
         }
@@ -646,6 +656,7 @@ impl Daemon {
                 from: crate::agent::display_name(crate::agent::CLAUDE_CODE).to_string(),
                 text: format!("Claude Code (process {pid}) still runs"),
                 at: l["started_at"].as_i64().unwrap_or(0),
+                by: None,
             });
         }
         out
@@ -746,7 +757,7 @@ impl Daemon {
             }
         }
         self.window_free()?;
-        self.pass(&person, Some(session), minutes.clamp(1, 24 * 60), false, None)
+        self.pass(&person, Some(session), minutes.clamp(1, 24 * 60), false, None, true)
     }
 
     /// Taking the wheel back from the guest who drives `session`, at once.
@@ -861,7 +872,7 @@ impl Daemon {
                 Some(json!({
                     "session": id,
                     "label": s["label"],
-                    "folder": s["folder"],
+                    "folder": s["folder"].as_str().map(crate::util::tilde),
                     "agent": crate::agent::CLAUDE_CODE,
                     "pid": pid,
                     "started_at": proc_started_ms(pid),
@@ -895,8 +906,8 @@ impl Daemon {
             return Err(no(
                 "unchecked",
                 format!(
-                    "Huddle cannot check here that process {pid} is still the Claude Code it started for {label}, so \
-                     it does not end it. Type /exit in it, or end it as you end any program."
+                    "Huddle cannot check here that it is still the Claude Code it started for {label}, so it does not \
+                     end it. If it still runs, quit it as you quit any program on this computer, or leave it running."
                 ),
             ));
         }
@@ -909,13 +920,24 @@ impl Daemon {
                 if started_still(s).is_none() {
                     self.forget_started(session);
                     log(&format!("ended the Claude Code (pid {pid}) left from the live session {label}"));
-                    return Ok(format!("Claude Code (process {pid}), left from {label}, has ended."));
+                    return Ok(format!("Claude Code, left from {label}, has ended."));
                 }
             }
-            bail!("Claude Code (process {pid}) was asked to end and still runs. It may be finishing a step: try again.")
+            bail!(
+                "Claude Code, left from {label}, was asked to end and still runs. It may be finishing a step: try again."
+            )
         }
         #[cfg(not(unix))]
-        bail!("Huddle cannot end it here: type /exit in it.")
+        {
+            let _ = pid;
+            Err(no(
+                "unchecked",
+                format!(
+                    "Huddle cannot end a program on this computer. If the Claude Code left from {label} still runs, \
+                     quit it as you quit any program, or leave it running."
+                ),
+            ))
+        }
     }
 
     fn forget_started(&self, session: &str) {

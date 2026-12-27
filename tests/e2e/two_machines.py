@@ -8,6 +8,7 @@ test messages into that real session (they say "ignore this").
 """
 import base64, json, os, re, subprocess, sys, tempfile, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import person as window_person
 from proofs import TRUST
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -28,6 +29,7 @@ FAKE_BIN = os.path.join(D, "bin")
 UNEXPECTED = os.path.join(D, "unexpected.log")
 results = []
 out_codes = ""
+WINDOW = window_person.window(D)  # the stand-in for Huddle's window: taking someone out is confirmed there
 
 
 def check(name, ok, detail=""):
@@ -38,7 +40,7 @@ def check(name, ok, detail=""):
 def env(who, strip_claude=True):
     e = dict(os.environ, HUDDLE_HOME=H[who], HUDDLE_MACHINE=MACHINE[who], HUDDLE_NO_MDNS="1", HUDDLE_NO_SERVICE="1", HUDDLE_CODEX_BIN=FAKE_CODEX)
     e.update({"HOME": os.path.join(D, "home"), "PATH": FAKE_BIN + os.pathsep + os.environ["PATH"], "HUDDLE_NO_UPDATE": "1",
-              "HUDDLE_NO_TRAY": "1", "HUDDLE_TRUST_KEYS": TRUST})
+              "HUDDLE_NO_TRAY": "1", "HUDDLE_TRUST_KEYS": TRUST, "HUDDLE_CONFIRM_BIN": WINDOW})
     e.update({"HUDDLE_OSASCRIPT_BIN": FAKE_NOTIFY, "HUDDLE_NOTIFY-SEND_BIN": FAKE_NOTIFY, "DBUS_SESSION_BUS_ADDRESS": "test",
               "NOTIFY_LOG": os.path.join(D, f"notify-{who}.log")})
     if strip_claude:
@@ -53,6 +55,10 @@ def env(who, strip_claude=True):
 def cli(who, *args):
     r = subprocess.run([BIN, *args], env=env(who), capture_output=True, text=True, timeout=90)
     return (r.stdout + r.stderr).strip()
+
+
+def take_out(who, whom):
+    return window_person.confirming([BIN, "remove", whom], env(who), 90)
 
 
 def run(e, *args, cwd=None):
@@ -126,6 +132,14 @@ def shown(who):
     time.sleep(0.5)
     p = os.path.join(D, f"notify-{who}.log")
     return open(p).read() if os.path.exists(p) else ""
+
+
+def until_shown(who, words, secs=20):
+    """The person's pop-ups, once `words` are among them (what comes together is gathered for a moment)."""
+    end = time.time() + secs
+    while words not in shown(who) and time.time() < end:
+        time.sleep(0.5)
+    return shown(who)
 
 
 def link_relays(link):
@@ -342,13 +356,15 @@ for _ in range(30):
     if re.search(r"eve\s+tab\s+(direct|relay)", cli("alex", "team")):
         break
     time.sleep(1)
-out = cli("alex", "remove", "eve")
+out = window_person.confirming([BIN, "remove", "eve"], env("alex"), 90, answer=lambda code: "cancel")
+check("cancelled in Huddle's window, eve stays", "Cancel was pressed" in out and bool(re.search(r"eve\s+tab", cli("alex", "team"))), out)
+out = take_out("alex", "eve")
 check("remove eve while her machine is online", "Removed eve on tab" in out, out)
 for _ in range(30):
-    if "not in a team" in run(eve, "team")[1]:
+    if "no longer in vibes: alex took it out" in run(eve, "team")[1]:
         break
     time.sleep(1)
-check("eve's machine hears it was removed", "not in a team" in run(eve, "team")[1])
+check("eve's machine hears it was removed, and by whom", "no longer in vibes: alex took it out" in run(eve, "team")[1])
 new_link = re.search(r"huddle join (hd1-\S+)", cli("alex", "link")).group(1)
 new_secret = link_secret(new_link)
 check("the link changed", new_secret != link_secret(eve_link))
@@ -414,7 +430,7 @@ r = subprocess.run([BIN, "send", "alice/work-codex", "from alex's terminal in th
                    capture_output=True, text=True, timeout=90)
 check("the person's own terminal there still sends", "→ alice/work-codex" in r.stdout, r.stdout + r.stderr)
 out = codex.tool("check_inbox", {}, meta)
-check("…as alex/terminal, from alex's laptop", 'from="alex/terminal@laptop"' in out and "in the folder that is off" in out, out)
+check("…as from alex, by name (no internal address, no agent)", 'from="alex"' in out and 'agent="cli"' not in out and "in the folder that is off" in out, out)
 with open(os.path.join(PRIVATE, "notes.txt"), "w") as f:
     f.write("private\n")
 agent_shell = dict(person, CLAUDECODE="1", CLAUDE_CODE_SESSION_ID="44444444-dddd", CLAUDE_PROJECT_DIR=PRIVATE)
@@ -458,35 +474,36 @@ after = {who: counts(who) for who in H}
 check("each machine counts the messages it sent and received today",
       all(after[who] == (before[who][0] + 1, before[who][1] + 1) for who in H), (before, after))
 out = codex.tool("check_inbox", {}, meta)
-check("remote message arrives in codex inbox, from alex's terminal on his laptop", 'from="alex/terminal@laptop"' in out and "hello from alex's terminal" in out, out)
+check("remote message arrives in codex inbox, from alex by name", 'from="alex"' in out and "hello from alex's terminal" in out, out)
 out = codex.tool("check_inbox", {}, meta)
 check("…and is gone once read", out.startswith("No messages."), out)
 out = cli("alice", "send", "alex", "dinner at 8?")
-check("a person is not an address: the error lists their agent sessions",
-      "messages go to agent sessions; alex's are:" in out and f"alex/{claude_name}" in out, out)
+check("a person is an address: what is written to them goes to their Huddle page",
+      "→ alex: on alex's Huddle page" in out, out)
 out = codex.tool("send_message", {"to": f"alex/{claude_name}", "message": "can you approve the deploy? (e2e test, ignore)", "notify": True}, meta)
-check("notify: the message also pops up on the person's screen", "popped up for alex (laptop)" in out, out)
-log = shown("alex")
-check("…naming who asks, which session, and the ask", f"alice/work-codex → {claude_name}" in log and "approve the deploy" in log, log)
+check("notify: the message also pops up on the person's screen", "shown to alex (laptop)" in out, out)
 out = cli("alice", "send", f"alex/{claude_name}", "--notify", "and from the terminal (e2e test, ignore)")
-check("one pop-up per person a minute", "not popped up: laptop had one from alice" in out and "from the terminal" not in shown("alex"), out)
+log = [x for x in (until_shown("alex", "from the terminal")).splitlines() if x.strip()]
+check("…naming who asks and what, two that come together in one pop-up",
+      len(log) == 1 and "agent wrote to you: can you approve the deploy?" in log[0] and re.search(r"alice wrote to you(, two times)?: and from the terminal", log[0]) is not None, log)
 out = codex.tool("send_message", {"to": "alex", "message": "x", "notify": True}, meta)
-check("a teammate's pop-up goes with a message to one of their sessions", "messages go to agent sessions" in out, out)
+check("a teammate's pop-up goes with what is written to them", "→ alex: on alex's Huddle page" in out, out)
 out = codex.tool("send_message", {"to": "alice", "message": "need your ok (e2e test, ignore)", "notify": True}, meta)
-check("an agent can tap its own user on the shoulder", "popped up for alice (desktop)" in out and "need your ok" in shown("alice"), out)
+check("an agent can tap its own user on the shoulder", "shown to alice (desktop)" in out and "need your ok" in until_shown("alice", "need your ok"), (out, shown("alice")))
 out = codex.tool("send_message", {"to": "alex/*", "message": "x", "notify": True}, meta)
 check("notify doesn't go to groups", "not a group" in out, out)
 # No waiting for presence: the terminal that just messaged alice can be answered at once.
 out = codex.tool("send_message", {"to": "alex/terminal", "message": "codex here: replying to your terminal"}, meta)
-check("an agent can reply at once to a terminal that just messaged it", "→ alex/terminal@laptop: queued" in out or "→ alex/terminal@laptop: delivered" in out, out)
+check("an agent can reply at once to a terminal that just messaged it",
+      "→ alex: on alex's Huddle page" in out, out)
 time.sleep(1)
 out = cli("alex", "listen", "--as", "terminal", "--wait", "5")
-check("…and `huddle listen --as terminal` shows the reply", "replying to your terminal" in out and 'from="alice/work-codex"' in out, out)
+check("…and `huddle listen --as terminal` shows the reply", "replying to your terminal" in out and 'from="alice/work-codex' in out, out)
 # An ask of a teammate's terminal, answered there with no reply_to: the ask's receipt names the terminal as the answer
 # comes from, which is how the Reason CLI tells the answer.
 out = codex.tool("send_message", {"to": "alex/terminal", "message": "codex here: ok to ship? (e2e test, ignore)"}, meta)
 asked = re.search(r"→ (\S+): ", out)
-check("a teammate's terminal is named in the receipt with its machine", asked is not None and asked.group(1) == "alex/terminal@laptop", out)
+check("a teammate's terminal is named in the receipt as the person", asked is not None and asked.group(1) == "alex", out)
 cli("alex", "listen", "--as", "terminal", "--wait", "5")
 cli("alex", "send", "alice/work-codex", "--from", "alex/terminal", "yes, ship it")
 time.sleep(1)
@@ -558,7 +575,7 @@ check("…with the same text, readable and not executable",
 with open(os.path.join(D, "work", "reply.md"), "w") as f:
     f.write("relative paths are from the agent's folder\n")
 out = codex.tool("send_message", {"to": "alex/terminal", "message": "a file back (e2e test)", "files": ["reply.md"]}, meta)
-check("an agent sends a file by a path relative to its folder", "→ alex/terminal" in out and "refused" not in out, out)
+check("an agent sends a file by a path relative to its folder", "→ alex: on alex's Huddle page" in out and "refused" not in out, out)
 out = cli("alex", "listen", "--as", "terminal", "--wait", "5")
 paths = saved(out, "alex")
 check("…and it lands on the other machine", len(paths) == 1 and open(paths[0]).read().startswith("relative paths"), out)
@@ -643,7 +660,7 @@ time.sleep(5)
 before = inbox("alice")
 totals = {who: counts(who) for who in H}
 out = cli("alex", "send", "alice/work-codex", "--file", notes, "refused message")
-check("a refused message's files are never saved", "doesn't accept messages from alex" in out and inbox("alice") == before, out)
+check("a refused message's files are never saved", "alice refuses what alex writes to alice's agents" in out and inbox("alice") == before, out)
 check("…and it counts as neither sent nor received", {who: counts(who) for who in H} == totals, totals)
 open(cfg, "w").write(text)
 cli("alice", "stop")
@@ -670,7 +687,7 @@ codex.close()
 
 # --- removal while away ---
 cli("alice", "stop")
-out = cli("alex", "remove", "alice")
+out = take_out("alex", "alice")
 check("remove alice (while her machine is off)", "Removed alice on desktop" in out, out)
 check("removing someone replaces the team link", "team link changed" in out, out)
 out = cli("alex", "link")
@@ -679,7 +696,7 @@ check("…and is still a team link", "huddle join hd1-" in out, out)
 cli("alice", "team")  # alice's machine comes back and dials alex
 time.sleep(10)
 out = cli("alice", "team")
-check("alice's machine learns it was removed when it reconnects", "not in a team" in out, out)
+check("alice's machine learns it was removed when it reconnects", "no longer in vibes: alex took it out" in out, out)
 
 out = cli("alex", "folder", PRIVATE, "on")
 check("folder <path> on puts it back", "Huddle is on in" in out and "private" not in open(os.path.join(H["alex"], "config.toml")).read(), out)

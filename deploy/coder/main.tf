@@ -9,7 +9,7 @@
 #
 # It starts Huddle at each workspace start with `huddle up` (which adds Huddle's hooks to the agents found), and gives the person a "Huddle" app that opens the page. It never starts
 # or joins a team, and puts the team link nowhere: Coder hands parameters, secrets and variables to every shell in the
-# workspace, agents' included. The person joins once, by hand: `huddle join <link> --as <name>`.
+# workspace, agents' included. The person joins once, by hand: on the Huddle app's page, or `huddle join <link> --as <name>`.
 #
 # Huddle's state is kept in ~/.huddle: the template must keep the home folder (most of Coder's examples do). If it
 # keeps another folder instead, set state_dir to it.

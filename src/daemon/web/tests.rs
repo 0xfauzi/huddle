@@ -89,7 +89,8 @@ fn a_launch_is_claimed_only_from_the_file() {
         Err(StatusCode::FORBIDDEN)
     );
     assert_eq!(ask(Method::POST, "/claim", &[HOST, ("origin", "null"), JSON]), Err(StatusCode::FORBIDDEN));
-    assert_eq!(ask(Method::GET, "/claim", &[HOST]), Err(StatusCode::METHOD_NOT_ALLOWED));
+    // A reload of the page, or its address in another tab: the again page, which holds no secret.
+    assert_eq!(ask(Method::GET, "/claim", &[HOST]), Ok(Route::Again));
     assert_eq!(ask(Method::POST, "/claim", &[("host", "localhost:41234"), form]), Err(StatusCode::FORBIDDEN));
 }
 
@@ -314,6 +315,27 @@ fn the_page_never_reads_text_as_html() {
     // The SVG namespace is a name, not an address anything is fetched from.
     let mut files: Vec<(&str, String)> =
         PAGE_SCRIPTS.iter().map(|(n, js)| (*n, js.replace("'http://www.w3.org/2000/svg'", "SVG"))).collect();
+    // Words a person reads about a relay's address (start.js: "write http:// before its address"), not an address
+    // the page loads: each is named, so that any other stands out.
+    for (_, t) in files.iter_mut() {
+        for shown in ["write http:// before its address", "reach it with http:// over", "or http://10.0.0.5:3340 on"] {
+            *t = t.replace(shown, "(words)");
+        }
+    }
+    // One record in the tab's own store, and only in api.js: the code a page comes back with after a reload, valid
+    // for as long as the page's token (web.rs, again_page). Each use of it is named, so that any other stands out.
+    for (n, t) in files.iter_mut() {
+        if *n == "api.js" {
+            for kept in [
+                "sessionStorage.getItem('huddle.again')",
+                "sessionStorage.removeItem('huddle.again')",
+                "sessionStorage.setItem('huddle.again',",
+            ] {
+                assert!(t.contains(kept), "api.js no longer has {kept}: drop it from this test");
+                *t = t.replace(kept, "(the tab's record)");
+            }
+        }
+    }
     files.push(("page.html", PAGE_HTML.into()));
     files.push(("page.css", PAGE_CSS.into()));
     for (name, text) in &files {
@@ -370,6 +392,12 @@ fn the_page_never_reads_text_as_html() {
             "poster",
             "formAction",
             "@import",
+            // an address set on an element by name, a worker that fetches for the page, an input that loads an image
+            "setAttribute('src'",
+            "setAttribute(\"src\"",
+            "setAttributeNS",
+            "serviceWorker",
+            "type:'image'",
         ] {
             // passkey.js opens the team relay's confirm page, whose address only the daemon gives (`/api/passkey/...`
             // answers with it): a blank window first, then that address. Nothing else opens a window or goes anywhere.
@@ -430,9 +458,12 @@ fn the_page_never_reads_text_as_html() {
     // The one anchor allowed: a file the page saves (a report, a copy of the record) is handed to the browser as a
     // download of a blob made here, and the anchor is gone at once. It never points anywhere else.
     const SAVE: &str = "const u=URL.createObjectURL(new Blob([text],{type}));const a=h('a',{href:u,download:name});document.body.append(a);a.click();a.remove();";
+    // The one href set: the tab's icon, one of the daemon's own icon files (icon-N or icon-N-rrggbb.svg, see
+    // web/foryou.rs), its name changed in place.
+    const ICON: &str = "const was=l.getAttribute('href'),u=was.replace(/icon-\\d(-[0-9a-f]{6})?\\.svg$/,`icon-${i}${c?'-'+c:''}.svg`);if(u!==was)l.setAttribute('href',u);";
     for (name, js) in PAGE_SCRIPTS {
         // Links are never made: no anchor element, no href.
-        let js = js.replace(SAVE, "");
+        let js = js.replace(SAVE, "").replace(ICON, "");
         assert!(!js.contains("h('a'") && !js.contains("href"), "{name} makes a link");
         // The token goes in a header and nowhere else: not in an address, not in storage.
         assert!(!js.contains("token="), "{name} puts the token in an address");
@@ -449,10 +480,9 @@ fn the_page_never_reads_text_as_html() {
             rest = rest[i + 2..].split_once("*/").map_or("", |(_, after)| after);
         }
         code.push_str(rest);
-        assert!(
-            !code.contains("X-Huddle-Token") && !code.contains("/api/") && !code.contains("/events"),
-            "{name} calls the daemon itself"
-        );
+        // The token's header is never named, not even in a comment, so nothing taken for one can hide it.
+        assert!(!js.contains("X-Huddle-Token"), "{name} names the token's header");
+        assert!(!code.contains("/api/") && !code.contains("/events"), "{name} calls the daemon itself");
     }
 }
 
@@ -619,7 +649,7 @@ async fn a_page_reconnects_once_to_the_next_daemon_with_its_code() {
     assert!(!held.contains(&code) && !held.contains(&token), "{held}");
     assert!(held.contains(blake3::hash(code.as_bytes()).to_hex().as_str()));
     drop(old);
-    new.web_take_over().await;
+    new.web_take_over(false).await;
     assert!(!over.exists(), "the file goes once read");
     let post = [("Origin", format!("http://127.0.0.1:{port}")), ("Content-Type", "application/json".into())];
     let post: Vec<(&str, &str)> = post.iter().map(|(k, v)| (*k, v.as_str())).collect();
@@ -652,6 +682,46 @@ async fn a_page_reconnects_once_to_the_next_daemon_with_its_code() {
 }
 
 #[tokio::test]
+async fn a_launch_not_yet_opened_opens_on_the_next_daemon() {
+    // A restart soon after `huddle page` (a removal learnt, say): the browser opens the launch file only then.
+    let dir = std::env::temp_dir().join(format!("huddle-web-test-{}", random_hex()));
+    let old = Arc::new(super::super::test_daemon(crate::config::Config::default()));
+    *old.web.lock().unwrap() = Web::at(dir.clone());
+    let opened = old.page_open(None).await.unwrap();
+    let file = std::fs::read_to_string(&opened.file).unwrap();
+    let code = file.split("name=\"code\" value=\"").nth(1).unwrap().split('"').next().unwrap().to_string();
+    assert!(old.web_hand_over(), "an unclaimed launch is handed over");
+    old.web_stop();
+    drop(old);
+    let new = Arc::new(super::super::test_daemon(crate::config::Config::default()));
+    *new.web.lock().unwrap() = Web::at(dir.clone());
+    new.web_take_over(false).await;
+    let form = [("Content-Type", "application/x-www-form-urlencoded"), ("Origin", "null")];
+    let (status, page) = http(opened.port, "POST", "/claim", &form, &format!("code={code}")).await;
+    assert_eq!(status, 200, "{page}");
+    assert!(page.contains("\"token\":\""), "{page}");
+    // Once only, as on the daemon that wrote it.
+    let (status, _) = http(opened.port, "POST", "/claim", &form, &format!("code={code}")).await;
+    assert_ne!(status, 200);
+    new.web_stop();
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[tokio::test]
+async fn a_stopping_daemon_hands_over_no_launch() {
+    let dir = std::env::temp_dir().join(format!("huddle-web-test-{}", random_hex()));
+    let old = Arc::new(super::super::test_daemon(crate::config::Config::default()));
+    *old.web.lock().unwrap() = Web::at(dir.clone());
+    let _opened = old.page_open(None).await.unwrap();
+    old.web_hand_over_stopping();
+    let held = std::fs::read_to_string(dir.join(HAND_OVER_FILE)).unwrap_or_default();
+    let v: Value = serde_json::from_str(&held).unwrap_or(Value::Null);
+    assert!(v["launches"].as_array().is_none_or(|l| l.is_empty()), "{held}");
+    old.web_stop();
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[tokio::test]
 async fn an_old_hand_over_brings_no_page_back() {
     let (old, new, dir, port, _token, code, _answer) = handed_over().await;
     drop(old);
@@ -659,7 +729,7 @@ async fn an_old_hand_over_brings_no_page_back() {
     let mut v: Value = serde_json::from_slice(&std::fs::read(&over).unwrap()).unwrap();
     v["at"] = json!(now_ms() - LAUNCH_MS - 1);
     std::fs::write(&over, serde_json::to_vec(&v).unwrap()).unwrap();
-    new.web_take_over().await;
+    new.web_take_over(false).await;
     assert!(!over.exists(), "an old file goes too");
     assert!(new.web.lock().unwrap().server.is_none() && new.web.lock().unwrap().resumes.is_empty());
     let post = [("Origin", format!("http://127.0.0.1:{port}")), ("Content-Type", "application/json".into())];
@@ -733,7 +803,10 @@ async fn before_a_team_the_page_reads_what_a_link_holds_and_nothing_more() {
     }
     .encode();
     let got = read(&format!("huddle join {link}")).await;
-    assert_eq!(got, json!({ "kind": "link", "team": "acme", "computers": 1, "own_relay": false, "here": null }));
+    assert_eq!(
+        got,
+        json!({ "kind": "link", "team": "acme", "computers": 1, "own_relay": false, "vpn": false, "here": null })
+    );
     // Unknown fields, and things that are not routes, are refused.
     let r = d.web_team(TOKEN, "read", br#"{"link":"x","as":"y"}"#).await;
     assert_eq!(r.status(), StatusCode::BAD_REQUEST);
@@ -751,9 +824,9 @@ async fn body_of(r: Response) -> Value {
 }
 
 /// The person at the screen: records each window's text and types what `typed` holds.
-fn at_screen(d: &Daemon) -> (Arc<std::sync::Mutex<String>>, Arc<std::sync::Mutex<Vec<String>>>) {
-    let typed = Arc::new(std::sync::Mutex::new(String::new()));
-    let seen = Arc::new(std::sync::Mutex::new(Vec::new()));
+fn at_screen(d: &Daemon) -> (Arc<crate::locks::Mutex<String>>, Arc<crate::locks::Mutex<Vec<String>>>) {
+    let typed = Arc::new(crate::locks::Mutex::new(String::new()));
+    let seen = Arc::new(crate::locks::Mutex::new(Vec::new()));
     let (t, s) = (typed.clone(), seen.clone());
     *d.fake_dialog.lock().unwrap() = Some(Arc::new(move |c: &crate::daemon::confirm::ConfirmText| {
         s.lock().unwrap().push(format!("{}\n{}", c.action, c.body));
@@ -844,6 +917,7 @@ async fn people_say_who_let_whom_in_and_whose_words_were_compared() {
     let v = w.a.page_people().unwrap();
     let carol = v["people"].as_array().unwrap().iter().find(|x| x["person"] == json!("carol")).unwrap().clone();
     assert_eq!(carol["removed"], json!(true), "{carol}");
+    assert_eq!(carol["computers"][0]["left"], json!(false), "taken out, not left: {carol}");
 }
 
 #[tokio::test]
@@ -978,8 +1052,8 @@ async fn a_large_body_is_taken_only_by_the_record_check() {
 #[tokio::test]
 async fn a_computer_that_joins_while_the_window_is_open_is_not_let_in_unnamed() {
     let w = crate::daemon::approvals::tests::world();
-    let seen = Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
-    let typed = Arc::new(std::sync::Mutex::new(String::new()));
+    let seen = Arc::new(crate::locks::Mutex::new(Vec::<String>::new()));
+    let typed = Arc::new(crate::locks::Mutex::new(String::new()));
     let (a, s, t) = (w.a.clone(), seen.clone(), typed.clone());
     *w.a.fake_dialog.lock().unwrap() = Some(Arc::new(move |c: &crate::daemon::confirm::ConfirmText| {
         s.lock().unwrap().push(c.body.clone());
@@ -1010,7 +1084,7 @@ async fn a_computer_that_joins_while_the_window_is_open_is_not_let_in_unnamed() 
 async fn rules_added_while_the_window_is_open_are_not_taken_away_unsaid() {
     let w = crate::daemon::approvals::tests::world();
     w.a.gate_set("api", &["writes".into()], &[], None).unwrap();
-    let typed = Arc::new(std::sync::Mutex::new(String::new()));
+    let typed = Arc::new(crate::locks::Mutex::new(String::new()));
     let (a, t) = (w.a.clone(), typed.clone());
     *w.a.fake_dialog.lock().unwrap() = Some(Arc::new(move |_c: &crate::daemon::confirm::ConfirmText| {
         // While the person reads the window, a terminal adds a rule.
@@ -1047,7 +1121,7 @@ async fn a_second_restart_keeps_each_pages_code() {
 async fn the_answer_comes_back_for_the_id_before_the_code_is_sent() {
     let (old, new, dir, port, _token, code, answer) = handed_over().await;
     drop(old);
-    new.web_take_over().await;
+    new.web_take_over(false).await;
     let post = [("Origin", format!("http://127.0.0.1:{port}")), ("Content-Type", "application/json".into())];
     let post: Vec<(&str, &str)> = post.iter().map(|(k, v)| (*k, v.as_str())).collect();
     let id = code_id(&code);
@@ -1087,7 +1161,7 @@ async fn a_restart_now_is_not_mixed_with_a_change_that_waits_for_the_window() {
 #[tokio::test]
 async fn the_relay_window_has_no_runs_of_spaces() {
     let w = crate::daemon::approvals::tests::world();
-    let seen = Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+    let seen = Arc::new(crate::locks::Mutex::new(Vec::<String>::new()));
     let s = seen.clone();
     *w.a.fake_dialog.lock().unwrap() = Some(Arc::new(move |c: &crate::daemon::confirm::ConfirmText| {
         s.lock().unwrap().push(c.body.clone());
@@ -1213,6 +1287,10 @@ async fn team_days_hold_shared_work_only_and_the_stretches_together() {
     assert_eq!(s("A1")["project"], Value::Null, "alex's own, outside any project");
     assert_eq!(s("A1")["person"], json!("alex"));
     assert_eq!(s("BL")["together"], json!([[t0 + 10 * hour, t0 + 11 * hour]]), "{v}");
+    // Its stretches of work: quiet from +11 h to +12 h, an hour, so two; the marks widen the first to the leave.
+    assert_eq!(s("BL")["runs"], json!([[t0 + 9 * hour, t0 + 11 * hour], [t0 + 12 * hour, t0 + 12 * hour]]), "{v}");
+    // A session quiet through a night is two stretches, never one band through the quiet hours.
+    assert_eq!(s("B2")["runs"], json!([[t0 + 20 * hour, t0 + 20 * hour], [t0 + 30 * hour, t0 + 30 * hour]]), "{v}");
     assert_eq!(s("B1")["together"], json!([]));
     // The log starts at its oldest row, never before.
     assert_eq!(v["from"].as_i64(), Some(t0));
@@ -1399,6 +1477,7 @@ async fn folders_carry_the_starts_of_the_sessions_that_ran_in_them() {
     assert_eq!(ran[0]["folder"], json!("/work/api"));
     assert_eq!(ran[0]["repo"], json!("acme/api"));
     assert_eq!(ran[0]["sessions"], json!([now - 3000, now - 2000]));
+    assert_eq!(ran[0]["ends"], json!([now - 3000, now - 2000]), "each session's last event, beside its start");
     assert_eq!(ran[1]["folder"], json!("/work/notes"));
     assert_eq!(ran[1]["repo"], json!("acme/notes"), "the repository its events name");
     assert_eq!(ran[1]["sessions"], json!([now - 1000, now - 500]));

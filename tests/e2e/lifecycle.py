@@ -301,6 +301,10 @@ try:
     opened = B("open", "alice", file=f)
     check("the browser's page opens before a team", opened.get("ok") and B.wait("alice", "!!document.querySelector('#proj')"),
           opened)
+    # The restart's one-use code goes out on the page's event stream: the page must have one open by then. (A page
+    # still loading when Huddle restarts says honestly that it cannot come back: under load that took longer than
+    # the step from here to the start below.)
+    until(lambda: "/events 200" in (B("log", "alice").get("value") or {}).get("responses", []), 20)
 
     # ---- alice starts acme from the page ----
     old = pid("alice")
@@ -320,7 +324,8 @@ try:
                                                         "e.startTime>performance.getEntriesByType('resource').find("
                                                         "x=>x.name.endsWith('/resume')).startTime)", 20)
           and not B.js("alice", "document.body.innerText.includes('has stopped')"),
-          B.js("alice", "document.body.innerText.slice(0,400)"))
+          [B.js("alice", "document.body.innerText.slice(0,3000)"),
+           B.js("alice", "performance.getEntriesByType('resource').map(e=>e.name.replace(/^.*?\\/\\/[^/]+/,'')+' '+e.responseStatus+' '+Math.round(e.startTime)).slice(-14)")])
     s, t = A.get("/api/team")
     check("after the restart the page reads acme, as alice", t.get("team", {}) and t["team"]["name"] == "acme"
           and t.get("me") == "alice", t)
@@ -348,8 +353,9 @@ try:
     me_words = re.search(r"([a-z]+-[a-z]+-[a-z]+-[a-z]+)", done.get("message", ""))
     check("once confirmed, the page gets the words", done.get("state") == "confirmed" and me_words, done)
     wt = text_of(os.path.join(H["alice"], "confirm-text"))
+    # in plain words since b063700: each project alice is in, not each project of mbp's
     check("the window says what the words do", all(x in wt for x in (
-        "another computer of yours", "joins the team acme as alice", "counts as alice's computer in each project mbp",
+        "another computer of yours", "joins the team acme as alice", "counts as alice's computer in each project alice is in",
         "within 24 hours", "while mbp is online", "once")), wt)
 
     # ---- eli, before joining ----
@@ -357,7 +363,8 @@ try:
     s, rd = E.post("/api/team/read", {"link": "Join us! huddle join " + l2["link"]})
     check("reading a link says the team and how many computers it names, nothing secret",
           rd.get("kind") == "link" and rd.get("team") == "acme" and rd.get("computers") == 1
-          and rd.get("here") is None and set(rd) == {"kind", "team", "computers", "own_relay", "here"}, rd)
+          and rd.get("here") is None and rd.get("vpn") is False
+          and set(rd) == {"kind", "team", "computers", "own_relay", "vpn", "here"}, rd)
     s, rd = E.post("/api/team/read", {"link": "https://chat.example.invalid/m/123"})
     check("text that is no link is refused as such", rd.get("refusal") == {"kind": "bad"}, rd)
     s, rd = E.post("/api/team/read", {"link": w1["words"].replace("-", " ").upper()})

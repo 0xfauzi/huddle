@@ -32,7 +32,7 @@ and the reference differ, this text decides. A rule that cannot hold is changed 
 As in the reference: columns are turns, rows are files; the request hangs from the cut in the strand; the box to write in stands where the next turn will be; a long session folds older turns. Changed lines come from the history step (see below); where a turn has none, say so in words and do not draw zero.
 
 ## Rules that hold whatever the drawing does
-- Only the host answers the agent's permission requests. The command or change is shown whole. Hidden, control and direction-changing characters are marked where they are. If it scrolls, Allow stays off until the end was shown. Too large to show: deny only.
+- Only the host answers the agent's permission requests. The command or change is shown whole. Hidden, control and direction-changing characters are marked where they are. If it scrolls, Allow stays off until the end was shown ("Scroll to the end to allow"), and the box gives up whole lines so that Allow and Deny stay in the window. Too large to show: deny only.
 - Allow and Deny ignore presses for 700 ms after a request appears or changes (a choice), and the daemon refuses earlier answers. An answer carries the request's id and the hash of what was shown. No key answers a request, and focus never moves to it by itself. No "always allow".
 - Text being written is never lost: not on a change of driver, a lost link or a refusal. The button says what sending does. After a change of driver it does nothing for 700 ms.
 - Anything that gives more rights (going live, letting someone drive, granting, approving for a teammate) is confirmed in the window Huddle opens, never by the page alone. Anything that takes rights back works at once.
@@ -66,7 +66,7 @@ As in the reference: columns are turns, rows are files; the request hangs from t
 
 ## What Huddle must keep for this page (the history step)
 Only on this person's own computer, only for sessions they host or take part in, for 30 days (a choice; one setting changes the number, 0 keeps nothing, one command deletes it now), files readable by this user only:
-- turns: who, when, prompt, the agent's last reply, tools used with worked or failed, requests and who answered;
+- turns: who, when, prompt, the agent's last reply, tools used with worked or failed, requests and who answered, and for a guest's turn stopped when the wheel came back, why ("bob's computer stopped answering"), so that a later change of hands or a restart never puts another reason on it;
 - changed files and changed lines per turn, from git snapshots before and after the turn, with a separate index and object folder so that the person's repository is never changed. Measured earlier: 23 ms median in Huddle's own repository, 84 ms median with 50,000 files, 1.8 s the first time. Ignored files are not seen; what the person edits by hand during a turn is counted with the agent's changes: the page says "changed during this turn". Files the redaction rules hide stay hidden. No git repository: no lines, and the page says so.
 - messages to and from this person's own sessions, with their stage. Today the text is dropped after delivery or a day after reading: change README and DESIGN where they promise that.
 - Nothing kept here is ever sent to another computer because of this step. (Changed later, by the owner's decision: a guest who joins a live session gets its earlier turns kept here; see "Earlier turns of a guest" below.)
@@ -159,9 +159,14 @@ your line runs from the left toward each session's strand and stops where the me
   session that would get it, grouped as in the project and "Outside" it, each with what would happen there; pressing a
   row takes it out or puts it back, and the day dims the strands left out. After, the same rows say what did happen,
   and change in place as the other computers tell. Where nobody of a person runs, "Write to dana instead" writes to
-  their Huddle page (choice `page`). "N messages from teammates are held for you" on Team opens Held for you: each
-  held message whole, "Pass on all N" (one window that lists them) and "Refuse all N" (asked once on the page, no
-  window). A message for the person themselves waits on Team with Answer and Seen; an agent that answered reads
+  their Huddle page (choice `page`). "N messages from bob are held for you" on Team (the senders named, up to three)
+  opens Held for you: each held message whole, "Pass on all N" (one window that lists them, in words: who wrote it, to
+  which of your sessions) and "Refuse all N" (asked once on the page, no window; the keyboard starts on Keep). One
+  message written to several of your sessions at once is one row there and one entry in the window, "to api-claude and
+  api-claude-2". When every row would say the same words, the sentence over them says them once; a screen reader still
+  hears each row's own words. Taken out of the project while writing, the panel says so and keeps only the sessions
+  still in reach. Ctrl Enter (Cmd Enter) sends from the text too; the choices in the sentence move with the arrow
+  keys. A message for the person themselves waits on Team with Answer and Seen; an agent that answered reads
   "bob's Claude Code in cache-warmup answered you". A refusal this page did not make waits there as a trace, with who
   refused and how, until Seen. The page keeps nothing in the browser's storage, so on a page opened again the person's own
   earlier refusal reads "on another Huddle page", which is true: only they know that page was theirs.
@@ -197,6 +202,172 @@ your line runs from the left toward each session's strand and stops where the me
   mailbox (an answer to what they wrote on the page), waits on the page (`view.shown`) until they say they saw it or
   answer it, and shows on the computer's screen as the system's notification where there is one.
 
+## One person writes to another (phase 9)
+
+Two people in a team write to each other as people, not to each other's agents, whether or not anything of theirs runs,
+whether their page is open or not, and with their computer off (then it waits, and the writer sees that).
+
+- **Named mailboxes.** A mailbox someone opened with `huddle listen --as review` is a row of the project day once it was
+  opened, written to or written from that day (`view.boxes`, told to teammates as `Presence.boxes`): a thin strand with
+  no swelling, because no agent works in one, whose it is, its messages and Write. One not used that day is named under
+  the day. A shell session (`huddle status --session`) is a session: what it reports (busy, idle, end) goes into the
+  activity log like a hook's events, with the task as its line.
+- **What is typed stays with whom it is for.** The field beside the day keeps a draft for each session and mailbox, the
+  Write panel one for each person or group of sessions, and sending clears only the words that were sent.
+- **The person's mailbox.** Everyone has one, `<person>/terminal`, on each of their computers (Huddle registers it when
+  it starts). A bare name (`huddle send alice`, send_message to "alice", Write to alice) is that mailbox, never an agent
+  of alice's. Every active member of the team may write there, project or not: it shows on alice's Huddle page and
+  tells nothing of what she works on. An agent's message there is refused where that teammate's agents are refused
+  ("What bob's agents write to you is refused too"); what a person writes there is never held or refused by that rule:
+  holding is about what reaches one's agents, and a message to the person already waits for them, on their page. The
+  person panel says this in one sentence under "Messages from bob's agents", and This computer says it under the
+  setting for every teammate. An address with a computer (`alice/terminal@mbp`) still means alice: it goes to whichever
+  of her computers is there. The agent's reply hint names the person ("send_message to \"alice\""), never an address.
+- **Two computers, one person.** What is written to alice goes to one of her computers (one that is online, else the
+  one seen last; if all are away, the first one back takes it from the writer's computer), and that computer passes a
+  copy to her others (`Wire::Msg` with `via = "mirror@<from>@<to>"`, between one person's own computers only). Seen or
+  answered on one (on the page, or read at a terminal with `huddle listen --as terminal`), it is read on that
+  computer's terminal too, and the others hear it (`Wire::Fate` `seen` or `replied`) and it stops waiting there; the writer's
+  receipt moves to `seen` or `replied`. A computer that was away gets what it missed when it comes back. A page that
+  shows what waits, or the exchange, draws itself again when what waits or the exchange changed, so a second
+  computer's page goes stale for no more than a few seconds; Answer reads the exchange afresh first, and on a message
+  already answered says "You answered on mbp at 15:21." with that answer and "Answer again".
+- **What the writer sees.** Four stages, in words and drawn as Write draws them: before sending, "It goes to alice's
+  computers, mbp and air, and shows when alice opens Huddle."; sent, "On alice's computer since 15:18 (mbp)."; shown,
+  "Shown on alice's Huddle page at 15:19. Not seen yet." (her page drew it: `POST /api/write/shown`, then `Wire::Fate`
+  `shown` to the writer); seen, "alice saw it at 15:20."; answered, "alice answered at 15:21" (or "alice answered 3 times,
+  the newest at 15:40"). With her computers away: "Waits on yours: alice's computers are away since 15:10. It goes when
+  one is back." What an agent of one's own wrote to her and she refused: "Refused by alice at 15:26: alice refuses
+  messages from your agents. You can still write to alice." Written on another computer of one's own: "Written on mbp:
+  how far it went shows there."
+- **One exchange.** "You and alice" on alice's place on Team (the person panel, after what alice may do): what the two
+  wrote to each other, both sides in order, each on its writer's colour rule as Answer quotes a message, the last six
+  with "N earlier"; under each of yours, how far it went; under each of theirs you answered, "You answered at 16:09 on
+  mbp."; the newest of theirs with Answer (outlined) and Seen (a word, for that message only); "Write to alice" under
+  it. What your agents wrote to alice is in it too ("Your Claude Code in api-claude"), with her answers to them ("alice
+  to your Claude Code in api-claude"), which went to that agent and are not yours to answer. It reads
+  `GET /api/write/between`, kept 30 days (`mail_kept`). "Read what you and alice wrote" opens the person panel with the
+  keyboard on "You and alice" and the waiting message in view; while it is open, her wait leaves the top of Team.
+- **Where to write from.** The person always first, the agent second and smaller. Team: "Write to everyone" (their
+  Huddle pages) and a person's "Write to alice". A project's people line: "alice Write", then "Write to the
+  sessions". Write's To list: "alice's Huddle page" before any session. A teammate's session row and head: "Write to
+  alice, or to their Claude Code"; its messages panel writes to alice ("Write to alice", "Send to alice", with the
+  session as the place), "Or write to their Claude Code in api-claude" below. One's own session head: "Write to alice,
+  or to it" (up to three people of the project). One's own live session: each person who may join and is not in it,
+  "alice may join until 16:58 Write to alice", and a guest's "Write to carol" beside Let drive; both carry the session,
+  so the reader gets Join. Each opens Write already pointed at the person's Huddle page ("To alice's Huddle page.").
+- **Where it was written from.** Written from a session or a turn, the message carries that place (`place: {session,
+  turn}`), shown "It points to alice's api-claude. Leave it out" before sending. The reader gets "It points to your
+  api-claude. Open" (or "It points to bob's api-claude-2. Join", for a session its host lets them join), only where
+  they already see that session; otherwise "It points to a session you cannot see". Open goes to that turn.
+- **An agent writes to a person.** send_message to a person's name. The page says whose agent wrote it and from which
+  session ("bob's Claude Code in api-claude-2 wrote to you"); Answer is headed "Answer bob's Claude Code in
+  api-claude-2" and says "bob sees it on the session's page, not as a message to bob". The person's answer goes back to that agent on that
+  computer, project or not: the agent chose to write to them (the computer it goes to takes it only as an answer to
+  what that session wrote to that person).
+- **Opening the page.** With nothing else asked for (no notification pressed, no session to join), a page opened while
+  something a person wrote waits opens on Team, where it is answered.
+
+## Being told what is for you (phase 9)
+
+A person is told what is theirs, wherever they are looking and with the page closed; everything else stays quiet.
+Huddle on each computer keeps what is for its person (`src/daemon/foryou.rs`); the page hears it on its stream
+(`{k:'foryou'}`, `src/web/told.js`).
+
+**What is for a person, and its words.** The same words on the computer's own notification (title, then text) and for
+a screen reader; `bob` and `api-claude` stand for the teammate and the session.
+
+| What | Title | Text |
+| --- | --- | --- |
+| Someone wrote to them (their own mailbox, or "show it on their screen") | bob wrote to you; bob's api-claude wrote to you; bob answered you | the message, one line |
+| A session they may watch in full runs, and waits for them to join | bob lets you watch api-claude | It runs now on bob's computer. Join it from Huddle's page. |
+| The same, and they may drive it too | bob lets you join api-claude | It runs now on bob's computer. You drive when bob hands it to you. |
+| Someone asks to join their live session (writes to them about it, and may not watch it yet) | alice asks to join api-claude | Let them watch it from Huddle's page. |
+| They are asked to approve | bob asks you to approve | bob's session api-claude wants to run git push. Answer by 14:05. |
+| Their own agent asks for permission in a live session | api-claude asks you | Claude Code wants to use Bash in api-claude. Only you can answer. |
+| The wheel was given to them, and they still have it | bob lets you drive api-claude | You drive now: what you write goes to Claude Code (the session's agent, by name). |
+| The wheel was taken back (not when they gave it back) | You no longer drive api-claude | bob drives it again. What you write is a suggestion. |
+| A guest came into their live session | alice came into api-claude | alice watches it with you now. |
+| A guest suggests something there and waits | alice suggests something in api-claude | the suggestion, one line |
+| What they suggested was sent or set aside | bob sent your suggestion to Claude Code; bob set your suggestion aside; Your suggestion was not sent | In api-claude. (and why, when it was not sent) |
+| A message is held for them, the first time from someone | A message from bob is held for you | To api-claude: the message (or: 3 messages, the first to api-claude) |
+
+An agent's message is never said to be the person's: it is "bob's api-claude wrote to you". A question an agent asks
+in a live session has its own window, so it is not told again. Many at once are one notification: the same title said
+once with how many ("bob wrote to you, four times", then "The last: " and its words), else the titles, each with how
+many, up to three ("Three things for you", "bob wrote to you, 2 times. alice came into api-claude. And 1 more on
+Huddle's page."). Without its words (below): "Something is for you on Huddle's page" or "Three things are for you on
+Huddle's page", with no names.
+
+A session to join is one thing, whatever rights let the person in, and one key (`join:<session>`): a second right is
+no news, and the same session is never told again as new. Only a right to watch in full lets one in; a right to drive
+alone does not, so it alone is not told (it changes the words once the person may watch). When the person is in it,
+or was and left or lost it themselves, nothing waits on the screen: the page offers to join again and that is all.
+
+Asking to join: when someone writes to a person about their live session (from the session's own page, "Ask to
+join") and may not watch it yet, it is told as "alice asks to join api-claude", on Team, on the project's day and on
+the session's page, with Let them watch. Once they may watch, it is the message it always was ("alice wrote to you"),
+which waits until it is seen.
+
+The wheel: given and taken back within a few seconds is not told at all (it waits 3 seconds to see whether it stays);
+a "given" whose session the person no longer drives when it would be shown is dropped; of several turns of the wheel
+only the last is told, and only if it changes what was last told.
+
+While Huddle was off: what each computer told is kept on disk (`foryou-told` in Huddle's folder), so a restart does not
+tell it again. At start, what waits that was never told and came in the last 15 minutes is told as one notification,
+"While Huddle was off" ("bob wrote to you: Are you there?"). Older is on the page only.
+
+**Where.**
+- *The computer's own notification*, from Huddle, so it works with the page closed: notify-send on Linux, osascript on
+  macOS, a toast from PowerShell on Windows, with no sound of Huddle's own. Not while a Huddle page is in front and
+  draws that very thing: the page says each second where it is, whether it is in front and which waiting things it
+  draws in view (`POST /api/front`, `keys`); a page that just got something new has 3 seconds to say it drew it. What
+  shows on Team (a suggestion, a request, a held message) counts as drawn there too.
+  Never twice for one thing; what comes within about a second is one notification; what was answered meanwhile is
+  not shown; a notification goes away by itself after 10 minutes. *A press on it:* on Linux, where the desktop's
+  notification server takes actions, it opens Huddle's page at the place it was about, with the keyboard on the button
+  of what it was about. Where a page that acts for the person is open (it acts in a live session here, or joined a
+  teammate's), the press brings it up there instead: that page goes to the place and asks its browser to come to the
+  front, and only when it did not come within 2 seconds does a new page open beside it. A new page only watches a live
+  session until the person lets it act in Huddle's window, as every page Huddle opens: its launch file can be read by
+  any program of the person's, so no launch carries the right to act, and the page says so in one line beside "Let
+  this page act". Huddle waits for that
+  press with one `notify-send --wait` at a time: a new notification replaces the one before (`--replace-id`) and ends
+  its waiting; the waiting ends with Huddle too. On macOS the notification is the system's, from Script Editor's
+  name, and a press opens nothing of Huddle's; on Windows the toast is PowerShell's and a press opens nothing. Neither
+  was run on a real Mac or Windows computer.
+- *The page*: the tab's title says how many things wait, "(2) Huddle". Its icon is the person's own strand in their
+  colour, and one black bar across it while anything waits (the count is in the title, not in bars). What came is
+  drawn at once where it belongs: the screen in view reads Huddle again when it comes, not at its next look. A session
+  that waits for the person to join stands first in what waits at the top right of Team, "bob lets you watch
+  api-claude. It runs now and waits for you to join." with Join; the teammate's row says Join; on the day its strand
+  carries a black wait bar from the moment it began to wait. On the project's day the session's band carries the wait
+  bar and a filled Join; an open panel shows it at its top. Messages from one person are one wait, the newest with
+  "N earlier wait too" and "Seen, all of them", so a busy teammate cannot push a session to join out of sight.
+- *A screen reader* says it once, in the words above, through the page's one status line; where the screen in view
+  shows the thing, only its title (the words are there to read). At most one line in 5 seconds, what comes meanwhile
+  gathered into it ("bob wrote to you, three times."); the same words twice in a minute wait a minute. The wheel is
+  left to the session's own page when it is in view, which says "You drive now." itself. No sound.
+
+**Choosing, on This computer.** "What is for you shows on this computer's screen with who and what / without its words
+/ not at all." "Quiet for an hour or until tomorrow" (8:00 tomorrow), then "Quiet until 15:20. Show again now". When
+quiet ends, what came meanwhile and still waits is told once, together ("While it was quiet"). The tab's count is
+there whatever is chosen. `[notify] show`, `quiet_until`, `tell_quiet` in config.toml.
+
+**Writing to someone who is quiet.** By default the writer is not told that the person is quiet: the writer reads what
+is true of any message to a person, that it waits on their page. Being quiet says where a person is (away, busy, asleep),
+and a friend who writes in the evening should not learn that from Huddle unless the person wants them to. "Teammates
+who write to you while it is quiet are told until when" turns it on; as it shows teammates more, it is confirmed in
+Huddle's window. The writer then reads, under "Sent at" in the page's write panel and in the terminal's line, "alice
+is quiet until 08:00 tomorrow: it waits on their page."
+
+**Limits, all kinds together.** At most one notification every 5 seconds and at most 20 in 10 minutes (an evening of
+two at work stays under it). A teammate whose last two notifications came within a minute is busy: what more they
+write is gathered into one notification 3 minutes after the last ("bob wrote to you, 38 times"). What lets the person
+in or asks them something (a session to join, asking to join, a request to approve, the wheel) is never held for
+that. What waited 10 minutes is no longer shown on the screen (the page has it). On a computer with nothing to show
+notifications with, nothing fails: the page has all of it.
+
 ## Checks
 `tests/web/run.js` drives the page by real clicks against a stub daemon (`tests/web/stub.js`): a new person starts
 a team, a second person joins, both reach a live session, then every screen and state on a full sample team and on
@@ -213,6 +384,20 @@ suggestion, driving, an approval, rights taken back, and leaving. Its parts run 
 `cargo build && NODE_PATH=$(npm root -g) python3 tests/e2e/page_story.py` (name parts to run only those;
 `HUDDLE_STORY_SHOTS=folder` keeps the screenshots).
 
+Each of the other `tests/e2e/page_*.py` is one area of the page used the same way, against real daemons: back
+(`page_back.py`, `page_back_live.py`: restarts, crashes, a cut network, removal, reloads), cover (`page_cover.py`: what
+a day or a week came to, and the tour of `docs/page-coverage.md`), the project day (`page_day.py`), live sessions
+(`page_live.py`), the loose ends (`page_loose.py`), mailboxes and shell sessions (`page_mailboxes.py`), messages (`page_messages.py`, `page_p2p.py`), rights
+(`page_rights.py`, `page_rights_ui.py`), sessions (`page_sessions.py`), the start (`page_start.py`), Team
+(`page_team.py`), what the page says being true (`page_truth.py`), a VPN (`page_vpn.py`, as root, in network
+namespaces) and what waits (`page_waits.py`); `page_data.py` reads the drawings' data by HTTP. Each is cut into parts
+(its `PARTS`), named on the command line to run only those; a part opens its own browser, so run a few at a time.
+Parts that need the real Claude Code take `REAL_CLAUDE_MODEL` (and `HUDDLE_REAL_CLAUDE_OK=1` in `page_loose.py`).
+Worlds that happened on a day (`page_day.py`, `page_team.py`) run on a clock of their own (`tests/e2e/day_clock.c`)
+that can only be moved back; `page_team.py` puts a world whose day goes on later than the time of the run on the
+day before, and opens its pages with the browser's clock where the world's is.
+`page_r_team.py` and `page_touch.py` check nothing: they build worlds and keep them running to look at.
+
 The reference's checks:
 At 1440, 1280, 1100, 720 and 400 wide, light and dark, as host and as guest: every state of the reference, compared with it by picture; labels never overlap; a day with 41 messages and one with twelve sessions; a 300-line command; hidden characters; a 200-character word; markup in every text; text arriving while the pointer is over Allow; a driver change while typing; a session of 2,000 turns; no redraw while idle; the longest frame of each transition, measured.
 
@@ -225,13 +410,16 @@ checks every page route has. Where Huddle does not know something it says `null`
 in a repository no project of this person's (shared with its owner) lists appears, in a list or in a count.
 
 - `GET /api/team/days` (`src/daemon/web/days.rs`): `{now, from, keep_days, cut, sessions: [{id, person, machine,
-  agent, label, start, end, last_at, project, together, with?}]}`. Every session the activity log holds
+  agent, label, start, end, last_at, project, runs, together, with?}]}`. Every session the activity log holds
   (`activity.keep_days`, 14 by default); `from` is the later of now minus those days and the log's oldest row. A
   teammate's session is listed only if a project this computer and that session's computer are both in lists its
   repository now (the log is held to the projects as they stand, whatever it was given before); `project` is the first
   such project by name. This person's own sessions are listed with the first of their projects that lists the
   repository, or `null`. `end` is `null` only while it runs: no end event after its start, its computer online, and
-  an event in the last hour (a choice); else its last event. `together`: `[[from, to], ...]`, the stretches this
+  an event in the last hour (a choice); else its last event. `runs`: `[[from, to], ...]`, its stretches of work, events
+  no two of which are more than an hour apart, each widened to the live session's joins, handovers and host's leave
+  kept here (never a guest's leave, which a Huddle that was off writes late): a session that went live again the next
+  morning is two stretches, not one through the night, and the Team draws only those. `together`: `[[from, to], ...]`, the stretches this
   person and `person` were both in the session, from the join and leave marks history keeps of a live session this
   person joined as a guest (empty when there are none, and for this person's own sessions). `with`, on a live session
   this person hosted: `[{person, together}]` for each person who joined it. Sessions history kept that the log no
@@ -239,9 +427,10 @@ in a repository no project of this person's (shared with its owner) lists appear
 - `GET /api/view`: each session also has `overlaps: [{file, session, person, at}]`: for each file another person's
   session also changed (`also_changing`), that session's activity id, its person, and when the overlap was found (the
   later of the two changes); only where this person may see the other session. At most 50 a session.
-- `GET /api/folders`: also `ran: [{folder, repo, sessions: [start ms]}]` and `since`: each folder this computer's
+- `GET /api/folders`: also `ran: [{folder, repo, sessions: [start ms], ends: [last event ms]}]` and `since`: each folder this computer's
   sessions ran in (those of `sessions_ran_in`, and those known from the activity log), with the repository its events
-  name (`null` outside a git repository) and when each of its sessions in the last 14 days started. The folder is kept
+  name (`null` outside a git repository) and when each of its sessions in the last 14 days started (`sessions`) and had
+  its last event (`ends`, in the same order). The folder is kept
   with the session's activity id from this version on (`activity_sessions.cwd`, on this computer only); a session
   only its hooks knew, from before, has no folder and is not here.
 - `GET /api/team`: also `window: {ok, why}` (whether Huddle's window can open on this computer now, from the check
@@ -253,9 +442,13 @@ in a repository no project of this person's (shared with its owner) lists appear
   when its link closes, and every 5 minutes while it is up), so a computer offline since before Huddle started still
   has a time, at most 5 minutes early; one never seen has `null`.
 - `GET /api/record/rows?days=N` (1 to 366; 0 or none: all) or `?since=ms`: `{count, since, from, cut, rows: [{id, at,
-  person, where, repo, tool, summary, asked_here, answer, by, note}]}`. One row per request this computer's record
-  holds: asked by an agent here (`asked_here: true`) or asked of this person. `answer`: `allowed`, `refused`,
-  `timeout`, `no-approver`, `busy`, `withdrawn`, or `null` while it waits; the first ending counts. `summary` is the
+  session, person, where, repo, tool, summary, whole, asked_here, answer, by, note, answered_at}]}`. `summary` is the
+  call's first line in at most 80 characters; `whole` is the call as its approver was shown it (every line, at most
+  4000 characters, with a mark where it was cut), which the page shows. One row per request this
+  computer's record holds: asked by an agent here (`asked_here: true`) or asked of this person. `answer`: `allowed`,
+  `refused`, `timeout`, `no-approver`, `busy`, `withdrawn`, or `null` while it waits; the first ending counts, and
+  `answered_at` is when it ended (missing while it waits). `session` is the id of the session that asked. The page
+  shows the approver's own latest answer of the day at that session's row ("You allowed it at 23:40", the command). `summary` is the
   first line of the call as the window showed it, at most 80 characters (`null` in a copy without inputs). `count`
   and `since` cover the whole record. At most 2000 rows, the latest, with `cut`. A `days` that is not a number is 400.
 - `GET /api/licence`: `{text}`, the fonts' licence (`src/web/OFL.txt`).
@@ -296,7 +489,27 @@ Not here, because another part builds it: the relay (`team.relay`, the `relay` f
   names with line counts, each tool's command or input as the live stream shows it, which for a file tool is the text
   it wrote; no snapshots, so no diff and no file level for them), then the live stream. The host
   chooses "from its start" or "from now" in the "Not live" box; the window says it again. When none were kept, or the
-  host shares from now, or the host's Huddle is older, the guest's page says so above the drawing.
+  host shares from now, or the host's Huddle is older, the guest's page says so where those turns would stand
+  (`earlier_state` in the view's session detail names the case in one word). As the phase 9 prototype draws it
+  ("arrive"): over the turns from before the join a rule says "Before you joined, from alice's computer", and the join
+  runs down the map as a line in the guest's colour; the earlier turns but the last few sit folded in one column with
+  "Unfold them"; while they are asked for, grey placeholders stand there; the right column says who is in the session
+  since when.
+- **The shape of a change, for a guest.** The text of a changed file stays on the host's computer. For each turn the
+  host's Huddle sends, with the turn's file names and counts, the shape of up to 12 files: for each changed line and up
+  to 3 lines around it (60 lines a file) its indent, its length and whether it was added, removed or kept (`+4.15`,
+  `-0.18`, `=0.1`, `~` for a gap), capped at 48 and 160. Only in the live session's stream and its earlier turns; a
+  guest's Huddle makes the shape again from its numbers, dropping it whole if anything in it is not one, before keeping
+  it; an older Huddle ignores the field. The guest's Turn and File views draw the lines as bars and say "The text stays
+  on alice's computer; Huddle sends the shape of each line."
+- **The shape of a whole file, for a guest's File.** With each of those files the host's Huddle also sends the file as
+  it stands after the turn: the lines within 6 of what the turn wrote (80 at most, the first 20 when it wrote none),
+  each with its indent and length and who wrote it: `+4.12` this turn, `^2.4.15` the turn two before it (the newest of
+  the last 8 that changed the file and wrote a line of the same words, as the host's own File tells it), `=0.11` from
+  before; `@36` where a part starts in the file, `~` between parts. The words are compared on the host's computer; only
+  signs and numbers leave it. A guest's Huddle makes it again from its numbers or drops it; an older Huddle ignores
+  the field (`whole`), and a guest's File then draws the change alone. The guest's File draws the bars and, at the
+  right, who wrote each run of lines ("bob, turn 6", "before today").
 - **2,000 turns.** Drawn by the same folding code as the reference, but not checked with a real session of 2,000 turns:
   the test's sessions are made by hook calls, and 2,000 of them did not fit in a test of about a minute.
 - **When Huddle restarts.** Starting, joining or leaving a team, a new relay and a folder change restart Huddle on this

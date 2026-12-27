@@ -6,8 +6,8 @@
 # It downloads the archive for this computer and its .sha256 file, checks the archive against it before unpacking, and
 # puts huddle.exe in %LOCALAPPDATA%\Programs\huddle (or -Dir). It then puts Huddle in the Start menu (`huddle setup
 # --app`) and opens your Huddle page, where you start or join a team; HUDDLE_NO_OPEN=1 skips that. It changes nothing
-# else: not PATH, no service. A plain download is tried first; while the repository is private that
-# is refused, and the GitHub CLI (`gh`, signed in) is used instead. Not run on Windows yet (unverified).
+# else: not PATH, no service. When there is no release to download, it says so and gives the two lines that build
+# Huddle from source instead. Not run on Windows yet (unverified).
 param(
     [string]$Version = "latest",
     [string]$Dir = (Join-Path $env:LOCALAPPDATA "Programs\huddle")
@@ -47,38 +47,21 @@ try {
             Invoke-WebRequest -UseBasicParsing -Uri "$url/$f" -OutFile (Join-Path $tmp $f)
         }
     } catch {
-        $gh = Get-Command gh -ErrorAction SilentlyContinue
-        $signedIn = $false
-        if ($gh) {
-            # In Windows PowerShell 5.1 a native program's redirected stderr becomes an error record, which "Stop" would
-            # turn into a terminating error: only the exit code is wanted here.
-            $ErrorActionPreference = "Continue"
-            try { & gh auth status *> $null } catch {}
-            $signedIn = ($LASTEXITCODE -eq 0)
-            $ErrorActionPreference = "Stop"
+        # A 404: there is no such release (none published yet, or not that version), so there is nothing to download.
+        $status = $null
+        try { $status = [int]$_.Exception.Response.StatusCode } catch {}
+        $fromSource = "Build it from source instead (it needs Rust 1.85 or later, from https://rustup.rs):`n" +
+            "    git clone https://github.com/$Repo; cd huddle`n" +
+            "    cargo install --path .; huddle page"
+        if ($status -eq 404) {
+            if ($Version -eq "latest") { Fail ("no release of huddle is published yet, so there is nothing to download.`n  " + $fromSource) }
+            Fail ("there is no release $Version of huddle, so there is nothing to download.`n" +
+                "  The releases there are: https://github.com/$Repo/releases`n  " + $fromSource)
         }
-        if (-not $signedIn) {
-            Fail ("could not download $asset ($Version) from github.com/$Repo.`n" +
-                "  A plain download did not work: while the repository is private it is refused, and it also needs a network`n" +
-                "  that reaches github.com. Either:`n" +
-                "  - install the GitHub CLI (https://cli.github.com), run ``gh auth login`` with an account that can see $Repo, and run this again; or`n" +
-                "  - download $asset and $asset.sha256 from the release page in your browser, compare`n" +
-                "    (Get-FileHash $asset).Hash with the first word of the .sha256 file, unzip it, and put huddle.exe in a folder on your PATH; or`n" +
-                "  - build from source (README.md).")
-        }
-        Write-Host "A plain download did not work (while the repository is private it is refused); using the GitHub CLI you are signed in to."
-        Remove-Item -Force -ErrorAction SilentlyContinue (Join-Path $tmp $asset), (Join-Path $tmp "$asset.sha256")
-        $ghArgs = @("release", "download")
-        if ($Version -ne "latest") { $ghArgs += $Version }
-        $ghArgs += @("--repo", $Repo, "--dir", $tmp, "--pattern", $asset, "--pattern", "$asset.sha256")
-        $ErrorActionPreference = "Continue"
-        & gh @ghArgs
-        $ErrorActionPreference = "Stop"
-        if ($LASTEXITCODE -ne 0) { Fail "gh could not download $asset from $Repo ($Version). Check that the release exists and that your GitHub account can see $Repo (gh release list --repo $Repo)." }
-        if (-not ((Test-Path (Join-Path $tmp $asset)) -and (Test-Path (Join-Path $tmp "$asset.sha256")))) {
-            Fail "gh did not download both $asset and $asset.sha256 from $Repo ($Version): nothing was installed"
-        }
-        $how = "with gh"
+        Fail ("could not download $asset ($Version) from github.com/$Repo.`n" +
+            "  This needs a network that reaches github.com. You can also download $asset and $asset.sha256 from`n" +
+            "  https://github.com/$Repo/releases in your browser, compare (Get-FileHash $asset).Hash with the first word of`n" +
+            "  the .sha256 file, unzip it, and put huddle.exe in a folder on your PATH.`n  " + $fromSource)
     }
 
     # Check before unpacking: the .sha256 file names this archive and holds its hash.
@@ -131,7 +114,7 @@ try {
         $ErrorActionPreference = "Stop"
     }
     if (-not $opened) {
-        Write-Host "Next: ``huddle init <team> --as <you>`` to start a team, or ``huddle join <link> --as <you>`` to join one."
+        Write-Host "Next: ``huddle page`` opens your Huddle page, where you start or join a team."
     }
 } finally {
     Remove-Item -Recurse -Force -ErrorAction SilentlyContinue $tmp

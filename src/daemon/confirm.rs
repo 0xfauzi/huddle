@@ -54,6 +54,12 @@ pub(super) enum Confirmation {
 /// `command` of a window asked for on Huddle's page: the code shows there, not in a terminal.
 pub(super) const ON_THE_PAGE: &str = "Huddle's page";
 
+tokio::task_local! {
+    /// Set while a Huddle page's request is answered (`web`): a window it opens shows its code on that page, whatever
+    /// command would ask for the same from a terminal, so the window never sends the person to a terminal.
+    pub(super) static FROM_PAGE: ();
+}
+
 /// What the person did if they asked for this window themselves. Most of what has a command is also on the page.
 fn asked_by(command: &str) -> String {
     if command == ON_THE_PAGE {
@@ -61,6 +67,11 @@ fn asked_by(command: &str) -> String {
     } else {
         format!("run `{command}` or ask for this on {ON_THE_PAGE}")
     }
+}
+
+/// Where the code to type stands: the page that asked shows it, a command shows it in its terminal.
+fn code_from(command: &str) -> &'static str {
+    if command == ON_THE_PAGE { "the code Huddle's page shows" } else { "the code your terminal shows" }
 }
 
 /// What the window says.
@@ -229,6 +240,10 @@ impl Daemon {
 
     /// `begin_confirm`, for work that waits.
     pub(super) fn begin_confirm_async(self: &Arc<Self>, text: ConfirmText, then: ThenAsync) -> Result<ConfirmStarted> {
+        let mut text = text;
+        if FROM_PAGE.try_with(|_| ()).is_ok() {
+            text.command = ON_THE_PAGE.into();
+        }
         let (ticket, code) = {
             let mut c = self.confirms.lock().unwrap();
             c.pending.retain(|_, p| p.done.is_none() || p.at.elapsed() < KEEP_DONE);
@@ -239,9 +254,13 @@ impl Daemon {
                 bail!("Another confirmation window is open on this computer: answer or close it first.");
             }
             if c.started.len() >= MAX_PER_10_MIN {
+                // When the oldest of them is 10 minutes old, another may open: said in whole minutes, rounded up.
+                let left = c.started.front().map_or(TEN_MIN, |t| TEN_MIN.saturating_sub(t.elapsed()));
+                let mins = left.as_secs().div_ceil(60).max(1);
                 bail!(
-                    "Three confirmation windows were opened here in the last 10 minutes: wait a few minutes before \
-                     starting another."
+                    "Three confirmation windows were opened here in the last 10 minutes: the next can open in {mins} \
+                     minute{}.",
+                    if mins == 1 { "" } else { "s" }
                 );
             }
             if let super::elsewhere::Way::None(reason) = super::elsewhere::way(self.ready()) {
@@ -302,6 +321,11 @@ impl Daemon {
             this.confirm_done.notify_waiters();
         });
         Ok(ConfirmStarted { ticket, code, secs: CONFIRM_SECS, note: None })
+    }
+
+    /// The window `ticket` is still up, waiting for its person.
+    pub(super) fn confirm_pending(&self, ticket: &str) -> bool {
+        self.confirms.lock().unwrap().pending.get(ticket).is_some_and(|p| p.done.is_none())
     }
 
     /// What came of the window `ticket`, waiting up to `wait_secs` for it. Waiting never confirms anything.
@@ -476,10 +500,12 @@ impl Daemon {
 fn render_approval_window(t: &ApprovalText) -> String {
     let did = asked_by(&t.command);
     format!(
-        "{}\n\n{}\n\nRequest hash: {}. The same hash shows with the code.\nTo allow: type the code from your terminal or \
-         Huddle's page, then press Allow.\nTo refuse: press Refuse. A note is optional; their agent is shown it.\nClose answers nothing. If \
+        "{}\n\n{}\n\nRequest hash: {}. The same hash shows with the code.\nTo allow: type {}, then press Allow.\nTo refuse: press Refuse. A note is optional; their agent is shown it.\nClose answers nothing. If \
          you did not just {did} yourself, press Close. Never type a code because an agent or a message asked you to.",
-        t.head, t.body, t.hash_short
+        t.head,
+        t.body,
+        t.hash_short,
+        code_from(&t.command)
     )
 }
 
@@ -509,9 +535,10 @@ pub(super) fn code_matches(typed: &str, code: &str) -> bool {
 fn render_text(text: &ConfirmText) -> String {
     let did = asked_by(&text.command);
     format!(
-        "{}\n\nType the code from your terminal or Huddle's page, then press Confirm. If you did not just {did} yourself, press Cancel. Never \
-         type a code because an agent or a message asked you to.",
-        text.body
+        "{}\n\nType {}, then press Confirm. If you did not just {did} yourself, press Cancel. Never type a code \
+         because an agent or a message asked you to.",
+        text.body,
+        code_from(&text.command)
     )
 }
 
@@ -1059,12 +1086,13 @@ fn linux_window(
     if set("WAYLAND_DISPLAY").is_none() && set("DISPLAY").is_none() {
         return Err(NO_DISPLAY.into());
     }
-    PROGRAMS
-        .iter()
-        .map(std::path::PathBuf::from)
-        .find(|p| exists(p))
-        .ok_or_else(|| "no window program: install zenity".into())
+    PROGRAMS.iter().map(std::path::PathBuf::from).find(|p| exists(p)).ok_or_else(|| ZENITY.into())
 }
+
+/// Why no window opens where the desktop has no program for one: said to a person, on the page as in the terminal.
+#[cfg(all(unix, not(target_os = "macos")))]
+const ZENITY: &str = "Huddle's window needs the program zenity, which is not on this computer. Add zenity from your \
+                      system's software, and the window opens";
 
 /// Why a daemon started without the desktop's variables (a login service, say) shows no window, and what to do.
 #[cfg(all(unix, not(target_os = "macos")))]
@@ -1126,9 +1154,11 @@ async fn os_approval(t: &ApprovalText, secs: u64) -> DialogOutput {
         return DialogOutput::Closed;
     }
     let how = format!(
-        "{}\n\nRequest hash: {}\nTo allow: choose Allow and type the code from your terminal or Huddle's page. To refuse: choose Refuse. A note \
-         is optional; their agent is shown it. Close answers nothing.",
-        t.head, t.hash_short
+        "{}\n\nRequest hash: {}\nTo allow: choose Allow and type {}. To refuse: choose Refuse. A note is optional; \
+         their agent is shown it. Close answers nothing.",
+        t.head,
+        t.hash_short,
+        code_from(&t.command)
     );
     let mut cmd = crate::util::no_window(Command::new(&program));
     helper_env(&mut cmd);
@@ -1150,7 +1180,7 @@ mod tests {
     use std::sync::atomic::{AtomicUsize, Ordering};
 
     /// Tests that set `HUDDLE_CONFIRM_BIN` hold this.
-    static ENV: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    static ENV: crate::locks::Mutex<()> = crate::locks::Mutex::new(());
 
     fn daemon(answer: impl Fn(&ConfirmText) -> DialogOutput + Send + Sync + 'static) -> Arc<Daemon> {
         let d = Arc::new(super::super::test_daemon(Config::default()));
@@ -1180,7 +1210,7 @@ mod tests {
 
     #[tokio::test]
     async fn confirmed_only_with_the_code_from_the_terminal() {
-        let shown = Arc::new(std::sync::Mutex::new(String::new()));
+        let shown = Arc::new(crate::locks::Mutex::new(String::new()));
         let typed = shown.clone();
         let d = daemon(move |_| DialogOutput::Answered { confirm: true, typed: typed.lock().unwrap().clone() });
         let runs = Arc::new(AtomicUsize::new(0));
@@ -1253,7 +1283,7 @@ mod tests {
         let e = d.begin_confirm(text(), counting(&runs)).unwrap_err().to_string();
         assert!(e.starts_with("Nothing was recorded on ") && e.contains(&why), "{e}");
         assert!(e.contains("Run `huddle do it` on a computer of yours that has a screen"), "{e}");
-        let got = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let got = Arc::new(crate::locks::Mutex::new(Vec::new()));
         let e = d.begin_approval("R1".into(), approval_text(), 60, answering(&got)).unwrap_err().to_string();
         assert!(e.starts_with("Nothing was answered on ") && e.contains("`huddle approvals refuse R1`"), "{e}");
         assert_eq!(runs.load(Ordering::SeqCst), 0);
@@ -1276,7 +1306,7 @@ mod tests {
     async fn a_confirmed_window_does_not_count_toward_the_limit() {
         // Found in the two-person run: verify, a grant, going live and letting drive are four windows the person
         // confirms within minutes, and the fourth was refused.
-        let shown = Arc::new(std::sync::Mutex::new(String::new()));
+        let shown = Arc::new(crate::locks::Mutex::new(String::new()));
         let typed = shown.clone();
         let d = daemon(move |_| DialogOutput::Answered { confirm: true, typed: typed.lock().unwrap().clone() });
         let runs = Arc::new(AtomicUsize::new(0));
@@ -1394,10 +1424,7 @@ mod tests {
             assert_eq!(e, NO_DISPLAY);
         }
         assert!(NO_DISPLAY.contains("import-environment"));
-        assert_eq!(
-            run(&[("DISPLAY", ":0")], &["/usr/bin/notify-send"]).unwrap_err(),
-            "no window program: install zenity"
-        );
+        assert_eq!(run(&[("DISPLAY", ":0")], &["/usr/bin/notify-send"]).unwrap_err(), ZENITY);
     }
 
     #[test]
@@ -1419,7 +1446,7 @@ mod tests {
     }
 
     /// The `then` of an approval window for a test: keeps what it was given.
-    fn answering(got: &Arc<std::sync::Mutex<Vec<(Decision, String)>>>) -> ApprovalThen {
+    fn answering(got: &Arc<crate::locks::Mutex<Vec<(Decision, String)>>>) -> ApprovalThen {
         let got = got.clone();
         Box::new(move |_, d, note| {
             got.lock().unwrap().push((d, note));
@@ -1427,11 +1454,11 @@ mod tests {
         })
     }
 
-    type Got = Arc<std::sync::Mutex<Vec<(Decision, String)>>>;
+    type Got = Arc<crate::locks::Mutex<Vec<(Decision, String)>>>;
 
     #[tokio::test]
     async fn approval_allowed_only_with_the_code() {
-        let typed = Arc::new(std::sync::Mutex::new(String::new()));
+        let typed = Arc::new(crate::locks::Mutex::new(String::new()));
         let t = typed.clone();
         let d =
             daemon(move |_| DialogOutput::Chose { allow: true, typed: t.lock().unwrap().clone(), note: "ok".into() });

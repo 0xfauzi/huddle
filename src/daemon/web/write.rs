@@ -15,9 +15,17 @@
 //! - `POST /api/write/held`: all held messages (or those named) passed on through one window, or refused at once.
 //! - `GET /api/write/refused`: held messages refused, when, and what refused them.
 //! - `POST /api/write/seen`: the person saw a message that asked to be shown on their screen, or was written to them.
+//! - `POST /api/write/shown`: a page of the person drew messages written to them (not yet seen): each writer is told
+//!   once, so their receipt can say "shown on their page".
 
 use super::*;
-use crate::{config::Policy, daemon::directory::Target, history as h, proto::Attachment, proto::Tier, util};
+use crate::{
+    config::Policy,
+    daemon::directory::Target,
+    history as h,
+    proto::{Attachment, MsgPlace, Tier},
+    util,
+};
 use std::collections::{BTreeMap, HashSet};
 
 /// Sessions one message reaches, at most (a choice: a team's live sessions, many times over).
@@ -57,6 +65,10 @@ struct SendBody {
     reply_to: Option<String>,
     #[serde(default)]
     files: Vec<Attachment>,
+    /// Where on the page it was written from (a session, a turn of it): the one it goes to can open it with the rights
+    /// they already have.
+    #[serde(default)]
+    place: Option<MsgPlace>,
 }
 
 #[derive(Deserialize)]
@@ -94,6 +106,11 @@ struct HeldBody {
 #[serde(deny_unknown_fields)]
 struct SeenBody {
     id: String,
+}
+
+#[derive(serde::Deserialize)]
+struct ShownBody {
+    ids: Vec<String>,
 }
 
 /// One session a choice reaches.
@@ -163,6 +180,10 @@ impl Daemon {
         Some(match path {
             "/api/write/to" => r(self.write_to().await),
             "/api/write/held" => r(self.write_held_list()),
+            "/api/write/between" => match q.get("person") {
+                Some(p) if !p.is_empty() && p.len() <= 64 => r(self.write_between(p)),
+                _ => return Some(refuse(StatusCode::BAD_REQUEST)),
+            },
             "/api/write/sent" => {
                 let ids: Vec<String> = q
                     .get("ids")
@@ -205,8 +226,12 @@ impl Daemon {
             "/api/write/seen" => match parse::<SeenBody>(body) {
                 Some(b) if b.id.len() <= 64 => {
                     let at = util::now_ms();
-                    r(self.inner.lock().unwrap().store.mail_seen(&b.id, at).map(|k| json!({ "seen": k, "at": at })))
+                    r(self.seen_mine(&b.id, at).map(|k| json!({ "seen": k, "at": at })))
                 }
+                _ => refuse(StatusCode::BAD_REQUEST),
+            },
+            "/api/write/shown" => match parse::<ShownBody>(body) {
+                Some(b) if b.ids.len() <= 100 && b.ids.iter().all(|i| i.len() <= 64) => r(self.write_shown(&b.ids)),
                 _ => refuse(StatusCode::BAD_REQUEST),
             },
             _ => return None,
@@ -411,7 +436,7 @@ impl Daemon {
     }
 
     /// What would happen at each session, sent now. `will`: `now` (given to the agent now: it is woken, or reads it
-    /// between tool calls), `pause` (given at its next pause: not woken), `inbox` (in its inbox, read when the agent
+    /// between tool calls), `pause` (given at its next pause: not woken, asked so or reached by hooks alone), `inbox` (in its inbox, read when the agent
     /// next checks), `held` (held on its computer until its person passes it on), `waits` (for a session that is
     /// not running: it gets it when it is back, `until` when it may be dropped), `offline` (its computer is away:
     /// sent when it is back, `until` this computer gives up), `refused` (with `why`).
@@ -437,11 +462,12 @@ impl Daemon {
                 Ok(targets) => match targets.first() {
                     None => ("refused", "Nobody matches it now.".to_string(), None),
                     Some(Target::Session { key: Some(k), .. }) => {
-                        let tier = g.live.get(k).map(|l| l.reg.tier);
-                        let will = match tier {
-                            Some(Tier::Pull) => "inbox",
-                            _ if b.fyi => "pause",
-                            _ => "now",
+                        // A live session takes it in its next turn; else as the sending will do it (mail.rs,
+                        // `deliver`): the preview never promises a wake the result then takes back.
+                        let will = match self.will_reach(&g, k) {
+                            _ if self.live_run_key(k) => "turn",
+                            "now" if b.fyi => "pause",
+                            w => w,
                         };
                         (will, String::new(), None)
                     }
@@ -460,12 +486,28 @@ impl Daemon {
                         let rem = remotes.get(machine);
                         let running = rec.agent == "person"
                             || rem.is_some_and(|r| r.presence.sessions.iter().any(|s| s.name == rec.name));
+                        let turns_only =
+                            rem.is_some_and(|r| r.presence.sessions.iter().any(|s| s.name == rec.name && s.turns_only));
                         let pull = rem.is_some_and(|r| {
                             r.presence.sessions.iter().any(|s| s.name == rec.name && s.tier == Tier::Pull)
+                        });
+                        // Only a session its computer can wake gets it now (mail.rs, `deliver`): one reached by
+                        // hooks alone reads it at its next tool call or when its turn ends, as the result says then.
+                        let unwoken = rem.is_some_and(|r| {
+                            r.presence
+                                .sessions
+                                .iter()
+                                .any(|s| s.name == rec.name && matches!(s.tier, Tier::Turn | Tier::None))
                         });
                         let takes_files = rem.is_some_and(|r| r.presence.has(crate::files::FEATURE));
                         match rem.and_then(|r| r.presence.inbound) {
                             _ if !online => ("offline", String::new(), Some(now + OUTBOX_MS)),
+                            // A person's own page: what they hold or refuse is their agents' mail, never what a
+                            // teammate writes to them.
+                            _ if rec.agent == "person" && !b.files.is_empty() && !takes_files => {
+                                ("refused", format!("{machine_name} runs an older Huddle that takes no files."), None)
+                            }
+                            _ if rec.agent == "person" => ("now", String::new(), None),
                             Some(Policy::Refuse) => {
                                 ("refused", format!("{} does not take messages from you.", rec.person), None)
                             }
@@ -474,8 +516,9 @@ impl Daemon {
                             }
                             Some(Policy::Hold) => ("held", String::new(), None),
                             _ if !running => ("waits", String::new(), None),
+                            _ if turns_only => ("turn", String::new(), None),
                             _ if pull => ("inbox", String::new(), None),
-                            _ if b.fyi => ("pause", String::new(), None),
+                            _ if b.fyi || (unwoken && rec.agent != "person") => ("pause", String::new(), None),
                             _ => ("now", String::new(), None),
                         }
                     }
@@ -565,7 +608,7 @@ impl Daemon {
         for rec in &recs {
             let at = util::now_ms();
             let sent = self
-                .send_idempotent(
+                .send_placed(
                     from.clone(),
                     &rec.key,
                     body,
@@ -575,6 +618,7 @@ impl Daemon {
                     None,
                     files.clone(),
                     None,
+                    b.place.clone(),
                 )
                 .await;
             let mut v = rec.json();
@@ -590,12 +634,22 @@ impl Daemon {
                     v["state"] = json!(x.as_ref().map(|x| x.state.as_str()).unwrap_or("refused"));
                     // Shown on their screen: what their computer said, where it said it (`Daemon::notify`).
                     let note = x.map(|x| x.note).unwrap_or_default();
-                    v["screen"] = match (b.notify, note.contains("not popped up"), note.contains("popped up")) {
-                        (false, ..) => Value::Null,
-                        (true, true, _) => json!({ "shown": false, "why": note.split("not popped up: ").nth(1) }),
-                        (true, false, true) => json!({ "shown": true, "why": Value::Null }),
-                        _ => json!({ "shown": Value::Null, "why": Value::Null }),
+                    // Its words (notify.rs): "shown to alice (mbp)"; "it waits on alice's page" or "alice is quiet
+                    // until 18:00: it waits on their page"; "not popped up: ..." (and "popped up for", from an older
+                    // Huddle).
+                    v["screen"] = if !b.notify {
+                        Value::Null
+                    } else if note.contains("not popped up") {
+                        json!({ "shown": false, "why": note.split("not popped up: ").nth(1) })
+                    } else if note.contains("shown to ") || note.contains("popped up") {
+                        json!({ "shown": true, "why": Value::Null })
+                    } else if note.contains("waits on ") {
+                        json!({ "shown": false, "why": note.rsplit("; ").next() })
+                    } else {
+                        json!({ "shown": Value::Null, "why": Value::Null })
                     };
+                    // Quiet on their computer, where they let writers know (This computer): said under "Sent at".
+                    v["quiet"] = json!(note.split("; ").find(|p| p.contains(" is quiet until ")));
                     v["note"] = json!(note);
                 }
                 Err(e) => {
@@ -610,6 +664,21 @@ impl Daemon {
         if let (true, Some(id), false) = (answering, &b.reply_to, ids.is_empty()) {
             let sender = self.answer_to(id).map(|(s, _)| s).unwrap_or_default();
             self.tell_fate(self.team_state().as_ref(), &[(id.clone(), sender)], "replied");
+            // Answered here, so seen here, and on the person's other computers it waits no more.
+            {
+                let g = self.inner.lock().unwrap();
+                let _ = g.store.mail_seen(id, util::now_ms());
+                let _ = g.store.mark_read(std::slice::from_ref(id), util::now_ms());
+            }
+            self.tell_mine(id, "replied");
+        }
+        // Writing on to a person is having seen what they wrote to you before (LEAD c): it waits no more, on any page or
+        // computer of yours, and its writer hears it was seen. An answer is the same (above), whatever it answers.
+        let sent_at = out.iter().filter(|v| v["id"].is_string()).filter_map(|v| v["at"].as_i64()).max();
+        for rec in recs.iter().filter(|r| r.agent == "person" && r.person != self.person) {
+            if let Some(at) = sent_at {
+                self.seen_from(&rec.person, at, |_| true);
+            }
         }
         // The stages the receipts hold now (a teammate's machine answers before this returns, where it is online).
         let stages = self.stages(&from, &ids);
@@ -624,6 +693,21 @@ impl Daemon {
         }
         Ok(json!({ "ids": ids, "choices": choices, "recipients": out, "files": files.iter().map(|f| json!({
             "name": f.name, "bytes": f.content.len() })).collect::<Vec<_>>() }))
+    }
+
+    /// What `person` themself (not an agent of theirs) wrote to this person until `at`, and `which` takes, is seen: the
+    /// person wrote on to them, or joined the session it pointed to. Seen here, on the person's other computers, and
+    /// its writer is told (`seen_mine`).
+    pub(super) fn seen_from(&self, person: &str, at: i64, which: impl Fn(&h::Shown) -> bool) {
+        let Ok(view) = self.view(None, None, None) else { return };
+        for s in view.shown.iter().filter(|s| {
+            let bare = s.from.split('@').next().unwrap_or(&s.from);
+            bare == format!("{person}/terminal") && s.at <= at && which(s)
+        }) {
+            if let Err(e) = self.seen_mine(&s.id, util::now_ms()) {
+                crate::daemon::log(&format!("a message from {person} could not be marked seen: {e:#}"));
+            }
+        }
     }
 
     fn stages(&self, from: &str, ids: &[String]) -> HashMap<String, Value> {
@@ -686,31 +770,65 @@ impl Daemon {
             };
             return Ok(json!({ "said": said, "refused": n, "ids": ids }));
         }
+        // In words a person reads, never addresses: who wrote it, to which of your sessions. One message written to
+        // several of them at once is listed once, with each session it goes to.
+        let who = |from: &str| {
+            let (person, rest) = from.split_once('/').unwrap_or((from, ""));
+            match rest.split('@').next().unwrap_or(rest) {
+                "" | "terminal" => person.to_string(),
+                session => format!("{person}'s agent in {session}"),
+            }
+        };
+        let mut groups: Vec<(&crate::proto::Message, Vec<&str>)> = Vec::new();
+        for m in &picked {
+            let to = m.to.split('@').next().unwrap_or(&m.to);
+            let to = to.split_once('/').map_or(to, |(_, s)| s);
+            // One send: the same words from the same sender within seconds, each to a different session.
+            let same = groups.iter().position(|(g, sent_to)| {
+                g.from == m.from
+                    && g.body == m.body
+                    && g.files.iter().map(|f| &f.name).eq(m.files.iter().map(|f| &f.name))
+                    && (g.sent_at - m.sent_at).abs() < 5_000
+                    && !sent_to.contains(&to)
+            });
+            match same {
+                Some(i) => groups[i].1.push(to),
+                None => groups.push((m, vec![to])),
+            }
+        }
         let mut list = String::new();
-        for m in picked.iter().take(40) {
+        for (m, to) in groups.iter().take(40) {
             let files = if m.files.is_empty() {
                 String::new()
             } else {
                 format!(" (with {})", m.files.iter().map(|f| f.name.as_str()).collect::<Vec<_>>().join(", "))
             };
+            let to = match to.as_slice() {
+                [one] => one.to_string(),
+                [rest @ .., last] => format!("{} and {last}", rest.join(", ")),
+                [] => String::new(),
+            };
             list.push_str(&format!(
-                "{} to {}{files}:\n{}\n\n",
-                m.from,
-                m.to,
+                "{}, to your {to}{files}:\n{}\n\n",
+                who(&m.from),
                 util::one_line(&util::plain(&crate::live::mark_hidden(&m.body).0), 300)
             ));
         }
-        if picked.len() > 40 {
-            list.push_str(&format!("and {} more.\n\n", picked.len() - 40));
+        if groups.len() > 40 {
+            list.push_str(&format!("and {} more.\n\n", groups.len() - 40));
         }
         let n = picked.len();
+        let what = match (groups.len(), n) {
+            (1, 1) => "this message you held to the agent it was written to".to_string(),
+            (1, n) => format!("this message you held to the {n} agents it was written to"),
+            (g, _) => format!("these {g} messages you held to the agents they were written to"),
+        };
         let text = super::super::confirm::ConfirmText {
-            action: if n == 1 { "Pass on one held message".into() } else { format!("Pass on {n} held messages") },
-            body: format!(
-                "Pass on {} you held to the agents they were written to:\n\n{list}Confirm only if you just chose to \
-                 pass them on on your Huddle page.",
-                if n == 1 { "this message".to_string() } else { format!("these {n} messages") }
-            ),
+            action: match groups.len() {
+                1 => "Pass on one held message".into(),
+                g => format!("Pass on {g} held messages"),
+            },
+            body: format!("Pass on {what}:\n\n{list}Confirm only if you chose this on your Huddle page just now."),
             command: super::super::confirm::ON_THE_PAGE.into(),
         };
         let started = self.begin_confirm(
@@ -742,17 +860,132 @@ impl Daemon {
         Ok(json!({ "rows": rows }))
     }
 
+    /// What this person and `person` wrote to each other, both sides, oldest first: what `person` (or an agent of
+    /// theirs) wrote to this person's own page, and what this person wrote to `person`'s page or in answer to one of
+    /// theirs, as long as history keeps messages. Each says where it is: a sent one its stage (on this computer, which
+    /// sent it; one sent from another computer of this person's says `sent_here: false`), a received one when it was
+    /// seen. Kept on each of this person's computers (`Daemon::mirror_mine`).
+    fn write_between(&self, person: &str) -> Result<Value> {
+        let people: Vec<String> = self.team_state().map(|t| t.people()).unwrap_or_default();
+        if person == self.person || !people.iter().any(|p| p == person) {
+            bail!("There is nobody called {person} in your team.");
+        }
+        let now = util::now_ms();
+        let mut all = self.inner.lock().unwrap().store.mail_kept(now - 30 * 86_400_000, now + 1, 5000)?;
+        self.page_messages_more(&mut all);
+        let mine = format!("{}/terminal", self.person);
+        let who = |a: &str| a.split('/').next().unwrap_or_default().to_string();
+        let box_ = |a: &str| render_box(a);
+        let received: HashSet<String> = all
+            .iter()
+            .filter(|m| m.dir == "received" && crate::render::without_machine(&m.to) == mine && who(&m.from) == person)
+            .map(|m| m.id.clone())
+            .collect();
+        // What an agent of this person's wrote to them (by their name), from this computer: theirs too, said as the
+        // agent's, with what became of it; and what they answered it, which went back to that agent.
+        let agents: HashSet<String> = all
+            .iter()
+            .filter(|m| {
+                m.dir == "sent"
+                    && who(&m.from) == self.person
+                    && box_(&m.from) != "terminal"
+                    && who(&m.to) == person
+                    && box_(&m.to) == "terminal"
+            })
+            .map(|m| m.id.clone())
+            .collect();
+        let rows: Vec<&h::MessageView> = all
+            .iter()
+            .filter(|m| {
+                received.contains(&m.id) && m.dir == "received"
+                    || m.dir == "sent" && agents.contains(&m.id)
+                    || m.dir == "received"
+                        && who(&m.from) == person
+                        && m.reply_to.as_ref().is_some_and(|r| agents.contains(r))
+                    || m.dir == "sent"
+                        && crate::render::without_machine(&m.from) == mine
+                        && who(&m.to) == person
+                        && (box_(&m.to) == "terminal" || m.reply_to.as_ref().is_some_and(|r| received.contains(r)))
+            })
+            .collect();
+        let ids: Vec<String> = rows
+            .iter()
+            .filter(|m| m.dir == "sent" && !agents.contains(&m.id))
+            .map(|m| m.id.clone())
+            .take(100)
+            .collect();
+        let stages = self.stages("cli:terminal", &ids);
+        let out: Vec<Value> = rows
+            .iter()
+            .map(|m| {
+                let agent = agents.contains(&m.id);
+                // An agent's: its receipt is its session's, and the kept copy follows it (`mail_kept_sent`).
+                let kept = agent.then(|| json!({ "stage": m.stage, "updatedAt": m.stage_at }));
+                let st = kept.as_ref().or_else(|| stages.get(&m.id).filter(|s| s["stage"] != "unknown"));
+                json!({
+                    "id": m.id, "dir": m.dir, "at": m.at, "text": m.body, "reply_to": m.reply_to,
+                    "from": m.from, "to": m.to,
+                    "by_person": box_(&m.from) == "terminal",
+                    "by_my_agent": agent,
+                    "agent_session": (box_(&m.from) != "terminal").then(|| box_(&m.from)),
+                    "from_session": m.from_session, "place": m.place, "files": m.files,
+                    "stage": st.map_or(json!(m.stage), |s| s["stage"].clone()),
+                    "stage_at": st.map_or(Value::Null, |s| s["updatedAt"].clone()),
+                    "sent_here": m.dir != "sent" || st.is_some(),
+                    "seen_at": m.seen_at,
+                })
+            })
+            .collect();
+        Ok(json!({ "person": person, "me": self.person, "messages": out }))
+    }
+
+    /// A page of this person's drew these messages written to them: each writer hears it once (`Wire::Fate` `shown`),
+    /// the first time any page of theirs did.
+    fn write_shown(&self, ids: &[String]) -> Result<Value> {
+        let at = util::now_ms();
+        let mut told = Vec::new();
+        {
+            let g = self.inner.lock().unwrap();
+            for id in ids {
+                if g.store.mail_shown_here(id, at)?
+                    && let Some((from, _)) = g.store.mail_kept_received(id)?
+                {
+                    told.push((id.clone(), from));
+                }
+            }
+        }
+        self.tell_fate(self.team_state().as_ref(), &told, "shown");
+        Ok(json!({ "told": told.len() }))
+    }
+
+    /// Messages written to the person were told on their screen (the computer's own notification): each writer hears
+    /// it (`Wire::Fate` `told`), so that their page says so, and no more than that.
+    pub(in crate::daemon) fn write_told(&self, ids: &[String]) {
+        let mut told = Vec::new();
+        {
+            let g = self.inner.lock().unwrap();
+            for id in ids {
+                if let Ok(Some((from, _))) = g.store.mail_kept_received(id) {
+                    told.push((id.clone(), from));
+                }
+            }
+        }
+        self.tell_fate(self.team_state().as_ref(), &told, "told");
+    }
+
     /// The view's messages also say which asked to be shown on the person's screen, and the names of their files.
     pub(in crate::daemon) fn page_messages_more(&self, messages: &mut [h::MessageView]) {
         let Some(since) = messages.iter().map(|m| m.at).min() else { return };
         let g = self.inner.lock().unwrap();
         let notified: HashSet<String> = g.store.mail_notified(since).unwrap_or_default();
         let files = g.store.mail_files(since).unwrap_or_default();
+        let seen = g.store.mail_seen_at(since).unwrap_or_default();
         for m in messages {
             m.notify = notified.contains(&m.id);
             if let Some(f) = files.get(&m.id) {
                 m.files = f.clone();
             }
+            m.seen_at = seen.get(&m.id).copied();
         }
     }
 
@@ -798,6 +1031,7 @@ impl Daemon {
                     at: m.at,
                     reply_to: m.reply_to.clone(),
                     answers: answers.map(|a| h::Answered { id: a.id.clone(), text: a.body.clone(), at: a.at }),
+                    place: m.place.clone(),
                 }
             })
             .collect()
@@ -814,6 +1048,11 @@ impl Choice {
             Choice::Page { person } => json!({ "kind": "page", "person": person }),
         }
     }
+}
+
+/// The mailbox or session an address names (`terminal` for a person's own).
+fn render_box(a: &str) -> String {
+    crate::render::without_machine(a).split_once('/').map_or("", |(_, b)| b).to_string()
 }
 
 /// A session works in a project now: its repository is one of the project's, and its person is in the project.

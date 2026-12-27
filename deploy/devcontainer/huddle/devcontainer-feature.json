@@ -2,7 +2,7 @@
     "id": "huddle",
     "version": "0.1.0",
     "name": "Huddle",
-    "description": "Huddle for a team's coding agents. Installs the binary, keeps Huddle's state in a volume that survives a rebuild, and starts Huddle at each start with `huddle up`. It never starts or joins a team: run `huddle join <link> --as <your name>` once, by hand.",
+    "description": "Huddle for a team's coding agents. Installs the binary, keeps Huddle's state in a volume that survives a rebuild, and starts Huddle at each start with `huddle up`. It never starts or joins a team: join once, by hand, on Huddle's page (`huddle page` gives its link) or with `huddle join <link> --as <your name>`.",
     "documentationURL": "https://github.com/0xfauzi/huddle/blob/main/docs/workspaces.md",
     "options": {
         "version": {

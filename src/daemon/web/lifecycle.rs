@@ -10,7 +10,7 @@
 //! end a live session is refused until the page says to go ahead.
 
 use super::*;
-use crate::{config::Config, invite};
+use crate::invite;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -39,6 +39,9 @@ struct JoinBody {
     link: String,
     #[serde(default)]
     person: Option<String>,
+    /// The name this computer goes by in the team, when the person gave it another.
+    #[serde(default)]
+    machine: Option<String>,
     /// Leave the team this computer is in first.
     #[serde(default)]
     leave: bool,
@@ -115,11 +118,24 @@ impl Daemon {
                 "others": t.active().any(|m| m.endpoint != me),
             })
         });
+        // Taken out of a team: by whom, and the session it was in then (said on the start screen, until a new team).
+        let removed = if team.is_none() {
+            let g = self.inner.lock().unwrap();
+            g.store
+                .get(super::super::teamops::REMOVED_KEY)
+                .ok()
+                .flatten()
+                .and_then(|v| serde_json::from_str::<Value>(&v).ok())
+        } else {
+            None
+        };
         json!({
             "team": team,
+            "removed": removed,
             "me": self.person,
             "machine": self.machine,
-            "default_name": Config::load().person(),
+            // In a workspace, `$USER` is the same for everyone in an image: no name is offered then, unless one was set.
+            "default_name": crate::workspace::person_for_team(None).unwrap_or_default(),
             "window": window_state(&crate::daemon::confirm::window_check()),
             "version": env!("CARGO_PKG_VERSION"),
             "app": crate::setup::app_entry_installed(),
@@ -127,6 +143,7 @@ impl Daemon {
             "relay_choices": ["here", "own", "none"],
             "relay_address": self.relay_address(),
             "relay_addresses": self.relay_addresses(),
+            "relay_port": self.relay_port(),
         })
     }
 
@@ -144,7 +161,15 @@ impl Daemon {
                 if let Some(r) = self.live_would_end(b.end_live) {
                     return r;
                 }
-                let person = b.person.unwrap_or_else(|| Config::load().person());
+                let person = match b
+                    .person
+                    .filter(|p| !p.trim().is_empty())
+                    .map(Ok)
+                    .unwrap_or_else(|| crate::workspace::person_for_team(None))
+                {
+                    Ok(p) => p,
+                    Err(_) => return reply_json(json!({ "error": "Say who you are in the team: type your name." })),
+                };
                 let Some(pick) = b.relay else {
                     return reply_json(json!({ "error": super::super::teamops::CHOOSE_RELAY }));
                 };
@@ -173,9 +198,19 @@ impl Daemon {
                 v["here"] = self.page_team()["team"].clone();
                 reply_json(v)
             }
+            // Four words, read at the computer that made them: the team, and whose own computers they are for.
+            "peek" => {
+                let Some(b) = parse::<ReadBody>(body) else { return refuse(StatusCode::BAD_REQUEST) };
+                match self.peek_words(&b.link).await {
+                    Ok((team, person, rank)) => reply_json(json!({ "team": team, "person": person, "rank": rank })),
+                    Err(e) => reply_json(json!({ "error": format!("{e:#}"), "refusal": invite::refusal(&e, true) })),
+                }
+            }
             "join" => {
                 let Some(b) = parse::<JoinBody>(body) else { return refuse(StatusCode::BAD_REQUEST) };
-                if b.person.as_ref().is_some_and(|p| p.len() > MAX_NAME) {
+                if b.person.as_ref().is_some_and(|p| p.len() > MAX_NAME)
+                    || b.machine.as_ref().is_some_and(|m| m.len() > MAX_NAME)
+                {
                     return refuse(StatusCode::BAD_REQUEST);
                 }
                 let words = match invite::read(&b.link) {
@@ -185,7 +220,15 @@ impl Daemon {
                 if let Some(r) = self.live_would_end(b.end_live) {
                     return r;
                 }
-                let person = b.person.unwrap_or_else(|| Config::load().person());
+                let person = match b
+                    .person
+                    .filter(|p| !p.trim().is_empty())
+                    .map(Ok)
+                    .unwrap_or_else(|| crate::workspace::person_for_team(None))
+                {
+                    Ok(p) => p,
+                    Err(_) => return reply_json(json!({ "error": "Say who you are in the team: type your name." })),
+                };
                 let left = if b.leave && self.team_state().is_some() {
                     match self.leave_now(false).await {
                         Ok(said) => Some(said),
@@ -194,7 +237,7 @@ impl Daemon {
                 } else {
                     None
                 };
-                match self.join_team(&b.link, &person, None).await {
+                match self.join_team(&b.link, &person, b.machine.as_deref(), None).await {
                     Ok(t) => reply_json(json!({
                         "team": crate::team::shown_name(&t.name),
                         "person": t.person,
@@ -248,6 +291,8 @@ impl Daemon {
                     // A team with its own relay gets the long form only (see `invite`).
                     Ok(i) => reply_json(json!({
                         "kind": if i.code == i.ticket { "link" } else { "words" },
+                        // what `GET /api/people` names as the invite a computer came in with, once they are used
+                        "id": (i.code != i.ticket).then(|| crate::team::hash(&crate::invite::secret(&i.code))),
                         "words": i.code,
                         "link": i.ticket,
                         "hours": i.hours,
@@ -275,25 +320,25 @@ impl Daemon {
     /// the page gets them only once the person confirms in Huddle's window. The window says all they do.
     fn words_for_me_window(self: &Arc<Self>, hours: u64) -> Result<ConfirmStarted> {
         let team = self.team_state().ok_or_else(|| anyhow!("This computer is in no team yet."))?;
-        let own_relay = team.meta.body.relay.is_some();
+        // four words only where the local network finds this computer (`invite`): elsewhere the long form
+        let own_relay = !self.cfg().lan();
         let what = if own_relay { "a one-time link" } else { "four words" };
         let them = if own_relay { "it" } else { "them" };
         let reach = if own_relay { String::new() } else { format!(", while {} is online", self.machine) };
         let text = super::super::confirm::ConfirmText {
             action: format!("Let another computer join {} as {}", team.shown_name(), self.person),
             body: format!(
-                "This makes {what} for another computer of yours. A computer where {them} {} used within {hours} \
-                 {}{reach} joins the team {} as {}, and counts as {}'s computer in each project {} is in. {} once. \
-                 Confirm only if you just asked for this on your Huddle page.",
-                if own_relay { "is" } else { "are" },
+                "This makes {what} for another computer of yours. A computer that uses {them} within {hours} {}{reach} \
+                 joins the team {} as {}, and counts as {}'s computer in each project {} is in. {} once.",
                 if hours == 1 { "hour" } else { "hours" },
                 team.shown_name(),
                 self.person,
                 self.person,
-                self.machine,
+                self.person,
                 if own_relay { "It works" } else { "They work" },
             ),
-            command: format!("{} page", crate::CLI),
+            // asked on the page: the code to type stands there, not in a terminal
+            command: super::super::confirm::ON_THE_PAGE.into(),
         };
         self.begin_confirm_async(
             text,

@@ -43,6 +43,11 @@ const RULES: &[Rule] = &[
         from: "not in a team yet: `huddle init <team>` or `huddle join <invite>`",
         to: "not in a team yet: start one or join one first",
     },
+    Rule {
+        line: "`{CLI} join <invite>` joins with a new invite, `{CLI} init \\",
+        from: ". `huddle join <invite>` joins with a new invite, `huddle init <team>` starts a team",
+        to: ". A new invite joins it again, or start a team",
+    },
     // projects (teamops.rs, directory.rs)
     Rule {
         line: "It lists no repository yet (`{CLI} project repo {} <owner/name>`).",
@@ -157,6 +162,26 @@ const RULES: &[Rule] = &[
         line: "runs `{CLI} join-session {}/{label}` first.",
         from: "{}: {} runs `huddle join-session {}` first.",
         to: "{1}: {2} joins it from their own page first.",
+    },
+    // joining a teammate's live session (joined.rs: join_session)
+    Rule {
+        line: "for {label}: ask {host} to run `{} grant {} watch-full",
+        from: "You hold no live watch-full grant from {} for {}: ask {} to run `huddle grant {} watch-full --session \
+               {}`.",
+        to: "{1} has not let you watch {2} in full now, so you cannot join it. {1} can let you, on their Huddle page.",
+    },
+    Rule {
+        line: "help, {label} is not live now (`{} host {label}` there), or you hold no live watch-full grant for",
+        from: "{}'s computer ({}) did not answer yet: it may be busy, so try again. If that does not help, {} is not \
+               live now (`huddle host {}` there), or you hold no live watch-full grant for it or are not in its \
+               project.",
+        to: "{1}'s computer ({2}) did not answer yet: it may be busy, so press Join again. If that does not help, {3} \
+             is not live now, or {1} no longer lets you watch it in full, or you are not in its project.",
+    },
+    Rule {
+        line: "That is your own session: run `{} host {session}` to host it.",
+        from: "That is your own session: run `huddle host {}` to host it.",
+        to: "That is your own session: it goes live from its place on the project's day.",
     },
     Rule {
         line: "run `huddle setup` and trust the hook in Codex, then pass again",
@@ -283,6 +308,12 @@ const RULES: &[Rule] = &[
         from: "send one prompt in the agent (or app) you want to check, then run `huddle doctor` again",
         to: "send one prompt in the agent (or app) you want to check, then check again",
     },
+    // a shell reports itself from the shell: nothing to press on the page
+    Rule {
+        line: "without hooks, use `huddle status --session cloud --state idle`",
+        from: ". For a shell without hooks, use `huddle status --session cloud --state idle`",
+        to: "",
+    },
     Rule {
         line: "not in a team yet (`{CLI} init` or `{CLI} join`)",
         from: "not in a team yet (`huddle init` or `huddle join`)",
@@ -333,10 +364,17 @@ const SHARED: &[(&str, &str)] = &[
     ("command: format!(\"{CLI} ", "the command a window names as what asked for it"),
     ("{CLI} relay {u}", "the command a window names as what asked for it"),
     ("format!(\"{CLI} relay none\")", "the command a window names as what asked for it"),
+    ("format!(\"{CLI} remove {who}\")", "the command a window names as what asked for it"),
+    ("format!(\"{CLI} pass {person}{}\"", "the command a window names as what asked for it"),
     ("let command = format!(\"{CLI} relay {}\"", "the command a window names as what asked for it"),
     ("format!(\"{CLI} relay host\")", "the command a window names as what asked for it"),
-    ("You can take it back at any time with `{CLI} revoke`.", "the window's text when a right is given"),
+    ("with `{CLI} revoke`.\",", "the window's text when a right is given (its last line)"),
+    (" or with `{CLI} revoke`\"), \"\");", "dropped from that window when the page asked for it"),
     ("Take it back at once with `{CLI} take` (no window).", "the window's text when a guest is let drive"),
+    // (on the page the window names "on the page" instead: ON_THE_PAGE)
+    ("format!(\"{CLI} pass {person}{}\"", "the command a window names as what asked for it"),
+    // Claude Code's hook: what the model and the host read in the agent's own terminal, never the page.
+    ("runs `huddle resume`) or passes the driver right again", "the halt's words to the agent, in Claude Code"),
     ("prompts will wait in `{CLI} host` until you", "the window's text for a hosted session (command line only)"),
     // Hosted sessions (`huddle host`) run in the command line; the page hosts live sessions (being built in lane
     // sessions, follow.js).
@@ -345,6 +383,9 @@ const SHARED: &[(&str, &str)] = &[
         "run `{CLI} turn CODE` in a terminal and paste",
         "how a host forwards a suggestion in a session hosted from a terminal",
     ),
+    // What a hook tells the agent after a take-back: words for the model, in the agent's own output, never the page
+    //.
+    ("runs `huddle resume`) or passes the driver right again", "what a hook tells the agent: for agents"),
     // Desktop notifications, not the page.
     ("asks you to approve a {} call. Run `{CLI} approvals answer` in a terminal", "a desktop notification"),
     // The team's own relay on this computer: commands of the command line and of a server with no page.
@@ -358,6 +399,7 @@ const SHARED: &[(&str, &str)] = &[
     ("Check the address, then run `{CLI} relay host` again.", "relay host, command line only"),
     ("When a teammate's computer can reach it, run `{CLI} relay host`", "relay host, command line only"),
     ("again; or `{CLI} relay host --anyway` to use it now.", "relay host, command line only"),
+    ("or `{CLI} relay host --anyway` to use it all the same.", "relay host, command line only: the page refuses"),
     // The app entry's own file, on disk.
     ("# Written by `huddle setup`: opens the Huddle page.", "the app entry's own file"),
     // Agents read these (MCP tools, hooks, a broken settings file named to the agent).
@@ -380,7 +422,9 @@ const SHARED: &[(&str, &str)] = &[
     ("and run `{CLI} up` again", "huddle up, run by a workspace's start hook"),
     ("Huddle never merges two state folders: to keep using it, run `{CLI} \\", "huddle up"),
     ("see `{CLI} up --state`", "huddle up"),
-    ("Join your team again with your team link: `{CLI} join <link> --as <your name>`", "huddle up"),
+    ("(`{CLI} page`) or with `{CLI} join <link> --as <your name>`. If this workspace", "huddle up"),
+    ("this workspace's start runs `{CLI} up`, which starts Huddle", "the login check in a workspace: not on the page"),
+    ("start the relay there again (`{CLI} relay serve`", "a relay check's todo: the page says its own"),
     ("Huddle is up, in no team yet: `{CLI} join <link> --as <your name>`", "huddle up"),
     ("kept: set with `{CLI} up --state`", "huddle up"),
     ("run `{CLI} up --state <a folder it keeps>` in its start hook", "huddle up"),
@@ -517,6 +561,20 @@ mod tests {
     fn sentences_the_page_gets_name_no_command() {
         let cases = [
             (
+                "You hold no live watch-full grant from felix for ledger-claude: ask felix to run `huddle grant noor \
+                 watch-full --session ledger-claude`.",
+                "felix has not let you watch ledger-claude in full now, so you cannot join it. felix can let you, on \
+                 their Huddle page.",
+            ),
+            (
+                "felix's computer (felix-tp) did not answer yet: it may be busy, so try again. If that does not help, \
+                 ledger-claude is not live now (`huddle host ledger-claude` there), or you hold no live watch-full \
+                 grant for it or are not in its project.",
+                "felix's computer (felix-tp) did not answer yet: it may be busy, so press Join again. If that does \
+                 not help, ledger-claude is not live now, or felix no longer lets you watch it in full, or you are \
+                 not in its project.",
+            ),
+            (
                 "Huddle keeps none of it on disk. While you host a session with `huddle host`, guests also see it.",
                 "Huddle keeps none of it on disk. While you host a live session, guests also see it.",
             ),
@@ -547,6 +605,12 @@ mod tests {
                 "nobody called zed in this team (the Team page shows who is)",
             ),
             ("Approved. 2 more waiting: run `huddle approvals answer` again.", "Approved. 2 more waiting."),
+            (
+                "this computer is no longer in acme: ana took it out at 09:12. `huddle join <invite>` joins with a new \
+                 invite, `huddle init <team>` starts a team",
+                "this computer is no longer in acme: ana took it out at 09:12. A new invite joins it again, or start a \
+                 team",
+            ),
             (
                 "a text of a person's own, with `backticks` and --force",
                 "a text of a person's own, with `backticks` and --force",

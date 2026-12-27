@@ -21,7 +21,7 @@ mod gemini;
 mod hermes;
 mod zcode;
 
-pub use checks::agent_checks;
+pub use checks::{agent_checks, agent_checks_told, agents_present};
 
 /// The service's name. A non-default `HUDDLE_HOME` gets its own, so a second instance (or a test) can never
 /// replace the real one.
@@ -382,20 +382,20 @@ fn claude(exe: &Path, remove: bool, dry: bool) -> Result<Option<Report>> {
         ));
     }
     let get = |name: &str| -> Result<(bool, bool)> {
-        let out = Command::new(&bin).args(["mcp", "get", name]).stdin(std::process::Stdio::null()).output()?;
+        let out = claude_cli(&bin).args(["mcp", "get", name]).stdin(std::process::Stdio::null()).output()?;
         let existing = out.status.success();
         Ok((existing, existing && contains(&String::from_utf8_lossy(&out.stdout), &exe.display().to_string())))
     };
     let drop = |name: &str| -> Result<()> {
         if !dry {
-            Command::new(&bin)
+            claude_cli(&bin)
                 .args(["mcp", "remove", name, "--scope", "user"])
                 .stdin(std::process::Stdio::null())
                 .output()?;
         }
         Ok(())
     };
-    let legacy = Command::new(&bin).args(["mcp", "get", LEGACY_NAME]).stdin(std::process::Stdio::null()).output()?;
+    let legacy = claude_cli(&bin).args(["mcp", "get", LEGACY_NAME]).stdin(std::process::Stdio::null()).output()?;
     if legacy.status.success() && ours(&String::from_utf8_lossy(&legacy.stdout), exe) {
         drop(LEGACY_NAME)?;
         r.did(format!("removed the {LEGACY_NAME} MCP server"));
@@ -418,7 +418,7 @@ fn claude(exe: &Path, remove: bool, dry: bool) -> Result<Option<Report>> {
         r.lines.push(format!("{AGENT_NAME} MCP server already set"));
     } else {
         if !dry {
-            let out = Command::new(&bin)
+            let out = claude_cli(&bin)
                 .args(["mcp", "add", "--scope", "user", AGENT_NAME, "--"])
                 .arg(exe)
                 .arg("mcp")
@@ -733,6 +733,18 @@ pub fn gate_seen_expecting(
     }
 }
 
+/// Set on the `claude mcp ...` commands Huddle runs itself. Claude Code fires its session hooks for those too, and
+/// `huddle hook` does nothing where this is set, so a check of Claude Code (each time This computer is read) is never
+/// logged as a session of the person.
+pub const QUIET_HOOKS: &str = "HUDDLE_QUIET_HOOKS";
+
+/// `claude` run by Huddle itself: its hooks stay quiet (see [`QUIET_HOOKS`]).
+fn claude_cli(bin: &Path) -> Command {
+    let mut c = Command::new(bin);
+    c.env(QUIET_HOOKS, "1");
+    c
+}
+
 /// The version `claude --version` prints, if it answers within 5 seconds.
 pub fn claude_version() -> Option<(u32, u32, u32)> {
     let bin = agent::find_bin("claude")?;
@@ -797,6 +809,7 @@ fn codex(exe: &Path, remove: bool, dry: bool) -> Result<Option<Report>> {
     }
     let mut r = Report { agent: "Codex", ..Default::default() };
 
+    let home = crate::paths::env_var("HOME").ok();
     let cfg_path = dir.join("config.toml");
     let text = std::fs::read_to_string(&cfg_path).unwrap_or_default();
     let mut doc: toml_edit::DocumentMut = text.parse().with_context(|| format!("parsing {}", cfg_path.display()))?;
@@ -824,8 +837,8 @@ fn codex(exe: &Path, remove: bool, dry: bool) -> Result<Option<Report>> {
         t["args"] = toml_edit::value(toml_edit::Array::from_iter(["mcp"]));
         let mut env = toml_edit::InlineTable::new();
         env.insert("HUDDLE_AGENT", "codex".into());
-        if let Ok(h) = crate::paths::env_var("HOME") {
-            env.insert("HUDDLE_HOME", h.into());
+        if let Some(h) = &home {
+            env.insert("HUDDLE_HOME", h.as_str().into());
         }
         t["env"] = toml_edit::value(env);
         // Room for check_inbox(wait_secs) long-polls.
@@ -838,7 +851,14 @@ fn codex(exe: &Path, remove: bool, dry: bool) -> Result<Option<Report>> {
     let hooks_path = dir.join("hooks.json");
     let mut v = read_json(&hooks_path)?;
     let group = |event: &str, matcher: bool, timeout: u64| {
-        let mut g = json!({ "hooks": [{ "type": "command", "command": shell_cmd(exe, &format!("hook codex {event}")), "timeout": timeout }] });
+        // Codex launches hooks independently of MCP and may not inherit setup's environment.
+        let command = shell_cmd(exe, &format!("hook codex {event}"));
+        let command = match &home {
+            None => command,
+            Some(h) if cfg!(windows) => format!("$env:HUDDLE_HOME = '{}'; {command}", h.replace('\'', "''")),
+            Some(h) => format!("HUDDLE_HOME='{}' {command}", h.replace('\'', "'\\''")),
+        };
+        let mut g = json!({ "hooks": [{ "type": "command", "command": command, "timeout": timeout }] });
         if matcher {
             g["matcher"] = json!("*");
         }
@@ -1751,7 +1771,7 @@ const AGENTS: [Agent; 14] = [
         // The MCP server, and the hooks that feed the activity log.
         wired: |_| {
             agent::find_bin("claude").is_some_and(|b| {
-                Command::new(b)
+                claude_cli(&b)
                     .args(["mcp", "get", AGENT_NAME])
                     .stdin(std::process::Stdio::null())
                     .output()
@@ -1946,6 +1966,9 @@ pub async fn apply_in(
         }
         match (a.apply)(exe, removing, dry) {
             Ok(Some(r)) => {
+                if !dry {
+                    note_connected(a.id, !removing);
+                }
                 out.lines.push(format!("{}: {}", r.agent, r.lines.join("; ")));
                 out.changes.push((a.name, r.lines.iter().filter(|l| !l.ends_with(" unchanged")).cloned().collect()));
                 out.notes.extend(r.notes);
@@ -1978,6 +2001,27 @@ pub async fn apply_in(
         }
     }
     out
+}
+
+/// When Huddle was first connected to each agent here, kept in `agents-connected.json` in Huddle's home: This
+/// computer draws an agent's line from that day. Agents connected before Huddle kept this have no time.
+pub fn connected_times() -> std::collections::BTreeMap<String, i64> {
+    std::fs::read(crate::paths::home().join("agents-connected.json"))
+        .ok()
+        .and_then(|b| serde_json::from_slice(&b).ok())
+        .unwrap_or_default()
+}
+
+fn note_connected(id: &str, on: bool) {
+    let mut times = connected_times();
+    let changed = if on {
+        !times.contains_key(id) && times.insert(id.to_string(), crate::util::now_ms()).is_none()
+    } else {
+        times.remove(id).is_some()
+    };
+    if changed && let Ok(b) = serde_json::to_vec(&times) {
+        let _ = std::fs::write(crate::paths::home().join("agents-connected.json"), b);
+    }
 }
 
 /// Writes (or takes away) the app entry, with a line for the report.

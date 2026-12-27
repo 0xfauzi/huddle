@@ -10,12 +10,12 @@ const MAX_READ: u32 = 200_000;
 pub const MAX_ROWS: usize = 2_000;
 
 impl Daemon {
-    /// The requests from `since` on, newest last, at most `MAX_ROWS` (the newest, with `cut`); `count` and `since` of
-    /// the whole record.
+    /// The requests from `since` on, newest last, at most `MAX_ROWS` (the newest, with `cut`); `count`, `since` and
+    /// `hours` of the whole record.
     pub(super) fn page_record_rows(&self, since: i64) -> Result<Value> {
-        let (rows, (count, first)) = {
+        let (rows, (count, first), hours) = {
             let g = self.inner.lock().unwrap();
-            (g.store.record_since(since, MAX_READ)?, g.store.record_requests()?)
+            (g.store.record_since(since, MAX_READ)?, g.store.record_requests()?, g.store.record_request_hours()?)
         };
         let mut out: Vec<Value> = Vec::new();
         let mut at_of: HashMap<String, usize> = HashMap::new();
@@ -41,15 +41,21 @@ impl Daemon {
             if let Some((request, input, here)) = asked {
                 let r = &request.body;
                 let summary = input.as_deref().map(|i| super::super::approvals::summary(&r.tool, i));
+                // the whole call, as the approver was shown it (a command cut at 80 characters says less than was
+                // allowed or refused)
+                let whole = input.as_deref().map(|i| super::super::approvals::whole(&r.tool, i));
                 at_of.insert(r.id.clone(), out.len());
                 out.push(json!({
                     "id": r.id,
                     "at": row.at,
+                    "session": r.session,
                     "person": r.owner,
                     "where": r.label,
                     "repo": r.repo,
                     "tool": r.tool,
+                    "agent": r.agent,
                     "summary": summary,
+                    "whole": whole,
                     "asked_here": here,
                     "answer": null,
                     "by": null,
@@ -63,11 +69,15 @@ impl Daemon {
                     out[i]["answer"] = json!(answer);
                     out[i]["by"] = json!(by);
                     out[i]["note"] = json!(note);
+                    out[i]["answered_at"] = json!(row.at);
                 }
             }
         }
         let cut = out.len() > MAX_ROWS;
         let rows: Vec<Value> = out.split_off(out.len().saturating_sub(MAX_ROWS));
-        Ok(json!({ "count": count, "since": first, "from": since, "cut": cut, "rows": rows }))
+        // `hours`: every request of the whole record counted by the hour it was asked, [hour start, count], for the
+        // page's drawing of the record; the page sorts them into its own days.
+        let hours: Vec<Value> = hours.into_iter().map(|(h, n)| json!([h * 3_600_000, n])).collect();
+        Ok(json!({ "count": count, "since": first, "from": since, "cut": cut, "rows": rows, "hours": hours }))
     }
 }

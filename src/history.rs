@@ -88,6 +88,7 @@ CREATE TABLE IF NOT EXISTS turns (
     hidden_files INTEGER NOT NULL DEFAULT 0,
     more_files INTEGER NOT NULL DEFAULT 0,
     more_tools INTEGER NOT NULL DEFAULT 0,
+    stopped TEXT,
     UNIQUE (session, started_at, source)
 );
 CREATE INDEX IF NOT EXISTS turns_session ON turns (session, started_at);
@@ -118,6 +119,8 @@ CREATE TABLE IF NOT EXISTS files (
     path TEXT NOT NULL,
     added INTEGER,
     removed INTEGER,
+    shape TEXT,
+    whole TEXT,
     PRIMARY KEY (turn, path)
 );
 CREATE TABLE IF NOT EXISTS marks (
@@ -170,6 +173,10 @@ pub struct Turn {
     /// Changed files and tool calls beyond the caps: counted only.
     pub more_files: i64,
     pub more_tools: i64,
+    /// Why a guest's turn was stopped when the wheel came back to the host, in the words the live session said it
+    /// ("bob's computer stopped answering"), kept so that a later change of hands, or a restart, never says another.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stopped: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -209,6 +216,14 @@ pub struct FileRow {
     /// None for a binary file.
     pub added: Option<i64>,
     pub removed: Option<i64>,
+    /// The shape of the change (`crate::live::shape_of_diff`), what a guest's page draws: on the host's machine from
+    /// its snapshots, on a guest's as the host sent it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shape: Option<String>,
+    /// The shape of the whole file after the turn (`crate::live::whole_shape`), what a guest's File draws: the lines
+    /// around the change and the turn that wrote each, never their text.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub whole: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -254,11 +269,12 @@ fn turn_row(r: &rusqlite::Row) -> rusqlite::Result<Turn> {
         hidden_files: r.get(12)?,
         more_files: r.get(13)?,
         more_tools: r.get(14)?,
+        stopped: r.get(15)?,
     })
 }
 
 const TURN_COLS: &str = "id, session, source, by, suggested_by, started_at, ended_at, how, prompt, reply, lines, \
-                         snap_ms, hidden_files, more_files, more_tools";
+                         snap_ms, hidden_files, more_files, more_tools, stopped";
 
 impl History {
     /// The database at `path`, made 0600 in a 0700 folder.
@@ -289,6 +305,30 @@ impl History {
 
     fn init(db: Connection, path: Option<std::path::PathBuf>) -> Result<History> {
         db.execute_batch(SCHEMA)?;
+        // A file kept before shapes were: the column comes in empty.
+        let has_shape: bool =
+            db.query_row("SELECT count(*) FROM pragma_table_info('files') WHERE name = 'shape'", [], |r| {
+                r.get::<_, i64>(0)
+            })? > 0;
+        if !has_shape {
+            db.execute_batch("ALTER TABLE files ADD COLUMN shape TEXT;")?;
+        }
+        // And before whole shapes were.
+        let has_whole: bool =
+            db.query_row("SELECT count(*) FROM pragma_table_info('files') WHERE name = 'whole'", [], |r| {
+                r.get::<_, i64>(0)
+            })? > 0;
+        if !has_whole {
+            db.execute_batch("ALTER TABLE files ADD COLUMN whole TEXT;")?;
+        }
+        // And before a stopped turn kept why it was stopped.
+        let has_stopped: bool =
+            db.query_row("SELECT count(*) FROM pragma_table_info('turns') WHERE name = 'stopped'", [], |r| {
+                r.get::<_, i64>(0)
+            })? > 0;
+        if !has_stopped {
+            db.execute_batch("ALTER TABLE turns ADD COLUMN stopped TEXT;")?;
+        }
         // Deleted rows are overwritten, not just let go.
         db.execute_batch("PRAGMA secure_delete = ON;")?;
         Ok(History { db, path })
@@ -313,6 +353,21 @@ impl History {
             params![s.session, s.role, s.host, s.label, s.agent, s.repo, s.last_at],
         )?;
         Ok(())
+    }
+
+    /// The last moment kept of `session` here (a view of it, a turn's start or end, a mark), if it is kept.
+    pub fn last_at(&self, session: &str) -> Result<Option<i64>> {
+        Ok(self
+            .db
+            .query_row(
+                "SELECT max(last_at,
+                            coalesce((SELECT max(coalesce(ended_at, started_at)) FROM turns WHERE session = ?1), 0),
+                            coalesce((SELECT max(at) FROM marks WHERE session = ?1), 0))
+                 FROM sessions WHERE session = ?1",
+                [session],
+                |r| r.get(0),
+            )
+            .optional()?)
     }
 
     /// The session `session` began no later than `at` (an earlier turn of a joined session came in).
@@ -409,6 +464,13 @@ impl History {
         Ok(())
     }
 
+    /// Why the turn was stopped (the first reason counts: a later change of hands is not why it stopped).
+    pub fn turn_stopped(&self, turn: i64, why: &str) -> Result<()> {
+        self.db
+            .execute("UPDATE turns SET stopped = ?2 WHERE id = ?1 AND stopped IS NULL", params![turn, cut(why, 300)])?;
+        Ok(())
+    }
+
     pub fn set_lines(&self, turn: i64, lines: &str) -> Result<()> {
         self.db.execute("UPDATE turns SET lines = ?2 WHERE id = ?1", params![turn, lines])?;
         Ok(())
@@ -456,8 +518,8 @@ impl History {
         tx.execute("DELETE FROM files WHERE turn = ?1", [turn])?;
         for f in files.iter().take(MAX_FILES) {
             tx.execute(
-                "INSERT OR REPLACE INTO files (turn, path, added, removed) VALUES (?1, ?2, ?3, ?4)",
-                params![turn, f.path, f.added, f.removed],
+                "INSERT OR REPLACE INTO files (turn, path, added, removed, shape, whole) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                params![turn, f.path, f.added, f.removed, f.shape, f.whole],
             )?;
         }
         tx.commit()?;
@@ -475,8 +537,8 @@ impl History {
         tx.execute("DELETE FROM files WHERE turn = ?1", [turn])?;
         for f in files.iter().take(MAX_FILES) {
             tx.execute(
-                "INSERT OR REPLACE INTO files (turn, path, added, removed) VALUES (?1, ?2, ?3, ?4)",
-                params![turn, f.path, f.added, f.removed],
+                "INSERT OR REPLACE INTO files (turn, path, added, removed, shape, whole) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                params![turn, f.path, f.added, f.removed, f.shape, f.whole],
             )?;
         }
         tx.commit()?;
@@ -542,6 +604,21 @@ impl History {
             "UPDATE requests SET outcome = ?3, by = ?4, answered_at = ?5
              WHERE request = ?2 AND outcome IS NULL AND turn IN (SELECT id FROM turns WHERE session = ?1)",
             params![session, request, cut(outcome, 32), cut(by, 64), at],
+        )?;
+        Ok(())
+    }
+
+    /// A call of the session that the project's rule held and nobody allowed (`by`: who refused it, empty when the
+    /// wait ran out): kept as a request of the call's turn, of kind `gate`, outcome `denied`, so the turn reads "not
+    /// run" later. Nothing is kept for a call not seen here.
+    pub fn gate_refused(&self, session: &str, call: &str, by: &str, at: i64) -> Result<()> {
+        self.db.execute(
+            "INSERT OR IGNORE INTO requests (turn, request, kind, tool, shown, at, outcome, by, answered_at)
+             SELECT turn, call, 'gate', name, shown, ?4, 'denied', ?3, ?4 FROM tools
+             WHERE call = ?2 AND turn IN (SELECT id FROM turns WHERE session = ?1)
+               AND (SELECT count(*) FROM requests r WHERE r.turn = tools.turn) < ?5
+             LIMIT 1",
+            params![session, cut(call, 200), cut(by, 64), at, MAX_REQUESTS as i64],
         )?;
         Ok(())
     }
@@ -661,8 +738,15 @@ impl History {
         )?;
         for f in t.files.iter().take(MAX_FILES) {
             tx.execute(
-                "INSERT OR REPLACE INTO files (turn, path, added, removed) VALUES (?1, ?2, ?3, ?4)",
-                params![id, cut(&f.path, MAX_SHOWN), f.added, f.removed],
+                "INSERT OR REPLACE INTO files (turn, path, added, removed, shape, whole) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                params![
+                    id,
+                    cut(&f.path, MAX_SHOWN),
+                    f.added,
+                    f.removed,
+                    crate::live::shape_join(f.shape.as_deref(), f.at.as_deref()),
+                    f.whole.as_deref().and_then(crate::live::whole_clean)
+                ],
             )?;
         }
         tx.commit()?;
@@ -713,11 +797,19 @@ impl History {
     }
 
     pub fn files(&self, turn: i64) -> Result<Vec<FileRow>> {
-        let mut st = self
-            .db
-            .prepare_cached("SELECT path, added, removed FROM files WHERE turn = ?1 ORDER BY path LIMIT 5000")?;
+        let mut st = self.db.prepare_cached(
+            "SELECT path, added, removed, shape, whole FROM files WHERE turn = ?1 ORDER BY path LIMIT 5000",
+        )?;
         let rows = st
-            .query_map([turn], |r| Ok(FileRow { path: r.get(0)?, added: r.get(1)?, removed: r.get(2)? }))?
+            .query_map([turn], |r| {
+                Ok(FileRow {
+                    path: r.get(0)?,
+                    added: r.get(1)?,
+                    removed: r.get(2)?,
+                    shape: r.get(3)?,
+                    whole: r.get(4)?,
+                })
+            })?
             .collect::<rusqlite::Result<_>>()?;
         Ok(rows)
     }
@@ -850,6 +942,10 @@ pub struct View {
     pub projects: Vec<ProjectView>,
     /// Sessions with activity or turns in the period.
     pub sessions: Vec<SessionView>,
+    /// The mailboxes people gave a name (`huddle listen --as`), this person's own and those of teammates this computer
+    /// is told of. No agent works in one, so none is a session.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub boxes: Vec<BoxView>,
     /// Sessions of the days before, briefly.
     pub earlier: Vec<Earlier>,
     /// Messages sent or received by this person's own sessions in the period.
@@ -862,6 +958,50 @@ pub struct View {
     /// One session in full, when asked for one this person is in.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub detail: Option<Detail>,
+    /// Tool calls of this person's own sessions that wait at the approval gate for a teammate's yes, with who may
+    /// answer and whether they can now (`Daemon::gate_waits`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub gates: Vec<GateWait>,
+}
+
+/// A named mailbox (`View::boxes`).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct BoxView {
+    pub name: String,
+    pub person: String,
+    pub machine: String,
+    pub mine: bool,
+    /// The repository of the folder it was opened in, and the projects that list it.
+    pub repo: Option<String>,
+    pub projects: Vec<String>,
+    pub online: bool,
+    /// When its Huddle last had it opened, where known.
+    pub at: Option<i64>,
+}
+
+/// A tool call of this person's own session waiting at the approval gate (`View::gates`).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct GateWait {
+    /// The approval request's id.
+    pub id: String,
+    /// The session's activity id.
+    pub session: String,
+    /// The call, as the record says it: `Bash: git push origin main`.
+    pub text: String,
+    pub at: i64,
+    /// When it is refused if no one answers.
+    pub deadline: i64,
+    /// Who may answer: those it was sent to (`online`), then those who hold approve but whose computers it could not
+    /// reach (`online: false`, `since`: when Huddle last heard from one of their computers).
+    pub approvers: Vec<GateApprover>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct GateApprover {
+    pub name: String,
+    pub online: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub since: Option<i64>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -929,6 +1069,17 @@ pub struct SessionView {
     /// is in it: whoever its person lets watch it in full can join it now. `live` says this computer is in it.
     #[serde(default)]
     pub hosted: bool,
+    /// `busy` or `idle`, where it runs now and its agent (or its shell) says which.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub state: Option<String>,
+    /// Huddle runs it as a live session (here, or on a teammate's computer as its presence says): a message to it waits
+    /// for its next turn, which only its host or driver starts.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub turns_only: bool,
+    /// A request of its agent's waits for these people's answer, until a time (its gate's, as its host's presence
+    /// says): everyone in the project sees that it waits, and for whom.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub waits: Option<crate::proto::SessionWaits>,
     /// The line of text: `status` (set with `huddle status`), `prompt` (the latest, of a session this person is
     /// in), or `files` (changed files).
     pub line: Option<Line>,
@@ -1022,6 +1173,10 @@ pub struct Detail {
     /// way, that the host shares only from when it went live, that none were kept, or why), if anything.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub earlier: Option<String>,
+    /// The same as a word the page draws by: `getting` (asked, none come yet), `coming` (some came, more are on the
+    /// way), `from-now`, `off`, `none`, `old` (the host's Huddle sends none), `cut` (the oldest were not sent).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub earlier_state: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -1060,6 +1215,9 @@ pub struct MessageView {
     /// `replied`, `rejected`, `expired`. Received: `held`, `waiting`, `given` (to the agent), `replied`, `refused`,
     /// `dropped`. Never "read": Huddle cannot know that.
     pub stage: String,
+    /// When it came to its stage.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stage_at: Option<i64>,
     pub reply_to: Option<String>,
     /// The activity ids of the two sessions, where known.
     pub from_session: Option<String>,
@@ -1070,6 +1228,12 @@ pub struct MessageView {
     /// It asked to be shown on the person's screen (`--notify`).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub notify: bool,
+    /// Where a person wrote it from on their page.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub place: Option<crate::proto::MsgPlace>,
+    /// Written to this person (their own mailbox): when they saw it, on any of their computers.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seen_at: Option<i64>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -1083,6 +1247,9 @@ pub struct Waiting {
     pub from: String,
     pub text: String,
     pub at: i64,
+    /// An approval: the guest who drove the owner's session when it asked, whose prompt made the call.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub by: Option<String>,
 }
 
 /// A message for the person themselves (`View::shown`).
@@ -1104,6 +1271,9 @@ pub struct Shown {
     pub reply_to: Option<String>,
     /// The message of this person's it answers, where the view has it.
     pub answers: Option<Answered>,
+    /// Where its writer wrote it from on their page.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub place: Option<crate::proto::MsgPlace>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -1165,6 +1335,24 @@ mod tests {
     }
 
     #[test]
+    fn a_call_a_rule_held_and_nobody_allowed_is_kept_as_never_run() {
+        let h = History::memory();
+        h.session(&s("S1", "own")).unwrap();
+        let t = h.turn_start("S1", "own", Some("alice"), None, 2000, None, lines::PENDING).unwrap();
+        h.tool(t, "c1", "Bash", Some("cargo test login"), None, 2100).unwrap();
+        h.gate_refused("S1", "c1", "carol", 2200).unwrap();
+        h.gate_refused("S1", "c1", "carol", 2300).unwrap();
+        h.gate_refused("S1", "c-none", "carol", 2300).unwrap();
+        let r = h.requests(t).unwrap();
+        assert_eq!(r.len(), 1);
+        assert_eq!(
+            (r[0].request.as_str(), r[0].kind.as_str(), r[0].shown.as_deref(), r[0].outcome.as_deref()),
+            ("c1", "gate", Some("cargo test login"), Some("denied"))
+        );
+        assert_eq!((r[0].by.as_deref(), r[0].answered_at), (Some("carol"), Some(2200)));
+    }
+
+    #[test]
     fn a_turn_is_kept_once_with_its_parts_and_goes_with_age() {
         let h = History::memory();
         h.session(&s("S1", "own")).unwrap();
@@ -1181,7 +1369,7 @@ mod tests {
             t,
             &"2".repeat(40),
             7,
-            &[FileRow { path: "src/a.rs".into(), added: Some(3), removed: Some(1) }],
+            &[FileRow { path: "src/a.rs".into(), added: Some(3), removed: Some(1), shape: None, whole: None }],
             2,
         )
         .unwrap();
@@ -1246,7 +1434,14 @@ mod tests {
             tools: vec![crate::live::EarlierTool { name: "Bash".into(), shown: "make".into(), ok: Some(true) }],
             more_tools: 2,
             lines: lines::COUNTED.into(),
-            files: vec![crate::live::EarlierFile { path: "a.rs".into(), added: Some(2), removed: Some(1) }],
+            files: vec![crate::live::EarlierFile {
+                path: "a.rs".into(),
+                added: Some(2),
+                removed: Some(1),
+                shape: None,
+                at: None,
+                whole: None,
+            }],
             hidden_files: 1,
             more_files: 0,
             ..Default::default()
@@ -1262,7 +1457,10 @@ mod tests {
         );
         assert_eq!((k.lines.as_str(), k.hidden_files, k.more_tools), (lines::COUNTED, 1, 2));
         assert_eq!(g.tools(k.id).unwrap()[0].ok, Some(true));
-        assert_eq!(g.files(k.id).unwrap(), vec![FileRow { path: "a.rs".into(), added: Some(2), removed: Some(1) }]);
+        assert_eq!(
+            g.files(k.id).unwrap(),
+            vec![FileRow { path: "a.rs".into(), added: Some(2), removed: Some(1), shape: None, whole: None }]
+        );
     }
 
     #[test]

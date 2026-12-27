@@ -16,11 +16,15 @@
 //   {"id":10,"cmd":"log","page":"alice"}  (console errors, CSP reports, requests to other hosts, dialogs)
 //   {"id":11,"cmd":"upload","page":"alice","text":"Choose the file","path":"/tmp/x.json"}  (a file picked)
 //   {"id":12,"cmd":"download","page":"bob","role":"button","name":"Save it","path":"/tmp/y.txt"}
+//   {"id":13,"cmd":"reload","page":"alice"}                 (the browser's reload, as F5)
+//   {"id":14,"cmd":"tab","page":"alice","as":"alice2"}      (its address copied into a second tab of that browser)
 const { chromium } = require('playwright');
 const readline = require('readline');
 
 (async () => {
-  const browser = await chromium.launch();
+  // HUDDLE_STORY_RESOLVE: host names mapped as a workspace provider's DNS would (a page opened at another address)
+  const rules = process.env.HUDDLE_STORY_RESOLVE ? ['--no-proxy-server', `--host-resolver-rules=${process.env.HUDDLE_STORY_RESOLVE}`] : [];
+  const browser = await chromium.launch({ args: rules });
   const pages = {};
   const out = (o) => process.stdout.write(JSON.stringify(o) + '\n');
   const rl = readline.createInterface({ input: process.stdin });
@@ -45,7 +49,8 @@ const readline = require('readline');
     let p = get(m.page).page;
     let root = p;
     // `withinRole`: the element of that role named `within` (a list, a region); else the innermost part holding those words
-    if (m.within) root = m.withinRole ? p.getByRole(m.withinRole, { name: m.within }) : p.locator('li,section,aside,dialog,[role=dialog],form,fieldset,div').filter({ hasText: m.within }).last();
+    // that shows (a view the page hid keeps its rows, and is never where a person presses)
+    if (m.within) root = m.withinRole ? p.getByRole(m.withinRole, { name: m.within }) : p.locator('li,section,aside,dialog,[role=dialog],form,fieldset,div').filter({ hasText: m.within, visible: true }).last();
     let l;
     if (m.role) l = root.getByRole(m.role, { name: m.name, exact: !m.loose });
     else if (m.label) l = root.getByLabel(m.label, { exact: !m.loose });
@@ -60,16 +65,20 @@ const readline = require('readline');
       case 'open': {
         if (pages[m.page]) await pages[m.page].ctx.close();
         const ctx = await browser.newContext({ viewport: { width: m.width || 1440, height: m.height || 900 },
-          deviceScaleFactor: m.scale || 1, colorScheme: m.dark ? 'dark' : 'light', permissions: ['clipboard-read', 'clipboard-write'] });
+          deviceScaleFactor: m.scale || 1, colorScheme: m.dark ? 'dark' : 'light', permissions: ['clipboard-read', 'clipboard-write'],
+          ignoreHTTPSErrors: !!m.origin });
+        // `shift`: the page's clock runs this many ms from the real one (a world on another day: page_back_live.py)
+        if (m.shift) await ctx.clock.install({ time: Date.now() + m.shift });
         const page = await ctx.newPage();
         const rec = { ctx, page, log: [], requests: [] };
         page.on('console', (c) => { if (c.type() === 'error' || c.type() === 'warning') rec.log.push(c.type() + ': ' + c.text()); });
         page.on('pageerror', (e) => rec.log.push('pageerror: ' + e.message));
         page.on('dialog', (d) => { rec.log.push('dialog: ' + d.message()); d.dismiss(); });
-        page.on('request', (r) => { if (!/^http:\/\/(127\.0\.0\.1|localhost):\d+\//.test(r.url()) && !r.url().startsWith('file:') && !r.url().startsWith('data:') && !r.url().startsWith('blob:')) rec.requests.push(r.url()); });
+        // `origin`: the page is served at another address too (a workspace's forwarded port or the provider's address)
+        page.on('request', (r) => { if (!/^http:\/\/(127\.0\.0\.1|localhost):\d+\//.test(r.url()) && !(m.origin && r.url().startsWith(m.origin + '/')) && !r.url().startsWith('file:') && !r.url().startsWith('data:') && !r.url().startsWith('blob:')) rec.requests.push(r.url()); });
         pages[m.page] = rec;
         await page.goto(m.url || 'file://' + m.file);
-        await page.waitForURL(/^http:\/\/(127\.0\.0\.1|localhost):\d+\/claim$/, { timeout: 20000 });
+        await page.waitForURL(m.origin ? new RegExp('^' + m.origin.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '/(claim)?$') : /^http:\/\/(127\.0\.0\.1|localhost):\d+\/claim$/, { timeout: 20000 });
         await page.waitForLoadState('domcontentloaded');
         return page.url();
       }
@@ -128,7 +137,17 @@ const readline = require('readline');
         return m.path;
       }
       case 'log': { const r = get(m.page); return { log: r.log, requests: r.requests }; }
-      case 'close': { const r = pages[m.page]; if (r) { await r.ctx.close(); delete pages[m.page]; } return true; }
+      // the browser's own reload (F5), and the page's address copied into a second tab of the same browser (`as`)
+      case 'reload': { const p = get(m.page).page; await p.reload({ waitUntil: 'domcontentloaded', timeout: ms }); return p.url(); }
+      case 'tab': {
+        const r = get(m.page), page = await r.ctx.newPage(), rec = { ctx: r.ctx, page, log: [], requests: [], tab: true };
+        page.on('pageerror', (e) => rec.log.push('pageerror: ' + e.message));
+        page.on('dialog', (d) => { rec.log.push('dialog: ' + d.message()); d.dismiss(); });
+        pages[m.as] = rec;
+        await page.goto(m.url || r.page.url(), { waitUntil: 'domcontentloaded' });
+        return page.url();
+      }
+      case 'close': { const r = pages[m.page]; if (r) { await (r.tab ? r.page.close() : r.ctx.close()); delete pages[m.page]; } return true; }
       default: throw new Error('unknown command ' + m.cmd);
     }
   }

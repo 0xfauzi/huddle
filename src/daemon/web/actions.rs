@@ -257,11 +257,11 @@ impl Daemon {
             // ---- the team and its people ----
             "/api/people/remove" => {
                 let b = body!(WhoBody);
-                done(self.remove(&b.who))
+                confirm(self.remove_start(&b.who, true))
             }
             "/api/people/compare" => {
                 let b = body!(CompareBody);
-                confirm(self.verify_start(&b.person, &b.digest))
+                confirm(self.verify_start(&b.person, &b.digest, true))
             }
             "/api/people/forget" => {
                 let b = body!(PersonBody);
@@ -357,7 +357,13 @@ impl Daemon {
         let mut first: BTreeMap<String, (i64, Option<String>)> = BTreeMap::new();
         for s in team.members.values() {
             let m = &s.body;
-            let admitted = team.admissions.get(&m.endpoint.to_string());
+            // A computer that left (or was taken out) and was let in again: its latest admission is its member
+            // entry, signed by whoever let it in this time; the first one stays in `admissions`.
+            let again = m.active && s.by != m.endpoint;
+            let admitted = team
+                .admissions
+                .get(&m.endpoint.to_string())
+                .map(|a| if again && s.body.ts > a.body.ts { s } else { a });
             // The founder's first computer let itself in.
             let by = admitted.filter(|a| a.by != m.endpoint).and_then(|a| name(&a.by));
             let joined = admitted.map(|a| a.body.ts);
@@ -369,16 +375,34 @@ impl Daemon {
                     *f = (at, by_other);
                 }
             }
+            // How it came in: with an invite made for one (four words, or a one-time link), which then names it
+            // as its user, or else with the team link.
+            let used = team.invites.iter().find(|(_, i)| !i.body.reusable && i.body.used_by == Some(m.endpoint));
+            let came_by = match (used, joined) {
+                (Some((_, i)), _) if i.body.person.is_some() => Some("own"),
+                (Some(_), _) => Some("words"),
+                (None, Some(_)) if by.is_some() => Some("link"),
+                _ => None,
+            };
             people.entry(m.person.clone()).or_default().push(json!({
+                "came_by": came_by,
+                "invite": used.map(|(h, _)| h.clone()),
                 "machine": m.machine,
                 "key": m.endpoint.fmt_short().to_string(),
                 "me": m.endpoint == me,
                 "active": m.active,
                 "removed_at": (!m.active).then_some(m.ts),
+                // Taken out by the computer itself: its person left (`huddle leave`), nobody took it out.
+                "left": !m.active && s.by == m.endpoint,
+                // Who took it out, when someone did: said beside "is out of the team" on everyone's page.
+                "out_by": (!m.active && s.by != m.endpoint).then(|| name(&s.by).map(|(p, _)| p)).flatten(),
                 "joined": joined,
                 "let_in_by": by.map(|(p, mach)| json!({ "person": p, "machine": mach })),
                 "online": info.is_some_and(|i| i.online),
                 "link": info.and_then(|i| i.link.clone()),
+                // How it was last reached, also once offline: a computer that came through the relay is not reached
+                // while this one cannot reach the relay, which is not the same as being away.
+                "last_link": self.net().and_then(|n| n.last_relay(&m.endpoint)).map(|r| if r { "relay" } else { "direct" }),
                 "rtt_ms": info.and_then(|i| i.rtt_ms),
                 "last_seen": info.and_then(|i| i.last_seen),
                 // It runs an older Huddle, still on Reason's relays and public address lookup from its side.
@@ -641,24 +665,38 @@ impl Daemon {
         } else {
             b.approvers.join(" or ")
         };
+        // The rules in the page's words ("commands", "changes to files"), never as the gate writes them.
+        let words =
+            |rules: &[String]| and_list(&rules.iter().map(|r| super::rights::rule_words(r)).collect::<Vec<_>>());
         let mut lines = vec![format!(
-            "In project {}, tool calls of your sessions that match {} wait for {who} to say yes, up to {} seconds, \
-             then are refused.",
+            "In project {}, {} of your sessions wait for {who} to say yes, up to {}, then are refused.",
             p.name,
-            and_list(&policy.rules),
-            policy.wait_secs
+            words(&policy.rules),
+            // as the page says it: "5 minutes", "90 seconds"
+            match policy.wait_secs {
+                60 => "1 minute".to_string(),
+                s if s % 60 == 0 => format!("{} minutes", s / 60),
+                s => format!("{s} seconds"),
+            }
         )];
         if let Some(old) = &before {
-            lines.push(format!(
-                "Before: calls that match {} waited for {}. Calls that match only the rules before now run without \
-                 asking anyone.",
-                and_list(&old.rules),
-                if old.approvers.is_empty() {
-                    "anyone you gave the right to approve".into()
-                } else {
-                    old.approvers.join(" or ")
-                }
-            ));
+            let dropped: Vec<String> = old.rules.iter().filter(|r| !policy.rules.contains(r)).cloned().collect();
+            if !dropped.is_empty() {
+                let w = words(&dropped);
+                let mut c = w.chars();
+                let w = c.next().map(|f| f.to_uppercase().chain(c).collect::<String>()).unwrap_or_default();
+                lines.push(format!("{w} no longer wait: they run without asking anyone."));
+            }
+            if old.approvers != policy.approvers {
+                lines.push(format!(
+                    "Until now they waited for {}.",
+                    if old.approvers.is_empty() {
+                        "anyone you gave the right to approve".into()
+                    } else {
+                        old.approvers.join(" or ")
+                    }
+                ));
+            }
         }
         if !shown.on {
             lines.push("The gate is off on this computer: the rules count once it is on again.".into());
@@ -799,8 +837,21 @@ impl Daemon {
         let left_out = !copy.rows.iter().any(|r| {
             serde_json::from_str::<Value>(&r.body).is_ok_and(|b| b.get("input").is_some_and(|i| !i.is_null()))
         });
+        // The computers whose keys signed its answers, by name where a team knows the key (else the short key).
+        let mut signers: Vec<String> = Vec::new();
+        for a in &report.allows {
+            let n = self
+                .team_state()
+                .and_then(|t| t.member(&a.machine).map(|m| m.machine.clone()))
+                .or_else(|| copy.team.as_ref().and_then(|t| t.member(&a.machine).map(|m| m.machine.clone())))
+                .unwrap_or_else(|| a.machine.fmt_short().to_string());
+            if !signers.contains(&n) {
+                signers.push(n);
+            }
+        }
         json!({
             "report": report,
+            "signers": signers,
             "held_to_this_team": pinned,
             "person": copy.person,
             "machine": copy.machine.fmt_short().to_string(),

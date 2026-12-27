@@ -37,7 +37,8 @@ Every product does the same thing at each start: `huddle up`. It
 - starts Huddle in the background and prints one line;
 - always exits 0, so a problem in Huddle never stops your workspace from starting.
 
-It never starts or joins a team, and makes no identity. Join once, by hand, in the workspace's terminal:
+It never starts or joins a team, and makes no identity. Join once, by hand: on Huddle's page, opened as below (paste
+the team link, give your name), or in the workspace's terminal:
 
 ```
 huddle join <team link> --as <your name>
@@ -60,7 +61,8 @@ in `huddle up`. Join after the workspace is created, not in its image.
 
 If the workspace was rebuilt and its state folder was not kept, `huddle up` says "with no Huddle identity here" and
 `huddle team` says so too. Huddle does not make a new identity in silence. Join again with your team link; the
-machine the workspace had stays in the team (offline) until someone removes it with `huddle remove`.
+machine the workspace had stays in the team (offline) until someone takes it out, on the Team page or with
+`huddle remove`, at a computer with a screen: it is confirmed in Huddle's window.
 
 ## Open the page
 
@@ -70,7 +72,8 @@ forward`, `coder port-forward`, DevPod): any local port works, and no setting is
 minutes. If a sign-in page comes first and the page then shows a box, paste the code into it.
 
 With the product's own address for the port (Coder's app, a codespace's port address), tell Huddle the address once:
-`huddle up --origin https://...`. `huddle page` then prints that link too. Huddle answers only to that one address and
+`huddle up --origin https://...`. A Huddle that runs already starts again to serve there (a page open at the old
+address then asks for a new code). `huddle page` then prints that link too. Huddle answers only to that one address and
 to `localhost`; any other address gets a page that names the address and this setting.
 
 How a request is checked: Host must be `127.0.0.1`, `localhost` or `[::1]` (any port), or exactly the configured

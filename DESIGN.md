@@ -324,7 +324,10 @@ on iroh's relay service (`iroh-relay`, feature `server`), runs in two places:
   address or port puts back the relay the team was using here. `huddle relay host --off` stops it, and refuses while
   the team still names it (unless `--anyway`). The setting is `own-relay.json` in the state folder; the relay starts
   with the daemon. `huddle relay` says which relay the team uses, whether this computer is on it, and, when it runs
-  here, how many computers are connected.
+  here, how many computers are connected. The computer that serves it says so in its presence (`Presence::relay_here`,
+  the address; older engines ignore it), and each teammate's computer keeps which one that is (`relay-on:<url>` in its
+  store), so that while it cannot reach the relay, its page can say the relay runs on that person's computer, also
+  after a restart and while that computer is off.
 - *alone on a server*: `huddle relay serve --team KEY [--team KEY2 ...] [--listen 0.0.0.0:3340] [--tls-cert PEM
   --tls-key PEM] [--quic-port 7842] [--max-clients 1000] [--rate BYTES_PER_S]`, or the same from `HUDDLE_RELAY_*`
   variables in a container. It reads and writes no file but the certificate (no state folder, no team files, no
@@ -456,7 +459,9 @@ Measured (2026-12-22, one Linux computer, 4 cores; the clients in the load test 
 - *meta*: team name and optional relay. The name is kept whole, but shown (and carried in links) cut to 60
   characters.
 
-Any member may invite and remove. No machine can admit itself; it can sign its own departure. Invites die with
+Any member may invite and remove. Huddle asks for a removal in its window first
+("Confirming in person"), so a program that only runs commands cannot take a teammate out; teammates check only that a
+member signed it, so a changed copy of Huddle on a member's computer still could. No machine can admit itself; it can sign its own departure. Invites die with
 the machine that made them and are single use. Entries stamped more than a day ahead are refused. A removed
 machine can no longer connect, but it is not made cryptographically powerless: this is for friends.
 
@@ -2506,7 +2511,9 @@ would be lost both in the live session and when the host reopens it. `--model` b
 stream without the flag was not measured. `crossSessionInbound` because a post to the streamed process's own inbox
 socket started a turn that the model answered, and with the setting nothing arrived in 40 s (measured); with the
 user's own settings file saying `"crossSessionInbound": "accept"` and the flag saying `refuse`, a post again started
-nothing in 40 s (measured), so the flag wins over the user's file. The socket pair because a same-user process could
+nothing in 40 s (measured), so the flag wins over the user's file. Mail for the session is written in by the daemon instead, through the one queue: as a turn of its own (source
+`message`, the host's turn, its text the sender's framed message) once the session is idle while its host drives
+(`live_mail_turn`); while a guest drives, the next turn's `UserPromptSubmit` hook hands it over. The socket pair because a same-user process could
 write into the agent's standard input through `/proc/<pid>/fd/0` when it was a pipe, and could not when it was a
 socket (`ENXIO`, measured); the same holds for standard output, which a writer could otherwise fill with made-up
 `result` or `can_use_tool` lines. The folder's hooks still ran with `--settings` given (`SessionStart` seen), and
@@ -2870,8 +2877,8 @@ before the session went live (the person's own turns, from hooks, and earlier li
 whose events were no longer kept. They come from the host's `history.db`, so only for the days it keeps
 (`[history] keep_days`, 30 by default).
 
-**What goes.** Per turn (`live::EarlierTurn`): who sent it and who suggested it, when it started and ended and how, the
-prompt, the agent's last reply, each tool's name and its command or input with whether it worked (at most 100, the rest
+**What goes.** Per turn (`live::EarlierTurn`): who sent it and who suggested it, when it started and ended and how (for a
+guest's turn stopped when the wheel came back, why, in the words the live session said it), the prompt, the agent's last reply, each tool's name and its command or input with whether it worked (at most 100, the rest
 counted), and the changed files with lines added and removed (at most 200, the rest counted), with the turn's line
 state. Not snapshots or diffs, not permission requests, not messages. A tool's input is the live stream's: for a tool
 that writes or edits a file (Write, Edit) it holds the text written, cut at 4,000 characters, as it does live; the
@@ -3017,9 +3024,12 @@ most 2 event streams (a choice).
   another origin that tried a `fetch` with that header sent only the preflight, which was refused, and the request
   never came; a plain `no-cors` post from it did arrive, without the token and with its own `Origin`, which the checks
   above refuse;
-- at most 32 connections and 10 s to send the headers. When all 32 are open, the oldest connection that never had a
-  request answered with success (so never showed a launch code, a page key or a token) is closed to make room; only
-  when every one of them did is a new connection dropped. Every size and count in this list is a choice. Found in
+- at most 32 connections and 10 s to send the headers. When all 32 are open, a connection with no request on it (a
+  stream counts until it ends) is closed to make room: first the oldest that never had a request answered with success
+  (so never showed a launch code, a page key or a token) and is more than a second old, then the one a page left idle
+  longest, then one just opened; when every one has a request on it, a new connection is dropped. Found in use: a
+  browser keeps about ten open for each window, all proven, so a fourth window of Huddle got no room and stayed
+  blank (tests/e2e/page_back.py, part `looks`, opens four). Every size and count in this list is a choice. Found in
   review: 40 idle connections from any local user, another OS user's too, kept a real claim from being answered,
   because new connections were dropped at the limit. This is an availability limit, not a secret: a program that keeps
   opening connections can still slow the page down, and `huddle take` and `huddle live end` from a terminal work
@@ -3169,7 +3179,8 @@ was refused (one run, Linux). Built:
 - The server takes the port it had last time (`live/port`) when that is free, so a page or a forwarded port finds the
   same address across runs; `[web] port` still wins. If another program holds the port, the page left open tells
   Huddle's answers from that program's (Huddle's Content-Security-Policy is on every answer, a 403 included) and says
-  that another program now uses its address, and keeps looking in case it lets go.
+  that another program now uses its address (said once, not redrawn), and keeps looking: when that program lets go
+  before Huddle starts, the page says Huddle stopped again and comes back with it.
 - `huddle stop` stops and hands nothing over (people and tests use it to stop Huddle). `huddle folder` now asks for a
   restart (`Restart`, new on the socket; a daemon from before it is stopped instead), so a page open while a folder
   changes comes back.
@@ -3210,7 +3221,8 @@ Team and people:
   computer of theirs came after the comparison, `unverified`); and each of their computers, with who let it in, when,
   online, the link and its round trip. No date for a comparison: the record of it keeps none.
 - `GET /api/people/words?person=`: the 12 words. `POST /api/people/compare {person, digest}`: through the window, as
-  `huddle verify`. `POST /api/people/forget {person}` and `POST /api/people/remove {who}`: at once.
+  `huddle verify`. `POST /api/people/forget {person}`: at once. `POST /api/people/remove {who}`: through
+  the window, which names who and which computers go; if those changed while it was open, nobody goes.
 
 Projects:
 
@@ -3436,7 +3448,9 @@ ended without `Ended`, and the page says the same for both.
 - Before a guest sends: a guest's text that starts with `/` or `!`, or holds an `@` that starts a word, is refused on
   the page with one sentence ("Text starting with / or ! is for alice to type." or "A word starting with @ would
   attach a file from alice's computer. Write it without the @."), and the text stays.
-- A view page: "Another page acts for you now. This one can watch, stop Claude, take back and end."
+- A view page: "This page only watches" and one line, "Another page of yours, or a terminal, acts for you now." or "A
+  new page watches until you let it act.", beside "Let this page act" (a press on a notification brings what it was
+  about up on the page that acts, where one is open, rather than opening one more that watches).
 - A host page with another holder open: the strip says "Claude Code has this session open in another terminal (pid
   N). Type /exit there; until then nothing is sent." and the button does nothing.
 - A self-started turn that was stopped, and a mode that was set back: one quiet line each.

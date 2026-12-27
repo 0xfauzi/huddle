@@ -13,6 +13,7 @@ mod diagnostics;
 mod directory;
 mod drive;
 mod elsewhere;
+mod foryou;
 mod gate;
 mod grants;
 mod history;
@@ -36,6 +37,8 @@ mod teamops;
 mod verify;
 mod watchfull;
 mod web;
+#[cfg(unix)]
+pub(crate) use web::kept_listener;
 
 // For the message an app entry shows when the page cannot open (`crate::open`), and the Start menu shortcut.
 #[cfg(target_os = "macos")]
@@ -48,6 +51,7 @@ pub(crate) use confirm::window_program;
 #[cfg(all(unix, not(target_os = "macos")))]
 pub(crate) use notify::markup;
 
+use crate::locks::Mutex;
 use crate::{
     config::Config,
     git::{self, GitInfo},
@@ -64,7 +68,7 @@ use iroh::SecretKey;
 use serde_json::{Value, json};
 use std::{
     collections::{HashMap, HashSet, VecDeque},
-    sync::{Arc, Mutex, RwLock},
+    sync::{Arc, RwLock},
     time::{Duration, Instant},
 };
 use tokio::{
@@ -105,10 +109,11 @@ pub async fn run(service: bool, after: bool) -> Result<()> {
         log("another daemon is already running");
         return Ok(());
     };
+    let _ = std::fs::remove_file(paths::stopped_by_hand());
     let mut listener = ipc::Listener::bind()?;
     let daemon = Arc::new(Daemon::open()?);
     // Pages the daemon before this one handed over come back first, before anything slower.
-    daemon.web_take_over().await;
+    daemon.web_take_over(after).await;
     if daemon.cfg().debug_log {
         daemon.known_to_debug_log(daemon.team_state().as_ref());
         match crate::debuglog::start() {
@@ -150,6 +155,7 @@ pub async fn run(service: bool, after: bool) -> Result<()> {
     tokio::spawn(daemon.clone().relay_loop());
     tokio::spawn(daemon.clone().passkey_loop());
     tokio::spawn(daemon.clone().web_keep_open());
+    tokio::spawn(daemon.clone().foryou_loop());
     loop {
         let stream = listener.accept().await?;
         tokio::spawn(daemon.clone().serve(stream));
@@ -265,8 +271,12 @@ pub struct Daemon {
     net_lock: tokio::sync::Mutex<()>,
     /// Recent message times per sender, for the rate limit.
     rate: Mutex<HashMap<String, VecDeque<Instant>>>,
-    /// When a notification from each sender was last shown here.
-    shown: Mutex<HashMap<String, Instant>>,
+    /// What is for this machine's person, and what their screen was told (see `foryou`). A leaf lock.
+    foryou: Mutex<foryou::ForYou>,
+    /// Woken when what is for the person changed, for the pages' streams.
+    foryou_changed: Notify,
+    /// Woken when something may be for the person: it is looked at again at once.
+    foryou_poke: Notify,
     /// Each session's `ask_user` question that is up, with its answer once there is one.
     asks: Mutex<HashMap<String, ask::Asking>>,
     /// Until this deadline, sessions that were live before startup get time to register again.
@@ -566,7 +576,9 @@ impl Daemon {
             net: RwLock::new(None),
             net_lock: tokio::sync::Mutex::new(()),
             rate: Mutex::new(HashMap::new()),
-            shown: Mutex::new(HashMap::new()),
+            foryou: Mutex::new(foryou::ForYou::new()),
+            foryou_changed: Notify::new(),
+            foryou_poke: Notify::new(),
             asks: Mutex::new(HashMap::new()),
             startup_grace_ends: Instant::now() + sessions::HOOK_TTL,
             plain_until: Mutex::new(None),
@@ -769,6 +781,8 @@ impl Daemon {
                 if let Some(l) = g.live.get_mut(&key) {
                     l.retry = None;
                 }
+                drop(g);
+                self.read_by_person(&changed);
                 Value::Null
             }
             Request::PushFailed { key, ids } => {
@@ -787,7 +801,7 @@ impl Daemon {
                 let relays = teamops::asked_relay(relay, relays, teamops::CHOOSE_RELAY)?;
                 json!(self.create_team(&name, &person, relays, proof).await?)
             }
-            Request::Join { ticket, person, proof } => json!(self.join_team(&ticket, &person, proof).await?),
+            Request::Join { ticket, person, proof } => json!(self.join_team(&ticket, &person, None, proof).await?),
             Request::Proof { jws } => json!(self.attach_proof(&jws)?),
             Request::Invite { me, hours } => json!(self.invite(me, hours).await?),
             Request::Team => json!(self.team_info()?),
@@ -811,7 +825,7 @@ impl Daemon {
                 json!(g.live.get(&key).filter(|l| l.last_hook.is_some()).map(|_| key))
             }
             Request::Link { new } => json!(self.link(new).await?),
-            Request::Remove { who } => json!(self.remove(&who)?),
+            Request::Remove { who } => json!(self.remove_start(&who, false)?),
             Request::Leave { force } => json!(self.leave(force).await?),
             Request::SetRelay { url, relays } => {
                 let relays = teamops::asked_relay(url, relays, crate::render::NO_PUBLIC_RELAY)?;
@@ -836,7 +850,7 @@ impl Daemon {
             Request::ProjectCreate { name, repos } => json!(self.project_create(&name, &repos)?),
             Request::ProjectChange { project, change } => json!(self.project_change(&project, &change)?),
             Request::VerifyCode { person } => json!(self.verify_code(&person)?),
-            Request::VerifyStart { person, digest } => json!(self.verify_start(&person, &digest)?),
+            Request::VerifyStart { person, digest } => json!(self.verify_start(&person, &digest, false)?),
             Request::ConfirmWait { ticket, wait_secs } => json!(self.confirm_wait(&ticket, wait_secs).await?),
             // Any program running as this user can send a request: none of them records a match (see `confirm`).
             Request::VerifyConfirm { person, .. } => {
@@ -877,7 +891,7 @@ impl Daemon {
             Request::Ignore { code } => json!(self.ignore(&code)?),
             Request::Pass { person, session, minutes, direct } => {
                 let gate = self.pass_codex_gate(session.as_deref(), direct).await;
-                json!(self.pass(&person, session.as_deref(), minutes, direct, gate)?)
+                json!(self.pass(&person, session.as_deref(), minutes, direct, gate, false)?)
             }
             Request::Take { session, revoke } => json!(self.take(session.as_deref(), revoke)?),
             Request::Resume { session } => json!(self.resume(session.as_deref())?),
@@ -1017,6 +1031,8 @@ impl Daemon {
 
     /// Before an exit: guests of sessions hosted here hear why their join ends, the network closes, the socket goes.
     async fn shut_down(&self) {
+        notify::close_waiting();
+        self.live_shutdown();
         self.web_stop();
         self.drive_shutdown();
         tokio::time::sleep(Duration::from_millis(150)).await;
