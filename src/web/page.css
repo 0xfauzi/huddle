@@ -1506,3 +1506,9 @@ textarea.f9{resize:none;overflow:hidden;min-height:0;display:block;white-space:p
 .wh9b{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 #todo .wh9q p{margin:2px 0 0;color:var(--ink)}
 .wh9s h3{margin-top:0}
+
+/* lane reach: boxes */
+.bx9a{white-space:nowrap}.bx9 .sent2 .bx9a .lnk{margin-left:12px}.bx9 .sent2 .bx9a .lnk:first-child{margin-left:0}
+.bx9 .sent2 b{font-weight:600}
+.bx9f{margin:-2px 0 16px}.bx9f .f9{max-width:320px;margin-bottom:10px}
+.bx9 .sure{margin:0 0 18px}

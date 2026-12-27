@@ -529,6 +529,11 @@ pub enum Request {
         all: bool,
     },
     Held,
+    /// The person's own mailboxes here (`huddle mailbox`): listed, or one changed (`daemon/boxes.rs`).
+    Mailboxes {
+        #[serde(default)]
+        change: Option<crate::boxes::BoxChange>,
+    },
     /// Activity events this machine may show, after `after`, waiting up to `wait_secs` for one (`huddle watch`).
     ActivitySince {
         #[serde(default)]
