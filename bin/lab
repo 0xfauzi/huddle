@@ -1,0 +1,20 @@
+#!/bin/bash
+# lab up [WORKTREE] [LABDIR]: starts lasting Huddles for alice, bob, carol (one team, words compared, project web, real Claude Code on PATH
+#   through haiku; LAB_PEOPLE='{"alice":"mbp","bob":"xps"}' for two) and a browser; returns when ready. Page files are read live from the worktree.
+# lab x 'python' [LABDIR]: runs code in it: P (tests/e2e/page_story.py Part: P.open_huddle(w), P.click, P.fill, P.see, P.text, P.cli(w,...),
+#   P.in_terminal(w,...) for what asks in the window, P.confirm(w)), shot(w,name), js(w,code), buttons(w), repo(w).
+# lab down [LABDIR]: stops it and deletes its world (logs and shots stay). LABDIR defaults to p10/labs/<worktree name>.
+B=$(dirname "$(readlink -f "$0")"); D=$(dirname $B); c=$1; shift
+case $c in
+up) W=$(cd "${1:-.}" && git rev-parse --show-toplevel); export LAB_TREE=$W LAB=${2:-$D/labs/$(basename $W)}; mkdir -p $LAB/bin $LAB/tmp; [ -S $LAB/lab.sock ] && { echo "already up: $LAB"; exit 0; }
+ cp $W/target/debug/huddle $LAB/bin/huddle; cd $LAB; NODE_PATH=$(npm root -g) setsid env -u CLAUDE_CODE_MESSAGING_SOCKET -u CLAUDE_CODE_MESSAGING_TOKEN -u CLAUDE_CODE_SESSION_ID -u CLAUDE_CODE_REMOTE_SESSION_ID -u CLAUDECODE python3 $B/lab_up.py > $LAB/up.log 2>&1 < /dev/null &
+ for i in $(seq 150); do [ -S $LAB/lab.sock ] && break; sleep 1; done; tail -12 $LAB/up.log; echo "LABDIR $LAB; daemon logs: $LAB/world/lab/<person>/*.log";;
+x|down) if [ $c = x ]; then code=$1; LAB=${2:-}; else code=QUIT; LAB=${1:-}; fi; LAB=${LAB:-$D/labs/$(basename $(git rev-parse --show-toplevel))}
+ LAB=$LAB python3 - "$code" <<'P'
+import os,socket,sys
+s=socket.socket(socket.AF_UNIX);s.connect(os.environ["LAB"]+"/lab.sock");s.sendall(sys.argv[1].encode()+b"\n\0\n")
+while (c:=s.recv(65536)): sys.stdout.write(c.decode(errors="replace"))
+P
+ [ $c = down ] && { for i in $(seq 60); do kill -0 $(cat $LAB/pid) 2>/dev/null || break; sleep 1; done; rm -rf $LAB/world $LAB/tmp $LAB/lab.sock $LAB/bin; };;
+esac
+exit 0

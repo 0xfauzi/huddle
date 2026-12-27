@@ -1,0 +1,4 @@
+#!/bin/bash
+# Usage: realclaude HOME_DIR COMMAND... Runs a command (the real `claude`, or a daemon that will start it) with a home of its own and no tie to any other session. Always pass --model haiku to claude.
+H=$1; shift; mkdir -p "$H/.claude"
+exec env -u CLAUDE_CODE_MESSAGING_SOCKET -u CLAUDE_CODE_MESSAGING_TOKEN -u CLAUDE_CODE_SESSION_ID -u CLAUDE_CODE_REMOTE_SESSION_ID -u CLAUDECODE -u CLAUDE_CODE_ENTRYPOINT HOME="$H" CLAUDE_CONFIG_DIR="$H/.claude" "$@"

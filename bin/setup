@@ -1,0 +1,11 @@
+#!/bin/bash
+# Usage: bin/setup BRANCH [BASE]. Once per machine: designs beside the kit, a worktree /home/user/work on BRANCH (from BASE, default
+# origin/claude/p10-together), and a place where `land` keeps claude/p10-together (/home/user/huddle-p10).
+set -e; R=/home/user/huddle; cd $R; git fetch -q origin designs claude/p10-together main "+refs/heads/$1:refs/remotes/origin/$1" 2>/dev/null || git fetch -q origin designs claude/p10-together main
+mkdir -p /home/user/huddle-kit/par; [ -d /home/user/designs ] || git worktree add -q --detach /home/user/designs origin/designs
+[ -d /home/user/huddle-p10 ] || git worktree add -q -B claude/p10-together /home/user/huddle-p10 origin/claude/p10-together
+B=${2:-origin/claude/p10-together}; git rev-parse -q --verify origin/$1 >/dev/null && B=origin/$1
+[ -d /home/user/work ] || git worktree add -q -B "$1" /home/user/work "$B"
+command -v ld.lld >/dev/null || { apt-get update -qq; apt-get install -y -qq lld; }
+git -C $R config user.name >/dev/null || git -C $R config user.name Claude; git -C $R config user.email >/dev/null || git -C $R config user.email noreply@anthropic.com
+echo "ready: work in /home/user/work ($1)"; rustc --version; command -v claude tmux chromium node || true

@@ -1,0 +1,16 @@
+#!/bin/bash
+# Usage: land [worktree]. Lands a lane's committed work on claude/p10-together: merges the newest one in (conflicts: resolve, commit, run again),
+# formats, builds, uses the program as two people for a minute (quick.py: open the pictures it names), then moves claude/p10-together.
+W=$(cd "${1:-.}" && git rev-parse --show-toplevel); D=/home/user/huddle-kit; T=/home/user/huddle-p10
+exec 7>$D/land.lock; flock 7; cd "$W"
+[ -z "$(git status --porcelain)" ] || { echo "commit your work first"; exit 1; }
+[ -z "$(git -C $T status --porcelain)" ] || { echo "$T is not clean: tell the lead"; exit 1; }
+git fetch -q origin claude/p10-together && git -C $T merge -q --ff-only FETCH_HEAD # what sessions on other machines landed
+git merge --no-edit claude/p10-together || { echo "CONFLICTS: resolve with understanding of both sides, commit, run land again"; exit 1; }
+cargo fmt --check >/dev/null || { cargo fmt; git commit -qam "Format" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_013c5M5w6RfTA85F8pxGenXT"; }
+$D/bin/build "$W" || exit 1
+rm -f target/lock-order.log; O=$D/quick/$(basename $W); rm -rf $O
+$D/bin/clean timeout 240 python3 $D/bin/quick.py "$W" $O || { echo "not landed: fix it, run land again"; exit 1; }
+git push -q origin HEAD:claude/p10-together || { echo "another machine landed meanwhile: run land again"; exit 1; }
+git -C $T merge --ff-only "$(git rev-parse HEAD)" ||exit 1; echo "landed: claude/p10-together is $(git -C $T rev-parse --short HEAD)"

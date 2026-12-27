@@ -1,0 +1,11 @@
+#!/bin/bash
+# Usage: build [worktree]. Builds that worktree's huddle into <worktree>/target/debug/huddle. Up to 3 builds at once.
+W=$(cd "${1:-.}" && git rev-parse --show-toplevel); P=/home/user/huddle-kit/par
+export CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 RUSTFLAGS="-Clink-arg=-fuse-ld=lld"
+while :; do for i in 2 3 1; do L=$P/build$i.lock; [ $i = 1 ] && L=$P/build.lock; exec 9>$L; flock -n 9 && break 2; done; sleep 1; done
+export CARGO_TARGET_DIR=$P/target$([ $i = 1 ] || echo $i); cd "$W"; s=$(date +%s)
+touch -d "$(date -d '+3 min' '+%F %T')" src/main.rs
+cargo clean -q -p huddle --locked # the folder is shared: never reuse another worktree's program
+cargo build --locked 2>&1 | grep -v '^ *Compiling\|^ *Fresh' | tail -${LINES_OUT:-60}; [ ${PIPESTATUS[0]} = 0 ] || exit 1
+mkdir -p target/debug; cp "$CARGO_TARGET_DIR/debug/huddle" target/debug/.huddle.new && mv target/debug/.huddle.new target/debug/huddle
+echo "built $(git rev-parse --short HEAD)$(git diff --quiet || echo +changes) in $(( $(date +%s)-s )) s: $W/target/debug/huddle"
