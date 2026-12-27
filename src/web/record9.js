@@ -80,7 +80,7 @@ R.todo=(S,todo,x)=>{if(!S?.sid||S.box)return;const me=x.me,L=x.live,redraw=x.red
  const cb=r&&S.role==='guest'&&live?cameBack(r):null;
  if(cb&&!R.gone.has(sid+':'+cb.back)&&Date.now()-cb.back<2*3600000)todo.append(since(r,cb,me,items));
  const ds=decisions(r,items);
- if(ds.length&&!(cb&&!R.gone.has(sid+':'+cb.back)))todo.append(h('div',{cls:'dec9'},...ds.slice(-3).map(d=>h('p',{},h('b',{},d.by===me?'You':d.by),` decided: ${d.text} `,h('span',{cls:'t'},hm(d.at))))));
+ if(ds.length&&!(cb&&!R.gone.has(sid+':'+cb.back)))todo.append(h('div',{cls:'dec9'},...ds.slice(-3).map(d=>/* the time inside the sentence, so that it never stands alone on a line after the decision's last word */h('p',{},h('b',{},d.by===me?'You':d.by),` decided at ${hm(d.at)}: ${String(d.text).replace(/\s+$/,'')}${/[.!?]$/.test(String(d.text).trim())?'':'.'}`))));
  if(R.form===sid)todo.append(form(S,redraw));
  else if(live&&(host||S.role==='guest'))todo.append(h('div',{cls:'un9'},h('button',{cls:'lnk',on:()=>{R.form=sid;R.focused=0;redraw()}},'Write down a decision')));
  if(!live&&r&&(r.turns||[]).length)todo.append(h('div',{cls:'un9'},h('button',{cls:'k o s',on:()=>{R.open=sid;redraw()}},'Read the record')))};

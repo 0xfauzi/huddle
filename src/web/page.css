@@ -1848,7 +1848,7 @@ section.fold9 svg path.tm-hair{stroke-linecap:round}
 .stop textarea.fl9.inv9:not(:placeholder-shown){box-shadow:inset 0 -2px var(--inv)}
 .stop textarea.fl9.inv9::placeholder{color:var(--invmid);opacity:1}
 .stop textarea.fl9.inv9:focus-visible{box-shadow:inset 0 -2px var(--inv)}
-/* (as drawn, moment 6: a step that cannot be taken yet is the same pill, filled grey, its word in the box's own colour) */.stop .k.idle{background:var(--invmid);color:var(--ink);box-shadow:none}
+/* (as drawn, moment 6: a step that cannot be taken yet is the same pill, filled grey, its word in the box's own colour) */.stop .k.idle{background:#8e8e96;color:#0d0d0f;box-shadow:none;opacity:1}
 .askp9 .room9s{margin-top:8px}
 .askp9w{overflow-wrap:anywhere}.askp9l{display:block;margin-top:4px;color:var(--ink);overflow-wrap:anywhere;text-wrap:pretty}
 /* ---- point: pointing at a line, following a person's view (point.js; prototype of working together, moment 2) ---- */

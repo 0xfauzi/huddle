@@ -505,7 +505,7 @@ try:
     K1 = w.get("id")
     st = until(lambda: (asked_to(follows["bob"].last(), "alice") or [{}])[0].get("stage") == "shown"
                and asked_to(follows["bob"].last(), "alice")[0], 10)
-    check("bob's strip says it shows where alice is", st and "It shows where alice is" in st.get("line", ""),
+    check("bob's strip says it is on alice's computer", st and "On alice's computer since" in st.get("line", ""),
           asked_to(follows["bob"].last(), "alice"))
 
     # ---- 2. answers (the first from alice's page) ----

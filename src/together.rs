@@ -32,9 +32,6 @@ pub const MAX_LABEL: usize = 80;
 pub const KNOCK_MAX_MS: i64 = 8 * 3600 * 1000;
 /// "In 10 minutes".
 pub const LATER_MS: i64 = 10 * 60 * 1000;
-/// After this long without a word from the person asked, the asker reads "It shows where alice is since ..." (a
-/// choice, as the design says).
-pub const QUIET_AFTER_MS: i64 = 2 * 60 * 1000;
 /// A mark that someone writes is gone this long after the last word of it (a choice: "about 3 s").
 pub const MARK_TTL_MS: i64 = 3000;
 /// While someone writes, their Huddle says so again this often, so a lost "stopped" still ends within `MARK_TTL_MS`.
