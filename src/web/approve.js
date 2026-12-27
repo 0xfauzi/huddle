@@ -45,7 +45,8 @@ HUD.approve={
   const cmd=()=>h('div',{cls:'cmd mono ap9cmd',tabindex:0,'aria-label':'The whole request'},C.units9?C.units9(String(q.cmd||'')):String(q.cmd||''));
   /* a rule of the project asks them, the host handed nothing over: page.js draws it, with how long it waits */if(o.me&&!q.handed)return null;
   if(o.me){/* the host: who answers it, and Deny, which is always there */
-   return ofWho(h('section',{id:'stop',cls:'q ap9h ap9g','aria-label':`A request ${who} answers`},h('small',{},`${who} answers this one. ${S.ag} waits.`),cmd(),h('div',{},btn('Deny',()=>o.act({act:'answer',request:q.id,hash:'',answer:{decision:'deny',message:''}}),'k o s',{id:'no'}),lnk('Take it back',()=>unhand(S))),h('small',{cls:'s2'},`You let ${who} allow what ${S.ag} asks to run in ${S.L?.label||S.s?.label||'this session'} until it ends. You can still deny it yourself.`)),who)}
+   /* drawn as the drawing (8b): in black, as the request it is, with Deny, which is always there; taking the right back stays under the people once it is answered */
+   return h('section',{id:'stop',cls:'stop ap9a ap9g','aria-label':`A request ${who} answers`},h('h3',{},`${who} answers this one. ${S.ag} waits.`),cmd(),h('div',{cls:'btns ap9b'},btn('Deny',()=>o.act({act:'answer',request:q.id,hash:'',answer:{decision:'deny',message:''}}),'k o',{id:'no'})),h('p',{cls:'also'},`You let ${who} allow what ${S.ag} asks to run in ${S.L?.label||S.s?.label||'this session'} until it ends. You can still deny it yourself.`))}
   if(!all.includes(C.me()))return null;
   /* the one asked: in black, with what led to it, as the host's Huddle says; only the window allows */
   const ask=(C.view()?.waiting||[]).find(w=>w.kind==='approval'&&w.session===S.sid)||(C.view()?.waiting||[]).find(w=>w.kind==='approval'&&String(w.from).startsWith(S.host+'/'));
@@ -53,10 +54,11 @@ HUD.approve={
   const cd=C.CODES.get(S.sid),win=ask&&cd?.approval===ask.id;
   const nt=h('input',{cls:'f9 sm ap9n','aria-label':`A word for ${S.host}`,placeholder:`A word for ${S.host}, if you deny`,maxlength:500});if(ask){nt.value=NOTE.get(ask.id)||'';nt.oninput=()=>NOTE.set(ask.id,nt.value);nt.onkeydown=e=>{e.stopPropagation();if(e.key==='Enter')refuse(S,ask.id)}}
   const left=q.deadline?Math.max(0,Math.round((q.deadline-Date.now())/60000)):0;
-  return h('section',{id:'stop',cls:'stop ap9a','aria-label':'A request for you to answer'},
+  /* data-fy: shown here, so the line of what waits (told.js) does not say it a second time */
+  return h('section',{id:'stop',cls:'stop ap9a','aria-label':'A request for you to answer',...(ask?{'data-fy':`approval:${ask.id}`}:{})},
    h('h3',{},`${S.host}\u2019s ${S.ag} wants to run, in ${own?'your':(turn?.by||S.host)+'\u2019s'} turn`),cmd(),
-   ctx?.prompt?h('p',{cls:'ln1'},`Asked for: \u201c${ctx.prompt}\u201d`):null,
-   ctx?.so_far?.length?h('p',{cls:'ln1'},`This turn so far: ${ctx.so_far.join(', ')}.`):null,
+   /* one paragraph, as drawn: whose prompt it came from, then what the turn did before it */
+   ctx?.prompt||ctx?.so_far?.length?h('p',{cls:'ln1'},[ctx?.prompt?`Asked for: ${ctx.prompt} (${own?'your':(turn?.by||S.host)+'\u2019s'} prompt)`:null,ctx?.so_far?.length?`This turn so far: ${ctx.so_far.join(', ')}.`:null].filter(Boolean).join(' ')):null,
    ctx?.reason?h('p',{cls:'ln1'},`${S.ag} says why: ${ctx.reason}`):null,
    win?h('div',{cls:'cw9b',role:'status'},h('strong',{cls:'mono'},cd.code),h('p',{},`Type this code into the window Huddle opened. It shows the command whole, with the prompt it came from. A note you write there goes to ${S.host}.`)):
    ask?h('div',{cls:'btns ap9b'},btn('Open the window',()=>openWin(S,ask.id),'k',{id:'yes'}),btn('Deny',()=>refuse(S,ask.id),'k o',{id:'no'})):h('p',{cls:'inherit'},'Your Huddle has not heard of it yet.'),

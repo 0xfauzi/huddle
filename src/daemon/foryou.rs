@@ -475,8 +475,18 @@ impl Daemon {
                             format!("approval:{}", w.id),
                             "approval",
                             &who,
-                            format!("{who} asks you to approve"),
-                            if w.by.is_some() {
+                            // The driver asked is the one who reads it: never "alice asks you" to alice.
+                            if who == self.person {
+                                format!("{owner}\u{2019}s {} asks you to approve", agent_of(&w.session))
+                            } else {
+                                format!("{who} asks you to approve")
+                            },
+                            if who == self.person {
+                                format!(
+                                    "In your turn in {owner}\u{2019}s session {name}, it {does}. Answer by {}.",
+                                    crate::render::hhmm(w.at)
+                                )
+                            } else if w.by.is_some() {
                                 format!(
                                     "{who} drives {owner}\u{2019}s session {name}, which {does}. Answer by {}.",
                                     crate::render::hhmm(w.at)

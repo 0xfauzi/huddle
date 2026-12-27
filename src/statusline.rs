@@ -68,17 +68,20 @@ pub fn render(i: &StatusLineInfo) -> String {
         if !i.guests.is_empty() {
             parts.push(format!("{} joined", i.guests.iter().map(|g| name(g)).collect::<Vec<_>>().join(", ")));
         }
-        parts.push(match (&i.driver, &i.mode) {
-            (Some(d), Some(m)) => format!("{} drives ({m})", name(d)),
-            (Some(d), None) => format!("{} drives", name(d)),
-            (None, _) => "you drive".to_string(),
+        parts.push(match (&i.driver, &i.mode, &i.next) {
+            (None, _, Some(n)) => format!("you drive, {} when this turn ends", name(n)),
+            (Some(d), Some(m), _) => format!("{} drives ({m})", name(d)),
+            (Some(d), None, _) => format!("{} drives", name(d)),
+            (None, _, None) => "you drive".to_string(),
         });
     }
     if i.halt {
         parts.push("halted: run huddle resume".into());
     }
-    if !i.here.is_empty() {
-        let who = list(&i.here.iter().map(|p| name(p)).collect::<Vec<_>>());
+    // Who joined is said once: "bob in web | bob joined" named bob twice.
+    let here: Vec<String> = i.here.iter().filter(|p| !(i.hosted && i.guests.contains(p))).map(|p| name(p)).collect();
+    if !here.is_empty() {
+        let who = list(&here);
         parts.insert(
             1,
             match &i.project {
@@ -182,6 +185,14 @@ mod tests {
         i.mode = None;
         i.halt = true;
         assert_eq!(render(&i), "huddle: on | bob, carol joined | you drive | halted: run huddle resume");
+        i.halt = false;
+        i.next = Some("bob".into());
+        assert_eq!(render(&i), "huddle: on | bob, carol joined | you drive, bob when this turn ends");
+        // Who joined is not named again among who is online.
+        i.next = None;
+        i.here = vec!["bob".into(), "dave".into()];
+        i.project = Some("web".into());
+        assert_eq!(render(&i), "huddle: on | dave in web | bob, carol joined | you drive");
         // A halt outlives hosting.
         let mut j = info("live");
         j.halt = true;
