@@ -1,6 +1,6 @@
 # Lane session: the live session page (moments 2, 5, 7)
 
-Branch `claude/last-session` (b81260e, p10-together 244f518 merged in). Files changed: `src/web/writing.js`, `src/web/page.js`,
+Branch `claude/last-session` (latest: claude/last-team and p10-together 186e9c87 merged in, rebuilt, story and `cargo test web::` run again after the merge: all pass; `bin/pagelint .`: fine). Files changed: `src/web/writing.js`, `src/web/page.js`,
 `src/web/page.css` (rules at the end under "lane session", plus two edits to `.said pre.cb`), one line added to `src/web/write.js`
 (an export, team's file), `tests/e2e/writing.py` (one click), new `tests/e2e/session_last.py`.
 
@@ -8,7 +8,7 @@ How I looked: `tests/e2e/session_last.py` runs two real Huddles (alice hosts, bo
 and takes pictures at 1440 light, 1440 dark and 720 of each state. The sheets below are drawing on the left, program on the right,
 both at 1440x900. In the drawings bob hosts and alice is the guest; in the program it is the other way round, so names and colours
 are swapped (the host is blue here, orange in the drawings). Done with `cargo test web::` (45 passed) and `node --check` after
-every change. There is no `pagelint` in the kit (LAST.md names one), so it was not run. No Rust changed: `cargo clippy` and
+every change. pagelint came into the kit later and passes. No Rust changed: `cargo clippy` and
 `cargo fmt` not run.
 
 ## The listed faults
@@ -58,3 +58,16 @@ the drawing puts it in the right column ("You to alice's Claude, 13:03 … Shown
 - No 200% zoom of joints and ends. No contrast, target size or overlap measurement by script.
 - Moments 2, 5 and 7 at 400. The real Claude Code (stand-in only).
 - Outside my lane, seen and not fixed: the header's black pill for a held message (team); a guest's "Write to alice / Write down a decision" links (record9, write) that no drawing has.
+
+## Added after the lead's notes on moment 3 (m3-guest-sent.png)
+The lead's four points come from a suggestion that was sent ("with your words"); drawing m3 is words taken in, so it has no marks.
+For a suggestion the agreed picture is moment 4 (drawings/4-alice-1440-light-27-z.png): a soft swell on the guest's strand where it
+was made, and a stroke down to the band inside the turn it became.
+1. The stroke: kept, because moment 4 draws it (about 130 px into the turn, not on its mark). Seen in m5-host: when the turn is
+   narrow it falls next to a crossing. Not changed.
+2. "A large ring then a filled dot 16 px on": the ring is where the guest joined; the dot was the suggestion, drawn as a round
+   dot. Fixed: it is now a soft swell, as in moment 4 (`suggest.js`). It still sits 16 px after the ring when the suggestion
+   came right after joining.
+3. The band and the strand end 13 px before the names; drawn: about 36 px. NOT fixed. I moved the live end (`nx-6`) and the end
+   did not move, so the end is set somewhere else in `braid()`. I took the change back rather than leave crossings I had not checked.
+4. The box 4 px higher than drawn: not looked at.
