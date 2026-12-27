@@ -346,6 +346,12 @@ os.execv("{BIN}", ["{BIN}", "fake-claude-stream", *a])
             raise Step(f"{who}: the page shows no code for Huddle's window:\n{self.text(who)[:1200]}")
         return self.answer_window(who, code, cancel)
 
+    def take_wheel(self, who):
+        """What Let drive offers a guest who did not ask: they say yes, and then drive."""
+        self.see(who, "offers you the wheel", ms=30000)
+        self.click(who, "Take it", ms=10000)
+        self.see(who, "Send to Claude", ms=30000)
+
     def finish(self):
         for who in self.people:
             try:
@@ -631,7 +637,7 @@ def part_live():
         P.click("alice", "Let drive", ms=30000)
         w = P.confirm("alice")
         P.check("passing the wheel goes through Huddle's window, which names bob", "bob" in w, w)
-        P.see("bob", "Send to Claude", ms=30000)
+        P.take_wheel("bob")
         P.check("bob's page says he drives", "drive" in P.text("bob"), P.text("bob")[:1500])
         P.shot("bob", "driving")
         time.sleep(1)  # a press right as the wheel changes hands is not taken (the page says so)
@@ -643,8 +649,8 @@ def part_live():
         time.sleep(1)  # a press as a request appears is not taken
         P.click("alice", "Allow once")
         # What was run: the command, and under it how it ended
-        until(lambda: re.search(r"ls\ssrc\s*\n\s*Worked", P.text("bob")), 30)
-        P.check("bob reads that ls src worked", re.search(r"ls\ssrc\s*\n\s*Worked", P.text("bob")) is not None,
+        until(lambda: re.search(r"ls\ssrc\s+worked", P.text("bob")), 30)
+        P.check("bob reads that ls src worked", re.search(r"ls\ssrc\s+worked", P.text("bob")) is not None,
                 P.text("bob")[-800:])
         P.see("bob", 'fake reply to: RUN: ls src')
         P.check("bob drives a turn, alice answers its approval on her page, and the turn ends", True)

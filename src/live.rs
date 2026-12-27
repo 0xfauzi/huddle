@@ -144,6 +144,9 @@ pub enum Event {
         approvers: Vec<String>,
         rule: String,
         deadline: i64,
+        /// The host let this teammate answer (`approve`); without it, a rule of the project asks them.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        handed: bool,
     },
     GateSettled {
         request: String,
@@ -773,13 +776,14 @@ pub fn for_guest(ev: &Event, home: &str) -> Option<Event> {
                 cut,
             }
         }
-        Event::Gate { request, tool, shown, approvers, rule, deadline } => Event::Gate {
+        Event::Gate { request, tool, shown, approvers, rule, deadline, handed } => Event::Gate {
             request: request.clone(),
             tool: tool.clone(),
             shown: f(shown, MAX_INPUT),
             approvers: approvers.clone(),
             rule: f(rule, 200),
             deadline: *deadline,
+            handed: *handed,
         },
         Event::Info { info } => {
             let mut i = (**info).clone();

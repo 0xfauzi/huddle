@@ -272,9 +272,13 @@ def part_crash():
 
 
 def let_drive(P):
+    """alice lets bob drive and bob takes it. Huddle's window asks once per person and session (wheel.py checks that), so
+    a later time, unless Huddle restarted, no code comes and the offer goes at once."""
     P.click("alice", "Let drive", ms=30000)
-    P.confirm("alice")
-    P.see("bob", "Send to Claude", ms=30000)
+    code = P.code_shown("alice", ms=6000)
+    if code:
+        P.answer_window("alice", code)
+    P.take_wheel("bob")
     time.sleep(1)
 
 
@@ -589,7 +593,7 @@ def part_rejoin():
         P.check("bob keeps what he saw and what he typed", "fake reply to: Say hello" in b and "Unsent words of bob" in b,
                 b[:1500])
         P.click("bob", "Join again")
-        P.see("bob", "Suggest to alice", ms=30000)
+        P.see("bob", "Your suggestion", ms=30000)
         observe(P, "rejoined", n=1500)
         P.check("bob's page is live again with his draft in the box", "Unsent words of bob" in draft_of(P, "bob"),
                 body(P, "bob")[:1500])
@@ -637,7 +641,7 @@ def part_hostback():
         P.check("once alice is live again, bob's headline says so, not that her Huddle stopped",
                 not re.search(r"computer stopped at \d\d:\d\d\.\n", b) and re.search(r"alice runs \S+ live again", b) is not None, b[:1500])
         P.click("bob", "Join again")
-        P.see("bob", "Suggest to alice", ms=30000)
+        P.see("bob", "Your suggestion", ms=30000)
         let_drive(P)
         send(P, "bob", "From bob in the session again")
         P.see("alice", 'fake reply to: From bob in the session again', ms=30000)
@@ -711,7 +715,7 @@ def part_twogrants():
         time.sleep(3)
         observe(P, "taken", n=1500)
         a, b = body(P, "alice"), body(P, "bob")
-        P.check("alice reads that she took the wheel back, not the right", "took the wheel back" in a
+        P.check("alice reads that she took the wheel back, not the right", "You drive again." in a
                 and "took back the right" not in a, a[:1500])
         P.check("bob reads that alice took the wheel back, not his right", "took the wheel back" in b
                 and "took back the right" not in b, b[:1500])
@@ -739,7 +743,7 @@ def part_watchagain():
         out = P.in_terminal("alice", "grant", "bob", "watch-full", "--project", "api", "--for", "1h")
         P.check("alice gives bob the right to watch again", "Gave bob" in out, out[-400:])
         P.click("bob", "Join again", ms=40000)
-        P.see("bob", "Suggest to alice", ms=30000)
+        P.see("bob", "Your suggestion", ms=30000)
         time.sleep(2)
         print(P.in_terminal("alice", "revoke", "--to", "bob", "--right", "watch-full"), flush=True)
         time.sleep(5)
@@ -797,7 +801,7 @@ def part_guestcrash():
         P.open_huddle("bob", scale=SCALE)
         P.click("bob", "Join", ms=30000)
         P.click("bob", "Open", ms=30000)
-        P.see("bob", "Suggest to alice", ms=30000)
+        P.see("bob", "Your suggestion", ms=30000)
         time.sleep(2)
         observe(P, "bob-back", ("alice", "bob"), 2500)
         look(P, "bob", "bob-back")
@@ -865,7 +869,7 @@ def part_crashwhy():
                 title == "(1) Huddle" and "You were in api-claude" in body(P, "bob"), (title, body(P, "bob")[:1200]))
         P.click("bob", "Join", ms=30000)
         P.click("bob", "Open", ms=30000)
-        P.see("bob", "Suggest to alice", ms=30000)
+        P.see("bob", "Your suggestion", ms=30000)
         time.sleep(2)
         observe(P, "bob-back", ("alice", "bob"), 2500)
         P.check("once bob is back in, nothing waits for him", ev(P, "bob", "document.title") == "Huddle",
@@ -1041,7 +1045,7 @@ def part_morning():
         out = P.in_terminal("alice", "grant", "bob", "watch-full", "--project", "api", "--for", "1h")
         P.check("alice lets bob watch again", "Gave bob" in out, out[-300:])
         P.click("bob", "Join", ms=40000)
-        P.see("bob", "Suggest to alice", ms=30000)
+        P.see("bob", "Your suggestion", ms=30000)
         P.see("bob", "Go on from yesterday", ms=30000)
         time.sleep(2)
         observe(P, "back-in", n=2500)

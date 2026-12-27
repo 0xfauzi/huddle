@@ -211,29 +211,24 @@ def part_waits():
             until(lambda: "alice" in a.tool("list_team"), 20)
             a.tool("send_message", to="alice/api-claude", message=text)
         P.click("alice", "Team")
-        P.see("alice", "Two messages from", ms=30000)
+        P.see("alice", "The login test is flaky again.", ms=30000)
+        P.see("alice", "Is the parser change ready to merge?", ms=30000)
         t = P.text("alice")
-        P.check("one message from each one's agent: the words say so, one name for each sender (bob's Claude Code)",
-                re.search(r"Two messages from (bob|carol)\u2019s Claude Code and (bob|carol)\u2019s Claude Code are held",
-                          t) and "agents and" not in t, t[:1500])
+        P.check("one message from each one's agent: each is whole, and says whose agent wrote it and that it waits for her",
+                all(f"{p}\u2019s Claude Code wrote to your Claude Code in api-claude" in t for p in ("bob", "carol"))
+                and "Claude Code gets it only if you give it." in t, t[:1500])
         P.shot("alice", "held")
-        # (last round) she refuses carol's and keeps bob's: what is still held can be passed on or refused from there
-        P.click("alice", "Read them")
-        P.see("alice", "Pass on both", ms=10000)
-        js(P, "alice", "(()=>{const b=[...document.querySelectorAll('#side9 li button,#side li button')].find(b=>"
-                       "/The login test is flaky/.test(b.textContent));b.click();return 1})()")
-        P.click("alice", "Refuse it")
-        P.see("alice", "Keep it", ms=10000)
-        P.click("alice", "Refuse it")
-        P.see("alice", "Refused one", ms=20000)
-        rest = js(P, "alice", "[...document.querySelectorAll('.mh9a button')].map(b=>b.textContent)")
-        P.check("after refusing one, the one still held has Pass it on and Refuse it there, not only Close",
-                "Pass it on" in rest and "Refuse it" in rest, rest)
+        # she says not now to carol's and keeps bob's
+        js(P, "alice", "(()=>{const b=[...document.querySelectorAll('#map button,#waits button,button')].filter(b=>b.textContent==='Not now');"
+                       "const c=b.find(b=>{let e=b;while(e&&!/wrote to your/.test(e.innerText))e=e.parentElement;return e&&/parser change/.test(e.innerText)&&!/flaky/.test(e.innerText)});c.click();return 1})()")
+        P.see("alice", "Is the parser change ready to merge?", ms=20000, not_=True)
+        P.check("the one she did not answer still waits, with its answers",
+                "The login test is flaky again." in P.text("alice") and "Give it to Claude Code" in P.text("alice"),
+                P.text("alice")[:900])
         P.shot("alice", "held-refused-one")
         told = until(lambda: (lambda t: t if "refused your message" in t else None)(agents[1].tool("check_inbox")), 30)
         P.check("the agent whose message was refused is told so in its inbox, by Huddle, never as a teammate",
                 bool(told) and "<huddle-notice" in told and "alice refused your message" in told, told)
-        P.click("alice", "Close")
 
         # ---- edge: alice answers bob from Team: the drawing ends where the page's words do ----
         P.cli("bob", "send", "alice", "Can you review my branch?")
@@ -411,7 +406,7 @@ def part_waits():
         P.check("Huddle's window for Let drive says the commands the rule holds wait for carol, not only for alice",
                 "wait for carol" in (w or "") and "cannot answer them" not in (w or ""), (w or "")[:900])
         P.click("bob", "Session")
-        P.see("bob", "You drive now", ms=30000)
+        P.take_wheel("bob")
         P.fill("bob", "What should Claude do?", "RUN: cargo test login")
         P.click("bob", "Send to Claude")
         time.sleep(1)

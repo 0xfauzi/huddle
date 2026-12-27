@@ -1697,6 +1697,7 @@ impl Daemon {
                             approvers: vec![h.to.clone()],
                             rule: h.rule.clone(),
                             deadline: now() + h.wait_ms,
+                            handed: true,
                         };
                         self.live_emit(run, &mut st, ev);
                         self.live_info(run, &mut st);
@@ -2587,6 +2588,7 @@ impl Daemon {
             approvers: approvers.to_vec(),
             rule: rule.to_string(),
             deadline,
+            handed: false,
         };
         self.live_emit(&run, &mut st, ev);
     }
@@ -5210,6 +5212,20 @@ mod tests {
         let sent = take_sent(&w.a, &w.b.key.public());
         assert!(!sent.iter().any(|f| matches!(f, Wire::LiveEarlier { .. })), "{sent:?}");
         assert!(held(&w).is_empty());
+    }
+
+    #[tokio::test]
+    async fn the_add_on_going_away_leaves_a_live_session_and_its_guests() {
+        let w = world();
+        live(&w).await;
+        bob_in(&w).await;
+        // Claude Code's add-on shares every session it runs in, a live one too; then its connection closes.
+        const BAND: u64 = 9001;
+        w.a.host(BAND, &w.id).unwrap();
+        w.a.joined_conn_closed(BAND);
+        pump_all(&w);
+        assert!(w.a.hosted_has_guests(&w.id), "bob was dropped");
+        assert_eq!(w.b.guest_in().as_deref(), Some(w.id.as_str()));
     }
 
     #[tokio::test]

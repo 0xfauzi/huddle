@@ -232,10 +232,26 @@ pub fn health() -> Option<(bool, String)> {
     if left_out() {
         return Some((true, format!("Huddle beside the prompt: left out (`{} setup` asks again)", crate::CLI)));
     }
+    let version = claude_version();
     if !installed() {
+        // Setup adds nothing to a Claude Code too old for it: asking for setup again would lead nowhere.
+        if let Some(v) = version.filter(|v| *v < CLAUDE_MIN) {
+            let (a, b, c) = CLAUDE_MIN;
+            return Some((
+                true,
+                format!(
+                    "Huddle beside the prompt: not added, this Claude Code is {}.{}.{} and it needs {a}.{b}.{c} or \
+                     newer (update Claude Code, then run `{} setup`)",
+                    v.0,
+                    v.1,
+                    v.2,
+                    crate::CLI
+                ),
+            ));
+        }
         return Some((false, format!("Huddle beside the prompt is not installed: run `{} setup`", crate::CLI)));
     }
-    match claude_version() {
+    match version {
         Some(v) if v < CLAUDE_MIN => {
             return Some((
                 false,

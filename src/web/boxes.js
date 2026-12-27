@@ -27,14 +27,14 @@ function one(b){const name=h('b',{},b.name),out=[];
  const L9=(t,f)=>D.lnk(t,f,{'aria-label':`${t} ${b.name}`});
  const doing=b.own?[]:[' ',h('span',{cls:'bx9a'},...(b.away?[L9('Bring back',()=>act(b.name,'restore')),L9('Retire',()=>will(b.name,'retire'))]:[L9('Rename',()=>{ui.ask={name:b.name,act:'rename'};ui.will=null;ui.typed='';ui.bad=null;C.redraw()}),L9('Put away',()=>will(b.name,'archive')),L9('Retire',()=>will(b.name,'retire'))]))];
  const listen=b.listening?' A listen waits on it now.':'';
- if(b.own)out.push(h('p',{cls:'sent2'},name,` is your own address, where teammates write to you: ${unread(b)}. Last used ${ago(b.last_used)}.`,listen));
+ if(b.own)out.push(h('p',{cls:'sent2'},h('b',{},'Your own'),`, where teammates write to you: ${unread(b)}. Last used ${ago(b.last_used)}.`,listen));
  else if(b.away)out.push(h('p',{cls:'sent2'},'Put away: ',name,`, ${unread(b)}, kept. Last used ${ago(b.last_used)}.`,...doing));
  else out.push(h('p',{cls:'sent2'},name,`, last used ${ago(b.last_used)}, ${unread(b)}.`,listen,...doing));
  const q=asking(b);if(q)out.push(q);if(ui.bad&&ui.badFor===b.name)out.push(D.bad(ui.bad));return out}
 HUD.boxes={load,part(){if(!L&&!loading&&!err)load();const b=h('div',{cls:'bx9'},h('h2',{cls:'h9 mt4'},'Your mailboxes here'));
  if(!L){b.append(D.say(err||'Reading your mailboxes\u2026','m'));return b}
  const live=L.boxes.filter(x=>!x.away),away=L.boxes.filter(x=>x.away);
- if(L.boxes.length<2)b.append(h('p',{cls:'say m'},`A listen with a name of its own makes a mailbox, reachable as ${L.person}/ and the name.`));
+ if(L.boxes.length<2)b.append(h('p',{cls:'say m'},`A script or an agent on this computer that waits for messages under a name of its own has one too. Teammates write to it as ${L.person}/ and that name.`));
  for(const x of [...live,...away])b.append(...one(x));
  if(L.gone.length)b.append(h('p',{cls:'sent2 m'},'Names given up, which no session takes: ',...L.gone.flatMap((g,i)=>[i?'; ':'',h('b',{},g.name),g.to?`, now ${g.to}`:', retired']),'.'));
  if(ui.said)b.append(D.done(ui.said));return b}};

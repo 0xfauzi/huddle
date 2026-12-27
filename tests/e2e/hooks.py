@@ -291,7 +291,7 @@ with open(os.path.join(CLAUDE, "sessions", f"{sleeper.pid}.json"), "w") as f:
                "status": "idle", "messagingSocketPath": sock_path}, f)
 time.sleep(3)
 out = run("who", "old-proj")
-check("an already-open Claude session is on the team, reachable right away", "old-proj-claude" in out and "push" in out, out)
+check("an already-open Claude session is on the team, reachable right away", "old-proj-claude" in out and "at once" in out, out)
 out = run("send", "old-proj-claude", "old session: can you hear me?")
 time.sleep(1.5)
 frame = "".join(got)

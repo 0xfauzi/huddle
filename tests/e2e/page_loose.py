@@ -584,7 +584,7 @@ def part_claude():
             return found[-1].replace(" ", "") if found else None
         w = P.answer_window("alice", until(new_code, 20))
         P.check("passing the wheel to bob goes through Huddle's window, which names him", "bob" in w, w)
-        P.see("bob", "Send to Claude", ms=30000)
+        P.take_wheel("bob")
         time.sleep(1)
         P.fill("bob", "What should Claude do?",
                "Use the Bash tool to run exactly this command: touch made-by-bob.txt. Then reply done.")
@@ -599,7 +599,7 @@ def part_claude():
                 until(lambda: os.path.exists(os.path.join(code, "made-by-bob.txt")), 90), os.listdir(code))
         # What was run: the command, and under it how it ended (the run cell as it is now)
         P.check("bob reads that his command ran and worked",
-                until(lambda: re.search(r"touch made-by-bob\.txt\s*\n\s*Worked", P.text("bob")), 60) is not None,
+                until(lambda: re.search(r"touch made-by-bob\.txt\s+worked", P.text("bob")), 60) is not None,
                 P.text("bob")[-800:])
         P.shot("bob", "drove")
         P.says_true("bob", "drove-real")

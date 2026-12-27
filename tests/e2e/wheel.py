@@ -24,6 +24,12 @@ P = S.Part("wheel", {"alice": "mbp", "bob": "xps"})
 check = P.check
 
 
+def take():
+    """bob says yes to the wheel alice offers him."""
+    P.see("bob", "offers you the wheel", ms=15000)
+    P.click("bob", "Take it", ms=10000)
+
+
 try:
     L.live_pair(P)
     # 1. Let drive while a turn runs: the wheel changes hands when it ends.
@@ -31,6 +37,7 @@ try:
     time.sleep(1)
     P.click("alice", "Let drive")
     P.confirm("alice")
+    take()
     check("alice reads who drives when this turn ends", until(lambda: "bob drives when this turn ends." in P.text("alice"), 8))
     check("bob reads he drives when this turn ends", until(lambda: "You drive when this turn ends." in P.text("bob"), 8))
     check("bob does not drive while alice's turn runs", "Send to Claude" not in P.text("bob"))
@@ -45,6 +52,7 @@ try:
     check("bob reads alice's why", until(lambda: "alice says why" in P.text("bob") and "I want to read the change first" in P.text("bob"), 8))
     # 3. A second Let drive: no window.
     P.click("alice", "Let drive")
+    take()
     check("the second Let drive needs no window", until(lambda: "Give back" in P.text("bob"), 8))
     # 4. Send this, then give the wheel back: the prompt runs to its end.
     P.fill("bob", "What should Claude do?", "Say goodbye")
@@ -58,6 +66,7 @@ try:
     print("counted pass:", str(r)[:300])
     if isinstance(r, dict) and r.get("confirm"):
         P.confirm("alice")
+    take()
     until(lambda: "Give back" in P.text("bob"), 8)
     L.send(P, "bob", "Say one")
     check("the wheel comes back after bob's one counted turn",

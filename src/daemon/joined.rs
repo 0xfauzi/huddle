@@ -310,7 +310,8 @@ impl Daemon {
     // The host's side.
 
     /// Hosts the session `session` of this machine's person while the connection `conn` lasts. A second `huddle host`
-    /// for the same session takes it over.
+    /// for the same session takes it over. A live session stays its own: another view of it (Claude Code's add-on, which
+    /// shares every session it runs in) keeps nothing open, so its closing ends nothing for the guests.
     pub(super) fn host(&self, conn: u64, session: &str) -> Result<HostedView> {
         let team = self.team_state().ok_or_else(|| anyhow!("not in a team"))?;
         let (key, id, label, repo) = self.resolve_session(session)?;
@@ -319,8 +320,10 @@ impl Daemon {
             let mut st = self.joined.lock().unwrap();
             let taken = match st.hosted.get_mut(&id) {
                 Some(h) => {
-                    h.conn = conn;
-                    h.page = false;
+                    if !h.live {
+                        h.conn = conn;
+                        h.page = false;
+                    }
                     true
                 }
                 None => {

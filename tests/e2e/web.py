@@ -353,7 +353,7 @@ def layout_round(b, who, what, widths=(1440, 1280, 1100, 720, 400)):
 
 
 SAFE = (f"window.__pwned===undefined && !document.getElementById({json.dumps(X)}) && "
-        "!document.querySelector('img,iframe,object,embed,script:not([src]),a[href],[style*=url]')")
+        "!document.querySelector('img,iframe,object,embed,script:not([src]):not([nonce]),a[href],[style*=url]')")
 
 
 # ---------- the run ----------
@@ -619,7 +619,7 @@ try:
           B.js("bob", "document.body.innerText.slice(0,900)"))
     B.ok("click", "bob", sel=f"#proj [data-s=\"{S}\"] .nm9")
     check("bob sees the session and a box for suggestions",
-          B.wait("bob", "!!document.querySelector('#msg')&&document.querySelector('#send').textContent==='Suggest to alice'"),
+          B.wait("bob", "!!document.querySelector('#msg')&&document.querySelector('#send').textContent.startsWith('Suggest')"),
           B.js("bob", "document.body.innerText.slice(0,900)"))
     check("bob joined after it began: his page shows the turn from before he joined", B.wait("bob", has_text(EARLY), 30),
           B.js("bob", "document.body.innerText.slice(0,900)"))
@@ -657,7 +657,7 @@ try:
           B.js("alice", "document.body.innerText.slice(0,900)"))
     check("bob's page shows the request, says only alice can answer, and has no Allow",
           B.wait("bob", "!!document.querySelector('#stop')", 20) and B.js("bob", "!document.querySelector('#yes')")
-          and B.js("bob", "document.querySelector('#stop').innerText.includes('Only alice can answer')"),
+          and B.js("bob", "document.querySelector('#stop').innerText.includes('alice answers on alice\u2019s computer')"),
           B.js("bob", "document.querySelector('#stop')?.innerText"))
     check("the command is shown whole, as text", B.js("alice", "document.querySelector('#stop .cmd').textContent.includes('<img src=x')")
           and B.js("alice", SAFE) and B.js("bob", SAFE), B.js("alice", "document.querySelector('#stop')?.innerText"))
@@ -732,6 +732,12 @@ try:
     pc = B.js("alice", "((document.querySelector('.cw9')?.textContent||'').match(/^Type (\\w+) into/)||"
                        "document.querySelector('#tell').textContent.match(/Type ((?:\\w ){3}\\w)/)||[])[1]")
     write_answer("alice", "confirm\n" + (pc or "").replace(" ", ""))
+    TAKE = "[...document.querySelectorAll('button')].find(b=>b.textContent==='Take it')"
+    check("bob is offered the wheel, and does not drive before he takes it", B.wait("bob", f"!!{TAKE}", 30)
+          and not B.js("bob", "document.querySelector('#send')?.textContent.startsWith('Send to')"),
+          B.js("bob", "document.body.innerText.slice(0,900)"))
+    time.sleep(1)
+    B.js("bob", f"{TAKE}.click()")
     check("bob drives", B.wait("bob", "document.querySelector('#send')?.textContent.startsWith('Send to')", 30),
           B.js("bob", "document.body.innerText.slice(0,900)"))
     shot(B, "bob", "guest-drives-1440")
@@ -739,7 +745,7 @@ try:
     B.ok("type", "bob", sel="#msg", text="draft that must survive")
     B.ok("click", "alice", sel="#take")
     check("alice takes back at once; bob's page says so and keeps what he was writing",
-          B.wait("bob", "document.querySelector('#send')?.textContent==='Suggest to alice'", 15)
+          B.wait("bob", "document.querySelector('#send')?.textContent.startsWith('Suggest')", 15)
           and B.js("bob", "document.querySelector('#msg')?.value==='draft that must survive'"),
           B.js("bob", "document.body.innerText.slice(0,900)"))
 

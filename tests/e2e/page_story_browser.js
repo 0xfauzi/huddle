@@ -85,7 +85,20 @@ const readline = require('readline');
       case 'click': {
         const l = find(m);
         await l.scrollIntoViewIfNeeded({ timeout: ms }).catch(() => {});
-        await l.click({ timeout: ms });
+        // held as long as a person holds a press: what redraws the page in between must not lose it
+        await l.click({ timeout: ms, delay: +(process.env.HUDDLE_PRESS_MS ?? 100) });
+        return true;
+      }
+      // a press held `ms` long, while `js` runs in the page once a frame (what redraws it meanwhile)
+      case 'hold': {
+        const page = get(m.page).page;
+        let b = null;
+        for (let i = 0; i < 50 && !b; i++) { b = await find(m).boundingBox().catch(() => null); if (!b) await page.waitForTimeout(100); }
+        await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+        await page.mouse.down();
+        await page.evaluate(`new Promise((done) => { const end = performance.now() + ${+m.ms};
+          const go = () => { ${m.js || ''}; performance.now() < end ? requestAnimationFrame(go) : done(); }; go(); })`);
+        await page.mouse.up();
         return true;
       }
       case 'fill': {

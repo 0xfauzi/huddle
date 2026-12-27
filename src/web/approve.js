@@ -43,6 +43,7 @@ HUD.approve={
  /* a request the host let a teammate answer (Event::Gate of a handed session): null for one this does not draw */
  gate(S,q,o){const who=q.who,all=q.all||[who];if(!all.includes(who))return null;const d=state(S.sid);
   const cmd=()=>h('div',{cls:'cmd mono ap9cmd',tabindex:0,'aria-label':'The whole request'},C.units9?C.units9(String(q.cmd||'')):String(q.cmd||''));
+  /* a rule of the project asks them, the host handed nothing over: page.js draws it, with how long it waits */if(o.me&&!q.handed)return null;
   if(o.me){/* the host: who answers it, and Deny, which is always there */
    return ofWho(h('section',{id:'stop',cls:'q ap9h ap9g','aria-label':`A request ${who} answers`},h('small',{},`${who} answers this one. ${S.ag} waits.`),cmd(),h('div',{},btn('Deny',()=>o.act({act:'answer',request:q.id,hash:'',answer:{decision:'deny',message:''}}),'k o s',{id:'no'}),lnk('Take it back',()=>unhand(S))),h('small',{cls:'s2'},`You let ${who} allow what ${S.ag} asks to run in ${S.L?.label||S.s?.label||'this session'} until it ends. You can still deny it yourself.`)),who)}
   if(!all.includes(C.me()))return null;

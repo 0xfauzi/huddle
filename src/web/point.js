@@ -81,7 +81,7 @@ function ends(S){const F=P.follow,fo=F.following,fs=F.followers||[];if(!P.read)r
   /* a phrase that starts with a comma goes inside the row's last word, so the row's gap does not part it from the comma */
   const at=x=>{const w=[...e.querySelectorAll(':scope>span:not(.pfw9)')].pop()||e.querySelector(':scope>b');w?w.append(x):e.append(x)};
   if(p===me()){if(fs.length)at(h('span',{cls:'pfw9'},`, ${and(fs)} follow${fs.length>1?'':'s'} you`));continue}
-  if(!S.people?.includes(p))continue;
+  /* only someone who is in the session now: not one who left, is not reached or was taken out */if(S.info?.people?!S.info.people.some(x=>x.name===p&&x.connected!==false):!S.people?.includes(p))continue;
   fo===p?at(h('span',{cls:'pfw9 pf9 on'},', you follow ',lnk('Stop',()=>follow('')))):e.append(h('span',{cls:'pfw9 pf9'},lnk('Follow',()=>follow(p),{'aria-label':`Follow ${p}: your view goes where theirs goes`})))}}
 
 /* ---- the session's column ---- */

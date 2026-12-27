@@ -42,7 +42,7 @@ try:
         P.cli("alice", "listen", "--as", n, "--wait", "0")
     S.until(lambda: "review" in P.cli("bob", "who"), 20)
     sent = P.cli("bob", "send", "alice/review", "a first look") + P.cli("bob", "send", "alice/notes", "for the notes")
-    says("huddle mailbox: unread and from whom", P.cli("alice", "mailbox") + sent, "review", "1 unread, from bob")
+    says("huddle mailbox: unread and from whom", P.cli("alice", "mailbox") + sent, "review", "1 unread (1 held for you), from bob")
     out = P.cli("alice", "mailbox", "rename", "review", "api-review")
     says("a rename says first what happens to its mail", out, "moves with it to alice/api-review",
          "Nothing has changed yet")

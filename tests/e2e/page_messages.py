@@ -560,7 +560,7 @@ def part_screens():
         P.click("bob", "Write to the sessions in api")
         P.see("bob", "To everyone in api.")
         P.fill("bob", "What you write", "The login test is flaky on main. Please do not merge into main until I write again.")
-        P.see("bob", "Held until alice passes it on.")
+        P.see("bob", "It waits for alice: Claude Code gets it only after alice passes it on.")
         P.check("before: bob's Write panel says who gets it and what happens at each",
                 re.search(r"Three sessions of two people\.", P.text("bob")) is not None, P.text("bob")[:1500])
         # a file chosen in the browser's own dialog, from Add files: it is listed, to go with the message
@@ -596,8 +596,8 @@ def part_screens():
         P.shot("bob", "write-ready")
         P.click("bob", "Send to three sessions")
         P.see("bob", "Sent at")
-        P.see("bob", "Held by alice since")
-        P.check("after: it says what did happen at each", "Held by alice since" in P.text("bob"), P.text("bob")[:1500])
+        P.see("bob", "Shown to alice at")
+        P.check("after: it says what did happen at each", "Shown to alice at" in P.text("bob"), P.text("bob")[:1500])
         P.says_true("bob", "Write, sent")
         P.shot("bob", "write-sent")
         team_tab(P, "alice")

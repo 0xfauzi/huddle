@@ -59,8 +59,13 @@ def part_old():
         # bob's Huddle starts again as an older one
         subprocess.run([S.BIN, "team"], env={**P.env("bob"), "HUDDLE_TEST_NO_FEATURE": "live-pieces-v1"},
                        capture_output=True, timeout=120, stdin=subprocess.DEVNULL)
-        P.B("reload", "bob")
-        P.click("bob", "Open", ms=30000)
+        # (a page from before the restart closes with it: he opens Huddle again, and joins again if he is not back in)
+        P.open_huddle("bob")
+        back = S.until(lambda: next((b for b in ("Open", "Join") if P.B("count", "bob", role="button", name=b).get("value")),
+                                    None), 30)
+        P.click("bob", back or "Join")
+        if back != "Open":
+            P.click("bob", "Open", ms=30000)
         time.sleep(3)
         send(P, "alice", "WRITE: " + WORDS)
         part = seen_while_written(P, "bob", WORDS)

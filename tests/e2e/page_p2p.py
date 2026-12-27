@@ -363,7 +363,10 @@ def part_seen():
         time.sleep(2.5)
         P.check("a press on the notification puts the keyboard on Answer", P.do("alice", "focused") == "Answer",
                 P.do("alice", "focused"))
-        P.do("alice", "press", key="Shift+Tab")
+        for _ in range(4):  # (past the quick answers, which come before Answer)
+            P.do("alice", "press", key="Shift+Tab")
+            if (P.do("alice", "focused") or "").startswith("Read what you and bob wrote"):
+                break
         ring = P.do("alice", "eval", js="(()=>{const e=document.activeElement,c=getComputedStyle(e);return [e.textContent,"
                                         "c.outlineStyle,c.textDecorationThickness]})()")
         P.check("a link in the wait's words takes the keyboard as a thick underline, no box over the lines around it",
