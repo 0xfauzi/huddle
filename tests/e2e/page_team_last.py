@@ -60,7 +60,11 @@ def one_six():
 
         class W:
             env, bg = P.env, []
-        m = pd.mcp(W, "bob", "web-bob", cb)
+        P.click("alice", "Not now", within="asks you to look at", ms=10000)
+        time.sleep(1)
+        sid = L.ev(P, "bob", "(HUD.core.view().sessions.find(s=>s.mine&&s.live&&!s.end)||{}).id") or "web-bob"
+        print("bob's live session:", sid, flush=True)
+        m = pd.mcp(W, "bob", sid, cb)
         m.call(7, "tools/call", {"name": "ask_person", "arguments": {
             "person": "alice", "question": "How many retries does the team allow at most?"}})
         P.see("bob", "wants to ask alice", ms=20000)
