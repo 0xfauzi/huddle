@@ -165,7 +165,7 @@ def part_live_session():
 
         # bob suggests; alice sends it; alice lets bob drive; bob asks for a command; alice allows it
         send(P, "bob", "Also add a test for hello", suggest=True)
-        P.click("alice", "Send bob\u2019s suggestion to Claude", within="Also add a test", ms=20000)
+        P.click("alice", "Send bob\u2019s to Claude", within="Also add a test", ms=20000)
         P.see("bob", "fake reply to:", ms=30000)
         # (at once: two different presses one after the other both count, also when the first is still being done)
         P.click("alice", "Let drive", ms=30000)

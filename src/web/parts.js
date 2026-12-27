@@ -11,7 +11,7 @@ const VER=()=>document.documentElement.dataset.v||'a';
 /* reduced motion: the page's C had no still, so every reveal moved; one media query for page, parts and draw.js */
 if(!C.still)C.still=matchMedia('(prefers-reduced-motion: reduce)');
 const still=()=>C.still.matches;
-const kv=(k,v)=>{try{if(v===undefined)return JSON.parse(localStorage.getItem('parts9.'+k)||'null');localStorage.setItem('parts9.'+k,JSON.stringify(v))}catch(e){return null}};
+const kv=(k,v)=>{try{if(v===undefined)return JSON.parse(sessionStorage.getItem('huddle.parts.'+k)||'null');sessionStorage.setItem('huddle.parts.'+k,JSON.stringify(v))}catch(e){return null}};
 const dayKey=()=>new Date().toDateString();
 const base=p=>p.slice(p.lastIndexOf('/')+1);
 const plural=(n,a,b)=>`${n} ${n===1?a:b||a+'s'}`;
@@ -25,7 +25,7 @@ const date=ms=>new Date(ms).toLocaleDateString('en-GB',{weekday:'short',day:'num
 const S9={shown:new Map,seen:new Map,reveal:new Set,open:{},nk:new Set,find:'',findOn:false,sel:0};
 /* every call goes through api.js (API.places): an older Huddle, which has none of these routes, answers null */
 /* every place's question carries the page's day start (`since`), as /api/view does */
-const get=(p,o)=>HUD.api.places(p.replace('/api/',''),{...(o||{}),...(C.since?.()?{since:C.since()}:{})}).catch(()=>null);
+const get=(p,o)=>HUD.api.places(p,{...(o||{}),...(C.since?.()?{since:C.since()}:{})}).catch(()=>null);
 /* the rule's two lists from what this computer holds (common ground: files three or more people changed in 14 days; the
    folders held, so that two folders never read the same): set again whenever a new view comes */
 let SYNC9=null;const sync=()=>{const v=V();if(!v||v===SYNC9)return;SYNC9=v;R.setCommon(v.common9||[]);R.setDirs((v.dirs9||[]).map(d=>d+'/x'))};
@@ -75,17 +75,17 @@ P9.fold=(P,L)=>{if(!busy())return L;const me=ME(),v=V(),own=new Set(L.filter(s=>
    its page. */
 const yours=s=>s.person===ME()?'your':'';
 P9.nearLine=s=>{if(s.person===ME())return null;const n=s.near9;if(!n)return null;
- const fl=p=>h('a',{cls:'tk',href:'#',on:e=>{e?.preventDefault?.();P9.openTheirs(s,p)},title:p},fname(p));
+ const fl=p=>h('button',{cls:'tk',type:'button',on:e=>{e?.preventDefault?.();P9.openTheirs(s,p)},title:p},fname(p));
  const more=k=>k>1?` and ${k-1} more`:'';let w;
  if(n.kind==='same'){const f=n.files[0];w=['Same file as your ',f.label,': ',fl(f.path),more(n.files.length)]}
- else if(n.kind==='here'){w=['In ',h('a',{cls:'tk',href:'#',title:n.dir+'/',on:e=>{e?.preventDefault?.();P9.openFolder(s.repo||V().sessions[0]?.repo,n.dir)}},R.say(n.dir)),` with your ${n.label} now`]}
+ else if(n.kind==='here'){w=['In ',h('button',{cls:'tk',type:'button',title:n.dir+'/',on:e=>{e?.preventDefault?.();P9.openFolder(s.repo||V().sessions[0]?.repo,n.dir)}},R.say(n.dir)),` with your ${n.label} now`]}
  else{const f=n.files[0];w=['Also in ',fl(f.path),more(n.files.length),`, yours ${when(f.mine_at).replace(/^at /,'today ')}`]}
  return h('small',{cls:'near9'},...w)};
 P9.nearWords=()=>null;
 /* the lead (nothing of their own in the days held): a row says the same file it shares today with a teammate's session */
 const isLead=()=>{const v=V();return!v.memory&&!v.mylive&&!v.sessions.some(s=>s.person===ME())};
 P9.meetLine=s=>{if(!isLead())return null;const m=(s.meet9||[])[0];if(!m)return null;
- return h('small',{cls:'near9'},'Same file as ',`${m.person}\u2019s ${m.label}`,m.live?'':m.end&&m.end<midnight()+3*36e5&&m.end<Date.now()-6*36e5?` (ended ${hm(m.end)})`:'',': ',h('a',{cls:'tk',href:'#',title:m.files[0],on:e=>{e?.preventDefault?.();P9.openTheirs(s,m.files[0])}},fname(m.files[0])),m.files.length>1?` and ${m.files.length-1} more`:'')};
+ return h('small',{cls:'near9'},'Same file as ',`${m.person}\u2019s ${m.label}`,m.live?'':m.end&&m.end<midnight()+3*36e5&&m.end<Date.now()-6*36e5?` (ended ${hm(m.end)})`:'',': ',h('button',{cls:'tk',type:'button',title:m.files[0],on:e=>{e?.preventDefault?.();P9.openTheirs(s,m.files[0])}},fname(m.files[0])),m.files.length>1?` and ${m.files.length-1} more`:'')};
 /* a session of the evening before that ended after midnight: off the clock (LEAD3 5), but when it is near you or meets a
    teammate's work it is said above the day, with its reason, as a row of the day would be */
 P9.earlyNear=s=>isLead()?!!(s.meet9||[]).length:nearness(s)>0;
@@ -94,7 +94,7 @@ P9.early=(ls,pad)=>{const el=h('section',{cls:'early9','aria-label':'Ended after
   h('span',{},`${s.person}, yesterday ${hm(s.start)} to today ${hm(s.end)}`));li.style.setProperty('--who',col(s.person));return li})));el.style.margin=`0 ${pad}px 8px`;return el};
 /* two friends (not a busy project): when the other one is changing a file you changed, one line says so (LEAD3 8) */
 P9.friendLine=s=>{if(busy()||s.person===ME()||s.end)return null;const n=s.near9;if(!n||n.kind==='here')return null;const f=n.files[0];
- return h('small',{cls:'near9'},'Changing ',h('a',{cls:'tk',href:'#',title:f.path,on:e=>{e?.preventDefault?.();P9.openTheirs(s,f.path)}},fname(f.path)),`${n.files.length>1?` and ${n.files.length-1} more`:''}, which you changed ${n.kind==='same'?'today':when(f.mine_at).replace(/^at /,'today ')}`)};
+ return h('small',{cls:'near9'},'Changing ',h('button',{cls:'tk',type:'button',title:f.path,on:e=>{e?.preventDefault?.();P9.openTheirs(s,f.path)}},fname(f.path)),`${n.files.length>1?` and ${n.files.length-1} more`:''}, which you changed ${n.kind==='same'?'today':when(f.mine_at).replace(/^at /,'today ')}`)};
 /* the agent's words (5.7), from the same nearness as the page: collab's band line 1 and the status line, never longer
    than one line; a same file first (only a session open now, as collab's line 1 says "too"), then a file you changed,
    then a folder you work in today; at most two named, then "and N more near"; nothing when nobody is near. */
@@ -163,26 +163,26 @@ P9.after=(P,Vw,g)=>{const r9=FIND.r,q=findQ()&&r9&&(r9.folders.length||r9.files.
  const v=V();Vw.querySelector('.first9')?.remove();Vw.querySelector('.away9')?.remove();Vw.querySelector('.lead9')?.remove();
  const cv=Vw.querySelector('#cv');if(!cv)return;
  if(v.busy?.first&&!kv('firstSaid.'+P.name+'|'+dayKey()+'|shown')){{/* said where the folding is, in the fold row, not above the axis: the reader meets the rule at the thing it made */const lb=Vw.querySelector('section.fold9 .lb'),f9=h('p',{cls:'first9 in9'},'New today: from this day on, sessions near none of your work fold here.');if(lb)lb.children[0]?.after(f9);else cv.before(f9)}}
- if(AWAY.data?.away)cv.before(awayEl(AWAY.data.away));
+ if(AWAY.got?.away)cv.before(awayEl(AWAY.got.away));
  /* round 5: the lead's day says first what needs them and whether two people met in a file (LEAD3 3) */
  if(isLead()&&v.sessions.length){const e9=Vw.querySelector('.early9');(e9||cv).before(leadEl(v))}};
 function leadEl(v){const me=ME(),ap=(v.waiting||[]).filter(w=>w.kind==='approval'),day=v.sessions.filter(s=>s.person!==me),out=[];
  if(ap.length){const who=[...new Set(ap.map(w=>w.from.split('/')[0]))],push=ap.every(w=>/git push/.test(w.text));out.push(`${W9n(ap.length)} ${push?(ap.length===1?'push waits':'pushes wait'):(ap.length===1?'approval waits':'approvals wait')} for your approval, from ${list(who)}. `)}
  const pairs=[],seen=new Set;for(const s of day)for(const m of s.meet9||[]){const k=[s.id,m.session].sort().join('|');if(seen.has(k))continue;seen.add(k);pairs.push({a:s,m})}
  if(!pairs.length)out.push('No two people changed one same file today.');
- else{const{a,m}=pairs[0],f=m.files[0];out.push(`${a.person}\u2019s ${a.label} and ${m.person}\u2019s ${m.label} both changed `,h('a',{cls:'tk',href:'#',title:f,on:e=>{e?.preventDefault?.();P9.openTheirs(a,f)}},fname(f)),m.files.length>1?` and ${m.files.length-1} more`:'',pairs.length>1?`; ${plural(pairs.length-1,'more pair')} of people met in a file too.`:'; no other file was changed by two people in today\u2019s sessions.')}
+ else{const{a,m}=pairs[0],f=m.files[0];out.push(`${a.person}\u2019s ${a.label} and ${m.person}\u2019s ${m.label} both changed `,h('button',{cls:'tk',type:'button',title:f,on:e=>{e?.preventDefault?.();P9.openTheirs(a,f)}},fname(f)),m.files.length>1?` and ${m.files.length-1} more`:'',pairs.length>1?`; ${plural(pairs.length-1,'more pair')} of people met in a file too.`:'; no other file was changed by two people in today\u2019s sessions.')}
  const wide=wideOf(day);if(wide.length)out.push(` ${wide.length===1?`${wide[0].person}\u2019s ${wide[0].label} changed ${nf9(wide[0])} files across the code.`:`${list(wide.map(x=>`${x.person}\u2019s ${x.label}`))} each changed over 100 files across the code.`}`);
  return h('p',{cls:'lead9'},...out)}
 P9.isFoldShown=P=>isShown(P);
 
 /* ---------- while you were away ---------- */
-const AWAY={data:null,asked:false,open:false};
-async function askAway(){if(AWAY.asked)return;AWAY.asked=true;try{AWAY.data=await get('/api/away');if(AWAY.data)C.redraw()}catch(e){}}
+const AWAY={got:null,asked:false,open:false};
+async function askAway(){if(AWAY.asked)return;AWAY.asked=true;try{AWAY.got=await get('away');if(AWAY.got)C.redraw()}catch(e){}}
 /* at 400 the sentence names one file, so that it ends, Show them and all, in five lines; it is never cut */
 const NAMED=()=>innerWidth<900?1:2;
 const dshort=ms=>{const x=date(ms).split(' ');return x[0]+' '+x[1]};
 function awayEl(a){const fs=a.files,ppl=[...new Set(fs.flatMap(f=>f.everyone||[f.who]))],from=dshort(a.since),to=dshort(Date.now());
- const fl=f=>h('a',{cls:'tk',href:'#',title:f.path,on:e=>{e?.preventDefault?.();P9.openTheirs({id:f.session},f.path)}},fname(f.path));
+ const fl=f=>h('button',{cls:'tk',type:'button',title:f.path,on:e=>{e?.preventDefault?.();P9.openTheirs({id:f.session},f.path)}},fname(f.path));
  const head=fs.length?[`While you were away, ${from} to ${to}, ${names(ppl)} changed ${plural(fs.length,'file')} you had changed: `,...fs.slice(0,NAMED()).flatMap((f,i)=>[i?(fs.length>NAMED()?', ':' and '):'',fl(f),` (${f.who}, ${dayOf(f.at)})`]),fs.length>NAMED()?` and ${fs.length-NAMED()} more. `:'. ',h('button',{cls:'lnk',on:()=>{AWAY.open=!AWAY.open;C.redraw()},'aria-expanded':String(AWAY.open)},AWAY.open?'Fold them':'Show them')]
   :[`While you were away, ${from} to ${to}, no teammate\u2019s agent changed a file you had changed.`];
  /* round 5: what the count leaves out, said, so that 11 is not read as all of them (files many people change; changes of over 40 files) */
@@ -195,7 +195,7 @@ function awayEl(a){const fs=a.files,ppl=[...new Set(fs.flatMap(f=>f.everyone||[f
 function awayList(a){const by=new Map;for(const f of a.all||a.files){if(!by.has(f.session))by.set(f.session,{id:f.session,label:f.label,who:f.who,start:f.start,end:f.end,nfiles:f.nfiles,files:[]});by.get(f.session).files.push(f.path)}
  const when9=s=>{const a=dshort(s.start),b=s.end?dshort(s.end):null;return`${a} ${hm(s.start)} to ${!s.end?'now':b===a?hm(s.end):b+' '+hm(s.end)}`};
  return h('ul',{cls:'awl9'},[...by.values()].sort((x,y)=>(y.end||Date.now())-(x.end||Date.now())).map(s=>{const li=h('li',{cls:'was'},h('b',{},h('button',{cls:'nm9',on:()=>P9.openTheirs({id:s.id},s.files[0])},s.label)),
-  h('span',{},'Changed ',...s.files.slice(0,2).flatMap((p,i)=>[i?' and ':'',h('a',{cls:'tk',href:'#',title:p,on:e=>{e?.preventDefault?.();P9.openTheirs({id:s.id},p)}},fname(p))]),s.files.length>2?` and ${s.files.length-2} more`:'',` of yours${s.nfiles>s.files.length?`, of the ${s.nfiles} files it changed`:''}`),
+  h('span',{},'Changed ',...s.files.slice(0,2).flatMap((p,i)=>[i?' and ':'',h('button',{cls:'tk',type:'button',title:p,on:e=>{e?.preventDefault?.();P9.openTheirs({id:s.id},p)}},fname(p))]),s.files.length>2?` and ${s.files.length-2} more`:'',` of yours${s.nfiles>s.files.length?`, of the ${s.nfiles} files it changed`:''}`),
   h('span',{},`${s.who}, ${when9(s)}`));li.style.setProperty('--who',col(s.who));return li}))}
 const heldLine=(H,was)=>{if(!H)return null;const out=[];const from=H.from;if(from&&from>Date.now()-13.5*DAY)out.push(`This computer holds teammates\u2019 work from ${date(from)}`);for(const a of H.away||[])out.push(`${a.person}\u2019s computer ${was?'was':'is'} away since ${date(a.since)} ${hm(a.since)}`);return out.length?h('p',{cls:'held9'},out.join('; ')+'.'):null};
 
@@ -313,7 +313,7 @@ const SID=()=>HUD.nav.shown()||'';
 
 /* ---------- a teammate's session: its strand and its files, not its lines ---------- */
 const TH={d:null,open:null,file:null};
-P9.openTheirs=(s,file)=>{if(S9.findOn)closeFind(false);TH.d=null;TH.id=s.id;TH.open=null;TH.file=file||null;HUD.nav.place('theirs');get('/api/theirs',{session:s.id}).then(d=>{TH.d=d||{error:'This Huddle cannot show a teammate\u2019s session by its files: it is older than the page.'};if(!d||d.error){C.redraw();return}if(file){const fa=new Map;for(const t of d.turns)for(const p of t.files)if(!fa.has(p))fa.set(p,t.at);const rr=R.rows([...fa].map(([path,at])=>({path,at})),12);const r=rr.rows.find(r=>r.files.includes(file));TH.open=r?r.dir+(r.own?'/.':''):null}C.redraw()})};
+P9.openTheirs=(s,file)=>{if(S9.findOn)closeFind(false);TH.d=null;TH.id=s.id;TH.open=null;TH.file=file||null;HUD.nav.place('theirs');get('theirs',{session:s.id}).then(d=>{TH.d=d||{error:'This Huddle cannot show a teammate\u2019s session by its files: it is older than the page.'};if(!d||d.error){C.redraw();return}if(file){const fa=new Map;for(const t of d.turns)for(const p of t.files)if(!fa.has(p))fa.set(p,t.at);const rr=R.rows([...fa].map(([path,at])=>({path,at})),12);const r=rr.rows.find(r=>r.files.includes(file));TH.open=r?r.dir+(r.own?'/.':''):null}C.redraw()})};
 HUD.screens.theirs={zoom:()=>'project',keep:()=>TH.id?{id:TH.id,file:TH.file}:null,again:o=>P9.openTheirs({id:o.id},o.file||null),head(){keepHead();if(busy())findBtn()},draw(){const m=$('#p9');m.className='th9';const d=TH.d;if(!d){m.replaceChildren(h('h1',{cls:'h9'},'\u00a0'));return}if(d.error){m.replaceChildren(h('div',{cls:'th9w'},h('h1',{},'A teammate\u2019s session'),h('p',{cls:'held9'},d.error),h('p',{},h('button',{cls:'lnk',on:()=>HUD.nav.project()},'Back to the day'))));return}
  const W=$('#scroll').clientWidth,sm=W<900,pad=sm?16:28,cw=W-pad*2,me=ME(),sx=C.view()?.sessions.find(x=>x.id===d.id);
  const ag=d.agent==='codex'?'Codex':'Claude Code',end=d.end||Date.now(),all=[...new Set(d.turns.flatMap(t=>t.files))];
@@ -338,7 +338,7 @@ HUD.screens.theirs={zoom:()=>'project',keep:()=>TH.id?{id:TH.id,file:TH.file}:nu
  const sameDay=mine.length>1&&when(mine[0].mine_at)===when(mine[1].mine_at);
  /* round 5: the owner's rule first (other sessions of today, yours among them, that changed one of these files), then a
     file you changed lately; never "one file each", which is not a reason */
- const fk=p=>h('a',{cls:'tk',href:'#',title:p,on:e=>{e?.preventDefault?.();const r=rr.rows.find(r=>r.files.includes(p));TH.open=r?r.dir+(r.own?'/.':''):null;TH.file=p;TH.scrolled=0;C.redraw()}},fname(p));
+ const fk=p=>h('button',{cls:'tk',type:'button',title:p,on:e=>{e?.preventDefault?.();const r=rr.rows.find(r=>r.files.includes(p));TH.open=r?r.dir+(r.own?'/.':''):null;TH.file=p;TH.scrolled=0;C.redraw()}},fname(p));
  const lookT=(d.look||[]).slice(0,2).map(e=>[...e.files.slice(0,2).flatMap((f,i)=>[i?' and ':'',fk(f)]),e.files.length>2?` and ${e.files.length-2} more`:'',`, which ${e.person===me?'your':e.person+'\u2019s'} ${e.label} ${e.live?'is changing':'changed'} too today`]);
  const lat=mine.filter(n=>!(d.look||[]).some(e=>e.files.includes(n.path)));
  const look=[...lookT,...(lat.length?[[...lat.slice(0,2).flatMap((n,i)=>[i?' and ':'',fk(n.path)]),lat.length>2?` and ${lat.length-2} more`:'',`, which you changed ${when(lat[0].mine_at)}`]]:[])];
@@ -360,7 +360,7 @@ HUD.screens.theirs={zoom:()=>'project',keep:()=>TH.id?{id:TH.id,file:TH.file}:nu
 /* ---------- a folder's page ---------- */
 const FO={d:null};
 P9.openFolder=(repo,dir,word)=>{if(S9.findOn)closeFind(false);FO.pastAll=false;FO.whoAll=false;FO.kidsAll=false;FO.d=null;FO.repo=repo;FO.dir=dir;FO.word=word||null;HUD.nav.place('folder');
- const dirs=word?word.folders.map(f=>f.dir):[dir];Promise.all(dirs.map(x=>get('/api/folder',{repo,dir:x}))).then(ds=>{FO.d=ds.some(x=>!x)?{old:1}:ds;C.redraw()})};
+ const dirs=word?word.folders.map(f=>f.dir):[dir];Promise.all(dirs.map(x=>get('folder',{repo,dir:x}))).then(ds=>{FO.d=ds.some(x=>!x)?{old:1}:ds;C.redraw()})};
 /* the project's name stays in the header on the two new places, and leads back to the day */
 const keepHead=extra=>{const P=C.proj()[0],h1=$('h1');if(P){h1.hidden=false;h1.textContent=P.name}$('#where').replaceChildren(h('button',{cls:'lnk',on:()=>HUD.nav.project()},'Back to the day'),...(extra||[]))};
 HUD.screens.folder={zoom:()=>'project',keep:()=>FO.repo!=null?{repo:FO.repo,dir:FO.dir,word:FO.word}:null,again:o=>P9.openFolder(o.repo,o.dir||'',o.word||null),head(){keepHead();if(busy())findBtn()},draw(){const m=$('#p9');m.className='fo9';const ds=FO.d;const W=$('#scroll').clientWidth,sm=W<900;
@@ -433,7 +433,7 @@ addEventListener('resize',()=>{if(busy())findBtn()});
 function openFind(){S9.findOn=true;$('header').classList.add('finding9');let f=$('#find9f');if(!f){f=h('input',{id:'find9f',type:'search',placeholder:'A folder, a file, a person or a session','aria-label':'Find',autocomplete:'off',spellcheck:'false'});f.oninput=()=>{S9.find=f.value;S9.sel=0;S9.fall=null;ask();C.redraw()};f.onkeydown=keys;$('#zoom').after(f)}
  f.value=S9.find;f.hidden=false;f.focus();ask()}
 function closeFind(back=true){S9.findOn=false;S9.find='';FIND.r=null;$('header').classList.remove('finding9');$('#find9f')?.remove();$('#find9a')?.remove();if(back)$('#find9')?.focus();C.redraw()}
-async function ask(){const q=S9.find.trim(),my=++FIND.seq;if(q.length<2){FIND.r=null;answers();return}const r=await get('/api/find',{q});if(my!==FIND.seq)return;FIND.r=r||{folders:[],files:[],sessions:[],people:[],held:null,old:1};answers()}
+async function ask(){const q=S9.find.trim(),my=++FIND.seq;if(q.length<2){FIND.r=null;answers();return}const r=await get('find',{q});if(my!==FIND.seq)return;FIND.r=r||{folders:[],files:[],sessions:[],people:[],held:null,old:1};answers()}
 const opens=[];
 function answers(){let a=$('#find9a');const r=FIND.r;if(!S9.findOn||!r){a?.remove();return}if(!a){a=h('section',{id:'find9a','aria-label':'Answers',role:'listbox'});$('header').after(a)}opens.length=0;
  const q=S9.find.trim(),me=ME(),lim=t=>S9.fall?.has(t)?40:6,/* round 4: "and 34 more" opens them (up to 40), never grey words with no press */grp=(t,items,more)=>items.length?h('div',{cls:'fa9g'},h('h3',{},t),h('ul',{},items),more>0?h('p',{cls:'fa9m'},S9.fall?.has(t)?`and ${more} more: another word finds them.`:h('button',{cls:'lnk',on:()=>{(S9.fall??=new Set).add(t);answers()}},`and ${more} more`)):null):null;

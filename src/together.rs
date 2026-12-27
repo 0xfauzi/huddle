@@ -520,6 +520,7 @@ impl Frame {
                 if who.is_empty() {
                     return None;
                 }
+                let file_text = p.place != "file";
                 Frame::Point(Pointed {
                     id: p.id,
                     session: p.session,
@@ -527,7 +528,10 @@ impl Frame {
                     place: p.place,
                     file: plain(&p.file, MAX_POINT_FILE),
                     line: p.line.min(10_000_000),
-                    text: plain_line(&p.text, MAX_POINT_TEXT),
+                    // A file's own text stays on its host's computer (a guest sees the shape of its lines): a point
+                    // at a line of a file carries its number, never its text. The host's Huddle reads the line from
+                    // its own checkout for its own person.
+                    text: if file_text { plain_line(&p.text, MAX_POINT_TEXT) } else { String::new() },
                     turn: p.turn.clamp(0, now + 86_400_000),
                     words: plain(&p.words, MAX_POINT_WORDS),
                     at: p.at.clamp(0, now),
@@ -577,7 +581,7 @@ mod tests {
 
     #[test]
     fn a_kind_from_a_later_huddle_is_read_and_ignored() {
-        let f: Frame = serde_json::from_str(r#"{"k":"point","file":"retry.py","line":11}"#).unwrap();
+        let f: Frame = serde_json::from_str(r#"{"k":"wave","file":"retry.py","line":11}"#).unwrap();
         assert_eq!(f, Frame::Unknown);
         let f: Frame =
             serde_json::from_str(r#"{"k":"mark","session":"S","who":"bob","on":true,"later":"field"}"#).unwrap();
@@ -638,5 +642,38 @@ mod tests {
         assert_eq!((r.follows.len(), r.writing[0].as_str(), r.drives), (MAX_ROOM_NAMES, "b-x-b", None));
         let w = Frame::Withdraw { id: "A".into(), why: "instead:Carol\u{1b}[2J".into() };
         assert_eq!(w.tidy(now), Some(Frame::Withdraw { id: "A".into(), why: "instead:carol-2j".into() }));
+    }
+    #[test]
+    fn a_point_is_held_to_what_is_taken() {
+        let now = 1_800_000_000_000;
+        let p = |place: &str, text: &str, words: &str| Pointed {
+            id: "01AAAA".into(),
+            session: "01BBBB".into(),
+            who: "Alice\u{1b}[2J".into(),
+            place: place.into(),
+            file: "retry.py\u{7}".into(),
+            line: 11,
+            text: text.into(),
+            turn: now + 10 * 86_400_000,
+            words: words.into(),
+            at: now + 5,
+        };
+        // a place no Huddle draws is not taken
+        assert_eq!(Frame::Point(p("screen", "", "")).tidy(now), None);
+        // words are plain text, cut to their bound; a code line keeps its indent; times are held to now
+        let long = "w".repeat(MAX_POINT_WORDS + 50);
+        let Some(Frame::Point(t)) = Frame::Point(p("answer", "\treturn <b>call()</b>\u{1b}[31m", &long)).tidy(now)
+        else {
+            panic!("an answer's line is taken")
+        };
+        assert_eq!((t.who.as_str(), t.file.as_str(), t.words.len()), ("alice-2j", "retry.py", MAX_POINT_WORDS));
+        assert!(t.text.starts_with("    return <b>call()</b>") && !t.text.contains('\u{1b}'));
+        assert_eq!((t.turn, t.at), (now + 86_400_000, now));
+        // a file's text never crosses: only its line number
+        let Some(Frame::Point(t)) = Frame::Point(p("file", "SECRET = 1", "why")).tidy(now) else { panic!() };
+        assert_eq!((t.text.as_str(), t.line), ("", 11));
+        // a following frame for a place the sender cannot name says nothing of where they are
+        let w = Where { can: false, session: "01BBBB".into(), level: "file".into(), turn: 3, file: "x".into() };
+        assert_eq!(Frame::Where(w).tidy(now), Some(Frame::Where(Where::default())));
     }
 }

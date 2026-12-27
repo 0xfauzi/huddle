@@ -495,6 +495,33 @@ Who drives a live session, in the right column of both pages, beside the strands
 - **Not there yet.** The guest's "Ask to drive" and the host's offer the guest says yes to need the link between
   Huddles that carries them; until then Let drive passes as before and the page draws no ask.
 
+## Pointing at a line, and following a person (phase 10, `point.js`, daemon `point.rs`)
+
+Moment 2 of the working-together design. Nothing of it reaches an agent unless a person puts it in their prompt and
+sends it.
+
+- **Point here.** In a live session or one shared in place, with someone else in it, a line of the code in Claude's
+  answer (Turn, and the turn's column in Session) shows **Point here** under the pointer. Pressed, the line is marked in
+  one's colour and a field asks "Say why (bob sees it)", with **Point** and Not now. Then: "You point at line 11: "this
+  return runs after the last sleep". bob sees it; it fades when the next turn ends. **Take it back**". One point per
+  person per session: a new one replaces the old.
+- **Pointed at.** The others read it in the session's column: a block with a bar in the pointer's colour, "alice points
+  at retry.py, line 11, in Claude's answer", the line itself, the words, **Put in my prompt** (fills the box; nothing
+  is sent) and Open the turn. The line is marked where they look at it, and a thin stroke goes from the pointer's strand
+  down to the turn, with draw.js's rings at both ends. A point made with `/point FILE:LINE` in Claude Code carries no
+  text of the file (the file stays on its host's computer): the host's page reads the line from its own checkout, the
+  others read "line 11" and Open the file; File marks that line by its number.
+- **Fading.** A point fades on the first turn end after it, counted from the session's turns on the host's computer; the
+  pointer reads "Your point at line 11 has faded: bob's next turn has ended." for two minutes. A point whose person left
+  the session goes at once.
+- **Old Huddles.** A teammate whose Huddle does not announce `point-v1` gets nothing, and the pointer reads "carol's
+  Huddle is too old to see points."
+- **Follow.** At a person's strand end, on hover, **Follow**: from then one's view goes where theirs goes (session, turn,
+  file), until one scrolls, clicks or presses a key oneself ("You stopped following bob."), or presses Stop. Who
+  follows is said at both ends: ", you follow Stop" and "You follow bob's view." for the follower, ", carol follows
+  you" for the person followed. Where the followed page is goes only to the follower's computer, only while they
+  follow, and only for a session the follower is in (else "bob is somewhere you cannot see: your view stays here.").
+
 ## Leaving, coming back, the record (working together, step 10)
 
 In a session's right column, under what waits (`src/web/record9.js`; the prototype's moment 9):

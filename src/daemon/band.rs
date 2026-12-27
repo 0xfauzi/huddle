@@ -358,12 +358,25 @@ impl Daemon {
         let suggestions = me.map(|(id, _)| self.band_waiting(id)).unwrap_or_default();
         let waits = s["waits"].as_array().cloned().unwrap_or_default();
         let mut more = 0;
+        // Points (point.rs): in the session this person looks at, else the one shared in place here.
+        let point_session = looking
+            .as_ref()
+            .filter(|l| l["state"] == "in")
+            .and_then(|l| l["session"].as_str().map(str::to_string))
+            .or_else(|| me.map(|m| m.0.clone()));
+        let (their_point, my_point) = point_session.as_deref().map(|ps| self.point_band(ps)).unwrap_or_default();
         if let Some((code, who, text)) = suggestions.first() {
             l2 = format!("{who} suggests: {}", crate::together::plain(text, 300));
             keys.push(key("1", "put in my prompt", "take", code));
             keys.push(key("2", "send as written", "send", code));
             keys.push(key("3", "not now", "aside", code));
             more = suggestions.len() - 1 + waits.len();
+        } else if let Some(p) = &their_point {
+            l2 = p.head.clone();
+            l3 = p.code.clone();
+            keys.push(key("1", "put in my prompt", "point-key", &format!("take {}", p.id)));
+            keys.push(key("2", "open on the page", "point-key", &format!("open {}", p.id)));
+            more = waits.len();
         } else if let Some(w) = waits.first() {
             l2 = w["line"].as_str().unwrap_or_default().to_string();
             let id = w["id"].as_str().unwrap_or_default();
@@ -387,11 +400,7 @@ impl Daemon {
         // My own suggestion's ending, while I look at a session.
         let mine_said = looking.as_ref().and_then(|l| {
             let session = l["session"].as_str()?;
-            let r = self
-                .guest_mine(session)
-                .into_iter()
-                .filter(|r| r.kind == "receipt" || r.kind == "suggestion")
-                .last()?;
+            let r = self.guest_mine(session).into_iter().rfind(|r| r.kind == "receipt" || r.kind == "suggestion")?;
             let fresh = crate::util::now_ms() - r.at < 10 * 60_000;
             fresh.then(|| suggestion_ending(&r, l["host"].as_str().unwrap_or("the host")))
         });
@@ -401,7 +410,7 @@ impl Daemon {
         let writing = s["writing"]["line"].as_str().map(str::to_string);
         let notes = strs(&s["notes"]);
         let same = |a: &str, b: &str| a.trim_end_matches('.') == b.trim_end_matches('.');
-        for cand in [mine_said, asked, writing, notes.first().cloned()].into_iter().flatten() {
+        for cand in [my_point, mine_said, asked, writing, notes.first().cloned()].into_iter().flatten() {
             if same(&cand, &l1) || same(&cand, &l2) {
                 continue;
             }
@@ -552,10 +561,75 @@ impl Daemon {
             "huddle" => self.band_huddle(me.as_ref(), word, rest).await,
             ">" => self.band_suggest(args),
             "take" | "send" | "aside" => self.band_suggestion(me.as_ref(), &c.cmd, args, ""),
-            "together" | "point" | "drive" | "back" | "decide" | "record" => {
+            "point" => self.band_point(me.as_ref(), word, rest).await,
+            "point-key" => self.band_point_key(me.as_ref(), word, rest),
+            "together" | "drive" | "back" | "decide" | "record" => {
                 no(format!("/{} comes with a later Huddle: this one cannot do it yet.", c.cmd))
             }
             other => no(format!("Huddle knows no /{other}.")),
+        }
+    }
+
+    /// The session `/point` is about: the one this person looks at, else this Claude Code session shared in place.
+    fn band_point_session(&self, me: Option<&(String, String)>) -> Option<String> {
+        self.band_looking().filter(|l| l.2 == "in").map(|l| l.0).or_else(|| me.map(|m| m.0.clone()))
+    }
+
+    /// `/point FILE:LINE words`, `/point back` (take it back), `/point` (what it does).
+    async fn band_point(self: &Arc<Self>, me: Option<&(String, String)>, word: &str, rest: &str) -> Value {
+        let session = self.band_point_session(me).unwrap_or_default();
+        match word {
+            "" => {
+                return no("/point FILE:LINE why: your teammates in the session see the line and your words, until \
+                           the next turn ends. /point back takes it back.");
+            }
+            "back" | "stop" | "off" => {
+                return self.together_act(Act::Unpoint { session }, Ok(())).await;
+            }
+            "step" => {
+                return no("Pointing at a step comes with a later Huddle: point at a line, as /point retry.py:11 why.");
+            }
+            _ => {}
+        }
+        let Some((file, line)) = word.rsplit_once(':').and_then(|(f, l)| Some((f, l.parse::<u32>().ok()?))) else {
+            return no("Say which line: a file and its line, as /point retry.py:11 why.");
+        };
+        if file.is_empty() || line == 0 {
+            return no("Say which line: a file and its line, as /point retry.py:11 why.");
+        }
+        let a = Act::Point {
+            session,
+            place: "file".into(),
+            file: file.into(),
+            line,
+            text: String::new(),
+            turn: 0,
+            words: rest.into(),
+        };
+        self.together_act(a, Ok(())).await
+    }
+
+    /// The band's keys for a teammate's point: `take ID` (its line into the prompt box: nothing is sent) or `open ID`
+    /// (Huddle's page, on the session).
+    fn band_point_key(self: &Arc<Self>, me: Option<&(String, String)>, what: &str, id: &str) -> Value {
+        let Some(session) = self.band_point_session(me) else {
+            return no("That point is gone.");
+        };
+        let (theirs, _) = self.point_band(&session);
+        let Some(p) = theirs.filter(|p| p.id == id) else {
+            return no("That point has faded.");
+        };
+        match what {
+            "take" => {
+                json!({ "ok": true, "words": "In your prompt: nothing is sent until you send it.", "fill": p.lead })
+            }
+            "open" => {
+                let d = self.clone();
+                let go = format!("session:{session}");
+                tokio::spawn(async move { d.page_open_pressed(&go).await });
+                said("Huddle's page opens on the session.")
+            }
+            _ => no("Huddle cannot read that."),
         }
     }
 
@@ -688,7 +762,7 @@ impl Daemon {
                 Err(e) => no(format!("{e:#}")),
             },
             "take" => match self.band_end(code, "taken", &format!("{} took it into their prompt", self.person)) {
-                Ok(()) => {
+                Ok(_) => {
                     json!({ "ok": true, "words": format!("{who}'s words are in your prompt: change them, send them."), "fill": text })
                 }
                 Err(e) => no(format!("{e:#}")),
@@ -700,7 +774,7 @@ impl Daemon {
             _ => {
                 let words = crate::together::plain(words, 500);
                 match self.band_end(code, "answered", &format!("{} answered: {words}", self.person)) {
-                    Ok(()) => said(format!("Answered {who}. Nothing reached Claude.")),
+                    Ok(_) => said(format!("Answered {who}. Nothing reached Claude.")),
                     Err(e) => no(format!("{e:#}")),
                 }
             }
@@ -710,28 +784,32 @@ impl Daemon {
     /// Takes the waiting suggestion `code` out of the queue and tells its author: `state` `taken` or `answered`, with
     /// `note` saying it in words. A guest's Huddle shows a state it does not know with its note ("your suggestion ...
     /// was taken: bob took it into their prompt"), so an older one says it too.
-    fn band_end(&self, code: &str, state: &str, note: &str) -> anyhow::Result<()> {
-        let p = {
+    pub(super) fn band_end(&self, code: &str, state: &str, note: &str) -> anyhow::Result<super::joined::Pending> {
+        let (session, p) = {
             let mut st = self.joined.lock().unwrap();
             let found = st.hosted.values_mut().find_map(|h| {
-                let i = h.waiting.iter().position(|p| p.code == code)?;
+                let i = h.waiting.iter().position(|p| super::confirm::code_matches(code, &p.code))?;
                 Some((h.session.clone(), h.waiting.remove(i)?))
             });
             let Some((session, p)) = found else { anyhow::bail!("That suggestion waits no more.") };
-            let b = &p.signed.body;
-            let mut r = super::joined::row("receipt", &session, format!("{} ({})", note, b.guest));
-            (r.person, r.code, r.state) = (Some(b.guest.clone()), Some(p.code.clone()), Some(state.into()));
-            st.push(r);
-            p
+            (session, p)
         };
+        self.suggestion_say(&session, &p, state, note);
         self.joined_changed.notify_waiters();
+        Ok(p)
+    }
+
+    /// Says what became of the suggestion `p`, which waits no more: in this computer's rows, and to its author.
+    pub(super) fn suggestion_say(&self, session: &str, p: &super::joined::Pending, state: &str, note: &str) {
         let b = &p.signed.body;
+        let mut r = super::joined::row("receipt", session, format!("{} ({})", note, b.guest));
+        (r.person, r.code, r.state) = (Some(b.guest.clone()), Some(p.code.clone()), Some(state.into()));
+        self.joined.lock().unwrap().push(r);
         self.send_joined(
             &p.signed.by,
             None,
             crate::net::Wire::GuestReceipt { id: b.id.clone(), state: state.into(), note: note.to_string() },
         );
-        Ok(())
     }
 }
 
@@ -746,7 +824,14 @@ fn suggestion_ending(r: &crate::proto::JoinRow, host: &str) -> String {
             let w = r.note.rsplit_once(" answered: ").map(|x| x.1.trim()).unwrap_or_default();
             format!("{host} answered your suggestion: {w}")
         }
-        ("receipt", Some("ignored")) => format!("{host} set your suggestion aside. Nothing of it reached Claude."),
+        ("receipt", Some("changed")) => {
+            let w = r.note.split_once(" changed: ").map(|x| x.1.trim()).unwrap_or_default();
+            format!("{host} sent your suggestion, changed: {w}")
+        }
+        ("receipt", Some("ignored")) => match r.note.split_once(" aside: ") {
+            Some((_, why)) => format!("{host} set your suggestion aside: {}", why.trim()),
+            None => format!("{host} set your suggestion aside. Nothing of it reached Claude."),
+        },
         ("receipt", Some("dropped" | "refused" | "failed")) => {
             let why = r.note.split_once(": ").map_or(r.note.as_str(), |x| x.1);
             format!("Your suggestion was not sent: {why}")

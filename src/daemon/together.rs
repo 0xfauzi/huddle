@@ -262,6 +262,10 @@ pub(super) fn refused(code: &str, words: impl Into<String>) -> Value {
     json!({ "ok": false, "error": code, "words": words.into() })
 }
 
+/// Who follows a session with their computer; the session looked at (host, session, the host's computer); and who the
+/// host says looks at it too.
+type RoomOf = (Vec<(String, EndpointId)>, Option<(String, String, Option<EndpointId>)>, Vec<String>);
+
 impl Daemon {
     pub(super) fn together_load(&self) {
         let kept: Kept =
@@ -304,10 +308,7 @@ impl Daemon {
 
     /// For pointing and following (`point`): who follows this person's session `id` (with their computer), the
     /// session this person looks at (host, session, the host's computer), and who the host says looks at it too.
-    pub(super) fn together_room_of(
-        &self,
-        id: &str,
-    ) -> (Vec<(String, EndpointId)>, Option<(String, String, Option<EndpointId>)>, Vec<String>) {
+    pub(super) fn together_room_of(&self, id: &str) -> RoomOf {
         let t = self.together.lock().unwrap();
         let f = t.follows.get(id).map(|f| f.iter().map(|(p, x)| (p.clone(), x.machine)).collect()).unwrap_or_default();
         let l = t

@@ -93,22 +93,6 @@ impl Doc {
     }
 
     #[cfg_attr(not(test), allow(dead_code))]
-    pub fn len_shown(&self) -> usize {
-        self.chars.iter().filter(|c| c.on).count()
-    }
-
-    #[cfg_attr(not(test), allow(dead_code))]
-    pub fn is_empty(&self) -> bool {
-        self.chars.iter().all(|c| !c.on)
-    }
-
-    /// Who typed each shown character, in order (for the colours).
-    #[cfg_attr(not(test), allow(dead_code))]
-    pub fn authors(&self) -> Vec<(char, String)> {
-        self.chars.iter().filter(|c| c.on).map(|c| (c.c, c.id.1.clone())).collect()
-    }
-
-    #[cfg_attr(not(test), allow(dead_code))]
     pub fn waiting(&self) -> usize {
         self.waiting.len()
     }

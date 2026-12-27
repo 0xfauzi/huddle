@@ -42,10 +42,9 @@ const WANT_GAP_MS: i64 = 3000;
 #[derive(Clone, Debug)]
 struct Pt {
     p: Pointed,
-    /// Host: the session was in a turn when the point came; then a turn that ends only after an idle moment counts.
-    busy_at_start: bool,
-    idle_seen: bool,
-    busy_seen: bool,
+    /// Host: how many of the session's turns had ended when the point came (None: not known yet). It fades once one
+    /// more has: counted, never sampled, so a turn shorter than a tick still counts.
+    ended_at: Option<u64>,
 }
 
 /// Pointing and following. A leaf lock.
@@ -70,6 +69,18 @@ pub(super) struct State {
 }
 
 /// Who a session's people are, as this computer knows them now.
+/// A teammate's point as the add-on's band says it (`point_band`).
+pub(super) struct BandPoint {
+    pub id: String,
+    /// "alice points at retry.py line 11: this return runs after the last sleep"
+    pub head: String,
+    /// "11      return call()", or empty when the line is not known here
+    pub code: String,
+    /// what "put in my prompt" writes: "retry.py line 11 (return call()): "
+    pub lead: String,
+    at_ms: i64,
+}
+
 struct Room {
     host: String,
     /// The host's computer, when this one is a guest's.
@@ -107,9 +118,19 @@ impl Daemon {
         }
         let guest = {
             let j = self.joined.lock().unwrap();
-            j.as_guest.as_ref().filter(|g| g.session == id).map(|g| (g.host.clone(), g.origin))
+            j.as_guest
+                .as_ref()
+                .filter(|g| g.session == id)
+                .map(|g| (g.host.clone(), g.origin, g.view.as_ref().map(|v| v.guests.clone()).unwrap_or_default()))
         };
-        if let Some((host, origin)) = guest {
+        if let Some((host, origin, guests)) = guest {
+            // The other guests, as the host's computer last told this one (the join's view), and those in its room.
+            let mut also = also;
+            for g in guests {
+                if !also.contains(&g) {
+                    also.push(g);
+                }
+            }
             return Some(Room { host, origin: Some(origin), members: BTreeMap::new(), also });
         }
         let (host, _, origin) = looking?;
@@ -150,6 +171,12 @@ impl Daemon {
         if let Some(o) = r.origin {
             if !net.peer_has(&o, together::POINT_FEATURE) {
                 old.push(r.host.clone());
+            }
+            // The other guests: the host's computer passes a point on only to a computer that takes it.
+            for p in r.also.iter().filter(|p| **p != self.person && **p != r.host) {
+                if self.takes_points(p) == Some(false) {
+                    old.push(p.clone());
+                }
             }
         } else {
             for (p, m) in &r.members {
@@ -219,11 +246,13 @@ impl Daemon {
     }
 
     /// Whether the session `id` hosted here is in a turn.
-    fn point_busy(&self, id: &str) -> bool {
-        if self.live_in_turn(id) == Some(true) {
-            return true;
+    /// How many turns of the session `id` hosted here have ended: a live session's, else one shared in place (its
+    /// hooks). None: not hosted here.
+    fn point_turns_ended(&self, id: &str) -> Option<u64> {
+        if let Some(n) = self.live_turns_ended(id) {
+            return Some(n);
         }
-        self.joined.lock().unwrap().hosted.get(id).is_some_and(|h| h.busy == Some(true))
+        self.joined.lock().unwrap().hosted.get(id).map(|h| h.turns_ended)
     }
 
     /// One look: a point whose next turn ended fades, a point whose person left goes, a session this computer is no
@@ -239,20 +268,17 @@ impl Daemon {
             if r.origin.is_some() {
                 continue;
             }
-            let busy = self.point_busy(&s);
+            let ended = self.point_turns_ended(&s);
             let gone: Vec<Pointed> = {
                 let mut st = self.point.lock().unwrap();
                 let Some(v) = st.points.get_mut(&s) else { continue };
                 let mut gone = Vec::new();
                 v.retain_mut(|p| {
                     let here = p.p.who == r.host || r.members.contains_key(&p.p.who);
-                    if !busy {
-                        p.idle_seen = true;
+                    if p.ended_at.is_none() {
+                        p.ended_at = ended;
                     }
-                    if busy && (!p.busy_at_start || p.idle_seen) {
-                        p.busy_seen = true;
-                    }
-                    let faded = p.busy_seen && !busy;
+                    let faded = matches!((p.ended_at, ended), (Some(a), Some(b)) if b > a);
                     if !here || faded {
                         gone.push(p.p.clone());
                     }
@@ -264,7 +290,8 @@ impl Daemon {
                 gone
             };
             for p in &gone {
-                log(&format!("point: {}'s point in {} fades", p.who, s));
+                let left = p.who != r.host && !r.members.contains_key(&p.who);
+                log(&format!("point: {}'s point in {} {}", p.who, s, if left { "goes: they left" } else { "fades" }));
                 let f = Frame::Unpoint { session: s.clone(), id: p.id.clone() };
                 for m in r.members.values() {
                     self.point_send(m, &f);
@@ -279,11 +306,11 @@ impl Daemon {
     }
 
     /// Keeps `p` (one per person per session), as host or guest. Returns the id it took the place of.
-    fn point_keep(&self, p: Pointed, busy: bool) -> Option<String> {
+    fn point_keep(&self, p: Pointed, ended_at: Option<u64>) -> Option<String> {
         let mut st = self.point.lock().unwrap();
         let v = st.points.entry(p.session.clone()).or_default();
         let old = v.iter().position(|x| x.p.who == p.who).map(|i| v.remove(i).p.id);
-        v.push(Pt { p, busy_at_start: busy, idle_seen: !busy, busy_seen: false });
+        v.push(Pt { p, ended_at });
         old
     }
 
@@ -361,8 +388,8 @@ impl Daemon {
         }
         let f = Frame::Point(p.clone());
         let mut reached = Vec::new();
-        let busy = r.origin.is_none() && self.point_busy(&session);
-        let old = self.point_keep(p.clone(), busy);
+        let ended = if r.origin.is_none() { self.point_turns_ended(&session) } else { None };
+        let old = self.point_keep(p.clone(), ended);
         match r.origin {
             Some(o) => {
                 if self.point_send(&o, &f) {
@@ -392,7 +419,11 @@ impl Daemon {
         let words = if reached.is_empty() {
             format!("You point at {at}, but nobody in the session can see it now.")
         } else {
-            format!("You point at {at}. {} sees it; it fades when the next turn ends.", and_list(&reached))
+            format!(
+                "You point at {at}. {} {} it; it fades when the next turn ends.",
+                and_list(&reached),
+                if reached.len() == 1 { "sees" } else { "see" }
+            )
         };
         json!({ "ok": true, "words": words, "id": p.id, "seen_by": reached, "old": old })
     }
@@ -528,10 +559,11 @@ impl Daemon {
     /// A teammate's computer that takes these frames is linked again: it is told what it follows, and a guest's
     /// computer asks its host's for the points it missed.
     pub(super) fn point_link_up(&self, peer: &EndpointId, who: &str) {
+        // Each side says, on each link-up, whether it follows the other's person: a Huddle that restarted has
+        // forgotten whom it followed, and its "no" ends what the other side still believed.
         let following = self.point.lock().unwrap().following.clone();
-        if following.as_ref().is_some_and(|(f, _)| f == who) {
-            self.point_send(peer, &Frame::Follow { on: true });
-        }
+        let on = following.as_ref().is_some_and(|(f, _)| f == who);
+        self.point_send(peer, &Frame::Follow { on });
         let sessions: Vec<String> = {
             let j = self.joined.lock().unwrap();
             j.as_guest.as_ref().filter(|g| g.origin == *peer).map(|g| g.session.clone()).into_iter().collect()
@@ -561,8 +593,8 @@ impl Daemon {
                             ));
                             return;
                         }
-                        let busy = self.point_busy(&p.session);
-                        let old = self.point_keep(p.clone(), busy);
+                        let ended = self.point_turns_ended(&p.session);
+                        let old = self.point_keep(p.clone(), ended);
                         let f = Frame::Point(p.clone());
                         for (m_who, m) in &r.members {
                             if m_who == who {
@@ -581,7 +613,7 @@ impl Daemon {
                         if o != peer || who != r.host || p.who == self.person {
                             return;
                         }
-                        self.point_keep(p.clone(), false);
+                        self.point_keep(p.clone(), None);
                         self.ensure_tick();
                         self.point_changed(&p.session);
                     }
@@ -623,20 +655,25 @@ impl Daemon {
                 }
             }
             Frame::Follow { on } => {
-                {
+                let changed = {
                     let mut st = self.point.lock().unwrap();
-                    if on {
-                        st.followers.insert(who.into(), peer);
-                    } else {
-                        st.followers.remove(who);
-                    }
                     st.sent.remove(who);
-                }
-                log(&format!("point: {who} {} this person's view", if on { "follows" } else { "no longer follows" }));
+                    if on {
+                        st.followers.insert(who.into(), peer) != Some(peer)
+                    } else {
+                        st.followers.remove(who).is_some()
+                    }
+                };
                 if on {
                     self.where_to(who, &peer);
                 }
-                self.point_push(json!({ "k": "point", "follow": true }));
+                if changed {
+                    log(&format!(
+                        "point: {who} {} this person's view",
+                        if on { "follows" } else { "no longer follows" }
+                    ));
+                    self.point_push(json!({ "k": "point", "follow": true }));
+                }
             }
             Frame::Where(w) => {
                 let ok = self.point.lock().unwrap().following.as_ref().is_some_and(|(f, _)| f == who);
@@ -719,6 +756,43 @@ impl Daemon {
         let text = std::fs::read_to_string(&real).ok()?;
         let l = text.lines().nth(line as usize - 1)?;
         Some(together::plain_line(l, together::MAX_POINT_TEXT))
+    }
+
+    /// For the add-on's band (band.rs): the points in `session` that the band shows, as words. A teammate's newest
+    /// point first (line 2, its line of code from this computer's checkout when the session runs here), then this
+    /// person's own (line 3).
+    pub(super) fn point_band(&self, session: &str) -> (Option<BandPoint>, Option<String>) {
+        let mut theirs: Option<BandPoint> = None;
+        let mut mine = None;
+        for p in self.points_in(session) {
+            let at = if p.file.is_empty() { format!("line {}", p.line) } else { format!("{} line {}", p.file, p.line) };
+            if p.who == self.person {
+                mine = Some(format!("You point at {at}. It fades when the next turn ends."));
+                continue;
+            }
+            if theirs.as_ref().is_some_and(|t| t.at_ms >= p.at) {
+                continue;
+            }
+            let text = if p.text.is_empty() {
+                self.point_read_line(session, &p.file, p.line).unwrap_or_default()
+            } else {
+                p.text.clone()
+            };
+            let head = if p.words.is_empty() {
+                format!("{} points at {at}", p.who)
+            } else {
+                format!("{} points at {at}: {}", p.who, p.words)
+            };
+            let code = if text.is_empty() { String::new() } else { format!("{:<8}{}", p.line, text.trim_end()) };
+            let lead = format!(
+                "{}line {}{}: ",
+                if p.file.is_empty() { String::new() } else { format!("{} ", p.file) },
+                p.line,
+                if text.trim().is_empty() { String::new() } else { format!(" ({})", text.trim()) }
+            );
+            theirs = Some(BandPoint { id: p.id.clone(), head, code, lead, at_ms: p.at });
+        }
+        (theirs, mine)
     }
 
     /// The folder the session `id` runs in on this computer.

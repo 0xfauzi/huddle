@@ -178,6 +178,7 @@ A row whose check fails in the tour fails the part.
 
 | Key | Where on the page, or why no screen | Checked |
 |---|---|---|
+| `huddle answer` | What waits for you: a teammate's message and its answers | story:p2p |
 | `huddle send` | A session: write to its agent | story:live |
 | `huddle send --purpose` | No screen: agents and scripts (an agent's own category) | - |
 | `huddle send --reply-to` | A message: reply | story:live |
@@ -273,6 +274,7 @@ A row whose check fails in the tour fails the part.
 | `huddle setup --dry-run` | Connect: Huddle's window lists each file it changes before anything changes | story:team |
 | `huddle setup --remove` | This computer: Take Huddle off this computer | `computer = Take Huddle off this computer` |
 | `huddle setup --no-service` | This computer: whether Huddle starts by itself when you log in | `computer = Huddle does not start by itself when you log in.` |
+| `huddle setup --without-claude-addon` | No screen: installing (setup's one question, answered no) | - |
 | `huddle setup --app` | No screen: installing (puts the app entry in place) | - |
 | `huddle folder` | This computer: Keep a folder off; a folder kept off: let it on again (through Huddle's window) | `computer = Keep a folder off` |
 | `huddle doctor` | This computer: each agent's row says what reaches Huddle from it and the one step left; Health; See every check | `health = Checked ` |
@@ -399,6 +401,10 @@ A row whose check fails in the tour fails the part.
 | Status lines (Claude Code, tmux, Antigravity) and Codex's footer: who is here, who drives, "1 from bob: can you pair at 3?", never marking it read, every 2 s | No screen: `huddle statusline`, Codex's statusline provider on `huddle mcp` | e2e:lines |
 | Words as they are written: the agent's answer appears in the running turn as it is written, on the host's page and each guest's (Session: the newest words at the bottom of the turn's column, in ink; Turn: under the prompt, as the finished words will stand, following the end only while the reader is at the end); the finished message takes their place where they stood | Session; Turn, while a turn runs | e2e:words main |
 | Writing together in a live session: the mark that someone writes, their words as they type, one box written by several | Session: the line under the box (Write unseen, Show the words, Write together, Write alone, Hide them); Take in for the driver | e2e:writing |
+| Pointing at a line: Point here on a line of the code in Claude's answer (Turn or Session), a few words why, Point; the line marked in one's colour; "You point at line 11 ... bob sees it; it fades when the next turn ends. Take it back"; the point faded | Turn and Session: a line of code in Claude's answer; the session's column | e2e:point |
+| Pointed at: "bob points at retry.py, line 11, in Claude's answer", the line, the words, Put in my prompt (fills the box, sends nothing), Open the turn (Open the file for a point from `/point FILE:LINE`); the line marked where one looks at it (Turn, Session, File by line number); a stroke from the pointer's strand down to the turn | The session's column; Turn, Session, File; the strands | e2e:point |
+| A teammate's Huddle too old to see points | The session's column: "carol's Huddle is too old to see points." | e2e:point |
+| Following a person: Follow at a strand's end, then one's view goes where theirs goes (session, turn, file); ", you follow Stop", "You follow bob's view"; one's own scroll, click or key ends it ("You stopped following bob."); the person followed reads ", carol follows you" | The strands' ends; the session's column | e2e:point |
 | An agent asks a named person (`ask_person`): its own person sends it or not; the person asked answers in words or says not now; the asker sees where it stands; a late answer goes to the person | Session column (black box) and the header's line; the add-on's band | e2e:askperson |
 | The plain way of approving: a guest tells the host it is fine, or to deny it, with a word, at a request that waits for the host of a live session; the host reads it at the request and still answers alone; an older host Huddle is named | Session: the request box (black for the guest, the word under the command for the host); the add-on's band, keys 1 and 2 | e2e:fine |
 | A guest writes down a decision in a live session: it goes to the host's computer and on everyone's stream with the guest's name; the record on each computer says whose; an older host Huddle is named | Session: Write down a decision (guest), the decisions under the people, the record | e2e:guestdecide |

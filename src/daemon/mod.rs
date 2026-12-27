@@ -42,6 +42,7 @@ pub(crate) use record::fixture as record_fixture;
 mod point;
 mod sessions;
 mod statusline;
+mod suggest;
 mod teamops;
 mod together;
 mod together_sock;

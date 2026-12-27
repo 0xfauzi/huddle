@@ -735,6 +735,7 @@ ul.opts9{list-style:none;margin:0 0 14px;padding:0;display:grid;gap:4px}ul.opts9
 :is(#proj,#side) .k:not(.o):not(.idle):not([disabled]):hover{opacity:1}
 /* what follow.js says of a session (watch it until, only you see it in full) is a line of its own under what is true now */
 #cv .en>.dw9{flex-basis:100%}
+#cv .en.en9b{transform:translateY(-9.5px)}
 /* a project made just now says so in the panel's lede, at the prototype's 16/22 (?p9=proj-made) */
 #side .as.as9new{font-size:16px;line-height:22px;margin:0 0 4px}
 /* narrow: the hours stand over the rows, but the "now" line would cross the words stacked under each strand */
@@ -1342,6 +1343,7 @@ ul.hl9 li .k{grid-column:3;grid-row:1}
 /* (nothing-untrue) a phone: the words of a live session that ended, or was left, stand over its turns */
 #map.tiny #next.top9{grid-area:auto!important;position:absolute;top:0;left:16px;right:16px;z-index:2;padding:6px 0 18px;background:var(--bg)}
 /* a phone or a tablet has no Ctrl Enter: the keys are named only where there may be some */
+/* where the box's column is narrow, the button keeps its place at the right and the key's name goes (its title says it) */@media (max-width:899px){#next .act .key:not(.kw9){display:none}#next .act .key:not(.kw9)+.k{margin-left:auto}}
 @media (max-width:599px),(hover:none) and (pointer:coarse){#next .act .key:not(.kw9),.mw9key{display:none}#next .act>.k:only-child,#next .act .key:not(.kw9)+.k{margin-left:auto}}
 /* (being told) a heading the page moves the keyboard to, without it: no ring of the browser's own (a press on a
    notification opens the page on the button of what waits, which has the page's own ring) */
@@ -1852,9 +1854,12 @@ section.fold9 svg path.tm-hair{stroke-linecap:round}
 .said pre.cb .pl9{display:block;position:relative;border-radius:2px;margin-left:-6px;padding-left:6px}
 .said pre.cb .pl9.pt9{background:color-mix(in srgb,var(--who) 22%,transparent)}
 .said pre.cb .pl9.hov9{background:var(--rule)}
+#map .ln.pt9{box-shadow:inset 3px 0 var(--who);background:color-mix(in srgb,var(--who) 18%,transparent)}
 .said pre.cb .pl9 .w.lnk{position:absolute;right:0;top:0;padding:0 10px;font:400 13px/18px Host,ui-sans-serif,sans-serif;color:var(--ink);background:var(--rule);text-underline-offset:3px}
-.said pre.cb .why9{display:flex;gap:10px;align-items:center;margin:8px 0 12px 4ch;max-width:calc(62ch - 4ch);white-space:normal;font:500 16px/22px Host,ui-sans-serif,sans-serif}
-.said pre.cb .why9 .lnk{font-size:14px}
+.said pre.cb .pwy9{display:flex;gap:10px;align-items:center;margin:8px 0 12px 4ch;max-width:calc(62ch - 4ch);white-space:normal;font:500 16px/22px Host,ui-sans-serif,sans-serif}
+.said pre.cb .pwy9 .lnk{font-size:14px}
+.said pre.cb .pwy9 .k{min-height:34px;padding:0 15px;background:var(--ink);color:var(--inv);text-decoration:none;opacity:1;border:0;border-radius:17px;font:600 14px/34px Host,ui-sans-serif,sans-serif;flex:none;cursor:pointer}
+.said pre.cb .pwy9 .k.idle{opacity:.45}
 .pi9{flex:1;min-width:0;font:500 16px/22px Host,ui-sans-serif,sans-serif;color:var(--ink);background:transparent;border:0;border-radius:0;padding:6px 0;min-height:34px;box-sizing:border-box;box-shadow:inset 0 -2px var(--who);outline:none;-webkit-appearance:none;appearance:none}
 .pi9::placeholder{color:var(--mid);font-weight:400;opacity:1}
 .pi9:focus-visible{box-shadow:inset 0 -3px var(--who)}
@@ -1866,11 +1871,18 @@ section.fold9 svg path.tm-hair{stroke-linecap:round}
 #todo .q.pq9 .lk9{margin-top:8px}#todo .q.pq9 .lk9 .lnk{font-size:14px}
 #todo .pn9{margin-left:22px;display:grid;gap:4px}#todo .pn9 .lnk{font-size:14px}
 #todo>.say9{margin-left:22px}
-#ends .end .fo9w{color:var(--mid);white-space:nowrap}
-#ends .end .fo9w.fo9:not(.on) .lnk{margin-left:12px;font-size:14px;opacity:0;transition:opacity .15s}
-#ends .end:hover .fo9w .lnk,#ends .end .fo9w .lnk:focus-visible{opacity:1}
-#ends .end .fo9w.on .lnk{font-size:inherit}
-@media (prefers-reduced-motion:reduce){#ends .end .fo9w .lnk{transition:none}}
+#ends .end .pfw9{color:var(--mid);white-space:nowrap}#ends .end b .pfw9{font-weight:400;font-size:15px;letter-spacing:normal}
+#ends .end .pfw9.pf9:not(.on) .lnk{margin-left:12px;font-size:14px;opacity:0;transition:opacity .15s}
+#ends .end:hover .pfw9 .lnk,#ends .end .pfw9 .lnk:focus-visible{opacity:1}
+#ends .end .pfw9.on .lnk{font-size:inherit}
+@media (prefers-reduced-motion:reduce){#ends .end .pfw9 .lnk{transition:none}}
+/* what a person can press at a strand's end stands at the column's edge, whatever stands beside the name (drawings 2, 5 and 8b) */
+#ends .end>.lnk{margin-left:auto;flex:none}#ends .end>.k{order:2}#ends .end:has(>.k)>.pfw9{order:1}#map.x9m.tiny .end>.lnk{margin-left:0}
+
+/* ---- suggest: a suggestion and what becomes of it (suggest.js; prototype of working together, moment 4) ---- */
+.q .sg9l{gap:12px;margin-top:9px}.q .sg9l .lnk{font-size:14px}
+.sg9i{display:block;width:100%;border:0;border-bottom:1.5px solid var(--ink);background:none;color:var(--ink);font:400 15px/22px Host,system-ui,sans-serif;padding:4px 0 6px;margin:6px 0 11px;border-radius:0;outline:0}
+.sg9i::placeholder{color:var(--mid)}.sg9i:focus-visible{box-shadow:0 1px 0 var(--ink)}
 /* ---- fine: a guest tells the host it is fine, or to deny it (fine.js; moment 8) ---- */
 .stop .fine9 input.fl9.inv9{display:block;width:100%;border:0;border-radius:0;background:none;outline:none;font:500 16px/22px Host,ui-sans-serif,sans-serif;padding:6px 0 7px;min-height:36px;box-sizing:border-box;margin:2px 0 16px;color:var(--inv);box-shadow:inset 0 -2px var(--invmid);-webkit-appearance:none;appearance:none}
 .stop .fine9 input.fl9.inv9.on9,.stop .fine9 input.fl9.inv9:focus-visible{box-shadow:inset 0 -2px var(--inv)}

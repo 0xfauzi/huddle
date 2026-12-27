@@ -301,7 +301,6 @@ These acts are read and answered `{"ok": false, "error": "not_yet", "words": "Hu
   changed and sent, put aside, refused.
 - `ask_wheel`, `offer_wheel`, `take_wheel`, `give_back`: who drives. (`huddle pass` and `huddle take` do this today in
   the terminal; the strip's `drives` reads it.)
-- `point`: point at a line of a file or a step.
 - `leave`: today the same as `stop_looking`.
 
 **Not built yet**: every act in this list, beyond `leave`.
@@ -389,6 +388,11 @@ announcement):
 | `look` | follower's computer, host's | `{session, on}` |
 | `room` | host's computer, follower's | `{session, label, ok, why?, follows, writing, drives?}` |
 | `mark` | writer's computer, host's; host's, the others' | `{session, who, on}` |
+| `point` | pointer's computer, host's; host's, the session's others (only to links that announced `point-v1`) | `{id, session, who, place, file, line, text, turn, words, at}` |
+| `unpoint` | the same ways | `{session, id}` |
+| `points_want` | a guest's computer, the host's (on link-up, or when it holds none) | `{session}` |
+| `follow` | follower's computer, each computer of the person followed (and on every link-up, true or false) | `{on}` |
+| `where` | followed person's computer, the follower's | `{can, session, level, turn, file}` |
 
 | `ask` | asking agent's person's computer, each computer of the person asked that announced `ask-person-v1` | `{id, from, to, agent, session, label, question, at}` |
 | `ask_back` | a computer of the person asked, the asker's | `{id, stage: arrived, shown, not_now, answered, words?}` |
@@ -409,7 +413,8 @@ a link comes back.
 ## 8. Not built yet, in one list
 
 - The screens: the page, the add-on and the status lines do not show the strip yet (the routes are there).
-- Suggestions and their four endings, the wheel acts, point, tell the host it is fine, decide (section 3).
+- Suggestions and their four endings, the wheel acts, tell the host it is fine, decide (section 3). Pointing and
+  following are built (section 9), but not pointing at a step.
 - The add-on's own rule (section 5: acts only from the person's keys, never from a tool the model can call) is the
   add-on's to keep; Huddle cannot check it.
 - The person check on macOS and Windows (section 5).
@@ -417,3 +422,29 @@ a link comes back.
   taken back the moment the session ends; it is only of no more use then.
 - The page does not yet say in its own words when a teammate's Huddle is too old; the strip's `huddle: "old"` and its
   note are there for it.
+
+## 9. Points and following (`src/daemon/point.rs`)
+
+The page posts `POST /api/point` (`op`: `point`, `unpoint`, `follow`, `here`) and reads `GET /api/point?session=`;
+`{k:'point'}` on the stream says when to read again. The add-on's `/point FILE:LINE words` and `/point back` go through
+the same acts (`point`, `unpoint`, `follow` in `Act`).
+
+- **Who sees a point.** The host's computer is the hub. A guest's computer sends a point only to the host's; the host
+  takes it only from that person's own computer, about themself, and passes it on only to the session's people whose
+  computers announced `point-v1`. A guest's computer takes points only from its host's. `unpoint` is checked the same
+  way; `points_want` is answered only to a person in the session.
+- **What a point carries.** A place (`answer`, `turn` or `file`), a file name (200 characters), a line number, the
+  line's text (300 characters, its indent kept, control characters and escapes removed) and the words (200
+  characters). A point at a line of a `file` never carries its text, on sending or receiving: a guest sees only the
+  shape of a file's lines. A `turn` later than a day from now and an `at` later than now are held to them.
+- **Fading.** The host counts the session's ended turns (a live session's turns less the one running; a session shared
+  in place, from its hooks) and fades a point when one more has ended since it came. It tells the others with
+  `unpoint`. A point whose person left the session goes; a computer no longer in the session holds none.
+- **Following.** `follow` goes to every computer of the person followed; their computer sends `where` only to a
+  follower's computer, only for a session the follower is in (else `can: false` and nothing else), at most when it
+  changes, and takes `where` only from the person followed, at most 8 a second. Each side says on every link-up
+  whether it follows the other's person, so a Huddle that restarted (and forgot) is no longer counted as following.
+- **Limits.** Points taken from one computer: 12 in 10 s. One point per person per session.
+- **Not built.** Pointing at a step (`/point step 2`), at a line of the Turn view's tool output, and clicking a line in
+  File (File only marks a point by its line number). Following is kept in memory: a restart ends it.
+

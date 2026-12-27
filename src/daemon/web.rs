@@ -155,6 +155,7 @@ const PAGE_SCRIPTS: &[(&str, &str)] = &[
     ("askperson.js", include_str!("../web/askperson.js")),
     ("fine.js", include_str!("../web/fine.js")),
     ("point.js", include_str!("../web/point.js")),
+    ("suggest.js", include_str!("../web/suggest.js")),
     ("approve.js", include_str!("../web/approve.js")),
     ("record9.js", include_str!("../web/record9.js")),
     ("zoom.js", include_str!("../web/zoom.js")),

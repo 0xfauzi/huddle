@@ -611,7 +611,7 @@ def part_live():
         P.click("alice", "Open")
         P.see("alice", "Also list the tests", ms=30000)
         P.check("alice's page shows bob's suggestion", True)
-        P.click("alice", "Send bob\u2019s suggestion to Claude", within="Also list the tests", ms=15000)
+        P.click("alice", "Send bob\u2019s to Claude", within="Also list the tests", ms=15000)
         # the stand-in echoes the start of the turn as Claude got it (bob's words in Huddle's frame); the page shows
         # what Claude said without that frame (page_live part end): a second answer on bob's page
         if not until(lambda: P.text("bob").count("fake reply to:") >= 2, 30):

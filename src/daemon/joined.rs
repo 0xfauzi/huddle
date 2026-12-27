@@ -124,6 +124,8 @@ pub(super) struct Hosted {
     pub(super) release: Arc<tokio::sync::Mutex<()>>,
     /// Whether the session is in a turn, from its hooks; None: not known (counted as idle).
     pub(super) busy: Option<bool>,
+    /// Turns that ended while hosted, from its hooks (`point`: a point fades when the next turn ends).
+    pub(super) turns_ended: u64,
     /// The host took the driver right back while hosting it and a halt was set: from then on a direct-mode prompt's
     /// frame says the right was passed again (`render::guest_drive_text`).
     pub(super) taken_back: bool,
@@ -339,6 +341,7 @@ impl Daemon {
                         writing: None,
                         release: Arc::new(tokio::sync::Mutex::new(())),
                         busy: None,
+                        turns_ended: 0,
                         taken_back,
                         permission_mode: None,
                         live: false,
@@ -440,6 +443,15 @@ impl Daemon {
     pub(super) fn joined_with(&self, peer: &EndpointId, session: &str) -> bool {
         let st = self.joined.lock().unwrap();
         st.as_guest.as_ref().is_some_and(|g| g.origin == *peer && g.session == session)
+    }
+
+    /// Whether the host's machine `peer` still has this machine in `session`: joined, and not told since that it is out.
+    /// What a live session says after that is not for this machine.
+    pub(super) fn joined_in(&self, peer: &EndpointId, session: &str) -> bool {
+        let st = self.joined.lock().unwrap();
+        st.as_guest
+            .as_ref()
+            .is_some_and(|g| g.origin == *peer && g.session == session && g.view.as_ref().is_none_or(|v| v.joined))
     }
 
     /// Ends hosting the session `id`: each guest is told why, and each waiting input of theirs is dropped. A guest who
@@ -839,6 +851,8 @@ impl Daemon {
             }
             (g, view)
         };
+        // Nothing more of the live session goes to them, before anything below says something in it.
+        self.live_peer_gone(id, peer);
         if let Some(view) = view {
             self.send_joined(peer, Some(g.link), Wire::JoinState { view: Box::new(view) });
         }
@@ -1107,6 +1121,9 @@ impl Daemon {
             st.push(row_of(format!("you forwarded {}'s {} {}", b.guest, b.role.noun(), p.code), "released"));
         }
         self.save_halts();
+        if b.role == Role::Drive {
+            self.wheel_turn_began(&session, Some(&b.guest));
+        }
         self.joined_changed.notify_waiters();
         let note = format!("{} forwarded it into the session", self.person);
         self.send_joined(&peer, link, Wire::GuestReceipt { id: b.id.clone(), state: "released".into(), note });
@@ -1726,7 +1743,9 @@ impl Daemon {
                 format!("your {} {} went into the session", role.noun(), short(&id))
             }
             "released" => format!("{host} forwarded your {} {} into the session", role.noun(), short(&id)),
+            "ignored" if note.contains(" aside: ") => format!("your {} {}: {note}", role.noun(), short(&id)),
             "ignored" => format!("{host} dropped your {} {}", role.noun(), short(&id)),
+            "taken" | "answered" | "changed" => format!("your {} {}: {note}", role.noun(), short(&id)),
             other => format!("your {} {} was {other}: {note}", role.noun(), short(&id)),
         };
         let mut r = row("receipt", &session, said);
