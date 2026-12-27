@@ -2152,6 +2152,13 @@ impl Daemon {
         false
     }
 
+    /// Whether the live session `id` hosted here is in a turn now (`point`: a point fades when the next turn ends).
+    pub(super) fn live_in_turn(&self, id: &str) -> Option<bool> {
+        let run = self.live.lock().unwrap().runs.get(id).cloned()?;
+        let st = run.st.lock().unwrap();
+        Some(st.running.is_some())
+    }
+
     /// The live sessions hosted here and the one joined from here that have not ended, by activity id.
     pub(super) fn live_running_ids(&self) -> std::collections::BTreeSet<String> {
         // A run's lock is not taken while `live` is held.
