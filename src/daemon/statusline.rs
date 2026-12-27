@@ -62,6 +62,7 @@ impl Daemon {
             ..Default::default()
         };
         // The session hosted under its key; more than one host view of it shows as one.
+        let ids: Vec<String> = st.hosted.iter().filter(|(_, h)| h.key == key).map(|(id, _)| id.clone()).collect();
         for h in st.hosted.values().filter(|h| h.key == key) {
             info.hosted = true;
             info.guests.extend(h.guests.values().map(|g| g.person.clone()));
@@ -72,6 +73,9 @@ impl Daemon {
         }
         info.guests.sort();
         info.guests.dedup();
+        drop(st);
+        // A pass asked while a turn runs: who drives when it ends (wheel.rs), taken after the joined lock is let go.
+        info.next = ids.iter().find_map(|id| self.wheel_next(id));
         info
     }
 }

@@ -248,18 +248,18 @@ export const register: Register = on => {
     if (ownLine)
       return (
         <Box flexDirection="column">
-          {l1 ? <Text dimColor wrap="truncate">{l1}</Text> : null}
-          {l2 ? <Text bold wrap="wrap">{l2}</Text> : null}
+          {l1 ? <Text wrap="truncate"><Text color="warning">huddle</Text> {l1.replace(/^huddle · /, '')}</Text> : null}
+          {l2 ? <Text wrap="wrap">{l2}</Text> : null}
           <Box gap="sm">{keyButtons}</Box>
           {l3 ? <Text dimColor wrap="truncate">{l3}</Text> : null}
         </Box>
       )
     return (
       <Box flexDirection="column">
-        {l1 ? <Text dimColor wrap="truncate">{l1}</Text> : null}
+        {l1 ? <Text wrap="truncate"><Text color="warning">huddle</Text> {l1.replace(/^huddle · /, '')}</Text> : null}
         {l2 || keys.length ? (
           <Box gap="sm">
-            <Text bold wrap="truncate">{l2}</Text>
+            <Text wrap="truncate">{l2}</Text>
             {keyButtons}
           </Box>
         ) : null}

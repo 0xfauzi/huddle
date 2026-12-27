@@ -1665,6 +1665,9 @@ pub struct StatusLineInfo {
     /// What teammates or their agents wrote to this person's agents, held for the person to give or not.
     #[serde(default)]
     pub held: Option<Waits>,
+    /// The guest who drives when the running turn ends (a pass asked while it ran). Older daemons leave it out.
+    #[serde(default)]
+    pub next: Option<String>,
 }
 
 /// Messages that wait, for a status line or footer: how many, who wrote them, and the newest's first words.
