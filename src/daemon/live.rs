@@ -4749,6 +4749,7 @@ mod tests {
             text: "bob's idea".into(),
             shown: "x".into(),
             suggested_by: None,
+            changed: false,
         });
         w.a.live_kick(&w.id);
         tokio::time::sleep(Duration::from_millis(100)).await;

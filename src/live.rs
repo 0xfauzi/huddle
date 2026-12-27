@@ -1675,6 +1675,7 @@ mod tests {
                 source: "own".into(),
                 by: None,
                 suggested_by: None,
+                changed: false,
                 at: t.at,
                 text: t.prompt.clone(),
             },
@@ -1865,6 +1866,7 @@ mod tests {
             source: "host".into(),
             by: None,
             suggested_by: None,
+            changed: false,
             at: 0,
             text: "echo \u{202E}gnp.exe".into(),
         };
