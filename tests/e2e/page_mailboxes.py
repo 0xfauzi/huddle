@@ -171,6 +171,13 @@ def body():
     codex("alice", A, "user-prompt-submit", prompt="Read the retry code")
     codex("alice", A, "stop", last_assistant_message="Read it.")
     until(lambda: row("alice", "api-codex"), 15)
+    js("alice", "HUD.nav.place('computer')")
+    v = until(lambda: (lambda t: "Not found here" in t and t)(P.text("alice")), 15) or P.text("alice")
+    missing = v.partition("Not found here:")[2].partition("\n")[0]
+    P.check("an agent whose sessions reach Huddle is not said to be missing here", "Cursor" in missing and "Codex" not in missing, v)
+    P.open_huddle("alice")
+    project("alice")
+    until(lambda: row("alice", "api-codex"), 15)
     t = codex_side("Only you see")
     P.check("a Codex session that runs: how to let bob into it, no path, no jargon", "Let bob watch" in t and plain(t), t)
     P.open_huddle("alice")
