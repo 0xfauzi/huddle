@@ -2,7 +2,7 @@
 # Usage: bin/setup BRANCH [BASE]. Once per machine: designs beside the kit, a worktree /home/user/work on BRANCH (from BASE, default
 # origin/claude/p10-together), and a place where `land` keeps claude/p10-together (/home/user/huddle-p10).
 set -e; R=/home/user/huddle; cd $R; [ "$(git rev-parse --is-shallow-repository)" = true ] && git fetch -q --unshallow origin; git config remote.origin.fetch "+refs/heads/*:refs/remotes/origin/*"; git fetch -q origin
-mkdir -p /home/user/huddle-kit/par; [ -d /home/user/designs ] || git worktree add -q --detach /home/user/designs origin/designs
+git checkout -q --detach; mkdir -p /home/user/huddle-kit/par; [ -d /home/user/designs ] || git worktree add -q --detach /home/user/designs origin/designs
 [ -d /home/user/huddle-p10 ] || git worktree add -q -B claude/p10-together /home/user/huddle-p10 origin/claude/p10-together
 B=${2:-origin/claude/p10-together}; git rev-parse -q --verify origin/$1 >/dev/null && B=origin/$1
 [ -d /home/user/work ] || git worktree add -q -B "$1" /home/user/work "$B"
