@@ -1424,6 +1424,78 @@ textarea.f9{resize:none;overflow:hidden;min-height:0;display:block;white-space:p
    below it; a receipt's first words stand clear of the line that comes in over them */
 :is(p,small,span,q,li)>.lnk:focus-visible{outline:none;color:var(--ink);text-decoration-line:underline;text-decoration-color:var(--ink);text-decoration-thickness:3px;text-underline-offset:4px}
 :is(#side,#side9,#p9) .mw9k>.mw9sum:first-child{padding-top:12px}
+/* ---------- lines: one-word answers, what an answer answers (moment 7) ---------- */
+.tm-wait .qa9{gap:8px;align-items:center;flex-wrap:wrap}
+.tm-wait .qa9 .lnk{margin-left:4px}
+.tm-wait .mt9a{display:block;color:var(--mid);margin:2px 0 4px}
+.qa9d{color:var(--mid)}
+.tm-wait .hw9n{display:block;color:var(--mid);margin-top:6px}
+
+/* ================================================================ The room (room.js): knocks, asking someone in, who is
+   here at their strand. Type sets and spacing as the working-together prototype (collab/proto, proto.css). */
+#todo>.un9,#todo>.ask9,#todo>.room9c{margin-left:22px}
+.say9{margin:0;font-size:14px;line-height:19px;color:var(--mid);text-wrap:pretty}.say9.ink{color:var(--ink)}.say9.bad{color:var(--ink);font-weight:500}
+.un9 .lnk{font-size:14px}.un9 .say9+.say9,.un9 .say9+p{margin-top:6px}.room9a>p:last-child:not(:first-child){margin-top:10px}
+.ask9 h3{font:500 19px/24px Host;letter-spacing:-.01em;margin:0 0 12px;text-wrap:pretty}
+.pp9{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}.pp9 .k.onx{background:var(--ink);color:var(--bg);box-shadow:none}
+.lbx{display:block;font-size:13px;line-height:17px;color:var(--mid);margin-bottom:2px}
+.ask9 textarea{display:block;box-sizing:border-box;width:100%;resize:none;overflow:hidden;font:500 16px/22px Host;color:var(--ink);background:none;border:0;border-radius:0;padding:6px 0 7px;min-height:36px;box-shadow:inset 0 -2px var(--ink);outline:none;margin-bottom:14px}
+.ask9 textarea::placeholder{color:var(--mid)}.ask9 textarea:focus-visible{box-shadow:inset 0 -3px var(--ink)}
+.ask9>.say9{margin:-6px 0 14px}.btns9{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.btns9 .k.idle{opacity:.45}
+.room9c .big strong{font:500 44px/1 'Spline Sans Mono',ui-monospace,monospace;letter-spacing:.02em}.room9c .sub{margin:12px 0 0;font-size:14px;line-height:19px;color:var(--mid)}.room9c .sub b{color:var(--ink);font-weight:600}
+.room9k h3{margin-top:0}.room9k .morex{font-size:16px;line-height:22px;color:var(--inv);margin:-4px 0 18px;overflow-wrap:anywhere}.room9k .lnk{color:var(--invmid);font-size:14px}.room9k .room9s{margin-top:14px}
+.room9x b{color:var(--ink)}
+/* the header's black line, for a knock: its words, then Look and the two quiet answers on the same line */
+#waits .kn9{cursor:default;max-width:min(560px,46vw);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#waits .kl9{background:var(--bg);color:var(--ink);box-shadow:inset 0 0 0 1.5px var(--ink)}
+#next .room9w{display:block;color:var(--mid)}
+#waits>.k.kl9{min-width:0;flex:none;justify-content:center}
+/* ---- approve: approving with the one who knows (approve.js; DESIGN.md moment 8, prototype 8b) ---- */
+#todo .ap9h{margin-left:22px}#todo .ap9h small{font-size:13px;color:var(--mid);display:block}#todo .ap9h .s2{margin-top:8px}
+#todo .ap9h .ap9cmd{display:block;font-size:15px;line-height:22px;font-weight:500;margin:4px 0 12px;color:var(--ink);background:none;padding:0;white-space:pre-wrap;overflow-wrap:anywhere}
+#todo .ap9h p{margin:0 0 8px}
+.ap9l{margin:0 0 0 22px;font-size:14px;color:var(--mid)}
+.stop.ap9a .ln1{display:block;margin:0 0 4px;color:var(--inv)}.stop.ap9a .ap9cmd{margin:6px 0 14px}
+.stop.ap9a .ap9n{display:block;width:100%;margin:12px 0 0;background:none;color:var(--inv);box-shadow:inset 0 -1.5px var(--invmid);border:0;font:500 15px/22px Host;padding:4px 0}
+.stop.ap9a .ap9n::placeholder{color:var(--invmid)}
+.stop.ap9a .also{color:var(--invmid);font-size:14px;margin-top:12px}
+#map.tiny #todo .ap9h,#map.tiny .ap9l{margin-left:0}
+/* ==== record lane: leaving, coming back, decisions, the record (record9.js; prototype collab/proto moment 9) ==== */
+#todo>.since9,#todo>.rec9,#todo>.ask9,#todo>.dec9,#todo>.un9{margin-left:22px}
+#map.tiny #todo>:is(.since9,.rec9,.ask9,.dec9,.un9){margin-left:0}
+.since9 h3,.ask9 h3{font:500 19px/24px Host,ui-sans-serif,sans-serif;letter-spacing:-.01em;margin:0 0 8px}
+.ask9 h3{margin-bottom:10px}
+.since9 p{margin:0 0 6px;font-size:15px;line-height:21px;text-wrap:pretty}
+.since9 .btns9{margin-top:2px}
+.btns9{display:flex;gap:10px 16px;align-items:center;flex-wrap:wrap}
+.since9 .lnk,.rec9 .lnk,.un9 .lnk{font-size:15px}
+.say9{margin:0;font-size:14px;line-height:19px;color:var(--mid);text-wrap:pretty}
+.ask9 textarea.fl9{display:block;width:100%;resize:none;border:0;background:none;outline:none;font:500 16px/22px Host,ui-sans-serif,sans-serif;padding:6px 0 7px;min-height:36px;box-shadow:inset 0 -2px var(--ink);margin:0 0 10px;color:var(--ink);field-sizing:content;max-height:132px}
+.ask9 textarea.fl9::placeholder{color:var(--mid);opacity:1}
+.ask9 textarea.fl9:focus-visible{box-shadow:inset 0 -3px var(--ink)}
+.ask9 .say9{margin:0 0 12px}
+.k.idle{opacity:.45}
+.dec9 p{margin:0 0 6px;font-size:15px;line-height:21px;overflow-wrap:anywhere}.dec9 p:last-child{margin-bottom:0}
+.dec9 b{font-weight:600}.dec9 .t{color:var(--mid);font-variant-numeric:tabular-nums;white-space:nowrap}
+.rec9p{font-size:15px;line-height:20px;margin:0 0 10px}
+.rec9p dt{color:var(--mid);font-size:13px;line-height:17px;margin-top:9px}.rec9p dt:first-child{margin-top:0}
+.rec9p dd{margin:0;overflow-wrap:anywhere}.rec9p dd+dd{margin-top:2px}
+.rec9p .as9{color:var(--mid)}
+.rec9 .say9{margin-bottom:8px}
+
+/* ==== timeline (zoom.js): the part of the day the project's clock shows ==== */
+#cv .zr9{position:absolute;display:flex;gap:4px 18px;flex-wrap:wrap;align-items:baseline;font-size:13px;line-height:18px;z-index:2}
+#cv .zr9.up{justify-content:flex-end}
+#cv .zr9b{color:var(--mid);font-size:13px;line-height:18px;padding:3px 0;margin:-3px 0;text-decoration:none;cursor:pointer}
+#cv .zr9b:hover{color:var(--ink)}
+#cv .zr9b[aria-checked=true]{color:var(--ink);font-weight:600;text-decoration:underline;text-decoration-thickness:1.5px;text-underline-offset:4px;cursor:default}
+#cv .zr9now{font-size:13px;line-height:18px;color:var(--ink)}
+#cv .zh9{position:absolute;top:-4px;height:28px;z-index:1;cursor:ew-resize;border-radius:6px}
+#cv .zh9:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+#cv .zend9 b{font-weight:400;color:var(--mid)}#cv .zend9{border-left:0}
+#cv{touch-action:pan-y}
+.zdrag9,.zdrag9 *{cursor:grabbing!important;user-select:none}
+.zout9{max-width:760px}.zout9 .lnk{font-size:inherit}
+
 /* ---- WRITING TOGETHER (writing.js): who sees what of your box, words shown as they are typed, a box written together ---- */
 .wun9 .say9{margin:0;font-size:14px;line-height:19px;color:var(--mid);text-wrap:pretty}.wun9 .say9+.say9{margin-top:6px}.wun9 .lnk{font-size:14px}
 #todo>.wun9{margin-left:22px}

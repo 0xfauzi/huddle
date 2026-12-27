@@ -211,8 +211,8 @@ pub const OFF_HERE: &str = "Your user turned Huddle off for this folder";
 pub const BUSY_OFF: &str = "Huddle can't tell which session this call comes from while another session of this \
                             agent works in a folder where it is off; try again in a few minutes";
 
-/// What happens to messages from teammates' agents: `accept` delivers them, `hold` waits for you to approve
-/// (`huddle held`), `refuse` bounces them.
+/// What happens to what teammates and their agents write to your agents: `hold` (the default) waits for you to pass it
+/// on (`huddle held`), `accept` delivers it, which starts a turn of an idle agent, `refuse` bounces it.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Inbound {
@@ -223,10 +223,18 @@ pub struct Inbound {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Policy {
-    #[default]
     Accept,
+    #[default]
     Hold,
     Refuse,
+}
+
+#[cfg(test)]
+impl Config {
+    /// Of someone who lets teammates' mail through to their agents, for tests about what comes after that.
+    pub fn delivering() -> Config {
+        Config { inbound: Inbound { default: Policy::Accept, people: BTreeMap::new() }, ..Default::default() }
+    }
 }
 
 impl Default for Config {
@@ -259,7 +267,7 @@ impl Default for Config {
 
 impl Default for Inbound {
     fn default() -> Self {
-        Inbound { default: Policy::Accept, people: BTreeMap::new() }
+        Inbound { default: Policy::Hold, people: BTreeMap::new() }
     }
 }
 
@@ -805,7 +813,7 @@ mod tests {
             assert!(cfg.warning().is_some());
             assert!(cfg.off_in("/private/work") && !cfg.off_in("/public"));
             assert_eq!(cfg.policy_for("bob"), Policy::Refuse);
-            assert_eq!(cfg.policy_for("carol"), Policy::Accept);
+            assert_eq!(cfg.policy_for("carol"), Policy::Hold);
         });
     }
 
@@ -893,7 +901,7 @@ mod tests {
         for text in ["", "future_setting = true"] {
             let cfg = Config::read_private(text);
             assert!(!cfg.off_in("/work"));
-            assert_eq!(cfg.policy_for("alice"), Policy::Accept);
+            assert_eq!(cfg.policy_for("alice"), Policy::Hold);
             assert!(cfg.warning().is_none());
         }
     }

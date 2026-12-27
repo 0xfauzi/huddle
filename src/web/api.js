@@ -257,14 +257,19 @@ HUD.api={
  inboundRule:async()=>settings(await get('/api/settings')),
  act:(session,action)=>post('/api/act',{session,action}),
  viewAct:action=>post('/api/view-act',{action}),
+ /* approving with the one who knows (approve.js): who answers a session's risky calls, and handing or taking it back */
+ approveState:session=>get('/api/approve',{session}),hand:(session,to)=>post('/api/approve/hand',{session,to}),unhand:session=>post('/api/approve/unhand',{session}),
  goLive:(session,from_now)=>post('/api/start',{session,from_now}),
  bind:session=>post('/api/bind',{session}),
  joinSession:(host,session)=>post('/api/join',{host,session}),
  front:(front,place,keys)=>post('/api/front',{front,place,keys}),
- /* what was typed in a session's box and not sent, kept on this computer by Huddle (src/daemon/web/drafts.rs) */
+ /* what was typed in a session's box and not sent, held in the memory of Huddle on this computer (src/daemon/web/drafts.rs) */
  drafts:()=>get('/api/drafts'),
  keepDraft:(session,text)=>post('/api/drafts',{session,text}),
  /* the same as the page goes: sent with keepalive, so that it arrives after the page is gone (no answer is read) */
+ /* the record of a session kept on this computer, and a decision written down in it (record9.js); goodbye as the page goes, with keepalive */
+ record9:session=>get('/api/record9',{session}),decide9:(session,text)=>post('/api/record9/decide',{session,text}),
+ bye:()=>{try{fetch('/api/bye',{...opts({}),keepalive:true}).catch(()=>{})}catch(e){}},
  keepDraftNow:(session,text)=>{try{fetch('/api/drafts',{...opts({session,text}),keepalive:true}).catch(()=>{})}catch(e){}},
 
  /* ---- sessions that are not live (src/daemon/web/follow.rs) ---- */
@@ -280,11 +285,15 @@ HUD.api={
  leftoverEnd:session=>post('/api/leftover/end',{session}),
  follow:(person,session,cur,wait)=>get('/api/follow',{person,session,events:cur?.events||0,content:cur?.content||0,wait}),
  followStop:()=>post('/api/follow/stop',{}),
- suggest:(text,role)=>post('/api/guest/suggest',{text,role:role||'suggest'}),
+ suggest:(text,role,session)=>post('/api/guest/suggest',{text,role:role||'suggest',session}),
  guestLeave:()=>post('/api/guest/leave',{}),
  /* ---- writing together in a live session (src/daemon/writing.rs): the boxes shown in it, and changes to them ---- */
  writingGet:session=>get('/api/writing',{session}),
  writing:body=>post('/api/writing',body),
+
+ /* ---- working together (src/daemon/web/strip.rs, docs/together.md): the strip, and the acts (room.js) ---- */
+ strip:()=>get('/api/together/strip'),
+ together:act=>post('/api/together/act',act),
 };
 HUD.time={midnight,DAY};
 Object.freeze(HUD.api);

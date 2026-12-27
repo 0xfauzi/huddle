@@ -959,8 +959,9 @@ a binary only through `confirm.rs`.
 
 - Only roster machines can connect (iroh handshake proves the key; hook rejects the rest).
 - Peer text is framed as peer input. Agents are told not to treat it as user instructions.
-- Per-machine inbound policy for messages arriving from other machines: `accept` (default within the team), `hold`
-  (you approve with `huddle held` / `huddle approve`), `refuse`; overridable per person. Messages
+- Per-machine inbound policy for messages arriving from other machines: `hold` (the default since 27 Dec 2026:
+  you pass it on with `huddle held` / `huddle approve`, or on the page), `accept`, `refuse`; overridable per person. What
+  your own other computers send, and a person's own answer to what your agent asked them, is not held. Messages
   between sessions on the same machine are delivered directly and don't pass through it. Claude Code adds its own
   `crossSessionInbound` setting on top: a session that skips permission prompts holds a message from a stranger for
   its user unless the setting is `accept`. A session without a `huddle mcp` of its own (open before setup, or
@@ -1038,7 +1039,7 @@ opencode plugin + MCP, Copilot `mcp-config.json` + hooks, `~/.grok/config.toml` 
 
 - Names: `huddle` for the binary and the repo, Huddle in prose.
 - License: MIT OR Apache-2.0.
-- Inbound policy between teammates: `accept` (per-person `hold`/`refuse` available).
+- Inbound policy between teammates: `hold` (per-person `accept`/`refuse` available), as the owner decided on 23 Dec 2026.
 - Teammates see repo@branch and the last component of the working directory; full paths are opt-in.
 - Activity capture is on, metadata only; events are kept 14 days and at most 50,000 of them.
 - Overlap window: 120 minutes. Overlaps count edits and writes only, between different people.
@@ -1080,7 +1081,7 @@ opencode plugin + MCP, Copilot `mcp-config.json` + hooks, `~/.grok/config.toml` 
 | `auto_update` | `true` | ignored: Huddle does not update itself (upstream's key, still read) |
 | `reason` | `false` | list your live Reason sessions (set by `huddle setup`) |
 | `debug_log` | `false` | write the networking library's events to `debug.log`, on this computer only (read when the daemon starts) |
-| `inbound` | accept | see above |
+| `inbound` | hold | see above |
 | `folders` | none | folders whose sessions are never shared, e.g. `"~/personal" = "off"` (`huddle folder <path> off`, `on` undoes it) |
 | `activity.capture` | `true` | log what this machine's agent sessions do, metadata only (see Activity log); a value that can't be read turns it off |
 | `activity.keep_days` | `14` | how long events are kept, and how far back history is served and taken |

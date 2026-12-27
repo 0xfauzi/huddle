@@ -680,18 +680,42 @@ const seenNow=new Set(),WHOLE=new Set();
 function nextWait(b){const w=b?.closest?.('.tm-wait,.en,[data-fy]');const box=w?.parentElement;if(!box)return;const i=[...box.children].indexOf(w),sel=box.id?'#'+CSS.escape(box.id):box.className?'.'+[...box.classList].map(c=>CSS.escape(c)).join('.'):null;
  let n=0;const put=()=>{const now=sel&&document.querySelector(sel)||box;if(!now.isConnected){if(++n<6)requestAnimationFrame(put);return}const ks=[...now.children].filter(e=>!seenNow.has(e.dataset?.shown));const t=ks[Math.min(i,ks.length-1)];const f=t&&[...t.querySelectorAll('button:not([disabled])')].find(x=>x.offsetParent);if(f)f.focus({preventScroll:true});else if(++n<6)requestAnimationFrame(put)};
  requestAnimationFrame(put)}
+/* one held message, as the prototype's moment 7 draws it */
+function heldWait(x,o){const[who,rest='']=String(x.from).split('@')[0].split('/'),byPerson=rest==='terminal'||!rest,S=C.view()?.sessions||[],s=S.find(v=>v.id===x.session),ag=C.agentName(s?.agent||'claude-code')||'agent';
+ const by=byPerson?who:`${who}\u2019s ${senderAg(x.from)}`,key='give:'+x.id,c=D.code(key);
+ const give=async()=>{const r=await D.ask(key,API.held(true,[x.id]));if(r.ok&&!r.confirm){MEM.passed.add(x.id);C.say(r.said||`Given to your ${ag}.`);C.refetch?.(100)}C.redraw()};
+ const notNow=async()=>{const r=await D.ask('notnow:'+x.id,API.held(false,[x.id]));if(r.ok){C.say(`Not now. ${who} is told.`);C.refetch?.(100)}};
+ const reply={id:x.id,person:who,agent:byPerson?null:'claude-code',session:rest||'terminal',machine:String(x.from).split('@')[1]||'',at:x.at,text:x.text,screen:false,wait:1};
+ const w=h('div',{cls:'tm-wait mt9 hw9','data-fy':'held:'+who},h('p',{},`${by} wrote to your ${ag}${s?.label?' in '+s.label:''}, ${D.when(x.at)}.`),h('q',{},C.marked(x.text)),
+  c?h('small',{cls:'cw9'},`Type ${c.code} into the window Huddle opened. Once you do, this page gives with one press while it is open.`):null,
+  h('div',{cls:'row9 r0 qa9'},D.win(D.btn(`Give it to ${ag}`,give,'k s')),h('button',{cls:'lnk',on:()=>o.answer(reply)},`Answer ${who}`),h('button',{cls:'lnk',on:notNow},'Not now')),
+  h('small',{cls:'hw9n'},`${ag} gets it only if you give it.`));
+ w.style.setProperty('--who',col(who));return w}
+/* the one-word answers and their keys */
+const QUICK=[['y','yes'],['l','later'],['n','no']];
+async function quickAnswer(m,p,word,earlier=[]){const ids=[m.id,...earlier.map(x=>x.id)];ids.forEach(i=>seenNow.add(i));C.redraw();
+ try{const r=await API.writeSend([],word,{reply:m.id});const x=r?.recipients?.[0];if(x?.state==='refused'){ids.forEach(i=>seenNow.delete(i));C.say(`Not sent: ${x.note||'refused'}`);C.redraw();return}
+  QA.set(m.id,{p,word,at:Date.now()});for(const i of earlier.map(x=>x.id))await API.seen(i).catch(()=>{});C.say(`You answered ${p}: ${word}`);W.betweenAgain(p);C.refetch?.(100)}
+ catch(e){ids.forEach(i=>seenNow.delete(i));C.say(e.message);C.redraw()}}
+/* what this page answered in a word, said where the wait stood for a while: You answered bob: yes */
+const QA=new Map;W.quickAnswered=()=>{const now=Date.now();for(const[k,v]of QA)if(now-v.at>10*MIN)QA.delete(k);return[...QA.values()]};
 function shownWait(m,o,earlier=[]){told([m.id]);const p=String(m.from).split('/')[0],box=String(m.from).split('/')[1]?.split('@')[0]||'terminal',agent=box!=='terminal';
  const s=(C.view()?.sessions||[]).find(x=>x.id===m.from_session);const ag=agent?C.agentName(s?.agent||'claude-code'):null;
  const ask=HUD.told?.waits.find(t=>t.kind==='asks'&&t.key==='shown:'+m.id);const lead=agent?`${p}\u2019s ${ag} in ${s?.label||box} ${m.answers||m.reply_to?'answered':'wrote to'} you, ${D.when(m.at)}.`:m.answers||m.reply_to?`${p} answered you, ${D.when(m.at)}.`:ask?`${p} asks to join ${ask.label||'your session'}, ${D.when(m.at)}.`/* as the notification says (foryou.rs) */:`${p} wrote to you, ${D.when(m.at)}.`/* one wording with the notification, asked to be shown on the screen or not */;
  const reply={id:m.id,person:p,agent:agent?(s?.agent||'claude-code'):null,session:s?.label||box,machine:String(m.from).split('@')[1]||'',at:m.at,text:m.text,screen:m.why==='screen',wait:1};
  /* a long one is cut at about four lines, so that the day stays on the first screen; the rest is a press away */
  const long=String(m.text||'').length>260||String(m.text||'').split('\n').length>4,whole=WHOLE.has(m.id);
- const w=h('div',{cls:'tm-wait mt9','data-shown':m.id},h('p',{},lead),h('q',{cls:long&&!whole?'mt9c':null},C.marked(m.text)),
+ const quick=!(m.answers||m.reply_to);
+ const w=h('div',{cls:'tm-wait mt9','data-shown':m.id},h('p',{},lead),m.answers?.text?h('small',{cls:'mt9a'},`To your \u201c${String(m.answers.text).replace(/\s+/g,' ').slice(0,90)}${String(m.answers.text).length>90?'\u2026':''}\u201d`):null,h('q',{cls:long&&!whole?'mt9c':null},C.marked(m.text)),
   long?h('p',{cls:'mt9m'},h('button',{cls:'lnk','aria-expanded':String(whole),on:()=>{whole?WHOLE.delete(m.id):WHOLE.add(m.id);C.redraw()}},whole?'Less':'Read all of it')):null,
   m.files?.length?h('small',{cls:'mt9f mono'},m.files.join(', ')):null,placeOpen(m.place,p,p),
+  /* one word answers it (moment 7): yes, later, no, sent at once as the answer, by a press or its key while the wait
+     has the keyboard; Answer writes more. Only for what a person or agent wrote, not for an answer to you */
+  quick&&!ask?h('div',{cls:'row9 r0 qa9'},...QUICK.map(([k,word])=>D.btn(cap(word),()=>quickAnswer(m,p,word,earlier),'k s o',{title:`Answer ${word} (key ${k})`})),h('button',{cls:'lnk',on:()=>o.answer(reply)},'Answer'),h('button',{cls:'lnk',on:async e=>{const ids=[m.id,...earlier.map(x=>x.id)];ids.forEach(i=>seenNow.add(i));nextWait(e?.currentTarget);C.redraw();try{for(const i of ids)await API.seen(i);W.betweenAgain(p);C.refetch?.(100)}catch(e){ids.forEach(i=>seenNow.delete(i));C.say(e.message);C.redraw()}}},earlier.length?'Seen, all of them':'Seen')):
   h('div',{cls:'row9 r0'},D.btn('Answer',()=>o.answer(reply),'k s'),D.btn(earlier.length?'Seen, all of them':'Seen',async e=>{const ids=[m.id,...earlier.map(x=>x.id)];ids.forEach(i=>seenNow.add(i));nextWait(e?.currentTarget);C.redraw();try{for(const i of ids)await API.seen(i);W.betweenAgain(p);C.refetch?.(100)}catch(e){ids.forEach(i=>seenNow.delete(i));C.say(e.message);C.redraw()}},'k s o')));
  /* letting them in is the answer the asking waits for: it leads the row, filled; Answer and Seen follow, outlined */
  const li=w.querySelector('[data-letin]');if(li){const row=w.querySelector(':scope>.row9'),hold=li.closest('.row9');row.querySelectorAll('button').forEach(b=>b.className='k s o');li.className='k s';row.prepend(li.closest('.nw9b')||li);hold.remove()}
+ if(quick&&!ask)w.addEventListener('keydown',e=>{if(e.ctrlKey||e.metaKey||e.altKey||/INPUT|TEXTAREA/.test(e.target.tagName))return;const q=QUICK.find(([k])=>k===e.key.toLowerCase());if(q){e.preventDefault();quickAnswer(m,p,q[1],earlier)}});
  w.style.setProperty('--who',col(p));return w}
 /* on the project day: what someone wrote to you about one of your live sessions (Can I join it?) waits at that session's
    row, as it waits on Team, in the day's own form (who, the words, what to do); seen or answered in either place, it is
@@ -756,7 +780,11 @@ W.waits=(o)=>{loadRefused();const V=C.view()||{},out=[];
   w.dataset.fy=g.map(x=>'shown:'+x.id).join(' ');
   const n=g.length-1,p=String(m.from).split('/')[0];if(n&&o.person)w.querySelector('.row9').before(h('p',{cls:'mt9m'},`${cap(words(n))} earlier ${n===1?'waits':'wait'} too. `,h('button',{cls:'lnk',on:()=>{W.focusBetween(p);o.person(p)}},`Read what you and ${p} wrote`)));
   out.push(w)}
+ for(const a of W.quickAnswered())out.push(h('p',{cls:'mt9m qa9d'},`You answered ${a.p}: ${a.word}`));
  const H=(V.waiting||[]).filter(w=>w.kind==='held');
+ /* up to three held messages each wait on their own (moment 7): who wrote to which agent of yours, the words, Give it
+    to Claude (once in Huddle's window from this page, then one press while it is open), Answer them, Not now */
+ if(H.length&&H.length<=3&&!o.heldOpen){for(const x of[...H].sort((a,b)=>b.at-a.at))out.push(heldWait(x,o));H.length=0}
  if(H.length>1&&!o.heldOpen){
   /* one message written to several of your sessions at once is one message here, as in the held panel */
   const G=[];for(const w of[...H].sort((x,y)=>x.at-y.at)){const g=G.find(g=>g.from===w.from&&g.ws[0].text===w.text&&Math.abs(g.at-w.at)<5000&&!g.ws.some(x=>x.session===w.session));if(g)g.ws.push(w);else G.push({from:w.from,at:w.at,ws:[w]})}

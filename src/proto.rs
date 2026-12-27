@@ -753,6 +753,11 @@ pub enum Request {
         #[serde(default)]
         wait_secs: u64,
     },
+    /// `huddle answer`: answers the newest message that waits for this person (from the person `words` starts with,
+    /// when it names one) with the rest of `words`. Replies with what happened, in words.
+    AnswerWaiting {
+        words: Vec<String>,
+    },
 }
 
 fn day() -> u64 {
@@ -1590,6 +1595,32 @@ pub struct StatusLineInfo {
     pub mode: Option<String>,
     /// A take-back left a halt on it: its tool calls end the turn until `huddle resume`.
     pub halt: bool,
+    /// Teammates with a computer online who are in a project of this session's repository (else in any project with
+    /// this person), in name order; never their sessions or files. Older daemons leave these out.
+    #[serde(default)]
+    pub here: Vec<String>,
+    /// That project's name, when there is one.
+    #[serde(default)]
+    pub project: Option<String>,
+    /// What was written to this person and waits for them (not seen, not answered): read only, never marked read.
+    #[serde(default)]
+    pub waiting: Option<Waits>,
+    /// What teammates or their agents wrote to this person's agents, held for the person to give or not.
+    #[serde(default)]
+    pub held: Option<Waits>,
+}
+
+/// Messages that wait, for a status line or footer: how many, who wrote them, and the newest's first words.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Waits {
+    pub count: u32,
+    /// Who wrote them, newest first, each once: a person by name, an agent as `bob's Claude Code`.
+    pub from: Vec<String>,
+    /// The newest one's first words, one plain line.
+    pub first: String,
+    /// The newest one was written to this agent (held only): `your Claude Code`.
+    #[serde(default)]
+    pub to: Option<String>,
 }
 
 /// What `JoinedSince` returns.
@@ -1644,6 +1675,9 @@ pub struct LivePage {
     pub left_at: Option<i64>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub left_closed: bool,
+    /// The session it was left for, when this person joined another.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub left_for: Option<String>,
     /// A guest's page: changes whenever earlier turns came from the host's machine, or what it said of them did, so
     /// the page reads the session again (`View::detail`).
     #[serde(default)]

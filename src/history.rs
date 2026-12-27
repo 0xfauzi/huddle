@@ -130,6 +130,14 @@ CREATE TABLE IF NOT EXISTS marks (
     person TEXT NOT NULL DEFAULT '',
     UNIQUE (session, at, kind, person)
 );
+CREATE TABLE IF NOT EXISTS notes (
+    session TEXT NOT NULL,
+    at INTEGER NOT NULL,
+    kind TEXT NOT NULL,
+    by TEXT NOT NULL DEFAULT '',
+    text TEXT NOT NULL DEFAULT '',
+    UNIQUE (session, at, kind, by)
+);
 ";
 
 /// How a session is this person's: `own` (theirs, on this machine, from its hooks), `host` (theirs, hosted live
@@ -226,6 +234,16 @@ pub struct FileRow {
     pub whole: Option<String>,
 }
 
+/// Something a person wrote down in a session (`History::note`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Note {
+    pub at: i64,
+    pub kind: String,
+    pub by: String,
+    pub text: String,
+}
+
+/// A mark on a session's strand.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Mark {
     pub at: i64,
@@ -641,6 +659,38 @@ impl History {
         Ok(rows)
     }
 
+    /// Keeps what a person wrote down in `session` (`kind` `decided`: a decision in their own words; `agreed`: they
+    /// agreed with the decision written down at `text`, its time; `aside`: a suggestion set aside, `text` its words
+    /// and why). Once: the same session, time, kind and person is the same note.
+    pub fn note(&self, session: &str, at: i64, kind: &str, by: &str, text: &str) -> Result<()> {
+        self.db.execute(
+            "INSERT OR IGNORE INTO notes (session, at, kind, by, text) VALUES (?1, ?2, ?3, ?4, ?5)",
+            params![session, at, kind, cut(by, 64), cut(text, 2000)],
+        )?;
+        Ok(())
+    }
+
+    pub fn notes(&self, session: &str) -> Result<Vec<Note>> {
+        let mut st =
+            self.db.prepare_cached("SELECT at, kind, by, text FROM notes WHERE session = ?1 ORDER BY at LIMIT 2000")?;
+        let rows = st
+            .query_map([session], |r| Ok(Note { at: r.get(0)?, kind: r.get(1)?, by: r.get(2)?, text: r.get(3)? }))?
+            .collect::<rusqlite::Result<_>>()?;
+        Ok(rows)
+    }
+
+    /// The session as kept, if it is.
+    pub fn session_of(&self, session: &str) -> Result<Option<SessionRow>> {
+        Ok(self
+            .db
+            .query_row(
+                "SELECT session, role, host, label, agent, repo, first_at, last_at FROM sessions WHERE session = ?1",
+                [session],
+                session_row,
+            )
+            .optional()?)
+    }
+
     /// The first thing `session` was asked (its first prompt kept), if any.
     pub fn first_prompt(&self, session: &str) -> Result<Option<String>> {
         Ok(self
@@ -849,6 +899,7 @@ impl History {
         let cutoff = now - keep_ms;
         let n = self.delete_turns_where("started_at < ?1", params![cutoff])?;
         self.db.execute("DELETE FROM marks WHERE at < ?1", [cutoff])?;
+        self.db.execute("DELETE FROM notes WHERE at < ?1", [cutoff])?;
         self.db.execute(
             "DELETE FROM sessions WHERE last_at < ?1 AND session NOT IN (SELECT session FROM turns)",
             [cutoff],
@@ -860,7 +911,7 @@ impl History {
     pub fn clear(&self) -> Result<usize> {
         let tx = self.db.unchecked_transaction()?;
         let n = tx.execute("DELETE FROM turns", [])?;
-        for t in ["tools", "requests", "files", "marks", "sessions"] {
+        for t in ["tools", "requests", "files", "marks", "notes", "sessions"] {
             tx.execute(&format!("DELETE FROM {t}"), [])?;
         }
         tx.commit()?;
