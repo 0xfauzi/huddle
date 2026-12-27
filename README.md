@@ -684,11 +684,16 @@ huddle doctor --report          # also write the report to ~/huddle-doctor.txt (
 
 It checks: this program's and the daemon's versions; the team's relay, if it has one (reached directly, through the
 proxy in `HTTPS_PROXY`, or not, and why, such as a proxy that refuses it), and without one what that means; local-network
-discovery, and each teammate's machine (connected now, direct or relayed, or when last seen); each agent found here
-(its program and version, whether Huddle's hooks and MCP entry are what `huddle setup` writes today, Codex's hook
-trust, the approval gate); the last hook event of each agent and, where its hooks say, which program hosted that session
-(a terminal, `claude -p`, `codex exec`; other hosts show as unknown); and which program would show a confirmation
-window. It exits 1 when there is a problem.
+discovery, and each teammate's machine (connected now, direct or relayed, or when last seen); then one section for
+each agent found here (and for one whose hooks reached Huddle though its program was not found), with all of it
+together: its program and version; whether Huddle's hooks, MCP entry and (Claude Code) status line are what `huddle
+setup` writes today; trust where the agent asks for it (Codex's trust entry for each hook; for Claude Code and Gemini
+CLI, which ask once per folder, only whether a hook has run at all); its last hook event, when, and whether that came
+before the daemon last started; which program hosted that session where its hooks say (a terminal, `claude -p`, `codex
+exec`); and how many of its sessions have Huddle's MCP server connected now (a session whose hooks reach Huddle while
+no MCP server of Huddle's is connected to it is a problem: its agent has no Huddle tools). What Huddle cannot know is
+`unknown`, not `PROBLEM`; each agent ends with one `next` line, the single most useful thing to do. Then the approval
+gate and which program would show a confirmation window. It exits 1 when there is a problem.
 
 It changes nothing: it does not start the daemon (any other command does), set anything up or repair anything. With
 `--peer` the daemon dials that teammate's machines now, and `--report` writes the report file. It runs each agent's
@@ -699,7 +704,7 @@ with `--as` and machine names (by default, the computer's host name) may identif
 send it.
 
 To see whether an app (Claude Code's desktop app, an editor extension) runs Huddle's hooks: send one prompt there, then
-run `huddle doctor` and look under "Sessions seen". More in [DESIGN.md](DESIGN.md#troubleshooting).
+run `huddle doctor` and look at that agent's `last event` line. More in [DESIGN.md](DESIGN.md#troubleshooting).
 
 ### Trusted proxy certificates
 

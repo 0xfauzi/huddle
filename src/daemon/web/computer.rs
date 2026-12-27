@@ -163,6 +163,23 @@ fn activity_agent(id: &str) -> &str {
     }
 }
 
+/// One agent's health for its row on This computer (`agent_health`): what came last and when, whether it came before
+/// Huddle last started, its sessions with Huddle's MCP server now, and the one next step. Event kinds, times and counts
+/// only; this page is this computer's own.
+fn health_json(h: &crate::agent_health::Health) -> Value {
+    let state = |what: &str| h.checks.iter().find(|c| c.what == what).map(|c| state_word(c.state));
+    json!({
+        "last": h.last.as_ref().map(|l| json!({ "event": l.event, "at": l.at, "before_start": !l.live })),
+        "started_at": h.started_at,
+        "connected": h.reach.connected,
+        "since": h.reach.since,
+        "hooks_only": h.reach.hooks_only,
+        "trusted": state("folder trusted").or_else(|| state("hooks trusted in Codex")),
+        "program": h.program,
+        "next": h.next.word(),
+    })
+}
+
 fn state_word(s: crate::doctor::State) -> &'static str {
     match s {
         crate::doctor::State::Ok => "ok",
@@ -345,6 +362,20 @@ impl Daemon {
             .unwrap_or_default();
         let connected = crate::setup::connected_times();
         let hooks = self.hooks_known();
+        let reach = self.agents_reach();
+        let started_at = self.started_at();
+        let seen = crate::agent_health::Seen { hooks: &hooks, reach: &reach, started_at: Some(started_at) };
+        let now = util::now_ms();
+        // each agent's checks again, with what the daemon saw of it (`agent_health`): for the sentence on its row
+        let health: Vec<crate::agent_health::Health> = crate::agent_health::all(
+            checks
+                .0
+                .iter()
+                .map(|a| crate::setup::AgentChecks { id: a.id, name: a.name, checks: a.checks.clone() })
+                .collect(),
+            Some(&seen),
+            now,
+        );
         let agents: Vec<Value> = found
             .iter()
             .map(|f| {
@@ -373,6 +404,7 @@ impl Daemon {
                     // Claude Code's sessions open now (its registry): those started before it was connected get
                     // Huddle once restarted. Unknown for the other agents.
                     "open": (f.id == "claude").then(|| crate::claude::scan().len()),
+                    "health": health.iter().find(|h| h.id == Some(f.id)).map(health_json),
                 })
             })
             .collect();
@@ -933,6 +965,7 @@ impl Daemon {
             .map(|s| {
                 json!({
                     "title": s.title,
+                    "next": s.next,
                     "checks": s.checks.iter().map(|c| json!({
                         "state": state_word(c.state),
                         "what": c.what,
