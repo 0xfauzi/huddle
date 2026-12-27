@@ -1110,7 +1110,10 @@ impl Daemon {
                         && let Some((at, p)) = latest
                         && !(role.as_deref() == Some("guest") && moved_on(at))
                     {
-                        sv.line = Some(h::Line { kind: "prompt".into(), text: util::one_line(&crate::doing::unframed(&p), 200) });
+                        sv.line = Some(h::Line {
+                            kind: "prompt".into(),
+                            text: util::one_line(&crate::doing::unframed(&p), 200),
+                        });
                     }
                     sv.strand = Some(strand);
                 }
