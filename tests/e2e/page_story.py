@@ -302,6 +302,7 @@ os.execv("{BIN}", ["{BIN}", "fake-claude-stream", *a])
                        "Open in a terminal. Type /exit there to go live.",
                        "To start it yourself, type huddle in a terminal and press Enter: this page comes back with it."):
             t = t.replace(agreed, "")
+        t = t.replace("terminal mailbox", "")  # (what `huddle listen` in a terminal makes, by its agreed name)
         bad = [why + f' ("{m.group(0)}")' for rx, why in BANNED for m in [rx.search(t)] if m]
         self.check(f"{who}: {where}: no emoji, em dash, gendered pronoun or terminal", not bad, bad)
 

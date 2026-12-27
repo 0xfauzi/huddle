@@ -167,7 +167,7 @@ impl Daemon {
             },
         };
         let r = if self.is_live(&id) {
-            let asked = self.wheel_info(&id).is_some_and(|w| w.asked.iter().any(|p| *p == person));
+            let asked = self.wheel_info(&id).is_some_and(|w| w.asked.contains(&person));
             let then = if asked { String::new() } else { format!(" Then {person} says yes or not now.") };
             self.wheel_let(&id, &person, turns, false).map(|(w, c)| match c {
                 Some(c) if !c.code.is_empty() => {

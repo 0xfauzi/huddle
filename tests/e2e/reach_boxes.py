@@ -18,6 +18,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import page_story as S  # noqa: E402
 
 P = S.Part("boxes", {"alice": "mbp", "bob": "xps"})
+P.delivers("alice", "bob")  # (what holding does with a mailbox is page_mailboxes.py's)
 
 
 def says(name, out, *want):
@@ -42,7 +43,7 @@ try:
         P.cli("alice", "listen", "--as", n, "--wait", "0")
     S.until(lambda: "review" in P.cli("bob", "who"), 20)
     sent = P.cli("bob", "send", "alice/review", "a first look") + P.cli("bob", "send", "alice/notes", "for the notes")
-    says("huddle mailbox: unread and from whom", P.cli("alice", "mailbox") + sent, "review", "1 unread (1 held for you), from bob")
+    says("huddle mailbox: unread and from whom", P.cli("alice", "mailbox") + sent, "review", "1 unread, from bob")
     out = P.cli("alice", "mailbox", "rename", "review", "api-review")
     says("a rename says first what happens to its mail", out, "moves with it to alice/api-review",
          "Nothing has changed yet")

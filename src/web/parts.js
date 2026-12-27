@@ -460,7 +460,7 @@ P9.findOn=()=>S9.findOn;
 /* round 5: while the Session or Turn scrolls under its sticky band, the band keeps a strip of page under it, so no line is cut in half */
 {const sc=document.getElementById('scroll');if(sc)sc.addEventListener('scroll',()=>{const m=document.getElementById('map');if(m)m.classList.toggle('sc9',sc.scrollTop>40)},{passive:true})}
 /* Team (5.8): one grey line at the left of its axis when the store or an away computer cuts a teammate's 14 days */
-{const T=HUD.screens.team;if(T&&T.draw){const d0=T.draw;T.draw=function(...a){const r=d0.apply(this,a);try{const H=V()?.held,ax=document.querySelector('#p9 .tm-top');document.querySelector('#p9 .tmh9')?.remove();if(H&&ax&&(H.from>Date.now()-13.5*DAY||(H.away||[]).length)){const l=heldLine(H);if(l){l.classList.add('tmh9');ax.after(l)}}}catch(e){}return r}}}
+{const T=HUD.screens.team;if(T&&T.draw){const d0=T.draw;T.draw=function(...a){const r=d0.apply(this,a);try{const H=V()?.held,ax=document.querySelector('#p9 .tm-top');document.querySelector('#p9 .tmh9')?.remove();/* only where the team is older than what is held here: a team begun today has nothing before it. (Who is away stands on their own rows.) */if(H&&ax&&H.from>Date.now()-13.5*DAY&&H.from-(this.since?.()||H.from)>DAY){const l=heldLine({from:H.from});if(l){l.classList.add('tmh9');ax.after(l)}}}catch(e){}return r}}}
 /* a teammate's session you are not in: its files, from its paths, on a busy project or when it changed more than 12 */
 /* when this computer's holding of teammates' work starts, when that is within the 14 days kept (Team draws from there) */
 P9.heldFrom=()=>{const H=V()?.held;return H?.from&&H.from>Date.now()-13.5*DAY?H.from:0};

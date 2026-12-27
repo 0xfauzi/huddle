@@ -72,7 +72,12 @@ impl Daemon {
             return Ok(ix.clone());
         }
         let since = now - i64::from(self.cfg().activity.keep_days) * DAY_MS;
-        let events = self.inner.lock().unwrap().store.activity_places(since)?;
+        let (events, full) = {
+            let g = self.inner.lock().unwrap();
+            // a computer's log is cut at its earliest event once it holds `max_events` of them (as sum.rs says)
+            let most = i64::from(self.cfg().activity.max_events);
+            (g.store.activity_places(since)?, g.store.activity_floors()?.iter().any(|(_, n, _)| *n >= most))
+        };
         let team = self.team_state();
         let scope = team.as_ref().map(|t| t.scope(&self.key.public()));
         let mut evs = Vec::with_capacity(events.len());
@@ -132,7 +137,9 @@ impl Daemon {
             });
         }
         let read = util::now_ms() - now;
-        let ix = Arc::new(Index::build(&evs));
+        let mut ix = Index::build(&evs);
+        ix.full = full;
+        let ix = Arc::new(ix);
         let took = util::now_ms() - now;
         if took > 300 {
             super::super::log(&format!(
@@ -186,7 +193,12 @@ impl Daemon {
     fn places_held_of(&self, ix: &Index, cs: &[Computer]) -> Value {
         let now = util::now_ms();
         let keep = now - i64::from(self.cfg().activity.keep_days) * DAY_MS;
-        let from = ix.from.unwrap_or(now).max(keep);
+        // Everything the days kept hold, unless a log was cut; or from when this computer came into the team, if what it
+        // holds is no older. Days on which nobody worked are held too: the oldest event alone does not say where holding
+        // starts.
+        let mine = self.team_state().and_then(|t| t.member(&self.key.public()).map(|m| m.ts)).unwrap_or(keep);
+        let oldest = ix.from.unwrap_or(now);
+        let from = if ix.full { oldest } else { oldest.min(mine) }.max(keep);
         let away: Vec<Value> = cs
             .iter()
             .filter(|c| !c.3)

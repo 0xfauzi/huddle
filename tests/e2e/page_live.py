@@ -928,7 +928,7 @@ def part_live_end():
             time.sleep(0.8)
             t = P.text("carol")
             P.check(f"carol at {wd}{' dark' if dark else ''}: the session says it is alice's, live, and how to join",
-                    "alice runs it live now." in t and "Ask to join" in t, t[:900])
+                    "alice runs it live now." in t and "Ask to look" in t, t[:900])
             # alice's name at the right is not a stray label: her live band runs to it, at its height
             at = js(P, "carol", "(()=>{const n=[...document.querySelectorAll('#ends .end')].find(e=>e.dataset.p==='alice'),"
                     "p=document.querySelector('#braid path');if(!n||!p)return 'none';const a=n.getBoundingClientRect(),"

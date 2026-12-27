@@ -224,6 +224,7 @@ def part_asleep():
     """bob's computer sleeps for minutes (his daemon stopped with SIGSTOP, as a laptop lid or a suspended workspace
     leaves it), then wakes: what alice and bob see meanwhile, and whether everything comes back by itself."""
     P = Part("asleep", {"alice": "mbp", "bob": "xps"})
+    P.delivers("alice", "bob")
     secs = int(os.environ.get("HUDDLE_ASLEEP_SECS", "150"))
     try:
         S.team_cli(P)
@@ -1032,6 +1033,12 @@ while True:
         P.check("the relay's log has only starts, team sizes, short ids; never the key", team_key not in log, log[-800:])
     except Step as e:
         P.check(f"the story went on ({e})", False, e)
+        for who in ("alice", "bob", "carol"):  # what each page showed then, blank or not
+            try:
+                P.shot(who, f"failed-{who}")
+                print(f"--- {who}'s page:\n{P.text(who)[:1200]!r}", flush=True)
+            except Exception as x:
+                print(f"--- {who}'s page: {x}", flush=True)
     finally:
         for who in ("alice", "bob", "carol"):
             try:

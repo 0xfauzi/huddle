@@ -649,7 +649,7 @@ def part_nowindow():
         P.see("alice", "How Huddle behaves here")
         t = P.text("alice")
         P.check("This computer: the full path is not offered, and the sentence says why",
-                "The full path needs Huddle\u2019s window, which cannot open on this computer" in t, t[:1500])
+                "The full path needs the window too" in t and "which cannot open on this computer" in t, t[:1500])
         change(P, "alice", "Messages from teammates\u2019 agents", "held for you", "refused")
         P.check("what shows teammates less is still changed at once",
                 until(lambda: re.search(r'default\s*=\s*"refuse"', conf(P, "alice")), 10), conf(P, "alice"))

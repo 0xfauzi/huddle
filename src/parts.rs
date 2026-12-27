@@ -192,6 +192,8 @@ pub struct Index {
     all_n: HashMap<String, usize>,
     /// The oldest event held.
     pub from: Option<i64>,
+    /// Some computer's log is at its limit here, so what it did before `from` may be gone (set by who reads the store).
+    pub full: bool,
 }
 
 impl Index {

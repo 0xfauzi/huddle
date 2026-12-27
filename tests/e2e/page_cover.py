@@ -457,6 +457,7 @@ def go(P, who, place):
         if place == "person":
             P.click(who, "bob")
         if place == "who":
+            P.see(who, "This computer", ms=20000)  # (Team is drawn)
             if P.B("count", who, role="button", name="More").get("value"):  # once open, it reads Less
                 P.click(who, "More")
             P.click(who, "Who may do what")

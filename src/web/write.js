@@ -684,16 +684,18 @@ const seenNow=new Set(),WHOLE=new Set();
 function nextWait(b){const w=b?.closest?.('.tm-wait,.en,[data-fy]');const box=w?.parentElement;if(!box)return;const i=[...box.children].indexOf(w),sel=box.id?'#'+CSS.escape(box.id):box.className?'.'+[...box.classList].map(c=>CSS.escape(c)).join('.'):null;
  let n=0;const put=()=>{const now=sel&&document.querySelector(sel)||box;if(!now.isConnected){if(++n<6)requestAnimationFrame(put);return}const ks=[...now.children].filter(e=>!seenNow.has(e.dataset?.shown));const t=ks[Math.min(i,ks.length-1)];const f=t&&[...t.querySelectorAll('button:not([disabled])')].find(x=>x.offsetParent);if(f)f.focus({preventScroll:true});else if(++n<6)requestAnimationFrame(put)};
  requestAnimationFrame(put)}
-/* one held message, as the prototype's moment 7 draws it */
-function heldWait(x,o){const[who,rest='']=String(x.from).split('@')[0].split('/'),byPerson=rest==='terminal'||!rest,S=C.view()?.sessions||[],s=S.find(v=>v.id===x.session),ag=C.agentName(s?.agent||'claude-code')||'agent';
+/* held messages, one written to several of your sessions at once as one (as in the held panel) */
+const heldAs=H=>{const G=[];for(const w of[...H].sort((x,y)=>x.at-y.at)){const g=G.find(g=>g.from===w.from&&g.ws[0].text===w.text&&Math.abs(g.at-w.at)<5000&&!g.ws.some(x=>x.session===w.session));if(g)g.ws.push(w);else G.push({from:w.from,at:w.at,ws:[w]})}return G};
+/* one held message, as the prototype's moment 7 draws it; xs: the same words to several sessions of yours, one answer */
+function heldWait(xs,o){const x=xs[0],ids=xs.map(v=>v.id);const[who,rest='']=String(x.from).split('@')[0].split('/'),byPerson=rest==='terminal'||!rest,S=C.view()?.sessions||[],to=xs.map(v=>S.find(q=>q.id===v.session)),ags=[...new Set(to.map(s=>C.agentName(s?.agent||'claude-code')||'agent'))],ag=ags.length===1?ags[0]:'agents',names=[...new Set(to.map(s=>s?.label).filter(Boolean))],all=xs.length===1?ag:xs.length===2?'both':`all ${words(xs.length)}`;
  const by=byPerson?who:`${who}\u2019s ${senderAg(x.from)}`,key='give:'+x.id,c=D.code(key);
- const give=async()=>{const r=await D.ask(key,API.held(true,[x.id]));if(r.ok&&!r.confirm){MEM.passed.add(x.id);C.say(r.said||`Given to your ${ag}.`);C.refetch?.(100)}C.redraw()};
- const notNow=async()=>{const r=await D.ask('notnow:'+x.id,API.held(false,[x.id]));if(r.ok){C.say(`Not now. ${who} is told.`);C.refetch?.(100)}};
+ const give=async()=>{const r=await D.ask(key,API.held(true,ids));if(r.ok&&!r.confirm){ids.forEach(i=>MEM.passed.add(i));C.say(r.said||`Given to ${xs.length===1?'your '+ag:all}.`);C.refetch?.(100)}C.redraw()};
+ const notNow=async()=>{const r=await D.ask('notnow:'+x.id,API.held(false,ids));if(r.ok){C.say(`Not now. ${who} is told.`);C.refetch?.(100)}};
  const reply={id:x.id,person:who,agent:byPerson?null:'claude-code',session:rest||'terminal',machine:String(x.from).split('@')[1]||'',at:x.at,text:x.text,screen:false,wait:1};
- const w=h('div',{cls:'tm-wait mt9 hw9','data-fy':'held:'+who},h('p',{},`${by} wrote to your ${ag}${s?.label?' in '+s.label:''}, ${D.when(x.at)}.`),h('q',{},C.marked(x.text)),
+ const w=h('div',{cls:'tm-wait mt9 hw9','data-fy':'held:'+who},h('p',{},`${by} wrote to your ${ag}${names.length?' in '+C.list(names):''}, ${D.when(x.at)}.`),h('q',{},C.marked(x.text)),
   c?h('small',{cls:'cw9'},`Type ${c.code} into the window Huddle opened. Once you do, this page gives with one press while it is open.`):null,
-  h('div',{cls:'row9 r0 qa9'},D.win(D.btn(`Give it to ${ag}`,give,'k s')),h('button',{cls:'lnk',on:()=>o.answer(reply)},`Answer ${who}`),h('button',{cls:'lnk',on:notNow},'Not now')),
-  h('small',{cls:'hw9n'},`${ag} gets it only if you give it.`));
+  h('div',{cls:'row9 r0 qa9'},D.win(D.btn(`Give it to ${all}`,give,'k s')),h('button',{cls:'lnk',on:()=>o.answer(reply)},`Answer ${who}`),h('button',{cls:'lnk',on:notNow},'Not now')),
+  h('small',{cls:'hw9n'},xs.length===1?`${ag} gets it only if you give it.`:'They get it only if you give it.'));
  w.style.setProperty('--who',col(who));return w}
 /* the one-word answers and their keys */
 const QUICK=[['y','yes'],['l','later'],['n','no']];
@@ -788,17 +790,15 @@ W.waits=(o)=>{loadRefused();const V=C.view()||{},out=[];
  const H=(V.waiting||[]).filter(w=>w.kind==='held');
  /* up to three held messages each wait on their own (moment 7): who wrote to which agent of yours, the words, Give it
     to Claude (once in Huddle's window from this page, then one press while it is open), Answer them, Not now */
- if(H.length&&H.length<=3&&!o.heldOpen){for(const x of[...H].sort((a,b)=>b.at-a.at))out.push(heldWait(x,o));H.length=0}
+ const HG=heldAs(H);if(HG.length&&HG.length<=3&&!o.heldOpen){for(const g of[...HG].sort((a,b)=>b.at-a.at))out.push(heldWait(g.ws,o));H.length=0}
  if(H.length>1&&!o.heldOpen){
-  /* one message written to several of your sessions at once is one message here, as in the held panel */
-  const G=[];for(const w of[...H].sort((x,y)=>x.at-y.at)){const g=G.find(g=>g.from===w.from&&g.ws[0].text===w.text&&Math.abs(g.at-w.at)<5000&&!g.ws.some(x=>x.session===w.session));if(g)g.ws.push(w);else G.push({from:w.from,at:w.at,ws:[w]})}
   const old=Math.min(...H.map(w=>w.at)),ppl=[...new Set(H.map(w=>String(w.from).split('/')[0]))],byAg=H.every(w=>!/\/terminal(@|$)/.test(String(w.from)));
   /* each writer as they wrote: "bob's agent" for one message of one agent of theirs, "bob's agents" for more */
-  const agOf=p=>{const mine=G.filter(g=>String(g.from).split('/')[0]===p),ks=[...new Set(mine.map(g=>senderAg(g.from)))],one=new Set(mine.map(g=>String(g.from).split('@')[0])).size===1;return ks.length===1&&ks[0]!=='agent'?`${p}\u2019s ${ks[0]}`:p+(one?'\u2019s agent':'\u2019s agents')};
+  const agOf=p=>{const mine=HG.filter(g=>String(g.from).split('/')[0]===p),ks=[...new Set(mine.map(g=>senderAg(g.from)))],one=new Set(mine.map(g=>String(g.from).split('@')[0])).size===1;return ks.length===1&&ks[0]!=='agent'?`${p}\u2019s ${ks[0]}`:p+(one?'\u2019s agent':'\u2019s agents')};
   const from=ppl.length<=3?(byAg?C.list(ppl.map(agOf)):C.list(ppl)):(byAg?'teammates\u2019 agents':'teammates');
   const ss=new Map((V.sessions||[]).map(s=>[s.id,s.label||s.id]));
   const from1=byAg&&ppl.length===1?agOf(ppl[0]):from;
-  const t=G.length===1?`${from1} wrote to your ${C.list([...new Set(G[0].ws.map(w=>ss.get(w.session)||'session'))])} at ${D.when(G[0].at)}. It is held for you.`:`${cap(words(G.length))} messages from ${from} are held for you, the oldest since ${D.when(old)}.`;
+  const t=HG.length===1?`${from1} wrote to your ${C.list([...new Set(HG[0].ws.map(w=>ss.get(w.session)||'session'))])} at ${D.when(HG[0].at)}. It is held for you.`:`${cap(words(HG.length))} messages from ${from} are held for you, the oldest since ${D.when(old)}.`;
   out.push(h('div',{cls:'tm-wait','data-fy':ppl.map(p=>'held:'+p).join(' ')},h('p',{},t),D.btn(G.length===1?'Read it':'Read them',o.held,'k s')))}
  /* a message that waits in a session of yours for your agent to read it (it reads it at its next pause): said here
     too, so a message to your agent is known on Team as well as on the day; one line for all of them */

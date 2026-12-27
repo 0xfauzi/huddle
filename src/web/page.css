@@ -300,7 +300,7 @@ body.bare header{display:none}
 .pdn.out{color:var(--mid);font-weight:500}.pdn:not(:disabled):hover{text-decoration:underline;text-underline-offset:3px}.pdn[aria-pressed=true]{text-decoration:underline;text-decoration-thickness:2px}.pdn:disabled{cursor:default;color:var(--ink)}
 .pinfo{margin-top:10px}.repo9{list-style:none;display:flex;flex-direction:column;gap:6px;margin:4px 0 0;padding:0;font-size:15px}.repo9 code{font-size:15px;overflow-wrap:anywhere}
 .nsec{position:relative;margin:0 28px;padding:0 0 26px;border-top:1px solid var(--rule)}
-.ns9{position:absolute;max-width:520px}.ns9.lab,.ns9.lab .nm9{text-align:right}.ns9 .nm9{display:block;margin:0;font-size:21px;line-height:25px;letter-spacing:-.025em;font-weight:600}
+.ns9{position:absolute;max-width:520px}.ns9.lab,.ns9.lab .nm9{text-align:right}#newsess .ns9.lab>.nm9{width:auto;max-width:none}.ns9 .nm9{display:block;margin:0;font-size:21px;line-height:25px;letter-spacing:-.025em;font-weight:600}
 .ns9 p{margin:1px 0 0;font-size:16px;line-height:22px;overflow-wrap:anywhere}.ns9 small{display:block;font-size:15px;line-height:20px;color:var(--mid);margin-top:6px}.ns9.act small{margin-top:10px}
 .ns9l{position:absolute;left:0;overflow:visible}.nsf9{position:relative}.nsf9 .rp9{margin-top:18px}
 .ft9{display:flex;gap:12px;align-items:flex-end;margin-top:14px;max-width:640px}.ft9 .f9{flex:0 1 420px;min-width:0}.ft9>.k{flex:none}
@@ -1386,7 +1386,7 @@ textarea.f9{resize:none;overflow:hidden;min-height:0;display:block;white-space:p
    whole; one that still does not fit scrolls, and Allow once waits until its end was in sight (decision 4) */
 .stop .cmd.mid{font-size:15px;line-height:22px;font-weight:400}
 .ask .day9{position:absolute;left:0;bottom:100%;margin-bottom:6px;color:var(--mid);font-style:normal;white-space:nowrap}
-.ask>small{position:relative}
+.ask>small{position:relative}.ask>small:has(>.ell9){display:flex;gap:.3em;max-width:calc(100% - 8px)}.ask>small>.ell9{overflow:hidden;text-overflow:ellipsis;min-width:0}
 /* (live lane) the day's word over the first turn of each day takes room above the headings, not from the header's */
 #map.days9:not(.tiny) .ask{padding-top:44px}
 /* (live lane) the lens over the long past says a prompt in four lines at most: a long one stood the height of the screen at 720 */
@@ -1512,6 +1512,7 @@ textarea.f9{resize:none;overflow:hidden;min-height:0;display:block;white-space:p
 .wh9s h3{margin-top:0}.stop.wh9s p{margin:0 0 16px;font-size:16px;line-height:22px;color:var(--inv);text-wrap:pretty}.stop.wh9s .lnk{color:var(--inv)}.wh9.soft9,.wq.soft9{color:var(--mid)}#todo:has(.stop) .more9{display:none}#todo .un9[hidden]{display:none}
 
 /* lane reach: boxes */
+.bx9>.say.m{margin-bottom:14px}
 .bx9a{white-space:nowrap}.bx9 .sent2 .bx9a .lnk{margin-left:12px}.bx9 .sent2 .bx9a .lnk:first-child{margin-left:0}
 .bx9 .sent2 b{font-weight:600}
 .bx9f{margin:-2px 0 16px}.bx9f .f9{max-width:320px;margin-bottom:10px}
