@@ -148,6 +148,7 @@ const PAGE_SCRIPTS: &[(&str, &str)] = &[
     ("sum.js", include_str!("../web/sum.js")),
     ("stopped.js", include_str!("../web/stopped.js")),
     ("told.js", include_str!("../web/told.js")),
+    ("writing.js", include_str!("../web/writing.js")),
     ("room.js", include_str!("../web/room.js")),
     ("approve.js", include_str!("../web/approve.js")),
     ("record9.js", include_str!("../web/record9.js")),
@@ -1351,6 +1352,7 @@ impl Daemon {
                     let max = match path.as_str() {
                         RECORD_CHECK => MAX_RECORD_BODY,
                         WRITE_SEND => MAX_WRITE_BODY,
+                        crate::daemon::writing::PATH => crate::daemon::writing::MAX_BODY,
                         _ => MAX_BODY,
                     };
                     let body = match read_body(body, max).await {
@@ -1579,6 +1581,7 @@ impl Daemon {
                     Err(e) => said_no(e),
                 }
             }
+            crate::daemon::writing::PATH => reply_json(self.writing_get(q.get("session").map_or("", |s| s.as_str()))),
             p if super::decide::ours(p) => self.record9_get(q).map_or_else(said_no, reply_json),
             p if follow::ours(p) => self.web_follow_get(conn, p, q).await,
             p if foryou::ours(p) => self.web_foryou_get(q),
@@ -1673,6 +1676,7 @@ impl Daemon {
                 };
                 confirm(self.grant_issue_from_page(&b.to, right, None, Some(b.project), b.minutes.clamp(1, 24 * 60)))
             }
+            crate::daemon::writing::PATH => reply_json(self.writing_post(body)),
             p if follow::ours(p) => self.web_follow_post(conn, p, body).await,
             p if foryou::ours(p) => self.web_foryou_post(token, p, body),
             p if strip::ours(p) => self.web_strip_post(p, body).await,
@@ -1733,6 +1737,8 @@ impl Daemon {
             p.streamed = true;
         }
         let (tx, rx) = mpsc::channel::<Bytes>(64);
+        // Writing together: changes to the boxes shown in live sessions, as they come (`writing`).
+        self.writing_feed(tx.clone());
         // Working together's strip, on the same stream: at once, then each time it changes (docs/together.md).
         let (d, strip_tx) = (self.clone(), tx.clone());
         tokio::spawn(async move { d.together_feed(&strip_tx, |v| v["k"] = json!("strip")).await });

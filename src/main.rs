@@ -15,6 +15,7 @@ mod doing;
 #[cfg(all(debug_assertions, unix))]
 mod fakeclaude;
 mod files;
+mod footer;
 mod gate;
 mod gatehook;
 mod git;
@@ -44,6 +45,7 @@ mod statusline;
 mod store;
 mod team;
 mod together;
+mod together_text;
 mod tray;
 mod usage;
 mod util;
