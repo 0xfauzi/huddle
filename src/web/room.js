@@ -48,7 +48,7 @@ R.waits=()=>S0().waits||[];
 
 /* ---- one's own session: asking someone in ---- */
 const teammates=()=>team().slice().sort((a,b)=>(b.online-a.online)||a.name.localeCompare(b.name));
-function askForm(S){const f=R.form,lab=S.s?.label||S.label||'this session',ps=teammates(),to=f.to;
+function askForm(S){const f=R.form,lab=S.s?.label||S.label||'this session',ps=askable(S),to=f.to;
  const ta=document.getElementById('room9why')||h('textarea',{id:'room9why',maxlength:500,rows:1,placeholder:'What should they look at?','aria-label':'Why (they read it first)'});ta.value=f.words||'';
  ta.oninput=()=>{f.words=ta.value;ta.style.height='0';ta.style.height=ta.scrollHeight+'px'};ta.onkeydown=e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)&&to){e.preventDefault();send()}e.stopPropagation()};
  const send=()=>act({act:'knock',to,session:S.sid,words:f.words||''},()=>{R.form=null});
@@ -59,9 +59,13 @@ function askForm(S){const f=R.form,lab=S.s?.label||S.label||'this session',ps=te
   off?say(`${to} is offline. It waits for ${to}\u2019s computer until ${lab} ends.`):old?say(`${to}\u2019s Huddle is too old for knocks: it reaches them as a message.`):null,
   R.err&&R.err.sid===S.sid?h('p',{cls:'say9 bad',role:'alert'},R.err.t):null,
   h('div',{cls:'btns9'},btn(to?`Ask ${to}`:'Ask\u2026',()=>to&&send(),'k s'+(to?'':' idle'),{disabled:to?null:'disabled'}),lnk('Not now',()=>{R.form=null;R.err=null;C.redraw()})))}
+/* who could be asked in: not who was asked and waits, nor who follows now */
+const askable=S=>{const x=R.expected(S),f=R.sess(S.sid)?.follows||[];return teammates().filter(p=>!x.includes(p.name)&&!f.includes(p.name))};
 /* the knock as it stands, for its asker: who, where it is, and what can still be done */
 function askedLines(S){const out=[],now=Date.now();
- for(const o of(S0().asked||[]).filter(o=>o.session===S.sid&&o.kind==='knock')){
+ /* the newest knock to each person only (the strip lists the newest first): an older one that settled says nothing more */
+ const seen=new Set;
+ for(const o of(S0().asked||[]).filter(o=>o.session===S.sid&&o.kind==='knock'&&!seen.has(o.to)&&seen.add(o.to))){
   const live=(o.can||[]).length>0&&!/^(looking|shared)$/.test(o.stage),others=teammates().filter(p=>p.name!==o.to&&p.online);
   if(/^(looking|shared)$/.test(o.stage))continue;
   out.push(h('div',{cls:'un9 room9a','data-k':'asked:'+o.id},/^(looking|shared)$/.test(o.stage)?null:say(`Asked ${o.to} to look at ${o.label}.`,true),o.line?say(o.line,/^(looking|shared)$/.test(o.stage)):null,
@@ -78,14 +82,14 @@ R.column=S=>{if(!R.strip||!S?.sid)return[];R.cur=S.sid;const out=[];
   if(c)out.push(h('div',{cls:'room9c',role:'status'},h('p',{cls:'big'},h('strong',{'aria-label':'Code '+c.code.split('').join(' ')},c.code)),h('p',{cls:'sub'},h('b',{},'Type this code into the window Huddle opened.')),c.said?h('p',{cls:'sub'},String(c.said).replace(/^Huddle's window asks you: type \w+ there\.\s*/,'')):null));
   out.push(...askedLines(S));
   if(R.form&&R.form.sid===S.sid&&!c)out.push(askForm(S));
-  else if(!c&&teammates().some(p=>!R.expected(S).includes(p.name)))out.push(h('div',{cls:'un9 room9i'},lnk('Ask someone in',()=>{R.form={sid:S.sid,to:teammates().length===1?teammates()[0].name:null,words:''};R.err=null;C.redraw();setTimeout(()=>document.getElementById('room9why')?.focus(),50)})))}
+  else if(!c&&askable(S).length)out.push(h('div',{cls:'un9 room9i'},lnk('Ask someone in',()=>{R.form={sid:S.sid,to:askable(S).length===1?askable(S)[0].name:null,words:''};R.err=null;C.redraw();setTimeout(()=>document.getElementById('room9why')?.focus(),50)})))}
  return out};
 
 /* ---- at a person's strand: follows, is writing, expected ---- */
 /* what the strip adds to the words at a strand's end: never more than one or two words, and never what someone writes */
 R.phrase=(sid,p,was)=>{const s=R.sess(sid);if(!s)return was;const parts=[];
  if(p!==me()&&(s.follows||[]).includes(p)&&!/^(drives?|hosts?|left|lost)/.test(was||''))parts.push(p===me()?'follow':'follows');
- if(p!==me()&&(s.writing||[]).includes(p))parts.push('is writing');
+ /* (writing says they are here: one phrase, so the end stays on one line at 720) */if(p!==me()&&(s.writing||[]).includes(p))parts.splice(0,parts.length,'is writing');
  if(!parts.length)return was;const base=/^(since \d\d:\d\d, )?can suggest$|^in it, can suggest$|^$/.test(was||'')?'':was;return[base,...parts].filter(Boolean).join(', ')};
 /* who was asked in and is not here yet: their name at their own lane, "expected", and the open ring of draw.js at now */
 R.expected=S=>{const s=R.sess(S.sid);if(!s||!s.mine)return[];return[...new Set([...(s.asked||[]),...(s.follows||[])])].filter(p=>!S.people.includes(p))};
