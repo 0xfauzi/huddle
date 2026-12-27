@@ -462,10 +462,10 @@ def part_team():
         # ---- a setting that shows teammates less (at once), and one that shows more (through the window) ----
         P.click("alice", "This computer")
         P.see("alice", "Messages from teammates")
-        P.click("alice", "Messages from teammates\u2019 agents: delivered. Change")
-        P.click("alice", "held for you")
+        P.click("alice", "Messages from teammates\u2019 agents: held for you. Change")
+        P.click("alice", "refused")
         conf = lambda: text_of(os.path.join(P.hh("alice"), "config.toml"))
-        P.check("a stricter setting is saved at once", until(lambda: re.search(r'default\s*=\s*"hold"', conf()), 10), conf())
+        P.check("a stricter setting is saved at once", until(lambda: re.search(r'default\s*=\s*"refuse"', conf()), 10), conf())
         P.click("alice", "What teammates see: the last folder and the branch. Change")
         P.click("alice", "the full path")
         w = P.confirm("alice")

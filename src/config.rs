@@ -211,8 +211,8 @@ pub const OFF_HERE: &str = "Your user turned Huddle off for this folder";
 pub const BUSY_OFF: &str = "Huddle can't tell which session this call comes from while another session of this \
                             agent works in a folder where it is off; try again in a few minutes";
 
-/// What happens to messages from teammates' agents: `accept` delivers them, `hold` waits for you to approve
-/// (`huddle held`), `refuse` bounces them.
+/// What happens to what teammates and their agents write to your agents: `hold` (the default) waits for you to pass it
+/// on (`huddle held`), `accept` delivers it, which starts a turn of an idle agent, `refuse` bounces it.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Inbound {
@@ -223,8 +223,8 @@ pub struct Inbound {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Policy {
-    #[default]
     Accept,
+    #[default]
     Hold,
     Refuse,
 }
@@ -259,7 +259,7 @@ impl Default for Config {
 
 impl Default for Inbound {
     fn default() -> Self {
-        Inbound { default: Policy::Accept, people: BTreeMap::new() }
+        Inbound { default: Policy::Hold, people: BTreeMap::new() }
     }
 }
 

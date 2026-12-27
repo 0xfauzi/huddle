@@ -209,6 +209,11 @@ whether their page is open or not, and with their computer off (then it waits, a
   no swelling, because no agent works in one, whose it is, its messages and Write. One not used that day is named under
   the day. A shell session (`huddle status --session`) is a session: what it reports (busy, idle, end) goes into the
   activity log like a hook's events, with the task as its line.
+- **A teammate's agent does not start yours.** What a teammate, or an agent of theirs, writes to an agent of this
+  person's is held for the person by default, who passes it on in Huddle's window or lets that teammate's messages
+  through once and for all. Never held: what is written to the person, what their own other computers send, and a
+  person's own answer to what this agent asked them.
+- **A draft is never on disk.** Huddle holds what was typed and not sent in its memory, for a page that comes back.
 - **What is typed stays with whom it is for.** The field beside the day keeps a draft for each session and mailbox, the
   Write panel one for each person or group of sessions, and sending clears only the words that were sent.
 - **The person's mailbox.** Everyone has one, `<person>/terminal`, on each of their computers (Huddle registers it when
@@ -364,6 +369,31 @@ write is gathered into one notification 3 minutes after the last ("bob wrote to 
 in or asks them something (a session to join, asking to join, a request to approve, the wheel) is never held for
 that. What waited 10 minutes is no longer shown on the screen (the page has it). On a computer with nothing to show
 notifications with, nothing fails: the page has all of it.
+
+## The room: asking someone in, looking, who is here (phase 10)
+
+The page is one view of a shared session, as Claude Code's band is another (working-together design, moments 1 and 2).
+Huddle on each computer keeps the strip (`GET /api/together/strip`, and `{k:'strip'}` on the stream each time it
+changes; docs/together.md); `src/web/room.js` draws it. Nothing of it reaches an agent.
+
+- **Ask someone in.** Under the strands of one's own session, one underlined word; it opens the form in the column: the
+  teammates as pills (one is chosen already when there is only one), "Why (they read it first)", **Ask alice** and Not
+  now. When alice may not watch the session yet, Huddle's window asks first and its code stands where the form was; the
+  right travels with the knock. Then: "Asked alice to look at web-claude." and where it is ("On alice's computer
+  since 13:02", "alice: in 10 minutes (13:12)", "alice is offline. It waits..."), **Take it back**, and **Ask carol
+  instead** once alice said not now or later. Who was asked stands over the strands at the right, "alice expected",
+  with draw.js's open ring at now.
+- **Being asked.** On a session's page, one black box at the top of the column: "bob asks you to look at web-claude",
+  bob's words as text, **Look**, **In 10 minutes**, On my way, Not now. Elsewhere the header's black line says it with
+  Look and the two quiet answers on the line itself; the tab counts it ("(1) Huddle"), once, also when the right it
+  carried would count as a session to join. **Look** is one press: Huddle says it looks, the page joins the session
+  when it runs live (else opens it, followed in full) and shows it from the start.
+- **Asking to look.** A knock the other way ("alice asks to look at web-bob with you"): **Share it** (the window,
+  when the right is new), Not now.
+- **Who is here.** At a person's strand end: follows, is writing (the mark, never the words), expected. On the host's
+  page the follower's row reads "alice follows" with Let drive, as before.
+- **Old Huddles.** A Huddle without the strip draws none of this; a teammate whose Huddle is too old is said once in
+  the form ("alice's Huddle is too old for knocks: it reaches them as a message").
 
 ## Checks
 `tests/web/run.js` drives the page by real clicks against a stub daemon (`tests/web/stub.js`): a new person starts

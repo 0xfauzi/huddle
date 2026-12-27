@@ -1663,6 +1663,9 @@ pub struct LivePage {
     pub left_at: Option<i64>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub left_closed: bool,
+    /// The session it was left for, when this person joined another.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub left_for: Option<String>,
     /// A guest's page: changes whenever earlier turns came from the host's machine, or what it said of them did, so
     /// the page reads the session again (`View::detail`).
     #[serde(default)]
