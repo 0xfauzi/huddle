@@ -1835,6 +1835,7 @@ section.fold9 svg path.tm-hair{stroke-linecap:round}
 .said pre.cb .pl9{display:block;position:relative;border-radius:2px;margin-left:-6px;padding-left:6px}
 .said pre.cb .pl9.pt9{background:color-mix(in srgb,var(--who) 22%,transparent)}
 .said pre.cb .pl9.hov9{background:var(--rule)}
+#map .ln.pt9{box-shadow:inset 3px 0 var(--who);background:color-mix(in srgb,var(--who) 18%,transparent)}
 .said pre.cb .pl9 .w.lnk{position:absolute;right:0;top:0;padding:0 10px;font:400 13px/18px Host,ui-sans-serif,sans-serif;color:var(--ink);background:var(--rule);text-underline-offset:3px}
 .said pre.cb .pwy9{display:flex;gap:10px;align-items:center;margin:8px 0 12px 4ch;max-width:calc(62ch - 4ch);white-space:normal;font:500 16px/22px Host,ui-sans-serif,sans-serif}
 .said pre.cb .pwy9 .lnk{font-size:14px}

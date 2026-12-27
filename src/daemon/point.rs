@@ -119,9 +119,19 @@ impl Daemon {
         }
         let guest = {
             let j = self.joined.lock().unwrap();
-            j.as_guest.as_ref().filter(|g| g.session == id).map(|g| (g.host.clone(), g.origin))
+            j.as_guest
+                .as_ref()
+                .filter(|g| g.session == id)
+                .map(|g| (g.host.clone(), g.origin, g.view.as_ref().map(|v| v.guests.clone()).unwrap_or_default()))
         };
-        if let Some((host, origin)) = guest {
+        if let Some((host, origin, guests)) = guest {
+            // The other guests, as the host's computer last told this one (the join's view), and those in its room.
+            let mut also = also;
+            for g in guests {
+                if !also.contains(&g) {
+                    also.push(g);
+                }
+            }
             return Some(Room { host, origin: Some(origin), members: BTreeMap::new(), also });
         }
         let (host, _, origin) = looking?;
@@ -162,6 +172,12 @@ impl Daemon {
         if let Some(o) = r.origin {
             if !net.peer_has(&o, together::POINT_FEATURE) {
                 old.push(r.host.clone());
+            }
+            // The other guests: the host's computer passes a point on only to a computer that takes it.
+            for p in r.also.iter().filter(|p| **p != self.person && **p != r.host) {
+                if self.takes_points(p) == Some(false) {
+                    old.push(p.clone());
+                }
             }
         } else {
             for (p, m) in &r.members {
@@ -404,7 +420,11 @@ impl Daemon {
         let words = if reached.is_empty() {
             format!("You point at {at}, but nobody in the session can see it now.")
         } else {
-            format!("You point at {at}. {} sees it; it fades when the next turn ends.", and_list(&reached))
+            format!(
+                "You point at {at}. {} {} it; it fades when the next turn ends.",
+                and_list(&reached),
+                if reached.len() == 1 { "sees" } else { "see" }
+            )
         };
         json!({ "ok": true, "words": words, "id": p.id, "seen_by": reached, "old": old })
     }
@@ -540,10 +560,11 @@ impl Daemon {
     /// A teammate's computer that takes these frames is linked again: it is told what it follows, and a guest's
     /// computer asks its host's for the points it missed.
     pub(super) fn point_link_up(&self, peer: &EndpointId, who: &str) {
+        // Each side says, on each link-up, whether it follows the other's person: a Huddle that restarted has
+        // forgotten whom it followed, and its "no" ends what the other side still believed.
         let following = self.point.lock().unwrap().following.clone();
-        if following.as_ref().is_some_and(|(f, _)| f == who) {
-            self.point_send(peer, &Frame::Follow { on: true });
-        }
+        let on = following.as_ref().is_some_and(|(f, _)| f == who);
+        self.point_send(peer, &Frame::Follow { on });
         let sessions: Vec<String> = {
             let j = self.joined.lock().unwrap();
             j.as_guest.as_ref().filter(|g| g.origin == *peer).map(|g| g.session.clone()).into_iter().collect()
@@ -635,20 +656,25 @@ impl Daemon {
                 }
             }
             Frame::Follow { on } => {
-                {
+                let changed = {
                     let mut st = self.point.lock().unwrap();
-                    if on {
-                        st.followers.insert(who.into(), peer);
-                    } else {
-                        st.followers.remove(who);
-                    }
                     st.sent.remove(who);
-                }
-                log(&format!("point: {who} {} this person's view", if on { "follows" } else { "no longer follows" }));
+                    if on {
+                        st.followers.insert(who.into(), peer) != Some(peer)
+                    } else {
+                        st.followers.remove(who).is_some()
+                    }
+                };
                 if on {
                     self.where_to(who, &peer);
                 }
-                self.point_push(json!({ "k": "point", "follow": true }));
+                if changed {
+                    log(&format!(
+                        "point: {who} {} this person's view",
+                        if on { "follows" } else { "no longer follows" }
+                    ));
+                    self.point_push(json!({ "k": "point", "follow": true }));
+                }
             }
             Frame::Where(w) => {
                 let ok = self.point.lock().unwrap().following.as_ref().is_some_and(|(f, _)| f == who);

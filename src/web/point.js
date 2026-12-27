@@ -49,19 +49,24 @@ function fileOf(pre){/* the file the code shows: the last path-like name in code
 function lines(pre){if(pre.dataset.pt)return[...pre.querySelectorAll(':scope>.pl9')];const raw=pre.textContent.replace(/\n$/,'').split('\n');if(raw.length>2000)return[];pre.dataset.pt='1';pre.textContent='';
  return raw.map((l,j)=>{const m=l.match(NUM),e=h('span',{cls:'pl9'},l||'\u200b');e.dataset.j=j;e.dataset.n=m?m[1]:String(j+1);e.dataset.t=m?m[2]:l;pre.append(e);return e})}
 const turnOf=(S,el)=>{const c=el.closest('.c[data-t]');return c?S.turns.find(t=>String(t.id)===c.dataset.t):null};
+const fileIn=(S,f)=>f&&(S.files||[]).find(x=>x===f||x.endsWith('/'+f));
 const near=(t,ms)=>t&&ms&&Math.abs(t.ms-ms)<2000;
 const others=S=>[...(S.people||[])].filter(p=>p!==me());
 const sees=S=>{const o=others(S);return o.length?and(o):'the others'};
+/* "bob sees it", "bob and carol see it" */
+const seeIt=S=>`${sees(S)} ${others(S).length===1?'sees':'see'} it`;
 let hovBtn=null;
 function decorate(S){const map=document.querySelector('#map');if(!map||!S)return;const lv=map.classList.contains('turn')?'turn':map.classList.contains('file')?'file':'session';
  const pts=(P.data?.in&&P.data.points)||[],can=P.data?.in&&others(S).length>0&&(lv==='turn'||lv==='file');
  for(const pre of map.querySelectorAll('.c[data-t] .said pre.cb')){const t=turnOf(S,pre);if(!t)continue;const ls=lines(pre);if(!ls.length)continue;
   for(const p of pts.filter(p=>p.place==='answer'&&near(t,p.turn))){const e=ls.find(l=>l.dataset.t.trim()===p.text.trim()&&(l.dataset.n===String(p.line)))||ls.find(l=>l.dataset.t.trim()===p.text.trim());if(!e)continue;e.classList.add('pt9');e.style.setProperty('--who',C.col(p.who));
-   if(p.who===me()&&(lv==='turn'||lv==='file'))e.after(h('span',{cls:'say9 pw9'},`You point at line ${p.line}: ${Q(p.words||p.text.trim())}. ${sees(S)} sees it; it fades when the next turn ends.`,' ',lnk('Take it back',unpoint)))}
-  const f=P.form;if(f&&near(t,f.turn)&&f.sid===S.sid){const e=ls[f.j];if(e){e.classList.add('pt9');e.style.setProperty('--who',C.col(me()));const inp=h('input',{cls:'fl9 pi9',type:'text',maxlength:'200',placeholder:`Say why (${sees(S)} sees it)`,'aria-label':`Why you point at line ${f.n}`});inp.value=P.words;inp.oninput=()=>{P.words=inp.value;b.classList.toggle('idle',!inp.value.trim())};inp.onkeydown=ev=>{if(ev.key==='Enter'){ev.preventDefault();point()}if(ev.key==='Escape'){P.form=null;P.words='';C.redraw()}};
+   if(p.who===me()&&(lv==='turn'||lv==='file'))e.after(h('span',{cls:'say9 pw9'},`You point at line ${p.line}: ${Q(p.words||p.text.trim())}. ${seeIt(S)}; it fades when the next turn ends.`,' ',lnk('Take it back',unpoint)))}
+  const f=P.form;if(f&&near(t,f.turn)&&f.sid===S.sid){const e=ls[f.j];if(e){e.classList.add('pt9');e.style.setProperty('--who',C.col(me()));const inp=h('input',{cls:'fl9 pi9',type:'text',maxlength:'200',placeholder:`Say why (${seeIt(S)})`,'aria-label':`Why you point at line ${f.n}`});inp.value=P.words;inp.oninput=()=>{P.words=inp.value;b.classList.toggle('idle',!inp.value.trim())};inp.onkeydown=ev=>{if(ev.key==='Enter'){ev.preventDefault();point()}if(ev.key==='Escape'){P.form=null;P.words='';C.redraw()}};
     const b=btn('Point',point,'k s'+(P.words.trim()?'':' idle'));const w=h('span',{cls:'pwy9 pf9'},inp,b,lnk('Not now',()=>{P.form=null;P.words='';C.redraw()}));e.after(w);requestAnimationFrame(()=>{if(inp.isConnected&&document.activeElement!==inp)inp.focus({preventScroll:true})})}}
   if(can&&!pre.dataset.pw){pre.dataset.pw='1';pre.addEventListener('mouseover',ev=>{const l=ev.target.closest?.('.pl9');if(!l||P.form||l.classList.contains('pt9')||l.classList.contains('hov9'))return;hover(S,pre,l)});pre.addEventListener('mouseleave',()=>{P.hov=null;hovBtn?.remove();pre.querySelector('.hov9')?.classList.remove('hov9')})}
   /* a drawing again under the pointer keeps the line it is on */if(can&&P.hov&&!P.form&&near(t,P.hov.turn)&&ls[P.hov.j]&&!ls[P.hov.j].classList.contains('pt9'))hover(S,pre,ls[P.hov.j])}
+ /* a point at a line of a file (/point retry.py:11): marked on File's rows of that file, by line number */
+ if(lv==='file'){const fn=HUD.pointCtx?.here?.().file;for(const p of pts.filter(p=>p.place==='file'&&p.file&&fn&&(fn===p.file||fn.endsWith('/'+p.file))))for(const r of map.querySelectorAll('.ln:not(.gap):not(.del)')){if(r.querySelector(':scope>.n')?.textContent===String(p.line)){r.classList.add('pt9');r.style.setProperty('--who',C.col(p.who))}}}
  ends(S)}
 function hover(S,pre,l){pre.querySelector('.hov9')?.classList.remove('hov9');{const t=turnOf(S,pre);P.hov=t?{turn:t.ms,j:+l.dataset.j}:null}l.classList.add('hov9');hovBtn?.remove();
  hovBtn=h('button',{cls:'w lnk pf9',type:'button',on:ev=>{ev.stopPropagation();const t=turnOf(S,pre);if(!t)return;P.form={sid:S.sid,turn:t.ms,j:+l.dataset.j,n:+l.dataset.n,text:l.dataset.t,file:fileOf(pre)};P.words='';P.hov=null;hovBtn?.remove();C.redraw()}},'Point here');l.append(hovBtn)}
@@ -84,10 +89,10 @@ P.column=(S,todo)=>{if(!S||P.gone)return;if(S.sid!==P.sid){P.sid=S.sid;P.data=nu
  const lv=document.querySelector('#map')?.classList.contains('turn')?'turn':document.querySelector('#map')?.classList.contains('file')?'file':'session';
  for(const p of (d.in?d.points:[]).filter(p=>p.who!==me())){const t=S.turns.find(t=>near(t,p.turn)),put=P.put.has(p.id),where=p.file?`${p.file}, line ${p.line}`:`line ${p.line}`;
   const e=h('div',{cls:'q pq9'},h('small',{},put?`${p.who}\u2019s point, in your prompt`:`${p.who} points at ${where}${p.place==='answer'?', in Claude\u2019s answer':''}`),p.text?h('pre',{cls:'code9q mono'},`${p.line}  ${p.text}`):null,p.words?h('p',{},p.words):null,
-   put?h('small',{cls:'s2'},'It stays until the next turn ends.'):h('div',{},btn('Put in my prompt',()=>putIn(p))),!put&&t?h('div',{cls:'lk9'},lnk('Open the turn',()=>{HUD.pointCtx?.go('turn',t.ms,null)})):null);
+   put?h('small',{cls:'s2'},'It stays until the next turn ends.'):h('div',{},btn('Put in my prompt',()=>putIn(p))),!put&&t?h('div',{cls:'lk9'},lnk('Open the turn',()=>{HUD.pointCtx?.go('turn',t.ms,null)})):!put&&p.place==='file'&&fileIn(S,p.file)?h('div',{cls:'lk9'},lnk('Open the file',()=>{const n=fileIn(S,p.file),tt=[...S.turns].reverse().find(x=>x.n?.[S.files.indexOf(n)]);HUD.pointCtx?.go('file',tt?.ms||S.turns.at(-1)?.ms||0,n)})):null);
   e.style.setProperty('--who',C.col(p.who));out.push(e)}
  const mine=(d.in?d.points:[]).find(p=>p.who===me());
- if(mine&&!(lv!=='session'&&document.querySelector('#map .pw9')))out.push(h('div',{cls:'pn9'},say(`You point at ${mine.file?mine.file+' line '+mine.line:'line '+mine.line}. ${sees(S)} sees it; it fades when the next turn ends.`),h('p',{cls:'say9'},lnk('Take it back',unpoint))));
+ if(mine&&!(lv!=='session'&&document.querySelector('#map .pw9')))out.push(h('div',{cls:'pn9'},say(`You point at ${mine.file?mine.file+' line '+mine.line:'line '+mine.line}. ${seeIt(S)}; it fades when the next turn ends.`),h('p',{cls:'say9'},lnk('Take it back',unpoint))));
  if(P.faded&&Date.now()-P.faded.at<120000&&!mine)out.push(say(`Your point at line ${P.faded.line} has faded: ${P.faded.host===me()?'your':(P.faded.host||'the')+'\u2019s'} next turn has ended.`));
  if(d.in&&d.old?.length&&(mine||P.form))out.push(say(`${and(d.old)}\u2019s Huddle is too old to see points.`));
  const F=P.follow;if(F.following){const w=F.where;out.push(h('div',{cls:'pn9 pf9'},say(`You follow ${F.following}\u2019s view.`,true),say(w&&!w.can?`${F.following} is somewhere you cannot see: your view stays here.`:`Where ${F.following} goes on Huddle\u2019s page, yours goes, until you scroll or click.`),h('p',{cls:'say9'},lnk('Stop',()=>follow('')))))}
