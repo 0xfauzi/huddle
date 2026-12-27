@@ -1897,3 +1897,9 @@ section.fold9 svg path.tm-hair{stroke-linecap:round}
 .la9 .say9{margin:0}
 .la9f{margin-top:18px}
 .la9>.k{align-self:flex-end}
+
+/* ---- lane session: a message held for this session, in its column (moment 7) ---- */
+#todo .q.hw9s>small:first-child{margin-bottom:2px}
+#todo .q.hw9s>p{margin:0 0 10px;color:var(--ink)}
+#todo .q.hw9s .row9{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;margin:0 0 8px}
+#todo .q.hw9s .row9 .lnk{font-size:14px}

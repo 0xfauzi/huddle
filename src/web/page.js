@@ -790,6 +790,11 @@ function sessionDraw(resize){/* an input method composing in a box written toget
  if(me()&&S.L?.window&&!CODES.get(S.sid)&&!S.end&&!LIVE.get(S.sid)?.ended){const w=h('div',{cls:'q win9',role:'status'},h('small',{},'A Huddle window waits on this computer'),h('p',{},S.L.window),h('small',{},/as your prompt/.test(S.L.window)?'Close the window to say no. To send it yourself, type it in your box.':'Close the window to say no.'));w.style.setProperty('--who','var(--ink)');todo.append(w)}
  if(!arriving&&cameNow()&&!S.req)todo.append(h('p',{cls:'wh9 j9'},`You joined at ${hm(S.joined[ME])}. Everything from ${S.turns[0].at} is here.`));
  /* (writing.js puts the line about your box here: under what is happening now, over the notes and points) */todo._w9at=todo.childElementCount;
+ /* a message held for this session (moment 7): in its column, with Give it to, Answer and Not now (write.js) */if(me()&&S.live&&HUD.screens.write?.heldFor){const pn=(VIEW?PROJ():[]).find(p=>p.sessions.some(x=>x.id===S.sid))?.name||null;for(const e of HUD.screens.write.heldFor(S.sid,{answer:r=>{fromSess();HUD.screens.write.toPerson(r.person,pn,'',{session:S.sid});U.side={w9:1};go('project')}})){
+  /* drawn as the session's column draws what comes to it (the point, the why): the caption, the words, one outlined pill and two words; the session is the one in view, so it is not named again */
+  const ag=S.ag||'Claude',fix=t=>t.replace(/Claude Code/g,ag);e.className='q hw9s';const p=e.querySelector(':scope>p'),q=e.querySelector(':scope>q');
+  if(p)p.replaceWith(h('small',{},fix(p.textContent).replace(/( in [^,]*)?, \d{1,2}:\d\d\.?$/,'').replace(/\.$/,'')));if(q)q.replaceWith(h('p',{},q.textContent));
+  for(const b of e.querySelectorAll('button'))b.textContent=fix(b.textContent);for(const k of e.querySelectorAll('button.k'))k.classList.add('o');for(const n of e.querySelectorAll('small'))n.textContent=fix(n.textContent);todo.append(e)}}
  {/* what became of earlier suggestions: the two newest say it */const fd=S.notes.filter(n=>n.fate).slice(-2);todo.append(...S.notes.filter(n=>!n.fate||fd.includes(n)).map(note))}
  todo.append(...(HUD.room?.column?.(S)||[]));/* the room: a knock for you, asking someone in (room.js) */
  HUD.point?.column?.(S,todo);/* points in this session, following a person (point.js) */

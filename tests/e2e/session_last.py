@@ -148,7 +148,9 @@ def moment7():
     sid = ev("alice", "document.querySelector('#msg')?.dataset.sid||''")
     out = P.cli("bob", "send", "alice", "can you pair at 3?")
     P.check("bob's send went out", "rror" not in out, out[-300:])
-    time.sleep(6)
+    out = P.cli("bob", "send", "alice/api-claude", "please add a comment above retry() that says why it sleeps")
+    print("send to the session:", out[-300:])
+    time.sleep(8)
     shots("m7-mail", more=False)
     print("session", sid)
 
