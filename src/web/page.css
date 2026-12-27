@@ -1482,6 +1482,19 @@ textarea.f9{resize:none;overflow:hidden;min-height:0;display:block;white-space:p
 .rec9p .as9{color:var(--mid)}
 .rec9 .say9{margin-bottom:8px}
 
+/* ==== timeline (zoom.js): the part of the day the project's clock shows ==== */
+#cv .zr9{position:absolute;display:flex;gap:4px 18px;flex-wrap:wrap;align-items:baseline;font-size:13px;line-height:18px;z-index:2}
+#cv .zr9.up{justify-content:flex-end}
+#cv .zr9b{color:var(--mid);font-size:13px;line-height:18px;padding:3px 0;margin:-3px 0;text-decoration:none;cursor:pointer}
+#cv .zr9b:hover{color:var(--ink)}
+#cv .zr9b[aria-checked=true]{color:var(--ink);font-weight:600;text-decoration:underline;text-decoration-thickness:1.5px;text-underline-offset:4px;cursor:default}
+#cv .zr9now{font-size:13px;line-height:18px;color:var(--ink)}
+#cv .zh9{position:absolute;top:-4px;height:28px;z-index:1;cursor:ew-resize;border-radius:6px}
+#cv .zh9:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+#cv .zend9 b{font-weight:400;color:var(--mid)}#cv .zend9{border-left:0}
+#cv{touch-action:pan-y}
+.zdrag9,.zdrag9 *{cursor:grabbing!important;user-select:none}
+.zout9{max-width:760px}.zout9 .lnk{font-size:inherit}
 /* ---- the wheel (wheel.js): asked, offered, when this turn ends, why ---- */
 #todo>.wh9,#todo>.wh9u,#todo>.wh9w{margin-left:22px}
 .wh9{margin:0;font-size:14px;line-height:19px;color:var(--ink);text-wrap:pretty}
