@@ -484,6 +484,28 @@ In a session's right column, under what waits (`src/web/record9.js`; the prototy
   text with the turns in order. Counted on each computer from what that computer kept (`src/daemon/decide.rs`), so it
   needs nothing from anyone else and stays as long as that computer keeps turns.
 
+## Writing together in a live session (phase 10, `writing.js`)
+
+Under the box of a live session, one line says who sees what of it, and its links change that. Off by default; only
+people in the session now; in memory only on each computer, never kept, never logged (the debug frame log keeps a
+frame's size only), and nothing reaches an agent until the driver sends it (`src/daemon/writing.rs`,
+`src/together_text.rs`; `GET`/`POST /api/writing`, `{k:'writing'}` on the stream).
+
+- **The mark.** "bob sees that you are writing, not the words." While someone types, the others read "is writing" at
+  their name in the people list, never the words. **Write unseen** stops the mark ("Nobody sees that you are writing.").
+- **Show the words.** The others see the box as it is typed, in the writer's colour, under the people ("bob writes for
+  this session; you see the words"); the driver has **Take in**, which adds them to their own box. A guest still offers
+  theirs with Suggest. **Hide them** takes them away at once.
+- **Write together.** The others type in the box too, each in their colour with a named cursor; the box's writer sends
+  it ("bob writes in this box with you, each in their own colour. You send it."). **Write alone** keeps it shown, read
+  only.
+- **How it holds.** Every character has an id; a change names the character it follows, so changes taken in any order,
+  twice, or late give the same text on every computer. The host's computer numbers each change and passes it on; a gap
+  brings the whole box again; a change not acknowledged goes again. Only changes are sent (about 300 bytes a key);
+  composing (an input method) is never cut, and undo undoes one's own typing only.
+- **Unhappy paths.** A person who leaves stops seeing the box at once (the host drops them); a Huddle that restarts
+  starts empty; a teammate whose Huddle is too old is named once ("alice's Huddle is too old to show words as they are written: they see only what is sent.").
+
 ## Checks
 `tests/web/run.js` drives the page by real clicks against a stub daemon (`tests/web/stub.js`): a new person starts
 a team, a second person joins, both reach a live session, then every screen and state on a full sample team and on

@@ -376,6 +376,13 @@ impl Daemon {
                 keys.push(key(n, label, "key", &format!("{id} {answer}")));
             }
             more = waits.len() - 1;
+        } else if let Some((who, words, count, answers)) = self.band_mail() {
+            // A message a teammate wrote to this person (never one to an agent): its first words, answered in a word.
+            l2 = if answers { format!("{who} answers you: {words}") } else { format!("{who} writes: {words}") };
+            for (n, label) in [("1", "yes"), ("2", "later"), ("3", "no")] {
+                keys.push(key(n, label, "reply", &format!("{who} {label}")));
+            }
+            more = count - 1;
         }
         // My own suggestion's ending, while I look at a session.
         let mine_said = looking.as_ref().and_then(|l| {
@@ -456,7 +463,15 @@ impl Daemon {
 
     async fn band_cmd(self: &Arc<Self>, c: Cmd) -> Value {
         let args = c.args.trim();
-        let me = self.band_session(&c.session);
+        // Claude Code tells Huddle of a new session as it starts: a command typed at once may come a moment before.
+        let mut me = self.band_session(&c.session);
+        for _ in 0..15 {
+            if me.is_some() || c.session.is_empty() {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+            me = self.band_session(&c.session);
+        }
         let (word, rest) = args.split_once(char::is_whitespace).map_or((args, ""), |(a, b)| (a, b.trim()));
         let act = |v: Value| -> Option<Act> { serde_json::from_value(v).ok() };
         let run = |a: Option<Act>| async move {
@@ -529,6 +544,10 @@ impl Daemon {
                     Err(e) => no(format!("Not sent: {e:#}")),
                 }
             }
+            "reply" => match self.answer_waiting(args.split_whitespace().map(str::to_string).collect()).await {
+                Ok(w) => said(w),
+                Err(e) => no(format!("{e:#}")),
+            },
             "quiet" => run(act(json!({ "act": "quiet", "on": word != "off" }))).await,
             "huddle" => self.band_huddle(me.as_ref(), word, rest).await,
             ">" => self.band_suggest(args),
@@ -538,6 +557,19 @@ impl Daemon {
             }
             other => no(format!("Huddle knows no /{other}.")),
         }
+    }
+
+    /// The newest message a teammate wrote to this person that still waits (`statusline::waiting_rows`, which only
+    /// reads): who, its first words, how many wait, and whether it answers something this person wrote.
+    fn band_mail(&self) -> Option<(String, String, usize, bool)> {
+        let rows = {
+            let g = self.inner.lock().unwrap();
+            self.waiting_rows(&g.store)
+        };
+        let m = rows.last()?;
+        let who = crate::render::without_machine(&m.from).split('/').next().unwrap_or_default().to_string();
+        let words = crate::together::plain(&crate::doing::unframed(&m.body), 160);
+        Some((crate::together::plain(&who, 40), words, rows.len(), m.reply_to.is_some()))
     }
 
     fn band_last_asked(&self) -> Option<String> {
@@ -561,7 +593,19 @@ impl Daemon {
         let s = self.together_strip();
         let waits = s["waits"].as_array().cloned().unwrap_or_default();
         let Some(w) = waits.first() else {
-            return no("Nothing waits for you.");
+            // No knock waits: the words answer the newest message a teammate wrote to you.
+            if args.is_empty() {
+                return match self.band_mail() {
+                    Some((who, words, _, _)) => {
+                        said(format!("{who} writes: {words}  (/answer yes, later, no, or your words)"))
+                    }
+                    None => no("Nothing waits for you."),
+                };
+            }
+            return match self.answer_waiting(args.split_whitespace().map(str::to_string).collect()).await {
+                Ok(w) => said(w),
+                Err(e) => no(format!("{e:#}")),
+            };
         };
         if args.is_empty() {
             let lines: Vec<String> =
