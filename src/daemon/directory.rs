@@ -257,6 +257,15 @@ impl Daemon {
                 row.label = Some(label).filter(|l| !l.is_empty());
             }
             row.unread = g.store.unread_count(&row.address)?;
+            // How a message reaches it now, for teammates to say so before they write (reach.rs).
+            // A mailbox (`cli`) is read when someone waits on it with `huddle listen`, or else when someone next does.
+            let takes = match self.will_reach(&g, &l.reg.key) {
+                _ if row.turns_only => "turn",
+                "now" => "now",
+                _ if l.reg.agent == "cli" => "inbox",
+                w => w,
+            };
+            row.takes = Some(takes.into());
             row.is_me = me == Some(l.reg.key.as_str());
             rows.push(row);
         }
@@ -375,6 +384,8 @@ impl Daemon {
             hosted: false,
             turns_only: false,
             waits: None,
+            takes: None,
+            reach: None,
         }
     }
 
@@ -489,6 +500,7 @@ impl Daemon {
             crate::net::PRIVATE_FEATURE.into(),
             crate::net::FATE_FEATURE.into(),
             crate::relay::CHECK_FEATURE.into(),
+            crate::together::FEATURE.into(),
         ];
         // An end-to-end test can stand in for an older Huddle that lacks one feature (debug builds only).
         features.retain(|f| !crate::paths::test_no_feature(f));
@@ -578,6 +590,7 @@ impl Daemon {
             )
         };
         rows.sort_by_key(rank);
+        self.fill_reach(&mut rows);
         let scope_note = scope.as_ref().map(|scope| match &asking {
             Some(repo) => match (scope.names(repo.as_deref()).as_slice(), repo) {
                 ([], Some(repo)) => format!(

@@ -31,7 +31,7 @@ pub(super) const WAIT_SECS: u64 = 180;
 /// Asks in flight, in memory only: by the live request's id, the task that waits for the teammate's answer.
 #[derive(Default)]
 pub(super) struct State {
-    tasks: HashMap<String, tokio::task::AbortHandle>,
+    tasks: HashMap<String, (String, tokio::task::AbortHandle)>,
 }
 
 /// A call of a handed session that waits for its named teammate.
@@ -169,14 +169,29 @@ impl Daemon {
             log(&format!("handed request {request} in {session}: {outcome} ({by})"));
             d.live_handed_done(&session, &request, outcome, &by, &why);
         });
-        self.approve.lock().unwrap().tasks.insert(c.request, task.abort_handle());
+        self.approve.lock().unwrap().tasks.insert(c.request, (c.session, task.abort_handle()));
     }
 
     /// The request `request` no longer waits (the host answered it, the agent withdrew it, the session ended): its
     /// teammate is no longer asked. Dropping the wait records it as withdrawn and tells their computer.
     pub(super) fn handed_stop(&self, request: &str) {
-        if let Some(t) = self.approve.lock().unwrap().tasks.remove(request) {
+        if let Some((_, t)) = self.approve.lock().unwrap().tasks.remove(request) {
             t.abort();
+        }
+    }
+
+    /// The host took the right back, or `to` left the session: what still waits for them in `session` goes back to the
+    /// host at once, as any request (their computer is told the ask is withdrawn; an answer from them is refused).
+    pub(super) fn handed_back(&self, session: &str, to: &str, why: &str) {
+        let back: Vec<(String, tokio::task::AbortHandle)> = {
+            let mut st = self.approve.lock().unwrap();
+            let ids: Vec<String> = st.tasks.iter().filter(|(_, (s, _))| s == session).map(|(r, _)| r.clone()).collect();
+            ids.into_iter().filter_map(|r| st.tasks.remove(&r).map(|(_, t)| (r, t))).collect()
+        };
+        for (request, t) in back {
+            t.abort();
+            log(&format!("handed request {request} in {session}: back ({why})"));
+            self.live_handed_done(session, &request, "returned", to, why);
         }
     }
 
