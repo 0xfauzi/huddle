@@ -33,10 +33,6 @@ use std::{
     time::Duration,
 };
 
-/// What `together_room_of` gives: who follows (person, computer), the session looked at (host, session, the host's
-/// computer), and who else the host says looks at it.
-type RoomOf = (Vec<(String, EndpointId)>, Option<(String, String, Option<EndpointId>)>, Vec<String>);
-
 /// What this person asked of a teammate, and how it stands.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub(super) struct Out {
