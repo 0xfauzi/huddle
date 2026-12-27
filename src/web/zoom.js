@@ -65,7 +65,7 @@ Z.axis=(cv,o)=>{if(!G)return;const{h}=C(),cur=st(G.p),past=cur.mode==='pin'&&G.v
  const hand=h('div',{cls:'zh9',tabindex:'0',role:'group','aria-label':`${said()} Plus and minus zoom, the arrows move it, End comes back to now.`});hand.style.left='0';hand.style.width=G.x0+G.w+'px';cv.append(hand);
  hand.onkeydown=e=>{if(e.metaKey||e.ctrlKey||e.altKey)return;const k=e.key,s=span();let did=1;if(k==='+'||k==='=')zoom(1/1.6);else if(k==='-'||k==='_')zoom(1.6);else if(k==='ArrowLeft')pan(-s/4);else if(k==='ArrowRight')pan(s/4);else if(k==='End'||k==='n'||k==='N')put(G.d1-s,G.d1,{soft:1});else if(k==='Home')put(G.d0,G.d0+s,{soft:1});else if(k==='0')put(G.d0,G.d1,{soft:1});else did=0;
   if(did){e.preventDefault();e.stopPropagation();requestAnimationFrame(()=>requestAnimationFrame(()=>{const n=document.querySelector('#cv .zh9');if(n){n.focus({preventScroll:true});n.setAttribute('aria-label',`${said()} Plus and minus zoom, the arrows move it, End comes back to now.`)}}))}};
- if(past){const nw=cv.querySelector(':scope>.nw');if(nw)nw.hidden=true;const e9=h('i',{cls:'nw zend9','aria-hidden':'true'},h('b',{},tm(G.v1)));e9.style.left=G.x0+G.w+'px';e9.style.top='0';cv.append(e9)}
+ if(past){const nw=cv.querySelector(':scope>.nw');if(nw)nw.hidden=true;const e9=h('i',{cls:'nw zend9'+(o.sm?' sm':''),'aria-hidden':'true'},h('b',{},tm(G.v1)));e9.style.left=G.x0+G.w+'px';e9.style.top='0';cv.append(e9)}
  cv.classList.toggle('zoomed',Z.on(G.p))};
 /* a strand's moments of work, as many as the window shown holds (96 across it, as the day's own buckets), each where its
    work was and never outside the session's true span: from Huddle's count per minute where it sends one, else from
