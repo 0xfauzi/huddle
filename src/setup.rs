@@ -1377,6 +1377,20 @@ pub fn service_installed() -> bool {
     service_path().exists()
 }
 
+/// Whether this computer has a service manager setup can install the login service with: launchd on macOS; on
+/// Linux, a user systemd (containers and WSL often have none).
+#[cfg(unix)]
+pub fn service_possible() -> bool {
+    cfg!(target_os = "macos")
+        || Command::new("systemctl")
+            .args(["--user", "show-environment"])
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .status()
+            .is_ok_and(|s| s.success())
+}
+
 /// Asks the service manager to start the daemon now (rather than a stray one of our own, which would hold the
 /// lock and leave the service's daemon waiting, without its menu bar icon). True if it accepted.
 #[cfg(unix)]
@@ -1669,6 +1683,12 @@ const RUN_KEY: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";
 #[cfg(windows)]
 pub fn service_installed() -> bool {
     run_entry().is_some()
+}
+
+/// The Run key is always there to write.
+#[cfg(windows)]
+pub fn service_possible() -> bool {
+    true
 }
 
 /// There is no service manager to ask: the caller starts the daemon.

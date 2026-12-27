@@ -1248,6 +1248,11 @@ pub struct TeamInfo {
 pub struct DoctorInfo {
     pub version: String,
     pub pid: u32,
+    /// The program file this daemon was started from, and its modification time then (seconds since 1970): doctor
+    /// compares it with the file on disk now, which an update replaces under a running daemon. Older engines leave it
+    /// out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub program: Option<(String, u64)>,
     /// The team's name, if this machine is in one.
     #[serde(default)]
     pub team: Option<String>,
