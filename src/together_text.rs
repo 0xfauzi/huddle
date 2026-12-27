@@ -16,10 +16,8 @@
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
-/// A box holds this many characters at most, removed ones counted (a choice: a prompt is short; 16000 shown).
+/// A box holds this many characters at most, removed ones counted (a choice: a prompt is short).
 pub const MAX_CHARS: usize = 24_000;
-/// Characters shown at most (the page's box takes 16000).
-pub const MAX_SHOWN: usize = 16_000;
 /// Changes waiting for a character not yet here, at most; past it the oldest go (the whole box is asked for).
 pub const MAX_WAITING: usize = 256;
 
@@ -94,19 +92,23 @@ impl Doc {
         self.chars.iter().filter(|c| c.on).map(|c| c.c).collect()
     }
 
+    #[cfg_attr(not(test), allow(dead_code))]
     pub fn len_shown(&self) -> usize {
         self.chars.iter().filter(|c| c.on).count()
     }
 
+    #[cfg_attr(not(test), allow(dead_code))]
     pub fn is_empty(&self) -> bool {
         self.chars.iter().all(|c| !c.on)
     }
 
     /// Who typed each shown character, in order (for the colours).
+    #[cfg_attr(not(test), allow(dead_code))]
     pub fn authors(&self) -> Vec<(char, String)> {
         self.chars.iter().filter(|c| c.on).map(|c| (c.c, c.id.1.clone())).collect()
     }
 
+    #[cfg_attr(not(test), allow(dead_code))]
     pub fn waiting(&self) -> usize {
         self.waiting.len()
     }
@@ -218,6 +220,7 @@ impl Doc {
 
     // ---- as a writer: the changes that turn this text into another ----
 
+    #[cfg_attr(not(test), allow(dead_code))]
     fn next(&mut self, who: &str, n: usize) -> Id {
         let id = Id(self.clock + 1, who.to_string());
         self.clock += n.max(1) as u64;
@@ -225,6 +228,7 @@ impl Doc {
     }
 
     /// The changes that make the shown text read `to` (one cut and one insert where they differ), applied here.
+    #[cfg_attr(not(test), allow(dead_code))]
     pub fn edit_to(&mut self, who: &str, to: &str) -> Result<Vec<Op>, Refused> {
         let from: Vec<char> = self.text().chars().collect();
         let to: Vec<char> = to.chars().collect();
@@ -251,6 +255,7 @@ impl Doc {
 }
 
 /// Ids as runs of consecutive counters of one writer.
+#[cfg_attr(not(test), allow(dead_code))]
 pub fn runs(ids: &[Id]) -> Vec<(u64, String, u32)> {
     let mut out: Vec<(u64, String, u32)> = Vec::new();
     for id in ids {

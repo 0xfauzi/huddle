@@ -11,15 +11,15 @@
 //! cursor, Show and Write together), and `{"k":"writing", ...}` on the event stream as changes come.
 
 use super::{Daemon, util};
+use crate::together::Frame;
+use crate::together_text::{Caret, Carets, Doc, Op, TextFrame, Whole};
 use hyper::body::Bytes;
 use iroh::EndpointId;
+use serde_json::{Value, json};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::mpsc;
-use crate::together::Frame;
-use crate::together_text::{Caret, Carets, Doc, Op, TextFrame, Whole};
-use serde_json::{Value, json};
-use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 /// Changes sent to the host and not seen back go again after this long (a choice).
 const RESEND_MS: i64 = 1200;
@@ -587,7 +587,9 @@ impl Daemon {
                 }
                 match f.what.as_str() {
                     "mark" | "unmark" if f.by != self.person => {
-                        self.writing_push(json!({ "k": "writing", "session": f.session, "mark": f.what == "mark", "who": f.by }));
+                        self.writing_push(
+                            json!({ "k": "writing", "session": f.session, "mark": f.what == "mark", "who": f.by }),
+                        );
                     }
                     "whole" => {
                         {
