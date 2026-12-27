@@ -70,6 +70,18 @@ pub(super) struct State {
 }
 
 /// Who a session's people are, as this computer knows them now.
+/// A teammate's point as the add-on's band says it (`point_band`).
+pub(super) struct BandPoint {
+    pub id: String,
+    /// "alice points at retry.py line 11: this return runs after the last sleep"
+    pub head: String,
+    /// "11      return call()", or empty when the line is not known here
+    pub code: String,
+    /// what "put in my prompt" writes: "retry.py line 11 (return call()): "
+    pub lead: String,
+    at_ms: i64,
+}
+
 struct Room {
     host: String,
     /// The host's computer, when this one is a guest's.
@@ -719,6 +731,43 @@ impl Daemon {
         let text = std::fs::read_to_string(&real).ok()?;
         let l = text.lines().nth(line as usize - 1)?;
         Some(together::plain_line(l, together::MAX_POINT_TEXT))
+    }
+
+    /// For the add-on's band (band.rs): the points in `session` that the band shows, as words. A teammate's newest
+    /// point first (line 2, its line of code from this computer's checkout when the session runs here), then this
+    /// person's own (line 3).
+    pub(super) fn point_band(&self, session: &str) -> (Option<BandPoint>, Option<String>) {
+        let mut theirs: Option<BandPoint> = None;
+        let mut mine = None;
+        for p in self.points_in(session) {
+            let at = if p.file.is_empty() { format!("line {}", p.line) } else { format!("{} line {}", p.file, p.line) };
+            if p.who == self.person {
+                mine = Some(format!("You point at {at}. It fades when the next turn ends."));
+                continue;
+            }
+            if theirs.as_ref().is_some_and(|t| t.at_ms >= p.at) {
+                continue;
+            }
+            let text = if p.text.is_empty() {
+                self.point_read_line(session, &p.file, p.line).unwrap_or_default()
+            } else {
+                p.text.clone()
+            };
+            let head = if p.words.is_empty() {
+                format!("{} points at {at}", p.who)
+            } else {
+                format!("{} points at {at}: {}", p.who, p.words)
+            };
+            let code = if text.is_empty() { String::new() } else { format!("{:<8}{}", p.line, text.trim_end()) };
+            let lead = format!(
+                "{}line {}{}: ",
+                if p.file.is_empty() { String::new() } else { format!("{} ", p.file) },
+                p.line,
+                if text.trim().is_empty() { String::new() } else { format!(" ({})", text.trim()) }
+            );
+            theirs = Some(BandPoint { id: p.id.clone(), head, code, lead, at_ms: p.at });
+        }
+        (theirs, mine)
     }
 
     /// The folder the session `id` runs in on this computer.

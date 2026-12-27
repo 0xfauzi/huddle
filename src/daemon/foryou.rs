@@ -987,7 +987,7 @@ const BRING_TRIES: u32 = 8;
 
 impl Daemon {
     /// A press on a notification: a page opens at the place it was about (`go`).
-    async fn page_open_pressed(self: Arc<Self>, go: &str) {
+    pub(super) async fn page_open_pressed(self: Arc<Self>, go: &str) {
         // A page that acts for the person is open: the press brings it up there. A page Huddle opens now would only
         // watch: its launch file can be read by any program of this user, so a launch never carries the right to act.
         let since = Instant::now();
