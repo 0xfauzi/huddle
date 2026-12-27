@@ -179,7 +179,9 @@ def moment8():
     P.see("alice", "Allow once", ms=30000)
     time.sleep(2)
     shots("m8-waits")
-    print("session", sid)
+    for who in ("alice", "bob"):
+        d = ev(who, "document.querySelectorAll('#braid path[stroke-dasharray]').length")
+        P.check(f"{who}: no dots at the driver's name while Claude waits", d == 0, d)
 
 
 step("setup", setup)
