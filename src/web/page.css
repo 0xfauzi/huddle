@@ -1429,3 +1429,17 @@ textarea.f9{resize:none;overflow:hidden;min-height:0;display:block;white-space:p
 .tm-wait .qa9 .lnk{margin-left:4px}
 .tm-wait .mt9a{display:block;color:var(--mid);margin:2px 0 4px}
 .qa9d{color:var(--mid)}
+
+/* ==== timeline (zoom.js): the part of the day the project's clock shows ==== */
+#cv .zr9{position:absolute;display:flex;gap:4px 18px;flex-wrap:wrap;align-items:baseline;font-size:13px;line-height:18px;z-index:2}
+#cv .zr9.up{justify-content:flex-end}
+#cv .zr9b{color:var(--mid);font-size:13px;line-height:18px;padding:3px 0;margin:-3px 0;text-decoration:none;cursor:pointer}
+#cv .zr9b:hover{color:var(--ink)}
+#cv .zr9b[aria-checked=true]{color:var(--ink);font-weight:600;text-decoration:underline;text-decoration-thickness:1.5px;text-underline-offset:4px;cursor:default}
+#cv .zr9now{font-size:13px;line-height:18px;color:var(--ink)}
+#cv .zh9{position:absolute;top:-4px;height:28px;z-index:1;cursor:ew-resize;border-radius:6px}
+#cv .zh9:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+#cv .zend9 b{font-weight:400;color:var(--mid)}#cv .zend9{border-left:0}
+#cv{touch-action:pan-y}
+.zdrag9,.zdrag9 *{cursor:grabbing!important;user-select:none}
+.zout9{max-width:760px}.zout9 .lnk{font-size:inherit}
