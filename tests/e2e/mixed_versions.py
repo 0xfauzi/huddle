@@ -9,7 +9,7 @@ can reach no public server at all, by construction. The computers find each othe
 loopback) and at the addresses in the team link. Chromium opens alex's page once alex has upgraded.
 
 alex and olga start on the older build, nina on this one. Checks:
-- alex (older) starts a team with no relay (then: Reason's relays), olga (older) joins; nina (this build) joins with
+- alex (older) starts a team with no relay (before Phase 9: Reason's relays), olga (older) joins; nina (this build) joins with
   olga's link, an older build's link; each sees the others connected; nina is told that the older computers still
   use Reason's relays from their side;
 - a project of alex's (older) with olga and nina in it reaches nina; messages go both ways between the builds;
@@ -121,6 +121,9 @@ def upgrade(who):
 os.makedirs(FAKE_BIN)
 for who in BIN:
     os.makedirs(os.path.join(D, "home-" + who, ".claude"))
+    os.makedirs(os.path.join(D, who))
+    with open(os.path.join(D, who, "config.toml"), "w") as f:  # Teammates' mail reaches these agents (held by default).
+        f.write('[inbound]\ndefault = "accept"\n')
 for name in ("open", "xdg-open", "osascript", "notify-send"):
     with open(os.path.join(FAKE_BIN, name), "w") as f:
         f.write(f'#!/bin/sh\nprintf "{name} %s\\n" "$*" >> {UNEXPECTED}\n')
@@ -136,7 +139,9 @@ try:
     out = cli("alex", "init", "mixed", "--as", "alex", "--no-setup")
     check("the older build starts a team", "You are alex on laptop." in out, out)
     out = cli("alex", "team")
-    check("…with Reason's relays, as it did then (none of the team's own)", "Reason's" in out, out)
+    # Only a build from before the relay question (up to Phase 8) uses Reason's relays and is named as older for it.
+    before_relays = "Reason's" in out
+    print(f"   the older build is from {'before' if before_relays else 'after'} the relay question", flush=True)
     out = cli("olga", "join", link_of(cli("alex", "link")), "--as", "olga", "--no-setup")
     check("another computer on the older build joins", "Joined team mixed as olga on oldbox." in out, out)
     for w in ("alex", "olga"):
@@ -159,7 +164,8 @@ try:
     out = until("nina", ["team"], lambda o: sees("nina", "alex")(o) and sees("nina", "olga")(o))
     check("nina sees alex and olga connected", sees("nina", "alex")(out) and sees("nina", "olga")(out), out)
     check("…the team with no relay on this build, and the older computers named as still on Reason's",
-          "relay: none yet" in out and re.search(r"(alex/laptop|olga/oldbox).*older Huddle", out), out)
+          "relay: none yet" in out
+          and (not before_relays or re.search(r"(alex/laptop|olga/oldbox).*older Huddle", out)), out)
     out = until("olga", ["team"], sees("olga", "nina"))
     check("the older olga sees nina connected", sees("olga", "nina")(out), out)
     out = until("alex", ["team"], sees("alex", "nina"))
@@ -171,6 +177,13 @@ try:
           or "from olga" in cli("nina", "listen", "--as", "t", "--wait", "5"))
     check("…and one from this build the older one", "from nina" in message("nina", "alex", "from nina"))
 
+    # This build closes a link that falls silent, but only to a Huddle that sends beats: an older one sends none.
+    logs = lambda: {w: open(os.path.join(D, w, "daemon.log")).read() for w in BIN}  # noqa: E731
+    was = {w: len(x) for w, x in logs().items()}
+    time.sleep(20)
+    gone = {w: [l for l in x[was[w]:].splitlines() if "disconnected" in l or "silent" in l] for w, x in logs().items()}
+    check("20 s with nothing to say: no link between the builds closes", not any(gone.values()), gone)
+
     # ---- alex upgrades ----
     out = upgrade("alex")
     check("alex upgrades: this build starts on the older one's state, in the same team",
@@ -180,7 +193,8 @@ try:
     out = until("alex", ["team"], lambda o: sees("alex", "olga")(o) and sees("alex", "nina")(o))
     check("the upgraded alex reaches the older olga and nina", sees("alex", "olga")(out) and sees("alex", "nina")(out),
           out)
-    check("…and is told olga is on an older Huddle", re.search(r"olga/oldbox.*older Huddle", out), out)
+    if before_relays:
+        check("…and is told olga is on an older Huddle", re.search(r"olga/oldbox.*older Huddle", out), out)
     out = cli("alex", "project")
     check("the project and its people are still there", "api" in out and "olga" in out and "nina" in out, out)
     check("the older olga reaches the upgraded alex", sees("olga", "alex")(until("olga", ["team"], sees("olga", "alex"))))
