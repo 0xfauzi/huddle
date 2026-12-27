@@ -126,6 +126,20 @@ A row whose check fails in the tour fails the part.
 | `huddle grants` | Team: a teammate, bob may, in your sessions, and You may, in bob's sessions; More, Who may do what: each right on a strand, to the ring where it ends | `person = bob may, in your sessions` |
 | `huddle grants --all` | Who may do what: a right that ended today stays on its strand, greyed, with when it ended | `who = taken back` |
 | `huddle grants --json` | No screen: agents and scripts | - |
+| `huddle knock` | No screen yet: working together's screens come with the next lanes; the strip they read is served (docs/together.md) | - |
+| `huddle knock --session` | No screen yet: see `huddle knock` | - |
+| `huddle knock --withdraw` | No screen yet: see `huddle knock` | - |
+| `huddle knock --instead` | No screen yet: see `huddle knock` | - |
+| `huddle knock --json` | No screen: agents and scripts | - |
+| `huddle look` | No screen yet: see `huddle knock` | - |
+| `huddle look --session` | No screen yet: see `huddle knock` | - |
+| `huddle look --stop` | No screen yet: see `huddle knock` | - |
+| `huddle look --json` | No screen: agents and scripts | - |
+| `huddle answer` | No screen yet: see `huddle knock` | - |
+| `huddle answer --json` | No screen: agents and scripts | - |
+| `huddle strip` | No screen yet: see `huddle knock` | - |
+| `huddle strip --follow` | No screen: agents and scripts (the add-on and the status line follow the strip on their own socket) | - |
+| `huddle strip --json` | No screen: agents and scripts | - |
 | `huddle revoke` | The project, a person in it: Take back, beside each right | story:live |
 | `huddle revoke --to` | Team: a teammate, Take back everything | `person = Take back everything` |
 | `huddle revoke --right` | Who may do what: Take back, beside each right (one right at a time; there is no taking back by kind) | `who = Take back` |

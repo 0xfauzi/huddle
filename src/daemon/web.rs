@@ -1564,6 +1564,7 @@ impl Daemon {
             }
             p if follow::ours(p) => self.web_follow_get(conn, p, q).await,
             p if foryou::ours(p) => self.web_foryou_get(q),
+            p if strip::ours(p) => self.web_strip_get(),
             p if drafts::ours(p) => self.web_drafts_get(),
             "/api/access" | "/api/keys" | "/api/reach" | "/api/report" | "/api/projects/loosens" => {
                 self.web_rights_get(path, q).await.unwrap_or_else(|| refuse(StatusCode::NOT_FOUND))
@@ -1649,6 +1650,7 @@ impl Daemon {
             }
             p if follow::ours(p) => self.web_follow_post(conn, p, body).await,
             p if foryou::ours(p) => self.web_foryou_post(token, p, body),
+            p if strip::ours(p) => self.web_strip_post(p, body).await,
             p if drafts::ours(p) => self.web_drafts_post(body),
             _ => match path.strip_prefix("/api/team/") {
                 Some(what) => self.web_team(token, what, body).await,
@@ -1707,6 +1709,9 @@ impl Daemon {
         // Writing together: changes to the boxes shown in live sessions, as they come (`writing`).
         self.writing_feed(tx.clone());
         let (tx, rx) = mpsc::channel::<Bytes>(64);
+        // Working together's strip, on the same stream: at once, then each time it changes (docs/together.md).
+        let (d, strip_tx) = (self.clone(), tx.clone());
+        tokio::spawn(async move { d.together_feed(&strip_tx, |v| v["k"] = json!("strip")).await });
         let (d, token) = (self.clone(), token.to_string());
         tokio::spawn(async move {
             d.web_stream(&token, conn, &tx).await;
@@ -2160,6 +2165,7 @@ mod record;
 mod rights;
 /// A gate rule in the page's words, for Huddle's window too (`approver`).
 pub(super) use rights::rule_words;
+mod strip;
 mod sum;
 #[cfg(test)]
 mod tests;
