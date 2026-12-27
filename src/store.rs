@@ -2250,10 +2250,10 @@ impl Store {
     }
 
     /// The newest activity row's id and how many rows there are: what changes when anything came or was pruned.
-    pub fn activity_mark(&self) -> Result<(i64, i64)> {
-        Ok(self
-            .db
-            .query_row("SELECT COALESCE(MAX(id), 0), COUNT(*) FROM activity", [], |r| Ok((r.get(0)?, r.get(1)?)))?)
+    pub fn activity_mark(&self) -> Result<i64> {
+        // MAX(id) reads one row of the index; COUNT(*) would read the whole table on every view. Events pruned away
+        // show at the next rebuild (at most a minute later).
+        Ok(self.db.query_row("SELECT COALESCE(MAX(id), 0) FROM activity", [], |r| r.get(0))?)
     }
 
     /// When each of `origin`'s sessions from `since` on first did something, with the folder it ran in (as its hooks
