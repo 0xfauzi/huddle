@@ -484,7 +484,11 @@ const stepLeft=a=>{const t=a.problems?.[0]?.todo;return t&&!/`/.test(t)?`One ste
 const others=()=>(ui.teamData?.people||[]).filter(p=>!p.me&&!p.removed).sort((a,b)=>(a.joined||0)-(b.joined||0));
 async function connect(){ui.agentsNo=null;const ids=(ui.agents||[]).filter(a=>a.on&&a.state==='found').map(a=>a.id);if(!ids.length){go('agents-done',{connected:[],unfinished:[]});return}
  const r=await D.ask('agents',API.connectAgents(ids,ui.service?true:null));if(r.ok&&!r.confirm)afterConnect();else C.redraw()}
-async function afterConnect(){try{const c=await API.computer();ui.agents=c.agents.filter(a=>a.state!=='missing').map(a=>({...a,on:a.state!=='found'}))}catch(e){}
+/* the window's answer can come a moment before Huddle has written the agents' files: an agent asked for that still
+   reads as only found is read again, for up to three seconds, before the page calls it left out */
+async function afterConnect(){const asked=new Set((ui.agents||[]).filter(a=>a.on&&a.state==='found').map(a=>a.id));
+ for(let i=0;i<12;i++){try{const c=await API.computer();ui.agents=c.agents.filter(a=>a.state!=='missing').map(a=>({...a,on:a.state!=='found'}))}catch(e){}
+  if(!(ui.agents||[]).some(a=>asked.has(a.id)&&a.state==='found'))break;await new Promise(r=>setTimeout(r,250))}
  const ag=ui.agents||[];go('agents-done',{connected:ag.filter(a=>a.state==='connected').map(a=>a.name),unfinished:ag.filter(a=>a.state==='unfinished').map(a=>a.name)})}
 S.confirmed=(where,s)=>{/* not connected: said on the screen, beside the button to try again */const no=s.state!=='confirmed'?String(s.message||'The window was closed.').replace(/^Nothing was recorded/,'Not connected'):null;if(where==='agents'||where==='agents-join')ui.agentsNo=no;if(where==='agents'&&s.state==='confirmed')afterConnect();else if(where==='agents-join'&&s.state==='confirmed'){ui.joinedAgents=true;C.redraw()}else if(where==='compare-join'&&s.state==='confirmed'){ui.compared=true;ui.cmp=null;C.redraw()}else if(where==='compare-run'&&s.state==='confirmed'){ui.cmp=null;readPeople().then(C.redraw)}else C.redraw();/* said here, at the agents' row: the page does not say it again under the button */return!!no&&(where==='agents'||where==='agents-join')};
 /* A link shown shortened (fitLink, Team's twoLines) carries its whole text: when the browser does not let the page copy,
