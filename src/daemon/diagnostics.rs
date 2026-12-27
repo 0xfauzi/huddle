@@ -10,7 +10,7 @@ const PEER_WAIT: Duration = Duration::from_secs(20);
 impl Daemon {
     /// Keeps the last hook event of each agent, for `huddle doctor`.
     pub(super) fn saw_hook(&self, h: &HookCall) {
-        if h.agent == "cli" || h.event == "doing" {
+        if h.agent == "cli" || h.agent == "shell" || h.event == "doing" {
             return;
         }
         let seen = HookSeen {
@@ -28,7 +28,8 @@ impl Daemon {
         let mut hooks: Vec<HookSeen> = self.hooks_seen.lock().unwrap().values().cloned().collect();
         let me = self.key.public().to_string();
         let stored = self.inner.lock().unwrap().store.activity_last_by_agent(&me).unwrap_or_default();
-        for (agent, kind, at) in stored {
+        // What a shell reports with `huddle status` is no hook: doctor would call a session set by hand a working hook.
+        for (agent, kind, at) in stored.into_iter().filter(|(agent, ..)| agent != "shell") {
             match hooks.iter_mut().find(|h| h.agent == agent) {
                 Some(h) if h.at >= at => {}
                 Some(h) => {

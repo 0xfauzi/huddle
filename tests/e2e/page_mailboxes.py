@@ -18,6 +18,7 @@ from page_story import Part, team_cli, checkout, until, BIN
 from page_messages import Agent
 
 P = Part("mailboxes", {"alice": "mbp", "bob": "xps"})
+P.delivers("bob")
 
 
 def at(who, cwd, *a):
