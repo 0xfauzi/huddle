@@ -112,6 +112,15 @@ def moment2():
     P.do("alice", "size", width=1440, height=900)
 
 
+def moment3():
+    L.send(P, "bob", "Fix line 11 so it re-raises the last error instead of calling again", suggest=True)
+    P.click("alice", "Send bob\u2019s to Claude", ms=15000)
+    P.see("bob", "with your words", ms=20000)
+    time.sleep(3)
+    shots("m3-sent", more=False)
+    print("braid bob:", ev("bob", "[...document.querySelectorAll('#braid *')].filter(e=>e.tagName!=='g').map(e=>e.tagName+' '+(e.getAttribute('class')||'')+' '+(e.getAttribute('d')||'').slice(0,60)+' '+['cx','cy','r','x1','y1','x2','y2'].map(a=>e.getAttribute(a)).filter(Boolean).join(',')).slice(0,40)"))
+
+
 def moment5():
     # alice opens her box to bob, then lets him drive
     P.click("alice", "Show the words")
@@ -152,13 +161,35 @@ def moment7():
     print("send to the session:", out[-300:])
     time.sleep(8)
     shots("m7-mail", more=False)
-    print("session", sid)
+    t = P.text("bob")
+    P.check("bob's own stopped prompt is not said to have missed Claude", "did not reach" not in t, [l for l in t.splitlines() if "reach" in l])
+    try:
+        P.click("alice", "Give it to Claude", ms=8000)
+        code = P.code_shown("alice", ms=6000)
+        if code:
+            P.answer_window("alice", code, False)
+        time.sleep(6)
+        shots("m7-given", more=False)
+    except Exception as e:
+        P.check("Give it to Claude went through", False, e)
+
+
+def moment8():
+    L.send(P, "alice", "Clean the caches and commit the fix to retry.py.\nRUN: rm -rf .pytest_cache __pycache__ && git add retry.py && git commit -m 'Raise the last error instead of calling again'")
+    P.see("alice", "Allow once", ms=30000)
+    time.sleep(2)
+    shots("m8-waits")
+    for who in ("alice", "bob"):
+        d = ev(who, "document.querySelectorAll('#braid path[stroke-dasharray]').length")
+        P.check(f"{who}: no dots at the driver's name while Claude waits", d == 0, d)
 
 
 step("setup", setup)
 step("moment2", moment2)
+step("moment3", moment3)
 step("moment5", moment5)
 step("moment7", moment7)
+step("moment8", moment8)
 P.finish()
 for r in P.results:
     if isinstance(r, tuple) and not r[1]:

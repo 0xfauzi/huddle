@@ -52,7 +52,7 @@ const sinceDay=ms=>{const d=Math.round((K.midnight(Date.now())-K.midnight(ms))/D
 /* a session's or person's name never breaks at its hyphen */
 /* (a non-breaking hyphen: a span that may not break would also change where the headline balances its lines) */
 // Hyphens of a name do not break it, unless the word is too long for a narrow line: then it breaks at a hyphen, never inside a word.
-const nob=t=>String(t).replace(/\S+/g,w=>w.length>16?w:w.replace(/(\S)-(?=\S)/g,'$1\u2011'));
+const nob=t=>String(t).replace(/\S+/g,w=>w.length>28?w:w.replace(/(\S)-(?=\S)/g,'$1\u2011'));
 const capital=s=>s.replace(/^./,c=>c.toUpperCase());
 const NUM=['no','one','two','three','four','five','six','seven','eight','nine','ten','eleven','twelve'];
 const num=n=>n<13?NUM[n]:String(n);
