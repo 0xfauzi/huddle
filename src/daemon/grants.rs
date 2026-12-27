@@ -716,6 +716,9 @@ impl Daemon {
         if new && team.member(&me).is_some_and(|m| m.person == g.body.grantor) {
             self.send_grant(&team, &g.body, &Wire::Grant { grant: Box::new(g.clone()) }, Some(peer));
         }
+        if new {
+            self.rights_moved();
+        }
         // A grant to this person: if a watch here asks for content, the grantor's machines hear it wants this one too.
         if new && g.body.grantee == self.person {
             self.content_wanted_update();
@@ -749,7 +752,14 @@ impl Daemon {
             self.content_stop(&r.body.grant);
             self.joined_grant_ended(&r.body.grant);
             self.foryou_poke();
+            self.rights_moved();
         }
+    }
+
+    /// A right came or went: pages open here read the rights again now, not at their next look.
+    fn rights_moved(&self) {
+        self.rights_moved.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        self.live_changed.notify_waiters();
     }
 
     /// What `peer` should hold of this machine's grants, when it first says on a link that it takes them: the live

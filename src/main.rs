@@ -281,6 +281,13 @@ enum Cmd {
         #[arg(long)]
         json: bool,
     },
+    /// Answer what a teammate wrote to you, in a word or a few: `huddle answer yes`, `huddle answer bob later`. It
+    /// answers the newest message that waits for you (from that person, when named); the status line shows which
+    Answer {
+        /// The person whose message you answer (optional), then your answer: yes, later, no, or your own words
+        #[arg(required = true, num_args = 1..)]
+        words: Vec<String>,
+    },
     /// Send a message to an agent session (`person/session`), all of a person's (`person/*`), `repo:<name>` or `*`.
     /// It comes from the agent session whose shell runs it, `--from <session>`, or from a plain terminal,
     /// `<you>/terminal` (read replies with `listen --as terminal`)
@@ -535,6 +542,9 @@ enum Cmd {
         /// place if it runs from a download folder: no agent, no service
         #[arg(long, conflicts_with_all = ["remove", "no_service"])]
         app: bool,
+        /// Leave Huddle's Claude Code add-on out (the line above the prompt); `huddle setup` again puts it back
+        #[arg(long, conflicts_with = "remove")]
+        without_claude_addon: bool,
     },
     /// Follow what agent sessions you may see are doing (metadata only)
     Watch {
@@ -993,6 +1003,10 @@ async fn cli(cmd: Cmd) -> Result<()> {
                 print!("{}", shown(&render::directory(&d, false, render::Paint::terminal())));
             }
         }
+        Cmd::Answer { words } => {
+            let said: String = link.call(Request::AnswerWaiting { words }).await?;
+            println!("{}", shown(&said));
+        }
         Cmd::Send { to, message, reply_to, fyi, notify, from, files, purpose } => {
             // An agent in a folder that is off sends nothing, as no session (nor its files).
             if agent_shell()
@@ -1105,8 +1119,13 @@ async fn cli(cmd: Cmd) -> Result<()> {
             );
         }
         Cmd::Invite { me: false, code: false, .. } => Box::pin(cli(Cmd::Link { new: false, json: false })).await?,
-        Cmd::Setup { dry_run: false, remove: false, no_service: false, app: false } if wizard::interactive() => {
-            wizard::guided(wizard::setup_agents()).await?
+        Cmd::Setup { dry_run: false, remove: false, no_service: false, app: false, without_claude_addon }
+            if wizard::interactive() =>
+        {
+            if without_claude_addon {
+                setup::claude_addon::leave_out(true)?;
+            }
+            wizard::guided(wizard::setup_agents(!without_claude_addon)).await?
         }
         Cmd::Init { team, person, no_setup, relay, no_relay, anyway, json } => {
             let Some(team) = team else {
@@ -1672,7 +1691,12 @@ async fn cli(cmd: Cmd) -> Result<()> {
             println!("Dropped {n}.");
         }
         Cmd::Setup { dry_run, app: true, .. } => setup::app_only(dry_run)?,
-        Cmd::Setup { dry_run, remove, no_service, .. } => setup::run(dry_run, remove, no_service).await?,
+        Cmd::Setup { dry_run, remove, no_service, without_claude_addon, .. } => {
+            if !dry_run && !remove {
+                setup::claude_addon::leave_out(without_claude_addon)?;
+            }
+            setup::run(dry_run, remove, no_service).await?
+        }
         Cmd::Host { session, json } => host_view(&link, &session, json).await?,
         Cmd::JoinSession { target, web: true, .. } => {
             let (host, session) = target

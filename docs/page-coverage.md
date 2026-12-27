@@ -294,7 +294,7 @@ A row whose check fails in the tour fails the part.
 | `config: auto_update` | No screen: installing (new versions) | - |
 | `config: port` | Network, storage: Teammates reach this computer on any free port; Port, any free port or one typed | `more > Port: any free port. Change = port 41641` |
 | `config: debug_log` | Network, storage: A debug log is not written | `more = A debug log is not written.` |
-| `config: inbound.default` | This computer: Messages from teammates' agents to yours are delivered | `computer = Messages from teammates` |
+| `config: inbound.default` | This computer: Messages from teammates' agents to yours are held for you | `computer = Messages from teammates` |
 | `config: inbound.people.NAME` | Team: a teammate, Messages from bob's agents | `person = Messages from bob` |
 | `config: folders.PATH` | This computer: Keep a folder off | `computer = Keep a folder off` |
 | `config: activity.capture` | Network, storage: What your sessions do is shown to people who may see the session | `more = What your sessions do` |

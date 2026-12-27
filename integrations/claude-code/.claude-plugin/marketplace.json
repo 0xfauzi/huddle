@@ -1,0 +1,7 @@
+{
+  "name": "huddle",
+  "owner": { "name": "Huddle" },
+  "plugins": [
+    { "name": "huddle", "source": "./plugins/huddle", "description": "Huddle beside the conversation: who is here, what waits for you, and keys to answer" }
+  ]
+}

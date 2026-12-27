@@ -715,6 +715,51 @@ impl Daemon {
         rows.into_iter().filter_map(|v| Some((v["id"].as_str()?.to_string(), v))).collect()
     }
 
+    /// `huddle answer [person] words`: answers the newest message that waits for this person, from `person` when the
+    /// first word names a teammate, as the page's Answer does (the writer hears it was answered). What happened, in
+    /// words.
+    pub(in crate::daemon) async fn answer_waiting(self: &Arc<Self>, words: Vec<String>) -> Result<String> {
+        let people: Vec<String> = self.team_state().map(|t| t.people()).unwrap_or_default();
+        let named = words.len() > 1 && people.iter().any(|p| p == &words[0] && p != &self.person);
+        let (who, text) = if named { (Some(words[0].clone()), &words[1..]) } else { (None, &words[..]) };
+        let text = text.join(" ");
+        if text.trim().is_empty() {
+            bail!("Say your answer: huddle answer yes, later, no, or your own words.");
+        }
+        let rows = {
+            let g = self.inner.lock().unwrap();
+            self.waiting_rows(&g.store)
+        };
+        let person_of = |from: &str| crate::render::without_machine(from).split('/').next().unwrap_or("").to_string();
+        let Some(m) = rows.iter().rev().find(|m| who.as_ref().is_none_or(|w| &person_of(&m.from) == w)) else {
+            return Ok(match who {
+                Some(w) => format!("Nothing from {w} waits for you."),
+                None => "Nothing waits for you.".into(),
+            });
+        };
+        let to = person_of(&m.from);
+        let first = util::one_line(&util::plain(&crate::doing::unframed(&m.body)), 60);
+        let body = SendBody {
+            to: Vec::new(),
+            body: text.clone(),
+            notify: false,
+            fyi: false,
+            reply_to: Some(m.id.clone()),
+            files: Vec::new(),
+            place: None,
+        };
+        let sent = self.write_send(body).await?;
+        let r = &sent["recipients"][0];
+        let state = r["state"].as_str().unwrap_or("refused");
+        let note = r["note"].as_str().unwrap_or_default();
+        let said = util::one_line(&util::plain(&text), 80);
+        Ok(match state {
+            "refused" => format!("Not sent to {to}: {note}"),
+            _ if note.is_empty() => format!("Answered {to} ({first}): {said}"),
+            _ => format!("Answered {to} ({first}): {said}. {}", cap(note)),
+        })
+    }
+
     /// What has happened to messages this person sent (from the page, or `huddle send` at their terminal).
     async fn write_sent(self: &Arc<Self>, ids: &[String]) -> Result<Value> {
         let from = self.terminal().await;
@@ -1051,6 +1096,11 @@ impl Choice {
 }
 
 /// The mailbox or session an address names (`terminal` for a person's own).
+fn cap(s: &str) -> String {
+    let mut c = s.chars();
+    c.next().map(|f| f.to_uppercase().chain(c).collect()).unwrap_or_default()
+}
+
 fn render_box(a: &str) -> String {
     crate::render::without_machine(a).split_once('/').map_or("", |(_, b)| b).to_string()
 }

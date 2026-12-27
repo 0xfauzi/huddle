@@ -1083,7 +1083,11 @@ impl Daemon {
             msg.approval = None;
             msg.body.push_str("\n\n(It came with an approval that didn't verify.)");
         }
-        let policy = self.cfg().policy_for(&sender);
+        // What this person's own other computers send is theirs: it waits for no one, unless they said so of themselves.
+        let own = sender == self.person
+            && !self.cfg().inbound.people.contains_key(&sender)
+            && self.cfg().unreadable.is_none();
+        let policy = if own { Policy::Accept } else { self.cfg().policy_for(&sender) };
         // Written to the person themselves (their own mailbox, which no agent reads). What a teammate writes there
         // themselves always reaches them: holding and refusing are about what reaches the person's agents. What a
         // teammate's agent writes there is refused where that teammate's agents are refused, and never held: it waits
@@ -1220,8 +1224,9 @@ impl Daemon {
             } else {
                 render::shown_from(&msg.from, &machine)
             };
-            // A held message's files are saved only once the person approves it. One to the person is never held.
-            let held = policy == Policy::Hold && !to_person;
+            // A held message's files are saved only once the person approves it. One to the person is never held, nor a
+            // person's own answer to what this agent asked them: the agent's turn asked for it.
+            let held = policy == Policy::Hold && !to_person && !answers_ours;
             // Held for a session whose name is kept, it is that session's: it goes when the session does.
             let kept = held && g.store.session_by_name(name).context(Unavailable)?.is_some_and(|r| r.kept());
             // Counted once, when it is new here; a held one once approved.
