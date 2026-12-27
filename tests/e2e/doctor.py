@@ -7,6 +7,9 @@ peer dialed now, the report file), and that it says the right thing when the dae
 when Huddle's hooks are missing from Claude Code's settings, and when a relay can't be reached (refused, and refused by
 a proxy). Claude Code is a stand-in script on PATH; no agent's real settings are read or written (each machine has its
 own temporary HOME and CLAUDE_CONFIG_DIR). Finds the other machine on the local network, so it needs no internet.
+
+On a network that requires a TLS-inspecting proxy, set HUDDLE_E2E_PROXY_RELAY to an HTTPS relay URL and
+HUDDLE_RELAY_CA_FILE to the proxy CA bundle (PEM) to exercise an actual authenticated relay connection.
 """
 import json, os, shutil, socket, subprocess, sys, tempfile, threading, time
 
@@ -137,8 +140,31 @@ with open(os.path.join(FAKE_BIN, "fake-confirm"), "w") as f:
     f.write(f"#!/bin/sh\ntouch {WINDOW_OPENED}\n")
 os.chmod(os.path.join(FAKE_BIN, "fake-confirm"), 0o755)
 
+def check_proxy_ca(relay):
+    ca = os.environ["HUDDLE_RELAY_CA_FILE"]
+    bad = os.path.join(D, "invalid.pem")
+    with open(bad, "w") as f:
+        f.write("-----BEGIN CERTIFICATE-----\nYWJj\n-----END CERTIFICATE-----\n")
+
+    def probe(**extra):
+        report = cli("alex", "doctor", "--relay", relay, **extra)
+        return next((l.strip() for l in report.splitlines() if "relay " + relay in l), "")
+
+    trusted = probe(HUDDLE_RELAY_CA_FILE=ca)
+    check("configured CA authenticates the relay through the proxy",
+          "answers as a relay" in trusted and "through the proxy" in trusted, trusted)
+    untrusted = probe()
+    check("without that CA the same certificate is rejected",
+          "PROBLEM" in untrusted and "certificate" in untrusted.lower(), untrusted)
+    invalid = probe(HUDDLE_RELAY_CA_FILE=bad)
+    check("an invalid CA is diagnosed separately from a timeout",
+          "PROBLEM" in invalid and "HUDDLE_RELAY_CA_FILE" in invalid and "within 10 s" not in invalid, invalid)
+
+
 proxy = refusing_proxy()
 try:
+    if os.environ.get("HUDDLE_E2E_PROXY_RELAY"):
+        check_proxy_ca(os.environ["HUDDLE_E2E_PROXY_RELAY"])
     out = cli("alex", "init", "acme", "--as", "alex", "--no-setup", "--json")
     link = json.loads(out)["link"]
     out = cli("bob", "join", link, "--as", "bob", "--no-setup")

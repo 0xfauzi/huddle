@@ -246,7 +246,7 @@ async fn ways_to(host: &str, port: u16) -> Ways {
     let (direct, proxy) = tokio::join!(net::tcp_reach(host, port, TCP_WAIT), async {
         match net::proxy_from_env(host) {
             Some((var, url)) => {
-                let r = net::connect_through(&url, host, port, TCP_WAIT).await;
+                let r = net::connect_through(&url, host, port, TCP_WAIT).await.map(drop);
                 Some((var, net::way_shown(Some(&url)), r, url))
             }
             None => None,
@@ -443,14 +443,18 @@ async fn relay_check(url: String) -> Check {
         None => Check::problem(&what, &format!("not reached ({})", ways.said()), &unreached_todo(&host, &ways)),
         Some(way) => {
             let how = net::way_shown(way.as_ref());
-            if net::relay_answers(&parsed, way).await {
-                Check::ok(&what, &format!("answers as a relay, {how} ({})", ways.said()))
-            } else {
-                Check::problem(
+            match net::relay_answers(&parsed, way).await {
+                Ok(true) => Check::ok(&what, &format!("answers as a relay, {how} ({})", ways.said())),
+                Ok(false) => Check::problem(
                     &what,
                     &format!("reached {how}, but it did not answer as a relay within 10 s ({})", ways.said()),
                     "check the address: is an iroh relay running there?",
-                )
+                ),
+                Err(e) => Check::problem(
+                    &what,
+                    &format!("reached {how}, but {e}"),
+                    "check the relay address and certificate; for a trusted proxy CA, check HUDDLE_RELAY_CA_FILE",
+                ),
             }
         }
     }
