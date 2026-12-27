@@ -1067,7 +1067,9 @@ impl Daemon {
             Frame::Mark { session, who: writer, on } => self.take_mark(peer, &who, &session, &writer, on),
             Frame::Ask(a) => self.take_ask(peer, &who, a),
             Frame::AskBack { id, stage, words } => self.take_ask_back(&who, &id, &stage, &words),
-            Frame::Fine { session, request, fine, words } => self.take_fine(peer, &who, &session, &request, fine, &words),
+            Frame::Fine { session, request, fine, words } => {
+                self.take_fine(peer, &who, &session, &request, fine, &words)
+            }
             Frame::Decided { session, words } => self.take_decided(peer, &who, &session, &words),
             f @ (Frame::Point(_)
             | Frame::Unpoint { .. }

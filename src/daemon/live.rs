@@ -686,7 +686,14 @@ impl Daemon {
     /// Words from a guest's computer `peer` for everyone's stream of the live session `session` hosted here, as a quiet
     /// line of `kind` (`fine.rs`, `guestdecide.rs`): only from a computer that is in the session now, and for `fine`
     /// only while the request `request` waits for the host. False when it was not taken.
-    pub(super) fn live_from_guest(&self, peer: &EndpointId, session: &str, request: Option<&str>, kind: &str, line: String) -> bool {
+    pub(super) fn live_from_guest(
+        &self,
+        peer: &EndpointId,
+        session: &str,
+        request: Option<&str>,
+        kind: &str,
+        line: String,
+    ) -> bool {
         let Some(run) = self.live_run(session) else { return false };
         let mut st = run.st.lock().unwrap();
         if st.ended.is_some()

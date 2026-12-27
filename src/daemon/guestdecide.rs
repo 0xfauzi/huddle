@@ -34,13 +34,16 @@ impl Daemon {
             let takes =
                 self.net().is_some_and(|n| n.together_link(&origin) && n.peer_has(&origin, together::DECIDE_FEATURE));
             if !takes {
-                bail!("{host}'s Huddle is too old to take a decision from you: nothing was written. Ask {host} to write it down.");
+                bail!(
+                    "{host}'s Huddle is too old to take a decision from you: nothing was written. Ask {host} to write it down."
+                );
             }
             let f = Frame::Decided { session: session.to_string(), words: words.to_string() };
             if !self.send_frame(&origin, &f) {
                 bail!("{host}'s computer is not reached now: nothing was written.");
             }
-            Ok("Written down, as yours. Everyone in the session sees it, and it stays in the record on each computer.".into())
+            Ok("Written down, as yours. Everyone in the session sees it, and it stays in the record on each computer."
+                .into())
         })())
     }
 

@@ -136,7 +136,10 @@ impl Daemon {
             }
         }
         if self.live_from_guest(&peer, session, Some(request), "fine", fine_line(who, fine, words)) {
-            log(&format!("{who} said {} about a request that waits in a live session hosted here", if fine { "fine" } else { "deny it" }));
+            log(&format!(
+                "{who} said {} about a request that waits in a live session hosted here",
+                if fine { "fine" } else { "deny it" }
+            ));
         }
     }
 
@@ -163,7 +166,8 @@ impl Daemon {
                    { "key": "2", "answer": "deny", "label": format!("tell {host} to deny") }])
         };
         let said_line = said.as_ref().map(|(fine, words, _, _)| {
-            let head = if *fine { format!("You told {host} it is fine") } else { format!("You told {host} to deny it") };
+            let head =
+                if *fine { format!("You told {host} it is fine") } else { format!("You told {host} to deny it") };
             if words.is_empty() { format!("{head}. {host} still answers it.") } else { format!("{head}: {words}") }
         });
         waits.insert(
@@ -189,12 +193,20 @@ impl Daemon {
         let id = first["id"].as_str()?;
         let a = args.trim();
         let r = match a.to_lowercase().as_str() {
-            "" => return Some(json!({ "ok": true, "words": format!("{}  (/answer fine, or /answer deny, with your words after it)", first["line"].as_str().unwrap_or_default()) })),
+            "" => {
+                return Some(
+                    json!({ "ok": true, "words": format!("{}  (/answer fine, or /answer deny, with your words after it)", first["line"].as_str().unwrap_or_default()) }),
+                );
+            }
             "fine" | "1" | "yes" => self.fine_act(id, true, ""),
             "deny" | "2" | "no" => self.fine_act(id, false, ""),
             l if l.starts_with("fine ") => self.fine_act(id, true, &a[5..]),
             l if l.starts_with("deny ") => self.fine_act(id, false, &a[5..]),
-            _ => return Some(json!({ "ok": false, "words": "/answer fine, or /answer deny, with your words after it." })),
+            _ => {
+                return Some(
+                    json!({ "ok": false, "words": "/answer fine, or /answer deny, with your words after it." }),
+                );
+            }
         };
         Some(r.unwrap_or_else(|e| json!({ "ok": false, "words": format!("{e:#}") })))
     }
