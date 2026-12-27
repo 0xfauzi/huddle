@@ -27,10 +27,30 @@ import places_giant as G  # noqa: E402
 PEOPLE = {"alice": "mbp", "bob": "xps", "carol": "air", "dana": "nuc", "eli": "think"}
 
 
+HOOKS = [0]
+
+
 class Fast(Session):
     """A session whose long turns send their edits from eight hooks at once (the order inside a turn does not matter)."""
 
+    def start(self):
+        """The start hook, then the name as Huddle's MCP server registers it (the daemon's socket): the same request,
+        without a server process per session."""
+        self.W.hook(self.who, self.agent, "session-start", self._p("SessionStart", source="startup"))
+        got = G.register(self.W, self.who, self.sid, self.name, self.cwd)
+        if not got or '"error"' in got:
+            raise Step(f"{self.who}/{self.name}: register: {got[:200]}")
+        return self
+
     def edit(self, *files):
+        HOOKS[0] += len(files)
+        t = time.time()
+        try:
+            return self._edit(files)
+        finally:
+            COST["edit"] += time.time() - t
+
+    def _edit(self, files):
         if len(files) < 40:
             return super().edit(*files)
         parts = [files[i::8] for i in range(8)]
@@ -50,9 +70,15 @@ def checkouts(W, n=None):
         G.tree(root)
 
 
+COST = {"start": 0.0, "edit": 0.0}
+
+
 def S(W, who, name, n=[0]):
     n[0] += 1
-    return Fast(W, who, "claude-code", f"pl-{who}-{n[0]}", "web", name).start()
+    t = time.time()
+    s = Fast(W, who, "claude-code", f"pl-{who}-{n[0]}", "web", name).start()
+    COST["start"] += time.time() - t
+    return s
 
 
 def world(W, size=None):
@@ -76,7 +102,8 @@ def world(W, size=None):
     S(W, "alice", "seer-content").prompt("What does this part of the code do?").stop().prompt(
         "Do the same change in every file under web/src/views/seer").edit(*p("web/src/views/seer", 140), *p("web/src/components/", 260)).stop().end()
     W.at(16, 10, day=-1)
-    S(W, "eli", "ledger-audit").prompt("Audit the ledger rules").edit(*p("services/ledger/rules", 5), *p("services/audit", 6)).stop().end()
+    S(W, "eli", "ledger-audit").prompt("Audit the ledger rules").edit(
+        *[x for x in p("services/ledger/rules", 6) if x != limits][:5], *p("services/audit", 6)).stop().end()
     # today
     small = [("bob", "inbox-styles", "web/src/views/inbox"), ("carol", "telemetry-names", "pkg/telemetry"),
              ("dana", "runbooks", "docs/runbooks"), ("eli", "forms-a11y", "web/src/components/forms"),
@@ -105,7 +132,7 @@ def world(W, size=None):
     c = S(W, "carol", "inbox-filters").prompt("Saved filters in the inbox").edit(*p("web/src/views/inbox/components", 6)).stop()
     d = S(W, "dana", "dash-grid").prompt("Grid snapping").edit(*p("web/src/views/dashboards/components", 4)).stop()
     W.real_time()
-    mark("the history told")
+    mark(f"the history told ({HOOKS[0]} edits; starts {COST['start']:.1f} s, edits {COST['edit']:.1f} s)")
     a.prompt("Add tests").edit(*p("services/ledger/tests/rules", 4)).stop()
     return {"limits": limits, "live": [a, b, c, d]}
 
@@ -144,10 +171,10 @@ def check(W, info):
     mark("the answers checked")
     specs = [{"name": "places-day-1440", "w": 1440, "h": 900, "dark": 0, "js": "", "eval": page_day.LOOK},
              {"name": "places-find-1440", "w": 1440, "h": 900, "dark": 0,
-              "js": "document.dispatchEvent(new KeyboardEvent('keydown',{key:'/'}));setTimeout(()=>{const i=document.activeElement;if(i&&i.tagName==='INPUT'){i.value='rules';i.dispatchEvent(new Event('input',{bubbles:true}))}},300)",
+              "js": "document.querySelector('#find9')?.click();setTimeout(()=>{const i=document.querySelector('#find9f');if(i){i.value='rules';i.dispatchEvent(new Event('input',{bubbles:true}))}},300)",
               "eval": "(()=>({wide:document.documentElement.scrollWidth<=innerWidth,text:document.body.innerText.slice(0,400)}))()"},
              {"name": "places-folder-720", "w": 720, "h": 900, "dark": 1,
-              "js": "location.hash='#folder=acme/web:services/ledger/rules'",
+              "js": "HUD.parts.openFolder('acme/web','services/ledger/rules')",
               "eval": "(()=>({wide:document.documentElement.scrollWidth<=innerWidth,text:document.body.innerText.slice(0,400)}))()"}]
     got = page_day.browser(W, "alice", specs)
     for name, g in got.items():
@@ -155,6 +182,8 @@ def check(W, info):
             raise Step(f"{name}: the page is wider than the window")
         if g.get("hits"):
             raise Step(f"{name}: these overlap: {g['hits']}")
+    if "rules" not in got["places-find-1440"]["text"]:
+        raise Step("Find shows nothing for 'rules': " + got["places-find-1440"]["text"])
     if "Open here now" not in got["places-folder-720"]["text"]:
         raise Step("the folder page at 720 does not say who is open here now: " + got["places-folder-720"]["text"])
     print("browser:", ", ".join(got), flush=True)

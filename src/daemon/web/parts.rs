@@ -54,6 +54,9 @@ fn date_or_none(v: Option<i64>) -> Value {
     v.map_or(Value::Null, |t| json!(t))
 }
 
+/// A teammate's computer: endpoint, person, machine, online now, last heard of.
+type Computer = (String, String, String, bool, Option<i64>);
+
 impl Daemon {
     /// The index of what this person may see, built again when the log changed (or once a minute, for the cut of days).
     fn places_index(&self) -> Result<Arc<Index>> {
@@ -131,7 +134,7 @@ impl Daemon {
     }
 
     /// Each teammate computer: (endpoint, person, machine, online, last heard of), cheaply (`machines` also checks keys).
-    fn places_computers(&self) -> Vec<(String, String, String, bool, Option<i64>)> {
+    fn places_computers(&self) -> Vec<Computer> {
         let me = self.key.public();
         let (Some(team), net) = (self.team_state(), self.net()) else { return Vec::new() };
         let remotes = net.as_ref().map(|n| n.remotes()).unwrap_or_default();
@@ -150,22 +153,29 @@ impl Daemon {
     }
 
     fn places_running(&self, view: &HashMap<String, bool>) -> Running {
+        self.places_running_of(view, &self.places_computers())
+    }
+
+    fn places_running_of(&self, view: &HashMap<String, bool>, cs: &[Computer]) -> Running {
         Running {
             me: self.key.public().to_string(),
             now: util::now_ms(),
-            online: self.places_computers().into_iter().map(|c| (c.0, c.3)).collect(),
+            online: cs.iter().map(|c| (c.0.clone(), c.3)).collect(),
             view: view.clone(),
         }
     }
 
     /// What this computer holds: from when, and whose computers are away now (with since when it last heard of them).
     fn places_held(&self, ix: &Index) -> Value {
+        self.places_held_of(ix, &self.places_computers())
+    }
+
+    fn places_held_of(&self, ix: &Index, cs: &[Computer]) -> Value {
         let now = util::now_ms();
         let keep = now - i64::from(self.cfg().activity.keep_days) * DAY_MS;
         let from = ix.from.unwrap_or(now).max(keep);
-        let away: Vec<Value> = self
-            .places_computers()
-            .into_iter()
+        let away: Vec<Value> = cs
+            .iter()
             .filter(|c| !c.3)
             .filter_map(|c| c.4.filter(|t| *t >= keep).map(|t| json!({ "person": c.1, "machine": c.2, "since": t })))
             .collect();
@@ -191,7 +201,8 @@ impl Daemon {
             .iter()
             .filter_map(|s| Some((s.get("id")?.as_str()?.to_string(), s.get("end").is_none_or(Value::is_null))))
             .collect();
-        let live = self.places_running(&shown);
+        let cs = self.places_computers();
+        let live = self.places_running_of(&shown, &cs);
         let ta = util::now_ms();
         let mine = ix.memory(&me, now);
         // own files in sweeps (turns over WIDE files) of the days held: said apart, never near
@@ -316,7 +327,8 @@ impl Daemon {
         }
         let any = busy_p.values().any(|v| v.as_bool() == Some(true));
         view["busy"] = json!({ "on": any, "first": false, "projects": busy_p });
-        view["held"] = self.places_held(&ix);
+        let tc = util::now_ms();
+        view["held"] = self.places_held_of(&ix, &cs);
         view["memory"] = json!(mine.len());
         let own: Vec<&Sess> = ix.sessions.iter().filter(|s| s.person == me).collect();
         view["me_since"] = json!(own.iter().map(|s| s.start).min().unwrap_or(now));
@@ -325,17 +337,20 @@ impl Daemon {
         common.sort();
         common.truncate(MAX_COMMON);
         view["common9"] = json!(common);
+        let td = util::now_ms();
         let mut dirs = ix.dirs();
         dirs.truncate(MAX_DIRS);
         view["dirs9"] = json!(dirs);
         let t2 = util::now_ms();
         if t2 - t0 > 300 {
             super::super::log(&format!(
-                "[places] view: index {} ms, who runs {} ms, sessions {} ms, the rest {} ms",
+                "[places] view: index {} ms, who runs {} ms, sessions {} ms, busy {} ms, held {} ms, dirs {} ms",
                 t1 - t0,
                 ta - t1,
                 tb - ta,
-                t2 - tb
+                tc - tb,
+                td - tc,
+                t2 - td
             ));
         }
         Ok(())
