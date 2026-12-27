@@ -135,8 +135,6 @@ A row whose check fails in the tour fails the part.
 | `huddle look --session` | No screen yet: see `huddle knock` | - |
 | `huddle look --stop` | No screen yet: see `huddle knock` | - |
 | `huddle look --json` | No screen: agents and scripts | - |
-| `huddle answer` | No screen yet: see `huddle knock` | - |
-| `huddle answer --json` | No screen: agents and scripts | - |
 | `huddle strip` | No screen yet: see `huddle knock` | - |
 | `huddle strip --follow` | No screen: agents and scripts (the add-on and the status line follow the strip on their own socket) | - |
 | `huddle strip --json` | No screen: agents and scripts | - |
@@ -147,6 +145,7 @@ A row whose check fails in the tour fails the part.
 | `huddle approvals` | What waits for you, above the project day: bob asks for your approval, with the command | `day = bob asks for your approval` |
 | `huddle approvals --json` | No screen: agents and scripts | - |
 | `huddle approvals answer` | What waits for you: Open the window | story:live |
+| (approve, one session) | A live session's right column: Let alice answer deletes, commits and pushes (Huddle's window); Take it back | `tests/e2e/approve.py` |
 | `huddle approvals refuse` | What waits for you: Refuse, then the note and Refuse | `day > Refuse = Why, for bob’s agent` |
 | `huddle approvals refuse --note` | What waits for you: Refuse, the note on one line | `day > Refuse = Why, for bob’s agent` |
 | `huddle approvals log` | This computer: The record of approvals | `record = Every request a project’s rule made wait for an approver` |
@@ -353,6 +352,7 @@ A row whose check fails in the tour fails the part.
 | Team: remove a person or machine (are you sure, then Huddle's window); leave (are you sure); back to Start; the computer taken out told so on its own page, whichever screen it shows | Team: a teammate; This computer: Leave acme; Start: This computer is no longer in acme | `person = Take bob out of acme`; story:team; e2e:page_back_live removed |
 | Keys: the 12 words, both people's machines, window code, compared, changed since, forget | Team: Compare words; a teammate | story:team |
 | Projects: list; empty | The day: one project at a time; New project | `day = New project` |
+| Project day: the clock's part of the day (last 15 minutes, last hour, today, zoom, move, back to now, kept across a session) and the room for each row's words | The day: the words in the clock's row; the hours (keys), the drawing (wheel, drag) | e2e:timeline |
 | Projects: create, with repositories seen here, typed, or every session | New project | `newproj = Make a project.` |
 | One project: members, admins, repositories, machines not in yet; changes; archive | The project's panel, beside its day: People, Repositories, Before an agent acts, End this project | `proj = Yours. carol may change it too.` |
 | Rights: given and got, give with length and scope, take back, drop, ended today | Team: a teammate, bob may, Give bob more; More, Who may do what | `who = watch all of api` |
@@ -380,3 +380,7 @@ A row whose check fails in the tour fails the part.
 | Huddle on this computer has stopped, with a way back that is not a terminal | Every place: a bar over the page says when it stopped and how it comes back on this computer: by itself where it runs in the background, from Huddle in the applications (or the Start menu) where the app entry is there; only where neither is, by typing huddle in a terminal. The page looks for it every few seconds (Try now) and comes back with it | story:team; e2e:page_back stop |
 | The window cannot be shown here: say why and what to do | Every place: a line at the top, and each action that needs the window marked | story:team |
 | About: version, the fonts' licence | Network, storage: Huddle 0.1.0, Read the licence | `more = Read the licence` |
+| Leaving a live session by closing the page: the others see "left" in about two seconds, not half a minute | No screen of its own: the page says goodbye as it closes (`POST /api/bye`) | e2e:record |
+| Since you left: back in a session one left, what happened meanwhile (turns by whom, decisions, who came and went) | Session: the right column, Since you left (N minutes), Read the record | e2e:record |
+| A decision written down in a live session, seen by everyone in it | Session: Write down a decision (the host); each decision under what waits, who and when | e2e:record |
+| The record of a session together: who, when, turns by whom, suggestions, decisions, what was allowed for someone, files; copied or saved as text | Session (live or kept, from the project's day): Read the record, Copy, Save as text | e2e:record |

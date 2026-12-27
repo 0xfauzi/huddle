@@ -2264,7 +2264,7 @@ mod tests {
         let inbound = if hold {
             crate::config::Inbound { default: crate::config::Policy::Hold, ..Default::default() }
         } else {
-            Default::default()
+            crate::config::Config::delivering().inbound
         };
         let cfg = crate::config::Config { person: Some("alex".into()), inbound, ..Default::default() };
         let d = Daemon::with(cfg, store, iroh::SecretKey::generate()).unwrap();
@@ -2872,6 +2872,8 @@ mod tests {
                     hosted: false,
                     turns_only: false,
                     waits: None,
+                    takes: None,
+                    reach: None,
                 }],
                 known: vec![kept.into()],
                 kept: vec![kept.into()],

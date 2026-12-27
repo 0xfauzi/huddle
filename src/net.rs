@@ -124,6 +124,9 @@ pub enum Wire {
         /// beside the owner's session. Not signed: what the gate machine says, which the request does not bind.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         driver: Option<String>,
+        /// What led to the call (`approval::AskContext`): not signed, the gate machine's word.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        context: Option<Box<crate::approval::AskContext>>,
     },
     /// The approver's machine's receipt of a request: `queued`, `busy` or `refused`.
     ApprovalReceived {
@@ -1092,6 +1095,15 @@ fn tap(dir: &str, peer: &EndpointId, frame: &[u8]) {
         std::fs::OpenOptions::new().create(true).append(true).open(path).ok().map(Mutex::new)
     });
     if let Some(f) = file {
+        // What people type for one another is never in it: only that a frame of it went, and its size.
+        if frame.windows(11).any(|w| w == b"\"k\":\"text\"") {
+            let line = format!(
+                "{{\"dir\":\"{dir}\",\"peer\":\"{peer}\",\"frame\":{{\"k\":\"text\",\"bytes\":{}}}}}\n",
+                frame.len()
+            );
+            let _ = f.lock().unwrap().write_all(line.as_bytes());
+            return;
+        }
         let mut line = format!("{{\"dir\":\"{dir}\",\"peer\":\"{peer}\",\"frame\":").into_bytes();
         line.extend_from_slice(frame);
         line.extend_from_slice(b"}\n");
@@ -2186,8 +2198,8 @@ impl Net {
             Wire::GrantRevoke { revoke } => daemon.take_revoke(peer, *revoke),
             Wire::ContentWanted { grants } => daemon.content_wanted(peer, link, grants),
             Wire::Content { content } => daemon.take_content(peer, *content),
-            Wire::ApprovalAsk { request, grant, input, driver } => {
-                let reply = daemon.take_approval_ask(peer, *request, grant, input, driver);
+            Wire::ApprovalAsk { request, grant, input, driver, context } => {
+                let reply = daemon.take_approval_ask(peer, *request, grant, input, driver, context.map(|c| *c));
                 if announced(&self.approval_links.lock().unwrap(), &peer, link) {
                     let _ = tx.send(reply);
                 }
@@ -2517,6 +2529,8 @@ mod tests {
             hosted: false,
             turns_only: false,
             waits: None,
+            takes: None,
+            reach: None,
         };
         let p = tidy_presence(Presence { sessions: vec![s], ..Default::default() });
         let d = crate::proto::Directory {
@@ -2558,6 +2572,8 @@ mod tests {
             hosted: false,
             turns_only: false,
             waits: None,
+            takes: None,
+            reach: None,
         };
         let p = tidy_presence(Presence { sessions: vec![s], ..Default::default() });
         assert_eq!(p.sessions[0].doing.as_deref(), Some("Join the Huddle: (team link)"));
@@ -3087,6 +3103,7 @@ mod tests {
                 grant: answer.grant.clone(),
                 input,
                 driver: None,
+                context: None,
             },
             Wire::ApprovalReceived { request: request.id.clone(), state: "queued".into() },
             Wire::ApprovalAnswer { answer: Box::new(Signed::new(answer, &key, &domain, crate::approval::ANSWER_KIND)) },
@@ -3293,6 +3310,7 @@ mod tests {
             grant: "g".into(),
             input: "{}".into(),
             driver: None,
+            context: None,
         };
         assert_eq!(tag(&ask), "approval_ask");
         // The ALPN strings, as earlier builds speak them.

@@ -139,15 +139,15 @@ pub(super) struct Hosted {
 }
 
 /// This machine's join of a teammate's session. One at a time.
-struct GuestSide {
-    origin: EndpointId,
-    host: String,
-    session: String,
-    view: Option<JoinedView>,
+pub(super) struct GuestSide {
+    pub(super) origin: EndpointId,
+    pub(super) host: String,
+    pub(super) session: String,
+    pub(super) view: Option<JoinedView>,
     /// The join view's connection: the join lasts while it is open.
     conn: u64,
     /// The inputs sent, with their role and what became of them.
-    sent: HashMap<String, (Role, String)>,
+    pub(super) sent: HashMap<String, (Role, String)>,
     /// Inputs sent that no receipt answered yet, by id: what is sent again, once, after the join is made again.
     unanswered: HashMap<String, (Signed<GuestInput>, String)>,
     /// The join ended because the link to the host's machine closed (its computer asleep, the network gone), not by
@@ -166,7 +166,7 @@ const RESEND_MAX_MS: i64 = grant::SKEW_MS - 60_000;
 pub(super) struct State {
     /// By the session's activity id.
     pub(super) hosted: HashMap<String, Hosted>,
-    as_guest: Option<GuestSide>,
+    pub(super) as_guest: Option<GuestSide>,
     pub(super) rows: VecDeque<JoinRow>,
     next_row: u64,
     /// Input ids taken here, with when: a replay is refused.
@@ -838,6 +838,9 @@ impl Daemon {
         if let Some(view) = view {
             self.send_joined(peer, Some(g.link), Wire::JoinState { view: Box::new(view) });
         }
+        // What waited for them to answer (`approve`) goes back to the host at once.
+        let gone = if lost == "lost" { "stopped answering" } else { "left the session" };
+        self.handed_back(id, &g.person, &format!("{} {gone}", g.person));
         // Why a guest who did not drive is gone, on the host's live page: a computer that stopped answering did not
         // leave, and one taken out of the team did not either. (A driver's going is said by `driver_lost`.)
         if !drove {

@@ -35,6 +35,20 @@ const MAX_CHOICES: usize = 100;
 /// How long a teammate's computer that is away keeps a message in this one's outbox (`Store::outbox_for`).
 const OUTBOX_MS: i64 = 7 * 86_400_000;
 
+/// The Huddle pages (by their connection) whose person gave a held message to their agents in Huddle's window: from
+/// then on that page gives with one press. Why that is enough: the page's token lives only in that browser tab's memory
+/// (never in a cookie, storage, the address or a file), so a program on this computer that claims a page of its own
+/// gets a connection that is not here, and its own first give opens the window, whose code it cannot type for the
+/// person. Memory only: a restart, or the page closing, forgets it. Letting a teammate wake an agent for good stays a
+/// window each time (`Policy`, This computer). What a program running as the same user can still do (read the browser's
+/// memory, drive the screen) is as DESIGN.md, "Confirming in person", says.
+fn givers() -> &'static crate::locks::Mutex<HashSet<u64>> {
+    static G: std::sync::OnceLock<crate::locks::Mutex<HashSet<u64>>> = std::sync::OnceLock::new();
+    G.get_or_init(Default::default)
+}
+/// Pages remembered so, at most; past it, they start over (each gives in the window once more).
+const MAX_GIVERS: usize = 64;
+
 /// Whom the page writes to, as the person chose it.
 #[derive(Deserialize, Clone, Debug, PartialEq)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
@@ -484,21 +498,6 @@ impl Daemon {
                     }
                     Some(Target::Remote { machine, machine_name, online, .. }) => {
                         let rem = remotes.get(machine);
-                        let running = rec.agent == "person"
-                            || rem.is_some_and(|r| r.presence.sessions.iter().any(|s| s.name == rec.name));
-                        let turns_only =
-                            rem.is_some_and(|r| r.presence.sessions.iter().any(|s| s.name == rec.name && s.turns_only));
-                        let pull = rem.is_some_and(|r| {
-                            r.presence.sessions.iter().any(|s| s.name == rec.name && s.tier == Tier::Pull)
-                        });
-                        // Only a session its computer can wake gets it now (mail.rs, `deliver`): one reached by
-                        // hooks alone reads it at its next tool call or when its turn ends, as the result says then.
-                        let unwoken = rem.is_some_and(|r| {
-                            r.presence
-                                .sessions
-                                .iter()
-                                .any(|s| s.name == rec.name && matches!(s.tier, Tier::Turn | Tier::None))
-                        });
                         let takes_files = rem.is_some_and(|r| r.presence.has(crate::files::FEATURE));
                         match rem.and_then(|r| r.presence.inbound) {
                             _ if !online => ("offline", String::new(), Some(now + OUTBOX_MS)),
@@ -514,18 +513,34 @@ impl Daemon {
                             _ if !b.files.is_empty() && !takes_files => {
                                 ("refused", format!("{machine_name} runs an older Huddle that takes no files."), None)
                             }
-                            Some(Policy::Hold) => ("held", String::new(), None),
-                            _ if !running => ("waits", String::new(), None),
-                            _ if turns_only => ("turn", String::new(), None),
-                            _ if pull => ("inbox", String::new(), None),
-                            _ if b.fyi || (unwoken && rec.agent != "person") => ("pause", String::new(), None),
-                            _ => ("now", String::new(), None),
+                            // The same answer `huddle who` and list_team give (reach.rs).
+                            _ => match crate::daemon::reach::remote_will(
+                                rem,
+                                &rec.name,
+                                *online,
+                                rec.person == self.person,
+                            ) {
+                                "now" if b.fyi => ("pause", String::new(), None),
+                                w => (w, String::new(), None),
+                            },
                         }
                     }
                 },
             };
             let mut v = rec.json();
             v["will"] = json!(will);
+            if rec.agent != "person" {
+                let (short, words) = crate::daemon::reach::words_at(
+                    will,
+                    &rec.agent,
+                    &rec.person,
+                    &rec.machine,
+                    &rec.name,
+                    &self.person,
+                );
+                v["short"] = json!(short);
+                v["words"] = json!(words);
+            }
             v["why"] = if why.is_empty() { Value::Null } else { json!(why) };
             v["until"] = json!(until);
             out.push(v);
@@ -876,9 +891,34 @@ impl Daemon {
             body: format!("Pass on {what}:\n\n{list}Confirm only if you chose this on your Huddle page just now."),
             command: super::super::confirm::ON_THE_PAGE.into(),
         };
+        // Given once in the window from this page: from then on, until the page closes, one press gives (see GIVERS).
+        if givers().lock().unwrap().contains(&conn) {
+            let k = self.settle(&ids, true)?;
+            let said = match k {
+                0 => "They were no longer held.".to_string(),
+                1 => "Given to your agent.".to_string(),
+                k => format!("Given to your agents: {k} messages."),
+            };
+            return Ok(json!({ "said": said, "given": k, "ids": ids }));
+        }
+        let text = super::super::confirm::ConfirmText {
+            body: format!(
+                "{}\n\nConfirming also lets this Huddle page give what is held to your agents with one press, until \
+                 the page is closed or Huddle restarts. Nothing else can do that without this window.",
+                text.body
+            ),
+            ..text
+        };
         let started = self.begin_confirm(
             text,
             Box::new(move |d: &Arc<Daemon>| {
+                {
+                    let mut g = givers().lock().unwrap();
+                    if g.len() >= MAX_GIVERS {
+                        g.clear();
+                    }
+                    g.insert(conn);
+                }
                 let k = d.settle(&ids, true)?;
                 Ok(match k {
                     0 => "They were no longer held.".into(),

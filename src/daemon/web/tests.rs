@@ -250,6 +250,7 @@ fn only_the_page_files_are_served_under_a_key() {
         "rights.js",
         "sum.js",
         "stopped.js",
+        "record9.js",
         "host.woff2",
         "mono.woff2",
         "hyphen.woff2",

@@ -635,7 +635,7 @@ try:
           (r, follows["alice"].last().get("notes")))
 
     # ---- 5. carol's older Huddle ----
-    a = until(lambda: next((a for a in asked_to(follows["bob"].last(), "carol")), None), 10) or {}
+    a = until(lambda: next((a for a in asked_to(follows["bob"].last(), "carol") if a["stage"] != "asking"), None), 20) or {}
     check("the knock to carol, whose Huddle is older, goes as a message, and bob is told so",
           a.get("stage") == "as_message" and "too old for knocks" in a.get("line", ""), a)
     got = until(lambda: (lambda o: "who knows retry.py?" in o and o)(cli("carol", "listen", "--as", "terminal", "--wait", "5")), 40, 1)
@@ -713,8 +713,8 @@ try:
                             env=agent_env, capture_output=True, text=True).stdout
     check("…also when it takes the agent's variables out of its own (a grandchild of the agent's shell)",
           "not_a_person" in nested, (shell, nested))
-    out = cli("alice", "answer", "bob", "not-now", CLAUDECODE="1")
-    check("`huddle answer` from an agent's shell: refused", "not from a program an agent started" in out, out)
+    out = cli("alice", "knock", "bob", "come", "and", "see", CLAUDECODE="1")
+    check("`huddle knock` from an agent's shell: refused", "not from a program an agent started" in out, out)
 
     # ---- 9. asking to look at a session that is not shared yet ----
     start_session(str(uuid.uuid4()), "web-bob-2")

@@ -37,7 +37,7 @@ async function act(a,ok){if(R.busy)return null;R.busy=true;let r=null;try{r=awai
 /* Look joins in one press: Huddle on this computer says it looks, and the page opens the session: joined, when it runs
    live; else followed in full, as the right the knock carried allows */
 async function look(w){const r=await act({act:'answer',id:w.id,answer:'look'});if(!r||r.ok===false)return;const v=C.view(),s=v?.sessions?.find(x=>x.id===w.session);
- if(s&&!s.mine&&!s.end&&!C.live(w.session))await HUD.nav.join(w.host,s.label||w.label);HUD.nav.session(w.session)}
+ if(s&&!s.mine&&!s.end&&!(C.live(w.session)&&!HUD.guestLeft?.(w.session)))await HUD.nav.join(w.host,s.label||w.label);HUD.nav.session(w.session)}
 function knockBox(w,col){const keys={look:()=>look(w),later:()=>act({act:'answer',id:w.id,answer:'later'}),not_now:()=>act({act:'answer',id:w.id,answer:'not_now'}),on_my_way:()=>act({act:'answer',id:w.id,answer:'on_my_way'})};
  const title=w.kind==='share'?`${w.from} asks to look at ${w.label} with you`:`${w.from} asks you to look at ${w.label}`;
  const b=w.kind==='share'?[btn('Share it',()=>act({act:'answer',id:w.id,answer:'share'}),'k s'),lnk('Not now',keys.not_now)]
@@ -63,13 +63,14 @@ function askForm(S){const f=R.form,lab=S.s?.label||S.label||'this session',ps=te
 function askedLines(S){const out=[],now=Date.now();
  for(const o of(S0().asked||[]).filter(o=>o.session===S.sid&&o.kind==='knock')){
   const live=(o.can||[]).length>0&&!/^(looking|shared)$/.test(o.stage),others=teammates().filter(p=>p.name!==o.to&&p.online);
+  if(/^(looking|shared)$/.test(o.stage))continue;
   out.push(h('div',{cls:'un9 room9a','data-k':'asked:'+o.id},/^(looking|shared)$/.test(o.stage)?null:say(`Asked ${o.to} to look at ${o.label}.`,true),o.line?say(o.line,/^(looking|shared)$/.test(o.stage)):null,
    live?h('p',{cls:'say9'},lnk('Take it back',()=>act({act:'withdraw',id:o.id})),...(o.can.includes('instead')&&others.length&&/not_now|later|sending|arrived|shown/.test(o.stage)?[' \u00b7 ',...others.slice(0,2).flatMap((p,i)=>[i?' \u00b7 ':'',lnk(`Ask ${p.name} instead`,()=>act({act:'instead',id:o.id,to:p.name}))])]:[])):null));
   if(!live&&now-(o.since||0)>10*60000)out.pop()}
  return out}
 
 /* what the session's column carries of the room, after what the page put there itself (page.js, sessionDraw) */
-R.column=S=>{if(!R.strip||!S?.sid)return[];const out=[];
+R.column=S=>{if(!R.strip||!S?.sid)return[];R.cur=S.sid;const out=[];
  /* a knock for this person first, wherever they are: the one black box (the header's line leaves it out, told.js drawn()) */
  const w=R.waits()[0];if(w&&!document.querySelector('#todo .stop:not(.room9k)'))out.push(knockBox(w,true));
  const mine=S.s?S.s.mine:S.role!=='guest'&&S.host===me();
@@ -83,7 +84,7 @@ R.column=S=>{if(!R.strip||!S?.sid)return[];const out=[];
 /* ---- at a person's strand: follows, is writing, expected ---- */
 /* what the strip adds to the words at a strand's end: never more than one or two words, and never what someone writes */
 R.phrase=(sid,p,was)=>{const s=R.sess(sid);if(!s)return was;const parts=[];
- if(p!==me()&&(s.follows||[]).includes(p)&&!/^(drives?|hosts?)/.test(was||''))parts.push(p===me()?'follow':'follows');
+ if(p!==me()&&(s.follows||[]).includes(p)&&!/^(drives?|hosts?|left|lost)/.test(was||''))parts.push(p===me()?'follow':'follows');
  if(p!==me()&&(s.writing||[]).includes(p))parts.push('is writing');
  if(!parts.length)return was;const base=/^(since \d\d:\d\d, )?can suggest$|^in it, can suggest$|^$/.test(was||'')?'':was;return[base,...parts].filter(Boolean).join(', ')};
 /* who was asked in and is not here yet: their name at their own lane, "expected", and the open ring of draw.js at now */
@@ -94,8 +95,25 @@ const inWord=(S,p)=>(R.sess(S.sid)?.follows||[]).includes(p)?'follows, joining':
 R.ends=(S,ends)=>{if(!R.strip||!S?.sid)return;for(const e of ends.querySelectorAll('.end[data-p]')){const p=e.dataset.p,sp=e.querySelector(':scope>span');if(!sp)continue;const w=R.phrase(S.sid,p,sp.textContent);if(w!==sp.textContent)sp.textContent=w}
  for(const p of R.expected(S)){const e=h('div',{cls:'end gone room9x','data-x':p},h('b',{},p),h('span',{},inWord(S,p)));ends.append(e)}};
 /* page.js, braid: each row of who was asked in stands over the top strand, a lane's pitch apart, with draw.js's open ring at now */
-R.braid=({Q,lab,ends})=>{const xs=[...ends.querySelectorAll('.room9x')];if(!xs.length)return;const tops=[...ends.querySelectorAll('.end[data-p]')].map(e=>parseFloat(e.style.top)).filter(isFinite);const t0=tops.length?Math.min(...tops):Math.max(60,ends.getBoundingClientRect().height)*.5;
+R.braid=({Q,lab,ends})=>{writeLine();const xs=[...ends.querySelectorAll('.room9x')];if(!xs.length)return;const tops=[...ends.querySelectorAll('.end[data-p]')].map(e=>parseFloat(e.style.top)).filter(isFinite);const t0=tops.length?Math.min(...tops):Math.max(60,ends.getBoundingClientRect().height)*.5;
  xs.forEach((e,i)=>{const y=t0-41*(i+1);e.style.top=y+'px';e.style.paddingLeft='22px';Q.append(HUD.draw.ring(lab-4,y,e.dataset.x))})};
+
+/* a guest who leaves the live session (the header's Leave, page.js endIt) looks no more: the host reads it at once */
+document.addEventListener('click',e=>{if(!e.target.closest?.('#leave')||!R.cur)return;const s=R.sess(R.cur);if(s&&!s.mine&&s.state==='in')A.together({act:'stop_looking'}).catch(()=>{})},true);
+
+/* ---- the mark that this person writes: who sees it, never the words ---- */
+/* While this person types in the session's box, Huddle hears "on" (again each 700 ms, as long as they type) and "off"
+   when they stop, send or leave the box; it never hears the words, there is no field for them. Over the box, one line
+   says who sees the mark, as the strip says it. Only where someone else is in the session. */
+let wOn=null,wAt=0,wT=null;
+const wOff=()=>{clearTimeout(wT);R.wl=null;writeLine();if(wOn){const sid=wOn;wOn=null;A.together({act:'writing',session:sid,on:false}).catch(()=>{})}};
+document.addEventListener('input',e=>{const t=e.target;if(t?.id!=='msg'||!R.strip||!R.cur||!t.closest('#next'))return;const sid=R.cur,s=R.sess(sid);
+ if(!s||!((s.follows||[]).length||!s.mine)||S0().quiet)return;if(!t.value.trim())return wOff();
+ const now=Date.now();if(wOn!==sid||now-wAt>700){if(wOn&&wOn!==sid)wOff();wOn=sid;wAt=now;A.together({act:'writing',session:sid,on:true}).then(r=>{/* (the strip may not come again for this person's own mark: the answer says who sees it) */const by=r?.ok&&r.seen_by||[];R.wl=wOn===sid&&by.length?{session:sid,seen_by:by,line:`${C.list(by)} ${by.length>1?'see':'sees'} that you are writing, not the words.`}:null;writeLine()}).catch(()=>{})}
+ clearTimeout(wT);wT=setTimeout(wOff,1400)});
+document.addEventListener('focusout',e=>{if(e.target?.id==='msg')wOff()});
+function writeLine(){const n=document.getElementById('next'),w=S0().writing||(wOn?R.wl:null),on=w&&w.session===R.cur&&(w.seen_by||[]).length&&w.line;let e=n?.querySelector('.room9w');
+ if(!n)return;if(!on){e?.remove();return}if(!e){/* in the box's own label line, so nothing moves when it comes and goes */e=h('span',{cls:'room9w','aria-live':'polite'});const l=n.querySelector('label[for=msg]');if(l)l.prepend(e);else n.prepend(e)}if(e.textContent!==w.line)e.textContent=w.line}
 
 /* the header's black line (told.js) counts and says a knock where the screen in view does not draw it */
 R.told=()=>R.waits().map(w=>({key:'knock:'+w.id,kind:'knock',title:w.kind==='share'?`${w.from} asks to look at ${w.label} with you`:`${w.from} asks you to look at ${w.label}`,body:w.words||'',at:w.at,from:w.from,session:w.session,places:[],w}));

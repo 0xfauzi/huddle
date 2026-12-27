@@ -15,6 +15,7 @@ mod doing;
 #[cfg(all(debug_assertions, unix))]
 mod fakeclaude;
 mod files;
+mod footer;
 mod gate;
 mod gatehook;
 mod git;
@@ -44,6 +45,7 @@ mod statusline;
 mod store;
 mod team;
 mod together;
+mod together_text;
 mod tray;
 mod usage;
 mod util;
@@ -282,15 +284,12 @@ enum Cmd {
         #[arg(long)]
         json: bool,
     },
-    /// Answer what waits for you from a teammate. A knock or an ask to look: look, later, not-now, on-my-way, share
-    /// (`huddle answer bob look`). A message: yes, later, no or your own words (`huddle answer bob later`), to the
-    /// newest that waits (from that person, when named). A word that answers a knock answers the knock that waits.
-    /// With nothing: what waits
+    /// Answer what a teammate wrote to you, in a word or a few: `huddle answer yes`, `huddle answer bob later`. It
+    /// answers the newest message that waits for you (from that person, when named); the status line shows which
     Answer {
-        /// The person (or the id `huddle answer --json` shows), then your answer
+        /// The person whose message you answer (optional), then your answer: yes, later, no, or your own words
+        #[arg(required = true, num_args = 1..)]
         words: Vec<String>,
-        #[arg(long)]
-        json: bool,
     },
     /// Send a message to an agent session (`person/session`), all of a person's (`person/*`), `repo:<name>` or `*`.
     /// It comes from the agent session whose shell runs it, `--from <session>`, or from a plain terminal,
@@ -1043,26 +1042,15 @@ async fn cli(cmd: Cmd) -> Result<()> {
                 print!("{}", shown(&render::directory(&d, false, render::Paint::terminal())));
             }
         }
-        Cmd::Answer { words, json } => {
-            // One `huddle answer` for both: a knock's answer goes to the knock that waits, other words to a message.
-            const KNOCK: [&str; 7] = ["look", "later", "not-now", "not_now", "on-my-way", "on_my_way", "share"];
+        Cmd::Answer { words } => {
+            // A knock or an ask to look that waits (from the person named, else the newest), answered with one of
+            // its own answers, is answered as that (docs/together.md); anything else answers a message.
             let strip: serde_json::Value = link.call(Request::Strip { after: 0, wait_secs: 0 }).await?;
-            let waits = strip["waits"].as_array().cloned().unwrap_or_default();
-            let knock = |a: &str| !waits.is_empty() && KNOCK.contains(&a.to_lowercase().as_str());
-            match words.as_slice() {
-                [] if json => println!("{}", shown(&serde_json::to_string_pretty(&strip["waits"])?)),
-                [] => print!("{}", shown(&strip_text(&strip))),
-                [who, a] if knock(a) => {
-                    together_cmd(&link, serde_json::json!({ "act": "answer", "id": who, "answer": a }), json).await?
-                }
-                [a] if knock(a) => {
-                    let id = waits[0]["id"].clone();
-                    together_cmd(&link, serde_json::json!({ "act": "answer", "id": id, "answer": a }), json).await?
-                }
-                _ => {
-                    let said: String = link.call(Request::AnswerWaiting { words }).await?;
-                    println!("{}", shown(&said));
-                }
+            if let Some(act) = knock_answer(&strip, &words) {
+                together_cmd(&link, act, false).await?;
+            } else {
+                let said: String = link.call(Request::AnswerWaiting { words }).await?;
+                println!("{}", shown(&said));
             }
         }
         Cmd::Send { to, message, reply_to, fyi, notify, from, files, purpose } => {
@@ -3068,7 +3056,7 @@ async fn live_view(link: &std::sync::Arc<Link>, session: Option<String>, json: b
                     [":end"] => live::Action::End,
                     [":take"] => live::Action::Take,
                     [":take", rest @ ..] => live::Action::Prompt { text: rest.join(" "), seen, take: true },
-                    [":pass", name] => live::Action::Pass { person: name.to_string() },
+                    [":pass", name] => live::Action::Pass { person: name.to_string(), turns: None },
                     [":send", code] => live::Action::Send { code: code.to_string(), seen },
                     [":dismiss", code] => live::Action::Dismiss { code: code.to_string() },
                     [":allow", id] => live::Action::Answer {
@@ -3180,6 +3168,28 @@ async fn together_cmd(link: &std::sync::Arc<Link>, act: serde_json::Value, json:
         Err(_) => println!("{}", shown(v["words"].as_str().unwrap_or("Done."))),
     }
     Ok(())
+}
+
+/// `huddle answer [PERSON] ANSWER` as an answer to a knock or an ask to look that waits, when it is one.
+fn knock_answer(strip: &serde_json::Value, words: &[String]) -> Option<serde_json::Value> {
+    let waits = strip["waits"].as_array()?;
+    let from = |w: &serde_json::Value, p: &str| w["from"].as_str() == Some(p);
+    let (wait, answer) = match words {
+        [one] => (waits.first()?, one.clone()),
+        [who, rest @ ..] if waits.iter().any(|w| from(w, &util::slug(who))) => {
+            (waits.iter().find(|w| from(w, &util::slug(who)))?, rest.join(" "))
+        }
+        _ => return None,
+    };
+    let answer = answer.trim().to_lowercase().replace([' ', '-'], "_");
+    let answer = match answer.as_str() {
+        "in_10_minutes" => "later".to_string(),
+        "share_it" => "share".to_string(),
+        _ => answer,
+    };
+    let fits =
+        wait["keys"].as_array()?.iter().chain(wait["also"].as_array()?.iter()).any(|k| k["answer"] == answer.as_str());
+    fits.then(|| serde_json::json!({ "act": "answer", "id": wait["id"], "answer": answer }))
 }
 
 /// The strip in lines, for a terminal.

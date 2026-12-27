@@ -26,6 +26,23 @@ and the reference differ, this text decides. A rule that cannot hold is changed 
   person watch-full in the project.
 - One panel at the right for the one open thing: a conversation with a box to write in, a person's access, or the go-live code. On a narrow window it goes below.
 - Added to the reference (built): when something that waits for this person is outside the visible part, the header shows one black button, "One more thing waits for you" or "3 more things wait for you" (each wait counted, also two in one session), that scrolls to the first. It goes when nothing is hidden.
+- The clock's part of the day (issue 27, `zoom.js`): by default the whole day so far. In the clock's own row, right of
+  now (above the clock where a panel or a half screen leaves no room there), three words: Last 15 minutes, Last hour,
+  Today, the one shown underlined in ink. A pinch, or Ctrl or Cmd with the wheel, zooms at the pointer over the drawing;
+  the wheel alone zooms over the hours; a sideways wheel or a drag on the drawing moves it; the hours take the focus,
+  and there plus and minus zoom, the arrows move by a quarter, Home goes to the day's start, End or N back to now, 0
+  to the whole day. Five minutes is the least shown. A window that ends at now follows now; one that ends in the past
+  stays there whatever arrives, its end time grey where now was, and "Back to now" before the three words. Strands
+  that run on past an edge fade out there (never cut square). Sessions with nothing in the window leave the drawing
+  (never one that waits for this person) and are named once under it, each name bringing the window to its session;
+  while a hand moves the window the rows stay as they were and are counted again when it lets go. The window is kept
+  per project for the tab: opening a session and coming back finds it. A session's target is at least 28 px wide
+  around its true span; its drawn length stays true. The change of window from the words and keys is a soft slide of
+  320 ms; none with reduced motion.
+- The room for a row's words (issue 28): a row's name, what it does (two lines) and its line of where and whose stand
+  left of the strand's start when they fit there in one, two and one lines, measured in the page's type; otherwise
+  above the strand, where the drawing's width is theirs. What a session does, cut at two lines, is read whole where
+  the keyboard or the pointer is on its name.
 - Earlier days: a list under the drawing, of the sessions that ran in the project's repositories (the view's `earlier[].projects`). Empty project: one sentence that says what to do.
 
 ## Session, Turn, File
@@ -158,7 +175,12 @@ your line runs from the left toward each session's strand and stops where the me
   the keys y, l and n while the wait has the keyboard), then Answer and Seen as words; it goes, and "You answered bob:
   later" stands in its place for ten minutes. An answer to the person says what it answers ("To your 'can you pair at
   3?'"). The same answers come from a terminal with `huddle answer [bob] yes`; Claude Code's status line says "1 from
-  bob: can you pair at 3?" without marking it seen. An agent that answered reads
+  bob: can you pair at 3?" without marking it seen. Up to three messages held for the person's agents wait on Team one
+  by one, as moment 7 draws them: "bob wrote to your Claude Code in web-claude", the words, Give it to Claude Code,
+  Answer bob, Not now, and "Claude Code gets it only if you give it." The first Give from a page opens Huddle's window,
+  which also lets that page give with one press until it closes or Huddle restarts (kept in memory only, by the page's
+  connection, whose token no other program has); a status line says "bob wrote to this session, it waits for you: ...".
+  An agent that answered reads
   "bob's Claude Code in cache-warmup answered you". A refusal this page did not make waits there as a trace, with who
   refused and how, until Seen. The page keeps nothing in the browser's storage, so on a page opened again the person's own
   earlier refusal reads "on another Huddle page", which is true: only they know that page was theirs.
@@ -389,6 +411,38 @@ changes; docs/together.md); `src/web/room.js` draws it. Nothing of it reaches an
   page the follower's row reads "alice follows" with Let drive, as before.
 - **Old Huddles.** A Huddle without the strip draws none of this; a teammate whose Huddle is too old is said once in
   the form ("alice's Huddle is too old for knocks: it reaches them as a message").
+## Approving with the one who knows (phase 10, `approve.js`)
+A host lets one guest of a live session answer the deletes, commits and pushes its agent asks to run (right column,
+under the people: "Let alice answer deletes, commits and pushes"; Huddle's window names the person, the session and
+those kinds of command; the right is an approve right over that one session and ends with it). Such a request then waits
+for that guest, not the host:
+- the host reads, in the guest's colour, "alice answers this one. Claude waits.", the command whole, Deny, and that
+  they can still deny it themselves; "Take it back" is beside the line that says who answers, and works at once;
+- the guest reads it in black: "bob's Claude wants to run, in your turn", the command whole, "Asked for:" the prompt,
+  "This turn so far:" what ran and whether it worked (the host's Huddle's word), Open the window (only Huddle's window
+  allows, and it shows the hash) and Deny with a word; no answer in 3 minutes is a no;
+- the host's Huddle answers the agent with the input it was asked with, never another: what the guest allowed is that.
+  When nobody can be asked (the guest's Huddle is off or too old), the request goes back to the host as any request.
+The plain way (a guest tells the host "it is fine") waits for the found lane's channel and is not on the page yet.
+## Leaving, coming back, the record (working together, step 10)
+
+In a session's right column, under what waits (`src/web/record9.js`; the prototype's moment 9):
+
+- **A page that closes says goodbye** (`POST /api/bye`, with `keepalive`): Huddle lets it go 1.5 s after its last stream
+  closed, not 30 s, so the host's page says "left" within about two seconds. A reload claims its place again first and
+  is not a leave (`src/daemon/leave.rs`).
+- **Since you left (N minutes)**, once a guest comes back into a session they left: who drove how many turns, what was
+  decided, who came and went, then **Read the record**. It stays for the
+  visit.
+- **Write down a decision** (the host of a live session): a heading, one field ("What did you decide?"), **Write it
+  down** and **Not now**; Ctrl Enter writes it, Escape closes it. Everyone in the session sees `alice decided: ...` with
+  the time, and each computer keeps it. A decision is only what a person writes, never an agent's summary. A guest whose Huddle is older than this one does not show it
+  (it ignores the new kind of notice); it is still in the host's record.
+- **Read the record**, once the session is over (and from Since you left): the label and its time, who was in it, turns
+  by whom, suggestions sent, what was allowed for someone, what was decided (who, when), the files
+  changed; "Counted from what happened; kept on this computer." **Copy** and **Save as text** give the same as plain
+  text with the turns in order. Counted on each computer from what that computer kept (`src/daemon/decide.rs`), so it
+  needs nothing from anyone else and stays as long as that computer keeps turns.
 
 ## Checks
 `tests/web/run.js` drives the page by real clicks against a stub daemon (`tests/web/stub.js`): a new person starts

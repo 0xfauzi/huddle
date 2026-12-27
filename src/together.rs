@@ -65,6 +65,8 @@ pub enum Frame {
     /// host's to the others in the session (then `who` is the writer).
     Mark { session: String, who: String, on: bool },
     /// A kind this engine does not know: ignored.
+    /// Writing together in a live session: a change to a shown box, the whole box, or asking for it (`together_text`).
+    Text(crate::together_text::TextFrame),
     #[serde(other)]
     Unknown,
 }

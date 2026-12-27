@@ -158,7 +158,7 @@ pub(super) struct Run {
     /// Huddle started it, live from its first turn: there is no turn from before it went live.
     fresh: bool,
     engine: Engine,
-    st: Mutex<RunState>,
+    pub(super) st: Mutex<RunState>,
 }
 
 impl Run {
@@ -193,7 +193,7 @@ struct Start {
 }
 
 #[derive(Default)]
-struct RunState {
+pub(super) struct RunState {
     items: VecDeque<Item>,
     bytes: usize,
     seq: u64,
@@ -390,6 +390,11 @@ impl GuestLive {
 }
 
 impl RunState {
+    /// Whether a turn runs now (`daemon::wheel` waits for its end to hand over).
+    pub(super) fn turn_runs(&self) -> bool {
+        self.running.is_some()
+    }
+
     fn push(&mut self, at: i64, event: Event) -> Item {
         self.seq += 1;
         let item = Item { seq: self.seq, at, event };
@@ -569,7 +574,7 @@ impl Daemon {
         self.net().is_some_and(|n| n.send_earlier(peer, link, w))
     }
 
-    fn live_run(&self, id: &str) -> Option<Arc<Run>> {
+    pub(super) fn live_run(&self, id: &str) -> Option<Arc<Run>> {
         self.live.lock().unwrap().runs.get(id).cloned()
     }
 
@@ -609,8 +614,19 @@ impl Daemon {
         self.live_changed.notify_waiters();
     }
 
-    fn live_notice(&self, run: &Run, st: &mut RunState, kind: &str, text: String) {
+    pub(super) fn live_notice(&self, run: &Run, st: &mut RunState, kind: &str, text: String) {
         self.live_emit(run, st, Event::Notice { kind: kind.into(), text, turn: None, files: Vec::new() });
+    }
+
+    /// A decision written down in the live session `session` hosted here (`decide.rs`), on everyone's stream.
+    pub(super) fn live_decided(&self, session: &str, line: String) -> Result<()> {
+        let run = self.live_host_run(Some(session))?;
+        let mut st = run.st.lock().unwrap();
+        if st.ended.is_some() {
+            bail!("The live session of {} ended.", run.label);
+        }
+        self.live_notice(&run, &mut st, "decided", line);
+        Ok(())
     }
 
     // Starting.
@@ -1446,9 +1462,17 @@ impl Daemon {
 
     fn live_out(self: &Arc<Self>, run: &Arc<Run>, o: Out) {
         let mut kick = false;
+        let mut turn_ended = false;
         let mut ended: Option<String> = None;
         {
             let driver = self.live_driver(&run.session);
+            // The host let a teammate answer this session's risky calls (`approve`): decided before the run is locked.
+            let handed = match &o {
+                Out::Ask { tool, input, only_terminal: false, .. } => {
+                    self.handed_for(&run.session, &run.key, run.agent, tool, input, &run.folder)
+                }
+                _ => None,
+            };
             let mut st = run.st.lock().unwrap();
             if st.ended.is_some() && !matches!(o, Out::Exited { .. }) {
                 return;
@@ -1558,30 +1582,68 @@ impl Daemon {
                     };
                     st.pending.insert(
                         request.clone(),
-                        Asked { tool: tool.clone(), input, hash: hash.clone(), at: now(), too_large, only_terminal },
-                    );
-                    let kind = live::ask_kind(&tool).to_string();
-                    self.live_emit(
-                        run,
-                        &mut st,
-                        Event::Ask {
-                            request,
-                            kind,
-                            tool,
-                            shown,
-                            hidden,
-                            hash,
-                            turn,
-                            by,
+                        Asked {
+                            tool: tool.clone(),
+                            input: input.clone(),
+                            hash: hash.clone(),
+                            at: now(),
                             too_large,
-                            cut: false,
-                            terminal: only_terminal,
-                            notes,
+                            only_terminal,
                         },
                     );
-                    self.live_info(run, &mut st);
+                    let mut continue_ask = true;
+                    if let Some(h) = handed.filter(|_| !too_large) {
+                        let (prompt, so_far) = turn_so_far(&st, turn);
+                        let ev = Event::Gate {
+                            request: request.clone(),
+                            tool: tool.clone(),
+                            shown: cap(&shown, MAX_HOST_FIELD),
+                            approvers: vec![h.to.clone()],
+                            rule: h.rule.clone(),
+                            deadline: now() + h.wait_ms,
+                        };
+                        self.live_emit(run, &mut st, ev);
+                        self.live_info(run, &mut st);
+                        let call = super::approve::Call {
+                            session: run.session.clone(),
+                            key: run.key.clone(),
+                            label: run.label.clone(),
+                            agent: run.agent.to_string(),
+                            mode: st.mode_now.clone(),
+                            folder: run.folder.clone(),
+                            request: request.clone(),
+                            tool: tool.clone(),
+                            input: input.clone(),
+                            context: crate::approval::AskContext { prompt, so_far, ..Default::default() },
+                        };
+                        self.handed_start(h, call);
+                        continue_ask = false;
+                    }
+                    let kind = live::ask_kind(&tool).to_string();
+                    if continue_ask {
+                        self.live_emit(
+                            run,
+                            &mut st,
+                            Event::Ask {
+                                request,
+                                kind,
+                                tool,
+                                shown,
+                                hidden,
+                                hash,
+                                turn,
+                                by,
+                                too_large,
+                                cut: false,
+                                terminal: only_terminal,
+                                notes,
+                            },
+                        );
+                        self.live_info(run, &mut st);
+                    }
                 }
                 Out::Answered { request } => {
+                    self.handed_stop(&request);
                     if st.pending.remove(&request).is_some() {
                         let ev = Event::Answered { request, outcome: "answered".into(), by: "terminal".into() };
                         self.live_emit(run, &mut st, ev);
@@ -1687,6 +1749,7 @@ impl Daemon {
                             "done"
                         };
                         self.live_emit(run, &mut st, Event::TurnEnded { turn: t.turn, how: how.into() });
+                        turn_ended = true;
                     }
                     self.live_info(run, &mut st);
                     kick = true;
@@ -1708,6 +1771,10 @@ impl Daemon {
             let id = run.session.clone();
             tokio::spawn(async move { this.live_end(&id, &why).await });
             return;
+        }
+        // A handover that waited for this turn's end takes effect before anything waiting is released.
+        if turn_ended {
+            self.wheel_turn_ended(&run.session);
         }
         if kick {
             self.live_kick(&run.session);
@@ -1949,6 +2016,7 @@ impl Daemon {
             Source::Mail => ("message", Some(self.person.clone())),
         };
         st.running = Some(Turn { turn, source, at: now(), stop: false, stop_sent: 0, inited: false });
+        self.wheel_turn_began(&run.session, by.as_deref());
         let at = now();
         self.live_emit(
             run,
@@ -1967,9 +2035,9 @@ impl Daemon {
 
     // Driver changes.
 
-    /// The driver right left a guest of the session `id`: a turn of theirs (or one the agent started by itself while
-    /// they drove) is stopped.
-    pub(super) fn live_driver_back(&self, id: &str, because: String) {
+    /// The driver right left a guest of the session `id`: with `stop` (a take-back, or the guest gone), a turn of theirs
+    /// (or one the agent started by itself while they drove) is stopped; a wheel given back lets it run to its end.
+    pub(super) fn live_driver_back(&self, id: &str, because: String, stop: bool) {
         let Some(run) = self.live_run(id) else { return };
         let mut st = run.st.lock().unwrap();
         st.guest_drove = true;
@@ -1991,6 +2059,7 @@ impl Daemon {
         }
         let mut stopped = None;
         if let Some(t) = st.running.as_mut()
+            && stop
             && matches!(t.source, Source::Guest { .. } | Source::SelfStarted { by: Some(_) })
             && !t.stop
         {
@@ -2079,6 +2148,18 @@ impl Daemon {
             runs.into_iter().filter(|(_, r)| r.st.lock().unwrap().ended.is_none()).map(|(k, _)| k).collect();
         out.extend(guest);
         out
+    }
+
+    /// The live session joined from here and still in (not ended, not left): the host's computer and the session.
+    pub(super) fn live_guest_in(&self) -> Option<(EndpointId, String)> {
+        let g = {
+            let l = self.live.lock().unwrap();
+            l.guest
+                .origin
+                .filter(|_| !l.guest.session.is_empty() && !l.guest.over())
+                .map(|o| (o, l.guest.session.clone()))
+        };
+        g.filter(|(o, s)| self.joined_with(o, s))
     }
 
     /// The live sessions this machine is in, for the page: (session, `host` or `guest`).
@@ -2383,6 +2464,81 @@ impl Daemon {
         self.live_emit(&run, &mut st, ev);
     }
 
+    /// The teammate the host let answer the request `request` of the live session `id` answered it, or could not be
+    /// asked (`approve`). `outcome`: `allowed` (allowed with the input it was asked with, never another), `refused`
+    /// and `timed-out` (denied, the agent told `why`), `back` (nobody could be asked: the host is asked instead, as
+    /// for any request). A request no longer waiting (the host answered it first) is left as it is.
+    pub(super) fn live_handed_done(&self, id: &str, request: &str, outcome: &str, by: &str, why: &str) {
+        let Some(run) = self.live_run(id) else { return };
+        let mut st = run.st.lock().unwrap();
+        if st.ended.is_some() {
+            return;
+        }
+        let Some(a) = st.pending.get(request).cloned() else { return };
+        let settled = |o: &str, by: Option<&str>| Event::GateSettled {
+            request: request.to_string(),
+            outcome: o.to_string(),
+            by: by.map(str::to_string),
+        };
+        match outcome {
+            "allowed" => {
+                if let Err(e) = run.engine.answer(request, &a.input, &Answer::Allow { answers: None }) {
+                    super::log(&format!("live {}: the allow of {request} did not reach the agent: {e}", run.label));
+                    return;
+                }
+                st.pending.remove(request);
+                self.live_emit(&run, &mut st, settled("approved", Some(by)));
+                let ev = Event::Answered { request: request.into(), outcome: "allowed".into(), by: by.into() };
+                self.live_emit(&run, &mut st, ev);
+            }
+            "refused" | "timed-out" => {
+                let deny = Answer::Deny { message: why.to_string() };
+                if let Err(e) = run.engine.answer(request, &a.input, &deny) {
+                    super::log(&format!("live {}: the deny of {request} did not reach the agent: {e}", run.label));
+                    return;
+                }
+                st.pending.remove(request);
+                let who = (outcome == "refused").then_some(by);
+                self.live_emit(&run, &mut st, settled("not approved", who));
+                let by = if outcome == "refused" { by.to_string() } else { "nobody".to_string() };
+                let ev = Event::Answered { request: request.into(), outcome: "denied".into(), by };
+                self.live_emit(&run, &mut st, ev);
+            }
+            _ => {
+                // Nobody could be asked: the host answers it, as any request, and both pages say why.
+                self.live_emit(&run, &mut st, settled("returned", None));
+                let text = if outcome == "returned" {
+                    format!("{why}, so it waits for {}.", self.person)
+                } else {
+                    format!("{by} could not be asked ({why}), so it waits for {}.", self.person)
+                };
+                self.live_notice(&run, &mut st, "handed", text);
+                let (shown, hidden) = live::shown(&a.tool, &a.input);
+                let notes = live::notes(&a.tool, &a.input);
+                let turn = st.running.as_ref().map_or(0, |t| t.turn);
+                if let Some(p) = st.pending.get_mut(request) {
+                    p.at = now();
+                }
+                let ev = Event::Ask {
+                    request: request.to_string(),
+                    kind: live::ask_kind(&a.tool).to_string(),
+                    tool: a.tool.clone(),
+                    shown,
+                    hidden,
+                    hash: a.hash.clone(),
+                    turn,
+                    by: None,
+                    too_large: false,
+                    cut: false,
+                    terminal: false,
+                    notes,
+                };
+                self.live_emit(&run, &mut st, ev);
+            }
+        }
+        self.live_info(&run, &mut st);
+    }
+
     pub(super) fn live_gate_settled(&self, id: &str, call: &str, outcome: &str, by: Option<&str>) {
         let Some(run) = self.live_run(id) else { return };
         let mut st = run.st.lock().unwrap();
@@ -2465,7 +2621,7 @@ impl Daemon {
     }
 
     /// How the session stands, as `Info`; put on the stream when it changed.
-    fn live_info(&self, run: &Run, st: &mut RunState) {
+    pub(super) fn live_info(&self, run: &Run, st: &mut RunState) {
         let info = self.info_of(run, st);
         if st.last_info.as_ref() != Some(&info) {
             st.last_info = Some(info.clone());
@@ -2535,6 +2691,7 @@ impl Daemon {
             state: if st.ended.is_some() { "ended" } else { "live" }.into(),
             acting: false,
             beat_ms: live::BEAT_MS,
+            wheel: self.wheel_info(&run.session),
         }
     }
 
@@ -2591,6 +2748,10 @@ impl Daemon {
             }
         }
         {
+            let st = run.st.lock().unwrap();
+            let asked: Vec<String> = st.pending.keys().cloned().collect();
+            drop(st);
+            self.handed_end(&run.session, &asked);
             let mut st = run.st.lock().unwrap();
             for (request, _) in std::mem::take(&mut st.pending) {
                 let ev = Event::Answered { request, outcome: "cancelled".into(), by: "cancelled".into() };
@@ -2953,6 +3114,14 @@ impl Daemon {
                     }
                     Action::Stop => said(self.live_guest_stop()?),
                     Action::GiveBack => said(self.live_guest_give_back()?),
+                    Action::GiveBackAfter { text } => said(self.wheel_give_back_after(&text)?),
+                    Action::Wheel { what, .. } => said(match what.as_str() {
+                        "ask" => self.wheel_guest_ask(true)?,
+                        "withdraw" => self.wheel_guest_ask(false)?,
+                        "take_it" => self.wheel_guest_offer(true)?,
+                        "not_now" => self.wheel_guest_offer(false)?,
+                        other => bail!("Not a wheel act: {other}."),
+                    }),
                     Action::Leave => {
                         bail!("Leave by closing the join view (`:leave`).")
                     }
@@ -2980,15 +3149,15 @@ impl Daemon {
             Action::Dismiss { code } => said(self.ignore(&code)?),
             Action::Answer { request, hash, answer } => said(self.live_answer(&run, &request, &hash, answer, acting)?),
             Action::Stop => said(self.live_stop(&run, None)?),
-            Action::Pass { person } => {
+            Action::Pass { person, turns } => {
                 self.live_pass_refresh(&run.session).await;
-                let c = self.pass(&person, Some(&run.session), 60, true, None, page)?;
-                Ok(LiveActed {
-                    said: format!("Confirm in the window huddle opened. {person} cannot drive until you do."),
-                    confirm: Some(c),
-                })
+                let (said, confirm) = self.wheel_let(&run.session, &person, turns, page)?;
+                Ok(LiveActed { said, confirm })
             }
             Action::Take => said(self.take(Some(&run.session), false)?),
+            Action::Why { text } => said(self.wheel_why(&run.session, &text)?),
+            Action::Wheel { what, person } => said(self.wheel_host_act(&run.session, &what, person.as_deref())?),
+            Action::GiveBackAfter { .. } => bail!("That is a guest's action."),
             Action::End => {
                 self.live_end(&run.session, &format!("{} ended it", self.person)).await;
                 match run.reopen(&run.st.lock().unwrap()) {
@@ -3224,6 +3393,8 @@ impl Daemon {
         };
         run.engine.answer(&full, &a.input, &answer).map_err(|e| anyhow!(e))?;
         st.pending.remove(&full);
+        // A teammate the host let answer it is no longer asked (`approve`).
+        self.handed_stop(&full);
         if matches!(answer, Answer::Allow { .. }) && live::in_background(&a.tool, &a.input) {
             let c = a.input.get("command").and_then(Value::as_str).unwrap_or_default();
             st.background.push(util::one_line(c, 300));
@@ -3840,6 +4011,50 @@ fn question_answers(tool: &str, input: &Value, answers: Option<Value>) -> Result
 }
 
 /// The full id of the waiting permission request `request` names (its id, or the short form views show).
+/// The prompt of the turn `turn` and what it ran or changed so far, in the words a teammate reads beside a request
+/// ("ran git status (worked)"), for the handed way's approver (`approve`).
+fn turn_so_far(st: &RunState, turn: u64) -> (String, Vec<String>) {
+    let mut prompt = String::new();
+    let mut steps: Vec<(String, String)> = Vec::new();
+    let mut ok: HashMap<String, bool> = HashMap::new();
+    let mut inside = false;
+    for it in &st.items {
+        match &it.event {
+            Event::TurnStarted { turn: t, text, .. } => {
+                inside = *t == turn;
+                if inside {
+                    prompt = text.clone();
+                    steps.clear();
+                }
+            }
+            Event::Tool { turn: t, call, name, input } if inside && *t == turn => {
+                let first = input.lines().next().unwrap_or_default();
+                let what = match name.as_str() {
+                    "Bash" => format!("ran {first}"),
+                    "Edit" | "MultiEdit" | "Write" | "NotebookEdit" => format!("changed {first}"),
+                    "Read" => format!("read {first}"),
+                    _ => format!("used {name}"),
+                };
+                steps.push((call.clone(), what));
+            }
+            Event::ToolDone { call, error, .. } if inside => {
+                ok.insert(call.clone(), !error);
+            }
+            _ => {}
+        }
+    }
+    let so_far = steps
+        .into_iter()
+        // what has not come back is the call that asks now, or runs beside it: only what is done is "so far"
+        .filter_map(|(c, w)| match ok.get(&c) {
+            Some(true) => Some(format!("{w} (worked)")),
+            Some(false) => Some(format!("{w} (failed)")),
+            None => None,
+        })
+        .collect();
+    (prompt, so_far)
+}
+
 fn pending_id(st: &RunState, request: &str) -> Result<String> {
     st.pending
         .keys()
