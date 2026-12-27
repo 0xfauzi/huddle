@@ -74,3 +74,33 @@ was made, and a stroke down to the band inside the turn it became.
    as drawn. Seen at 720 and not fixed: a grey dot under "What was run" at the left edge, and the suggestion's stroke falling into
    the crossing when the turn is narrow.
 4. The box 4 px higher than drawn: not looked at.
+
+## Round 2 (branch head b13788b2)
+
+Checked by script on every run (`tests/e2e/session_last.py`, last run all pass): the items of round 1, plus "bob's own stopped
+prompt is not said to have missed Claude" (A) and "no dots at the driver's name while Claude waits" (3, both pages). I did not
+check that the dots check fails when the dots come back.
+
+| Item | Now |
+|---|---|
+| 1 band and strand ends before the names | Live strands now end about 36 px before the name (`braid()`: `lab`, `NE`). Seen at 1440 in every sheet below. |
+| 2 while Claude waits | No black bar, no cut. The band runs on to now with a round end and says "Waits for you to allow" (host) / "Waits for alice to allow" (guest) inside it: `m8-host-waits.png`, `m8-guest-waits.png`, `m8-host-waits-dark.png`. Differs: the drawing has the ring alone in the waiting segment; mine shows "o 1" (the turn's step count). At 720 the waiting words do not fit and are not drawn (`last-m8-waits-alice-720.png`). |
+| 3 "is writing" dots while Claude waits | Cause: the dotted strand past the black bar was drawn whenever there was a cut; with no cut while waiting it is gone. Checked by script. |
+| 4 8b at 1440x900: box under the fold, page 48 px low | Not done. Not looked at. |
+| 5 finished answer up to about 520 px, then "Show all of it" | Done (`words9.js done()`, `.said.live9.done9`). The stand-in's answers are short, so "Show all of it" was not seen on a picture. |
+| 6 step labels ring and number | Done: ring plus number, file bar plus number, the words in the svg title. |
+| 7 guest: what bob sent in the right column with its state | Done: `m7-guest-sent.png` (right): "You to alice's Claude, 23:55 / please add … / Shown to alice at 23:55". Differs from the drawing: the drawing's message goes to alice and reads "In alice's Huddle since 13:02"; mine went to alice's Claude, so the state is the held message's. |
+| 7 host: no black header pill for a message the column shows | Not done. The pill still shows ("bob wrote to you: …" in `m8-host-waits.png`; that one is a message to alice herself, not held for the session, so the pill is right there). For a message held for the session I did not check. |
+| 8 press through the window | Give it to Claude: pressed, the turn "A message from bob: …" ran and bob saw it (`m7-given-guest.png`). Answer bob and Not now: not pressed. |
+| 9 dark and 720 of every moment, 200% | Dark: only m5 and m8 host sheets made (`m5-host-dark.png`, `m8-host-waits-dark.png`); 720 pictures copied without a drawing beside them (`last-*-720.png`). 200% not looked at. |
+| A stopped prompt not "did not reach Claude" | Done, checked by script. |
+| B faded-point line | Done: "Your point at line 11 has faded: the next turn has ended." (seen in `m7-guest-sent.png`). |
+| C one colour per option | Done (`.ran b .nb9d{color:inherit}`). |
+| D first turn's ring inset at 720 | Not done. |
+| E 720 newest answer width | Not done. |
+
+Faults seen and not fixed:
+- At 720 (`last-m8-waits-alice-720.png`) an orange blob sits on the host's blue band where bob's strand crosses it, in a narrow turn. It is the suggestion swell or a crossing drawn into a turn too narrow for it. Not traced.
+- The stand-in's reply ends in a stray "<" ("why it sleeps <"). Not traced; it may be the stand-in, not the page.
+- The guest's "Messages" row still shows "From bob" on alice's page; drawing 7 has no such row on the host side.
+- "alice sent it, with your words." under bob's own turn: the lead's p10 change was not on p10-together at 23:56 (still 186e9c87), so not merged and not checked.
