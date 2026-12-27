@@ -1447,6 +1447,13 @@ impl Daemon {
         let mut ended: Option<String> = None;
         {
             let driver = self.live_driver(&run.session);
+            // The host let a teammate answer this session's risky calls (`approve`): decided before the run is locked.
+            let handed = match &o {
+                Out::Ask { tool, input, only_terminal: false, .. } => {
+                    self.handed_for(&run.session, &run.key, run.agent, tool, input, &run.folder)
+                }
+                _ => None,
+            };
             let mut st = run.st.lock().unwrap();
             if st.ended.is_some() && !matches!(o, Out::Exited { .. }) {
                 return;
@@ -1556,30 +1563,68 @@ impl Daemon {
                     };
                     st.pending.insert(
                         request.clone(),
-                        Asked { tool: tool.clone(), input, hash: hash.clone(), at: now(), too_large, only_terminal },
-                    );
-                    let kind = live::ask_kind(&tool).to_string();
-                    self.live_emit(
-                        run,
-                        &mut st,
-                        Event::Ask {
-                            request,
-                            kind,
-                            tool,
-                            shown,
-                            hidden,
-                            hash,
-                            turn,
-                            by,
+                        Asked {
+                            tool: tool.clone(),
+                            input: input.clone(),
+                            hash: hash.clone(),
+                            at: now(),
                             too_large,
-                            cut: false,
-                            terminal: only_terminal,
-                            notes,
+                            only_terminal,
                         },
                     );
-                    self.live_info(run, &mut st);
+                    let mut continue_ask = true;
+                    if let Some(h) = handed.filter(|_| !too_large) {
+                        let (prompt, so_far) = turn_so_far(&st, turn);
+                        let ev = Event::Gate {
+                            request: request.clone(),
+                            tool: tool.clone(),
+                            shown: cap(&shown, MAX_HOST_FIELD),
+                            approvers: vec![h.to.clone()],
+                            rule: h.rule.clone(),
+                            deadline: now() + h.wait_ms,
+                        };
+                        self.live_emit(run, &mut st, ev);
+                        self.live_info(run, &mut st);
+                        let call = super::approve::Call {
+                            session: run.session.clone(),
+                            key: run.key.clone(),
+                            label: run.label.clone(),
+                            agent: run.agent.to_string(),
+                            mode: st.mode_now.clone(),
+                            folder: run.folder.clone(),
+                            request: request.clone(),
+                            tool: tool.clone(),
+                            input: input.clone(),
+                            context: crate::approval::AskContext { prompt, so_far, ..Default::default() },
+                        };
+                        self.handed_start(h, call);
+                        continue_ask = false;
+                    }
+                    let kind = live::ask_kind(&tool).to_string();
+                    if continue_ask {
+                        self.live_emit(
+                            run,
+                            &mut st,
+                            Event::Ask {
+                                request,
+                                kind,
+                                tool,
+                                shown,
+                                hidden,
+                                hash,
+                                turn,
+                                by,
+                                too_large,
+                                cut: false,
+                                terminal: only_terminal,
+                                notes,
+                            },
+                        );
+                        self.live_info(run, &mut st);
+                    }
                 }
                 Out::Answered { request } => {
+                    self.handed_stop(&request);
                     if st.pending.remove(&request).is_some() {
                         let ev = Event::Answered { request, outcome: "answered".into(), by: "terminal".into() };
                         self.live_emit(run, &mut st, ev);
@@ -2381,6 +2426,77 @@ impl Daemon {
         self.live_emit(&run, &mut st, ev);
     }
 
+    /// The teammate the host let answer the request `request` of the live session `id` answered it, or could not be
+    /// asked (`approve`). `outcome`: `allowed` (allowed with the input it was asked with, never another), `refused`
+    /// and `timed-out` (denied, the agent told `why`), `back` (nobody could be asked: the host is asked instead, as
+    /// for any request). A request no longer waiting (the host answered it first) is left as it is.
+    pub(super) fn live_handed_done(&self, id: &str, request: &str, outcome: &str, by: &str, why: &str) {
+        let Some(run) = self.live_run(id) else { return };
+        let mut st = run.st.lock().unwrap();
+        if st.ended.is_some() {
+            return;
+        }
+        let Some(a) = st.pending.get(request).cloned() else { return };
+        let settled = |o: &str, by: Option<&str>| Event::GateSettled {
+            request: request.to_string(),
+            outcome: o.to_string(),
+            by: by.map(str::to_string),
+        };
+        match outcome {
+            "allowed" => {
+                if let Err(e) = run.engine.answer(request, &a.input, &Answer::Allow { answers: None }) {
+                    super::log(&format!("live {}: the allow of {request} did not reach the agent: {e}", run.label));
+                    return;
+                }
+                st.pending.remove(request);
+                self.live_emit(&run, &mut st, settled("approved", Some(by)));
+                let ev = Event::Answered { request: request.into(), outcome: "allowed".into(), by: by.into() };
+                self.live_emit(&run, &mut st, ev);
+            }
+            "refused" | "timed-out" => {
+                let deny = Answer::Deny { message: why.to_string() };
+                if let Err(e) = run.engine.answer(request, &a.input, &deny) {
+                    super::log(&format!("live {}: the deny of {request} did not reach the agent: {e}", run.label));
+                    return;
+                }
+                st.pending.remove(request);
+                let who = (outcome == "refused").then_some(by);
+                self.live_emit(&run, &mut st, settled("not approved", who));
+                let by = if outcome == "refused" { by.to_string() } else { "nobody".to_string() };
+                let ev = Event::Answered { request: request.into(), outcome: "denied".into(), by };
+                self.live_emit(&run, &mut st, ev);
+            }
+            _ => {
+                // Nobody could be asked: the host answers it, as any request, and both pages say why.
+                self.live_emit(&run, &mut st, settled("returned", None));
+                let text = format!("{by} could not be asked ({why}), so it waits for {}.", self.person);
+                self.live_notice(&run, &mut st, "handed", text);
+                let (shown, hidden) = live::shown(&a.tool, &a.input);
+                let notes = live::notes(&a.tool, &a.input);
+                let turn = st.running.as_ref().map_or(0, |t| t.turn);
+                if let Some(p) = st.pending.get_mut(request) {
+                    p.at = now();
+                }
+                let ev = Event::Ask {
+                    request: request.to_string(),
+                    kind: live::ask_kind(&a.tool).to_string(),
+                    tool: a.tool.clone(),
+                    shown,
+                    hidden,
+                    hash: a.hash.clone(),
+                    turn,
+                    by: None,
+                    too_large: false,
+                    cut: false,
+                    terminal: false,
+                    notes,
+                };
+                self.live_emit(&run, &mut st, ev);
+            }
+        }
+        self.live_info(&run, &mut st);
+    }
+
     pub(super) fn live_gate_settled(&self, id: &str, call: &str, outcome: &str, by: Option<&str>) {
         let Some(run) = self.live_run(id) else { return };
         let mut st = run.st.lock().unwrap();
@@ -2589,6 +2705,10 @@ impl Daemon {
             }
         }
         {
+            let st = run.st.lock().unwrap();
+            let asked: Vec<String> = st.pending.keys().cloned().collect();
+            drop(st);
+            self.handed_end(&run.session, &asked);
             let mut st = run.st.lock().unwrap();
             for (request, _) in std::mem::take(&mut st.pending) {
                 let ev = Event::Answered { request, outcome: "cancelled".into(), by: "cancelled".into() };
@@ -3199,6 +3319,8 @@ impl Daemon {
         };
         run.engine.answer(&full, &a.input, &answer).map_err(|e| anyhow!(e))?;
         st.pending.remove(&full);
+        // A teammate the host let answer it is no longer asked (`approve`).
+        self.handed_stop(&full);
         if matches!(answer, Answer::Allow { .. }) && live::in_background(&a.tool, &a.input) {
             let c = a.input.get("command").and_then(Value::as_str).unwrap_or_default();
             st.background.push(util::one_line(c, 300));
@@ -3812,6 +3934,50 @@ fn question_answers(tool: &str, input: &Value, answers: Option<Value>) -> Result
 }
 
 /// The full id of the waiting permission request `request` names (its id, or the short form views show).
+/// The prompt of the turn `turn` and what it ran or changed so far, in the words a teammate reads beside a request
+/// ("ran git status (worked)"), for the handed way's approver (`approve`).
+fn turn_so_far(st: &RunState, turn: u64) -> (String, Vec<String>) {
+    let mut prompt = String::new();
+    let mut steps: Vec<(String, String)> = Vec::new();
+    let mut ok: HashMap<String, bool> = HashMap::new();
+    let mut inside = false;
+    for it in &st.items {
+        match &it.event {
+            Event::TurnStarted { turn: t, text, .. } => {
+                inside = *t == turn;
+                if inside {
+                    prompt = text.clone();
+                    steps.clear();
+                }
+            }
+            Event::Tool { turn: t, call, name, input } if inside && *t == turn => {
+                let first = input.lines().next().unwrap_or_default();
+                let what = match name.as_str() {
+                    "Bash" => format!("ran {first}"),
+                    "Edit" | "MultiEdit" | "Write" | "NotebookEdit" => format!("changed {first}"),
+                    "Read" => format!("read {first}"),
+                    _ => format!("used {name}"),
+                };
+                steps.push((call.clone(), what));
+            }
+            Event::ToolDone { call, error, .. } if inside => {
+                ok.insert(call.clone(), !error);
+            }
+            _ => {}
+        }
+    }
+    let so_far = steps
+        .into_iter()
+        // what has not come back is the call that asks now, or runs beside it: only what is done is "so far"
+        .filter_map(|(c, w)| match ok.get(&c) {
+            Some(true) => Some(format!("{w} (worked)")),
+            Some(false) => Some(format!("{w} (failed)")),
+            None => None,
+        })
+        .collect();
+    (prompt, so_far)
+}
+
 fn pending_id(st: &RunState, request: &str) -> Result<String> {
     st.pending
         .keys()

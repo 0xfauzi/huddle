@@ -5,6 +5,7 @@
 mod activity;
 mod antigravity;
 mod approvals;
+mod approve;
 mod approver;
 mod ask;
 mod confirm;
@@ -293,6 +294,8 @@ pub struct Daemon {
     approvals: Mutex<approvals::Approvals>,
     /// The approval gate's policies and state, folded from the approval record (see `gate`).
     gate: Mutex<gate::GateState>,
+    /// The handed way's asks in flight (see `approve`). A leaf lock.
+    approve: Mutex<approve::State>,
     /// The settings watch (see `record`). Taken before `inner`, never after.
     watch: Mutex<record::Watch>,
     /// Joined sessions, both sides, in memory only (see `joined`). Never held while `inner` is taken.
@@ -583,6 +586,7 @@ impl Daemon {
             confirm_done: Notify::new(),
             full: Default::default(),
             approvals: Default::default(),
+            approve: Default::default(),
             gate: Default::default(),
             watch: Default::default(),
             joined: Default::default(),

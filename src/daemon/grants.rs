@@ -139,6 +139,10 @@ fn explain(right: Right, grantee: &str, one: bool) -> String {
              the turns of sessions they were in (30 days unless they changed it).",
             if one { "it" } else { "one of them" }
         ),
+        Right::Approve if one => format!(
+            "Approve commands: {grantee} may allow the deletes, commits and pushes the agent asks to run in that \
+             session, until it ends. You can still deny any request yourself, and take this back at once."
+        ),
         Right::Approve => format!("Approve commands: {grantee} may answer approval requests from {those}."),
         Right::Drive => format!("Drive: {grantee} may send prompts into {those}."),
     }
