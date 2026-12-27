@@ -2402,7 +2402,10 @@ mod tests {
         keys.sort();
         assert_eq!(
             keys,
-            ["driver", "guests", "halt", "held", "here", "hosted", "mode", "project", "seen", "team", "waiting"]
+            [
+                "driver", "guests", "halt", "held", "here", "hosted", "mode", "next", "project", "seen", "team",
+                "waiting"
+            ]
         );
     }
 

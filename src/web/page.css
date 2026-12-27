@@ -1915,5 +1915,7 @@ section.fold9 svg path.tm-hair{stroke-linecap:round}
 /* narrow: the clock's words at the right end of the people line */
 #who .zr9li{margin-left:auto}#who .zr9li .zr9{position:static;display:flex;gap:0 18px}
 #who .mw9one{font-size:14px;color:var(--ink);text-decoration-color:var(--ink)}
-#fold9 .ft9 textarea[wrap=off]{white-space:pre;overflow-x:auto;overflow-y:hidden}
+#fold9 .ft9 textarea{word-break:break-all}
 .pw9s{white-space:nowrap}
+/* a person's panel on the project: Write to them, in ink, as on the people line */
+#access .wr9a{font-size:15px;color:var(--ink);text-decoration-color:var(--ink)}
