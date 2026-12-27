@@ -578,4 +578,86 @@ mod tests {
         assert_eq!(folders, [("acme/web".to_string(), "src/pay/rules".to_string())]);
         assert!(files.is_empty());
     }
+
+    /// Not a check: how long the index takes on a large team's held days (20 people, 14 days, 8,000 files, about
+    /// 110,000 changes). `cargo test --bin huddle places_scale -- --ignored --nocapture`.
+    #[test]
+    #[ignore]
+    fn places_scale() {
+        struct Never;
+        impl Live for Never {
+            fn live(&self, _: &Sess) -> bool {
+                false
+            }
+        }
+        let mut seed: u64 = 7;
+        let mut rnd = move |n: u64| {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) % n
+        };
+        let path = |a: u64, b: u64, c: u64| format!("area{a}/part{b}/mod{}/file{c}.rs", c % 7);
+        let day = 86_400_000i64;
+        let t0 = 1_800_000_000_000i64;
+        let mut evs = Vec::new();
+        for p in 0..20u64 {
+            let who = format!("p{p}");
+            let home = p % 10;
+            for d in 0..14i64 {
+                for k in 0..10i64 {
+                    let sid = format!("{who}-{d}-{k}");
+                    let mut at = t0 + d * day + k * 2_400_000;
+                    for _ in 0..3 {
+                        evs.push(ev(&who, &sid, at, "prompt", None));
+                        for _ in 0..8 {
+                            at += 1000;
+                            let f = path(if rnd(5) == 0 { rnd(10) } else { home }, rnd(16), rnd(50));
+                            evs.push(ev(&who, &sid, at, "file", Some(&f)));
+                        }
+                    }
+                    evs.push(ev(&who, &sid, at + 1000, "end", None));
+                }
+                if d % 2 == p as i64 % 2 {
+                    let sid = format!("{who}-{d}-sweep");
+                    let mut at = t0 + d * day + 30_000_000;
+                    evs.push(ev(&who, &sid, at, "prompt", None));
+                    for _ in 0..300 {
+                        at += 100;
+                        let f = path(rnd(10), rnd(16), rnd(50));
+                        evs.push(ev(&who, &sid, at, "file", Some(&f)));
+                    }
+                }
+            }
+        }
+        evs.sort_by(|a, b| (&a.origin, &a.session, a.at).cmp(&(&b.origin, &b.session, b.at)));
+        let now = t0 + 13 * day + 20 * 3_600_000;
+        let midnight = t0 + 13 * day;
+        let t = std::time::Instant::now();
+        let ix = Index::build(&evs);
+        let build = t.elapsed();
+        let t = std::time::Instant::now();
+        let mine = ix.memory("p0", now);
+        let memory = t.elapsed();
+        let t = std::time::Instant::now();
+        let today: Vec<&Sess> = ix.sessions.iter().filter(|s| s.start >= midnight).collect();
+        let near = today.iter().filter(|s| ix.near("p0", s, &mine, midnight, now, &Never).is_some()).count();
+        let near_t = t.elapsed();
+        let t = std::time::Instant::now();
+        let (fo, fi, _) = ix.find("file1");
+        let find = t.elapsed();
+        let t = std::time::Instant::now();
+        let dirs = ix.dirs();
+        let dirs_t = t.elapsed();
+        println!(
+            "{} events, {} files, {} sessions: build {build:?}; memory {memory:?} ({} files); near for {} of today's \
+             sessions {near_t:?} ({near} near); find {find:?} ({} folders, {} files); dirs {dirs_t:?} ({})",
+            evs.len(),
+            ix.files.len(),
+            ix.sessions.len(),
+            mine.len(),
+            today.len(),
+            fo.len(),
+            fi.len(),
+            dirs.len()
+        );
+    }
 }

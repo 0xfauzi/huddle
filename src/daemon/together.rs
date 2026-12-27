@@ -204,11 +204,16 @@ fn settled(stage: &str) -> bool {
 /// its environment in `/proc`). None: no sign of one. A program that detached itself from the agent that started it,
 /// or that writes into another process, is not found this way (docs/together.md, "Keys").
 pub(super) fn agent_ancestor(pid: Option<i32>) -> Option<String> {
+    agent_within(pid, 64)
+}
+
+/// The same, for the process itself and at most `depth - 1` it was started from.
+pub(super) fn agent_within(pid: Option<i32>, depth: usize) -> Option<String> {
     #[cfg(target_os = "linux")]
     {
         // A local connection whose process the kernel does not name is not taken as the person's.
         let Some(mut pid) = pid else { return Some("Huddle cannot see which program asks".into()) };
-        for _ in 0..64 {
+        for _ in 0..depth {
             if pid <= 1 {
                 return None;
             }
@@ -247,7 +252,7 @@ pub(super) fn agent_ancestor(pid: Option<i32>) -> Option<String> {
     }
     #[cfg(not(target_os = "linux"))]
     {
-        let _ = pid;
+        let _ = (pid, depth);
         None
     }
 }

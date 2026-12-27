@@ -194,7 +194,8 @@ your line runs from the left toward each session's strand and stops where the me
   keys. A message for the person themselves waits on Team with Yes, Later and No (sent at once as the answer, also by
   the keys y, l and n while the wait has the keyboard), then Answer and Seen as words; it goes, and "You answered bob:
   later" stands in its place for ten minutes. An answer to the person says what it answers ("To your 'can you pair at
-  3?'"). The same answers come from a terminal with `huddle answer [bob] yes`; Claude Code's status line says "1 from
+  3?'"). The same answers come from a terminal with `huddle answer [bob] yes` (never from a program an agent started: an answer goes out
+  in the person's name); Claude Code's status line says "1 from
   bob: can you pair at 3?" without marking it seen. Up to three messages held for the person's agents wait on Team one
   by one, as moment 7 draws them: "bob wrote to your Claude Code in web-claude", the words, Give it to Claude Code,
   Answer bob, Not now, and "Claude Code gets it only if you give it." The first Give from a page opens Huddle's window,
@@ -505,7 +506,7 @@ people in the session now; in memory only on each computer, never kept, never lo
 frame's size only), and nothing reaches an agent until the driver sends it (`src/daemon/writing.rs`,
 `src/together_text.rs`; `GET`/`POST /api/writing`, `{k:'writing'}` on the stream).
 
-- **The mark.** "bob sees that you are writing, not the words." While someone types, the others read "is writing" at
+- **The mark.** "When you write, bob sees that you are writing, not the words." While someone types, the others read "is writing" at
   their name in the people list, never the words. **Write unseen** stops the mark ("Nobody sees that you are writing.").
 - **Show the words.** The others see the box as it is typed, in the writer's colour, under the people ("bob writes for
   this session; you see the words"); the driver has **Take in**, which adds them to their own box. A guest still offers

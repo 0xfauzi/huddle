@@ -3,6 +3,9 @@ own page and Find, in a project of many thousand files.
 
     python3 tests/e2e/places.py                 the main path: a world of 1,200 files and five people, the checks
                                                 (the daemons' answers, and the page in a browser), under two minutes
+    python3 tests/e2e/places.py --small         the unhappy paths: a small project of two people (places must not get in
+                                                the way), bob on an older Huddle (HUDDLE_OLD_BIN, when given), then
+                                                bob's computer offline, and nothing to find
     python3 tests/e2e/places.py --keep giant    the giant world (7,972 files, about 4,000 changes over nine days),
                                                 print world.json and keep it until <dir>/stop exists
 
@@ -10,7 +13,7 @@ Worlds are made as page_day.py makes them: people each with a HOME and HUDDLE_HO
 its agent's hooks (`huddle hook`) and named through Huddle's MCP server, at the world's times (day_clock.c moves the
 clock), nothing written into a store. The repository's files come from tests/e2e/places_giant.py (made-up names).
 """
-import os, sys, threading, time
+import os, subprocess, sys, threading, time
 
 T0 = time.time()
 
@@ -189,13 +192,102 @@ def check(W, info):
     print("browser:", ", ".join(got), flush=True)
 
 
+
+OLD = os.environ.get("HUDDLE_OLD_BIN")
+
+
+class Mixed(World):
+    """bob runs an older Huddle (OLD), alice this one: his daemon, hooks and command line are the old program's."""
+
+    def _as(self, who, f, *a, **kw):
+        if who != "bob" or not OLD:
+            return f(who, *a, **kw)
+        was = page_day.BIN, page_day.page_story.BIN
+        page_day.BIN = page_day.page_story.BIN = OLD
+        try:
+            return f(who, *a, **kw)
+        finally:
+            page_day.BIN, page_day.page_story.BIN = was
+
+    def cli(self, who, *args, **kw):
+        if who == "bob" and OLD:
+            r = subprocess.run([OLD, *args], env=self.env(who), capture_output=True, text=True,
+                               timeout=kw.get("timeout", 180), stdin=subprocess.DEVNULL)
+            return (r.stdout + r.stderr).strip()
+        return super().cli(who, *args, **kw)
+
+    def hook(self, who, *a, **kw):
+        return self._as(who, super().hook, *a, **kw)
+
+    def in_terminal(self, who, *a, **kw):
+        return self._as(who, super().in_terminal, *a, **kw)
+
+    def in_session(self, who, *a, **kw):
+        return self._as(who, super().in_session, *a, **kw)
+
+
+def small(W):
+    team(W, ["alice", "bob"])
+    project(W, "alice", "web", ["acme/web"], ["bob"])
+    files = ["src/lib.rs", "src/pay.rs", "src/split.rs", "src/round.rs", "docs/notes.md", "Cargo.toml"]
+    for who in W.people:
+        W.checkout(who, "web", files=files)
+    W.at(15, 0, day=-1)
+    Fast(W, "bob", "claude-code", "sm-bob-1", "web", "round-cents").start().prompt("Round the last cent").edit(
+        "src/round.rs").stop().end()
+    W.at(9, 30)
+    Fast(W, "bob", "claude-code", "sm-bob-2", "web", "split-even").start().prompt("Split evenly").edit(
+        "src/split.rs", "src/pay.rs").stop().end()
+    W.real_time()
+    a = S(W, "alice", "pay-fees").prompt("Fees on payments").edit("src/pay.rs", "src/lib.rs").stop()
+    mark("the small history told")
+    pg = W.pages["alice"] = Page(W, "alice")
+    since = W.today
+    v = until(lambda: (lambda v: v if any(s["person"] == "bob" for s in v["sessions"]) else None)(
+        pg.get(f"/api/view?since={since}")["view"]), 60)
+    if not v:
+        raise Step("alice's view never shows bob's session" + (" (bob on the older Huddle)" if OLD else ""))
+    if v.get("busy", {}).get("on"):
+        raise Step(f"a project of two people is busy: {v.get('busy')}")
+    near = {s["label"]: (s.get("near9") or {}).get("kind") for s in v["sessions"] if s["person"] == "bob"}
+    if near.get("split-even") != "same":
+        raise Step(f"bob's split-even changed src/pay.rs as alice's pay-fees does, but near says {near}")
+    f = pg.get("/api/find?q=zzqx")
+    if f["folders"] or f["files"] or f["sessions"]:
+        raise Step(f"Find for nothing found something: {f}")
+    fo = pg.get(f"/api/folder?repo=acme/web&dir=nowhere/at/all&since={since}")
+    if fo.get("today") or fo.get("past") or fo.get("exists"):
+        raise Step(f"a folder nobody touched has a page full of work: {fo}")
+    print(f"small: busy {v['busy']['on']}; near {near}; nothing found for zzqx; an untouched folder is empty", flush=True)
+    specs = [{"name": "small-day-1440", "w": 1440, "h": 900, "dark": 0, "js": "",
+              "eval": "(()=>({find:!!document.querySelector('#find9'),fold:/more sessions? today/.test(document.body.innerText),near:(document.body.innerText.match(/Same file as your/g)||[]).length}))()"}]
+    got = page_day.browser(W, "alice", specs)["small-day-1440"]
+    if got["find"] or got["fold"] or got["near"] > 1:
+        raise Step(f"places get in the way on a small project: {got}")
+    # bob's computer goes away: alice's page says since when, and what it holds of him stays
+    W.cli("bob", "stop")
+    v = until(lambda: (lambda v: v if v.get("held", {}).get("away") else None)(
+        pg.get(f"/api/view?since={since}")["view"]), 60)
+    if not v:
+        raise Step("bob's computer stopped, and alice's view never says it is away")
+    near2 = {s["label"]: (s.get("near9") or {}).get("kind") for s in v["sessions"] if s["person"] == "bob"}
+    if near2.get("split-even") != "same":
+        raise Step(f"with bob away, what alice holds of him is gone: {near2}")
+    got = page_day.browser(W, "alice", [dict(specs[0], name="small-away-720", w=720, dark=1)])["small-away-720"]
+    print(f"away: {v['held']['away']}; near still {near2}; at 720 dark {got}", flush=True)
+    mark("the small project checked")
+
+
 if __name__ == "__main__":
     args = sys.argv[1:]
-    W = World("places", PEOPLE)
+    W = (Mixed if args[:1] == ["--small"] else World)("places", PEOPLE if args[:1] != ["--small"] else
+                                                     {"alice": "mbp", "bob": "xps"})
     try:
         if args[:1] == ["--keep"]:
             world(W)
             keep(W)
+        elif args[:1] == ["--small"]:
+            small(W)
         else:
             check(W, world(W, size=1200))
     except Step as e:

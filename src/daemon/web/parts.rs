@@ -26,7 +26,7 @@ const MAX_DIRS: usize = 30_000;
 /// How long git's answer for a folder is kept (the design: 10 minutes).
 const GIT_KEEP_MS: i64 = 600_000;
 
-type Built = (String, (i64, i64), i64, Arc<Index>);
+type Built = (String, i64, i64, Arc<Index>);
 static INDEX: OnceLock<StdMutex<Option<Built>>> = OnceLock::new();
 type GitKept = HashMap<(String, String), (i64, Value)>;
 static GIT: OnceLock<StdMutex<GitKept>> = OnceLock::new();
@@ -77,6 +77,7 @@ impl Daemon {
         let scope = team.as_ref().map(|t| t.scope(&self.key.public()));
         let mut evs = Vec::with_capacity(events.len());
         let mut people: HashMap<String, Option<String>> = HashMap::new();
+        let mut in_scope: HashMap<(String, Option<String>), bool> = HashMap::new();
         for e in events {
             let person = match people.get(&e.origin) {
                 Some(p) => p.clone(),
@@ -97,8 +98,19 @@ impl Daemon {
             let Some(person) = person else { continue };
             // a teammate's: only where a project we are both in lists its repository
             if e.origin != me {
-                let (Some(sc), Ok(o)) = (scope.as_ref(), e.origin.parse::<iroh::EndpointId>()) else { continue };
-                if sc.shared_names(e.ev.repo.as_deref(), &o).is_empty() {
+                let key = (e.origin.clone(), e.ev.repo.clone());
+                let shared = match in_scope.get(&key) {
+                    Some(b) => *b,
+                    None => {
+                        let b = match (scope.as_ref(), e.origin.parse::<iroh::EndpointId>()) {
+                            (Some(sc), Ok(o)) => !sc.shared_names(e.ev.repo.as_deref(), &o).is_empty(),
+                            _ => false,
+                        };
+                        in_scope.insert(key, b);
+                        b
+                    }
+                };
+                if !shared {
                     continue;
                 }
             }
@@ -119,11 +131,12 @@ impl Daemon {
                 path,
             });
         }
+        let read = util::now_ms() - now;
         let ix = Arc::new(Index::build(&evs));
         let took = util::now_ms() - now;
         if took > 300 {
             super::super::log(&format!(
-                "[places] {} events, {} files, {} sessions indexed in {took} ms",
+                "[places] {} events, {} files, {} sessions indexed in {took} ms ({read} ms reading them)",
                 evs.len(),
                 ix.files.len(),
                 ix.sessions.len()
