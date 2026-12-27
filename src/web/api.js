@@ -147,6 +147,8 @@ HUD.api={
  days:()=>maybe(get('/api/team/days')),
  /* what a day or a week of one project came to (sum.js): GET /api/sum, `from` and `to` this browser's days */
  sum:(scope,from,to)=>maybe(get('/api/sum',{...(typeof scope==='string'?{project:scope}:scope),from,to})),
+ /* places (parts.js): GET /api/find, /api/folder, /api/away, /api/theirs (web/parts.rs); an older Huddle answers null */
+ places:(route,o)=>/^(find|folder|away|theirs)$/.test(route)?maybe(get('/api/'+route,o||{})):Promise.resolve(null),
 
  /* ---- rights ---- */
  /* given and got, with what the giving sentence offers: the longest a grant may last, the projects shared, your

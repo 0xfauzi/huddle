@@ -356,6 +356,38 @@ in or asks them something (a session to join, asking to join, a request to appro
 that. What waited 10 minutes is no longer shown on the screen (the page has it). On a computer with nothing to show
 notifications with, nothing fails: the page has all of it.
 
+## Places (giant projects)
+
+A project of many thousand files and many people gets a place for each part of its code. It changes nothing on a
+small one: while the view's `busy.on` is false (two friends, a few folders), the page shows today's day as before,
+with at most one line about a friend's near work, and neither the fold nor Find appears. The page side is
+`src/web/where.js` (the rule: what a path's part is, its words, which files many people change) and
+`src/web/parts.js` (everything drawn); the daemon side is `src/daemon/web/parts.rs`. Any field or route missing (an
+older Huddle) shows nothing and breaks nothing: a route that answers 404 is said in a sentence where its screen would be.
+
+- **The project day, folded.** On a busy project the day shows your sessions, the teammates' sessions near yours
+  and those of today you met; the rest fold into one row, "11 more sessions not near yours", that opens in place.
+  A teammate's row says why it is near, strongest first: the same file now (`near9.kind` `same`), the same part
+  now (`here`), a file of yours lately (`lately`). The words of a part ("dashboards", "settings") are links to its
+  folder's page. Your own session is a full band at every length, live or ended.
+- **A folder's page** (`#folder=repo:dir`, `GET /api/folder`): who is in it now, who worked there, what is open in
+  it, today's work there drawn, and Before today with every person's sessions, not only yours. "Up to" the parent
+  folder and "Folders in it" lead up and down; a long path wraps after its slashes, never cut.
+- **Find** (`/` opens it, Escape closes; `GET /api/find`): folders, files, sessions and people across everything
+  this computer holds, with the held days said. One rule counts a match everywhere: a path matches a word when one
+  of its folders or its file name has a word that starts with it, the same in Find and in Session's sentence. With
+  no answer the day stays as it is and one sentence says so.
+- **A teammate's session by its files** (`GET /api/theirs`): their session's files in folder rows, opened from
+  their row on a busy project, since Huddle shows nobody's prompts.
+- **Session and Turn by folder.** Past 12 files in Session, or 8 in a Turn, the rows are folders ("views/dashboards,
+  31 files"), each opening to its files in place; nothing is drawn per file past what is shown, so a session of
+  5,000 files costs what one of 20 does. The band's counts are words, "6 tools, 431 files", never a number beside a
+  glyph.
+- **While you were away** (`GET /api/away`): who worked near yours while you were not here, once, above the day.
+- **Threads between teammates.** Two sessions of different people that changed the same file are stitched once per
+  pair, "and 3 more changed in both", with both knots on the strands' bodies where both ran; never between one
+  person's own sessions.
+
 ## Checks
 `tests/web/run.js` drives the page by real clicks against a stub daemon (`tests/web/stub.js`): a new person starts
 a team, a second person joins, both reach a live session, then every screen and state on a full sample team and on

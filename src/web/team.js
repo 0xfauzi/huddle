@@ -177,7 +177,7 @@ function model(){const me=C.me(),V0=withEve(C.view()||{sessions:[],messages:[],w
  const start=Math.min(...shown.map(p=>p.joined||now));
  const young=now-start<3*DAY;
  const projs=(V.projects||[]).filter(p=>p.people?.some(q=>q.me)&&!p.archived);
- return{name:T.name,now,t0,from:(f=>isFinite(f)?f:null)(Math.min(...T.people.map(p=>p.joined||Infinity))),people,ropes,msgs,files,young,projs}}
+ return{name:T.name,now,t0,from:(f=>isFinite(f)?f:null)(Math.max(Math.min(...T.people.map(p=>p.joined||Infinity)),HUD.parts?.heldFrom?.()||0))/* places: the days drawn start where this computer's holding starts, never bare lanes that read as nobody working (FAULTS2 18) */,people,ropes,msgs,files,young,projs}}
 
 /* the team link in at most two lines of its mono, cut in the middle (hd1-QX8_WpH3...TQO9x2Kt): the whole link goes
    through Copy the link and the title */
