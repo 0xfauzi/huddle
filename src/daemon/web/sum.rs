@@ -121,7 +121,7 @@ impl Daemon {
                 let mut out = HashMap::new();
                 for r in h.sessions_between(from, to_seen)? {
                     let marks = h.marks(&r.session)?;
-                    let task = h.first_prompt(&r.session)?.map(|t| crate::history::cut(&t, MAX_TASK));
+                    let task = h.first_prompt(&r.session)?.map(|t| crate::history::cut(&crate::doing::unframed(&t), MAX_TASK));
                     // Each turn of the period, as asked and answered and what it changed: the page tells a day of a
                     // few turns by them. Only of sessions this computer keeps, so only what this person may read.
                     let mut turns = Vec::new();

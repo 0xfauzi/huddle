@@ -132,7 +132,7 @@ const PAGE_JS: &str = include_str!("../web/page.js");
 /// The page's scripts, each by subject, in the order page.html loads them: the daemon's routes (api.js), the project
 /// day and sessions (page.js), shared drawing (draw.js), the time axis (clock.js) and the Team drawing (teamdraw.js),
 /// then one file per screen.
-const PAGE_SCRIPTS: [(&str, &str); 16] = [
+const PAGE_SCRIPTS: &[(&str, &str)] = &[
     ("api.js", include_str!("../web/api.js")),
     ("page.js", PAGE_JS),
     ("draw.js", include_str!("../web/draw.js")),
@@ -148,6 +148,10 @@ const PAGE_SCRIPTS: [(&str, &str); 16] = [
     ("sum.js", include_str!("../web/sum.js")),
     ("stopped.js", include_str!("../web/stopped.js")),
     ("told.js", include_str!("../web/told.js")),
+    ("room.js", include_str!("../web/room.js")),
+    ("approve.js", include_str!("../web/approve.js")),
+    ("record9.js", include_str!("../web/record9.js")),
+    ("zoom.js", include_str!("../web/zoom.js")),
     ("reach.js", include_str!("../web/reach.js")),
 ];
 const HOST_FONT: &[u8] = include_bytes!("../web/host.woff2");
@@ -231,7 +235,7 @@ type Body = UnsyncBoxBody<Bytes, Infallible>;
 type Response = hyper::Response<Body>;
 /// What a page was last sent of a live session (acting, bound, lost, earlier, mine, window, others act): sent again
 /// when it changes.
-type LiveSaid = (bool, bool, bool, u64, u64, bool, bool);
+type LiveSaid = (bool, bool, bool, u64, u64, bool, bool, Option<i64>);
 
 /// The web server's state, in memory only.
 #[derive(Default)]
@@ -252,6 +256,8 @@ pub(super) struct Web {
     /// Where a page that acts goes at once, by its token: a press on a notification brought it up there
     /// (`web_bring`).
     gos: HashMap<String, String>,
+    /// What was typed and not sent, newest first (`drafts`): in memory only.
+    drafts: Vec<drafts::Draft>,
 }
 
 /// `[web]` as the server uses it: the configured outside address, and a fixed port.
@@ -460,11 +466,21 @@ struct Page {
     /// stream was not open at that moment (a busy computer, a page still loading) comes back all the same. A code
     /// opens nothing until a hand-over file holds its hash.
     bye: (String, String),
+    /// When it said it closes (`POST /api/bye`, `leave.rs`): it goes `leave::BYE_MS` after its last stream closed.
+    said_bye: Option<i64>,
 }
 
 impl Page {
     fn new(conn: u64, key: String, now: i64) -> Page {
-        Page { conn, key, streams: 0, idle_since: now, streamed: false, bye: (random_hex(), random_hex()) }
+        Page {
+            conn,
+            key,
+            streams: 0,
+            idle_since: now,
+            streamed: false,
+            bye: (random_hex(), random_hex()),
+            said_bye: None,
+        }
     }
 
     /// The code as the page holds it.
@@ -1236,7 +1252,9 @@ impl Daemon {
                     .pages
                     .iter()
                     .filter(|(_, p)| {
-                        p.streams == 0 && now - p.idle_since >= if p.streamed { PAGE_GRACE_MS } else { LAUNCH_MS }
+                        p.streams == 0
+                            && (now - p.idle_since >= if p.streamed { PAGE_GRACE_MS } else { LAUNCH_MS }
+                                || p.said_bye.is_some_and(|b| now - b.max(p.idle_since) >= super::leave::BYE_MS))
                     })
                     .map(|(t, _)| t.clone())
                     .collect();
@@ -1560,9 +1578,11 @@ impl Daemon {
                     Err(e) => said_no(e),
                 }
             }
+            p if super::decide::ours(p) => self.record9_get(q).map_or_else(said_no, reply_json),
             p if follow::ours(p) => self.web_follow_get(conn, p, q).await,
             p if foryou::ours(p) => self.web_foryou_get(q),
             p if drafts::ours(p) => self.web_drafts_get(),
+            p if approve::ours(p) => self.web_approve_get(q),
             "/api/access" | "/api/keys" | "/api/reach" | "/api/report" | "/api/projects/loosens" => {
                 self.web_rights_get(path, q).await.unwrap_or_else(|| refuse(StatusCode::NOT_FOUND))
             }
@@ -1582,6 +1602,13 @@ impl Daemon {
             Err(e) => said_no(e),
         };
         match path {
+            "/api/bye" => {
+                if let Some(p) = self.web.lock().unwrap().pages.get_mut(token) {
+                    p.said_bye = Some(now_ms());
+                }
+                reply_json(json!({}))
+            }
+            p if super::decide::ours(p) => self.record9_post(p, body).map_or_else(said_no, reply_json),
             "/api/act" => {
                 let Some(b) = parse::<ActBody>(body) else { return refuse(StatusCode::BAD_REQUEST) };
                 if let crate::live::Action::Leave = b.action {
@@ -1647,6 +1674,7 @@ impl Daemon {
             p if follow::ours(p) => self.web_follow_post(conn, p, body).await,
             p if foryou::ours(p) => self.web_foryou_post(token, p, body),
             p if drafts::ours(p) => self.web_drafts_post(body),
+            p if approve::ours(p) => self.web_approve_post(p, body),
             _ => match path.strip_prefix("/api/team/") {
                 Some(what) => self.web_team(token, what, body).await,
                 None => match self.web_write_post(conn, path, body).await {
@@ -1741,6 +1769,7 @@ impl Daemon {
         let mut over: HashSet<String> = HashSet::new();
         let mut view_hash: Option<blake3::Hash> = None;
         let mut view_at = tokio::time::Instant::now() - Duration::from_secs(VIEW_CHECK_SECS);
+        let mut rights = self.rights_moved.load(std::sync::atomic::Ordering::Relaxed);
         let mut ping_at = tokio::time::Instant::now();
         if tx.send(line(json!({ "k": "hello" }))).await.is_err() {
             return;
@@ -1777,6 +1806,11 @@ impl Daemon {
                 // What it is drawn with is read again now, not at the next look.
                 view_at = tokio::time::Instant::now() - Duration::from_secs(VIEW_CHECK_SECS);
             }
+            // A right came or went (this page's waiters above were registered first: none is missed).
+            let moved = self.rights_moved.load(std::sync::atomic::Ordering::Relaxed);
+            if std::mem::replace(&mut rights, moved) != moved {
+                view_at = tokio::time::Instant::now() - Duration::from_secs(VIEW_CHECK_SECS);
+            }
             // A press on a notification, brought up on this page (it acts for the person): where it goes.
             let go = self.web.lock().unwrap().gos.remove(token);
             if let Some(go) = go
@@ -1802,8 +1836,16 @@ impl Daemon {
                 }
                 let mine = page.mine.last().map_or(0, |r| r.id);
                 // (whether another page or terminal acts is part of it: a page that only watches says so at once)
-                let state =
-                    (page.acting, page.bound, page.lost, page.earlier, mine, page.window.is_some(), page.others_act);
+                let state = (
+                    page.acting,
+                    page.bound,
+                    page.lost,
+                    page.earlier,
+                    mine,
+                    page.window.is_some(),
+                    page.others_act,
+                    page.left_at,
+                );
                 if from > 0 && page.items.is_empty() && said.get(id) == Some(&state) {
                     continue;
                 }
@@ -2144,9 +2186,11 @@ impl Daemon {
 
 mod actions;
 mod agentfiles;
+mod approve;
 mod computer;
 mod days;
 mod drafts;
+pub(super) use drafts::forget_file as forget_drafts_file;
 mod folder;
 mod follow;
 mod foryou;

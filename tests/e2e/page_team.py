@@ -399,8 +399,6 @@ def part_computer():
         P.shot("alice", "every-check")
         c = lambda: conf(P, "alice")
         # the daily four
-        change(P, "alice", "Messages from teammates\u2019 agents", "delivered", "held for you")
-        P.check("held: saved at once", until(lambda: re.search(r'default\s*=\s*"hold"', c()), 10), c())
         change(P, "alice", "Messages from teammates\u2019 agents", "held for you", "refused")
         P.check("refused: saved at once", until(lambda: re.search(r'default\s*=\s*"refuse"', c()), 10), c())
         change(P, "alice", "What teammates see", "the last folder and the branch", "the full path", window=True)
@@ -652,7 +650,7 @@ def part_nowindow():
         t = P.text("alice")
         P.check("This computer: the full path is not offered, and the sentence says why",
                 "The full path needs Huddle\u2019s window, which cannot open on this computer" in t, t[:1500])
-        change(P, "alice", "Messages from teammates\u2019 agents", "delivered", "refused")
+        change(P, "alice", "Messages from teammates\u2019 agents", "held for you", "refused")
         P.check("what shows teammates less is still changed at once",
                 until(lambda: re.search(r'default\s*=\s*"refuse"', conf(P, "alice")), 10), conf(P, "alice"))
         P.click("alice", "Messages from teammates\u2019 agents: refused. Change")
@@ -1461,7 +1459,7 @@ def part_out():
         until(lambda: "out of acme" in P.text("bob"), 30)
         t = P.text("bob")
         P.check("bob's Team: carol's ended session is called web-claude, never by the project's name",
-                "web-claude" in t and not re.search(r"\b(in|works in) web(?![-\w])", t), t[:900])
+                "web-claude" in t and not re.search(r"\b(?<!every session )(in|works in) web(?![-\w])", t), t[:900])
         P.check("bob's Team: who took dana out and when, as a person says it",
                 re.search(r"taken out by alice at \d\d:\d\d\b", t) is not None and "at yesterday" not in t and "at today" not in t, t[:900])
         lab = P.B("eval", "bob", js="[...document.querySelectorAll('#team button,#team .lb,#team .tm-lb')].map(e=>e.getAttribute('aria-label')||'').filter(x=>/session/.test(x))").get("value") or []

@@ -133,6 +133,7 @@ A row whose check fails in the tour fails the part.
 | `huddle approvals` | What waits for you, above the project day: bob asks for your approval, with the command | `day = bob asks for your approval` |
 | `huddle approvals --json` | No screen: agents and scripts | - |
 | `huddle approvals answer` | What waits for you: Open the window | story:live |
+| (approve, one session) | A live session's right column: Let alice answer deletes, commits and pushes (Huddle's window); Take it back | `tests/e2e/approve.py` |
 | `huddle approvals refuse` | What waits for you: Refuse, then the note and Refuse | `day > Refuse = Why, for bob’s agent` |
 | `huddle approvals refuse --note` | What waits for you: Refuse, the note on one line | `day > Refuse = Why, for bob’s agent` |
 | `huddle approvals log` | This computer: The record of approvals | `record = Every request a project’s rule made wait for an approver` |
@@ -293,7 +294,7 @@ A row whose check fails in the tour fails the part.
 | `config: auto_update` | No screen: installing (new versions) | - |
 | `config: port` | Network, storage: Teammates reach this computer on any free port; Port, any free port or one typed | `more > Port: any free port. Change = port 41641` |
 | `config: debug_log` | Network, storage: A debug log is not written | `more = A debug log is not written.` |
-| `config: inbound.default` | This computer: Messages from teammates' agents to yours are delivered | `computer = Messages from teammates` |
+| `config: inbound.default` | This computer: Messages from teammates' agents to yours are held for you | `computer = Messages from teammates` |
 | `config: inbound.people.NAME` | Team: a teammate, Messages from bob's agents | `person = Messages from bob` |
 | `config: folders.PATH` | This computer: Keep a folder off | `computer = Keep a folder off` |
 | `config: activity.capture` | Network, storage: What your sessions do is shown to people who may see the session | `more = What your sessions do` |
@@ -366,3 +367,7 @@ A row whose check fails in the tour fails the part.
 | Huddle on this computer has stopped, with a way back that is not a terminal | Every place: a bar over the page says when it stopped and how it comes back on this computer: by itself where it runs in the background, from Huddle in the applications (or the Start menu) where the app entry is there; only where neither is, by typing huddle in a terminal. The page looks for it every few seconds (Try now) and comes back with it | story:team; e2e:page_back stop |
 | The window cannot be shown here: say why and what to do | Every place: a line at the top, and each action that needs the window marked | story:team |
 | About: version, the fonts' licence | Network, storage: Huddle 0.1.0, Read the licence | `more = Read the licence` |
+| Leaving a live session by closing the page: the others see "left" in about two seconds, not half a minute | No screen of its own: the page says goodbye as it closes (`POST /api/bye`) | e2e:record |
+| Since you left: back in a session one left, what happened meanwhile (turns by whom, decisions, who came and went) | Session: the right column, Since you left (N minutes), Read the record | e2e:record |
+| A decision written down in a live session, seen by everyone in it | Session: Write down a decision (the host); each decision under what waits, who and when | e2e:record |
+| The record of a session together: who, when, turns by whom, suggestions, decisions, what was allowed for someone, files; copied or saved as text | Session (live or kept, from the project's day): Read the record, Copy, Save as text | e2e:record |

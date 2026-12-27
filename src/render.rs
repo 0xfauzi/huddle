@@ -979,7 +979,7 @@ fn age(ms: i64) -> String {
 }
 
 /// The calendar date and time of `ms` since the epoch: local where the system says what that is, UTC elsewhere.
-fn local(ms: i64) -> (i64, u32, u32, u32, u32, u32) {
+pub(crate) fn local(ms: i64) -> (i64, u32, u32, u32, u32, u32) {
     let secs = ms.div_euclid(1000);
     #[cfg(unix)]
     {

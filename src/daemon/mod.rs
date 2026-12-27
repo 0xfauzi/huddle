@@ -5,9 +5,11 @@
 mod activity;
 mod antigravity;
 mod approvals;
+mod approve;
 mod approver;
 mod ask;
 mod confirm;
+mod decide;
 pub(crate) use confirm::window_check;
 mod diagnostics;
 mod directory;
@@ -18,6 +20,7 @@ mod gate;
 mod grants;
 mod history;
 mod joined;
+mod leave;
 mod live;
 mod live_claude;
 mod live_codex;
@@ -151,10 +154,13 @@ pub async fn run(service: bool, after: bool) -> Result<()> {
     tokio::spawn(daemon.clone().settings_loop());
     tokio::spawn(daemon.clone().joined_loop());
     tokio::spawn(daemon.clone().history_prune_loop());
+    web::forget_drafts_file();
     tokio::spawn(daemon.clone().home_loop());
     tokio::spawn(daemon.clone().relay_loop());
     tokio::spawn(daemon.clone().web_keep_open());
     tokio::spawn(daemon.clone().foryou_loop());
+    // An updated Huddle writes its Claude Code add-on again (`setup::claude_addon`).
+    tokio::task::spawn_blocking(|| crate::setup::claude_addon::refresh().inspect(|l| log(l)));
     loop {
         let stream = listener.accept().await?;
         tokio::spawn(daemon.clone().serve(stream));
@@ -294,6 +300,8 @@ pub struct Daemon {
     approvals: Mutex<approvals::Approvals>,
     /// The approval gate's policies and state, folded from the approval record (see `gate`).
     gate: Mutex<gate::GateState>,
+    /// The handed way's asks in flight (see `approve`). A leaf lock.
+    approve: Mutex<approve::State>,
     /// The settings watch (see `record`). Taken before `inner`, never after.
     watch: Mutex<record::Watch>,
     /// Joined sessions, both sides, in memory only (see `joined`). Never held while `inner` is taken.
@@ -308,6 +316,8 @@ pub struct Daemon {
     hist: history::Keeper,
     /// Woken on every live-session event, for `LiveSince` long-polls.
     live_changed: Notify,
+    /// Counts rights given, taken back or dropped here, so that an open page reads them at once (`web_stream`).
+    rights_moved: std::sync::atomic::AtomicU64,
     /// The page's web server, its launches and its pages (see `web`). A leaf lock.
     web: Mutex<web::Web>,
     /// The last hook event of each agent since this daemon started, for `huddle doctor` (see `diagnostics`).
@@ -584,6 +594,7 @@ impl Daemon {
             confirm_done: Notify::new(),
             full: Default::default(),
             approvals: Default::default(),
+            approve: Default::default(),
             gate: Default::default(),
             watch: Default::default(),
             joined: Default::default(),
@@ -592,6 +603,7 @@ impl Daemon {
             live: Default::default(),
             hist: Default::default(),
             live_changed: Notify::new(),
+            rights_moved: Default::default(),
             web: Mutex::new(web::Web::at(paths::home().join("live"))),
             hooks_seen: Default::default(),
             heard: Default::default(),
@@ -902,6 +914,7 @@ impl Daemon {
             Request::LiveEarlier => json!(self.live_earlier_view()),
             Request::PageOpen { join } => json!(self.page_open(join).await?),
             Request::StatusLine { agent, session_id } => json!(self.status_line(&agent, &session_id)),
+            Request::AnswerWaiting { words } => json!(self.answer_waiting(words).await?),
             Request::GateShow => {
                 // `gate set`, `on`, `off` and `clear` ask for this once they have written the settings files.
                 let this = self.clone();

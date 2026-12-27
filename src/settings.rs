@@ -471,7 +471,7 @@ mod tests {
         let changes = vec![
             check(&now, "activity.keep_days", &json!(30)).unwrap(),
             check(&now, "share_paths", &json!(true)).unwrap(),
-            check(&now, "inbound.people.bob", &json!("hold")).unwrap(),
+            check(&now, "inbound.people.bob", &json!("refuse")).unwrap(),
         ];
         let out = edit(text, &changes).unwrap();
         assert!(out.starts_with("# my settings\nperson = \"alex\" # me\nfuture_key = 3\n"), "{out}");
@@ -480,19 +480,20 @@ mod tests {
         let c: Config = toml::from_str(&out).unwrap();
         assert_eq!(c.activity.keep_days, 30);
         assert!(c.share_paths);
-        assert_eq!(c.policy_for("bob"), Policy::Hold);
+        assert_eq!(c.policy_for("bob"), Policy::Refuse);
         // Taking a person's own rule out.
         let again = edit(&out, &[check(&c, "inbound.people.bob", &Value::Null).unwrap()]).unwrap();
-        assert_eq!(toml::from_str::<Config>(&again).unwrap().policy_for("bob"), Policy::Accept);
+        assert_eq!(toml::from_str::<Config>(&again).unwrap().policy_for("bob"), Policy::Hold);
     }
 
     #[test]
     fn more_for_teammates_is_told_apart_from_less() {
         let now = Config::default();
         let raises = |k: &str, v: Value| check(&now, k, &v).unwrap().raises;
-        // The defaults: deliver, no full paths, capture on, 8 hours, LAN on.
-        assert!(!raises("inbound.default", json!("hold")));
-        assert!(!raises("inbound.default", json!("accept")), "the same is not more");
+        // The defaults: hold, no full paths, capture on, 8 hours, LAN on.
+        assert!(!raises("inbound.default", json!("refuse")));
+        assert!(!raises("inbound.default", json!("hold")), "the same is not more");
+        assert!(raises("inbound.default", json!("accept")));
         assert!(raises("share_paths", json!(true)));
         assert!(!raises("share_paths", json!(false)));
         assert!(raises("share_unmanaged", json!(true)));

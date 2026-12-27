@@ -14,7 +14,7 @@ let T=null,DAYS=null,ACC=null,WT=null,EVE=null,err=null,loading=null,PREV=null,f
 const ui={panel:null,who:null,held:null,keys:null,rights:null,link:null,newLink:false,words:null,meWords:null,sureMachine:null,sureTeam:false,cmpBad:false,give:null,given:null,noWin:null,passed:null,find:'',flash:null,flashWho:null,allWaits:false,cmpDone:{},tookOut:{},more:false};
 const HOUR=3600000,DAY=86400000;
 async function load(){if(loading)return loading;loading=(async()=>{try{const[p,d,a,w,e,pj,tn]=await Promise.all([API.people(),API.days().catch(()=>null),API.access().catch(()=>null),API.writeTo().catch(()=>null),API.view(K.midnight(Date.now())-6*HOUR).catch(()=>null),API.projects().catch(()=>null),API.teamNow().catch(()=>null)]);/* whether this computer reaches the relay is read with the people, so an open page says it when it changes */if(tn&&HUD.state?.team){HUD.state.team={...HUD.state.team,...tn};HUD.state.relay=tn.relay||HUD.state.relay}if(pj)PJO=new Map((pj.projects||[]).map(q=>[q.name,q]));T=p;DAYS=d;ACC=a;WT=w;EVE=e?.view||null;err=null;D.setTeam(T.people);
-  if(T.people.filter(x=>!x.removed).length<2&&!ui.link)ui.link=(await API.link(false).catch(()=>null))?.link||null}
+  if(T.people.filter(x=>!x.removed).length<2&&!ui.link)ui.link=(await API.link(false).catch(()=>null))?.link||null;letsNew()}
  catch(e){err=e.message}finally{loading=null}C.redraw()})();return loading}
 S.prime=()=>load();
 /* the team is being read again: the page waits before it says the headline, which may still be the one of before */
@@ -271,16 +271,28 @@ function say(M,p){const me=C.me(),big=M.people.length>8,inR=M.ropes.filter(x=>x.
   /* adding them to a project asks in Huddle's window: where it cannot open, the button makes the project only, and says so */
   /* (only when the adding is yours to do: when someone else adds them, this computer's window has nothing to do with it) */
   if(HUD.state?.window?.ok===false&&!(ask&&!said)&&acts?.[0]){acts[0][0]=into?`Open ${into.name}`:'Make a project';x+=` Adding ${p.name} to it needs Huddle\u2019s window, which cannot open on this computer.`}}
+ /* what they let you do now: news to you, so before where they are; after what there is to do about them (words not
+    compared, their drive on a right of yours) */
+ const lets=p.me||said?null:letsYou(p.name);if(lets)x=xl||/^May drive/.test(x||'')||acts?`${lets}${x?' '+x:''}`:lets;
  /* another computer of yours, while its words wait and once it is in (design3 invite-me-words, invite-me-joined) */
  if(p.me){const ml=meLine(T.people.find(q=>q.me)||{});if(ml){x=ml;xl=null}}
  /* (said last, so that no other line hides it, also for someone new) */
  const old=ms.filter(m=>m.older).map(m=>m.name);if(old.length)x=`${C.list(old)} ${old.length>1?'run':'runs'} an older Huddle, on public servers.`,xl=null;
- else if(big&&!r&&!p.me)x=null;
+ else if(big&&!r&&!p.me)x=lets;
  /* (ds: the phrase said shorter, where a long name leaves no room for the whole one beside it; the whole stays in
     its label and on hover) */
  /* the right and its Take back stand together, at rest, in the line under the name ("May drive until 17:00. Take back"): a hover-only button over the name would hide both the name and that a right can be taken back */
  if(act&&x&&/^May drive/.test(x)&&!xl){xl=act;act=null}
  return{d,dt,ds:/^away/.test(dt||'')?'away':dt,x,xl,act,acts,aria:`${p.me?'You':p.name}, ${d}`}}
+
+/* what someone lets you do now, in one sentence for the line under their name: driving holds watching. "May hand you the
+   wheel" is the right to drive, which is used only when they pass it */
+const letsYou=p=>{const G9=(ACC?.grants||[]).filter(g=>g.got&&g.live&&g.grantor===p&&g.expires_at>Date.now());if(!G9.length)return null;
+ const place=g=>g.session?g.label||(C.view()?.sessions||[]).find(s=>s.id===g.session)?.label||'one session':g.project?`every session in ${g.project}`:'every session';
+ const of=r=>G9.filter(g=>g.right===r).sort((a,b)=>b.expires_at-a.expires_at)[0],w=of('drive')||of('watch-full')||of('approve');if(!w)return null;
+ return`${w.right==='drive'?'May hand you the wheel in':w.right==='approve'?'Lets you approve in':'Lets you watch'} ${place(w)} until ${hm(w.expires_at)}.`};
+/* a right that came while this page stands on Team is said too, once: a screen reader does not see the line change */
+let LETS9=null;const letsNew=()=>{const now=new Map((ACC?.grants||[]).filter(g=>g.got&&g.live).map(g=>[g.id,g.grantor]));if(LETS9&&ACC)for(const p of new Set([...now].filter(([id])=>!LETS9.has(id)).map(([,p])=>p))){const s=letsYou(p);if(s)C.say(`${p}: ${s}`)}if(ACC)LETS9=now};
 
 /* the team's projects someone is in, as Huddle lists them all (GET /api/projects), also those this person is not in */
 const theirs=n=>PJO?[...PJO.values()].filter(q=>!q.archived&&(q.people||[]).some(x=>(x.name||x)===n)).map(q=>q.name):[];
