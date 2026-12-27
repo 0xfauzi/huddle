@@ -32,11 +32,13 @@ def sparse(W):
     for hh in range(8, 16):
         W.at(hh, 30)
         b.edit(f"src/queue/step{hh}.ts").stop()
-    W.at(14, 11)
-    a = Session(W, "alice", "claude-code", "t-alice-min", "web", "typo").start().prompt("fix the typo in the footer")
-    a.edit("src/footer.tsx")
-    W.at(14, 12)
-    a.stop().end()
+        if hh == 14:
+            W.at(14, 41)
+            a = Session(W, "alice", "claude-code", "t-alice-min", "web", "typo").start().prompt(
+                "fix the typo in the footer")
+            a.edit("src/footer.tsx")
+            W.at(14, 42)
+            a.stop().end()
     W.at(16, 10)
     b.edit("src/queue/done.ts").stop().end()
     now = page_day.real_ms() - W.today
