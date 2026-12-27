@@ -5,7 +5,7 @@ W=$(cd "${1:-.}" && git rev-parse --show-toplevel); D=/home/user/huddle-kit; T=/
 exec 7>$D/land.lock; flock 7; cd "$W"
 [ -z "$(git status --porcelain)" ] || { echo "commit your work first"; exit 1; }
 [ -z "$(git -C $T status --porcelain)" ] || { echo "$T is not clean: tell the lead"; exit 1; }
-git fetch -q origin claude/p10-together && git -C $T merge -q --ff-only FETCH_HEAD # what sessions on other machines landed
+git fetch -q origin claude/p10-together && git -C $T merge -q --ff-only $(git rev-parse FETCH_HEAD) # what sessions on other machines landed
 git merge --no-edit claude/p10-together || { echo "CONFLICTS: resolve with understanding of both sides, commit, run land again"; exit 1; }
 cargo fmt --check >/dev/null || { cargo fmt; git commit -qam "Format" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_013c5M5w6RfTA85F8pxGenXT"; }
