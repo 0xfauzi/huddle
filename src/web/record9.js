@@ -52,10 +52,12 @@ function record(r,me){const L=[],row=(t,...d)=>{d=d.filter(Boolean);if(d.length)
  const span=(a,b,n)=>n===1||hm(a)===hm(b)?hm(a):`${hm(a)} to ${hm(b)}`;
  row(`${r.label}, ${hm(r.from)} to ${hm(r.to)}`,r.people.map(p=>p===me?'you':p).join(', ').replace(/^you/,'You'));
  row('Turns',r.by.length?r.by.map(b=>`${b.name===me?'you':b.name} ${b.n} (${span(b.first,b.last,b.n)})`).join(', ').replace(/^you/,'You'):'None');
- const per=new Map;for(const s of r.sent||[])per.set(s.name,{s:s.n,a:0});for(const a of r.aside||[]){const x=per.get(a.by)||{s:0,a:0};x.a++;per.set(a.by,x)}
- row('Suggestions',...[...per].map(([p,x])=>`${p===me?'You':p} ${x.s+x.a}: ${[x.s?`${x.s} sent`:null,x.a?`${x.a} set aside`:null].filter(Boolean).join(', ')}`),...(r.aside||[]).map(a=>h('span',{cls:'as9'},a.text)));
- row('Allowed for someone',...(r.allowed||[]).map(a=>`${a.by} allowed ${String(a.what).split('\n')[0]} (${hm(a.at)})`));
+ /* the drawing's words: sent changed, sent as written, set aside and why (an older Huddle gives no split: "sent") */
+ const Q=t=>`\u201c${t}\u201d`,per=new Map;for(const s of r.sent||[])per.set(s.name,{c:s.changed??0,w:s.changed==null?0:s.n-s.changed,s:s.changed==null?s.n:0,a:0});for(const a of r.aside||[]){const x=per.get(a.by)||{c:0,w:0,s:0,a:0};x.a++;per.set(a.by,x)}
+ row('Suggestions',...[...per].map(([p,x])=>`${p===me?'You':p} ${x.c+x.w+x.s+x.a}: ${[x.c?`${x.c} sent changed`:null,x.w?`${x.w} sent as written`:null,x.s?`${x.s} sent`:null,x.a?`${x.a} set aside`:null].filter(Boolean).join(', ')}`),...(r.aside||[]).map(a=>h('span',{cls:'as9'},a.words!=null?`${Q(a.words)}${a.why?`: ${a.why}`:''}`:a.text)));
+ row('Allowed for someone',...(r.allowed||[]).map(a=>`${a.by===me?'You':a.by} allowed ${String(a.what).split('\n')[0]} (${hm(a.at)}${a.note?`, ${a.fine&&a.fine!==a.by?`${a.fine===me?'you':a.fine}: `:''}${Q(a.note)}`:''})`));
  row('Decided',...decisions(r).map(d=>`${d.text} (${d.by===me?'you':d.by}, ${hm(d.at)}${d.agreed.length?`; ${list(d.agreed.map(p=>p===me?'you':p))} agreed`:''})`));
+ row('Open',...(r.open||[]).map(o=>`${o.by===me?'Your':`${o.by}\u2019s`} suggestion ${Q(o.text)} has no answer`));
  row('Changed',(r.changed||[]).map(c=>`${c.path.split('/').pop()} +${c.added}${c.removed?` \u2212${c.removed}`:''}`).join(', '));
  const save=()=>{const text=r.text,type='text/plain;charset=utf-8',name=`${String(r.label).replace(/[^\w.-]+/g,'-')}-${new Date(r.from).toISOString().slice(0,10)}.txt`;const u=URL.createObjectURL(new Blob([text],{type}));const a=h('a',{href:u,download:name});document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),2000)};
  return h('section',{cls:'rec9','aria-label':'The record'},h('dl',{cls:'rec9p'},L),h('p',{cls:'say9'},`Counted from what happened; kept on this computer.`),
@@ -76,7 +78,11 @@ R.todo=(S,todo,x)=>{if(!S?.sid||S.box)return;const me=x.me,L=x.live,redraw=x.red
  const mark=(L?.items?.length||0)+':'+(L?.ended?1:0)+':'+(S.s?.last_at||0),r=rec(sid,mark,redraw);
  const live=!!S.live&&!S.over,host=x.host,items=L?.items||[];
  if(R.form&&R.form!==sid){R.form=null;R.focused=0}
- if(R.open===sid&&r){todo.append(record(r,me));return}
+ /* the record open: it alone under the people, as the prototype draws it (moment 9): what the column said before is
+    put out of sight while it is open, and Close brings it back */
+ if(R.open===sid&&r){for(const c of todo.children)c.hidden=true;/* (the ending's box above, #next, is put out of sight by page.css while the record is open) */const el=record(r,me);todo.append(el);
+  if(R.shown!==sid){R.shown=sid;requestAnimationFrame(()=>el.isConnected&&el.scrollIntoView({block:'nearest'}))}return}
+ if(R.shown===sid)R.shown=null;
  const cb=r&&S.role==='guest'&&live?cameBack(r):null;
  if(cb&&!R.gone.has(sid+':'+cb.back)&&Date.now()-cb.back<2*3600000)todo.append(since(r,cb,me,items));
  const ds=decisions(r,items);
