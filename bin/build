@@ -1,4 +1,5 @@
 #!/bin/bash
+echo "clock: $(date -u +%H:%M) UTC. All landed by 18:20; what is not good by then is left out whole and named."
 # Usage: build [worktree]. Builds that worktree's huddle into <worktree>/target/debug/huddle. Up to 3 builds at once.
 W=$(cd "${1:-.}" && git rev-parse --show-toplevel); P=/home/user/huddle-kit/par
 export CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 RUSTFLAGS="-Clink-arg=-fuse-ld=lld"

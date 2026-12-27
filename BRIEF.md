@@ -82,3 +82,11 @@ and checking logs, traces and screenshots while using it like a real app."
 - LANE "places" IS TAKEN: it is built in another cloud session on another machine (branch claude/p10-places on GitHub). If your lane is
   "places": change nothing here and report at once with that sentence.
 - `land` now also brings in what sessions on other machines landed (origin claude/p10-together): conflicts may name work you do not know.
+
+## THE CLOCK (27 Dec, 17:05 UTC; `date -u`)
+The owner wants everything in two hours, with no loss of quality, looks or speed of the program. So:
+- Every lane: main path landed by 17:35, everything you will land is landed by 18:05, report by 18:10. Those who use the merged
+  program: fixes landed by 18:40, report by 18:45. The lead checks, runs CI once and looks at every screen until 19:05.
+- Quality is not what gives way: what is not finished and good by then is LEFT OUT whole (no half screen, no dead button, no words that
+  promise it), kept on your branch, and named in your report. Finish the thing in hand before you begin another.
+- Order inside a lane: what two people meet in their first hour together first; rare cases last.

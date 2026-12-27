@@ -1,4 +1,5 @@
 #!/bin/bash
+echo "clock: $(date -u +%H:%M) UTC. All landed by 18:20; what is not good by then is left out whole and named."
 # Usage: land [worktree]. Lands a lane's committed work on claude/p10-together: merges the newest one in (conflicts: resolve, commit, run again),
 # formats, builds, uses the program as two people for a minute (quick.py: open the pictures it names), then moves claude/p10-together.
 W=$(cd "${1:-.}" && git rev-parse --show-toplevel); D=/home/user/huddle-kit; T=/home/user/huddle-p10
