@@ -1019,6 +1019,8 @@ impl Daemon {
                     l.push_failed = true;
                     l.reg.tier = Tier::Turn;
                 }
+                // Teammates say "at its next step" from now on, before they write (reach.rs).
+                self.presence_changed();
             }
         }
     }

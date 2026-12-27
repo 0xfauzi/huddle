@@ -148,11 +148,13 @@ const PAGE_SCRIPTS: &[(&str, &str)] = &[
     ("sum.js", include_str!("../web/sum.js")),
     ("stopped.js", include_str!("../web/stopped.js")),
     ("told.js", include_str!("../web/told.js")),
+    ("writing.js", include_str!("../web/writing.js")),
     ("room.js", include_str!("../web/room.js")),
     ("approve.js", include_str!("../web/approve.js")),
     ("record9.js", include_str!("../web/record9.js")),
     ("zoom.js", include_str!("../web/zoom.js")),
     ("wheel.js", include_str!("../web/wheel.js")),
+    ("reach.js", include_str!("../web/reach.js")),
 ];
 const HOST_FONT: &[u8] = include_bytes!("../web/host.woff2");
 const MONO_FONT: &[u8] = include_bytes!("../web/mono.woff2");
@@ -1350,6 +1352,7 @@ impl Daemon {
                     let max = match path.as_str() {
                         RECORD_CHECK => MAX_RECORD_BODY,
                         WRITE_SEND => MAX_WRITE_BODY,
+                        crate::daemon::writing::PATH => crate::daemon::writing::MAX_BODY,
                         _ => MAX_BODY,
                     };
                     let body = match read_body(body, max).await {
@@ -1578,9 +1581,11 @@ impl Daemon {
                     Err(e) => said_no(e),
                 }
             }
+            crate::daemon::writing::PATH => reply_json(self.writing_get(q.get("session").map_or("", |s| s.as_str()))),
             p if super::decide::ours(p) => self.record9_get(q).map_or_else(said_no, reply_json),
             p if follow::ours(p) => self.web_follow_get(conn, p, q).await,
             p if foryou::ours(p) => self.web_foryou_get(q),
+            p if strip::ours(p) => self.web_strip_get(),
             p if drafts::ours(p) => self.web_drafts_get(),
             p if approve::ours(p) => self.web_approve_get(q),
             "/api/access" | "/api/keys" | "/api/reach" | "/api/report" | "/api/projects/loosens" => {
@@ -1671,8 +1676,10 @@ impl Daemon {
                 };
                 confirm(self.grant_issue_from_page(&b.to, right, None, Some(b.project), b.minutes.clamp(1, 24 * 60)))
             }
+            crate::daemon::writing::PATH => reply_json(self.writing_post(body)),
             p if follow::ours(p) => self.web_follow_post(conn, p, body).await,
             p if foryou::ours(p) => self.web_foryou_post(token, p, body),
+            p if strip::ours(p) => self.web_strip_post(p, body).await,
             p if drafts::ours(p) => self.web_drafts_post(body),
             p if approve::ours(p) => self.web_approve_post(p, body),
             _ => match path.strip_prefix("/api/team/") {
@@ -1730,6 +1737,11 @@ impl Daemon {
             p.streamed = true;
         }
         let (tx, rx) = mpsc::channel::<Bytes>(64);
+        // Writing together: changes to the boxes shown in live sessions, as they come (`writing`).
+        self.writing_feed(tx.clone());
+        // Working together's strip, on the same stream: at once, then each time it changes (docs/together.md).
+        let (d, strip_tx) = (self.clone(), tx.clone());
+        tokio::spawn(async move { d.together_feed(&strip_tx, |v| v["k"] = json!("strip")).await });
         let (d, token) = (self.clone(), token.to_string());
         tokio::spawn(async move {
             d.web_stream(&token, conn, &tx).await;
@@ -2199,6 +2211,7 @@ mod record;
 mod rights;
 /// A gate rule in the page's words, for Huddle's window too (`approver`).
 pub(super) use rights::rule_words;
+mod strip;
 mod sum;
 #[cfg(test)]
 mod tests;
