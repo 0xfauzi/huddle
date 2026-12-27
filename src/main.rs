@@ -302,6 +302,12 @@ enum Cmd {
     /// Set what the current agent session is doing (run from inside the agent's shell)
     Status {
         doing: Vec<String>,
+        /// Report a shell-only session in this directory, without hooks or MCP
+        #[arg(long, requires = "state", conflicts_with = "name")]
+        session: Option<String>,
+        /// Explicit shell status. End withdraws the session from the live directory.
+        #[arg(long, requires = "session", value_parser = ["busy", "idle", "end"])]
+        state: Option<String>,
         /// Rename this session. Taking an offline conversation's name on this computer brings its waiting mail.
         #[arg(long)]
         name: Option<String>,
@@ -648,6 +654,9 @@ enum Cmd {
         /// The session's name; reachable as <you>/<name>
         #[arg(long = "as", default_value = "agent")]
         name: String,
+        /// Read a shell session registered by status in this directory, without changing its state
+        #[arg(long, conflicts_with = "name")]
+        session: Option<String>,
         /// Give up after this many seconds
         #[arg(long, default_value_t = 600)]
         wait: u64,
@@ -757,7 +766,6 @@ async fn main() -> Result<()> {
     }
 }
 
-/// The agent session this shell belongs to, if it runs inside one.
 /// A session driven from the command line (`huddle listen --as <id>`, or `terminal` for plain-terminal sends): kept
 /// alive like a hook-known session, so it stays reachable between commands.
 async fn cli_session(link: &std::sync::Arc<Link>, id: &str, event: &str) -> Result<HookReply> {
@@ -765,10 +773,33 @@ async fn cli_session(link: &std::sync::Arc<Link>, id: &str, event: &str) -> Resu
     if id == "terminal" {
         cwd = terminal_cwd(cwd, here_off(), agent_shell())?;
     }
-    let req = Request::Hook(HookCall {
+    link.call(Request::Hook(command_hook("cli", id, id, cwd, event))).await
+}
+
+// A shell has no conversation id. Keep two checkouts using the same local name independent.
+fn shell_session(name: &str) -> Result<(String, String)> {
+    if name == "terminal" {
+        bail!("terminal is reserved for the person using this machine");
+    }
+    if name.is_empty() || util::slug(name) != name {
+        bail!("use a session name like api-review (lowercase letters, digits and hyphens)");
+    }
+    if let Some(why) = here_off() {
+        bail!(why);
+    }
+    let cwd = std::env::current_dir()?
+        .into_os_string()
+        .into_string()
+        .map_err(|_| anyhow::anyhow!("invalid directory name"))?;
+    let id = format!("{name}-{}", blake3::hash(cwd.as_bytes()));
+    Ok((id, cwd))
+}
+
+fn command_hook(agent: &str, id: &str, name: &str, cwd: String, event: &str) -> HookCall {
+    HookCall {
         activity: None,
         through_reason: Some(false),
-        agent: "cli".into(),
+        agent: agent.into(),
         event: event.into(),
         session_id: id.into(),
         cwd: Some(cwd),
@@ -776,16 +807,15 @@ async fn cli_session(link: &std::sync::Arc<Link>, id: &str, event: &str) -> Resu
         mail: false,
         transcript: None,
         doing: None,
-        name: Some(id.into()),
+        name: Some(name.into()),
         dirs: Vec::new(),
-        keep: true,
+        keep: agent == "cli",
         codex_home: None,
         seen: None,
         claude: None,
         subagent: false,
         host: None,
-    });
-    link.call(req).await
+    }
 }
 
 /// Whether `--from` names the terminal session: its key, its name, or an address ending in it (`<you>/terminal`).
@@ -810,6 +840,7 @@ fn here_off() -> Option<String> {
     [Some(agent::cwd()), shell].into_iter().flatten().find(|d| cfg.off_in(d)).map(|d| cfg.off_message(&d))
 }
 
+/// The agent session this shell belongs to, if it runs inside one.
 fn current_session() -> Option<String> {
     let agent = agent::detect_env()?;
     Some(format!("{agent}:{}", agent::env_session_id(agent)?))
@@ -902,7 +933,20 @@ async fn cli(cmd: Cmd) -> Result<()> {
             };
             print!("{}", shown(&render::send_result(&r)));
         }
-        Cmd::Status { doing, name } => {
+        Cmd::Status { session: Some(name), state: Some(state), doing, .. } => {
+            let (id, cwd) = shell_session(&name)?;
+            if state == "end" && !doing.is_empty() {
+                bail!("end takes no task description");
+            }
+            let mut call = command_hook("shell", &id, &name, cwd, &state);
+            call.doing = Some(doing.join(" "));
+            let reply: HookReply = link.call(Request::Hook(call)).await?;
+            if state != "end" {
+                let address = reply.address.ok_or_else(|| anyhow::anyhow!("session unavailable in this directory"))?;
+                println!("You are {address}.");
+            }
+        }
+        Cmd::Status { doing, name, .. } => {
             let Some(key) = current_session() else {
                 bail!("run this from inside an agent session's shell");
             };
@@ -1002,24 +1046,33 @@ async fn cli(cmd: Cmd) -> Result<()> {
             println!("It works once, within {}h, while this machine is online.", i.hours);
             println!("If this machine will be offline, use the long form instead: {AGENT_NAME} join {}", i.ticket);
         }
-        Cmd::Listen { name, wait } => {
+        Cmd::Listen { name, wait, session } => {
             let id = util::slug(&name);
-            if id.is_empty() {
-                bail!("a session name needs letters or digits");
-            }
-            let address = cli_session(&link, &id, "stop").await?.address.unwrap_or_default();
-            let key = format!("cli:{id}");
+            let (key, address) = if let Some(session) = &session {
+                let (id, _) = shell_session(session)?;
+                (format!("shell:{id}"), None)
+            } else {
+                if id.is_empty() {
+                    bail!("a session name needs letters or digits");
+                }
+                let address = cli_session(&link, &id, "stop").await?.address.unwrap_or_default();
+                (format!("cli:{id}"), Some(address))
+            };
             let i: Inbox = link.call(Request::Inbox { key: key.clone(), wait_secs: wait, peek: true }).await?;
-            if i.messages.is_empty() && wait == 0 {
-                println!("No messages. You are {address}.");
-            } else if i.messages.is_empty() {
-                println!("No messages in {wait}s. You are {address}; run this again to keep listening.");
+            if i.messages.is_empty() {
+                match address {
+                    None => println!("No messages."),
+                    Some(a) if wait == 0 => println!("No messages. You are {a}."),
+                    Some(a) => println!("No messages in {wait}s. You are {a}; run this again to keep listening."),
+                }
             } else {
                 println!("{}", i.text);
                 let ids = i.messages.iter().map(|m| m.id.clone()).collect();
                 link.call::<serde_json::Value>(Request::Delivered { key, ids }).await?;
-                // Busy until it listens again.
-                let _ = cli_session(&link, &id, "prompt").await;
+                // Only a legacy mailbox infers a turn from reading mail.
+                if session.is_none() {
+                    let _ = cli_session(&link, &id, "prompt").await;
+                }
             }
         }
         Cmd::Team { json: true } => {

@@ -24,10 +24,10 @@ def check(name, ok, detail=""):
 
 
 def env(who):
-    e = {k: v for k, v in os.environ.items() if not k.startswith("CLAUDE")}
+    e = {k: v for k, v in os.environ.items() if not k.startswith(("CLAUDE", "CODEX", "GEMINI", "HUDDLE_"))}
     e.update(HUDDLE_HOME=H[who], HUDDLE_MACHINE=PEOPLE[who], HUDDLE_NO_SERVICE="1",
              HUDDLE_CODEX_BIN=FAKE_CODEX, HUDDLE_NO_UPDATE="1", HUDDLE_NO_TRAY="1",
-             HOME=os.path.join(D, "home"), PATH=FAKE_BIN + os.pathsep + os.environ["PATH"],
+             HOME=os.path.join(D, "home"), PATH=FAKE_BIN + os.pathsep + os.defpath,
              CLAUDE_CONFIG_DIR=os.path.join(D, "claude-config"), DO_NOT_TRACK="1")
     if not os.environ.get("HUDDLE_E2E_RELAYS"):
         # No relay answers here: machines find each other on the local network only.
@@ -80,9 +80,6 @@ def until(what, limit=45):
 
 os.makedirs(FAKE_BIN)
 os.makedirs(os.path.join(D, "home"))
-with open(FAKE_CODEX, "w") as f:
-    f.write(f'#!/bin/sh\nprintf "%s\\n" "$*" >> {os.path.join(D, "codex-queue.log")}\necho "Queued message"\n')
-os.chmod(FAKE_CODEX, 0o755)
 for name in ("open", "xdg-open", "osascript", "notify-send"):
     with open(os.path.join(FAKE_BIN, name), "w") as f:
         f.write("#!/bin/sh\n")
@@ -101,8 +98,75 @@ try:
     check("the three machines are connected to each other", until(connected, 90), cli("alex", "team"))
 
     api, web = repo("alex", "api"), repo("alex", "web")
+    # Shell-only agents in two checkouts, before any native agent hooks or MCP clients.
+    review = repo("bob", "api")
+
+    def report(who, cwd, state, *doing):
+        return cli(who, "status", "--session", "cloud", "--state", state, *doing, cwd=cwd)
+
+    def cloud(who, person):
+        return next((s for s in who_sees(who) if s["person"] == person and s["agent"] == "shell"
+                     and s["name"] == "cloud"), {})
+
+    def read(who, cwd):
+        return cli(who, "listen", "--session", "cloud", "--wait", "0", cwd=cwd)
+
+    out = cli("alex", "status", "--session", "terminal", "--state", "idle", cwd=api)
+    check("a shell cannot claim the personal terminal address", "reserved" in out, out)
+    out = report("alex", api, "busy", "checking routing")
+    check("status registers the shell session", "alex/cloud" in out, out)
+    report("bob", review, "idle")
+    out = cli("alex", "doctor")
+    check("manual status is not a native hook and doctor suggests the fallback",
+          "hook events: none seen" in out and "status --session" in out, out)
+    cli("alex", "project", "create", "shells", cwd=api)
+    cli("alex", "project", "add", "shells", "bob")
+    check("peers see explicit shell status and description",
+          until(lambda: cloud("bob", "alex").get("doing") == "checking routing"
+                and cloud("bob", "alex").get("tier") == "pull"
+                and cloud("bob", "alex").get("status") == "busy" and cloud("alex", "bob").get("status") == "idle"))
+    out = report("alex", web, "busy", "private work")
+    check("a different checkout cannot overwrite the shared session",
+          "alex/cloud-2" in out and cloud("alex", "alex").get("doing") == "checking routing", out)
+    out = cli("alex", "send", "bob/cloud", "--from", "alex/cloud", "verify routing", cwd=api)
+    received = cli("bob", "listen", "--session", "cloud", "--wait", "15", cwd=review)
+    check("a shell peer reads the message once and gets a shell reply command",
+          "verify routing" in received and "--from bob/cloud" in received
+          and "No messages" in read("bob", review), out + received)
+    check("reading mail does not imply a turn", cloud("bob", "bob").get("status") == "idle")
+    out = cli("bob", "send", "alex/cloud", "--from", "bob/cloud", "routing verified", cwd=review)
+    check("the reply reaches the original session", until(lambda: "routing verified" in read("alex", api), 15), out)
+    report("alex", api, "idle")
+    check("the explicit idle report clears the old task", until(lambda:
+          cloud("bob", "alex").get("status") == "idle" and not cloud("bob", "alex").get("doing")))
+    check("only the covered checkout is shared and outsiders see neither",
+          seen("bob", "alex") == ["cloud"] and not seen("carol", "alex") and not seen("carol", "bob"))
+    with subprocess.Popen([BIN, "listen", "--session", "cloud", "--wait", "15"], cwd=api, env=env("alex"),
+                          stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True) as waiting:
+        time.sleep(1)
+        check("a listener can wait without changing the reported state",
+              waiting.poll() is None and cloud("alex", "alex").get("status") == "idle")
+        report("alex", api, "end")
+        check("end wakes the waiting listener", until(lambda: waiting.poll() == 0, 5))
+    check("end withdraws presence and listening cannot restart it",
+          until(lambda: not cloud("bob", "alex")) and "isn't registered" in read("alex", api)
+          and not cloud("alex", "alex"))
+    report("alex", api, "busy")
+    check("reporting again restores presence", until(lambda: cloud("bob", "alex")))
+    cli("alex", "project", "remove", "shells", "bob")
+    check("removal withdraws both shell sessions", until(lambda: not cloud("bob", "alex") and not cloud("alex", "bob")))
+    out = cli("bob", "send", "alex/cloud", "--from", "bob/cloud", "after removal", cwd=review)
+    check("removed peers cannot send", "no session called" in out or "nobody matches" in out, out)
+    for who, cwd in (("alex", api), ("alex", web), ("bob", review)):
+        report(who, cwd, "end")
+
+    cli("alex", "project", "archive", "shells")
+
+    with open(FAKE_CODEX, "w") as f:
+        f.write(f'#!/bin/sh\nprintf "%s\\n" "$*" >> {os.path.join(D, "codex-queue.log")}\necho "Queued message"\n')
+    os.chmod(FAKE_CODEX, 0o755)
     alex_api, alex_web = session("alex", "aaaa-api", api), session("alex", "aaaa-web", web)
-    bob_api = session("bob", "bbbb-api", repo("bob", "api"))
+    bob_api = session("bob", "bbbb-api", review)
     carol_api = session("carol", "cccc-api", repo("carol", "api"))
     check("each machine lists its own sessions", seen("alex", "alex") == sorted([alex_api, alex_web]), str(who_sees("alex")))
 

@@ -38,8 +38,8 @@ impl Daemon {
     /// How fast hooks let us reach an agent's session (`push_failed`: its push channel didn't work).
     fn hook_tier(&self, agent: &str, push_failed: bool) -> Tier {
         match agent {
-            // Native Hermes queues push events, otherwise its explicit inbox tool is the reader.
-            "hermes" => Tier::Pull,
+            // A shell only listens explicitly. Hermes without native push also pulls its inbox.
+            "hermes" | "shell" => Tier::Pull,
             "codex" if !push_failed && agent::find_bin("codex").is_some() => Tier::Push,
             // Their plugin or extension delivers into idle sessions; Reason's CLI sends into its sessions.
             "opencode" | "pi" | "reason" => Tier::Push,
@@ -460,6 +460,17 @@ impl Daemon {
     /// A hook fired in an agent: keep its session alive, track busy/idle, hand back mail to inject. What it logged
     /// goes to teammates' machines once it is done.
     pub(super) async fn hook(self: &Arc<Self>, h: HookCall) -> Result<HookReply> {
+        // Explicit shell reports share the hook-only lifecycle, but are neither native hooks nor turns.
+        if h.agent == "shell" {
+            if !matches!(h.event.as_str(), "busy" | "idle" | "end")
+                || h.mail
+                || h.activity.is_some()
+                || h.transcript.is_some()
+            {
+                bail!("expected a shell status report");
+            }
+            return self.session_hook_with(h, None).await;
+        }
         self.saw_hook(&h);
         // A hosted session: whether it is in a turn, and (Claude Code only) the halt a take-back set (`drive`).
         let key = format!("{}:{}", h.agent, h.session_id);
@@ -654,6 +665,8 @@ impl Daemon {
             {
                 let _ = g.store.touch_session(&l.name, now);
                 log(&format!("session {} ended", self.addr(&l.name)));
+                // An inbox waiter checks that its session still exists when woken.
+                self.arrived.notify_waiters();
                 self.presence_changed();
             }
             return Ok(HookReply::default());
@@ -720,12 +733,14 @@ impl Daemon {
             l.codex_home = codex_home;
             g.store.remember_codex_home(&key, l.codex_home.as_deref())?;
         }
-        // Only a report: it says nothing about the session's activity or how to reach it.
+        if (event == "doing" || agent == "shell")
+            && let Some(d) = doing
+        {
+            let d = crate::team::without_tickets(d.trim());
+            l.doing = Some(d.chars().take(200).collect::<String>()).filter(|d| !d.is_empty());
+        }
+        // A description alone says nothing about the session's activity or how to reach it.
         if event == "doing" {
-            if let Some(d) = doing {
-                let d = crate::team::without_tickets(d.trim());
-                l.doing = Some(d.chars().take(200).collect::<String>()).filter(|d| !d.is_empty());
-            }
             return Ok(HookReply::default());
         }
         l.through_reason = through_reason;
@@ -735,7 +750,10 @@ impl Daemon {
         if pid.is_some() {
             l.reg.pid = pid;
         }
-        let status = if matches!(event, "prompt" | "tool") { "busy" } else { "idle" };
+        let status = match (agent, event) {
+            ("shell", "busy") | (_, "prompt" | "tool") => "busy",
+            _ => "idle",
+        };
         if l.status.as_ref().is_none_or(|(s, _)| s != status) {
             l.status = Some((status.to_string(), now));
         }

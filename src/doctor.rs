@@ -562,7 +562,8 @@ fn sessions_section(info: Option<&DoctorInfo>) -> Section {
         Some(i) if i.hooks.is_empty() => c.push(Check::unknown(
             "hook events",
             "none seen from any agent on this machine",
-            "send one prompt in the agent (or app) you want to check, then run `huddle doctor` again",
+            "send a prompt and run `huddle doctor` again. For a shell without hooks, use \
+             `huddle status --session cloud --state idle`",
         )),
         Some(i) => {
             for h in &i.hooks {
