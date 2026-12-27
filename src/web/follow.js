@@ -51,7 +51,7 @@ const backFrom=sid=>{const d=drivesAt(sid);return d?ROWS.find(r=>r.session===sid
    matched, never shown */
 const plainWhy=(w,host,label)=>{w=String(w||'');if(/taken back/.test(w))return `${host} no longer shares ${label} with you.`;if(/ran out/.test(w))return `The time ${host} shared ${label} with you for is over.`;if(/grant ended/.test(w))return `${host} no longer shares ${label} with you.`;return w.replace(/^./,c=>c.toUpperCase())+(/\.$/.test(w)?'':'.')};
 /* the watch-full grants this person got, by whom; and those they gave, with who watches now */
-const gotWatch=(person,s)=>(ACC?.grants||[]).filter(g=>g.got&&g.live&&g.right==='watch-full'&&g.grantor===person&&(!g.session||g.session===s?.id||g.label===s?.label)&&(!g.project||(s?.projects||[]).includes(g.project)));
+const gotWatch=(person,s)=>(ACC?.grants||[]).filter(g=>g.got&&g.live&&(!g.expires_at||g.expires_at>Date.now())&&g.right==='watch-full'&&g.grantor===person&&(!g.session||g.session===s?.id||g.label===s?.label)&&(!g.project||(s?.projects||[]).includes(g.project)));
 const gaveWatch=s=>(ACC?.grants||[]).filter(g=>g.mine&&g.live&&g.right==='watch-full'&&(!g.session||g.session===s?.id||g.label===s?.label)&&(!g.project||(s?.projects||[]).includes(g.project)));
 
 /* Huddle's answers, as they come: the hosting state waits up to a few seconds for a row; the grants are read now and
@@ -340,7 +340,7 @@ function guestSide(M,St){const{sid,ag,host,label,j,F,now}=M,err=UI.joinErr?.sid=
   const out=!le.restart&&/grant ended/i.test(why||'');
   /* a right given again counts only as this page heard of it after the taking back: until then it asks at once */
   const again=out&&may&&ACCOK>at+500;if(out&&!(ACCAT>at+500))ACCAT=0;
-  if(out)return box(`Since ${hm(at)}`,/taken back/.test(why)?`${host} took back your right to watch.`:/ran out/.test(why)?'Your right to watch ran out.':'Your right to watch ended.',
+  if(out)return box(`Since ${hm(at)}`,plainWhy(why,host,label),
    [`You can read what you saw until you close this page. Nothing new comes to you, and nothing you write goes to ${ag}.`,again&&M.s?.hosted?`${host} lets you watch it again: join it to go on.`:null,err?.text],again&&M.s?.hosted?btn('Join again',()=>joinIt(M),'k o'):null);
   const big=le.restart?`Huddle on this computer stopped at ${hm(at)}.`:/machine restarted|^Huddle on .* stopped/.test(why)?`Huddle on ${host}\u2019s computer stopped at ${hm(at)}.`:/ ended it$/.test(why)?`${host} ended it at ${hm(at)}.`:/^Claude Code exited|^Codex/.test(why)?`${ag} stopped on ${host}\u2019s computer.`:/stopped hosting|hosting ended/.test(why)?`${host} stopped hosting ${label}.`:'The live session ended.';
   const sub=le.restart?`Your link to ${label} was lost with it, not what you saw: that stays on this page until you leave it.`:/machine restarted|^Huddle on .* stopped/.test(why)?`The live session ended with it. What you saw stays on this page until you leave it.`:/ ended it$/.test(why)?`What you saw stays on this computer for as long as your rule on This computer keeps the turns you were in.`:/^Claude Code exited|^Codex/.test(why)?`It stopped at ${hm(at)}, and the live session ended with it. What you saw stays on this page until you leave it.`:`The live session ended at ${hm(at)}. What you saw stays on this page until you leave it.`;
@@ -353,8 +353,9 @@ function guestSide(M,St){const{sid,ag,host,label,j,F,now}=M,err=UI.joinErr?.sid=
   if(j.host_online===false||M.lost&&!F?.lostAt)return box(hm(M.lost||now),`The link to ${host}\u2019s computer closed.`,[`Nothing new reaches you, and what you write does not reach ${host}. Huddle tries again when you join again.`],btn('Join again',()=>joinIt(M),'k o'));
   return{box:suggestBox(M),err:err?.text}}
  if(j&&j.joined===false&&!F?.on&&(F?.ended?.why==='hosting'||UI.sent.get('leftAt:'+sid)||inOut(sid)?.to)){const at=inOut(sid)?.to||F?.ended?.at||now,stop=/stopped hosting/.test(j.why||''),may=gotWatch(host,M.s)[0];
+  /* asked to look again, and the host said yes: in again at once, as the ask promised */if(may&&HUD.lookask?.again?.has(sid)){HUD.lookask.again.delete(sid);setTimeout(()=>joinIt(M),0)}
   return box(`Since ${hm(at)}`,stop?`${host} stopped hosting ${label}.`:`You are not in ${label} now.`,[stop?`You are no longer in it, and nothing you write reaches ${ag}. What you saw stays on this page until you leave it.${may?' You may still follow it in full.':''}`:plainWhy(j.why,host,label),err?.text],
-   stop&&may?[lnk('Try to join again',()=>joinIt(M)),btn('Follow it',()=>{follow(host,sid);C.redraw()},'k o')]:[may?lnk('Follow it',()=>{follow(host,sid);C.redraw()}):null,btn('Join again',()=>joinIt(M),'k o')])}
+   stop&&may?[lnk('Try to join again',()=>joinIt(M)),btn('Follow it',()=>{follow(host,sid);C.redraw()},'k o')]:/grant ended/.test(j.why||'')&&!may?/* the right is gone: joining cannot work; asking to look can, and comes back in once the host says yes */(HUD.lookask?.at?.({host,sid,s:M.s,label},{again:1})||null):[may?lnk('Follow it',()=>{follow(host,sid);C.redraw()}):null,btn('Join again',()=>joinIt(M),'k o')])}
  if(F){
   if(F.ended)return box(`Since ${hm(F.ended.at)}`,F.ended.why==='taken'?`${host} took back your right to watch in full.`:'You stopped following.',[F.ended.why==='taken'?`You no longer follow ${label}. What you saw stays on this page until you leave it.`:`${host} was told. What you saw stays on this page until you leave it; Huddle does not keep it.`],F.ended.why!=='taken'?btn('Follow it again',()=>{follow(host,sid);C.redraw()},'k o'):null);
   if(F.lostAt)return box(`Since ${hm(F.lostAt)}`,`${host}\u2019s computer does not answer.`,[`It may be asleep. You still follow ${label}: what happens there shows here once it answers again.`],btn('Stop following',()=>unfollow(F),'k o'));
