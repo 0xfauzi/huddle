@@ -78,7 +78,11 @@ S.draw=()=>{NWsaid=false;if(ui.gone){D.mount(h('section',{id:'comp'},h('h1',{cls
  const grid=h('div',{cls:'cgrid'}),L=h('div',{cls:'c9l'}),R=h('div',{cls:'c9r'});grid.append(L,R);sec.append(grid);
  L.append(h('h2',{cls:'sr'},'Agents on this computer'),agents());
  /* the settings people change */
- R.append(h('h2',{cls:'h9'},'How Huddle behaves here'));
+ /* a problem waits: Health leads the column, so that its one filled button is above the fold at 1440x900 (DESIGN-BAR:
+    the main action above the fold); with none, the settings lead, as the prototype has them (?p9=computer) */
+ const ill=!!Doc?.checks?.some(c=>c.state==='problem')&&!ui.checking;
+ if(ill)R.append(h('h2',{cls:'h9'},'Health'),health());
+ R.append(h('h2',{cls:'h9'+(ill?' mt4':'')},'How Huddle behaves here'));
  const IN={accept:'delivered',hold:'held for you',refuse:'refused'},ex=Object.entries(s.inbound_people||{}).filter(([,v])=>v!==asked('inbound.default',s.inbound));
  R.append(sent('Messages from teammates\u2019 agents to yours are ',pickW(IN[asked('inbound.default',s.inbound)],Object.entries(IN),v=>set('inbound.default',v),'Messages from teammates\u2019 agents','accept'),'.',ex.length?' '+ex.map(([n,v])=>`${n}\u2019s are ${IN[v]}.`).join(' '):'',saved('inbound.default')),/* holding is for agents writing to agents: what a teammate, or their agent, writes to you yourself is never held */
   asked('inbound.default',s.inbound)!=='accept'||ex.length?h('p',{cls:'say m'},'What a teammate, or an agent of theirs, writes to you yourself is never held: it shows on your Huddle page and waits for you there.'):null,code('inbound.default','Delivered means teammates\u2019 agents reach yours without asking you first.'));
@@ -89,7 +93,7 @@ S.draw=()=>{NWsaid=false;if(ui.gone){D.mount(h('section',{id:'comp'},h('h1',{cls
  /* being told what is for you (told.js, docs/page.md "Being told") */
  R.append(...told(s));
  /* your own mailboxes here (boxes.js) */if(HUD.boxes)R.append(HUD.boxes.part());
- R.append(h('h2',{cls:'h9 mt4'},'Health'),health());
+ if(!ill)R.append(h('h2',{cls:'h9 mt4'},'Health'),health());
  const less=h('div',{cls:'less9'},h('h2',{cls:'h9'},'Less often'),h('p',{},D.lnk('Network, storage'+(os==='mac'?' and the menu bar':''),()=>toggle('more'),{'aria-expanded':String(ui.open==='more')}),D.lnk('The record of approvals',()=>toggle('record'),{'aria-expanded':String(/^record/.test(ui.open||''))}),HUD.screens.relaykeys?D.lnk('Keys for a relay server',()=>HUD.nav.place('relaykeys')):null,D.lnk('Join another team',()=>HUD.nav.place('start',{join:true})),D.lnk(`Leave ${team}`,()=>{ui.sure='leave';ui.sureNew=true;C.redraw()}),D.lnk('Take Huddle off this computer',()=>{ui.sure='remove';ui.sureNew=true;C.redraw()})));
  R.append(less);
  const mine=(HUD.state?.mine||[]).filter(m=>m!==M.machine);

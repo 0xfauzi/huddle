@@ -1898,3 +1898,6 @@ section.fold9 svg path.tm-hair{stroke-linecap:round}
 .la9 .say9{margin:0}
 .la9f{margin-top:18px}
 .la9>.k{align-self:flex-end}
+/* This computer's line under its name, as the prototype has it (?p9=computer): grey, flush with the name, 62ch (the
+   round-5 .lead9 above is the places' and Find's, not this page's) */
+#comp .lead9{margin:10px 0 0;font:400 17px/25px Host,system-ui,sans-serif;color:var(--mid);max-width:62ch}
