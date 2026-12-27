@@ -11,13 +11,15 @@ looks at. It is carried inside the program; `huddle setup` writes it to disk and
   writing for it.
 - Line 2: the one thing that waits, with its keys: a knock (`bob asks you to look at web-claude: why? [1 look]
   [2 in 10 minutes] [3 not now]`), a suggestion for one's own session (`alice suggests: ... [1 put in my prompt]
-  [2 send as written] [3 not now]`), or a message from a teammate (`alice writes: ... [1 yes] [2 later] [3 no]`). The
+  [2 send as written] [3 not now]`), a teammate's point (`alice points at retry.py line 11: this return runs after
+  the last sleep [1 put in my prompt] [2 open on the page]`, with the line read from the host's own checkout on line
+  3), or a message from a teammate (`alice writes: ... [1 yes] [2 later] [3 no]`). The
   keys work only while the prompt is empty, as Claude Code's own do.
 - Also on line 2: what one's own Claude wants to ask a teammate (`Your Claude wants to ask alice: ... [1 send] [3 do not
   send]`), and what a teammate's Claude asks you (`bob's Claude asks you, for bob: ... [1 answer] [3 not now]`; 1 puts
   `/answer ` in the box, the words after it are the answer). Where it stands shows on line 3 ("alice answered your
   Claude: ..."). `/answer send` and `/answer do not send` work too.
-- Line 3: what is under way (the knock one sent and where it is, the end of one's own suggestion, the mark one shows),
+- Line 3: what is under way (one's own point, the knock one sent and where it is, the end of one's own suggestion, the mark one shows),
   "N more wait for you", or "Huddle was updated: type /reload-plugins".
 - The pane (`/look`, or answering a knock with look): the session's name, its host and who drives, and one's own
   suggestions with their endings. Claude's steps and words are on Huddle's page; the pane does not carry them yet.
@@ -29,7 +31,9 @@ computer). `/look NAME` or `/look stop`. `/answer` with look, later, not now, on
 suggestion or a message. `/tell NAME words`: a message to a person, never to their agent. `/quiet` and `/quiet off`.
 `/huddle share NAME`, `/huddle` (the pane), `/huddle help`. A prompt that starts with `>` while one looks at a session is
 a suggestion to its host: it is not sent to one's own Claude, and the box is given back if Huddle cannot take it.
-`/together`, `/point`, `/drive`, `/back`, `/decide` and `/record` answer that a later Huddle does them.
+`/point FILE:LINE words` points at a line for the others in the session one looks at (or the one shared in place
+here); `/point back` takes it back. `/together`, `/drive`, `/back`, `/decide` and `/record` answer that a later
+Huddle does them.
 
 ## How it talks to Huddle
 

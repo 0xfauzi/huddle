@@ -1383,6 +1383,7 @@ impl Daemon {
                     writing: None,
                     release: Arc::new(tokio::sync::Mutex::new(())),
                     busy: Some(false),
+                    turns_ended: 0,
                     taken_back: false,
                     permission_mode: Some(spec.mode.clone()),
                     live: true,
@@ -2184,11 +2185,12 @@ impl Daemon {
         false
     }
 
-    /// Whether the live session `id` hosted here is in a turn now (`point`: a point fades when the next turn ends).
-    pub(super) fn live_in_turn(&self, id: &str) -> Option<bool> {
+    /// How many turns of the live session `id` hosted here have ended (`point`: a point fades when the next turn
+    /// ends). Counted from the turns started, less the one running.
+    pub(super) fn live_turns_ended(&self, id: &str) -> Option<u64> {
         let run = self.live.lock().unwrap().runs.get(id).cloned()?;
         let st = run.st.lock().unwrap();
-        Some(st.running.is_some())
+        Some(st.turns.saturating_sub(u64::from(st.running.is_some())))
     }
 
     /// The live sessions hosted here and the one joined from here that have not ended, by activity id.

@@ -124,6 +124,8 @@ pub(super) struct Hosted {
     pub(super) release: Arc<tokio::sync::Mutex<()>>,
     /// Whether the session is in a turn, from its hooks; None: not known (counted as idle).
     pub(super) busy: Option<bool>,
+    /// Turns that ended while hosted, from its hooks (`point`: a point fades when the next turn ends).
+    pub(super) turns_ended: u64,
     /// The host took the driver right back while hosting it and a halt was set: from then on a direct-mode prompt's
     /// frame says the right was passed again (`render::guest_drive_text`).
     pub(super) taken_back: bool,
@@ -339,6 +341,7 @@ impl Daemon {
                         writing: None,
                         release: Arc::new(tokio::sync::Mutex::new(())),
                         busy: None,
+                        turns_ended: 0,
                         taken_back,
                         permission_mode: None,
                         live: false,
