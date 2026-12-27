@@ -178,14 +178,14 @@ def part_person():
         P.check("alice: bob's panel, his rights and his messages", has(P, "alice", "Messages from bob"), P.text("alice")[:900])
         press(P, "alice", "Try to reach them now")
         P.check("reaching bob's computer now: it answered, and how", has(P, "alice", "Answered"), P.text("alice")[-900:])
-        pick(P, "alice", "Messages from bob\u2019s agents", "held for you")
-        P.check("held at once, no window: alice's daemon holds bob's messages",
-                until(lambda: (person_of(access(P, "alice"), "bob") or {}).get("inbound") == "hold", 10),
+        pick(P, "alice", "Messages from bob\u2019s agents", "refused")
+        P.check("refused at once, no window: alice's daemon refuses bob's messages",
+                until(lambda: (person_of(access(P, "alice"), "bob") or {}).get("inbound") == "refuse", 10),
                 person_of(access(P, "alice"), "bob"))
         pick(P, "alice", "Messages from bob\u2019s agents", "delivered to your agents")
         text = confirm(P, "alice")
-        P.check("delivered again goes through the window, which says so", "bob" in text, text)
-        P.check("alice's daemon delivers bob's messages again",
+        P.check("delivering them goes through the window, which says so", "bob" in text, text)
+        P.check("alice's daemon delivers bob's messages",
                 until(lambda: (person_of(access(P, "alice"), "bob") or {}).get("inbound") == "accept", 15),
                 person_of(access(P, "alice"), "bob"))
         words(P, "alice", "bob's panel")
@@ -215,7 +215,7 @@ def part_checks():
         P.check("the page says it was saved", has(P, "alice", "Saved"), P.text("alice")[:600])
         words(P, "alice", "the report")
         if user:
-            P.check("the account's name is not in the saved report", user not in saved or user in ("root",), user)
+            P.check("the account's name is not in the saved report", not re.search(rf"\b{re.escape(user)}\b", saved) or user in ("root",), user)
 
         place(P, "alice", "relaykeys")
         k = api(P, "bob", "relayKeys").get("v") or {}

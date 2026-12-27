@@ -85,6 +85,8 @@ impl Shared {
         let told = |n: &String| known.contains(n) || sessions.iter().any(|s| &s.name == n && s.agent == "cli");
         let boxes = self.full.boxes.iter().filter(|n| told(n)).cloned().collect();
         // Addresses are added by the network, the same for every teammate (`Net::with_addrs`).
+        // The person's mailbox names given up or put away: to anyone who may write to the person's mailboxes.
+        let boxes_gone = if seen(None, true) { self.full.boxes_gone.clone() } else { Default::default() };
         Presence {
             sessions,
             known,
@@ -95,6 +97,7 @@ impl Shared {
             addrs: Default::default(),
             inbound,
             relay_here: None,
+            boxes_gone,
         }
     }
 }
@@ -401,6 +404,7 @@ impl Daemon {
             g.live.values().flat_map(|l| std::iter::once(l.name.as_str()).chain(l.former.as_deref())).collect();
         let mut known = g.store.sessions().unwrap_or_default();
         known.retain(|r| !live.contains(r.name.as_str()) && !self.cfg().off_in(&r.cwd));
+        super::boxes::leave_out_away(&g.store, &mut known);
         known
     }
 
@@ -514,6 +518,7 @@ impl Daemon {
             addrs: Default::default(),
             inbound: None,
             relay_here: None,
+            boxes_gone: super::boxes::gone_for_presence(&g.store),
         }
     }
 
@@ -794,14 +799,21 @@ impl Daemon {
                 let machine = all.iter().find(|c| {
                     agent.is_none() && found.is_empty() && c.person == person && at.is_some_and(|m| c.machine == m)
                 });
-                match machine.map(|c| &c.place) {
-                    Some(Place::Remote(id, online)) if person != self.person => vec![Target::Remote {
-                        address: spec.to_string(),
-                        machine: *id,
-                        machine_name: at.unwrap_or_default().to_string(),
-                        online: *online,
-                    }],
-                    _ => self.pick(found, spec, &target)?,
+                // A mailbox name its person gave up or put away: said, or sent where its mail goes now (`boxes`).
+                let gone =
+                    if found.is_empty() && machine.is_none() { self.box_hint(g, remotes, person, name) } else { None };
+                if let Some(t) = gone {
+                    vec![t?]
+                } else {
+                    match machine.map(|c| &c.place) {
+                        Some(Place::Remote(id, online)) if person != self.person => vec![Target::Remote {
+                            address: spec.to_string(),
+                            machine: *id,
+                            machine_name: at.unwrap_or_default().to_string(),
+                            online: *online,
+                        }],
+                        _ => self.pick(found, spec, &target)?,
+                    }
                 }
             }
         } else if people.iter().any(|p| p == spec) && !cands.iter().any(|c| c.name == spec) {

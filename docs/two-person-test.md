@@ -158,8 +158,8 @@ huddle doctor
   a team, the Network section's relay line should say `ok ... answers as a relay`; a `PROBLEM` line there says why not
   (for example, a proxy that refuses the relay) and what to do.
 - Later, to learn whether Claude Code's desktop app (or an editor extension) runs Huddle's hooks: send one prompt
-  there, then run `huddle doctor`. Its "Sessions seen" section shows the last hook event of each agent and, where the
-  hooks say so, which program hosted the session. No event from that agent after the prompt means its hooks did not
+  there, then run `huddle doctor`. Each agent's section shows its last hook event (`last event`) and, where the
+  hooks say so, which program hosted the session (`hosted by`). No event from that agent after the prompt means its hooks did not
   run.
 
 Result: ______
@@ -486,7 +486,7 @@ Whether the Codex app and the Claude app (desktop) can take part is not known. O
 
 1. Send one prompt in the Codex app, and one in the Claude app (a Claude Code session there, in a folder of a project
    repository).
-2. Run `huddle doctor`. Under "Sessions seen", write down each agent's last hook event and, where shown, which program
+2. Run `huddle doctor`. In each agent's section, write down its last hook event (`last event`) and, where shown, which program
    hosted it.
 3. `huddle page`: does each app's session show? Write down what its row says ("Go live", "Open in a terminal", or
    nothing).
