@@ -79,8 +79,8 @@ talking over iroh on the local network).
 4. The release workflow was started by hand on this branch (run 52145423975): Linux x86_64 and aarch64 (musl) and
    Windows x86_64 and aarch64 and macOS aarch64 built. macOS x86_64 never got a runner from GitHub ("not acquired
    by Runner ... even after multiple attempts"), so it is unproven, not broken.
-5. CI on 00c00c2 (run 52149244620): test on Ubuntu and Windows and the e2e job passed. The macOS test job was still
-   running at 18:32 UTC; the earlier macOS run failed only on the 17 tests that commit fixes.
+5. CI on 00c00c2 (run 52149244620) is green: test on macOS, Windows and Ubuntu (fmt, clippy, cargo test, release
+   build) and the e2e job all passed.
 
 ## What works, and how it was seen (walk 2)
 
