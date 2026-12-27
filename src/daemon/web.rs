@@ -231,7 +231,7 @@ type Body = UnsyncBoxBody<Bytes, Infallible>;
 type Response = hyper::Response<Body>;
 /// What a page was last sent of a live session (acting, bound, lost, earlier, mine, window, others act): sent again
 /// when it changes.
-type LiveSaid = (bool, bool, bool, u64, u64, bool, bool);
+type LiveSaid = (bool, bool, bool, u64, u64, bool, bool, Option<i64>);
 
 /// The web server's state, in memory only.
 #[derive(Default)]
@@ -252,6 +252,8 @@ pub(super) struct Web {
     /// Where a page that acts goes at once, by its token: a press on a notification brought it up there
     /// (`web_bring`).
     gos: HashMap<String, String>,
+    /// What was typed and not sent, newest first (`drafts`): in memory only.
+    drafts: Vec<drafts::Draft>,
 }
 
 /// `[web]` as the server uses it: the configured outside address, and a fixed port.
@@ -1741,6 +1743,7 @@ impl Daemon {
         let mut over: HashSet<String> = HashSet::new();
         let mut view_hash: Option<blake3::Hash> = None;
         let mut view_at = tokio::time::Instant::now() - Duration::from_secs(VIEW_CHECK_SECS);
+        let mut rights = self.rights_moved.load(std::sync::atomic::Ordering::Relaxed);
         let mut ping_at = tokio::time::Instant::now();
         if tx.send(line(json!({ "k": "hello" }))).await.is_err() {
             return;
@@ -1777,6 +1780,11 @@ impl Daemon {
                 // What it is drawn with is read again now, not at the next look.
                 view_at = tokio::time::Instant::now() - Duration::from_secs(VIEW_CHECK_SECS);
             }
+            // A right came or went (this page's waiters above were registered first: none is missed).
+            let moved = self.rights_moved.load(std::sync::atomic::Ordering::Relaxed);
+            if std::mem::replace(&mut rights, moved) != moved {
+                view_at = tokio::time::Instant::now() - Duration::from_secs(VIEW_CHECK_SECS);
+            }
             // A press on a notification, brought up on this page (it acts for the person): where it goes.
             let go = self.web.lock().unwrap().gos.remove(token);
             if let Some(go) = go
@@ -1802,8 +1810,16 @@ impl Daemon {
                 }
                 let mine = page.mine.last().map_or(0, |r| r.id);
                 // (whether another page or terminal acts is part of it: a page that only watches says so at once)
-                let state =
-                    (page.acting, page.bound, page.lost, page.earlier, mine, page.window.is_some(), page.others_act);
+                let state = (
+                    page.acting,
+                    page.bound,
+                    page.lost,
+                    page.earlier,
+                    mine,
+                    page.window.is_some(),
+                    page.others_act,
+                    page.left_at,
+                );
                 if from > 0 && page.items.is_empty() && said.get(id) == Some(&state) {
                     continue;
                 }
@@ -2147,6 +2163,7 @@ mod agentfiles;
 mod computer;
 mod days;
 mod drafts;
+pub(super) use drafts::forget_file as forget_drafts_file;
 mod folder;
 mod follow;
 mod foryou;

@@ -304,8 +304,8 @@ def part_window():
         P.open_huddle("alice")
         P.click("alice", "Team")
         P.click("alice", "This computer")
-        P.click("alice", "Messages from teammates\u2019 agents: delivered. Change")
-        P.click("alice", "held for you")
+        P.click("alice", "Messages from teammates\u2019 agents: held for you. Change")
+        P.do("alice", "press", key="Escape")
         P.click("alice", "Project")
         for n, text in enumerate(("Can I join your session?", "Shall I take the tests?")):
             out = P.cli("bob", "send", "alice/api-codex", text, "--from", "bob/terminal")

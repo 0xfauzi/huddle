@@ -154,7 +154,11 @@ your line runs from the left toward each session's strand and stops where the me
   api-claude-2". When every row would say the same words, the sentence over them says them once; a screen reader still
   hears each row's own words. Taken out of the project while writing, the panel says so and keeps only the sessions
   still in reach. Ctrl Enter (Cmd Enter) sends from the text too; the choices in the sentence move with the arrow
-  keys. A message for the person themselves waits on Team with Answer and Seen; an agent that answered reads
+  keys. A message for the person themselves waits on Team with Yes, Later and No (sent at once as the answer, also by
+  the keys y, l and n while the wait has the keyboard), then Answer and Seen as words; it goes, and "You answered bob:
+  later" stands in its place for ten minutes. An answer to the person says what it answers ("To your 'can you pair at
+  3?'"). The same answers come from a terminal with `huddle answer [bob] yes`; Claude Code's status line says "1 from
+  bob: can you pair at 3?" without marking it seen. An agent that answered reads
   "bob's Claude Code in cache-warmup answered you". A refusal this page did not make waits there as a trace, with who
   refused and how, until Seen. The page keeps nothing in the browser's storage, so on a page opened again the person's own
   earlier refusal reads "on another Huddle page", which is true: only they know that page was theirs.
@@ -200,6 +204,11 @@ whether their page is open or not, and with their computer off (then it waits, a
   no swelling, because no agent works in one, whose it is, its messages and Write. One not used that day is named under
   the day. A shell session (`huddle status --session`) is a session: what it reports (busy, idle, end) goes into the
   activity log like a hook's events, with the task as its line.
+- **A teammate's agent does not start yours.** What a teammate, or an agent of theirs, writes to an agent of this
+  person's is held for the person by default, who passes it on in Huddle's window or lets that teammate's messages
+  through once and for all. Never held: what is written to the person, what their own other computers send, and a
+  person's own answer to what this agent asked them.
+- **A draft is never on disk.** Huddle holds what was typed and not sent in its memory, for a page that comes back.
 - **What is typed stays with whom it is for.** The field beside the day keeps a draft for each session and mailbox, the
   Write panel one for each person or group of sessions, and sending clears only the words that were sent.
 - **The person's mailbox.** Everyone has one, `<person>/terminal`, on each of their computers (Huddle registers it when
