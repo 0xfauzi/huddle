@@ -1538,6 +1538,17 @@ textarea.wtx9::selection{color:transparent;background:color-mix(in srgb,var(--mi
 #cv .lb:focus-within p,#cv .lb:hover p{-webkit-line-clamp:none;display:block;overflow:visible;background:var(--bg);box-shadow:0 0 0 6px var(--bg)}
 
 
+/* ---- words as they are written (words9.js) ---- */
+/* the Session view: the running turn's column holds the newest words at its bottom, in ink, the oldest fading out at
+   the top once they reach past it (prototype moment 2, proto.css live9) */
+.said.live9{display:flex;flex-direction:column;justify-content:flex-end;-webkit-line-clamp:none;max-height:250px;overflow:hidden;color:var(--ink);-webkit-mask-image:linear-gradient(transparent,#000 36px);mask-image:linear-gradient(transparent,#000 36px)}
+.said.live9 p{margin:0 0 6px;flex:none}
+.said.live9.all9{-webkit-mask-image:none;mask-image:none}
+@media(max-width:559px){.said.live9{max-height:214px}}
+/* the reply once written: in the same place, the words of every finished turn's colour */
+.said.live9.done9{color:var(--mid)}
+.said.live9>*{flex:none}.said.live9 ul.md,.said.live9 ol.md{margin:0 0 6px}
+
 /* ---- places (parts.js, where.js): the parts of a giant project, from the giant-projects prototype's parts.css, in this
    page's variables only. A path wraps after a slash at every width (page.js wbr), never cut short ---- */
 /* the project day */

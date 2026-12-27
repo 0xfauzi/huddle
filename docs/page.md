@@ -48,6 +48,20 @@ and the reference differ, this text decides. A rule that cannot hold is changed 
 ## Session, Turn, File
 As in the reference: columns are turns, rows are files; the request hangs from the cut in the strand; the box to write in stands where the next turn will be; a long session folds older turns. Changed lines come from the history step (see below); where a turn has none, say so in words and do not draw zero.
 
+### Words as they are written (working together, step 5)
+While the agent writes its answer, everyone in the live session reads it appear, not only at the end: Huddle-run Claude
+Code (`--include-partial-messages`), Codex (`item/agentMessage/delta`). The host's Huddle gathers the pieces for 100 ms
+and sends them to each guest whose Huddle announced `live-pieces-v1` (an older Huddle is sent nothing new: it reads the
+whole answer at the end, as before). Nothing of them is kept or logged: the page gets them on its stream
+(`{k:'piece'}`) and holds them in memory (`src/web/words9.js`).
+- Session: in the running turn's column, the newest words at the bottom, in ink, the oldest fading out at the top once
+  they reach past it (prototype moment 2). Once the turn ends its whole reply stays in the same place, its end where the
+  end was, in the colour of every finished reply.
+- Turn: under the prompt, drawn as the finished words will be (paragraphs, lists, bold). The page follows the end only
+  while the reader is at the end; one who scrolled up stays where they are. A turn whose words were followed here
+  shows its finished reply whole (no Read the rest under the reader).
+- The finished message replaces the pieces where they stood; text is text (control characters out, never markup).
+
 ## Rules that hold whatever the drawing does
 - Only the host answers the agent's permission requests. The command or change is shown whole. Hidden, control and direction-changing characters are marked where they are. If it scrolls, Allow stays off until the end was shown ("Scroll to the end to allow"), and the box gives up whole lines so that Allow and Deny stay in the window. Too large to show: deny only.
 - Allow and Deny ignore presses for 700 ms after a request appears or changes (a choice), and the daemon refuses earlier answers. An answer carries the request's id and the hash of what was shown. No key answers a request, and focus never moves to it by itself. No "always allow".

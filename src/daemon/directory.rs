@@ -501,6 +501,7 @@ impl Daemon {
             crate::joined::FEATURE.into(),
             crate::live::FEATURE.into(),
             crate::live::EARLIER_FEATURE.into(),
+            crate::live::PIECES_FEATURE.into(),
             crate::net::PRIVATE_FEATURE.into(),
             crate::net::FATE_FEATURE.into(),
             crate::relay::CHECK_FEATURE.into(),
