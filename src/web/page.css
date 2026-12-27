@@ -1465,6 +1465,7 @@ textarea.f9{resize:none;overflow:hidden;min-height:0;display:block;white-space:p
 #todo .ap9g div{align-items:center;gap:16px}
 #todo .ap9d{margin:0 0 0 22px}#todo .ap9d .all9{display:block;font-weight:400;font-size:14px;margin-top:2px}#map.tiny #todo .ap9d{margin-left:0}
 /* ==== record lane: leaving, coming back, decisions, the record (record9.js; prototype collab/proto moment 9) ==== */
+/* the record open: it alone under the people (moment 9 of the prototype) */body:has(#todo>section.rec9) #next{display:none}
 #todo>.since9,#todo>.rec9,#todo>.ask9,#todo>.dec9,#todo>.un9{margin-left:22px}
 #map.tiny #todo>:is(.since9,.rec9,.ask9,.dec9,.un9){margin-left:0}
 .since9 h3,.ask9 h3{font:500 19px/24px Host,ui-sans-serif,sans-serif;letter-spacing:-.01em;margin:0 0 8px}
@@ -1898,6 +1899,9 @@ section.fold9 svg path.tm-hair{stroke-linecap:round}
 .la9 .say9{margin:0}
 .la9f{margin-top:18px}
 .la9>.k{align-self:flex-end}
+/* This computer's line under its name, as the prototype has it (?p9=computer): grey, flush with the name, 62ch (the
+   round-5 .lead9 above is the places' and Find's, not this page's) */
+#comp .lead9{margin:10px 0 0;font:400 17px/25px Host,system-ui,sans-serif;color:var(--mid);max-width:62ch}
 /* ---- last-project: the project page ---- */
 /* the people line's top margin stays inside the day: with it collapsed through, the day (min-height 100%) was 10 px taller than the
    window, and any focus scrolled the whole page, header and clock, 10 px up */

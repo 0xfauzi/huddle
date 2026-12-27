@@ -26,6 +26,8 @@ use std::collections::BTreeMap;
 pub(super) const MAX_DECISION: usize = 400;
 /// How the decision's quiet line on a live stream joins its writer and its words.
 const DECIDED_SEP: &str = " decided: ";
+/// Between the parts of a note of kind `aside` (the words, why) or `fine` (the request, fine or deny, the words).
+pub(super) const ASIDE_SEP: char = '\u{1f}';
 
 /// A decision as its quiet line says it.
 pub(super) fn decided_line(by: &str, words: &str) -> String {
@@ -154,6 +156,16 @@ impl Daemon {
             let notes = db.notes(session)?;
             let mut files: BTreeMap<String, (i64, i64)> = BTreeMap::new();
             let mut allowed = Vec::new();
+            // What someone said of a request before it was answered (`fine.rs`): its words, beside it when allowed.
+            let said: Vec<(String, String, String)> = notes
+                .iter()
+                .filter(|n| n.kind == "fine")
+                .filter_map(|n| {
+                    let mut it = n.text.split(ASIDE_SEP);
+                    let (r, f, w) = (it.next()?, it.next()?, it.next().unwrap_or_default());
+                    (f == "fine").then(|| (r.to_string(), n.by.clone(), w.to_string()))
+                })
+                .collect();
             for t in &turns {
                 for f in db.files(t.id)? {
                     let e = files.entry(f.path.clone()).or_default();
@@ -162,8 +174,15 @@ impl Daemon {
                 }
                 for r in db.requests(t.id)? {
                     let by = r.by.clone().unwrap_or_default();
-                    if r.outcome.as_deref() == Some("allowed") && !by.is_empty() && by != row.host && by != "terminal" {
-                        allowed.push(json!({ "at": r.answered_at.unwrap_or(r.at), "by": by, "what": r.shown.clone().unwrap_or(r.tool.clone()) }));
+                    let fine = said.iter().rev().find(|s| s.0 == r.request);
+                    let for_someone = (by != row.host && by != "terminal") || fine.is_some_and(|f| f.1 != by);
+                    if r.outcome.as_deref() == Some("allowed") && !by.is_empty() && for_someone {
+                        let mut a = json!({ "at": r.answered_at.unwrap_or(r.at), "by": by, "what": r.shown.clone().unwrap_or(r.tool.clone()) });
+                        if let Some((_, who, words)) = fine {
+                            a["fine"] = json!(who);
+                            a["note"] = json!(if words.is_empty() { "fine".to_string() } else { words.clone() });
+                        }
+                        allowed.push(a);
                     }
                 }
             }
@@ -200,11 +219,16 @@ impl Daemon {
                 None => by.push((p, 1, t.started_at, t.started_at)),
             }
         }
-        let mut sent: Vec<(String, usize)> = Vec::new();
-        for t in turns.iter().filter_map(|t| t.suggested_by.clone()) {
-            match sent.iter_mut().find(|s| s.0 == t) {
-                Some(s) => s.1 += 1,
-                None => sent.push((t, 1)),
+        // Suggestions sent, by whose, and how many of them the host changed before sending.
+        let mut sent: Vec<(String, usize, usize)> = Vec::new();
+        for t in turns.iter().filter(|t| t.suggested_by.is_some()) {
+            let g = t.suggested_by.clone().unwrap_or_default();
+            match sent.iter_mut().find(|s| s.0 == g) {
+                Some(s) => {
+                    s.1 += 1;
+                    s.2 += usize::from(t.changed);
+                }
+                None => sent.push((g, 1, usize::from(t.changed))),
             }
         }
         let decided: Vec<Value> = notes
@@ -222,8 +246,37 @@ impl Daemon {
         let aside: Vec<Value> = notes
             .iter()
             .filter(|n| n.kind == "aside")
+            .map(|n| {
+                let (words, why) = n.text.split_once(ASIDE_SEP).unwrap_or((n.text.as_str(), ""));
+                let text = format!(
+                    "\u{201c}{words}\u{201d} was set aside{}",
+                    if why.is_empty() { String::new() } else { format!(": {why}") }
+                );
+                json!({ "at": n.at, "by": n.by, "words": words, "why": why, "text": text })
+            })
+            .collect();
+        // Suggestions with no answer: those that wait still, while it is hosted here, and those that waited when the
+        // hosting ended (notes of kind `open`).
+        let mut open: Vec<Value> = notes
+            .iter()
+            .filter(|n| n.kind == "open")
             .map(|n| json!({ "at": n.at, "by": n.by, "text": n.text }))
             .collect();
+        {
+            let js = self.joined.lock().unwrap();
+            for p in js
+                .hosted
+                .values()
+                .filter(|x| x.session == session)
+                .flat_map(|x| x.waiting.iter())
+                .filter(|p| p.signed.body.role == crate::joined::Role::Suggest)
+            {
+                open.push(
+                    json!({ "at": p.arrived, "by": p.signed.body.guest, "text": crate::together::plain(&p.text, 300) }),
+                );
+            }
+        }
+        open.truncate(20);
         let me = self.person.clone();
         // This person's own leaving and coming back, in order: "Since you left" reads them.
         let mine: Vec<Value> = marks
@@ -260,10 +313,11 @@ impl Daemon {
             "to": to,
             "people": people,
             "by": by.iter().map(|(p, n, a, b)| json!({ "name": p, "n": n, "first": a, "last": b })).collect::<Vec<_>>(),
-            "sent": sent.iter().map(|(p, n)| json!({ "name": p, "n": n })).collect::<Vec<_>>(),
+            "sent": sent.iter().map(|(p, n, c)| json!({ "name": p, "n": n, "changed": c })).collect::<Vec<_>>(),
             "aside": aside,
             "decided": decided,
             "allowed": allowed,
+            "open": open,
             "changed": files.iter().map(|(p, (a, r))| json!({ "path": p, "added": a, "removed": r })).collect::<Vec<_>>(),
             "turns": turn_rows,
             "mine": mine,
@@ -319,38 +373,48 @@ pub(super) fn record_text(r: &Value, machine: &str) -> String {
     let sent = arr("sent");
     let aside = arr("aside");
     if !sent.is_empty() || !aside.is_empty() {
-        let mut per: Vec<(String, i64, i64)> = Vec::new();
+        // Per person: sent changed, sent as written, set aside (the drawing's words).
+        let mut per: Vec<(String, i64, i64, i64)> = Vec::new();
         for x in &sent {
-            per.push((x["name"].as_str().unwrap_or_default().into(), n(&x["n"]), 0));
+            let c = n(&x["changed"]);
+            per.push((x["name"].as_str().unwrap_or_default().into(), c, n(&x["n"]) - c, 0));
         }
         for a in &aside {
             let who = a["by"].as_str().unwrap_or_default().to_string();
             match per.iter_mut().find(|p| p.0 == who) {
-                Some(p) => p.2 += 1,
-                None => per.push((who, 0, 1)),
+                Some(p) => p.3 += 1,
+                None => per.push((who, 0, 0, 1)),
             }
         }
         let parts: Vec<String> = per
             .iter()
-            .map(|(p, s, a)| {
-                let mut w = Vec::new();
-                if *s > 0 {
-                    w.push(format!("{s} sent"));
+            .map(|(p, c, w, a)| {
+                let mut v = Vec::new();
+                if *c > 0 {
+                    v.push(format!("{c} sent changed"));
+                }
+                if *w > 0 {
+                    v.push(format!("{w} sent as written"));
                 }
                 if *a > 0 {
-                    w.push(format!("{a} set aside"));
+                    v.push(format!("{a} set aside"));
                 }
-                format!("{p} {}: {}", s + a, w.join(", "))
+                format!("{p} {}: {}", c + w + a, v.join(", "))
             })
             .collect();
         out.push(format!("Suggestions: {}", parts.join("; ")));
         for a in &aside {
-            out.push(format!("  {}", a["text"].as_str().unwrap_or_default()));
+            let (w, y) = (a["words"].as_str().unwrap_or_default(), a["why"].as_str().unwrap_or_default());
+            out.push(format!("  \u{201c}{w}\u{201d}{}", if y.is_empty() { String::new() } else { format!(": {y}") }));
         }
     }
     for a in arr("allowed") {
+        let note = a["note"]
+            .as_str()
+            .map(|w| format!(", {}: \u{201c}{w}\u{201d}", a["fine"].as_str().unwrap_or_default()))
+            .unwrap_or_default();
         out.push(format!(
-            "Allowed for someone: {} allowed {} ({})",
+            "Allowed for someone: {} allowed {} ({}{note})",
             a["by"].as_str().unwrap_or_default(),
             a["what"].as_str().unwrap_or_default().lines().next().unwrap_or_default(),
             hm(n(&a["at"]))
@@ -367,6 +431,13 @@ pub(super) fn record_text(r: &Value, machine: &str) -> String {
             d["by"].as_str().unwrap_or_default(),
             hm(n(&d["at"])),
             if agreed.is_empty() { String::new() } else { format!("; {} agreed", and_list(&agreed)) }
+        ));
+    }
+    for o in arr("open") {
+        out.push(format!(
+            "Open: {}\u{2019}s suggestion \u{201c}{}\u{201d} has no answer",
+            o["by"].as_str().unwrap_or_default(),
+            o["text"].as_str().unwrap_or_default()
         ));
     }
     let changed = arr("changed");
@@ -407,6 +478,32 @@ pub(super) fn record_text(r: &Value, machine: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_record_reads_as_drawn() {
+        let r = json!({
+            "label": "web-bob", "agent": "claude-code", "host": "bob", "role": "host", "from": 0, "to": 60_000,
+            "people": ["bob", "alice", "carol"], "by": [],
+            "sent": [{ "name": "alice", "n": 1, "changed": 1 }, { "name": "carol", "n": 1, "changed": 0 }],
+            "aside": [{ "by": "alice", "words": "also add a test", "why": "it can wait until the fix lands" }],
+            "allowed": [{ "at": 0, "by": "bob", "what": "rm -rf .pytest_cache", "fine": "alice", "note": "caches only, fine" }],
+            "open": [{ "by": "alice", "text": "should retry log each failure?" }],
+            "decided": [], "changed": [], "turns": [],
+        });
+        let t = record_text(&r, "mbp");
+        assert!(t.contains("Suggestions: alice 2: 1 sent changed, 1 set aside; carol 1: 1 sent as written\n"), "{t}");
+        assert!(t.contains("  \u{201c}also add a test\u{201d}: it can wait until the fix lands\n"), "{t}");
+        assert!(t.contains("Allowed for someone: bob allowed rm -rf .pytest_cache ("), "{t}");
+        assert!(t.contains(", alice: \u{201c}caches only, fine\u{201d})"), "{t}");
+        assert!(
+            t.contains("Open: alice\u{2019}s suggestion \u{201c}should retry log each failure?\u{201d} has no answer"),
+            "{t}"
+        );
+        // An older Huddle's record (no split, no open, no note) still reads.
+        let old = json!({ "label": "w", "host": "bob", "from": 0, "to": 0, "people": ["bob"], "by": [],
+            "sent": [{ "name": "alice", "n": 2 }], "aside": [], "allowed": [], "decided": [], "changed": [], "turns": [] });
+        assert!(record_text(&old, "mbp").contains("Suggestions: alice 2: 2 sent as written"));
+    }
 
     #[test]
     fn a_decided_line_is_read_back_and_a_plain_line_is_not() {

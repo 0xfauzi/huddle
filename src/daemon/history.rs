@@ -1470,6 +1470,14 @@ impl Daemon {
                     .into_iter()
                     .find(|m| m.id == id)
                     .ok_or_else(|| anyhow!("no held message {id}"))?;
+                // Its sender taken out of the team: refused here, before any window (and again where it is settled).
+                let out = {
+                    let g = self.inner.lock().unwrap();
+                    super::mail::out_of_team_ids(g.team.as_ref(), std::slice::from_ref(&m), std::slice::from_ref(&id))
+                };
+                if !out.is_empty() {
+                    bail!("{}", super::mail::out_of_team_words(&out));
+                }
                 let text = super::confirm::ConfirmText {
                     action: format!("Pass on {} to {}", sender_words(&m.from), m.to),
                     // The window shows the body alone: it says what passing on does, then the message.

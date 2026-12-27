@@ -1,7 +1,7 @@
 """The team lane's moments, as pictures beside the agreed drawings (moments 1, 3, 6; the team page; held mail):
     build && python3 tests/e2e/page_team_last.py [one|three|six|team]
 Each part brings two Huddles into the moment's state and takes pictures at 1440 light, 1440 dark and 720."""
-import os, sys, time
+import json, os, sys, time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.dont_write_bytecode = True
@@ -132,10 +132,186 @@ def three():
     return P
 
 
+def rec():
+    """The record: one suggestion sent as written, one sent changed, one set aside with why, one left open; a
+    decision; the session ends and both read the record."""
+    P = S.Part("tl-rec", {"alice": "mbp", "bob": "xps"})
+    try:
+        L.live_pair(P, drive=False)
+        L.send(P, "bob", "Fix line 11 so it re-raises the last error", suggest=True)
+        P.click("alice", "Send bob\u2019s to Claude", within="Fix line 11", ms=20000)
+        P.see("bob", "fake reply to:", ms=30000)
+        time.sleep(1.5)
+        L.send(P, "bob", "Add a test for three failures", suggest=True)
+        P.click("alice", "Take into my prompt", within="three failures", ms=20000)
+        time.sleep(.5)
+        # typed on after bob's words (a fill would empty the box first, and an empty box forgets whose words it held)
+        L.ev(P, "alice", "(()=>{const t=document.querySelector('#msg');t.focus();t.value=t.value.replace(/\\s+$/,'')+' and one for none';t.dispatchEvent(new Event('input',{bubbles:true}))})()")
+        P.click("alice", "Send to Claude")
+        time.sleep(4)
+        L.send(P, "bob", "Also log each retry", suggest=True)
+        P.see("alice", "log each retry", ms=20000)
+        P.click("alice", "Not now: bob\u2019s suggestion", ms=20000)
+        P.fill("alice", "Why, bob sees it", "it can wait until the fix lands")
+        P.click("alice", "Set aside")
+        time.sleep(1.5)
+        L.send(P, "bob", "Should retry log each failure?", suggest=True)
+        time.sleep(1.5)
+        P.click("alice", "Write down a decision", ms=10000)
+        time.sleep(.5)
+        L.ev(P, "alice", "(()=>{const t=document.querySelector('#todo textarea');if(t){t.focus();t.value='No change to fetch() today';t.dispatchEvent(new Event('input',{bubbles:true}))}})()")
+        L.ev(P, "alice", "(()=>{const t=document.querySelector('#todo textarea');t&&t.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',ctrlKey:true,bubbles:true}))})()")
+        time.sleep(2)
+        P.click("alice", "End session", ms=10000)
+        P.click("alice", "End it", ms=10000)
+        time.sleep(3)
+        P.click("alice", "Read the record", ms=20000)
+        time.sleep(1.5)
+        print("alice record:", L.ev(P, "alice", "(document.querySelector('.rec9')||{}).innerText"), flush=True)
+        three_ways(P, "alice", "record-alice")
+        try:
+            P.click("bob", "Read the record", ms=15000)
+            time.sleep(1.5)
+            print("bob record:", L.ev(P, "bob", "(document.querySelector('.rec9')||{}).innerText"), flush=True)
+            three_ways(P, "bob", "record-bob")
+        except S.Step as e:
+            P.shot("bob", "record-bob-none")
+            print("bob has no record button:", e, flush=True)
+    except S.Step as e:
+        P.check("the part ran to its end", False, e)
+        for w in P.opened:
+            P.shot(w, f"failed-{w}")
+    finally:
+        P.finish()
+    return P
+
+
+def fine():
+    """fine: bob drives alice's live session; a request waits for alice; bob tells her it is fine, with a word, then
+    to deny another; alice answers; the record says who allowed what, with bob's word."""
+    P = S.Part("tl-fine", {"alice": "mbp", "bob": "xps"})
+    try:
+        L.live_pair(P, drive=False)
+        P.click("alice", "Let drive", ms=30000)
+        P.confirm("alice")
+        P.take_wheel("bob")
+        time.sleep(1)
+        L.send(P, "bob", "Clear the caches\nRUN: rm -rf .pytest_cache __pycache__")
+        P.see("bob", "alice answers on alice\u2019s computer", ms=30000)
+        P.see("alice", "It wants to run this", ms=30000)
+        time.sleep(1)
+        three_ways(P, "bob", "fine-bob-waits")
+        three_ways(P, "alice", "fine-alice-waits")
+        P.fill("bob", "A word for alice", "caches only")
+        P.click("bob", "Tell alice it is fine")
+        P.see("alice", "bob says: fine", ms=20000)
+        time.sleep(1)
+        three_ways(P, "bob", "fine-bob-said")
+        three_ways(P, "alice", "fine-alice-heard")
+        time.sleep(1)
+        P.click("alice", "Allow once")
+        time.sleep(4)
+        L.send(P, "bob", "Push it\nRUN: git push origin main")
+        P.see("bob", "alice answers on alice\u2019s computer", ms=30000)
+        P.fill("bob", "A word for alice", "not to main, we agreed")
+        P.click("bob", "Tell alice to deny")
+        P.see("alice", "bob says: deny it", ms=20000)
+        time.sleep(1)
+        three_ways(P, "alice", "deny-alice-heard")
+        three_ways(P, "bob", "deny-bob-said")
+        time.sleep(1)
+        P.click("alice", "Do not allow")
+        time.sleep(4)
+        P.click("alice", "End session", ms=10000)
+        P.click("alice", "End it", ms=10000)
+        time.sleep(3)
+        P.click("alice", "Read the record", ms=20000)
+        time.sleep(1.5)
+        print("alice record:", L.ev(P, "alice", "(document.querySelector('.rec9')||{}).innerText"), flush=True)
+        three_ways(P, "alice", "fine-record-alice")
+        try:
+            P.click("bob", "Read the record", ms=15000)
+            time.sleep(1.5)
+            print("bob record:", L.ev(P, "bob", "(document.querySelector('.rec9')||{}).innerText"), flush=True)
+            three_ways(P, "bob", "fine-record-bob")
+        except S.Step as e:
+            P.shot("bob", "fine-record-bob-none")
+            print("bob has no record button:", e, flush=True)
+    except S.Step as e:
+        P.check("the part ran to its end", False, e)
+        for w in P.opened:
+            P.shot(w, f"failed-{w}")
+    finally:
+        P.finish()
+    return P
+
+
+def out():
+    """bob's message waits, held for alice; alice takes bob out of the team; her page says what is left to do, and
+    her Huddle refuses to pass the message on, whatever asks it to."""
+    import page_sessions as PS
+    P = S.Part("tl-out", {"alice": "mbp", "bob": "xps"})
+    try:
+        S.team_cli(P)
+        code = S.checkout(P, "alice")
+        PS.project_cli(P, code)
+        cx = PS.Codex(P, "alice", code)
+        cx.start()
+        cx.prompt("Add a test for a()")
+        P.open_huddle("alice")
+        P.click("alice", "Team")
+        P.click("alice", "This computer")
+        P.click("alice", "Messages from teammates\u2019 agents: held for you. Change")
+        P.do("alice", "press", key="Escape")
+        P.cli("bob", "send", "alice/api-codex", "Can I take the tests?", "--from", "bob/terminal")
+        until(lambda: "Can I take the tests?" in P.cli("alice", "held"), 20)
+        P.click("alice", "Project")
+        P.see("alice", "Can I take the tests?", ms=30000)
+        three_ways(P, "alice", "out-before")
+        P.in_terminal("alice", "remove", "bob")
+        until(lambda: "bob" not in P.cli("alice", "team").split("\n", 3)[-1][:400] or "removed" in P.cli("alice", "team"), 20)
+        time.sleep(3)
+        time.sleep(17)  # the page reads who is out at most every 15 s
+        print("team:", P.cli("alice", "team"), flush=True)
+        P.check("the Project page says bob is out of the team at his held message (page.js, the session lane's)",
+                "is no longer in the team" in P.text("alice"), P.text("alice")[:900])
+        three_ways(P, "alice", "out-after")
+        P.do("alice", "eval", js="HUD.nav.place('team')")
+        time.sleep(2)
+        three_ways(P, "alice", "out-team")
+        held = L.api(P, "alice", "heldList()")
+        print("held:", held, flush=True)
+        ids = [m.get("id") for m in (held or {}).get("held", held if isinstance(held, list) else [])] if held else []
+        r1 = L.api(P, "alice", "held(true,[])")
+        print("pass all:", r1, flush=True)
+        P.check("Huddle refuses to pass on every held message when its sender is out of the team",
+                "no longer in the team" in str(r1) and "confirm" not in str(r1), r1)
+        r2 = L.api(P, "alice", "held(true,%s)" % json.dumps(ids))
+        print("pass named:", r2, flush=True)
+        P.check("Huddle refuses to pass on the named message of someone out of the team",
+                "no longer in the team" in str(r2) and "confirm" not in str(r2), r2)
+        r3 = L.api(P, "alice", "viewAct({act:'held',id:%s,pass:true})" % json.dumps(ids[0] if ids else ""))
+        print("pass one (view):", r3, flush=True)
+        P.check("Huddle refuses it from the page's own button too, before any window", "no longer in the team" in str(r3) and "ticket" not in str(r3), r3)
+        r4 = P.in_terminal("alice", "approve", ids[0] if ids else "x", refused=True)
+        print("approve (cli):", r4, flush=True)
+        P.check("Huddle refuses it from the command line too", "no longer in the team" in r4, r4)
+        out_cli = P.cli("alice", "held")
+        print("held after:", out_cli, flush=True)
+        P.check("the message is still held, not given", "Can I take the tests?" in out_cli, out_cli)
+    except S.Step as e:
+        P.check("the part ran to its end", False, e)
+        for w in P.opened:
+            P.shot(w, f"failed-{w}")
+    finally:
+        P.finish()
+    return P
+
+
 if __name__ == "__main__":
     want = sys.argv[1:] or ["one", "three"]
     ok = True
     for w in want:
-        P = {"one": one_six, "three": three}[w]()
+        P = {"one": one_six, "three": three, "rec": rec, "fine": fine, "out": out}[w]()
         ok = ok and all(o for _, o in P.results)
     sys.exit(0 if ok else 1)

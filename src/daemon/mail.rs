@@ -1812,6 +1812,30 @@ where
     out
 }
 
+/// The held messages among `ids` whose writer is no longer in the team: (id, person). With no team known, none.
+pub(super) fn out_of_team_ids(
+    team: Option<&crate::team::TeamState>,
+    held: &[crate::proto::Message],
+    ids: &[String],
+) -> Vec<(String, String)> {
+    let Some(team) = team else { return Vec::new() };
+    held.iter()
+        .filter(|m| ids.contains(&m.id))
+        .filter_map(|m| {
+            let person = m.from.split(['/', '@']).next().unwrap_or(&m.from);
+            (!team.active().any(|x| x.person == person)).then(|| (m.id.clone(), person.to_string()))
+        })
+        .collect()
+}
+
+/// What a person reads when only such messages were picked.
+pub(super) fn out_of_team_words(out: &[(String, String)]) -> String {
+    let mut names: Vec<&str> = out.iter().map(|(_, p)| p.as_str()).collect();
+    names.dedup();
+    let who = names.join(" and ");
+    format!("{who} is no longer in the team, so it cannot be passed on. Set it aside instead.")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -3161,28 +3185,4 @@ mod tests {
         drop(db);
         let _ = std::fs::remove_dir_all(home);
     }
-}
-
-/// The held messages among `ids` whose writer is no longer in the team: (id, person). With no team known, none.
-pub(super) fn out_of_team_ids(
-    team: Option<&crate::team::TeamState>,
-    held: &[crate::proto::Message],
-    ids: &[String],
-) -> Vec<(String, String)> {
-    let Some(team) = team else { return Vec::new() };
-    held.iter()
-        .filter(|m| ids.contains(&m.id))
-        .filter_map(|m| {
-            let person = m.from.split(['/', '@']).next().unwrap_or(&m.from);
-            (!team.active().any(|x| x.person == person)).then(|| (m.id.clone(), person.to_string()))
-        })
-        .collect()
-}
-
-/// What a person reads when only such messages were picked.
-pub(super) fn out_of_team_words(out: &[(String, String)]) -> String {
-    let mut names: Vec<&str> = out.iter().map(|(_, p)| p.as_str()).collect();
-    names.dedup();
-    let who = names.join(" and ");
-    format!("{who} is no longer in the team, so it cannot be passed on. Set it aside instead.")
 }

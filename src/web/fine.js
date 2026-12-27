@@ -22,7 +22,8 @@ F.acts=(S,q)=>{const st=strip();if(!st||!q?.id||q.kind==='question'||q.kind==='p
 /* the guest's part of the request box, or null when this page's Huddle has no strip (it draws what it drew before) */
 F.at=(S,q,o={})=>{const st=strip();if(!st||!q?.id||q.kind==='question'||q.kind==='plan')return null;const host=S.host,w=wait(q.id);
  if(w?.old)return h('p',{cls:'inherit'},`Only ${host} can answer. ${host}\u2019s Huddle is too old to take your word here: tell ${host} yourself.`);
- if(w?.said)return h('div',{cls:'fine9'},h('p',{cls:'morex fine9s'},w.said),h('p',{cls:'inherit'},`Only ${host} can answer. ${S.ag} waits until ${host} does.`));
+ /* told: one line, as the prototype's moment 8 says it (an older Huddle's line as it gives it) */
+ if(w?.said)return h('div',{cls:'fine9'},h('p',{cls:'morex fine9s'},w.fine!=null?`You told ${host} ${w.fine?'it is fine':'to deny it'}. ${S.ag} waits for ${host}.`:w.said));
  const id='fine9-'+q.id,inp=document.getElementById(id)||h('input',{id,cls:'fl9 inv9',maxlength:300,placeholder:`A word for ${host}, if you like`,'aria-label':`A word for ${host}`});
  inp.value=draft.get(q.id)||'';inp.oninput=()=>{draft.set(q.id,inp.value);inp.classList.toggle('on9',!!inp.value)};inp.classList.toggle('on9',!!inp.value);
  inp.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();tell(q.id,true,inp)}e.stopPropagation()};

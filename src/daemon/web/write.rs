@@ -828,7 +828,10 @@ impl Daemon {
                 bail!("{}", super::super::mail::out_of_team_words(&out));
             }
             let keep = |id: &String| !out.iter().any(|(o, _)| o == id);
-            (picked.into_iter().filter(|m| keep(&m.id)).collect::<Vec<_>>(), ids.into_iter().filter(keep).collect::<Vec<_>>())
+            (
+                picked.into_iter().filter(|m| keep(&m.id)).collect::<Vec<_>>(),
+                ids.into_iter().filter(keep).collect::<Vec<_>>(),
+            )
         } else {
             (picked, ids)
         };
