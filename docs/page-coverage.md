@@ -133,6 +133,7 @@ A row whose check fails in the tour fails the part.
 | `huddle approvals` | What waits for you, above the project day: bob asks for your approval, with the command | `day = bob asks for your approval` |
 | `huddle approvals --json` | No screen: agents and scripts | - |
 | `huddle approvals answer` | What waits for you: Open the window | story:live |
+| (approve, one session) | A live session's right column: Let alice answer deletes, commits and pushes (Huddle's window); Take it back | `tests/e2e/approve.py` |
 | `huddle approvals refuse` | What waits for you: Refuse, then the note and Refuse | `day > Refuse = Why, for bob’s agent` |
 | `huddle approvals refuse --note` | What waits for you: Refuse, the note on one line | `day > Refuse = Why, for bob’s agent` |
 | `huddle approvals log` | This computer: The record of approvals | `record = Every request a project’s rule made wait for an approver` |
