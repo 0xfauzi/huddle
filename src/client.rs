@@ -38,9 +38,11 @@ struct Conn {
 fn patience(req: &Request) -> Duration {
     match req {
         // Up to 10 minutes each, for a message or the person's answer.
-        Request::Inbox { .. } | Request::Ask { .. } | Request::ActivitySince { .. } | Request::JoinedSince { .. } => {
-            Duration::from_secs(660)
-        }
+        Request::Inbox { .. }
+        | Request::Ask { .. }
+        | Request::AskPerson { .. }
+        | Request::ActivitySince { .. }
+        | Request::JoinedSince { .. } => Duration::from_secs(660),
         // A confirmation window is up for at most two minutes.
         Request::ConfirmWait { .. } => Duration::from_secs(300),
         Request::Strip { wait_secs, .. } => Duration::from_secs(wait_secs.saturating_add(30)),

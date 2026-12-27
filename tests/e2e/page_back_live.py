@@ -1264,7 +1264,7 @@ def part_pressacts():
         P.check("Huddle's window says the code stands on the page, not in a terminal",
                 "the code Huddle's page shows" in w and "terminal shows" not in w, w[:1200])
         P.answer_window("alice", code)
-        P.click("alice", "Send bob\u2019s suggestion to Claude", last=True, ms=30000)
+        P.click("alice", "Send bob\u2019s to Claude", last=True, ms=30000)
         P.check("alice's new page sent bob's suggestion to Claude",
                 until(lambda: body(P, "alice").count("fake reply to:") >= 2, 30), body(P, "alice")[:1500])
         ok = until(lambda: body(P, "bob").count("Waiting for alice") < 2 and body(P, "bob").count("fake reply to:") >= 2, 30)

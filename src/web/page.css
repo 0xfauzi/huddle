@@ -710,7 +710,7 @@ ul.opts9{list-style:none;margin:0 0 14px;padding:0;display:grid;gap:4px}ul.opts9
 #oops{position:fixed;left:28px;bottom:24px;z-index:30;max-width:520px;margin:0;padding:12px 16px;background:var(--bg);color:var(--ink);font-size:14px;line-height:19px;font-weight:500;box-shadow:0 0 0 1px var(--ink)}
 
 /* What was run: the command in the commands' type, how it ended on its own line under it (live lane, last round) */
-.ran b.mono{font-size:13.5px;line-height:18px;font-weight:400}.ran .how9{display:block;margin-top:2px}.ran b.bad+.how9{color:var(--ink)}
+.ran b.mono{font-size:13.5px;line-height:18px;font-weight:400}.ran .how9{font:400 14px/18px Host,ui-sans-serif,sans-serif}.ran b.mono:has(+.how9){display:inline}.ran b.bad+.how9{color:var(--ink)}
 
 
 /* ---------- the project day: later additions ---------- */
@@ -1342,6 +1342,7 @@ ul.hl9 li .k{grid-column:3;grid-row:1}
 /* (nothing-untrue) a phone: the words of a live session that ended, or was left, stand over its turns */
 #map.tiny #next.top9{grid-area:auto!important;position:absolute;top:0;left:16px;right:16px;z-index:2;padding:6px 0 18px;background:var(--bg)}
 /* a phone or a tablet has no Ctrl Enter: the keys are named only where there may be some */
+/* where the box's column is narrow, the button keeps its place at the right and the key's name goes (its title says it) */@media (max-width:899px){#next .act .key:not(.kw9){display:none}#next .act .key:not(.kw9)+.k{margin-left:auto}}
 @media (max-width:599px),(hover:none) and (pointer:coarse){#next .act .key:not(.kw9),.mw9key{display:none}#next .act>.k:only-child,#next .act .key:not(.kw9)+.k{margin-left:auto}}
 /* (being told) a heading the page moves the keyboard to, without it: no ring of the browser's own (a press on a
    notification opens the page on the button of what waits, which has the page's own ring) */
@@ -1500,14 +1501,14 @@ textarea.f9{resize:none;overflow:hidden;min-height:0;display:block;white-space:p
 /* ---- the wheel (wheel.js): asked, offered, when this turn ends, why ---- */
 #todo>.wh9,#todo>.wh9u,#todo>.wh9w{margin-left:22px}
 .wh9{margin:0;font-size:14px;line-height:19px;color:var(--ink);text-wrap:pretty}
-.wh9u{margin:-12px 0 0;font-size:14px;line-height:19px}.wh9u .lnk{font-size:14px}
+.wh9u{margin:0;font-size:15px;line-height:20px}.wh9u .lnk{font-size:15px}
 #todo>.wh9+.wh9{margin-top:-10px}
 .wh9w .wh9l{display:block;font-size:13px;color:var(--mid);margin-bottom:2px}
 .wh9w .why9{display:block;width:100%;font:500 16px/22px Host,ui-sans-serif,sans-serif;color:var(--ink);background:none;border:0;border-radius:0;box-shadow:inset 0 -2px var(--ink);padding:6px 0 7px;margin-bottom:12px;outline:none;caret-color:var(--ink)}
 .wh9w .why9:focus{box-shadow:inset 0 -3px var(--ink)}.wh9w .why9::placeholder{color:var(--off);opacity:1}
 .wh9b{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 #todo .wh9q p{margin:2px 0 0;color:var(--ink)}
-.wh9s h3{margin-top:0}
+.wh9s h3{margin-top:0}.stop.wh9s p{margin:0 0 16px;font-size:16px;line-height:22px;color:var(--inv);text-wrap:pretty}.stop.wh9s .lnk{color:var(--inv)}.wh9.soft9,.wq.soft9{color:var(--mid)}#todo:has(.stop) .more9{display:none}#todo .un9[hidden]{display:none}
 
 /* lane reach: boxes */
 .bx9a{white-space:nowrap}.bx9 .sent2 .bx9a .lnk{margin-left:12px}.bx9 .sent2 .bx9a .lnk:first-child{margin-left:0}
@@ -1549,6 +1550,14 @@ textarea.wtx9::selection{color:transparent;background:color-mix(in srgb,var(--mi
 .said.live9.done9{color:var(--mid)}
 .said.live9>*{flex:none}.said.live9 ul.md,.said.live9 ol.md{margin:0 0 6px}
 
+/* ---- the live session's column (the agreed drawings of working together): the box, who is in it, what happens now, then
+   what else can be done, as one quiet list ---- */
+#todo .more9{list-style:none;margin:10px 0 0 22px;padding:0;display:grid;gap:9px;justify-items:start}
+#todo .more9 .lnk{font-size:14px;line-height:19px;color:var(--mid)}#todo .more9 .lnk:hover{color:var(--ink)}
+.ch9{display:flex;flex-wrap:wrap;gap:4px 16px}.ch9 .lnk{font-size:14px;line-height:19px}
+#map.tiny #todo .more9{margin-left:0}
+@media(min-width:900px){#map:not(.tiny):not(.x9m) #next{padding-top:clamp(22px,13vh - 57px,64px)}}
+.gen9{margin:0;font-size:14px;line-height:19px;color:var(--mid)}#map .cell.gen9r{height:auto;padding-top:9px;padding-bottom:12px}#map .g.gen9r{line-height:19px}
 /* ---- places (parts.js, where.js): the parts of a giant project, from the giant-projects prototype's parts.css, in this
    page's variables only. A path wraps after a slash at every width (page.js wbr), never cut short ---- */
 /* the project day */
@@ -1831,6 +1840,15 @@ section.fold9 svg path.tm-hair{stroke-linecap:round}
 .fo9dn .lnk{font-size:15px;color:var(--ink)}
 /* places: past eight people, those away in one word */
 #who .aw9n .lnk{font-size:inherit;color:var(--mid)}
+
+/* ---- askperson: an agent asks a named person (askperson.js) ---- */
+.stop textarea.fl9.inv9{display:block;width:100%;resize:none;border:0;background:none;outline:none;font:500 16px/22px Host,ui-sans-serif,sans-serif;padding:6px 0 7px;min-height:36px;max-height:132px;field-sizing:content;margin:-2px 0 16px;color:var(--inv);box-shadow:inset 0 -2px var(--invmid)}
+.stop textarea.fl9.inv9:not(:placeholder-shown){box-shadow:inset 0 -2px var(--inv)}
+.stop textarea.fl9.inv9::placeholder{color:var(--invmid);opacity:1}
+.stop textarea.fl9.inv9:focus-visible{box-shadow:inset 0 -2px var(--inv)}
+.stop .k.idle{background:none;color:var(--invmid);box-shadow:inset 0 0 0 1.5px var(--invmid)}
+.askp9 .room9s{margin-top:14px}
+.askp9w{overflow-wrap:anywhere}
 /* ---- point: pointing at a line, following a person's view (point.js; prototype of working together, moment 2) ---- */
 .said pre.cb .pl9{display:block;position:relative;border-radius:2px;margin-left:-6px;padding-left:6px}
 .said pre.cb .pl9.pt9{background:color-mix(in srgb,var(--who) 22%,transparent)}
@@ -1855,3 +1873,10 @@ section.fold9 svg path.tm-hair{stroke-linecap:round}
 #ends .end:hover .pfw9 .lnk,#ends .end .pfw9 .lnk:focus-visible{opacity:1}
 #ends .end .pfw9.on .lnk{font-size:inherit}
 @media (prefers-reduced-motion:reduce){#ends .end .pfw9 .lnk{transition:none}}
+/* what a person can press at a strand's end stands at the column's edge, whatever stands beside the name (drawings 2, 5 and 8b) */
+#ends .end>.lnk{margin-left:auto;flex:none}#ends .end>.k{order:2}#ends .end:has(>.k)>.pfw9{order:1}#map.x9m.tiny .end>.lnk{margin-left:0}
+
+/* ---- suggest: a suggestion and what becomes of it (suggest.js; prototype of working together, moment 4) ---- */
+.q .sg9l{gap:12px;margin-top:9px}.q .sg9l .lnk{font-size:14px}
+.sg9i{display:block;width:100%;border:0;border-bottom:1.5px solid var(--ink);background:none;color:var(--ink);font:400 15px/22px Host,system-ui,sans-serif;padding:4px 0 6px;margin:6px 0 11px;border-radius:0;outline:0}
+.sg9i::placeholder{color:var(--mid)}.sg9i:focus-visible{box-shadow:0 1px 0 var(--ink)}

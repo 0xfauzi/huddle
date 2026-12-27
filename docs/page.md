@@ -449,6 +449,17 @@ changes; docs/together.md); `src/web/room.js` draws it. Nothing of it reaches an
   page the follower's row reads "alice follows" with Let drive, as before.
 - **Old Huddles.** A Huddle without the strip draws none of this; a teammate whose Huddle is too old is said once in
   the form ("alice's Huddle is too old for knocks: it reaches them as a message").
+## An agent asks a named person (phase 10, `askperson.js`)
+What the tool `ask_person` asks (docs/together.md) is drawn in the room's own black box, in the session's column, and
+in the header's black line elsewhere:
+- the agent's own person: "Your Claude wants to ask alice", the question, **Send to alice**, Do not send, and "Claude
+  waits for your answer. Nothing goes to alice until you send it."; then, under the knocks, "Your Claude asked alice:
+  ..." and where it stands ("Sent to alice, from your Claude, 18:22. It shows where alice is.", "alice answered your
+  Claude" with the words);
+- the person asked: "bob's Claude asks you, for bob", the question, a field "Your answer" (in the page's memory only),
+  **Answer** (ghosted while empty), Not now, and "Your answer goes to bob's Claude, and bob sees it.". The header's line
+  says it with Answer (to one's newest session's column) and Not now;
+- an answer that came after the agent stopped waiting: "alice answered your Claude", the words, **Copy**, Done.
 ## Approving with the one who knows (phase 10, `approve.js`)
 A host lets one guest of a live session answer the deletes, commits and pushes its agent asks to run (right column,
 under the people: "Let alice answer deletes, commits and pushes"; Huddle's window names the person, the session and
@@ -551,7 +562,8 @@ older Huddle) shows nothing and breaks nothing: a route that answers 404 is said
 - **While you were away** (`GET /api/away`): who worked near yours while you were not here, once, above the day.
 - **Threads between teammates.** Two sessions of different people that changed the same file are stitched once per
   pair, "and 3 more changed in both", with both knots on the strands' bodies where both ran; never between one
-  person's own sessions.
+  person's own sessions. When another row stands between the two, no thread crosses it: each strand keeps its knot
+  and a short stub, with words naming the other session ("AccessList.tsx also in bob's inbox-badges").
 
 ## Checks
 `tests/web/run.js` drives the page by real clicks against a stub daemon (`tests/web/stub.js`): a new person starts

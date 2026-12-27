@@ -825,6 +825,21 @@ pub fn scrub(text: &str, s: &Scrub) -> String {
         })
         .collect();
     t = words.concat();
+    // Someone's home folder named in a path, also where Huddle runs without knowing the account's name (a bare service).
+    for root in ["/home/", "/Users/", ":\\Users\\"] {
+        let mut out = String::new();
+        let mut rest = t.as_str();
+        while let Some(at) = rest.find(root) {
+            let (head, tail) = rest.split_at(at + root.len());
+            let end = tail.find(|c: char| c == '/' || c == '\\' || c.is_whitespace() || "\"'`,;)".contains(c));
+            let end = end.unwrap_or(tail.len());
+            out.push_str(head);
+            out.push_str(if end == 0 || tail[..end].starts_with('<') { &tail[..end] } else { "<user>" });
+            rest = &tail[end..];
+        }
+        out.push_str(rest);
+        t = out;
+    }
     // The account name, as a whole word (not `root`, which says nothing of anyone).
     if let Some(user) = s.user.as_deref().filter(|u| u.len() >= 3 && *u != "root") {
         let mut out = String::new();
@@ -853,6 +868,11 @@ mod tests {
         let text = "program: /home/alexj/.cargo/bin/huddle\nsigned in as alexj@example.com (alexj)\nalexjones stays\n";
         let out = scrub(text, &s);
         assert_eq!(out, "program: ~/.cargo/bin/huddle\nsigned in as <email> (<user>)\nalexjones stays\n");
+        // A home folder of someone, without the account's name being known.
+        let s = Scrub { home: "/srv/huddle".into(), user: None };
+        let text = "program: /home/alexj/bin/huddle, C:\\Users\\alexj\\huddle.exe, /Users/alexj /home/ /srv/huddle/x\n";
+        let want = "program: /home/<user>/bin/huddle, C:\\Users\\<user>\\huddle.exe, /Users/<user> /home/ ~/x\n";
+        assert_eq!(scrub(text, &s), want);
         // `root` is no one's name.
         let s = Scrub { home: "/root".into(), user: Some("root".into()) };
         assert_eq!(scrub("/root/x and the repository root", &s), "~/x and the repository root");

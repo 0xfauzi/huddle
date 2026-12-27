@@ -9,6 +9,13 @@ use serde::{Deserialize, Serialize};
 
 /// Announced by an engine that takes `Wire::Together`.
 pub const FEATURE: &str = "together-v1";
+/// Announced by an engine that takes an agent's question for its person (`Frame::Ask`, `Frame::AskBack`): a
+/// together-v1 engine without it would ignore the question without a word, so it is never sent there.
+pub const ASK_FEATURE: &str = "ask-person-v1";
+/// An agent's question to a person, at most (characters).
+pub const MAX_QUESTION: usize = 500;
+/// A person's answer to it, at most (characters).
+pub const MAX_ANSWER: usize = 1000;
 
 /// A knock's words, at most (characters).
 pub const MAX_WORDS: usize = 500;
@@ -64,6 +71,20 @@ pub enum Frame {
     /// The mark that someone writes in `session`: never the words. From a writer's computer to the host's, and from the
     /// host's to the others in the session (then `who` is the writer).
     Mark { session: String, who: String, on: bool },
+    /// From the asking agent's person's computer to each computer of the person asked: an agent's question, sent on
+    /// by its own person (`ask_person`; src/daemon/askperson.rs).
+    Ask(AskFrame),
+    /// From a computer of the person asked back to the asker's: where the question is (`arrived`, `shown`, `not_now`,
+    /// `answered` with the answer's words).
+    AskBack {
+        id: String,
+        stage: String,
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        words: String,
+    },
+    /// From a guest's computer to the host's, about the wheel of the live session `session`: `ask`, `withdraw`, `take`
+    /// (yes to an offer), `not_now`. The host's Huddle decides; how it stands comes back in the session's own state.
+    Wheel { session: String, what: String },
     /// Writing together in a live session: a change to a shown box, the whole box, or asking for it (`together_text`).
     Text(crate::together_text::TextFrame),
     /// A person points at a line of a session (`daemon::point`): from the pointer's computer to the host's, and from
@@ -95,6 +116,20 @@ pub struct Knock {
     pub session: String,
     pub label: String,
     pub words: String,
+    pub at: i64,
+}
+
+/// An agent's question for a person: who asks (`from`, whose agent it is), whom, from which session.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct AskFrame {
+    pub id: String,
+    pub from: String,
+    pub to: String,
+    /// The asking agent's kind as people say it ("Claude", "Codex").
+    pub agent: String,
+    pub session: String,
+    pub label: String,
+    pub question: String,
     pub at: i64,
 }
 
@@ -207,6 +242,13 @@ pub enum Act {
     Share {
         session: String,
         with: String,
+    },
+    /// Answers an agent's question in words (`ask_person`): the person asked, or the agent's own person letting it go
+    /// is `answer` (send, hold) on `Answer`.
+    AskAnswer {
+        id: String,
+        #[serde(default)]
+        words: String,
     },
     // Named by the contract, built by later lanes: answered "not yet".
     Suggest {},
@@ -361,6 +403,12 @@ impl Frame {
                 }
                 Frame::Look { session, on }
             }
+            Frame::Wheel { session, what } => {
+                if !short_id(&session) || !matches!(what.as_str(), "ask" | "withdraw" | "take" | "not_now") {
+                    return None;
+                }
+                Frame::Wheel { session, what }
+            }
             Frame::Room(r) => {
                 if !short_id(&r.session) {
                     return None;
@@ -388,6 +436,31 @@ impl Frame {
                     return None;
                 }
                 Frame::Text(t)
+            }
+            Frame::Ask(mut a) => {
+                if !short_id(&a.id) || !short_id(&a.session) {
+                    return None;
+                }
+                a.from = crate::util::slug(&a.from);
+                a.to = crate::util::slug(&a.to);
+                a.agent = plain(&a.agent, 20);
+                a.label = plain(&a.label, MAX_LABEL);
+                a.question = plain(&a.question, MAX_QUESTION);
+                a.at = a.at.clamp(0, now);
+                if a.question.is_empty() || a.from.is_empty() {
+                    return None;
+                }
+                Frame::Ask(a)
+            }
+            Frame::AskBack { id, stage, words } => {
+                if !short_id(&id) || !matches!(stage.as_str(), "arrived" | "shown" | "not_now" | "answered") {
+                    return None;
+                }
+                let words = plain(&words, MAX_ANSWER);
+                if stage == "answered" && words.is_empty() {
+                    return None;
+                }
+                Frame::AskBack { id, stage, words }
             }
             Frame::Point(p) => {
                 if !short_id(&p.id) || !short_id(&p.session) || !matches!(p.place.as_str(), "turn" | "file" | "answer")

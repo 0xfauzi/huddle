@@ -13,6 +13,10 @@ looks at. It is carried inside the program; `huddle setup` writes it to disk and
   [2 in 10 minutes] [3 not now]`), a suggestion for one's own session (`alice suggests: ... [1 put in my prompt]
   [2 send as written] [3 not now]`), or a message from a teammate (`alice writes: ... [1 yes] [2 later] [3 no]`). The
   keys work only while the prompt is empty, as Claude Code's own do.
+- Also on line 2: what one's own Claude wants to ask a teammate (`Your Claude wants to ask alice: ... [1 send] [3 do not
+  send]`), and what a teammate's Claude asks you (`bob's Claude asks you, for bob: ... [1 answer] [3 not now]`; 1 puts
+  `/answer ` in the box, the words after it are the answer). Where it stands shows on line 3 ("alice answered your
+  Claude: ..."). `/answer send` and `/answer do not send` work too.
 - Line 3: what is under way (the knock one sent and where it is, the end of one's own suggestion, the mark one shows),
   "N more wait for you", or "Huddle was updated: type /reload-plugins".
 - The pane (`/look`, or answering a knock with look): the session's name, its host and who drives, and one's own

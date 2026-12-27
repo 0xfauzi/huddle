@@ -141,7 +141,7 @@ function bind(b,ta){if(ta._w===b){return}ta._w=b;
 const MARKS=new Map(),QUIET=new Set();
 function marksPaint(){const ends=C.$('#ends');if(!ends)return;const now=Date.now();
  for(const e of ends.querySelectorAll('.end[data-p]')){const p=e.dataset.p,sp=e.querySelector(':scope>span');if(!sp)continue;const on=[...MARKS].some(([k,t])=>k.endsWith('\n'+p)&&t>now);
-  const m=sp.querySelector('.wmk9');if(on&&!m)sp.append(h('span',{cls:'wmk9'},sp.textContent.trim()?', is writing':'is writing'));else if(!on&&m)m.remove()}}
+  const m=sp.querySelector('.wmk9'),f=sp.firstChild;/* "alice is writing" while they write, in place of the plain "follows" (prototype, moment 3); what else the row says stays */if(on&&!m){if(f?.nodeType===3&&f.data.trim()==='follows'){sp._f9=f.data;f.data=''}sp.append(h('span',{cls:'wmk9'},sp.textContent.trim()?', is writing':innerWidth<900?'writes':'is writing'))}else if(!on&&m){m.remove();if(sp._f9&&sp.firstChild?.nodeType===3&&!sp.firstChild.data)sp.firstChild.data=sp._f9;sp._f9=null}}}
 setInterval(marksPaint,1000);
 W.got=m=>{if(m.mark!=null&&m.session&&m.who){const k=K(m.session,m.who);if(m.mark)MARKS.set(k,Date.now()+3500);else MARKS.delete(k);marksPaint();return}
  if(!m.session||!m.owner)return;const k=K(m.session,m.owner);
@@ -182,13 +182,15 @@ W.room=(S,todo,ta)=>{if(!S?.live||!S.sid)return;const sid=S.sid,me=ME();ask(sid)
  if(!others.length){if(mine.shown){mine.shown=false;mine.open=false}return}
  const sv=SEES.get(sid),old=(sv?.old||[]).filter(p=>others.includes(p)),sees=others.filter(p=>!old.includes(p)),who=C.list?C.list(sees):sees.join(' and ');
  const L=[];
- if(mine.open)L.push(say(`${who} ${sees.length>1?'write':'writes'} in this box with you, each in their own colour. You send it.`),h('p',{cls:'say9'},lnk('Write alone',()=>set(S,ta,true,false)),' \u00b7 ',lnk('Hide them',()=>set(S,ta,false,false))));
- else if(mine.shown)L.push(say(`${who} ${sees.length>1?'see':'sees'} your words as you write.`),h('p',{cls:'say9'},lnk('Hide them',()=>set(S,ta,false,false)),' \u00b7 ',lnk('Write together',()=>set(S,ta,true,true))));
- else if(QUIET.has(sid))L.push(say('Nobody sees that you are writing.'),h('p',{cls:'say9'},lnk('Let them see it',()=>{QUIET.delete(sid);C.redraw()}),' \u00b7 ',lnk('Show the words',()=>set(S,ta,true,false))));
- else L.push(say(`When you write, ${who||others.join(' and ')} ${(sees.length||others.length)>1?'see':'sees'} that you are writing, not the words.`),h('p',{cls:'say9'},lnk('Write unseen',()=>{QUIET.add(sid);A.writing({session:sid,owner:me,writing:false}).catch(()=>{});C.redraw()}),' \u00b7 ',lnk('Show the words',()=>set(S,ta,true,false)),' \u00b7 ',lnk('Write together',()=>set(S,ta,true,true))));
+ if(mine.open)L.push(say(`${who} ${sees.length>1?'write':'writes'} in this box with you, each in their own colour. You send it.`),h('p',{cls:'say9 ch9'},lnk('Write alone',()=>set(S,ta,true,false)),lnk('Hide them',()=>set(S,ta,false,false))));
+ else if(mine.shown)L.push(say(`${who} ${sees.length>1?'see':'sees'} your words as you write.`),h('p',{cls:'say9 ch9'},lnk('Hide them',()=>set(S,ta,false,false)),lnk('Write together',()=>set(S,ta,true,true))));
+ else if(QUIET.has(sid))L.push(say('Nobody sees that you are writing.'),h('p',{cls:'say9 ch9'},lnk('Let them see it',()=>{QUIET.delete(sid);C.redraw()}),lnk('Show the words',()=>set(S,ta,true,false))));
+ else L.push(say(`${who||others.join(' and ')} ${(sees.length||others.length)>1?'see':'sees'} that you are writing, not the words.`),h('p',{cls:'say9 ch9'},lnk('Write unseen',()=>{QUIET.add(sid);A.writing({session:sid,owner:me,writing:false}).catch(()=>{});C.redraw()}),lnk('Show the words',()=>set(S,ta,true,false)),lnk('Write together',()=>set(S,ta,true,true))));
  if(old.length)L.push(say(`${C.list?C.list(old):old.join(' and ')}\u2019s Huddle is too old to show words as they are written: ${old.length>1?'they see':'they see'} only what is sent.`));
  if(!sees.length&&old.length)L.splice(0,2);
  const un=h('div',{cls:'un9 unx9 wun9'},L);todo.append(un);
+ /* an empty box that nobody writes in with you says nothing about who sees it: the line comes with the first word */
+ if(!mine.open&&!mine.shown&&!QUIET.has(sid)){const f=()=>{un.hidden=!ta.value.trim()};f();ta.addEventListener('input',f)}
  /* your own box, when others type in it: their words in their colour behind your letters */
  const wrap=ta.parentElement;if(wrap&&(mine.open||mine.shown)){let bk=wrap.querySelector(':scope>.wbk9');if(!bk){bk=h('div',{cls:'wbk9','aria-hidden':'true'});wrap.insertBefore(bk,ta)}wrap.classList.add('wrel9');mine.els.add(wrap);requestAnimationFrame(()=>fill(mine,bk,ta))}};
 

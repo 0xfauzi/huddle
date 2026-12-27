@@ -66,6 +66,9 @@ pub enum Event {
         by: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         suggested_by: Option<String>,
+        /// The host took the suggestion into their prompt and changed it: the words are the host's.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        changed: bool,
         at: i64,
         #[serde(default)]
         text: String,
@@ -289,6 +292,9 @@ pub struct Info {
     /// (`daemon::wheel`). An older guest ignores it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub wheel: Option<Wheel>,
+    /// The host's Huddle takes a guest's ask for the wheel. Absent from older ones: their guests are offered no ask.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub asks: bool,
 }
 
 /// How the wheel of a live session stands, beyond who drives now (`Info::driver`).
@@ -346,8 +352,23 @@ pub enum Action {
         #[serde(default)]
         seen: u64,
     },
-    /// Drops the host's waiting suggestion with this code.
-    Dismiss { code: String },
+    /// Drops the host's waiting suggestion with this code; `why` is what its author reads.
+    Dismiss {
+        code: String,
+        #[serde(default)]
+        why: Option<String>,
+    },
+    /// Takes the waiting suggestion into the host's own prompt: nothing is sent yet.
+    Adopt { code: String },
+    /// The host's prompt, made from the suggestion taken with this code.
+    SendFrom {
+        code: String,
+        text: String,
+        #[serde(default)]
+        seen: u64,
+    },
+    /// Answers the author of the waiting suggestion: nothing of it goes in.
+    Reply { code: String, text: String },
     /// Answers a permission request; `hash` is the one its `Ask` showed.
     Answer { request: String, hash: String, answer: Answer },
     /// Stops the running turn (the host's at any time; a guest's only during their own).
@@ -386,7 +407,7 @@ impl Action {
     /// Whether it raises what happens (sends something in, or allows), so only a bound host view may do it directly.
     pub fn raises(&self) -> bool {
         match self {
-            Action::Prompt { .. } | Action::Send { .. } => true,
+            Action::Prompt { .. } | Action::Send { .. } | Action::SendFrom { .. } => true,
             Action::Answer { answer, .. } => matches!(answer, Answer::Allow { .. }),
             _ => false,
         }
@@ -714,11 +735,12 @@ pub fn for_guest(ev: &Event, home: &str) -> Option<Event> {
                 })
                 .collect(),
         },
-        Event::TurnStarted { turn, source, by, suggested_by, at, text } => Event::TurnStarted {
+        Event::TurnStarted { turn, source, by, suggested_by, changed, at, text } => Event::TurnStarted {
             turn: *turn,
             source: source.clone(),
             by: by.clone(),
             suggested_by: suggested_by.clone(),
+            changed: *changed,
             at: *at,
             text: f(text, MAX_PROMPT),
         },
@@ -803,8 +825,8 @@ pub fn for_host(ev: Event) -> Event {
         }
     };
     match ev {
-        Event::TurnStarted { turn, source, by, suggested_by, at, text } => {
-            Event::TurnStarted { turn, source, by, suggested_by, at, text: m(text) }
+        Event::TurnStarted { turn, source, by, suggested_by, changed, at, text } => {
+            Event::TurnStarted { turn, source, by, suggested_by, changed, at, text: m(text) }
         }
         Event::Text { turn, text } => Event::Text { turn, text: m(text) },
         Event::Piece { turn, block, n, text } => Event::Piece { turn, block, n, text: m(text) },
@@ -872,6 +894,9 @@ pub struct EarlierTurn {
     pub by: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub suggested_by: Option<String>,
+    /// As `Event::TurnStarted::changed`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub changed: bool,
     pub at: i64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub end: Option<i64>,
@@ -1279,6 +1304,7 @@ pub fn earlier_for_guest(t: &EarlierTurn, home: &str) -> EarlierTurn {
             source: t.source.clone(),
             by: None,
             suggested_by: None,
+            changed: false,
             at: t.at,
             text: t.prompt.clone(),
         },
@@ -1330,6 +1356,7 @@ pub fn earlier_for_guest(t: &EarlierTurn, home: &str) -> EarlierTurn {
         source: word(&t.source, 16),
         by: name(&t.by),
         suggested_by: name(&t.suggested_by),
+        changed: t.changed,
         at: t.at,
         end: t.end,
         how: t.how.as_ref().map(|h| word(h, 16)),
@@ -1434,6 +1461,7 @@ pub fn earlier_line(t: &EarlierTurn, agent: &str) -> String {
     let day = crate::render::day_hhmm(t.at);
     let indent = |t: &str| t.replace('\n', "\n      | ");
     let who = match (&t.by, &t.suggested_by) {
+        (Some(b), Some(s)) if t.changed => format!("{b} (from {s}'s suggestion, changed)"),
         (Some(b), Some(s)) => format!("{s} (suggested, {b} sent it)"),
         (Some(b), None) => b.clone(),
         _ => "?".into(),
@@ -1492,11 +1520,12 @@ pub fn line(item: &Item, agent: &str) -> String {
             }
             s
         }
-        Event::TurnStarted { turn, source, by, suggested_by, text, .. } => {
+        Event::TurnStarted { turn, source, by, suggested_by, changed, text, .. } => {
             let who = match (source.as_str(), by, suggested_by) {
                 ("self", Some(g), _) => format!("{agent}, by itself, counted to {g}"),
                 ("self", None, _) => format!("{agent}, by itself"),
                 ("terminal", ..) => "the host's terminal".into(),
+                (_, Some(b), Some(s)) if *changed => format!("{b} (from {s}'s suggestion, changed)"),
                 (_, Some(b), Some(s)) => format!("{s} (suggested, {b} sent it)"),
                 (_, Some(b), None) => b.clone(),
                 _ => "?".into(),
@@ -1911,7 +1940,7 @@ mod tests {
         let deny =
             Action::Answer { request: "r".into(), hash: "h".into(), answer: Answer::Deny { message: String::new() } };
         assert!(!deny.raises());
-        for a in [Action::Stop, Action::Take, Action::End, Action::Dismiss { code: "A".into() }] {
+        for a in [Action::Stop, Action::Take, Action::End, Action::Dismiss { code: "A".into(), why: None }] {
             assert!(!a.raises(), "{a:?}");
         }
     }

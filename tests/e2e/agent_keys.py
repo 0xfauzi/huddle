@@ -12,6 +12,16 @@ import page_back_live as L
 from page_story import BIN
 
 
+def claimed(page, base):
+    b = json.loads(re.search(r'id="boot"[^>]*>(.*?)</script>', page, re.S).group(1))
+    return base, b["token"], b["back"]["code"]
+
+
+def post(url, *a):
+    return subprocess.run(["curl", "-s", "--noproxy", "*", "-X", "POST", *a, url], capture_output=True, text=True,
+                          timeout=30).stdout
+
+
 def page_token(P, who, agent):
     e = P.env(who)
     e["HUDDLE_NO_BROWSER"] = "1"
@@ -21,9 +31,7 @@ def page_token(P, who, agent):
     h = open(f).read()
     base = "http://127.0.0.1:" + re.search(r"127\.0\.0\.1:(\d+)", h).group(1)
     code = re.search(r'value="(\w+)"', h).group(1)
-    page = subprocess.run(["curl", "-s", "--noproxy", "*", "-X", "POST", "--data", "code=" + code, base + "/claim"],
-                          capture_output=True, text=True, timeout=30).stdout
-    return base, re.search(r'"token"\s*:\s*"(\w+)"', page).group(1)
+    return claimed(post(base + "/claim", "--data", "code=" + code), base)
 
 
 def call(base, tok, method, path, body=None):
@@ -37,14 +45,29 @@ def call(base, tok, method, path, body=None):
 def go(P):
     S.team_cli(P)
     knock = {"act": "knock", "to": "bob", "words": "pressed by an agent"}
-    base, tok = page_token(P, "alice", agent=True)
+    base, tok, back = page_token(P, "alice", agent=True)
     r = call(base, tok, "POST", "/api/together/act", knock)
     P.check("a page an agent's program opened does not act", "only shows" in r, r[:300])
     r = call(base, tok, "GET", "/api/drafts")
     P.check("nor reads what was typed and not sent", "only shows" in r and "drafts" not in r, r[:300])
     r = call(base, tok, "GET", "/api/together/strip")
     P.check("it still shows", '"me":"alice"' in r, r[:200])
-    base, tok = page_token(P, "alice", agent=False)
+    _, tok, back = claimed(post(base + "/claim", "--data", "again=" + back), base)
+    r = call(base, tok, "POST", "/api/together/act", knock)
+    P.check("reloaded, it still only shows", "only shows" in r, r[:300])
+    P.cli("alice", "stop")
+    P.cli("alice", "who")  # starts it again
+    r = ""
+    for _ in range(40):
+        r = post(base + "/resume", "-H", "Origin: " + base, "-H", "Content-Type: application/json", "--data",
+                 json.dumps({"code": back}))
+        if "token" in r:
+            break
+        time.sleep(0.5)
+    P.check("Huddle started again lets the page back in", "token" in r, r[:300])
+    r = call(base, json.loads(r)["token"], "POST", "/api/together/act", knock)
+    P.check("and it still only shows", "only shows" in r, r[:300])
+    base, tok, back = page_token(P, "alice", agent=False)
     r = call(base, tok, "POST", "/api/together/act", knock)
     P.check("a page alice opened acts (refused only for want of a session)", "only shows" not in r and '"ok"' in r, r[:300])
     P.cli("bob", "send", "alice", "can I drop the users table?")

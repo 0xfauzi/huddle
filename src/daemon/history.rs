@@ -296,6 +296,7 @@ fn held_turn(session: &str, t: &live::EarlierTurn) -> h::TurnFull {
             source: t.source.clone(),
             by: t.by.clone(),
             suggested_by: t.suggested_by.clone(),
+            changed: t.changed,
             started_at: t.at,
             ended_at: t.end,
             how: t.how.clone(),
@@ -542,7 +543,7 @@ impl Daemon {
                     })
                 });
             }
-            live::Event::TurnStarted { turn, source, by, suggested_by, at, text } => {
+            live::Event::TurnStarted { turn, source, by, suggested_by, changed, at, text } => {
                 let b = if host.is_some() {
                     Before::Lines(lines::REMOTE)
                 } else {
@@ -565,7 +566,12 @@ impl Daemon {
                 };
                 k.with(|h| h.session(&row));
                 let Some(id) = k.with(|h| {
-                    h.turn_start(session, source, by.as_deref(), suggested_by.as_deref(), *at, prompt, start)
+                    let id =
+                        h.turn_start(session, source, by.as_deref(), suggested_by.as_deref(), *at, prompt, start)?;
+                    if *changed {
+                        h.turn_changed(id)?;
+                    }
+                    Ok(id)
                 }) else {
                     return;
                 };
@@ -718,6 +724,7 @@ impl Daemon {
                         source: t.source,
                         by: t.by,
                         suggested_by: t.suggested_by,
+                        changed: t.changed,
                         at: t.started_at,
                         end: t.ended_at,
                         how: t.how,
@@ -1073,6 +1080,7 @@ impl Daemon {
                             source: t.source.clone(),
                             by: t.by.clone(),
                             suggested_by: t.suggested_by.clone(),
+                            changed: t.changed,
                             at: t.started_at,
                             end: t.ended_at,
                             how: t.how.clone(),
