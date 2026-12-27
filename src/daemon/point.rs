@@ -42,10 +42,9 @@ const WANT_GAP_MS: i64 = 3000;
 #[derive(Clone, Debug)]
 struct Pt {
     p: Pointed,
-    /// Host: the session was in a turn when the point came; then a turn that ends only after an idle moment counts.
-    busy_at_start: bool,
-    idle_seen: bool,
-    busy_seen: bool,
+    /// Host: how many of the session's turns had ended when the point came (None: not known yet). It fades once one
+    /// more has: counted, never sampled, so a turn shorter than a tick still counts.
+    ended_at: Option<u64>,
 }
 
 /// Pointing and following. A leaf lock.
@@ -247,11 +246,13 @@ impl Daemon {
     }
 
     /// Whether the session `id` hosted here is in a turn.
-    fn point_busy(&self, id: &str) -> bool {
-        if self.live_in_turn(id) == Some(true) {
-            return true;
+    /// How many turns of the session `id` hosted here have ended: a live session's, else one shared in place (its
+    /// hooks). None: not hosted here.
+    fn point_turns_ended(&self, id: &str) -> Option<u64> {
+        if let Some(n) = self.live_turns_ended(id) {
+            return Some(n);
         }
-        self.joined.lock().unwrap().hosted.get(id).is_some_and(|h| h.busy == Some(true))
+        self.joined.lock().unwrap().hosted.get(id).map(|h| h.turns_ended)
     }
 
     /// One look: a point whose next turn ended fades, a point whose person left goes, a session this computer is no
@@ -267,20 +268,17 @@ impl Daemon {
             if r.origin.is_some() {
                 continue;
             }
-            let busy = self.point_busy(&s);
+            let ended = self.point_turns_ended(&s);
             let gone: Vec<Pointed> = {
                 let mut st = self.point.lock().unwrap();
                 let Some(v) = st.points.get_mut(&s) else { continue };
                 let mut gone = Vec::new();
                 v.retain_mut(|p| {
                     let here = p.p.who == r.host || r.members.contains_key(&p.p.who);
-                    if !busy {
-                        p.idle_seen = true;
+                    if p.ended_at.is_none() {
+                        p.ended_at = ended;
                     }
-                    if busy && (!p.busy_at_start || p.idle_seen) {
-                        p.busy_seen = true;
-                    }
-                    let faded = p.busy_seen && !busy;
+                    let faded = matches!((p.ended_at, ended), (Some(a), Some(b)) if b > a);
                     if !here || faded {
                         gone.push(p.p.clone());
                     }
@@ -292,7 +290,8 @@ impl Daemon {
                 gone
             };
             for p in &gone {
-                log(&format!("point: {}'s point in {} fades", p.who, s));
+                let left = p.who != r.host && !r.members.contains_key(&p.who);
+                log(&format!("point: {}'s point in {} {}", p.who, s, if left { "goes: they left" } else { "fades" }));
                 let f = Frame::Unpoint { session: s.clone(), id: p.id.clone() };
                 for m in r.members.values() {
                     self.point_send(m, &f);
@@ -307,11 +306,11 @@ impl Daemon {
     }
 
     /// Keeps `p` (one per person per session), as host or guest. Returns the id it took the place of.
-    fn point_keep(&self, p: Pointed, busy: bool) -> Option<String> {
+    fn point_keep(&self, p: Pointed, ended_at: Option<u64>) -> Option<String> {
         let mut st = self.point.lock().unwrap();
         let v = st.points.entry(p.session.clone()).or_default();
         let old = v.iter().position(|x| x.p.who == p.who).map(|i| v.remove(i).p.id);
-        v.push(Pt { p, busy_at_start: busy, idle_seen: !busy, busy_seen: false });
+        v.push(Pt { p, ended_at });
         old
     }
 
@@ -389,8 +388,8 @@ impl Daemon {
         }
         let f = Frame::Point(p.clone());
         let mut reached = Vec::new();
-        let busy = r.origin.is_none() && self.point_busy(&session);
-        let old = self.point_keep(p.clone(), busy);
+        let ended = if r.origin.is_none() { self.point_turns_ended(&session) } else { None };
+        let old = self.point_keep(p.clone(), ended);
         match r.origin {
             Some(o) => {
                 if self.point_send(&o, &f) {
@@ -594,8 +593,8 @@ impl Daemon {
                             ));
                             return;
                         }
-                        let busy = self.point_busy(&p.session);
-                        let old = self.point_keep(p.clone(), busy);
+                        let ended = self.point_turns_ended(&p.session);
+                        let old = self.point_keep(p.clone(), ended);
                         let f = Frame::Point(p.clone());
                         for (m_who, m) in &r.members {
                             if m_who == who {
@@ -614,7 +613,7 @@ impl Daemon {
                         if o != peer || who != r.host || p.who == self.person {
                             return;
                         }
-                        self.point_keep(p.clone(), false);
+                        self.point_keep(p.clone(), None);
                         self.ensure_tick();
                         self.point_changed(&p.session);
                     }

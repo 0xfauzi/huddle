@@ -1070,12 +1070,18 @@ impl Daemon {
                     // after it (checked against the real program): the session is idle from here. A halting
                     // PostToolUseFailure was not checked, so it leaves the session busy until a Stop.
                     "tool" if halt.is_some() && !tool_failed => {
+                        if h.busy == Some(true) {
+                            h.turns_ended += 1;
+                        }
                         h.busy = Some(false);
                         idle = true;
                         rows.push(row("halt", &h.session, "the running turn was ended after a tool call".into()));
                     }
                     "tool" => h.busy = Some(true),
                     "stop" | "start" | "end" => {
+                        if h.busy == Some(true) {
+                            h.turns_ended += 1;
+                        }
                         h.busy = Some(false);
                         idle = true;
                     }
@@ -2576,6 +2582,7 @@ mod tests {
             writing: None,
             release: Default::default(),
             busy: None,
+            turns_ended: 0,
             taken_back: false,
             permission_mode: None,
             live: false,
