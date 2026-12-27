@@ -1039,7 +1039,7 @@ mod tests {
     }
 
     fn world() -> World {
-        world_with(Config::default())
+        world_with(Config::delivering())
     }
 
     fn world_with(cfg: Config) -> World {

@@ -149,6 +149,7 @@ const PAGE_SCRIPTS: &[(&str, &str)] = &[
     ("stopped.js", include_str!("../web/stopped.js")),
     ("told.js", include_str!("../web/told.js")),
     ("room.js", include_str!("../web/room.js")),
+    ("approve.js", include_str!("../web/approve.js")),
 ];
 const HOST_FONT: &[u8] = include_bytes!("../web/host.woff2");
 const MONO_FONT: &[u8] = include_bytes!("../web/mono.woff2");
@@ -1565,6 +1566,7 @@ impl Daemon {
             p if follow::ours(p) => self.web_follow_get(conn, p, q).await,
             p if foryou::ours(p) => self.web_foryou_get(q),
             p if drafts::ours(p) => self.web_drafts_get(),
+            p if approve::ours(p) => self.web_approve_get(q),
             "/api/access" | "/api/keys" | "/api/reach" | "/api/report" | "/api/projects/loosens" => {
                 self.web_rights_get(path, q).await.unwrap_or_else(|| refuse(StatusCode::NOT_FOUND))
             }
@@ -1649,6 +1651,7 @@ impl Daemon {
             p if follow::ours(p) => self.web_follow_post(conn, p, body).await,
             p if foryou::ours(p) => self.web_foryou_post(token, p, body),
             p if drafts::ours(p) => self.web_drafts_post(body),
+            p if approve::ours(p) => self.web_approve_post(p, body),
             _ => match path.strip_prefix("/api/team/") {
                 Some(what) => self.web_team(token, what, body).await,
                 None => match self.web_write_post(conn, path, body).await {
@@ -2160,6 +2163,7 @@ impl Daemon {
 
 mod actions;
 mod agentfiles;
+mod approve;
 mod computer;
 mod days;
 mod drafts;
