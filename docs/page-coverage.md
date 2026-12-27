@@ -194,6 +194,15 @@ A row whose check fails in the tour fails the part.
 | `huddle listen --as` | The project day: the mailbox's own row, its messages, and Write | e2e:page_mailboxes |
 | `huddle listen --session` | No screen: scripts in a shell without an agent's hooks | - |
 | `huddle listen --wait` | No screen: agents and scripts | - |
+| `huddle mailbox` | This computer: Your mailboxes here, one sentence each (last used, unread and from whom, a listen waiting) | `computer = Your mailboxes here` |
+| `huddle mailbox --json` | No screen: scripts | - |
+| `huddle mailbox rename` | This computer: Your mailboxes here, Rename, its new name, then the sentence of what happens to its mail and Rename it | e2e:reach_boxes |
+| `huddle mailbox rename --yes` | Rename it, under the sentence that says what happens to its mail | e2e:reach_boxes |
+| `huddle mailbox archive` | This computer: Your mailboxes here, Put away, then the sentence of what happens to its mail | e2e:reach_boxes |
+| `huddle mailbox archive --yes` | Put it away, under that sentence | e2e:reach_boxes |
+| `huddle mailbox restore` | This computer: Your mailboxes here, Put away: Bring back | e2e:reach_boxes |
+| `huddle mailbox retire` | This computer: Your mailboxes here, Retire, then the sentence of what happens to its mail | e2e:reach_boxes |
+| `huddle mailbox retire --yes` | Retire it, under that sentence | e2e:reach_boxes |
 | `huddle status` | No screen: agents and scripts (an agent says what it is doing; the day shows it) | - |
 | `huddle status --name` | No screen: agents and scripts | - |
 | `huddle status --session` | The project day and Team: the shell session's own row, with the task it reports | e2e:page_mailboxes |
@@ -266,7 +275,7 @@ A row whose check fails in the tour fails the part.
 | `huddle setup --no-service` | This computer: whether Huddle starts by itself when you log in | `computer = Huddle does not start by itself when you log in.` |
 | `huddle setup --app` | No screen: installing (puts the app entry in place) | - |
 | `huddle folder` | This computer: Keep a folder off; a folder kept off: let it on again (through Huddle's window) | `computer = Keep a folder off` |
-| `huddle doctor` | This computer: Health; See every check | `health = Checked ` |
+| `huddle doctor` | This computer: each agent's row says what reaches Huddle from it and the one step left; Health; See every check | `health = Checked ` |
 | `huddle doctor --report` | Health: See every check, Save the report | `health > See every check = Save the report` |
 | `huddle doctor --peer` | Health: See every check, Try to reach a teammate's computers | `health > See every check = Try to reach` |
 | `huddle doctor --relay` | This computer: Network, Change, Test it | `more = cannot reach each other directly` |
@@ -352,6 +361,7 @@ A row whose check fails in the tour fails the part.
 | Team: remove a person or machine (are you sure, then Huddle's window); leave (are you sure); back to Start; the computer taken out told so on its own page, whichever screen it shows | Team: a teammate; This computer: Leave acme; Start: This computer is no longer in acme | `person = Take bob out of acme`; story:team; e2e:page_back_live removed |
 | Keys: the 12 words, both people's machines, window code, compared, changed since, forget | Team: Compare words; a teammate | story:team |
 | Projects: list; empty | The day: one project at a time; New project | `day = New project` |
+| Project day: the clock's part of the day (last 15 minutes, last hour, today, zoom, move, back to now, kept across a session) and the room for each row's words | The day: the words in the clock's row; the hours (keys), the drawing (wheel, drag) | e2e:timeline |
 | Projects: create, with repositories seen here, typed, or every session | New project | `newproj = Make a project.` |
 | One project: members, admins, repositories, machines not in yet; changes; archive | The project's panel, beside its day: People, Repositories, Before an agent acts, End this project | `proj = Yours. carol may change it too.` |
 | Rights: given and got, give with length and scope, take back, drop, ended today | Team: a teammate, bob may, Give bob more; More, Who may do what | `who = watch all of api` |

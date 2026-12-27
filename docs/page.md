@@ -26,6 +26,23 @@ and the reference differ, this text decides. A rule that cannot hold is changed 
   person watch-full in the project.
 - One panel at the right for the one open thing: a conversation with a box to write in, a person's access, or the go-live code. On a narrow window it goes below.
 - Added to the reference (built): when something that waits for this person is outside the visible part, the header shows one black button, "One more thing waits for you" or "3 more things wait for you" (each wait counted, also two in one session), that scrolls to the first. It goes when nothing is hidden.
+- The clock's part of the day (issue 27, `zoom.js`): by default the whole day so far. In the clock's own row, right of
+  now (above the clock where a panel or a half screen leaves no room there), three words: Last 15 minutes, Last hour,
+  Today, the one shown underlined in ink. A pinch, or Ctrl or Cmd with the wheel, zooms at the pointer over the drawing;
+  the wheel alone zooms over the hours; a sideways wheel or a drag on the drawing moves it; the hours take the focus,
+  and there plus and minus zoom, the arrows move by a quarter, Home goes to the day's start, End or N back to now, 0
+  to the whole day. Five minutes is the least shown. A window that ends at now follows now; one that ends in the past
+  stays there whatever arrives, its end time grey where now was, and "Back to now" before the three words. Strands
+  that run on past an edge fade out there (never cut square). Sessions with nothing in the window leave the drawing
+  (never one that waits for this person) and are named once under it, each name bringing the window to its session;
+  while a hand moves the window the rows stay as they were and are counted again when it lets go. The window is kept
+  per project for the tab: opening a session and coming back finds it. A session's target is at least 28 px wide
+  around its true span; its drawn length stays true. The change of window from the words and keys is a soft slide of
+  320 ms; none with reduced motion.
+- The room for a row's words (issue 28): a row's name, what it does (two lines) and its line of where and whose stand
+  left of the strand's start when they fit there in one, two and one lines, measured in the page's type; otherwise
+  above the strand, where the drawing's width is theirs. What a session does, cut at two lines, is read whole where
+  the keyboard or the pointer is on its name.
 - Earlier days: a list under the drawing, of the sessions that ran in the project's repositories (the view's `earlier[].projects`). Empty project: one sentence that says what to do.
 
 ## Session, Turn, File
@@ -107,7 +124,13 @@ their rules, starts a session, and looks after this computer.
   tritan vision. Where two neighbours still come closer than 10 (a choice), one of them gets a dash pattern beside the
   colour, everywhere that person is drawn; the tree's label shows the pattern too. The harness measures this again.
 - **This computer.** Its agents, each a line of its last 14 days feeding this computer's strand (one that is connected
-  but has sent nothing is dotted, with an open ring, and says the one step left); the settings people change, as
+  but has sent nothing is dotted, with an open ring, and says the one step left). Beside each, in sentences and never a
+  word of state, what reaches Huddle from it, as `huddle doctor` groups it per agent: its last event and when ("Its last
+  prompt came at 17:12"), whether that came before Huddle started again ("not known until its next prompt"), its
+  sessions with Huddle's tools now, and the one thing to do: one prompt, or starting again a session that reaches Huddle
+  without Huddle's tools; "Look again" while a prompt is awaited. What Huddle cannot know is said as not known, so Health
+  does not count it again. All of it stays on this computer: event kinds, times and counts, no folder and no prompt
+  (`tests/e2e/reach_health.py`). Then the settings people change, as
   sentences; health in one line unless something waits; and, behind "Less often", the rare settings, the record of
   approvals with a check of a copy someone sent, leaving the team, and taking Huddle off.
 - **Rights and checks** (`rights.js`). "Who may do what" on the team: today's clock, a strand per person, each right a
@@ -214,6 +237,18 @@ whether their page is open or not, and with their computer off (then it waits, a
   through once and for all. Never held: what is written to the person, what their own other computers send, and a
   person's own answer to what this agent asked them.
 - **A draft is never on disk.** Huddle holds what was typed and not sent in its memory, for a page that comes back.
+- **One's own mailboxes.** This computer has "Your mailboxes here" (`src/web/boxes.js`, `huddle mailbox`): each of
+  the person's mailboxes on it, one sentence each, with when it was last used, what is unread and from whom, and
+  whether a listen waits on it now; `terminal` first, which stands for the person and cannot be changed. Rename, Put
+  away and Retire first show Huddle's own sentence of what happens to the mail in it and to mail sent to its name
+  later, with the button under it; Bring back is at once. They are the person's own, so no window. Put away: out of
+  the directory (`who`, `list_team`, the page's lists, what teammates are told), its mail kept, mail sent to it still
+  taken. Renamed: its mail moves with it, and mail to the old name, also mail a teammate's computer kept while it was
+  offline, goes to the same mailbox under its new name, the sender told so. Retired: its unread mail is refused (the
+  senders' computers are told), mail to the name is refused with the reason, and no session takes the name again.
+  The receiving computer decides as mail arrives (`daemon/boxes.rs`, kept in the store, so it holds after a restart);
+  teammates' computers hear of the names given up in their presence (`Presence.boxes_gone`, which an older Huddle
+  ignores) and say so before sending to a retired one.
 - **What is typed stays with whom it is for.** The field beside the day keeps a draft for each session and mailbox, the
   Write panel one for each person or group of sessions, and sending clears only the words that were sent.
 - **The person's mailbox.** Everyone has one, `<person>/terminal`, on each of their computers (Huddle registers it when

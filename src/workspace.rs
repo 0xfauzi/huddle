@@ -582,7 +582,7 @@ pub fn doctor_section() -> crate::doctor::Section {
     if let Some(p) = offer.product {
         c.push(Check::info("product", &format!("looks like {p} (only defaults come from this)")));
     }
-    crate::doctor::Section { title: "Remote workspace".into(), checks: c }
+    crate::doctor::Section { title: "Remote workspace".into(), checks: c, next: None }
 }
 
 /// What `huddle team` and the like say when this computer has no identity yet.
