@@ -149,9 +149,7 @@ impl Thing {
                 Some((_, why)) => (format!("{host} set your {noun} aside"), util::one_line(why, 160)),
                 None => (format!("{host} set your {noun} aside"), format!("In {label}. It was not sent.")),
             },
-            "taken" => {
-                (format!("{host} took your {noun} into their prompt"), format!("In {label}."))
-            }
+            "taken" => (format!("{host} took your {noun} into their prompt"), format!("In {label}.")),
             "changed" => (
                 format!("{host} sent your {noun}, changed"),
                 util::one_line(note.split_once(" changed: ").map_or(note, |x| x.1), 160),
