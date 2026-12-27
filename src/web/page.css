@@ -1429,3 +1429,20 @@ textarea.f9{resize:none;overflow:hidden;min-height:0;display:block;white-space:p
 .tm-wait .qa9 .lnk{margin-left:4px}
 .tm-wait .mt9a{display:block;color:var(--mid);margin:2px 0 4px}
 .qa9d{color:var(--mid)}
+
+/* ================================================================ The room (room.js): knocks, asking someone in, who is
+   here at their strand. Type sets and spacing as the working-together prototype (collab/proto, proto.css). */
+#todo>.un9,#todo>.ask9,#todo>.room9c{margin-left:22px}
+.say9{margin:0;font-size:14px;line-height:19px;color:var(--mid);text-wrap:pretty}.say9.ink{color:var(--ink)}.say9.bad{color:var(--ink);font-weight:500}
+.un9 .lnk{font-size:14px}.un9 .say9+.say9,.un9 .say9+p{margin-top:6px}.room9a>p:last-child:not(:first-child){margin-top:10px}
+.ask9 h3{font:500 19px/24px Host;letter-spacing:-.01em;margin:0 0 12px;text-wrap:pretty}
+.pp9{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}.pp9 .k.onx{background:var(--ink);color:var(--bg);box-shadow:none}
+.lbx{display:block;font-size:13px;line-height:17px;color:var(--mid);margin-bottom:2px}
+.ask9 textarea{display:block;box-sizing:border-box;width:100%;resize:none;overflow:hidden;font:500 16px/22px Host;color:var(--ink);background:none;border:0;border-radius:0;padding:6px 0 7px;min-height:36px;box-shadow:inset 0 -2px var(--ink);outline:none;margin-bottom:14px}
+.ask9 textarea::placeholder{color:var(--mid)}.ask9 textarea:focus-visible{box-shadow:inset 0 -3px var(--ink)}
+.ask9>.say9{margin:-6px 0 14px}.btns9{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.btns9 .k.idle{opacity:.45}
+.room9c .big strong{font:500 44px/1 'Spline Sans Mono',ui-monospace,monospace;letter-spacing:.02em}.room9c .sub{margin:12px 0 0;font-size:14px;line-height:19px;color:var(--mid)}.room9c .sub b{color:var(--ink);font-weight:600}
+.room9k h3{margin-top:0}.room9k .morex{font-size:16px;line-height:22px;color:var(--inv);margin:-4px 0 18px;overflow-wrap:anywhere}.room9k .lnk{color:var(--invmid);font-size:14px}.room9k .room9s{margin-top:14px}
+.room9x b{color:var(--ink)}
+/* the header's black line, for a knock: its words, then Look and the two quiet answers on the same line */
+#waits .kn9{cursor:default;max-width:min(560px,46vw);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#waits .kl9{background:var(--bg);color:var(--ink);box-shadow:inset 0 0 0 1.5px var(--ink)}

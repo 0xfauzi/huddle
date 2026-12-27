@@ -155,6 +155,8 @@ pub async fn run(service: bool, after: bool) -> Result<()> {
     tokio::spawn(daemon.clone().relay_loop());
     tokio::spawn(daemon.clone().web_keep_open());
     tokio::spawn(daemon.clone().foryou_loop());
+    // An updated Huddle writes its Claude Code add-on again (`setup::claude_addon`).
+    tokio::task::spawn_blocking(|| crate::setup::claude_addon::refresh().inspect(|l| log(l)));
     loop {
         let stream = listener.accept().await?;
         tokio::spawn(daemon.clone().serve(stream));
