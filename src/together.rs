@@ -180,6 +180,14 @@ pub fn plain(s: &str, max: usize) -> String {
                         break;
                     }
                 }
+            } else if matches!(chars.peek(), Some(']' | 'P' | 'X' | '^' | '_')) {
+                // A string (a window title, a link): to its end, BEL or ESC \, or the end of the words.
+                chars.next();
+                while let Some(n) = chars.next() {
+                    if n == '\u{7}' || (n == '\u{1b}' && chars.next_if_eq(&'\\').is_some()) {
+                        break;
+                    }
+                }
             } else {
                 chars.next();
             }
@@ -198,6 +206,103 @@ pub fn plain(s: &str, max: usize) -> String {
         squeezed.push_str(w);
     }
     squeezed.chars().take(max).collect()
+}
+
+/// An id or a session as carried, at most (bytes): a ULID or a UUID is far less.
+pub const MAX_ID: usize = 64;
+/// Names in one room frame, at most (a choice: far more than a team).
+pub const MAX_ROOM_NAMES: usize = 32;
+/// The stages a computer of the person asked may say.
+pub const STAGES: [&str; 7] = ["arrived", "shown", "on_my_way", "later", "not_now", "looking", "shared"];
+
+fn short_id(s: &str) -> bool {
+    !s.is_empty() && s.len() <= MAX_ID && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+}
+
+impl Frame {
+    /// A frame from a teammate's computer, held to what this engine takes: ids and sessions short and plain, words
+    /// and labels made plain and cut, names as names, lists bounded, a time never later than `now` and a "later"
+    /// carrying no time of the other computer's clock (the asker counts the 10 minutes itself). None: dropped whole.
+    pub fn tidy(self, now: i64) -> Option<Frame> {
+        let names = |v: Vec<String>| -> Vec<String> {
+            let mut v: Vec<String> =
+                v.iter().take(MAX_ROOM_NAMES).map(|n| crate::util::slug(n)).filter(|n| !n.is_empty()).collect();
+            v.sort();
+            v.dedup();
+            v
+        };
+        Some(match self {
+            Frame::Knock(mut k) => {
+                if !short_id(&k.id) || !short_id(&k.session) || !matches!(k.kind.as_str(), "knock" | "share") {
+                    return None;
+                }
+                k.words = plain(&k.words, MAX_WORDS);
+                k.label = plain(&k.label, MAX_LABEL);
+                k.from = crate::util::slug(&k.from);
+                k.to = crate::util::slug(&k.to);
+                k.host = crate::util::slug(&k.host);
+                k.at = k.at.clamp(0, now);
+                Frame::Knock(k)
+            }
+            Frame::Stage { id, stage, .. } => {
+                if !short_id(&id) || !STAGES.contains(&stage.as_str()) {
+                    return None;
+                }
+                Frame::Stage { id, stage, until: None }
+            }
+            Frame::Withdraw { id, why } => {
+                if !short_id(&id) {
+                    return None;
+                }
+                let why = match why.split_once(':') {
+                    Some(("instead", who)) => format!("instead:{}", crate::util::slug(who)),
+                    _ => plain(&why, 40),
+                };
+                Frame::Withdraw { id, why }
+            }
+            Frame::Look { session, on } => {
+                if !short_id(&session) {
+                    return None;
+                }
+                Frame::Look { session, on }
+            }
+            Frame::Wheel { session, what } => {
+                if !short_id(&session) || !matches!(what.as_str(), "ask" | "withdraw" | "take" | "not_now") {
+                    return None;
+                }
+                Frame::Wheel { session, what }
+            }
+            Frame::Room(r) => {
+                if !short_id(&r.session) {
+                    return None;
+                }
+                Frame::Room(Room {
+                    session: r.session,
+                    label: plain(&r.label, MAX_LABEL),
+                    ok: r.ok,
+                    why: r.why.map(|w| plain(&w, 200)).filter(|w| !w.is_empty()),
+                    follows: names(r.follows),
+                    writing: names(r.writing),
+                    drives: r.drives.map(|d| crate::util::slug(&d)).filter(|d| !d.is_empty()),
+                })
+            }
+            Frame::Mark { session, who, on } => {
+                let who = crate::util::slug(&who);
+                if !short_id(&session) || who.is_empty() {
+                    return None;
+                }
+                Frame::Mark { session, who, on }
+            }
+            // Seeing each other type: its own lane holds it (src/daemon/writing.rs, `take_text`).
+            Frame::Text(t) => {
+                if !short_id(&t.session) {
+                    return None;
+                }
+                Frame::Text(t)
+            }
+            Frame::Unknown => Frame::Unknown,
+        })
+    }
 }
 
 /// "13:02", local time.
@@ -222,6 +327,55 @@ mod tests {
     fn plain_words_hold_no_control_and_no_escape() {
         assert_eq!(plain("bo\u{1b}[31mb\u{7}\nis\u{202e}here", 100), "bo b is here");
         assert_eq!(plain("  a\t\tb  ", 100), "a b");
+        assert_eq!(
+            plain("a\u{1b}]0;owned\u{7}b \u{1b}]8;;http://x\u{1b}\\link\u{1b}]8;;\u{1b}\\ c\u{1b}]2;never ends", 100),
+            "a b link c"
+        );
         assert_eq!(plain("abcdef", 3), "abc");
+    }
+
+    #[test]
+    fn a_changed_huddle_s_frames_are_held_to_what_is_taken() {
+        let now = 1_000_000;
+        let k = |id: &str, session: &str, kind: &str| {
+            Frame::Knock(Knock {
+                id: id.into(),
+                kind: kind.into(),
+                from: "Bob".into(),
+                to: "alice".into(),
+                host: "bob".into(),
+                session: session.into(),
+                label: format!("web\u{1b}]0;owned\u{7}{}", "x".repeat(500)),
+                words: "look\u{1b}[2J\u{202e}here".into(),
+                at: now * 9,
+            })
+        };
+        // Huge, odd or unknown ids and sessions: dropped whole.
+        assert_eq!(k(&"A".repeat(65), "S", "knock").tidy(now), None);
+        assert_eq!(k("A", &"S".repeat(4 << 20), "knock").tidy(now), None);
+        assert_eq!(k("A/../x", "S", "knock").tidy(now), None);
+        assert_eq!(k("A", "S", "grant").tidy(now), None);
+        let Some(Frame::Knock(t)) = k("A", "S", "knock").tidy(now) else { panic!() };
+        assert_eq!((t.from.as_str(), t.at, t.words.as_str()), ("bob", now, "look here"));
+        assert!(t.label.chars().count() <= MAX_LABEL && !t.label.contains('\u{1b}') && !t.label.contains('\u{7}'));
+        // "later" carries no time of the other clock; stages it may not say are dropped.
+        let st = Frame::Stage { id: "A".into(), stage: "later".into(), until: Some(i64::MAX) };
+        assert_eq!(st.tidy(now), Some(Frame::Stage { id: "A".into(), stage: "later".into(), until: None }));
+        assert_eq!(Frame::Stage { id: "A".into(), stage: "withdrawn".into(), until: None }.tidy(now), None);
+        // A room's words plain, its names names, at most so many.
+        let r = Frame::Room(Room {
+            session: "S".into(),
+            label: "l".into(),
+            ok: false,
+            why: Some("gone\n\u{1b}[31mnow".into()),
+            follows: (0..1000).map(|i| format!("P{i}")).collect(),
+            writing: vec!["<b>x</b>".into()],
+            drives: Some("".into()),
+        });
+        let Some(Frame::Room(r)) = r.tidy(now) else { panic!() };
+        assert_eq!(r.why.as_deref(), Some("gone now"));
+        assert_eq!((r.follows.len(), r.writing[0].as_str(), r.drives), (MAX_ROOM_NAMES, "b-x-b", None));
+        let w = Frame::Withdraw { id: "A".into(), why: "instead:Carol\u{1b}[2J".into() };
+        assert_eq!(w.tidy(now), Some(Frame::Withdraw { id: "A".into(), why: "instead:carol-2j".into() }));
     }
 }

@@ -100,6 +100,9 @@ struct Post {
     writing: Option<bool>,
 }
 
+/// Held while the host numbers a frame and sends it, so frames leave in the order of their numbers.
+static SEND_ORDER: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 impl Daemon {
     /// The live session `session` as this computer is in it now: as its host, or as a guest of it.
     fn writing_room(&self, session: &str) -> Option<Room> {
@@ -357,6 +360,7 @@ impl Daemon {
     /// As the host: numbers a frame and passes it to everyone in the room who has the box, and to this person's pages.
     fn writing_relay(&self, key: &(String, String), mut f: TextFrame, from: Option<&str>) {
         let Some(r) = self.writing_room(&key.0) else { return };
+        let _order = SEND_ORDER.lock().unwrap_or_else(|e| e.into_inner());
         let have: BTreeSet<String> = {
             let mut w = self.writing.lock().unwrap();
             let Some(b) = w.boxes.get_mut(key) else { return };
@@ -378,6 +382,9 @@ impl Daemon {
     /// As the host: who in the room lacks the box gets it whole; who left it no longer has it.
     fn writing_tick_box(&self, key: &(String, String)) {
         let Some(r) = self.writing_room(&key.0) else { return };
+        // The whole box goes out before any change numbered after it: a change sent first reached a guest without
+        // the box, was dropped, and their box stood still for two seconds while the host typed.
+        let _order = SEND_ORDER.lock().unwrap_or_else(|e| e.into_inner());
         let owner_in = key.1 == r.host || r.guests.contains_key(&key.1);
         let (send, n, shown, open, whole) = {
             let mut w = self.writing.lock().unwrap();

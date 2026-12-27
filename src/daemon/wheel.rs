@@ -286,7 +286,12 @@ impl Daemon {
                 let a = w.asked.entry(id.to_string()).or_default();
                 if !a.iter().any(|p| p == person) {
                     a.push(person.to_string());
-                    w.since.insert((id.to_string(), person.to_string()), util::now_ms());
+                    // Asked, taken back and asked again within ten minutes is one thing to be told of, not many.
+                    let now = util::now_ms();
+                    let at = w.since.entry((id.to_string(), person.to_string())).or_insert(now);
+                    if now - *at > 10 * 60 * 1000 {
+                        *at = now;
+                    }
                 }
                 None
             }

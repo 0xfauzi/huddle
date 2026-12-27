@@ -194,7 +194,8 @@ your line runs from the left toward each session's strand and stops where the me
   keys. A message for the person themselves waits on Team with Yes, Later and No (sent at once as the answer, also by
   the keys y, l and n while the wait has the keyboard), then Answer and Seen as words; it goes, and "You answered bob:
   later" stands in its place for ten minutes. An answer to the person says what it answers ("To your 'can you pair at
-  3?'"). The same answers come from a terminal with `huddle answer [bob] yes`; Claude Code's status line says "1 from
+  3?'"). The same answers come from a terminal with `huddle answer [bob] yes` (never from a program an agent started: an answer goes out
+  in the person's name); Claude Code's status line says "1 from
   bob: can you pair at 3?" without marking it seen. Up to three messages held for the person's agents wait on Team one
   by one, as moment 7 draws them: "bob wrote to your Claude Code in web-claude", the words, Give it to Claude Code,
   Answer bob, Not now, and "Claude Code gets it only if you give it." The first Give from a page opens Huddle's window,
@@ -505,7 +506,7 @@ people in the session now; in memory only on each computer, never kept, never lo
 frame's size only), and nothing reaches an agent until the driver sends it (`src/daemon/writing.rs`,
 `src/together_text.rs`; `GET`/`POST /api/writing`, `{k:'writing'}` on the stream).
 
-- **The mark.** "bob sees that you are writing, not the words." While someone types, the others read "is writing" at
+- **The mark.** "When you write, bob sees that you are writing, not the words." While someone types, the others read "is writing" at
   their name in the people list, never the words. **Write unseen** stops the mark ("Nobody sees that you are writing.").
 - **Show the words.** The others see the box as it is typed, in the writer's colour, under the people ("bob writes for
   this session; you see the words"); the driver has **Take in**, which adds them to their own box. A guest still offers
@@ -519,6 +520,38 @@ frame's size only), and nothing reaches an agent until the driver sends it (`src
   composing (an input method) is never cut, and undo undoes one's own typing only.
 - **Unhappy paths.** A person who leaves stops seeing the box at once (the host drops them); a Huddle that restarts
   starts empty; a teammate whose Huddle is too old is named once ("alice's Huddle is too old to show words as they are written: they see only what is sent.").
+
+## Places (giant projects)
+
+A project of many thousand files and many people gets a place for each part of its code. It changes nothing on a
+small one: while the view's `busy.on` is false (two friends, a few folders), the page shows today's day as before,
+with at most one line about a friend's near work, and neither the fold nor Find appears. The page side is
+`src/web/where.js` (the rule: what a path's part is, its words, which files many people change) and
+`src/web/parts.js` (everything drawn); the daemon side is `src/daemon/web/parts.rs`. Any field or route missing (an
+older Huddle) shows nothing and breaks nothing: a route that answers 404 is said in a sentence where its screen would be.
+
+- **The project day, folded.** On a busy project the day shows your sessions, the teammates' sessions near yours
+  and those of today you met; the rest fold into one row, "11 more sessions not near yours", that opens in place.
+  A teammate's row says why it is near, strongest first: the same file now (`near9.kind` `same`), the same part
+  now (`here`), a file of yours lately (`lately`). The words of a part ("dashboards", "settings") are links to its
+  folder's page. Your own session is a full band at every length, live or ended.
+- **A folder's page** (`#folder=repo:dir`, `GET /api/folder`): who is in it now, who worked there, what is open in
+  it, today's work there drawn, and Before today with every person's sessions, not only yours. "Up to" the parent
+  folder and "Folders in it" lead up and down; a long path wraps after its slashes, never cut.
+- **Find** (`/` opens it, Escape closes; `GET /api/find`): folders, files, sessions and people across everything
+  this computer holds, with the held days said. One rule counts a match everywhere: a path matches a word when one
+  of its folders or its file name has a word that starts with it, the same in Find and in Session's sentence. With
+  no answer the day stays as it is and one sentence says so.
+- **A teammate's session by its files** (`GET /api/theirs`): their session's files in folder rows, opened from
+  their row on a busy project, since Huddle shows nobody's prompts.
+- **Session and Turn by folder.** Past 12 files in Session, or 8 in a Turn, the rows are folders ("views/dashboards,
+  31 files"), each opening to its files in place; nothing is drawn per file past what is shown, so a session of
+  5,000 files costs what one of 20 does. The band's counts are words, "6 tools, 431 files", never a number beside a
+  glyph.
+- **While you were away** (`GET /api/away`): who worked near yours while you were not here, once, above the day.
+- **Threads between teammates.** Two sessions of different people that changed the same file are stitched once per
+  pair, "and 3 more changed in both", with both knots on the strands' bodies where both ran; never between one
+  person's own sessions.
 
 ## Checks
 `tests/web/run.js` drives the page by real clicks against a stub daemon (`tests/web/stub.js`): a new person starts

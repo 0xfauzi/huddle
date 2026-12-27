@@ -189,7 +189,7 @@ export const register: Register = on => {
     }
     marking($, '')
     const a = await post($, '/band/cmd', { cmd: '>', args: e.text.slice(1).trim(), session: sessionId })
-    if (a?.words) say($, a.words)
+    // What Huddle said is the drop's own line in the transcript; the band says it no second time.
     if (a?.ok) {
       // Taken: the box is emptied, as after any prompt sent.
       $.clock.after(50, () => void $.prompt.fill({ text: '', mode: 'replace' }).catch(() => {}))

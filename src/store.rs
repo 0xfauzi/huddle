@@ -2238,6 +2238,24 @@ impl Store {
         Ok(events)
     }
 
+    /// Places (`parts.rs`): from `since` on, the events that say where a session worked or where a turn began or it
+    /// ended: edits and writes with their paths, prompts and ends, in the order they came.
+    pub fn activity_places(&self, since: i64) -> Result<Vec<Event>> {
+        let mut statement = self.db.prepare_cached(&format!(
+            "SELECT {ACTIVITY_COLS} FROM activity WHERE at >= ?1 AND (kind IN ('prompt', 'end')
+               OR (class IN ('edit', 'write') AND target IS NOT NULL)) ORDER BY origin, session, seq"
+        ))?;
+        let events = statement.query_map(params![since], activity_event)?.collect::<rusqlite::Result<_>>()?;
+        Ok(events)
+    }
+
+    /// The newest activity row's id and how many rows there are: what changes when anything came or was pruned.
+    pub fn activity_mark(&self) -> Result<i64> {
+        // MAX(id) reads one row of the index; COUNT(*) would read the whole table on every view. Events pruned away
+        // show at the next rebuild (at most a minute later).
+        Ok(self.db.query_row("SELECT COALESCE(MAX(id), 0) FROM activity", [], |r| r.get(0))?)
+    }
+
     /// When each of `origin`'s sessions from `since` on first did something, with the folder it ran in (as its hooks
     /// said, else as a remembered session's) and the repository its events name, the earliest first. Sessions whose
     /// folder this machine never kept are not here.

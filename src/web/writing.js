@@ -15,6 +15,8 @@
 {
 const C=HUD.core,A=HUD.api,{h}=C;
 const W={};HUD.writing=W;
+/* the box's owner sent it: what was in it goes from the box for everyone writing in it, not only from this page's field */
+W.sent=ta=>{const b=ta?._w;if(b&&b.o===ME()&&ta.value==='')local(b,ta)};
 const ME=()=>C.me();
 
 /* ---- the text (the same as together_text.rs) ---- */
@@ -108,11 +110,13 @@ function paint(b){for(const e of b.els){if(!e.isConnected){b.els.delete(e);conti
 function fill(b,bk,ta){const v=b.view.length||!b.doc.ch.length?b.view:viewOf(b),me=ME(),now=Date.now();
  const marks=new Map();for(const[p,c]of b.carets){if(p===me||now-c.at>30000)continue;const i=placeIn(b,c.a);(marks.get(i)||marks.set(i,[]).get(i)).push(p)}
  const out=[];let run=null,who=null;const flush=()=>{if(run!=null){const s=h('span',{},run);if(who!==me)s.style.color=C.col(who);out.push(s);run=null}};
- v.forEach((c,i)=>{if(marks.has(i)){flush();for(const p of marks.get(i))out.push(cur(p))}if(c.id[1]!==who){flush();who=c.id[1]}run=(run||'')+c.c});
- flush();if(marks.has(v.length))for(const p of marks.get(v.length))out.push(cur(p));out.push('\u200b');
+ /* a writer's name stands over their cursor only while they type (2.5 s): then it would cover the line above */
+ const named=p=>now-(b.carets.get(p)?.at||0)<2500;if([...marks.values()].flat().some(named)){clearTimeout(b.fade);b.fade=setTimeout(()=>paint(b),2600)}
+ v.forEach((c,i)=>{if(marks.has(i)){flush();for(const p of marks.get(i))out.push(cur(p,named(p)))}if(c.id[1]!==who){flush();who=c.id[1]}run=(run||'')+c.c});
+ flush();if(marks.has(v.length))for(const p of marks.get(v.length))out.push(cur(p,named(p)));out.push('\u200b');
  bk.replaceChildren(...out);
  /* with others' words or cursors in it, the textarea's own letters stand aside for the coloured ones behind */
- const many=v.some(c=>c.id[1]!==me)||marks.size>0;bk.hidden=!many;if(ta){ta.classList.toggle('wtx9',many);if(many)match(ta,bk)}}
+ const many=v.some(c=>c.id[1]!==me)||marks.size>0;bk.hidden=!many;if(ta){/* an empty box keeps its own letters and its placeholder: only a cursor is drawn behind */ta.classList.toggle('wtx9',many&&v.length>0);if(many)match(ta,bk)}}
 const cur=(p,named=true)=>{const e=h('i',{cls:'wcur9','aria-hidden':'true'},named?h('b',{},p):null);e.style.setProperty('--who',C.col(p));return e};
 /* the coloured copy lies exactly under the letters typed */
 function match(ta,bk){const s=getComputedStyle(ta);for(const k of['fontFamily','fontSize','fontWeight','lineHeight','letterSpacing','paddingTop','paddingRight','paddingBottom','paddingLeft','textIndent','wordSpacing'])bk.style[k]=s[k];bk.style.width=ta.clientWidth+'px';bk.style.height=ta.clientHeight+'px';bk.style.top=ta.offsetTop+'px';bk.style.left=ta.offsetLeft+'px';/* clipped only when the box scrolls: a cursor's name over the first line stays in sight */bk.style.overflow=ta.scrollHeight>ta.clientHeight+1?'hidden':'visible';bk.scrollTop=ta.scrollTop}

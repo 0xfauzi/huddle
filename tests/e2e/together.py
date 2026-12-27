@@ -526,10 +526,12 @@ try:
         TIMES["answer"].append(t - t0)
     a = (asked_to(follows["bob"].last(), "alice") or [{}])[0]
     check("bob reads: alice: in 10 minutes (the time)", re.fullmatch(r"alice: in 10 minutes \(\d\d:\d\d\)", a.get("line", "")), a)
+    check("…ten minutes counted by bob's own clock, not by a time alice's computer sent",
+          a.get("until") and 9.5 * 60000 < a["until"] - a["since"] <= 10 * 60000, a)
     check("…and it waits no more in alice's strip until then", not waits_from(follows["alice"].last(), "bob"),
           follows["alice"].last().get("waits"))
-    r = act("alice", act="answer", id=K1, answer="on_my_way")
-    check("alice: on my way", r.get("ok") and until(lambda: (asked_to(follows["bob"].last(), "alice") or [{}])[0].get("line") == "alice: on my way", 10),
+    r = act("alice", act="answer", id="bob", answer="on_my_way")
+    check("alice changes her mind, naming bob, not the knock: on my way", r.get("ok") and until(lambda: (asked_to(follows["bob"].last(), "alice") or [{}])[0].get("line") == "alice: on my way", 10),
           (r, asked_to(follows["bob"].last(), "alice")))
     t0 = time.time()
     r = act("alice", act="answer", id=K1, answer="look")
@@ -602,9 +604,13 @@ try:
     act("alice", act="stop_looking")
     time.sleep(10.5)  # one knock to the same person each 10 s
     t0 = time.time()
-    r = act("bob", act="knock", to="alice", words="and now the cap")
+    # Words with a terminal's controls in them (a window title, a link, a clear screen, a bell): they arrive plain.
+    r = act("bob", act="knock", to="alice", words="and now\x1b]0;owned\x07 the\x1b]8;;http://x\x1b\\\x1b[2J\x07 cap")
     t = follows["alice"].first_after(t0, lambda v: any(w["words"] == "and now the cap" for w in waits_from(v, "bob")))
     check("a second knock needs no window: the right is there", r.get("ok") and "window" not in r and t, r)
+    check("…and its words reach alice with no terminal control left in them, not even a window title's",
+          t and all("owned" not in w["line"] and "\x1b" not in w["line"] for w in waits_from(follows["alice"].last(), "bob")),
+          waits_from(follows["alice"].last(), "bob"))
     if t:
         TIMES["knock"].append(t - t0)
     r = act("bob", act="knock", to="alice", words="again")
