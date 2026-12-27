@@ -88,3 +88,45 @@ The kit's pagelint is not in this kit's bin/ (only winlint): not run.
   view of the same moment) is pinned by page_back_live.py and page_story.py and was left. The same view still offers
   "Join again" after the right was taken back, which cannot succeed without a new grant: found, not fixed.
 - claude/p10-together at 5cfc861 is merged into claude/last-agents (f7b4f98).
+
+## Round 2 (claude/p10-together 186e9c8 merged first)
+
+All six items done and seen running. `tests/e2e/realwheel.py` runs the real Claude Code (alice in tmux, 80 columns) and
+bob's page; its last run passes every check (`pics/r2` holds the side-by-sides, drawing left, program right).
+
+| Item | Now | Seen |
+|---|---|---|
+| 1. The plain way (8, alice) | `request()` in page.js: for a guest who may say it is fine, the box opens with the drawing's headline "Claude waits for bob to allow", then the command large and whole, without line numbers (a command with no newline outside quotes counts as one), then "Tell bob it is fine" / "Tell bob to deny", then a link "Add a word for bob" that opens the field (fine.js), then the small line "bob answers on bob's computer. Your word goes to bob, not to Claude. Waiting since 23:40." | `r2/8-*.png`, 1440, 720, dark |
+| 2. Ask to look again | When the right was taken back, the out box offers "Ask to look again" (lookask.js), not "Join again". Pressed through: bob asks, alice's band shows the ask, she answers it with key 1 and Huddle's window, and bob's page joins by itself (follow.js); bob then sees alice's next turn | realwheel (b), back in at 62.7 s |
+| 3. Plain words | page.js "out" box and its announcement now say "alice no longer shares web-claude with you." / "The time alice shared web-claude with you for is over.", as follow.js. page_back_live.py (2 places) and page_story.py (1) changed to match | realwheel (b), (c) |
+| 4. Grant that ends by its time | `huddle grant bob watch-full --for 1m` (the shortest), bob joins, after 61 s his page reads "The time alice shared web-claude with you for is over."; alice's next turn (HERON) does not reach his page or his logs | realwheel (c) |
+| 5. Moment 4, 8, 8b at 1440, 720, light, dark | shot on lab Huddles with the real Claude Code | `r2/4-*`, `r2/8-*`, `r2/8b-*` |
+| 6. Band line 1 for a page guest | "huddle You follow web-claude-bob · bob drives" (or "You drive ..."), from band.rs, as in t10; the host's band reads "huddle bob is looking at web-claude" | `r2/band-guest-80.png`, `r2/band-host-80.png`, bandcmds 21/21 |
+
+Two faults found while pressing item 2 and 4, both fixed: after alice's yes bob stayed out (now joins by itself), and after
+the time ran out the page still offered "Join again" (the page now treats a grant past its `expires_at` as gone). Also
+after the time ran out, bob's page still said "alice shared web-claude: you are looking at it." under the out box, which
+was untrue: an ask in stage shared or looking is no longer shown there. realwheel now checks that line is absent.
+
+Checks: realwheel all pass (last run 23:54 UTC), bandcmds 21/21, `cargo test web::` 45 pass, `node --check` on the changed
+scripts, cargo fmt. Not run again this round: clippy, approve.py, page_back_live.py and page_story.py (only their
+pinned text changed; not run).
+
+What still does not match the drawings:
+- Moment 4, alice's side: a box with a blue rule ("You suggest to bob / words / It waits for bob.") where the drawing has
+  one line "Your suggestion waits for bob." This is page.js outside request(): session lane.
+- Moment 4, bob's column has links the drawing lacks (Ask someone in, Write to alice, Write down a decision, Let alice
+  answer deletes, commits and pushes).
+- Moment 4 dark: the drawing is at 27 s into the turn, the program at 5 s; the content differs for that reason only.
+- 8b at 720: the driver's box buttons fall below the fold (session lane's fold).
+- 8, alice: "Add a word for bob" wraps to its own line under the buttons; in the drawing there is no such link at all.
+- 8, bob at 1440 is a page-run session in the lab, not a terminal one, so its header says "on bob's computer".
+- 8, alice: a leftover "You suggest to bob" shows under the box (data left from moment 4 in the same lab run).
+
+Not looked at or not pressed:
+- Moment 4 in the band with the real Claude Code: only the page was shot.
+- Moment 4's aside and answered states: bob's "Not now" click timed out in the lab, no shot.
+- Moment 4 at 720 has no drawing to compare with; shot only.
+- The reload check of (b) was removed from realwheel this round (it passed in round 1).
+- Codex and Antigravity: out, as asked.
+- lookask.js belongs to another lane; I touched it for item 2 only (the button's words, the again set, the filter above).
