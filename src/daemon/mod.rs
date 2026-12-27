@@ -36,6 +36,7 @@ mod record;
 pub(crate) use drive::fixture as drive_fixture;
 #[cfg(test)]
 pub(crate) use record::fixture as record_fixture;
+mod point;
 mod sessions;
 mod statusline;
 mod teamops;
@@ -335,6 +336,8 @@ pub struct Daemon {
     rights_moved: std::sync::atomic::AtomicU64,
     /// The page's web server, its launches and its pages (see `web`). A leaf lock.
     web: Mutex<web::Web>,
+    /// Pointing at a line, following a person's view (see `point`). A leaf lock.
+    point: Mutex<point::State>,
     /// Writing together: the boxes shown in live sessions, in memory only (see `writing`). A leaf lock.
     writing: Mutex<writing::State>,
     /// The last hook event of each agent since this daemon started, for `huddle doctor` (see `diagnostics`).
@@ -630,6 +633,7 @@ impl Daemon {
             heard: Default::default(),
             own_relay: Default::default(),
             // `open` says whether it is; a test's daemon never writes one.
+            point: Default::default(),
             writing: Default::default(),
             key_kept: std::sync::atomic::AtomicBool::new(true),
             #[cfg(test)]

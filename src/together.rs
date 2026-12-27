@@ -64,9 +64,21 @@ pub enum Frame {
     /// The mark that someone writes in `session`: never the words. From a writer's computer to the host's, and from the
     /// host's to the others in the session (then `who` is the writer).
     Mark { session: String, who: String, on: bool },
-    /// A kind this engine does not know: ignored.
     /// Writing together in a live session: a change to a shown box, the whole box, or asking for it (`together_text`).
     Text(crate::together_text::TextFrame),
+    /// A person points at a line of a session (`daemon::point`): from the pointer's computer to the host's, and from
+    /// the host's to the others in the session. Only on links that announced `POINT_FEATURE`.
+    Point(Pointed),
+    /// That point is gone (taken back, its turn passed, its person left).
+    Unpoint { session: String, id: String },
+    /// A guest's computer that holds no points of `session` asks the host's for them (after a restart).
+    PointsWant { session: String },
+    /// From a follower's computer to each computer of the person followed: I follow your view now (`on`), or no longer.
+    Follow { on: bool },
+    /// From the computers of the person followed to each follower's: where their view is now, only when the follower
+    /// may see that session (`can` false: somewhere the follower cannot see, and nothing more).
+    Where(Where),
+    /// A kind this engine does not know: ignored.
     #[serde(other)]
     Unknown,
 }
@@ -101,6 +113,55 @@ pub struct Room {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub drives: Option<String>,
 }
+
+/// A line someone points at, and why. `place`: `turn` (the Turn view's lines), `file` (a file's lines), `answer` (a
+/// line of the agent's answer). `turn`: when that turn's prompt was given (ms), or 0 for a file named from a terminal.
+/// `text`: the line as the pointer saw it; empty when it came from a terminal (`/point retry.py:11`).
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct Pointed {
+    pub id: String,
+    pub session: String,
+    pub who: String,
+    pub place: String,
+    #[serde(default)]
+    pub file: String,
+    #[serde(default)]
+    pub line: u32,
+    #[serde(default)]
+    pub text: String,
+    #[serde(default)]
+    pub turn: i64,
+    #[serde(default)]
+    pub words: String,
+    #[serde(default)]
+    pub at: i64,
+}
+
+/// Where a followed person's view is: the session (activity id), the level (`session`, `turn`, `file`), the turn (its
+/// prompt's time, ms) and the file.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct Where {
+    #[serde(default)]
+    pub can: bool,
+    #[serde(default)]
+    pub session: String,
+    #[serde(default)]
+    pub level: String,
+    #[serde(default)]
+    pub turn: i64,
+    #[serde(default)]
+    pub file: String,
+}
+
+/// Announced by an engine that takes the pointing and following frames (`Point`, `Unpoint`, `PointsWant`, `Follow`,
+/// `Where`). A teammate's Huddle without it is not sent them; the page says it is too old to see points.
+pub const POINT_FEATURE: &str = "point-v1";
+/// A point's words, at most (characters): "a few words".
+pub const MAX_POINT_WORDS: usize = 200;
+/// The line pointed at, as carried, at most (characters).
+pub const MAX_POINT_TEXT: usize = 300;
+/// A file's name in a point, at most (characters).
+pub const MAX_POINT_FILE: usize = 200;
 
 /// What a surface asks for (`POST /act` on the local programs' socket, `POST /api/together/act` on the page, and
 /// `huddle knock`, `look`, `answer`). `act` names it.
@@ -154,7 +215,34 @@ pub enum Act {
     OfferWheel {},
     TakeWheel {},
     GiveBack {},
-    Point {},
+    /// Point at a line of `session` (the page, `/point` in the add-on, `huddle point`): see `Pointed`. `session`
+    /// empty: the session this person looks at or hosts now.
+    Point {
+        #[serde(default)]
+        session: String,
+        #[serde(default)]
+        place: String,
+        #[serde(default)]
+        file: String,
+        #[serde(default)]
+        line: u32,
+        #[serde(default)]
+        text: String,
+        #[serde(default)]
+        turn: i64,
+        #[serde(default)]
+        words: String,
+    },
+    /// Take one's own point in `session` back (empty: wherever it is).
+    Unpoint {
+        #[serde(default)]
+        session: String,
+    },
+    /// Follow a person's view (`who`), or stop following (`who` empty).
+    Follow {
+        #[serde(default)]
+        who: String,
+    },
     TellFine {},
     Decide {},
     Leave {},
@@ -203,6 +291,16 @@ pub fn plain(s: &str, max: usize) -> String {
         squeezed.push_str(w);
     }
     squeezed.chars().take(max).collect()
+}
+
+/// A line of code as carried: as `plain`, but a tab becomes spaces and the indent is kept (it is code).
+pub fn plain_line(s: &str, max: usize) -> String {
+    let lead = s.len() - s.trim_start_matches([' ', '\t']).len();
+    let indent: String = s[..lead].chars().map(|c| if c == '\t' { "    " } else { " " }).collect();
+    let rest = plain(&s[lead..], max);
+    let mut out = indent.chars().take(max.saturating_sub(rest.chars().count()).min(64)).collect::<String>();
+    out.push_str(&rest);
+    out
 }
 
 /// An id or a session as carried, at most (bytes): a ULID or a UUID is far less.
@@ -290,6 +388,56 @@ impl Frame {
                     return None;
                 }
                 Frame::Text(t)
+            }
+            Frame::Point(p) => {
+                if !short_id(&p.id) || !short_id(&p.session) || !matches!(p.place.as_str(), "turn" | "file" | "answer")
+                {
+                    return None;
+                }
+                let who = crate::util::slug(&p.who);
+                if who.is_empty() {
+                    return None;
+                }
+                Frame::Point(Pointed {
+                    id: p.id,
+                    session: p.session,
+                    who,
+                    place: p.place,
+                    file: plain(&p.file, MAX_POINT_FILE),
+                    line: p.line.min(10_000_000),
+                    text: plain_line(&p.text, MAX_POINT_TEXT),
+                    turn: p.turn.clamp(0, now + 86_400_000),
+                    words: plain(&p.words, MAX_POINT_WORDS),
+                    at: p.at.clamp(0, now),
+                })
+            }
+            Frame::Unpoint { session, id } => {
+                if !short_id(&session) || !short_id(&id) {
+                    return None;
+                }
+                Frame::Unpoint { session, id }
+            }
+            Frame::PointsWant { session } => {
+                if !short_id(&session) {
+                    return None;
+                }
+                Frame::PointsWant { session }
+            }
+            Frame::Follow { on } => Frame::Follow { on },
+            Frame::Where(w) => {
+                if !w.can {
+                    return Some(Frame::Where(Where::default()));
+                }
+                if !short_id(&w.session) || !matches!(w.level.as_str(), "session" | "turn" | "file") {
+                    return None;
+                }
+                Frame::Where(Where {
+                    can: true,
+                    session: w.session,
+                    level: w.level,
+                    turn: w.turn.clamp(0, now + 86_400_000),
+                    file: plain(&w.file, MAX_POINT_FILE),
+                })
             }
             Frame::Unknown => Frame::Unknown,
         })
