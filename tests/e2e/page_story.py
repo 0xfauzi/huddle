@@ -332,6 +332,13 @@ os.execv("{BIN}", ["{BIN}", "fake-claude-stream", *a])
             return m.group(1) if m else None
         return until(read, ms / 1000)
 
+    def delivers(self, *people):
+        """These people chose to have teammates' mail delivered to their agents (the default holds it for them)."""
+        for who in people:
+            os.makedirs(self.hh(who), exist_ok=True)
+            with open(os.path.join(self.hh(who), "config.toml"), "a") as f:
+                f.write('[inbound]\ndefault = "accept"\n')
+
     def confirm(self, who, cancel=False):
         """Huddle's window opened for what the person just asked: read the code off the page, type it in the window."""
         code = self.code_shown(who)
