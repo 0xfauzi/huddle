@@ -287,6 +287,9 @@ HUD.api={
  followStop:()=>post('/api/follow/stop',{}),
  suggest:(text,role,session)=>post('/api/guest/suggest',{text,role:role||'suggest',session}),
  guestLeave:()=>post('/api/guest/leave',{}),
+ /* ---- writing together in a live session (src/daemon/writing.rs): the boxes shown in it, and changes to them ---- */
+ writingGet:session=>get('/api/writing',{session}),
+ writing:body=>post('/api/writing',body),
 
  /* ---- working together (src/daemon/web/strip.rs, docs/together.md): the strip, and the acts (room.js) ---- */
  strip:()=>get('/api/together/strip'),
