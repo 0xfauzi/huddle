@@ -2114,8 +2114,17 @@ impl Net {
             Wire::Fate { .. } => {}
             Wire::Ack { id, state, note, to } => {
                 daemon.acked(&peer, &id, &state, to);
-                if let Some(waiter) = self.acks.lock().unwrap().remove(&id) {
-                    let _ = waiter.send((state, note));
+                let waiter = self.acks.lock().unwrap().remove(&id);
+                match waiter {
+                    Some(waiter) => {
+                        let _ = waiter.send((state, note));
+                    }
+                    // Mail that waited here while the other side was away, refused as it arrived (a mailbox renamed or
+                    // retired meanwhile, `daemon/boxes.rs`): nobody waits for the answer, so its reason is kept here.
+                    None if state == "refused" => {
+                        log(&format!("message {id}, kept here until now, was refused: {note}"))
+                    }
+                    None => {}
                 }
             }
             Wire::Activity { events } => {
