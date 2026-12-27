@@ -29,7 +29,11 @@ async function refuse(S,id){try{const r=await A.refuse(id,(NOTE.get(id)||'').tri
 
 HUD.approve={
  /* the host's live session, under its people: hand the answering of risky calls to one guest, or take it back */
- todo(S,o){if(!S.live||!o.me)return[];const d=state(S.sid),cd=C.CODES.get(S.sid);const out=[];
+ /* who answered the last request a teammate was let answer, where it stood, for ten minutes: "alice allowed it at 17:20" */
+ last(S){const it=S.L?.items||[];for(let i=it.length-1;i>=0;i--){const e=it[i].event;if(e?.e!=='gate_settled')continue;if(!e.by||Date.now()-it[i].at>600000)return null;const g=it.slice(0,i).reverse().find(x=>x.event?.e==='gate'&&x.event.request===e.request)?.event;const who=e.by===C.me()?'You':e.by;
+  return h('p',{cls:'did9 blk ap9d'},`${who} ${e.outcome==='approved'?'allowed':'did not allow'} it at ${C.hm(it[i].at)}.`,g?h('span',{cls:'mono all9'},String(g.shown||'')):null)}return null},
+ todo(S,o){if(!S.live)return[];const done=HUD.approve.last(S);if(!o.me)return done?[done]:[];const d=state(S.sid),cd=C.CODES.get(S.sid);const out=[];
+  if(done)out.push(done);
   if(cd?.hand)out.push(h('div',{cls:'cw9b ap9c',role:'status'},h('strong',{cls:'mono'},cd.code),h('p',{},`Type this code into the window Huddle opened. Then ${cd.hand} answers the ${RULES} Claude asks to run here.`)));
   if(d?.hand){const p=d.hand.to;out.push(ofWho(h('div',{cls:'q ap9h'},h('p',{},`${p} answers the ${RULES} ${S.ag} asks to run here, until this session ends or ${C.hm(d.hand.until)}. You can still deny any of them yourself.`),h('div',{},lnk('Take it back',()=>unhand(S)))),p));return out}
   if(cd?.hand)return out;

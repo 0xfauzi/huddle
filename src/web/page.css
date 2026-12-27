@@ -1460,6 +1460,7 @@ textarea.f9{resize:none;overflow:hidden;min-height:0;display:block;white-space:p
 .stop.ap9a .also{color:var(--invmid);font-size:14px;margin-top:12px}
 #map.tiny #todo .ap9h,#map.tiny .ap9l{margin-left:0}
 #todo .ap9g div{align-items:center;gap:16px}
+#todo .ap9d{margin:0 0 0 22px}#todo .ap9d .all9{display:block;font-weight:400;font-size:14px;margin-top:2px}#map.tiny #todo .ap9d{margin-left:0}
 /* ==== record lane: leaving, coming back, decisions, the record (record9.js; prototype collab/proto moment 9) ==== */
 #todo>.since9,#todo>.rec9,#todo>.ask9,#todo>.dec9,#todo>.un9{margin-left:22px}
 #map.tiny #todo>:is(.since9,.rec9,.ask9,.dec9,.un9){margin-left:0}
