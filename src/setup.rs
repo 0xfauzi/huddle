@@ -1907,6 +1907,7 @@ const AGENTS: [Agent; 14] = [
 ];
 
 /// An agent found on this machine.
+#[derive(Clone)]
 pub struct Found {
     pub id: &'static str,
     pub name: &'static str,

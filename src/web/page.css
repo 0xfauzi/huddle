@@ -1905,3 +1905,6 @@ section.fold9 svg path.tm-hair{stroke-linecap:round}
 .en .hd9n{display:block;margin-top:8px;font-size:13px;line-height:18px;color:var(--mid)}
 .en .hd9a{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px}.en .hd9a .lnk{white-space:nowrap}
 .en .hd9a .lnk{font-size:14px}.en .hd9h,.en .hd9n,.en .hd9a{flex-basis:100%}
+/* narrow: the clock's words at the right end of the people line */
+#who .zr9li{margin-left:auto}#who .zr9li .zr9{position:static;display:flex;gap:0 18px}
+#who .mw9one{font-size:14px;color:var(--ink);text-decoration-color:var(--ink)}
