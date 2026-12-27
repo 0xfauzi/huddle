@@ -1839,3 +1839,26 @@ section.fold9 svg path.tm-hair{stroke-linecap:round}
 .fo9dn .lnk{font-size:15px;color:var(--ink)}
 /* places: past eight people, those away in one word */
 #who .aw9n .lnk{font-size:inherit;color:var(--mid)}
+/* ---- point: pointing at a line, following a person's view (point.js; prototype of working together, moment 2) ---- */
+.said pre.cb .pl9{display:block;position:relative;border-radius:2px;margin-left:-6px;padding-left:6px}
+.said pre.cb .pl9.pt9{background:color-mix(in srgb,var(--who) 22%,transparent)}
+.said pre.cb .pl9.hov9{background:var(--rule)}
+.said pre.cb .pl9 .w.lnk{position:absolute;right:0;top:0;padding:0 10px;font:400 13px/18px Host,ui-sans-serif,sans-serif;color:var(--ink);background:var(--rule);text-underline-offset:3px}
+.said pre.cb .why9{display:flex;gap:10px;align-items:center;margin:8px 0 12px 4ch;max-width:calc(62ch - 4ch);white-space:normal;font:500 16px/22px Host,ui-sans-serif,sans-serif}
+.said pre.cb .why9 .lnk{font-size:14px}
+.pi9{flex:1;min-width:0;font:500 16px/22px Host,ui-sans-serif,sans-serif;color:var(--ink);background:transparent;border:0;border-radius:0;padding:6px 0;min-height:34px;box-sizing:border-box;box-shadow:inset 0 -2px var(--who);outline:none;-webkit-appearance:none;appearance:none}
+.pi9::placeholder{color:var(--mid);font-weight:400;opacity:1}
+.pi9:focus-visible{box-shadow:inset 0 -3px var(--who)}
+.said pre.cb .say9.pw9{display:block;white-space:normal;font:400 14px/19px Host,ui-sans-serif,sans-serif;margin:2px 0 12px;max-width:52ch;color:var(--mid)}
+.said pre.cb .say9.pw9 .lnk{font-size:14px}
+#todo .q.pq9 pre.code9q{margin:4px 0 8px;font-size:14px;line-height:20px;white-space:pre;overflow:hidden;text-overflow:clip;color:var(--ink)}
+#todo .q.pq9 p{font-size:15px;line-height:21px;color:var(--ink)}
+#todo .q.pq9 .s2{margin-top:2px}
+#todo .q.pq9 .lk9{margin-top:8px}#todo .q.pq9 .lk9 .lnk{font-size:14px}
+#todo .pn9{margin-left:22px;display:grid;gap:4px}#todo .pn9 .lnk{font-size:14px}
+#todo>.say9{margin-left:22px}
+#ends .end .fo9w{color:var(--mid);white-space:nowrap}
+#ends .end .fo9w.fo9:not(.on) .lnk{margin-left:12px;font-size:14px;opacity:0;transition:opacity .15s}
+#ends .end:hover .fo9w .lnk,#ends .end .fo9w .lnk:focus-visible{opacity:1}
+#ends .end .fo9w.on .lnk{font-size:inherit}
+@media (prefers-reduced-motion:reduce){#ends .end .fo9w .lnk{transition:none}}

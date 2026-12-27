@@ -551,7 +551,8 @@ older Huddle) shows nothing and breaks nothing: a route that answers 404 is said
 - **While you were away** (`GET /api/away`): who worked near yours while you were not here, once, above the day.
 - **Threads between teammates.** Two sessions of different people that changed the same file are stitched once per
   pair, "and 3 more changed in both", with both knots on the strands' bodies where both ran; never between one
-  person's own sessions.
+  person's own sessions. When another row stands between the two, no thread crosses it: each strand keeps its knot
+  and a short stub, with words naming the other session ("AccessList.tsx also in bob's inbox-badges").
 
 ## Checks
 `tests/web/run.js` drives the page by real clicks against a stub daemon (`tests/web/stub.js`): a new person starts

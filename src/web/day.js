@@ -109,7 +109,7 @@ function none(){const R=ranRows(),box=h('div',{cls:'pbox'}),sc=C.$('#scroll'),na
    stitched together at the time it was found: a thin ink line from one strand to the other, a ring on each, and the
    file's name beside it. Once per pair and file, the first time. Wide screens only: on a narrow one the rows stand
    one under the other with their words between, and the row says "Also changing" in words. */
-S.stitch=(cv,L,X,Y,k,mins,nx)=>{const WL=[],seen=new Set,W=parseFloat(cv.style.width),Hh=parseFloat(cv.style.height),svg=C.sv('svg',{id:'stitch','aria-hidden':'true',width:W,height:Hh}),front=C.sv('svg',{class:'stitch2','aria-hidden':'true',width:W,height:Hh}),by=new Map(L.map(s=>[s.id,s]));let n=0;
+S.stitch=(cv,L,X,Y,k,mins,nx)=>{const WL=[],WF=[],seen=new Set,W=parseFloat(cv.style.width),Hh=parseFloat(cv.style.height),svg=C.sv('svg',{id:'stitch','aria-hidden':'true',width:W,height:Hh}),front=C.sv('svg',{class:'stitch2','aria-hidden':'true',width:W,height:Hh}),by=new Map(L.map(s=>[s.id,s]));let n=0;
  const all=L.flatMap(s=>(s.overlaps||[]).map(o=>({s,o}))).sort((a,b)=>a.o.at-b.o.at);
  /* the message threads woven before (page.js weave), measured along their paths: a stitch's knot stands 10 px or more
     from any thread (where one meets a strand above all), and its words stand where no thread passes */
@@ -125,6 +125,12 @@ S.stitch=(cv,L,X,Y,k,mins,nx)=>{const WL=[],seen=new Set,W=parseFloat(cv.style.w
   /* the one file changed in two sessions: draw.js's grey thread with a grey knot on each strand (THEME 2) */
   const[h0,l0,k1,k2]=D.stitch(x,a,b,{M:D.M('wide',k)});svg.append(h0,l0);front.append(k1,k2);
   const[p,q]=[s,t].sort((u,v)=>Y[u.id]-Y[v.id]),who=u=>u.person===C.me()?'your':u.person+'\u2019s',said=`${C.base(o.file)}: ${who(p)} ${p.label||C.agentName(p.agent)} and ${who(q)} ${q.label||C.agentName(q.agent)} both changed it, ${C.hm(o.at)}`;
+  /* rows far apart (another row stands between them): no thread across the rows between, which read as part of it;
+     each strand gets its knot, a short stub toward the other, and words naming the other session (FAULTS2 25) */
+  if(L.some(u=>u.id!==s.id&&u.id!==o.session&&Y[u.id]!=null&&Y[u.id]>a+1&&Y[u.id]<b-1)){const st=14*k,more=nf>1?` and ${nf-1} more`:'',nm=u=>`${who(u)} ${u.label||C.agentName(u.agent)}`;
+   for(const e of[h0,l0])e.setAttribute('d',`M${x} ${a}V${a+st}M${x} ${b-st}V${b}`);
+   for(const[y0,dir,other]of[[a,1,q],[b,-1,p]]){const w=D.stitchWords(C.base(o.file)+more,`also in ${nm(other)}`);w.title=said;w.style.left=x+10+'px';w.style.top=y0+dir*(st+14*k)+'px';cv.append(w);WF.push([w,x,y0,dir,st])}
+   for(const e of[h0,l0,k1,k2,...WF.slice(-2).map(f=>f[0])])e.setAttribute('data-st9',s.id+' '+o.session);n++;continue}
   const lab=D.stitchWords(C.base(o.file),nf>1?`and ${nf-1} more changed in both`:'changed in both');/* places: Find dims a stitch with its two rows */for(const e of[h0,l0,k1,k2,lab])e.setAttribute('data-st9',s.id+' '+o.session);lab.title=said;lab.style.left=x+10+'px';lab.style.top=(a+b)/2+'px';cv.append(lab);WL.push([lab,x,a,b,h0,l0]);n++}
  if(n){cv.prepend(svg);cv.append(front)}/* the thread behind the strands, its knots on them */;
  /* its words never stand on a session's words: on the left of the thread where the right is taken */
@@ -136,7 +142,12 @@ S.stitch=(cv,L,X,Y,k,mins,nx)=>{const WL=[],seen=new Set,W=parseFloat(cv.style.w
  const cb=box(cv),free=l=>{const r=box(l),u={left:r.left-cb.left-3,right:r.right-cb.left+3,top:r.top-cb.top-3,bottom:r.bottom-cb.top+3};/* (a gap's width from a session's words: touching, two lines read as one) */return r.left>=cb.left&&r.right<=cb.right&&!lbs.some(q=>q.left-12<r.right&&r.left<q.right+12&&q.top<r.bottom&&r.top<q.bottom)&&u.right<=nx/* (never past now, where the right column is) */&&!TP.some(q=>q.some(p=>p.x>u.left&&p.x<u.right&&p.y>u.top&&p.y<u.bottom))};
  for(const[lab,x,a,b]of WL){if(free(lab))continue;let ok=false;
   for(const y of[.5,1/3,2/3,.25,.75,.2,.8].map(f=>a+(b-a)*f)){for(const lft of[false,true]){lab.classList.toggle('lft',lft);lab.style.top=y+'px';lab.style.left=lft?'':x+10+'px';lab.style.right=lft?W-x+10+'px':'';if(free(lab)){ok=true;break}}if(ok)break}
-  if(!ok)lab.remove()}};
+  if(!ok)lab.remove()}
+ /* a far stitch's words stand by their knot, past the stub, else on its other side; where neither is free, the row's own
+    words ("Also changing ..., as bob's inbox-badges does") say it alone */
+ for(const[w,x,y0,dir,st]of WF){if(free(w))continue;let ok=false;
+  for(const y of[y0+dir*(st+14*k),y0+dir*(st+30*k),y0-dir*(st+14*k)]){for(const lft of[false,true]){w.classList.toggle('lft',lft);w.style.top=y+'px';w.style.left=lft?'':x+10+'px';w.style.right=lft?W-x+10+'px':'';if(free(w)){ok=true;break}}if(ok)break}
+  if(!ok)w.remove()}};
 
 /* ---------- the project panel ---------- */
 S.panel=(P,sm)=>{if(HUD.rights?.project)return HUD.rights.project(P,sm,{proj,gate,refresh:loadP,error:()=>PJ?.error,seen:()=>PJ?.repos_seen||[]});const p=proj(P.name),out=[];out.push(h('h2',{tabindex:-1},P.name));

@@ -294,6 +294,9 @@ HUD.api={
  /* ---- writing together in a live session (src/daemon/writing.rs): the boxes shown in it, and changes to them ---- */
  writingGet:session=>get('/api/writing',{session}),
  writing:body=>post('/api/writing',body),
+ /* pointing at a line, following a person's view (src/daemon/point.rs) */
+ pointGet:session=>get('/api/point',{session}),
+ point:body=>post('/api/point',body),
 
  /* ---- working together (src/daemon/web/strip.rs, docs/together.md): the strip, and the acts (room.js) ---- */
  strip:()=>get('/api/together/strip'),

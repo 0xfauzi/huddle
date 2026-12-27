@@ -151,6 +151,7 @@ const PAGE_SCRIPTS: &[(&str, &str)] = &[
     ("told.js", include_str!("../web/told.js")),
     ("writing.js", include_str!("../web/writing.js")),
     ("room.js", include_str!("../web/room.js")),
+    ("point.js", include_str!("../web/point.js")),
     ("approve.js", include_str!("../web/approve.js")),
     ("record9.js", include_str!("../web/record9.js")),
     ("zoom.js", include_str!("../web/zoom.js")),
@@ -341,6 +342,8 @@ struct Resume {
     at: i64,
     /// The token it reconnected with; a second use finds it set.
     claimed: Option<String>,
+    /// As `Page::agent`.
+    agent: Option<String>,
 }
 
 /// What a restarting daemon leaves for the next one (see "Restart" above).
@@ -366,6 +369,9 @@ struct HandedLaunch {
     at: i64,
     join: Option<(String, String)>,
     go: Option<String>,
+    /// As `Page::agent`: it only shows, after the restart too.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    agent: Option<String>,
 }
 
 #[derive(serde::Serialize, Deserialize)]
@@ -375,6 +381,9 @@ struct HandedPage {
     hash: String,
     answer: String,
     key: String,
+    /// As `Page::agent`: it only shows, after the restart too.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    agent: Option<String>,
 }
 
 /// The server's open connections, oldest first.
@@ -1647,6 +1656,7 @@ impl Daemon {
                 }
             }
             crate::daemon::writing::PATH => reply_json(self.writing_get(q.get("session").map_or("", |s| s.as_str()))),
+            crate::daemon::point::PATH => reply_json(self.point_get(q.get("session").map_or("", |s| s.as_str()))),
             p if super::decide::ours(p) => self.record9_get(q).map_or_else(said_no, reply_json),
             p if follow::ours(p) => self.web_follow_get(conn, p, q).await,
             p if foryou::ours(p) => self.web_foryou_get(q),
@@ -1743,6 +1753,7 @@ impl Daemon {
                 confirm(self.grant_issue_from_page(&b.to, right, None, Some(b.project), b.minutes.clamp(1, 24 * 60)))
             }
             crate::daemon::writing::PATH => reply_json(self.writing_post(body)),
+            crate::daemon::point::PATH => reply_json(self.point_post(body)),
             p if follow::ours(p) => self.web_follow_post(conn, p, body).await,
             p if foryou::ours(p) => self.web_foryou_post(token, p, body),
             p if strip::ours(p) => self.web_strip_post(p, body).await,
@@ -1814,6 +1825,7 @@ impl Daemon {
         let (tx, rx) = mpsc::channel::<Bytes>(64);
         // Writing together: changes to the boxes shown in live sessions, as they come (`writing`).
         self.writing_feed(tx.clone());
+        self.point_feed(tx.clone());
         // Working together's strip, on the same stream: at once, then each time it changes (docs/together.md).
         let (d, strip_tx) = (self.clone(), tx.clone());
         tokio::spawn(async move { d.together_feed(&strip_tx, |v| v["k"] = json!("strip")).await });
@@ -2035,7 +2047,12 @@ impl Daemon {
                 .resumes
                 .iter()
                 .filter(|(_, r)| r.claimed.is_none() && now - r.at < LAUNCH_MS)
-                .map(|(hash, r)| HandedPage { hash: hash.clone(), answer: r.answer.clone(), key: r.key.clone() })
+                .map(|(hash, r)| HandedPage {
+                    hash: hash.clone(),
+                    answer: r.answer.clone(),
+                    key: r.key.clone(),
+                    agent: r.agent.clone(),
+                })
                 .collect();
             let launches: Vec<HandedLaunch> = if stopped {
                 Vec::new()
@@ -2049,6 +2066,7 @@ impl Daemon {
                         at: l.at,
                         join: l.join.clone(),
                         go: l.go.clone(),
+                        agent: l.agent.clone(),
                     })
                     .collect()
             };
@@ -2060,7 +2078,12 @@ impl Daemon {
             let pages = w
                 .pages
                 .values()
-                .map(|p| HandedPage { hash: code_id(&p.bye.0), answer: p.bye.1.clone(), key: p.key.clone() })
+                .map(|p| HandedPage {
+                    hash: code_id(&p.bye.0),
+                    answer: p.bye.1.clone(),
+                    key: p.key.clone(),
+                    agent: p.agent.clone(),
+                })
                 .chain(waiting)
                 .collect();
             w.leaving = Some(stopped && w.leaving != Some(false));
@@ -2095,7 +2118,12 @@ impl Daemon {
                 pages: w
                     .pages
                     .values()
-                    .map(|p| HandedPage { hash: code_id(&p.bye.0), answer: p.bye.1.clone(), key: p.key.clone() })
+                    .map(|p| HandedPage {
+                        hash: code_id(&p.bye.0),
+                        answer: p.bye.1.clone(),
+                        key: p.key.clone(),
+                        agent: p.agent.clone(),
+                    })
                     .collect(),
                 launches: Vec::new(),
             });
@@ -2184,13 +2212,13 @@ impl Daemon {
         {
             let mut w = self.web.lock().unwrap();
             for p in over.pages.into_iter().filter(|p| is_hex128(&p.answer) && is_hex128(&p.key)) {
-                w.resumes.insert(p.hash, Resume { key: p.key, answer: p.answer, at, claimed: None });
+                w.resumes.insert(p.hash, Resume { key: p.key, answer: p.answer, at, claimed: None, agent: p.agent });
             }
             // A launch keeps the time it began: it is good for as long as it was.
             for l in over.launches.into_iter().filter(|l| is_hex128(&l.code)) {
                 w.launches.insert(
                     l.code,
-                    Launch { file: l.file, at: l.at, claimed: None, join: l.join, go: l.go, agent: None },
+                    Launch { file: l.file, at: l.at, claimed: None, join: l.join, go: l.go, agent: l.agent },
                 );
             }
         }
@@ -2231,8 +2259,8 @@ impl Daemon {
                 Some(r) if r.claimed.is_none() && now - r.at < LAUNCH_MS && !full => {
                     let token = random_hex();
                     r.claimed = Some(token.clone());
-                    let (key, answer) = (r.key.clone(), r.answer.clone());
-                    Some((token, key, answer))
+                    let (key, answer, agent) = (r.key.clone(), r.answer.clone(), r.agent.clone());
+                    Some((token, key, answer, agent))
                 }
                 Some(r) => {
                     if let Some(t) = r.claimed.clone() {
@@ -2246,9 +2274,10 @@ impl Daemon {
         if let Some(c) = dropped {
             self.drop_conn(c);
         }
-        let Some((token, key, answer)) = got else { return refuse(StatusCode::FORBIDDEN) };
+        let Some((token, key, answer, agent)) = got else { return refuse(StatusCode::FORBIDDEN) };
         let conn = self.web_conn();
-        let page = Page::new(conn, key, now);
+        let mut page = Page::new(conn, key, now);
+        page.agent = agent;
         let back = page.back();
         self.web.lock().unwrap().pages.insert(token.clone(), page);
         self.web_standing();
