@@ -87,8 +87,14 @@ pub fn words_at(will: &str, agent: &str, person: &str, machine: &str, name: &str
             format!("{}'s Huddle on {} is older and does not say when {ag} reads it.", s.person, s.machine),
         ),
     };
-    let mut c = long.chars();
-    let long = c.next().map(|f| f.to_uppercase().chain(c).collect()).unwrap_or_default();
+    // A sentence that starts with "it" or "the shell session" takes a capital; a person's name keeps its own case.
+    let long = match long.strip_prefix("it ").or_else(|| long.strip_prefix("the ")) {
+        Some(_) => {
+            let mut c = long.chars();
+            c.next().map(|f| f.to_uppercase().chain(c).collect()).unwrap_or_default()
+        }
+        None => long,
+    };
     (short, long)
 }
 
