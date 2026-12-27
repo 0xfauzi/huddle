@@ -93,7 +93,7 @@ def main():
             P.confirm("bob")
         except Exception as e:
             print("no window for the pass:", e)
-        P.check("alice drives", ps.until(lambda: "alice drives" in P.text("bob") or None, 60) is not None, P.text("bob")[:800])
+        P.check("alice drives", ps.until(lambda: "Take back" in fp.buttons(P, "bob") or None, 60) is not None, fp.buttons(P, "bob"))
         ap.prompt("alice", "/back")
         P.check("alice: /back gives the wheel back", ap.wait_cap("alice", "You gave the wheel back", 20), ap.cap("alice")[-800:])
 
@@ -115,7 +115,9 @@ def main():
         P.check("alice's band: bob offers the wheel, 1 take it", ap.wait_cap("alice", "1 take it", 30), ap.cap("alice")[-800:])
         keep("bandcmds-offer-80", ap.cap("alice"))
         ap.keys("alice", "1")
-        P.check("alice drives again", ps.until(lambda: "alice drives" in P.text("bob") or None, 60) is not None)
+        # Now, not from the stream's history: bob's page offers Take back while alice drives.
+        P.check("alice drives again", ps.until(lambda: "Take back" in fp.buttons(P, "bob") or None, 60) is not None,
+                fp.buttons(P, "bob"))
         ap.prompt("bob", "/back")
         P.check("bob: /back takes it back at once", ap.wait_cap("bob", "again", 20), ap.cap("bob")[-800:])
         keep("bandcmds-host-160", ap.cap("bob"))
