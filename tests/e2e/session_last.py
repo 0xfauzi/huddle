@@ -112,6 +112,15 @@ def moment2():
     P.do("alice", "size", width=1440, height=900)
 
 
+def moment3():
+    L.send(P, "bob", "Fix line 11 so it re-raises the last error instead of calling again", suggest=True)
+    P.click("alice", "Send bob\u2019s to Claude", ms=15000)
+    P.see("bob", "with your words", ms=20000)
+    time.sleep(3)
+    shots("m3-sent", more=False)
+    print("braid bob:", ev("bob", "[...document.querySelectorAll('#braid *')].filter(e=>e.tagName!=='g').map(e=>e.tagName+' '+(e.getAttribute('class')||'')+' '+(e.getAttribute('d')||'').slice(0,60)+' '+['cx','cy','r','x1','y1','x2','y2'].map(a=>e.getAttribute(a)).filter(Boolean).join(',')).slice(0,40)"))
+
+
 def moment5():
     # alice opens her box to bob, then lets him drive
     P.click("alice", "Show the words")
@@ -157,6 +166,7 @@ def moment7():
 
 step("setup", setup)
 step("moment2", moment2)
+step("moment3", moment3)
 step("moment5", moment5)
 step("moment7", moment7)
 P.finish()
