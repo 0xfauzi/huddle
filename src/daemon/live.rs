@@ -352,6 +352,8 @@ struct GuestLive {
     /// When this machine's join of it ended from here, and whether because the last page holding it closed (not a
     /// press of Leave): the page then says that the person left, and when, never that a connection was lost.
     left: Option<(i64, bool)>,
+    /// The session it was left for, when this person joined another one: they are in one at a time.
+    left_for: Option<String>,
 }
 
 /// Live-session state, in memory but for `RUNNING_KEY`. Never held while `joined` or `inner` is taken.
@@ -609,6 +611,17 @@ impl Daemon {
 
     fn live_notice(&self, run: &Run, st: &mut RunState, kind: &str, text: String) {
         self.live_emit(run, st, Event::Notice { kind: kind.into(), text, turn: None, files: Vec::new() });
+    }
+
+    /// A decision written down in the live session `session` hosted here (`decide.rs`), on everyone's stream.
+    pub(super) fn live_decided(&self, session: &str, line: String) -> Result<()> {
+        let run = self.live_host_run(Some(session))?;
+        let mut st = run.st.lock().unwrap();
+        if st.ended.is_some() {
+            bail!("The live session of {} ended.", run.label);
+        }
+        self.live_notice(&run, &mut st, "decided", line);
+        Ok(())
     }
 
     // Starting.
@@ -1447,6 +1460,13 @@ impl Daemon {
         let mut ended: Option<String> = None;
         {
             let driver = self.live_driver(&run.session);
+            // The host let a teammate answer this session's risky calls (`approve`): decided before the run is locked.
+            let handed = match &o {
+                Out::Ask { tool, input, only_terminal: false, .. } => {
+                    self.handed_for(&run.session, &run.key, run.agent, tool, input, &run.folder)
+                }
+                _ => None,
+            };
             let mut st = run.st.lock().unwrap();
             if st.ended.is_some() && !matches!(o, Out::Exited { .. }) {
                 return;
@@ -1556,30 +1576,68 @@ impl Daemon {
                     };
                     st.pending.insert(
                         request.clone(),
-                        Asked { tool: tool.clone(), input, hash: hash.clone(), at: now(), too_large, only_terminal },
-                    );
-                    let kind = live::ask_kind(&tool).to_string();
-                    self.live_emit(
-                        run,
-                        &mut st,
-                        Event::Ask {
-                            request,
-                            kind,
-                            tool,
-                            shown,
-                            hidden,
-                            hash,
-                            turn,
-                            by,
+                        Asked {
+                            tool: tool.clone(),
+                            input: input.clone(),
+                            hash: hash.clone(),
+                            at: now(),
                             too_large,
-                            cut: false,
-                            terminal: only_terminal,
-                            notes,
+                            only_terminal,
                         },
                     );
-                    self.live_info(run, &mut st);
+                    let mut continue_ask = true;
+                    if let Some(h) = handed.filter(|_| !too_large) {
+                        let (prompt, so_far) = turn_so_far(&st, turn);
+                        let ev = Event::Gate {
+                            request: request.clone(),
+                            tool: tool.clone(),
+                            shown: cap(&shown, MAX_HOST_FIELD),
+                            approvers: vec![h.to.clone()],
+                            rule: h.rule.clone(),
+                            deadline: now() + h.wait_ms,
+                        };
+                        self.live_emit(run, &mut st, ev);
+                        self.live_info(run, &mut st);
+                        let call = super::approve::Call {
+                            session: run.session.clone(),
+                            key: run.key.clone(),
+                            label: run.label.clone(),
+                            agent: run.agent.to_string(),
+                            mode: st.mode_now.clone(),
+                            folder: run.folder.clone(),
+                            request: request.clone(),
+                            tool: tool.clone(),
+                            input: input.clone(),
+                            context: crate::approval::AskContext { prompt, so_far, ..Default::default() },
+                        };
+                        self.handed_start(h, call);
+                        continue_ask = false;
+                    }
+                    let kind = live::ask_kind(&tool).to_string();
+                    if continue_ask {
+                        self.live_emit(
+                            run,
+                            &mut st,
+                            Event::Ask {
+                                request,
+                                kind,
+                                tool,
+                                shown,
+                                hidden,
+                                hash,
+                                turn,
+                                by,
+                                too_large,
+                                cut: false,
+                                terminal: only_terminal,
+                                notes,
+                            },
+                        );
+                        self.live_info(run, &mut st);
+                    }
                 }
                 Out::Answered { request } => {
+                    self.handed_stop(&request);
                     if st.pending.remove(&request).is_some() {
                         let ev = Event::Answered { request, outcome: "answered".into(), by: "terminal".into() };
                         self.live_emit(run, &mut st, ev);
@@ -2381,6 +2439,77 @@ impl Daemon {
         self.live_emit(&run, &mut st, ev);
     }
 
+    /// The teammate the host let answer the request `request` of the live session `id` answered it, or could not be
+    /// asked (`approve`). `outcome`: `allowed` (allowed with the input it was asked with, never another), `refused`
+    /// and `timed-out` (denied, the agent told `why`), `back` (nobody could be asked: the host is asked instead, as
+    /// for any request). A request no longer waiting (the host answered it first) is left as it is.
+    pub(super) fn live_handed_done(&self, id: &str, request: &str, outcome: &str, by: &str, why: &str) {
+        let Some(run) = self.live_run(id) else { return };
+        let mut st = run.st.lock().unwrap();
+        if st.ended.is_some() {
+            return;
+        }
+        let Some(a) = st.pending.get(request).cloned() else { return };
+        let settled = |o: &str, by: Option<&str>| Event::GateSettled {
+            request: request.to_string(),
+            outcome: o.to_string(),
+            by: by.map(str::to_string),
+        };
+        match outcome {
+            "allowed" => {
+                if let Err(e) = run.engine.answer(request, &a.input, &Answer::Allow { answers: None }) {
+                    super::log(&format!("live {}: the allow of {request} did not reach the agent: {e}", run.label));
+                    return;
+                }
+                st.pending.remove(request);
+                self.live_emit(&run, &mut st, settled("approved", Some(by)));
+                let ev = Event::Answered { request: request.into(), outcome: "allowed".into(), by: by.into() };
+                self.live_emit(&run, &mut st, ev);
+            }
+            "refused" | "timed-out" => {
+                let deny = Answer::Deny { message: why.to_string() };
+                if let Err(e) = run.engine.answer(request, &a.input, &deny) {
+                    super::log(&format!("live {}: the deny of {request} did not reach the agent: {e}", run.label));
+                    return;
+                }
+                st.pending.remove(request);
+                let who = (outcome == "refused").then_some(by);
+                self.live_emit(&run, &mut st, settled("not approved", who));
+                let by = if outcome == "refused" { by.to_string() } else { "nobody".to_string() };
+                let ev = Event::Answered { request: request.into(), outcome: "denied".into(), by };
+                self.live_emit(&run, &mut st, ev);
+            }
+            _ => {
+                // Nobody could be asked: the host answers it, as any request, and both pages say why.
+                self.live_emit(&run, &mut st, settled("returned", None));
+                let text = format!("{by} could not be asked ({why}), so it waits for {}.", self.person);
+                self.live_notice(&run, &mut st, "handed", text);
+                let (shown, hidden) = live::shown(&a.tool, &a.input);
+                let notes = live::notes(&a.tool, &a.input);
+                let turn = st.running.as_ref().map_or(0, |t| t.turn);
+                if let Some(p) = st.pending.get_mut(request) {
+                    p.at = now();
+                }
+                let ev = Event::Ask {
+                    request: request.to_string(),
+                    kind: live::ask_kind(&a.tool).to_string(),
+                    tool: a.tool.clone(),
+                    shown,
+                    hidden,
+                    hash: a.hash.clone(),
+                    turn,
+                    by: None,
+                    too_large: false,
+                    cut: false,
+                    terminal: false,
+                    notes,
+                };
+                self.live_emit(&run, &mut st, ev);
+            }
+        }
+        self.live_info(&run, &mut st);
+    }
+
     pub(super) fn live_gate_settled(&self, id: &str, call: &str, outcome: &str, by: Option<&str>) {
         let Some(run) = self.live_run(id) else { return };
         let mut st = run.st.lock().unwrap();
@@ -2589,6 +2718,10 @@ impl Daemon {
             }
         }
         {
+            let st = run.st.lock().unwrap();
+            let asked: Vec<String> = st.pending.keys().cloned().collect();
+            drop(st);
+            self.handed_end(&run.session, &asked);
             let mut st = run.st.lock().unwrap();
             for (request, _) in std::mem::take(&mut st.pending) {
                 let ev = Event::Answered { request, outcome: "cancelled".into(), by: "cancelled".into() };
@@ -2739,6 +2872,7 @@ impl Daemon {
                     lost: false,
                     left_at: None,
                     left_closed: false,
+                    left_for: None,
                     earlier: 0,
                     mine: Vec::new(),
                     window: st.window.as_ref().filter(|(t, _)| self.confirm_pending(t)).map(|(_, w)| w.clone()),
@@ -2786,6 +2920,7 @@ impl Daemon {
                         lost,
                         left_at: g.left.filter(|_| !ended).map(|(at, _)| at),
                         left_closed: g.left.is_some_and(|(_, closed)| closed),
+                        left_for: g.left_for.clone().filter(|_| !ended && g.left.is_some()),
                         role: "guest".into(),
                         session: g.session.clone(),
                         label: g.info.as_ref().map(|i| i.label.clone()).unwrap_or_default(),
@@ -2828,6 +2963,7 @@ impl Daemon {
         {
             let at = now();
             l.guest.left = Some((at, page_closed));
+            l.guest.left_for = None;
             gone = Some((origin, l.guest.session.clone(), at));
         }
         drop(l);
@@ -2840,6 +2976,23 @@ impl Daemon {
             self.history_live(&session, Some(&host), None, at, &left);
         }
         self.live_changed.notify_waiters();
+    }
+
+    /// This person joins `label` (`session` on `origin`): the live session they were in, if another, is left for it.
+    /// Its silence from now on is their leaving, never a lost link.
+    pub(super) fn live_guest_left_for(&self, origin: &EndpointId, session: &str, label: &str) {
+        {
+            let l = self.live.lock().unwrap();
+            let g = &l.guest;
+            if g.left.is_some() || g.origin.is_none() || g.origin == Some(*origin) && g.session == session {
+                return;
+            }
+        }
+        self.live_guest_left(false);
+        let mut l = self.live.lock().unwrap();
+        if l.guest.left.is_some() {
+            l.guest.left_for = Some(label.to_string());
+        }
     }
 
     /// The connection `conn` closed: it is no longer a view.
@@ -2901,7 +3054,10 @@ impl Daemon {
         let run = match host {
             Ok(r) => r,
             Err(e) => {
-                // This machine's join.
+                // This machine's join. What was written or pressed at one session is never done in another.
+                if let Some(sel) = sel.as_deref() {
+                    self.guest_is_in(sel)?;
+                }
                 return match action {
                     Action::Input { text } => {
                         let role = {
@@ -3199,6 +3355,8 @@ impl Daemon {
         };
         run.engine.answer(&full, &a.input, &answer).map_err(|e| anyhow!(e))?;
         st.pending.remove(&full);
+        // A teammate the host let answer it is no longer asked (`approve`).
+        self.handed_stop(&full);
         if matches!(answer, Answer::Allow { .. }) && live::in_background(&a.tool, &a.input) {
             let c = a.input.get("command").and_then(Value::as_str).unwrap_or_default();
             st.background.push(util::one_line(c, 300));
@@ -3245,10 +3403,12 @@ impl Daemon {
     // The guest's side.
 
     /// Why nothing may be sent from this machine's join now, if it may not: the host's machine of the live session it
-    /// joined went quiet (`GuestLive::lost`).
-    pub(super) fn live_guest_lost(&self) -> Option<String> {
+    /// joined went quiet (`GuestLive::lost`). What an earlier live session of theirs did says nothing of `session`, the
+    /// one they are in now: one shared from its person's own terminal has no live stream here at all.
+    pub(super) fn live_guest_lost(&self, origin: &EndpointId, session: &str) -> Option<String> {
         let l = self.live.lock().unwrap();
-        l.guest.lost(now()).then(|| {
+        let this = l.guest.origin == Some(*origin) && l.guest.session == session;
+        (this && l.guest.lost(now())).then(|| {
             let host = l.guest.info.as_ref().map(|i| i.host.clone()).unwrap_or_default();
             format!("The connection to {host}'s computer is gone: nothing was sent. Join again once it is back.")
         })
@@ -3306,6 +3466,7 @@ impl Daemon {
         l.guest.info = info.map(|i| *i);
         l.guest.heard = now();
         l.guest.left = None;
+        l.guest.left_for = None;
         drop(l);
         self.live_changed.notify_waiters();
         self.live_earlier_next();
@@ -3812,6 +3973,50 @@ fn question_answers(tool: &str, input: &Value, answers: Option<Value>) -> Result
 }
 
 /// The full id of the waiting permission request `request` names (its id, or the short form views show).
+/// The prompt of the turn `turn` and what it ran or changed so far, in the words a teammate reads beside a request
+/// ("ran git status (worked)"), for the handed way's approver (`approve`).
+fn turn_so_far(st: &RunState, turn: u64) -> (String, Vec<String>) {
+    let mut prompt = String::new();
+    let mut steps: Vec<(String, String)> = Vec::new();
+    let mut ok: HashMap<String, bool> = HashMap::new();
+    let mut inside = false;
+    for it in &st.items {
+        match &it.event {
+            Event::TurnStarted { turn: t, text, .. } => {
+                inside = *t == turn;
+                if inside {
+                    prompt = text.clone();
+                    steps.clear();
+                }
+            }
+            Event::Tool { turn: t, call, name, input } if inside && *t == turn => {
+                let first = input.lines().next().unwrap_or_default();
+                let what = match name.as_str() {
+                    "Bash" => format!("ran {first}"),
+                    "Edit" | "MultiEdit" | "Write" | "NotebookEdit" => format!("changed {first}"),
+                    "Read" => format!("read {first}"),
+                    _ => format!("used {name}"),
+                };
+                steps.push((call.clone(), what));
+            }
+            Event::ToolDone { call, error, .. } if inside => {
+                ok.insert(call.clone(), !error);
+            }
+            _ => {}
+        }
+    }
+    let so_far = steps
+        .into_iter()
+        // what has not come back is the call that asks now, or runs beside it: only what is done is "so far"
+        .filter_map(|(c, w)| match ok.get(&c) {
+            Some(true) => Some(format!("{w} (worked)")),
+            Some(false) => Some(format!("{w} (failed)")),
+            None => None,
+        })
+        .collect();
+    (prompt, so_far)
+}
+
 fn pending_id(st: &RunState, request: &str) -> Result<String> {
     st.pending
         .keys()

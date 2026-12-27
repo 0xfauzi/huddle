@@ -174,7 +174,9 @@ no window.
 
 `answer`: `look`, `later` (in 10 minutes it waits again), `not_now`, `on_my_way` for a knock; `share`, `not_now` for an
 ask to look (`share` opens Huddle's window when the right is new). `id` may also be the asker's name: their newest.
-Refusals: `not_found`, `bad_answer`. The asker's strip moves on at once (`looking`, `later` with the time, ...). The
+In a terminal: `huddle answer [PERSON] ANSWER` (`look`, `later` or `in 10 minutes`, `not-now`, `on-my-way`, `share`)
+answers the knock or ask that waits from PERSON (else the newest) when ANSWER is one of its answers; anything else is
+an answer to a message, as `huddle answer` was before. Refusals: `not_found`, `bad_answer`. The asker's strip moves on at once (`looking`, `later` with the time, ...). The
 answer reaches a Huddle only, so an old Huddle never has one to send.
 
 ### withdraw, instead

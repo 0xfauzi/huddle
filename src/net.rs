@@ -124,6 +124,9 @@ pub enum Wire {
         /// beside the owner's session. Not signed: what the gate machine says, which the request does not bind.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         driver: Option<String>,
+        /// What led to the call (`approval::AskContext`): not signed, the gate machine's word.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        context: Option<Box<crate::approval::AskContext>>,
     },
     /// The approver's machine's receipt of a request: `queued`, `busy` or `refused`.
     ApprovalReceived {
@@ -2186,8 +2189,8 @@ impl Net {
             Wire::GrantRevoke { revoke } => daemon.take_revoke(peer, *revoke),
             Wire::ContentWanted { grants } => daemon.content_wanted(peer, link, grants),
             Wire::Content { content } => daemon.take_content(peer, *content),
-            Wire::ApprovalAsk { request, grant, input, driver } => {
-                let reply = daemon.take_approval_ask(peer, *request, grant, input, driver);
+            Wire::ApprovalAsk { request, grant, input, driver, context } => {
+                let reply = daemon.take_approval_ask(peer, *request, grant, input, driver, context.map(|c| *c));
                 if announced(&self.approval_links.lock().unwrap(), &peer, link) {
                     let _ = tx.send(reply);
                 }
@@ -3087,6 +3090,7 @@ mod tests {
                 grant: answer.grant.clone(),
                 input,
                 driver: None,
+                context: None,
             },
             Wire::ApprovalReceived { request: request.id.clone(), state: "queued".into() },
             Wire::ApprovalAnswer { answer: Box::new(Signed::new(answer, &key, &domain, crate::approval::ANSWER_KIND)) },
@@ -3293,6 +3297,7 @@ mod tests {
             grant: "g".into(),
             input: "{}".into(),
             driver: None,
+            context: None,
         };
         assert_eq!(tag(&ask), "approval_ask");
         // The ALPN strings, as earlier builds speak them.
