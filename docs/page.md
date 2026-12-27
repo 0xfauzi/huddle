@@ -194,7 +194,8 @@ your line runs from the left toward each session's strand and stops where the me
   keys. A message for the person themselves waits on Team with Yes, Later and No (sent at once as the answer, also by
   the keys y, l and n while the wait has the keyboard), then Answer and Seen as words; it goes, and "You answered bob:
   later" stands in its place for ten minutes. An answer to the person says what it answers ("To your 'can you pair at
-  3?'"). The same answers come from a terminal with `huddle answer [bob] yes`; Claude Code's status line says "1 from
+  3?'"). The same answers come from a terminal with `huddle answer [bob] yes` (never from a program an agent started: an answer goes out
+  in the person's name); Claude Code's status line says "1 from
   bob: can you pair at 3?" without marking it seen. Up to three messages held for the person's agents wait on Team one
   by one, as moment 7 draws them: "bob wrote to your Claude Code in web-claude", the words, Give it to Claude Code,
   Answer bob, Not now, and "Claude Code gets it only if you give it." The first Give from a page opens Huddle's window,

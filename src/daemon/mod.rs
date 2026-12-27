@@ -972,7 +972,17 @@ impl Daemon {
                 self.together_shown(&together::waits_in(&s));
                 s
             }
-            Request::AnswerWaiting { words } => json!(self.answer_waiting(words).await?),
+            Request::AnswerWaiting { words } => {
+                // An answer goes out in the person's own name: never from a program an agent started.
+                let pid = self.together.lock().unwrap().peers.get(&conn).copied().flatten();
+                if let Some(why) = together::agent_ancestor(pid) {
+                    log(&format!("refused `huddle answer` from a program an agent started: {why}"));
+                    anyhow::bail!(
+                        "Huddle takes an answer in your name only from your own keys, not from a program an agent started."
+                    );
+                }
+                json!(self.answer_waiting(words).await?)
+            }
             Request::GateShow => {
                 // `gate set`, `on`, `off` and `clear` ask for this once they have written the settings files.
                 let this = self.clone();
