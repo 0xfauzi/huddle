@@ -582,7 +582,7 @@ function send(){const ta=$('#msg');if(!ta)return;const v=ta.value.trim();$('#no-
  if(no){ta.after(h('p',{id:'no-send',role:'alert','data-v':v},no));rows=null;return}
  const pk=U.pick?.split(':'),text=pk?`About line ${pk[1]} of ${S.files[pk[0]]}: ${v}`:v;
  const a=me()?{act:'prompt',text,seen:S.info?.version||0,take:S.driver!==ME}:{act:'input',text};
- act(a,()=>{ta.value='';DRAFT.set(S.sid,'');BACK9.delete(S.sid);keep9(S.sid,'',1);U.pick=null;if(!me()&&!drive){const l=MINE.get(S.sid)||[];l.push({id:'m'+Date.now(),at:Date.now(),by:ME,text:v,st:'open'});MINE.set(S.sid,l)}else fly='msg';redraw()})}
+ act(a,()=>{ta.value='';HUD.writing?.sent?.(ta);DRAFT.set(S.sid,'');BACK9.delete(S.sid);keep9(S.sid,'',1);U.pick=null;if(!me()&&!drive){const l=MINE.get(S.sid)||[];l.push({id:'m'+Date.now(),at:Date.now(),by:ME,text:v,st:'open'});MINE.set(S.sid,l)}else fly='msg';redraw()})}
 /* ending asks on the page, beside what it ends, not in a browser dialog */
 let ENDING=null;
 function endIt(){if(S.isHost){ENDING=S.sid;draw();requestAnimationFrame(()=>$('#endno')?.focus());return}else act({act:'leave'},()=>{LIVE.delete(S.sid);refetch(200)})}

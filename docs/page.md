@@ -506,7 +506,7 @@ people in the session now; in memory only on each computer, never kept, never lo
 frame's size only), and nothing reaches an agent until the driver sends it (`src/daemon/writing.rs`,
 `src/together_text.rs`; `GET`/`POST /api/writing`, `{k:'writing'}` on the stream).
 
-- **The mark.** "bob sees that you are writing, not the words." While someone types, the others read "is writing" at
+- **The mark.** "When you write, bob sees that you are writing, not the words." While someone types, the others read "is writing" at
   their name in the people list, never the words. **Write unseen** stops the mark ("Nobody sees that you are writing.").
 - **Show the words.** The others see the box as it is typed, in the writer's colour, under the people ("bob writes for
   this session; you see the words"); the driver has **Take in**, which adds them to their own box. A guest still offers
