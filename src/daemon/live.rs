@@ -1643,7 +1643,10 @@ impl Daemon {
                     }
                 }
                 Out::Answered { request } => {
-                    self.handed_stop(&request);
+                    if self.handed_stop(&request) {
+                        let ev = Event::GateSettled { request: request.clone(), outcome: "withdrawn".into(), by: None };
+                        self.live_emit(run, &mut st, ev);
+                    }
                     if st.pending.remove(&request).is_some() {
                         let ev = Event::Answered { request, outcome: "answered".into(), by: "terminal".into() };
                         self.live_emit(run, &mut st, ev);
@@ -2474,7 +2477,12 @@ impl Daemon {
         if st.ended.is_some() {
             return;
         }
-        let Some(a) = st.pending.get(request).cloned() else { return };
+        let Some(a) = st.pending.get(request).cloned() else {
+            // no longer waiting (the turn was stopped, or the host answered it): its gate is not left standing
+            let ev = Event::GateSettled { request: request.to_string(), outcome: "withdrawn".into(), by: None };
+            self.live_emit(&run, &mut st, ev);
+            return;
+        };
         let settled = |o: &str, by: Option<&str>| Event::GateSettled {
             request: request.to_string(),
             outcome: o.to_string(),
@@ -3394,7 +3402,12 @@ impl Daemon {
         run.engine.answer(&full, &a.input, &answer).map_err(|e| anyhow!(e))?;
         st.pending.remove(&full);
         // A teammate the host let answer it is no longer asked (`approve`).
-        self.handed_stop(&full);
+        if self.handed_stop(&full) {
+            let outcome = if matches!(answer, Answer::Allow { .. }) { "approved" } else { "not approved" };
+            let ev =
+                Event::GateSettled { request: full.clone(), outcome: outcome.into(), by: Some(self.person.clone()) };
+            self.live_emit(run, &mut st, ev);
+        }
         if matches!(answer, Answer::Allow { .. }) && live::in_background(&a.tool, &a.input) {
             let c = a.input.get("command").and_then(Value::as_str).unwrap_or_default();
             st.background.push(util::one_line(c, 300));
