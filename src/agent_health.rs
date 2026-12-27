@@ -119,9 +119,14 @@ fn one_named(
     seen: Option<&Seen>,
     now: i64,
 ) -> Health {
-    let last = seen.and_then(|s| s.hooks.iter().find(|h| h.agent == agent)).cloned();
-    let reach = seen.and_then(|s| s.reach.iter().find(|r| r.agent == agent)).cloned().unwrap_or_default();
     let started_at = seen.and_then(|s| s.started_at);
+    // Since Huddle last started is when it came, not whether the daemon kept its host: a shell session's `huddle
+    // status` keeps none.
+    let last = seen.and_then(|s| s.hooks.iter().find(|h| h.agent == agent)).cloned().map(|mut h| {
+        h.live = h.live || started_at.is_some_and(|t| h.at >= t);
+        h
+    });
+    let reach = seen.and_then(|s| s.reach.iter().find(|r| r.agent == agent)).cloned().unwrap_or_default();
     let program = checks.iter().any(|c| c.what == "program" && c.state != State::Info);
     let at = |ms: i64| format!("{} ({} ago)", clock(ms, now), crate::util::ago(ms, now));
     let start = started_at.map(|s| clock(s, now));

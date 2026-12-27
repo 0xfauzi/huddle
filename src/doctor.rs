@@ -632,7 +632,17 @@ async fn agents_section(info: Option<&DoctorInfo>, tell: Tell<'_>) -> Vec<Sectio
     tell(None);
     if let Some((fine, line)) = addon {
         let what = "Claude Code: add-on";
-        c.push(if fine { Check::ok(what, &line) } else { Check::problem(what, &line, &format!("run `{CLI} setup`")) });
+        let check =
+            if fine { Check::ok(what, &line) } else { Check::problem(what, &line, &format!("run `{CLI} setup`")) };
+        // Told with the rest of Claude Code's set-up, in its own section.
+        match out.iter_mut().find(|s| s.title == "Claude Code") {
+            Some(sec) => {
+                let at =
+                    sec.checks.iter().position(|k| k.what.ends_with("status line")).map_or(sec.checks.len(), |i| i + 1);
+                sec.checks.insert(at, check);
+            }
+            None => c.push(check),
+        }
     }
     if info.is_some_and(|i| i.hooks.is_empty()) {
         let shell = "For a shell without hooks, use `huddle status --session cloud --state idle`";
