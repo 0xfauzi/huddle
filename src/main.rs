@@ -2933,7 +2933,7 @@ async fn live_view(link: &std::sync::Arc<Link>, session: Option<String>, json: b
                     [":end"] => live::Action::End,
                     [":take"] => live::Action::Take,
                     [":take", rest @ ..] => live::Action::Prompt { text: rest.join(" "), seen, take: true },
-                    [":pass", name] => live::Action::Pass { person: name.to_string() },
+                    [":pass", name] => live::Action::Pass { person: name.to_string(), turns: None },
                     [":send", code] => live::Action::Send { code: code.to_string(), seen },
                     [":dismiss", code] => live::Action::Dismiss { code: code.to_string() },
                     [":allow", id] => live::Action::Answer {

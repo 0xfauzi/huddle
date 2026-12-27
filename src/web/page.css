@@ -1424,3 +1424,15 @@ textarea.f9{resize:none;overflow:hidden;min-height:0;display:block;white-space:p
    below it; a receipt's first words stand clear of the line that comes in over them */
 :is(p,small,span,q,li)>.lnk:focus-visible{outline:none;color:var(--ink);text-decoration-line:underline;text-decoration-color:var(--ink);text-decoration-thickness:3px;text-underline-offset:4px}
 :is(#side,#side9,#p9) .mw9k>.mw9sum:first-child{padding-top:12px}
+
+/* ---- the wheel (wheel.js): asked, offered, when this turn ends, why ---- */
+#todo>.wh9,#todo>.wh9u,#todo>.wh9w{margin-left:22px}
+.wh9{margin:0;font-size:14px;line-height:19px;color:var(--ink);text-wrap:pretty}
+.wh9u{margin:-12px 0 0;font-size:14px;line-height:19px}.wh9u .lnk{font-size:14px}
+#todo>.wh9+.wh9{margin-top:-10px}
+.wh9w .wh9l{display:block;font-size:13px;color:var(--mid);margin-bottom:2px}
+.wh9w .why9{display:block;width:100%;font:500 16px/22px Host,ui-sans-serif,sans-serif;color:var(--ink);background:none;border:0;border-radius:0;box-shadow:inset 0 -2px var(--ink);padding:6px 0 7px;margin-bottom:12px;outline:none;caret-color:var(--ink)}
+.wh9w .why9:focus{box-shadow:inset 0 -3px var(--ink)}.wh9w .why9::placeholder{color:var(--off);opacity:1}
+.wh9b{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+#todo .wh9q p{margin:2px 0 0;color:var(--ink)}
+.wh9s h3{margin-top:0}
