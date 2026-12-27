@@ -88,6 +88,10 @@ impl Daemon {
     async fn together_request(self: &Arc<Self>, req: hyper::Request<Incoming>, pid: Option<i32>) -> Response {
         let path = req.uri().path().to_string();
         let follow = req.uri().query().is_some_and(|q| q.split('&').any(|p| p == "follow=1"));
+        // The Claude Code add-on's band (`band`), on the same socket and the same check of who calls.
+        if path == "/band" || path.starts_with("/band/") {
+            return self.band_request(req, pid).await;
+        }
         match (req.method().clone(), path.as_str()) {
             (Method::GET, "/strip") if follow => self.together_stream(),
             (Method::GET, "/strip") => {

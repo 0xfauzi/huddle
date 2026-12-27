@@ -1531,6 +1531,8 @@ textarea.wtx9::selection{color:transparent;background:color-mix(in srgb,var(--mi
 .wop9 textarea:focus{box-shadow:inset 0 -4px var(--mine)}
 .wop9 .wtk9:empty{display:none}
 .wmk9{color:var(--mid)}
+.wbk9>span{display:inline!important;margin:0!important;padding:0!important}.wbk9>i.wcur9{display:inline-block!important}
+.wbk9{display:block!important}.wbk9[hidden]{display:none!important}
 /* what a session does, cut to two lines on the drawing, is read whole where the keyboard or the pointer is on its name */
 #cv .lb:focus-within,#cv .lb:hover{z-index:3}
 #cv .lb:focus-within p,#cv .lb:hover p{-webkit-line-clamp:none;display:block;overflow:visible;background:var(--bg);box-shadow:0 0 0 6px var(--bg)}

@@ -60,7 +60,7 @@ function askForm(S){const f=R.form,lab=S.s?.label||S.label||'this session',ps=as
   R.err&&R.err.sid===S.sid?h('p',{cls:'say9 bad',role:'alert'},R.err.t):null,
   h('div',{cls:'btns9'},btn(to?`Ask ${to}`:'Ask\u2026',()=>to&&send(),'k s'+(to?'':' idle'),{disabled:to?null:'disabled'}),lnk('Not now',()=>{R.form=null;R.err=null;C.redraw()})))}
 /* who could be asked in: not who was asked and waits, nor who follows now */
-const askable=S=>{const x=R.expected(S),f=R.sess(S.sid)?.follows||[];return teammates().filter(p=>!x.includes(p.name)&&!f.includes(p.name))};
+const askable=S=>{const s=R.sess(S.sid),x=[...R.expected(S),...(S0().asked||[]).filter(o=>o.session===S.sid&&(o.can||[]).length&&!/^(looking|shared)$/.test(o.stage)).map(o=>o.to)],f=s?.follows||[];return teammates().filter(p=>!x.includes(p.name)&&!f.includes(p.name))};
 /* the knock as it stands, for its asker: who, where it is, and what can still be done */
 function askedLines(S){const out=[],now=Date.now();
  /* the newest knock to each person only (the strip lists the newest first): an older one that settled says nothing more */

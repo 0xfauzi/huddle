@@ -207,7 +207,7 @@ const OPEN=new Map();
 function openBox(S,b,drives){let e=OPEN.get(K(b.s,b.o));
  if(!e){const ta=h('textarea',{rows:1,maxlength:16000,'data-k':'wbox:'+b.o,'aria-label':`${b.o}\u2019s box, written together`,placeholder:`Write with ${b.o}`});
   const wrap=h('div',{cls:'wrel9'},h('div',{cls:'wbk9','aria-hidden':'true'}),ta);
-  e=h('div',{cls:'q wop9'},h('small',{},`${b.o}\u2019s box, open to you. Your words show in your colour; ${b.o} sends it.`),wrap,h('div',{cls:'wtk9'}));
+  e=h('div',{cls:'q wop9'},h('small',{},`${b.o}\u2019s box, open to you. ${b.o} sees your words in your colour; ${b.o} sends it.`),wrap,h('div',{cls:'wtk9'}));
   ta.onkeydown=ev=>ev.stopPropagation();const fit=()=>{ta.style.height='0';ta.style.height=ta.scrollHeight+'px'};ta.oninput=fit;
   bind(b,ta);b.els.add(wrap);OPEN.set(K(b.s,b.o),e)}
  e.style.setProperty('--who',C.col(b.o));e.style.setProperty('--mine',C.col(ME()));
