@@ -284,6 +284,13 @@ impl Frame {
                 }
                 Frame::Mark { session, who, on }
             }
+            // Seeing each other type: its own lane holds it (src/daemon/writing.rs, `take_text`).
+            Frame::Text(t) => {
+                if !short_id(&t.session) {
+                    return None;
+                }
+                Frame::Text(t)
+            }
             Frame::Unknown => Frame::Unknown,
         })
     }
