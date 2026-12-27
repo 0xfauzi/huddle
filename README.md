@@ -607,6 +607,24 @@ send it.
 To see whether an app (Claude Code's desktop app, an editor extension) runs Huddle's hooks: send one prompt there, then
 run `huddle doctor` and look under "Sessions seen". More in [DESIGN.md](DESIGN.md#troubleshooting).
 
+### Trusted proxy certificates
+
+If a managed proxy re-signs HTTPS connections, set `HUDDLE_RELAY_CA_FILE` to the absolute path of a PEM file
+containing your administrator's trusted CA certificates. Set it alongside `HTTPS_PROXY` in the environment of
+both the command and the daemon. Restart the daemon after changing the file or its path. For example, in a
+shell that starts Huddle on demand, run
+
+```sh
+export HUDDLE_RELAY_CA_FILE=/path/to/organization-ca.pem
+huddle stop
+huddle who
+huddle doctor
+```
+
+This adds roots to the proxied iroh endpoint's TLS configuration, including the relay and any other HTTPS
+services that endpoint uses. Direct endpoints keep their normal trust settings. Certificate and hostname checks
+stay enabled. Use only a CA you trust and keep the file protected from changes by other users.
+
 ## Uninstall
 
 ```sh
