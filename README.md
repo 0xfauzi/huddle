@@ -79,20 +79,21 @@ their own Claude Code.
 (`owner/name`; a GitHub address works too). Press your friend's name under People and confirm in the window. Only
 sessions in that repository are shared, and only with the people in the project.
 
-**5. Compare words (both, by voice).** Each of you presses "Compare words with ..."; read the 12 words to each other.
-If they match, both press "They all match" and type the code into the window. Nobody gets a right over a session
-before this.
+**5. Compare words (both, by voice).** You: "Team", press your friend's name, "Compare words". Your friend: "Compare
+words with <you>" on their page. Read the 12 words to each other; if they match, both press "They all match" and type
+the code into the window. Nobody can be given a right over a session before this.
 
-**6. Work in one session.** On your page, in the project, press "Start it" under "New session": Huddle starts Claude
-Code in that folder, live from the start (a window first). To share a Claude Code session you already have open,
-type `/exit` in it, open `huddle page` again, and press "Go live" on it. On the session, "Let them" lets your friend
-watch your sessions in that project in full (a window).
+**6. Work in one session (you, then your friend).** In the project, press your friend's name at the top and, beside
+"Watch your sessions in full", "Allow for 1 hour" (a window). Then "Start a session" (or "Start it" under "New
+session"), type the folder of your clone the first time, and press "Start in <folder>" (a window): Huddle starts Claude
+Code there, live from the start. To share a Claude Code session you already have open instead, type `/exit` in it,
+run `huddle page` again, and press "Go live" on it.
 
 Your friend presses "Join" on the session, then "Open". What they type is a suggestion: it waits on your page with
 "Send to Claude" and "Not now". "Let drive" (a window) makes them the driver: their prompts then go in by themselves,
 and Claude Code's permission requests still come only to you ("Allow once"). "Take back" makes you the driver again
 at once and stops their running turn. "Leave" takes them out; "End session" stops Claude Code. To go on alone in a
-terminal afterwards, run `claude --resume` in that folder and choose the session.
+terminal afterwards, run `claude --continue` in that folder: every turn is there.
 
 "Write to ..." beside a person sends them a message that shows on their page.
 
