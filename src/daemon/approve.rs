@@ -174,9 +174,14 @@ impl Daemon {
 
     /// The request `request` no longer waits (the host answered it, the agent withdrew it, the session ended): its
     /// teammate is no longer asked. Dropping the wait records it as withdrawn and tells their computer.
-    pub(super) fn handed_stop(&self, request: &str) {
-        if let Some((_, t)) = self.approve.lock().unwrap().tasks.remove(request) {
-            t.abort();
+    /// Whether it was asked of a teammate (its gate is then settled by the caller).
+    pub(super) fn handed_stop(&self, request: &str) -> bool {
+        match self.approve.lock().unwrap().tasks.remove(request) {
+            Some((_, t)) => {
+                t.abort();
+                true
+            }
+            None => false,
         }
     }
 
