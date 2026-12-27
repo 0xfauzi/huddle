@@ -44,7 +44,7 @@ function knockBox(w,col){if(HUD.askp?.is(w))return HUD.askp.box(w,col);const key
   :[btn('Look',keys.look,'k s'),btn('In 10 minutes',keys.later),w.said?null:lnk('On my way',keys.on_my_way),lnk('Not now',keys.not_now)];
  const e=h('section',{cls:'stop room9k','aria-label':title,'data-fy':'knock:'+w.id},h('h3',{},title),w.words?h('p',{cls:'morex'},w.words):null,h('div',{cls:'btns'},b),w.said?h('p',{cls:'room9s'},`You said: ${w.said}. ${w.from} sees it.`):null);
  if(!col)e.classList.add('room9top');return e}
-R.waits=()=>S0().waits||[];
+R.waits=()=>(S0().waits||[]).filter(w=>!HUD.fine?.is(w));
 
 /* ---- one's own session: asking someone in ---- */
 const teammates=()=>team().slice().sort((a,b)=>(b.online-a.online)||a.name.localeCompare(b.name));

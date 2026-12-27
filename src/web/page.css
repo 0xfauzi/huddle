@@ -1883,3 +1883,10 @@ section.fold9 svg path.tm-hair{stroke-linecap:round}
 .q .sg9l{gap:12px;margin-top:9px}.q .sg9l .lnk{font-size:14px}
 .sg9i{display:block;width:100%;border:0;border-bottom:1.5px solid var(--ink);background:none;color:var(--ink);font:400 15px/22px Host,system-ui,sans-serif;padding:4px 0 6px;margin:6px 0 11px;border-radius:0;outline:0}
 .sg9i::placeholder{color:var(--mid)}.sg9i:focus-visible{box-shadow:0 1px 0 var(--ink)}
+/* ---- fine: a guest tells the host it is fine, or to deny it (fine.js; moment 8) ---- */
+.stop .fine9 input.fl9.inv9{display:block;width:100%;border:0;border-radius:0;background:none;outline:none;font:500 16px/22px Host,ui-sans-serif,sans-serif;padding:6px 0 7px;min-height:36px;box-sizing:border-box;margin:2px 0 16px;color:var(--inv);box-shadow:inset 0 -2px var(--invmid);-webkit-appearance:none;appearance:none}
+.stop .fine9 input.fl9.inv9.on9,.stop .fine9 input.fl9.inv9:focus-visible{box-shadow:inset 0 -2px var(--inv)}
+.stop .fine9 input.fl9.inv9::placeholder{color:var(--invmid);opacity:1}
+.stop .fine9s{color:var(--ink)}
+.stop p.fine9h{font-weight:500;font-size:15px;line-height:21px;color:var(--inv);margin:0 0 18px}
+.stop .fine9 .btns+.inherit{margin-top:14px}

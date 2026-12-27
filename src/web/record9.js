@@ -82,7 +82,7 @@ R.todo=(S,todo,x)=>{if(!S?.sid||S.box)return;const me=x.me,L=x.live,redraw=x.red
  const ds=decisions(r,items);
  if(ds.length&&!(cb&&!R.gone.has(sid+':'+cb.back)))todo.append(h('div',{cls:'dec9'},...ds.slice(-3).map(d=>h('p',{},h('b',{},d.by===me?'You':d.by),` decided: ${d.text} `,h('span',{cls:'t'},hm(d.at))))));
  if(R.form===sid)todo.append(form(S,redraw));
- else if(live&&host)todo.append(h('div',{cls:'un9'},h('button',{cls:'lnk',on:()=>{R.form=sid;R.focused=0;redraw()}},'Write down a decision')));
+ else if(live&&(host||S.role==='guest'))todo.append(h('div',{cls:'un9'},h('button',{cls:'lnk',on:()=>{R.form=sid;R.focused=0;redraw()}},'Write down a decision')));
  if(!live&&r&&(r.turns||[]).length)todo.append(h('div',{cls:'un9'},h('button',{cls:'k o s',on:()=>{R.open=sid;redraw()}},'Read the record')))};
 
 /* as the page goes (not when the browser only keeps it aside): goodbye, so its sessions hear "left" at once */

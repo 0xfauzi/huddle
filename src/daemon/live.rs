@@ -640,13 +640,81 @@ impl Daemon {
 
     /// A decision written down in the live session `session` hosted here (`decide.rs`), on everyone's stream.
     pub(super) fn live_decided(&self, session: &str, line: String) -> Result<()> {
-        let run = self.live_host_run(Some(session))?;
+        let run = self.live_host_run((!session.is_empty()).then_some(session))?;
         let mut st = run.st.lock().unwrap();
         if st.ended.is_some() {
             bail!("The live session of {} ended.", run.label);
         }
         self.live_notice(&run, &mut st, "decided", line);
         Ok(())
+    }
+
+    /// The first permission request that waits for the host in the live session joined from here, as its stream
+    /// said it (`fine.rs`): the host's machine, the session, the host, the agent, the label, the request, what it asks.
+    pub(super) fn live_guest_request(&self) -> Option<super::fine::Waiting> {
+        let l = self.live.lock().unwrap();
+        let g = &l.guest;
+        let (origin, info) = (g.origin?, g.info.as_ref()?);
+        if g.over() || g.left.is_some() || g.session.is_empty() {
+            return None;
+        }
+        let mut open: Vec<(String, String, i64)> = Vec::new();
+        for it in &g.items {
+            match &it.event {
+                Event::Ask { request, shown, kind, .. } if kind != "question" && kind != "plan" => {
+                    open.retain(|(r, _, _)| r != request);
+                    open.push((request.clone(), shown.clone(), it.at));
+                }
+                Event::Answered { request, .. } => open.retain(|(r, _, _)| r != request),
+                Event::Ended { .. } => open.clear(),
+                _ => {}
+            }
+        }
+        let (request, shown, at) = open.into_iter().next()?;
+        Some(super::fine::Waiting {
+            origin,
+            session: g.session.clone(),
+            host: info.host.clone(),
+            agent: info.agent.clone(),
+            label: info.label.clone(),
+            request,
+            shown,
+            at,
+        })
+    }
+
+    /// Words from a guest's computer `peer` for everyone's stream of the live session `session` hosted here, as a quiet
+    /// line of `kind` (`fine.rs`, `guestdecide.rs`): only from a computer that is in the session now, and for `fine`
+    /// only while the request `request` waits for the host. False when it was not taken.
+    pub(super) fn live_from_guest(
+        &self,
+        peer: &EndpointId,
+        session: &str,
+        request: Option<&str>,
+        kind: &str,
+        line: String,
+    ) -> bool {
+        let Some(run) = self.live_run(session) else { return false };
+        let mut st = run.st.lock().unwrap();
+        if st.ended.is_some()
+            || !st.peers.iter().any(|(p, _)| p == peer)
+            || request.is_some_and(|r| !st.pending.contains_key(r))
+        {
+            return false;
+        }
+        self.live_notice(&run, &mut st, kind, line);
+        true
+    }
+
+    /// The live session joined from here, if it is `session` and has not ended: the host's machine and the host.
+    /// `session` empty: whichever it is. Also the session's id.
+    pub(super) fn live_guest_host(&self, session: &str) -> Option<(EndpointId, String, String)> {
+        let l = self.live.lock().unwrap();
+        let g = &l.guest;
+        if g.session.is_empty() || (!session.is_empty() && g.session != session) || g.over() || g.left.is_some() {
+            return None;
+        }
+        Some((g.origin?, g.info.as_ref()?.host.clone(), g.session.clone()))
     }
 
     // Starting.
@@ -3692,6 +3760,8 @@ impl Daemon {
             return;
         }
         pieces::on_event(&mut g.writing, &event);
+        // A request that begins or stops waiting for the host changes what the strip asks of this guest (`fine`).
+        let asks = matches!(event, Event::Ask { .. } | Event::Answered { .. } | Event::Ended { .. });
         let it = Item { seq: item.seq, at: item.at, event };
         g.bytes += live::item_bytes(&it);
         g.items.push_back(it);
@@ -3701,6 +3771,9 @@ impl Daemon {
         }
         drop(l);
         self.live_changed.notify_waiters();
+        if asks {
+            self.together_poke();
+        }
     }
 
     // Earlier turns (DESIGN.md, "Earlier turns for a guest").

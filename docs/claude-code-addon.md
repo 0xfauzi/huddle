@@ -19,6 +19,10 @@ looks at. It is carried inside the program; `huddle setup` writes it to disk and
   send]`), and what a teammate's Claude asks you (`bob's Claude asks you, for bob: ... [1 answer] [3 not now]`; 1 puts
   `/answer ` in the box, the words after it are the answer). Where it stands shows on line 3 ("alice answered your
   Claude: ..."). `/answer send` and `/answer do not send` work too.
+- Also on line 2, for a guest of a live session: the request that waits for the host (`Claude waits for bob to allow:
+  git commit ... [1 tell bob it is fine] [2 tell bob to deny]`). It gives no right: bob still answers. Once said, line 2
+  says what you told bob. `/answer fine WORDS` and `/answer deny WORDS` carry a word. With an older Huddle on bob's
+  computer there are no keys, and the page says why.
 - Line 3: what is under way (one's own point, the knock one sent and where it is, the end of one's own suggestion, the mark one shows),
   "N more wait for you", or "Huddle was updated: type /reload-plugins".
 - The pane (`/look`, or answering a knock with look): the session's name, its host and who drives, and one's own

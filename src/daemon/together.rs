@@ -402,6 +402,7 @@ impl Daemon {
         }
         let r = match act {
             Act::Knock { to, session, words } => self.act_knock(&to, session.as_deref(), &words).await,
+            Act::Answer { id, answer } if self.fine_has(&id) => self.fine_act(&id, answer == "fine", ""),
             Act::Answer { id, answer } if !self.ask_has(&id) => self.act_answer(&id, &answer).await,
             Act::Withdraw { id } => self.act_withdraw(&id, "withdrawn", None),
             Act::Instead { id, to } => self.act_instead(&id, &to).await,
@@ -422,6 +423,8 @@ impl Daemon {
             // An agent's question to a person (askperson.rs).
             Act::Answer { id, answer } if self.ask_has(&id) => self.ask_act(&id, &answer, ""),
             Act::AskAnswer { id, words } => self.ask_act(&id, "words", &words),
+            Act::TellFine { request, fine, words } => self.fine_act(&request, fine, &words),
+            Act::Decide { session, words } => self.decide(&session, &words).map(|w| json!({ "ok": true, "words": w })),
             a @ (Act::Point { .. } | Act::Unpoint { .. } | Act::Follow { .. }) => Ok(self.point_act(a)),
             _ => Ok(refused("not_yet", "Huddle cannot do this yet.")),
         };
@@ -1065,6 +1068,10 @@ impl Daemon {
             Frame::Mark { session, who: writer, on } => self.take_mark(peer, &who, &session, &writer, on),
             Frame::Ask(a) => self.take_ask(peer, &who, a),
             Frame::AskBack { id, stage, words } => self.take_ask_back(&who, &id, &stage, &words),
+            Frame::Fine { session, request, fine, words } => {
+                self.take_fine(peer, &who, &session, &request, fine, &words)
+            }
+            Frame::Decided { session, words } => self.take_decided(peer, &who, &session, &words),
             f @ (Frame::Point(_)
             | Frame::Unpoint { .. }
             | Frame::PointsWant { .. }
@@ -1697,6 +1704,7 @@ impl Daemon {
             json!({ "session": s, "seen_by": seen, "line": line })
         });
         self.ask_strip(&mut waits, &mut asked, now);
+        self.fine_strip(&mut waits);
         let old: Vec<String> = people
             .iter()
             .filter(|p| p["huddle"] == "old")

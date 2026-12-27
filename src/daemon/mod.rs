@@ -13,6 +13,8 @@ mod band;
 mod boxes;
 mod confirm;
 mod decide;
+mod fine;
+mod guestdecide;
 pub(crate) use confirm::window_check;
 mod diagnostics;
 mod directory;
@@ -334,6 +336,10 @@ pub struct Daemon {
     together: Mutex<together::State>,
     /// Agents' questions to people, both ways, in memory only (see `askperson`). A leaf lock.
     askp: Mutex<askperson::State>,
+    /// A guest's word about a request that waits for the host, both ways, in memory only (see `fine`). A leaf lock.
+    fine: Mutex<fine::State>,
+    /// Decisions guests sent to live sessions hosted here, by computer, for a bound (see `guestdecide`). A leaf lock.
+    gdecide: Mutex<guestdecide::State>,
     /// Woken when the strip may have changed, for the streams that carry it.
     together_changed: Notify,
     /// Counts rights given, taken back or dropped here, so that an open page reads them at once (`web_stream`).
@@ -631,6 +637,8 @@ impl Daemon {
             live_changed: Notify::new(),
             together: Default::default(),
             askp: Default::default(),
+            fine: Default::default(),
+            gdecide: Default::default(),
             together_changed: Notify::new(),
             rights_moved: Default::default(),
             web: Mutex::new(web::Web::at(paths::home().join("live"))),

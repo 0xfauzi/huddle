@@ -136,6 +136,10 @@ impl Daemon {
         if words.is_empty() {
             bail!("Write what you decided first.");
         }
+        // A guest's decision goes to the host's computer, which writes it down with the guest's name (`guestdecide`).
+        if let Some(r) = self.guest_decide(session, &words) {
+            return r;
+        }
         self.live_decided(session, decided_line(&self.person, &words))?;
         Ok("Written down. Everyone in the session sees it, and it stays in the record on each computer.".into())
     }

@@ -670,7 +670,9 @@ impl Daemon {
         let s = self.together_strip();
         let waits = s["waits"].as_array().cloned().unwrap_or_default();
         // An agent's question to a person (askperson.rs): answered in words, or let go.
-        if let Some(v) = waits.first().and_then(|w| self.ask_band_answer(w, args)) {
+        if let Some(v) =
+            waits.first().and_then(|w| self.ask_band_answer(w, args).or_else(|| self.fine_band_answer(w, args)))
+        {
             return v;
         }
         let Some(w) = waits.first() else {
