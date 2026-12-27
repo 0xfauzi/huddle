@@ -11,7 +11,7 @@ const VER=()=>document.documentElement.dataset.v||'a';
 /* reduced motion: the page's C had no still, so every reveal moved; one media query for page, parts and draw.js */
 if(!C.still)C.still=matchMedia('(prefers-reduced-motion: reduce)');
 const still=()=>C.still.matches;
-const kv=(k,v)=>{try{if(v===undefined)return JSON.parse(localStorage.getItem('parts9.'+k)||'null');localStorage.setItem('parts9.'+k,JSON.stringify(v))}catch(e){return null}};
+const kv=(k,v)=>{try{if(v===undefined)return JSON.parse(sessionStorage.getItem('huddle.parts.'+k)||'null');sessionStorage.setItem('huddle.parts.'+k,JSON.stringify(v))}catch(e){return null}};
 const dayKey=()=>new Date().toDateString();
 const base=p=>p.slice(p.lastIndexOf('/')+1);
 const plural=(n,a,b)=>`${n} ${n===1?a:b||a+'s'}`;
@@ -163,7 +163,7 @@ P9.after=(P,Vw,g)=>{const r9=FIND.r,q=findQ()&&r9&&(r9.folders.length||r9.files.
  const v=V();Vw.querySelector('.first9')?.remove();Vw.querySelector('.away9')?.remove();Vw.querySelector('.lead9')?.remove();
  const cv=Vw.querySelector('#cv');if(!cv)return;
  if(v.busy?.first&&!kv('firstSaid.'+P.name+'|'+dayKey()+'|shown')){{/* said where the folding is, in the fold row, not above the axis: the reader meets the rule at the thing it made */const lb=Vw.querySelector('section.fold9 .lb'),f9=h('p',{cls:'first9 in9'},'New today: from this day on, sessions near none of your work fold here.');if(lb)lb.children[0]?.after(f9);else cv.before(f9)}}
- if(AWAY.data?.away)cv.before(awayEl(AWAY.data.away));
+ if(AWAY.got?.away)cv.before(awayEl(AWAY.got.away));
  /* round 5: the lead's day says first what needs them and whether two people met in a file (LEAD3 3) */
  if(isLead()&&v.sessions.length){const e9=Vw.querySelector('.early9');(e9||cv).before(leadEl(v))}};
 function leadEl(v){const me=ME(),ap=(v.waiting||[]).filter(w=>w.kind==='approval'),day=v.sessions.filter(s=>s.person!==me),out=[];
@@ -176,8 +176,8 @@ function leadEl(v){const me=ME(),ap=(v.waiting||[]).filter(w=>w.kind==='approval
 P9.isFoldShown=P=>isShown(P);
 
 /* ---------- while you were away ---------- */
-const AWAY={data:null,asked:false,open:false};
-async function askAway(){if(AWAY.asked)return;AWAY.asked=true;try{AWAY.data=await get('/api/away');if(AWAY.data)C.redraw()}catch(e){}}
+const AWAY={got:null,asked:false,open:false};
+async function askAway(){if(AWAY.asked)return;AWAY.asked=true;try{AWAY.got=await get('/api/away');if(AWAY.got)C.redraw()}catch(e){}}
 /* at 400 the sentence names one file, so that it ends, Show them and all, in five lines; it is never cut */
 const NAMED=()=>innerWidth<900?1:2;
 const dshort=ms=>{const x=date(ms).split(' ');return x[0]+' '+x[1]};

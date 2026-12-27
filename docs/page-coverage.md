@@ -178,6 +178,7 @@ A row whose check fails in the tour fails the part.
 
 | Key | Where on the page, or why no screen | Checked |
 |---|---|---|
+| `huddle answer` | What waits for you: a teammate's message and its answers | story:p2p |
 | `huddle send` | A session: write to its agent | story:live |
 | `huddle send --purpose` | No screen: agents and scripts (an agent's own category) | - |
 | `huddle send --reply-to` | A message: reply | story:live |
@@ -273,6 +274,7 @@ A row whose check fails in the tour fails the part.
 | `huddle setup --dry-run` | Connect: Huddle's window lists each file it changes before anything changes | story:team |
 | `huddle setup --remove` | This computer: Take Huddle off this computer | `computer = Take Huddle off this computer` |
 | `huddle setup --no-service` | This computer: whether Huddle starts by itself when you log in | `computer = Huddle does not start by itself when you log in.` |
+| `huddle setup --without-claude-addon` | No screen: installing (setup's one question, answered no) | - |
 | `huddle setup --app` | No screen: installing (puts the app entry in place) | - |
 | `huddle folder` | This computer: Keep a folder off; a folder kept off: let it on again (through Huddle's window) | `computer = Keep a folder off` |
 | `huddle doctor` | This computer: each agent's row says what reaches Huddle from it and the one step left; Health; See every check | `health = Checked ` |

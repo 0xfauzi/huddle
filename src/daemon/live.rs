@@ -2624,6 +2624,13 @@ impl Daemon {
         }
     }
 
+    /// The guest's machine `peer` is out of the hosted session `id`: no event of it goes there from now on.
+    pub(super) fn live_peer_gone(&self, id: &str, peer: &EndpointId) {
+        if let Some(run) = self.live_run(id) {
+            run.st.lock().unwrap().peers.retain(|(p, _)| p != peer);
+        }
+    }
+
     fn live_sync(&self, run: &Run) {
         let (guests, waiting) = {
             let st = self.joined.lock().unwrap();
@@ -3591,7 +3598,7 @@ impl Daemon {
 
     /// From the host's machine: how the live session this machine joined stands (None: no longer live).
     pub fn take_live_state(&self, peer: EndpointId, session: String, info: Option<Box<Info>>) {
-        if !self.joined_with(&peer, &session) {
+        if !self.joined_in(&peer, &session) {
             return;
         }
         let mut l = self.live.lock().unwrap();
@@ -3637,7 +3644,7 @@ impl Daemon {
 
     /// From the host's machine: one event of the live session this machine joined.
     pub fn take_live_event(&self, peer: EndpointId, session: String, item: Item) {
-        if !self.joined_with(&peer, &session) {
+        if !self.joined_in(&peer, &session) {
             return;
         }
         // Words as they are written: put together for the pages, never kept.
