@@ -393,3 +393,4 @@ A row whose check fails in the tour fails the part.
 | Since you left: back in a session one left, what happened meanwhile (turns by whom, decisions, who came and went) | Session: the right column, Since you left (N minutes), Read the record | e2e:record |
 | A decision written down in a live session, seen by everyone in it | Session: Write down a decision (the host); each decision under what waits, who and when | e2e:record |
 | The record of a session together: who, when, turns by whom, suggestions, decisions, what was allowed for someone, files; copied or saved as text | Session (live or kept, from the project's day): Read the record, Copy, Save as text | e2e:record |
+| Writing together in a live session: the mark that someone writes, their words as they type, one box written by several | Session: the line under the box (Write unseen, Show the words, Write together, Write alone, Hide them); Take in for the driver | e2e:writing |
