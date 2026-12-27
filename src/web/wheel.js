@@ -12,6 +12,7 @@ const C=()=>HUD.core,X=()=>HUD.wheelCtx,act=(a,then)=>X().act(a,then);
 const h=(...a)=>C().h(...a);
 const btn=(t,on,cls='k s',o={})=>h('button',{cls,on,...o},t);
 const lnk=(t,on,o={})=>h('button',{cls:'lnk',on,...o},t);
+const soft=t=>h('p',{cls:'wh9 soft9'},t);
 const ink=t=>h('p',{cls:'wh9'},t);
 /* a quote in someone's colour: what they said, or asked (the theme's mark for a person's words) */
 const q=(who,small,p,...more)=>{const e=h('div',{cls:'q wh9q'},h('small',{},small),p&&h('p',{},p),...more);e.style.setProperty('--who',C().col(who));return e};
@@ -21,7 +22,7 @@ const label=S=>S.info?.label||S.s?.label||'this session';
 
 /* The person's own row (page.js): the guest who follows may ask for the wheel there, as the prototype has it. Returns
    undefined to leave the row's own button as it is. */
-W.row=(S,p,b,isHost)=>{const w=S.info?.wheel||{};/* the host: one the wheel goes to when this turn ends, or who was offered it, has no Let drive (the column says it) */if(isHost&&p!==S.host&&(w.next===p||w.offered===p))return null;if(isHost||p!==HUD.boot?.me||p===S.driver||p===S.host||!S.live)return undefined;
+W.row=(S,p,b,isHost)=>{const w=S.info?.wheel||{};/* the host: one the wheel goes to when this turn ends, or who was offered it, has no Let drive (the column says it) */if(isHost&&p!==S.host&&(w.next===p||w.offered===p||(w.asked||[]).includes(p)))return null;if(isHost||p!==HUD.boot?.me||p===S.driver||p===S.host||!S.live)return undefined;
  if(!S.info?.asks)return undefined;/* the host's Huddle does not take an ask (older): nothing offered that cannot work */
  if((w.asked||[]).includes(p)||w.offered===p||w.next===p)return null;
  return lnk('Ask to drive',()=>act({act:'wheel',what:'ask'}),{'aria-label':`Ask ${S.host} to let you drive`})};
@@ -31,17 +32,17 @@ W.lines=(S,isHost)=>{const out=[],w=S.info?.wheel||{},ME=HUD.boot?.me,ag=S.ag||'
  if(isHost){
   for(const p of w.asked||[])out.push(stop(`${p} asks to drive ${L}`,`${p}\u2019s prompts go into your ${ag==='Claude'?'Claude Code':ag} without you. ${ag}\u2019s requests still come to you. You can take the wheel back at once.`,
    [btn(`Let ${p} drive`,()=>act({act:'pass',person:p})),lnk('Not now',()=>act({act:'wheel',what:'not_now',person:p}))]));
-  if(w.offered)out.push(ink(`You offered ${w.offered} the wheel. It moves when ${w.offered} says yes.`),h('p',{cls:'wh9u'},lnk('Withdraw',()=>act({act:'wheel',what:'withdraw'}))));
+  if(w.offered)out.push(soft(`You offered ${w.offered} the wheel. It moves when ${w.offered} says yes.`),h('p',{cls:'wh9u'},lnk('Withdraw',()=>act({act:'wheel',what:'withdraw'}))));
   if(w.next)out.push(ink(`${w.next} drives when this turn ends.`),h('p',{cls:'wh9u'},lnk('Keep the wheel',()=>act({act:'wheel',what:'cancel'}))));
   if(S.driver&&S.driver!==hs&&w.turns)out.push(ink(`${S.driver} drives, turn ${Math.max(1,w.turns[0])} of ${w.turns[1]}. The wheel comes back to you after the last.`));
   /* just taken back: why, in one line, for the one who drove (optional) */
-  const to=W.why.get(S.sid);if(to&&(!S.driver||S.driver===hs)){const f=h('input',{cls:'why9',id:'why9','aria-label':`Why, for ${to} (optional)`,maxlength:300,placeholder:`${to} reads it`});
+  const to=W.why.get(S.sid);if(to&&(!S.driver||S.driver===hs)&&!w.offered&&!w.next&&!(w.asked||[]).length){const f=h('input',{cls:'why9',id:'why9','aria-label':`Why, for ${to} (optional)`,maxlength:300,placeholder:`${to} reads it`});
    const send=()=>{const t=f.value.trim();if(!t)return;W.why.delete(S.sid);act({act:'why',text:t})};f.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();send()}e.stopPropagation()};
-   out.push(h('div',{cls:'wh9w'},h('label',{cls:'wh9l',for:'why9'},`Why, for ${to} (optional)`),f,h('div',{cls:'wh9b'},btn(`Send to ${to}`,send,'k o s'),lnk('Not now',()=>{W.why.delete(S.sid);X().redraw()}))))}
+   out.push(h('div',{cls:'wh9w'},h('label',{cls:'wh9l',for:'why9'},`Why, for ${to} (optional)`),f,h('div',{cls:'wh9b'},btn(`Send to ${to}`,send,'k s'),lnk('Not now',()=>{W.why.delete(S.sid);X().redraw()}))))}
  }else{
   if(w.offered===ME)out.push(stop(`${hs} offers you the wheel of ${L}`,`Your prompts go into ${hs}\u2019s ${ag==='Claude'?'Claude Code':ag} without ${hs}. ${hs} can take it back at once.`,
    [btn('Take it',()=>act({act:'wheel',what:'take_it'})),lnk('Not now',()=>act({act:'wheel',what:'not_now'}))]));
-  if((w.asked||[]).includes(ME))out.push(ink(`You asked ${hs} for the wheel of ${L}.`),h('p',{cls:'wh9u'},lnk('Withdraw',()=>act({act:'wheel',what:'withdraw'}))));
+  if((w.asked||[]).includes(ME))out.push(soft(`You asked ${hs} for the wheel of ${L}.`),h('p',{cls:'wh9u'},lnk('Withdraw',()=>act({act:'wheel',what:'withdraw'}))));
   if(w.next===ME)out.push(ink(`${hs} lets you drive. You drive when this turn ends.`));
   else if(w.next)out.push(ink(`${w.next} drives when this turn ends.`));
   if(S.driver===ME){out.push(ink(`You drive ${L}${w.turns?`, turn ${Math.max(1,w.turns[0])} of ${w.turns[1]}`:''}. Prompts go into ${hs}\u2019s ${ag==='Claude'?'Claude Code':ag}. ${hs} can take the wheel back at any time.`));
@@ -50,8 +51,8 @@ W.lines=(S,isHost)=>{const out=[],w=S.info?.wheel||{},ME=HUD.boot?.me,ag=S.ag||'
  }
  /* the host's why, to the one who drove: the newest, while nothing newer about the wheel came (no new driver) */
  const it=X().items(S.sid).filter(i=>i.event.e==='notice'&&(i.event.kind==='why'||i.event.kind==='wheel'||i.event.kind==='driver')&&Date.now()-(i.at||0)<10*60e3).map(i=>i.event);const last=it.at(-1);
- if(last?.kind==='why'){const m=String(last.text).match(/^(\S+) says why: ([\s\S]*)$/);if(m)out.push(q(m[1],m[1]===ME?'You said why':`${m[1]} says why`,m[2]))}
- else if(last?.kind==='wheel'&&!isHost)out.push(ink(String(last.text)));
+ if(last?.kind==='why'){const m=String(last.text).match(/^(\S+) says why: ([\s\S]*)$/);if(m)out.push(m[1]===ME?ink(`Sent to ${S.people.filter(p=>p!==ME).join(' and ')}: ${m[2]}`):q(m[1],`${m[1]} says why`,m[2]))}
+ else if(last?.kind==='wheel'&&!isHost&&S.driver!==ME&&!w.offered&&!w.next&&!(w.asked||[]).includes(ME))out.push(ink(String(last.text).replace(` said not now to ${ME}.`,' said not now.')));
  return out};
 
 /* the host took the wheel back from `p`: the why line opens for them */

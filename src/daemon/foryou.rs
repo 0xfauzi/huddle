@@ -630,7 +630,7 @@ impl Daemon {
             out.push(
                 Thing::new(
                     format!("wheel-ask:{sid}:{who}:{at}"),
-                    "asks",
+                    "drive-ask",
                     &who,
                     format!("{who} asks to drive {name}"),
                     "Answer on Huddle's page. You keep the wheel until you do.".into(),

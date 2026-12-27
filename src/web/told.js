@@ -25,6 +25,8 @@ function place(){const p=HUD.nav.where();if(p==='team')return'team';if(p==='sess
 function drawn(own){const out=new Set,H=innerHeight;for(const e of document.querySelectorAll('[data-fy]')){if(own&&e.closest('#waits'))continue;const r=e.getBoundingClientRect();if(!r.width&&!r.height||r.bottom<=0||r.top>=H)continue;/* what is dimmed or faded out (an open panel steps the day back) is not shown: what waits there is in the line, or its count. An entrance (an animation running) counts as shown: the line is read again each second */{let o=1;for(let a=e;a&&a!==document.body;a=a.parentElement)if(!a.getAnimations?.().length)o*=+getComputedStyle(a).opacity;if(o<.5)continue}for(const k of e.dataset.fy.split(' '))if(k)out.add(k)}
  /* a session's own page draws what its agent asks of its host and what guests suggest there (follow.js) */
  const pl=place();if(pl.startsWith('session:'))for(const w of C.view()?.waiting||[])if(w.session===pl.slice(8)&&/^(permission|suggestion|hosted)$/.test(w.kind))out.add(`${w.kind==='hosted'?'suggestion':w.kind}:${w.id}`);
+ /* and who asks it for the wheel (wheel.js) */
+ if(pl.startsWith('session:'))for(const t of all())if(t.kind==='drive-ask'&&t.session===pl.slice(8))out.add(t.key);
  /* and, to one who may join it, its Join (the right column's first words) */
  if(pl.startsWith('session:')&&document.querySelector('#next,#todo'))out.add('join:'+pl.slice(8));
  return[...out].sort()}
@@ -96,7 +98,7 @@ function keyOn(key){let n=0;const put=()=>{const at=key&&[...document.querySelec
    header says it, in the words of the computer's own notification, with the day where it came on another, and goes
    where it is answered. Asked to approve with a deadline comes first and says until when; someone asking to join has
    Let them watch it beside it. Never more than one line: the rest are counted. It takes no room of the page's own. */
-const RANK=['approval','permission','asks','knock','join','suggestion','held','message'];
+const RANK=['approval','permission','asks','drive-ask','knock','join','suggestion','held','message'];
 const rank=t=>{const i=RANK.indexOf(t.kind);return i<0?9:i};
 const sidOf=t=>t.session||(t.places||[]).find(p=>p.startsWith('session:'))?.slice(8)||null;
 /* a time as a person says it: today the clock, else the day too ("yesterday at 18:48") */

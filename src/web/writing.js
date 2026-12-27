@@ -185,6 +185,8 @@ W.room=(S,todo,ta)=>{if(!S?.live||!S.sid)return;const sid=S.sid,me=ME();ask(sid)
  if(old.length)L.push(say(`${C.list?C.list(old):old.join(' and ')}\u2019s Huddle is too old to show words as they are written: ${old.length>1?'they see':'they see'} only what is sent.`));
  if(!sees.length&&old.length)L.splice(0,2);
  const un=h('div',{cls:'un9 unx9 wun9'},L);todo.append(un);
+ /* an empty box that nobody writes in with you says nothing about who sees it: the line comes with the first word */
+ if(!mine.open&&!mine.shown&&!QUIET.has(sid)){const f=()=>{un.hidden=!ta.value.trim()};f();ta.addEventListener('input',f)}
  /* your own box, when others type in it: their words in their colour behind your letters */
  const wrap=ta.parentElement;if(wrap&&(mine.open||mine.shown)){let bk=wrap.querySelector(':scope>.wbk9');if(!bk){bk=h('div',{cls:'wbk9','aria-hidden':'true'});wrap.insertBefore(bk,ta)}wrap.classList.add('wrel9');mine.els.add(wrap);requestAnimationFrame(()=>fill(mine,bk,ta))}};
 
