@@ -68,4 +68,7 @@ if __name__ == "__main__":
     P = run()
     bad = [n for n, ok, *_ in P.results if not ok]
     print(f"\n{len(P.results) - len(bad)}/{len(P.results)} checks passed" + (f"; failed: {bad}" if bad else ""))
+    if not bad and os.environ.get("HUDDLE_E2E_KEEP") != "1":
+        import shutil
+        shutil.rmtree(S.TOP, ignore_errors=True)
     sys.exit(1 if bad else 0)
