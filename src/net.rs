@@ -64,6 +64,9 @@ pub enum Wire {
         id: String,
         stage: String,
     },
+    /// Nothing but that this end is there, every `BEAT`. Only on a link whose other end announced `BEAT_FEATURE` on it:
+    /// an engine from before it would drop the link.
+    Beat,
     Ack {
         id: String,
         state: String,
@@ -270,6 +273,15 @@ pub const PRIVATE_FEATURE: &str = "private-v1";
 /// Announced by an engine that takes `Wire::Fate`: what became of a message after its machine took it.
 pub const FATE_FEATURE: &str = "mail-fate";
 
+/// Announced by an engine that takes `Wire::Beat`.
+pub const BEAT_FEATURE: &str = "beat-v1";
+
+/// How often a link carries a beat, and how long one that carried beats may bring nothing before it is taken for dead,
+/// closed and dialed again. QUIC's own limits are not enough: when the address a link uses goes away (a VPN switched
+/// off, a dock unplugged), it can stay stuck for a minute though other addresses work (`tests/e2e/linkmove.py`).
+const BEAT: Duration = Duration::from_secs(2);
+const SILENT: Duration = Duration::from_secs(8);
+
 impl Presence {
     pub fn has(&self, feature: &str) -> bool {
         self.features.iter().any(|f| f == feature)
@@ -336,6 +348,8 @@ struct Link {
     conn: Connection,
     dialer: EndpointId,
     since: Instant,
+    /// Whether beats go out on it (its other end takes them).
+    beats: bool,
 }
 
 pub struct Net {
@@ -1076,15 +1090,33 @@ async fn read_frame<T: DeserializeOwned>(recv: &mut RecvStream) -> Result<T> {
 }
 
 async fn read_bytes(recv: &mut RecvStream) -> Result<Vec<u8>> {
+    read_within(recv, None).await
+}
+
+/// A frame, given up on once nothing at all has come for `quiet`: a long frame on a slow link is not silence.
+async fn read_within(recv: &mut RecvStream, quiet: Option<Duration>) -> Result<Vec<u8>> {
     let mut len = [0u8; 4];
-    recv.read_exact(&mut len).await?;
+    fill(recv, &mut len, quiet).await?;
     let n = u32::from_be_bytes(len) as usize;
     if n > MAX_FRAME {
         bail!("frame of {n} bytes is too large");
     }
     let mut buf = vec![0; n];
-    recv.read_exact(&mut buf).await?;
+    fill(recv, &mut buf, quiet).await?;
     Ok(buf)
+}
+
+async fn fill(recv: &mut RecvStream, buf: &mut [u8], quiet: Option<Duration>) -> Result<()> {
+    let mut at = 0;
+    while at < buf.len() {
+        let read = recv.read(&mut buf[at..]);
+        let got = match quiet {
+            Some(q) => tokio::time::timeout(q, read).await.map_err(|_| anyhow!("silent for {} s", q.as_secs()))?,
+            None => read.await,
+        };
+        at += got?.ok_or_else(|| anyhow!("the stream ended early"))?;
+    }
+    Ok(())
 }
 
 /// A debug build's record of every frame a link writes and reads, exactly as written to (or read from) the stream
@@ -1108,7 +1140,8 @@ fn tap(dir: &str, peer: &EndpointId, frame: &[u8]) {
             let _ = f.lock().unwrap().write_all(line.as_bytes());
             return;
         }
-        let mut line = format!("{{\"dir\":\"{dir}\",\"peer\":\"{peer}\",\"frame\":").into_bytes();
+        let mut line =
+            format!("{{\"dir\":\"{dir}\",\"at\":{},\"peer\":\"{peer}\",\"frame\":", util::now_ms()).into_bytes();
         line.extend_from_slice(frame);
         line.extend_from_slice(b"}\n");
         let _ = f.lock().unwrap().write_all(&line);
@@ -1940,7 +1973,10 @@ impl Net {
                 }
                 old.conn.close(0u32.into(), b"replaced");
             }
-            links.insert(peer, Link { id, tx: tx.clone(), conn: conn.clone(), dialer, since: Instant::now() });
+            links.insert(
+                peer,
+                Link { id, tx: tx.clone(), conn: conn.clone(), dialer, since: Instant::now(), beats: false },
+            );
         }
         log(&format!("connected to {} ({})", peer.fmt_short(), if outgoing { "out" } else { "in" }));
         daemon.usage_transport("reconnected", false, 0);
@@ -1967,12 +2003,15 @@ impl Net {
         }
         drop(daemon);
 
+        // Once this end has had a beat, it goes by them.
+        let mut quiet = None;
         let res = loop {
-            let frame = read_bytes(&mut recv).await.and_then(|data| {
+            let frame = read_within(&mut recv, quiet).await.and_then(|data| {
                 tap("in", &peer, &data);
                 Ok(serde_json::from_slice::<Wire>(&data)?)
             });
             match frame {
+                Ok(Wire::Beat) => quiet = Some(SILENT),
                 Ok(w) => {
                     if let Err(e) = self.on_wire(peer, id, &tx, w).await {
                         break Err(e);
@@ -2041,6 +2080,9 @@ impl Net {
         writer.abort();
         paths.abort();
         conn.close(0u32.into(), b"bye");
+        if quiet.is_some() {
+            self.dial_now();
+        }
         res
     }
 
@@ -2100,6 +2142,20 @@ impl Net {
                     let has = rem.presence.has(FATE_FEATURE) && !crate::paths::test_no_feature(FATE_FEATURE);
                     note_feature(&mut self.fate_links.lock().unwrap(), peer, link, current, has)
                 };
+                // Beats go on this link from now on, for as long as it is there.
+                if rem.presence.has(BEAT_FEATURE)
+                    && !crate::paths::test_no_feature(BEAT_FEATURE)
+                    && let Some(l) = self.links.lock().unwrap().get_mut(&peer)
+                    && l.id == link
+                    && !std::mem::replace(&mut l.beats, true)
+                {
+                    let (tx, conn) = (l.tx.clone(), l.conn.clone());
+                    tokio::spawn(async move {
+                        while conn.close_reason().is_none() && tx.send(Wire::Beat).is_ok() {
+                            tokio::time::sleep(BEAT).await;
+                        }
+                    });
+                }
                 // Approval frames likewise; the first time, this machine sends the answers it could not deliver.
                 let approvals_first = {
                     let current = self.links.lock().unwrap().get(&peer).is_some_and(|l| l.id == link);
@@ -2167,7 +2223,7 @@ impl Net {
             Wire::Fate { id, stage } if announced(&self.fate_links.lock().unwrap(), &peer, link) => {
                 daemon.fate(&peer, &id, &stage)
             }
-            Wire::Fate { .. } => {}
+            Wire::Fate { .. } | Wire::Beat => {}
             Wire::Ack { id, state, note, to } => {
                 daemon.acked(&peer, &id, &state, to);
                 let waiter = self.acks.lock().unwrap().remove(&id);
@@ -3211,6 +3267,7 @@ mod tests {
         let key = iroh::SecretKey::generate();
         let input = crate::joined::tests::input(key.public(), "hi");
         let view = crate::joined::JoinedView {
+            back_soon: false,
             session: input.session.clone(),
             label: "web-1".into(),
             repo: None,

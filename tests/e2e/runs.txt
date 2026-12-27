@@ -51,3 +51,6 @@ reach_when.py
 reach_health.py
 agent_keys.py
 mod.py
+restart.py
+linkmove.py
+page_ask.py

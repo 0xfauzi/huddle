@@ -185,18 +185,22 @@ pub async fn run(service: bool, after: bool) -> Result<()> {
 /// How long the daemon a restart starts waits for the one before it to let go (a choice).
 const NEXT_WAIT: Duration = Duration::from_secs(30);
 
-/// The lock, for the daemon a restart started (`daemon --after`): once the one before it has gone. Not had in
-/// `NEXT_WAIT` (another daemon got it first, started by a command or the service): `None`, and it exits.
+/// The lock, for the daemon a restart started (`daemon --after`): once the one before it has gone. `None`, and it
+/// exits, when another daemon got it first (an agent's hook or a command found none running and started one): at once,
+/// because this one holds the page's listening socket, and the other needs its port for the open pages to come back.
+/// `None` too when the one before it has not gone in `NEXT_WAIT`.
 async fn next_lock() -> Result<Option<util::Lock>> {
     let until = Instant::now() + NEXT_WAIT;
+    let before = paths::env_var_os("AFTER").and_then(|p| p.to_str()?.parse::<u32>().ok());
     loop {
         if let Some(l) = tokio::task::spawn_blocking(|| util::lock(&paths::lock(), false)).await?? {
             return Ok(Some(l));
         }
-        if Instant::now() >= until {
+        let other = before.is_some() && crate::client::running_daemon().is_some_and(|p| Some(p) != before);
+        if other || Instant::now() >= until {
             return Ok(None);
         }
-        tokio::time::sleep(Duration::from_millis(100)).await;
+        tokio::time::sleep(Duration::from_millis(50)).await;
     }
 }
 

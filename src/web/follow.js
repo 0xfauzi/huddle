@@ -537,6 +537,8 @@ S.dayWords=s=>{if(!H&&!ACC||s.agent==='shell'/* no conversation to host or follo
  else if(s.mine&&!s.end/* what ended sends nothing more */){const fb=followedBy(s);if(fb.length)out.push(`. ${fb[0].p} follows it in full since ${hm(Math.max(fb[0].since,s.start||0))/* not before it began */}. `,D.lnk(`Take back ${fb[0].p}\u2019s right`,()=>A.revoke(fb[0].grant.id).then(r=>{C.say(r.said||'Taken back.');ACCAT=0}).catch(e=>C.say(e.message))))}
  else if(!s.live&&!s.end){const j=joinedOf(sid),g=gotWatch(s.person,s)[0];if(j?.joined)out.push('. You are in it. ',D.lnk('Open it',()=>HUD.nav.session(sid)));else if(g)out.push(`. You may watch it in full until ${hm(g.expires_at)}. `,D.lnk('Follow it',()=>{follow(s.person,sid);HUD.nav.session(sid)}))}
  if(haltOf(sid))out.push(out.length&&typeof out.at(-1)!=='string'/* after a link: its sentence ends first */?'. It stops at each tool call.':' It stops at each tool call.');
+ /* where a question its agent asked a teammate stands, and the answer: said here too, for who is not in the session */
+ for(const t of s.mine&&HUD.askp?.lines?.(sid)||[])out.push(out.length&&(typeof out.at(-1)==='string'||out.at(-1).className==='askp9l')?'':'.',h('span',{cls:'askp9l'},t));
  return out.length?out:null};
 /* what waits for this person on the day, at the end of the strand, as the day draws the rest */
 S.dayWait=(w,s)=>{const sid=w.session,ag=C.agentName(s?.agent),b9=(t,on,o)=>h('button',{cls:'k s'+(o||''),on},t),open=()=>HUD.nav.session(sid);

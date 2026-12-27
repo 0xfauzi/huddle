@@ -371,6 +371,12 @@ fn daemon_command(wrapper: &str, args: &[&str], flag: Option<&str>) -> Result<Co
         cmd.args(args).arg(&exe);
     }
     cmd.arg("daemon").args(flag).stdin(Stdio::null()).stdout(log.try_clone()?).stderr(log);
+    // Whom it follows, so that it can tell the one before it from another that got there first (`next_lock`).
+    if flag == Some("--after") {
+        cmd.env("HUDDLE_AFTER", std::process::id().to_string());
+    } else {
+        cmd.env_remove("HUDDLE_AFTER");
+    }
     hand_socket(&mut cmd, flag);
     Ok(cmd)
 }

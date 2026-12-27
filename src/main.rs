@@ -2379,6 +2379,13 @@ async fn join_view(link: &std::sync::Arc<Link>, target: &str, json: bool) -> Res
                         }
                         last = Some(j);
                     }
+                    // The link is down: Huddle joins again by itself, and closing this view would end that.
+                    Some(j) if j.back_soon => {
+                        if json && last.as_ref() != Some(&j) {
+                            println!("{}", typed("state", serde_json::json!(j)));
+                        }
+                        last = Some(j);
+                    }
                     Some(j) => {
                         if json {
                             println!("{}", typed("state", serde_json::json!(j)));

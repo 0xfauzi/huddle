@@ -252,31 +252,43 @@ def team3(P):
         P.in_terminal(x, "verify", y)
 
 
-def approve_window(P, who):
-    """`who` answers the oldest approval asked of them in Huddle's window, and allows it."""
-    pid, fd = pty.fork()
-    if pid == 0:
-        os.execve(ps.BIN, [ps.BIN, "approvals", "answer"], P.env(who))
+def answer_asked(P, who, words, tries=20):
+    """`who` answers the oldest approval asked of them in Huddle's window with `words` (the first line, then the note).
+    A question the other page already says it waits for may still be on its way: asked again until it is there."""
     out, done, end = b"", False, time.time() + 60
-    while time.time() < end:
-        r, _, _ = select.select([fd], [], [], 0.3)
-        if r:
-            try:
-                c = os.read(fd, 4096)
-            except OSError:
-                break
-            if not c:
-                break
-            out += c
-        m = re.search(rb"type this code into it[^:]*: (\w{4})", out)
-        if m and not done:
-            done = True
-            part = os.path.join(P.hh(who), "confirm-answer.part")
-            with open(part, "w") as f:
-                f.write("allow\n" + m.group(1).decode())
-            os.replace(part, os.path.join(P.hh(who), "confirm-answer"))
-    os.waitpid(pid, 0)
+    for _ in range(tries):
+        pid, fd = pty.fork()
+        if pid == 0:
+            os.execve(ps.BIN, [ps.BIN, "approvals", "answer"], P.env(who))
+        out = b""
+        while time.time() < end:
+            r, _, _ = select.select([fd], [], [], 0.3)
+            if r:
+                try:
+                    c = os.read(fd, 4096)
+                except OSError:
+                    break
+                if not c:
+                    break
+                out += c
+            m = re.search(rb"type this code into it[^:]*: (\w{4})", out)
+            if m and not done:
+                done = True
+                part = os.path.join(P.hh(who), "confirm-answer.part")
+                with open(part, "w") as f:
+                    f.write("\n".join([words[0], m.group(1).decode(), *words[1:]]))
+                os.replace(part, os.path.join(P.hh(who), "confirm-answer"))
+        os.waitpid(pid, 0)
+        os.close(fd)
+        if done or time.time() >= end:
+            break
+        time.sleep(0.5)
     return out.decode(errors="replace")
+
+
+def approve_window(P, who):
+    """`who` allows the oldest approval asked of them in Huddle's window."""
+    return answer_asked(P, who, ["allow"])
 
 
 def part_live_last():
@@ -453,30 +465,8 @@ def part_live_last():
 
 
 def refuse_window(P, who, note="Not now"):
-    """`who` answers the oldest approval asked of them in Huddle's window, and refuses it with a note."""
-    pid, fd = pty.fork()
-    if pid == 0:
-        os.execve(ps.BIN, [ps.BIN, "approvals", "answer"], P.env(who))
-    out, done, end = b"", False, time.time() + 60
-    while time.time() < end:
-        r, _, _ = select.select([fd], [], [], 0.3)
-        if r:
-            try:
-                c = os.read(fd, 4096)
-            except OSError:
-                break
-            if not c:
-                break
-            out += c
-        m = re.search(rb"type this code into it[^:]*: (\w{4})", out)
-        if m and not done:
-            done = True
-            part = os.path.join(P.hh(who), "confirm-answer.part")
-            with open(part, "w") as f:
-                f.write("refuse\n" + m.group(1).decode() + "\n" + note)
-            os.replace(part, os.path.join(P.hh(who), "confirm-answer"))
-    os.waitpid(pid, 0)
-    return out.decode(errors="replace")
+    """`who` refuses the oldest approval asked of them in Huddle's window, with a note."""
+    return answer_asked(P, who, ["refuse", note])
 
 
 # the newest turn's heading words (name and time), and how many of the drawing's turn marks are drawn

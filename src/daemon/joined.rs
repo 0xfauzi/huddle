@@ -486,6 +486,7 @@ impl Daemon {
             host: self.person.clone(),
             origin: self.key.public(),
             joined: false,
+            back_soon: false,
             why: Some(why.to_string()),
             you: "navigator".into(),
             driver: None,
@@ -509,6 +510,7 @@ impl Daemon {
             host: self.person.clone(),
             origin: self.key.public(),
             joined: true,
+            back_soon: false,
             why: None,
             you: if drives { "driver" } else { "navigator" }.into(),
             driver: h.driver.person().map(str::to_string),
@@ -592,6 +594,7 @@ impl Daemon {
                     host: self.person.clone(),
                     origin: self.key.public(),
                     joined: false,
+                    back_soon: false,
                     why: None,
                     you: "navigator".into(),
                     driver: None,
@@ -737,6 +740,7 @@ impl Daemon {
                 "the link to {}'s machine closed: Huddle joins again by itself once it answers, if {} still hosts it",
                 g.host, g.host
             ));
+            v.back_soon = true;
             g.link_lost = true;
             g.rejoining = false;
             let session = g.session.clone();
@@ -799,6 +803,7 @@ impl Daemon {
             );
             if let Some(v) = g.view.as_mut() {
                 v.why = Some(why.clone());
+                v.back_soon = false;
             }
             let note = format!("you are no longer in {}'s session: {why}", g.host);
             st.push(row("note", session, note));
@@ -1629,8 +1634,15 @@ impl Daemon {
         let team = self.team_state().ok_or_else(|| anyhow!("not in a team"))?;
         let view = {
             let st = self.joined.lock().unwrap();
-            st.as_guest.as_ref().and_then(|g| g.view.clone()).filter(|v| v.joined)
+            st.as_guest.as_ref().and_then(|g| g.view.clone()).filter(|v| v.joined || v.back_soon)
         };
+        if let Some(v) = view.as_ref().filter(|v| v.back_soon) {
+            bail!(
+                "The connection to {0}'s computer is gone: nothing was sent. Huddle joins again by itself once {0}'s \
+                 computer answers.",
+                v.host
+            );
+        }
         let view =
             view.ok_or_else(|| anyhow!("You are not in a joined session: run `{} join-session`.", crate::CLI))?;
         if let Some(why) = self.live_guest_lost(&view.origin, &view.session) {

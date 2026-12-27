@@ -38,7 +38,7 @@ header p{margin:0;color:var(--mid)}
 .ask.dot small{visibility:hidden!important}.cell.dot,.c:has(>.cell.dot){overflow:visible}#lens{align-self:end;padding-bottom:10px;pointer-events:none;min-height:150px;display:flex;align-items:flex-end}#lens>div{width:min(230px,100%);transition:transform .12s ease-out}#lens small{display:block;font-size:13px;color:var(--mid);margin-bottom:5px;font-variant-numeric:tabular-nums}#lens em{font-style:normal;font-weight:600;color:var(--ink)}#lens .dotted::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--who);margin-right:6px}#lens b{display:block;font-weight:500;font-size:16px;line-height:20px;letter-spacing:-.01em;text-wrap:pretty}#lens span{display:block;font-size:13px;line-height:18px;color:var(--mid);margin-top:4px}
 #up{text-decoration:underline;text-decoration-color:var(--bar);text-underline-offset:4px}#up:hover{color:var(--ink);text-decoration-color:var(--ink)}
 /* the project */
-#proj{position:relative;isolation:isolate;min-height:100%}#plist{display:flex;gap:4px 24px;flex-wrap:wrap}#plist button{color:var(--mid)}#plist b{font-size:22px;letter-spacing:-.03em;font-weight:600}#plist span{font-size:13px;margin-left:6px;color:var(--mid)}#plist button[aria-pressed=true]{color:var(--ink)}#plist button:hover{color:var(--ink)}
+#proj{position:relative;isolation:isolate;min-height:100%}#plist{display:flex;align-items:baseline;gap:4px 24px;flex-wrap:wrap}#plist button{color:var(--mid)}#plist b{font-size:22px;letter-spacing:-.03em;font-weight:600}#plist span{font-size:13px;margin-left:6px;color:var(--mid)}#plist button[aria-pressed=true]{color:var(--ink)}#plist button:hover{color:var(--ink)}
 #cv{position:relative;isolation:isolate}#cv .sess{display:block;padding:0;border:0;position:static}#cv .over{position:absolute;border-radius:20px}
 .lb{position:absolute;transform:translateY(-100%);pointer-events:none;z-index:2}.lb>*{pointer-events:auto}.lb.late{transform:translateY(-50%);text-align:right}.lb p{margin:1px 0 2px;font-size:15px;line-height:20px;text-wrap:pretty;pointer-events:none}.lb small{display:block;font-size:13px;line-height:18px;color:var(--mid)}.nm9{font-size:21px;line-height:25px;font-weight:600;letter-spacing:-.025em}.nm9:hover{text-decoration:underline;text-underline-offset:4px;text-decoration-thickness:1px}.lb.late .nm9{text-align:right}.lb p,.lb small,.nm9{width:fit-content;max-width:100%;background:var(--bg)}.lb.late p,.lb.late small,.lb.late .nm9{margin-left:auto;display:block}
 .lb .tk{font-size:13px;color:var(--mid);text-decoration:underline;text-decoration-color:var(--bar);text-underline-offset:3px}.lb .tk:hover,.lb .tk[aria-expanded=true]{color:var(--ink)}
@@ -294,7 +294,7 @@ body.bare header{display:none}
 /* with no repository to press there is no drawing to stand beside: the name and the button follow the words */
 .pbox>.rp9-name,.pbox>.rp9-after{position:static;margin-top:18px}.np9t{margin-top:26px;max-width:420px}.rp9-side .say{margin:0 0 14px}.rp9-name .f9{box-shadow:none}.rp9 .kl{position:absolute;font-size:14px;line-height:18px;color:var(--mid);white-space:nowrap}.rp9 .kl b{color:var(--ink);font-weight:600}
 @media(max-width:899px){.rp9-r{max-width:none}.rp9-r b,.rp9-r span{display:inline;margin-right:8px}.rp9-r span{display:inline-block}.rp9-name,.rp9-after{position:static;margin-top:18px}}
-.p9n{align-self:center;font-size:15px;color:var(--mid);text-decoration:underline;text-decoration-color:var(--bar);text-underline-offset:4px}
+.p9n{align-self:baseline;font-size:15px;color:var(--mid);text-decoration:underline;text-decoration-color:var(--bar);text-underline-offset:4px}
 .p9repo .lnk{font-size:15px}
 .pd9{position:relative;margin:8px 0 6px}.pdn{position:absolute;left:0;width:88px;text-align:right;font-size:16px;line-height:22px;font-weight:600;padding-right:4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pdn.out{color:var(--mid);font-weight:500}.pdn:not(:disabled):hover{text-decoration:underline;text-underline-offset:3px}.pdn[aria-pressed=true]{text-decoration:underline;text-decoration-thickness:2px}.pdn:disabled{cursor:default;color:var(--ink)}
@@ -1357,7 +1357,7 @@ ul.hl9 li .k{grid-column:3;grid-row:1}
    It stands in the header's own row and takes none of the page's (DECISIONS 9) */
 #waits{display:flex;align-items:center;gap:14px;margin-bottom:-4px;margin-left:auto;min-width:0;flex:0 100 auto}header:has(#waits:not([hidden])) #leave{white-space:nowrap;flex:none}#waits>.k{min-width:min(220px,100%)}
 #waits:not([hidden])~#zoom{margin-left:28px}
-#waits>.k{display:inline-flex;white-space:nowrap;max-width:min(26vw,380px);min-width:0}#waits>.k .t9{overflow:hidden;text-overflow:ellipsis;min-width:0;flex:0 0 auto;max-width:100%}#waits>.k .d9{flex:none}#waits>.k .b9{overflow:hidden;text-overflow:ellipsis;min-width:0;flex:0 1000 auto;font-weight:400}
+#waits>.k{display:inline-flex;align-items:center;white-space:nowrap;max-width:min(26vw,380px);min-width:0}#waits>.k .t9{overflow:hidden;text-overflow:ellipsis;min-width:0;flex:0 0 auto;max-width:100%}#waits>.k .d9{flex:none}#waits>.k .b9{overflow:hidden;text-overflow:ellipsis;min-width:0;flex:0 1000 auto;font-weight:400}
 header:has(#waits:not([hidden])) h1{white-space:nowrap}
 #waits>.lnk{white-space:nowrap;font-size:15px}#waits .cw9{font-size:15px;white-space:nowrap}
 /* the line keeps to its row (told.js fit): what follows the pill never shrinks under its words; the pill does, to its first words */
@@ -1850,10 +1850,11 @@ section.fold9 svg path.tm-hair{stroke-linecap:round}
 .stop textarea.fl9.inv9:focus-visible{box-shadow:inset 0 -2px var(--inv)}
 .stop .k.idle{background:none;color:var(--invmid);box-shadow:inset 0 0 0 1.5px var(--invmid)}
 .askp9 .room9s{margin-top:14px}
-.askp9w{overflow-wrap:anywhere}
+.askp9w{overflow-wrap:anywhere}.askp9l{display:block;margin-top:4px;color:var(--ink);overflow-wrap:anywhere;text-wrap:pretty}
 /* ---- point: pointing at a line, following a person's view (point.js; prototype of working together, moment 2) ---- */
 .said pre.cb .pl9{display:block;position:relative;border-radius:2px;margin-left:-6px;padding-left:6px}
 .said pre.cb .pl9.pt9{background:color-mix(in srgb,var(--who) 22%,transparent)}
+.said pre.cb .ln9n{color:var(--mid)}
 .said pre.cb .pl9.hov9{background:var(--rule)}
 #map .ln.pt9{box-shadow:inset 3px 0 var(--who);background:color-mix(in srgb,var(--who) 18%,transparent)}
 .said pre.cb .pl9 .w.lnk{position:absolute;right:0;top:0;padding:0 10px;font:400 13px/18px Host,ui-sans-serif,sans-serif;color:var(--ink);background:var(--rule);text-underline-offset:3px}

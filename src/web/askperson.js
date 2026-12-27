@@ -38,6 +38,8 @@ P.pill=(b,t,more,nw)=>{const w=t.w;if(!P.is(w))return false;
  b.replaceChildren(h('span',{cls:'k s kn9'},h('span',{cls:'t9'},P.title(w)),w.words?h('span',{cls:'b9'},`: ${w.words}`):null),lead,
   w.kind==='agent_ask'?lnk('Do not send',()=>act({act:'answer',id:w.id,answer:'hold'})):w.kind==='ask'?lnk('Not now',()=>act({act:'answer',id:w.id,answer:'not_now'})):lnk('Done',()=>act({act:'answer',id:w.id,answer:'done'})),
   more?lnk(`and ${nw(more)} more`,()=>HUD.nav.place('team')):null);return true};
+/* the same in one line each, for the session's row on the day; a long answer is whole in the session itself */
+P.lines=sid=>(HUD.room?.strip?.asked||[]).filter(o=>o.kind==='ask'&&o.session===sid).slice(0,2).map(o=>o.line.length>180?o.line.slice(0,179).trimEnd()+'\u2026':o.line);
 /* the asker's own lines: where the questions their agents asked stand (the strip's `asked`, kind ask) */
 P.asked=sid=>{const S=HUD.room?.strip;if(!S)return[];return(S.asked||[]).filter(o=>o.kind==='ask'&&(!sid||o.session===sid)).slice(0,2).map(o=>{
  const e=h('div',{cls:'un9 askp9a','data-k':'asked:'+o.id},h('p',{cls:'say9 ink'},o.stage==='answered'?`${o.to} answered your ${o.agent}`:`Your ${o.agent} asked ${o.to}: ${o.words}`),h('p',{cls:'say9'+(o.stage==='answered'?' ink askp9w':'')},o.stage==='answered'?o.answer:o.line));

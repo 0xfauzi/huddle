@@ -47,7 +47,8 @@ setInterval(here,700);
 const NUM=/^\s*(\d{1,7})(?:\t| {1,8}|:|\u2502)(.*)$/;
 function fileOf(pre){/* the file the code shows: the last path-like name in code before it, in the same answer */let e=pre.previousElementSibling;while(e){const cs=[...e.querySelectorAll?.('code')||[]].reverse();for(const c of cs){const t=c.textContent.trim();if(/^[\w./-]{1,160}\.\w{1,8}$/.test(t))return t}e=e.previousElementSibling}return''}
 function lines(pre){if(pre.dataset.pt)return[...pre.querySelectorAll(':scope>.pl9')];const raw=pre.textContent.replace(/\n$/,'').split('\n');if(raw.length>2000)return[];pre.dataset.pt='1';pre.textContent='';
- return raw.map((l,j)=>{const m=l.match(NUM),e=h('span',{cls:'pl9'},l||'\u200b');e.dataset.j=j;e.dataset.n=m?m[1]:String(j+1);e.dataset.t=m?m[2]:l;pre.append(e);return e})}
+ /* a listing with its own line numbers, one after the other: they stand back, as on File */const nums=raw.map(l=>+(l.match(/^\s*(\d+)/)||[])[1]),listed=raw.length>1&&nums.every((n,j)=>n===nums[0]+j);
+ return raw.map((l,j)=>{const m=l.match(NUM),k=listed?l.match(/^\s*\d+/)[0]:'',e=h('span',{cls:'pl9'},...(k?[h('span',{cls:'ln9n'},k),l.slice(k.length)]:[l||'\u200b']));e.dataset.j=j;e.dataset.n=m?m[1]:String(j+1);e.dataset.t=m?m[2]:l;pre.append(e);return e})}
 const turnOf=(S,el)=>{const c=el.closest('.c[data-t]');return c?S.turns.find(t=>String(t.id)===c.dataset.t):null};
 const fileIn=(S,f)=>f&&(S.files||[]).find(x=>x===f||x.endsWith('/'+f));
 const near=(t,ms)=>t&&ms&&Math.abs(t.ms-ms)<2000;
