@@ -69,7 +69,47 @@ impl Daemon {
             window: Some(super::confirm::window_check()),
             peer,
             gate: self.approval_doctor(),
+            started_at: Some(self.started_at()),
+            reach: self.agents_reach(),
         }
+    }
+
+    /// When this daemon started, by the wall clock.
+    pub(super) fn started_at(&self) -> i64 {
+        let start = self.startup_grace_ends.checked_sub(super::sessions::HOOK_TTL);
+        let up = start.map_or(0, |s| std::time::Instant::now().saturating_duration_since(s).as_millis() as i64);
+        util::now_ms() - up
+    }
+
+    /// Each agent's sessions now: with Huddle's MCP server connected, and known only from hooks while their program
+    /// still runs. Counts and times only, for this computer's doctor and page.
+    pub(super) fn agents_reach(&self) -> Vec<AgentReach> {
+        let mut g = self.inner.lock().unwrap();
+        self.prune(&mut g);
+        let mut out: Vec<AgentReach> = Vec::new();
+        for l in g.live.values().filter(|l| !l.mailbox && l.reg.agent != "cli") {
+            let connected = l.conn.is_some_and(|id| g.conns.contains_key(&id));
+            let running = l.reg.pid.is_some_and(util::pid_alive);
+            if !connected && !running {
+                continue;
+            }
+            let at = match out.iter().position(|r| r.agent == l.reg.agent) {
+                Some(i) => i,
+                None => {
+                    out.push(AgentReach { agent: l.reg.agent.clone(), ..Default::default() });
+                    out.len() - 1
+                }
+            };
+            let r = &mut out[at];
+            if connected {
+                r.connected += 1;
+                r.since = Some(r.since.map_or(l.since, |s| s.min(l.since)));
+            } else {
+                r.hooks_only += 1;
+            }
+        }
+        out.sort_by(|a, b| a.agent.cmp(&b.agent));
+        out
     }
 
     /// Dials each machine of the person `asked` names (`bob`, or `bob/laptop` for one machine) and waits for each.

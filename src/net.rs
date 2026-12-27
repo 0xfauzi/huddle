@@ -257,6 +257,10 @@ pub struct Presence {
     /// where it runs, also while this machine is off. Older engines leave it out, and ignore it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub relay_here: Option<String>,
+    /// The person's mailbox names given up or put away here (`daemon/boxes.rs`): `to:<name>` renamed, `away`,
+    /// `retired`, so a teammate's send to one says what happened. Older engines leave it out, and ignore it.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub boxes_gone: std::collections::BTreeMap<String, String>,
 }
 
 /// Announced by an engine that uses no public relay or address lookup (DESIGN.md, "Relays"). A teammate's machine
@@ -2160,8 +2164,17 @@ impl Net {
             Wire::Fate { .. } => {}
             Wire::Ack { id, state, note, to } => {
                 daemon.acked(&peer, &id, &state, to);
-                if let Some(waiter) = self.acks.lock().unwrap().remove(&id) {
-                    let _ = waiter.send((state, note));
+                let waiter = self.acks.lock().unwrap().remove(&id);
+                match waiter {
+                    Some(waiter) => {
+                        let _ = waiter.send((state, note));
+                    }
+                    // Mail that waited here while the other side was away, refused as it arrived (a mailbox renamed or
+                    // retired meanwhile, `daemon/boxes.rs`): nobody waits for the answer, so its reason is kept here.
+                    None if state == "refused" => {
+                        log(&format!("message {id}, kept here until now, was refused: {note}"))
+                    }
+                    None => {}
                 }
             }
             Wire::Activity { events } => {
@@ -2383,6 +2396,19 @@ fn tidy_presence(mut p: Presence) -> Presence {
         .take(100)
         .map(|(n, r)| (util::slug(&n).chars().take(64).collect::<String>(), line(&r, 100)))
         .filter(|(n, r)| !n.is_empty() && !r.is_empty())
+        .collect();
+    p.boxes_gone = std::mem::take(&mut p.boxes_gone)
+        .into_iter()
+        .take(100)
+        .map(|(n, v)| {
+            let v = match v.strip_prefix("to:") {
+                Some(to) => format!("to:{}", util::slug(to).chars().take(64).collect::<String>()),
+                None if v == "away" => v,
+                None => "retired".into(),
+            };
+            (util::slug(&n).chars().take(64).collect::<String>(), v)
+        })
+        .filter(|(n, v)| !n.is_empty() && v != "to:")
         .collect();
     p.features.truncate(20);
     p.features.iter_mut().for_each(|f| *f = util::slug(f).chars().take(32).collect());
