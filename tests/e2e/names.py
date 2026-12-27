@@ -143,6 +143,13 @@ for name in ("open", "xdg-open", "osascript", "notify-send", "codex"):
         f.write(f'#!/bin/sh\nprintf "{name} %s\\n" "$*" >> {UNEXPECTED}\n')
     os.chmod(os.path.join(FAKE_BIN, name), 0o755)
 
+# These scripts are about what happens once mail goes through: everyone here chose to deliver teammates' mail to their agents
+# (the default holds it for its person: page_team.py, page_rights.py).
+for home in [os.path.join(D, who) for who in MACHINE]:
+    os.makedirs(home, exist_ok=True)
+    with open(os.path.join(home, "config.toml"), "w") as f:
+        f.write('[inbound]\ndefault = "accept"\n')
+
 try:
     out = cli("one", "init", "names", "--as", "lars", "--no-setup")
     check("a team", "You are lars on laptop." in out, out)
