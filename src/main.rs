@@ -1,6 +1,7 @@
 mod activity;
 mod addrbook;
 mod agent;
+mod agent_health;
 mod antigravity;
 mod approval;
 mod bridge;

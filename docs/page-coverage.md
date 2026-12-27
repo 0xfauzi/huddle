@@ -254,7 +254,7 @@ A row whose check fails in the tour fails the part.
 | `huddle setup --no-service` | This computer: whether Huddle starts by itself when you log in | `computer = Huddle does not start by itself when you log in.` |
 | `huddle setup --app` | No screen: installing (puts the app entry in place) | - |
 | `huddle folder` | This computer: Keep a folder off; a folder kept off: let it on again (through Huddle's window) | `computer = Keep a folder off` |
-| `huddle doctor` | This computer: Health; See every check | `health = Checked ` |
+| `huddle doctor` | This computer: each agent's row says what reaches Huddle from it and the one step left; Health; See every check | `health = Checked ` |
 | `huddle doctor --report` | Health: See every check, Save the report | `health > See every check = Save the report` |
 | `huddle doctor --peer` | Health: See every check, Try to reach a teammate's computers | `health > See every check = Try to reach` |
 | `huddle doctor --relay` | This computer: Network, Change, Test it | `more = cannot reach each other directly` |

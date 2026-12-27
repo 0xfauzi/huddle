@@ -254,7 +254,7 @@ the same request (refused: two steps). Admins, people and computers not in yet (
 
 | Function | Route | Sends | Gets |
 |---|---|---|---|
-| `computer()` | `GET /api/agents`, `/api/settings`, `/api/folders`, `/api/history`, `/api/team`, `/api/people` | | `{machine, team, key, version, service, agents, days_from, settings, folders_seen, folders_ran, history, history_bytes}` |
+| `computer()` | `GET /api/agents`, `/api/settings`, `/api/folders`, `/api/history`, `/api/team`, `/api/people` | | `{machine, team, key, version, service, agents, days_from, settings, folders_seen, folders_ran, history, history_bytes}`; each agent carries `health`: `{last: {event, at, before_start} or null, started_at, connected, since, hooks_only, trusted, program, next}` (`next`: `setup`, `trust`, `restart`, `install`, `prompt`, `prompt-again`, `nothing`), event kinds, times and counts only |
 | `connectAgents(ids, service)`, `disconnectAgents(ids)`, `serviceOff()` | `POST /api/agents` | `{connect}`, `{disconnect}`, `{service}` | `{confirm}` to connect; `{said}` to take out |
 | `uninstall()` | `POST /api/agents/take-off` | `{}` | `{said, stopping, next}` |
 | `historyClear()` | `POST /api/history/clear` | `{}` | `{said, history}` |

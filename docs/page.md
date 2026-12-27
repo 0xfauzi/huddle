@@ -107,7 +107,13 @@ their rules, starts a session, and looks after this computer.
   tritan vision. Where two neighbours still come closer than 10 (a choice), one of them gets a dash pattern beside the
   colour, everywhere that person is drawn; the tree's label shows the pattern too. The harness measures this again.
 - **This computer.** Its agents, each a line of its last 14 days feeding this computer's strand (one that is connected
-  but has sent nothing is dotted, with an open ring, and says the one step left); the settings people change, as
+  but has sent nothing is dotted, with an open ring, and says the one step left). Beside each, in sentences and never a
+  word of state, what reaches Huddle from it, as `huddle doctor` groups it per agent: its last event and when ("Its last
+  prompt came at 17:12"), whether that came before Huddle started again ("not known until its next prompt"), its
+  sessions with Huddle's tools now, and the one thing to do: one prompt, or starting again a session that reaches Huddle
+  without Huddle's tools; "Look again" while a prompt is awaited. What Huddle cannot know is said as not known, so Health
+  does not count it again. All of it stays on this computer: event kinds, times and counts, no folder and no prompt
+  (`tests/e2e/reach_health.py`). Then the settings people change, as
   sentences; health in one line unless something waits; and, behind "Less often", the rare settings, the record of
   approvals with a check of a copy someone sent, leaving the team, and taking Huddle off.
 - **Rights and checks** (`rights.js`). "Who may do what" on the team: today's clock, a strand per person, each right a
