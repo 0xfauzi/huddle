@@ -651,6 +651,8 @@ try:
     check("with no halt", sum(1 for r in fake_log() if r.get("halted")) == halts_before, text_of(FAKE_LOG)[-2000:])
 
     # 5. bob drives (forward this time) when alice's daemon restarts.
+    check("alice's turn ends first (passing waits for the end of a running turn)",
+          until(lambda: ended_after(f"echo more {MARK['A2']}"), 20), text_of(FAKE_LOG)[-2000:])
     out = pass_to("bob")
     check("alice passes to bob again, under his live drive grant",
           re.search(rf"bob drives .+? now \(forward\), under drive grant {drive30}", out) is not None, out)

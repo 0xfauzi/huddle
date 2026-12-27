@@ -281,7 +281,7 @@ impl Daemon {
                     Some("drive") => Role::Drive,
                     _ => return refuse(StatusCode::BAD_REQUEST),
                 };
-                let joined = self.joined_since(u64::MAX, 0).await.joined.is_some_and(|v| v.joined);
+                let joined = self.joined_since(u64::MAX, 0).await.joined.is_some_and(|v| v.joined || v.back_soon);
                 if !joined {
                     return refused(no("not-joined", "You have not joined a session, or it ended."));
                 }
