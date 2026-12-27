@@ -771,7 +771,7 @@ impl Daemon {
         Ok(match state {
             "refused" => format!("Not sent to {to}: {note}"),
             _ if note.is_empty() => format!("Answered {to} ({first}): {said}"),
-            _ => format!("Answered {to} ({first}): {said}. {}", cap(note)),
+            _ => format!("Answered {to} ({first}): {said}. {}.", cap(note).trim_end_matches('.')),
         })
     }
 

@@ -204,10 +204,16 @@ fn settled(stage: &str) -> bool {
 /// its environment in `/proc`). None: no sign of one. A program that detached itself from the agent that started it,
 /// or that writes into another process, is not found this way (docs/together.md, "Keys").
 pub(super) fn agent_ancestor(pid: Option<i32>) -> Option<String> {
+    agent_within(pid, 64)
+}
+
+/// The same, for the process itself and at most `depth - 1` it was started from.
+pub(super) fn agent_within(pid: Option<i32>, depth: usize) -> Option<String> {
     #[cfg(target_os = "linux")]
     {
-        let mut pid = pid?;
-        for _ in 0..64 {
+        // A local connection whose process the kernel does not name is not taken as the person's.
+        let Some(mut pid) = pid else { return Some("Huddle cannot see which program asks".into()) };
+        for _ in 0..depth {
             if pid <= 1 {
                 return None;
             }
@@ -246,7 +252,7 @@ pub(super) fn agent_ancestor(pid: Option<i32>) -> Option<String> {
     }
     #[cfg(not(target_os = "linux"))]
     {
-        let _ = pid;
+        let _ = (pid, depth);
         None
     }
 }
@@ -661,9 +667,15 @@ impl Daemon {
         let found = {
             let t = self.together.lock().unwrap();
             t.inn.get(id).cloned().or_else(|| {
-                // By the asker's name: the newest that waits from them.
+                // By the asker's name: the newest that waits from them, else one put off till later (a person who
+                // said "in 10 minutes" may come at once all the same).
                 let name = util::slug(id);
-                t.inn.values().filter(|i| i.k.from == name && i.waits(now)).max_by_key(|i| i.k.at).cloned()
+                let from = || t.inn.values().filter(|i| i.k.from == name);
+                from()
+                    .filter(|i| i.waits(now))
+                    .max_by_key(|i| i.k.at)
+                    .or_else(|| from().filter(|i| i.stage == "later").max_by_key(|i| i.k.at))
+                    .cloned()
             })
         };
         let Some(i) = found else { return Ok(refused("not_found", "Nothing of that waits for you.")) };
@@ -731,8 +743,9 @@ impl Daemon {
         let text = ConfirmText {
             action: format!("Let {with} watch {label}"),
             body: format!(
-                "Let {with} watch {label} until it ends? {with} sees your prompts, the agent's steps and words, and \
-                 the shape of changed lines, not the files. Taking it back works at once."
+                "Let {with} watch {label} for the next {} hours? {with} sees your prompts, the agent's steps and \
+                 words, and the shape of changed lines, not the files. Taking it back works at once.",
+                self.knock_minutes() / 60
             ),
             command: format!("{} answer {with} share", crate::CLI),
         };
@@ -983,9 +996,13 @@ impl Daemon {
 
     pub fn take_together(self: &Arc<Self>, peer: EndpointId, f: Frame) {
         let Some(who) = self.person_of_machine(&peer) else { return };
+        let Some(f) = f.tidy(util::now_ms()) else {
+            log(&format!("a working-together frame from {} that Huddle does not take: ignored", peer.fmt_short()));
+            return;
+        };
         match f {
             Frame::Knock(k) => self.take_knock(peer, &who, k),
-            Frame::Stage { id, stage, until } => self.take_stage(&who, &id, &stage, until),
+            Frame::Stage { id, stage, .. } => self.take_stage(peer, &who, &id, &stage),
             Frame::Withdraw { id, why } => {
                 let gone = {
                     let mut t = self.together.lock().unwrap();
@@ -1034,10 +1051,8 @@ impl Daemon {
             log(&format!("a knock from {} that is not theirs to send: ignored", peer.fmt_short()));
             return;
         }
-        k.words = together::plain(&k.words, together::MAX_WORDS);
-        k.label = together::plain(&k.label, together::MAX_LABEL);
-        k.host = util::slug(&k.host);
-        k.at = k.at.min(now);
+        // When it reached this computer, by this computer's clock: the asker's may be hours apart.
+        k.at = now;
         let kid = k.id.clone();
         let (stage, new) = {
             let mut t = self.together.lock().unwrap();
@@ -1073,11 +1088,10 @@ impl Daemon {
         }
     }
 
-    fn take_stage(&self, who: &str, id: &str, stage: &str, until: Option<i64>) {
-        let known = ["arrived", "shown", "on_my_way", "later", "not_now", "looking", "shared"];
-        if !known.contains(&stage) {
-            return;
-        }
+    /// Where a knock of this person's is now, as a computer (`peer`) of the person asked says. "In 10 minutes" is
+    /// counted here, by this computer's clock. An answer on one computer of theirs ends the knock on their others.
+    fn take_stage(&self, peer: EndpointId, who: &str, id: &str, stage: &str) {
+        let now = util::now_ms();
         let look = {
             let mut t = self.together.lock().unwrap();
             let Some(o) = t.out.get_mut(id).filter(|o| o.k.to == who) else { return };
@@ -1094,12 +1108,12 @@ impl Daemon {
             if rank(stage) < 3 && rank(stage) <= rank(&o.stage) {
                 return;
             }
-            if o.stage == stage && o.until == until {
+            if o.stage == stage {
                 return;
             }
             o.stage = stage.into();
-            o.stage_at = util::now_ms();
-            o.until = until.filter(|u| *u > 0);
+            o.stage_at = now;
+            o.until = (stage == "later").then_some(now + together::LATER_MS);
             // Shared with this person, who asked to look: they look now.
             (o.k.kind == "share" && stage == "shared")
                 .then(|| (o.k.host.clone(), o.k.session.clone(), o.k.label.clone()))
@@ -1107,6 +1121,12 @@ impl Daemon {
         if let Some((host, session, label)) = look {
             let origin = self.remote_origin_of(&host, &session);
             self.start_looking(&host, &session, &label, origin);
+        }
+        if !matches!(stage, "arrived" | "shown" | "on_my_way") {
+            let f = Frame::Withdraw { id: id.into(), why: "answered".into() };
+            for m in self.machines_of(who).iter().filter(|m| **m != peer) {
+                self.send_frame(m, &f);
+            }
         }
         self.together_save();
     }
@@ -1264,7 +1284,7 @@ impl Daemon {
             let knocks: Vec<Knock> = t
                 .out
                 .values()
-                .filter(|o| o.k.to == who && !settled(&o.stage) && o.stage != "asking")
+                .filter(|o| o.k.to == who && matches!(o.stage.as_str(), "sending" | "arrived" | "shown"))
                 .map(|o| o.k.clone())
                 .collect();
             let stages: Vec<Frame> = t
@@ -1392,6 +1412,13 @@ impl Daemon {
             for o in t.out.values_mut() {
                 if settled(&o.stage) || o.stage == "asking" {
                     continue;
+                }
+                if o.stage == "later" && o.until.is_some_and(|u| u <= now) {
+                    // Their 10 minutes are over: it shows where they are again.
+                    o.stage = "shown".into();
+                    o.stage_at = now;
+                    o.until = None;
+                    changed = true;
                 }
                 let why = if !member(&o.k.to) {
                     Some("gone")
@@ -1690,6 +1717,7 @@ mod tests {
         assert!(found.is_some(), "{found:?}");
         #[cfg(not(target_os = "linux"))]
         assert!(found.is_none());
-        assert!(agent_ancestor(None).is_none());
+        #[cfg(target_os = "linux")]
+        assert!(agent_ancestor(None).is_some());
     }
 }

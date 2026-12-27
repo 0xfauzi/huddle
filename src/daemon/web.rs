@@ -157,6 +157,9 @@ const PAGE_SCRIPTS: &[(&str, &str)] = &[
     ("wheel.js", include_str!("../web/wheel.js")),
     ("reach.js", include_str!("../web/reach.js")),
     ("words9.js", include_str!("../web/words9.js")),
+    // Places: where work is, said with the code's own folders (the rule), and the page's parts of it (`web/parts.rs`).
+    ("where.js", include_str!("../web/where.js")),
+    ("parts.js", include_str!("../web/parts.js")),
 ];
 const HOST_FONT: &[u8] = include_bytes!("../web/host.woff2");
 const MONO_FONT: &[u8] = include_bytes!("../web/mono.woff2");
@@ -455,6 +458,8 @@ struct Launch {
     join: Option<(String, String)>,
     /// The place the page opens at, for a press on a notification (`foryou`).
     go: Option<String>,
+    /// Asked for by a program an agent started (`together::agent_ancestor`): its page only shows, it never acts.
+    agent: Option<String>,
 }
 
 struct Page {
@@ -472,6 +477,8 @@ struct Page {
     bye: (String, String),
     /// When it said it closes (`POST /api/bye`, `leave.rs`): it goes `leave::BYE_MS` after its last stream closed.
     said_bye: Option<i64>,
+    /// Opened from a launch an agent's program asked for: it shows, and acts for nobody (`web_post` refuses).
+    agent: Option<String>,
 }
 
 impl Page {
@@ -484,6 +491,7 @@ impl Page {
             streamed: false,
             bye: (random_hex(), random_hex()),
             said_bye: None,
+            agent: None,
         }
     }
 
@@ -548,6 +556,24 @@ fn reply_json(mut v: Value) -> Response {
 /// A refusal of the daemon's, in plain words, for the page to show.
 fn said_no(e: anyhow::Error) -> Response {
     reply_json(json!({ "error": format!("{e:#}") }))
+}
+
+/// Said on a page an agent's program opened, for anything it would do in the person's name.
+pub(super) const AGENT_PAGE: &str = "This page was opened by a program an agent started, so it only shows. To act, open \
+                                     Huddle yourself: from your applications, or with huddle page in your own terminal.";
+
+/// Marks the launch `file` as asked for by a program an agent started: the page it opens only shows.
+pub(super) fn launch_by_agent(w: &mut Web, file: &str, why: String) {
+    if let Some(l) = w.launches.values_mut().find(|l| l.file.as_os_str() == file) {
+        l.agent = Some(why);
+    }
+}
+
+/// The same for a link's code (`page_link`).
+pub(super) fn link_by_agent(w: &mut Web, code: &str, why: String) {
+    if let Some(l) = w.launches.get_mut(code) {
+        l.agent = Some(why);
+    }
 }
 
 /// How a person opens their page again, said where a launch cannot be claimed.
@@ -1050,7 +1076,8 @@ impl Daemon {
             let waiting: Vec<String> =
                 w.launches.iter().filter(|(_, l)| l.claimed.is_none()).map(|(c, _)| c.clone()).collect();
             let old = waiting.iter().filter_map(|c| w.launches.remove(c)).map(|l| l.file).collect();
-            w.launches.insert(code, Launch { file: file.clone(), at: now_ms(), claimed: None, join, go: None });
+            w.launches
+                .insert(code, Launch { file: file.clone(), at: now_ms(), claimed: None, join, go: None, agent: None });
             old
         };
         for f in old {
@@ -1346,10 +1373,19 @@ impl Daemon {
                 full(StatusCode::OK, kind, bytes)
             }
             Route::Api { token, path, post } => {
-                let conn = match self.web.lock().unwrap().pages.get(&token) {
-                    Some(p) => p.conn,
+                let (conn, agent) = match self.web.lock().unwrap().pages.get(&token) {
+                    Some(p) => (p.conn, p.agent.clone()),
                     None => return refuse(StatusCode::FORBIDDEN),
                 };
+                // A page an agent's program opened shows what the person may see, but never acts in their name and never
+                // reads what they typed and did not send.
+                if let Some(why) = agent {
+                    let shows = if post { path == "/api/bye" || foryou::ours(&path) } else { !drafts::ours(&path) };
+                    if !shows {
+                        super::log(&format!("a page an agent's program opened was refused {path}: {why}"));
+                        return said_no(anyhow!(AGENT_PAGE));
+                    }
+                }
                 if post {
                     let max = match path.as_str() {
                         RECORD_CHECK => MAX_RECORD_BODY,
@@ -1434,7 +1470,8 @@ impl Daemon {
                         let l = w.launches.get_mut(&code).expect("looked up above");
                         l.claimed = Some(token.clone());
                         let (file, join, go) = (l.file.clone(), l.join.clone(), l.go.clone());
-                        let page = Page::new(conn, key.clone(), now);
+                        let mut page = Page::new(conn, key.clone(), now);
+                        page.agent = l.agent.clone();
                         let back = page.back();
                         w.pages.insert(token.clone(), page);
                         Ok((token, key, Some(file), (join, go), back, false))
@@ -1519,6 +1556,21 @@ impl Daemon {
                 }
             }
             "/api/team" => reply_json(self.page_team()),
+            // Places (`web/parts.rs`): Find, a folder's page, what changed while you were away, a teammate's session.
+            "/api/find" | "/api/folder" | "/api/away" | "/api/theirs" => {
+                let since = q.get("since").and_then(|s| s.parse::<i64>().ok());
+                let arg = |k: &str| q.get(k).filter(|v| v.len() <= 4096).cloned().unwrap_or_default();
+                let r = match path {
+                    "/api/find" => self.page_find(&arg("q")),
+                    "/api/folder" => self.page_folder_place(&arg("repo"), &arg("dir"), since).await,
+                    "/api/away" => self.page_away(since),
+                    _ => self.page_theirs(&arg("session"), since),
+                };
+                match r {
+                    Ok(v) => reply_json(v),
+                    Err(e) => said_no(e),
+                }
+            }
             // The fonts' licence, for the About line.
             "/api/licence" => reply_json(json!({ "text": include_str!("../web/OFL.txt") })),
             "/api/record/rows" => {
@@ -1730,6 +1782,9 @@ impl Daemon {
         let team = self.team_state().map(|t| t.shown_name());
         // Which Huddle answers: a page that sees it change knows Huddle started again, and that the live sessions it
         // showed and this one does not run ended with the one before.
+        // Places (`web/parts.rs`): how near each session is, and what the page's rule needs.
+        let mut view = serde_json::to_value(view)?;
+        self.places_view(&mut view);
         Ok(json!({ "view": view, "live": live, "ready": ready, "team": team, "up": *UP }))
     }
 
@@ -2122,7 +2177,10 @@ impl Daemon {
             }
             // A launch keeps the time it began: it is good for as long as it was.
             for l in over.launches.into_iter().filter(|l| is_hex128(&l.code)) {
-                w.launches.insert(l.code, Launch { file: l.file, at: l.at, claimed: None, join: l.join, go: l.go });
+                w.launches.insert(
+                    l.code,
+                    Launch { file: l.file, at: l.at, claimed: None, join: l.join, go: l.go, agent: None },
+                );
             }
         }
         if let Err(e) = self.web_serve(listener) {
@@ -2225,6 +2283,7 @@ mod folder;
 mod follow;
 mod foryou;
 mod lifecycle;
+mod parts;
 mod record;
 mod rights;
 /// A gate rule in the page's words, for Huddle's window too (`approver`).
