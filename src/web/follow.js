@@ -51,7 +51,7 @@ const backFrom=sid=>{const d=drivesAt(sid);return d?ROWS.find(r=>r.session===sid
    matched, never shown */
 const plainWhy=(w,host,label)=>{w=String(w||'');if(/taken back/.test(w))return `${host} no longer shares ${label} with you.`;if(/ran out/.test(w))return `The time ${host} shared ${label} with you for is over.`;if(/grant ended/.test(w))return `${host} no longer shares ${label} with you.`;return w.replace(/^./,c=>c.toUpperCase())+(/\.$/.test(w)?'':'.')};
 /* the watch-full grants this person got, by whom; and those they gave, with who watches now */
-const gotWatch=(person,s)=>(ACC?.grants||[]).filter(g=>g.got&&g.live&&g.right==='watch-full'&&g.grantor===person&&(!g.session||g.session===s?.id||g.label===s?.label)&&(!g.project||(s?.projects||[]).includes(g.project)));
+const gotWatch=(person,s)=>(ACC?.grants||[]).filter(g=>g.got&&g.live&&(!g.expires_at||g.expires_at>Date.now())&&g.right==='watch-full'&&g.grantor===person&&(!g.session||g.session===s?.id||g.label===s?.label)&&(!g.project||(s?.projects||[]).includes(g.project)));
 const gaveWatch=s=>(ACC?.grants||[]).filter(g=>g.mine&&g.live&&g.right==='watch-full'&&(!g.session||g.session===s?.id||g.label===s?.label)&&(!g.project||(s?.projects||[]).includes(g.project)));
 
 /* Huddle's answers, as they come: the hosting state waits up to a few seconds for a row; the grants are read now and
@@ -353,6 +353,7 @@ function guestSide(M,St){const{sid,ag,host,label,j,F,now}=M,err=UI.joinErr?.sid=
   if(j.host_online===false||M.lost&&!F?.lostAt)return box(hm(M.lost||now),`The link to ${host}\u2019s computer closed.`,[`Nothing new reaches you, and what you write does not reach ${host}. Huddle tries again when you join again.`],btn('Join again',()=>joinIt(M),'k o'));
   return{box:suggestBox(M),err:err?.text}}
  if(j&&j.joined===false&&!F?.on&&(F?.ended?.why==='hosting'||UI.sent.get('leftAt:'+sid)||inOut(sid)?.to)){const at=inOut(sid)?.to||F?.ended?.at||now,stop=/stopped hosting/.test(j.why||''),may=gotWatch(host,M.s)[0];
+  /* asked to look again, and the host said yes: in again at once, as the ask promised */if(may&&HUD.lookask?.again?.has(sid)){HUD.lookask.again.delete(sid);setTimeout(()=>joinIt(M),0)}
   return box(`Since ${hm(at)}`,stop?`${host} stopped hosting ${label}.`:`You are not in ${label} now.`,[stop?`You are no longer in it, and nothing you write reaches ${ag}. What you saw stays on this page until you leave it.${may?' You may still follow it in full.':''}`:plainWhy(j.why,host,label),err?.text],
    stop&&may?[lnk('Try to join again',()=>joinIt(M)),btn('Follow it',()=>{follow(host,sid);C.redraw()},'k o')]:/grant ended/.test(j.why||'')&&!may?/* the right is gone: joining cannot work; asking to look can, and comes back in once the host says yes */(HUD.lookask?.at?.({host,sid,s:M.s,label},{again:1})||null):[may?lnk('Follow it',()=>{follow(host,sid);C.redraw()}):null,btn('Join again',()=>joinIt(M),'k o')])}
  if(F){

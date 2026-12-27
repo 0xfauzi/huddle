@@ -148,6 +148,7 @@ def main():
         note(f"time over shown {time.time() - t_g:.0f}s after the grant; page: " + P.text("bob")[:500].replace("\n", " | "))
         P.shot("bob", "realwheel-c-over")
         P.check("(c) bob reads that the time is over", over, P.text("bob")[:800])
+        P.check("(c) no line says bob is still looking", "you are looking at it" not in P.text("bob"), P.text("bob")[:800])
         ap.prompt("alice", "Say only the word HERON, in capitals.")
         ap.wait_cap("alice", "HERON", 60)
         time.sleep(6)
