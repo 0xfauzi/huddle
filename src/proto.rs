@@ -1459,6 +1459,29 @@ pub struct SessionInfo {
     /// everyone told of the session can see that it waits, and for whom. Older engines leave it out, and ignore it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub waits: Option<SessionWaits>,
+    /// How its own machine hands it a message now (`now`, `pause`, `turn` or `inbox`, as `reach::Will`), told in
+    /// presence so that teammates can say before writing when it will be read. Older engines leave it out: when is then
+    /// unknown to them. Never trusted for more than words.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub takes: Option<String>,
+    /// For whoever asked (`who`, `list_team`): when a message sent now would be read, and what they may do there.
+    /// Worked out by the asking machine, never taken from a teammate's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reach: Option<Reach>,
+}
+
+/// When a message sent now is read at a session, and what the one asking may do there, in words (`reach.rs`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Reach {
+    /// `now`, `pause`, `turn`, `inbox`, `held`, `waits`, `offline`, `refused`, `none` (not on Huddle) or `unknown`.
+    pub will: String,
+    /// A few words for a column: "at once", "at its next step", "after bob passes it on".
+    pub short: String,
+    /// The sentence the page and agents read.
+    pub words: String,
+    /// What else they may do there (join it live), or why not, when there is something to say.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub may: Option<String>,
 }
 
 /// Who a session's waiting request is asked of, and until when it waits (the gate's deadline).

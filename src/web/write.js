@@ -106,6 +106,9 @@ function pageStage(st,t,p,mach){switch(st){
   default:return null}}
 function before(s){const w=ui.check?.[s.session];
  if(!w)return{stop:'ask'};
+ /* when it is read there, in the words huddle who and list_team say too (reach.rs) */
+ const o=before0(s,w);if(w.words&&s.agent!=='person'&&w.will!=='refused'&&w.will!=='offline')o.say=w.words;return o}
+function before0(s,w){
  /* a person's own page: where it goes and when it shows, whether their page is open or not (this computer cannot tell) */
  if(s.agent==='person'&&w.will!=='offline'&&w.will!=='refused')return{stop:'through',end:'ring',kind:'now',say:pageBefore(s.person)};
  const ag=AG(s.agent);
@@ -120,6 +123,7 @@ function before(s){const w=ui.check?.[s.session];
   case'offline':{/* a person: whichever of their computers is back first takes it */if(s.agent==='person'){const A=awayOf(s.person,s.since);return{stop:'away',kind:'offline',hair:1,say:`${A.away} It waits on yours and goes ${A.back}.`,pl:`${A.away} Each waits on yours.`}}
    const aw=s.since?`${machineOf(s)} is away since ${D.when(s.since)}.`:`${machineOf(s)} is away.`;return{stop:'away',kind:'offline',hair:1,say:`${aw} It goes when it is back.`,pl:`${aw} Each goes when it is back.`}}
   case'refused':return{stop:'cut',kind:'refused',say:'Not sent: '+(w.why||'Huddle refused it.'),strong:1};
+  case'unknown':return{stop:'through',end:'ring',kind:'pause'};
   default:return s.agent==='person'?{stop:'through',end:'ring',kind:'now',say:pageBefore(s.person)}:{stop:'through',end:'dot',kind:'now'}}}
 /* after: what Huddle said at once, then each stage a teammate's computer tells it later. The newest stage wins: a
    message held at first and then passed on is no longer held. */
