@@ -1543,6 +1543,12 @@ impl Net {
         self.links.lock().unwrap().get(peer).is_some_and(|l| l.tx.send(w).is_ok())
     }
 
+    /// Whether `peer`'s last presence announced `feature`.
+    pub fn peer_has(&self, peer: &EndpointId, feature: &str) -> bool {
+        self.remote.lock().unwrap().get(peer).is_some_and(|r| r.presence.has(feature))
+            && !crate::paths::test_no_feature(feature)
+    }
+
     pub fn is_online(&self, peer: &EndpointId) -> bool {
         self.links.lock().unwrap().contains_key(peer)
     }

@@ -510,6 +510,12 @@ impl Tracker {
                     }
                 }
             }
+            // The agent's message as it is written (never its reasoning).
+            "item/agentMessage/delta" => {
+                if let Some(t) = p["delta"].as_str().filter(|t| !t.is_empty()) {
+                    out.push(Out::Piece(t.to_string()));
+                }
+            }
             "item/completed" => {
                 let item = &p["item"];
                 let id = item["id"].as_str().unwrap_or_default().to_string();
