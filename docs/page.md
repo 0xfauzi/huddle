@@ -158,7 +158,12 @@ your line runs from the left toward each session's strand and stops where the me
   the keys y, l and n while the wait has the keyboard), then Answer and Seen as words; it goes, and "You answered bob:
   later" stands in its place for ten minutes. An answer to the person says what it answers ("To your 'can you pair at
   3?'"). The same answers come from a terminal with `huddle answer [bob] yes`; Claude Code's status line says "1 from
-  bob: can you pair at 3?" without marking it seen. An agent that answered reads
+  bob: can you pair at 3?" without marking it seen. Up to three messages held for the person's agents wait on Team one
+  by one, as moment 7 draws them: "bob wrote to your Claude Code in web-claude", the words, Give it to Claude Code,
+  Answer bob, Not now, and "Claude Code gets it only if you give it." The first Give from a page opens Huddle's window,
+  which also lets that page give with one press until it closes or Huddle restarts (kept in memory only, by the page's
+  connection, whose token no other program has); a status line says "bob wrote to this session, it waits for you: ...".
+  An agent that answered reads
   "bob's Claude Code in cache-warmup answered you". A refusal this page did not make waits there as a trace, with who
   refused and how, until Seen. The page keeps nothing in the browser's storage, so on a page opened again the person's own
   earlier refusal reads "on another Huddle page", which is true: only they know that page was theirs.
@@ -389,6 +394,38 @@ changes; docs/together.md); `src/web/room.js` draws it. Nothing of it reaches an
   page the follower's row reads "alice follows" with Let drive, as before.
 - **Old Huddles.** A Huddle without the strip draws none of this; a teammate whose Huddle is too old is said once in
   the form ("alice's Huddle is too old for knocks: it reaches them as a message").
+## Approving with the one who knows (phase 10, `approve.js`)
+A host lets one guest of a live session answer the deletes, commits and pushes its agent asks to run (right column,
+under the people: "Let alice answer deletes, commits and pushes"; Huddle's window names the person, the session and
+those kinds of command; the right is an approve right over that one session and ends with it). Such a request then waits
+for that guest, not the host:
+- the host reads, in the guest's colour, "alice answers this one. Claude waits.", the command whole, Deny, and that
+  they can still deny it themselves; "Take it back" is beside the line that says who answers, and works at once;
+- the guest reads it in black: "bob's Claude wants to run, in your turn", the command whole, "Asked for:" the prompt,
+  "This turn so far:" what ran and whether it worked (the host's Huddle's word), Open the window (only Huddle's window
+  allows, and it shows the hash) and Deny with a word; no answer in 3 minutes is a no;
+- the host's Huddle answers the agent with the input it was asked with, never another: what the guest allowed is that.
+  When nobody can be asked (the guest's Huddle is off or too old), the request goes back to the host as any request.
+The plain way (a guest tells the host "it is fine") waits for the found lane's channel and is not on the page yet.
+## Leaving, coming back, the record (working together, step 10)
+
+In a session's right column, under what waits (`src/web/record9.js`; the prototype's moment 9):
+
+- **A page that closes says goodbye** (`POST /api/bye`, with `keepalive`): Huddle lets it go 1.5 s after its last stream
+  closed, not 30 s, so the host's page says "left" within about two seconds. A reload claims its place again first and
+  is not a leave (`src/daemon/leave.rs`).
+- **Since you left (N minutes)**, once a guest comes back into a session they left: who drove how many turns, what was
+  decided, who came and went, then **Read the record**. It stays for the
+  visit.
+- **Write down a decision** (the host of a live session): a heading, one field ("What did you decide?"), **Write it
+  down** and **Not now**; Ctrl Enter writes it, Escape closes it. Everyone in the session sees `alice decided: ...` with
+  the time, and each computer keeps it. A decision is only what a person writes, never an agent's summary. A guest's
+  Huddle older than this one still shows it, as a quiet line.
+- **Read the record**, once the session is over (and from Since you left): the label and its time, who was in it, turns
+  by whom, suggestions sent, what was allowed for someone, what was decided (who, when), the files
+  changed; "Counted from what happened; kept on this computer." **Copy** and **Save as text** give the same as plain
+  text with the turns in order. Counted on each computer from what that computer kept (`src/daemon/decide.rs`), so it
+  needs nothing from anyone else and stays as long as that computer keeps turns.
 
 ## Checks
 `tests/web/run.js` drives the page by real clicks against a stub daemon (`tests/web/stub.js`): a new person starts

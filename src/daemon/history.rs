@@ -616,6 +616,12 @@ impl Daemon {
                     k.with(|h| h.guest_files(id, &rows));
                 }
             }
+            // A decision a person wrote down (`decide.rs`), kept with who wrote it.
+            live::Event::Notice { kind, text, .. } if kind == "decided" => {
+                if let Some((by, words)) = super::decide::decided_parts(text) {
+                    k.with(|h| h.note(session, at, "decided", by, words));
+                }
+            }
             // The wheel came back while a guest's turn ran, and that turn was stopped for it: why, as the turn's.
             live::Event::Notice { kind, turn: Some(turn), text, .. } if kind == "driver" => {
                 if let Some(id) = turn_of(*turn) {

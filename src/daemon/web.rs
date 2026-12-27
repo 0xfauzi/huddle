@@ -149,6 +149,8 @@ const PAGE_SCRIPTS: &[(&str, &str)] = &[
     ("stopped.js", include_str!("../web/stopped.js")),
     ("told.js", include_str!("../web/told.js")),
     ("room.js", include_str!("../web/room.js")),
+    ("approve.js", include_str!("../web/approve.js")),
+    ("record9.js", include_str!("../web/record9.js")),
 ];
 const HOST_FONT: &[u8] = include_bytes!("../web/host.woff2");
 const MONO_FONT: &[u8] = include_bytes!("../web/mono.woff2");
@@ -462,11 +464,21 @@ struct Page {
     /// stream was not open at that moment (a busy computer, a page still loading) comes back all the same. A code
     /// opens nothing until a hand-over file holds its hash.
     bye: (String, String),
+    /// When it said it closes (`POST /api/bye`, `leave.rs`): it goes `leave::BYE_MS` after its last stream closed.
+    said_bye: Option<i64>,
 }
 
 impl Page {
     fn new(conn: u64, key: String, now: i64) -> Page {
-        Page { conn, key, streams: 0, idle_since: now, streamed: false, bye: (random_hex(), random_hex()) }
+        Page {
+            conn,
+            key,
+            streams: 0,
+            idle_since: now,
+            streamed: false,
+            bye: (random_hex(), random_hex()),
+            said_bye: None,
+        }
     }
 
     /// The code as the page holds it.
@@ -1238,7 +1250,9 @@ impl Daemon {
                     .pages
                     .iter()
                     .filter(|(_, p)| {
-                        p.streams == 0 && now - p.idle_since >= if p.streamed { PAGE_GRACE_MS } else { LAUNCH_MS }
+                        p.streams == 0
+                            && (now - p.idle_since >= if p.streamed { PAGE_GRACE_MS } else { LAUNCH_MS }
+                                || p.said_bye.is_some_and(|b| now - b.max(p.idle_since) >= super::leave::BYE_MS))
                     })
                     .map(|(t, _)| t.clone())
                     .collect();
@@ -1562,9 +1576,11 @@ impl Daemon {
                     Err(e) => said_no(e),
                 }
             }
+            p if super::decide::ours(p) => self.record9_get(q).map_or_else(said_no, reply_json),
             p if follow::ours(p) => self.web_follow_get(conn, p, q).await,
             p if foryou::ours(p) => self.web_foryou_get(q),
             p if drafts::ours(p) => self.web_drafts_get(),
+            p if approve::ours(p) => self.web_approve_get(q),
             "/api/access" | "/api/keys" | "/api/reach" | "/api/report" | "/api/projects/loosens" => {
                 self.web_rights_get(path, q).await.unwrap_or_else(|| refuse(StatusCode::NOT_FOUND))
             }
@@ -1584,6 +1600,13 @@ impl Daemon {
             Err(e) => said_no(e),
         };
         match path {
+            "/api/bye" => {
+                if let Some(p) = self.web.lock().unwrap().pages.get_mut(token) {
+                    p.said_bye = Some(now_ms());
+                }
+                reply_json(json!({}))
+            }
+            p if super::decide::ours(p) => self.record9_post(p, body).map_or_else(said_no, reply_json),
             "/api/act" => {
                 let Some(b) = parse::<ActBody>(body) else { return refuse(StatusCode::BAD_REQUEST) };
                 if let crate::live::Action::Leave = b.action {
@@ -1649,6 +1672,7 @@ impl Daemon {
             p if follow::ours(p) => self.web_follow_post(conn, p, body).await,
             p if foryou::ours(p) => self.web_foryou_post(token, p, body),
             p if drafts::ours(p) => self.web_drafts_post(body),
+            p if approve::ours(p) => self.web_approve_post(p, body),
             _ => match path.strip_prefix("/api/team/") {
                 Some(what) => self.web_team(token, what, body).await,
                 None => match self.web_write_post(conn, path, body).await {
@@ -2160,6 +2184,7 @@ impl Daemon {
 
 mod actions;
 mod agentfiles;
+mod approve;
 mod computer;
 mod days;
 mod drafts;

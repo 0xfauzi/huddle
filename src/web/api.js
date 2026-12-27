@@ -257,6 +257,8 @@ HUD.api={
  inboundRule:async()=>settings(await get('/api/settings')),
  act:(session,action)=>post('/api/act',{session,action}),
  viewAct:action=>post('/api/view-act',{action}),
+ /* approving with the one who knows (approve.js): who answers a session's risky calls, and handing or taking it back */
+ approveState:session=>get('/api/approve',{session}),hand:(session,to)=>post('/api/approve/hand',{session,to}),unhand:session=>post('/api/approve/unhand',{session}),
  goLive:(session,from_now)=>post('/api/start',{session,from_now}),
  bind:session=>post('/api/bind',{session}),
  joinSession:(host,session)=>post('/api/join',{host,session}),
@@ -265,6 +267,9 @@ HUD.api={
  drafts:()=>get('/api/drafts'),
  keepDraft:(session,text)=>post('/api/drafts',{session,text}),
  /* the same as the page goes: sent with keepalive, so that it arrives after the page is gone (no answer is read) */
+ /* the record of a session kept on this computer, and a decision written down in it (record9.js); goodbye as the page goes, with keepalive */
+ record9:session=>get('/api/record9',{session}),decide9:(session,text)=>post('/api/record9/decide',{session,text}),
+ bye:()=>{try{fetch('/api/bye',{...opts({}),keepalive:true}).catch(()=>{})}catch(e){}},
  keepDraftNow:(session,text)=>{try{fetch('/api/drafts',{...opts({session,text}),keepalive:true}).catch(()=>{})}catch(e){}},
 
  /* ---- sessions that are not live (src/daemon/web/follow.rs) ---- */
