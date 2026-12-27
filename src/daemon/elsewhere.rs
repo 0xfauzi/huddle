@@ -94,7 +94,7 @@ pub(super) fn refusal(machine: &str, why: &str, raise: Raise<'_>) -> String {
 fn by_passkey(command: &str) -> Option<bool> {
     let cli = crate::CLI.to_string();
     let rest = command.strip_prefix(cli.as_str()).unwrap_or(command).trim_start();
-    if rest.starts_with("grant ") || rest.starts_with("pass ") || rest.starts_with("relay ") {
+    if ["grant ", "pass ", "relay ", "remove "].iter().any(|c| rest.starts_with(c)) {
         Some(true)
     } else if rest.starts_with("verify ") {
         Some(false)

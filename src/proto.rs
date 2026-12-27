@@ -1306,6 +1306,15 @@ pub struct PasskeyDoctor {
     pub not_checking: Vec<String>,
     /// This computer's project changes that its teammates' computers do not count, with why.
     pub unconfirmed: Vec<(String, String)>,
+    /// The team counts this computer as one with a screen that only its person reaches.
+    #[serde(default)]
+    pub screen: bool,
+    /// Computers this one took out of the team that its teammates' computers do not count as out, with why.
+    #[serde(default)]
+    pub removals_unconfirmed: Vec<(String, String)>,
+    /// Why teammates' computers do not take the relay this computer moved the team to, if they do not.
+    #[serde(default)]
+    pub relay_unconfirmed: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

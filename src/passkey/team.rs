@@ -656,6 +656,18 @@ impl Fold {
         sig: &str,
         expected: impl Fn(&Stamp, &str) -> Result<Vec<u8>, String>,
     ) -> Result<(), String> {
+        self.confirmed_by(team, by, sig, |stamp, rp, _| expected(stamp, rp))
+    }
+
+    /// `confirmed`, where the record expected may depend on the one the proof carries (a removal lists the computers
+    /// it takes out; `records::remove_for` checks the entry is one of them).
+    pub fn confirmed_by(
+        &self,
+        team: &TeamState,
+        by: &EndpointId,
+        sig: &str,
+        expected: impl Fn(&Stamp, &str, &Value) -> Result<Vec<u8>, String>,
+    ) -> Result<(), String> {
         let Some(origin) = &self.origin else { return Err("no confirm origin counts now".into()) };
         let Some(person) = team.member(by).map(|m| m.person.clone()) else {
             return Err("its signer is unknown".into());
@@ -665,8 +677,9 @@ impl Fold {
         for p in team.passkeys.proofs.values().filter(|p| p.by == *by && p.body.entry == sig) {
             let check = || -> Result<(), String> {
                 let bytes = unb64(&p.body.proof.record, super::MAX_RECORD, "record")?;
-                let stamp = Stamp::of(&parse_record(&bytes)?)?;
-                let want = expected(&stamp, origin)?;
+                let got = parse_record(&bytes)?;
+                let stamp = Stamp::of(&got)?;
+                let want = same_name(expected(&stamp, origin, &got)?, &got);
                 super::check_proof(&p.body.proof, &want, super::CONFIRM_LABEL, origin, &keys)
             };
             match check() {
@@ -676,6 +689,17 @@ impl Fold {
         }
         Err(why)
     }
+}
+
+/// `want` with the team's name as the record `got` has it: the name is shown to the person, never checked, and a team
+/// renamed after a confirmation keeps what was confirmed (the team's id and founder are checked).
+fn same_name(want: Vec<u8>, got: &Value) -> Vec<u8> {
+    let Ok(mut w) = parse_record(&want) else { return want };
+    let (Some(name), Some(t)) = (got.pointer("/team/name"), w.get_mut("team").and_then(Value::as_object_mut)) else {
+        return want;
+    };
+    t.insert("name".into(), name.clone());
+    super::record_bytes(&w).unwrap_or(want)
 }
 
 #[cfg(test)]

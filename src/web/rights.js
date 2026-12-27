@@ -340,7 +340,8 @@ async function load(){if(ui.loading)return ui.loading;ui.loading=(async()=>{try{
 R.reload=load;
 /* a code shown for Huddle's window, followed here: when it is settled (wherever the page is), then() with how */
 const settle=(key,then)=>{const c=C.CODES.get(key);if(!c)return;const t=c.ticket;const iv=setInterval(async()=>{if(C.CODES.get(key)?.ticket===t)return;clearInterval(iv);let s=null;try{s=await API.confirm(t)}catch(e){if(/^no confirmation/.test(e.message||''))s={state:'unavailable',message:'Huddle on this computer was started again, and its window closed with it. Nothing was given.'}}then(s||{})},600);setTimeout(()=>clearInterval(iv),600000)};
-const ask=async(key,p,then)=>{const r=await D.ask(key,p);if(r.ok&&r.confirm)settle(key,s=>then?.(s,r));return r};
+/* confirmed with a passkey (a computer without a screen, passkey.js): done when the answer comes, as a confirmed window */
+const ask=async(key,p,then)=>{const r=await D.ask(key,p);if(r.ok&&r.confirm)settle(key,s=>then?.(s,r));else if(r.ok&&HUD.passkey?.ready())await then?.({state:'confirmed'},r);return r};
 /* the access, as drawn now: the clock is this browser's; rights taken back that a computer has not heard of yet */
 const accessNow=()=>({...ui.A,now:Date.now(),grants:ui.A.grants.map(g=>ui.late[g.id]&&g.state==='revoked'?{...g,late:ui.late[g.id]}:g)});
 const noteLate=taken=>{for(const t of taken||[])if(t.late&&t.late.length)ui.late[t.id]=t.late.map(x=>String(x).replace(/ \(.*\)$/,''))};
@@ -627,8 +628,8 @@ R.teamRights=(S9,w,o={})=>{
      const r=await ask('rpgive:'+w,API.grant(w,gv.right,gv.project,Math.round(gv.hours*60),gv.session||null),async st2=>{await personLoad(w);const nw=s.A.grants.find(x=>!before.has(x.id)&&x.state==='live');
       if(nw||st2.state==='confirmed'){gv.said=`Given. ${w} may ${R.may({...(nw||{right:gv.right,session:gv.session,label:null,project:gv.project}),grantor:me},me)} until ${when(nw?nw.expires_at:Date.now()+gv.hours*HOUR)}.`;C.say(gv.said);o.changed?.()}
       else{gv.closed=true;gv.err=R.notGiven(st2)}C.redraw()});
-     if(!r.ok){gv.err=r.error;C.redraw()}})),D.lnk('Not now',()=>{s.give=null;o.back?.()})),
-     D.say(gv.session?`Only that session, for as long as it runs. Huddle asks in its window first. Taking it back works at once.`:'Huddle asks in its window first. Taking it back works at once.','m'))}}}
+     if(!r.ok){gv.err=r.error;C.redraw()}}),1),D.lnk('Not now',()=>{s.give=null;o.back?.()})),
+     D.say(`${gv.session?'Only that session, for as long as it runs. ':''}${HUD.passkey?.ready()?'You confirm it with your passkey first':'Huddle asks in its window first'}. Taking it back works at once.`,'m'))}}}
  else S9.push(h('div',{cls:'row9 rg-more'},D.lnk(`Give ${w} more`,()=>{s.give=null;s.said=null;o.give?.()}),gave.length?D.lnk('Take back everything',async()=>{const r=await D.ask('rtake',API.revokeAll(w));await after(r,r.said||`${w} may do nothing in your sessions now.`)}):null,o.write||null),
   /* why giving waits is said where giving is (Give X more opens it); said here only when nothing above leads to the fix */
   /* (no project in common: Give X more says so, with Not now; no stray sentence under the link) */
@@ -843,7 +844,7 @@ R.project=(P,sm,o)=>{/* the panel is for the project the side was opened for; on
   if(PU.said&&PU.said.who===pk)info.append(D.done(PU.said.t));
   if(can&&pk!==me&&pk!==p.owner&&!adm)info.append(cdA?D.wcode(cdA.code,`${pk} could then add people, take out repositories and loosen the rules.`,()=>D.hide('rpadm:'+pk)):D.row(D.lnk('Let them change the project',async()=>{const r=await ask('rpadm:'+pk,API.projectAdmin(P.name,pk,true),async()=>{await o.refresh();const q=o.proj(P.name);if(q&&q.admins.includes(pk))PU.said={who:pk,t:`${pk} may change ${P.name} now.`};C.redraw()});if(r.ok&&!r.confirm)reload()})))}
  else if(PU.said&&PU.said.who&&!p.people.includes(PU.said.who))out.push(D.done(PU.said.t));
- if(!ended&&!adding&&!(pk&&p.people.includes(pk)))out.push(D.say(can&&outside.length&&!others.length?`Press a name to add that person. They see the sessions of ${P.name} and can write to them. Huddle asks in its window first.`:can&&outside.length?'Press a name to see what that person may do here, or a grey one to add them.':'Press a name to see what that person may do here.','m'));
+ if(!ended&&!adding&&!(pk&&p.people.includes(pk)))out.push(D.say(can&&outside.length&&!others.length?`Press a name to add that person. They see the sessions of ${P.name} and can write to them. ${HUD.passkey?.ready()?'You confirm it with your passkey first.':'Huddle asks in its window first.'}`:can&&outside.length?'Press a name to see what that person may do here, or a grey one to add them.':'Press a name to see what that person may do here.','m'));
  /* repositories */
  out.push(h('h3',{cls:'h9'},'Repositories'));
  const repoOut=PU.said&&PU.said.repo;

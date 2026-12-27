@@ -345,20 +345,22 @@ impl Daemon {
             Box::new(move |d| {
                 Box::pin(async move {
                     let i = d.invite(true, hours).await?;
-                    Ok(if i.code == i.ticket {
-                        format!(
-                            "A one-time link for another computer of yours: {}. It works once, within {} hours.",
-                            i.code, i.hours
-                        )
-                    } else {
-                        format!(
-                            "Four words for another computer of yours: {}. They work once, within {} hours, while \
-                             this computer is online.",
-                            i.code, i.hours
-                        )
-                    })
+                    Ok(me_words_said(&i))
                 })
             }),
+        )
+    }
+}
+
+/// What the page is told of words made for another computer of this person's (team.js reads the words from it).
+pub(in crate::daemon) fn me_words_said(i: &crate::proto::InviteInfo) -> String {
+    if i.code == i.ticket {
+        format!("A one-time link for another computer of yours: {}. It works once, within {} hours.", i.code, i.hours)
+    } else {
+        format!(
+            "Four words for another computer of yours: {}. They work once, within {} hours, while this computer is \
+             online.",
+            i.code, i.hours
         )
     }
 }

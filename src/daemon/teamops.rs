@@ -622,16 +622,26 @@ impl Daemon {
     /// Makes an invite: a code (this machine listens for it until it is used or expires) and the equivalent
     /// long ticket (which any teammate's machine can redeem).
     pub(super) async fn invite(&self, me: bool, hours: u64) -> Result<InviteInfo> {
+        self.invite_with(me, hours, false).await
+    }
+
+    /// `invite`; `confirmed`: words for another computer of this person's that the person confirmed with their passkey
+    /// on the Huddle page (`passkeys`).
+    pub(super) async fn invite_with(&self, me: bool, hours: u64, confirmed: bool) -> Result<InviteInfo> {
         // Words for another computer of this person's, made on a computer without a screen once the team checks
-        // passkeys, would let an agent here bring in a computer of its own as the person (DESIGN.md 4.7).
+        // passkeys, would let an agent here bring in a computer of its own as the person (DESIGN.md 4.7), unless the
+        // person confirmed them with their passkey. Even then the computer they let in counts as one with a screen
+        // only once a teammate confirms it, and is in no project by itself.
         if me
+            && !confirmed
             && let Some(t) = self.team_state()
             && crate::passkey::team::checking(&t)
             && !crate::passkey::team::screen_trusted(&t, &self.key.public())
         {
             bail!(
                 "No words were made: this computer has no screen, and an agent here could use them to bring in a \
-                 computer of its own as you. Make them on a computer of yours that has a screen."
+                 computer of its own as you. Make them on your Huddle page here (`{CLI} page`), where you confirm them \
+                 with your passkey, or on a computer of yours that has a screen."
             );
         }
         // Made on the network that runs once a swap under way is done, and listened for there.
@@ -985,12 +995,36 @@ impl Daemon {
 
     /// Takes `who` out. Reached only from a window the person confirmed (`remove_start`).
     pub(super) fn remove(self: &Arc<Self>, who: &str) -> Result<String> {
+        self.remove_with(who, None)
+    }
+
+    /// `remove`; `signed`: the member entries that take them out, signed when the person was asked, and the passkey's
+    /// confirmation of them, which goes beside each so that teammates' computers count it (`passkeys`).
+    pub(super) fn remove_with(
+        self: &Arc<Self>,
+        who: &str,
+        signed: Option<(Vec<crate::team::Signed<crate::team::Member>>, crate::passkey::Proof)>,
+    ) -> Result<String> {
         let (state, removed) = {
             let mut g = self.inner.lock().unwrap();
             let team = g.team.as_mut().ok_or_else(|| anyhow!("not in a team"))?;
             let hits = team_hits(team, &self.key.public(), who)?;
-            for (id, person, machine) in &hits {
-                team.put_member(&self.key, *id, person, machine, false);
+            match signed {
+                Some((entries, proof)) => {
+                    let named: Vec<EndpointId> = entries.iter().map(|e| e.body.endpoint).collect();
+                    if named.len() != hits.len() || hits.iter().any(|h| !named.contains(&h.0)) {
+                        bail!("Nobody was taken out: the team changed while you confirmed. Ask again.");
+                    }
+                    for e in entries {
+                        crate::passkey::team::attach(team, &self.key, &e.sig, proof.clone());
+                        team.members.insert(e.body.endpoint.to_string(), e);
+                    }
+                }
+                None => {
+                    for (id, person, machine) in &hits {
+                        team.put_member(&self.key, *id, person, machine, false);
+                    }
+                }
             }
             // They knew the team link; make a new one.
             team.new_link(&self.key);
@@ -1217,7 +1251,7 @@ fn sign_in_needs_a_link(invite_text: &str, proof: Option<&str>) -> Result<()> {
 
 /// The computers `who` names, all of one person: `person`, `person/machine`, a machine name, or the start of a
 /// machine's key. A person's name means that person, also where someone else's computer has the same name.
-fn team_hits(team: &TeamState, me: &EndpointId, who: &str) -> Result<Vec<(EndpointId, String, String)>> {
+pub(super) fn team_hits(team: &TeamState, me: &EndpointId, who: &str) -> Result<Vec<(EndpointId, String, String)>> {
     let is_person = team.active().any(|m| m.person == who);
     let hits: Vec<(EndpointId, String, String)> = team
         .active()

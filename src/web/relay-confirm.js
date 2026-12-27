@@ -54,6 +54,23 @@ const templates = {
       el('p', '', 'This counts only on ', b(`${r.person}/${r.from.machine}`), '. It keeps out someone else who reaches that computer\u2019s Huddle page; an agent there can still act as you there.'));
     return true;
   },
+  'remove': (r, w) => {
+    const out = (w.out || []).filter(x => x && typeof x === 'object');
+    const people = [...new Set(out.map(x => String(x.person)))];
+    $('title').textContent = people.length === 1 ? `Take ${shown(people[0])} out of the team` : 'Take computers out of the team';
+    $('body').replaceChildren(
+      el('p', 'big', 'Take ', b(out.map(x => `${x.person}/${x.machine}`).join(', ')), ' out of the team ', b(r.team.name), '.'),
+      el('p', '', out.length === 1 ? 'That computer stops reaching every computer of the team and leaves every project.' : 'Those computers stop reaching every computer of the team and leave every project.',
+        ' The team link changes too, so the one they have stops working. To come back they need a new link.'));
+    return true;
+  },
+  'invite-me': (r, w) => {
+    $('title').textContent = 'Let another computer of yours join';
+    $('body').replaceChildren(
+      el('p', 'big', 'Make words that let another computer join the team ', b(r.team.name), ' as ', b(w.person), ', once, within ', b(`${Number(w.hours) || 24} hours`), '.'),
+      el('p', '', 'Go on only if you are about to use them on a computer of your own. It counts as yours in the team. It is in a project once it is let in there, and confirms nothing as a computer with a screen until a teammate confirms it has one.'));
+    return true;
+  },
   'relay': (r, w) => {
     $('title').textContent = 'Move the whole team to another relay';
     $('body').replaceChildren(

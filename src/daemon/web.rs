@@ -1588,6 +1588,10 @@ impl Daemon {
             Err(e) => said_no(e),
         };
         match path {
+            "/api/passkey/finish" => match self.passkey_finish_web(body).await {
+                Some(v) => reply_json(v),
+                None => refuse(StatusCode::BAD_REQUEST),
+            },
             p if p.starts_with("/api/passkey/") => match self.passkey_api(p, Some(body)) {
                 Some(v) => reply_json(v),
                 None => refuse(StatusCode::BAD_REQUEST),
@@ -2160,7 +2164,7 @@ mod drafts;
 mod folder;
 mod follow;
 mod foryou;
-mod lifecycle;
+pub(super) mod lifecycle;
 mod record;
 mod rights;
 /// A gate rule in the page's words, for Huddle's window too (`approver`).

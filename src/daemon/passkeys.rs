@@ -74,6 +74,16 @@ enum What {
     Project {
         entry: Box<Signed<ProjectEntry>>,
     },
+    /// Taking a person (or one computer of theirs) out of the team: the member entries, signed already.
+    Remove {
+        who: String,
+        hits: Vec<(EndpointId, String, String)>,
+        entries: Vec<Signed<crate::team::Member>>,
+    },
+    /// Words for another computer of this person's (`huddle invite --me`), made once confirmed (counts only here).
+    InviteMe {
+        hours: u64,
+    },
     /// The team's metadata moving it to another relay, signed already.
     Relay {
         meta: Box<Signed<Meta>>,
@@ -272,7 +282,24 @@ struct BeginBody {
     relay: Option<RelayAsk>,
     #[serde(default)]
     verify: Option<VerifyAsk>,
+    #[serde(default)]
+    remove: Option<RemoveAsk>,
+    #[serde(default)]
+    invite_me: Option<InviteMeAsk>,
     opener: String,
+}
+
+/// Words for another computer of one's own, as the page asks them (`/api/team/words` with `me`).
+#[derive(Deserialize)]
+struct InviteMeAsk {
+    #[serde(default)]
+    hours: Option<u64>,
+}
+
+/// Taking someone out of the team, as the page asks it (`/api/people/remove`): a person, or `person/machine`.
+#[derive(Deserialize)]
+struct RemoveAsk {
+    who: String,
 }
 
 /// Comparing words with a teammate, as the page asks it (`/api/people/compare`).
@@ -370,6 +397,9 @@ struct TestSignBody {
     project: Option<ProjectAsk>,
     #[serde(default)]
     relay: Option<String>,
+    /// A person (or `person/machine`) to take out of the team.
+    #[serde(default)]
+    remove: Option<String>,
     #[serde(default)]
     proof: Option<Proof>,
 }
@@ -620,6 +650,22 @@ impl Daemon {
             }
             return Ok(json!({ "said": "relay signed and sent" }));
         }
+        if let Some(who) = b.remove {
+            // Signed and sent to the others, as an agent's own build could; a proof given is attached as it is.
+            let mut state = self.team_state().ok_or_else(|| anyhow!("not in a team"))?;
+            let hits = super::teamops::team_hits(&state, &self.key.public(), &who)?;
+            for (id, person, machine) in &hits {
+                state.put_member(&self.key, *id, person, machine, false);
+                if let Some(proof) = &b.proof {
+                    let sig = state.members[&id.to_string()].sig.clone();
+                    pt::attach(&mut state, &self.key, &sig, proof.clone());
+                }
+            }
+            if let Some(net) = self.net() {
+                net.broadcast(&crate::net::Wire::State { state: Box::new(state) });
+            }
+            return Ok(json!({ "said": format!("removal of {who} signed and sent") }));
+        }
         bail!("nothing to sign")
     }
 
@@ -640,6 +686,16 @@ impl Daemon {
                 .map(|m| format!("{}/{}", m.person, m.machine))
                 .collect(),
             unconfirmed: team.project_unconfirmed(&me),
+            screen: pt::screen_trusted(&team, &me),
+            removals_unconfirmed: team
+                .members
+                .values()
+                .filter(|e| e.by == me && !e.body.active)
+                .filter_map(|e| {
+                    team.removal_unconfirmed(e).map(|why| (format!("{}/{}", e.body.person, e.body.machine), why))
+                })
+                .collect(),
+            relay_unconfirmed: (team.meta.by == me).then(|| team.relay_unconfirmed_own()).flatten(),
         })
     }
 
@@ -804,8 +860,11 @@ impl Daemon {
             |deadline: i64| Stamp { nonce: random_hex(), made_at: now, expires_at: (now + MAX_LIFE_MS).min(deadline) };
         let (what, record, stamp, input, shown) = if let Some(request) = b.request {
             let entry = self.approvals.lock().unwrap().inbound.get(&request).cloned();
-            let entry = entry
-                .ok_or_else(|| anyhow!("No request {} waits for your answer here.", util::one_line(&request, 40)))?;
+            let entry = entry.ok_or_else(|| {
+                anyhow!(
+                    "This call no longer waits for your answer: it was answered, refused or ended. Nothing was allowed."
+                )
+            })?;
             let r = &entry.request.body;
             if r.deadline - now < 30_000 {
                 bail!("Too little time is left to answer this request.");
@@ -864,6 +923,24 @@ impl Daemon {
             let what = json!({ "person": ask.person, "words": info.words.join(" "), "theirs": info.theirs, "mine": info.mine });
             let record = local_record(&team, &me, "verify", what, &st, &origin).map_err(|e| anyhow!(e))?;
             (What::Verify { person: ask.person, digest: ask.digest }, record, st, None, None)
+        } else if let Some(ask) = b.remove {
+            let hits = super::teamops::team_hits(&team, &me, &ask.who)?;
+            // Signed now, on a copy: the record names these very entries, and they are published only once confirmed.
+            let mut t = team.clone();
+            for (id, person, machine) in &hits {
+                t.put_member(&self.key, *id, person, machine, false);
+            }
+            let entries: Vec<Signed<crate::team::Member>> =
+                hits.iter().filter_map(|h| t.members.get(&h.0.to_string()).cloned()).collect();
+            let st = stamp(i64::MAX);
+            let record = passkey::records::remove(&team, &me, &entries, &st, &origin).map_err(|e| anyhow!(e))?;
+            (What::Remove { who: ask.who, hits, entries }, record, st, None, None)
+        } else if let Some(ask) = b.invite_me {
+            let hours = ask.hours.unwrap_or(24).clamp(1, 24 * 30);
+            let st = stamp(i64::MAX);
+            let what = json!({ "person": self.person, "hours": hours });
+            let record = local_record(&team, &me, "invite-me", what, &st, &origin).map_err(|e| anyhow!(e))?;
+            (What::InviteMe { hours }, record, st, None, None)
         } else if let Some(ask) = b.relay {
             let relays = super::teamops::asked_relay(ask.url, ask.relay, crate::render::NO_PUBLIC_RELAY)?;
             let url = relays.choice.url().map(String::from);
@@ -940,6 +1017,20 @@ impl Daemon {
                     "Changed project {name}. Your teammates' computers check your passkey's confirmation as it reaches them."
                 )
             }
+            What::Remove { who, hits, entries } => {
+                let now = super::teamops::team_hits(&team, &self.key.public(), &who).ok();
+                if now.as_ref() != Some(&hits) {
+                    bail!("Nobody was taken out: the team changed while you confirmed. Ask again.");
+                }
+                self.remove_with(&who, Some((entries, proof)))?;
+                log(&format!("{who} taken out of the team, confirmed by {}'s passkey", self.person));
+                format!(
+                    "Took {who} out. Your teammates' computers check your passkey's confirmation as it reaches them. \
+                     The team link changed too: Invite someone shows the new one."
+                )
+            }
+            // Made by the async side (`passkey_finish_web`): words are listened for on the network.
+            What::InviteMe { hours } => return Ok(json!({ "invite_me": hours })),
             What::Relay { meta, relays } => {
                 let d = self.clone();
                 let to = meta.body.relay.clone().unwrap_or_else(|| "no relay".into());
@@ -955,6 +1046,26 @@ impl Daemon {
             What::Register { .. } => unreachable!(),
         };
         Ok(json!({ "said": said }))
+    }
+
+    /// `POST /api/passkey/finish` from the page: `passkey_finish`, then what is made only on the network (words for
+    /// another computer of this person's).
+    pub(super) async fn passkey_finish_web(self: &Arc<Self>, body: &[u8]) -> Option<Value> {
+        let b: FinishBody = serde_json::from_slice(body).ok()?;
+        let err = |e: anyhow::Error| json!({ "error": format!("{e:#}") });
+        Some(match self.passkey_finish(b) {
+            Ok(v) => match v.get("invite_me").and_then(Value::as_u64) {
+                Some(hours) => match self.invite_with(true, hours, true).await {
+                    Ok(i) => {
+                        log(&format!("words for another computer of {} made, confirmed by the passkey", self.person));
+                        json!({ "said": super::web::lifecycle::me_words_said(&i) })
+                    }
+                    Err(e) => err(e),
+                },
+                None => v,
+            },
+            Err(e) => err(e),
+        })
     }
 
     /// `POST /api/passkey/register/begin`: the bind record for the register page.

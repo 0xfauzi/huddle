@@ -800,6 +800,27 @@ fn passkeys_section(p: &crate::proto::PasskeyDoctor) -> Section {
             "update Huddle there",
         ));
     }
+    if p.checks && !p.no_screen && !p.screen {
+        c.push(Check::problem(
+            "this computer",
+            "the team does not count it as a computer with a screen yet, so what you change in projects here does not count on your teammates' computers",
+            "on the Team page of `huddle page`, show it in Huddle's window; then a teammate confirms it on theirs",
+        ));
+    }
+    for (who, why) in &p.removals_unconfirmed {
+        c.push(Check::problem(
+            &format!("{who} taken out"),
+            &format!("your teammates' computers still count it in the team: {why}"),
+            "take it out again on your Huddle page, where you confirm it with your passkey",
+        ));
+    }
+    if let Some(why) = &p.relay_unconfirmed {
+        c.push(Check::problem(
+            "relay",
+            &format!("your teammates' computers do not take the relay you chose: {why}"),
+            "choose it again on your Huddle page, where you confirm it with your passkey",
+        ));
+    }
     for (project, why) in &p.unconfirmed {
         c.push(Check::problem(
             &format!("project {project}"),

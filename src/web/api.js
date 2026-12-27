@@ -139,9 +139,9 @@ HUD.api={
  joinTeam:(text,person,leave,end_live,machine)=>post('/api/team/join',{link:text,person:person||undefined,machine:machine||undefined,leave:!!leave,end_live:!!end_live}),
  leaveTeam:(force,end_live)=>post('/api/team/leave',{force:!!force,end_live:!!end_live}),
  link:renew=>post('/api/team/link',{new:!!renew}),
- invite:(me,hours)=>post('/api/team/words',{me:!!me,hours}),
+ invite:(me,hours)=>(me&&pk({invite_me:{hours}}))||post('/api/team/words',{me:!!me,hours}),
  /* a person, or one computer of theirs */
- removeFromTeam:(person,machine)=>post('/api/people/remove',{who:machine?`${person}/${machine}`:person}),
+ removeFromTeam:(person,machine)=>pk({remove:{who:machine?`${person}/${machine}`:person}})||post('/api/people/remove',{who:machine?`${person}/${machine}`:person}),
  /* the twelve words, and the computers they cover */
  async keys(person){const v=await get('/api/people/words',{person});return{words:v.words,digest:v.digest,status:v.status,legacy:!!v.legacy,mine:(v.mine||[]).map(nameKey),theirs:(v.theirs||[]).map(nameKey)}},
  /* the window is for the words shown: the digest they came from goes with it */

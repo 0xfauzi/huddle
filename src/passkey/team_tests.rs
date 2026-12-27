@@ -364,3 +364,76 @@ fn a_binding_counts_when_the_asking_computers_clock_is_ahead() {
     bind(&mut w.t, &w.bob, &a, now_ms()).unwrap();
     assert_eq!(counting(&w.t, "alice").len(), 1);
 }
+
+/// alice's passkey over the record of the removal `e` (made by her workspace), with `rp` as the origin.
+fn removal_proof(w: &World, soft: &Soft, e: &Signed<crate::team::Member>, rp: &str) -> super::super::Proof {
+    let stamp = Stamp { nonce: "a".repeat(32), made_at: now_ms(), expires_at: now_ms() + 60_000 };
+    let rec = crate::passkey::records::remove(&w.t, &w.ws.public(), std::slice::from_ref(e), &stamp, rp).unwrap();
+    let a = soft.assert(rp, &crate::passkey::challenge(crate::passkey::CONFIRM_LABEL, &rec));
+    super::super::Proof { record: b64(&rec), assertion: a }
+}
+
+/// The agent in alice's workspace signs carol out of the team, as it can with the workspace's key. bob's computer
+/// counts it only with alice's passkey over that very removal.
+#[test]
+fn attack_the_workspace_takes_a_teammate_out_only_with_the_persons_passkey() {
+    let mut w = world();
+    let (soft, _) = bound(&mut w);
+    assert!(checking(&w.t));
+    let carol = w.carol.public().to_string();
+    let mut theirs = w.t.clone();
+    theirs.put_member(&w.ws, w.carol.public(), "carol", "air", false);
+    let e = theirs.members[&carol].clone();
+    let mut bobs = w.t.clone();
+    bobs.merge(&theirs).unwrap();
+    assert!(bobs.members[&carol].body.active, "no proof: carol stays in");
+    assert!(bobs.removal_unconfirmed(&e).unwrap().contains("no passkey confirmation"));
+
+    // A proof made at another origin, and one over the removal of someone else, do not hold.
+    let mut t2 = theirs.clone();
+    attach(&mut t2, &w.ws, &e.sig, removal_proof(&w, &soft, &e, "https://evil.example.com"));
+    bobs.merge(&t2).unwrap();
+    assert!(bobs.members[&carol].body.active, "another origin");
+    let mut other = w.t.clone();
+    other.put_member(&w.ws, w.laptop.public(), "alice", "laptop", false);
+    let laptop_out = other.members[&w.laptop.public().to_string()].clone();
+    let mut t3 = theirs.clone();
+    attach(&mut t3, &w.ws, &e.sig, removal_proof(&w, &soft, &laptop_out, ORIGIN));
+    bobs.merge(&t3).unwrap();
+    assert!(bobs.members[&carol].body.active, "a proof that names other computers");
+    // Attached by another computer (bob's), the right proof does not count either: only its signer's.
+    let mut t4 = theirs.clone();
+    attach(&mut t4, &w.bob, &e.sig, removal_proof(&w, &soft, &e, ORIGIN));
+    bobs.merge(&t4).unwrap();
+    assert!(bobs.members[&carol].body.active, "attached by another computer");
+
+    // With alice's passkey over it, attached by the workspace: it counts, and still after the team is renamed.
+    attach(&mut theirs, &w.ws, &e.sig, removal_proof(&w, &soft, &e, ORIGIN));
+    bobs.merge(&theirs).unwrap();
+    assert!(!bobs.members[&carol].body.active, "confirmed with alice's passkey");
+    let renamed = {
+        let mut t = bobs.clone();
+        t.meta = Signed::new(
+            crate::team::Meta { name: "acme two".into(), relay: t.meta.body.relay.clone(), ts: t.meta.body.ts + 1 },
+            &w.bob,
+            &t.id,
+            "meta",
+        );
+        t
+    };
+    assert!(renamed.removal_unconfirmed(&e).is_none(), "a rename keeps what was confirmed");
+}
+
+/// A computer that takes itself out, and a removal signed by a computer with a screen, need no passkey.
+#[test]
+fn leaving_and_a_removal_from_a_screen_need_no_passkey() {
+    let mut w = world();
+    let _ = bound(&mut w);
+    let mut theirs = w.t.clone();
+    theirs.put_member(&w.ws, w.ws.public(), "alice", "ws", false);
+    theirs.put_member(&w.bob, w.carol.public(), "carol", "air", false);
+    let mut t = w.t.clone();
+    t.merge(&theirs).unwrap();
+    assert!(!t.members[&w.ws.public().to_string()].body.active);
+    assert!(!t.members[&w.carol.public().to_string()].body.active);
+}

@@ -7,7 +7,7 @@
 use super::{Stamp, record_bytes, sha256_hex};
 use crate::{
     project::ProjectEntry,
-    team::{Meta, Signed, TeamState},
+    team::{Member, Meta, Signed, TeamState},
 };
 use iroh::EndpointId;
 use serde_json::{Value, json};
@@ -83,6 +83,62 @@ pub fn relay(team: &TeamState, m: &Signed<Meta>, stamp: &Stamp, rp: &str) -> Res
     r.insert("what".into(), json!({ "relay": m.body.relay, "name": m.body.name }));
     r.insert("object".into(), json!(sha256_hex(m.sig.as_bytes())));
     record_bytes(&Value::Object(r))
+}
+
+/// One computer a removal takes out, as its record lists it: whose, which, and the hash of the member entry's
+/// signature, so a proof belongs to those entries only.
+fn removed(e: &Signed<Member>) -> Value {
+    json!({ "person": e.body.person, "machine": e.body.machine, "endpoint": e.body.endpoint.to_string(),
+            "entry": sha256_hex(e.sig.as_bytes()) })
+}
+
+/// The record of taking computers out of the team (one person's, signed by `by` together), as the confirm page shows
+/// it.
+pub fn remove(
+    team: &TeamState,
+    by: &EndpointId,
+    entries: &[Signed<Member>],
+    stamp: &Stamp,
+    rp: &str,
+) -> Result<Vec<u8>, String> {
+    let out: Vec<Value> = entries.iter().map(removed).collect();
+    remove_listing(team, by, out, stamp, rp)
+}
+
+fn remove_listing(
+    team: &TeamState,
+    by: &EndpointId,
+    out: Vec<Value>,
+    stamp: &Stamp,
+    rp: &str,
+) -> Result<Vec<u8>, String> {
+    if out.is_empty() || out.len() > 64 {
+        return Err("a removal lists one to 64 computers".into());
+    }
+    let mut r = head(team, by, "remove", stamp, rp);
+    r.insert("what".into(), json!({ "out": out }));
+    r.insert("object".into(), Value::Null);
+    record_bytes(&Value::Object(r))
+}
+
+/// The record a removal's proof must be over for the member entry `e`, given the record the proof carries (`got`):
+/// that record's list of computers, which must hold `e` exactly as it is signed. The others it lists were taken out
+/// in the same confirmation; the person saw all of them.
+pub fn remove_for(
+    team: &TeamState,
+    e: &Signed<Member>,
+    got: &Value,
+    stamp: &Stamp,
+    rp: &str,
+) -> Result<Vec<u8>, String> {
+    if e.body.active {
+        return Err("it is not a removal".into());
+    }
+    let out = got.get("what").and_then(|w| w.get("out")).and_then(Value::as_array).cloned().unwrap_or_default();
+    if !out.contains(&removed(e)) {
+        return Err("its confirmation names other computers".into());
+    }
+    remove_listing(team, &e.by, out, stamp, rp)
 }
 
 /// Whether `next` gives more than `prev` (DESIGN.md 4.7): a person, a computer, a repository or an admin added, every

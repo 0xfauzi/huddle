@@ -209,6 +209,17 @@ const RULES: &[Rule] = &[
         from: "add one on the Computer page of `huddle page`, then have a teammate with a screen bind it",
         to: "add one under Your passkey on This computer, then have a teammate with a screen bind it",
     },
+    Rule {
+        line: "on the Team page of `huddle page`, show it in Huddle's window; then a teammate confirms it on theirs",
+        from: "on the Team page of `huddle page`, show it in Huddle's window; then a teammate confirms it on theirs",
+        to: "on the Team page, show it in Huddle's window; then a teammate confirms it on theirs",
+    },
+    // words for another computer of one's own, asked in a workspace's terminal (teamops.rs)
+    Rule {
+        line: "computer of its own as you. Make them on your Huddle page here (`{CLI} page`), where you confirm them \\",
+        from: "Make them on your Huddle page here (`huddle page`), where you confirm them",
+        to: "Make them here, on Team, Invite someone, where you confirm them",
+    },
     // a project change on a computer without a screen, sent without a passkey (teamops.rs)
     Rule {
         line: "Huddle page here (`{CLI} page`), where you confirm it with your passkey",
