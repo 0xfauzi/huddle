@@ -582,7 +582,7 @@ function send(){const ta=$('#msg');if(!ta)return;const v=ta.value.trim();$('#no-
  if(no){ta.after(h('p',{id:'no-send',role:'alert','data-v':v},no));rows=null;return}
  const pk=U.pick?.split(':'),text=pk?`About line ${pk[1]} of ${S.files[pk[0]]}: ${v}`:v;
  const a=me()?{act:'prompt',text,seen:S.info?.version||0,take:S.driver!==ME}:{act:'input',text};
- act(a,()=>{ta.value='';DRAFT.set(S.sid,'');BACK9.delete(S.sid);keep9(S.sid,'',1);U.pick=null;if(!me()&&!drive){const l=MINE.get(S.sid)||[];l.push({id:'m'+Date.now(),at:Date.now(),by:ME,text:v,st:'open'});MINE.set(S.sid,l)}else fly='msg';redraw()})}
+ act(a,()=>{ta.value='';HUD.writing?.sent?.(ta);DRAFT.set(S.sid,'');BACK9.delete(S.sid);keep9(S.sid,'',1);U.pick=null;if(!me()&&!drive){const l=MINE.get(S.sid)||[];l.push({id:'m'+Date.now(),at:Date.now(),by:ME,text:v,st:'open'});MINE.set(S.sid,l)}else fly='msg';redraw()})}
 /* ending asks on the page, beside what it ends, not in a browser dialog */
 let ENDING=null;
 function endIt(){if(S.isHost){ENDING=S.sid;draw();requestAnimationFrame(()=>$('#endno')?.focus());return}else act({act:'leave'},()=>{LIVE.delete(S.sid);refetch(200)})}
@@ -970,7 +970,7 @@ function talkBox(sx){wr9(sx.id);const id=sx.id,bx=isBox(sx),L=withS(id),shown9=U
  ta=h('textarea',{id:'wmsg',rows:1,maxlength:20000,placeholder:toP?`Write to ${sx.person}`:bx?`Write to ${lab(sx)}`:`Write to ${sx.person===ME?'your':'their'} ${agentName(sx.agent)}`,'aria-label':toP?`Write to ${sx.person}, on ${sx.person}\u2019s Huddle page, about ${lab(sx)}`:bx?`Write to ${boxName(sx)}`:`Write to ${dest} in ${lab(sx)}`});ta.value=WR;ta.oninput=()=>{WR=ta.value;ta.style.height='0';ta.style.height=ta.scrollHeight+'px';$('#wsend')?.classList.toggle('idle',!ta.value.trim())};
  /* words already in the field (the asking sentence, or what was typed before a redraw) are seen whole, not cut by a one-line field */
  requestAnimationFrame(()=>{if(ta.isConnected&&ta.value){ta.style.height='0';ta.style.height=ta.scrollHeight+'px'}});
- const go1=async()=>{const v=ta.value.trim();if(!v){ta.focus();return}try{if(toP){await WP.sendToPerson(sx.person,v,{session:id,turn:U.level!=='session'&&U.selMs!=null?String(U.selMs):null});sent9(id,v);say(`Sent to ${sx.person}.`);project();return}await API.viewAct({act:'write',to:`${sx.person}/${sx.label||sx.id}`,body:v});sent9(id,v);say('Sent.');refetch(200)}catch(e){$('#wno')?.remove();ta.after(h('p',{id:'wno',role:'alert',cls:'no9'},e.message))}};
+ const go1=async()=>{const v=ta.value.trim();if(!v){ta.focus();return}try{if(toP){await WP.sendToPerson(sx.person,v,{session:id,turn:U.level!=='session'&&U.selMs!=null?String(U.selMs):null});sent9(id,v);say(`Sent to ${sx.person}.`);project();return}/* the address is the session's mailbox name, which a live session that has not yet told its label still has */const tw=await API.writeTo?.().catch(()=>null),mb=(tw?.sessions||[]).find(x=>x.activity===id)?.session?.replace(/@[^@/]*$/,'');await API.viewAct({act:'write',to:mb||`${sx.person}/${sx.label||sx.id}`,body:v});sent9(id,v);say('Sent.');refetch(200)}catch(e){$('#wno')?.remove();ta.after(h('p',{id:'wno',role:'alert',cls:'no9'},e.message))}};
  ta.onkeydown=e=>{e.stopPropagation();if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();go1()}if(e.key==='Escape'){U.side=null;project()}};
  const sec=h('section',{cls:'talk','data-talk':id,'aria-label':`Messages with ${lab(sx)}`},
   L.length>6&&h('button',{cls:'less',on:()=>{U.allTalk=!U.allTalk;project()}},U.allTalk?'Show the last 6':`${L.length-6} earlier`),
