@@ -635,7 +635,7 @@ try:
           (r, follows["alice"].last().get("notes")))
 
     # ---- 5. carol's older Huddle ----
-    a = until(lambda: next((a for a in asked_to(follows["bob"].last(), "carol")), None), 10) or {}
+    a = until(lambda: next((a for a in asked_to(follows["bob"].last(), "carol") if a["stage"] != "asking"), None), 20) or {}
     check("the knock to carol, whose Huddle is older, goes as a message, and bob is told so",
           a.get("stage") == "as_message" and "too old for knocks" in a.get("line", ""), a)
     got = until(lambda: (lambda o: "who knows retry.py?" in o and o)(cli("carol", "listen", "--as", "terminal", "--wait", "5")), 40, 1)
