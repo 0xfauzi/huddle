@@ -355,7 +355,7 @@ const cap=t=>String(t||'').replace(/^./,c=>c.toUpperCase());
 const whose=t=>{const m=/^([^/\s]+)\/(\S+)$/.exec(String(t||''));return m&&(HUD.state?.people||[]).includes(m[1])?m[1]:null};
 /* a check's name in plain words: what it is about, not how Huddle is built */
 const LAST={start:'Its last session began',prompt:'Its last prompt came',tool:'Its last tool call came',stop:'Its last turn ended',end:'Its last session ended'};
-const NAMES={'daemon':'Huddle running','daemon version':'version running','udp port':'port for direct links','mcp entry':'link to Huddle','helper':'window helper','last hook':'last event seen','hosted by':'started by'};
+const NAMES={'daemon':'Huddle running','daemon version':'version running','udp port':'port for direct links','mcp entry':'link to Huddle','helper':'window helper','last hook':'last event seen','hosted by':'started by','daemon\'s relay':'the relay this computer is on'};
 const plainName=t=>String(t).replace(/(^|: )([^:]+)$/,(m,a,b)=>a+(NAMES[b.trim().toLowerCase()]||b));
 /* capitalised, unless it begins with a computer's or a person's name (dana-desktop, bob) */
 const name=t=>whose(t)?String(t).split('/')[1]:/^[a-z0-9]+[-_.][a-z0-9]/.test(String(t))||(HUD.state?.people||[]).includes(String(t).split(/[\s\u2019']/)[0])?plainName(t):cap(plainName(t));
