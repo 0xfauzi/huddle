@@ -1,0 +1,165 @@
+"""The live session page in the agreed drawings' moments 2, 5 and 7 (drawings/ in the kit), for side-by-side pictures.
+alice hosts, bob is in it (the drawings have them the other way round). Under two minutes:
+
+    build && clean python3 tests/e2e/session_last.py
+
+Moment 2: bob points at line 11 and writes in his box (pictures of both pages at 1440 light, dark and 720).
+Moment 5: alice writes together, lets bob drive, bob sends, alice takes the wheel back.
+Moment 7: bob writes to alice's session from his command line; alice reads it in her column.
+Each picture is taken whatever came before it fails; the checks name the listed faults of the lane.
+"""
+import os, sys, time
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.dont_write_bytecode = True
+import page_story as S
+import page_back_live as L
+from page_story import until
+
+CODE = ("WRITE: Here is `retry.py`:\\n\\n```python\\n1  import time\\n2\\n3  def retry(call, tries=5, base=0.1):\\n"
+        "4      last = None\\n5      for i in range(tries):\\n6          try:\\n7              return call()\\n"
+        "8          except Exception as e:\\n9              last = e\\n10             time.sleep(base * 2 ** i)\\n"
+        "11     return call()\\n```\\n\\nLine 11 makes the extra call. When all five tries have failed, the loop has already "
+        "slept after the last one, and return call() then calls once more, outside the try. Remove it and raise the last error instead: raise last.")
+FIND = "RUN: find . -name '*.py' -newer setup.cfg -not -path './.venv/*'"
+
+P = S.Part("last", {"alice": "mbp", "bob": "xps"})
+
+
+def ev(w, js):
+    return L.ev(P, w, js)
+
+
+def shots(name, who=("alice", "bob"), more=True):
+    for w in who:
+        P.do(w, "size", width=1440, height=900)
+        time.sleep(.6)
+        P.shot(w, f"{name}-{w}-1440")
+        if more:
+            P.do(w, "dark", dark=True)
+            time.sleep(.6)
+            P.shot(w, f"{name}-{w}-1440-dark")
+            P.do(w, "dark", dark=False)
+            P.do(w, "size", width=720, height=900)
+            time.sleep(.6)
+            P.shot(w, f"{name}-{w}-720")
+            P.do(w, "size", width=1440, height=900)
+    time.sleep(.4)
+
+
+def step(name, f):
+    try:
+        f()
+    except Exception as e:
+        P.check(f"{name} ran", False, f"{type(e).__name__}: {e}")
+        for w in P.opened:
+            try:
+                P.shot(w, f"failed-{name}-{w}")
+            except Exception:
+                pass
+
+
+def setup():
+    L.live_pair(P)
+    for w in ("alice", "bob"):
+        P.do(w, "size", width=1440, height=900)
+    L.send(P, "alice", "Read retry.py and say what it does.\nRUN: git log --oneline -n 5 --stat -- src/retry.py tests/test_retry.py")
+    P.see("alice", "Allow once", ms=30000)
+    P.click("alice", "Allow once")
+    end = time.time() + 45
+    while time.time() < end and "Allow once" in P.text("alice"):
+        print("allow:", ev("alice", "(()=>{const y=document.getElementById('yes');if(!y)return 'none';const s=y.disabled+' '+y.textContent;y.click();return s})()"))
+        code = P.code_shown("alice", ms=2000)
+        if code:
+            P.answer_window("alice", code, False)
+        time.sleep(1)
+    P.see("alice", "fake reply to: Read", ms=30000)
+    time.sleep(2)
+    L.send(P, "alice", "Show me retry.py with line numbers and say which line makes the extra call.\n" + CODE)
+    P.see("bob", "Line 11 makes the extra call", ms=30000)
+    time.sleep(2)
+    t = P.text("alice")
+    P.check("the host's head does not say 'or to it'", "or to it" not in t, [l for l in t.splitlines() if "Write to" in l][:3])
+    ends = ev("alice", "[...document.querySelectorAll('#ends .end')].map(e=>e.textContent)")
+    P.check("bob's strand end says more than his name", all(e.strip() != "bob" for e in (ends or [])), ends)
+    P.check("alice's What was run names the whole command", "--stat" in t, [l for l in t.splitlines() if "find" in l][:3])
+    P.check("bob's What was run names the whole command", "--stat" in P.text("bob"), [l for l in P.text("bob").splitlines() if "find" in l][:3])
+    shots("joined")
+
+
+def moment2():
+    import point
+    P.click("bob", "Session")
+    point.point(P, "bob", 11, "this return runs after the last sleep")
+    P.see("alice", "this return runs after the last sleep", ms=10000)
+    time.sleep(1)
+    shots("m2-turn", who=("bob",))
+    P.click("bob", "Session")
+    time.sleep(1)
+    ev("alice", "(()=>{const t=document.querySelector('#msg');t.focus();t.select();document.execCommand('insertText',false,'retry.py line 11 (return call()): raise the last error');return 1})()")
+    time.sleep(1.5)
+    shots("m2-point")
+    # bob's box: empty, then with words
+    t = P.text("bob")
+    P.check("no 'sees that you are writing' under bob's empty box", "sees that you are writing" not in t, t[-400:])
+    ev("bob", "(()=>{const t=document.querySelector('#msg');t.focus();t.select();document.execCommand('insertText',false,'and add a test for it');return 1})()")
+    P.see("alice", "is writing", ms=8000)
+    time.sleep(1)
+    shots("m2-writing")
+    P.do("alice", "size", width=720, height=900)
+    time.sleep(.6)
+    print("720 links:", ev("alice", "[...document.querySelectorAll('.wun9 .ch9')].map(p=>[p.clientWidth,[...p.children].map(b=>[b.textContent,Math.round(b.getBoundingClientRect().width),Math.round(b.getBoundingClientRect().top)])])"))
+    P.do("alice", "size", width=1440, height=900)
+
+
+def moment5():
+    # alice opens her box to bob, then lets him drive
+    P.click("alice", "Show the words")
+    P.click("alice", "Write together")
+    P.see("bob", "open to you", ms=8000)
+    time.sleep(1)
+    ev("bob", "(()=>{const t=document.querySelector('textarea[data-k=\\'wbox:alice\\']');t.focus();t.setSelectionRange(0,0);document.execCommand('insertText',false,'In ');return 1})()")
+    time.sleep(1.2)
+    shots("m5-together", more=False)
+    P.click("alice", "Let drive")
+    P.confirm("alice")
+    P.see("bob", "offers you the wheel", ms=15000)
+    P.click("bob", "Take it", ms=10000)
+    until(lambda: "Give back" in P.text("bob"), 15)
+    time.sleep(1.5)
+    n = ev("bob", "document.querySelectorAll('.wop9').length")
+    P.check("bob has no second box (alice's, open to him) while he drives", not n, n)
+    shots("m5-bobdrives")
+    L.send(P, "bob", "Replace line 11 with raise last and run the tests.\nSLEEP: 8000")
+    time.sleep(2)
+    P.click("alice", "Take back")
+    until(lambda: "took the wheel back" in P.text("bob"), 10)
+    try:
+        P.fill("alice", "Why, for bob (optional)", "the commit has to wait for carol")
+        P.click("alice", "Send to bob")
+        P.see("bob", "says why", ms=8000)
+    except Exception as e:
+        P.check("the why reached bob", False, e)
+    time.sleep(1.5)
+    shots("m5-back")
+
+
+def moment7():
+    sid = ev("alice", "document.querySelector('#msg')?.dataset.sid||''")
+    out = P.cli("bob", "send", "alice", "can you pair at 3?")
+    P.check("bob's send went out", "rror" not in out, out[-300:])
+    out = P.cli("bob", "send", "alice/api-claude", "please add a comment above retry() that says why it sleeps")
+    print("send to the session:", out[-300:])
+    time.sleep(8)
+    shots("m7-mail", more=False)
+    print("session", sid)
+
+
+step("setup", setup)
+step("moment2", moment2)
+step("moment5", moment5)
+step("moment7", moment7)
+P.finish()
+for r in P.results:
+    if isinstance(r, tuple) and not r[1]:
+        print("BAD:", r[0], str(r[2] if len(r) > 2 else "")[:400])
