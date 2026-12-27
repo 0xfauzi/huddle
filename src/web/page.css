@@ -1495,3 +1495,6 @@ textarea.f9{resize:none;overflow:hidden;min-height:0;display:block;white-space:p
 #cv{touch-action:pan-y}
 .zdrag9,.zdrag9 *{cursor:grabbing!important;user-select:none}
 .zout9{max-width:760px}.zout9 .lnk{font-size:inherit}
+/* what a session does, cut to two lines on the drawing, is read whole where the keyboard or the pointer is on its name */
+#cv .lb:focus-within,#cv .lb:hover{z-index:3}
+#cv .lb:focus-within p,#cv .lb:hover p{-webkit-line-clamp:none;display:block;overflow:visible;background:var(--bg);box-shadow:0 0 0 6px var(--bg)}
