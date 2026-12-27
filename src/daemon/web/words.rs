@@ -171,11 +171,12 @@ const RULES: &[Rule] = &[
         to: "{1} has not let you watch {2} in full now, so you cannot join it. {1} can let you, on their Huddle page.",
     },
     Rule {
-        line: "must be running `{} host {label}`, and you need a",
-        from: "{} did not let you join {}: {} must be running `huddle host {}`, and you need a live watch-full grant \
-               for it and to be in its project.",
-        to: "{1} did not let you join {2}: it is not live on {3}'s computer now, or {3} has not let you watch it in \
-             full, or you are not in its project.",
+        line: "help, {label} is not live now (`{} host {label}` there), or you hold no live watch-full grant for",
+        from: "{}'s computer ({}) did not answer yet: it may be busy, so try again. If that does not help, {} is not \
+               live now (`huddle host {}` there), or you hold no live watch-full grant for it or are not in its \
+               project.",
+        to: "{1}'s computer ({2}) did not answer yet: it may be busy, so press Join again. If that does not help, {3} \
+             is not live now, or {1} no longer lets you watch it in full, or you are not in its project.",
     },
     Rule {
         line: "That is your own session: run `{} host {session}` to host it.",
@@ -550,10 +551,12 @@ mod tests {
                  their Huddle page.",
             ),
             (
-                "felix-tp did not let you join ledger-claude: felix must be running `huddle host ledger-claude`, and \
-                 you need a live watch-full grant for it and to be in its project.",
-                "felix-tp did not let you join ledger-claude: it is not live on felix's computer now, or felix has \
-                 not let you watch it in full, or you are not in its project.",
+                "felix's computer (felix-tp) did not answer yet: it may be busy, so try again. If that does not help, \
+                 ledger-claude is not live now (`huddle host ledger-claude` there), or you hold no live watch-full \
+                 grant for it or are not in its project.",
+                "felix's computer (felix-tp) did not answer yet: it may be busy, so press Join again. If that does \
+                 not help, ledger-claude is not live now, or felix no longer lets you watch it in full, or you are \
+                 not in its project.",
             ),
             (
                 "Huddle keeps none of it on disk. While you host a session with `huddle host`, guests also see it.",

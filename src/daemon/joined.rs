@@ -774,7 +774,10 @@ impl Daemon {
                 return;
             };
             g.rejoining = false;
-            let why = format!("{} did not let you back in: the session ended, or your right to watch it did", g.host);
+            let why = format!(
+                "{}'s computer did not answer when you came back: it may be busy, or the session or your right to watch it ended",
+                g.host
+            );
             if let Some(v) = g.view.as_mut() {
                 v.why = Some(why.clone());
             }
@@ -1388,8 +1391,9 @@ impl Daemon {
             if tokio::time::Instant::now() >= deadline {
                 self.joined_clear_guest(conn);
                 bail!(
-                    "{machine} did not let you join {label}: {host} must be running `{} host {label}`, and you need a \
-                     live watch-full grant for it and to be in its project.",
+                    "{host}'s computer ({machine}) did not answer yet: it may be busy, so try again. If that does not \
+                     help, {label} is not live now (`{} host {label}` there), or you hold no live watch-full grant for \
+                     it or are not in its project.",
                     crate::CLI
                 );
             }

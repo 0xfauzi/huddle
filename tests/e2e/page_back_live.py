@@ -1327,7 +1327,13 @@ PARTS = {"pressacts": part_pressacts, "killask": part_killask, "guestsleep": par
 if __name__ == "__main__":
     names = sys.argv[1:] or list(PARTS)
     out = {}
-    ts = [threading.Thread(target=lambda n=n: out.__setitem__(n, PARTS[n]())) for n in names]
+    # so many parts at a time: each is two or three Huddles and browsers, and more of them measure the machine
+    room = threading.Semaphore(int(os.environ.get("HUDDLE_E2E_PARTS", "8")))
+
+    def one(n):
+        with room:
+            out[n] = PARTS[n]()
+    ts = [threading.Thread(target=one, args=(n,)) for n in names]
     for t in ts:
         t.start()
     for t in ts:

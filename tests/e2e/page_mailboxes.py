@@ -8,9 +8,10 @@ daemons and a real browser. Uses Part from page_story.py.
   is, its messages and Write; a message written there is read in the other person's terminal, as from the person.
 - A half-written message stays with the one it was written to: another recipient's field is empty, going back finds it.
 - Shell sessions stand on the day here and on the teammate's, with the task they report and whether they work.
+- A Codex session that cannot go live says what still works, and keeps the technical reason for whoever asks.
 - After Huddle is stopped and started, the same rows are there; a shell session that ends says so.
 """
-import os, subprocess, sys, time
+import json, os, subprocess, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import page_story as S
 from page_story import Part, team_cli, checkout, until, BIN
@@ -23,6 +24,25 @@ def at(who, cwd, *a):
     r = subprocess.run([BIN, *a], env=P.env(who), capture_output=True, text=True, cwd=cwd, timeout=60,
                        stdin=subprocess.DEVNULL)
     return (r.stdout + r.stderr).strip()
+
+
+def codex(who, cwd, event, **more):
+    r = subprocess.run([BIN, "hook", "codex", event], env=P.env(who), capture_output=True, text=True, cwd=cwd, timeout=60,
+                       input=json.dumps({"session_id": "thread-1", "cwd": cwd, "hook_event_name": event, **more}))
+    return (r.stdout + r.stderr).strip()
+
+
+SIDE = "document.querySelector('#next')?.innerText||''"
+
+
+def codex_side(words):
+    """Opens alice's Codex session from its row; what stands beside it, once `words` are there."""
+    js("alice", "[...document.querySelectorAll('#cv .sess')].find(e=>e.getAttribute('aria-label')==='api-codex').querySelector('.nm9').click()")
+    return until(lambda: (lambda t: words in t and t)(js("alice", SIDE)), 15) or js("alice", SIDE)
+
+
+def plain(t):
+    return "/" not in t and "socket" not in t and "orward mode" not in t
 
 
 def js(who, code):
@@ -146,6 +166,16 @@ def body():
     a.prompt("Make the retry safe")
     r = waits_row("alice", "api-claude", "Running now", limit=15)
     P.check("an agent's session stands beside them, running", r and "Running now" in r, r)
+    # a Codex session that runs, in a build with nothing for Huddle to run it live through: what can be done with it
+    codex("alice", A, "session-start", source="startup")
+    codex("alice", A, "user-prompt-submit", prompt="Read the retry code")
+    codex("alice", A, "stop", last_assistant_message="Read it.")
+    until(lambda: row("alice", "api-codex"), 15)
+    t = codex_side("Only you see")
+    P.check("a Codex session that runs: how to let bob into it, no path, no jargon", "Let bob watch" in t and plain(t), t)
+    P.open_huddle("alice")
+    project("alice")
+    until(lambda: row("alice", "cloud"), 15)
     t = [row("alice", n) for n in ("cloud", "build")]
     P.check("nobody is offered to join or host a shell session", not [x for x in t if "join" in x or "Host" in x], t)
     P.shot("alice", "all")
@@ -155,6 +185,17 @@ def body():
     until(lambda: row("alice", "review") and row("alice", "cloud"), 30)
     r = [row("alice", n) for n in ("review", "docs", "inbox", "cloud", "build")]
     P.check("after Huddle starts again, the same rows", all(r), r)
+    # not running any more: why it cannot go live in plain words; what is behind it is one press away
+    t = codex_side("read its turns")
+    P.check("a Codex session that does not run: what still works, no path, no jargon", "You can still read its turns" in t
+            and plain(t), t)
+    P.shot("alice", "codex")
+    js("alice", "[...document.querySelectorAll('#next button')].find(b=>b.textContent==='The technical reason')?.click()")
+    t = until(lambda: (lambda t: "socket" in t and t)(js("alice", SIDE)), 5)
+    P.check("and the technical reason when asked", t and "socket" in t, js("alice", SIDE))
+    P.shot("alice", "codex-why")
+    P.open_huddle("alice")
+    project("alice")
     P.cli("bob", "stop")
     P.cli("bob", "who")
     r = waits_row("alice", "review", "terminal mailbox", "Write", limit=30)

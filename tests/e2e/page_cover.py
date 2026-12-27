@@ -221,8 +221,9 @@ WEEK = {
 }
 
 
-def world(P, people=("alice", "bob", "carol")):
-    """acme with alice, bob and carol; project api with all three; a week of their sessions in it."""
+def world(P, people=("alice", "bob", "carol"), before=False):
+    """acme with alice, bob and carol; project api with all three; a week of their sessions in it. With `before`, alice
+    also worked seven days ago: always in the last calendar week, which the six days of WEEK do not reach on a Sunday."""
     link = json.loads(P.cli("alice", "init", "acme", "--as", "alice", "--no-setup", "--json"))["link"]
     for w in people[1:]:
         out = P.cli(w, "join", link, "--as", w, "--no-setup")
@@ -238,6 +239,8 @@ def world(P, people=("alice", "bob", "carol")):
     dirs = {w: checkout(P, w, "api") for w in people}
     rng = random.Random(7)
     plan = {w: [(d, h, m, n, [FILES[i] for i in fs]) for d, h, m, n, fs in WEEK[w]] for w in people}
+    if before:
+        plan["alice"].insert(0, (7, 10, 150, 5, [FILES[i] for i in (0, 1, 2, 5)]))
 
     def run(w):
         for i, (d, hr, mins, n, fs) in enumerate(plan[w]):
@@ -260,7 +263,7 @@ def world(P, people=("alice", "bob", "carol")):
         t.start()
     for t in ts:
         t.join()
-    approvals(P, dirs["alice"], "alice-3", midnight(1) + 10.5 * 3600)
+    approvals(P, dirs["alice"], "alice-4" if before else "alice-3", midnight(1) + 10.5 * 3600)
     return dirs
 
 
@@ -593,7 +596,7 @@ def rights(P, dirs):
 def part_tour():
     P = Shifted("tour", {"alice": "mbp", "bob": "xps", "carol": "nuc", "dave": "air"})
     try:
-        dirs = world(P)
+        dirs = world(P, before=True)
         ask, asked = rights(P, dirs)
         P.open_huddle("alice")
         P.open_huddle("dave")

@@ -1085,7 +1085,16 @@ impl Daemon {
             // The rest is read on the socket when the host goes live.
             let socket = live_codex::socket_of(&self.codex_home_of(&key));
             if !cfg!(unix) || !socket.exists() {
-                return ("no", codex_forward(&label, &live_codex::Fault::NoSocket(socket)));
+                // For a person: what does not work and what still does. The technical reason is on the next line, which
+                // the page shows only when asked.
+                return (
+                    "no",
+                    format!(
+                        "Huddle cannot run this Codex session live: the Codex it is in takes no prompts from Huddle. \
+                         You can still read its turns here, and write in Codex yourself.\n{}",
+                        live_codex::Fault::NoSocket(crate::util::tilde(&socket.display().to_string()).into())
+                    ),
+                );
             }
             return ("ready", String::new());
         }
