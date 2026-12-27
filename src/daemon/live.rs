@@ -198,6 +198,8 @@ struct Start {
 
 #[derive(Default)]
 pub(super) struct RunState {
+    /// The agent's message being written now (`pieces`), never kept.
+    writing: Option<pieces::Writing>,
     items: VecDeque<Item>,
     bytes: usize,
     seq: u64,
