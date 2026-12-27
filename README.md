@@ -500,6 +500,13 @@ longer (up to 0.7 s here), as its snapshot stores the whole tree. Details: [DESI
 - **Messages reach each agent on its delivery path.** Claude Code, Codex, opencode, pi and Reason receive them during a
   session, and idle sessions can wake. Command Code, Cursor, Gemini, Copilot and Grok receive them after a tool call or
   at the end of a turn. DeepSeek Harness gets them when it checks its inbox. Every tool result says if mail is waiting.
+- **Before you write, you see when it will be read.** `huddle who`, `list_team` and the page's write boxes say the
+  same words for each session: at once (it is woken if idle), at its next step, in its next turn (a live session), only
+  when asked (it checks its inbox, or someone runs `huddle listen`), after its person passes it on (they hold what
+  teammates' agents send, the default), when it runs again, when its computer is back, or unknown when the teammate's
+  Huddle is too old to say. Each computer tells its teammates how it hands mail to each of its sessions now, and tells
+  again when a session falls back (its push fails). `list_team` adds, for a session hosted live, whether the one asking
+  may join it, or that its person has not let them watch it.
 - **Check progress without resending.** `message_status` reports outgoing messages as queued, accepted, handed to the
   agent or replied to. Reuse `idempotency_key` to retry the same `send_message`; receipts are kept seven days. A
   message's text leaves the recipient's mailbox a day after it was given to the agent; [History](#history) keeps a
@@ -519,7 +526,7 @@ longer (up to 0.7 s here), as its snapshot stores the whole tree. Details: [DESI
   [Activity](#activity).
 
 ```sh
-huddle who                                                    # who's around and what their sessions are doing
+huddle who                                                    # who's around, what they do, when a message is read
 huddle send alice/api-claude "did the token format change?"   # message one of alice's agents
 huddle send alice/api-claude --notify "approve the deploy?"   # and pop it up on alice's screen
 huddle send alice/api-claude --file schema.json "the schema"  # with a small text file
