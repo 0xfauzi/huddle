@@ -1,0 +1,44 @@
+huddle doctor, 17:20:12 2026-12-27: checks only; nothing was started, set up or repaired
+
+Huddle
+  -        version: huddle 0.1.0 on linux x86_64
+  -        program: LAB/bin/huddle
+  ok       daemon: running, and it answers
+  ok       daemon version: 0.1.0 (the same as this command)
+  PROBLEM  login service: not installed: the daemon does not start at login
+           -> run `huddle setup`
+
+Network
+  -        relay: none yet: only computers on the same network or a VPN with this one connect. To reach teammates from anywhere, the team needs its own: `huddle relay <url>`
+  -        address lookup: none on public servers: teammates are found through the team's relay, the addresses teammates pass on, and this network
+  -        direct addresses: teammates reach this computer at 192.0.2.2:55175
+  ok       local-network discovery: on
+  ok       UDP port: UDP port 55175 (random)
+  -        team: acme (this machine: <user>/mbp, id e11428b402); 1 other machine(s)
+  ok       bob/xps: connected now, direct, 26 ms
+
+Claude Code
+  ok       program: LAB/world/lab/bin/claude (2.1.358 (Claude Code))
+  ok       hooks: installed and current
+  ok       MCP entry: user-scope `huddle` server runs this huddle
+  -        status line: Huddle's (`huddle statusline`)
+  ok       folder trusted: its hooks ran (17:19:58), so it trusted that session's folder; it asks once for each new folder and runs no hook there before yes
+  ok       last event: stop at 17:19:58 (14s ago), since Huddle last started
+  ok       hosted by: a terminal (Claude Code's command line) [cli, terminal program tmux]
+  ok       connected: 1 session with Huddle's MCP server connected now, the first since 17:19:50
+  next     nothing: it reaches Huddle
+
+Agents
+  -        not found here: Codex, Command Code, Grok CLI, Cursor, ZCode Desktop, Gemini CLI, Antigravity, Copilot CLI, opencode, pi, DeepSeek Harness, Reason, Hermes
+  ok       Approval gate: no policy
+  ok       Approval record: 1 row, chain intact through row 1
+
+Confirmation window
+  ok       helper: a test's stand-in, found at LAB/world/lab/bin/fake-confirm, as the daemon sees it; no window was opened
+
+Remote workspace
+  -        state: LAB/world/lab/<user> (`huddle up` did not run here)
+  -        screen: no display is named: `huddle page` prints a link
+  -        page: a port chosen when a page opens; at this computer's own addresses, and through a forwarded port
+
+1 problem(s), 0 unknown. `huddle doctor --report` writes this to ~/huddle-doctor.txt to send to a teammate.
