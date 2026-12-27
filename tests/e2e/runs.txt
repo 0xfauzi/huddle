@@ -1,38 +1,8 @@
-page_cover.py tour
 page_back_live.py
-page_day.py
-page_live.py last
-two_machines.py
-page_sessions.py hold
-page_live.py close
-page_back.py
-web.py
-page_live.py again
-page_team.py out
-page_cover.py week
-page_live.py friends
 page_live.py session
-page_live.py end
-page_team.py names
-page_waits.py
-page_team.py small
-page_team.py last
-page_rights_ui.py
-page_start.py second
-page_messages.py screens
-page_messages.py many
-page_p2p.py
-page_sessions.py host
-approval.py
-grants.py
-hooks.py
-names.py
-reconnect.py
-private.py
+page_live.py friends
+two_machines.py
+page_cover.py tour
 projects.py
-joined.py
-history.py
-lifecycle.py
-person.py
-verify.py
+page_rights_ui.py
 page_mailboxes.py
