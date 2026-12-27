@@ -746,6 +746,18 @@ pub enum Request {
     AnswerWaiting {
         words: Vec<String>,
     },
+    /// Working together: one act (`together::Act`, as JSON), taken only from a process no agent started. Replies the
+    /// act's answer, `{"ok": ...}`.
+    Together {
+        act: serde_json::Value,
+    },
+    /// The strip (docs/together.md), once its `seq` is past `after`, waiting up to `wait_secs` for that.
+    Strip {
+        #[serde(default)]
+        after: u64,
+        #[serde(default)]
+        wait_secs: u64,
+    },
 }
 
 fn day() -> u64 {
