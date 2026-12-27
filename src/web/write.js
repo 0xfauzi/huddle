@@ -680,6 +680,17 @@ const seenNow=new Set(),WHOLE=new Set();
 function nextWait(b){const w=b?.closest?.('.tm-wait,.en,[data-fy]');const box=w?.parentElement;if(!box)return;const i=[...box.children].indexOf(w),sel=box.id?'#'+CSS.escape(box.id):box.className?'.'+[...box.classList].map(c=>CSS.escape(c)).join('.'):null;
  let n=0;const put=()=>{const now=sel&&document.querySelector(sel)||box;if(!now.isConnected){if(++n<6)requestAnimationFrame(put);return}const ks=[...now.children].filter(e=>!seenNow.has(e.dataset?.shown));const t=ks[Math.min(i,ks.length-1)];const f=t&&[...t.querySelectorAll('button:not([disabled])')].find(x=>x.offsetParent);if(f)f.focus({preventScroll:true});else if(++n<6)requestAnimationFrame(put)};
  requestAnimationFrame(put)}
+/* one held message, as the prototype's moment 7 draws it */
+function heldWait(x,o){const[who,rest='']=String(x.from).split('@')[0].split('/'),byPerson=rest==='terminal'||!rest,S=C.view()?.sessions||[],s=S.find(v=>v.id===x.session),ag=C.agentName(s?.agent||'claude-code')||'agent';
+ const by=byPerson?who:`${who}\u2019s ${senderAg(x.from)}`,key='give:'+x.id,c=D.code(key);
+ const give=async()=>{const r=await D.ask(key,API.held(true,[x.id]));if(r.ok&&!r.confirm){MEM.passed.add(x.id);C.say(r.said||`Given to your ${ag}.`);C.refetch?.(100)}C.redraw()};
+ const notNow=async()=>{const r=await D.ask('notnow:'+x.id,API.held(false,[x.id]));if(r.ok){C.say(`Not now. ${who} is told.`);C.refetch?.(100)}};
+ const reply={id:x.id,person:who,agent:byPerson?null:'claude-code',session:rest||'terminal',machine:String(x.from).split('@')[1]||'',at:x.at,text:x.text,screen:false,wait:1};
+ const w=h('div',{cls:'tm-wait mt9 hw9','data-fy':'held:'+who},h('p',{},`${by} wrote to your ${ag}${s?.label?' in '+s.label:''}, ${D.when(x.at)}.`),h('q',{},C.marked(x.text)),
+  c?h('small',{cls:'cw9'},`Type ${c.code} into the window Huddle opened. Once you do, this page gives with one press while it is open.`):null,
+  h('div',{cls:'row9 r0 qa9'},D.win(D.btn(`Give it to ${ag}`,give,'k s')),h('button',{cls:'lnk',on:()=>o.answer(reply)},`Answer ${who}`),h('button',{cls:'lnk',on:notNow},'Not now')),
+  h('small',{cls:'hw9n'},`${ag} gets it only if you give it.`));
+ w.style.setProperty('--who',col(who));return w}
 /* the one-word answers and their keys */
 const QUICK=[['y','yes'],['l','later'],['n','no']];
 async function quickAnswer(m,p,word,earlier=[]){const ids=[m.id,...earlier.map(x=>x.id)];ids.forEach(i=>seenNow.add(i));C.redraw();
@@ -771,6 +782,9 @@ W.waits=(o)=>{loadRefused();const V=C.view()||{},out=[];
   out.push(w)}
  for(const a of W.quickAnswered())out.push(h('p',{cls:'mt9m qa9d'},`You answered ${a.p}: ${a.word}`));
  const H=(V.waiting||[]).filter(w=>w.kind==='held');
+ /* up to three held messages each wait on their own (moment 7): who wrote to which agent of yours, the words, Give it
+    to Claude (once in Huddle's window from this page, then one press while it is open), Answer them, Not now */
+ if(H.length&&H.length<=3&&!o.heldOpen){for(const x of[...H].sort((a,b)=>b.at-a.at))out.push(heldWait(x,o));H.length=0}
  if(H.length>1&&!o.heldOpen){
   /* one message written to several of your sessions at once is one message here, as in the held panel */
   const G=[];for(const w of[...H].sort((x,y)=>x.at-y.at)){const g=G.find(g=>g.from===w.from&&g.ws[0].text===w.text&&Math.abs(g.at-w.at)<5000&&!g.ws.some(x=>x.session===w.session));if(g)g.ws.push(w);else G.push({from:w.from,at:w.at,ws:[w]})}

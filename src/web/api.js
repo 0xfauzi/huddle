@@ -257,6 +257,8 @@ HUD.api={
  inboundRule:async()=>settings(await get('/api/settings')),
  act:(session,action)=>post('/api/act',{session,action}),
  viewAct:action=>post('/api/view-act',{action}),
+ /* approving with the one who knows (approve.js): who answers a session's risky calls, and handing or taking it back */
+ approveState:session=>get('/api/approve',{session}),hand:(session,to)=>post('/api/approve/hand',{session,to}),unhand:session=>post('/api/approve/unhand',{session}),
  goLive:(session,from_now)=>post('/api/start',{session,from_now}),
  bind:session=>post('/api/bind',{session}),
  joinSession:(host,session)=>post('/api/join',{host,session}),
@@ -282,6 +284,10 @@ HUD.api={
  followStop:()=>post('/api/follow/stop',{}),
  suggest:(text,role,session)=>post('/api/guest/suggest',{text,role:role||'suggest',session}),
  guestLeave:()=>post('/api/guest/leave',{}),
+
+ /* ---- working together (src/daemon/web/strip.rs, docs/together.md): the strip, and the acts (room.js) ---- */
+ strip:()=>get('/api/together/strip'),
+ together:act=>post('/api/together/act',act),
 };
 HUD.time={midnight,DAY};
 Object.freeze(HUD.api);

@@ -626,6 +626,14 @@ async fn agents_section(info: Option<&DoctorInfo>, tell: Tell<'_>) -> Section {
     if !missing.is_empty() {
         c.push(Check::info("not found here", &missing.join(", ")));
     }
+    // Huddle beside Claude Code's prompt: broken, or a Claude Code too old for it, shows nothing in Claude Code itself.
+    tell(Some("is Huddle beside Claude Code's prompt sound?".into()));
+    let addon = tokio::task::spawn_blocking(setup::claude_addon::health).await.ok().flatten();
+    tell(None);
+    if let Some((fine, line)) = addon {
+        let what = "Claude Code: add-on";
+        c.push(if fine { Check::ok(what, &line) } else { Check::problem(what, &line, &format!("run `{CLI} setup`")) });
+    }
     match info {
         Some(i) => {
             for line in &i.gate {
