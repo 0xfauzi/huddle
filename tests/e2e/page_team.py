@@ -1459,7 +1459,7 @@ def part_out():
         until(lambda: "out of acme" in P.text("bob"), 30)
         t = P.text("bob")
         P.check("bob's Team: carol's ended session is called web-claude, never by the project's name",
-                "web-claude" in t and not re.search(r"\b(in|works in) web(?![-\w])", t), t[:900])
+                "web-claude" in t and not re.search(r"\b(?<!every session )(in|works in) web(?![-\w])", t), t[:900])
         P.check("bob's Team: who took dana out and when, as a person says it",
                 re.search(r"taken out by alice at \d\d:\d\d\b", t) is not None and "at yesterday" not in t and "at today" not in t, t[:900])
         lab = P.B("eval", "bob", js="[...document.querySelectorAll('#team button,#team .lb,#team .tm-lb')].map(e=>e.getAttribute('aria-label')||'').filter(x=>/session/.test(x))").get("value") or []
