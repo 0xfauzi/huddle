@@ -31,6 +31,7 @@ mod net;
 mod open;
 #[cfg(test)]
 mod page_coverage;
+mod parts;
 mod paths;
 mod project;
 mod proof;

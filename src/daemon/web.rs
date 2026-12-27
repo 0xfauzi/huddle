@@ -132,7 +132,7 @@ const PAGE_JS: &str = include_str!("../web/page.js");
 /// The page's scripts, each by subject, in the order page.html loads them: the daemon's routes (api.js), the project
 /// day and sessions (page.js), shared drawing (draw.js), the time axis (clock.js) and the Team drawing (teamdraw.js),
 /// then one file per screen.
-const PAGE_SCRIPTS: [(&str, &str); 15] = [
+const PAGE_SCRIPTS: [(&str, &str); 17] = [
     ("api.js", include_str!("../web/api.js")),
     ("page.js", PAGE_JS),
     ("draw.js", include_str!("../web/draw.js")),
@@ -148,6 +148,9 @@ const PAGE_SCRIPTS: [(&str, &str); 15] = [
     ("sum.js", include_str!("../web/sum.js")),
     ("stopped.js", include_str!("../web/stopped.js")),
     ("told.js", include_str!("../web/told.js")),
+    // Places: where work is, said with the code's own folders (the rule), and the page's parts of it (`web/parts.rs`).
+    ("where.js", include_str!("../web/where.js")),
+    ("parts.js", include_str!("../web/parts.js")),
 ];
 const HOST_FONT: &[u8] = include_bytes!("../web/host.woff2");
 const MONO_FONT: &[u8] = include_bytes!("../web/mono.woff2");
@@ -1495,6 +1498,21 @@ impl Daemon {
                 }
             }
             "/api/team" => reply_json(self.page_team()),
+            // Places (`web/parts.rs`): Find, a folder's page, what changed while you were away, a teammate's session.
+            "/api/find" | "/api/folder" | "/api/away" | "/api/theirs" => {
+                let since = q.get("since").and_then(|s| s.parse::<i64>().ok());
+                let arg = |k: &str| q.get(k).filter(|v| v.len() <= 4096).cloned().unwrap_or_default();
+                let r = match path {
+                    "/api/find" => self.page_find(&arg("q")),
+                    "/api/folder" => self.page_folder_place(&arg("repo"), &arg("dir"), since).await,
+                    "/api/away" => self.page_away(since),
+                    _ => self.page_theirs(&arg("session"), since),
+                };
+                match r {
+                    Ok(v) => reply_json(v),
+                    Err(e) => said_no(e),
+                }
+            }
             // The fonts' licence, for the About line.
             "/api/licence" => reply_json(json!({ "text": include_str!("../web/OFL.txt") })),
             "/api/record/rows" => {
@@ -1685,6 +1703,9 @@ impl Daemon {
         let team = self.team_state().map(|t| t.shown_name());
         // Which Huddle answers: a page that sees it change knows Huddle started again, and that the live sessions it
         // showed and this one does not run ended with the one before.
+        // Places (`web/parts.rs`): how near each session is, and what the page's rule needs.
+        let mut view = serde_json::to_value(view)?;
+        self.places_view(&mut view);
         Ok(json!({ "view": view, "live": live, "ready": ready, "team": team, "up": *UP }))
     }
 
@@ -2150,6 +2171,7 @@ mod folder;
 mod follow;
 mod foryou;
 mod lifecycle;
+mod parts;
 mod record;
 mod rights;
 /// A gate rule in the page's words, for Huddle's window too (`approver`).
