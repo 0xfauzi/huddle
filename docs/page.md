@@ -249,6 +249,11 @@ whether their page is open or not, and with their computer off (then it waits, a
   The receiving computer decides as mail arrives (`daemon/boxes.rs`, kept in the store, so it holds after a restart);
   teammates' computers hear of the names given up in their presence (`Presence.boxes_gone`, which an older Huddle
   ignores) and say so before sending to a retired one.
+- **When it will be read, before it is written.** Under the field beside the day for a teammate's agent, and on each
+  row of the Write panel, the sentence `huddle who` and `list_team` say too (`src/daemon/reach.rs`, read through the
+  write check by `src/web/reach.js`, asked again after 8 s at most): at once, at its next step, in its next turn, only
+  when asked, after its person passes it on, when it runs again, when its computer is back, or unknown for a teammate
+  whose Huddle is too old to say how its sessions take mail.
 - **What is typed stays with whom it is for.** The field beside the day keeps a draft for each session and mailbox, the
   Write panel one for each person or group of sessions, and sending clears only the words that were sent.
 - **The person's mailbox.** Everyone has one, `<person>/terminal`, on each of their computers (Huddle registers it when
@@ -442,6 +447,23 @@ for that guest, not the host:
 - the host's Huddle answers the agent with the input it was asked with, never another: what the guest allowed is that.
   When nobody can be asked (the guest's Huddle is off or too old), the request goes back to the host as any request.
 The plain way (a guest tells the host "it is fine") waits for the found lane's channel and is not on the page yet.
+## The wheel (phase 10, `wheel.js`, daemon `wheel.rs`)
+Who drives a live session, in the right column of both pages, beside the strands of the braid.
+- **Let drive while a turn runs.** The host's Let drive does not stop the turn: both pages say "alice drives when this
+  turn ends." (the host may Keep the wheel), and the wheel changes hands when it ends; the strands cross there.
+- **Huddle's window once.** The first Let drive of a person in a session goes through Huddle's window; while that drive
+  right holds, giving the wheel to them again in the same session is at once.
+- **Take back** stays at once and stops the guest's running turn. Then the host may say why in one line ("Why, for
+  alice (optional)", Send to alice); the guest reads it in the host's words ("bob says why"), until the wheel moves.
+- **Give back.** The guest gives the wheel back at once, or with "Send this, then give the wheel back": the prompt goes
+  in first and runs to its end (a wheel given back never stops a running turn; it ends the drive right as before).
+- **Counted turns.** A pass for a number of turns (1 to 20, `turns` on the pass act) gives the wheel back by itself
+  after the last; both pages say "turn 1 of 2". The page has no control for it yet: the act and the add-on have it.
+- **After a halt.** When the host lets a halted Claude Code session use tools again (`huddle resume`), its next prompt
+  tells the model once that the earlier stop no longer applies; without that line a real session goes on refusing.
+- **Not there yet.** The guest's "Ask to drive" and the host's offer the guest says yes to need the link between
+  Huddles that carries them; until then Let drive passes as before and the page draws no ask.
+
 ## Leaving, coming back, the record (working together, step 10)
 
 In a session's right column, under what waits (`src/web/record9.js`; the prototype's moment 9):
