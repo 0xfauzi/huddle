@@ -289,8 +289,8 @@ pub async fn agents_and_preferences(ask_addon: bool) -> Result<()> {
         .interact()?;
     let mut cfg = Config::load_strict().map_err(|e| anyhow!("fix {} first: {e}", crate::paths::config().display()))?;
     cfg.inbound.default = select("When a teammate's agent messages one of yours")
-        .item(Policy::Accept, "Deliver it", "recommended")
-        .item(Policy::Hold, "Hold it until I approve", format!("you approve with `{CLI} held`"))
+        .item(Policy::Hold, "Hold it until I pass it on", "recommended: on your Huddle page, or with `huddle held`")
+        .item(Policy::Accept, "Deliver it", "it starts a turn of your agent at once")
         .initial_value(cfg.inbound.default)
         .interact()?;
     cfg.share_paths = confirm("Show teammates your full working directories? (otherwise just the folder name)")

@@ -281,6 +281,13 @@ enum Cmd {
         #[arg(long)]
         json: bool,
     },
+    /// Answer what a teammate wrote to you, in a word or a few: `huddle answer yes`, `huddle answer bob later`. It
+    /// answers the newest message that waits for you (from that person, when named); the status line shows which
+    Answer {
+        /// The person whose message you answer (optional), then your answer: yes, later, no, or your own words
+        #[arg(required = true, num_args = 1..)]
+        words: Vec<String>,
+    },
     /// Send a message to an agent session (`person/session`), all of a person's (`person/*`), `repo:<name>` or `*`.
     /// It comes from the agent session whose shell runs it, `--from <session>`, or from a plain terminal,
     /// `<you>/terminal` (read replies with `listen --as terminal`)
@@ -995,6 +1002,10 @@ async fn cli(cmd: Cmd) -> Result<()> {
             } else {
                 print!("{}", shown(&render::directory(&d, false, render::Paint::terminal())));
             }
+        }
+        Cmd::Answer { words } => {
+            let said: String = link.call(Request::AnswerWaiting { words }).await?;
+            println!("{}", shown(&said));
         }
         Cmd::Send { to, message, reply_to, fyi, notify, from, files, purpose } => {
             // An agent in a folder that is off sends nothing, as no session (nor its files).
