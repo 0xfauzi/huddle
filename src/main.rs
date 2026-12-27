@@ -45,6 +45,7 @@ mod statusline;
 mod store;
 mod team;
 mod together;
+mod together_text;
 mod tray;
 mod usage;
 mod util;
