@@ -156,6 +156,28 @@ impl Daemon {
         }
     }
 
+    /// The guest `person` is gone from `id`: no wheel waits for them, and an ask or offer of theirs is over.
+    pub(super) fn wheel_gone(&self, id: &str, person: &str) {
+        let had = {
+            let mut w = self.wheel.lock().unwrap();
+            let next = w.next.get(id).is_some_and(|n| n.person == person);
+            if next {
+                w.next.remove(id);
+            }
+            if let Some(a) = w.asked.get_mut(id) {
+                a.retain(|p| p != person);
+            }
+            if w.offered.get(id).is_some_and(|(p, _)| p == person) {
+                w.offered.remove(id);
+            }
+            next
+        };
+        if had {
+            self.live_wheel_notice(id, format!("{person} is gone: you keep the wheel when this turn ends."));
+        }
+        self.wheel_changed(id);
+    }
+
     /// How the wheel of `id` stands, for the live session's state.
     pub(super) fn wheel_info(&self, id: &str) -> Option<live::Wheel> {
         let w = self.wheel.lock().unwrap();
@@ -215,13 +237,21 @@ impl Daemon {
         }
         let c = self.pass(person, Some(id), 60, true, None, page)?;
         if c.code.is_empty() {
-            return Ok((c.note.unwrap_or_default(), None));
+            // The page shows it: plain words, not the grant's record or the command line's way back.
+            let note = c.note.unwrap_or_default();
+            let said = if note.contains("when this turn ends") {
+                note
+            } else {
+                format!("{person} drives now. Take back gives you the wheel at once.")
+            };
+            return Ok((said, None));
         }
         Ok((format!("Confirm in the window huddle opened. {person} cannot drive until you do."), Some(c)))
     }
 
     /// A guest of `id` asked to drive (from their Huddle): it waits for the host's answer. If the host had offered it
     /// to them, this is their yes.
+    #[allow(dead_code)] // called once an ask comes over the link between Huddles (not there yet)
     pub(super) fn wheel_asked(self: &Arc<Self>, id: &str, person: &str) {
         let offered = {
             let mut w = self.wheel.lock().unwrap();
@@ -258,6 +288,7 @@ impl Daemon {
     }
 
     /// A guest of `id` withdrew their ask, or said not now to an offer.
+    #[allow(dead_code)] // called once an ask comes over the link between Huddles (not there yet)
     pub(super) fn wheel_withdrawn(&self, id: &str, person: &str, not_now: bool) {
         let mut w = self.wheel.lock().unwrap();
         if let Some(a) = w.asked.get_mut(id) {
@@ -441,6 +472,7 @@ impl Daemon {
     }
 
     /// Who drives `id` now, by name.
+    #[allow(dead_code)] // called once an ask comes over the link between Huddles (not there yet)
     pub(super) fn wheel_driver(&self, id: &str) -> Option<String> {
         self.joined.lock().unwrap().hosted.get(id).and_then(|h| match &h.driver {
             Driver::Guest { person, .. } => Some(person.clone()),

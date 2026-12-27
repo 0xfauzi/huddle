@@ -209,12 +209,12 @@ A row whose check fails in the tour fails the part.
 | `huddle join-session --json` | No screen: agents and scripts | - |
 | `huddle turn` | A session you host: a guest's suggestion, Copy for Claude Code (the line that brings it in) | e2e:page_sessions screens |
 | `huddle ignore` | A session you host: a guest's suggestion, Drop | e2e:page_sessions screens |
-| `huddle pass` | A live session: Let drive (through Huddle's window) | story:live |
+| `huddle pass` | A live session: Let drive (through Huddle's window the first time in a session; while a turn runs, the wheel changes hands when it ends) | e2e:wheel |
 | `huddle pass --direct` | A session you host: Let bob drive (through Huddle's window) | e2e:page_sessions screens |
 | `huddle pass --for` | A session you host: Let bob drive for half an hour to eight hours | e2e:page_sessions screens |
 | `huddle pass --session` | A live session's own Let drive | story:live |
 | `huddle pass --json` | No screen: agents and scripts | - |
-| `huddle take` | A live session: take the wheel back | story:live |
+| `huddle take` | A live session: take the wheel back, then Why, for the guest (optional) | e2e:wheel |
 | `huddle take --revoke` | A live session: take the wheel and the rights back | story:live |
 | `huddle take --session` | A live session's own take back | story:live |
 | `huddle resume` | A session you host, after you took the wheel back: Let it use its tools again (through Huddle's window) | e2e:page_sessions screens |

@@ -407,6 +407,23 @@ for that guest, not the host:
 - the host's Huddle answers the agent with the input it was asked with, never another: what the guest allowed is that.
   When nobody can be asked (the guest's Huddle is off or too old), the request goes back to the host as any request.
 The plain way (a guest tells the host "it is fine") waits for the found lane's channel and is not on the page yet.
+## The wheel (phase 10, `wheel.js`, daemon `wheel.rs`)
+Who drives a live session, in the right column of both pages, beside the strands of the braid.
+- **Let drive while a turn runs.** The host's Let drive does not stop the turn: both pages say "alice drives when this
+  turn ends." (the host may Keep the wheel), and the wheel changes hands when it ends; the strands cross there.
+- **Huddle's window once.** The first Let drive of a person in a session goes through Huddle's window; while that drive
+  right holds, giving the wheel to them again in the same session is at once.
+- **Take back** stays at once and stops the guest's running turn. Then the host may say why in one line ("Why, for
+  alice (optional)", Send to alice); the guest reads it in the host's words ("bob says why"), until the wheel moves.
+- **Give back.** The guest gives the wheel back at once, or with "Send this, then give the wheel back": the prompt goes
+  in first and runs to its end (a wheel given back never stops a running turn; it ends the drive right as before).
+- **Counted turns.** A pass for a number of turns (1 to 20, `turns` on the pass act) gives the wheel back by itself
+  after the last; both pages say "turn 1 of 2". The page has no control for it yet: the act and the add-on have it.
+- **After a halt.** When the host lets a halted Claude Code session use tools again (`huddle resume`), its next prompt
+  tells the model once that the earlier stop no longer applies; without that line a real session goes on refusing.
+- **Not there yet.** The guest's "Ask to drive" and the host's offer the guest says yes to need the link between
+  Huddles that carries them; until then Let drive passes as before and the page draws no ask.
+
 ## Leaving, coming back, the record (working together, step 10)
 
 In a session's right column, under what waits (`src/web/record9.js`; the prototype's moment 9):
