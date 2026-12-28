@@ -321,6 +321,10 @@ HUD.api={
  /* pointing at a line, following a person's view (src/daemon/point.rs) */
  pointGet:session=>get('/api/point',{session}),
  point:body=>post('/api/point',body),
+ /* work asked for and handed over (src/daemon/web/tasks.rs): a project's tasks, one whole, and an act on one */
+ tasks:o=>get('/api/tasks',o),
+ task:id=>get('/api/tasks',{id}),
+ taskAct:b=>post('/api/tasks',b),
 
  /* ---- working together (src/daemon/web/strip.rs, docs/together.md): the strip, and the acts (room.js) ---- */
  strip:()=>get('/api/together/strip'),

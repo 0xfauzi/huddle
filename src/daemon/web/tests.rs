@@ -533,6 +533,7 @@ fn every_page_file_is_served_and_counted() {
         "sum.js",
         "stopped.js",
         "passkey.js",
+        "tasks.js",
         "host.woff2",
         "mono.woff2",
         "hyphen.woff2",

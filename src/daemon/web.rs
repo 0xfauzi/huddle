@@ -167,6 +167,8 @@ const PAGE_SCRIPTS: &[(&str, &str)] = &[
     // Places: where work is, said with the code's own folders (the rule), and the page's parts of it (`web/parts.rs`).
     ("where.js", include_str!("../web/where.js")),
     ("parts.js", include_str!("../web/parts.js")),
+    // Work asked for, taken and handed over (`daemon/tasks.rs`): the project's tasks and the panel of one.
+    ("tasks.js", include_str!("../web/tasks.js")),
 ];
 const HOST_FONT: &[u8] = include_bytes!("../web/host.woff2");
 const MONO_FONT: &[u8] = include_bytes!("../web/mono.woff2");
@@ -1699,6 +1701,7 @@ impl Daemon {
             p if follow::ours(p) => self.web_follow_get(conn, p, q).await,
             p if foryou::ours(p) => self.web_foryou_get(q),
             p if strip::ours(p) => self.web_strip_get(),
+            p if tasks::ours(p) => self.web_tasks_get(q),
             p if drafts::ours(p) => self.web_drafts_get(),
             p if approve::ours(p) => self.web_approve_get(q),
             "/api/mailboxes" => self.boxes_list().map(|l| reply_json(json!(l))).unwrap_or_else(said_no),
@@ -1803,6 +1806,7 @@ impl Daemon {
             p if follow::ours(p) => self.web_follow_post(conn, p, body).await,
             p if foryou::ours(p) => self.web_foryou_post(token, p, body),
             p if strip::ours(p) => self.web_strip_post(p, body).await,
+            p if tasks::ours(p) => self.web_tasks_post(body).await,
             p if drafts::ours(p) => self.web_drafts_post(body),
             p if approve::ours(p) => self.web_approve_post(p, body),
             "/api/mailboxes" => match parse::<crate::boxes::BoxChange>(body) {
@@ -1872,6 +1876,7 @@ impl Daemon {
         // Writing together: changes to the boxes shown in live sessions, as they come (`writing`).
         self.writing_feed(tx.clone());
         self.point_feed(tx.clone());
+        self.tasks_feed(tx.clone());
         // Working together's strip, on the same stream: at once, then each time it changes (docs/together.md).
         let (d, strip_tx) = (self.clone(), tx.clone());
         tokio::spawn(async move { d.together_feed(&strip_tx, |v| v["k"] = json!("strip")).await });
@@ -2376,6 +2381,7 @@ mod rights;
 pub(super) use rights::rule_words;
 mod strip;
 mod sum;
+mod tasks;
 #[cfg(test)]
 mod tests;
 mod words;

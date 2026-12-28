@@ -592,6 +592,20 @@ impl Store {
             // Empty preserves the identity derivation of an unfinished send from an earlier engine. New keys get a nonce.
             db.execute("ALTER TABLE send_keys ADD COLUMN nonce TEXT NOT NULL DEFAULT ''", [])?;
         }
+        // Tasks (`tasks.rs`): what each one is, as sent, and what happened to it. `draft`: a handover not sent yet, kept
+        // only here; `key`: the asker's key against a second task on a retry; `asker`: the session of this computer's
+        // that asked, told what happens to it.
+        db.execute_batch(
+            "CREATE TABLE IF NOT EXISTS task_heads (
+                id TEXT PRIMARY KEY, at INTEGER NOT NULL, head TEXT NOT NULL, draft INTEGER NOT NULL DEFAULT 0,
+                key TEXT, asker TEXT, updated INTEGER NOT NULL
+            );
+            CREATE UNIQUE INDEX IF NOT EXISTS task_heads_key ON task_heads (key);
+            CREATE TABLE IF NOT EXISTS task_events (
+                id TEXT PRIMARY KEY, task TEXT NOT NULL, at INTEGER NOT NULL, body TEXT NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS task_events_task ON task_events (task);",
+        )?;
         Ok(Store { db, inbox, keep_mail: false })
     }
 
@@ -3852,5 +3866,96 @@ mod tests {
         assert!(store.held().unwrap().is_empty());
         assert_eq!(store.files_kept().unwrap(), 0);
         std::fs::remove_dir_all(&inbox).unwrap();
+    }
+}
+
+/// A task as this computer keeps it (`tasks.rs`).
+#[derive(Debug, Clone)]
+pub struct TaskRow {
+    pub head: crate::tasks::Head,
+    pub draft: bool,
+    pub asker: Option<String>,
+    pub updated: i64,
+}
+
+impl Store {
+    fn task_row(r: &Row) -> rusqlite::Result<Option<TaskRow>> {
+        let head: String = r.get(0)?;
+        Ok(serde_json::from_str(&head).ok().map(|head| TaskRow {
+            head,
+            draft: r.get::<_, i64>(1).unwrap_or(0) != 0,
+            asker: r.get(2).ok().flatten(),
+            updated: r.get(3).unwrap_or(0),
+        }))
+    }
+
+    /// Keeps a task's head; whether it is new here. One that is here already stays as it was (a head never changes),
+    /// unless it is a draft and `draft` says how it stands now.
+    pub fn task_put(
+        &self,
+        h: &crate::tasks::Head,
+        draft: bool,
+        key: Option<&str>,
+        asker: Option<&str>,
+    ) -> Result<bool> {
+        let now = crate::util::now_ms();
+        let head = serde_json::to_string(h)?;
+        let n = self.db.execute(
+            "INSERT OR IGNORE INTO task_heads (id, at, head, draft, key, asker, updated) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+            params![h.id, h.at, head, draft as i64, key, asker, now],
+        )?;
+        if n == 0 {
+            self.db.execute(
+                "UPDATE task_heads SET head = ?2, at = ?3, draft = ?4, updated = ?5 WHERE id = ?1 AND draft = 1",
+                params![h.id, head, h.at, draft as i64, now],
+            )?;
+        }
+        Ok(n > 0)
+    }
+
+    pub fn task(&self, id: &str) -> Result<Option<TaskRow>> {
+        Ok(self
+            .db
+            .query_row("SELECT head, draft, asker, updated FROM task_heads WHERE id = ?1", [id], Self::task_row)
+            .optional()?
+            .flatten())
+    }
+
+    /// The task a key made, if any.
+    pub fn task_by_key(&self, key: &str) -> Result<Option<String>> {
+        Ok(self.db.query_row("SELECT id FROM task_heads WHERE key = ?1", [key], |r| r.get(0)).optional()?)
+    }
+
+    /// Every task kept here, newest first.
+    pub fn tasks(&self) -> Result<Vec<TaskRow>> {
+        let mut st =
+            self.db.prepare("SELECT head, draft, asker, updated FROM task_heads ORDER BY at DESC LIMIT 2000")?;
+        let rows = st.query_map([], Self::task_row)?;
+        Ok(rows.filter_map(|r| r.ok().flatten()).collect())
+    }
+
+    pub fn task_forget(&self, id: &str) -> Result<()> {
+        self.db.execute("DELETE FROM task_events WHERE task = ?1", [id])?;
+        self.db.execute("DELETE FROM task_heads WHERE id = ?1", [id])?;
+        Ok(())
+    }
+
+    /// Keeps an event; whether it is new here.
+    pub fn task_event_put(&self, e: &crate::tasks::Event) -> Result<bool> {
+        let n = self.db.execute(
+            "INSERT OR IGNORE INTO task_events (id, task, at, body) VALUES (?1, ?2, ?3, ?4)",
+            params![e.id, e.task, e.at, serde_json::to_string(e)?],
+        )?;
+        if n > 0 {
+            self.db
+                .execute("UPDATE task_heads SET updated = ?2 WHERE id = ?1", params![e.task, crate::util::now_ms()])?;
+        }
+        Ok(n > 0)
+    }
+
+    pub fn task_events(&self, task: &str) -> Result<Vec<crate::tasks::Event>> {
+        let mut st = self.db.prepare("SELECT body FROM task_events WHERE task = ?1 ORDER BY at, id")?;
+        let rows = st.query_map([task], |r| r.get::<_, String>(0))?;
+        Ok(rows.filter_map(|r| r.ok()).filter_map(|b| serde_json::from_str(&b).ok()).collect())
     }
 }

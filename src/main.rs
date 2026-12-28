@@ -47,6 +47,7 @@ mod setup;
 mod snapshot;
 mod statusline;
 mod store;
+mod tasks;
 mod team;
 mod together;
 mod together_text;
@@ -494,6 +495,12 @@ enum Cmd {
         cmd: Option<GateCmd>,
         #[arg(long)]
         json: bool,
+    },
+    /// Work asked for, taken and handed over, in your projects: list, show, ask, handover, take, decline, progress,
+    /// blocked, done, cancel
+    Task {
+        #[command(subcommand)]
+        cmd: tasks::TaskCmd,
     },
     /// Ask a teammate to come and look at a session of yours here (with Huddle's window, the first time they may
     /// watch it). With --withdraw: take your knock to them back; with --instead OTHER: ask OTHER in their place
@@ -1529,6 +1536,7 @@ async fn cli(cmd: Cmd) -> Result<()> {
                 std::process::exit(1);
             }
         }
+        Cmd::Task { cmd } => tasks::cli(&link, cmd).await?,
         Cmd::Knock { person, words, session, withdraw, instead, json } => {
             let act = if withdraw || instead.is_some() {
                 let strip: serde_json::Value = link.call(Request::Strip { after: 0, wait_secs: 0 }).await?;

@@ -45,6 +45,7 @@ mod point;
 mod sessions;
 mod statusline;
 mod suggest;
+mod tasks;
 mod teamops;
 mod together;
 mod together_sock;
@@ -345,6 +346,8 @@ pub struct Daemon {
     together: Mutex<together::State>,
     /// Agents' questions to people, both ways, in memory only (see `askperson`). A leaf lock.
     askp: Mutex<askperson::State>,
+    /// Tasks: what changed, for the page and agents that wait (see `tasks`). A leaf lock.
+    tasks: Mutex<tasks::State>,
     /// A guest's word about a request that waits for the host, both ways, in memory only (see `fine`). A leaf lock.
     fine: Mutex<fine::State>,
     /// Decisions guests sent to live sessions hosted here, by computer, for a bound (see `guestdecide`). A leaf lock.
@@ -648,6 +651,7 @@ impl Daemon {
             live_changed: Notify::new(),
             together: Default::default(),
             askp: Default::default(),
+            tasks: Default::default(),
             fine: Default::default(),
             gdecide: Default::default(),
             together_changed: Notify::new(),
@@ -833,6 +837,7 @@ impl Daemon {
             Request::Unread { key } => json!(self.unread(&key)?),
             Request::Ask { key, question, about } => json!(self.ask(key, question, about).await?),
             Request::AskPerson { key, person, question } => json!(self.ask_person(key, person, question).await?),
+            Request::Task { key, act } => self.task_act(key, act).await?,
             Request::StopWaiting { key } => {
                 self.stop_waiting(&key).await;
                 Value::Null

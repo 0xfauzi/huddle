@@ -1089,6 +1089,7 @@ impl Daemon {
                 self.take_fine(peer, &who, &session, &request, fine, &words)
             }
             Frame::Decided { session, words } => self.take_decided(peer, &who, &session, &words),
+            Frame::Task(t) => self.take_task(peer, &who, *t),
             f @ (Frame::Point(_)
             | Frame::Unpoint { .. }
             | Frame::PointsWant { .. }
@@ -1335,6 +1336,7 @@ impl Daemon {
     pub fn together_link_up(self: &Arc<Self>, peer: &EndpointId) {
         let Some(who) = self.person_of_machine(peer) else { return };
         self.point_link_up(peer, &who);
+        self.tasks_link_up(peer, &who);
         let (knocks, stages, look) = {
             let t = self.together.lock().unwrap();
             let knocks: Vec<Knock> = t

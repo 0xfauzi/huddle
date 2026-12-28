@@ -2485,7 +2485,8 @@ fn tidy_presence(mut p: Presence) -> Presence {
         })
         .filter(|(n, v)| !n.is_empty() && v != "to:")
         .collect();
-    p.features.truncate(20);
+    // (20 until there were more than 20: an older engine keeps the first 20, and knows none past them.)
+    p.features.truncate(40);
     p.features.iter_mut().for_each(|f| *f = util::slug(f).chars().take(32).collect());
     // Taken from at most as many machines as a team has, each at most as many addresses as the book keeps.
     p.addrs = std::mem::take(&mut p.addrs)

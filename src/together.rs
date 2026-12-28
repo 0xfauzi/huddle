@@ -117,6 +117,9 @@ pub enum Frame {
     /// From the computers of the person followed to each follower's: where their view is now, only when the follower
     /// may see that session (`can` false: somewhere the follower cannot see, and nothing more).
     Where(Where),
+    /// A task, and those of its events the sender may pass on (`tasks.rs`, `daemon/tasks.rs`). Only on links that
+    /// announced `tasks::FEATURE`.
+    Task(Box<crate::tasks::Sync>),
     /// A kind this engine does not know: ignored.
     #[serde(other)]
     Unknown,
@@ -548,6 +551,8 @@ impl Frame {
                 Frame::PointsWant { session }
             }
             Frame::Follow { on } => Frame::Follow { on },
+            // (held to what it may be where it is taken, against the task this computer keeps: `take_task`)
+            Frame::Task(t) => Frame::Task(t),
             Frame::Where(w) => {
                 if !w.can {
                     return Some(Frame::Where(Where::default()));

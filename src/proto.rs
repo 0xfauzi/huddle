@@ -312,6 +312,12 @@ pub enum Request {
         #[serde(default)]
         about: Option<String>,
     },
+    /// A task act (`daemon/tasks.rs`, `Act`): for the session `key` (an agent, for its person), or for the person.
+    Task {
+        #[serde(default)]
+        key: Option<String>,
+        act: serde_json::Value,
+    },
     /// Asks a teammate, a person, on behalf of the session `key`: its own person lets the question go first, then the
     /// teammate answers in words. Waits up to 10 minutes (src/daemon/askperson.rs).
     AskPerson {

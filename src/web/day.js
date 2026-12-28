@@ -27,8 +27,9 @@ S.after=(P,V,g)=>{if(!PJ&&!loadingP)loadP();
  /* with a panel open the New session row and This week fold away: the day goes straight to Earlier (DECISIONS 24, ?p9=proj-panel) */if(C.side())return;
  const empty=!C.$('#cv',V),past=C.$('#past',V),put=e=>past?V.insertBefore(e,past):V.append(e);
  /* This week stays when the seven days had work (sum.js gives nothing when they had none) */const week9=()=>{const wk=HUD.screens.sum?.before?HUD.screens.sum.before(P.name):week(P);if(wk)put(wk)};
- if(empty&&!ui.nsOpen[P.name]){week9();return}if(empty)C.$('.none .row9',V)?.remove();
- const ns=newSession(P,g);put(ns);fit(ns);week9();
+ /* work asked for and handed over, before This week (tasks.js) */const tasks9=()=>{const t=HUD.tasks?.section(P,g);if(t)put(t)};
+ if(empty&&!ui.nsOpen[P.name]){tasks9();week9();return}if(empty)C.$('.none .row9',V)?.remove();
+ const ns=newSession(P,g);put(ns);fit(ns);tasks9();week9();
  if(ui.scrollNs){ui.scrollNs=false;ns.scrollIntoView({block:'start'})}};
 
 /* the row's words stand where the drawing puts them (absolute): the block grows to hold them, so the hairline under it comes after its last word */
