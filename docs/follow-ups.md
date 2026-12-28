@@ -5,7 +5,6 @@ or keeps someone out. Everything else is written here and does not hold anything
 
 - At a width of 720, pressing Join leaves you on your day; open the session from there.
 - Now and then a second press is needed when a button has moved in the quarter of a second before the first.
-- A prompt that waits its turn cannot be taken back.
 - A stopped `huddle listen` mailbox has once refused a teammate's messages; the cause is not known.
 - The page does not say everywhere that a teammate's Huddle is too old; a shared draft also says so when that person is
   only not connected.
