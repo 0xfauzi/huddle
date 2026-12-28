@@ -104,6 +104,39 @@ at 1440, 720 and dark: nothing wider than the window. carol leaves from This com
 computer is on its own again."; alice's page "carol left acme. carol's strand ends where carol left." and the count
 drops to 2 people (pics/w2-w2-e01..e03).
 
+## Third round (lead's items 1 to 6; claude/last-whole 56bf1e1, 19c9294, ae65628)
+
+1. A command whose request was still open when the link was lost (or Huddle here stopped, or you left) no longer
+   says "ran": it says "no answer yet when the link was lost", because nobody here knows more (page.js, beside `over`).
+2. `host_takes` (fine.rs) has three states: takes it; too old (a presence was heard and it lacked the feature); not
+   reached now ("alice's computer is being reached again: you can tell alice once it is"). Used for the word to the
+   host, a decision (guestdecide.rs) and the ask for the wheel (wheel.rs). Measured with the sleep test: after
+   kill -CONT the link that takes the guest's word was back 0.3 s and 1.8 s later (two runs). Not changed, still the
+   same mix-up: writing.rs `writing_audience` puts a person whose computer has no together link now among "too old"
+   (writing.js then says their Huddle is too old to show words as they are written). point.rs reads the stored presence
+   (peer_has), so a sleeping computer is not called old there.
+3. "Since you left (1 minute)" is now "Since 00:22 (1 minute)": the record's marks keep no reason, so a sleep and a
+   leaving cannot be told apart; the time is what is known. record.py follows.
+4. `huddle grant ... carol` after carol left: "Nothing was given: carol is not in acme now." before the terminal check.
+5. The 720 relay step: the ways hang from acme's strand (it drops to the right of the name, above the question), no
+   loose dot (pics/v6-relay-720.png).
+6. tests/e2e/sleep.py (in runs.txt): alice asleep with a request open, bob asleep while driving; 13 checks, 150 s with
+   SLEEP_S=45. SLEEP_CASES=hostdrive,both adds alice asleep while bob drives and both asleep.
+   Runs: SLEEP_S=45 (all pass, 150 s), SLEEP_S=240 host and guest (all pass, 540 s), SLEEP_S=30 and 60 hostdrive and
+   both. Found and fixed with it (ae65628): alice's computer asleep while bob drives. On waking, alice's page said
+   "bob's computer stopped answering: you drive again", and bob's turn was stopped. The daemon now notes when it
+   stood still itself (a thread ticking each second sees a gap of 10 s or more); a link that closes within 45 s of that
+   says "your computer stopped answering for a while and lost the link to bob's" (pics/sleep-host-asleep-guest-drove.png).
+   The wheel still comes back to alice and bob's turn still stops: whether bob should keep the wheel after the host's
+   sleep is a design question, not decided here.
+
+Still open from this round:
+- writing.rs `writing_audience`: a person with no together link right now is put among "too old"; writing.js then
+  says their Huddle is too old to show words as they are written. Needs a third state that writing.js can show.
+- After the host's sleep, alice's page still lists "bob follows" while bob's link is being made again.
+- A real suspend (lid closed) was not tried: SIGSTOP stands in for it. The stall watch uses the wall clock, which moves
+  across a suspend, so it should see one, but that is not measured.
+
 ## Works (seen, pressed)
 
 install.sh from a checkout says there is no release and gives the two build lines. Start a team with "One of our
