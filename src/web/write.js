@@ -397,7 +397,7 @@ function seenIds(ids,p){const go=ids.filter(id=>id&&!seenNow.has(id));if(!go.len
    whether it was there when the conversation opened or came in while it was open. One watcher for every screen. */
 let inView={};
 function seenInView(){if(document.visibilityState!=='visible'||!document.hasFocus()){inView={};return}const now=Date.now(),H=innerHeight,W0=innerWidth,cur={};
- for(const e of document.querySelectorAll('[data-seen]')){const id=e.dataset.seen;if(!id||seenNow.has(id))continue;const r=e.getBoundingClientRect();if(!r.height||r.top<0||r.bottom>H||r.left<0||r.right>W0)continue;
+ for(const e of document.querySelectorAll('[data-seen]')){const id=e.dataset.seen;if(!id||seenNow.has(id))continue;/* an ask to join is never seen by being read: it waits until it is answered */if(HUD.told?.waits?.some(t=>t.kind==='asks'&&t.key==='shown:'+id))continue;const r=e.getBoundingClientRect();if(!r.height||r.top<0||r.bottom>H||r.left<0||r.right>W0)continue;
   /* on top where it stands, not under a panel or scrolled out of its box */const at=document.elementFromPoint(r.left+Math.min(r.width/2,40),r.top+Math.min(r.height/2,12));if(!at||!(e===at||e.contains(at)))continue;
   cur[id]={t:inView[id]?.t||now,p:e.dataset.seenBy||null}}
  inView=cur;const go=Object.entries(cur).filter(([,x])=>now-x.t>=900);if(!go.length)return;

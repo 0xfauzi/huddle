@@ -27,6 +27,8 @@ S.confirmed=(where,s)=>{const ok=s.state==='confirmed';
  if(s.state==='unavailable')ui.noWin=s.message||'Huddle could not open its window, so nothing was done.';
  /* words compared: back to the team, where the line under their name says it (design3 compare-done) */
  if(where==='compare'&&ok){const w=ui.who;ui.comparedAt=Date.now();if(w){ui.cmpDone[w]=Date.now();C.say(`Words compared with ${w}.`)}ui.panel=null;ui.who=null;
+  /* an ask of theirs to join that waits (often why the words were compared): she lands on it, to answer it now */
+  const ask=w&&HUD.told?.waits?.find(t=>t.kind==='asks'&&t.from===w);if(ask&&HUD.told.go){HUD.told.go(ask);return}
   requestAnimationFrame(()=>(w&&C.$(`#p9 [data-k="nm:${CSS.escape(w)}"]`))?.focus())}
  /* another computer of yours: the words stand under You while they wait (design3 invite-me-words), and the panel closes */
  if(where==='me-words'&&ok){ui.meWords=s.message||null;const mw=meWords(s.message);
@@ -111,7 +113,10 @@ function ropesOf(V,names,now,m0){const out=[];
   const drive=[[s.start,s.person],...(st.drivers||[]).map(([at,g])=>[at,g&&mem.has(g)?g:s.person])].sort((a,b)=>a[0]-b[0]);
   for(const e of mem.values())if(e.name!==s.person)e.watch=!drive.some(d=>d[1]===e.name);
   const until={},grant={};for(const g of ACC?.grants||[])if(g.right==='drive'&&g.live&&(!g.session||g.session===s.id)){const who=g.given?g.grantee:g.got?C.me():null;if(who&&mem.has(who)){until[who]=g.expires_at;if(g.given)grant[who]=g.id}}
-  out.push({id:s.id,label:lab(s),text:about(s),host:s.person,agent:s.agent,start:s.start,end,over:over(s),members:[...mem.values()],drive,until,grant,
+  /* still together now: on the host's own computer only while its Huddle runs it (live or hosted; a restart ends it, with no end
+     written), elsewhere while nothing says it ended */
+  const alive=end==null&&(s.person!==C.me()||!!(s.live||s.hosted||C.live(s.id)));
+  out.push({id:s.id,label:lab(s),text:about(s),host:s.person,agent:s.agent,start:s.start,end,alive,over:over(s),members:[...mem.values()],drive,until,grant,
    turns:(st.turns||[]).map(t=>t.at),moments:K.moments(s.t0??s.start,s.bucket_ms||60000,s.activity),
    asks:(st.asks||[]).map(a=>[a.at,a.by&&mem.has(a.by)?a.by:s.person,a.text])})}
  return out}
@@ -210,7 +215,7 @@ const relayWhere=(M,rl)=>{const c=rl?.computer;if(c?.me||rl?.kind==='here')retur
 const cut=p=>relayDown()&&!p.online&&(p.machines||[]).some(m=>!m.online&&m.lastVia==='relay');
 /* ---------- what is true of each person now: one phrase beside the name, at most one line under it ---------- */
 const KEYS=p=>{const ms=p.machines,ch=ms.some(m=>m.compared)&&ms.filter(m=>m.compared===false);return{ch:ch&&ch.length?ch:null,none:!ms.some(m=>m.compared),all:!!ms.length&&ms.every(m=>m.compared)}};
-function say(M,p){const me=C.me(),big=M.people.length>8,inR=M.ropes.filter(x=>x.end==null&&x.members.some(m=>m.name===p.name&&!m.left)).sort((a,b)=>(b.host===p.name)-(a.host===p.name)||a.start-b.start),r=inR[0],r2=inR[1],live=p.solos.filter(s=>s.end==null);
+function say(M,p){const me=C.me(),big=M.people.length>8,inR=M.ropes.filter(x=>x.end==null&&x.alive!==false&&x.members.some(m=>m.name===p.name&&!m.left)).sort((a,b)=>(b.host===p.name)-(a.host===p.name)||a.start-b.start),r=inR[0],r2=inR[1],live=p.solos.filter(s=>s.end==null);
  const k=KEYS(p),ms=p.machines||[],on=ms.filter(m=>m.online),off=ms.filter(m=>!m.online),fresh=G.fresh(M,p);
  const others=M.projs.filter(q=>q.people?.some(x=>!x.me)),shared=p.me?null:M.projs.find(q=>q.people?.some(x=>x.name===p.name));
  let d,dt,x=null,xl=null,act=null,acts=null;
@@ -305,7 +310,7 @@ function lede(M){const me=C.me(),ps=M.people.filter(p=>!p.me&&!p.removed),big=M.
  const out=M.people.filter(p=>p.removed&&p.removed>=M.now-15*60000).sort((a,b)=>b.removed-a.removed)[0];
  if(out)return out.src?.left?[`${out.name} left ${M.name}.`,` ${out.name}\u2019s strand ends where ${out.name} left.`]:[`${out.name} is out of ${M.name}.`,` ${out.name}\u2019s strand ends where ${ui.tookOut[out.name]?`you took ${out.name} out`:out.src?.outBy?`${out.src.outBy===C.me()?'you':out.src.outBy} took ${out.name} out`:`${out.name} was taken out`}.`];
  if(!ps.length)return[`Only you are in ${M.name}.`,' Send the link to the people you work with. Their rows start here.'];
- const mine=M.ropes.find(r=>r.end==null&&r.members.some(m=>m.name===me&&!m.left));
+ const mine=M.ropes.find(r=>r.end==null&&r.alive!==false&&r.members.some(m=>m.name===me&&!m.left));
  const neu=ps.filter(p=>G.fresh(M,p)&&!(mine&&mine.members.some(m=>m.name===p.name&&!m.left))).sort((a,b)=>b.joined-a.joined)[0];
  /* the relay is down for this computer, and some came through it: that is said first, not who joined */
  const cutOff=ps.filter(cut);
@@ -572,9 +577,9 @@ function personPanel(S9,M,w,p,giving,top,inSince){const me=C.me(),mp=M.people.fi
  top(w,inSince);
  const wr=w!==me&&HUD.screens.write?D.lnk(`Write to ${w}`,()=>{HUD.screens.write.writeTo(w,{where:'team'});openPanel('w9')}):null;
  let now='',alone=null;
- if(mp){const r=M.ropes.find(x=>x.end==null&&x.members.some(m=>m.name===w&&!m.left)&&x.members.some(m=>m.name===me&&!m.left));
+ if(mp){const r=M.ropes.find(x=>x.end==null&&x.alive!==false&&x.members.some(m=>m.name===w&&!m.left)&&x.members.some(m=>m.name===me&&!m.left));
   if(r){const m=r.members.find(q=>q.name===w),dr=/^drives since /.test(mp.say.d||'')?mp.say.d.replace(/^drives/,'driving'):'';
-   now=`In ${r.label} with you since ${hm(m.joined)}${dr?`, and ${dr}`:''}.${r.until?.[w]?` May drive until ${hm(r.until[w])}.`:''}`}
+   now=`In ${r.label} with you since ${hm(m.since||m.joined)}${dr?`, and ${dr}`:''}.${r.until?.[w]?` May drive until ${hm(r.until[w])}.`:''}`}
   /* what the names column says of them; in a big team it says less, so here it is said for them alone */
   /* (away: Computers says since when, as the prototype's offline has it; no line of its own here) */
   else if(!mp.online&&!mp.removed);

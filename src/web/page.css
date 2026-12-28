@@ -1928,3 +1928,5 @@ section.fold9 svg path.tm-hair{stroke-linecap:round}
 .said.live9.done9.cut9{-webkit-mask-image:linear-gradient(#000 calc(100% - 36px),transparent);mask-image:linear-gradient(#000 calc(100% - 36px),transparent)}
 .said.live9.done9.open9{max-height:none}
 .more9a{font-size:14px;margin-top:6px;justify-self:start;align-self:start}
+/* the header line: after words in quotes (not bold), the time is not bold either */
+#waits>.k .b9~.d9{font-weight:400}

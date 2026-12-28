@@ -68,9 +68,11 @@ pub(super) fn words(s: &str, max: usize) -> String {
 /// Who a kept turn is counted to: the person who typed it in, or for a turn the agent began by itself, the guest it
 /// is counted to, else the host.
 fn turn_person(t: &Turn, host: &str) -> String {
+    // The person the page's timeline names for the turn (its `by`): a guest's, or the writer of a message the host
+    // gave, so that the record and the timeline say one thing. A turn of the person's own session is the host's.
     match t.source.as_str() {
-        "guest" | "self" => t.by.clone().unwrap_or_else(|| host.to_string()),
-        _ => host.to_string(),
+        "own" | "terminal" => host.to_string(),
+        _ => t.by.clone().filter(|b| !b.is_empty() && b != "terminal").unwrap_or_else(|| host.to_string()),
     }
 }
 
@@ -175,7 +177,10 @@ impl Daemon {
                 for r in db.requests(t.id)? {
                     let by = r.by.clone().unwrap_or_default();
                     let fine = said.iter().rev().find(|s| s.0 == r.request);
-                    let for_someone = (by != row.host && by != "terminal") || fine.is_some_and(|f| f.1 != by);
+                    // Allowed for someone: by a guest, after a guest's word, or in a turn that was someone else's.
+                    let for_someone = (by != row.host && by != "terminal")
+                        || fine.is_some_and(|f| f.1 != by)
+                        || (by != "terminal" && turn_person(t, &row.host) != by);
                     if r.outcome.as_deref() == Some("allowed") && !by.is_empty() && for_someone {
                         let mut a = json!({ "at": r.answered_at.unwrap_or(r.at), "by": by, "what": r.shown.clone().unwrap_or(r.tool.clone()) });
                         if let Some((_, who, words)) = fine {
