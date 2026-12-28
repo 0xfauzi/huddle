@@ -29,15 +29,12 @@ quotes are the page's buttons. Every step here was walked on Linux, two people o
   is needed. From two places, both of you turn on the same VPN, such as [Tailscale](https://tailscale.com), before
   you start, or the team gets a relay of its own ([How it works](#how-it-works)). Huddle uses no public relay and no
   public server, so without one of these two computers in two homes do not find each other.
-- **The program.** With a release, the install script below. Until there is one: git and Rust 1.85 or later (from
-  https://rustup.rs; on a Mac it asks for Apple's command line tools, on Windows for Microsoft's C++ build tools),
-  and about 11 minutes for the build (measured on a 4-core Linux computer); or an archive someone gives you
-  (`--file` below).
+- **The program**, with the install script below: macOS, Linux and Windows. Both of you take the same version.
 - **A browser** for the Huddle page, and on Linux zenity or kdialog, which show Huddle's confirmation windows.
 - **Claude Code**, installed and signed in, on the computer of whoever runs the session. The other person needs it
   only for sessions of their own.
 
-**1. Install (both).** With a release, the script picks the archive for your computer, checks its checksum, and puts
+**1. Install (both).** The script picks the archive for your computer, checks its checksum, and puts
 `huddle` in `~/.local/bin` (Windows: `%LOCALAPPDATA%\Programs\huddle`), with no administrator rights. Read it, then
 run it:
 
@@ -51,8 +48,9 @@ Invoke-WebRequest https://raw.githubusercontent.com/0xfauzi/huddle/main/install.
 powershell -ExecutionPolicy Bypass -File install.ps1            # or -Version v0.1.0
 ```
 
-No release has been published yet, so today the script says so and gives these two lines, which build Huddle and
-open its page:
+To build it yourself instead you need git and Rust 1.85 or later (from https://rustup.rs; on a Mac it asks for Apple's
+command line tools, on Windows for Microsoft's C++ build tools). The build took about 11 minutes on a 4-core Linux
+computer:
 
 ```sh
 git clone https://github.com/0xfauzi/huddle && cd huddle

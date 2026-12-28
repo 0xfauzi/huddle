@@ -12,4 +12,5 @@ What matters most:
 - Another local user or process talking to the daemon, or posing as it.
 - A message making an agent do more than its user would see in the `<huddle-message>` block.
 
-Fixes land on the main branch; there are no releases yet, so rebuild from source.
+Fixes land on the main branch and go out with the next release. Nothing updates itself: install the new release, or
+rebuild from source.
