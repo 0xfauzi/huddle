@@ -39,3 +39,5 @@ or keeps someone out. Everything else is written here and does not hold anything
 - Quiet hours are typed as 24-hour times (22:00); "10pm" is refused with a line that says how to write it.
 - The theme's own check (`theme/check.js` beside the prototypes) was not at hand in this container, so the project
   panel's new part was checked by eye at 200% only.
+- A page reloaded three times within about half a second once said "This page closed" (GitHub, one run; not seen in 84
+  tries here). Opening Huddle again brings it back and nothing is lost.
