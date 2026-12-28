@@ -1,4 +1,4 @@
-# Work asked for: pictures (claude/new-tasks at b14b341)
+# Work asked for: pictures (claude/new-tasks at b14b341; 02, 03, 06 and 08 at 1440 taken again at 67e7d58)
 
 Taken from the running program: two real daemons (alice on mbp, bob on xps), two pages, deviceScaleFactor 2, each at
 1440 and 720 wide, light and dark. Names: `NN-state-person-width-scheme.png`.
