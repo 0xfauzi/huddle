@@ -109,6 +109,7 @@ function go(t){const sid=sidOf(t);
  /* a request to approve is answered on the project day, where its window opens */
  if(t.kind==='approval'){HUD.nav.project();keyOn(t.key);return}
  T.boot(`${t.go||'team'} ${t.key}`)}
+T.go=go;
 let pillKey='';
 function pill(){const b=document.getElementById('waits');if(!b)return;
  const on=HUD.boot?.me&&!(HUD.nav.where?.()==="start"),seen=new Set(on?drawn(true):[]),out=on?all().filter(t=>!seen.has(t.key)).sort((a,c)=>rank(a)-rank(c)||(a.kind==='message'?c.at-a.at:a.at-c.at)):[];
@@ -124,7 +125,7 @@ function pill(){const b=document.getElementById('waits');if(!b)return;
  const nm=t.kind==='asks'&&t.label&&t.session&&place()==='session:'+t.session?t.title.lastIndexOf(' '+t.label):-1,title=nm>0?[t.title.slice(0,nm),h('span',{cls:'wnm9'},t.title.slice(nm))]:t.title;
  /* a knock is answered in the line itself: Look joins in one press (room.js) */
  if(t.kind==='knock'&&HUD.room){const w=t.w,R9=HUD.room,kk='knock|'+t.key+'|'+more;if(kk===pillKey&&!b.hidden)return;pillKey=kk;if(HUD.askp?.pill(b,t,more,nw)){b.dataset.fy=out.map(x=>x.key).join(' ');b.hidden=false;fit(b);return}b.replaceChildren(h('span',{cls:'k s kn9'},h('span',{cls:'t9'},t.title),t.body?h('span',{cls:'b9'},`: ${t.body}`):null),h('button',{cls:'k s kl9',on:()=>w.kind==='share'?R9.act({act:'answer',id:w.id,answer:'share'}):R9.look(w)},w.kind==='share'?'Share it':'Look'),w.kind==='share'?null:h('button',{cls:'lnk',on:()=>R9.act({act:'answer',id:w.id,answer:'later'})},'In 10 minutes'),h('button',{cls:'lnk',on:()=>R9.act({act:'answer',id:w.id,answer:'not_now'})},'Not now'),more?h('button',{cls:'lnk',on:()=>HUD.nav.place('team')},`and ${nw(more)} more`):null);b.dataset.fy=out.map(x=>x.key).join(' ');b.hidden=false;fit(b);return}
- b.replaceChildren(h('button',{cls:'k s',on:()=>go(t),'aria-label':T.label(words,said,more)},h('span',{cls:'t9'},title),/* what was said follows who said it, in quotes, and the time comes last (not "alice answered you, 18:08: later") */said?h('span',{cls:'b9'},`: \u201c${said}\u201d`):null,h('span',{cls:'d9'},`${n1>1?`, ${nw(n1)} times`:''}${dl||dayOf(t)}`)),more?h('button',{cls:'lnk',on:()=>HUD.nav.place('team')},`and ${nw(more)} more`):null,let9||null);
+ b.replaceChildren(h('button',{cls:'k s',on:()=>go(t),'aria-label':T.label(words,said,more)},h('span',{cls:'t9'},title),/* what was said follows who said it, in quotes, and the time comes last (not "alice answered you, 18:08: later") */said?h('span',{cls:'b9','data-w':said},`: \u201c${said}\u201d`):null,h('span',{cls:'d9'},`${n1>1?`, ${nw(n1)} times`:''}${dl||dayOf(t)}`)),more?h('button',{cls:'lnk',on:()=>HUD.nav.place('team')},`and ${nw(more)} more`):null,let9||null);
  b.dataset.fy=out.map(x=>x.key).join(' ');b.hidden=false;/* an ask to join is shown whole in the line too */if((said||t.kind==='asks')&&t.key.startsWith('shown:'))HUD.screens.write?.toldShown?.([t.key.slice(6)]);
  if(had){const n=[...b.querySelectorAll('button')].find(x=>(x.dataset.k||x.textContent)===had);n?.focus({preventScroll:true})}
  fit(b)}
@@ -132,7 +133,11 @@ function pill(){const b=document.getElementById('waits');if(!b)return;
    words on one line, the tabs whole, the pill's first words whole. First the window's words get shorter, then an ask
    leaves out the name of the session whose page this is; and when that is not enough, the line takes a row of its own
    under the header, whole, as at a half-screen's width. How many more wait is always said. */
-function fit(b){if(b.hidden)return;b.classList.remove('f1','f2','f3');const hd=b.closest('header'),t=b.querySelector(':scope>.k .t9'),ow=e=>!!e&&e.scrollWidth>e.clientWidth+1,
+/* the words in quotes, cut at a whole word with the closing quote kept (a cut by the browser loses the quote and leaves
+   a gap before the comma: "I am stepping away for te\u2026 , 23:46") */
+function cut9(b){const s=b.querySelector('.b9[data-w]');if(!s)return;const w=s.dataset.w,ok=()=>s.scrollWidth<=s.clientWidth+1;s.textContent=`: \u201c${w}\u201d`;if(ok())return;
+ const ws=w.split(' ');for(let n=ws.length-1;n>=1;n--){s.textContent=`: \u201c${ws.slice(0,n).join(' ').replace(/[,.;:!?]+$/,'')}\u2026\u201d`;if(ok())return}}
+function fit(b){if(b.hidden)return;queueMicrotask(()=>cut9(b));b.classList.remove('f1','f2','f3');const hd=b.closest('header'),t=b.querySelector(':scope>.k .t9'),ow=e=>!!e&&e.scrollWidth>e.clientWidth+1,
  over=()=>ow(b)||ow(t)||ow(hd)||ow(document.getElementById('where'))||ow(document.getElementById('zoom'));
  for(const f of['f1','f2']){if(!over())return;b.classList.add(f)}if(over()){b.classList.remove('f1','f2');b.classList.add('f3')}}
 addEventListener('resize',()=>{const b=document.getElementById('waits');if(b)fit(b)});

@@ -1945,3 +1945,5 @@ section.fold9 svg path.tm-hair{stroke-linecap:round}
 #who .zr9b:hover{color:var(--ink)}
 #who .zr9b[aria-checked=true]{color:var(--ink);font-weight:600;text-decoration:underline;text-decoration-thickness:1.5px;text-underline-offset:4px;cursor:default}
 #who .zr9now{font-size:13px;line-height:18px;color:var(--ink)}
+/* the header line: after words in quotes (not bold), the time is not bold either */
+#waits>.k .b9~.d9{font-weight:400}
