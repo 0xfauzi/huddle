@@ -65,11 +65,44 @@ Severity: STOPS (cannot go on), MISLEADS (says something untrue or loses somethi
 
 ## Not fixed, in my files, too big for now
 
-- Setup and the browser's Back: steps are not in the browser's history, so Back leaves the page (about:blank) and
-  Forward then shows "This page closed." (pics/walk-05b-forward.png). A reload is now safe; Back is not.
+- (Was: setup and the browser's Back. Now fixed, see "Second walk".)
 - The Claude Code add-on was not offered in the page: the stand-in says 2.1.200 and the window says "not adding Huddle
   beside the prompt ... update Claude Code, then run `huddle setup`" (a command, in Huddle's window). With a new
   enough Claude Code the question was not seen.
+
+## Second walk (merged build f084707 plus 3b62b56; three people, alice's second computer)
+
+Fixed (number 10, commit 3b62b56 on claude/last-whole):
+- Back, Forward and reload during setup (name, relay, paste) stay inside the page and keep what was typed. Back once a
+  team exists does not go back into setup. Checked at 1440, 720 and dark (pics/v6-*).
+- A bad link is said under the field, beside it, with the headline staying "Join a team": cut-off link, chat link, or
+  "not a team link or four words", each with Read it and Back. The strand bends to the end of the field's line and
+  stops at an open ring, instead of drawing a team that is not there (pics/v6-*, pics/w2-*).
+- web tests 45 pass, page_story team 27 PASS, pagelint and node --check clean.
+
+Seen, not fixed:
+1. MISLEADS, live view (sent to the lead): alice's computer asleep (kill -STOP 60 s) with an approval waiting. bob's
+   page says "The link to alice's computer was lost" and "cat src/lib.rs ran" while it had not run. After -CONT bob's
+   page says "alice's Huddle is too old to take your word here". Both clear after Allow once (pics/w2-b06..b10).
+2. CARELESS, day.js: bob asleep 60 s; on waking: "Since you left (1 minute) Nobody asked anything new." Right, but
+   it says "you left" for a computer that slept.
+3. CARELESS, start.js: at 720 the relay step's tree of choices starts at a loose dot under the field, not joined to
+   acme's strand, which runs off to the right 200 px higher (pics/w2-a04-relay-720-dark.png).
+4. MISLEADS, CLI: `huddle grant --project api carol watch-full` after carol left: exit 1 (good, as the lead said), but
+   the words are "Nothing was given: run `huddle grant ...` in a terminal at this computer." The real reason is that
+   carol is not in the team; `huddle verify carol` says so ("carol has no machine in the team now"). Grant should
+   check that first.
+5. Minor: carol's page after leaving shows two faint coloured lines under her name field: the old team's strands,
+   with no word saying what they are (pics/w2-w2-e02-carol-after-leave.png).
+
+Works: start at 720 and dark; connect says "Claude Code is connected."; bob joins by link, carol by four words, air
+(alice's second computer) by "Another computer of yours" with the window, and air's page says it is one of alice's
+computers. Team page with three people. verify both ways. bob asleep 60 s mid-turn: alice's page says bob is not
+reached, bob catches up after waking. `huddle stop` by hand with the page open: "Huddle on this computer stopped at
+00:21" with Try now; bare `huddle` brings the page back by itself. This computer, every check, network and storage
+at 1440, 720 and dark: nothing wider than the window. carol leaves from This computer: her page "You left acme. This
+computer is on its own again."; alice's page "carol left acme. carol's strand ends where carol left." and the count
+drops to 2 people (pics/w2-w2-e01..e03).
 
 ## Works (seen, pressed)
 
@@ -95,5 +128,6 @@ each. Also 403s after the restarts (old token, expected) and connection refused 
 
 Pointing (point.js); "Write unseen / together"; the real Claude Code; Codex and other agents; a VPN or own-server
 relay; Windows/macOS windows; mailboxes beyond reading the line; deleting kept turns; "Take Huddle off this computer";
-Join another team; the record of approvals and relay keys pages; 720 and dark of the live session while driving.
+Join another team; the record of approvals and relay keys pages; 720 and dark of the live session while driving;
+settings and history pages at 720 and dark in the second walk (only This computer, health and storage were).
 target/lock-order.log was not written in this build.
