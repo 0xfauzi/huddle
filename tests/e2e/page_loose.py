@@ -144,7 +144,8 @@ def part_service():
         # What the service's daemon needs of this test: the window's stand-in and the page's files.
         keep = {k: v for k, v in P.env("alice").items() if k.startswith(("HUDDLE_", "CLAUDE_CONFIG", "CODEX_HOME"))
                 and k not in ("HUDDLE_HOME",)}
-        sd.ctl("set-environment", *[f"{k}={v}" for k, v in keep.items()])
+        # (a machine-wide /etc/environment, as GitHub's, may name another user's runtime folder: the service gets ours)
+        sd.ctl("set-environment", f"XDG_RUNTIME_DIR={sd.run}", *[f"{k}={v}" for k, v in keep.items()])
         P.cli("alice", "init", "acme", "--as", "alice", "--no-setup", "--json")
         P.open_huddle("alice")
         P.see("alice", "acme")
@@ -186,7 +187,8 @@ def part_service():
         P.check("after the next restart Huddle still runs", alive,
                 (nxt, P.pid("alice"), sd.units(), text_of(os.path.join(P.hh("alice"), "daemon.log"))[-800:]))
         P.check("in a scope of its own, not in the service that was turned off",
-                nxt and unit not in cgroup(nxt) and ".scope" in cgroup(nxt), (cgroup(nxt), sd.units()))
+                nxt and unit not in cgroup(nxt) and ".scope" in cgroup(nxt),
+                (cgroup(nxt), sd.units(), [x for x in text_of(f"/proc/{nxt}/environ").split("\0") if x.startswith(("XDG_", "DBUS_", "HOME=", "PATH="))]))
         came_back(P)
         P.shot("alice", "after-service-off")
         P.says_true("alice", "after the service went")

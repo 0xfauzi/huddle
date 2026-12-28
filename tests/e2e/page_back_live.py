@@ -746,6 +746,15 @@ def part_slidepress():
     return run("slidepress", {"alice": "mbp", "bob": "xps"}, go)
 
 
+def reload_soon(P, who):
+    """The page loads itself again in a moment. Asked while it was just going from the one before, that one counts."""
+    try:
+        P.do(who, "eval", js="setTimeout(()=>location.reload(),30),1")
+    except S.Step as e:
+        if "context was destroyed" not in str(e):
+            raise
+
+
 def part_heirless():
     """bob's browser crashes while he drives; he opens Huddle again and is back in. Half a minute after the crash Huddle lets go
     of the crashed page: that this happens while the new page is being loaded again takes nothing from him."""
@@ -761,7 +770,7 @@ def part_heirless():
         time.sleep(max(0, 25 - (time.time() - t0)))
         n = 0
         while time.time() - t0 < 36:
-            P.do("bob", "eval", js="setTimeout(()=>location.reload(),30),1")
+            reload_soon(P, "bob")
             time.sleep(0.35)
             n += 1
         time.sleep(5)
@@ -772,7 +781,7 @@ def part_heirless():
         P.open_huddle("alice")
         time.sleep(max(0, 25 - (time.time() - t0)))
         while time.time() - t0 < 36:
-            P.do("alice", "eval", js="setTimeout(()=>location.reload(),30),1")
+            reload_soon(P, "alice")
             time.sleep(0.35)
         time.sleep(5)
         t = body(P, "bob")
