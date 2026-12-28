@@ -49,9 +49,7 @@ G.from=(t,w=999)=>{if(!t.sug||t.sug===t.by)return'';const o=t.sug===C().me()?'yo
 /* the dots and strokes on the drawing: one dot where each suggestion was made, one stroke where a turn came of one */
 G.braid=({S,Q,C:cols,yy,ww,tx,endOf,sv,col,lane,reach})=>{const seen=[];
  for(const s of S.sugg||[]){const e=endOf[s.p];if(!e||S.driver===s.p&&s.ms>Date.now()-1e3)continue;const x=Math.min(e[1]-8,Math.max(e[0]+16,tx(s.ms)));if(x<=e[0]+12||x>reach||seen.some(([p,q])=>p===s.p&&Math.abs(q-x)<11)||ww(s.p,x)>10/* they drive there: their band is no place for a dot */)continue;seen.push([s.p,x]);
-  /* a soft swell on their strand, as drawn (moment 4): a bell above and below the line, level where it meets the strand; never a round dot */
-  const y=yy(s.p,x),f=v=>v.toFixed(1);Q.append(sv('path',{d:`M${f(x-8)} ${f(y)}C${f(x-4)} ${f(y)} ${f(x-3)} ${f(y-7)} ${f(x)} ${f(y-7)}C${f(x+3)} ${f(y-7)} ${f(x+4)} ${f(y)} ${f(x+8)} ${f(y)}C${f(x+4)} ${f(y)} ${f(x+3)} ${f(y+7)} ${f(x)} ${f(y+7)}C${f(x-3)} ${f(y+7)} ${f(x-4)} ${f(y)} ${f(x-8)} ${f(y)}Z`,style:`fill:${col(s.p)}`}))}
- S.turns.forEach((t,i)=>{const p=t.sug;if(!p||p===t.drv||!endOf[p])return;const[a,b]=cols[i];if(b-a<34)return;let x=a+Math.min(92,(b-a)*.42);if(x<endOf[p][0]+8||x>reach)return;
-  const y0=lane(t.drv,t.drv),y1=yy(p,x),g=Math.sign(y1-y0)||1;if(Math.abs(y1-y0)<14)return;
-  Q.prepend(sv('path',{d:`M${x.toFixed(1)} ${(y0+g*(ww(t.drv,x)/2-1)).toFixed(1)}V${y1.toFixed(1)}`,style:`stroke:${col(p)};fill:none`,'stroke-width':2.2}))})};
+  /* one round filled dot, a little wider than the strand, as drawn (moment 4) */
+  Q.append(sv('circle',{class:'sg9',cx:x.toFixed(1),cy:yy(s.p,x).toFixed(1),r:5,style:`fill:${col(s.p)}`}))}
+ /* once sent: no dot and no stroke (moment 3); the turn's heading says whose words */};
 }
