@@ -487,6 +487,10 @@ D.thread=(a,b,who,o={})=>{const M=o.M||D.M(o.size),c=ink(who,o);
  const line=[sv('path',{d:dh,class:'tm-halo'}),tag(sv('path',{d,class:'tm-msg',style:`stroke:${c}`}),who,'tm-msg')];
  const end=o.held?[D.wait(b.x,b.y,{hw:b.hw,M})]:[tag(sv('circle',{cx:f1(b.x),cy:f1(b.y),r:M.dot,class:'tm-dot',style:`fill:${c}`}),who,'tm-dot')];
  return{line,end,d}};
+/* BRANCH: a question's thread in a conversation (threads.js). One path, in the asker's colour and a message thread's
+   weight: from the question's dot at a down one stem, and in one soft bend (D.limb) into each answer's dot in ends.
+   The dots stand over its ends. w, hgt: the box it is drawn in. */
+D.branch=(a,ends,col,w,hgt)=>{const s=D.svg(Math.ceil(w),Math.ceil(hgt)),d=ends.map(e=>D.limb(f1(a.x),f1(a.y),f1(e.y),f1(e.x))).join('');s.append(sv('path',{d,class:'tm-msg',style:`stroke:${col}`}));return s};
 /* SHARED-FILE THREAD: one file changed in two sessions. Grey and straight between the two strands at x, from the edge
    of the upper (y1) to the edge of the lower (y2), edged with paper, a knot on each */
 D.stitch=(x,y1,y2,o={})=>{const M=o.M||D.M(o.size),d=`M${f1(x)} ${f1(y1)}V${f1(y2)}`;return[sv('path',{d,class:'tm-halo2'}),sv('path',{d,class:'tm-file'}),sv('circle',{cx:f1(x),cy:f1(y1),r:M.knot,class:'tm-knot'}),sv('circle',{cx:f1(x),cy:f1(y2),r:M.knot,class:'tm-knot'})]};

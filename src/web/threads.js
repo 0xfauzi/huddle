@@ -36,20 +36,34 @@ function list(L,one,o={}){const {h}=C,G=group(L),conv=o.conv||'',ok=k=>OPEN.has(
  const gone=li=>{li.append(h('small',{cls:'gone9'},'It answers a message this computer does not have.'));return li};
  /* (only once the whole conversation as kept is read: until then its question may simply be older than the day) */
  const draw=e=>{if(e.m)return e.gone&&o.whole!==false?gone(one(e.m)):one(e.m);const t=e.t,open=ok(t.key),n=t.answers.length,last=t.answers[n-1],
-   tg=()=>{if(OPEN.has(conv+'\n'+t.key))OPEN.delete(conv+'\n'+t.key);else OPEN.add(conv+'\n'+t.key);o.redraw?.(t.key)};
+   tg=ev=>{const was=OPEN.has(conv+'\n'+t.key),b=ev?.currentTarget,low=b?.dataset.low==='1',y0=b?.getBoundingClientRect().top,sc=scroller(b);if(was)OPEN.delete(conv+'\n'+t.key);else OPEN.add(conv+'\n'+t.key);o.redraw?.(t.key);
+    /* closed from the button under the answers: the last answer ends where that button was, so the place is kept */
+    if(was&&low&&sc)requestAnimationFrame(()=>{const n=[...document.querySelectorAll('li.th9')].find(x=>x.dataset.th===t.key),a=n&&[...n.querySelectorAll(':scope>.ans9>.a9')].pop();if(a)sc.scrollTop+=a.getBoundingClientRect().bottom-y0})};
    const li=h('li',{cls:'th9'+(open?' open':''),'data-th':t.key});
-   const q=t.q?one(t.q,'q'):h('li',{cls:'q9 none'},h('small',{},o.whole===false?'An earlier message':'A message this computer does not have'));q.classList.add('q9');
-   const ans=(open?t.answers:[last]).map(m=>{const a=one(m,'a');a.classList.add('a9');return a});
-   const more=n>1?h('li',{cls:'m9'},h('button',{cls:'less','aria-expanded':String(open),on:tg},open?'Show the last answer only':`Show all ${n} answers`)):null;
+   const q=t.q?dot(one(t.q,'q')):h('li',{cls:'q9 none'},h('small',{},o.whole===false?'An earlier message':'A message this computer does not have'));q.classList.add('q9');
+   const ans=(open?t.answers:[last]).map(m=>{const a=dot(one(m,'a'));a.classList.add('a9');return a});
+   const more=n>1?h('li',{cls:'m9'},h('button',{cls:'less','aria-expanded':String(open),on:tg},open?'Show the last answer only':n===2?'Show both answers':`Show all ${n} answers`)):null,
+   /* a long thread open: it can be closed from under its answers too */
+   less=open&&n>3?h('li',{cls:'m9 lo9'},h('button',{cls:'less','aria-expanded':'true','data-low':'1',on:tg},'Show the last answer only')):null;
    /* the button stays where it was pressed: above the answers, open or closed */
-   const ol=h('ol',{cls:'ans9'},more,...ans);
+   const ol=h('ol',{cls:'ans9'},more,...ans,less);
    const them=o.answerTo?.(t);
    li.append(q,ol,them?h('p',{cls:'an9'},h('button',{cls:'lnk',on:()=>o.answer(them,t)},o.answerWords?.(them)||'Answer')):'');li.style.setProperty('--th',C.col(t.q?t.q.fromHost:last.fromHost));
-   li.setAttribute('aria-label',`${t.q?'A question':'Answers'} and ${n===1?'its answer':`${n} answers`}`);return li};
+   RO?.observe(li);li.setAttribute('aria-label',`${t.q?'A question':'Answers'} and ${n===1?'its answer':`${n} answers`}`);return li};
  return{earlier:E.length-shown.length,count:E.length,all,ol:h('ol',{cls:G.entries.some(e=>e.t)?'mix9':null},shown.map(draw)),group:G}}
 /* the field of a conversation answers one thread at a time: which, and the message the answer goes back to; it stops
    answering when that message is no longer there (cleared, or gone with the days kept) */
 const ANS=new Map;
+/* the thread's line, drawn once its thread is laid out and again when its size changes: from the question's dot into
+   each answer's dot (draw.js D.branch). A thread whose question is not here starts at the top. */
+const at=(e,o)=>{const r=e.getBoundingClientRect();return{x:r.left+r.width/2-o.left,y:r.top+r.height/2-o.top}};
+const line=li=>{li.querySelector(':scope>svg.br9')?.remove();const as=[...li.querySelectorAll(':scope>.ans9>.a9 i.dt9')];if(!as.length||!HUD.draw?.branch)return;
+ const o=li.getBoundingClientRect(),q=li.querySelector(':scope>.q9 i.dt9'),e=as.map(x=>at(x,o)),top=q?at(q,o):{x:4,y:0},g=HUD.draw.branch(top,e,'var(--th)',o.width,o.height);g.classList.add('br9');li.prepend(g)};
+const RO=typeof ResizeObserver==='function'?new ResizeObserver(es=>{for(const x of es){if(!x.target.isConnected){RO.unobserve(x.target);continue}line(x.target)}}):null;
+/* a message's dot as an element of its own, so that the line meets it exactly */
+const dot=li=>{const b=li.querySelector('small>b');if(b&&!b.querySelector('i.dt9'))b.prepend(C.h('i',{cls:'dt9','aria-hidden':'true'}));return li};
+/* the scrolling box a node is in */
+const scroller=n=>{for(let e=n?.parentElement;e;e=e.parentElement){const y=getComputedStyle(e).overflowY;if((y==='auto'||y==='scroll')&&e.scrollHeight>e.clientHeight)return e}return document.scrollingElement};
 const answering=(conv,L)=>{const a=ANS.get(conv);if(!a)return null;const m=(L||[]).find(x=>String(x.id)===String(a.id));if(!m){ANS.delete(conv);return null}return{key:a.key,to:m}};
 HUD.threads={group,list,isOpen:(conv,k)=>OPEN.has(conv+'\n'+k),answering,answer:(conv,key,m)=>ANS.set(conv,{key,id:m.id}),leave:conv=>ANS.delete(conv)};
 }

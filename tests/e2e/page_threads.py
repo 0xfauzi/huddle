@@ -67,6 +67,17 @@ def write(who, text):
             "t.dispatchEvent(new Event('input',{bubbles:true}));return 1})()" % text)
 
 
+# per thread: how many line paths, how many dots, how many line ends, and the farthest a line's end is from a dot
+JOINS = """[...document.querySelectorAll('#side .th9')].map(li=>{const o=li.getBoundingClientRect(),
+ dots=[...li.querySelectorAll('i.dt9')].map(d=>{const r=d.getBoundingClientRect();return[r.left+r.width/2-o.left,r.top+r.height/2-o.top]}),
+ ps=li.querySelectorAll(':scope>svg.br9 path'),d=ps[0]?.getAttribute('d')||'',
+ ends=[...d.matchAll(/H([-\\d.]+)/g)].length,
+ hs=[...d.matchAll(/C[^H]*? ([-\\d.]+) ([-\\d.]+)H([-\\d.]+)/g)].map(m=>[+m[3],+m[2]]),
+ st=[...d.matchAll(/M([-\\d.]+) ([-\\d.]+)/g)].map(m=>[+m[1],+m[2]]),
+ near=p=>Math.min(...dots.map(q=>Math.hypot(q[0]-p[0],q[1]-p[1])));
+ return{paths:ps.length,dots:dots.length,ends,off:Math.max(0,...hs.map(near),...st.map(near))}})"""
+
+
 def body():
     team_cli(P)
     for w in ("alice", "bob"):
@@ -96,11 +107,14 @@ def body():
     r3b = send(b1, A, "Second look: reuse one buffer for every token, which halves the time.", q3)
     th = until(lambda: (lambda x: x if len(x) == 2 and x[1]["a"] == 1 else None)(threads()), 20) or threads()
     P.check("mixed: two threads, each question with its answers, folded to the last",
-            len(th) == 2 and "flaky login" in th[0]["q"] and "parser change" in th[1]["q"] and "Show all 2" in th[1]["more"], th)
+            len(th) == 2 and "flaky login" in th[0]["q"] and "parser change" in th[1]["q"] and "Show both answers" in th[1]["more"], th)
     P.shot("alice", "mixed")
-    press("alice", "Show all 2")
+    press("alice", "Show both answers")
     th = threads()
     P.check("opened, the thread shows all its answers", th and th[-1]["a"] == 2, th)
+    j = js("alice", JOINS)
+    P.check("each thread is one line, from the question's dot into each answer's dot", j and all(
+        x["paths"] == 1 and x["ends"] == x["dots"] - 1 and x["off"] < 1 for x in j), j)
 
     # the page's grouping itself: a missing question, answers that arrive before their question
     g = js("alice", "(()=>{const m=(id,at,reply)=>({id,at,reply,text:id});const G=HUD.threads.group;"
