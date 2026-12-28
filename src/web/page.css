@@ -1944,3 +1944,5 @@ section.fold9 svg path.tm-hair{stroke-linecap:round}
 .said.live9.done9.cut9{-webkit-mask-image:linear-gradient(#000 calc(100% - 36px),transparent);mask-image:linear-gradient(#000 calc(100% - 36px),transparent)}
 .said.live9.done9.open9{max-height:none}
 .more9a{font-size:14px;margin-top:6px;justify-self:start;align-self:start}
+/* the fold's "N more pairs" is a link: it takes the press (the fold's words let presses through to the day) */
+#cv .lb.fold9 .fo9p{pointer-events:auto;position:relative;z-index:3}

@@ -1242,6 +1242,10 @@ function project(resize){const M=$('#map'),V=$('#proj'),was=!M.hidden&&opened&&S
  /* what waits never climbs over the hours, never runs into the next row, and never under what follows the day (New
     session); measured again whenever what a row holds changes after it was drawn (a refusal added to an ask, the words
     to compare), so that every button of it can be pressed (fitDay) */
+ /* the people line on one line: past what fits, the last names fold into "and N more", which opens them all (as "and 11
+    away" does); the project's repository and Write stay on it */
+ requestAnimationFrame(()=>{const wl=V.querySelector('#who');if(wl&&wl.isConnected&&!U.who9all&&!wl.querySelector('.mo9n')){const top=()=>wl.firstElementChild?.offsetTop??0,wraps=()=>new Set([...wl.children].filter(c=>!c.hidden).map(c=>Math.round(c.offsetTop/8))).size>(sm?2:1)/* at 720 the range words take a second line of their own */,nm=[...wl.querySelectorAll(':scope>li')].filter(li=>li.querySelector(':scope>button[data-w]'));let k=0,mo=null;
+  for(let i=nm.length-1;i>=2&&wraps();i--){nm[i].hidden=true;k++;if(!mo){mo=h('li',{cls:'aw9n mo9n'},h('button',{cls:'lnk','aria-expanded':'false',on:()=>{U.who9all=1;project()}},''));(wl.querySelector(':scope>li.aw9n:not(.mo9n)')||nm[nm.length-1]).after(mo)}mo.firstChild.textContent=`and ${k} more`}}});
  delete cv.dataset.h0;fitDay(cv,sm);FITRO?.disconnect();FITRO=new ResizeObserver(()=>fitDay(cv,sm));cv.querySelectorAll('.en').forEach(e=>FITRO.observe(e));
  V.dataset.p=P.name;if(wf>=0&&$('#wmsg')){$('#wmsg').focus({preventScroll:true});$('#wmsg').setSelectionRange(wf,wf)}
  waits();HUD.parts?.after?.(P,V,{})/* places: the fold's reveal, Find's dimming, while you were away */;
