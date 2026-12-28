@@ -130,3 +130,67 @@ Not looked at or not pressed:
 - The reload check of (b) was removed from realwheel this round (it passed in round 1).
 - Codex and Antigravity: out, as asked.
 - lookask.js belongs to another lane; I touched it for item 2 only (the button's words, the again set, the filter above).
+
+## Round 3 (claude/p10-together f084707 merged first)
+
+Code: claude/last-agents 9eca7e7b. Pictures: `pics/r3` (drawing left, program right, where a drawing exists).
+
+### 1. Where a waiting box stands, and its fit
+- page.js: the box (`#stop`) is now the first thing in the column under the people, before who may join, the wheel's
+  lines and the rest. While it waits, "You drive web-claude. Prompts go into..." and "Send this, then give the wheel
+  back" are not shown.
+- The fit: if the box's last line would fall below the window, the command (numbered or whole) gives up lines and
+  scrolls inside the box, keeping at least three. A command that scrolls goes through holdAsk as before, so Allow stays
+  off until it was read to its end ("Scroll to the end to allow"). In the 8b driver box, "Asked for: ..." is held to
+  two lines.
+- Checked by script in the lab with the real Claude Code. Each role was measured at 1440x900 and 720x900 with a command
+  of about five lines: the bottom of the last button and of the last line, the box first in `#todo`, and no driver's
+  lines.
+
+| | 1440 buttons / last line (px of 900) | 720 buttons / last line |
+|---|---|---|
+| 8, alice (guest, plain way) | 728 / 801 | 789 / 882 (command scrolls) |
+| 8, bob (host, answers) | 714 / 723 | 876 / 876 (command scrolls, Allow held) |
+| 8b, alice (driver, answers) | 809 / 883 (command scrolls) | 793 / 886 (command scrolls) |
+| 8b, bob (host, "alice answers this one") | 811 / 881 | 777 / 868 (command scrolls) |
+
+Before the change, 8b alice's last line was at 936 (1440) and her buttons at 1107 (720): the command was shown whole
+and pushed them out.
+- page_live.py friends passes, including "in a short window the command is cut and Allow once is off until it is read".
+
+### 2. "Add a word for bob"
+Its left edge is now the box's text edge: 1094 = 1094 at 1440, 510 = 510 at 720, measured.
+
+### 3. Moment 4's other states (page, real Claude Code)
+All three were pressed. What alice reads each time:
+- Take into my prompt: bob's page says "alice's words are in your prompt: change them, then send." alice reads "bob
+  took your suggestion into their prompt."
+- Answer alice: a field "Your answer to alice", then Answer / Leave it. alice reads "bob answered your suggestion:
+  yes, RETRY_BASE it is".
+- Not now: Set aside / Leave it and a field "Why, alice sees it". alice reads "bob set your suggestion aside: the
+  jitter stays for now". This matches drawing 4 at 27 s.
+
+Differences from the drawings (4 at 24 s and 27 s):
+- After Set aside, bob's column does not say "Set aside. alice reads why." as drawn (`r3/4-setaside-bob.png`).
+- The open form has a "Leave it" link the drawing does not have (`r3/4-setaside-open-bob.png`).
+- Take into my prompt and Answer alice have no drawing of their own, so they are shot only.
+- bob's column keeps the extra links named in round 2.
+
+Moment 4 in the band: NOT looked at this round. No time left after 1 and 3.
+
+### 4. Checks after the changes
+- approve.py: my suite ran it outside the lab, where it cannot run (NameError: P). It was instead run in the lab in a
+  changed form (a longer command, with the measuring added). It passed its first check, and the 8b measures above come
+  from it; its later checks were not reached in that run. Not run unchanged.
+- bandcmds 21/21.
+- page_back_live: all parts pass but "net". That part blocks ports with iptables, which this container lacks
+  (FileNotFoundError), so it is not a fault of the page.
+- page_story, session_last, page_live last and page_live friends: rc 0, no FAIL.
+- clippy -D warnings: clean.
+- cargo test: see the message to the lead (still running as this was written).
+
+Other things seen:
+- In 8b, alice's strand label read "Waits for bob to allow" while her own box asked her to answer. Not looked into.
+- Claude Code refused twice to run a command close to one just denied. That is the model's choice, not Huddle's.
+- Not in the pictures: the 8 and 8b shots of this round, because the commands Claude Code wrote carry a model name in
+  their commit trailer.
