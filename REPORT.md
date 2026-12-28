@@ -108,3 +108,43 @@ from an earlier round.
   - The twenty world at 720 against the drawing past the first screen.
   - The contrast and target-size checks.
   - The real add-on (shared in place).
+
+## Round 3, part 2 (the lead's two later notes)
+
+### Asked to join before the words were compared (found by the whole-product tester)
+Fixed, pressed through on two Huddles at 1440 and 720, and added as `tests/e2e/page_ask_words.py` (passes at both widths,
+about 90 s each).
+- **The ask says the first step from the start.** If alice and bob never compared words, the ask reads: "bob cannot
+  join it until you let them watch it, and you two have not compared words yet. First compare them; then let bob watch
+  it." Its button is **Compare words with bob**. No "Let bob watch it" is offered anywhere on the page, including in
+  the line of what waits at the top, where it was also offered and refused.
+- **The words are compared in the ask itself.** The twelve words and both computers' keys show there, with They all
+  match, They do not, and Later. After Huddle's window confirms, the access is read again. The ask then offers **Let bob
+  watch it**, so alice never leaves the ask.
+- **She lets bob in, and bob joins.** At 1440 bob lands in the session (Leave, Suggest). At 720 his day says "You are in
+  it. Open" and stays on the day, because his write panel is open. That differs from 1440; I did not change it.
+- **The row makes room for what it holds, whatever its height.** The day now measures again after drawing and whenever
+  a right-column block changes size:
+  - at 1440 a block never climbs over the hours and starts below the block before it;
+  - at 720 a block that grew pushes the rows under it down;
+  - the day is as tall as its last block, so New session moves down.
+  Checked by adding a 260 px block to a row after the draw. At 1440 the block stays 12 px clear of the hours, and New
+  session moves to 12 px below it; at 720 the same.
+- **elementFromPoint, every button of the ask, at every step, both widths.** First step: Compare words with bob,
+  Answer, Seen. Words shown: They all match, They do not, Later, Answer, Seen. Let-in step: Let bob watch it, Answer,
+  Seen. Nothing lies over any of them. The ask overlaps neither the hours nor New session, and nothing scrolls sideways.
+- **Not checked:**
+  - "They do not" and "Later" were not pressed.
+  - The refusal text from before this change cannot appear any more in this flow, so it was not seen. The relayout
+    that would make room for it was checked with the added block instead.
+
+### The chosen range word at 720
+At 720 the range words stand on the people line, where the marks did not apply. "Today" (or the one chosen) is now
+semibold, ink and underlined, as at 1440. Measured: weight 600, underline.
+
+### Kept as decided
+At 720 the names stand at the left and the bars at the right, as before.
+
+Sheets: `program-ask-words-1440-a`, `program-ask-words-b`, `program-720-range-letin`.
+
+Checks: `tests/web/run.js --quick` 751 checks, 0 failed; `pagelint` fine; `node --check` on the four scripts.
