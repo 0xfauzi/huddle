@@ -27,6 +27,11 @@ Severity: STOPS (cannot go on), MISLEADS (says something untrue or loses somethi
 5. MISLEADS, setup: a reload at "How acme connects." went back to the first screen and the team's name was gone. Now
    the step and what was typed come back (this tab only, sessionStorage, added to the page rules' named list in
    web/tests.rs). pics/verify3-v5-reloaded-relay.png. `cargo test web::` 45 passed, e2e page_story.py team 27 passed.
+6. MISLEADS, join: Back from "Those words were used." or "That link was replaced." went to the first screen; it now
+   comes back to the empty link field (pics/verify4-v7-back-to-field.png).
+7. CARELESS, relay step: after "One of our computers" was chosen, the pointer resting on "Our own server" drew a
+   second branch as thick as the chosen one (pics/walk-05-relay-own.png). Now a hovered way is drawn thin once one is
+   chosen (pics/verify5-v8-relay-hover.png).
 
 ## Not fixed: outside my files (sent to the lead as found)
 
@@ -62,9 +67,6 @@ Severity: STOPS (cannot go on), MISLEADS (says something untrue or loses somethi
 
 - Setup and the browser's Back: steps are not in the browser's history, so Back leaves the page (about:blank) and
   Forward then shows "This page closed." (pics/walk-05b-forward.png). A reload is now safe; Back is not.
-- "Those words were used." > Back goes to the first screen, not to the field.
-- The relay step: after choosing "One of our computers", the hover on the next choice draws a second blue branch to
-  "Our own server" (pics/walk-05-relay-own.png): two look chosen while the pointer rests there.
 - The Claude Code add-on was not offered in the page: the stand-in says 2.1.200 and the window says "not adding Huddle
   beside the prompt ... update Claude Code, then run `huddle setup`" (a command, in Huddle's window). With a new
   enough Claude Code the question was not seen.
