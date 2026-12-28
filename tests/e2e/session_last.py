@@ -143,6 +143,8 @@ def moment3():
     time.sleep(1.5)
     cw = ev("alice", "[...document.querySelectorAll('.said pre.cb')].map(p=>[getComputedStyle(p).whiteSpace,Math.max(...[...p.querySelectorAll('.pl9')].map(l=>Math.round(l.getBoundingClientRect().height)))])")
     P.check("alice at 720: code lines in an answer do not wrap (one line each)", bool(cw) and all(w == "pre" for w, h in cw), cw)
+    ro = ev("alice", "(()=>{const p=document.querySelector('.wide9r pre.cb');return p?[p.scrollWidth,p.clientWidth]:null})()")
+    P.check("at 720 an answer with code has the turns' whole width: its lines are read without scrolling", bool(ro) and ro[0] <= ro[1] + 1, str(ro))
     pt = ev("alice", "(()=>{const l=document.querySelector('.said pre.cb .pl9.pt9');if(!l)return null;const p=l.closest('pre');return [Math.round(l.scrollWidth),Math.round(p.clientWidth)]})()")
     P.check("alice at 720: the pointed-at line is whole inside the block", pt is None or pt[0] <= pt[1] + 1, pt)
     P.do("alice", "size", width=1440, height=900)

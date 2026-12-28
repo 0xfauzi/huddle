@@ -1979,3 +1979,5 @@ section.fold9 svg path.tm-hair{stroke-linecap:round}
 @media (max-width:899px){.stop .btns .say{margin-left:0}}
 /* lane session: the pointed-at line stays readable in a narrow column: it alone wraps, inside the block's visible width */
 .said pre.cb .pl9.pt9{white-space:pre-wrap;overflow-wrap:anywhere;width:auto;position:sticky;left:0}
+/* half a screen: a newest answer with code in it, in a row of its own under the others' words */
+@media(max-width:899px){#map .cell.wide9r{padding-top:6px;padding-right:28px}}
