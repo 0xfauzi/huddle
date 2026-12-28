@@ -531,7 +531,7 @@ pub async fn cli(link: &std::sync::Arc<crate::client::Link>, cmd: TaskCmd) -> an
                 };
                 println!(
                     "  {}  {}  ({}, {who}, {})",
-                    &t["id"].as_str().unwrap_or_default().chars().take(10).collect::<String>(),
+                    t["id"].as_str().unwrap_or_default().chars().take(10).collect::<String>(),
                     t["title"].as_str().unwrap_or_default(),
                     t["project_name"].as_str().unwrap_or_default(),
                     t["state"].as_str().unwrap_or_default()

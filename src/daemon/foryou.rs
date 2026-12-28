@@ -94,11 +94,11 @@ pub(super) struct Thing {
     pub bare: Option<String>,
 }
 
-/// The project choice each kind of thing comes under (`Thing::cat`). Tasks, once they come, join here.
+/// The project choice each kind of thing comes under (`Thing::cat`). Work asked of the person is an ask.
 fn cat_of(kind: &str) -> Option<&'static str> {
     match kind {
         "approval" | "permission" | "suggestion" | "held" | "drive-ask" => Some("waits"),
-        "asks" | "join" | "knock" => Some("asks"),
+        "asks" | "join" | "knock" | "task" => Some("asks"),
         "finished" => Some("finished"),
         _ => None,
     }
@@ -858,6 +858,26 @@ impl Daemon {
                         .also("team"),
                 );
             }
+        }
+        // Work asked of the person that they have not answered, and a handover their own agent prepared that waits for
+        // them to read it (daemon/tasks.rs). Its title is someone's words: the bare text leaves it out. It is answered on
+        // the project day, where its row is (`label`: the project's name).
+        for t in self.tasks_waiting() {
+            let (title, bare) = if t.draft {
+                (format!("Your {} prepared a handover for {}", t.agent, t.whom), String::new())
+            } else if t.handover {
+                (format!("{} handed work over to you in {}", t.from, t.project), String::new())
+            } else if t.agent.is_empty() {
+                (format!("{} asked you for work in {}", t.from, t.project), String::new())
+            } else {
+                (format!("{}\u{2019}s {} asked you for work in {}", t.from, t.agent, t.project), String::new())
+            };
+            let mut th = Thing::new(format!("task:{}", t.id), "task", &t.from, title, t.title, "project")
+                .bare(bare)
+                .within(vec![t.project.clone()])
+                .waits(t.at);
+            th.label = Some(t.project);
+            out.push(th);
         }
         // Someone knocks: asks the person to look at a session of theirs, or to look at one of the person's with them.
         // Only for the computer's own notification: the page draws knocks from the room (room.js).

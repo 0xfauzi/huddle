@@ -2026,7 +2026,7 @@ section.fold9 svg path.tm-hair{stroke-linecap:round}
 .tsk9e{margin:10px 0 0;font-size:19px;line-height:25px;letter-spacing:-.015em;max-width:62ch}
 .tsk9g{width:var(--tskl,auto);text-align:right;margin:26px 0 0;font-size:13px;line-height:18px;font-weight:400;color:var(--mid)}
 .tsk9r{display:grid;grid-template-columns:var(--tskc);align-items:start;padding:16px 0 4px}
-.tsk9l{text-align:right;min-width:0;justify-self:end;max-width:560px}.tsk9.sm .tsk9l{text-align:left;justify-self:start;max-width:none}.tsk9.sm .tsk9r>span{display:none}.tsk9.sm .tsk9r{grid-template-columns:minmax(0,1fr) 62px;gap:4px 16px}.tsk9.sm .tsk9l{grid-column:1;grid-row:1}.tsk9.sm .tsk9d{grid-column:2;grid-row:1}.tsk9.sm .tsk9a{grid-column:1/-1}.tsk9l .nm9{font-size:19px;line-height:24px;text-align:right;overflow-wrap:anywhere}.tsk9.sm .tsk9l .nm9{text-align:left}
+.tsk9l{text-align:right;min-width:0;justify-self:end;max-width:560px}.tsk9.sm .tsk9l{text-align:left;justify-self:start;max-width:none}.tsk9.sm .tsk9r>span{display:none}.tsk9.sm .tsk9r{grid-template-columns:minmax(0,1fr) auto;gap:4px 16px}.tsk9.sm .tsk9l{grid-column:1;grid-row:1}.tsk9.sm .tsk9d{grid-column:2;grid-row:1}.tsk9.sm .tsk9a{grid-column:1/-1}.tsk9l .nm9{font-size:19px;line-height:24px;text-align:right;overflow-wrap:anywhere}.tsk9.sm .tsk9l .nm9{text-align:left}
 .tsk9l p{margin:1px 0 2px;font-size:15px;line-height:20px;overflow-wrap:anywhere}.tsk9l small{display:block;font-size:13px;line-height:18px;color:var(--mid);overflow-wrap:anywhere}
 .tsk9r.over .tsk9l .nm9,.tsk9r.over .tsk9l p{color:var(--mid)}
 .tsk9d{margin-top:11px;overflow:visible}
@@ -2041,8 +2041,7 @@ section.fold9 svg path.tm-hair{stroke-linecap:round}
 .tsk9q{display:block;margin-top:14px}.tsk9q>span{display:block;font-size:13px;line-height:18px;color:var(--mid)}
 .tsk9w3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:0 18px}.tsk9w3 .f9.mid{font-size:15px;line-height:20px}
 .tsk9.sm .tsk9g,.tsk9o .tsk9g{width:auto;text-align:left}.tsk9l .nm9{margin:0 0 0 auto;display:block}.tsk9.sm .tsk9l .nm9{margin-left:0}
-.tsk9r.body{padding-top:0}.tsk9r.body>.tsk9o{margin:0;width:600px;max-width:100%;justify-self:end}.tsk9.sm .tsk9r.body>*{grid-column:1/-1;justify-self:stretch;width:auto}
-.tsk9o.pv{margin-top:10px}.tsk9o.pv h4.pvh{margin-top:0;color:var(--ink);font-weight:600}.tsk9o.pv .tsk9x{font-size:15px;line-height:21px}
+.tsk9r.body{padding-top:0}.tsk9r.body>.tsk9o{margin:0;width:600px;max-width:100%;justify-self:end}.tsk9r.body>.tsk9o>.tsk9s:first-child{margin-top:12px}.tsk9.sm .tsk9r.body>*{grid-column:1/-1;justify-self:stretch;width:auto}
 /* the project day's account and what is true now (feed.js): under the day, on its two columns */
 .hap9{margin:0 28px;padding:22px 0 30px;border-top:1px solid var(--rule);display:grid;grid-template-columns:minmax(0,680px) minmax(0,440px);column-gap:72px;row-gap:28px;align-items:start}
 .hap9.one{grid-template-columns:minmax(0,1fr)}.hap9.side{margin-right:432px}@media(max-width:899px){.hap9{margin:0 16px}}

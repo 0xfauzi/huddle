@@ -77,7 +77,7 @@ const yours=s=>s.person===ME()?'your':'';
 P9.nearLine=s=>{if(s.person===ME())return null;const n=s.near9;if(!n)return null;
  const fl=p=>h('button',{cls:'tk',type:'button',on:e=>{e?.preventDefault?.();P9.openTheirs(s,p)},title:p},fname(p));
  const more=k=>k>1?` and ${k-1} more`:'';let w;
- if(n.kind==='same'){const f=n.files[0];w=['Same file as your ',f.label,': ',fl(f.path),more(n.files.length)]}
+ if(n.kind==='same'){const f=n.files[0];w=['Same file as your ',f.label||'session',': ',fl(f.path),more(n.files.length)]/* (a session with no name yet is your session, never a blank) */}
  else if(n.kind==='here'){w=['In ',h('button',{cls:'tk',type:'button',title:n.dir+'/',on:e=>{e?.preventDefault?.();P9.openFolder(s.repo||V().sessions[0]?.repo,n.dir)}},R.say(n.dir)),` with your ${n.label} now`]}
  else{const f=n.files[0];w=['Also in ',fl(f.path),more(n.files.length),`, yours ${when(f.mine_at).replace(/^at /,'today ')}`]}
  return h('small',{cls:'near9'},...w)};

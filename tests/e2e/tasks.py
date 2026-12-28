@@ -32,7 +32,9 @@ def tool(m, n, name, args):
 def press(P, who, title, button):
     """Press `button` in the row of the task called `title` on who's page."""
     js = ("(()=>{const r=[...document.querySelectorAll('#tasks9 .tsk9r')].find(r=>r.querySelector('.nm9')?.textContent===%s);"
-          "const b=r&&[...r.querySelectorAll('button')].find(b=>b.textContent===%s);if(b)b.click();return !!b})()") % (
+          "const bs=r?[...r.querySelectorAll('button')]:[],b=bs.find(b=>b.textContent===%s);"
+          # (an answer behind "Other answers" is one press further)
+          "const o=!b&&bs.find(b=>b.textContent==='Other answers');if(o){o.click();return false}if(b)b.click();return !!b})()") % (
         json.dumps(title), json.dumps(button))
     if not S.until(lambda: P.do(who, "eval", js=js), 20):
         raise S.Step(f"{who}: no {button} at {title}\n--- the page said:\n" + P.text(who)[-2500:])
@@ -74,13 +76,15 @@ def main():
         P.fill("alice", "Title", "Review the login redirect change")
         P.fill("alice", "Goal", "Check that the redirect keeps the next parameter and refuses other hosts.")
         P.fill("alice", "Done when", "bob says it is fine, or lists what to change.")
-        P.see("alice", "What bob gets, as it will go")
+        P.see("alice", "What you see here is what bob gets")
         P.click("alice", "Send to bob")
         P.see("bob", "Review the login redirect change")
         P.see("bob", "alice asked you")
         P.check("bob's command line lists it, asked of him", "Asked of you" in P.cli("bob", "task", "list"), P.cli("bob", "task", "list"))
         P.check("it waits for bob: one black bar", P.do("bob", "eval", js="document.querySelectorAll('#tasks9 .tm-blk').length") == 1)
         P.shot("bob", "asked")
+        P.check("it is among what waits for bob, as the header's line counts it", S.until(lambda: P.do("bob", "eval",
+                js="(HUD.told?.waits||[]).some(t=>t.kind==='task'&&t.title==='alice asked you for work in api')"), 15))
 
         # 2. the same ask twice with one key is one task
         k = ["task", "ask", "bob", "Bump the TLS library", "--goal", "0.23 fixes the handshake bug.", "--key", "tls-1"]
@@ -110,7 +114,7 @@ def main():
         out = tool(mb, 11, "ask_task", {"to": "alice", "title": "Look at the slow migration",
                                          "goal": "The 0042 migration takes four minutes on the staging copy."})
         P.check("bob's agent is told it was asked", "Asked alice" in out, out)
-        P.see("alice", "bob\u2019s Claude asked you, for bob")
+        P.see("alice", "bob\u2019s Claude Code asked you, for bob")
         listed = tool(ma, 12, "tasks", {})
         P.check("alice's agent reads it fenced, as information", "<huddle-task" in listed and "no permission" in listed.lower()
                 or "gives no right" in listed.lower(), listed[:1500])
@@ -124,14 +128,14 @@ def main():
                                           "tests": "cargo test webhook (14 passed)", "files": ["src/webhook/retry.rs", "src/config.rs"]})
         P.check("nothing goes to bob before alice sends it", "Nothing went to bob" in out, out)
         P.check("not even listed on bob's computer", "webhook" not in P.cli("bob", "task", "list"))
-        P.see("alice", "Your Claude prepared a handover for bob")
+        P.see("alice", "Your Claude Code prepared a handover for bob")
         P.click("alice", "Read and send")
-        P.see("alice", "What bob gets, as it will go")
+        P.see("alice", "What you see here is what bob gets")
         P.fill("alice", "Title", "Finish the webhook retries")
         P.fill("alice", "Tests run", "")
         P.shot("alice", "handover")
-        P.check("what is left empty is not in what goes", "Tests run" not in P.do("alice", "eval",
-                js="document.querySelector('#tasks9 .pv').innerText"))
+        P.check("the form is the row: the draft is not drawn twice", P.do("alice", "eval",
+                js="document.querySelectorAll('#tasks9 .tsk9r:not(.form):not(.body) .nm9').length===[...document.querySelectorAll('#tasks9 .nm9')].filter(e=>!e.closest('.form')).length&&![...document.querySelectorAll('#tasks9 .tsk9r:not(.form) .nm9')].some(e=>/webhook/.test(e.textContent))"))
         P.click("alice", "Send to bob")
         P.see("bob", "Finish the webhook retries")
         show = P.cli("bob", "task", "show", next(l.split()[0] for l in P.cli("bob", "task", "list").splitlines()
@@ -149,13 +153,13 @@ def main():
         S.until(lambda: "Not on bob" in P.cli("alice", "task", "ask", "bob", "Check the staging certificate",
                                               "--goal", "It expires on Friday.", "--key", "cert-1"), 60)
         cert = idof(P.cli("alice", "task", "ask", "bob", "Check the staging certificate", "--goal", "x", "--key", "cert-1"))
-        P.see("alice", "Not on bob's computer yet", ms=30000)
+        P.see("alice", "Not on bob\u2019s computer yet", ms=30000)
         P.shot("alice", "away")
         P.cli("bob", "status")
         P.check("it arrives when bob's computer is back",
                 S.until(lambda: "Check the staging certificate" in P.cli("bob", "task", "list"), 60), P.cli("bob", "task", "list"))
         P.check("bob's restart forgot nothing", "Review the login redirect change" in P.cli("bob", "task", "list", "--all"))
-        P.see("alice", "On bob's computer since", ms=30000)
+        P.see("alice", "On bob\u2019s computer since", ms=30000)
         mb = PD.mcp(W, "bob", "b1", cb)
 
         # 7. alice cancels one; bob's page says so

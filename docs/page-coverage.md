@@ -209,6 +209,44 @@ A row whose check fails in the tour fails the part.
 | `huddle status --session` | The project day and Team: the shell session's own row, with the task it reports | e2e:page_mailboxes |
 | `huddle status --state` | The project day: Working, Idle or Ended at that row's end | e2e:page_mailboxes |
 
+### Work asked for
+
+| Key | Where on the page, or why no screen | Checked |
+|---|---|---|
+| `huddle task` | The project day: Work asked for, under New session | `tests/e2e/tasks.py` |
+| `huddle task list` | The project day: Work asked for, grouped Waiting for you, Open, Blocked, With someone no longer in the project, and Done, declined or cancelled (the last five, the rest behind Show N more) | `tests/e2e/tasks.py` |
+| `huddle task list --all` | The project day: Show N more under Done, declined or cancelled | `tests/e2e/tasks.py` |
+| `huddle task list --json` | No screen: agents and scripts | - |
+| `huddle task list --project` | The project day of that project: each project's day shows its own | `tests/e2e/tasks.py` |
+| `huddle task show` | The project day: a task's title opens it whole under its row, with what happened, oldest first | `tests/e2e/tasks.py` |
+| `huddle task show --json` | No screen: agents and scripts | - |
+| `huddle task ask` | The project day: Ask for work, then Send to (the person) | `tests/e2e/tasks.py` |
+| `huddle task ask --goal` | Ask for work: Goal | `tests/e2e/tasks.py` |
+| `huddle task ask --done-when` | Ask for work: Done when | `tests/e2e/tasks.py` |
+| `huddle task ask --project` | The project day it is asked from | `tests/e2e/tasks.py` |
+| `huddle task ask --key` | No screen: the page makes one key for each form it opens, so a second press sends nothing more | - |
+| `huddle task ask --json` | No screen: agents and scripts | - |
+| `huddle task handover` | The project day: Hand over, then Send to (the person); a handover an agent prepared: Read and send | `tests/e2e/tasks.py` |
+| `huddle task handover --title` | Hand over: Title | `tests/e2e/tasks.py` |
+| `huddle task handover --goal` | Hand over: Goal | `tests/e2e/tasks.py` |
+| `huddle task handover --decisions` | Hand over: Decisions made | `tests/e2e/tasks.py` |
+| `huddle task handover --remaining` | Hand over: What remains | `tests/e2e/tasks.py` |
+| `huddle task handover --tests` | Hand over: Tests run | `tests/e2e/tasks.py` |
+| `huddle task handover --file` | Hand over: Files, one a line | `tests/e2e/tasks.py` |
+| `huddle task handover --project` | The project day it is handed over from | `tests/e2e/tasks.py` |
+| `huddle task handover --task` | Hand over, read from a task: It goes with the task it hands over (a link in the whole task) | `tests/e2e/tasks.py` |
+| `huddle task handover --send` | Hand over: Send to (the person). Without it the handover waits as Read and send | `tests/e2e/tasks.py` |
+| `huddle task handover --key` | No screen: the page makes one key for each form it opens | - |
+| `huddle task handover --json` | No screen: agents and scripts | - |
+| `huddle task send` | A handover that waits for you: Read and send, then Send to (the person) | `tests/e2e/tasks.py` |
+| `huddle task discard` | A handover that waits for you: Do not send | `tests/e2e/tasks.py` |
+| `huddle task take` | A task asked of you: Take it | `tests/e2e/tasks.py` |
+| `huddle task decline` | A task asked of you: Decline, then Decline it; once taken, behind Other answers | `tests/e2e/tasks.py` |
+| `huddle task progress` | A task you took: Say how it goes (behind Other answers until it is blocked) | `tests/e2e/tasks.py` |
+| `huddle task blocked` | A task you took: Other answers, then Blocked | `tests/e2e/tasks.py` |
+| `huddle task done` | A task you took: Give the result, then Give it | `tests/e2e/tasks.py` |
+| `huddle task cancel` | A task you asked: Cancel it | `tests/e2e/tasks.py` |
+
 ### Sessions, joining, live
 
 | Key | Where on the page, or why no screen | Checked |

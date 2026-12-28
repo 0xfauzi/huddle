@@ -120,11 +120,9 @@ struct By {
     branch: Option<String>,
 }
 
+/// The agent's name as the page says it elsewhere ("Claude Code").
 fn agent_word(agent: &str) -> String {
-    match agent {
-        crate::agent::CLAUDE_CODE => "Claude".into(),
-        a => crate::agent::display_name(a).to_string(),
-    }
+    crate::agent::display_name(agent).to_string()
 }
 
 fn verb(kind: &str) -> &'static str {
@@ -946,9 +944,15 @@ impl Daemon {
                 Some(_) => format!("Not on {}'s computer yet. It goes when it is back.", h.to),
                 None => format!("Asked {} at {}.", whom(h), hhmm(h.at)),
             },
-            "asked" => {
-                format!("On {}'s computer since {}. Nobody has taken it yet.", h.to, hhmm(s.arrived.unwrap_or(h.at)))
+            "asked" if h.to == *me => {
+                format!("It reached your computer at {}. You have not answered yet.", hhmm(s.arrived.unwrap_or(h.at)))
             }
+            "asked" => format!(
+                "On {}'s computer since {}. {} has not answered yet.",
+                h.to,
+                hhmm(s.arrived.unwrap_or(h.at)),
+                h.to
+            ),
             "taken" => match &s.last {
                 Some(e) if e.kind == "progress" => {
                     format!("{} has it. {}: {}", who_took.clone().unwrap_or_default(), hhmm(e.at), e.words)
@@ -1028,6 +1032,45 @@ impl Daemon {
         }
         out.sort_by_key(|v| -v["news"].as_i64().unwrap_or(0));
         Ok(json!({ "tasks": out, "me": self.person, "now": now }))
+    }
+}
+
+/// A task that waits for this person (`foryou.rs`): asked of them and not answered, or a handover their agent
+/// prepared.
+pub(super) struct Waiting {
+    pub id: String,
+    pub project: String,
+    pub title: String,
+    pub from: String,
+    pub agent: String,
+    pub whom: String,
+    pub draft: bool,
+    pub handover: bool,
+    pub at: i64,
+}
+
+impl Daemon {
+    pub(super) fn tasks_waiting(&self) -> Vec<Waiting> {
+        let Ok(v) = self.tasks_list(None, false) else { return Vec::new() };
+        let s = |t: &Value, k: &str| t[k].as_str().unwrap_or_default().to_string();
+        v["tasks"]
+            .as_array()
+            .map(|a| a.as_slice())
+            .unwrap_or_default()
+            .iter()
+            .filter(|t| t["draft"] == true || (t["mine"] == "for_me" && t["state"] == "asked" && t["left"].is_null()))
+            .map(|t| Waiting {
+                id: s(t, "id"),
+                project: s(t, "project_name"),
+                title: s(t, "title"),
+                from: s(t, "from"),
+                agent: s(t, "agent"),
+                whom: s(t, "whom"),
+                draft: t["draft"] == true,
+                handover: t["kind"] == "handover",
+                at: t["arrived"].as_i64().unwrap_or_else(|| t["at"].as_i64().unwrap_or(0)),
+            })
+            .collect()
     }
 }
 
@@ -1113,7 +1156,7 @@ fn said_state(s: &str) -> &str {
 async fn revision(cwd: &str) -> Option<String> {
     let cwd = cwd.to_string();
     tokio::task::spawn_blocking(move || {
-        let out = std::process::Command::new("git")
+        let out = crate::util::no_window(std::process::Command::new("git"))
             .args(["-C", &cwd, "rev-parse", "--short=12", "HEAD"])
             .env("GIT_OPTIONAL_LOCKS", "0")
             .stderr(std::process::Stdio::null())

@@ -738,6 +738,36 @@ was said and changed here. Show them", that opens this screen with the same word
   were, with focus on the row that was opened. Arrow keys move between rows; ArrowDown from the field goes to the
   first.
 
+## Work asked for (`tasks.js`, daemon `tasks.rs`)
+
+A person, or an agent for its person, asks someone in the project for work, or hands their own work over. On the
+project day, one section after New session, "Work asked for", with the underlined words "Ask for work" and "Hand over"
+(only while someone else is in the project).
+
+- **A task.** A title (120 letters at most), a goal, how both will know it is done, who asked and for whom (a person,
+  or one of their sessions). It keeps a stable id; the same key twice is one task. It is kept in this computer's
+  store and reaches the other computer when it is on; until then it says "Not on bob's computer yet. It goes when it
+  is back." It carries no right: taking it approves, drives and watches nothing, and an agent reads it fenced, as
+  information.
+- **Rows.** The New session row's geometry: the title and who asked whom right-aligned, a line as wide as New
+  session's to the now line, the state and what to do in the right column. The line: an open ring at now, not on their
+  computer yet; a ring where it stopped and a grey hair on, that computer is away; the black bar, it waits for you; a
+  dot of the asker's colour, it is there; the owner's strand from that dot to now, someone has it. What is settled,
+  or with someone who left the project, has no drawing: its words say it.
+- **Groups.** Waiting for you, Open, Blocked, With someone no longer in the project, and Done, declined or cancelled
+  (the last five; the rest behind "Show N more"). A sentence filters by person, repository and branch where there is
+  a choice. How old the news is shows past ten minutes, and the other computer being away says this is its last news.
+- **Answers.** The one asked: Take it or Decline. Once taken, one next step stands alone (Give the result; when
+  blocked, Say how it goes) and the rest are behind "Other answers". The asker: Cancel it.
+- **Handover.** A task with what remains, decisions made, tests run, files, repository, branch and revision. An agent
+  prepares it and nothing goes until the person reads it: "Read and send" turns its row into the form, whose fields
+  are exactly what goes ("Fields left empty are not sent"); "Send to bob" sends it. A repository the project does not
+  share, and its revision, are never sent.
+- **Being told.** A task asked of the person, and a handover their agent prepared, wait for them as the rest does:
+  in the header's line (a press leads to its row) and on the computer's own notification, under the project's
+  "asks" choice. The notification's words are who asked and in which project; the task's own words come only where
+  the person chose words.
+
 ## Checks
 `tests/web/run.js` drives the page by real clicks against a stub daemon (`tests/web/stub.js`): a new person starts
 a team, a second person joins, both reach a live session, then every screen and state on a full sample team and on

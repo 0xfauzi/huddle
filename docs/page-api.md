@@ -510,6 +510,18 @@ search (DESIGN.md, "Finding something again"). A project the person is not in is
       | {kind: "message", at, from, to, other, dir, stage, line, session}]}
 ```
 
+## Work asked for
+
+Routes in `src/daemon/web/tasks.rs`; the same acts as `huddle task` and the agents' tools (IPC `Request::Task`).
+
+- `GET /api/tasks?project=` the project's tasks, settled ones included: `{tasks: [{id, project, project_name, kind:
+  "task"|"handover", title, from, to, to_session, agent, state, line, left, arrived, away, news, at, draft, mine,
+  repo, branch, can: [act]}]}`. `GET /api/tasks?id=` one task whole, with `goal`, `done_when`, `handover`, `task`,
+  `elsewhere` and `events`.
+- `POST /api/tasks` with `{act: "ask"|"send"|"discard"|"answer"|"context", ...}`; a body over 24 KB is refused (413).
+  An answer is `{act: "answer", id, kind: "take"|"decline"|"progress"|"blocked"|"result"|"cancel", words}`.
+- The stream sends `{"k": "tasks", "seq": N}` when a task changes, and every 30 s.
+
 ## Writing and held messages
 
 Routes in `src/daemon/web/write.rs`; what they do is in `docs/page.md`, "Writing to many, and all held at once".

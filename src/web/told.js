@@ -100,7 +100,7 @@ function keyOn(key){let n=0;const put=()=>{const at=key&&[...document.querySelec
    header says it, in the words of the computer's own notification, with the day where it came on another, and goes
    where it is answered. Asked to approve with a deadline comes first and says until when; someone asking to join has
    Let them watch it beside it. Never more than one line: the rest are counted. It takes no room of the page's own. */
-const RANK=['approval','permission','asks','drive-ask','knock','join','suggestion','held','message'];
+const RANK=['approval','permission','asks','drive-ask','knock','join','task','suggestion','held','message'];
 const rank=t=>{const i=RANK.indexOf(t.kind);return i<0?9:i};
 const sidOf=t=>t.session||(t.places||[]).find(p=>p.startsWith('session:'))?.slice(8)||null;
 /* a time as a person says it: today the clock, else the day too ("yesterday at 18:48") */
@@ -110,6 +110,8 @@ function go(t){const sid=sidOf(t);
  if(sid&&/^(approval|asks|join|held)$/.test(t.kind)&&HUD.nav.wait){HUD.nav.wait(sid);keyOn(t.key);return}
  /* a request to approve is answered on the project day, where its window opens */
  if(t.kind==='approval'){HUD.nav.project();keyOn(t.key);return}
+ /* work asked of the person: at its row, on its project's day (tasks.js) */
+ if(t.kind==='task'){HUD.nav.project(t.label);keyOn(t.key);return}
  T.boot(`${t.go||'team'} ${t.key}`)}
 T.go=go;
 let pillKey='';
