@@ -143,3 +143,16 @@ Story: all checks pass, new ones included. `cargo test web::` 45 passed, pagelin
 | 5 200% | `pics/r4/crops.png` (eight crops, 300x200 px at deviceScaleFactor 2; single crops `crop1..8.png`, whole pages `x2-*.png`) | Looked at each: 1 start ring: clean. 2 crossing (wheel to bob): clean; the thread passes over the band with a paper edge. 3 crossing (taken back): clean. 4 band's round end: clean, strand and band end at one x, the names after. 5 take-back point: clean (the same crossing as 3, seen from the band). 6 "Waits for you to allow" in the band: clean, ring, number and words on one line in the band. 7 dot on a strand: clean, round, 10 px. 8 dark crossing: clean. Nothing changed for these. There is no "waiting bar meeting the band" any more (round 2 took the bar away while Claude waits), so crop 6 shows the band's waiting words instead. |
 
 Not looked at this round: the round-ended piece on other pages that use `D.bit`; E.
+
+## Round 5 (branch head 3f8fab46, p10-together 803a26a merged; one conflict at the end of page.css, both sides kept)
+
+Story: all checks pass, new ones included. `cargo test web::` 45 passed, pagelint fine. Pictures in `pics/r5/`, before (the previous run) on the left, after on the right.
+
+| Item | Picture | Now |
+|---|---|---|
+| A code in an answer at 720 | `A-code-720.png` | Code lines never wrap: one line each, the block scrolls sideways inside itself; a lit line is lit along its whole length. The pointed-at line alone wraps inside the block's visible width, so it is read whole ("11 return / call()"). Checked by script: white-space pre, the pointed line no wider than the block. Not done: the better way (the newest answer taking the width of short columns to its left, E); in this story the columns to its left hold three lines, so it would not have applied here. |
+| B tabs with the header's line of what waits at 720 | `B-tabs-720.png` (bob) | A rule `#waits:not([hidden])~#zoom{margin-left:28px}` was stronger than the 720 rule that keeps the tabs at the right; at 720 the tabs now keep their place and the line stands under them. Checked by script (tabs end within 20 px of the right edge). |
+| C Say why at 720 | `C-saywhy-720.png` | Its 4 px margin is dropped when it wraps under the buttons at 720; it now starts at the buttons' edge. Checked by script. |
+| D "Sent to bob: …" two turns later | `D-why-line-1440.png` | It goes once a newer turn begins (`wheel.js`, the host's why). Checked by script in moment 8. |
+
+Not looked at this round: dark at 720 for A to D; the guest's side of A.
