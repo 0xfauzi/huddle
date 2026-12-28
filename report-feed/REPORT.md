@@ -40,7 +40,7 @@ xps"), `state-long.png` (a 150-character prompt and a 90-character file path).
 
 Prompts longer than 140 characters now end on a whole word with an ellipsis. Found while taking these: with many
 prompts at once, a prompt line could reach the page before its turn's words were written and stay "asked ...
-something" for good (2 of 3 runs). The feed now stops before such a line for up to 10 s and the page asks again; 4 of
-4 runs since have every prompt's words, and the test checks it.
+something" for good (2 of 3 runs). The feed now stops before such a line for up to 10 s and the page asks again; 3 of
+3 runs since have every prompt's words, and the test checks it.
 
 Not done: long person and machine names, and a dozen open sessions, are pictured only through the busy world.
