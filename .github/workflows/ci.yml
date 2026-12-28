@@ -20,6 +20,12 @@ jobs:
       matrix:
         os: [ubuntu-24.04, macos-15, windows-latest]
     runs-on: ${{ matrix.os }}
+    # What the release steps check does not hang on how hard the program is optimised: Linux builds it as it is released,
+    # the others lightly (the Mac took half an hour over it).
+    env:
+      CARGO_PROFILE_RELEASE_LTO: ${{ matrix.os == 'ubuntu-24.04' && 'true' || 'off' }}
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: ${{ matrix.os == 'ubuntu-24.04' && '1' || '16' }}
+      CARGO_PROFILE_RELEASE_OPT_LEVEL: ${{ matrix.os == 'ubuntu-24.04' && '3' || '1' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: dtolnay/rust-toolchain@686976e191b89faba57d3206551f0f330d8cb249 # stable
