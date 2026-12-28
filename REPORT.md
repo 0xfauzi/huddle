@@ -44,9 +44,17 @@ message in full in its own box.
 `r4d`: alice ran `huddle listen --as reviewer`; bob sent two messages to alice/reviewer. This computer, at 1440, dark
 and 720 (`computer-720.png`, `computer-dark.png`, `boxes-dark.png`, `boxes-720.png`):
 - Health comes first: "One problem waits for you. Huddle does not start by itself when you log in." with its button.
-- Mailboxes: "reviewer, last used just now, nothing unread." Rename, Put away, Retire. MISLEADS: bob's two messages to
-  reviewer are held for alice, so "nothing unread" is true but says nothing of them. The sentence should say "2 held
-  for you". Not changed: no time left in this round.
+- Mailboxes: "reviewer, last used just now, nothing unread." Rename, Put away, Retire. That is TRUE: bob's two
+  messages never arrived. Both of his `huddle send alice/reviewer ...` calls failed with "no session called
+  'alice/reviewer'", and they kept failing when retried for 40 s, while alice's `huddle mailbox` listed
+  "reviewer  last used just now". (A first version of this report said the messages were held: that was wrong, I had
+  not read the send output.)
+- FAULT, NOT FIXED, mailboxes (my lane): a mailbox that `huddle listen --as NAME` made cannot be written to by a
+  teammate once the listen has ended, although `huddle listen --help` says it is "reachable as <you>/<name>" and This
+  computer lists it as a mailbox. Where it fails: directory.rs `pick` finds no candidate for `alice/reviewer` on bob's
+  computer. I did not find out whether alice's presence leaves the mailbox out or whether bob's computer had not yet
+  had it. So I could not show "an agent's mailbox with two messages": that needs this fixed, or a mailbox that is
+  listening while it is written to.
 - I did not compare these pictures with a drawing.
 
 ## Team, five people at 720; the young team
