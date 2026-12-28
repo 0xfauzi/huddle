@@ -1149,8 +1149,8 @@ def part_night():
     try:
         info = night(W)
         mn = lambda t: int(t[:2]) * 60 + int(t[3:])
-        now = mn(time.strftime("%H:%M", time.localtime()))
         def runs_now(who):
+            now = mn(time.strftime("%H:%M", time.localtime()))
             ts = W.do(who, "eval", js=TITLES) or []
             nt = [t for t in ts if "notes-claude" in t]
             since = [re.search(r"since (\d\d:\d\d)", t) for t in nt]
