@@ -80,18 +80,35 @@ pub(super) struct Outbound {
     handed: bool,
     /// The machines that turned the request away.
     refused: HashSet<EndpointId>,
+    /// The guest whose prompt made the call, and what the approver reads beside it, as asked: for asking again.
+    driver: Option<String>,
+    context: Option<approval::AskContext>,
     tx: oneshot::Sender<Decided>,
     /// `answer_rejected` rows written for it.
     rejected: u8,
 }
 
+impl Outbound {
+    fn frame(&self, to: &Sent) -> Wire {
+        Wire::ApprovalAsk {
+            request: Box::new(self.request.clone()),
+            grant: to.grant.clone(),
+            input: self.input.clone(),
+            driver: self.driver.clone(),
+            context: self.context.clone().map(|c| Box::new(c.tidy())),
+        }
+    }
+}
+
 /// Approval state, in memory. Both roles' parts are here: the gate's requests waiting for an answer, the requests
-/// waiting for this person's answer, and answers not yet delivered.
+/// waiting for this person's answer, and the answers given.
 #[derive(Default)]
 pub(super) struct Approvals {
     pub(super) outbound: HashMap<String, Outbound>,
     pub(super) inbound: BTreeMap<String, super::approver::Inbound>,
-    pub(super) undelivered: Vec<Signed<ApprovalAnswer>>,
+    /// The answers this machine gave, by request, until their deadline: a gate that still waits asks again when it is
+    /// back on a new link (`approval_sync_for`), and gets the answer it missed.
+    pub(super) given: BTreeMap<String, Signed<ApprovalAnswer>>,
     /// Requests this machine answered, kept until their deadline: the gate that asked can say it did not take the
     /// answer (`approver::NOT_TAKEN`), and then the request waits here again, with why (`not_taken`).
     pub(super) answered: BTreeMap<String, super::approver::Inbound>,
@@ -326,6 +343,15 @@ impl Daemon {
             unsent,
         };
         let (tx, mut rx) = oneshot::channel();
+        // A guest who drives the session now typed what made this call: the approver is told who (not asked of them).
+        let driver = self
+            .joined
+            .lock()
+            .unwrap()
+            .hosted
+            .get(&ask.sref.session)
+            .and_then(|h| h.driver.person().map(str::to_string));
+        let frames: Vec<(EndpointId, Wire)>;
         {
             let mut ap = self.approvals.lock().unwrap();
             self.record_now(&row, refs, None);
@@ -370,30 +396,18 @@ impl Daemon {
                 busy: HashSet::new(),
                 refused: HashSet::new(),
                 handed: ask.context.as_ref().is_some_and(|c| c.handed),
+                driver,
+                context: ask.context.clone(),
                 tx,
                 rejected: 0,
             };
+            frames = sent.iter().map(|s| (s.endpoint, o.frame(s))).collect();
             ap.outbound.insert(id.clone(), o);
         }
         let mut guard = Waiting { d: self.clone(), id: id.clone(), done: false };
-        // A guest who drives the session now typed what made this call: the approver is told who (not asked of them).
-        let driver = self
-            .joined
-            .lock()
-            .unwrap()
-            .hosted
-            .get(&ask.sref.session)
-            .and_then(|h| h.driver.person().map(str::to_string));
-        for s in &sent {
-            let w = Wire::ApprovalAsk {
-                request: Box::new(request.clone()),
-                grant: s.grant.clone(),
-                input: ask.input.clone(),
-                driver: driver.clone(),
-                context: ask.context.clone().map(|c| Box::new(c.tidy())),
-            };
-            if !self.send_approval_wire(&s.endpoint, w) {
-                log(&format!("approval {id}: not sent to {}", s.endpoint.fmt_short()));
+        for (to, w) in frames {
+            if !self.send_approval_wire(&to, w) {
+                log(&format!("approval {id}: not sent to {}", to.fmt_short()));
             }
         }
         log(&format!("approval {id} for {}: asked {}", ask.key, names(&sent).join(", ")));
@@ -613,21 +627,30 @@ impl Daemon {
         let _ = o.tx.send(d);
     }
 
-    /// The approval frames `peer` should get when it first says on a link that it takes them: answers of this
-    /// machine's person to requests from it that could not be delivered, while their deadline has not passed.
+    /// The approval frames `peer` should get when it first says on a link that it takes them: the requests from here that
+    /// still wait for its person, if they may still answer. The ask, or the answer to it, may have gone into the link
+    /// before this one as that machine slept or its Huddle restarted; a machine that has the request already keeps it,
+    /// and one that answered it sends its answer again (`take_approval_ask`).
     pub fn approval_sync_for(&self, peer: &EndpointId) -> Vec<Wire> {
         let now = util::now_ms();
-        let mut ap = self.approvals.lock().unwrap();
-        ap.undelivered.retain(|a| now < a.body.expires_at);
-        let (theirs, rest): (Vec<_>, Vec<_>) =
-            std::mem::take(&mut ap.undelivered).into_iter().partition(|a| a.body.origin == *peer);
-        ap.undelivered = rest;
-        theirs
+        let waiting: Vec<(SessionRef, bool, Sent, Wire)> = {
+            let ap = self.approvals.lock().unwrap();
+            ap.outbound
+                .values()
+                .filter(|o| now < o.request.body.deadline && !o.busy.contains(peer) && !o.refused.contains(peer))
+                .filter_map(|o| {
+                    let s = o.sent.iter().find(|s| s.endpoint == *peer)?;
+                    Some((o.sref.clone(), o.handed, s.clone(), o.frame(s)))
+                })
+                .collect()
+        };
+        waiting
             .into_iter()
-            .map(|a| {
-                let proof = self.passkey_proof_for(&a.sig);
-                Wire::ApprovalAnswer { answer: Box::new(a), proof }
+            .filter(|(sref, handed, s, _)| {
+                self.may_use(&s.person, peer, Right::Approve, sref, now).as_ref() == Some(&s.grant)
+                    && (*handed || !self.drives(&sref.session, &s.person))
             })
+            .map(|(.., w)| w)
             .collect()
     }
 

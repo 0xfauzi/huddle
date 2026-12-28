@@ -182,7 +182,9 @@ impl Daemon {
         Ok(())
     }
 
-    /// A request from a teammate's gate. Replies `queued`, `busy` (the inbox is full) or `refused`.
+    /// A request from a teammate's gate. Replies `queued`, `busy` (the inbox is full) or `refused`. The gate asks again
+    /// on a new link while the request waits: one that waits here goes on waiting, one answered here gets that answer
+    /// again, and one this machine forgot as its Huddle restarted waits here again.
     pub fn take_approval_ask(
         self: &Arc<Self>,
         peer: EndpointId,
@@ -214,16 +216,29 @@ impl Daemon {
         let refs = Refs::call(&b.id, &b.session, &b.tool_use_id);
         {
             let mut ap = self.approvals.lock().unwrap();
-            let seen = ap.inbound.contains_key(&id)
-                || self
-                    .inner
-                    .lock()
-                    .unwrap()
-                    .store
-                    .record_for_request(&id)
-                    .map(|rows| !rows.is_empty())
-                    .unwrap_or(true);
-            if seen {
+            let same = |i: &Inbound| i.from == peer && i.request.sig == r.sig;
+            if ap.inbound.get(&id).is_some_and(same) {
+                return reply("queued");
+            }
+            if ap.answered.get(&id).is_some_and(same)
+                && let Some(a) = ap.given.get(&id).cloned()
+            {
+                drop(ap);
+                log(&format!("approval {id}: asked again by {}, answered again", peer.fmt_short()));
+                let proof = self.passkey_proof_for(&a.sig);
+                self.send_approval_wire(&peer, Wire::ApprovalAnswer { answer: Box::new(a), proof });
+                return reply("queued");
+            }
+            let rows = self.inner.lock().unwrap().store.record_for_request(&id);
+            // Only received, never settled here: the same request, asked before this Huddle restarted.
+            let again = rows.as_ref().is_ok_and(|rows| {
+                !rows.is_empty()
+                    && rows.iter().all(|x| {
+                        matches!(serde_json::from_str(&x.body), Ok(RecordBody::Received { request, from, .. })
+                            if from == peer && request.sig == r.sig)
+                    })
+            });
+            if ap.inbound.contains_key(&id) || (!again && rows.map_or(true, |rows| !rows.is_empty())) {
                 log(&format!("approval request {id} from {} refused: seen before", peer.fmt_short()));
                 return reply("refused");
             }
@@ -244,7 +259,9 @@ impl Daemon {
                 grant: grant.clone(),
                 from: peer,
             };
-            self.record_now(&row, refs, None);
+            if !again {
+                self.record_now(&row, refs, None);
+            }
             ap.inbound.insert(
                 id.clone(),
                 Inbound {
@@ -268,7 +285,7 @@ impl Daemon {
         let now = util::now_ms();
         let expired: Vec<Inbound> = {
             let mut ap = self.approvals.lock().unwrap();
-            ap.undelivered.retain(|a| now < a.body.expires_at);
+            ap.given.retain(|_, a| now < a.body.expires_at);
             ap.answered.retain(|_, i| now < i.request.body.deadline);
             let ids: Vec<String> =
                 ap.inbound.iter().filter(|(_, i)| now >= i.request.body.deadline).map(|(k, _)| k.clone()).collect();
@@ -299,6 +316,7 @@ impl Daemon {
             if let Some(i) = ap.answered.get(&request).filter(|i| i.from == peer && now < i.request.body.deadline) {
                 let i = i.clone();
                 ap.answered.remove(&request);
+                ap.given.remove(&request);
                 ap.inbound.insert(request.clone(), i);
                 ap.not_taken.insert(request.clone(), util::one_line(why, 300));
                 drop(ap);
@@ -310,6 +328,7 @@ impl Daemon {
             let mut ap = self.approvals.lock().unwrap();
             if ap.answered.get(&request).is_some_and(|i| i.from == peer) {
                 ap.answered.remove(&request);
+                ap.given.remove(&request);
             }
             ap.not_taken.remove(&request);
             match ap.inbound.get(&request) {
@@ -524,6 +543,11 @@ impl Daemon {
                 ap.answered.pop_first();
             }
             ap.answered.insert(id.to_string(), kept);
+            // (Kept before it is sent: a link that comes up meanwhile asks for it.)
+            if ap.given.len() >= MAX_ANSWERED_KEPT {
+                ap.given.pop_first();
+            }
+            ap.given.insert(id.to_string(), signed.clone());
             ap.inbound.len()
         };
         if let Some(p) = &proof {
@@ -538,9 +562,6 @@ impl Daemon {
         }
         let row = RecordBody::Answered { answer: signed.clone(), delivered };
         self.record_now(&row, Refs::call(&r.id, &r.session, &r.tool_use_id), None);
-        if !delivered {
-            self.approvals.lock().unwrap().undelivered.push(signed);
-        }
         self.close_approval_window(id, "answered");
         self.forget_approval_opens(id);
         let machine = team.member(&r.origin).map_or_else(|| r.origin.fmt_short().to_string(), |m| m.machine.clone());
@@ -655,12 +676,27 @@ mod tests {
         assert_eq!(ask_b(&w, r, "{\"command\":\"rm -rf /\"}".into()), "refused");
         assert_eq!(inbox(&w.b), 0);
         assert!(rows(&w.b).is_empty());
-        // A good one is queued, with a row; the same again is refused.
+        // A good one is queued, with a row; the same again (asked on a new link) goes on waiting, once.
         let (r, input) = request(&w, &w.a.key);
         assert_eq!(ask_b(&w, r.clone(), input.clone()), "queued");
-        assert_eq!(ask_b(&w, r, input), "refused");
+        assert_eq!(ask_b(&w, r.clone(), input.clone()), "queued");
+        assert_eq!(inbox(&w.b), 1);
+        // Another request under its id is refused, while it waits and after this Huddle restarted.
+        let mut body = r.body.clone();
+        body.label = "other".into();
+        let other = Signed::new(body, &w.a.key, &grant::domain(&w.a.team_state().unwrap()), REQUEST_KIND);
+        assert_eq!(ask_b(&w, other.clone(), input.clone()), "refused");
+        w.b.approvals.lock().unwrap().inbound.clear();
+        assert_eq!(ask_b(&w, other, input.clone()), "refused");
+        assert_eq!(inbox(&w.b), 0);
+        // The same one waits here again after a restart, with no second row; settled, it is refused for good.
+        assert_eq!(ask_b(&w, r.clone(), input.clone()), "queued");
         assert_eq!(inbox(&w.b), 1);
         assert_eq!(rows(&w.b).iter().map(|r| r.kind.as_str()).collect::<Vec<_>>(), ["received"]);
+        w.b.approvals.lock().unwrap().inbound.clear();
+        w.b.record_now(&RecordBody::ExpiredUnanswered {}, Refs::call(&r.body.id, &r.body.session, "toolu_01"), None);
+        assert_eq!(ask_b(&w, r, input), "refused");
+        assert_eq!(inbox(&w.b), 0);
     }
 
     #[tokio::test]
@@ -852,21 +888,22 @@ mod tests {
         let last = rows(&w.b).last().unwrap().clone();
         let body: RecordBody = serde_json::from_str(&last.body).unwrap();
         assert!(matches!(body, RecordBody::Answered { delivered: false, .. }));
-        // Not to another machine.
-        assert!(w.b.approval_sync_for(&w.air.public()).is_empty());
-        // It comes back: the answer goes, once, and the gate takes it.
+        // Nothing to another machine.
+        assert!(w.a.approval_sync_for(&w.air.public()).is_empty());
+        // It comes back and asks again: the answer goes, and the gate takes it.
         w.b.fake_content.lock().unwrap().as_mut().unwrap().links.insert(w.a.key.public(), link);
-        let sync = w.b.approval_sync_for(&w.a.key.public());
-        assert_eq!(sync.len(), 1);
-        assert!(w.b.approval_sync_for(&w.a.key.public()).is_empty());
-        let Wire::ApprovalAnswer { answer, .. } = &sync[0] else { panic!("not an answer") };
+        let again = w.a.approval_sync_for(&w.b.key.public());
+        assert_eq!(again.len(), 1);
+        let (req, grant, input) = asked(&again[0]);
+        sent(&w.b);
+        let ask = || w.b.take_approval_ask(w.a.key.public(), req.clone(), grant.clone(), input.clone(), None, None);
+        assert_eq!(state(&ask()), "queued");
+        let frames = sent(&w.b);
+        let [(_, Wire::ApprovalAnswer { answer, .. })] = frames.as_slice() else { panic!("not an answer: {frames:?}") };
         assert_eq!(w.a.take_approval_answer(w.b.key.public(), (**answer).clone()), Ok(()));
         assert!(matches!(h.await.unwrap(), super::super::approvals::Decided::Allowed { .. }));
-        // An answer whose deadline passed is not sent.
-        let mut old = (**answer).clone();
-        old.body.expires_at = util::now_ms() - 1;
-        w.b.approvals.lock().unwrap().undelivered.push(old);
-        assert!(w.b.approval_sync_for(&w.a.key.public()).is_empty());
+        // Decided: it is asked no more.
+        assert!(w.a.approval_sync_for(&w.b.key.public()).is_empty());
     }
 
     /// A gate machine that asks and settles without end: at most `ASKS_PER_MINUTE` asks are taken a minute, and one

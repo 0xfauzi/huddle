@@ -9,6 +9,8 @@ answers under an approve grant from alice; carol (air) is in web with verified k
 - no grant, an expired grant and a revoked grant deny, and requests go only to a machine that holds a live grant;
 - a replayed answer, a retried identical call, an answer over another hash and an answer whose signature does not
   match all deny;
+- a request or an answer sent while the other computer sleeps, or a request that waits as the approver's Huddle
+  restarts, goes again once that computer is back;
 - a stopped daemon, and a daemon that cannot start, deny;
 - a call the policy does not gate passes at once, and an input over the gate's limit is denied unsent;
 - the post-tool hook ties a call that ran to its approval (ran, ran_changed);
@@ -157,6 +159,24 @@ def request_of(call):
 
 def kinds_for(who, request):
     return [r["kind"] for r in record(who) if r["request"] == request]
+
+
+def daemon_pid(who):
+    for p in filter(str.isdigit, os.listdir("/proc")):
+        try:
+            cmd = open(f"/proc/{p}/cmdline", "rb").read().split(b"\0")
+            of = open(f"/proc/{p}/environ", "rb").read().split(b"\0")
+        except OSError:
+            continue
+        if cmd[:2] == [BIN.encode(), b"daemon"] and f"HUDDLE_HOME={H[who]}".encode() in of:
+            return int(p)
+    return None
+
+
+def last_link(who, peer):
+    """What `who`'s log says of its link to `peer` since that was last up."""
+    log = open(os.path.join(H[who], "daemon.log"), errors="replace").read()
+    return log.rsplit(f"connected to {peer[:10]}", 1)[-1][:3000]
 
 
 def start_alice():
@@ -535,6 +555,51 @@ try:
     check("9b. an answer with a bad signature denies: exit 2, answer_rejected 'signature'",
           code == 2 and any("signature" in w for w in rej), f"{code} {rej}")
     restart_bob()
+
+    # 9c, 9d. A computer sleeps as something is sent to it: what went into the link that ends unanswered goes again.
+    bp = daemon_pid("bob")
+    check("bob's daemon is found", bp is not None)
+    os.kill(bp, signal.SIGSTOP)
+    try:
+        time.sleep(6)
+        g = gate(payload())
+        until(lambda: request_of(g["call"]), 10, 0.2)
+        ended = until(lambda: "silent for" in last_link("alice", ids["bob"]), 10, 0.2)
+    finally:
+        os.kill(bp, signal.SIGCONT)
+    check("alice's link to bob's sleeping computer ended after it was asked", ended, last_link("alice", ids["bob"]))
+    rid = asked_bob(g["call"])
+    check("9c. asked while bob's computer slept: it lists the request once it is awake", any(
+        i["id"] == rid for i in json.loads(cli("bob", "approvals", "--json")).get("inbound", [])), rid)
+    ap, _ = daemon["alice"]
+
+    def as_alice_sleeps(code):
+        os.kill(ap.pid, signal.SIGSTOP)
+        time.sleep(5)
+        return ALLOW(code)
+    try:
+        said = bob_answers(rid, as_alice_sleeps)
+        ended = until(lambda: "silent for" in last_link("bob", ids["alice"]), 10, 0.2)
+    finally:
+        os.kill(ap.pid, signal.SIGCONT)
+    check("bob's link to alice's sleeping computer ended after he allowed", ended, said)
+    code, stdout, stderr, took = done(g)
+    check("9d. allowed while alice's computer slept: the call goes through once it is awake", code == 0 and stdout == "",
+          f"{code} {stdout!r} {said[-400:]}")
+    check("one answer is in alice's record, and one in bob's",
+          [kinds_for("alice", rid).count("answer"), kinds_for("bob", rid).count("answered")] == [1, 1],
+          f"{kinds_for('alice', rid)} {kinds_for('bob', rid)}")
+
+    # 9e. The approver's Huddle restarts while a request waits there: it waits there again, and can be answered.
+    g = gate(payload())
+    rid = asked_bob(g["call"])
+    cli("bob", "stop")
+    cli("bob", "team")
+    check("9e. after bob's Huddle restarted, the request waits there again", until(lambda: any(
+        i["id"] == rid for i in json.loads(cli("bob", "approvals", "--json") or "{}").get("inbound", [])), 20, 0.2), rid)
+    code, stdout, stderr, took = done(g)
+    check("unanswered, the call is denied when its time runs out, as before", code == 2, f"{code} {stdout!r}")
+    until(connected, 90)
 
     # 10. The daemon is stopped, or cannot start.
     p, _ = daemon["alice"]
