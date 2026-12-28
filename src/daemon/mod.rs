@@ -107,6 +107,7 @@ pub(crate) fn running() -> crate::setup::Running {
 }
 
 pub async fn run(service: bool, after: bool) -> Result<()> {
+    diagnostics::remember_program();
     AS_SERVICE.store(service, std::sync::atomic::Ordering::Relaxed);
     // Windows runs what starts at logon in a console window of its own: carry on in a hidden process instead.
     #[cfg(windows)]

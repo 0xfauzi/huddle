@@ -598,6 +598,8 @@ def part_screens():
         P.click("bob", "wakes each agent")
         P.shot("bob", "write-ready")
         P.click("bob", "Send to three sessions")
+        P.check("what was sent is not kept as a draft", until(lambda: P.do("bob", "eval", js="(()=>{dispatchEvent(new PageTransitionEvent('pagehide'));return !sessionStorage.getItem('huddle.write')})()"), 10),
+                P.do("bob", "eval", js="sessionStorage.getItem('huddle.write')"))
         P.see("bob", "Sent at")
         P.see("bob", "Shown to alice at")
         P.check("after: it says what did happen at each", "Shown to alice at" in P.text("bob"), P.text("bob")[:1500])

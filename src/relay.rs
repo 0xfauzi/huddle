@@ -573,7 +573,9 @@ async fn route(
     gate: Gate,
 ) -> Result<Response<BytesBody>, HyperError> {
     match (req.method(), req.uri().path()) {
-        (&Method::GET, iroh_relay::http::RELAY_PATH) => relay.call(req).await,
+        (&Method::GET, p) if p.strip_prefix('/') == Some(iroh_relay::http::RELAY_RELATIVE_PATH) => {
+            relay.call(req).await
+        }
         (&Method::GET, "/healthz") => reply(StatusCode::OK, "ok\n"),
         (&Method::GET, "/") => reply(StatusCode::OK, "Huddle relay\n"),
         // iroh's latency check, and its captive portal check, which echoes a challenge.

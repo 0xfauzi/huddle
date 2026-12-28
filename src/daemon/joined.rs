@@ -720,12 +720,20 @@ impl Daemon {
         };
         for s in sessions {
             // What waited from it is dropped with it, and forgotten as seen: a guest that joins again sends what got no
-            // final answer once more (see `joined_link_up`), and it waits again, checked anew.
+            // final answer once more (see `joined_link_up`), and it waits again, checked anew. Its suggestions wait on
+            // here (`remove_guest`): a guest whose Huddle stopped has nothing left to send again, and its page still
+            // says they wait.
             let ids: Vec<String> = {
                 let st = self.joined.lock().unwrap();
                 let h = st.hosted.get(&s);
-                h.map(|h| h.waiting.iter().filter(|w| w.signed.by == *peer).map(|w| w.signed.body.id.clone()).collect())
-                    .unwrap_or_default()
+                h.map(|h| {
+                    h.waiting
+                        .iter()
+                        .filter(|w| w.signed.by == *peer && w.signed.body.role != Role::Suggest)
+                        .map(|w| w.signed.body.id.clone())
+                        .collect()
+                })
+                .unwrap_or_default()
             };
             if self.remove_guest(&s, peer, Some(link), "left (the link closed)", None, "lost") {
                 let mut st = self.joined.lock().unwrap();
@@ -849,7 +857,9 @@ impl Daemon {
             }
             let g = h.guests.remove(peer).expect("checked above");
             let before = h.waiting.len();
-            h.waiting.retain(|w| w.signed.by != *peer);
+            // A link lost is not a leave: what they suggest still waits for the host, sent only once they are back
+            // (`turn`). What they wrote as the driver goes with the wheel.
+            h.waiting.retain(|w| w.signed.by != *peer || (lost == "lost" && w.signed.body.role == Role::Suggest));
             let dropped = before - h.waiting.len();
             let view = tell.map(|why| self.view_closed(h, why));
             let mut note = format!("{} {what}", g.person);
@@ -2349,8 +2359,8 @@ pub(crate) mod tests {
     }
 
     /// A race seen with real daemons under load (page_back.py asleep): alice's computer wakes, takes bob's suggestion
-    /// from the link that was open before, then sees that link close, which drops it. bob's Huddle joins again and sends
-    /// what had no answer: it must wait for alice, not be refused as already received.
+    /// from the link that was open before, then sees that link close. It still waits; bob's Huddle joins again and
+    /// sends what had no answer: it waits for alice once, not refused as already received.
     #[tokio::test]
     async fn an_input_dropped_with_a_closed_link_is_taken_when_sent_again() {
         let w = world();
@@ -2362,7 +2372,7 @@ pub(crate) mod tests {
         w.a.take_guest_send(w.b.key.public(), A_LINK, s.clone(), "are you there?".into());
         assert_eq!(waiting(&w).len(), 1);
         w.a.joined_link_closed(&w.b.key.public(), A_LINK);
-        assert_eq!(waiting(&w).len(), 0);
+        assert_eq!(waiting(&w).len(), 1);
         bob_joins(&w).await.unwrap();
         take_sent(&w.a, &w.b.key.public());
         w.a.take_guest_send(w.b.key.public(), A_LINK, s, "are you there?".into());
@@ -2516,8 +2526,9 @@ pub(crate) mod tests {
         w.a.joined_link_closed(&w.b.key.public(), 77);
         assert!(w.a.hosted_has_guests(&w.id));
         w.a.joined_link_closed(&w.b.key.public(), A_LINK);
-        assert!(!w.a.hosted_has_guests(&w.id) && waiting(&w).is_empty());
-        assert!(rows(&w.a).iter().any(|r| r.kind == "left" && r.note.contains("1 waiting input dropped")));
+        // His suggestion waits on for alice: a link lost is not a leave (`remove_guest`).
+        assert!(!w.a.hosted_has_guests(&w.id) && waiting(&w).len() == 1);
+        assert!(!rows(&w.a).iter().any(|r| r.note.contains("dropped")));
         // On bob's side, the link to alice's machine closing ends his join.
         w.b.joined_link_closed(&w.a.key.public(), B_LINK);
         let page = w.b.joined_since(0, 0).await;

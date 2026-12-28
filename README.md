@@ -19,10 +19,27 @@ It does not connect to Reason Network builds.
 
 ## Get started
 
-**1. Install Huddle.** The install script (macOS, Linux, Windows) picks the archive for your computer, downloads it
-and its checksum from the GitHub release, checks the checksum before unpacking, and puts `huddle` in a folder of your
-own (`~/.local/bin`; on Windows `%LOCALAPPDATA%\Programs\huddle`). It says whether that folder is on your PATH, and
-needs no administrator rights. Download the script, read it, then run it:
+Two people, each on their own computer, from nothing to one Claude Code session they both work in. The words in
+quotes are the page's buttons. Every step here was walked on Linux, two people on one computer
+([docs/two-person-test.md](docs/two-person-test.md) has what is still to try on two).
+
+**What each of you needs**
+
+- **A way for the two computers to reach each other.** On the same network (one office, one home Wi-Fi) nothing more
+  is needed. From two places, both of you turn on the same VPN, such as [Tailscale](https://tailscale.com), before
+  you start, or the team gets a relay of its own ([How it works](#how-it-works)). Huddle uses no public relay and no
+  public server, so without one of these two computers in two homes do not find each other.
+- **The program.** With a release, the install script below. Until there is one: git and Rust 1.85 or later (from
+  https://rustup.rs; on a Mac it asks for Apple's command line tools, on Windows for Microsoft's C++ build tools),
+  and about 11 minutes for the build (measured on a 4-core Linux computer); or an archive someone gives you
+  (`--file` below).
+- **A browser** for the Huddle page, and on Linux zenity or kdialog, which show Huddle's confirmation windows.
+- **Claude Code**, installed and signed in, on the computer of whoever runs the session. The other person needs it
+  only for sessions of their own.
+
+**1. Install (both).** With a release, the script picks the archive for your computer, checks its checksum, and puts
+`huddle` in `~/.local/bin` (Windows: `%LOCALAPPDATA%\Programs\huddle`), with no administrator rights. Read it, then
+run it:
 
 ```sh
 curl -fsSLO https://raw.githubusercontent.com/0xfauzi/huddle/main/install.sh
@@ -34,27 +51,60 @@ Invoke-WebRequest https://raw.githubusercontent.com/0xfauzi/huddle/main/install.
 powershell -ExecutionPolicy Bypass -File install.ps1            # or -Version v0.1.0
 ```
 
-No release has been published yet, and install.ps1 has not been run on Windows. Until there is a release, the script
-says so and gives these two lines, which build Huddle from source (Rust 1.85 or later, from https://rustup.rs) and
+No release has been published yet, so today the script says so and gives these two lines, which build Huddle and
 open its page:
 
 ```sh
 git clone https://github.com/0xfauzi/huddle && cd huddle
-cargo install --path . && huddle page
+cargo install --locked --path . && huddle page
 ```
 
-Builds are not signed: docs/two-person-test.md, step 0, says what macOS and Windows may show the first time.
+`cargo install` puts `huddle` in `~/.cargo/bin`, which rustup put on your PATH. If someone gives you the archive for
+your computer (`huddle-<target>.tar.gz` and its `.sha256`, or the zip of a build's artifact from the repository's
+Actions page), `sh install.sh --file huddle-<target>.tar.gz` checks it and installs it the same way. Builds are not
+signed: docs/two-person-test.md, step 0, says what macOS and Windows may show the first time. install.ps1 has not
+been run on Windows.
 
-**2. Open your Huddle page.** On a computer with a desktop the install script already put Huddle in your applications
-and opened the page; open Huddle from your applications to come back to it. Or, from a terminal:
+**2. Start the team (you).** `huddle page` opens your Huddle page (on a computer with a desktop the install script
+already did). Type your name, press "Start a team", name it, and choose how its computers connect: "We use a VPN,
+such as Tailscale", or "None yet" on one network. Press "Connect Claude Code" and type the code the page shows into
+the window Huddle opens. Then "Copy the link" (or `huddle link` in a terminal) and send it to your friend privately:
+anyone with it can join.
 
-```sh
-huddle page
-```
+**3. Your friend joins.** They install Huddle, run `huddle page`, type their name, press "Join a team", paste the link
+(the whole `huddle join hd1-...` line is fine), and press "Join <team> as <name>". "Connect your agents" connects
+their own Claude Code.
 
-Everything else is on the page: start a team, or join one with the link or the four words a teammate sends you;
-connect the agents found on your computer; make a project and add people to it; invite someone. Nothing more needs a
-terminal.
+**4. A project (you).** Press "Make a project", name it, and type the repository the way its remote names it
+(`owner/name`; a GitHub address works too). Press your friend's name under People and confirm in the window. Only
+sessions in that repository are shared, and only with the people in the project.
+
+**5. Compare words (both, by voice).** You: "Team", press your friend's name, "Compare words". Your friend: "Compare
+words with <you>" on their page. Read the 12 words to each other; if they match, both press "They all match" and type
+the code into the window. Nobody can be given a right over a session before this.
+
+**6. Work in one session (you, then your friend).** In the project, press your friend's name at the top and, beside
+"Watch your sessions in full", "Allow for 1 hour" (a window). Then "Start a session" (or "Start it" under "New
+session"), type the folder of your clone the first time, and press "Start in <folder>" (a window): Huddle starts Claude
+Code there, live from the start. To share a Claude Code session you already have open instead, type `/exit` in it,
+run `huddle page` again, and press "Go live" on it.
+
+Your friend presses "Open <project>" (if their page still shows the team), "Join" on the session, then "Open". What
+they type is a suggestion: it waits on your page with "Send <friend>'s to Claude" and "Not now". "Let drive" (a window)
+offers them the wheel, and once they press "Take it" they drive: their prompts then go in by themselves, and Claude
+Code's permission requests still come only to you ("Allow once"). "Take back" makes you the driver again at once and
+stops their running turn. "Leave" takes them out; "End session", then "End it", stops Claude Code. To go on alone in a
+terminal afterwards, run `claude --continue` in that folder: every turn is there.
+
+"Write to ..." beside a person sends them a message that shows on their page.
+
+**The next day.** `huddle page` starts Huddle again where the computer has no login service (`huddle doctor` says),
+and the team, projects and sessions are where you left them. A live session ends when Huddle stops (a restart,
+`huddle stop`): its turns are kept, and "Go live" on it starts it again.
+
+**Update.** Install again the same way (the script, `--file`, or `git pull` and the same `cargo install` line), then
+`huddle stop`: the running Huddle goes on with the earlier copy until it stops, and the next `huddle` command or page
+starts the new one. `huddle doctor` says when the running one is the earlier copy. Nothing updates itself.
 
 **In a remote developer workspace** (a dev container, GitHub Codespaces, Coder, a server over SSH), the workspace's
 start hook runs `huddle up`, which keeps Huddle's state where the workspace keeps files and starts it in the
@@ -385,7 +435,8 @@ then "Go live", and typed the code the page showed into Huddle's window. bob ran
 alice's session. His text went to alice as a suggestion until she pressed "Let drive" (another window); then his
 prompts went in by themselves. A command Claude Code wanted to run waited with "Allow once" on alice's page only; bob's
 page showed it without buttons. "Take back" stopped bob's running command at once, and his next text was a suggestion
-again. "End session" showed `cd FOLDER && claude --resume ID`, and Claude Code reopened that way held every turn.
+again. "End session" ended it (the page shows no command; `huddle live end` in a terminal prints
+`cd FOLDER && claude --resume ID`), and Claude Code reopened that way held every turn.
 Measured there, with no network between the two people: from bob pressing send to the turn in Claude Code's
 transcript, median 65 ms (57 to 91, 4 turns); from Claude's reply in the transcript to it on bob's page, median 85 ms
 (61 to 88). Over a real network add the time between the two computers.
@@ -741,12 +792,13 @@ stay enabled. Use only a CA you trust and keep the file protected from changes b
 ## Uninstall
 
 ```sh
-huddle leave && huddle setup --remove && rm -rf ~/.huddle && cargo uninstall huddle
+huddle leave && huddle setup --remove && huddle stop && rm -rf ~/.huddle
 ```
 
-`huddle setup --remove` also takes Huddle out of your applications, and the copy of the program setup made when it ran
-from a download folder. Installed with the script: `rm ~/.local/bin/huddle` in place of `cargo uninstall huddle` (on
-Windows, delete `%LOCALAPPDATA%\Programs\huddle`).
+then take the program away: `cargo uninstall huddle` if you built it, `rm ~/.local/bin/huddle` if the script installed
+it (on Windows, delete `%LOCALAPPDATA%\Programs\huddle`). `huddle setup --remove` takes Huddle's hooks, MCP entry and
+status line out of each agent's settings, and Huddle out of your applications and the login service, with the copy of
+the program setup made when it ran from a download folder.
 
 ## Build and test
 

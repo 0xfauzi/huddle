@@ -209,6 +209,9 @@ const lab=(p,rest)=>[h('b',{},Who(p)),rest?h('span',{},rest):null];
 const DK=new Map(),dkey=()=>ui.mode==='answer'?'a:'+ui.reply?.id:ui.how==='pages'?`p:${[...ui.pages||[]].sort()}|${ui.proj}|${ui.place?.session||''}`:`s:${/^one:/.test(ui.how)?ui.how:''}|${ui.proj}`;
 function stash(){if(ui.phase!=='draft')return;const k=dkey();if(ui.text.trim()||ui.files.length)DK.set(k,{text:ui.text,files:ui.files,given:ui.given});else DK.delete(k);Object.assign(ui,{text:'',files:[],given:'',fileErr:null})}
 function unstash(){Object.assign(ui,DK.get(dkey())||{text:'',files:[],given:''});const ta=C.$('#wtext9');if(ta&&ta.value!==ui.text){ta.value=ui.text;ta.dispatchEvent(new Event('input'))}}
+/* a reload brings the words back (not the files), as it does those of a session's box: kept by the tab, gone with it. What was sent is not kept */
+try{for(const[k,text]of JSON.parse(sessionStorage.getItem('huddle.write')||'[]'))DK.set(k,{text,files:[],given:''})}catch(e){}
+addEventListener('pagehide',()=>{const m=new Map([...DK].map(([k,d])=>[k,d.text]));if(ui.phase==='draft'&&ui.text.trim())m.set(dkey(),ui.text);else m.delete(dkey());try{const l=[...m].filter(([,t])=>t.trim());if(l.length)sessionStorage.setItem('huddle.write',JSON.stringify(l));else sessionStorage.removeItem('huddle.write')}catch(e){}});
 W.open=(o={})=>{const fresh=ui.phase==='sent';if(fresh)again(false);ui.lost=null;stash();
  ui.where=o.where||'project';ui.proj=o.proj!==undefined?o.proj:ui.proj;ui.mode=o.reply?'answer':'write';ui.reply=o.reply||null;ui.one=o.one||null;
  if(o.reply){ui.answering=o.reply.id;ui.fyi=false;ui.notify=false;ui.check=null;ui.checkKey='';

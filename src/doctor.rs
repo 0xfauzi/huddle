@@ -227,7 +227,18 @@ fn huddle_section(daemon: &Daemon) -> Section {
     match daemon {
         Daemon::Answered(i) => {
             c.push(Check::ok("daemon", "running, and it answers"));
-            c.push(if i.version == mine {
+            // The same number, but the file was replaced since the daemon started (an update): it still runs the old copy.
+            let replaced = match (&i.program, util::program_stamp()) {
+                (Some((path, then)), Some((now_path, now))) => path == &now_path && *then != now,
+                _ => false,
+            };
+            c.push(if i.version == mine && replaced {
+                Check::problem(
+                    "daemon version",
+                    &format!("{} from before the program was installed again: it still runs the old copy", i.version),
+                    &format!("run `{CLI} stop`; the next command starts the new one"),
+                )
+            } else if i.version == mine {
                 Check::ok("daemon version", &format!("{} (the same as this command)", i.version))
             } else {
                 Check::problem(
@@ -264,6 +275,12 @@ fn huddle_section(daemon: &Daemon) -> Section {
         Check::info(
             "login service",
             &format!("not used here: this workspace's start runs `{CLI} up`, which starts Huddle"),
+        )
+    } else if !setup::service_possible() {
+        // No service manager to ask (a container, WSL): setup cannot install one, so it is not a problem to fix here.
+        Check::info(
+            "login service",
+            &format!("none here (no `systemctl --user`): Huddle starts when you run `{CLI}` or open its page"),
         )
     } else {
         Check::problem(
