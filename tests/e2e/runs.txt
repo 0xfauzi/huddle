@@ -77,3 +77,4 @@ relay_deploy.py
 session_last.py
 workspace.py
 safety.py
+robot_team.py --seed 6 --steps 30

@@ -13,3 +13,8 @@ or keeps someone out. Everything else is written here and does not hold anything
 - Receipts are not copied between two computers of one person.
 - `huddle send` typed in an agent's shell goes out under the person's name.
 - `tests/e2e/lines.py` runs only inside a lab.
+- Loading a page again drops lines that are said once ("A message from carol is held for you."); the message itself stays
+  in the held list.
+- Asking for the wheel in a project you were just taken out of, or taking an offer that was withdrawn, answers as if it
+  had gone through. Nothing moves.
+- Pressing an answer within about a second of the request's appearing does nothing, and nothing says why.

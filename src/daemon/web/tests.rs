@@ -326,7 +326,7 @@ fn the_page_never_reads_text_as_html() {
     // What the tab's own store holds (gone with the tab, never the browser's lasting store): the code a page comes back
     // with after a reload, valid for as long as the page's token (web.rs, again_page; `k` in page.html is its name);
     // how far a project day's clock is zoomed; which folders a project day showed; the step of starting a team, and what
-    // was typed in it, until the team exists. Each use is named, so that any
+    // was typed in it, until the team exists; words to a person that were not sent. Each use is named, so that any
     // other stands out.
     let tab: &[(&str, &[&str])] = &[
         (
@@ -346,6 +346,14 @@ fn the_page_never_reads_text_as_html() {
                 "sessionStorage.setItem('huddle.start',",
                 "sessionStorage.removeItem('huddle.start')",
                 "sessionStorage.getItem('huddle.start')",
+            ],
+        ),
+        (
+            "write.js",
+            &[
+                "sessionStorage.getItem('huddle.write')",
+                "sessionStorage.setItem('huddle.write',",
+                "sessionStorage.removeItem('huddle.write')",
             ],
         ),
     ];
