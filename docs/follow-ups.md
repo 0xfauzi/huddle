@@ -3,7 +3,6 @@
 A fault stops a merge only when it loses someone's work, does something other than what was asked, weakens a safety rule,
 or keeps someone out. Everything else is written here and does not hold anything up.
 
-- At a width of 720, pressing Join leaves you on your day; open the session from there.
 - Now and then a second press is needed when a button has moved in the quarter of a second before the first.
 - A stopped `huddle listen` mailbox has once refused a teammate's messages; the cause is not known.
 - The page does not say everywhere that a teammate's Huddle is too old; a shared draft also says so when that person is
@@ -17,7 +16,10 @@ or keeps someone out. Everything else is written here and does not hold anything
 - Loading a page again drops lines that are said once ("A message from carol is held for you."); the message itself stays
   in the held list.
 - The morning after, a guest's page can show a session that ended with the computer as running; "Ask to join" there leads
-  nowhere until the host goes live again.
+  nowhere until the host goes live again. No end was ever heard for it, and a teammate's session counts as ended only
+  while their computer is not reached (`history.rs`, `end`); once it is back, the session reads as running. The likely
+  fix is to end one that the computer's presence no longer lists, once a presence has come from it; whether a presence
+  lists every running session needs checking first.
 - Sessions, projects and rights have their own random user now (`robot_team.py`); removing someone from the team, folders
   and answers to messages are not in it yet.
 - Not tried by the safety script: a hand-written client of the connection between computers, a right to drive that runs

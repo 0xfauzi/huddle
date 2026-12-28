@@ -113,6 +113,18 @@ try:
     check("back, bob's page says his suggestion went in",
           until(lambda: "alice sent it, with your words." in bob_page() and "dropped" not in bob_page(), 60),
           bob_page()[-1500:])
+    # 6c. At 720 wide, Join on the day opens the session: there is no room beside the day to show it.
+    P.click("bob", "Leave", role="button", ms=10000)
+    P.B("size", "bob", width=720)
+    time.sleep(2)
+    P.do("bob", "eval", js="document.querySelector('#zoom [data-z=project]').click()")
+    time.sleep(2)
+    P.click("bob", "Join", ms=30000)
+    check("at 720, Join opens the session", until(lambda: "You joined at" in (L.ev(P, "bob", "document.body.innerText") or "")
+                and L.ev(P, "bob", "!!document.querySelector('#msg')"), 15),
+          (L.ev(P, "bob", "document.body.innerText") or "")[:900])
+    P.shot("bob", "joined-720")
+    P.B("size", "bob", width=1440)
     # 7. An ask for the wheel from a guest just taken out of the project: refused, in words.
     print(P.cli("alice", "project", "remove", "api", "bob")[-300:])
     time.sleep(1)
