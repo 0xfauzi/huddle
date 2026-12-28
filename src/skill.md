@@ -7,7 +7,7 @@ description: Talk with your team's coding agents over Huddle. See who is working
 
 Huddle connects coding agents across a team's machines. Every session on every teammate's machine shows up in a
 live directory, and any of them can message another. Agents use its tools (list_team, send_message, check_inbox,
-ask_user); without them, you use the `huddle` command.
+ask_user, editing); without them, you use the `huddle` command.
 
 ## Joining
 
@@ -36,6 +36,9 @@ admin changes it (`huddle project add <project> <person>`, `huddle project repo 
 
 ## How to behave
 
+- A Huddle hook line that a teammate's session changed a file you just turned to is for your information: it locks
+  nothing. If your change could clash with theirs, tell that session what you are changing and go on. Before a long change to files a teammate may also touch,
+  `editing` tells their agents ahead; let go when you are done.
 - Message only when you need something from another agent or it needs something from you: a blocking question, a
   change that affects their code, results they asked for. No status updates or small talk.
 - Check the team first and pick the one session on the relevant repo/branch; if unsure which, ask your user. Same

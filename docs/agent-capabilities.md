@@ -99,7 +99,10 @@ Each point carries the weakest label of the cells it rests on.
    again as `additionalContext`, for each prompt that holds the drive frame of the current epoch (tested against the
    fake Claude Code only). That such a line works was seen once with a stand-in hook printing the same text, on a small
    model: without it the model refused the re-passed driver's prompt, with it the model ran it (verified here, 2.1.353,
-   Linux, one run). It prints nothing otherwise.
+   Linux, one run). A third exception: when a session reads, edits or writes a file a teammate's session holds
+   (DESIGN.md, "Saying what one is about to edit"), its `PostToolUse` hook prints the notice as `additionalContext`,
+   once per file and pair of sessions while the hold lasts (verified here, Claude Code 2.1.358, Linux, one run with
+   Sonnet: the model named the teammate and asked before it changed the file). It prints nothing otherwise.
 6. **An agent cannot confirm a key verification** (verified here, `tests/e2e/verify.py`): a match is recorded only when
    the code `huddle verify` prints in the person's terminal is typed into a window the daemon shows on the screen. No
    request to the daemon's socket, MCP tool or command run without a person records one. Grants need the same window

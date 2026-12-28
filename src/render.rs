@@ -1560,6 +1560,7 @@ mod tests {
             waits: None,
             takes: None,
             reach: None,
+            intents: Vec::new(),
         };
         Directory {
             scope: None,

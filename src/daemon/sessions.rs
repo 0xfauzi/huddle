@@ -545,8 +545,9 @@ impl Daemon {
         }
         let key = format!("{}:{}", h.agent, h.session_id);
         if h.event == "end" {
-            // Hosting it ends with it.
+            // Hosting it ends with it, and what it held.
             self.joined_session_ended(&key);
+            self.intent_end(&mut self.inner.lock().unwrap(), &key);
         }
         if h.cwd.iter().chain(&h.dirs).any(|d| self.cfg().off_in(d)) {
             return Ok(HookReply::default());
@@ -569,8 +570,16 @@ impl Daemon {
                 Some(theirs) => theirs,
                 None => repo,
             };
-            let kept = {
+            // Teammates' sessions that hold a file, read before the lock: this call may turn to one of them.
+            let holders = if input.targets.is_empty() { Vec::new() } else { self.intent_holders() };
+            // Its own branch, from its folder: its first hook can come before its MCP server registered it.
+            let branch = match h.cwd.as_deref() {
+                Some(cwd) if !holders.is_empty() => self.git(cwd).await.branch,
+                _ => None,
+            };
+            let (kept, held_more, heads_up) = {
                 let mut g = self.inner.lock().unwrap();
+                let now = util::now_ms();
                 let kept = self.record_activity_quietly(
                     &mut g,
                     &key,
@@ -586,13 +595,18 @@ impl Daemon {
                 {
                     let _ = g.store.activity_set_cwd(&key, cwd);
                 }
-                kept
+                let held_more = self.intent_after_edit(&mut g, &key, &kept, now);
+                let heads_up = self.intent_notices(&mut g, &key, &kept, &holders, branch, now);
+                (kept, held_more, heads_up)
             };
+            if held_more {
+                self.presence_changed();
+            }
             // A grantee watching this session in full under a live grant, or history keeping its turns here: the hook
             // gets a ticket for its content.
             let Some(e) = kept.first() else { return Ok(HookReply::default()) };
             let hist = self.history_hook(e, h.cwd.as_deref(), call, failed).await;
-            return Ok(HookReply { content: self.content_ticket_for(e, hist), ..Default::default() });
+            return Ok(HookReply { content: self.content_ticket_for(e, hist), heads_up, ..Default::default() });
         }
         Ok(HookReply::default())
     }
@@ -751,6 +765,7 @@ impl Daemon {
             // Hosting it ends with it.
             self.joined_session_ended(&key);
             let mut g = self.inner.lock().unwrap();
+            self.intent_end(&mut g, &key);
             // Logged while the session is still known here, by the name it went by.
             if let Some(input) = activity
                 && let Some((label, repo)) = self.label_of(&g, &key)?
@@ -822,6 +837,12 @@ impl Daemon {
         {
             crate::codex::turn_running(std::path::Path::new(t));
         }
+        // Teammates' sessions that hold a file, read before the lock: this call may turn to one of them.
+        let holders = match &activity {
+            Some(input) if !input.targets.is_empty() => self.intent_holders(),
+            _ => Vec::new(),
+        };
+        let mut heads_up = None;
         let mut g = self.inner.lock().unwrap();
         let g = &mut *g;
         // A Codex thread that starts again gets another try at `codex queue` once it is offline again.
@@ -844,6 +865,10 @@ impl Daemon {
             {
                 let _ = g.store.activity_set_cwd(&key, &l.reg.cwd);
             }
+            if self.intent_after_edit(g, &key, kept, now) {
+                self.presence_changed();
+            }
+            heads_up = self.intent_notices(g, &key, kept, &holders, None, now);
         }
         let Some(l) = g.live.get_mut(&key) else { return Ok(HookReply::default()) };
         if let Some(t) = transcript {
@@ -917,6 +942,13 @@ impl Daemon {
                 None => note,
             });
         }
+        // It turned to a file a teammate's session holds: said at once, at this tool call, before it edits.
+        if let Some(note) = heads_up {
+            text = Some(match text {
+                Some(t) => format!("{note}\n\n{t}"),
+                None => note,
+            });
+        }
         // Its title named it since it was told who it is: say the new name once, as it starts a turn (a stop's or a
         // tool's output may not reach the model, or would keep it going).
         if matches!(event, "start" | "prompt")
@@ -945,7 +977,16 @@ impl Daemon {
             } else {
                 event == "start"
             };
-        Ok(HookReply { address: Some(address), text, ids, intro: Some(intro), content: None, halt: None, notice: None })
+        Ok(HookReply {
+            address: Some(address),
+            text,
+            ids,
+            intro: Some(intro),
+            content: None,
+            halt: None,
+            notice: None,
+            heads_up: None,
+        })
     }
 
     /// The repository a hook's targets belong to, when it has any and its working folder `cwd` is in a repository:
@@ -2881,6 +2922,7 @@ mod tests {
                     waits: None,
                     takes: None,
                     reach: None,
+                    intents: Vec::new(),
                 }],
                 known: vec![kept.into()],
                 kept: vec![kept.into()],

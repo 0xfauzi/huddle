@@ -70,8 +70,18 @@ impl Shared {
         }
         let inbound = Some(self.inbound.people.get(&m.person).copied().unwrap_or(self.inbound.default));
         let seen = |repo: Option<&str>, cli: bool| crate::project::may_see(team, scope, &self.person, peer, repo, cli);
-        let sessions: Vec<SessionInfo> =
-            self.full.sessions.iter().filter(|s| seen(s.repo.as_deref(), s.agent == "cli")).cloned().collect();
+        // What a session holds is told only in a repository this machine may see, never another path.
+        let sessions: Vec<SessionInfo> = self
+            .full
+            .sessions
+            .iter()
+            .filter(|s| seen(s.repo.as_deref(), s.agent == "cli"))
+            .cloned()
+            .map(|mut s| {
+                s.intents.retain(|i| seen(Some(&i.repo), false));
+                s
+            })
+            .collect();
         let known: Vec<String> = self
             .full
             .known
@@ -118,6 +128,8 @@ struct Cand {
     /// When its machine was last heard from (a teammate's): of a person's computers, the one seen last takes what is
     /// written to the person.
     seen: i64,
+    /// A teammate's session's activity id, which its short handle (`person/~XXXXXXXX`) names.
+    activity: Option<String>,
 }
 
 enum Place {
@@ -272,6 +284,15 @@ impl Daemon {
             row.is_me = me == Some(l.reg.key.as_str());
             rows.push(row);
         }
+        // What each holds now (`intent.rs`).
+        let now = util::now_ms();
+        let keys: Vec<(String, String)> = g.live.iter().map(|(k, l)| (k.clone(), l.name.clone())).collect();
+        for (key, name) in keys {
+            let held = self.intents_of(&mut g, &key, now);
+            if let Some(row) = rows.iter_mut().find(|r| r.name == name) {
+                row.intents = held;
+            }
+        }
         if unmanaged {
             for c in claude.iter().filter(|c| !c.elsewhere && !matched.contains(&c.pid)) {
                 let cwd = c.cwd.clone().unwrap_or_default();
@@ -389,6 +410,7 @@ impl Daemon {
             waits: None,
             takes: None,
             reach: None,
+            intents: Vec::new(),
         }
     }
 
@@ -511,6 +533,7 @@ impl Daemon {
             crate::together::FINE_FEATURE.into(),
             crate::together::DECIDE_FEATURE.into(),
             crate::together::POINT_FEATURE.into(),
+            super::intent::FEATURE.into(),
         ];
         // An end-to-end test can stand in for an older Huddle that lacks one feature (debug builds only).
         features.retain(|f| !crate::paths::test_no_feature(f));
@@ -649,6 +672,7 @@ impl Daemon {
                     place: Place::Local(Some(l.reg.key.clone())),
                     former: former.cloned(),
                     seen: i64::MAX,
+                    activity: None,
                 });
             }
         }
@@ -667,6 +691,7 @@ impl Daemon {
                     place: Place::Local(None),
                     former: is_former,
                     seen: i64::MAX,
+                    activity: None,
                 });
             }
         }
@@ -685,6 +710,7 @@ impl Daemon {
                     place: Place::Remote(*id, rem.online),
                     former: None,
                     seen: rem.last_seen,
+                    activity: s.activity.clone(),
                 });
             }
             for n in rem.presence.known.iter().filter(|n| !names.contains(n.as_str())) {
@@ -699,6 +725,7 @@ impl Daemon {
                     place: Place::Remote(*id, rem.online),
                     former: None,
                     seen: rem.last_seen,
+                    activity: None,
                 });
             }
         }
@@ -720,6 +747,7 @@ impl Daemon {
                 place: Place::Remote(m.endpoint, rem.is_some_and(|r| r.online)),
                 former: None,
                 seen: rem.map_or(0, |r| r.last_seen),
+                activity: None,
             });
         }
         out
@@ -799,7 +827,17 @@ impl Daemon {
             if name == "*" {
                 live_matching(&|c| c.person == person)
             } else {
-                let found = cands.iter().copied().filter(|c| c.person == person && c.name == name).collect::<Vec<_>>();
+                // `~` and 8 characters: the handle a held notice gave for one session (`intent::tag_of`).
+                let by_tag = |c: &Cand| {
+                    name.strip_prefix('~').is_some_and(|t| {
+                        c.activity.as_deref().and_then(super::intent::tag_of).is_some_and(|x| x.eq_ignore_ascii_case(t))
+                    })
+                };
+                let found = cands
+                    .iter()
+                    .copied()
+                    .filter(|c| c.person == person && (c.name == name || by_tag(c)))
+                    .collect::<Vec<_>>();
                 // A person answering a teammate's agent that wrote to them, at the machine it wrote from: sent there even
                 // where no project shows that session here; that machine takes it only as an answer to that session.
                 let machine = all.iter().find(|c| {
