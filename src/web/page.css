@@ -1956,3 +1956,13 @@ section.fold9 svg path.tm-hair{stroke-linecap:round}
 #cv .lb.fold9 .fo9p{pointer-events:auto;position:relative;z-index:3}
 /* the header line: after words in quotes (not bold), the time is not bold either */
 #waits>.k .b9~.d9{font-weight:400}
+/* the first days: a session's turns under its strand (page.js, ONE9) */
+#cv .tn9{position:absolute;left:0;font-size:14px;line-height:19px;color:var(--ink)}
+#cv .tn9>.tn9l{position:absolute;height:2px;border-radius:1px;opacity:.45}
+#cv .tn9d{position:absolute;z-index:2;pointer-events:auto;width:10px;height:10px;border-radius:50%;box-shadow:0 0 0 2px var(--bg)}
+#cv .tn9>.tn9w{position:absolute;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;padding-left:0}
+#cv .tn9>.tn9f{position:absolute;font-size:13px;line-height:18px;color:var(--mid);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#cv .tn9 .tn9list{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+#cv .tn9 .tn9list li{display:grid;grid-template-columns:52px 1fr;gap:0 10px}
+#cv .tn9 .tn9t{color:var(--mid);font-variant-numeric:tabular-nums}
+#cv .tn9 .tn9p small{display:block;font-size:13px;line-height:18px;color:var(--mid)}
