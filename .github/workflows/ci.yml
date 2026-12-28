@@ -2,7 +2,7 @@ name: ci
 
 on:
   push:
-    branches: [main, "claude/**", "!claude/e2e/**"]
+    branches: [main, "claude/**", "!claude/e2e/**", "!claude/robot/**"]
   pull_request:
 
 # A newer push to a branch replaces the run of the one before it; on main every push is checked to its end.

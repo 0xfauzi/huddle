@@ -496,6 +496,29 @@ def part_boxes():
     return run("boxes", {"alice": "mbp", "bob": "xps"}, go)
 
 
+def part_codereload():
+    """The page is loaded again while Huddle's window stands open: it still shows the code that window asks for."""
+    def go(P):
+        live_pair(P)
+        P.click("alice", "Let drive", ms=30000)
+        code = P.code_shown("alice")
+        P.do("alice", "reload")
+        P.see("alice", "End session", ms=20000)
+        time.sleep(2)
+        again = P.code_shown("alice", ms=8000)
+        P.check("after a reload the page shows the same code", code and again == code, (code, again))
+        look(P, "alice", "codereload")
+        P.answer_window("alice", code)
+        P.take_wheel("bob")
+        P.check("... and typed into the window it does what was asked: bob drives", True)
+        P.check("... and the code is gone from the page", S.until(lambda: code not in body(P, "alice"), 10), body(P, "alice")[:600])
+        P.do("alice", "reload")
+        P.see("alice", "End session", ms=20000)
+        time.sleep(2)
+        P.check("a later reload brings no old code back", code not in body(P, "alice"))
+    return run("codereload", {"alice": "mbp", "bob": "xps"}, go)
+
+
 def at_once(P, who_js):
     """Each page presses its button at the same moment (a shared clock, 1.5 s from now)."""
     t = int(time.time() * 1000) + 1500
@@ -1442,7 +1465,7 @@ def part_killask():
     return run("killask", {"alice": "mbp", "bob": "xps"}, go)
 
 
-PARTS = {"boxes": part_boxes, "caret": part_caret, "typeon": part_typeon, "pressacts": part_pressacts, "killask": part_killask, "guestsleep": part_guestsleep, "guestsleep2": lambda: part_guestsleep(True), "endit": part_endit, "outopen": part_outopen, "outreload": part_outreload, "outreload2": lambda: part_outreload(True), "outreload3": lambda: part_outreload("kill"), "crashwhy": part_crashwhy, "guestcrash": part_guestcrash, "morning": part_morning, "outstopped": part_outstopped,
+PARTS = {"codereload": part_codereload, "boxes": part_boxes, "caret": part_caret, "typeon": part_typeon, "pressacts": part_pressacts, "killask": part_killask, "guestsleep": part_guestsleep, "guestsleep2": lambda: part_guestsleep(True), "endit": part_endit, "outopen": part_outopen, "outreload": part_outreload, "outreload2": lambda: part_outreload(True), "outreload3": lambda: part_outreload("kill"), "crashwhy": part_crashwhy, "guestcrash": part_guestcrash, "morning": part_morning, "outstopped": part_outstopped,
          "watchagain": part_watchagain, "twogrants": part_twogrants, "drivekill": part_drivekill, "rejoin": part_rejoin, "hostback": part_hostback, "update": part_update, "join2": part_join2, "relay": part_relay, "net": part_net, "nowin": part_nowin, "fourth": part_fourth, "runout": part_runout, "removed": part_removed, "race": part_race,
          "twice": part_twice, "look": part_look, "hoststop": part_hoststop, "hostkill": part_hostkill, "guestkill": part_guestkill,
          "crash": part_crash}

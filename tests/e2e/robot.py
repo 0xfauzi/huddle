@@ -38,7 +38,7 @@ class Robot:
         self.P = S.Part(f"robot{seed}", {"alice": "mbp", "bob": "xps"})
         self.acts, self.n, self.sent, self.suggested, self.draft, self.unsent = [], 0, [], [], {"alice": "", "bob": ""}, []
         self.place = {"alice": "Session", "bob": "Session"}
-        self.driver, self.faults = "alice", []
+        self.driver, self.faults, self.opened = "alice", [], False
 
     # ---- small things ----
     def ev(self, who, js):
@@ -119,9 +119,12 @@ class Robot:
         if who != "alice":
             return False
         self.at_session("alice")
-        if not S.until(self.waiting, 2):
+        if not self.waiting():
             return False
         time.sleep(1)  # (a press as a request appears is not taken)
+        if not self.ev("alice", "['#yes','#no'].every(q=>{const e=document.querySelector(q);if(!e)return true;const b=e.getBoundingClientRect();"
+                                "return b.top>=0&&b.bottom<=innerHeight})"):
+            self.fault("answers", "Claude waits for alice, and her answers are not in the window")
         self.ev("alice", "(c=>{if(c)c.scrollTop=c.scrollHeight})(document.querySelector('#stop .cmd'))")
         self.P.click("alice", self.r.choice(("Allow once", "Do not allow")), ms=8000)
         if not S.until(lambda: not self.waiting(), 15):
@@ -139,9 +142,33 @@ class Robot:
         self.P.do(who, "reload")
         self.drawn(who)
 
+    def reopen(self, who):
+        """The browser is closed, and Huddle opened again: only what Huddle itself kept is there."""
+        if who == "alice":  # (each new page of hers needs Huddle's window, which opens three times in ten minutes at most)
+            if self.opened:
+                return False
+            self.opened = True
+        if not self.draft[who] and self.type(who) is False:
+            return False
+        time.sleep(1.2)
+        self.P.do(who, "close")
+        self.P.open_huddle(who)
+        self.drawn(who)
+        self.place[who] = None
+        if not self.ev(who, "!!document.querySelector('#map:not([hidden])')"):
+            self.P.click(who, "Open", ms=15000)
+            self.drawn(who)
+        self.place[who] = "?"
+        if who == "alice":
+            self.at_session("alice")
+            self.P.click("alice", "Let this page act", ms=15000)
+            self.P.confirm("alice")
+            if not self.P.B("wait", "alice", js="!!document.querySelector('#msg')?.offsetParent", ms=20000).get("ok"):
+                self.fault("reopen", "alice's new page may act, and shows no box to write in")
+
     def drawn(self, who):
         """A person waits until the page is there before they press anything on it."""
-        if not self.P.B("wait", who, js="!!document.querySelector('#map:not([hidden]) #msg,#p9:not([hidden]) *,#proj:not([hidden]) section')", ms=20000).get("ok"):
+        if not self.P.B("wait", who, js="!!document.querySelector('#map:not([hidden]) #ends .end,#p9:not([hidden]) *,#proj:not([hidden]) section')", ms=20000).get("ok"):
             self.fault("reload", f"{who}'s page does not come back within 20 s")
         time.sleep(0.5)
 
@@ -173,8 +200,8 @@ class Robot:
     def rest(self, who):
         time.sleep(self.r.choice((0.2, 1, 3)))
 
-    ACTS = (("type", 5), ("send", 6), ("ask", 2), ("answer", 4), ("look", 5), ("reload", 2), ("size", 2), ("let", 1), ("take", 2),
-            ("rest", 2))
+    ACTS = (("type", 5), ("send", 6), ("ask", 5), ("answer", 6), ("look", 5), ("reload", 2), ("reopen", 2), ("size", 2),
+            ("let", 5), ("take", 2), ("rest", 2))
 
     # ---- what must be true ----
     def heard(self):
@@ -214,7 +241,10 @@ class Robot:
 
     def lines(self, who):
         """The page's words without the clock and what is said once."""
-        t = self.P.text(who)
+        t = self.ev(who, "(()=>{const o=[...document.querySelectorAll('#tell')].map(e=>[e,e.style.display]);o.forEach(([e])=>e.style.display='none');"
+                         "const t=document.body.innerText;o.forEach(([e,d])=>e.style.display=d);return t})()") or ""
+        # offered once, as the wheel comes back: a word on why
+        t = re.sub(r"Why, for \w+ \(optional\)\n+Send to \w+\n+Not now\n", "", t)
         t = re.sub(r"\b\d\d:\d\d\b", "HH:MM", t)
         t = re.sub(r"What you typed here before is back in the box\.\s*Huddle kept it on this computer\.", "", t)
         return [x.strip() for x in t.split("\n") if x.strip() and x.strip() != "HH:MM"]
@@ -244,20 +274,25 @@ class Robot:
         cut = lambda l: [re.sub(r"[\u2026.]+$", "", x)[:24] for x in l]
         if cut(a) != cut(b) and len(a) == len(b):
             self.fault("turns", f"alice reads {a}\nbob reads {b}")
-        # reload: read, load again, read; a difference that a few seconds clear was only on its way
+        # reload: what the page says once it is still, and what it says loaded again
         for w in ("alice", "bob"):
-            for go in range(3):
-                x = self.lines(w)
-                self.P.do(w, "reload")
-                self.P.B("wait", w, js="!!document.querySelector('#map:not([hidden]) .ask')", ms=15000)
-                time.sleep(2.5)
-                y = self.lines(w)
-                if x == y:
-                    break
-                time.sleep(3)
-            else:
+            x = self.still(w)
+            self.P.do(w, "reload")
+            self.drawn(w)
+            y = self.still(w)
+            if x != y:
                 self.fault("reload", f"{w}'s page changes when it is loaded again:\n" + "\n".join(
                     d for d in difflib.unified_diff(x, y, "before", "after", lineterm="", n=1)))
+
+    def still(self, who):
+        """The page's words once they no longer change (it hears of some things a few seconds late)."""
+        x, since, t = self.lines(who), time.time(), time.time()
+        while time.time() - since < 2.5 and time.time() - t < 20:
+            time.sleep(0.5)
+            y = self.lines(who)
+            if y != x:
+                x, since = y, time.time()
+        return x
 
     def run(self):
         P = self.P
@@ -266,13 +301,16 @@ class Robot:
             self.sent.append("Say hello")
             names, weights = zip(*self.ACTS)
             for i in range(self.steps):
-                who, act = self.r.choice(("alice", "bob")), self.r.choices(names, weights)[0]
-                self.acts.append(f"{who} {act}")
-                try:
-                    if getattr(self, act)(who) is False:
-                        self.acts[-1] += " (not now)"
-                except S.Step as e:
-                    self.fault("act", f"{who} could not {act}: {str(e)[:900]}")
+                for _ in range(20):  # (until one that can be done now)
+                    who, act = self.r.choice(("alice", "bob")), self.r.choices(names, weights)[0]
+                    self.acts.append(f"{who} {act}")
+                    try:
+                        if getattr(self, act)(who) is not False:
+                            break
+                        self.acts.pop()
+                    except S.Step as e:
+                        self.fault("act", f"{who} could not {act}: {str(e)[:900]}")
+                        break
                 if i % 12 == 11:
                     was = len(self.faults)
                     self.true()
