@@ -173,7 +173,9 @@ for home in {*H.values(), os.path.join(D, "bob")}:
     os.makedirs(home, exist_ok=True)
     with open(os.path.join(home, "config.toml"), "w") as f:
         f.write(("debug_log = true\n" if home in (H["alice"], H["alex"], os.path.join(D, "bob")) else "")
-                + '[inbound]\ndefault = "accept"\n')
+                + '[inbound]\ndefault = "accept"\n'
+                # alex chose to see the words on the screen; alice has the default: who and what, no one's words
+                + ('[notify]\nshow = "words"\n' if home == H["alex"] else ""))
 
 # --- team formation ---
 ep = {who: cli(who, "endpoint") for who in H}
@@ -494,7 +496,8 @@ check("…naming who asks and what, two that come together in one pop-up",
 out = codex.tool("send_message", {"to": "alex", "message": "x", "notify": True}, meta)
 check("a teammate's pop-up goes with what is written to them", "→ alex: on alex's Huddle page" in out, out)
 out = codex.tool("send_message", {"to": "alice", "message": "need your ok (e2e test, ignore)", "notify": True}, meta)
-check("an agent can tap its own user on the shoulder", "shown to alice (desktop)" in out and "need your ok" in until_shown("alice", "need your ok"), (out, shown("alice")))
+check("an agent can tap its own user on the shoulder", "shown to alice (desktop)" in out and "Your agent wrote to you" in until_shown("alice", "Your agent wrote"), (out, shown("alice")))
+check("…with none of its words, which stay on the page unless alice chooses otherwise", "need your ok" not in shown("alice"), shown("alice"))
 out = codex.tool("send_message", {"to": "alex/*", "message": "x", "notify": True}, meta)
 check("notify doesn't go to groups", "not a group" in out, out)
 # No waiting for presence: the terminal that just messaged alice can be answered at once.
