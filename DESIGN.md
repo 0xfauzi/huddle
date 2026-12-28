@@ -988,7 +988,7 @@ Windows MSVC x86_64 and arm64) and packages each as `huddle-<target>.tar.gz` (Wi
 `huddle-<target>.<ext>.sha256` file in `shasum` format. A pushed `v*` tag also makes a GitHub release (a draft, or a
 prerelease for a tag with a `-`). A run by hand (`workflow_dispatch`) builds and packages only, and keeps the archives
 and checksums as the run's artifacts: the release job runs only for a pushed tag, and only it may write to the
-repository. No release exists yet.
+repository.
 
 **The scripts.** Each picks the archive for the computer (on a Mac whose shell runs under Rosetta, the arm64 build),
 downloads it and its `.sha256` from the release (the latest, or a version named), refuses a checksum file that names
