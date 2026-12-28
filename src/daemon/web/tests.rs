@@ -325,7 +325,8 @@ fn the_page_never_reads_text_as_html() {
     files.push(("page.html", PAGE_HTML.into()));
     // What the tab's own store holds (gone with the tab, never the browser's lasting store): the code a page comes back
     // with after a reload, valid for as long as the page's token (web.rs, again_page; `k` in page.html is its name);
-    // how far a project day's clock is zoomed; which folders a project day showed. Each use is named, so that any
+    // how far a project day's clock is zoomed; which folders a project day showed; the step of starting a team, and what
+    // was typed in it, until the team exists. Each use is named, so that any
     // other stands out.
     let tab: &[(&str, &[&str])] = &[
         (
@@ -339,6 +340,14 @@ fn the_page_never_reads_text_as_html() {
         ("page.html", &["k='huddle.again'", "sessionStorage.getItem(k)", "sessionStorage.setItem(k,"]),
         ("zoom.js", &["sessionStorage.getItem('huddle.zoom')", "sessionStorage.setItem('huddle.zoom',"]),
         ("parts.js", &["sessionStorage.getItem('huddle.parts.'+k)", "sessionStorage.setItem('huddle.parts.'+k,"]),
+        (
+            "start.js",
+            &[
+                "sessionStorage.setItem('huddle.start',",
+                "sessionStorage.removeItem('huddle.start')",
+                "sessionStorage.getItem('huddle.start')",
+            ],
+        ),
     ];
     for (name, uses) in tab {
         let (_, t) = files.iter_mut().find(|(n, _)| n == name).expect("a page file");
