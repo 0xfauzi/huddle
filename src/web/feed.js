@@ -75,14 +75,14 @@ function gapEl(g){return h('li',{cls:'hap9g'},h('time',{},C.hm(g.from)),h('span'
 
 /* ---------- following the newest ---------- */
 const atEnd=()=>!LIST||LIST.scrollHeight-LIST.scrollTop-LIST.clientHeight<6;
-const newest=P=>Math.max(0,...[...LINES.values()].filter(l=>inProject(l,P)&&passes(l)).map(l=>l.id));
+const newest=P=>!P?0:Math.max(0,...[...LINES.values()].filter(l=>inProject(l,P)&&passes(l)).map(l=>l.id));
 /* counted as rows, as shown, not as events */
 const unseen=P=>rows(P).filter(r=>r.max>ui.seen).length;
 F.unseen=()=>{const P=cur();return P?unseen(P):0};
 function settle(){if(!LIST)return;const P=cur();if(!P)return;
  if(ui.follow&&!ui.hold){LIST.scrollTop=LIST.scrollHeight;if(ui.shown)ui.seen=newest(P)}
  note(P)}
-function note(P){if(!NOTE)return;const n=unseen(P);
+function note(P){if(!NOTE||!P)return;/* the list is let go of as another screen opens: no project is shown then */const n=unseen(P);
  NOTE.replaceChildren(...(ui.follow&&!ui.hold?[`Follows the newest${n&&!ui.shown?`; ${n} new since you looked`:''}.`]
   :ui.hold&&ui.follow?['Held still while the pointer or keyboard is on it',n?`; ${n} new below`:'','.']
   :[n?`${n} new ${n===1?'line':'lines'} since you scrolled up. `:'You scrolled up: new lines wait below. ',D.lnk(n?'Go to them':'Go to the newest',()=>{ui.follow=true;ui.hold=false;LIST.scrollTop=LIST.scrollHeight;ui.seen=newest(P);note(P);people9()})]));
