@@ -161,6 +161,8 @@ const PAGE_SCRIPTS: &[(&str, &str)] = &[
     ("approve.js", include_str!("../web/approve.js")),
     ("record9.js", include_str!("../web/record9.js")),
     ("zoom.js", include_str!("../web/zoom.js")),
+    // The project day's account: what happened, in order, and what is true now (`web/feed.rs`).
+    ("feed.js", include_str!("../web/feed.js")),
     ("wheel.js", include_str!("../web/wheel.js")),
     ("reach.js", include_str!("../web/reach.js")),
     ("words9.js", include_str!("../web/words9.js")),
@@ -1682,6 +1684,13 @@ impl Daemon {
                     Err(e) => said_no(e),
                 }
             }
+            "/api/feed" => {
+                let num = |k: &str| q.get(k).and_then(|s| s.parse::<i64>().ok());
+                match self.page_feed(num("after").unwrap_or(0), num("since").unwrap_or(0)) {
+                    Ok(v) => reply_json(v),
+                    Err(e) => said_no(e),
+                }
+            }
             "/api/team/days" => match self.page_team_days() {
                 Ok(v) => reply_json(v),
                 Err(e) => said_no(e),
@@ -2364,6 +2373,7 @@ mod approve;
 mod computer;
 mod days;
 mod drafts;
+mod feed;
 pub(super) use drafts::forget_file as forget_drafts_file;
 mod folder;
 mod follow;

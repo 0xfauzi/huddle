@@ -43,6 +43,26 @@ and the reference differ, this text decides. A rule that cannot hold is changed 
   left of the strand's start when they fit there in one, two and one lines, measured in the page's type; otherwise
   above the strand, where the drawing's width is theirs. What a session does, cut at two lines, is read whole where
   the keyboard or the pointer is on its name.
+- What happened, and now (issues 30 and 32, `src/web/feed.js`). Above the day, between the people line and the
+  hours, one line says what is true now ("3 sessions are open; 2 things wait, one for you; bob's xps is away. All of
+  today, 4 new") over the three newest lines, so that both show in the window as the page opens, at 1440x900 and at
+  1280x640; it costs the day 112 px and scrolls away. (Kept at the window's foot instead, it covered the day's last row
+  and its buttons at every scroll position.) Under the drawing, two columns. Left, "What happened today": one line each
+  in time order, the time, a short strand in the person's colour, and what in plain words ("bob's deploy-fix changed
+  run.sh", "You started migrations and asked: ...", "dan's rate-limit changed limit.rs and config.rs, and ended"); what
+  one session did in one minute of the clock is one line (on the busy world 56 lines become 43). A line's session name
+  opens its session or turn (yours, or one you joined) or a teammate's row. It follows the newest while the reader is at
+  its end; scrolled up, or with the pointer or keyboard on it, it holds still and counts what came ("3 new lines since
+  you scrolled up. Go to them"); a row cut by the list's edge is faded whole. One sentence narrows it: whose sessions,
+  which agent, what (changed files, turns, starts and ends). A line that reached this computer late keeps its own row
+  and says when it came and from which computer; a time the page could not reach Huddle, or Huddle started again, is a
+  line of its own. Right, "Now": what waits (for you, and what a session of the project waits for), each open session
+  with what it last did and how long ago, the project's computers that are away and for how long. Where a fact came
+  from is said where it matters: late news, a computer that is away. Nothing is said from silence: "was last heard from
+  at 13:00", never idle, stuck or done; the agent's own busy or idle is said as its agent's word. With only a mailbox:
+  that a mailbox does no work, so nothing says what its person does. Each session name leads to its row, which keeps
+  its buttons. A teammate's session one is not in shows only that it started, the files it changed and that it ended,
+  as its strand does.
 - Earlier days: a list under the drawing, of the sessions that ran in the project's repositories (the view's `earlier[].projects`). Empty project: one sentence that says what to do.
 
 ## Session, Turn, File
@@ -640,7 +660,7 @@ suggestion, driving, an approval, rights taken back, and leaving. Its parts run 
 Each of the other `tests/e2e/page_*.py` is one area of the page used the same way, against real daemons: back
 (`page_back.py`, `page_back_live.py`: restarts, crashes, a cut network, removal, reloads), cover (`page_cover.py`: what
 a day or a week came to, and the tour of `docs/page-coverage.md`), the project day (`page_day.py`), live sessions
-(`page_live.py`), the loose ends (`page_loose.py`), mailboxes and shell sessions (`page_mailboxes.py`), messages (`page_messages.py`, `page_p2p.py`), rights
+(`page_live.py`), the account under the day (`page_feed.py`), the loose ends (`page_loose.py`), mailboxes and shell sessions (`page_mailboxes.py`), messages (`page_messages.py`, `page_p2p.py`), rights
 (`page_rights.py`, `page_rights_ui.py`), sessions (`page_sessions.py`), the start (`page_start.py`), Team
 (`page_team.py`), what the page says being true (`page_truth.py`), a VPN (`page_vpn.py`, as root, in network
 namespaces) and what waits (`page_waits.py`); `page_data.py` reads the drawings' data by HTTP. Each is cut into parts
@@ -677,6 +697,14 @@ in a repository no project of this person's (shared with its owner) lists appear
   person joined as a guest (empty when there are none, and for this person's own sessions). `with`, on a live session
   this person hosted: `[{person, together}]` for each person who joined it. Sessions history kept that the log no
   longer has are listed from history. At most 20000 sessions, the latest, with `cut: true`.
+- `GET /api/feed?after=N` (`since=ms` on the first ask, with `after=0`; `src/daemon/web/feed.rs`): `{now, up, next,
+  more, oldest, lines: [{id, at, told, here, person, machine, session, label, agent, repo, projects, kind, inside,
+  file?, prompt?, turn_at?, by?}]}`. The activity log's events after the id `after`, at most 500 (`more` when there
+  are others: ask again from `next`), so a page asks from its last `next` and gets each event once, a late one too.
+  `kind`: `start`, `end`, `change` (an edit or write, `file`), and only for a session this person is in (`inside`):
+  `prompt` (with the turn's first line and its time, from history) and `stop`. A teammate's event only where a project
+  both computers are in lists its repository now. `told` is when it reached this computer; `here`, that this
+  computer's own hook saw it; `up`, when this Huddle started (a change says it started again).
 - `GET /api/view`: each session also has `overlaps: [{file, session, person, at}]`: for each file another person's
   session also changed (`also_changing`), that session's activity id, its person, and when the overlap was found (the
   later of the two changes); only where this person may see the other session. At most 50 a session.
