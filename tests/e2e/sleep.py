@@ -2,7 +2,8 @@
 real daemons (page_story's Part; the session as page_back_live.live_pair: alice hosts, bob joins and may drive). In
 under three minutes with the default sleep:
 
-    build && clean python3 tests/e2e/sleep.py          (SLEEP_S=240 for the four-minute sleep)
+    build && clean python3 tests/e2e/sleep.py          (SLEEP_S=240 for the four-minute sleep;
+    SLEEP_CASES=hostdrive,both for alice asleep while bob drives, and both asleep at once)
 
 1. alice's computer sleeps while a command of hers waits for her to allow it. bob's page never says it ran, never
    calls alice's Huddle too old, and, once the link is said lost, says the command had no answer yet. After alice's
@@ -73,6 +74,47 @@ def host_asleep(P):
             P.text("bob")[-800:])
 
 
+def asleep_with_request(P, sleepers, driver):
+    """`driver` sends a command that waits for alice to allow it; `sleepers` stop for SLEEP seconds. bob's page never
+    says it ran nor calls alice's Huddle too old; after waking it is allowed and both pages say it worked."""
+    if driver == "bob":
+        L.let_drive(P)
+    L.send(P, driver, "Read the library\nRUN: cat src/lib.rs")
+    P.see("alice", "It wants to run this on your computer", ms=30000)
+    pids = [P.pid(w) for w in sleepers]
+    bad = {"ran": FALSE_RAN, "too old": re.compile(r"too old[^.\n]*")}
+    seen = {}
+    for p in pids:
+        os.kill(p, 19)
+    try:
+        watch(P, "bob", SLEEP, bad, seen, step=5) if "bob" not in sleepers else time.sleep(SLEEP)
+    finally:
+        for p in pids:
+            os.kill(p, 18)
+    t0 = time.time()
+    # The request comes back, or, when the link closed as alice's computer woke while bob drove, the wheel came back
+    # to alice and bob's turn stopped: then what is said must not put it on bob's computer.
+    back = until(lambda: "It wants to run this on your computer" in P.text("alice") or "stopped answering" in P.text("alice"), 60)
+    print(f"{'+'.join(sleepers)} asleep {SLEEP}s, {driver} driving: pages settled {time.time() - t0:.1f}s after waking", flush=True)
+    watch(P, "bob", 10, bad, seen, step=2)
+    tag = f"{'+'.join(sleepers)} asleep, {driver} driving"
+    P.check(f"{tag}: bob's page never said the command ran", "ran" not in seen, seen.get("ran"))
+    P.check(f"{tag}: nothing called alice's Huddle too old", "too old" not in seen, seen.get("too old"))
+    P.check(f"{tag}: the pages settle after waking", back, P.text("alice")[-600:])
+    if "bob" not in sleepers:
+        P.check(f"{tag}: alice's page does not say bob's computer stopped answering",
+                "bob\u2019s computer stopped answering" not in P.text("alice") and "bob's computer stopped answering" not in P.text("alice"),
+                P.text("alice")[-900:])
+    if "It wants to run this on your computer" not in P.text("alice"):
+        P.shot("alice", f"{'-'.join(sleepers)}-after")
+        return
+    L.settle(P, "alice")
+    P.click("alice", "Allow once", ms=20000)
+    P.check(f"{tag}: both pages say it worked once alice allowed it",
+            until(lambda: all("cat src/lib.rs" in P.text(w) and "worked" in P.text(w) for w in ("alice", "bob")), 40),
+            P.text("bob")[-800:])
+
+
 def guest_asleep(P):
     L.let_drive(P)
     L.send(P, "bob", "Think a while\nSLEEP: 6000")
@@ -96,8 +138,15 @@ def run():
     P = S.Part("sleep", {"alice": "mbp", "bob": "xps"})
     try:
         L.live_pair(P)
-        host_asleep(P)
-        guest_asleep(P)
+        cases = os.environ.get("SLEEP_CASES", "host,guest").split(",")
+        if "host" in cases:
+            host_asleep(P)
+        if "guest" in cases:
+            guest_asleep(P)
+        if "hostdrive" in cases:  # alice's computer sleeps while bob drives
+            asleep_with_request(P, ["alice"], "bob")
+        if "both" in cases:
+            asleep_with_request(P, ["alice", "bob"], "alice")
     except Exception as e:
         P.check("no step failed", False, f"{type(e).__name__}: {e}")
     return P.finish()

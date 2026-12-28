@@ -161,6 +161,7 @@ pub async fn run(service: bool, after: bool) -> Result<()> {
     if daemon.cfg().reason {
         tokio::spawn(daemon.clone().reason_loop());
     }
+    util::watch_stalls();
     tokio::spawn(daemon.clone().grants_loop());
     tokio::spawn(daemon.clone().approvals_loop());
     tokio::spawn(daemon.clone().settings_loop());
