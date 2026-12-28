@@ -591,7 +591,7 @@ def check_busy(W):
     for want in ("bob asks for your approval", "Your Claude asks you"):
         if not any(want in w for w in plat):
             raise Step(f"platform at 1440 does not show {want!r}: {plat}")
-    if not any("hold what" in w for w in plat):
+    if not any("wrote to your Claude Code" in w for w in plat):
         raise Step(f"platform at 1440 does not show the held message: {plat}")
     for name, f in (("storefront", "cart.ts"), ("billing", "tax.ts")):
         if f not in got[f"day-busy-{name}-1440"]["stitch"]:

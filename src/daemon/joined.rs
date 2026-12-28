@@ -468,6 +468,11 @@ impl Daemon {
             self.send_joined(peer, Some(g.link), Wire::JoinState { view: Box::new(view) });
         }
         for p in &h.waiting {
+            // A suggestion nobody answered stays in the record as open (`decide.rs`).
+            if p.signed.body.role == Role::Suggest {
+                let words = crate::together::plain(&p.text, 300);
+                self.hist.with(|k| k.note(id, p.arrived, "open", &p.signed.body.guest, &words));
+            }
             let note = format!("not sent: {why}");
             let w = Wire::GuestReceipt { id: p.signed.body.id.clone(), state: "dropped".into(), note };
             self.send_joined(&p.signed.by, None, w);
@@ -1153,8 +1158,10 @@ impl Daemon {
             let mut r = row("receipt", &session, format!("you dropped {}'s {} {}", b.guest, b.role.noun(), p.code));
             (r.person, r.code, r.state) = (Some(b.guest.clone()), Some(p.code.clone()), Some("ignored".into()));
             st.push(r);
-            p
+            (session, p)
         };
+        let (session, p) = p;
+        self.keep_aside(&session, &p, "");
         self.joined_changed.notify_waiters();
         if p.signed.body.role == Role::Drive {
             self.record_refused(&p.signed, &format!("ignored by {}", self.person));
@@ -1744,6 +1751,7 @@ impl Daemon {
         *s = state.clone();
         // One that waits for the host stays until it is answered for good: the host's machine drops what waits from a
         // guest whose link closed, and it is sent again once the join is made again.
+        let words = g.unanswered.get(&id).map(|x| x.1.clone());
         if state != "queued" {
             g.unanswered.remove(&id);
         }
@@ -1774,6 +1782,22 @@ impl Daemon {
             .unwrap_or_default();
         drop(st);
         self.joined_changed.notify_waiters();
+        // The guest's own record (`decide.rs`): their suggestion set aside, and why, or left with no answer.
+        if let (Role::Suggest, Some(words)) = (role, words.as_deref()) {
+            let words = crate::together::plain(words, 300);
+            let at = util::now_ms();
+            match state.as_str() {
+                "ignored" => {
+                    let why = note.split_once(" aside: ").map(|x| crate::together::plain(x.1, 240)).unwrap_or_default();
+                    let text = format!("{words}{}{why}", super::decide::ASIDE_SEP);
+                    self.hist.with(|k| k.note(&session, at, "aside", &self.person, &text));
+                }
+                "dropped" => {
+                    self.hist.with(|k| k.note(&session, at, "open", &self.person, &words));
+                }
+                _ => {}
+            }
+        }
         // The live session's page says it under what was written.
         self.live_changed.notify_waiters();
         // What became of what they suggested is theirs to know (a prompt they drove that went in by itself is not news).

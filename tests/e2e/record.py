@@ -8,6 +8,7 @@ page's goodbye, not the half minute a lost page waits); bob comes back and is to
 alice ends the session and both read the record, whose text names the turns, the decision and the computer it was
 counted on. Text a person writes is shown as text, never as markup.
 """
+import re
 import os, sys, time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -29,7 +30,7 @@ def run():
         P.click("alice", "Write down a decision")
         P.fill("alice", "What did you decide?", DECIDED)
         P.click("alice", "Write it down")
-        P.check("bob sees the decision as text", until(lambda: f"alice decided: {DECIDED}" in P.text("bob"), 15))
+        P.check("bob sees the decision as text", until(lambda: re.search(r"alice decided at \d\d:\d\d: " + re.escape(DECIDED), P.text("bob")), 15) is not None, P.text("bob")[-900:])
         P.check("no markup from the decision",
                 not L.ev(P, "bob", "[...document.querySelectorAll('#todo b')].some(e=>e.textContent==='today')"))
         t0 = time.time()

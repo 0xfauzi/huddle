@@ -276,7 +276,7 @@ function folderList(P,st,FR,o){const box=h('div',{cls:'nsf9',id:'fold9'});
  if(rows.length){box.append(D.say(`Folders your sessions ran in, in repositories of ${P.name}. Press one.`,'m'));
   const G=repoDraw(o.w,'project',rows,o.sm?{pick,slot:o.w-14}:{slotLabel:'the new session',slot:o.nx-9,now:o.nx-150,knot:o.nx-60,pick});box.append(G.box)}
  else box.append(D.say(`None of your sessions ran in a repository of ${P.name} yet. Type the folder.`,'m'));
- const typed=D.field('sm mono','Another folder, as its full path',{wrap:1,placeholder:rows.length?'or type the full path':'its full path, for example ~/code/web',value:ui.typed,input:v=>{ui.typed=v;ui.checked=null},enter:()=>check(P,st),max:4096});/* a path is never broken inside a name (a hyphen is part of it): it stays on one line and scrolls in the field */typed.setAttribute('wrap','off');
+ const typed=D.field('sm mono','Another folder, as its full path',{wrap:1,placeholder:rows.length?'or type the full path':'its full path, for example ~/code/web',value:ui.typed,input:v=>{ui.typed=v;ui.checked=null},enter:()=>check(P,st),max:4096});/* a long path shows whole, on as many lines as it needs, each filled to its end: never broken early at a hyphen (page.css) */
  const ck=ui.checked;
  const said=ckSaid(P,ck);
  box.append(h('div',{cls:'ft9'},typed,D.btn('Check it',()=>check(P,st),'k o s')),ck?(ck.error?D.bad(pathWords(ck.error)):h('div',{},D.say(pathWords(said),'m'),ck.wait?null:D.row(/* named as the sentence above names it: from ~ when it is in the home folder */D.btn(`Start in ${ck.shown||ck.path}`,()=>{pick({n:ck.shown||ck.path});ui.checked=ck/* what it found stays said beside the folder */;/* it says start: it starts (Huddle's window first) */o.go?.()},'k s')))):null);

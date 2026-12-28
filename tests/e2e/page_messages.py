@@ -558,7 +558,9 @@ def part_screens():
         a1, a2, b1 = agents
         wait_to(P, "bob", lambda r: sum(s["person"] == "alice" and s["status"] != "offline" for s in r["sessions"]) >= 2)
         P.do("bob", "eval", js="HUD.nav.project('api')")
-        P.click("bob", "Write to the sessions in api")
+        P.click("bob", "Write to alice")  # (one teammate: the line names them; everyone is one choice further)
+        P.click("bob", "Who gets it: alice\u2019s Huddle page. Change")
+        P.click("bob", "everyone in api")
         P.see("bob", "To everyone in api.")
         P.fill("bob", "What you write", "The login test is flaky on main. Please do not merge into main until I write again.")
         P.see("bob", "It waits for alice: Claude Code gets it only after alice passes it on.")
@@ -686,7 +688,9 @@ def part_claude():
             raise Step("no session of alice's to write to")
         ask = "Please answer me with Huddle's send_message: say only the word mango."
         P.do("bob", "eval", js="HUD.nav.project('api')")
-        P.click("bob", "Write to the sessions in api")
+        P.click("bob", "Write to alice")  # (one teammate: the line names them; everyone is one choice further)
+        P.click("bob", "Who gets it: alice\u2019s Huddle page. Change")
+        P.click("bob", "everyone in api")
         P.fill("bob", "What you write", ask)
         P.see("bob", "gets it now")
         P.check("before: bob's Write panel says her Claude Code gets it now", "gets it now" in P.text("bob"),

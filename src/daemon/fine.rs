@@ -80,6 +80,19 @@ impl Daemon {
         self.live_guest_request().is_some_and(|w| w.request == id)
     }
 
+    /// Keeps, for the record, what `who` said of the request: a note of kind `fine`, the request, fine or not, and
+    /// the words apart (`ASIDE_SEP`), each bounded. The record shows it beside the request when it is allowed.
+    fn keep_fine(&self, session: &str, request: &str, who: &str, fine: bool, words: &str) {
+        let sep = super::decide::ASIDE_SEP;
+        let text = format!(
+            "{}{sep}{}{sep}{}",
+            util::one_line(request, 200),
+            if fine { "fine" } else { "deny" },
+            together::plain(words, together::MAX_FINE)
+        );
+        self.hist.with(|h| h.note(session, util::now_ms(), "fine", who, &text));
+    }
+
     /// The guest tells the host: `answer` is `fine` or `deny` (a band key), or `words` with `fine` (the page).
     pub(super) fn fine_act(&self, request: &str, fine: bool, words: &str) -> Result<Value> {
         let w = self.live_guest_request().ok_or_else(|| anyhow!("Nothing waits for the host to allow now."))?;
@@ -105,9 +118,10 @@ impl Daemon {
         {
             let mut s = self.fine.lock().unwrap();
             let n = s.said.get(&w.request).map_or(0, |x| x.3) + 1;
-            s.said.insert(w.request.clone(), (fine, words, util::now_ms(), n));
+            s.said.insert(w.request.clone(), (fine, words.clone(), util::now_ms(), n));
         }
         self.together_poke();
+        self.keep_fine(&w.session, &w.request, &self.person, fine, &words);
         Ok(json!({ "ok": true, "words": if fine {
             format!("You told {host} it is fine. {host} still answers it.")
         } else {
@@ -136,6 +150,7 @@ impl Daemon {
             }
         }
         if self.live_from_guest(&peer, session, Some(request), "fine", fine_line(who, fine, words)) {
+            self.keep_fine(session, request, who, fine, words);
             log(&format!(
                 "{who} said {} about a request that waits in a live session hosted here",
                 if fine { "fine" } else { "deny it" }

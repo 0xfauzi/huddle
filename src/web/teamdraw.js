@@ -118,7 +118,7 @@ G.young=(M,nowX,tiny,full)=>{const HOUR=3600000,now=M.now,m0=K.midnight(now),sta
      minutes at 00:49, and both computers off after it, is eight minutes on the drawing, not a dot at one end of an
      empty day (DECISIONS 36) */
   let e=null;for(const p of M.people){if(p.joined>=d&&p.joined<d+24*HOUR)e=Math.max(e??0,p.joined);for(const r of[...(p.hist||[]),...(p.tog||[])])for(const[,t]of r||[])if(t>=d&&t<d+24*HOUR)e=Math.max(e??0,t)}
-  const b=today?now:e==null?d+24*HOUR:Math.min(d+24*HOUR,Math.max(a+2*HOUR,Math.ceil(e/HOUR)*HOUR+HOUR));segs.push([Math.min(a,b-(today?K.TODAY:10000)),b])}/* (today never shorter than twenty minutes, as ?p9=team-first: DECISIONS 19) */
+  const b=today?now:e==null?d+24*HOUR:Math.min(d+24*HOUR,Math.max(a+2*HOUR,Math.ceil(e/HOUR)*HOUR+HOUR));segs.push([Math.min(a,b-(today?Math.max(10000,Math.min(K.TODAY,evs.length?2*(now-Math.min(...evs)):K.TODAY)):10000)),b])}/* (today never longer than twice what happened in it, nor shorter than ten seconds: DESIGN-BAR 13) */
  const GAP=tiny?16:26,room=nowX-GAP*(segs.length-1),tl=segs.length-1,Ht=segs[tl][1]-segs[tl][0],Hp=segs.slice(0,tl).reduce((v,[a,b])=>v+(b-a),0);
  const wT=tl?room-Math.min(full,room*.4):room,ks=segs.map((_,i)=>i===tl?wT/Ht:(room-wT)/Hp),xs=[];let x=0;segs.forEach(([a,b],i)=>{xs.push(x);x+=(b-a)*ks[i]+GAP});
  const gaps=xs.slice(1).map(v=>v-GAP/2),k=ks[tl];
@@ -143,7 +143,7 @@ G.draw=(M,o)=>{
  const two9=n=>{const cx=G.cx??=document.createElement('canvas').getContext('2d');cx.font='600 15px Host';const w=t=>cx.measureText(t).width,p=String(n).split(/(?<=-)/);let b=w(n);for(let i=1;i<p.length;i++)b=Math.min(b,Math.max(w(p.slice(0,i).join('')),w(p.slice(i).join(''))));return b+4};
  const need=narrow?Math.max(0,...rows.filter(n=>n!==me).map(two9)):0;
  const nameW=tiny?Math.max(Math.min(104,Wd*.25),Math.min(need,Wd*.45)):narrow?Math.max(Math.min(170,Wd*.26),Math.min(need,Wd*.34)):o.panel?Math.max(230,Wd*.3):Math.max(300,Math.min(400,Wd*.28));
- const nameX=Wd-nameW,nowX=nameX-(tiny?14:narrow?22:34),endX=nameX-(tiny?6:14);
+ const nameX=Wd-nameW,nowX=nameX-(tiny?14:narrow?22:34),endX=nowX;/* (every strand ends at the now line, none runs on past it into the names) */
  /* the 13 days, or the days since a team younger than that began, each as wide as one of the 13 would be */
  const nd=M.from?K.days(M.now).filter(d=>d.end>M.from).length:13,full=tiny?Wd*.27:narrow?Wd*.24:Math.min(380,Wd*.25);
  const histW=!M.young&&nd&&M.people.some(p=>p.hist.some(Boolean))?Math.round(full*Math.min(1,Math.max(nd,2.5)/13)):0,gapW=histW?(tiny?10:narrow?16:30):0;
@@ -300,14 +300,17 @@ G.draw=(M,o)=>{
  /* ---- someone who has just joined: their thread leaves the strand of whoever let them in, at now, comes down to
     their row and runs to their name (the prototype's team-joined) ---- */
  for(const g of groups)if(g.head==='new'||g.tier==='new')for(const n of g.names){const p=by[n],src=Y[p.by]!=null?p.by:me,yn=Y[n];if(Y[src]==null)continue;
-  const sp=strand[src]||[],q=sp.length?sp.reduce((u,v)=>Math.abs(v.x-nowX)<Math.abs(u.x-nowX)?v:u):{y:Y[src],w:hair};
-  let sy=q.y,sw=q.w;for(const id in R){const B=R[id].B;if(B.pts[src]?.length){sy=B.laneY(src,nowX);sw=B.width(src,nowX)}}
+  /* (where they joined, on today's axis: at now only when that is where it was, so that on a clock of minutes the
+     thread leaves at its own time and their strand runs from there to now) */
+  const jx=Math.round(Math.max(todayX0,Math.min(nowX,p.joined?X(p.joined):nowX)));
+  const sp=strand[src]||[],q=sp.length?sp.reduce((u,v)=>Math.abs(v.x-jx)<Math.abs(u.x-jx)?v:u):{y:Y[src],w:hair};
+  let sy=q.y,sw=q.w;for(const id in R){const B=R[id].B;if(B.pts[src]?.length){sy=B.laneY(src,jx);sw=B.width(src,jx)}}
   /* (one path: down from the ring, a bend that arrives level, and level on to its end short of the name; the bend never
      runs past that end, so no piece doubles back on itself at 400) */
-  const y0=sy+(yn>sy?1:-1)*(sw/2+1),rr=Math.max(2,Math.min(16,endX-nowX-2,Math.abs(yn-y0)-2)),d=`M${nowX} ${y0.toFixed(1)}V${(yn-(yn>y0?rr:-rr)).toFixed(1)}Q${nowX} ${yn} ${(nowX+rr).toFixed(1)} ${yn}H${endX}`;
-  const halo=D.halo(d,6),th=sv('path',{d,class:'tm-hair tm-in',style:`fill:none;stroke-linecap:round;stroke:${D.col(n)};stroke-width:1.8`}),ring=D.ring(nowX,y0,n,{M:MH,r:tiny?3.6:4.6});gTop.append(halo,th,ring);
+  const y0=sy+(yn>sy?1:-1)*(sw/2+1),rr=Math.max(2,Math.min(16,endX-jx-2,Math.abs(yn-y0)-2)),d=`M${jx} ${y0.toFixed(1)}V${(yn-(yn>y0?rr:-rr)).toFixed(1)}Q${jx} ${yn} ${(jx+rr).toFixed(1)} ${yn}H${endX}`;
+  const halo=D.halo(d,6),th=sv('path',{d,class:'tm-hair tm-in',style:`fill:none;stroke-linecap:round;stroke:${D.col(n)};stroke-width:1.8`}),ring=D.ring(jx,y0,n,{M:MH,r:tiny?3.6:4.6});gTop.append(halo,th,ring);
   /* drawn in once, the first time the page shows them (none when less motion is asked for) */
-  if(!G.shown.has(n)&&!matchMedia('(prefers-reduced-motion: reduce)').matches){ring.classList.add('tm-pop');requestAnimationFrame(()=>{if(!th.isConnected)return;const L=th.getTotalLength();for(const e of[th,halo]){e.style.setProperty('--len',L);e.classList.add('tm-draw')}})}G.shown.add(n);strand[n]=[{x:nowX+rr,y:yn,w:1.8},{x:endX,y:yn,w:1.8}]}
+  if(!G.shown.has(n)&&!matchMedia('(prefers-reduced-motion: reduce)').matches){ring.classList.add('tm-pop');requestAnimationFrame(()=>{if(!th.isConnected)return;const L=th.getTotalLength();for(const e of[th,halo]){e.style.setProperty('--len',L);e.classList.add('tm-draw')}})}G.shown.add(n);strand[n]=[{x:jx+rr,y:yn,w:1.8},{x:endX,y:yn,w:1.8}]}
 
  /* ---- marks between strands ---- */
  const ownerOf=id=>{if(R[id])return{rope:R[id]};for(const p of M.people)if(p.solos.some(s=>s.id===id))return{who:p.name};return null};
@@ -434,6 +437,9 @@ G.draw=(M,o)=>{
     /* else the name whole and most of its line, cut with dots to the clear stretch where it begins */
     if(x==null&&sp){const rm=room(x0),left=rm-b.getBoundingClientRect().width-10;if(left>=Math.max(120,.7*sp.getBoundingClientRect().width)){lb.style.maxWidth=rm+'px';lb.classList.add('cut');x=x0}}
     if(x==null){if(sp){sp.remove();b.classList.add('only')}const w=lb.scrollWidth+2;x=tryAt(w);
+     /* else still above its own strand, as every other name stands: moved left until it ends by now, before it is
+        put on the other side of where the work begins (two names on two sides read as two rules) */
+     if(x==null)for(let q=Math.min(x0,xe-w);q>=todayX0&&q+w>x0;q-=3)if(free(q-3,y0,q+w+3,y1)){x=q;break}
      if(x==null){const nx=x0-w-8;if(nx>=todayX0+4&&free(nx-3,y0,x0-4,y1)){x=nx;lb.classList.add('lft')}}
      /* else the name itself cut with dots where its strand begins, as the prototype's "refund-emai..."; else in the
         first clear stretch along the strand */
