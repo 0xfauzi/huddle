@@ -1,4 +1,4 @@
-# Lane team: report, round 4 (claude/last-team at 7b9235c, merged with claude/p10-together)
+# Lane team: report, round 4 (claude/last-team at 62595d6, merged with claude/p10-together)
 
 Pictures in `pics/r4/`, from new parts of `tests/e2e/page_team_last.py`: `r4` (record and header), `r4b` (restart),
 `r4c` (leave and join again), `r4d` (mailbox, This computer), and `one`. On the merged tree: `cargo test` 957 passed,
