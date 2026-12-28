@@ -1152,7 +1152,7 @@ def part_night():
         def runs_now(who):
             now = mn(time.strftime("%H:%M", time.localtime()))
             ts = W.do(who, "eval", js=TITLES) or []
-            nt = [t for t in ts if "notes-claude" in t]
+            nt = [t for t in ts if "notes-claude" in t and not t.startswith("Join ")]
             since = [re.search(r"since (\d\d:\d\d)", t) for t in nt]
             return (nt and all(m and 0 <= (now - mn(m.group(1))) % 1440 < 30 for m in since)), ts
         for who in ("omar", "ines"):
