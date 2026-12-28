@@ -667,6 +667,14 @@ def part_live_friends():
         g = js(P, "alice", "(()=>{const bs=[...document.querySelectorAll('button')],l=bs.find(b=>b.textContent==='What they see from its start'),b=bs.find(b=>b.textContent==='Go live');"
                "if(!l||!b)return 'none';return Math.abs(l.getBoundingClientRect().top+l.offsetHeight/2-b.getBoundingClientRect().top-b.offsetHeight/2)<14?'one line':'apart'})()")
         P.check("not live: Go live stands on the line of What they see from its start (the box no taller than the turns)", g == "one line", g)
+        # while what Huddle keeps is read again (slowly here), and the page is drawn meanwhile, Go live stays
+        js(P, "alice", "(()=>{const f=window.fetch;window.fetch=async(...a)=>{if(/session=/.test(String(a[0]?.url||a[0]))&&!window.__slow){window.__slow=1;await new Promise(r=>setTimeout(r,1500))}return f(...a)};"
+                       "HUD.core.refetch(0);setTimeout(()=>HUD.core.redraw(),900);return 1})()")
+        seen = []
+        for _ in range(12):
+            seen.append(js(P, "alice", "[...document.querySelectorAll('button')].some(b=>b.textContent==='Go live')"))
+            time.sleep(0.25)
+        P.check("Go live stays while yesterday's session is read again", js(P, "alice", "window.__slow") == 1 and all(seen), seen)
         P.shot("alice", "morning-not-live")
         P.click("alice", "Go live")
         win = until(lambda: (re.search(r"Going live\n+([A-Z0-9]{4})\n", P.text("alice")) or [None, None])[1], 20)

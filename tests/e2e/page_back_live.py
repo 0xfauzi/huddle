@@ -351,6 +351,10 @@ def part_removed():
         live_pair(P)
         let_drive(P)
         P.fill("bob", "What should Claude do?", "Unsent words of bob")
+        # the first read of the team after the removal is one made a moment before it: it must be read once more
+        ev(P, "alice", "(async()=>{const f=window.fetch,at=u=>String(u?.url||u);let was=null;window.fetch=async(...a)=>{const r=await f(...a);"
+                       "if(!/\\/api\\/people/.test(at(a[0]))||!r.ok)return r;const t=await r.clone().text(),has=(t.match(/active.{0,3}:true/g)||[]).length>1;"
+                       "if(has)was=t;else if(was&&!window.__late){window.__late=1;return new Response(was,{status:200,headers:r.headers})}return r};await HUD.api.people();return was?1:0})()")
         out = P.in_terminal("alice", "remove", "bob")
         print("remove:", out[-300:], flush=True)
         time.sleep(4)
@@ -370,6 +374,7 @@ def part_removed():
         observe(P, "removed-project", ("alice",), 2500)
         look(P, "alice", "removed-project")
         a = body(P, "alice")
+        P.check("the page read the team a moment before the removal, and once more after", ev(P, "alice", "window.__late") == 1)
         P.check("alice's Project day no longer counts bob among the people who may join (he is out of acme)",
                 "bob away" not in a and "so that bob can join" not in a and "bob may watch" not in a
                 and "bob can drive" not in a, a[:2500])

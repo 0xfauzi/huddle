@@ -598,7 +598,7 @@ try:
     B.js("alice", "[...document.querySelectorAll('#next button')].find(b=>b.innerText.startsWith('from its start')).click()")
     shot(B, "alice", "host-golive-share-1440")
     B.ok("press", "alice", key="Escape")
-    check("and Escape goes back to the project", B.wait("alice", f"!!document.querySelector('{sel} .en button')"),
+    check("and Escape goes back to the project", B.wait("alice", f"!!document.querySelector('{sel} .en button')?.offsetParent"),
           B.js("alice", "document.body.innerText.slice(0,600)"))
     B.ok("click", "alice", sel=f"{sel} .en button")
     check("going live shows the window's code on the page", B.wait("alice", "!!document.querySelector('.code9')"),
