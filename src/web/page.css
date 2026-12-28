@@ -1993,7 +1993,7 @@ section.fold9 svg path.tm-hair{stroke-linecap:round}
 /* the host's prompts that wait for the agent, under "Claude is working" */
 #todo>.nx9{margin-left:22px}#map.tiny #todo>.nx9{margin-left:0}.nx9 small{display:block;font-size:13px;line-height:18px;color:var(--mid)}.nx9 p{margin:2px 0 0;font-size:15px;line-height:21px;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.nx9 p+p{margin-top:6px}
 /* who said yes, over the answers of a request: air between its words and the buttons; and the three answers fit one row where the letters are drawn a pixel wider */
-.stop .inherit:has(+.btns){margin-bottom:16px}.stop .btns #yes:not(:disabled),.stop .btns #no{padding-left:13px;padding-right:13px}
+.stop .early9{margin-top:12px}.stop .inherit:has(+.btns){margin-bottom:16px}.stop .btns #yes:not(:disabled),.stop .btns #no{padding-left:13px;padding-right:13px}
 /* while something waits for an answer, a long draft over it gives up lines and scrolls, so both answers stay in the window (roomAsk in page.js measures how many) */
 #map:not(.tiny):has(#stop) #next textarea{max-height:min(40vh,285px,var(--cap9,285px))}
 /* no room for a request under what stands over it (page.js roomAsk): the column closes up */
