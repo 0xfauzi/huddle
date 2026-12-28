@@ -91,6 +91,12 @@ const A = {
   check('with nothing new, an open choice stays open and the keyboard keeps its place', kept.open && kept.at, JSON.stringify(kept));
   await p.keyboard.press('Escape');
 
+  // ---- the day drawn anew: who reads below it stays where they are ----
+  const jump = await p.evaluate(async () => { const sc = document.querySelector('#scroll'), was = [];
+    for (let i = 0; i < 3; i++) { sc.scrollTop = sc.scrollHeight; const y = sc.scrollTop; HUD.core.redraw(); await new Promise(r => setTimeout(r, 300)); was.push([y, sc.scrollTop, sc.scrollHeight - sc.clientHeight]); await new Promise(r => setTimeout(r, 200)); }
+    return was; });
+  check('the day drawn anew leaves the page where it was scrolled to', jump.every(([y, z, m]) => y > 50 && z === Math.min(y, m)), JSON.stringify(jump));
+
   // ---- narrowing to one person ----
   await p.getByRole('button', { name: /^Whose:/ }).click();
   await p.locator('#feed9 .opts9 button', { hasText: 'bob\u2019s' }).click();
