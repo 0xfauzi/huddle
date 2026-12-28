@@ -85,7 +85,11 @@ waited: both pages say the session ended, and alice's says the command did not r
 dave with the same words: "Those words were used." Old link after "Make a new link": "That link was replaced." A
 second tab with the page's address: a plain refusal. Taking bob out mid-session: his page "This computer is no longer
 in acme ... left alice's session". carol leaves from This computer. Quiet for an hour and "told until when" (window).
-Health: 12 checks. Network, storage. Console: no script errors; 403s after the restarts (old token, expected).
+Health: 12 checks. Network, storage. Console: no script errors on bob, carol, dave. On alice's page, once during the
+walk, the browser blocked a script: "Loading the script 'http://127.0.0.1:36145/api.js' violates ... script-src
+'nonce-...'" (CSP). It came after one of: alice's Huddle stopped and started again with `huddle up` while the page
+was open, or a reload of the page in a live session. Not traced to which; it needs a run that reads the console after
+each. Also 403s after the restarts (old token, expected) and connection refused while alice's Huddle was stopped.
 
 ## Not tried
 
