@@ -130,9 +130,9 @@ function nowEl(P){const V=C.view(),me=C.me(),t=Date.now();if(!V)return null;
 /* ---------- the section ---------- */
 /* A part is drawn anew only when what it says changed: asked every few seconds, it would otherwise take the keyboard's
    place and an open choice away each time. When it did change, the keyboard goes back to the button of the same words. */
-function put(el,nodes,more=''/* what the drawing does not show, but holds */){const ns=nodes.filter(Boolean),k=more+ns.map(n=>n.outerHTML).join('');if(el.k9===k&&el.childNodes.length===ns.length)return false;
+function put(el,nodes,more=''/* what the drawing does not show, but holds */){const ns=nodes.filter(Boolean),was=el.k9;if(was&&was.more===more&&was.ns.length===ns.length&&ns.every((n,i)=>n.isEqualNode(was.ns[i])))return false;
  const a=document.activeElement,held=a&&a!==el&&el.contains(a)?a:null,id=held?.closest('[data-id]')?.dataset.id,say=held?.textContent;
- el.k9=k;el.replaceChildren(...ns);
+ el.k9={more,ns:ns.map(n=>n.cloneNode(true))}/* as drawn, before anything marks it */;el.replaceChildren(...ns);
  if(held){const bs=[...el.querySelectorAll('button')].filter(b=>b.textContent===say);(bs.find(b=>b.closest('[data-id]')?.dataset.id===id)||bs[0])?.focus({preventScroll:true})}
  return true}
 const cur=()=>ui.proj&&C.proj().find(p=>p.name===ui.proj)||null;
