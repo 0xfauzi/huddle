@@ -668,7 +668,11 @@ def part_twicereload():
         let_drive(P)
         for gap in (0, 0.05, 0.15, 0.3, 0.6, 1, 2):
             for _ in range(2):
-                P.do("bob", "eval", js=f"setTimeout(()=>location.reload(),{int(gap * 1000) + 30}),1")
+                try:
+                    P.do("bob", "eval", js=f"setTimeout(()=>location.reload(),{int(gap * 1000) + 30}),1")
+                except S.Step as e:  # (asked while the page of the reload before was just going: that one counts)
+                    if "context was destroyed" not in str(e):
+                        raise
                 time.sleep(gap + 0.1)
             P.do("bob", "reload")
             ok = S.until(lambda: "Send to Claude" in body(P, "bob"), 20)

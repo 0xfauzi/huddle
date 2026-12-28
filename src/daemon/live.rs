@@ -3088,6 +3088,11 @@ impl Daemon {
                     if id.as_ref().is_some_and(|i| l.starting.contains(i)) {
                         return Ok(LivePage { role: "starting".into(), last: after, ..Default::default() });
                     }
+                    // It went live since the look above, which found neither a run nor, now, a start.
+                    if let Some(i) = id.filter(|i| l.runs.contains_key(i)) {
+                        drop(l);
+                        return self.live_page(conn, Some(&i), after);
+                    }
                 }
                 // This machine's join. Taken apart from the live state's lock, which is never held while `joined` is.
                 let joined_of = {

@@ -65,10 +65,8 @@ jobs:
       # No check at all is a failure too.)
       - run: |
           set -o pipefail; as=; [[ "$RUN" =~ ^(page_loose|page_vpn|linkmove|relay_deploy)\.py ]] && as="sudo env PATH=$PATH HOME=$HOME"
-          # (its systemd user manager needs a group of processes that is its own to divide)
-          [[ "$RUN" == page_loose.py* ]] && as="sudo systemd-run --quiet --scope -p Delegate=yes env PATH=$PATH HOME=$HOME"
           $as env NODE_PATH=$(npm root -g) python3 tests/e2e/$RUN 2>&1 | tee out.txt
-          grep -qE "PASS|passed|checked$|: fine|^ok" out.txt || { echo "it checked nothing"; exit 1; }
+          grep -qE "PASS|passed|checked$|without overlapping|: fine|^ok" out.txt || { echo "it checked nothing"; exit 1; }
           grep "^SKIP" out.txt | sed 's/^/::warning::/' || true
         env: { RUN: "${{ matrix.run }}" }
       - run: test ! -s target/lock-order.log || { cat target/lock-order.log; exit 1; }

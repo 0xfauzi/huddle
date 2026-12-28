@@ -93,7 +93,9 @@ class Systemd:
         self.p = subprocess.Popen(["unshare", "-m", "--propagation", "private", self.script], env=self.env,
                                   stdin=subprocess.DEVNULL, stdout=open(os.path.join(P.D, "systemd.log"), "w"),
                                   stderr=subprocess.STDOUT, start_new_session=True)
-        self.ok = bool(until(lambda: self.p.poll() is None and self.ctl("show-environment").returncode == 0, 15))
+        # (inside some containers it answers and can start nothing: GitHub's runners are such a place)
+        self.ok = bool(until(lambda: self.p.poll() is None and self.ctl("show-environment").returncode == 0, 15)) and \
+            subprocess.run(["systemd-run", "--user", "--wait", "--quiet", "true"], env=self.env, capture_output=True, timeout=60).returncode == 0
 
     def ctl(self, *args):
         return subprocess.run(["systemctl", "--user", *args], env=self.env, capture_output=True, text=True, timeout=30)
