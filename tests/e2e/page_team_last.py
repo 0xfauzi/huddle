@@ -563,6 +563,9 @@ def r4d():
     P = S.Part("tl-r4d", {"alice": "mbp", "bob": "xps"})
     try:
         S.team_cli(P)
+        # A teammate writes to one's own mailboxes only with a project in common.
+        P.in_terminal("alice", "project", "create", "web", "--repo", "acme/web")
+        P.in_terminal("alice", "project", "add", "web", "bob")
         P.cli("alice", "listen", "--as", "reviewer", "--wait", "3")
         for t in ("Please look at the retry change before lunch", "And the second test too"):
             def sent(t=t):
