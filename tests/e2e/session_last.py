@@ -114,10 +114,19 @@ def moment2():
 
 def moment3():
     L.send(P, "bob", "Fix line 11 so it re-raises the last error instead of calling again", suggest=True)
+    P.see("alice", "Send bob\u2019s to Claude", ms=15000)
+    time.sleep(2)
+    shots("m3-waits")
+    for who in ("alice", "bob"):
+        d = ev(who, "[...document.querySelectorAll('#braid circle.sg9')].map(c=>c.getAttribute('r'))")
+        P.check(f"{who}: one round dot while bob's suggestion waits", d == ["5"], d)
     P.click("alice", "Send bob\u2019s to Claude", ms=15000)
     P.see("bob", "with your words", ms=20000)
     time.sleep(3)
-    shots("m3-sent", more=False)
+    shots("m3-sent")
+    for who in ("alice", "bob"):
+        d = ev(who, "document.querySelectorAll('#braid circle.sg9').length")
+        P.check(f"{who}: no dot once bob's suggestion was sent", d == 0, d)
     print("braid bob:", ev("bob", "[...document.querySelectorAll('#braid *')].filter(e=>e.tagName!=='g').map(e=>e.tagName+' '+(e.getAttribute('class')||'')+' '+(e.getAttribute('d')||'').slice(0,60)+' '+['cx','cy','r','x1','y1','x2','y2'].map(a=>e.getAttribute(a)).filter(Boolean).join(',')).slice(0,40)"))
 
 
@@ -129,7 +138,7 @@ def moment5():
     time.sleep(1)
     ev("bob", "(()=>{const t=document.querySelector('textarea[data-k=\\'wbox:alice\\']');t.focus();t.setSelectionRange(0,0);document.execCommand('insertText',false,'In ');return 1})()")
     time.sleep(1.2)
-    shots("m5-together", more=False)
+    shots("m5-together")
     P.click("alice", "Let drive")
     P.confirm("alice")
     P.see("bob", "offers you the wheel", ms=15000)
@@ -160,7 +169,7 @@ def moment7():
     out = P.cli("bob", "send", "alice/api-claude", "please add a comment above retry() that says why it sleeps")
     print("send to the session:", out[-300:])
     time.sleep(8)
-    shots("m7-mail", more=False)
+    shots("m7-mail")
     t = P.text("bob")
     P.check("bob's own stopped prompt is not said to have missed Claude", "did not reach" not in t, [l for l in t.splitlines() if "reach" in l])
     try:
@@ -169,9 +178,32 @@ def moment7():
         if code:
             P.answer_window("alice", code, False)
         time.sleep(6)
-        shots("m7-given", more=False)
+        shots("m7-given")
     except Exception as e:
         P.check("Give it to Claude went through", False, e)
+    P.cli("bob", "send", "alice/api-claude", "is the flaky test on main too?")
+    time.sleep(6)
+    try:
+        P.click("alice", "Not now", ms=8000)
+        time.sleep(4)
+        shots("m7-notnow")
+    except Exception as e:
+        P.check("Not now pressed", False, e)
+    P.cli("bob", "send", "alice/api-claude", "can I take the next turn?")
+    time.sleep(6)
+    try:
+        P.click("alice", "Answer bob", ms=8000)
+        time.sleep(3)
+        shots("m7-answer", who=("alice",))
+        ev("alice", "(()=>{const t=document.activeElement;if(!t||!('value' in t))return 0;document.execCommand('insertText',false,'yes, after this one');return 1})()")
+        P.click("alice", "Send to bob", ms=8000)
+        time.sleep(5)
+        shots("m7-answered", who=("bob",))
+        P.check("bob reads alice's answer", "yes, after this one" in P.text("bob"), "")
+        P.click("alice", "Session", ms=8000)
+        time.sleep(3)
+    except Exception as e:
+        P.check("Answer bob pressed", False, e)
 
 
 def moment8():
@@ -179,6 +211,8 @@ def moment8():
     P.see("alice", "Allow once", ms=30000)
     time.sleep(2)
     shots("m8-waits")
+    P.check("bob: 'sent it, with your words' gone once a newer turn began", "with your words." not in P.text("bob"), "")
+    P.check("alice: 'Sent, with bob's words' gone once a newer turn began", "Sent, with bob" not in P.text("alice"), "")
     for who in ("alice", "bob"):
         d = ev(who, "document.querySelectorAll('#braid path[stroke-dasharray]').length")
         P.check(f"{who}: no dots at the driver's name while Claude waits", d == 0, d)
