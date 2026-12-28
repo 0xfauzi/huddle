@@ -105,7 +105,7 @@ Faults seen and not fixed:
 - The guest's "Messages" row still shows "From bob" on alice's page; drawing 7 has no such row on the host side.
 - "alice sent it, with your words." under bob's own turn: the lead's p10 change was not on p10-together at 23:56 (still 186e9c87), so not merged and not checked.
 
-## Round 3 (branch head 585d9c94, p10-together f0847075 merged)
+## Round 3 (branch head c5ef3b1d, p10-together f0847075 merged)
 
 Story (`tests/e2e/session_last.py`) last run: all pass, new checks included. `cargo test web::` 45 passed, pagelint fine.
 
@@ -115,16 +115,16 @@ Story (`tests/e2e/session_last.py`) last run: all pass, new checks included. `ca
 | 2 "sent it, with your words" | Goes once a newer turn begins, on both sides. Checked by script in moment 8. |
 | 3 Not now, Answer bob | Pressed. Not now: bob reads "alice said not now at 00:19" (`m7-guest-notnow.png`). Answer bob: it opens Write on the Project page (alice leaves the session page); alice wrote and sent, and bob reads it (checked by script, `last-m7-answered-bob-720.png`). The host's "Messages" row then says "Refused" for a Not now, while bob reads "not now": two words for one act (not fixed). |
 | 3 host pill | Not changed. `told.js` hides the pill for what the page draws inside the window's height. At 1440 the held message is in view and there is no pill (`dark-m8-waits.png`, left). At 720 it is under the fold and the pill shows "A message from bob is held for you" (`w720-m8-waits.png`, left). Whether that is wrong is for the owner of `told.js`. |
-| 4 720 | Not fixed: the orange capsule on the host band where bob's two short turns are squeezed (`w720-m8-waits.png`, both pages, x about 180); the grey dot under "What was run" (`w720-m5-back.png`, x about 55); D and E not looked into. At 720 the "Waits for … to allow" words do not fit in the band and are not drawn. |
+| 4 720 | Not fixed: the orange capsule on the host band where bob's two short turns are squeezed (`w720-m8-waits.png`, both pages, x about 180); D and E not looked into. At 720 the "Waits for … to allow" words do not fit in the band and are not drawn. |
 | 5 ended session radios | Not done. |
 | 6 every moment at 720, dark, 200% | See below. 200% not done: the pictures are at scale 1, and enlarging them is not the same as a 200% render. |
 
 One line per moment, looked at with my own eyes (`w720-*.png`: alice left, bob right; `dark-*.png`: same, at half size):
-- m2-point, m2-writing 720 and dark: not looked at this round (looked at in round 1 at 1440 only).
+- m2-point 720: band, start ring, point thread right; wrong: code in "What Claude said" breaks inside its lines at 720. m2-writing 720 and all dark m2: not looked at.
 - m3-waits 720: right, the dot at the end of bob's strand and his point thread to the band. The code in "What Claude said" breaks inside lines (`def` / `retry(call,`) at 720.
-- m3-sent 720: not looked at; dark: not looked at.
-- m5-together, m5-bobdrives: not looked at this round.
-- m5-back 720: band, crossings and the ring insets look right; wrong: the grey dot under "What was run".
-- m7-mail, m7-given: not looked at at 720 or dark this round.
+- m3-sent 720: right: no dot, no stroke, "Sent, with bob's words." / "alice sent it, with your words.". Dark: not looked at.
+- m5-bobdrives 720: right. m5-together: not looked at.
+- m5-back 720: band, crossings and the ring insets look right. The grey dot under "What was run" was the mark for a ran command in a turn too narrow for words; removed on the session page (`w720-m5-back-ran-crop.png`, after; `w720-m5-back.png`, before).
+- m7-mail 720: host column and guest column right; the held message is under the fold at 720. m7-given: not looked at at 720 or dark.
 - m7-notnow 1440: right.
 - m8-waits 720: wrong: the orange capsule on the band; the waiting words missing; "Messages" row on the host still lists bob's messages that the column also shows. Dark 1440: band, round end and "Waits for you to allow" / "Waits for alice to allow" right; the light box on dark reads.
