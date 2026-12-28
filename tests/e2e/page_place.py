@@ -107,7 +107,7 @@ def part_press():
         # what stands above grows under the press, so the button slides from under a pointer that kept still
         for k in range(3):
             P.fill("alice", "What should Claude do?", f"slid press {k}")
-            L.ev(P, "alice", "setTimeout(()=>{document.querySelector('#msg').style.minHeight='180px'},250)")
+            L.ev(P, "alice", "setTimeout(()=>{document.querySelector('#msg').style.minHeight='%dpx'},250)" % (180 + 90 * k))
             P.do("alice", "hold", role="button", name="Send to Claude", ms=700)
             time.sleep(4)
             got = P.text("alice").count(f"fake reply to: slid press {k}")
