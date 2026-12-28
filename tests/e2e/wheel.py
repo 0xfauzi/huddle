@@ -136,13 +136,14 @@ try:
     until(lambda: "Let drive" in P.text("alice"), 10)
     L.send(P, "alice", "RUN: echo early-press")
     early = L.ev(P, "alice", "new Promise(r=>{const t=setInterval(()=>{const y=document.querySelector('#yes');"
-                             "if(y){clearInterval(t);y.click();setTimeout(()=>r(document.body.innerText),200)}},20)})")
+                             "if(y){clearInterval(t);const a=y.offsetTop;y.click();setTimeout(()=>r(`${document.body.innerText}\\nmoved by ${document.querySelector('#yes').offsetTop-a}`),200)}},20)})")
     check("an answer pressed as the request appears says why nothing happened",
           "appeared just now" in (early or ""), (early or "")[-600:])
+    check("and moves nothing under the pointer", (early or "").endswith("moved by 0"), (early or "")[-60:])
     time.sleep(1)
     at = L.ev(P, "alice", "document.querySelector('#stop')?.innerText")
     P.click("alice", "Allow once")
-    check("said under the buttons that were pressed", "appeared just now" in (at or ""), at)
+    check("said in the request itself", "appeared just now" in (at or ""), at)
     check("pressed again, the answer counts", until(lambda: "early-press" in P.text("alice") and "Allow once" not in P.text("alice"), 10),
           P.text("alice")[-600:])
     check("and the line is gone with the request", until(lambda: "appeared just now" not in P.text("alice"), 5), P.text("alice")[-600:])

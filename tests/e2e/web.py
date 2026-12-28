@@ -721,6 +721,12 @@ try:
           all(abs(a - b) < 0.5 for a, b in zip(json.loads(before).values(), json.loads(
               B.js("alice", "JSON.stringify(document.querySelector('#yes').getBoundingClientRect())")).values())),
           (before, B.js("alice", "JSON.stringify(document.querySelector('#yes')?.getBoundingClientRect())")))
+    # The same for lines the box had given up: the room for them comes back, and they wait until the pointer has left.
+    moved = B.js("alice", "new Promise(r=>{const c=document.querySelector('.cmd.long'),top=()=>document.querySelector('#yes').getBoundingClientRect().top;"
+                 "c.scrollTop=0;c.style.maxHeight=c.clientHeight-20+'px';const a=top();"
+                 "document.querySelector('#next').style.paddingBottom='13px';"
+                 "setTimeout(()=>r(top()-a),400)})")
+    check("nor does the box taking back lines it gave up", isinstance(moved, (int, float)) and abs(moved) < 0.5, moved)
     time.sleep(0.8)  # the request appeared under a second ago: presses in its first 700 ms are not taken
     B.ok("click", "alice", sel="#no")
     check("Do not allow denies it", B.wait("alice", "!document.querySelector('#stop')", 20))

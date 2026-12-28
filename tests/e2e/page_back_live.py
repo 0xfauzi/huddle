@@ -747,9 +747,11 @@ def part_slidepress():
 
 
 def reload_soon(P, who):
-    """The page loads itself again in a moment. Asked while it was just going from the one before, that one counts."""
+    """The page loads itself again in a moment. Asked while it was just going from the one before, that one counts.
+    Not before the page's first script ran (it takes the form out of the address): from there a script's reload would send the
+    form again, which the page's policy stops, and no reload of a person's goes that way."""
     try:
-        P.do(who, "eval", js="setTimeout(()=>location.reload(),30),1")
+        P.do(who, "eval", js="setTimeout(()=>{if(document.scripts.length>2||document.querySelector('form#f'))location.reload()},30),1")
     except S.Step as e:
         if "context was destroyed" not in str(e):
             raise
