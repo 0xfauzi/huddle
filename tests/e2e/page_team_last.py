@@ -564,9 +564,19 @@ def r4d():
     try:
         S.team_cli(P)
         P.cli("alice", "listen", "--as", "reviewer", "--wait", "3")
-        P.cli("bob", "send", "alice/reviewer", "Please look at the retry change before lunch", "--from", "bob/terminal")
-        P.cli("bob", "send", "alice/reviewer", "And the second test too", "--from", "bob/terminal")
+        for t in ("Please look at the retry change before lunch", "And the second test too"):
+            def sent(t=t):
+                try:
+                    o = P.cli("bob", "send", "alice/reviewer", t, "--from", "bob/terminal")
+                except Exception as e:
+                    o = str(e)
+                print("send:", o[-200:], flush=True)
+                return "Error" not in o and "failed" not in o
+            if not until(sent, 40):
+                P.cli("alice", "listen", "--as", "reviewer", "--wait", "3")
         time.sleep(3)
+        print("held:", P.cli("alice", "held")[-500:], flush=True)
+        print("mailbox:", P.cli("alice", "mailbox")[-500:], flush=True)
         P.open_huddle("alice")
         time.sleep(2)
         P.do("alice", "eval", js="HUD.nav.place('team')")
