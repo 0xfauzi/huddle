@@ -1,4 +1,4 @@
-# Installs huddle from a GitHub release of 0xfauzi/huddle, for Windows (written for PowerShell 5.1 and 7; run in neither yet).
+# Installs huddle from a GitHub release of 0xfauzi/huddle, for Windows (PowerShell 5.1 and 7).
 #
 #   powershell -ExecutionPolicy Bypass -File install.ps1               the latest release
 #   powershell -ExecutionPolicy Bypass -File install.ps1 -Version v0.1.0
@@ -7,14 +7,18 @@
 # puts huddle.exe in %LOCALAPPDATA%\Programs\huddle (or -Dir). It then puts Huddle in the Start menu (`huddle setup
 # --app`) and opens your Huddle page, where you start or join a team; HUDDLE_NO_OPEN=1 skips that. It changes nothing
 # else: not PATH, no service. When there is no release to download, it says so and gives the two lines that build
-# Huddle from source instead. Not run on Windows yet (unverified).
+# Huddle from source instead.
+#
+# HUDDLE_DOWNLOAD_URL replaces https://github.com/0xfauzi/huddle/releases/download (a mirror, or a test), as for
+# install.sh: files are then fetched from $env:HUDDLE_DOWNLOAD_URL/<version>/<file>, and a version must be named.
+# The release build runs this script on Windows, in PowerShell 5.1 and 7, against the archive it just made.
 param(
     [string]$Version = "latest",
     [string]$Dir = (Join-Path $env:LOCALAPPDATA "Programs\huddle")
 )
 $ErrorActionPreference = "Stop"
 $Repo = "0xfauzi/huddle"
-# Windows PowerShell 5.1 on an older .NET may not offer TLS 1.2 by default, which GitHub needs (unverified on Windows).
+# Windows PowerShell 5.1 on an older .NET may not offer TLS 1.2 by default, which GitHub needs.
 try { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12 } catch {}
 
 function Fail($msg) {
@@ -37,10 +41,14 @@ $asset = "huddle-$target.zip"
 $tmp = Join-Path ([System.IO.Path]::GetTempPath()) ("huddle-install-" + [guid]::NewGuid())
 New-Item -ItemType Directory $tmp | Out-Null
 try {
-    if ($Version -eq "latest") { $url = "https://github.com/$Repo/releases/latest/download" }
+    if ($env:HUDDLE_DOWNLOAD_URL) {
+        if ($Version -eq "latest") { Fail "with HUDDLE_DOWNLOAD_URL, name a version" }
+        $url = "$($env:HUDDLE_DOWNLOAD_URL.TrimEnd('/'))/$Version"
+    }
+    elseif ($Version -eq "latest") { $url = "https://github.com/$Repo/releases/latest/download" }
     else { $url = "https://github.com/$Repo/releases/download/$Version" }
     Write-Host "Installing huddle ($Version) for $target"
-    $how = "from GitHub"
+    $how = if ($env:HUDDLE_DOWNLOAD_URL) { "from $url" } else { "from GitHub" }
     try {
         $ProgressPreference = "SilentlyContinue"
         foreach ($f in @($asset, "$asset.sha256")) {
