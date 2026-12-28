@@ -315,7 +315,20 @@ impl Daemon {
             };
         } else if let Some(m) = mine {
             let label = m["label"].as_str().unwrap_or_default();
-            let follows = strs(&m["follows"]);
+            // Who looks: those who follow from a terminal, and those who joined from their page.
+            let mut follows = strs(&m["follows"]);
+            if let Some(h) = m["session"].as_str().and_then(|id| {
+                self.joined
+                    .lock()
+                    .unwrap()
+                    .hosted
+                    .get(id)
+                    .map(|h| h.guests.values().map(|g| g.person.clone()).collect::<Vec<_>>())
+            }) {
+                follows.extend(h);
+            }
+            follows.sort();
+            follows.dedup();
             let writing: Vec<String> = strs(&m["writing"]).into_iter().filter(|w| *w != self.person).collect();
             let mut parts = Vec::new();
             if !follows.is_empty() {
@@ -337,6 +350,18 @@ impl Daemon {
                 parts.push(format!("{d} drives"));
             }
             l1 = parts.join(" · ");
+        }
+        // In a teammate's session from the page (not a look from this terminal): whose it is and who drives, as drawn.
+        if l1.is_empty() {
+            let joined =
+                self.joined.lock().unwrap().as_guest.as_ref().and_then(|g| g.view.clone()).filter(|v| v.joined);
+            if let Some(v) = joined {
+                l1 = match v.driver.as_deref() {
+                    Some(d) if d == self.person => format!("You drive {}", v.label),
+                    Some(d) => format!("You follow {} · {d} drives", v.label),
+                    None => format!("You follow {} · {} drives", v.label, v.host),
+                };
+            }
         }
         if l1.is_empty() {
             let online: Vec<String> = s["people"]

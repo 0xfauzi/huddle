@@ -1460,8 +1460,7 @@ async fn cli(cmd: Cmd) -> Result<()> {
         // daemon shows, which no request on its socket can answer (DESIGN.md, "Confirming in person").
         Cmd::Verify { person, forget: true, .. } => {
             if !wizard::interactive() || agent_shell() {
-                println!("Nothing was forgotten: run `{CLI} verify {person} --forget` in a terminal.");
-                return Ok(());
+                not_done(&format!("Nothing was forgotten: run `{CLI} verify {person} --forget` in a terminal."));
             }
             println!("{}", shown(&link.call::<String>(Request::VerifyForget { person }).await?))
         }
@@ -1478,16 +1477,14 @@ async fn cli(cmd: Cmd) -> Result<()> {
             }
             print!("{}", shown(&render::verify(&v)));
             if !wizard::interactive() || agent_shell() {
-                println!("\nNothing was recorded: run `{CLI} verify {person}` in a terminal at this computer.");
-                return Ok(());
+                not_done(&format!(
+                    "\nNothing was recorded: run `{CLI} verify {person}` in a terminal at this computer."
+                ));
             }
             let req = Request::VerifyStart { person: person.clone(), digest: v.digest };
             let started: ConfirmStarted = match link.call(req).await {
                 Ok(s) => s,
-                Err(e) => {
-                    println!("\n{}", shown(&format!("{e:#}")));
-                    return Ok(());
-                }
+                Err(e) => not_done(&format!("\n{e:#}")),
             };
             println!(
                 "\nA Huddle window is open on this computer's screen. Check the words and machines there with {person}, \
@@ -1498,9 +1495,13 @@ async fn cli(cmd: Cmd) -> Result<()> {
             loop {
                 let req = Request::ConfirmWait { ticket: started.ticket.clone(), wait_secs: 30 };
                 let status: ConfirmStatus = link.call(req).await?;
-                if status.state != ConfirmState::Pending {
-                    println!("{}", shown(&status.message));
-                    break;
+                match status.state {
+                    ConfirmState::Pending => {}
+                    ConfirmState::Confirmed => {
+                        println!("{}", shown(&status.message));
+                        break;
+                    }
+                    _ => not_done(&status.message),
                 }
             }
         }
@@ -1510,18 +1511,16 @@ async fn cli(cmd: Cmd) -> Result<()> {
             let right = grant::Right::parse(&right)?;
             let minutes = u64::try_from(activity::parse_age(&for_)? / 60_000)?;
             if !wizard::interactive() || agent_shell() {
-                println!("Nothing was given: run `{CLI} grant ...` in a terminal at this computer.");
-                return Ok(());
+                not_done(&format!("Nothing was given: run `{CLI} grant ...` in a terminal at this computer."));
             }
             let req = Request::GrantIssue { to: person, right, session, project, minutes };
             let started: ConfirmStarted = match link.call(req).await {
                 Ok(s) => s,
-                Err(e) => {
-                    println!("{}", shown(&format!("{e:#}")));
-                    return Ok(());
-                }
+                Err(e) => not_done(&format!("{e:#}")),
             };
-            confirm_flow(&link, started, json).await?;
+            if confirm_flow(&link, started, json).await? != ConfirmState::Confirmed {
+                std::process::exit(1);
+            }
         }
         Cmd::Knock { person, words, session, withdraw, instead, json } => {
             let act = if withdraw || instead.is_some() {
@@ -1896,9 +1895,11 @@ async fn cli(cmd: Cmd) -> Result<()> {
             let req = Request::Pass { person, session, minutes, direct };
             match link.call::<ConfirmStarted>(req).await {
                 Ok(started) => {
-                    confirm_flow(&link, started, json).await?;
+                    if confirm_flow(&link, started, json).await? != ConfirmState::Confirmed {
+                        std::process::exit(1);
+                    }
                 }
-                Err(e) => println!("{}", shown(&format!("{e:#}"))),
+                Err(e) => not_done(&format!("{e:#}")),
             }
         }
         Cmd::Take { revoke, session } => {
@@ -3202,6 +3203,13 @@ async fn relay_acted(link: &std::sync::Arc<Link>, req: Request) -> Result<()> {
     Ok(())
 }
 
+/// Says why a command did not do what it was asked, and ends it as failed: a script that only looks at how a command
+/// ended is never told that a right was given, or words compared, when it was not.
+fn not_done(why: &str) -> ! {
+    println!("{}", shown(why));
+    std::process::exit(1)
+}
+
 async fn confirm_flow(link: &std::sync::Arc<Link>, started: ConfirmStarted, json: bool) -> Result<ConfirmState> {
     let wait = format!(
         "A Huddle window is open on this computer's screen. Check what it says, then type this code into it: \
@@ -3241,7 +3249,9 @@ async fn together_cmd(link: &std::sync::Arc<Link>, act: serde_json::Value, json:
     }
     match serde_json::from_value::<ConfirmStarted>(v["window"].clone()) {
         Ok(started) => {
-            confirm_flow(link, started, json).await?;
+            if confirm_flow(link, started, json).await? != ConfirmState::Confirmed {
+                std::process::exit(1);
+            }
         }
         Err(_) => println!("{}", shown(v["words"].as_str().unwrap_or("Done."))),
     }

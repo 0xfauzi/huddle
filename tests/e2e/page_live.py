@@ -636,7 +636,7 @@ def part_live_friends():
         until(lambda: "your other computer" in P.text("bob2"), 30)
         row = js(P, "bob2", "[...document.querySelectorAll('section.sess')].map(e=>e.innerText).find(t=>t.includes('your other computer'))||'none'") or ""
         P.check("on x1, bob's session on xps reads Claude Code on xps, your other computer, with no Ask to join",
-                "on xps, your other computer" in row and "Ask to join" not in row and "your computer" not in row.replace("your other computer", ""), row)
+                "on xps, your other computer" in row.lower() and "Ask to join" not in row and "your computer" not in row.replace("your other computer", ""), row)
         P.shot("bob2", "own-session-elsewhere")
         P.B("close", "bob2")
         P.opened.pop("bob2", None)

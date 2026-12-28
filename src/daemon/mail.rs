@@ -1642,6 +1642,27 @@ impl Daemon {
     /// always leaves that trace for the person's page (`Store::note_refused`).
     pub(super) fn settle_by(self: &Arc<Self>, ids: &[String], release: bool, by: &str) -> Result<usize> {
         let mut g = self.inner.lock().unwrap();
+        // A message from someone no longer in the team is never passed on, whatever asks (a page, the band, a
+        // command): it can only be refused. Only those of people still in the team go on.
+        let kept;
+        let ids = if release {
+            let held = g.store.held()?;
+            // (no ids: every held message, so the list is made whole first)
+            let all: Vec<String> =
+                if ids.is_empty() { held.iter().map(|m| m.id.clone()).collect() } else { ids.to_vec() };
+            let out = out_of_team_ids(g.team.as_ref(), &held, &all);
+            if out.is_empty() {
+                ids
+            } else {
+                if out.len() == all.len() {
+                    bail!("{}", out_of_team_words(&out));
+                }
+                kept = all.into_iter().filter(|i| !out.iter().any(|(o, _)| o == i)).collect::<Vec<_>>();
+                &kept[..]
+            }
+        } else {
+            ids
+        };
         let (msgs, unsaved) = g.store.settle_held(ids, release)?;
         if !release {
             g.store.note_refused(&msgs, by, util::now_ms())?;
@@ -1789,6 +1810,30 @@ where
         }
     }
     out
+}
+
+/// The held messages among `ids` whose writer is no longer in the team: (id, person). With no team known, none.
+pub(super) fn out_of_team_ids(
+    team: Option<&crate::team::TeamState>,
+    held: &[crate::proto::Message],
+    ids: &[String],
+) -> Vec<(String, String)> {
+    let Some(team) = team else { return Vec::new() };
+    held.iter()
+        .filter(|m| ids.contains(&m.id))
+        .filter_map(|m| {
+            let person = m.from.split(['/', '@']).next().unwrap_or(&m.from);
+            (!team.active().any(|x| x.person == person)).then(|| (m.id.clone(), person.to_string()))
+        })
+        .collect()
+}
+
+/// What a person reads when only such messages were picked.
+pub(super) fn out_of_team_words(out: &[(String, String)]) -> String {
+    let mut names: Vec<&str> = out.iter().map(|(_, p)| p.as_str()).collect();
+    names.dedup();
+    let who = names.join(" and ");
+    format!("{who} is no longer in the team, so it cannot be passed on. Set it aside instead.")
 }
 
 #[cfg(test)]

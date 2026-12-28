@@ -821,6 +821,20 @@ impl Daemon {
             bail!("Nothing is held now.");
         }
         let ids: Vec<String> = picked.iter().map(|m| m.id.clone()).collect();
+        // Never through the window for someone no longer in the team (settle_by refuses it too)
+        let (picked, ids) = if b.pass {
+            let out = super::super::mail::out_of_team_ids(self.inner.lock().unwrap().team.as_ref(), &picked, &ids);
+            if !out.is_empty() && out.len() == ids.len() {
+                bail!("{}", super::super::mail::out_of_team_words(&out));
+            }
+            let keep = |id: &String| !out.iter().any(|(o, _)| o == id);
+            (
+                picked.into_iter().filter(|m| keep(&m.id)).collect::<Vec<_>>(),
+                ids.into_iter().filter(keep).collect::<Vec<_>>(),
+            )
+        } else {
+            (picked, ids)
+        };
         if !b.pass {
             let n = self.settle_by(&ids, false, &self.page_refuser(conn))?;
             let said = match n {

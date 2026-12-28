@@ -29,8 +29,9 @@ const AG=a=>a==='person'?'Huddle page':C.agentName(a);
 const kb=n=>n<1024?`${n} bytes`:`${Math.ceil(n/1024)} KB`;
 const MIN=60000;
 /* the people taken out of the team (or who left): a message they wrote that is still held cannot be given or answered */
-const OUT=new Set();let outAt=0;
-const outOf=n=>{if(Date.now()-outAt>15000){outAt=Date.now();API.people().then(r=>{const o=(r.people||[]).filter(p=>p.removed).map(p=>p.name).sort().join('\n');if(o!==[...OUT].sort().join('\n')){OUT.clear();for(const x of o.split('\n'))if(x)OUT.add(x);C.redraw()}},()=>{})}return OUT.has(n)};
+const OUT=new Set();let outAt=0,outT=0;
+/* (read again at most every 15 s while a held message is drawn: a person taken out meanwhile is said so without a reload) */
+const outOf=n=>{clearTimeout(outT);outT=setTimeout(()=>C.redraw(),15500);if(Date.now()-outAt>15000){outAt=Date.now();API.people().then(r=>{const o=(r.people||[]).filter(p=>p.removed).map(p=>p.name).sort().join('\n');if(o!==[...OUT].sort().join('\n')){OUT.clear();for(const x of o.split('\n'))if(x)OUT.add(x);C.redraw()}},()=>{})}return OUT.has(n)};
 HUD.outOfTeam=outOf;
 
 /* ---------- state: one draft, kept across redraws and closes ---------- */
