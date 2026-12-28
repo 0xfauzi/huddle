@@ -128,3 +128,18 @@ One line per moment, looked at with my own eyes (`w720-*.png`: alice left, bob r
 - m7-mail 720: host column and guest column right; the held message is under the fold at 720. m7-given: not looked at at 720 or dark.
 - m7-notnow 1440: right.
 - m8-waits 720: wrong: the orange capsule on the band; the waiting words missing; "Messages" row on the host still lists bob's messages that the column also shows. Dark 1440: band, round end and "Waits for you to allow" / "Waits for alice to allow" right; the light box on dark reads.
+
+## Round 4 (branch head ca80fb8a, p10-together merged)
+
+Story: all checks pass, new ones included. `cargo test web::` 45 passed, pagelint fine. Pictures in `pics/r4/`.
+
+| Item | Before / after | Now |
+|---|---|---|
+| 1 orange capsule at 720 | `pics/r4/capsule-720.png` | Cause: a turn at the wheel narrower than two crossings is not crossed for (the "short turn at the wheel" rule); `draw.js D.bit` drew it as a round-ended piece edged with paper, wider than the band and rounder than its length. On the session page it is now drawn as the band itself in the other's colour, flush and square, with a paper seam at each side as at a turn (`page.js`, BITS). `D.bit` itself is unchanged, so other pages that use it still draw the round piece. |
+| 2 D first turn's ring at 720 | `pics/r4/first-ring-720.png` | The first ring stood 8 px into the band, inside its round end; every other ring stands about 10 to 11 px past its seam. Now 11 px in (measured on the pictures: 10 to 11 px for both). |
+| 2 E newest answer's width at 720 | none | Not done. I could not see the fault in my pictures; what I did see is that the code in an answer breaks inside its lines in a column of about 150 px. |
+| 3 ended page radio buttons | after only: `pics/r4/ended-after-crop.png`, `ended-picking-crop.png`, `last-m9-ended-now-alice-1440.png` | "People who join see it **from its start (7 earlier turns)**." with Huddle's picker (`HUD.draw.pick`, as the setting pickers); pressed, it offers both choices; "from now" chosen, the sentence says it. Checked by script: no radio input on the page, the sentence says "from now". No before picture: the story did not reach the ended page before this round. |
+| 4 header pill | `pics/r4/pill-720.png` | `told.js`: what the session page's own column (#todo) draws counts as shown, in view or not. At 720 the pill for the held message is gone; checked by script. On the ended page (`last-m9-ended-alice-1440.png`) the pill shows again, rightly: the column no longer shows the held message. |
+| 5 200% | `pics/r4/crops.png` (eight crops, 300x200 px at deviceScaleFactor 2; single crops `crop1..8.png`, whole pages `x2-*.png`) | Looked at each: 1 start ring: clean. 2 crossing (wheel to bob): clean; the thread passes over the band with a paper edge. 3 crossing (taken back): clean. 4 band's round end: clean, strand and band end at one x, the names after. 5 take-back point: clean (the same crossing as 3, seen from the band). 6 "Waits for you to allow" in the band: clean, ring, number and words on one line in the band. 7 dot on a strand: clean, round, 10 px. 8 dark crossing: clean. Nothing changed for these. There is no "waiting bar meeting the band" any more (round 2 took the bar away while Claude waits), so crop 6 shows the band's waiting words instead. |
+
+Not looked at this round: the round-ended piece on other pages that use `D.bit`; E.
