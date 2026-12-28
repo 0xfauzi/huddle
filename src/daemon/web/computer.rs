@@ -731,7 +731,7 @@ impl Daemon {
                 );
             }
             let text = page_text("Show teammates more".into(), &lines);
-            let r = self.begin_confirm(
+            let r = self.begin_confirm_here(
                 text,
                 Box::new(move |d| {
                     d.settings_apply(&more)?;
@@ -923,7 +923,7 @@ impl Daemon {
                 .into(),
         ];
         let text = page_text(format!("Put {entry} back on the network"), &lines);
-        let r = self.begin_confirm(
+        let r = self.begin_confirm_here(
             text,
             Box::new(move |d| {
                 let (name, changed) = crate::config::set_folder(&entry, false)?;

@@ -90,8 +90,8 @@ port address, Che without its sign-in sidecar) need an editor or SSH forward for
 ## Confirming what raises trust
 
 A workspace has no screen, and in a workspace an agent with a shell acts as you: anything it can type, it can confirm.
-So no window opens there. What your teammates' computers act on you confirm instead with a passkey, on your Huddle
-page in the workspace; the page opens your team relay's confirm page, which names exactly what you confirm, and your
+So no window opens there. What Huddle would ask in it you confirm instead with a passkey, on your Huddle page in the
+workspace; the page opens your team relay's confirm page, which names exactly what you confirm, and your
 browser asks for the passkey there. The computers that act on it check the passkey themselves:
 
 | On the Huddle page in a workspace | Confirmed with | Checked by |
@@ -104,6 +104,8 @@ browser asks for the passkey there. The computers that act on it check the passk
 | Take a person, or one computer, out of the team (Team page, their name) | your passkey | every computer of the team |
 | Make words for another computer of yours (Team page, Invite someone) | your passkey | this computer only (see below) |
 | Mark a teammate's computers verified after comparing words | your passkey | this computer only |
+| Start a live session, or go live with one that runs; let the page act in one | your passkey | this computer only |
+| Pass on messages held for your agents; share more in Settings; loosen a project's rule | your passkey | this computer only |
 | Connect agents | a computer of yours with a screen | |
 
 Taking anything back (a grant, a person out of a project, refusing a call) needs no passkey. Taking someone out of the
@@ -135,7 +137,11 @@ their Team page, after being told in person or by voice.
 Taking a passkey away (Computer page, Take it away) needs nothing. For a week, the Computer page and the person's panel
 on teammates' Team pages say that one was taken away, by which computer and when: an agent in the workspace could do it.
 
-In the terminal of a workspace, `huddle grant`, `huddle verify`, `huddle remove`, `huddle invite --me` and allowing an
+So you can host from a workspace: start a session on your Huddle page there, let a teammate watch or drive it, and they
+join from their own computer. Handing the same teammate the wheel again in that session asks for nothing more, as with
+Huddle's window on a computer with a screen.
+
+In the terminal of a workspace, `huddle live`, `huddle grant`, `huddle verify`, `huddle remove`, `huddle invite --me` and allowing an
 approval are refused with where to do them instead. `huddle approvals refuse <id>` works there: refusing lowers trust.
 
 If the call you allowed did not count at its owner's computer (the grant you answered under was taken back, the
@@ -149,7 +155,8 @@ workspace's passkey is like, which computers of the team run a Huddle that does 
 computer changed that its teammates' computers do not count (a project change, a removal, a relay move), with why.
 
 What a passkey does not do: an agent with a shell in the workspace can still do on that computer whatever you can do
-there. The passkey keeps it from giving itself more on your teammates' computers.
+there. The passkey keeps it from giving itself more on your teammates' computers. For what only this computer checks, the
+passkey stops the ordinary way (asking Huddle's page), not an agent that changes Huddle's own files there.
 
 ## Reaching your team
 

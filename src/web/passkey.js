@@ -31,6 +31,11 @@ function confirm(ask) {
   if (gone) return Promise.reject(new Error(`You can no longer allow it: ${gone}. Nothing ran.`));
   // a new window each time: one still open from before (the register page stays open with its words) would only get
   // a new #fragment, which does not load the page again
+  return answered(() => API.passkeyBegin(ask, location.origin), ask);
+}
+/* opens the relay's confirm page `begin` gives, and waits for its answer */
+function answered(begin, ask) {
+  if (flow) return Promise.reject(new Error('A confirm page is open already: finish there, or close it.'));
   const w = window.open('about:blank', 'huddle-passkey-' + Date.now());
   if (!w) return Promise.reject(new Error('Your browser kept the confirm page from opening. Let this page open pop-ups, then press again.'));
   return new Promise((resolve, reject) => {
@@ -51,15 +56,17 @@ function confirm(ask) {
     addEventListener('message', flow.on);
     /* a page closed without an answer gives the button back; checked only while one is open */
     flow.watch = setInterval(() => { if (w.closed && flow && !flow.finishing) done(reject, new Error('The confirm page was closed. Nothing was confirmed.')); }, 700);
-    API.passkeyBegin(ask, location.origin).then(r => {
+    begin().then(r => {
       if (!flow) return;
-      /* confirmed once for this person in this session already: it is only done */
-      if (r.known) { try { w.close(); } catch (y) {} API.passKnown(ask.pass).then(v => done(resolve, v), x => done(reject, x)); return; }
       flow.r = r; w.location.assign(r.url);
       C()?.say?.('Confirm with your passkey on the page that opened. It names exactly what you confirm.');
     }, x => { try { w.close(); } catch (y) {} done(reject, x); });
   });
 }
+
+/* what Huddle's window would ask on a computer with a screen (going live, a setting that shares more): the daemon made
+   the confirm page's record already, and this page adds the address the answer comes back to */
+API.passkeyInstead(p => answered(async () => ({ ...p, url: `${p.url}&o=${location.origin}` }), {}));
 
 /* api.js asks here first: a passkey confirms it only on a computer without a screen whose person has one */
 API.passkeyRoute(ask => {
@@ -131,8 +138,8 @@ HUD.passkey = {
   note() {
     if (!S || !S.no_screen) return null;
     if (S.why_not) return h('p', {}, S.why_not);
-    if (!S.passkeys) return h('p', {}, 'Allowing teammates\u2019 calls, giving rights, letting someone drive, letting people into a project and comparing words need that window, or your passkey. You have none yet. ', HUD.nav.where() === 'computer' ? 'Add one under Your passkey.' : h('button', { cls: 'lnk', on: () => HUD.nav.place('computer') }, 'Add one on This computer'), ' Connecting agents needs a computer of yours with a screen.');
-    return h('p', {}, 'Allowing teammates\u2019 calls, giving rights, letting someone drive, letting people into a project, moving the relay and comparing words you confirm with your passkey instead. Connecting agents and making words for another computer of yours need a computer of yours with a screen.');
+    if (!S.passkeys) return h('p', {}, 'Going live, giving rights, letting someone drive, allowing teammates\u2019 calls and comparing words need that window, or your passkey. You have none yet. ', HUD.nav.where() === 'computer' ? 'Add one under Your passkey.' : h('button', { cls: 'lnk', on: () => HUD.nav.place('computer') }, 'Add one on This computer'), ' Connecting agents needs a computer of yours with a screen.');
+    return h('p', {}, 'What Huddle would ask in that window you confirm with your passkey instead: going live, giving rights, letting someone drive, letting people into a project. Connecting agents needs a computer of yours with a screen.');
   },
   /* the Computer page's part: on a computer without a screen, the person's passkeys, each as who bound it and when,
      with a way to take it away at once (a lost phone); never a credential id */

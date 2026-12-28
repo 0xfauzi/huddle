@@ -216,7 +216,7 @@ function gate(p,can,A){const g0=p.gate||{rules:[],approvers:[],wait_s:300},g={..
  const giveS=lack.length&&!cdG?h('p',{cls:'say m'},...(none?[]:[`${C.list(lack)} may not approve commands in ${p.name} yet, so only ${C.list(named.filter(n=>!lack.includes(n)))} can say yes. `]),...lack.map(n=>D.lnk(`Let ${n} approve commands for an hour`,()=>D.ask('gate-give',API.grant(n,'approve',p.name,60,null)).then(r=>{if(r.ok&&!r.confirm)loadP()})))):null;
  const wcG=cdG?D.wcode(cdG.code,`It lets ${C.list(lack.length?lack:named)} approve commands in ${p.name}, for an hour.`,()=>D.hide('gate-give')):null;wcG?.classList.add('gate9');
  return[s,noneS,giveS,wc,wcG,
-  g.tools==='off'&&!cdH?null:h('p',{cls:'say m g9n'},can?'Stricter rules apply at once. Looser ones ask in Huddle\u2019s window. ':'',PJ.gate_here?'On this computer the rules are on. ':'On this computer the rules are off. ',cdH?null:D.lnk(PJ.gate_here?'Turn them off here':'Turn them on here',()=>D.ask('gate-here',API.gateHere(!PJ.gate_here)).then(r=>{if(r.ok&&!r.confirm)loadP()}))),cdH?D.wcode(cdH.code,'Calls on this computer would run without asking anyone.',()=>D.hide('gate-here')):null]}
+  g.tools==='off'&&!cdH?null:h('p',{cls:'say m g9n'},can?`Stricter rules apply at once. Looser ones ask ${HUD.passkey?.ready()?'for your passkey':'in Huddle\u2019s window'}. `:'',PJ.gate_here?'On this computer the rules are on. ':'On this computer the rules are off. ',cdH?null:D.lnk(PJ.gate_here?'Turn them off here':'Turn them on here',()=>D.ask('gate-here',API.gateHere(!PJ.gate_here)).then(r=>{if(r.ok&&!r.confirm)loadP()}))),cdH?D.wcode(cdH.code,'Calls on this computer would run without asking anyone.',()=>D.hide('gate-here')):null]}
 
 /* ---------- a new session, and the folder it starts in ---------- */
 /* As design3's ?p9=new-session: one more row of the day. Its words stand where a session's name stands, right beside
@@ -264,7 +264,7 @@ function newSession(P,g){let go;const me=C.me(),st=ui.ns[P.name]||(ui.ns[P.name]
  const top0=sm?26:side?(fold?110:200):150;sec.style.paddingTop=top0+'px';
  if(fold)sec.append(folderList(P,st,FR,{w,nx,sm,go}));
  /* Start it cannot be pressed where Huddle's window cannot open: why, once, under the row (the button points to it) */
- if(!codex&&!cd){const n=D.winNote();if(n)sec.append(n)}
+ if(!codex&&!cd){const n=HUD.passkey?.ready()?D.say('You confirm it with your passkey first.','m'):D.winNote();if(n)sec.append(n)}
  return sec}
 /* the folders, design3's way: each a thread of your sessions there on the Team clock, the chosen one bending into the
    new session. A browser cannot give the page a folder's full path, so any other folder is typed, and Check it asks

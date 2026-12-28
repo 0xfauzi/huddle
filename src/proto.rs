@@ -1083,6 +1083,17 @@ pub struct ConfirmStarted {
     /// A sentence the asking terminal says before the code (going live: what people who join will see).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub note: Option<String>,
+    /// On the page of a computer without a screen: no window, the person's passkey answers on this page of the relay.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub passkey: Option<PasskeyPage>,
+}
+
+/// The relay's confirm page for one confirmation. The page that opens it adds its own address to `url`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PasskeyPage {
+    pub url: String,
+    pub nonce: String,
+    pub origin: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

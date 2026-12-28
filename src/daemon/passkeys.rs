@@ -11,7 +11,8 @@
 use super::{
     Daemon,
     approver::Inbound,
-    drive::{GrantUse, PassPrep},
+    confirm::{ConfirmText, ThenAsync},
+    grants::Plan,
 };
 use crate::locks::Mutex;
 use crate::{
@@ -22,7 +23,7 @@ use crate::{
         team::{self as pt, NO_SCREEN, SCREEN, SEEN},
     },
     project::{Change, ProjectEntry},
-    proto::RelaySet,
+    proto::{ConfirmStarted, ConfirmState, PasskeyPage, RelaySet},
     team::Meta,
     team::{Signed, TeamState},
     util,
@@ -44,6 +45,8 @@ pub(super) struct State {
     pending: Mutex<HashMap<String, Pending>>,
     used: Mutex<NonceBook>,
     proofs: Mutex<HashMap<String, Proof>>,
+    /// Confirmed, and done by the async side in a moment, by ticket (`What::Here`).
+    go: Mutex<HashMap<String, ThenAsync>>,
     /// The last answer sent with a proof, for the test seam's replay.
     last: Mutex<Option<(Signed<ApprovalAnswer>, Proof)>>,
 }
@@ -59,11 +62,6 @@ enum What {
     Grant {
         signed: Box<Signed<Grant>>,
         ask: GrantAsk,
-    },
-    /// Making a teammate the driver: with a new drive grant (signed already), or one they hold.
-    Pass {
-        prep: Box<PassPrep>,
-        signed: Option<Box<Signed<Grant>>>,
     },
     /// Marking a teammate's computers verified here, once the words were compared (counts only here).
     Verify {
@@ -84,11 +82,25 @@ enum What {
     InviteMe {
         hours: u64,
     },
+    /// What Huddle's window would ask on a computer with a screen (`Daemon::begin_confirm_here`): counts only here. With
+    /// a grant, signed already, that goes with the proof.
+    Here {
+        ticket: String,
+        give: Option<(Box<Plan>, Right, Box<Signed<Grant>>)>,
+        then: ThenAsync,
+    },
     /// The team's metadata moving it to another relay, signed already.
     Relay {
         meta: Box<Signed<Meta>>,
         relays: RelaySet,
     },
+}
+
+/// Whose passkey answers in place of the window, and where (`Daemon::passkey_instead`).
+pub(super) struct Instead {
+    team: TeamState,
+    origin: String,
+    keys: Vec<String>,
 }
 
 struct Pending {
@@ -227,19 +239,6 @@ pub(crate) fn grant_record(team: &TeamState, g: &Signed<Grant>, stamp: &Stamp, r
     }))
 }
 
-/// The record of making `person` the driver of a session here under a drive grant they hold: checked only here.
-fn pass_record(
-    team: &TeamState,
-    me: &EndpointId,
-    p: &PassPrep,
-    grant: &str,
-    stamp: &Stamp,
-    rp: &str,
-) -> Result<Vec<u8>, String> {
-    let what = json!({ "driver": p.person, "session": p.id, "label": p.label, "grant": grant });
-    local_record(team, me, "pass", what, stamp, rp)
-}
-
 /// The record of an action that counts only on this computer (`what` says it): checked only here (DESIGN.md 1.1).
 fn local_record(
     team: &TeamState,
@@ -274,8 +273,6 @@ struct BeginBody {
     request: Option<String>,
     #[serde(default)]
     grant: Option<GrantAsk>,
-    #[serde(default)]
-    pass: Option<PassAsk>,
     #[serde(default)]
     project: Option<ProjectAsk>,
     #[serde(default)]
@@ -336,16 +333,6 @@ struct GrantAsk {
     #[serde(default)]
     session: Option<String>,
     minutes: u64,
-}
-
-/// A pass as the page's Let drive asks it.
-#[derive(Deserialize)]
-struct PassAsk {
-    person: String,
-    #[serde(default)]
-    session: Option<String>,
-    #[serde(default)]
-    minutes: Option<u64>,
 }
 
 #[derive(Deserialize)]
@@ -885,31 +872,6 @@ impl Daemon {
             let st = stamp(i64::MAX);
             let record = grant_record(&team, &signed, &st, &origin).map_err(|e| anyhow!(e))?;
             (What::Grant { signed: Box::new(signed), ask }, record, st, None, Some(text))
-        } else if let Some(ask) = b.pass {
-            let prep =
-                self.pass_prepare(&ask.person, ask.session.as_deref(), ask.minutes.unwrap_or(60), true, None, true)?;
-            // Asked once per person per session, as the window is (`Daemon::pass`): the page then asks for the pass alone.
-            if self.pass_known(&prep.id, &prep.person, &prep.use_) {
-                return Ok(json!({ "known": true }));
-            }
-            let st = stamp(i64::MAX);
-            let (signed, record) = match &prep.use_ {
-                GrantUse::Issue(plan) => {
-                    let signed = self.sign_grant(plan, Right::Drive)?;
-                    let record = grant_record(&team, &signed, &st, &origin).map_err(|e| anyhow!(e))?;
-                    (Some(Box::new(signed)), record)
-                }
-                GrantUse::Live { id, .. } => {
-                    (None, pass_record(&team, &me, &prep, id, &st, &origin).map_err(|e| anyhow!(e))?)
-                }
-                GrantUse::Given(..) => bail!("This pass was confirmed already."),
-            };
-            let text = super::confirm::ConfirmText {
-                action: prep.text.action.clone(),
-                body: prep.text.body.clone(),
-                command: prep.text.command.clone(),
-            };
-            (What::Pass { prep: Box::new(prep), signed }, record, st, None, Some(text))
         } else if let Some(ask) = b.project {
             let (entry, prev) = self
                 .passkey_project_entry(&team, &ask.project, &ask.change)?
@@ -969,6 +931,110 @@ impl Daemon {
                    "until": stamp.expires_at }))
     }
 
+    /// This person's passkey answers in place of Huddle's window: the request came from the page, this computer says it
+    /// has no screen and can open no window, and a passkey of theirs counts at the team's relay.
+    pub(super) fn passkey_instead(&self) -> Option<Instead> {
+        if !Self::from_page() {
+            return None;
+        }
+        self.passkey_stands_in()
+    }
+
+    /// `passkey_instead`, wherever it is asked from: whether the page may offer what a window would confirm.
+    pub(super) fn passkey_stands_in(&self) -> Option<Instead> {
+        if !no_screen_here() || self.window_ready() {
+            return None;
+        }
+        let team = self.team_state()?;
+        let origin = origin_for(&team).ok()?;
+        let keys: Vec<String> = pt::counting(&team, &self.person).iter().map(|k| k.credential.clone()).collect();
+        (!keys.is_empty()).then_some(Instead { team, origin, keys })
+    }
+
+    /// Whether `plan` still says who would get the right, and over what: the team may have changed meanwhile.
+    fn still_gives(&self, plan: &Plan, right: Right) -> Result<()> {
+        let session = plan.session.as_ref().map(|s| s.0.session.clone());
+        let again = self
+            .validate_issue(&plan.grantee, right, session.as_deref(), Some(&plan.project.id), plan.minutes)
+            .map_err(|e| anyhow!("Nothing was given: {e:#}"))?;
+        if again.to != plan.to || again.project.id != plan.project.id {
+            bail!("Nothing was given: the team changed while you confirmed. Start again.");
+        }
+        Ok(())
+    }
+
+    /// The confirm page for what `text` asks, in place of Huddle's window. `then` runs once the passkey confirmed it;
+    /// a right in `give` is signed now, so that the record names that very grant.
+    pub(super) fn passkey_here(
+        self: &Arc<Self>,
+        who: &Instead,
+        text: &ConfirmText,
+        give: Option<(Box<Plan>, Right)>,
+        then: ThenAsync,
+    ) -> Result<ConfirmStarted> {
+        let now = util::now_ms();
+        let st = Stamp { nonce: random_hex(), made_at: now, expires_at: now + MAX_LIFE_MS };
+        let me = self.key.public();
+        let (give, record) = match give {
+            Some((plan, right)) => {
+                let signed = self.sign_grant(&plan, right)?;
+                let record = grant_record(&who.team, &signed, &st, &who.origin).map_err(|e| anyhow!(e))?;
+                (Some((plan, right, Box::new(signed))), record)
+            }
+            None => {
+                // A record holds no control character: the window's lines go as a list, any other shown as its code.
+                let shown = |s: &str| -> String {
+                    s.chars()
+                        .map(|c| if c.is_control() { format!("<U+{:04X}>", c as u32) } else { c.to_string() })
+                        .collect()
+                };
+                let says: Vec<String> = text
+                    .body
+                    .lines()
+                    .filter(|l| !l.trim().is_empty())
+                    .map(|l| {
+                        // No code is shown for a passkey: the page is the one that asked.
+                        shown(l)
+                            .replace("page or terminal that shows this code", "Huddle page you asked from")
+                            .replace("Huddle page that shows this code", "Huddle page you asked from")
+                            .replace("page that shows this code", "Huddle page you asked from")
+                    })
+                    .collect();
+                let what = json!({ "title": shown(&text.action), "says": says });
+                let record = local_record(&who.team, &me, "here", what, &st, &who.origin).map_err(|e| anyhow!(e))?;
+                (None, record)
+            }
+        };
+        let ticket = ulid::Ulid::generate().to_string();
+        let url = format!("{}{}#r={}&c={}", who.origin, passkey::pages::CONFIRM_PATH, b64(&record), who.keys.join(","));
+        self.confirm_elsewhere(&ticket, None);
+        self.passkeys.pending.lock().unwrap().insert(
+            st.nonce.clone(),
+            Pending {
+                what: What::Here { ticket: ticket.clone(), give, then },
+                record,
+                origin: who.origin.clone(),
+                expires_at: st.expires_at,
+            },
+        );
+        // Not answered in its time: whoever waits on the ticket hears that nothing was done.
+        let (d, nonce, t) = (self.clone(), st.nonce.clone(), ticket.clone());
+        tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_millis(MAX_LIFE_MS as u64)).await;
+            if d.passkeys.pending.lock().unwrap().remove(&nonce).is_some() {
+                let why = "Nothing was done: the confirm page was not answered in time.";
+                d.confirm_elsewhere(&t, Some((ConfirmState::Refused, why.into())));
+            }
+        });
+        Ok(ConfirmStarted {
+            ticket,
+            code: String::new(),
+            secs: (MAX_LIFE_MS / 1000) as u64,
+            note: None,
+            passkey: Some(PasskeyPage { url, nonce: st.nonce, origin: who.origin.clone() }),
+        })
+    }
+
     /// `POST /api/passkey/finish`: the confirm page's answer. Checked here against the record this computer made; then
     /// the action is done, with the proof beside what goes to the computers that check it again.
     fn passkey_finish(self: &Arc<Self>, b: FinishBody) -> Result<Value> {
@@ -999,14 +1065,6 @@ impl Daemon {
                     g.right.as_str(),
                     crate::render::hhmm(g.expires_at)
                 )
-            }
-            What::Pass { prep, signed } => {
-                let PassPrep { id, person, machine, direct, minutes, use_, .. } = *prep;
-                let use_ = match signed {
-                    Some(s) => GrantUse::Given(s, Box::new(proof)),
-                    None => use_,
-                };
-                self.pass_confirmed(&id, &person, machine, direct, minutes, use_)?
             }
             What::Verify { person, digest } => self.verified_in_person(&person, &digest)?,
             What::Project { entry } => {
@@ -1047,6 +1105,19 @@ impl Daemon {
                     "Moving the team to {to}. Huddle starts again here; your teammates' computers check your passkey's confirmation."
                 )
             }
+            // Done by the async side (`passkey_finish_web`).
+            What::Here { ticket, give, then } => {
+                let refused = |why: String| {
+                    self.confirm_elsewhere(&ticket, Some((ConfirmState::Refused, why.clone())));
+                    anyhow!(why)
+                };
+                if let Some((plan, right, signed)) = give {
+                    self.still_gives(&plan, right).map_err(|e| refused(format!("{e:#}")))?;
+                    self.give_signed(&signed, Some(proof)).map_err(|e| refused(format!("{e:#}")))?;
+                }
+                self.passkeys.go.lock().unwrap().insert(ticket.clone(), then);
+                return Ok(json!({ "here": ticket }));
+            }
             What::Register { .. } => unreachable!(),
         };
         Ok(json!({ "said": said }))
@@ -1057,7 +1128,18 @@ impl Daemon {
     pub(super) async fn passkey_finish_web(self: &Arc<Self>, body: &[u8]) -> Option<Value> {
         let b: FinishBody = serde_json::from_slice(body).ok()?;
         let err = |e: anyhow::Error| json!({ "error": format!("{e:#}") });
-        Some(match self.passkey_finish(b) {
+        let done = self.passkey_finish(b);
+        if let Some(ticket) = done.as_ref().ok().and_then(|v| v.get("here")).and_then(Value::as_str) {
+            let then = self.passkeys.go.lock().unwrap().remove(ticket)?;
+            let r = then(self.clone()).await;
+            let (state, said) = match &r {
+                Ok(said) => (ConfirmState::Confirmed, said.clone()),
+                Err(e) => (ConfirmState::Refused, format!("{e:#}")),
+            };
+            self.confirm_elsewhere(ticket, Some((state, said)));
+            return Some(r.map_or_else(err, |said| json!({ "said": said })));
+        }
+        Some(match done {
             Ok(v) => match v.get("invite_me").and_then(Value::as_u64) {
                 Some(hours) => match self.invite_with(true, hours, true).await {
                     Ok(i) => {

@@ -923,7 +923,7 @@ impl Daemon {
             ),
             ..text
         };
-        let started = self.begin_confirm(
+        let started = self.begin_confirm_here(
             text,
             Box::new(move |d: &Arc<Daemon>| {
                 {

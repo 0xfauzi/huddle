@@ -40,7 +40,10 @@ async function call(path,body){let r;const sent=TOKEN;try{r=await fetch(path,opt
  const j=await r.json();
  if(j&&j.restart&&j.restart.code)expect(j.restart);
  if(j&&j.said!=null)j.said=one(j.said);
+ /* a computer without a screen: the person's passkey answers on the relay's page, in the window's place (passkey.js) */
+ for(const k of['confirm','window'])if(j&&j[k]?.passkey){const r=await INSTEAD(j[k].passkey);delete j[k];j.said=r.said;if(j.words!=null)j.words=r.said;return j}
  if(j&&j.error&&!j.said&&!j.confirm){const e=new Error(j.error);e.why=j.refusal?.kind||(j.live?'live':null)||j.why||null;e.data=j;throw e}return j}
+let INSTEAD=async()=>{throw new Error('This needs your passkey: load the page again.')};
 const ANSWERS=new Map();
 function expect(r){ANSWERS.set(r.code,{answer:r.answer,id:r.id})}
 const get=(p,o)=>call(o?p+'?'+q(o):p),post=(p,b)=>call(p,b||{});
@@ -263,7 +266,7 @@ HUD.api={
  /* ---- passkeys (src/daemon/passkeys.rs): on a computer without a screen, the team relay's page confirms with a
     passkey what a window confirms elsewhere; on a computer with a screen, a window binds a teammate's passkey ---- */
  passkeys:()=>get('/api/passkey/state'),
- /* a handover this person confirmed with their passkey once in the session: done as it is */passKnown:p=>post('/api/act',{session:p.session,action:{act:'pass',person:p.person}}),
+ passkeyInstead:f=>{INSTEAD=f},
  passkeyBegin:(body,opener)=>post('/api/passkey/begin',{...body,opener}),
  passkeyFinish:(nonce,assertion)=>post('/api/passkey/finish',{nonce,assertion}),
  passkeyRegister:opener=>post('/api/passkey/register/begin',{opener}),
@@ -280,7 +283,7 @@ HUD.api={
  diff:(session,turn,path,whole)=>get('/api/diff',{session,turn,path,whole:whole?1:0}),
  confirm:ticket=>get('/api/confirm',{ticket}),
  inboundRule:async()=>settings(await get('/api/settings')),
- act:(session,action)=>(action?.act==='pass'&&pk({pass:{person:action.person,session}}))||post('/api/act',{session,action}),
+ act:(session,action)=>post('/api/act',{session,action}),
  viewAct:action=>(action?.act==='approval'&&pk({request:action.id}))||post('/api/view-act',{action}),
  /* approving with the one who knows (approve.js): who answers a session's risky calls, and handing or taking it back */
  approveState:session=>get('/api/approve',{session}),hand:(session,to)=>post('/api/approve/hand',{session,to}),unhand:session=>post('/api/approve/unhand',{session}),

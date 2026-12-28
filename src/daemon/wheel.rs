@@ -60,7 +60,13 @@ pub(super) struct State {
 
 /// The answer a pass gives when Huddle's window is not needed: no code, and what happened as its note.
 pub(super) fn passed_without_window(said: String) -> crate::proto::ConfirmStarted {
-    crate::proto::ConfirmStarted { ticket: String::new(), code: String::new(), secs: 0, note: Some(said) }
+    crate::proto::ConfirmStarted {
+        ticket: String::new(),
+        code: String::new(),
+        secs: 0,
+        note: Some(said),
+        passkey: None,
+    }
 }
 
 impl Daemon {
@@ -280,7 +286,7 @@ impl Daemon {
             };
         }
         let c = self.pass(person, Some(id), 60, true, None, page)?;
-        if c.code.is_empty() {
+        if c.code.is_empty() && c.passkey.is_none() {
             // The page shows it: plain words, not the grant's record or the command line's way back.
             let note = c.note.unwrap_or_default();
             let said = if note.contains("when this turn ends") || note.contains("offered") {

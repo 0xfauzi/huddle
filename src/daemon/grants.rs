@@ -208,6 +208,14 @@ impl Daemon {
             text.body = text.body.replace(&format!(" or with `{CLI} revoke`"), "");
         }
         let to = to.to_string();
+        if page && self.passkey_instead().is_some() {
+            let said = format!(
+                "{to} may {} in {} from now on. Taking it back works at once.",
+                right_words(right),
+                self.scope_text(&plan)
+            );
+            return self.begin_confirm_giving(text, plan, right, Box::new(move |_| Ok(said)));
+        }
         // Checked again once the person answers: the team may have changed while the window was up.
         self.begin_confirm(
             text,
@@ -304,6 +312,38 @@ impl Daemon {
             return Some(s.label.trim().to_string());
         }
         Some(page_name(&s.label, &s.agent, s.repo.as_deref(), s.line.as_ref(), &s.files))
+    }
+
+    /// The project a right over that one session goes under when its repository is in several projects with `to`: the
+    /// one they may use it in already, else the first. For what is asked about a session and never about a project
+    /// (the wheel handed over, someone let in); None where there is nothing to choose.
+    pub(super) fn session_project(&self, to: &str, session: &str) -> Option<String> {
+        let team = self.team_state()?;
+        let (_, id, _, repo) = self.resolve_session(session).ok()?;
+        let me = self.key.public();
+        let theirs = |p: &Project| team.active().any(|m| m.person == to && p.has(&m.endpoint));
+        let found: Vec<Project> = team
+            .projects()
+            .into_iter()
+            .filter(|p| !p.archived && p.has(&me) && theirs(p) && p.lists(repo.as_deref()))
+            .collect();
+        if found.len() < 2 {
+            return None;
+        }
+        let now = util::now_ms();
+        let rows = self.inner.lock().unwrap().store.grants(&grant::domain(&team)).unwrap_or_default();
+        let had = |p: &Project| {
+            rows.iter().any(|(s, at, reason)| {
+                let g = &s.body;
+                reason.is_none()
+                    && g.grantor == self.person
+                    && g.grantee == to
+                    && g.project == p.id
+                    && g.session.as_ref().is_none_or(|s| s.session == id)
+                    && now < grant::effective_expiry(g, *at)
+            })
+        };
+        found.iter().find(|p| had(p)).or(found.first()).map(|p| p.id.clone())
     }
 
     /// Works out the grant `huddle grant` asks for, or says why it can't be given.

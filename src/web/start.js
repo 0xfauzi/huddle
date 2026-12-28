@@ -453,7 +453,7 @@ function firstRun(dw,svg,B,F,W,narrow){const col=mine(),done=ui.step==='agents-d
  const on=AG.filter(a=>a.on&&a.state==='found');
  if(done)cz.append(h('div',{cls:'row9 jn-b'},D.btn('Open the team',()=>HUD.nav.place('team'),'k o'),D.lnk('Make a project',()=>HUD.screens.day.newProject())));
  else if(cd)cz.append(D.wcode(cd.code,'It lists the same files. Nothing is written until you confirm there.',()=>D.hide('agents')));
- else cz.append(ui.agentsNo?h('p',{cls:'say m',role:'status'},ui.agentsNo):null,h('div',{cls:'row9 jn-b'},D.win(D.btn(on.length?'Connect '+(on.length>2?`all ${['three','four','five','six','seven','eight','nine'][on.length-3]||on.length}`:C.list(on.map(a=>a.name))):'Connect nothing yet',connect)),noWin?D.lnk('Go on without them',()=>go('agents-done',{connected:[],unfinished:[]})):null),
+ else cz.append(ui.agentsNo?h('p',{cls:'say m',role:'status'},ui.agentsNo):null,h('div',{cls:'row9 jn-b'},D.win(D.btn(on.length?'Connect '+(on.length>2?`all ${['three','four','five','six','seven','eight','nine'][on.length-3]||on.length}`:C.list(on.map(a=>a.name))):'Connect nothing yet',connect),'screen'),noWin?D.lnk('Go on without them',()=>go('agents-done',{connected:[],unfinished:[]})):null),
    noWin?null:h('p',{cls:'say m m9t'},'Huddle also starts in the background when you log in: ',D.pick(ui.service?'yes':'no',['yes','no'],v=>{ui.service=v==='yes';C.redraw()},'Start in the background'),'.'));
  /* this computer's strand, in the team since it began */
  const pn=h('div',{cls:'pn'},ui.team+' ',h('span',{},`since ${C.hm(st.team?.since||ui.teamData?.since||Date.now())}, ${st.machine||ui.machine||'this computer'}`));dw.append(pn);
@@ -637,7 +637,7 @@ function joinedTime(dw,svg,B,F,W,narrow){const t=ui.teamData,second=mineToo(),st
  else if(cdC&&!ui.cmp)nz.append(D.wcode(cdC.code,'The window shows the words and computers again.',()=>D.hide('compare-join')));
  else if(!cmpOpen){const agentsBtn=found.length&&!ui.joinedAgents,cmpBtn=who&&!second&&!ui.compared&&inv.keys!=='verified',fn=C.list(found.map(a=>a.name)),
    /* what is connected, said by name: after connecting, nothing is left found */on=(ui.agents||[]).filter(a=>a.state==='connected'||a.state==='found'),onS=on.length?`${C.list(on.map(a=>a.name))} ${on.length===1?'is':'are'} connected`:'';
-  const conn=()=>D.win(D.btn(!second?'Connect your agents':found.length>2?`Connect all ${NUMW[found.length]||found.length}`:`Connect ${fn}`,async()=>{const r=await D.ask('agents-join',API.connectAgents(found.map(a=>a.id),null));if(r.ok&&!r.confirm){ui.joinedAgents=true;C.redraw()}}));
+  const conn=()=>D.win(D.btn(!second?'Connect your agents':found.length>2?`Connect all ${NUMW[found.length]||found.length}`:`Connect ${fn}`,async()=>{const r=await D.ask('agents-join',API.connectAgents(found.map(a=>a.id),null));if(r.ok&&!r.confirm){ui.joinedAgents=true;C.redraw()}}),'screen');
   const team=D.lnk('Open the team',()=>HUD.nav.place('team'));
   if(second)nz.append(h('p',{cls:'say'},ui.joinedAgents&&onS?`${onS} here.`:found.length?`${fn} ${found.length===1?'was':'were'} found here.`:'Your projects let it in.'),D.row(agentsBtn?conn():null,team));
   else{nz.append(agentsBtn||cmpBtn?h('div',{cls:'row9 jn-b'},agentsBtn?conn():null,cmpBtn?D.win(D.btn(`Compare words with ${who}`,async()=>{try{ui.cmp=await API.keys(who);ui.cmpBad=false;C.redraw()}catch(e){C.alert9(e.message)}},agentsBtn?'k o':'k')):null):null,

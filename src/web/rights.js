@@ -435,7 +435,7 @@ function acts(M){const gave=M.grants.filter(g=>g.state==='live'&&g.grantor===M.m
  const parts=ui.said?ui.said.split(/(?<=\.)\s+/):[];
  if(ui.said)box.append(h('p',{cls:'say did9 rg-said',role:'status'},parts[0]),parts.length>1?D.say(parts.slice(1).join(' '),'m'):null);
  box.append(D.row(D.btn('Give a right',()=>{startGive(null);ui.focusTo='#rights .rg-give button.pick';C.redraw()},'k o'),gave.length>1?D.lnk(`Take back all ${gave.length}`,()=>{ui.sureAll=true;C.redraw()}):null));
- if(!ui.said)box.append(D.say(M.rows.some(r=>r.they.length+r.you.length)?'Huddle asks in its window before anyone gets one. Taking one back works at once.':`To watch in full, approve commands or drive, in one session or a whole project, for up to ${C.plural(M.max,'hour')}. ${HUD.passkey?.ready()?'You confirm it with your passkey first':'Huddle asks in its window first'}; taking one back works at once.`,'m'));
+ if(!ui.said)box.append(D.say(M.rows.some(r=>r.they.length+r.you.length)?HUD.passkey?.ready()?'You confirm it with your passkey before anyone gets one. Taking one back works at once.':'Huddle asks in its window before anyone gets one. Taking one back works at once.':`To watch in full, approve commands or drive, in one session or a whole project, for up to ${C.plural(M.max,'hour')}. ${HUD.passkey?.ready()?'You confirm it with your passkey first':'Huddle asks in its window first'}; taking one back works at once.`,'m'));
  return box}
 
 /* ---------- giving: one sentence, each choice in it a pick ---------- */
@@ -541,7 +541,7 @@ function personParts(w,o={}){
  const P2={accept:'delivered to your agents',hold:'held for you',refuse:'refused'},pol=a.inbound||A.inbound_default||'hold',cd=D.code('rpol:'+w),list=msgsFrom(w);
  out.push(h('h3',{},`Messages from ${w}\u2019s agents`));
  out.push(R.msgs(list,{who:w,me,now:Date.now(),width:PW(),policy:pol}));
- const opts=[['accept',P2.accept],['hold',P2.hold],['refuse',P2.refuse]].filter(x=>!(HUD.state?.window?.ok===false&&x[0]==='accept'&&pol!=='accept'));
+ const opts=[['accept',P2.accept],['hold',P2.hold],['refuse',P2.refuse]].filter(x=>!(HUD.state?.window?.ok===false&&!HUD.passkey?.ready()&&x[0]==='accept'&&pol!=='accept'));
  out.push(h('p',{cls:'rg-pol'},'From now on they are ',h('span',{cls:'rg-nw'},cd?h('b',{},P2[s.polAsk]||P2.accept):D.pick(P2[pol],opts,async v=>{if(v===pol)return;s.polSaid=null;s.polAsk=v;
   const r=await ask('rpol:'+w,API.inbound(w,v),async st2=>{await personLoad(w);const now=s.A.people.find(p=>p.person===w);s.polSaid=now&&now.inbound===v?(v==='accept'?`What ${w}\u2019s agents send now reaches your agents without asking you.`:v==='hold'?`From now on what ${w}\u2019s agents send waits for you.`:`From now on it is refused, and ${w}\u2019s agent is told.`):null;C.redraw()});
   if(r.ok&&!r.confirm){s.polSaid=r.said||(v==='hold'?`From now on what ${w}\u2019s agents send waits for you.`:v==='refuse'?`From now on it is refused, and ${w}\u2019s agent is told.`:`What ${w}\u2019s agents send now reaches your agents without asking you.`);/* the sentence above already says "From now on they are delivered": said once (FOUND) */await personLoad(w)}else C.redraw()},`Messages from ${w}\u2019s agents`),
@@ -641,7 +641,7 @@ R.teamRights=(S9,w,o={})=>{
 function msgs9(S9,w,s,A,a,me,open=0){
  /* their agents' messages: what they get here, and a word to change it (design3: "Held for you, as for everyone. Change") */
  const PW9={accept:'delivered to your agents',hold:'held for you',refuse:'refused'},pol=a.inbound||A.inbound_default||'hold',pcd=D.code('rpol:'+w);
- const opts=[['accept','delivered'],['hold','held for you'],['refuse','refused']].filter(x=>!(HUD.state?.window?.ok===false&&x[0]==='accept'&&pol!=='accept'));
+ const opts=[['accept','delivered'],['hold','held for you'],['refuse','refused']].filter(x=>!(HUD.state?.window?.ok===false&&!HUD.passkey?.ready()&&x[0]==='accept'&&pol!=='accept'));
  const ch=pcd?null:D.pick('Change',opts,async v=>{if(v===pol)return;s.polSaid=null;s.polAsk=v;
   const r=await ask('rpol:'+w,API.inbound(w,v),async()=>{await personLoad(w);const now=s.A.people.find(p=>p.person===w);s.polSaid=now&&now.inbound===v?(v==='accept'?`What ${w}\u2019s agents send now reaches your agents without asking you.`:v==='hold'?`From now on what ${w}\u2019s agents send waits for you.`:`From now on it is refused, and ${w}\u2019s agent is told.`):null;C.redraw()});
   if(r.ok&&!r.confirm){s.polSaid=r.said||(v==='hold'?`From now on what ${w}\u2019s agents send waits for you.`:v==='refuse'?`From now on it is refused, and ${w}\u2019s agent is told.`:`What ${w}\u2019s agents send now reaches your agents without asking you.`);/* the sentence above already says "From now on they are delivered": said once (FOUND) */await personLoad(w)}else C.redraw()},`Messages from ${w}\u2019s agents`);
@@ -852,7 +852,7 @@ R.project=(P,sm,o)=>{/* the panel is for the project the side was opened for; on
  if(repoOut)out.push(D.done(PU.said.t));
  if(step()==='repo'){const r=PU.repo,cd=D.code('rpout');
   if(!PU.lo)out.push(D.say(PU.loErr||'Huddle reads what would stop counting\u2026','m'));
-  else{   out.push(h('div',{cls:'sure'},h('p',{},h('b',{},`Take ${r} out?`),' ',`Its sessions stop being shared in ${P.name}.`,' ',PU.lo.window?'The rules before an agent acts stop counting in it, so Huddle asks in its window first.':'Nothing is deleted from anyone\u2019s computer.'),
+  else{   out.push(h('div',{cls:'sure'},h('p',{},h('b',{},`Take ${r} out?`),' ',`Its sessions stop being shared in ${P.name}.`,' ',PU.lo.window?`The rules before an agent acts stop counting in it, so ${HUD.passkey?.ready()?'you confirm it with your passkey':'Huddle asks in its window'} first.`:'Nothing is deleted from anyone\u2019s computer.'),
     cd?D.wcode(cd.code,'The window names the rules that go.',()=>D.hide('rpout')):D.row(PU.lo.window?D.win(D.btn('Take it out',()=>outRepo(P,r,o))):D.btn('Take it out',()=>outRepo(P,r,o)),D.btn('Keep it',()=>{PU.step=null;C.redraw()},'k o'))))}}
  if(can){const cd=D.code('rprepo');
   if(cd)out.push(D.wcode(cd.code,`${PU.repoAdding} would show its sessions to everyone in ${P.name}.`,()=>D.hide('rprepo')));
@@ -863,7 +863,7 @@ R.project=(P,sm,o)=>{/* the panel is for the project the side was opened for; on
  out.push(h('h3',{cls:'h9'},'Before an agent acts'),ended?D.say('Nothing waits any more: changes and commands run without asking anyone.','m'):o.gate(p,can,ui.A));
  if(step()==='end'){const cd=D.code('rpend');
   if(!PU.lo)out.push(D.say(PU.loErr||'Huddle reads what would stop counting\u2026','m'));
-  else{   out.push(h('div',{cls:'sure mt3'},h('p',{},h('b',{},`End ${P.name}?`),` ${others.length?`Its sessions stop being shared with ${C.list(others)}.`:'No one else is in it.'} `,PU.lo.window?'Its rules before an agent acts go with it, so Huddle asks in its window first. ':'',`Nothing is deleted from anyone\u2019s computer.`),
+  else{   out.push(h('div',{cls:'sure mt3'},h('p',{},h('b',{},`End ${P.name}?`),` ${others.length?`Its sessions stop being shared with ${C.list(others)}.`:'No one else is in it.'} `,PU.lo.window?`Its rules before an agent acts go with it, so ${HUD.passkey?.ready()?'you confirm it with your passkey':'Huddle asks in its window'} first. `:'',`Nothing is deleted from anyone\u2019s computer.`),
     cd?D.wcode(cd.code,'The window names the rules that go.',()=>D.hide('rpend')):D.row(PU.lo.window?D.win(D.btn(`End ${P.name}`,()=>endIt(P,o))):D.btn(`End ${P.name}`,()=>endIt(P,o)),D.btn('Keep it',()=>{PU.step=null;C.redraw();requestAnimationFrame(()=>[...document.querySelectorAll('#side button,#side9 button')].find(b=>b.textContent==='End this project')?.focus())},'k o'))))}}
  else if(ended)out.push(D.say('What happened in it stays in each person\u2019s history and record. To share again, make a new project.','m'));
  else if(can)out.push(h('div',{cls:'mt3'},D.lnk('End this project',()=>openLoosen(P,null,o))));

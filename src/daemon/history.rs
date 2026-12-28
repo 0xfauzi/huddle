@@ -1490,7 +1490,7 @@ impl Daemon {
                     command: super::confirm::ON_THE_PAGE.into(),
                 };
                 let ids = vec![id];
-                let started = self.begin_confirm(
+                let started = self.begin_confirm_here(
                     text,
                     Box::new(move |d: &Arc<Daemon>| {
                         let n = d.settle(&ids, true)?;
@@ -1520,13 +1520,21 @@ impl Daemon {
                     body: format!("{}\n\n{answer}", util::one_line(&question, 600)),
                     command: super::confirm::ON_THE_PAGE.into(),
                 };
-                let started =
-                    self.begin_confirm(text, Box::new(move |d: &Arc<Daemon>| d.answer_from_page(&id, approve, &note)))?;
+                let started = self.begin_confirm_here(
+                    text,
+                    Box::new(move |d: &Arc<Daemon>| d.answer_from_page(&id, approve, &note)),
+                )?;
                 Ok(h::ViewActed { said: "Confirm it in the window on this computer.".into(), confirm: Some(started) })
             }
             A::Approval { id } => {
                 let o = self.open_approval_on_page(&id)?;
-                let started = crate::proto::ConfirmStarted { ticket: o.ticket, code: o.code, secs: o.secs, note: None };
+                let started = crate::proto::ConfirmStarted {
+                    ticket: o.ticket,
+                    code: o.code,
+                    secs: o.secs,
+                    note: None,
+                    passkey: None,
+                };
                 let said =
                     format!("Request hash: {}. The window shows the same.", super::approver::hash_short(&o.hash));
                 Ok(h::ViewActed { said, confirm: Some(started) })

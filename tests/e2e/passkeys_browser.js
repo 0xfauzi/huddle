@@ -135,6 +135,7 @@ const cmds = {
   async wait_gone({ who, name, ms }) { await button(pages[who], name).waitFor({ state: 'detached', timeout: ms || 30000 }).catch(() => {}); return { text: await body(pages[who]) }; },
   async size({ who, width, height, dark }) { await pages[who].setViewportSize({ width, height }); if (dark != null) await pages[who].emulateMedia({ colorScheme: dark ? 'dark' : 'light' }); return {}; },
   async click({ who, sel }) { await pages[who].click(sel); await pages[who].waitForTimeout(300); return { text: await body(pages[who]) }; },
+  async names({ who }) { return { text: await pages[who].evaluate(() => [...document.querySelectorAll('button')].filter(b => b.offsetParent).map(b => b.getAttribute('aria-label') || b.textContent).join(' | ')) }; },
   async text({ who }) { return { text: await body(pages[who]), status: await status(pages[who]) }; },
   async press({ who, name, quick }) {
     const p = pages[who], before = await status(p);

@@ -49,7 +49,7 @@ const sent=(...b)=>sentC('',...b);
 const sentNW=p=>{if(NW.length){const v=NW.length>1||/^more /.test(NW[0])?'need':'needs';p.append(h('span',{cls:'nwn'},NWsaid?`${cap(NW.join(' or '))} ${v} the window too.`:`${cap(NW.join(' or '))} ${v} Huddle\u2019s window, which cannot open on this computer.`));NWsaid=true;NW=[]}};
 /* Where Huddle's window cannot open here, what would show teammates more cannot be chosen, and the sentence says so
    before anything is pressed: the choice that needs the window is left out, and a number cannot be raised. */
-const NOWIN=()=>HUD.state?.window?.ok===false;
+const NOWIN=()=>HUD.state?.window?.ok===false&&!HUD.passkey?.ready(),NOSCR=()=>HUD.state?.window?.ok===false;/* (connecting agents: only at a screen) */
 let NW=[],NWsaid=false;/* the window is named in full once on the screen; after that, "needs the window too" */const nwSay=t=>{const w=NWsaid?`${t} needs the window too.`:`${t} needs Huddle\u2019s window, which cannot open on this computer.`;NWsaid=true;return w};const needs=t=>{if(!NW.includes(t))NW.push(t);return null};
 /* A choice in a sentence: the chosen words underlined. Pressed, the other choices stand on their own line under the
    sentence, as underlined words, so the sentence keeps its period beside the value. Open, it stays open when the screen
@@ -200,7 +200,7 @@ function agentsLay(box){box.replaceChildren();
   if(state==='half'){const kn=a.connected_at&&a.connected_at>c.days[0].at,xf=kn?c.XA(a.connected_at):c.x0;gM.append(D.hair(xf,c.nowX-6,ty,me));if(kn)gT.append(D.pin(xf,ty,me,{r:3.2}));gT.append(D.ring(c.nowX,ty,me,{r:4.6}));
    txt=(a.connected_at?`Connected ${D.today(a.connected_at)?'at':'on'} ${D.when(a.connected_at)}. `:'')+unfinished(a)}
   if(state==='conn'){gM.append(D.hair(c.nowX-60,c.nowX-6,ty,null,{col:'var(--bar)'}));gT.append(D.ring(c.nowX,ty,me,{r:4.6}))}
-  const cnt=t=>NOWIN()?h('span',{cls:'nwn'},nwSay('Connecting')):D.lnk(t,()=>{ui.connecting=a.id;connect(a)},{'aria-label':'Connect '+a.name});
+  const cnt=t=>NOSCR()?h('span',{cls:'nwn'},nwSay('Connecting')):D.lnk(t,()=>{ui.connecting=a.id;connect(a)},{'aria-label':'Connect '+a.name});
   if(state==='found'){nm.append(h('span',{cls:'agx'},'Found here. ',cnt('Connect')));below=y+44}
   if(txt){const look=!broke&&state==='on'&&/^prompt/.test(a.health?.next||'')?[' ',D.lnk('Look again',()=>load(false))]:null;
    const tp=D.at(h('p',{cls:'agt'+(state==='half'?' w':'')},h('span',{},txt,broke&&a.state==='found'?[' Huddle\u2019s entries are gone from its settings. ',cnt('Connect it again')]:look)),c.x0,ty+12,{w:Math.min(560,xe-c.x0,Math.max(240,c.nowX-c.x0-20))});box.append(tp);below=ty+12+tp.offsetHeight}
@@ -300,7 +300,7 @@ function agentSaid(a,cs,inAll){const part=c=>String(c.title).replace(/^.+?: /,''
  const say=[`${a.name} lost ${C.list(what)}.`,where?` ${they?'They are':'It is'} no longer in `:'',where?h('span',{cls:'mono'},where):null,where?'.':'',last?` Nothing from it has reached Huddle since ${D.when(last)}.`:'',` Until ${they?'they are':'it is'} back, its sessions do not reach teammates.`];
  const fixed=cs.find(c=>c.fix),cd=D.code('agent:'+a.id);
  const btn=fixed?fixBtn(fixed):cd?(a.state==='found'&&!inAll?null:D.wcode(cd.code,'Putting them back writes Huddle\u2019s entries into the agent\u2019s settings again.',()=>{D.hide('agent:'+a.id);ui.connecting=null})):
-  ui.said['agent:'+a.id]&&a.state!=='found'?h('p',{cls:'say c9no',role:'status'},ui.said['agent:'+a.id]):NOWIN()?null:D.row(D.btn(they?'Put them back':'Put it back',()=>{ui.connecting=a.id;connect(a)},'k s'));
+  ui.said['agent:'+a.id]&&a.state!=='found'?h('p',{cls:'say c9no',role:'status'},ui.said['agent:'+a.id]):NOSCR()?null:D.row(D.btn(they?'Put them back':'Put it back',()=>{ui.connecting=a.id;connect(a)},'k s'));
  return{say,btn}}
 /* a problem as a person says it: whose, what is wrong, what to do. The doctor's own lines name a check and its state
    ("login service", "not installed: ..."); a few are said here as sentences, the rest joined as the doctor wrote them */
@@ -328,7 +328,7 @@ function tidy(d){if(!d?.checks)return d;for(const c of d.checks){const t=String(
  return d}
 /* what could not be checked, said as why */
 const UNSAID={'hook events':'No agent here has sent Huddle anything yet: one prompt in any of them shows that it reaches Huddle.'};
-const fixBtn=c=>{if(!c.fix)return null;const cd=D.code('fix:'+c.id);return cd?D.wcode(cd.code,'Putting it back writes Huddle\u2019s entries into the agent\u2019s settings again.',()=>D.hide('fix:'+c.id)):D.row(D.win(D.btn(c.fix_label||'Put it back',async()=>{const r=await D.ask('fix:'+c.id,API.fix(c.fix));if(r.ok&&!r.confirm)load()},'k s')))};
+const fixBtn=c=>{if(!c.fix)return null;const cd=D.code('fix:'+c.id);return cd?D.wcode(cd.code,'Putting it back writes Huddle\u2019s entries into the agent\u2019s settings again.',()=>D.hide('fix:'+c.id)):D.row(D.win(D.btn(c.fix_label||'Put it back',async()=>{const r=await D.ask('fix:'+c.id,API.fix(c.fix));if(r.ok&&!r.confirm)load()},'k s'),'screen'))};
 /* Check again: the checks take a moment, so the last answer stays read while they run; reaching one teammate's computers
    takes as long as an offline one keeps Huddle waiting, so the page says whom it is trying */
 async function checkAgain(peer){peer=typeof peer==='string'?peer:null;ui.checking=peer||true;ui.prog=null;ui.tried=null;C.redraw();try{Doc=tidy(await following(API.doctor(peer)));/* Try says what came of it beside itself: the list above may read as it did before */const pc=peer&&(Doc?.checks||[]).find(c=>/^peer /.test(String(c.title||''))&&String(c.title).includes(peer));if(pc){const t=pc.state==='ok'?`Answered at ${C.hm(Date.now())}${/direct/.test(pc.detail||'')?', directly':/relay/.test(pc.detail||'')?', through the relay':''}.`:`Did not answer at ${C.hm(Date.now())}.`;ui.tried={who:peer,t};C.say(`${peer}: ${t}`)}}catch(e){C.say(e.message)}ui.checking=false;ui.prog=null;C.redraw()}
@@ -414,7 +414,7 @@ function healthAll(){const s=h('section',{cls:'sec9 hcx','data-scroll':1},h('h2'
  return s}
 /* what the page can do about a problem itself: put the agents' entries back, start Huddle at login, choose a relay */
 function fixFor(c){if(c.fix)return fixBtn(c);
- if(/login service/i.test(c.title)){const cd=D.code('service');return cd?D.wcode(cd.code,'Huddle starts in the background each time you log in.',()=>D.hide('service')):D.row(D.win(D.btn('Start Huddle when I log in',async()=>{const r=await D.ask('service',API.connectAgents([],true));if(r.ok&&!r.confirm)load()},'k s')))}
+ if(/login service/i.test(c.title)){const cd=D.code('service');return cd?D.wcode(cd.code,'Huddle starts in the background each time you log in.',()=>D.hide('service')):D.row(D.win(D.btn('Start Huddle when I log in',async()=>{const r=await D.ask('service',API.connectAgents([],true));if(r.ok&&!r.confirm)load()},'k s'),'screen'))}
  const tr=HUD.state?.relay,own=tr?.kind==='own'&&tr.url&&String(c.title).replace(/^relay\s+/i,'').replace(/\/$/,'')===tr.url.replace(/\/$/,'');
  /* the team's own server does not answer: it is started again where it runs, with the team's key (Keys for a relay
     server shows the line); choosing another relay is for the team, and said second */
@@ -496,7 +496,7 @@ const RELAY_OPT=t=>[['here','One of our computers',`Huddle on it carries traffic
 function relayBlock(){const me=C.me(),R=HUD.state?.relay||{kind:'unset'},team=HUD.state?.team?.name||M.team,b=h('div',{cls:'rl9b'});
  /* the window's code goes once the team's relay is no longer the one it was asked from: answered, and Huddle started again */
  /* the relay is moved with a passkey where no window opens here (docs/workspaces.md) */
- const NOR=()=>NOWIN()&&!HUD.passkey?.ready();
+ const NOR=NOWIN;
  const was=R.kind+' '+(R.url||'');if(ui.relayFrom!=null&&ui.relayFrom!==was){if(D.code('relay'))D.hide('relay');/* and the choice it was made in closes: the sentence says the new way */ui.relayEdit=false;ui.rel=null;ui.relayFrom=null}
  const pc=R.computer,host=String(R.url||'').replace(/^https?:\/\//,'').replace(/\/+$/,'');
  const now=R.kind==='here'?`this computer, ${M.machine}`:R.kind==='own'?(pc?(pc.person===me&&pc.machine===M.machine?`this computer, ${pc.machine}`:`${pc.machine}, ${pc.person===me?'your':pc.person+'\u2019s'} computer`):`our own server, ${host}`):R.kind==='none'?'none':null;

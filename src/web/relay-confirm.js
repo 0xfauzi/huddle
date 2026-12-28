@@ -21,11 +21,12 @@ const templates = {
       el('p', '', 'It counts once their computers check this confirmation. You can take it back at any time, at once.'));
     return true;
   },
-  'pass': (r, w) => {
-    $('title').textContent = `Let ${shown(w.driver)} drive`;
+  /* what Huddle's window asks on a computer with a screen: its own words */
+  'here': (r, w) => {
+    $('title').textContent = shown(w.title);
     $('body').replaceChildren(
-      el('p', 'big', 'Make ', b(w.driver), ' the driver of your session ', b(w.label), ' on ', b(`${r.person}/${r.from.machine}`), ': their prompts go in without you.'),
-      el('p', '', 'Under the drive grant ', el('span', 'mono', shown(String(w.grant).slice(0, 12))), ' they hold. You take the wheel back at any time, at once.'));
+      ...(Array.isArray(w.says) ? w.says : []).map((t, i) => el('p', i ? '' : 'big', shown(t))),
+      el('p', '', 'Go on only if you just asked for this on your Huddle page. It counts only on ', b(`${r.person}/${r.from.machine}`), '.'));
     return true;
   },
   'project': (r, w) => {

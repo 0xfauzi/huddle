@@ -256,7 +256,8 @@ for name in ("open", "xdg-open", "osascript", "notify-send"):
         f.write("#!/bin/sh\n")
     os.chmod(os.path.join(FAKE_BIN, name), 0o755)
 with open(os.path.join(FAKE_BIN, "claude"), "w") as f:
-    f.write("#!/bin/sh\necho '2.1.300 (Claude Code)'\n")
+    f.write("#!/bin/sh\n[ \"$1\" = --version ] && { echo '2.1.300 (Claude Code)'; exit 0; }\n[ \"$1\" = mcp ] && exit 1\n"
+            f'HUDDLE_FAKE_STREAM_STEP_MS=40 exec "{BIN}" fake-claude-stream "$@"\n')
 os.chmod(os.path.join(FAKE_BIN, "claude"), 0o755)
 with open(os.path.join(FAKE_BIN, "fake-confirm"), "w") as f:
     f.write('#!/bin/sh\nf="$HUDDLE_HOME/confirm-answer"\ni=0\n'
@@ -622,6 +623,95 @@ try:
     check("N3. alice allows it again with her passkey: the call runs", code_ == 0 and "Allowed" in r.get("said", ""),
           f"{code_} {json.dumps(r)[:400]}")
 
+    def live(cmd, **kw):
+        """A step of the live session: the steps after one that failed say nothing."""
+        r = browser(cmd, **kw)
+        if not r.get("ok"):
+            who = kw.get("who", "alice")
+            browser("shot", who=who, name="live-stuck")
+            raise RuntimeError(f"{cmd} {kw}: {who}'s page says: " + browser("text", who=who).get("text", "")[-1500:])
+        return r
+
+    # A live session in the workspace: what Huddle's window asks on a computer with a screen, the passkey answers here.
+    CODE = os.path.join(home("alice"), "code", "web")
+    os.makedirs(CODE)
+    for args in (["init", "-q"], ["remote", "add", "origin", "git@github.com:acme/web.git"]):
+        subprocess.run(["git", "-C", CODE, *args], check=True, capture_output=True)
+    # An agent there with the page's token asks for a session itself, and answers with a key of its own.
+    r = api("alice", "/api/sessions/new", {"folder": CODE})
+    pk = (r.get("confirm") or {}).get("passkey") or {}
+    check("L0a. asked by an agent, it waits for the passkey: nothing starts", pk.get("url") and "code" in r["confirm"], json.dumps(r)[:600])
+    if pk:
+        rec = fragment(pk["url"], "r")
+        f = live("forge", record=rec, credential=fragment(pk["url"], "c").split(",")[0], origin=ORIGIN)
+        r = api("alice", "/api/passkey/finish", {"nonce": pk["nonce"], "assertion": f["assertion"]})
+        check("L0b. a key of the agent's own does not confirm it", "error" in r and not r.get("said"), json.dumps(r)[:600])
+        r = api("alice", "/api/passkey/finish", {"nonce": pk["nonce"], "assertion": proof1["assertion"]})
+        check("L0c. nor does an answer she gave to something else", "error" in r and not r.get("said"), json.dumps(r)[:600])
+    live("place", who="alice", project="web")
+    t = live("text", who="alice")["text"]
+    check("L0d. and nothing runs", "web-claude" not in t, t[:600])
+    live("press", who="alice", name="Start a session", quick=True)
+    live("press", who="alice", name="a folder", quick=True)
+    live("fill", who="alice", label="Another folder, as its full path", value=CODE)
+    live("press", who="alice", name="Check it", quick=True)
+    live("panel", who="alice", want="Start in ~/code/web")
+    live("shot", who="alice", name="live-new")
+    r = live("confirm", who="alice", name="Start in ~/code/web", shot="confirm-live")
+    shown = r.get("shown", "")
+    check("L1. alice starts a session on her page: the relay's page says what Huddle would start, and where",
+          "Start a new live Claude Code session" in shown and "code/web" in shown and "counts only on alice/" in shown, json.dumps(r)[:900])
+    t = live("panel", who="alice", want="You drive", ms=40000)
+    check("L2. confirmed with her passkey, it is live in the workspace", "You drive" in t.get("text", ""), json.dumps(r)[:600] + t.get("text", "")[:600])
+    live("shot", who="alice", name="live-on")
+    live("press", who="alice", name="Open", quick=True)
+    live("fill", who="alice", label="What should Claude do?", value="Read src/lib.rs and say what it does")
+    live("press", who="alice", name="Send to Claude", quick=True)
+    t = live("panel", who="alice", want="fake reply to: Read src/lib.rs")
+    check("L3. her first turn runs", "fake reply to: Read src/lib.rs" in t.get("text", ""), json.dumps(t)[:600])
+    # bob may only watch: what he had is taken back, at once and with no passkey, and watching is given.
+    live("place", who="alice", project="web")
+    live("press", who="alice", name="The project web: people, repositories, rules", quick=True)
+    live("press", who="alice", name="bob…", quick=True)
+    live("press", who="alice", name="Take back: bob may drive when you let them", quick=True)
+    live("press", who="alice", name="Take back: bob may watch your sessions in full", quick=True)
+    live("panel", who="alice", want="not given")
+    live("shot", who="alice", name="live-rights")
+    r = live("confirm", who="alice", name="Allow bob to watch your sessions in full for 1 hour", shot="confirm-watch")
+    check("L4. she lets bob watch, with her passkey", "Give bob a right" in r.get("shown", ""), json.dumps(r)[:600])
+    live("press", who="alice", name="Close", quick=True)
+    live("place", who="bob", project="web")
+    live("press", who="bob", name="Join", quick=True)
+    live("panel", who="bob", want="Open")
+    live("press", who="bob", name="Open", quick=True)
+    t = live("panel", who="bob", want="fake reply to: Read src/lib.rs", ms=40000)
+    check("L6. bob, on his laptop, joins the workspace's session and sees its first turn",
+          "fake reply to: Read src/lib.rs" in t.get("text", ""), json.dumps(t)[:600])
+    live("press", who="alice", name="Open", quick=True)
+    r = live("confirm", who="alice", name="Let drive", shot="confirm-pass")
+    check("L7. she hands bob the wheel, and with it the right to drive: the relay's page says so", "Give bob a right" in r.get("shown", "") and "send prompts into" in r.get("shown", ""), json.dumps(r)[:900])
+    live("panel", who="bob", want="offers you the wheel", ms=40000)
+    time.sleep(1)
+    live("press", who="bob", name="Take it", quick=True)
+    live("panel", who="bob", want="Send to Claude", ms=30000)
+    time.sleep(1)
+    live("fill", who="bob", label="What should Claude do?", value="RUN: ls src")
+    live("press", who="bob", name="Send to Claude", quick=True)
+    live("panel", who="alice", want="It wants to run this on your computer", ms=30000)
+    live("shot", who="alice", name="live-asks")
+    time.sleep(1)
+    live("press", who="alice", name="Allow once", quick=True)
+    t = live("panel", who="bob", want="fake reply to: RUN: ls src", ms=40000)
+    check("L8. bob drives a turn in the workspace; alice allows its command on her page", "fake reply to: RUN" in t.get("text", ""), json.dumps(t)[:600])
+    live("press", who="alice", name="Take back", quick=True)
+    live("wait_gone", who="bob", name="Send to Claude")
+    time.sleep(1)
+    r = live("press", who="alice", name="Let drive", quick=True)
+    t = live("panel", who="bob", want="offers you the wheel", ms=40000)
+    check("L9. taken back at once; handing it over again asks for nothing more", "offers you the wheel" in t.get("text", ""), json.dumps(r)[-600:])
+    live("shot", who="alice", name="live-again")
+    st = api("alice", "/api/passkey/state")
+    check("L10. the workspace still counts as a computer without a screen", st.get("no_screen"), json.dumps(st)[:600])
     # The relay: a move from the workspace counts only with the passkey.
     url = f"http://127.0.0.1:{RELAY_PORT}"
     r = api("alice", "/api/passkey/test-sign", {"relay": "http://127.0.0.1:9"})

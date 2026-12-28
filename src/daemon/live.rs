@@ -861,7 +861,7 @@ impl Daemon {
             tokio::spawn(d.clone().live_launch(conn, id, key, label.clone(), repo, cfg, spec, from_now));
             Ok(format!("{label} is going live."))
         };
-        let mut started = self.begin_confirm(text, Box::new(then))?;
+        let mut started = self.begin_confirm_here(text, Box::new(then))?;
         started.note = Some(earlier);
         Ok(started)
     }
@@ -1009,7 +1009,7 @@ impl Daemon {
             tokio::spawn(d.clone().live_launch(conn, id, key, label.clone(), repo, config, spec, false));
             Ok(format!("A new session in {shown} is starting, live."))
         };
-        self.begin_confirm(text, Box::new(then))
+        self.begin_confirm_here(text, Box::new(then))
     }
 
     /// The Codex home the session `key`'s hooks run with: the one they named, else this daemon's `CODEX_HOME`, else
@@ -1110,7 +1110,7 @@ impl Daemon {
             ));
             Ok(format!("{label} is going live."))
         };
-        let mut started = self.begin_confirm(text, Box::new(then))?;
+        let mut started = self.begin_confirm_here(text, Box::new(then))?;
         started.note = Some(earlier);
         Ok(started)
     }
@@ -1268,7 +1268,7 @@ impl Daemon {
             }
         };
         let id = run.session.clone();
-        self.begin_confirm(
+        self.begin_confirm_here(
             text,
             Box::new(move |d| {
                 let run = d.live_run(&id).ok_or_else(|| anyhow!("The live session ended."))?;
@@ -3417,7 +3417,7 @@ impl Daemon {
         );
         let text = ConfirmText { action: head, body, command: format!("{CLI} live") };
         let id = run.session.clone();
-        let c = self.begin_confirm(
+        let c = self.begin_confirm_here(
             text,
             Box::new(move |d| {
                 let run = d.live_run(&id).ok_or_else(|| anyhow!("The live session ended."))?;
