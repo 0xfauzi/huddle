@@ -66,7 +66,7 @@ function record(r,me){const L=[],row=(t,...d)=>{d=d.filter(Boolean);if(d.length)
 /* the form: a decision in one's own words */
 function form(S,redraw){const ta=h('textarea',{cls:'fl9',rows:'2','data-k':'dec9','aria-label':'What did you decide?',placeholder:'What did you decide?',maxlength:'400'});ta.value=R.text;
  ta.oninput=()=>{R.text=ta.value;go.className='k s'+(ta.value.trim()?'':' idle')};
- const send=async()=>{const t=R.text.trim();if(!t||R.busy)return;R.busy=true;try{const x=await A.decide9(S.sid,t);R.text='';R.form=null;R.err=null;C.say(x.said||'Written down.');R.recs.delete(S.sid)}catch(e){R.err=e.message}R.busy=false;redraw()};
+ const send=async()=>{const was=R.text,t=was.trim();if(!t||R.busy)return;R.busy=true;try{const x=await A.decide9(S.sid,t);R.text=C.rest(R.text,was);if(!R.text.trim())R.form=null;R.err=null;C.say(x.said||'Written down.');R.recs.delete(S.sid)}catch(e){R.err=e.message}R.busy=false;redraw()};
  ta.onkeydown=e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();send()}if(e.key==='Escape'){R.form=null;redraw()}};
  const go=h('button',{cls:'k s'+(R.text.trim()?'':' idle'),on:send},'Write it down');
  if(!R.form)return null;requestAnimationFrame(()=>{if(R.form===S.sid&&document.activeElement!==ta&&ta.isConnected&&!R.focused){R.focused=1;ta.focus()}});

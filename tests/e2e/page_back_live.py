@@ -383,6 +383,42 @@ def part_removed():
     return run("removed", {"alice": "mbp", "bob": "xps"}, go)
 
 
+SLOW = ("(()=>{const f=window.fetch;window.fetch=async(...a)=>{const r=await f(...a);if(/\\/api\\/(act|guest\\/suggest)$/.test(String(a[0]?.url||a[0])))"
+        "await new Promise(k=>setTimeout(k,window.__slow||0));return r};return 1})()")
+
+
+def part_typeon():
+    """What a person writes while Huddle still answers their last send stays in its box, and goes when it is sent."""
+    def go(P):
+        live_pair(P, drive=False)
+        for w in ("alice", "bob"):
+            ev(P, w, SLOW + ";window.__slow=2500")
+        val = lambda w: ev(P, w, "document.querySelector('#msg').value")
+        for w, label, to in (("alice", "What should Claude do?", "Send to Claude"), ("bob", "Suggest something to alice", "Suggest to alice")):
+            P.fill(w, label, f"First of {w}")
+            P.click(w, to)
+            P.fill(w, label, f"Second of {w}")
+            time.sleep(4)
+            P.check(f"{w} wrote something else before the send was answered: it is still there", val(w) == f"Second of {w}", val(w))
+            P.click(w, to)
+            time.sleep(4)
+            P.check(f"... and once sent it leaves the box", val(w) == "", val(w))
+        P.fill("alice", "What should Claude do?", "Third of alice")
+        P.click("alice", "Send to Claude")
+        ev(P, "alice", "(()=>{const t=document.querySelector('#msg');t.focus();t.setSelectionRange(1e6,1e6);document.execCommand('insertText',false,' and more');return 1})()")
+        time.sleep(4)
+        P.check("words added after what was sent stay, and what was sent goes", val("alice") == "and more", val("alice"))
+        P.do("alice", "reload")
+        P.see("alice", "Send to Claude", ms=30000)
+        time.sleep(2)
+        P.check("... and are there after a reload", val("alice") == "and more", val("alice"))
+        P.see("bob", "First of alice", ms=20000)
+        t = body(P, "alice")
+        P.check("Claude got each of alice's prompts, bob's two suggestions wait for her",
+                all(x in t for x in ("First of alice", "Second of alice", "Third of alice", "First of bob", "Second of bob")), t[:1500])
+    return run("typeon", {"alice": "mbp", "bob": "xps"}, go)
+
+
 def at_once(P, who_js):
     """Each page presses its button at the same moment (a shared clock, 1.5 s from now)."""
     t = int(time.time() * 1000) + 1500
@@ -1329,7 +1365,7 @@ def part_killask():
     return run("killask", {"alice": "mbp", "bob": "xps"}, go)
 
 
-PARTS = {"pressacts": part_pressacts, "killask": part_killask, "guestsleep": part_guestsleep, "guestsleep2": lambda: part_guestsleep(True), "endit": part_endit, "outopen": part_outopen, "outreload": part_outreload, "outreload2": lambda: part_outreload(True), "outreload3": lambda: part_outreload("kill"), "crashwhy": part_crashwhy, "guestcrash": part_guestcrash, "morning": part_morning, "outstopped": part_outstopped,
+PARTS = {"typeon": part_typeon, "pressacts": part_pressacts, "killask": part_killask, "guestsleep": part_guestsleep, "guestsleep2": lambda: part_guestsleep(True), "endit": part_endit, "outopen": part_outopen, "outreload": part_outreload, "outreload2": lambda: part_outreload(True), "outreload3": lambda: part_outreload("kill"), "crashwhy": part_crashwhy, "guestcrash": part_guestcrash, "morning": part_morning, "outstopped": part_outstopped,
          "watchagain": part_watchagain, "twogrants": part_twogrants, "drivekill": part_drivekill, "rejoin": part_rejoin, "hostback": part_hostback, "update": part_update, "join2": part_join2, "relay": part_relay, "net": part_net, "nowin": part_nowin, "fourth": part_fourth, "runout": part_runout, "removed": part_removed, "race": part_race,
          "twice": part_twice, "look": part_look, "hoststop": part_hoststop, "hostkill": part_hostkill, "guestkill": part_guestkill,
          "crash": part_crash}

@@ -16,7 +16,7 @@ const draft=new Map;
 const strip=()=>HUD.room?.strip||null;
 const wait=id=>(strip()?.waits||[]).find(w=>F.is(w)&&w.id===id)||null;
 let busy=false;
-async function tell(id,fine,input){if(busy)return;busy=true;try{const r=await HUD.room.act({act:'tell_fine',request:id,fine,words:(draft.get(id)||'').trim()});if(r&&r.ok!==false){draft.delete(id);if(input)input.value=''}}finally{busy=false}}
+async function tell(id,fine,input){if(busy)return;busy=true;const was=draft.get(id)||'';try{const r=await HUD.room.act({act:'tell_fine',request:id,fine,words:(draft.get(id)||'').trim()});if(r&&r.ok!==false){const x=C.rest(draft.get(id)||'',was);draft.set(id,x);if(input)input.value=x}}finally{busy=false}}
 /* whether the guest can tell the host something now: then the box is black, as what waits for them is */
 F.acts=(S,q)=>{const st=strip();if(!st||!q?.id||q.kind==='question'||q.kind==='plan'||q.kind==='gate')return false;const w=wait(q.id);return!w?.old&&!w?.away&&!w?.said};
 /* the guest's part of the request box, or null when this page's Huddle has no strip (it draws what it drew before) */

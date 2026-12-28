@@ -16,7 +16,7 @@
 const C=HUD.core,A=HUD.api,{h}=C;
 const W={};HUD.writing=W;
 /* the box's owner sent it: what was in it goes from the box for everyone writing in it, not only from this page's field */
-W.sent=ta=>{const b=ta?._w;if(b&&b.o===ME()&&ta.value==='')local(b,ta)};
+W.sent=ta=>{const b=ta?._w;if(b&&b.o===ME())local(b,ta)};
 const ME=()=>C.me();
 
 /* ---- the text (the same as together_text.rs) ---- */
