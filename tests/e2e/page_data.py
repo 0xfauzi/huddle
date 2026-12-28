@@ -16,7 +16,7 @@ in git checkouts. Checks:
 - GET /api/licence: the fonts' licence;
 - bob stops: alice's page keeps a last-seen time for xps, and still has it after alice's Huddle restarts.
 """
-import http.client, json, os, re, shutil, subprocess, sys, tempfile, threading, time
+import http.client, json, os, re, shutil, subprocess, sys, tempfile, threading, time, traceback
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 BIN = os.path.join(os.environ.get("CARGO_TARGET_DIR") or os.path.join(ROOT, "target"), "debug", "huddle")
@@ -352,7 +352,11 @@ finally:
     for p in subprocess.run(["pgrep", "-f", BIN], capture_output=True, text=True).stdout.split():
         if f"HUDDLE_HOME={D}/" in text_of(f"/proc/{p}/environ").replace("\0", " "):
             subprocess.run(["kill", p], capture_output=True)
-    ok = all(results) and results
+    cut = sys.exc_info()[1]  # (what ended the run before its last check: no run that stopped half way passed)
+    if cut is not None:
+        traceback.print_exc()
+        print(f"FAIL: the run stopped before its end: {cut!r}")
+    ok = all(results) and results and cut is None
     print(f"{sum(results)}/{len(results)} checks passed in {time.time() - T0:.0f} s")
     if ok and os.environ.get("HUDDLE_E2E_KEEP") != "1":
         shutil.rmtree(D, ignore_errors=True)

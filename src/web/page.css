@@ -1950,3 +1950,10 @@ section.fold9 svg path.tm-hair{stroke-linecap:round}
 
 /* lane session: the ended page's share choice, a sentence with Huddle's picker in it, as the setting pickers stand */
 .wopt9{margin-top:10px;font-size:15px;line-height:22px;color:var(--ink)}
+/* the fold's "N more pairs" is a link: it takes the press (the fold's words let presses through to the day) */
+#cv .lb.fold9 .fo9p{pointer-events:auto;position:relative;z-index:3}
+
+/* lane session: code in an answer never wraps (moment 2 at 720): one line each, the block scrolls sideways inside itself; a pointed or hovered line is lit across its whole length */
+.said pre.cb{white-space:pre;overflow-wrap:normal;overflow-x:auto}
+.said pre.cb .pl9{width:max-content;min-width:100%}
+.said pre.cb .pwy9{position:sticky;left:0;max-width:calc(100% - 4ch)}

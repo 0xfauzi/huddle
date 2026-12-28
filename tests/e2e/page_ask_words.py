@@ -60,6 +60,9 @@ def run(width):
         P.see("alice", "You drive", ms=60000)
         P.open_huddle("bob", width=width)
         P.click("bob", "Project")
+        P.see("bob", "Ask to join", ms=30000)
+        if "No two people changed one same file today" in P.text("bob"):
+            raise Step("bob's day says no two people changed one same file, with only alice's session in it")
         P.click("bob", "Ask to join", ms=30000)
         P.click("bob", "Send to alice")
         P.see("alice", "bob asks to join", ms=30000)
@@ -75,7 +78,26 @@ def run(width):
         P.click("alice", "They all match")
         P.confirm("alice")
         P.see("alice", "Let bob watch it", ms=30000)
-        check(P, "3-let-in", ["Let bob watch it"])
+        check(P, "3-let-in", ["Let bob watch it", "Not now"])
+        # the ask stays until it is answered: through a reload of the page and a visit to Team
+        P.open_huddle("alice", width=width)
+        P.click("alice", "Project")
+        if not until(lambda: ev(P, "alice", HIT)["asks"] == 1, 30):
+            raise Step("after the words were compared and the page reloaded, bob's ask is gone from the day")
+        P.click("alice", "Team")
+        time.sleep(1.5)
+        P.click("alice", "Project")
+        if not until(lambda: ev(P, "alice", HIT)["asks"] == 1, 30):
+            raise Step("after a visit to Team, bob's ask is gone from the day")
+        check(P, "4-back", ["Let bob watch it", "Not now", "Answer"])
+        # Answer opens the writing to bob, the ask still there behind it
+        P.click("alice", "Answer")
+        P.see("alice", "It comes from you", ms=15000)
+        P.shot("alice", "askwords-5-answer")
+        # the writing panel stands where the right column was; closed without sending, the ask is back
+        P.click("alice", "Close")
+        if not until(lambda: ev(P, "alice", HIT)["asks"] == 1, 20):
+            raise Step("after Answer and Close, bob's ask is gone from the day")
         P.click("alice", "Let bob watch it")
         P.confirm("alice")
         P.click("bob", "Join", ms=30000)
@@ -87,6 +109,18 @@ def run(width):
             raise Step("bob is not in after Join:\n" + P.text("bob")[:1500])
         P.see("alice", "bob can suggest", ms=30000)
         print(f"{width}: bob is in", flush=True)
+        # after joining from the project page: Suggest, then Ask to drive, each seen on alice's side
+        if "Leave" not in P.text("bob"):
+            P.click("bob", "Open")
+        P.see("bob", "Leave", ms=30000)
+        ev(P, "bob", "(()=>{const t=document.getElementById('msg');t.focus();t.value='Run the slow test first';t.dispatchEvent(new Event('input',{bubbles:true}))})()")
+        P.click("bob", "Suggest to alice")
+        P.see("alice", "Run the slow test first", ms=30000)
+        P.click("bob", "Ask alice to let you drive")
+        P.shot("bob", "askwords-6-asked-drive")
+        until(lambda: re.search(r"asks to drive|wants to drive|bob asks", P.text("alice")), 30)
+        P.shot("alice", "askwords-6-alice")
+        print(f"  {width}: Suggest seen by alice; Ask to drive:", re.findall(r"[^\n]*drive[^\n]*", P.text("alice"))[:3], flush=True)
     finally:
         P.finish()
 

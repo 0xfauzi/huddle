@@ -673,6 +673,7 @@ def part_claude():
     P = Part("claude", {"alice": "mbp", "bob": "xps"})
     cc = None
     try:
+        P.delivers("alice", "bob")  # (else it waits for alice, as anything of a teammate's does)
         scene(P, hold=False, agents=False)
         code = os.path.join(P.home("alice"), "code", "api")
         cc = RealClaude(P, "alice", code)
@@ -692,8 +693,8 @@ def part_claude():
         P.click("bob", "Who gets it: alice\u2019s Huddle page. Change")
         P.click("bob", "everyone in api")
         P.fill("bob", "What you write", ask)
-        P.see("bob", "gets it now")
-        P.check("before: bob's Write panel says her Claude Code gets it now", "gets it now" in P.text("bob"),
+        P.see("bob", "Claude Code reads it at once")
+        P.check("before: bob's Write panel says her Claude Code reads it at once", "Claude Code reads it at once" in P.text("bob"),
                 P.text("bob")[:1200])
         P.shot("bob", "claude-write")
         P.do("bob", "eval", js="document.querySelector('.mw9a .k').click()")

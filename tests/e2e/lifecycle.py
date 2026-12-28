@@ -21,7 +21,7 @@ alice (mbp) and eli (xps) start with no team. Checks:
 - the same with the login service installed but not running (a stand-in `systemctl`), on a daemon the service did not
   start: the page comes back on the service's daemon when it can be started, and on one of Huddle's own when it cannot.
 """
-import http.client, json, os, re, shutil, socket, subprocess, sys, tempfile, threading, time
+import http.client, json, os, re, shutil, socket, subprocess, sys, tempfile, threading, time, traceback
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 BIN = os.path.join(ROOT, "target", "debug", "huddle")
@@ -450,7 +450,11 @@ finally:
         B.close()
     for who in PEOPLE:
         cli(who, "stop")
-    ok = all(results) and results
+    cut = sys.exc_info()[1]  # (what ended the run before its last check: no run that stopped half way passed)
+    if cut is not None:
+        traceback.print_exc()
+        print(f"FAIL: the run stopped before its end: {cut!r}")
+    ok = all(results) and results and cut is None
     print(f"{sum(results)}/{len(results)} checks passed in {time.time() - T0:.0f} s")
     if ok and os.environ.get("HUDDLE_E2E_KEEP") != "1":
         shutil.rmtree(D, ignore_errors=True)

@@ -754,8 +754,9 @@ W.askedWait=(m,proj)=>{/* drawn on the day: shown on this page, and its writer h
      words are compared here, in the ask; once they match the let-in step is the button (CMPA) */
   unv?cmpStep(p):
   c?h('span',{cls:'cw9'},`Type ${c.code} into the window Huddle opened`):may?h('span',{},(j=>j&&live?`${p} joined it at ${C.hm(j.at)}.`:live?`${p} may watch it, so they can join it.`:`${p} may watch it.`)(inNow(s,p))):P?h('span',{},live?`${p} cannot join it until you let them watch it.`:`${p} cannot follow it until you let them watch it.`):null,
-  h('span',{cls:'two'},!unv&&!c&&!may&&P?D.win(D.btn(`Let ${p} watch it`,()=>D.ask(key,API.grant(p,'watch-full',P.name,60,s.id)).then(()=>C.refetch?.(100)),'k s')):null,answer,
-   D.btn('Seen',async()=>{seenNow.add(m.id);C.redraw();try{await API.seen(m.id);W.betweenAgain(p);C.refetch?.(100)}catch(e){seenNow.delete(m.id);C.say(e.message);C.redraw()}},'k s o'))]};
+  /* an ask to join stays until it is answered: Let them watch it, or Not now (which marks it seen); Answer writes back */
+  (()=>{const ask9=!may&&!!P,seen9=D.btn(ask9?'Not now':'Seen',async()=>{seenNow.add(m.id);C.redraw();try{await API.seen(m.id);W.betweenAgain(p);C.refetch?.(100)}catch(e){seenNow.delete(m.id);C.say(e.message);C.redraw()}},'k s o');
+   return h('span',{cls:'two'},!unv&&!c&&ask9?D.win(D.btn(`Let ${p} watch it`,()=>D.ask(key,API.grant(p,'watch-full',P.name,60,s.id)).then(()=>C.refetch?.(100)),'k s')):null,ask9&&!unv?seen9:null,answer,ask9&&!unv?null:seen9)})()]};
 /* someone asks to join a live session of this person's: Let them watch it, for the line of what waits on every screen
    (told.js), with the code of Huddle's window in its place once asked; nothing where they may watch it already */
 /* a request this person answered (Allow or Refuse in Huddle's window): one line where it stood, the receipt that it was

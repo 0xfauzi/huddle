@@ -30,7 +30,7 @@ and in the browser, as host and as guest through one live session on the stand-i
 Screenshots (deviceScaleFactor 2) go to HUDDLE_WEB_SHOTS if set. Finds the other machine on the local network, so it
 needs no internet. The confirmation window is the debug build's stand-in (`HUDDLE_CONFIRM_BIN`).
 """
-import http.client, json, os, re, shutil, socket, stat, subprocess, sys, tempfile, threading, time, uuid
+import http.client, json, os, re, shutil, socket, stat, subprocess, sys, tempfile, threading, time, traceback, uuid
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 BIN = os.path.join(ROOT, "target", "debug", "huddle")
@@ -885,7 +885,11 @@ finally:
         B.close()
     for who in PEOPLE:
         cli(who, "stop")
-    ok = all(results) and results
+    cut = sys.exc_info()[1]  # (what ended the run before its last check: no run that stopped half way passed)
+    if cut is not None:
+        traceback.print_exc()
+        print(f"FAIL: the run stopped before its end: {cut!r}")
+    ok = all(results) and results and cut is None
     print(f"{sum(results)}/{len(results)} checks passed in {time.time() - T0:.0f} s")
     if ok and os.environ.get("HUDDLE_E2E_KEEP") != "1":
         shutil.rmtree(D, ignore_errors=True)

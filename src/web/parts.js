@@ -169,14 +169,18 @@ P9.after=(P,Vw,g)=>{const r9=FIND.r,q=findQ()&&r9&&(r9.folders.length||r9.files.
  if(v.busy?.first&&!kv('firstSaid.'+P.name+'|'+dayKey()+'|shown')){{/* said where the folding is, in the fold row, not above the axis: the reader meets the rule at the thing it made */const lb=Vw.querySelector('section.fold9 .lb'),f9=h('p',{cls:'first9 in9'},'New today: from this day on, sessions near none of your work fold here.');if(lb)lb.children[0]?.after(f9);else cv.before(f9)}}
  if(AWAY.got?.away)cv.before(awayEl(AWAY.got.away));
  /* round 5: the lead's day says first what needs them and whether two people met in a file (LEAD3 3) */
- if(isLead()&&v.sessions.length){const e9=Vw.querySelector('.early9');(e9||cv).before(leadEl(v))}};
+ if(isLead()&&v.sessions.length){const e9=Vw.querySelector('.early9'),l9=leadEl(v);if(l9)(e9||cv).before(l9)}};
 function leadEl(v){const me=ME(),ap=(v.waiting||[]).filter(w=>w.kind==='approval'),day=v.sessions.filter(s=>s.person!==me),out=[];
  if(ap.length){const who=[...new Set(ap.map(w=>w.from.split('/')[0]))],push=ap.every(w=>/git push/.test(w.text));out.push(`${W9n(ap.length)} ${push?(ap.length===1?'push waits':'pushes wait'):(ap.length===1?'approval waits':'approvals wait')} for your approval, from ${list(who)}. `)}
  const pairs=[],seen=new Set;for(const s of day)for(const m of s.meet9||[]){const k=[s.id,m.session].sort().join('|');if(seen.has(k))continue;seen.add(k);pairs.push({a:s,m})}
- if(!pairs.length)out.push('No two people changed one same file today.');
+ /* last round: true or not said. meet9 counts only what near-ness found; the same-file threads (overlaps) count too,
+    and with fewer than two people who changed files today there is nothing to compare, so nothing is said */
+ const ov9=pairsOf(day),who9=new Set(day.filter(s=>nf9(s)>0).map(s=>s.person));
+ if(!pairs.length&&ov9.length){const o=ov9[0],a=day.find(s=>s.person===o.a&&(s.overlaps||[]).some(q=>q.file===o.file)),b=day.find(s=>s.person===o.b&&s.id!==a?.id&&(s.overlaps||[]).some(q=>q.file===o.file));if(a&&b)pairs.push({a,m:{session:b.id,person:b.person,label:b.label,files:[o.file]}})}
+ if(!pairs.length){if(who9.size>=2)out.push('No two people changed one same file today.')}
  else{const{a,m}=pairs[0],f=m.files[0];out.push(`${a.person}\u2019s ${a.label} and ${m.person}\u2019s ${m.label} both changed `,h('button',{cls:'tk',type:'button',title:f,on:e=>{e?.preventDefault?.();P9.openTheirs(a,f)}},fname(f)),m.files.length>1?` and ${m.files.length-1} more`:'',pairs.length>1?`; ${plural(pairs.length-1,'more pair')} of people met in a file too.`:'; no other file was changed by two people in today\u2019s sessions.')}
  const wide=wideOf(day);if(wide.length)out.push(` ${wide.length===1?`${wide[0].person}\u2019s ${wide[0].label} changed ${nf9(wide[0])} files across the code.`:`${list(wide.map(x=>`${x.person}\u2019s ${x.label}`))} each changed over 100 files across the code.`}`);
- return h('p',{cls:'lead9'},...out)}
+ return out.length?h('p',{cls:'lead9'},...out):null}
 P9.isFoldShown=P=>isShown(P);
 
 /* ---------- while you were away ---------- */
