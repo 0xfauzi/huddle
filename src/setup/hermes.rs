@@ -143,7 +143,7 @@ pub(super) fn apply(_: &Path, remove: bool, dry: bool) -> Result<Option<Report>>
     if !remove && !supported() {
         return Err(anyhow!(
             "this Hermes doesn't have the plugin APIs the native plugin needs yet (NousResearch/hermes-agent#143310); \
-             Reason's MCP server works with it meanwhile"
+             Huddle's MCP server works with it meanwhile"
         ));
     }
     apply_in(&root(), remove, dry)
@@ -270,10 +270,13 @@ mod tests {
         let mut stdout = child.stdout.take().unwrap();
         let (tx, rx) = std::sync::mpsc::channel();
         std::thread::spawn(move || {
+            let _ = std::io::Read::read_exact(&mut stdout, &mut [0]);
+            let _ = tx.send(());
             let _ = std::io::Read::read_to_end(&mut stdout, &mut Vec::new());
             let _ = tx.send(());
         });
-        std::thread::sleep(std::time::Duration::from_millis(500));
+        // Its first words: `ping` runs, however slow this computer is to start it.
+        assert!(rx.recv_timeout(std::time::Duration::from_secs(30)).is_ok(), "ping said nothing");
         kill_tree(&mut child);
         let _ = child.wait();
         // `ping` holds the output open until it's gone too.
