@@ -18,3 +18,9 @@ or keeps someone out. Everything else is written here and does not hold anything
 - Asking for the wheel in a project you were just taken out of, or taking an offer that was withdrawn, answers as if it
   had gone through. Nothing moves.
 - Pressing an answer within about a second of the request's appearing does nothing, and nothing says why.
+- The morning after, a guest's page can show a session that ended with the computer as running; "Ask to join" there leads
+  nowhere until the host goes live again.
+- Sessions, projects and rights have their own random user now (`robot_team.py`); removing someone from the team, folders
+  and answers to messages are not in it yet.
+- Not tried by the safety script: a hand-written client of the connection between computers, a right to drive that runs
+  out during a turn, and Codex.
