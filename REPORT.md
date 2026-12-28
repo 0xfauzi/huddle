@@ -1,4 +1,64 @@
-# Lane team: report, round 2 (claude/last-team at cd6c21e, merged with claude/p10-together at 186e9c8)
+# Lane team: report, round 3 (claude/last-team at fa8eb86, merged with claude/p10-together at f084707)
+
+Pictures are in `pics/r3/`, from `tests/e2e/page_team_last.py` parts `one` and `ask` (new). On the merged tree:
+`cargo test` 957 passed, 0 failed (the drive.rs failure of round 2 is gone after the merge); `cargo test web::` 45/45;
+clippy no warnings; fmt clean; pagelint fine; `node --check` on every changed script. E2E parts `one`, `three`, `rec`
+and `ask` pass. `fine` and `out` were not run again after this round's changes.
+
+## 1. The ask to join that disappeared (fixed, run for real)
+
+Cause, as far as I found it: the ask is a message, and an open conversation marks what it shows whole as seen
+("read in view is seen", write.js). bob's panel, opened to compare words, shows the ask whole under "You and bob", so
+the ask was marked seen and left Team, the header and the project day, unanswered. Now an ask to join is never seen by
+being read; it waits until it is answered. After a finished comparison with its asker, the page goes to the ask
+(told.js `go`, the same press as the header line).
+
+Run (part `ask`): bob asks "Can I join api-claude?" from the project day; alice opens bob on Team (the ask stands in
+the panel for over 30 s), presses Compare words, then They all match, through Huddle's window. After it the ask is
+still among what waits and alice is on the project day with "bob asks to join, 00:26" and its three buttons:
+`pics/r3/ask-before.png`, `ask-compare.png`, `ask-after-compare.png`. bob's side of the comparison (`huddle verify`)
+was started but I did not check that it finished on bob's computer.
+
+## 2. The record and the timeline: one name for a turn (changed, not run end to end)
+
+decide.rs `turn_person` now names the person the timeline names: the turn's `by` for any source but the person's own
+(`own`, `terminal`). So a turn that came of bob's message counts as bob's in "Turns". An allowed tool use now counts as
+"for someone" also when the turn was someone else's, so alice allowing `ls src` in a turn that came of bob's message
+gives an Allowed line. The unit tests pass. NOT checked: I did not run the given-message case on two pages and did not
+look at that record. If alice allowed `ls src` in a turn of her own, there is still no Allowed line: the section is
+drawn as "allowed for someone", and I did not change that.
+
+## 3. The header line (changed, not looked at)
+
+told.js: the quoted words are now cut at a whole word by the page, ending in `…”`, so the closing quote stays and no
+space stands before the comma; the time after quoted words is not bold (page.css `#waits>.k .b9~.d9`). I did not take
+a picture of a long message in the header after the change.
+
+## 4. "is in api-claude with you" (changed, not run)
+
+team.js: a session together counts as now only while the host's own Huddle runs it (live or hosted) when this page
+is the host's; a restart that ends it with no end written no longer leaves "bob is in api-claude with you". The person
+panel's "since" is now the latest join (`m.since`), as the row beside the name already had it. I did not run a
+restart or a second join.
+
+## 5. The young team (fixed, looked at)
+
+- Width: today's axis is now at most a quarter longer than what happened (was twice). bob's strands start at x≈220
+  of 990 (were at 500): `pics/r3/young-team-bob-before.png` and `young-team-bob.png`. About 170 px stay empty after
+  "Today", where the axis's minimum of ten seconds and the label's 26 px are. Not a match yet with the drawings, which
+  fill from the left edge.
+- The black waiting mark: the label now keeps clear of its drawn box; "api-claude" stands to its left, not on it.
+- The pointed start of bob's band: the prototype's two-person band (`?p9=team-two`) starts with the same taper on its
+  hair, so I left it. If the lead means another drawing, I have not found it.
+
+## Not pressed or not looked at, this round
+
+Mailboxes beyond one's own; phones; dark and 720 of the ask (taken, not compared with a drawing); the header after
+the change; the restart and re-join of item 4; the record of item 2 on a page; the `fine` and `out` parts after the
+merge. Still in the session lane, as in round 2: page.js:1124 offers "Pass it on" for a removed person's message
+(the daemon refuses it), and a driver's own prompt reading "It did not reach Claude."
+
+# Round 2 (claude/last-team at cd6c21e, merged with claude/p10-together at 186e9c8)
 
 Sheets are in `pics/r2/`: the prototype on the left, the program on the right, same width, 1:1. I looked at each one at
 full size. The program pictures come from `tests/e2e/page_team_last.py`. The parts are `one` (moments 1 and 6, Team),
