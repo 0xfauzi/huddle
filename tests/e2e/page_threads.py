@@ -128,6 +128,14 @@ def body():
     P.check("an answer to a message this computer does not have is told apart; early answers sit after their question",
             g and "x(gone)" in g["a"] and "T:q1/r1" in g["a"] and g["b"] == ["q1", "r1", "q2", "r2"], g)
 
+    c = js("alice", "(()=>{const h=HUD.core.h,one=m=>h('li',{},h('small',{},h('b',{},'x')),h('p',{},m.text)),"
+                    "m=(id,at,reply,to)=>({id,at,reply,text:id,fromHost:'bob',toHost:to}),"
+                    "th=L=>HUD.threads.list(L,one,{conv:'t'}).ol.querySelector('.th9')?.style.getPropertyValue('--th');"
+                    "return [th([m('x1',1,'gone','alice'),m('y',2),m('x2',3,'gone','alice')]),HUD.core.col('alice'),"
+                    "th([m('x1',1,'gone','alice'),m('y',2),m('x2',3,'gone','carol')])]})()")
+    P.check("a question not here: its thread in the colour of whom its answers went to, else grey, never the answerer's",
+            c and c[0] == c[1] and c[2] == "var(--mid)", c)
+
     # answering one thread from the page; drafts kept per thread
     press("alice", "Answer")  # the first thread's
     write("alice", "Half a note about the clock")

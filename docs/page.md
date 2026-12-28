@@ -360,7 +360,11 @@ already say which message they answer (`reply_to`); the page follows that up to 
   only today: older messages carry their date. It works while the other person is away; what `huddle history clear`
   or the days kept took is gone from the panel and the day at once.
 - **Odd cases.** An answer whose question this computer does not have (cleared, older than what is kept, or never
-  came) says so, once the whole conversation is read. An answer that arrives before its question is placed after it.
+  came) says so, once the whole conversation is read. An answer that arrives before its question is placed after it. A question whose thread line has no question to start from is
+  drawn in the colour of whom its answers went to, when that is one person, else grey. "Answered" stands under a
+  message only when its answer is on this computer; otherwise it says it was read and that its answer is not here (an
+  answer the asker's computer refused, for one: the agent that sent it is told so at once, "refused: these two agents
+  have exchanged a lot of messages ...").
   An answer from another session of the same person, on another computer too, joins the thread of what it answers, and says where it came from ("bob’s Claude Code in api-claude-2 on xps2"). A conversation
   whose session the page no longer shows (taken out of its project) closes and says why.
 

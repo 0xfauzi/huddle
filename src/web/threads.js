@@ -48,7 +48,10 @@ function list(L,one,o={}){const {h}=C,G=group(L),conv=o.conv||'',ok=k=>OPEN.has(
    /* the button stays where it was pressed: above the answers, open or closed */
    const ol=h('ol',{cls:'ans9'},more,...ans,less);
    const them=o.answerTo?.(t);
-   li.append(q,ol,them?h('p',{cls:'an9'},h('button',{cls:'lnk',on:()=>o.answer(them,t)},o.answerWords?.(them)||'Answer')):'');li.style.setProperty('--th',C.col(t.q?t.q.fromHost:last.fromHost));
+   li.append(q,ol,them?h('p',{cls:'an9'},h('button',{cls:'lnk',on:()=>o.answer(them,t)},o.answerWords?.(them)||'Answer')):'');/* the asker's colour; a question not here: its asker is who its answers went to, when they all went to one person,
+      else no one's (grey), never the answerer's */
+   const to=t.q?null:[...new Set(t.items.filter(m=>'gone:'+String(m.reply)===t.key).map(m=>m.toHost||''))];
+   li.style.setProperty('--th',t.q?C.col(t.q.fromHost):to.length===1&&to[0]?C.col(to[0]):'var(--mid)');
    RO?.observe(li);li.setAttribute('aria-label',`${t.q?'A question':'Answers'} and ${n===1?'its answer':`${n} answers`}`);return li};
  return{earlier:E.length-shown.length,count:E.length,all,ol:h('ol',{cls:G.entries.some(e=>e.t)?'mix9':null},shown.map(draw)),group:G}}
 /* the field of a conversation answers one thread at a time: which, and the message the answer goes back to; it stops
