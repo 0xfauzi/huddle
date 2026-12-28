@@ -1949,3 +1949,6 @@ section.fold9 svg path.tm-hair{stroke-linecap:round}
 #waits>.k .b9~.d9{font-weight:400}
 /* the fold's "N more pairs" is a link: it takes the press (the fold's words let presses through to the day) */
 #cv .lb.fold9 .fo9p{pointer-events:auto;position:relative;z-index:3}
+
+/* lane session: the ended page's share choice, a sentence with Huddle's picker in it, as the setting pickers stand */
+.wopt9{margin-top:10px;font-size:15px;line-height:22px;color:var(--ink)}
