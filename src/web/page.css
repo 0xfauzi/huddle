@@ -2018,3 +2018,23 @@ section.fold9 svg path.tm-hair{stroke-linecap:round}
 #map.tight9:not(.tiny):not(.x9m) #next{padding-top:10px}#map.tight9 #next #back9{display:none}#map.tight9 #next textarea{min-height:38px}#map.tight9 .ask:not(.strip) b{-webkit-line-clamp:3}
 /* beside a wide button these words had room for one word a line: they take a line of their own, and the button goes under them */
 #next .act:has(>.kw9){flex-wrap:wrap}#next .act>.key.kw9{flex:1 1 190px}#next .act:has(>.kw9)>.k{margin-left:auto}
+/* the project day's account and what is true now (feed.js): under the day, on its two columns */
+.hap9{margin:0 28px;padding:22px 0 30px;border-top:1px solid var(--rule);display:grid;grid-template-columns:minmax(0,680px) minmax(0,440px);column-gap:72px;row-gap:28px;align-items:start}
+.hap9.one{grid-template-columns:minmax(0,1fr)}.hap9.side{margin-right:432px}@media(max-width:899px){.hap9{margin:0 16px}}
+.hap9 h2{margin:0 0 4px;font-size:15px;line-height:20px;font-weight:600}.hap9 h3{margin:14px 0 2px;font-size:13px;line-height:18px;font-weight:600;color:var(--ink)}
+.hap9f{margin:0 0 12px;font-size:14px;line-height:22px;color:var(--mid)}.hap9f .pick{font-weight:500;text-decoration-thickness:1px;text-underline-offset:4px}
+.hap9l>li.part{opacity:.28}.hap9l{scroll-snap-type:y proximity}.hap9l>li{scroll-snap-align:end}.hap9l{position:relative;list-style:none;margin:0;padding:0 0 2px;max-height:416px;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;border-radius:2px}
+.hap9r,.hap9g,.hap9l>.hap9e{display:grid;grid-template-columns:52px 22px minmax(0,1fr);align-items:baseline;padding:4px 0;font-size:14px;line-height:19px;color:var(--mid)}
+.hap9r time,.hap9g time{font-variant-numeric:tabular-nums;color:var(--mid)}.hap9r>i{align-self:center;width:14px;height:3px;border-radius:2px;background:var(--who)}
+.hap9r b{font-weight:600;color:var(--ink)}
+.hap9r .hap9n,.hap9now .hap9n{font-size:14px;color:var(--ink)}.hap9w{color:var(--ink)}.hap9w q{quotes:'\201C' '\201D';color:var(--ink)}.hap9r small{display:block;font-size:13px;line-height:18px;color:var(--mid)}
+.hap9c{min-width:0;overflow-wrap:anywhere;color:var(--ink)}
+.hap9g span{grid-column:3;color:var(--ink);font-weight:500}.hap9g{border-top:1px dashed var(--bar);border-bottom:1px dashed var(--bar);margin:4px 0}
+.hap9l>.hap9e{display:block;color:var(--mid);font-size:15px;line-height:21px;max-width:60ch}
+.hap9t{margin:10px 0 0;font-size:13px;line-height:18px;color:var(--mid)}.hap9t .lnk{font-size:13px}
+.hap9now ul{list-style:none;margin:0;padding:0}.hap9now li{padding:3px 0;font-size:14px;line-height:19px;color:var(--ink);text-wrap:pretty}.hap9now li small{font-size:13px;color:var(--mid)}.hap9now li b{font-weight:600}.hap9now .lnk{font-size:13px}
+.hap9e{margin:6px 0 0;font-size:14px;line-height:19px;color:var(--mid);max-width:44ch}
+/* at a glance (feed.js): above the day, or kept at the window's foot */
+.hap9top{margin:-6px 28px 14px;font-size:14px;line-height:19px}
+.hap9top .hap9z{margin:0 0 4px;color:var(--mid)}.hap9top .hap9z b{color:var(--ink);font-weight:600;margin-right:4px}
+.hap9top .hap9y{max-height:none;overflow:visible;margin:0;padding:0}@media(max-width:899px){.hap9top{margin-left:16px;margin-right:16px}}
