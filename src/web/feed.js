@@ -141,10 +141,10 @@ function paint(){const P=cur();if(!P||!SEC||!SEC.isConnected)return;const keep=L
  const R=build(P),any=R.length>0;
  const head=h('h2',{id:'hap9h'},'What happened today');
  if(!LIST){LIST=h('ol',{cls:'hap9l',tabindex:'0','aria-labelledby':'hap9h',role:'log','aria-live':'off'});
-  LIST.addEventListener('scroll',()=>{cut();if(ui.painting)return;const e=atEnd();if(e!==ui.follow){ui.follow=e;if(e)ui.seen=newest(cur());note(cur())}},{passive:true});
+  LIST.addEventListener('scroll',()=>{cut();if(ui.painting)return;const e=atEnd();if(e!==ui.follow&&cur()){ui.follow=e;if(e)ui.seen=newest(cur());note(cur())}},{passive:true});
   /* a wheel or key upward is the person's own: following stops at once, before the smooth scroll it starts has ended */
   const up=()=>{if(ui.follow){ui.follow=false;note(cur())}};LIST.addEventListener('wheel',e=>{if(e.deltaY<0)up()},{passive:true});LIST.addEventListener('keydown',e=>{if(/^(ArrowUp|PageUp|Home)$/.test(e.key))up()});
-  const hold=on=>()=>{ui.hold=on;if(!on&&ui.follow)settle();else note(cur())};
+  const hold=on=>()=>{/* pointed at or focused, the list is in sight, whatever the observer has said yet: what stands at its end is seen */if(on&&!ui.hold&&ui.follow&&atEnd()&&cur())ui.seen=newest(cur());ui.hold=on;if(!on&&ui.follow)settle();else note(cur())};
   LIST.addEventListener('pointerenter',hold(true));LIST.addEventListener('pointerleave',hold(false));LIST.addEventListener('focusin',hold(true));LIST.addEventListener('focusout',e=>{if(!LIST.contains(e.relatedTarget))hold(false)()})}
  ui.painting=true;LIST.replaceChildren(...R);
  if(!any)LIST.replaceChildren(h('li',{cls:'hap9e'},LINES.size||!F.missing()?(ui.who||ui.agent||ui.kind?'Nothing of that today. ':`Nothing happened in ${P.name} today that this page may show. `)+'Sessions of yours and of teammates in this project show here as they start, change files and end.':'This Huddle does not keep an account of the day yet.'));

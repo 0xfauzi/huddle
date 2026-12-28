@@ -358,6 +358,42 @@ whether their page is open or not, and with their computer off (then it waits, a
 - **Opening the page.** With nothing else asked for (no notification pressed, no session to join), a page opened while
   something a person wrote waits opens on Team, where it is answered.
 
+## Several questions at once (`threads.js`)
+
+A conversation in the side panel where several questions go on at once keeps each question with its answers. Messages
+already say which message they answer (`reply_to`); the page follows that up to the first message it has.
+
+- **Only where it was mixed.** A question, its answers and the answers to those are one thread. A thread is drawn as
+  one only when a message of another thread came between its first and its last; a plain back and forth stays a list,
+  as before.
+- **Closed and open.** Closed, a thread is its question, its last answer with how far it got (reached, given, seen),
+  and "Show both answers" or "Show all N answers"; open, every answer, in place, with the button where it was, and
+  for more than three answers a second one under them that closes the thread and keeps the reader's place. One line
+  per thread (`draw.js` `D.branch`), in the asker's colour, runs from the question's dot into each answer's dot; a
+  question this computer does not have is a hollow ring. The panel's "N earlier" counts
+  threads and messages as they stand.
+- **Answering one thread.** "Answer" under a thread writes to the one who wrote its newest answer, as the answer to that
+  message: over the field, which question it answers and who gets it, and "Write a new message instead" leaves it. What was typed
+  and not sent stays with each thread, in the page's memory, as the plain field's does.
+- **From the day.** A message line in the day opens its conversation at that message, its thread open.
+- **As far back as kept.** The panel reads the conversation from what this computer keeps (`/api/write/talk`), not
+  only today: older messages carry their date. It works while the other person is away; what `huddle history clear`
+  or the days kept took is gone from the panel and the day at once.
+- **Odd cases.** An answer whose question this computer does not have (cleared, older than what is kept, or never
+  came) says so, once the whole conversation is read. An answer that arrives before its question is placed after it. A question whose thread line has no question to start from is
+  drawn in the colour of whom its answers went to, when that is one person, else grey. "Answered" stands under a
+  message only when its answer is on this computer; otherwise it says it was read and that its answer is not here (an
+  answer the asker's computer refused, for one: the agent that sent it is told so at once, "refused: these two agents
+  have exchanged a lot of messages ...").
+- In the day drawing, the threads between the same two strands keep the order they were sent in on both strands and
+  run side by side; crowded, they run straight across. The layout with the fewest crossings is chosen, measured on the
+  drawn paths (a crossing under 25 degrees, near an end, or two threads lying over each other counts as worse). What
+  still crosses is cut by its own path, 5 px before and after, with round ends (`draw.js` `D.uncross`); no white outline
+  of the upper thread cuts it, and a cut that would leave under 14 px before an end is not made. A strand too short
+  for its threads (a teammate who left a minute after beginning) cannot keep them apart: they then lie over one another.
+  An answer from another session of the same person, on another computer too, joins the thread of what it answers, and says where it came from ("bob’s Claude Code in api-claude-2 on xps2"). A conversation
+  whose session the page no longer shows (taken out of its project) closes and says why.
+
 ## Being told what is for you (phase 9)
 
 A person is told what is theirs, wherever they are looking and with the page closed; everything else stays quiet.

@@ -4,7 +4,9 @@ A fault stops a merge only when it loses someone's work, does something other th
 or keeps someone out. Everything else is written here and does not hold anything up.
 
 - Now and then a second press is needed when a button has moved in the quarter of a second before the first.
-- A stopped `huddle listen` mailbox has once refused a teammate's messages; the cause is not known.
+- A stopped `huddle listen` mailbox in a folder its owner then turned off (`huddle folder <path> off`) refuses every
+  message, also the owner's own: Huddle leaves offline sessions of an off folder out of who is there, and a live one
+  cannot start there. The rule stays; what is missing is a sentence that names the folder instead of "no session called".
 - The page does not say everywhere that a teammate's Huddle is too old; a shared draft also says so when that person is
   only not connected.
 - After the host's computer crashes, a guest still reads "live" for about six seconds. The state comes every 5 s and the

@@ -487,6 +487,38 @@ D.thread=(a,b,who,o={})=>{const M=o.M||D.M(o.size),c=ink(who,o);
  const line=[sv('path',{d:dh,class:'tm-halo'}),tag(sv('path',{d,class:'tm-msg',style:`stroke:${c}`}),who,'tm-msg')];
  const end=o.held?[D.wait(b.x,b.y,{hw:b.hw,M})]:[tag(sv('circle',{cx:f1(b.x),cy:f1(b.y),r:M.dot,class:'tm-dot',style:`fill:${c}`}),who,'tm-dot')];
  return{line,end,d}};
+/* BRANCH: a question's thread in a conversation (threads.js). One path, in the asker's colour and a message thread's
+   weight: from the question's dot at a down one stem, and in one soft bend (D.limb) into each answer's dot in ends.
+   The dots stand over its ends. w, hgt: the box it is drawn in. */
+D.branch=(a,ends,col,w,hgt)=>{const s=D.svg(Math.ceil(w),Math.ceil(hgt)),r1=v=>Math.round(v*10)/10,d=ends.map(e=>D.limb(r1(a.x),r1(a.y),r1(e.y),r1(e.x))).join('');s.append(sv('path',{d,class:'tm-msg',style:`stroke:${col}`}));return s};
+/* UNCROSSING (the project day's threads). D.points: a path's points about every `step` px along it (its d: absolute
+   M, L, H, V and C, as this file writes them). D.crossings: where polyline B crosses polyline A, as the length along A
+   and the angle between them in degrees. D.uncross: where a thread is crossed by one drawn over it, it stops a fixed
+   length (o.h px of paper, its round ends outside that) before and after, along its own path: no outline of the upper
+   one does the cutting. A cut that would leave less than o.end (14) px of the thread before its end, besides the o.tail (9)
+   px that runs along under a strand, is not made: a piece that short would float
+   or read as a stub, so there the upper one simply lies over it. ps: the threads' paths, lowest first. */
+D.points=(d,step=1)=>{const P=[],re=/([MLHVC])([^MLHVC]*)/g;let x=0,y=0,m;while((m=re.exec(d))){const n=(m[2].match(/-?\d*\.?\d+(?:e-?\d+)?/g)||[]).map(Number),c=m[1];
+  if(c==='M'){x=n[0];y=n[1];P.push([x,y])}
+  else if(c!=='C'){const nx=c==='V'?x:n[0],ny=c==='H'?y:c==='V'?n[0]:n[1],q=Math.max(1,Math.ceil(Math.hypot(nx-x,ny-y)/step));for(let i=1;i<=q;i++)P.push([x+(nx-x)*i/q,y+(ny-y)*i/q]);x=nx;y=ny}
+  else for(let j=0;j+5<n.length;j+=6){const[x1,y1,x2,y2,x3,y3]=n.slice(j,j+6),q=Math.max(2,Math.ceil((Math.hypot(x1-x,y1-y)+Math.hypot(x2-x1,y2-y1)+Math.hypot(x3-x2,y3-y2))/step));
+   for(let i=1;i<=q;i++){const t=i/q,u=1-t;P.push([u*u*u*x+3*u*u*t*x1+3*u*t*t*x2+t*t*t*x3,u*u*u*y+3*u*u*t*y1+3*u*t*t*y2+t*t*t*y3])}x=x3;y=y3}}
+ return P};
+D.crossings=(A,B)=>{const out=[];let sA=0;for(let i=1;i<A.length;i++){const p=A[i-1],q=A[i],l=Math.hypot(q[0]-p[0],q[1]-p[1]);
+  for(let j=1;j<B.length;j++){const r=B[j-1],t=B[j],e=(q[0]-p[0])*(t[1]-r[1])-(q[1]-p[1])*(t[0]-r[0]);if(!e)continue;
+   const u=((r[0]-p[0])*(t[1]-r[1])-(r[1]-p[1])*(t[0]-r[0]))/e,v=((r[0]-p[0])*(q[1]-p[1])-(r[1]-p[1])*(q[0]-p[0]))/e;
+   if(u>=0&&u<1&&v>=0&&v<1){let g=Math.abs(Math.atan2(q[1]-p[1],q[0]-p[0])-Math.atan2(t[1]-r[1],t[0]-r[0]))%Math.PI;g=Math.min(g,Math.PI-g);out.push({s:sA+u*l,deg:g*180/Math.PI})}}
+  sA+=l}return out};
+D.uncross=(ps,o={})=>{const w=o.w??3,g=(o.h??5)+w/2,S=ps.map(p=>{const P=D.points(p.getAttribute('d')||'',2);let l=0;for(let i=1;i<P.length;i++)l+=Math.hypot(P[i][0]-P[i-1][0],P[i][1]-P[i-1][1]);
+  const xs=P.map(q=>q[0]),ys=P.map(q=>q[1]);return{p,P,l,bb:[Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)],at:[]}});
+ for(let i=0;i<S.length;i++)for(let j=i+1;j<S.length;j++){const A=S[i],B=S[j];if(A.bb[2]<B.bb[0]||B.bb[2]<A.bb[0]||A.bb[3]<B.bb[1]||B.bb[3]<A.bb[1])continue;for(const c of D.crossings(A.P,B.P))A.at.push(c.s)}
+ for(const A of S){A.p.removeAttribute('stroke-dasharray');A.p.removeAttribute('stroke-dashoffset');if(!A.at.length)continue;
+  const iv=[];for(const s of A.at.sort((a,b)=>a-b).filter(s=>s-g>=(o.end??14)+(o.tail??9)&&s+g<=A.l-(o.end??14)-(o.tail??9))){const a=Math.max(0,s-g),b=Math.min(A.l,s+g);if(iv.length&&a<=iv[iv.length-1][1]+1)iv[iv.length-1][1]=b;else iv.push([a,b])}
+  /* a dash pattern that starts in its gap where a cut reaches the thread's start (it runs on from the offset) */
+  const arr=[];let x=0,b0=0;for(const[a,b]of iv){if(a<=.5&&!arr.length&&x===0){b0=x=b;continue}if(a-x<1&&arr.length){arr[arr.length-1]+=b-x}else arr.push(a-x,b-a);x=b}
+  if(x<A.l-1)arr.push(A.l-x);else arr.pop();if(!arr.length){A.p.setAttribute('stroke-dasharray','0 1e5');continue}arr.push(1e5);
+  A.p.setAttribute('stroke-dasharray',arr.map(v=>+v.toFixed(2)).join(' '));A.p.setAttribute('stroke-dashoffset',+(arr.reduce((p,v)=>p+v,0)-b0).toFixed(2))}
+ return S};
 /* SHARED-FILE THREAD: one file changed in two sessions. Grey and straight between the two strands at x, from the edge
    of the upper (y1) to the edge of the lower (y2), edged with paper, a knot on each */
 D.stitch=(x,y1,y2,o={})=>{const M=o.M||D.M(o.size),d=`M${f1(x)} ${f1(y1)}V${f1(y2)}`;return[sv('path',{d,class:'tm-halo2'}),sv('path',{d,class:'tm-file'}),sv('circle',{cx:f1(x),cy:f1(y1),r:M.knot,class:'tm-knot'}),sv('circle',{cx:f1(x),cy:f1(y2),r:M.knot,class:'tm-knot'})]};

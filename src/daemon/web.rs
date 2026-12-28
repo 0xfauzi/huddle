@@ -166,6 +166,7 @@ const PAGE_SCRIPTS: &[(&str, &str)] = &[
     ("wheel.js", include_str!("../web/wheel.js")),
     ("reach.js", include_str!("../web/reach.js")),
     ("words9.js", include_str!("../web/words9.js")),
+    ("threads.js", include_str!("../web/threads.js")),
     // Places: where work is, said with the code's own folders (the rule), and the page's parts of it (`web/parts.rs`).
     ("where.js", include_str!("../web/where.js")),
     ("parts.js", include_str!("../web/parts.js")),

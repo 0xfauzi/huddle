@@ -540,6 +540,7 @@ it.
 | `refused(since)` | `GET /api/write/refused?since=` | default: the last 7 days | `{rows: [{id, at, by, from, from_person, to, session, text}]}` |
 | `seen(id)` | `POST /api/write/seen` | `{id}` | `{seen, at}` |
 | `writeShown(ids)` | `POST /api/write/shown` | `{ids}` (at most 100) | `{told}`: the page drew these messages written to this person; the first time for each, its writer's computer is told `shown` |
+| `writeTalk(session, addr)` | `GET /api/write/talk?session=&addr=` | `addr`: a mailbox's `person/name`, for rows written before sessions were kept | `{session, messages: [as the view's]}`: what this computer keeps of the conversation with one session, as far back as kept, with the messages they answer and the answers to them, oldest first |
 | `writeBetween(person)` | `GET /api/write/between?person=` | the last 30 days | `{person, me, messages: [{id, dir, at, text, reply_to, from, to, by_person, agent_session, from_session, place, files, stage, stage_at, sent_here, seen_at}]}`: what this person and `person` wrote to each other (to each other's Huddle page, or answering one), oldest first; `stage` of one sent: `queued`, `accepted`, `shown`, `seen`, `replied`, `rejected`; `stage_at` when it got there; `by_my_agent` on what an agent of this person's wrote to `person`, and on `person`'s answers to it; `seen_at` of one received |
 
 - **`will`** (before): `now` (given to the agent now: it wakes, or reads it between tool calls), `pause` (with `fyi`:
