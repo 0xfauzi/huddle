@@ -299,9 +299,13 @@ class Robot:
             P.confirm("alice")
             P.see("alice", "Send to Claude", ms=60000)
             self.driver = "alice"
-            if not S.until(lambda: self.button("bob", "Join again"), 40):
+            # (the session's page says "Join again", the project's "Join")
+            back = S.until(lambda: next((b for b in ("Join again", "Join") if self.button("bob", b)), None), 40)
+            if not back:
                 return self.fault("rough", "40 s after alice is live again, bob's page does not offer to join again")
-            P.click("bob", "Join again")
+            P.click("bob", back)
+            if back == "Join" and S.until(lambda: self.button("bob", "Open"), 5):
+                P.click("bob", "Open", ms=15000)
             P.see("bob", "Your suggestion", ms=30000)
         else:
             if not S.until(lambda: self.ev(who, "!!document.querySelector('#map:not([hidden]),#p9:not([hidden]),#proj:not([hidden])')"), 30):
