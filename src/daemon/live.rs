@@ -3244,7 +3244,7 @@ impl Daemon {
         action: Action,
         page: bool,
     ) -> Result<LiveActed> {
-        let said = |s: String| Ok(LiveActed { said: s, confirm: None });
+        let said = |s: String| Ok(LiveActed { said: s, confirm: None, text: None });
         let host = self.live_host_run(sel.as_deref());
         let run = match host {
             Ok(r) => r,
@@ -3281,9 +3281,9 @@ impl Daemon {
                     Action::GiveBack => said(self.live_guest_give_back()?),
                     Action::GiveBackAfter { text } => said(self.wheel_give_back_after(&text)?),
                     Action::Wheel { what, .. } => said(match what.as_str() {
-                        "ask" => self.wheel_guest_ask(true)?,
+                        "ask" => self.wheel_guest_heard(true).await?,
                         "withdraw" => self.wheel_guest_ask(false)?,
-                        "take_it" => self.wheel_guest_offer(true)?,
+                        "take_it" => self.wheel_guest_heard(false).await?,
                         "not_now" => self.wheel_guest_offer(false)?,
                         other => bail!("Not a wheel act: {other}."),
                     }),
@@ -3320,12 +3320,16 @@ impl Daemon {
             Action::Pass { person, turns } => {
                 self.live_pass_refresh(&run.session).await;
                 let (said, confirm) = self.wheel_let(&run.session, &person, turns, page)?;
-                Ok(LiveActed { said, confirm })
+                Ok(LiveActed { said, confirm, text: None })
             }
             Action::Take => said(self.take(Some(&run.session), false)?),
             Action::Why { text } => said(self.wheel_why(&run.session, &text)?),
             Action::Wheel { what, person } => said(self.wheel_host_act(&run.session, &what, person.as_deref())?),
             Action::GiveBackAfter { .. } => bail!("That is a guest's action."),
+            Action::Unqueue { text } => {
+                let (said, text) = self.live_unqueue(&run, &text)?;
+                Ok(LiveActed { said, confirm: None, text: Some(text) })
+            }
             Action::End => {
                 self.live_end(&run.session, &format!("{} ended it", self.person)).await;
                 match run.reopen(&run.st.lock().unwrap()) {
@@ -3432,7 +3436,7 @@ impl Daemon {
         )?;
         run.st.lock().unwrap().window = Some((c.ticket.clone(), what));
         self.live_changed.notify_waiters();
-        Ok(LiveActed { said: "Confirm in the window huddle opened.".into(), confirm: Some(c) })
+        Ok(LiveActed { said: "Confirm in the window huddle opened.".into(), confirm: Some(c), text: None })
     }
 
     /// The host's prompt: queued for when the agent is idle. With `take`, the driver right is taken back first.
@@ -3490,6 +3494,23 @@ impl Daemon {
             return Ok(format!("Sent to {}.", run.agent_name()));
         }
         Ok(format!("Queued: it goes in when {} is idle.", run.agent_name()))
+    }
+
+    /// The host takes back their prompt that waits its turn, shown as `text`: it does not go in. One that went in
+    /// meanwhile cannot be taken back, and the answer says so. A suggestion sent as written stays: its author was told.
+    /// The whole prompt comes back with the answer, since `text` is cut.
+    fn live_unqueue(&self, run: &Run, text: &str) -> Result<(String, String)> {
+        let shown = |q: &Queued| q.shown.chars().take(live::QUEUE_SHOWN).collect::<String>();
+        let mut st = run.st.lock().unwrap();
+        let Some(i) = st.queue.iter().position(|q| shown(q) == text) else {
+            bail!("It has gone to {} already: it can no longer be taken back.", run.agent_name());
+        };
+        if let Some(who) = st.queue[i].suggested_by.clone() {
+            bail!("That is {who}'s suggestion, sent as {who} was told: it goes in.");
+        }
+        let whole = st.queue.remove(i).map(|q| q.shown).unwrap_or_default();
+        self.live_info(run, &mut st);
+        Ok((format!("Taken back: it does not go to {}.", run.agent_name()), whole))
     }
 
     /// The host's prompt, made from the suggestion taken with `code`. One this run does not know any more (Huddle

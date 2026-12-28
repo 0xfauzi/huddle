@@ -46,6 +46,8 @@ writing.py
 places.py
 places.py --small
 timeline.py
+page_feed.py
+page_notify.py
 reach_boxes.py
 reach_when.py
 reach_health.py
@@ -80,3 +82,6 @@ safety.py
 robot_team.py --seed 6 --steps 30
 passkeys.py
 tasks.py
+find.py
+page_threads.py
+intent.py

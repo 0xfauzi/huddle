@@ -343,6 +343,13 @@ os.execv("{BIN}", ["{BIN}", "fake-claude-stream", *a])
             with open(os.path.join(self.hh(who), "config.toml"), "a") as f:
                 f.write('[inbound]\ndefault = "accept"\n')
 
+    def shows_words(self, *people):
+        """These people chose to see the words on their screen's notifications (by default they show who and what, no words)."""
+        for who in people:
+            os.makedirs(self.hh(who), exist_ok=True)
+            with open(os.path.join(self.hh(who), "config.toml"), "a") as f:
+                f.write('[notify]\nshow = "words"\n')
+
     def confirm(self, who, cancel=False):
         """Huddle's window opened for what the person just asked: read the code off the page, type it in the window."""
         code = self.code_shown(who)

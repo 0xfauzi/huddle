@@ -410,6 +410,8 @@ pub enum Action {
     Leave,
     /// The guest who drives hands the wheel back to the host: their drive grant is taken back, as `:give-back` does.
     GiveBack,
+    /// The host takes back a prompt of theirs that waits its turn, named by its words as the views show them.
+    Unqueue { text: String },
 }
 
 impl Action {

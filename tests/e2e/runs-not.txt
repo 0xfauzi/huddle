@@ -2,6 +2,7 @@
 # runs.txt, runs-real.txt and this list, so that none is forgotten.
 activity_bench.py: a measurement
 approval_bench.py: a measurement
+find_bench.py: a measurement
 history_bench.py: a measurement
 joined_bench.py: a measurement
 linklag.py: a measurement

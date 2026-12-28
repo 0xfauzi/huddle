@@ -557,12 +557,15 @@ try:
     restart_bob()
 
     # 9c, 9d. A computer sleeps as something is sent to it: what went into the link that ends unanswered goes again.
+    # (With 45 s to answer: bob's Huddle takes no answer with less than 20 s left, and two computers sleep first.)
+    short, WAIT_MS = WAIT_MS, 45_000
+    restart_alice()
     bp = daemon_pid("bob")
     check("bob's daemon is found", bp is not None)
     os.kill(bp, signal.SIGSTOP)
     try:
-        time.sleep(6)
-        g = gate(payload())
+        time.sleep(3)  # the link ends after 8 s of silence: the request is in it before that, on a slow computer too
+        g = gate(payload(), budget=60)  # (two computers sleep before it is answered)
         until(lambda: request_of(g["call"]), 10, 0.2)
         ended = until(lambda: "silent for" in last_link("alice", ids["bob"]), 10, 0.2)
     finally:
@@ -589,6 +592,9 @@ try:
     check("one answer is in alice's record, and one in bob's",
           [kinds_for("alice", rid).count("answer"), kinds_for("bob", rid).count("answered")] == [1, 1],
           f"{kinds_for('alice', rid)} {kinds_for('bob', rid)}")
+
+    WAIT_MS = short
+    restart_alice()
 
     # 9e. The approver's Huddle restarts while a request waits there: it waits there again, and can be answered.
     g = gate(payload())

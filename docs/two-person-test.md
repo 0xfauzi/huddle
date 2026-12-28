@@ -117,7 +117,9 @@ before unpacking, and puts
 `huddle` in `~/.local/bin` (Windows: `%LOCALAPPDATA%\Programs\huddle`). It says whether that folder is on your PATH and
 changes nothing else. If it says the folder is not on PATH, do what it prints and open a new terminal. A release still
 in draft is not found; a test release (`v0.1.0-rc.1`) must be named, since "latest" skips it. Neither was tried
-against a real release (none exists yet): unverified. install.ps1 has not been run at all: unverified.
+against a real release (none exists yet): unverified. The release build runs both
+scripts on GitHub's machines against a local copy of a release (install.sh on Linux, install.ps1 on Windows in
+PowerShell 5.1 and 7), not on a person's desktop.
 
 The builds are not signed. What to expect the first time:
 

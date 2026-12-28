@@ -82,8 +82,10 @@ function agents(r){const since=r.since||Date.now()-14*DAY,from=midnight(Date.now
  return{agents:out,service:!!r.service,byUp:!!r.workspace,since,days_from:from}}
 /* GET /api/settings: the values by the keys `huddle config` uses */
 function settings(r){const v=r.values||{},ppl={};for(const[k,x]of Object.entries(v))if(k.startsWith('inbound.people.')&&x)ppl[k.slice(15)]=x;
+ /* what of each project reaches this computer's screen (notify.projects.<name>.<what>): only projects someone chose for */
+ const npj={};for(const[k,x]of Object.entries(v)){const m=/^notify\.projects\.([^.]+)\.(\w+)$/.exec(k);if(m)(npj[m[1]]||(npj[m[1]]={}))[m[2]]=x}
  return{inbound:v['inbound.default']||'hold',inbound_people:ppl,share_paths:!!v.share_paths,share_unmanaged:!!v.share_unmanaged,activity_capture:v['activity.capture']!==false,lan:!!v.lan,
-  grants_max_hours:v['grants.max_hours']??8,notify_show:v['notify.show']||'words',quiet_until:v['notify.quiet_until']||0,tell_quiet:!!v['notify.tell_quiet'],activity_keep_days:v['activity.keep_days']??14,max_events:v['activity.max_events']??50000,overlap_minutes:v['activity.overlap_minutes']??120,history_keep_days:v['history.keep_days']??30,
+  grants_max_hours:v['grants.max_hours']??8,notify_show:v['notify.show']||'names',quiet_until:v['notify.quiet_until']||0,tell_quiet:!!v['notify.tell_quiet'],notify_projects:npj,activity_keep_days:v['activity.keep_days']??14,max_events:v['activity.max_events']??50000,overlap_minutes:v['activity.overlap_minutes']??120,history_keep_days:v['history.keep_days']??30,
   port:v.port||null,debug_log:!!v.debug_log,tray:r.menu_bar?!!v.tray:null,pending:r.pending_restart||[],warning:r.warning||null,file:r.file||null,defaults:r.defaults||{}}}
 /* GET /api/health: the checks of `huddle doctor`, by section */
 function health(r){const checks=[];(r.sections||[]).forEach((s,si)=>(s.checks||[]).forEach((c,ci)=>checks.push({id:`${si}.${ci}`,section:s.title,title:c.what,detail:c.detail||'',todo:todo(c.todo,/claude|codex|gemini|hook|agent|MCP/i.test(s.title+' '+c.what)),state:c.state})));
@@ -156,8 +158,12 @@ HUD.api={
  forget:person=>post('/api/people/forget',{person}),
  /* each person's 13 days before today, and when you were in one session together: NEW, GET /api/team/days */
  days:()=>maybe(get('/api/team/days')),
+ /* the project day's account (feed.js): the activity log's events after a cursor, `since` for the first ask (web/feed.rs); an older Huddle answers null */
+ feed:(after,since)=>maybe(get('/api/feed',{after,since})),
  /* what a day or a week of one project came to (sum.js): GET /api/sum, `from` and `to` this browser's days */
  sum:(scope,from,to)=>maybe(get('/api/sum',{...(typeof scope==='string'?{project:scope}:scope),from,to})),
+ /* finding something again in what this computer keeps (search.js): GET /api/search (web/search.rs); null from an older Huddle */
+ search:o=>maybe(get('/api/search',o||{})),
  /* places (parts.js): GET /api/find, /api/folder, /api/away, /api/theirs (web/parts.rs); an older Huddle answers null */
  places:(route,o)=>/^(find|folder|away|theirs)$/.test(route)?maybe(get('/api/'+route,o||{})):Promise.resolve(null),
 
@@ -202,6 +208,8 @@ HUD.api={
  uninstall:()=>post('/api/agents/take-off',{}),
  historyClear:()=>post('/api/history/clear',{}),
  setting:(key,value,end_live)=>post('/api/settings',{changes:{[key]:value},end_live:!!end_live}),
+ /* what of one project reaches this computer's screen, as chosen here (config.rs, ProjectNotify; no entry: the defaults) */
+ async projectNotify(name){const S=settings(await get('/api/settings'));return{waits:true,finished:false,asks:true,mute:false,quiet_from:'',quiet_to:'',...(S.notify_projects[name]||{}),show:S.notify_show,quiet_until:S.quiet_until}},
  folderOff:(path,end_live)=>post('/api/folders',{folder:path,off:true,end_live:!!end_live}),
  folderOn:(path,end_live)=>post('/api/folders',{folder:path,off:false,end_live:!!end_live}),
  /* health runs when it is read; asking again runs it again */
@@ -250,6 +258,8 @@ HUD.api={
  writeSend:(to,body,o={})=>post('/api/write/send',{to,body,notify:!!o.notify,fyi:!!o.fyi,reply_to:o.reply||null,files:o.files||[],place:o.place||null}),
  /* what this person and one teammate wrote to each other, both sides, with where each is */
  writeBetween:person=>get('/api/write/between',{person}),
+ /* one session's conversation, as far back as this computer keeps messages */
+ writeTalk:(session,addr)=>get('/api/write/talk',addr?{session,addr}:{session}),
  /* what has happened since to messages this person sent */
  writeSent:ids=>get('/api/write/sent',{ids:ids.join(',')}),
  /* every held message, whole */

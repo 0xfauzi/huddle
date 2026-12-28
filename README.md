@@ -62,8 +62,8 @@ cargo install --locked --path . && huddle page
 `cargo install` puts `huddle` in `~/.cargo/bin`, which rustup put on your PATH. If someone gives you the archive for
 your computer (`huddle-<target>.tar.gz` and its `.sha256`, or the zip of a build's artifact from the repository's
 Actions page), `sh install.sh --file huddle-<target>.tar.gz` checks it and installs it the same way. Builds are not
-signed: docs/two-person-test.md, step 0, says what macOS and Windows may show the first time. install.ps1 has not
-been run on Windows.
+signed: docs/two-person-test.md, step 0, says what macOS and Windows may show the first time. install.ps1 is run by
+the release build on GitHub's Windows machines; nobody has yet used Huddle on a Windows desktop.
 
 **2. Start the team (you).** `huddle page` opens your Huddle page (on a computer with a desktop the install script
 already did). Type your name, press "Start a team", name it, and choose how its computers connect: "We use a VPN,

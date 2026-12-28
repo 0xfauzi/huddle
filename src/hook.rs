@@ -155,13 +155,15 @@ async fn handle(
                 .await;
     }
     // Claude Code's hooks only feed the activity log: what SessionStart and UserPromptSubmit print would become the
-    // model's context. Its mail goes to its inbox socket. The one exception: a post-tool hook of a hosted session whose
-    // host took the driver right back ends the turn.
+    // model's context. Its mail goes to its inbox socket. The exceptions: a post-tool hook of a hosted session whose
+    // host took the driver right back ends the turn, and one that turned to a file a teammate's session holds says so.
     if off {
         return None;
     }
     if agent == agent::CLAUDE_CODE {
-        let out = claude_halt(ev, reply.halt.as_deref()).or_else(|| claude_notice(ev, reply.notice.as_deref()));
+        let out = claude_halt(ev, reply.halt.as_deref())
+            .or_else(|| claude_notice(ev, reply.notice.as_deref()))
+            .or_else(|| claude_heads_up(ev, reply.heads_up.as_deref()));
         if out.is_some() {
             return out.map(|out| (out, key, Vec::new()));
         }
@@ -270,6 +272,12 @@ const HALT_TAIL: &str = ", so this turn was ended here. Until the host lets it u
 fn claude_notice(ev: &str, notice: Option<&str>) -> Option<String> {
     let n = notice.filter(|_| ev == "prompt")?;
     Some(json!({ "hookSpecificOutput": { "hookEventName": "UserPromptSubmit", "additionalContext": n } }).to_string())
+}
+
+/// A post-tool hook of a session that turned to a file a teammate's session holds: the line for the model.
+fn claude_heads_up(ev: &str, words: Option<&str>) -> Option<String> {
+    let w = words.filter(|_| ev == "tool")?;
+    Some(json!({ "hookSpecificOutput": { "hookEventName": "PostToolUse", "additionalContext": w } }).to_string())
 }
 
 /// What a Claude Code hook prints: nothing, but for a post-tool hook given a halt, which ends the turn there

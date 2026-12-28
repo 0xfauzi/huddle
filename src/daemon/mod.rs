@@ -25,6 +25,7 @@ mod foryou;
 mod gate;
 mod grants;
 mod history;
+mod intent;
 mod joined;
 mod leave;
 mod live;
@@ -342,6 +343,8 @@ pub struct Daemon {
     hist: history::Keeper,
     /// Woken on every live-session event, for `LiveSince` long-polls.
     live_changed: Notify,
+    /// Host side: the final answer sent for each guest input, by its id, with when (see `send_joined`). A leaf lock.
+    receipts_sent: Mutex<HashMap<String, (i64, String, String)>>,
     /// Working together: knocks, looking, marks (see `together`). A leaf lock.
     together: Mutex<together::State>,
     /// Agents' questions to people, both ways, in memory only (see `askperson`). A leaf lock.
@@ -425,6 +428,12 @@ struct Inner {
     /// Events of this machine's sessions logged and not yet passed on to teammates' machines (see
     /// `Daemon::flush_activity`): sent once the lock is let go.
     activity_out: Vec<crate::activity::Event>,
+    /// What this machine's sessions hold, by session key (`intent.rs`): files they edit, and what they said they are
+    /// about to edit. Kept in memory only: a restart forgets it, and the next edit holds its file again.
+    intents: HashMap<String, Vec<crate::proto::Intent>>,
+    /// Which session here was told of which teammate's session's held path (session key, their address, the path
+    /// folded), until that hold's end: told once while it lasts.
+    intent_told: HashMap<(String, String, String), i64>,
 }
 
 /// A session running on this machine.
@@ -620,6 +629,8 @@ impl Daemon {
                 codex_watch: HashSet::new(),
                 codex_failed: HashSet::new(),
                 activity_out: Vec::new(),
+                intents: HashMap::new(),
+                intent_told: HashMap::new(),
             }),
             arrived: Notify::new(),
             activity_arrived: Notify::new(),
@@ -649,6 +660,7 @@ impl Daemon {
             live: Default::default(),
             hist: Default::default(),
             live_changed: Notify::new(),
+            receipts_sent: Default::default(),
             together: Default::default(),
             askp: Default::default(),
             tasks: Default::default(),
@@ -822,6 +834,9 @@ impl Daemon {
                 json!(r)
             }
             Request::Who { me, filter, all } => json!(self.who(me, filter, all).await?),
+            Request::Intend { key, paths, minutes, let_go } => {
+                json!(self.intent_say(&key, paths, minutes, let_go).await?)
+            }
             Request::Send { from, to, body, reply_to, wake, notify, files, purpose, idempotency_key } => {
                 let dims = crate::usage::Dimensions {
                     bucket: purpose.unwrap_or_else(|| "unknown".into()),
@@ -969,6 +984,7 @@ impl Daemon {
                 Value::Null
             }
             Request::ActivityDigest { since, until, filter } => json!(self.activity_digest(since, until, filter)?),
+            Request::Find { ask } => self.search(&ask)?,
             Request::Approvals => json!(self.approvals_list()),
             Request::ApprovalOpen { id } => json!(self.open_approval(id)?),
             Request::ApprovalRefuse { id, note } => json!(self.refuse_approval(&id, &note)?),

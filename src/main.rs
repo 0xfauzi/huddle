@@ -629,6 +629,42 @@ enum Cmd {
         #[arg(long)]
         json: bool,
     },
+    /// Find something again in what this computer keeps: what was asked and answered in your sessions, what agents
+    /// changed, and your messages, by words, then narrowed. Nothing is asked of other computers
+    Find {
+        /// Words to find, all of them ("a phrase" in quotes is one word); none: narrowing alone
+        words: Vec<String>,
+        /// Only what this person did or wrote
+        #[arg(long)]
+        person: Option<String>,
+        /// Only this project's
+        #[arg(long)]
+        project: Option<String>,
+        /// Only this repository's (acme/api)
+        #[arg(long)]
+        repo: Option<String>,
+        /// Only turns that began on this branch (the activity log holds no branch)
+        #[arg(long)]
+        branch: Option<String>,
+        /// Only what changed this file (its path, or the end of it)
+        #[arg(long)]
+        file: Option<String>,
+        /// Only this session (its id from `huddle watch --json`)
+        #[arg(long)]
+        session: Option<String>,
+        /// Only turns, changes or messages
+        #[arg(long)]
+        kind: Option<String>,
+        /// How far back: 30m, 2h, 1d, 1w
+        #[arg(long)]
+        since: Option<String>,
+        /// Matches shown at most, newest first
+        #[arg(long, default_value_t = 30)]
+        limit: usize,
+        /// The answer as one JSON object
+        #[arg(long)]
+        json: bool,
+    },
     /// Host a session of yours here: teammates with a live watch-full grant for it can join it, see it in full, and
     /// send you suggestions, which reach the session only if you forward them. Hosting lasts while this runs
     Host {
@@ -1954,6 +1990,48 @@ async fn cli(cmd: Cmd) -> Result<()> {
                         "File counts use reported edit and write events. Shell changes visible in local snapshots may be missing."
                     );
                 }
+            }
+        }
+        Cmd::Find { words, person, project, repo, branch, file, session, kind, since, limit, json } => {
+            if agent_shell() {
+                bail!(
+                    "find reads what you kept of your own sessions and messages: run `{CLI} find` in your own \
+                     terminal, not through an agent"
+                );
+            }
+            let from = match since {
+                Some(s) => Some(util::now_ms() - activity::parse_age(&s)?),
+                None => None,
+            };
+            let q = words
+                .iter()
+                .map(|w| if w.contains(char::is_whitespace) { format!("\"{w}\"") } else { w.clone() })
+                .collect::<Vec<_>>()
+                .join(" ");
+            let ask = proto::FindAsk {
+                q,
+                person,
+                project,
+                repo,
+                branch,
+                file,
+                session,
+                kind,
+                from,
+                to: None,
+                limit: Some(limit),
+            };
+            let v: serde_json::Value = match link.call(Request::Find { ask }).await {
+                Ok(v) => v,
+                Err(e) if e.to_string().starts_with("bad request") => {
+                    bail!("The running daemon predates huddle find: run `{CLI} stop` and try again.")
+                }
+                Err(e) => return Err(e),
+            };
+            if json {
+                println!("{}", serde_json::to_string_pretty(&v)?);
+            } else {
+                print!("{}", shown(&render::found(&v)));
             }
         }
         Cmd::Stop => {

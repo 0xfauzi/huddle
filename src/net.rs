@@ -2633,6 +2633,7 @@ mod tests {
             waits: None,
             takes: None,
             reach: None,
+            intents: Vec::new(),
         };
         let p = tidy_presence(Presence { sessions: vec![s], ..Default::default() });
         let d = crate::proto::Directory {
@@ -2676,6 +2677,7 @@ mod tests {
             waits: None,
             takes: None,
             reach: None,
+            intents: Vec::new(),
         };
         let p = tidy_presence(Presence { sessions: vec![s], ..Default::default() });
         assert_eq!(p.sessions[0].doing.as_deref(), Some("Join the Huddle: (team link)"));

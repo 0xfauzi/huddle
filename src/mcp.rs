@@ -180,6 +180,22 @@ pub struct AnswerTaskArgs {
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
+pub struct EditingArgs {
+    /// Antigravity: the conversation id supplied by your Huddle hook. Other agents omit it.
+    #[serde(default)]
+    pub session_id: Option<String>,
+    /// Files or folders (end a folder with /) you are about to edit, relative to your working folder.
+    #[serde(default)]
+    pub paths: Vec<String>,
+    /// For how many minutes (default 30, at most 120).
+    #[serde(default)]
+    pub minutes: Option<u32>,
+    /// Let go of the paths named, or of everything when none is named.
+    #[serde(default)]
+    pub let_go: Option<bool>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
 pub struct AskArgs {
     /// Antigravity: the conversation id supplied by your Huddle hook. Other agents omit it.
     #[serde(default)]
@@ -359,6 +375,24 @@ impl ReasonNetworkMcp {
         };
         // Notes are teammates' machines' words.
         let res = self.link.call::<SendResult>(req).await.map(|r| render::defang(&render::send_result(&r)));
+        Ok(self.finish(&key, res, true).await)
+    }
+
+    #[tool(description = "Tell teammates' agents in your project, ahead of time, that you are about to edit some \
+                          files or a folder for a while (a file you edit is told by itself; this is for before). \
+                          It locks nothing. Let go when done.")]
+    async fn editing(
+        &self,
+        Parameters(a): Parameters<EditingArgs>,
+        ctx: RequestContext<RoleServer>,
+    ) -> Result<CallToolResult, McpError> {
+        let key = match self.session_for(&ctx, a.session_id.as_deref()).await {
+            Ok(k) => k,
+            Err(e) => return Ok(failure(e)),
+        };
+        let req =
+            Request::Intend { key: key.clone(), paths: a.paths, minutes: a.minutes, let_go: a.let_go.unwrap_or(false) };
+        let res = self.link.call::<String>(req).await;
         Ok(self.finish(&key, res, true).await)
     }
 

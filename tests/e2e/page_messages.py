@@ -335,6 +335,7 @@ def part_refuse():
 
 def part_shown():
     P = Part("shown", {"alice": "mbp", "bob": "xps"})
+    P.shows_words("alice")  # (the check below finds bob's words on her screen)
     P.delivers("alice")  # (a message held for alice is not shown on her screen until she passes it on)
     logging_notifier(P)
     agents = []

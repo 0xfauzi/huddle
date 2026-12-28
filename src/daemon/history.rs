@@ -337,6 +337,19 @@ fn held_turn(session: &str, t: &live::EarlierTurn) -> h::TurnFull {
 }
 
 /// The work tree of a folder: the git repository it is in, unless that is the home folder or above it.
+/// The branch a checkout is on, from its HEAD file (no git process): None when HEAD is detached or cannot be read.
+fn head_branch(work: &Path) -> Option<String> {
+    let mut git = work.join(".git");
+    if git.is_file() {
+        // A worktree: `.git` names the folder that holds its HEAD.
+        let t = std::fs::read_to_string(&git).ok()?;
+        git = work.join(t.trim().strip_prefix("gitdir:")?.trim());
+    }
+    let head = std::fs::read_to_string(git.join("HEAD")).ok()?;
+    let b = head.trim().strip_prefix("ref: refs/heads/")?;
+    (!b.is_empty() && b.len() <= 200 && !b.chars().any(char::is_control)).then(|| b.to_string())
+}
+
 fn work_of(cwd: Option<&str>) -> Option<PathBuf> {
     activity::repo_root(Path::new(cwd?))
 }
@@ -377,6 +390,9 @@ impl Daemon {
                 let prev = k.with(|h| h.open_turn(&session)).flatten();
                 let start = if work.is_some() { lines::PENDING } else { lines::NO_GIT };
                 let turn = k.with(|h| h.turn_start(&session, "own", Some(&self.person), None, e.ev.at, None, start))?;
+                if let Some(b) = work.as_deref().and_then(head_branch) {
+                    k.with(|h| h.set_branch(turn, &b));
+                }
                 if work.is_some() {
                     k.before(turn, work.clone()).await;
                 }
@@ -935,6 +951,7 @@ impl Daemon {
         let (waits, waits_here) = (self.remote_waits(), self.approval_waits());
         let theirs_now = self.remote_states();
         let states = self.local_states();
+        let held_now = self.intents_by_activity(&self.intent_holders());
         let mut sessions = Vec::new();
         let bucket_ms = ((until.min(now) - since) / 96).max(60_000);
         let mut ids: Vec<(String, String)> = by_session.keys().cloned().collect();
@@ -1057,6 +1074,10 @@ impl Daemon {
                 files,
                 also_changing,
                 overlaps: overlap_refs,
+                intents: held_now
+                    .get(&id)
+                    .map(|(held, branch)| super::intent::refs(held, branch.as_ref(), &person, &events))
+                    .unwrap_or_default(),
                 messages: 0,
                 strand: None,
             };
@@ -1445,6 +1466,10 @@ impl Daemon {
         use h::ViewAction as A;
         let plain = |said: String| Ok(h::ViewActed { said, confirm: None });
         match a {
+            A::LetGo { session } => match self.intent_let_go_activity(&session) {
+                true => plain("Let go: teammates no longer see it as editing those files.".into()),
+                false => bail!("That session here holds nothing now."),
+            },
             A::Write { to, body, reply_to } => {
                 if body.trim().is_empty() {
                     bail!("empty message");

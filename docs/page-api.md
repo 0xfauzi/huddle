@@ -117,6 +117,7 @@ unsent, since the page cannot tell it from closing the tab.
 | `keys(person)` | `GET /api/people/words?person=` | | `{person, words: [12], digest, status, legacy, mine: [{machine, key}], theirs: [{machine, key}]}` |
 | `compare(person, digest)` | `POST /api/people/compare` | `{person, digest}` | `{confirm}`: the window shows the same words |
 | `forget(person)` | `POST /api/people/forget` | `{person}` | `{said}` |
+| `feed(after, since)` | `GET /api/feed?after=&since=` | | `{now, up, next, more, oldest, lines}`: the project day's account (docs/page.md, "Data for the drawings"); null from an older Huddle |
 | `days()` | `GET /api/team/days` | | `{now, from, keep_days, cut, sessions: [{id, person, machine, agent, label, start, end, last_at, project, runs: [[from, to]], together: [[from, to]], with?}]}` |
 
 The Team drawing reads `days()` for each person's 13 days before today (a bead per session, cut into days on the
@@ -259,6 +260,7 @@ the same request (refused: two steps). Admins, people and computers not in yet (
 | `uninstall()` | `POST /api/agents/take-off` | `{}` | `{said, stopping, next}` |
 | `historyClear()` | `POST /api/history/clear` | `{}` | `{said, history}` |
 | `setting(key, value, end_live)` | `POST /api/settings` | `{changes: {key: value}, end_live}` | `{said}`, `{confirm}` when it gives more away, `{restart}` |
+| `projectNotify(name)` | `GET /api/settings` | | what of the project `name` shows on this computer's screen: `{waits, finished, asks, mute, quiet_from, quiet_to, show, quiet_until}`, the defaults merged with `notify.projects.<name>.*`; written with `setting('notify.projects.<name>.<field>', value)` |
 | `folderOff(path)`, `folderOn(path)` | `POST /api/folders` | `{folder, off}` | `{said, restart}`; on: `{confirm}` |
 | `folders()` | `GET /api/folders` | | `{off, sessions_ran_in, odd, ran: [{folder, repo, sessions: [start ms], ends: [last event ms]}], since}` |
 | `doctor(peer)` | `GET /api/health(?peer=)` | | `{sections: [{title, checks: [{what, detail, todo, state}]}], repairs}`; the page numbers the checks and draws them as branches with marks (ok, problem, unknown, info) |
@@ -282,7 +284,7 @@ the daemon's message.
 
 | Function | Route | Sends | Gets |
 |---|---|---|---|
-| `view(since, session)` | `GET /api/view` | | `{team, view, live, ready, up}` (`up`: a mark of the Huddle that answers, new each time it starts: a page that sees it change ends the live sessions it showed that this one does not list in `live`); each session also has `overlaps: [{file, session, person, at}]`; a session's `strand` (only in a session this person is in) also has `asks: [{at, by, text}]`, what each driver first asked as they took the wheel (`by` null for the host, `text` one line of at most 160 characters) and `hosted` (it runs live, hosted from its person's Huddle, whether or not this computer is in it: `live` says this computer is in it); each message has `from_session` and `to_session` (activity ids, see below); `gates: [{id, session, text, at, deadline, approvers: [{name, online, since}]}]`, the tool calls of this person's own sessions that wait at the approval gate now: who was asked (`online`), and who holds approve but could not be reached, with when Huddle last heard from them |
+| `view(since, session)` | `GET /api/view` | | `{team, view, live, ready, up}` (`up`: a mark of the Huddle that answers, new each time it starts: a page that sees it change ends the live sessions it showed that this one does not list in `live`); each session also has `overlaps: [{file, session, person, at}]` and `intents: [{file, since, until, said, last, branch, turned}]` (what it holds now and who turned to it); a session's `strand` (only in a session this person is in) also has `asks: [{at, by, text}]`, what each driver first asked as they took the wheel (`by` null for the host, `text` one line of at most 160 characters) and `hosted` (it runs live, hosted from its person's Huddle, whether or not this computer is in it: `live` says this computer is in it); each message has `from_session` and `to_session` (activity ids, see below); `gates: [{id, session, text, at, deadline, approvers: [{name, online, since}]}]`, the tool calls of this person's own sessions that wait at the approval gate now: who was asked (`online`), and who holds approve but could not be reached, with when Huddle last heard from them |
 | `diff`, `confirm`, `act`, `viewAct`, `goLive`, `bind`, `joinSession` | `GET /api/diff`, `GET /api/confirm`, `POST /api/act`, `POST /api/view-act`, `POST /api/start`, `POST /api/bind`, `POST /api/join` | | unchanged |
 | `projects()` | `GET /api/projects`, `GET /api/gate` | | `{projects: [{id, name, owner, mine, admins, people, machines, repos, keys, waiting, gate: {rules, approvers, wait_s}}], gate_here, repos_seen}` |
 | `projectCreate(name, repos, people)` | `POST /api/projects/create` | `{name, repos, people}` | `{said, project}` |
@@ -487,6 +489,27 @@ is in no team yet.", "There is no project called NAME in your team.", "You are n
 it came to.", "There is nobody called NAME in your team.", "You and NAME share no project, so this computer holds
 nothing of what NAME did." A missing or doubled scope, or a `from` or `to` that is not a number, is an empty 400.
 
+## Finding something again
+
+`GET /api/search?q=&person=&project=&repo=&branch=&file=&session=&kind=&from=&to=&limit=` (IPC `Request::Find`,
+`huddle find`). Every parameter is optional; `kind` is `turn`, `change` or `message`; `from` and `to` are ms. Only
+what this computer keeps, under the same visibility rules as the day and the activity log, applied at the time of the
+search (DESIGN.md, "Finding something again"). A project the person is not in is refused with a sentence.
+
+```
+{q, words, searched, now, took_ms, took: {turns, changes, messages},
+ kept: {activity_days, history_days, changes_from, turns_from, messages_from},
+ recorded: {turns, changes, messages},          // what the narrowing leaves before words: "nothing recorded"
+ total, shown, turns_cut, no_branch, branch_unknown,
+ facets: {person, kind, repo, branch, project, file: [[value, count]]},
+ times: [[at, person, kind]], held: [[hour, person, count]],
+ hits: [{kind: "turn", session, id, at, person, repo, branch, field: "prompt"|"reply"|"file", line, cut_before,
+         cut_after, files, label, agent, task, rank}
+      | {kind: "change", session, at, first, n, by_class, person, machine, repo, file, command, label, agent,
+         kept_here, shared_only, task, rank}
+      | {kind: "message", at, from, to, other, dir, stage, line, session}]}
+```
+
 ## Writing and held messages
 
 Routes in `src/daemon/web/write.rs`; what they do is in `docs/page.md`, "Writing to many, and all held at once".
@@ -518,6 +541,7 @@ it.
 | `refused(since)` | `GET /api/write/refused?since=` | default: the last 7 days | `{rows: [{id, at, by, from, from_person, to, session, text}]}` |
 | `seen(id)` | `POST /api/write/seen` | `{id}` | `{seen, at}` |
 | `writeShown(ids)` | `POST /api/write/shown` | `{ids}` (at most 100) | `{told}`: the page drew these messages written to this person; the first time for each, its writer's computer is told `shown` |
+| `writeTalk(session, addr)` | `GET /api/write/talk?session=&addr=` | `addr`: a mailbox's `person/name`, for rows written before sessions were kept | `{session, messages: [as the view's]}`: what this computer keeps of the conversation with one session, as far back as kept, with the messages they answer and the answers to them, oldest first |
 | `writeBetween(person)` | `GET /api/write/between?person=` | the last 30 days | `{person, me, messages: [{id, dir, at, text, reply_to, from, to, by_person, agent_session, from_session, place, files, stage, stage_at, sent_here, seen_at}]}`: what this person and `person` wrote to each other (to each other's Huddle page, or answering one), oldest first; `stage` of one sent: `queued`, `accepted`, `shown`, `seen`, `replied`, `rejected`; `stage_at` when it got there; `by_my_agent` on what an agent of this person's wrote to `person`, and on `person`'s answers to it; `seen_at` of one received |
 
 - **`will`** (before): `now` (given to the agent now: it wakes, or reads it between tool calls), `pause` (with `fyi`:

@@ -455,7 +455,7 @@ function answers(){let a=$('#find9a');const r=FIND.r;if(!S9.findOn||!r){a?.remov
  const none=!fol.length&&!fileItems.length&&!ses.length&&!ppl.length;
  const H=r.held;
  a.replaceChildren(...[none&&!r.old?h('p',{cls:'fa9n'},`No path or session name with ${list(words(q))} in what this computer holds. Huddle sees paths and session names, not what anyone wrote.`):null,grp('Folders',fol,tot('folders',fs9.length)-fol.length),grp('Files',fileItems,fl.length>8?tot('files',fl.length)-fl.length:tot('files',fl.length)-Math.min(5,fl.length)),grp('Sessions',ses,tot('sessions',r.sessions.length)-ses.length),grp('People',ppl,r.people.length-ppl.length),
-  r.old?h('p',{cls:'fa9h'},'This Huddle is older than the page and cannot search what it holds.'):H?.from?h('p',{cls:'fa9h'},`Searched paths and session names this computer holds: teammates\u2019 work from ${date(H.from)}, yours from ${date(C.view().me_since||H.from)}.${(H.away||[]).map(x=>` ${x.person}\u2019s computer is away since ${date(x.since)} ${hm(x.since)}.`).join('')}`):null].filter(Boolean));
+  HUD.search?.more?.(q),r.old?h('p',{cls:'fa9h'},'This Huddle is older than the page and cannot search what it holds.'):H?.from?h('p',{cls:'fa9h'},`Searched paths and session names this computer holds: teammates\u2019 work from ${date(H.from)}, yours from ${date(C.view().me_since||H.from)}.${(H.away||[]).map(x=>` ${x.person}\u2019s computer is away since ${date(x.since)} ${hm(x.since)}.`).join('')}`):null].filter(Boolean));
  place()}
 /* the answers stand in the page, under the header, from the page's left edge: no card, no shadow, the day pushed down */
 function place(){const a=$('#find9a');if(!a)return;const hl=a.querySelector('.fa9h');if(hl&&innerWidth<560)a.prepend(hl)}
@@ -464,7 +464,7 @@ function keys(e){if(e.key==='Escape'){e.preventDefault();closeFind();return}if(e
 addEventListener('keydown',e=>{if(e.key==='/'&&!S9.findOn&&busy()&&!/^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName||'')&&!document.activeElement?.isContentEditable){e.preventDefault();openFind()}
  else if(e.key==='Escape'&&!S9.findOn&&/^(folder|theirs)$/.test(HUD.nav.where()||'')){e.preventDefault();HUD.nav.project()}});
 P9.head=()=>{if(busy())findBtn();else $('#find9')?.remove();if(busy())askAway()};
-P9.findOn=()=>S9.findOn;
+P9.findOn=()=>S9.findOn;P9.closeFind=closeFind;
 /* round 5: while the Session or Turn scrolls under its sticky band, the band keeps a strip of page under it, so no line is cut in half */
 {const sc=document.getElementById('scroll');if(sc)sc.addEventListener('scroll',()=>{const m=document.getElementById('map');if(m)m.classList.toggle('sc9',sc.scrollTop>40)},{passive:true})}
 /* Team (5.8): one grey line at the left of its axis when the store or an away computer cuts a teammate's 14 days */

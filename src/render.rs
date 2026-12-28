@@ -1113,6 +1113,110 @@ fn date_time(ms: i64) -> String {
     format!("{y:04}-{mo:02}-{d:02} {h:02}:{m:02}")
 }
 
+/// `huddle find` as text (`daemon/web/search.rs` answers it): how far back this computer keeps each kind, then each
+/// match, newest first, with the line it was found in. What a teammate's computer shared only as metadata says so.
+pub fn found(v: &serde_json::Value) -> String {
+    let s = |x: &serde_json::Value| plain(x.as_str().unwrap_or(""));
+    let n = |x: &serde_json::Value| x.as_u64().unwrap_or(0);
+    let mut out = String::new();
+    let k = &v["kept"];
+    let from =
+        |x: &serde_json::Value| x.as_i64().map(date_time).unwrap_or_else(|| "nowhere: history keeps nothing".into());
+    let _ = writeln!(
+        out,
+        "This computer keeps what agents did since {}, and what was said in your sessions and messages since {}.",
+        from(&k["changes_from"]),
+        from(&k["turns_from"])
+    );
+    let rec = &v["recorded"];
+    let recorded = n(&rec["turns"]) + n(&rec["changes"]) + n(&rec["messages"]);
+    let total = n(&v["total"]);
+    if !v["searched"].as_bool().unwrap_or(false) {
+        let _ = writeln!(out, "Give words to find, or narrow with --person, --file, --repo, --branch or --since.");
+        return out;
+    }
+    if total == 0 {
+        if recorded == 0 {
+            let _ = writeln!(out, "Nothing is recorded here for what you narrowed to, so there is nothing to find.");
+        } else {
+            let _ = writeln!(
+                out,
+                "No match in what is recorded for it: {} turns, {} changes and {} messages.",
+                n(&rec["turns"]),
+                n(&rec["changes"]),
+                n(&rec["messages"])
+            );
+        }
+    } else {
+        let _ = writeln!(
+            out,
+            "{total} {} (showing {}), from {} turns, {} changes and {} messages recorded:",
+            if total == 1 { "match" } else { "matches" },
+            n(&v["shown"]),
+            n(&rec["turns"]),
+            n(&rec["changes"]),
+            n(&rec["messages"])
+        );
+    }
+    if n(&v["no_branch"]) > 0 {
+        let _ = writeln!(out, "{} records with no branch kept here are left out.", n(&v["no_branch"]));
+    }
+    for h in v["hits"].as_array().into_iter().flatten() {
+        let at = date_time(h["at"].as_i64().unwrap_or(0));
+        let quoted = |l: &serde_json::Value| {
+            let line = s(l);
+            let pre = if h["cut_before"].as_bool().unwrap_or(false) { "..." } else { "" };
+            let post = if h["cut_after"].as_bool().unwrap_or(false) { "..." } else { "" };
+            format!("{pre}{line}{post}")
+        };
+        let place = |h: &serde_json::Value| {
+            let mut p = s(&h["label"]);
+            if let Some(r) = h["repo"].as_str() {
+                let _ = write!(p, " in {}", plain(r));
+            }
+            if let Some(b) = h["branch"].as_str() {
+                let _ = write!(p, " on {}", plain(b));
+            }
+            p
+        };
+        match h["kind"].as_str() {
+            Some("turn") => {
+                let what = match h["field"].as_str() {
+                    Some("prompt") => "asked",
+                    Some("reply") => "answered",
+                    _ => "changed files",
+                };
+                let _ = writeln!(out, "{at}  {}, {}: {what}", s(&h["person"]), place(h));
+                if !h["line"].is_null() {
+                    let _ = writeln!(out, "    {}", quoted(&h["line"]));
+                }
+                let files: Vec<String> = h["files"].as_array().into_iter().flatten().map(s).collect();
+                if !files.is_empty() {
+                    let _ = writeln!(out, "    files: {}", files.join(", "));
+                }
+            }
+            Some("change") => {
+                let times = n(&h["n"]);
+                let what = match h["file"].as_str() {
+                    Some(f) => {
+                        format!("{} {}", plain(f), if times == 1 { "once".into() } else { format!("{times} times") })
+                    }
+                    None => format!("{times} {}", if times == 1 { "event" } else { "events" }),
+                };
+                let _ = writeln!(out, "{at}  {}, {} on {}: {what}", s(&h["person"]), place(h), s(&h["machine"]));
+                if h["shared_only"].as_bool().unwrap_or(false) {
+                    let _ = writeln!(out, "    Only that it happened is kept here: no words of it.");
+                }
+            }
+            _ => {
+                let _ = writeln!(out, "{at}  {} to {}:", s(&h["from"]), s(&h["to"]));
+                let _ = writeln!(out, "    {}", quoted(&h["line"]));
+            }
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     #[test]
@@ -1560,6 +1664,7 @@ mod tests {
             waits: None,
             takes: None,
             reach: None,
+            intents: Vec::new(),
         };
         Directory {
             scope: None,

@@ -43,6 +43,26 @@ and the reference differ, this text decides. A rule that cannot hold is changed 
   left of the strand's start when they fit there in one, two and one lines, measured in the page's type; otherwise
   above the strand, where the drawing's width is theirs. What a session does, cut at two lines, is read whole where
   the keyboard or the pointer is on its name.
+- What happened, and now (issues 30 and 32, `src/web/feed.js`). Above the day, between the people line and the
+  hours, one line says what is true now ("3 sessions are open; 2 things wait, one for you; bob's xps is away. All of
+  today, 4 new") over the three newest lines, so that both show in the window as the page opens, at 1440x900 and at
+  1280x640; it costs the day 112 px and scrolls away. (Kept at the window's foot instead, it covered the day's last row
+  and its buttons at every scroll position.) Under the drawing, two columns. Left, "What happened today": one line each
+  in time order, the time, a short strand in the person's colour, and what in plain words ("bob's deploy-fix changed
+  run.sh", "You started migrations and asked: ...", "dan's rate-limit changed limit.rs and config.rs, and ended"); what
+  one session did in one minute of the clock is one line (on the busy world 56 lines become 43). A line's session name
+  opens its session or turn (yours, or one you joined) or a teammate's row. It follows the newest while the reader is at
+  its end; scrolled up, or with the pointer or keyboard on it, it holds still and counts what came ("3 new lines since
+  you scrolled up. Go to them"); a row cut by the list's edge is faded whole. One sentence narrows it: whose sessions,
+  which agent, what (changed files, turns, starts and ends). A line that reached this computer late keeps its own row
+  and says when it came and from which computer; a time the page could not reach Huddle, or Huddle started again, is a
+  line of its own. Right, "Now": what waits (for you, and what a session of the project waits for), each open session
+  with what it last did and how long ago, the project's computers that are away and for how long. Where a fact came
+  from is said where it matters: late news, a computer that is away. Nothing is said from silence: "was last heard from
+  at 13:00", never idle, stuck or done; the agent's own busy or idle is said as its agent's word. With only a mailbox:
+  that a mailbox does no work, so nothing says what its person does. Each session name leads to its row, which keeps
+  its buttons. A teammate's session one is not in shows only that it started, the files it changed and that it ended,
+  as its strand does.
 - Earlier days: a list under the drawing, of the sessions that ran in the project's repositories (the view's `earlier[].projects`). Empty project: one sentence that says what to do.
 
 ## Session, Turn, File
@@ -338,6 +358,42 @@ whether their page is open or not, and with their computer off (then it waits, a
 - **Opening the page.** With nothing else asked for (no notification pressed, no session to join), a page opened while
   something a person wrote waits opens on Team, where it is answered.
 
+## Several questions at once (`threads.js`)
+
+A conversation in the side panel where several questions go on at once keeps each question with its answers. Messages
+already say which message they answer (`reply_to`); the page follows that up to the first message it has.
+
+- **Only where it was mixed.** A question, its answers and the answers to those are one thread. A thread is drawn as
+  one only when a message of another thread came between its first and its last; a plain back and forth stays a list,
+  as before.
+- **Closed and open.** Closed, a thread is its question, its last answer with how far it got (reached, given, seen),
+  and "Show both answers" or "Show all N answers"; open, every answer, in place, with the button where it was, and
+  for more than three answers a second one under them that closes the thread and keeps the reader's place. One line
+  per thread (`draw.js` `D.branch`), in the asker's colour, runs from the question's dot into each answer's dot; a
+  question this computer does not have is a hollow ring. The panel's "N earlier" counts
+  threads and messages as they stand.
+- **Answering one thread.** "Answer" under a thread writes to the one who wrote its newest answer, as the answer to that
+  message: over the field, which question it answers and who gets it, and "Write a new message instead" leaves it. What was typed
+  and not sent stays with each thread, in the page's memory, as the plain field's does.
+- **From the day.** A message line in the day opens its conversation at that message, its thread open.
+- **As far back as kept.** The panel reads the conversation from what this computer keeps (`/api/write/talk`), not
+  only today: older messages carry their date. It works while the other person is away; what `huddle history clear`
+  or the days kept took is gone from the panel and the day at once.
+- **Odd cases.** An answer whose question this computer does not have (cleared, older than what is kept, or never
+  came) says so, once the whole conversation is read. An answer that arrives before its question is placed after it. A question whose thread line has no question to start from is
+  drawn in the colour of whom its answers went to, when that is one person, else grey. "Answered" stands under a
+  message only when its answer is on this computer; otherwise it says it was read and that its answer is not here (an
+  answer the asker's computer refused, for one: the agent that sent it is told so at once, "refused: these two agents
+  have exchanged a lot of messages ...").
+- In the day drawing, the threads between the same two strands keep the order they were sent in on both strands and
+  run side by side; crowded, they run straight across. The layout with the fewest crossings is chosen, measured on the
+  drawn paths (a crossing under 25 degrees, near an end, or two threads lying over each other counts as worse). What
+  still crosses is cut by its own path, 5 px before and after, with round ends (`draw.js` `D.uncross`); no white outline
+  of the upper thread cuts it, and a cut that would leave under 14 px before an end is not made. A strand too short
+  for its threads (a teammate who left a minute after beginning) cannot keep them apart: they then lie over one another.
+  An answer from another session of the same person, on another computer too, joins the thread of what it answers, and says where it came from ("bob’s Claude Code in api-claude-2 on xps2"). A conversation
+  whose session the page no longer shows (taken out of its project) closes and says why.
+
 ## Being told what is for you (phase 9)
 
 A person is told what is theirs, wherever they are looking and with the page closed; everything else stays quiet.
@@ -361,13 +417,17 @@ a screen reader; `bob` and `api-claude` stand for the teammate and the session.
 | A guest suggests something there and waits | alice suggests something in api-claude | the suggestion, one line |
 | What they suggested was sent or set aside | bob sent your suggestion to Claude Code; bob set your suggestion aside; Your suggestion was not sent | In api-claude. (and why, when it was not sent) |
 | A message is held for them, the first time from someone | A message from bob is held for you | To api-claude: the message (or: 3 messages, the first to api-claude) |
+| Someone knocks: asks them to look at a session, or to look at it with them | alice asks you to look at api-claude; alice asks to look at api-claude with you | the note, one line |
+| A session of theirs finished its turn (only where they chose it for the project) | api-claude finished its turn | Your Claude Code session, in api. |
 
 An agent's message is never said to be the person's: it is "bob's api-claude wrote to you". A question an agent asks
 in a live session has its own window, so it is not told again. Many at once are one notification: the same title said
 once with how many ("bob wrote to you, four times", then "The last: " and its words), else the titles, each with how
 many, up to three ("Three things for you", "bob wrote to you, 2 times. alice came into api-claude. And 1 more on
-Huddle's page."). Without its words (below): "Something is for you on Huddle's page" or "Three things are for you on
-Huddle's page", with no names.
+Huddle's page."). By default the screen shows who and what, and none of anyone's words: no message, note,
+suggestion or command, only the title and a plain line ("bob asks you to approve", "bob's session api-claude wants to
+run Bash"; "On Huddle's page." where nothing else is left). The words show only where the person chose so. Without
+names (below): "Something is for you on Huddle's page" or "Three things are for you on Huddle's page".
 
 A session to join is one thing, whatever rights let the person in, and one key (`join:<session>`): a second right is
 no news, and the same session is never told again as new. Only a right to watch in full lets one in; a right to drive
@@ -419,10 +479,37 @@ tell it again. At start, what waits that was never told and came in the last 15 
   gathered into it ("bob wrote to you, three times."); the same words twice in a minute wait a minute. The wheel is
   left to the session's own page when it is in view, which says "You drive now." itself. No sound.
 
-**Choosing, on This computer.** "What is for you shows on this computer's screen with who and what / without its words
-/ not at all." "Quiet for an hour or until tomorrow" (8:00 tomorrow), then "Quiet until 15:20. Show again now". When
+**Choosing, on This computer.** "What is for you shows on this computer's screen with who and what, without anyone's
+words / with who and what, and the words / without names or words / not at all." The first is the default (issue 23:
+before it, the words showed unless one chose otherwise; a notification can be read by anyone near the screen). "Quiet for an hour or until tomorrow" (8:00 tomorrow), then "Quiet until 15:20. Show again now". When
 quiet ends, what came meanwhile and still waits is told once, together ("While it was quiet"). The tab's count is
 there whatever is chosen. `[notify] show`, `quiet_until`, `tell_quiet` in config.toml.
+
+**Choosing, per project** (issue 23; the project's panel, "On this computer's screen"; `src/web/notice.js`). Three
+sentences with the chosen word underlined: "What waits for you here, a request to answer or a message held for you,
+shows." (default shows); "A session of yours that finishes its turn does not show." (default); "Someone who asks you
+to look at a session, or to join one, shows." (default). Then "Quiet every day from 22:00 to 08:00", in this
+computer's time, over midnight where it runs over it (the same time twice is no quiet), and "Mute api". All of it is
+the person's, on this computer only, in config.toml (`[notify.projects.api]`, keys `waits`, `finished`, `asks`,
+`mute`, `quiet_from`, `quiet_to`); it never travels to teammates and needs no window, as it gives nobody more.
+- *Only the screen.* What is not shown still waits on the page, where it always does: Now, the tab's count and its
+  place. A request is answered, refused or runs out by its deadline as before; no right, window or approval reads a
+  project choice (`foryou.rs`, `gate`, is only asked before the computer's own notification). Finished turns are in
+  What happened today, each with its session's link: that, with what waits, is where what was kept off the screen is
+  read afterwards, so no other list was built.
+- *Which project.* A thing counts for the projects its session is in, as the page shows them. It shows if one of
+  those projects is not muted, has its kind chosen (where it is one of the three kinds) and is not in its quiet hours.
+  What is none of the three kinds (the wheel, a guest who came, what became of a suggestion) is kept off the screen
+  by Mute and quiet hours only. Something of no project (a message to the person's own mailbox, a session in no
+  project) is kept off the screen only by the computer's own choices above, except a finished turn, which shows only
+  where a project chose it. Something only of projects this computer is no longer in is not shown at all.
+- *Quiet hours.* What comes during them and still waits is told once when they end ("While it was quiet"); what was
+  answered meanwhile is not. Muted is never told later.
+- *A teammate's link.* When a teammate's computer drops off and comes back, nothing they let one join is told again,
+  and a guest whose link drops and joins again within 30 minutes is not told as having come in again.
+- *Task events* join here when tasks exist: `cat_of` in `foryou.rs` names the kind each thing counts as.
+- The writer of a message to a person whose project is muted or quiet now reads that it waits on that person's page
+  (as with quiet above), never that it showed.
 
 **Writing to someone who is quiet.** By default the writer is not told that the person is quiet: the writer reads what
 is true of any message to a person, that it waits on their page. Being quiet says where a person is (away, busy, asleep),
@@ -621,6 +708,36 @@ older Huddle) shows nothing and breaks nothing: a route that answers 404 is said
   person's own sessions. When another row stands between the two, no thread crosses it: each strand keeps its knot
   and a short stub, with words naming the other session ("AccessList.tsx also in bob's inbox-badges").
 
+## Finding something again (`search.js`, daemon `web/search.rs`)
+
+"Find" in the header, on every screen (and `/`), opens one screen whose headline is the field. Where a large project
+shows its own Find of places (`parts.js`), that keeps the header and its answers gain one line, "N matches in what
+was said and changed here. Show them", that opens this screen with the same words.
+
+- **Nothing typed (and no match).** One sentence says how far back this computer keeps what was said (history) and what agents did
+  (the activity log), and how much it holds; under it, the kept period drawn: a strand per person from where keeping
+  starts to now, standing up where something is recorded. A faint line marks where what agents did stops being kept.
+  A strand starts at that person's first kept record; a computer that began keeping after the period starts says
+  so and draws from there. With matches there is no drawing: the days of the list say when, and the matches come
+  first.
+- **Words.** The sentence says how many match and where ("3 in what was asked or answered and 6 in what agents
+  did") and "Kept since 22 December". Then one line, "Narrow by who what file when branch": a word opens its
+  values, each underlined with its count (Who, What, Repository, Project, File, When, Branch with how many have no
+  branch kept). Narrowed words show in one "Only" line, each with the words that drop it ("anyone", "any file", "any time"), and "Show everything again".
+- **No match, or nothing recorded.** No match says what is recorded that it looked through ("17 turns asked and
+  answered, 352 changes agents made and 0 messages"); when the narrowing leaves nothing at all, it says nothing is
+  recorded for it, so there is nothing to find.
+- **The list.** Matches by day, newest first, each day with "Open the day". A row: the session (yours by its name,
+  a teammate's as "carol's Claude Code"), the matching line with the words in bold and quoted, and repository, branch and time; a
+  session kept here is named by its first prompt. A teammate's work that reached this computer only as metadata
+  says, at the first row of that computer, "carol's nuc shared only that this happened: no words of it reach this
+  computer."
+- **Going and coming back.** A turn opens at that turn of its session; a change opens its session when this
+  computer has it, the teammate's session when they let you look, else the day; a message opens its session or the
+  person. Escape climbs as everywhere (turn, session) and then comes back to the same results, scrolled where they
+  were, with focus on the row that was opened. Arrow keys move between rows; ArrowDown from the field goes to the
+  first.
+
 ## Checks
 `tests/web/run.js` drives the page by real clicks against a stub daemon (`tests/web/stub.js`): a new person starts
 a team, a second person joins, both reach a live session, then every screen and state on a full sample team and on
@@ -640,7 +757,7 @@ suggestion, driving, an approval, rights taken back, and leaving. Its parts run 
 Each of the other `tests/e2e/page_*.py` is one area of the page used the same way, against real daemons: back
 (`page_back.py`, `page_back_live.py`: restarts, crashes, a cut network, removal, reloads), cover (`page_cover.py`: what
 a day or a week came to, and the tour of `docs/page-coverage.md`), the project day (`page_day.py`), live sessions
-(`page_live.py`), the loose ends (`page_loose.py`), mailboxes and shell sessions (`page_mailboxes.py`), messages (`page_messages.py`, `page_p2p.py`), rights
+(`page_live.py`), the account under the day (`page_feed.py`), the loose ends (`page_loose.py`), mailboxes and shell sessions (`page_mailboxes.py`), messages (`page_messages.py`, `page_p2p.py`), rights
 (`page_rights.py`, `page_rights_ui.py`), sessions (`page_sessions.py`), the start (`page_start.py`), Team
 (`page_team.py`), what the page says being true (`page_truth.py`), a VPN (`page_vpn.py`, as root, in network
 namespaces) and what waits (`page_waits.py`); `page_data.py` reads the drawings' data by HTTP. Each is cut into parts
@@ -677,9 +794,21 @@ in a repository no project of this person's (shared with its owner) lists appear
   person joined as a guest (empty when there are none, and for this person's own sessions). `with`, on a live session
   this person hosted: `[{person, together}]` for each person who joined it. Sessions history kept that the log no
   longer has are listed from history. At most 20000 sessions, the latest, with `cut: true`.
+- `GET /api/feed?after=N` (`since=ms` on the first ask, with `after=0`; `src/daemon/web/feed.rs`): `{now, up, next,
+  more, oldest, lines: [{id, at, told, here, person, machine, session, label, agent, repo, projects, kind, inside,
+  file?, prompt?, turn_at?, by?}]}`. The activity log's events after the id `after`, at most 500 (`more` when there
+  are others: ask again from `next`), so a page asks from its last `next` and gets each event once, a late one too.
+  `kind`: `start`, `end`, `change` (an edit or write, `file`), and only for a session this person is in (`inside`):
+  `prompt` (with the turn's first line and its time, from history) and `stop`. A teammate's event only where a project
+  both computers are in lists its repository now. `told` is when it reached this computer; `here`, that this
+  computer's own hook saw it; `up`, when this Huddle started (a change says it started again).
 - `GET /api/view`: each session also has `overlaps: [{file, session, person, at}]`: for each file another person's
   session also changed (`also_changing`), that session's activity id, its person, and when the overlap was found (the
   later of the two changes); only where this person may see the other session. At most 50 a session.
+  Each session also has `intents: [{file, since, until, said, branch, turned: [{file, session, person, at}]}]`: the
+  files it holds now (edited in the last 20 minutes, or said ahead with the `editing` tool), when it last changed each (`last`), until when, and the other
+  people's sessions that read or changed one since; drawn with the overlaps, and named in the row label
+  (`S.holdLine` in day.js). `POST /api/view-act {act: 'let_go', session}` lets go of all a session of this computer holds.
 - `GET /api/folders`: also `ran: [{folder, repo, sessions: [start ms], ends: [last event ms]}]` and `since`: each folder this computer's
   sessions ran in (those of `sessions_ran_in`, and those known from the activity log), with the repository its events
   name (`null` outside a git repository) and when each of its sessions in the last 14 days started (`sessions`) and had

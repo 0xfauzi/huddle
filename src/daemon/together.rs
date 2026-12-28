@@ -266,6 +266,16 @@ pub(super) fn refused(code: &str, words: impl Into<String>) -> Value {
 type RoomOf = (Vec<(String, EndpointId)>, Option<(String, String, Option<EndpointId>)>, Vec<String>);
 
 impl Daemon {
+    /// The knocks that wait for this person now, for the computer's own notification (`foryou`): the page draws them
+    /// itself (room.js).
+    pub(super) fn knocks_waiting(&self) -> Vec<Knock> {
+        let now = util::now_ms();
+        let t = self.together.lock().unwrap();
+        t.inn.values().filter(|i| i.waits(now)).map(|i| i.k.clone()).collect()
+    }
+}
+
+impl Daemon {
     pub(super) fn together_load(&self) {
         let kept: Kept =
             std::fs::read_to_string(kept_file()).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
@@ -403,7 +413,9 @@ impl Daemon {
             Act::Knock { to, session, words } => self.act_knock(&to, session.as_deref(), &words).await,
             Act::Answer { id, answer } if self.fine_has(&id) => self.fine_act(&id, answer == "fine", ""),
             Act::Answer { id, answer } if id == super::bandcmds::OFFER_ID => {
-                self.wheel_guest_offer(answer == "take").map(|w| json!({ "ok": true, "words": w }))
+                let w =
+                    if answer == "take" { self.wheel_guest_heard(false).await } else { self.wheel_guest_offer(false) };
+                w.map(|w| json!({ "ok": true, "words": w }))
             }
             Act::Answer { id, answer } if !self.ask_has(&id) => self.act_answer(&id, &answer).await,
             Act::Withdraw { id } => self.act_withdraw(&id, "withdrawn", None),

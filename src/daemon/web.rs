@@ -161,14 +161,21 @@ const PAGE_SCRIPTS: &[(&str, &str)] = &[
     ("approve.js", include_str!("../web/approve.js")),
     ("record9.js", include_str!("../web/record9.js")),
     ("zoom.js", include_str!("../web/zoom.js")),
+    // The project day's account: what happened, in order, and what is true now (`web/feed.rs`).
+    ("feed.js", include_str!("../web/feed.js")),
     ("wheel.js", include_str!("../web/wheel.js")),
     ("reach.js", include_str!("../web/reach.js")),
     ("words9.js", include_str!("../web/words9.js")),
+    ("threads.js", include_str!("../web/threads.js")),
     // Places: where work is, said with the code's own folders (the rule), and the page's parts of it (`web/parts.rs`).
     ("where.js", include_str!("../web/where.js")),
     ("parts.js", include_str!("../web/parts.js")),
     // Work asked for, taken and handed over (`daemon/tasks.rs`): the project's tasks and the panel of one.
     ("tasks.js", include_str!("../web/tasks.js")),
+    // Finding something again in what this computer keeps (`web/search.rs`).
+    ("search.js", include_str!("../web/search.js")),
+    // What of a project reaches this computer's screen, in the project's panel (`daemon/foryou.rs`, `gate`).
+    ("notice.js", include_str!("../web/notice.js")),
 ];
 const HOST_FONT: &[u8] = include_bytes!("../web/host.woff2");
 const MONO_FONT: &[u8] = include_bytes!("../web/mono.woff2");
@@ -1674,12 +1681,41 @@ impl Daemon {
                     Err(e) => said_no(e),
                 }
             }
+            // Finding something again in what this computer keeps (`web/find.rs`): words, then narrowing.
+            "/api/search" => {
+                let text = |k: &str| q.get(k).filter(|v| !v.is_empty() && v.len() <= 400).cloned();
+                let num = |k: &str| q.get(k).and_then(|v| v.parse::<i64>().ok());
+                let ask = crate::proto::FindAsk {
+                    q: text("q").unwrap_or_default(),
+                    person: text("person"),
+                    project: text("project"),
+                    repo: text("repo"),
+                    branch: text("branch"),
+                    file: text("file"),
+                    session: text("session"),
+                    kind: text("kind"),
+                    from: num("from"),
+                    to: num("to"),
+                    limit: num("limit").and_then(|n| usize::try_from(n).ok()),
+                };
+                match self.search(&ask) {
+                    Ok(v) => reply_json(v),
+                    Err(e) => said_no(e),
+                }
+            }
             // "Check it" beside a folder typed for a new session (`web/folder.rs`)
             "/api/folders/check" => {
                 let Some(f) = q.get("folder").filter(|f| !f.is_empty() && f.len() <= 4096) else {
                     return refuse(StatusCode::BAD_REQUEST);
                 };
                 match self.page_folder_check(f) {
+                    Ok(v) => reply_json(v),
+                    Err(e) => said_no(e),
+                }
+            }
+            "/api/feed" => {
+                let num = |k: &str| q.get(k).and_then(|s| s.parse::<i64>().ok());
+                match self.page_feed(num("after").unwrap_or(0), num("since").unwrap_or(0)) {
                     Ok(v) => reply_json(v),
                     Err(e) => said_no(e),
                 }
@@ -2369,6 +2405,7 @@ mod approve;
 mod computer;
 mod days;
 mod drafts;
+mod feed;
 pub(super) use drafts::forget_file as forget_drafts_file;
 mod folder;
 mod follow;
@@ -2379,6 +2416,7 @@ mod record;
 mod rights;
 /// A gate rule in the page's words, for Huddle's window too (`approver`).
 pub(super) use rights::rule_words;
+mod search;
 mod strip;
 mod sum;
 mod tasks;

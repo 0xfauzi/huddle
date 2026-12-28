@@ -291,6 +291,24 @@ impl Daemon {
 
     /// Sends a joined-session frame to `peer`: on `link` only, if given.
     pub(super) fn send_joined(&self, peer: &EndpointId, link: Option<u64>, w: Wire) -> bool {
+        // A final answer is kept for a while: sent over a link that had already closed, it is lost, and the guest's
+        // Huddle asks again once it is back (`take_guest_send`), which then gets this answer, not a refusal.
+        if let Wire::GuestReceipt { id, state, note } = &w
+            && state != "queued"
+        {
+            let now = util::now_ms();
+            let mut k = self.receipts_sent.lock().unwrap();
+            k.retain(|_, (at, _, _)| now - *at < joined::SEEN_KEEP_MS);
+            if k.len() < 4096 {
+                k.entry(id.clone()).or_insert_with(|| (now, state.clone(), note.clone()));
+            }
+            drop(k);
+            // An answer that ends it for good is kept on disk too: after this Huddle restarts, a copy sent again is
+            // refused, never taken a second time. (Dropped with a closed link is not such an answer: it is sent again.)
+            if matches!(state.as_str(), "released" | "taken" | "answered" | "changed" | "ignored") {
+                let _ = self.inner.lock().unwrap().store.mark_used(id, now);
+            }
+        }
         #[cfg(test)]
         if let Some(f) = self.fake_joined.lock().unwrap().as_mut() {
             let ok = f.links.get(peer).is_some_and(|l| link.is_none_or(|w| w == *l));
@@ -1008,6 +1026,11 @@ impl Daemon {
                     self.send_joined(&peer, Some(link), w);
                     return;
                 }
+                let kept = self.receipts_sent.lock().unwrap().get(&b.id).map(|(_, s, n)| (s.clone(), n.clone()));
+                if let Some((state, note)) = kept {
+                    self.send_joined(&peer, Some(link), Wire::GuestReceipt { id: b.id.clone(), state, note });
+                    return;
+                }
                 return refused("it was already received".into());
             }
             st.seen.insert(b.id.clone(), now);
@@ -1105,8 +1128,11 @@ impl Daemon {
             Role::Suggest => Right::WatchFull,
             Role::Drive => Right::Drive,
         };
-        let person_ok =
-            link.is_some() && team.is_active(&peer) && team.member(&peer).is_some_and(|m| m.person == b.guest);
+        // A suggestion waits on for a guest whose link closed (`joined_link_closed`): it may go while they are away,
+        // and its receipt reaches them once they are back. A prompt to drive needs them in the session now.
+        let person_ok = (link.is_some() || b.role == Role::Suggest)
+            && team.is_active(&peer)
+            && team.member(&peer).is_some_and(|m| m.person == b.guest);
         let grant_ok = person_ok && self.may_use_under(&b.guest, &peer, right, &sref, now, &b.grant);
         let fault = {
             let mut st = self.joined.lock().unwrap();
@@ -2391,6 +2417,38 @@ pub(crate) mod tests {
         assert_eq!(waiting(&w).len(), 1);
     }
 
+    /// After the host's Huddle restarts it remembers nothing of what waited, nor which ids it saw: a suggestion it
+    /// answered for good before (set aside, answered in words, or sent in), sent again by the guest's Huddle, is refused, never
+    /// taken a second time.
+    #[tokio::test]
+    async fn a_suggestion_answered_before_a_restart_is_not_taken_again() {
+        let w = world();
+        let g = grant(&w, "bob");
+        hosting(&w);
+        bob_joins(&w).await.unwrap();
+        for end in ["ignored", "answered", "released"] {
+            take_sent(&w.a, &w.b.key.public());
+            let s = input(&w, &w.b.key, "bob", &g, end);
+            w.a.take_guest_send(w.b.key.public(), A_LINK, s.clone(), end.into());
+            let code = waiting(&w)[0].code.clone();
+            if end == "ignored" {
+                w.a.ignore(&code).unwrap();
+            } else if end == "released" {
+                w.a.turn(&code, None).unwrap();
+            } else {
+                w.a.band_end(&code, "answered", "alice answered").unwrap();
+            }
+            // The restart: what was in memory is gone.
+            w.a.joined.lock().unwrap().seen.clear();
+            w.a.receipts_sent.lock().unwrap().clear();
+            take_sent(&w.a, &w.b.key.public());
+            w.a.take_guest_send(w.b.key.public(), A_LINK, s, end.into());
+            let r = receipts(&take_sent(&w.a, &w.b.key.public()));
+            assert!(r.len() == 1 && r[0].1 == "refused", "{end}: {r:?}");
+            assert!(waiting(&w).is_empty(), "{end}");
+        }
+    }
+
     #[tokio::test]
     async fn a_replayed_or_stale_input_is_refused() {
         let w = world();
@@ -2406,10 +2464,17 @@ pub(crate) mod tests {
         let r = receipts(&take_sent(&w.a, &w.b.key.public()));
         assert_eq!(r.iter().map(|(_, s, _)| s.as_str()).collect::<Vec<_>>(), ["queued", "queued"], "{r:?}");
         assert_eq!(waiting(&w).len(), 1);
-        // Once it no longer waits, a replay is refused.
+        // Once it no longer waits, a replay gets the answer it had (that receipt may have been lost with a link), and
+        // waits no more.
         let code = waiting(&w)[0].code.clone();
         w.a.ignore(&code).unwrap();
         take_sent(&w.a, &w.b.key.public());
+        w.a.take_guest_send(w.b.key.public(), A_LINK, s.clone(), "hi".into());
+        let r = receipts(&take_sent(&w.a, &w.b.key.public()));
+        assert!(r.len() == 1 && r[0].1 == "ignored", "{r:?}");
+        assert!(waiting(&w).is_empty());
+        // With no answer kept, it is refused.
+        w.a.receipts_sent.lock().unwrap().clear();
         w.a.take_guest_send(w.b.key.public(), A_LINK, s, "hi".into());
         let r = receipts(&take_sent(&w.a, &w.b.key.public()));
         assert!(r.len() == 1 && r[0].1 == "refused" && r[0].2.contains("already received"), "{r:?}");
