@@ -12,6 +12,7 @@ import os, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import page_story as S
 import page_back_live as L
+
 from page_story import until
 
 
@@ -23,6 +24,10 @@ def go(P):
         return
     P.click("alice", "Ask someone in", ms=15000)
     P.fill("alice", "Why (they read it first)", "the retry calls twice, why?")
+    # "Write to bob" comes in above the form when bob's link is heard, and moves it: a press within a quarter of a second of
+    # that is left out on purpose (page.js, SLID), and no person reads and presses that fast
+    until(lambda: "Write to bob" in P.text("alice"), 15)
+    time.sleep(0.5)
     P.click("alice", "Ask bob")
     P.check("alice reads where her knock is", until(lambda: "Asked bob to look at" in P.text("alice"), 15), P.text("alice")[-600:])
     P.check("bob's tab counts it", until(lambda: L.ev(P, "bob", "document.title").startswith("(1)"), 15), L.ev(P, "bob", "document.title"))

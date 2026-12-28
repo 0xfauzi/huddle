@@ -30,3 +30,5 @@ or keeps someone out. Everything else is written here and does not hold anything
   guest's own rows live only in memory; the fix is for the host to send a guest's waiting suggestions back when they join
   (a new field in the join's view), or for the guest to keep its own on disk.
 - A guest whose computer sleeps for about eight seconds or more loses the wheel and asks for it again.
+- After the first full release: replaying a finished session, and viewing the page from another device (which needs a
+  design for who may see what before anything is built).

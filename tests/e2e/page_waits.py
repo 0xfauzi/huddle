@@ -245,7 +245,7 @@ def part_waits():
         P.see("alice", "Answered at", ms=20000)
         time.sleep(1)
         edge = js(P, "alice", "(()=>{const g=document.querySelector('#side9 svg.mw9g,#side svg.mw9g')"
-                              ".getBoundingClientRect(),t=[...document.querySelectorAll('#zoom button')].pop()"
+                              ".getBoundingClientRect(),t=[...document.querySelectorAll('header button')].filter(b=>b.offsetWidth).reduce((a,b)=>b.getBoundingClientRect().right>a.getBoundingClientRect().right?b:a)"
                               ".getBoundingClientRect();return [Math.round(g.right),Math.round(t.right)]})()")
         P.check("the answer's drawing ends where the page's words do, not past the panel", edge[0] <= edge[1] + 1, edge)
         P.shot("alice", "answered")
