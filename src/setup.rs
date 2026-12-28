@@ -1625,10 +1625,19 @@ async fn install_service(exe: &Path, remove: bool, dry: bool, running: Running) 
                 crate::stop_daemon().await;
             }
             Command::new("systemctl").args(["--user", "daemon-reload"]).stdin(std::process::Stdio::null()).output()?;
-            let out = Command::new("systemctl")
-                .args(["--user", "enable", "--now", &format!("{}.service", service_name())])
+            // By its path: with XDG_CONFIG_HOME set, systemd does not look in ~/.config, and links the file from there.
+            // Started by its name, which it has from then on.
+            let mut out = Command::new("systemctl")
+                .args(["--user", "enable"])
+                .arg(&path)
                 .stdin(std::process::Stdio::null())
                 .output()?;
+            if out.status.success() {
+                out = Command::new("systemctl")
+                    .args(["--user", "start", &format!("{}.service", service_name())])
+                    .stdin(std::process::Stdio::null())
+                    .output()?;
+            }
             if !out.status.success() {
                 let _ = std::fs::remove_file(&path);
                 return Err(anyhow!("systemctl: {}", String::from_utf8_lossy(&out.stderr).trim()));
