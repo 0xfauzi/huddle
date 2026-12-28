@@ -636,7 +636,7 @@ was said and changed here. Show them", that opens this screen with the same word
 - **Words.** The sentence says how many match and where ("3 in what was asked or answered and 6 in what agents
   did") and "Kept since 22 December". Then one line, "Narrow by who what file when branch": a word opens its
   values, each underlined with its count (Who, What, Repository, Project, File, When, Branch with how many have no
-  branch kept). Narrowed words show in one "Only" line, each with "any" to drop it, and "Show everything again".
+  branch kept). Narrowed words show in one "Only" line, each with the words that drop it ("anyone", "any file", "any time"), and "Show everything again".
 - **No match, or nothing recorded.** No match says what is recorded that it looked through ("17 turns asked and
   answered, 352 changes agents made and 0 messages"); when the narrowing leaves nothing at all, it says nothing is
   recorded for it, so there is nothing to find.

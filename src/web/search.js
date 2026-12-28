@@ -15,6 +15,8 @@ const DAY=864e5;
 const S={};HUD.screens.search=S;
 const SR={};HUD.search=SR;
 const ui={open:null,q:'',n:{},limit:100,r:null,err:null,seq:0,busy:false,timer:0,back:null,scroll:0,typed:false};
+/* what dropping one narrowing gives back, in words */
+const ANY={person:'anyone',kind:'any kind',repo:'any repository',project:'any project',file:'any file',period:'any time',branch:'any branch',session:'any session'};
 const KINDS={turn:'asked or answered',change:'what agents did',message:'messages'};
 const midnight=t=>{const d=new Date(t);d.setHours(0,0,0,0);return d.getTime()};
 const MON=['January','February','March','April','May','June','July','August','September','October','November','December'];
@@ -119,7 +121,7 @@ function narrow(r){const F=r.facets||{},n=ui.n,on=narrowWords().length;
   {const fs=(F.file||[]).map(([f])=>f);line('File','file',F.file,f=>apart(f,fs))}
   if(n.period==null)rows.push(['When','period',()=>[['today','today'],['week','the last 7 days'],['month','the last 30 days']].map(([v,t])=>h('button',{cls:'lnk sr9nb',on:()=>set('period',v)},t))]);
   if(F.branch?.length&&n.branch==null)rows.push(['Branch','branch',()=>[...F.branch.slice(0,6).flatMap(([v,c])=>[h('button',{cls:'lnk sr9nb',on:()=>set('branch',v),'aria-label':`Only branch ${v}: ${plural(c,'match','matches')}`},v),h('span',{cls:'sr9c'},` ${n0(c)}`)]),r.branch_unknown?h('span',{cls:'sr9c'},`${n0(r.branch_unknown)} with no branch kept`):'']])}
- const act=on?h('p',{cls:'sr9n sr9on'},h('span',{cls:'sr9nl'},'Only'),...Object.entries(n).filter(([,v])=>v!=null&&v!=='').flatMap(([k,v],i)=>[i?', ':'',h('b',{},k==='person'?who(v):k==='kind'?KINDS[v]:k==='period'?(v==='today'?'today':v==='week'?'the last 7 days':'the last 30 days'):k==='branch'?`branch ${v}`:k==='file'?base(v):v),' ',h('button',{cls:'lnk sr9x9',on:()=>set(k,null),'aria-label':`Stop narrowing to ${v}`},'any')]),' ',D.lnk('Show everything again',()=>{ui.n={};ui.limit=100;C.say('Showing every match again.');run(true)})):null;
+ const act=on?h('p',{cls:'sr9n sr9on'},h('span',{cls:'sr9nl'},'Only'),...Object.entries(n).filter(([,v])=>v!=null&&v!=='').flatMap(([k,v],i)=>[i?', ':'',h('b',{},k==='person'?who(v):k==='kind'?KINDS[v]:k==='period'?(v==='today'?'today':v==='week'?'the last 7 days':'the last 30 days'):k==='branch'?`branch ${v}`:k==='file'?base(v):v),' ',h('button',{cls:'lnk sr9x9',on:()=>set(k,null),'aria-label':`Stop narrowing to ${v}`},ANY[k]||'any')]),h('button',{cls:'lnk sr9nb sr9all9',on:()=>{ui.n={};ui.limit=100;C.say('Showing every match again.');run(true)}},'Show everything again')):null;
  /* one line of what it can be narrowed by; a word opens its values under it, one at a time */
  if(!rows.some(([,k])=>k===ui.open))ui.open=null;
  const pick=k=>{ui.open=ui.open===k?null:k;C.redraw();requestAnimationFrame(()=>$('#sr9vals .sr9nb')?.focus())};
