@@ -50,7 +50,7 @@ W.lines=(S,isHost)=>{const out=[],w=S.info?.wheel||{},ME=HUD.boot?.me,ag=S.ag||'
    out.push(h('p',{cls:'wh9u'},lnk('Send this, then give the wheel back',()=>{const t=(document.getElementById('msg')?.value||'').trim();if(!t){C().say('Write the last prompt first.');return}act({act:'give_back_after',text:t},()=>{const m=document.getElementById('msg');if(m){m.value='';m.dispatchEvent(new Event('input'))}})},{id:'giveafter'})))}
  }
  /* the host's why, to the one who drove: the newest, while nothing newer about the wheel came (no new driver) */
- const it=X().items(S.sid).filter(i=>i.event.e==='notice'&&(i.event.kind==='why'||i.event.kind==='wheel'||i.event.kind==='driver')&&Date.now()-(i.at||0)<10*60e3).map(i=>i.event);const last=it.at(-1);
+ const its=X().items(S.sid).filter(i=>i.event.e==='notice'&&(i.event.kind==='why'||i.event.kind==='wheel'||i.event.kind==='driver')&&Date.now()-(i.at||0)<10*60e3),it=its.map(i=>i.event);let last=it.at(-1);/* the why goes as soon as a newer turn begins, as "sent it, with your words" does */if(last?.kind==='why'&&(S.turns||[]).some(t=>t.ms>(its.at(-1).at||0)+1500))last=null;
  if(last?.kind==='why'){const m=String(last.text).match(/^(\S+) says why: ([\s\S]*)$/);if(m)out.push(m[1]===ME?ink(`Sent to ${S.people.filter(p=>p!==ME).join(' and ')}: ${m[2]}`):q(m[1],`${m[1]} says why`,m[2]))}
  else if(last?.kind==='wheel'&&!isHost&&S.driver!==ME&&!w.offered&&!w.next&&!(w.asked||[]).includes(ME))out.push(ink(String(last.text).replace(` said not now to ${ME}.`,' said not now.')));
  return out};

@@ -1957,3 +1957,9 @@ section.fold9 svg path.tm-hair{stroke-linecap:round}
 .said pre.cb{white-space:pre;overflow-wrap:normal;overflow-x:auto}
 .said pre.cb .pl9{width:max-content;min-width:100%}
 .said pre.cb .pwy9{position:sticky;left:0;max-width:calc(100% - 4ch)}
+/* lane session, 720: the tabs keep their place at the right when the header's line of what waits is there (it stands under them) */
+@media (max-width:899px){header #waits:not([hidden])~#zoom{margin-left:auto}}
+/* lane session, 720: "Say why" wraps to the buttons' own left edge */
+@media (max-width:899px){.stop .btns .say{margin-left:0}}
+/* lane session: the pointed-at line stays readable in a narrow column: it alone wraps, inside the block's visible width */
+.said pre.cb .pl9.pt9{white-space:pre-wrap;overflow-wrap:anywhere;width:auto;position:sticky;left:0}
