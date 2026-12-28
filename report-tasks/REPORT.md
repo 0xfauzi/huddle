@@ -1,20 +1,16 @@
-# Tasks and handovers (issues 16, 17, 18): first pictures
+# Work asked for: pictures (claude/new-tasks at b14b341)
 
-Pictures: alice's project day with every state at once, 1440 light and dark, 720 light, and the handover form with
-what bob gets beside it. Two real daemons (alice, bob), tasks made with the CLI and the MCP tools.
+Taken from the running program: two real daemons (alice on mbp, bob on xps), two pages, deviceScaleFactor 2, each at
+1440 and 720 wide, light and dark. Names: `NN-state-person-width-scheme.png`.
 
-## Two ideas
+- 01 nothing yet: alice, before anyone asked for anything.
+- 02 given: alice asked bob; on bob's page it waits for him (black bar, Take it).
+- 03 taken, 04 blocked, 05 done: both sides. Blocked shows one next step and Other answers.
+- 06 a handover alice's Claude Code prepared, waiting for her; 07 the same handover being read before it goes (the
+  row is the form; the fields are what goes); 08 bob's side as it arrives, opened whole.
+- 09 twenty tasks in every state (1440 only).
+- 10 bob's computer away: what alice asks waits at a ring, and the last news is said.
+- 11 bob taken out of the project: what he had stands in its own group, with Cancel it where alice asked.
 
-A (chosen). A section of its own on the project day, after New session and before This week, headed as "Before today"
-is. Each task is a row in the New session row's geometry: title and who asked whom right-aligned, a short thread in the
-asker's colour to the now line, the state and what to do in the right column. Grouped Waiting for you, Open, Blocked,
-Done. The thread's end keeps the marks' meanings: open ring, not on their computer yet; black bar, waits for you (and
-only then); a dot, it is there; the owner's strand after it, someone has it; their dot at now, done.
-
-B (rejected). Tasks hung on the day's session rows, as message threads are. Rejected: a task asked of a person, or done,
-has no row to hang on; it crowds the day; and filtering by person, repository or branch has nowhere to stand.
-
-## Still to do in this round
-
-The away state (the other computer off), twenty tasks, and the e2e script. A title over 120 letters is cut without a
-word said: to be refused with a reason instead.
+Known and not fixed here: see docs/follow-ups.md on claude/new-tasks (entries starting "Work asked for", and the
+project day that once in a while jumps back to the top after scrolling to a task).
