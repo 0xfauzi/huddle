@@ -49,3 +49,29 @@ as chosen before; the first report's reasons stand.
    was kept after the strand's start but not before its end. Now it ends on the strand, its tail and dot included, and
    starts on the sender's. `1440-light-bob-away.png`, `1440-dark-bob-away.png`, and the strand's end at 4x:
    `bob-away-strand-end-light-zoom.png`, `bob-away-strand-end-dark-zoom.png`.
+
+## Fourth round: where threads cross in the day drawing
+
+Before, every thread lay on a 6.5 px line in the paper colour, so a thread drawn over another cut it into jagged
+slivers (on main too). Now:
+
+- The threads between the same two strands keep the order they were sent in on both strands and run side by side.
+  Several layouts are tried and the one with the fewest crossings is kept, measured on the drawn paths. A crossing
+  under 25 degrees or near an end, or two threads lying on each other, counts as worse. When crowded, the threads stand
+  upright and parallel, and so cannot cross.
+- What still crosses is cut along its own path, 5 px before and after, with round ends (`draw.js` `D.uncross`). A cut
+  that would leave less than 14 px before an end is not made.
+- `page_threads.py` measures it with the browser's own path geometry: 9 threads, none crossing at under 25 degrees,
+  and no outline path.
+
+Crops at 4x of pictures taken at 2x (`pictures/crossings/`), with crossings measured by the same method:
+
+| Case | Threads | Crossings |
+|---|---|---|
+| crowded (8 threads, strands a minute old) | 8 | 5, all at 66 degrees, within 6 px of an end, under the strand |
+| minute (same 8 threads, strands grown) | 8 | 0 |
+| an hour between two questions and their answers | 8 | 0 |
+| bob away (his strand 62 px long, 8 threads) | 8 | threads lie on each other: limit, see below |
+
+The limit: bob's strand ended a minute after it began, so it is 62 px long. Eight threads cannot get their own place on
+it in time order. They lie over one another (two lines show) rather than cross.
