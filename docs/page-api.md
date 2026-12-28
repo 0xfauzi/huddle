@@ -502,9 +502,9 @@ search (DESIGN.md, "Finding something again"). A project the person is not in is
  facets: {person, kind, repo, branch, project, file: [[value, count]]},
  times: [[at, person, kind]], held: [[hour, person, count]],
  hits: [{kind: "turn", session, id, at, person, repo, branch, field: "prompt"|"reply"|"file", line, cut_before,
-         cut_after, files, label, agent}
+         cut_after, files, label, agent, task, rank}
       | {kind: "change", session, at, first, n, by_class, person, machine, repo, file, command, label, agent,
-         kept_here, shared_only}
+         kept_here, shared_only, task, rank}
       | {kind: "message", at, from, to, other, dir, stage, line, session}]}
 ```
 

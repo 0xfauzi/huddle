@@ -1285,10 +1285,12 @@ what this computer keeps: the turns of its own person's sessions (`history.db`: 
 turn changed), the activity log (what agents did, metadata only, teammates' included) and the messages it keeps
 (`mail_kept`). Nothing is asked of another computer and nothing leaves this one.
 
-- **Words.** Plain words, case ignored, every word must be in the record (prompt, reply or a changed file's path
-  for a turn; label, file or command, tool, repository, person and agent for what an agent did; the text of a
-  message). Quoted words are one phrase. Then narrowing, which composes: person, project, repository, branch,
-  file, session, kind and a period.
+- **Words.** Plain words, case ignored, every word must stand at the start of a word of the record ("e" is in
+  "edit", not in "acme"; "rs" is in "login.rs"): prompt, reply or a changed file's path for a turn; label, file or
+  command, tool, repository, person and agent for what an agent did; the text of a message. Quoted words are one
+  phrase. Then narrowing, which composes: person, project, repository, branch, file, session, kind and a period.
+- **Order.** Days newest first; within a day, matches whose words are in what was asked or answered, a message, a
+  file name or a command (`rank` 2) before matches only in a session, repository or person name (`rank` 1).
 - **Who may see what.** The same rules as everywhere else, applied at the time of the search, not copied into an
   index: an event counts when it is this computer's own or `project::may_see` allows it for a project the person is
   in now (so a person taken out of a project stops finding its work at once); a guest's copy of a teammate's turn
