@@ -1,4 +1,112 @@
-# Lane team: report (claude/last-team at 3186480, merged with claude/p10-together at 244f518)
+# Lane team: report, round 2 (claude/last-team at cd6c21e, merged with claude/p10-together at 186e9c8)
+
+Sheets are in `pics/r2/`: the prototype on the left, the program on the right, same width, 1:1. I looked at each one at
+full size. The program pictures come from `tests/e2e/page_team_last.py`. The parts are `one` (moments 1 and 6, Team),
+`three`, `rec` (new: the record), `fine` (new) and `out` (new: a real removal). The Team pictures of five people and
+of two people come from the `page_r_team.py` worlds. The final run, on the merged tree: `rec`, `fine` and `one` pass all
+their checks. `out` passes every daemon check and fails one page check, which is named in section 4.
+Rust checks on the merged tree: `cargo test` gives 956 passed and 1 FAILED, `cargo test web::` 45/45,
+`cargo clippy --all-targets` gives no warnings, and `cargo fmt --check` is clean. The kit's `pagelint` says fine, and
+every changed page file passes `node --check`. The failing test is
+`daemon::drive::tests::the_status_line_shows_who_joined_who_drives_and_the_halt`: the status line now has a key `next`
+that the test does not expect. My diff against claude/p10-together touches neither drive.rs nor that key. Before the
+merge, all 957 passed on my branch. I did not run the test on claude/p10-together alone, so I have not confirmed that it
+fails there.
+
+## 1. Team page (r2/team-two-live*.png, team-two*.png, team-five*.png)
+Fixed:
+- The bands now end at the now line. Before, `endX` was 20 px past it. Note that the prototype (?p9=team, team-two)
+  also runs them about 18 px past now. I followed your instruction over the prototype. To undo it, put back
+  `endX=nameX-(tiny?6:14)` in teamdraw.js:146.
+- The axis: today's part is never longer than twice the time in which something happened (K.lead in clock.js, and the
+  young-team clock in teamdraw.js). The old fixed floor of 20 minutes (DECISIONS 19) is now only a cap of 2 minutes,
+  for a team that is seconds old. Measured by eye on the pictures (pixel positions, not a script): in the live
+  two-person team, about 1 minute old, the work covers about 51 % of the axis (it was about 37 %). In the two-person
+  world, 28 minutes old, it covers all of it. The five-person day is unchanged.
+- bob's strand: his curl now leaves alice's strand at the time he joined, not at now. So his start dot, the thin line,
+  the swelling and the black wait bar no longer sit on top of each other.
+- Labels: a strand's label now stays above its own strand. Before, at 720, it moved to the left of where the work
+  begins. Both people's labels are now on the same side, at 1440 and at 720.
+- In the headline, "retry-timeouts-claude" no longer breaks (the non-breaking limit went from 16 to 28 characters).
+Still differs: with two people and no project between them, the prototype shows "Make a project with bob". The program
+shows the session that waits for alice to join instead. That is different data, not a different drawing.
+
+## 2. The record (r2/record*.png, record-allowed.png)
+The record is opened after a real session. In it, bob's suggestions were sent as written, sent changed, set aside with a
+why, and one was left with no answer. A decision was written down. In `fine`, a request was allowed after the guest's word.
+Daemon data added. Everything is bounded, everything is text, and an older Huddle simply leaves it out:
+- `sent[].changed` comes from turns.changed. The page then says "1 sent changed, 1 sent as written". An older Huddle
+  gives no split, so the page says "N sent".
+- Set aside: a history note of kind `aside` is now written, with the words (cut to 300) and the why (cut to 240). This
+  happens on the host (suggest.rs suggestion_aside and joined.rs ignore) and on the guest when the receipt comes
+  (take_guest_receipt). Before this, no `aside` note was ever written.
+- Open: a suggestion that still waits when hosting ends is kept as a note of kind `open`. While the session is hosted,
+  the record also lists the ones that wait now. The guest keeps its own when the receipt says "dropped". At most 20.
+- Allowed for someone: the guest's word from `fine` is kept as a note of kind `fine`, on both sides. A request allowed
+  after it is listed as "You allowed rm -rf ... (23:39, bob: "caches only")". This holds even when the host answered it.
+- record_text (Copy, Save as text) has the same sections. There is a unit test for it, including an older record.
+Page: the record now replaces the column under the people rows, as in moment 9. The column's earlier boxes and the
+"Ended / Go live again" block are hidden while it is open (record9.js, plus one page.css rule). It scrolls into view.
+Still differs:
+- The people rows read only "bob" / "You". The drawing has "You followed", "bob ended it 13:30". This is page.js (the
+  session lane).
+- The program adds Copy, Save as text and Close. The drawing has none.
+- "Changed" is empty because the stand-in agent changes no files. I did not see it filled in this run.
+
+## 3. fine (r2/fine-guest*.png, fine-host*.png)
+bob drives, and a request waits for alice. bob says it is fine, with a word, and alice allows it. Then bob says to deny
+a second one, with a why, and alice refuses it. I looked at both sides, light, dark and 720.
+- Fixed: after telling, the guest read two lines ("You told alice it is fine: caches only" / "Only alice can answer.
+  Claude waits until alice does."). It now reads one line, as drawn: "You told alice it is fine. Claude waits for
+  alice." (fine.js)
+- The host's line "bob says: fine, caches only." matches the drawing.
+Still differs (page.js request box, session lane): the drawing heads the box "Claude waits for bob to allow" in large
+white type. The program heads it "Claude has been waiting for alice's answer since 23:38. It wants to run this on alice's
+computer:" in small grey. The guest has a field "A word for alice, if you like", which the drawing does not show. I kept
+it, because without it there is no way to say why not.
+New fault after the merge, not mine to fix: under bob's own prompt a box says "It did not reach Claude.", but it did
+reach Claude (r2/fine-guest-told.png at 720 shows it). Before the merge, in the same place, it read "alice sent it, with
+your words." for a prompt bob sent himself while driving. My guess, not checked: both come from showing a 'released' row.
+In round 1 I unhid 'released' rows for the follower in page.js, and the session lane changed that code since (cd83ea93).
+A row whose note is DIRECT_RELEASED (the driver's own prompt) is probably being shown as a suggestion's fate.
+
+## 4. Someone taken out while their message is held (r2/out-*.png)
+This was run for real: bob writes to alice's Codex, it is held, and alice runs `huddle remove bob` and confirms in the window.
+- The daemon now refuses to pass the message on, on every path I found, before any window opens. The four paths are:
+  the page's "Pass it on" (view act, history.rs), "pass all" and "pass these" (write.rs write_held), the settlement
+  itself (mail.rs settle_by), and `huddle approve <id>`. Each one answers "bob is no longer in the team, so it cannot be
+  passed on. Set it aside instead." The message stays held. All of this is checked in `out`.
+- The Team page says it right: "bob is out of acme. bob's strand ends where you took bob out.", and the held box offers
+  only "Set it aside" (r2/out-team.png). The page now reads who is out again every 15 s while a held message is shown.
+  Before, it read it only when something else redrew the page.
+- FAULT, not mine to fix: the Project page's held box (page.js:1124) still offers "Pass it on / Refuse" for bob
+  (r2/out-project.png). It needs the same `HUD.outOfTeam(fp)` guard that write.js has. The daemon refuses the pass anyway.
+
+## 5. This computer and Mailboxes (r2/computer*.png)
+Fixed:
+- The line under the name was indented 28 px past the name, in ink, at 19 px, and 980 px wide. A later global .lead9
+  rule meant for the places page was overriding it. It is back to the prototype's style: grey, flush with the name,
+  17 px, 62ch (page.css, scoped to #comp).
+- With a problem waiting, the column ran past 900 px, and its one filled button (Start Huddle when I log in) was at
+  y=1108 in the picture, below the fold. Health now leads the column while a problem waits. The button is now at
+  y=335 in the picture. With no problem, the order is as in the prototype.
+Still differs: the right column has more sentences than the prototype's four (quiet, "with who and what", "not told so",
+and mailboxes). These are features added after it. Below the agents the left side is empty, because the world has only
+one agent (DESIGN-BAR point 5). Grey lines under Health look taller in line height than the other grey lines (seen, not
+measured).
+Mailboxes: I saw only the person's own mailbox ("Your own, where teammates write to you: nothing unread. Last used
+52 days ago."), in light, dark and 720. NOT SEEN: several mailboxes, a listen waiting, unread mail, and the change and
+bring-back flows. No world has them.
+Note: K.TODAY (now 2 minutes) is also used by computer.js:152 for a young team's clock, so that clock can now be shorter.
+I did not look at a young team's This computer.
+
+## Not looked at in round 2
+Five people over a full day on Team beyond the world picture, phones (400), Mailboxes with more than one box, the record's
+"Changed" row filled, and the guest's record at 1440 dark.
+
+---
+
+# Round 1 (claude/last-team at 3186480, merged with claude/p10-together at 244f518)
 
 The program was run as two people. Each picture comes from `tests/e2e/page_team_last.py` (new; `one` = moments 1 and 6
 plus the Team page, `three` = moment 3, a guest's decision and the header line), using two real Huddles and the
