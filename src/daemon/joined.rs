@@ -776,6 +776,16 @@ impl Daemon {
     /// only because the link closed, it asks to join again, once: the host's machine says whether it still hosts it
     /// and still lets this person in (a right taken back, or a session no longer hosted, ends it for good).
     pub fn joined_link_up(self: &Arc<Self>, peer: &EndpointId) {
+        // A join still waiting for its first answer: what it sent may have gone into the link before this one, so it
+        // asks here too (asked twice on one link, the host answers twice and nothing more). Its own wait goes on.
+        let waiting = {
+            let st = self.joined.lock().unwrap();
+            st.as_guest.as_ref().filter(|g| g.origin == *peer && g.view.is_none()).map(|g| g.session.clone())
+        };
+        if let Some(session) = waiting {
+            self.send_joined(peer, None, Wire::JoinAsk { session });
+            return;
+        }
         let ask = {
             let mut st = self.joined.lock().unwrap();
             match st.as_guest.as_mut() {
