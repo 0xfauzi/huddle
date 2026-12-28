@@ -80,6 +80,9 @@ def main():
         P.click("alice", "Send to bob")
         P.see("bob", "Review the login redirect change")
         P.see("bob", "alice asked you")
+        P.see("bob", "Review the login redirect change waits for you to take it or decline it")
+        P.see("alice", "Review the login redirect change waits for bob to answer")
+        P.check("Now does not say nothing waits", "waits for anyone" not in P.text("alice") + P.text("bob"))
         P.check("bob's command line lists it, asked of him", "Asked of you" in P.cli("bob", "task", "list"), P.cli("bob", "task", "list"))
         P.check("it waits for bob: one black bar", P.do("bob", "eval", js="document.querySelectorAll('#tasks9 .tm-blk').length") == 1)
         P.shot("bob", "asked")
@@ -95,6 +98,7 @@ def main():
         # 3. bob takes it, says how it goes, is blocked, gives the result; alice's page follows each
         press(P, "bob", "Review the login redirect change", "Take it")
         P.see("alice", "bob took it")
+        P.see("bob", "You took it")
         press(P, "bob", "Review the login redirect change", "Say how it goes")
         P.fill("bob", "How it goes", "Read the diff; running the tests now.")
         press(P, "bob", "Review the login redirect change", "Send")
@@ -133,6 +137,16 @@ def main():
         P.see("alice", "What you see here is what bob gets")
         P.fill("alice", "Title", "Finish the webhook retries")
         P.fill("alice", "Tests run", "")
+        # the day drawn anew with the handover open leaves the page where alice scrolled to
+        at = "(()=>{const S=document.querySelector('#scroll'),f=document.querySelector('#tasks9 .tsk9r.form');return [S.scrollTop,Math.round(f.getBoundingClientRect().top)]})()"
+        P.do("alice", "eval", js="document.querySelector('#tasks9 .tsk9r.form').scrollIntoView({block:'center'})")
+        time.sleep(0.5)
+        y = P.do("alice", "eval", js=at)
+        P.do("alice", "eval", js="HUD.core.redraw()")
+        time.sleep(1)
+        y2 = P.do("alice", "eval", js=at)
+        P.check("a redraw with the handover open leaves it where it was on the screen", y[0] > 0 and abs(y2[1] - y[1]) < 2,
+                f"scroll and top {y} then {y2}")
         P.shot("alice", "handover")
         P.check("the form is the row: the draft is not drawn twice", P.do("alice", "eval",
                 js="document.querySelectorAll('#tasks9 .tsk9r:not(.form):not(.body) .nm9').length===[...document.querySelectorAll('#tasks9 .nm9')].filter(e=>!e.closest('.form')).length&&![...document.querySelectorAll('#tasks9 .tsk9r:not(.form) .nm9')].some(e=>/webhook/.test(e.textContent))"))
@@ -143,9 +157,11 @@ def main():
         P.check("bob gets the decisions and what remains", "Exponential backoff" in show and "410 case" in show, show)
         P.check("bob is told his session is on another branch", "your session is on retry-cap" in show, show)
         P.check("the tests line alice emptied did not go", "cargo test webhook" not in show, show)
-        P.click("bob", "Finish the webhook retries")
+        # (its title in Now goes to the row; the row's own title opens it)
+        P.do("bob", "eval", js="[...document.querySelectorAll('#tasks9 .nm9')].find(e=>e.textContent==='Finish the webhook retries').click()")
         P.see("bob", "your session is on retry-cap")
         P.see("bob", "A task gives no right")
+        P.see("bob", "It reached your computer.")
 
         # 6. bob's computer off: what alice asks waits, and goes when it is back; a restart forgets nothing
         mb.kill(); bg.remove(mb) if mb in bg else None

@@ -52,6 +52,19 @@ async function act(b,ok){if(ui.busy)return;ui.busy=true;ui.err=null;C.redraw();
  try{const r=await API.taskAct(b);ui.busy=false;ok?.(r);if(r?.said)C.say(r.said);for(const n of LIST.keys())load(n);if(ui.open)loadFull(ui.open);return r}
  catch(e){ui.busy=false;ui.err=e.message;C.redraw();return null}}
 
+/* what waits in a project, for Now on the project day (feed.js): asked of this person and not answered, a handover
+   their agent prepared, and what they asked that the other has not answered; each title goes to its row */
+T.waits=name=>{const L=LIST.get(name);if(!L){load(name);return[]}
+ const go=t=>{const b=D.lnk(t.title,()=>T.show(t.id));b.classList.add('hap9n');return b};
+ return(L.tasks||[]).filter(t=>!t.left&&!SETTLED.has(t.state)).flatMap(t=>{const at=t.arrived||t.at;
+  if(t.draft)return[{at:t.at,parts:[`Your ${t.agent||'agent'}\u2019s handover `,go(t),` waits for you to read it and send it`]}];
+  if(t.state!=='asked')return[];
+  if(t.mine==='for_me')return[{at,parts:[go(t),` waits for you to take it or decline it`]}];
+  if(t.mine==='by_me')return[{at,parts:[go(t),t.arrived?` waits for ${t.to} to answer`:` waits to reach ${t.to}\u2019s computer`]}];
+  return[]})};
+/* to a task's row, its title under the keyboard */
+T.show=id=>{const b=document.querySelector(`#tasks9 [data-k="tt:${id}"]`);if(!b)return;b.scrollIntoView({block:'center'});b.focus({preventScroll:true})};
+
 /* ---------- the section ---------- */
 T.section=(P,g)=>{const L=LIST.get(P.name);if(!L){load(P.name);return null}filled=ui.form?1:0;
  const me=C.me(),vp=C.view()?.projects?.find(p=>p.name===P.name),others=(vp?.people||[]).filter(q=>!q.me).map(q=>q.name);
@@ -132,10 +145,10 @@ function detail(t){const F=FULL.get(t.id)||t,H=F.handover;
   F.elsewhere?h('p',{cls:'tsk9err'},F.elsewhere):null,
   F.task?h('p',{cls:'tsk9s'},'It goes with ',D.lnk('the task it hands over',()=>{ui.open=F.task;loadFull(F.task);C.redraw()}),'.'):null,
   sessLink(F),
-  F.events?h('ol',{cls:'tsk9h2'},F.events.filter(e=>e.kind!=='arrived'||true).map(e=>h('li',{cls:e.counted?'':'off'},h('span',{},D.when(e.at)),' ',h('b',{},e.agent?`${Nm(e.by)}\u2019s ${e.agent}`:Nm(e.by)),' ',said(e),e.counted?null:h('small',{},' (after it was settled: not counted)')))):null,
+  F.events?h('ol',{cls:'tsk9h2'},F.events.filter(e=>e.kind!=='arrived'||true).map(e=>h('li',{cls:e.counted?'':'off'},h('span',{},D.when(e.at)),' ',...(e.kind==='arrived'?[`It reached ${you(e.by)?'your':e.by+'\u2019s'} computer.`]:[h('b',{},e.agent?`${you(e.by)?'Your':e.by+'\u2019s'} ${e.agent}`:Nm(e.by)),' ',said(e)]),e.counted?null:h('small',{},' (after it was settled: not counted)')))):null,
   h('p',{cls:'tsk9s'},'A task gives no right: taking it approves, drives and watches nothing.'));
  return box}
-const said=e=>{const w=e.words?': '+e.words:'.';return{arrived:'had it on their computer.',take:'took it.',decline:'declined it'+w,progress:'said how it goes'+w,blocked:'is blocked'+w,result:'gave the result'+w,cancel:'cancelled it.',refused:'could not take it'+w}[e.kind]||e.kind+w};
+const said=e=>{const w=e.words?': '+e.words:'.';return{arrived:'reached their computer.',take:'took it.',decline:'declined it'+w,progress:'said how it goes'+w,blocked:'is blocked'+w,result:'gave the result'+w,cancel:'cancelled it.',refused:'could not take it'+w}[e.kind]||e.kind+w};
 /* the sessions it came from and is for, where this page has them */
 function sessLink(F){const V=C.view()?.sessions||[],L=[];
  const a=F.from_session&&V.find(s=>s.person===F.from&&s.id===F.from_session),b=F.to_session&&V.find(s=>s.person===F.to&&s.id===F.to_session);

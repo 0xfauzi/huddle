@@ -109,6 +109,8 @@ function nowEl(P){const V=C.view(),me=C.me(),t=Date.now();if(!V)return null;
  for(const s of ss)if(s.waits&&!s.mine&&!(s.waits.people||[]).includes(me))waits.push({at:s.last_at,el:item([`${C.poss(s.person)} `,sl(s),` waits for ${C.list(s.waits.people)} to answer, until\u00a0${C.hm(s.waits.until)}`],src(s))});
  for(const m of V.messages||[])if(m.dir==='sent'&&m.stage==='held'&&(ids.has(m.from_session)||ids.has(m.to_session))){const s=sessOf(m.from_session),to=String(m.to).split('/')[0],at=m.stage_at||m.at;
   waits.push({at,el:item([s?['Your message from ',sl(s)]:'Your message',` is held on ${C.poss(to)} computer for them`,for9(at,t)])})}
+ /* work asked for that waits, for this person or for whom they asked (tasks.js): its title goes to its row */
+ for(const w of HUD.tasks?.waits?.(P.name)||[])waits.push({at:w.at,el:item([...w.parts,for9(w.at,t)])});
  waits.sort((a,b)=>a.at-b.at);
  /* who works on what: open sessions, what each last did and how long ago, and its agent's own word when it says one */
  const run=ss.filter(s=>s.end==null).sort((a,b)=>b.last_at-a.last_at).map(s=>{const lc=[...LINES.values()].filter(l=>l.session===s.id&&l.kind==='change').sort((a,b)=>b.at-a.at)[0];

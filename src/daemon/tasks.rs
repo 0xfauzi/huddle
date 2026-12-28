@@ -933,6 +933,16 @@ impl Daemon {
         let away = if settled { None } else { self.away_since(if h.to == *me { &h.from } else { &h.to }) };
         let who_took =
             s.taken.as_ref().map(|e| if e.agent.is_empty() { e.by.clone() } else { format!("{}'s {}", e.by, e.agent) });
+        // (on this person's own screen they are "you", and their agent "your Claude Code")
+        let you = |n: &str| n == me.as_str();
+        let took_you = s.taken.as_ref().is_some_and(|e| you(&e.by));
+        let who_took = if took_you {
+            s.taken.as_ref().map(|e| if e.agent.is_empty() { "You".to_string() } else { format!("Your {}", e.agent) })
+        } else {
+            who_took
+        };
+        let has = if took_you && s.taken.as_ref().is_some_and(|e| e.agent.is_empty()) { "have" } else { "has" };
+        let name = |n: &str| if you(n) { "You".to_string() } else { n.to_string() };
         let hhmm = |t: i64| crate::together::hhmm(t);
         let last_words = s.last.as_ref().map(|e| e.words.clone()).unwrap_or_default();
         let line = match s.state.as_str() {
@@ -955,15 +965,15 @@ impl Daemon {
             ),
             "taken" => match &s.last {
                 Some(e) if e.kind == "progress" => {
-                    format!("{} has it. {}: {}", who_took.clone().unwrap_or_default(), hhmm(e.at), e.words)
+                    format!("{} {has} it. {}: {}", who_took.clone().unwrap_or_default(), hhmm(e.at), e.words)
                 }
-                _ => format!("{} took it at {}.", who_took.clone().unwrap_or_else(|| h.to.clone()), hhmm(s.news)),
+                _ => format!("{} took it at {}.", who_took.clone().unwrap_or_else(|| name(&h.to)), hhmm(s.news)),
             },
             "blocked" => format!("Blocked since {}: {last_words}", hhmm(s.news)),
             "done" => format!("Done at {}: {last_words}", hhmm(s.news)),
-            "declined" if last_words.is_empty() => format!("{} declined it at {}.", h.to, hhmm(s.news)),
-            "declined" => format!("{} declined it at {}: {last_words}", h.to, hhmm(s.news)),
-            "cancelled" => format!("{} cancelled it at {}.", h.from, hhmm(s.news)),
+            "declined" if last_words.is_empty() => format!("{} declined it at {}.", name(&h.to), hhmm(s.news)),
+            "declined" => format!("{} declined it at {}: {last_words}", name(&h.to), hhmm(s.news)),
+            "cancelled" => format!("{} cancelled it at {}.", name(&h.from), hhmm(s.news)),
             _ => format!("{} could not take it.", h.to),
         };
         let mut v = json!({
