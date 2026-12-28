@@ -1947,3 +1947,12 @@ section.fold9 svg path.tm-hair{stroke-linecap:round}
 #who .zr9now{font-size:13px;line-height:18px;color:var(--ink)}
 /* the header line: after words in quotes (not bold), the time is not bold either */
 #waits>.k .b9~.d9{font-weight:400}
+/* a person's panel on the project: Write to them, in ink, as on the people line */
+#access .wr9a{font-size:15px;color:var(--ink);text-decoration-color:var(--ink)}
+/* lane session: a finished answer reads from its start (words9.js done) */
+.said.live9.done9{justify-content:flex-start;max-height:520px;-webkit-mask-image:none;mask-image:none}
+.said.live9.done9.cut9{-webkit-mask-image:linear-gradient(#000 calc(100% - 36px),transparent);mask-image:linear-gradient(#000 calc(100% - 36px),transparent)}
+.said.live9.done9.open9{max-height:none}
+.more9a{font-size:14px;margin-top:6px;justify-self:start;align-self:start}
+/* the fold's "N more pairs" is a link: it takes the press (the fold's words let presses through to the day) */
+#cv .lb.fold9 .fo9p{pointer-events:auto;position:relative;z-index:3}

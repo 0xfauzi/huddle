@@ -673,6 +673,7 @@ def part_claude():
     P = Part("claude", {"alice": "mbp", "bob": "xps"})
     cc = None
     try:
+        P.delivers("alice", "bob")  # (else it waits for alice, as anything of a teammate's does)
         scene(P, hold=False, agents=False)
         code = os.path.join(P.home("alice"), "code", "api")
         cc = RealClaude(P, "alice", code)
