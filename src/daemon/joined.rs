@@ -2418,7 +2418,7 @@ pub(crate) mod tests {
     }
 
     /// After the host's Huddle restarts it remembers nothing of what waited, nor which ids it saw: a suggestion it
-    /// answered for good before (set aside, or answered in words), sent again by the guest's Huddle, is refused, never
+    /// answered for good before (set aside, answered in words, or sent in), sent again by the guest's Huddle, is refused, never
     /// taken a second time.
     #[tokio::test]
     async fn a_suggestion_answered_before_a_restart_is_not_taken_again() {
@@ -2426,13 +2426,15 @@ pub(crate) mod tests {
         let g = grant(&w, "bob");
         hosting(&w);
         bob_joins(&w).await.unwrap();
-        for end in ["ignored", "answered"] {
+        for end in ["ignored", "answered", "released"] {
             take_sent(&w.a, &w.b.key.public());
             let s = input(&w, &w.b.key, "bob", &g, end);
             w.a.take_guest_send(w.b.key.public(), A_LINK, s.clone(), end.into());
             let code = waiting(&w)[0].code.clone();
             if end == "ignored" {
                 w.a.ignore(&code).unwrap();
+            } else if end == "released" {
+                w.a.turn(&code, None).unwrap();
             } else {
                 w.a.band_end(&code, "answered", "alice answered").unwrap();
             }
