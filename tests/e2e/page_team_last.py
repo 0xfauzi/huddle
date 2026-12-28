@@ -1,7 +1,8 @@
 """The team lane's moments, as pictures beside the agreed drawings (moments 1, 3, 6; the team page; held mail):
     build && python3 tests/e2e/page_team_last.py [one|three|six|team]
 Each part brings two Huddles into the moment's state and takes pictures at 1440 light, 1440 dark and 720."""
-import json, os, sys, time
+import json
+import os, os, sys, time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.dont_write_bytecode = True
@@ -376,10 +377,220 @@ def ask():
     return P
 
 
+def r4():
+    """Round 4: turns and allowed in the record against the timeline (alice's own turn, bob's driven turn, a turn
+    of a given message, one command allowed in alice's turn and one in bob's), and the header line with a long and a
+    short message."""
+    P = S.Part("tl-r4", {"alice": "mbp", "bob": "xps"})
+    try:
+        L.live_pair(P, drive=False)
+        L.send(P, "alice", "Look at the sources\nRUN: ls src")
+        P.see("alice", "It wants to run this", ms=30000)
+        for _ in range(3):
+            time.sleep(2)
+            if "Allow once" not in P.text("alice"):
+                break
+            print("alice presses Allow once", flush=True)
+            P.click("alice", "Allow once")
+            time.sleep(1.5)
+            if P.code_shown("alice", ms=3000):
+                P.confirm("alice")
+        print("after allow:", P.text("alice")[:600].replace("\n", " | "), flush=True)
+        time.sleep(2)
+        P.click("alice", "Let drive", ms=30000)
+        P.confirm("alice")
+        P.take_wheel("bob")
+        time.sleep(1)
+        L.send(P, "bob", "Look at the tests\nRUN: ls tests")
+        P.see("alice", "It wants to run this", ms=30000)
+        for _ in range(3):
+            time.sleep(2)
+            if "Allow once" not in P.text("alice"):
+                break
+            print("alice presses Allow once", flush=True)
+            P.click("alice", "Allow once")
+            time.sleep(1.5)
+            if P.code_shown("alice", ms=3000):
+                P.confirm("alice")
+        print("after allow:", P.text("alice")[:600].replace("\n", " | "), flush=True)
+        time.sleep(2)
+        three_ways(P, "alice", "r4-after-bob")
+        # a message to alice's Claude Code, from bob's terminal
+        out = P.cli("bob", "send", "alice/api-claude", "Please print the version", "--from", "bob/terminal")
+        print("send to agent:", out[-300:], flush=True)
+        time.sleep(4)
+        print("held:", P.cli("alice", "held")[-600:], flush=True)
+        P.do("alice", "eval", js="HUD.nav.place('team')")
+        time.sleep(3)
+        three_ways(P, "alice", "r4-given")
+        try:
+            P.click("alice", "Give it to Claude Code", ms=8000)
+            try:
+                P.confirm("alice")
+            except Exception as e:
+                print("no window for giving:", repr(e)[:160], flush=True)
+            time.sleep(5)
+        except S.Step as e:
+            print("no Give it button:", repr(e)[:200], flush=True)
+        # the header line: a long message, then a short one, to alice
+        P.cli("bob", "send", "alice", "I am stepping away for ten minutes to pick up the kids from school, back by half past, keep going without me", "--from", "bob/terminal")
+        time.sleep(4)
+        P.do("alice", "eval", js="HUD.nav.project('api')")
+        time.sleep(2)
+        three_ways(P, "alice", "r4-header-long")
+        print("header long:", L.ev(P, "alice", "(document.getElementById('waits')||{}).innerText"), flush=True)
+        P.cli("bob", "send", "alice", "Back", "--from", "bob/terminal")
+        time.sleep(4)
+        three_ways(P, "alice", "r4-header-short")
+        print("header short:", L.ev(P, "alice", "(document.getElementById('waits')||{}).innerText"), flush=True)
+        P.do("alice", "eval", js="HUD.nav.session&&HUD.nav.session(HUD.core.view().sessions.find(s=>s.label==='api-claude').id)")
+        time.sleep(2)
+        print("alice timeline:", P.text("alice")[:2500], flush=True)
+        P.shot("alice", "r4-timeline")
+        P.click("alice", "End session", ms=10000)
+        P.click("alice", "End it", ms=10000)
+        time.sleep(3)
+        P.click("alice", "Read the record", ms=20000)
+        time.sleep(1.5)
+        print("alice record:", L.ev(P, "alice", "(document.querySelector('.rec9')||{}).innerText"), flush=True)
+        three_ways(P, "alice", "r4-record-alice")
+        try:
+            P.click("bob", "Read the record", ms=15000)
+            time.sleep(1.5)
+            print("bob record:", L.ev(P, "bob", "(document.querySelector('.rec9')||{}).innerText"), flush=True)
+            three_ways(P, "bob", "r4-record-bob")
+        except S.Step as e:
+            P.shot("bob", "r4-record-bob-none")
+            print("bob has no record button:", e, flush=True)
+    except S.Step as e:
+        P.check("the part ran to its end", False, e)
+        for w in P.opened:
+            P.shot(w, f"failed-{w}")
+    finally:
+        P.finish()
+    return P
+
+
+def r4b():
+    """Round 4: alice's Huddle killed and started again while bob is in her session, then bob joins again: Team on
+    both after each."""
+    P = S.Part("tl-r4b", {"alice": "mbp", "bob": "xps"})
+    try:
+        L.live_pair(P, drive=False)
+        P.do("alice", "eval", js="HUD.nav.place('team')")
+        P.do("bob", "eval", js="HUD.nav.place('team')")
+        time.sleep(3)
+        print("bob team before:", P.text("bob")[:700], flush=True)
+        three_ways(P, "bob", "r4b-before")
+        pid = P.pid("alice")
+        os.kill(pid, 9)
+        time.sleep(3)
+        P.open_huddle("alice")
+        time.sleep(8)
+        for w in ("alice", "bob"):
+            P.do(w, "eval", js="HUD.nav.place('team')")
+        time.sleep(17)
+        ta, tb = P.text("alice"), P.text("bob")
+        print("alice team after restart:", ta[:900], flush=True)
+        print("bob team after restart:", tb[:900], flush=True)
+        three_ways(P, "alice", "r4b-restart-alice")
+        three_ways(P, "bob", "r4b-restart-bob")
+        P.check("after alice's restart bob's page does not say he is in api-claude with her",
+                "is in api-claude with you" not in tb and "in api-claude with you" not in tb, tb[:900])
+        P.check("after alice's restart alice's page does not say bob is in api-claude with her",
+                "bob is in api-claude with you" not in ta, ta[:900])
+        try:
+            P.click("bob", "Join", ms=20000)
+            time.sleep(6)
+            for w in ("alice", "bob"):
+                P.do(w, "eval", js="HUD.nav.place('team')")
+            time.sleep(4)
+            ta, tb = P.text("alice"), P.text("bob")
+            print("alice team after join:", ta[:900], flush=True)
+            print("bob team after join:", tb[:900], flush=True)
+            three_ways(P, "alice", "r4b-rejoin-alice")
+            three_ways(P, "bob", "r4b-rejoin-bob")
+        except S.Step as e:
+            print("bob has no Join:", repr(e)[:300], flush=True)
+            three_ways(P, "bob", "r4b-nojoin-bob")
+    except S.Step as e:
+        P.check("the part ran to its end", False, e)
+        for w in P.opened:
+            P.shot(w, f"failed-{w}")
+    finally:
+        P.finish()
+    return P
+
+
+def r4c():
+    """Round 4: bob leaves alice's live session and joins it again a minute later: "since" is the second join."""
+    P = S.Part("tl-r4c", {"alice": "mbp", "bob": "xps"})
+    try:
+        L.live_pair(P, drive=False)
+        P.click("bob", "Leave", ms=15000)
+        time.sleep(66)
+        P.do("bob", "eval", js="HUD.nav.place('team')")
+        time.sleep(2)
+        P.click("bob", "Join", ms=30000)
+        joined = time.strftime("%H:%M")
+        time.sleep(6)
+        for w in ("alice", "bob"):
+            P.do(w, "eval", js="HUD.nav.place('team')")
+        time.sleep(4)
+        ta, tb = P.text("alice"), P.text("bob")
+        print("joined again at", joined, flush=True)
+        print("alice team:", ta[:900], flush=True)
+        print("bob team:", tb[:900], flush=True)
+        three_ways(P, "alice", "r4c-alice")
+        three_ways(P, "bob", "r4c-bob")
+        L.ev(P, "alice", "document.querySelector('#p9 [data-k=\"nm:bob\"]')?.click()")
+        time.sleep(1.5)
+        tp = P.text("alice")
+        print("alice's panel of bob:", tp[:1500], flush=True)
+        P.shot("alice", "r4c-alice-panel")
+        P.check("alice's page says bob is in it since his second join", "since " + joined in ta + tp, (ta + tp)[:1500])
+    except S.Step as e:
+        P.check("the part ran to its end", False, e)
+        for w in P.opened:
+            P.shot(w, f"failed-{w}")
+    finally:
+        P.finish()
+    return P
+
+
+def r4d():
+    """Round 4: an agent's mailbox with two messages, on This computer (with Health), light, dark and 720."""
+    P = S.Part("tl-r4d", {"alice": "mbp", "bob": "xps"})
+    try:
+        S.team_cli(P)
+        P.cli("alice", "listen", "--as", "reviewer", "--wait", "3")
+        P.cli("bob", "send", "alice/reviewer", "Please look at the retry change before lunch", "--from", "bob/terminal")
+        P.cli("bob", "send", "alice/reviewer", "And the second test too", "--from", "bob/terminal")
+        time.sleep(3)
+        P.open_huddle("alice")
+        time.sleep(2)
+        P.do("alice", "eval", js="HUD.nav.place('team')")
+        time.sleep(2)
+        P.click("alice", "This computer", ms=15000)
+        time.sleep(3)
+        print("this computer:", P.text("alice")[:3000], flush=True)
+        three_ways(P, "alice", "r4d-computer")
+        L.ev(P, "alice", "document.querySelector('#comp .bx9')?.scrollIntoView({block:'start'})")
+        time.sleep(1)
+        three_ways(P, "alice", "r4d-boxes")
+    except S.Step as e:
+        P.check("the part ran to its end", False, e)
+        for w in P.opened:
+            P.shot(w, f"failed-{w}")
+    finally:
+        P.finish()
+    return P
+
+
 if __name__ == "__main__":
     want = sys.argv[1:] or ["one", "three"]
     ok = True
     for w in want:
-        P = {"one": one_six, "three": three, "rec": rec, "fine": fine, "out": out, "ask": ask}[w]()
+        P = {"one": one_six, "three": three, "rec": rec, "fine": fine, "out": out, "ask": ask, "r4": r4, "r4b": r4b, "r4c": r4c, "r4d": r4d}[w]()
         ok = ok and all(o for _, o in P.results)
     sys.exit(0 if ok else 1)

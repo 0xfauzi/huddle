@@ -118,7 +118,7 @@ G.young=(M,nowX,tiny,full)=>{const HOUR=3600000,now=M.now,m0=K.midnight(now),sta
      minutes at 00:49, and both computers off after it, is eight minutes on the drawing, not a dot at one end of an
      empty day (DECISIONS 36) */
   let e=null;for(const p of M.people){if(p.joined>=d&&p.joined<d+24*HOUR)e=Math.max(e??0,p.joined);for(const r of[...(p.hist||[]),...(p.tog||[])])for(const[,t]of r||[])if(t>=d&&t<d+24*HOUR)e=Math.max(e??0,t)}
-  const b=today?now:e==null?d+24*HOUR:Math.min(d+24*HOUR,Math.max(a+2*HOUR,Math.ceil(e/HOUR)*HOUR+HOUR));segs.push([Math.min(a,b-(today?Math.max(10000,Math.min(K.TODAY,evs.length?1.25*(now-Math.min(...evs)):K.TODAY)):10000)),b])}/* (today never longer than a quarter more than what happened in it, nor shorter than ten seconds: DESIGN-BAR 13) */
+  const b=today?now:e==null?d+24*HOUR:Math.min(d+24*HOUR,Math.max(a+2*HOUR,Math.ceil(e/HOUR)*HOUR+HOUR));segs.push([Math.min(a,b-(today?Math.max(10000,Math.min(K.TODAY,evs.length?1.08*(now-Math.min(...evs)):K.TODAY)):10000)),b])}/* (today never longer than 8% more than what happened in it, nor shorter than ten seconds: DESIGN-BAR 13) */
  const GAP=tiny?16:26,room=nowX-GAP*(segs.length-1),tl=segs.length-1,Ht=segs[tl][1]-segs[tl][0],Hp=segs.slice(0,tl).reduce((v,[a,b])=>v+(b-a),0);
  const wT=tl?room-Math.min(full,room*.4):room,ks=segs.map((_,i)=>i===tl?wT/Ht:(room-wT)/Hp),xs=[];let x=0;segs.forEach(([a,b],i)=>{xs.push(x);x+=(b-a)*ks[i]+GAP});
  const gaps=xs.slice(1).map(v=>v-GAP/2),k=ks[tl];
