@@ -104,6 +104,20 @@ def part_press():
             except S.Step:
                 ok = False
             P.check(f"press {k}, held while the width changes, is sent", ok, L.ev(P, "alice", "document.querySelector('#msg').value"))
+        # what stands above grows under the press, so the button slides from under a pointer that kept still
+        for k in range(3):
+            P.fill("alice", "What should Claude do?", f"slid press {k}")
+            L.ev(P, "alice", "setTimeout(()=>{document.querySelector('#msg').style.minHeight='180px'},250)")
+            P.do("alice", "hold", role="button", name="Send to Claude", ms=700)
+            time.sleep(4)
+            got = P.text("alice").count(f"fake reply to: slid press {k}")
+            P.check(f"press {k}, with the button sliding away under it, is sent once", got == 1, f"{got} answers")
+        # a press that is moved off the button is given up, as everywhere
+        P.fill("alice", "What should Claude do?", "given up")
+        L.ev(P, "alice", """(()=>{const b=document.querySelector('#send'),r=b.getBoundingClientRect(),o=(x,y)=>({bubbles:true,isPrimary:true,button:0,clientX:x,clientY:y});
+          b.dispatchEvent(new PointerEvent('pointerdown',o(r.x+9,r.y+9)));document.body.dispatchEvent(new PointerEvent('pointerup',o(r.x-200,r.y+200)));return 1})()""")
+        time.sleep(1)
+        P.check("a press moved off the button sends nothing", L.ev(P, "alice", "document.querySelector('#msg').value") == "given up")
     except Exception as e:  # noqa: BLE001
         P.check("the part ran to its end", False, str(e))
     finally:
