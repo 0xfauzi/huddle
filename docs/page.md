@@ -365,6 +365,12 @@ already say which message they answer (`reply_to`); the page follows that up to 
   message only when its answer is on this computer; otherwise it says it was read and that its answer is not here (an
   answer the asker's computer refused, for one: the agent that sent it is told so at once, "refused: these two agents
   have exchanged a lot of messages ...").
+- In the day drawing, the threads between the same two strands keep the order they were sent in on both strands and
+  run side by side; crowded, they run straight across. The layout with the fewest crossings is chosen, measured on the
+  drawn paths (a crossing under 25 degrees, near an end, or two threads lying over each other counts as worse). What
+  still crosses is cut by its own path, 5 px before and after, with round ends (`draw.js` `D.uncross`); no white outline
+  of the upper thread cuts it, and a cut that would leave under 14 px before an end is not made. A strand too short
+  for its threads (a teammate who left a minute after beginning) cannot keep them apart: they then lie over one another.
   An answer from another session of the same person, on another computer too, joins the thread of what it answers, and says where it came from ("bob’s Claude Code in api-claude-2 on xps2"). A conversation
   whose session the page no longer shows (taken out of its project) closes and says why.
 

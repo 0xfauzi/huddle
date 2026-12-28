@@ -26,6 +26,17 @@ P.delivers("alice", "bob", "bob2")
 ULID = re.compile(r"\b[0-9A-HJKMNP-TV-Z]{26}\b")
 
 
+CROSS = """(()=>{const el=[...document.querySelectorAll('#threads > g[data-m] > path.f')],ps=el.map(p=>{const n=p.getTotalLength(),P=[];
+  for(let s=0;s<=n;s+=1){const q=p.getPointAtLength(s);P.push([q.x,q.y])}return P}),
+  nm=i=>el[i].parentNode.dataset.m.slice(-4)+'('+[ps[i][0],ps[i].at(-1)].map(q=>q.map(Math.round).join(',')).join('>')+')';let narrow=[];
+ for(let i=0;i<ps.length;i++)for(let j=i+1;j<ps.length;j++){const A=ps[i],B=ps[j];for(let a=1;a<A.length;a++)for(let b=1;b<B.length;b++){
+  const p=A[a-1],q=A[a],r=B[b-1],t=B[b],e=(q[0]-p[0])*(t[1]-r[1])-(q[1]-p[1])*(t[0]-r[0]);if(!e)continue;
+  const u=((r[0]-p[0])*(t[1]-r[1])-(r[1]-p[1])*(t[0]-r[0]))/e,v=((r[0]-p[0])*(q[1]-p[1])-(r[1]-p[1])*(q[0]-p[0]))/e;
+  if(u>=0&&u<1&&v>=0&&v<1){let g=Math.abs(Math.atan2(q[1]-p[1],q[0]-p[0])-Math.atan2(t[1]-r[1],t[0]-r[0]))%Math.PI;g=Math.min(g,Math.PI-g)*180/Math.PI;
+   if(g<25)narrow.push([Math.round(g),nm(i),nm(j)])}}}
+ return {n:ps.length,narrow,halo:document.querySelectorAll('#threads path.gap').length}})()"""
+
+
 def js(who, code):
     return P.do(who, "eval", js=code)
 
@@ -180,6 +191,11 @@ def body():
     # a line in the day drawing opens the conversation at its message
     press("alice", "Close")
     time.sleep(1)
+    # the day's threads between the same two strands (here eight within a minute) run side by side: measured on the
+    # browser's own geometry of the drawn paths, no two cross at under 25 degrees, and none is cut by an outline
+    x = js("alice", CROSS)
+    P.check("five threads and more between two strands within a minute: none crosses another at a narrow angle",
+            x and x["n"] >= 5 and not x["narrow"] and not x["halo"], x)
     hit = js("alice", "(()=>{const g=document.querySelector('#cv g[data-m=\"%s\"] path.hit');if(!g)return false;"
                       "g.dispatchEvent(new MouseEvent('click',{bubbles:true}));return true})()" % q2)
     at = until(lambda: js("alice", "document.querySelector('#side li.at')?.innerText||''"), 10) or ""
