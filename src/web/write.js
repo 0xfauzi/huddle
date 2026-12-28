@@ -734,13 +734,27 @@ function shownWait(m,o,earlier=[]){told([m.id]);const p=String(m.from).split('/'
    row, as it waits on Team, in the day's own form (who, the words, what to do); seen or answered in either place, it is
    gone from both */
 W.asked=()=>{const V=C.view()||{};return(V.shown||[]).filter(m=>{const s=m.place?.session&&sessOf(m.place.session);return m.place?.ask&&s&&s.person===me()&&!s.end&&!seenNow.has(m.id)&&(String(m.from).split('/')[1]||'terminal').split('@')[0]==='terminal'}).map(m=>({...m,kind:'asked',session:m.place.session}))};
+/* comparing words from an ask (W.askedWait): the twelve words and both computers' keys, They all match through Huddle's
+   window; then the access is read again until it says verified, and the ask offers to let them in */
+const CMPA=new Map;
+function cmpStep(p){const st=CMPA.get(p),key='cmpask:'+p,c=D.code(key);
+ if(c)return h('span',{cls:'cw9'},`Type ${c.code} into the window Huddle opened`);
+ if(st?.K)return h('div',{cls:'cmp9'},h('span',{},`Compare words with ${p}, by voice or in person.`),...D.wordsBlock(st.K,p),
+  h('span',{cls:'two'},D.win(D.btn('They all match',async()=>{const r=await D.ask(key,API.compare(p,st.K.digest));if(r?.ok)cmpWait(p)},'k s')),D.btn('They do not',()=>{st.bad=true;C.redraw()},'k s o'),h('button',{cls:'lnk',on:()=>{CMPA.delete(p);C.redraw()}},'Later')),
+  st.bad?h('span',{cls:'cmp9w'},`Then someone may be in the team as ${p}. Tell ${p} another way, and let no one in until you know.`):null);
+ return h('span',{},`${p} cannot join it until you let them watch it, and you two have not compared words yet. First compare them; then let ${p} watch it.`,
+  h('span',{cls:'two'},D.btn(`Compare words with ${p}`,async()=>{try{CMPA.set(p,{K:await API.keys(p)});C.redraw()}catch(e){C.say(e.message)}},'k s')))}
+function cmpWait(p){let n=0;const t=setInterval(()=>{ACC9.at=0;const a=access9(p);if(a?.words==='verified'||++n>200){clearInterval(t);CMPA.delete(p);C.redraw()}},1500)}
 W.askedWait=(m,proj)=>{/* drawn on the day: shown on this page, and its writer hears so */told([m.id]);const p=String(m.from).split('/')[0],s=sessOf(m.session),P=(C.view()?.projects||[]).find(P=>(s?.projects||[]).includes(P.name)&&P.people.some(q=>q.name===p)),key='letin:'+p+':'+m.session,c=D.code(key),may=s&&mayWatch(s,p,me());
  const reply={id:m.id,person:p,agent:null,session:'terminal',machine:String(m.from).split('@')[1]||'',at:m.at,text:m.text,screen:false,wait:1};
  const answer=D.btn('Answer',()=>W.start({reply,where:'project',proj}),may||!P?'k s':'k s o');
- /* (as Team and the line of what waits name it: an ask while they may not watch it; a session not live is followed, not joined) */const live=!!s?.hosted;
+ /* (as Team and the line of what waits name it: an ask while they may not watch it; a session not live is followed, not joined) */const live=!!s?.hosted,a9=!may&&P?access9(p):null,unv=!!a9&&a9.words!=='verified';
  return[h('b',{},`${p} ${!may&&P?'asks to join':'wrote to you'}, ${D.when(m.at)}`),h('q',{},C.marked(m.text)),
+  /* words never compared: letting them in would be refused, so the ask says the first step from the start, and the
+     words are compared here, in the ask; once they match the let-in step is the button (CMPA) */
+  unv?cmpStep(p):
   c?h('span',{cls:'cw9'},`Type ${c.code} into the window Huddle opened`):may?h('span',{},(j=>j&&live?`${p} joined it at ${C.hm(j.at)}.`:live?`${p} may watch it, so they can join it.`:`${p} may watch it.`)(inNow(s,p))):P?h('span',{},live?`${p} cannot join it until you let them watch it.`:`${p} cannot follow it until you let them watch it.`):null,
-  h('span',{cls:'two'},!c&&!may&&P?D.win(D.btn(`Let ${p} watch it`,()=>D.ask(key,API.grant(p,'watch-full',P.name,60,s.id)).then(()=>C.refetch?.(100)),'k s')):null,answer,
+  h('span',{cls:'two'},!unv&&!c&&!may&&P?D.win(D.btn(`Let ${p} watch it`,()=>D.ask(key,API.grant(p,'watch-full',P.name,60,s.id)).then(()=>C.refetch?.(100)),'k s')):null,answer,
    D.btn('Seen',async()=>{seenNow.add(m.id);C.redraw();try{await API.seen(m.id);W.betweenAgain(p);C.refetch?.(100)}catch(e){seenNow.delete(m.id);C.say(e.message);C.redraw()}},'k s o'))]};
 /* someone asks to join a live session of this person's: Let them watch it, for the line of what waits on every screen
    (told.js), with the code of Huddle's window in its place once asked; nothing where they may watch it already */
@@ -758,6 +772,8 @@ W.answeredLine=sid=>{if(!sid)return null;const V=C.view()||{},rows=answered();if
  const cmd=String(r.summary||'').replace(/^\$\s+/,'');
  return h('p',{cls:'did9 blk','data-at':r.answered_at},`You ${r.answer==='allowed'?'allowed':'refused'} it at ${C.hm(r.answered_at)}${r.note?`: ${r.note}`:'.'}`,cmd?C.cmdAll(cmd):null)};
 W.letIn=(p,sid)=>{const s=sessOf(sid);if(!s||mayWatch(s,p,me()))return null;const P=(C.view()?.projects||[]).find(P=>(s.projects||[]).includes(P.name)&&P.people.some(q=>q.name===p));if(!P)return null;
+ /* words never compared: letting them in would be refused; the first step instead, done in the ask on the day */
+ {const a=access9(p);if(a&&a.words!=='verified')return h('button',{cls:'lnk',on:async()=>{try{CMPA.set(p,{K:await API.keys(p)})}catch(e){C.say(e.message)}if(HUD.nav.project)HUD.nav.project(P.name);else C.redraw()}},`Compare words with ${p}`)}
  const key='letin:'+p+':'+sid,c=D.code(key);if(c)return h('span',{cls:'cw9','data-k':key},`Type ${c.code} into the window`,h('span',{cls:'w9l'},' Huddle opened'));
  return D.win(D.lnk(`Let ${p} watch it`,()=>D.ask(key,API.grant(p,'watch-full',P.name,60,s.id)).then(()=>C.refetch?.(100)),{'data-k':key}))};
 /* held messages refused by a program on this computer, or by another page: a trace the person sees */

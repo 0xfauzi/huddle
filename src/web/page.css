@@ -1928,3 +1928,19 @@ section.fold9 svg path.tm-hair{stroke-linecap:round}
 .said.live9.done9.cut9{-webkit-mask-image:linear-gradient(#000 calc(100% - 36px),transparent);mask-image:linear-gradient(#000 calc(100% - 36px),transparent)}
 .said.live9.done9.open9{max-height:none}
 .more9a{font-size:14px;margin-top:6px;justify-self:start;align-self:start}
+#cv .lb.fold9 .fo9k{display:block;font-size:13px;line-height:18px;color:var(--mid);margin-top:2px}
+#cv .lb.fold9 p .fo9p{font-size:inherit}
+/* round 3: the range words beside the now time keep a clear gap from it (29 px against their own 18), so "23:18" and
+   "Last 15 minutes" do not read as one */
+#cv>.zr9:not(.up){padding-left:14px}
+/* the words compared in an ask on the day (write.js cmpStep): two columns in the right column, the keys under them */
+.en .cmp9{display:block}.en .cmp9>span:first-child{display:block;color:var(--ink)}
+.en .cmp9 .words{grid-template-columns:repeat(2,auto);gap:4px 18px;margin:8px 0 10px;font-size:16px;line-height:22px;color:var(--ink)}
+.en .cmp9 .keys9{font-size:13px;line-height:19px;margin:0 0 8px}.en .cmp9 .keys9>div{grid-template-columns:56px 1fr;gap:6px}.en .cmp9 .keys9 code{font-size:12.5px}
+.en .cmp9 .two{flex-wrap:wrap;align-items:center}.en .cmp9w{display:block;margin-top:6px;color:var(--ink)}
+@media(max-width:899px){.en .cmp9{flex-basis:100%}}
+/* at 720 the range words stand on the people line (#who): the chosen one marked as at 1440 */
+#who .zr9b{color:var(--mid);font-size:13px;line-height:18px;padding:3px 0;margin:-3px 0;text-decoration:none;cursor:pointer;background:none;border:0;font-family:inherit}
+#who .zr9b:hover{color:var(--ink)}
+#who .zr9b[aria-checked=true]{color:var(--ink);font-weight:600;text-decoration:underline;text-decoration-thickness:1.5px;text-underline-offset:4px;cursor:default}
+#who .zr9now{font-size:13px;line-height:18px;color:var(--ink)}
