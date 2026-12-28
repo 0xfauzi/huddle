@@ -89,16 +89,18 @@ session"), type the folder of your clone the first time, and press "Start in <fo
 Code there, live from the start. To share a Claude Code session you already have open instead, type `/exit` in it,
 run `huddle page` again, and press "Go live" on it.
 
-Your friend presses "Join" on the session, then "Open". What they type is a suggestion: it waits on your page with
-"Send to Claude" and "Not now". "Let drive" (a window) makes them the driver: their prompts then go in by themselves,
-and Claude Code's permission requests still come only to you ("Allow once"). "Take back" makes you the driver again
-at once and stops their running turn. "Leave" takes them out; "End session" stops Claude Code. To go on alone in a
+Your friend presses "Open <project>" (if their page still shows the team), "Join" on the session, then "Open". What
+they type is a suggestion: it waits on your page with "Send <friend>'s to Claude" and "Not now". "Let drive" (a window)
+offers them the wheel, and once they press "Take it" they drive: their prompts then go in by themselves, and Claude
+Code's permission requests still come only to you ("Allow once"). "Take back" makes you the driver again at once and
+stops their running turn. "Leave" takes them out; "End session", then "End it", stops Claude Code. To go on alone in a
 terminal afterwards, run `claude --continue` in that folder: every turn is there.
 
 "Write to ..." beside a person sends them a message that shows on their page.
 
 **The next day.** `huddle page` starts Huddle again where the computer has no login service (`huddle doctor` says),
-and the team, projects and sessions are where you left them.
+and the team, projects and sessions are where you left them. A live session ends when Huddle stops (a restart,
+`huddle stop`): its turns are kept, and "Go live" on it starts it again.
 
 **Update.** Install again the same way (the script, `--file`, or `git pull` and the same `cargo install` line), then
 `huddle stop`: the running Huddle goes on with the earlier copy until it stops, and the next `huddle` command or page

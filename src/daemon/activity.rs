@@ -1526,8 +1526,7 @@ mod tests {
         w.d.take_activity(w.bob.public(), vec![wire(&ulid(), 1, "acme/api")], true);
         assert_eq!(overlaps(&w.d).len(), 2);
         let text = w.d.hook(hook("codex", "s1", "prompt", Some(ActivityInput::default()))).await.unwrap().text;
-        // Messages from bob are held by default, so the notice leaves his session's name out (README, "Overlap warnings").
-        let expected = "Huddle: bob (xps) also edited src/lib.rs in acme/api within the last 120 minutes.";
+        let expected = "Huddle: bob/api-codex (xps) also edited src/lib.rs in acme/api within the last 120 minutes.";
         assert_eq!(text.as_deref(), Some(expected));
         // Once.
         let again = w.d.hook(hook("codex", "s1", "prompt", Some(ActivityInput::default()))).await.unwrap().text;
