@@ -1534,7 +1534,12 @@ def part_outopen():
         print("remove:", out[-300:], flush=True)
         time.sleep(2)
         P.open_huddle("bob", scale=SCALE)
-        time.sleep(6)
+        # by itself, with nothing pressed: on a busy computer the page may first say that Huddle stopped, as it starts again
+        t0 = time.time()
+        while time.time() - t0 < 30 and "no longer in acme" not in (body(P, "bob") or ""):
+            time.sleep(.5)
+        print(f"outopen: said after {time.time() - t0:.1f}s", flush=True)
+        time.sleep(1)
         observe(P, "first-page", ("bob",), 1500)
         look(P, "bob", "first-page")
         url = ev(P, "bob", "location.href")
