@@ -2426,10 +2426,17 @@ pub(crate) mod tests {
         let r = receipts(&take_sent(&w.a, &w.b.key.public()));
         assert_eq!(r.iter().map(|(_, s, _)| s.as_str()).collect::<Vec<_>>(), ["queued", "queued"], "{r:?}");
         assert_eq!(waiting(&w).len(), 1);
-        // Once it no longer waits, a replay is refused.
+        // Once it no longer waits, a replay gets the answer it had (that receipt may have been lost with a link), and
+        // waits no more.
         let code = waiting(&w)[0].code.clone();
         w.a.ignore(&code).unwrap();
         take_sent(&w.a, &w.b.key.public());
+        w.a.take_guest_send(w.b.key.public(), A_LINK, s.clone(), "hi".into());
+        let r = receipts(&take_sent(&w.a, &w.b.key.public()));
+        assert!(r.len() == 1 && r[0].1 == "ignored", "{r:?}");
+        assert!(waiting(&w).is_empty());
+        // With no answer kept, it is refused.
+        w.a.receipts_sent.lock().unwrap().clear();
         w.a.take_guest_send(w.b.key.public(), A_LINK, s, "hi".into());
         let r = receipts(&take_sent(&w.a, &w.b.key.public()));
         assert!(r.len() == 1 && r[0].1 == "refused" && r[0].2.contains("already received"), "{r:?}");
