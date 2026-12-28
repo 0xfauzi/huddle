@@ -148,3 +148,68 @@ At 720 the names stand at the left and the bars at the right, as before.
 Sheets: `program-ask-words-1440-a`, `program-ask-words-b`, `program-720-range-letin`.
 
 Checks: `tests/web/run.js --quick` 751 checks, 0 failed; `pagelint` fine; `node --check` on the four scripts.
+
+## Round 4 (last)
+
+Branch `claude/last-project` at ee00613. The latest claude/p10-together (f084707) was merged first; one conflict in
+page.css, where both sides only added lines, so I kept both. Rebuilt the debug binary. `tests/e2e/page_ask_words.py`
+was extended and passes at 1440 and 720.
+
+### 1. An ask to join stays until it is answered (pressed through on two Huddles, both widths)
+After alice compares words in the ask, the ask stays. Checked, at both widths:
+- after the page is reloaded;
+- after a visit to Team and back to Project;
+- after Answer, then Close without sending.
+
+It offers **Let bob watch it** and **Not now**, then Answer. "Not now" is the ask's former Seen, which marks it seen;
+other messages keep "Seen". With the write panel open, the day hides its right column, as it does for any wait, and
+the ask returns when the panel closes. bob then joins. Every button of the ask passes the elementFromPoint check at
+each step. The team lane does the Team page side, so I did not test comparing from Team.
+
+### 2. The people line with twenty
+- At 1440 the names that fit stay on one line, then **"and 7 more"**, then acme/web and Write to the sessions.
+- At 720 there are two lines, because the range words take the second: 11 names and "and 8 more".
+- "and N more" opens all names. It joins the existing "and N away" from the merge, which folds away people who are
+  away. In my twenty world nobody was away (every daemon ran), so "and N away" was not seen.
+- The fit check is clean.
+
+### 3. 720: strand on the name's line, end words beside the words
+**Not done.** It changes how the day's narrow rows are laid out, and I could not make and check it in this round.
+
+### 4. "No two people changed one same file today."
+That sentence is the lead's line on a day where the reader has no session of their own (parts.js). It counted only
+pairs found by near-ness (meet9), not the same-file threads, and it was said even with one other person in the day. It
+now counts both. It is said only when at least two people changed files today; otherwise the line is left out. bob's day
+with only alice's session no longer has it; the e2e checks this. Not seen on a day where it is false now.
+
+### 5. Pressed
+- **"64 more pairs"** in the twenty world: it could not be pressed. The fold's words let presses through to the day,
+  and the link inherited that. Fixed: it now opens the fold at 1440 and 720.
+- **Answer** on an ask: it opens the writing to bob, and Close brings the ask back. Not sent.
+- **Not now**: shown at each step, not pressed. Pressing it ends the ask, so the e2e lets bob in instead.
+- **After joining from the project page:**
+  - Suggest: alice sees "Run the slow test first".
+  - Ask to drive: alice sees "bob asks to drive api-claude".
+  - Both pressed at 1440 and 720.
+
+### 6. The day of a project with one session
+**Not done.** The one-session day already draws its row at the largest scale (150 px row). The empty half is below
+"Before today". Filling it as DESIGN-BAR 13 asks would take content the day does not load yet: what was asked, answered
+and changed in that session, at a readable size. I had no time to build and judge it against a drawing. Sheet
+`program-r4-720-people-and-oneday` shows the tester's picture unchanged.
+
+### Checks
+- pagelint fine.
+- `page_ask_words.py` passes at 1440 and 720.
+- `tests/web/run.js --quick`: 751 checks, 0 failed.
+
+### Not looked at this round
+- 720 row layout (3).
+- The one-session day (6).
+- "and N away" with people really away.
+- Not now pressed.
+- Comparing words from Team.
+- Phone width.
+
+Sheets: `program-r4-ask-stays`, `program-r4-suggest-drive`, `program-r4-people-pairs-1440`,
+`program-r4-720-people-and-oneday`.
