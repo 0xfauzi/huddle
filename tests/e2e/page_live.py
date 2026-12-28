@@ -544,7 +544,13 @@ def part_live_friends():
         P.B("size", "alice", width=1440, height=560)
         time.sleep(0.5)
         send(P, "alice", send_short)
-        P.see("alice", "Waiting for carol", ms=30000)
+        try:
+            P.see("alice", "Waiting for carol", ms=30000)
+        except Step as e:
+            raise Step(f"{e}\n--- alice's box: {js(P, 'alice', 'document.querySelector(\"#msg\")?.value')!r}, focus: "
+                       f"{js(P, 'alice', 'document.activeElement?.outerHTML?.slice(0,200)')!r}\n--- waits: "
+                       f"{P.cli('alice', 'approvals')[-800:]}\n--- requests: "
+                       f"{P.B('log', 'alice').get('value', {}).get('requests', [])[-12:]}") from None
         approve_window(P, "carol")
         P.see("alice", "It wants to run this", ms=30000)
         time.sleep(1.5)

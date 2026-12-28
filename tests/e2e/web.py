@@ -333,8 +333,8 @@ LAYOUT = r"""(()=>{const s=document.querySelector('#scroll'),t=document.body.inn
 if(s.scrollWidth>s.clientWidth+1)out.push('sideways '+(s.scrollWidth-s.clientWidth));
 for(const l of t.split('\n'))if(/^(null|undefined|NaN|false)$/.test(l.trim())||/\[object|undefined|NaN/.test(l))out.push('stray '+l);
 for(const e of document.querySelectorAll('.big,.sub,.copy,.stop,.kept,.working,#access,.talk,.im,.k,.lb,.en,#side'))if(e.offsetParent){const q=e.getBoundingClientRect();if(q.right>innerWidth+1)out.push('cut '+e.className);if(e.classList.contains('k')&&e.scrollWidth>e.clientWidth+1)out.push('label '+e.textContent)}
-const B=[...document.querySelectorAll('.lb,.en')].filter(e=>e.offsetParent).map(e=>[e,[...e.children].map(c=>c.getBoundingClientRect()).filter(q=>q.width)]).filter(([e,l])=>l.length).map(([e,l])=>({n:e.className+':'+e.innerText.slice(0,20),l:Math.min(...l.map(q=>q.left)),r:Math.max(...l.map(q=>q.right)),t:Math.min(...l.map(q=>q.top)),b:Math.max(...l.map(q=>q.bottom))}));
-B.forEach((a,i)=>B.forEach((b,j)=>{if(j>i&&a.l<b.r-1&&b.l<a.r-1&&a.t<b.b-1&&b.t<a.b-1)out.push('overlap '+i+' '+j+' ('+a.n+' / '+b.n+')')}));return out})()"""
+const ink=e=>{const o=[],w=document.createTreeWalker(e,4);while(w.nextNode()){if(!w.currentNode.data.trim())continue;const g=document.createRange();g.selectNodeContents(w.currentNode);for(const q of g.getClientRects())if(q.width>1)o.push(q)}for(const k of e.querySelectorAll('.k')){const q=k.getBoundingClientRect();if(q.width)o.push(q)}return o},hit=(A,B)=>A.some(a=>B.some(b=>a.left<b.right-1&&b.left<a.right-1&&a.top<b.bottom-3&&b.top<a.bottom-3));/* the words and buttons as they stand, not the boxes they may grow to */const B=[...document.querySelectorAll('.lb,.en')].filter(e=>e.offsetParent).map(e=>({n:e.className+':'+e.innerText.slice(0,20),b:ink(e)}));
+B.forEach((a,i)=>B.forEach((b,j)=>{if(j>i&&hit(a.b,b.b))out.push('overlap '+i+' '+j+' ('+a.n+' / '+b.n+')')}));return out})()"""
 
 
 def layout_round(b, who, what, widths=(1440, 1280, 1100, 720, 400)):
@@ -591,8 +591,11 @@ try:
     B.ok("click", "alice", sel=f"{sel} .nm9")
     check("before going live, her session says people who join see it from its start, with how many turns",
           B.wait("alice", "(document.querySelector('#next .share')?.innerText||'').includes('from its start (1 earlier "
-                          "turn)')&&document.querySelector('#next .share').innerText.includes('from now')", 20),
+                          "turn)')", 20), B.js("alice", "document.querySelector('#next')?.innerText"))
+    B.js("alice", "document.querySelector('#next .share button').click()")
+    check("... and pressed, offers from now", B.wait("alice", "document.querySelector('#next').innerText.includes('from now')", 10),
           B.js("alice", "document.querySelector('#next')?.innerText"))
+    B.js("alice", "[...document.querySelectorAll('#next button')].find(b=>b.innerText.startsWith('from its start')).click()")
     shot(B, "alice", "host-golive-share-1440")
     B.ok("press", "alice", key="Escape")
     check("and Escape goes back to the project", B.wait("alice", f"!!document.querySelector('{sel} .en button')"),

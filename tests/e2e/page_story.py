@@ -272,7 +272,8 @@ os.execv("{BIN}", ["{BIN}", "fake-claude-stream", *a])
     def do(self, who, cmd, **kw):
         r = self.B(cmd, who, **kw)
         if not r.get("ok"):
-            raise Step(f"{who}: {cmd} {kw}: {r.get('error')}")
+            said = "" if cmd in ("see", "eval") else "\n--- the page said:\n" + (self.B("text", who).get("value") or "")[:3000]
+            raise Step(f"{who}: {cmd} {kw}: {r.get('error')}{said}")
         return r.get("value")
 
     def click(self, who, name=None, role="button", **kw):
