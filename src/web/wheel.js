@@ -47,7 +47,7 @@ W.lines=(S,isHost)=>{const out=[],w=S.info?.wheel||{},ME=HUD.boot?.me,ag=S.ag||'
   else if(w.next)out.push(ink(`${w.next} drives when this turn ends.`));
   if(S.driver===ME){out.push(ink(`You drive ${L}${w.turns?`, turn ${Math.max(1,w.turns[0])} of ${w.turns[1]}`:''}. Prompts go into ${hs}\u2019s ${ag==='Claude'?'Claude Code':ag}. ${hs} can take the wheel back at any time.`));
    /* one last prompt, then the wheel goes back: what is in the box is sent, and the wheel goes once it has gone in */
-   out.push(h('p',{cls:'wh9u'},lnk('Send this, then give the wheel back',()=>{const t=(document.getElementById('msg')?.value||'').trim();if(!t){C().say('Write the last prompt first.');return}act({act:'give_back_after',text:t},()=>{const m=document.getElementById('msg');if(m){m.value='';m.dispatchEvent(new Event('input'))}})},{id:'giveafter'})))}
+   out.push(h('p',{cls:'wh9u'},lnk('Send this, then give the wheel back',()=>{const t=(document.getElementById('msg')?.value||'').trim();if(!t){C().say('Write the last prompt first.');return}const was=document.getElementById('msg').value,sid=S.sid;act({act:'give_back_after',text:t},()=>C().sentOut(sid,was))},{id:'giveafter'})))}
  }
  /* the host's why, to the one who drove: the newest, while nothing newer about the wheel came (no new driver) */
  const its=X().items(S.sid).filter(i=>i.event.e==='notice'&&(i.event.kind==='why'||i.event.kind==='wheel'||i.event.kind==='driver')&&Date.now()-(i.at||0)<10*60e3),it=its.map(i=>i.event);let last=it.at(-1);/* the why goes as soon as a newer turn begins, as "sent it, with your words" does */if(last?.kind==='why'&&(S.turns||[]).some(t=>t.ms>(its.at(-1).at||0)+1500))last=null;

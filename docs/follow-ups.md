@@ -1,0 +1,15 @@
+# Known and left for later
+
+A fault stops a merge only when it loses someone's work, does something other than what was asked, weakens a safety rule,
+or keeps someone out. Everything else is written here and does not hold anything up.
+
+- At a width of 720, pressing Join leaves you on your day; open the session from there.
+- Now and then a second press is needed when a button has moved in the quarter of a second before the first.
+- A prompt that waits its turn cannot be taken back.
+- A stopped `huddle listen` mailbox has once refused a teammate's messages; the cause is not known.
+- The page does not say everywhere that a teammate's Huddle is too old; a shared draft also says so when that person is
+  only not connected.
+- After the host's computer crashes, a guest still reads "live" for about six seconds.
+- Receipts are not copied between two computers of one person.
+- `huddle send` typed in an agent's shell goes out under the person's name.
+- `tests/e2e/lines.py` runs only inside a lab.

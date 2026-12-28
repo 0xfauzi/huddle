@@ -25,6 +25,9 @@ CLAUDE = os.environ.get("HUDDLE_E2E_CLAUDE") or shutil.which("claude")
 if not CLAUDE:
     print("SKIP: no Claude Code here (set HUDDLE_E2E_CLAUDE)")
     sys.exit(0)
+if not os.environ.get("HUDDLE_MOD_INSIDE"):  # one check is about programs an agent started: this one is, wherever it runs
+    sys.exit(subprocess.run(["sh", "-c", 'env -u AI_AGENT HUDDLE_MOD_INSIDE=1 "$0" "$1"; exit $?', sys.executable,
+                             os.path.abspath(__file__)], env=dict(os.environ, AI_AGENT="test")).returncode)
 D = tempfile.mkdtemp(prefix="huddle-mod-")
 HH, HOME, FAKE = (os.path.join(D, x) for x in ("huddle", "home", "bin"))
 for p in (HOME, FAKE):

@@ -1,0 +1,60 @@
+# Each night Huddle is used by a robot as two people would, in orders nobody wrote down (tests/e2e/robot.py), and the
+# robot itself is checked: faults are put into copies of the page, and it must find each (tests/e2e/robot_faults.py).
+# A failure names its seed: `python3 tests/e2e/robot.py --seed N --steps 120` makes the same run again.
+# To run it now: from the Actions page, or push any commit to a branch `claude/robot/<any name>`.
+name: robot
+
+on:
+  schedule:
+    - cron: "23 2 * * *"
+  push:
+    branches: ["claude/robot/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@686976e191b89faba57d3206551f0f330d8cb249 # stable
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2
+      - run: cargo build --locked
+      - uses: actions/upload-artifact@v4
+        with: { name: huddle, path: target/debug/huddle }
+      - id: list
+        env: { N: "${{ github.run_number }}" }
+        run: |
+          python3 - <<'P' >> "$GITHUB_OUTPUT"
+          import json, os, subprocess
+          n = int(os.environ["N"])
+          runs = [f"robot.py --seed {n * 100 + i} --steps 120" for i in range(12)]
+          runs += [f"robot_faults.py {f}" for f in subprocess.check_output(["python3", "tests/e2e/robot_faults.py", "--list"], text=True).split()]
+          print("runs=" + json.dumps(runs))
+          P
+    outputs:
+      runs: ${{ steps.list.outputs.runs }}
+  use:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        run: ${{ fromJson(needs.build.outputs.runs) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@v4
+        with: { name: huddle, path: target/debug }
+      - run: chmod +x target/debug/huddle && npm i -g playwright@1 >/dev/null && npx playwright install --with-deps chromium >/dev/null
+      - run: NODE_PATH=$(npm root -g) HUDDLE_STORY_SHOTS=$PWD/shots python3 tests/e2e/$RUN
+        env: { RUN: "${{ matrix.run }}" }
+      - run: test ! -s target/lock-order.log || { cat target/lock-order.log; exit 1; }
+        if: always()
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with: { name: "shots-${{ strategy.job-index }}", path: shots, if-no-files-found: ignore }

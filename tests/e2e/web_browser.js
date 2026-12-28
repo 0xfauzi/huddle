@@ -68,6 +68,9 @@ const readline = require('readline');
       case 'eval': return await get(m.page).page.evaluate(m.js);
       case 'click': {
         const p = get(m.page).page;
+        await p.locator(m.sel).first().waitFor({ timeout: m.ms || 10000 });
+        // nobody presses a button within a quarter of a second of its coming to stand there (page.js, SLID)
+        await new Promise(d => setTimeout(d, 260));
         await p.locator(m.sel).first().click({ timeout: m.ms || 10000, force: !!m.force });
         return true;
       }

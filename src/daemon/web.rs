@@ -200,6 +200,19 @@ fn keep_for_next(listener: &tokio::net::TcpListener) {
     }
 }
 
+/// Closes the listening socket's copy (`KEPT`): this daemon serves no page any more and goes on running. Kept open, it
+/// would hold the port against this daemon's own next server, and a browser would connect to it and wait for good.
+fn let_go() {
+    #[cfg(unix)]
+    {
+        let old = KEPT.swap(-1, Ordering::SeqCst);
+        if old >= 0 {
+            // SAFETY: the copy `keep_for_next` made, owned by nothing else.
+            unsafe { libc::close(old) };
+        }
+    }
+}
+
 /// The listening socket's copy (`KEPT`), to hand to the daemon a restart starts.
 #[cfg(unix)]
 pub(crate) fn kept_listener() -> Option<i32> {
@@ -264,6 +277,8 @@ pub(super) struct Web {
     reach: Reach,
     /// Pages the daemon before this one handed over, by the hash of their reconnect code.
     resumes: HashMap<String, Resume>,
+    /// When a page was last asked for again (`GET /claim`: a reload), until it came back (`leave::bye_ms`).
+    again_at: Option<i64>,
     /// This daemon is exiting and handed its pages over: `Some(true)` for a stop, `Some(false)` for a restart.
     leaving: Option<bool>,
     /// Where a page that acts goes at once, by its token: a press on a notification brought it up there
@@ -1157,14 +1172,18 @@ impl Daemon {
         let reach = Reach::load();
         // The port the server had last time, when it is free: a page left open across a stop finds Huddle again.
         let last = reach.port.is_none().then(|| self.web_last_port()).flatten();
-        let taken = match last {
-            Some(p) => tokio::net::TcpListener::bind(("127.0.0.1", p)).await.ok(),
-            None => None,
-        };
-        let bound = match taken {
-            Some(l) => Ok(l),
-            None => tokio::net::TcpListener::bind(("127.0.0.1", reach.port.unwrap_or(0))).await,
-        };
+        // (a few tries: the server that just stopped here lets go of it a moment later)
+        let mut bound = tokio::net::TcpListener::bind(("127.0.0.1", last.or(reach.port).unwrap_or(0))).await;
+        for _ in 0..4 {
+            if bound.is_ok() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+            bound = tokio::net::TcpListener::bind(("127.0.0.1", last.or(reach.port).unwrap_or(0))).await;
+        }
+        if bound.is_err() && last.is_some() {
+            bound = tokio::net::TcpListener::bind(("127.0.0.1", 0)).await;
+        }
         let listener = match bound {
             Ok(l) => l,
             Err(e) => {
@@ -1296,22 +1315,25 @@ impl Daemon {
                 // A claimed launch is kept as long as an unclaimed one would be, so a second claim of it is known as one.
                 w.launches.retain(|_, l| now - l.at < LAUNCH_MS);
                 w.resumes.retain(|_, r| now - r.at < LAUNCH_MS);
+                let bye = super::leave::bye_ms(w.again_at.map(|a| now - a));
                 let gone: Vec<String> = w
                     .pages
                     .iter()
                     .filter(|(_, p)| {
                         p.streams == 0
                             && (now - p.idle_since >= if p.streamed { PAGE_GRACE_MS } else { LAUNCH_MS }
-                                || p.said_bye.is_some_and(|b| now - b.max(p.idle_since) >= super::leave::BYE_MS))
+                                || p.said_bye.is_some_and(|b| now - b.max(p.idle_since) >= bye))
                     })
                     .map(|(t, _)| t.clone())
                     .collect();
                 let conns: Vec<u64> = gone.iter().filter_map(|t| w.pages.remove(t)).map(|p| p.conn).collect();
-                // A page still open (the newest that streams) takes over what the closed ones held: a reload is not a leave.
-                let heir = w.pages.values().filter(|p| p.streams > 0).max_by_key(|p| p.conn).map(|p| p.conn);
+                // A page still here takes over what the closed ones held: the newest that streams, else the newest that
+                // may yet come back (it is being loaded again right now). One that does not is let go of in its turn.
+                let heir = w.pages.values().max_by_key(|p| (p.streams > 0, p.conn)).map(|p| p.conn);
                 let stop = w.pages.is_empty() && w.launches.is_empty() && w.resumes.is_empty();
                 if stop && let Some(s) = w.server.take() {
                     s.accept.abort();
+                    let_go();
                 }
                 (files, conns, stop, heir)
             };
@@ -1362,7 +1384,10 @@ impl Daemon {
         };
         match r {
             Route::Launch => launch_response(),
-            Route::Again => again_response(),
+            Route::Again => {
+                self.web.lock().unwrap().again_at = Some(now_ms());
+                again_response()
+            }
             Route::Claim => {
                 let body = match read_body(body, MAX_CLAIM_BODY).await {
                     Ok(b) => b,
@@ -1467,6 +1492,7 @@ impl Daemon {
                     .map(|(t, _)| t.clone());
                 match old.and_then(|t| w.pages.remove(&t)) {
                     Some(was) => {
+                        w.again_at = None;
                         let (token, key) = (random_hex(), random_hex());
                         let mut page = Page::new(was.conn, key.clone(), now);
                         // A page an agent's program opened stays one that acts for nobody.

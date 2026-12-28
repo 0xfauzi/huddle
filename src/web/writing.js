@@ -16,7 +16,7 @@
 const C=HUD.core,A=HUD.api,{h}=C;
 const W={};HUD.writing=W;
 /* the box's owner sent it: what was in it goes from the box for everyone writing in it, not only from this page's field */
-W.sent=ta=>{const b=ta?._w;if(b&&b.o===ME()&&ta.value==='')local(b,ta)};
+W.sent=ta=>{const b=ta?._w;if(b&&b.o===ME())local(b,ta)};
 const ME=()=>C.me();
 
 /* ---- the text (the same as together_text.rs) ---- */
@@ -53,16 +53,20 @@ const box=(s,o)=>{let b=BOX.get(K(s,o));if(!b){b={s,o,doc:new Doc(),shown:false,
 /* what is sent: changes go at once; while one send is on its way, what follows waits and goes with the next, as one
    (so a busy Huddle never has a queue of single keys). A change Huddle did not get (it did not answer: busy, or
    starting again) goes again with the next: taken twice it changes nothing. */
-const OUT=new Map();let busy=false;
+const OUT=new Map();let busy=false,GOING=null;
 const send=body=>{const k=K(body.session,body.owner);let o=OUT.get(k);if(!o){o={session:body.session,owner:body.owner,ops:[]};OUT.set(k,o)}
  if(body.shown!=null){o.shown=body.shown;o.open=body.open;o.whole=body.whole}
  if(body.ops)o.ops.push(...body.ops);if(body.caret){o.caret=body.caret;delete o.away}if(body.away){o.away=true;delete o.caret}
  return flush()};
-async function flush(){if(busy)return;busy=true;try{while(OUT.size){const[k,o]=OUT.entries().next().value;OUT.delete(k);
+async function flush(){if(busy)return;busy=true;try{while(OUT.size){const[k,o]=OUT.entries().next().value;OUT.delete(k);GOING=[k,o.ops];
   const body={session:o.session,owner:o.owner};if(o.shown!=null){body.shown=o.shown;body.open=o.open;body.whole=o.whole}if(o.ops.length)body.ops=o.ops;if(o.caret)body.caret=o.caret;if(o.away)body.away=true;
   try{const r=await A.writing(body);if(r&&(r.sees||r.old))SEES.set(body.session,{sees:r.sees||[],old:r.old||[],at:Date.now()})}
   catch(e){if(!e.why&&/does not answer/.test(e.message)){/* again, before what came since */const n=OUT.get(k);OUT.delete(k);const m={...o,ops:[...o.ops,...(n?.ops||[])],caret:n?.caret||o.caret,away:n?.away||o.away};if(n?.shown!=null){m.shown=n.shown;m.open=n.open;m.whole=n.whole}const rest=[...OUT];OUT.clear();OUT.set(k,m);for(const[a,b]of rest)OUT.set(a,b);await new Promise(r=>setTimeout(r,500))}else C.say(e.message)}}}
- finally{busy=false}}
+ finally{busy=false;GOING=null}}
+/* The box whole, as Huddle has it, in place of this page's copy. What this person wrote and Huddle does not have yet is
+   put back into it, and the count of letters goes on from where it was: a letter is never given an id that another has
+   (the two pages then never came to the same text again). */
+const afresh=(k,b,whole)=>{const d=new Doc();d.merge(whole);for(const op of[...(GOING?.[0]===k?GOING[1]:[]),...(OUT.get(k)?.ops||[])])d.apply(op);d.clock=Math.max(d.clock,b.doc.clock);b.doc=d};
 
 /* ---- a box someone types in: the textarea, and behind it the words in each writer's colour and the others' cursors ---- */
 function viewOf(b){return b.doc.shown()}
@@ -148,7 +152,7 @@ W.got=m=>{if(m.mark!=null&&m.session&&m.who){const k=K(m.session,m.who);if(m.mar
  if(!m.session||!m.owner)return;const k=K(m.session,m.owner);
  if(m.gone){const b=BOX.get(k);if(b&&m.owner!==ME()){BOX.delete(k);C.redraw()}return}
  const b=box(m.session,m.owner),was=b.shown,wasOpen=b.open;
- if(m.whole){if(m.owner!==ME())b.doc=new Doc();b.doc.merge(m.whole);b.carets=new Map((m.carets||[]).map(x=>[x.who,{a:x.caret?.a||null,at:Date.now()}]))}
+ if(m.whole){if(m.owner!==ME())afresh(k,b,m.whole);else b.doc.merge(m.whole);b.carets=new Map((m.carets||[]).map(x=>[x.who,{a:x.caret?.a||null,at:Date.now()}]))}
  for(const op of m.ops||[])b.doc.apply(op);
  if(m.by&&m.by!==ME()){if(m.away)b.carets.delete(m.by);else if(m.caret)b.carets.set(m.by,{a:m.caret.a||null,at:Date.now()})}
  /* what the writer lets others do comes from the box's writer (through the host), never from an echo of this person's own change */if(m.shown!=null&&(m.set||m.owner!==ME()&&m.by!==ME())){b.shown=!!m.shown;b.open=!!m.open}
@@ -162,7 +166,7 @@ W.got=m=>{if(m.mark!=null&&m.session&&m.who){const k=K(m.session,m.who);if(m.mar
 const asked=new Map();
 function ask(sid){const t=asked.get(sid)||0;if(Date.now()-t<4000)return;asked.set(sid,Date.now());
  A.writingGet(sid).then(r=>{if(!r)return;SEES.set(sid,{sees:r.sees||[],old:r.old||[],at:Date.now()});let ch=false;
-  for(const x of r.boxes||[]){const b=box(sid,x.owner);if(x.owner===ME()&&b.shown)continue;const before=b.doc.text();b.doc=new Doc();b.doc.merge(x.whole);b.shown=!!x.shown;b.open=!!x.open;b.view=viewOf(b);ch=true;/* your own box, shown since before this page came: the box reads what they see */if(x.owner===ME()){const ta=C.$('#msg');if(ta&&ta._w===b){b.view=[];put(b,ta)}}}
+  for(const x of r.boxes||[]){const b=box(sid,x.owner);if(x.owner===ME()&&b.shown)continue;afresh(K(sid,x.owner),b,x.whole);b.shown=!!x.shown;b.open=!!x.open;b.view=viewOf(b);ch=true;/* your own box, shown since before this page came: the box reads what they see */if(x.owner===ME()){const ta=C.$('#msg');if(ta&&ta._w===b){b.view=[];put(b,ta)}}}
   W.bytes={out:r.bytes_out,in:r.bytes_in,fout:r.frames_out,fin:r.frames_in};if(ch)C.redraw()}).catch(()=>{})}
 W.stats=sid=>A.writingGet(sid);
 /* every few seconds while boxes are shown: what this page holds is made whole with what Huddle holds (a change the

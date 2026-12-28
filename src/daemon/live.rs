@@ -2495,7 +2495,13 @@ impl Daemon {
                     _ => {}
                 }
             }
-            if kick {
+            // The wheel came back to the host (taken, given back, the guest gone) while nothing ran: what the host sent
+            // before waits for no turn's end, so it goes now.
+            let waits = {
+                let st = run.st.lock().unwrap();
+                st.idle() && !st.queue.is_empty()
+            };
+            if kick || waits && self.live_driver(&run.session).is_none() {
                 self.live_kick(&run.session);
             }
             // No host view.
@@ -3081,6 +3087,11 @@ impl Daemon {
                     }
                     if id.as_ref().is_some_and(|i| l.starting.contains(i)) {
                         return Ok(LivePage { role: "starting".into(), last: after, ..Default::default() });
+                    }
+                    // It went live since the look above, which found neither a run nor, now, a start.
+                    if let Some(i) = id.filter(|i| l.runs.contains_key(i)) {
+                        drop(l);
+                        return self.live_page(conn, Some(&i), after);
                     }
                 }
                 // This machine's join. Taken apart from the live state's lock, which is never held while `joined` is.

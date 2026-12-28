@@ -21,6 +21,8 @@ const fs = require('fs');
     await p.emulateMedia({ colorScheme: s.dark ? 'dark' : 'light' });
     if (s.js) await p.evaluate(s.js);
     await p.waitForTimeout(s.wait || 1600);
+    // what this screen is to show may come later on a slow computer; when it never does, the check says so
+    if (s.until) await p.waitForFunction(s.until, null, { timeout: 15000 }).catch(() => {});
     await p.screenshot({ path: `${dir}/${s.name}.png`, fullPage: !!s.full, animations: 'disabled' });
     if (s.text) console.log('== ' + s.name + '\n' + await p.evaluate(() => document.body.innerText));
     if (s.eval) console.log('== ' + s.name + ' ' + JSON.stringify(await p.evaluate(s.eval)));

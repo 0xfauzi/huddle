@@ -754,6 +754,8 @@ Windows, delete `%LOCALAPPDATA%\Programs\huddle`).
 cargo fmt && cargo clippy --all-targets -- -D warnings && cargo test
 cargo build && python3 tests/e2e/projects.py   # three machines on one box: what each is told, who can message whom
 cargo build && python3 tests/e2e/joined.py      # five machines on one box: a hosted session, guests, suggestions
+cargo build && python3 tests/e2e/robot.py       # uses a live session as two people, in a new order each time; --seed N repeats one
+HUDDLE_OLD=/path/to/older/huddle python3 tests/e2e/mixed_session.py    # two friends, one of whom has not updated yet
 cargo build && python3 tests/e2e/doctor.py      # two machines on one box: what doctor says, healthy and not
 cargo build && python3 tests/e2e/install.py     # install.sh against a local stand-in release: checksums, gh fallback
 cargo build && python3 tests/e2e/hooks.py     # hooks and setup of five agents, the team link kept out of what agents read
