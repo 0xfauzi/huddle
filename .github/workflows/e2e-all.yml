@@ -1,11 +1,11 @@
-# Every end-to-end script at once, each on a machine of its own. Not on each push: push a commit to a branch
+# Every end-to-end script at once, each on a machine of its own: for every change to main. Elsewhere, push a commit to a branch
 # `claude/e2e/<any name>` when you want it (`git push origin HEAD:refs/heads/claude/e2e/<any name>`).
 # page_messages.py claude is left out: it needs a Claude Code account.
 name: e2e-all
 
 on:
   push:
-    branches: ["claude/e2e/**"]
+    branches: [main, "claude/e2e/**"]
   workflow_dispatch:
 
 permissions:

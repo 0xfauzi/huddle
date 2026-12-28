@@ -73,6 +73,9 @@ def run(P):
     P.see("bob", "open to you", ms=8000)
     ev(P, "alice", CHAOS + "('#msg',4,11)")
     ev(P, "bob", CHAOS + "('%s',4,29)" % BOB_BOX.replace("'", "\\'"))
+    # Huddle sends a box whole now and then (a page that lagged, a link made again): here often, while letters are on their way
+    ev(P, "bob", "(()=>{const go=async()=>{if(window.__done!=null)return;const r=await HUD.api.writingGet(%s);const b=r.boxes.find(x=>x.owner==='alice');"
+                 "if(b)HUD.writing.got({session:%s,owner:'alice',whole:b.whole});setTimeout(go,350)};go();return 1})()" % (json.dumps(sid), json.dumps(sid)))
     until(lambda: ev(P, "alice", "window.__done") is not None and ev(P, "bob", "window.__done") is not None, 15)
     q = "(async()=>{const r=await HUD.api.writingGet(%s);const b=r.boxes.find(x=>x.owner==='alice');return b?b.whole.filter(c=>c[3]).map(c=>c[2]).join(''):null})()" % json.dumps(sid)
     def same():
@@ -82,7 +85,9 @@ def run(P):
     t = until(same, 12)
     out.append(f"together: alice {ev(P, 'alice', 'window.__done')} changes, bob {ev(P, 'bob', 'window.__done')}, "
                f"under 0-300 ms delay and one in ten lost: {'the same text on both pages and both Huddles' if t else 'DIFFERENT'}")
-    P.check("both boxes and both Huddles hold the same text", bool(t), out[-1])
+    four = {"alice's page": ev(P, "alice", "document.querySelector('#msg').value"), "bob's page": ev(P, "bob", "document.querySelector('%s').value" % BOB_BOX.replace("'", "\\'")),
+            "alice's Huddle": ev(P, "alice", q), "bob's Huddle": ev(P, "bob", q)}
+    P.check("both boxes and both Huddles hold the same text", bool(t), out[-1] + "\n" + json.dumps(four, indent=1))
     st = ev(P, "alice", "HUD.api.writingGet(%s)" % json.dumps(sid))
     out.append(f"alice's Huddle sent {st['bytes_out']} bytes in {st['frames_out']} frames, took {st['bytes_in']} in {st['frames_in']}")
     P.shot("alice", "writing-together"); P.shot("bob", "writing-together")
@@ -110,5 +115,5 @@ if __name__ == "__main__":
             P.shot(w, "failed")
     P.finish()
     bad = [r for r in P.results if isinstance(r, tuple) and not r[1]]
-    print("\n".join(f"BAD: {r[0]}: {str(r[2])[:300]}" for r in bad) or "writing: fine")
+    print("\n".join(f"BAD: {r[0]}: {str(r[2:])[:300]}" for r in bad) or "writing: fine")
     sys.exit(bool(bad))

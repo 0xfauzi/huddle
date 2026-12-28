@@ -39,6 +39,15 @@ FAULTS = {
 }
 
 
+def robot(seed, web):
+    """What the robot finds wrong with the page's files in `web` (or as they are), by the acts it had made."""
+    env = {k: v for k, v in os.environ.items() if k != "HUDDLE_PAGE_FILES"}
+    r = subprocess.run([sys.executable, os.path.join(HERE, "robot.py"), "--seed", str(seed), "--steps", "48"],
+                       env={**env, **({"HUDDLE_PAGE_FILES": web} if web else {})}, capture_output=True, text=True)
+    lines = r.stdout.splitlines()
+    return [l for l in lines if l.startswith("FAIL") and "all true" not in l] if r.returncode else []
+
+
 def one(name):
     f, a, b = FAULTS[name]
     top = tempfile.mkdtemp(prefix="huddle-robot-fault-")
@@ -52,15 +61,13 @@ def one(name):
     with open(os.path.join(web, f), "w", encoding="utf-8") as h:
         h.write(s.replace(a, b))
     for seed in SEEDS:
-        r = subprocess.run([sys.executable, os.path.join(HERE, "robot.py"), "--seed", str(seed), "--steps", "48"],
-                           env={**os.environ, "HUDDLE_PAGE_FILES": web}, capture_output=True, text=True)
-        # only what the robot says of the page counts: not a run that did not get as far
-        found = [l for l in r.stdout.splitlines() if l.startswith("FAIL") and ", after act " in l]
-        if found:
+        found = robot(seed, web)
+        # only what the fault does counts: the same run without it must be clean
+        if found and not robot(seed, None):
             print(f"PASS: {name}: found with seed {seed}: {found[0][:160]}", flush=True)
             shutil.rmtree(top, ignore_errors=True)
             return True
-        print(f"      {name}: not found with seed {seed} ({r.stdout.strip().splitlines()[-1:]})", flush=True)
+        print(f"      {name}: seed {seed} {'fails without it too' if found else 'does not find it'}", flush=True)
     print(f"FAIL: {name}: the robot does not notice it", flush=True)
     return False
 

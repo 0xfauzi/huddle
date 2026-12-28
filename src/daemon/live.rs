@@ -2495,7 +2495,13 @@ impl Daemon {
                     _ => {}
                 }
             }
-            if kick {
+            // The wheel came back to the host (taken, given back, the guest gone) while nothing ran: what the host sent
+            // before waits for no turn's end, so it goes now.
+            let waits = {
+                let st = run.st.lock().unwrap();
+                st.idle() && !st.queue.is_empty()
+            };
+            if kick || waits && self.live_driver(&run.session).is_none() {
                 self.live_kick(&run.session);
             }
             // No host view.

@@ -519,6 +519,35 @@ def part_codereload():
     return run("codereload", {"alice": "mbp", "bob": "xps"}, go)
 
 
+def part_heldprompt():
+    """alice hands the wheel over while Claude works, with a prompt of hers still to go: the page says when it goes, and it does."""
+    def go(P):
+        live_pair(P)
+        send(P, "alice", "RUN: echo one")
+        P.see("alice", "Do not allow", ms=20000)
+        P.fill("alice", "What should Claude do?", "Then look at the tests")
+        P.click("alice", "Send to Claude")
+        P.see("alice", "Goes to Claude next", ms=10000)
+        P.check("while alice drives it goes next", True)
+        P.click("alice", "Let drive")
+        P.answer_window("alice", P.code_shown("alice"))
+        P.see("bob", "offers you the wheel", ms=20000)
+        P.click("bob", "Take it")
+        P.see("alice", "bob drives when this turn ends.", ms=15000)
+        P.see("alice", "Waits until you drive again", ms=10000)
+        P.click("alice", "Allow once")
+        P.see("bob", "Send to Claude", ms=30000)
+        time.sleep(2)
+        t = body(P, "alice")
+        P.check("bob drives: her prompt is said to wait for her, not to go next",
+                "Waits until you drive again" in t and "Goes to Claude next" not in t and "Then look at the tests" in t, t[:900])
+        P.shot("alice", "heldprompt")
+        P.click("alice", "Take back")
+        P.see("alice", "fake reply to: Then look at the tests", ms=20000)
+        P.check("she takes the wheel back, and it goes", "Waits until you drive again" not in body(P, "alice"))
+    return run("heldprompt", {"alice": "mbp", "bob": "xps"}, go)
+
+
 def at_once(P, who_js):
     """Each page presses its button at the same moment (a shared clock, 1.5 s from now)."""
     t = int(time.time() * 1000) + 1500
@@ -1465,7 +1494,7 @@ def part_killask():
     return run("killask", {"alice": "mbp", "bob": "xps"}, go)
 
 
-PARTS = {"codereload": part_codereload, "boxes": part_boxes, "caret": part_caret, "typeon": part_typeon, "pressacts": part_pressacts, "killask": part_killask, "guestsleep": part_guestsleep, "guestsleep2": lambda: part_guestsleep(True), "endit": part_endit, "outopen": part_outopen, "outreload": part_outreload, "outreload2": lambda: part_outreload(True), "outreload3": lambda: part_outreload("kill"), "crashwhy": part_crashwhy, "guestcrash": part_guestcrash, "morning": part_morning, "outstopped": part_outstopped,
+PARTS = {"heldprompt": part_heldprompt, "codereload": part_codereload, "boxes": part_boxes, "caret": part_caret, "typeon": part_typeon, "pressacts": part_pressacts, "killask": part_killask, "guestsleep": part_guestsleep, "guestsleep2": lambda: part_guestsleep(True), "endit": part_endit, "outopen": part_outopen, "outreload": part_outreload, "outreload2": lambda: part_outreload(True), "outreload3": lambda: part_outreload("kill"), "crashwhy": part_crashwhy, "guestcrash": part_guestcrash, "morning": part_morning, "outstopped": part_outstopped,
          "watchagain": part_watchagain, "twogrants": part_twogrants, "drivekill": part_drivekill, "rejoin": part_rejoin, "hostback": part_hostback, "update": part_update, "join2": part_join2, "relay": part_relay, "net": part_net, "nowin": part_nowin, "fourth": part_fourth, "runout": part_runout, "removed": part_removed, "race": part_race,
          "twice": part_twice, "look": part_look, "hoststop": part_hoststop, "hostkill": part_hostkill, "guestkill": part_guestkill,
          "crash": part_crash}

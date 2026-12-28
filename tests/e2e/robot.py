@@ -156,7 +156,8 @@ class Robot:
         self.drawn(who)
         self.place[who] = None
         if not self.ev(who, "!!document.querySelector('#map:not([hidden])')"):
-            self.P.click(who, "Open", ms=15000)
+            # (a session with a request that waits for her says so instead)
+            self.P.click(who, "Answer" if S.until(lambda: self.button(who, "Answer") or self.button(who, "Open"), 15) and self.button(who, "Answer") else "Open", ms=15000)
             self.drawn(who)
         self.place[who] = "?"
         if who == "alice":
@@ -183,6 +184,8 @@ class Robot:
         self.at_session("bob")
         if not self.button("alice", "Let drive"):
             return False
+        if self.waiting():  # (the wheel then passes only when the turn ends: page_back_live.py, part heldprompt)
+            return False
         L.let_drive(self.P)
         self.driver = "bob"
 
@@ -193,9 +196,16 @@ class Robot:
         name = "Take back" if who == "alice" else "Give back"
         if not self.button(who, name):
             return False
+        had = self.waiting()
         self.P.click(who, name)
         self.driver = "alice"
         time.sleep(1)
+        if had:  # what bob sent and Claude had not begun is dropped with the wheel, and his page says so
+            gone = [t for t in self.sent if not self.reached(t)]
+            self.sent = [t for t in self.sent if t not in gone]
+            self.unsent += gone
+            if who == "alice" and gone and not S.until(lambda: "took the wheel back" in self.P.text("bob"), 10):
+                self.fault("sent", f"{gone} was dropped, and bob's page does not say so")
 
     def rest(self, who):
         time.sleep(self.r.choice((0.2, 1, 3)))

@@ -69,3 +69,24 @@ jobs:
       # Two locks taken in opposite orders (src/locks.rs) can stop the daemon for good; a debug build writes them here.
       - run: test ! -s target/lock-order.log || { cat target/lock-order.log; exit 1; }
         if: success() || failure()
+
+  # Two people in the page: their story from nothing to the end, and a robot in a new order each time (robot.yml runs
+  # it longer each night). A failure of the robot prints the seed that repeats it.
+  two-people:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@686976e191b89faba57d3206551f0f330d8cb249 # stable
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2
+      - run: cargo build --locked
+      - run: npm i -g playwright@1 >/dev/null && npx playwright install --with-deps chromium >/dev/null
+      - run: NODE_PATH=$(npm root -g) python3 tests/e2e/page_story.py
+      - run: NODE_PATH=$(npm root -g) python3 tests/e2e/press.py
+        if: success() || failure()
+      - run: NODE_PATH=$(npm root -g) python3 tests/e2e/robot.py --seed ${{ github.run_number }} --steps 48
+        if: success() || failure()
+      - run: test ! -s target/lock-order.log || { cat target/lock-order.log; exit 1; }
+        if: success() || failure()
