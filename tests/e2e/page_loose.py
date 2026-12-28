@@ -95,7 +95,16 @@ class Systemd:
                                   stderr=subprocess.STDOUT, start_new_session=True)
         # (inside some containers it answers and can start nothing: GitHub's runners are such a place)
         self.ok = bool(until(lambda: self.p.poll() is None and self.ctl("show-environment").returncode == 0, 15)) and \
-            subprocess.run(["systemd-run", "--user", "--wait", "--quiet", "true"], env=self.env, capture_output=True, timeout=60).returncode == 0
+            subprocess.run(["systemd-run", "--user", "--wait", "--quiet", "true"], env=self.env, capture_output=True, timeout=60).returncode == 0 and \
+            self.keeps_running()
+
+    def keeps_running(self):
+        """A service that stays up is there a moment later (GitHub's runners do a one-off job, then list nothing)."""
+        subprocess.run(["systemd-run", "--user", "--quiet", "--unit", "huddle-try", "sleep", "8"], env=self.env, capture_output=True, timeout=60)
+        time.sleep(3)
+        there = re.search(r"huddle-try\.service\s+loaded\s+active\s+running", self.units())
+        self.ctl("stop", "huddle-try.service")
+        return bool(there)
 
     def ctl(self, *args):
         return subprocess.run(["systemctl", "--user", *args], env=self.env, capture_output=True, text=True, timeout=30)
@@ -150,7 +159,8 @@ def part_service():
         text = P.answer_window("alice", code)
         P.check("the window says what keeping Huddle running does", "starts when you log in" in text, text)
         unit = until(lambda: re.search(r"(huddle\.daemon[\w.]*\.service)\s+loaded\s+active\s+running", sd.units()), 20)
-        P.check("systemd runs Huddle's service", unit, sd.units())
+        P.check("systemd runs Huddle's service", unit, (sd.units(), sd.p.poll(), sd.ctl("status").stderr[-300:],
+                                                       text_of(os.path.join(P.D, "systemd.log"))[-600:]))
         unit = unit.group(1) if unit else "huddle.daemon.service"
         # The daemon of before carries on; a restart hands over to the service's.
         page_call(P, "alice", "setting('debug_log',true)")

@@ -145,8 +145,11 @@ class Robot:
                                 "return b.top>=0&&b.bottom<=innerHeight})"):
             self.fault("answers", "Claude waits for alice, and her answers are not in the window")
         self.ev("alice", "(c=>{if(c)c.scrollTop=c.scrollHeight})(document.querySelector('#stop .cmd'))")
+        # (a prompt that waited its turn may ask for the next command at once: that is another request, not this one again)
+        asked = "(c=>c?c.textContent:'')(document.querySelector('#stop .cmd'))"
+        this = self.ev("alice", asked)
         self.P.click("alice", self.r.choice(("Allow once", "Do not allow")), ms=8000)
-        if not S.until(lambda: not self.waiting(), 15):
+        if not S.until(lambda: not self.waiting() or self.ev("alice", asked) != this, 15):
             self.fault("answers", "15 s after alice's answer the page still asks her")
 
     def look(self, who):

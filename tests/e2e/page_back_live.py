@@ -674,7 +674,11 @@ def part_twicereload():
                     if "context was destroyed" not in str(e):
                         raise
                 time.sleep(gap + 0.1)
-            P.do("bob", "reload")
+            try:
+                P.do("bob", "reload")
+            except S.Step as e:  # (the page's own reload took this one's place: reloaded all the same)
+                if "ERR_ABORTED" not in str(e):
+                    raise
             ok = S.until(lambda: "Send to Claude" in body(P, "bob"), 20)
             time.sleep(4)  # (a page taken for closed is let go of within three seconds)
             t = body(P, "bob")
