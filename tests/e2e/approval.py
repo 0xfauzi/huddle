@@ -561,7 +561,7 @@ try:
     check("bob's daemon is found", bp is not None)
     os.kill(bp, signal.SIGSTOP)
     try:
-        time.sleep(6)
+        time.sleep(3)  # the link ends after 8 s of silence: the request is in it before that, on a slow computer too
         g = gate(payload())
         until(lambda: request_of(g["call"]), 10, 0.2)
         ended = until(lambda: "silent for" in last_link("alice", ids["bob"]), 10, 0.2)
