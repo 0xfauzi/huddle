@@ -1,0 +1,189 @@
+"""Several questions at once in one conversation, as two people use it: alice on mbp, bob on xps, each with a HOME and
+HUDDLE_HOME of their own, real daemons and a real browser; their agents are Huddle's MCP server beside a session id.
+Uses Part from page_story.py.
+
+    build && clean python3 tests/e2e/page_threads.py
+
+- A plain back and forth stays as it was: no thread is drawn where nobody mixed questions up.
+- Two questions answered in mixed order: each question keeps its answers, folded to the last one; opened, all of them.
+- An answer whose question this computer does not have says so; answers that arrive out of order sit after their question.
+- Alice answers one thread from the page: bob's agent gets it as the answer to that message. What she half wrote in one
+  thread stays with it while she writes in another.
+- A message line in the day drawing opens the conversation at that message.
+- A conversation of days ago opens again, also while bob's Huddle is stopped.
+- Opened again, the page says once that a message is held for her.
+- `huddle history clear` empties the conversation and the day at once.
+- Taken out of the project, the conversation she had open closes and says why.
+"""
+import os, re, sqlite3, sys, time
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from page_story import Part, team_cli, checkout, until
+from page_messages import Agent, api
+
+P = Part("threads", {"alice": "mbp", "bob": "xps"})
+P.delivers("alice", "bob")
+ULID = re.compile(r"\b[0-9A-HJKMNP-TV-Z]{26}\b")
+
+
+def js(who, code):
+    return P.do(who, "eval", js=code)
+
+
+def send(ag, to, text, reply=None):
+    out = ag.tool("send_message", to=to, message=text, **({"reply_to": reply} if reply else {}))
+    ids = ULID.findall(out)
+    if not ids:
+        raise RuntimeError(f"not sent: {out}")
+    time.sleep(0.3)
+    return ids[0]
+
+
+def panel(who="alice", person="bob"):
+    """Opens who's conversation with person's agent; its words once drawn."""
+    js(who, "document.querySelector('[data-z=project]')?.click();1")
+    until(lambda: js(who, "!!HUD.core.view()?.sessions?.find(s=>s.person===%r)" % person), 30)
+    js(who, "(()=>{const s=HUD.core.view().sessions.find(s=>s.person===%r&&s.label==='api-claude');"
+            "HUD.core.openSide({talk:s.id});return 1})()" % person)
+    return until(lambda: js(who, "document.querySelector('#side .talk')?.innerText||''"), 15) or ""
+
+
+def threads(who="alice"):
+    """The threads drawn in the open conversation: its question's words and its answers' count shown."""
+    return js(who, "[...document.querySelectorAll('#side .th9')].map(t=>({q:t.querySelector('.q9')?.innerText||'',"
+                   "a:t.querySelectorAll('.a9').length,more:t.querySelector('.ans9>.m9')?.innerText||''}))")
+
+
+def press(who, words):
+    return js(who, "(()=>{const b=[...document.querySelectorAll('#side button')].find(b=>b.textContent.includes(%r));"
+                   "if(!b)return false;b.click();return true})()" % words)
+
+
+def field(who="alice"):
+    return js(who, "document.querySelector('#side textarea')?.value")
+
+
+def write(who, text):
+    js(who, "(()=>{const t=document.querySelector('#side textarea');t.focus();t.value=%r;"
+            "t.dispatchEvent(new Event('input',{bubbles:true}));return 1})()" % text)
+
+
+def body():
+    team_cli(P)
+    for w in ("alice", "bob"):
+        P.cli(w, "setup", "--no-service")
+    ca, cb = checkout(P, "alice"), checkout(P, "bob")
+    P.cli("alice", "project", "create", "api", "--repo", "acme/api")
+    P.cli("alice", "project", "add", "api", "bob")
+    until(lambda: "api" in P.cli("bob", "project"), 30)
+    a1, b1 = Agent(P, "alice", ca), Agent(P, "bob", cb)
+    a1.prompt("Make the parser faster")
+    b1.prompt("Fix the flaky login test")
+    until(lambda: P.cli("alice", "who", "--all").count("claude") >= 2, 30)
+    A, B = "alice/api-claude", "bob/api-claude"
+
+    # a plain back and forth: as it was
+    q0 = send(a1, B, "Which branch has the retry fix?")
+    send(b1, A, "retry-fix-2, rebased this morning.", q0)
+    P.open_huddle("alice")
+    t = panel()
+    P.check("a plain back and forth: no thread is drawn", "retry-fix-2" in t and threads() == [], t[:300])
+
+    # two questions answered in mixed order
+    q2 = send(a1, B, "Is the flaky login test yours?")
+    q3 = send(a1, B, "Can you look at the parser change before Friday?")
+    send(b1, A, "Yes, mine. It fails when the clock moves.", q2)
+    send(b1, A, "Looking now. The lexer allocates per token.", q3)
+    r3b = send(b1, A, "Second look: reuse one buffer for every token, which halves the time.", q3)
+    th = until(lambda: (lambda x: x if len(x) == 2 and x[1]["a"] == 1 else None)(threads()), 20) or threads()
+    P.check("mixed: two threads, each question with its answers, folded to the last",
+            len(th) == 2 and "flaky login" in th[0]["q"] and "parser change" in th[1]["q"] and "Show all 2" in th[1]["more"], th)
+    P.shot("alice", "mixed")
+    press("alice", "Show all 2")
+    th = threads()
+    P.check("opened, the thread shows all its answers", th and th[-1]["a"] == 2, th)
+
+    # the page's grouping itself: a missing question, answers that arrive before their question
+    g = js("alice", "(()=>{const m=(id,at,reply)=>({id,at,reply,text:id});const G=HUD.threads.group;"
+                    "const a=G([m('q1',1),m('q2',2),m('x',3,'gone'),m('r1',4,'q1'),m('r2',5,'q2')]);"
+                    "const b=G([m('r1',1,'q1'),m('q1',2),m('q2',3),m('r2',4,'q2')]);"
+                    "const f=e=>e.t?'T:'+e.t.q?.id+'/'+e.t.answers.map(x=>x.id):e.m.id+(e.gone?'(gone)':'');"
+                    "return {a:a.entries.map(f),b:b.entries.map(f)}})()")
+    P.check("an answer to a message this computer does not have is told apart; early answers sit after their question",
+            g and "x(gone)" in g["a"] and "T:q1/r1" in g["a"] and g["b"] == ["q1", "r1", "q2", "r2"], g)
+
+    # answering one thread from the page; drafts kept per thread
+    press("alice", "Answer")  # the first thread's
+    write("alice", "Half a note about the clock")
+    js("alice", "document.activeElement?.blur();1")
+    btn = js("alice", "[...document.querySelectorAll('#side .an9 button')].length")
+    js("alice", "document.querySelectorAll('#side .an9 button')[%d].click();1" % (btn - 1))
+    empty = field()
+    write("alice", "Thanks, the buffer change is good to merge.")
+    sent = press("alice", "Send the answer")
+    got = b1.inbox_until("buffer change is good", 20)
+    P.check("an answer from the page reaches bob's agent as the answer to his message",
+            sent and "buffer change is good" in got and r3b in got, got[-400:])
+    press("alice", "Answer")
+    back = field()
+    P.check("a half written answer stays with its thread", empty == "" and back == "Half a note about the clock",
+            [empty, back])
+    js("alice", "document.activeElement?.blur();1")
+    press("alice", "Write a new message instead")
+    P.check("leaving the thread gives the plain field back", field() == "", field())
+    write("alice", "")
+
+    # a line in the day drawing opens the conversation at its message
+    press("alice", "Close")
+    time.sleep(1)
+    hit = js("alice", "(()=>{const g=document.querySelector('#cv g[data-m=\"%s\"] path.hit');if(!g)return false;"
+                      "g.dispatchEvent(new MouseEvent('click',{bubbles:true}));return true})()" % q2)
+    at = until(lambda: js("alice", "document.querySelector('#side li.at')?.innerText||''"), 10) or ""
+    P.check("a message line in the day opens its conversation at that message", hit and "flaky login" in at, [hit, at])
+    P.shot("alice", "jump")
+
+    # days ago, with bob's Huddle stopped
+    db = os.path.join(P.hh("alice"), "network.db")
+    with sqlite3.connect(db) as c:
+        n = c.execute("UPDATE mail_kept SET sent_at = sent_at - 2*86400000 WHERE id IN (?, ?)", (q0, q2)).rowcount
+    P.cli("bob", "stop")
+    P.open_huddle("alice")
+    panel()
+    t = until(lambda: (lambda x: x if "retry fix?" in x else None)(js("alice", "document.querySelector('#side .talk')?.innerText||''")), 15) or ""
+    P.check("a conversation of days ago opens again while bob is away",
+            n == 2 and "Which branch has the retry fix?" in t and "flaky login" in t, t[:400])
+    P.shot("alice", "days-ago-away")
+    P.cli("bob", "start")
+    until(lambda: "bob" in P.cli("alice", "who", "--all"), 30)
+
+    # opened again, the page says once what is held
+    r = api(P, "alice", "inbound('bob','hold')")
+    P.check("alice holds bob's messages", not (r or {}).get("error"), r)
+    send(b1, A, "Held one: please look at the cache.")
+    until(lambda: "cache" in P.cli("alice", "held"), 20)
+    P.open_huddle("alice")
+    told = until(lambda: js("alice", "document.querySelector('#tell')?.innerText||''"), 15) or ""
+    P.check("opened again, the page says a message is held", "held for you" in told, told)
+
+    # cleared: gone from the conversation and the day at once
+    P.cli("alice", "history", "clear")
+    P.open_huddle("alice")
+    t = panel()
+    lines = js("alice", "document.querySelectorAll('#cv path.hit').length")
+    P.check("history clear: the conversation and the day are empty", "retry-fix-2" not in t and "flaky" not in t
+            and lines == 0, [t[:300], lines])
+
+    # taken out of the project: the open conversation closes, and says why
+    P.open_huddle("bob")
+    panel("bob", "alice")
+    P.cli("alice", "project", "remove", "api", "bob")
+    closed = until(lambda: js("bob", "!document.querySelector('#side .talk')"), 30)
+    P.check("taken out of the project, the conversation closes", closed, js("bob", "document.querySelector('#side')?.innerText"))
+    a1.close()
+    b1.close()
+
+
+try:
+    body()
+finally:
+    P.finish()
+sys.exit(0 if P.results and all(ok for _, ok in P.results) else 1)

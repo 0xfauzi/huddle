@@ -34,10 +34,11 @@ function list(L,one,o={}){const {h}=C,G=group(L),conv=o.conv||'',ok=k=>OPEN.has(
  if(o.at!=null){const k=G.keyOf(o.at);if(k&&G.threads.get(k)?.mixed)OPEN.add(conv+'\n'+k)}
  const E=G.entries,all=o.all||o.at!=null&&E.findIndex(e=>e.m?String(e.m.id)===String(o.at):e.t.items.some(m=>String(m.id)===String(o.at)))<E.length-(o.last||6),shown=all?E:E.slice(-(o.last||6));
  const gone=li=>{li.append(h('small',{cls:'gone9'},'It answers a message this computer does not have.'));return li};
- const draw=e=>{if(e.m)return e.gone?gone(one(e.m)):one(e.m);const t=e.t,open=ok(t.key),n=t.answers.length,last=t.answers[n-1],
+ /* (only once the whole conversation as kept is read: until then its question may simply be older than the day) */
+ const draw=e=>{if(e.m)return e.gone&&o.whole!==false?gone(one(e.m)):one(e.m);const t=e.t,open=ok(t.key),n=t.answers.length,last=t.answers[n-1],
    tg=()=>{if(OPEN.has(conv+'\n'+t.key))OPEN.delete(conv+'\n'+t.key);else OPEN.add(conv+'\n'+t.key);o.redraw?.(t.key)};
    const li=h('li',{cls:'th9'+(open?' open':''),'data-th':t.key});
-   const q=t.q?one(t.q,'q'):h('li',{cls:'q9 none'},h('small',{},'A message this computer does not have'));q.classList.add('q9');
+   const q=t.q?one(t.q,'q'):h('li',{cls:'q9 none'},h('small',{},o.whole===false?'An earlier message':'A message this computer does not have'));q.classList.add('q9');
    const ans=(open?t.answers:[last]).map(m=>{const a=one(m,'a');a.classList.add('a9');return a});
    const more=n>1?h('li',{cls:'m9'},h('button',{cls:'less','aria-expanded':String(open),on:tg},open?'Show the last answer only':`Show all ${n} answers`)):null;
    /* the button stays where it was pressed: above the answers, open or closed */

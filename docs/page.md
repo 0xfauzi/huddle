@@ -338,6 +338,29 @@ whether their page is open or not, and with their computer off (then it waits, a
 - **Opening the page.** With nothing else asked for (no notification pressed, no session to join), a page opened while
   something a person wrote waits opens on Team, where it is answered.
 
+## Several questions at once (`threads.js`)
+
+A conversation in the side panel where several questions go on at once keeps each question with its answers. Messages
+already say which message they answer (`reply_to`); the page follows that up to the first message it has.
+
+- **Only where it was mixed.** A question, its answers and the answers to those are one thread. A thread is drawn as
+  one only when a message of another thread came between its first and its last; a plain back and forth stays a list,
+  as before.
+- **Closed and open.** Closed, a thread is its question, its last answer with how far it got (reached, given, seen),
+  and "Show all N answers"; open, every answer, in place, with the button where it was. The panel's "N earlier" counts
+  threads and messages as they stand.
+- **Answering one thread.** "Answer" under a thread writes to the one who wrote its newest answer, as the answer to that
+  message: the field says to whom and what it answers, and "Write a new message instead" leaves it. What was typed
+  and not sent stays with each thread, in the page's memory, as the plain field's does.
+- **From the day.** A message line in the day opens its conversation at that message, its thread open.
+- **As far back as kept.** The panel reads the conversation from what this computer keeps (`/api/write/talk`), not
+  only today: older messages carry their date. It works while the other person is away; what `huddle history clear`
+  or the days kept took is gone from the panel and the day at once.
+- **Odd cases.** An answer whose question this computer does not have (cleared, older than what is kept, or never
+  came) says so, once the whole conversation is read. An answer that arrives before its question is placed after it.
+  Answers from two computers of one person join the same thread, which is by message, not by computer. A conversation
+  whose session the page no longer shows (taken out of its project) closes and says why.
+
 ## Being told what is for you (phase 9)
 
 A person is told what is theirs, wherever they are looking and with the page closed; everything else stays quiet.

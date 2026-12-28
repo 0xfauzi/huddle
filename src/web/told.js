@@ -75,6 +75,8 @@ T.got=m=>{
  T.waits=m.waits||[];T.quiet=m.quiet_until||null;tab();/* the header's line first: Huddle then hears it is drawn */pill();
  if(saidOf&&!T.waits.some(w=>saidOf.keys.includes(w.key))){const el=document.getElementById('tell');if(el&&el.textContent.includes(saidOf.said.slice(0,40)))el.textContent='';saidOf=null}
  const fresh=(m.new||[]).filter(t=>t.seq>T.said);T.said=Math.max(T.said,m.seq||0);
+ /* a page opened, or loaded again, says once what waits now: what was said on the page before is not lost with it */
+ if(!T.heard){T.heard=true;for(const t of T.waits)if(!fresh.some(x=>x.key===t.key))fresh.push(t)}
  /* where the screen in view draws it, its words are there to read: the title is said, not the words again */
  const here=t=>document.visibilityState==='visible'&&t.places.includes(place());
  const say=fresh.filter(t=>!saysItself(t)).map(t=>here(t)?{...t,body:t.kind==='join'?'It waits for you to join.':''}:t.kind==='join'?{...t,body:'It runs now and waits for you to join.'}:t);
