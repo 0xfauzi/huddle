@@ -1,79 +1,110 @@
-# Lane project: the project page, places, a new session. Report, round 2
+# Lane project: the project page, places, a new session. Report, round 3
 
-Branch `claude/last-project`, head 087a65e (p10-together merged; nothing new on it since). Round 1 was fc93831 (merged by the lead).
-Round 2 files: `src/web/page.js`, `day.js`, `draw.js`, `page.css` (section "last-project"), `src/daemon/web/computer.rs`, and
-`#[derive(Clone)]` on `setup::Found` and `setup::AgentChecks`.
-Checks: `cargo test web::` 45 passed; `cargo clippy --all-targets` no warnings; `cargo fmt` applied; `pagelint`: fine; `node --check` on the three scripts.
+Branch `claude/last-project`, head 09532b7 (p10-together 186e9c8 merged first). Files this round: `src/web/parts.js`,
+`day.js`, `page.css` (section "last-project"). No Rust change. Checks: `pagelint` fine; `node --check` on the scripts;
+`tests/web/run.js` (the page harness, all widths and themes): 1766 checks; every state up to and including the day and the project's new-session states passed. The run hit my 580 s limit inside the team screens, and the three FAILs are the closed browser (team, computer, stopped screens not reached), not page faults.
 
-How I saw it:
-- Two people: lab alice and bob on the round-2 build. Both sessions were started from the page. A third session was told only by Claude Code
-  hooks and then hosted with `huddle host`. bob writes to alice's agent from his terminal, and the message is held.
-- Places: `tests/e2e/places.py --keep` with `HUDDLE_PAGE_FILES` pointing at my worktree. That is five people, 1,200 files, 17 sessions today
-  and 2,259 edits. Opened in my own Chromium as alice.
-- The drawings: giant-projects/proto (worlds "two" and "five", plus "twenty" for the fold), taken at the same widths.
+How I looked:
+- My own fit check, run in the page on every state below (`fit.js`, in the scratch tools, not in the repo). It lists:
+  - text outside the window, and any sideways scroll of the page or of a box;
+  - text cut by its column;
+  - any two text boxes of different elements that overlap, ignoring lines a clamp hides.
+  It caught one real overlap (below), so it does find things. It does not check a strand or a mark against text.
+- Worlds (the real program, debug build, page files read live):
+  - twenty people: the places world plus 15 more people, each with a session today (30 more sessions);
+  - long names: a person of 25 characters, a project of 40, a session of 60, a path of 120;
+  - two people with 20 sessions today;
+  - the five-person places world;
+  - the two-person lab, with Claude Code started from the page (item 6).
+- Each world at 1440 light, 1440 dark, 720 light and 720 dark, in this order: day, fold opened, Find "ledger", and
+  Enter to the folder page.
 
-## Sheets (drawing left, program right)
-Two people: `project-sheet-day-1440-light`, `-1440-dark`, `-720-light`, `-720-dark`, `project-sheet-day-bob-1440-light`,
-`project-sheet-newsession-path-1440`.
-Places: `places-sheet-day-1440-light`, `-1440-dark`, `-720-light`, `places-sheet-find-1440-light`, `places-sheet-folder-1440-light`,
-`-1440-dark`, `-720-light`.
+## Sheets
+- Drawing left, program right:
+  - `places-sheet-day-720-dark` (five);
+  - `places-sheet-twenty-day-1440-light`, `-720-light`.
+- Program only (no drawing has these states):
+  - `program-twenty-foldopen-find-1440-light`;
+  - `program-twenty-find-folder-720-dark`;
+  - `program-two-20sessions`;
+  - `program-hosted-ask`, `program-hosted-in`.
 
-## Fixed in round 2 (the lead's list)
-- **2a. The held message's line.** A message written from a terminal started with a dot in the air under bob's strand. It now starts on
-  the strand of the writer's session that ran at that moment. A held or open line came in level into a thick band, so its visible end
-  stopped about 15 px left of its bar. It now comes down onto its own mark, the bar or the ring, as a given one already did (draw.js
-  `thread`, level form). Seen in the alice and bob 1440 sheets.
-- **2b.** "Live now / hosted since 23:04. Open it" now reads "Live since 23:13. Open it" on one line.
-- **2c. The ring at a live band's end.** In the drawings that ring with its dot is the landing mark of a message that is still open (the
-  sender's colour inside it), not a mark for live. The program draws the same: an open message ends on a ring. A message held for you ends
-  on the black bar (THEME 2: black bar = waits for you). So no separate ring at now was added. A live band with no message has no ring in
-  the drawings either (five world, storage-server-3 without its thread).
-- **3. People line.** With one teammate it reads "bob  acme/web  Write to bob", as drawn. There is no "Write" beside each name any more,
-  as in both drawings; the name opens that person's panel. With several teammates it reads "bob carol dana eli  acme/web  Write to the
-  sessions".
-- **3. Zoom words.** They stay in the right column at 1440. At 720 they stand at the right end of the people line, not on a row of their
-  own. With five people they wrap to a second line of the people line.
-- **3. Path field.** After Check it the field says the folder from `~` (`~/code/other-long-folder-name-here`). The field stays on one
-  line and scrolls. A path inside a sentence breaks only after a slash, never at a hyphen; seen with a missing folder and with a found one.
-- **3 / item 8. Ask to join an unnamed hosted session.** A hosted session no longer reads "alice in Claude Code" on a teammate's day: it
-  says "alice hosts it", which is what the row is about. "Ask to join" no longer needs a session name once the session is hosted. In this
-  run bob's daemon listed alice's hook-only session as not hosted (`hosted:false`), so bob still saw "alice in Claude Code" and no Ask to
-  join. My change is right only once hosted reaches bob; **untested** with a hosted state that reached him.
-- **4. `/api/agents` keeps its answer for 10 s.** Changes made from the page (connect, disconnect, take off) forget it.
-  - Measured on a fresh lab, first open of the page: largest paint at **436 ms**, with `/api/agents` taking 164 ms cold.
-  - Warm reloads: **180 to 184 ms**. Round 1 was 316 to 380 ms, and before round 1 it was 464 to 576 ms.
-  - This is with the stand-in agents. The real Claude Code's detection can be slower: not measured here.
+## 1. The fold: two short sentences
+- Folded, five people: **"By bob, carol, dana and eli. None works near you now. carol and eli both changed
+  TraceTooltip.spec.tsx. 37 more pairs"**. Under it in small grey: "As far as this computer knows, since Fri 18 Dec."
+- "37 more pairs" is a link that opens the fold.
+- Names: up to four, then "and N others". Twenty people: "By bob, carol, dana, eli and 15 others."
+- The second sentence shows only when two people met in a file. With one session it reads "It does not work near you
+  now."
+- The over-40-files wording ("eli did change AlertForm.spec.tsx, which you changed only in a turn of over 40 files.")
+  now shows only in the opened state.
+- I did not explain the rule.
 
-## Places on the real program, against the drawing
-**Day by folder (five people), 1440 light and dark.**
-- What matches the drawing: the header, the clock at 06:00–23:14, and the near session (bob's ledger-rules) above my own with its
-  grey same-file stitch "cache.py and 1 more changed in both". The right column says "bob in ledger-rules / Also changing cache.py and
-  settings.py, as your ledger-limits does / Ask to join". After that come the New session row and Before today.
-- **Differs:** the 15 sessions that are not near are folded into "15 more sessions today". That block is a five-line paragraph with two
-  mono file names and "37 more pairs", above a row of short coloured dashes. In the drawing's twenty world the fold is not this heavy a
-  paragraph. Not changed: it is the fold's own design (parts.js) and needs a designer's pass, not a quick edit.
+## 2, 3, 5. Twenty people, long names, places at 720 dark: the fit check
+- Clean in all 16 states of the twenty world (day, fold open, Find, folder page × 1440/720 × light/dark).
+- Clean in all 16 states of the five world.
+- **One real overlap, found and fixed.** With the fold open at 1440, an ended row's right-column note ran into the next
+  row's: "Ended 13:50 / Also changed AccessToken.spec.tsx, Header.spec.tsx and 10 more, as carol's dashboards-widgets
+  did" (four lines) went over "carol in inbox-filters". Such a note now stops at the lines that fit before the next
+  row's note, and the whole text is in its title. Measured: it is 38 px high and ends 26 px above the next row.
+- **"bob, carol, … can join once you let them watch it" listed 18 names in three lines.** It now names up to four;
+  past four it says "19 people in the project can join once you let them watch it."
+- **Long names:**
+  - The 40-character project name and the 25-character person fit at 1440 and 720.
+  - The 120-character path breaks only at slashes in Find, at both widths.
+  - The 60-character session name shows as "rewrite-every-ledger-limit-so-each" (34 characters) everywhere, so it was cut
+    before the page. Where it was cut was not checked.
+- **Places at 720 dark, beside the drawing (five), what differs:**
+  - The program puts the name and words of a session on the left, full width, with its strand on a line below. The
+    drawing keeps the name right-aligned beside the strand's start, as at 1440. This is the narrow layout of the day
+    in page.js, and it is the largest difference at 720. Not changed this round.
+  - The drawing writes "carol away" and "Write to them"; the program writes "carol" and "Write to the sessions".
+  - The range words stand on their own line under the people line.
+- **Twenty, beside the drawing, what differs:**
+  - The drawing's people line shows eight names and "and 11 away". The program lists all 19 people in two lines.
+    Not changed: it needs the away state per person.
+  - The drawing has the line "From last night, near your work". The program has no such line, because no session in
+    this world ran last night.
 
-**Find ("ledger" against "storage").**
-- Matches: the field in the header, then the Folders column, the result columns, and the line on what was searched.
-- **Differs:** with no file results the Sessions column takes the middle place, where the drawing has three columns.
+## 4. Twenty sessions on one day, two people
+The fit check is clean at all four widths and themes. Rows keep their pitch; the long session name stands like any
+other. Pictures: `program-two-20sessions`.
 
-**A folder's own page (services/ledger), 1440 light and dark.**
-- Laid out as the drawing: the title, the path line with "Up to services/", "Open here now: you (...) and bob (...)", Today with its
-  clock, the rows with Open and Ask to join, and Before today. The right column has "Who knows it", the CODEOWNERS line and "Start a
-  session here".
-- **Differs:**
-  - The two sessions started at the first minute of the clock, so their names stand above the strands instead of beside their starts. That is the rule, with this data.
-  - The program adds "Folders in it" and "In the code".
-  - At 720 "Back to the day" is a line of its own under the title. The drawing has none at 720. Left: it is the only way back on that width besides the Project tab.
+## 6. "alice hosts it" and Ask to join, with a session really hosted
+This was pressed through, in the lab with two people.
+1. alice started Claude Code from her page: "Start in ~/code/web", then the window confirmed. Huddle hosts the session
+   in its own terminal and names it web-claude.
+2. bob's day: "web-claude … alice hosts it" and **Ask to join**. Pressed, then Send to alice.
+3. alice's day: "bob asks to join, 23:49 / Can I join web-claude? / bob cannot join it until you let them watch it" and
+   **Let bob watch it**. Pressed, then the window confirmed.
+4. bob: "alice lets you watch web-claude. It runs now and waits for you to join." and **Join**. Pressed, then the window
+   confirmed.
+5. bob is in the session view: Leave, Suggest, "alice drives". alice's people line says "bob can suggest in web-claude".
 
-## Still not matching (two people)
-- With no history the half under Before today is blank. That is the lab's data.
-- The empty day has no New session strand until "Start a session" is pressed. The drawing has no empty state to compare with.
+The start gave the session a name. So the case of an unnamed hosted session, where the page change of round 2 drops the
+need for a name, was not reached.
 
-## Not looked at
-- Long names and 20 sessions on the day: not run (the places world has 17 sessions, 15 of them folded).
-- The twenty world on the real program.
-- The real Claude Code add-on (shared in place).
-- Phone width.
-- The theme check script and the contrast and target measurements.
-- Places at 720 dark.
+## 7. The range words beside the now time
+- At 1440 the gap from "23:38" to "Last 15 minutes" was 15 px. The range words are 18 px apart from one another, so
+  "23:38 Last 15 minutes" read as one group.
+- The range words now start 14 px further right: a gap of 29 to 30 px, measured in the two-person world, the twenty
+  world and the five world.
+- They no longer line up exactly with the right column's text, which starts 14 px further left.
+- At 720 the range words are on the people line, away from the clock: same line false, so nothing to separate.
+
+## Seen, not changed
+On bob's day in the lab, "No two people changed one same file today." stands above the clock. It is the lead's-day
+sentence (parts.js, LEAD3 3). With one teammate and no files it says nothing useful. I left it because it is a decision
+from an earlier round.
+
+## Not pressed or not looked at
+- **Not pressed:**
+  - "37 more pairs" (I pressed "Show them", which does the same).
+  - Find's other columns, and Enter on a session hit.
+  - Answer and Seen on alice's ask.
+  - Leave, Suggest and drive in the joined session.
+- **Not looked at:**
+  - Phone width.
+  - The twenty world at 720 against the drawing past the first screen.
+  - The contrast and target-size checks.
+  - The real add-on (shared in place).
