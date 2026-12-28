@@ -552,7 +552,7 @@ def part_answerseen():
     """alice has a long draft in her box when Claude asks her something: both answers stay in the window, without scrolling."""
     LONG = "read the tests again and say what fails " * 14
     AT = ("(()=>{const r=q=>{const e=document.querySelector(q);if(!e)return null;const b=e.getBoundingClientRect();return [Math.round(b.top),Math.round(b.bottom)]};"
-          "const m=document.querySelector('#msg');return {off:Math.round(m.scrollTop%26),win:innerHeight,box:r('#msg'),stop:r('#stop'),cmd:r('#stop .cmd'),yes:r('#yes'),no:r('#no'),scroll:scrollY}})()")
+          "const m=document.querySelector('#msg');return {off:Math.round(m.scrollTop%parseFloat(getComputedStyle(m).lineHeight)),win:innerHeight,box:r('#msg'),stop:r('#stop'),cmd:r('#stop .cmd'),yes:r('#yes'),no:r('#no'),scroll:scrollY}})()")
     def go(P):
         live_pair(P)
         for n, cmd in enumerate(("RUN: echo one", "RUN: echo one" + " and more of it" * 12)):
@@ -560,20 +560,86 @@ def part_answerseen():
             send(P, "alice", cmd)
             P.see("alice", "Do not allow", ms=20000)
             P.fill("alice", "What should Claude do?", LONG)
-            for w, h in ((1440, 900), (1440, 760), (1100, 760), (1280, 720)):
+            for w, h in ((1440, 900), (1440, 760), (1100, 760), (1280, 720), (720, 900)):
                 P.do("alice", "size", width=w, height=h)
                 time.sleep(2)
                 a = P.do("alice", "eval", js=AT)
                 P.shot("alice", f"answerseen-{n}-{w}")
                 P.check(f"{'a long' if n else 'a short'} command at {w} by {h}: both answers are in the window",
                         a["yes"] and a["no"] and a["yes"][0] >= 0 and max(a["yes"][1], a["no"][1]) <= a["win"], a)
-            P.check("the draft rests on a whole line", a["off"] in (0, 1, 25), a)
+            P.check("the draft rests on a whole line", a["off"] in (0, 1, 21, 25), a)
             P.do("alice", "size", width=1440, height=900)
             time.sleep(1)
             P.click("alice", "Do not allow")
             P.gone("alice", "Do not allow", ms=20000) if hasattr(P, "gone") else time.sleep(3)
             P.check("her draft is whole", P.do("alice", "eval", js="document.querySelector('#msg').value") == LONG)
     return run("answerseen", {"alice": "mbp", "bob": "xps"}, go)
+
+
+def part_sentback():
+    """A busy computer: the save of what alice typed arrives after her send has cleared it. Loaded again, her box is empty:
+    what was sent does not come back to be sent twice."""
+    LATE = ("(()=>{const f=window.fetch;window.fetch=(u,o)=>String(u).endsWith('/api/drafts')&&o?.body&&JSON.parse(o.body).text"
+            "?new Promise(r=>setTimeout(r,2500)).then(()=>f(u,o)):f(u,o);return 1})()")
+    def go(P):
+        live_pair(P)
+        P.do("alice", "eval", js=LATE)
+        P.fill("alice", "What should Claude do?", "Read the retry code")
+        time.sleep(1)  # (saved 0.6 s after the last key: now on its way)
+        P.click("alice", "Send to Claude")
+        P.see("alice", "fake reply to: Read the retry code", ms=20000)
+        time.sleep(3.5)
+        P.do("alice", "reload")
+        P.see("alice", "Send to Claude", ms=20000)
+        time.sleep(1.5)
+        v = P.do("alice", "eval", js="document.querySelector('#msg').value")
+        P.check("what was sent is not back in the box", v == "", v)
+        P.fill("alice", "What should Claude do?", "And the tests")
+        time.sleep(4)
+        P.do("alice", "reload")
+        P.see("alice", "Send to Claude", ms=20000)
+        time.sleep(1.5)
+        v = P.do("alice", "eval", js="document.querySelector('#msg').value")
+        P.check("what was not sent is", v == "And the tests", v)
+    return run("sentback", {"alice": "mbp", "bob": "xps"}, go)
+
+
+def part_cutallow():
+    """A long command waits while bob drives; alice's page, half a screen wide with a long draft, is loaded again: whenever the
+    command is cut, Allow once waits until its end was seen."""
+    LONG = "read the tests again and say what fails " * 9
+    CUT = ("(()=>{const c=document.querySelector('#stop .cmd'),y=document.querySelector('#yes');if(!c||!y)return null;const b=y.getBoundingClientRect(),n=document.querySelector('#no').getBoundingClientRect();"
+           "return {cut:c.scrollHeight>c.clientHeight+6,open:!y.disabled,yes:y.textContent,in:n.bottom<=innerHeight&&b.bottom<=innerHeight,win:innerHeight,no:Math.round(n.bottom)}})()")
+    def go(P):
+        live_pair(P)
+        P.click("alice", "Let drive")
+        P.answer_window("alice", P.code_shown("alice"))
+        P.see("bob", "offers you the wheel", ms=20000)
+        P.click("bob", "Take it")
+        P.see("bob", "Send to Claude", ms=20000)
+        send(P, "bob", "RUN: echo one" + " and more of it" * 24)
+        P.see("alice", "Do not allow", ms=20000)
+        P.fill("alice", "What should Claude do?", LONG)
+        time.sleep(1.5)
+        for w, h in ((720, 900), (1100, 760), (1440, 900)):
+            P.do("alice", "size", width=w, height=h)
+            P.do("alice", "reload")
+            seen, bad = [], None
+            for _ in range(24):  # (as it comes in, and once it stands)
+                time.sleep(0.25)
+                a = P.do("alice", "eval", js=CUT)
+                if a:
+                    seen.append(a)
+                    if a["cut"] and a["open"]:
+                        bad = bad or a
+            P.shot("alice", f"cutallow-{w}")
+            P.check(f"at {w} by {h}, loaded again: a command that is cut cannot be allowed", bool(seen) and not bad, bad or seen[-1:])
+            P.check(f"at {w} by {h}: both answers are in the window", bool(seen) and seen[-1]["in"], seen[-1:])
+        P.do("alice", "eval", js="(()=>{const c=document.querySelector('#stop .cmd');c.scrollTop=c.scrollHeight;return 1})()")
+        time.sleep(1)
+        a = P.do("alice", "eval", js=CUT)
+        P.check("read to its end, it can be allowed", a and a["open"] and a["yes"] == "Allow once", a)
+    return run("cutallow", {"alice": "mbp", "bob": "xps"}, go)
 
 
 def part_slowreload():
@@ -1539,7 +1605,7 @@ def part_killask():
     return run("killask", {"alice": "mbp", "bob": "xps"}, go)
 
 
-PARTS = {"slowreload": part_slowreload, "answerseen": part_answerseen, "heldprompt": part_heldprompt, "codereload": part_codereload, "boxes": part_boxes, "caret": part_caret, "typeon": part_typeon, "pressacts": part_pressacts, "killask": part_killask, "guestsleep": part_guestsleep, "guestsleep2": lambda: part_guestsleep(True), "endit": part_endit, "outopen": part_outopen, "outreload": part_outreload, "outreload2": lambda: part_outreload(True), "outreload3": lambda: part_outreload("kill"), "crashwhy": part_crashwhy, "guestcrash": part_guestcrash, "morning": part_morning, "outstopped": part_outstopped,
+PARTS = {"sentback": part_sentback, "cutallow": part_cutallow, "slowreload": part_slowreload, "answerseen": part_answerseen, "heldprompt": part_heldprompt, "codereload": part_codereload, "boxes": part_boxes, "caret": part_caret, "typeon": part_typeon, "pressacts": part_pressacts, "killask": part_killask, "guestsleep": part_guestsleep, "guestsleep2": lambda: part_guestsleep(True), "endit": part_endit, "outopen": part_outopen, "outreload": part_outreload, "outreload2": lambda: part_outreload(True), "outreload3": lambda: part_outreload("kill"), "crashwhy": part_crashwhy, "guestcrash": part_guestcrash, "morning": part_morning, "outstopped": part_outstopped,
          "watchagain": part_watchagain, "twogrants": part_twogrants, "drivekill": part_drivekill, "rejoin": part_rejoin, "hostback": part_hostback, "update": part_update, "join2": part_join2, "relay": part_relay, "net": part_net, "nowin": part_nowin, "fourth": part_fourth, "runout": part_runout, "removed": part_removed, "race": part_race,
          "twice": part_twice, "look": part_look, "hoststop": part_hoststop, "hostkill": part_hostkill, "guestkill": part_guestkill,
          "crash": part_crash}

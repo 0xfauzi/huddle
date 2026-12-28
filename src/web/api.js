@@ -8,6 +8,8 @@ const HUD={screens:{}};
 {
 const el=document.getElementById('boot'),B=JSON.parse(el.textContent);el.remove();
 let TOKEN=B.token;
+/* this page, and which of its saves of a draft one is (keepDraft) */
+const PAGE9=[...crypto.getRandomValues(new Uint8Array(8))].map(x=>x.toString(16).padStart(2,'0')).join('');let SAVE9=0;
 /* the code this page comes back with when Huddle restarts or stops and starts again: given with the token, so a page
    whose stream was not open at that moment (a busy computer) comes back all the same */
 let BACK=B.back||null,KEPT=false;
@@ -269,12 +271,12 @@ HUD.api={
  front:(front,place,keys)=>post('/api/front',{front,place,keys}),
  /* what was typed in a session's box and not sent, held in the memory of Huddle on this computer (src/daemon/web/drafts.rs) */
  drafts:()=>get('/api/drafts'),
- keepDraft:(session,text)=>post('/api/drafts',{session,text}),
+ /* (each save says which it is of this page's: Huddle passes over one that comes after a later one) */keepDraft:(session,text)=>post('/api/drafts',{session,text,page:PAGE9,n:++SAVE9}),
  /* the same as the page goes: sent with keepalive, so that it arrives after the page is gone (no answer is read) */
  /* the record of a session kept on this computer, and a decision written down in it (record9.js); goodbye as the page goes, with keepalive */
  record9:session=>get('/api/record9',{session}),decide9:(session,text)=>post('/api/record9/decide',{session,text}),
  bye:()=>{try{fetch('/api/bye',{...opts({}),keepalive:true}).catch(()=>{})}catch(e){}},
- keepDraftNow:(session,text)=>{try{fetch('/api/drafts',{...opts({session,text}),keepalive:true}).catch(()=>{})}catch(e){}},
+ keepDraftNow:(session,text)=>{try{fetch('/api/drafts',{...opts({session,text,page:PAGE9,n:++SAVE9}),keepalive:true}).catch(()=>{})}catch(e){}},
 
  /* ---- sessions that are not live (src/daemon/web/follow.rs) ---- */
  /* what is hosted here, this computer's join, halts and processes left over; waits up to `wait` s for news */

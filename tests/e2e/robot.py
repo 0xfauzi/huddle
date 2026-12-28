@@ -89,9 +89,16 @@ class Robot:
             return False  # (her box then offers Take back and send: `take` does that)
         if not self.ev(who, "(()=>{const b=document.querySelector('#send');return !!b?.offsetParent&&!b.disabled})()"):
             return False
+        on = self.n % 3 == 0  # who writes on at once, while the send is still on its way, keeps those words
+        if on:  # (Huddle's answer takes a second, as on a busy computer)
+            self.ev(who, "(()=>{const f=window.fetch;window.fetch=(u,o)=>{const p=f(u,o);if(!/\\/api\\/(act|suggest)/.test(u))return p;"
+                         "window.fetch=f;return new Promise(r=>setTimeout(r,1000)).then(()=>p)};return 1})()")
         self.press_send(who)
         self.draft[who] = ""
         (self.sent if drives else self.suggested).append(t)
+        if on:
+            self.type(who)
+            time.sleep(1.2)
 
     def press_send(self, who):
         name = self.ev(who, "(b=>b.getAttribute('aria-label')||b.textContent.trim())(document.querySelector('#send'))")
@@ -236,6 +243,7 @@ class Robot:
 
     def settle(self):
         """Every prompt sent has reached Claude, Claude is done with all of them, and nothing waits for an answer."""
+        self.at_session("alice")  # (what waits for her stands there)
         t = time.time()
         while time.time() - t < 40:
             if self.waiting():

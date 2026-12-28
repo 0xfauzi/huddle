@@ -98,6 +98,8 @@ class Part:
         self.D = os.path.join(TOP, name)
         os.makedirs(self.D)
         self.people = people
+        # another build of Huddle for one of them (HUDDLE_BIN_BOB=/path): friends do not all update on one day
+        self.bins = {w: os.environ.get("HUDDLE_BIN_" + w.upper()) or BIN for w in people}
         self.results = []
         self.fake = os.path.join(self.D, "bin")
         self.make_fakes()
@@ -116,7 +118,7 @@ class Part:
         agentish = ("CLAUDE", "CODEX", "AI_AGENT", "HUDDLE", "TINCAN", "CURSOR", "GEMINI", "COPILOT")
         e = {k: v for k, v in os.environ.items() if not k.startswith(agentish)}
         # the page's files read from a folder, so that a screen can be changed without a build (debug builds only)
-        if os.environ.get("HUDDLE_PAGE_FILES"):
+        if os.environ.get("HUDDLE_PAGE_FILES") and self.bins[who] == BIN:
             e["HUDDLE_PAGE_FILES"] = os.environ["HUDDLE_PAGE_FILES"]
         for k in ("HTTPS_PROXY", "HTTP_PROXY", "ALL_PROXY", "https_proxy", "http_proxy", "all_proxy"):
             e.pop(k, None)
@@ -133,7 +135,7 @@ class Part:
         return e
 
     def cli(self, who, *args, timeout=180):
-        r = subprocess.run([BIN, *args], env=self.env(who), capture_output=True, text=True, timeout=timeout,
+        r = subprocess.run([self.bins[who], *args], env=self.env(who), capture_output=True, text=True, timeout=timeout,
                            stdin=subprocess.DEVNULL)
         return (r.stdout + r.stderr).strip()
 
@@ -212,7 +214,7 @@ os.execv("{BIN}", ["{BIN}", "fake-claude-stream", *a])
         Huddle's window, the code is typed into the window."""
         pid, fd = pty.fork()
         if pid == 0:
-            os.execve(BIN, [BIN, *args], self.env(who))
+            os.execve(self.bins[who], [self.bins[who], *args], self.env(who))
         out, answered, end = b"", False, time.time() + 120
         while time.time() < end:
             r, _, _ = select.select([fd], [], [], 0.3)
@@ -258,7 +260,7 @@ os.execv("{BIN}", ["{BIN}", "fake-claude-stream", *a])
         """What the app entry does: `huddle page --app` starts Huddle if it is not running and opens the page."""
         f = os.path.join(self.D, f"opened-{who}")
         before = len(text_of(f).split())
-        r = subprocess.run([BIN, "page", "--app"], env=self.env(who), capture_output=True, text=True, timeout=120,
+        r = subprocess.run([self.bins[who], "page", "--app"], env=self.env(who), capture_output=True, text=True, timeout=120,
                            stdin=subprocess.DEVNULL)
         files = until(lambda: text_of(f).split()[before:] or None, 30) or []
         if not files:

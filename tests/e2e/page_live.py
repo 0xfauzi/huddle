@@ -50,7 +50,7 @@ def reopen(P, w, open_=True, width=1440):
     """A new page for `w`, as the app entry opens it: the old one closes."""
     f = os.path.join(P.D, f"opened-{w}")
     before = len(ps.text_of(f).split())
-    subprocess.run([ps.BIN, "page", "--app"], env=P.env(w), capture_output=True, text=True, timeout=120,
+    subprocess.run([P.bins[w], "page", "--app"], env=P.env(w), capture_output=True, text=True, timeout=120,
                    stdin=subprocess.DEVNULL)
     files = until(lambda: ps.text_of(f).split()[before:] or None, 30)
     P.B("open", w, file=files[-1], width=width, height=900)
@@ -259,7 +259,7 @@ def answer_asked(P, who, words, tries=20):
     for _ in range(tries):
         pid, fd = pty.fork()
         if pid == 0:
-            os.execve(ps.BIN, [ps.BIN, "approvals", "answer"], P.env(who))
+            os.execve(P.bins[who], [P.bins[who], "approvals", "answer"], P.env(who))
         out = b""
         while time.time() < end:
             r, _, _ = select.select([fd], [], [], 0.3)

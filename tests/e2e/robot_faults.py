@@ -18,7 +18,7 @@ SEEDS = (41, 42, 43, 44)
 # name: (file, what stands there now, what a careless change would make of it)
 FAULTS = {
     # what a person wrote is gone once they close the browser
-    "draft-not-kept": ("api.js", "keepDraft:(session,text)=>post('/api/drafts',{session,text})",
+    "draft-not-kept": ("api.js", "keepDraft:(session,text)=>post('/api/drafts',{session,text,page:PAGE9,n:++SAVE9})",
                        "keepDraft:(session,text)=>Promise.resolve({})"),
     # some prompts go to Claude twice
     "sent-twice": ("api.js", "act:(session,action)=>post('/api/act',{session,action})",

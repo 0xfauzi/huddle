@@ -55,3 +55,22 @@ jobs:
       - run: NODE_PATH=$(npm root -g) python3 tests/e2e/${{ matrix.run }}
       - run: test ! -s target/lock-order.log || { cat target/lock-order.log; exit 1; }
         if: always()
+  # Friends do not all update on one day: this Huddle with the main before it (on a branch: with main), both ways round.
+  mixed:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { fetch-depth: 0 }
+      - uses: dtolnay/rust-toolchain@686976e191b89faba57d3206551f0f330d8cb249 # stable
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2
+      - run: |
+          old=$BEFORE; [ "$GITHUB_REF" = refs/heads/main ] && git cat-file -e "$old^{commit}" || old=origin/main
+          git worktree add --detach "$RUNNER_TEMP/old" "$old" && git -C "$RUNNER_TEMP/old" log --oneline -1
+          (cd "$RUNNER_TEMP/old" && CARGO_TARGET_DIR="$GITHUB_WORKSPACE/target" cargo build --locked)
+          mv target/debug/huddle "$RUNNER_TEMP/huddle-old" && touch src/main.rs && cargo build --locked
+        env: { BEFORE: "${{ github.event.before }}" }
+      - run: npm i -g playwright@1 >/dev/null && npx playwright install --with-deps chromium >/dev/null
+      - run: NODE_PATH=$(npm root -g) HUDDLE_OLD=$RUNNER_TEMP/huddle-old python3 tests/e2e/mixed_versions.py
