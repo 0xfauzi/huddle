@@ -308,10 +308,78 @@ def out():
     return P
 
 
+def ask():
+    """bob asks to join alice's live session; alice compares words with him first. After the comparison the ask still
+    waits, on Team and in the header, and alice lands on it."""
+    P = S.Part("tl-ask", {"alice": "mbp", "bob": "xps"})
+    try:
+        link = json.loads(P.cli("alice", "init", "acme", "--as", "alice", "--no-setup", "--json"))["link"]
+        P.cli("bob", "join", link, "--as", "bob", "--no-setup")
+        until(lambda: "bob" in P.cli("alice", "team"), 30)
+        P.cli("alice", "setup", "--no-service")
+        code = L.checkout(P, "alice")
+        P.cli("alice", "project", "create", "api", "--repo", "acme/api")
+        P.cli("alice", "project", "add", "api", "bob")
+        until(lambda: "api" in P.cli("bob", "project"), 30)
+        P.open_huddle("alice")
+        P.click("alice", "Start a session", ms=30000)
+        P.click("alice", "a folder")
+        P.fill("alice", "Another folder, as its full path", code)
+        P.click("alice", "Check it")
+        P.click("alice", "Start in ~/code/api")
+        P.confirm("alice")
+        P.see("alice", "You drive", ms=60000)
+        P.open_huddle("bob")
+        time.sleep(3)
+        until(lambda: "api-claude" in (L.ev(P, "bob", "JSON.stringify((HUD.core.view()?.sessions||[]).map(s=>s.label))") or ""), 30)
+        L.ev(P, "bob", "(()=>{const s=HUD.core.view().sessions.find(s=>s.label==='api-claude');HUD.nav.project('api');setTimeout(()=>HUD.core.openSide({talk:s.id,ask:1}),800)})()")
+        time.sleep(2)
+        time.sleep(1.5)
+        P.shot("bob", "ask-form")
+        print("bob form:", P.text("bob")[-900:], flush=True)
+        P.click("bob", "Send to alice")
+        time.sleep(1)
+        if P.code_shown("bob", ms=4000):
+            P.confirm("bob")
+        P.see("alice", "asks to join", ms=30000)
+        P.do("alice", "eval", js="HUD.nav.place('team')")
+        time.sleep(2)
+        three_ways(P, "alice", "ask-before")
+        L.ev(P, "alice", "document.querySelector('#p9 [data-k=\"nm:bob\"]')?.click()")
+        time.sleep(1.5)
+        L.ev(P, "alice", "[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Compare words')?.click()")
+        time.sleep(2)
+        P.shot("alice", "ask-compare-open")
+        try:
+            P.click("alice", "They all match", ms=10000)
+            P.confirm("alice")
+        except Exception as e:
+            print("no confirm window:", repr(e)[:200], flush=True)
+        P.shot("alice", "ask-compare")
+        out = P.in_terminal("bob", "verify", "alice")
+        print("bob verify:", out[-300:], flush=True)
+        until(lambda: "compared" in P.text("alice").lower() and "Compare words" not in P.text("alice"), 30)
+        time.sleep(3)
+        three_ways(P, "alice", "ask-after")
+        t = P.text("alice")
+        print("alice after:", t[:1500], flush=True)
+        P.check("after the comparison bob's ask still waits on alice's page", "asks to join" in t or "Can I join" in t, t[:1500])
+        waits = L.ev(P, "alice", "JSON.stringify((HUD.told?.waits||[]).filter(t=>t.kind==='asks').map(t=>t.key))")
+        print("asks waiting:", waits, flush=True)
+        P.check("the ask is still among what waits for alice", waits not in (None, "[]"), waits)
+    except S.Step as e:
+        P.check("the part ran to its end", False, e)
+        for w in P.opened:
+            P.shot(w, f"failed-{w}")
+    finally:
+        P.finish()
+    return P
+
+
 if __name__ == "__main__":
     want = sys.argv[1:] or ["one", "three"]
     ok = True
     for w in want:
-        P = {"one": one_six, "three": three, "rec": rec, "fine": fine, "out": out}[w]()
+        P = {"one": one_six, "three": three, "rec": rec, "fine": fine, "out": out, "ask": ask}[w]()
         ok = ok and all(o for _, o in P.results)
     sys.exit(0 if ok else 1)

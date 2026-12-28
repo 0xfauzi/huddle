@@ -8,7 +8,7 @@
 const C=HUD.core,D=HUD.draw,API=HUD.api,{h}=C;
 let L=null,loading=null,err=null;
 const ui={ask:null,will:null,typed:'',said:null,bad:null};
-async function load(){if(loading)return loading;loading=(async()=>{try{L=await API.mailboxes();err=null}catch(e){err=e.message}loading=null;C.redraw()})();return loading}
+let again=null;async function load(){if(loading)return again||(again=loading.then(()=>{again=null;return load()}));loading=(async()=>{try{L=await API.mailboxes();err=null}catch(e){err=e.message}loading=null;C.redraw()})();return loading}
 /* read again while in view (a listen starts or ends, mail comes), never while a change is being asked */
 setInterval(()=>{if(document.visibilityState==='visible'&&document.querySelector('#comp .bx9')&&!ui.ask&&!loading){const was=JSON.stringify(L);API.mailboxes().then(l=>{if(JSON.stringify(l)!==was&&!ui.ask){L=l;C.redraw()}}).catch(()=>{})}},5000);
 const ago=t=>{const s=Math.max(0,(Date.now()-t)/1000);if(s<60)return'just now';if(s<3600){const m=Math.round(s/60);return`${m} minute${m===1?'':'s'} ago`}if(s<86400){const n=Math.round(s/3600);return`${n} hour${n===1?'':'s'} ago`}const d=Math.round(s/86400);return d===1?'yesterday':`${d} days ago`};

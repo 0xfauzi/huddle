@@ -21,11 +21,11 @@ K.dayOf=(days,ms)=>{if(ms<days[0].at)return-1;for(let i=0;i<days.length;i++)if(m
    otherwise never before midnight. And the drawing is the page: today's first work (a session, a join, the team's
    start) stands near the left of today's part, never two hours of empty hair with every strand crowded at now. When
    it all began minutes ago (three sessions since 03:59, at 04:00) the part starts just before it, a clock of minutes. */
-K.lead=(e,now,floor=10000)=>{const MIN=60000,m=K.midnight(now),span=Math.max(10000,Math.min(floor,2*(now-e)),(now-e)*1.05),need=Math.min(e-Math.min(MIN/4,(now-e)*.04),now-span);
+K.lead=(e,now,floor=10000)=>{const MIN=60000,m=K.midnight(now),span=Math.max(10000,Math.min(floor,(now-e)*1.25),(now-e)*1.05),need=Math.min(e-Math.min(MIN/4,(now-e)*.04),now-span);
  const q=span<12*MIN?0:span<HOUR?5*MIN:span<3*HOUR?15*MIN:HOUR;return q?Math.floor((need-m)/q)*q+m:need};
 /* o.floor: the shortest today's part may be. The Team's was twenty minutes (?p9=team-first, DECISIONS 19); DESIGN-BAR 13
    (two friends, one evening) puts above it that what happened fills at least half of the axis: K.lead never makes the part longer
-   than twice what happened, and K.TODAY (two minutes) is only the cap for a team seconds old */
+   than a quarter more than what happened (the lead, round 3: the width is used), and K.TODAY (two minutes) is only the cap for a team seconds old */
 K.TODAY=2*60000;
 K.first=(now,starts=[],o={})=>{const m=K.midnight(now),eve=m-6*HOUR;let t=m+8*HOUR,lo=m,e=null;
  for(const s of starts)if(s>=eve&&s<now)e=e==null?s:Math.min(e,s);

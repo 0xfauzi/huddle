@@ -224,7 +224,7 @@ def part_live_session():
             lg = [x for x in (P.B("log", w).get("value") or []) if "dialog" in str(x)]
             P.check(f"{w}'s page opened no browser dialog", not lg, str(lg)[:600])
     except Exception as e:
-        P.check("the story ran to its end", False, repr(e)[:600])
+        P.check("the story ran to its end", False, str(e)[:2500])
         for w in P.opened:
             P.shot(w, f"failed-{w}")
     finally:
@@ -456,7 +456,7 @@ def part_live_last():
             time.sleep(1.5)  # the columns' move from the day's to the session's (620 ms) is over
             P.shot(w, f"{w}-yesterdays-session")
     except Exception as e:
-        P.check("the last round's story ran to its end", False, repr(e)[:600])
+        P.check("the last round's story ran to its end", False, str(e)[:2500])
         for w in P.opened:
             P.shot(w, f"failed-{w}")
     finally:
@@ -686,7 +686,7 @@ def part_live_friends():
         P.B("dark", "alice", dark=False)
         P.B("size", "alice", width=1440, height=900)
     except Exception as e:
-        P.check("the friends' round ran to its end", False, repr(e)[:600])
+        P.check("the friends' round ran to its end", False, str(e)[:2500])
         for w in P.opened:
             P.shot(w, f"failed-{w}")
     finally:
@@ -860,7 +860,7 @@ def part_live_close():
         P.says_true("alice", "close")
         P.says_true("bob", "close")
     except Exception as e:
-        P.check("the closing round ran to its end", False, repr(e)[:600])
+        P.check("the closing round ran to its end", False, str(e)[:2500])
         for w in P.opened:
             P.shot(w, f"failed-{w}")
     finally:
@@ -971,7 +971,7 @@ def part_live_end():
         got = until(lambda: js(P, "bob", "document.querySelector('#msg')?.value||null"), 10)
         P.check("... and after F5 too", got == "half a thought", got)
     except Exception as e:
-        P.check("the part ran to its end", False, repr(e)[:600])
+        P.check("the part ran to its end", False, str(e)[:2500])
         for w in P.opened:
             P.shot(w, f"failed-{w}")
     finally:
@@ -1125,7 +1125,7 @@ def part_live_again():
         P.check("bob's suggestion from before the crash is not said to wait for alice in the new run",
                 "Waiting for alice" not in b and ("Not sent: the session ended." in b or "Run the Safari test next" not in b), b[:1500])
     except Exception as e:
-        P.check("the part ran to its end", False, repr(e)[:600])
+        P.check("the part ran to its end", False, str(e)[:2500])
         for w in P.opened:
             P.shot(w, f"failed-{w}")
     finally:
@@ -1159,7 +1159,7 @@ def part_live_said():
                 P.shot(w, f"said-{wd}-{w}")
                 P.check(f"at {wd}, on {w}'s page no words run past their column's edge", not cut, cut)
     except Exception as e:
-        P.check("the part ran to its end", False, repr(e)[:600])
+        P.check("the part ran to its end", False, str(e)[:2500])
         for w in P.opened:
             P.shot(w, f"failed-{w}")
     finally:
@@ -1184,7 +1184,7 @@ def part_live_fit():
         time.sleep(4)
         P.shot("alice", "fit-after-kill")
     except Exception as e:
-        P.check("the part ran to its end", False, repr(e)[:600])
+        P.check("the part ran to its end", False, str(e)[:2500])
         for w in P.opened:
             P.shot(w, f"failed-{w}")
     finally:

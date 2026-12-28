@@ -13,7 +13,14 @@ a store.
 - crowd: twenty people in project core, twelve sessions today from 07:40 to now, long names and long first prompts,
   one session of a minute beside one of eight hours, a message between two sessions.
 """
-import json, os, subprocess, sys
+import json, os, subprocess, sys, time
+
+# The worlds' sessions run from 08:00 to 16:00 of today, so the people live where it is about 18:00 now: just after
+# midnight "today" has no afternoon yet.
+_ahead = 18 - time.gmtime().tm_hour
+_ahead -= 24 if _ahead > 14 else 0
+os.environ["TZ"] = f"Etc/GMT{-_ahead:+d}"
+time.tzset()
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import page_day  # noqa: E402

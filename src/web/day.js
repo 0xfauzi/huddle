@@ -10,7 +10,7 @@ let PJ=null,loadingP=null;const WEEK=new Map(),FOLD=new Map();
 const ui={ns:{},nsOpen:{},picking:false,typed:'',checked:null,info:null,addRepo:false,repoTyped:'',sureEnd:false,week:false};
 /* the rights this person gave: whether anyone may approve what a project's rules hold */
 let ACC9=null;
-async function loadP(){if(loadingP)return loadingP;loadingP=(async()=>{try{const[a,b,g]=await Promise.all([API.projects(),API.state().catch(()=>null),API.access().catch(()=>null)]);PJ=a;if(b)HUD.state=b;ACC9=g}catch(e){PJ={error:e.message,projects:[]}}loadingP=null;C.redraw()})();return loadingP}
+let againP=null;async function loadP(){if(loadingP)return againP||(againP=loadingP.then(()=>{againP=null;return loadP()}));loadingP=(async()=>{try{const[a,b,g]=await Promise.all([API.projects(),API.state().catch(()=>null),API.access().catch(()=>null)]);PJ=a;if(b)HUD.state=b;ACC9=g}catch(e){PJ={error:e.message,projects:[]}}loadingP=null;C.redraw()})();return loadingP}
 const proj=n=>PJ?.projects?.find(p=>p.name===n);
 S.confirmed=(where,st)=>{if(where==='pend'&&st?.state==='confirmed'){C.closeSide();HUD.nav.project(null)}loadP();/* the panel's rights (who may approve now) are rights.js's: read again too */if(where==='gate-give')HUD.rights?.reload?.();C.refetch(100)};
 

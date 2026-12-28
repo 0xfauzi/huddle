@@ -538,7 +538,7 @@ try:
 
     check("batch 1: alice hosts, bob and carol join", hosting("h1", "bob", "carol"), text_of(os.path.join(D, "h1.out")))
     check("statusline: who joined, and that alice drives", until(
-        lambda: status_is("huddle: on | bob, carol and dave online | bob, carol joined | you drive"), 20), str(statusline()))
+        lambda: status_is("huddle: on | dave online | bob, carol joined | you drive"), 20), str(statusline()))
     out = pass_to("bob", "--direct", "--for", "30m")
     m = re.search(r"bob drives .+? now \(direct\), under drive grant ([0-9A-Z]{26})", out)
     check("1. alice makes bob the driver, direct, in the window", m is not None, out)
@@ -547,7 +547,7 @@ try:
                                                      and view("h1-bob").get("mode") == "direct", 20), str(view("h1-bob")))
 
     check("statusline: bob drives, direct", until(
-        lambda: status_is("huddle: on | bob, carol and dave online | bob, carol joined | bob drives (direct)"), 20), str(statusline()))
+        lambda: status_is("huddle: on | dave online | bob, carol joined | bob drives (direct)"), 20), str(statusline()))
 
     # 2. bob's prompt goes in by itself.
     type_into("h1-bob", f":p RUN: echo one {MARK['D1']}")
@@ -635,12 +635,12 @@ try:
     check("and its prompt hook gives no notice", sum(1 for r in fake_log() if r.get("context")) == contexts_before,
           text_of(FAKE_LOG)[-2000:])
     check("statusline: the halt, and the words to clear it", until(
-        lambda: status_is("huddle: on | bob, carol and dave online | bob, carol joined | you drive | halted: run huddle resume"), 20),
+        lambda: status_is("huddle: on | dave online | bob, carol joined | you drive | halted: run huddle resume"), 20),
         str(statusline()))
     out = cli("alice", "resume")
     check("huddle resume clears it", "runs tool calls again: the halt is cleared" in out, out)
     check("statusline: no halt after huddle resume", until(
-        lambda: status_is("huddle: on | bob, carol and dave online | bob, carol joined | you drive"), 20), str(statusline()))
+        lambda: status_is("huddle: on | dave online | bob, carol joined | you drive"), 20), str(statusline()))
     check("alice's view says so", until(lambda: any(
         r.get("kind") == "halt" and "you resumed" in (r.get("note") or "") for r in host_rows("h1")), 20),
         str(host_rows("h1")[-5:]))

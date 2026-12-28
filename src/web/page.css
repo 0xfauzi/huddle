@@ -68,6 +68,7 @@ header p{margin:0;color:var(--mid)}
 .working{margin-left:22px;display:flex;align-items:center;gap:12px}.working p{margin:0;font-size:15px}.working .wt{color:var(--mid);margin-left:8px;font-variant-numeric:tabular-nums}.working .k{margin-left:auto}.wq{margin-left:22px;font-size:15px;line-height:20px}.wq small{font-size:13px;color:var(--mid);display:block;margin-bottom:4px}.wq p{margin:0 0 6px}.wq em{font-style:normal;font-weight:600}.wq em::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--who);margin-right:6px}
 .stop{position:relative}.stop .of+p{padding-right:52px}.stop .of{position:absolute;right:20px;top:22px;font-size:13px;color:var(--invmid)}.stop h3{font-size:21px;line-height:25px;letter-spacing:-.02em;font-weight:500;margin:8px 0 14px;text-wrap:pretty}.opts{display:grid;gap:8px}.opts button{padding:10px 14px;border-radius:12px;box-shadow:inset 0 0 0 1.5px var(--invmid);transition:background-color .15s,color .15s}.opts button:hover,.opts button:focus-visible{background:var(--inv);color:var(--ink)}.opts b{display:block;font-size:15px;font-weight:600}.opts span{font-size:13px;opacity:.75}
 .stop .say{font-size:14px;color:var(--invmid);text-decoration:underline;text-underline-offset:3px;margin-left:4px}#why{font:inherit;font-size:14px;width:100%;background:none;border:0;border-bottom:1.5px solid var(--invmid);color:var(--inv);padding:6px 0;outline:none}#why::placeholder{color:var(--invmid)}
+.stop .say.add9{margin-left:0;padding-left:0;padding-right:0}
 .stop .df.long{max-height:228px;overflow-y:auto;margin-right:-10px;padding-right:10px;scrollbar-color:var(--invmid) transparent;box-shadow:0 1px 0 var(--mid)}.stop .cmd.long{font-size:13px;line-height:20px;max-height:200px;margin-right:-10px;padding-right:10px;margin-bottom:12px;scrollbar-color:var(--invmid) transparent;box-shadow:0 1px 0 var(--mid)}.cl{display:grid;grid-template-columns:22px 1fr}.cl i{font-style:normal;color:var(--invmid);font-size:11.5px}.cl span{white-space:pre-wrap}.cl mark,.hid{background:var(--p1);color:#101113;border-radius:4px;padding:1px 4px;font-size:11.5px}.stop .warn{color:var(--inv);margin-bottom:14px}.stop .k:disabled{background:none;color:var(--invmid);box-shadow:inset 0 0 0 1.5px var(--mid);cursor:default}
 .gate{display:grid;grid-template-columns:1fr auto;gap:8px 12px;margin-bottom:14px;font-size:15px}.gate b::before{content:"";display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--who);margin-right:8px}.gate .left{color:var(--invmid);font-variant-numeric:tabular-nums}.gate i{grid-column:1/-1;height:5px;border-radius:3px;background:linear-gradient(90deg,var(--who) calc(var(--left,1)*100%),color-mix(in srgb,var(--invmid) 35%,transparent) 0)}
 .said.full{-webkit-line-clamp:none;max-width:62ch}.open .said.full p{margin:0 0 12px;font-size:16px;line-height:23px;letter-spacing:0}.open .said.full p:first-child{font-size:20px;line-height:27px;letter-spacing:-.01em}.said.full button,.did-l button{font-size:14px;color:var(--mid);text-decoration:underline;text-underline-offset:3px}
@@ -1456,7 +1457,7 @@ textarea.f9{resize:none;overflow:hidden;min-height:0;display:block;white-space:p
 #todo .ap9h .ap9cmd{display:block;font-size:15px;line-height:22px;font-weight:500;margin:4px 0 12px;color:var(--ink);background:none;padding:0;white-space:pre-wrap;overflow-wrap:anywhere}
 #todo .ap9h p{margin:0 0 8px}
 .ap9l{margin:0 0 0 22px;font-size:14px;color:var(--mid)}
-.stop.ap9a .ln1{display:block;margin:0 0 4px;color:var(--inv)}.stop.ap9a .ap9cmd{margin:6px 0 14px}
+.stop.ap9a .ln1{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;margin:0 0 4px;color:var(--inv)}.stop.ap9a .ap9cmd{margin:6px 0 14px}
 .stop.ap9a .ap9n{display:block;width:100%;margin:12px 0 0;background:none;color:var(--inv);box-shadow:inset 0 -1.5px var(--invmid);border:0;font:500 15px/22px Host;padding:4px 0}
 .stop.ap9a .ap9n::placeholder{color:var(--invmid)}
 .stop.ap9a .also{color:var(--invmid);font-size:14px;margin-top:12px}
@@ -1921,6 +1922,13 @@ section.fold9 svg path.tm-hair{stroke-linecap:round}
 #who .mw9one{font-size:14px;color:var(--ink);text-decoration-color:var(--ink)}
 #fold9 .ft9 textarea{word-break:break-all}
 .pw9s{white-space:nowrap}
+/* a person's panel on the project: Write to them, in ink, as on the people line */
+#access .wr9a{font-size:15px;color:var(--ink);text-decoration-color:var(--ink)}
+/* lane session: a finished answer reads from its start (words9.js done) */
+.said.live9.done9{justify-content:flex-start;max-height:520px;-webkit-mask-image:none;mask-image:none}
+.said.live9.done9.cut9{-webkit-mask-image:linear-gradient(#000 calc(100% - 36px),transparent);mask-image:linear-gradient(#000 calc(100% - 36px),transparent)}
+.said.live9.done9.open9{max-height:none}
+.more9a{font-size:14px;margin-top:6px;justify-self:start;align-self:start}
 #cv .lb.fold9 .fo9k{display:block;font-size:13px;line-height:18px;color:var(--mid);margin-top:2px}
 #cv .lb.fold9 p .fo9p{font-size:inherit}
 /* round 3: the range words beside the now time keep a clear gap from it (29 px against their own 18), so "23:18" and
@@ -1946,3 +1954,5 @@ section.fold9 svg path.tm-hair{stroke-linecap:round}
 .more9a{font-size:14px;margin-top:6px;justify-self:start;align-self:start}
 /* the fold's "N more pairs" is a link: it takes the press (the fold's words let presses through to the day) */
 #cv .lb.fold9 .fo9p{pointer-events:auto;position:relative;z-index:3}
+/* the header line: after words in quotes (not bold), the time is not bold either */
+#waits>.k .b9~.d9{font-weight:400}

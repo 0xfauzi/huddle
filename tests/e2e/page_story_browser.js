@@ -128,7 +128,7 @@ const readline = require('readline');
           const t = await p.evaluate(() => document.body.innerText).catch(() => '');
           const hit = m.re ? new RegExp(m.re).test(t) : t.includes(m.text);
           if (m.not ? !hit : hit) return true;
-          if (Date.now() > end) throw new Error((m.not ? 'still shows ' : 'never showed ') + (m.re || m.text) + '\n--- the page said:\n' + t.slice(0, 1500));
+          if (Date.now() > end) throw new Error((m.not ? 'still shows ' : 'never showed ') + (m.re || m.text) + '\n--- the page said:\n' + t.slice(0, 2400));
           await new Promise((r) => setTimeout(r, 150));
         }
       }
