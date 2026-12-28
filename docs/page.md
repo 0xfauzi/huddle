@@ -621,6 +621,32 @@ older Huddle) shows nothing and breaks nothing: a route that answers 404 is said
   person's own sessions. When another row stands between the two, no thread crosses it: each strand keeps its knot
   and a short stub, with words naming the other session ("AccessList.tsx also in bob's inbox-badges").
 
+## Finding something again (`search.js`, daemon `web/search.rs`)
+
+"Find" in the header, on every screen (and `/`), opens one screen whose headline is the field. Where a large project
+shows its own Find of places (`parts.js`), that keeps the header and its answers gain one line, "N matches in what
+was said and changed here. Show them", that opens this screen with the same words.
+
+- **Nothing typed.** One sentence says how far back this computer keeps what was said (history) and what agents did
+  (the activity log), and how much it holds; under it, the kept period drawn: a strand per person from where keeping
+  starts to now, standing up where something is recorded. A faint line marks where what agents did stops being kept.
+- **Words.** The sentence says how many match and where ("3 in what was asked or answered and 6 in what agents
+  did"); the strands swell where matches fall and each name says how many. Then the narrowing lines, each word
+  underlined with its count: Who, What, Repository, Project, File, When, Branch (with how many have no branch kept).
+  Narrowed words show in one "Only" line, each with "any" to drop it, and "Show everything again".
+- **No match, or nothing recorded.** No match says what is recorded that it looked through ("17 turns asked and
+  answered, 352 changes agents made and 0 messages"); when the narrowing leaves nothing at all, it says nothing is
+  recorded for it, so there is nothing to find.
+- **The list.** Matches by day, newest first, each day with "Open the day". A row: the session (yours by its name,
+  a teammate's as "carol's Claude Code"), the matching line with the words in bold and quoted, and who, repository,
+  branch and time. A teammate's work that reached this computer only as metadata says "carol's nuc shared only
+  that this happened: no words of it reach this computer."
+- **Going and coming back.** A turn opens at that turn of its session; a change opens its session when this
+  computer has it, the teammate's session when they let you look, else the day; a message opens its session or the
+  person. Escape climbs as everywhere (turn, session) and then comes back to the same results, scrolled where they
+  were, with focus on the row that was opened. Arrow keys move between rows; ArrowDown from the field goes to the
+  first.
+
 ## Checks
 `tests/web/run.js` drives the page by real clicks against a stub daemon (`tests/web/stub.js`): a new person starts
 a team, a second person joins, both reach a live session, then every screen and state on a full sample team and on

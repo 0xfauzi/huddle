@@ -167,6 +167,8 @@ const PAGE_SCRIPTS: &[(&str, &str)] = &[
     // Places: where work is, said with the code's own folders (the rule), and the page's parts of it (`web/parts.rs`).
     ("where.js", include_str!("../web/where.js")),
     ("parts.js", include_str!("../web/parts.js")),
+    // Finding something again in what this computer keeps (`web/search.rs`).
+    ("search.js", include_str!("../web/search.js")),
 ];
 const HOST_FONT: &[u8] = include_bytes!("../web/host.woff2");
 const MONO_FONT: &[u8] = include_bytes!("../web/mono.woff2");
@@ -1672,6 +1674,28 @@ impl Daemon {
                     Err(e) => said_no(e),
                 }
             }
+            // Finding something again in what this computer keeps (`web/find.rs`): words, then narrowing.
+            "/api/search" => {
+                let text = |k: &str| q.get(k).filter(|v| !v.is_empty() && v.len() <= 400).cloned();
+                let num = |k: &str| q.get(k).and_then(|v| v.parse::<i64>().ok());
+                let ask = crate::proto::FindAsk {
+                    q: text("q").unwrap_or_default(),
+                    person: text("person"),
+                    project: text("project"),
+                    repo: text("repo"),
+                    branch: text("branch"),
+                    file: text("file"),
+                    session: text("session"),
+                    kind: text("kind"),
+                    from: num("from"),
+                    to: num("to"),
+                    limit: num("limit").and_then(|n| usize::try_from(n).ok()),
+                };
+                match self.search(&ask) {
+                    Ok(v) => reply_json(v),
+                    Err(e) => said_no(e),
+                }
+            }
             // "Check it" beside a folder typed for a new session (`web/folder.rs`)
             "/api/folders/check" => {
                 let Some(f) = q.get("folder").filter(|f| !f.is_empty() && f.len() <= 4096) else {
@@ -2374,6 +2398,7 @@ mod record;
 mod rights;
 /// A gate rule in the page's words, for Huddle's window too (`approver`).
 pub(super) use rights::rule_words;
+mod search;
 mod strip;
 mod sum;
 #[cfg(test)]

@@ -964,6 +964,7 @@ impl Daemon {
                 Value::Null
             }
             Request::ActivityDigest { since, until, filter } => json!(self.activity_digest(since, until, filter)?),
+            Request::Find { ask } => self.search(&ask)?,
             Request::Approvals => json!(self.approvals_list()),
             Request::ApprovalOpen { id } => json!(self.open_approval(id)?),
             Request::ApprovalRefuse { id, note } => json!(self.refuse_approval(&id, &note)?),

@@ -576,6 +576,12 @@ pub enum Request {
         #[serde(default)]
         filter: ActivityFilter,
     },
+    /// Searches what this computer keeps (activity, kept turns, kept messages) by words and narrowing (`huddle find`,
+    /// the page's Find). Replies the same JSON as `GET /api/search`.
+    Find {
+        #[serde(default)]
+        ask: FindAsk,
+    },
     /// The approval requests waiting for this person's answer, and this machine's waiting for a teammate's. Replies
     /// `ApprovalsList`.
     Approvals,
@@ -1616,6 +1622,40 @@ pub struct ActivityFilter {
     pub person: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub session: Option<String>,
+}
+
+/// A search of what this computer keeps (`daemon/web/search.rs`): words, then narrowing. Every field may be left out.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FindAsk {
+    /// Plain words, each to be found (a "quoted phrase" is one word); case is not told apart.
+    #[serde(default)]
+    pub q: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub person: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub project: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub repo: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub branch: Option<String>,
+    /// A file: its path, or the end of it (`login.rs`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub file: Option<String>,
+    /// A session's activity id.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub session: Option<String>,
+    /// `turn` (what was asked and answered), `change` (what an agent did) or `message`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<String>,
+    /// From and before, in ms.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub to: Option<i64>,
+    /// How many matches to answer at most (newest first): 100 when left out, 1000 at most.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limit: Option<usize>,
 }
 
 /// One line of a joined session's views (`huddle host`, `huddle join-session`).

@@ -1278,6 +1278,59 @@ medians of 1.02 ms (release) and -1.21 ms (debug), so a single run does not sepa
 spread between runs. The capture map measured a release-build hook median of 14.51 ms before this change; that number
 is quoted here, not measured again.
 
+## Finding something again
+
+`huddle find` and the page's Find screen (`GET /api/search`, `src/daemon/web/search.rs`, `src/web/search.js`) search
+what this computer keeps: the turns of its own person's sessions (`history.db`: prompt, reply and the files each
+turn changed), the activity log (what agents did, metadata only, teammates' included) and the messages it keeps
+(`mail_kept`). Nothing is asked of another computer and nothing leaves this one.
+
+- **Words.** Plain words, case ignored, every word must be in the record (prompt, reply or a changed file's path
+  for a turn; label, file or command, tool, repository, person and agent for what an agent did; the text of a
+  message). Quoted words are one phrase. Then narrowing, which composes: person, project, repository, branch,
+  file, session, kind and a period.
+- **Who may see what.** The same rules as everywhere else, applied at the time of the search, not copied into an
+  index: an event counts when it is this computer's own or `project::may_see` allows it for a project the person is
+  in now (so a person taken out of a project stops finding its work at once); a guest's copy of a teammate's turn
+  counts only while both are in a project that lists its repository. Retention is applied in the query too: nothing
+  older than `[activity] keep_days` or `[history] keep_days` is returned even before the prune that deletes it has
+  run, and `huddle history clear` leaves nothing to find because there is no second copy.
+- **Saying what is there.** Each answer carries how far back each store keeps things (`kept`), how many records the
+  narrowing leaves before words (`recorded`), so "no match" and "nothing recorded" are told apart, and, for a
+  teammate's work, that only metadata reached this computer (`shared_only`). The branch is known only for turns
+  recorded by this computer's own hooks from this change on (read from `.git/HEAD` at the prompt); the activity log
+  and live sessions hold none, and narrowing to a branch says how many records it leaves out for that reason.
+
+### Measured: no index
+
+`tests/e2e/find_bench.py` fills a fresh home with a kept history and times `huddle find --json` 15 times for each
+search, as a whole process (start, the request, the answer). Its output on 2026-12-28, in this development container
+only (Linux 6.18, x86_64, 4 CPUs), release build, medians, with what the daemon reports of its own time:
+
+```
+9000 turns (34.9 million characters), 50000 events, 5000 messages; history.db 89.1 MB, network.db 26.1 MB
+a rare word (3 turns)          277.0 ms   inside Huddle 240 ms (turns 86, changes 145, messages 8)
+a common word (4798 matches)   306.9 ms   inside Huddle 225 ms
+two words                      253.8 ms   inside Huddle 251 ms
+a file path                    315.6 ms   inside Huddle 340 ms (turns 158)
+a common word, one person      228.7 ms
+a common word, the last 2 days  55.5 ms
+
+27000 turns (106.0 million characters), 100000 events, 5000 messages; history.db 269.1 MB, network.db 49.4 MB
+a rare word                    573.6 ms   inside Huddle 540 ms (turns 358, changes 170)
+a common word                  362.7 ms
+a file path                    612.2 ms   inside Huddle 683 ms (turns 491)
+a common word, the last 2 days  84.8 ms
+```
+
+9000 turns is 300 a day for 30 days; the second fill is three times that. How many turns a heavy user's computer
+keeps was not measured. A plain scan answers in about a third of a second at the first size and under two thirds at the second,
+and the page waits 180 ms after the last key before it asks, so an index (SQLite FTS5) was not added: it would be a
+second copy of every prompt and reply that clearing and expiry must also reach, and a cost on every hook write, for
+a gain these numbers do not need. The largest part at the first size is reading the activity log (about 145 ms for
+50000 events, whatever the words); that is the first place to look if a search is ever too slow. These are one
+container's numbers; a slower disk was not measured.
+
 ## Grants
 
 A grant is how the person who owns a session gives one named teammate one right over it, for a while. Code:

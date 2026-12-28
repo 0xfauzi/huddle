@@ -265,6 +265,17 @@ A row whose check fails in the tour fails the part.
 | `huddle history view --session` | No screen: agents and scripts | - |
 | `huddle history view --since` | No screen: agents and scripts | - |
 | `huddle history act` | No screen: what the page itself does (agents and scripts) | - |
+| `huddle find` | Find (header, or `/`): the field, matches by day, each leads to its turn, session, day or message | find.py |
+| `huddle find --person` | Find: Who, after words | find.py |
+| `huddle find --project` | Find: Project, when matches fall in more than one | - |
+| `huddle find --repo` | Find: Repository, when matches fall in more than one | - |
+| `huddle find --branch` | Find: Branch, with how many matches have none kept | - |
+| `huddle find --file` | Find: File | - |
+| `huddle find --kind` | Find: What (asked or answered, what agents did, messages) | - |
+| `huddle find --since` | Find: When (today, the last 7 days, the last 30 days) | - |
+| `huddle find --session` | Find: a row leads to its session, whose own page holds all of it | find.py |
+| `huddle find --limit` | Find: Show them, Show 900 more | - |
+| `huddle find --json` | No screen: agents and scripts | - |
 
 ### This computer: setup, problems
 
