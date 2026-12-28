@@ -14,7 +14,29 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.dont_write_bytecode = True
 import page_story as S
 import page_back_live as L
-from page_story import until
+from page_story import until, BIN, text_of
+import subprocess
+SH = os.environ.get("HUDDLE_STORY_SHOTS", "/tmp")
+
+
+def open_2x(who, name):
+    # another page of who's at deviceScaleFactor 2, for the 200% crops
+    f = os.path.join(P.D, f"opened-{who}")
+    before = len(text_of(f).split())
+    subprocess.run([BIN, "page", "--app"], env=P.env(who), capture_output=True, timeout=120, stdin=subprocess.DEVNULL)
+    files = until(lambda: text_of(f).split()[before:] or None, 30) or []
+    P.B("open", name, file=files[-1], width=1440, height=900, scale=2)
+    P.opened[name] = True
+    time.sleep(2)
+    try:
+        P.click(name, "Session", ms=5000)
+    except Exception:
+        pass
+    time.sleep(3)
+
+
+def shot2x(name, what):
+    P.B("shot", name, path=os.path.join(SH, f"x2-{what}.png"))
 
 CODE = ("WRITE: Here is `retry.py`:\\n\\n```python\\n1  import time\\n2\\n3  def retry(call, tries=5, base=0.1):\\n"
         "4      last = None\\n5      for i in range(tries):\\n6          try:\\n7              return call()\\n"
@@ -117,6 +139,11 @@ def moment3():
     P.see("alice", "Send bob\u2019s to Claude", ms=15000)
     time.sleep(2)
     shots("m3-waits")
+    try:
+        open_2x("alice", "alice2x")
+        shot2x("alice2x", "m3-waits")
+    except Exception as e:
+        P.check("2x page opened", False, e)
     for who in ("alice", "bob"):
         d = ev(who, "[...document.querySelectorAll('#braid circle.sg9')].map(c=>c.getAttribute('r'))")
         P.check(f"{who}: one round dot while bob's suggestion waits", d == ["5"], d)
@@ -211,6 +238,19 @@ def moment8():
     P.see("alice", "Allow once", ms=30000)
     time.sleep(2)
     shots("m8-waits")
+    try:
+        shot2x("alice2x", "m8-waits")
+        P.do("alice2x", "dark", dark=True)
+        time.sleep(1)
+        shot2x("alice2x", "m8-waits-dark")
+    except Exception as e:
+        P.check("2x shots", False, e)
+    P.do("alice", "size", width=720, height=900)
+    time.sleep(2)
+    pill = ev("alice", "(()=>{const b=document.getElementById('waits');return b&&!b.hidden?b.textContent:''})()")
+    P.check("alice at 720: no header pill for the held message her column shows", "held" not in (pill or ""), pill)
+    P.do("alice", "size", width=1440, height=900)
+    time.sleep(1)
     P.check("bob: 'sent it, with your words' gone once a newer turn began", "with your words." not in P.text("bob"), "")
     P.check("alice: 'Sent, with bob's words' gone once a newer turn began", "Sent, with bob" not in P.text("alice"), "")
     for who in ("alice", "bob"):
@@ -224,6 +264,28 @@ step("moment3", moment3)
 step("moment5", moment5)
 step("moment7", moment7)
 step("moment8", moment8)
+
+
+def ended():
+    P.click("alice", "End session", ms=8000)
+    P.click("alice", "End it", ms=8000)
+    time.sleep(5)
+    shots("m9-ended", who=("alice",))
+    P.do("alice", "size", width=1440, height=900)
+    P.do("alice", "dark", dark=False)
+    time.sleep(1)
+    ev("alice", "document.querySelector('.wopt9 .pick').click()")
+    time.sleep(1)
+    P.shot("alice", "m9-ended-picking-alice-1440")
+    P.click("alice", "from now", ms=5000)
+    time.sleep(1)
+    t = P.text("alice")
+    P.check("the ended page's choice now says 'from now'", "People who join see it\nfrom now." in t or "see it from now." in t, [l for l in t.splitlines() if "from" in l][:4])
+    P.check("no browser radio button on the ended page", ev("alice", "document.querySelectorAll('input[type=radio]').length") == 0, "")
+    P.shot("alice", "m9-ended-now-alice-1440")
+
+
+step("ended", ended)
 P.finish()
 for r in P.results:
     if isinstance(r, tuple) and not r[1]:
