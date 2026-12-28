@@ -6,7 +6,7 @@ each come back to the session (a page once went back to the project's day about 
 arrived after the session had opened), and Back must go to the place before, never out of Huddle. What alice sends while Claude works stands on her page until its turn
 begins, and on hers alone.
 
-    python3 tests/e2e/page_place.py [reload|back|next]
+    python3 tests/e2e/page_place.py [reload|back|next|press]
 """
 import sys
 import time
@@ -88,6 +88,29 @@ def part_back():
     return P
 
 
+def part_press():
+    """A button held while the page's width changes (a scrollbar comes as the box grows) still does what it says."""
+    P = pair("press")
+    try:
+        L.live_pair(P)
+        time.sleep(1)
+        for k in range(3):
+            P.fill("alice", "What should Claude do?", f"held press {k}")
+            L.ev(P, "alice", "setTimeout(()=>{document.body.style.paddingRight='%dpx'},250)" % (16 * ((k + 1) % 2)))
+            P.do("alice", "hold", role="button", name="Send to Claude", ms=700)
+            try:
+                P.see("alice", f"fake reply to: held press {k}", ms=8000)
+                ok = True
+            except S.Step:
+                ok = False
+            P.check(f"press {k}, held while the width changes, is sent", ok, L.ev(P, "alice", "document.querySelector('#msg').value"))
+    except Exception as e:  # noqa: BLE001
+        P.check("the part ran to its end", False, str(e))
+    finally:
+        P.finish()
+    return P
+
+
 def part_next():
     P = pair("next")
     try:
@@ -127,7 +150,7 @@ def part_next():
     return P
 
 
-PARTS = {"reload": part_reload, "back": part_back, "next": part_next}
+PARTS = {"reload": part_reload, "back": part_back, "next": part_next, "press": part_press}
 
 
 if __name__ == "__main__":

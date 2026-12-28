@@ -649,13 +649,13 @@ let drawnKey='';
 /* PRESSED: a press takes a person about a tenth of a second, and the browser gives no click when the button is taken out
    of the page, or put back, between down and up. So nothing is drawn while a control is held: the drawing waits for the
    release and what the click does, a second at most. */
-let pressT=0,pressHeld=false;
-const pressEnd=()=>{if(!pressT)return;clearTimeout(pressT);pressT=0;if(pressHeld){pressHeld=false;redraw()}};
+let pressT=0,pressHeld=false,heldSize=false;/* a change of width waits too: a long prompt brings the scroll bar, and the button pressed right then was swapped out under the press */
+const pressEnd=()=>{if(!pressT)return;clearTimeout(pressT);pressT=0;if(heldSize){heldSize=pressHeld=false;draw(true)}else if(pressHeld){pressHeld=false;redraw()}};
 addEventListener('pointerdown',e=>{pressEnd();if(e.button===0&&e.target?.closest?.('button,a,summary,label,select,[role=button]'))pressT=setTimeout(pressEnd,1000)},true);
 /* the click has come: what it asks for is drawn at once. (No click: the release, a moment later) */
 addEventListener('click',pressEnd,true);
 for(const k of['pointerup','pointercancel'])addEventListener(k,()=>{if(pressT)setTimeout(pressEnd,0)},true);
-function draw(resize){if(pressT&&!resize){pressHeld=true;return}const a=document.activeElement,had=!PLACE&&a&&a!==document.body;draw0(resize);hist9();if(had&&(!a.isConnected||a.checkVisibility?.()===false)&&(document.activeElement===a||document.activeElement===document.body))land9(a)}
+function draw(resize){if(pressT){pressHeld=true;if(resize)heldSize=true;return}const a=document.activeElement,had=!PLACE&&a&&a!==document.body;draw0(resize);hist9();if(had&&(!a.isConnected||a.checkVisibility?.()===false)&&(document.activeElement===a||document.activeElement===document.body))land9(a)}
 function land9(a){const vis=e=>e&&e.checkVisibility?.()!==false&&e.textContent.trim(),t=/* the code a window asks for, where it replaced the button; the box to write in, where the window was answered */[...document.querySelectorAll('#map .code .big')].find(vis)||(a?.closest?.('.code')&&$('#msg')?.checkVisibility?.()?$('#msg'):null)||(U.level==='project'||!U.sid?document.querySelector('header nav[aria-label=Projects] [aria-pressed=true]'):null)||[...document.querySelectorAll('header h1,#map h1,#map h2,#proj h1,#proj h2')].find(vis)||document.querySelector('#zoom [aria-pressed=true]');if(!t)return;if(!/^(BUTTON|A|INPUT|TEXTAREA)$/.test(t.tagName))t.tabIndex=-1;t.focus({preventScroll:true})}
 function draw0(resize){if(PLACE){$('#map').hidden=true;$('#proj').hidden=true;$('#p9').hidden=false;heads();HUD.screens[PLACE].draw(resize);return}$('#p9').hidden=true;if(!VIEW){$('#proj').hidden=false;$('#proj').replaceChildren(h('p',{cls:'none pad'},DOWN?'Huddle on this computer has stopped.':'Reading what Huddle keeps\u2026'));return}
  /* the project view is drawn anew on each change: a field being typed in keeps the focus and the caret (a change while a
