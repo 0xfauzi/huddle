@@ -25,6 +25,7 @@ mod foryou;
 mod gate;
 mod grants;
 mod history;
+mod intent;
 mod joined;
 mod leave;
 mod live;
@@ -424,6 +425,12 @@ struct Inner {
     /// Events of this machine's sessions logged and not yet passed on to teammates' machines (see
     /// `Daemon::flush_activity`): sent once the lock is let go.
     activity_out: Vec<crate::activity::Event>,
+    /// What this machine's sessions hold, by session key (`intent.rs`): files they edit, and what they said they are
+    /// about to edit. Kept in memory only: a restart forgets it, and the next edit holds its file again.
+    intents: HashMap<String, Vec<crate::proto::Intent>>,
+    /// Which session here was told of which teammate's session's held path (session key, their address, the path
+    /// folded), until that hold's end: told once while it lasts.
+    intent_told: HashMap<(String, String, String), i64>,
 }
 
 /// A session running on this machine.
@@ -619,6 +626,8 @@ impl Daemon {
                 codex_watch: HashSet::new(),
                 codex_failed: HashSet::new(),
                 activity_out: Vec::new(),
+                intents: HashMap::new(),
+                intent_told: HashMap::new(),
             }),
             arrived: Notify::new(),
             activity_arrived: Notify::new(),
@@ -821,6 +830,9 @@ impl Daemon {
                 json!(r)
             }
             Request::Who { me, filter, all } => json!(self.who(me, filter, all).await?),
+            Request::Intend { key, paths, minutes, let_go } => {
+                json!(self.intent_say(&key, paths, minutes, let_go).await?)
+            }
             Request::Send { from, to, body, reply_to, wake, notify, files, purpose, idempotency_key } => {
                 let dims = crate::usage::Dimensions {
                     bucket: purpose.unwrap_or_else(|| "unknown".into()),

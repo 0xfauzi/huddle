@@ -1043,6 +1043,7 @@ opencode plugin + MCP, Copilot `mcp-config.json` + hooks, `~/.grok/config.toml` 
 - Teammates see repo@branch and the last component of the working directory; full paths are opt-in.
 - Activity capture is on, metadata only; events are kept 14 days and at most 50,000 of them.
 - Overlap window: 120 minutes. Overlaps count edits and writes only, between different people.
+- Held files: 20 minutes after a session's last edit of a file; said ahead, 30 minutes by default, at most 120.
 - `huddle watch` starts an hour back; `huddle digest` covers the last day.
 - Approval gate (policy choices, not measurements; `src/approval.rs` and `src/gate.rs`): a gated call waits 300 s by
   default, 30 s to 540 s; the hook's budget is the longest wait and 20 s, the settings timeout the longest wait and
@@ -1238,7 +1239,54 @@ An overlap shows in `huddle watch` (`! overlap acme/api src/lib.rs: alex/api-cla
 14:02`), in `huddle digest`, and once to the session on this machine: at its next `start` or `prompt` hook, a line
 `Huddle: <person>/<label> (<machine>) also edited <file> in <repo> within the last <N> minutes.` goes before any other
 hook text, and the row is marked told. That is hook output, not a message: no message, receipt, reply or wake comes of
-it, so it can't loop between agents. Claude Code sessions are not told, because their hooks print nothing.
+it, so it can't loop between agents. Claude Code sessions are not told, because their hooks print nothing (but see the next
+section, which tells them earlier).
+
+### Saying what one is about to edit
+
+An overlap is found once both people have edited the file, which is late. In 20 recorded Claude Code sessions (12
+tasks on a clone of this repository, two models), 75 of the 76 files edited were read first, a median of 37 s before
+the first edit (quartiles 22 s and 57 s), no file was named in a plan or todo list ahead, and `PreToolUse` came 0.08 s
+before `PostToolUse`. So the moment to tell a session is when it first reads a file a teammate is changing, and the
+thing to tell it about is the teammate's recent edits, which needs no one to say anything.
+
+A session holds a file (`src/daemon/intent.rs`): by editing or writing it, for 20 minutes from its last edit of it; or
+by saying so ahead with the `editing` MCP tool (`Request::Intend`, files or folders, relative to its folder or full,
+30 minutes unless it says otherwise, at most 120, at most 16 paths a call and 32 a session). Paths are normalised as
+the activity log's are (`activity::repo_relative`, `repo_relative_intent`): links and `..` resolved, Windows
+separators, the repository's own root whatever the folder or worktree; a folder ends in `/`, and a path outside the
+session's repository is refused. Holds travel in the session's presence (`SessionInfo::intents`, feature `intent-v1`),
+filtered per peer like the rest of presence (`project::may_see`), so a teammate only learns of a hold in a repository
+both are in a project for; nothing of a file's contents is sent. A hold is only information: it never blocks an edit.
+It ends when its time is up, when the session lets go (`editing` with `let_go`, or Let go on the page), when the
+session ends, and when its computer goes (presence is gone). A Huddle without `intent-v1` sends no holds and is told
+nothing; its other work goes on.
+
+When a session reads, edits or writes a file a teammate's session holds (folded for case), its hook is told once,
+before any other hook text, what Huddle saw, never an end time nobody gave: `Huddle, for your information: bob's
+session on xps changed src/lib.rs in acme/api 2 minutes ago, on another branch than yours (main). Nothing is locked and
+you need not wait. If your change could clash with theirs, tell them what you are changing (send_message to
+bob/~9XAB7K3M@xps) and go on.` A hold said ahead says `said it is about to edit ... for about N more minutes`. For Claude
+Code this is the `PostToolUse` hook's `additionalContext`. At most one notice per pair of sessions and file while the
+hold lasts (`intent_told`). Who is named follows the inbound policy for that person, as overlap notes do: refuse tells
+nothing; accept names the session and both branches and gives its address; hold (the default) gives neither the
+session's name nor its branch, both chosen by the teammate, only whether the branches differ, and an address made of the
+last 8 characters of the session's activity id (`intent::tag_of`, accepted only when the id is a ULID, so no text a
+person chose passes as one). `send_message` resolves `person/~XXXXXXXX` to that one session (`directory::resolve`).
+
+The wording was chosen by what real sessions did with it (Claude Code 2.1.358, `claude -p`, 16 runs, two models): told
+of a harmless change on another branch while asked for a one-line comment, 8 of 8 went on and none wrote; asked to
+rewrite the function the teammate had just changed on the same branch, 8 of 8 wrote to that session and went on; none
+stopped to ask. An earlier wording ("is editing ... for about 21 more minutes ... agree with them who changes what, or
+ask your user") made the one interactive session it was tried on stop and ask its person, and pass the 20 minutes on as
+the teammate's plan.
+
+The project day says each held file once. Where the two sessions' rows stand next to each other and ran together long
+enough, the mark for one file in two sessions (`D.stitch`) is drawn between them, with words for the one who reads them:
+`bob's work-api-claude changed it at 14:02, on feat-x`, or on one's own `alice's api-claude turned to it at 14:05`.
+Otherwise (a narrow screen, rows apart, sessions only seconds old) the row of the session that turned to it says it in
+words (`S.holdLine`). One's own holding session says `Teammates are told it changed lib.rs. Let go` (`view-act`
+`let_go`); a teammate's says only what it said it is about to edit and nobody turned to yet.
 
 ### Digest
 
@@ -4045,6 +4093,7 @@ Gone through item by item against the page's list and the code before anything w
 | pass on or refuse held mail | `Settle`, with no window | `ViewAction::Held`: passing on opens a window |
 | answer an agent's question | the pop-up only | `ViewAction::Answer`, through a window; the first answer counts |
 | take back a right | `GrantRevoke` | nothing new: `ViewAction::Revoke` uses it |
+| stop showing a session as editing files | `editing` with `let_go`, from the agent | `ViewAction::LetGo`, no window: it only informs |
 
 Found on the way: the text of a received message was never deleted. Only its files went a day after it was read, and
 only unread mail went with a forgotten session, so a read message's text stayed in `network.db` with no limit. It now

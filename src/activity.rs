@@ -349,8 +349,9 @@ pub fn repo_relative(path: &str, cwd: &Path) -> Option<String> {
     let given = Path::new(&path);
     let lexical = normalize(&if given.is_absolute() { given.to_path_buf() } else { cwd.join(given) });
     let root = repo_root(cwd)?;
-    let rel = match (std::fs::canonicalize(&root), std::fs::canonicalize(&lexical)) {
-        (Ok(root), Ok(real)) => real.strip_prefix(root).ok()?.to_path_buf(),
+    // A file not there yet (one about to be written) is placed by the nearest folder above it that is.
+    let rel = match (std::fs::canonicalize(&root), real_above(&lexical)) {
+        (Ok(root), Some(real)) => real.strip_prefix(root).ok()?.to_path_buf(),
         _ => lexical.strip_prefix(&root).ok()?.to_path_buf(),
     };
     let parts: Vec<&str> = rel
@@ -362,6 +363,33 @@ pub fn repo_relative(path: &str, cwd: &Path) -> Option<String> {
         .collect::<Option<_>>()?;
     let rel = parts.join("/");
     valid_path(&rel).then_some(rel)
+}
+
+/// `p` with its links followed as far as it exists: the real path of the nearest existing folder at or above it, and
+/// the rest as written.
+fn real_above(p: &Path) -> Option<PathBuf> {
+    let mut rest = Vec::new();
+    let mut at = p;
+    loop {
+        if let Ok(real) = std::fs::canonicalize(at) {
+            return Some(rest.iter().rev().fold(real, |acc: PathBuf, part| acc.join(part)));
+        }
+        rest.push(at.file_name()?.to_os_string());
+        at = at.parent()?;
+    }
+}
+
+/// A file or folder a session says it is about to edit, relative to the root of the repository `cwd` is in: as
+/// [`repo_relative`], and a folder (one there, or one written with a trailing `/` or `\`) ends in `/`. None for the
+/// repository itself, or anything outside it.
+pub fn repo_relative_intent(path: &str, cwd: &Path) -> Option<String> {
+    let trimmed = path.trim();
+    let folder_said = trimmed.ends_with('/') || trimmed.ends_with('\\');
+    let bare = trimmed.trim_end_matches(['/', '\\']);
+    let rel = repo_relative(bare, cwd)?;
+    let given = Path::new(bare);
+    let full = if given.is_absolute() { given.to_path_buf() } else { cwd.join(bare.replace('\\', "/")) };
+    Some(if folder_said || full.is_dir() { format!("{rel}/") } else { rel })
 }
 
 /// Whether `t` is a plain path relative to a repository's root: not empty, at most 256 bytes, no control character,
@@ -665,6 +693,42 @@ mod tests {
         std::os::unix::fs::symlink(dir.join("outside"), dir.join("repo/out")).unwrap();
         std::fs::write(dir.join("outside/s"), "").unwrap();
         assert_eq!(repo_relative("../out/s", &sub), None);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn what_a_session_says_it_will_edit_is_one_path_however_it_is_written() {
+        let dir = repo();
+        let (root, sub) = (dir.join("repo"), dir.join("repo/sub"));
+        std::os::unix::fs::symlink(dir.join("repo"), dir.join("link")).unwrap();
+        std::os::unix::fs::symlink(dir.join("outside"), dir.join("repo/out")).unwrap();
+        let rel = |p: &str, cwd: &Path| repo_relative_intent(p, cwd);
+        // A file there, a file not there yet, by a link, by `..`, with Windows' separators: one path each.
+        for (given, cwd) in [
+            ("a.rs", &sub),
+            ("sub/a.rs", &root),
+            ("./sub/../sub/a.rs", &root),
+            (r"sub\a.rs", &root),
+            (&*dir.join("link/sub/a.rs").display().to_string(), &sub),
+        ] {
+            assert_eq!(rel(given, cwd).as_deref(), Some("sub/a.rs"), "{given}");
+        }
+        assert_eq!(rel(&dir.join("link/sub/new/b.rs").display().to_string(), &sub).as_deref(), Some("sub/new/b.rs"));
+        // A folder ends in `/`: one that is there, or one written so, with either separator.
+        for given in ["sub", "sub/", r"sub\", "./sub/../sub"] {
+            assert_eq!(rel(given, &root).as_deref(), Some("sub/"), "{given}");
+        }
+        assert_eq!(rel("later/", &root).as_deref(), Some("later/"));
+        // A worktree, or a clone in another folder: relative to its own root, so the same path.
+        std::fs::create_dir_all(dir.join("wt/sub")).unwrap();
+        std::fs::write(dir.join("wt/.git"), "gitdir: x").unwrap();
+        assert_eq!(rel("sub/a.rs", &dir.join("wt")).as_deref(), Some("sub/a.rs"));
+        // Never the repository itself, nor anything outside it, through a link or `..`.
+        for given in ["", ".", "/", "..", "../outside/x", "out/s", "/etc/passwd"] {
+            assert_eq!(rel(given, &root), None, "{given}");
+        }
+        assert_eq!(rel(&dir.join("outside").display().to_string(), &root), None);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

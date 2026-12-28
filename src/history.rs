@@ -1262,11 +1262,36 @@ pub struct SessionView {
     /// person may see.
     #[serde(default)]
     pub overlaps: Vec<OverlapRef>,
+    /// What it holds now: files it is editing and what it said it is about to edit, each until a time, with the other
+    /// people's sessions that turned to it since (DESIGN.md, "Saying what one is about to edit"). Empty from a Huddle
+    /// that does not say.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub intents: Vec<IntentRef>,
     /// Messages of this person's sessions to or from it, in the period.
     pub messages: u32,
     /// Who drove when, and who joined and left, and its turns: only for a session this person is in.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub strand: Option<Strand>,
+}
+
+/// A file, or a folder (ending in `/`), a session holds now.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct IntentRef {
+    pub file: String,
+    pub since: i64,
+    pub until: i64,
+    /// Said ahead; otherwise held because it edited it.
+    #[serde(default)]
+    pub said: bool,
+    /// When the session last changed it (held because it changed it); 0 for one said ahead.
+    #[serde(default)]
+    pub last: i64,
+    /// The branch the session is on, as its machine says.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub branch: Option<String>,
+    /// Other people's sessions that read or changed it while it was held: one each, the first time.
+    #[serde(default)]
+    pub turned: Vec<OverlapRef>,
 }
 
 /// Another session that changed a file this one changed (an overlap row).
@@ -1477,6 +1502,8 @@ pub enum ViewAction {
     Approval { id: String },
     /// Takes back a right this person gave, at once.
     Revoke { grant: String },
+    /// One of this person's sessions here (its activity id) lets go of every file it holds.
+    LetGo { session: String },
 }
 
 /// What came of a `ViewAction`.

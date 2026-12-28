@@ -951,6 +951,7 @@ impl Daemon {
         let (waits, waits_here) = (self.remote_waits(), self.approval_waits());
         let theirs_now = self.remote_states();
         let states = self.local_states();
+        let held_now = self.intents_by_activity(&self.intent_holders());
         let mut sessions = Vec::new();
         let bucket_ms = ((until.min(now) - since) / 96).max(60_000);
         let mut ids: Vec<(String, String)> = by_session.keys().cloned().collect();
@@ -1073,6 +1074,10 @@ impl Daemon {
                 files,
                 also_changing,
                 overlaps: overlap_refs,
+                intents: held_now
+                    .get(&id)
+                    .map(|(held, branch)| super::intent::refs(held, branch.as_ref(), &person, &events))
+                    .unwrap_or_default(),
                 messages: 0,
                 strand: None,
             };
@@ -1461,6 +1466,10 @@ impl Daemon {
         use h::ViewAction as A;
         let plain = |said: String| Ok(h::ViewActed { said, confirm: None });
         match a {
+            A::LetGo { session } => match self.intent_let_go_activity(&session) {
+                true => plain("Let go: teammates no longer see it as editing those files.".into()),
+                false => bail!("That session here holds nothing now."),
+            },
             A::Write { to, body, reply_to } => {
                 if body.trim().is_empty() {
                     bail!("empty message");

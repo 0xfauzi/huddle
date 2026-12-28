@@ -774,6 +774,10 @@ in a repository no project of this person's (shared with its owner) lists appear
 - `GET /api/view`: each session also has `overlaps: [{file, session, person, at}]`: for each file another person's
   session also changed (`also_changing`), that session's activity id, its person, and when the overlap was found (the
   later of the two changes); only where this person may see the other session. At most 50 a session.
+  Each session also has `intents: [{file, since, until, said, branch, turned: [{file, session, person, at}]}]`: the
+  files it holds now (edited in the last 20 minutes, or said ahead with the `editing` tool), when it last changed each (`last`), until when, and the other
+  people's sessions that read or changed one since; drawn with the overlaps, and named in the row label
+  (`S.holdLine` in day.js). `POST /api/view-act {act: 'let_go', session}` lets go of all a session of this computer holds.
 - `GET /api/folders`: also `ran: [{folder, repo, sessions: [start ms], ends: [last event ms]}]` and `since`: each folder this computer's
   sessions ran in (those of `sessions_ran_in`, and those known from the activity log), with the repository its events
   name (`null` outside a git repository) and when each of its sessions in the last 14 days started (`sessions`) and had

@@ -109,29 +109,40 @@ function none(){const R=ranRows(),box=h('div',{cls:'pbox'}),sc=C.$('#scroll'),na
    stitched together at the time it was found: a thin ink line from one strand to the other, a ring on each, and the
    file's name beside it. Once per pair and file, the first time. Wide screens only: on a narrow one the rows stand
    one under the other with their words between, and the row says "Also changing" in words. */
+/* the words of a held file's mark, for the one who reads them: whose session changed it and when (what Huddle saw), or
+   said it is about to edit it, until when (what it said); on one's own, who turned to it */
+S.fname=f=>f.endsWith('/')?f:C.base(f);
+S.heldWords=(s,t,i,at)=>{const who=u=>u.person===C.me()?'your':u.person+'\u2019s',nm=u=>`${who(u)} ${u.label||C.agentName(u.agent)}`;
+ if(s.person===C.me())return`${nm(t)} turned to it at ${C.hm(at)}`;
+ return i.said?`${nm(s)} is about to edit it, until ${C.hm(i.until)}`:`${nm(s)} changed it at ${C.hm(i.last||i.since)}${i.branch?', on '+i.branch:''}`};
 S.stitch=(cv,L,X,Y,k,mins,nx)=>{const WL=[],WF=[],seen=new Set,W=parseFloat(cv.style.width),Hh=parseFloat(cv.style.height),svg=C.sv('svg',{id:'stitch','aria-hidden':'true',width:W,height:Hh}),front=C.sv('svg',{class:'stitch2','aria-hidden':'true',width:W,height:Hh}),by=new Map(L.map(s=>[s.id,s]));let n=0;
- const all=L.flatMap(s=>(s.overlaps||[]).map(o=>({s,o}))).sort((a,b)=>a.o.at-b.o.at);
+ const all=[...L.flatMap(s=>(s.overlaps||[]).map(o=>({s,o}))).sort((a,b)=>a.o.at-b.o.at),
+  /* a file a live session holds (it changed it, or said it is about to) that another person's session turned to: the
+     same mark as one file in two sessions, after the overlaps (two changes say more); its words, here alone, say it */
+  ...L.filter(s=>!s.end).flatMap(s=>(s.intents||[]).filter(i=>i.until>Date.now()).flatMap(i=>(i.turned||[]).map(t=>({s,o:{file:i.file,session:t.session,person:t.person,at:t.at},hold:i})))).sort((a,b)=>a.o.at-b.o.at)];
  /* the message threads woven before (page.js weave), measured along their paths: a stitch's knot stands 10 px or more
     from any thread (where one meets a strand above all), and its words stand where no thread passes */
  const TP=[...cv.querySelectorAll('#threads path')].flatMap(e=>{let n=0;try{n=e.getTotalLength()}catch{}if(!(n>0))return[];const pts=[];for(let l=0;l<=n;l+=4)pts.push(e.getPointAtLength(l));pts.push(e.getPointAtLength(n));return[pts]}),near=TP.flat(),
   clear=(x,a,b)=>near.every(e=>Math.hypot(e.x-x,e.y-a)>=10&&Math.hypot(e.x-x,e.y-b)>=10);
- for(const{s,o}of all){const t=by.get(o.session);if(!t||Y[o.session]==null||Y[s.id]==null)continue;/* places: one thread per pair of sessions, not per file: two files found a minute apart drew two labels on one spot */const key=[s.id,o.session].sort().join('|');if(seen.has(key))continue;seen.add(key);const nf=new Set(all.filter(e=>[e.s.id,e.o.session].sort().join('|')===key).map(e=>e.o.file)).size;
+ for(const{s,o,hold}of all){const t=by.get(o.session);if(!t||Y[o.session]==null||Y[s.id]==null)continue;/* places: one thread per pair of sessions, not per file: two files found a minute apart drew two labels on one spot */const key=[s.id,o.session].sort().join('|');if(seen.has(key))continue;seen.add(key);const nf=new Set(all.filter(e=>[e.s.id,e.o.session].sort().join('|')===key).map(e=>e.o.file)).size;
   /* places: never between one person's own sessions, and the knots only where both strands are, inset from their ends so
      both stand on the body of the band or strand (FAULTS2 25); two sessions that never ran at once get no thread, their rows say it in words */
-  if(s.person===t.person)continue;let lo=X(mins(Math.max(s.start,t.start))),hi=Math.min(nx-6,X(mins(Math.min(s.end||Date.now(),t.end||Date.now()))));if(hi<lo)continue;if(hi-lo>24*k){lo+=12*k;hi-=12*k}else{lo=hi=(lo+hi)/2}
-  let x=Math.max(lo,Math.min(hi,X(mins(o.at))));const a=Math.min(Y[s.id],Y[o.session]),b=Math.max(Y[s.id],Y[o.session]),r=4.2*k;
+  if(s.person===t.person)continue;let lo=X(mins(Math.max(s.start,t.start))),hi=Math.min(nx-(hold?14*k:6),X(mins(Math.min(s.end||Date.now(),t.end||Date.now()))));if(hi<lo)continue;if(hi-lo>24*k){lo+=12*k;hi-=12*k}else{lo=hi=(lo+hi)/2}
+  let x=Math.max(lo,Math.min(hi,X(mins(hold?.last||o.at))));const a=Math.min(Y[s.id],Y[o.session]),b=Math.max(Y[s.id],Y[o.session]),r=4.2*k;
   /* a little either way, never past now nor off the strands' ends: the nearest place clear of the threads, else where it was found */
   {const x0=x;for(let d=2;d<=12&&!clear(x,a,b);d+=2){if(x0+d<=hi&&clear(x0+d,a,b)){x=x0+d;break}if(x0-d>=lo&&clear(x0-d,a,b)){x=x0-d;break}}}
   /* the one file changed in two sessions: draw.js's grey thread with a grey knot on each strand (THEME 2) */
   const[h0,l0,k1,k2]=D.stitch(x,a,b,{M:D.M('wide',k)});svg.append(h0,l0);front.append(k1,k2);
-  const[p,q]=[s,t].sort((u,v)=>Y[u.id]-Y[v.id]),who=u=>u.person===C.me()?'your':u.person+'\u2019s',said=`${C.base(o.file)}: ${who(p)} ${p.label||C.agentName(p.agent)} and ${who(q)} ${q.label||C.agentName(q.agent)} both changed it, ${C.hm(o.at)}`;
+  const[p,q]=[s,t].sort((u,v)=>Y[u.id]-Y[v.id]),who=u=>u.person===C.me()?'your':u.person+'\u2019s',held=hold&&S.heldWords(s,t,hold,o.at),said=hold?`${S.fname(hold.file)}: ${held}`:`${C.base(o.file)}: ${who(p)} ${p.label||C.agentName(p.agent)} and ${who(q)} ${q.label||C.agentName(q.agent)} both changed it, ${C.hm(o.at)}`;
   /* rows far apart (another row stands between them): no thread across the rows between, which read as part of it;
-     each strand gets its knot, a short stub toward the other, and words naming the other session (FAULTS2 25) */
+     each strand gets its knot, a short stub toward the other, and words naming the other session (FAULTS2 25); a held
+   file then has no mark at all, and the row of the session that turned to it says it in words (S.heldLine) */
+  if(hold&&L.some(u=>u.id!==s.id&&u.id!==o.session&&Y[u.id]!=null&&Y[u.id]>a+1&&Y[u.id]<b-1)){for(const e of[h0,l0,k1,k2])e.remove();continue}
   if(L.some(u=>u.id!==s.id&&u.id!==o.session&&Y[u.id]!=null&&Y[u.id]>a+1&&Y[u.id]<b-1)){const st=14*k,more=nf>1?` and ${nf-1} more`:'',nm=u=>`${who(u)} ${u.label||C.agentName(u.agent)}`;
    for(const e of[h0,l0])e.setAttribute('d',`M${x} ${a}V${a+st}M${x} ${b-st}V${b}`);
-   for(const[y0,dir,other]of[[a,1,q],[b,-1,p]]){const w=D.stitchWords(C.base(o.file)+more,`also in ${nm(other)}`);w.title=said;w.style.left=x+10+'px';w.style.top=y0+dir*(st+14*k)+'px';cv.append(w);WF.push([w,x,y0,dir,st])}
+   for(const[y0,dir,other]of[[a,1,q],[b,-1,p]]){const w=D.stitchWords(C.base(o.file)+more,hold?held:`also in ${nm(other)}`);w.title=said;w.style.left=x+10+'px';w.style.top=y0+dir*(st+14*k)+'px';cv.append(w);WF.push([w,x,y0,dir,st])}
    for(const e of[h0,l0,k1,k2,...WF.slice(-2).map(f=>f[0])])e.setAttribute('data-st9',s.id+' '+o.session);n++;continue}
-  const lab=D.stitchWords(C.base(o.file),nf>1?`and ${nf-1} more changed in both`:'changed in both');/* places: Find dims a stitch with its two rows */for(const e of[h0,l0,k1,k2,lab])e.setAttribute('data-st9',s.id+' '+o.session);lab.title=said;lab.style.left=x+10+'px';lab.style.top=(a+b)/2+'px';cv.append(lab);WL.push([lab,x,a,b,h0,l0]);n++}
+  const lab=D.stitchWords(hold?S.fname(hold.file):C.base(o.file),hold?held:nf>1?`and ${nf-1} more changed in both`:'changed in both');/* places: Find dims a stitch with its two rows */for(const e of[h0,l0,k1,k2,lab])e.setAttribute('data-st9',s.id+' '+o.session);lab.title=said;lab.style.left=x+10+'px';lab.style.top=(a+b)/2+'px';cv.append(lab);WL.push([lab,x,a,b,h0,l0]);if(hold)lab.dataset.held9=o.session;n++}
  if(n){cv.prepend(svg);cv.append(front)}/* the thread behind the strands, its knots on them */;
  /* its words never stand on a session's words: on the left of the thread where the right is taken */
  const box=e=>e.getBoundingClientRect(),hit=(u,v)=>u.left<v.right&&v.left<u.right&&u.top<v.bottom&&v.top<u.bottom,lbs=[...cv.querySelectorAll('.lb>*,.en')].map(box);
@@ -143,11 +154,27 @@ S.stitch=(cv,L,X,Y,k,mins,nx)=>{const WL=[],WF=[],seen=new Set,W=parseFloat(cv.s
  for(const[lab,x,a,b]of WL){if(free(lab))continue;let ok=false;
   for(const y of[.5,1/3,2/3,.25,.75,.2,.8].map(f=>a+(b-a)*f)){for(const lft of[false,true]){lab.classList.toggle('lft',lft);lab.style.top=y+'px';lab.style.left=lft?'':x+10+'px';lab.style.right=lft?W-x+10+'px':'';if(free(lab)){ok=true;break}}if(ok)break}
   if(!ok)lab.remove()}
+ /* a held file's mark that stands says it: the words of the row that turned to it go (else they say it alone) */
+ for(const[lab]of WL)if(lab.isConnected&&lab.dataset.held9)cv.querySelectorAll(`[data-held9r="${CSS.escape(lab.dataset.held9)}"]`).forEach(e=>e.remove());
  /* a far stitch's words stand by their knot, past the stub, else on its other side; where neither is free, the row's own
     words ("Also changing ..., as bob's inbox-badges does") say it alone */
  for(const[w,x,y0,dir,st]of WF){if(free(w))continue;let ok=false;
   for(const y of[y0+dir*(st+14*k),y0+dir*(st+30*k),y0-dir*(st+14*k)]){for(const lft of[false,true]){w.classList.toggle('lft',lft);w.style.top=y+'px';w.style.left=lft?'':x+10+'px';w.style.right=lft?W-x+10+'px':'';if(free(w)){ok=true;break}}if(ok)break}
   if(!ok)w.remove()}};
+
+/* What a held file says on a row (DESIGN.md, "Saying what one is about to edit"), once on the page: on one's own session
+   that holds, that teammates are told, with Let go; on a teammate's, only a folder or file it said it is about to edit
+   that nobody turned to yet; on a session that turned to a teammate's, whose session changed it and when, unless the
+   mark between the two rows stands and says it (S.stitch takes these words away then). */
+S.holdLine=s=>{const now=Date.now(),V=C.view()?.sessions||[],narrow=(document.querySelector('#scroll')?.clientWidth||0)<900,mine=s.person===C.me();
+ const is=s.end?[]:(s.intents||[]).filter(i=>i.until>now);
+ if(is.length&&mine){const nm=i=>h('span',{cls:'mono',title:i.file},S.fname(i.file)),part=(xs,w)=>xs.length?[w,nm(xs[0]),xs.length>1?` and ${xs.length-1} more`:'']:[],ch=is.filter(i=>!i.said),sd=is.filter(i=>i.said);
+  const go=()=>API.viewAct({act:'let_go',session:s.id}).then(r=>{C.say(r?.said||'Let go');C.refetch(0)},e=>C.say(e.message));
+  return h('small',{cls:'near9 hold9'},'Teammates are told it ',...part(ch,'changed '),ch.length&&sd.length?' and ':'',...part(sd,'is about to edit '),sd.length?` until ${C.hm(Math.max(...sd.map(i=>i.until)))}`:'','. ',h('button',{cls:'tk',type:'button',on:go},'Let go'))}
+ if(is.length){const f=is.find(i=>i.said&&(narrow||!(i.turned||[]).length));if(f)return h('small',{cls:'near9 hold9'},'About to edit ',h('span',{cls:'mono'},f.file.endsWith('/')?f.file:C.base(f.file)),` until ${C.hm(f.until)}`)}
+ const ws=[];for(const o of V){if(o.end||o.person===s.person)continue;for(const i of o.intents||[]){const t0=i.until>now&&(i.turned||[]).find(t=>t.session===s.id);if(t0)ws.push(S.fname(i.file)+': '+(o.person===C.me()?`turned to it at ${C.hm(t0.at)}, which your ${o.label||C.agentName(o.agent)} ${i.said?'is about to edit':'changed'}`:S.heldWords(o,s,i,t0.at)))}}
+ if(ws.length)return h('small',{cls:'near9 hold9','data-held9r':s.id},ws[0],...(ws.length>1?[h('br'),ws.length>2?`${ws[1]}, and ${ws.length-2} more`:ws[1]]:[]));
+ return null};
 
 /* ---------- the project panel ---------- */
 S.panel=(P,sm)=>{if(HUD.rights?.project)return HUD.rights.project(P,sm,{proj,gate,refresh:loadP,error:()=>PJ?.error,seen:()=>PJ?.repos_seen||[]});const p=proj(P.name),out=[];out.push(h('h2',{tabindex:-1},P.name));

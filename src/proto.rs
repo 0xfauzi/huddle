@@ -261,6 +261,17 @@ pub enum Request {
         #[serde(default)]
         reclaim: bool,
     },
+    /// From an agent's session (its key): it is about to edit `paths` (files or folders, relative to its folder or
+    /// full paths) for `minutes`; or, with `let_go`, it lets go of them (of everything when none is named).
+    Intend {
+        key: String,
+        #[serde(default)]
+        paths: Vec<String>,
+        #[serde(default)]
+        minutes: Option<u32>,
+        #[serde(default)]
+        let_go: bool,
+    },
     Who {
         #[serde(default)]
         me: Option<String>,
@@ -1505,6 +1516,10 @@ pub struct HookReply {
     /// model, once (`additionalContext`). Older hooks ignore it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub notice: Option<String>,
+    /// Claude Code's post-tool hook of a session that turned to a file a teammate's session holds: say so to the
+    /// model (`additionalContext`). Older hooks ignore it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub heads_up: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -1555,6 +1570,30 @@ pub struct SessionInfo {
     /// Worked out by the asking machine, never taken from a teammate's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reach: Option<Reach>,
+    /// What it holds now: files it is editing and what it said it is about to edit, each until a time (DESIGN.md,
+    /// "Saying what one is about to edit"). Older engines leave it out, and ignore it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub intents: Vec<Intent>,
+}
+
+/// A file, or a folder (its path ends in `/`), that a session is editing or said it is about to edit, relative to the
+/// root of its repository. It only informs: nothing is locked.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Intent {
+    pub repo: String,
+    pub path: String,
+    pub since: i64,
+    pub until: i64,
+    /// Said ahead; otherwise held because the session edited it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub said: bool,
+    /// When the session last edited it (held because it edited it); 0 for one said ahead.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub last: i64,
+}
+
+fn is_zero(n: &i64) -> bool {
+    *n == 0
 }
 
 /// When a message sent now is read at a session, and what the one asking may do there, in words (`reach.rs`).
