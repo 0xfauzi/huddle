@@ -59,7 +59,8 @@ impl Daemon {
             "/api/approve/hand" => {
                 let Some(b) = parse::<HandBody>(body) else { return refuse(StatusCode::BAD_REQUEST) };
                 let minutes = u64::from(self.cfg().grants.max_hours.min(crate::config::MAX_GRANT_HOURS)) * 60;
-                self.page_give(&b.to, Right::Approve, Some(b.session), None, minutes)
+                let project = self.session_project(&b.to, &b.session);
+                self.page_give(&b.to, Right::Approve, Some(b.session), project, minutes)
             }
             "/api/approve/unhand" => {
                 let Some(b) = parse::<UnhandBody>(body) else { return refuse(StatusCode::BAD_REQUEST) };

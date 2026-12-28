@@ -90,16 +90,73 @@ port address, Che without its sign-in sidecar) need an editor or SSH forward for
 ## Confirming what raises trust
 
 A workspace has no screen, and in a workspace an agent with a shell acts as you: anything it can type, it can confirm.
-So Huddle confirms nothing there that raises trust. `huddle verify`, `huddle grant`, allowing an approval and going live
-are refused in the workspace with what to do today:
+So no window opens there. What Huddle would ask in it you confirm instead with a passkey, on your Huddle page in the
+workspace; the page opens your team relay's confirm page, which names exactly what you confirm, and your
+browser asks for the passkey there. The computers that act on it check the passkey themselves:
 
-- verify and grant on a computer of yours that has a screen and is in the team (join it there with your team link);
-- an approval request reaches your other computers too: answer it there, or refuse it in the workspace with
-  `huddle approvals refuse <id>`. Refusing lowers trust, so it needs no screen.
+| On the Huddle page in a workspace | Confirmed with | Checked by |
+|---|---|---|
+| Allow a teammate's call that waits for you (where it waits, beside the session) | your passkey | the teammate's computer, and `huddle approvals verify` again later from the record |
+| Give a right (Team page, a teammate, Give) | your passkey | each computer of the teammate, and of yours |
+| Let a teammate drive (the session) | your passkey | this computer, and the teammate's when it makes a new drive grant |
+| Let a person, a computer, a repository or an admin into a project | your passkey | every computer of the team, each time it works out the project |
+| Move the team to another relay (Computer page) | your passkey | every computer of the team |
+| Take a person, or one computer, out of the team (Team page, their name) | your passkey | every computer of the team |
+| Make words for another computer of yours (Team page, Invite someone) | your passkey | this computer only (see below) |
+| Mark a teammate's computers verified after comparing words | your passkey | this computer only |
+| Start a live session, or go live with one that runs; let the page act in one | your passkey | this computer only |
+| Pass on messages held for your agents; share more in Settings; loosen a project's rule | your passkey | this computer only |
+| Connect agents | a computer of yours with a screen | |
 
-Huddle treats a display that does not answer as no screen (some products set `DISPLAY=:0` with no display behind it).
-`screen = "no"` in `~/.huddle/config.toml` says so for certain. Confirming with a passkey, on a page served from
-outside the workspace, is being built separately.
+Taking anything back (a grant, a person out of a project, refusing a call) needs no passkey. Taking someone out of the
+team does, although it takes away: an agent in the workspace signs as the workspace, and could otherwise take every
+teammate out. Once the team checks passkeys, every computer of the team counts a removal signed by a computer without a
+screen only with its person's passkey over that removal; a computer that takes itself out (`huddle leave`) needs
+none.
+
+Words for another computer of yours are checked only on the workspace: the computer that joins with them counts as
+yours in the team, but it is in a project only once it is let in there, and it counts as a computer with a screen only
+once a teammate confirms it. So an agent that made such words could bring in nothing that can do more than the
+workspace itself.
+
+To have a passkey: on the Computer page of the workspace's Huddle page, press Add a passkey. Your browser makes it on
+the relay's page, which shows six words and stays open until you close it. Read them to a teammate whose computer has
+a screen, within 10 minutes; their Team page shows your request with six words, and when they match, they press Bind it
+and confirm in Huddle's window there. Until then the Computer page says that your passkey waits, and until when. From
+then on the whole team checks passkeys.
+
+Only a computer known to have a screen binds: the laptop that made the team, and others once a teammate's such
+computer confirms them. So make a team that has workspaces on a laptop, not in a workspace; the Computer page says so
+when nobody can bind.
+
+Once the team checks, a laptop counts as one with a screen only when its person showed it in Huddle's window and a
+teammate confirmed it. A laptop that joined by a link before that has not: what its person changes in projects does not
+count on teammates' computers. Its Team page says so and offers Open the window; then a teammate presses Confirm it on
+their Team page, after being told in person or by voice.
+
+Taking a passkey away (Computer page, Take it away) needs nothing. For a week, the Computer page and the person's panel
+on teammates' Team pages say that one was taken away, by which computer and when: an agent in the workspace could do it.
+
+So you can host from a workspace: start a session on your Huddle page there, let a teammate watch or drive it, and they
+join from their own computer. Handing the same teammate the wheel again in that session asks for nothing more, as with
+Huddle's window on a computer with a screen.
+
+In the terminal of a workspace, `huddle live`, `huddle grant`, `huddle verify`, `huddle remove`, `huddle invite --me` and allowing an
+approval are refused with where to do them instead. `huddle approvals refuse <id>` works there: refusing lowers trust.
+
+If the call you allowed did not count at its owner's computer (the grant you answered under was taken back, the
+passkey was removed), the page says so beside the call, with why, and the call waits for an answer again. If your right
+to answer is taken back while a call waits, the call says so in place of Allow and Refuse, and ends by itself.
+
+Huddle decides a computer has no screen from one list of workspace products (Codespaces, Coder, DevPod, Eclipse Che,
+Daytona, Ona, Cloud Workstations, a dev container) or `screen = "no"` in `~/.huddle/config.toml`. A display that does
+not answer is no screen too (some products set `DISPLAY=:0` with nothing behind it). `huddle doctor` says what the
+workspace's passkey is like, which computers of the team run a Huddle that does not check passkeys, and what this
+computer changed that its teammates' computers do not count (a project change, a removal, a relay move), with why.
+
+What a passkey does not do: an agent with a shell in the workspace can still do on that computer whatever you can do
+there. The passkey keeps it from giving itself more on your teammates' computers. For what only this computer checks, the
+passkey stops the ordinary way (asking Huddle's page), not an agent that changes Huddle's own files there.
 
 ## Reaching your team
 

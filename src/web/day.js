@@ -151,7 +151,7 @@ S.stitch=(cv,L,X,Y,k,mins,nx)=>{const WL=[],WF=[],seen=new Set,W=parseFloat(cv.s
 
 /* ---------- the project panel ---------- */
 S.panel=(P,sm)=>{if(HUD.rights?.project)return HUD.rights.project(P,sm,{proj,gate,refresh:loadP,error:()=>PJ?.error,seen:()=>PJ?.repos_seen||[]});const p=proj(P.name),out=[];out.push(h('h2',{tabindex:-1},P.name));
- if(!p){out.push(D.say(PJ?.error||'Reading the project\u2026','m'));return out}
+ if(!p){if(PJ&&!loadingP&&!PJ.error&&ui.reread!==P.name){ui.reread=P.name;loadP()}out.push(D.say(PJ?.error||'Reading the project\u2026','m'));return out}
  /* (`mine` is that this computer is in it; whose it is, is its owner) */
  const me=C.me(),own=p.owner===me,can=own||p.admins.includes(me);
  out.push(h('p',{cls:'as'},own?(p.admins.length>1?`Yours. ${C.list(p.admins.filter(a=>a!==me))} may change it too.`:'Yours.'):can?`${p.owner}\u2019s. You may change it.`:`${p.owner}\u2019s. Only ${C.list([p.owner,...p.admins.filter(a=>a!==p.owner)])} may change it.`));
@@ -164,7 +164,7 @@ S.panel=(P,sm)=>{if(HUD.rights?.project)return HUD.rights.project(P,sm,{proj,gat
  const n=ui.info;
  if(n&&outside.includes(n)){const cd=D.code('padd:'+n);out.push(h('p',{cls:'give'},'Add ',h('b',{},n),` to ${P.name}.`),cd?D.wcode(cd.code,`${n} would see the sessions of ${P.name} and could write to them.`,()=>D.hide('padd:'+n)):D.row(D.btn(`Add ${n}`,()=>D.ask('padd:'+n,API.projectAdd(P.name,n)).then(r=>{if(r.ok&&!r.confirm){ui.info=null;loadP()}})),D.lnk('Not now',()=>{ui.info=null;C.redraw()})))}
  else if(n&&inIt.includes(n)){const adm=p.admins.includes(n),cd=D.code('padm:'+n);out.push(h('div',{cls:'pinfo'},D.say(`${n} sees the sessions of ${P.name} and can write to them.${adm?` ${n} may change the project.`:''}`),can?D.row(D.lnk(`Take ${n} out`,()=>D.ask('prm:'+n,API.projectRemove(P.name,n)).then(r=>{if(r.ok){ui.info=null;loadP();C.refetch(100)}})),adm?D.lnk('Take back changing the project',()=>D.ask('padm:'+n,API.projectAdmin(P.name,n,false)).then(()=>loadP())):cd?null:D.lnk(`Let ${n} change the project`,()=>D.ask('padm:'+n,API.projectAdmin(P.name,n,true)).then(r=>{if(r.ok&&!r.confirm)loadP()}))):null,cd?D.wcode(cd.code,`${n} could add people and repositories to ${P.name}.`,()=>D.hide('padm:'+n)):null))}
- else out.push(D.say(can?'Press a name to see what that person may do here, or to add someone. Adding asks in Huddle\u2019s window first.':'Press a name to see what that person may do here.','m'));
+ else out.push(D.say(can?`Press a name to see what that person may do here, or to add someone. Adding asks ${HUD.passkey?.ready()?'for your passkey':'in Huddle\u2019s window'} first.`:'Press a name to see what that person may do here.','m'));
  out.push(h('h3',{cls:'h9'},'Repositories'),h('ul',{cls:'repo9'},p.repos.map(r=>h('li',{},h('code',{cls:'mono'},r),can?[' ',D.code('prepo-'+r)?null:D.lnk('Take out',()=>D.ask('prepo-'+r,API.projectRepo(P.name,r,false)).then(x=>{if(x.ok&&!x.confirm)loadP()}),{'aria-label':`Take ${r} out of ${P.name}`}),D.code('prepo-'+r)?D.wcode(D.code('prepo-'+r).code,`The window names the rules that stop counting in ${r}.`,()=>D.hide('prepo-'+r)):null]:null))));
  if(can){const cdR=D.code('prepo');if(cdR)out.push(D.wcode(cdR.code,`${ui.repoAdding} would show its sessions to everyone in ${P.name}.`,()=>D.hide('prepo')));
   else if(ui.addRepo){const seen=(PJ.repos_seen||[]).filter(r=>!p.repos.includes(r)),add=r=>{ui.repoAdding=r;D.ask('prepo',API.projectRepo(P.name,r,true)).then(x=>{if(x.ok&&!x.confirm){ui.addRepo=false;loadP()}})};
@@ -216,7 +216,7 @@ function gate(p,can,A){const g0=p.gate||{rules:[],approvers:[],wait_s:300},g={..
  const giveS=lack.length&&!cdG?h('p',{cls:'say m'},...(none?[]:[`${C.list(lack)} may not approve commands in ${p.name} yet, so only ${C.list(named.filter(n=>!lack.includes(n)))} can say yes. `]),...lack.map(n=>D.lnk(`Let ${n} approve commands for an hour`,()=>D.ask('gate-give',API.grant(n,'approve',p.name,60,null)).then(r=>{if(r.ok&&!r.confirm)loadP()})))):null;
  const wcG=cdG?D.wcode(cdG.code,`It lets ${C.list(lack.length?lack:named)} approve commands in ${p.name}, for an hour.`,()=>D.hide('gate-give')):null;wcG?.classList.add('gate9');
  return[s,noneS,giveS,wc,wcG,
-  g.tools==='off'&&!cdH?null:h('p',{cls:'say m g9n'},can?'Stricter rules apply at once. Looser ones ask in Huddle\u2019s window. ':'',PJ.gate_here?'On this computer the rules are on. ':'On this computer the rules are off. ',cdH?null:D.lnk(PJ.gate_here?'Turn them off here':'Turn them on here',()=>D.ask('gate-here',API.gateHere(!PJ.gate_here)).then(r=>{if(r.ok&&!r.confirm)loadP()}))),cdH?D.wcode(cdH.code,'Calls on this computer would run without asking anyone.',()=>D.hide('gate-here')):null]}
+  g.tools==='off'&&!cdH?null:h('p',{cls:'say m g9n'},can?`Stricter rules apply at once. Looser ones ask ${HUD.passkey?.ready()?'for your passkey':'in Huddle\u2019s window'}. `:'',PJ.gate_here?'On this computer the rules are on. ':'On this computer the rules are off. ',cdH?null:D.lnk(PJ.gate_here?'Turn them off here':'Turn them on here',()=>D.ask('gate-here',API.gateHere(!PJ.gate_here)).then(r=>{if(r.ok&&!r.confirm)loadP()}))),cdH?D.wcode(cdH.code,'Calls on this computer would run without asking anyone.',()=>D.hide('gate-here')):null]}
 
 /* ---------- a new session, and the folder it starts in ---------- */
 /* As design3's ?p9=new-session: one more row of the day. Its words stand where a session's name stands, right beside
@@ -264,7 +264,7 @@ function newSession(P,g){let go;const me=C.me(),st=ui.ns[P.name]||(ui.ns[P.name]
  const top0=sm?26:side?(fold?110:200):150;sec.style.paddingTop=top0+'px';
  if(fold)sec.append(folderList(P,st,FR,{w,nx,sm,go}));
  /* Start it cannot be pressed where Huddle's window cannot open: why, once, under the row (the button points to it) */
- if(!codex&&!cd){const n=D.winNote();if(n)sec.append(n)}
+ if(!codex&&!cd){const n=HUD.passkey?.ready()?D.say('You confirm it with your passkey first.','m'):D.winNote();if(n)sec.append(n)}
  return sec}
 /* the folders, design3's way: each a thread of your sessions there on the Team clock, the chosen one bending into the
    new session. A browser cannot give the page a folder's full path, so any other folder is typed, and Check it asks
@@ -355,8 +355,8 @@ HUD.screens.newproj={open(){const pre=NP.pre;NP.pre=null;NP.with=HUD.screens.new
   const nm=D.field('big','Project name',{placeholder:'Name it',value:NP.name,input:v=>{NP.name=v;unbad();const b=C.$('#pmake9');if(b)b.textContent=label();const a=C.$('#pas9');if(a)a.textContent=asIs()},enter:make,max:40});nm.dataset.first=1;
   const typed=D.field('sm mono','Repository, as owner/name',{placeholder:rows.length?'Another repository: owner/name':'Repository: owner/name',value:NP.typed,input:v=>{NP.typed=v;unbad()},enter:make});
   /* adding someone is confirmed in Huddle's window: where it cannot open (a workspace), the project is made, and adding is said to need a computer with a screen */
-  const noWin=HUD.state?.window?.ok===false;
-  const after=[h('p',{cls:'say m',id:'pas9'},asIs()),D.say(NP.with?(noWin?`It is made here. Adding ${NP.with} needs Huddle\u2019s window, which cannot open on this computer: add ${NP.with} from a computer of yours with a screen.`:`Then ${NP.with} is added to it, through Huddle\u2019s window.`):'Only you are in it until you add people.','m'),NP.err?D.bad(NP.err):null,D.row(D.btn(label(),make,'k',{id:'pmake9'}),D.lnk('Cancel',()=>HUD.nav.project(null)))];
+  const noWin=HUD.state?.window?.ok===false&&!HUD.passkey?.ready();
+  const after=[h('p',{cls:'say m',id:'pas9'},asIs()),D.say(NP.with?(noWin?`It is made here. Adding ${NP.with} needs Huddle\u2019s window, which cannot open on this computer: add ${NP.with} from a computer of yours with a screen.`:`Then ${NP.with} is added to it, ${HUD.passkey?.ready()?'confirmed with your passkey':'through Huddle\u2019s window'}.`):'Only you are in it until you add people.','m'),NP.err?D.bad(NP.err):null,D.row(D.btn(label(),make,'k',{id:'pmake9'}),D.lnk('Cancel',()=>HUD.nav.project(null)))];
   box.append(h('h1',{cls:'lede'},'Make a project.'));
   if(!rows.length){box.append(h('p',{cls:'lede2'},'A project shares the sessions of some repositories with some people. No session has run here yet, so type its repository the way its remote names it: owner/name.'),h('div',{cls:'rp9-name mt4'},nm),h('div',{cls:'m9t mw'},typed),h('div',{cls:'rp9-after'},...after));nm.style.setProperty('--mine',D.col(me));D.mount(box);return}
   box.append(h('p',{cls:'lede2'},'Press the repositories it holds. Sessions in them belong to the project. These ran on this computer.'));

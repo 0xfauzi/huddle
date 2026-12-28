@@ -149,6 +149,7 @@ const PAGE_SCRIPTS: &[(&str, &str)] = &[
     ("sum.js", include_str!("../web/sum.js")),
     ("stopped.js", include_str!("../web/stopped.js")),
     ("told.js", include_str!("../web/told.js")),
+    ("passkey.js", include_str!("../web/passkey.js")),
     ("writing.js", include_str!("../web/writing.js")),
     ("room.js", include_str!("../web/room.js")),
     // An agent asks a named person (`daemon/askperson.rs`): its boxes in the room.
@@ -561,7 +562,9 @@ fn secure(mut r: Response, nonce: Option<&str>) -> Response {
     h.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
     h.insert(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
     h.insert(header::X_FRAME_OPTIONS, HeaderValue::from_static("DENY"));
-    h.insert("cross-origin-opener-policy", HeaderValue::from_static("same-origin"));
+    // Not `same-origin`: the passkey confirm page that this page opens on the team's relay must keep its opener to
+    // send the answer back (see `passkeys`). Another site that opens this page still gets no handle on it.
+    h.insert("cross-origin-opener-policy", HeaderValue::from_static("same-origin-allow-popups"));
     h.insert("cross-origin-resource-policy", HeaderValue::from_static("same-origin"));
     r
 }
@@ -1606,6 +1609,10 @@ impl Daemon {
                     Err(e) => said_no(e),
                 }
             }
+            p if p.starts_with("/api/passkey/") => match self.passkey_api(p, None) {
+                Some(v) => reply_json(v),
+                None => refuse(StatusCode::NOT_FOUND),
+            },
             "/api/team" => reply_json(self.page_team()),
             // Places (`web/parts.rs`): Find, a folder's page, what changed while you were away, a teammate's session.
             "/api/find" | "/api/folder" | "/api/away" | "/api/theirs" => {
@@ -1714,6 +1721,14 @@ impl Daemon {
             Err(e) => said_no(e),
         };
         match path {
+            "/api/passkey/finish" => match self.passkey_finish_web(body).await {
+                Some(v) => reply_json(v),
+                None => refuse(StatusCode::BAD_REQUEST),
+            },
+            p if p.starts_with("/api/passkey/") => match self.passkey_api(p, Some(body)) {
+                Some(v) => reply_json(v),
+                None => refuse(StatusCode::BAD_REQUEST),
+            },
             "/api/bye" => {
                 if let Some(p) = self.web.lock().unwrap().pages.get_mut(token) {
                     p.said_bye = Some(now_ms());
@@ -2353,7 +2368,7 @@ pub(super) use drafts::forget_file as forget_drafts_file;
 mod folder;
 mod follow;
 mod foryou;
-mod lifecycle;
+pub(super) mod lifecycle;
 mod parts;
 mod record;
 mod rights;

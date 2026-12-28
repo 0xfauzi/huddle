@@ -75,7 +75,7 @@ impl Daemon {
         crate::debuglog::know(&ids);
     }
 
-    fn save_team(&self, g: &Inner) -> Result<()> {
+    pub(super) fn save_team(&self, g: &Inner) -> Result<()> {
         self.known_to_debug_log(g.team.as_ref());
         // A team is never kept without the key it names this machine by.
         if g.team.is_some() {
@@ -622,6 +622,28 @@ impl Daemon {
     /// Makes an invite: a code (this machine listens for it until it is used or expires) and the equivalent
     /// long ticket (which any teammate's machine can redeem).
     pub(super) async fn invite(&self, me: bool, hours: u64) -> Result<InviteInfo> {
+        self.invite_with(me, hours, false).await
+    }
+
+    /// `invite`; `confirmed`: words for another computer of this person's that the person confirmed with their passkey
+    /// on the Huddle page (`passkeys`).
+    pub(super) async fn invite_with(&self, me: bool, hours: u64, confirmed: bool) -> Result<InviteInfo> {
+        // Words for another computer of this person's, made on a computer without a screen once the team checks
+        // passkeys, would let an agent here bring in a computer of its own as the person (DESIGN.md 4.7), unless the
+        // person confirmed them with their passkey. Even then the computer they let in counts as one with a screen
+        // only once a teammate confirms it, and is in no project by itself.
+        if me
+            && !confirmed
+            && let Some(t) = self.team_state()
+            && crate::passkey::team::checking(&t)
+            && !crate::passkey::team::screen_trusted(&t, &self.key.public())
+        {
+            bail!(
+                "No words were made: this computer has no screen, and an agent here could use them to bring in a \
+                 computer of its own as you. Make them on your Huddle page here (`{CLI} page`), where you confirm them \
+                 with your passkey, or on a computer of yours that has a screen."
+            );
+        }
         // Made on the network that runs once a swap under way is done, and listened for there.
         let _one = self.net_lock.lock().await;
         let net =
@@ -870,7 +892,10 @@ impl Daemon {
     }
 
     /// Applies a change to the team's projects here, then tells teammates, each of which is told again what it may see.
-    fn change_projects(self: &Arc<Self>, change: impl FnOnce(&mut TeamState) -> Result<String>) -> Result<String> {
+    pub(super) fn change_projects(
+        self: &Arc<Self>,
+        change: impl FnOnce(&mut TeamState) -> Result<String>,
+    ) -> Result<String> {
         let (said, state) = {
             let mut g = self.inner.lock().unwrap();
             let team = g.team.as_mut().ok_or_else(|| anyhow!("not in a team"))?;
@@ -906,6 +931,17 @@ impl Daemon {
     }
 
     pub(super) fn project_change(self: &Arc<Self>, which: &str, change: &crate::project::Change) -> Result<String> {
+        // On a computer without a screen, once the team checks passkeys, what lets more people into a project is
+        // confirmed with the person's passkey, which starts only on the Huddle page (DESIGN.md 1.1, decision 5).
+        if let Some(team) = self.team_state()
+            && self.passkey_project_entry(&team, which, change)?.is_some()
+        {
+            bail!(
+                "Nothing was changed: on this computer, which has no screen, you let more into a project on your \
+                 Huddle page here (`{CLI} page`), where you confirm it with your passkey. The other computers of the \
+                 team would not take it otherwise."
+            );
+        }
         self.change_projects(|team| {
             let p = team.project_change(&self.key, which, change)?;
             if p.archived {
@@ -959,12 +995,36 @@ impl Daemon {
 
     /// Takes `who` out. Reached only from a window the person confirmed (`remove_start`).
     pub(super) fn remove(self: &Arc<Self>, who: &str) -> Result<String> {
+        self.remove_with(who, None)
+    }
+
+    /// `remove`; `signed`: the member entries that take them out, signed when the person was asked, and the passkey's
+    /// confirmation of them, which goes beside each so that teammates' computers count it (`passkeys`).
+    pub(super) fn remove_with(
+        self: &Arc<Self>,
+        who: &str,
+        signed: Option<(Vec<crate::team::Signed<crate::team::Member>>, crate::passkey::Proof)>,
+    ) -> Result<String> {
         let (state, removed) = {
             let mut g = self.inner.lock().unwrap();
             let team = g.team.as_mut().ok_or_else(|| anyhow!("not in a team"))?;
             let hits = team_hits(team, &self.key.public(), who)?;
-            for (id, person, machine) in &hits {
-                team.put_member(&self.key, *id, person, machine, false);
+            match signed {
+                Some((entries, proof)) => {
+                    let named: Vec<EndpointId> = entries.iter().map(|e| e.body.endpoint).collect();
+                    if named.len() != hits.len() || hits.iter().any(|h| !named.contains(&h.0)) {
+                        bail!("Nobody was taken out: the team changed while you confirmed. Ask again.");
+                    }
+                    for e in entries {
+                        crate::passkey::team::attach(team, &self.key, &e.sig, proof.clone());
+                        team.members.insert(e.body.endpoint.to_string(), e);
+                    }
+                }
+                None => {
+                    for (id, person, machine) in &hits {
+                        team.put_member(&self.key, *id, person, machine, false);
+                    }
+                }
             }
             // They knew the team link; make a new one.
             team.new_link(&self.key);
@@ -1045,6 +1105,16 @@ impl Daemon {
     }
 
     pub(super) async fn set_relay(self: &Arc<Self>, relays: RelaySet) -> Result<String> {
+        self.set_relay_with(relays, None).await
+    }
+
+    /// `set_relay`; with `pre`, the team's metadata signed already and its passkey confirmation (a computer without a
+    /// screen, `passkeys`), which goes into the team state with it.
+    pub(super) async fn set_relay_with(
+        self: &Arc<Self>,
+        relays: RelaySet,
+        pre: Option<(crate::team::Signed<crate::team::Meta>, crate::passkey::Proof)>,
+    ) -> Result<String> {
         let url = relays.choice.url().map(String::from);
         let mut warning = String::new();
         let team = self.team_state().ok_or_else(|| anyhow!("not in a team"))?;
@@ -1077,7 +1147,17 @@ impl Daemon {
         let state = {
             let mut g = self.inner.lock().unwrap();
             let team = g.team.as_mut().ok_or_else(|| anyhow!("not in a team"))?;
-            team.set_relay(&self.key, url.clone());
+            match pre {
+                Some((meta, proof)) => {
+                    if meta.body.relay != url {
+                        bail!("Nothing changed: the relay confirmed is not the one asked for.");
+                    }
+                    let sig = meta.sig.clone();
+                    team.meta = meta;
+                    crate::passkey::team::attach(team, &self.key, &sig, proof);
+                }
+                None => team.set_relay(&self.key, url.clone()),
+            }
             let state = team.clone();
             self.save_team(&g)?;
             state
@@ -1171,7 +1251,7 @@ fn sign_in_needs_a_link(invite_text: &str, proof: Option<&str>) -> Result<()> {
 
 /// The computers `who` names, all of one person: `person`, `person/machine`, a machine name, or the start of a
 /// machine's key. A person's name means that person, also where someone else's computer has the same name.
-fn team_hits(team: &TeamState, me: &EndpointId, who: &str) -> Result<Vec<(EndpointId, String, String)>> {
+pub(super) fn team_hits(team: &TeamState, me: &EndpointId, who: &str) -> Result<Vec<(EndpointId, String, String)>> {
     let is_person = team.active().any(|m| m.person == who);
     let hits: Vec<(EndpointId, String, String)> = team
         .active()

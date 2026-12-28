@@ -275,7 +275,7 @@ function say(M,p){const me=C.me(),big=M.people.length>8,inR=M.ropes.filter(x=>x.
   if(ask&&!said)x+=` ${ask.owner} can add ${p.name} to ${ask.name}.`;
   /* adding them to a project asks in Huddle's window: where it cannot open, the button makes the project only, and says so */
   /* (only when the adding is yours to do: when someone else adds them, this computer's window has nothing to do with it) */
-  if(HUD.state?.window?.ok===false&&!(ask&&!said)&&acts?.[0]){acts[0][0]=into?`Open ${into.name}`:'Make a project';x+=` Adding ${p.name} to it needs Huddle\u2019s window, which cannot open on this computer.`}}
+  if(HUD.state?.window?.ok===false&&!HUD.passkey?.ready()&&!(ask&&!said)&&acts?.[0]){acts[0][0]=into?`Open ${into.name}`:'Make a project';x+=` Adding ${p.name} to it needs Huddle\u2019s window, which cannot open on this computer.`}}
  /* what they let you do now: news to you, so before where they are; after what there is to do about them (words not
     compared, their drive on a right of yours) */
  const lets=p.me||said?null:letsYou(p.name);if(lets)x=xl||/^May drive/.test(x||'')||acts?`${lets}${x?' '+x:''}`:lets;
@@ -376,6 +376,7 @@ function waits(){const V=withEve(C.view()||{}),out=[],ss=new Map((V.sessions||[]
 /* ... and, before all of it, a session that runs now and waits for them to join: it is gone if they wait (told.js) */
  out.unshift(...(HUD.told?.joins()||[]).map(t=>({k:t.key,t:`${t.title}. It runs now and waits for you to join.`,b:'Join',go:()=>HUD.told.join(t)})));
  for(const p of T.people){if(p.removed||p.me)continue;const k=KEYS(p);if(k.ch)out.push({t:`${C.list(k.ch.map(m=>m.name))} ${k.ch.length===1?'is':'are'} new since you compared words with ${p.name}.`,b:'Compare again',go:()=>openPanel('compare',p.name)})}
+ out.push(...(HUD.passkey?.waits()||[]));
  return out}
 
 /* what changed since the last drawing, drawn once as it happens: someone joined a braid, the wheel changed hands,
@@ -420,7 +421,7 @@ S.draw=()=>{if(!T){D.mount(h('section',{id:'team'},h('p',{cls:'lead9'},err||'Rea
  /* what waits for you stands beside the headline, so the drawing stays on the first screen: two in full, the rest in
     one line that opens them; only the first has a filled button */
  if(WT9.length){const shown=ui.allWaits||WT9.length<=2?WT9:WT9.slice(0,2),more=WT9.length-shown.length;
-  const els=shown.map((w,i)=>{const e=w.el||h('div',{cls:'tm-wait','data-fy':w.k||null},h('p',{},w.t),D.btn(w.b,w.go,'k s',w.a?{'aria-label':w.a}:{}));if(i)for(const b of e.querySelectorAll('button.k:not(.o)'))b.classList.add('o');return e});
+  const els=shown.map((w,i)=>{const e=w.el||h('div',{cls:'tm-wait','data-fy':w.k||null},h('p',{},w.t),w.b?D.btn(w.b,w.go,'k s',w.a?{'aria-label':w.a}:{}):null);if(i)for(const b of e.querySelectorAll('button.k:not(.o)'))b.classList.add('o');return e});
   if(more)els.push(h('div',{cls:'tm-wait tm-wmore','data-fy':WT9.slice(shown.length).map(w=>w.k).filter(Boolean).join(' ')||null},D.lnk(`${capital(num(more))} more ${more===1?'waits':'wait'} for you`,()=>{ui.allWaits=true;C.redraw();requestAnimationFrame(()=>C.$('#team .tm-waits .tm-wait:nth-child(3) button')?.focus())})));
   top.append(h('div',{cls:'tm-waits',role:'region','aria-label':'Waits for you'},els,Q9.map(w=>w.el)))}
  else if(Q9.length)top.append(h('div',{cls:'tm-waits'},Q9.map(w=>w.el)));
@@ -533,7 +534,7 @@ function sidePanel(M){const k=ui.panel,w=ui.who,p=T.people.find(q=>q.name===w),S
   if(cd)S9.push(D.wcode(cd.code,'These words let a computer in as you, so Huddle asks first. Nothing is made yet.',()=>D.hide('me-words')));
   else if(mw)S9.push(h('p',{cls:'code9b w mono'},mw.code),D.say(`Type them on your other computer within ${C.plural(Math.max(1,Math.ceil((mw.until-Date.now())/HOUR)),'hour')}, while this computer is online.`,'m'),D.row(D.copyBtn(mw.code,'Copy the words','k')));
   else if(ui.meWords&&!ui.meWait)S9.push(D.done(ui.meWords));
-  else S9.push(D.row(D.win(D.btn('Make the words',async()=>{ui.noWin=null;const r=await D.ask('me-words',API.invite(true,24));if(said(r))return;if(r.ok&&r.said&&!r.confirm){ui.meWords=r.said;C.redraw()}},'k o'))));
+  else S9.push(D.row(D.win(D.btn('Make the words',async()=>{ui.noWin=null;const r=await D.ask('me-words',API.invite(true,24));if(said(r))return;/* confirmed with the passkey: as a confirmed window */if(r.ok&&r.said&&!r.confirm&&HUD.passkey?.ready())S.confirmed('me-words',{state:'confirmed',message:r.said});else if(r.ok&&r.said&&!r.confirm){ui.meWords=r.said;C.redraw()}},'k o'),1)));
   if(ui.noWin)S9.push(D.bad(ui.noWin))}
  else if(k==='held'){const m=ui.held,V=C.view()||{},s=(V.sessions||[]).find(x=>x.id===m?.session),who=String(m?.from||'').split('/')[0];
   const fs=m?sender(V,m):null,ag=fs?C.agentName(fs.agent):'agent',mine=s?C.agentName(s.agent):'agent';
@@ -562,10 +563,11 @@ function sidePanel(M){const k=ui.panel,w=ui.who,p=T.people.find(q=>q.name===w),S
    /* no screen at all (a workspace, a server): it will never open here, so the page says what can be done instead */
    const none=nw&&/^(Huddle cannot open its window on this computer:\s*)?no screen/i.test(String(nw.why||''));
    if(ui.noWin)S9.push(h('p',{cls:'bad'},String(ui.noWin).split(/(?<=\.)\s+/).filter(x=>!/`/.test(x)).join(' ')));
+   else if(none&&HUD.passkey?.ready())S9.push(D.say(`You confirm it with your passkey, on your team\u2019s relay. It counts only on this computer.`,'m'));
    else if(none)S9.push(h('p',{cls:'bad'},'This computer has no screen, so words compared here cannot be recorded here yet.'),D.say(`Compare them with ${w} all the same, so ${w} can record yours on their computer. To record ${w}\u2019s, compare again from a computer of yours that has a screen and is in ${T.name}.`,'m'));
    else if(nw)S9.push(h('p',{cls:'bad'},fix?'Huddle could not open its window, so nothing was recorded.':'Huddle cannot open its window on this computer, so words compared here cannot be recorded.'),D.say(fix?`${why.replace(/,? and the window opens\.$/,'.')} Then press They all match again.`:`${why} ${/desktop session/i.test(why)?'Start one, then press They all match again.':'Once it can open here, press They all match again.'}`,'m'));
    const match=D.btn('They all match',async()=>{ui.noWin=null;const r=await D.ask('compare',API.compare(w,KY.digest));if(r.ok&&!r.confirm)S.confirmed('compare',{state:'confirmed'});else if(!r.ok){ui.noWin=r.error||null;C.redraw()}});
-   S9.push(D.row(none?D.win(match):match,D.btn('They do not',()=>{ui.cmpBad=true;C.redraw()},'k o')));
+   S9.push(D.row(none?D.win(match,1):match,D.btn('They do not',()=>{ui.cmpBad=true;C.redraw()},'k o')));
    if(ui.cmpBad)S9.push(h('div',{cls:'sure'},h('p',{},`Then someone may be in ${T.name} as ${w}, or as you. Give ${w} nothing until you know. If ${w} does not know one of these computers, take it out.`),D.row(...ms.map(m=>D.btn(`Take out ${m.name}`,()=>{ui.panel='person';ui.sureMachine=m.name;C.redraw()},'k o')))))}}
  else if((k==='person'||k==='give')&&p){personPanel(S9,M,w,p,k==='give',top,inSince)}
  const a=h('aside',{id:'side9','aria-label':'Details'},...S9);if(D.narrow())requestAnimationFrame(()=>a.scrollIntoView({block:'start',behavior:'auto'}));return a}
@@ -606,7 +608,8 @@ function personPanel(S9,M,w,p,giving,top,inSince){const me=C.me(),mp=M.people.fi
    HUD.screens.sum?D.row(D.lnk(`${w===me?'Your':w+'\u2019s'} last week`,()=>HUD.nav.place('sum',{period:'lastweek',scope:{kind:'person',person:w}}))):null)}
  if(!giving&&!asking){S9.push(HUD.rights?.h3?HUD.rights.h3('Computers',HUD.rights.reachLink?.(w)):h('h3',{cls:'rg-h3'},'Computers'),HUD.rights?.reach9?.(w,p.machines)||h('ul',{cls:'pc9'},[...p.machines].sort((a,b)=>(b.compared?1:0)-(a.compared?1:0)||a.joined-b.joined).map(m=>pcRow(p,m))));
   const kk=KEYS(p);if(kk.none)S9.push(D.row(D.btn('Compare words',()=>openPanel('compare',w),'k o',{'aria-label':`Compare words with ${w}`})));
-  else if(!kk.ch)S9.push(D.row(D.lnk('Forget the compared words',async()=>{const r=await D.ask('forget',API.forget(w));if(r.ok)load()})))}
+  else if(!kk.ch)S9.push(D.row(D.lnk('Forget the compared words',async()=>{const r=await D.ask('forget',API.forget(w));if(r.ok)load()})))
+  {const pk=HUD.passkey?.person(w);if(pk)S9.push(pk)}}
  const kk0=KEYS(p),o={giving,asking,machines:p.machines,compareShown:!giving&&!!(kk0.ch||kk0.none),give:()=>{ui.panel='give';C.redraw();requestAnimationFrame(()=>C.$('#side9 .give button.pick')?.focus())},back:()=>{ui.panel='person';C.redraw()},compare:()=>openPanel('compare',w),changed:()=>load(),write:wrLate,
   /* what you and they wrote to each other: one exchange, on their place; an answer opens Write */
   /* (the exchange stands at the top, above: not again under the rights) */
@@ -641,7 +644,7 @@ function personPanel(S9,M,w,p,giving,top,inSince){const me=C.me(),mp=M.people.fi
 function takeOut(w,m,more,keep,no){const k='out:'+w+(m?'/'+m:''),cd=D.code(k),x=m||w;
  if(cd)return[D.wcode(cd.code,`Then ${x} is out of ${T.name}.`,()=>D.hide(k))];
  const nw=HUD.state?.window?.ok===false;
- return[D.sure(`Take ${x} out of ${T.name}?`,nw?'You confirm it in Huddle\u2019s window, which cannot open on this computer. Do it on a computer with a screen; anyone in the team can.':more,`Take ${x} out`,async()=>{ui.outBad=null;const r=await D.ask(k,API.removeFromTeam(w,m));if(!r.ok){ui.outBad=[k,r.error];C.redraw()}},keep,()=>{ui.outBad=null;no();C.redraw()},true),
+ return[D.sure(`Take ${x} out of ${T.name}?`,nw&&HUD.passkey?.ready()?`${more} You confirm it with your passkey, on your team\u2019s relay.`:nw?'You confirm it in Huddle\u2019s window, which cannot open on this computer. Do it on a computer with a screen; anyone in the team can.':more,`Take ${x} out`,async()=>{ui.outBad=null;const r=await D.ask(k,API.removeFromTeam(w,m));if(!r.ok){ui.outBad=[k,r.error];C.redraw()}/* confirmed with the passkey: done at once, as a confirmed window */else if(!r.confirm)S.confirmed(k,{state:'confirmed',message:r.said})},keep,()=>{ui.outBad=null;no();C.redraw()},'pk'),
   ui.outBad?.[0]===k?D.bad(ui.outBad[1]):null].filter(Boolean)}
 function pcRow(p,m){const col=D.col(p.name),s=D.svg(30,12);s.append(D.fibre(m.online?'M2 6H28':'M2 6H18',col,5,{dash:D.dash(p.name)}));if(!m.online)s.append(D.ring(24,6,col,3.6));
  const anyC=p.machines.some(x=>x.compared),fresh=m.compared===false&&anyC;
@@ -657,7 +660,7 @@ function rights(S9,w,wr){const R=ui.rights;S9.push(h('h3',{},`${w} may, in your 
  S9.push(D.row(R.projects?.length?D.lnk(`Give ${w} more`,()=>{ui.panel='give';ui.give=null;C.redraw()}):D.say(`You share no project with ${w}, so there is nothing to give.`,'m'),R.gave.length>1?D.lnk('Take back everything',async()=>{const r=await D.ask('revoke-all',API.revokeAll(w));if(r.ok)loadPanel()}):null,wr||null));
  if(R.got.length)S9.push(h('h3',{},`You may, in ${w}\u2019s sessions`),h('ul',{cls:'l9'},R.got.map(g=>h('li',{},h('div',{},h('b',{},RG[g.right]||g.right),h('span',{},`${g.session||g.project}, until ${D.when(g.until)}`)),D.lnk('Drop',async()=>{const r=await D.ask('drop',API.drop(g.grant));if(r.ok)loadPanel()},{'aria-label':`Drop: ${RG[g.right]||g.right}`})))));
  const P={accept:'delivered to your agents',hold:'held for you',refuse:'refused'},pol=R.inbound||'hold',def=R.inbound_default||'hold';
- S9.push(h('h3',{},`Messages from ${w}\u2019s agents`),h('p',{cls:'say'},'They are ',D.pick(P[pol],[['accept',P.accept],['hold',P.hold],['refuse',P.refuse]].filter(o=>!(HUD.state?.window?.ok===false&&o[0]==='accept'&&pol!=='accept')),async v=>{const r=await D.ask('inbound:'+w,API.inbound(w,v));if(r.ok)loadPanel();else C.redraw()},`Messages from ${w}\u2019s agents`),pol===def?', as for everyone.':'.',HUD.state?.window?.ok===false&&pol!=='accept'?h('span',{cls:'nwn'},' Delivered needs Huddle\u2019s window, which cannot open on this computer.'):null));
+ S9.push(h('h3',{},`Messages from ${w}\u2019s agents`),h('p',{cls:'say'},'They are ',D.pick(P[pol],[['accept',P.accept],['hold',P.hold],['refuse',P.refuse]].filter(o=>!(HUD.state?.window?.ok===false&&!HUD.passkey?.ready()&&o[0]==='accept'&&pol!=='accept')),async v=>{const r=await D.ask('inbound:'+w,API.inbound(w,v));if(r.ok)loadPanel();else C.redraw()},`Messages from ${w}\u2019s agents`),pol===def?', as for everyone.':'.',HUD.state?.window?.ok===false&&pol!=='accept'?h('span',{cls:'nwn'},' Delivered needs Huddle\u2019s window, which cannot open on this computer.'):null));
  const cd=D.code('inbound:'+w);if(cd)S9.push(D.wcode(cd.code,`Delivered means ${w}\u2019s agents reach yours without asking you first.`,()=>D.hide('inbound:'+w)))}
 function giveBlock(S9,w){const R=ui.rights;if(!R){S9.push(D.say('Reading\u2026','m'));return}
  const max=R.max_hours||8,g=ui.give||(ui.give={right:'watch-full',project:R.projects[0],session:null,hours:1});
@@ -669,5 +672,5 @@ function giveBlock(S9,w){const R=ui.rights;if(!R){S9.push(D.say('Reading\u2026',
  else if(ui.given)S9.push(D.done(`Given: ${w} may ${RT[g.right]} in ${g.project}, ${g.session?g.session+' only':'every session'}, for ${C.plural(g.hours,'hour')}. Take it back above, at any time.`),D.row(D.lnk('Back',()=>{ui.panel='person';ui.given=null;loadPanel()})));
  else if(R.why_not)S9.push(D.bad(R.why_not),/Compare words/.test(R.why_not)?D.row(D.btn('Compare words',()=>openPanel('compare',w),'k o')):null);
  else S9.push(h('p',{cls:'give'},'Let ',w,' ',D.pick(RT[g.right],Object.entries(RT),v=>{g.right=v;C.redraw()},'What'),' in ',D.pick(g.project,R.projects,v=>{g.project=v;g.session=null;C.redraw()},'Project'),', ',D.pick(g.session||'every session',[[null,'every session'],...sess.map(s=>[s.label,s.label+' only'])],v=>{g.session=v;C.redraw()},'Sessions'),', for ',D.pick(C.plural(g.hours,'hour'),lens,v=>{g.hours=v;C.redraw()},'How long'),'.'),
-  ui.noWin?D.bad(ui.noWin):null,D.row(D.win(D.btn('Give',async()=>{ui.noWin=null;const r=await D.ask('give',API.grant(w,g.right,g.project,g.hours*60,g.session));if(r.ok&&!r.confirm){ui.given=true;C.redraw()}}))),D.say('Huddle asks in its window first. Taking it back works at once.','m'))}
+  ui.noWin?D.bad(ui.noWin):null,D.row(D.win(D.btn('Give',async()=>{ui.noWin=null;const r=await D.ask('give',API.grant(w,g.right,g.project,g.hours*60,g.session));if(r.ok&&!r.confirm){ui.given=true;C.redraw()}else if(r.ok===false){ui.noWin=r.error;C.redraw()}}),1)),D.say(HUD.passkey?.ready()?'You confirm it with your passkey first. Taking it back works at once.':'Huddle asks in its window first. Taking it back works at once.','m'))}
 }

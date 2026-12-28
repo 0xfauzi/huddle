@@ -61,6 +61,7 @@ D.wcode=(code,what,hide)=>h('div',{cls:'wc',role:'status'},h('strong',{cls:'mono
 /* are you sure: for what cannot be undone. win: a yes goes on in Huddle's window */
 /* the question keeps the control that asked it: Escape, like its keep button, closes it and the keyboard goes back there */
 const SURE=new Map;
+/* `win`: the yes needs Huddle's window ('pk': or a passkey, passkey.js) */
 D.sure=(q,more,yes,doIt,keep,onKeep,win)=>{const a=document.activeElement;if(!SURE.has(q)&&a&&a!==document.body&&!a.closest('.sure'))SURE.set(q,SIG(a));
  const kb=D.btn(keep,()=>{const sg=SURE.get(q);SURE.delete(q);onKeep();requestAnimationFrame(()=>{const r=C.$('#p9'),n=sg&&r&&[...r.querySelectorAll(FOC)].find(x=>SIG(x)===sg&&x.offsetParent);n?.focus({preventScroll:true})})},'k o');
  const yb=D.btn(yes,()=>{SURE.delete(q);return doIt()});
@@ -78,10 +79,11 @@ D.ask=async(key,p)=>{try{const r=await p;if(r.confirm){C.showCode(key,r.confirm,
 const WIN=()=>HUD.state?.window&&HUD.state.window.ok===false?HUD.state.window:null;
 /* one line first, so that what the screen is for stays in the first view; what it changes and what to do instead, one press away */
 let nwOpen=false;
-D.winNote=()=>{const w=WIN();if(!w)return null;return h('div',{cls:'nw9',role:'note',id:'nw9'},h('p',{},h('b',{},'Huddle cannot open its window on this computer.'),' ',String(w.why||'').replace(/^Huddle cannot open its window on this computer:\s*/,'').split(/(?<=\.)\s+/).filter(x=>!/`/.test(x)).join(' ').replace(/^./,c=>c.toUpperCase()),' ',D.lnk(nwOpen?'Less':'What that changes',()=>{nwOpen=!nwOpen;C.redraw()},{'aria-expanded':String(nwOpen),'aria-controls':'nw9more','data-k':'nw9more'})),nwOpen?h('div',{id:'nw9more'},h('p',{},'Some changes are confirmed only in that window, by whoever is at this computer: giving rights, comparing words, connecting agents, starting a live session. They are marked \u201cNeeds Huddle\u2019s window\u201d and cannot be made from this page here. Everything else works.'),
+D.winNote=()=>{const w=WIN();if(!w)return null;return h('div',{cls:'nw9',role:'note',id:'nw9'},h('p',{},h('b',{},'Huddle cannot open its window on this computer.'),' ',String(w.why||'').replace(/^Huddle cannot open its window on this computer:\s*/,'').split(/(?<=\.)\s+/).filter(x=>!/`/.test(x)).join(' ').replace(/^./,c=>c.toUpperCase()),' ',D.lnk(nwOpen?'Less':'What that changes',()=>{nwOpen=!nwOpen;C.redraw()},{'aria-expanded':String(nwOpen),'aria-controls':'nw9more','data-k':'nw9more'})),nwOpen?h('div',{id:'nw9more'},HUD.passkey?.note()||[h('p',{},'Some changes are confirmed only in that window, by whoever is at this computer: giving rights, comparing words, connecting agents, starting a live session. They are marked \u201cNeeds Huddle\u2019s window\u201d and cannot be made from this page here. Everything else works.'),
  /* where there is no screen at all (a workspace, a server), what to do instead, as the refusals of the commands say it (daemon/elsewhere.rs) */
- /^(Huddle cannot open its window on this computer:\s*)?no screen/i.test(String(w.why||''))?h('p',{},`Make them on a computer of yours that has a screen and is in ${HUD.state?.team?.name||'the team'} (join it there with the team link). What counts only on this computer, such as words compared here, cannot be confirmed here yet. An agent\u2019s request on this computer can be answered on another computer of yours it reached, or refused here.`):null):null)};
-D.win=b=>{if(!WIN())return b;b.disabled=true;b.setAttribute('aria-describedby','nw9');b.classList.add('nwb');return h('span',{cls:'nw9b'},b,h('small',{},'Needs Huddle\u2019s window'))};
+ /^(Huddle cannot open its window on this computer:\s*)?no screen/i.test(String(w.why||''))?h('p',{},`Make them on a computer of yours that has a screen and is in ${HUD.state?.team?.name||'the team'} (join it there with the team link). What counts only on this computer, such as words compared here, cannot be confirmed here yet. An agent\u2019s request on this computer can be answered on another computer of yours it reached, or refused here.`):null]):null)};
+/* (a passkey stands in for it on a computer without a screen; `screen`: only a computer with one will do, as for connecting agents) */
+D.win=(b,screen)=>{if(!WIN()||(screen!=='screen'&&HUD.passkey?.ready()))return b;b.disabled=true;b.setAttribute('aria-describedby','nw9');b.classList.add('nwb');return h('span',{cls:'nw9b'},b,h('small',{},'Needs Huddle\u2019s window'))};
 D.code=key=>C.CODES.get(key)||null;
 D.hide=key=>{C.CODES.delete(key);C.redraw()};
 

@@ -33,6 +33,7 @@ mod live_codex;
 mod mail;
 mod notify;
 mod ownrelay;
+mod passkeys;
 mod reach;
 mod reason;
 mod record;
@@ -171,6 +172,7 @@ pub async fn run(service: bool, after: bool) -> Result<()> {
     web::forget_drafts_file();
     tokio::spawn(daemon.clone().home_loop());
     tokio::spawn(daemon.clone().relay_loop());
+    tokio::spawn(daemon.clone().passkey_loop());
     tokio::spawn(daemon.clone().writing_loop());
     tokio::spawn(daemon.clone().web_keep_open());
     tokio::spawn(daemon.clone().foryou_loop());
@@ -364,6 +366,8 @@ pub struct Daemon {
     heard: Mutex<HashMap<String, bool>>,
     /// The team's relay on this computer, and sending the team's member list to its relay (see `ownrelay`).
     own_relay: ownrelay::Own,
+    /// Passkey confirmations started here, and nonces used here as a checker (see `passkeys`). Leaf locks.
+    passkeys: passkeys::State,
     /// `machine.key` holds `key` (see `load_key`).
     key_kept: std::sync::atomic::AtomicBool,
     /// A test's Claude Code directory, for the messaging socket of a hosted session.
@@ -652,6 +656,7 @@ impl Daemon {
             hooks_seen: Default::default(),
             heard: Default::default(),
             own_relay: Default::default(),
+            passkeys: Default::default(),
             // `open` says whether it is; a test's daemon never writes one.
             point: Default::default(),
             writing: Default::default(),

@@ -99,6 +99,10 @@ pub enum Wire {
     /// A grant, from a machine of its grantor to the grantor's other machines and the grantee's it names.
     Grant {
         grant: Box<Signed<crate::grant::Grant>>,
+        /// The passkey confirmation of a grant from a computer without a screen (see `passkey`). An engine from before
+        /// it leaves it out, and ignores it.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        proof: Option<Box<crate::passkey::Proof>>,
     },
     /// Takes back a grant: to the same machines as the grant.
     GrantRevoke {
@@ -139,6 +143,10 @@ pub enum Wire {
     /// The approver's signed answer, to the gate machine.
     ApprovalAnswer {
         answer: Box<Signed<crate::approval::ApprovalAnswer>>,
+        /// A passkey's confirmation of an allow from a computer without a screen (see `passkey`). An engine from before
+        /// it leaves it out, and ignores it.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        proof: Option<Box<crate::passkey::Proof>>,
     },
     /// From the gate machine to the machines it asked: how the request was settled (`allowed by NAME`, `refused by
     /// NAME`, `timed out`, `withdrawn`).
@@ -2274,7 +2282,7 @@ impl Net {
                 }
             }
             Wire::ActivityPull { .. } => {}
-            Wire::Grant { grant } => daemon.take_grant(peer, *grant),
+            Wire::Grant { grant, proof } => daemon.take_grant(peer, *grant, proof.map(|p| *p)),
             Wire::GrantRevoke { revoke } => daemon.take_revoke(peer, *revoke),
             Wire::ContentWanted { grants } => daemon.content_wanted(peer, link, grants),
             Wire::Content { content } => daemon.take_content(peer, *content),
@@ -2285,8 +2293,8 @@ impl Net {
                 }
             }
             Wire::ApprovalReceived { request, state } => daemon.take_approval_received(peer, request, state),
-            Wire::ApprovalAnswer { answer } => {
-                let _ = daemon.take_approval_answer(peer, *answer);
+            Wire::ApprovalAnswer { answer, proof } => {
+                let _ = daemon.take_approval_answer_with(peer, *answer, proof.map(|p| *p));
             }
             Wire::ApprovalSettled { request, outcome } => daemon.take_approval_settled(peer, request, outcome),
             Wire::RelayCheckAsk { url } => daemon.take_relay_check(peer, url),
@@ -3039,7 +3047,7 @@ mod tests {
         };
         let revoke = crate::grant::GrantRevoke { v: 1, grant: grant.id.clone(), person: "alex".into(), at: 2 };
         for w in [
-            Wire::Grant { grant: Box::new(Signed::new(grant, &key, &domain, crate::grant::KIND)) },
+            Wire::Grant { grant: Box::new(Signed::new(grant, &key, &domain, crate::grant::KIND)), proof: None },
             Wire::GrantRevoke { revoke: Box::new(Signed::new(revoke, &key, &domain, crate::grant::REVOKE_KIND)) },
         ] {
             let json = serde_json::to_string(&w).unwrap();
@@ -3199,7 +3207,10 @@ mod tests {
                 context: None,
             },
             Wire::ApprovalReceived { request: request.id.clone(), state: "queued".into() },
-            Wire::ApprovalAnswer { answer: Box::new(Signed::new(answer, &key, &domain, crate::approval::ANSWER_KIND)) },
+            Wire::ApprovalAnswer {
+                answer: Box::new(Signed::new(answer, &key, &domain, crate::approval::ANSWER_KIND)),
+                proof: None,
+            },
             Wire::ApprovalSettled { request: request.id.clone(), outcome: "timed out".into() },
         ];
         let tags = ["approval_ask", "approval_received", "approval_answer", "approval_settled"];
@@ -3375,7 +3386,7 @@ mod tests {
             expires_at: 3_600_001,
         };
         let signed = Signed::new(g, &key, "d", crate::grant::KIND);
-        assert_eq!(tag(&Wire::Grant { grant: Box::new(signed) }), "grant");
+        assert_eq!(tag(&Wire::Grant { grant: Box::new(signed), proof: None }), "grant");
         let request = crate::approval::ApprovalRequest {
             v: 1,
             id: ulid::Ulid::generate().to_string(),

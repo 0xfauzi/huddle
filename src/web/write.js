@@ -556,7 +556,8 @@ const inLive=id=>C.live?.(id)||HUD.screens.sess?.joined?.(id);
    once a while; and on the other side, whether this person compared words with the host */
 const ACC9={at:0,rows:null,busy:0};
 function access9(p){if(!ACC9.busy&&Date.now()-ACC9.at>8000){ACC9.busy=1;ACC9.at=Date.now();API.access().then(r=>{const k=JSON.stringify(r.people||[]);if(k!==JSON.stringify(ACC9.rows||[])){ACC9.rows=r.people||[];C.redraw()}},()=>{}).finally(()=>{ACC9.busy=0})}return(ACC9.rows||[]).find(x=>x.person===p)||null}
-const winNo=()=>HUD.state?.window&&HUD.state.window.ok===false;
+/* (a passkey confirms it where no window opens: passkey.js) */
+const winNo=()=>HUD.state?.window&&HUD.state.window.ok===false&&!HUD.passkey?.ready();
 /* Come and look: before it is sent, from one of your sessions to a person, whether they can already watch it, and if not
    the way to let them (the ordinary right, through Huddle's window), in the same place; where that cannot be done from
    here, exactly why and what to do, on which computer */

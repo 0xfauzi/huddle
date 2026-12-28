@@ -238,6 +238,65 @@ impl Daemon {
         self.begin_confirm_async(text, Box::new(move |d| Box::pin(async move { then(&d) })))
     }
 
+    /// `begin_confirm` for something that counts only on this computer (a live session started, what is held passed on,
+    /// a setting): asked on the page of a computer without a screen, its person's passkey answers in the window's place
+    /// (`passkeys::passkey_instead`). Never for what says that this computer has a screen, nor for what teammates'
+    /// computers check: those have records of their own.
+    pub(super) fn begin_confirm_here(self: &Arc<Self>, text: ConfirmText, then: Then) -> Result<ConfirmStarted> {
+        self.begin_confirm_here_async(text, Box::new(move |d| Box::pin(async move { then(&d) })))
+    }
+
+    /// `begin_confirm_here`, for work that waits.
+    pub(super) fn begin_confirm_here_async(
+        self: &Arc<Self>,
+        text: ConfirmText,
+        then: ThenAsync,
+    ) -> Result<ConfirmStarted> {
+        if let Some(who) = self.passkey_instead() {
+            return self.passkey_here(&who, &text, None, then);
+        }
+        self.begin_confirm_async(text, then)
+    }
+
+    /// `begin_confirm` for giving `plan`'s right and then doing `then`. From a computer without a screen the grant goes
+    /// with the passkey's proof, which the computers of the teammate check.
+    pub(super) fn begin_confirm_giving(
+        self: &Arc<Self>,
+        text: ConfirmText,
+        plan: super::grants::Plan,
+        right: crate::grant::Right,
+        then: Then,
+    ) -> Result<ConfirmStarted> {
+        if let Some(who) = self.passkey_instead() {
+            let give = Some((Box::new(plan), right));
+            return self.passkey_here(&who, &text, give, Box::new(move |d| Box::pin(async move { then(&d) })));
+        }
+        self.begin_confirm(
+            text,
+            Box::new(move |d| {
+                d.give_grant(&plan, right).map_err(|e| anyhow!("Nothing was given: {e:#}"))?;
+                then(d)
+            }),
+        )
+    }
+
+    /// A confirmation answered elsewhere than in a window (the passkey's page), for whoever waits on its ticket.
+    pub(super) fn confirm_elsewhere(&self, ticket: &str, done: Option<(ConfirmState, String)>) {
+        let now = Instant::now();
+        self.confirms.lock().unwrap().pending.insert(ticket.into(), Pending { done, at: now, started: now });
+        self.confirm_done.notify_waiters();
+    }
+
+    /// Whether the request this runs in came from Huddle's page.
+    pub(super) fn from_page() -> bool {
+        FROM_PAGE.try_with(|_| ()).is_ok()
+    }
+
+    /// Whether a window can open here now.
+    pub(super) fn window_ready(&self) -> bool {
+        self.ready().is_ok()
+    }
+
     /// `begin_confirm`, for work that waits.
     pub(super) fn begin_confirm_async(self: &Arc<Self>, text: ConfirmText, then: ThenAsync) -> Result<ConfirmStarted> {
         let mut text = text;
@@ -289,6 +348,9 @@ impl Daemon {
             // session (verify, grant, go live, let drive) needs four in a few minutes.
             let uncounted = matches!(&said, Confirmation::Confirmed)
                 || matches!(&said, Confirmation::Refused(why) if why == CANCELLED);
+            if matches!(&said, Confirmation::Confirmed) {
+                this.passkey_window_answered();
+            }
             let done = match said {
                 Confirmation::Confirmed => match then(this.clone()).await {
                     Ok(said) => (ConfirmState::Confirmed, said),
@@ -317,7 +379,7 @@ impl Daemon {
             }
             this.confirm_done.notify_waiters();
         });
-        Ok(ConfirmStarted { ticket, code, secs: CONFIRM_SECS, note: None })
+        Ok(ConfirmStarted { ticket, code, secs: CONFIRM_SECS, note: None, passkey: None })
     }
 
     /// The window `ticket` is still up, waiting for its person.
@@ -447,7 +509,10 @@ impl Daemon {
                 Err(e) => (ConfirmState::Refused, format!("Nothing was answered: {e:#}.")),
             };
             let done = match outcome {
-                ApprovalOutcome::Allowed { note } => sent(then(&this, Decision::Allow, note)),
+                ApprovalOutcome::Allowed { note } => {
+                    this.passkey_window_answered();
+                    sent(then(&this, Decision::Allow, note))
+                }
                 ApprovalOutcome::Refused { note } => sent(then(&this, Decision::Refuse, note)),
                 ApprovalOutcome::Closed(why) => (ConfirmState::Refused, format!("Nothing was answered: {why}.")),
                 ApprovalOutcome::Unavailable(why) => (
@@ -469,7 +534,7 @@ impl Daemon {
             }
             this.confirm_done.notify_waiters();
         });
-        Ok(ConfirmStarted { ticket, code, secs, note: None })
+        Ok(ConfirmStarted { ticket, code, secs, note: None, passkey: None })
     }
 
     /// Closes the approval window up for `request`, if one is: the request was settled (`outcome`).
@@ -1276,7 +1341,7 @@ mod tests {
         let runs = Arc::new(AtomicUsize::new(0));
         let e = d.begin_confirm(text(), counting(&runs)).unwrap_err().to_string();
         assert!(e.starts_with("Nothing was recorded on ") && e.contains(&why), "{e}");
-        assert!(e.contains("Today: run `huddle do it` on a computer of yours that has a screen"), "{e}");
+        assert!(e.contains("Run `huddle do it` on a computer of yours that has a screen"), "{e}");
         let got = Arc::new(crate::locks::Mutex::new(Vec::new()));
         let e = d.begin_approval("R1".into(), approval_text(), 60, answering(&got)).unwrap_err().to_string();
         assert!(e.starts_with("Nothing was answered on ") && e.contains("`huddle approvals refuse R1`"), "{e}");

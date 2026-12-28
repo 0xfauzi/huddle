@@ -614,7 +614,7 @@ try:
     out = one_shot("bob", ["verify", "alice"])
     check("a raise in the workspace is refused: there is no screen, and it says what to do today",
           "there is no screen here to ask you on" in out and f"DISPLAY={DEAD} does not answer" in out
-          and "Today: run `huddle verify alice` on a computer of yours that has a screen" in out, out)
+          and "Do it on your Huddle page here instead" in out, out)
     out = cli("bob", "doctor")
     sec = out[out.find("Remote workspace"):]
     check("doctor's workspace part names the state folder, the missing screen and the page's addresses",

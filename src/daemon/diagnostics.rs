@@ -80,6 +80,7 @@ impl Daemon {
             machines: self.machines(),
             hooks,
             window: Some(super::confirm::window_check()),
+            passkeys: self.passkey_doctor(),
             peer,
             gate: self.approval_doctor(),
             started_at: Some(self.started_at()),

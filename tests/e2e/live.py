@@ -1118,8 +1118,23 @@ try:
         start("view2", "alice", ["live", S, "--json"])
         check("batch 2: alice starts it again", answer_window("view2")
               and until(lambda: info("view2").get("state") is not None, 30), text_of(out_of("view2"))[-800:])
-        start("bob2", "bob", ["join-session", f"alice/{S}", "--json"])
-        check("bob joins", until(lambda: info("bob2", "live").get("host") == "alice", 45), text_of(out_of("bob2"))[-800:])
+        def bob_log():
+            return text_of(os.path.join(H["bob"], "daemon.log"))
+
+        # Asked as alice's computer wakes: what bob's sent went into a link that ends unanswered, so it asks on the next.
+        time.sleep(6)  # (past the time in which two links count as dialed at once)
+        dp = daemon_pid("alice")
+        check("alice's daemon is found", dp is not None)
+        os.kill(dp, signal.SIGSTOP)
+        try:
+            time.sleep(5)
+            start("bob2", "bob", ["join-session", f"alice/{S}", "--json"])
+            check("bob's link to alice's sleeping computer ends", until(
+                lambda: "silent for" in bob_log().rsplit("connected to", 1)[-1], 10), bob_log()[-600:])
+        finally:
+            os.kill(dp, signal.SIGCONT)
+        check("bob joins, asked while alice's computer slept", until(
+            lambda: info("bob2", "live").get("host") == "alice", 45), text_of(out_of("bob2"))[-800:])
         check("joining again, his view shows the earlier turns", until(
             lambda: any(MARK["Q1"] in r.get("prompt", "") for r in rows("bob2", "earlier")), 30),
             text_of(out_of("bob2"))[:1500])

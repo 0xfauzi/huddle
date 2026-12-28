@@ -105,6 +105,10 @@ pub struct TeamState {
     /// all of them, so nothing is ever replaced here.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub projects: BTreeMap<String, Signed<crate::project::ProjectEntry>>,
+    /// Kinds of computers, passkeys and the confirm origin (see [`crate::passkey::team`]): never pruned but for bind
+    /// requests, and whether an entry counts is worked out from all of it.
+    #[serde(default, skip_serializing_if = "crate::passkey::team::PasskeyState::is_empty")]
+    pub passkeys: crate::passkey::team::PasskeyState,
 }
 
 /// A join refused because one of the person's own computers should let this one in (another computer of the same
@@ -151,6 +155,7 @@ impl TeamState {
             link: None,
             attestations: BTreeMap::new(),
             projects: BTreeMap::new(),
+            passkeys: Default::default(),
         };
         state.put_member(key, key.public(), person, machine, true);
         state.new_link(key);
@@ -472,6 +477,9 @@ impl TeamState {
         // is checked against it (`may_take`), whatever order the keys sort in.
         let mut entries: Vec<_> = other.members.iter().collect();
         entries.sort_by_key(|(_, e)| depths.get(&e.body.endpoint).copied().unwrap_or(usize::MAX));
+        // Taking another computer out, signed by one that is not screen-trusted, waits for the passkeys below: once
+        // the team checks, it counts only with its person's passkey confirmation (`removal_unconfirmed`).
+        let mut waits = Vec::new();
         for (k, e) in entries {
             let cur = self.members.get(k);
             if *k != e.body.endpoint.to_string()
@@ -492,6 +500,22 @@ impl TeamState {
                 continue;
             }
             if admitted.contains(&e.by) && e.verify(&self.id, "member") {
+                if !e.body.active && e.by != e.body.endpoint {
+                    waits.push((k, e));
+                    continue;
+                }
+                self.members.insert(k.clone(), e.clone());
+                changed = true;
+            }
+        }
+        // Passkeys before the metadata: a relay change from a computer without a screen counts only with its
+        // person's passkey confirmation, which comes in this map.
+        changed |= crate::passkey::team::merge(self, &other.passkeys);
+        for (k, e) in waits {
+            let cur = self.members.get(k);
+            if newer(e.body.ts, &e.sig, cur.map(|c| (c.body.ts, c.sig.as_str())))
+                && self.removal_unconfirmed(e).is_none()
+            {
                 self.members.insert(k.clone(), e.clone());
                 changed = true;
             }
@@ -501,6 +525,7 @@ impl TeamState {
             && plausible(m.body.ts)
             && admitted.contains(&m.by)
             && m.verify(&self.id, "meta")
+            && self.relay_change_counts(m)
         {
             self.meta = m.clone();
             changed = true;
@@ -531,6 +556,51 @@ impl TeamState {
         Ok(changed || self.attestations != proofs_before)
     }
 
+    /// Whether the metadata `m` may replace this state's: a change of relay signed by a computer that is not
+    /// screen-trusted counts, once the team checks passkeys, only with its person's passkey confirmation (DESIGN.md
+    /// 4.7). Until then this computer keeps the relay it has (`relay_unconfirmed` says why).
+    pub fn relay_change_counts(&self, m: &Signed<Meta>) -> bool {
+        self.relay_unconfirmed(m).is_none()
+    }
+
+    /// Why the member entry `e`, which takes a computer out of the team, does not count here, if it does not: signed by
+    /// another computer that is not screen-trusted, once the team checks passkeys, it needs its person's passkey
+    /// confirmation (an agent in a workspace signs as that computer, and could take everyone out). A computer that
+    /// takes itself out always counts.
+    pub fn removal_unconfirmed(&self, e: &Signed<Member>) -> Option<String> {
+        if e.body.active || e.by == e.body.endpoint {
+            return None;
+        }
+        let fold = crate::passkey::team::Fold::of(self);
+        if !fold.on || fold.trusted.contains(&e.by) {
+            return None;
+        }
+        fold.confirmed_by(self, &e.by, &e.sig, |stamp, rp, got| {
+            crate::passkey::records::remove_for(self, e, got, stamp, rp)
+        })
+        .err()
+    }
+
+    /// Why this state's own metadata (the relay this computer moved the team to) would not move its teammates' computers,
+    /// if it would not: checked as they check it, against a state that has another relay.
+    pub fn relay_unconfirmed_own(&self) -> Option<String> {
+        let mut before = self.clone();
+        before.meta.body.relay = Some(format!("{}-before", self.meta.body.relay.as_deref().unwrap_or("none")));
+        before.relay_unconfirmed(&self.meta)
+    }
+
+    /// Why the metadata `m` does not move this team's relay here, if it does not.
+    pub fn relay_unconfirmed(&self, m: &Signed<Meta>) -> Option<String> {
+        if m.body.relay == self.meta.body.relay {
+            return None;
+        }
+        let fold = crate::passkey::team::Fold::of(self);
+        if !fold.on || fold.trusted.contains(&m.by) {
+            return None;
+        }
+        fold.confirmed(self, &m.by, &m.sig, |stamp, rp| crate::passkey::records::relay(self, m, stamp, rp)).err()
+    }
+
     /// Validates a state received from a stranger (the join reply): every entry must trace back to the founder.
     pub fn verified(other: &TeamState) -> Result<TeamState> {
         let mut s = TeamState {
@@ -543,6 +613,7 @@ impl TeamState {
             link: None,
             attestations: BTreeMap::new(),
             projects: BTreeMap::new(),
+            passkeys: Default::default(),
         };
         s.merge(other)?;
         let admitted = s.admitted();

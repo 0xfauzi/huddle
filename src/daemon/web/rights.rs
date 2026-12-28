@@ -470,7 +470,7 @@ impl Daemon {
             "live_given": live_given,
             "max_live": grant::MAX_LIVE_PER_GRANTOR,
             "windows": {
-                "ok": w.not_ready.is_none(),
+                "ok": w.not_ready.is_none() || self.passkey_stands_in().is_some(),
                 "why": w.not_ready.as_deref().map(super::words::page_words),
                 "open": open, "left": left, "free_at": free_at,
             },
@@ -634,7 +634,7 @@ impl Daemon {
         };
         let text = super::actions::page_text(action, &lines);
         let id = p.id.clone();
-        self.begin_confirm(
+        self.begin_confirm_here(
             text,
             Box::new(move |d| {
                 if d.rules_dropped(&id, &change)? != lines {

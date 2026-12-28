@@ -92,6 +92,11 @@ pub(super) struct Approvals {
     pub(super) outbound: HashMap<String, Outbound>,
     pub(super) inbound: BTreeMap<String, super::approver::Inbound>,
     pub(super) undelivered: Vec<Signed<ApprovalAnswer>>,
+    /// Requests this machine answered, kept until their deadline: the gate that asked can say it did not take the
+    /// answer (`approver::NOT_TAKEN`), and then the request waits here again, with why (`not_taken`).
+    pub(super) answered: BTreeMap<String, super::approver::Inbound>,
+    /// Why the gate did not take this machine's answer to a request that waits here again.
+    pub(super) not_taken: HashMap<String, String>,
     /// Per gate machine: the asks it made of this machine lately (when, and the input's size), when a `queue_full`
     /// row was last written about it, and when it last caused a notification. Bounds what one machine can make this
     /// one record and show (`approver::ASKS_PER_MINUTE`, `INPUT_BYTES_PER_HOUR`, `QUIET_MS`).
@@ -415,6 +420,7 @@ impl Daemon {
     }
 
     /// What is wrong with answer `a` from `peer` to the waiting request `o`, if anything.
+    #[allow(clippy::too_many_arguments)]
     fn answer_fault(
         &self,
         team: &TeamState,
@@ -422,6 +428,7 @@ impl Daemon {
         o: &Outbound,
         peer: EndpointId,
         a: &Signed<ApprovalAnswer>,
+        proof: Option<&crate::passkey::Proof>,
         now: i64,
     ) -> Option<String> {
         let b = &a.body;
@@ -446,12 +453,25 @@ impl Daemon {
         if !self.may_use_under(&b.approver, &a.by, Right::Approve, &o.sref, now, &b.grant) {
             return Some("the grant it names does not give its approver approve over this session now".into());
         }
+        if let Some(why) = self.passkey_answer_fault(team, &o.request.body, &o.input, a, proof, now) {
+            return Some(why);
+        }
         None
     }
 
     /// An answer from `peer`: the first valid one for a waiting request decides it, once. Anything else is rejected
     /// (and recorded, up to `MAX_REJECTED_ROWS` per request), and the request stays waiting.
     pub fn take_approval_answer(&self, peer: EndpointId, a: Signed<ApprovalAnswer>) -> Result<(), String> {
+        self.take_approval_answer_with(peer, a, None)
+    }
+
+    /// `take_approval_answer`, with the passkey confirmation that came beside the answer, if any.
+    pub fn take_approval_answer_with(
+        &self,
+        peer: EndpointId,
+        a: Signed<ApprovalAnswer>,
+        proof: Option<crate::passkey::Proof>,
+    ) -> Result<(), String> {
         let Some(team) = self.team_state() else { return Err("this machine is in no team".into()) };
         let domain = grant::domain(&team);
         let now = util::now_ms();
@@ -486,7 +506,7 @@ impl Daemon {
             log(&format!("approval answer from {} rejected: {why}", peer.fmt_short()));
             return Err(why.into());
         };
-        let fault = self.answer_fault(&team, &domain, o, peer, &a, now);
+        let fault = self.answer_fault(&team, &domain, o, peer, &a, proof.as_ref(), now);
         let fault = match fault {
             Some(why) => Some(why),
             None => {
@@ -496,7 +516,8 @@ impl Daemon {
                 let written = {
                     let mut g = self.inner.lock().unwrap();
                     self.evidence(&g, &a.body.grant, &a.by).and_then(|evidence| {
-                        let row = RecordBody::Answer { answer: a.clone(), decided_at: now, evidence };
+                        let passkey = self.passkey_seen(&team, &a, proof.as_ref());
+                        let row = RecordBody::Answer { answer: a.clone(), decided_at: now, evidence, passkey };
                         self.record(&mut g, &domain, &row, refs, Some(&id))
                     })
                 };
@@ -543,6 +564,12 @@ impl Daemon {
             && o.rejected < MAX_REJECTED_ROWS
         {
             o.rejected += 1;
+            // The approver's machine hears why, and the request waits there again: an answer that a person gave in
+            // good faith (a passkey binding that has not reached this computer yet) is not lost in silence.
+            if o.sent.iter().any(|s| s.endpoint == peer) {
+                let outcome = format!("{}{}", super::approver::NOT_TAKEN, util::one_line(&why, 300));
+                self.send_approval_wire(&peer, Wire::ApprovalSettled { request: id.clone(), outcome });
+            }
             let r = &o.request.body;
             let row = RecordBody::AnswerRejected {
                 from: peer,
@@ -595,7 +622,13 @@ impl Daemon {
         let (theirs, rest): (Vec<_>, Vec<_>) =
             std::mem::take(&mut ap.undelivered).into_iter().partition(|a| a.body.origin == *peer);
         ap.undelivered = rest;
-        theirs.into_iter().map(|a| Wire::ApprovalAnswer { answer: Box::new(a) }).collect()
+        theirs
+            .into_iter()
+            .map(|a| {
+                let proof = self.passkey_proof_for(&a.sig);
+                Wire::ApprovalAnswer { answer: Box::new(a), proof }
+            })
+            .collect()
     }
 
     /// Whom a request of each session here waits for now, and until when: the people it was asked of (and those it could
@@ -726,7 +759,7 @@ pub(super) mod tests {
         b.inner.lock().unwrap().team = Some(team.clone());
         if grant {
             let signed = a.inner.lock().unwrap().store.grant(&grant::domain(&team), &id).unwrap().unwrap().0;
-            b.take_grant(a.key.public(), signed);
+            b.take_grant(a.key.public(), signed, None);
         }
         let links = |peers: Vec<EndpointId>| {
             Some(super::super::watchfull::FakeNet {
@@ -977,7 +1010,8 @@ pub(super) mod tests {
         assert!(matches!(h.await.unwrap(), Decided::Allowed { .. }));
         // At most MAX_REJECTED_ROWS rows per request.
         let (h, frames) = start(&w.a, w.ask()).await;
-        let (req, ..) = asked(&frames[0].1);
+        // The newest ask: the rejections above told bob, before it, that his answers were not taken.
+        let (req, ..) = asked(&frames.iter().rev().find(|f| matches!(f.1, Wire::ApprovalAsk { .. })).unwrap().1);
         let before = rows(&w.a).len();
         for _ in 0..MAX_REJECTED_ROWS + 3 {
             let mut bad = answer(&w, &req.body, &b_key(&w), Decision::Allow);
@@ -1157,7 +1191,7 @@ pub(super) mod tests {
         let ans = sent(&w.b)
             .into_iter()
             .find_map(|(_, f)| match f {
-                Wire::ApprovalAnswer { answer } => Some(*answer),
+                Wire::ApprovalAnswer { answer, .. } => Some(*answer),
                 _ => None,
             })
             .unwrap();

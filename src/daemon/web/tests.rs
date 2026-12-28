@@ -250,6 +250,7 @@ fn only_the_page_files_are_served_under_a_key() {
         "rights.js",
         "sum.js",
         "stopped.js",
+        "passkey.js",
         "record9.js",
         "host.woff2",
         "mono.woff2",
@@ -426,6 +427,17 @@ fn the_page_never_reads_text_as_html() {
             "serviceWorker",
             "type:'image'",
         ] {
+            // passkey.js opens the team relay's confirm page, whose address only the daemon gives (`/api/passkey/...`
+            // answers with it): a blank window first, then that address. Nothing else opens a window or goes anywhere.
+            if *name == "passkey.js" && (bad == "window.open" || bad == "location.assign") {
+                assert!(
+                    js.match_indices("window.open(").all(|(i, _)| js[i..].starts_with("window.open('about:blank'"))
+                );
+                assert!(
+                    js.match_indices("location.assign(").all(|(i, _)| js[i..].starts_with("location.assign(r.url)"))
+                );
+                continue;
+            }
             assert!(!js.contains(bad), "{name} has {bad}");
         }
         // No address set as what an element loads (`t.src==='terminal'` compares, and sets nothing).
@@ -520,6 +532,7 @@ fn every_page_file_is_served_and_counted() {
         "rights.js",
         "sum.js",
         "stopped.js",
+        "passkey.js",
         "host.woff2",
         "mono.woff2",
         "hyphen.woff2",

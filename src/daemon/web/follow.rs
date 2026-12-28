@@ -304,6 +304,9 @@ impl Daemon {
 
     /// Room for Huddle's window, or the reason there is none, before a route opens one.
     fn window_free(&self) -> Result<()> {
+        if self.passkey_stands_in().is_some() {
+            return Ok(());
+        }
         if let Some(why) = super::super::confirm::window_check().not_ready {
             return Err(no("no-window", format!("Huddle's window cannot open on this computer: {why}.")));
         }
@@ -487,7 +490,7 @@ impl Daemon {
             // when this Huddle started: a left-over process and a kept halt are drawn after it
             "up_since": proc_started_ms(std::process::id()),
             "windows": {
-                "ok": w.not_ready.is_none(),
+                "ok": w.not_ready.is_none() || self.passkey_stands_in().is_some(),
                 "why": w.not_ready.as_deref().map(super::words::page_words),
                 "open": open, "left": left, "free_at": free_at,
             },
@@ -699,7 +702,7 @@ impl Daemon {
         ];
         let text = page_text(format!("Host {label} for your teammates"), &lines);
         let id2 = id.clone();
-        self.begin_confirm(
+        self.begin_confirm_here(
             text,
             Box::new(move |d| {
                 if d.is_live(&id2) {
@@ -863,7 +866,7 @@ impl Daemon {
                 .to_string(),
         ];
         let text = page_text(format!("Let {label} use tools again"), &lines);
-        self.begin_confirm(text, Box::new(move |d| d.resume(Some(&id))))
+        self.begin_confirm_here(text, Box::new(move |d| d.resume(Some(&id))))
     }
 
     /// The processes live sessions here started before Huddle last started that still run, by session.

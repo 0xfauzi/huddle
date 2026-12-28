@@ -1083,6 +1083,17 @@ pub struct ConfirmStarted {
     /// A sentence the asking terminal says before the code (going live: what people who join will see).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub note: Option<String>,
+    /// On the page of a computer without a screen: no window, the person's passkey answers on this page of the relay.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub passkey: Option<PasskeyPage>,
+}
+
+/// The relay's confirm page for one confirmation. The page that opens it adds its own address to `url`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PasskeyPage {
+    pub url: String,
+    pub nonce: String,
+    pub origin: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -1318,6 +1329,9 @@ pub struct DoctorInfo {
     /// The approval gate's and record's lines (as `ApprovalDoctor`).
     #[serde(default)]
     pub gate: Vec<String>,
+    /// Passkeys, as this computer sees them (`daemon::passkeys`). Absent from an older daemon.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub passkeys: Option<PasskeyDoctor>,
     /// When this daemon started (ms). Older daemons leave it out.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub started_at: Option<i64>,
@@ -1340,6 +1354,34 @@ pub struct AgentReach {
     /// Sessions whose hooks reach Huddle, whose program still runs, with no MCP server connected.
     #[serde(default)]
     pub hooks_only: usize,
+}
+
+/// What `huddle doctor` says of passkeys.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub struct PasskeyDoctor {
+    /// This computer says it has no screen only its person reaches.
+    pub no_screen: bool,
+    /// The team checks passkeys.
+    pub checks: bool,
+    /// The confirm origin that counts now.
+    pub origin: Option<String>,
+    /// Why this computer cannot confirm with a passkey now.
+    pub why_not: Option<String>,
+    /// This person's passkeys that count.
+    pub mine: usize,
+    /// Computers of the team that run a Huddle that does not check passkeys.
+    pub not_checking: Vec<String>,
+    /// This computer's project changes that its teammates' computers do not count, with why.
+    pub unconfirmed: Vec<(String, String)>,
+    /// The team counts this computer as one with a screen that only its person reaches.
+    #[serde(default)]
+    pub screen: bool,
+    /// Computers this one took out of the team that its teammates' computers do not count as out, with why.
+    #[serde(default)]
+    pub removals_unconfirmed: Vec<(String, String)>,
+    /// Why teammates' computers do not take the relay this computer moved the team to, if they do not.
+    #[serde(default)]
+    pub relay_unconfirmed: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

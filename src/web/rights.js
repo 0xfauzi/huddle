@@ -340,7 +340,8 @@ let again=null;async function load(){if(ui.loading)return again||(again=ui.loadi
 R.reload=load;
 /* a code shown for Huddle's window, followed here: when it is settled (wherever the page is), then() with how */
 const settle=(key,then)=>{const c=C.CODES.get(key);if(!c)return;const t=c.ticket;const iv=setInterval(async()=>{if(C.CODES.get(key)?.ticket===t)return;clearInterval(iv);let s=null;try{s=await API.confirm(t)}catch(e){if(/^no confirmation/.test(e.message||''))s={state:'unavailable',message:'Huddle on this computer was started again, and its window closed with it. Nothing was given.'}}then(s||{})},600);setTimeout(()=>clearInterval(iv),600000)};
-const ask=async(key,p,then)=>{const r=await D.ask(key,p);if(r.ok&&r.confirm)settle(key,s=>then?.(s,r));return r};
+/* confirmed with a passkey (a computer without a screen, passkey.js): done when the answer comes, as a confirmed window */
+const ask=async(key,p,then)=>{const r=await D.ask(key,p);if(r.ok&&r.confirm)settle(key,s=>then?.(s,r));else if(r.ok&&HUD.passkey?.ready())await then?.({state:'confirmed'},r);return r};
 /* the access, as drawn now: the clock is this browser's; rights taken back that a computer has not heard of yet */
 const accessNow=()=>({...ui.A,now:Date.now(),grants:ui.A.grants.map(g=>ui.late[g.id]&&g.state==='revoked'?{...g,late:ui.late[g.id]}:g)});
 const noteLate=taken=>{for(const t of taken||[])if(t.late&&t.late.length)ui.late[t.id]=t.late.map(x=>String(x).replace(/ \(.*\)$/,''))};
@@ -434,7 +435,7 @@ function acts(M){const gave=M.grants.filter(g=>g.state==='live'&&g.grantor===M.m
  const parts=ui.said?ui.said.split(/(?<=\.)\s+/):[];
  if(ui.said)box.append(h('p',{cls:'say did9 rg-said',role:'status'},parts[0]),parts.length>1?D.say(parts.slice(1).join(' '),'m'):null);
  box.append(D.row(D.btn('Give a right',()=>{startGive(null);ui.focusTo='#rights .rg-give button.pick';C.redraw()},'k o'),gave.length>1?D.lnk(`Take back all ${gave.length}`,()=>{ui.sureAll=true;C.redraw()}):null));
- if(!ui.said)box.append(D.say(M.rows.some(r=>r.they.length+r.you.length)?'Huddle asks in its window before anyone gets one. Taking one back works at once.':`To watch in full, approve commands or drive, in one session or a whole project, for up to ${C.plural(M.max,'hour')}. Huddle asks in its window first; taking one back works at once.`,'m'));
+ if(!ui.said)box.append(D.say(M.rows.some(r=>r.they.length+r.you.length)?HUD.passkey?.ready()?'You confirm it with your passkey before anyone gets one. Taking one back works at once.':'Huddle asks in its window before anyone gets one. Taking one back works at once.':`To watch in full, approve commands or drive, in one session or a whole project, for up to ${C.plural(M.max,'hour')}. ${HUD.passkey?.ready()?'You confirm it with your passkey first':'Huddle asks in its window first'}; taking one back works at once.`,'m'));
  return box}
 
 /* ---------- giving: one sentence, each choice in it a pick ---------- */
@@ -490,9 +491,9 @@ function giveBlock(M){const g=ui.give,A=ui.A,box=h('div',{cls:'tm-waits rg-give'
   box.append(D.row(ok.why==='words'?D.btn(`Compare words with ${g.to}`,()=>HUD.nav.place('team',{who:g.to}),'k o'):ok.why==='project'&&A.people.length?D.lnk('Open the project',()=>HUD.nav.project()):null,D.lnk('Not now',()=>{ui.give=null;ui.focusTo=GIVEB;C.redraw()})));return box}
  if(g.err)box.append(D.bad(g.err,g.errWhy==='closed'));
  const P2=ui.T.people.find(p=>p.name===g.to),limit=A.windows&&A.windows.ok===false&&A.windows.free_at,stuck=g.errWhy==='many';
- box.append(D.row(limit?D.btn(`Opens again at ${hm(A.windows.free_at)}`,null,'k o idle',{disabled:true}):stuck?null:D.win(D.btn(g.errWhy==='closed'?'Try again':'Give it',()=>giveIt())),stuck?D.lnk('Take some back',()=>{ui.give=null;ui.focusTo='#rights .rg-tag';C.redraw()}):null,D.lnk('Not now',()=>{ui.give=null;ui.focusTo=GIVEB;C.redraw()})));
+ box.append(D.row(limit?D.btn(`Opens again at ${hm(A.windows.free_at)}`,null,'k o idle',{disabled:true}):stuck?null:D.win(D.btn(g.errWhy==='closed'?'Try again':'Give it',()=>giveIt()),1),stuck?D.lnk('Take some back',()=>{ui.give=null;ui.focusTo='#rights .rg-tag';C.redraw()}):null,D.lnk('Not now',()=>{ui.give=null;ui.focusTo=GIVEB;C.redraw()})));
  if(!g.err&&cur){const off=P2&&!P2.online,last=P2?Math.max(0,...P2.machines.map(m=>m.seen||0)):0;
-  box.append(D.say(off?`${g.to} is away${last?' since '+hm(last):''}. It reaches ${C.list(P2.machines.map(m=>m.name))} when ${g.to} is back, and runs out at ${until} all the same.`:cur.label?`Only ${cur.label}, on this computer. Huddle asks in its window first${winName(cur)}.`:`Every session of yours in ${cur.project}, now and later, on this computer. Huddle asks in its window first.`,'m'))}
+  box.append(D.say(off?`${g.to} is away${last?' since '+hm(last):''}. It reaches ${C.list(P2.machines.map(m=>m.name))} when ${g.to} is back, and runs out at ${until} all the same.`:cur.label?`Only ${cur.label}, on this computer. ${HUD.passkey?.ready()?'You confirm it with your passkey first':'Huddle asks in its window first'+winName(cur)}.`:`Every session of yours in ${cur.project}, now and later, on this computer. ${HUD.passkey?.ready()?'You confirm it with your passkey first':'Huddle asks in its window first'}.`,'m'))}
  return box}
 
 /* ---------- a person: rights today, how their messages are handled here, reaching their computers ---------- */
@@ -533,14 +534,14 @@ function personParts(w,o={}){
   else out.push(D.row(D.win(D.btn(gv.closed?'Try again':'Give it',async()=>{const before=new Set(A.grants.map(x=>x.id));gv.err=null;gv.closed=false;
    const r=await ask('rpgive:'+w,API.grant(w,gv.right,cur.project,Math.round(gv.hours*60),cur.session||null),async st2=>{await personLoad(w);const nw=s.A.grants.find(x=>!before.has(x.id)&&x.state==='live');
     if(nw||st2.state==='confirmed'){s.give=null;s.said=`Given. ${w} may ${R.may({...(nw||{right:gv.right,label:cur.label,project:cur.project}),grantor:me},me)} until ${when(nw?nw.expires_at:Date.now()+gv.hours*HOUR)}.`;load()}else{gv.closed=true;gv.err=R.notGiven(st2)}C.redraw()});
-   if(!r.ok){gv.err=r.error;C.redraw()}})),D.lnk('Not now',()=>{s.give=null;C.redraw()})))}
+   if(!r.ok){gv.err=r.error;C.redraw()}}),1),D.lnk('Not now',()=>{s.give=null;C.redraw()})))}
  else if(a.can_give)out.push(D.row(D.lnk(`Give ${w} a right`,()=>{const pl=placesForA(A,w);s.give={right:'watch-full',hours:1,where:pl[0]?.key||null};s.said=null;C.redraw()})));
  else if(a.why_not)out.push(D.say(a.why_not.words,'m'),a.why_not.kind==='words'&&o.compare?D.row(D.btn(`Compare words with ${w}`,o.compare,'k o')):null);
  /* their agents' messages: their hair above, yours below, each one today a curve down */
  const P2={accept:'delivered to your agents',hold:'held for you',refuse:'refused'},pol=a.inbound||A.inbound_default||'hold',cd=D.code('rpol:'+w),list=msgsFrom(w);
  out.push(h('h3',{},`Messages from ${w}\u2019s agents`));
  out.push(R.msgs(list,{who:w,me,now:Date.now(),width:PW(),policy:pol}));
- const opts=[['accept',P2.accept],['hold',P2.hold],['refuse',P2.refuse]].filter(x=>!(HUD.state?.window?.ok===false&&x[0]==='accept'&&pol!=='accept'));
+ const opts=[['accept',P2.accept],['hold',P2.hold],['refuse',P2.refuse]].filter(x=>!(HUD.state?.window?.ok===false&&!HUD.passkey?.ready()&&x[0]==='accept'&&pol!=='accept'));
  out.push(h('p',{cls:'rg-pol'},'From now on they are ',h('span',{cls:'rg-nw'},cd?h('b',{},P2[s.polAsk]||P2.accept):D.pick(P2[pol],opts,async v=>{if(v===pol)return;s.polSaid=null;s.polAsk=v;
   const r=await ask('rpol:'+w,API.inbound(w,v),async st2=>{await personLoad(w);const now=s.A.people.find(p=>p.person===w);s.polSaid=now&&now.inbound===v?(v==='accept'?`What ${w}\u2019s agents send now reaches your agents without asking you.`:v==='hold'?`From now on what ${w}\u2019s agents send waits for you.`:`From now on it is refused, and ${w}\u2019s agent is told.`):null;C.redraw()});
   if(r.ok&&!r.confirm){s.polSaid=r.said||(v==='hold'?`From now on what ${w}\u2019s agents send waits for you.`:v==='refuse'?`From now on it is refused, and ${w}\u2019s agent is told.`:`What ${w}\u2019s agents send now reaches your agents without asking you.`);/* the sentence above already says "From now on they are delivered": said once (FOUND) */await personLoad(w)}else C.redraw()},`Messages from ${w}\u2019s agents`),
@@ -627,8 +628,8 @@ R.teamRights=(S9,w,o={})=>{
      const r=await ask('rpgive:'+w,API.grant(w,gv.right,gv.project,Math.round(gv.hours*60),gv.session||null),async st2=>{await personLoad(w);const nw=s.A.grants.find(x=>!before.has(x.id)&&x.state==='live');
       if(nw||st2.state==='confirmed'){gv.said=`Given. ${w} may ${R.may({...(nw||{right:gv.right,session:gv.session,label:null,project:gv.project}),grantor:me},me)} until ${when(nw?nw.expires_at:Date.now()+gv.hours*HOUR)}.`;C.say(gv.said);o.changed?.()}
       else{gv.closed=true;gv.err=R.notGiven(st2)}C.redraw()});
-     if(!r.ok){gv.err=r.error;C.redraw()}})),D.lnk('Not now',()=>{s.give=null;o.back?.()})),
-     D.say(gv.session?`Only that session, for as long as it runs. Huddle asks in its window first. Taking it back works at once.`:'Huddle asks in its window first. Taking it back works at once.','m'))}}}
+     if(!r.ok){gv.err=r.error;C.redraw()}}),1),D.lnk('Not now',()=>{s.give=null;o.back?.()})),
+     D.say(`${gv.session?'Only that session, for as long as it runs. ':''}${HUD.passkey?.ready()?'You confirm it with your passkey first':'Huddle asks in its window first'}. Taking it back works at once.`,'m'))}}}
  else S9.push(h('div',{cls:'row9 rg-more'},D.lnk(`Give ${w} more`,()=>{s.give=null;s.said=null;o.give?.()}),gave.length?D.lnk('Take back everything',async()=>{const r=await D.ask('rtake',API.revokeAll(w));await after(r,r.said||`${w} may do nothing in your sessions now.`)}):null,o.write||null),
   /* why giving waits is said where giving is (Give X more opens it); said here only when nothing above leads to the fix */
   /* (no project in common: Give X more says so, with Not now; no stray sentence under the link) */
@@ -640,7 +641,7 @@ R.teamRights=(S9,w,o={})=>{
 function msgs9(S9,w,s,A,a,me,open=0){
  /* their agents' messages: what they get here, and a word to change it (design3: "Held for you, as for everyone. Change") */
  const PW9={accept:'delivered to your agents',hold:'held for you',refuse:'refused'},pol=a.inbound||A.inbound_default||'hold',pcd=D.code('rpol:'+w);
- const opts=[['accept','delivered'],['hold','held for you'],['refuse','refused']].filter(x=>!(HUD.state?.window?.ok===false&&x[0]==='accept'&&pol!=='accept'));
+ const opts=[['accept','delivered'],['hold','held for you'],['refuse','refused']].filter(x=>!(HUD.state?.window?.ok===false&&!HUD.passkey?.ready()&&x[0]==='accept'&&pol!=='accept'));
  const ch=pcd?null:D.pick('Change',opts,async v=>{if(v===pol)return;s.polSaid=null;s.polAsk=v;
   const r=await ask('rpol:'+w,API.inbound(w,v),async()=>{await personLoad(w);const now=s.A.people.find(p=>p.person===w);s.polSaid=now&&now.inbound===v?(v==='accept'?`What ${w}\u2019s agents send now reaches your agents without asking you.`:v==='hold'?`From now on what ${w}\u2019s agents send waits for you.`:`From now on it is refused, and ${w}\u2019s agent is told.`):null;C.redraw()});
   if(r.ok&&!r.confirm){s.polSaid=r.said||(v==='hold'?`From now on what ${w}\u2019s agents send waits for you.`:v==='refuse'?`From now on it is refused, and ${w}\u2019s agent is told.`:`What ${w}\u2019s agents send now reaches your agents without asking you.`);/* the sentence above already says "From now on they are delivered": said once (FOUND) */await personLoad(w)}else C.redraw()},`Messages from ${w}\u2019s agents`);
@@ -828,7 +829,7 @@ R.project=(P,sm,o)=>{/* the panel is for the project the side was opened for; on
  const reload=()=>{o.refresh();C.refetch(100)};
  /* a computer of a member that joined with the team link: said at once, let in with one press */
  for(const w of ended?[]:p.waiting||[]){const cdL=D.code('rplet:'+w.machine);out.push(h('p',{cls:'say w9'},`${w.machine} is not in yet. It joined with the team link, so ${P.name} does not count it as ${w.person}\u2019s by itself.`));
-  if(can)out.push(cdL?D.wcode(cdL.code,`${w.machine} would see the sessions of ${P.name} and could write to them.`,()=>D.hide('rplet:'+w.machine)):D.row(D.win(D.btn(`Let ${w.machine} in`,()=>ask('rplet:'+w.machine,API.projectLet(P.name,w.machine),()=>reload()).then(r=>{if(r.ok&&!r.confirm)reload()}),'k s'))))}
+  if(can)out.push(cdL?D.wcode(cdL.code,`${w.machine} would see the sessions of ${P.name} and could write to them.`,()=>D.hide('rplet:'+w.machine)):D.row(D.win(D.btn(`Let ${w.machine} in`,()=>ask('rplet:'+w.machine,API.projectLet(P.name,w.machine),()=>reload()).then(r=>{if(r.ok&&!r.confirm)reload()}),'k s'),1)))}
  if(adding){const cd=D.code('rpadd:'+adding);out.push(h('p',{cls:'give'},'Add ',h('b',{},adding),` to ${P.name}.`),cd?D.wcode(cd.code,`${adding} would see the sessions of ${P.name} and could write to them.`,()=>{PU.adding=null;D.hide('rpadd:'+adding)}):D.say('Huddle opens its window\u2026','m'))}
  /* a person picked on the drawing: what they may do here, and what you can change */
  const pk=PU.pick;
@@ -843,7 +844,7 @@ R.project=(P,sm,o)=>{/* the panel is for the project the side was opened for; on
   if(PU.said&&PU.said.who===pk)info.append(D.done(PU.said.t));
   if(can&&pk!==me&&pk!==p.owner&&!adm)info.append(cdA?D.wcode(cdA.code,`${pk} could then add people, take out repositories and loosen the rules.`,()=>D.hide('rpadm:'+pk)):D.row(D.lnk('Let them change the project',async()=>{const r=await ask('rpadm:'+pk,API.projectAdmin(P.name,pk,true),async()=>{await o.refresh();const q=o.proj(P.name);if(q&&q.admins.includes(pk))PU.said={who:pk,t:`${pk} may change ${P.name} now.`};C.redraw()});if(r.ok&&!r.confirm)reload()})))}
  else if(PU.said&&PU.said.who&&!p.people.includes(PU.said.who))out.push(D.done(PU.said.t));
- if(!ended&&!adding&&!(pk&&p.people.includes(pk)))out.push(D.say(can&&outside.length&&!others.length?`Press a name to add that person. They see the sessions of ${P.name} and can write to them. Huddle asks in its window first.`:can&&outside.length?'Press a name to see what that person may do here, or a grey one to add them.':'Press a name to see what that person may do here.','m'));
+ if(!ended&&!adding&&!(pk&&p.people.includes(pk)))out.push(D.say(can&&outside.length&&!others.length?`Press a name to add that person. They see the sessions of ${P.name} and can write to them. ${HUD.passkey?.ready()?'You confirm it with your passkey first.':'Huddle asks in its window first.'}`:can&&outside.length?'Press a name to see what that person may do here, or a grey one to add them.':'Press a name to see what that person may do here.','m'));
  /* repositories */
  out.push(h('h3',{cls:'h9'},'Repositories'));
  const repoOut=PU.said&&PU.said.repo;
@@ -851,7 +852,7 @@ R.project=(P,sm,o)=>{/* the panel is for the project the side was opened for; on
  if(repoOut)out.push(D.done(PU.said.t));
  if(step()==='repo'){const r=PU.repo,cd=D.code('rpout');
   if(!PU.lo)out.push(D.say(PU.loErr||'Huddle reads what would stop counting\u2026','m'));
-  else{   out.push(h('div',{cls:'sure'},h('p',{},h('b',{},`Take ${r} out?`),' ',`Its sessions stop being shared in ${P.name}.`,' ',PU.lo.window?'The rules before an agent acts stop counting in it, so Huddle asks in its window first.':'Nothing is deleted from anyone\u2019s computer.'),
+  else{   out.push(h('div',{cls:'sure'},h('p',{},h('b',{},`Take ${r} out?`),' ',`Its sessions stop being shared in ${P.name}.`,' ',PU.lo.window?`The rules before an agent acts stop counting in it, so ${HUD.passkey?.ready()?'you confirm it with your passkey':'Huddle asks in its window'} first.`:'Nothing is deleted from anyone\u2019s computer.'),
     cd?D.wcode(cd.code,'The window names the rules that go.',()=>D.hide('rpout')):D.row(PU.lo.window?D.win(D.btn('Take it out',()=>outRepo(P,r,o))):D.btn('Take it out',()=>outRepo(P,r,o)),D.btn('Keep it',()=>{PU.step=null;C.redraw()},'k o'))))}}
  if(can){const cd=D.code('rprepo');
   if(cd)out.push(D.wcode(cd.code,`${PU.repoAdding} would show its sessions to everyone in ${P.name}.`,()=>D.hide('rprepo')));
@@ -862,7 +863,7 @@ R.project=(P,sm,o)=>{/* the panel is for the project the side was opened for; on
  out.push(h('h3',{cls:'h9'},'Before an agent acts'),ended?D.say('Nothing waits any more: changes and commands run without asking anyone.','m'):o.gate(p,can,ui.A));
  if(step()==='end'){const cd=D.code('rpend');
   if(!PU.lo)out.push(D.say(PU.loErr||'Huddle reads what would stop counting\u2026','m'));
-  else{   out.push(h('div',{cls:'sure mt3'},h('p',{},h('b',{},`End ${P.name}?`),` ${others.length?`Its sessions stop being shared with ${C.list(others)}.`:'No one else is in it.'} `,PU.lo.window?'Its rules before an agent acts go with it, so Huddle asks in its window first. ':'',`Nothing is deleted from anyone\u2019s computer.`),
+  else{   out.push(h('div',{cls:'sure mt3'},h('p',{},h('b',{},`End ${P.name}?`),` ${others.length?`Its sessions stop being shared with ${C.list(others)}.`:'No one else is in it.'} `,PU.lo.window?`Its rules before an agent acts go with it, so ${HUD.passkey?.ready()?'you confirm it with your passkey':'Huddle asks in its window'} first. `:'',`Nothing is deleted from anyone\u2019s computer.`),
     cd?D.wcode(cd.code,'The window names the rules that go.',()=>D.hide('rpend')):D.row(PU.lo.window?D.win(D.btn(`End ${P.name}`,()=>endIt(P,o))):D.btn(`End ${P.name}`,()=>endIt(P,o)),D.btn('Keep it',()=>{PU.step=null;C.redraw();requestAnimationFrame(()=>[...document.querySelectorAll('#side button,#side9 button')].find(b=>b.textContent==='End this project')?.focus())},'k o'))))}}
  else if(ended)out.push(D.say('What happened in it stays in each person\u2019s history and record. To share again, make a new project.','m'));
  else if(can)out.push(h('div',{cls:'mt3'},D.lnk('End this project',()=>openLoosen(P,null,o))));

@@ -168,9 +168,20 @@ pub(super) fn drive_fault(h: &Hosted, s: &Signed<GuestInput>, host: &str) -> Opt
 }
 
 /// The grant a pass uses: the guest's live drive grant, or one to give once the host confirms.
-enum GrantUse {
+pub(super) enum GrantUse {
     Live { id: String, ends: i64 },
     Issue(Box<Plan>),
+}
+
+/// A pass worked out and checked, waiting for the host to confirm it: in a window, or with a passkey.
+pub(super) struct PassPrep {
+    pub(super) id: String,
+    pub(super) person: String,
+    pub(super) machine: EndpointId,
+    pub(super) direct: bool,
+    pub(super) minutes: u64,
+    pub(super) use_: GrantUse,
+    pub(super) text: ConfirmText,
 }
 
 /// What a return of the driver right to the host took away.
@@ -235,6 +246,50 @@ impl Daemon {
         codex_gate: Option<String>,
         from_page: bool,
     ) -> Result<ConfirmStarted> {
+        let p = self.pass_prepare(person, session, minutes, direct, codex_gate, from_page)?;
+        let PassPrep { id, person, machine, direct, minutes, use_, text, .. } = p;
+        // Huddle's window asks once per person per session (the owner's decision 3): a later handover to the same
+        // person in the same live session, asked on the page, goes without it.
+        // Only under a drive grant that still holds: a right to give again goes through the window.
+        let known = from_page && self.pass_known(&id, &person, &use_);
+        // A computer without a screen: the new right goes with the passkey's proof, and the wheel is let go under it.
+        if !known && let Some(who) = self.passkey_instead() {
+            let give = match use_ {
+                GrantUse::Issue(plan) => Some((plan, Right::Drive)),
+                _ => None,
+            };
+            let then = move |d: Arc<Daemon>| {
+                let p = d.pass_prepare(&person, Some(&id), minutes, direct, None, true)?;
+                if matches!(p.use_, GrantUse::Issue(_)) {
+                    bail!("{person}'s right to drive ended while you confirmed. Start again.");
+                }
+                d.pass_confirmed(&p.id, &p.person, p.machine, p.direct, p.minutes, p.use_)
+            };
+            return self.passkey_here(&who, &text, give, Box::new(move |d| Box::pin(async move { then(d) })));
+        }
+        let then = move |d: &Arc<Daemon>| d.pass_confirmed(&id, &person, machine, direct, minutes, use_);
+        if known {
+            return Ok(super::wheel::passed_without_window(then(self)?));
+        }
+        self.begin_confirm(text, Box::new(then))
+    }
+
+    /// Whether this person's yes for letting `person` drive the live session `id` holds still: confirmed once in this
+    /// session, and under a drive grant that still holds.
+    pub(super) fn pass_known(&self, id: &str, person: &str, use_: &GrantUse) -> bool {
+        self.is_live(id) && matches!(use_, GrantUse::Live { .. }) && self.wheel_known(id, person)
+    }
+
+    /// `pass`, up to the confirmation: who, which session and grant, and what the window says.
+    pub(super) fn pass_prepare(
+        &self,
+        person: &str,
+        session: Option<&str>,
+        minutes: u64,
+        direct: bool,
+        codex_gate: Option<String>,
+        from_page: bool,
+    ) -> Result<PassPrep> {
         let person = person.trim().to_string();
         let (id, label) = self.hosted_one(session)?;
         // In a live session a pass is always direct: the driver's prompts go into the queue (`Route::Live`).
@@ -285,7 +340,16 @@ impl Daemon {
         let sref = SessionRef { session: id.clone(), repo };
         let use_ = match self.may_use(&person, &machine, Right::Drive, &sref, util::now_ms()) {
             Some(g) => GrantUse::Live { ends: self.grant_end(&g).unwrap_or(0), id: g },
-            None => GrantUse::Issue(Box::new(self.validate_issue(&person, Right::Drive, Some(&id), None, minutes)?)),
+            None => {
+                let project = self.session_project(&person, &id);
+                GrantUse::Issue(Box::new(self.validate_issue(
+                    &person,
+                    Right::Drive,
+                    Some(&id),
+                    project.as_deref(),
+                    minutes,
+                )?))
+            }
         };
         let mut body = match route.filter(|_| direct) {
             Some(Route::Live) => {
@@ -374,15 +438,7 @@ impl Daemon {
                 format!("{CLI} pass {person}{}", if direct { " --direct" } else { "" })
             },
         };
-        // Huddle's window asks once per person per session (the owner's decision 3): a later handover to the same
-        // person in the same live session, asked on the page, goes without it.
-        // Only under a drive grant that still holds: a right to give again goes through the window.
-        let known = live && from_page && matches!(use_, GrantUse::Live { .. }) && self.wheel_known(&id, &person);
-        let then = move |d: &Arc<Daemon>| d.pass_confirmed(&id, &person, machine, direct, minutes, use_);
-        if known {
-            return Ok(super::wheel::passed_without_window(then(self)?));
-        }
-        self.begin_confirm(text, Box::new(then))
+        Ok(PassPrep { id, person, machine, direct, minutes, use_, text })
     }
 
     /// As if the host confirmed `huddle pass person` in the window (tests of other modules): the guest's live drive
@@ -392,13 +448,22 @@ impl Daemon {
         let sref = SessionRef { session: id.to_string(), repo: Some("acme/web".into()) };
         let use_ = match self.may_use(person, &machine, Right::Drive, &sref, util::now_ms()) {
             Some(g) => GrantUse::Live { id: g, ends: 0 },
-            None => GrantUse::Issue(Box::new(self.validate_issue(person, Right::Drive, Some(id), None, minutes)?)),
+            None => {
+                let project = self.session_project(person, id);
+                GrantUse::Issue(Box::new(self.validate_issue(
+                    person,
+                    Right::Drive,
+                    Some(id),
+                    project.as_deref(),
+                    minutes,
+                )?))
+            }
         };
         self.pass_confirmed(id, person, machine, true, minutes, use_)
     }
 
     /// The host confirmed a pass in the window: checked again, then `person` on `machine` drives the session `id`.
-    fn pass_confirmed(
+    pub(super) fn pass_confirmed(
         &self,
         id: &str,
         person: &str,
@@ -420,7 +485,7 @@ impl Daemon {
             GrantUse::Live { id, .. } => id,
             GrantUse::Issue(plan) => {
                 let again = self
-                    .validate_issue(person, Right::Drive, Some(id), None, minutes)
+                    .validate_issue(person, Right::Drive, Some(id), Some(&plan.project.id), minutes)
                     .map_err(|e| anyhow!("Nothing changed: {e:#}"))?;
                 if again.to != plan.to || again.project.id != plan.project.id {
                     bail!("Nothing changed: the team changed while the window was up. Run the command again.");

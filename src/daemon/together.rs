@@ -505,7 +505,13 @@ impl Daemon {
             self.knock_out(k, Some(key));
             return Ok(json!({ "ok": true, "words": format!("Asked {to} to look at {label}.") }));
         }
-        let plan = match self.validate_issue(&to, Right::WatchFull, Some(&id), None, self.knock_minutes()) {
+        let plan = match self.validate_issue(
+            &to,
+            Right::WatchFull,
+            Some(&id),
+            self.session_project(&to, &id).as_deref(),
+            self.knock_minutes(),
+        ) {
             Ok(p) => p,
             Err(e) => {
                 return Ok(refused(
@@ -534,10 +540,11 @@ impl Daemon {
         self.together.lock().unwrap().out.insert(k.id.clone(), pending);
         self.together_save();
         let kid = k.id.clone();
-        let started = self.begin_confirm(
+        let started = self.begin_confirm_giving(
             text,
+            plan,
+            Right::WatchFull,
             Box::new(move |d| {
-                d.give_grant(&plan, Right::WatchFull).map_err(|e| anyhow!("Nothing was given: {e:#}"))?;
                 let (to, label) = (k.to.clone(), k.label.clone());
                 d.knock_out(k, Some(key));
                 Ok(format!("{to} may watch {label} now, and was asked to look."))
@@ -764,7 +771,13 @@ impl Daemon {
             }
             return Ok(json!({ "ok": true, "words": format!("{with} may watch {label} already.") }));
         }
-        let plan = match self.validate_issue(&with, Right::WatchFull, Some(&id), None, self.knock_minutes()) {
+        let plan = match self.validate_issue(
+            &with,
+            Right::WatchFull,
+            Some(&id),
+            self.session_project(&with, &id).as_deref(),
+            self.knock_minutes(),
+        ) {
             Ok(p) => p,
             Err(e) => return Ok(refused("cannot_share", format!("Huddle cannot let {with} watch {label} now: {e:#}"))),
         };
@@ -777,14 +790,16 @@ impl Daemon {
             ),
             command: format!("{} answer {with} share", crate::CLI),
         };
-        let started = self.begin_confirm(
+        let who = plan.grantee.clone();
+        let started = self.begin_confirm_giving(
             text,
+            plan,
+            Right::WatchFull,
             Box::new(move |d| {
-                d.give_grant(&plan, Right::WatchFull).map_err(|e| anyhow!("Nothing was given: {e:#}"))?;
                 if let Some(a) = &ask {
                     d.answer_with(a, "shared", None);
                 }
-                Ok(format!("{} may watch {} now.", plan.grantee, label))
+                Ok(format!("{who} may watch {label} now."))
             }),
         );
         match started {

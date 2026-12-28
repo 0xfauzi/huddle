@@ -713,7 +713,7 @@ impl Daemon {
         let text = page_text(format!("Change the rules of project {}", p.name), &lines);
         let (project, rules, approvers, wait) = (b.project, b.rules, b.approvers, b.wait_secs);
         let id = p.id.clone();
-        let r = self.begin_confirm_async(
+        let r = self.begin_confirm_here_async(
             text,
             Box::new(move |d| {
                 Box::pin(async move {
@@ -750,7 +750,7 @@ impl Daemon {
         let text = page_text(format!("Take the rules of project {} away", p.name), &lines);
         let id = p.id.clone();
         let said = old.clone();
-        self.begin_confirm_async(
+        self.begin_confirm_here_async(
             text,
             Box::new(move |d| {
                 Box::pin(async move {
@@ -781,7 +781,7 @@ impl Daemon {
         }
         lines.push("It is kept in the approval record, where teammates who check it see it.".into());
         let text = page_text("Turn the approval gate off on this computer".into(), &lines);
-        self.begin_confirm_async(
+        self.begin_confirm_here_async(
             text,
             Box::new(move |d| {
                 Box::pin(async move {
