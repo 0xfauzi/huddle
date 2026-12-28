@@ -649,7 +649,7 @@ def part_nowindow():
         P.see("alice", "How Huddle behaves here")
         t = P.text("alice")
         P.check("This computer: the full path is not offered, and the sentence says why",
-                "The full path needs Huddle\u2019s window, which cannot open on this computer" in t, t[:1500])
+                "The full path needs the window too" in t and "which cannot open on this computer" in t, t[:1500])
         change(P, "alice", "Messages from teammates\u2019 agents", "held for you", "refused")
         P.check("what shows teammates less is still changed at once",
                 until(lambda: re.search(r'default\s*=\s*"refuse"', conf(P, "alice")), 10), conf(P, "alice"))
@@ -1149,10 +1149,10 @@ def part_night():
     try:
         info = night(W)
         mn = lambda t: int(t[:2]) * 60 + int(t[3:])
-        now = mn(time.strftime("%H:%M", time.localtime()))
         def runs_now(who):
+            now = mn(time.strftime("%H:%M", time.localtime()))
             ts = W.do(who, "eval", js=TITLES) or []
-            nt = [t for t in ts if "notes-claude" in t]
+            nt = [t for t in ts if "notes-claude" in t and not t.startswith("Join ")]
             since = [re.search(r"since (\d\d:\d\d)", t) for t in nt]
             return (nt and all(m and 0 <= (now - mn(m.group(1))) % 1440 < 30 for m in since)), ts
         for who in ("omar", "ines"):
@@ -1317,12 +1317,12 @@ def part_last():
         time.sleep(3)
         t = P.text("alice")
         P.check("who may do what: the headline names both live rights of bob, beside 'Take back all 2'",
-                re.search(r"bob may approve commands in [^.]*and watch [^.]*until \d\d:\d\d\.", t) is not None
+                re.search(r"bob may approve commands in [^.]*and watch [^.]*until \d\d:\d\d( tomorrow)?\.", t) is not None
                 and "Take back all 2" in t, t[:600])
         g = P.B("eval", "alice", js=r"""(()=>{const th=[...document.querySelectorAll('#rights .rg-th')].map(e=>[e.classList.contains('old'),e.getBBox().y]);
           const old=th.find(x=>x[0]),live=th.filter(x=>!x[0]).map(x=>x[1]);
           const ax=[...document.querySelectorAll('#rights .tm-axis .tm-t:not(.now):not(.st)')].map(e=>[e.textContent,e.getBoundingClientRect()]).filter(x=>/^\d\d:\d\d$/.test(x[0]));
-          const px=ax.map(([t,r])=>[+t.slice(0,2)*60+ +t.slice(3),r.left+r.width/2]),pace=px.slice(1).map((q,i)=>(q[1]-px[i][1])/(q[0]-px[i][0]));
+          const px=ax.map(([t,r])=>[+t.slice(0,2)*60+ +t.slice(3),r.left+r.width/2]).map((q,i,a)=>[i&&q[0]<a[0][0]?q[0]+1440:q[0],q[1]])/* past midnight */,pace=px.slice(1).map((q,i)=>(q[1]-px[i][1])/(q[0]-px[i][0]));
           const bef=document.querySelector('#rights .rg-bef'),yOf=re=>{const e=[...document.querySelectorAll('#rights button,#rights span')].find(x=>re.test(x.textContent)&&!x.closest('.rg-bef'));return e?e.getBoundingClientRect().top:null};
           return {old:bef?bef.getBoundingClientRect().top:null,live:[yOf(/^approve in /),yOf(/^watch /)],pace,bef:bef?bef.textContent:null}})()""").get("value") or {}
         P.check("who may do what: the right taken back at once lies nearest the strand, under the live ones",

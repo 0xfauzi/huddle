@@ -5,7 +5,7 @@
 
 use crate::{
     client::Link,
-    proto::{Request, StatusLineInfo},
+    proto::{Request, StatusLineInfo, Waits},
 };
 use serde_json::Value;
 use std::time::Duration;
@@ -61,22 +61,86 @@ pub fn render(i: &StatusLineInfo) -> String {
         "off" => "huddle: off (this folder is off the network)".to_string(),
         _ => "huddle: does not see this session yet".to_string(),
     }];
-    if i.hosted {
-        parts.push(if i.guests.is_empty() {
-            "hosting, nobody joined".to_string()
-        } else {
-            format!("{} joined", i.guests.iter().map(|g| name(g)).collect::<Vec<_>>().join(", "))
-        });
-        parts.push(match (&i.driver, &i.mode) {
-            (Some(d), Some(m)) => format!("{} drives ({m})", name(d)),
-            (Some(d), None) => format!("{} drives", name(d)),
-            (None, _) => "you drive".to_string(),
+    // With the add-on every Claude Code session is shared in place from its start, so a session nobody joined says
+    // nothing of hosting or driving: "hosting, nobody joined | you drive" read as if the person hosted the session
+    // they were looking at.
+    if i.hosted && (!i.guests.is_empty() || i.driver.is_some()) {
+        if !i.guests.is_empty() {
+            parts.push(format!("{} joined", i.guests.iter().map(|g| name(g)).collect::<Vec<_>>().join(", ")));
+        }
+        parts.push(match (&i.driver, &i.mode, &i.next) {
+            (None, _, Some(n)) => format!("you drive, {} when this turn ends", name(n)),
+            (Some(d), Some(m), _) => format!("{} drives ({m})", name(d)),
+            (Some(d), None, _) => format!("{} drives", name(d)),
+            (None, _, None) => "you drive".to_string(),
         });
     }
     if i.halt {
         parts.push("halted: run huddle resume".into());
     }
-    parts.join(" | ")
+    // Who joined is said once: "bob in web | bob joined" named bob twice.
+    let here: Vec<String> = i.here.iter().filter(|p| !(i.hosted && i.guests.contains(p))).map(|p| name(p)).collect();
+    if !here.is_empty() {
+        let who = list(&here);
+        parts.insert(
+            1,
+            match &i.project {
+                Some(p) => format!("{who} in {}", name(p)),
+                None => format!("{who} online"),
+            },
+        );
+    }
+    let mut lines = vec![parts.join(" | ")];
+    // What waits for the person, on a line of its own: who wrote and the newest one's first words. Read only: the
+    // line never marks anything read; the page, or `huddle answer`, answers it.
+    if let Some(w) = &i.waiting {
+        lines.push(waiting_line(w));
+    }
+    if let Some(w) = &i.held {
+        lines.push(held_line(w));
+    }
+    lines.join("\n")
+}
+
+/// `1 from bob: can you pair at 3?`, `3 from bob and carol, newest from carol: thanks`.
+pub fn waiting_line(w: &Waits) -> String {
+    let from: Vec<String> = w.from.iter().map(|f| name(f)).collect();
+    let words = text(&w.first);
+    match from.as_slice() {
+        [one] => format!("{} from {one}: {words}", w.count),
+        [newest, ..] => format!("{} from {}, newest from {newest}: {words}", w.count, list(&from)),
+        [] => format!("{} for you: {words}", w.count),
+    }
+}
+
+/// `bob wrote to this session: please add a comment`, held until the person gives it to the agent or not.
+pub fn held_line(w: &Waits) -> String {
+    let newest = w.from.first().map(|f| name(f)).unwrap_or_default();
+    let words = text(&w.first);
+    let to = match w.to.as_deref() {
+        Some("this session") => "this session".to_string(),
+        Some(s) => format!("your {}", name(s)),
+        None => "your agents".to_string(),
+    };
+    if w.count == 1 {
+        format!("{newest} wrote to {to}, it waits for you: {words}")
+    } else {
+        format!("{} wait for you before your agents get them, newest from {newest} to {to}: {words}", w.count)
+    }
+}
+
+/// A teammate's words as the line shows them: printable characters only, at most 80.
+fn text(s: &str) -> String {
+    s.chars().filter(|c| !c.is_control()).take(80).collect()
+}
+
+/// `bob`, `bob and carol`, `bob, carol and dan`.
+fn list(names: &[String]) -> String {
+    match names {
+        [] => String::new(),
+        [one] => one.clone(),
+        [rest @ .., last] => format!("{} and {last}", rest.join(", ")),
+    }
 }
 
 #[cfg(test)]
@@ -111,7 +175,7 @@ mod tests {
     fn hosted_joined_driver_halt() {
         let mut i = info("live");
         i.hosted = true;
-        assert_eq!(render(&i), "huddle: on | hosting, nobody joined | you drive");
+        assert_eq!(render(&i), "huddle: on");
         i.guests = vec!["bob".into(), "carol".into()];
         assert_eq!(render(&i), "huddle: on | bob, carol joined | you drive");
         i.driver = Some("bob".into());
@@ -121,10 +185,42 @@ mod tests {
         i.mode = None;
         i.halt = true;
         assert_eq!(render(&i), "huddle: on | bob, carol joined | you drive | halted: run huddle resume");
+        i.halt = false;
+        i.next = Some("bob".into());
+        assert_eq!(render(&i), "huddle: on | bob, carol joined | you drive, bob when this turn ends");
+        // Who joined is not named again among who is online.
+        i.next = None;
+        i.here = vec!["bob".into(), "dave".into()];
+        i.project = Some("web".into());
+        assert_eq!(render(&i), "huddle: on | dave in web | bob, carol joined | you drive");
         // A halt outlives hosting.
         let mut j = info("live");
         j.halt = true;
         assert_eq!(render(&j), "huddle: on | halted: run huddle resume");
+    }
+
+    #[test]
+    fn who_is_here_and_what_waits() {
+        let mut i = info("live");
+        i.here = vec!["bob".into(), "carol".into()];
+        i.project = Some("web".into());
+        assert_eq!(render(&i), "huddle: on | bob and carol in web");
+        i.waiting = Some(Waits { count: 1, from: vec!["bob".into()], first: "can you pair at 3?".into(), to: None });
+        assert_eq!(render(&i), "huddle: on | bob and carol in web\n1 from bob: can you pair at 3?");
+        i.waiting = Some(Waits {
+            count: 3,
+            from: vec!["carol".into(), "bob".into()],
+            first: "th\u{1b}[2Janks".into(),
+            to: None,
+        });
+        assert_eq!(waiting_line(i.waiting.as_ref().unwrap()), "3 from carol and bob, newest from carol: th[2Janks");
+        let held = Waits {
+            count: 1,
+            from: vec!["bob".into()],
+            first: "add a comment".into(),
+            to: Some("this session".into()),
+        };
+        assert_eq!(held_line(&held), "bob wrote to this session, it waits for you: add a comment");
     }
 
     #[test]

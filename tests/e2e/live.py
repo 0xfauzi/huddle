@@ -21,8 +21,8 @@ model), found as `claude` on her PATH. Checks that:
 - `huddle pass bob` makes bob the driver (direct, in a live session); his prompt goes in by itself in a
   <huddle-drive> frame; `huddle take` while his turn runs stops it (its command is killed: the file it would make is
   never made) and his waiting prompt is dropped;
-- with alice's daemon frozen (SIGSTOP), bob's view says the connection to alice's computer is gone once her
-  machine's beat stops (R7), what he types then is not sent, and his view says she is back once her daemon goes on;
+- with alice's daemon frozen (SIGSTOP), bob's view says the link to alice's computer closed (R7), what he types
+  then is not sent, and his view is back in the session by itself once her daemon goes on;
 - killing alice's daemon (SIGKILL) closes the agent's input; the agent's waiting request fails and it exits; the
   restarted daemon says what it found in `huddle live status`, and bob is told to join again;
 - the link going (bob's daemon stopping) while bob drives gives the driver right back and stops his turn;
@@ -1065,14 +1065,14 @@ try:
         check("bob's waiting prompt never reached the session", not stream_in(MARK["D2"]))
         check("bob's view says he no longer drives", until(lambda: info("bob1", "live").get("driver") is None, 10))
 
-        # The host's daemon frozen (SIGSTOP): the link stays up, but its beat stops.
+        # The host's daemon frozen (SIGSTOP): nothing comes from it, so bob's Huddle takes the link for dead.
         dp = daemon_pid("alice")
         check("alice's daemon is found", dp is not None)
         os.kill(dp, signal.SIGSTOP)
         frozen_at = time.time()
         try:
-            check("with alice's daemon frozen, bob's view says the connection to her computer is gone (her beat "
-                  "stopped)", until(lambda: any(r.get("lost") for r in rows("bob1", "live_lost")), 45),
+            check("with alice's daemon frozen, bob's view says the link to her computer closed", until(
+                lambda: "machine closed" in text_of(out_of("bob1")), 45),
                   text_of(out_of("bob1"))[-600:])
             print(f"   bob's view said so {time.time() - frozen_at:.1f} s after alice's daemon was frozen", flush=True)
             type_into("bob1", f"are you there {MARK['Z1']}")
@@ -1082,11 +1082,8 @@ try:
         finally:
             os.kill(dp, signal.SIGCONT)
         check("once alice's daemon goes on, bob's view says her computer is back",
-              until(lambda: any(r.get("lost") is False for r in rows("bob1", "live_lost")), 30),
+              until(lambda: "back in alice's session" in text_of(out_of("bob1")), 30),
               text_of(out_of("bob1"))[-600:])
-        print(f"   (the link stayed up: bob's join did not end; frozen {time.time() - frozen_at:.1f} s in all)"
-              if "machine closed" not in text_of(out_of("bob1")) else "   the link closed while it was frozen",
-              flush=True)
         time.sleep(2)
         check("and his text never reached alice's view or the agent", not any(
             MARK["Z1"] in json.dumps(r) for r in rows("view1")) and not stream_in(MARK["Z1"]), str(rows("view1")[-3:]))

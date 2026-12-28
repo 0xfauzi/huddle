@@ -47,9 +47,11 @@ jobs:
         with: { name: huddle, path: target/debug }
       - run: |
           chmod +x target/debug/huddle
-          if grep -q playwright tests/e2e/page_story_browser.js && [[ "${{ matrix.run }}" == page_* || "${{ matrix.run }}" == web.py* ]]; then
+          # every script that drives the page goes through page_story, whatever its name
+          if [[ "$RUN" == page_* || "$RUN" == web.py* ]] || grep -q "page_story\|playwright\|_browser.js" "tests/e2e/${RUN%% *}"; then
             npm i -g playwright@1 >/dev/null && npx playwright install --with-deps chromium >/dev/null
           fi
+        env: { RUN: "${{ matrix.run }}" }
       - run: NODE_PATH=$(npm root -g) python3 tests/e2e/${{ matrix.run }}
       - run: test ! -s target/lock-order.log || { cat target/lock-order.log; exit 1; }
         if: always()

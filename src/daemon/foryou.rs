@@ -145,7 +145,19 @@ impl Thing {
         let agent = if agent.is_empty() { "the agent" } else { crate::agent::display_name(agent) };
         let (title, body) = match state {
             "released" => (format!("{host} sent your {noun} to {agent}"), format!("In {label}.")),
-            "ignored" => (format!("{host} set your {noun} aside"), format!("In {label}. It was not sent.")),
+            "ignored" => match note.split_once(" aside: ") {
+                Some((_, why)) => (format!("{host} set your {noun} aside"), util::one_line(why, 160)),
+                None => (format!("{host} set your {noun} aside"), format!("In {label}. It was not sent.")),
+            },
+            "taken" => (format!("{host} took your {noun} into their prompt"), format!("In {label}.")),
+            "changed" => (
+                format!("{host} sent your {noun}, changed"),
+                util::one_line(note.split_once(" changed: ").map_or(note, |x| x.1), 160),
+            ),
+            "answered" => (
+                format!("{host} answered your {noun}"),
+                util::one_line(note.split_once(" answered: ").map_or(note, |x| x.1), 160),
+            ),
             _ => (
                 format!("Your {noun} was not sent"),
                 format!("In {label}: {}.", util::one_line(note.trim_start_matches("not sent: "), 160)),
@@ -463,8 +475,18 @@ impl Daemon {
                             format!("approval:{}", w.id),
                             "approval",
                             &who,
-                            format!("{who} asks you to approve"),
-                            if w.by.is_some() {
+                            // The driver asked is the one who reads it: never "alice asks you" to alice.
+                            if who == self.person {
+                                format!("{owner}\u{2019}s {} asks you to approve", agent_of(&w.session))
+                            } else {
+                                format!("{who} asks you to approve")
+                            },
+                            if who == self.person {
+                                format!(
+                                    "In your turn in {owner}\u{2019}s session {name}, it {does}. Answer by {}.",
+                                    crate::render::hhmm(w.at)
+                                )
+                            } else if w.by.is_some() {
                                 format!(
                                     "{who} drives {owner}\u{2019}s session {name}, which {does}. Answer by {}.",
                                     crate::render::hhmm(w.at)
@@ -621,6 +643,23 @@ impl Daemon {
             out.push(
                 Thing::new(format!("shown:{}", s.id), "message", &who, title, util::one_line(&s.text, 200), "team")
                     .waits(s.at),
+            );
+        }
+        // A guest of a live session here asks to drive it.
+        for (sid, who, at) in self.wheel_waits() {
+            let name = view.sessions.iter().find(|s| s.id == sid).map(|s| s.label.clone()).unwrap_or_default();
+            let name = if name.is_empty() { "your session".to_string() } else { name };
+            out.push(
+                Thing::new(
+                    format!("wheel-ask:{sid}:{who}:{at}"),
+                    "drive-ask",
+                    &who,
+                    format!("{who} asks to drive {name}"),
+                    "Answer on Huddle's page. You keep the wheel until you do.".into(),
+                    &format!("session:{sid}"),
+                )
+                .about(&sid, &name)
+                .waits(at),
             );
         }
         // A teammate lets them watch it in full (which is what lets one join), and maybe drive: a session of theirs
@@ -987,7 +1026,7 @@ const BRING_TRIES: u32 = 8;
 
 impl Daemon {
     /// A press on a notification: a page opens at the place it was about (`go`).
-    async fn page_open_pressed(self: Arc<Self>, go: &str) {
+    pub(super) async fn page_open_pressed(self: Arc<Self>, go: &str) {
         // A page that acts for the person is open: the press brings it up there. A page Huddle opens now would only
         // watch: its launch file can be read by any program of this user, so a launch never carries the right to act.
         let since = Instant::now();

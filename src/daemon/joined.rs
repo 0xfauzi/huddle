@@ -26,7 +26,7 @@ use crate::{
 use anyhow::{Result, anyhow, bail};
 use iroh::EndpointId;
 use std::{
-    collections::{BTreeMap, HashMap, VecDeque},
+    collections::{BTreeMap, HashMap, HashSet, VecDeque},
     sync::Arc,
     time::Duration,
 };
@@ -124,6 +124,8 @@ pub(super) struct Hosted {
     pub(super) release: Arc<tokio::sync::Mutex<()>>,
     /// Whether the session is in a turn, from its hooks; None: not known (counted as idle).
     pub(super) busy: Option<bool>,
+    /// Turns that ended while hosted, from its hooks (`point`: a point fades when the next turn ends).
+    pub(super) turns_ended: u64,
     /// The host took the driver right back while hosting it and a halt was set: from then on a direct-mode prompt's
     /// frame says the right was passed again (`render::guest_drive_text`).
     pub(super) taken_back: bool,
@@ -139,15 +141,15 @@ pub(super) struct Hosted {
 }
 
 /// This machine's join of a teammate's session. One at a time.
-struct GuestSide {
-    origin: EndpointId,
-    host: String,
-    session: String,
-    view: Option<JoinedView>,
+pub(super) struct GuestSide {
+    pub(super) origin: EndpointId,
+    pub(super) host: String,
+    pub(super) session: String,
+    pub(super) view: Option<JoinedView>,
     /// The join view's connection: the join lasts while it is open.
     conn: u64,
     /// The inputs sent, with their role and what became of them.
-    sent: HashMap<String, (Role, String)>,
+    pub(super) sent: HashMap<String, (Role, String)>,
     /// Inputs sent that no receipt answered yet, by id: what is sent again, once, after the join is made again.
     unanswered: HashMap<String, (Signed<GuestInput>, String)>,
     /// The join ended because the link to the host's machine closed (its computer asleep, the network gone), not by
@@ -166,7 +168,7 @@ const RESEND_MAX_MS: i64 = grant::SKEW_MS - 60_000;
 pub(super) struct State {
     /// By the session's activity id.
     pub(super) hosted: HashMap<String, Hosted>,
-    as_guest: Option<GuestSide>,
+    pub(super) as_guest: Option<GuestSide>,
     pub(super) rows: VecDeque<JoinRow>,
     next_row: u64,
     /// Input ids taken here, with when: a replay is refused.
@@ -195,6 +197,10 @@ pub(super) struct State {
     /// By the session's key: what its next prompt hook tells the model once, after the host passed the driver right
     /// again following a halt (`drive::notice_text`). In memory only.
     pub(super) notices: HashMap<String, String>,
+    /// By the session's key: the host let it use tools again after a halt (`huddle resume`, or Huddle's page), so its
+    /// next prompt, whoever's, tells the model once that the earlier stop no longer applies; without it the model goes
+    /// on refusing. In memory only.
+    pub(super) resumed: HashSet<String>,
 }
 
 pub(super) fn row(kind: &str, session: &str, note: String) -> JoinRow {
@@ -304,7 +310,8 @@ impl Daemon {
     // The host's side.
 
     /// Hosts the session `session` of this machine's person while the connection `conn` lasts. A second `huddle host`
-    /// for the same session takes it over.
+    /// for the same session takes it over. A live session stays its own: another view of it (Claude Code's add-on, which
+    /// shares every session it runs in) keeps nothing open, so its closing ends nothing for the guests.
     pub(super) fn host(&self, conn: u64, session: &str) -> Result<HostedView> {
         let team = self.team_state().ok_or_else(|| anyhow!("not in a team"))?;
         let (key, id, label, repo) = self.resolve_session(session)?;
@@ -313,8 +320,10 @@ impl Daemon {
             let mut st = self.joined.lock().unwrap();
             let taken = match st.hosted.get_mut(&id) {
                 Some(h) => {
-                    h.conn = conn;
-                    h.page = false;
+                    if !h.live {
+                        h.conn = conn;
+                        h.page = false;
+                    }
                     true
                 }
                 None => {
@@ -335,6 +344,7 @@ impl Daemon {
                         writing: None,
                         release: Arc::new(tokio::sync::Mutex::new(())),
                         busy: None,
+                        turns_ended: 0,
                         taken_back,
                         permission_mode: None,
                         live: false,
@@ -438,6 +448,15 @@ impl Daemon {
         st.as_guest.as_ref().is_some_and(|g| g.origin == *peer && g.session == session)
     }
 
+    /// Whether the host's machine `peer` still has this machine in `session`: joined, and not told since that it is out.
+    /// What a live session says after that is not for this machine.
+    pub(super) fn joined_in(&self, peer: &EndpointId, session: &str) -> bool {
+        let st = self.joined.lock().unwrap();
+        st.as_guest
+            .as_ref()
+            .is_some_and(|g| g.origin == *peer && g.session == session && g.view.as_ref().is_none_or(|v| v.joined))
+    }
+
     /// Ends hosting the session `id`: each guest is told why, and each waiting input of theirs is dropped. A guest who
     /// drove it no longer does: a driver change row says so, with `code` as its why.
     fn end_hosting(&self, id: &str, why: &dyn Fn(&str) -> String, code: &str) {
@@ -449,6 +468,11 @@ impl Daemon {
             self.send_joined(peer, Some(g.link), Wire::JoinState { view: Box::new(view) });
         }
         for p in &h.waiting {
+            // A suggestion nobody answered stays in the record as open (`decide.rs`).
+            if p.signed.body.role == Role::Suggest {
+                let words = crate::together::plain(&p.text, 300);
+                self.hist.with(|k| k.note(id, p.arrived, "open", &p.signed.body.guest, &words));
+            }
             let note = format!("not sent: {why}");
             let w = Wire::GuestReceipt { id: p.signed.body.id.clone(), state: "dropped".into(), note };
             self.send_joined(&p.signed.by, None, w);
@@ -467,6 +491,7 @@ impl Daemon {
             host: self.person.clone(),
             origin: self.key.public(),
             joined: false,
+            back_soon: false,
             why: Some(why.to_string()),
             you: "navigator".into(),
             driver: None,
@@ -490,6 +515,7 @@ impl Daemon {
             host: self.person.clone(),
             origin: self.key.public(),
             joined: true,
+            back_soon: false,
             why: None,
             you: if drives { "driver" } else { "navigator" }.into(),
             driver: h.driver.person().map(str::to_string),
@@ -573,6 +599,7 @@ impl Daemon {
                     host: self.person.clone(),
                     origin: self.key.public(),
                     joined: false,
+                    back_soon: false,
                     why: None,
                     you: "navigator".into(),
                     driver: None,
@@ -718,6 +745,7 @@ impl Daemon {
                 "the link to {}'s machine closed: Huddle joins again by itself once it answers, if {} still hosts it",
                 g.host, g.host
             ));
+            v.back_soon = true;
             g.link_lost = true;
             g.rejoining = false;
             let session = g.session.clone();
@@ -780,6 +808,7 @@ impl Daemon {
             );
             if let Some(v) = g.view.as_mut() {
                 v.why = Some(why.clone());
+                v.back_soon = false;
             }
             let note = format!("you are no longer in {}'s session: {why}", g.host);
             st.push(row("note", session, note));
@@ -835,9 +864,22 @@ impl Daemon {
             }
             (g, view)
         };
+        // Nothing more of the live session goes to them, before anything below says something in it.
+        self.live_peer_gone(id, peer);
         if let Some(view) = view {
             self.send_joined(peer, Some(g.link), Wire::JoinState { view: Box::new(view) });
         }
+        // What waited for them to answer (`approve`) goes back to the host at once.
+        let woke = lost == "lost" && util::woke_within(super::drive::WOKE_MS);
+        let gone = if woke {
+            "was cut off while this computer stopped answering"
+        } else if lost == "lost" {
+            "stopped answering"
+        } else {
+            "left the session"
+        };
+        self.handed_back(id, &g.person, &format!("{} {gone}", g.person));
+        self.wheel_gone(id, &g.person);
         // Why a guest who did not drive is gone, on the host's live page: a computer that stopped answering did not
         // leave, and one taken out of the team did not either. (A driver's going is said by `driver_lost`.)
         if !drove {
@@ -845,6 +887,9 @@ impl Daemon {
             let said = match (self.out_of_team(peer), lost) {
                 (Some("removed"), _) => Some(format!("{who} was taken out of {}.", self.team_shown())),
                 (Some(_), _) => Some(format!("{who} left {}.", self.team_shown())),
+                (None, "lost") if woke => {
+                    Some(format!("This computer stopped answering for a while and lost the link to {who}'s."))
+                }
                 (None, "lost") => Some(format!("{who}'s computer stopped answering.")),
                 _ => None,
             };
@@ -1099,6 +1144,9 @@ impl Daemon {
             st.push(row_of(format!("you forwarded {}'s {} {}", b.guest, b.role.noun(), p.code), "released"));
         }
         self.save_halts();
+        if b.role == Role::Drive {
+            self.wheel_turn_began(&session, Some(&b.guest));
+        }
         self.joined_changed.notify_waiters();
         let note = format!("{} forwarded it into the session", self.person);
         self.send_joined(&peer, link, Wire::GuestReceipt { id: b.id.clone(), state: "released".into(), note });
@@ -1120,8 +1168,10 @@ impl Daemon {
             let mut r = row("receipt", &session, format!("you dropped {}'s {} {}", b.guest, b.role.noun(), p.code));
             (r.person, r.code, r.state) = (Some(b.guest.clone()), Some(p.code.clone()), Some("ignored".into()));
             st.push(r);
-            p
+            (session, p)
         };
+        let (session, p) = p;
+        self.keep_aside(&session, &p, "");
         self.joined_changed.notify_waiters();
         if p.signed.body.role == Role::Drive {
             self.record_refused(&p.signed, &format!("ignored by {}", self.person));
@@ -1601,8 +1651,15 @@ impl Daemon {
         let team = self.team_state().ok_or_else(|| anyhow!("not in a team"))?;
         let view = {
             let st = self.joined.lock().unwrap();
-            st.as_guest.as_ref().and_then(|g| g.view.clone()).filter(|v| v.joined)
+            st.as_guest.as_ref().and_then(|g| g.view.clone()).filter(|v| v.joined || v.back_soon)
         };
+        if let Some(v) = view.as_ref().filter(|v| v.back_soon) {
+            bail!(
+                "The connection to {0}'s computer is gone: nothing was sent. Huddle joins again by itself once {0}'s \
+                 computer answers.",
+                v.host
+            );
+        }
         let view =
             view.ok_or_else(|| anyhow!("You are not in a joined session: run `{} join-session`.", crate::CLI))?;
         if let Some(why) = self.live_guest_lost(&view.origin, &view.session) {
@@ -1704,6 +1761,7 @@ impl Daemon {
         *s = state.clone();
         // One that waits for the host stays until it is answered for good: the host's machine drops what waits from a
         // guest whose link closed, and it is sent again once the join is made again.
+        let words = g.unanswered.get(&id).map(|x| x.1.clone());
         if state != "queued" {
             g.unanswered.remove(&id);
         }
@@ -1718,7 +1776,9 @@ impl Daemon {
                 format!("your {} {} went into the session", role.noun(), short(&id))
             }
             "released" => format!("{host} forwarded your {} {} into the session", role.noun(), short(&id)),
+            "ignored" if note.contains(" aside: ") => format!("your {} {}: {note}", role.noun(), short(&id)),
             "ignored" => format!("{host} dropped your {} {}", role.noun(), short(&id)),
+            "taken" | "answered" | "changed" => format!("your {} {}: {note}", role.noun(), short(&id)),
             other => format!("your {} {} was {other}: {note}", role.noun(), short(&id)),
         };
         let mut r = row("receipt", &session, said);
@@ -1732,6 +1792,22 @@ impl Daemon {
             .unwrap_or_default();
         drop(st);
         self.joined_changed.notify_waiters();
+        // The guest's own record (`decide.rs`): their suggestion set aside, and why, or left with no answer.
+        if let (Role::Suggest, Some(words)) = (role, words.as_deref()) {
+            let words = crate::together::plain(words, 300);
+            let at = util::now_ms();
+            match state.as_str() {
+                "ignored" => {
+                    let why = note.split_once(" aside: ").map(|x| crate::together::plain(x.1, 240)).unwrap_or_default();
+                    let text = format!("{words}{}{why}", super::decide::ASIDE_SEP);
+                    self.hist.with(|k| k.note(&session, at, "aside", &self.person, &text));
+                }
+                "dropped" => {
+                    self.hist.with(|k| k.note(&session, at, "open", &self.person, &words));
+                }
+                _ => {}
+            }
+        }
         // The live session's page says it under what was written.
         self.live_changed.notify_waiters();
         // What became of what they suggested is theirs to know (a prompt they drove that went in by itself is not news).

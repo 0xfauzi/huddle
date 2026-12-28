@@ -85,7 +85,20 @@ const readline = require('readline');
       case 'click': {
         const l = find(m);
         await l.scrollIntoViewIfNeeded({ timeout: ms }).catch(() => {});
-        await l.click({ timeout: ms });
+        // held as long as a person holds a press: what redraws the page in between must not lose it
+        await l.click({ timeout: ms, delay: +(process.env.HUDDLE_PRESS_MS ?? 100) });
+        return true;
+      }
+      // a press held `ms` long, while `js` runs in the page once a frame (what redraws it meanwhile)
+      case 'hold': {
+        const page = get(m.page).page;
+        let b = null;
+        for (let i = 0; i < 50 && !b; i++) { b = await find(m).boundingBox().catch(() => null); if (!b) await page.waitForTimeout(100); }
+        await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+        await page.mouse.down();
+        await page.evaluate(`new Promise((done) => { const end = performance.now() + ${+m.ms};
+          const go = () => { ${m.js || ''}; performance.now() < end ? requestAnimationFrame(go) : done(); }; go(); })`);
+        await page.mouse.up();
         return true;
       }
       case 'fill': {
@@ -102,6 +115,7 @@ const readline = require('readline');
       case 'download': { const [d] = await Promise.all([get(m.page).page.waitForEvent('download', { timeout: ms }), find(m).click({ timeout: ms })]); await d.saveAs(m.path); return d.suggestedFilename(); }
       case 'choose': { await find(m).selectOption(m.value, { timeout: ms }); return true; }
       case 'press': await get(m.page).page.keyboard.press(m.key); return true;
+      case 'hover': { const l = m.css ? get(m.page).page.locator(m.css).first() : find(m); await l.scrollIntoViewIfNeeded({ timeout: ms }).catch(() => {}); await l.hover({ timeout: ms }); return true; }
       case 'size': await get(m.page).page.setViewportSize({ width: m.width, height: m.height || 900 }); return true;
       case 'dark': await get(m.page).page.emulateMedia({ colorScheme: m.dark ? 'dark' : 'light' }); return true;
       case 'enabled': return await find(m).isEnabled({ timeout: ms });
@@ -114,7 +128,7 @@ const readline = require('readline');
           const t = await p.evaluate(() => document.body.innerText).catch(() => '');
           const hit = m.re ? new RegExp(m.re).test(t) : t.includes(m.text);
           if (m.not ? !hit : hit) return true;
-          if (Date.now() > end) throw new Error((m.not ? 'still shows ' : 'never showed ') + (m.re || m.text) + '\n--- the page said:\n' + t.slice(0, 1500));
+          if (Date.now() > end) throw new Error((m.not ? 'still shows ' : 'never showed ') + (m.re || m.text) + '\n--- the page said:\n' + t.slice(0, 2400));
           await new Promise((r) => setTimeout(r, 150));
         }
       }

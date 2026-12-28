@@ -426,7 +426,7 @@ def rows():
     out = []
     for line in open(os.path.join(ROOT, "docs", "page-coverage.md")):
         cells = [c.strip() for c in line.strip().strip("|").split("|")]
-        if len(cells) >= 3 and cells[-1].startswith("`") and cells[-1].endswith("`"):
+        if len(cells) >= 3 and cells[-1].startswith("`") and cells[-1].endswith("`") and "tests/e2e/" not in cells[-1]:
             out.append((cells[0].strip("`"), cells[-1].strip("`")))
     return out
 
@@ -457,6 +457,7 @@ def go(P, who, place):
         if place == "person":
             P.click(who, "bob")
         if place == "who":
+            P.see(who, "This computer", ms=20000)  # (Team is drawn)
             if P.B("count", who, role="button", name="More").get("value"):  # once open, it reads Less
                 P.click(who, "More")
             P.click(who, "Who may do what")
@@ -533,6 +534,16 @@ def tour(P, before=None):
             body = re.search(rf"^async function {h.group(1)}\(.*?(?=^async function |\Z)", src, re.S | re.M)
             P.check(f"{line.split('|')[1].strip()}: harness:{h.group(1)} clicks through the page",
                     body and "await press(" in body.group(0), h.group(0))
+            continue
+        # a script of its own: it is there, clicks, and is one of those the full run on GitHub runs (runs.txt), or of
+        # those that need the real Claude Code and an account (runs-real.txt), which a person starts
+        own = re.search(r"`tests/e2e/(\w+\.py)[^`]*`(?: \([^|]*\))? \|\s*$", line)
+        if own:
+            src = text_of(os.path.join(ROOT, "tests", "e2e", own.group(1))) or ""
+            ran = {r.split()[0] for f in ("runs.txt", "runs-real.txt")
+                   for r in (text_of(os.path.join(ROOT, "tests", "e2e", f)) or "").splitlines() if r.strip()}
+            P.check(f"{line.split('|')[1].strip()}: {own.group(1)} clicks through the page and is run",
+                    re.search(r"\b[PW]\.click\(|B\(\"click\"|\.click\(", src) and own.group(1) in ran, own.group(1))
             continue
         m = re.search(r"\| e2e:(\w+) (\w+) \|\s*$", line)
         if not m:

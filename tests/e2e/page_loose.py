@@ -224,6 +224,7 @@ def part_asleep():
     """bob's computer sleeps for minutes (his daemon stopped with SIGSTOP, as a laptop lid or a suspended workspace
     leaves it), then wakes: what alice and bob see meanwhile, and whether everything comes back by itself."""
     P = Part("asleep", {"alice": "mbp", "bob": "xps"})
+    P.delivers("alice", "bob")
     secs = int(os.environ.get("HUDDLE_ASLEEP_SECS", "150"))
     try:
         S.team_cli(P)
@@ -584,7 +585,7 @@ def part_claude():
             return found[-1].replace(" ", "") if found else None
         w = P.answer_window("alice", until(new_code, 20))
         P.check("passing the wheel to bob goes through Huddle's window, which names him", "bob" in w, w)
-        P.see("bob", "Send to Claude", ms=30000)
+        P.take_wheel("bob")
         time.sleep(1)
         P.fill("bob", "What should Claude do?",
                "Use the Bash tool to run exactly this command: touch made-by-bob.txt. Then reply done.")
@@ -599,7 +600,7 @@ def part_claude():
                 until(lambda: os.path.exists(os.path.join(code, "made-by-bob.txt")), 90), os.listdir(code))
         # What was run: the command, and under it how it ended (the run cell as it is now)
         P.check("bob reads that his command ran and worked",
-                until(lambda: re.search(r"touch made-by-bob\.txt\s*\n\s*Worked", P.text("bob")), 60) is not None,
+                until(lambda: re.search(r"touch made-by-bob\.txt\s+worked", P.text("bob")), 60) is not None,
                 P.text("bob")[-800:])
         P.shot("bob", "drove")
         P.says_true("bob", "drove-real")
@@ -1032,6 +1033,12 @@ while True:
         P.check("the relay's log has only starts, team sizes, short ids; never the key", team_key not in log, log[-800:])
     except Step as e:
         P.check(f"the story went on ({e})", False, e)
+        for who in ("alice", "bob", "carol"):  # what each page showed then, blank or not
+            try:
+                P.shot(who, f"failed-{who}")
+                print(f"--- {who}'s page:\n{P.text(who)[:1200]!r}", flush=True)
+            except Exception as x:
+                print(f"--- {who}'s page: {x}", flush=True)
     finally:
         for who in ("alice", "bob", "carol"):
             try:

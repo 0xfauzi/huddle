@@ -22,9 +22,11 @@ function place(){const p=HUD.nav.where();if(p==='team')return'team';if(p==='sess
 /* the keys of what waits that the screen draws in view now: what carries data-fy, shown, and within the window's height
    (a line that folds some away, "2 more wait for you", carries theirs too: it says they are there). `own` leaves out
    the header's line (pill), which stands for what the screen does not draw. */
-function drawn(own){const out=new Set,H=innerHeight;for(const e of document.querySelectorAll('[data-fy]')){if(own&&e.closest('#waits'))continue;const r=e.getBoundingClientRect();if(!r.width&&!r.height||r.bottom<=0||r.top>=H)continue;/* what is dimmed or faded out (an open panel steps the day back) is not shown: what waits there is in the line, or its count. An entrance (an animation running) counts as shown: the line is read again each second */{let o=1;for(let a=e;a&&a!==document.body;a=a.parentElement)if(!a.getAnimations?.().length)o*=+getComputedStyle(a).opacity;if(o<.5)continue}for(const k of e.dataset.fy.split(' '))if(k)out.add(k)}
+function drawn(own){const out=new Set,H=innerHeight;for(const e of document.querySelectorAll('[data-fy]')){if(own&&e.closest('#waits'))continue;const r=e.getBoundingClientRect();/* what the session page's own column draws counts as shown, scrolled out of view or not (the column is the place for it) */const col9=!!e.closest('#todo');if(!r.width&&!r.height||!col9&&(r.bottom<=0||r.top>=H))continue;/* what is dimmed or faded out (an open panel steps the day back) is not shown: what waits there is in the line, or its count. An entrance (an animation running) counts as shown: the line is read again each second */{let o=1;for(let a=e;a&&a!==document.body;a=a.parentElement)if(!a.getAnimations?.().length)o*=+getComputedStyle(a).opacity;if(o<.5)continue}for(const k of e.dataset.fy.split(' '))if(k)out.add(k)}
  /* a session's own page draws what its agent asks of its host and what guests suggest there (follow.js) */
  const pl=place();if(pl.startsWith('session:'))for(const w of C.view()?.waiting||[])if(w.session===pl.slice(8)&&/^(permission|suggestion|hosted)$/.test(w.kind))out.add(`${w.kind==='hosted'?'suggestion':w.kind}:${w.id}`);
+ /* and who asks it for the wheel (wheel.js) */
+ if(pl.startsWith('session:'))for(const t of all())if(t.kind==='drive-ask'&&t.session===pl.slice(8))out.add(t.key);
  /* and, to one who may join it, its Join (the right column's first words) */
  if(pl.startsWith('session:')&&document.querySelector('#next,#todo'))out.add('join:'+pl.slice(8));
  return[...out].sort()}
@@ -42,7 +44,10 @@ const gkey=t=>t.kind==='message'?'m:'+(t.from||t.title)+(/ answered you/.test(t.
 const groups=ws=>{const m=new Map;for(const t of ws){const k=gkey(t);m.set(k,(m.get(k)||0)+1)}return m};
 /* (a computer taken out of its team, or no team yet: nothing waits for its person here, whatever was heard before) */
 const teamless=()=>!!HUD.state&&!HUD.state.team;
-function tab(){const n=teamless()?0:groups(T.waits).size;if(teamless())T.waits=[];document.title=n?`(${n}) Huddle`:'Huddle';const k=Math.min(n,3),c=myInk();for(let i=0;i<4;i++){const l=document.getElementById('ic'+i);if(!l)continue;const was=l.getAttribute('href'),u=was.replace(/icon-\d(-[0-9a-f]{6})?\.svg$/,`icon-${i}${c?'-'+c:''}.svg`);if(u!==was)l.setAttribute('href',u);/* the one icon in use; the others are not loaded */if(l.getAttribute('rel')!==(i===k?'icon':'x-off'))l.setAttribute('rel',i===k?'icon':'x-off')}}
+/* what waits, with the knocks of the room (room.js): a knock is one thing that waits, as a message is */
+/* (a session one may join because a knock brought the right is the knock: said once) */
+const all=()=>{const k=teamless()?[]:HUD.room?.told?.()||[],ks=new Set(k.map(x=>x.session));return[...T.waits.filter(t=>!(t.kind==='join'&&ks.has(t.session))),...k]};
+function tab(){const n=teamless()?0:groups(all()).size;if(teamless())T.waits=[];document.title=n?`(${n}) Huddle`:'Huddle';const k=Math.min(n,3),c=myInk();for(let i=0;i<4;i++){const l=document.getElementById('ic'+i);if(!l)continue;const was=l.getAttribute('href'),u=was.replace(/icon-\d(-[0-9a-f]{6})?\.svg$/,`icon-${i}${c?'-'+c:''}.svg`);if(u!==was)l.setAttribute('href',u);/* the one icon in use; the others are not loaded */if(l.getAttribute('rel')!==(i===k?'icon':'x-off'))l.setAttribute('rel',i===k?'icon':'x-off')}}
 matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change',tab);
 
 /* what the screen in view says itself: the wheel, on the session's own page (follow.js) */
@@ -86,14 +91,14 @@ T.join=async t=>{C.say(`Asking to join ${t.label||'the session'}\u2026`);try{con
 /* opened by a press on a notification: at the place it was about, the keyboard on the button of what it was about
    (else of the first thing that waits there), once the screen has drawn it */
 T.boot=g0=>{if(!g0)return;const[go,key]=String(g0).split(' ');if(go==='team')HUD.nav.place('team');else if(go==='project')HUD.nav.project();else if(go.startsWith('session:'))HUD.nav.session(go.slice(8));keyOn(key)};
-function keyOn(key){let n=0;const put=()=>{const at=key&&[...document.querySelectorAll('[data-fy]')].find(e=>!e.closest('#waits')&&e.dataset.fy.split(' ').includes(key));if(at)at.scrollIntoView?.({block:'nearest'});/* its main step (a pill: Answer, Let in, Look at it), not a link in its words */const pick=e=>e&&(e.querySelector('button.k:not([disabled])')||e.querySelector('button:not([disabled])'));const b=(at||n>=8)&&(pick(at)||document.querySelector('[data-fy]:not(#waits *) button.k:not([disabled])')||document.querySelector('[data-fy]:not(#waits *) button:not([disabled])'));if(b){b.focus();/* a screen that puts the keyboard at its start once drawn does not take it from here */setTimeout(()=>{if(b.isConnected&&document.activeElement!==b&&!b.closest('#waits'))b.focus()},700);return}if(++n<20)setTimeout(put,250)};setTimeout(put,300)}
+function keyOn(key){let n=0;const put=()=>{const at=key&&[...document.querySelectorAll('[data-fy]')].find(e=>!e.closest('#waits')&&e.dataset.fy.split(' ').includes(key));if(at)at.scrollIntoView?.({block:'nearest'});/* its main step (a pill: Answer, Let in, Look at it), not a link in its words *//* never one that sends an answer by itself (Yes, Later, No): Answer beside them opens the field */const pick=e=>e&&(e.querySelector('.qa9 .lnk:not([disabled])')||e.querySelector('button.k:not([disabled])')||e.querySelector('button:not([disabled])'));const b=(at||n>=8)&&(pick(at)||document.querySelector('[data-fy]:not(#waits *) button.k:not([disabled])')||document.querySelector('[data-fy]:not(#waits *) button:not([disabled])'));if(b){b.focus();/* a screen that puts the keyboard at its start once drawn does not take it from here */setTimeout(()=>{if(b.isConnected&&document.activeElement!==b&&!b.closest('#waits'))b.focus()},700);return}if(++n<20)setTimeout(put,250)};setTimeout(put,300)}
 
 /* WHAT WAITS, ON EVERY SCREEN: Team, Project, Session, Turn, File, and with any panel open. Where the screen in view does
    not draw a thing that waits in sight (a session's page, a panel over the day, a row scrolled away), one line in the
    header says it, in the words of the computer's own notification, with the day where it came on another, and goes
    where it is answered. Asked to approve with a deadline comes first and says until when; someone asking to join has
    Let them watch it beside it. Never more than one line: the rest are counted. It takes no room of the page's own. */
-const RANK=['approval','permission','asks','join','suggestion','held','message'];
+const RANK=['approval','permission','asks','drive-ask','knock','join','suggestion','held','message'];
 const rank=t=>{const i=RANK.indexOf(t.kind);return i<0?9:i};
 const sidOf=t=>t.session||(t.places||[]).find(p=>p.startsWith('session:'))?.slice(8)||null;
 /* a time as a person says it: today the clock, else the day too ("yesterday at 18:48") */
@@ -104,9 +109,10 @@ function go(t){const sid=sidOf(t);
  /* a request to approve is answered on the project day, where its window opens */
  if(t.kind==='approval'){HUD.nav.project();keyOn(t.key);return}
  T.boot(`${t.go||'team'} ${t.key}`)}
+T.go=go;
 let pillKey='';
 function pill(){const b=document.getElementById('waits');if(!b)return;
- const on=HUD.boot?.me&&!(HUD.nav.where?.()==="start"),seen=new Set(on?drawn(true):[]),out=on?T.waits.filter(t=>!seen.has(t.key)).sort((a,c)=>rank(a)-rank(c)||(a.kind==='message'?c.at-a.at:a.at-c.at)):[];
+ const on=HUD.boot?.me&&!(HUD.nav.where?.()==="start"),seen=new Set(on?drawn(true):[]),out=on?all().filter(t=>!seen.has(t.key)).sort((a,c)=>rank(a)-rank(c)||(a.kind==='message'?c.at-a.at:a.at-c.at)):[];
  if(!out.length){if(!b.hidden){b.hidden=true;b.replaceChildren();b.removeAttribute('data-fy');pillKey=''}return}
  const G=groups(out),t=out[0],n1=G.get(gkey(t)),more=G.size-1,dl=t.until?`, answer by ${C.hm(t.until)}`:'',words=`${t.title}${n1>1?`, ${nw(n1)} times`:''}${dl||dayOf(t)}`;
  const let9=t.kind==='asks'&&t.session&&HUD.screens.write?.letIn?.(t.from,t.session),k=[words,more,let9?.dataset?.k||'',let9?.textContent||''].join('|');
@@ -117,7 +123,9 @@ function pill(){const b=document.getElementById('waits');if(!b)return;
  const said=(t.kind==='message'||t.kind==='suggestion')&&t.body?String(t.body).replace(/\s+/g,' ').trim():'';/* a suggestion says its words too, as its notification does */
  /* an ask names its session; on that session's own page the name can go when the line is short of room (fit) */
  const nm=t.kind==='asks'&&t.label&&t.session&&place()==='session:'+t.session?t.title.lastIndexOf(' '+t.label):-1,title=nm>0?[t.title.slice(0,nm),h('span',{cls:'wnm9'},t.title.slice(nm))]:t.title;
- b.replaceChildren(h('button',{cls:'k s',on:()=>go(t),'aria-label':T.label(words,said,more)},h('span',{cls:'t9'},title),h('span',{cls:'d9'},`${n1>1?`, ${nw(n1)} times`:''}${dl||dayOf(t)}`),said?h('span',{cls:'b9'},`: ${said}`):null),more?h('button',{cls:'lnk',on:()=>HUD.nav.place('team')},`and ${nw(more)} more`):null,let9||null);
+ /* a knock is answered in the line itself: Look joins in one press (room.js) */
+ if(t.kind==='knock'&&HUD.room){const w=t.w,R9=HUD.room,kk='knock|'+t.key+'|'+more;if(kk===pillKey&&!b.hidden)return;pillKey=kk;if(HUD.askp?.pill(b,t,more,nw)){b.dataset.fy=out.map(x=>x.key).join(' ');b.hidden=false;fit(b);return}b.replaceChildren(h('span',{cls:'k s kn9'},h('span',{cls:'t9'},t.title),t.body?h('span',{cls:'b9'},`: ${t.body}`):null),h('button',{cls:'k s kl9',on:()=>w.kind==='share'?R9.act({act:'answer',id:w.id,answer:'share'}):R9.look(w)},w.kind==='share'?'Share it':'Look'),w.kind==='share'?null:h('button',{cls:'lnk',on:()=>R9.act({act:'answer',id:w.id,answer:'later'})},'In 10 minutes'),h('button',{cls:'lnk',on:()=>R9.act({act:'answer',id:w.id,answer:'not_now'})},'Not now'),more?h('button',{cls:'lnk',on:()=>HUD.nav.place('team')},`and ${nw(more)} more`):null);b.dataset.fy=out.map(x=>x.key).join(' ');b.hidden=false;fit(b);return}
+ b.replaceChildren(h('button',{cls:'k s',on:()=>go(t),'aria-label':T.label(words,said,more)},h('span',{cls:'t9'},title),/* what was said follows who said it, in quotes, and the time comes last (not "alice answered you, 18:08: later") */said?h('span',{cls:'b9','data-w':said},`: \u201c${said}\u201d`):null,h('span',{cls:'d9'},`${n1>1?`, ${nw(n1)} times`:''}${dl||dayOf(t)}`)),more?h('button',{cls:'lnk',on:()=>HUD.nav.place('team')},`and ${nw(more)} more`):null,let9||null);
  b.dataset.fy=out.map(x=>x.key).join(' ');b.hidden=false;/* an ask to join is shown whole in the line too */if((said||t.kind==='asks')&&t.key.startsWith('shown:'))HUD.screens.write?.toldShown?.([t.key.slice(6)]);
  if(had){const n=[...b.querySelectorAll('button')].find(x=>(x.dataset.k||x.textContent)===had);n?.focus({preventScroll:true})}
  fit(b)}
@@ -125,7 +133,11 @@ function pill(){const b=document.getElementById('waits');if(!b)return;
    words on one line, the tabs whole, the pill's first words whole. First the window's words get shorter, then an ask
    leaves out the name of the session whose page this is; and when that is not enough, the line takes a row of its own
    under the header, whole, as at a half-screen's width. How many more wait is always said. */
-function fit(b){if(b.hidden)return;b.classList.remove('f1','f2','f3');const hd=b.closest('header'),t=b.querySelector(':scope>.k .t9'),ow=e=>!!e&&e.scrollWidth>e.clientWidth+1,
+/* the words in quotes, cut at a whole word with the closing quote kept (a cut by the browser loses the quote and leaves
+   a gap before the comma: "I am stepping away for te\u2026 , 23:46") */
+function cut9(b){const s=b.querySelector('.b9[data-w]');if(!s)return;const w=s.dataset.w,ok=()=>s.scrollWidth<=s.clientWidth+1;s.textContent=`: \u201c${w}\u201d`;if(ok())return;
+ const ws=w.split(' ');for(let n=ws.length-1;n>=1;n--){s.textContent=`: \u201c${ws.slice(0,n).join(' ').replace(/[,.;:!?]+$/,'')}\u2026\u201d`;if(ok())return}}
+function fit(b){if(b.hidden)return;queueMicrotask(()=>cut9(b));b.classList.remove('f1','f2','f3');const hd=b.closest('header'),t=b.querySelector(':scope>.k .t9'),ow=e=>!!e&&e.scrollWidth>e.clientWidth+1,
  over=()=>ow(b)||ow(t)||ow(hd)||ow(document.getElementById('where'))||ow(document.getElementById('zoom'));
  for(const f of['f1','f2']){if(!over())return;b.classList.add(f)}if(over()){b.classList.remove('f1','f2');b.classList.add('f3')}}
 addEventListener('resize',()=>{const b=document.getElementById('waits');if(b)fit(b)});
@@ -137,5 +149,5 @@ const stop=x=>String(x).replace(/[\s.!?,:;]+$/,'');
 T.label=(words,said,more)=>`${stop(words)}${said?`: ${stop(said.slice(0,200))}`:''}${more?`, and ${nw(more)} more`:''}. Go to it`;
 T.first=()=>{const out=[...T.waits].sort((a,c)=>rank(a)-rank(c)||(a.kind==='message'?c.at-a.at:a.at-c.at));if(!out.length)return null;const t=out[0],dl=t.until?`, answer by ${C.hm(t.until)}`:'';
  return{t,more:out.length-1,when:dl||dayOf(t),said:t.kind==='message'&&t.body?String(t.body).replace(/\s+/g,' ').trim():'',keys:out.map(x=>x.key),go:()=>go(t),nw}};
-T.pill=pill;setInterval(pill,1000);setInterval(()=>{if(teamless()&&T.waits.length)tab()},1000);addEventListener('scroll',()=>requestAnimationFrame(pill),{passive:true,capture:true});
+T.pill=pill;T.room=()=>{tab();pill()};setInterval(pill,1000);setInterval(()=>{if(teamless()&&T.waits.length)tab()},1000);addEventListener('scroll',()=>requestAnimationFrame(pill),{passive:true,capture:true});
 }

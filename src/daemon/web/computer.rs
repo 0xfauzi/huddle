@@ -17,6 +17,15 @@ use crate::{
 };
 use std::collections::BTreeMap;
 
+/// What finding the agents and checking their files gave, kept for `AGENTS_KEPT`: it reads many files and the page asks
+/// for it on every open, before its first drawing. A change from the page (connect, disconnect, take off) forgets it.
+type AgentsSeen = (Vec<crate::setup::Found>, (Vec<crate::setup::AgentChecks>, Vec<&'static str>));
+static AGENTS_SEEN: std::sync::Mutex<Option<(std::time::Instant, AgentsSeen)>> = std::sync::Mutex::new(None);
+const AGENTS_KEPT: std::time::Duration = std::time::Duration::from_secs(10);
+fn agents_forget() {
+    *AGENTS_SEEN.lock().unwrap() = None;
+}
+
 /// How far back the page shows the days an agent's sessions ran (a choice, the design's 14 days).
 const AGENT_DAYS: i64 = 14;
 
@@ -163,6 +172,23 @@ fn activity_agent(id: &str) -> &str {
     }
 }
 
+/// One agent's health for its row on This computer (`agent_health`): what came last and when, whether it came before
+/// Huddle last started, its sessions with Huddle's MCP server now, and the one next step. Event kinds, times and counts
+/// only; this page is this computer's own.
+fn health_json(h: &crate::agent_health::Health) -> Value {
+    let state = |what: &str| h.checks.iter().find(|c| c.what == what).map(|c| state_word(c.state));
+    json!({
+        "last": h.last.as_ref().map(|l| json!({ "event": l.event, "at": l.at, "before_start": !l.live })),
+        "started_at": h.started_at,
+        "connected": h.reach.connected,
+        "since": h.reach.since,
+        "hooks_only": h.reach.hooks_only,
+        "trusted": state("folder trusted").or_else(|| state("hooks trusted in Codex")),
+        "program": h.program,
+        "next": h.next.word(),
+    })
+}
+
 fn state_word(s: crate::doctor::State) -> &'static str {
     match s {
         crate::doctor::State::Ok => "ok",
@@ -250,11 +276,15 @@ impl Daemon {
                 if b.connect.len() + b.disconnect.len() > 64 {
                     return Some(refuse(StatusCode::BAD_REQUEST));
                 }
-                self.page_agents_change(b.connect, b.disconnect, b.service).await
+                let r = self.page_agents_change(b.connect, b.disconnect, b.service).await;
+                agents_forget();
+                r
             }
             "/api/agents/take-off" => {
                 body!(Nothing);
-                self.page_take_off().await
+                let r = self.page_take_off().await;
+                agents_forget();
+                r
             }
             "/api/settings" => {
                 let b = body!(SettingsBody);
@@ -324,10 +354,20 @@ impl Daemon {
     /// connected to it (where Huddle kept that), and its last hook event; the agents not found; whether the login
     /// service is installed.
     async fn page_agents(self: &Arc<Self>) -> Result<Value> {
-        let exe = crate::setup::exe()?;
-        let (found, checks) =
-            tokio::task::spawn_blocking(move || (crate::setup::detect(&exe), crate::setup::agent_checks(&exe, false)))
+        let kept =
+            AGENTS_SEEN.lock().unwrap().as_ref().filter(|(at, _)| at.elapsed() < AGENTS_KEPT).map(|(_, v)| v.clone());
+        let (found, checks) = match kept {
+            Some(v) => v,
+            None => {
+                let exe = crate::setup::exe()?;
+                let v = tokio::task::spawn_blocking(move || {
+                    (crate::setup::detect(&exe), crate::setup::agent_checks(&exe, false))
+                })
                 .await?;
+                *AGENTS_SEEN.lock().unwrap() = Some((std::time::Instant::now(), v.clone()));
+                v
+            }
+        };
         let since = util::now_ms() - AGENT_DAYS * 86_400_000;
         let starts = self
             .inner
@@ -345,6 +385,20 @@ impl Daemon {
             .unwrap_or_default();
         let connected = crate::setup::connected_times();
         let hooks = self.hooks_known();
+        let reach = self.agents_reach();
+        let started_at = self.started_at();
+        let seen = crate::agent_health::Seen { hooks: &hooks, reach: &reach, started_at: Some(started_at) };
+        let now = util::now_ms();
+        // each agent's checks again, with what the daemon saw of it (`agent_health`): for the sentence on its row
+        let health: Vec<crate::agent_health::Health> = crate::agent_health::all(
+            checks
+                .0
+                .iter()
+                .map(|a| crate::setup::AgentChecks { id: a.id, name: a.name, checks: a.checks.clone() })
+                .collect(),
+            Some(&seen),
+            now,
+        );
         let agents: Vec<Value> = found
             .iter()
             .map(|f| {
@@ -373,6 +427,7 @@ impl Daemon {
                     // Claude Code's sessions open now (its registry): those started before it was connected get
                     // Huddle once restarted. Unknown for the other agents.
                     "open": (f.id == "claude").then(|| crate::claude::scan().len()),
+                    "health": health.iter().find(|h| h.id == Some(f.id)).map(health_json),
                 })
             })
             .collect();

@@ -250,7 +250,7 @@ os.execv("{BIN}", ["{BIN}", "fake-claude-stream", *a])
         self.results.append((name, ok))
         with LOCK:
             print(f"{'PASS' if ok else 'FAIL'}: [{time.time() - T0:5.1f}s] {self.name}: {name}"
-                  + ("" if ok else f"\n      {str(detail)[:1500]}"), flush=True)
+                  + ("" if ok else f"\n      {str(detail)[:2600]}"), flush=True)
         return ok
 
     # ---- the page, as a person uses it ----
@@ -272,7 +272,8 @@ os.execv("{BIN}", ["{BIN}", "fake-claude-stream", *a])
     def do(self, who, cmd, **kw):
         r = self.B(cmd, who, **kw)
         if not r.get("ok"):
-            raise Step(f"{who}: {cmd} {kw}: {r.get('error')}")
+            said = "" if cmd in ("see", "eval") else "\n--- the page said:\n" + (self.B("text", who).get("value") or "")[:3000]
+            raise Step(f"{who}: {cmd} {kw}: {r.get('error')}{said}")
         return r.get("value")
 
     def click(self, who, name=None, role="button", **kw):
@@ -302,6 +303,7 @@ os.execv("{BIN}", ["{BIN}", "fake-claude-stream", *a])
                        "Open in a terminal. Type /exit there to go live.",
                        "To start it yourself, type huddle in a terminal and press Enter: this page comes back with it."):
             t = t.replace(agreed, "")
+        t = t.replace("terminal mailbox", "")  # (what `huddle listen` in a terminal makes, by its agreed name)
         bad = [why + f' ("{m.group(0)}")' for rx, why in BANNED for m in [rx.search(t)] if m]
         self.check(f"{who}: {where}: no emoji, em dash, gendered pronoun or terminal", not bad, bad)
 
@@ -345,6 +347,12 @@ os.execv("{BIN}", ["{BIN}", "fake-claude-stream", *a])
         if not code and not cancel:
             raise Step(f"{who}: the page shows no code for Huddle's window:\n{self.text(who)[:1200]}")
         return self.answer_window(who, code, cancel)
+
+    def take_wheel(self, who):
+        """What Let drive offers a guest who did not ask: they say yes, and then drive."""
+        self.see(who, "offers you the wheel", ms=30000)
+        self.click(who, "Take it", ms=10000)
+        self.see(who, "Send to Claude", ms=30000)
 
     def finish(self):
         for who in self.people:
@@ -611,7 +619,7 @@ def part_live():
         P.click("alice", "Open")
         P.see("alice", "Also list the tests", ms=30000)
         P.check("alice's page shows bob's suggestion", True)
-        P.click("alice", "Send bob\u2019s suggestion to Claude", within="Also list the tests", ms=15000)
+        P.click("alice", "Send bob\u2019s to Claude", within="Also list the tests", ms=15000)
         # the stand-in echoes the start of the turn as Claude got it (bob's words in Huddle's frame); the page shows
         # what Claude said without that frame (page_live part end): a second answer on bob's page
         if not until(lambda: P.text("bob").count("fake reply to:") >= 2, 30):
@@ -631,7 +639,7 @@ def part_live():
         P.click("alice", "Let drive", ms=30000)
         w = P.confirm("alice")
         P.check("passing the wheel goes through Huddle's window, which names bob", "bob" in w, w)
-        P.see("bob", "Send to Claude", ms=30000)
+        P.take_wheel("bob")
         P.check("bob's page says he drives", "drive" in P.text("bob"), P.text("bob")[:1500])
         P.shot("bob", "driving")
         time.sleep(1)  # a press right as the wheel changes hands is not taken (the page says so)
@@ -643,8 +651,8 @@ def part_live():
         time.sleep(1)  # a press as a request appears is not taken
         P.click("alice", "Allow once")
         # What was run: the command, and under it how it ended
-        until(lambda: re.search(r"ls\ssrc\s*\n\s*Worked", P.text("bob")), 30)
-        P.check("bob reads that ls src worked", re.search(r"ls\ssrc\s*\n\s*Worked", P.text("bob")) is not None,
+        until(lambda: re.search(r"ls\ssrc\s+worked", P.text("bob")), 30)
+        P.check("bob reads that ls src worked", re.search(r"ls\ssrc\s+worked", P.text("bob")) is not None,
                 P.text("bob")[-800:])
         P.see("bob", 'fake reply to: RUN: ls src')
         P.check("bob drives a turn, alice answers its approval on her page, and the turn ends", True)
@@ -662,7 +670,7 @@ def part_live():
         P.click("alice", "bob", loose=True, within="People in this project", withinRole="list")
         P.click("alice", "Take back: bob may drive when you let them")
         P.click("alice", "Take back: bob may watch your sessions in full")
-        P.see("bob", "alice took back your right to watch.", ms=20000)
+        P.see("bob", "alice no longer shares", ms=20000)
         P.check("taking back watching ends bob's view at once, and his page says so (not a lost connection)",
                 "connection" not in P.text("bob"), P.text("bob")[:2000])
         P.shot("bob", "rights-back")

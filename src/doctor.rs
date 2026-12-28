@@ -60,6 +60,8 @@ impl Check {
 pub struct Section {
     pub title: String,
     pub checks: Vec<Check>,
+    /// The one thing to do about all of it (an agent's section): said once, in place of each check's own.
+    pub next: Option<String>,
 }
 
 pub struct Options {
@@ -191,10 +193,7 @@ pub async fn sections_told(daemon: Daemon, opts: &Options, tell: Tell<'_>) -> Ve
     let mut out = vec![huddle_section(&daemon)];
     tell(None);
     out.push(network_section(info, opts, tell).await);
-    out.push(agents_section(info, tell).await);
-    tell(Some("have the agents reached Huddle?".into()));
-    out.push(sessions_section(info));
-    tell(None);
+    out.extend(agents_section(info, tell).await);
     tell(Some("can Huddle\u{2019}s window open here?".into()));
     out.push(window_section(info));
     tell(None);
@@ -289,7 +288,7 @@ fn huddle_section(daemon: &Daemon) -> Section {
             "fix [folders] in ~/.huddle/config.toml",
         ));
     }
-    Section { title: "Huddle".into(), checks: c }
+    Section { title: "Huddle".into(), checks: c, next: None }
 }
 
 /// One way to a host on port 443: directly, and through the proxy the environment names for it, if any.
@@ -528,7 +527,7 @@ async fn network_section(info: Option<&DoctorInfo>, opts: &Options, tell: Tell<'
             )),
         }
     }
-    Section { title: "Network".into(), checks: c }
+    Section { title: "Network".into(), checks: c, next: None }
 }
 
 /// Whether a relay can be reached, by which way, and whether it answers as a relay.
@@ -584,11 +583,13 @@ fn short_id(endpoint: &str) -> String {
     endpoint.chars().take(10).collect()
 }
 
-async fn agents_section(info: Option<&DoctorInfo>, tell: Tell<'_>) -> Section {
+/// One section for each agent here (and each other one whose hooks reached Huddle), then one for what is common to
+/// them: agents not found, the approval gate.
+async fn agents_section(info: Option<&DoctorInfo>, tell: Tell<'_>) -> Vec<Section> {
     let mut c = Vec::new();
     let Ok(exe) = setup::exe() else {
         c.push(Check::unknown("agents", "this program's own path is not known", "run huddle by its full path"));
-        return Section { title: "Agents".into(), checks: c };
+        return vec![Section { title: "Agents".into(), checks: c, next: None }];
     };
     // Each agent's `--version` runs and waits: off the async threads (the daemon answers its page with this too). Each
     // agent's name comes back as its checks start, so the page can say which one it is on.
@@ -609,22 +610,43 @@ async fn agents_section(info: Option<&DoctorInfo>, tell: Tell<'_>) -> Section {
     if on {
         tell(None);
     }
+    tell(Some("have the agents reached Huddle?".into()));
     let (found, missing) = job.await.unwrap_or_default();
-    if found.is_empty() {
+    let seen = info.map(|i| crate::agent_health::Seen { hooks: &i.hooks, reach: &i.reach, started_at: i.started_at });
+    let all = crate::agent_health::all(found, seen.as_ref(), util::now_ms());
+    tell(None);
+    if all.is_empty() {
         c.push(Check::problem(
             "agents",
             "no supported agent found on this machine",
             "install one (Claude Code, Codex, ...), then run `huddle setup`",
         ));
     }
-    for a in found {
-        for mut check in a.checks {
-            check.what = format!("{}: {}", a.name, check.what);
-            c.push(check);
-        }
-    }
+    let mut out: Vec<Section> = all.iter().map(crate::agent_health::section).collect();
     if !missing.is_empty() {
         c.push(Check::info("not found here", &missing.join(", ")));
+    }
+    // Huddle beside Claude Code's prompt: broken, or a Claude Code too old for it, shows nothing in Claude Code itself.
+    tell(Some("is Huddle beside Claude Code's prompt sound?".into()));
+    let addon = tokio::task::spawn_blocking(setup::claude_addon::health).await.ok().flatten();
+    tell(None);
+    if let Some((fine, line)) = addon {
+        let what = "Claude Code: add-on";
+        let check =
+            if fine { Check::ok(what, &line) } else { Check::problem(what, &line, &format!("run `{CLI} setup`")) };
+        // Told with the rest of Claude Code's set-up, in its own section.
+        match out.iter_mut().find(|s| s.title == "Claude Code") {
+            Some(sec) => {
+                let at =
+                    sec.checks.iter().position(|k| k.what.ends_with("status line")).map_or(sec.checks.len(), |i| i + 1);
+                sec.checks.insert(at, check);
+            }
+            None => c.push(check),
+        }
+    }
+    if info.is_some_and(|i| i.hooks.is_empty()) {
+        let shell = "For a shell without hooks, use `huddle status --session cloud --state idle`";
+        c.push(Check::info("hook events", &format!("none seen from any agent on this machine. {shell}")));
     }
     match info {
         Some(i) => {
@@ -646,7 +668,8 @@ async fn agents_section(info: Option<&DoctorInfo>, tell: Tell<'_>) -> Section {
             &format!("start it with `{CLI} who`"),
         )),
     }
-    Section { title: "Agents".into(), checks: c }
+    out.push(Section { title: "Agents".into(), checks: c, next: None });
+    out
 }
 
 /// What a hook's `HostHint` says of the program the session runs in.
@@ -673,7 +696,7 @@ pub fn host_shown(agent: &str, host: Option<&HostHint>) -> (State, String) {
     }
 }
 
-fn agent_name(agent: &str) -> &str {
+pub(crate) fn agent_name(agent: &str) -> &str {
     match agent {
         "claude-code" => "Claude Code",
         "codex" => "Codex",
@@ -687,45 +710,6 @@ fn agent_name(agent: &str) -> &str {
         "pi" => "pi",
         other => other,
     }
-}
-
-fn sessions_section(info: Option<&DoctorInfo>) -> Section {
-    let mut c = Vec::new();
-    let now = util::now_ms();
-    match info {
-        None => c.push(Check::unknown(
-            "hook events",
-            "not checked: the daemon did not answer",
-            &format!("start it with `{CLI} who`"),
-        )),
-        Some(i) if i.hooks.is_empty() => c.push(Check::unknown(
-            "hook events",
-            "none seen from any agent on this machine",
-            "send one prompt in the agent (or app) you want to check, then run `huddle doctor` again. For a shell \
-             without hooks, use `huddle status --session cloud --state idle`",
-        )),
-        Some(i) => {
-            for h in &i.hooks {
-                let name = agent_name(&h.agent);
-                c.push(Check::ok(
-                    &format!("{name}: last hook"),
-                    &format!("{} event {} ago", h.event, util::ago(h.at, now)),
-                ));
-                let (state, said) = if h.live {
-                    host_shown(&h.agent, h.host.as_ref())
-                } else {
-                    (State::Unknown, "unknown: seen before the daemon last started, which keeps no host".into())
-                };
-                c.push(Check {
-                    state,
-                    what: format!("{name}: hosted by"),
-                    detail: said,
-                    todo: (state != State::Ok).then(|| "nothing to fix: send a prompt there to see it again".into()),
-                });
-            }
-        }
-    }
-    Section { title: "Sessions seen".into(), checks: c }
 }
 
 fn window_section(info: Option<&DoctorInfo>) -> Section {
@@ -762,7 +746,7 @@ fn window_section(info: Option<&DoctorInfo>) -> Section {
         ),
         (None, None) => Check::problem(&w.helper, &format!("{found}, {whose}"), "install it"),
     };
-    Section { title: "Confirmation window".into(), checks: vec![check] }
+    Section { title: "Confirmation window".into(), checks: vec![check], next: None }
 }
 
 /// The report as text.
@@ -778,9 +762,13 @@ pub fn render(sections: &[Section], now: i64, opts: &Options) -> String {
     let (mut problems, mut unknown) = (0, 0);
     for s in sections {
         out.push_str(&format!("\n{}\n", s.title));
+        // An agent's checks are named with its name, which the section's title says once.
+        let mine = format!("{}: ", s.title);
         for c in &s.checks {
-            out.push_str(&format!("  {:<8} {}: {}\n", c.state.label(), c.what, c.detail));
+            let what = c.what.strip_prefix(&mine).unwrap_or(&c.what);
+            out.push_str(&format!("  {:<8} {what}: {}\n", c.state.label(), c.detail));
             if let Some(t) = &c.todo
+                && s.next.is_none()
                 && matches!(c.state, State::Problem | State::Unknown)
             {
                 out.push_str(&format!("           -> {t}\n"));
@@ -790,6 +778,9 @@ pub fn render(sections: &[Section], now: i64, opts: &Options) -> String {
                 State::Unknown => unknown += 1,
                 _ => {}
             }
+        }
+        if let Some(n) = &s.next {
+            out.push_str(&format!("  {:<8} {n}\n", "next"));
         }
     }
     out.push_str(&format!(
@@ -893,6 +884,7 @@ mod tests {
     #[test]
     fn every_problem_and_unknown_says_what_to_do_and_the_count_adds_up() {
         let sections = vec![Section {
+            next: None,
             title: "Network".into(),
             checks: vec![
                 Check::ok("relay https://r.example", "answers as a relay, directly"),
@@ -905,6 +897,23 @@ mod tests {
         assert!(text.contains("\n  ok       relay https://r.example: answers as a relay, directly\n"), "{text}");
         assert!(text.contains("\n  PROBLEM  lookup service: not reached\n           -> allow it\n"), "{text}");
         assert!(text.contains("\n  unknown  team: the daemon did not answer\n           -> start it\n"), "{text}");
+        assert!(text.contains("1 problem(s), 1 unknown."), "{text}");
+    }
+
+    #[test]
+    fn an_agents_section_names_its_checks_once_and_says_one_next_step() {
+        let sections = vec![Section {
+            title: "Claude Code".into(),
+            checks: vec![
+                Check::problem("Claude Code: hooks", "not in ~/.claude/settings.json", "run `huddle setup`"),
+                Check::unknown("Claude Code: last event", "none seen yet", "send a prompt"),
+            ],
+            next: Some("run `huddle setup`".into()),
+        }];
+        let text = render(&sections, 0, &Options { report: None, peer: None, relays: vec![] });
+        assert!(text.contains("\nClaude Code\n  PROBLEM  hooks: not in ~/.claude/settings.json\n"), "{text}");
+        assert!(text.contains("\n  unknown  last event: none seen yet\n  next     run `huddle setup`\n"), "{text}");
+        assert!(!text.contains("->"), "{text}");
         assert!(text.contains("1 problem(s), 1 unknown."), "{text}");
     }
 

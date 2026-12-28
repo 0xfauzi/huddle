@@ -30,7 +30,7 @@ and in the browser, as host and as guest through one live session on the stand-i
 Screenshots (deviceScaleFactor 2) go to HUDDLE_WEB_SHOTS if set. Finds the other machine on the local network, so it
 needs no internet. The confirmation window is the debug build's stand-in (`HUDDLE_CONFIRM_BIN`).
 """
-import http.client, json, os, re, shutil, socket, stat, subprocess, sys, tempfile, threading, time, uuid
+import http.client, json, os, re, shutil, socket, stat, subprocess, sys, tempfile, threading, time, traceback, uuid
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 BIN = os.path.join(ROOT, "target", "debug", "huddle")
@@ -333,8 +333,8 @@ LAYOUT = r"""(()=>{const s=document.querySelector('#scroll'),t=document.body.inn
 if(s.scrollWidth>s.clientWidth+1)out.push('sideways '+(s.scrollWidth-s.clientWidth));
 for(const l of t.split('\n'))if(/^(null|undefined|NaN|false)$/.test(l.trim())||/\[object|undefined|NaN/.test(l))out.push('stray '+l);
 for(const e of document.querySelectorAll('.big,.sub,.copy,.stop,.kept,.working,#access,.talk,.im,.k,.lb,.en,#side'))if(e.offsetParent){const q=e.getBoundingClientRect();if(q.right>innerWidth+1)out.push('cut '+e.className);if(e.classList.contains('k')&&e.scrollWidth>e.clientWidth+1)out.push('label '+e.textContent)}
-const B=[...document.querySelectorAll('.lb,.en')].filter(e=>e.offsetParent).map(e=>[e,[...e.children].map(c=>c.getBoundingClientRect()).filter(q=>q.width)]).filter(([e,l])=>l.length).map(([e,l])=>({n:e.className+':'+e.innerText.slice(0,20),l:Math.min(...l.map(q=>q.left)),r:Math.max(...l.map(q=>q.right)),t:Math.min(...l.map(q=>q.top)),b:Math.max(...l.map(q=>q.bottom))}));
-B.forEach((a,i)=>B.forEach((b,j)=>{if(j>i&&a.l<b.r-1&&b.l<a.r-1&&a.t<b.b-1&&b.t<a.b-1)out.push('overlap '+i+' '+j+' ('+a.n+' / '+b.n+')')}));return out})()"""
+const ink=e=>{const o=[],w=document.createTreeWalker(e,4);while(w.nextNode()){if(!w.currentNode.data.trim())continue;const g=document.createRange();g.selectNodeContents(w.currentNode);for(const q of g.getClientRects())if(q.width>1)o.push(q)}for(const k of e.querySelectorAll('.k')){const q=k.getBoundingClientRect();if(q.width)o.push(q)}return o},hit=(A,B)=>A.some(a=>B.some(b=>a.left<b.right-1&&b.left<a.right-1&&a.top<b.bottom-3&&b.top<a.bottom-3));/* the words and buttons as they stand, not the boxes they may grow to */const B=[...document.querySelectorAll('.lb,.en')].filter(e=>e.offsetParent).map(e=>({n:e.className+':'+e.innerText.slice(0,20),b:ink(e)}));
+B.forEach((a,i)=>B.forEach((b,j)=>{if(j>i&&hit(a.b,b.b))out.push('overlap '+i+' '+j+' ('+a.n+' / '+b.n+')')}));return out})()"""
 
 
 def layout_round(b, who, what, widths=(1440, 1280, 1100, 720, 400)):
@@ -353,7 +353,7 @@ def layout_round(b, who, what, widths=(1440, 1280, 1100, 720, 400)):
 
 
 SAFE = (f"window.__pwned===undefined && !document.getElementById({json.dumps(X)}) && "
-        "!document.querySelector('img,iframe,object,embed,script:not([src]),a[href],[style*=url]')")
+        "!document.querySelector('img,iframe,object,embed,script:not([src]):not([nonce]),a[href],[style*=url]')")
 
 
 # ---------- the run ----------
@@ -591,11 +591,14 @@ try:
     B.ok("click", "alice", sel=f"{sel} .nm9")
     check("before going live, her session says people who join see it from its start, with how many turns",
           B.wait("alice", "(document.querySelector('#next .share')?.innerText||'').includes('from its start (1 earlier "
-                          "turn)')&&document.querySelector('#next .share').innerText.includes('from now')", 20),
+                          "turn)')", 20), B.js("alice", "document.querySelector('#next')?.innerText"))
+    B.js("alice", "document.querySelector('#next .share button').click()")
+    check("... and pressed, offers from now", B.wait("alice", "document.querySelector('#next').innerText.includes('from now')", 10),
           B.js("alice", "document.querySelector('#next')?.innerText"))
+    B.js("alice", "[...document.querySelectorAll('#next button')].find(b=>b.innerText.startsWith('from its start')).click()")
     shot(B, "alice", "host-golive-share-1440")
     B.ok("press", "alice", key="Escape")
-    check("and Escape goes back to the project", B.wait("alice", f"!!document.querySelector('{sel} .en button')"),
+    check("and Escape goes back to the project", B.wait("alice", f"!!document.querySelector('{sel} .en button')?.offsetParent"),
           B.js("alice", "document.body.innerText.slice(0,600)"))
     B.ok("click", "alice", sel=f"{sel} .en button")
     check("going live shows the window's code on the page", B.wait("alice", "!!document.querySelector('.code9')"),
@@ -619,7 +622,7 @@ try:
           B.js("bob", "document.body.innerText.slice(0,900)"))
     B.ok("click", "bob", sel=f"#proj [data-s=\"{S}\"] .nm9")
     check("bob sees the session and a box for suggestions",
-          B.wait("bob", "!!document.querySelector('#msg')&&document.querySelector('#send').textContent==='Suggest to alice'"),
+          B.wait("bob", "!!document.querySelector('#msg')&&document.querySelector('#send').textContent.startsWith('Suggest')"),
           B.js("bob", "document.body.innerText.slice(0,900)"))
     check("bob joined after it began: his page shows the turn from before he joined", B.wait("bob", has_text(EARLY), 30),
           B.js("bob", "document.body.innerText.slice(0,900)"))
@@ -657,7 +660,7 @@ try:
           B.js("alice", "document.body.innerText.slice(0,900)"))
     check("bob's page shows the request, says only alice can answer, and has no Allow",
           B.wait("bob", "!!document.querySelector('#stop')", 20) and B.js("bob", "!document.querySelector('#yes')")
-          and B.js("bob", "document.querySelector('#stop').innerText.includes('Only alice can answer')"),
+          and B.js("bob", "document.querySelector('#stop').innerText.includes('alice answers on alice\u2019s computer')"),
           B.js("bob", "document.querySelector('#stop')?.innerText"))
     check("the command is shown whole, as text", B.js("alice", "document.querySelector('#stop .cmd').textContent.includes('<img src=x')")
           and B.js("alice", SAFE) and B.js("bob", SAFE), B.js("alice", "document.querySelector('#stop')?.innerText"))
@@ -732,6 +735,12 @@ try:
     pc = B.js("alice", "((document.querySelector('.cw9')?.textContent||'').match(/^Type (\\w+) into/)||"
                        "document.querySelector('#tell').textContent.match(/Type ((?:\\w ){3}\\w)/)||[])[1]")
     write_answer("alice", "confirm\n" + (pc or "").replace(" ", ""))
+    TAKE = "[...document.querySelectorAll('button')].find(b=>b.textContent==='Take it')"
+    check("bob is offered the wheel, and does not drive before he takes it", B.wait("bob", f"!!{TAKE}", 30)
+          and not B.js("bob", "document.querySelector('#send')?.textContent.startsWith('Send to')"),
+          B.js("bob", "document.body.innerText.slice(0,900)"))
+    time.sleep(1)
+    B.js("bob", f"{TAKE}.click()")
     check("bob drives", B.wait("bob", "document.querySelector('#send')?.textContent.startsWith('Send to')", 30),
           B.js("bob", "document.body.innerText.slice(0,900)"))
     shot(B, "bob", "guest-drives-1440")
@@ -739,7 +748,7 @@ try:
     B.ok("type", "bob", sel="#msg", text="draft that must survive")
     B.ok("click", "alice", sel="#take")
     check("alice takes back at once; bob's page says so and keeps what he was writing",
-          B.wait("bob", "document.querySelector('#send')?.textContent==='Suggest to alice'", 15)
+          B.wait("bob", "document.querySelector('#send')?.textContent.startsWith('Suggest')", 15)
           and B.js("bob", "document.querySelector('#msg')?.value==='draft that must survive'"),
           B.js("bob", "document.body.innerText.slice(0,900)"))
 
@@ -879,7 +888,11 @@ finally:
         B.close()
     for who in PEOPLE:
         cli(who, "stop")
-    ok = all(results) and results
+    cut = sys.exc_info()[1]  # (what ended the run before its last check: no run that stopped half way passed)
+    if cut is not None:
+        traceback.print_exc()
+        print(f"FAIL: the run stopped before its end: {cut!r}")
+    ok = all(results) and results and cut is None
     print(f"{sum(results)}/{len(results)} checks passed in {time.time() - T0:.0f} s")
     if ok and os.environ.get("HUDDLE_E2E_KEEP") != "1":
         shutil.rmtree(D, ignore_errors=True)

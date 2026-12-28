@@ -1019,6 +1019,8 @@ impl Daemon {
                     l.push_failed = true;
                     l.reg.tier = Tier::Turn;
                 }
+                // Teammates say "at its next step" from now on, before they write (reach.rs).
+                self.presence_changed();
             }
         }
     }
@@ -1121,8 +1123,17 @@ impl Daemon {
         if person != self.person {
             bail!("{} is not on this machine", msg.to);
         }
-        let name = name.to_string();
         let asked = msg.to.clone();
+        // One of the person's mailboxes renamed, put away or retired (`boxes`): this side decides, as it arrives.
+        let (name, box_note) = match self.arrival(name) {
+            super::boxes::Arrival::Plain => (name.to_string(), None),
+            super::boxes::Arrival::Retired(why) => return Ok(("refused".into(), why)),
+            super::boxes::Arrival::Away(note) => (name.to_string(), Some(note)),
+            super::boxes::Arrival::Moved(to, note) => {
+                msg.to = self.addr(&to);
+                (to, Some(note))
+            }
+        };
         // Which of the sender's sessions wrote, where this machine was told of it (its presence here, which the
         // projects both machines share decide) and holds its activity: never more than that.
         let from_session = msg.from.split_once('/').and_then(|(_, n)| self.remote_activity_of(&peer, n));
@@ -1256,6 +1267,10 @@ impl Daemon {
                 Some(q) if to_person && state != "refused" => (state, format!("{note}; {q}")),
                 _ => (state, note),
             }
+        };
+        let res = match box_note {
+            Some(n) if res.0 != "refused" && res.0 != "retry" => (res.0, format!("{}; {n}", res.1)),
+            _ => res,
         };
         if to_person {
             self.mirror_mine(&msg);
@@ -1627,6 +1642,27 @@ impl Daemon {
     /// always leaves that trace for the person's page (`Store::note_refused`).
     pub(super) fn settle_by(self: &Arc<Self>, ids: &[String], release: bool, by: &str) -> Result<usize> {
         let mut g = self.inner.lock().unwrap();
+        // A message from someone no longer in the team is never passed on, whatever asks (a page, the band, a
+        // command): it can only be refused. Only those of people still in the team go on.
+        let kept;
+        let ids = if release {
+            let held = g.store.held()?;
+            // (no ids: every held message, so the list is made whole first)
+            let all: Vec<String> =
+                if ids.is_empty() { held.iter().map(|m| m.id.clone()).collect() } else { ids.to_vec() };
+            let out = out_of_team_ids(g.team.as_ref(), &held, &all);
+            if out.is_empty() {
+                ids
+            } else {
+                if out.len() == all.len() {
+                    bail!("{}", out_of_team_words(&out));
+                }
+                kept = all.into_iter().filter(|i| !out.iter().any(|(o, _)| o == i)).collect::<Vec<_>>();
+                &kept[..]
+            }
+        } else {
+            ids
+        };
         let (msgs, unsaved) = g.store.settle_held(ids, release)?;
         if !release {
             g.store.note_refused(&msgs, by, util::now_ms())?;
@@ -1774,6 +1810,30 @@ where
         }
     }
     out
+}
+
+/// The held messages among `ids` whose writer is no longer in the team: (id, person). With no team known, none.
+pub(super) fn out_of_team_ids(
+    team: Option<&crate::team::TeamState>,
+    held: &[crate::proto::Message],
+    ids: &[String],
+) -> Vec<(String, String)> {
+    let Some(team) = team else { return Vec::new() };
+    held.iter()
+        .filter(|m| ids.contains(&m.id))
+        .filter_map(|m| {
+            let person = m.from.split(['/', '@']).next().unwrap_or(&m.from);
+            (!team.active().any(|x| x.person == person)).then(|| (m.id.clone(), person.to_string()))
+        })
+        .collect()
+}
+
+/// What a person reads when only such messages were picked.
+pub(super) fn out_of_team_words(out: &[(String, String)]) -> String {
+    let mut names: Vec<&str> = out.iter().map(|(_, p)| p.as_str()).collect();
+    names.dedup();
+    let who = names.join(" and ");
+    format!("{who} is no longer in the team, so it cannot be passed on. Set it aside instead.")
 }
 
 #[cfg(test)]
