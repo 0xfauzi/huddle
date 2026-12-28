@@ -347,10 +347,13 @@ already say which message they answer (`reply_to`); the page follows that up to 
   one only when a message of another thread came between its first and its last; a plain back and forth stays a list,
   as before.
 - **Closed and open.** Closed, a thread is its question, its last answer with how far it got (reached, given, seen),
-  and "Show all N answers"; open, every answer, in place, with the button where it was. The panel's "N earlier" counts
+  and "Show both answers" or "Show all N answers"; open, every answer, in place, with the button where it was, and
+  for more than three answers a second one under them that closes the thread and keeps the reader's place. One line
+  per thread (`draw.js` `D.branch`), in the asker's colour, runs from the question's dot into each answer's dot; a
+  question this computer does not have is a hollow ring. The panel's "N earlier" counts
   threads and messages as they stand.
 - **Answering one thread.** "Answer" under a thread writes to the one who wrote its newest answer, as the answer to that
-  message: the field says to whom and what it answers, and "Write a new message instead" leaves it. What was typed
+  message: over the field, which question it answers and who gets it, and "Write a new message instead" leaves it. What was typed
   and not sent stays with each thread, in the page's memory, as the plain field's does.
 - **From the day.** A message line in the day opens its conversation at that message, its thread open.
 - **As far back as kept.** The panel reads the conversation from what this computer keeps (`/api/write/talk`), not

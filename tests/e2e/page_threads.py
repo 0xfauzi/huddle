@@ -75,7 +75,9 @@ JOINS = """[...document.querySelectorAll('#side .th9')].map(li=>{const o=li.getB
  hs=[...d.matchAll(/C[^H]*? ([-\\d.]+) ([-\\d.]+)H([-\\d.]+)/g)].map(m=>[+m[3],+m[2]]),
  st=[...d.matchAll(/M([-\\d.]+) ([-\\d.]+)/g)].map(m=>[+m[1],+m[2]]),
  near=p=>Math.min(...dots.map(q=>Math.hypot(q[0]-p[0],q[1]-p[1])));
- return{paths:ps.length,dots:dots.length,ends,off:Math.max(0,...hs.map(near),...st.map(near))}})"""
+ bb=ps[0]?.getBBox(),xs=dots.map(q=>q[0]),ys=dots.map(q=>q[1]),
+ inside=!!bb&&bb.x>=Math.min(...xs)-1&&bb.x+bb.width<=Math.max(...xs)+1&&bb.y>=Math.min(...ys)-1&&bb.y+bb.height<=Math.max(...ys)+1;
+ return{paths:ps.length,dots:dots.length,ends,inside,bb:bb&&[bb.x,bb.y,bb.width,bb.height].map(v=>+v.toFixed(1)),xs,ys,off:Math.max(0,...hs.map(near),...st.map(near))}})"""
 
 
 def body():
@@ -114,7 +116,7 @@ def body():
     P.check("opened, the thread shows all its answers", th and th[-1]["a"] == 2, th)
     j = js("alice", JOINS)
     P.check("each thread is one line, from the question's dot into each answer's dot", j and all(
-        x["paths"] == 1 and x["ends"] == x["dots"] - 1 and x["off"] < 1 for x in j), j)
+        x["paths"] == 1 and x["inside"] and x["ends"] == x["dots"] - 1 and x["off"] < 1 for x in j), j)
 
     # the page's grouping itself: a missing question, answers that arrive before their question
     g = js("alice", "(()=>{const m=(id,at,reply)=>({id,at,reply,text:id});const G=HUD.threads.group;"

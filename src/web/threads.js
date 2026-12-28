@@ -40,7 +40,7 @@ function list(L,one,o={}){const {h}=C,G=group(L),conv=o.conv||'',ok=k=>OPEN.has(
     /* closed from the button under the answers: the last answer ends where that button was, so the place is kept */
     if(was&&low&&sc)requestAnimationFrame(()=>{const n=[...document.querySelectorAll('li.th9')].find(x=>x.dataset.th===t.key),a=n&&[...n.querySelectorAll(':scope>.ans9>.a9')].pop();if(a)sc.scrollTop+=a.getBoundingClientRect().bottom-y0})};
    const li=h('li',{cls:'th9'+(open?' open':''),'data-th':t.key});
-   const q=t.q?dot(one(t.q,'q')):h('li',{cls:'q9 none'},h('small',{},o.whole===false?'An earlier message':'A message this computer does not have'));q.classList.add('q9');
+   const q=t.q?dot(one(t.q,'q')):h('li',{cls:'q9 none'},h('small',{},h('i',{cls:'dt9 no9','aria-hidden':'true'}),o.whole===false?'An earlier message':'A message this computer does not have'));q.classList.add('q9');
    const ans=(open?t.answers:[last]).map(m=>{const a=dot(one(m,'a'));a.classList.add('a9');return a});
    const more=n>1?h('li',{cls:'m9'},h('button',{cls:'less','aria-expanded':String(open),on:tg},open?'Show the last answer only':n===2?'Show both answers':`Show all ${n} answers`)):null,
    /* a long thread open: it can be closed from under its answers too */

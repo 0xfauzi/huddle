@@ -17,6 +17,8 @@ or keeps someone out. Everything else is written here and does not hold anything
 - `tests/e2e/lines.py` runs only inside a lab.
 - Asking for the wheel in a project you were just taken out of, or taking an offer that was withdrawn, answers as if it
   had gone through. Nothing moves.
+- An agent that answers many times in a row is cut off by the send limit, and the question it answered still reads
+  "Answered" though no answer arrived.
 - Pressing an answer within about a second of the request's appearing does nothing, and nothing says why.
 - The morning after, a guest's page can show a session that ended with the computer as running; "Ask to join" there leads
   nowhere until the host goes live again.
