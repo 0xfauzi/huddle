@@ -1,4 +1,67 @@
-# Lane team: report, round 3 (claude/last-team at fa8eb86, merged with claude/p10-together at f084707)
+# Lane team: report, round 4 (claude/last-team at 7b9235c, merged with claude/p10-together)
+
+Pictures in `pics/r4/`, from new parts of `tests/e2e/page_team_last.py`: `r4` (record and header), `r4b` (restart),
+`r4c` (leave and join again), `r4d` (mailbox, This computer), and `one`. On the merged tree: `cargo test` 957 passed,
+0 failed; clippy no warnings; fmt clean; pagelint fine. I looked at every picture named below at full size.
+
+## 2. The record against the timeline (run on two Huddles)
+
+Run `r4`: alice drives ("Say hello", then "Look at the sources" which runs `ls src`: alice presses Allow once in her
+own turn); alice lets bob drive; bob sends "Look at the tests" (`ls tests`: alice presses Allow once in bob's turn);
+bob writes to alice's Claude Code from his terminal, it is held, alice presses Give it to Claude Code; the session ends.
+
+- Timeline (alice, `timeline-alice.png`): You 00:53 Say hello; You 00:54 Look at the sources, "ls src worked";
+  From bob "Please print the version"; bob 00:54 Look at the tests, "ls tests worked".
+- alice's record: "Turns: You 2 (00:53 to 00:54), bob 1 (00:54)"; "Allowed for someone: You allowed ls tests
+  (00:54)". bob's: "alice 2, you 1"; "alice allowed ls tests". Both match the timeline (`record-alice.png`,
+  `record-bob.png`, `record-alice-720.png`, `record-bob-dark.png`).
+- `ls src`, allowed in alice's own turn, is not in the record: the section is drawn as "Allowed for someone". If it
+  should list her own allows too, that is a change to the drawing; I did not make it.
+- NOT shown: a turn that came of a given message. The given message reached Claude ("From bob" in the timeline), but
+  the stand-in agent took it without starting a turn of its own, so the record could not be checked for that case.
+  This needs a real agent, or a stand-in that turns a given message into a turn.
+- In the first two runs, pressing Allow once at the moment the box appeared did nothing. The test now waits about 2 s
+  before pressing, and then it works. I did not find out whether a person can press too early the same way.
+
+## 3. The header line (looked at)
+
+`header-long-dark-720-short.png`, from the top: dark 1440 `bob wrote to you: “I am stepping away for…”, 00:54`; 720
+with more words; light 1440 short `bob wrote to you: “Back”, two times, 00:54`. The closing quote is kept, there is no
+space before the comma, and only "bob wrote to you:" is bold. On Team the header line is not shown: Team shows the
+message in full in its own box.
+
+## 4. Restart and joining again (run)
+
+- `r4b`: bob is in alice's live api-claude (`restart-bob-before.png`: "alice is in api-claude with you"). I killed
+  alice's Huddle (kill -9) and started it again. After it, both Team pages say "You were in api-claude together until
+  00:49", and neither says "with you" (`restart-alice.png`, `restart-bob.png`). The session had ended with the
+  restart, so there was no Join for bob; this part does not cover a session that outlives a restart.
+- `r4c`: bob leaves and joins the same live session again 66 s later, at 00:52. alice's page says "since 00:52",
+  his second join (`rejoin-alice-panel.png`, `rejoin-bob.png`). The check passes.
+
+## Mailboxes, This computer, Health (used for real, looked at)
+
+`r4d`: alice ran `huddle listen --as reviewer`; bob sent two messages to alice/reviewer. This computer, at 1440, dark
+and 720 (`computer-720.png`, `computer-dark.png`, `boxes-dark.png`, `boxes-720.png`):
+- Health comes first: "One problem waits for you. Huddle does not start by itself when you log in." with its button.
+- Mailboxes: "reviewer, last used just now, nothing unread." Rename, Put away, Retire. MISLEADS: bob's two messages to
+  reviewer are held for alice, so "nothing unread" is true but says nothing of them. The sentence should say "2 held
+  for you". Not changed: no time left in this round.
+- I did not compare these pictures with a drawing.
+
+## Team, five people at 720; the young team
+
+- `team-five-720.png`: the names stand beside the drawing, as in the prototype. The world was built hours earlier,
+  so all but alice show as away. "ledger-exp…" is cut where the prototype shows no such label.
+- The young team (`young-team-bob.png`): the axis now starts 8% of the elapsed time before the first event, so the
+  strands begin at x≈100 (were 220 in round 3, 500 before). The remaining 45 px after "Today" hold the start dots.
+
+## Not looked at, this round
+
+Five people with today's activity (the world is stale); phones; `fine`, `out` and `ask` after the merge; a turn of
+a given message; Health with no problem; the mailbox of an agent that is listening now.
+
+# Round 3 (claude/last-team at fa8eb86, merged with claude/p10-together at f084707)
 
 Pictures are in `pics/r3/`, from `tests/e2e/page_team_last.py` parts `one` and `ask` (new). On the merged tree:
 `cargo test` 957 passed, 0 failed (the drive.rs failure of round 2 is gone after the merge); `cargo test web::` 45/45;
