@@ -24,3 +24,7 @@ or keeps someone out. Everything else is written here and does not hold anything
   and answers to messages are not in it yet.
 - Not tried by the safety script: a hand-written client of the connection between computers, a right to drive that runs
   out during a turn, and Codex.
+- A suggestion kept for someone whose connection was lost is dropped, and the page says so, when the host sends it before
+  they are back.
+- After a guest's Huddle restarts, their page no longer shows a suggestion of theirs that still waits with the host.
+- A guest whose computer sleeps for about eight seconds or more loses the wheel and asks for it again.
