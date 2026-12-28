@@ -684,6 +684,13 @@ impl Daemon {
             let (_, missed) = self.send_grant(&team, &g, &Wire::GrantRevoke { revoke: Box::new(signed) }, None);
             self.content_stop(&g.id);
             self.joined_grant_ended(&g.id);
+            // A request that waits for the teammate under this right comes back to the host at once, however the
+            // right was taken back (the page's own take-back does the same).
+            if g.right == Right::Approve
+                && let Some(s) = g.session.as_ref().filter(|s| s.origin == self.key.public())
+            {
+                self.handed_back(&s.session, &g.grantee, &format!("{} took it back from {}", self.person, g.grantee));
+            }
             // The machines that enforce it and have not heard yet.
             let enforcers: Vec<String> = missed
                 .iter()
