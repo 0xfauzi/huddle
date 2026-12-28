@@ -50,3 +50,6 @@ or keeps someone out. Everything else is written here and does not hold anything
 - Work asked for: the drawings at 720 px wide stand to the right of the words, as New session's do.
 - A page reloaded three times within about half a second once said "This page closed" (GitHub, one run; not seen in 84
   tries here). Opening Huddle again brings it back and nothing is lost.
+- A point being written goes out of sight when the next turn starts and the page shows the newest turn. Its words are
+  kept: they show again on the turn it was started on. The page should say so, or stay on that turn while someone
+  writes.
