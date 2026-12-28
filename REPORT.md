@@ -213,3 +213,64 @@ and changed in that session, at a readable size. I had no time to build and judg
 
 Sheets: `program-r4-ask-stays`, `program-r4-suggest-drive`, `program-r4-people-pairs-1440`,
 `program-r4-720-people-and-oneday`.
+
+## Round 5 (the two left from round 4)
+
+claude/p10-together (001158e) merged first. page.css conflicted again where both sides only added lines; I kept both.
+
+### A. 720: the strand on the name's line
+In the narrow pass that already stacks the rows (page.js, before `weave`):
+- The strand moves up to the line of the session's name, at its time. It moves only if its drawn box, plus 10 px, meets no line
+  of the name's or the words' text, measured per line with ranges. Otherwise it stays under the words, as before.
+- The threads follow it: `Y` moves with it.
+- A plain "Ended 00:58" or "Running now" (no button, link or waiting item, one line) stands right-aligned on the words'
+  last line, if it clears that line's text by 16 px.
+- Anything else (who is in it, Ask to join, what waits) stays under the words.
+- The stacking now measures a strand by its ink, not its 60 px svg box or the press area over it.
+
+Measured in the two-person world with 20 sessions:
+
+| | before | after |
+|---|---|---|
+| a plain ended row | 161 px | 89 px |
+| the day | 3277 px | 1873 px (57 %) |
+
+The row gap is 22 px. 80 px a row would need a 14 px gap; I kept 22 because the meta line and the next name read too
+close at 14. fit.js is clean at 720 and 1440 in that world and the twenty world. Sheet `program-r5-720-rows`.
+
+### B. The first day of a project (at most two sessions)
+- For each session in the day, the page loads its turns with `API.view(SINCE, id)`. It loads them again when the
+  session's last activity, end or live turn count changes.
+- Each turn is a ring on the strand at its start time, in the colour of who sent it, with the time and first line in its
+  title.
+- If every turn has 130 px (110 at 720) before the next, the prompt's first line stands under its mark (two lines at
+  most) and the files it changed under that. Otherwise the turns are a list under the row: time, first line of the
+  prompt, files changed (basenames, "and N more" past 3).
+- New session follows right under it.
+- Nothing is invented. A session with no turn yet gets nothing.
+
+Looked at:
+- 6 turns at 1440 light and dark, and at 720 (the list form; 8 minutes apart gives 125 px, under the 130 px threshold);
+- 1 turn at 1440;
+- 0 turns, right after start (unchanged).
+
+The 6-turn page now fills the 1440x900 window with New session close beneath. Sheets `program-r5-first-day-1440`,
+`-720` and `-1-and-0`. In the 720 "before" picture the session starts late, because my first world set the clock after
+starting it. The page code there is the old one.
+
+### Not looked at
+- The words-over-marks form at 1440: 8 minutes apart is too close there. I saw it only at 1920 (sheet
+  `program-r5-first-day-1920-words`: six prompts under their rings, files under them, nothing overlapping).
+- Two sessions on a first day.
+- A turn sent by bob (the mark's colour).
+- The reply: Detail has it, but I did not show what was answered, only what was asked and changed.
+- The axis still starts before the session at 1 turn (00:45, session 00:52); I did not cut it.
+- Phone width.
+- No drawing was compared side by side: I did not find the prototype's one-session day in time.
+
+### Checks
+- pagelint fine.
+- `page_ask_words.py` passes at 720 with the new rows.
+- `tests/web/run.js --quick`: 751 checks, 1 failed: `join-not-link`, expected "That is not a team link.". It passed
+  in round 4, before this merge. start.js changed in p10-together (3b62b56a, "a bad link is said at the field"). Not my
+  file, and I did not look into it.
