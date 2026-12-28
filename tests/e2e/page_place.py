@@ -6,7 +6,7 @@ each come back to the session (a page once went back to the project's day about 
 arrived after the session had opened), and Back must go to the place before, never out of Huddle. What alice sends while Claude works stands on her page until its turn
 begins, and on hers alone.
 
-    python3 tests/e2e/page_place.py [reload|back|next|press]
+    python3 tests/e2e/page_place.py [reload|back|next|press|room]
 """
 import sys
 import time
@@ -125,6 +125,41 @@ def part_press():
     return P
 
 
+def part_room():
+    """What is asked gives up lines while a long prompt is being written over it, and has them back once there is room."""
+    P = pair("room")
+    box = """(()=>{const c=document.querySelector('#stop .cmd'),y=document.querySelector('#yes'),b=[...document.querySelectorAll('#stop button')].at(-1).getBoundingClientRect();
+      return {whole:c.scrollHeight<=c.clientHeight+6,yes:y.textContent,off:y.disabled,seen:b.bottom<=innerHeight}})()"""
+    try:
+        L.live_pair(P)
+        P.B("size", "alice", width=1440, height=900)
+        P.fill("alice", "What should Claude do?", "RUN: " + " && ".join(f"echo checked line {i} of the notes" for i in range(9)))
+        P.click("alice", "Send to Claude")
+        P.see("alice", "Do not allow", ms=30000)
+        time.sleep(1.5)
+        b = L.ev(P, "alice", box)
+        P.check("the command shows whole, Allow once on", b == {"whole": True, "yes": "Allow once", "off": False, "seen": True}, b)
+        P.fill("alice", "What should Claude do?", "And after that, please look at the notes again. " * 9)
+        time.sleep(1)
+        b = L.ev(P, "alice", box)
+        P.check("under a long prompt the command scrolls and every answer stays in the window", not b["whole"] and b["seen"], b)
+        P.check("seen whole before, it is not held again", b["yes"] == "Allow once" and not b["off"], b)
+        P.shot("alice", "room-long-prompt")
+        P.fill("alice", "What should Claude do?", "")
+        time.sleep(1)
+        b = L.ev(P, "alice", box)
+        P.check("with the prompt gone the command shows whole again", b == {"whole": True, "yes": "Allow once", "off": False, "seen": True}, b)
+        P.shot("alice", "room-again")
+        P.click("alice", "Allow once")
+        P.see("alice", "fake reply to: RUN", ms=30000)
+        P.check("and Allow once runs it", True)
+    except Exception as e:  # noqa: BLE001
+        P.check("the part ran to its end", False, str(e))
+    finally:
+        P.finish()
+    return P
+
+
 def part_next():
     P = pair("next")
     try:
@@ -164,7 +199,7 @@ def part_next():
     return P
 
 
-PARTS = {"reload": part_reload, "back": part_back, "next": part_next, "press": part_press}
+PARTS = {"reload": part_reload, "back": part_back, "next": part_next, "press": part_press, "room": part_room}
 
 
 if __name__ == "__main__":
