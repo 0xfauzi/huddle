@@ -21,6 +21,8 @@ import page_story as S
 
 WORD = "zq" + uuid.uuid4().hex[:8]  # a word of alice's prompt, nowhere else
 BOBS = "bw" + uuid.uuid4().hex[:8]  # a word of bob's prompt: it must never reach alice
+MSG = "mw" + uuid.uuid4().hex[:8]  # a word of a message alice writes to bob
+SAY = "#sr9say"
 
 
 def hook(P, who, event, payload):
@@ -51,6 +53,10 @@ def find(P, who, *args):
         raise S.Step(f"huddle find on {who}'s computer did not answer: {out[-400:]}")
 
 
+def say(P):
+    return P.do("alice", "eval", js=f"document.querySelector('{SAY}')?.textContent||''") or ""
+
+
 def kinds(r):
     return [(h.get("kind"), h.get("person"), h.get("file") or h.get("field")) for h in r.get("hits", [])]
 
@@ -63,12 +69,21 @@ def main():
         P.cli("alice", "project", "add", "api", "bob")
         if not S.until(lambda: "api" in P.cli("bob", "project"), 30):
             raise S.Step("bob is not in api: " + P.cli("bob", "project"))
+        # 0. Nothing kept yet: the screen says how far back it keeps things and that it holds nothing.
+        P.open_huddle("alice", scale=2)
+        P.click("alice", "Find", ms=30000)
+        P.see("alice", "This computer keeps")
+        P.check("with nothing kept yet the screen says it holds nothing", "It holds nothing" in say(P), say(P))
+        P.shot("alice", "nothing-kept")
         ca, cb = S.checkout(P, "alice"), S.checkout(P, "bob")
+        cs = S.checkout(P, "bob", "secret")  # acme/secret: in no project
         subprocess.run(["git", "-C", ca, "symbolic-ref", "HEAD", "refs/heads/fix-login"], check=True)
         turn(P, "alice", "a1", ca, f"make login keep the session for 30 days {WORD}", "src/login.rs",
              "pub fn keep() -> u32 { 30 }\n", "Done: a session now lasts 30 days.")
         turn(P, "bob", "b1", cb, f"tidy the invoice totals {BOBS}", "src/billing.rs", "pub fn total() {}\n",
              "Tidied.")
+        turn(P, "bob", "b2", cs, "draft the hidden plan", "src/hidden_plan.rs", "// plan\n", "Drafted.")
+        P.cli("alice", "send", "bob", f"decided: five retries at most {MSG}")
 
         # 1. On the command line: her own words, her file and branch, bob's change as shared only.
         r = S.until(lambda: (lambda v: v if v.get("hits") else None)(find(P, "alice", WORD)), 30) or {}
@@ -87,23 +102,30 @@ def main():
         P.check("no word of bob's prompt reaches her search", not r.get("hits") and r.get("total") == 0, kinds(r))
         r = find(P, "alice", WORD, "--branch", "main")
         P.check("narrowing to another branch leaves nothing", not r.get("hits"), kinds(r))
+        r = find(P, "alice", "hidden_plan")
+        P.check("bob's session in a repository of no shared project is not found", not r.get("hits"), kinds(r))
+        r = S.until(lambda: (lambda v: v if v.get("hits") else None)(find(P, "bob", MSG)), 30) or {}
+        P.check("bob finds the message alice wrote him, by a word of it",
+                [x.get("kind") for x in r.get("hits", [])] == ["message"], kinds(r))
         out = P.cli("alice", "find", "zebrafishes")
         P.check("the terminal says no match and what is recorded", "No match" in out and "recorded" in out, out)
 
         # 2. In the page.
-        P.open_huddle("alice")
-        P.click("alice", "Find", ms=30000)
-        P.see("alice", "This computer keeps")
         P.fill("alice", "Find", WORD)
         P.see("alice", "1 match")
         P.shot("alice", "one")
         P.fill("alice", "Find", "rs")
         P.see("alice", "shared only that this happened", ms=20000)
         P.shot("alice", "two")
+        P.click("alice", "who")
         P.click("alice", "Only bob: 1 match")
         P.see("alice", "billing.rs")
         P.see("alice", "login.rs", not_=True, ms=5000)
+        P.shot("alice", "narrowed")
         P.click("alice", "Show everything again")
+        P.fill("alice", "Find", MSG)
+        P.see("alice", "five retries at most")
+        P.shot("alice", "message")
         P.fill("alice", "Find", WORD)
         P.see("alice", "1 match, in what was asked or answered")
         P.do("alice", "press", key="ArrowDown")
@@ -119,8 +141,7 @@ def main():
         P.check("Escape comes back to the same results", v == WORD, v)
         P.fill("alice", "Find", "zebrafishes")
         P.see("alice", "Nothing matches")
-        P.check("a word that is nowhere says no match with what is recorded",
-                "turn" in P.text("alice") and "Nothing is recorded" not in P.text("alice"), P.text("alice")[-600:])
+        P.check("a word that is nowhere says no match with what is recorded", "1 turn asked and answered" in say(P), say(P))
 
         # 3. bob is taken out of api: nothing of alice's work there is in his search any more.
         r = S.until(lambda: (lambda v: v if any(x.get("person") == "alice" for x in v.get("hits", [])) else None)(
@@ -140,10 +161,9 @@ def main():
         P.check("after history clear her turn is not found", not r.get("hits") and r["recorded"]["turns"] == 0,
                 json.dumps(r.get("recorded")) + " " + out[-200:])
         P.fill("alice", "Find", WORD + " ")
-        P.see("alice", "0 turns asked and answered", ms=10000)
+        P.see("alice", f"Nothing matches \u201c{WORD}\u201d", ms=10000)
         P.shot("alice", "cleared")
-        t = P.text("alice")
-        P.check("the page says nothing is recorded, not only no match", "0 turns asked and answered" in t or "Nothing is recorded" in t, t[-600:])
+        P.check("the page no longer counts any turn among what is recorded", "turn" not in say(P), say(P))
     except S.Step as e:
         P.check("the part ran to its end", False, e)
         for w in P.opened:

@@ -64,7 +64,7 @@ pub fn words(q: &str) -> Vec<String> {
 /// cut before and after. None when no word is in it.
 pub fn line_of(text: &str, words: &[String]) -> Option<(String, bool, bool)> {
     let low = text.to_ascii_lowercase();
-    let at = words.iter().filter_map(|w| low.find(w.as_str())).min()?;
+    let at = words.iter().filter_map(|w| at_start(&low, w)).min()?;
     let start = low[..at].rfind('\n').map_or(0, |i| i + 1);
     let end = low[at..].find('\n').map_or(low.len(), |i| at + i);
     let line = &text[start..end];
@@ -96,9 +96,19 @@ fn names(path: &str, file: &str) -> bool {
     !f.is_empty() && (p == f || p.ends_with(&format!("/{f}")))
 }
 
+/// Where `w` (lowercase) first stands at the start of a word of `low` (lowercase): "e" is in "edit", not in "acme".
+pub fn at_start(low: &str, w: &str) -> Option<usize> {
+    low.match_indices(w).map(|(i, _)| i).find(|&i| low[..i].chars().next_back().is_none_or(|c| !c.is_alphanumeric()))
+}
+
 fn has_all(hay: &str, words: &[String]) -> bool {
     let low = hay.to_ascii_lowercase();
-    words.iter().all(|w| low.contains(w.as_str()))
+    words.iter().all(|w| at_start(&low, w).is_some())
+}
+
+fn has_any(hay: &str, words: &[String]) -> bool {
+    let low = hay.to_ascii_lowercase();
+    words.iter().any(|w| at_start(&low, w).is_some())
 }
 
 /// A match, with what the page needs to say it and to go there.
@@ -201,6 +211,21 @@ impl Daemon {
             .hist
             .with(|h| Ok(h.sessions_between(0, i64::MAX)?.into_iter().map(|r| r.session).collect()))
             .unwrap_or_default();
+        // A session's task, as the page names it elsewhere: its first prompt, cut.
+        let tasks: std::cell::RefCell<HashMap<String, Option<String>>> = Default::default();
+        let task_of = |sid: &str| -> Option<String> {
+            if let Some(t) = tasks.borrow().get(sid) {
+                return t.clone();
+            }
+            let t = self.hist.with(|h| h.first_prompt(sid)).flatten().map(|p| {
+                crate::history::cut(
+                    crate::doing::unframed(&p).lines().find(|l| !l.trim().is_empty()).unwrap_or("").trim(),
+                    90,
+                )
+            });
+            tasks.borrow_mut().insert(sid.to_string(), t.clone());
+            t
+        };
         let turn_seen = |t: &FoundTurn| -> bool {
             let ok = match t.role.as_str() {
                 "own" | "host" => true,
@@ -240,7 +265,16 @@ impl Daemon {
                         .with(|h| h.find_turns(since, until, &words, MAX_TURNS, true, true))
                         .unwrap_or_default();
                     turns_cut = found.len() == MAX_TURNS;
-                    for t in found.into_iter().filter(|t| turn_passes(t)) {
+                    let starts = |t: &FoundTurn| {
+                        let hay = format!(
+                            "{}\n{}\n{}",
+                            t.prompt.as_deref().unwrap_or(""),
+                            t.reply.as_deref().unwrap_or(""),
+                            t.files.join("\n")
+                        );
+                        has_all(&hay, &words)
+                    };
+                    for t in found.into_iter().filter(|t| turn_passes(t) && starts(t)) {
                         let who = turn_person(&t);
                         let (field, line) = [("prompt", &t.prompt), ("reply", &t.reply)]
                             .into_iter()
@@ -283,6 +317,7 @@ impl Daemon {
                                 "cut_after": line.as_ref().is_some_and(|l| l.2),
                                 "asked": if field == "prompt" { Value::Null } else { json!(first_line(&t.prompt)) },
                                 "files": shown, "more_files": t.files.len().saturating_sub(shown.len()),
+                                "task": task_of(&t.session), "rank": 2,
                             }),
                         });
                     }
@@ -353,10 +388,7 @@ impl Daemon {
             if !searching {
                 continue;
             }
-            let target_hit = w
-                .target
-                .as_deref()
-                .filter(|t| file.is_some() || words.iter().any(|x| t.to_ascii_lowercase().contains(x.as_str())));
+            let target_hit = w.target.as_deref().filter(|t| file.is_some() || has_any(t, &words));
             let hay = format!(
                 "{} {} {} {} {} {} {}",
                 w.label,
@@ -406,6 +438,9 @@ impl Daemon {
                     "projects": projects_of(w.repo.as_deref(), &e.person), "file": target,
                     "command": target.is_some() && !by.keys().any(|c| matches!(c.as_str(), "edit" | "write" | "read")),
                     "kept_here": kept,
+                    // Words in what it did (its file or command, its tool) rank before words only in a name.
+                    "rank": if has_any(&format!("{} {}", target.as_deref().unwrap_or(""), w.tool.as_deref().unwrap_or("")), &words) { 2 } else { 1 },
+                    "task": if kept { task_of(&sid) } else { None },
                     // Only that it happened reached this computer: files, commands and times, never words.
                     "shared_only": !kept,
                 }),
@@ -456,14 +491,14 @@ impl Daemon {
                         "to_session": m.to_session, "stage": m.stage, "reply_to": m.reply_to,
                         "line": line.as_ref().map_or_else(|| first(&m.body), |l| l.0.clone()),
                         "cut_before": line.as_ref().is_some_and(|l| l.1), "cut_after": line.as_ref().is_some_and(|l| l.2),
-                        "kept_here": true, "shared_only": false,
+                        "kept_here": true, "shared_only": false, "rank": 2,
                     }),
                 });
             }
         }
 
         mark(&mut took, "messages");
-        hits.sort_by(|a, b| b.at.cmp(&a.at));
+        hits.sort_by_key(|h| std::cmp::Reverse(h.at));
         // What narrowing would leave, counted over every match.
         let mut facets: BTreeMap<&str, BTreeMap<String, u64>> = BTreeMap::new();
         let mut branch_unknown = 0u64;

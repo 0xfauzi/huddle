@@ -14,7 +14,7 @@ const C=HUD.core,D=HUD.draw,A=HUD.api,{h,sv,$}=C;
 const DAY=864e5;
 const S={};HUD.screens.search=S;
 const SR={};HUD.search=SR;
-const ui={q:'',n:{},limit:100,r:null,err:null,seq:0,busy:false,timer:0,back:null,scroll:0,typed:false};
+const ui={open:null,q:'',n:{},limit:100,r:null,err:null,seq:0,busy:false,timer:0,back:null,scroll:0,typed:false};
 const KINDS={turn:'asked or answered',change:'what agents did',message:'messages'};
 const midnight=t=>{const d=new Date(t);d.setHours(0,0,0,0);return d.getTime()};
 const MON=['January','February','March','April','May','June','July','August','September','October','November','December'];
@@ -44,18 +44,24 @@ async function run(now){clearTimeout(ui.timer);const my=++ui.seq;
 /* the words of the search in a line, in ink; the rest grey (text, never markup) */
 function marked(text,words){const t=String(text||''),low=t.toLowerCase(),out=[];let i=0;
  const ws=(words||[]).filter(Boolean);
- while(i<t.length){let at=-1,len=0;for(const w of ws){const j=low.indexOf(w,i);if(j>=0&&(at<0||j<at||j===at&&w.length>len)){at=j;len=w.length}}
+ while(i<t.length){let at=-1,len=0;for(const w of ws){let j=low.indexOf(w,i);while(j>0&&/[\p{L}\p{N}]/u.test(t[j-1]))j=low.indexOf(w,j+1);if(j>=0&&(at<0||j<at||j===at&&w.length>len)){at=j;len=w.length}}
   if(at<0){out.push(t.slice(i));break}if(at>i)out.push(t.slice(i,at));out.push(h('b',{cls:'sr9m'},t.slice(at,at+len)));i=at+len}
  return out}
-const kept=r=>{const k=r.kept||{};const t=k.turns_from,c=k.changes_from;
+const kept=r=>{const k=r.kept||{};const t=k.turns_from,c=k.changes_from,b=k.began;
+ /* a computer that began keeping after the kept period starts says that, not dates it holds nothing from */
+ if(b&&b>Math.min(t??Infinity,c??Infinity)+DAY/2){const d=b>=midnight(Date.now())?'today':'on '+dateOnly(b);
+  return t?`This computer keeps what was said in your sessions and messages for ${plural(k.history_days,'day')} and what agents did for ${plural(k.activity_days,'day')}. It began keeping ${d}, so nothing older is here.`:`This computer keeps what agents did for ${plural(k.activity_days,'day')}, and no words of sessions or messages. It began keeping ${d}.`}
+ return kept0(r,t,c)};
+const kept0=(r,t,c)=>{const k=r.kept||{};
  if(!t)return`This computer keeps what agents did for ${plural(k.activity_days,'day')}, and keeps no words of sessions or messages.`;
  if(k.activity_days===k.history_days)return`This computer keeps the last ${plural(k.history_days,'day')}, since ${dateOnly(t)}.`;
  return`This computer keeps what was said in your sessions and messages for ${plural(k.history_days,'day')}, since ${dateOnly(t)}, and what agents did for ${plural(k.activity_days,'day')}, since ${dateOnly(c)}.`};
+const holds=rc=>C.list([[rc.turns,'turn','asked and answered'],[rc.changes,'change','agents made'],[rc.messages,'message','']].filter(([n])=>n).map(([n,a,b])=>`${plural(n,a)}${b?' '+b:''}`))||'nothing';
 const narrowWords=()=>{const n=ui.n,w=[];if(n.person)w.push(n.person===C.me()?'you':n.person);if(n.repo)w.push(n.repo);if(n.branch)w.push(`branch ${n.branch}`);if(n.file)w.push(base(n.file));if(n.project)w.push(n.project);if(n.kind)w.push(KINDS[n.kind]);if(n.period)w.push(n.period==='today'?'today':n.period==='week'?'the last 7 days':'the last 30 days');return w};
 function said(r){const rec=r.recorded||{},all=(rec.turns||0)+(rec.changes||0)+(rec.messages||0),ws=r.words||[];
  if(!r.searched)return'';
  if(!r.total){if(!all)return`Nothing is recorded here for ${C.list(narrowWords())||'this'}, so there is nothing to find. `;
-  return`Nothing matches ${ws.length?C.list(ws.map(Q)):'that'}${narrowWords().length?` for ${C.list(narrowWords())}`:''} in what is recorded: ${plural(rec.turns||0,'turn')} asked and answered, ${plural(rec.changes||0,'change')} agents made and ${plural(rec.messages||0,'message')}. `}
+  return`Nothing matches ${ws.length?C.list(ws.map(Q)):'that'}${narrowWords().length?` for ${C.list(narrowWords())}`:''} in what is recorded: ${holds(rec)}. `}
  const f=r.facets?.kind||[],c=Object.fromEntries(f),parts=[];
  if(c.turn)parts.push(`${n0(c.turn)} in what was asked or answered`);if(c.change)parts.push(`${n0(c.change)} in what agents did`);if(c.message)parts.push(`${n0(c.message)} in messages`);
  return`${plural(r.total,'match','matches')}${parts.length>1?': '+C.list(parts):parts.length?', '+parts[0].replace(/^\d[\d,]* /,''):''}. `}
@@ -88,7 +94,7 @@ S.draw=()=>{const root=$('#p9'),Wd=D.width()-(D.narrow()?32:56);const r=ui.r;
  field.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();run(true)}else if(e.key==='ArrowDown'){const f=$('#sr9list .sr9go');if(f){e.preventDefault();f.focus()}}else if(e.key==='Escape'&&ui.q){e.preventDefault();e.stopPropagation();ui.q='';ui.r=null;ui.n={};C.redraw()}};
  const top=h('div',{cls:'tm-top sr9top'},h('div',{cls:'sr9h'},field,h('p',{id:'sr9say',cls:'sr9say','aria-live':'off'},...sentence(r))));
  const nodes=[top];
- if(r&&!r.older&&!ui.err){if(r.searched)nodes.push(narrow(r));const d=drawing(r,Wd);if(d)nodes.push(d);nodes.push(list(r))}
+ if(r&&!r.older&&!ui.err){if(r.searched)nodes.push(narrow(r));const d=!r.total?drawing(r,Wd):null;if(d)nodes.push(d);nodes.push(list(r))}
  D.graft(root,[h('section',{id:'sr9','aria-label':'What this computer keeps'},nodes)]);
  if(!restored||!root.contains(document.activeElement)||document.activeElement===root){const f=$('#p9 .sr9q');if(f&&(!document.activeElement||document.activeElement===document.body||!root.contains(document.activeElement))){f.focus({preventScroll:true});restored=true}}
  if(ui.scroll){const s=ui.scroll;ui.scroll=0;requestAnimationFrame(()=>{$('#scroll').scrollTop=s})}};
@@ -96,31 +102,37 @@ function sentence(r){
  if(ui.err)return[h('span',{cls:'ink'},ui.err)];
  if(r?.older)return['Huddle on this computer is older than this page and cannot search what it keeps yet.'];
  if(ui.busy&&!r)return['Looking in what this computer keeps\u2026'];
- if(!r||!r.searched){const rc=r?.recorded||{};return[`Words from what was asked, answered or written, or a file\u2019s name. `,r?kept(r)+' ':'',r?`It holds ${plural(rc.turns||0,'turn')} asked and answered, ${plural(rc.changes||0,'change')} agents made and ${plural(rc.messages||0,'message')}. Nothing is asked of a teammate\u2019s computer.`:'']}
- const s=said(r);return[h('span',{cls:'ink'},s),kept(r),r.no_branch?` ${plural(r.no_branch,'record')} with no branch kept here ${r.no_branch===1?'is':'are'} left out.`:'',r.turns_cut?' The newest 2,000 turns that match are read: narrow it to reach older ones.':''];}
+ if(!r||!r.searched){const rc=r?.recorded||{};return[`Words from what was asked, answered or written, or a file\u2019s name. `,r?kept(r)+' ':'',r?`It holds ${holds(rc)}. Nothing is asked of a teammate\u2019s computer.`:'']}
+ const s=said(r),k=r.kept||{},from=Math.max(Math.min(k.turns_from??Infinity,k.changes_from??Infinity),k.began??-Infinity);return[h('span',{cls:'ink'},s),r.total?(Number.isFinite(from)?`Kept since ${from>=midnight(Date.now())?'today':dateOnly(from)}.`:''):kept(r),r.no_branch?` ${plural(r.no_branch,'record')} with no branch kept here ${r.no_branch===1?'is':'are'} left out.`:'',r.turns_cut?' The newest 2,000 turns that match are read: narrow it to reach older ones.':''];}
 
 /* what narrowing would leave: the people, repositories, branches, files and kinds of the matches, and when */
 function narrow(r){const F=r.facets||{},n=ui.n,on=narrowWords().length;
  const set=(k,v)=>{ui.n={...ui.n,[k]:v};ui.limit=100;C.say(v==null?'Showing more again.':`Narrowed to ${k==='person'?who(v):k==='kind'?KINDS[v]:k==='period'?(v==='today'?'today':v==='week'?'the last 7 days':'the last 30 days'):v}.`);run(true)};
  const rows=[];
  const line=(label,k,items,fmt)=>{if(n[k]!=null)return;const xs=(items||[]).filter(([v])=>v!=null&&v!=='');if(xs.length<2&&!(k==='period'))return;
-  rows.push(h('p',{cls:'sr9n'},h('span',{cls:'sr9nl'},label),...xs.slice(0,k==='file'?5:6).flatMap(([v,c])=>[h('button',{cls:'lnk sr9nb',on:()=>set(k,v),'aria-label':`Only ${fmt?fmt(v):v}: ${plural(c,'match','matches')}`},fmt?fmt(v):v),h('span',{cls:'sr9c'},` ${n0(c)}`)])))};
+  rows.push([label,k,()=>xs.slice(0,k==='file'?5:6).flatMap(([v,c])=>[h('button',{cls:'lnk sr9nb',on:()=>set(k,v),'aria-label':`Only ${fmt?fmt(v):v}: ${plural(c,'match','matches')}`},fmt?fmt(v):v),h('span',{cls:'sr9c'},` ${n0(c)}`)])])};
  if(r.total){
   line('Who','person',F.person,v=>v===C.me()?'you':v);
   line('What','kind',F.kind,v=>KINDS[v]);
   line('Repository','repo',F.repo);
   line('Project','project',F.project);
   {const fs=(F.file||[]).map(([f])=>f);line('File','file',F.file,f=>apart(f,fs))}
-  if(n.period==null)rows.push(h('p',{cls:'sr9n'},h('span',{cls:'sr9nl'},'When'),...[['today','today'],['week','the last 7 days'],['month','the last 30 days']].map(([v,t])=>h('button',{cls:'lnk sr9nb',on:()=>set('period',v)},t))));
-  if(F.branch?.length&&n.branch==null)rows.push(h('p',{cls:'sr9n'},h('span',{cls:'sr9nl'},'Branch'),...F.branch.slice(0,6).flatMap(([v,c])=>[h('button',{cls:'lnk sr9nb',on:()=>set('branch',v),'aria-label':`Only branch ${v}: ${plural(c,'match','matches')}`},v),h('span',{cls:'sr9c'},` ${n0(c)}`)]),r.branch_unknown?h('span',{cls:'sr9c'},`${n0(r.branch_unknown)} with no branch kept`):null))}
+  if(n.period==null)rows.push(['When','period',()=>[['today','today'],['week','the last 7 days'],['month','the last 30 days']].map(([v,t])=>h('button',{cls:'lnk sr9nb',on:()=>set('period',v)},t))]);
+  if(F.branch?.length&&n.branch==null)rows.push(['Branch','branch',()=>[...F.branch.slice(0,6).flatMap(([v,c])=>[h('button',{cls:'lnk sr9nb',on:()=>set('branch',v),'aria-label':`Only branch ${v}: ${plural(c,'match','matches')}`},v),h('span',{cls:'sr9c'},` ${n0(c)}`)]),r.branch_unknown?h('span',{cls:'sr9c'},`${n0(r.branch_unknown)} with no branch kept`):'']])}
  const act=on?h('p',{cls:'sr9n sr9on'},h('span',{cls:'sr9nl'},'Only'),...Object.entries(n).filter(([,v])=>v!=null&&v!=='').flatMap(([k,v],i)=>[i?', ':'',h('b',{},k==='person'?who(v):k==='kind'?KINDS[v]:k==='period'?(v==='today'?'today':v==='week'?'the last 7 days':'the last 30 days'):k==='branch'?`branch ${v}`:k==='file'?base(v):v),' ',h('button',{cls:'lnk sr9x9',on:()=>set(k,null),'aria-label':`Stop narrowing to ${v}`},'any')]),' ',D.lnk('Show everything again',()=>{ui.n={};ui.limit=100;C.say('Showing every match again.');run(true)})):null;
- return h('div',{cls:'sr9nar'},act,...rows)}
+ /* one line of what it can be narrowed by; a word opens its values under it, one at a time */
+ if(!rows.some(([,k])=>k===ui.open))ui.open=null;
+ const pick=k=>{ui.open=ui.open===k?null:k;C.redraw();requestAnimationFrame(()=>$('#sr9vals .sr9nb')?.focus())};
+ const by=rows.length?h('p',{cls:'sr9n'},h('span',{cls:'sr9nl'},'Narrow by'),...rows.map(([label,k])=>h('button',{cls:'lnk sr9nb'+(ui.open===k?' sr9op':''),'aria-expanded':String(ui.open===k),'aria-controls':'sr9vals',on:()=>pick(k)},label.toLowerCase()))):null;
+ const open=rows.find(([,k])=>k===ui.open);
+ const vals=open?h('p',{cls:'sr9n sr9vals',id:'sr9vals'},h('span',{cls:'sr9nl'},open[0]),...open[2]()):null;
+ return h('div',{cls:'sr9nar'},act,by,vals)}
 
 /* the kept days: a strand for each person (six at most: those with matches, the most first; with none, those with
    most recorded), from where keeping starts to now. It stands up where something is recorded and swells where a
    match falls; the hairline is now, and a grey line marks where what agents did stops being kept */
 function drawing(r,Wd){const k=r.kept||{},times=r.times||[],held=r.held||[];
- const t0=Math.min(k.turns_from??Infinity,k.changes_from??Infinity),t1=r.now;if(!Number.isFinite(t0))return null;
+ const t0=Math.max(Math.min(k.turns_from??Infinity,k.changes_from??Infinity),k.began&&k.began<r.now-DAY?k.began:-Infinity),t1=r.now;if(!Number.isFinite(t0))return null;
  const hits=new Map,rec=new Map;for(const[t,p]of times){if(!hits.has(p))hits.set(p,[]);hits.get(p).push(t)}
  for(const[t,p,n]of held){if(!rec.has(p))rec.set(p,[]);rec.get(p).push([t,n])}
  const pool=hits.size?[...hits.keys()]:[...rec.keys()],cnt=p=>hits.size?hits.get(p).length:rec.get(p).reduce((a,[,n])=>a+n,0);
@@ -136,24 +148,26 @@ function drawing(r,Wd){const k=r.kept||{},times=r.times||[],held=r.held||[];
  if(k.changes_from&&k.turns_from&&Math.abs(k.changes_from-k.turns_from)>DAY/2)svg.append(D.gap(x(Math.max(k.changes_from,k.turns_from)),top-10,H));
  people.forEach((p,i)=>{const y=top+i*pitch+pitch/2,runs=[];
   for(const[t,n]of(rec.get(p)||[]).sort((a,b)=>a[0]-b[0])){const a=x(t),b=x(t+36e5),last=runs.at(-1);if(last&&a-last.b<6)last.b=Math.max(last.b,b);else runs.push({a,b,xs:[]})}
-  for(const q of(hits.get(p)||[]).map(x)){const u=runs.find(u=>q>=u.a-3&&q<=u.b+3);if(u)u.xs.push(q);else runs.push({a:q-1,b:q+1,xs:[q]})}
-  svg.append(...D.strand(0,x(t1),y,p,{work:runs.map(u=>({a:u.a,b:Math.max(u.b,u.a+2),xs:u.xs.length?u.xs:undefined})),sw:hits.size?2.2:3}).els);
-  box.append(D.at(D.who(p,hits.size?plural(cnt(p),'match','matches'):`${n0(cnt(p))} recorded`,{}),W+28,y-12))});
+  for(const q of(hits.get(p)||[]).map(t=>Math.min(x(t),W-5))){const u=runs.find(u=>q>=u.a-3&&q<=u.b+3);if(u)u.xs.push(q);else runs.push({a:q-1,b:q+1,xs:[q]})}
+  const a0=Math.min(...runs.map(u=>u.a));if(!runs.length)return;
+  svg.append(...D.strand(a0,x(t1),y,p,{work:runs.map(u=>({a:u.a,b:Math.max(u.b,u.a+2),xs:u.xs.length?u.xs:undefined})),sw:hits.size?2.2:3}).els);
+  box.append(D.at(D.who(p,hits.size?plural(cnt(p),'match','matches'):`${n0(cnt(p))} recorded`,{}),W+28,y))});
  const rest=pool.length-people.length;if(rest>0)box.append(D.at(h('p',{cls:'sr9more'},`and ${plural(rest,'more person','more people')}`),W+28,H));
  return box}
 
 /* the matches, newest first, under their days */
-function list(r){const hits=r.hits||[],ws=r.words||[];if(!hits.length)return h('div',{id:'sr9list'});
+function list(r){const hits=r.hits||[],ws=r.words||[];said1.clear();if(!hits.length)return h('div',{id:'sr9list'});
  const days=[];for(const m of hits){const d=midnight(m.at);if(days.at(-1)?.d!==d)days.push({d,ms:[]});days.at(-1).ms.push(m)}
  const sec=h('div',{id:'sr9list',role:'list','aria-label':'Matches'});
- for(const g of days){const proj=g.ms.flatMap(m=>m.projects||[])[0];
+ for(const g of days){g.ms.sort((a,b)=>(b.rank||0)-(a.rank||0)||b.at-a.at);const proj=g.ms.flatMap(m=>m.projects||[])[0];
   sec.append(h('section',{cls:'sr9day','aria-label':dayWord(g.d)},h('h2',{},dayWord(g.d),HUD.screens.sum&&proj?h('button',{cls:'lnk sr9od',on:()=>{leave();HUD.screens.sum.open({day:g.d,project:proj})}},'Open the day'):null),
    h('ul',{},g.ms.map(m=>row(m,ws)))))}
  if(r.total>r.shown)sec.append(h('p',{cls:'sr9n sr9all'},`${plural(r.total-r.shown,'older match','older matches')} not shown. `,D.lnk(r.total-r.shown>900?'Show 900 more':`Show ${r.total-r.shown===1?'it':'them'}`,()=>{ui.limit=Math.min(1000,r.shown+900);run(true)})));
  return sec}
+const said1=new Set;
 function row(m,ws){
- const name=m.label||C.agentName(m.agent),place=m.kind==='message'?`${Who(m.from===C.me()?C.me():m.person)} to ${who(m.dir==='sent'?m.other:C.me())}`:m.person===C.me()?name:`${m.person}\u2019s ${name}`;
- const meta=[m.kind==='message'?null:Who(m.person),m.repo?m.repo:null,m.branch?`on ${m.branch}`:null,C.hm(m.at)].filter(Boolean).join(', ');
+ const mine=m.person===C.me(),name=m.label||m.task||C.agentName(m.agent),place=m.kind==='message'?`${Who(m.from===C.me()?C.me():m.person)} to ${who(m.dir==='sent'?m.other:C.me())}`:mine||m.task?name:`${m.person}\u2019s ${name}`;
+ const meta=[m.kind==='message'||mine||!m.task?null:Who(m.person),m.repo?m.repo:null,m.branch?`on ${m.branch}`:null,C.hm(m.at)].filter(Boolean).join(', ');
  let what,more=null;
  if(m.kind==='turn'){const fl=(m.files||[]).map(base);
   if(m.field==='file'){what=['Changed ',...marked(C.list((m.files||[]).slice(0,4)),ws)]}
@@ -161,7 +175,8 @@ function row(m,ws){
    if(m.field==='reply'&&m.asked)more=`To ${Q(m.asked)}`;else if(fl.length)more=`Changed ${C.list(fl.slice(0,4))}${m.more_files?` and ${m.more_files} more`:''}`}}
  else if(m.kind==='change'){const by=m.by_class||{},verb=by.edit||by.write?'Changed':by.read?'Read':by.shell?'Ran':'Worked in';
   what=m.command?['Ran \u201c',...marked(m.file,ws),'\u201d',m.n>1?` ${n0(m.n)} times`:'']:m.file?[verb+' ',...marked(m.file,ws),m.n>1?` ${n0(m.n)} times`:'']:[`${plural(m.n,'thing')} it did`,...(m.repo?[' in ',...marked(m.repo,ws)]:[])];
-  more=m.shared_only?(m.person===C.me()?`On your ${m.machine}: only what it did is kept here, no words.`:`${m.person}\u2019s ${m.machine} shared only that this happened: no words of it reach this computer.`):null}
+  const k1=`${m.person}\n${m.machine}`,first=m.shared_only&&!said1.has(k1);said1.add(k1);
+  more=first?(m.person===C.me()?`On your ${m.machine}: only what it did is kept here, no words.`:`${m.person}\u2019s ${m.machine} shared only that this happened: no words of it reach this computer.`):null}
  else{what=['\u201c',m.cut_before?'\u2026':'',...marked(m.line,ws),m.cut_after?'\u2026':'','\u201d'];more=m.stage==='held'?'Held for its person.':null}
  const b=h('button',{cls:'sr9go','data-k':`sr9:${m.kind}:${m.session||''}:${m.id||''}:${m.at}:${m.file||''}`,on:()=>open(m)},h('b',{},place));
  const li=h('li',{cls:'sr9r'},b,h('span',{cls:'sr9w'},h('span',{},...what),more?h('small',{},more):null),h('span',{cls:'sr9t'},meta));
