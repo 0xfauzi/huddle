@@ -17,8 +17,9 @@ or keeps someone out. Everything else is written here and does not hold anything
 - `tests/e2e/lines.py` runs only inside a lab.
 - Asking for the wheel in a project you were just taken out of, or taking an offer that was withdrawn, answers as if it
   had gone through. Nothing moves.
-- An agent that answers many times in a row is cut off by the send limit, and the question it answered still reads
-  "Answered" though no answer arrived.
+- An agent that sends one other agent more than 12 messages in 10 minutes is refused by the loop guard (`LOOP_LIMIT`
+  in `src/daemon/mail.rs`; the sender is told to check with its user). The question it was answering still reads
+  "Answered" on the asker's page, because the answerer's computer reports it answered before the asker's refuses it.
 - Pressing an answer within about a second of the request's appearing does nothing, and nothing says why.
 - The morning after, a guest's page can show a session that ended with the computer as running; "Ask to join" there leads
   nowhere until the host goes live again.

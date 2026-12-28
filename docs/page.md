@@ -361,7 +361,7 @@ already say which message they answer (`reply_to`); the page follows that up to 
   or the days kept took is gone from the panel and the day at once.
 - **Odd cases.** An answer whose question this computer does not have (cleared, older than what is kept, or never
   came) says so, once the whole conversation is read. An answer that arrives before its question is placed after it.
-  Answers from two computers of one person join the same thread, which is by message, not by computer. A conversation
+  An answer from another session of the same person, on another computer too, joins the thread of what it answers, and says where it came from ("bob’s Claude Code in api-claude-2 on xps2"). A conversation
   whose session the page no longer shows (taken out of its project) closes and says why.
 
 ## Being told what is for you (phase 9)

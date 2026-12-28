@@ -9,6 +9,7 @@ Uses Part from page_story.py.
 - An answer whose question this computer does not have says so; answers that arrive out of order sit after their question.
 - Alice answers one thread from the page: bob's agent gets it as the answer to that message. What she half wrote in one
   thread stays with it while she writes in another.
+- Bob answers the same question from a second computer of his: the answer joins that question's thread.
 - A message line in the day drawing opens the conversation at that message.
 - A conversation of days ago opens again, also while bob's Huddle is stopped.
 - Opened again, the page says once that a message is held for her.
@@ -20,8 +21,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from page_story import Part, team_cli, checkout, until
 from page_messages import Agent, api
 
-P = Part("threads", {"alice": "mbp", "bob": "xps"})
-P.delivers("alice", "bob")
+P = Part("threads", {"alice": "mbp", "bob": "xps", "bob2": "xps2"})
+P.delivers("alice", "bob", "bob2")
 ULID = re.compile(r"\b[0-9A-HJKMNP-TV-Z]{26}\b")
 
 
@@ -147,6 +148,26 @@ def body():
     press("alice", "Write a new message instead")
     P.check("leaving the thread gives the plain field back", field() == "", field())
     write("alice", "")
+
+    # one person on two computers: bob answers the same question from his second computer, xps2
+    ticket = re.search(r"(hd1-\S+)", P.cli("bob", "invite", "--me"))
+    out = P.cli("bob2", "join", ticket.group(1) if ticket else "?", "--as", "bob", "--no-setup")
+    P.cli("bob2", "setup", "--no-service")
+    until(lambda: "api" in P.cli("bob2", "project"), 60)
+    until(lambda: "xps2" in P.cli("alice", "team"), 40)
+    until(lambda: re.search(r"alice [^\n]*\n\s+api-claude ", P.cli("bob2", "who", "--all")), 40)
+    b3 = Agent(P, "bob2", checkout(P, "bob2"))
+    b3.prompt("Look at the login test from the other laptop")
+    until(lambda: "xps2" in P.cli("alice", "who", "--all"), 30)
+    send(b3, A, "From my other laptop: the clock test also fails on Windows.", q2)
+    t = until(lambda: (lambda x: x if "other laptop" in x else None)(
+        js("alice", "document.querySelector('#side .talk')?.innerText||''")), 20) or ""
+    th = [x for x in threads() if "flaky login" in x["q"]]
+    P.check("bob answers the same question from his second computer: it joins that question's thread, saying from where",
+            "other laptop" in t and " on xps2, " in t and th and "Show both answers" in th[0]["more"], [out[-200:], th, t[-500:]])
+    press("alice", "Show both answers")
+    P.shot("alice", "two-computers")
+    b3.close()
 
     # a line in the day drawing opens the conversation at its message
     press("alice", "Close")
