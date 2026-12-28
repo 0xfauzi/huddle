@@ -535,7 +535,7 @@ function winNo(where,ms=5*60000){const a=ANSWERED.get(where);return a&&a.state!=
 /* the day's rows make room for what is in them, from the layout as drawn: at 1440 each right-column block starts below
    the one before (and below the hours); at 720 a row whose block grew pushes the rows under it down; the day is as tall as
    its last block. Run after a draw and whenever a block's size changes. */
-let FITRO=null;
+let FITRO=null;const ONE9=new Map();
 function fitDay(cv,sm){if(!cv?.isConnected)return;const c0=cv.getBoundingClientRect(),y0=e=>{if(e.dataset.y0==null)e.dataset.y0=parseFloat(e.style.top)||0;return+e.dataset.y0};
  if(cv.dataset.h0==null)cv.dataset.h0=parseFloat(cv.style.height)||0;const h0=+cv.dataset.h0;let low=0;
  if(!sm){let end=14;for(const e of cv.querySelectorAll('.en')){e.style.top=y0(e)+'px';const r=e.getBoundingClientRect(),vt=r.top-c0.top,d=vt-y0(e),want=Math.max(vt,end+16);e.style.top=want-d+'px';end=want+r.height}low=end}
@@ -1232,10 +1232,41 @@ function project(resize){const M=$('#map'),V=$('#proj'),was=!M.hidden&&opened&&S
   /* within a row, the words above and below keep 12 px or more from what is drawn (a wait bar, a ring on an outer lane), as the other rows do */
   for(const g of cv.querySelectorAll(':scope>section.sess')){const sv9=g.querySelector(':scope>svg'),lb=g.querySelector(':scope>.lb'),en=g.querySelector(':scope>.en');let bb=null;try{bb=sv9?.getBBox()}catch(e){}if(!bb||!bb.height)continue;const t9=parseFloat(sv9.style.top);
    if(lb)lb.style.top=Math.min(parseFloat(lb.style.top),t9+bb.y-12)+'px';if(en)en.style.top=Math.max(parseFloat(en.style.top),t9+bb.y+bb.height+12)+'px'}
+  /* narrow (lead, last round): the strand stands on the line of the session's name, at its time; it goes under the words only
+     where the name's or the words' text would meet it. A plain "Ended 21:21" or "Running now" stands at the right of the
+     words' last line. A row with nothing else then takes about 80 px, not 135 */
+  {const c0=()=>cv.getBoundingClientRect(),rel=(r,c)=>({l:r.left-c.left,t:r.top-c.top,r:r.right-c.left,b:r.bottom-c.top}),lines=el=>{const R=document.createRange();R.selectNodeContents(el);return[...R.getClientRects()].filter(q=>q.width>1&&q.height>1)},meets=(a,b,px=10,py=2)=>a.l-px<b.r&&b.l<a.r+px&&a.t-py<b.b&&b.t<a.b+py;
+   for(const g of cv.querySelectorAll(':scope>section.sess')){const sv9=g.querySelector(':scope>svg'),lb=g.querySelector(':scope>.lb'),en=g.querySelector(':scope>.en'),nm=lb?.querySelector(':scope>.nm9');let bb=null;try{bb=sv9?.getBBox()}catch(e){}if(!bb||!bb.height||!nm)continue;
+    const c=c0(),sr=sv9.getBoundingClientRect(),ink={l:sr.left-c.left+bb.x,t:parseFloat(sv9.style.top)+bb.y,r:sr.left-c.left+bb.x+bb.width,b:parseFloat(sv9.style.top)+bb.y+bb.height},nr=rel(nm.getBoundingClientRect(),c),dy=(nr.t+nr.b)/2-(ink.t+ink.b)/2,up={...ink,t:ink.t+dy,b:ink.b+dy},
+     txt=[...lb.children].filter(e=>e.offsetHeight).flatMap(e=>lines(e).map(q=>rel(q,c)));if(!txt.length||txt.some(q=>meets(up,q)))continue;
+    for(const e of g.children)if(e===sv9||e.classList.contains('over'))e.style.top=parseFloat(e.style.top)+dy+'px';if(Y[g.dataset.s]!=null)Y[g.dataset.s]+=dy;
+    const lbB=rel(lb.getBoundingClientRect(),c).b;if(!en)continue;
+    /* only words, on one line: no button, no link, nothing that waits */const plain=!en.querySelector('button,a,input,textarea,.two,.cmp9')&&!en.dataset.w&&new Set(lines(en).map(q=>Math.round(q.top))).size===1&&/^(Ended \d|Running now|Live)/.test(en.textContent.trim());
+    if(plain){const wl=[...lb.children].filter(e=>e!==nm&&e.offsetHeight&&!e.matches('.near9')),last=wl.length?lines(wl.at(-1)).map(q=>rel(q,c)):[],ln=last.at(-1);
+     if(ln){const ew=Math.ceil(Math.max(...lines(en).map(q=>q.right))-Math.min(...lines(en).map(q=>q.left)))+2,W0=cv.clientWidth,at={l:W0-ew,t:ln.t,r:W0,b:ln.b};if(!txt.some(q=>meets(at,q,16,-2))){en.style.width=ew+'px';en.style.left=W0-ew+'px';en.style.textAlign='right';en.style.top=parseFloat(en.style.top)+ln.t-rel(lines(en)[0],c).t+'px';continue}}}
+    /* what else the row says (who is in it, Ask to join, what waits) stays under the words */en.style.top=parseFloat(en.style.top)+Math.max(lbB,up.b)+10-rel(en.getBoundingClientRect(),c).t+'px'}}
   for(const g of cv.querySelectorAll(':scope>section.sess')){const kids=[...g.children];if(shift)for(const e of kids)e.style.top=parseFloat(e.style.top)+shift+'px';
-   const top=Math.min(...kids.map(e=>box(e)[0]));const gap=end===12?18:30;if(Math.abs(top-end-gap)>.5){const d=end+gap-top;shift+=d;for(const e of kids)e.style.top=parseFloat(e.style.top)+d+'px'}
-   Y[g.dataset.s]+=shift;end=Math.max(...kids.map(e=>box(e)[1]))}
+   /* a strand counts by what it draws, not its svg's box; the press area over it is not seen */const ib=e=>{if(e.tagName==='svg'){try{const q=e.getBBox();if(q.height){const t=box(e)[0];return[t+q.y,t+q.y+q.height]}}catch(x){}}return box(e)},vk=kids.filter(e=>!e.classList.contains('over')&&e.offsetParent!==null||e.tagName==='svg');const top=Math.min(...vk.map(e=>ib(e)[0]));const gap=end===12?18:22;if(Math.abs(top-end-gap)>.5){const d=end+gap-top;shift+=d;for(const e of kids)e.style.top=parseFloat(e.style.top)+d+'px'}
+   Y[g.dataset.s]+=shift;end=Math.max(...vk.map(e=>ib(e)[1]))}
   cv.style.height=end+24+'px'}
+ /* the first days of a project (lead, last round): with at most two sessions in the day, each gets the room the day has. Its turns
+    stand as marks at their times under its strand, with the words of each prompt over them where they fit, what it changed under
+    them; where they do not fit, the same as a list, one turn a line. Only what happened: nothing for a session with no turn yet */
+ {const ss=L.filter(s=>!s.fold9);if(n&&ss.length<=2){let add=0;const c0=()=>cv.getBoundingClientRect();
+  for(const s of ss){const g=cv.querySelector(`:scope>section.sess[data-s="${CSS.escape(s.id)}"]`);if(!g)continue;if(add)for(const e of g.children)e.style.top=parseFloat(e.style.top)+add+'px';if(add&&Y[s.id]!=null)Y[s.id]+=add;
+   const key=`${s.last_at||''}/${s.end||''}/${LIVE.get(s.id)?.turns?.length||''}`,got=ONE9.get(s.id);if(!got||got.key!==key){if(!got?.busy){ONE9.set(s.id,{...(got||{}),key:got?.key,busy:1});API.view(SINCE,s.id).then(d=>{ONE9.set(s.id,{key,turns:(d?.view?.detail?.turns||[]).filter(t=>t.turn?.prompt||t.files?.length)});project()},()=>ONE9.set(s.id,{key,turns:[]}))}if(!got?.turns)continue}
+   const ts=got.turns.filter(t=>t.turn.started_at>=T0);if(!ts.length)continue;
+   const kids=[...g.children].filter(e=>!e.classList.contains('over')&&e.offsetHeight),bot=Math.max(...kids.map(e=>{if(e.tagName==='svg'){try{const q=e.getBBox();return parseFloat(e.style.top)+q.y+q.height}catch(x){}}return e.getBoundingClientRect().bottom-c0().top})),
+    left=sm?W-pad*2:cw,xs=ts.map(t=>Math.max(0,Math.min(left-4,X(mins(t.turn.started_at))))),room=xs.map((x,i)=>(i+1<xs.length?xs[i+1]:left)-x-16),fits=Math.min(...room)>=(sm?110:130),
+    base=p=>String(p).split('/').pop(),fl=t=>{const f=[...new Set((t.files||[]).map(x=>base(x.path)))];return f.length?(f.length>3?`${f.slice(0,2).join(', ')} and ${f.length-2} more`:f.join(', ')):''},
+    first=t=>String(t.turn.prompt||'').split('\n')[0].trim(),hm=ms=>new Date(ms).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'}),who=t=>t.turn.by||s.person;
+   const b=h('div',{cls:'tn9'+(fits?'':' ls9'),'aria-label':`The turns of ${lab(s)}`});b.style.top=bot+(fits?14:18)+'px';b.style.width=left+'px';
+   /* the marks stand on the strand itself, at each turn's start, in the colour of who sent it */const sy=Y[s.id];if(sy!=null)ts.forEach((t,i)=>{const d=h('i',{cls:'tn9d',title:`${hm(t.turn.started_at)} ${first(t)}`});d.style.left=xs[i]-5+'px';d.style.top=sy-5+'px';d.style.background=col(who(t));g.append(d)});
+   if(fits)ts.forEach((t,i)=>{const w=h('span',{cls:'tn9w',title:first(t)},first(t)||'(no words)');w.style.left=xs[i]+'px';w.style.width=room[i]+'px';w.style.top='0';b.append(w);const f=fl(t);if(f){const c=h('span',{cls:'tn9f',title:(t.files||[]).map(x=>x.path).join('\n')},f);c.style.left=xs[i]+'px';c.style.width=room[i]+'px';c.style.top='42px';b.append(c)}});
+   if(!fits){const ul=h('ol',{cls:'tn9list'},ts.map(t=>h('li',{},h('span',{cls:'tn9t'},hm(t.turn.started_at)),h('span',{cls:'tn9p'},first(t)||'(no words)',fl(t)?h('small',{},fl(t)):null))));b.append(ul)}
+   else b.style.height='62px';
+   g.append(b);const bh=b.offsetHeight;add+=bh+22}
+  if(add){cv.style.height=parseFloat(cv.style.height)+add+'px';if(cv.dataset.h0!=null)delete cv.dataset.h0}}}
  if(n)weave(cv,X,Y,k,SX,X(t1));if(n&&!sm)HUD.screens.day?.stitch?.(cv,L.filter(s=>!s.fold9),X,Y,k,mins,X(t1));if(zon)HUD.zoom.fade(cv,cv.querySelectorAll(':scope>section.sess>svg,#threads,#knots,#stitch,.stitch2'));
  /* the name beside its strand must touch nothing else (another name, another strand): where it would, it stands above its strand at the left, as when the strand starts there */
  if(n&&!sm){const c0=cv.getBoundingClientRect(),lbs=RW.map(r=>{const e=cv.querySelector(`section.sess[data-s="${CSS.escape(r.id)}"]>.lb`);if(!e)return null;const bs=[...e.children].map(c=>c.getBoundingClientRect()).filter(q=>q.width);if(!bs.length)return null;/* the words, not the box they may grow to */return{...r,late:e.classList.contains('late'),l:Math.min(...bs.map(q=>q.left))-c0.left,r:Math.max(...bs.map(q=>q.right))-c0.left,t:Math.min(...bs.map(q=>q.top))-c0.top,bo:Math.max(...bs.map(q=>q.bottom))-c0.top}}).filter(Boolean),hit=(a,b)=>a.l<b.r-1&&b.l<a.r-1&&a.t<b.bo-1&&b.t<a.bo-1,add=new Set;

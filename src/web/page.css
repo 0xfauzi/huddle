@@ -1952,3 +1952,20 @@ section.fold9 svg path.tm-hair{stroke-linecap:round}
 
 /* lane session: the ended page's share choice, a sentence with Huddle's picker in it, as the setting pickers stand */
 .wopt9{margin-top:10px;font-size:15px;line-height:22px;color:var(--ink)}
+/* a person's panel on the project: Write to them, in ink, as on the people line */
+#access .wr9a{font-size:15px;color:var(--ink);text-decoration-color:var(--ink)}
+/* lane session: a finished answer reads from its start (words9.js done) */
+.said.live9.done9{justify-content:flex-start;max-height:520px;-webkit-mask-image:none;mask-image:none}
+.said.live9.done9.cut9{-webkit-mask-image:linear-gradient(#000 calc(100% - 36px),transparent);mask-image:linear-gradient(#000 calc(100% - 36px),transparent)}
+.said.live9.done9.open9{max-height:none}
+.more9a{font-size:14px;margin-top:6px;justify-self:start;align-self:start}
+/* the first days: a session's turns under its strand (page.js, ONE9) */
+#cv .tn9{position:absolute;left:0;font-size:14px;line-height:19px;color:var(--ink)}
+#cv .tn9>.tn9l{position:absolute;height:2px;border-radius:1px;opacity:.45}
+#cv .tn9d{position:absolute;z-index:2;pointer-events:auto;width:10px;height:10px;border-radius:50%;box-shadow:0 0 0 2px var(--bg)}
+#cv .tn9>.tn9w{position:absolute;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;padding-left:0}
+#cv .tn9>.tn9f{position:absolute;font-size:13px;line-height:18px;color:var(--mid);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#cv .tn9 .tn9list{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+#cv .tn9 .tn9list li{display:grid;grid-template-columns:52px 1fr;gap:0 10px}
+#cv .tn9 .tn9t{color:var(--mid);font-variant-numeric:tabular-nums}
+#cv .tn9 .tn9p small{display:block;font-size:13px;line-height:18px;color:var(--mid)}
