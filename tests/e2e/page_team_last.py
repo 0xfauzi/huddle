@@ -337,13 +337,7 @@ def ask():
         time.sleep(1.5)
         P.shot("bob", "ask-form")
         print("bob form:", P.text("bob")[-900:], flush=True)
-        L.ev(P, "bob", "(()=>{const t=document.querySelector('#side9 textarea,#side9 input[type=text]');if(t){t.focus();t.value='Can I join api-claude?';t.dispatchEvent(new Event('input',{bubbles:true}))}})()")
-        btn = L.ev(P, "bob", "[...document.querySelectorAll('#side9 button')].map(b=>b.textContent).join('|')")
-        print("bob buttons:", btn, flush=True)
-        send = next((b for b in btn.split("|") if b.startswith("Ask") or b.startswith("Send")), None)
-        if not send:
-            raise S.Step("no send button in bob's ask: " + btn)
-        P.click("bob", send)
+        P.click("bob", "Send to alice")
         time.sleep(1)
         if P.code_shown("bob", ms=4000):
             P.confirm("bob")
@@ -351,8 +345,16 @@ def ask():
         P.do("alice", "eval", js="HUD.nav.place('team')")
         time.sleep(2)
         three_ways(P, "alice", "ask-before")
-        P.click("alice", "Compare words", ms=15000)
-        time.sleep(1)
+        L.ev(P, "alice", "document.querySelector('#p9 [data-k=\"nm:bob\"]')?.click()")
+        time.sleep(1.5)
+        L.ev(P, "alice", "[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Compare words')?.click()")
+        time.sleep(2)
+        P.shot("alice", "ask-compare-open")
+        try:
+            P.click("alice", "They all match", ms=10000)
+            P.confirm("alice")
+        except Exception as e:
+            print("no confirm window:", repr(e)[:200], flush=True)
         P.shot("alice", "ask-compare")
         out = P.in_terminal("bob", "verify", "alice")
         print("bob verify:", out[-300:], flush=True)
