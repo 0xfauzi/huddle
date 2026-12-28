@@ -187,7 +187,9 @@ Moment 4 in the band: NOT looked at this round. No time left after 1 and 3.
   (FileNotFoundError), so it is not a fault of the page.
 - page_story, session_last, page_live last and page_live friends: rc 0, no FAIL.
 - clippy -D warnings: clean.
-- cargo test: see the message to the lead (still running as this was written).
+- cargo test --locked: 961 tests, rc 0.
+- approve.py, unchanged, in a fresh lab: 7/7 on the second run. The first run failed one check, "alice reads it in black,
+  with the prompt it came from" (the other six passed). I could not see why and did not look into it further.
 
 Other things seen:
 - In 8b, alice's strand label read "Waits for bob to allow" while her own box asked her to answer. Not looked into.
