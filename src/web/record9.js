@@ -44,7 +44,7 @@ function since(r,cb,me,items){const T=(r.turns||[]).filter(t=>t.at>cb.left&&t.at
  for(const g of(r.aside||[]).filter(a=>a.at>cb.left&&a.by===me))L.push(`Your suggestion ${g.text}.`);
  for(const d of decisions(r,items).filter(d=>d.at>cb.left&&d.at<=cb.back+2000))L.push(`Decided: ${d.text.replace(/[.!?]$/,'')}.`);
  for(const o of(r.others||[]).filter(o=>o.at>cb.left&&o.at<=cb.back+2000&&o.person!==r.host))L.push(`${o.person} ${o.kind==='joined'?'came in':'left'} at ${hm(o.at)}.`);
- return h('section',{cls:'since9','aria-label':'Since you left'},h('h3',{},`Since you left (${mins(cb.back-cb.left)})`),...L.map(t=>h('p',{},t)),
+ return /* a leaving and a computer that slept or lost its link look the same here: the time is said, not why */h('section',{cls:'since9','aria-label':`Since ${hm(cb.left)}`},h('h3',{},`Since ${hm(cb.left)} (${mins(cb.back-cb.left)})`),...L.map(t=>h('p',{},t)),
   h('div',{cls:'btns9'},h('button',{cls:'lnk',on:()=>{R.open=r.session;R.gone.add(r.session+':'+cb.back);C.redraw()}},'Read the record')))}
 
 /* the record, as the prototype reads it: what, then the lines under it */

@@ -1582,6 +1582,11 @@ impl Net {
             && !crate::paths::test_no_feature(feature)
     }
 
+    /// Whether a presence of `peer` was ever heard here (its features are known, whether it is online or not).
+    pub fn peer_known(&self, peer: &EndpointId) -> bool {
+        self.remote.lock().unwrap().contains_key(peer)
+    }
+
     pub fn is_online(&self, peer: &EndpointId) -> bool {
         self.links.lock().unwrap().contains_key(peer)
     }

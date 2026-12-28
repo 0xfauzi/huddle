@@ -870,7 +870,14 @@ impl Daemon {
             self.send_joined(peer, Some(g.link), Wire::JoinState { view: Box::new(view) });
         }
         // What waited for them to answer (`approve`) goes back to the host at once.
-        let gone = if lost == "lost" { "stopped answering" } else { "left the session" };
+        let woke = lost == "lost" && util::woke_within(super::drive::WOKE_MS);
+        let gone = if woke {
+            "was cut off while this computer stopped answering"
+        } else if lost == "lost" {
+            "stopped answering"
+        } else {
+            "left the session"
+        };
         self.handed_back(id, &g.person, &format!("{} {gone}", g.person));
         self.wheel_gone(id, &g.person);
         // Why a guest who did not drive is gone, on the host's live page: a computer that stopped answering did not
@@ -880,6 +887,9 @@ impl Daemon {
             let said = match (self.out_of_team(peer), lost) {
                 (Some("removed"), _) => Some(format!("{who} was taken out of {}.", self.team_shown())),
                 (Some(_), _) => Some(format!("{who} left {}.", self.team_shown())),
+                (None, "lost") if woke => {
+                    Some(format!("This computer stopped answering for a while and lost the link to {who}'s."))
+                }
                 (None, "lost") => Some(format!("{who}'s computer stopped answering.")),
                 _ => None,
             };

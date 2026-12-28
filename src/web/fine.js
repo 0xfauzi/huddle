@@ -18,10 +18,12 @@ const wait=id=>(strip()?.waits||[]).find(w=>F.is(w)&&w.id===id)||null;
 let busy=false;
 async function tell(id,fine,input){if(busy)return;busy=true;try{const r=await HUD.room.act({act:'tell_fine',request:id,fine,words:(draft.get(id)||'').trim()});if(r&&r.ok!==false){draft.delete(id);if(input)input.value=''}}finally{busy=false}}
 /* whether the guest can tell the host something now: then the box is black, as what waits for them is */
-F.acts=(S,q)=>{const st=strip();if(!st||!q?.id||q.kind==='question'||q.kind==='plan'||q.kind==='gate')return false;const w=wait(q.id);return!w?.old&&!w?.said};
+F.acts=(S,q)=>{const st=strip();if(!st||!q?.id||q.kind==='question'||q.kind==='plan'||q.kind==='gate')return false;const w=wait(q.id);return!w?.old&&!w?.away&&!w?.said};
 /* the guest's part of the request box, or null when this page's Huddle has no strip (it draws what it drew before) */
 F.at=(S,q,o={})=>{const st=strip();if(!st||!q?.id||q.kind==='question'||q.kind==='plan')return null;const host=S.host,w=wait(q.id);
  if(w?.old)return h('p',{cls:'inherit'},`Only ${host} can answer. ${host}\u2019s Huddle is too old to take your word here: tell ${host} yourself.`);
+ /* not reached on a link that takes it right now (asleep, or the link is being made again): nothing is said of its age */
+ if(w?.away)return h('p',{cls:'inherit'},`Only ${host} can answer. ${host}\u2019s computer is being reached again: you can tell ${host} once it is.`);
  /* told: one line, as the prototype's moment 8 says it (an older Huddle's line as it gives it) */
  if(w?.said)return h('div',{cls:'fine9'},h('p',{cls:'morex fine9s'},w.fine!=null?`You told ${host} ${w.fine?'it is fine':'to deny it'}. ${S.ag} waits for ${host}.`:w.said));
  const id='fine9-'+q.id,inp=document.getElementById(id)||h('input',{id,cls:'fl9 inv9',maxlength:300,placeholder:`A word for ${host}, if you like`,'aria-label':`A word for ${host}`});

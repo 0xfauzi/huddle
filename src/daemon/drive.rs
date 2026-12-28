@@ -37,6 +37,8 @@ use serde::{Deserialize, Serialize};
 use std::{collections::BTreeMap, sync::Arc, time::Duration};
 
 /// The store key that holds the sessions a guest drives, so a restart can record that they no longer do.
+/// How soon after this computer stood still a closed link is put down to that (`util::woke_within`).
+pub(super) const WOKE_MS: i64 = 45_000;
 const DRIVERS_KEY: &str = "joined_drivers";
 /// The store key that holds the halts (`joined::State::halts`), so a restart keeps them.
 const HALTS_KEY: &str = "joined_halts";
@@ -678,6 +680,12 @@ impl Daemon {
             "take" | "take-revoke" => format!("{me} took back the right to drive."),
             "left" => format!("{who} left while driving: {me} drives again."),
             // A link that closed is not someone leaving: their Huddle stopped, or the network between went.
+            // This computer stood still (it slept) and the link closed as it came back: not the other's doing.
+            "lost" if util::woke_within(WOKE_MS) => {
+                format!(
+                    "{me}'s computer stopped answering for a while and lost the link to {who}'s: {me} drives again."
+                )
+            }
             "lost" => format!("{who}'s computer stopped answering: {me} drives again."),
             "replaced" => format!("{who} joined from another computer: {me} drives again."),
             // Given back by the guest (`Give back`, a drop of the grant), or taken back by this person.

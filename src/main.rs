@@ -1510,6 +1510,12 @@ async fn cli(cmd: Cmd) -> Result<()> {
         Cmd::Grant { person, right, session, project, for_, json } => {
             let right = grant::Right::parse(&right)?;
             let minutes = u64::try_from(activity::parse_age(&for_)? / 60_000)?;
+            // Who is not in the team is said first: a terminal would not change that.
+            if let Ok(t) = link.call::<TeamInfo>(Request::Team).await
+                && !t.machines.iter().any(|m| m.person == person)
+            {
+                not_done(&format!("Nothing was given: {person} is not in {} now.", t.name));
+            }
             if !wizard::interactive() || agent_shell() {
                 not_done(&format!("Nothing was given: run `{CLI} grant ...` in a terminal at this computer."));
             }

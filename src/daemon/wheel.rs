@@ -427,7 +427,12 @@ impl Daemon {
     pub(super) fn wheel_guest_ask(&self, on: bool) -> Result<String> {
         let (host, session, origin, label) = self.wheel_joined()?;
         if on && !self.wheel_host_answers(&origin) {
-            bail!("{host}'s Huddle is too old to be asked for the wheel. {host} can still let you drive.");
+            // Too old only when its presence said so: a computer not reached on a working-together link right now
+            // (asleep, or the link being made again) says nothing of its age.
+            if self.host_takes(&origin, crate::together::FEATURE) == super::fine::HostTakes::Old {
+                bail!("{host}'s Huddle is too old to be asked for the wheel. {host} can still let you drive.");
+            }
+            bail!("{host}'s computer is being reached again: nothing was asked. Ask once it is.");
         }
         self.wheel.lock().unwrap().my_ask = on.then(|| (host.clone(), session.clone()));
         if !self.wheel_send(&origin, &session, if on { "ask" } else { "withdraw" }) && on {
