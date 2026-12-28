@@ -259,7 +259,8 @@ fn and_list(items: &[&str]) -> String {
 }
 
 /// Which agents are on Huddle, the background service, and how teammates' messages are handled.
-pub async fn agents_and_preferences() -> Result<()> {
+/// With `ask_addon`, the one question about Claude Code's add-on when Claude Code is chosen.
+pub async fn agents_and_preferences(ask_addon: bool) -> Result<()> {
     let exe = setup::exe()?;
     let found = setup::detect(&exe);
     let chosen: Vec<&str> = if found.is_empty() {
@@ -277,13 +278,19 @@ pub async fn agents_and_preferences() -> Result<()> {
         }
         pick.interact()?
     };
+    if ask_addon && chosen.contains(&"claude") {
+        let add = confirm(format!("Add Huddle beside Claude Code's prompt? It adds {}", setup::claude_addon::WHAT))
+            .initial_value(!setup::claude_addon::left_out())
+            .interact()?;
+        setup::claude_addon::leave_out(!add)?;
+    }
     let service = confirm("Keep Huddle running in the background, so teammates can always reach you?")
         .initial_value(true)
         .interact()?;
     let mut cfg = Config::load_strict().map_err(|e| anyhow!("fix {} first: {e}", crate::paths::config().display()))?;
     cfg.inbound.default = select("When a teammate's agent messages one of yours")
-        .item(Policy::Accept, "Deliver it", "recommended")
-        .item(Policy::Hold, "Hold it until I approve", format!("you approve with `{CLI} held`"))
+        .item(Policy::Hold, "Hold it until I pass it on", "recommended: on your Huddle page, or with `huddle held`")
+        .item(Policy::Accept, "Deliver it", "it starts a turn of your agent at once")
         .initial_value(cfg.inbound.default)
         .interact()?;
     cfg.share_paths = confirm("Show teammates your full working directories? (otherwise just the folder name)")
@@ -384,9 +391,9 @@ pub async fn invite() -> Result<()> {
 }
 
 /// `huddle setup` in a terminal.
-pub async fn setup_agents() -> Result<()> {
+pub async fn setup_agents(ask_addon: bool) -> Result<()> {
     intro(format!(" {CLI} setup "))?;
-    agents_and_preferences().await?;
+    agents_and_preferences(ask_addon).await?;
     outro("Done.")?;
     Ok(())
 }

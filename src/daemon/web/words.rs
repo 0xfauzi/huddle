@@ -227,6 +227,16 @@ const RULES: &[Rule] = &[
         to: "Huddle page, where you confirm it with your passkey (add one under Your passkey on This computer)",
     },
     Rule {
+        line: "run `{CLI} stop`; the next command starts the new one",
+        from: "run `huddle stop`; the next command starts the new one",
+        to: "restart Huddle once: it then runs the new copy",
+    },
+    Rule {
+        line: "none here (no `systemctl --user`): Huddle starts when you run `{CLI}` or open its page",
+        from: "none here (no `systemctl --user`): Huddle starts when you run `huddle` or open its page",
+        to: "none here: Huddle starts when it is used or its page is opened",
+    },
+    Rule {
         line: "run `{CLI} gate on`",
         from: ": run `huddle gate on`",
         to: ": turn it on again under Rules on This computer",
@@ -367,6 +377,11 @@ const RULES: &[Rule] = &[
 /// Lines that name a command but whose words never reach the page, each with why (a piece of the line, the reason).
 #[cfg(test)]
 const SHARED: &[(&str, &str)] = &[
+    // An agent's one next step in `huddle doctor`: the page says it in its own words on the agent's row (computer.js),
+    // and the health checks it gets carry no next step.
+    ("format!(\"run `{CLI} setup`\")", "an agent's next step, said on its row on This computer"),
+    ("start Huddle (`{CLI} who`), then run `{CLI} doctor` again", "an agent's next step, said on its row"),
+    ("and send one prompt, then run `{CLI} doctor` again", "an agent's next step, said on its row"),
     // The second line of a sentence whose first line has its rule (the whole sentence is said by that rule).
     ("need to `{CLI} remove` it then)", "the rest of the leave-anyway sentence, said whole by its rule"),
     // Huddle's own window: it is shared by the command line and the page, and its last line names the command that
@@ -650,8 +665,17 @@ mod tests {
                 }
             }
         }
-        for f in ["approval.rs", "doctor.rs", "config.rs", "hook.rs", "mcp.rs", "workspace.rs", "invite.rs", "grant.rs"]
-        {
+        for f in [
+            "approval.rs",
+            "doctor.rs",
+            "agent_health.rs",
+            "config.rs",
+            "hook.rs",
+            "mcp.rs",
+            "workspace.rs",
+            "invite.rs",
+            "grant.rs",
+        ] {
             files.push(root.join(f));
         }
         let mut undecided = Vec::new();

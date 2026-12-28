@@ -29,6 +29,8 @@ pub const MAX_EVENTS: usize = 2000;
 pub const MAX_EVENT_BYTES: usize = 8 << 20;
 /// The host's own prompts waiting for the agent to be idle.
 pub const MAX_HOST_QUEUE: usize = 8;
+/// How much of a waiting prompt the host's views show, in characters.
+pub const QUEUE_SHOWN: usize = 300;
 /// A permission request's input larger than this is not shown whole, and may not be allowed from a view.
 pub const MAX_SHOWN_BYTES: usize = 1 << 20;
 /// How long after a request reached a view an answer from that view counts.
@@ -66,6 +68,9 @@ pub enum Event {
         by: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         suggested_by: Option<String>,
+        /// The host took the suggestion into their prompt and changed it: the words are the host's.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        changed: bool,
         at: i64,
         #[serde(default)]
         text: String,
@@ -73,6 +78,15 @@ pub enum Event {
     /// A finished message of the agent's (never its thinking).
     Text {
         turn: u64,
+        text: String,
+    },
+    /// Words of the agent's message `block` of turn `turn` (the count of its finished messages before it) as they are
+    /// written: batch `n` of that message, to be put after batch `n - 1`. Never kept, never logged: only put on the
+    /// wire, to guests whose machine announced `PIECES_FEATURE`. The finished `Text` replaces them.
+    Piece {
+        turn: u64,
+        block: u32,
+        n: u32,
         text: String,
     },
     /// A tool call: its kind and what it acts on, as shown.
@@ -132,6 +146,9 @@ pub enum Event {
         approvers: Vec<String>,
         rule: String,
         deadline: i64,
+        /// The host let this teammate answer (`approve`); without it, a rule of the project asks them.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        handed: bool,
     },
     GateSettled {
         request: String,
@@ -266,6 +283,10 @@ pub struct Info {
     /// Codex: why nothing is sent now (its settings let more run without asking than the host confirmed).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub held: Option<String>,
+    /// The host's own prompts that wait until the agent is idle, first to last, cut to `QUEUE_SHOWN`. The host's views
+    /// only: a guest reads a prompt when it goes in.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub queue: Vec<String>,
     /// `live` or `ended`.
     #[serde(default)]
     pub state: String,
@@ -276,6 +297,30 @@ pub struct Info {
     /// can tell that the host is gone. 0 from older builds, which do not: their guests wait for the link to close.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub beat_ms: u64,
+    /// The wheel: who asked for it, who it is offered to, who drives when this turn ends, counted turns
+    /// (`daemon::wheel`). An older guest ignores it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wheel: Option<Wheel>,
+    /// The host's Huddle takes a guest's ask for the wheel. Absent from older ones: their guests are offered no ask.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub asks: bool,
+}
+
+/// How the wheel of a live session stands, beyond who drives now (`Info::driver`).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Wheel {
+    /// Guests who asked to drive and wait for the host's answer, oldest first.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub asked: Vec<String>,
+    /// The guest the host offered the wheel to, who has not said yes yet.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub offered: Option<String>,
+    /// Who drives when the running turn ends (both said yes; a handover waits for the turn's end).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next: Option<String>,
+    /// Counted turns of the driver: how many began, of how many.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub turns: Option<(u32, u32)>,
 }
 
 fn is_zero(n: &u64) -> bool {
@@ -316,16 +361,47 @@ pub enum Action {
         #[serde(default)]
         seen: u64,
     },
-    /// Drops the host's waiting suggestion with this code.
-    Dismiss { code: String },
+    /// Drops the host's waiting suggestion with this code; `why` is what its author reads.
+    Dismiss {
+        code: String,
+        #[serde(default)]
+        why: Option<String>,
+    },
+    /// Takes the waiting suggestion into the host's own prompt: nothing is sent yet.
+    Adopt { code: String },
+    /// The host's prompt, made from the suggestion taken with this code.
+    SendFrom {
+        code: String,
+        text: String,
+        #[serde(default)]
+        seen: u64,
+    },
+    /// Answers the author of the waiting suggestion: nothing of it goes in.
+    Reply { code: String, text: String },
     /// Answers a permission request; `hash` is the one its `Ask` showed.
     Answer { request: String, hash: String, answer: Answer },
     /// Stops the running turn (the host's at any time; a guest's only during their own).
     Stop,
-    /// Puts up the pass window for this guest.
-    Pass { person: String },
+    /// Lets this guest drive (Huddle's window the first time in this session): at once if they asked, else offered to
+    /// them; `turns`: for that many turns, then the wheel comes back by itself.
+    Pass {
+        person: String,
+        #[serde(default)]
+        turns: Option<u32>,
+    },
     /// Takes the driver right back.
     Take,
+    /// After a take-back, why: the guest who drove reads it.
+    Why { text: String },
+    /// The wheel, short acts (`daemon::wheel`): a guest's `ask`, `withdraw`, `take_it` (an offer), `not_now` (an offer);
+    /// the host's `not_now` (an ask, of `person`) and `withdraw` (an offer).
+    Wheel {
+        what: String,
+        #[serde(default)]
+        person: Option<String>,
+    },
+    /// The guest who drives sends this prompt, and gives the wheel back once it has gone in.
+    GiveBackAfter { text: String },
     /// Ends the live session.
     End,
     /// A guest's suggestion or (when they drive) prompt.
@@ -340,7 +416,7 @@ impl Action {
     /// Whether it raises what happens (sends something in, or allows), so only a bound host view may do it directly.
     pub fn raises(&self) -> bool {
         match self {
-            Action::Prompt { .. } | Action::Send { .. } => true,
+            Action::Prompt { .. } | Action::Send { .. } | Action::SendFrom { .. } => true,
             Action::Answer { answer, .. } => matches!(answer, Answer::Allow { .. }),
             _ => false,
         }
@@ -668,15 +744,19 @@ pub fn for_guest(ev: &Event, home: &str) -> Option<Event> {
                 })
                 .collect(),
         },
-        Event::TurnStarted { turn, source, by, suggested_by, at, text } => Event::TurnStarted {
+        Event::TurnStarted { turn, source, by, suggested_by, changed, at, text } => Event::TurnStarted {
             turn: *turn,
             source: source.clone(),
             by: by.clone(),
             suggested_by: suggested_by.clone(),
+            changed: *changed,
             at: *at,
             text: f(text, MAX_PROMPT),
         },
         Event::Text { turn, text } => Event::Text { turn: *turn, text: f(text, crate::joined::MAX_REPLY) },
+        Event::Piece { turn, block, n, text } => {
+            Event::Piece { turn: *turn, block: *block, n: *n, text: f(text, MAX_PIECE_CHARS) }
+        }
         Event::Tool { turn, call, name, input } => {
             let max = if name == "Bash" { MAX_COMMAND } else { MAX_INPUT };
             Event::Tool { turn: *turn, call: call.clone(), name: f(name, 200), input: f(input, max) }
@@ -702,18 +782,20 @@ pub fn for_guest(ev: &Event, home: &str) -> Option<Event> {
                 cut,
             }
         }
-        Event::Gate { request, tool, shown, approvers, rule, deadline } => Event::Gate {
+        Event::Gate { request, tool, shown, approvers, rule, deadline, handed } => Event::Gate {
             request: request.clone(),
             tool: tool.clone(),
             shown: f(shown, MAX_INPUT),
             approvers: approvers.clone(),
             rule: f(rule, 200),
             deadline: *deadline,
+            handed: *handed,
         },
         Event::Info { info } => {
             let mut i = (**info).clone();
             i.folder = f(&i.folder, 1000);
             i.acting = false;
+            i.queue.clear();
             Event::Info { info: Box::new(i) }
         }
         Event::Notice { kind, text, turn, files } => Event::Notice {
@@ -754,10 +836,11 @@ pub fn for_host(ev: Event) -> Event {
         }
     };
     match ev {
-        Event::TurnStarted { turn, source, by, suggested_by, at, text } => {
-            Event::TurnStarted { turn, source, by, suggested_by, at, text: m(text) }
+        Event::TurnStarted { turn, source, by, suggested_by, changed, at, text } => {
+            Event::TurnStarted { turn, source, by, suggested_by, changed, at, text: m(text) }
         }
         Event::Text { turn, text } => Event::Text { turn, text: m(text) },
+        Event::Piece { turn, block, n, text } => Event::Piece { turn, block, n, text: m(text) },
         Event::Tool { turn, call, name, input } => Event::Tool { turn, call, name, input: m(input) },
         Event::ToolDone { call, output, error } => Event::ToolDone { call, output: m(output), error },
         Event::Waiting { items } => {
@@ -773,6 +856,17 @@ pub fn for_host(ev: Event) -> Event {
         other => other,
     }
 }
+
+// Words as they are written (DESIGN.md of working together, step 5).
+
+/// What a machine announces in its presence when it takes `Event::Piece` in a live frame. An older build would read
+/// the frame as broken and drop the link, so it is never sent one.
+pub const PIECES_FEATURE: &str = "live-pieces-v1";
+/// How long words gather before they go out together (a choice: ten times a second reads as writing, not as a flicker).
+pub const PIECE_BATCH_MS: u64 = 100;
+/// The most characters of one message held as it is written, on the host's machine and a guest's (the guest's caps
+/// say 4,000 for a finished message; past that the finished message is what shows).
+pub const MAX_PIECE_CHARS: usize = crate::joined::MAX_REPLY;
 
 /// The size of an item on the wire.
 pub fn item_bytes(item: &Item) -> usize {
@@ -811,6 +905,9 @@ pub struct EarlierTurn {
     pub by: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub suggested_by: Option<String>,
+    /// As `Event::TurnStarted::changed`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub changed: bool,
     pub at: i64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub end: Option<i64>,
@@ -1218,6 +1315,7 @@ pub fn earlier_for_guest(t: &EarlierTurn, home: &str) -> EarlierTurn {
             source: t.source.clone(),
             by: None,
             suggested_by: None,
+            changed: false,
             at: t.at,
             text: t.prompt.clone(),
         },
@@ -1269,6 +1367,7 @@ pub fn earlier_for_guest(t: &EarlierTurn, home: &str) -> EarlierTurn {
         source: word(&t.source, 16),
         by: name(&t.by),
         suggested_by: name(&t.suggested_by),
+        changed: t.changed,
         at: t.at,
         end: t.end,
         how: t.how.as_ref().map(|h| word(h, 16)),
@@ -1373,6 +1472,7 @@ pub fn earlier_line(t: &EarlierTurn, agent: &str) -> String {
     let day = crate::render::day_hhmm(t.at);
     let indent = |t: &str| t.replace('\n', "\n      | ");
     let who = match (&t.by, &t.suggested_by) {
+        (Some(b), Some(s)) if t.changed => format!("{b} (from {s}'s suggestion, changed)"),
         (Some(b), Some(s)) => format!("{s} (suggested, {b} sent it)"),
         (Some(b), None) => b.clone(),
         _ => "?".into(),
@@ -1431,11 +1531,12 @@ pub fn line(item: &Item, agent: &str) -> String {
             }
             s
         }
-        Event::TurnStarted { turn, source, by, suggested_by, text, .. } => {
+        Event::TurnStarted { turn, source, by, suggested_by, changed, text, .. } => {
             let who = match (source.as_str(), by, suggested_by) {
                 ("self", Some(g), _) => format!("{agent}, by itself, counted to {g}"),
                 ("self", None, _) => format!("{agent}, by itself"),
                 ("terminal", ..) => "the host's terminal".into(),
+                (_, Some(b), Some(s)) if *changed => format!("{b} (from {s}'s suggestion, changed)"),
                 (_, Some(b), Some(s)) => format!("{s} (suggested, {b} sent it)"),
                 (_, Some(b), None) => b.clone(),
                 _ => "?".into(),
@@ -1443,6 +1544,8 @@ pub fn line(item: &Item, agent: &str) -> String {
             format!("{clock} [turn {turn}] {who}: {}", indent(text))
         }
         Event::Text { text, .. } => format!("{clock} {agent}: {}", indent(text)),
+        // Never on a stream that is read back: words as written are only drawn.
+        Event::Piece { .. } => String::new(),
         Event::Tool { name, input, .. } => format!("{clock}   {name} {}", crate::util::one_line(input, 200)),
         Event::ToolDone { output, error, .. } => {
             format!("{clock}   {} {}", if *error { "failed:" } else { "->" }, crate::util::one_line(output, 200))
@@ -1583,6 +1686,7 @@ mod tests {
                 source: "own".into(),
                 by: None,
                 suggested_by: None,
+                changed: false,
                 at: t.at,
                 text: t.prompt.clone(),
             },
@@ -1773,6 +1877,7 @@ mod tests {
             source: "host".into(),
             by: None,
             suggested_by: None,
+            changed: false,
             at: 0,
             text: "echo \u{202E}gnp.exe".into(),
         };
@@ -1848,7 +1953,7 @@ mod tests {
         let deny =
             Action::Answer { request: "r".into(), hash: "h".into(), answer: Answer::Deny { message: String::new() } };
         assert!(!deny.raises());
-        for a in [Action::Stop, Action::Take, Action::End, Action::Dismiss { code: "A".into() }] {
+        for a in [Action::Stop, Action::Take, Action::End, Action::Dismiss { code: "A".into(), why: None }] {
             assert!(!a.raises(), "{a:?}");
         }
     }

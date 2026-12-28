@@ -4,6 +4,8 @@
 #   sh install.sh                 the latest release
 #   sh install.sh v0.1.0          that release
 #   sh install.sh --dir ~/bin     somewhere else (default: ~/.local/bin)
+#   sh install.sh --file F        an archive you already have: huddle-<target>.tar.gz
+#                                 with its .sha256 file beside it, or the zip GitHub gives for a build's artifact
 #
 # It downloads the archive for this computer and its .sha256 file, checks the archive against it before unpacking,
 # and puts `huddle` in the folder. With a desktop (macOS, or DISPLAY or WAYLAND_DISPLAY set) it then puts Huddle in
@@ -18,6 +20,7 @@ set -eu
 REPO="0xfauzi/huddle"
 version="${HUDDLE_VERSION:-latest}"
 dir="${HUDDLE_INSTALL_DIR:-$HOME/.local/bin}"
+file=""
 
 say() { printf '%s\n' "$*"; }
 fail() {
@@ -37,8 +40,17 @@ while [ $# -gt 0 ]; do
 		dir="${1#--dir=}"
 		shift
 		;;
+	--file)
+		[ $# -ge 2 ] || fail "--file needs an archive"
+		file="$2"
+		shift 2
+		;;
+	--file=*)
+		file="${1#--file=}"
+		shift
+		;;
 	-h | --help)
-		sed -n '2,13p' "$0" 2>/dev/null | sed 's/^# \{0,1\}//'
+		sed -n '2,15p' "$0" 2>/dev/null | sed 's/^# \{0,1\}//'
 		exit 0
 		;;
 	-*) fail "unknown option $1 (try --help)" ;;
@@ -122,9 +134,10 @@ status() {
 }
 
 # What to do when there is nothing to download: build from source, in two lines.
-from_source="Build it from source instead (it needs Rust 1.85 or later, from https://rustup.rs):
+from_source="Build it from source instead (it needs git and Rust 1.85 or later, from https://rustup.rs; the build took
+  11 minutes on a 4-core Linux computer):
     git clone https://github.com/$REPO && cd huddle
-    cargo install --path . && huddle page"
+    cargo install --locked --path . && huddle page"
 
 base="${HUDDLE_DOWNLOAD_URL:-}"
 # HTTPS only, unless the person named another place.
@@ -142,6 +155,26 @@ else
 	how="from GitHub"
 fi
 
+if [ -n "$file" ]; then
+	case "$file" in /*) ;; *) file="$(pwd)/$file" ;; esac
+	[ -f "$file" ] || fail "there is no file $file"
+	say "Installing huddle from $file for $target"
+	case "$file" in
+	*.zip)
+		# The zip GitHub gives for a build's artifact holds the archive and its .sha256.
+		command -v unzip >/dev/null 2>&1 || fail "unzip is needed to open $file"
+		unzip -q -o "$file" "$asset" "$asset.sha256" -d "$tmp" 2>/dev/null ||
+			fail "$file does not hold $asset and $asset.sha256: download the one for $target"
+		;;
+	*)
+		[ "$(basename "$file")" = "$asset" ] || fail "$file is not the archive for this computer: it needs $asset"
+		[ -f "$file.sha256" ] || fail "$asset.sha256 must be beside $file, to check it against"
+		cp "$file" "$tmp/$asset"
+		cp "$file.sha256" "$tmp/$asset.sha256"
+		;;
+	esac
+	how="from $file"
+else
 say "Installing huddle ($version) for $target"
 if ! { fetch "$url/$asset" "$asset" && fetch "$url/$asset.sha256" "$asset.sha256"; }; then
 	if [ "$(status "$url/$asset")" = 404 ]; then
@@ -156,9 +189,10 @@ if ! { fetch "$url/$asset" "$asset" && fetch "$url/$asset.sha256" "$asset.sha256
 	[ -z "$base" ] || fail "could not download $url/$asset (or its .sha256)"
 	fail "could not download $asset ($version) from github.com/$REPO.
   This needs curl or wget, and a network that reaches github.com. You can also download $asset and
-  $asset.sha256 from https://github.com/$REPO/releases in your browser, check the archive with
-  \`shasum -a 256 -c $asset.sha256\`, unpack it with \`tar -xzf $asset\`, and move \`huddle\` into a folder on your PATH.
+  $asset.sha256 from https://github.com/$REPO/releases in your browser, into one folder, and run
+  \`sh install.sh --file <that folder>/$asset\`: it checks the archive and installs it the same way.
   $from_source"
+fi
 fi
 
 # Check before unpacking: the .sha256 file names this archive and holds its hash.
@@ -179,12 +213,18 @@ tar -xzf "$tmp/$asset" -C "$tmp/unpacked" huddle || fail "could not unpack $asse
 [ -f "$tmp/unpacked/huddle" ] || fail "$asset holds no huddle program: nothing was installed"
 
 mkdir -p "$dir"
+earlier=""
+[ -f "$dir/huddle" ] && earlier=1
 # Copied beside the old one and then renamed over it, so a running huddle keeps working until it restarts.
 cp "$tmp/unpacked/huddle" "$dir/.huddle.new"
 chmod 755 "$dir/.huddle.new"
 mv -f "$dir/.huddle.new" "$dir/huddle"
 installed=$("$dir/huddle" --version 2>/dev/null || true)
 say "Installed $dir/huddle ($how)${installed:+: $installed}"
+if [ -n "$earlier" ]; then
+	say "This replaced an earlier huddle. If Huddle was running, it goes on with the earlier copy until you run"
+	say "\`huddle stop\` (it starts again by itself, as the new one; a live session you host ends)."
+fi
 
 case ":$PATH:" in
 *":$dir:"*)

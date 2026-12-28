@@ -98,6 +98,8 @@ class Part:
         self.D = os.path.join(TOP, name)
         os.makedirs(self.D)
         self.people = people
+        # another build of Huddle for one of them (HUDDLE_BIN_BOB=/path): friends do not all update on one day
+        self.bins = {w: os.environ.get("HUDDLE_BIN_" + w.upper()) or BIN for w in people}
         self.results = []
         self.fake = os.path.join(self.D, "bin")
         self.make_fakes()
@@ -116,7 +118,7 @@ class Part:
         agentish = ("CLAUDE", "CODEX", "AI_AGENT", "HUDDLE", "TINCAN", "CURSOR", "GEMINI", "COPILOT")
         e = {k: v for k, v in os.environ.items() if not k.startswith(agentish)}
         # the page's files read from a folder, so that a screen can be changed without a build (debug builds only)
-        if os.environ.get("HUDDLE_PAGE_FILES"):
+        if os.environ.get("HUDDLE_PAGE_FILES") and self.bins[who] == BIN:
             e["HUDDLE_PAGE_FILES"] = os.environ["HUDDLE_PAGE_FILES"]
         for k in ("HTTPS_PROXY", "HTTP_PROXY", "ALL_PROXY", "https_proxy", "http_proxy", "all_proxy"):
             e.pop(k, None)
@@ -133,7 +135,7 @@ class Part:
         return e
 
     def cli(self, who, *args, timeout=180):
-        r = subprocess.run([BIN, *args], env=self.env(who), capture_output=True, text=True, timeout=timeout,
+        r = subprocess.run([self.bins[who], *args], env=self.env(who), capture_output=True, text=True, timeout=timeout,
                            stdin=subprocess.DEVNULL)
         return (r.stdout + r.stderr).strip()
 
@@ -212,7 +214,7 @@ os.execv("{BIN}", ["{BIN}", "fake-claude-stream", *a])
         Huddle's window, the code is typed into the window."""
         pid, fd = pty.fork()
         if pid == 0:
-            os.execve(BIN, [BIN, *args], self.env(who))
+            os.execve(self.bins[who], [self.bins[who], *args], self.env(who))
         out, answered, end = b"", False, time.time() + 120
         while time.time() < end:
             r, _, _ = select.select([fd], [], [], 0.3)
@@ -250,7 +252,7 @@ os.execv("{BIN}", ["{BIN}", "fake-claude-stream", *a])
         self.results.append((name, ok))
         with LOCK:
             print(f"{'PASS' if ok else 'FAIL'}: [{time.time() - T0:5.1f}s] {self.name}: {name}"
-                  + ("" if ok else f"\n      {str(detail)[:1500]}"), flush=True)
+                  + ("" if ok else f"\n      {str(detail)[:2600]}"), flush=True)
         return ok
 
     # ---- the page, as a person uses it ----
@@ -258,7 +260,7 @@ os.execv("{BIN}", ["{BIN}", "fake-claude-stream", *a])
         """What the app entry does: `huddle page --app` starts Huddle if it is not running and opens the page."""
         f = os.path.join(self.D, f"opened-{who}")
         before = len(text_of(f).split())
-        r = subprocess.run([BIN, "page", "--app"], env=self.env(who), capture_output=True, text=True, timeout=120,
+        r = subprocess.run([self.bins[who], "page", "--app"], env=self.env(who), capture_output=True, text=True, timeout=120,
                            stdin=subprocess.DEVNULL)
         files = until(lambda: text_of(f).split()[before:] or None, 30) or []
         if not files:
@@ -272,7 +274,8 @@ os.execv("{BIN}", ["{BIN}", "fake-claude-stream", *a])
     def do(self, who, cmd, **kw):
         r = self.B(cmd, who, **kw)
         if not r.get("ok"):
-            raise Step(f"{who}: {cmd} {kw}: {r.get('error')}")
+            said = "" if cmd in ("see", "eval") else "\n--- the page said:\n" + (self.B("text", who).get("value") or "")[:3000]
+            raise Step(f"{who}: {cmd} {kw}: {r.get('error')}{said}")
         return r.get("value")
 
     def click(self, who, name=None, role="button", **kw):
@@ -302,6 +305,7 @@ os.execv("{BIN}", ["{BIN}", "fake-claude-stream", *a])
                        "Open in a terminal. Type /exit there to go live.",
                        "To start it yourself, type huddle in a terminal and press Enter: this page comes back with it."):
             t = t.replace(agreed, "")
+        t = t.replace("terminal mailbox", "")  # (what `huddle listen` in a terminal makes, by its agreed name)
         bad = [why + f' ("{m.group(0)}")' for rx, why in BANNED for m in [rx.search(t)] if m]
         self.check(f"{who}: {where}: no emoji, em dash, gendered pronoun or terminal", not bad, bad)
 
@@ -332,12 +336,25 @@ os.execv("{BIN}", ["{BIN}", "fake-claude-stream", *a])
             return m.group(1) if m else None
         return until(read, ms / 1000)
 
+    def delivers(self, *people):
+        """These people chose to have teammates' mail delivered to their agents (the default holds it for them)."""
+        for who in people:
+            os.makedirs(self.hh(who), exist_ok=True)
+            with open(os.path.join(self.hh(who), "config.toml"), "a") as f:
+                f.write('[inbound]\ndefault = "accept"\n')
+
     def confirm(self, who, cancel=False):
         """Huddle's window opened for what the person just asked: read the code off the page, type it in the window."""
         code = self.code_shown(who)
         if not code and not cancel:
             raise Step(f"{who}: the page shows no code for Huddle's window:\n{self.text(who)[:1200]}")
         return self.answer_window(who, code, cancel)
+
+    def take_wheel(self, who):
+        """What Let drive offers a guest who did not ask: they say yes, and then drive."""
+        self.see(who, "offers you the wheel", ms=30000)
+        self.click(who, "Take it", ms=10000)
+        self.see(who, "Send to Claude", ms=30000)
 
     def finish(self):
         for who in self.people:
@@ -462,10 +479,10 @@ def part_team():
         # ---- a setting that shows teammates less (at once), and one that shows more (through the window) ----
         P.click("alice", "This computer")
         P.see("alice", "Messages from teammates")
-        P.click("alice", "Messages from teammates\u2019 agents: delivered. Change")
-        P.click("alice", "held for you")
+        P.click("alice", "Messages from teammates\u2019 agents: held for you. Change")
+        P.click("alice", "refused")
         conf = lambda: text_of(os.path.join(P.hh("alice"), "config.toml"))
-        P.check("a stricter setting is saved at once", until(lambda: re.search(r'default\s*=\s*"hold"', conf()), 10), conf())
+        P.check("a stricter setting is saved at once", until(lambda: re.search(r'default\s*=\s*"refuse"', conf()), 10), conf())
         P.click("alice", "What teammates see: the last folder and the branch. Change")
         P.click("alice", "the full path")
         w = P.confirm("alice")
@@ -604,7 +621,7 @@ def part_live():
         P.click("alice", "Open")
         P.see("alice", "Also list the tests", ms=30000)
         P.check("alice's page shows bob's suggestion", True)
-        P.click("alice", "Send bob\u2019s suggestion to Claude", within="Also list the tests", ms=15000)
+        P.click("alice", "Send bob\u2019s to Claude", within="Also list the tests", ms=15000)
         # the stand-in echoes the start of the turn as Claude got it (bob's words in Huddle's frame); the page shows
         # what Claude said without that frame (page_live part end): a second answer on bob's page
         if not until(lambda: P.text("bob").count("fake reply to:") >= 2, 30):
@@ -624,7 +641,7 @@ def part_live():
         P.click("alice", "Let drive", ms=30000)
         w = P.confirm("alice")
         P.check("passing the wheel goes through Huddle's window, which names bob", "bob" in w, w)
-        P.see("bob", "Send to Claude", ms=30000)
+        P.take_wheel("bob")
         P.check("bob's page says he drives", "drive" in P.text("bob"), P.text("bob")[:1500])
         P.shot("bob", "driving")
         time.sleep(1)  # a press right as the wheel changes hands is not taken (the page says so)
@@ -636,8 +653,8 @@ def part_live():
         time.sleep(1)  # a press as a request appears is not taken
         P.click("alice", "Allow once")
         # What was run: the command, and under it how it ended
-        until(lambda: re.search(r"ls\ssrc\s*\n\s*Worked", P.text("bob")), 30)
-        P.check("bob reads that ls src worked", re.search(r"ls\ssrc\s*\n\s*Worked", P.text("bob")) is not None,
+        until(lambda: re.search(r"ls\ssrc\s+worked", P.text("bob")), 30)
+        P.check("bob reads that ls src worked", re.search(r"ls\ssrc\s+worked", P.text("bob")) is not None,
                 P.text("bob")[-800:])
         P.see("bob", 'fake reply to: RUN: ls src')
         P.check("bob drives a turn, alice answers its approval on her page, and the turn ends", True)
@@ -655,7 +672,7 @@ def part_live():
         P.click("alice", "bob", loose=True, within="People in this project", withinRole="list")
         P.click("alice", "Take back: bob may drive when you let them")
         P.click("alice", "Take back: bob may watch your sessions in full")
-        P.see("bob", "alice took back your right to watch.", ms=20000)
+        P.see("bob", "alice no longer shares", ms=20000)
         P.check("taking back watching ends bob's view at once, and his page says so (not a lost connection)",
                 "connection" not in P.text("bob"), P.text("bob")[:2000])
         P.shot("bob", "rights-back")

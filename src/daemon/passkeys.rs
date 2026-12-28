@@ -888,6 +888,10 @@ impl Daemon {
         } else if let Some(ask) = b.pass {
             let prep =
                 self.pass_prepare(&ask.person, ask.session.as_deref(), ask.minutes.unwrap_or(60), true, None, true)?;
+            // Asked once per person per session, as the window is (`Daemon::pass`): the page then asks for the pass alone.
+            if self.pass_known(&prep.id, &prep.person, &prep.use_) {
+                return Ok(json!({ "known": true }));
+            }
             let st = stamp(i64::MAX);
             let (signed, record) = match &prep.use_ {
                 GrantUse::Issue(plan) => {
@@ -1526,7 +1530,7 @@ mod tests {
         let soft = with_passkey(&w);
         let (h, frames) = start(&w.a, w.ask()).await;
         let (req, grant, input) = asked(&frames[0].1);
-        let _ = w.b.take_approval_ask(w.a.key.public(), req.clone(), grant, input.clone(), None);
+        let _ = w.b.take_approval_ask(w.a.key.public(), req.clone(), grant, input.clone(), None, None);
         let begun =
             w.b.passkey_begin(BeginBody {
                 request: Some(req.body.id.clone()),

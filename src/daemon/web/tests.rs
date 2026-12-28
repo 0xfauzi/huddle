@@ -251,6 +251,7 @@ fn only_the_page_files_are_served_under_a_key() {
         "sum.js",
         "stopped.js",
         "passkey.js",
+        "record9.js",
         "host.woff2",
         "mono.woff2",
         "hyphen.woff2",
@@ -322,21 +323,48 @@ fn the_page_never_reads_text_as_html() {
             *t = t.replace(shown, "(words)");
         }
     }
-    // One record in the tab's own store, and only in api.js: the code a page comes back with after a reload, valid
-    // for as long as the page's token (web.rs, again_page). Each use of it is named, so that any other stands out.
-    for (n, t) in files.iter_mut() {
-        if *n == "api.js" {
-            for kept in [
+    files.push(("page.html", PAGE_HTML.into()));
+    // What the tab's own store holds (gone with the tab, never the browser's lasting store): the code a page comes back
+    // with after a reload, valid for as long as the page's token (web.rs, again_page; `k` in page.html is its name);
+    // how far a project day's clock is zoomed; which folders a project day showed; the step of starting a team, and what
+    // was typed in it, until the team exists; words to a person that were not sent. Each use is named, so that any
+    // other stands out.
+    let tab: &[(&str, &[&str])] = &[
+        (
+            "api.js",
+            &[
                 "sessionStorage.getItem('huddle.again')",
                 "sessionStorage.removeItem('huddle.again')",
                 "sessionStorage.setItem('huddle.again',",
-            ] {
-                assert!(t.contains(kept), "api.js no longer has {kept}: drop it from this test");
-                *t = t.replace(kept, "(the tab's record)");
-            }
+            ],
+        ),
+        ("page.html", &["k='huddle.again'", "sessionStorage.getItem(k)", "sessionStorage.setItem(k,"]),
+        ("zoom.js", &["sessionStorage.getItem('huddle.zoom')", "sessionStorage.setItem('huddle.zoom',"]),
+        ("parts.js", &["sessionStorage.getItem('huddle.parts.'+k)", "sessionStorage.setItem('huddle.parts.'+k,"]),
+        (
+            "start.js",
+            &[
+                "sessionStorage.setItem('huddle.start',",
+                "sessionStorage.removeItem('huddle.start')",
+                "sessionStorage.getItem('huddle.start')",
+            ],
+        ),
+        (
+            "write.js",
+            &[
+                "sessionStorage.getItem('huddle.write')",
+                "sessionStorage.setItem('huddle.write',",
+                "sessionStorage.removeItem('huddle.write')",
+            ],
+        ),
+    ];
+    for (name, uses) in tab {
+        let (_, t) = files.iter_mut().find(|(n, _)| n == name).expect("a page file");
+        for kept in *uses {
+            assert!(t.contains(kept), "{name} no longer has {kept}: drop it from this test");
+            *t = t.replace(kept, "(the tab's record)");
         }
     }
-    files.push(("page.html", PAGE_HTML.into()));
     files.push(("page.css", PAGE_CSS.into()));
     for (name, text) in &files {
         for bad in [
@@ -401,7 +429,7 @@ fn the_page_never_reads_text_as_html() {
         ] {
             // passkey.js opens the team relay's confirm page, whose address only the daemon gives (`/api/passkey/...`
             // answers with it): a blank window first, then that address. Nothing else opens a window or goes anywhere.
-            if name == "passkey.js" && (bad == "window.open" || bad == "location.assign") {
+            if *name == "passkey.js" && (bad == "window.open" || bad == "location.assign") {
                 assert!(
                     js.match_indices("window.open(").all(|(i, _)| js[i..].starts_with("window.open('about:blank'"))
                 );
@@ -428,7 +456,7 @@ fn the_page_never_reads_text_as_html() {
             js.split("url(").skip(1).all(|rest| rest.starts_with('#') || rest.starts_with("${'#'")),
             "{name} has url("
         );
-        if name == "api.js" {
+        if *name == "api.js" {
             // Every request: a path, set apart from any address by its leading slash, of the Huddle that served it.
             for rest in js.split("fetch(").skip(1) {
                 assert!(

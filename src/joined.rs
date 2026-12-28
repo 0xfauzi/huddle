@@ -162,6 +162,9 @@ pub struct JoinedView {
     /// Why not joined, when not.
     #[serde(default)]
     pub why: Option<String>,
+    /// Not joined only because the link to the host's machine is down: this machine joins again by itself.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub back_soon: bool,
     /// "navigator" or "driver".
     pub you: String,
     /// None: the host drives.

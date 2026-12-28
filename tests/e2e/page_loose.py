@@ -93,7 +93,18 @@ class Systemd:
         self.p = subprocess.Popen(["unshare", "-m", "--propagation", "private", self.script], env=self.env,
                                   stdin=subprocess.DEVNULL, stdout=open(os.path.join(P.D, "systemd.log"), "w"),
                                   stderr=subprocess.STDOUT, start_new_session=True)
-        self.ok = bool(until(lambda: self.p.poll() is None and self.ctl("show-environment").returncode == 0, 15))
+        # (inside some containers it answers and can start nothing: GitHub's runners are such a place)
+        self.ok = bool(until(lambda: self.p.poll() is None and self.ctl("show-environment").returncode == 0, 15)) and \
+            subprocess.run(["systemd-run", "--user", "--wait", "--quiet", "true"], env=self.env, capture_output=True, timeout=60).returncode == 0 and \
+            self.keeps_running()
+
+    def keeps_running(self):
+        """A service that stays up is there a moment later (GitHub's runners do a one-off job, then list nothing)."""
+        subprocess.run(["systemd-run", "--user", "--quiet", "--unit", "huddle-try", "sleep", "8"], env=self.env, capture_output=True, timeout=60)
+        time.sleep(3)
+        there = re.search(r"huddle-try\.service\s+loaded\s+active\s+running", self.units())
+        self.ctl("stop", "huddle-try.service")
+        return bool(there)
 
     def ctl(self, *args):
         return subprocess.run(["systemctl", "--user", *args], env=self.env, capture_output=True, text=True, timeout=30)
@@ -148,7 +159,8 @@ def part_service():
         text = P.answer_window("alice", code)
         P.check("the window says what keeping Huddle running does", "starts when you log in" in text, text)
         unit = until(lambda: re.search(r"(huddle\.daemon[\w.]*\.service)\s+loaded\s+active\s+running", sd.units()), 20)
-        P.check("systemd runs Huddle's service", unit, sd.units())
+        P.check("systemd runs Huddle's service", unit, (sd.units(), sd.p.poll(), sd.ctl("status").stderr[-300:],
+                                                       text_of(os.path.join(P.D, "systemd.log"))[-600:]))
         unit = unit.group(1) if unit else "huddle.daemon.service"
         # The daemon of before carries on; a restart hands over to the service's.
         page_call(P, "alice", "setting('debug_log',true)")
@@ -224,6 +236,7 @@ def part_asleep():
     """bob's computer sleeps for minutes (his daemon stopped with SIGSTOP, as a laptop lid or a suspended workspace
     leaves it), then wakes: what alice and bob see meanwhile, and whether everything comes back by itself."""
     P = Part("asleep", {"alice": "mbp", "bob": "xps"})
+    P.delivers("alice", "bob")
     secs = int(os.environ.get("HUDDLE_ASLEEP_SECS", "150"))
     try:
         S.team_cli(P)
@@ -256,7 +269,7 @@ def part_asleep():
         P.shot("alice", "bob-asleep")
         ta = P.text("alice")
         P.check("alice's page says bob is away, and since when", away(ta), ta[:800])
-        said = until(lambda: "stopped answering" in P.text("bob"), 20)
+        said = until(lambda: "stopped answering" in P.text("bob"), 45)  # (the page says so after 35 s of silence)
         P.check("bob's own page says Huddle does not answer", said, P.text("bob")[:600])
         P.shot("bob", "own-page-asleep")
         print("      bob's page while his Huddle sleeps:\n        " + P.text("bob")[:400].replace("\n", " | "),
@@ -584,7 +597,7 @@ def part_claude():
             return found[-1].replace(" ", "") if found else None
         w = P.answer_window("alice", until(new_code, 20))
         P.check("passing the wheel to bob goes through Huddle's window, which names him", "bob" in w, w)
-        P.see("bob", "Send to Claude", ms=30000)
+        P.take_wheel("bob")
         time.sleep(1)
         P.fill("bob", "What should Claude do?",
                "Use the Bash tool to run exactly this command: touch made-by-bob.txt. Then reply done.")
@@ -599,7 +612,7 @@ def part_claude():
                 until(lambda: os.path.exists(os.path.join(code, "made-by-bob.txt")), 90), os.listdir(code))
         # What was run: the command, and under it how it ended (the run cell as it is now)
         P.check("bob reads that his command ran and worked",
-                until(lambda: re.search(r"touch made-by-bob\.txt\s*\n\s*Worked", P.text("bob")), 60) is not None,
+                until(lambda: re.search(r"touch made-by-bob\.txt\s+worked", P.text("bob")), 60) is not None,
                 P.text("bob")[-800:])
         P.shot("bob", "drove")
         P.says_true("bob", "drove-real")
@@ -1032,6 +1045,12 @@ while True:
         P.check("the relay's log has only starts, team sizes, short ids; never the key", team_key not in log, log[-800:])
     except Step as e:
         P.check(f"the story went on ({e})", False, e)
+        for who in ("alice", "bob", "carol"):  # what each page showed then, blank or not
+            try:
+                P.shot(who, f"failed-{who}")
+                print(f"--- {who}'s page:\n{P.text(who)[:1200]!r}", flush=True)
+            except Exception as x:
+                print(f"--- {who}'s page: {x}", flush=True)
     finally:
         for who in ("alice", "bob", "carol"):
             try:

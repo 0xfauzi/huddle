@@ -168,10 +168,12 @@ for folder in (SESSION_REPO, os.path.join(D, "work")):
 
 # alice's and alex's machines keep the debug log (and bob's, below, which joins with a code); the others don't, as by
 # default.
-for home in (H["alice"], H["alex"], os.path.join(D, "bob")):
+# Everyone here chose to deliver teammates' mail to their agents (the default holds it for its person).
+for home in {*H.values(), os.path.join(D, "bob")}:
     os.makedirs(home, exist_ok=True)
     with open(os.path.join(home, "config.toml"), "w") as f:
-        f.write("debug_log = true\n")
+        f.write(("debug_log = true\n" if home in (H["alice"], H["alex"], os.path.join(D, "bob")) else "")
+                + '[inbound]\ndefault = "accept"\n')
 
 # --- team formation ---
 ep = {who: cli(who, "endpoint") for who in H}
@@ -295,6 +297,9 @@ subprocess.run([BIN, "stop"], env=bob, capture_output=True)
 LONG = "Acme platform and infrastructure engineering, west coast + EMEA" + " (2026)" * 3
 CUT = LONG[:59] + "…"
 lena = dict(env("alice"), HUDDLE_HOME=os.path.join(D, "lena"), HUDDLE_MACHINE="ws")
+os.makedirs(os.path.join(D, "lena"), exist_ok=True)
+with open(os.path.join(D, "lena", "config.toml"), "w") as f:
+    f.write('[inbound]\ndefault = "accept"\n')
 lou = dict(env("alice"), HUDDLE_HOME=os.path.join(D, "lou"), HUDDLE_MACHINE="pad")
 
 

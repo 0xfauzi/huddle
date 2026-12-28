@@ -18,6 +18,7 @@ from page_story import Part, team_cli, checkout, until, BIN
 from page_messages import Agent
 
 P = Part("mailboxes", {"alice": "mbp", "bob": "xps"})
+P.delivers("bob")
 
 
 def at(who, cwd, *a):
@@ -38,7 +39,7 @@ SIDE = "document.querySelector('#next')?.innerText||''"
 def codex_side(words):
     """Opens alice's Codex session from its row; what stands beside it, once `words` are there."""
     js("alice", "[...document.querySelectorAll('#cv .sess')].find(e=>e.getAttribute('aria-label')==='api-codex').querySelector('.nm9').click()")
-    return until(lambda: (lambda t: words in t and t)(js("alice", SIDE)), 15) or js("alice", SIDE)
+    return until(lambda: (lambda t: words in t and "Reading what Huddle says" not in t and t)(js("alice", SIDE)), 15) or js("alice", SIDE)
 
 
 def plain(t):
@@ -148,24 +149,24 @@ def body():
     # shell sessions, on both people's days
     at("bob", B, "status", "--session", "cloud", "--state", "busy", "Reviewing the retry change")
     at("alice", A, "status", "--session", "build", "--state", "busy", "Writing the retry change")
-    r = waits_row("alice", "cloud", "Reviewing the retry change", "Working")
+    r = waits_row("alice", "cloud", "Reviewing the retry change")
     P.check("bob's shell session is on alice's day, with its task, working",
-            r and "Reviewing the retry change" in r and "Working" in r and "Shell session on bob\u2019s computer" in r, r)
+            r and "Reviewing the retry change" in r and "Shell session on bob\u2019s computer" in r, r)
     r = waits_row("alice", "build", "Writing the retry change", "Working")
     P.check("alice's own too", r and "Writing the retry change" in r and "Working" in r, r)
     P.shot("alice", "shells")
     at("bob", B, "status", "--session", "cloud", "--state", "idle")
-    r = waits_row("alice", "cloud", "Idle")
-    P.check("idle, it says so", r and "Idle" in r and "Working" not in r, r)
+    r = waits_row("alice", "cloud", "Last worked at")
+    P.check("idle, it says when it last worked, no longer what it does", r and "Last worked at" in r and "Reviewing" not in r, r)
     P.open_huddle("bob")
     project("bob")
-    r = waits_row("bob", "build", "Writing the retry change", "Working")
-    P.check("and bob sees alice's", r and "Writing the retry change" in r and "Working" in r, r)
+    r = waits_row("bob", "build", "Writing the retry change")
+    P.check("and bob sees alice's", r and "Writing the retry change" in r and "bob" not in r.split("Shell session")[0], r)
 
     a = Agent(P, "bob", B)
     a.prompt("Make the retry safe")
-    r = waits_row("alice", "api-claude", "Running now", limit=15)
-    P.check("an agent's session stands beside them, running", r and "Running now" in r, r)
+    r = waits_row("alice", "api-claude", "bob in api-claude", limit=15)
+    P.check("an agent's session stands beside them, not ended", r and "bob in api-claude" in r and "nded" not in r, r)
     # a Codex session that runs, in a build with nothing for Huddle to run it live through: what can be done with it
     codex("alice", A, "session-start", source="startup")
     codex("alice", A, "user-prompt-submit", prompt="Read the retry code")

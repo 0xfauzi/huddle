@@ -126,6 +126,9 @@ struct TakeBody {
 #[serde(deny_unknown_fields)]
 struct SuggestBody {
     text: String,
+    /// The session it was written at: refused when this person is in another now.
+    #[serde(default)]
+    session: Option<String>,
     /// `suggest`, or `drive` for a driver's prompt.
     #[serde(default)]
     role: Option<String>,
@@ -278,9 +281,12 @@ impl Daemon {
                     Some("drive") => Role::Drive,
                     _ => return refuse(StatusCode::BAD_REQUEST),
                 };
-                let joined = self.joined_since(u64::MAX, 0).await.joined.is_some_and(|v| v.joined);
+                let joined = self.joined_since(u64::MAX, 0).await.joined.is_some_and(|v| v.joined || v.back_soon);
                 if !joined {
                     return refused(no("not-joined", "You have not joined a session, or it ended."));
+                }
+                if let Some(Err(e)) = b.session.as_deref().map(|s| self.guest_is_in(s)) {
+                    return refused(e);
                 }
                 match self.guest_send(&b.text, role) {
                     Ok(r) => reply_json(json!({ "row": r })),

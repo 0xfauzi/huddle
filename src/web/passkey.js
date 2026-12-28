@@ -53,6 +53,8 @@ function confirm(ask) {
     flow.watch = setInterval(() => { if (w.closed && flow && !flow.finishing) done(reject, new Error('The confirm page was closed. Nothing was confirmed.')); }, 700);
     API.passkeyBegin(ask, location.origin).then(r => {
       if (!flow) return;
+      /* confirmed once for this person in this session already: it is only done */
+      if (r.known) { try { w.close(); } catch (y) {} API.passKnown(ask.pass).then(v => done(resolve, v), x => done(reject, x)); return; }
       flow.r = r; w.location.assign(r.url);
       C()?.say?.('Confirm with your passkey on the page that opened. It names exactly what you confirm.');
     }, x => { try { w.close(); } catch (y) {} done(reject, x); });

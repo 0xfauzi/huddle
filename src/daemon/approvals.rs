@@ -49,6 +49,9 @@ pub(super) struct Ask {
     /// Who may answer: empty, anyone with a live approve grant.
     pub approvers: Vec<String>,
     pub wait_ms: i64,
+    /// What led to the call, for the approvers (`approval::AskContext`). Handed (`context.handed`): the host named the
+    /// approver for this session, who may then also be its driver (owner's decision 4).
+    pub context: Option<approval::AskContext>,
 }
 
 /// What came of asking.
@@ -73,6 +76,8 @@ pub(super) struct Outbound {
     unsent: Vec<String>,
     /// The machines that said their queue is full.
     busy: HashSet<EndpointId>,
+    /// The host named the approver for this session (the handed way): an answer from the session's driver counts.
+    handed: bool,
     /// The machines that turned the request away.
     refused: HashSet<EndpointId>,
     tx: oneshot::Sender<Decided>,
@@ -285,7 +290,8 @@ impl Daemon {
             if m.person == self.person || (!ask.approvers.is_empty() && !ask.approvers.contains(&m.person)) {
                 continue;
             }
-            if self.drives(&ask.sref.session, &m.person) {
+            let handed = ask.context.as_ref().is_some_and(|c| c.handed);
+            if !handed && self.drives(&ask.sref.session, &m.person) {
                 if !driving.iter().any(|(p, _)| *p == m.person) {
                     driving.push((m.person.clone(), "drives this session now".into()));
                 }
@@ -363,6 +369,7 @@ impl Daemon {
                 unsent: unreached,
                 busy: HashSet::new(),
                 refused: HashSet::new(),
+                handed: ask.context.as_ref().is_some_and(|c| c.handed),
                 tx,
                 rejected: 0,
             };
@@ -383,6 +390,7 @@ impl Daemon {
                 grant: s.grant.clone(),
                 input: ask.input.clone(),
                 driver: driver.clone(),
+                context: ask.context.clone().map(|c| Box::new(c.tidy())),
             };
             if !self.send_approval_wire(&s.endpoint, w) {
                 log(&format!("approval {id}: not sent to {}", s.endpoint.fmt_short()));
@@ -430,7 +438,7 @@ impl Daemon {
         if !(team.is_active(&a.by) && team.member(&a.by).is_some_and(|m| m.person == b.approver)) {
             return Some("it is not signed by an active machine of the approver".into());
         }
-        if self.drives(&o.sref.session, &b.approver) {
+        if !o.handed && self.drives(&o.sref.session, &b.approver) {
             return Some("the approver drives this session now".into());
         }
         if !o.sent.iter().any(|s| s.person == b.approver && s.endpoint == a.by) {
@@ -786,6 +794,7 @@ pub(super) mod tests {
                 policy_hash: "0".repeat(64),
                 approvers: Vec::new(),
                 wait_ms: 300_000,
+                context: None,
             }
         }
     }
@@ -1165,7 +1174,7 @@ pub(super) mod tests {
         let (h, frames) = start(&w.a, w.ask()).await;
         let (req, grant, input) = asked(&frames[0].1);
         let id = req.body.id.clone();
-        w.b.take_approval_ask(w.a.key.public(), req, grant, input, None);
+        w.b.take_approval_ask(w.a.key.public(), req, grant, input, None, None);
         // As a crash: the waiting map is gone, and no row is written.
         w.a.approvals.lock().unwrap().outbound.clear();
         h.abort();

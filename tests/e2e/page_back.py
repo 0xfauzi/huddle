@@ -230,21 +230,24 @@ def part_asleep():
         P.check("bob joins alice's session", (j.get("joined") or {}).get("joined"), j)
         pid = P.pid("alice")
         os.kill(pid, signal.SIGSTOP)
-        t, seen, sent = time.time(), [], None
+        t, seen, sent, late = time.time(), [], None, None
         try:
             while time.time() - t < 45:
                 jb = PS.api(P, "bob", "hosting(0,0)").get("joined") or {}
                 now = (jb.get("joined"), jb.get("host_online"), jb.get("why"))
                 if not seen or seen[-1][1] != now:
                     seen.append((round(time.time() - t), now))
-                if sent is None and time.time() - t > 10:
+                if sent is None and time.time() - t > 3:  # (nothing tells bob yet that she is gone)
                     sent = PS.api(P, "bob", "suggest('Are you there?')")
+                if late is None and jb.get("joined") is False:
+                    late = PS.api(P, "bob", "suggest('Said while you were gone')")
                 time.sleep(2)
             P.shot("bob", "asleep-host")
         finally:
             os.kill(pid, signal.SIGCONT)
         print("bob's join while alice's computer slept (s, (joined, host_online, why)):", seen, flush=True)
         P.check("the link closed while alice's computer slept (bob's join ended)", any(x[1][0] is False for x in seen), seen)
+        P.check("once the link is closed, bob is told that nothing was sent", "nothing was sent" in json.dumps(late), late)
         P.check("what bob's Huddle says meanwhile is plain and true",
                 any("joins again by itself" in (x[1][2] or "") for x in seen), seen)
         t = time.time()
@@ -304,15 +307,15 @@ def part_window():
         P.open_huddle("alice")
         P.click("alice", "Team")
         P.click("alice", "This computer")
-        P.click("alice", "Messages from teammates\u2019 agents: delivered. Change")
-        P.click("alice", "held for you")
+        P.click("alice", "Messages from teammates\u2019 agents: held for you. Change")
+        P.do("alice", "press", key="Escape")
         P.click("alice", "Project")
         for n, text in enumerate(("Can I join your session?", "Shall I take the tests?")):
             out = P.cli("bob", "send", "alice/api-codex", text, "--from", "bob/terminal")
             P.check(f"bob's message {n + 1} is held for alice", until(lambda: text in P.cli("alice", "held"), 20), out)
         P.see("alice", "Can I join your session?", ms=30000)
         # the first: the window is closed without an answer
-        P.click("alice", "Pass it on")
+        P.click("alice", "Give it to Codex")
         code_ = P.code_shown("alice")
         P.answer_window("alice", cancel=True)
         t = time.time()
@@ -322,7 +325,7 @@ def part_window():
         P.shot("alice", "window-closed")
         P.says_true("alice", "the window closed")
         # again, and answered
-        P.click("alice", "Pass it on")
+        P.click("alice", "Give it to Codex")
         P.confirm("alice")
         t = time.time()
         P.see("alice", "Type", not_=True, ms=10000)

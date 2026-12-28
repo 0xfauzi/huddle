@@ -10,7 +10,7 @@ let PJ=null,loadingP=null;const WEEK=new Map(),FOLD=new Map();
 const ui={ns:{},nsOpen:{},picking:false,typed:'',checked:null,info:null,addRepo:false,repoTyped:'',sureEnd:false,week:false};
 /* the rights this person gave: whether anyone may approve what a project's rules hold */
 let ACC9=null;
-async function loadP(){if(loadingP)return loadingP;loadingP=(async()=>{try{const[a,b,g]=await Promise.all([API.projects(),API.state().catch(()=>null),API.access().catch(()=>null)]);PJ=a;if(b)HUD.state=b;ACC9=g}catch(e){PJ={error:e.message,projects:[]}}loadingP=null;C.redraw()})();return loadingP}
+let againP=null;async function loadP(){if(loadingP)return againP||(againP=loadingP.then(()=>{againP=null;return loadP()}));loadingP=(async()=>{try{const[a,b,g]=await Promise.all([API.projects(),API.state().catch(()=>null),API.access().catch(()=>null)]);PJ=a;if(b)HUD.state=b;ACC9=g}catch(e){PJ={error:e.message,projects:[]}}loadingP=null;C.redraw()})();return loadingP}
 const proj=n=>PJ?.projects?.find(p=>p.name===n);
 S.confirmed=(where,st)=>{if(where==='pend'&&st?.state==='confirmed'){C.closeSide();HUD.nav.project(null)}loadP();/* the panel's rights (who may approve now) are rights.js's: read again too */if(where==='gate-give')HUD.rights?.reload?.();C.refetch(100)};
 
@@ -109,20 +109,29 @@ function none(){const R=ranRows(),box=h('div',{cls:'pbox'}),sc=C.$('#scroll'),na
    stitched together at the time it was found: a thin ink line from one strand to the other, a ring on each, and the
    file's name beside it. Once per pair and file, the first time. Wide screens only: on a narrow one the rows stand
    one under the other with their words between, and the row says "Also changing" in words. */
-S.stitch=(cv,L,X,Y,k,mins,nx)=>{const WL=[],seen=new Set,W=parseFloat(cv.style.width),Hh=parseFloat(cv.style.height),svg=C.sv('svg',{id:'stitch','aria-hidden':'true',width:W,height:Hh}),front=C.sv('svg',{class:'stitch2','aria-hidden':'true',width:W,height:Hh}),by=new Map(L.map(s=>[s.id,s]));let n=0;
+S.stitch=(cv,L,X,Y,k,mins,nx)=>{const WL=[],WF=[],seen=new Set,W=parseFloat(cv.style.width),Hh=parseFloat(cv.style.height),svg=C.sv('svg',{id:'stitch','aria-hidden':'true',width:W,height:Hh}),front=C.sv('svg',{class:'stitch2','aria-hidden':'true',width:W,height:Hh}),by=new Map(L.map(s=>[s.id,s]));let n=0;
  const all=L.flatMap(s=>(s.overlaps||[]).map(o=>({s,o}))).sort((a,b)=>a.o.at-b.o.at);
  /* the message threads woven before (page.js weave), measured along their paths: a stitch's knot stands 10 px or more
     from any thread (where one meets a strand above all), and its words stand where no thread passes */
  const TP=[...cv.querySelectorAll('#threads path')].flatMap(e=>{let n=0;try{n=e.getTotalLength()}catch{}if(!(n>0))return[];const pts=[];for(let l=0;l<=n;l+=4)pts.push(e.getPointAtLength(l));pts.push(e.getPointAtLength(n));return[pts]}),near=TP.flat(),
   clear=(x,a,b)=>near.every(e=>Math.hypot(e.x-x,e.y-a)>=10&&Math.hypot(e.x-x,e.y-b)>=10);
- for(const{s,o}of all){const t=by.get(o.session);if(!t||Y[o.session]==null||Y[s.id]==null)continue;const key=[s.id,o.session].sort().join('|')+'|'+o.file;if(seen.has(key))continue;seen.add(key);
-  let x=Math.min(nx-6,X(mins(o.at)));const a=Math.min(Y[s.id],Y[o.session]),b=Math.max(Y[s.id],Y[o.session]),r=4.2*k;
+ for(const{s,o}of all){const t=by.get(o.session);if(!t||Y[o.session]==null||Y[s.id]==null)continue;/* places: one thread per pair of sessions, not per file: two files found a minute apart drew two labels on one spot */const key=[s.id,o.session].sort().join('|');if(seen.has(key))continue;seen.add(key);const nf=new Set(all.filter(e=>[e.s.id,e.o.session].sort().join('|')===key).map(e=>e.o.file)).size;
+  /* places: never between one person's own sessions, and the knots only where both strands are, inset from their ends so
+     both stand on the body of the band or strand (FAULTS2 25); two sessions that never ran at once get no thread, their rows say it in words */
+  if(s.person===t.person)continue;let lo=X(mins(Math.max(s.start,t.start))),hi=Math.min(nx-6,X(mins(Math.min(s.end||Date.now(),t.end||Date.now()))));if(hi<lo)continue;if(hi-lo>24*k){lo+=12*k;hi-=12*k}else{lo=hi=(lo+hi)/2}
+  let x=Math.max(lo,Math.min(hi,X(mins(o.at))));const a=Math.min(Y[s.id],Y[o.session]),b=Math.max(Y[s.id],Y[o.session]),r=4.2*k;
   /* a little either way, never past now nor off the strands' ends: the nearest place clear of the threads, else where it was found */
-  {const x0=x;for(let d=2;d<=12&&!clear(x,a,b);d+=2){if(x0+d<=nx-6&&clear(x0+d,a,b)){x=x0+d;break}if(clear(x0-d,a,b)){x=x0-d;break}}}
+  {const x0=x;for(let d=2;d<=12&&!clear(x,a,b);d+=2){if(x0+d<=hi&&clear(x0+d,a,b)){x=x0+d;break}if(x0-d>=lo&&clear(x0-d,a,b)){x=x0-d;break}}}
   /* the one file changed in two sessions: draw.js's grey thread with a grey knot on each strand (THEME 2) */
   const[h0,l0,k1,k2]=D.stitch(x,a,b,{M:D.M('wide',k)});svg.append(h0,l0);front.append(k1,k2);
   const[p,q]=[s,t].sort((u,v)=>Y[u.id]-Y[v.id]),who=u=>u.person===C.me()?'your':u.person+'\u2019s',said=`${C.base(o.file)}: ${who(p)} ${p.label||C.agentName(p.agent)} and ${who(q)} ${q.label||C.agentName(q.agent)} both changed it, ${C.hm(o.at)}`;
-  const lab=D.stitchWords(C.base(o.file),'changed in both');lab.title=said;lab.style.left=x+10+'px';lab.style.top=(a+b)/2+'px';cv.append(lab);WL.push([lab,x,a,b,h0,l0]);n++}
+  /* rows far apart (another row stands between them): no thread across the rows between, which read as part of it;
+     each strand gets its knot, a short stub toward the other, and words naming the other session (FAULTS2 25) */
+  if(L.some(u=>u.id!==s.id&&u.id!==o.session&&Y[u.id]!=null&&Y[u.id]>a+1&&Y[u.id]<b-1)){const st=14*k,more=nf>1?` and ${nf-1} more`:'',nm=u=>`${who(u)} ${u.label||C.agentName(u.agent)}`;
+   for(const e of[h0,l0])e.setAttribute('d',`M${x} ${a}V${a+st}M${x} ${b-st}V${b}`);
+   for(const[y0,dir,other]of[[a,1,q],[b,-1,p]]){const w=D.stitchWords(C.base(o.file)+more,`also in ${nm(other)}`);w.title=said;w.style.left=x+10+'px';w.style.top=y0+dir*(st+14*k)+'px';cv.append(w);WF.push([w,x,y0,dir,st])}
+   for(const e of[h0,l0,k1,k2,...WF.slice(-2).map(f=>f[0])])e.setAttribute('data-st9',s.id+' '+o.session);n++;continue}
+  const lab=D.stitchWords(C.base(o.file),nf>1?`and ${nf-1} more changed in both`:'changed in both');/* places: Find dims a stitch with its two rows */for(const e of[h0,l0,k1,k2,lab])e.setAttribute('data-st9',s.id+' '+o.session);lab.title=said;lab.style.left=x+10+'px';lab.style.top=(a+b)/2+'px';cv.append(lab);WL.push([lab,x,a,b,h0,l0]);n++}
  if(n){cv.prepend(svg);cv.append(front)}/* the thread behind the strands, its knots on them */;
  /* its words never stand on a session's words: on the left of the thread where the right is taken */
  const box=e=>e.getBoundingClientRect(),hit=(u,v)=>u.left<v.right&&v.left<u.right&&u.top<v.bottom&&v.top<u.bottom,lbs=[...cv.querySelectorAll('.lb>*,.en')].map(box);
@@ -133,7 +142,12 @@ S.stitch=(cv,L,X,Y,k,mins,nx)=>{const WL=[],seen=new Set,W=parseFloat(cv.style.w
  const cb=box(cv),free=l=>{const r=box(l),u={left:r.left-cb.left-3,right:r.right-cb.left+3,top:r.top-cb.top-3,bottom:r.bottom-cb.top+3};/* (a gap's width from a session's words: touching, two lines read as one) */return r.left>=cb.left&&r.right<=cb.right&&!lbs.some(q=>q.left-12<r.right&&r.left<q.right+12&&q.top<r.bottom&&r.top<q.bottom)&&u.right<=nx/* (never past now, where the right column is) */&&!TP.some(q=>q.some(p=>p.x>u.left&&p.x<u.right&&p.y>u.top&&p.y<u.bottom))};
  for(const[lab,x,a,b]of WL){if(free(lab))continue;let ok=false;
   for(const y of[.5,1/3,2/3,.25,.75,.2,.8].map(f=>a+(b-a)*f)){for(const lft of[false,true]){lab.classList.toggle('lft',lft);lab.style.top=y+'px';lab.style.left=lft?'':x+10+'px';lab.style.right=lft?W-x+10+'px':'';if(free(lab)){ok=true;break}}if(ok)break}
-  if(!ok)lab.remove()}};
+  if(!ok)lab.remove()}
+ /* a far stitch's words stand by their knot, past the stub, else on its other side; where neither is free, the row's own
+    words ("Also changing ..., as bob's inbox-badges does") say it alone */
+ for(const[w,x,y0,dir,st]of WF){if(free(w))continue;let ok=false;
+  for(const y of[y0+dir*(st+14*k),y0+dir*(st+30*k),y0-dir*(st+14*k)]){for(const lft of[false,true]){w.classList.toggle('lft',lft);w.style.top=y+'px';w.style.left=lft?'':x+10+'px';w.style.right=lft?W-x+10+'px':'';if(free(w)){ok=true;break}}if(ok)break}
+  if(!ok)w.remove()}};
 
 /* ---------- the project panel ---------- */
 S.panel=(P,sm)=>{if(HUD.rights?.project)return HUD.rights.project(P,sm,{proj,gate,refresh:loadP,error:()=>PJ?.error,seen:()=>PJ?.repos_seen||[]});const p=proj(P.name),out=[];out.push(h('h2',{tabindex:-1},P.name));
@@ -223,7 +237,8 @@ function folderRows(P,st){const R=ranRows();if(!R)return null;if(R.error&&!RAN.F
 /* who can join a session started here, as is true: those you let watch all your sessions in the project already; the
    others once you let them watch this one (the start window gives no one a right) */
 function liveWords(P,me){const q=P.people.filter(q=>!q.me),may=q.filter(x=>(x.may||[]).some(m=>m.grantor===me&&m.right==='watch-full'&&!m.session)).map(x=>x.name),not=q.map(x=>x.name).filter(n=>!may.includes(n));
- return'Live from the start.'+(may.length?` ${C.list(may)} may watch your sessions here, so they can join it.`:'')+(not.length?` ${C.list(not)} can join once you let them watch it.`:'')}
+ /* round 3: names up to four; past that, how many (a list of eighteen names is three lines nobody reads) */const nm=(l,o)=>l.length>4?`${o?'The other ':''}${l.length} people in the project`:C.list(l);
+ return'Live from the start.'+(may.length?` ${nm(may)} may watch your sessions here, so they can join it.`:'')+(not.length?` ${nm(not,may.length)} can join once you let them watch it.`:'')}
 function newSession(P,g){let go;const me=C.me(),st=ui.ns[P.name]||(ui.ns[P.name]={agent:'claude-code',folder:null}),cd=D.code('new:'+P.name);
  const FR=folderRows(P,st),rows=FR?.rows||[];if(!st.folder&&rows[0])st.folder=rows[0].n;
  const others=P.people.filter(q=>!q.me).map(q=>q.name),codex=st.agent==='codex',fold=ui.picking===P.name;
@@ -235,7 +250,7 @@ function newSession(P,g){let go;const me=C.me(),st=ui.ns[P.name]||(ui.ns[P.name]
  const hasCodex=codex||(HUD.state?.agentsFound||[]).includes('codex'),AG=hasCodex?[['claude-code','Claude Code'],['codex','Codex']]:[['claude-code','Claude Code']];
  const folderBtn=h('button',{cls:'pick','aria-expanded':String(fold),'aria-controls':'fold9',on:e=>{ui.picking=fold&&st.folder/* (no folder chosen yet: Start it may have opened the list already, and it stays) */?false:P.name;C.redraw();/* focus follows only a keyboard's press: a mouse's press leaves no ring (THEME 5) */if(!e.detail&&!fold)requestAnimationFrame(()=>(C.$('#fold9 .rp9-r[aria-pressed=true]')||C.$('#fold9 .rp9-r,#fold9 input'))?.focus())}},ckd?ckd.shown||ckd.path:st.folder||'a folder');
  const lab=h('div',{cls:'ns9 lab'},h('h2',{cls:'nm9'},'New session'),h('p',{},'Start ',hasCodex?D.pick(AG.find(a=>a[0]===st.agent)[1],AG,v=>{st.agent=v;C.redraw()},'Agent'):'Claude Code',' in ',h('span',{cls:'fs9'},folderBtn,'.')),
-  h('small',{},codex?'Codex starts in its own terminal: open one in this folder and run codex there.':(ck=>ck&&(ck===ckd||(ck.shown||ck.path)===st.folder)&&!ck.error&&!ck.wait&&!inRepos(P,ck.repo))(ui.checked)?ckSaid(P,ui.checked):others.length?liveWords(P,me):'Live from the start.'));
+  h('small',{},codex?'Codex starts in its own terminal: open one in this folder and run codex there.':/* said once: while the list is open the check's sentence stands under the field, beside its Start */(ck=>ck&&ck!==ckd&&!fold&&(ck.shown||ck.path)===st.folder&&!ck.error&&!ck.wait&&!inRepos(P,ck.repo))(ui.checked)?ckSaid(P,ui.checked):/* a checked folder outside the project: who could join is said under the field, so not promised here */ckd&&!inRepos(P,ckd.repo)?'Live from the start.':others.length?liveWords(P,me):'Live from the start.'));
  go=async()=>{/* a path typed and not yet checked is the folder meant; none: the list opens, or says what is missing */if(ui.picking===P.name&&ui.typed.trim()){/* checked first, as Check it would: a folder outside the project's repositories is said, and its own Start in starts it */const p=ui.typed.trim();if(ui.checked?.path!==p||ui.checked.wait){await check(P,st);if(ui.checked?.path!==p||ui.checked.error||!inRepos(P,ui.checked.repo))return}st.folder=ui.checked.shown||p}if(!st.folder){if(ui.picking===P.name){ui.checked={error:'Type the folder\u2019s full path first, for example ~/code/web.'};C.redraw();C.$('#fold9 .ft9 input')?.focus()}else{ui.picking=P.name;C.redraw()}return}const r=await D.ask('new:'+P.name,API.startNew(st.folder));if(r.ok&&!r.confirm)C.refetch(100)};
  const act=h('div',{cls:'ns9 act'},ckd&&!cd?null:cd?D.wcode(cd.code,'It shows the folder and who may join. Nothing has started yet.',()=>D.hide('new:'+P.name)):codex?null:D.win(D.btn('Start it',go,'k o')),
   !codex&&!cd&&hasCodex?h('small',{},'Codex starts in its own terminal: open one in the folder and run codex there.'):null);
@@ -262,11 +277,13 @@ function folderList(P,st,FR,o){const box=h('div',{cls:'nsf9',id:'fold9'});
  if(rows.length){box.append(D.say(`Folders your sessions ran in, in repositories of ${P.name}. Press one.`,'m'));
   const G=repoDraw(o.w,'project',rows,o.sm?{pick,slot:o.w-14}:{slotLabel:'the new session',slot:o.nx-9,now:o.nx-150,knot:o.nx-60,pick});box.append(G.box)}
  else box.append(D.say(`None of your sessions ran in a repository of ${P.name} yet. Type the folder.`,'m'));
- const typed=D.field('sm mono','Another folder, as its full path',{wrap:1,placeholder:rows.length?'or type the full path':'its full path, for example ~/code/web',value:ui.typed,input:v=>{ui.typed=v;ui.checked=null},enter:()=>check(P,st),max:4096});
+ const typed=D.field('sm mono','Another folder, as its full path',{wrap:1,placeholder:rows.length?'or type the full path':'its full path, for example ~/code/web',value:ui.typed,input:v=>{ui.typed=v;ui.checked=null},enter:()=>check(P,st),max:4096});/* a long path shows whole, on as many lines as it needs, each filled to its end: never broken early at a hyphen (page.css) */
  const ck=ui.checked;
  const said=ckSaid(P,ck);
- box.append(h('div',{cls:'ft9'},typed,D.btn('Check it',()=>check(P,st),'k o s')),ck?(ck.error?D.bad(ck.error):h('div',{},D.say(said,'m'),ck.wait?null:D.row(/* named as the sentence above names it: from ~ when it is in the home folder */D.btn(`Start in ${ck.shown||ck.path}`,()=>{pick({n:ck.shown||ck.path});ui.checked=ck/* what it found stays said beside the folder */;/* it says start: it starts (Huddle's window first) */o.go?.()},'k s')))):null);
+ box.append(h('div',{cls:'ft9'},typed,D.btn('Check it',()=>check(P,st),'k o s')),ck?(ck.error?D.bad(pathWords(ck.error)):h('div',{},D.say(pathWords(said),'m'),ck.wait?null:D.row(/* named as the sentence above names it: from ~ when it is in the home folder */D.btn(`Start in ${ck.shown||ck.path}`,()=>{pick({n:ck.shown||ck.path});ui.checked=ck/* what it found stays said beside the folder */;/* it says start: it starts (Huddle's window first) */o.go?.()},'k s')))):null);
  return box}
+/* a sentence with folder paths in it: each path breaks only after a slash, never inside a name at its hyphen */
+const pathWords=t=>String(t||'').split(/((?:~|\/)[^\s,:;]*\/?[^\s,:;.]*)/).map((x,i)=>i%2?h('span',{cls:'pw9'},x.split('/').map((seg,j)=>[j?'/':'',j?h('wbr'):null,h('span',{cls:'pw9s'},seg)])):x);
 /* what the check found, in a sentence */
 const inRepos=(P,repo)=>!!repo&&(P.repos||C.view()?.projects?.find(p=>p.name===P.name)?.repos||[]).includes(repo);
 function ckSaid(P,ck){if(!ck||ck.error)return'';ck={...ck,path:ck.shown||ck.path};const repos=P.repos||C.view()?.projects?.find(p=>p.name===P.name)?.repos||[];const others=C.list((P.people||[]).filter(q=>!q.me).map(q=>q.name)),not=others?`, and ${others} could not see it or join it`:'';
@@ -274,7 +291,7 @@ function ckSaid(P,ck){if(!ck||ck.error)return'';ck={...ck,path:ck.shown||ck.path
 /* a typed folder: Huddle looks at it at once, as the start would, and says what it holds or what is wrong with it */
 async function check(P,st){const p=ui.typed.trim();if(!p){ui.checked={error:'Type the folder\u2019s full path first, for example ~/code/web.'};C.redraw();C.say(ui.checked.error);C.$('#fold9 .ft9 input')?.focus();return}ui.checked={path:p,wait:true};C.redraw();
  /* Huddle looks at it now, as the start would: there, a folder, not kept off; and which repository it holds */
- try{const r=await API.folderCheck(p);if(ui.typed.trim()!==p)return;ui.checked={path:p,shown:r.path||p,repo:r.repo||null,ok:true,typed:true}/* the sentence, the button and the row say it as Huddle does, from ~ when it is in the home folder */}catch(e){ui.checked={error:e.message}}C.redraw();
+ try{const r=await API.folderCheck(p);if(ui.typed.trim()!==p)return;ui.checked={path:p,shown:r.path||p,repo:r.repo||null,ok:true,typed:true};/* the field says it as Huddle does: from ~ when it is in the home folder */if(r.path&&r.path!==p&&/^~/.test(r.path)){ui.typed=r.path;ui.checked.path=r.path}/* the sentence, the button and the row say it as Huddle does, from ~ when it is in the home folder */}catch(e){ui.checked={error:e.message}}C.redraw();
  /* the sentence and its Start come under the field: said too */C.say(ui.checked.error||ckSaid(P,ui.checked))}
 
 /* ---------- this week ---------- */

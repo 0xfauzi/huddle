@@ -312,6 +312,13 @@ pub enum Request {
         #[serde(default)]
         about: Option<String>,
     },
+    /// Asks a teammate, a person, on behalf of the session `key`: its own person lets the question go first, then the
+    /// teammate answers in words. Waits up to 10 minutes (src/daemon/askperson.rs).
+    AskPerson {
+        key: String,
+        person: String,
+        question: String,
+    },
     /// The client gave up on this session's `Inbox` or `Ask` wait (the agent cancelled it): end it, and push what it
     /// was waiting for the usual way.
     StopWaiting {
@@ -529,6 +536,11 @@ pub enum Request {
         all: bool,
     },
     Held,
+    /// The person's own mailboxes here (`huddle mailbox`): listed, or one changed (`daemon/boxes.rs`).
+    Mailboxes {
+        #[serde(default)]
+        change: Option<crate::boxes::BoxChange>,
+    },
     /// Activity events this machine may show, after `after`, waiting up to `wait_secs` for one (`huddle watch`).
     ActivitySince {
         #[serde(default)]
@@ -740,6 +752,23 @@ pub enum Request {
     StatusLine {
         agent: String,
         session_id: String,
+    },
+    /// Working together: one act (`together::Act`, as JSON), taken only from a process no agent started. Replies the
+    /// act's answer, `{"ok": ...}`.
+    Together {
+        act: serde_json::Value,
+    },
+    /// The strip (docs/together.md), once its `seq` is past `after`, waiting up to `wait_secs` for that.
+    Strip {
+        #[serde(default)]
+        after: u64,
+        #[serde(default)]
+        wait_secs: u64,
+    },
+    /// `huddle answer`: answers the newest message that waits for this person (from the person `words` starts with,
+    /// when it names one) with the rest of `words`. Replies with what happened, in words.
+    AnswerWaiting {
+        words: Vec<String>,
     },
 }
 
@@ -1248,6 +1277,11 @@ pub struct TeamInfo {
 pub struct DoctorInfo {
     pub version: String,
     pub pid: u32,
+    /// The program file this daemon was started from, and its modification time then (seconds since 1970): doctor
+    /// compares it with the file on disk now, which an update replaces under a running daemon. Older engines leave it
+    /// out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub program: Option<(String, u64)>,
     /// The team's name, if this machine is in one.
     #[serde(default)]
     pub team: Option<String>,
@@ -1287,6 +1321,28 @@ pub struct DoctorInfo {
     /// Passkeys, as this computer sees them (`daemon::passkeys`). Absent from an older daemon.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub passkeys: Option<PasskeyDoctor>,
+    /// When this daemon started (ms). Older daemons leave it out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub started_at: Option<i64>,
+    /// Each agent's sessions here now: how many have Huddle's MCP server connected (see `doctor::agents`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub reach: Vec<AgentReach>,
+}
+
+/// One agent's sessions as this daemon holds them now: those whose MCP server (`huddle mcp`) is connected to it, and
+/// those known only from their hooks whose program still runs. Counts and times only: no names, folders or prompts.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AgentReach {
+    /// As its hooks name it (`claude-code`, `codex`).
+    pub agent: String,
+    #[serde(default)]
+    pub connected: usize,
+    /// When the longest-connected of them registered.
+    #[serde(default)]
+    pub since: Option<i64>,
+    /// Sessions whose hooks reach Huddle, whose program still runs, with no MCP server connected.
+    #[serde(default)]
+    pub hooks_only: usize,
 }
 
 /// What `huddle doctor` says of passkeys.
@@ -1473,6 +1529,29 @@ pub struct SessionInfo {
     /// everyone told of the session can see that it waits, and for whom. Older engines leave it out, and ignore it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub waits: Option<SessionWaits>,
+    /// How its own machine hands it a message now (`now`, `pause`, `turn` or `inbox`, as `reach::Will`), told in
+    /// presence so that teammates can say before writing when it will be read. Older engines leave it out: when is then
+    /// unknown to them. Never trusted for more than words.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub takes: Option<String>,
+    /// For whoever asked (`who`, `list_team`): when a message sent now would be read, and what they may do there.
+    /// Worked out by the asking machine, never taken from a teammate's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reach: Option<Reach>,
+}
+
+/// When a message sent now is read at a session, and what the one asking may do there, in words (`reach.rs`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Reach {
+    /// `now`, `pause`, `turn`, `inbox`, `held`, `waits`, `offline`, `refused`, `none` (not on Huddle) or `unknown`.
+    pub will: String,
+    /// A few words for a column: "at once", "at its next step", "after bob passes it on".
+    pub short: String,
+    /// The sentence the page and agents read.
+    pub words: String,
+    /// What else they may do there (join it live), or why not, when there is something to say.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub may: Option<String>,
 }
 
 /// Who a session's waiting request is asked of, and until when it waits (the gate's deadline).
@@ -1609,6 +1688,35 @@ pub struct StatusLineInfo {
     pub mode: Option<String>,
     /// A take-back left a halt on it: its tool calls end the turn until `huddle resume`.
     pub halt: bool,
+    /// Teammates with a computer online who are in a project of this session's repository (else in any project with
+    /// this person), in name order; never their sessions or files. Older daemons leave these out.
+    #[serde(default)]
+    pub here: Vec<String>,
+    /// That project's name, when there is one.
+    #[serde(default)]
+    pub project: Option<String>,
+    /// What was written to this person and waits for them (not seen, not answered): read only, never marked read.
+    #[serde(default)]
+    pub waiting: Option<Waits>,
+    /// What teammates or their agents wrote to this person's agents, held for the person to give or not.
+    #[serde(default)]
+    pub held: Option<Waits>,
+    /// The guest who drives when the running turn ends (a pass asked while it ran). Older daemons leave it out.
+    #[serde(default)]
+    pub next: Option<String>,
+}
+
+/// Messages that wait, for a status line or footer: how many, who wrote them, and the newest's first words.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Waits {
+    pub count: u32,
+    /// Who wrote them, newest first, each once: a person by name, an agent as `bob's Claude Code`.
+    pub from: Vec<String>,
+    /// The newest one's first words, one plain line.
+    pub first: String,
+    /// The newest one was written to this agent (held only): `your Claude Code`.
+    #[serde(default)]
+    pub to: Option<String>,
 }
 
 /// What `JoinedSince` returns.
@@ -1663,6 +1771,9 @@ pub struct LivePage {
     pub left_at: Option<i64>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub left_closed: bool,
+    /// The session it was left for, when this person joined another.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub left_for: Option<String>,
     /// A guest's page: changes whenever earlier turns came from the host's machine, or what it said of them did, so
     /// the page reads the session again (`View::detail`).
     #[serde(default)]

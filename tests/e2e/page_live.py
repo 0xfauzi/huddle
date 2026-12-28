@@ -50,7 +50,7 @@ def reopen(P, w, open_=True, width=1440):
     """A new page for `w`, as the app entry opens it: the old one closes."""
     f = os.path.join(P.D, f"opened-{w}")
     before = len(ps.text_of(f).split())
-    subprocess.run([ps.BIN, "page", "--app"], env=P.env(w), capture_output=True, text=True, timeout=120,
+    subprocess.run([P.bins[w], "page", "--app"], env=P.env(w), capture_output=True, text=True, timeout=120,
                    stdin=subprocess.DEVNULL)
     files = until(lambda: ps.text_of(f).split()[before:] or None, 30)
     P.B("open", w, file=files[-1], width=width, height=900)
@@ -117,9 +117,9 @@ def part_live_session():
         # What was run: the command in the commands' type, how it ended on its own line under it
         q = ("[...document.querySelectorAll('.ran')].map(r=>(r.querySelector('b.mono')?'mono ':'')+"
              "(r.querySelector('.how9')?.textContent||'')).join('|')")
-        until(lambda: "Worked" in (js(P, "alice", q) or ""), 20)
+        until(lambda: "worked" in (js(P, "alice", q) or ""), 20)
         ran = js(P, "alice", q)
-        P.check("the command run shows in the commands' type, with how it ended under it", "mono Worked" in (ran or ""), ran)
+        P.check("the command run shows in the commands' type, with how it ended under it", "mono worked" in (ran or ""), ran)
         send(P, "alice", "Write a README\nRUN: printf '# api\\n\\nA small library.\\n' > README.md && printf 'target/\\n' > .gitignore")
         P.see("alice", "It wants to run this", ms=30000)
         stop = js(P, "alice", "(()=>{const b=document.getElementById('stopc'),h=document.querySelector('header');"
@@ -165,22 +165,23 @@ def part_live_session():
 
         # bob suggests; alice sends it; alice lets bob drive; bob asks for a command; alice allows it
         send(P, "bob", "Also add a test for hello", suggest=True)
-        P.click("alice", "Send bob\u2019s suggestion to Claude", within="Also add a test", ms=20000)
+        P.click("alice", "Send bob\u2019s to Claude", within="Also add a test", ms=20000)
         P.see("bob", "fake reply to:", ms=30000)
+        # (at once: two different presses one after the other both count, also when the first is still being done)
         P.click("alice", "Let drive", ms=30000)
         w = P.confirm("alice")
         P.check("letting bob drive goes through Huddle's window, which names him", "bob" in w, w)
-        P.see("bob", "Send to Claude", ms=30000)
+        P.take_wheel("bob")
         time.sleep(1)
         send(P, "bob", "List the files\nRUN: ls -la src")
-        P.see("bob", "Only alice can answer", ms=30000)
+        P.see("bob", "alice answers on alice\u2019s computer", ms=30000)
         P.check("while a request waits, bob's page says for whom, not that Claude works",
                 "Claude is working" not in P.text("bob"), P.text("bob")[-600:])
         P.shot("bob", "request")
         allow(P)
         # What was run: the command, and under it how it ended
-        until(lambda: re.search(r"ls\s-la\ssrc\s*\n\s*Worked", P.text("bob")), 30)
-        P.check("bob reads that ls -la src worked", re.search(r"ls\s-la\ssrc\s*\n\s*Worked", P.text("bob")) is not None,
+        until(lambda: re.search(r"ls\s-la\ssrc\s+worked", P.text("bob")), 30)
+        P.check("bob reads that ls -la src worked", re.search(r"ls\s-la\ssrc\s+worked", P.text("bob")) is not None,
                 P.text("bob")[-800:])
 
         # a long turn: alice takes the wheel back in the middle of it
@@ -190,7 +191,7 @@ def part_live_session():
         until(lambda: "took the wheel back" in P.text("bob"), 30)
         P.check("bob's page says alice took the wheel back", "alice took the wheel back" in P.text("bob"),
                 P.text("bob")[-800:])
-        P.check("alice's page says she did", "you took the wheel back" in P.text("alice").lower(), P.text("alice")[:1500])
+        P.check("alice's page says she did", "You drive again." in P.text("alice"), P.text("alice")[:1500])
 
         # bob's Huddle stops: alice's page says he left and his strand ends; he joins again
         P.cli("bob", "stop")
@@ -223,7 +224,7 @@ def part_live_session():
             lg = [x for x in (P.B("log", w).get("value") or []) if "dialog" in str(x)]
             P.check(f"{w}'s page opened no browser dialog", not lg, str(lg)[:600])
     except Exception as e:
-        P.check("the story ran to its end", False, repr(e)[:600])
+        P.check("the story ran to its end", False, str(e)[:2500])
         for w in P.opened:
             P.shot(w, f"failed-{w}")
     finally:
@@ -238,7 +239,7 @@ STOP = ("(()=>{const s=%s?.querySelector('.fs9');if(!s)return 'none';const b=s.q
         "t=[...s.childNodes].find(n=>n.nodeType===3&&n.textContent.trim()==='.');if(!b||!t)return 'parts';"
         "const r=document.createRange();r.selectNodeContents(t);const a=r.getClientRects()[0],q=[...b.getClientRects()].pop();"
         "return Math.abs(a.bottom-q.bottom)<6&&a.left>=q.right-2?'one':'apart '+JSON.stringify([a.bottom,q.bottom,a.left,q.right])})()" % NS)
-RAN = "[...document.querySelectorAll('.ran')].map(r=>r.innerText.replace(/\\n/g,' / ')).join(' | ')"
+RAN = "[...document.querySelectorAll('.ran')].map(r=>r.innerText.replace(/\\s+/g,' ')).join(' | ')"
 
 
 def team3(P):
@@ -251,31 +252,43 @@ def team3(P):
         P.in_terminal(x, "verify", y)
 
 
-def approve_window(P, who):
-    """`who` answers the oldest approval asked of them in Huddle's window, and allows it."""
-    pid, fd = pty.fork()
-    if pid == 0:
-        os.execve(ps.BIN, [ps.BIN, "approvals", "answer"], P.env(who))
+def answer_asked(P, who, words, tries=20):
+    """`who` answers the oldest approval asked of them in Huddle's window with `words` (the first line, then the note).
+    A question the other page already says it waits for may still be on its way: asked again until it is there."""
     out, done, end = b"", False, time.time() + 60
-    while time.time() < end:
-        r, _, _ = select.select([fd], [], [], 0.3)
-        if r:
-            try:
-                c = os.read(fd, 4096)
-            except OSError:
-                break
-            if not c:
-                break
-            out += c
-        m = re.search(rb"type this code into it[^:]*: (\w{4})", out)
-        if m and not done:
-            done = True
-            part = os.path.join(P.hh(who), "confirm-answer.part")
-            with open(part, "w") as f:
-                f.write("allow\n" + m.group(1).decode())
-            os.replace(part, os.path.join(P.hh(who), "confirm-answer"))
-    os.waitpid(pid, 0)
+    for _ in range(tries):
+        pid, fd = pty.fork()
+        if pid == 0:
+            os.execve(P.bins[who], [P.bins[who], "approvals", "answer"], P.env(who))
+        out = b""
+        while time.time() < end:
+            r, _, _ = select.select([fd], [], [], 0.3)
+            if r:
+                try:
+                    c = os.read(fd, 4096)
+                except OSError:
+                    break
+                if not c:
+                    break
+                out += c
+            m = re.search(rb"type this code into it[^:]*: (\w{4})", out)
+            if m and not done:
+                done = True
+                part = os.path.join(P.hh(who), "confirm-answer.part")
+                with open(part, "w") as f:
+                    f.write("\n".join([words[0], m.group(1).decode(), *words[1:]]))
+                os.replace(part, os.path.join(P.hh(who), "confirm-answer"))
+        os.waitpid(pid, 0)
+        os.close(fd)
+        if done or time.time() >= end:
+            break
+        time.sleep(0.5)
     return out.decode(errors="replace")
+
+
+def approve_window(P, who):
+    """`who` allows the oldest approval asked of them in Huddle's window."""
+    return answer_asked(P, who, ["allow"])
 
 
 def part_live_last():
@@ -375,12 +388,12 @@ def part_live_last():
         P.click("alice", "Allow once")
         P.see("alice", "fake reply to: Show the head", ms=30000)
         for w in ("alice", "bob"):
-            until(lambda: "head -3 src/lib.rs / Worked" in (js(P, w, RAN) or ""), 20)
+            until(lambda: "head -3 src/lib.rs worked" in (js(P, w, RAN) or ""), 20)
             P.check(f"{w}'s page, live: What was run has head -3 src/lib.rs, Worked",
-                    "head -3 src/lib.rs / Worked" in (js(P, w, RAN) or ""), js(P, w, RAN))
+                    "head -3 src/lib.rs worked" in (js(P, w, RAN) or ""), js(P, w, RAN))
         reopen(P, "bob")
-        until(lambda: "head -3 src/lib.rs / Worked" in (js(P, "bob", RAN) or ""), 20)
-        P.check("... and on bob's page opened again", "head -3 src/lib.rs / Worked" in (js(P, "bob", RAN) or ""),
+        until(lambda: "head -3 src/lib.rs worked" in (js(P, "bob", RAN) or ""), 20)
+        P.check("... and on bob's page opened again", "head -3 src/lib.rs worked" in (js(P, "bob", RAN) or ""),
                 js(P, "bob", RAN))
         P.shot("bob", "ran-reopened")
         P.click("alice", "End session")
@@ -443,7 +456,7 @@ def part_live_last():
             time.sleep(1.5)  # the columns' move from the day's to the session's (620 ms) is over
             P.shot(w, f"{w}-yesterdays-session")
     except Exception as e:
-        P.check("the last round's story ran to its end", False, repr(e)[:600])
+        P.check("the last round's story ran to its end", False, str(e)[:2500])
         for w in P.opened:
             P.shot(w, f"failed-{w}")
     finally:
@@ -452,30 +465,8 @@ def part_live_last():
 
 
 def refuse_window(P, who, note="Not now"):
-    """`who` answers the oldest approval asked of them in Huddle's window, and refuses it with a note."""
-    pid, fd = pty.fork()
-    if pid == 0:
-        os.execve(ps.BIN, [ps.BIN, "approvals", "answer"], P.env(who))
-    out, done, end = b"", False, time.time() + 60
-    while time.time() < end:
-        r, _, _ = select.select([fd], [], [], 0.3)
-        if r:
-            try:
-                c = os.read(fd, 4096)
-            except OSError:
-                break
-            if not c:
-                break
-            out += c
-        m = re.search(rb"type this code into it[^:]*: (\w{4})", out)
-        if m and not done:
-            done = True
-            part = os.path.join(P.hh(who), "confirm-answer.part")
-            with open(part, "w") as f:
-                f.write("refuse\n" + m.group(1).decode() + "\n" + note)
-            os.replace(part, os.path.join(P.hh(who), "confirm-answer"))
-    os.waitpid(pid, 0)
-    return out.decode(errors="replace")
+    """`who` refuses the oldest approval asked of them in Huddle's window, with a note."""
+    return answer_asked(P, who, ["refuse", note])
 
 
 # the newest turn's heading words (name and time), and how many of the drawing's turn marks are drawn
@@ -503,6 +494,7 @@ def part_live_friends():
     import page_rights
     import page_day as pd
     P = bl.Yesterday("live-friends", {"alice": "mbp", "bob": "xps", "carol": "nuc", "bob2": "x1"})
+    P.delivers("alice")
     try:
         team3(P)
         P.cli("alice", "setup", "--no-service")
@@ -552,7 +544,13 @@ def part_live_friends():
         P.B("size", "alice", width=1440, height=560)
         time.sleep(0.5)
         send(P, "alice", send_short)
-        P.see("alice", "Waiting for carol", ms=30000)
+        try:
+            P.see("alice", "Waiting for carol", ms=30000)
+        except ps.Step as e:
+            raise ps.Step(f"{e}\n--- alice's box: {js(P, 'alice', 'document.querySelector(\"#msg\")?.value')!r}, focus: "
+                       f"{js(P, 'alice', 'document.activeElement?.outerHTML?.slice(0,200)')!r}\n--- waits: "
+                       f"{P.cli('alice', 'approvals')[-800:]}\n--- requests: "
+                       f"{P.B('log', 'alice').get('value', {}).get('requests', [])[-12:]}") from None
         approve_window(P, "carol")
         P.see("alice", "It wants to run this", ms=30000)
         time.sleep(1.5)
@@ -585,9 +583,9 @@ def part_live_friends():
         P.see("alice", "fake reply to: Run the login tests", ms=60000)
         time.sleep(2)
         for w in ("alice", "bob"):
-            until(lambda: "cargo test login / Not run: carol did not allow it" in (js(P, w, RAN) or ""), 20)
+            until(lambda: "cargo test login Not run: carol did not allow it" in (js(P, w, RAN) or ""), 20)
             P.check(f"{w}'s page, live: the refused command reads Not run: carol did not allow it",
-                    "cargo test login / Not run: carol did not allow it" in (js(P, w, RAN) or ""), js(P, w, RAN))
+                    "cargo test login Not run: carol did not allow it" in (js(P, w, RAN) or ""), js(P, w, RAN))
         for w in ("alice", "bob"):
             P.open_huddle(w)  # (Yesterday's: the page's clock where the computer's is, a day behind)
             settle(P, w)
@@ -596,7 +594,7 @@ def part_live_friends():
             until(lambda: "Not run: carol did not allow it" in (js(P, w, RAN) or ""), 20)
             r = js(P, w, RAN) or ""
             P.check(f"... and on {w}'s page opened again (from Huddle's history), never Failed",
-                    "cargo test login / Not run: carol did not allow it" in r and "login / Failed" not in r, r)
+                    "cargo test login Not run: carol did not allow it" in r and "login Failed" not in r, r)
 
         # the page opened again only watches: alice lets it act (Huddle's window), as the host's page that drives
         P.click("alice", "Let this page act")
@@ -644,7 +642,7 @@ def part_live_friends():
         until(lambda: "your other computer" in P.text("bob2"), 30)
         row = js(P, "bob2", "[...document.querySelectorAll('section.sess')].map(e=>e.innerText).find(t=>t.includes('your other computer'))||'none'") or ""
         P.check("on x1, bob's session on xps reads Claude Code on xps, your other computer, with no Ask to join",
-                "on xps, your other computer" in row and "Ask to join" not in row and "your computer" not in row.replace("your other computer", ""), row)
+                "on xps, your other computer" in row.lower() and "Ask to join" not in row and "your computer" not in row.replace("your other computer", ""), row)
         P.shot("bob2", "own-session-elsewhere")
         P.B("close", "bob2")
         P.opened.pop("bob2", None)
@@ -669,6 +667,14 @@ def part_live_friends():
         g = js(P, "alice", "(()=>{const bs=[...document.querySelectorAll('button')],l=bs.find(b=>b.textContent==='What they see from its start'),b=bs.find(b=>b.textContent==='Go live');"
                "if(!l||!b)return 'none';return Math.abs(l.getBoundingClientRect().top+l.offsetHeight/2-b.getBoundingClientRect().top-b.offsetHeight/2)<14?'one line':'apart'})()")
         P.check("not live: Go live stands on the line of What they see from its start (the box no taller than the turns)", g == "one line", g)
+        # while what Huddle keeps is read again (slowly here), and the page is drawn meanwhile, Go live stays
+        js(P, "alice", "(()=>{const f=window.fetch;window.fetch=async(...a)=>{if(/session=/.test(String(a[0]?.url||a[0]))&&!window.__slow){window.__slow=1;await new Promise(r=>setTimeout(r,1500))}return f(...a)};"
+                       "HUD.core.refetch(0);setTimeout(()=>HUD.core.redraw(),900);return 1})()")
+        seen = []
+        for _ in range(12):
+            seen.append(js(P, "alice", "[...document.querySelectorAll('button')].some(b=>b.textContent==='Go live')"))
+            time.sleep(0.25)
+        P.check("Go live stays while yesterday's session is read again", js(P, "alice", "window.__slow") == 1 and all(seen), seen)
         P.shot("alice", "morning-not-live")
         P.click("alice", "Go live")
         win = until(lambda: (re.search(r"Going live\n+([A-Z0-9]{4})\n", P.text("alice")) or [None, None])[1], 20)
@@ -694,7 +700,7 @@ def part_live_friends():
         P.B("dark", "alice", dark=False)
         P.B("size", "alice", width=1440, height=900)
     except Exception as e:
-        P.check("the friends' round ran to its end", False, repr(e)[:600])
+        P.check("the friends' round ran to its end", False, str(e)[:2500])
         for w in P.opened:
             P.shot(w, f"failed-{w}")
     finally:
@@ -741,7 +747,7 @@ def part_live_close():
         P.open_huddle("bob")
         P.click("bob", "Join", ms=30000)
         P.click("bob", "Open", ms=30000)
-        P.see("bob", "Suggest to alice", ms=30000)
+        P.see("bob", "Your suggestion", ms=30000)
         bl.let_drive(P)
         # alice refuses the command of bob's next turn, and allows the one after
         send(P, "bob", "Show the shop\nRUN: cat src/shop_items.rs")
@@ -761,7 +767,7 @@ def part_live_close():
             P.shot(w, f"given-back-{w}")
             r = js(P, w, RAN) or ""
             P.check(f"{w}'s Session: bob's refused command reads Not run, never Failed",
-                    "cat src/shop_items.rs / Not run:" in r and "shop_items.rs / Failed" not in r, r)
+                    "cat src/shop_items.rs Not run:" in r and "shop_items.rs Failed" not in r, r)
             P.check(f"{w}'s Session: the turn cut by bob's computer lists no command it never ran",
                     "echo cactus" not in r, r)
             bl.tab(P, w, "Turn")
@@ -824,7 +830,7 @@ def part_live_close():
         P.click("bob", "Project", within="Zoom", withinRole="navigation")
         P.click("bob", "Join", ms=40000)
         P.click("bob", "Open", ms=30000)
-        P.see("bob", "Suggest to alice", ms=30000)
+        P.see("bob", "Your suggestion", ms=30000)
         time.sleep(3)
         for w in ("alice", "bob"):
             P.shot(w, f"morning-joined-{w}")
@@ -868,7 +874,7 @@ def part_live_close():
         P.says_true("alice", "close")
         P.says_true("bob", "close")
     except Exception as e:
-        P.check("the closing round ran to its end", False, repr(e)[:600])
+        P.check("the closing round ran to its end", False, str(e)[:2500])
         for w in P.opened:
             P.shot(w, f"failed-{w}")
     finally:
@@ -926,7 +932,7 @@ def part_live_end():
             time.sleep(0.8)
             t = P.text("carol")
             P.check(f"carol at {wd}{' dark' if dark else ''}: the session says it is alice's, live, and how to join",
-                    "alice runs it live now." in t and "Ask to join" in t, t[:900])
+                    "alice runs it live now." in t and "Ask to look" in t, t[:900])
             # alice's name at the right is not a stray label: her live band runs to it, at its height
             at = js(P, "carol", "(()=>{const n=[...document.querySelectorAll('#ends .end')].find(e=>e.dataset.p==='alice'),"
                     "p=document.querySelector('#braid path');if(!n||!p)return 'none';const a=n.getBoundingClientRect(),"
@@ -942,7 +948,7 @@ def part_live_end():
         P.click("bob", "Open", ms=30000)
         P.click("alice", "Let drive", ms=30000)
         P.confirm("alice")
-        P.see("bob", "Send to Claude", ms=30000)
+        P.take_wheel("bob")
         time.sleep(1)
         send(P, "bob", "List the files")
         until(lambda: P.text("bob").count("fake reply to:") >= 2, 30)
@@ -979,7 +985,7 @@ def part_live_end():
         got = until(lambda: js(P, "bob", "document.querySelector('#msg')?.value||null"), 10)
         P.check("... and after F5 too", got == "half a thought", got)
     except Exception as e:
-        P.check("the part ran to its end", False, repr(e)[:600])
+        P.check("the part ran to its end", False, str(e)[:2500])
         for w in P.opened:
             P.shot(w, f"failed-{w}")
     finally:
@@ -1058,7 +1064,7 @@ def part_live_again():
         P.see("alice", "fake reply to: bob's own turn", ms=30000)
         time.sleep(1)
         P.click("alice", "Take back")
-        P.see("alice", "you took the wheel back", ms=30000)
+        P.see("alice", "You drive again.", ms=30000)
         time.sleep(3)
         os.kill(P.pid("alice"), signal.SIGKILL)
         time.sleep(3)
@@ -1099,7 +1105,7 @@ def part_live_again():
         P.click("bob", "Session", within="Zoom", withinRole="navigation")
         time.sleep(1.5)
         P.click("bob", "Join again")
-        P.see("bob", "Suggest to alice", ms=30000)
+        P.see("bob", "Your suggestion", ms=30000)
         time.sleep(3)
         for w in ("alice", "bob"):
             P.shot(w, f"rejoined-{w}")
@@ -1133,7 +1139,7 @@ def part_live_again():
         P.check("bob's suggestion from before the crash is not said to wait for alice in the new run",
                 "Waiting for alice" not in b and ("Not sent: the session ended." in b or "Run the Safari test next" not in b), b[:1500])
     except Exception as e:
-        P.check("the part ran to its end", False, repr(e)[:600])
+        P.check("the part ran to its end", False, str(e)[:2500])
         for w in P.opened:
             P.shot(w, f"failed-{w}")
     finally:
@@ -1167,7 +1173,7 @@ def part_live_said():
                 P.shot(w, f"said-{wd}-{w}")
                 P.check(f"at {wd}, on {w}'s page no words run past their column's edge", not cut, cut)
     except Exception as e:
-        P.check("the part ran to its end", False, repr(e)[:600])
+        P.check("the part ran to its end", False, str(e)[:2500])
         for w in P.opened:
             P.shot(w, f"failed-{w}")
     finally:
@@ -1192,7 +1198,7 @@ def part_live_fit():
         time.sleep(4)
         P.shot("alice", "fit-after-kill")
     except Exception as e:
-        P.check("the part ran to its end", False, repr(e)[:600])
+        P.check("the part ran to its end", False, str(e)[:2500])
         for w in P.opened:
             P.shot(w, f"failed-{w}")
     finally:

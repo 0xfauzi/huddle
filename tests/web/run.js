@@ -320,7 +320,7 @@ async function story() {
   await type(ben, 'Your name', 'ben');
   await type(ben, 'Team link or four words', 'hd1-nothing');
   await press(ben, 'Read it');
-  await expectText(ben, 'That is not a team link.', 'join-not-link');
+  await expectText(ben, 'That is not a team link or four words.', 'join-not-link');
   await audit(ben, 'join-not-link');
   await type(ben, 'Team link or four words', link); // a long paste is read without pressing anything
   await expectText(ben, 'The link is for acme.', 'join-read');
@@ -396,7 +396,7 @@ async function team() {
   await world('team');
   const al = await open(A);
   await audit(al, 'day');
-  await press(al, 'Pass it on');
+  await press(al, /^Give it to /);
   await expectText(al, 'asks for your approval', 'day-approval');
   await press(al, 'Refuse');
   await al.getByLabel(/^Why, for/).fill('Use cargo clean.');

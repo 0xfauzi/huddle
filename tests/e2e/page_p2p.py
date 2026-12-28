@@ -125,6 +125,9 @@ def part_two():
         P.open_huddle("alice")
         P.open_huddle("alice2")
         P.open_huddle("bob")
+        # (a page opened before the message came stays where it is, with the header's line of it)
+        team(P, "alice")
+        team(P, "alice2")
         P.see("alice", "One for both")
         P.see("alice2", "One for both")
         P.check("both of alice's computers show it", True)
@@ -363,7 +366,10 @@ def part_seen():
         time.sleep(2.5)
         P.check("a press on the notification puts the keyboard on Answer", P.do("alice", "focused") == "Answer",
                 P.do("alice", "focused"))
-        P.do("alice", "press", key="Shift+Tab")
+        for _ in range(4):  # (past the quick answers, which come before Answer)
+            P.do("alice", "press", key="Shift+Tab")
+            if (P.do("alice", "focused") or "").startswith("Read what you and bob wrote"):
+                break
         ring = P.do("alice", "eval", js="(()=>{const e=document.activeElement,c=getComputedStyle(e);return [e.textContent,"
                                         "c.outlineStyle,c.textDecorationThickness]})()")
         P.check("a link in the wait's words takes the keyboard as a thick underline, no box over the lines around it",

@@ -97,6 +97,7 @@ def msgs_of(P, who):
 
 def part_who():
     P = Part("who", {"alice": "mbp", "bob": "xps"})
+    P.delivers("alice")  # (her agent reads what is written to it; holding is page_messages.py's)
     agents = []
     try:
         agents = scene(P, hold=False)

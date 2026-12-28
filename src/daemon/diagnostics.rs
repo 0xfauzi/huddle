@@ -2,7 +2,18 @@ use super::Daemon;
 use crate::{CLI, approval, proto::*, util};
 use anyhow::Result;
 use serde_json::{Value, json};
-use std::{sync::Arc, time::Duration};
+use std::{
+    sync::{Arc, OnceLock},
+    time::Duration,
+};
+
+/// The program file this daemon started from, with its modification time then (`util::program_stamp`).
+static STARTED_FROM: OnceLock<Option<(String, u64)>> = OnceLock::new();
+
+/// Called once as the daemon starts, before an update can replace the file.
+pub fn remember_program() {
+    let _ = STARTED_FROM.set(util::program_stamp());
+}
 
 /// How long `huddle doctor --peer` waits for each of that person's machines to answer.
 const PEER_WAIT: Duration = Duration::from_secs(20);
@@ -10,7 +21,7 @@ const PEER_WAIT: Duration = Duration::from_secs(20);
 impl Daemon {
     /// Keeps the last hook event of each agent, for `huddle doctor`.
     pub(super) fn saw_hook(&self, h: &HookCall) {
-        if h.agent == "cli" || h.event == "doing" {
+        if h.agent == "cli" || h.agent == "shell" || h.event == "doing" {
             return;
         }
         let seen = HookSeen {
@@ -28,7 +39,8 @@ impl Daemon {
         let mut hooks: Vec<HookSeen> = self.hooks_seen.lock().unwrap().values().cloned().collect();
         let me = self.key.public().to_string();
         let stored = self.inner.lock().unwrap().store.activity_last_by_agent(&me).unwrap_or_default();
-        for (agent, kind, at) in stored {
+        // What a shell reports with `huddle status` is no hook: doctor would call a session set by hand a working hook.
+        for (agent, kind, at) in stored.into_iter().filter(|(agent, ..)| agent != "shell") {
             match hooks.iter_mut().find(|h| h.agent == agent) {
                 Some(h) if h.at >= at => {}
                 Some(h) => {
@@ -56,6 +68,7 @@ impl Daemon {
         DoctorInfo {
             version: env!("CARGO_PKG_VERSION").into(),
             pid: std::process::id(),
+            program: STARTED_FROM.get().cloned().flatten(),
             team: team.as_ref().map(|t| t.whole_name()),
             network_up: net.is_some(),
             relays: net.as_ref().map(|n| n.relay_states()).unwrap_or_default(),
@@ -70,7 +83,47 @@ impl Daemon {
             passkeys: self.passkey_doctor(),
             peer,
             gate: self.approval_doctor(),
+            started_at: Some(self.started_at()),
+            reach: self.agents_reach(),
         }
+    }
+
+    /// When this daemon started, by the wall clock.
+    pub(super) fn started_at(&self) -> i64 {
+        let start = self.startup_grace_ends.checked_sub(super::sessions::HOOK_TTL);
+        let up = start.map_or(0, |s| std::time::Instant::now().saturating_duration_since(s).as_millis() as i64);
+        util::now_ms() - up
+    }
+
+    /// Each agent's sessions now: with Huddle's MCP server connected, and known only from hooks while their program
+    /// still runs. Counts and times only, for this computer's doctor and page.
+    pub(super) fn agents_reach(&self) -> Vec<AgentReach> {
+        let mut g = self.inner.lock().unwrap();
+        self.prune(&mut g);
+        let mut out: Vec<AgentReach> = Vec::new();
+        for l in g.live.values().filter(|l| !l.mailbox && l.reg.agent != "cli") {
+            let connected = l.conn.is_some_and(|id| g.conns.contains_key(&id));
+            let running = l.reg.pid.is_some_and(util::pid_alive);
+            if !connected && !running {
+                continue;
+            }
+            let at = match out.iter().position(|r| r.agent == l.reg.agent) {
+                Some(i) => i,
+                None => {
+                    out.push(AgentReach { agent: l.reg.agent.clone(), ..Default::default() });
+                    out.len() - 1
+                }
+            };
+            let r = &mut out[at];
+            if connected {
+                r.connected += 1;
+                r.since = Some(r.since.map_or(l.since, |s| s.min(l.since)));
+            } else {
+                r.hooks_only += 1;
+            }
+        }
+        out.sort_by(|a, b| a.agent.cmp(&b.agent));
+        out
     }
 
     /// Dials each machine of the person `asked` names (`bob`, or `bob/laptop` for one machine) and waits for each.

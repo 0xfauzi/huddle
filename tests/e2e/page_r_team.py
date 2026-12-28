@@ -230,7 +230,15 @@ class Live:
             raise Step(f"{who} could not join {self.label}")
 
     def pass_to(self, who):
-        self.act(self.host, {"act": "pass", "person": self.W.person[who]}, window=True)
+        """alice offers the wheel (Huddle's window asks once per person and session), and the teammate takes it."""
+        pg = self.W.page(self.host)
+        r = pg.post("/api/act", {"session": self.id, "action": {"act": "pass", "person": self.W.person[who]}})
+        if (r or {}).get("confirm") and (pg.window(r) or {}).get("state") != "confirmed":
+            raise Step(f"{self.host} could not offer {who} the wheel: {r}")
+        took = until(lambda: "error" not in (self.W.page(who).post(
+            "/api/act", {"session": self.id, "action": {"act": "wheel", "what": "take_it"}}) or {"error": 1}), 20)
+        if not took:
+            raise Step(f"{who} could not take the wheel of {self.label}")
 
     def take(self):
         self.act(self.host, {"act": "take"})

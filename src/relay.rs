@@ -585,7 +585,9 @@ async fn route(
     gate: Gate,
 ) -> Result<Response<BytesBody>, HyperError> {
     match (req.method(), req.uri().path()) {
-        (&Method::GET, iroh_relay::http::RELAY_PATH) => relay.call(req).await,
+        (&Method::GET, p) if p.strip_prefix('/') == Some(iroh_relay::http::RELAY_RELATIVE_PATH) => {
+            relay.call(req).await
+        }
         (&Method::GET, "/healthz") => reply(StatusCode::OK, "ok\n"),
         // The passkey pages (`passkey::pages`).
         (&Method::GET, p) if crate::passkey::pages::serve(p).is_some() => page_reply(p),

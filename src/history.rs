@@ -89,6 +89,7 @@ CREATE TABLE IF NOT EXISTS turns (
     more_files INTEGER NOT NULL DEFAULT 0,
     more_tools INTEGER NOT NULL DEFAULT 0,
     stopped TEXT,
+    changed INTEGER NOT NULL DEFAULT 0,
     UNIQUE (session, started_at, source)
 );
 CREATE INDEX IF NOT EXISTS turns_session ON turns (session, started_at);
@@ -130,6 +131,14 @@ CREATE TABLE IF NOT EXISTS marks (
     person TEXT NOT NULL DEFAULT '',
     UNIQUE (session, at, kind, person)
 );
+CREATE TABLE IF NOT EXISTS notes (
+    session TEXT NOT NULL,
+    at INTEGER NOT NULL,
+    kind TEXT NOT NULL,
+    by TEXT NOT NULL DEFAULT '',
+    text TEXT NOT NULL DEFAULT '',
+    UNIQUE (session, at, kind, by)
+);
 ";
 
 /// How a session is this person's: `own` (theirs, on this machine, from its hooks), `host` (theirs, hosted live
@@ -158,6 +167,9 @@ pub struct Turn {
     pub source: String,
     pub by: Option<String>,
     pub suggested_by: Option<String>,
+    /// The host changed the suggestion before sending it: the words are the host's.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub changed: bool,
     pub started_at: i64,
     pub ended_at: Option<i64>,
     /// `done`, `interrupted`, `failed`, or None while it runs (or when its end was not seen).
@@ -226,6 +238,16 @@ pub struct FileRow {
     pub whole: Option<String>,
 }
 
+/// Something a person wrote down in a session (`History::note`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Note {
+    pub at: i64,
+    pub kind: String,
+    pub by: String,
+    pub text: String,
+}
+
+/// A mark on a session's strand.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Mark {
     pub at: i64,
@@ -270,11 +292,12 @@ fn turn_row(r: &rusqlite::Row) -> rusqlite::Result<Turn> {
         more_files: r.get(13)?,
         more_tools: r.get(14)?,
         stopped: r.get(15)?,
+        changed: r.get(16)?,
     })
 }
 
 const TURN_COLS: &str = "id, session, source, by, suggested_by, started_at, ended_at, how, prompt, reply, lines, \
-                         snap_ms, hidden_files, more_files, more_tools, stopped";
+                         snap_ms, hidden_files, more_files, more_tools, stopped, changed";
 
 impl History {
     /// The database at `path`, made 0600 in a 0700 folder.
@@ -328,6 +351,14 @@ impl History {
             })? > 0;
         if !has_stopped {
             db.execute_batch("ALTER TABLE turns ADD COLUMN stopped TEXT;")?;
+        }
+        // And before a turn kept that its suggestion was changed.
+        let has_changed: bool =
+            db.query_row("SELECT count(*) FROM pragma_table_info('turns') WHERE name = 'changed'", [], |r| {
+                r.get::<_, i64>(0)
+            })? > 0;
+        if !has_changed {
+            db.execute_batch("ALTER TABLE turns ADD COLUMN changed INTEGER NOT NULL DEFAULT 0;")?;
         }
         // Deleted rows are overwritten, not just let go.
         db.execute_batch("PRAGMA secure_delete = ON;")?;
@@ -392,6 +423,12 @@ impl History {
         )?;
         let rows = st.query_map(params![since, until], session_row)?.collect::<rusqlite::Result<_>>()?;
         Ok(rows)
+    }
+
+    /// The turn's words are the host's, made from a suggestion they changed.
+    pub fn turn_changed(&self, id: i64) -> Result<()> {
+        self.db.execute("UPDATE turns SET changed = 1 WHERE id = ?1", params![id])?;
+        Ok(())
     }
 
     /// A turn begins (once: the same session, time and source is the same turn, so a replayed event adds nothing).
@@ -641,6 +678,38 @@ impl History {
         Ok(rows)
     }
 
+    /// Keeps what a person wrote down in `session` (`kind` `decided`: a decision in their own words; `agreed`: they
+    /// agreed with the decision written down at `text`, its time; `aside`: a suggestion set aside, `text` its words
+    /// and why). Once: the same session, time, kind and person is the same note.
+    pub fn note(&self, session: &str, at: i64, kind: &str, by: &str, text: &str) -> Result<()> {
+        self.db.execute(
+            "INSERT OR IGNORE INTO notes (session, at, kind, by, text) VALUES (?1, ?2, ?3, ?4, ?5)",
+            params![session, at, kind, cut(by, 64), cut(text, 2000)],
+        )?;
+        Ok(())
+    }
+
+    pub fn notes(&self, session: &str) -> Result<Vec<Note>> {
+        let mut st =
+            self.db.prepare_cached("SELECT at, kind, by, text FROM notes WHERE session = ?1 ORDER BY at LIMIT 2000")?;
+        let rows = st
+            .query_map([session], |r| Ok(Note { at: r.get(0)?, kind: r.get(1)?, by: r.get(2)?, text: r.get(3)? }))?
+            .collect::<rusqlite::Result<_>>()?;
+        Ok(rows)
+    }
+
+    /// The session as kept, if it is.
+    pub fn session_of(&self, session: &str) -> Result<Option<SessionRow>> {
+        Ok(self
+            .db
+            .query_row(
+                "SELECT session, role, host, label, agent, repo, first_at, last_at FROM sessions WHERE session = ?1",
+                [session],
+                session_row,
+            )
+            .optional()?)
+    }
+
     /// The first thing `session` was asked (its first prompt kept), if any.
     pub fn first_prompt(&self, session: &str) -> Result<Option<String>> {
         Ok(self
@@ -722,6 +791,9 @@ impl History {
         let prompt = (!t.prompt.is_empty()).then_some(t.prompt.as_str());
         let id =
             self.turn_start(session, &t.source, t.by.as_deref(), t.suggested_by.as_deref(), t.at, prompt, lines)?;
+        if t.changed {
+            self.turn_changed(id)?;
+        }
         if !t.reply.is_empty() {
             self.set_reply(id, &t.reply)?;
         }
@@ -849,6 +921,7 @@ impl History {
         let cutoff = now - keep_ms;
         let n = self.delete_turns_where("started_at < ?1", params![cutoff])?;
         self.db.execute("DELETE FROM marks WHERE at < ?1", [cutoff])?;
+        self.db.execute("DELETE FROM notes WHERE at < ?1", [cutoff])?;
         self.db.execute(
             "DELETE FROM sessions WHERE last_at < ?1 AND session NOT IN (SELECT session FROM turns)",
             [cutoff],
@@ -860,7 +933,7 @@ impl History {
     pub fn clear(&self) -> Result<usize> {
         let tx = self.db.unchecked_transaction()?;
         let n = tx.execute("DELETE FROM turns", [])?;
-        for t in ["tools", "requests", "files", "marks", "sessions"] {
+        for t in ["tools", "requests", "files", "marks", "notes", "sessions"] {
             tx.execute(&format!("DELETE FROM {t}"), [])?;
         }
         tx.commit()?;
@@ -1086,6 +1159,10 @@ pub struct SessionView {
     /// Activity per `bucket_ms`, from `start`: how many events, for the swell of a strand.
     pub bucket_ms: i64,
     pub activity: Vec<(i64, u32)>,
+    /// The same per minute from `start`, for a clock narrowed to part of the day (the project day's zoom): where
+    /// work was to the minute. Empty from a Huddle that does not count it; the page then uses `activity`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub minutes: Vec<(i64, u32)>,
     /// Files it edited or wrote, most recent first (at most 20).
     pub files: Vec<String>,
     /// Files another person's session also changed (overlaps).
@@ -1151,6 +1228,8 @@ pub struct TurnBrief {
     pub source: String,
     pub by: Option<String>,
     pub suggested_by: Option<String>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub changed: bool,
     pub at: i64,
     pub end: Option<i64>,
     pub how: Option<String>,

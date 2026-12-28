@@ -171,6 +171,15 @@ pub fn ago(then_ms: i64, now_ms: i64) -> String {
     }
 }
 
+/// This program's file and its modification time (seconds since 1970), or None when either cannot be read. An update
+/// (`install.sh`, `cargo install`) puts a new file in its place, so a later stamp of the same path differs.
+pub fn program_stamp() -> Option<(String, u64)> {
+    let exe = std::env::current_exe().ok()?;
+    let modified = std::fs::metadata(&exe).ok()?.modified().ok()?;
+    let secs = modified.duration_since(std::time::UNIX_EPOCH).ok()?.as_secs();
+    Some((exe.display().to_string(), secs))
+}
+
 pub fn tilde(path: &str) -> String {
     let home = crate::paths::user_home();
     match Path::new(path).strip_prefix(&home) {
@@ -411,6 +420,30 @@ impl NoWindow for tokio::process::Command {
         #[cfg(windows)]
         self.creation_flags(CREATE_NO_WINDOW);
     }
+}
+
+static WOKE_AT: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::new(0);
+
+/// Notes, from a thread that ticks each second, when this process stood still for ten seconds or more (the computer
+/// slept, or the process was stopped): a link that closes just after says nothing of the other computer.
+pub fn watch_stalls() {
+    std::thread::spawn(|| {
+        let mut last = now_ms();
+        loop {
+            std::thread::sleep(std::time::Duration::from_secs(1));
+            let n = now_ms();
+            if n - last >= 10_000 {
+                WOKE_AT.store(n, std::sync::atomic::Ordering::Relaxed);
+            }
+            last = n;
+        }
+    });
+}
+
+/// Whether this process stood still and came back within the last `ms` milliseconds (`watch_stalls`).
+pub fn woke_within(ms: i64) -> bool {
+    let w = WOKE_AT.load(std::sync::atomic::Ordering::Relaxed);
+    w > 0 && now_ms() - w < ms
 }
 
 #[cfg(test)]

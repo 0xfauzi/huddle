@@ -5,9 +5,17 @@
 mod activity;
 mod antigravity;
 mod approvals;
+mod approve;
 mod approver;
 mod ask;
+mod askperson;
+mod band;
+mod bandcmds;
+mod boxes;
 mod confirm;
+mod decide;
+mod fine;
+mod guestdecide;
 pub(crate) use confirm::window_check;
 mod diagnostics;
 mod directory;
@@ -18,6 +26,7 @@ mod gate;
 mod grants;
 mod history;
 mod joined;
+mod leave;
 mod live;
 mod live_claude;
 mod live_codex;
@@ -25,18 +34,25 @@ mod mail;
 mod notify;
 mod ownrelay;
 mod passkeys;
+mod reach;
 mod reason;
 mod record;
 #[cfg(test)]
 pub(crate) use drive::fixture as drive_fixture;
 #[cfg(test)]
 pub(crate) use record::fixture as record_fixture;
+mod point;
 mod sessions;
 mod statusline;
+mod suggest;
 mod teamops;
+mod together;
+mod together_sock;
 mod verify;
 mod watchfull;
 mod web;
+mod wheel;
+mod writing;
 #[cfg(unix)]
 pub(crate) use web::kept_listener;
 
@@ -92,6 +108,7 @@ pub(crate) fn running() -> crate::setup::Running {
 }
 
 pub async fn run(service: bool, after: bool) -> Result<()> {
+    diagnostics::remember_program();
     AS_SERVICE.store(service, std::sync::atomic::Ordering::Relaxed);
     // Windows runs what starts at logon in a console window of its own: carry on in a hidden process instead.
     #[cfg(windows)]
@@ -146,16 +163,23 @@ pub async fn run(service: bool, after: bool) -> Result<()> {
     if daemon.cfg().reason {
         tokio::spawn(daemon.clone().reason_loop());
     }
+    util::watch_stalls();
     tokio::spawn(daemon.clone().grants_loop());
     tokio::spawn(daemon.clone().approvals_loop());
     tokio::spawn(daemon.clone().settings_loop());
     tokio::spawn(daemon.clone().joined_loop());
     tokio::spawn(daemon.clone().history_prune_loop());
+    web::forget_drafts_file();
     tokio::spawn(daemon.clone().home_loop());
     tokio::spawn(daemon.clone().relay_loop());
     tokio::spawn(daemon.clone().passkey_loop());
+    tokio::spawn(daemon.clone().writing_loop());
     tokio::spawn(daemon.clone().web_keep_open());
     tokio::spawn(daemon.clone().foryou_loop());
+    tokio::spawn(daemon.clone().together_loop());
+    tokio::spawn(daemon.clone().together_serve());
+    // An updated Huddle writes its Claude Code add-on again (`setup::claude_addon`).
+    tokio::task::spawn_blocking(|| crate::setup::claude_addon::refresh().inspect(|l| log(l)));
     loop {
         let stream = listener.accept().await?;
         tokio::spawn(daemon.clone().serve(stream));
@@ -165,18 +189,22 @@ pub async fn run(service: bool, after: bool) -> Result<()> {
 /// How long the daemon a restart starts waits for the one before it to let go (a choice).
 const NEXT_WAIT: Duration = Duration::from_secs(30);
 
-/// The lock, for the daemon a restart started (`daemon --after`): once the one before it has gone. Not had in
-/// `NEXT_WAIT` (another daemon got it first, started by a command or the service): `None`, and it exits.
+/// The lock, for the daemon a restart started (`daemon --after`): once the one before it has gone. `None`, and it
+/// exits, when another daemon got it first (an agent's hook or a command found none running and started one): at once,
+/// because this one holds the page's listening socket, and the other needs its port for the open pages to come back.
+/// `None` too when the one before it has not gone in `NEXT_WAIT`.
 async fn next_lock() -> Result<Option<util::Lock>> {
     let until = Instant::now() + NEXT_WAIT;
+    let before = paths::env_var_os("AFTER").and_then(|p| p.to_str()?.parse::<u32>().ok());
     loop {
         if let Some(l) = tokio::task::spawn_blocking(|| util::lock(&paths::lock(), false)).await?? {
             return Ok(Some(l));
         }
-        if Instant::now() >= until {
+        let other = before.is_some() && crate::client::running_daemon().is_some_and(|p| Some(p) != before);
+        if other || Instant::now() >= until {
             return Ok(None);
         }
-        tokio::time::sleep(Duration::from_millis(100)).await;
+        tokio::time::sleep(Duration::from_millis(50)).await;
     }
 }
 
@@ -295,10 +323,14 @@ pub struct Daemon {
     approvals: Mutex<approvals::Approvals>,
     /// The approval gate's policies and state, folded from the approval record (see `gate`).
     gate: Mutex<gate::GateState>,
+    /// The handed way's asks in flight (see `approve`). A leaf lock.
+    approve: Mutex<approve::State>,
     /// The settings watch (see `record`). Taken before `inner`, never after.
     watch: Mutex<record::Watch>,
     /// Joined sessions, both sides, in memory only (see `joined`). Never held while `inner` is taken.
     joined: Mutex<joined::State>,
+    /// The wheel of live sessions, both sides, in memory only (see `wheel`). Taken last: no other lock is taken while it is held.
+    wheel: Mutex<wheel::State>,
     /// Woken on every joined-session row, for `JoinedSince` long-polls.
     joined_changed: Notify,
     /// Woken when a hosted session's hooks say it is idle, for direct releases (`drive`).
@@ -309,8 +341,24 @@ pub struct Daemon {
     hist: history::Keeper,
     /// Woken on every live-session event, for `LiveSince` long-polls.
     live_changed: Notify,
+    /// Working together: knocks, looking, marks (see `together`). A leaf lock.
+    together: Mutex<together::State>,
+    /// Agents' questions to people, both ways, in memory only (see `askperson`). A leaf lock.
+    askp: Mutex<askperson::State>,
+    /// A guest's word about a request that waits for the host, both ways, in memory only (see `fine`). A leaf lock.
+    fine: Mutex<fine::State>,
+    /// Decisions guests sent to live sessions hosted here, by computer, for a bound (see `guestdecide`). A leaf lock.
+    gdecide: Mutex<guestdecide::State>,
+    /// Woken when the strip may have changed, for the streams that carry it.
+    together_changed: Notify,
+    /// Counts rights given, taken back or dropped here, so that an open page reads them at once (`web_stream`).
+    rights_moved: std::sync::atomic::AtomicU64,
     /// The page's web server, its launches and its pages (see `web`). A leaf lock.
     web: Mutex<web::Web>,
+    /// Pointing at a line, following a person's view (see `point`). A leaf lock.
+    point: Mutex<point::State>,
+    /// Writing together: the boxes shown in live sessions, in memory only (see `writing`). A leaf lock.
+    writing: Mutex<writing::State>,
     /// The last hook event of each agent since this daemon started, for `huddle doctor` (see `diagnostics`).
     hooks_seen: Mutex<HashMap<String, HookSeen>>,
     /// The sessions whose hooks reached this daemon since it started, by key: whether the last one said its folder is
@@ -520,6 +568,7 @@ impl Daemon {
             log(&note);
         }
         daemon.usage = crate::usage::Usage::open(paths::home().join("usage.sqlite"));
+        daemon.together_load();
         Ok(daemon)
     }
 
@@ -587,20 +636,30 @@ impl Daemon {
             confirm_done: Notify::new(),
             full: Default::default(),
             approvals: Default::default(),
+            approve: Default::default(),
             gate: Default::default(),
             watch: Default::default(),
             joined: Default::default(),
+            wheel: Default::default(),
             joined_changed: Notify::new(),
             drive_idle: Notify::new(),
             live: Default::default(),
             hist: Default::default(),
             live_changed: Notify::new(),
+            together: Default::default(),
+            askp: Default::default(),
+            fine: Default::default(),
+            gdecide: Default::default(),
+            together_changed: Notify::new(),
+            rights_moved: Default::default(),
             web: Mutex::new(web::Web::at(paths::home().join("live"))),
             hooks_seen: Default::default(),
             heard: Default::default(),
             own_relay: Default::default(),
             passkeys: Default::default(),
             // `open` says whether it is; a test's daemon never writes one.
+            point: Default::default(),
+            writing: Default::default(),
             key_kept: std::sync::atomic::AtomicBool::new(true),
             #[cfg(test)]
             fake_claude_dir: Default::default(),
@@ -648,7 +707,20 @@ impl Daemon {
         }
     }
 
+    /// Why a page opened for the program on connection `conn` only shows: the program carries an agent's markers
+    /// itself (`huddle page` in an agent's shell, the MCP tool's open). Only the program itself: a test harness that
+    /// starts `huddle` with a clean environment from an agent's session keeps pages that act.
+    fn agent_caller(&self, conn: u64) -> Option<String> {
+        let pid = self.together.lock().unwrap().peers.get(&conn).copied().flatten();
+        together::agent_within(pid, 1)
+    }
+
     async fn serve(self: Arc<Self>, stream: ipc::Accepted) {
+        // The process on the other end, for acts only a person may ask for (`together::agent_ancestor`).
+        #[cfg(unix)]
+        let pid = stream.peer_cred().ok().and_then(|c| c.pid());
+        #[cfg(not(unix))]
+        let pid: Option<i32> = None;
         let (rd, mut wr) = tokio::io::split(stream);
         let (tx, mut rx) = mpsc::unbounded_channel::<String>();
         let conn = {
@@ -658,6 +730,7 @@ impl Daemon {
             g.conns.insert(id, tx.clone());
             id
         };
+        self.together.lock().unwrap().peers.insert(conn, pid);
         let writer = tokio::spawn(async move {
             while let Some(mut line) = rx.recv().await {
                 line.push('\n');
@@ -682,6 +755,7 @@ impl Daemon {
                 f.body,
                 Request::Inbox { .. }
                     | Request::Ask { .. }
+                    | Request::AskPerson { .. }
                     | Request::ActivitySince { .. }
                     | Request::ConfirmWait { .. }
                     | Request::GateCheck(_)
@@ -689,6 +763,7 @@ impl Daemon {
                     | Request::JoinedSince { .. }
                     | Request::LiveSince { .. }
                     | Request::LiveAct { .. }
+                    | Request::Strip { .. }
             );
             let (this, tx) = (self.clone(), tx.clone());
             // Each request runs on its own task: an inbox long-poll must not block the connection.
@@ -706,6 +781,7 @@ impl Daemon {
             }
         }
         waits.abort_all();
+        self.together.lock().unwrap().peers.remove(&conn);
         self.drop_conn(conn);
         writer.abort();
     }
@@ -756,6 +832,7 @@ impl Daemon {
             Request::Inbox { key, wait_secs, peek } => json!(self.inbox(key, wait_secs.min(MAX_WAIT), peek).await?),
             Request::Unread { key } => json!(self.unread(&key)?),
             Request::Ask { key, question, about } => json!(self.ask(key, question, about).await?),
+            Request::AskPerson { key, person, question } => json!(self.ask_person(key, person, question).await?),
             Request::StopWaiting { key } => {
                 self.stop_waiting(&key).await;
                 Value::Null
@@ -842,7 +919,13 @@ impl Daemon {
                 self.keep_key()?;
                 json!(self.key.public().to_string())
             }
-            Request::PageLink { join } => json!(self.page_link(join).await?),
+            Request::PageLink { join } => {
+                let l = self.page_link(join).await?;
+                if let Some(why) = self.agent_caller(conn) {
+                    web::link_by_agent(&mut self.web.lock().unwrap(), &l.code, why);
+                }
+                json!(l)
+            }
             Request::Projects => json!(self.projects()?),
             Request::View { since, until, session } => json!(self.view(since, until, session)?),
             Request::ViewAct { action } => json!(self.view_act(action).await?),
@@ -866,6 +949,8 @@ impl Daemon {
             }
             Request::Grants { all } => json!(self.grants_list(all)?),
             Request::GrantRevoke { id, to, right, all } => json!(self.grant_revoke(id, to, right, all)?),
+            Request::Mailboxes { change: None } => json!(self.boxes_list()?),
+            Request::Mailboxes { change: Some(c) } => json!(self.boxes_change(c)?),
             Request::Held => json!(self.inner.lock().unwrap().store.held()?),
             Request::ActivitySince { after, since, filter, wait_secs, content, notices } => {
                 // Content is asked for, and kept, only while this connection's watch runs (`drop_conn` ends it).
@@ -904,8 +989,52 @@ impl Daemon {
             Request::LiveAct { session, action } => json!(self.live_act(conn, session, action).await?),
             Request::LiveStatus => json!(self.live_status()),
             Request::LiveEarlier => json!(self.live_earlier_view()),
-            Request::PageOpen { join } => json!(self.page_open(join).await?),
+            Request::PageOpen { join } => {
+                let o = self.page_open(join).await?;
+                // Opened for a program an agent started (`huddle page` in its shell, the MCP tool's open): it only shows.
+                if let Some(why) = self.agent_caller(conn) {
+                    web::launch_by_agent(&mut self.web.lock().unwrap(), &o.file, why);
+                }
+                json!(o)
+            }
             Request::StatusLine { agent, session_id } => json!(self.status_line(&agent, &session_id)),
+            Request::Together { act } => {
+                let pid = self.together.lock().unwrap().peers.get(&conn).copied().flatten();
+                let person = match together::agent_ancestor(pid) {
+                    Some(why) => Err(why),
+                    None => Ok(()),
+                };
+                match serde_json::from_value::<crate::together::Act>(act) {
+                    Ok(act) => self.together_act(act, person).await,
+                    Err(e) => together::refused("bad_request", format!("Huddle cannot read this act: {e}")),
+                }
+            }
+            Request::Strip { after, wait_secs } => {
+                let until = tokio::time::Instant::now() + Duration::from_secs(wait_secs.min(MAX_WAIT));
+                loop {
+                    let woke = self.together_changed.notified();
+                    tokio::pin!(woke);
+                    woke.as_mut().enable();
+                    if self.together_seq() > after || tokio::time::Instant::now() >= until {
+                        break;
+                    }
+                    let _ = tokio::time::timeout_at(until, woke).await;
+                }
+                let s = self.together_strip();
+                self.together_shown(&together::waits_in(&s));
+                s
+            }
+            Request::AnswerWaiting { words } => {
+                // An answer goes out in the person's own name: never from a program an agent started.
+                let pid = self.together.lock().unwrap().peers.get(&conn).copied().flatten();
+                if let Some(why) = together::agent_ancestor(pid) {
+                    log(&format!("refused `huddle answer` from a program an agent started: {why}"));
+                    anyhow::bail!(
+                        "Huddle takes an answer in your name only from your own keys, not from a program an agent started."
+                    );
+                }
+                json!(self.answer_waiting(words).await?)
+            }
             Request::GateShow => {
                 // `gate set`, `on`, `off` and `clear` ask for this once they have written the settings files.
                 let this = self.clone();

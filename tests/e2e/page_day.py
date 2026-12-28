@@ -554,9 +554,9 @@ def pick(n):
 
 # What the screen shows, read in the browser: rows that overlap, waits shown, the axis's first tick.
 LOOK = """(()=>{const r=e=>e.getBoundingClientRect(),cv=document.querySelector('#cv');
-const boxes=[...cv.querySelectorAll('.lb,.en')].filter(e=>r(e).height>0).map(e=>({c:e.className,b:r(e)}));
-let hits=[];for(let i=0;i<boxes.length;i++)for(let j=i+1;j<boxes.length;j++){const a=boxes[i].b,b=boxes[j].b;
-if(a.left<b.right-1&&b.left<a.right-1&&a.top<b.bottom-1&&b.top<a.bottom-1)hits.push(boxes[i].c+' / '+boxes[j].c)}
+const ink=e=>{const o=[],w=document.createTreeWalker(e,4);while(w.nextNode()){if(!w.currentNode.data.trim())continue;const g=document.createRange();g.selectNodeContents(w.currentNode);for(const q of g.getClientRects())if(q.width>1)o.push(q)}for(const k of e.querySelectorAll('.k')){const q=k.getBoundingClientRect();if(q.width)o.push(q)}return o},hit=(A,B)=>A.some(a=>B.some(b=>a.left<b.right-1&&b.left<a.right-1&&a.top<b.bottom-3&&b.top<a.bottom-3));/* the words and buttons as they stand, not the boxes they may grow to: at 720 a row's end stands on its words' last line */
+const boxes=[...cv.querySelectorAll('.lb,.en')].filter(e=>r(e).height>0).map(e=>({c:e.className+' '+e.innerText.slice(0,24),b:ink(e)}));
+let hits=[];for(let i=0;i<boxes.length;i++)for(let j=i+1;j<boxes.length;j++)if(hit(boxes[i].b,boxes[j].b))hits.push(boxes[i].c+' / '+boxes[j].c)
 const loose=[...cv.querySelectorAll('g[data-m] path.f')].map(p=>{const n=p.getTotalLength(),q=[...Array(41)].map((_,i)=>p.getPointAtLength(n*i/40).x);return q.some((x,i)=>i&&x<q[i-1]-.6)?q[0].toFixed()+' to '+q.at(-1).toFixed():null}).filter(Boolean);return{loose,hits,waits:[...cv.querySelectorAll('.en b')].map(b=>b.textContent),stitch:[...cv.querySelectorAll('.tm-fl .mono')].map(e=>e.textContent),
 ticks:[...cv.querySelectorAll('.hr')].map(e=>e.textContent),wide:document.documentElement.scrollWidth<=innerWidth}})()"""
 
@@ -576,7 +576,9 @@ def check_busy(W):
         for dark in (0, 1):
             for n, name in ((0, "billing"), (1, "platform"), (2, "storefront")):
                 specs.append({"name": f"day-busy-{name}-{w}{'-dark' if dark else ''}", "w": w, "h": h, "dark": dark,
-                              "js": pick(n), "eval": LOOK, "full": w == 400})
+                              "js": pick(n), "eval": LOOK, "full": w == 400,
+                              **({"until": "[...document.querySelectorAll('#cv .tm-fl .mono')].some(e=>e.textContent.includes('%s'))"
+                                           % {"billing": "tax.ts", "storefront": "cart.ts"}[name]} if w == 1440 and name != "platform" else {})})
     got = browser(W, "alice", specs)
     for name, g in got.items():
         if g["hits"]:
@@ -591,7 +593,7 @@ def check_busy(W):
     for want in ("bob asks for your approval", "Your Claude asks you"):
         if not any(want in w for w in plat):
             raise Step(f"platform at 1440 does not show {want!r}: {plat}")
-    if not any("hold what" in w for w in plat):
+    if not any("wrote to your Claude Code" in w for w in plat):
         raise Step(f"platform at 1440 does not show the held message: {plat}")
     for name, f in (("storefront", "cart.ts"), ("billing", "tax.ts")):
         if f not in got[f"day-busy-{name}-1440"]["stitch"]:

@@ -296,6 +296,7 @@ fn held_turn(session: &str, t: &live::EarlierTurn) -> h::TurnFull {
             source: t.source.clone(),
             by: t.by.clone(),
             suggested_by: t.suggested_by.clone(),
+            changed: t.changed,
             started_at: t.at,
             ended_at: t.end,
             how: t.how.clone(),
@@ -542,7 +543,7 @@ impl Daemon {
                     })
                 });
             }
-            live::Event::TurnStarted { turn, source, by, suggested_by, at, text } => {
+            live::Event::TurnStarted { turn, source, by, suggested_by, changed, at, text } => {
                 let b = if host.is_some() {
                     Before::Lines(lines::REMOTE)
                 } else {
@@ -565,7 +566,12 @@ impl Daemon {
                 };
                 k.with(|h| h.session(&row));
                 let Some(id) = k.with(|h| {
-                    h.turn_start(session, source, by.as_deref(), suggested_by.as_deref(), *at, prompt, start)
+                    let id =
+                        h.turn_start(session, source, by.as_deref(), suggested_by.as_deref(), *at, prompt, start)?;
+                    if *changed {
+                        h.turn_changed(id)?;
+                    }
+                    Ok(id)
                 }) else {
                     return;
                 };
@@ -614,6 +620,12 @@ impl Daemon {
                         })
                         .collect();
                     k.with(|h| h.guest_files(id, &rows));
+                }
+            }
+            // A decision a person wrote down (`decide.rs`), kept with who wrote it.
+            live::Event::Notice { kind, text, .. } if kind == "decided" => {
+                if let Some((by, words)) = super::decide::decided_parts(text) {
+                    k.with(|h| h.note(session, at, "decided", by, words));
                 }
             }
             // The wheel came back while a guest's turn ran, and that turn was stopped for it: why, as the turn's.
@@ -712,6 +724,7 @@ impl Daemon {
                         source: t.source,
                         by: t.by,
                         suggested_by: t.suggested_by,
+                        changed: t.changed,
                         at: t.started_at,
                         end: t.ended_at,
                         how: t.how,
@@ -954,9 +967,11 @@ impl Daemon {
             let start = evs.first().map(|e| e.ev.at).or(row.map(|r| r.first_at)).unwrap_or(since);
             let ended = ended(&evs);
             let mut activity: BTreeMap<i64, u32> = BTreeMap::new();
+            let mut minutes: BTreeMap<i64, u32> = BTreeMap::new();
             let mut files: Vec<String> = Vec::new();
             for e in &evs {
                 *activity.entry((e.ev.at - start) / bucket_ms).or_default() += 1;
+                *minutes.entry((e.ev.at - start) / 60_000).or_default() += 1;
                 if matches!(e.ev.class.as_deref(), Some("edit" | "write"))
                     && let Some(t) = &e.ev.target
                     && !files.contains(t)
@@ -1038,6 +1053,7 @@ impl Daemon {
                 line: status.map(|s| h::Line { kind: "status".into(), text: s }),
                 bucket_ms,
                 activity: activity.into_iter().collect(),
+                minutes: minutes.into_iter().collect(),
                 files,
                 also_changing,
                 overlaps: overlap_refs,
@@ -1064,6 +1080,7 @@ impl Daemon {
                             source: t.source.clone(),
                             by: t.by.clone(),
                             suggested_by: t.suggested_by.clone(),
+                            changed: t.changed,
                             at: t.started_at,
                             end: t.ended_at,
                             how: t.how.clone(),
@@ -1101,7 +1118,10 @@ impl Daemon {
                         && let Some((at, p)) = latest
                         && !(role.as_deref() == Some("guest") && moved_on(at))
                     {
-                        sv.line = Some(h::Line { kind: "prompt".into(), text: util::one_line(&p, 200) });
+                        sv.line = Some(h::Line {
+                            kind: "prompt".into(),
+                            text: util::one_line(&crate::doing::unframed(&p), 200),
+                        });
                     }
                     sv.strand = Some(strand);
                 }
@@ -1450,6 +1470,14 @@ impl Daemon {
                     .into_iter()
                     .find(|m| m.id == id)
                     .ok_or_else(|| anyhow!("no held message {id}"))?;
+                // Its sender taken out of the team: refused here, before any window (and again where it is settled).
+                let out = {
+                    let g = self.inner.lock().unwrap();
+                    super::mail::out_of_team_ids(g.team.as_ref(), std::slice::from_ref(&m), std::slice::from_ref(&id))
+                };
+                if !out.is_empty() {
+                    bail!("{}", super::mail::out_of_team_words(&out));
+                }
                 let text = super::confirm::ConfirmText {
                     action: format!("Pass on {} to {}", sender_words(&m.from), m.to),
                     // The window shows the body alone: it says what passing on does, then the message.
@@ -1978,6 +2006,7 @@ mod tests {
             source: "host".into(),
             by: Some("bob".into()),
             suggested_by: None,
+            changed: false,
             at: now,
             text: "hdl-bob-live".into(),
         };
@@ -2038,6 +2067,7 @@ mod tests {
             source: "guest".into(),
             by: Some("alice".into()),
             suggested_by: None,
+            changed: false,
             at: 10,
             text: "fix the header".into(),
         };

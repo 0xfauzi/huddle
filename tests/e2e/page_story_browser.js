@@ -85,7 +85,23 @@ const readline = require('readline');
       case 'click': {
         const l = find(m);
         await l.scrollIntoViewIfNeeded({ timeout: ms }).catch(() => {});
-        await l.click({ timeout: ms });
+        // nobody presses a button within a quarter of a second of its coming to stand there (page.js, SLID)
+        await l.waitFor({ timeout: ms });
+        await new Promise(d => setTimeout(d, 260));
+        // held as long as a person holds a press: what redraws the page in between must not lose it
+        await l.click({ timeout: ms, delay: +(process.env.HUDDLE_PRESS_MS ?? 100) });
+        return true;
+      }
+      // a press held `ms` long, while `js` runs in the page once a frame (what redraws it meanwhile)
+      case 'hold': {
+        const page = get(m.page).page;
+        let b = null;
+        for (let i = 0; i < 50 && !b; i++) { b = await find(m).boundingBox().catch(() => null); if (!b) await page.waitForTimeout(100); }
+        await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+        await page.mouse.down();
+        await page.evaluate(`new Promise((done) => { const end = performance.now() + ${+m.ms};
+          const go = () => { ${m.js || ''}; performance.now() < end ? requestAnimationFrame(go) : done(); }; go(); })`);
+        await page.mouse.up();
         return true;
       }
       case 'fill': {
@@ -101,7 +117,10 @@ const readline = require('readline');
       // a press that saves a file: where the browser put it, copied to m.path
       case 'download': { const [d] = await Promise.all([get(m.page).page.waitForEvent('download', { timeout: ms }), find(m).click({ timeout: ms })]); await d.saveAs(m.path); return d.suggestedFilename(); }
       case 'choose': { await find(m).selectOption(m.value, { timeout: ms }); return true; }
+      // (the mouse alone, at a point: no waiting for anything to stand still)
+      case 'mouse': await get(m.page).page.mouse.click(m.x, m.y, { delay: m.delay || 0 }); return true;
       case 'press': await get(m.page).page.keyboard.press(m.key); return true;
+      case 'hover': { const l = m.css ? get(m.page).page.locator(m.css).first() : find(m); await l.scrollIntoViewIfNeeded({ timeout: ms }).catch(() => {}); await l.hover({ timeout: ms }); return true; }
       case 'size': await get(m.page).page.setViewportSize({ width: m.width, height: m.height || 900 }); return true;
       case 'dark': await get(m.page).page.emulateMedia({ colorScheme: m.dark ? 'dark' : 'light' }); return true;
       case 'enabled': return await find(m).isEnabled({ timeout: ms });
@@ -114,7 +133,7 @@ const readline = require('readline');
           const t = await p.evaluate(() => document.body.innerText).catch(() => '');
           const hit = m.re ? new RegExp(m.re).test(t) : t.includes(m.text);
           if (m.not ? !hit : hit) return true;
-          if (Date.now() > end) throw new Error((m.not ? 'still shows ' : 'never showed ') + (m.re || m.text) + '\n--- the page said:\n' + t.slice(0, 1500));
+          if (Date.now() > end) throw new Error((m.not ? 'still shows ' : 'never showed ') + (m.re || m.text) + '\n--- the page said:\n' + t.slice(0, 2400));
           await new Promise((r) => setTimeout(r, 150));
         }
       }
@@ -138,7 +157,14 @@ const readline = require('readline');
       }
       case 'log': { const r = get(m.page); return { log: r.log, requests: r.requests }; }
       // the browser's own reload (F5), and the page's address copied into a second tab of the same browser (`as`)
-      case 'reload': { const p = get(m.page).page; await p.reload({ waitUntil: 'domcontentloaded', timeout: ms }); return p.url(); }
+      // (`slow`: the page takes that many milliseconds more to claim its place again, as on a busy computer)
+      case 'reload': {
+        const p = get(m.page).page, late = async r => { if (r.request().method() === 'POST') await new Promise(d => setTimeout(d, m.slow)); await r.continue().catch(() => {}); };
+        if (m.slow) await p.route('**/claim', late);
+        await p.reload({ waitUntil: 'domcontentloaded', timeout: ms });
+        if (m.slow) { await p.waitForSelector('#ends .end', { timeout: ms + m.slow }).catch(() => {}); await p.unroute('**/claim', late); }
+        return p.url();
+      }
       case 'tab': {
         const r = get(m.page), page = await r.ctx.newPage(), rec = { ctx: r.ctx, page, log: [], requests: [], tab: true };
         page.on('pageerror', (e) => rec.log.push('pageerror: ' + e.message));

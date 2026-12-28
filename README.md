@@ -19,10 +19,27 @@ It does not connect to Reason Network builds.
 
 ## Get started
 
-**1. Install Huddle.** The install script (macOS, Linux, Windows) picks the archive for your computer, downloads it
-and its checksum from the GitHub release, checks the checksum before unpacking, and puts `huddle` in a folder of your
-own (`~/.local/bin`; on Windows `%LOCALAPPDATA%\Programs\huddle`). It says whether that folder is on your PATH, and
-needs no administrator rights. Download the script, read it, then run it:
+Two people, each on their own computer, from nothing to one Claude Code session they both work in. The words in
+quotes are the page's buttons. Every step here was walked on Linux, two people on one computer
+([docs/two-person-test.md](docs/two-person-test.md) has what is still to try on two).
+
+**What each of you needs**
+
+- **A way for the two computers to reach each other.** On the same network (one office, one home Wi-Fi) nothing more
+  is needed. From two places, both of you turn on the same VPN, such as [Tailscale](https://tailscale.com), before
+  you start, or the team gets a relay of its own ([How it works](#how-it-works)). Huddle uses no public relay and no
+  public server, so without one of these two computers in two homes do not find each other.
+- **The program.** With a release, the install script below. Until there is one: git and Rust 1.85 or later (from
+  https://rustup.rs; on a Mac it asks for Apple's command line tools, on Windows for Microsoft's C++ build tools),
+  and about 11 minutes for the build (measured on a 4-core Linux computer); or an archive someone gives you
+  (`--file` below).
+- **A browser** for the Huddle page, and on Linux zenity or kdialog, which show Huddle's confirmation windows.
+- **Claude Code**, installed and signed in, on the computer of whoever runs the session. The other person needs it
+  only for sessions of their own.
+
+**1. Install (both).** With a release, the script picks the archive for your computer, checks its checksum, and puts
+`huddle` in `~/.local/bin` (Windows: `%LOCALAPPDATA%\Programs\huddle`), with no administrator rights. Read it, then
+run it:
 
 ```sh
 curl -fsSLO https://raw.githubusercontent.com/0xfauzi/huddle/main/install.sh
@@ -34,27 +51,60 @@ Invoke-WebRequest https://raw.githubusercontent.com/0xfauzi/huddle/main/install.
 powershell -ExecutionPolicy Bypass -File install.ps1            # or -Version v0.1.0
 ```
 
-No release has been published yet, and install.ps1 has not been run on Windows. Until there is a release, the script
-says so and gives these two lines, which build Huddle from source (Rust 1.85 or later, from https://rustup.rs) and
+No release has been published yet, so today the script says so and gives these two lines, which build Huddle and
 open its page:
 
 ```sh
 git clone https://github.com/0xfauzi/huddle && cd huddle
-cargo install --path . && huddle page
+cargo install --locked --path . && huddle page
 ```
 
-Builds are not signed: docs/two-person-test.md, step 0, says what macOS and Windows may show the first time.
+`cargo install` puts `huddle` in `~/.cargo/bin`, which rustup put on your PATH. If someone gives you the archive for
+your computer (`huddle-<target>.tar.gz` and its `.sha256`, or the zip of a build's artifact from the repository's
+Actions page), `sh install.sh --file huddle-<target>.tar.gz` checks it and installs it the same way. Builds are not
+signed: docs/two-person-test.md, step 0, says what macOS and Windows may show the first time. install.ps1 has not
+been run on Windows.
 
-**2. Open your Huddle page.** On a computer with a desktop the install script already put Huddle in your applications
-and opened the page; open Huddle from your applications to come back to it. Or, from a terminal:
+**2. Start the team (you).** `huddle page` opens your Huddle page (on a computer with a desktop the install script
+already did). Type your name, press "Start a team", name it, and choose how its computers connect: "We use a VPN,
+such as Tailscale", or "None yet" on one network. Press "Connect Claude Code" and type the code the page shows into
+the window Huddle opens. Then "Copy the link" (or `huddle link` in a terminal) and send it to your friend privately:
+anyone with it can join.
 
-```sh
-huddle page
-```
+**3. Your friend joins.** They install Huddle, run `huddle page`, type their name, press "Join a team", paste the link
+(the whole `huddle join hd1-...` line is fine), and press "Join <team> as <name>". "Connect your agents" connects
+their own Claude Code.
 
-Everything else is on the page: start a team, or join one with the link or the four words a teammate sends you;
-connect the agents found on your computer; make a project and add people to it; invite someone. Nothing more needs a
-terminal.
+**4. A project (you).** Press "Make a project", name it, and type the repository the way its remote names it
+(`owner/name`; a GitHub address works too). Press your friend's name under People and confirm in the window. Only
+sessions in that repository are shared, and only with the people in the project.
+
+**5. Compare words (both, by voice).** You: "Team", press your friend's name, "Compare words". Your friend: "Compare
+words with <you>" on their page. Read the 12 words to each other; if they match, both press "They all match" and type
+the code into the window. Nobody can be given a right over a session before this.
+
+**6. Work in one session (you, then your friend).** In the project, press your friend's name at the top and, beside
+"Watch your sessions in full", "Allow for 1 hour" (a window). Then "Start a session" (or "Start it" under "New
+session"), type the folder of your clone the first time, and press "Start in <folder>" (a window): Huddle starts Claude
+Code there, live from the start. To share a Claude Code session you already have open instead, type `/exit` in it,
+run `huddle page` again, and press "Go live" on it.
+
+Your friend presses "Open <project>" (if their page still shows the team), "Join" on the session, then "Open". What
+they type is a suggestion: it waits on your page with "Send <friend>'s to Claude" and "Not now". "Let drive" (a window)
+offers them the wheel, and once they press "Take it" they drive: their prompts then go in by themselves, and Claude
+Code's permission requests still come only to you ("Allow once"). "Take back" makes you the driver again at once and
+stops their running turn. "Leave" takes them out; "End session", then "End it", stops Claude Code. To go on alone in a
+terminal afterwards, run `claude --continue` in that folder: every turn is there.
+
+"Write to ..." beside a person sends them a message that shows on their page.
+
+**The next day.** `huddle page` starts Huddle again where the computer has no login service (`huddle doctor` says),
+and the team, projects and sessions are where you left them. A live session ends when Huddle stops (a restart,
+`huddle stop`): its turns are kept, and "Go live" on it starts it again.
+
+**Update.** Install again the same way (the script, `--file`, or `git pull` and the same `cargo install` line), then
+`huddle stop`: the running Huddle goes on with the earlier copy until it stops, and the next `huddle` command or page
+starts the new one. `huddle doctor` says when the running one is the earlier copy. Nothing updates itself.
 
 **In a remote developer workspace** (a dev container, GitHub Codespaces, Coder, a server over SSH), the workspace's
 start hook runs `huddle up`, which keeps Huddle's state where the workspace keeps files and starts it in the
@@ -168,9 +218,9 @@ file. `huddle watch` prints it as
 ```
 
 and `huddle digest` lists it. A session on your machine is also told once, in its hook output at its next start or
-prompt (`Huddle: bob/api-codex (desk) also edited src/lib.rs in acme/api within the last 120 minutes.`). That is not a
+prompt (`Huddle: bob (desk) also edited src/lib.rs in acme/api within the last 120 minutes.`). That is not a
 message: nothing is sent. It follows your `inbound` setting for that person: none if you refuse their messages, and
-without their session's name if you hold them. Claude Code sessions are not told this way, because Huddle's Claude Code hooks print nothing.
+without their session's name if you hold them (the default). Claude Code sessions are not told this way, because Huddle's Claude Code hooks print nothing.
 
 **The digest** is worked out on your machine from the log, with no model call. Per person and per session: when it
 ran, whether it ended, prompts, tool calls by class, command kinds, and the ten files it edited most; then overlaps.
@@ -385,7 +435,8 @@ then "Go live", and typed the code the page showed into Huddle's window. bob ran
 alice's session. His text went to alice as a suggestion until she pressed "Let drive" (another window); then his
 prompts went in by themselves. A command Claude Code wanted to run waited with "Allow once" on alice's page only; bob's
 page showed it without buttons. "Take back" stopped bob's running command at once, and his next text was a suggestion
-again. "End session" showed `cd FOLDER && claude --resume ID`, and Claude Code reopened that way held every turn.
+again. "End session" ended it (the page shows no command; `huddle live end` in a terminal prints
+`cd FOLDER && claude --resume ID`), and Claude Code reopened that way held every turn.
 Measured there, with no network between the two people: from bob pressing send to the turn in Claude Code's
 transcript, median 65 ms (57 to 91, 4 turns); from Claude's reply in the transcript to it on bob's page, median 85 ms
 (61 to 88). Over a real network add the time between the two computers.
@@ -500,6 +551,13 @@ longer (up to 0.7 s here), as its snapshot stores the whole tree. Details: [DESI
 - **Messages reach each agent on its delivery path.** Claude Code, Codex, opencode, pi and Reason receive them during a
   session, and idle sessions can wake. Command Code, Cursor, Gemini, Copilot and Grok receive them after a tool call or
   at the end of a turn. DeepSeek Harness gets them when it checks its inbox. Every tool result says if mail is waiting.
+- **Before you write, you see when it will be read.** `huddle who`, `list_team` and the page's write boxes say the
+  same words for each session: at once (it is woken if idle), at its next step, in its next turn (a live session), only
+  when asked (it checks its inbox, or someone runs `huddle listen`), after its person passes it on (they hold what
+  teammates' agents send, the default), when it runs again, when its computer is back, or unknown when the teammate's
+  Huddle is too old to say. Each computer tells its teammates how it hands mail to each of its sessions now, and tells
+  again when a session falls back (its push fails). `list_team` adds, for a session hosted live, whether the one asking
+  may join it, or that its person has not let them watch it.
 - **Check progress without resending.** `message_status` reports outgoing messages as queued, accepted, handed to the
   agent or replied to. Reuse `idempotency_key` to retry the same `send_message`; receipts are kept seven days. A
   message's text leaves the recipient's mailbox a day after it was given to the agent; [History](#history) keeps a
@@ -519,12 +577,14 @@ longer (up to 0.7 s here), as its snapshot stores the whole tree. Details: [DESI
   [Activity](#activity).
 
 ```sh
-huddle who                                                    # who's around and what their sessions are doing
+huddle who                                                    # who's around, what they do, when a message is read
 huddle send alice/api-claude "did the token format change?"   # message one of alice's agents
 huddle send alice/api-claude --notify "approve the deploy?"   # and pop it up on alice's screen
 huddle send alice/api-claude --file schema.json "the schema"  # with a small text file
 huddle send 'repo:api' "deploying api at 5"                   # everyone you share that repository with
 huddle listen --as terminal                                   # replies to what you sent from this terminal
+huddle mailbox                                                # your own mailboxes: last use, unread, who listens
+huddle mailbox rename review api-review                       # says what happens to its mail; --yes does it
 huddle setup                                                  # which agents are on it, and how messages are handled
 huddle folder ~/personal off                                  # sessions in ~/personal stay off the network
 huddle watch                                                  # what agent sessions are doing, as it happens
@@ -562,6 +622,11 @@ huddle status --session review --state end
 - End removes live presence. Normal offline mail rules still apply. After six hours without a report or
   a daemon restart, report again before listening. A permanent `listen --as` mailbox is separate and
   visible across shared projects.
+- `huddle mailbox` lists your permanent mailboxes with their last use, unread mail and whether a `listen` waits on
+  one now. `rename`, `archive` (out of `who`, mail kept), `restore` and `retire` (the name is given up for good) each
+  say first what happens to the mail in it and to mail sent to its name later, and do it with `--yes`. Mail to a
+  renamed name reaches the same mailbox under its new name, and the sender is told; mail to a retired name is
+  refused with the reason. Neither ever reaches another session.
 
 ## How it works
 
@@ -684,11 +749,16 @@ huddle doctor --report          # also write the report to ~/huddle-doctor.txt (
 
 It checks: this program's and the daemon's versions; the team's relay, if it has one (reached directly, through the
 proxy in `HTTPS_PROXY`, or not, and why, such as a proxy that refuses it), and without one what that means; local-network
-discovery, and each teammate's machine (connected now, direct or relayed, or when last seen); each agent found here
-(its program and version, whether Huddle's hooks and MCP entry are what `huddle setup` writes today, Codex's hook
-trust, the approval gate); the last hook event of each agent and, where its hooks say, which program hosted that session
-(a terminal, `claude -p`, `codex exec`; other hosts show as unknown); and which program would show a confirmation
-window. It exits 1 when there is a problem.
+discovery, and each teammate's machine (connected now, direct or relayed, or when last seen); then one section for
+each agent found here (and for one whose hooks reached Huddle though its program was not found), with all of it
+together: its program and version; whether Huddle's hooks, MCP entry and (Claude Code) status line are what `huddle
+setup` writes today; trust where the agent asks for it (Codex's trust entry for each hook; for Claude Code and Gemini
+CLI, which ask once per folder, only whether a hook has run at all); its last hook event, when, and whether that came
+before the daemon last started; which program hosted that session where its hooks say (a terminal, `claude -p`, `codex
+exec`); and how many of its sessions have Huddle's MCP server connected now (a session whose hooks reach Huddle while
+no MCP server of Huddle's is connected to it is a problem: its agent has no Huddle tools). What Huddle cannot know is
+`unknown`, not `PROBLEM`; each agent ends with one `next` line, the single most useful thing to do. Then the approval
+gate and which program would show a confirmation window. It exits 1 when there is a problem.
 
 It changes nothing: it does not start the daemon (any other command does), set anything up or repair anything. With
 `--peer` the daemon dials that teammate's machines now, and `--report` writes the report file. It runs each agent's
@@ -699,7 +769,7 @@ with `--as` and machine names (by default, the computer's host name) may identif
 send it.
 
 To see whether an app (Claude Code's desktop app, an editor extension) runs Huddle's hooks: send one prompt there, then
-run `huddle doctor` and look under "Sessions seen". More in [DESIGN.md](DESIGN.md#troubleshooting).
+run `huddle doctor` and look at that agent's `last event` line. More in [DESIGN.md](DESIGN.md#troubleshooting).
 
 ### Trusted proxy certificates
 
@@ -722,12 +792,13 @@ stay enabled. Use only a CA you trust and keep the file protected from changes b
 ## Uninstall
 
 ```sh
-huddle leave && huddle setup --remove && rm -rf ~/.huddle && cargo uninstall huddle
+huddle leave && huddle setup --remove && huddle stop && rm -rf ~/.huddle
 ```
 
-`huddle setup --remove` also takes Huddle out of your applications, and the copy of the program setup made when it ran
-from a download folder. Installed with the script: `rm ~/.local/bin/huddle` in place of `cargo uninstall huddle` (on
-Windows, delete `%LOCALAPPDATA%\Programs\huddle`).
+then take the program away: `cargo uninstall huddle` if you built it, `rm ~/.local/bin/huddle` if the script installed
+it (on Windows, delete `%LOCALAPPDATA%\Programs\huddle`). `huddle setup --remove` takes Huddle's hooks, MCP entry and
+status line out of each agent's settings, and Huddle out of your applications and the login service, with the copy of
+the program setup made when it ran from a download folder.
 
 ## Build and test
 
@@ -735,6 +806,8 @@ Windows, delete `%LOCALAPPDATA%\Programs\huddle`).
 cargo fmt && cargo clippy --all-targets -- -D warnings && cargo test
 cargo build && python3 tests/e2e/projects.py   # three machines on one box: what each is told, who can message whom
 cargo build && python3 tests/e2e/joined.py      # five machines on one box: a hosted session, guests, suggestions
+cargo build && python3 tests/e2e/robot.py       # uses a live session as two people, in a new order each time; --seed N repeats one
+HUDDLE_OLD=/path/to/older/huddle python3 tests/e2e/mixed_session.py    # two friends, one of whom has not updated yet
 cargo build && python3 tests/e2e/doctor.py      # two machines on one box: what doctor says, healthy and not
 cargo build && python3 tests/e2e/install.py     # install.sh against a local stand-in release: checksums, gh fallback
 cargo build && python3 tests/e2e/hooks.py     # hooks and setup of five agents, the team link kept out of what agents read

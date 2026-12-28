@@ -37,6 +37,8 @@ use serde::{Deserialize, Serialize};
 use std::{collections::BTreeMap, sync::Arc, time::Duration};
 
 /// The store key that holds the sessions a guest drives, so a restart can record that they no longer do.
+/// How soon after this computer stood still a closed link is put down to that (`util::woke_within`).
+pub(super) const WOKE_MS: i64 = 45_000;
 const DRIVERS_KEY: &str = "joined_drivers";
 /// The store key that holds the halts (`joined::State::halts`), so a restart keeps them.
 const HALTS_KEY: &str = "joined_halts";
@@ -252,7 +254,21 @@ impl Daemon {
     ) -> Result<ConfirmStarted> {
         let p = self.pass_prepare(person, session, minutes, direct, codex_gate, from_page)?;
         let PassPrep { id, person, machine, direct, minutes, use_, text, .. } = p;
-        self.begin_confirm(text, Box::new(move |d| d.pass_confirmed(&id, &person, machine, direct, minutes, use_)))
+        // Huddle's window asks once per person per session (the owner's decision 3): a later handover to the same
+        // person in the same live session, asked on the page, goes without it.
+        // Only under a drive grant that still holds: a right to give again goes through the window.
+        let known = from_page && self.pass_known(&id, &person, &use_);
+        let then = move |d: &Arc<Daemon>| d.pass_confirmed(&id, &person, machine, direct, minutes, use_);
+        if known {
+            return Ok(super::wheel::passed_without_window(then(self)?));
+        }
+        self.begin_confirm(text, Box::new(then))
+    }
+
+    /// Whether this person's yes for letting `person` drive the live session `id` holds still: confirmed once in this
+    /// session, and under a drive grant that still holds.
+    pub(super) fn pass_known(&self, id: &str, person: &str, use_: &GrantUse) -> bool {
+        self.is_live(id) && matches!(use_, GrantUse::Live { .. }) && self.wheel_known(id, person)
     }
 
     /// `pass`, up to the confirmation: who, which session and grant, and what the window says.
@@ -464,6 +480,24 @@ impl Daemon {
         if !self.may_use_under(person, &machine, Right::Drive, &sref, util::now_ms(), &grant) {
             bail!("Nothing changed: the drive grant {} does not give {person} {label} now.", short(&grant));
         }
+        // While a turn runs, the wheel changes hands when it ends (`wheel::wheel_turn_ended`).
+        if let Some(said) = self.wheel_hold(id, person, machine, direct, &grant) {
+            self.broadcast_view(id);
+            return Ok(said);
+        }
+        self.pass_apply(id, person, machine, direct, grant)
+    }
+
+    /// The pass takes effect: `person` on `machine` drives the session `id` under `grant` from now on.
+    pub(super) fn pass_apply(
+        &self,
+        id: &str,
+        person: &str,
+        machine: EndpointId,
+        direct: bool,
+        grant: String,
+    ) -> Result<String> {
+        let label = self.joined.lock().unwrap().hosted.get(id).map(|h| h.label.clone()).unwrap_or_default();
         let mode = if direct { Mode::Direct } else { Mode::Forward };
         let agent = self.joined.lock().unwrap().hosted.get(id).map(|h| h.agent.clone()).unwrap_or_default();
         let (dropped, epoch, key) = {
@@ -529,6 +563,7 @@ impl Daemon {
             why: "pass".into(),
         };
         self.record_now(&change, Refs { session: Some(id), ..Default::default() }, None);
+        self.wheel_passed(id, person);
         self.broadcast_view(id);
         log(&format!("{person} drives {label} now ({})", mode.as_str()));
         Ok(format!(
@@ -570,6 +605,11 @@ impl Daemon {
         Ok(out)
     }
 
+    /// The driver's counted turns of the session `id` are done: the host drives again, between turns.
+    pub(super) fn drive_turns_done(&self, id: &str) {
+        self.back_to_host(id, "turns-done", false);
+    }
+
     /// A guest who drove the session `id` no longer may: the host drives again. `why` is the driver change's reason.
     pub(super) fn driver_lost(&self, id: &str, why: &str) {
         // A driver whose computer is no longer in the team did not leave the session, nor did a right merely end:
@@ -606,7 +646,8 @@ impl Daemon {
             let dropped = drain_prompts(h);
             let mut writing = h.writing.clone();
             // A live session has no halt: its own daemon stops the turn (`live_driver_back`).
-            let halted = (halt || was_direct) && h.agent == crate::agent::CLAUDE_CODE && !h.live;
+            // Counted turns that are done come back between turns: nothing of the guest's runs.
+            let halted = (halt || was_direct) && h.agent == crate::agent::CLAUDE_CODE && !h.live && why != "turns-done";
             let key = h.key.clone();
             // A prompt offered to an opencode session that its plugin has not polled for yet is withdrawn: it was
             // never written.
@@ -659,6 +700,7 @@ impl Daemon {
                 "grant-ended" => format!("{person}'s drive grant ended: you drive again"),
                 "removed" => format!("{person} was taken out of the team: you drive again"),
                 "left-team" => format!("{person} left the team: you drive again"),
+                "turns-done" => format!("{person}'s counted turns are done: you drive again"),
                 other => format!("{person} no longer drives ({other}): you drive again"),
             };
             let note = if halted && !matches!(why, "take" | "take-revoke") {
@@ -686,6 +728,12 @@ impl Daemon {
             "take" | "take-revoke" => format!("{me} took back the right to drive."),
             "left" => format!("{who} left while driving: {me} drives again."),
             // A link that closed is not someone leaving: their Huddle stopped, or the network between went.
+            // This computer stood still (it slept) and the link closed as it came back: not the other's doing.
+            "lost" if util::woke_within(WOKE_MS) => {
+                format!(
+                    "{me}'s computer stopped answering for a while and lost the link to {who}'s: {me} drives again."
+                )
+            }
             "lost" => format!("{who}'s computer stopped answering: {me} drives again."),
             "replaced" => format!("{who} joined from another computer: {me} drives again."),
             // Given back by the guest (`Give back`, a drop of the grant), or taken back by this person.
@@ -701,9 +749,16 @@ impl Daemon {
             "host-page-gone" => format!("{me} has no Huddle page open: {me} drives again."),
             "removed" => format!("{who} was taken out of {}: {me} drives again.", self.team_shown()),
             "left-team" => format!("{who} left {}: {me} drives again.", self.team_shown()),
+            "turns-done" => format!("{who}'s turns are done: {me} drives again."),
             _ => format!("{who} no longer drives: {me} drives again."),
         };
-        self.live_driver_back(id, because);
+        // Only a take-back (or the guest going) stops the guest's running turn: a wheel given back, or counted turns
+        // that are done, change hands between turns, so a last prompt runs to its end.
+        let given = why == "grant-ended"
+            && self.grant_revoked(&back.grant)
+            && self.grant_ended_by(&back.grant).as_deref() == Some(who.as_str());
+        self.wheel_back(id);
+        self.live_driver_back(id, because, !given && why != "turns-done");
         self.joined_changed.notify_waiters();
         self.drive_idle.notify_waiters();
         let said = match why {
@@ -714,6 +769,7 @@ impl Daemon {
             "grant-ended" => "dropped: your drive grant ended".into(),
             "removed" => "dropped: your computer was taken out of the team".into(),
             "left-team" => "dropped: you left the team".into(),
+            "turns-done" => "dropped: your counted turns were done".into(),
             other => format!("dropped: {other}"),
         };
         self.drop_prompts(&back.dropped, &said);
@@ -1048,7 +1104,7 @@ impl Daemon {
     /// (which a driver may have set up) give the same payload. Only `huddle resume`, a pass, or `huddle turn` clears
     /// it.
     pub(super) fn drive_hook(
-        &self,
+        self: &Arc<Self>,
         key: &str,
         event: &str,
         facts: Option<&crate::proto::ClaudeFacts>,
@@ -1058,7 +1114,7 @@ impl Daemon {
         let (halt, idle) = {
             let mut st = self.joined.lock().unwrap();
             let halt = if event == "tool" { st.halts.get(key).cloned() } else { None };
-            let mut idle = false;
+            let mut idle = Vec::new();
             let mut rows = Vec::new();
             for h in st.hosted.values_mut().filter(|h| h.key == key) {
                 if mode.is_some() {
@@ -1070,14 +1126,20 @@ impl Daemon {
                     // after it (checked against the real program): the session is idle from here. A halting
                     // PostToolUseFailure was not checked, so it leaves the session busy until a Stop.
                     "tool" if halt.is_some() && !tool_failed => {
+                        if h.busy == Some(true) {
+                            h.turns_ended += 1;
+                        }
                         h.busy = Some(false);
-                        idle = true;
+                        idle.push(h.session.clone());
                         rows.push(row("halt", &h.session, "the running turn was ended after a tool call".into()));
                     }
                     "tool" => h.busy = Some(true),
                     "stop" | "start" | "end" => {
+                        if h.busy == Some(true) {
+                            h.turns_ended += 1;
+                        }
                         h.busy = Some(false);
-                        idle = true;
+                        idle.push(h.session.clone());
                     }
                     _ => {}
                 }
@@ -1087,7 +1149,12 @@ impl Daemon {
             }
             (halt, idle)
         };
-        if idle {
+        if !idle.is_empty() {
+            // A handover that waited for this turn takes effect, and counted turns that are done come back. A live
+            // session's own reader says when its turns end (`live.rs`).
+            for id in idle.iter().filter(|id| self.live_run(id).is_none()) {
+                self.wheel_turn_ended(id);
+            }
             self.drive_idle.notify_waiters();
         }
         self.joined_changed.notify_waiters();
@@ -1099,6 +1166,12 @@ impl Daemon {
     /// a prompt the host typed, a turn the session started itself, or a stale frame does not get it; every such prompt
     /// gets it, until the next take. Only for the session's own prompt events, not a subagent's.
     pub(super) fn drive_notice(&self, key: &str, event: &str, drive_epoch: Option<u64>) -> Option<String> {
+        if event == "prompt" {
+            let mut st = self.joined.lock().unwrap();
+            if st.resumed.remove(key) {
+                return Some(RESUMED_TEXT.into());
+            }
+        }
         let epoch = drive_epoch.filter(|_| event == "prompt")?;
         let st = self.joined.lock().unwrap();
         let current = st.hosted.values().any(|h| {
@@ -1138,6 +1211,7 @@ impl Daemon {
             let mut st = self.joined.lock().unwrap();
             let cleared = st.halts.remove(&key).is_some();
             if cleared {
+                st.resumed.insert(key.clone());
                 let ids: Vec<String> = st.hosted.values().filter(|h| h.key == key).map(|h| h.session.clone()).collect();
                 for id in ids {
                     st.push(row("halt", &id, "you resumed: the halt is cleared".into()));
@@ -1413,13 +1487,17 @@ impl Daemon {
 
     /// The write of a prompt into the session `session` ended (`Some`: it was written, so a turn starts).
     fn set_writing(&self, session: &str, written: Option<()>) {
-        let mut st = self.joined.lock().unwrap();
-        if let Some(h) = st.hosted.get_mut(session) {
+        let by = {
+            let mut st = self.joined.lock().unwrap();
+            let Some(h) = st.hosted.get_mut(session) else { return };
             h.writing = None;
-            if written.is_some() {
-                h.busy = Some(true);
+            if written.is_none() {
+                return;
             }
-        }
+            h.busy = Some(true);
+            h.driver.person().map(str::to_string)
+        };
+        self.wheel_turn_began(session, by.as_deref());
     }
 }
 
@@ -1450,6 +1528,11 @@ fn mode_warning(mode: Option<&str>) -> String {
         _ => String::new(),
     }
 }
+
+/// What the next prompt after a resume tells the model, once: a real Claude Code session went on refusing tools after
+/// a halt was cleared until a context line said the stop no longer applied.
+const RESUMED_TEXT: &str = "Huddle: the host let this session use tools again, so the earlier Huddle notice that ended \
+                            a turn no longer applies. Tools may be used again.";
 
 pub(super) fn notice_text(host: &str, guest: &str) -> String {
     format!(
@@ -2182,6 +2265,40 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_handover_during_a_turn_waits_for_its_end_and_counted_turns_come_back() {
+        let w = world();
+        joined(&w).await;
+        // alice's own turn runs: bob drives when it ends, not before.
+        w.a.drive_hook(&w.key, "prompt", None);
+        let said = pass_now(&w, "bob", w.b.key.public(), true).unwrap();
+        assert!(said.starts_with("bob drives when this turn ends."), "{said}");
+        assert_eq!(driver_of(&w), Driver::Host);
+        w.a.drive_hook(&w.key, "tool", None);
+        assert_eq!(driver_of(&w), Driver::Host);
+        w.a.drive_hook(&w.key, "stop", None);
+        assert_eq!(driver_of(&w).person(), Some("bob"));
+        w.a.take(None, false).unwrap();
+        w.a.resume(None).unwrap();
+        // A turn stopped with Esc gives no hook: asked a second time, the handover takes effect at once.
+        w.a.drive_hook(&w.key, "prompt", None);
+        pass_now(&w, "bob", w.b.key.public(), true).unwrap();
+        assert_eq!(driver_of(&w), Driver::Host);
+        pass_now(&w, "bob", w.b.key.public(), true).unwrap();
+        assert_eq!(driver_of(&w).person(), Some("bob"));
+        // One counted turn: written into the session, it comes back when that turn ends, and nothing is halted.
+        w.a.drive_hook(&w.key, "stop", None);
+        w.a.take(None, false).unwrap();
+        w.a.resume(None).unwrap();
+        w.a.wheel_count_next(&w.id, "bob", 1);
+        pass_now(&w, "bob", w.b.key.public(), true).unwrap();
+        w.a.set_writing(&w.id, Some(()));
+        assert_eq!(driver_of(&w).person(), Some("bob"));
+        w.a.drive_hook(&w.key, "stop", None);
+        assert_eq!(driver_of(&w), Driver::Host);
+        assert_eq!(w.a.drive_hook(&w.key, "tool", None), None);
+    }
+
+    #[tokio::test]
     async fn only_a_direct_pass_after_a_take_gives_the_notice_and_only_to_its_drive_prompts() {
         let w = world();
         joined(&w).await;
@@ -2189,11 +2306,13 @@ mod tests {
         assert!(!w.a.joined.lock().unwrap().hosted.values().any(|h| h.taken_back));
         assert_eq!(w.a.hook(framed_prompt(epoch(&w))).await.unwrap().notice, None);
         w.a.take(None, false).unwrap();
+        w.a.drive_hook(&w.key, "stop", None);
         assert!(w.a.joined.lock().unwrap().hosted.values().all(|h| h.taken_back));
         // A forward pass after the halt: no notice (the guest's prompts go in through alice).
         pass_now(&w, "bob", w.b.key.public(), false).unwrap();
         assert_eq!(w.a.hook(framed_prompt(epoch(&w))).await.unwrap().notice, None);
         w.a.take(None, false).unwrap();
+        w.a.drive_hook(&w.key, "stop", None);
         // A direct pass: each prompt that holds the drive frame of this epoch gets it. A prompt alice typed, a turn
         // the session started itself (a cron, a task notification), a subagent's prompt, a tool hook or a frame of an
         // older epoch do not, and do not use it up.
@@ -2234,6 +2353,7 @@ mod tests {
         assert_eq!(w.a.drive_hook(&w.key, "tool", None), None);
         assert!(w.a.resume(None).unwrap().contains("nothing to resume"));
         // So does a turn she sends in.
+        w.a.drive_hook(&w.key, "stop", None);
         pass_now(&w, "bob", w.b.key.public(), false).unwrap();
         w.a.take(None, false).unwrap();
         w.b.guest_send("a hint", Role::Suggest).unwrap();
@@ -2242,6 +2362,7 @@ mod tests {
         w.a.turn(&code, None).unwrap();
         assert_eq!(w.a.drive_hook(&w.key, "tool", None), None);
         // And a pass.
+        w.a.drive_hook(&w.key, "stop", None);
         pass_now(&w, "bob", w.b.key.public(), false).unwrap();
         w.a.take(None, false).unwrap();
         pass_now(&w, "bob", w.b.key.public(), false).unwrap();
@@ -2335,7 +2456,13 @@ mod tests {
         let v = serde_json::to_value(line(&w)).unwrap();
         let mut keys: Vec<&String> = v.as_object().unwrap().keys().collect();
         keys.sort();
-        assert_eq!(keys, ["driver", "guests", "halt", "hosted", "mode", "seen", "team"]);
+        assert_eq!(
+            keys,
+            [
+                "driver", "guests", "halt", "held", "here", "hosted", "mode", "next", "project", "seen", "team",
+                "waiting"
+            ]
+        );
     }
 
     #[tokio::test]
@@ -2373,6 +2500,7 @@ mod tests {
         w.a.take_join_leave(w.b.key.public(), A_LINK, w.id.clone());
         assert_eq!(driver_of(&w), Driver::Host);
         assert_eq!(w.a.drive_hook(&w.key, "tool", None), None);
+        w.a.drive_hook(&w.key, "stop", None);
         // alice's daemon stops while bob drives in direct mode: the next start halts.
         w.a.take_join_ask(w.b.key.public(), A_LINK, w.id.clone());
         take_sent(&w.a, &w.b.key.public());
@@ -2564,6 +2692,7 @@ mod tests {
             writing: None,
             release: Default::default(),
             busy: None,
+            turns_ended: 0,
             taken_back: false,
             permission_mode: None,
             live: false,

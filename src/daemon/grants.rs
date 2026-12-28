@@ -140,6 +140,10 @@ fn explain(right: Right, grantee: &str, one: bool) -> String {
              the turns of sessions they were in (30 days unless they changed it).",
             if one { "it" } else { "one of them" }
         ),
+        Right::Approve if one => format!(
+            "Approve commands: {grantee} may allow the deletes, commits and pushes the agent asks to run in that \
+             session, until it ends. You can still deny any request yourself, and take this back at once."
+        ),
         Right::Approve => format!("Approve commands: {grantee} may answer approval requests from {those}."),
         Right::Drive => format!("Drive: {grantee} may send prompts into {those}."),
     }
@@ -705,6 +709,13 @@ impl Daemon {
             let (_, missed) = self.send_grant(&team, &g, &Wire::GrantRevoke { revoke: Box::new(signed) }, None);
             self.content_stop(&g.id);
             self.joined_grant_ended(&g.id);
+            // A request that waits for the teammate under this right comes back to the host at once, however the
+            // right was taken back (the page's own take-back does the same).
+            if g.right == Right::Approve
+                && let Some(s) = g.session.as_ref().filter(|s| s.origin == self.key.public())
+            {
+                self.handed_back(&s.session, &g.grantee, &format!("{} took it back from {}", self.person, g.grantee));
+            }
             // The machines that enforce it and have not heard yet.
             let enforcers: Vec<String> = missed
                 .iter()
@@ -752,6 +763,9 @@ impl Daemon {
             let w = Wire::Grant { grant: Box::new(g.clone()), proof: proof.map(Box::new) };
             self.send_grant(&team, &g.body, &w, Some(peer));
         }
+        if new {
+            self.rights_moved();
+        }
         // A grant to this person: if a watch here asks for content, the grantor's machines hear it wants this one too.
         if new && g.body.grantee == self.person {
             self.content_wanted_update();
@@ -785,7 +799,14 @@ impl Daemon {
             self.content_stop(&r.body.grant);
             self.joined_grant_ended(&r.body.grant);
             self.foryou_poke();
+            self.rights_moved();
         }
+    }
+
+    /// A right came or went: pages open here read the rights again now, not at their next look.
+    fn rights_moved(&self) {
+        self.rights_moved.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        self.live_changed.notify_waiters();
     }
 
     /// What `peer` should hold of this machine's grants, when it first says on a link that it takes them: the live
