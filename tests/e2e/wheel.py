@@ -79,6 +79,37 @@ try:
     check("the wheel comes back after bob's one counted turn",
           until(lambda: "counted turns are done" in P.text("alice") or "turns are done" in P.text("bob"), 15),
           P.text("alice")[-900:] + "\n--bob--\n" + P.text("bob")[-900:])
+    # 6. A yes to an offer taken back a moment before: bob is told nothing moved, not that he will drive.
+    until(lambda: "Let drive" in P.text("alice") and "Give back" not in P.text("bob"), 10)
+    time.sleep(1)
+    r = L.api(P, "alice", "act(HUD.wheelCtx.sid(),{act:'pass',person:'bob'})")
+    print("offer:", str(r)[:200])
+    P.see("bob", "offers you the wheel", ms=15000)
+    r = L.api(P, "alice", "act(HUD.wheelCtx.sid(),{act:'wheel',what:'withdraw'})")
+    late = L.api(P, "bob", "act(HUD.wheelCtx.sid(),{act:'wheel',what:'take_it'})")
+    print("bob's yes after the withdrawal:", late, flush=True)
+    check("a yes to a withdrawn offer says nothing moved", isinstance(late, dict) and bool(late.get("error"))
+          and "You said yes" not in str(late), late)
+    time.sleep(1.5)
+    check("and nothing moved", "Give back" not in P.text("bob") and "Let drive" in P.text("alice"))
+    # 7. An ask for the wheel from a guest just taken out of the project: refused, in words.
+    print(P.cli("alice", "project", "remove", "api", "bob")[-300:])
+    time.sleep(1)
+    ask = L.api(P, "bob", "act(HUD.wheelCtx.sid(),{act:'wheel',what:'ask'})")
+    print("bob's ask after he was taken out:", ask, flush=True)
+    check("an ask from a guest taken out of the project is not called asked",
+          isinstance(ask, dict) and bool(ask.get("error")) and "You asked" not in str(ask), ask)
+    # 8. An answer pressed as the request appears does not count, and the page says why; pressed again, it does.
+    until(lambda: "Let drive" in P.text("alice"), 10)
+    L.send(P, "alice", "RUN: echo early-press")
+    early = L.ev(P, "alice", "new Promise(r=>{const t=setInterval(()=>{const y=document.querySelector('#yes');"
+                             "if(y){clearInterval(t);y.click();setTimeout(()=>r(document.body.innerText),200)}},20)})")
+    check("an answer pressed as the request appears says why nothing happened",
+          "appeared just now" in (early or ""), (early or "")[-600:])
+    time.sleep(1)
+    P.click("alice", "Allow once")
+    check("pressed again, the answer counts", until(lambda: "early-press" in P.text("alice") and "Allow once" not in P.text("alice"), 10),
+          P.text("alice")[-600:])
 except Exception as e:
     check("no step failed", False, f"{type(e).__name__}: {e}")
     for w in P.opened:

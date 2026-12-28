@@ -403,7 +403,8 @@ impl Daemon {
             Act::Knock { to, session, words } => self.act_knock(&to, session.as_deref(), &words).await,
             Act::Answer { id, answer } if self.fine_has(&id) => self.fine_act(&id, answer == "fine", ""),
             Act::Answer { id, answer } if id == super::bandcmds::OFFER_ID => {
-                self.wheel_guest_offer(answer == "take").map(|w| json!({ "ok": true, "words": w }))
+                let w = if answer == "take" { self.wheel_guest_heard(false).await } else { self.wheel_guest_offer(false) };
+                w.map(|w| json!({ "ok": true, "words": w }))
             }
             Act::Answer { id, answer } if !self.ask_has(&id) => self.act_answer(&id, &answer).await,
             Act::Withdraw { id } => self.act_withdraw(&id, "withdrawn", None),

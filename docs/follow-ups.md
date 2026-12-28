@@ -15,9 +15,6 @@ or keeps someone out. Everything else is written here and does not hold anything
 - `tests/e2e/lines.py` runs only inside a lab.
 - Loading a page again drops lines that are said once ("A message from carol is held for you."); the message itself stays
   in the held list.
-- Asking for the wheel in a project you were just taken out of, or taking an offer that was withdrawn, answers as if it
-  had gone through. Nothing moves.
-- Pressing an answer within about a second of the request's appearing does nothing, and nothing says why.
 - The morning after, a guest's page can show a session that ended with the computer as running; "Ask to join" there leads
   nowhere until the host goes live again.
 - Sessions, projects and rights have their own random user now (`robot_team.py`); removing someone from the team, folders

@@ -3281,9 +3281,9 @@ impl Daemon {
                     Action::GiveBack => said(self.live_guest_give_back()?),
                     Action::GiveBackAfter { text } => said(self.wheel_give_back_after(&text)?),
                     Action::Wheel { what, .. } => said(match what.as_str() {
-                        "ask" => self.wheel_guest_ask(true)?,
+                        "ask" => self.wheel_guest_heard(true).await?,
                         "withdraw" => self.wheel_guest_ask(false)?,
-                        "take_it" => self.wheel_guest_offer(true)?,
+                        "take_it" => self.wheel_guest_heard(false).await?,
                         "not_now" => self.wheel_guest_offer(false)?,
                         other => bail!("Not a wheel act: {other}."),
                     }),

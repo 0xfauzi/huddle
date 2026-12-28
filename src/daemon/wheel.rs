@@ -23,6 +23,8 @@ use std::{
 const LAST_PROMPT_WAIT_MS: i64 = 30 * 60 * 1000;
 /// Counted turns, at most (a choice).
 pub(super) const MAX_TURNS: u32 = 20;
+/// How long a guest's ask or yes waits to show in the host's state of the wheel before the guest is told it did not.
+const HEARD_MS: i64 = 3000;
 /// The why line, at most (characters).
 const MAX_WHY: usize = 300;
 
@@ -455,6 +457,12 @@ impl Daemon {
     pub(super) fn wheel_guest_offer(&self, take: bool) -> Result<String> {
         let (host, session, origin, label) = self.wheel_joined()?;
         if take {
+            // What this page last heard from the host: an offer taken back is no offer to say yes to.
+            if let Some((_, _, _, w)) = self.live_guest_wheel()
+                && w.as_ref().and_then(|w| w.offered.as_deref()) != Some(self.person.as_str())
+            {
+                bail!("{host} took the offer back: nothing moved.");
+            }
             if !self.wheel_send(&origin, &session, "take") {
                 bail!("{host}'s computer is not reached now: the wheel did not move.");
             }
@@ -462,6 +470,37 @@ impl Daemon {
         }
         self.wheel_send(&origin, &session, "not_now");
         Ok(format!("You said not now to the wheel of {label}."))
+    }
+
+    /// A guest's ask (`ask`) or yes to an offer, said and then waited for: the answer says it only once the host's state
+    /// of the wheel shows it (the host's Huddle drops an ask from a guest no longer in the session's project, and a yes
+    /// to an offer it withdrew meanwhile, without a word back). An ask not shown in time is withdrawn, so that what the
+    /// guest reads stays true.
+    pub(super) async fn wheel_guest_heard(&self, ask: bool) -> Result<String> {
+        let said = if ask { self.wheel_guest_ask(true)? } else { self.wheel_guest_offer(true)? };
+        let me = self.person.clone();
+        let end = util::now_ms() + HEARD_MS;
+        loop {
+            let changed = self.live_changed.notified();
+            let Some((host, _, driver, w)) = self.live_guest_wheel() else { bail!("You are no longer in the session.") };
+            let w = w.unwrap_or_default();
+            let mine = driver.as_deref() == Some(me.as_str()) || w.next.as_deref() == Some(me.as_str());
+            if mine || ask && (w.asked.contains(&me) || w.offered.as_deref() == Some(me.as_str())) {
+                return Ok(said);
+            }
+            if !ask && w.offered.as_deref() != Some(me.as_str()) {
+                bail!("{host} took the offer back before your yes reached them: nothing moved.");
+            }
+            let left = end - util::now_ms();
+            if left <= 0 {
+                if ask {
+                    let _ = self.wheel_guest_ask(false);
+                    bail!("{host}'s Huddle did not take your ask: nothing was asked. You may no longer be in this project.");
+                }
+                bail!("{host}'s Huddle has not handed you the wheel yet. You drive if it does.");
+            }
+            let _ = tokio::time::timeout(std::time::Duration::from_millis(left as u64), changed).await;
+        }
     }
 
     /// The session this machine joined as a guest: host, session, the host's machine, label.

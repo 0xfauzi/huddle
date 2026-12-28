@@ -502,7 +502,7 @@ function request(){if(S.req.x9)return S.req.x9;const q=S.req,k=q.kind,on=me()?'y
   h('div',{cls:'btns'},me()?[h('button',{cls:'k',id:'yes',on:()=>answer(1)},'Allow once'),h('button',{cls:'k o',id:'no',on:()=>answer(0)},'Do not allow'),S.L?.acting&&(WHY.has(q.id)?why:h('button',{cls:'say',on:e=>{WHY.set(q.id,'');e.target.replaceWith(why);why.focus()}},'Say why'))]:guest),S.st==='codex'&&h('p',{cls:'also'},'You can also answer in Codex itself.'))}
 function parseQuestions(t){const out=[];for(const l of String(t).split('\n')){if(/^\s+- /.test(l))out.at(-1)?.opts.push(l.replace(/^\s+- /,''));else if(l.trim())out.push({q:l,opts:[]})}return out}
 const RW=700;/* presses are ignored this long after a request appears or changes (a choice; the daemon refuses earlier ones too) */
-async function answer(y,choice){const q=S.req;if(!q)return;const F=firstSeen(q);if(Date.now()-F.at<RW)return;if(y&&(q.kind==='long'||q.kind==='edit'||F.gate)&&!F.end)return;if(y&&q.kind==='big')return;
+async function answer(y,choice){const q=S.req;if(!q)return;const F=firstSeen(q);if(Date.now()-F.at<RW){/* said, not dropped: a press that did nothing reads as one that went through */problem('This request appeared just now: read it, then press again.');return}if(y&&(q.kind==='long'||q.kind==='edit'||F.gate)&&!F.end)return;if(y&&q.kind==='big')return;
  const reason=!y&&$('#why')?.value.trim()||'';const answer=y?{decision:'allow',...(choice?{answers:choice}:{})}:{decision:'deny',message:reason};
  act({act:'answer',request:q.id,hash:q.hash,answer})}
 /* the same press again while it is being done counts once; another press waits its turn (it was dropped without a word: Send a suggestion, then Let drive at once) */
