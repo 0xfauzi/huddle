@@ -36,7 +36,11 @@ impl Daemon {
             // every message to a person: it waits on their page.
             return (true, format!("it waits on {}'s page", self.person));
         }
-        if cfg.show == crate::config::Show::Off || !has_desktop() {
+        // A project kept off the screen here (muted, or in its quiet hours) may be what this is about: the sender reads
+        // what is true of every message, not that it showed, nor why it did not.
+        let (_, _, _, h, m, _) = crate::render::local(util::now_ms());
+        let held_back = cfg.projects.values().any(|p| p.mute || p.quiet_at(h * 60 + m));
+        if cfg.show == crate::config::Show::Off || !has_desktop() || held_back {
             return (true, format!("it waits on {}'s page", self.person));
         }
         (true, format!("shown to {} ({})", self.person, self.machine))

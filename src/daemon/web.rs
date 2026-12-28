@@ -172,6 +172,8 @@ const PAGE_SCRIPTS: &[(&str, &str)] = &[
     ("parts.js", include_str!("../web/parts.js")),
     // Finding something again in what this computer keeps (`web/search.rs`).
     ("search.js", include_str!("../web/search.js")),
+    // What of a project reaches this computer's screen, in the project's panel (`daemon/foryou.rs`, `gate`).
+    ("notice.js", include_str!("../web/notice.js")),
 ];
 const HOST_FONT: &[u8] = include_bytes!("../web/host.woff2");
 const MONO_FONT: &[u8] = include_bytes!("../web/mono.woff2");

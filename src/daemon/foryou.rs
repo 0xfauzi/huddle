@@ -80,7 +80,33 @@ pub(super) struct Thing {
     /// It came while Huddle was off, and is told when it starts.
     #[serde(skip)]
     pub off: bool,
+    /// The projects of the session it is about; none: it is about no project (a message to the person's own
+    /// mailbox), and only what they chose for the whole screen counts.
+    #[serde(skip)]
+    pub projects: Vec<String>,
+    /// Which of a project's choices lets it on the screen (`config::ProjectNotify`): `waits`, `finished`, `asks`;
+    /// none: only a mute or quiet hours keep it off.
+    #[serde(skip)]
+    pub cat: Option<&'static str>,
+    /// Its text without the words anyone wrote or the command an agent wants to run (`Show::Names`); none: the text
+    /// holds none of them.
+    #[serde(skip)]
+    pub bare: Option<String>,
 }
+
+/// The project choice each kind of thing comes under (`Thing::cat`). Tasks, once they come, join here.
+fn cat_of(kind: &str) -> Option<&'static str> {
+    match kind {
+        "approval" | "permission" | "suggestion" | "held" | "drive-ask" => Some("waits"),
+        "asks" | "join" | "knock" => Some("asks"),
+        "finished" => Some("finished"),
+        _ => None,
+    }
+}
+
+/// Kinds that go only to the computer's own notification: the page draws them from what it reads itself (a knock,
+/// room.js; a finished turn, the project's account).
+const SCREEN_ONLY: &[&str] = &["knock", "finished"];
 
 impl Thing {
     pub fn new(key: String, kind: &'static str, from: &str, title: String, body: String, go: &str) -> Thing {
@@ -99,7 +125,22 @@ impl Thing {
             until: None,
             seq: 0,
             off: false,
+            projects: Vec::new(),
+            cat: cat_of(kind),
+            bare: None,
         }
+    }
+
+    /// The projects of the session it is about.
+    fn within(mut self, projects: Vec<String>) -> Thing {
+        self.projects = projects;
+        self
+    }
+
+    /// Its text without anyone's words.
+    fn bare(mut self, bare: impl Into<String>) -> Thing {
+        self.bare = Some(bare.into());
+        self
     }
 
     /// A guest came into the person's live session.
@@ -164,6 +205,7 @@ impl Thing {
             ),
         };
         Thing::new(format!("fate:{id}"), "fate", host, title, body, &format!("session:{session}"))
+            .bare(format!("In {label}."))
     }
 
     /// For the wheel: given to the person (true) or gone from them (false).
@@ -233,6 +275,73 @@ pub(super) struct ForYou {
     came_quiet: Vec<String>,
     /// What the last notification held, and what went to the screen in all, for the log and the tests.
     pub shown: u64,
+    /// The projects each session of the last look is in, and those this computer is in: what a thing told once
+    /// (the wheel, a guest who came) is about, and whether it is still this person's project.
+    projects_of: HashMap<String, Vec<String>>,
+    mine: HashSet<String>,
+    /// The activity read up to (its id), for the turns of this person's sessions that finish.
+    act_after: i64,
+    /// When each guest last came into each session: one whose link drops and comes back is no news.
+    came_at: HashMap<(String, String), Instant>,
+    /// Things a project's quiet hours kept off the screen, by key, for when they end.
+    hours_quiet: HashSet<String>,
+}
+
+/// What one look found (`foryou_waits`).
+struct Looked {
+    things: Vec<Thing>,
+    /// Sessions the person may join now.
+    joinable: HashSet<String>,
+    /// Sessions they may join whose computer is not reached now: the right stands, so its news stays told.
+    away: HashSet<String>,
+    projects_of: HashMap<String, Vec<String>>,
+    mine: HashSet<String>,
+}
+
+/// A guest who comes into a session again within this time is no news (a link that dropped and came back).
+const CAME_AGAIN: Duration = Duration::from_secs(30 * 60);
+
+/// What a person's choices do with a thing on the screen (`Daemon::gate`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Gate {
+    Show,
+    /// Kept for the end of a project's quiet hours.
+    Later,
+    /// Not on the screen: muted, not chosen, or a project the person is no longer in. The page has it all the same.
+    Never,
+}
+
+/// What the person's choices on this computer do with `t` at `minute` of the local day. A thing about projects the
+/// computer is in shows when one of them lets it and is not quiet; one about only projects it left never shows.
+fn gate(t: &Thing, cfg: &crate::config::NotifyConfig, mine: &HashSet<String>, minute: u32) -> Gate {
+    if t.projects.is_empty() {
+        // A finished turn is told only where a project chose it.
+        return if t.cat == Some("finished") { Gate::Never } else { Gate::Show };
+    }
+    let mut later = false;
+    for p in t.projects.iter().filter(|p| mine.contains(*p)) {
+        let c = cfg.projects.get(p).cloned().unwrap_or_default();
+        let chosen = match t.cat {
+            Some("waits") => c.waits,
+            Some("finished") => c.finished,
+            Some("asks") => c.asks,
+            _ => true,
+        };
+        if c.mute || !chosen {
+            continue;
+        }
+        if !c.quiet_at(minute) {
+            return Gate::Show;
+        }
+        later = true;
+    }
+    if later { Gate::Later } else { Gate::Never }
+}
+
+/// The minute of the local day.
+fn minute_now() -> u32 {
+    let (_, _, _, h, m, _) = crate::render::local(util::now_ms());
+    h * 60 + m
 }
 
 impl ForYou {
@@ -338,7 +447,7 @@ impl ForYou {
 
     /// What the pages read: what waits now (the tab's count) and what was told after `after`.
     pub fn page(&self, after: u64) -> serde_json::Value {
-        let waits: Vec<&Thing> = self.open.values().collect();
+        let waits: Vec<&Thing> = self.open.values().filter(|t| !SCREEN_ONLY.contains(&t.kind)).collect();
         let new: Vec<&Thing> = self.said.iter().filter(|t| t.seq > after).collect();
         serde_json::json!({ "seq": self.seq, "waits": waits, "new": new })
     }
@@ -436,9 +545,16 @@ impl Daemon {
     }
 
     /// What waits for the person now, each a thing with its words; and the sessions they may join now, in them or not.
-    fn foryou_waits(&self) -> (Vec<Thing>, HashSet<String>) {
+    fn foryou_waits(&self) -> Looked {
         let mut joinable = HashSet::new();
-        let Ok(view) = self.view(None, None, None) else { return (Vec::new(), joinable) };
+        let mut away = HashSet::new();
+        let Ok(view) = self.view(None, None, None) else {
+            return Looked { things: Vec::new(), joinable, away, projects_of: HashMap::new(), mine: HashSet::new() };
+        };
+        let projects_of: HashMap<String, Vec<String>> =
+            view.sessions.iter().map(|s| (s.id.clone(), s.projects.clone())).collect();
+        let mine: HashSet<String> = view.projects.iter().filter(|p| p.mine).map(|p| p.name.clone()).collect();
+        let pj = |id: &Option<String>| id.as_ref().and_then(|id| projects_of.get(id)).cloned().unwrap_or_default();
         let label = |id: &Option<String>| {
             id.as_ref().and_then(|id| view.sessions.iter().find(|s| &s.id == id)).map(|s| {
                 if s.label.is_empty() { crate::agent::display_name(&s.agent).to_string() } else { s.label.clone() }
@@ -470,6 +586,23 @@ impl Daemon {
                         (false, true) => format!("wants to run {what}"),
                         (false, false) => format!("wants to {}: {what}", tool_does(tool)),
                     };
+                    // Without the command: what kind of thing it wants to do.
+                    let does_bare = format!("wants to {}", tool_does(tool));
+                    let body = |does: &str| {
+                        if who == self.person {
+                            format!(
+                                "In your turn in {owner}\u{2019}s session {name}, it {does}. Answer by {}.",
+                                crate::render::hhmm(w.at)
+                            )
+                        } else if w.by.is_some() {
+                            format!(
+                                "{who} drives {owner}\u{2019}s session {name}, which {does}. Answer by {}.",
+                                crate::render::hhmm(w.at)
+                            )
+                        } else {
+                            format!("{who}\u{2019}s session {name} {does}. Answer by {}.", crate::render::hhmm(w.at))
+                        }
+                    };
                     out.push(
                         Thing::new(
                             format!("approval:{}", w.id),
@@ -481,24 +614,11 @@ impl Daemon {
                             } else {
                                 format!("{who} asks you to approve")
                             },
-                            if who == self.person {
-                                format!(
-                                    "In your turn in {owner}\u{2019}s session {name}, it {does}. Answer by {}.",
-                                    crate::render::hhmm(w.at)
-                                )
-                            } else if w.by.is_some() {
-                                format!(
-                                    "{who} drives {owner}\u{2019}s session {name}, which {does}. Answer by {}.",
-                                    crate::render::hhmm(w.at)
-                                )
-                            } else {
-                                format!(
-                                    "{who}\u{2019}s session {name} {does}. Answer by {}.",
-                                    crate::render::hhmm(w.at)
-                                )
-                            },
+                            body(&does),
                             "team",
                         )
+                        .bare(body(&does_bare))
+                        .within(pj(&w.session))
                         .waits(util::now_ms())
                         .by(w.at)
                         .also(&w.session.as_ref().map(|s| format!("session:{s}")).unwrap_or_default()),
@@ -522,6 +642,8 @@ impl Daemon {
                             format!("{} wants to {does} in {name}{what}. Only you can answer.", agent_of(&w.session)),
                             &format!("session:{sid}"),
                         )
+                        .bare(format!("{} wants to {does} in {name}. Only you can answer.", agent_of(&w.session)))
+                        .within(pj(&w.session))
                         .waits(w.at)
                         .also("project")
                         .also("team"),
@@ -540,6 +662,8 @@ impl Daemon {
                             util::one_line(&w.text, 200),
                             &format!("session:{sid}"),
                         )
+                        .bare("")
+                        .within(pj(&w.session))
                         .waits(w.at)
                         .also("project")
                         .also("team"),
@@ -556,6 +680,7 @@ impl Daemon {
             } else {
                 format!("{} messages, the first to {to}.", ws.len())
             };
+            let bare = if ws.len() == 1 { format!("To {to}.") } else { body.clone() };
             // From whom, as written: the teammate, or their agent (a session of theirs), never one for the other.
             let names: std::collections::BTreeSet<String> =
                 ws.iter().map(|w| writer(&w.from, &view.sessions)).filter(|n| n != &who).collect();
@@ -575,7 +700,11 @@ impl Daemon {
                 format!("{} messages from {by} are held for you", number(ws.len()))
             };
             out.push(
-                Thing::new(format!("held:{who}"), "held", &who, title, body, "team").waits(first.at).also("project"),
+                Thing::new(format!("held:{who}"), "held", &who, title, body, "team")
+                    .bare(bare)
+                    .within(pj(&first.session))
+                    .waits(first.at)
+                    .also("project"),
             );
         }
         let grants = self.grants_list(false).unwrap_or_default();
@@ -627,6 +756,7 @@ impl Daemon {
                         "team",
                     )
                     .about(&x.id, &name)
+                    .within(x.projects.clone())
                     .waits(s.at)
                     .also("project")
                     .also(&format!("session:{}", x.id)),
@@ -642,6 +772,8 @@ impl Daemon {
             let title = format!("{title}{}", earlier(s.at));
             out.push(
                 Thing::new(format!("shown:{}", s.id), "message", &who, title, util::one_line(&s.text, 200), "team")
+                    .bare("")
+                    .within(pj(&s.session))
                     .waits(s.at),
             );
         }
@@ -659,6 +791,7 @@ impl Daemon {
                     &format!("session:{sid}"),
                 )
                 .about(&sid, &name)
+                .within(pj(&Some(sid.clone())))
                 .waits(at),
             );
         }
@@ -674,6 +807,12 @@ impl Daemon {
                     && g.session.as_ref().is_none_or(|id| id == &s.id || id == &s.label)
                     && (s.projects.is_empty() || s.projects.contains(&g.project))
             };
+            // (A session whose computer is not reached reads as ended: the right that covers it still stands.)
+            for s in view.sessions.iter().filter(|s| s.hosted && !s.online) {
+                if mine.iter().any(|g| g.right == "watch-full" && covers(g, s)) {
+                    away.insert(s.id.clone());
+                }
+            }
             for s in view.sessions.iter().filter(|s| s.hosted && s.online && s.end.is_none()) {
                 let watch: Vec<_> = mine.iter().filter(|g| g.right == "watch-full" && covers(g, s)).collect();
                 let Some(first) = watch.iter().min_by_key(|g| g.issued_at) else { continue };
@@ -714,10 +853,35 @@ impl Daemon {
                 out.push(
                     Thing::new(format!("join:{}", s.id), "join", who, title, body, "project")
                         .about(&s.id, &name)
+                        .within(s.projects.clone())
                         .waits(first.issued_at.max(s.start))
                         .also("team"),
                 );
             }
+        }
+        // Someone knocks: asks the person to look at a session of theirs, or to look at one of the person's with them.
+        // Only for the computer's own notification: the page draws knocks from the room (room.js).
+        for k in self.knocks_waiting() {
+            let title = if k.kind == "share" {
+                format!("{} asks to look at {} with you", k.from, k.label)
+            } else {
+                format!("{} asks you to look at {}", k.from, k.label)
+            };
+            out.push(
+                Thing::new(
+                    format!("knock:{}", k.id),
+                    "knock",
+                    &k.from,
+                    title,
+                    util::one_line(&k.words, 200),
+                    &format!("session:{}", k.session),
+                )
+                .bare("")
+                .within(pj(&Some(k.session.clone())))
+                .waits(k.at)
+                .also("team")
+                .also("project"),
+            );
         }
         // (Marked once: seen, it is no longer in the view's `shown`.)
         let at = util::now_ms();
@@ -726,15 +890,17 @@ impl Daemon {
                 log(&format!("an ask to join that was let in could not be marked seen: {e:#}"));
             }
         }
-        (out, joinable)
+        Looked { things: out, joinable, away, projects_of, mine }
     }
 
     /// Looks at what waits now: what is new is told. At start, what earlier runs told is known (kept on disk); what
     /// was never told and is young came while Huddle was off, and is told as such, together.
     fn foryou_look(&self) {
-        let (now_waits, joinable) = self.foryou_waits();
+        let Looked { things: now_waits, joinable, away, projects_of, mine } = self.foryou_waits();
+        let finished = self.foryou_finished(&projects_of);
         let in_it = self.guest_in();
         let mut st = self.foryou.lock().unwrap();
+        (st.projects_of, st.mine) = (projects_of, mine);
         let first = !st.started;
         if first {
             st.started = true;
@@ -744,14 +910,15 @@ impl Daemon {
             st.load();
         }
         // A session they may join that they are in, or were in and left or lost themselves: not news to them (the page
-        // offers to join again). One no right covers any more is forgotten: a new right for it later is news.
+        // offers to join again). One no right covers any more is forgotten: a new right for it later is news. One whose
+        // computer is not reached for a while is not forgotten: when the link comes back, it is no news.
         if let Some(sid) = in_it.filter(|sid| joinable.contains(sid)) {
             st.told(&format!("join:{sid}"));
         }
         let gone: Vec<String> = st
             .told
             .iter()
-            .filter(|k| k.strip_prefix("join:").is_some_and(|sid| !joinable.contains(sid)))
+            .filter(|k| k.strip_prefix("join:").is_some_and(|sid| !joinable.contains(sid) && !away.contains(sid)))
             .cloned()
             .collect();
         for k in gone {
@@ -764,7 +931,7 @@ impl Daemon {
             let news = fresh && !st.told(&t.key) && (!first || t.at >= st.began - OFF_NEWS_MS);
             let t = if news {
                 changed = true;
-                let mut t = st.say(t);
+                let mut t = if SCREEN_ONLY.contains(&t.kind) { t } else { st.say(t) };
                 t.off = first && t.at < st.began;
                 st.queue.push((t.clone(), Instant::now()));
                 t
@@ -779,6 +946,11 @@ impl Daemon {
             changed = true;
         }
         st.open = open;
+        for t in finished {
+            if !st.told(&t.key) {
+                st.queue.push((t, Instant::now()));
+            }
+        }
         drop(st);
         if changed {
             self.foryou_changed.notify_waiters();
@@ -786,17 +958,79 @@ impl Daemon {
     }
 
     /// Something for the person that happens once (the wheel, a guest who came, what became of a suggestion).
-    pub(super) fn for_you_event(&self, t: Thing) {
+    pub(super) fn for_you_event(&self, mut t: Thing) {
         {
             let mut st = self.foryou.lock().unwrap();
             if st.told(&t.key) {
                 return;
+            }
+            // A guest whose link dropped and came back is no news: told once in `CAME_AGAIN`.
+            if t.kind == "came" {
+                let k = (t.session.clone().unwrap_or_default(), t.from.clone());
+                if st.came_at.get(&k).is_some_and(|at| at.elapsed() < CAME_AGAIN) {
+                    return;
+                }
+                st.came_at.insert(k, Instant::now());
+            }
+            if let Some(sid) = &t.session {
+                t.projects = st.projects_of.get(sid).cloned().unwrap_or_default();
             }
             let t = st.say(t);
             st.queue.push((t, Instant::now()));
         }
         self.foryou_changed.notify_waiters();
         self.foryou_poke();
+    }
+
+    /// The turns of this person's own sessions on this computer that finished since the last look, as things for the
+    /// screen: only where a project of theirs has chosen to be told (`finished`), else the reading only moves on.
+    fn foryou_finished(&self, projects_of: &HashMap<String, Vec<String>>) -> Vec<Thing> {
+        let after = self.foryou.lock().unwrap().act_after;
+        let cfg = self.cfg().notify.clone();
+        let wanted = cfg.projects.values().any(|p| p.finished && !p.mute);
+        let read = {
+            let g = self.inner.lock().unwrap();
+            if after == 0 || !wanted {
+                g.store.activity_mark().map(|m| (Vec::new(), m))
+            } else {
+                g.store.activity_page(after, util::now_ms() - STALE.as_millis() as i64, 500)
+            }
+        };
+        let (events, next) = match read {
+            Ok(r) => r,
+            Err(e) => {
+                log(&format!("the finished turns were not read: {e:#}"));
+                return Vec::new();
+            }
+        };
+        self.foryou.lock().unwrap().act_after = next;
+        let me = self.key.public().to_string();
+        events
+            .into_iter()
+            .filter(|e| e.origin == me && e.person == self.person && e.ev.kind == "stop")
+            .map(|e| {
+                let label = if e.ev.label.is_empty() {
+                    crate::agent::display_name(&e.ev.agent).to_string()
+                } else {
+                    e.ev.label.clone()
+                };
+                let projects = projects_of.get(&e.ev.session).cloned().unwrap_or_default();
+                let body = match projects.first() {
+                    Some(p) => format!("Your {} session, in {p}.", crate::agent::display_name(&e.ev.agent)),
+                    None => format!("Your {} session.", crate::agent::display_name(&e.ev.agent)),
+                };
+                Thing::new(
+                    format!("finished:{}:{}", e.ev.session, e.ev.seq),
+                    "finished",
+                    &format!("session:{}", e.ev.session),
+                    format!("{label} finished its turn"),
+                    body,
+                    &format!("session:{}", e.ev.session),
+                )
+                .within(projects)
+                .also("project")
+            })
+            .collect()
     }
 
     /// This person gave the wheel back: when it goes, it is not news to them.
@@ -842,20 +1076,45 @@ impl Daemon {
         let now = util::now_ms();
         let quiet = cfg.quiet(now).is_some();
         let streaming = self.web_streaming();
+        let minute = minute_now();
         let mut st = self.foryou.lock().unwrap();
-        // Quiet just ended: what came meanwhile and still waits is told once, together.
+        // Quiet just ended: what came meanwhile and still waits is told once, together. So is what a project's quiet
+        // hours kept back, once they end (and while what the person chose still lets it on the screen).
+        let mut still: Vec<Thing> = Vec::new();
         if st.quiet && !quiet {
             st.quiet = false;
             let came = std::mem::take(&mut st.came_quiet);
-            let still: Vec<Thing> = came.iter().filter_map(|k| st.open.get(k).cloned()).collect();
-            if !still.is_empty() && cfg.show != Show::Off {
-                let (title, body) = words(&still, cfg.show, Some("While it was quiet"));
-                st.popped.push_back(Instant::now());
-                st.shown += 1;
-                drop(st);
-                self.foryou_show(&title, &body, "team");
-                return;
+            let mine = st.mine.clone();
+            still = came
+                .iter()
+                .filter_map(|k| st.open.get(k).cloned())
+                .filter(|t| gate(t, &cfg, &mine, minute) == Gate::Show)
+                .collect();
+        }
+        if !quiet && !st.hours_quiet.is_empty() {
+            let mine = st.mine.clone();
+            let keys: Vec<String> = st.hours_quiet.iter().cloned().collect();
+            for k in keys {
+                let g = st.open.get(&k).map(|t| gate(t, &cfg, &mine, minute));
+                if g == Some(Gate::Later) {
+                    continue;
+                }
+                st.hours_quiet.remove(&k);
+                if g == Some(Gate::Show)
+                    && !still.iter().any(|t| t.key == k)
+                    && let Some(t) = st.open.get(&k).cloned()
+                {
+                    still.push(t);
+                }
             }
+        }
+        if !still.is_empty() && cfg.show != Show::Off {
+            let (title, body) = words(&still, cfg.show, Some("While it was quiet"));
+            st.popped.push_back(Instant::now());
+            st.shown += 1;
+            drop(st);
+            self.foryou_show(&title, &body, "team");
+            return;
         }
         if st.queue.is_empty() {
             return;
@@ -932,6 +1191,27 @@ impl Daemon {
                 keep.remove(i);
             }
         }
+        // What the person chose for each project: a muted one, or a kind not chosen, never reaches the screen (the
+        // page has it); in a project's quiet hours, what waits is told when they end. A knock that brought the right
+        // to join is one thing: the knock.
+        let knocked: HashSet<String> =
+            st.open.values().filter(|t| t.kind == "knock").filter_map(|t| t.session.clone()).collect();
+        let mine = st.mine.clone();
+        keep.retain(|(t, _)| {
+            if t.kind == "join" && t.session.as_ref().is_some_and(|s| knocked.contains(s)) {
+                return false;
+            }
+            match gate(t, &cfg, &mine, minute) {
+                Gate::Show => true,
+                Gate::Later => {
+                    if t.waits {
+                        st.hours_quiet.insert(t.key.clone());
+                    }
+                    false
+                }
+                Gate::Never => false,
+            }
+        });
         if quiet || cfg.show == Show::Off {
             if quiet {
                 st.quiet = true;
@@ -962,9 +1242,9 @@ impl Daemon {
                     && l[n - 1].elapsed() < BUSY_GAP
             })
         };
-        // (What is asked of the person, or lets them in, is not held for that: a session to join, someone asking in, a
-        // request to answer, the wheel. A flood is of words: messages, suggestions, comings and goings.)
-        let urgent = |t: &Thing| matches!(t.kind, "join" | "asks" | "approval" | "permission" | "wheel");
+        // (What is asked of the person, or lets them in, is not held for that: a session to join, someone asking in or
+        // asking them to look, a request to answer, the wheel. A flood is of words: messages, suggestions, comings and goings.)
+        let urgent = |t: &Thing| matches!(t.kind, "join" | "asks" | "knock" | "approval" | "permission" | "wheel");
         let (go, wait): (Vec<_>, Vec<_>) = keep.drain(..).partition(|(t, _)| urgent(t) || !busy(st.by.get(&t.from)));
         st.queue.extend(wait);
         if go.is_empty() {
@@ -1059,6 +1339,17 @@ impl Daemon {
 /// One notification for `things`: with their words, or (`Show::Plain`) only how many, for a screen others see. `head`
 /// says when they came, where that is not now ("While it was quiet", "While Huddle was off").
 fn words(things: &[Thing], show: Show, head: Option<&str>) -> (String, String) {
+    // Without anyone's words (the default): each thing's bare text.
+    let named: Vec<Thing>;
+    let things = if show == Show::Names {
+        named = things
+            .iter()
+            .map(|t| Thing { body: t.bare.clone().unwrap_or_else(|| t.body.clone()), ..t.clone() })
+            .collect();
+        &named[..]
+    } else {
+        things
+    };
     let n = things.len();
     let count = |n: usize| match n {
         1 => "Something is".to_string(),
@@ -1076,6 +1367,7 @@ fn words(things: &[Thing], show: Show, head: Option<&str>) -> (String, String) {
         return match head {
             Some(h) if things[0].body.is_empty() => (h.to_string(), format!("{}.", things[0].title)),
             Some(h) => (h.to_string(), format!("{}: {}", things[0].title, things[0].body)),
+            None if things[0].body.is_empty() => (things[0].title.clone(), "On Huddle's page.".into()),
             None => (things[0].title.clone(), things[0].body.clone()),
         };
     }
@@ -1153,5 +1445,53 @@ mod tests {
         assert_eq!(body, "While it was quiet: something is for you on Huddle's page.");
         let (title, body) = words(&t[..1], Show::Words, Some("While Huddle was off"));
         assert_eq!((title.as_str(), body.as_str()), ("While Huddle was off", "bob wrote to you: hello"));
+    }
+
+    /// By default no one's words reach the screen: a message and a command to approve say who and what kind.
+    #[test]
+    fn by_default_the_screen_shows_no_words() {
+        let msg = thing("a", "bob").bare("");
+        let (title, body) = words(std::slice::from_ref(&msg), Show::Names, None);
+        assert_eq!((title.as_str(), body.as_str()), ("bob wrote to you", "On Huddle's page."));
+        let ask = Thing::new("p".into(), "permission", "s", "web asks you".into(), "wants to run rm -rf x".into(), "x")
+            .bare("wants to run a command");
+        let (_, body) = words(&[msg.clone(), ask.clone()], Show::Names, None);
+        assert!(!body.contains("hello") && !body.contains("rm -rf"), "{body}");
+        let (_, body) = words(&[msg, ask], Show::Words, None);
+        assert!(body.contains("hello") && body.contains("rm -rf"), "{body}");
+    }
+
+    /// What a person chose per project: a mute, a kind not chosen, quiet hours, and a project they are no longer in.
+    #[test]
+    fn a_project_choice_keeps_things_off_the_screen_only_as_chosen() {
+        use crate::config::{NotifyConfig, ProjectNotify};
+        let mine: HashSet<String> = ["api".to_string(), "web".to_string()].into();
+        let mut cfg = NotifyConfig::default();
+        let t = |kind: &'static str, projects: &[&str]| {
+            Thing::new("k".into(), kind, "bob", "t".into(), "b".into(), "team")
+                .within(projects.iter().map(|p| p.to_string()).collect())
+        };
+        // the defaults: what Huddle told before
+        assert_eq!(gate(&t("approval", &["api"]), &cfg, &mine, 600), Gate::Show);
+        assert_eq!(gate(&t("finished", &["api"]), &cfg, &mine, 600), Gate::Never);
+        assert_eq!(gate(&t("finished", &[]), &cfg, &mine, 600), Gate::Never);
+        assert_eq!(gate(&t("message", &[]), &cfg, &mine, 600), Gate::Show);
+        // a project left: never, whatever was chosen
+        assert_eq!(gate(&t("approval", &["old"]), &cfg, &mine, 600), Gate::Never);
+        // muted: never; another project of the same session still tells it
+        cfg.projects.insert("api".into(), ProjectNotify { mute: true, ..Default::default() });
+        assert_eq!(gate(&t("knock", &["api"]), &cfg, &mine, 600), Gate::Never);
+        assert_eq!(gate(&t("knock", &["api", "web"]), &cfg, &mine, 600), Gate::Show);
+        // quiet hours over midnight: later, and shown outside them
+        let night = ProjectNotify { quiet_from: "22:00".into(), quiet_to: "07:30".into(), ..Default::default() };
+        cfg.projects.insert("api".into(), night);
+        assert_eq!(gate(&t("approval", &["api"]), &cfg, &mine, 23 * 60), Gate::Later);
+        assert_eq!(gate(&t("approval", &["api"]), &cfg, &mine, 7 * 60), Gate::Later);
+        assert_eq!(gate(&t("approval", &["api"]), &cfg, &mine, 7 * 60 + 30), Gate::Show);
+        // a kind not chosen
+        cfg.projects.insert("api".into(), ProjectNotify { waits: false, finished: true, ..Default::default() });
+        assert_eq!(gate(&t("held", &["api"]), &cfg, &mine, 600), Gate::Never);
+        assert_eq!(gate(&t("finished", &["api"]), &cfg, &mine, 600), Gate::Show);
+        assert_eq!(gate(&t("wheel", &["api"]), &cfg, &mine, 600), Gate::Show);
     }
 }

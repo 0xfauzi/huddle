@@ -69,7 +69,9 @@ pub struct Config {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct NotifyConfig {
-    /// `words`: who and what; `plain`: only that something waits, for a screen others see; `off`: nothing.
+    /// `names`: who and what kind; `words`: and what they wrote; `plain`: only that something waits, for a screen
+    /// others see; `off`: nothing.
+    #[serde(skip_serializing_if = "Show::is_default")]
     pub show: Show,
     /// Until when (ms since the epoch) nothing shows on the screen; 0: not quiet.
     #[serde(skip_serializing_if = "is_zero")]
@@ -77,6 +79,69 @@ pub struct NotifyConfig {
     /// Teammates who write to this person while it is quiet are told so (off: they are not).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub tell_quiet: bool,
+    /// `[notify.projects.<name>]`: what of each project reaches this computer's screen, as this person chose here
+    /// (never sent to anyone). A project with no entry: `ProjectNotify::default()`.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub projects: BTreeMap<String, ProjectNotify>,
+}
+
+/// What of one project reaches this computer's screen (`daemon::foryou`). Only the screen: the page shows all of it
+/// whatever is chosen here, and no right, request, deadline or window depends on it. The defaults are what Huddle
+/// showed before these choices existed.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ProjectNotify {
+    /// Something waits for the person: a request to approve or to answer, a held message, a guest's suggestion, a
+    /// guest asking for the wheel.
+    pub waits: bool,
+    /// A session of the person's own, on this computer, finished its turn.
+    pub finished: bool,
+    /// Someone asks the person to look at a session, asks to join one of theirs, or lets them join one.
+    pub asks: bool,
+    /// Nothing of the project reaches the screen.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub mute: bool,
+    /// Quiet every day from this local time (`HH:MM`) to `quiet_to`; both empty: never. What waits is told once
+    /// when it ends, as after `quiet_until`.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub quiet_from: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub quiet_to: String,
+}
+
+impl Default for ProjectNotify {
+    fn default() -> Self {
+        ProjectNotify {
+            waits: true,
+            finished: false,
+            asks: true,
+            mute: false,
+            quiet_from: String::new(),
+            quiet_to: String::new(),
+        }
+    }
+}
+
+/// `HH:MM` as minutes of the day.
+pub fn minutes(hhmm: &str) -> Option<u32> {
+    let (h, m) = hhmm.split_once(':')?;
+    if h.len() != 2 || m.len() != 2 {
+        return None;
+    }
+    let (h, m) = (h.parse::<u32>().ok()?, m.parse::<u32>().ok()?);
+    (h < 24 && m < 60).then_some(h * 60 + m)
+}
+
+impl ProjectNotify {
+    /// Whether its quiet hours hold at `now` (minutes of the local day). From 22:00 to 08:00 runs over midnight; the
+    /// same time twice is no quiet.
+    pub fn quiet_at(&self, now: u32) -> bool {
+        match (minutes(&self.quiet_from), minutes(&self.quiet_to)) {
+            (Some(a), Some(b)) if a < b => a <= now && now < b,
+            (Some(a), Some(b)) if a > b => now >= a || now < b,
+            _ => false,
+        }
+    }
 }
 
 fn is_zero(n: &i64) -> bool {
@@ -94,11 +159,20 @@ impl NotifyConfig {
     }
 }
 
+impl Show {
+    fn is_default(&self) -> bool {
+        *self == Show::default()
+    }
+}
+
 /// `notify.show`: see `NotifyConfig::show`.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Show {
+    /// Who and what kind, never the words someone wrote or the command an agent wants to run.
     #[default]
+    Names,
+    /// With those words too: the person chose it.
     Words,
     Plain,
     Off,

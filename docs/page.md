@@ -417,13 +417,17 @@ a screen reader; `bob` and `api-claude` stand for the teammate and the session.
 | A guest suggests something there and waits | alice suggests something in api-claude | the suggestion, one line |
 | What they suggested was sent or set aside | bob sent your suggestion to Claude Code; bob set your suggestion aside; Your suggestion was not sent | In api-claude. (and why, when it was not sent) |
 | A message is held for them, the first time from someone | A message from bob is held for you | To api-claude: the message (or: 3 messages, the first to api-claude) |
+| Someone knocks: asks them to look at a session, or to look at it with them | alice asks you to look at api-claude; alice asks to look at api-claude with you | the note, one line |
+| A session of theirs finished its turn (only where they chose it for the project) | api-claude finished its turn | Your Claude Code session, in api. |
 
 An agent's message is never said to be the person's: it is "bob's api-claude wrote to you". A question an agent asks
 in a live session has its own window, so it is not told again. Many at once are one notification: the same title said
 once with how many ("bob wrote to you, four times", then "The last: " and its words), else the titles, each with how
 many, up to three ("Three things for you", "bob wrote to you, 2 times. alice came into api-claude. And 1 more on
-Huddle's page."). Without its words (below): "Something is for you on Huddle's page" or "Three things are for you on
-Huddle's page", with no names.
+Huddle's page."). By default the screen shows who and what, and none of anyone's words: no message, note,
+suggestion or command, only the title and a plain line ("bob asks you to approve", "bob's session api-claude wants to
+run Bash"; "On Huddle's page." where nothing else is left). The words show only where the person chose so. Without
+names (below): "Something is for you on Huddle's page" or "Three things are for you on Huddle's page".
 
 A session to join is one thing, whatever rights let the person in, and one key (`join:<session>`): a second right is
 no news, and the same session is never told again as new. Only a right to watch in full lets one in; a right to drive
@@ -475,10 +479,37 @@ tell it again. At start, what waits that was never told and came in the last 15 
   gathered into it ("bob wrote to you, three times."); the same words twice in a minute wait a minute. The wheel is
   left to the session's own page when it is in view, which says "You drive now." itself. No sound.
 
-**Choosing, on This computer.** "What is for you shows on this computer's screen with who and what / without its words
-/ not at all." "Quiet for an hour or until tomorrow" (8:00 tomorrow), then "Quiet until 15:20. Show again now". When
+**Choosing, on This computer.** "What is for you shows on this computer's screen with who and what, without anyone's
+words / with who and what, and the words / without names or words / not at all." The first is the default (issue 23:
+before it, the words showed unless one chose otherwise; a notification can be read by anyone near the screen). "Quiet for an hour or until tomorrow" (8:00 tomorrow), then "Quiet until 15:20. Show again now". When
 quiet ends, what came meanwhile and still waits is told once, together ("While it was quiet"). The tab's count is
 there whatever is chosen. `[notify] show`, `quiet_until`, `tell_quiet` in config.toml.
+
+**Choosing, per project** (issue 23; the project's panel, "On this computer's screen"; `src/web/notice.js`). Three
+sentences with the chosen word underlined: "What waits for you here, a request to answer or a message held for you,
+shows." (default shows); "A session of yours that finishes its turn does not show." (default); "Someone who asks you
+to look at a session, or to join one, shows." (default). Then "Quiet every day from 22:00 to 08:00", in this
+computer's time, over midnight where it runs over it (the same time twice is no quiet), and "Mute api". All of it is
+the person's, on this computer only, in config.toml (`[notify.projects.api]`, keys `waits`, `finished`, `asks`,
+`mute`, `quiet_from`, `quiet_to`); it never travels to teammates and needs no window, as it gives nobody more.
+- *Only the screen.* What is not shown still waits on the page, where it always does: Now, the tab's count and its
+  place. A request is answered, refused or runs out by its deadline as before; no right, window or approval reads a
+  project choice (`foryou.rs`, `gate`, is only asked before the computer's own notification). Finished turns are in
+  What happened today, each with its session's link: that, with what waits, is where what was kept off the screen is
+  read afterwards, so no other list was built.
+- *Which project.* A thing counts for the projects its session is in, as the page shows them. It shows if one of
+  those projects is not muted, has its kind chosen (where it is one of the three kinds) and is not in its quiet hours.
+  What is none of the three kinds (the wheel, a guest who came, what became of a suggestion) is kept off the screen
+  by Mute and quiet hours only. Something of no project (a message to the person's own mailbox, a session in no
+  project) is kept off the screen only by the computer's own choices above, except a finished turn, which shows only
+  where a project chose it. Something only of projects this computer is no longer in is not shown at all.
+- *Quiet hours.* What comes during them and still waits is told once when they end ("While it was quiet"); what was
+  answered meanwhile is not. Muted is never told later.
+- *A teammate's link.* When a teammate's computer drops off and comes back, nothing they let one join is told again,
+  and a guest whose link drops and joins again within 30 minutes is not told as having come in again.
+- *Task events* join here when tasks exist: `cat_of` in `foryou.rs` names the kind each thing counts as.
+- The writer of a message to a person whose project is muted or quiet now reads that it waits on that person's page
+  (as with quiet above), never that it showed.
 
 **Writing to someone who is quiet.** By default the writer is not told that the person is quiet: the writer reads what
 is true of any message to a person, that it waits on their page. Being quiet says where a person is (away, busy, asleep),
