@@ -354,7 +354,7 @@ def part_removed():
         # the first read of the team after the removal is one made a moment before it: it must be read once more
         ev(P, "alice", "(async()=>{const f=window.fetch,at=u=>String(u?.url||u);let was=null;window.fetch=async(...a)=>{const r=await f(...a);"
                        "if(!/\\/api\\/people/.test(at(a[0]))||!r.ok)return r;const t=await r.clone().text(),has=(t.match(/active.{0,3}:true/g)||[]).length>1;"
-                       "if(has)was=t;else if(was&&!window.__late){window.__late=1;return new Response(was,{status:200,headers:r.headers})}return r};await HUD.api.people();return was?1:0})()")
+                       "if(has)was=t;else if(was&&!window.__late){window.__late=1;/* what a removal always brings after it: Huddle says something changed */HUD.core.refetch(300);return new Response(was,{status:200,headers:r.headers})}return r};await HUD.api.people();return was?1:0})()")
         out = P.in_terminal("alice", "remove", "bob")
         print("remove:", out[-300:], flush=True)
         time.sleep(4)
