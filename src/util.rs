@@ -171,6 +171,15 @@ pub fn ago(then_ms: i64, now_ms: i64) -> String {
     }
 }
 
+/// This program's file and its modification time (seconds since 1970), or None when either cannot be read. An update
+/// (`install.sh`, `cargo install`) puts a new file in its place, so a later stamp of the same path differs.
+pub fn program_stamp() -> Option<(String, u64)> {
+    let exe = std::env::current_exe().ok()?;
+    let modified = std::fs::metadata(&exe).ok()?.modified().ok()?;
+    let secs = modified.duration_since(std::time::UNIX_EPOCH).ok()?.as_secs();
+    Some((exe.display().to_string(), secs))
+}
+
 pub fn tilde(path: &str) -> String {
     let home = crate::paths::user_home();
     match Path::new(path).strip_prefix(&home) {
