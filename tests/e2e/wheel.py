@@ -113,6 +113,18 @@ try:
     check("back, bob's page says his suggestion went in",
           until(lambda: "alice sent it, with your words." in bob_page() and "dropped" not in bob_page(), 60),
           bob_page()[-1500:])
+    # 6c. At 720 wide, Join on the day opens the session: there is no room beside the day to show it.
+    P.click("bob", "Leave", role="button", ms=10000)
+    P.B("size", "bob", width=720)
+    time.sleep(2)
+    P.do("bob", "eval", js="document.querySelector('#zoom [data-z=project]').click()")
+    time.sleep(2)
+    P.click("bob", "Join", ms=30000)
+    check("at 720, Join opens the session", until(lambda: "You joined at" in (L.ev(P, "bob", "document.body.innerText") or "")
+                and L.ev(P, "bob", "!!document.querySelector('#msg')"), 15),
+          (L.ev(P, "bob", "document.body.innerText") or "")[:900])
+    P.shot("bob", "joined-720")
+    P.B("size", "bob", width=1440)
     # 7. An ask for the wheel from a guest just taken out of the project: refused, in words.
     print(P.cli("alice", "project", "remove", "api", "bob")[-300:])
     time.sleep(1)
@@ -135,6 +147,33 @@ try:
     check("pressed again, the answer counts", until(lambda: "early-press" in P.text("alice") and "Allow once" not in P.text("alice"), 10),
           P.text("alice")[-600:])
     check("and the line is gone with the request", until(lambda: "appeared just now" not in P.text("alice"), 5), P.text("alice")[-600:])
+    # 9. A prompt of alice's that waits its turn is taken back: it does not go in, and its words are in her box again.
+    time.sleep(1)
+    nap = 20 if os.environ.get("WHEEL_SHOTS") else 12
+    L.send(P, "alice", f"SLEEP: {nap * 1000}")
+    time.sleep(1)
+    long = "Queued words to take back " + "and more of them " * 30 + "to the last word"
+    L.send(P, "alice", long)
+    P.see("alice", "Goes to Claude next", ms=8000)
+    if os.environ.get("WHEEL_SHOTS"):
+        for wd in (1440, 720):
+            for dk in (False, True):
+                P.B("size", "alice", width=wd)
+                P.B("dark", "alice", dark=dk)
+                P.shot("alice", f"queue-{wd}-{'dark' if dk else 'light'}")
+        P.B("size", "alice", width=1440)
+        P.B("dark", "alice", dark=False)
+    L.ev(P, "alice", "(()=>{const t=document.querySelector('#msg');t.value='A thought begun since';"
+                     "t.dispatchEvent(new Event('input',{bubbles:true}));return 1})()")
+    P.click("alice", "Remove")
+    check("the waiting prompt is gone from the queue", until(lambda: "Goes to Claude next" not in P.text("alice"), 5),
+          P.text("alice")[-600:])
+    box = L.ev(P, "alice", "document.querySelector('#msg')?.value") or ""
+    check("all its words are back in alice's box, after what she was writing", box == "A thought begun since\n\n" + long, box)
+    time.sleep(nap + 2)
+    check("it never went to Claude", "fake reply to: Queued words to take back" not in P.text("alice")
+          and f"fake reply to: SLEEP: {nap * 1000}" in P.text("alice"), P.text("alice")[-600:])
+    P.shot("alice", "unqueue")
 except Exception as e:
     check("no step failed", False, f"{type(e).__name__}: {e}")
     for w in P.opened:

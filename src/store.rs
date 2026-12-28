@@ -1914,6 +1914,12 @@ impl Store {
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
+    /// Marks the input `id` as answered for good, so that a copy sent again after a restart is not taken anew.
+    pub fn mark_used(&self, id: &str, at: i64) -> Result<()> {
+        self.db.execute("INSERT OR IGNORE INTO approval_used (request, at) VALUES (?1, ?2)", params![id, at])?;
+        Ok(())
+    }
+
     /// Whether an answer was already used for the request `id`.
     pub fn approval_used(&self, id: &str) -> Result<bool> {
         Ok(self.db.prepare_cached("SELECT 1 FROM approval_used WHERE request = ?1")?.exists([id])?)
