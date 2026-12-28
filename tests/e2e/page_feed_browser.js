@@ -84,6 +84,13 @@ const A = {
   await p.getByRole('button', { name: 'Go to them' }).click();
   check('Go to them goes to the newest and follows again', await until(async () => await atEnd() && /Follows the newest/.test(await text('#feed9 .hap9t')), 5), await text('#feed9 .hap9t'));
 
+  // ---- nothing new: an open choice and the keyboard's place stay through the page's asking (people are asked every 16 s) ----
+  await p.evaluate(() => { const b = document.querySelector('#feed9 .pick'); b.focus(); b.click(); window.__open = document.querySelector('#feed9 .opts9'); window.__at = document.activeElement; });
+  await p.waitForTimeout(18000);
+  const kept = await p.evaluate(() => ({ open: !!window.__open && window.__open === document.querySelector('#feed9 .opts9'), at: document.activeElement === window.__at, on: document.activeElement?.outerHTML.slice(0, 200) }));
+  check('with nothing new, an open choice stays open and the keyboard keeps its place', kept.open && kept.at, JSON.stringify(kept));
+  await p.keyboard.press('Escape');
+
   // ---- narrowing to one person ----
   await p.getByRole('button', { name: /^Whose:/ }).click();
   await p.locator('#feed9 .opts9 button', { hasText: 'bob\u2019s' }).click();

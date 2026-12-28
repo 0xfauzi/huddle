@@ -759,7 +759,12 @@ try:
           B.js("bob", "document.body.innerText.slice(0,900)"))
 
     time.sleep(6)
-    n = B("draws", "alice", ms=3000)
+    # (each minute the day's line of now moves on, and so do words like "2 minutes ago": a window that meets that is
+    # followed by one that does not)
+    for _ in range(3):
+        n = B("draws", "alice", ms=3000)
+        if n.get("ok") and n["value"] == 0:
+            break
     check("the session page draws nothing while nothing happens", n.get("ok") and n["value"] == 0,
           (n, B.js("alice", "document.querySelector('#todo')?.innerText")))
     B.ok("click", "alice", sel="#leave")

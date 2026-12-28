@@ -15,7 +15,7 @@ const MIN=60000,LATE=90000,KEEP=4000/* lines kept, the newest */,ASK=4000/* ms b
 const LINES=new Map();let NEXT=0,UP=null,ASKING=null,FIRST=true,DOWN=null,LAST_OK=0,PEOPLE=null,PEOPLE_AT=0;
 const GAPS=[];/* {from,to,why}: times this page could not reach Huddle, or Huddle started again */
 const ui={who:'',agent:'',kind:'',follow:true,hold:false,seen:0,top:null,shown:false,proj:null};
-let SEC=null,LIST=null,NOTE=null,NOW=null,IO=null,TICK=0;
+let SEC=null,LIST=null,NOTE=null,NOW=null,LEFT=null,PICK=null,HELD=null,IO=null,TICK=0;
 
 /* ---------- asking Huddle ---------- */
 async function ask(){if(ASKING)return ASKING;ASKING=(async()=>{let got=0;
@@ -83,12 +83,12 @@ function settle(){if(!LIST)return;const P=cur();if(!P)return;
  if(ui.follow&&!ui.hold){LIST.scrollTop=LIST.scrollHeight;if(ui.shown)ui.seen=newest(P)}
  note(P)}
 function note(P){if(!NOTE||!P)return;/* the list is let go of as another screen opens: no project is shown then */const n=unseen(P);
- NOTE.replaceChildren(...(ui.follow&&!ui.hold?[`Follows the newest${n&&!ui.shown?`; ${n} new since you looked`:''}.`]
+ put(NOTE,[h('span',{},...(ui.follow&&!ui.hold?[`Follows the newest${n&&!ui.shown?`; ${n} new since you looked`:''}.`]
   :ui.hold&&ui.follow?['Held still while the pointer or keyboard is on it',n?`; ${n} new below`:'','.']
-  :[n?`${n} new ${n===1?'line':'lines'} since you scrolled up. `:'You scrolled up: new lines wait below. ',D.lnk(n?'Go to them':'Go to the newest',()=>{ui.follow=true;ui.hold=false;LIST.scrollTop=LIST.scrollHeight;ui.seen=newest(P);note(P);people9()})]));
+  :[n?`${n} new ${n===1?'line':'lines'} since you scrolled up. `:'You scrolled up: new lines wait below. ',D.lnk(n?'Go to them':'Go to the newest',()=>{ui.follow=true;ui.hold=false;LIST.scrollTop=LIST.scrollHeight;ui.seen=newest(P);note(P);people9()})]))]);
  people9()}
 /* the line above the day says how many are new, and goes there */
-function people9(){const P=cur();if(P&&TOP?.isConnected)TOP.replaceChildren(...(glance(P)||[]).filter(Boolean))}
+function people9(){const P=cur();if(P&&TOP?.isConnected)put(TOP,glance(P)||[])}
 
 /* ---------- now ---------- */
 function nowEl(P){const V=C.view(),me=C.me(),t=Date.now();if(!V)return null;
@@ -128,8 +128,16 @@ function nowEl(P){const V=C.view(),me=C.me(),t=Date.now();if(!V)return null;
  return sec}
 
 /* ---------- the section ---------- */
+/* A part is drawn anew only when what it says changed: asked every few seconds, it would otherwise take the keyboard's
+   place and an open choice away each time. When it did change, the keyboard goes back to the button of the same words. */
+function put(el,nodes,more=''/* what the drawing does not show, but holds */){const ns=nodes.filter(Boolean),k=more+ns.map(n=>n.outerHTML).join('');if(el.k9===k&&el.childNodes.length===ns.length)return false;
+ const a=document.activeElement,held=a&&a!==el&&el.contains(a)?a:null,id=held?.closest('[data-id]')?.dataset.id,say=held?.textContent;
+ el.k9=k;el.replaceChildren(...ns);
+ if(held){const bs=[...el.querySelectorAll('button')].filter(b=>b.textContent===say);(bs.find(b=>b.closest('[data-id]')?.dataset.id===id)||bs[0])?.focus({preventScroll:true})}
+ return true}
 const cur=()=>ui.proj&&C.proj().find(p=>p.name===ui.proj)||null;
-function filters(P){const ps=[...new Set([...LINES.values()].filter(l=>inProject(l,P)).map(l=>l.person))].filter(p=>p!==C.me()).sort(),ag=[...new Set([...LINES.values()].filter(l=>inProject(l,P)).map(l=>l.agent))].sort();
+const whose=P=>{const L=[...LINES.values()].filter(l=>inProject(l,P));return[[...new Set(L.map(l=>l.person))].filter(p=>p!==C.me()).sort(),[...new Set(L.map(l=>l.agent))].sort()]};
+function filters(P){const[ps,ag]=whose(P);
  const W=v=>v===''?'Everyone\u2019s':v==='me'?'Your':C.poss(v);
  return h('p',{cls:'hap9f'},D.pick(W(ui.who),[['','Everyone\u2019s'],['me','Your'],...ps.map(p=>[p,C.poss(p)])],v=>{ui.who=v;ui.follow=true;paint()},'Whose'),' sessions, ',
   D.pick(ui.agent?C.agentName(ui.agent):'every agent',[['','every agent'],...ag.map(a=>[a,C.agentName(a)])],v=>{ui.agent=v;ui.follow=true;paint()},'Which agent'),', ',
@@ -139,19 +147,19 @@ function build(P){const R=rows(P),items=[];let gi=0;const G=GAPS.filter(g=>g.to>
  return items}
 function paint(){const P=cur();if(!P||!SEC||!SEC.isConnected)return;const keep=LIST?LIST.scrollTop:0,wasEnd=atEnd();
  const R=build(P),any=R.length>0;
- const head=h('h2',{id:'hap9h'},'What happened today');
  if(!LIST){LIST=h('ol',{cls:'hap9l',tabindex:'0','aria-labelledby':'hap9h',role:'log','aria-live':'off'});
   LIST.addEventListener('scroll',()=>{cut();if(ui.painting)return;const e=atEnd();if(e!==ui.follow&&cur()){ui.follow=e;if(e)ui.seen=newest(cur());note(cur())}},{passive:true});
   /* a wheel or key upward is the person's own: following stops at once, before the smooth scroll it starts has ended */
   const up=()=>{if(ui.follow){ui.follow=false;note(cur())}};LIST.addEventListener('wheel',e=>{if(e.deltaY<0)up()},{passive:true});LIST.addEventListener('keydown',e=>{if(/^(ArrowUp|PageUp|Home)$/.test(e.key))up()});
   const hold=on=>()=>{/* pointed at or focused, the list is in sight, whatever the observer has said yet: what stands at its end is seen */if(on&&!ui.hold&&ui.follow&&atEnd()&&cur())ui.seen=newest(cur());ui.hold=on;if(!on&&ui.follow)settle();else note(cur())};
   LIST.addEventListener('pointerenter',hold(true));LIST.addEventListener('pointerleave',hold(false));LIST.addEventListener('focusin',hold(true));LIST.addEventListener('focusout',e=>{if(!LIST.contains(e.relatedTarget))hold(false)()})}
- ui.painting=true;LIST.replaceChildren(...R);
- if(!any)LIST.replaceChildren(h('li',{cls:'hap9e'},LINES.size||!F.missing()?(ui.who||ui.agent||ui.kind?'Nothing of that today. ':`Nothing happened in ${P.name} today that this page may show. `)+'Sessions of yours and of teammates in this project show here as they start, change files and end.':'This Huddle does not keep an account of the day yet.'));
+ ui.painting=true;put(LIST,any?R:[h('li',{cls:'hap9e'},LINES.size||!F.missing()?(ui.who||ui.agent||ui.kind?'Nothing of that today. ':`Nothing happened in ${P.name} today that this page may show. `)+'Sessions of yours and of teammates in this project show here as they start, change files and end.':'This Huddle does not keep an account of the day yet.')]);
  NOTE=NOTE||h('p',{cls:'hap9t'});
- const left=h('div',{cls:'hap9a'},head,filters(P),LIST,any?NOTE:null);
- NOW=h('div',{cls:'hap9now','aria-label':'Now'},...(nowEl(P)||[]));
- SEC.replaceChildren(left,NOW);
+ /* the parts themselves stay where they are: one put in anew loses the keyboard's place and where it was scrolled to */
+ PICK=PICK||h('div',{});put(PICK,[filters(P)],whose(P).flat().join('|')/* a closed choice does not show what can be chosen */);
+ LEFT=LEFT||h('div',{cls:'hap9a'},h('h2',{id:'hap9h'},'What happened today'),PICK,LIST,NOTE);NOTE.hidden=!any;
+ NOW=NOW||h('div',{cls:'hap9now','aria-label':'Now'});put(NOW,nowEl(P)||[]);
+ if(LEFT.parentNode!==SEC)SEC.replaceChildren(LEFT,NOW);
  /* the list keeps its place: at the newest while it follows, where the person left it otherwise */
  if(ui.follow&&!ui.hold||wasEnd&&ui.follow)LIST.scrollTop=LIST.scrollHeight;else LIST.scrollTop=keep;
  ui.painting=false;settle();cut();const V0=SEC.parentNode;if(V0)top(P,V0)}
@@ -175,9 +183,12 @@ function glance(P){const V=C.view(),me=C.me();if(!V)return null;
  const n=unseen(P);
  return[h('p',{cls:'hap9z'},h('b',{},'Lately'),' ',say.join('; ')+'. ',D.lnk(n&&!ui.shown?`All of today, ${n} new`:'All of today',go)),
   R.length?h('ol',{cls:'hap9l hap9y','aria-label':'The newest lines'},R.map(r=>{const li=lineEl(r);delete li.dataset.id;return li})):null]}
-function top(P,V){if(!TOP)TOP=h('div',{id:'hap9top',cls:'hap9top'});TOP.replaceChildren(...(glance(P)||[]).filter(Boolean));
+function top(P,V){if(!TOP)TOP=h('div',{id:'hap9top',cls:'hap9top'});put(TOP,glance(P)||[]);
  const cv=C.$('#cv',V)||C.$('.none',V);if(cv&&TOP.nextSibling!==cv)cv.before(TOP)}
 
+/* before the day is drawn anew (page.js): both parts step out whole, with where the list stood and what had the keyboard,
+   and F.after puts them back in the same go: they are kept, so nothing of theirs may be taken into the new drawing */
+F.lift=()=>{const a=document.activeElement;HELD={at:SEC?.contains(a)||TOP?.contains(a)?a:null,y:LIST?LIST.scrollTop:0};TOP?.remove();SEC?.remove()};
 /* after the day is drawn (page.js): the section stands under the day, before New session */
 F.after=(P,V,g={})=>{if(!P||P.loose||!HUD.state?.team)return;if(ui.proj!==P.name){ui.proj=P.name;ui.follow=true;ui.hold=false;ui.seen=0}
  const cv=C.$('#cv',V)||C.$('.none',V);if(!cv)return;
@@ -185,8 +196,8 @@ F.after=(P,V,g={})=>{if(!P||P.loose||!HUD.state?.team)return;if(ui.proj!==P.name
   IO=new IntersectionObserver(es=>{for(const e of es){ui.shown=e.isIntersecting;if(ui.shown)settle();else note(cur())}},{threshold:.2})}
  /* two columns on the day's own lines: the account under the strands, now under the ends; one under the other when narrow or with a panel open */
  const one=g.sm||!!C.side();SEC.classList.toggle('one',one);SEC.classList.toggle('side',!g.sm&&!!C.side());
- const keep=LIST?LIST.scrollTop:0;cv.after(SEC);if(LIST)LIST.scrollTop=keep;IO.observe(SEC);
- top(P,V);paint();people();if(FIRST||!ASKING)ask().then(n=>{if(n)paint()})};
+ const was=HELD;HELD=null;const keep=was?was.y:LIST?LIST.scrollTop:0;cv.after(SEC);if(LIST)LIST.scrollTop=keep;IO.observe(SEC);
+ top(P,V);if(was?.at?.isConnected)was.at.focus({preventScroll:true});paint();people();if(FIRST||!ASKING)ask().then(n=>{if(n)paint()})};
 /* asked again while a project day is shown and the tab is in front; ages move on each minute */
 setInterval(()=>{if(!SEC?.isConnected||document.hidden||HUD.nav.where())return;ask();people();if(++TICK%15===0)paint()},ASK);
 }
