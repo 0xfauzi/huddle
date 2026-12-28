@@ -264,6 +264,8 @@ pub(super) struct Web {
     reach: Reach,
     /// Pages the daemon before this one handed over, by the hash of their reconnect code.
     resumes: HashMap<String, Resume>,
+    /// When a page was last asked for again (`GET /claim`: a reload), until it came back (`leave::bye_ms`).
+    again_at: Option<i64>,
     /// This daemon is exiting and handed its pages over: `Some(true)` for a stop, `Some(false)` for a restart.
     leaving: Option<bool>,
     /// Where a page that acts goes at once, by its token: a press on a notification brought it up there
@@ -1296,13 +1298,14 @@ impl Daemon {
                 // A claimed launch is kept as long as an unclaimed one would be, so a second claim of it is known as one.
                 w.launches.retain(|_, l| now - l.at < LAUNCH_MS);
                 w.resumes.retain(|_, r| now - r.at < LAUNCH_MS);
+                let bye = super::leave::bye_ms(w.again_at.map(|a| now - a));
                 let gone: Vec<String> = w
                     .pages
                     .iter()
                     .filter(|(_, p)| {
                         p.streams == 0
                             && (now - p.idle_since >= if p.streamed { PAGE_GRACE_MS } else { LAUNCH_MS }
-                                || p.said_bye.is_some_and(|b| now - b.max(p.idle_since) >= super::leave::BYE_MS))
+                                || p.said_bye.is_some_and(|b| now - b.max(p.idle_since) >= bye))
                     })
                     .map(|(t, _)| t.clone())
                     .collect();
@@ -1362,7 +1365,10 @@ impl Daemon {
         };
         match r {
             Route::Launch => launch_response(),
-            Route::Again => again_response(),
+            Route::Again => {
+                self.web.lock().unwrap().again_at = Some(now_ms());
+                again_response()
+            }
             Route::Claim => {
                 let body = match read_body(body, MAX_CLAIM_BODY).await {
                     Ok(b) => b,
@@ -1467,6 +1473,7 @@ impl Daemon {
                     .map(|(t, _)| t.clone());
                 match old.and_then(|t| w.pages.remove(&t)) {
                     Some(was) => {
+                        w.again_at = None;
                         let (token, key) = (random_hex(), random_hex());
                         let mut page = Page::new(was.conn, key.clone(), now);
                         // A page an agent's program opened stays one that acts for nobody.

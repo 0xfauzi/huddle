@@ -548,6 +548,51 @@ def part_heldprompt():
     return run("heldprompt", {"alice": "mbp", "bob": "xps"}, go)
 
 
+def part_answerseen():
+    """alice has a long draft in her box when Claude asks her something: both answers stay in the window, without scrolling."""
+    LONG = "read the tests again and say what fails " * 14
+    AT = ("(()=>{const r=q=>{const e=document.querySelector(q);if(!e)return null;const b=e.getBoundingClientRect();return [Math.round(b.top),Math.round(b.bottom)]};"
+          "const m=document.querySelector('#msg');return {off:Math.round(m.scrollTop%26),win:innerHeight,box:r('#msg'),stop:r('#stop'),cmd:r('#stop .cmd'),yes:r('#yes'),no:r('#no'),scroll:scrollY}})()")
+    def go(P):
+        live_pair(P)
+        for n, cmd in enumerate(("RUN: echo one", "RUN: echo one" + " and more of it" * 12)):
+            P.do("alice", "size", width=1440, height=900)
+            send(P, "alice", cmd)
+            P.see("alice", "Do not allow", ms=20000)
+            P.fill("alice", "What should Claude do?", LONG)
+            for w, h in ((1440, 900), (1440, 760), (1100, 760), (1280, 720)):
+                P.do("alice", "size", width=w, height=h)
+                time.sleep(2)
+                a = P.do("alice", "eval", js=AT)
+                P.shot("alice", f"answerseen-{n}-{w}")
+                P.check(f"{'a long' if n else 'a short'} command at {w} by {h}: both answers are in the window",
+                        a["yes"] and a["no"] and a["yes"][0] >= 0 and max(a["yes"][1], a["no"][1]) <= a["win"], a)
+            P.check("the draft rests on a whole line", a["off"] in (0, 1, 25), a)
+            P.do("alice", "size", width=1440, height=900)
+            time.sleep(1)
+            P.click("alice", "Do not allow")
+            P.gone("alice", "Do not allow", ms=20000) if hasattr(P, "gone") else time.sleep(3)
+            P.check("her draft is whole", P.do("alice", "eval", js="document.querySelector('#msg').value") == LONG)
+    return run("answerseen", {"alice": "mbp", "bob": "xps"}, go)
+
+
+def part_slowreload():
+    """bob reloads his page on a busy computer (it comes back after five seconds): he never left. He closes it: he did."""
+    def go(P):
+        live_pair(P)
+        P.do("bob", "reload", slow=5000, ms=20000)
+        P.see("bob", "Suggest", ms=20000)
+        t = body(P, "bob")
+        P.check("bob's page came back as it was: he is in the session", "You left" not in t and "Join again" not in t, t[:600])
+        t = body(P, "alice")
+        P.check("alice's page still has him in it", "bob follows" in " ".join(t.split()), t[:600])
+        t0 = time.time()
+        P.do("bob", "eval", js="setTimeout(()=>location.href='about:blank',0),1")  # (as closing its tab does)
+        S.until(lambda: "bob follows" not in " ".join(body(P, "alice").split()), 12)
+        P.check("he closes the page: alice sees that he left within five seconds", time.time() - t0 < 5, f"{time.time() - t0:.1f} s; {body(P, 'alice')[:900]}")
+    return run("slowreload", {"alice": "mbp", "bob": "xps"}, go)
+
+
 def at_once(P, who_js):
     """Each page presses its button at the same moment (a shared clock, 1.5 s from now)."""
     t = int(time.time() * 1000) + 1500
@@ -1494,7 +1539,7 @@ def part_killask():
     return run("killask", {"alice": "mbp", "bob": "xps"}, go)
 
 
-PARTS = {"heldprompt": part_heldprompt, "codereload": part_codereload, "boxes": part_boxes, "caret": part_caret, "typeon": part_typeon, "pressacts": part_pressacts, "killask": part_killask, "guestsleep": part_guestsleep, "guestsleep2": lambda: part_guestsleep(True), "endit": part_endit, "outopen": part_outopen, "outreload": part_outreload, "outreload2": lambda: part_outreload(True), "outreload3": lambda: part_outreload("kill"), "crashwhy": part_crashwhy, "guestcrash": part_guestcrash, "morning": part_morning, "outstopped": part_outstopped,
+PARTS = {"slowreload": part_slowreload, "answerseen": part_answerseen, "heldprompt": part_heldprompt, "codereload": part_codereload, "boxes": part_boxes, "caret": part_caret, "typeon": part_typeon, "pressacts": part_pressacts, "killask": part_killask, "guestsleep": part_guestsleep, "guestsleep2": lambda: part_guestsleep(True), "endit": part_endit, "outopen": part_outopen, "outreload": part_outreload, "outreload2": lambda: part_outreload(True), "outreload3": lambda: part_outreload("kill"), "crashwhy": part_crashwhy, "guestcrash": part_guestcrash, "morning": part_morning, "outstopped": part_outstopped,
          "watchagain": part_watchagain, "twogrants": part_twogrants, "drivekill": part_drivekill, "rejoin": part_rejoin, "hostback": part_hostback, "update": part_update, "join2": part_join2, "relay": part_relay, "net": part_net, "nowin": part_nowin, "fourth": part_fourth, "runout": part_runout, "removed": part_removed, "race": part_race,
          "twice": part_twice, "look": part_look, "hoststop": part_hoststop, "hostkill": part_hostkill, "guestkill": part_guestkill,
          "crash": part_crash}

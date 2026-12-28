@@ -152,7 +152,14 @@ const readline = require('readline');
       }
       case 'log': { const r = get(m.page); return { log: r.log, requests: r.requests }; }
       // the browser's own reload (F5), and the page's address copied into a second tab of the same browser (`as`)
-      case 'reload': { const p = get(m.page).page; await p.reload({ waitUntil: 'domcontentloaded', timeout: ms }); return p.url(); }
+      // (`slow`: the page takes that many milliseconds more to claim its place again, as on a busy computer)
+      case 'reload': {
+        const p = get(m.page).page, late = async r => { if (r.request().method() === 'POST') await new Promise(d => setTimeout(d, m.slow)); await r.continue().catch(() => {}); };
+        if (m.slow) await p.route('**/claim', late);
+        await p.reload({ waitUntil: 'domcontentloaded', timeout: ms });
+        if (m.slow) { await p.waitForSelector('#ends .end', { timeout: ms + m.slow }).catch(() => {}); await p.unroute('**/claim', late); }
+        return p.url();
+      }
       case 'tab': {
         const r = get(m.page), page = await r.ctx.newPage(), rec = { ctx: r.ctx, page, log: [], requests: [], tab: true };
         page.on('pageerror', (e) => rec.log.push('pageerror: ' + e.message));
