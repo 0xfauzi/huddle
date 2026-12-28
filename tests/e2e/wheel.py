@@ -140,9 +140,12 @@ try:
     check("an answer pressed as the request appears says why nothing happened",
           "appeared just now" in (early or ""), (early or "")[-600:])
     time.sleep(1)
+    at = L.ev(P, "alice", "document.querySelector('#stop')?.innerText")
     P.click("alice", "Allow once")
+    check("said under the buttons that were pressed", "appeared just now" in (at or ""), at)
     check("pressed again, the answer counts", until(lambda: "early-press" in P.text("alice") and "Allow once" not in P.text("alice"), 10),
           P.text("alice")[-600:])
+    check("and the line is gone with the request", until(lambda: "appeared just now" not in P.text("alice"), 5), P.text("alice")[-600:])
     # 9. A prompt of alice's that waits its turn is taken back: it does not go in, and its words are in her box again.
     time.sleep(1)
     L.send(P, "alice", "SLEEP: 5000")
