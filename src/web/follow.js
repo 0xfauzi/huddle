@@ -58,7 +58,7 @@ const gaveWatch=s=>(ACC?.grants||[]).filter(g=>g.mine&&g.live&&g.right==='watch-
    then (they change through the window, rarely) */
 async function hloop(){if(polling)return;polling=true;let fails=0;
  for(;;){try{const want=!H?0:place()?4:12;/* the first answer at once: until it comes, the page cannot tell which screen a session belongs on */const r=await A.hosting(HCUR,want);fails=0;took(r)}catch(e){if(++fails>2&&H){H=null;changed()}await sleep(e.why==='missing'?60000:3000)}
-  if(Date.now()-ACCAT>(place()?8000:30000)){ACCAT=Date.now();const t0=ACCAT;A.access().then(a=>{ACCOK=t0;const k=JSON.stringify(a.grants);if(k!==JSON.stringify(ACC?.grants)){ACC=a;changed()}else ACC=a}).catch(()=>{})}}}
+  if(Date.now()-ACCAT>(place()?8000:30000)){ACCAT=Date.now();const t0=ACCAT;A.access().then(a=>{ACCOK=t0;/* who is in the project counts too: a person who came in is offered at once */const key=x=>JSON.stringify([x?.grants,x?.people?.map(p=>p.person)]);if(key(a)!==key(ACC)){ACC=a;changed()}else ACC=a}).catch(()=>{})}}}
 /* Huddle here stopped and is back: whether the agent it started still runs is asked at once, not at the next long look */
 let HPEEK=0;const peekH=at=>{const n=Date.now();if(n-HPEEK<3000||n-(at||0)>120000)return;HPEEK=n;A.hosting(HCUR,0).then(took).catch(()=>{})};
 let LEFTK='';function took(r){/* a process left over came or went: whether the session can go live again is read again */{const k=(r.leftovers||[]).map(x=>x.session).join();if(k!==LEFTK){LEFTK=k;C.refetch?.(300)}}if(r.cursor<HCUR)ROWS=[];for(const x of r.rows||[])if(!ROWS.some(y=>y.id===x.id))ROWS.push(x);HCUR=Math.max(r.cursor||0,HCUR);if(r.up_since)UP=r.up_since;
@@ -292,7 +292,7 @@ function hostSide(M){const{sid,ag,label,Hh,Hs,lo,ht,now}=M,c=code(sid),w=winNow(
   return box('Not hosted',`Only you write to ${label}.`,[um?`${um.p} no longer watches your sessions in full: taken back at ${hm(um.at)}.`:null,`${C.list(mj.map(x=>x.person))} may follow it in full until ${hm(Math.max(...mj.map(x=>x.until||0)))}. Host it, and ${mj.length>1?'they':mj[0].person} can join it and suggest; nothing reaches ${ag} unless you copy it in.`,bad],hostBtn(M,`Host it`,'k o'))}
  if(M.agentEnd)return box(`Ended at ${hm(M.agentEnd)}`,`${ag} in ${label} stopped.`,['There is nothing to host.']);
  return box('Not live',`Only you see ${label} in full.`,[H?'':'Reading what Huddle says\u2026'])}
-function letWatch(M){const ppl=(ACC?.people||[]).map(p=>p.person).filter(p=>p!==me());if(!ppl.length)return h('p',{cls:'sub'},'Nobody else is in this project yet.');UI.watchP=UI.watchP&&ppl.includes(UI.watchP)?UI.watchP:ppl[0];
+function letWatch(M){if(!ACC)return h('p',{cls:'sub'},'Reading what Huddle says\u2026');const ppl=(ACC?.people||[]).map(p=>p.person).filter(p=>p!==me());if(!ppl.length)return h('p',{cls:'sub'},'Nobody else is in this project yet.');UI.watchP=UI.watchP&&ppl.includes(UI.watchP)?UI.watchP:ppl[0];
  return h('p',{cls:'sub'},'Let ',D.pick(UI.watchP,ppl,v=>{UI.watchP=v;C.redraw()},'Who'),' watch your sessions in full, then host it. ',lnk('Let them',()=>ask(M.sid,A.grant(UI.watchP,'watch-full',(M.s?.projects||[])[0]||null,8*60,null)).then(r=>{if(r?.confirm)setWhat(M.sid,'watch',{p:UI.watchP})})))}
 /* letting someone drive: for how long, in a sentence */
 const LEN=[[30,'half an hour'],[60,'an hour'],[120,'two hours'],[240,'four hours'],[480,'eight hours']];
