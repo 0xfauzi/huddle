@@ -302,6 +302,12 @@ impl Daemon {
             if k.len() < 4096 {
                 k.entry(id.clone()).or_insert_with(|| (now, state.clone(), note.clone()));
             }
+            drop(k);
+            // An answer that ends it for good is kept on disk too: after this Huddle restarts, a copy sent again is
+            // refused, never taken a second time. (Dropped with a closed link is not such an answer: it is sent again.)
+            if matches!(state.as_str(), "released" | "taken" | "answered" | "changed" | "ignored") {
+                let _ = self.inner.lock().unwrap().store.mark_used(id, now);
+            }
         }
         #[cfg(test)]
         if let Some(f) = self.fake_joined.lock().unwrap().as_mut() {
@@ -2409,6 +2415,36 @@ pub(crate) mod tests {
         let r = receipts(&take_sent(&w.a, &w.b.key.public()));
         assert_eq!(r.iter().map(|(_, s, _)| s.as_str()).collect::<Vec<_>>(), ["queued"], "{r:?}");
         assert_eq!(waiting(&w).len(), 1);
+    }
+
+    /// After the host's Huddle restarts it remembers nothing of what waited, nor which ids it saw: a suggestion it
+    /// answered for good before (set aside, or answered in words), sent again by the guest's Huddle, is refused, never
+    /// taken a second time.
+    #[tokio::test]
+    async fn a_suggestion_answered_before_a_restart_is_not_taken_again() {
+        let w = world();
+        let g = grant(&w, "bob");
+        hosting(&w);
+        bob_joins(&w).await.unwrap();
+        for end in ["ignored", "answered"] {
+            take_sent(&w.a, &w.b.key.public());
+            let s = input(&w, &w.b.key, "bob", &g, end);
+            w.a.take_guest_send(w.b.key.public(), A_LINK, s.clone(), end.into());
+            let code = waiting(&w)[0].code.clone();
+            if end == "ignored" {
+                w.a.ignore(&code).unwrap();
+            } else {
+                w.a.band_end(&code, "answered", "alice answered").unwrap();
+            }
+            // The restart: what was in memory is gone.
+            w.a.joined.lock().unwrap().seen.clear();
+            w.a.receipts_sent.lock().unwrap().clear();
+            take_sent(&w.a, &w.b.key.public());
+            w.a.take_guest_send(w.b.key.public(), A_LINK, s, end.into());
+            let r = receipts(&take_sent(&w.a, &w.b.key.public()));
+            assert!(r.len() == 1 && r[0].1 == "refused", "{end}: {r:?}");
+            assert!(waiting(&w).is_empty(), "{end}");
+        }
     }
 
     #[tokio::test]
