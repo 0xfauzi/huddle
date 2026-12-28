@@ -250,6 +250,8 @@ HUD.api={
  writeSend:(to,body,o={})=>post('/api/write/send',{to,body,notify:!!o.notify,fyi:!!o.fyi,reply_to:o.reply||null,files:o.files||[],place:o.place||null}),
  /* what this person and one teammate wrote to each other, both sides, with where each is */
  writeBetween:person=>get('/api/write/between',{person}),
+ /* one session's conversation, as far back as this computer keeps messages */
+ writeTalk:(session,addr)=>get('/api/write/talk',addr?{session,addr}:{session}),
  /* what has happened since to messages this person sent */
  writeSent:ids=>get('/api/write/sent',{ids:ids.join(',')}),
  /* every held message, whole */

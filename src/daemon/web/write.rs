@@ -198,6 +198,12 @@ impl Daemon {
                 Some(p) if !p.is_empty() && p.len() <= 64 => r(self.write_between(p)),
                 _ => return Some(refuse(StatusCode::BAD_REQUEST)),
             },
+            "/api/write/talk" => match (q.get("session"), q.get("addr")) {
+                (Some(s), a) if !s.is_empty() && s.len() <= 200 && a.is_none_or(|a| a.len() <= 200) => {
+                    r(self.write_talk(s, a.map(String::as_str)))
+                }
+                _ => return Some(refuse(StatusCode::BAD_REQUEST)),
+            },
             "/api/write/sent" => {
                 let ids: Vec<String> = q
                     .get("ids")
@@ -1036,6 +1042,59 @@ impl Daemon {
             })
             .collect();
         Ok(json!({ "person": person, "me": self.person, "messages": out }))
+    }
+
+    /// One session's conversation, as far back as this computer keeps messages (`history.keep_days`), whoever is
+    /// online: what this person's sessions and the person wrote to it and it wrote to them (`session`, its activity id;
+    /// `addr`, the mailbox name it is written to by, for a message no session id was kept with), with the questions
+    /// these answer and the answers to them that went elsewhere, so that a thread is whole. What history no longer
+    /// keeps (cleared, or older than kept) is not here, as it is in no other place of the page.
+    fn write_talk(&self, session: &str, addr: Option<&str>) -> Result<Value> {
+        let mut all = self.inner.lock().unwrap().store.mail_kept(0, util::now_ms() + 60_000, 5000)?;
+        let names = self.session_ids_by_address();
+        let theirs = self.remote_activity_ids();
+        let called = |a: &str| {
+            let a = crate::render::without_machine(a);
+            names.get(a).or_else(|| theirs.get(a)).cloned()
+        };
+        let is = |own: &Option<String>, a: &str| {
+            own.as_deref() == Some(session)
+                || own.is_none()
+                    && (addr == Some(crate::render::without_machine(a)) || called(a).as_deref() == Some(session))
+        };
+        let mut ids: HashSet<String> = all
+            .iter()
+            .filter(|m| is(&m.from_session, &m.from) || is(&m.to_session, &m.to))
+            .map(|m| m.id.clone())
+            .collect();
+        // The questions answered here, and the answers to what is here, wherever they went: to a depth of 20.
+        for _ in 0..20 {
+            let asked: HashSet<&str> =
+                all.iter().filter(|x| ids.contains(&x.id)).filter_map(|x| x.reply_to.as_deref()).collect();
+            let more: Vec<String> = all
+                .iter()
+                .filter(|m| !ids.contains(&m.id))
+                .filter(|m| m.reply_to.as_ref().is_some_and(|r| ids.contains(r)) || asked.contains(m.id.as_str()))
+                .map(|m| m.id.clone())
+                .collect();
+            if more.is_empty() {
+                break;
+            }
+            ids.extend(more);
+        }
+        all.retain(|m| ids.contains(&m.id));
+        self.page_messages_more(&mut all);
+        for m in &mut all {
+            m.from_session = m.from_session.take().or_else(|| called(&m.from));
+            m.to_session = m.to_session.take().or_else(|| called(&m.to));
+            if m.from_session.is_none() && addr == Some(crate::render::without_machine(&m.from)) {
+                m.from_session = Some(session.to_string());
+            }
+            if m.to_session.is_none() && addr == Some(crate::render::without_machine(&m.to)) {
+                m.to_session = Some(session.to_string());
+            }
+        }
+        Ok(json!({ "session": session, "messages": all }))
     }
 
     /// A page of this person's drew these messages written to them: each writer hears it once (`Wire::Fate` `shown`),
