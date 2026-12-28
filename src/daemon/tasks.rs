@@ -307,7 +307,13 @@ impl Daemon {
             .map_or(to_session, |s| s.name);
         let repo = a.repo.clone().or_else(|| by.repo.clone()).unwrap_or_default();
         let project = self.task_project(a.project.as_deref(), &to, Some(repo.as_str()).filter(|r| !r.is_empty()))?;
-        let (repo, branch) = self.task_place(&to, &to_session, repo, a.branch.clone().or_else(|| by.branch.clone()));
+        let branch = a.branch.clone().or_else(|| by.branch.clone());
+        // A handover says where the sender's work is; an ask for a session, where that session works.
+        let (repo, branch) = if a.handover.is_some() {
+            (repo, branch.unwrap_or_default())
+        } else {
+            self.task_place(&to, &to_session, repo, branch)
+        };
         // Where it was asked from says where the work is only when it is one of the project's repositories: the name,
         // branch and revision of a repository the project does not share are never sent.
         let shared = !repo.is_empty() && project.repos.contains(&repo);

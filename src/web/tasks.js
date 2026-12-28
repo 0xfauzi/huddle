@@ -9,7 +9,7 @@
 {
 const C=HUD.core,D=HUD.draw,API=HUD.api,{h,sv}=C;
 const T={};HUD.tasks=T;
-const LIST=new Map(),FULL=new Map();let seq=-1,loading=new Set(),filled=0;
+const LIST=new Map(),FULL=new Map(),PEOPLE=new Map();let seq=-1,loading=new Set(),filled=0;
 /* what this page holds open or typed: one form at a time, one task open, one answer being written */
 const ui={open:null,form:null,ans:null,who:'Anyone',repo:'Any repository',branch:'Any branch',doneAll:false,busy:false,err:null,ctx:null};
 const SETTLED=new Set(['done','declined','cancelled','refused']);
@@ -34,7 +34,8 @@ function load(name){if(loading.has(name))return;loading.add(name);
  API.tasks({project:name}).then(r=>{LIST.set(name,r)},e=>{LIST.set(name,{error:e.message,tasks:[]})}).finally(()=>{loading.delete(name);C.redraw()})}
 function loadFull(id){return API.task(id).then(r=>{FULL.set(id,r);C.redraw();return r},e=>{C.say(e.message)})}
 /* the stream says the tasks changed (here, or another computer's news arrived): read again what is shown */
-T.got=m=>{if(m.seq===seq)return;seq=m.seq;for(const n of LIST.keys())load(n);if(ui.open)loadFull(ui.open)};
+/* (the 30 s tick too: who is in the project, or which computer is away, changes what a task says without a new event) */
+T.got=m=>{seq=m.seq;for(const n of LIST.keys())load(n);if(ui.open)loadFull(ui.open)};
 async function act(b,ok){if(ui.busy)return;ui.busy=true;ui.err=null;C.redraw();
  try{const r=await API.taskAct(b);ui.busy=false;ok?.(r);if(r?.said)C.say(r.said);for(const n of LIST.keys())load(n);if(ui.open)loadFull(ui.open);return r}
  catch(e){ui.busy=false;ui.err=e.message;C.redraw();return null}}
@@ -42,6 +43,7 @@ async function act(b,ok){if(ui.busy)return;ui.busy=true;ui.err=null;C.redraw();
 /* ---------- the section ---------- */
 T.section=(P,g)=>{const L=LIST.get(P.name);if(!L){load(P.name);return null}filled=ui.form?1:0;
  const me=C.me(),vp=C.view()?.projects?.find(p=>p.name===P.name),others=(vp?.people||[]).filter(q=>!q.me).map(q=>q.name);
+ /* someone came into the project or left it: what its tasks say changes with it */const pk=(vp?.people||[]).map(q=>q.name+(q.online?'+':'')).join();if(PEOPLE.get(P.name)!==pk){const was=PEOPLE.has(P.name);PEOPLE.set(P.name,pk);if(was)load(P.name)}
  const sm=g.sm,w=g.W-g.pad*2,nx=Math.max(260,g.cw-28),LW=nx-76,RW=Math.max(200,Math.min(330,w-nx-36));
  const sec=h('section',{cls:'tsk9'+(sm?' sm':''),id:'tasks9','aria-label':'Work asked for'});if(!sm)sec.style.setProperty('--tskc',`${LW}px 14px 62px 36px ${RW}px`),sec.style.setProperty('--tskl',LW+'px');
  const all=(L.tasks||[]).filter(t=>t.mine!=='draft'||true);

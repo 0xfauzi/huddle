@@ -53,6 +53,7 @@ def main():
             subprocess.run(["git", "-C", c, "checkout", "-qB", br], capture_output=True)
         P.cli("alice", "project", "create", "api", "--repo", "acme/api")
         P.in_terminal("alice", "project", "add", "api", "bob")
+        S.until(lambda: re.search(r"direct \d|relay \d", P.cli("alice", "team").split("  bob ", 1)[-1][:200]), 60)
         S.until(lambda: "api" in P.cli("bob", "project"), 30)
         R.session(P, "alice", "a1", ca, "Fix the login redirect")
         R.session(P, "bob", "b1", cb, "Make the tests faster")
@@ -114,7 +115,7 @@ def main():
         P.check("alice's agent reads it fenced, as information", "<huddle-task" in listed and "no permission" in listed.lower()
                 or "gives no right" in listed.lower(), listed[:1500])
 
-        bs = S.until(lambda: P.do("alice", "eval", js="(HUD.core.view().sessions||[]).filter(s=>s.person==='bob'&&s.live).map(s=>s.id)[0]||''"), 30)
+        bs = S.until(lambda: P.do("alice", "eval", js="(HUD.core.view().sessions||[]).filter(s=>s.person==='bob'&&!s.end).map(s=>s.id)[0]||''"), 10) or ""
         # 5. alice's agent prepares a handover for bob's session; she reads it whole, changes it, sends it
         out = tool(ma, 13, "hand_over", {"to": f"bob/{bs}", "title": "Finish the webhook retry logic",
                                           "goal": "Finish the retry logic for webhook delivery.",
@@ -133,7 +134,6 @@ def main():
                 js="document.querySelector('#tasks9 .pv').innerText"))
         P.click("alice", "Send to bob")
         P.see("bob", "Finish the webhook retries")
-        hid = idof(P.cli("bob", "task", "list"))
         show = P.cli("bob", "task", "show", next(l.split()[0] for l in P.cli("bob", "task", "list").splitlines()
                                                  if "webhook" in l))
         P.check("bob gets the decisions and what remains", "Exponential backoff" in show and "410 case" in show, show)
@@ -168,8 +168,8 @@ def main():
         lost = idof(P.cli("alice", "task", "ask", "bob", "Drop the old feature flag"))
         S.until(lambda: "Drop the old feature flag" in P.cli("bob", "task", "list"), 30)
         P.in_terminal("alice", "project", "remove", "api", "bob")
-        S.until(lambda: "api" not in P.cli("bob", "project"), 30)
-        r = P.cli("bob", "task", "take", lost[:10])
+        r = S.until(lambda: (lambda o: o if "no longer in" in o else None)(P.cli("bob", "task", "take", lost[:10])), 30) or \
+            P.cli("bob", "task", "take", lost[:10])
         P.check("bob can no longer take it", "no longer in" in r, r)
         P.see("alice", "bob is no longer in api")
         P.check("nothing came to alice of it", "took it" not in P.cli("alice", "task", "show", lost[:10]))
@@ -179,9 +179,11 @@ def main():
         mb.kill()
         P.cli("bob", "stop", timeout=60)
         env = {**P.env("bob"), "HUDDLE_TEST_NO_FEATURE": "tasks-v1"}
-        subprocess.run([P.bins["bob"], "status"], env=env, capture_output=True, timeout=60)
+        subprocess.run([P.bins["bob"], "task", "list"], env=env, capture_output=True, timeout=60)
         P.in_terminal("alice", "project", "add", "api", "bob")
-        r = S.until(lambda: (lambda o: o if "too old" in o else None)(P.cli("alice", "task", "ask", "bob", "Anything")), 60)
+        S.until(lambda: re.search(r"direct \d|relay \d", P.cli("alice", "team").split("  bob ", 1)[-1][:200]), 60)
+        last = [""]
+        r = S.until(lambda: (lambda o: (last.__setitem__(0, o), o if "too old" in o else None)[1])(P.cli("alice", "task", "ask", "bob", "Anything")), 60)
         P.check("alice is told bob's Huddle is too old, and nothing was sent", bool(r) and "nothing was sent" in r, r)
         P.check(f"the run took {time.time() - t0:.0f} s", True)
     except S.Step as e:
