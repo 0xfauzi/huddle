@@ -1,37 +1,37 @@
-# Several questions at once in one conversation (issue 31): first pictures
+# Several questions at once in one conversation (issue 31): second pictures
 
-Branch with the work: `claude/new-threads` (not pushed yet). Pictures from the running page, two real daemons
-(alice on mbp, bob on xps), alice's side, the message panel of bob's api-claude open beside the project day.
+Work: `claude/new-threads`. Pictures at deviceScaleFactor 2 from the running page: two real daemons (alice on mbp, bob
+on xps), alice's side, the panel of bob's api-claude open beside the project day. Idea A (fold where it was mixed)
+as chosen before; the first report's reasons stand.
 
-## Two ideas
+## What changed after the review
 
-**A. Fold where it was mixed (chosen).** The panel stays one list in time order. A question and its answers become
-one entry only when something else came between them. The entry stands where its newest message would stand, so what
-is new is still at the bottom, next to the box to write in. Closed: the question, a coloured thread from it to the
-last answer, "Show all 3 answers", and the last answer with its own line of where it got to (given, seen, refused).
-Open: every answer hangs from the same thread, in place. The button stays where it was pressed.
-
-**B. Quote instead of fold.** The list stays exactly in time order and nothing folds; every answer carries one grey
-line of what it answers, and pressing it brings that question into view. It changes the least, but with three
-questions open at once the reader still puts the conversation together in their head, and a thread of thirty is
-thirty separate rows with thirty quotes.
-
-A is chosen because it answers the problem (keep each question with its answers) without changing what a plain back
-and forth looks like: a thread nobody mixed up stays message after message, exactly as before (the first pair in the
-pictures). Marks are the page's own: the sender's dot, a thread in the asker's colour (a coloured thread means a
-message), underlined words for actions, no boxes or cards.
+1. **The line.** One SVG path per thread, from `draw.js` (`D.branch`, built on `D.limb`, the bend the page's lists
+   already use), in the asker's colour at a message thread's weight (`.tm-msg`, 2 px, round caps, solid). It starts at
+   the centre of the question's dot and ends at the centre of each answer's dot; the dots are real elements now, so
+   it is measured, not guessed, and drawn again when the thread changes size. `tests/e2e/page_threads.py` checks it:
+   one path per thread, its starts and ends on dot centres, and nothing of it outside the dots' box. The question's
+   words are indented to its name, so the stem never runs through them. A question this computer does not have is
+   a hollow ring in the asker's colour, and the line starts at it.
+2. **Words.** "Show both answers" for two; "Show all 30 answers" above that.
+3. **A long thread open.** It has "Show the last answer only" under its answers too. Pressed there, the thread closes
+   and the page scrolls so its last answer ends where the button was (measured: 26 px off at the very end of the
+   panel, where there is nothing more to scroll).
+4. **Answering.** Over the field: "It answers “Which branch has the retry fix?” and goes to bob’s Claude Code." with
+   "Write a new message instead"; the button is "Send the answer"; under it: "Sent as you, not as one of your agents.
+   bob’s Claude Code gets it as the answer to its message." The lines about writing to bob as a person are gone while
+   answering. The plain field, not answering, is as before.
 
 ## Pictures
 
-- `pictures/1440-light-closed.png`: three questions asked at once; the first was answered before the next came, so it
-  stays flat; the other two fold.
-- `pictures/1440-light-one-open.png`: one thread open.
-- `pictures/1440-dark.png`, `pictures/720-light.png`.
-- `pictures/1440-light-thirty-open.png`: a thread of thirty, open. Answers whose question never reached this computer
-  say so ("It answers a message this computer does not have.").
+- `1440-light-closed.png`, `1440-light-open.png`, `1440-dark-open.png`, `720-light-closed.png`
+- `1440-light-answering.png`: a thread being answered, with its draft.
+- `1440-light-bob-away.png`: bob's Huddle stopped; the conversation is all there.
+- `1440-light-question-missing.png`: the question was deleted from this computer.
+- `1440-light-thirty-open.png`, `1440-light-thirty-closed-in-place.png`: thirty answers, then closed from under them.
 
-## Still to do on the branch
+## Found
 
-Answering a thread from the panel (with a draft kept per thread), the day's message line opening its thread in
-place, conversations of earlier days and of a teammate who is away, cleared and expired messages going from every
-place at once, the one-time lines lost on reload, the stopped `huddle listen` mailbox, and the end-to-end script.
+- An agent sending answers fast is cut off after 8 (the send limit); the question then reads "Answered" though the
+  answer never arrived (`And is the release still on for Thursday?` in the pictures). The thirty were put in the
+  store directly for these pictures.
