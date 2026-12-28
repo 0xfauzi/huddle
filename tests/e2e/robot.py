@@ -124,6 +124,8 @@ class Robot:
         time.sleep(1)  # (a press as a request appears is not taken)
         self.ev("alice", "(c=>{if(c)c.scrollTop=c.scrollHeight})(document.querySelector('#stop .cmd'))")
         self.P.click("alice", self.r.choice(("Allow once", "Do not allow")), ms=8000)
+        if not S.until(lambda: not self.waiting(), 15):
+            self.fault("answers", "15 s after alice's answer the page still asks her")
 
     def look(self, who):
         p = self.r.choice(("Team", "Project", "Session", "Turn", "File"))
@@ -135,6 +137,13 @@ class Robot:
     def reload(self, who):
         time.sleep(self.r.choice((0.3, 1, 2)))  # (a draft is kept half a second after the last key)
         self.P.do(who, "reload")
+        self.drawn(who)
+
+    def drawn(self, who):
+        """A person waits until the page is there before they press anything on it."""
+        if not self.P.B("wait", who, js="!!document.querySelector('#map:not([hidden]) #msg,#p9:not([hidden]) *,#proj:not([hidden]) section')", ms=20000).get("ok"):
+            self.fault("reload", f"{who}'s page does not come back within 20 s")
+        time.sleep(0.5)
 
     def size(self, who):
         w, h = self.r.choice(SIZES)

@@ -419,6 +419,83 @@ def part_typeon():
     return run("typeon", {"alice": "mbp", "bob": "xps"}, go)
 
 
+def part_caret():
+    """The page draws itself again often while Claude works: whoever edits the middle of their words keeps their place."""
+    def go(P):
+        live_pair(P, drive=False)
+        for w, label in (("alice", "What should Claude do?"), ("bob", "Suggest something to alice")):
+            P.fill(w, label, "Read the notes and the tests")
+            ev(P, w, "(()=>{const t=document.querySelector('#msg');t.focus();t.setSelectionRange(5,8);return 1})()")
+            ev(P, w, "(async()=>{for(let i=0;i<3;i++){HUD.core.redraw();await new Promise(k=>setTimeout(k,120))}return 1})()")
+            at = ev(P, w, "[document.querySelector('#msg').selectionStart,document.querySelector('#msg').selectionEnd,document.activeElement.id]")
+            P.check(f"{w}'s choice of a word outlives a redraw", at == [5, 8, "msg"], at)
+            for ch in "both ":
+                P.do(w, "press", key="Space" if ch == " " else ch)
+                ev(P, w, "(async()=>{HUD.core.redraw();await new Promise(k=>setTimeout(k,60));return 1})()")
+            v = ev(P, w, "document.querySelector('#msg').value")
+            P.check(f"{w} types over it, letter by letter through redraws, where it stood", v == "Read both  notes and the tests", v)
+    return run("caret", {"alice": "mbp", "bob": "xps"}, go)
+
+
+BOXES = """(async()=>{const vis=e=>e.checkVisibility?.()!==false&&!e.disabled&&!e.readOnly,name=e=>e.getAttribute('aria-label')||(e.labels?.[0]?.textContent||'').trim()||e.placeholder||e.id;
+ const all=()=>[...document.querySelectorAll('textarea,input:not([type]),input[type=text],input[type=search]')].filter(vis),out=[];
+ for(const nm of all().map(name)){const e=all().find(x=>name(x)===nm);if(!e)continue;const was=e.value;e.focus();e.select();document.execCommand('insertText',false,'one two three');e.setSelectionRange(4,7);
+  for(let i=0;i<3;i++){HUD.core.redraw();await new Promise(k=>setTimeout(k,90))}HUD.core.refetch(0);await new Promise(k=>setTimeout(k,700));
+  const a=document.activeElement,ok=name(a)===nm&&a.value==='one two three'&&a.selectionStart===4&&a.selectionEnd===7;
+  out.push([nm,ok,ok?'':`focus ${a.tagName} ${name(a)||''}; value ${JSON.stringify(a.value??all().find(x=>name(x)===nm)?.value??null)}; at ${a.selectionStart},${a.selectionEnd}`]);
+  const z=all().find(x=>name(x)===nm);if(z){z.focus();z.select();document.execCommand('insertText',false,was)||(z.value=was,z.dispatchEvent(new Event('input',{bubbles:true})))}}
+ return out})()"""
+
+
+def part_boxes():
+    """Every box a person can write in, on every screen reached here, keeps their words, the focus and the cursor through a redraw."""
+    def go(P):
+        live_pair(P)
+        seen = set()
+
+        def sweep(w, where):
+            time.sleep(1.2)
+            for nm, ok, why in ev(P, w, BOXES) or []:
+                seen.add(nm)
+                P.check(f"{w}, {where}: \"{nm}\" keeps words, focus and cursor", ok, why)
+
+        def opens(w, *names):
+            for n in names:
+                P.click(w, n, ms=8000)
+        send(P, "bob", "A thought of bob", suggest=True)
+        P.see("alice", "A thought of bob", ms=20000)
+        sweep("alice", "session")
+        for link in ("Answer bob", "Write down a decision", "Ask someone in", "Write to bob"):
+            try:
+                P.click("alice", link, ms=6000)
+            except S.Step as e:
+                P.check(f"alice can press {link}", False, str(e)[:200])
+                continue
+            sweep("alice", link)
+            P.do("alice", "press", key="Escape")
+            tab(P, "alice", "Session")
+        for w in ("alice", "bob"):
+            for t in ("Team", "Project"):
+                tab(P, w, t)
+                sweep(w, t)
+        P.click("alice", "Session", within="Zoom", withinRole="navigation")
+        send(P, "alice", "RUN: ls src")
+        P.see("alice", "Do not allow", ms=20000)
+        sweep("bob", "Project while a request waits")
+        tab(P, "bob", "Session")
+        P.click("bob", "Add a word for alice", ms=8000)
+        sweep("bob", "a request")
+        P.click("alice", "Say why", ms=8000)
+        sweep("alice", "Say why")
+        for w in ("alice", "bob"):
+            P.click(w, "Team", within="Zoom", withinRole="navigation")
+            P.click(w, "This computer", ms=8000)
+            sweep(w, "This computer")
+        print("boxes:", sorted(seen), flush=True)
+        P.check("the sweep met at least seven boxes", len(seen) >= 7, sorted(seen))
+    return run("boxes", {"alice": "mbp", "bob": "xps"}, go)
+
+
 def at_once(P, who_js):
     """Each page presses its button at the same moment (a shared clock, 1.5 s from now)."""
     t = int(time.time() * 1000) + 1500
@@ -1365,7 +1442,7 @@ def part_killask():
     return run("killask", {"alice": "mbp", "bob": "xps"}, go)
 
 
-PARTS = {"typeon": part_typeon, "pressacts": part_pressacts, "killask": part_killask, "guestsleep": part_guestsleep, "guestsleep2": lambda: part_guestsleep(True), "endit": part_endit, "outopen": part_outopen, "outreload": part_outreload, "outreload2": lambda: part_outreload(True), "outreload3": lambda: part_outreload("kill"), "crashwhy": part_crashwhy, "guestcrash": part_guestcrash, "morning": part_morning, "outstopped": part_outstopped,
+PARTS = {"boxes": part_boxes, "caret": part_caret, "typeon": part_typeon, "pressacts": part_pressacts, "killask": part_killask, "guestsleep": part_guestsleep, "guestsleep2": lambda: part_guestsleep(True), "endit": part_endit, "outopen": part_outopen, "outreload": part_outreload, "outreload2": lambda: part_outreload(True), "outreload3": lambda: part_outreload("kill"), "crashwhy": part_crashwhy, "guestcrash": part_guestcrash, "morning": part_morning, "outstopped": part_outstopped,
          "watchagain": part_watchagain, "twogrants": part_twogrants, "drivekill": part_drivekill, "rejoin": part_rejoin, "hostback": part_hostback, "update": part_update, "join2": part_join2, "relay": part_relay, "net": part_net, "nowin": part_nowin, "fourth": part_fourth, "runout": part_runout, "removed": part_removed, "race": part_race,
          "twice": part_twice, "look": part_look, "hoststop": part_hoststop, "hostkill": part_hostkill, "guestkill": part_guestkill,
          "crash": part_crash}
