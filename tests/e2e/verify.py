@@ -243,7 +243,7 @@ try:
     else:
         out = in_terminal("carol", ["verify", "bob"], lambda code: "confirm\n" + code)
         check("no screen: nothing recorded, and it says what to do today",
-              "there is no screen here to ask you on" in out and "Today: run `huddle verify bob` on a computer" in out
+              "there is no screen here to ask you on" in out and "Do it on your Huddle page here instead" in out
               and "type this code" not in out and keys("carol", "xps") == "unverified", out)
     out = in_terminal("alex", ["verify", "bob"], lambda code: "confirm\n" + code.lower())
     check("alex confirms in the window", "Verified bob's 1 machine" in out and "A Huddle window is open" in out
