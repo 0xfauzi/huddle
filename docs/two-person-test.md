@@ -112,8 +112,8 @@ Invoke-WebRequest https://raw.githubusercontent.com/0xfauzi/huddle/<branch>/inst
 powershell -ExecutionPolicy Bypass -File install.ps1 -Version <version>
 ```
 
-The script picks the archive for the computer, downloads it and its checksum from the release (through `gh` when a
-plain download is refused, as it was while the repository was private), checks the checksum before unpacking, and puts
+The script picks the archive for the computer, downloads it and its checksum from the release, checks the checksum
+before unpacking, and puts
 `huddle` in `~/.local/bin` (Windows: `%LOCALAPPDATA%\Programs\huddle`). It says whether that folder is on your PATH and
 changes nothing else. If it says the folder is not on PATH, do what it prints and open a new terminal. A release still
 in draft is not found; a test release (`v0.1.0-rc.1`) must be named, since "latest" skips it. Neither was tried
@@ -133,7 +133,13 @@ The builds are not signed. What to expect the first time:
   with no way to run it anyway; then build from source, or ask the user. None of this was seen on a real Windows
   computer: unverified.
 
-**Second choice: build from source** (needs git and a Rust toolchain), from the branch the user names:
+**Without a release: an archive at hand.** The release workflow run by hand on a branch (Actions, "release", "Run
+workflow") keeps each computer's archive and checksum as that run's artifacts. Download the one for your computer
+(`huddle-aarch64-apple-darwin` on an Apple silicon Mac, `huddle-x86_64-unknown-linux-musl` on most Linux computers;
+GitHub asks you to sign in), then `sh install.sh --file ~/Downloads/huddle-aarch64-apple-darwin.zip`: it checks the
+archive against its checksum and installs it as above. Not yet run on macOS or Windows.
+
+**Last choice: build from source** (needs git and a Rust toolchain), from the branch the user names:
 
 ```sh
 git clone https://github.com/0xfauzi/huddle
@@ -166,7 +172,8 @@ Result: ______
 
 ### 1. Team (H, then G). Checks U10.
 
-H: `huddle init --as <host> --relay <the relay's address>` (or `--no-relay` on the same network or a VPN) then
+H: `huddle init <team> --as <host> --relay <the relay's address>` (or `--no-relay` on the same network or a VPN)
+then
 `huddle link`, and sends the link to G privately. G: `huddle join <link> --as
 <guest>`. Both: `huddle team`.
 

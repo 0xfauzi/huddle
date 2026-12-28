@@ -2,7 +2,18 @@ use super::Daemon;
 use crate::{CLI, approval, proto::*, util};
 use anyhow::Result;
 use serde_json::{Value, json};
-use std::{sync::Arc, time::Duration};
+use std::{
+    sync::{Arc, OnceLock},
+    time::Duration,
+};
+
+/// The program file this daemon started from, with its modification time then (`util::program_stamp`).
+static STARTED_FROM: OnceLock<Option<(String, u64)>> = OnceLock::new();
+
+/// Called once as the daemon starts, before an update can replace the file.
+pub fn remember_program() {
+    let _ = STARTED_FROM.set(util::program_stamp());
+}
 
 /// How long `huddle doctor --peer` waits for each of that person's machines to answer.
 const PEER_WAIT: Duration = Duration::from_secs(20);
@@ -57,6 +68,7 @@ impl Daemon {
         DoctorInfo {
             version: env!("CARGO_PKG_VERSION").into(),
             pid: std::process::id(),
+            program: STARTED_FROM.get().cloned().flatten(),
             team: team.as_ref().map(|t| t.whole_name()),
             network_up: net.is_some(),
             relays: net.as_ref().map(|n| n.relay_states()).unwrap_or_default(),
