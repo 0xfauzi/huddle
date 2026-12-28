@@ -250,7 +250,7 @@ os.execv("{BIN}", ["{BIN}", "fake-claude-stream", *a])
         self.results.append((name, ok))
         with LOCK:
             print(f"{'PASS' if ok else 'FAIL'}: [{time.time() - T0:5.1f}s] {self.name}: {name}"
-                  + ("" if ok else f"\n      {str(detail)[:1500]}"), flush=True)
+                  + ("" if ok else f"\n      {str(detail)[:2600]}"), flush=True)
         return ok
 
     # ---- the page, as a person uses it ----
