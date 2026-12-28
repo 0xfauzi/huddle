@@ -677,7 +677,7 @@ def part_twicereload():
             try:
                 P.do("bob", "reload")
             except S.Step as e:  # (the page's own reload took this one's place: reloaded all the same)
-                if "ERR_ABORTED" not in str(e):
+                if "ERR_ABORTED" not in str(e) and "Not attached to an active page" not in str(e):
                     raise
             ok = S.until(lambda: "Send to Claude" in body(P, "bob"), 20)
             time.sleep(4)  # (a page taken for closed is let go of within three seconds)

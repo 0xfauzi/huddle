@@ -99,7 +99,10 @@ class Systemd:
             self.keeps_running()
 
     def keeps_running(self):
-        """A service that stays up is there a moment later (GitHub's runners do a one-off job, then list nothing)."""
+        """A service that stays up is there a moment later. GitHub's runners pass this, and still start none of Huddle's
+        services: what the service does is not tested there, only where this script runs on a computer of its own."""
+        if os.environ.get("GITHUB_ACTIONS"):
+            return False
         subprocess.run(["systemd-run", "--user", "--quiet", "--unit", "huddle-try", "sleep", "8"], env=self.env, capture_output=True, timeout=60)
         time.sleep(3)
         there = re.search(r"huddle-try\.service\s+loaded\s+active\s+running", self.units())
