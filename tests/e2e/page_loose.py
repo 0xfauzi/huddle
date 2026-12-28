@@ -257,7 +257,7 @@ def part_asleep():
         P.shot("alice", "bob-asleep")
         ta = P.text("alice")
         P.check("alice's page says bob is away, and since when", away(ta), ta[:800])
-        said = until(lambda: "stopped answering" in P.text("bob"), 20)
+        said = until(lambda: "stopped answering" in P.text("bob"), 45)  # (the page says so after 35 s of silence)
         P.check("bob's own page says Huddle does not answer", said, P.text("bob")[:600])
         P.shot("bob", "own-page-asleep")
         print("      bob's page while his Huddle sleeps:\n        " + P.text("bob")[:400].replace("\n", " | "),

@@ -560,11 +560,11 @@ def part_answerseen():
             send(P, "alice", cmd)
             P.see("alice", "Do not allow", ms=20000)
             P.fill("alice", "What should Claude do?", LONG)
-            for w, h in ((1440, 900), (1440, 760), (1100, 760), (1280, 720), (720, 900)):
+            for w, h in ((1440, 900), (1440, 760), (1100, 760), (1280, 720), (1280, 640), (720, 900)):
                 P.do("alice", "size", width=w, height=h)
                 time.sleep(2)
                 a = P.do("alice", "eval", js=AT)
-                P.shot("alice", f"answerseen-{n}-{w}")
+                P.shot("alice", f"answerseen-{n}-{w}-{h}")
                 P.check(f"{'a long' if n else 'a short'} command at {w} by {h}: both answers are in the window",
                         a["yes"] and a["no"] and a["yes"][0] >= 0 and max(a["yes"][1], a["no"][1]) <= a["win"], a)
             P.check("the draft rests on a whole line", a["off"] in (0, 1, 21, 25), a)
@@ -621,7 +621,7 @@ def part_cutallow():
         P.see("alice", "Do not allow", ms=20000)
         P.fill("alice", "What should Claude do?", LONG)
         time.sleep(1.5)
-        for w, h in ((720, 900), (1100, 760), (1440, 900)):
+        for w, h in ((720, 900), (1100, 760), (1280, 640), (1440, 900)):
             P.do("alice", "size", width=w, height=h)
             P.do("alice", "reload")
             seen, bad = [], None
@@ -657,6 +657,138 @@ def part_slowreload():
         S.until(lambda: "bob follows" not in " ".join(body(P, "alice").split()), 12)
         P.check("he closes the page: alice sees that he left within five seconds", time.time() - t0 < 5, f"{time.time() - t0:.1f} s; {body(P, 'alice')[:900]}")
     return run("slowreload", {"alice": "mbp", "bob": "xps"}, go)
+
+
+def part_twicereload():
+    """bob drives and reloads his page twice, the second time before, while and after the first comes back: he still drives."""
+    def go(P):
+        live_pair(P)
+        let_drive(P)
+        for gap in (0, 0.05, 0.15, 0.3, 0.6, 1, 2):
+            for _ in range(2):
+                P.do("bob", "eval", js=f"setTimeout(()=>location.reload(),{int(gap * 1000)}),1")
+                time.sleep(gap + 0.1)
+            P.do("bob", "reload")
+            ok = S.until(lambda: "Send to Claude" in body(P, "bob"), 20)
+            time.sleep(4)  # (a page taken for closed is let go of within three seconds)
+            t = body(P, "bob")
+            P.check(f"reloaded three times, {gap} s apart: he is in it and drives", ok and "Send to Claude" in t and "bob drives" in " ".join(body(P, "alice").split()), t[:500])
+            if "Send to Claude" not in t:
+                P.shot("bob", f"twicereload-{gap}")
+                break
+    return run("twicereload", {"alice": "mbp", "bob": "xps"}, go)
+
+
+def part_boxstays():
+    """bob loads his page again and types at once, while it still comes in: the box grows for his words and never falls back,
+    so the buttons under it do not jump."""
+    LONG = "read the tests again and say what fails " * 5
+    WATCH = ("new Promise(res=>{const H=[],t0=performance.now();let typed=0;const g=()=>{const n=performance.now(),t=document.querySelector('#msg'),s=document.querySelector('#send');"
+             "if(t&&!typed&&n>%d){typed=1;t.focus();t.select();document.execCommand('insertText',false,%s)}"
+             "if(typed&&t)H.push([Math.round(n),t.offsetHeight,Math.round(s.getBoundingClientRect().top)]);if(n-t0<2500)requestAnimationFrame(g);else res(H)};g()})")
+    def go(P):
+        live_pair(P)
+        let_drive(P)
+        P.do("bob", "size", width=1440, height=900)
+        for d in (100, 250, 400, 550, 700, 900):
+            P.do("bob", "reload")
+            H = P.do("bob", "eval", js=WATCH % (d, json.dumps(LONG)))
+            fell = [(a, b) for a, b in zip(H, H[1:]) if b[1] < a[1] - 8 or b[2] < a[2] - 8]
+            P.check(f"typed {d} ms after a reload: the box grows and does not fall back", H and H[-1][1] > 150 and not fell, (fell[:3], H[-1:]))
+            P.do("bob", "eval", js="(()=>{const t=document.querySelector('#msg');t.focus();t.select();document.execCommand('delete');return 1})()")
+            time.sleep(1.5)
+    return run("boxstays", {"alice": "mbp", "bob": "xps"}, go)
+
+
+def part_slidepress():
+    """bob drives and presses "Send to Claude" just as the box above it gets smaller, so that "Give back" slides to where Send
+    stood: the wheel stays with him. A press on Give back once it stands still counts, also right after he scrolled."""
+    def go(P):
+        live_pair(P)
+        let_drive(P)
+        mid = lambda q: P.do("bob", "eval", js=f"(()=>{{const b=document.querySelector('{q}').getBoundingClientRect();return [b.x+b.width/2,b.y+b.height/2]}})()")
+        put = lambda n: P.do("bob", "eval", js=f"(()=>{{const t=document.querySelector('#msg');t.focus();t.select();document.execCommand('insertText',false,Array.from({{length:{n}}},()=>'line').join('\\n'));return 1}})()")
+        drives = lambda: "bob drives" in " ".join(body(P, "alice").split())
+        P.do("bob", "size", width=1440, height=700)
+        put(9)
+        time.sleep(1.5)
+        sx, sy = mid("#send")
+        fit = None
+        for n in range(8, 1, -1):  # (how many lines bring Give back to where Send stood)
+            put(n)
+            time.sleep(1)
+            if abs(mid("#give")[1] - sy) < 14:
+                fit = n
+                break
+        P.check("with fewer lines Give back stands where Send stood", fit, (sx, sy, mid("#give")))
+        gx = mid("#give")[0]
+        put(9)
+        time.sleep(1.5)
+        put(fit)
+        P.do("bob", "mouse", x=gx, y=sy)
+        time.sleep(2)
+        P.check("a press where Send stood a moment ago does not give the wheel back", drives(), body(P, "bob")[:500])
+        P.do("bob", "eval", js="scrollTo(0,60),1")
+        time.sleep(0.05)
+        x, y = mid("#give")
+        P.do("bob", "mouse", x=x, y=y)
+        P.check("pressed where it stands, right after a scroll, it does", S.until(lambda: not drives(), 10), body(P, "bob")[:500])
+    return run("slidepress", {"alice": "mbp", "bob": "xps"}, go)
+
+
+def part_heirless():
+    """bob's browser crashes while he drives; he opens Huddle again and is back in. Half a minute after the crash Huddle lets go
+    of the crashed page: that this happens while the new page is being loaded again takes nothing from him."""
+    def go(P):
+        live_pair(P)
+        let_drive(P)
+        P.do("bob", "close")
+        t0 = time.time()
+        P.open_huddle("bob")
+        if not S.until(lambda: "Send to Claude" in body(P, "bob"), 10):
+            P.click("bob", "Open")
+        P.see("bob", "Send to Claude", ms=20000)
+        time.sleep(max(0, 25 - (time.time() - t0)))
+        n = 0
+        while time.time() - t0 < 36:
+            P.do("bob", "eval", js="location.reload(),1")
+            time.sleep(0.35)
+            n += 1
+        time.sleep(5)
+        t = body(P, "bob")
+        P.check(f"loaded again {n} times as the crashed page is let go of: he drives", "Send to Claude" in t and "bob drives" in " ".join(body(P, "alice").split()), t[:500])
+        P.do("alice", "close")  # (the same for the host: her session goes on for both)
+        t0 = time.time()
+        P.open_huddle("alice")
+        time.sleep(max(0, 25 - (time.time() - t0)))
+        while time.time() - t0 < 36:
+            P.do("alice", "eval", js="location.reload(),1")
+            time.sleep(0.35)
+        time.sleep(5)
+        t = body(P, "bob")
+        P.check("the same with the host's page: the session goes on for bob", "alice’s computer" in t and ("Suggest" in t or "Send to Claude" in t), t[:500])
+    return run("heirless", {"alice": "mbp", "bob": "xps"}, go)
+
+
+def part_portagain():
+    """alice closes Huddle's page, and later opens it again: it has the address it had (a fixed one in a workspace, where
+    another cannot be reached at all), and between the two nothing holds that address."""
+    def go(P):
+        P.open_huddle("alice")
+        port = lambda: open(os.path.join(P.hh("alice"), "live", "port")).read().strip()
+        a = port()
+
+        def free():
+            import socket
+            with socket.socket() as s:
+                s.settimeout(1)
+                return s.connect_ex(("127.0.0.1", int(a))) != 0
+        for n in ("once", "twice"):
+            P.do("alice", "eval", js="setTimeout(()=>location.href='about:blank',0),1")
+            P.check(f"closed {n}: Huddle lets go of the page's address", S.until(free, 90, 1), a)
+            P.open_huddle("alice")
+            P.check(f"opened again after closing {n}: the same address", port() == a, (a, port()))
+    return run("portagain", {"alice": "mbp"}, go)
 
 
 def at_once(P, who_js):
@@ -1605,7 +1737,7 @@ def part_killask():
     return run("killask", {"alice": "mbp", "bob": "xps"}, go)
 
 
-PARTS = {"sentback": part_sentback, "cutallow": part_cutallow, "slowreload": part_slowreload, "answerseen": part_answerseen, "heldprompt": part_heldprompt, "codereload": part_codereload, "boxes": part_boxes, "caret": part_caret, "typeon": part_typeon, "pressacts": part_pressacts, "killask": part_killask, "guestsleep": part_guestsleep, "guestsleep2": lambda: part_guestsleep(True), "endit": part_endit, "outopen": part_outopen, "outreload": part_outreload, "outreload2": lambda: part_outreload(True), "outreload3": lambda: part_outreload("kill"), "crashwhy": part_crashwhy, "guestcrash": part_guestcrash, "morning": part_morning, "outstopped": part_outstopped,
+PARTS = {"boxstays": part_boxstays, "slidepress": part_slidepress, "heirless": part_heirless, "twicereload": part_twicereload, "portagain": part_portagain, "sentback": part_sentback, "cutallow": part_cutallow, "slowreload": part_slowreload, "answerseen": part_answerseen, "heldprompt": part_heldprompt, "codereload": part_codereload, "boxes": part_boxes, "caret": part_caret, "typeon": part_typeon, "pressacts": part_pressacts, "killask": part_killask, "guestsleep": part_guestsleep, "guestsleep2": lambda: part_guestsleep(True), "endit": part_endit, "outopen": part_outopen, "outreload": part_outreload, "outreload2": lambda: part_outreload(True), "outreload3": lambda: part_outreload("kill"), "crashwhy": part_crashwhy, "guestcrash": part_guestcrash, "morning": part_morning, "outstopped": part_outstopped,
          "watchagain": part_watchagain, "twogrants": part_twogrants, "drivekill": part_drivekill, "rejoin": part_rejoin, "hostback": part_hostback, "update": part_update, "join2": part_join2, "relay": part_relay, "net": part_net, "nowin": part_nowin, "fourth": part_fourth, "runout": part_runout, "removed": part_removed, "race": part_race,
          "twice": part_twice, "look": part_look, "hoststop": part_hoststop, "hostkill": part_hostkill, "guestkill": part_guestkill,
          "crash": part_crash}

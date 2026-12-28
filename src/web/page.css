@@ -1987,5 +1987,7 @@ section.fold9 svg path.tm-hair{stroke-linecap:round}
 .stop .inherit:has(+.btns){margin-bottom:16px}.stop .btns #yes:not(:disabled),.stop .btns #no{padding-left:13px;padding-right:13px}
 /* while something waits for an answer, a long draft over it gives up lines and scrolls, so both answers stay in the window (roomAsk in page.js measures how many) */
 #map:not(.tiny):has(#stop) #next textarea{max-height:min(40vh,285px,var(--cap9,285px))}
+/* no room for a request under what stands over it (page.js roomAsk): the column closes up */
+#map.tight9:not(.tiny):not(.x9m) #next{padding-top:10px}#map.tight9 #next #back9{display:none}#map.tight9 #next textarea{min-height:38px}#map.tight9 .ask:not(.strip) b{-webkit-line-clamp:3}
 /* beside a wide button these words had room for one word a line: they take a line of their own, and the button goes under them */
 #next .act:has(>.kw9){flex-wrap:wrap}#next .act>.key.kw9{flex:1 1 190px}#next .act:has(>.kw9)>.k{margin-left:auto}

@@ -1,0 +1,26 @@
+# Every script here that no automatic run includes, and why. The full run (e2e-all.yml) stops when a script is in none of
+# runs.txt, runs-real.txt and this list, so that none is forgotten.
+activity_bench.py: a measurement
+approval_bench.py: a measurement
+history_bench.py: a measurement
+joined_bench.py: a measurement
+linklag.py: a measurement
+net_trace.py: a measurement
+tray_memory.py: a measurement
+places_giant.py: a measurement, on a repository it is given
+page_touch.py: pictures on a phone; needs a folder
+page_r_team.py: builds a team to look at and keeps it running
+lines.py: runs inside a lab of two lasting Huddles, not alone
+bandcmds.py: needs a Claude Code account
+lookask.py: needs a Claude Code account
+realwheel.py: needs a Claude Code account
+hermes.py: needs the Hermes agent installed
+together.py: e2e-all.yml, job mixed (needs an older Huddle)
+mixed_versions.py: e2e-all.yml, job mixed (needs an older Huddle)
+mixed_session.py: e2e-all.yml, job mixed (needs an older Huddle)
+robot.py: robot.yml
+robot_faults.py: robot.yml
+fake_codex_appserver.py: used by others
+leftovers.py: used by others
+page_story.py: used by others
+proofs.py: used by others

@@ -26,7 +26,13 @@ jobs:
           # one line per run: the script and, where it has parts, the part
           python3 - <<'P' >> "$GITHUB_OUTPUT"
           import json
-          print("runs=" + json.dumps([l.strip() for l in open("runs.txt") if l.strip()]))
+          import os, sys
+          runs = [l.strip() for l in open("runs.txt") if l.strip()]
+          known = {l.split()[0].rstrip(":") for f in ("runs.txt", "runs-real.txt", "runs-not.txt") for l in open(f) if l.strip()}
+          lost = sorted(f for f in os.listdir(".") if f.endswith(".py") and f not in known)
+          if lost:
+              sys.exit(f"in none of runs.txt, runs-real.txt and runs-not.txt: {lost}")
+          print("runs=" + json.dumps(runs))
           P
         id: list
       - uses: actions/upload-artifact@v4
@@ -52,7 +58,13 @@ jobs:
             npm i -g playwright@1 >/dev/null && npx playwright install --with-deps chromium >/dev/null
           fi
         env: { RUN: "${{ matrix.run }}" }
-      - run: NODE_PATH=$(npm root -g) python3 tests/e2e/${{ matrix.run }}
+      # (page_loose.py as root: networks of its own, and a user's service manager. No check at all is a failure too.)
+      - run: |
+          set -o pipefail; as=; [[ "$RUN" == page_loose.py* ]] && as="sudo env PATH=$PATH HOME=$HOME"
+          $as env NODE_PATH=$(npm root -g) python3 tests/e2e/$RUN 2>&1 | tee out.txt
+          grep -qE "PASS|passed|: fine|^ok" out.txt || { echo "it checked nothing"; exit 1; }
+          grep "^SKIP" out.txt | sed 's/^/::warning::/' || true
+        env: { RUN: "${{ matrix.run }}" }
       - run: test ! -s target/lock-order.log || { cat target/lock-order.log; exit 1; }
         if: always()
   # Friends do not all update on one day: this Huddle with the main before it (on a branch: with main), both ways round.
@@ -70,10 +82,16 @@ jobs:
           old=$BEFORE; [ "$GITHUB_REF" = refs/heads/main ] && git cat-file -e "$old^{commit}" || old=origin/main
           git worktree add --detach "$RUNNER_TEMP/old" "$old" && git -C "$RUNNER_TEMP/old" log --oneline -1
           (cd "$RUNNER_TEMP/old" && CARGO_TARGET_DIR="$GITHUB_WORKSPACE/target" cargo build --locked)
-          mv target/debug/huddle "$RUNNER_TEMP/huddle-old" && touch src/main.rs && cargo build --locked
+          mv target/debug/huddle "$RUNNER_TEMP/huddle-old"
+          # and the last main from before people worked together this way, for together.py
+          git -C "$RUNNER_TEMP/old" checkout --detach -q 273add0
+          (cd "$RUNNER_TEMP/old" && CARGO_TARGET_DIR="$GITHUB_WORKSPACE/target" cargo build --locked)
+          mv target/debug/huddle "$RUNNER_TEMP/huddle-older" && touch src/main.rs && cargo build --locked
         env: { BEFORE: "${{ github.event.before }}" }
       - run: npm i -g playwright@1 >/dev/null && npx playwright install --with-deps chromium >/dev/null
       - run: NODE_PATH=$(npm root -g) HUDDLE_OLD=$RUNNER_TEMP/huddle-old python3 tests/e2e/mixed_session.py
       # a whole team, upgraded one computer at a time (root: in a network namespace of its own)
       - run: sudo env "PATH=$PATH" "HOME=$HOME" NODE_PATH=$(npm root -g) HUDDLE_OLD_BIN=$RUNNER_TEMP/huddle-old python3 tests/e2e/mixed_versions.py
+        if: always()
+      - run: HUDDLE_OLD_BIN=$RUNNER_TEMP/huddle-older python3 tests/e2e/together.py
         if: always()

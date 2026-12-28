@@ -85,6 +85,9 @@ const readline = require('readline');
       case 'click': {
         const l = find(m);
         await l.scrollIntoViewIfNeeded({ timeout: ms }).catch(() => {});
+        // nobody presses a button within a quarter of a second of its coming to stand there (page.js, SLID)
+        await l.waitFor({ timeout: ms });
+        await new Promise(d => setTimeout(d, 260));
         // held as long as a person holds a press: what redraws the page in between must not lose it
         await l.click({ timeout: ms, delay: +(process.env.HUDDLE_PRESS_MS ?? 100) });
         return true;
@@ -114,6 +117,8 @@ const readline = require('readline');
       // a press that saves a file: where the browser put it, copied to m.path
       case 'download': { const [d] = await Promise.all([get(m.page).page.waitForEvent('download', { timeout: ms }), find(m).click({ timeout: ms })]); await d.saveAs(m.path); return d.suggestedFilename(); }
       case 'choose': { await find(m).selectOption(m.value, { timeout: ms }); return true; }
+      // (the mouse alone, at a point: no waiting for anything to stand still)
+      case 'mouse': await get(m.page).page.mouse.click(m.x, m.y, { delay: m.delay || 0 }); return true;
       case 'press': await get(m.page).page.keyboard.press(m.key); return true;
       case 'hover': { const l = m.css ? get(m.page).page.locator(m.css).first() : find(m); await l.scrollIntoViewIfNeeded({ timeout: ms }).catch(() => {}); await l.hover({ timeout: ms }); return true; }
       case 'size': await get(m.page).page.setViewportSize({ width: m.width, height: m.height || 900 }); return true;

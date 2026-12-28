@@ -129,6 +129,7 @@ class Robot:
         if not self.waiting():
             return False
         time.sleep(1)  # (a press as a request appears is not taken)
+        S.until(lambda: self.ev("alice", "HUD.settled()"), 5, 0.1)  # (rows still sliding to their place are not where they rest)
         if not self.ev("alice", "['#yes','#no'].every(q=>{const e=document.querySelector(q);if(!e)return true;const b=e.getBoundingClientRect();"
                                 "return b.top>=0&&b.bottom<=innerHeight})"):
             self.fault("answers", "Claude waits for alice, and her answers are not in the window")
