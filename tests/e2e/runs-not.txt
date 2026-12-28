@@ -23,4 +23,5 @@ robot_faults.py: robot.yml
 fake_codex_appserver.py: used by others
 leftovers.py: used by others
 page_story.py: used by others
+person.py: used by others
 proofs.py: used by others

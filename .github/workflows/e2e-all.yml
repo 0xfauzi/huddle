@@ -58,11 +58,17 @@ jobs:
             npm i -g playwright@1 >/dev/null && npx playwright install --with-deps chromium >/dev/null
           fi
         env: { RUN: "${{ matrix.run }}" }
-      # (page_loose.py as root: networks of its own, and a user's service manager. No check at all is a failure too.)
+      # the add-on check installs it into a real Claude Code (no account is needed for that)
+      - run: npm i -g @anthropic-ai/claude-code >/dev/null && claude --version
+        if: startsWith(matrix.run, 'mod.py')
+      # (as root: those that make networks or computers of their own, and a user's service manager.
+      # No check at all is a failure too.)
       - run: |
-          set -o pipefail; as=; [[ "$RUN" == page_loose.py* ]] && as="sudo env PATH=$PATH HOME=$HOME"
+          set -o pipefail; as=; [[ "$RUN" =~ ^(page_loose|page_vpn|linkmove|relay_deploy)\.py ]] && as="sudo env PATH=$PATH HOME=$HOME"
+          # (its systemd user manager needs a group of processes that is its own to divide)
+          [[ "$RUN" == page_loose.py* ]] && as="sudo systemd-run --quiet --scope -p Delegate=yes env PATH=$PATH HOME=$HOME"
           $as env NODE_PATH=$(npm root -g) python3 tests/e2e/$RUN 2>&1 | tee out.txt
-          grep -qE "PASS|passed|: fine|^ok" out.txt || { echo "it checked nothing"; exit 1; }
+          grep -qE "PASS|passed|checked$|: fine|^ok" out.txt || { echo "it checked nothing"; exit 1; }
           grep "^SKIP" out.txt | sed 's/^/::warning::/' || true
         env: { RUN: "${{ matrix.run }}" }
       - run: test ! -s target/lock-order.log || { cat target/lock-order.log; exit 1; }

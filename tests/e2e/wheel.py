@@ -71,7 +71,7 @@ try:
     take()
     until(lambda: "Give back" in P.text("bob"), 8)
     # sent at once: told to look first; sent again, it goes
-    L.send(P, "bob", "Say one")
+    P.do("bob", "eval", js="(()=>{const t=document.querySelector('#msg');t.focus();document.execCommand('insertText',false,'Say one');document.querySelector('#send').click();return 1})()")
     check("a prompt sent as the wheel changes hands waits for a second look",
           until(lambda: "You just took the wheel: check where this goes" in P.text("bob"), 3), P.text("bob")[-900:])
     time.sleep(1)

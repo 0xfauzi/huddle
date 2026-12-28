@@ -576,7 +576,9 @@ def check_busy(W):
         for dark in (0, 1):
             for n, name in ((0, "billing"), (1, "platform"), (2, "storefront")):
                 specs.append({"name": f"day-busy-{name}-{w}{'-dark' if dark else ''}", "w": w, "h": h, "dark": dark,
-                              "js": pick(n), "eval": LOOK, "full": w == 400})
+                              "js": pick(n), "eval": LOOK, "full": w == 400,
+                              **({"until": "[...document.querySelectorAll('#cv .tm-fl .mono')].some(e=>e.textContent.includes('%s'))"
+                                           % {"billing": "tax.ts", "storefront": "cart.ts"}[name]} if w == 1440 and name != "platform" else {})})
     got = browser(W, "alice", specs)
     for name, g in got.items():
         if g["hits"]:

@@ -639,6 +639,8 @@ def part_cutallow():
         time.sleep(1)
         a = P.do("alice", "eval", js=CUT)
         P.check("read to its end, it can be allowed", a and a["open"] and a["yes"] == "Allow once", a)
+        P.click("alice", "Do not allow")
+        P.check("and one press on Do not allow is enough", S.until(lambda: not P.do("alice", "eval", js="!!document.querySelector('#stop #yes')"), 10))
     return run("cutallow", {"alice": "mbp", "bob": "xps"}, go)
 
 
@@ -666,7 +668,7 @@ def part_twicereload():
         let_drive(P)
         for gap in (0, 0.05, 0.15, 0.3, 0.6, 1, 2):
             for _ in range(2):
-                P.do("bob", "eval", js=f"setTimeout(()=>location.reload(),{int(gap * 1000)}),1")
+                P.do("bob", "eval", js=f"setTimeout(()=>location.reload(),{int(gap * 1000) + 30}),1")
                 time.sleep(gap + 0.1)
             P.do("bob", "reload")
             ok = S.until(lambda: "Send to Claude" in body(P, "bob"), 20)
@@ -751,7 +753,7 @@ def part_heirless():
         time.sleep(max(0, 25 - (time.time() - t0)))
         n = 0
         while time.time() - t0 < 36:
-            P.do("bob", "eval", js="location.reload(),1")
+            P.do("bob", "eval", js="setTimeout(()=>location.reload(),30),1")
             time.sleep(0.35)
             n += 1
         time.sleep(5)
@@ -762,7 +764,7 @@ def part_heirless():
         P.open_huddle("alice")
         time.sleep(max(0, 25 - (time.time() - t0)))
         while time.time() - t0 < 36:
-            P.do("alice", "eval", js="location.reload(),1")
+            P.do("alice", "eval", js="setTimeout(()=>location.reload(),30),1")
             time.sleep(0.35)
         time.sleep(5)
         t = body(P, "bob")
