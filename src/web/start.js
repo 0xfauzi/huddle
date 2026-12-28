@@ -311,7 +311,10 @@ function relayStep(dw,svg,B,F,W,narrow){const col=mine(),team=ui.team.trim();
  const lay=()=>{const ys=btns.map(b=>b.offsetTop+13),H=opts.offsetHeight,top=box.offsetTop+opts.offsetTop,y9=narrow?-14:yu-top;s2.setAttribute('height',H);s2.style.overflow='visible';
   /* the chosen way lies over the stem the others share */
   paths.forEach((p,i)=>{p.setAttribute('d',narrow?D.limb(4,y9,ys[i],L-12):D.drop(-26,y9,4,ys[i]-24)+D.limb(4,ys[i]-24,ys[i],L-12).replace(/^M[^V]*V[^C]*/,''));if(RELAY_OPT[i][0]===ui.relay)s2.append(p)});
-  s2.querySelector('circle')?.remove();if(narrow)s2.append(C.sv('circle',{cx:4,cy:y9,r:4,style:`fill:${col}`}))};
+  s2.querySelector('.join9')?.remove();s2.querySelector('circle')?.remove();
+  /* narrow: the team's strand comes down to the ways, to the right of your name, above the question, then down the stem: no loose end */
+  if(narrow){const r2=s2.getBoundingClientRect(),rs=svg.getBoundingClientRect(),q=box.querySelector('.ra9q')?.getBoundingClientRect(),sx=rs.left+ex+44-r2.left,sy=rs.top+yu-r2.top,hy=q?q.top-r2.top-12:y9-30,R=Math.min(20,Math.max(4,(hy-sy)/2));
+   if(q&&hy-sy>2*R&&sx>4+2*R){const j=D.fibre(`M${sx} ${sy}V${hy-R}Q${sx} ${hy} ${sx-R} ${hy}H${4+R}Q4 ${hy} 4 ${hy+R}V${y9}`,col,2);j.classList.add('join9');s2.prepend(j)}else s2.append(C.sv('circle',{cx:4,cy:y9,r:4,style:`fill:${col}`}))}};
  requestAnimationFrame(lay);
  const f=h('div',{cls:'ra9f'});f.style.marginLeft=L+'px';box.append(f);
  const st0=HUD.state||{},mark=(ok,half)=>{const m=D.svg(34,14);m.append(D.fibre('M2 7H'+(ok?26:20),ok?col:'var(--life)',ok?3:1.5,half?{dash:'1 6'}:{}));m.append(ok?half?D.ring(28,7,col,4):C.sv('circle',{cx:28,cy:7,r:4,style:`fill:${col}`}):C.sv('line',{x1:24,x2:24,y1:1,y2:13,class:'tm-cut'}));return m};

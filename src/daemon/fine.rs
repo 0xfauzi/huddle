@@ -70,9 +70,28 @@ pub(super) fn fine_line(who: &str, fine: bool, words: &str) -> String {
     format!("{who} says: {head}, {words}{end}")
 }
 
+/// What the host's computer can take from a guest now (`Daemon::host_takes`).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(super) enum HostTakes {
+    Takes,
+    Old,
+    Away,
+}
+
 impl Daemon {
-    fn fine_host_takes(&self, origin: &EndpointId) -> bool {
-        self.net().is_some_and(|n| n.together_link(origin) && n.peer_has(origin, together::FINE_FEATURE))
+    fn fine_host_takes(&self, origin: &EndpointId) -> HostTakes {
+        self.host_takes(origin, together::FINE_FEATURE)
+    }
+
+    /// Whether the host's computer `origin` takes a frame that needs `feature` now: it does; its Huddle is too old
+    /// (its last presence, on this link or before, did not announce it); or it is not reached on a link that takes
+    /// working-together frames right now (asleep, or the link is being made again), which says nothing of its age.
+    pub(super) fn host_takes(&self, origin: &EndpointId, feature: &str) -> HostTakes {
+        let Some(n) = self.net() else { return HostTakes::Away };
+        if n.peer_known(origin) && !n.peer_has(origin, feature) {
+            return HostTakes::Old;
+        }
+        if n.together_link(origin) && n.peer_has(origin, feature) { HostTakes::Takes } else { HostTakes::Away }
     }
 
     /// Whether `id` is the request that waits for the host in the live session joined from here.
@@ -100,9 +119,16 @@ impl Daemon {
             bail!("That request waits no more.");
         }
         let host = w.host.clone();
-        if !self.fine_host_takes(&w.origin) {
-            return Ok(json!({ "ok": false, "error": "old",
-                "words": format!("{host}'s Huddle is too old to take your word: nothing was sent. Tell {host} yourself.") }));
+        match self.fine_host_takes(&w.origin) {
+            HostTakes::Takes => {}
+            HostTakes::Old => {
+                return Ok(json!({ "ok": false, "error": "old",
+                    "words": format!("{host}'s Huddle is too old to take your word: nothing was sent. Tell {host} yourself.") }));
+            }
+            HostTakes::Away => {
+                return Ok(json!({ "ok": false, "error": "away",
+                    "words": format!("{host}'s computer is being reached again: nothing was sent. You can tell {host} once it is.") }));
+            }
         }
         let words = together::plain(words, together::MAX_FINE);
         {
@@ -172,9 +198,10 @@ impl Daemon {
         let host = &w.host;
         let ag = agent_word(&w.agent);
         let shown = together::plain(&w.shown, SHOWN_MAX);
-        let old = !self.fine_host_takes(&w.origin);
+        let takes = self.fine_host_takes(&w.origin);
+        let (old, away) = (takes == HostTakes::Old, takes == HostTakes::Away);
         let line = format!("{ag} waits for {host} to allow: {shown}");
-        let keys = if old || said.is_some() {
+        let keys = if old || away || said.is_some() {
             json!([])
         } else {
             json!([{ "key": "1", "answer": "fine", "label": format!("tell {host} it is fine") },
@@ -189,10 +216,12 @@ impl Daemon {
             0,
             json!({
                 "id": w.request, "kind": "fine", "host": host, "from": host, "session": w.session, "label": w.label,
-                "agent": ag, "shown": w.shown, "at": w.at, "line": line, "keys": keys, "old": old,
+                "agent": ag, "shown": w.shown, "at": w.at, "line": line, "keys": keys, "old": old, "away": away,
                 "said": said_line, "fine": said.as_ref().map(|x| x.0),
                 "note": if old {
                     format!("{host}'s Huddle is too old to take your word here. Tell {host} yourself.")
+                } else if away {
+                    format!("{host}'s computer is being reached again. You can tell {host} once it is.")
                 } else {
                     format!("{host} answers it on {host}'s computer. Your word goes to {host}, not to {ag}.")
                 },
