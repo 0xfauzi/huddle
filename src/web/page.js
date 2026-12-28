@@ -1234,7 +1234,10 @@ function waitFor(w0,s){let e=null;const two9=(a,b)=>h('span',{cls:'two'},a,b),b9
  else if(/^(hosted|halt|leftover)$/.test(w0.kind))e=HUD.screens.sess?.dayWait(w0,s)||null;
  return e}
 const ABOVE=new Map;/* project|width -> sessions whose name stands above their strand: beside it, it touched something */
-function project(resize){const M=$('#map'),V=$('#proj'),was=!M.hidden&&opened&&S?$('#braid')?.getBoundingClientRect():null,firstTime=!V.dataset.on,entering=V.hidden||firstTime;M.hidden=true;V.hidden=false;V.dataset.on=1;U.level='project';
+/* the day drawn anew leaves the page where the person had scrolled to: while its lower parts are out of the drawing the
+   page is short, and the browser takes a place further down back up */
+function project(resize){const V=$('#proj'),sc=$('#scroll'),y=sc.scrollTop,p=V.hidden?null:V.dataset.p;const r=project0(resize);if(p!=null&&p===V.dataset.p&&sc.scrollTop<y)sc.scrollTop=y;return r}
+function project0(resize){const M=$('#map'),V=$('#proj'),was=!M.hidden&&opened&&S?$('#braid')?.getBoundingClientRect():null,firstTime=!V.dataset.on,entering=V.hidden||firstTime;M.hidden=true;V.hidden=false;V.dataset.on=1;U.level='project';
  const ps=PROJ(),P=ps.find(p=>p.name===U.proj)||ps[0];U.proj=P.name;if(entering||V.dataset.p!==P.name)$('#scroll').scrollTop=0;heads();const wf=document.activeElement?.id==='wmsg'?$('#wmsg').selectionStart:-1;if($('#wmsg'))WR=$('#wmsg').value;
  /* a field open to someone who is no longer in the project closes: nothing more can be sent to them from here */if(U.side?.talk&&!P.loose){const t9=sess(U.side.talk);if(t9&&t9.person!==ME&&!P.people.some(q=>q.name===t9.person)){wr9(null);U.side=null;say(`${t9.person} is no longer in ${P.name}.`)}}
  const now=Date.now(),W=$('#scroll').clientWidth,sm=W<900,pad=sm?16:28,right=sm?0:U.side?404:Math.min(330,W*.235),cw=W-pad*2-right;
@@ -1344,7 +1347,7 @@ function project(resize){const M=$('#map'),V=$('#proj'),was=!M.hidden&&opened&&S
  /* the name beside its strand must touch nothing else (another name, another strand): where it would, it stands above its strand at the left, as when the strand starts there */
  if(n&&!sm){const c0=cv.getBoundingClientRect(),lbs=RW.map(r=>{const e=cv.querySelector(`section.sess[data-s="${CSS.escape(r.id)}"]>.lb`);if(!e)return null;const bs=[...e.children].map(c=>c.getBoundingClientRect()).filter(q=>q.width);if(!bs.length)return null;/* the words, not the box they may grow to */return{...r,late:e.classList.contains('late'),l:Math.min(...bs.map(q=>q.left))-c0.left,r:Math.max(...bs.map(q=>q.right))-c0.left,t:Math.min(...bs.map(q=>q.top))-c0.top,bo:Math.max(...bs.map(q=>q.bottom))-c0.top}}).filter(Boolean),hit=(a,b)=>a.l<b.r-1&&b.l<a.r-1&&a.t<b.bo-1&&b.t<a.bo-1,add=new Set;
   for(const a of lbs){if(!a.late)continue;/* (a late title whose words would begin left of the page's edge stands over its strand instead, as one that hits another does) */if(a.l<-.5||lbs.some(b=>b!==a&&hit(a,b))||RW.some(r=>r.id!==a.id&&hit(a,{l:r.a-8,r:r.b+8,t:r.y-r.h,bo:r.y+r.h})))add.add(a.id)}
-  if(add.size){const key=P.name+'|'+W;ABOVE.set(key,new Set([...UP,...add]));return project(resize)}}
+  if(add.size){const key=P.name+'|'+W;ABOVE.set(key,new Set([...UP,...add]));return project0(resize)}}
  /* what waits never climbs over the hours, never runs into the next row, and never under what follows the day (New
     session); measured again whenever what a row holds changes after it was drawn (a refusal added to an ask, the words
     to compare), so that every button of it can be pressed (fitDay) */
