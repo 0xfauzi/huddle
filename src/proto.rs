@@ -1805,6 +1805,9 @@ pub struct LiveActed {
     pub said: String,
     #[serde(default)]
     pub confirm: Option<ConfirmStarted>,
+    /// The whole words of a prompt taken back from the queue: the views show it cut.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
 }
 
 /// What `huddle turn` prints into the session.

@@ -149,9 +149,11 @@ try:
     check("and the line is gone with the request", until(lambda: "appeared just now" not in P.text("alice"), 5), P.text("alice")[-600:])
     # 9. A prompt of alice's that waits its turn is taken back: it does not go in, and its words are in her box again.
     time.sleep(1)
-    L.send(P, "alice", "SLEEP: 5000")
+    nap = 20 if os.environ.get("WHEEL_SHOTS") else 12
+    L.send(P, "alice", f"SLEEP: {nap * 1000}")
     time.sleep(1)
-    L.send(P, "alice", "Queued words to take back")
+    long = "Queued words to take back " + "and more of them " * 30 + "to the last word"
+    L.send(P, "alice", long)
     P.see("alice", "Goes to Claude next", ms=8000)
     if os.environ.get("WHEEL_SHOTS"):
         for wd in (1440, 720):
@@ -161,14 +163,16 @@ try:
                 P.shot("alice", f"queue-{wd}-{'dark' if dk else 'light'}")
         P.B("size", "alice", width=1440)
         P.B("dark", "alice", dark=False)
+    L.ev(P, "alice", "(()=>{const t=document.querySelector('#msg');t.value='A thought begun since';"
+                     "t.dispatchEvent(new Event('input',{bubbles:true}));return 1})()")
     P.click("alice", "Remove")
     check("the waiting prompt is gone from the queue", until(lambda: "Goes to Claude next" not in P.text("alice"), 5),
           P.text("alice")[-600:])
-    check("its words are back in alice's box",
-          "Queued words to take back" in (L.ev(P, "alice", "document.querySelector('#msg')?.value") or ""))
-    time.sleep(7)
+    box = L.ev(P, "alice", "document.querySelector('#msg')?.value") or ""
+    check("all its words are back in alice's box, after what she was writing", box == "A thought begun since\n\n" + long, box)
+    time.sleep(nap + 2)
     check("it never went to Claude", "fake reply to: Queued words to take back" not in P.text("alice")
-          and "fake reply to: SLEEP: 5000" in P.text("alice"), P.text("alice")[-600:])
+          and f"fake reply to: SLEEP: {nap * 1000}" in P.text("alice"), P.text("alice")[-600:])
     P.shot("alice", "unqueue")
 except Exception as e:
     check("no step failed", False, f"{type(e).__name__}: {e}")

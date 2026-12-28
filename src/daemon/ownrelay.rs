@@ -391,7 +391,7 @@ impl Daemon {
     pub(super) async fn relay_asked(self: &Arc<Self>, relays: RelaySet) -> Result<LiveActed> {
         let team = self.team_state().ok_or_else(|| anyhow!("not in a team"))?;
         if self.alone(&team) {
-            return Ok(LiveActed { said: self.set_relay(relays).await?, confirm: None });
+            return Ok(LiveActed { said: self.set_relay(relays).await?, confirm: None, text: None });
         }
         let url = relays.choice.url().map(String::from);
         if let Some(u) = url.as_deref().filter(|_| !relays.unchecked)
@@ -403,7 +403,7 @@ impl Daemon {
         let text = self.relay_text(&team, None, url.as_deref(), command);
         let c =
             self.begin_confirm_async(text, Box::new(move |d| Box::pin(async move { d.set_relay(relays).await })))?;
-        Ok(LiveActed { said: String::new(), confirm: Some(c) })
+        Ok(LiveActed { said: String::new(), confirm: Some(c), text: None })
     }
 
     /// `huddle relay host`, as `relay_asked`. Stopping it, asking about it, and testing again the one the team uses
@@ -425,7 +425,11 @@ impl Daemon {
             _ => None,
         };
         let Some(team) = ask else {
-            return Ok(LiveActed { said: self.own_relay(host, port, address, anyway).await?, confirm: None });
+            return Ok(LiveActed {
+                said: self.own_relay(host, port, address, anyway).await?,
+                confirm: None,
+                text: None,
+            });
         };
         let port = port.or(setting().map(|s| s.port)).unwrap_or(relay::DEFAULT_PORT);
         let address = address.or_else(|| self.relay_address()).ok_or_else(|| {
@@ -436,7 +440,7 @@ impl Daemon {
         let then = Box::new(move |d: Arc<Daemon>| {
             Box::pin(async move { d.host_on(Some(port), Some(address), anyway, false).await }) as _
         });
-        Ok(LiveActed { said: String::new(), confirm: Some(self.begin_confirm_async(text, then)?) })
+        Ok(LiveActed { said: String::new(), confirm: Some(self.begin_confirm_async(text, then)?), text: None })
     }
 
     /// Whether this is the team's only computer: then its relay is nobody else's matter yet.
