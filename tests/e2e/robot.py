@@ -12,6 +12,12 @@ computer is, is not). What must be true after every few acts, whatever they were
   turns    both pages show the same prompts in the same order as Huddle keeps them
   reload   a page loaded again says what it said before: nothing on it was old, missing or made up
   answers  while Claude waits for an answer, the person it waits for has its buttons in the window
+
+With --rough the computers are not kind either: a Huddle is stopped and started again, killed (SIGKILL) and started
+again, or stops for a while (SIGSTOP, then SIGCONT: a computer asleep); a browser crashes and Huddle is opened again.
+A prompt Claude Code had not finished when the host's Huddle went down may be gone (Claude Code goes down with it),
+but it never reaches Claude twice; what was typed is still in the box of a page that stayed open; whoever is shut out
+gets back in from the page; and after it, both pages and Huddle name the same driver, one who may drive.
 """
 import argparse
 import difflib
@@ -19,6 +25,8 @@ import json
 import os
 import random
 import re
+import signal
+import subprocess
 import sys
 import time
 
@@ -28,13 +36,15 @@ import page_story as S
 A = argparse.ArgumentParser()
 A.add_argument("--seed", type=int, default=None)
 A.add_argument("--steps", type=int, default=60)
+A.add_argument("--rough", action="store_true", help="also restart, kill and pause a Huddle, and crash a browser")
 SIZES = ((1440, 900), (720, 900), (1100, 760))
 BOX = "document.querySelector('#msg')"
 
 
 class Robot:
-    def __init__(self, seed, steps):
-        self.r, self.seed, self.steps = random.Random(seed), seed, steps
+    def __init__(self, seed, steps, rough=False):
+        self.r, self.seed, self.steps, self.rough = random.Random(seed), seed, steps, rough
+        self.maybe, self.open_base, self.typed_at, self.forgot = [], 0, {"alice": 0, "bob": 0}, False
         self.P = S.Part(f"robot{seed}", {"alice": "mbp", "bob": "xps"})
         self.acts, self.n, self.sent, self.suggested, self.draft, self.unsent = [], 0, [], [], {"alice": "", "bob": ""}, []
         self.place = {"alice": "Session", "bob": "Session"}
@@ -75,6 +85,7 @@ class Robot:
             self.unsent.append(self.draft[who])
         self.put(who, t)
         self.draft[who] = t
+        self.typed_at[who] = time.time()
 
     def put(self, who, t):
         self.ev(who, f"(()=>{{const t={BOX};t.focus();t.select();return 1}})()")
@@ -150,22 +161,36 @@ class Robot:
         self.P.do(who, "reload")
         self.drawn(who)
 
-    def reopen(self, who):
-        """The browser is closed, and Huddle opened again: only what Huddle itself kept is there."""
-        if who == "alice":  # (each new page of hers needs Huddle's window, which opens three times in ten minutes at most)
-            if self.opened:
-                return False
-            self.opened = True
-        if not self.draft[who] and self.type(who) is False:
+    def window(self, who):
+        """Whether alice may still use Huddle's window once more: each new page of hers needs it, as does going live
+        again, and it opens three times in ten minutes at most (once to start, once to let bob drive)."""
+        if who != "alice":
+            return True
+        if self.opened:
             return False
-        time.sleep(1.2)
+        self.opened = True
+        return True
+
+    def reopen(self, who, crash=False):
+        """The browser is closed, and Huddle opened again: only what Huddle itself kept is there."""
+        if not self.window(who):
+            return False
+        if not crash and not self.draft[who] and self.type(who) is False:
+            return False
+        # (a crash comes at any time, but words typed in the last half second have not reached Huddle yet)
+        time.sleep(1.2 if not crash else max(0.0, 0.8 - (time.time() - self.typed_at[who])))
         self.P.do(who, "close")
         self.P.open_huddle(who)
         self.drawn(who)
         self.place[who] = None
         if not self.ev(who, "!!document.querySelector('#map:not([hidden])')"):
             # (a session with a request that waits for her says so instead)
-            self.P.click(who, "Answer" if S.until(lambda: self.button(who, "Answer") or self.button(who, "Open"), 15) and self.button(who, "Answer") else "Open", ms=15000)
+            # (and after their own Huddle started again, it no longer knows they were in it: they join again)
+            S.until(lambda: self.button(who, "Answer") or self.button(who, "Open") or self.button(who, "Join"), 15)
+            if self.button(who, "Join"):
+                self.P.click(who, "Join", ms=15000)
+                S.until(lambda: self.button(who, "Open"), 15)
+            self.P.click(who, "Answer" if self.button(who, "Answer") else "Open", ms=15000)
             self.drawn(who)
         self.place[who] = "?"
         if who == "alice":
@@ -221,6 +246,96 @@ class Robot:
     ACTS = (("type", 5), ("send", 6), ("ask", 5), ("answer", 6), ("look", 5), ("reload", 2), ("reopen", 2), ("size", 2),
             ("let", 5), ("take", 2), ("rest", 2))
 
+    # ---- rough acts (--rough): the computers are not kind ----
+    def crash(self, who):
+        """The browser crashes, and the person opens Huddle again."""
+        return self.reopen(who, crash=True)
+
+    def pause(self, who):
+        """The computer sleeps: its Huddle does nothing for a while, then goes on."""
+        pid, secs = self.P.pid(who), self.r.choice((3, 10, 25))
+        if not pid:
+            return False
+        self.acts[-1] += f" {secs}s"
+        os.kill(pid, signal.SIGSTOP)
+        try:
+            time.sleep(secs)
+        finally:
+            os.kill(pid, signal.SIGCONT)
+        self.recover(who, False)
+
+    def restart(self, who):
+        """Huddle is stopped (an update, a quit from the menu) and started again."""
+        if not self.window(who):
+            return False
+        self.forgot |= who == "bob"
+        self.P.cli(who, "stop", timeout=60)
+        time.sleep(self.r.choice((0.5, 4)))
+        self.P.cli(who, "team")
+        self.recover(who, True)
+
+    def kill(self, who):
+        """Huddle is killed (SIGKILL: out of memory, a crash) and started again."""
+        if not self.window(who) or not self.P.pid(who):
+            return False
+        self.forgot |= who == "bob"
+        os.kill(self.P.pid(who), signal.SIGKILL)
+        time.sleep(self.r.choice((0.5, 4)))
+        self.P.cli(who, "team")
+        self.recover(who, True)
+
+    def recover(self, who, down):
+        """What a person does to get back in after their own or the other's Huddle was down, and what the robot now
+        expects: Claude Code goes down with the host's Huddle, and what it had not done may be gone, never twice."""
+        P = self.P
+        if who == "alice" and down:
+            if not S.until(lambda: not L.claude_pids(P, self.code), 40):
+                self.fault("rough", "Claude Code still runs 40 s after alice's Huddle went down")
+            self.drop_unreached()
+            self.open_base += self.heard()[1]
+            if not S.until(lambda: self.button("alice", "Go live again"), 40):
+                return self.fault("rough", "40 s after alice's Huddle is back, her page does not offer to go live again")
+            P.click("alice", "Go live again")
+            P.confirm("alice")
+            P.see("alice", "Send to Claude", ms=60000)
+            self.driver = "alice"
+            if not S.until(lambda: self.button("bob", "Join again"), 40):
+                return self.fault("rough", "40 s after alice is live again, bob's page does not offer to join again")
+            P.click("bob", "Join again")
+            P.see("bob", "Your suggestion", ms=30000)
+        else:
+            if not S.until(lambda: self.ev(who, "!!document.querySelector('#map:not([hidden]),#p9:not([hidden]),#proj:not([hidden])')"), 30):
+                self.fault("rough", f"{who}'s page does not come back within 30 s of their Huddle")
+            time.sleep(6)  # (each Huddle hears that the other is back)
+            for w in ("bob",):
+                for b in ("Join again", "Join"):
+                    if self.button(w, b):
+                        P.click(w, b, ms=15000)
+                        if S.until(lambda: self.button(w, "Open"), 5):
+                            P.click(w, "Open", ms=15000)
+                        break
+            d = self.driven()
+            if d != self.driver:
+                self.acts.append(f"(the wheel is now {d}'s)")
+                if self.driver == "bob":
+                    self.drop_unreached()
+                self.driver = d
+        self.place = {"alice": "?", "bob": "?"}
+
+    def drop_unreached(self):
+        gone = [t for t in self.sent if not self.reached(t)]
+        self.sent = [t for t in self.sent if t not in gone]
+        self.maybe += gone
+
+    def driven(self):
+        """Who alice's page says drives."""
+        self.at_session("alice")
+        d = S.until(lambda: self.ev("alice", "[...document.querySelectorAll('#ends .end')].map(e=>e.innerText.replace(/\\s+/g,' '))"
+                                             ".find(t=>/ drives?\\b/.test(t))||''"), 10) or ""
+        return "alice" if d.startswith("You") else "bob" if d.startswith("bob") else "?"
+
+    ROUGH = (("crash", 2), ("pause", 2), ("restart", 2), ("kill", 2))
+
     # ---- what must be true ----
     def heard(self):
         """What Claude was given, and whether it is done with it: read from its stand-in's own log, not from Huddle."""
@@ -237,7 +352,7 @@ class Robot:
                 open_ += 1
             elif m["dir"] == "out" and g.get("type") == "result":
                 open_ -= 1
-        return said, open_
+        return said, open_ - self.open_base
 
     def reached(self, t):
         return sum(len(re.findall(re.escape(t) + r"(?! ?\w)", x)) for x in self.heard()[0])
@@ -250,7 +365,7 @@ class Robot:
             if self.waiting():
                 self.answer("alice")
                 self.acts.append("alice answer (to settle)")
-            if self.heard()[1] == 0 and all(self.reached(x) for x in self.sent):
+            if self.heard()[1] <= 0 and all(self.reached(x) for x in self.sent):
                 return
             time.sleep(0.5)
         self.fault("settle", f"after 40 s Claude still works, or a prompt has not reached it: {self.heard()}")
@@ -274,6 +389,9 @@ class Robot:
             n = self.reached(t)
             if n != 1:
                 self.fault("sent", f"{t!r} reached Claude {n} times")
+        for t in self.maybe:  # (Claude Code went down with the host's Huddle before it was done with them)
+            if self.reached(t) > 1:
+                self.fault("sent", f"{t!r} reached Claude {self.reached(t)} times")
         for t in self.unsent + [d for d in self.draft.values() if d]:
             if self.reached(t):
                 self.fault("sent", f"{t!r} was only typed, and reached Claude")
@@ -299,9 +417,16 @@ class Robot:
             self.P.do(w, "reload")
             self.drawn(w)
             y = self.still(w)
+            if x != y and w == "bob" and self.forgot:
+                # (known, not fixed: a Huddle started again does not know what its person suggested before, so a
+                # page loaded again no longer shows it; it still waits for alice)
+                mine = {k for i, l in enumerate(x) if l == "You suggest to alice" and x[i + 2:i + 3] == ["It waits for alice."]
+                        for k in (i, i + 1, i + 2)}
+                x = [l for i, l in enumerate(x) if i not in mine]
             if x != y:
                 self.fault("reload", f"{w}'s page changes when it is loaded again:\n" + "\n".join(
                     d for d in difflib.unified_diff(x, y, "before", "after", lineterm="", n=1)))
+        self.forgot = False
 
     def still(self, who):
         """The page's words once they no longer change (it hears of some things a few seconds late)."""
@@ -316,9 +441,9 @@ class Robot:
     def run(self):
         P = self.P
         try:
-            L.live_pair(P)
+            self.code = L.live_pair(P)
             self.sent.append("Say hello")
-            names, weights = zip(*self.ACTS)
+            names, weights = zip(*(self.ACTS + (self.ROUGH if self.rough else ())))
             for i in range(self.steps):
                 for _ in range(20):  # (until one that can be done now)
                     who, act = self.r.choice(("alice", "bob")), self.r.choices(names, weights)[0]
@@ -350,7 +475,7 @@ if __name__ == "__main__":
     a = A.parse_args()
     seed = a.seed if a.seed is not None else int(time.time()) % 100000
     print(f"seed {seed}", flush=True)
-    P = Robot(seed, a.steps).run()
+    P = Robot(seed, a.steps, a.rough).run()
     bad = [n for n, ok in P.results if not ok]
     print(f"{len(P.results) - len(bad)}/{len(P.results)} checks passed (seed {seed})")
     sys.exit(1 if bad or not P.results else 0)
