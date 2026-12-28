@@ -130,6 +130,12 @@ drops to 2 people (pics/w2-w2-e01..e03).
    The wheel still comes back to alice and bob's turn still stops: whether bob should keep the wheel after the host's
    sleep is a design question, not decided here.
 
+- Lead's addition, the 1440 relay step joint (commit after ae65628): the team field's line (a 2 px inset shadow) sat
+  0.2 px above the strand; snapped to device pixels at 2x, that is a one-pixel step just left of "acme". Measured rows at
+  2x: field 798-801, strand 800-803. The field is now moved, after drawing, so its line's centre is the strand's
+  measured y; both now on rows 800-803. Crops at 2x, 3x enlarged: pics/relay-1440-joint-before.png,
+  pics/relay-1440-joint-after.png. Same on the name step.
+
 Still open from this round:
 - writing.rs `writing_audience`: a person with no together link right now is put among "too old"; writing.js then
   says their Huddle is too old to show words as they are written. Needs a third state that writing.js can show.
