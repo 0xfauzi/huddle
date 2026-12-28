@@ -11,7 +11,7 @@ alice hosts a live session, bob is in it with watch-full and drive. Checks that:
 - a pass for one counted turn gives the wheel back by itself after bob's turn;
 - the daemon logs hold no panic.
 """
-import os, sys, time
+import os, re, signal, sys, time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.dont_write_bytecode = True
@@ -92,6 +92,27 @@ try:
           and "You said yes" not in str(late), late)
     time.sleep(1.5)
     check("and nothing moved", "Give back" not in P.text("bob") and "Let drive" in P.text("alice"))
+    # 6b. bob's computer sleeps with a suggestion of his waiting; alice sends it while he is away: it goes, and once he
+    # is back his page says it went (the receipt sent over the closed link is given again when his Huddle asks).
+    L.send(P, "bob", "Suggested before the sleep", suggest=True)
+    P.see("alice", "Send bob\u2019s to Claude", ms=15000)
+    bp = P.pid("bob")
+    os.kill(bp, signal.SIGSTOP)
+    try:
+        away = until(lambda: re.search(r"\nbob\n(not reached|lost)", P.text("alice")) is not None, 75, step=2)
+        print("alice sees bob away:", away, flush=True)
+        P.click("alice", "Send bob\u2019s to Claude")
+        time.sleep(2)
+        r = P.text("alice")[-700:]
+        print("alice sends bob's suggestion while he sleeps:", r, flush=True)
+        check("a suggestion of a guest who is away is sent, not dropped", "dropped" not in r and "may no longer send" not in r, r)
+    finally:
+        os.kill(bp, signal.SIGCONT)
+    check("alice's session got it", until(lambda: "fake reply to:" in P.text("alice") and "Suggested before the sleep" in P.text("alice"), 20))
+    bob_page = lambda: L.ev(P, "bob", "document.body.innerText") or ""
+    check("back, bob's page says his suggestion went in",
+          until(lambda: "alice sent it, with your words." in bob_page() and "dropped" not in bob_page(), 60),
+          bob_page()[-1500:])
     # 7. An ask for the wheel from a guest just taken out of the project: refused, in words.
     print(P.cli("alice", "project", "remove", "api", "bob")[-300:])
     time.sleep(1)

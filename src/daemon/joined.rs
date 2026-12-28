@@ -291,6 +291,18 @@ impl Daemon {
 
     /// Sends a joined-session frame to `peer`: on `link` only, if given.
     pub(super) fn send_joined(&self, peer: &EndpointId, link: Option<u64>, w: Wire) -> bool {
+        // A final answer is kept for a while: sent over a link that had already closed, it is lost, and the guest's
+        // Huddle asks again once it is back (`take_guest_send`), which then gets this answer, not a refusal.
+        if let Wire::GuestReceipt { id, state, note } = &w
+            && state != "queued"
+        {
+            let now = util::now_ms();
+            let mut k = self.receipts_sent.lock().unwrap();
+            k.retain(|_, (at, _, _)| now - *at < joined::SEEN_KEEP_MS);
+            if k.len() < 4096 {
+                k.entry(id.clone()).or_insert_with(|| (now, state.clone(), note.clone()));
+            }
+        }
         #[cfg(test)]
         if let Some(f) = self.fake_joined.lock().unwrap().as_mut() {
             let ok = f.links.get(peer).is_some_and(|l| link.is_none_or(|w| w == *l));
@@ -1008,6 +1020,11 @@ impl Daemon {
                     self.send_joined(&peer, Some(link), w);
                     return;
                 }
+                let kept = self.receipts_sent.lock().unwrap().get(&b.id).map(|(_, s, n)| (s.clone(), n.clone()));
+                if let Some((state, note)) = kept {
+                    self.send_joined(&peer, Some(link), Wire::GuestReceipt { id: b.id.clone(), state, note });
+                    return;
+                }
                 return refused("it was already received".into());
             }
             st.seen.insert(b.id.clone(), now);
@@ -1105,8 +1122,11 @@ impl Daemon {
             Role::Suggest => Right::WatchFull,
             Role::Drive => Right::Drive,
         };
-        let person_ok =
-            link.is_some() && team.is_active(&peer) && team.member(&peer).is_some_and(|m| m.person == b.guest);
+        // A suggestion waits on for a guest whose link closed (`joined_link_closed`): it may go while they are away,
+        // and its receipt reaches them once they are back. A prompt to drive needs them in the session now.
+        let person_ok = (link.is_some() || b.role == Role::Suggest)
+            && team.is_active(&peer)
+            && team.member(&peer).is_some_and(|m| m.person == b.guest);
         let grant_ok = person_ok && self.may_use_under(&b.guest, &peer, right, &sref, now, &b.grant);
         let fault = {
             let mut st = self.joined.lock().unwrap();

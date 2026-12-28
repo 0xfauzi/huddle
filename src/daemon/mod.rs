@@ -341,6 +341,8 @@ pub struct Daemon {
     hist: history::Keeper,
     /// Woken on every live-session event, for `LiveSince` long-polls.
     live_changed: Notify,
+    /// Host side: the final answer sent for each guest input, by its id, with when (see `send_joined`). A leaf lock.
+    receipts_sent: Mutex<HashMap<String, (i64, String, String)>>,
     /// Working together: knocks, looking, marks (see `together`). A leaf lock.
     together: Mutex<together::State>,
     /// Agents' questions to people, both ways, in memory only (see `askperson`). A leaf lock.
@@ -646,6 +648,7 @@ impl Daemon {
             live: Default::default(),
             hist: Default::default(),
             live_changed: Notify::new(),
+            receipts_sent: Default::default(),
             together: Default::default(),
             askp: Default::default(),
             fine: Default::default(),

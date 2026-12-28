@@ -482,7 +482,9 @@ impl Daemon {
         let end = util::now_ms() + HEARD_MS;
         loop {
             let changed = self.live_changed.notified();
-            let Some((host, _, driver, w)) = self.live_guest_wheel() else { bail!("You are no longer in the session.") };
+            let Some((host, _, driver, w)) = self.live_guest_wheel() else {
+                bail!("You are no longer in the session.")
+            };
             let w = w.unwrap_or_default();
             let mine = driver.as_deref() == Some(me.as_str()) || w.next.as_deref() == Some(me.as_str());
             if mine || ask && (w.asked.contains(&me) || w.offered.as_deref() == Some(me.as_str())) {
@@ -495,7 +497,9 @@ impl Daemon {
             if left <= 0 {
                 if ask {
                     let _ = self.wheel_guest_ask(false);
-                    bail!("{host}'s Huddle did not take your ask: nothing was asked. You may no longer be in this project.");
+                    bail!(
+                        "{host}'s Huddle did not take your ask: nothing was asked. You may no longer be in this project."
+                    );
                 }
                 bail!("{host}'s Huddle has not handed you the wheel yet. You drive if it does.");
             }

@@ -9,7 +9,9 @@ or keeps someone out. Everything else is written here and does not hold anything
 - A stopped `huddle listen` mailbox has once refused a teammate's messages; the cause is not known.
 - The page does not say everywhere that a teammate's Huddle is too old; a shared draft also says so when that person is
   only not connected.
-- After the host's computer crashes, a guest still reads "live" for about six seconds.
+- After the host's computer crashes, a guest still reads "live" for about six seconds. The state comes every 5 s and the
+  link is taken for dead after 8 s of silence; saying "not answering" within two or three seconds needs a faster probe
+  on the link that both Huddles understand, which is a new frame, not a change to the page.
 - Receipts are not copied between two computers of one person.
 - `huddle send` typed in an agent's shell goes out under the person's name.
 - `tests/e2e/lines.py` runs only inside a lab.
@@ -21,7 +23,7 @@ or keeps someone out. Everything else is written here and does not hold anything
   and answers to messages are not in it yet.
 - Not tried by the safety script: a hand-written client of the connection between computers, a right to drive that runs
   out during a turn, and Codex.
-- A suggestion kept for someone whose connection was lost is dropped, and the page says so, when the host sends it before
-  they are back.
-- After a guest's Huddle restarts, their page no longer shows a suggestion of theirs that still waits with the host.
+- After a guest's Huddle restarts, their page no longer shows a suggestion of theirs that still waits with the host. The
+  guest's own rows live only in memory; the fix is for the host to send a guest's waiting suggestions back when they join
+  (a new field in the join's view), or for the guest to keep its own on disk.
 - A guest whose computer sleeps for about eight seconds or more loses the wheel and asks for it again.
