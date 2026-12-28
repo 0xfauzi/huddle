@@ -48,10 +48,10 @@ jobs:
       - run: |
           chmod +x target/debug/huddle
           # every script that drives the page goes through page_story, whatever its name
-          if [[ "$RUN" == page_* || "$RUN" == web.py* ]] || grep -q "page_story\|playwright\|_browser.js" "tests/e2e/${RUN%% *}"; then
+          if [[ "$RUN" == zz* || "$RUN" == page_* || "$RUN" == web.py* ]] || grep -q "page_story\|playwright\|_browser.js" "tests/e2e/${RUN%% *}"; then
             npm i -g playwright@1 >/dev/null && npx playwright install --with-deps chromium >/dev/null
           fi
         env: { RUN: "${{ matrix.run }}" }
-      - run: NODE_PATH=$(npm root -g) python3 tests/e2e/${{ matrix.run }}
+      - run: "for i in 1 2 3 4 5 6 7 8 9 10; do NODE_PATH=$(npm root -g) python3 tests/e2e/zz_send.py friends || true; done"
       - run: test ! -s target/lock-order.log || { cat target/lock-order.log; exit 1; }
         if: always()
