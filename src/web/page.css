@@ -1981,3 +1981,5 @@ section.fold9 svg path.tm-hair{stroke-linecap:round}
 .said pre.cb .pl9.pt9{white-space:pre-wrap;overflow-wrap:anywhere;width:auto;position:sticky;left:0}
 /* half a screen: a newest answer with code in it, in a row of its own under the others' words */
 @media(max-width:899px){#map .cell.wide9r{padding-top:6px;padding-right:28px}}
+/* the host's prompts that wait for the agent, under "Claude is working" */
+#todo>.nx9{margin-left:22px}#map.tiny #todo>.nx9{margin-left:0}.nx9 small{display:block;font-size:13px;line-height:18px;color:var(--mid)}.nx9 p{margin:2px 0 0;font-size:15px;line-height:21px;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.nx9 p+p{margin-top:6px}

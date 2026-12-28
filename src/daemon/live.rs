@@ -2840,6 +2840,7 @@ impl Daemon {
             self_stopped: st.self_stopped,
             no_pass,
             held: st.held.clone(),
+            queue: st.queue.iter().map(|q| q.shown.chars().take(live::QUEUE_SHOWN).collect()).collect(),
             state: if st.ended.is_some() { "ended" } else { "live" }.into(),
             acting: false,
             beat_ms: live::BEAT_MS,

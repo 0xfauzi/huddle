@@ -3,9 +3,10 @@
 
 Two people in one live session, each on their own compiled Huddle, in a real browser. Ten reloads one after another must
 each come back to the session (a page once went back to the project's day about one time in four, when the day's own turns
-arrived after the session had opened), and Back must go to the place before, never out of Huddle.
+arrived after the session had opened), and Back must go to the place before, never out of Huddle. What alice sends while Claude works stands on her page until its turn
+begins, and on hers alone.
 
-    python3 tests/e2e/page_place.py [reload|back]
+    python3 tests/e2e/page_place.py [reload|back|next]
 """
 import sys
 import time
@@ -87,7 +88,46 @@ def part_back():
     return P
 
 
-PARTS = {"reload": part_reload, "back": part_back}
+def part_next():
+    P = pair("next")
+    try:
+        L.live_pair(P)
+        time.sleep(1)
+        P.fill("alice", "What should Claude do?", "Wait a while\nRUN: sleep 14; echo waited")
+        P.click("alice", "Send to Claude")
+        P.see("alice", "It wants to run", ms=30000)
+        time.sleep(1)
+        P.click("alice", "Allow once")
+        P.see("alice", "Claude is working")
+        time.sleep(1)
+        run = L.ev(P, "alice", "document.querySelector('#map .ran')?.innerText||''")
+        P.check("a command that runs now is not said to have run", run.endswith("is running"), run)
+        for text in ("a second one, meanwhile", "and a third"):
+            P.fill("alice", "What should Claude do?", text)
+            P.click("alice", "Send to Claude")
+        P.see("alice", "Goes to Claude next", ms=5000)
+        time.sleep(1)
+        said = L.ev(P, "alice", "document.querySelector('.nx9').innerText")
+        P.check("both prompts sent while Claude works stand on alice's page, in order",
+                "a second one, meanwhile" in said and said.index("a second one") < said.index("and a third"), said)
+        P.shot("alice", "waiting-1440-alice")
+        P.do("alice", "size", width=720, height=900)
+        time.sleep(0.6)
+        P.shot("alice", "waiting-720-alice")
+        P.do("alice", "size", width=1440, height=900)
+        time.sleep(1)
+        P.check("bob reads none of it before it goes in", "a second one" not in P.text("bob"), P.text("bob")[:900])
+        P.see("bob", "fake reply to: and a third", ms=40000)
+        time.sleep(1)
+        P.check("once they went in, nothing waits on her page", not L.ev(P, "alice", "document.querySelector('.nx9')?.innerText||''"))
+    except Exception as e:  # noqa: BLE001
+        P.check("the part ran to its end", False, str(e))
+    finally:
+        P.finish()
+    return P
+
+
+PARTS = {"reload": part_reload, "back": part_back, "next": part_next}
 
 
 if __name__ == "__main__":

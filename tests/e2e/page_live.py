@@ -546,8 +546,8 @@ def part_live_friends():
         send(P, "alice", send_short)
         try:
             P.see("alice", "Waiting for carol", ms=30000)
-        except Step as e:
-            raise Step(f"{e}\n--- alice's box: {js(P, 'alice', 'document.querySelector(\"#msg\")?.value')!r}, focus: "
+        except ps.Step as e:
+            raise ps.Step(f"{e}\n--- alice's box: {js(P, 'alice', 'document.querySelector(\"#msg\")?.value')!r}, focus: "
                        f"{js(P, 'alice', 'document.activeElement?.outerHTML?.slice(0,200)')!r}\n--- waits: "
                        f"{P.cli('alice', 'approvals')[-800:]}\n--- requests: "
                        f"{P.B('log', 'alice').get('value', {}).get('requests', [])[-12:]}") from None

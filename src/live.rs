@@ -29,6 +29,8 @@ pub const MAX_EVENTS: usize = 2000;
 pub const MAX_EVENT_BYTES: usize = 8 << 20;
 /// The host's own prompts waiting for the agent to be idle.
 pub const MAX_HOST_QUEUE: usize = 8;
+/// How much of a waiting prompt the host's views show, in characters.
+pub const QUEUE_SHOWN: usize = 300;
 /// A permission request's input larger than this is not shown whole, and may not be allowed from a view.
 pub const MAX_SHOWN_BYTES: usize = 1 << 20;
 /// How long after a request reached a view an answer from that view counts.
@@ -281,6 +283,10 @@ pub struct Info {
     /// Codex: why nothing is sent now (its settings let more run without asking than the host confirmed).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub held: Option<String>,
+    /// The host's own prompts that wait until the agent is idle, first to last, cut to `QUEUE_SHOWN`. The host's views
+    /// only: a guest reads a prompt when it goes in.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub queue: Vec<String>,
     /// `live` or `ended`.
     #[serde(default)]
     pub state: String,
@@ -789,6 +795,7 @@ pub fn for_guest(ev: &Event, home: &str) -> Option<Event> {
             let mut i = (**info).clone();
             i.folder = f(&i.folder, 1000);
             i.acting = false;
+            i.queue.clear();
             Event::Info { info: Box::new(i) }
         }
         Event::Notice { kind, text, turn, files } => Event::Notice {
