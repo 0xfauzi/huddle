@@ -79,3 +79,4 @@ workspace.py
 safety.py
 robot_team.py --seed 6 --steps 30
 passkeys.py
+find.py

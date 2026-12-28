@@ -145,6 +145,25 @@ CREATE TABLE IF NOT EXISTS notes (
 /// here) or `guest` (another person's, joined live from here).
 pub const ROLES: [&str; 3] = ["own", "host", "guest"];
 
+/// A turn that a search found (`History::find_turns`), with its session.
+#[derive(Debug, Clone, Default)]
+pub struct FoundTurn {
+    pub id: i64,
+    pub session: String,
+    pub source: String,
+    pub by: Option<String>,
+    pub at: i64,
+    pub prompt: Option<String>,
+    pub reply: Option<String>,
+    pub branch: Option<String>,
+    pub role: String,
+    pub host: String,
+    pub label: String,
+    pub agent: String,
+    pub repo: Option<String>,
+    pub files: Vec<String>,
+}
+
 /// A session as kept.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SessionRow {
@@ -360,6 +379,14 @@ impl History {
         if !has_changed {
             db.execute_batch("ALTER TABLE turns ADD COLUMN changed INTEGER NOT NULL DEFAULT 0;")?;
         }
+        // And before a turn kept the branch it began on (search narrows by it; older turns say it is not known).
+        let has_branch: bool =
+            db.query_row("SELECT count(*) FROM pragma_table_info('turns') WHERE name = 'branch'", [], |r| {
+                r.get::<_, i64>(0)
+            })? > 0;
+        if !has_branch {
+            db.execute_batch("ALTER TABLE turns ADD COLUMN branch TEXT;")?;
+        }
         // Deleted rows are overwritten, not just let go.
         db.execute_batch("PRAGMA secure_delete = ON;")?;
         Ok(History { db, path })
@@ -468,6 +495,70 @@ impl History {
             self.delete_turns_where("id < ?1", params![cutoff])?;
         }
         Ok(())
+    }
+
+    /// The branch the turn began on, as its checkout's HEAD said.
+    pub fn set_branch(&self, turn: i64, branch: &str) -> Result<()> {
+        self.db.execute("UPDATE turns SET branch = ?2 WHERE id = ?1", params![turn, cut(branch, 200)])?;
+        Ok(())
+    }
+
+    /// The turns that started from `since` on, before `until`, in which every word (lower case) is in the prompt,
+    /// the reply or the path of a file it changed, newest first, at most `limit`: a plain scan, measured fast enough
+    /// on a large history (`tests/e2e/find_bench.py`), so there is no index to keep and to clear.
+    /// Without `text`, the prompt and reply are left out (to count what is kept, not to show it), and the files
+    /// are read only with `files`.
+    pub fn find_turns(
+        &self,
+        since: i64,
+        until: i64,
+        words: &[String],
+        limit: usize,
+        text: bool,
+        files: bool,
+    ) -> Result<Vec<FoundTurn>> {
+        let cols = if text { "t.prompt, t.reply" } else { "NULL, NULL" };
+        let mut sql = format!(
+            "SELECT t.id, t.session, t.source, t.by, t.started_at, {cols}, t.branch,
+             s.role, s.host, s.label, s.agent, s.repo
+             FROM turns t JOIN sessions s ON s.session = t.session WHERE t.started_at >= ?1 AND t.started_at < ?2",
+        );
+        for i in 0..words.len() {
+            let n = i + 3;
+            sql.push_str(&format!(
+                " AND (instr(lower(coalesce(t.prompt, '')), ?{n}) OR instr(lower(coalesce(t.reply, '')), ?{n})
+                 OR EXISTS (SELECT 1 FROM files f WHERE f.turn = t.id AND instr(lower(f.path), ?{n})))"
+            ));
+        }
+        sql.push_str(&format!(" ORDER BY t.started_at DESC LIMIT {}", limit.min(i64::MAX as usize)));
+        let mut args: Vec<rusqlite::types::Value> = vec![since.into(), until.into()];
+        args.extend(words.iter().map(|w| rusqlite::types::Value::Text(w.clone())));
+        let mut st = self.db.prepare(&sql)?;
+        let mut out: Vec<FoundTurn> = st
+            .query_map(rusqlite::params_from_iter(args), |r| {
+                Ok(FoundTurn {
+                    id: r.get(0)?,
+                    session: r.get(1)?,
+                    source: r.get(2)?,
+                    by: r.get(3)?,
+                    at: r.get(4)?,
+                    prompt: r.get(5)?,
+                    reply: r.get(6)?,
+                    branch: r.get(7)?,
+                    role: r.get(8)?,
+                    host: r.get(9)?,
+                    label: r.get(10)?,
+                    agent: r.get(11)?,
+                    repo: r.get(12)?,
+                    files: Vec::new(),
+                })
+            })?
+            .collect::<rusqlite::Result<_>>()?;
+        let mut fs = self.db.prepare_cached("SELECT path FROM files WHERE turn = ?1 ORDER BY path")?;
+        for t in out.iter_mut().filter(|_| files) {
+            t.files = fs.query_map([t.id], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
+        }
+        Ok(out)
     }
 
     /// The turn of `session` that has not ended, the latest.

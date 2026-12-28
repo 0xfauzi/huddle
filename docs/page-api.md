@@ -487,6 +487,27 @@ is in no team yet.", "There is no project called NAME in your team.", "You are n
 it came to.", "There is nobody called NAME in your team.", "You and NAME share no project, so this computer holds
 nothing of what NAME did." A missing or doubled scope, or a `from` or `to` that is not a number, is an empty 400.
 
+## Finding something again
+
+`GET /api/search?q=&person=&project=&repo=&branch=&file=&session=&kind=&from=&to=&limit=` (IPC `Request::Find`,
+`huddle find`). Every parameter is optional; `kind` is `turn`, `change` or `message`; `from` and `to` are ms. Only
+what this computer keeps, under the same visibility rules as the day and the activity log, applied at the time of the
+search (DESIGN.md, "Finding something again"). A project the person is not in is refused with a sentence.
+
+```
+{q, words, searched, now, took_ms, took: {turns, changes, messages},
+ kept: {activity_days, history_days, changes_from, turns_from, messages_from},
+ recorded: {turns, changes, messages},          // what the narrowing leaves before words: "nothing recorded"
+ total, shown, turns_cut, no_branch, branch_unknown,
+ facets: {person, kind, repo, branch, project, file: [[value, count]]},
+ times: [[at, person, kind]], held: [[hour, person, count]],
+ hits: [{kind: "turn", session, id, at, person, repo, branch, field: "prompt"|"reply"|"file", line, cut_before,
+         cut_after, files, label, agent, task, rank}
+      | {kind: "change", session, at, first, n, by_class, person, machine, repo, file, command, label, agent,
+         kept_here, shared_only, task, rank}
+      | {kind: "message", at, from, to, other, dir, stage, line, session}]}
+```
+
 ## Writing and held messages
 
 Routes in `src/daemon/web/write.rs`; what they do is in `docs/page.md`, "Writing to many, and all held at once".

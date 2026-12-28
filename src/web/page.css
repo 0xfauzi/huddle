@@ -1612,6 +1612,24 @@ header.finding9 #zoom,header.finding9 #find9{display:none}
 .fa9m{margin:2px 18px 4px;font-size:13px;color:var(--mid)}
 .fa9h,.fa9n{margin:12px 18px 0;font-size:13px;line-height:18px;color:var(--mid);text-wrap:pretty}
 .fa9n{font-size:15px;line-height:21px;color:var(--ink);margin-top:4px}
+/* Finding something again (search.js): Find in the header, the field as the headline, narrowing, the kept days, the matches */
+#srch9{margin-left:20px;min-height:36px;color:var(--mid);text-decoration:underline;text-decoration-color:var(--bar);text-underline-offset:4px;font-size:15px}
+#srch9:hover,#srch9[aria-pressed=true]{color:var(--ink);text-decoration-color:var(--ink)}header.srch9on #zoom i{opacity:0}
+.sr9top{margin-top:34px}.sr9h{flex:1;min-width:0;width:100%}
+.sr9q{display:block;width:100%;max-width:none;border:0;border-bottom:1.5px solid var(--bar);border-radius:0;background:none;color:var(--ink);font-family:Host,system-ui,sans-serif;padding:0 0 8px;outline:none}
+.sr9q:focus{border-bottom-color:var(--ink)}.sr9q::placeholder{color:var(--mid)}.sr9q::-webkit-search-cancel-button{display:none}
+.sr9say{margin:14px 0 0;font-size:15px;line-height:21px;color:var(--mid);max-width:78ch;text-wrap:pretty}.sr9say .ink{color:var(--ink)}
+.sr9nar{margin-top:22px}.sr9n{margin:0;font-size:14px;line-height:26px;color:var(--mid)}.sr9nl{display:inline-block;width:92px;color:var(--mid)}
+.sr9n .lnk{font-size:14px;color:var(--ink)}.sr9nb{margin-right:4px}.sr9n>.sr9nb:not(:has(+.sr9c)){margin-right:18px}.sr9c{font-variant-numeric:tabular-nums;margin-right:10px}.sr9n .sr9op{text-decoration-color:var(--ink);font-weight:600}.sr9vals{margin-top:2px}.sr9on b{color:var(--ink);font-weight:600}.sr9on .sr9x9{color:var(--mid)}.sr9on .sr9all9{margin-left:18px}.sr9n.sr9x{padding-left:92px;line-height:19px;margin-top:4px}
+.sr9d{position:relative;margin-top:30px}.sr9d .tm-r{white-space:nowrap}.sr9d .tm-t.st{margin-left:0}.sr9more{margin:0;font-size:13px;color:var(--mid)}
+.sr9day h2{display:flex;align-items:baseline;gap:16px;font-size:15px;font-weight:600;margin:30px 0 6px}.sr9od{margin-left:auto;font-weight:400}
+.sr9day ul{list-style:none;margin:0;padding:0}
+.sr9r{display:grid;grid-template-columns:minmax(0,260px) 1fr auto;gap:16px;padding:8px 0;font-size:14px;line-height:19px;color:var(--mid);border-top:1px solid var(--rule)}
+.sr9go{text-align:left;font:inherit;color:var(--ink);padding:0;min-width:0;overflow-wrap:anywhere;align-self:start}.sr9go b{font-weight:600;text-decoration:underline;text-decoration-color:var(--bar);text-underline-offset:4px}
+.sr9go:hover b{text-decoration-color:var(--ink)}.sr9go::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--who);margin-right:8px}
+.sr9w{min-width:0;overflow-wrap:anywhere}.sr9w small{display:block;font-size:13px;line-height:18px;margin-top:2px}.sr9m{color:var(--ink);font-weight:500}.sr9k{color:var(--mid)}
+.sr9t{text-align:right;white-space:nowrap}.sr9all{margin-top:18px}
+@media(max-width:899px){#srch9{margin-left:12px}.sr9r{grid-template-columns:1fr;gap:2px}.sr9t{text-align:left}.sr9nl{width:auto;margin-right:12px}.sr9n.sr9x{padding-left:0}}
 /* a session's rows by folder */
 #map .vs9c{padding:14px 0 8px;grid-column:1/-1}
 .vs9 p{margin:0;font-size:15px;line-height:21px;max-width:90ch;text-wrap:pretty}

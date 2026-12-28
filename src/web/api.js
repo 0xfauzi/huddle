@@ -158,6 +158,8 @@ HUD.api={
  days:()=>maybe(get('/api/team/days')),
  /* what a day or a week of one project came to (sum.js): GET /api/sum, `from` and `to` this browser's days */
  sum:(scope,from,to)=>maybe(get('/api/sum',{...(typeof scope==='string'?{project:scope}:scope),from,to})),
+ /* finding something again in what this computer keeps (search.js): GET /api/search (web/search.rs); null from an older Huddle */
+ search:o=>maybe(get('/api/search',o||{})),
  /* places (parts.js): GET /api/find, /api/folder, /api/away, /api/theirs (web/parts.rs); an older Huddle answers null */
  places:(route,o)=>/^(find|folder|away|theirs)$/.test(route)?maybe(get('/api/'+route,o||{})):Promise.resolve(null),
 
