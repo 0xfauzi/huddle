@@ -745,6 +745,8 @@ try:
 finally:
     if browser:
         browser("close")
+    if "mallory" in H:
+        PEOPLE.setdefault("mallory", "box")  # (taken out of the team, and running still)
     for who in PEOPLE:
         cli(who, "stop")
     for p, log, who in procs:
