@@ -525,6 +525,18 @@ async function watchCode(where,ticket){for(let i=0;i<200&&CODES.get(where)?.tick
 const winSaid=t=>String(t).replace(/ Run `[^`]*` again while/,' Try again while').replace(/the next can open in (\d+) minutes?\./,(m,n)=>`the next can open at ${hm(Date.now()+n*60000)}.`);
 /* a window that did not let it, or could not open: said where its code stood (or would have), not only to a screen reader, until the next window or a few minutes on */
 function winNo(where,ms=5*60000){const a=ANSWERED.get(where);return a&&a.state!=='confirmed'&&Date.now()-a.at<ms?a:null}
+/* the day's rows make room for what is in them, from the layout as drawn: at 1440 each right-column block starts below
+   the one before (and below the hours); at 720 a row whose block grew pushes the rows under it down; the day is as tall as
+   its last block. Run after a draw and whenever a block's size changes. */
+let FITRO=null;
+function fitDay(cv,sm){if(!cv?.isConnected)return;const c0=cv.getBoundingClientRect(),y0=e=>{if(e.dataset.y0==null)e.dataset.y0=parseFloat(e.style.top)||0;return+e.dataset.y0};
+ if(cv.dataset.h0==null)cv.dataset.h0=parseFloat(cv.style.height)||0;const h0=+cv.dataset.h0;let low=0;
+ if(!sm){let end=14;for(const e of cv.querySelectorAll('.en')){e.style.top=y0(e)+'px';const r=e.getBoundingClientRect(),vt=r.top-c0.top,d=vt-y0(e),want=Math.max(vt,end+16);e.style.top=want-d+'px';end=want+r.height}low=end}
+ else{const secs=[...cv.querySelectorAll(':scope>section')].filter(x=>[...x.children].some(k=>k.style.top));let extra=0;
+  secs.forEach((x,i)=>{for(const k of x.children)if(k.style.top)k.style.top=y0(k)+extra+'px';const en=x.querySelector(':scope>.en');if(!en)return;const b=en.getBoundingClientRect().bottom-c0.top;low=Math.max(low,b);const nx=secs[i+1];if(!nx)return;
+   const t=Math.min(...[...nx.children].filter(k=>k.style.top&&!k.classList.contains('over')&&k.offsetHeight).map(k=>y0(k)+extra+(k.getBoundingClientRect().top-c0.top-(parseFloat(k.style.top)||0))));if(isFinite(t)&&b+14>t)extra+=b+14-t});
+  low=Math.max(low,h0+extra-12)}
+ cv.style.height=Math.max(h0,low+12)+'px'}
 const winNoEl=where=>{const a=winNo(where);return a?h('p',{id:'no-win',role:'alert'},winSaid(a.message||'Not confirmed.')):null};
 /* refused before a window could open (three in ten minutes, no screen): kept as the window's answer, where it was asked */
 function winRefused(where,msg,more){ANSWERED.set(where,{state:'refused',message:msg,at:Date.now(),...more});say(winSaid(msg));redraw()}
@@ -1218,9 +1230,10 @@ function project(resize){const M=$('#map'),V=$('#proj'),was=!M.hidden&&opened&&S
  if(n&&!sm){const c0=cv.getBoundingClientRect(),lbs=RW.map(r=>{const e=cv.querySelector(`section.sess[data-s="${CSS.escape(r.id)}"]>.lb`);if(!e)return null;const bs=[...e.children].map(c=>c.getBoundingClientRect()).filter(q=>q.width);if(!bs.length)return null;/* the words, not the box they may grow to */return{...r,late:e.classList.contains('late'),l:Math.min(...bs.map(q=>q.left))-c0.left,r:Math.max(...bs.map(q=>q.right))-c0.left,t:Math.min(...bs.map(q=>q.top))-c0.top,bo:Math.max(...bs.map(q=>q.bottom))-c0.top}}).filter(Boolean),hit=(a,b)=>a.l<b.r-1&&b.l<a.r-1&&a.t<b.bo-1&&b.t<a.bo-1,add=new Set;
   for(const a of lbs){if(!a.late)continue;/* (a late title whose words would begin left of the page's edge stands over its strand instead, as one that hits another does) */if(a.l<-.5||lbs.some(b=>b!==a&&hit(a,b))||RW.some(r=>r.id!==a.id&&hit(a,{l:r.a-8,r:r.b+8,t:r.y-r.h,bo:r.y+r.h})))add.add(a.id)}
   if(add.size){const key=P.name+'|'+W;ABOVE.set(key,new Set([...UP,...add]));return project(resize)}}
- if(!sm&&!U.side){let end=14;/* what waits never climbs over the hours */for(const e of cv.querySelectorAll('.en')){const H9=e.offsetHeight,c=parseFloat(e.style.top),t9=Math.max(c-H9/2,end+16);e.style.top=t9+H9/2+'px';end=t9+H9}
-  /* ... and never runs under what follows the day (New session): a longer wait (a request with who drives it, a window
-     closed without an answer) makes the day as tall as it needs, so that its buttons can be pressed */if(end+12>parseFloat(cv.style.height))cv.style.height=end+12+'px'}
+ /* what waits never climbs over the hours, never runs into the next row, and never under what follows the day (New
+    session); measured again whenever what a row holds changes after it was drawn (a refusal added to an ask, the words
+    to compare), so that every button of it can be pressed (fitDay) */
+ delete cv.dataset.h0;fitDay(cv,sm);FITRO?.disconnect();FITRO=new ResizeObserver(()=>fitDay(cv,sm));cv.querySelectorAll('.en').forEach(e=>FITRO.observe(e));
  V.dataset.p=P.name;if(wf>=0&&$('#wmsg')){$('#wmsg').focus({preventScroll:true});$('#wmsg').setSelectionRange(wf,wf)}
  waits();HUD.parts?.after?.(P,V,{})/* places: the fold's reveal, Find's dimming, while you were away */;
  if(entering&&was&&U.sid){const e=V.querySelector(`[data-s="${CSS.escape(U.sid)}"] svg`),b=e?.getBoundingClientRect();if(b&&b.width)play(e,[{transformOrigin:'0 0',transform:`translate(${was.left-b.left}px,${was.top-b.top}px) scale(${was.width/b.width},${was.height/b.height})`},{transformOrigin:'0 0',transform:'none'}],{duration:640});V.querySelectorAll('#who,.hr,.nw,.lb,.en,#past,#threads,#knots').forEach(c=>play(c,[{opacity:0},{opacity:1}],{duration:380,delay:260}))}
