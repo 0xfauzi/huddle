@@ -2039,3 +2039,7 @@ section.fold9 svg path.tm-hair{stroke-linecap:round}
 .hap9top{margin:-6px 28px 14px;font-size:14px;line-height:19px}
 .hap9top .hap9z{margin:0 0 4px;color:var(--mid)}.hap9top .hap9z b{color:var(--ink);font-weight:600;margin-right:4px}
 .hap9top .hap9y{max-height:none;overflow:visible;margin:0;padding:0}@media(max-width:899px){.hap9top{margin-left:16px;margin-right:16px}}
+/* What of a project reaches this computer's screen (notice.js): sentences, the chosen words underlined; a time of day
+   typed where it lives in the sentence */
+.ntf9{margin-bottom:14px}.ntf9 .give{margin:6px 0}.ntf9 .give .m{color:var(--mid)}.ntf9 .row9{margin-top:4px}.ntf9+.say.m{margin-top:10px;font-size:15px;line-height:22px}
+.num9.tm9{width:5.2ch;font-variant-numeric:tabular-nums}.num9.tm9::placeholder{color:var(--dot);font-weight:400}

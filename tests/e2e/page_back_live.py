@@ -1668,6 +1668,7 @@ def part_pressacts():
     suggestion to Claude."""
     def go(P):
         notifying(P)
+        P.shows_words("alice")  # (the press finds the notification by bob's words)
         live_pair(P)
         # her browser behind other windows: the page is not in front, until it asks for the front
         ev(P, "alice", "(()=>{let f=false;window.focus=()=>{f=true};document.hasFocus=()=>f;dispatchEvent(new Event('blur'));return 1})()")

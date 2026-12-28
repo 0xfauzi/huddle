@@ -41,6 +41,16 @@ fn settings() -> BTreeSet<String> {
     c.web.origin = Some("https://x".into());
     c.web.port = Some(1);
     c.screen = crate::config::Screen::No;
+    c.notify.show = crate::config::Show::Words;
+    c.notify.quiet_until = 1;
+    c.notify.tell_quiet = true;
+    let every = crate::config::ProjectNotify {
+        mute: true,
+        quiet_from: "22:00".into(),
+        quiet_to: "08:00".into(),
+        ..Default::default()
+    };
+    c.notify.projects.insert("NAME".into(), every);
     let v: toml::Value = toml::Value::try_from(&c).expect("config as toml");
     fn walk(v: &toml::Value, path: &str, out: &mut BTreeSet<String>) {
         match v {

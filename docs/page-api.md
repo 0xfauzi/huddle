@@ -260,6 +260,7 @@ the same request (refused: two steps). Admins, people and computers not in yet (
 | `uninstall()` | `POST /api/agents/take-off` | `{}` | `{said, stopping, next}` |
 | `historyClear()` | `POST /api/history/clear` | `{}` | `{said, history}` |
 | `setting(key, value, end_live)` | `POST /api/settings` | `{changes: {key: value}, end_live}` | `{said}`, `{confirm}` when it gives more away, `{restart}` |
+| `projectNotify(name)` | `GET /api/settings` | | what of the project `name` shows on this computer's screen: `{waits, finished, asks, mute, quiet_from, quiet_to, show, quiet_until}`, the defaults merged with `notify.projects.<name>.*`; written with `setting('notify.projects.<name>.<field>', value)` |
 | `folderOff(path)`, `folderOn(path)` | `POST /api/folders` | `{folder, off}` | `{said, restart}`; on: `{confirm}` |
 | `folders()` | `GET /api/folders` | | `{off, sessions_ran_in, odd, ran: [{folder, repo, sessions: [start ms], ends: [last event ms]}], since}` |
 | `doctor(peer)` | `GET /api/health(?peer=)` | | `{sections: [{title, checks: [{what, detail, todo, state}]}], repairs}`; the page numbers the checks and draws them as branches with marks (ok, problem, unknown, info) |

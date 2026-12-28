@@ -43,14 +43,40 @@ pub const QUIET_MAX_MS: i64 = 36 * 3600 * 1000;
 
 fn show_word(s: Show) -> &'static str {
     match s {
+        Show::Names => "names",
         Show::Words => "words",
         Show::Plain => "plain",
         Show::Off => "off",
     }
 }
 
+fn shows(b: bool) -> &'static str {
+    if b { "shows" } else { "does not show" }
+}
+
 /// The most changes one request carries (a choice: more than the page shows at once).
 pub const MAX_CHANGES: usize = 32;
+
+/// What of a project reaches this computer's screen: `notify.projects.<project>.<what>`.
+pub const PROJECT_FIELDS: &[&str] = &["waits", "finished", "asks", "mute", "quiet_from", "quiet_to"];
+
+/// The project and the field a `notify.projects.<project>.<what>` key names.
+pub fn project_key(key: &str) -> Option<(&str, &str)> {
+    let (p, f) = key.strip_prefix("notify.projects.")?.split_once('.')?;
+    (!p.is_empty() && p.len() <= 64 && util::slug(p) == p && PROJECT_FIELDS.contains(&f)).then_some((p, f))
+}
+
+fn project_value(c: &Config, p: &str, f: &str) -> Value {
+    let n = c.notify.projects.get(p).cloned().unwrap_or_default();
+    match f {
+        "waits" => json!(n.waits),
+        "finished" => json!(n.finished),
+        "asks" => json!(n.asks),
+        "mute" => json!(n.mute),
+        "quiet_from" => json!(n.quiet_from),
+        _ => json!(n.quiet_to),
+    }
+}
 
 /// The person a `inbound.people.<name>` key names.
 pub fn person_key(key: &str) -> Option<&str> {
@@ -59,8 +85,12 @@ pub fn person_key(key: &str) -> Option<&str> {
 
 fn setting(key: &str) -> Option<&'static Setting> {
     static PERSON: Setting = Setting { key: "inbound.people", restart: false };
+    static PROJECT: Setting = Setting { key: "notify.projects", restart: false };
     if person_key(key).is_some() {
         return Some(&PERSON);
+    }
+    if project_key(key).is_some() {
+        return Some(&PROJECT);
     }
     SETTINGS.iter().find(|s| s.key == key)
 }
@@ -92,6 +122,9 @@ pub fn value(c: &Config, key: &str) -> Value {
     if let Some(p) = person_key(key) {
         return c.inbound.people.get(p).map_or(Value::Null, |p| json!(policy_word(*p)));
     }
+    if let Some((p, f)) = project_key(key) {
+        return project_value(c, p, f);
+    }
     match key {
         "inbound.default" => json!(policy_word(c.inbound.default)),
         "share_paths" => json!(c.share_paths),
@@ -119,6 +152,11 @@ pub fn values(c: &Config) -> serde_json::Map<String, Value> {
         SETTINGS.iter().map(|s| (s.key.to_string(), value(c, s.key))).collect();
     for (p, policy) in &c.inbound.people {
         out.insert(format!("inbound.people.{p}"), json!(policy_word(*policy)));
+    }
+    for p in c.notify.projects.keys() {
+        for f in PROJECT_FIELDS {
+            out.insert(format!("notify.projects.{p}.{f}"), project_value(c, p, f));
+        }
     }
     out
 }
@@ -190,6 +228,41 @@ pub fn check(now: &Config, key: &str, v: &Value) -> Result<Change> {
                 policy_rank(after) > policy_rank(before),
                 format!("Messages from {person}'s agents to yours are {}.", delivery(after)),
             )
+        }
+    } else if let Some((p, f)) = project_key(key) {
+        // Only this computer's screen: nothing here reaches a teammate, so nothing raises.
+        match f {
+            "quiet_from" | "quiet_to" => {
+                let t = v.as_str().map(str::trim).ok_or_else(|| anyhow!("{key}: expected a time, as 22:00"))?;
+                if !t.is_empty() && crate::config::minutes(t).is_none() {
+                    bail!("{} is not a time of day: write it as 22:00.", util::one_line(t, 16));
+                }
+                let said = match (f, t.is_empty()) {
+                    (_, true) => format!("{p} has no quiet hours on this computer's screen."),
+                    ("quiet_from", false) => format!("{p} is quiet on this computer's screen every day from {t}."),
+                    _ => format!("{p} is quiet on this computer's screen every day until {t}."),
+                };
+                (if t.is_empty() { None } else { Some(toml_edit::Value::from(t)) }, false, said)
+            }
+            _ => {
+                let b = flag(v, key)?;
+                let said = match (f, b) {
+                    ("mute", true) => {
+                        format!("Nothing of {p} shows on this computer's screen. Its page still has all of it.")
+                    }
+                    ("mute", false) => format!("{p} shows on this computer's screen again, as you chose."),
+                    ("waits", b) => format!("What waits for you in {p} {} on this computer's screen.", shows(b)),
+                    ("finished", b) => format!(
+                        "A session of yours in {p} that finishes its turn {} on this computer's screen.",
+                        shows(b)
+                    ),
+                    (_, b) => format!(
+                        "Someone who asks you to look at or join a session in {p} {} on this computer's screen.",
+                        shows(b)
+                    ),
+                };
+                (Some(b.into()), false, said)
+            }
         }
     } else {
         match key {
@@ -345,18 +418,28 @@ pub fn check(now: &Config, key: &str, v: &Value) -> Result<Change> {
                 (Some(b.into()), false, format!("Huddle shows in the menu bar: {}.", on_off(b)))
             }
             "notify.show" => {
-                let w = v.as_str().ok_or_else(|| anyhow!("{key}: expected words, plain or off"))?;
+                let w = v.as_str().ok_or_else(|| anyhow!("{key}: expected names, words, plain or off"))?;
                 let after = match w {
+                    "names" => Show::Names,
                     "words" => Show::Words,
                     "plain" => Show::Plain,
                     "off" => Show::Off,
-                    _ => bail!("{key}: expected words, plain or off"),
+                    _ => bail!("{key}: expected names, words, plain or off"),
                 };
                 (
                     Some(toml_edit::Value::from(show_word(after))),
                     false,
                     match after {
-                        Show::Words => "What is for you shows on this computer's screen, with who and what.".into(),
+                        Show::Names => {
+                            "What is for you shows on this computer's screen with who and what, not the words anyone \
+                             wrote."
+                                .into()
+                        }
+                        Show::Words => {
+                            "What is for you shows on this computer's screen with who and what, and the words: a \
+                             message, a command to approve."
+                                .into()
+                        }
                         Show::Plain => {
                             "What is for you shows on this computer's screen without its words: only that something \
                              waits."

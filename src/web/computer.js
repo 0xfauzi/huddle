@@ -122,10 +122,11 @@ function keepAt(t,sc){if(held)held.stop();const hd=C.$('header')?.getBoundingCli
  for(const e of IN)sc.addEventListener(e,stop,{passive:true});const tm=setTimeout(stop,8000);held={stop};put()}
 /* what shows on this computer's screen of what is for its person: with its words, without (a screen others see), or
    nothing; quiet for an hour or until tomorrow; and whether teammates who write meanwhile are told so */
-const SHOW={words:'with who and what',plain:'without its words',off:'not at all'};
+/* (by default no one's words: a message, a suggestion, the command to approve stay on the page) */
+const SHOW={names:'with who and what, without anyone\u2019s words',words:'with who and what, and the words',plain:'without names or words',off:'not at all'};
 function told(s){const q=asked('notify.quiet_until',s.quiet_until),quiet=q>Date.now(),v=asked('notify.show',s.notify_show);
  const morning=()=>{const d=new Date();d.setDate(d.getDate()+1);d.setHours(8,0,0,0);return d.getTime()};
- const out=[sent('What is for you shows on this computer’s screen ',pick9(SHOW[v]||SHOW.words,Object.entries(SHOW),k=>set('notify.show',k),'What shows on this screen'),'.',saved('notify.show'))];
+ const out=[sent('What is for you shows on this computer’s screen ',pick9(SHOW[v]||SHOW.names,Object.entries(SHOW),k=>set('notify.show',k),'What shows on this screen'),'.',saved('notify.show'))];
  if(v!=='off')out.push(sentC('c9w',...(quiet?[`Quiet until ${C.hm(q)}${new Date(q).getDate()!==new Date().getDate()?' tomorrow':''}. `,D.lnk('Show again now',()=>set('notify.quiet_until',0))]:['Quiet ',D.lnk('for an hour',()=>set('notify.quiet_until',Date.now()+3600000)),' or',D.lnk('until tomorrow',()=>set('notify.quiet_until',morning())),'.']),saved('notify.quiet_until')));
  const tq=asked('notify.tell_quiet',s.tell_quiet);
  if(v!=='off')out.push(sent('Teammates who write to you while it is quiet ',pickW(tq?'are told until when':'are not told so',[[false,'are not told so'],[true,'are told until when']],k=>set('notify.tell_quiet',k),'Teammates who write while it is quiet',true),'.',saved('notify.tell_quiet')),code('notify.tell_quiet','Teammates learn when you are away from this screen.'));
