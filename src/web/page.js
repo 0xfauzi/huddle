@@ -866,6 +866,7 @@ function sessionDraw(resize){/* an input method composing in a box written toget
   for(const b of e.querySelectorAll('button'))b.textContent=fix(b.textContent);for(const k of e.querySelectorAll('button.k'))k.classList.add('o');for(const n of e.querySelectorAll('small'))n.textContent=fix(n.textContent);todo.append(e)}}
  {/* what became of earlier suggestions: the two newest say it */const fd=S.notes.filter(n=>n.fate).slice(-2);todo.append(...S.notes.filter(n=>!n.fate||fd.includes(n)).map(note))}
  todo.append(...(HUD.room?.column?.(S)||[]));/* the room: a knock for you, asking someone in (room.js) */
+ HUD.invited?.place?.(S,{at,todo,kids,tiny,me:me(),n});/* the invitation into this live session: its row, who came by it, the words (invited.js) */
  /* what you sent to this live session's agent, with what became of it (moment 7, the guest) */if(S.live&&!S.isHost)for(const q of msgs().filter(q=>q.dir==='sent'&&q.ts===S.sid).slice(-2)){const e=h('div',{cls:'q hw9s'},h('small',{},`You to ${S.host}\u2019s ${S.ag}, ${hm(q.at)}`),h('p',{},marked(q.text)),h('small',{},stateOf(q)));e.style.setProperty('--who',col(ME));todo.append(e)}
  HUD.point?.column?.(S,todo);/* points in this session, following a person (point.js) */
  /* leaving, coming back, decisions and the record (record9.js) */HUD.rec9?.todo(S,todo,{me:ME,live:LIVE.get(S.sid),redraw,host:me()});
