@@ -2,6 +2,7 @@
 Code and a real Chromium (Playwright, driven by web_browser.js).
 
     cargo build && python3 tests/e2e/web.py
+    cargo build && python3 tests/e2e/web.py write   (the two write together; without it, the older wheel)
 
 alice (mbp) hosts; bob (xps) is a guest with a watch-full grant over alice's session. Checks, by raw HTTP against the
 servers (R5):
@@ -85,6 +86,9 @@ def home(who):
     return os.path.join(D, "home-" + who)
 
 
+WRITE = os.environ.get("WEB_WRITE") == "1" or "write" in sys.argv[1:]
+
+
 def env(who, **extra):
     agentish = ("CLAUDE", "CODEX", "AI_AGENT", "HUDDLE", "TINCAN", "CURSOR", "GEMINI", "COPILOT")
     e = {k: v for k, v in os.environ.items() if not k.startswith(agentish)}
@@ -93,9 +97,11 @@ def env(who, **extra):
              CLAUDE_CONFIG_DIR=os.path.join(home(who), ".claude"), DO_NOT_TRACK="1", TERM="xterm",
              HUDDLE_WIRE_TAP=TAP[who], HUDDLE_CONFIRM_BIN=os.path.join(FAKE_BIN, "fake-confirm"),
              HUDDLE_RELAYS_URL="http://127.0.0.1:9/none.json", HUDDLE_FAKE_STREAM_LOG=STREAM_LOG,
-             HUDDLE_FAKE_STREAM_STEP_MS="150", HUDDLE_NO_BROWSER="1",
-             # (the wheel, as with a Huddle that cannot write together yet: both_write.py has the two that can)
-             HUDDLE_TEST_NO_FEATURE="live-write-v1")
+             HUDDLE_FAKE_STREAM_STEP_MS="150", HUDDLE_NO_BROWSER="1")
+    # (the wheel, as with a Huddle that cannot write together yet; WEB_WRITE=1 runs it with the two writing together, as
+    # both_write.py does: the request box must hold under the pointer in both drawings)
+    if not WRITE:
+        e["HUDDLE_TEST_NO_FEATURE"] = "live-write-v1"
     e.update(extra)
     return e
 
@@ -729,29 +735,53 @@ try:
                  "document.querySelector('#next').style.paddingBottom='13px';"
                  "setTimeout(()=>r(top()-a),400)})")
     check("nor does the box taking back lines it gave up", isinstance(moved, (int, float)) and abs(moved) < 0.5, moved)
+    # nor a change above that is taller than the box itself: held where the pointer is, not let go
+    B.ok("hover", "alice", sel="#yes")
+    tall = B.js("alice", "new Promise(r=>{const top=()=>document.querySelector('#yes').getBoundingClientRect().top;const a=top();"
+                "document.querySelector('#next').style.paddingBottom='420px';"
+                "setTimeout(()=>{const m=top()-a;document.querySelector('#next').style.paddingBottom='';r(m)},400)})")
+    check("nor does a change above taller than the box", isinstance(tall, (int, float)) and abs(tall) < 0.5, tall)
     time.sleep(0.8)  # the request appeared under a second ago: presses in its first 700 ms are not taken
     B.ok("click", "alice", sel="#no")
     check("Do not allow denies it", B.wait("alice", "!document.querySelector('#stop')", 20))
 
-    # alice lets bob write (DESIGN.md "Writing together"): a window, as he holds no drive right yet; then he writes, with
-    # no wheel to offer or take.
-    time.sleep(1)
-    B.wait("alice", "!!document.querySelector('#let9')", 10)
-    B.ok("click", "alice", sel="#let9")
-    check("letting bob write shows a code", B.wait("alice", "!!document.querySelector('.cw9')||document.querySelector('#tell').textContent.includes('Type')", 15),
-          B.js("alice", "document.body.innerText.slice(0,900)"))
+    if WRITE:
+        # alice lets bob write (DESIGN.md "Writing together"): a window, as he holds no drive right yet; then he writes,
+        # with no wheel to offer or take.
+        time.sleep(1)
+        B.wait("alice", "!!document.querySelector('#let9')", 10)
+        B.ok("click", "alice", sel="#let9")
+        check("letting bob write shows a code", B.wait("alice", "!!document.querySelector('.cw9')||document.querySelector('#tell').textContent.includes('Type')", 15),
+              B.js("alice", "document.body.innerText.slice(0,900)"))
+    else:
+        # alice lets bob drive: a window; bob's prompt then goes in.
+        time.sleep(1)
+        B.wait("alice", "!!document.querySelector('#let')", 10)
+        B.ok("click", "alice", sel="#let")
+        check("letting bob drive shows a code", B.wait("alice", "!!document.querySelector('.cw9')||document.querySelector('#tell').textContent.includes('Type')", 15),
+              B.js("alice", "document.body.innerText.slice(0,900)"))
     # the code as the page shows it beside bob's name; the line for screen readers (#tell) may come a moment later
     pc = B.js("alice", "((document.querySelector('.cw9')?.textContent||'').match(/^Type (\\w+) into/)||"
                        "document.querySelector('#tell').textContent.match(/Type ((?:\\w ){3}\\w)/)||[])[1]")
     write_answer("alice", "confirm\n" + (pc or "").replace(" ", ""))
-    check("bob writes, with nothing to take first", B.wait("bob", "document.querySelector('#send')?.textContent.startsWith('Send to')", 30)
-          and not B.js("bob", "[...document.querySelectorAll('button')].some(b=>b.textContent==='Take it')"),
-          B.js("bob", "document.body.innerText.slice(0,900)"))
-    shot(B, "bob", "guest-writes-1440")
-    shot(B, "alice", "host-guest-writes-1440")
+    if WRITE:
+        check("bob writes, with nothing to take first", B.wait("bob", "document.querySelector('#send')?.textContent.startsWith('Send to')", 30)
+              and not B.js("bob", "[...document.querySelectorAll('button')].some(b=>b.textContent==='Take it')"),
+              B.js("bob", "document.body.innerText.slice(0,900)"))
+    else:
+        TAKE = "[...document.querySelectorAll('button')].find(b=>b.textContent==='Take it')"
+        check("bob is offered the wheel, and does not drive before he takes it", B.wait("bob", f"!!{TAKE}", 30)
+              and not B.js("bob", "document.querySelector('#send')?.textContent.startsWith('Send to')"),
+              B.js("bob", "document.body.innerText.slice(0,900)"))
+        time.sleep(1)
+        B.js("bob", f"{TAKE}.click()")
+        check("bob drives", B.wait("bob", "document.querySelector('#send')?.textContent.startsWith('Send to')", 30),
+              B.js("bob", "document.body.innerText.slice(0,900)"))
+    shot(B, "bob", "guest-drives-1440")
+    shot(B, "alice", "host-guest-drives-1440")
     B.ok("type", "bob", sel="#msg", text="draft that must survive")
-    B.ok("click", "alice", sel="#watch9")
-    check("Only watch at once; bob's page says so and keeps what he was writing",
+    B.ok("click", "alice", sel="#watch9" if WRITE else "#take")
+    check("alice takes back at once (Only watch, or the wheel); bob's page says so and keeps what he was writing",
           B.wait("bob", "document.querySelector('#send')?.textContent.startsWith('Suggest')", 15)
           and B.js("bob", "document.querySelector('#msg')?.value==='draft that must survive'"),
           B.js("bob", "document.body.innerText.slice(0,900)"))
