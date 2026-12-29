@@ -72,6 +72,8 @@ or keeps someone out. Everything else is written here and does not hold anything
   (the unit tests in src/daemon/joined.rs cover a replayed frame).
 - Writing together: the other e2e parts stand each Huddle in for one without live-write-v1 (page_story.Part, write=False),
   so they keep testing the wheel an older guest gets; only both_write.py runs the new default.
+- A handover being written: once on GitHub's slow machine, twelve redraws moved the page by 450 px while it was open
+  (tests/e2e/tasks.py, "a redraw with the handover open"); not seen on a faster one. What was written stays.
 - Rules that wait for you: a verifier from before this change reports the new `asked_here` record rows as unknown
   and so says the record does not check out; it does not pass a record it cannot read.
 - Rules that wait for you: Claude Code's terminal prompt for an "ask" was measured headless (its permission request
@@ -93,3 +95,26 @@ or keeps someone out. Everything else is written here and does not hold anything
 - kit.js: when a container is drawn again with replaceChildren, a kit control that is a direct child of it vanishes (K.stay
   moves the old control into the new drawing, then the old children are removed, the moved one with them). Keeping it in
   kit.js moved Allow on the session screen by 8 px (web.py), so the waits pill puts its controls in a span instead.
+- Start a session shows every step it will take as under way at once after Confirm, and marks them done or stopped
+  only at the end: the ticket says how far it got only when it is over (`done` in `/api/invited/start`).
+- The thin line from the host's strand to the invitation's ring is drawn once where the strand stands; while the
+  session scrolls under the sticky strand it is not drawn again.
+- Before reading an invitation a person's own strand is blue (they are "you"); once read, the host takes blue and the
+  person invited the next colour, as the drawing shows. The same person changes colour between two screens.
+- A person invited to write into a session that a project's rule covers writes from the moment they are in only once
+  Claude Code's first hook was heard; before that the host presses "Let write" (no window).
+- The project day's Start a session opens the start screen only when Huddle knows a folder that holds the project's
+  repository; with none known it opens the day's own row, which also starts other agents.
+- The start screen starts Claude Code only; Codex and others start from the project day's New session row.
+- The page harness's stub daemon (tests/web/stub.js) has no invitation routes, so the harness walks the new first
+  screen only as far as Start a team without a session; the invitation's screens are walked by page_invited.py.
+- docs/two-person-test.md still walks the longer way in (a team link, twelve words first, the wheel). It works, but the
+  start of docs/get-started.md is the way to try first.
+- Panels: raising a person's band by more than one stop asks one window per right; one window naming several rights
+  would need the daemon to take several rights in one grant.
+- Panels: the right side is not yet half the words it was (150 of 185 on the project panel, 124 of 146 on Team's
+  person panel); the rest are the notices, Team's lines about the person, and the choices' own words.
+- Panels: the rules choose among four waits (30 s, 2, 5, 9 min) as before; a wait set from the terminal to another
+  value shows no choice pressed.
+- Panels: page_cover's tour fails three rows that read the day's head (acme/api) and Team's computer line ("Online,
+  directly. Words compared." is now "Online, directly, under 5 ms. Words compared."); neither is on these panels.

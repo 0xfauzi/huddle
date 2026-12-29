@@ -7,7 +7,7 @@
    How it stands comes from the host's Huddle in the session's own state (info.wheel); nothing here is kept. */
 'use strict';
 {
-const W={why:new Map()/* session -> the guest the host just took the wheel back from */};HUD.wheel=W;
+const W={why:new Map()/* session -> the guest the host just took the wheel back from */,whyT:new Map()/* session -> what the host has typed of why */};HUD.wheel=W;
 const C=()=>HUD.core,X=()=>HUD.wheelCtx,act=(a,then)=>X().act(a,then);
 const h=(...a)=>C().h(...a);
 const btn=(t,on,cls='k s',o={})=>h('button',{cls,on,...o},t);
@@ -36,8 +36,8 @@ W.lines=(S,isHost)=>{const out=[],w=S.info?.wheel||{},ME=HUD.boot?.me,ag=S.ag||'
   if(w.next)out.push(ink(`${w.next} drives when this turn ends.`),h('p',{cls:'wh9u'},lnk('Keep the wheel',()=>act({act:'wheel',what:'cancel'}))));
   if(S.driver&&S.driver!==hs&&w.turns)out.push(ink(`${S.driver} drives, turn ${Math.max(1,w.turns[0])} of ${w.turns[1]}. The wheel comes back to you after the last.`));
   /* just taken back: why, in one line, for the one who drove (optional) */
-  const to=W.why.get(S.sid);if(to&&(!S.driver||S.driver===hs)&&!w.offered&&!w.next&&!(w.asked||[]).length){const f=h('input',{cls:'why9',id:'why9','aria-label':`Why, for ${to} (optional)`,maxlength:300,placeholder:`${to} reads it`});
-   const send=()=>{const t=f.value.trim();if(!t)return;W.why.delete(S.sid);act({act:'why',text:t})};f.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();send()}e.stopPropagation()};
+  const to=W.why.get(S.sid);if(to&&(!S.driver||S.driver===hs)&&!w.offered&&!w.next&&!(w.asked||[]).length){const f=h('input',{cls:'why9',id:'why9','aria-label':`Why, for ${to} (optional)`,maxlength:300,placeholder:`${to} reads it`});/* what is typed stays through a redraw (the turn that was stopped ends a moment later, and the page draws again) */f.value=W.whyT.get(S.sid)||'';f.oninput=()=>W.whyT.set(S.sid,f.value);
+   const send=()=>{const t=f.value.trim();if(!t)return;W.why.delete(S.sid);W.whyT.delete(S.sid);act({act:'why',text:t})};f.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();send()}e.stopPropagation()};
    out.push(h('div',{cls:'wh9w'},h('label',{cls:'wh9l',for:'why9'},`Why, for ${to} (optional)`),f,h('div',{cls:'wh9b'},btn(`Send to ${to}`,send,'k s'),lnk('Not now',()=>{W.why.delete(S.sid);X().redraw()}))))}
  }else{
   if(w.offered===ME)out.push(stop(`${hs} offers you the wheel of ${L}`,`Your prompts go into ${hs}\u2019s ${ag==='Claude'?'Claude Code':ag} without ${hs}. ${hs} can take it back at once.`,

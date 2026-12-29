@@ -5732,6 +5732,8 @@ mod tests {
         assert_eq!(next_of(&w, &run), [(None, "a1".to_string())]);
         pump_all(&w);
         assert!(!w.b.guest_writes(), "bob's view says he only watches");
+        // remembered: a right of bob's (an invitation's) does not let him write again by itself when he joins again
+        assert!(w.a.joined.lock().unwrap().hosted[&w.id].together.watched.contains("bob"));
         // A prompt bob sends now never goes in.
         let _ = w.b.guest_send("b3", Role::Drive);
         pump_all(&w);

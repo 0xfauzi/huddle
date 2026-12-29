@@ -1744,7 +1744,11 @@ impl Daemon {
             "/api/confirm" => {
                 let Some(t) = q.get("ticket").filter(|t| t.len() <= 64) else { return refuse(StatusCode::NOT_FOUND) };
                 match self.confirm_wait(t, 0).await {
-                    Ok(s) => reply_json(json!(s)),
+                    Ok(s) => {
+                        let mut v = json!(s);
+                        self.invited_confirm(t, &mut v);
+                        reply_json(v)
+                    }
                     Err(e) => said_no(e),
                 }
             }

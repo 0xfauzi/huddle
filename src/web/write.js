@@ -229,6 +229,8 @@ W.open=(o={})=>{const fresh=ui.phase==='sent';if(fresh)again(false);ui.lost=null
  ui.wantFocus=Date.now()};
 W.close=()=>{ui.open=null;ui.place=null;clearDim();/* what was said of the sending goes with the panel: it is not read again on the screen it closes to */const tl=C.$('#tell');if(tl&&/^Sent to /.test(tl.textContent))tl.textContent=''};
 W.isOpen=()=>!!ui.open;
+/* what the open panel is about, and whether anything is written in it (invited.js closes an empty note about joining once in) */
+W.about=()=>ui.open?{place:ui.place,written:!!ui.text.trim()&&ui.text!==ui.given}:null;
 function again(draw=true){Object.assign(ui,{phase:'draft',text:'',files:[],result:{},fileErr:null,err:null,sent:null,check:null,checkKey:'',motion:'draw',notify:false,reply:ui.mode==='answer'?null:ui.reply});if(ui.mode==='answer'){ui.mode='write';ui.reply=null}if(draw){settle();C.redraw();requestAnimationFrame(()=>C.$('#wtext9')?.focus())}}
 
 /* the files: chosen in the browser's own dialog, read here, sent as text; Huddle holds them to its limits */
@@ -351,8 +353,8 @@ W.sendToPerson=async(p,text,place)=>{const r=await API.writeSend([{kind:'page',p
  if(x?.state==='refused')throw new Error(x.note||'Huddle refused it.');W.betweenAgain(p);loadBetween(p);C.refetch?.(300);return r};
 W.beforeWords=(p,about)=>{if(!ui.to)loadTo();return`${pageBefore(p)}${about?` It points to ${about}.`:''} It comes from you, not from one of your agents.`};
 /* the last thing you wrote to them, how far it went, and the way to all of it on their place */
-W.lastTo=p=>{const b=loadBetween(p);b.drawn=Date.now();const M=b.data?.messages||[],m=[...M].reverse().find(x=>x.dir==='sent'&&!x.by_my_agent&&x.sent_here);if(!m)return null;
- const r=reachOf(m,p,M);return h('p',{cls:'as mw9last'},`You wrote at ${C.hm(m.at)}. ${r.say||''} `,h('button',{cls:'lnk',on:()=>HUD.nav.place('team',{person:p})},`Read what you and ${p} wrote`))};
+W.lastTo=(p,o={})=>{const b=loadBetween(p);b.drawn=Date.now();const M=b.data?.messages||[],m=[...M].reverse().find(x=>x.dir==='sent'&&!x.by_my_agent&&x.sent_here);if(!m)return null;
+ const r=reachOf(m,p,M);return h(o.tag||'p',{cls:'as mw9last'},`You ${o.verb||'wrote'} at ${C.hm(m.at)}. ${r.say||''} `,h('button',{cls:'lnk',on:()=>HUD.nav.place('team',{person:p})},`Read what you and ${p} wrote`))};
 function toPage(ppl){ui.how='pages';ui.pages=ppl;ui.touched=true;ui.chosen=new Set(ppl.map(p=>p+'/terminal'));ui.check=null;ui.checkKey='';ui.motion='draw';settle();C.redraw()}
 
 const later=(sec,o)=>{queueMicrotask(()=>{if(sec.isConnected)routes(sec,o)});
@@ -365,7 +367,7 @@ function toLine(chosen,L){const p=h('p',{cls:'mw9to',id:'mw9who'}),n=chosen.leng
  if(ui.phase==='sent'){const sc=Object.values(ui.result).map(x=>x.screen).filter(Boolean);p.append(`To ${ui.sent.how}.`);if(ui.fyi)p.append(' Not woken.');if(ui.sent.notify&&!sc.some(x=>x.shown===false))p.append(` Also on ${whose(chosen[0]?.person)} screen.`);return p}
  const pk=picks(),k1=ui.how==='pages'&&ui.pages.length===1?'page:'+ui.pages[0]:ui.how;if(ui.how==='pages'&&!pk.some(x=>x[0]===k1))pk.unshift([k1,`${C.list(ui.pages)}\u2019s Huddle page${ui.pages.length>1?'s':''}`]);const cur=pk.find(x=>x[0]===k1)||['choose','sessions you choose'];
  p.append(h('span',{cls:'mw9l1'},'To ',D.pick(cur[1],pk,v=>choose(v),'Who gets it'),h('span',{cls:'mw9dot'},'.')),' ');
- if(pl){p.append(h('span',{cls:'mw9l2'},ui.place.ask?`It asks to join ${pl}. `:`It points to ${pl}. `,h('button',{cls:'lnk',on:()=>{ui.place=null;C.redraw()}},'Leave it out')));const lw=ui.pages?.length===1?letWatchLine(ui.place,ui.pages[0]):null;if(lw)p.append(lw)}
+ if(pl){p.append(h('span',{cls:'mw9l2'},ui.place.ask?`It asks to join ${pl}. `:`It points to ${pl}. `,h('button',{cls:'lnk',on:()=>{ui.place=null;C.redraw()}},'Leave it out')));const lw=ui.pages?.length===1?letWatchLine(ui.place,ui.pages[0]):null;if(lw)p.append(lw);/* a note after an ask sent on one press (invited.js): when it was asked, and how far it went */const la=ui.pages?.length===1&&HUD.invited?.asked?.(ui.place.session)?W.lastTo(ui.pages[0],{tag:'span',verb:'asked'}):null;if(la)p.append(' ',la)}
  if(n&&!chosen.every(s=>s.agent==='person')){const one=n===1,ok1=one&&ui.notifyOk!==false&&chosen[0].agent!=='person';
   /* a live session wakes for nothing but its host's or driver's prompt: no choice to offer */
   if(one&&ui.check?.[chosen[0].session]?.will==='turn'){p.append(h('span',{cls:'mw9l2'},'It waits for its next turn.'));return p}

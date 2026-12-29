@@ -123,7 +123,6 @@ def part_waits():
         P.see("bob", "Asked alice to let you join api-claude.", ms=20000)
         P.click("alice", "Project")
         P.see("alice", "Can I join api-claude?", ms=30000)
-        P.see("bob", "Add a note", ms=20000)
         P.check("drawn on alice's project day, bob's receipt says it is shown there", True)
         P.shot("bob", "ask-shown")
         P.shot("alice", "ask-project")

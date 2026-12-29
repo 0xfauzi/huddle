@@ -158,7 +158,7 @@ HUD.passkey = {
     if (!keys.length && until) {
       sec.append(h('p', {}, h('b', {}, 'Your passkey waits for a teammate to bind it'), `, until ${new Date(until).toTimeString().slice(0, 5)}. On their Huddle page they press Bind it beside your name; read them the six words from the relay\u2019s page that opened, not from here.`),
         h('p', { cls: 'pkn9' }, 'Closed that page, or the time ran out? Make it again: you get new words.'),
-        D.row(adding ? h('p', { cls: 'say', role: 'status' }, 'Make your passkey on the page that opened.') : D.lnk('Make it again', register)));
+        D.row(adding ? h('p', { cls: 'say', role: 'status' }, 'Make your passkey on the page that opened.') : HUD.kit.act('again', 'Make it again', register, { key: 'pk:again' })));
       /* the end of the wait is drawn once more when it comes */
       if (!waitT) waitT = setTimeout(() => { waitT = 0; load(); }, Math.min(until - Date.now() + 500, 6e5));
     } else if (!keys.length) {
@@ -172,10 +172,10 @@ HUD.passkey = {
         ul.append(h('li', {}, h('span', {}, h('b', {}, keys.length > 1 ? `Passkey ${i + 1}` : 'Your passkey'), ` counts, bound by ${who(k.by)} ${when(k.at)}.`),
           sure ? D.sure('Take it away?', keys.length > 1 ? 'Your other passkeys still count.' : 'Until a teammate binds a new one, nothing here can be confirmed.', 'Take it away',
             () => { ui.sure = null; act(API.passkeyRemove(k.credential), 'It no longer counts.'); }, 'Keep it', () => { ui.sure = null; redraw(); })
-            : D.lnk('Take it away', () => { ui.sure = k.credential; redraw(); }, { 'aria-label': `Take away the passkey bound by ${who(k.by)} ${when(k.at)}` })));
+            : HUD.kit.act('bin', 'Take it away', () => { ui.sure = k.credential; redraw(); }, { key: 'pk:away:' + k.credential, label: `Take away the passkey bound by ${who(k.by)} ${when(k.at)}` })));
       });
       sec.append(ul, h('p', { cls: 'pkn9' }, 'Allowing teammates\u2019 calls, giving rights, letting someone drive, letting people into a project, moving the relay and comparing words you confirm with it, on your team\u2019s relay. It does not stop an agent with a shell from what it can do on this computer.'));
-      if (keys.length < 8) sec.append(D.row(adding ? h('p', { cls: 'say', role: 'status' }, 'Make your passkey on the page that opened.') : D.lnk('Add another passkey', register)));
+      if (keys.length < 8) sec.append(D.row(adding ? h('p', { cls: 'say', role: 'status' }, 'Make your passkey on the page that opened.') : HUD.kit.act('plus', 'Add another passkey', register, { key: 'pk:add' })));
     }
     { const r = removedSay(C().me(), true), last = Math.max(0, ...(S.removed?.[C().me()] || []).map(x => x.at)), since = (S.keys || []).some(k => k.at > last);
       if (r) sec.append(h('p', { cls: 'pkn9' }, r, since ? ' If you did not do it, an agent here may have: tell your teammates.' : ' If you did not do it, an agent here may have: bind a new one, and tell your teammates.')); }

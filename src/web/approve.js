@@ -35,10 +35,10 @@ HUD.approve={
  todo(S,o){if(!S.live)return[];const done=HUD.approve.last(S);if(!o.me)return done?[done]:[];const d=state(S.sid),cd=C.CODES.get(S.sid);const out=[];
   if(done)out.push(done);
   if(cd?.hand)out.push(h('div',{cls:'cw9b ap9c',role:'status'},h('strong',{cls:'mono'},cd.code),h('p',{},`Type this code into the window Huddle opened. Then ${cd.hand} answers the ${RULES} Claude asks to run here.`)));
-  if(d?.hand){const p=d.hand.to;out.push(ofWho(h('div',{cls:'q ap9h'},h('p',{},`${p} answers the ${RULES} ${S.ag} asks to run here, until this session ends or ${C.hm(d.hand.until)}. You can still deny any of them yourself.`),h('div',{},lnk('Take it back',()=>unhand(S)))),p));return out}
+  if(d?.hand){const p=d.hand.to;out.push(ofWho(h('div',{cls:'q ap9h'},h('p',{},`${p} answers the ${RULES} ${S.ag} asks to run here, until this session ends or ${C.hm(d.hand.until)}. You can still deny any of them yourself.`),h('div',{},HUD.kit.act('back','Take it back',()=>unhand(S),{key:'ap9u:'+S.sid}))),p));return out}
   if(cd?.hand)return out;
   const guests=(S.info?.people||[]).filter(q=>q.name!==S.host&&q.connected!==false).map(q=>q.name).slice(0,2);
-  if(guests.length)out.push(h('p',{cls:'ap9l'},...guests.flatMap((p,i)=>[i?' \u00b7 ':null,lnk(`Let ${p} answer ${RULES}`,()=>hand(S,p))])));
+  if(guests.length)out.push(h('div',{cls:'ap9l'},...guests.map(p=>HUD.kit.act('hand',`Let ${p} answer ${RULES}`,()=>hand(S,p),{key:`ap9h:${S.sid}:${p}`}))));
   return out},
  /* a request the host let a teammate answer (Event::Gate of a handed session): null for one this does not draw */
  gate(S,q,o){const who=q.who,all=q.all||[who];if(!all.includes(who))return null;const d=state(S.sid);

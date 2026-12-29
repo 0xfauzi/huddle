@@ -725,6 +725,8 @@ impl Daemon {
                 self.broadcast_view(&session);
                 // A live session's state and kept events, after the view that says they joined.
                 self.live_joined(&session);
+                // One who came in by an invitation that lets them write: they write, with no window or press.
+                self.invited_write_on_join(&session, &person, &peer);
                 self.joined_changed.notify_waiters();
             }
         }

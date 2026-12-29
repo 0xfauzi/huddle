@@ -43,6 +43,8 @@ const I={
  into:[P('M14 4.5H17.5A2 2 0 0 1 19.5 6.5v11a2 2 0 0 1-2 2H14'),G('m-go',P('M4 12H14.5M10.5 8 14.5 12 10.5 16'))],
  end:[P('M3 12H12','m-in'),O(16.5,12,4)],
  back:[G('m-back',P('M9 5.5 4.5 10 9 14.5M4.5 10H14a5 5 0 0 1 0 10H9.5'))],
+ prev:[G('m-back',P('M14.5 5.5 8 12 14.5 18.5'))],
+ next:[G('m-fwd',P('M9.5 5.5 16 12 9.5 18.5'))],
  again:[G('m-round',P('M19.5 12a7.5 7.5 0 1 1-2.3-5.4M19.5 3.8V8H15.3'))],
  stop:[P('M8.5 6.5h7a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-7a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2Z','m-press')],
  start:[P('M8.5 5.9v12.2a.9.9 0 0 0 1.4.8l9-6.1a.9.9 0 0 0 0-1.5l-9-6.2a.9.9 0 0 0-1.4.8Z','m-go')],
@@ -126,7 +128,7 @@ const LOOK=new Map;
 K.band=o=>{const n=o.stops.length,at=o.at,last=n-1,look=LOOK.get(o.key),is=look!=null&&look<n?look:at;
  const said=look==null&&o.wait!=null&&o.wait!==at?'Waits for your yes in Huddle’s window':is<0?o.none||'Nothing':o.stops[is][2]+(look===at&&!o.fixed&&at>=0&&(at>0||o.empty)?'. Press to take it back':'');
  const pos=i=>last?`calc((100% - 34px)*${+(i/last).toFixed(4)})`:'0px';
- const g=h('div',{cls:'kn9'+(o.who?'':' ink')+(o.fixed?' fixed':'')+(at<0?' none':'')+(o.wait>at?' asks':o.wait!=null&&o.wait<at?' asks drops':''),role:'group','aria-label':o.label,'data-n':n},
+ const g=h('div',{cls:'kn9'+(o.who?'':' ink')+(o.fixed?' fixed':'')+(at<0?' none':'')+(o.wait!=null&&o.wait>at?' asks':o.wait!=null&&o.wait<at?' asks drops':''),role:'group','aria-label':o.label,'data-n':n},
   h('div',{cls:'tr'},h('i',{cls:'hair'}),h('i',{cls:'asks'}),h('i',{cls:'band'}),...o.stops.map((s,i)=>h('button',{cls:(i<=at?'in':'')+(i===o.wait&&i!==at?' wt':''),'aria-label':(o.label?o.label+': ':'')+s[2],'aria-pressed':String(i<=at),'data-k':`${o.key}:${i}`,'aria-disabled':o.fixed||i===0&&at===0&&!o.empty?'true':null,'data-i':String(i)},K.icon(s[1])))),
   h('p',{cls:'sd','aria-hidden':'true'},said));
  if(o.who)g.style.setProperty('--kc',D.col(o.who));if(o.who)g.style.setProperty('--ko',D.col(o.who).replace('--p','--on-p'));
@@ -144,9 +146,9 @@ K.sw=o=>{const b=h('button',{cls:'kw9'+(o.head?' hd':'')+(o.on?' on':'')+(o.busy
 
 /* ---------- one of a few: all in view, a mark that slides to the one chosen ---------- o: key, label, opts [[value, word, icon?]], at (value), set(value) */
 K.one=o=>{const g=h('div',{cls:'ko9',role:'radiogroup','aria-label':o.label},h('i',{cls:'mk','data-own':''}),...o.opts.map(([v,w,ic])=>h('button',{role:'radio','aria-checked':String(v===o.at),tabindex:v===o.at||!o.opts.some(x=>x[0]===o.at)?'0':'-1','data-k':`${o.key}:${v}`,'data-tip':w?null:ic,'aria-label':null},ic?K.icon(ic,{size:20}):null,w?h('span',{},w):null)));
- return kit(o.key,g,x=>{const L=[...x.querySelectorAll('button')];L.forEach((b,i)=>{b.onclick=e=>{did(e);if(o.opts[i][0]!==o.at)o.set(o.opts[i][0])};b.onkeydown=e=>{const d=/^Arrow(Right|Down)$/.test(e.key)?1:/^Arrow(Left|Up)$/.test(e.key)?-1:0;if(!d)return;e.preventDefault();e.stopPropagation();const M=[...e.currentTarget.parentNode.querySelectorAll('button')],t=M[(i+d+M.length)%M.length];t.focus();t.click()}})})};
+ return kit(o.key,g,x=>{if(window.ResizeObserver&&!x.dataset.ro){x.dataset.ro='';new ResizeObserver(()=>marks()).observe(x)}const L=[...x.querySelectorAll('button')];L.forEach((b,i)=>{b.onclick=e=>{did(e);if(o.opts[i][0]!==o.at)o.set(o.opts[i][0])};b.onkeydown=e=>{const d=/^Arrow(Right|Down)$/.test(e.key)?1:/^Arrow(Left|Up)$/.test(e.key)?-1:0;if(!d)return;e.preventDefault();e.stopPropagation();const M=[...e.currentTarget.parentNode.querySelectorAll('button')],t=M[(i+d+M.length)%M.length];t.focus();t.click()}})})};
 /* the mark stands under the chosen one: measured once it is on the page, again when its words or the room change */
-const marks=()=>{for(const g of document.querySelectorAll('.ko9')){const b=g.querySelector('[aria-checked=true]'),m=g.querySelector('.mk');if(!b){m.style.opacity='0';continue}const at=[b.offsetLeft,b.offsetTop,b.offsetWidth,b.offsetHeight].join();if(m.dataset.at===at)continue;if(!m.dataset.at){m.style.transition='none';requestAnimationFrame(()=>requestAnimationFrame(()=>{m.style.transition=''}))}m.dataset.at=at;m.style.opacity='';m.style.width=b.offsetWidth+'px';m.style.height=b.offsetHeight+'px';m.style.transform=`translate(${b.offsetLeft}px,${b.offsetTop}px)`}};
+const marks=()=>{for(const g of document.querySelectorAll('.ko9')){const b=g.querySelector('[aria-checked=true]'),m=g.querySelector('.mk');if(!b){m.style.opacity='0';continue}/* not laid out yet (drawn into a part that is not on the page or not shown): measured when it is, by the observer below */if(!b.offsetWidth)continue;const at=[b.offsetLeft,b.offsetTop,b.offsetWidth,b.offsetHeight].join();if(m.dataset.at===at)continue;if(!m.dataset.at){m.style.transition='none';requestAnimationFrame(()=>requestAnimationFrame(()=>{m.style.transition=''}))}m.dataset.at=at;m.style.opacity='';m.style.width=b.offsetWidth+'px';m.style.height=b.offsetHeight+'px';m.style.transform=`translate(${b.offsetLeft}px,${b.offsetTop}px)`}};
 
 /* ---------- which people: each in their colour, filled when chosen ---------- o: key, label, people [names], on (Set), set(name, bool), say(name), fixed, wait (Set: asked for in Huddle's window) */
 K.who=o=>h('div',{cls:'kp9',role:'group','aria-label':o.label},o.people.map(p=>{const on=o.on.has(p),b=h('button',{cls:(on?'on':'')+(o.wait?.has(p)?' wt':''),'aria-pressed':String(on),'data-k':`${o.key}:${p}`,'aria-disabled':o.fixed?'true':null},h('i',{}),h('span',{},o.say?o.say(p):p===C.me()?'You':p));b.style.setProperty('--kc',D.col(p));return kit(`${o.key}:${p}`,b,x=>{x.onclick=e=>{if(o.fixed)return;did(e);o.set(p,!on)}})}));

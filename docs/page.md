@@ -199,13 +199,18 @@ their rules, starts a session, and looks after this computer.
   ran out bends back. A right is given by a sentence (who, what, one open session or the whole project, for how long up
   to `grants.max_hours`), confirmed in Huddle's window; one is taken back from the clock at once, or all to a person,
   or all. The person panel holds their rights on a short clock, how their agents' messages are handled (stricter at
-  once, looser through the window) and reaching their computers now. This computer gains the report read before it is
+  once, looser through the window) and reaching their computers now. On Team, what a person may do over a project you
+  share is a band in their colour: see (watch in full), write (drive), allow (approve commands), filled from the left.
+  The daemon keeps each right apart, so raising the band asks Huddle's window for each right it adds, one after
+  another, and lowering it takes back what is above at once; rights over one session, or a set that does not fill the
+  band from the left, stay a list, each with its own way to take it back. This computer gains the report read before it is
   saved (verbatim, with what was taken out), a check of a record from a file, and the keys for a relay server. The
   project panel lets someone change it, takes a repository out or ends it through the window, saying first which rules
   go. Checked by clicks on three daemons: `tests/e2e/page_rights_ui.py`.
-- **The project day** gains "New project" (a plus beside the project's name, its name on hover and focus), the project's repositories under its people with a panel (people as strands
-  joining the project's bundle, computers not in yet, repositories, the rules before an agent acts as a sentence, ending
-  the project), a "New session" row, "This week" above "Earlier", refusing a request with a note, and a request that
+- **The project day** gains "New project" (a plus beside the project's name, its name on hover and focus), the project's
+  repositories under its people with a panel (people as strands joining the project's bundle, computers not in yet,
+  repositories, the rules before an agent acts as a band of what waits with who may say yes and how long, ending the
+  project), a "New session" row, "This week" above "Earlier", refusing a request with a note, and a request that
   waits for an approver who is away.
 - **Choosing a folder for a new session.** Redesigned from the design files: under the "New session" sentence, a list
   of the folders this person's sessions of the project ran in on this computer, each with its last 14 days as a short

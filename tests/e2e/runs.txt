@@ -8,6 +8,7 @@ page_sessions.py hold
 page_live.py close
 page_back.py
 web.py
+web.py write
 page_live.py again
 page_team.py out
 page_cover.py week

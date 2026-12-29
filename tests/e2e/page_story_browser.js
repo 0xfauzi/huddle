@@ -43,7 +43,7 @@ const readline = require('readline');
   });
   rl.on('close', async () => { await queue; await browser.close(); process.exit(0); });
 
-  // The thing a person means: by role and name (exact unless `loose`), by label, or by its visible words. With
+  // The thing a person means: by role and name (exact unless `loose`; `pressed` and `checked` as the kit's controls say), by label, or by its visible words. With
   // `within`, inside the element whose accessible name or text holds those words (a dialog, a panel, a row).
   function find(m) {
     let p = get(m.page).page;
@@ -52,7 +52,7 @@ const readline = require('readline');
     // that shows (a view the page hid keeps its rows, and is never where a person presses)
     if (m.within) root = m.withinRole ? p.getByRole(m.withinRole, { name: m.within }) : p.locator('li,section,aside,dialog,[role=dialog],form,fieldset,div').filter({ hasText: m.within, visible: true }).last();
     let l;
-    if (m.role) l = root.getByRole(m.role, { name: m.name, exact: !m.loose });
+    if (m.role) l = root.getByRole(m.role, { name: m.name, exact: !m.loose, ...(m.pressed != null ? { pressed: m.pressed } : {}), ...(m.checked != null ? { checked: m.checked } : {}) });
     else if (m.label) l = root.getByLabel(m.label, { exact: !m.loose });
     else if (m.placeholder) l = root.getByPlaceholder(m.placeholder);
     else l = root.getByText(m.text, { exact: !!m.exact });

@@ -53,10 +53,14 @@ def behind(P, who):
 
 
 def pill(P, who):
-    """The header's line, with Now and the task's row out of sight."""
+    """The header's line, with Now and the task's row out of sight (a low window: on a short day all is in view)."""
     js = ("(()=>{document.activeElement?.blur();for(const e of [document.scrollingElement,...document.querySelectorAll('*')])if(e.scrollTop)e.scrollTop=0;return new Promise(r=>setTimeout(()=>{const w=document.querySelector('#waits');"
           "r(w.hidden?'':w.innerText)},1600))})()")
-    return P.do(who, "eval", js=js)
+    P.B("size", who, width=1440, height=420)
+    try:
+        return P.do(who, "eval", js=js)
+    finally:
+        P.B("size", who, width=1440, height=900)
 
 
 def shown(P, who, words=""):

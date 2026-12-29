@@ -44,36 +44,37 @@ Actions page), `sh install.sh --file huddle-<target>.tar.gz` checks it and insta
 signed: docs/two-person-test.md, step 0, says what macOS and Windows may show the first time. install.ps1 is run by
 the release build on GitHub's Windows machines; nobody has yet used Huddle on a Windows desktop.
 
-**2. Start the team (you).** `huddle page` opens your Huddle page (on a computer with a desktop the install script
-already did). Type your name, press "Start a team", name it, and choose how its computers connect: "We use a VPN,
-such as Tailscale", or "None yet" on one network. Press "Connect Claude Code" and type the code the page shows into
-the window Huddle opens. Then "Copy the link" (or `huddle link` in a terminal) and send it to your friend privately:
-anyone with it can join.
+**2. Start a session (you).** `huddle page` opens your Huddle page (on a computer with a desktop the install script
+already did). Type your name and press "Start a session". One sentence says what will happen, and each part of it can
+be changed: the folder Claude Code works in (a clone with a remote), whether the person you invite can "write to Claude
+too" or "only watch", and whether they are "on my network" or somewhere else (then: over your VPN or your own relay).
+Press "Start, and get the invitation", and type the code the page shows into the window Huddle opens. That one window
+covers everything: it connects Claude Code, makes a team and a project for the folder's repository, starts Claude Code
+there, and lets one person in.
 
-**3. Your friend joins.** They install Huddle, run `huddle page`, type their name, press "Join a team", paste the link
-(the whole `huddle join hd1-...` line is fine), and press "Join <team> as <name>". "Connect your agents" connects
-their own Claude Code.
+**3. Send the invitation (you).** Under your line in the session, press "Copy the invitation" and send it to your friend
+privately. It works once, for a day, and only into this session. Whoever opens it first is the one who comes in, so
+send it where only your friend reads. "Take it back" ends it at once.
 
-**4. A project (you).** Press "Make a project", name it, and type the repository the way its remote names it
-(`owner/name`; a GitHub address works too). Press your friend's name under People and confirm in the window. Only
-sessions in that repository are shared, and only with the people in the project.
+**4. Come in (your friend).** They install Huddle, run `huddle page`, press "Open an invitation" and paste what you sent.
+The page says who invites them, into what, and what you will see of them. "Join as <name>" brings them into the
+session, from its first turn. They need no code, no window, and no Claude Code of their own.
 
-**5. Compare words (both, by voice).** You: "Team", press your friend's name, "Compare words". Your friend: "Compare
-words with <you>" on their page. Read the 12 words to each other; if they match, both press "They all match" and type
-the code into the window. Nobody can be given a right over a session before this.
+**5. Work.** Both of you have a box to write in. What you send goes to Claude in the order it was sent; "Next" shows what
+waits, and "Take it out" takes yours out again. Claude Code's permission requests come only to you ("Allow once"). "Only
+watch" beside your friend's name stops their writing and their running turn at once; "Let write" gives it back. "Leave"
+takes them out and keeps what they saw; "End session", then "End it", stops Claude Code. To go on alone in a terminal
+afterwards, run `claude --continue` in that folder: every turn is there.
 
-**6. Work in one session (you, then your friend).** In the project, press your friend's name at the top and, beside
-"Watch your sessions in full", "Allow for 1 hour" (a window). Then "Start a session" (or "Start it" under "New
-session"), type the folder of your clone the first time, and press "Start in <folder>" (a window): Huddle starts Claude
-Code there, live from the start. To share a Claude Code session you already have open instead, type `/exit` in it,
-run `huddle page` again, and press "Go live" on it.
+**6. Check that it is really them, before you trust them with more.** Press "Check that this is <name>": the same twelve
+words open on both pages. Read them to each other by voice; if they match, press "They all match". Only after this can
+someone be let into other sessions, or allow what an agent asks to do in your place.
 
-Your friend presses "Open <project>" (if their page still shows the team), "Join" on the session, then "Open". What
-they type is a suggestion: it waits on your page with "Send <friend>'s to Claude" and "Not now". "Let drive" (a window)
-offers them the wheel, and once they press "Take it" they drive: their prompts then go in by themselves, and Claude
-Code's permission requests still come only to you ("Allow once"). "Take back" makes you the driver again at once and
-stops their running turn. "Leave" takes them out; "End session", then "End it", stops Claude Code. To go on alone in a
-terminal afterwards, run `claude --continue` in that folder: every turn is there.
+**More people, more projects.** "Invite someone else" makes another invitation into the same session. For a team that
+works together every day, "Team" and "Project" at the top hold the rest: a link that lets people into the team, which
+repositories a project shares and with whom, and what waits for whom. Only sessions in a project's repositories are
+shared, only with its people. "Start a team without a session" on the first page starts there instead. To share a Claude
+Code session you already have open, type `/exit` in it, run `huddle page` again, and press "Go live" on it.
 
 "Write to ..." beside a person sends them a message that shows on their page.
 

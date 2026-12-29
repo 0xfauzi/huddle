@@ -112,6 +112,8 @@ def run(width):
         if "Leave" not in P.text("bob"):
             P.click("bob", "Open")
         P.see("bob", "Leave", ms=30000)
+        if not until(lambda: ev(P, "bob", "!!document.getElementById('msg')"), 20):
+            raise Step("bob's session has no field to suggest in:\n" + P.text("bob")[:1200])
         ev(P, "bob", "(()=>{const t=document.getElementById('msg');t.focus();t.value='Run the slow test first';t.dispatchEvent(new Event('input',{bubbles:true}))})()")
         P.click("bob", "Suggest to alice")
         P.see("alice", "Run the slow test first", ms=30000)
