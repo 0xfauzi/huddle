@@ -60,3 +60,5 @@ or keeps someone out. Everything else is written here and does not hold anything
   busy computer; the next run was right). The lines themselves were right.
 - A session with a long unsent draft above a long command that waits: at 1440 by 900 the bottom 20 px of "Do not
   allow" stand below the window until the page is scrolled (robot.py --seed 1010, act 107).
+- A handover being written: once on GitHub's slow machine, twelve redraws moved the page by 450 px while it was open
+  (tests/e2e/tasks.py, "a redraw with the handover open"); not seen on a faster one. What was written stays.
