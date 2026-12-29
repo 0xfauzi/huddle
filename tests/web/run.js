@@ -545,8 +545,7 @@ async function computerScreens() {
   await windowCode(al);
   await press(al, 'Put them back');
   await windowCode(al);
-  await press(al, 'held for you');
-  await press(al, 'delivered');
+  await press(al, 'delivered', { role: 'radio' });
   await audit(al, 'computer-setting-code');
   await windowCode(al);
   await expectText(al, 'Saved.', 'computer-saved');
