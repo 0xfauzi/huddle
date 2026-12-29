@@ -95,3 +95,5 @@ or keeps someone out. Everything else is written here and does not hold anything
 - The project day's Start a session opens the start screen only when Huddle knows a folder that holds the project's
   repository; with none known it opens the day's own row, which also starts other agents.
 - The start screen starts Claude Code only; Codex and others start from the project day's New session row.
+- The page harness's stub daemon (tests/web/stub.js) has no invitation routes, so the harness walks the new first
+  screen only as far as Start a team without a session; the invitation's screens are walked by page_invited.py.
