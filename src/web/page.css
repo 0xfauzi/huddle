@@ -2084,3 +2084,11 @@ section.fold9 svg path.tm-hair{stroke-linecap:round}
 .hrun9 svg{margin:10px 0 4px}.hgo9 svg{margin:0}.hgo9{display:flex;align-items:center}.again9 .tm-wait{opacity:.55}
 /* the page's own margin is the section's: a first line that waits keeps the one left edge */
 :is(#rights,#team)>.lead9{margin-left:0;margin-right:0}
+/* writing together: what waits to go in (page.js #next9), the drawing's Next row; the dot is the person's colour */
+#map .nxw9{padding:4px 0 28px;min-width:0}#map .nxw9i+.nxw9i{margin-top:20px}
+#map .nxw9h{margin:0;color:var(--mid);font-size:15px}#map .nxw9h b{color:var(--ink);font-weight:600}
+#map .nxw9h .dot9{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:8px;vertical-align:1px}
+#map .nxw9t{margin:6px 0 4px;color:var(--ink);font-size:20px;line-height:1.3;overflow-wrap:anywhere;white-space:pre-wrap}
+#map .nxw9 .lnk{font-size:15px}#ends .old9{margin:2px 0 0;color:var(--mid);font-size:14px}
+/* writing together: what each person may do stays one phrase; the button goes under it where the column is narrow */
+.end.wt9{flex-wrap:wrap}.end.wt9>span{white-space:nowrap}#map .nxw9s{position:static;padding:0;margin-bottom:8px}

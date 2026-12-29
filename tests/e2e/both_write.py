@@ -1,0 +1,219 @@
+"""Writing together, on two real Huddles and the stand-in for Claude Code.
+
+    build && python3 tests/e2e/both_write.py
+
+alice hosts a live Claude Code session, bob is in it with watch-full (DESIGN.md "Writing together"). Checks that:
+- Let write on bob's row opens Huddle's window the first time (bob holds no drive right yet), and then bob writes;
+- while a turn runs, both write: what they wrote waits in one queue, both pages show the same Next in the same order,
+  "Goes after ..." says whose it follows, and the prompts go in one at a time in the order they were sent;
+- bob takes out his own waiting prompt; he cannot take out alice's, let himself write, or send as alice;
+- each person has at most three waiting: bob's fourth is refused and says why;
+- Only watch while bob's turn runs stops that turn, drops what bob had waiting, keeps alice's, and bob suggests again;
+- a second Let write needs no window;
+- bob's drive right taken back (`huddle revoke`) while his prompt waits: it is dropped and he only watches;
+- bob's Huddle restarts (his link drops): he only watches; let again, a prompt his Huddle signs under the right he had
+  before is refused;
+- no page in this session says wheel, drive, host, take it or give back;
+- the approval record, with turns of alice's and bob's in turn, verifies with this build and with the oldest one
+  (HUDDLE_OLD_BIN: Huddle 0.1.0, commit 77e1348, built from a worktree; skipped, and said, without it);
+- the daemon logs hold no panic.
+
+BOTH_SHOTS=1 also takes the pictures, light and dark, at 1440x900, 1280x640 and 720 wide.
+"""
+import json, os, re, subprocess, sys, tempfile, time
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.dont_write_bytecode = True
+import page_story as S, page_back_live as L
+from page_story import until
+
+
+class Part(S.Part):
+    """bob's Huddle may be started with extra settings (a restart below)."""
+
+    extra = {}
+
+    def env(self, who):
+        e = S.Part.env(self, who)
+        e.update(self.extra.get(who, {}))
+        return e
+
+
+NAP = 30000 if os.environ.get("BOTH_SHOTS") else 0  # the pictures take time while a turn runs
+P = Part("both_write", {"alice": "mbp", "bob": "xps"}, write=True)
+check = P.check
+BANNED = re.compile(r"\b(wheel|driv(e|es|ing|er)|host(s|ed|ing)?|take it(?! out)|give back)\b", re.I)
+
+
+def view(who):
+    return L.ev(P, who, "document.querySelector('#map')?.innerText||''") or ""
+
+
+def nxt(who):
+    return L.ev(P, who, "[...document.querySelectorAll('#next9 .nxw9t')].map(e=>e.textContent)") or []
+
+
+def act(who, action):
+    return L.api(P, who, f"act(HUD.wheelCtx.sid(),{json.dumps(action)})")
+
+
+def stream():
+    return S.text_of(os.path.join(P.D, "stream-alice.log"))
+
+
+def words_ok(tag):
+    for w in ("alice", "bob"):
+        t = view(w)
+        bad = sorted({m.group(0) for m in BANNED.finditer(t)})
+        check(f"{tag}: {w}'s page says none of the old words", not bad, f"{bad}\n{t[:1500]}")
+
+
+def type_send(who, text):
+    P.fill(who, "What should Claude do?", text)
+    P.click(who, "Send to Claude")
+
+
+def shots(tag):
+    if not os.environ.get("BOTH_SHOTS"):
+        return
+    for w in ("alice", "bob"):
+        for dark in (False, True):
+            for (wd, ht) in ((1440, 900), (1280, 640), (720, 1100)):
+                P.B("size", w, width=wd, height=ht)
+                L.ev(P, w, f"document.documentElement.style.colorScheme='{'dark' if dark else 'light'}'")
+                time.sleep(0.8)
+                P.shot(w, f"{tag}-{w}-{wd}-{'dark' if dark else 'light'}")
+        P.B("size", w, width=1440, height=900)
+        L.ev(P, w, "document.documentElement.style.colorScheme=''")
+
+
+def restart_bob(**env):
+    Part.extra = {"bob": env}
+    P.cli("bob", "stop")
+    time.sleep(1)
+    subprocess.run([P.bins["bob"], "team"], env=P.env("bob"), capture_output=True, timeout=120, stdin=subprocess.DEVNULL)
+    check("bob's Huddle is back", until(lambda: "direct" in P.cli("bob", "team"), 60), P.cli("bob", "team"))
+
+
+try:
+    L.live_pair(P, drive=False)
+    # 1. Let write: the first time, Huddle's window, as bob holds no drive right.
+    check("alice's page offers Let write on bob's row", until(lambda: "Let write" in view("alice"), 15), view("alice")[:1200])
+    check("bob only watches, and suggests", "only watches" in view("alice") and "Your suggestion" in view("bob"), view("bob")[-600:])
+    P.click("alice", "Let write")
+    w = P.confirm("alice")
+    check("the window says what writing together means", "bob may write to Claude" in w and "one at a time" in w, w[:600])
+    check("alice reads bob can write too", until(lambda: "can write too" in view("alice"), 15), view("alice")[:1200])
+    check("bob's page has the box for Claude", until(lambda: "Send to Claude" in P.text("bob"), 15), P.text("bob")[:1200])
+    words_ok("let write")
+    # 2. Both write while a turn runs.
+    type_send("alice", f"SLEEP: {7000 + NAP}")
+    time.sleep(1.5)
+    type_send("bob", "Say b-first")
+    time.sleep(0.8)
+    type_send("alice", "Say a-second")
+    same = until(lambda: nxt("alice") == ["Say b-first", "Say a-second"] and nxt("bob") == nxt("alice"), 10)
+    check("both pages show the same Next, in the order sent", same, f"{nxt('alice')} / {nxt('bob')}")
+    check("alice's box says it goes after hers", "Goes after yours" in view("alice"), view("alice")[-900:])
+    check("bob's box says it goes after alice's", "Goes after alice\u2019s" in view("bob"), view("bob")[-900:])
+    check("each sees who wrote what waits", "bob wrote, for when this turn ends" in view("alice")
+          and "You wrote, for when this turn ends" in view("bob"), view("alice")[-900:])
+    shots("next")
+    words_ok("next")
+    # forged: bob may not take out alice's, let himself write, or send as alice
+    ids = L.ev(P, "bob", "[...document.querySelectorAll('#next9 .nxw9i')].map(e=>e.dataset.id)") or []
+    r1 = act("bob", {"act": "take_out", "id": ids[-1] if ids else "x"})
+    r2 = act("bob", {"act": "may", "person": "bob", "may": "write"})
+    r3 = act("bob", {"act": "prompt", "text": "host words", "seen": 0, "take": False})
+    print("bob's forged acts:", r1, r2, r3, flush=True)
+    check("bob cannot take out alice's prompt", "Say a-second" in nxt("alice") and isinstance(r1, dict) and r1.get("error"), (r1, nxt("alice")))
+    check("bob cannot let anyone write, or send as alice", all(isinstance(r, dict) and r.get("error") for r in (r2, r3)), (r2, r3))
+    ok = until(lambda: "Say a-second" in stream() and stream().find("Say b-first") < stream().find("Say a-second"), 40 + NAP / 1000)
+    check("the prompts go in one at a time, in the order sent", ok, stream()[-1500:])
+    check("bob's prompt goes in as his", until(lambda: "fake reply to:" in P.text("bob") and "b-first" in P.text("bob"), 20))
+    check("no host words went in", "host words" not in stream())
+    # 3. Take it out (own), and at most three waiting each.
+    type_send("alice", "SLEEP: 25000")
+    time.sleep(1.5)
+    for t in ("Say b1", "Say b2", "Say b3"):
+        type_send("bob", t)
+        time.sleep(0.6)
+    check("bob's three wait", until(lambda: nxt("alice") == ["Say b1", "Say b2", "Say b3"], 10), nxt("alice"))
+    type_send("bob", "Say b4")
+    refused = until(lambda: "Not sent: 3 of your prompts wait already" in view("bob"), 10)
+    check("bob's fourth is refused, and says why", refused, P.text("bob")[-1200:])
+    check("only three of bob's wait", until(lambda: nxt("alice") == ["Say b1", "Say b2", "Say b3"], 5), nxt("alice"))
+    L.ev(P, "bob", "[...document.querySelectorAll('#next9 .nxw9i')].find(e=>/b2/.test(e.innerText))?.querySelector('button')?.click()")
+    check("bob takes out his own; alice sees it go", until(lambda: nxt("alice") == ["Say b1", "Say b3"] and nxt("bob") == ["Say b1", "Say b3"], 10),
+          f"{nxt('alice')} / {nxt('bob')}")
+    until(lambda: not nxt("alice"), 60)
+    time.sleep(1)
+    # 4. Only watch while bob's turn runs.
+    type_send("bob", f"SLEEP: {9000 + NAP}")
+    time.sleep(2)
+    type_send("alice", "Say a-kept")
+    time.sleep(0.6)
+    type_send("bob", "Say b-dropped")
+    until(lambda: len(nxt("alice")) == 2, 10)
+    shots("bob-turn")
+    P.click("alice", "Only watch")
+    check("bob's turn stops at once", until(lambda: "only watch" in view("bob") and "Your suggestion" in view("bob") and "Stopped: you may only watch now" in view("bob"), 10),
+          P.text("bob")[-1200:])
+    check("bob reads why his prompt was dropped", until(lambda: "Not sent: alice lets you only watch now." in view("bob"), 10), view("bob")[-900:])
+    check("bob's waiting prompt is dropped, alice's kept", until(lambda: nxt("alice") == ["Say a-kept"] or "a-kept" in stream(), 10), nxt("alice"))
+    check("alice's goes in after the stop", until(lambda: "Say a-kept" in stream(), 20), stream()[-800:])
+    check("bob's dropped one never went in", "b-dropped" not in stream())
+    shots("only-watch")
+    words_ok("only watch")
+    # 5. A second Let write: no window.
+    P.click("alice", "Let write")
+    check("a second Let write needs no window", until(lambda: "Send to Claude" in P.text("bob"), 10), P.text("alice")[-600:])
+    # 6. The right taken back while bob's prompt waits.
+    type_send("alice", "SLEEP: 6000")
+    time.sleep(1.5)
+    type_send("bob", "Say b-revoked")
+    until(lambda: "Say b-revoked" in nxt("alice"), 10)
+    print(P.in_terminal("alice", "revoke", "--to", "bob", "--right", "drive")[-300:], flush=True)
+    check("bob's right ended: he only watches, his prompt dropped",
+          until(lambda: "only watches" in view("alice") and "Say b-revoked" not in nxt("alice"), 20), view("alice")[-900:])
+    time.sleep(7)
+    check("the dropped one never went in", "b-revoked" not in stream())
+    # 7. bob's Huddle restarts: he only watches; let again, a prompt signed under the right before is refused.
+    P.in_terminal("alice", "grant", "bob", "drive", "--project", "api", "--for", "1h")
+    P.click("alice", "Let write")
+    until(lambda: "can write too" in view("alice"), 10)
+    restart_bob(HUDDLE_TEST_STALE_EPOCH="1")
+    check("after bob's link dropped, he only watches", until(lambda: "can write too" not in view("alice"), 60), view("alice")[-900:])
+    P.open_huddle("bob")
+    P.click("bob", "Join", ms=30000)
+    P.click("bob", "Open", ms=30000)
+    until(lambda: "Let write" in view("alice"), 20)
+    P.click("alice", "Let write")
+    until(lambda: "Send to Claude" in P.text("bob"), 20)
+    type_send("bob", "Say b-stale")
+    time.sleep(3)
+    check("a prompt signed under the right bob had before is refused", "b-stale" not in stream(), stream()[-600:])
+    restart_bob()
+    # 8. The record verifies, with this build and the oldest one.
+    out = os.path.join(P.D, "record.json")
+    P.cli("alice", "approvals", "export", "--out", out)
+    rows = S.text_of(out)
+    check("the record holds bob's turns", rows.count('"guest_turn"') >= 2 and '"driver_change"' in rows, rows[:400])
+    home = tempfile.mkdtemp(prefix="old-", dir=P.D)
+    env = {"HOME": home, "HUDDLE_HOME": home, "PATH": "/usr/bin:/bin", "HUDDLE_NO_SERVICE": "1", "HUDDLE_NO_UPDATE": "1"}
+    r = subprocess.run([S.BIN, "approvals", "verify", "--file", out], env=env, capture_output=True, text=True, timeout=60)
+    check("this build verifies the record", r.returncode == 0, r.stdout[-800:] + r.stderr[-400:])
+    old = os.environ.get("HUDDLE_OLD_BIN")
+    if old and os.path.exists(old):
+        r = subprocess.run([old, "approvals", "verify", "--file", out], env=env, capture_output=True, text=True, timeout=60)
+        print("the oldest build says:", r.stdout[-600:], r.stderr[-300:], flush=True)
+        check("the oldest build verifies the record", r.returncode == 0, r.stdout[-800:] + r.stderr[-400:])
+    else:
+        print("skipped: no older build (HUDDLE_OLD_BIN)", flush=True)
+except Exception as e:
+    check("the part went through", False, repr(e)[:800])
+    for w in P.opened:
+        P.shot(w, f"failed-{w}")
+finally:
+    P.finish()
+sys.exit(0 if all(r[1] for r in P.results) else 1)

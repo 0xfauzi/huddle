@@ -1253,14 +1253,14 @@ impl Daemon {
         // Said as it is: the guest's computer heard it now, or hears what became of it when its link is back.
         Ok(if told {
             format!(
-                "Set {}'s {} aside. Nothing of it went in; {} sees that under what they wrote.",
+                "Turned down {}'s {}. Nothing of it went in; {} sees that under what they wrote.",
                 b.guest,
                 b.role.noun(),
                 b.guest
             )
         } else {
             format!(
-                "Set {}'s {} aside. Nothing of it went in; {}'s computer is not connected now.",
+                "Turned down {}'s {}. Nothing of it went in; {}'s computer is not connected now.",
                 b.guest,
                 b.role.noun(),
                 b.guest
@@ -2555,7 +2555,7 @@ pub(crate) mod tests {
     async fn ignore_drops_and_tells_the_guest() {
         let w = world();
         let code = suggested(&w, "hi").await;
-        assert!(w.a.ignore(&code).unwrap().starts_with("Set bob's suggestion aside. Nothing of it went in;"));
+        assert!(w.a.ignore(&code).unwrap().starts_with("Turned down bob's suggestion. Nothing of it went in;"));
         assert!(waiting(&w).is_empty());
         assert!(w.a.ignore(&code).is_err());
         pump(&w.a, &w.b);

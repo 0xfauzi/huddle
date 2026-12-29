@@ -75,7 +75,7 @@ impl Together {
 /// Why a guest no longer writes, as both pages say it, and as the guest's dropped prompts are told.
 fn because(why: &str, host: &str, who: &str) -> (String, String) {
     match why {
-        "watch" => (format!("{who} only watches now."), format!("{host} lets you only watch now: it was not sent")),
+        "watch" => (format!("{who} may only watch now."), format!("{host} lets you only watch now: it was not sent")),
         "left" => (format!("{who} left."), "dropped: you left".into()),
         "lost" => (
             format!("{who}'s computer stopped answering."),
@@ -86,10 +86,10 @@ fn because(why: &str, host: &str, who: &str) -> (String, String) {
         }
         "grant-ended" => (format!("{who}'s right to write ended."), "dropped: your right to write ended".into()),
         "removed" => {
-            (format!("{who} was taken out of the team."), "dropped: your computer was taken out of the team".into())
+            (format!("{who}'s computer was taken out of the team."), "dropped: your computer was taken out of the team".into())
         }
         "left-team" => (format!("{who} left the team."), "dropped: you left the team".into()),
-        other => (format!("{who} no longer writes ({other})."), format!("dropped: {other}")),
+        other => (format!("{who} may only watch now ({other})."), format!("dropped: {other}")),
     }
 }
 
@@ -502,6 +502,10 @@ impl Daemon {
         let (origin, session) = {
             let st = self.joined.lock().unwrap();
             let g = st.as_guest.as_ref().ok_or_else(|| anyhow!("You have joined no live session."))?;
+            // Only what this machine sent: another person's prompt is theirs, or the host's, to take out.
+            if !g.sent.contains_key(id) {
+                bail!("Only who wrote it can take it out.");
+            }
             (g.origin, g.session.clone())
         };
         let link = self.joined_link_of(&origin).ok_or_else(|| anyhow!("The connection is gone: nothing changed."))?;
