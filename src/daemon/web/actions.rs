@@ -416,11 +416,13 @@ impl Daemon {
                 // It runs an older Huddle, still on Reason's relays and public address lookup from its side.
                 "older": info.is_some_and(|i| i.older_network),
                 // Whether this computer compared words that cover this key, and when (null for this person's own).
+                // (a computer that came in by an invitation is bound as a compared one is, and is not one: words were
+                // never compared for it)
                 "compared": (m.person != self.person).then(|| {
-                    checks.get(&m.endpoint).is_some_and(|r| r.person == m.person && r.current)
+                    checks.get(&m.endpoint).is_some_and(|r| r.person == m.person && r.current && !r.invited)
                 }),
                 "compared_at": (m.person != self.person)
-                    .then(|| checks.get(&m.endpoint).filter(|r| r.person == m.person && r.current))
+                    .then(|| checks.get(&m.endpoint).filter(|r| r.person == m.person && r.current && !r.invited))
                     .flatten()
                     .and_then(|_| compared_at.get(&m.endpoint.to_string()).copied()),
             }));
@@ -669,7 +671,9 @@ impl Daemon {
                 Err(e) => said_no(e),
             };
         }
-        let who = if b.approvers.is_empty() {
+        let who = if crate::gate::asks_you(&b.approvers) {
+            "you (Claude Code asks you itself; Codex is refused them)".to_string()
+        } else if b.approvers.is_empty() {
             "anyone you gave the right to approve".to_string()
         } else {
             b.approvers.join(" or ")
@@ -699,7 +703,9 @@ impl Daemon {
             if old.approvers != policy.approvers {
                 lines.push(format!(
                     "Until now they waited for {}.",
-                    if old.approvers.is_empty() {
+                    if crate::gate::asks_you(&old.approvers) {
+                        "you".into()
+                    } else if old.approvers.is_empty() {
                         "anyone you gave the right to approve".into()
                     } else {
                         old.approvers.join(" or ")

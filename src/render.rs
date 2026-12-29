@@ -333,6 +333,7 @@ pub fn projects(projects: &[ProjectInfo]) -> String {
                 Some(KeyCheck::Verified) => " · keys verified",
                 Some(KeyCheck::Unverified) => " · keys not verified",
                 Some(KeyCheck::Changed) => " · keys changed",
+                Some(KeyCheck::Invited) => " · came in by your invitation",
                 // Your own, or an engine that doesn't say.
                 Some(KeyCheck::You) | None => "",
             };
@@ -363,7 +364,7 @@ pub fn team(t: &TeamInfo) -> String {
         let line = format!("  {:pw$}  {:mw$}  {:lw$}  {}", person(m), m.machine, link(m, now), keys(m.keys, &m.person));
         let _ = writeln!(out, "{}", line.trim_end());
     }
-    if t.machines.iter().any(|m| matches!(m.keys, KeyCheck::Unverified | KeyCheck::Changed)) {
+    if t.machines.iter().any(|m| matches!(m.keys, KeyCheck::Unverified | KeyCheck::Changed | KeyCheck::Invited)) {
         let _ = writeln!(out, "`{} verify <person>` compares a code with them to verify their keys.", crate::CLI);
     }
     let older: Vec<String> =
@@ -394,6 +395,7 @@ fn keys(k: KeyCheck, person: &str) -> String {
         KeyCheck::Verified => "keys verified".into(),
         KeyCheck::Unverified => "keys not verified".into(),
         KeyCheck::Changed => format!("new or returning key since you verified {person}: not verified"),
+        KeyCheck::Invited => "came in by your invitation: keys not compared".into(),
     }
 }
 
@@ -1032,6 +1034,26 @@ fn clock(ms: i64) -> String {
 pub(crate) fn hhmm(ms: i64) -> String {
     let (_, _, _, h, m, _) = local(ms);
     format!("{h:02}:{m:02}")
+}
+
+/// `ms` since the epoch with its day, for words read on another day than they were written: `19:51 on 30 December`.
+pub(crate) fn hhmm_on(ms: i64) -> String {
+    const MONTHS: [&str; 12] = [
+        "January",
+        "February",
+        "March",
+        "April",
+        "May",
+        "June",
+        "July",
+        "August",
+        "September",
+        "October",
+        "November",
+        "December",
+    ];
+    let (_, mo, d, ..) = local(ms);
+    format!("{} on {d} {}", hhmm(ms), MONTHS[(mo as usize).clamp(1, 12) - 1])
 }
 
 /// A time to come as a person says it, seen from `now`: `15:20` today, `08:00 tomorrow`, else `08:00 on 2026-12-26`.

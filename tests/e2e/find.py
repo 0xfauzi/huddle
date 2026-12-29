@@ -6,7 +6,7 @@ acme/api. Each runs a Claude Code session (its hooks called with real payloads) 
 Checks that:
 - alice finds her own turn by a word of her prompt and by the file it changed, with the branch it was on;
 - she finds bob's change by its file, said as shared only, and none of bob's words reach her search;
-- in the page: Find opens the screen, plain words find the turn, narrowing by person works, Enter on a row opens the
+- in the page: Find opens the screen, plain words find the turn, a found message opens the conversation at it, narrowing by person works, Enter on a row opens the
   session and Escape comes back to the same results, a word that is nowhere says no match, not nothing recorded;
 - `huddle find` says the same in a terminal;
 - after bob is taken out of api, bob's search finds nothing of alice's work there any more;
@@ -126,6 +126,19 @@ def main():
         P.fill("alice", "Find", MSG)
         P.see("alice", "five retries at most")
         P.shot("alice", "message")
+        # pressing the message opens the conversation with bob at that message, not the comparing of words
+        P.click("alice", "You to bob", loose=True)
+        hit = S.until(lambda: P.do("alice", "eval", js="(()=>{const e=document.querySelector('.mx9hit');if(!e)return null;"
+                                                    "const r=e.getBoundingClientRect();return {t:e.textContent,in:r.top>=0&&r.bottom<=innerHeight,"
+                                                    "f:document.activeElement===e}})()"), 20)
+        P.check("pressing the found message opens the conversation at that message, in view and focused",
+                hit and MSG in hit.get("t", "") and hit.get("in") and hit.get("f"), hit)
+        P.check("... and not the comparing of words", "They all match" not in P.text("alice"), P.text("alice")[:600])
+        P.shot("alice", "message-opened")
+        td = P.do("alice", "eval", js="[...document.querySelectorAll('[aria-label=\"What bob did today\"] li')].map(e=>e.textContent)")
+        P.check("bob's panel says first what he did today, with what changed, and what is not shown and why",
+                td and any("billing.rs" in x for x in td) and "is not shown to you, unless you join" in P.text("alice"), td)
+        P.click("alice", "Find")
         P.fill("alice", "Find", WORD)
         P.see("alice", "1 match, in what was asked or answered")
         P.do("alice", "press", key="ArrowDown")

@@ -407,6 +407,8 @@ S.draw=()=>{if(!ui.A||!ui.T){D.mount(h('section',{id:'rights'},h('p',{cls:'lead9
  if(narrow&&any&&!panel&&!giving)sec.append(R.list(M,{sel:ui.sel,onSel:id=>{ui.sel=id;C.redraw()},onTake:g=>take(g),onName:n=>openPerson(n)}));
  if(M.quiet.length&&M.rows.length&&any)sec.append(h('p',{cls:'rg-key'},`${C.list(M.quiet)}: nothing given either way today.`));
  if(any&&!panel)sec.append(h('p',{cls:'rg-key'},`Above a strand, in that person\u2019s colour: what they may do in your sessions. Below it, in yours: what you may do in theirs. Fine is watching in full, middle approving commands, thick driving. Each live right runs past now to the ring where it ends; ${A.max_hours} ${A.max_hours===1?'hour is':'hours is'} the longest this computer lets one last.`));
+ /* what agents may do without a person is each project's: its Settings (walks/day.md finding 5) */
+ {const L9=HUD.screens.day?.settingsLinks?.()||[];if(L9.length&&!panel)sec.append(h('p',{cls:'rg-key'},'What an agent may do before someone says yes is set in each project\u2019s Settings: ',...L9,'.'))}
  R.hover(G.stage,{sel:ui.sel,onSel:id=>{ui.sel=id;C.redraw()}});
  if(ui.cutNow){const id=ui.cutNow;ui.cutNow=null;requestAnimationFrame(()=>R.cutMotion(G.stage,id))}
  if(ui.inkNow){const id=ui.inkNow;ui.inkNow=null;requestAnimationFrame(()=>R.inkMotion(G.stage,id))}
@@ -669,7 +671,7 @@ function personAside(M){const w=ui.panel,p=ui.T.people.find(q=>q.name===w),me=M.
  if(rr)S9.push(...rr);
  else S9.push(h('ul',{cls:'pc9'},p.machines.map(m=>{const sw=D.svg(30,12);sw.append(D.fibre(m.online?'M2 6H28':'M2 6H18',D.col(w),5,{dash:D.dash(w)}));if(!m.online)sw.append(D.ring(24,6,D.col(w),3.6));
   return h('li',{},sw,h('div',{},h('b',{},m.name),h('span',{cls:m.compared===false?'w':''},m.online?`Here${m.via==='relay'?', through the relay':m.via?', directly':''}.${m.compared?' Words compared.':m.compared===false?' Came after you compared words. ':''}`:`Away${m.seen?' since '+hm(m.seen):''}.${m.compared?' Words compared.':''}`,m.compared===false&&p.machines.some(x=>x.compared)?D.lnk('Compare again',()=>HUD.nav.place('team',{who:w})):null)))})));
- S9.push(h('div',{cls:'mt3'},D.lnk(`Take ${w} out of ${ui.T.name}`,()=>HUD.nav.place('team',{who:w}))));
+ S9.push(h('div',{cls:'mt3'},D.lnk(`Take ${w} out of ${ui.T.name}`,()=>HUD.nav.place('team',{person:w}))));
  return h('aside',{id:'side9','aria-label':w},...S9)}
 
 /* ---------- This computer: the report of Huddle's checks, read before it is saved ---------- */
@@ -810,7 +812,7 @@ R.project=(P,sm,o)=>{/* the panel is for the project the side was opened for; on
  /* read the project afresh each time its panel opens: a change made from another computer shows */
  if(PUside!==C.side()){PUside=C.side();queueMicrotask(()=>o.refresh())}
  if(PUfor!==P.name){Object.assign(PU,{pick:null,step:null,repo:null,lo:null,said:null,addRepo:false,typed:'',adding:null});PUfor=P.name}
- out.push(h('h2',{tabindex:-1,cls:'rg-ph'},P.name));
+ out.push(h('h2',{tabindex:-1,cls:'rg-ph'},`Settings of ${P.name}`));
  /* done (a repository out, the project ended): the keyboard starts again from the panel's heading, once it is drawn anew */
  if(PU.headNext&&Date.now()-PU.headNext<3000)requestAnimationFrame(()=>{const a=document.activeElement;if(!a||a===document.body)C.$('#side h2,#side9 h2')?.focus()});
  if(!p){out.push(D.say(o.error()||'Reading the project\u2026','m'));return out}

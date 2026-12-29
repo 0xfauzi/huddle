@@ -229,6 +229,8 @@ W.open=(o={})=>{const fresh=ui.phase==='sent';if(fresh)again(false);ui.lost=null
  ui.wantFocus=Date.now()};
 W.close=()=>{ui.open=null;ui.place=null;clearDim();/* what was said of the sending goes with the panel: it is not read again on the screen it closes to */const tl=C.$('#tell');if(tl&&/^Sent to /.test(tl.textContent))tl.textContent=''};
 W.isOpen=()=>!!ui.open;
+/* what the open panel is about, and whether anything is written in it (invited.js closes an empty note about joining once in) */
+W.about=()=>ui.open?{place:ui.place,written:!!ui.text.trim()&&ui.text!==ui.given}:null;
 function again(draw=true){Object.assign(ui,{phase:'draft',text:'',files:[],result:{},fileErr:null,err:null,sent:null,check:null,checkKey:'',motion:'draw',notify:false,reply:ui.mode==='answer'?null:ui.reply});if(ui.mode==='answer'){ui.mode='write';ui.reply=null}if(draw){settle();C.redraw();requestAnimationFrame(()=>C.$('#wtext9')?.focus())}}
 
 /* the files: chosen in the browser's own dialog, read here, sent as text; Huddle holds them to its limits */
@@ -339,7 +341,7 @@ W.panel=(o={})=>{if(!ui.open)return null;const sent=ui.phase==='sent';
 /* from elsewhere on the page: a few words to one person's Huddle page (a wait at the gate: Ask bob) */
 /* (the words given, such as "Can I join api-claude?", go in unless the person has words of their own in the field: an
    empty field, or the words an earlier press put there, take them) */
-W.toPerson=(p,proj,text,place)=>{W.start({where:'project',proj});stash();ui.how='pages';ui.pages=[p];ui.place=place||null;unstash();const put=text&&(!ui.text.trim()||ui.text===ui.given);if(put){ui.text=text;ui.given=text}ui.err=null;toPage([p]);
+W.toPerson=(p,proj,text,place)=>{/* asking to join sends at once (invited.js); asked already, this writes a note about it */if(place?.ask&&HUD.invited?.askFrom?.(p,proj,place))return;W.start({where:'project',proj});stash();ui.how='pages';ui.pages=[p];ui.place=place||null;unstash();const put=text&&(!ui.text.trim()||ui.text===ui.given);if(put){ui.text=text;ui.given=text}ui.err=null;toPage([p]);
  /* the field drawn by start() is kept through the redraw with what it held (draw.js graft): the words go in it too */
  if(put){const ta=C.$('#wtext9');if(ta&&ta.value!==text){ta.value=text;ta.dispatchEvent(new Event('input'))}}};
 /* the person themselves, first: their own Huddle page, which no agent of theirs reads (on Team, a person, a session, a
@@ -351,8 +353,8 @@ W.sendToPerson=async(p,text,place)=>{const r=await API.writeSend([{kind:'page',p
  if(x?.state==='refused')throw new Error(x.note||'Huddle refused it.');W.betweenAgain(p);loadBetween(p);C.refetch?.(300);return r};
 W.beforeWords=(p,about)=>{if(!ui.to)loadTo();return`${pageBefore(p)}${about?` It points to ${about}.`:''} It comes from you, not from one of your agents.`};
 /* the last thing you wrote to them, how far it went, and the way to all of it on their place */
-W.lastTo=p=>{const b=loadBetween(p);b.drawn=Date.now();const M=b.data?.messages||[],m=[...M].reverse().find(x=>x.dir==='sent'&&!x.by_my_agent&&x.sent_here);if(!m)return null;
- const r=reachOf(m,p,M);return h('p',{cls:'as mw9last'},`You wrote at ${C.hm(m.at)}. ${r.say||''} `,h('button',{cls:'lnk',on:()=>HUD.nav.place('team',{person:p})},`Read what you and ${p} wrote`))};
+W.lastTo=(p,o={})=>{const b=loadBetween(p);b.drawn=Date.now();const M=b.data?.messages||[],m=[...M].reverse().find(x=>x.dir==='sent'&&!x.by_my_agent&&x.sent_here);if(!m)return null;
+ const r=reachOf(m,p,M);return h(o.tag||'p',{cls:'as mw9last'},`You ${o.verb||'wrote'} at ${C.hm(m.at)}. ${r.say||''} `,h('button',{cls:'lnk',on:()=>HUD.nav.place('team',{person:p})},`Read what you and ${p} wrote`))};
 function toPage(ppl){ui.how='pages';ui.pages=ppl;ui.touched=true;ui.chosen=new Set(ppl.map(p=>p+'/terminal'));ui.check=null;ui.checkKey='';ui.motion='draw';settle();C.redraw()}
 
 const later=(sec,o)=>{queueMicrotask(()=>{if(sec.isConnected)routes(sec,o)});
@@ -365,7 +367,7 @@ function toLine(chosen,L){const p=h('p',{cls:'mw9to',id:'mw9who'}),n=chosen.leng
  if(ui.phase==='sent'){const sc=Object.values(ui.result).map(x=>x.screen).filter(Boolean);p.append(`To ${ui.sent.how}.`);if(ui.fyi)p.append(' Not woken.');if(ui.sent.notify&&!sc.some(x=>x.shown===false))p.append(` Also on ${whose(chosen[0]?.person)} screen.`);return p}
  const pk=picks(),k1=ui.how==='pages'&&ui.pages.length===1?'page:'+ui.pages[0]:ui.how;if(ui.how==='pages'&&!pk.some(x=>x[0]===k1))pk.unshift([k1,`${C.list(ui.pages)}\u2019s Huddle page${ui.pages.length>1?'s':''}`]);const cur=pk.find(x=>x[0]===k1)||['choose','sessions you choose'];
  p.append(h('span',{cls:'mw9l1'},'To ',D.pick(cur[1],pk,v=>choose(v),'Who gets it'),h('span',{cls:'mw9dot'},'.')),' ');
- if(pl){p.append(h('span',{cls:'mw9l2'},ui.place.ask?`It asks to join ${pl}. `:`It points to ${pl}. `,h('button',{cls:'lnk',on:()=>{ui.place=null;C.redraw()}},'Leave it out')));const lw=ui.pages?.length===1?letWatchLine(ui.place,ui.pages[0]):null;if(lw)p.append(lw)}
+ if(pl){p.append(h('span',{cls:'mw9l2'},ui.place.ask?`It asks to join ${pl}. `:`It points to ${pl}. `,h('button',{cls:'lnk',on:()=>{ui.place=null;C.redraw()}},'Leave it out')));const lw=ui.pages?.length===1?letWatchLine(ui.place,ui.pages[0]):null;if(lw)p.append(lw);/* a note after an ask sent on one press (invited.js): when it was asked, and how far it went */const la=ui.pages?.length===1&&HUD.invited?.asked?.(ui.place.session)?W.lastTo(ui.pages[0],{tag:'span',verb:'asked'}):null;if(la)p.append(' ',la)}
  if(n&&!chosen.every(s=>s.agent==='person')){const one=n===1,ok1=one&&ui.notifyOk!==false&&chosen[0].agent!=='person';
   /* a live session wakes for nothing but its host's or driver's prompt: no choice to offer */
   if(one&&ui.check?.[chosen[0].session]?.will==='turn'){p.append(h('span',{cls:'mw9l2'},'It waits for its next turn.'));return p}
@@ -580,7 +582,7 @@ function placeOpen(pl,from,p){if(!pl?.session)return null;const s=sessOf(pl.sess
     (also one that runs in a terminal, not live: watching it, they follow it, and join it once it goes live) */
  if(p&&host===me()&&!s.end&&p!==me()){const P=(C.view()?.projects||[]).find(P=>(s.projects||[]).includes(P.name)&&P.people.some(q=>q.name===p)),key='letin:'+p+':'+s.id,c=D.code(key);
   if(mayWatch(s,p,me())){const j=live&&inNow(s,p);return h('small',{cls:'mx9p'},j?`About your ${s.label||'session'}. ${p} joined it at ${C.hm(j.at)}.`:live?`About your ${s.label||'session'}. ${p} may watch it, so they can join it.`:`About your ${s.label||'session'}. ${p} may watch it.`)}
-  if(P)return h('div',{cls:'mx9p'},h('small',{},live?`About your ${s.label||'session'}, live now. ${p} cannot join it until you let them watch it.`:`About your ${s.label||'session'}. ${p} cannot follow it until you let them watch it.`),c?D.wcode(c.code,`It names ${p} and ${s.label||'this session'}, for an hour.`,()=>D.hide(key)):D.row(D.win(D.btn(`Let ${p} watch it`,()=>D.ask(key,API.grant(p,'watch-full',P.name,60,s.id)).then(()=>C.refetch?.(100)),'k s o',{'data-letin':1}))))}
+  if(P)return h('div',{cls:'mx9p'},h('small',{},live?`About your ${s.label||'session'}, live now. ${p} cannot join it until you let them.`:`About your ${s.label||'session'}. ${p} cannot follow it until you let them watch it.`),c?D.wcode(c.code,`It names ${p} and ${s.label||'this session'}, for an hour.`,()=>D.hide(key)):D.row(D.win(D.btn(live?`Let ${p} join`:`Let ${p} watch it`,()=>D.ask(key,API.grant(p,'watch-full',P.name,60,s.id)).then(()=>C.refetch?.(100)),'k s o',{'data-letin':1}))))}
  /* about a live session of theirs, written by you: whether you may join it now */
  if(from==='You'&&live&&host!==me()){if(!mayWatch(s,null,host))return h('small',{cls:'mx9p'},`About ${label}. ${host} has not let you watch it yet.`);
   if(inLive(s.id))return h('small',{cls:'mx9p'},`About ${label}. You are in it. `,h('button',{cls:'lnk',on:()=>HUD.nav.session(s.id)},'Open'));
@@ -590,7 +592,7 @@ function placeOpen(pl,from,p){if(!pl?.session)return null;const s=sessOf(pl.sess
     one next step that works from here (compare words with them, or ask to be let in), said before anything is pressed */
  if(live&&host!==me()&&host===p&&!mayWatch(s,null,host)&&!inLive(s.id)){const a=access9(host),proj=(s.projects||[])[0];
   if(a&&a.words!=='verified')return h('small',{cls:'mx9p'},`About ${label}, live now. ${host} can let you join it once you two have compared words. `,h('button',{cls:'lnk',on:()=>HUD.nav.place('team',{who:host})},`Compare words with ${host}`));
-  return h('small',{cls:'mx9p'},`About ${label}, live now. ${host} has not let you watch it yet. `,h('button',{cls:'lnk',on:()=>W.toPerson(host,proj,`Can I join ${s.label||'it'}?`,{session:s.id,ask:true})},`Ask ${host} to let you in`))}
+  return h('small',{cls:'mx9p'},`About ${label}, live now. ${host} has not let you watch it yet. `,h('button',{cls:'lnk',on:()=>HUD.invited?HUD.invited.askAct(host,s,proj):W.toPerson(host,proj,`Can I join ${s.label||'it'}?`,{session:s.id,ask:true})},HUD.invited?.asked(s.id)?'Add a note':`Ask ${host} to let you in`))}
  return h('small',{cls:'mx9p'},`It points to ${label}. `,h('button',{cls:'lnk',on:()=>join?HUD.nav.join(host,s.label||s.id):HUD.nav.session(s.id,t>0?t:null)},join?'Join':'Open'))}
 
 /* ---------- what two people wrote to each other: one exchange, both sides, on the person's place ---------- */
@@ -609,7 +611,7 @@ const SHOWNTOLD=new Set();let shownT=0;W.toldShown=ids=>told(ids);
 function told(ids){if(document.visibilityState!=='visible')return;const n=ids.filter(i=>i&&!SHOWNTOLD.has(i));if(!n.length)return;n.forEach(i=>SHOWNTOLD.add(i));
  clearTimeout(shownT);shownT=setTimeout(()=>{const all=[...SHOWNTOLD].filter(i=>!SHOWNTOLD.sent?.has(i));SHOWNTOLD.sent=SHOWNTOLD.sent||new Set();all.forEach(i=>SHOWNTOLD.sent.add(i));if(all.length)API.writeShown(all.slice(0,100)).catch(()=>{all.forEach(i=>{SHOWNTOLD.delete(i);SHOWNTOLD.sent.delete(i)})})},600)}
 /* opened from a wait ("Read what you and alice wrote"): the panel goes to the exchange, the message that waits in view */
-let FOCUSBT=null;W.focusBetween=p=>{FOCUSBT={p,at:Date.now()}};
+let FOCUSBT=null;W.focusBetween=(p,msg)=>{FOCUSBT={p,msg:msg||null,at:Date.now()}};
 const fromWords=(m,p)=>{if(m.by_my_agent){const s=sessOf(m.from_session),box=String(m.from).split('@')[0].split('/')[1];return[h('b',{},`Your ${AG(s?.agent||'claude-code')}`),` in ${s?.label||box}`]}
  if(m.dir==='sent'){const to=String(m.to).split('@')[0].split('/')[1];return to&&to!=='terminal'?[h('b',{},'You'),` to ${p}’s ${AG(sessOf(m.to_session)?.agent||'claude-code')} in ${sessOf(m.to_session)?.label||to}`]:[h('b',{},'You')]}
  if(m.by_person)return[h('b',{},p)];const s=sessOf(m.from_session);return[h('b',{},`${p}’s ${AG(s?.agent||'claude-code')}`),` in ${s?.label||m.agent_session}`]};
@@ -651,7 +653,7 @@ W.between=(p,o={})=>{const b=loadBetween(p),M=b.data?.messages||[],out=[];b.draw
  const h3=h('h3',{tabindex:-1,id:'mx9h'},`You and ${p}`);out.push(h3);
  if(!b.data){out.push(D.say(b.err?`Huddle could not read what you and ${p} wrote: ${b.err}`:'Reading what you wrote to each other…','m'));return out}
  if(!M.length){out.push(D.say(`Nothing yet. What you write to ${p} shows on ${p}’s Huddle page, on each of their computers, and stays here with the answer.`,'m'),more());return out}
- const all=SHOWN[p],L=all?M:M.slice(-6),ol=h('ol',{cls:'mx9','aria-label':`What you and ${p} wrote`});
+ const all=SHOWN[p]||!!(FOCUSBT?.p===p&&FOCUSBT.msg&&M.slice(-6).every(x=>x.id!==FOCUSBT.msg)&&M.some(x=>x.id===FOCUSBT.msg)),L=all?M:M.slice(-6),ol=h('ol',{cls:'mx9','aria-label':`What you and ${p} wrote`});
  if(M.length>6)out.push(h('p',{cls:'mx9e'},h('button',{cls:'lnk','aria-expanded':String(!!all),on:()=>{SHOWN[p]=!all;C.redraw()}},all?'Only the last six':`${cap(words(M.length-6))} earlier`)));
  /* what they wrote that you have not seen: Answer and Seen once, on the newest of it */
  /* (what they answered an agent of yours went to that agent: nothing for you to answer or see) */
@@ -683,7 +685,7 @@ W.between=(p,o={})=>{const b=loadBetween(p),M=b.data?.messages||[],out=[];b.draw
  /* the whole exchange in front of this person is read: what it shows of theirs is seen, on both sides (Answer stays on the
     last of it), by the one watcher of what is read in view (seenInView), also what comes in while it is open */
  /* (the panel is drawn again as what it reads comes in: the keyboard is put back on each drawing, for a moment) */
- if(FOCUSBT?.p===p&&Date.now()-FOCUSBT.at<2500&&b.data){const li=wantLi;setTimeout(()=>{if(!h3.isConnected)return;h3.focus({preventScroll:true});h3.scrollIntoView({block:'start'});if(li?.isConnected){const r=li.getBoundingClientRect(),sc=h3.closest('#side9,#side,.tm-side')||document.scrollingElement;if(r.bottom>innerHeight)li.scrollIntoView({block:'end'})}},80)}
+ if(FOCUSBT?.p===p&&Date.now()-FOCUSBT.at<2500&&b.data){/* a message asked for by its id (a found one): that message, in the middle of the view */const hit=FOCUSBT.msg&&[...ol.querySelectorAll('li[data-m]')].find(x=>x.dataset.m===FOCUSBT.msg);if(hit){FOCUSBT=null;setTimeout(()=>{if(!hit.isConnected)return;hit.tabIndex=-1;hit.classList.add('mx9hit');hit.focus({preventScroll:true});hit.scrollIntoView({block:'center'})},80);return out}const li=wantLi;setTimeout(()=>{if(!h3.isConnected)return;h3.focus({preventScroll:true});h3.scrollIntoView({block:'start'});if(li?.isConnected){const r=li.getBoundingClientRect(),sc=h3.closest('#side9,#side,.tm-side')||document.scrollingElement;if(r.bottom>innerHeight)li.scrollIntoView({block:'end'})}},80)}
  return out};
 
 /* ---------- what waits for this person: on Team, and above the day ---------- */
@@ -758,10 +760,10 @@ W.askedWait=(m,proj)=>{/* drawn on the day: shown on this page, and its writer h
   /* words never compared: letting them in would be refused, so the ask says the first step from the start, and the
      words are compared here, in the ask; once they match the let-in step is the button (CMPA) */
   unv?cmpStep(p):
-  c?h('span',{cls:'cw9'},`Type ${c.code} into the window Huddle opened`):may?h('span',{},(j=>j&&live?`${p} joined it at ${C.hm(j.at)}.`:live?`${p} may watch it, so they can join it.`:`${p} may watch it.`)(inNow(s,p))):P?h('span',{},live?`${p} cannot join it until you let them watch it.`:`${p} cannot follow it until you let them watch it.`):null,
+  c?h('span',{cls:'cw9'},`Type ${c.code} into the window Huddle opened`):may?h('span',{},(j=>j&&live?`${p} joined it at ${C.hm(j.at)}.`:live?`${p} may watch it, so they can join it.`:`${p} may watch it.`)(inNow(s,p))):P?h('span',{},live?`${p} cannot join it until you let them.`:`${p} cannot follow it until you let them watch it.`):null,
   /* an ask to join stays until it is answered: Let them watch it, or Not now (which marks it seen); Answer writes back */
   (()=>{const ask9=!may&&!!P,seen9=D.btn(ask9?'Not now':'Seen',async()=>{seenNow.add(m.id);C.redraw();try{await API.seen(m.id);W.betweenAgain(p);C.refetch?.(100)}catch(e){seenNow.delete(m.id);C.say(e.message);C.redraw()}},'k s o');
-   return h('span',{cls:'two'},!unv&&!unk&&!c&&ask9?D.win(D.btn(`Let ${p} watch it`,()=>D.ask(key,API.grant(p,'watch-full',P.name,60,s.id)).then(()=>C.refetch?.(100)),'k s')):null,ask9&&!unv?seen9:null,answer,ask9&&!unv?null:seen9)})()]};
+   return h('span',{cls:'two'},!unv&&!unk&&!c&&ask9?D.win(D.btn(live?`Let ${p} join`:`Let ${p} watch it`,()=>D.ask(key,API.grant(p,'watch-full',P.name,60,s.id)).then(()=>C.refetch?.(100)),'k s')):null,ask9&&!unv?seen9:null,answer,ask9&&!unv?null:seen9)})()]};
 /* someone asks to join a live session of this person's: Let them watch it, for the line of what waits on every screen
    (told.js), with the code of Huddle's window in its place once asked; nothing where they may watch it already */
 /* a request this person answered (Allow or Refuse in Huddle's window): one line where it stood, the receipt that it was
@@ -781,7 +783,7 @@ W.letIn=(p,sid)=>{const s=sessOf(sid);if(!s||mayWatch(s,p,me()))return null;cons
  /* words never compared: letting them in would be refused; the first step instead, done in the ask on the day */
  {const a=access9(p);/* (not read yet: offered once it is known) */if(!a){again9();return null}if(a.words!=='verified')return h('button',{cls:'lnk',on:async()=>{try{CMPA.set(p,{K:await API.keys(p)})}catch(e){C.say(e.message)}if(HUD.nav.project)HUD.nav.project(P.name);else C.redraw()}},`Compare words with ${p}`)}
  const key='letin:'+p+':'+sid,c=D.code(key);if(c)return h('span',{cls:'cw9','data-k':key},`Type ${c.code} into the window`,h('span',{cls:'w9l'},' Huddle opened'));
- return D.win(D.lnk(`Let ${p} watch it`,()=>D.ask(key,API.grant(p,'watch-full',P.name,60,s.id)).then(()=>C.refetch?.(100)),{'data-k':key}))};
+ return D.win(D.lnk(s.hosted&&!s.end?`Let ${p} join`:`Let ${p} watch it`,()=>D.ask(key,API.grant(p,'watch-full',P.name,60,s.id)).then(()=>C.refetch?.(100)),{'data-k':key}))};
 /* held messages refused by a program on this computer, or by another page: a trace the person sees */
 async function loadRefused(){if(Date.now()-held.refusedAt<15000)return;held.refusedAt=Date.now();try{const r=await API.refused(Date.now()-7*86400000);const rows=(r.rows||[]).filter(x=>x.by==='program'||x.by==='page_unseen'||x.by==='other_page');
   const key=JSON.stringify(rows.map(x=>x.id));if(key!==JSON.stringify((held.refused||[]).map(x=>x.id))){held.refused=rows;C.redraw()}}catch(e){}}

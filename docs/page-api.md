@@ -111,6 +111,14 @@ unsent, since the page cannot tell it from closing the tab.
 | `joinTeam(text, person, leave, end_live, machine)` | `POST /api/team/join` | `{link, person, machine, leave, end_live}` | `{team, person, machine, left, restart}`, or `{error, refusal: {kind}}`. `machine`: the name this computer goes by in the team, when the person gave it another |
 | `leaveTeam(force, end_live)` | `POST /api/team/leave` | `{force, end_live}` | `{said, restart}` |
 | `link(renew)` | `POST /api/team/link` | `{new}` | `{team, link, line}` |
+| `invitedStart()` | `GET /api/invited/start` | | `{folders: [{path, shown, repo, last_ms}], claude: {found, connected}, reach: {vpn: {name} or null, relay}, team, person, window, why_not}`: what Start a session needs to know about this computer |
+| `invitedBegin(folder, may, reach, person)` | `POST /api/invited/start` | `{folder, may: "write" or "watch", reach: "near", "vpn" or {relay: url}, person}` | `ConfirmStarted`; the ticket's steps say how far it got, and its end says `{session, invitation}` or which step stopped and what stays |
+| `invitedList(session)` | `GET /api/invited?session=` | | `{invitations: [{id, session, may, made, expires, state, by}]}`, `state` one of waiting, opened, taken_back, ended, late |
+| `invitedText(id)` | `GET /api/invited/text?id=` | | `{text, line}`: the whole message to send, and the `hd2-` line alone |
+| `invitedMake(session, may)` | `POST /api/invited/make` | `{session, may}` | `ConfirmStarted`: another person into a session that runs |
+| `invitedBack(id)` | `POST /api/invited/back` | `{id}` | `{said}`, at once, no window |
+| `invitedRead(text)` | `POST /api/invited/read` | `{text}`: the line or a whole message | `{from, machine, project, session, agent, started, may, expires, mine}`; refusals by `kind`: bad, used, late, taken_back, ended, offline, other_team. Reading uses nothing |
+| `invitedJoin(text, person)` | `POST /api/invited/join` | `{text, person}` | `{session}`: team, project and session in one step |
 | `invite(me, hours)` | `POST /api/team/words` | `{me, hours}` | someone new: `{kind, words, link, hours}`; another computer of mine: `{confirm}` |
 | `people()` | `GET /api/people` | | `{name, since, people: [{name, me, joined, let_in_by, removed_at, computers: [{name, joined, let_in_by: {person, machine}, online, last_seen, older, removed_at, link, keys, here, compared, compared_at}]}]}` |
 | `removeFromTeam(person, machine)` | `POST /api/people/remove` | `{who}`: `person` or `person/machine` | `{confirm}`: anyone in the team may; the window names who and which computers go, and only a yes there takes them out |
@@ -260,7 +268,7 @@ the same request (refused: two steps). Admins, people and computers not in yet (
 | `uninstall()` | `POST /api/agents/take-off` | `{}` | `{said, stopping, next}` |
 | `historyClear()` | `POST /api/history/clear` | `{}` | `{said, history}` |
 | `setting(key, value, end_live)` | `POST /api/settings` | `{changes: {key: value}, end_live}` | `{said}`, `{confirm}` when it gives more away, `{restart}` |
-| `projectNotify(name)` | `GET /api/settings` | | what of the project `name` shows on this computer's screen: `{waits, finished, asks, mute, quiet_from, quiet_to, show, quiet_until}`, the defaults merged with `notify.projects.<name>.*`; written with `setting('notify.projects.<name>.<field>', value)` |
+| `projectNotify(name)` | `GET /api/settings` | | what of the project `name` shows on this computer's screen: `{waits, finished, asks, answers, mute, quiet_from, quiet_to, show, quiet_until}`, the defaults merged with `notify.projects.<name>.*`; written with `setting('notify.projects.<name>.<field>', value)` |
 | `folderOff(path)`, `folderOn(path)` | `POST /api/folders` | `{folder, off}` | `{said, restart}`; on: `{confirm}` |
 | `folders()` | `GET /api/folders` | | `{off, sessions_ran_in, odd, ran: [{folder, repo, sessions: [start ms], ends: [last event ms]}], since}` |
 | `doctor(peer)` | `GET /api/health(?peer=)` | | `{sections: [{title, checks: [{what, detail, todo, state}]}], repairs}`; the page numbers the checks and draws them as branches with marks (ok, problem, unknown, info) |
@@ -529,10 +537,12 @@ Routes in `src/daemon/web/tasks.rs`; the same acts as `huddle task` and the agen
 
 - `GET /api/tasks?project=` the project's tasks, settled ones included: `{tasks: [{id, project, project_name, kind:
   "task"|"handover", title, from, to, to_session, agent, state, line, left, arrived, away, news, at, draft, mine,
-  repo, branch, can: [act]}]}`. `GET /api/tasks?id=` one task whole, with `goal`, `done_when`, `handover`, `task`,
+  repo, branch, unread, last: {kind, by, agent, words, at}, can: [act]}]}`. `unread` is the id of an answer (blocked,
+  result, decline) to what this person asked, until they read it, else null. `GET /api/tasks?id=` one task whole, with `goal`, `done_when`, `handover`, `task`,
   `elsewhere` and `events`.
-- `POST /api/tasks` with `{act: "ask"|"send"|"discard"|"answer"|"context", ...}`; a body over 24 KB is refused (413).
-  An answer is `{act: "answer", id, kind: "take"|"decline"|"progress"|"blocked"|"result"|"cancel", words}`.
+- `POST /api/tasks` with `{act: "ask"|"send"|"discard"|"answer"|"read"|"context", ...}`; a body over 24 KB is refused (413).
+  An answer is `{act: "answer", id, kind: "take"|"decline"|"progress"|"blocked"|"result"|"cancel", words}`;
+  `{act: "read", id, event}` marks the answer `event` read on this computer.
 - The stream sends `{"k": "tasks", "seq": N}` when a task changes, and every 30 s.
 
 ## Writing and held messages
@@ -617,3 +627,25 @@ it.
   which no agent reads: an answer to what they wrote on the page or at their terminal). `answers`: `{id, text, at}` of
   this person's message it answers, where the view has it. Each message in `view.messages` also has `files` (names) and
   `notify` where it had them.
+
+## Invitations
+
+A single-use invitation into one live Claude Code session (DESIGN.md, "Invitations"; `src/daemon/web/invited.rs`).
+The maker's routes and the invited computer's are the same page's; `tests/e2e/invited.py` sends each of them on two
+people's computers that had nothing set up. A refusal is `{error, kind}`: `kind` is one of `bad` (not a line, cut off,
+or unknown on the computer it names), `used` (another computer opened it first), `late`, `taken_back`, `ended` (the
+session ended, or the maker's computer is in no team), `offline` (the maker's computer did not answer: nothing was
+used, try again), `other_team` (this computer is in another team with others: nothing was used), `taken` (the name is
+someone else's in that team: type another), `name` (no name with letters or digits), `changed` (something the window
+agreed to changed: the words say what), `failed` (anything else, in words).
+
+| Function | Route | Sends | Gets |
+|---|---|---|---|
+| `invitedStart(ticket)` | `GET /api/invited/start[?ticket=]` | | `{folders: [{path, shown, repo or null, last_ms}], claude: {found, connected}, reach: {vpn: {name} or null, relay}, team, person, window, why_not, done}`. `folders`: at most 8, newest first, from Claude Code's records, none that is gone; `repo` is null without an origin remote. `done`, for a start's or a make's ticket once its window was confirmed: `{session, invitation}`, or `{failed: step, why, stays: [steps done before it]}` |
+| `invitedBegin(folder, may, reach, person)` | `POST /api/invited/start` | `{folder, may: "write" or "watch", reach: "near" or "vpn" or {relay: url}, person}` | `{confirm}`: ONE window for every step (a team if none, its way of reaching others, Claude Code connected, a project for the repository, the live session, the invitation). Before a team, `person` must be Huddle's name on this computer (`GET` gives it) |
+| `invitations(session)` | `GET /api/invited?session=` | | `{invitations: [{id, session, may, made, expires, state: "waiting", "opened", "taken_back", "ended" or "late", by: {person, machine, at} or null}]}` |
+| `invitationText(id)` | `GET /api/invited/text?id=` | | `{text, line}`: the message to send, and the line alone. Only while it waits, and only while Huddle has run since it was made. Never to a page an agent's program opened |
+| `invite(session, may)` | `POST /api/invited/make` | `{session, may}` | `{confirm}`; once confirmed, `GET /api/invited/start?ticket=` has `done` |
+| `takeBack(id)` | `POST /api/invited/back` | `{id}` | `{said}`, at once, with the rights it gave |
+| `readInvitation(text)` | `POST /api/invited/read` | `{text}`: the line or a whole message | `{from, machine, project, session, agent, started, may, expires, mine: name or null}`: asked at the maker's computer, nothing used |
+| `openInvitation(text, person)` | `POST /api/invited/join` | `{text, person}` | `{session, host, label, restart}`: `restart` is as other joins' when Huddle starts again as a member, else null. Then `POST /api/join {host, session}` |

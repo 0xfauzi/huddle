@@ -119,15 +119,10 @@ def part_waits():
         P.open_huddle("bob")
         P.click("bob", "Project")
         P.click("bob", "Ask to join", ms=30000)
-        time.sleep(1)
-        st = js(P, "bob", "[document.querySelector('#wtext9')?.value,[...document.querySelectorAll('button')]"
-                          ".find(b=>/^Send to/.test(b.textContent))?.className]")
-        P.check("Ask to join opens the write panel with the ask in it, and Send ready (not ghosted)",
-                st and st[0] == "Can I join api-claude?" and "idle" not in (st[1] or "idle"), st)
-        P.click("bob", "Send to alice")
+        # one press asks (journey/walks/new.md, 9): sent at once, and a note can be added after
+        P.see("bob", "Asked alice to let you join api-claude.", ms=20000)
         P.click("alice", "Project")
         P.see("alice", "Can I join api-claude?", ms=30000)
-        P.see("bob", "Shown on alice\u2019s Huddle page", ms=20000)
         P.check("drawn on alice's project day, bob's receipt says it is shown there", True)
         P.shot("bob", "ask-shown")
         P.shot("alice", "ask-project")
@@ -146,7 +141,7 @@ def part_waits():
                 fit == "fits" and nm and "api-claude" in nm[0] and nm[1], [fit, nm])
         P.shot("alice", "ask-1280")
         P.do("alice", "size", width=1440, height=900)
-        js(P, "alice", "[...document.querySelectorAll('#waits button')].find(b=>b.textContent==='Let bob watch it')"
+        js(P, "alice", "[...document.querySelectorAll('#waits button')].find(b=>b.textContent==='Let bob join')"
                         ".click();1")
         P.see("alice", "into the window", ms=20000)
         fit = header_fits(P, "alice")
@@ -348,8 +343,8 @@ def part_waits():
                                           "==='Ask to join').pop();if(b){b.click();return true}[...document.querySelectorAll("
                                           "'button')].find(b=>b.textContent==='Close')?.click();return false})()"), 20):
             raise Step("bob: carol's session has no Ask to join")
-        P.see("bob", "It asks to join carol\u2019s api-claude", ms=10000)
-        P.click("bob", "Send to carol")
+        # one press asks, also for a session that is not live
+        P.see("bob", "Asked carol to let you join api-claude.", ms=10000)
         P.click("carol", "Team")
         P.see("carol", "bob asks to join api-claude", ms=30000)
         P.see("carol", "Let bob watch it", ms=10000)

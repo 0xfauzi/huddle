@@ -32,7 +32,8 @@ impl Daemon {
         // machine had when the words were compared, never by time: this machine's entry carries the clock of the
         // machine that let it in, the comparison this machine's own.
         let mine = team.members.get(&self.key.public().to_string()).map(|m| m.body.ts);
-        rows.into_iter()
+        let mut out: HashMap<EndpointId, verify::Record> = rows
+            .into_iter()
             .filter(|(_, (_, _, confirmed))| *confirmed)
             .map(|(e, (person, entry, _))| {
                 let since_mine = mine.is_none_or(|t| match then.get(&e.to_string()).copied().unwrap_or(0) {
@@ -42,9 +43,16 @@ impl Daemon {
                 });
                 let current =
                     since_mine && team.members.get(&e.to_string()).is_some_and(|m| m.body.active && m.body.ts == entry);
-                (e, verify::Record { person, current })
+                (e, verify::Record { person, current, invited: false })
             })
-            .collect()
+            .collect();
+        // Machines that came in by an invitation this person made: bound to their member entry as a comparison is,
+        // never counted as one (DESIGN.md, "Invitations"). Words compared for a machine stand over it.
+        for (e, person, entry) in self.invited_marks(team) {
+            let current = team.members.get(&e.to_string()).is_some_and(|m| m.body.active && m.body.ts == entry);
+            out.entry(e).or_insert(verify::Record { person, current, invited: true });
+        }
+        out
     }
 
     /// Whether this machine verified `person`'s machine keys. A feature that hands a person rights can require

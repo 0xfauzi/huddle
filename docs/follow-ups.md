@@ -45,6 +45,9 @@ or keeps someone out. Everything else is written here and does not hold anything
   project's people change and every 30 s.
 - Work asked for: a press on the computer's own notification of a task opens the project day in view, not always the
   task's project; the header's line opens the right one.
+- Work asked for: what became of a task is read on one computer at a time; a person with two sees it as new on each.
+- What happened today: a teammate's lines have no branch, as their computer does not send it; the strands of the day
+  are not narrowed with the lines.
 - Work asked for: Taken and Blocked draw the same line; the words say which. A drawing for blocked needs a mark
   THEME.md does not have yet.
 - Work asked for: the drawings at 720 px wide stand to the right of the words, as New session's do.
@@ -57,6 +60,11 @@ or keeps someone out. Everything else is written here and does not hold anything
   busy computer; the next run was right). The lines themselves were right.
 - A session with a long unsent draft above a long command that waits: at 1440 by 900 the bottom 20 px of "Do not
   allow" stand below the window until the page is scrolled (robot.py --seed 1010, act 107).
+- An invitation opened on a computer whose Huddle is newer than the maker's says the maker's computer did not answer,
+  not that its Huddle is too old to make one.
+- An invitation's rights last at most the person's grant setting (8 hours by default) from opening: a longer session
+  outlives them, and the page has no way yet to give them again but a new invitation.
+- A folder without a git remote cannot be invited into; the start refuses it in words rather than offering to add one.
 - Writing together: while a writer's turn runs, the band's last stretch still crosses back to the host's row at the
   strands' ends (the ends' rows are laid out around the host); it should stay on the band of whoever asked the turn.
 - Writing together: a host restart ends the session as before, so both_write.py checks a guest's restart and lost link,
@@ -64,3 +72,26 @@ or keeps someone out. Everything else is written here and does not hold anything
   (the unit tests in src/daemon/joined.rs cover a replayed frame).
 - Writing together: the other e2e parts stand each Huddle in for one without live-write-v1 (page_story.Part, write=False),
   so they keep testing the wheel an older guest gets; only both_write.py runs the new default.
+- A handover being written: once on GitHub's slow machine, twelve redraws moved the page by 450 px while it was open
+  (tests/e2e/tasks.py, "a redraw with the handover open"); not seen on a faster one. What was written stays.
+- Rules that wait for you: a verifier from before this change reports the new `asked_here` record rows as unknown
+  and so says the record does not check out; it does not pass a record it cannot read.
+- Rules that wait for you: Claude Code's terminal prompt for an "ask" was measured headless (its permission request
+  comes); the interactive prompt in a terminal was not watched by a person here.
+- Rules that wait for you: in bypassPermissions and dontAsk Claude Code was measured to ask too, but its documents do
+  not say so, so Huddle refuses those calls there; once the documents say it, they could be asked instead.
+- A teammate's Today list: two sessions with the same agent and the same minute read alike; the project page tells
+  them apart with a short tag, and the list could use the same tag.
+- pair.md F9, F11 and F14 are in the live session's view and its windows, which another part of this work changes;
+  they are left to it.
+- Start a session shows every step it will take as under way at once after Confirm, and marks them done or stopped
+  only at the end: the ticket says how far it got only when it is over (`done` in `/api/invited/start`).
+- The thin line from the host's strand to the invitation's ring is drawn once where the strand stands; while the
+  session scrolls under the sticky strand it is not drawn again.
+- Before reading an invitation a person's own strand is blue (they are "you"); once read, the host takes blue and the
+  person invited the next colour, as the drawing shows. The same person changes colour between two screens.
+- A person who joins by an invitation is given what the session's host grants guests today (follow and suggest);
+  "write to Claude too" is said on the invitation and kept by Huddle, but how the guest writes is the live session's.
+- The project day's Start a session opens the start screen only when Huddle knows a folder that holds the project's
+  repository; with none known it opens the day's own row, which also starts other agents.
+- The start screen starts Claude Code only; Codex and others start from the project day's New session row.

@@ -93,7 +93,9 @@ def env(who, **extra):
              CLAUDE_CONFIG_DIR=os.path.join(home(who), ".claude"), DO_NOT_TRACK="1", TERM="xterm",
              HUDDLE_WIRE_TAP=TAP[who], HUDDLE_CONFIRM_BIN=os.path.join(FAKE_BIN, "fake-confirm"),
              HUDDLE_RELAYS_URL="http://127.0.0.1:9/none.json", HUDDLE_FAKE_STREAM_LOG=STREAM_LOG,
-             HUDDLE_FAKE_STREAM_STEP_MS="150", HUDDLE_NO_BROWSER="1")
+             HUDDLE_FAKE_STREAM_STEP_MS="150", HUDDLE_NO_BROWSER="1",
+             # (the wheel, as with a Huddle that cannot write together yet: both_write.py has the two that can)
+             HUDDLE_TEST_NO_FEATURE="live-write-v1")
     e.update(extra)
     return e
 

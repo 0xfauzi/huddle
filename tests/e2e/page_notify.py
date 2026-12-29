@@ -11,10 +11,11 @@ alice hosts a live session in project api; bob may watch it. It checks, in order
   alice that he came in;
 - a turn of hers that finishes is not told until she chooses it in the project's panel; then it is; muted, it is not;
 - bob's quiet hours for api keep alice's next knock off his screen while his page has it, and when they end it is
-  told once ("While it was quiet").
+  told once ("While it was quiet"); so is what became of work he asked alice for (blocked), which he can also choose
+  not to be shown at all.
 Pictures of the panel go to HUDDLE_STORY_SHOTS: 1440x900, 1280x640 and 720, light and dark.
 """
-import json, os, signal, sys, time
+import json, os, re, signal, sys, time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import page_story as S
@@ -46,9 +47,9 @@ def panel(P, who):
     P.click(who, "Project", within="Zoom", withinRole="navigation")
     if P.B("count", who, text="Before an agent acts", exact=True).get("value"):
         return
-    P.click(who, "The project api: people, repositories, rules")
+    P.click(who, "Settings of api: people, repositories, rules")
     P.see(who, "On this computer\u2019s screen", ms=20000)
-    P.see(who, "What waits for you here", ms=20000)
+    P.see(who, "Something waits for you", ms=20000)
 
 
 def write(P, words):
@@ -84,12 +85,16 @@ def knock(P, who, to, words):
     return r
 
 
+def choose(P, who, words, on):
+    """One of the panel's switches, pressed as a person does, and what it then says."""
+    P.do(who, "eval", js="(()=>{const b=[...document.querySelectorAll('.ntf9 [role=switch]')].find(b=>b.textContent.includes(%s));b.scrollIntoView({block:'center'});b.click();return 1})()" % json.dumps(words))
+    return until(lambda: ev(P, who, "[...document.querySelectorAll('.ntf9 [role=switch]')].find(b=>b.textContent.includes(%s))?.getAttribute('aria-checked')" % json.dumps(words)) == str(on).lower(), 10)
+
+
 def quiet(P, who, a, b):
-    """The project's quiet hours, typed in its panel: from `a` to `b` (HH:MM), each saved with Enter."""
-    for label, t in (("Quiet from", a), ("Quiet until", b)):
-        P.fill(who, label, t)
-        P.do(who, "press", key="Enter")
-        time.sleep(1)
+    """The project's quiet hours, from `a` to `b` (HH:MM) to the minute, which the bar's quarters of an hour cannot say."""
+    for what, t in (("quiet_from", a), ("quiet_to", b)):
+        api(P, who, "setting('notify.projects.api.%s','%s')" % (what, t))
     want = 'quiet_to = "%s"' % b
     if not until(lambda: want in text_of(os.path.join(P.hh(who), "config.toml")), 10):
         raise Step(f"{who}'s quiet hours were not kept: " + text_of(os.path.join(P.hh(who), "config.toml")))
@@ -175,9 +180,7 @@ def part():
         P.check("by default, her finished turn does not reach her screen",
                 not any("finished its turn" in l for l in shown(P, "alice")), shown(P, "alice"))
         panel(P, "alice")
-        P.click("alice", "A session of yours that finishes its turn: does not show. Change")
-        P.click("alice", "shows")
-        P.see("alice", "Saved.", ms=10000)
+        P.check("the switch says her finished turns show", choose(P, "alice", "A turn of yours ends", True))
         cfg = text_of(os.path.join(P.hh("alice"), "config.toml"))
         P.check("the choice is kept on alice's computer only, for project api", "[notify.projects.api]" in cfg
                 and "finished = true" in cfg and "notify" not in text_of(os.path.join(P.hh("bob"), "config.toml")), cfg)
@@ -190,8 +193,8 @@ def part():
         f = shown_with(P, "alice", "finished its turn", 20)
         P.check("chosen, her finished turn reaches her screen", f, shown(P, "alice"))
         panel(P, "alice")
-        P.click("alice", "Mute api")
-        P.see("alice", "Nothing of api shows on this computer\u2019s screen", ms=10000)
+        P.check("muted with one switch", choose(P, "alice", "On this computer\u2019s screen", False) is not None)
+        P.see("alice", "Nothing of api shows", ms=10000)
         pictures(P, "alice", "muted")
         P.click("alice", "Close")
         P.click("alice", "Session", within="Zoom", withinRole="navigation")
@@ -205,13 +208,24 @@ def part():
         print(f"[{time.time() - T0:.0f}s] finished turns and mute", flush=True)
 
         # ---- bob's quiet hours: alice's knock is kept back, then told once when they end ----
+        work = re.search(r"01[0-9A-HJKMNP-TV-Z]{24}", P.cli("bob", "task", "ask", "alice", "Check the staging copy")).group(0)
+        until(lambda: "Check the staging copy" in P.cli("alice", "task", "list"), 30)
         now = time.time()
         panel(P, "bob")
+        P.check("quiet hours switched on: from 22:00 to 08:00", choose(P, "bob", "Quiet hours", True) and until(
+            lambda: 'quiet_to = "08:00"' in text_of(os.path.join(P.hh("bob"), "config.toml")), 10),
+                text_of(os.path.join(P.hh("bob"), "config.toml")))
+        pictures(P, "bob", "quiet-night")
+        ev(P, "bob", "(()=>{const e=document.querySelector('.ntf9 .kq9 .e.a');e.focus();e.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowLeft',shiftKey:true,bubbles:true}));return 1})()")
+        P.check("its bar, moved an hour earlier with the arrows, is kept", until(
+            lambda: 'quiet_from = "21:00"' in text_of(os.path.join(P.hh("bob"), "config.toml")), 10),
+                text_of(os.path.join(P.hh("bob"), "config.toml")))
         quiet(P, "bob", hhmm(now - 120), hhmm(now + 1800))
         pictures(P, "bob", "quiet")
         behind(P, "bob")
         before = len(shown(P, "bob"))
         knock(P, "alice", "bob", "Second look, at the tests")
+        P.cli("alice", "task", "blocked", work, "The certificate expired.")
         time.sleep(8)
         P.check("in bob's quiet hours for api, alice's knock does not reach his screen", len(shown(P, "bob")) == before,
                 shown(P, "bob")[before:])
@@ -223,7 +237,22 @@ def part():
                 shown(P, "bob")[before:])
         P.check("... naming alice's ask, not her words", q and "alice asks you to look at" in q[0]
                 and "tests" not in q[0], q)
+        P.check("... and that alice is blocked on what he asked for, once, not her words", q and "alice is blocked on work you asked for in api"
+                in q[0] and "certificate" not in q[0] and len([l for l in shown(P, "bob") if "alice is blocked" in l]) == 1, q)
         print(f"[{time.time() - T0:.0f}s] quiet hours", flush=True)
+
+        # ---- bob chooses not to be shown what becomes of work he asked for: his page says it all the same ----
+        panel(P, "bob")
+        P.check("the switch says work he asked for does not show", choose(P, "bob", "Work you asked for moves on", False))
+        pictures(P, "bob", "answers")
+        P.check("the choice is kept on bob's computer", "answers = false" in text_of(os.path.join(P.hh("bob"), "config.toml")),
+                text_of(os.path.join(P.hh("bob"), "config.toml")))
+        before = len(shown(P, "bob"))
+        P.cli("alice", "task", "done", work, "The staging copy is back.")
+        P.check("Now on bob's page says it is new for him", until(lambda: "alice finished Check the staging copy" in P.text("bob"), 20),
+                P.text("bob")[-1500:])
+        time.sleep(8)
+        P.check("... and nothing shows on his screen", len(shown(P, "bob")) == before, shown(P, "bob")[before:])
     except Step as e:
         P.check("the part went on to its end", False, e)
     except Exception as e:

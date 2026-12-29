@@ -37,7 +37,7 @@ pub(super) const REMOVED_KEY: &str = "removed:last";
 /// The addresses of this machine a team link carries. With a relay, the private ones help (same LAN, no internet) and
 /// the public one is found through the relay. Without one, they are how a joiner finds the team at all: every one
 /// (a VPN's, a public one), private first.
-fn hint_ips(here: Option<&EndpointAddr>, relay: bool) -> Vec<std::net::SocketAddr> {
+pub(super) fn hint_ips(here: Option<&EndpointAddr>, relay: bool) -> Vec<std::net::SocketAddr> {
     let Some(a) = here else { return Vec::new() };
     let mut ips: Vec<std::net::SocketAddr> = a.ip_addrs().filter(|s| !relay || is_private(s.ip())).copied().collect();
     ips.sort_by_key(|s| !is_private(s.ip()));
@@ -107,7 +107,7 @@ impl Daemon {
     }
 
     /// Stops the network, if one runs (with `net_lock` held).
-    async fn stop_net_now(&self) {
+    pub(super) async fn stop_net_now(&self) {
         let old = self.net.write().unwrap().take();
         if let Some(net) = old {
             net.shutdown().await;
@@ -386,6 +386,20 @@ impl Daemon {
         here: Option<&str>,
         proof: Option<String>,
     ) -> Result<TeamInfo> {
+        self.found_team_then(name, person, relays, here, proof, true).await
+    }
+
+    /// `found_team`; without `restart`, only for the person this daemon goes by (the invitation's start, which goes
+    /// on in this daemon once the team is there).
+    pub(super) async fn found_team_then(
+        self: &Arc<Self>,
+        name: &str,
+        person: &str,
+        relays: RelaySet,
+        here: Option<&str>,
+        proof: Option<String>,
+        restart: bool,
+    ) -> Result<TeamInfo> {
         if let Some(t) = self.team_state() {
             bail!("already in team '{}'; run `{CLI} leave` first", t.shown_name());
         }
@@ -394,6 +408,9 @@ impl Daemon {
         let person = checked.map_or_else(|| util::slug(person), |p| p.name);
         if name.is_empty() || person.is_empty() {
             bail!("the team and your name need letters or digits");
+        }
+        if !restart && person != self.person {
+            bail!("this Huddle goes by {}, not {person}", self.person);
         }
         let mut state = TeamState::found(name, &person, &self.machine, &self.key);
         if let Some(p) = &proof {
@@ -418,7 +435,12 @@ impl Daemon {
             self.save_team(&g)?;
         }
         self.become_person(&person)?;
-        self.restart_soon();
+        if restart {
+            self.restart_soon();
+        } else {
+            // The person this daemon goes by already: the network starts here, and nothing else waits on a restart.
+            self.start_net().await?;
+        }
         Ok(TeamInfo {
             id: self.team_id().unwrap_or_default(),
             name: name.into(),
@@ -490,6 +512,9 @@ impl Daemon {
         let (team, secret, relay, peers) = match invite::read(invite_text)? {
             invite::Invitation::Words(code) => {
                 (String::new(), invite::secret(&code), None, vec![EndpointAddr::new(invite::key(&code).public())])
+            }
+            invite::Invitation::Line(_) => {
+                bail!("that is an invitation into a session, not a team link: open it with Join on the Huddle page")
             }
             invite::Invitation::Link(t) => {
                 // A link gives addresses for the machine that made it only. Where this computer has reached the others
@@ -612,7 +637,7 @@ impl Daemon {
         Ok(format!("{} on {} is verified, for {days} more days.", p.name, self.machine))
     }
 
-    fn become_person(&self, person: &str) -> Result<()> {
+    pub(super) fn become_person(&self, person: &str) -> Result<()> {
         let mut cfg =
             Config::load_strict().map_err(|e| anyhow!("fix {} first: {e}", crate::paths::config().display()))?;
         cfg.person = Some(person.to_string());
@@ -680,7 +705,7 @@ impl Daemon {
     }
 
     /// A ticket for `secret`: this machine first, then a few teammates, so whoever is online can let them in.
-    fn ticket(&self, team: &TeamState, secret: String) -> Ticket {
+    pub(super) fn ticket(&self, team: &TeamState, secret: String) -> Ticket {
         let me = self.key.public();
         let online = |id: &EndpointId| self.net().is_some_and(|n| n.is_online(id));
         let mut others: Vec<EndpointId> = team.active().map(|m| m.endpoint).filter(|e| *e != me).collect();

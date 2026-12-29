@@ -157,6 +157,9 @@ struct View {
 }
 
 /// The host's side of one live session.
+/// What a new live session's window, once confirmed, does: the session's activity id, and what is said.
+pub(super) type NewLive = Box<dyn FnOnce(&Arc<Daemon>) -> Result<(String, String)> + Send>;
+
 pub(super) struct Run {
     pub(super) session: String,
     key: String,
@@ -900,6 +903,19 @@ impl Daemon {
         program: Option<String>,
     ) -> Result<ConfirmStarted> {
         self.team_state().ok_or_else(|| anyhow!("not in a team"))?;
+        let (text, go) = self.live_new_plan(conn, folder, env, program)?;
+        self.begin_confirm_here(text, Box::new(move |d| go(d).map(|(_, said)| said)))
+    }
+
+    /// What `live_start_new` asks in its window, and what it then does: the new session's activity id and what is
+    /// said. The invitation's start (`invited.rs`) asks it in its own one window, with the rest it does.
+    pub(super) fn live_new_plan(
+        &self,
+        conn: Option<u64>,
+        folder: &str,
+        env: Vec<(String, String)>,
+        program: Option<String>,
+    ) -> Result<(ConfirmText, NewLive)> {
         let folder = self.new_session_folder(folder)?;
         let var = |name: &str| env.iter().find(|(k, _)| k == name).map(|(_, v)| v.clone());
         let config = var("CLAUDE_CONFIG_DIR")
@@ -971,7 +987,7 @@ impl Daemon {
             env,
             new: true,
         };
-        let then = move |d: &Arc<Daemon>| -> Result<String> {
+        let then = move |d: &Arc<Daemon>| -> Result<(String, String)> {
             // Its activity id now, under the name it will show by, so the live run and its hooks agree on it.
             let id = {
                 let g = d.inner.lock().unwrap();
@@ -1010,10 +1026,10 @@ impl Daemon {
                 config: config.display().to_string(),
             };
             d.save_started(&id, Some(started));
-            tokio::spawn(d.clone().live_launch(conn, id, key, label.clone(), repo, config, spec, false));
-            Ok(format!("A new session in {shown} is starting, live."))
+            tokio::spawn(d.clone().live_launch(conn, id.clone(), key, label.clone(), repo, config, spec, false));
+            Ok((id, format!("A new session in {shown} is starting, live.")))
         };
-        self.begin_confirm_here(text, Box::new(then))
+        Ok((text, Box::new(then)))
     }
 
     /// The Codex home the session `key`'s hooks run with: the one they named, else this daemon's `CODEX_HOME`, else
@@ -2382,6 +2398,19 @@ impl Daemon {
         out
     }
 
+    /// Why the live session `id` did not start, if it did not.
+    pub(super) fn live_failed(&self, id: &str) -> Option<String> {
+        self.live.lock().unwrap().failed.get(id).cloned()
+    }
+
+    /// A live session hosted here, for an invitation into it: its name, its agent's name, and when it went live (its
+    /// first event kept, or now).
+    pub(super) fn live_facts(&self, id: &str) -> Option<(String, &'static str, i64)> {
+        let run = self.live_run(id)?;
+        let st = run.st.lock().unwrap();
+        st.ended.is_none().then(|| (run.label.clone(), run.agent_name(), st.items.front().map_or_else(now, |i| i.at)))
+    }
+
     pub(super) fn is_live(&self, id: &str) -> bool {
         self.live_run(id).is_some_and(|r| r.st.lock().unwrap().ended.is_none())
     }
@@ -2997,6 +3026,8 @@ impl Daemon {
         }
         self.live_end_hosting(id, why);
         self.save_started(id, None);
+        // Invitations into it end with it, and the rights they gave.
+        self.invited_ended(id);
         log(&format!("the live session of {} ended: {why}", run.label));
     }
 

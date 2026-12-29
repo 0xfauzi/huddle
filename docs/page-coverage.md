@@ -22,7 +22,7 @@ The last column is a walk through the page, and `tests/e2e/page_cover.py` (part 
   of approvals. `health`: This computer, once its checks are read.
 - `newproj`: New project. `start`: a computer in no team.
 - `> X` clicks X; `= words`: those words are on the page then.
-- `proj`: the project day, then The project api: people, repositories, rules (its panel). `who`: Team, More, Who may
+- `proj`: the project day, then Settings of api: people, repositories, rules (its panel). `who`: Team, More, Who may
   do what.
 - Before the walks, alice has given bob two rights in api that run now and taken a third back, carol may change api,
   and bob lets alice approve his commands; before the rows of what waits for her, bob's agent asks her, and before the
@@ -44,15 +44,15 @@ A row whose check fails in the tour fails the part.
 
 | Key | Where on the page, or why no screen | Checked |
 |---|---|---|
-| `huddle` | Opening Huddle: the start page with no team, the project day in one | `start = Start a team` |
-| `huddle init` | Start: Start a team, its name, your name | `start > Start a team = Team name` |
+| `huddle` | Opening Huddle: the start page with no team, the project day in one | `start = Start a session` |
+| `huddle init` | Start: Start a session, Start a team without a session, its name, your name | `start > Start a session > Start a team without a session = Team name` |
 | `huddle init --as` | Start: Your name | `start = Your name` |
 | `huddle init --no-setup` | Start: the agents are connected afterwards, one by one, on This computer | `computer = Agents on this computer` |
-| `huddle init --relay` | Start: the relay question, Our own server (shown when this Huddle takes relay choices) | `start = Start a team` |
-| `huddle init --no-relay` | Start: the relay question, None yet, or We use a VPN, such as Tailscale | `start = Start a team` |
-| `huddle init --anyway` | Start: the relay question keeps an address that did not answer, after Test it | `start = Start a team` |
+| `huddle init --relay` | Start: the relay question, Our own server (shown when this Huddle takes relay choices) | `start = Start a session` |
+| `huddle init --no-relay` | Start: the relay question, None yet, or We use a VPN, such as Tailscale | `start = Start a session` |
+| `huddle init --anyway` | Start: the relay question keeps an address that did not answer, after Test it | `start = Start a session` |
 | `huddle init --json` | No screen: agents and scripts | - |
-| `huddle join` | Start: Join a team, Team link or four words | `start > Join a team = Team link or four words` |
+| `huddle join` | Start: Open an invitation, Invitation, team link or four words | `start > Open an invitation = Invitation, team link or four words` |
 | `huddle join --as` | Start: Your name | `start = Your name` |
 | `huddle join --no-setup` | Start: the agents are connected afterwards on This computer | `computer = Agents on this computer` |
 | `huddle join --json` | No screen: agents and scripts | - |
@@ -99,12 +99,12 @@ A row whose check fails in the tour fails the part.
 
 | Key | Where on the page, or why no screen | Checked |
 |---|---|---|
-| `huddle project` | The day: one project at a time, each named at the top; the project's people, repositories and rules beside it | `day = acme/api` |
+| `huddle project` | The day: one project at a time, each named at the top; the project's people, repositories and rules beside it | `day = Settings` |
 | `huddle project --json` | No screen: agents and scripts | - |
 | `huddle project create` | New project: its name (with the name Huddle will use under it, Its name in Huddle), its repositories, Make it | `newproj = Make it` |
 | `huddle project create --repo` | New project: the repositories seen here, pressed, or another typed (Repository, as owner/name or its address) | `newproj = Repository, as owner/name` |
 | `huddle project add` | The project, its people: "bob, not in this project. Add" (through Huddle's window) | story:live |
-| `huddle project remove` | The project's panel (The project api: people, repositories, rules): press a person, Take bob out | `proj > bob, in api = Take bob out` |
+| `huddle project remove` | The project's panel (Settings of api: people, repositories, rules): press a person, Take bob out | `proj > bob, in api = Take bob out` |
 | `huddle project repo` | The project's panel: Add a repository (as owner/name or its address) | `proj > Add a repository = Repository, as owner/name` |
 | `huddle project repo --remove` | The project's panel: Take out, beside each repository (the panel, then Huddle's window, name the rules that stop counting) | `proj = Take out` |
 | `huddle project admin` | The project's panel: press a person, Let them change the project (through Huddle's window) | `proj > bob, in api = Let them change the project` |
@@ -252,7 +252,7 @@ A row whose check fails in the tour fails the part.
 | Key | Where on the page, or why no screen | Checked |
 |---|---|---|
 | `huddle watch` | The project day: each session as it runs, what it changed | `day = Running now` |
-| `huddle watch --project` | The project day: one project at a time | `day = acme/api` |
+| `huddle watch --project` | The project day: one project at a time | `day = Settings` |
 | `huddle watch --person` | Team: a teammate, The days since the team began, in your projects | `person = The days since the team began, in your projects` |
 | `huddle watch --since` | The day; This week; Earlier | `day = Earlier` |
 | `huddle watch --json` | No screen: agents and scripts | - |
@@ -381,21 +381,22 @@ A row whose check fails in the tour fails the part.
 | `config: notify.show` | This computer: What is for you shows on this computer's screen with who and what, without anyone's words (the default), with the words, without names or words, or not at all | `computer = What is for you shows on this computer` |
 | `config: notify.quiet_until` | This computer: Quiet for an hour or until tomorrow | `computer = Quiet` |
 | `config: notify.tell_quiet` | This computer: Teammates who write to you while it is quiet are not told so | `computer = Teammates who write to you while it is quiet` |
-| `config: notify.projects.NAME.waits` | The project's panel, On this computer's screen: What waits for you here shows | `proj = What waits for you here` |
-| `config: notify.projects.NAME.finished` | The project's panel, On this computer's screen: A session of yours that finishes its turn does not show | `proj = A session of yours that finishes its turn` |
-| `config: notify.projects.NAME.asks` | The project's panel, On this computer's screen: Someone who asks you to look at a session, or to join one, shows | `proj = Someone who asks you to look at a session` |
-| `config: notify.projects.NAME.mute` | The project's panel, On this computer's screen: Mute api, then Show it again | `proj = Mute api` |
-| `config: notify.projects.NAME.quiet_from` | The project's panel, On this computer's screen: Quiet every day from, a time typed | `proj = Quiet every day from` |
-| `config: notify.projects.NAME.quiet_to` | The project's panel, On this computer's screen: Quiet every day from ... to, a time typed | `proj = Quiet every day from` |
+| `config: notify.projects.NAME.waits` | The project's panel, On this computer's screen: Something waits for you | `proj = Something waits for you` |
+| `config: notify.projects.NAME.finished` | The project's panel, On this computer's screen: A turn of yours ends (off until chosen) | `proj = A turn of yours ends` |
+| `config: notify.projects.NAME.asks` | The project's panel, On this computer's screen: Someone asks you to look or to join | `proj = Someone asks you to look or to join` |
+| `config: notify.projects.NAME.answers` | The project's panel, On this computer's screen: Work you asked for moves on (blocked, finished or declined) | `proj = Work you asked for moves on` |
+| `config: notify.projects.NAME.mute` | The project's panel, On this computer's screen: its own switch, off: Nothing of api shows | `proj = On this computer’s screen` |
+| `config: notify.projects.NAME.quiet_from` | The project's panel, On this computer's screen: Quiet hours, the bar's left end | `proj = Quiet hours` |
+| `config: notify.projects.NAME.quiet_to` | The project's panel, On this computer's screen: Quiet hours, the bar's right end | `proj = Quiet hours` |
 
 ## The guided setup, question by question
 
 | Question | Where on the page | Checked |
 |---|---|---|
-| Start a new team, or join one? | Start: Start a team, Join a team | `start = Join a team` |
+| Start a new team, or join one? | Start: Start a session, Open an invitation | `start = Open an invitation` |
 | What should teammates call you? | Start: Your name | `start = Your name` |
-| Name your team | Start: Team name | `start > Start a team = Team name` |
-| Paste the team link (and its check) | Start: Join a team, Team link or four words, Read it | `start > Join a team = Team link or four words` |
+| Name your team | Start: Team name | `start > Start a session > Start a team without a session = Team name` |
+| Paste the team link (and its check) | Start: Open an invitation, Invitation, team link or four words, Read it | `start > Open an invitation = Invitation, team link or four words` |
 | Already in another team: leave it and join this one? | Start: A computer is in one team at a time, Join a team instead | story:team |
 | Name taken: pick another | Start: That name cannot be used | story:team |
 | Which agents should be on Huddle? | This computer: Agents on this computer, Connect | `computer = Connect` |
@@ -410,14 +411,14 @@ A row whose check fails in the tour fails the part.
 
 | Screen or state | Where on the page | Checked |
 |---|---|---|
-| Start, empty: Start a team or Join a team; your name | Start | `start = Start a team` |
+| Start, empty: Start a session or Open an invitation; your name | Start | `start = Start a session` |
 | Start a team: name; working; done, then invite | Start: Start the team | story:team |
-| Join: a link or four words; the team it names; working; refused; done | Start: Join a team | story:team |
+| Join: a link or four words; the team it names; working; refused; done | Start: Open an invitation | story:team |
 | Huddle restarting after start or join: waiting; back; could not come back | Start: Huddle is starting again; Huddle did not come back | story:team |
 | Invite: team link with Copy; replace the link | Team: Invite someone | `invite = Make a new link` |
 | Invite: four words for a friend, with hours | Team: Invite someone, Make four words | `invite = Make four words` |
 | Invite: words for another computer of yours (window, then words, hours) | Team: Invite someone, Another computer of yours | `invite = Make the words` |
-| Team: people, machines, online, how reached, offline since, keys compared or not | Team; a teammate, Computers | `person = Online, directly. Words compared.` |
+| Team: people, machines, online, how reached, offline since, keys compared or not | Team; a teammate, Computers | `person = Online, directly` |
 | Team: remove a person or machine (are you sure, then Huddle's window); leave (are you sure); back to Start; the computer taken out told so on its own page, whichever screen it shows | Team: a teammate; This computer: Leave acme; Start: This computer is no longer in acme | `person = Take bob out of acme`; story:team; e2e:page_back_live removed |
 | Keys: the 12 words, both people's machines, window code, compared, changed since, forget | Team: Compare words; a teammate | story:team |
 | Projects: list; empty | The day: one project at a time; New project | `day = New project` |

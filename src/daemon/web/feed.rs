@@ -19,6 +19,17 @@ const PROMPT_CHARS: usize = 140;
 /// How long a prompt waits for its turn to be written before it is shown without its words.
 const PROMPT_WAIT_MS: i64 = 10_000;
 
+/// The branch of the turn an event was part of: a prompt's own turn (the one that began with it, within a few seconds),
+/// else the last that began by then. A session's start and end are part of no turn.
+fn branch_at(turns: &[(i64, Option<String>)], at: i64, kind: &str) -> Option<String> {
+    let turn = match kind {
+        "start" | "end" => None,
+        "prompt" => turns.iter().filter(|t| (t.0 - at).abs() <= 5_000).min_by_key(|t| (t.0 - at).abs()),
+        _ => turns.iter().rev().find(|t| t.0 <= at),
+    };
+    turn.and_then(|t| t.1.clone())
+}
+
 impl Daemon {
     /// The events after `after` (an id of this computer's activity log; 0 for the first ask, which starts at `since`).
     pub(super) fn page_feed(&self, after: i64, since: i64) -> Result<Value> {
@@ -36,6 +47,8 @@ impl Daemon {
         // Each session's role here and its turns, read once an answer.
         let mut roles: HashMap<(String, String), bool> = HashMap::new();
         let mut turns: HashMap<String, Vec<crate::history::Turn>> = HashMap::new();
+        // The branch each turn of a session this person is in began on, where the history kept it (the log holds none).
+        let mut branches: HashMap<String, Vec<(i64, Option<String>)>> = HashMap::new();
         let mut lines = Vec::new();
         for e in rows {
             let Ok(origin) = e.origin.parse::<iroh::EndpointId>() else { continue };
@@ -82,6 +95,14 @@ impl Daemon {
                 "kind": kind,
                 "inside": inside,
             });
+            // Of the turn it was part of; where that is not known here (a teammate's session, before the first turn)
+            // it is null, never the branch the session is on now.
+            if inside {
+                let bs = branches
+                    .entry(e.ev.session.clone())
+                    .or_insert_with(|| self.hist.with(|h| h.turn_branches(&e.ev.session)).unwrap_or_default());
+                line["branch"] = json!(branch_at(bs, e.ev.at, kind));
+            }
             if kind == "change" {
                 line["file"] = json!(e.ev.target);
             }

@@ -10,6 +10,14 @@ R.of=(person,name,id)=>{const k=person+'/'+(name||id),c=seen.get(k);if(c&&(c.bus
   if(s){const r=await API.writeCheck([{kind:'session',session:s.session}]);v=r.recipients?.[0]||null}}catch(e){}
   const was=c?.v;seen.set(k,{at:Date.now(),v});if(JSON.stringify(was?.words)!==JSON.stringify(v?.words))C.redraw()})();
  return c?.v||null};
+/* a session's exact address, what `huddle send` takes ("bob/api-claude"): its name there, which is not always its title,
+   with its computer only where two sessions of one person have the same name. None where Huddle lists no such session */
+let TO=null,toAt=0,toBusy=false;
+R.addr=id=>{if(!toBusy&&Date.now()-toAt>30000){toBusy=true;API.writeTo().then(r=>{const was=addr(id);TO=r.sessions||[];if(addr(id)!==was)C.redraw()},()=>{}).finally(()=>{toBusy=false;toAt=Date.now()})}return addr(id)};
+const addr=id=>{const s=(TO||[]).find(x=>x.activity===id);if(!s)return null;return TO.some(x=>x!==s&&x.person===s.person&&x.name===s.name)?s.session:`${s.person}/${s.name}`};
+/* one press copies it: at the end of a session's head, and of the panel a teammate's row opens (page.js) */
+let done=null;
+R.copy=id=>{const a=R.addr(id);return a?C.h('button',{cls:'lnk',title:a,'aria-label':done===id?null:`Copy its address, ${a}`,'data-k':'addr:'+id,on:()=>{const no=()=>C.say(`This browser did not let the page copy. The address is ${a}.`);if(!navigator.clipboard?.writeText)return no();navigator.clipboard.writeText(a).then(()=>{C.say('Copied.');done=id;C.redraw();setTimeout(()=>{if(done===id){done=null;C.redraw()}},3000)},no)}},done===id?'Copied.':'Copy its address'):null};
 /* the sentence under a write box: what reading it there waits for */
 R.words=(person,name,id)=>R.of(person,name,id)?.words||'';
 }

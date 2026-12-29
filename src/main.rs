@@ -177,7 +177,8 @@ enum GateCmd {
         project: String,
         #[arg(required = true)]
         rules: Vec<String>,
-        /// Who may answer (repeat for more). Default: anyone you gave an approve grant
+        /// Who may answer (repeat for more): a teammate, or `me` (Claude Code then asks you itself; Codex is refused
+        /// these calls). Default: anyone you gave an approve grant
         #[arg(long = "approver")]
         approvers: Vec<String>,
         /// How long a call waits for an answer: 30s to 540s, or 1m to 9m (default 5m)
@@ -1746,6 +1747,8 @@ async fn cli(cmd: Cmd) -> Result<()> {
         // is and is not"). What it cannot make is a teammate's signed answer.
         Cmd::Gate { cmd: Some(GateCmd::Set { project, rules, approvers, wait }), .. } => {
             let wait_secs = wait.as_deref().map(parse_wait).transpose()?;
+            let approvers: Vec<String> =
+                approvers.into_iter().map(|a| if a == "me" { gate::YOU.to_string() } else { a }).collect();
             if !wizard::interactive() || agent_shell() {
                 println!("Nothing was changed: run `{CLI} gate set ...` in a terminal at this computer.");
                 return Ok(());
@@ -1756,7 +1759,9 @@ async fn cli(cmd: Cmd) -> Result<()> {
             let lines = if g.on { setup::settle_gate(&g)? } else { Vec::new() };
             settings_seen().await;
             if let Some(p) = p {
-                let who = if p.approvers.is_empty() {
+                let who = if gate::asks_you(&p.approvers) {
+                    "your own yes, which Claude Code asks you for (Codex is refused them)".to_string()
+                } else if p.approvers.is_empty() {
                     "the approval of anyone you gave an approve grant".to_string()
                 } else {
                     format!("{}'s approval", p.approvers.join(" or "))
@@ -2750,8 +2755,13 @@ fn gate_text(g: &GateShown) -> String {
         out.push_str("No policy: no tool call needs approval.\n");
     }
     for p in &g.policies {
-        let who =
-            if p.approvers.is_empty() { "anyone with an approve grant".to_string() } else { p.approvers.join(", ") };
+        let who = if gate::asks_you(&p.approvers) {
+            "you (Claude Code asks you; Codex is refused)".to_string()
+        } else if p.approvers.is_empty() {
+            "anyone with an approve grant".to_string()
+        } else {
+            p.approvers.join(", ")
+        };
         out.push_str(&format!(
             "Project {} ({}): {}  approvers: {who}  wait {} s\n",
             p.name,
@@ -2857,6 +2867,7 @@ fn log_line(r: &approval::RecordRow, labels: &std::collections::HashMap<String, 
             }
             B::GateOn {} => "gate on".into(),
             B::DeniedLocal { tool, why, .. } => format!("{tool} denied here: {why}"),
+            B::AskedHere { tool, mode, .. } => format!("{tool}: Claude Code asked you ({mode} mode)"),
             B::Ran { failed, .. } => format!("ran with the approved input{}", if failed { ", failed" } else { "" }),
             B::RanChanged { .. } => "ran with another input than was approved".into(),
             B::RanAfterDeny { .. } => "ran though not allowed".into(),

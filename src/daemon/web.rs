@@ -136,6 +136,7 @@ const PAGE_SCRIPTS: &[(&str, &str)] = &[
     ("api.js", include_str!("../web/api.js")),
     ("page.js", PAGE_JS),
     ("draw.js", include_str!("../web/draw.js")),
+    ("kit.js", include_str!("../web/kit.js")),
     ("clock.js", include_str!("../web/clock.js")),
     ("teamdraw.js", include_str!("../web/teamdraw.js")),
     ("start.js", include_str!("../web/start.js")),
@@ -152,6 +153,8 @@ const PAGE_SCRIPTS: &[(&str, &str)] = &[
     ("passkey.js", include_str!("../web/passkey.js")),
     ("writing.js", include_str!("../web/writing.js")),
     ("room.js", include_str!("../web/room.js")),
+    // The invitation inside a live session: its row, who came by it, the words (`daemon/invited.rs`).
+    ("invited.js", include_str!("../web/invited.js")),
     // An agent asks a named person (`daemon/askperson.rs`): its boxes in the room.
     ("askperson.js", include_str!("../web/askperson.js")),
     ("fine.js", include_str!("../web/fine.js")),
@@ -1443,7 +1446,12 @@ impl Daemon {
                 // A page an agent's program opened shows what the person may see, but never acts in their name and never
                 // reads what they typed and did not send.
                 if let Some(why) = agent {
-                    let shows = if post { path == "/api/bye" || foryou::ours(&path) } else { !drafts::ours(&path) };
+                    // Nor an invitation's line: it is a secret, and an agent that has it can bring someone in.
+                    let shows = if post {
+                        path == "/api/bye" || foryou::ours(&path)
+                    } else {
+                        !drafts::ours(&path) && !invited::secret(&path)
+                    };
                     if !shows {
                         super::log(&format!("a page an agent's program opened was refused {path}: {why}"));
                         return said_no(anyhow!(AGENT_PAGE));
@@ -1744,6 +1752,7 @@ impl Daemon {
             crate::daemon::point::PATH => reply_json(self.point_get(q.get("session").map_or("", |s| s.as_str()))),
             p if super::decide::ours(p) => self.record9_get(q).map_or_else(said_no, reply_json),
             p if follow::ours(p) => self.web_follow_get(conn, p, q).await,
+            p if invited::ours(p) => self.web_invited_get(p, q).await,
             p if foryou::ours(p) => self.web_foryou_get(q),
             p if strip::ours(p) => self.web_strip_get(),
             p if tasks::ours(p) => self.web_tasks_get(q),
@@ -1857,6 +1866,7 @@ impl Daemon {
             crate::daemon::writing::PATH => reply_json(self.writing_post(body)),
             crate::daemon::point::PATH => reply_json(self.point_post(body)),
             p if follow::ours(p) => self.web_follow_post(conn, p, body).await,
+            p if invited::ours(p) => self.web_invited_post(token, conn, p, body).await,
             p if foryou::ours(p) => self.web_foryou_post(token, p, body),
             p if strip::ours(p) => self.web_strip_post(p, body).await,
             p if tasks::ours(p) => self.web_tasks_post(body).await,
@@ -2430,10 +2440,12 @@ pub(super) use drafts::forget_file as forget_drafts_file;
 mod folder;
 mod follow;
 mod foryou;
+mod invited;
 pub(super) mod lifecycle;
 mod parts;
 mod record;
 mod rights;
+pub(super) use rights::rule_words as rights_rule_words;
 /// A gate rule in the page's words, for Huddle's window too (`approver`).
 pub(super) use rights::rule_words;
 mod search;

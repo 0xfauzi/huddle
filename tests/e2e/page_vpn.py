@@ -74,9 +74,10 @@ def main():
         ps.subprocess.run, ps.Browser = inside, Browsers
         P = ps.Part("vpn", {"alice": "mbp", "bob": "xps"})
         P.open_huddle("alice")
-        P.see("alice", "Nobody else is here yet.")
+        P.see("alice", "Work with someone in Claude Code.")
         P.fill("alice", "Your name", "alice")
-        P.click("alice", "Start a team", loose=True)
+        P.click("alice", "Start a session", loose=True)
+        P.click("alice", "Start a team without a session")
         P.fill("alice", "Team name", "acme")
         P.click("alice", "Next")
         P.click("alice", "We use a VPN", loose=True)
@@ -95,8 +96,8 @@ def main():
         link = re.search(r"hd1-\S+", P.cli("alice", "link"))[0]
         P.open_huddle("bob")
         P.fill("bob", "Your name", "bob")
-        P.click("bob", "Join a team", loose=True)
-        P.fill("bob", "Team link or four words", link)
+        P.click("bob", "Open an invitation", loose=True)
+        P.fill("bob", "Invitation, team link or four words", link)
         P.see("bob", "acme connects over a VPN, and Huddle sees none on this computer.")
         P.shot("bob", "vpn-join")
         vpn("bob", True)

@@ -2008,6 +2008,25 @@ pub struct Found {
     pub wired: bool,
 }
 
+/// Where Huddle looked for an agent it did not find, by its name, as `installed` looks: the program on PATH, and the
+/// folder it keeps its settings in. For the page's "Not found here".
+pub fn looked_for(name: &str) -> Option<String> {
+    let dir = |p: PathBuf| crate::util::tilde(&p.to_string_lossy());
+    let prog = |p: &str| format!("a program called {p} on this computer's PATH");
+    Some(match name {
+        "Claude Code" => prog("claude"),
+        "Codex" => format!("{}, and the folder {}", prog("codex"), dir(codex_home())),
+        "Command Code" => format!("its program, and the folder {}", dir(command_code_home())),
+        "Grok CLI" => format!("{}, and the folder {}", prog("grok"), dir(grok_home())),
+        "Cursor" => format!("{}, and the folder {}", prog("cursor-agent"), dir(home().join(".cursor"))),
+        "Gemini CLI" => format!("{}, and the folder {}", prog("gemini"), dir(gemini_home())),
+        "Copilot CLI" => format!("{}, and the folder {}", prog("copilot"), dir(home().join(".copilot"))),
+        "opencode" => format!("{}, and the folder {}", prog("opencode"), dir(opencode_home())),
+        "pi" => format!("{}, and the folder {}", prog("pi"), dir(pi_home())),
+        _ => return None,
+    })
+}
+
 pub fn detect(exe: &Path) -> Vec<Found> {
     AGENTS
         .iter()
