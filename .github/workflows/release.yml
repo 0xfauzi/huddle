@@ -23,7 +23,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { target: aarch64-apple-darwin, os: macos-15 }
+          # Built on an Intel Mac: GitHub is often short of Apple silicon ones, and a release waits for every build.
+          # `apple-silicon` below runs it on one.
+          - { target: aarch64-apple-darwin, os: macos-15-intel }
           - { target: x86_64-apple-darwin, os: macos-15-intel }
           - { target: x86_64-unknown-linux-musl, os: ubuntu-24.04 }
           - { target: aarch64-unknown-linux-musl, os: ubuntu-24.04-arm }
@@ -58,11 +60,18 @@ jobs:
           Compress-Archive target/${{ matrix.target }}/release/huddle.exe dist/$name
           # One LF-terminated line, as shasum writes it (Out-File would end it in CRLF, which `shasum -c` refuses).
           Set-Content -NoNewline -Encoding ascii dist/$name.sha256 "$((Get-FileHash dist/$name -Algorithm SHA256).Hash.ToLower())  $name`n"
+      # An Intel Mac cannot run this one: that it is for Apple silicon, and signed as macOS wants there (without a
+      # signature it is killed at start), is read from the file.
+      - name: Look at the Apple silicon build
+        if: matrix.target == 'aarch64-apple-darwin'
+        run: |
+          set -eu
+          test "$(lipo -archs target/${{ matrix.target }}/release/huddle)" = arm64
+          codesign --verify --verbose=2 target/${{ matrix.target }}/release/huddle
       # The archive is installed here with the script people run, over HTTP from this computer, twice (the second time over
-      # the first), and the program answers. Each Mac build is made on its own kind of Mac, so both are installed; and
-      # one release waits for one Apple silicon Mac only, which GitHub is often short of.
+      # the first), and the program answers.
       - name: Install it with install.sh
-        if: runner.os != 'Windows'
+        if: runner.os != 'Windows' && matrix.target != 'aarch64-apple-darwin'
         run: |
           set -eu
           mkdir -p rel/v0.0.0 && cp dist/* rel/v0.0.0/
@@ -82,7 +91,11 @@ jobs:
           New-Item -ItemType Directory rel/v0.0.0 | Out-Null
           Copy-Item dist/* rel/v0.0.0/
           $server = Start-Process python -ArgumentList "-m", "http.server", "8765", "--bind", "127.0.0.1", "--directory", "rel" -PassThru
-          Invoke-WebRequest -MaximumRetryCount 20 -RetryIntervalSec 1 http://127.0.0.1:8765/ | Out-Null
+          # Waits until it answers: -MaximumRetryCount does not try again when nothing listens yet.
+          foreach ($i in 1..30) {
+              try { Invoke-WebRequest http://127.0.0.1:8765/ | Out-Null; break }
+              catch { if ($i -eq 30) { throw }; Start-Sleep 1 }
+          }
           $env:HUDDLE_NO_OPEN = "1"
           $env:HUDDLE_DOWNLOAD_URL = "http://127.0.0.1:8765"
           foreach ($shell in "powershell", "pwsh") {
@@ -102,6 +115,28 @@ jobs:
         with:
           name: huddle-${{ matrix.target }}
           path: dist/*
+
+  # The Apple silicon build installed and run on such a Mac, when GitHub has one. The release does not wait for it: a
+  # failure here (not a cancelled wait) means the release it belongs to does not start on those Macs.
+  apple-silicon:
+    needs: build
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: huddle-aarch64-apple-darwin
+          path: rel/v0.0.0
+      - run: |
+          set -eu
+          python3 -m http.server 8765 --bind 127.0.0.1 --directory rel >/dev/null 2>&1 &
+          server=$!
+          curl -fsS --retry 20 --retry-delay 1 --retry-all-errors -o /dev/null http://127.0.0.1:8765/
+          export HUDDLE_NO_OPEN=1 HUDDLE_DOWNLOAD_URL=http://127.0.0.1:8765
+          for i in 1 2; do sh install.sh v0.0.0 --dir "$RUNNER_TEMP/huddle bin"; done
+          kill $server
+          "$RUNNER_TEMP/huddle bin/huddle" --version
+          HUDDLE_HOME=$(mktemp -d) "$RUNNER_TEMP/huddle bin/huddle" endpoint | grep -E '^[0-9a-f]{64}$'
 
   release:
     needs: build
