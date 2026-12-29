@@ -635,7 +635,7 @@ function send(){const ta=$('#msg');if(!ta)return;const v=ta.value.trim();$('#no-
  const s0=S,was=ta.value,pick=U.pick,guest=!me();act(a,()=>{HUD.suggest?.sent(s0);sentOut9(s0.sid,was);if(U.pick===pick)U.pick=null;if(guest&&!drive){const l=MINE.get(s0.sid)||[];l.push({id:'m'+Date.now(),at:Date.now(),by:ME,text:v,st:'open'});MINE.set(s0.sid,l)}else if(S?.sid===s0.sid)fly='msg';redraw()})}
 /* ending asks on the page, beside what it ends, not in a browser dialog */
 let ENDING=null;
-function endIt(){if(S.isHost){ENDING=S.sid;draw();requestAnimationFrame(()=>$('#endno')?.focus());return}else act({act:'leave'},()=>{LIVE.delete(S.sid);refetch(200)})}
+function endIt(){if(S.isHost){ENDING=S.sid;draw();requestAnimationFrame(()=>$('#endno')?.focus());return}else{const sid=S.sid;act({act:'leave'},()=>{/* what they saw stays, with when they left and a way back in (the next word from Huddle says the same) */const L=LIVE.get(sid);if(L&&L.role==='guest'&&!L.ended)L.left=L.left||Date.now();else LIVE.delete(sid);refetch(200);redraw()})}}
 
 /* motion: something moves only when something happened */
 const still=matchMedia('(prefers-reduced-motion:reduce)'),out=u=>1-(1-u)**4,spring=u=>u>=1?1:1-Math.exp(-6.2*u)*Math.cos(7.4*u);
