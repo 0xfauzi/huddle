@@ -1102,6 +1102,8 @@ button.mr9b:hover .mr9n b{text-decoration:underline;text-decoration-thickness:2p
 .cv-say .opts9{margin-right:0}
 .cv-steps{display:flex;flex-wrap:wrap;gap:6px 22px;margin-left:auto;align-items:baseline}
 .cv-steps .lnk{font-size:15px;display:inline-flex;align-items:center;min-height:24px}
+/* which days: the four usual ones open (docs/look.md), the steps and the copy as icons */
+.cv-bar{align-items:center}.cv-days{display:flex;align-items:center;gap:12px}.cv-name{font-size:19px;font-weight:600}.cv-steps{align-items:center;gap:4px 14px}
 .cv-copy.cv-done{color:var(--ink);text-decoration-color:var(--ink)}
 .cv-top{margin-top:20px}
 .cv-lede{font-size:clamp(26px,2.5vw,36px);max-width:24em}
@@ -2118,7 +2120,7 @@ section.fold9 svg path.tm-hair{stroke-linecap:round}
  & .m-plus{transform-origin:19.3px 9.2px;transform:rotate(90deg) scale(1.1)} & .m-arc{transform-origin:12px 13px;transform:rotate(360deg);transition-duration:.62s}
  & .m-a{transform:translateX(3.5px)} & .m-c{transform:translateX(-3.5px)} & .m-up{transform:translateY(-1.6px)} & .m-find{transform:translate(-1.3px,-1.3px) scale(1.04)}
  & .m-tilt{transform:rotate(-14deg)} & .m-br{transform:translateY(1.6px)} & .m-lid{transform-origin:12px 17px;transform:scaleY(1.06)} & .m-go{transform:translateX(2.2px)} & .m-in{transform-origin:3px 12px;transform:scaleX(1.12)}
- & .m-back{transform:translateX(-2px)} & .m-round{transform:rotate(180deg);transition-duration:.6s} & .m-press{transform:scale(.88)} & .m-a2{transform:translateX(-1.2px)} & .m-c2{transform:translateX(1.2px)}
+ & .m-back{transform:translateX(-2px)} & .m-fwd{transform:translateX(2px)} & .m-round{transform:rotate(180deg);transition-duration:.6s} & .m-press{transform:scale(.88)} & .m-a2{transform:translateX(-1.2px)} & .m-c2{transform:translateX(1.2px)}
  & .m-fore{transform:translate(1.2px,1.2px)} & .m-key{transform:translateX(-1.6px)} & .m-wide{transform:scale(1.1)} & .m-fold{transform:translate(-1px,1px)} & .m-hand{transform:rotate(360deg);transition-duration:.8s}
  & .m-down{transform:translateY(1.8px)} & .m-lift{transform-origin:5px 7px;transform:translateY(-1.4px) rotate(-7deg)} & .m-sink{transform:translateY(1.6px)}
  & .m-tk{animation:k9-draw .42s var(--go);stroke-dasharray:14} & .m-ul{animation:k9-draw .46s var(--go);stroke-dasharray:14} & .m-say{animation:k9-draw .4s var(--go);stroke-dasharray:14}
