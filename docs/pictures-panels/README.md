@@ -9,11 +9,10 @@ Measured on the same states (words of the panel's text, underlined actions, list
 
 | State | Words before | Words after | Underlined before | after | Lists before | after |
 |---|---|---|---|---|---|---|
-| Project panel, rules waiting for bob | 185 | 150 | 8 | 1 | 3 | 0 |
-| The same, bob picked | 207 | 162 | 10 | 1 | 3 | 0 |
-| Team, bob, one right given | 146 | 124 | 9 | 6 | 1 | 0 |
+| Project panel, rules waiting for bob | 185 | 127 | 8 | 1 | 3 | 0 |
+| The same, bob picked | 207 | 139 | 10 | 1 | 3 | 0 |
+| Team, bob, one right given | 146 | 74 | 9 | 0 | 1 | 0 |
 
-The words are not half: about 45 of the project panel's are the screen's notices and about 60 of Team's are the
-lines about the person above their rights, and the rest are mostly the choices' own words. The underlined actions
-left are Close, and on Team the lines of other screens (Write to bob, bob's last week, the computers, Take bob out
-of acme).
+The one underlined word left on the project panel is "This computer" inside the notices' sentence, which belongs to the
+notices. The panels keep one rhythm: 8 px between a control and its own line, 20 between the controls of one group, 44
+between groups; each icon at a line's end stops where the switches do; the panels run to the window's foot.

@@ -565,7 +565,7 @@ def part_live():
         P.fill("alice", "Project name", "api")
         P.fill("alice", "Repository, as owner/name", "acme/api")
         P.click("alice", "Make api")
-        P.see("alice", "Yours.")
+        P.see("alice", "Made just now.")
         # the panel's People: a teammate outside the project is a short line; pressing it adds them
         P.click("alice", "bob, not in api. Add bob")
         w = P.confirm("alice")

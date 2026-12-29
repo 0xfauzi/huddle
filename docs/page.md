@@ -200,7 +200,11 @@ their rules, starts a session, and looks after this computer.
   share is a band in their colour: see (watch in full), write (drive), allow (approve commands), filled from the left.
   The daemon keeps each right apart, so raising the band asks Huddle's window for each right it adds, one after
   another, and lowering it takes back what is above at once; rights over one session, or a set that does not fill the
-  band from the left, stay a list, each with its own way to take it back. This computer gains the report read before it is
+  band from the left, stay a list, each with its own way to take it back. How long a right lasts is chosen once a stop
+  is given; beside a band, Give X more reads Give X a right over one session. The panel opens with the person's name and
+  dot, what they do now with Write to them, and their computers; what is empty (a day with nothing of theirs) is not
+  drawn. Its actions are the kit's: Close a cross, reaching their computers again, taking one computer out and writing
+  to them icons, each naming itself under the pointer. This computer gains the report read before it is
   saved (verbatim, with what was taken out), a check of a record from a file, and the keys for a relay server. The
   project panel lets someone change it, takes a repository out or ends it through the window, saying first which rules
   go. Checked by clicks on three daemons: `tests/e2e/page_rights_ui.py`.

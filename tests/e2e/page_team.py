@@ -644,7 +644,7 @@ def part_nowindow():
         P.check("Team: what needs the window says so on itself, and cannot be pressed",
                 any("Needs Huddle" in x for x in n), n)
         P.shot("alice", "team")
-        P.do("alice", "click", text="Close", exact=True)
+        P.do("alice", "click", role="button", name="Close")
         P.click("alice", "This computer")
         P.see("alice", "How Huddle behaves here")
         t = P.text("alice")
@@ -836,7 +836,7 @@ def part_evening():
         W.check("alice's panel for bob: no heading holds a button or a link",
                 hs and all(n == 0 for _, n in hs) and any(t == "Computers" for t, _ in hs), hs)
         W.shot("alice", "morning-bob")
-        W.do("alice", "click", text="Close", exact=True)
+        W.do("alice", "click", role="button", name="Close")
         # the record says what it holds: a request alice allows on her own is not in it (newcomers.json 8)
         W.click("alice", "This computer")
         W.click("alice", "The record of approvals")
