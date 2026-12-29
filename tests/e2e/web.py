@@ -784,7 +784,9 @@ try:
     check("alice takes back at once (Only watch, or the wheel); bob's page says so and keeps what he was writing",
           B.wait("bob", "document.querySelector('#send')?.textContent.startsWith('Suggest')", 15)
           and B.js("bob", "document.querySelector('#msg')?.value==='draft that must survive'"),
-          B.js("bob", "document.body.innerText.slice(0,900)"))
+          B.js("bob", "document.body.innerText.slice(0,900)")
+          + "\n--- alice's page:\n" + str(B.js("alice", "document.body.innerText.slice(0,1500)"))
+          + "\n--- her button: " + str(B.js("alice", "document.querySelector('#take')?.outerHTML")))
 
     time.sleep(6)
     # (each minute the day's line of now moves on, and so do words like "2 minutes ago": a window that meets that is
