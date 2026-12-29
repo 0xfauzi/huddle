@@ -105,8 +105,8 @@ A row whose check fails in the tour fails the part.
 | `huddle project create --repo` | New project: the repositories seen here, pressed, or another typed (Repository, as owner/name or its address) | `newproj = Repository, as owner/name` |
 | `huddle project add` | The project, its people: "bob, not in this project. Add" (through Huddle's window) | story:live |
 | `huddle project remove` | The project's panel (Settings of api: people, repositories, rules): press a person, Take bob out | `proj > bob, in api = Take bob out` |
-| `huddle project repo` | The project's panel: Add a repository (as owner/name or its address) | `proj > Add a repository = Repository, as owner/name` |
-| `huddle project repo --remove` | The project's panel: Take out, beside each repository (the panel, then Huddle's window, name the rules that stop counting) | `proj = Take out` |
+| `huddle project repo` | The project's panel: the plus beside Repositories, Add a repository (as owner/name or its address) | `proj > Add a repository = Repository, as owner/name` |
+| `huddle project repo --remove` | The project's panel: the cross beside each repository, Take it out (the panel, then Huddle's window, name the rules that stop counting) | `proj > Take acme/api out of api = Take it out` |
 | `huddle project admin` | The project's panel: press a person, Let them change the project (through Huddle's window) | `proj > bob, in api = Let them change the project` |
 | `huddle project admin --remove` | The project's panel: press someone who may change it, Take that back | `proj > carol, in api = Take that back` |
 | `huddle project archive` | The project's panel: End this project (through Huddle's window) | `proj = End this project` |
