@@ -44,15 +44,15 @@ A row whose check fails in the tour fails the part.
 
 | Key | Where on the page, or why no screen | Checked |
 |---|---|---|
-| `huddle` | Opening Huddle: the start page with no team, the project day in one | `start = Start a team` |
-| `huddle init` | Start: Start a team, its name, your name | `start > Start a team = Team name` |
+| `huddle` | Opening Huddle: the start page with no team, the project day in one | `start = Start a session` |
+| `huddle init` | Start: Start a session, Start a team without a session, its name, your name | `start > Start a session > Start a team without a session = Team name` |
 | `huddle init --as` | Start: Your name | `start = Your name` |
 | `huddle init --no-setup` | Start: the agents are connected afterwards, one by one, on This computer | `computer = Agents on this computer` |
-| `huddle init --relay` | Start: the relay question, Our own server (shown when this Huddle takes relay choices) | `start = Start a team` |
-| `huddle init --no-relay` | Start: the relay question, None yet, or We use a VPN, such as Tailscale | `start = Start a team` |
-| `huddle init --anyway` | Start: the relay question keeps an address that did not answer, after Test it | `start = Start a team` |
+| `huddle init --relay` | Start: the relay question, Our own server (shown when this Huddle takes relay choices) | `start = Start a session` |
+| `huddle init --no-relay` | Start: the relay question, None yet, or We use a VPN, such as Tailscale | `start = Start a session` |
+| `huddle init --anyway` | Start: the relay question keeps an address that did not answer, after Test it | `start = Start a session` |
 | `huddle init --json` | No screen: agents and scripts | - |
-| `huddle join` | Start: Join a team, Team link or four words | `start > Join a team = Team link or four words` |
+| `huddle join` | Start: Open an invitation, Invitation, team link or four words | `start > Open an invitation = Invitation, team link or four words` |
 | `huddle join --as` | Start: Your name | `start = Your name` |
 | `huddle join --no-setup` | Start: the agents are connected afterwards on This computer | `computer = Agents on this computer` |
 | `huddle join --json` | No screen: agents and scripts | - |
@@ -393,10 +393,10 @@ A row whose check fails in the tour fails the part.
 
 | Question | Where on the page | Checked |
 |---|---|---|
-| Start a new team, or join one? | Start: Start a team, Join a team | `start = Join a team` |
+| Start a new team, or join one? | Start: Start a session, Open an invitation | `start = Open an invitation` |
 | What should teammates call you? | Start: Your name | `start = Your name` |
-| Name your team | Start: Team name | `start > Start a team = Team name` |
-| Paste the team link (and its check) | Start: Join a team, Team link or four words, Read it | `start > Join a team = Team link or four words` |
+| Name your team | Start: Team name | `start > Start a session > Start a team without a session = Team name` |
+| Paste the team link (and its check) | Start: Open an invitation, Invitation, team link or four words, Read it | `start > Open an invitation = Invitation, team link or four words` |
 | Already in another team: leave it and join this one? | Start: A computer is in one team at a time, Join a team instead | story:team |
 | Name taken: pick another | Start: That name cannot be used | story:team |
 | Which agents should be on Huddle? | This computer: Agents on this computer, Connect | `computer = Connect` |
@@ -411,9 +411,9 @@ A row whose check fails in the tour fails the part.
 
 | Screen or state | Where on the page | Checked |
 |---|---|---|
-| Start, empty: Start a team or Join a team; your name | Start | `start = Start a team` |
+| Start, empty: Start a session or Open an invitation; your name | Start | `start = Start a session` |
 | Start a team: name; working; done, then invite | Start: Start the team | story:team |
-| Join: a link or four words; the team it names; working; refused; done | Start: Join a team | story:team |
+| Join: a link or four words; the team it names; working; refused; done | Start: Open an invitation | story:team |
 | Huddle restarting after start or join: waiting; back; could not come back | Start: Huddle is starting again; Huddle did not come back | story:team |
 | Invite: team link with Copy; replace the link | Team: Invite someone | `invite = Make a new link` |
 | Invite: four words for a friend, with hours | Team: Invite someone, Make four words | `invite = Make four words` |

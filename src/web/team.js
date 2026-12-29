@@ -234,7 +234,7 @@ function say(M,p){const me=C.me(),big=M.people.length>8,inR=M.ropes.filter(x=>x.
   /* as the person panel and the prototype have it: Ask to join, where the session is (its project day, the asking
      sentence ready); only a named session in a project you share */
   const sx=p.me?null:(C.view()?.sessions||[]).find(q=>q.id===L.id),pj=sx?.projects?.find(n=>M.projs.some(q=>q.name===n));
-  if(pj&&sx.label)act=['Ask to join',()=>{HUD.nav.project(pj);requestAnimationFrame(()=>C.openSide({talk:L.id,ask:1}))},`Ask to join ${p.name}\u2019s session ${sx.label}`]}
+  if(pj&&sx.label)act=HUD.invited?[HUD.invited.askLabel(sx,true),()=>HUD.invited.askAct(p.name,sx,pj),HUD.invited.asked(sx.id)?`Add a note to your ask to join ${p.name}\u2019s session ${sx.label}`:`Ask to join ${p.name}\u2019s session ${sx.label}`]:['Ask to join',()=>{HUD.nav.project(pj);requestAnimationFrame(()=>C.openSide({talk:L.id,ask:1}))},`Ask to join ${p.name}\u2019s session ${sx.label}`]}
  /* this computer cannot reach the relay, and this person's computers came through it: not reached, which says
     nothing about whether they are at them */
  else if(!p.online&&cut(p)){d='not reached: the relay is down';dt='not reached';x=`${C.list(off.filter(m=>m.lastVia==='relay').map(m=>m.name))} came through the relay, which this computer cannot reach now.`}
@@ -634,7 +634,7 @@ function personPanel(S9,M,w,p,giving,top,inSince){const me=C.me(),mp=M.people.fi
    const jt=HUD.told?.joinOf(a.id),one=alone.length===1;
    S.push(D.row(
     jt?D.btn(one?'Join':`Join ${nm}`,()=>HUD.told.join(jt),'k o s'):may?D.btn(one?'Join':`Join ${nm}`,async()=>{try{const r=await API.joinSession(w,sx.label||sx.id);if(r.joined&&!r.joined.joined){C.say(`Not joined: ${r.joined.why||'no reason given'}.`);return}HUD.nav.session(a.id)}catch(e){C.say(e.message)}},'k o s')
-    :pj&&sx.label?D.btn(one?'Ask to join':`Ask to join ${nm}`,()=>{HUD.nav.project(pj);requestAnimationFrame(()=>HUD.core.openSide({talk:a.id,ask:1}))},'k o s'):null,go))}};
+    :pj&&sx.label?D.btn(HUD.invited?HUD.invited.askLabel(sx,one,nm):one?'Ask to join':`Ask to join ${nm}`,()=>HUD.invited?HUD.invited.askAct(w,sx,pj):(HUD.nav.project(pj),requestAnimationFrame(()=>HUD.core.openSide({talk:a.id,ask:1}))),'k o s'):null,go))}};
  if(HUD.rights?.teamRights)HUD.rights.teamRights(S9,w,o);else{if(giving)giveBlock(S9,w);else rights(S9,w,o.write);o.after(S9)}
  if(giving)return;
  if(asking)S9.push(h('div',{cls:'mt2'},...takeOut(w,null,`${w}\u2019s computers stop reaching yours and ${w} leaves every project. The team link changes too, so the one ${w} has stops working.`,`Keep ${w}`,()=>{ui.sureTeam=false})));

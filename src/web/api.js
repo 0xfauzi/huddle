@@ -150,6 +150,15 @@ HUD.api={
  joinTeam:(text,person,leave,end_live,machine)=>post('/api/team/join',{link:text,person:person||undefined,machine:machine||undefined,leave:!!leave,end_live:!!end_live}),
  leaveTeam:(force,end_live)=>post('/api/team/leave',{force:!!force,end_live:!!end_live}),
  link:renew=>post('/api/team/link',{new:!!renew}),
+ /* the way in (journey/CONTRACT.md): start a session with someone, an invitation into it, and opening one */
+ invitedStart:ticket=>get('/api/invited/start',ticket?{ticket}:undefined),
+ invitedBegin:(folder,may,reach,person)=>post('/api/invited/start',{folder,may,reach,person}),
+ invitedList:session=>get('/api/invited',{session}),
+ invitedText:id=>get('/api/invited/text',{id}),
+ invitedMake:(session,may)=>post('/api/invited/make',{session,may}),
+ invitedBack:id=>post('/api/invited/back',{id}),
+ invitedRead:text=>post('/api/invited/read',{text}),
+ invitedJoin:(text,person)=>post('/api/invited/join',{text,person}),
  invite:(me,hours)=>(me&&pk({invite_me:{hours}}))||post('/api/team/words',{me:!!me,hours}),
  /* a person, or one computer of theirs */
  removeFromTeam:(person,machine)=>pk({remove:{who:machine?`${person}/${machine}`:person}})||post('/api/people/remove',{who:machine?`${person}/${machine}`:person}),

@@ -274,11 +274,12 @@ async function story() {
   console.log('A new person starts a team, a second person joins, both reach a live session');
   await world('pair');
   const ana = await open(A);
-  await expectText(ana, 'Nobody else is here yet.', 'start');
+  await expectText(ana, 'Work with someone in Claude Code.', 'start');
   await audit(ana, 'start-first');
   await sweep(ana, 'start-first', async () => { await ana.reload(); await sleep(900); });
   await type(ana, 'Your name', 'ana');
-  await press(ana, 'Start a team');
+  await press(ana, 'Start a session');
+  await press(ana, 'Start a team without a session');
   await expectText(ana, 'Name the team.', 'start-name');
   await type(ana, 'Team name', 'acme');
   await audit(ana, 'start-name');
@@ -315,14 +316,14 @@ async function story() {
   checks++; if (!link) { fail('start-agents-done', 'the team link is not on the page'); return; }
 
   const ben = await open(B);
-  await press(ben, 'Join a team');
-  await expectText(ben, 'Join a team.', 'join-paste');
+  await press(ben, 'Open an invitation');
+  await expectText(ben, 'Open an invitation.', 'join-paste');
   await type(ben, 'Your name', 'ben');
-  await type(ben, 'Team link or four words', 'hd1-nothing');
+  await type(ben, 'Invitation, team link or four words', 'hd1-nothing');
   await press(ben, 'Read it');
   await expectText(ben, 'That is not a team link or four words.', 'join-not-link');
   await audit(ben, 'join-not-link');
-  await type(ben, 'Team link or four words', link); // a long paste is read without pressing anything
+  await type(ben, 'Invitation, team link or four words', link); // a long paste is read without pressing anything
   await expectText(ben, 'The link is for acme.', 'join-read');
   await audit(ben, 'join-read');
   await press(ben, /^Join acme as/, { wait: 300 });

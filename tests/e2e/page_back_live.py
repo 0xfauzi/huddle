@@ -1515,9 +1515,9 @@ def part_outstopped():
         observe(P, "new-page", ("bob",), 1500)
         look(P, "bob", "new-page")
         b = body(P, "bob")
-        P.check("a new page says it too, not only 'Nobody else is here yet'",
+        P.check("a new page says it too, not only 'Work with someone in Claude Code.'",
                 "no longer in acme" in b and re.search(r"alice took it out at \d\d:\d\d", b) is not None
-                and "Nobody else is here yet" not in b, b[:1200])
+                and "Work with someone in Claude Code." not in b, b[:1200])
         P.says_true("bob", "outstopped")
     return run("outstopped", {"alice": "mbp", "bob": "xps"}, go)
 

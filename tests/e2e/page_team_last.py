@@ -338,7 +338,6 @@ def ask():
         time.sleep(1.5)
         P.shot("bob", "ask-form")
         print("bob form:", P.text("bob")[-900:], flush=True)
-        P.click("bob", "Send to alice")
         time.sleep(1)
         if P.code_shown("bob", ms=4000):
             P.confirm("bob")

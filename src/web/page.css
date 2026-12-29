@@ -2159,7 +2159,6 @@ section.fold9 svg path.tm-hair{stroke-linecap:round}
 /* open and shut */
 .kf9{display:grid;grid-template-rows:0fr;opacity:0;transition:grid-template-rows .34s var(--go),opacity .22s}.kf9.open{grid-template-rows:1fr;opacity:1}.kf9>div{overflow:hidden;min-height:0}.kf9.open>div{overflow:visible}
 @media(prefers-reduced-motion:reduce){:is(.ic9,.kb9,.ka9,.kg9,.kn9,.kw9,.ko9,.kp9,.kq9,.kf9,#tip9),:is(.ic9,.kb9,.ka9,.kg9,.kn9,.kw9,.ko9,.kp9,.kq9,.kf9) *,:is(.kb9,.ka9,.kn9,.kw9,.kp9,.kq9) *::before,:is(.kb9,.ka9)::before,.kn9 .tr button.wt::after{transition:none!important;animation:none!important}}
-=======
 /* writing together: what waits to go in (page.js #next9), the drawing's Next row; the dot is the person's colour */
 #map .nxw9{padding:4px 0 28px;min-width:0}#map .nxw9i+.nxw9i{margin-top:20px}
 #map .nxw9h{margin:0;color:var(--mid);font-size:15px}#map .nxw9h b{color:var(--ink);font-weight:600}
@@ -2168,3 +2167,36 @@ section.fold9 svg path.tm-hair{stroke-linecap:round}
 #map .nxw9 .lnk{font-size:15px}#ends .old9{margin:2px 0 0;color:var(--mid);font-size:14px}
 /* writing together: what each person may do stays one phrase; the button goes under it where the column is narrow */
 .end.wt9{flex-wrap:wrap}.end.wt9>span{white-space:nowrap}#map .nxw9s{position:static;padding:0;margin-bottom:8px}
+=======
+/* the way in (start.js): the sentence with its choices in place, your strand to be, the window's code, each step as Huddle does it;
+   the invitation as the person invited reads it */
+#start .way9s{margin:44px 0 0;font-size:27px;line-height:42px;letter-spacing:-.025em;color:var(--mid);max-width:1100px}#start .way9s>span{display:block}
+#start .way9s .pick{text-underline-offset:7px;text-decoration-thickness:2px}#start .way9s .opts9 button{font-weight:500}#start .way9s .pk9.on{font-weight:600;color:var(--ink)}
+#start .way9n{margin:14px 0 0;font-size:15px;line-height:21px;max-width:900px}#start .way9f{margin:16px 0 0;max-width:620px}#start .way9w{margin:18px 0 0;max-width:720px;font-size:15px;line-height:21px}#start .way9w p{margin:0 0 6px}#start .way9w b{font-weight:600}#start .way9w .row9 .f9{flex:1 1 280px;width:auto}
+#start #sdraw.way9d{margin-top:40px}
+#start .wnm9{font-size:21px;line-height:25px;font-weight:600;letter-spacing:-.025em}
+#start .way9p b{display:block;font-size:21px;line-height:25px;font-weight:600;letter-spacing:-.025em;color:var(--mid)}#start .way9p span{display:block;margin-top:2px;font-size:14px;line-height:19px;color:var(--mid)}
+#start .way9b .cap{display:block;margin-top:14px;font-size:14px;line-height:19px;color:var(--mid);max-width:300px}#start .way9b>.lnk{display:inline-block;margin-top:12px}
+#start .way9c strong{display:block;font:500 56px/60px Spline,monospace;letter-spacing:.1em;font-variant-ligatures:none}#start .way9c p{margin:8px 0 0;font-size:14px;line-height:19px;max-width:280px}
+#start .way9t{margin:0 0 10px;font-size:15px;line-height:21px;font-weight:600}#start .way9l{list-style:none;margin:0;padding:0}#start .way9l li{display:flex;align-items:center;gap:10px;font-size:14px;line-height:19px;color:var(--mid);margin:0 0 7px}#start .way9l li.done,#start .way9l li.doing,#start .way9l li.failed{color:var(--ink)}#start .way9l svg{flex:none;overflow:visible}
+#start .way9b .bad{margin-top:12px}#start .way9q{margin:0}#start .way9q .lnk{font-size:14px}
+#start .inv9me .f9{box-shadow:none;padding-bottom:2px}#start .inv9me .f9:disabled{color:var(--ink);opacity:1}#start .inv9me .cap{display:block;margin-top:4px;font-size:15px;line-height:21px;color:var(--mid)}
+#start .inv9i small{display:block;font-size:13px;line-height:18px;color:var(--mid)}#start .inv9i p{margin:4px 0 0;font-size:15px;line-height:21px}
+@media(max-width:899px){#start .way9s{font-size:21px;line-height:32px;margin-top:28px}}
+#start.way9{padding-top:34px}#start.way9 .mark{margin-bottom:38px}#start.way9 .lede2{max-width:660px}#start.way9 .fork span{font-size:15px;line-height:21px}
+#start .way9n{color:var(--mid)}#start .way9s{margin-top:34px}
+#start .step9 .f9.code{padding-right:40px}#start .way9b>.lnk{display:block;width:fit-content}
+/* the invitation inside a live session (invited.js, picture 4): under the host's strand, a hair to an open ring */
+#map .iv9.w{position:relative;overflow:visible;padding:62px 0 40px 140px;align-self:start}
+/* over the strands' sticky band, whose white would hide where the hair leaves the strand */#map .iv9hair{position:absolute;overflow:visible;pointer-events:none;z-index:3}
+#map .iv9 .iv9who{display:block;font-size:21px;line-height:25px;font-weight:600;letter-spacing:-.025em;color:var(--mid)}
+#map .iv9 .iv9sub{display:block;margin-top:2px;font-size:14px;line-height:19px;color:var(--mid)}
+#map .iv9 .iv9act{display:flex;align-items:center;gap:16px;margin-top:17px}
+#map .iv9 .iv9h{display:block;margin-top:30px;font-size:13px;line-height:18px;color:var(--mid)}
+#map .iv9 .iv9msg{margin:6px 0 0;max-width:620px;font-size:14px;line-height:22px;color:var(--ink);overflow-wrap:anywhere}
+#map .iv9 .iv9addr{color:var(--mid)}#map .iv9 .iv9line{font-size:13px}
+#map .iv9:not(.w){margin:0 0 22px}#map .iv9:not(.w) .iv9who{font-size:17px;line-height:22px}
+#todo>.iv9col{margin:0 0 22px 22px}#map.tiny #todo>.iv9col{margin-left:0}#todo .iv9col .lnk{font-size:15px}#todo .iv9col>*+*{margin-top:12px}
+#todo .iv9end,#todo .iv9said,#todo .iv9chk small{display:block;color:var(--mid);font-size:14px;line-height:19px}
+#todo .iv9chk small{margin-top:2px}#todo .iv9w{margin-top:10px}#todo .iv9w p{font-size:14px;line-height:20px}
+#todo .iv9mk p{font-size:15px;line-height:22px}

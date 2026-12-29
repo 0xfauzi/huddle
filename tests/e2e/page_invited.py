@@ -1,0 +1,259 @@
+"""Into one Claude Code session by an invitation, from nothing (about two minutes): two people, each on a computer of
+their own (a HOME and a HUDDLE_HOME of their own, found on the local network), use only the page. Nothing is set up
+before: no team, no project, no words compared.
+
+- way: alice opens Huddle, presses Start a session, keeps the folder Huddle found, starts it through Huddle's one
+  window, and lands in the live session with the invitation under her strand. She copies the invitation. bob opens
+  Huddle, presses Open an invitation, pastes the whole message, sees who invites him, and joins as bob: he is in the
+  session, and alice sees him come in. Every press, code and window of both is counted: one code and one window, on
+  alice's side only.
+- project: someone already in a team, with a project: the project day's Start a session opens the same screen with the
+  folder that holds the project's repository filled in.
+- no: what a person can act on when an invitation does not work: a line that is no invitation, one taken back, one
+  opened already. Reading one uses nothing up.
+
+    cargo build && python3 tests/e2e/page_invited.py [way|no|project]
+
+Screenshots go to HUDDLE_STORY_SHOTS (or the working folder, kept when a check fails).
+"""
+import json, os, re, sys, threading, time
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.dont_write_bytecode = True
+import page_story as S
+from page_story import Part, Step, until, checkout
+
+
+class Counted(Part):
+    """A Part that counts, for each person, what they press and type, the codes they read and the windows they answer."""
+
+    def __init__(self, name, people):
+        super().__init__(name, people)
+        self.n = {w: {"presses": 0, "codes": 0, "windows": 0} for w in people}
+
+    def click(self, who, name=None, role="button", **kw):
+        self.n[who]["presses"] += 1
+        return super().click(who, name, role, **kw)
+
+    def fill(self, who, label, text, **kw):
+        self.n[who]["presses"] += 1
+        return super().fill(who, label, text, **kw)
+
+    def open_huddle(self, who, width=None, height=None, scale=None, init=None):
+        # INVITED_LOOK=1280x640x2:dark takes every picture at that size, scale and theme (the pictures for review)
+        look = (os.environ.get("INVITED_LOOK") or "1440x900x1").split(":")
+        w, h, sc = (int(x) for x in look[0].split("x"))
+        o = super().open_huddle(who, width=width or w, height=height or h, scale=scale or sc, init=init)
+        if look[1:] == ["dark"]:
+            self.do(who, "dark", dark=True)
+        return o
+
+    def code_shown(self, who, ms=20000):
+        # the start screen draws its code as picture 3 does: big, beside the strand, "Type this into the window"
+        drawn = lambda: self.B("eval", who, js="document.querySelector('.way9c strong')?.textContent.trim()||null").get("value")
+        return until(drawn, 2) or super().code_shown(who, ms)
+
+    def confirm(self, who, cancel=False):
+        self.n[who]["codes"] += 1
+        self.n[who]["windows"] += 1
+        return super().confirm(who, cancel)
+
+
+def ev(P, who, js):
+    return P.B("eval", who, js=js).get("value")
+
+
+def claude_was_here(P, who, folder):
+    """Claude Code worked in `folder` on this computer before: its own record of that, where Huddle reads it."""
+    d = os.path.join(P.home(who), ".claude", "projects", "-" + folder.strip("/").replace("/", "-"))
+    os.makedirs(d, exist_ok=True)
+    with open(os.path.join(d, "a1.jsonl"), "w") as f:
+        f.write(json.dumps({"type": "user", "cwd": folder, "sessionId": "a1",
+                            "message": {"role": "user", "content": "hello"}}) + "\n")
+
+
+def start_session(P, who="alice"):
+    """From the first screen to a live session with an invitation waiting in it."""
+    P.open_huddle(who)
+    P.see(who, "Work with someone in Claude Code.")
+    P.fill(who, "Your name", who)
+    P.shot(who, "first")
+    P.click(who, "Start a session", loose=True)
+    P.see(who, "Start a session.")
+    P.see(who, "~/code/api", ms=20000)
+    P.shot(who, "start")
+    P.click(who, "Start, and get the invitation")
+    P.code_shown(who)
+    P.shot(who, "code")
+    w = P.confirm(who)
+    P.check(f"{who}: the one window says what starts, in words: the folder and who may write", "api" in w, w)
+    P.see(who, "The person you invited", ms=90000)
+    return w
+
+
+def part_way():
+    P = Counted("way", {"alice": "mbp", "bob": "xps"})
+    try:
+        code = checkout(P, "alice")
+        claude_was_here(P, "alice", code)
+        t0 = time.time()
+        start_session(P)
+        t = P.text("alice")
+        P.check("alice is in the live session, with the invitation's row under her strand",
+                "Copy the invitation" in t and "Take it back" in t and "What they get" in t, t[:1500])
+        P.check("... and the first cell says what comes", "Ask Claude something, or wait for the person you invited." in t, t[:600])
+        P.shot("alice", "waiting")
+        P.click("alice", "Copy the invitation")
+        msg = P.do("alice", "clipboard") or ""
+        P.check("the invitation is copied whole: who, onto what, how to install, the line", "hd2-" in msg and "alice" in msg, msg)
+        P.check("... and the page says it is copied", until(lambda: "Copied" in P.text("alice"), 5), P.text("alice")[:800])
+
+        P.open_huddle("bob")
+        P.click("bob", "Open an invitation", loose=True)
+        P.fill("bob", "Invitation, team link or four words", msg)
+        P.see("bob", "alice invites you into Claude Code.", ms=30000)
+        t = P.text("bob")
+        P.check("bob sees who invites him and what alice sees of him, before anything is used",
+                "alice sees" in t and "Not shared" in t, t[:1200])
+        P.shot("bob", "invited")
+        P.fill("bob", "Your name", "bob")
+        P.click("bob", "Join as bob")
+        if not until(lambda: re.search(r"\bLeave\b|You, next|bob, next", P.text("bob")), 90):
+            P.shot("bob", "join-stuck")
+            raise Step("bob is not in the session after Join:\n" + P.text("bob")[:1500])
+        P.check("bob is in alice's session after Join as bob, without a window or a code", True)
+        P.shot("bob", "in")
+        P.see("alice", "bob", ms=30000)
+        arrived = until(lambda: "Copy the invitation" not in P.text("alice") and "bob" in P.text("alice"), 30)
+        P.check("alice sees bob come in: the invitation's row is gone", arrived, P.text("alice")[:1500])
+        P.shot("alice", "arrived")
+        took = round(time.time() - t0)
+        n = P.n
+        print("counted:", json.dumps(n), f"{took} s", flush=True)
+        P.check("one code and one window in all, on alice's side only",
+                n["alice"]["codes"] == 1 and n["alice"]["windows"] == 1 and n["bob"]["codes"] == 0 and n["bob"]["windows"] == 0, n)
+        P.check("from nothing to both in the session: at most 9 presses in all",
+                n["alice"]["presses"] + n["bob"]["presses"] <= 9, n)
+        for w in ("alice", "bob"):
+            P.says_true(w, "in the session")
+
+        # ---- an extra check, in their own time: the twelve words, on both screens at once ----
+        P.see("alice", "Check that this is bob", ms=20000)
+        P.click("alice", "Check that this is bob")
+        WORDS = "JSON.stringify([...document.querySelectorAll('.iv9w ol li')].map(e=>e.textContent))"
+        mine = until(lambda: (lambda v: v if v and v != "[]" else None)(ev(P, "alice", WORDS)), 15)
+        theirs = until(lambda: (lambda v: v if v and v != "[]" else None)(ev(P, "bob", WORDS)), 30)
+        P.check("alice opens the words, and bob's page opens his at once, without a press", bool(theirs), P.text("bob")[:1200])
+        P.check("... and they are the same twelve words", mine and mine == theirs and len(json.loads(mine)) == 12, [mine, theirs])
+        P.shot("alice", "words-alice")
+        P.shot("bob", "words-bob")
+        P.click("alice", "They all match")
+        P.confirm("alice")
+        P.see("alice", "You compared words with bob.", ms=40000)
+        P.check("They all match goes through Huddle's window, and then the page says so", True)
+
+        # ---- one more person into the same session ----
+        P.click("alice", "Invite someone else")
+        P.shot("alice", "invite-else")
+        P.click("alice", "Get the invitation")
+        P.code_shown("alice")
+        P.shot("alice", "invite-else-code")
+        P.confirm("alice")
+        P.see("alice", "Copy the invitation", ms=30000)
+        P.check("Invite someone else makes another invitation into the same session, through the window", True)
+        P.shot("alice", "another")
+    except Step as e:
+        P.check("the story goes on in the page", False, e)
+        for w in P.opened:
+            P.shot(w, f"failed-{w}")
+    finally:
+        P.finish()
+    return P
+
+
+def part_no():
+    P = Counted("no", {"alice": "mbp", "carol": "x1"})
+    try:
+        code = checkout(P, "alice")
+        claude_was_here(P, "alice", code)
+        start_session(P)
+        P.click("alice", "Copy the invitation")
+        msg = P.do("alice", "clipboard") or ""
+        line = re.search(r"hd2-[A-Za-z0-9_-]+", msg).group(0)
+        P.open_huddle("carol")
+        P.click("carol", "Open an invitation", loose=True)
+        P.shot("carol", "paste")
+        P.fill("carol", "Invitation, team link or four words", "hd2-" + "A" * 30)
+        P.see("carol", "That is not an invitation.", ms=30000)
+        P.check("a line that is no invitation says so, and what to paste", "starts with hd2-" in P.text("carol"), P.text("carol")[:800])
+        P.shot("carol", "bad")
+        P.click("carol", "Back")
+        P.fill("carol", "Invitation, team link or four words", line)
+        P.see("carol", "alice invites you into Claude Code.", ms=30000)
+        P.check("reading it used nothing up: alice's row still waits", "Copy the invitation" in P.text("alice"), P.text("alice")[:800])
+        P.click("carol", "Not now")
+        P.click("alice", "Take it back")
+        P.see("alice", "Invite someone", ms=20000)
+        P.check("taking it back is one press, at once, with no window", P.n["alice"]["windows"] == 1, P.n)
+        P.fill("carol", "Invitation, team link or four words", line)
+        P.see("carol", "This invitation was taken back.", ms=30000)
+        P.check("carol is told it was taken back, and what to do", "Ask them for a new one" in P.text("carol"), P.text("carol")[:800])
+        P.shot("carol", "taken-back")
+        P.says_true("carol", "refusals")
+    except Step as e:
+        P.check("the story goes on in the page", False, e)
+        for w in P.opened:
+            P.shot(w, f"failed-{w}")
+    finally:
+        P.finish()
+    return P
+
+
+def part_project():
+    P = Counted("project", {"alice": "mbp"})
+    try:
+        P.cli("alice", "init", "acme", "--as", "alice", "--no-setup", "--json")
+        P.cli("alice", "setup", "--no-service")
+        code = checkout(P, "alice")
+        claude_was_here(P, "alice", code)
+        P.in_terminal("alice", "project", "create", "api", "--repo", "acme/api")
+        P.open_huddle("alice")
+        P.click("alice", "Start a session", loose=True, ms=30000)
+        P.see("alice", "Start a session.", ms=20000)
+        t = P.text("alice")
+        P.check("someone with a team already: the project's Start a session opens the same screen, its folder filled in",
+                "~/code/api" in t and "Start a team without a session" not in t and "Back to api" in t, t[:1200])
+        P.shot("alice", "from-project")
+        P.click("alice", "Start, and get the invitation")
+        P.confirm("alice")
+        P.see("alice", "The person you invited", ms=90000)
+        P.check("... and it starts the session with an invitation in it, through one window",
+                P.n["alice"]["windows"] == 1, P.n)
+    except Step as e:
+        P.check("the story goes on in the page", False, e)
+        for w in P.opened:
+            P.shot(w, f"failed-{w}")
+    finally:
+        P.finish()
+    return P
+
+
+PARTS = {"way": part_way, "no": part_no, "project": part_project}
+
+if __name__ == "__main__":
+    want = sys.argv[1:] or list(PARTS)
+    done = []
+    threads = [threading.Thread(target=lambda n=n: done.append(PARTS[n]())) for n in want]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    res = [r for P in done for r in P.results]
+    bad = [f"{P.name}: {n}" for P in done for n, ok in P.results if not ok]
+    print(f"{len(res) - len(bad)}/{len(res)} checks passed in {time.time() - S.T0:.0f} s")
+    if bad or len(done) < len(want):
+        print("Failed:\n  " + "\n  ".join(bad))
+        sys.exit(1)
+    if os.environ.get("HUDDLE_E2E_KEEP") != "1":
+        import shutil
+        shutil.rmtree(S.TOP, ignore_errors=True)
