@@ -630,7 +630,7 @@ try:
           B.js("bob", "document.body.innerText.slice(0,900)"))
     B.ok("click", "bob", sel=f"#proj [data-s=\"{S}\"] .nm9")
     check("bob sees the session and a box for suggestions",
-          B.wait("bob", "!!document.querySelector('#msg')&&document.querySelector('#send').textContent.startsWith('Suggest')"),
+          B.wait("bob", "!!document.querySelector('#msg')&&(document.querySelector('#send').getAttribute('aria-label')||'').startsWith('Suggest')"),
           B.js("bob", "document.body.innerText.slice(0,900)"))
     check("bob joined after it began: his page shows the turn from before he joined", B.wait("bob", has_text(EARLY), 30),
           B.js("bob", "document.body.innerText.slice(0,900)"))
@@ -749,8 +749,10 @@ try:
         # alice lets bob write (DESIGN.md "Writing together"): a window, as he holds no drive right yet; then he writes,
         # with no wheel to offer or take.
         time.sleep(1)
-        B.wait("alice", "!!document.querySelector('#let9')", 10)
-        B.ok("click", "alice", sel="#let9")
+        # (the band at bob's row, docs/look.md: its stop "Writes to Claude")
+        LET = "[aria-label='bob: Writes to Claude']"
+        B.wait("alice", f"!!document.querySelector(\"{LET}\")", 10)
+        B.ok("click", "alice", sel=LET)
         check("letting bob write shows a code", B.wait("alice", "!!document.querySelector('.cw9')||document.querySelector('#tell').textContent.includes('Type')", 15),
               B.js("alice", "document.body.innerText.slice(0,900)"))
     else:
@@ -765,26 +767,28 @@ try:
                        "document.querySelector('#tell').textContent.match(/Type ((?:\\w ){3}\\w)/)||[])[1]")
     write_answer("alice", "confirm\n" + (pc or "").replace(" ", ""))
     if WRITE:
-        check("bob writes, with nothing to take first", B.wait("bob", "document.querySelector('#send')?.textContent.startsWith('Send to')", 30)
+        check("bob writes, with nothing to take first", B.wait("bob", "(document.querySelector('#send')?.getAttribute('aria-label')||'').startsWith('Send to')", 30)
               and not B.js("bob", "[...document.querySelectorAll('button')].some(b=>b.textContent==='Take it')"),
               B.js("bob", "document.body.innerText.slice(0,900)"))
     else:
         TAKE = "[...document.querySelectorAll('button')].find(b=>b.textContent==='Take it')"
         check("bob is offered the wheel, and does not drive before he takes it", B.wait("bob", f"!!{TAKE}", 30)
-              and not B.js("bob", "document.querySelector('#send')?.textContent.startsWith('Send to')"),
+              and not B.js("bob", "(document.querySelector('#send')?.getAttribute('aria-label')||'').startsWith('Send to')"),
               B.js("bob", "document.body.innerText.slice(0,900)"))
         time.sleep(1)
         B.js("bob", f"{TAKE}.click()")
-        check("bob drives", B.wait("bob", "document.querySelector('#send')?.textContent.startsWith('Send to')", 30),
+        check("bob drives", B.wait("bob", "(document.querySelector('#send')?.getAttribute('aria-label')||'').startsWith('Send to')", 30),
               B.js("bob", "document.body.innerText.slice(0,900)"))
     shot(B, "bob", "guest-drives-1440")
     shot(B, "alice", "host-guest-drives-1440")
     B.ok("type", "bob", sel="#msg", text="draft that must survive")
-    B.ok("click", "alice", sel="#watch9" if WRITE else "#take")
+    B.ok("click", "alice", sel="[aria-label='bob: Sees']" if WRITE else "#take")
     check("alice takes back at once (Only watch, or the wheel); bob's page says so and keeps what he was writing",
-          B.wait("bob", "document.querySelector('#send')?.textContent.startsWith('Suggest')", 15)
+          B.wait("bob", "(document.querySelector('#send')?.getAttribute('aria-label')||'').startsWith('Suggest')", 15)
           and B.js("bob", "document.querySelector('#msg')?.value==='draft that must survive'"),
-          B.js("bob", "document.body.innerText.slice(0,900)"))
+          B.js("bob", "document.body.innerText.slice(0,900)")
+          + "\n--- alice's page:\n" + str(B.js("alice", "document.body.innerText.slice(0,1500)"))
+          + "\n--- her button: " + str(B.js("alice", "document.querySelector('#take')?.outerHTML")))
 
     time.sleep(6)
     # (each minute the day's line of now moves on, and so do words like "2 minutes ago": a window that meets that is

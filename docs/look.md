@@ -43,6 +43,11 @@ the same at each drawing: by it the control stays in place when the screen is dr
 | `K.span({key,label,from,to,set})` | from when to when, on a bar from noon to noon |
 | `K.fold(key,open,...nodes)` | what comes and goes with a choice, sliding open |
 
+A row of words and icons is a kit line: class `kl9` on the row (or on the list whose items hold one control each). An
+icon in it makes the row no higher, and its drawing stands on the x-height centre of the words beside it, within 1 px;
+an icon with its word keeps its 40 px target but lays out as one line; the last icon's drawing, not its box, ends the
+line on the column's edge. Measured at 1440 and 1280x640 by `page_rights.py lines`.
+
 An icon that is missing is added to `kit.js`: 24 by 24, the one round stroke of 1.9, at most three parts, one of them moving.
 Look at it at 24 px beside its neighbours before it goes in.
 

@@ -28,6 +28,9 @@ const NOTE=new Map();
 async function refuse(S,id){try{const r=await A.refuse(id,(NOTE.get(id)||'').trim());C.say(r.said||'Refused.');NOTE.delete(id);C.refetch?.(200)}catch(e){C.alert9(e.message)}}
 
 HUD.approve={
+ /* for the band at a person's row (page.js): who answers now, who is asked for in Huddle's window, and the two changes */
+ handed(S){const d=state(S.sid),cd=C.CODES.get(S.sid);return{to:d?.hand?.to||null,wait:cd?.hand||null}},
+ hand:(S,p)=>hand(S,p),unhand:S=>unhand(S),
  /* the host's live session, under its people: hand the answering of risky calls to one guest, or take it back */
  /* who answered the last request a teammate was let answer, where it stood, for ten minutes: "alice allowed it at 17:20" */
  last(S){const it=S.L?.items||[];for(let i=it.length-1;i>=0;i--){const e=it[i].event;if(e?.e!=='gate_settled')continue;if(!e.by||Date.now()-it[i].at>600000)return null;const g=it.slice(0,i).reverse().find(x=>x.event?.e==='gate'&&x.event.request===e.request)?.event;const who=e.by===C.me()?'You':e.by;
@@ -35,10 +38,12 @@ HUD.approve={
  todo(S,o){if(!S.live)return[];const done=HUD.approve.last(S);if(!o.me)return done?[done]:[];const d=state(S.sid),cd=C.CODES.get(S.sid);const out=[];
   if(done)out.push(done);
   if(cd?.hand)out.push(h('div',{cls:'cw9b ap9c',role:'status'},h('strong',{cls:'mono'},cd.code),h('p',{},`Type this code into the window Huddle opened. Then ${cd.hand} answers the ${RULES} Claude asks to run here.`)));
+  const band9=!!S.info?.together;
+  if(d?.hand&&band9&&(S.info?.writers||[]).some(w=>w.person===d.hand.to))return out;
   if(d?.hand){const p=d.hand.to;out.push(ofWho(h('div',{cls:'q ap9h'},h('p',{},`${p} answers the ${RULES} ${S.ag} asks to run here, until this session ends or ${C.hm(d.hand.until)}. You can still deny any of them yourself.`),h('div',{},HUD.kit.act('back','Take it back',()=>unhand(S),{key:'ap9u:'+S.sid}))),p));return out}
   if(cd?.hand)return out;
-  const guests=(S.info?.people||[]).filter(q=>q.name!==S.host&&q.connected!==false).map(q=>q.name).slice(0,2);
-  if(guests.length)out.push(h('div',{cls:'ap9l'},...guests.map(p=>HUD.kit.act('hand',`Let ${p} answer ${RULES}`,()=>hand(S,p),{key:`ap9h:${S.sid}:${p}`}))));
+  const guests=(S.info?.people||[]).filter(q=>q.name!==S.host&&q.connected!==false).map(q=>q.name).filter(p=>!band9||(S.info?.older||[]).includes(p)/* (the others: the band at their row) */).slice(0,2);
+  if(guests.length)out.push(h('div',{cls:'ap9l'},...guests.map(p=>HUD.kit.act('hand',`Let ${p} answer for you`,()=>hand(S,p),{key:`ap9h:${S.sid}:${p}`,tip:`${p} answers the ${RULES} Claude asks to run here`}))));
   return out},
  /* a request the host let a teammate answer (Event::Gate of a handed session): null for one this does not draw */
  gate(S,q,o){const who=q.who,all=q.all||[who];if(!all.includes(who))return null;const d=state(S.sid);

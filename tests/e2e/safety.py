@@ -279,7 +279,7 @@ def part_handed():
     right back before he types its code."""
     def go(P):
         L.live_pair(P)
-        P.click("alice", "Let bob answer deletes, commits and pushes", ms=30000)
+        P.click("alice", "Let bob answer for you", ms=30000)
         P.confirm("alice")
         P.see("alice", "Take it back", ms=20000)
         L.send(P, "alice", "RUN: git commit --allow-empty -m handed-" + X)
@@ -308,7 +308,7 @@ def part_revoke():
     def go(P):
         L.live_pair(P)
         # 1. approve, while a commit waits for bob
-        P.click("alice", "Let bob answer deletes, commits and pushes", ms=30000)
+        P.click("alice", "Let bob answer for you", ms=30000)
         P.confirm("alice")
         P.see("alice", "Take it back", ms=20000)
         L.send(P, "alice", "RUN: git commit --allow-empty -m revoked-" + X)

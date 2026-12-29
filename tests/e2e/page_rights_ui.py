@@ -143,7 +143,7 @@ def part_give():
         press(P, "alice", "Drop it")
         P.check("alice drops what bob gave her: bob's daemon sees it end",
                 until(lambda: not mine(access(P, "bob"), right="watch-full", live=True), 15), access(P, "bob")["grants"])
-        press(P, "alice", "Close")
+        P.click("alice", "Close")
 
         # take back all (two live: drive, and a watch given here as a setting)
         window(P, "alice", api(P, "alice", "grant", "bob", "watch-full", "api", 30))
@@ -176,7 +176,7 @@ def part_person():
     try:
         place(P, "alice", "rights", {"who": "bob"})
         P.check("alice: bob's panel, his rights and his messages", has(P, "alice", "Messages from bob"), P.text("alice")[:900])
-        press(P, "alice", "Try to reach them now")
+        P.click("alice", "Try to reach them now")
         P.check("reaching bob's computer now: it answered, and how", has(P, "alice", "Answered"), P.text("alice")[-900:])
         P.click("alice", "Refused", role="radio", within="Messages from bob\u2019s agents", withinRole="radiogroup")
         P.check("refused at once, no window: alice's daemon refuses bob's messages",
@@ -300,7 +300,7 @@ def part_project():
         js(P, "alice", "HUD.nav.project('api')")
         time.sleep(1)
         js(P, "alice", "HUD.core.openSide({p9:'api'})")
-        P.check("alice: the project's panel, hers, with its people and its rules", has(P, "alice", "Yours.")
+        P.check("alice: the project's panel, hers, with its people and its rules", has(P, "alice", "Repositories")
                 and "Before an agent acts" in P.text("alice"), P.text("alice")[-900:])
         js(P, "alice", "document.querySelector('#side button[aria-label^=\\'bob,\\']').click()")
         time.sleep(.5)

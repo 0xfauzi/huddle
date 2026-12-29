@@ -43,7 +43,7 @@ def header_fits(P, who):
     return js(P, who, "(()=>{const r=e=>e&&e.getBoundingClientRect(),w=document.getElementById('waits');if(!w||w.hidden)"
                       "return 'no line';const a=r(w),z=r(document.getElementById('zoom'));const kids=[...w.children]"
                       ".filter(c=>getComputedStyle(c).display!=='none'&&getComputedStyle(c).position!=='absolute')"
-                      ".map(r);const bad=kids.filter(k=>k.right>z.left+1||k.left<a.left-1);return bad.length?"
+                      ".map(r).filter(k=>k.width);const bad=kids.filter(k=>k.right>z.left+1||k.left<a.left-1);return bad.length?"
                       "JSON.stringify({line:[a.left,a.right],tabs:z.left,kids:kids.map(k=>[k.left,k.right])}):'fits'})()")
 
 
@@ -158,8 +158,7 @@ def part_waits():
         P.click("alice", "Session")
         P.click("bob", "Close")
         P.click("bob", "Project")
-        js(P, "bob", "[...document.querySelectorAll('section.sess button')].find(b=>b.textContent==='Write to alice')"
-                     ".click();1")
+        js(P, "bob", "document.querySelector('section.sess button[aria-label=\"Write to alice\"]').click();1")
         P.see("bob", "It points to alice\u2019s api-claude", ms=10000)
         P.fill("bob", "What you write", "Sorry about the crash! Want me to try again tomorrow?")
         P.click("bob", "Send to alice")

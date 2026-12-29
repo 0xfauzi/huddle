@@ -118,7 +118,7 @@ A row whose check fails in the tour fails the part.
 | `huddle verify` | Team: Compare words (the twelve words, then Huddle's window); then when they were compared | `team = Compare words` |
 | `huddle verify --forget` | Team: a teammate, Forget the compared words | `person = Forget the compared words` |
 | `huddle verify --json` | No screen: agents and scripts | - |
-| `huddle grant` | Team: a teammate, Give bob more (a sentence, then Huddle's window); or Who may do what (an icon on Team), Give a right | `person = Give bob more` |
+| `huddle grant` | Team: a teammate, the band of what bob may do; Give bob more (a sentence, then Huddle's window), which beside a band reads Give bob a right over one session; or Who may do what (an icon on Team), Give a right | `person = Give bob more` |
 | `huddle grant --session` | Give bob more: Sessions, every session or one of yours in the project | `person > Give bob more > Sessions: every session. Change = only` |
 | `huddle grant --project` | Give bob more: Project, each project you share | `person > Give bob more = in api` |
 | `huddle grant --for` | Give bob more: For how long, 30 minutes to the longest this computer allows | `person > Give bob more > For how long: 1 hour. Change = 8 hours, the longest you allow` |
@@ -253,7 +253,7 @@ A row whose check fails in the tour fails the part.
 |---|---|---|
 | `huddle watch` | The project day: each session as it runs, what it changed | `day = Running now` |
 | `huddle watch --project` | The project day: one project at a time | `day = Settings` |
-| `huddle watch --person` | Team: a teammate, The days since the team began, in your projects | `person = The days since the team began, in your projects` |
+| `huddle watch --person` | Team: a teammate, Since the team began, in your projects | `person = Since the team began, in your projects` |
 | `huddle watch --since` | The day; This week; Earlier | `day = Earlier` |
 | `huddle watch --json` | No screen: agents and scripts | - |
 | `huddle watch --once` | No screen: agents and scripts | - |
@@ -425,7 +425,7 @@ A row whose check fails in the tour fails the part.
 | Project day: the clock's part of the day (last 15 minutes, last hour, today, zoom, move, back to now, kept across a session) and the room for each row's words | The day: the words in the clock's row; the hours (keys), the drawing (wheel, drag) | e2e:timeline |
 | Projects: create, with repositories seen here, typed, or every session | New project | `newproj = Make a project.` |
 | One project: members, admins, repositories, machines not in yet; changes; archive | The project's panel, beside its day: People, Repositories, Before an agent acts, End this project | `proj = Yours. carol may change it too.` |
-| Rights: given and got, give with length and scope, take back, drop, ended today | Team: a teammate, bob may, Give bob more; Who may do what (an icon on Team) | `who = watch all of api` |
+| Rights: given and got, give with length and scope, take back, drop, ended today | Team: a teammate, bob may, its band or its list, Give bob more; Who may do what (an icon on Team) | `who = watch all of api` |
 | Approvals: waiting for you; your sessions' requests; refuse with a note | What waits for you, above the project day: Open the window, Refuse | `day = Open the window` |
 | Gate per project; gate on this computer | The project's panel: Before an agent acts | `proj = The rules count on this computer` |
 | The record: log, export (download) | This computer: The record of approvals | `record = Save a copy` |

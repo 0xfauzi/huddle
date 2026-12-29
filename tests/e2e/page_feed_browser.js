@@ -125,6 +125,8 @@ const A = {
   check('two repositories and two branches: both can be chosen', await until(async () => /every repository/.test(await says()) && /every branch/.test(await says()), 30), await says());
   await shots('choices');
   await choose(/^In which repository$/, 'acme/docs');
+  // (the prompt's line may come after the start's: wait for it, then read)
+  await until(async () => (await rowsNow()).some(t => /write the guide/.test(t)), 20);
   let r9 = await rowsNow();
   check('narrowed to acme/docs, only its session is there', r9.length > 0 && r9.some(t => /write the guide/.test(t)) && !r9.some(t => /footer|^bob/.test(t)), r9.join('\n'));
   await p.getByRole('button', { name: 'Show everything' }).click();

@@ -134,7 +134,10 @@ const readline = require('readline');
         // Polled with evaluate: waitForFunction would compile text in the page, which its CSP forbids.
         const p = get(m.page).page, end = Date.now() + ms;
         for (;;) {
-          const t = await p.evaluate(() => document.body.innerText).catch(() => '');
+          // what shows, and the names of the controls that show: an icon says its name on hover and focus, and to a
+          // screen reader (docs/look.md), so a control named "Send to Claude" is seen as those words
+          const t = await p.evaluate(() => document.body.innerText + '\n' + [...document.querySelectorAll('button[aria-label],a[aria-label],[role=switch][aria-label]')]
+            .filter((e) => e.checkVisibility ? e.checkVisibility() : e.offsetParent).map((e) => e.getAttribute('aria-label')).join('\n')).catch(() => '');
           const hit = m.re ? new RegExp(m.re).test(t) : t.includes(m.text);
           if (m.not ? !hit : hit) return true;
           if (Date.now() > end) throw new Error((m.not ? 'still shows ' : 'never showed ') + (m.re || m.text) + '\n--- the page said:\n' + t.slice(0, 2400));
@@ -150,7 +153,9 @@ const readline = require('readline');
           await new Promise((r) => setTimeout(r, 150));
         }
       }
-      case 'text': return await get(m.page).page.evaluate(() => document.body.innerText);
+      case 'text': // what shows, then the names of the controls that show no words (an icon): a check that "Send to Claude" is not there must still see it
+        return await get(m.page).page.evaluate(() => document.body.innerText + '\n' + [...document.querySelectorAll('button[aria-label],a[aria-label]')]
+          .filter((e) => (e.checkVisibility ? e.checkVisibility() : e.offsetParent) && !e.innerText.trim()).map((e) => e.getAttribute('aria-label')).join('\n'));
       case 'eval': return await get(m.page).page.evaluate(m.js);
       case 'focused': return await get(m.page).page.evaluate(() => { const e = document.activeElement; return e ? (e.getAttribute('aria-label') || e.innerText || e.value || e.tagName).slice(0, 200) : null; });
       case 'clipboard': return await get(m.page).page.evaluate(() => navigator.clipboard.readText());

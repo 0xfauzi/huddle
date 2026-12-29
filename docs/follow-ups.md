@@ -95,6 +95,17 @@ or keeps someone out. Everything else is written here and does not hold anything
 - The start screen starts Claude Code only; Codex and others start from the project day's New session row.
 - The page harness's stub daemon (tests/web/stub.js) has no invitation routes, so the harness walks the new first
   screen only as far as Start a team without a session; the invitation's screens are walked by page_invited.py.
+- docs/two-person-test.md still walks the longer way in (a team link, twelve words first, the wheel). It works, but the
+  start of docs/get-started.md is the way to try first.
+- Panels: raising a person's band by more than one stop asks one window per right; one window naming several rights
+  would need the daemon to take several rights in one grant.
+- Panels: the project panel is 127 words of 185 (bob picked: 139 of 207), not yet half; about 45 are the notices' part.
+- Panels: the day's notice that nobody may approve hides while the project's panel is open (said there, once); with
+  the panel closed it stands at the top as before.
+- Panels: the rules choose among four waits (30 s, 2, 5, 9 min) as before; a wait set from the terminal to another
+  value shows no choice pressed.
+- Panels: page_cover's tour fails three rows that read the day's head (acme/api) and Team's computer line ("Online,
+  directly. Words compared." is now "Online, directly, under 5 ms. Words compared."); neither is on these panels.
 - The way in and This computer in the kit's look: the relay's own pages (relay.html, relay-confirm.js,
   relay-register.js) are served without the page's kit and keep their two plain buttons; they already have no
   underlined action, and what they say about rights is left as it is.
@@ -102,16 +113,18 @@ or keeps someone out. Everything else is written here and does not hold anything
   without an icon; their quiet actions are icons with words.
 - Two choices can hold more than four answers and still open a list: Of what in the summing up (projects and people),
   and the relay in Network (Choose a relay, no relay).
+- The agents not found on This computer stay underlined names: each opens how to connect that agent.
+- The feed's rows carry no action of their own today, only links to a session or a turn, so no icons appear at their end on
+  hover; when a row gets one (answer, write to its person), it goes there, quiet until hover or focus.
+- tasks.py, "the line at the top names the task": once in six runs, under load, the header's line was hidden when read;
+  the same check passes alone. Its wait of 1.6 s after scrolling to the top may be short on a busy machine.
+- start.js still draws "and one more" as an underlined word on the start screen's header row; the page header has the kit's
+  count instead. The start screen belongs to the way in.
+- The person and invite panels in team.js (Make a new link, Give bob more, Take back, Drop, the right's lists) keep their
+  underlined words: they are redrawn by the part that does the panels.
+- kit.js: when a container is drawn again with replaceChildren, a kit control that is a direct child of it vanishes (K.stay
+  moves the old control into the new drawing, then the old children are removed, the moved one with them). Keeping it in
+  kit.js moved Allow on the session screen by 8 px (web.py), so the waits pill puts its controls in a span instead.
 - This computer has 246 words shown (399 with Network and storage open), from 268 (432) before the kit's look: short
   of half. What is left is mostly what each setting means for teammates and the agent's next step, which the CLI says
   in the same words; cutting it further needs the owner's word on what may go unsaid.
-- docs/two-person-test.md still walks the longer way in (a team link, twelve words first, the wheel). It works, but the
-  start of docs/get-started.md is the way to try first.
-- Panels: raising a person's band by more than one stop asks one window per right; one window naming several rights
-  would need the daemon to take several rights in one grant.
-- Panels: the right side is not yet half the words it was (150 of 185 on the project panel, 124 of 146 on Team's
-  person panel); the rest are the notices, Team's lines about the person, and the choices' own words.
-- Panels: the rules choose among four waits (30 s, 2, 5, 9 min) as before; a wait set from the terminal to another
-  value shows no choice pressed.
-- Panels: page_cover's tour fails three rows that read the day's head (acme/api) and Team's computer line ("Online,
-  directly. Words compared." is now "Online, directly, under 5 ms. Words compared."); neither is on these panels.

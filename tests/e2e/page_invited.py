@@ -63,6 +63,12 @@ def ev(P, who, js):
     return P.B("eval", who, js=js).get("value")
 
 
+def writes(P):
+    """Whether the band at bob's row, on alice's page, reaches Writes to Claude; None when there is no band."""
+    return ev(P, "alice", "(()=>{const b=document.querySelector('[aria-label=\"bob: Writes to Claude\"]');"
+                          "return b?b.getAttribute('aria-pressed')==='true':null})()")
+
+
 def ask(P, who, text):
     P.fill(who, "What should Claude do?", text)
     P.click(who, "Send to Claude")
@@ -148,26 +154,26 @@ def part_way():
         P.check("from nothing to both in the session: at most 9 presses in all",
                 n["alice"]["presses"] + n["bob"]["presses"] <= 9, n)
         # ---- the invitation said bob can write too: he does, at once, with nothing for alice to press ----
-        P.check("alice's page says bob writes, with Only watch beside him",
-                until(lambda: "Only watch" in P.text("alice"), 20), P.text("alice")[:1500])
+        P.check("alice's page says bob writes: the band beside him reaches that far",
+                until(lambda: writes(P), 20), P.text("alice")[:1500])
         P.check("... and bob's box sends to Claude, not a suggestion",
-                until(lambda: (ev(P, "bob", "document.querySelector('#send')?.textContent") or "").startswith("Send to"), 20),
+                until(lambda: (ev(P, "bob", "document.querySelector('#send')?.getAttribute('aria-label')") or "").startswith("Send to"), 20),
                 P.text("bob")[:1500])
         ask(P, "bob", "bob asks first")
         P.check("what bob writes goes to Claude as his turn, on both pages",
                 until(lambda: all("bob asks first" in P.text(w) for w in ("alice", "bob")), 40)
                 and until(lambda: "fake reply to: bob asks" in P.text("alice"), 40), P.text("alice")[:1500])
         P.shot("alice", "bob-wrote")
-        P.click("alice", "Only watch", loose=True)
-        P.check("Only watch: bob suggests again, at once and with no window",
-                until(lambda: (ev(P, "bob", "document.querySelector('#send')?.textContent") or "").startswith("Suggest"), 15),
+        P.click("alice", "bob: Sees")
+        P.check("the band drawn back to Sees: bob suggests again, at once and with no window",
+                until(lambda: (ev(P, "bob", "document.querySelector('#send')?.getAttribute('aria-label')") or "").startswith("Suggest"), 15),
                 P.text("bob")[:1500])
         P.click("bob", "Leave", loose=True)
-        P.check("bob is out", until(lambda: "Let write" not in P.text("alice"), 20), P.text("alice")[:1500])
+        P.check("bob is out", until(lambda: writes(P) is None, 20), P.text("alice")[:1500])
         back(P, "bob")
         P.check("in again, bob still only watches: what alice took back stays taken back",
-                until(lambda: "Let write" in P.text("alice"), 30) and not time.sleep(3) and "Let write" in P.text("alice")
-                and (ev(P, "bob", "document.querySelector('#send')?.textContent") or "").startswith("Suggest"),
+                until(lambda: writes(P) is False, 30) and not time.sleep(3) and writes(P) is False
+                and (ev(P, "bob", "document.querySelector('#send')?.getAttribute('aria-label')") or "").startswith("Suggest"),
                 P.text("alice")[:1500])
         for w in ("alice", "bob"):
             P.says_true(w, "in the session")

@@ -423,7 +423,7 @@ S.draw=()=>{if(!T){D.mount(h('section',{id:'team'},h('p',{cls:'lead9'},err||'Rea
  /* what waits for you stands beside the headline, so the drawing stays on the first screen: two in full, the rest in
     one line that opens them; only the first has a filled button */
  if(WT9.length){const shown=ui.allWaits||WT9.length<=2?WT9:WT9.slice(0,2),more=WT9.length-shown.length;
-  const els=shown.map((w,i)=>{const e=w.el||h('div',{cls:'tm-wait','data-fy':w.k||null},h('p',{},w.t),w.b?(w.later?D.row(D.btn(w.b,w.go,'k s',w.a?{'aria-label':w.a}:{}),HUD.kit.ib('clock','Not now',w.later,{key:'tm:later:'+(w.k||i),cls:'q'})):D.btn(w.b,w.go,'k s',w.a?{'aria-label':w.a}:{})):null);if(i)for(const b of e.querySelectorAll('button.k:not(.o)'))b.classList.add('o');return e});
+  const els=shown.map((w,i)=>{const e=w.el||h('div',{cls:'tm-wait','data-fy':w.k||null},h('p',{},w.t),w.b?(w.later?D.row(D.btn(w.b,w.go,'k s',w.a?{'aria-label':w.a}:{}),HUD.kit.act('clock','Not now',w.later,{key:'tm:later:'+(w.k||i)})):D.btn(w.b,w.go,'k s',w.a?{'aria-label':w.a}:{})):null);if(i)for(const b of e.querySelectorAll('button.k:not(.o)'))b.classList.add('o');return e});
   if(more)els.push(h('div',{cls:'tm-wait tm-wmore','data-fy':WT9.slice(shown.length).map(w=>w.k).filter(Boolean).join(' ')||null},HUD.kit.act('down',`${more} more`,()=>{ui.allWaits=true;C.redraw();requestAnimationFrame(()=>C.$('#team .tm-waits .tm-wait:nth-child(3) button')?.focus())},{key:'tm:waits',label:`${capital(num(more))} more ${more===1?'waits':'wait'} for you`})));
   top.append(h('div',{cls:'tm-waits',role:'region','aria-label':'Waits for you'},els,Q9.map(w=>w.el)))}
  else if(Q9.length)top.append(h('div',{cls:'tm-waits'},Q9.map(w=>w.el)));
@@ -436,7 +436,7 @@ S.draw=()=>{if(!T){D.mount(h('section',{id:'team'},h('p',{cls:'lead9'},err||'Rea
  /* (a big team: the field and Invite someone, then the icons, two groups that keep one line while it holds) */
  const find=big?D.field('sm tm-find','Find a person',{placeholder:'Find a person',value:ui.find,input:v=>{ui.find=v;mark(true)},enter:()=>{const r=C.$('#team .tm-r:not(.tm-miss)');if(r)openName(r.dataset.who)}}):null,
   inv=K.act('invite','Invite',()=>openPanel('invite',null),{key:'tm:invite',label:'Invite someone'}),comp=tiny&&big?null:K.ib('computer','This computer',()=>HUD.nav.place('computer'),{key:'tm:computer',cls:'q'});
- const acts=h('div',{cls:'tm-acts'+(narrow||panel?' nar':'')+(big?' big':'')},...(big?[h('div',{cls:'tm-g'},find,inv),h('div',{cls:'tm-g'},comp,...rest)]:[inv,h('span',{cls:'tm-ics'},comp,...rest)]));
+ const acts=h('div',{cls:'tm-acts kl9'+(narrow||panel?' nar':'')+(big?' big':'')},...(big?[h('div',{cls:'tm-g'},find,inv),h('div',{cls:'tm-g'},comp,...rest)]:[inv,h('span',{cls:'tm-ics kl9'},comp,...rest)]));
  const side=panel?sidePanel(M):null;
  D.mount(sec,side);
  if(side&&!narrow)document.body.classList.add('side9on');else document.body.classList.remove('side9on');
@@ -510,7 +510,7 @@ const words9=(K,who)=>{const kl=(m,isNew)=>h('span',{cls:'kl'},m.machine+' ',h('
 /* ---------- the panel ---------- */
 function sidePanel(M){const k=ui.panel,w=ui.who,p=T.people.find(q=>q.name===w),S9=[],me=C.me();
  if(k==='w9'||k==='h9'){const WR=HUD.screens.write;return h('aside',{id:'side9','aria-label':k==='w9'?'Write':'Held for you'},k==='w9'?WR.panel({close}):WR.heldPanel({close,change:()=>HUD.nav.place('computer')}))}
- const top=(t,as,o={})=>{S9.push(h('button',{cls:'shut',on:close,...o},'Close'),h('h2',{tabindex:-1,'data-k':'side9-h'},t));if(as)S9.push(h('p',{cls:'as'},as))};
+ const top=(t,as,o={})=>{S9.push(HUD.kit.ib('x','Close',close,{key:o['data-k']||'side9-close',cls:'shut'}),h('h2',{tabindex:-1,'data-k':'side9-h'},t));if(as)S9.push(h('p',{cls:'as'},as))};
  const inSince=p?`In ${T.name} since ${D.day(p.joined)}.${p.by?` ${p.by===me?'You':p.by} let ${w} in.`:''}`:'';
  if(k==='invite'){top('Invite someone','Whoever joins sees names and computers. Projects decide the rest.');
   const mp=T.people.find(q=>q.me),here=T.machine,first=q=>[...q.machines].sort((x,y)=>(x.joined||0)-(y.joined||0))[0];
@@ -577,15 +577,17 @@ function sidePanel(M){const k=ui.panel,w=ui.who,p=T.people.find(q=>q.name===w),S
 function today9(w,M,mp){const n0=Date.now(),m0=K.midnight(n0),sid=x=>String(x.id).split('~')[0];
  /* each session of theirs since midnight, alone or with others, from the drawing's own model: one row a session */
  const ss=[...(mp?.solos||[]),...M.ropes.filter(r=>r.members.some(m=>m.name===w))].filter(s=>(s.end??n0)>=m0).sort((a,b)=>a.start-b.start);
- const out=[h('h3',{},'Today')];
- if(!ss.length){out.push(D.say(`Nothing of ${w}\u2019s in your projects today, as far as this computer knows.`,'m'));return out}
+ /* nothing today: the strand below says so, once */
+ if(!ss.length)return[];const out=[h('h3',{},'Today')];
  out.push(h('ul',{cls:'l9 td9','aria-label':`What ${w} did today`},ss.map(s=>h('li',{},h('div',{},h('button',{cls:'lnk',on:()=>HUD.nav.session(sid(s))},s.label||'a session'),
   h('span',{},`${hm(Math.max(s.start,m0))}${s.end!=null?` to ${hm(s.end)}`:', still running'}${s.host&&s.host!==w?`, in ${C.poss(s.host)} session`:''}${s.text?`. ${s.text}`:''}`))))));
  out.push(D.say(`What ${w} asks their agents is not shown to you, unless you join the session: Huddle shows when each ran and what it changed.`,'m'));
  return out}
 function personPanel(S9,M,w,p,giving,top,inSince){const me=C.me(),mp=M.people.find(q=>q.name===w),asking=ui.sureTeam||!!D.code('out:'+w);
  top(w,inSince);
- const wr=w!==me&&HUD.screens.write?D.lnk(`Write to ${w}`,()=>{HUD.screens.write.writeTo(w,{where:'team'});openPanel('w9')}):null;
+ /* the name with the person's dot: the colour that is theirs on every screen */
+ {const h2=S9.find(e=>e instanceof Element&&e.tagName==='H2');if(h2){const d=h('i',{cls:'dot9p','aria-hidden':'true'});d.style.background=D.col(w);h2.prepend(d)}}
+ const wrf=()=>{HUD.screens.write.writeTo(w,{where:'team'});openPanel('w9')},wr=w!==me&&HUD.screens.write?HUD.kit.ib('msg',`Write to ${w}`,wrf,{key:'tmwr:'+w}):null;
  let now='',alone=null;
  if(mp){const r=M.ropes.find(x=>x.end==null&&x.alive!==false&&x.members.some(m=>m.name===w&&!m.left)&&x.members.some(m=>m.name===me&&!m.left));
   if(r){const m=r.members.find(q=>q.name===w),dr=/^drives since /.test(mp.say.d||'')?mp.say.d.replace(/^drives/,'driving'):'';
@@ -603,22 +605,24 @@ function personPanel(S9,M,w,p,giving,top,inSince){const me=C.me(),mp=M.people.fi
     written (computers, rights and the rest follow); when nothing was, Write to them stands there (FOUND, lead 24 Dec) */
  const ans=w!==me&&HUD.screens.write?.between?r=>{HUD.screens.write.open({reply:r,where:'team'});openPanel('w9')}:null;
  const conv=!giving&&!asking&&ans?HUD.screens.write.between(w,{answer:ans}):null,wrote=!!conv?.some(e=>e instanceof Element&&(e.matches('ol.mx9')||!!e.querySelector('ol.mx9')));
- if(giving);else if(now)S9.push(h('p',{cls:'tm-pl'},now,wr&&!wrote?' ':null,wrote?null:wr));else if(wr&&!wrote&&!asking)S9.push(D.row(wr));
+ if(giving);else if(now)S9.push(h('div',{cls:'tm-pl9'},h('p',{cls:'tm-pl'},now),wrote?null:wr));else if(wr&&!wrote&&!asking)S9.push(h('div',{cls:'row9 r0'},HUD.kit.act('msg',`Write to ${w}`,wrf,{key:'tmwra:'+w})));
  /* what they did today comes first: each session of theirs since midnight, and what is not shown, and why (walks/day.md finding 9) */
  if(mp&&!giving&&!asking&&w!==me)S9.push(...today9(w,M,mp));
  if(wrote)S9.push(...conv);
  const wrLate=null;
- if(mp&&!asking){S9.push(h('h3',{},M.from&&M.from>K.days(Date.now())[0].end?'The days since the team began, in your projects':'The last 13 days, in your projects'));
+ const n00=Date.now(),any0=!DAYS||!mp||K.days(n00).some((d,i)=>(!M.from||d.end>M.from)&&mp.hist[i])||mp.solos.some(x=>(x.end??n00)>=K.midnight(n00))||M.ropes.some(r=>r.members.some(m=>m.name===w)&&(r.end??n00)>=K.midnight(n00))||(DAYS?.sessions||[]).some(x=>x.person===w&&(x.end??n00)>=K.midnight(n00));
+ /* nothing of theirs in your projects yet: no heading, no empty strand, no line that says nothing */
+ if(mp&&!asking&&any0){S9.push(h('h3',{},M.from&&M.from>K.days(Date.now())[0].end?'Since the team began, in your projects':'The last 13 days, in your projects'));
   const box=h('div',{cls:'strip9'});S9.push(box);/* today's beads: their sessions alone and their time in sessions with others */
   const sp={...mp,solos:[...mp.solos,...M.ropes.flatMap(r=>r.members.filter(m=>m.name===w).map(m=>({start:Math.max(m.joined,r.start),end:m.left??r.end??null})))]};
   requestAnimationFrame(()=>box.append(G.strip(sp,Math.max(200,box.clientWidth||330),Date.now(),{from:M.from,named:true})));
   /* the days the strip draws before today (fewer while the team is young), and today, which it draws too */
   const n0=Date.now(),sd=K.days(n0).map((d,i)=>[d,i]).filter(([d])=>!M.from||d.end>M.from),n=sd.length,nd=sd.filter(([,i])=>mp.hist[i]).length,nt=mp.tog.filter(Boolean).length,td=sp.solos.some(x=>(x.end??n0)>=K.midnight(n0))||(DAYS?.sessions||[]).some(x=>x.person===w&&(x.end??n0)>=K.midnight(n0));/* (today as the strip draws it: their own sessions and their time in others') */
   S9.push(D.say(!DAYS?'This Huddle does not keep each person\u2019s days yet.':nd||td?`${w} worked in your projects ${td?nd?n===1?'today and the day before':`today and on ${nd} of the ${n} days before`:'today':n===1?'the day before today':`on ${nd} of the ${n} days before today`}${nt?`, and was in one session with you ${n===1?'then':`on ${nt} of them`}. There your colour runs under ${w}\u2019s`:''}.`:`Nothing of ${w}\u2019s in your projects today${n?n===1?' or the day before':` or in the ${n} days before`:''}.`,'m'),
-   HUD.screens.sum?D.row(D.lnk(`${w===me?'Your':w+'\u2019s'} last week`,()=>HUD.nav.place('sum',{period:'lastweek',scope:{kind:'person',person:w}}))):null)}
+   HUD.screens.sum?h('div',{cls:'row9 r0'},HUD.kit.act('day',`${w===me?'Your':w+'\u2019s'} last week`,()=>HUD.nav.place('sum',{period:'lastweek',scope:{kind:'person',person:w}}),{key:'tmwk:'+w})):null)}
  if(!giving&&!asking){S9.push(HUD.rights?.h3?HUD.rights.h3('Computers',HUD.rights.reachLink?.(w)):h('h3',{cls:'rg-h3'},'Computers'),HUD.rights?.reach9?.(w,p.machines)||h('ul',{cls:'pc9'},[...p.machines].sort((a,b)=>(b.compared?1:0)-(a.compared?1:0)||a.joined-b.joined).map(m=>pcRow(p,m))));
   const kk=KEYS(p);if(kk.none)S9.push(D.row(D.btn('Compare words',()=>openPanel('compare',w),'k o',{'aria-label':`Compare words with ${w}`})));
-  else if(!kk.ch)S9.push(D.row(D.lnk('Forget the compared words',async()=>{const r=await D.ask('forget',API.forget(w));if(r.ok)load()})))
+  else if(!kk.ch)S9.push(h('div',{cls:'row9 r0'},HUD.kit.act('bin','Forget the compared words',async()=>{const r=await D.ask('forget',API.forget(w));if(r.ok)load()},{key:'tmfg:'+w})))
   {const pk=HUD.passkey?.person(w);if(pk)S9.push(pk)}}
  const kk0=KEYS(p),o={giving,asking,machines:p.machines,compareShown:!giving&&!!(kk0.ch||kk0.none),give:()=>{ui.panel='give';C.redraw();requestAnimationFrame(()=>C.$('#side9 .give button.pick')?.focus())},back:()=>{ui.panel='person';C.redraw()},compare:()=>openPanel('compare',w),changed:()=>load(),write:wrLate,
   /* what you and they wrote to each other: one exchange, on their place; an answer opens Write */
@@ -648,7 +652,7 @@ function personPanel(S9,M,w,p,giving,top,inSince){const me=C.me(),mp=M.people.fi
  if(HUD.rights?.teamRights)HUD.rights.teamRights(S9,w,o);else{if(giving)giveBlock(S9,w);else rights(S9,w,o.write);o.after(S9)}
  if(giving)return;
  if(asking)S9.push(h('div',{cls:'mt2'},...takeOut(w,null,`${w}\u2019s computers stop reaching yours and ${w} leaves every project. The team link changes too, so the one ${w} has stops working.`,`Keep ${w}`,()=>{ui.sureTeam=false})));
- else S9.push(h('div',{cls:'mt3'},D.lnk(`Take ${w} out of ${T.name}`,()=>{ui.sureTeam=true;C.redraw();requestAnimationFrame(()=>C.$('#side9 .sure button')?.focus())})))}
+ else S9.push(h('div',{cls:'mt3'},HUD.kit.act('out',`Take ${w} out of ${T.name}`,()=>{ui.sureTeam=true;C.redraw();requestAnimationFrame(()=>C.$('#side9 .sure button')?.focus())},{key:'tmrm:'+w})))}
 /* Taking a person (or one computer of theirs) out. Anyone in the team may; a yes goes on in Huddle's window, so that no
    program does it by itself. The question, then the code, then the team as it is now, or why nobody was taken out. */
 function takeOut(w,m,more,keep,no){const k='out:'+w+(m?'/'+m:''),cd=D.code(k),x=m||w;
@@ -663,7 +667,7 @@ function pcRow(p,m){const col=D.col(p.name),s=D.svg(30,12);s.append(D.fibre(m.on
  /* a computer that came after the words were compared: compare again, in its row (design3 team-bob) */
  const li=h('li',{},s,h('div',{},h('b',{cls:'tg-keep'},m.name),h('span',{cls:fresh?'w':''},...tl),fresh?D.row(D.btn('Compare again',()=>openPanel('compare',p.name),'k s')):null));
  if(ui.sureMachine===m.name||D.code(`out:${p.name}/${m.name}`))return h('li',{cls:'sure9'},...takeOut(p.name,m.name,'It stops reaching your computers and leaves every project. The team link changes too, so the one it has stops working.','Keep it',()=>{ui.sureMachine=null}));
- li.append(D.lnk(`Take ${m.name} out`,()=>{ui.sureMachine=m.name;C.redraw()}));return li}
+ li.append(HUD.kit.ib('out',`Take ${m.name} out`,()=>{ui.sureMachine=m.name;C.redraw()},{key:'tmout:'+m.name,cls:'q'}));return li}
 const RW={'watch-full':'Watch your sessions in full','drive':'Drive your sessions when you let them','approve':'Approve commands'},RG={'watch-full':'Watch in full','drive':'Drive when they let you','approve':'Approve commands'};
 function rights(S9,w,wr){const R=ui.rights;S9.push(h('h3',{},`${w} may, in your sessions`));if(!R){S9.push(D.say('Reading\u2026','m'));return}
  S9.push(R.gave.length?h('ul',{cls:'l9'},R.gave.map(g=>h('li',{},h('div',{},h('b',{},RW[g.right]||g.right),h('span',{},`${g.session||g.project}, until ${D.when(g.until)}`)),D.lnk('Take back',async()=>{const r=await D.ask('revoke',API.revoke(g.grant));if(r.ok){await loadPanel();/* the keyboard stays in the list it was in: on the next Take back, else on the panel's title (never on a button further down) */requestAnimationFrame(()=>(C.$('#side9 .l9 .lnk')||C.$('#side9 h2'))?.focus({preventScroll:false}))}},{'aria-label':`Take back: ${RW[g.right]||g.right}`})))):D.say('Nothing.','m'));

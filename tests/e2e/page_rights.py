@@ -30,6 +30,8 @@ Parts (each with its own people, run side by side):
 - health: on This computer, Codex not found says where Huddle looked and what to do; the rules turned off here (through
   the window) come with a button that turns them on again in one press; the record of approvals leads to api's Settings.
 - end: ending a project with rules goes through the window, which names the rules; bob's daemon sees it end.
+- lines: the kit's line, measured at 1440 and 1280x640: the header's, the project's and Team's icons on the line of
+  the words beside them, the last on the column's edge, and the header as high with its icons as without, on every place.
 """
 import json, os, re, subprocess, sys, threading, time
 
@@ -522,6 +524,11 @@ def part_rules():
                 gate_of())
         code, out = push("toolu_r2")
         P.check("so her agent's push is refused at once, with no one asked", code == 2 and "deny" in out, [code, out])
+        P.see("alice", "bob may not approve here now, so these calls are refused.", ms=20000)
+        t = P.text("alice")
+        P.check("with the panel open, the fault is said once, in the panel, with its two ways out beside it",
+                t.count("may not approve here now") == 1 and "Let bob approve for an hour" in t
+                and "Wait for you instead" in t and "Take the rules away" not in t, t[t.find("Before an agent acts"):][:900])
         P.click("alice", "Close", loose=True)
         P.see("alice", "who may not approve here now", ms=20000)
         t = P.text("alice")
@@ -556,7 +563,7 @@ def part_end():
         until(lambda: nobody() > 0, 15)
         t = P.text("alice")
         P.check("alice's panel says once that nobody may approve, so these calls are refused at once",
-                nobody() == 1 and "Nobody may approve here now, so these calls are refused at once, also your own agent\u2019s." in t, t[t.find("Before an agent acts"):][:900])
+                nobody() == 1 and "Nobody may approve here now, so these calls are refused." in t, t[t.find("Before an agent acts"):][:900])
         P.shot("alice", "nobody-approves")
         l = api(P, "alice", "loosens", "api", None, True)
         P.check("what ending api would drop, asked before", l["ok"] and l["v"]["window"]
@@ -574,6 +581,71 @@ def part_end():
                            cwd=P.code, timeout=60)
         r = api(P, "alice", "projectEnd", "web")
         P.check("a project with no rules here ends at once", r["ok"] and not r["v"].get("confirm"), r)
+    except Step as e:
+        P.check("the part ran to its end", False, e)
+    finally:
+        P.finish()
+    return P
+
+
+# Where a word's x-height centre is (from its baseline and the font's own measures) and where an icon's drawing is
+# (from its shapes, stroke included): the kit's line puts the one on the other (docs/look.md).
+LINES_JS = r"""(()=>{const cv=document.createElement('canvas').getContext('2d');
+const word=el=>{const tn=[...el.childNodes].find(n=>n.nodeType===3&&n.textContent.trim())||el;const r=document.createRange();
+ r.selectNodeContents(tn);const b=r.getBoundingClientRect(),cs=getComputedStyle(tn.nodeType===3?tn.parentElement:el);
+ cv.font=`${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;const m=cv.measureText('x'),fa=m.fontBoundingBoxAscent,
+ fd=m.fontBoundingBoxDescent;return b.top+(b.height-(fa+fd))/2+fa-m.actualBoundingBoxAscent/2};
+const icon=el=>{const s=el.querySelector('svg');let y0=1e9,y1=-1e9,x1=-1e9;for(const g of s.querySelectorAll('path,circle,rect,line,polyline,ellipse')){
+ const bb=g.getBBox(),M=g.getScreenCTM();for(const[px,py]of[[bb.x,bb.y],[bb.x+bb.width,bb.y+bb.height]]){const q=new DOMPoint(px,py).matrixTransform(M);
+ y0=Math.min(y0,q.y);y1=Math.max(y1,q.y);x1=Math.max(x1,q.x)}}const sw=parseFloat(getComputedStyle(s.querySelector('path,circle,rect,line,polyline')).strokeWidth)||0;
+ return{name:el.getAttribute('aria-label'),y:(y0+y1)/2,r:x1+sw/2}};
+const hd=document.querySelector('header'),hr=hd.getBoundingClientRect(),find=document.querySelector('#srch9');
+const out={place:document.querySelector('#zoom [aria-pressed=true]')?.dataset.z,head:hr.height,
+ edge:hr.right-parseFloat(getComputedStyle(hd).paddingRight),places:word(document.querySelector('#zoom button')),find:icon(find)};
+const plus=document.querySelector('#plist .p9n');if(plus)out.plus=[word(document.querySelector('#plist b')),icon(plus)];
+const who=document.querySelector('#who');if(who&&who.offsetParent){const names=[...who.querySelectorAll('li>button[data-w] b')].map(word);
+ out.who=[names[0],[...who.querySelectorAll(':scope>li>.kb9, :scope>li>.ka9')].map(icon),[...who.querySelectorAll(':scope>li>.ka9>span')].map(word)]}
+const acts=document.querySelector('.tm-acts:not(.nar)');if(acts&&acts.offsetParent){const ax=document.querySelector('.tm-axis').getBoundingClientRect();
+ out.team=[word(document.querySelector('.tm-axis .tm-t')),[...acts.querySelectorAll('.kb9,.ka9')].map(icon),ax.right]}
+const ic=[...hd.querySelectorAll('.kb9')];ic.forEach(b=>b.style.display='none');out.bare=hd.getBoundingClientRect().height;ic.forEach(b=>b.style.display='');
+return out})()"""
+
+
+def part_lines():
+    """The kit's line, measured at 1440 and 1280x640: in the header, the project's row and Team's row, an icon's drawn
+    centre stands on the x-height centre of the words beside it (within 1 px), the last icon's drawn edge on the edge
+    the column keeps, the header is as high with its icons as without them, and as high on every place."""
+    P = world("lines")
+    try:
+        for w, hgt in ((1440, 900), (1280, 640)):
+            P.do("alice", "size", width=w, height=hgt)
+            heads = {}
+            for place in ("Team", "Project", "Session"):
+                P.click("alice", place, within="Zoom", withinRole="navigation")
+                time.sleep(2.5)
+                m = P.do("alice", "eval", js=LINES_JS)
+                at = f"{w}, {place}:"
+                heads[place] = m["head"]
+                P.check(f"{at} the header's icons make it no higher", abs(m["head"] - m["bare"]) < 0.5, m)
+                P.check(f"{at} Find on the line of the places", abs(m["find"]["y"] - m["places"]) <= 1, m)
+                P.check(f"{at} Find's drawn edge on the column's edge", abs(m["find"]["r"] - m["edge"]) <= 1, m)
+                if place == "Project":
+                    P.check(f"{at} New project on the line of the name", "plus" in m and abs(m["plus"][1]["y"] - m["plus"][0]) <= 1, m)
+                    x, icons, words = m.get("who") or [None, [], []]
+                    P.check(f"{at} the people row's icons and words on the line of the names", x is not None and len(icons) >= 2
+                            and all(abs(i["y"] - x) <= 1 for i in icons) and all(abs(v - x) <= 1.5 for v in words), m)
+                    # alone in a project: the row holds icons only, and still stands clear of the header, free to press
+                    free = P.do("alice", "eval", js="(()=>{document.querySelectorAll('#who>li:has([data-w])').forEach(e=>e.remove());"
+                                "const b=document.querySelector('#who .kb9'),r=b.getBoundingClientRect(),o=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);"
+                                "return b.contains(o)&&document.querySelector('#who').getBoundingClientRect().height>=20})()")
+                    P.check(f"{at} alone in the project, its Settings can still be pressed", free is True, free)
+                if place == "Team":
+                    x, icons, right = m.get("team") or [None, [], 0]
+                    P.check(f"{at} Team's icons on the line of Today and the clock", x is not None and len(icons) >= 4
+                            and all(abs(i["y"] - x) <= 1 for i in icons), m)
+                    P.check(f"{at} Team's last icon ends on the column's edge", icons and abs(icons[-1]["r"] - right) <= 1, m)
+            P.check(f"{w}: the header is as high on Team, Project and Session", len(set(heads.values())) == 1, heads)
+        P.shot("alice", "lines-1280")
     except Step as e:
         P.check("the part ran to its end", False, e)
     finally:
@@ -646,7 +718,7 @@ def part_health():
     return P
 
 
-PARTS = {"give": part_give, "person": part_person, "checks": part_checks, "project": part_project, "rules": part_rules, "health": part_health, "end": part_end}
+PARTS = {"give": part_give, "person": part_person, "checks": part_checks, "project": part_project, "rules": part_rules, "health": part_health, "end": part_end, "lines": part_lines}
 
 if __name__ == "__main__":
     run(sys.argv[1:] or list(PARTS))

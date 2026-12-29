@@ -86,7 +86,7 @@ def part_live_session():
         P.fill("alice", "Project name", "api")
         P.fill("alice", "Repository, as owner/name", "acme/api")
         P.click("alice", "Make api")
-        P.see("alice", "Yours.")
+        P.see("alice", "Made just now.")
         # the panel's People: a teammate outside the project is a short line; pressing it adds them
         P.click("alice", "bob, not in api. Add bob")
         w = P.confirm("alice")
@@ -320,7 +320,7 @@ def part_live_last():
         P.fill("alice", "Project name", "api")
         P.fill("alice", "Repository, as owner/name", "acme/api")
         P.click("alice", "Make api")
-        P.see("alice", "Yours.")
+        P.see("alice", "Made just now.")
         P.click("alice", "bob, not in api. Add bob")
         P.confirm("alice")
         P.in_terminal("alice", "project", "add", "api", "carol")
