@@ -85,9 +85,10 @@ fn because(why: &str, host: &str, who: &str) -> (String, String) {
             (format!("{who} joined from another computer."), "dropped: you joined from another computer".into())
         }
         "grant-ended" => (format!("{who}'s right to write ended."), "dropped: your right to write ended".into()),
-        "removed" => {
-            (format!("{who}'s computer was taken out of the team."), "dropped: your computer was taken out of the team".into())
-        }
+        "removed" => (
+            format!("{who}'s computer was taken out of the team."),
+            "dropped: your computer was taken out of the team".into(),
+        ),
         "left-team" => (format!("{who} left the team."), "dropped: you left the team".into()),
         other => (format!("{who} may only watch now ({other})."), format!("dropped: {other}")),
     }
