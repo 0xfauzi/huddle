@@ -72,3 +72,5 @@ or keeps someone out. Everything else is written here and does not hold anything
   (the unit tests in src/daemon/joined.rs cover a replayed frame).
 - Writing together: the other e2e parts stand each Huddle in for one without live-write-v1 (page_story.Part, write=False),
   so they keep testing the wheel an older guest gets; only both_write.py runs the new default.
+- A handover being written: once on GitHub's slow machine, twelve redraws moved the page by 450 px while it was open
+  (tests/e2e/tasks.py, "a redraw with the handover open"); not seen on a faster one. What was written stays.
