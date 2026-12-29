@@ -187,10 +187,11 @@ def part_live_session():
         # a long turn: alice takes the wheel back in the middle of it
         send(P, "bob", "Think for a while\nSLEEP: 8000\nRUN: echo late >> notes.txt")
         time.sleep(3)
-        # while Claude works, a dot goes along the turn it is on: it moves, and stays inside the band
+        # while Claude works, a light goes along the turn it is on: the white dot of what waits (no gradient, docs/look.md),
+        # it moves, and it stays inside the band: never past the ring where the strand ends
         LIGHT = ("(()=>{const l=document.querySelector('#braid .wk9l');if(!l)return null;"
-                 "const x=+l.getAttribute('cx'),r=+l.getAttribute('r'),b=l.getBoundingClientRect();"
-                 "return [Math.round(x),r<11,b.left>0]})()")
+                 "const b=l.getBBox(),c=[...document.querySelectorAll('#braid circle:not(.wk9l)')].map(e=>e.getBBox());"
+                 "return [Math.round(+l.getAttribute('cx')),l.getAttribute('fill')==='#fff'&&c.some(k=>b.x+b.width<=k.x+k.width+1.5)]})()")
         seen = []
         for _ in range(8):
             seen.append(P.do("alice", "eval", js=LIGHT))

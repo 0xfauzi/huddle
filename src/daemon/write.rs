@@ -57,6 +57,9 @@ pub(super) struct Together {
     top: u64,
     /// What the last driver change row written while it was hosted here names. None: not known (none yet).
     pub(super) recorded: Option<Recorded>,
+    /// The people the host set to only watch: a right they hold (an invitation's) does not let them write again by
+    /// itself when they join again, until the host lets them.
+    pub(super) watched: std::collections::BTreeSet<String>,
 }
 
 impl Together {
@@ -152,9 +155,6 @@ impl Daemon {
         };
         let Some(machine) = machine else { bail!("{person} is not in {label} now.") };
         let older = !on || !self.writes_together(&machine);
-        if may == "watch" {
-            self.invited_only_watch(id, &machine);
-        }
         match may {
             // An older guest (or a Codex session) keeps the wheel: only watching is the wheel taken back.
             "watch" if older => {
@@ -286,6 +286,7 @@ impl Daemon {
             h.together.top = epoch;
             let w = Writer { person: person.to_string(), grant, epoch, since: util::now_ms() };
             h.together.writers.insert(machine, w);
+            h.together.watched.remove(person);
             let mut r = row("driver", id, format!("{person} can write too"));
             r.person = Some(person.to_string());
             st.push(r);
@@ -303,6 +304,9 @@ impl Daemon {
             let mut st = self.joined.lock().unwrap();
             let Some(h) = st.hosted.get_mut(id) else { return false };
             let Some(w) = h.together.writers.remove(machine) else { return false };
+            if why == "watch" {
+                h.together.watched.insert(w.person.clone());
+            }
             let (dropped, rest): (Vec<Pending>, Vec<Pending>) = std::mem::take(&mut h.waiting)
                 .into_iter()
                 .partition(|p| p.signed.by == *machine && p.signed.body.role == Role::Drive);

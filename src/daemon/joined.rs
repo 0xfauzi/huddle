@@ -583,7 +583,7 @@ impl Daemon {
     }
 
     /// The session `id` as grants name it: from hosting, else from the activity log.
-    pub(super) fn sref_of(&self, id: &str) -> Option<SessionRef> {
+    fn sref_of(&self, id: &str) -> Option<SessionRef> {
         if let Some(h) = self.joined.lock().unwrap().hosted.get(id) {
             return Some(SessionRef { session: h.session.clone(), repo: h.repo.clone() });
         }
@@ -725,7 +725,8 @@ impl Daemon {
                 self.broadcast_view(&session);
                 // A live session's state and kept events, after the view that says they joined.
                 self.live_joined(&session);
-                self.invited_let_write(&session, &person, &peer);
+                // One who came in by an invitation that lets them write: they write, with no window or press.
+                self.invited_write_on_join(&session, &person, &peer);
                 self.joined_changed.notify_waiters();
             }
         }

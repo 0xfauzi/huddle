@@ -3,7 +3,8 @@ only the program and a folder Claude Code worked in; bob has only the program. N
 beforehand, and alice confirms ONE window of Huddle's (the debug build's stand-in, `HUDDLE_CONFIRM_BIN`): it starts her
 team, connects her Claude Code (a stand-in on her PATH), makes the project, starts the live session and makes the
 invitation. bob reads it, joins, sees the session from its start, and cannot approve, answer a permission request or
-see any other session of alice's.
+see any other session of alice's. The line said write: bob writes as soon as he is in, Claude answers him, with no
+further window or press of alice's; her Only watch takes it back at once, to the session's end.
 
     cargo build && python3 tests/e2e/invited.py
 
@@ -37,7 +38,7 @@ class Part(S.Part):
 
     def __init__(self, name, people):
         self.name = name
-        self.write = False
+        self.write = True  # both Huddles write together (DESIGN.md "Writing together")
         self.D = os.path.join(S.TOP, name)
         os.makedirs(self.D)
         self.people = people
@@ -309,6 +310,22 @@ def story(P):
     P.check("a retry by the same machine is safe: the same answer", again.get("session") == session
             and not again.get("restart"), again)
 
+    # The invitation lets bob write: he writes as soon as he is in, and Claude answers him, with no further window and
+    # no press of alice's; Only watch takes it back at once.
+    wins = P.windows("alice")
+    stream = lambda: S.text_of(os.path.join(P.D, "stream-alice.log"))
+    seen_of = lambda: json.dumps(b.get("/api/view?session=" + session), default=str)
+    r = b.post("/api/guest/suggest", {"text": "Say from-bob", "role": "drive", "session": session})
+    P.check("bob writes to Claude at once", not r.get("error") and S.until(lambda: "Say from-bob" in stream(), 30),
+            (r, stream()[-600:]))
+    P.check("and Claude answers him", S.until(lambda: "fake reply to: Say from-bob" in seen_of(), 30), seen_of()[-1200:])
+    P.check("with no window of Huddle's and no press of alice's", P.windows("alice") == wins, P.windows("alice"))
+    r = a.post("/api/act", {"session": session, "action": {"act": "may", "person": "bob", "may": "watch"}})
+    P.check("alice's Only watch takes it back at once", not r.get("error") and "only watches" in (r.get("said") or ""), r)
+    r = b.post("/api/guest/suggest", {"text": "Say after-watch", "role": "drive", "session": session})
+    time.sleep(4)
+    P.check("what bob writes then does not go in", "after-watch" not in stream(), (r, stream()[-600:]))
+
     for what, action in [("answer a permission request", {"act": "answer", "request": "x", "hash": "x",
                                                             "answer": {"decision": "allow"}}),
                          ("end the session", {"act": "end"}), ("take the wheel back", {"act": "take"})]:
@@ -450,6 +467,7 @@ def story(P):
             (r, state_of(a, inv4)))
     r = d.post("/api/invited/read", {"text": line4})
     P.check("and reading it says so", r.get("kind") == "ended", r)
+    P.check("and nothing bob wrote went in after Only watch, to the end", "after-watch" not in stream(), stream()[-600:])
     g = P.cli("alice", "grants")
     P.check("and the rights it gave bob are taken back", "bob" not in g or "revoked" in g.lower()
             or "ended" in g.lower(), g)

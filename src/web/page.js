@@ -647,8 +647,11 @@ const kick=()=>{raf||=requestAnimationFrame(frame)};
    (a suggestion arriving, a turn's words) moves the column under it by a transform that undoes the move; it settles
    where the layout puts it once the pointer leaves, the request goes, or the page scrolls */
 let ATY9=null,PTR9=null;const yIn=e=>e.getBoundingClientRect().top+($('#scroll')?.scrollTop||0),onTodo=e=>{if(!PTR9||!e)return false;const r=e.getBoundingClientRect();return PTR9[0]>=r.left&&PTR9[0]<=r.right&&PTR9[1]>=r.top&&PTR9[1]<=r.bottom};
-function stay(){const t=$('#todo');if(ATY9==null||!t)return;if(!S?.req||U.level==='project'||!onTodo(t)){ATY9=null;const was=t.style.transform;t.style.transform='';if(was&&!still.matches)play(t,[{transform:was},{transform:'none'}],{duration:260});refitAsk();return}
- t.style.transform='';const d=ATY9-yIn(t);if(Math.abs(d)>.25)t.style.transform=`translateY(${d}px)`}
+function stay(){const t=$('#todo');if(ATY9==null||!t)return;const was=t.style.transform;t.style.transform='';const d=ATY9-yIn(t),r=t.getBoundingClientRect();
+ /* is the pointer on it where it is held, not where the new layout would put it: a redraw that moved the rows above by more than the box is tall would otherwise let go, and Allow jump from under the pointer */
+ const on=!!PTR9&&PTR9[0]>=r.left&&PTR9[0]<=r.right&&PTR9[1]>=r.top+d&&PTR9[1]<=r.bottom+d;
+ if(!S?.req||U.level==='project'||!on){ATY9=null;if(was&&!still.matches)play(t,[{transform:was},{transform:'none'}],{duration:260});refitAsk();return}
+ if(Math.abs(d)>.25)t.style.transform=`translateY(${d}px)`}
 /* held from the moment the pointer comes onto it (also while the request still opens), and through anything above it that changes height by itself (the header, the box, the strands): put right before it is painted */
 addEventListener('pointermove',e=>{PTR9=[e.clientX,e.clientY];if(ATY9==null&&S?.req&&U.level!=='project'){const t=$('#todo');if(onTodo(t))ATY9=yIn(t)}if(ATY9!=null)stay()},{passive:true});
 const above9=new ResizeObserver(()=>{if(ATY9!=null)stay()}),seeAbove=()=>{above9.disconnect();if(S?.req&&U.level!=='project')for(const e of[$('header'),$('#next'),$('#ends')])if(e)above9.observe(e)};
