@@ -50,7 +50,8 @@ const A = {
   A.start('bob', 'b2', DIRS.bob_other); A.edit('bob', 'b2', DIRS.bob_other, 'src/hidden-elsewhere.ts');
   check('bob\u2019s change reaches the account without a reload', await until(async () => /bob\u2019s .+ changed cart\.ts/.test(await acct()), 30), await acct());
   check('Now names bob\u2019s open session and what it changed', await until(async () => /bob\u2019s .*changed cart\.ts/s.test(await now()), 20), await now());
-  check('the line above the day says it at a glance', await until(async () => /Lately.*open.*\n.*bob\u2019s .+ changed cart\.ts/s.test(await text('#hap9top')), 20) && await p.evaluate(() => document.querySelector('#hap9top').getBoundingClientRect().bottom < innerHeight), await text('#hap9top'));
+  // a short day: the line says it at a glance, and the newest lines are not repeated over the list that shows them (walks/day.md finding 15)
+  check('the line above the day says it at a glance, and does not repeat a short day', await until(async () => /Lately.*open/s.test(await text('#hap9top')) && !/changed cart\.ts/.test(await text('#hap9top')), 20) && await p.evaluate(() => document.querySelector('#hap9top').getBoundingClientRect().bottom < innerHeight), await text('#hap9top'));
   await shot('one-session');
   const body = await p.evaluate(() => document.body.innerText);
   check('bob\u2019s prompt never reaches alice\u2019s page', !body.includes('SECRET-PROMPT'), body.slice(0, 400));
@@ -106,6 +107,39 @@ const A = {
   check('narrowed to bob, every line is bob\u2019s', whose.length > 0 && whose.every(t => t.startsWith('bob\u2019s')), whose.join('\n'));
   await p.getByRole('button', { name: /^Whose:/ }).click();
   await p.locator('#feed9 .opts9 button', { hasText: 'Everyone\u2019s' }).click();
+
+  // ---- narrowing by repository, branch and file, offered only where there is more than one ----
+  const says = () => text('#feed9 .hap9f'), rowsNow = () => p.evaluate(() => [...document.querySelectorAll('#feed9 .hap9r .hap9c')].map(e => e.innerText));
+  const choose = async (label, opt) => { await p.getByRole('button', { name: label }).click(); await p.locator('#feed9 .opts9 button').filter({ hasText: opt }).first().click(); await p.waitForTimeout(300); };
+  const shots = async n => { if (!SHOTS) return; for (const [w, h] of [[1440, 900], [1280, 640], [720, 900]]) for (const dark of [false, true]) { await p.setViewportSize({ width: w, height: h }); await p.emulateMedia({ colorScheme: dark ? 'dark' : 'light' }); await p.waitForTimeout(700); await p.evaluate(() => document.querySelector('#feed9').scrollIntoView()); await p.waitForTimeout(300); await shot(`${n}-${w}${dark ? '-dark' : ''}`); } await p.setViewportSize({ width: 1440, height: 900 }); await p.emulateMedia({ colorScheme: 'light' }); await p.waitForTimeout(500); };
+  check('one repository: no choice of repository; files: a choice', !/every repository/.test(await says()) && /any file/.test(await says()), await says());
+  execFileSync('git', ['-C', DIRS.alice, 'checkout', '-q', '-B', 'footer']);
+  A.prompt('alice', 'a1', DIRS.alice, 'now on the footer branch'); A.edit('alice', 'a1', DIRS.alice, 'src/on-footer.tsx');
+  A.start('alice', 'd1', DIRS.alice_docs); A.prompt('alice', 'd1', DIRS.alice_docs, 'write the guide'); A.edit('alice', 'd1', DIRS.alice_docs, 'src/cart.ts');
+  check('two repositories and two branches: both can be chosen', await until(async () => /every repository/.test(await says()) && /every branch/.test(await says()), 30), await says());
+  await shots('choices');
+  await choose(/^In which repository:/, 'acme/docs');
+  let r9 = await rowsNow();
+  check('narrowed to acme/docs, only its session is there', r9.length > 0 && r9.some(t => /write the guide/.test(t)) && !r9.some(t => /footer|^bob/.test(t)), r9.join('\n'));
+  await p.getByRole('button', { name: 'Show everything' }).click();
+  check('Show everything: all of it again, in one press', await until(async () => (await rowsNow()).some(t => /^bob/.test(t)) && !/Show everything/.test(await says()), 5), await says());
+  await choose(/^On which branch:/, /^footer$/);
+  r9 = await rowsNow();
+  check('narrowed to a branch: only what its turns did, not the turns before it on another', r9.some(t => /now on the footer branch/.test(t)) && r9.some(t => /on-footer\.tsx/.test(t)) && !r9.some(t => /small screens|^bob/.test(t)), r9.join('\n'));
+  check('what has no branch known here is counted as left out', /whose branch is not known here (is|are) left out/.test(await says()), await says());
+  await shots('branch');
+  await choose(/^On which branch:/, 'a branch not known here');
+  r9 = await rowsNow();
+  check('bob\u2019s lines are said to be on a branch not known here, never on one', r9.some(t => /^bob/.test(t)) && !r9.some(t => /footer branch/.test(t)), r9.join('\n'));
+  await choose(/^What:/, 'only turns');
+  check('nothing matches: said so, not that nothing happened', await until(async () => /Nothing that happened in web today matches what you chose/.test(await acct()) && !/Nothing happened in web today/.test(await acct()), 5), await acct());
+  await shots('no-match');
+  await p.getByRole('button', { name: 'Show everything' }).click();
+  await choose(/^Which file/, /web.*cart\.ts|^cart\.ts/);
+  r9 = await rowsNow();
+  check('narrowed to a file: only lines that changed it, one of one repository', r9.length > 0 && r9.every(t => /cart\.ts/.test(t)), r9.join('\n'));
+  await shots('file');
+  await p.getByRole('button', { name: 'Show everything' }).click();
 
   // ---- a lost link to Huddle: no line twice, in time order, the gap said ----
   await p.route('**/api/feed*', r => r.abort());

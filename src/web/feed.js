@@ -14,7 +14,7 @@ const F={};HUD.feed=F;
 const MIN=60000,LATE=90000,KEEP=4000/* lines kept, the newest */,ASK=4000/* ms between asks while shown */;
 const LINES=new Map();let NEXT=0,UP=null,ASKING=null,FIRST=true,DOWN=null,LAST_OK=0,PEOPLE=null,PEOPLE_AT=0;
 const GAPS=[];/* {from,to,why}: times this page could not reach Huddle, or Huddle started again */
-const ui={who:'',agent:'',kind:'',follow:true,hold:false,seen:0,top:null,shown:false,proj:null};
+const ui={who:'',agent:'',kind:'',repo:'',branch:''/* '?': not known here */,file:'',follow:true,hold:false,seen:0,top:null,shown:false,proj:null};
 let SEC=null,LIST=null,NOTE=null,NOW=null,LEFT=null,PICK=null,HELD=null,IO=null,TICK=0;
 
 /* ---------- asking Huddle ---------- */
@@ -47,7 +47,12 @@ const files=fs=>{const b=[...new Set(fs.map(C.base))];return b.length<=3?C.list(
 /* ---------- the lines, as shown ---------- */
 function inProject(l,P){return(l.projects||[]).includes(P.name)}
 function passes(l){if(ui.who&&(ui.who==='me'?l.person!==C.me():l.person!==ui.who))return false;if(ui.agent&&l.agent!==ui.agent)return false;
- if(ui.kind==='change'&&l.kind!=='change')return false;if(ui.kind==='turn'&&!/^(prompt|stop)$/.test(l.kind))return false;if(ui.kind==='life'&&!/^(start|end)$/.test(l.kind))return false;return true}
+ if(ui.kind==='change'&&l.kind!=='change')return false;if(ui.kind==='turn'&&!/^(prompt|stop)$/.test(l.kind))return false;if(ui.kind==='life'&&!/^(start|end)$/.test(l.kind))return false;
+ if(ui.repo&&l.repo!==ui.repo||ui.file&&fkey(l)!==ui.file)return false;if(ui.branch&&(l.branch||'?')!==ui.branch)return false;return true}
+/* a file is one of one repository: the same path in two is two files */
+const fkey=l=>l.kind==='change'&&l.file?`${l.repo||''}\n${l.file}`:null;
+const narrowed=()=>!!(ui.who||ui.agent||ui.kind||ui.repo||ui.branch||ui.file);
+const whole=()=>{ui.who=ui.agent=ui.kind=ui.repo=ui.branch=ui.file='';ui.follow=true;paint()};
 /* rows: what one session did in one minute of the clock is one row ("dan's rate-limit changed limit.rs and config.rs,
    and ended"); a start just before the first prompt goes with that prompt. Rows show the minute only, so taking a later
    event of the same minute into an earlier row keeps them in time order */
@@ -109,9 +114,17 @@ function nowEl(P){const V=C.view(),me=C.me(),t=Date.now();if(!V)return null;
  for(const s of ss)if(s.waits&&!s.mine&&!(s.waits.people||[]).includes(me))waits.push({at:s.last_at,el:item([`${C.poss(s.person)} `,sl(s),` waits for ${C.list(s.waits.people)} to answer, until\u00a0${C.hm(s.waits.until)}`],src(s))});
  for(const m of V.messages||[])if(m.dir==='sent'&&m.stage==='held'&&(ids.has(m.from_session)||ids.has(m.to_session))){const s=sessOf(m.from_session),to=String(m.to).split('/')[0],at=m.stage_at||m.at;
   waits.push({at,el:item([s?['Your message from ',sl(s)]:'Your message',` is held on ${C.poss(to)} computer for them`,for9(at,t)])})}
+ /* someone asks to join a live session of yours, and a teammate's live session waits for you to join: both wait,
+    so "nothing waits" is never said while one does (pair.md F10) */
+ for(const m of HUD.screens.write?.asked?.()||[])if(ids.has(m.session)){const s=sessOf(m.session),fr=String(m.from||'').split('/')[0];
+  waits.push({at:m.at,el:item([`${fr} asks to join `,sl(s,'your session'),for9(m.at,t)])})}
+ for(const j of HUD.told?.joins?.()||[])if(ids.has(j.session)){const s=sessOf(j.session);
+  waits.push({at:j.at||t,el:item([sl(s,'A session'),` runs now and waits for you to join`])})}
  /* work asked for that waits, for this person or for whom they asked (tasks.js): its title goes to its row */
- for(const w of HUD.tasks?.waits?.(P.name)||[])waits.push({at:w.at,el:item([...w.parts,for9(w.at,t)])});
+ for(const w of HUD.tasks?.waits?.(P.name)||[]){const li=item([...w.parts,for9(w.at,t)]);if(w.key)li.dataset.fy=w.key;waits.push({at:w.at,el:li})}
  waits.sort((a,b)=>a.at-b.at);
+ /* work this person asked for that is finished or declined, until they read it: new for them, and nothing to answer (tasks.js) */
+ const news=(HUD.tasks?.news?.(P.name)||[]).map(n=>{const li=item([...n.parts,' ',ago(n.at,t)]);li.dataset.fy=n.key;return li});
  /* who works on what: open sessions, what each last did and how long ago, and its agent's own word when it says one */
  const run=ss.filter(s=>s.end==null).sort((a,b)=>b.last_at-a.last_at).map(s=>{const lc=[...LINES.values()].filter(l=>l.session===s.id&&l.kind==='change').sort((a,b)=>b.at-a.at)[0];
   const st=s.state==='busy'?'; its agent says it is working':s.state==='idle'?'; its agent says it waits for a prompt':'';
@@ -121,6 +134,7 @@ function nowEl(P){const V=C.view(),me=C.me(),t=Date.now();if(!V)return null;
  const boxes=(V.boxes||[]).filter(b=>(b.projects||[]).includes(P.name));
  const sec=[h('h2',{},'Now')];
  if(waits.length)sec.push(h('h3',{},waits.length===1?'One thing waits':`${waits.length} things wait`),h('ul',{},waits.map(w=>w.el)));
+ if(news.length)sec.push(h('h3',{},news.length===1?'One thing is new for you':`${news.length} things are new for you`),h('ul',{},news));
  if(run.length)sec.push(h('h3',{},run.length===1?'One session is open':`${run.length} sessions are open`),h('ul',{},run));
  if(away.length)sec.push(h('h3',{},'Away'),h('ul',{},away));
  if(!run.length){const bx=boxes.filter(b=>!b.mine);
@@ -139,26 +153,43 @@ function put(el,nodes,more=''/* what the drawing does not show, but holds */){co
  return true}
 const cur=()=>ui.proj&&C.proj().find(p=>p.name===ui.proj)||null;
 const whose=P=>{const L=[...LINES.values()].filter(l=>inProject(l,P));return[[...new Set(L.map(l=>l.person))].filter(p=>p!==C.me()).sort(),[...new Set(L.map(l=>l.agent))].sort()]};
+/* the repositories, branches and files there are to choose from; one alone is no choice. A branch is the one its turn
+   began on, where this computer keeps that turn; of the others it is not known, and that is a choice too. The files
+   are those changed last, each by as much of its path as tells it apart */
+const FILES=20;
+function wheres(P){const L=[...LINES.values()].filter(l=>inProject(l,P)),set=(L,has)=>{const s=[...new Set(L.filter(Boolean))];if(has&&!s.includes(has))s.push(has);return s};
+ const repos=set(L.map(l=>l.repo),ui.repo).sort(),br=set(L.map(l=>l.branch),ui.branch==='?'?'':ui.branch).sort(),dark=br.length>0&&L.some(l=>!l.branch&&!/^(start|end)$/.test(l.kind));
+ const all=set(L.filter(l=>l.kind==='change').sort((a,b)=>b.at-a.at).map(fkey)),fs=all.slice(0,FILES);if(ui.file&&!fs.includes(ui.file))fs.push(ui.file);
+ const cut=f=>f.split('\n'),nm=f=>{const[r,p]=cut(f),w=p.split('/');for(let k=1;k<=w.length;k++){const n=w.slice(-k).join('/');if(!fs.some(o=>o!==f&&(cut(o)[1]===n||cut(o)[1].endsWith('/'+n))))return n}return`${p} in ${r}`};
+ return{repos,branches:[...br.map(b=>[b,b]),...(dark||ui.branch==='?'?[['?','a branch not known here']]:[])],files:fs.map(f=>[f,nm(f)]),more:all.length>FILES}}
 function filters(P){const[ps,ag]=whose(P);
  const W=v=>v===''?'Everyone\u2019s':v==='me'?'Your':C.poss(v);
  return h('p',{cls:'hap9f'},D.pick(W(ui.who),[['','Everyone\u2019s'],['me','Your'],...ps.map(p=>[p,C.poss(p)])],v=>{ui.who=v;ui.follow=true;paint()},'Whose'),' sessions, ',
   D.pick(ui.agent?C.agentName(ui.agent):'every agent',[['','every agent'],...ag.map(a=>[a,C.agentName(a)])],v=>{ui.agent=v;ui.follow=true;paint()},'Which agent'),', ',
-  D.pick({'':'everything they did',change:'only changed files',turn:'only turns',life:'only starts and ends'}[ui.kind],[['','everything they did'],['change','only changed files'],['turn','only turns'],['life','only starts and ends']],v=>{ui.kind=v;ui.follow=true;paint()},'What'),'.')}
+  D.pick({'':'everything they did',change:'only changed files',turn:'only turns',life:'only starts and ends'}[ui.kind],[['','everything they did'],['change','only changed files'],['turn','only turns'],['life','only starts and ends']],v=>{ui.kind=v;ui.follow=true;paint()},'What'),...where9(P),'.',narrowed()?[' ',D.lnk('Show everything',whole)]:null,...left9(P))}
+/* where: said only where there is more than one to choose from (labels of its own: the choices of Work asked for stand on the same page) */
+function where9(P){const W=wheres(P),set=k=>v=>{ui[k]=v;ui.follow=true;paint()},out=[];
+ if(W.repos.length>1||ui.repo)out.push(', in ',D.pick(ui.repo||'every repository',[['','every repository'],...W.repos.map(r=>[r,r])],set('repo'),'In which repository'));
+ if(W.branches.length>1||ui.branch)out.push(', on ',D.pick(W.branches.find(b=>b[0]===ui.branch)?.[1]||'every branch',[['','every branch'],...W.branches],set('branch'),'On which branch'));
+ if(W.files.length>1||ui.file)out.push(', changing ',D.pick(W.files.find(f=>f[0]===ui.file)?.[1]||'any file',[['','any file'],...W.files],set('file'),W.more?`Which file, of the ${FILES} changed last`:'Which file'));
+ return out}
+/* narrowed to a branch, what cannot be said to be on it is left out, and counted */
+function left9(P){if(!ui.branch||ui.branch==='?')return[];const b=ui.branch;ui.branch='?';const n=rows(P).length;ui.branch=b;return n?[` ${pl(n,'line')} whose branch is not known here ${n===1?'is':'are'} left out.`]:[]}
 function build(P){const R=rows(P),items=[];let gi=0;const G=GAPS.filter(g=>g.to>=(C.since()||0)).sort((a,b)=>a.from-b.from);
  for(const r of R){while(gi<G.length&&G[gi].from<=r.at0)items.push(gapEl(G[gi++]));items.push(lineEl(r))}while(gi<G.length)items.push(gapEl(G[gi++]));
  return items}
 function paint(){const P=cur();if(!P||!SEC||!SEC.isConnected)return;const keep=LIST?LIST.scrollTop:0,wasEnd=atEnd();
- const R=build(P),any=R.length>0;
+ const R=build(P),any=R.some(e=>e.classList.contains('hap9r'));
  if(!LIST){LIST=h('ol',{cls:'hap9l',tabindex:'0','aria-labelledby':'hap9h',role:'log','aria-live':'off'});
   LIST.addEventListener('scroll',()=>{cut();if(ui.painting)return;const e=atEnd();if(e!==ui.follow&&cur()){ui.follow=e;if(e)ui.seen=newest(cur());note(cur())}},{passive:true});
   /* a wheel or key upward is the person's own: following stops at once, before the smooth scroll it starts has ended */
   const up=()=>{if(ui.follow){ui.follow=false;note(cur())}};LIST.addEventListener('wheel',e=>{if(e.deltaY<0)up()},{passive:true});LIST.addEventListener('keydown',e=>{if(/^(ArrowUp|PageUp|Home)$/.test(e.key))up()});
   const hold=on=>()=>{/* pointed at or focused, the list is in sight, whatever the observer has said yet: what stands at its end is seen */if(on&&!ui.hold&&ui.follow&&atEnd()&&cur())ui.seen=newest(cur());ui.hold=on;if(!on&&ui.follow)settle();else note(cur())};
   LIST.addEventListener('pointerenter',hold(true));LIST.addEventListener('pointerleave',hold(false));LIST.addEventListener('focusin',hold(true));LIST.addEventListener('focusout',e=>{if(!LIST.contains(e.relatedTarget))hold(false)()})}
- ui.painting=true;put(LIST,any?R:[h('li',{cls:'hap9e'},LINES.size||!F.missing()?(ui.who||ui.agent||ui.kind?'Nothing of that today. ':`Nothing happened in ${P.name} today that this page may show. `)+'Sessions of yours and of teammates in this project show here as they start, change files and end.':'This Huddle does not keep an account of the day yet.')]);
+ ui.painting=true;put(LIST,any?R:[h('li',{cls:'hap9e'},LINES.size||!F.missing()?narrowed()&&[...LINES.values()].some(l=>inProject(l,P))?`Nothing that happened in ${P.name} today matches what you chose.`:`Nothing happened in ${P.name} today that this page may show. `+'Sessions of yours and of teammates in this project show here as they start, change files and end.':'This Huddle does not keep an account of the day yet.'),...R]);
  NOTE=NOTE||h('p',{cls:'hap9t'});
  /* the parts themselves stay where they are: one put in anew loses the keyboard's place and where it was scrolled to */
- PICK=PICK||h('div',{});put(PICK,[filters(P)],whose(P).flat().join('|')/* a closed choice does not show what can be chosen */);
+ PICK=PICK||h('div',{});put(PICK,[filters(P)],[...whose(P).flat(),...Object.values(wheres(P)).flat(2)].join('|')/* a closed choice does not show what can be chosen */);
  LEFT=LEFT||h('div',{cls:'hap9a'},h('h2',{id:'hap9h'},'What happened today'),PICK,LIST,NOTE);NOTE.hidden=!any;
  NOW=NOW||h('div',{cls:'hap9now','aria-label':'Now'});put(NOW,nowEl(P)||[]);
  if(LEFT.parentNode!==SEC)SEC.replaceChildren(LEFT,NOW);
@@ -174,14 +205,17 @@ const cut=()=>{if(!LIST)return;const y=LIST.scrollTop,b=y+LIST.clientHeight;for(
    and scrolls away.) ---------- */
 let TOP=null;const GL=3;
 function glance(P){const V=C.view(),me=C.me();if(!V)return null;
- const ss=P.sessions.filter(s=>!s.box),ids=new Set(ss.map(s=>s.id)),open=ss.filter(s=>s.end==null).length;
- const mine=(V.waiting||[]).filter(w=>!w.session||ids.has(w.session)).length+(V.gates||[]).filter(g=>ids.has(g.session)).length,
-  theirs=ss.filter(s=>s.waits&&!s.mine&&!(s.waits.people||[]).includes(me)).length;
+ const ss=P.sessions.filter(s=>!s.box),ids=new Set(ss.map(s=>s.id)),open=ss.filter(s=>s.end==null).length,work=HUD.tasks?.waits?.(P.name)||[];
+ const mine=(V.waiting||[]).filter(w=>!w.session||ids.has(w.session)).length+(V.gates||[]).filter(g=>ids.has(g.session)).length+work.filter(w=>w.mine).length,
+  theirs=work.filter(w=>!w.mine).length+ss.filter(s=>s.waits&&!s.mine&&!(s.waits.people||[]).includes(me)).length;
  const away=[];if(PEOPLE)for(const p of P.people||[]){if(p.me)continue;const pp=PEOPLE.find(x=>x.name===p.name);for(const m of pp?.machines||[])if(!m.online&&(p.machines||[]).includes(m.name))away.push(`${C.poss(p.name)} ${m.name}`)}
  const say=[open?`${open===1?'One session is':pl(open,'session')+' are'} open`:'No session is open'];
  if(mine||theirs)say.push(`${C.plural(mine+theirs,'thing')} ${mine+theirs===1?'waits':'wait'}${mine&&theirs?`, ${mine===1?'one':mine} for you`:mine?' for you':` for ${theirs===1?'someone else':'others'}`}`);
+ {const n=HUD.tasks?.news?.(P.name)?.length||0;if(n)say.push(`${C.plural(n,'thing')} ${n===1?'is':'are'} new for you`)}
  if(away.length)say.push(`${C.list(away)} ${away.length===1?'is':'are'} away`);
- const R=rows(P).slice(-GL),go=()=>{ui.follow=true;ui.hold=false;SEC?.scrollIntoView({block:'start',behavior:C.still.matches?'auto':'smooth'});settle()};
+ /* the newest lines again only when today's list is long: a short one stands in view under it, and the same event
+    three times on one screen says nothing more (walks/day.md finding 15) */
+ const all=rows(P),R=all.length>6?all.slice(-GL):[],go=()=>{ui.follow=true;ui.hold=false;SEC?.scrollIntoView({block:'start',behavior:C.still.matches?'auto':'smooth'});settle()};
  const n=unseen(P);
  return[h('p',{cls:'hap9z'},h('b',{},'Lately'),' ',say.join('; ')+'. ',D.lnk(n&&!ui.shown?`All of today, ${n} new`:'All of today',go)),
   R.length?h('ol',{cls:'hap9l hap9y','aria-label':'The newest lines'},R.map(r=>{const li=lineEl(r);delete li.dataset.id;return li})):null]}
@@ -192,7 +226,7 @@ function top(P,V){if(!TOP)TOP=h('div',{id:'hap9top',cls:'hap9top'});put(TOP,glan
    and F.after puts them back in the same go: they are kept, so nothing of theirs may be taken into the new drawing */
 F.lift=()=>{const a=document.activeElement;HELD={at:SEC?.contains(a)||TOP?.contains(a)?a:null,y:LIST?LIST.scrollTop:0};TOP?.remove();SEC?.remove()};
 /* after the day is drawn (page.js): the section stands under the day, before New session */
-F.after=(P,V,g={})=>{if(!P||P.loose||!HUD.state?.team)return;if(ui.proj!==P.name){ui.proj=P.name;ui.follow=true;ui.hold=false;ui.seen=0}
+F.after=(P,V,g={})=>{if(!P||P.loose||!HUD.state?.team)return;if(ui.proj!==P.name){ui.proj=P.name;ui.follow=true;ui.hold=false;ui.seen=0;ui.repo=ui.branch=ui.file=''/* these are of one project */}
  const cv=C.$('#cv',V)||C.$('.none',V);if(!cv)return;
  if(!SEC){SEC=h('section',{cls:'hap9',id:'feed9','aria-label':'What happened today, and now'});
   IO=new IntersectionObserver(es=>{for(const e of es){ui.shown=e.isIntersecting;if(ui.shown)settle();else note(cur())}},{threshold:.2})}

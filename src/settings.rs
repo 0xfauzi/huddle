@@ -58,7 +58,7 @@ fn shows(b: bool) -> &'static str {
 pub const MAX_CHANGES: usize = 32;
 
 /// What of a project reaches this computer's screen: `notify.projects.<project>.<what>`.
-pub const PROJECT_FIELDS: &[&str] = &["waits", "finished", "asks", "mute", "quiet_from", "quiet_to"];
+pub const PROJECT_FIELDS: &[&str] = &["waits", "finished", "asks", "answers", "mute", "quiet_from", "quiet_to"];
 
 /// The project and the field a `notify.projects.<project>.<what>` key names.
 pub fn project_key(key: &str) -> Option<(&str, &str)> {
@@ -72,6 +72,7 @@ fn project_value(c: &Config, p: &str, f: &str) -> Value {
         "waits" => json!(n.waits),
         "finished" => json!(n.finished),
         "asks" => json!(n.asks),
+        "answers" => json!(n.answers),
         "mute" => json!(n.mute),
         "quiet_from" => json!(n.quiet_from),
         _ => json!(n.quiet_to),
@@ -254,6 +255,10 @@ pub fn check(now: &Config, key: &str, v: &Value) -> Result<Change> {
                     ("waits", b) => format!("What waits for you in {p} {} on this computer's screen.", shows(b)),
                     ("finished", b) => format!(
                         "A session of yours in {p} that finishes its turn {} on this computer's screen.",
+                        shows(b)
+                    ),
+                    ("answers", b) => format!(
+                        "Work you asked for in {p} that is blocked, finished or declined {} on this computer's screen.",
                         shows(b)
                     ),
                     (_, b) => format!(

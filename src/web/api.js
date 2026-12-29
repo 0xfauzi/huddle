@@ -56,9 +56,11 @@ const DAY=86400000;
 const midnight=ms=>{const d=new Date(ms);d.setHours(0,0,0,0);return d.getTime()};
 /* "name (short key)" as verify.rs shows a computer */
 const nameKey=s=>{const m=/^(.*) \(([^()]*)\)$/.exec(String(s));return m?{machine:m[1],key:m[2]}:{machine:String(s),key:''}};
+/* how long a computer takes to answer, in ms, rounded so that it stays calm: 0 is under 5; null is not known */
+const rtt9=n=>n==null?null:n<5?0:n<100?Math.round(n/5)*5:Math.round(n/10)*10;
 /* GET /api/people: people and their computers, as the screens read them */
 function people(r){const ps=(r.people||[]).map(p=>{const st=p.keys||null;
-  const machines=(p.computers||[]).filter(c=>c.active!==false).map(c=>({name:c.machine,key:c.key,joined:c.joined||null,by:c.let_in_by?.person||null,by_machine:c.let_in_by?.machine||null,online:!!c.online,since:c.online?null:(c.last_seen||null),seen:c.last_seen||null,via:c.link||null,lastVia:c.last_link||null,rtt:c.rtt_ms??null,here:!!c.me,older:!!c.older,came:c.came_by||null,invite:c.invite||null,
+  const machines=(p.computers||[]).filter(c=>c.active!==false).map(c=>({name:c.machine,key:c.key,joined:c.joined||null,by:c.let_in_by?.person||null,by_machine:c.let_in_by?.machine||null,online:!!c.online,since:c.online?null:(c.last_seen||null),seen:c.last_seen||null,via:c.link||null,lastVia:c.last_link||null,rtt:rtt9(c.rtt_ms),here:!!c.me,older:!!c.older,came:c.came_by||null,invite:c.invite||null,
    /* compared, per computer, where Huddle says so; else from the person's status: all of them, none, or not known */
    compared:typeof c.compared==='boolean'?c.compared:st==='verified'?true:st==='unverified'?false:null}));
   const gone=(p.computers||[]).filter(c=>c.active===false).map(c=>({name:c.machine,removed:c.removed_at||null}));
@@ -78,7 +80,7 @@ function agents(r){const since=r.since||Date.now()-14*DAY,from=midnight(Date.now
  const out=(r.agents||[]).map(a=>{const ss=(a.sessions||[]).filter(t=>t>=from),days=Array(14).fill(0);for(const t of ss){const i=Math.round((midnight(t)-from)/DAY);if(i>=0&&i<14)days[i]++}
   const pr=a.problems||[];return{id:a.id,kind:LABEL[a.id]||a.id,name:a.name,hint:a.hint||null,state:!a.connected?'found':a.finished?'connected':'unfinished',problems:pr,
    note:a.connected&&!a.finished&&pr.length?[pr[0].what.replace(/^./,c=>c.toUpperCase())+': '+pr[0].detail,todo(pr[0].todo)].filter(Boolean).join('. ').replace(/\.\./g,'.'):null,files:[],sessions:ss,days,spans:a.spans||[],connected_at:a.connected_at||null,last_hook:a.last_hook||null,open:a.open??null,health:a.health||null}});
- for(const n of r.not_found||[])out.push({id:typeof n==='string'?n:n.id||n.name,name:typeof n==='string'?n:n.name||n.id,state:'missing',days:[],sessions:[],files:[],problems:[]});
+ for(const n of r.not_found||[])out.push({id:typeof n==='string'?n:n.id||n.name,name:typeof n==='string'?n:n.name||n.id,looked:typeof n==='string'?null:n.looked||null,state:'missing',days:[],sessions:[],files:[],problems:[]});
  return{agents:out,service:!!r.service,byUp:!!r.workspace,since,days_from:from}}
 /* GET /api/settings: the values by the keys `huddle config` uses */
 function settings(r){const v=r.values||{},ppl={};for(const[k,x]of Object.entries(v))if(k.startsWith('inbound.people.')&&x)ppl[k.slice(15)]=x;
@@ -218,7 +220,7 @@ HUD.api={
  historyClear:()=>post('/api/history/clear',{}),
  setting:(key,value,end_live)=>post('/api/settings',{changes:{[key]:value},end_live:!!end_live}),
  /* what of one project reaches this computer's screen, as chosen here (config.rs, ProjectNotify; no entry: the defaults) */
- async projectNotify(name){const S=settings(await get('/api/settings'));return{waits:true,finished:false,asks:true,mute:false,quiet_from:'',quiet_to:'',...(S.notify_projects[name]||{}),show:S.notify_show,quiet_until:S.quiet_until}},
+ async projectNotify(name){const S=settings(await get('/api/settings'));return{waits:true,finished:false,asks:true,answers:true,mute:false,quiet_from:'',quiet_to:'',...(S.notify_projects[name]||{}),show:S.notify_show,quiet_until:S.quiet_until}},
  folderOff:(path,end_live)=>post('/api/folders',{folder:path,off:true,end_live:!!end_live}),
  folderOn:(path,end_live)=>post('/api/folders',{folder:path,off:false,end_live:!!end_live}),
  /* health runs when it is read; asking again runs it again */

@@ -93,8 +93,12 @@ class Browser:
 class Part:
     """One part of the story: its folder, its people, their computers, one browser."""
 
-    def __init__(self, name, people):
+    def __init__(self, name, people, write=False):
         self.name = name
+        # Writing together in a live Claude Code session (DESIGN.md "Writing together") is on only where a part asks
+        # for it (both_write.py): every other part stands each Huddle in for one without it, so the wheel they test is
+        # the one an older guest still gets.
+        self.write = write
         self.D = os.path.join(TOP, name)
         os.makedirs(self.D)
         self.people = people
@@ -132,6 +136,8 @@ class Part:
                  HUDDLE_FAKE_STREAM_LOG=os.path.join(self.D, f"stream-{who}.log"),
                  XDG_DATA_HOME=os.path.join(self.home(who), ".local", "share"),
                  STORY_OPENED=os.path.join(self.D, f"opened-{who}"))
+        if not self.write:
+            e["HUDDLE_TEST_NO_FEATURE"] = "live-write-v1"
         return e
 
     def cli(self, who, *args, timeout=180):

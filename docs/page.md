@@ -54,10 +54,17 @@ and the reference differ, this text decides. A rule that cannot hold is changed 
   opens its session or turn (yours, or one you joined) or a teammate's row. It follows the newest while the reader is at
   its end; scrolled up, or with the pointer or keyboard on it, it holds still and counts what came ("3 new lines since
   you scrolled up. Go to them"); a row cut by the list's edge is faded whole. One sentence narrows it: whose sessions,
-  which agent, what (changed files, turns, starts and ends). A line that reached this computer late keeps its own row
+  which agent, what (changed files, turns, starts and ends), and, only
+  where there is more than one to choose from, in which repository, on which branch and changing which file (the 20
+  changed last, each by as much of its path as tells it apart). A line's branch is the one its turn began on, which
+  only the computer it ran on keeps: a teammate's is "a branch not known here", never guessed, and with a branch chosen
+  the lines left out for that are counted. What matches nothing says so ("Nothing that happened in api today matches
+  what you chose."), and "Show everything" takes all choices back in one press. The strands above are not narrowed.
+  A line that reached this computer late keeps its own row
   and says when it came and from which computer; a time the page could not reach Huddle, or Huddle started again, is a
   line of its own. Right, "Now": what waits (for you, and what a session of the project waits for), each open session
-  with what it last did and how long ago, the project's computers that are away and for how long. Where a fact came
+  with what it last did and how long ago, work the person asked for that is finished or declined ("One thing is new
+  for you", until they read it), the project's computers that are away and for how long. Where a fact came
   from is said where it matters: late news, a computer that is away. Nothing is said from silence: "was last heard from
   at 13:00", never idle, stuck or done; the agent's own busy or idle is said as its agent's word. With only a mailbox:
   that a mailbox does no work, so nothing says what its person does. Each session name leads to its row, which keeps
@@ -178,6 +185,11 @@ their rules, starts a session, and looks after this computer.
   (`tests/e2e/reach_health.py`). Then the settings people change, as
   sentences; health in one line unless something waits; and, behind "Less often", the rare settings, the record of
   approvals with a check of a copy someone sent, leaving the team, and taking Huddle off.
+- **How fast a computer answers.** A teammate's computer that is connected says it on Team and on This computer:
+  "directly, 15 ms", "through the relay, 140 ms" (`D.way` in `draw.js`), to the nearest 5 ms, from 100 to the nearest
+  10; no number when it is not known or was read more than a minute ago.
+- **A session's address.** "Copy its address", at the end of a session's head and in the panel a teammate's row opens,
+  copies what `huddle send` takes ("bob/api-claude", with the computer where two have that name) and says "Copied."
 - **Rights and checks** (`rights.js`). "Who may do what" on the team: today's clock, a strand per person, each right a
   thread off it (above, what they may do in your sessions, in their colour; below, what you may do in theirs; fine for
   watching, middle for approving, thick for driving), running past now to a ring where it ends; taken back is a cut,
@@ -496,12 +508,12 @@ before it, the words showed unless one chose otherwise; a notification can be re
 quiet ends, what came meanwhile and still waits is told once, together ("While it was quiet"). The tab's count is
 there whatever is chosen. `[notify] show`, `quiet_until`, `tell_quiet` in config.toml.
 
-**Choosing, per project** (issue 23; the project's panel, "On this computer's screen"; `src/web/notice.js`). Three
-sentences with the chosen word underlined: "What waits for you here, a request to answer or a message held for you,
-shows." (default shows); "A session of yours that finishes its turn does not show." (default); "Someone who asks you
-to look at a session, or to join one, shows." (default). Then "Quiet every day from 22:00 to 08:00", in this
-computer's time, over midnight where it runs over it (the same time twice is no quiet), and "Mute api". All of it is
-the person's, on this computer only, in config.toml (`[notify.projects.api]`, keys `waits`, `finished`, `asks`,
+**Choosing, per project** (issue 23; the project's panel, "On this computer's screen"; `src/web/notice.js`). One switch for
+all of it, in the heading (off: "Nothing of api shows"), and under it one for each kind: "Something waits for you" (a
+request to answer or a message held; on), "Someone asks you to look or to join" (on), "A turn of yours ends" (off),
+"Work you asked for moves on" (blocked, finished or declined; on). Then "Quiet hours": switched on, 22:00 to 08:00, on
+a bar whose two ends are pulled or moved with the arrows by a quarter of an hour, in this computer's time. All of it is
+the person's, on this computer only, in config.toml (`[notify.projects.api]`, keys `waits`, `finished`, `asks`, `answers`,
 `mute`, `quiet_from`, `quiet_to`); it never travels to teammates and needs no window, as it gives nobody more.
 - *Only the screen.* What is not shown still waits on the page, where it always does: Now, the tab's count and its
   place. A request is answered, refused or runs out by its deadline as before; no right, window or approval reads a
@@ -509,8 +521,8 @@ the person's, on this computer only, in config.toml (`[notify.projects.api]`, ke
   What happened today, each with its session's link: that, with what waits, is where what was kept off the screen is
   read afterwards, so no other list was built.
 - *Which project.* A thing counts for the projects its session is in, as the page shows them. It shows if one of
-  those projects is not muted, has its kind chosen (where it is one of the three kinds) and is not in its quiet hours.
-  What is none of the three kinds (the wheel, a guest who came, what became of a suggestion) is kept off the screen
+  those projects is not muted, has its kind chosen (where it is one of the four kinds) and is not in its quiet hours.
+  What is none of the four kinds (the wheel, a guest who came, what became of a suggestion) is kept off the screen
   by Mute and quiet hours only. Something of no project (a message to the person's own mailbox, a session in no
   project) is kept off the screen only by the computer's own choices above, except a finished turn, which shows only
   where a project chose it. Something only of projects this computer is no longer in is not shown at all.
@@ -518,7 +530,8 @@ the person's, on this computer only, in config.toml (`[notify.projects.api]`, ke
   answered meanwhile is not. Muted is never told later.
 - *A teammate's link.* When a teammate's computer drops off and comes back, nothing they let one join is told again,
   and a guest whose link drops and joins again within 30 minutes is not told as having come in again.
-- *Task events* join here when tasks exist: `cat_of` in `foryou.rs` names the kind each thing counts as.
+- *Tasks.* One asked of the person counts as `asks`, what became of one they asked for as `answers` (`cat_of` in
+  `foryou.rs`).
 - The writer of a message to a person whose project is muted or quiet now reads that it waits on that person's page
   (as with quiet above), never that it showed.
 
@@ -768,8 +781,10 @@ project day, one section after New session, "Work asked for", with the underline
 - **Groups.** Waiting for you, Open, Blocked, With someone no longer in the project, and Done, declined or cancelled
   (the last five; the rest behind "Show N more"). A sentence filters by person, repository and branch where there is
   a choice. How old the news is shows past ten minutes, and the other computer being away says this is its last news.
+- **Asking.** A title is enough; without one, "It needs a title first." stands beside the button.
 - **Answers.** The one asked: Take it or Decline. Once taken, one next step stands alone (Give the result; when
-  blocked, Say how it goes) and the rest are behind "Other answers". The asker: Cancel it.
+  blocked, Say how it goes) and the rest are behind "Other answers". The asker: Cancel it and,
+  when it is blocked, "Answer bob", which opens Write to bob with the title and bob's words quoted.
 - **Handover.** A task with what remains, decisions made, tests run, files, repository, branch and revision. An agent
   prepares it and nothing goes until the person reads it: "Read and send" turns its row into the form, whose fields
   are exactly what goes ("Fields left empty are not sent"); "Send to bob" sends it. A repository the project does not
@@ -778,6 +793,12 @@ project day, one section after New session, "Work asked for", with the underline
   in the header's line (a press leads to its row) and on the computer's own notification, under the project's
   "asks" choice. The notification's words are who asked and in which project; the task's own words come only where
   the person chose words.
+- **What became of it.** The asker is told when someone else blocks, finishes or declines it, once, also across a
+  restart ("bob is blocked on work you asked for in api"), under the project's "answers" choice. Until they read it
+  the header's line names the task as it does a message, where neither Now nor its row is in view. Blocked waits for
+  the asker: it is counted and stands in Now until it moves on. Finished and declined are new and wait for nothing: they are not
+  in the tab's count. Pressing its title in Now, opening its row, "Answer bob" or "Seen" reads it; that is kept on this
+  computer, by the answer's id, so a newer answer is new again (`task_heads.read`).
 
 ## Checks
 `tests/web/run.js` drives the page by real clicks against a stub daemon (`tests/web/stub.js`): a new person starts
@@ -837,12 +858,12 @@ in a repository no project of this person's (shared with its owner) lists appear
   longer has are listed from history. At most 20000 sessions, the latest, with `cut: true`.
 - `GET /api/feed?after=N` (`since=ms` on the first ask, with `after=0`; `src/daemon/web/feed.rs`): `{now, up, next,
   more, oldest, lines: [{id, at, told, here, person, machine, session, label, agent, repo, projects, kind, inside,
-  file?, prompt?, turn_at?, by?}]}`. The activity log's events after the id `after`, at most 500 (`more` when there
+  file?, prompt?, turn_at?, by?, branch?}]}`. The activity log's events after the id `after`, at most 500 (`more` when there
   are others: ask again from `next`), so a page asks from its last `next` and gets each event once, a late one too.
   `kind`: `start`, `end`, `change` (an edit or write, `file`), and only for a session this person is in (`inside`):
   `prompt` (with the turn's first line and its time, from history) and `stop`. A teammate's event only where a project
   both computers are in lists its repository now. `told` is when it reached this computer; `here`, that this
-  computer's own hook saw it; `up`, when this Huddle started (a change says it started again).
+  computer's own hook saw it; `branch`, on `inside` lines, the branch its turn began on, null when not known; `up`, when this Huddle started (a change says it started again).
 - `GET /api/view`: each session also has `overlaps: [{file, session, person, at}]`: for each file another person's
   session also changed (`also_changing`), that session's activity id, its person, and when the overlap was found (the
   later of the two changes); only where this person may see the other session. At most 50 a session.

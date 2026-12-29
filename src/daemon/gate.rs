@@ -98,11 +98,23 @@ impl GateState {
 }
 
 fn allow(request: Option<String>) -> GateVerdict {
-    GateVerdict { allow: true, reason: String::new(), request }
+    GateVerdict { allow: true, reason: String::new(), request, ask: false }
 }
 
 fn deny(reason: String, request: Option<String>) -> GateVerdict {
-    GateVerdict { allow: false, reason, request }
+    GateVerdict { allow: false, reason, request, ask: false }
+}
+
+/// The permission modes in which Claude Code shows a hook's "ask" to its person (code.claude.com/docs hooks and
+/// permissions, read on 2026-12-29: default and acceptEdits prompt; plan prompts for what is not read-only; in auto
+/// mode the ask goes to the prompt, not the classifier). In bypassPermissions and dontAsk the documents do not say an
+/// ask is shown, so the call is refused there, as is a mode Huddle does not know.
+const ASKING_MODES: [&str; 4] = ["default", "acceptEdits", "plan", "auto"];
+
+/// Whether the agent, in this mode, asks its own person when the gate says ask. Only Claude Code: Codex parses an
+/// "ask" and runs the call (its hooks page).
+pub(super) fn can_ask_you(agent: &str, mode: Option<&str>) -> bool {
+    agent == "claude-code" && mode.is_some_and(|m| ASKING_MODES.contains(&m))
 }
 
 fn error_text(e: &str) -> String {
@@ -240,6 +252,40 @@ impl Daemon {
             );
             return Ok(denied_here(why, text));
         }
+        // A rule that waits for the session's own person: Claude Code asks them, in its own prompt (also where its own
+        // settings would let the call through); where it cannot ask, the call is refused, never let through.
+        if gate::asks_you(&policy.approvers) {
+            let pname = team.projects().into_iter().find(|p| p.id == project).map_or(project.clone(), |p| p.name);
+            let what = super::web::rights_rule_words(&rule);
+            let mode = c.mode.clone().unwrap_or_default();
+            if can_ask_you(&c.agent, c.mode.as_deref()) {
+                let row = RecordBody::AskedHere {
+                    tool: c.tool.clone(),
+                    input_hash: input_hash.clone(),
+                    project: project.clone(),
+                    rule: rule.clone(),
+                    mode: util::one_line(&mode, 32),
+                };
+                let refs = Refs { request: None, session: Some(&session), call: Some(&c.tool_use_id) };
+                self.record_now(&row, refs, None);
+                return Ok(GateVerdict {
+                    allow: false,
+                    reason: format!("Huddle: in {pname}, {what} wait for your yes."),
+                    request: None,
+                    ask: true,
+                });
+            }
+            let why = if c.agent != "claude-code" {
+                format!("{} cannot ask its user through Huddle", crate::agent::display_name(&c.agent))
+            } else {
+                format!("Claude Code runs in {} mode here, where it may not ask its user", util::one_line(&mode, 32))
+            };
+            let text = format!(
+                "Huddle: in {pname}, {what} wait for your user's yes, and {why}, so this call was not run. Tell your \
+                 user."
+            );
+            return Ok(denied_here(why, text));
+        }
         let floor = approval::min_wait_ms();
         let wait_ms = if floor < MIN_WAIT_SECS as i64 * 1000 {
             // Debug builds' `HUDDLE_TEST_GATE_WAIT_MS`.
@@ -335,7 +381,8 @@ impl Daemon {
             if p.archived || !p.has(&me) || !p.lists(repo) {
                 continue;
             }
-            if let Some((pol, _)) = policies.get(&p.id) {
+            // A rule that waits for you sends nothing to a teammate: its calls come to you, as Claude Code's own do.
+            if let Some((pol, _)) = policies.get(&p.id).filter(|(pol, _)| !gate::asks_you(&pol.approvers)) {
                 let v = out.get_or_insert_with(Vec::new);
                 for a in &pol.approvers {
                     if !v.contains(a) {
@@ -471,6 +518,10 @@ impl Daemon {
         let Some(team) = self.team_state() else { return };
         let refs = Refs { request: None, session: Some(session), call: Some(&s.tool_use_id) };
         let earlier = self.inner.lock().unwrap().store.record_for_call(session, &s.tool_use_id).unwrap_or_default();
+        // Asked of the session's own person by Claude Code: their answer is Claude Code's, and it ran on it.
+        if earlier.iter().any(|r| r.kind == "asked_here") {
+            return;
+        }
         if earlier.iter().any(|r| r.kind == "denied_local") {
             log(&format!("approval gate: a call denied here ran ({})", util::one_line(&s.tool, 64)));
             let row = RecordBody::RanAfterDeny { input_hash: s.input_hash.clone(), failed: s.failed };
@@ -654,7 +705,7 @@ impl Daemon {
     pub(in crate::daemon) fn gate_approvers_ok(&self, approvers: &[String]) -> Result<()> {
         let team = self.team_state().ok_or_else(|| anyhow!("this machine is in no team"))?;
         let people: Vec<String> = team.active().map(|m| m.person.clone()).collect();
-        for a in approvers {
+        for a in approvers.iter().filter(|a| *a != gate::YOU) {
             if *a == self.person {
                 bail!("you cannot approve your own sessions' calls: name a teammate");
             }
@@ -786,6 +837,72 @@ mod tests {
 
     fn last(d: &Daemon) -> RecordRow {
         rows(d).last().unwrap().clone()
+    }
+
+    fn set_you(w: &World, rules: &[&str]) {
+        let rules: Vec<String> = rules.iter().map(|r| r.to_string()).collect();
+        w.a.gate_set("api", &rules, &[gate::YOU.to_string()], None).unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_rule_for_you_lets_claude_code_ask_and_sends_nothing() {
+        let w = gate_world();
+        set_you(&w, &["writes"]);
+        let v = w.a.gate_check(call("t1", push())).await.unwrap();
+        assert!(v.ask && !v.allow && v.request.is_none(), "{v:?}");
+        assert!(v.reason.contains("wait for your yes"), "{}", v.reason);
+        assert!(super::super::approvals::tests::sent(&w.a).is_empty());
+        assert_eq!(last(&w.a).kind, "asked_here");
+        // It ran on the person's own yes: no `ungated` row.
+        seen(&w, "t1", push()).await;
+        assert_eq!(last(&w.a).kind, "asked_here");
+        // A call no rule gates is allowed as before.
+        let mut c = call("t2", json!({"file_path": format!("{CWD}/a")}));
+        c.tool = "Read".into();
+        assert_eq!(w.a.gate_check(c).await.unwrap(), allow(None));
+    }
+
+    #[tokio::test]
+    async fn a_rule_for_you_refuses_where_the_agent_cannot_ask() {
+        for (agent, mode) in [
+            ("codex", Some("default")),
+            ("claude-code", Some("bypassPermissions")),
+            ("claude-code", Some("dontAsk")),
+            ("claude-code", None),
+            ("claude-code", Some("someday")),
+        ] {
+            let w = gate_world();
+            set_you(&w, &["writes"]);
+            let mut c = call("t1", push());
+            c.agent = agent.into();
+            c.mode = mode.map(str::to_string);
+            let v = w.a.gate_check(c).await.unwrap();
+            assert!(!v.allow && !v.ask, "{agent} {mode:?}: {v:?}");
+            assert!(v.reason.contains("was not run"), "{}", v.reason);
+            assert_eq!(last(&w.a).kind, "denied_local");
+        }
+    }
+
+    #[test]
+    fn a_rule_for_you_is_you_alone_and_older_huddles_find_no_one_in_it() {
+        assert!(gate::parse_policy("p", &["writes".into()], &[gate::YOU.into(), "bob".into()], None).is_err());
+        let p = gate::parse_policy("p", &["writes".into()], &[gate::YOU.into()], None).unwrap();
+        assert_eq!(p.approvers, vec![gate::YOU.to_string()]);
+        // No person can have the name: an older daemon asks a teammate called "@you", finds none, and refuses.
+        assert!(gate::parse_policy("p", &["writes".into()], &["@you-not".into()], None).is_err());
+        // A verdict to ask reads, in a hook that does not know `ask`, as a deny with its reason.
+        let v = GateVerdict { allow: false, reason: "r".into(), request: None, ask: true };
+        let old: Value = serde_json::to_value(&v).unwrap();
+        assert_eq!(old["allow"], false);
+    }
+
+    #[tokio::test]
+    async fn an_old_rule_for_teammates_still_asks_them() {
+        let w = gate_world();
+        set(&w, &["writes"]);
+        let (h, _req) = asking(&w, call("t1", push())).await;
+        h.abort();
+        assert!(kinds(&w.a).contains(&"request".to_string()));
     }
 
     #[tokio::test]

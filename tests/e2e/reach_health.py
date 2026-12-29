@@ -9,11 +9,14 @@ server started as Claude Code starts it, and its hooks are `huddle hook claude-c
 - Set up, nothing came yet: unknown (not a problem), with one next step to send a prompt; the page says so in a sentence.
 - Active: the last event is named with its time, one session has Huddle's tools now, nothing to do.
 - After Huddle started again: the last event came before that, said so; one prompt shows it still reaches Huddle.
+- bob's computer, linked, says how it is reached and how fast, on This computer and on Team, and as soon as it is off
+  no longer.
 - No prompt, folder or home path reaches the doctor's report, the page's agents, or bob.
 """
 import json, os, re, subprocess, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from page_story import Part, team_cli, until, BIN
+from tasks import pictures
 
 P = Part("reach_health", {"alice": "mbp", "bob": "xps"})
 SECRET = "rename the secret-prompt-words"
@@ -73,6 +76,21 @@ def body():
     P.check("the page says it in a sentence, with what to do", "Nothing has come from it yet" in t and "send one prompt" in t, t)
     P.shot("alice", "1-no-events")
 
+    way = r"(directly|through (the|this computer.s) relay), (\d+|under 5) ms"
+    net = "[...document.querySelectorAll('.net9 .kl')].map(e=>e.textContent).join(' | ')"
+    P.click("alice", "Network, storage", loose=True)
+    t = until(lambda: (lambda t: re.search(way, t) and t)(js("alice", net)), 40) or js("alice", net)
+    P.check("This computer: how bob's is reached and how fast it answers", re.search(way, t), t)
+    P.check("... rounded", all(int(n) % 5 == 0 for n in re.findall(r"(\d+) ms", t)), t)
+    pictures(P, "alice", "link-here", "document.querySelector('.net9 .kl')")
+    P.click("alice", "Team")
+    time.sleep(2)
+    P.click("alice", "bob", loose=True)
+    t = until(lambda: (lambda t: re.search("Online, " + way, t) and t)(P.text("alice")), 20) or P.text("alice")
+    P.check("Team: the same of bob's computer", re.search("Online, " + way, t), t[-1500:])
+    pictures(P, "alice", "link-team", "[...document.querySelectorAll('*')].reverse().find(e=>/^Online, /.test(e.innerText||''))")
+    P.open_huddle("alice")
+
     srv = mcp("alice")
     try:
         hook("alice", work, "session-start")
@@ -109,6 +127,11 @@ def body():
     finally:
         srv.stdin.close()
         srv.wait(10)
+    P.click("alice", "Network, storage", loose=True)
+    P.check("linked: the speed is said", until(lambda: " ms" in (js("alice", net) or ""), 40), js("alice", net))
+    P.cli("bob", "stop", timeout=60)
+    t = until(lambda: (lambda t: t is not None and "offline" in t and " ms" not in t and [t])(js("alice", net)), 60)
+    P.check("bob's computer off: no speed is said", bool(t), js("alice", net))
     for f in os.listdir(P.hh("bob")):
         if f.endswith(".log"):
             log = open(os.path.join(P.hh("bob"), f), errors="replace").read()

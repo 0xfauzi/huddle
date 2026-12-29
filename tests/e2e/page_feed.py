@@ -11,7 +11,8 @@ tests/e2e/page_feed_browser.js, which runs the hooks itself at each step. It che
   project of theirs lists, never do;
 - alice's own prompt is a line with its words, and the line opens that turn;
 - the account follows the newest; scrolled up it holds still and counts what is new; "Go to them" goes there;
-- narrowing to one person;
+- narrowing to one person, a repository, a branch (one not known here is said as not known, never guessed) and a file,
+  each offered only where there is more than one; nothing that matches is said as that, and one press shows all again;
 - a lost link to Huddle: no line twice, time order, the gap said as a gap;
 - bob's computer away: Now says so.
 """
@@ -27,9 +28,10 @@ def main():
     failed = False
     try:
         team(W, ["alice", "bob"])
-        project(W, "alice", "web", ["acme/web"], ["bob"])
+        project(W, "alice", "web", ["acme/web", "acme/docs"], ["bob"])
         dirs = {"alice": W.checkout("alice", "web"), "bob": W.checkout("bob", "web"),
-                "bob_other": W.checkout("bob", "other")}
+                "bob_other": W.checkout("bob", "other"),
+                "alice_docs": W.checkout("alice", "docs")}
         keep(W, wait=False)
         json.dump(dirs, open(os.path.join(W.D, "dirs.json"), "w"))
         env = dict(os.environ, HUDDLE_BIN=BIN,

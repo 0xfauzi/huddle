@@ -606,6 +606,16 @@ impl Store {
             );
             CREATE INDEX IF NOT EXISTS task_events_task ON task_events (task);",
         )?;
+        // `read`: the answer (its event) the person last read of a task they asked for. What came before Huddle kept
+        // this is no news.
+        if !db.prepare("SELECT 1 FROM pragma_table_info('task_heads') WHERE name='read'")?.exists([])? {
+            db.execute("ALTER TABLE task_heads ADD COLUMN read TEXT", [])?;
+            db.execute(
+                "UPDATE task_heads SET read = (SELECT id FROM task_events e WHERE e.task = task_heads.id
+                   AND json_extract(e.body, '$.kind') IN ('blocked', 'result', 'decline') ORDER BY at DESC, id DESC LIMIT 1)",
+                [],
+            )?;
+        }
         Ok(Store { db, inbox, keep_mail: false })
     }
 
@@ -2708,6 +2718,8 @@ pub struct TaskRow {
     pub draft: bool,
     pub asker: Option<String>,
     pub updated: i64,
+    /// The answer (its event) the person last read of it.
+    pub read: Option<String>,
 }
 
 impl Store {
@@ -2718,6 +2730,7 @@ impl Store {
             draft: r.get::<_, i64>(1).unwrap_or(0) != 0,
             asker: r.get(2).ok().flatten(),
             updated: r.get(3).unwrap_or(0),
+            read: r.get(4).ok().flatten(),
         }))
     }
 
@@ -2748,7 +2761,7 @@ impl Store {
     pub fn task(&self, id: &str) -> Result<Option<TaskRow>> {
         Ok(self
             .db
-            .query_row("SELECT head, draft, asker, updated FROM task_heads WHERE id = ?1", [id], Self::task_row)
+            .query_row("SELECT head, draft, asker, updated, read FROM task_heads WHERE id = ?1", [id], Self::task_row)
             .optional()?
             .flatten())
     }
@@ -2761,9 +2774,14 @@ impl Store {
     /// Every task kept here, newest first.
     pub fn tasks(&self) -> Result<Vec<TaskRow>> {
         let mut st =
-            self.db.prepare("SELECT head, draft, asker, updated FROM task_heads ORDER BY at DESC LIMIT 2000")?;
+            self.db.prepare("SELECT head, draft, asker, updated, read FROM task_heads ORDER BY at DESC LIMIT 2000")?;
         let rows = st.query_map([], Self::task_row)?;
         Ok(rows.filter_map(|r| r.ok().flatten()).collect())
+    }
+
+    /// The person read this answer (an event) of a task they asked for.
+    pub fn task_read(&self, id: &str, event: &str) -> Result<bool> {
+        Ok(self.db.execute("UPDATE task_heads SET read = ?2 WHERE id = ?1 AND read IS NOT ?2", params![id, event])? > 0)
     }
 
     pub fn task_forget(&self, id: &str) -> Result<()> {

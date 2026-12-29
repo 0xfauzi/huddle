@@ -32,7 +32,8 @@ pub struct Policy {
     pub project: String,
     /// Each rule's text, as `parse_rule` writes it.
     pub rules: Vec<String>,
-    /// Who may answer. Empty: anyone with a live approve grant.
+    /// Who may answer. Empty: anyone with a live approve grant. `[YOU]`: the session's own person, asked by the agent
+    /// itself (Claude Code's own prompt); an agent that cannot ask so is refused the call.
     pub approvers: Vec<String>,
     pub wait_secs: u64,
 }
@@ -116,6 +117,16 @@ pub fn parse_rule(s: &str) -> Result<Rule> {
 }
 
 /// A project's policy from what `huddle gate set` was given. The wait defaults to `approval::DEFAULT_WAIT_SECS`.
+/// The approver that means the session's own person. Not a name a person can have (names are lowercase letters,
+/// digits and hyphens), so an older Huddle that folds such a policy finds no teammate of that name and refuses the
+/// call: it stays gated.
+pub const YOU: &str = "@you";
+
+/// Whether a policy's calls are asked of the session's own person.
+pub fn asks_you(approvers: &[String]) -> bool {
+    approvers.iter().any(|a| a == YOU)
+}
+
 pub fn parse_policy(project: &str, rules: &[String], approvers: &[String], wait_secs: Option<u64>) -> Result<Policy> {
     if rules.is_empty() {
         bail!("give at least one rule (such as writes, class:shell or command:git push)");
@@ -134,7 +145,13 @@ pub fn parse_policy(project: &str, rules: &[String], approvers: &[String], wait_
         bail!("a policy names at most {MAX_APPROVERS} approvers");
     }
     let mut people: Vec<String> = Vec::new();
-    for a in approvers {
+    if asks_you(approvers) {
+        if approvers.iter().any(|a| a != YOU) {
+            bail!("a rule waits for you, or for teammates: not both");
+        }
+        people.push(YOU.to_string());
+    }
+    for a in approvers.iter().filter(|a| *a != YOU) {
         if !(1..=64).contains(&a.len()) || !a.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
         {
             bail!("'{a}' is not a teammate's name");

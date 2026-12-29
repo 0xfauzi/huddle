@@ -11,6 +11,14 @@ use serde_json::Value;
 
 /// What a machine announces in its presence when it takes the live-session frames.
 pub const FEATURE: &str = "live-v1";
+/// What a machine announces when it writes together in a live session (DESIGN.md, "Writing together"): it signs a
+/// prompt with its own epoch (`joined::JoinedView::write`) and takes a waiting prompt of its own out (`live_out`). A
+/// guest without it keeps the wheel.
+pub const WRITE_FEATURE: &str = "live-write-v1";
+/// Prompts one person may have waiting in a live session where more than one writes (a choice: nobody fills it).
+pub const MAX_NEXT_PER_PERSON: usize = 3;
+/// How long a right to write that Huddle's window gives lasts, at most, in minutes (a choice: a working day).
+pub const WRITE_MINUTES: u64 = 8 * 60;
 /// The variables a started Claude Code does not get: they would tie it to the session that ran `huddle live`.
 pub const DROPPED_VARS: [&str; 6] = [
     "CLAUDECODE",
@@ -304,6 +312,39 @@ pub struct Info {
     /// The host's Huddle takes a guest's ask for the wheel. Absent from older ones: their guests are offered no ask.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub asks: bool,
+    /// More than one person writes (DESIGN.md, "Writing together"): the host and `writers` all write, in one queue.
+    /// Absent from older Huddles and in a Codex session, which keep the wheel.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub together: bool,
+    /// The guests who may write now, the host not among them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub writers: Vec<Writer>,
+    /// The prompts that wait, in the order they will go in; the host may take out any, a guest their own.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub next: Vec<Next>,
+    /// Guests whose Huddle is older: they keep the wheel, and write only while the host hands it to them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub older: Vec<String>,
+}
+
+/// A guest who may write to the live session now.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Writer {
+    pub person: String,
+    /// Their machine, short.
+    pub machine: String,
+    pub since: i64,
+}
+
+/// A prompt that waits its turn.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Next {
+    pub id: String,
+    /// Who wrote it; None: the host.
+    #[serde(default)]
+    pub by: Option<String>,
+    pub text: String,
+    pub at: i64,
 }
 
 /// How the wheel of a live session stands, beyond who drives now (`Info::driver`).
@@ -412,6 +453,10 @@ pub enum Action {
     GiveBack,
     /// The host takes back a prompt of theirs that waits its turn, named by its words as the views show them.
     Unqueue { text: String },
+    /// Lets a guest write too (`write`), or lets them only watch (`watch`), at once (`daemon::write`).
+    May { person: String, may: String },
+    /// Takes a prompt that waits out of the queue: the host any, a guest their own.
+    TakeOut { id: String },
 }
 
 impl Action {
@@ -798,6 +843,10 @@ pub fn for_guest(ev: &Event, home: &str) -> Option<Event> {
             i.folder = f(&i.folder, 1000);
             i.acting = false;
             i.queue.clear();
+            // What waits: a prompt's words, cut as a prompt is when it goes in (it would show then anyway).
+            for n in &mut i.next {
+                n.text = f(&n.text, MAX_PROMPT);
+            }
             Event::Info { info: Box::new(i) }
         }
         Event::Notice { kind, text, turn, files } => Event::Notice {

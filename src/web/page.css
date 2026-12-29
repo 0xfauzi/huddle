@@ -71,7 +71,7 @@ header p{margin:0;color:var(--mid)}
 .stop .say{font-size:14px;color:var(--invmid);text-decoration:underline;text-underline-offset:3px;margin-left:4px}#why{font:inherit;font-size:14px;width:100%;background:none;border:0;border-bottom:1.5px solid var(--invmid);color:var(--inv);padding:6px 0;outline:none}#why::placeholder{color:var(--invmid)}
 .stop .say.add9{margin-left:0;padding-left:0;padding-right:0}
 .stop .df.long{max-height:228px;overflow-y:auto;margin-right:-10px;padding-right:10px;scrollbar-color:var(--invmid) transparent;box-shadow:0 1px 0 var(--mid)}.stop .cmd.long{font-size:13px;line-height:20px;max-height:200px;margin-right:-10px;padding-right:10px;margin-bottom:12px;scrollbar-color:var(--invmid) transparent;box-shadow:0 1px 0 var(--mid)}.cl{display:grid;grid-template-columns:22px 1fr}.cl i{font-style:normal;color:var(--invmid);font-size:11.5px}.cl span{white-space:pre-wrap}.cl mark,.hid{background:var(--p1);color:#101113;border-radius:4px;padding:1px 4px;font-size:11.5px}.stop .warn{color:var(--inv);margin-bottom:14px}.stop .k:disabled{background:none;color:var(--invmid);box-shadow:inset 0 0 0 1.5px var(--mid);cursor:default}
-.gate{display:grid;grid-template-columns:1fr auto;gap:8px 12px;margin-bottom:14px;font-size:15px}.gate b::before{content:"";display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--who);margin-right:8px}.gate .left{color:var(--invmid);font-variant-numeric:tabular-nums}.gate i{grid-column:1/-1;height:5px;border-radius:3px;background:linear-gradient(90deg,var(--who) calc(var(--left,1)*100%),color-mix(in srgb,var(--invmid) 35%,transparent) 0)}
+.gate{display:grid;grid-template-columns:1fr auto;gap:8px 12px;margin-bottom:14px;font-size:15px}.gate b::before{content:"";display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--who);margin-right:8px}.gate .left{color:var(--invmid);font-variant-numeric:tabular-nums}.gate i{grid-column:1/-1;height:5px;border-radius:3px;background:linear-gradient(var(--who),var(--who)) 0 0/calc(var(--left,1)*100%) 100% no-repeat color-mix(in srgb,var(--invmid) 35%,transparent)}
 .said.full{-webkit-line-clamp:none;max-width:62ch}.open .said.full p{margin:0 0 12px;font-size:16px;line-height:23px;letter-spacing:0}.open .said.full p:first-child{font-size:20px;line-height:27px;letter-spacing:-.01em}.said.full button,.did-l button{font-size:14px;color:var(--mid);text-decoration:underline;text-underline-offset:3px}
 .did-l{list-style:none;margin:0;padding:0;font-size:14px;line-height:19px;max-width:660px}.did-l li{display:flex;flex-wrap:wrap;align-items:baseline;column-gap:8px;padding:3px 0}.did-l span{color:var(--mid)}.did-l li>span:first-child{min-width:34px}.did-l b{font-weight:400;font-size:13.5px;line-height:18px;overflow-wrap:anywhere;min-width:0}.did-l pre{flex-basis:100%;margin:6px 0 8px 42px;padding:0 0 0 12px;border-left:2px solid var(--rule);font-size:13px;line-height:18.2px;white-space:pre-wrap}.did-l .bad{color:var(--ink);font-weight:600}
 .day{margin-top:44px;position:relative}.dh{display:grid;align-items:end;padding-bottom:10px}.dh h2{font-size:15px;font-weight:600;margin:0}.hours{position:relative;height:18px;font-size:13px;color:var(--mid);font-variant-numeric:tabular-nums}.hours span{position:absolute;transform:translateX(-50%)}
@@ -204,11 +204,11 @@ body.bare header{display:none}
 .wc strong{font:500 44px/1 Spline,monospace;letter-spacing:.08em}
 /* being done: the ring breathes, as the restart's does */
 .do9{padding:10px 0 6px}.do9 .go9{margin:0 0 12px}.do9 p{margin:0;color:var(--mid)}.do9 b{display:block;color:var(--ink)}
-/* waiting: the light (draw.js D.light) goes along the line once in 2.4 s */
-.lit9 path{stroke-opacity:0;animation:lit9 2.4s cubic-bezier(.4,.1,.6,.9) infinite}@keyframes lit9{0%{stroke-dashoffset:var(--l0);stroke-opacity:0}18%,80%{stroke-opacity:var(--lo)}100%{stroke-dashoffset:var(--l1);stroke-opacity:0}}
+/* waiting: the dot (draw.js D.light) goes along the line once in 2.4 s. Flat: no fade anywhere on the page */
+.lit9 path{stroke-width:0;animation:lit9 2.4s cubic-bezier(.4,.1,.6,.9) infinite}@keyframes lit9{0%{stroke-dashoffset:0;stroke-width:0}16%,84%{stroke-width:var(--w)}100%{stroke-dashoffset:var(--l1);stroke-width:0}}
 /* words that wait are followed by their line, as a name is by its strand: never under them, where a line means a link. It takes no room, so nothing moves when it goes */
-.wy9::after{content:'';display:inline-block;vertical-align:middle;margin:0 -92px 0 12px;width:80px;height:2px;border-radius:2px;background:linear-gradient(90deg,transparent,var(--me9,var(--ink)) 50%,transparent) no-repeat,var(--life);background-size:44px 2px,auto;animation:wy9 2.4s cubic-bezier(.4,.1,.6,.9) var(--w9,0s) infinite}
-@keyframes wy9{from{background-position:-40px 0,0 0}to{background-position:76px 0,0 0}}
+.wy9::after{content:'';display:inline-block;vertical-align:middle;margin:0 -92px 0 12px;width:80px;height:2px;border-radius:2px;background:linear-gradient(var(--me9,var(--ink)),var(--me9,var(--ink))) no-repeat,var(--life);background-size:14px 2px,auto;animation:wy9 2.4s cubic-bezier(.4,.1,.6,.9) var(--w9,0s) infinite}
+@keyframes wy9{from{background-position:-14px 0,0 0}to{background-position:80px 0,0 0}}
 /* a button at work breathes, as the ring that waits for Huddle does */
 button.wy9::after{content:none}button.wy9{animation:bre9 2.4s ease-in-out var(--w9,0s) infinite}@keyframes bre9{50%{opacity:.5}}
 @media(prefers-reduced-motion:reduce){.wy9::after{animation:none;background-position:18px 0,0 0}button.wy9{animation:none}}
@@ -1304,8 +1304,6 @@ ul.hl9 li .k{grid-column:3;grid-row:1}
 /* wider, the hairline where you joined is drawn once, over the strands too */#join9{z-index:3}
 .still9 button.ask:not(.open):hover b{text-decoration:none}
 /* the unfolded turns scroll under the names' column and the live column: the strands fade out over 24 px at both edges, never a square cut */
-#map.wide9 .cover9::before{content:"";position:absolute;top:0;bottom:0;left:-24px;width:24px;background:linear-gradient(to right,transparent,var(--bg))}
-#map.wide9 .cover9.l9::before{left:auto;right:-24px;background:linear-gradient(to left,transparent,var(--bg) 70%)}
 /* (p9-live, closing list) a clamped headline keeps its descenders: the box reaches under the last baseline, the rows below do not move */
 #map .ask:not(.strip) b{padding-bottom:.2em;margin-bottom:-.2em}#map .ask.now:not(.strip) b{margin-bottom:calc(-.2em - 2px)}
 /* a phone: the strands and their names scroll with the page, as in the prototype, so nothing passes over a strand */
@@ -1426,7 +1424,7 @@ textarea.f9{resize:none;overflow:hidden;min-height:0;display:block;white-space:p
 .stop.theirs9{background:none;color:var(--ink);border-radius:0;padding-top:14px;padding-bottom:4px}
 .stop.theirs9 p,.stop.theirs9 .of,.stop.theirs9 .gate .left,.stop.theirs9 .df div,.stop.theirs9 .cl i{color:var(--mid)}
 .stop.theirs9 .df .ad,.stop.theirs9 .warn,.stop.theirs9 .cmd,.stop.theirs9 h3{color:var(--ink)}
-.stop.theirs9 .gate i{background:linear-gradient(90deg,var(--who) calc(var(--left,1)*100%),var(--rule) 0)}
+.stop.theirs9 .gate i{background:linear-gradient(var(--who),var(--who)) 0 0/calc(var(--left,1)*100%) 100% no-repeat var(--rule)}
 .stop.theirs9 .df.long,.stop.theirs9 .cmd.long{scrollbar-color:var(--bar) transparent;box-shadow:0 1px 0 var(--rule)}
 /* (waits, last round) refusals made on another page of this computer or by a program here: one quiet grey line under what
    waits, its list once opened (DECISIONS 12) */
@@ -1569,7 +1567,7 @@ textarea.wtx9::selection{color:transparent;background:color-mix(in srgb,var(--mi
 /* ---- words as they are written (words9.js) ---- */
 /* the Session view: the running turn's column holds the newest words at its bottom, in ink, the oldest fading out at
    the top once they reach past it (prototype moment 2, proto.css live9) */
-.said.live9{display:flex;flex-direction:column;justify-content:flex-end;-webkit-line-clamp:none;max-height:250px;overflow:hidden;color:var(--ink);-webkit-mask-image:linear-gradient(transparent,#000 36px);mask-image:linear-gradient(transparent,#000 36px)}
+.said.live9{display:flex;flex-direction:column;justify-content:flex-end;-webkit-line-clamp:none;max-height:250px;overflow:hidden;color:var(--ink);}
 .said.live9 p{margin:0 0 6px;flex:none}
 .said.live9.all9{-webkit-mask-image:none;mask-image:none}
 @media(max-width:559px){.said.live9{max-height:214px}}
@@ -1966,7 +1964,7 @@ section.fold9 svg path.tm-hair{stroke-linecap:round}
 #access .wr9a{font-size:15px;color:var(--ink);text-decoration-color:var(--ink)}
 /* lane session: a finished answer reads from its start (words9.js done) */
 .said.live9.done9{justify-content:flex-start;max-height:520px;-webkit-mask-image:none;mask-image:none}
-.said.live9.done9.cut9{-webkit-mask-image:linear-gradient(#000 calc(100% - 36px),transparent);mask-image:linear-gradient(#000 calc(100% - 36px),transparent)}
+.said.live9.done9.cut9{-webkit-mask-image:none;mask-image:none}
 .said.live9.done9.open9{max-height:none}
 .more9a{font-size:14px;margin-top:6px;justify-self:start;align-self:start}
 #cv .lb.fold9 .fo9k{display:block;font-size:13px;line-height:18px;color:var(--mid);margin-top:2px}
@@ -1996,7 +1994,7 @@ section.fold9 svg path.tm-hair{stroke-linecap:round}
 #access .wr9a{font-size:15px;color:var(--ink);text-decoration-color:var(--ink)}
 /* lane session: a finished answer reads from its start (words9.js done) */
 .said.live9.done9{justify-content:flex-start;max-height:520px;-webkit-mask-image:none;mask-image:none}
-.said.live9.done9.cut9{-webkit-mask-image:linear-gradient(#000 calc(100% - 36px),transparent);mask-image:linear-gradient(#000 calc(100% - 36px),transparent)}
+.said.live9.done9.cut9{-webkit-mask-image:none;mask-image:none}
 .said.live9.done9.open9{max-height:none}
 .more9a{font-size:14px;margin-top:6px;justify-self:start;align-self:start}
 /* the first days: a session's turns under its strand (page.js, ONE9) */
@@ -2058,7 +2056,7 @@ section.fold9 svg path.tm-hair{stroke-linecap:round}
 .hap9{margin:0 28px;padding:22px 0 30px;border-top:1px solid var(--rule);display:grid;grid-template-columns:minmax(0,680px) minmax(0,440px);column-gap:72px;row-gap:28px;align-items:start}
 .hap9.one{grid-template-columns:minmax(0,1fr)}.hap9.side{margin-right:432px}@media(max-width:899px){.hap9{margin:0 16px}}
 .hap9 h2{margin:0 0 4px;font-size:15px;line-height:20px;font-weight:600}.hap9 h3{margin:14px 0 2px;font-size:13px;line-height:18px;font-weight:600;color:var(--ink)}
-.hap9f{margin:0 0 12px;font-size:14px;line-height:22px;color:var(--mid)}.hap9f .pick{font-weight:500;text-decoration-thickness:1px;text-underline-offset:4px}
+.hap9f{margin:0 0 12px;font-size:14px;line-height:22px;color:var(--mid)}.hap9f .lnk{font-size:inherit}.hap9f .pick{font-weight:500;text-decoration-thickness:1px;text-underline-offset:4px}
 .hap9l>li.part{opacity:.28}.hap9l{scroll-snap-type:y proximity}.hap9l>li{scroll-snap-align:end}.hap9l{position:relative;list-style:none;margin:0;padding:0 0 2px;max-height:416px;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;border-radius:2px}
 .hap9r,.hap9g,.hap9l>.hap9e{display:grid;grid-template-columns:52px 22px minmax(0,1fr);align-items:baseline;padding:4px 0;font-size:14px;line-height:19px;color:var(--mid)}
 .hap9r time,.hap9g time{font-variant-numeric:tabular-nums;color:var(--mid)}.hap9r>i{align-self:center;width:14px;height:3px;border-radius:2px;background:var(--who)}
@@ -2076,7 +2074,7 @@ section.fold9 svg path.tm-hair{stroke-linecap:round}
 .hap9top .hap9y{max-height:none;overflow:visible;margin:0;padding:0}@media(max-width:899px){.hap9top{margin-left:16px;margin-right:16px}}
 /* What of a project reaches this computer's screen (notice.js): sentences, the chosen words underlined; a time of day
    typed where it lives in the sentence */
-.ntf9{margin-bottom:14px}.ntf9 .give{margin:6px 0}.ntf9 .give .m{color:var(--mid)}.ntf9 .row9{margin-top:4px}.ntf9+.say.m{margin-top:10px;font-size:15px;line-height:22px}
+.ntf9{margin:4px 0 6px}.ntf9 .kf9 .kf9{margin:2px 0 6px}
 .num9.tm9{width:5.2ch;font-variant-numeric:tabular-nums}.num9.tm9::placeholder{color:var(--dot);font-weight:400}
 /* a line that says something is being read, in its first moment (page.js, soon9) */
 .soon9{visibility:hidden}
@@ -2084,6 +2082,89 @@ section.fold9 svg path.tm-hair{stroke-linecap:round}
 .hrun9 svg{margin:10px 0 4px}.hgo9 svg{margin:0}.hgo9{display:flex;align-items:center}.again9 .tm-wait{opacity:.55}
 /* the page's own margin is the section's: a first line that waits keeps the one left edge */
 :is(#rights,#team)>.lead9{margin-left:0;margin-right:0}
+
+/* ================= the kit (kit.js, docs/look.md): icons, bands, switches, one motion ==========   --go: how a thing arrives (fast, then soft); --pull: a thing that has weight, a hair past its place and back. */
+:root{--go:cubic-bezier(.2,.8,.2,1);--pull:cubic-bezier(.34,1.32,.5,1)}
+.ic9{width:24px;height:24px;flex:none;display:block;overflow:visible;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+.ic9 *{transform-box:view-box;transform-origin:12px 12px;transition:transform .36s var(--go)}
+.ic9 .dot{fill:currentColor;stroke:none}.ic9 .full{fill:var(--ibg,var(--bg))}
+.kb9,.ka9,.kg9{-webkit-tap-highlight-color:transparent;user-select:none}
+.kb9{position:relative;isolation:isolate;flex:none;width:40px;height:40px;border-radius:20px;display:inline-grid;place-items:center;color:var(--ink)}
+.kb9::before{content:"";position:absolute;z-index:-1;inset:2px;border-radius:50%;background:currentColor;opacity:0;transform:scale(.72);transition:opacity .16s,transform .28s var(--go)}
+.kb9:hover::before,.kb9[aria-expanded=true]::before,.kb9[aria-pressed=true]::before{opacity:.075;transform:none}.kb9:active::before{opacity:.14;transform:scale(.93)}
+.kb9.q{color:var(--mid)}.kb9.q:hover{color:var(--ink)}
+.kb9:focus-visible,.ka9:focus-visible,.kg9:focus-visible,.kn9 button:focus-visible,.kp9 button:focus-visible,.ko9 button:focus-visible{outline:2px solid var(--ink);outline-offset:2px;border-radius:20px}
+.ka9{display:inline-flex;align-items:center;gap:9px;min-height:40px;font-size:15px;line-height:20px;color:var(--mid);white-space:nowrap;transition:color .16s}.ka9:hover,.ka9[aria-expanded=true]{color:var(--ink)}.ka9 .ic9{width:22px;height:22px;stroke-width:2}
+.kb9[aria-disabled=true],.ka9[aria-disabled=true]{color:var(--off);cursor:default}.kb9[aria-disabled=true]::before{display:none}
+.kd9{display:flex;gap:4px;margin-inline:-10px}.ka9.dk{flex:1 1 0;flex-direction:column;justify-content:center;gap:6px;min-height:64px;padding:0 6px;font-size:13px;line-height:17px;position:relative;isolation:isolate}.ka9.dk .ic9{width:24px;height:24px;stroke-width:1.9}
+.ka9.dk::before{content:"";position:absolute;z-index:-1;inset:0;border-radius:16px;background:currentColor;opacity:0;transform:scale(.92);transition:opacity .16s,transform .28s var(--go)}.ka9.dk:hover::before{opacity:.055;transform:none}.ka9.dk:active::before{opacity:.1;transform:scale(.97)}
+.kg9{flex:none;width:40px;height:40px;border-radius:50%;display:inline-grid;place-items:center;overflow:hidden;color:var(--off);box-shadow:inset 0 0 0 1.5px var(--bar);transition:background .22s,color .22s,box-shadow .22s,transform .3s var(--pull)}
+.kg9.on{background:var(--ink);color:var(--bg);box-shadow:inset 0 0 0 1.5px var(--ink)}.kg9.on:active{transform:scale(.93)}.kg9:disabled{cursor:default}
+.ki9{display:inline-flex;align-items:center;gap:7px}.ki9 .ic9{margin-left:-4px}
+/* each icon moves as the thing does */
+:is(button,a):is(:hover,:focus-visible,[data-did]):not([aria-disabled=true],:disabled)>.ic9{
+ & .m-pu{transform:translateX(2.6px)} & .m-nib{transform:translate(1.4px,-1px) rotate(-5deg)} & .m-turn{transform:rotate(90deg)} & .m-quarter{transform:rotate(90deg)}
+ & .m-l{transform:translateX(1.8px)} & .m-r{transform:translateX(-1.8px)} & .m-k1{transform:translateX(7px)} & .m-k2{transform:translateX(-7px)}
+ & .m-plus{transform-origin:19.3px 9.2px;transform:rotate(90deg) scale(1.1)} & .m-arc{transform-origin:12px 13px;transform:rotate(360deg);transition-duration:.62s}
+ & .m-a{transform:translateX(3.5px)} & .m-c{transform:translateX(-3.5px)} & .m-up{transform:translateY(-1.6px)} & .m-find{transform:translate(-1.3px,-1.3px) scale(1.04)}
+ & .m-tilt{transform:rotate(-14deg)} & .m-br{transform:translateY(1.6px)} & .m-lid{transform-origin:12px 17px;transform:scaleY(1.06)} & .m-go{transform:translateX(2.2px)} & .m-in{transform-origin:3px 12px;transform:scaleX(1.12)}
+ & .m-back{transform:translateX(-2px)} & .m-round{transform:rotate(180deg);transition-duration:.6s} & .m-press{transform:scale(.88)} & .m-a2{transform:translateX(-1.2px)} & .m-c2{transform:translateX(1.2px)}
+ & .m-fore{transform:translate(1.2px,1.2px)} & .m-key{transform:translateX(-1.6px)} & .m-wide{transform:scale(1.1)} & .m-fold{transform:translate(-1px,1px)} & .m-hand{transform:rotate(360deg);transition-duration:.8s}
+ & .m-down{transform:translateY(1.8px)} & .m-lift{transform-origin:5px 7px;transform:translateY(-1.4px) rotate(-7deg)} & .m-sink{transform:translateY(1.6px)}
+ & .m-tk{animation:k9-draw .42s var(--go);stroke-dasharray:14} & .m-ul{animation:k9-draw .46s var(--go);stroke-dasharray:14} & .m-say{animation:k9-draw .4s var(--go);stroke-dasharray:14}
+ & .m-wave{transform-origin:6px 8px;animation:k9-wave .7s ease-in-out} & .m-bell{transform-origin:12px 4px;animation:k9-ring .62s ease-in-out} & .m-blink{animation:k9-blink .8s steps(1)}
+ & .m-d1{animation:k9-hop .42s ease-in-out} & .m-d2{animation:k9-hop .42s ease-in-out .07s} & .m-d3{animation:k9-hop .42s ease-in-out .14s}}
+.kg9[data-did] .m-up{animation:k9-fly .52s var(--go)}
+@keyframes k9-draw{from{stroke-dashoffset:14}}@keyframes k9-wave{35%{transform:skewY(-9deg)}70%{transform:skewY(5deg)}}@keyframes k9-ring{22%{transform:rotate(12deg)}52%{transform:rotate(-9deg)}78%{transform:rotate(4deg)}}@keyframes k9-blink{30%{opacity:0}60%{opacity:1}}@keyframes k9-hop{45%{transform:translateY(-3.5px)}}
+@keyframes k9-fly{44%{transform:translateY(-26px);opacity:1}45%{transform:translateY(-26px);opacity:0}46%{transform:translateY(24px);opacity:0}47%{opacity:1}100%{transform:none}}
+/* the name of an icon */
+#tip9{position:fixed;z-index:60;left:0;top:0;pointer-events:none;display:flex;gap:9px;align-items:center;max-width:260px;padding:5px 10px 6px;border-radius:10px;background:var(--ink);color:var(--bg);font-size:13px;line-height:17px;font-weight:500;opacity:0;transform:translateY(-3px);transition:opacity .12s,transform .2s var(--go),left .2s var(--go),top .2s var(--go)}
+#tip9[data-side=t]{transform:translateY(3px)}#tip9.jump{transition:opacity .12s,transform .2s var(--go)}#tip9.on{opacity:1;transform:none}#tip9 kbd{font:500 12px/16px Spline,monospace;opacity:.62}
+/* the band: as far as a right goes */
+.kn9{--h:34px;max-width:360px}.kn9 .tr{position:relative;height:var(--h)}.kn9.ink{--kc:var(--ink);--ko:var(--bg)}
+.kn9 .hair{position:absolute;left:17px;right:17px;top:16px;height:2px;border-radius:1px;background:var(--bar)}
+.kn9 .band{position:absolute;left:0;top:0;height:var(--h);width:calc(var(--to) + var(--h));border-radius:17px;background:var(--kc);transition:width .46s var(--go),opacity .2s,transform .32s var(--go);transform-origin:17px 50%}.kn9.none .band{transform:scale(.3);opacity:0}
+.kn9 .tr button{position:absolute;top:0;width:var(--h);height:var(--h);border-radius:50%;display:grid;place-items:center;color:var(--mid);--ibg:var(--bg);transition:color .24s}
+.kn9 .tr button::before{content:"";position:absolute;inset:0;border-radius:50%;background:var(--bg);transition:opacity .2s}.kn9 .tr button.in::before{opacity:0}.kn9 .tr button .ic9{position:relative;width:21px;height:21px;stroke-width:2}
+.kn9 .tr button::after{content:"";position:absolute;inset:0;border-radius:50%;box-shadow:inset 0 0 0 1.5px currentColor;opacity:0;transform:scale(.8);transition:opacity .16s,transform .28s var(--go)}
+@media(hover:hover){.kn9:not(.fixed) .tr button:not(.in):hover{color:var(--ink)}.kn9:not(.fixed) .tr button:not(.in):hover::after{opacity:1;transform:none}}.kn9 .tr button.in{color:var(--ko);--ibg:var(--kc)}.kn9 .tr button[aria-disabled=true],.kn9.fixed .tr button{cursor:default}
+/* asked for, and waiting for the yes in Huddle's window: an open band as far as was asked, in which a light goes along */
+.kn9 .asks{position:absolute;left:0;top:0;height:var(--h);width:calc(var(--ask) + var(--h));border-radius:17px;background:var(--bg);box-shadow:inset 0 0 0 1.5px var(--kc);opacity:0;transition:opacity .2s}.kn9.asks .asks{opacity:1}
+/* what was asked for breathes, as everything does that waits for Huddle's window */
+.kn9.asks .tr button:not(.in)::before{inset:3px}.kn9 .tr button.wt{color:var(--kc)}.kn9.ink .tr button.wt{color:var(--ink)}.kn9 .tr button.wt .ic9{animation:k9-wait 1.6s ease-in-out infinite}
+@keyframes k9-wait{50%{transform:scale(.8)}}
+/* asked to be less: the part that would go is flat and pale until the yes */
+.kn9.drops .asks{z-index:1;left:calc(var(--ask) + 17px);width:calc(var(--to) - var(--ask) + 17px);border-radius:0 17px 17px 0;box-shadow:none;background:var(--bar)}.kn9.drops .asks::before{content:"";position:absolute;left:-17px;top:0;width:var(--h);height:var(--h);border-radius:50%;background:var(--kc)}
+.kn9 .tr button{z-index:2}.kn9.drops .tr button.in:has(~.wt),.kn9.drops .tr button.wt{color:var(--ko)}.kn9.drops .tr button.in:not(.wt):not(:has(~.wt)){color:var(--ink);--ibg:var(--bar)}.kn9.drops .tr button.in:not(.wt):not(:has(~.wt))::before{opacity:1;inset:3px;background:var(--bar)}
+.kp9 button.wt{box-shadow:inset 0 0 0 1.5px var(--kc);color:var(--ink)}.kp9 button.wt i{animation:k9-beat 1.6s ease-in-out infinite}@keyframes k9-beat{50%{transform:scale(1.35)}}
+.kn9 .sd{margin:7px 0 0;font-size:14px;line-height:19px;color:var(--mid)}
+/* on or off */
+.kw9{display:flex;align-items:center;gap:12px;width:100%;max-width:360px;min-height:44px;font-size:15px;line-height:20px;text-align:left}.kw9 .w{flex:1}.kw9 small{display:block;font-size:13px;line-height:17px;color:var(--mid)}.kw9 .ic9{color:var(--mid);transition:color .2s}.kw9.on .ic9{color:var(--ink)}
+.kw9.hd{min-height:36px;font-weight:600}.kw9:focus-visible{border-radius:10px}.kw9 .t{position:relative;flex:none;width:44px;height:24px}.kw9 .t::before{content:"";position:absolute;left:0;right:0;top:11px;height:2px;border-radius:10px;background:var(--bar);transition:top .28s var(--go),height .28s var(--go),background .24s}.kw9.on .t::before{top:2px;height:20px;background:var(--ink)}
+.kw9 .t i{position:absolute;left:0;top:4px;width:16px;height:16px;border-radius:50%;background:var(--bg);box-shadow:inset 0 0 0 2.5px var(--mid);transition:transform .34s var(--pull),box-shadow .2s}.kw9.on .t i{transform:translateX(26px) scale(.69);box-shadow:inset 0 0 0 0 var(--mid)}
+.kw9:hover:not(.on) .t i{box-shadow:inset 0 0 0 2.5px var(--ink)}.kw9:active:not([aria-disabled=true]) .t i{transform:translateX(3px)}.kw9.on:active:not([aria-disabled=true]) .t i{transform:translateX(23px) scale(.69)}.kw9[aria-disabled=true]{cursor:default;color:var(--mid)}
+/* one of a few */
+.ko9{position:relative;isolation:isolate;display:flex;flex-wrap:wrap;border-radius:17px;box-shadow:inset 0 0 0 1.5px var(--bar);width:fit-content}.ko9 .mk{position:absolute;z-index:-1;left:0;top:0;border-radius:17px;background:var(--ink);transition:transform .36s var(--go),width .36s var(--go),height .2s,opacity .2s}
+.ko9 button{display:flex;align-items:center;gap:7px;min-height:34px;padding:0 14px;border-radius:17px;font-size:14px;line-height:18px;color:var(--mid);transition:color .2s;--ibg:transparent}.ko9 button:has(.ic9){padding-left:11px}.ko9 button:hover{color:var(--ink)}.ko9 button[aria-checked=true]{color:var(--bg);font-weight:500}
+/* which people */
+.kp9{display:flex;flex-wrap:wrap;gap:8px}.kp9 button{display:flex;align-items:center;gap:8px;height:34px;padding:0 14px 0 11px;border-radius:17px;box-shadow:inset 0 0 0 1.5px var(--bar);color:var(--mid);font-size:15px;font-weight:600;transition:color .2s,box-shadow .2s}.kp9 button:hover{color:var(--ink)}
+.kp9 i{position:relative;width:12px;height:12px;border-radius:50%;background:var(--kc);transition:transform .2s var(--go)}.kp9 i::before{content:"";position:absolute;inset:2.5px;border-radius:50%;background:var(--bg);transition:transform .32s var(--go)}.kp9 button.on i::before{transform:scale(0)}.kp9 button.on{color:var(--ink);box-shadow:inset 0 0 0 1.5px var(--ink)}.kp9 button:active:not([aria-disabled=true]) i{transform:scale(.86)}.kp9 button[aria-disabled=true]{cursor:default}
+/* from when to when */
+.kq9{position:relative;max-width:360px;height:66px;touch-action:none}.kq9 .hair{position:absolute;left:0;right:0;top:35px;height:2px;border-radius:1px;background:var(--bar)}.kq9 .bar{position:absolute;top:26px;height:20px;border-radius:10px;background:var(--ink);left:calc(var(--a)*100%);width:calc((var(--b) - var(--a))*100%);transition:left .3s var(--go),width .3s var(--go),opacity .2s}
+.kq9 .e{position:absolute;top:20px;width:32px;height:32px;margin-left:-16px;cursor:ew-resize;transition:left .3s var(--go);border-radius:50%}.kq9 .e.a{left:calc(var(--a)*100% + 10px)}.kq9 .e.b{left:calc(var(--b)*100% - 10px)}.kq9.pull :is(.bar,.e){transition:none}
+.kq9 .e::before{content:"";position:absolute;left:11px;top:11px;width:10px;height:10px;border-radius:50%;background:var(--bg);transition:transform .22s var(--pull)}.kq9 .e:hover::before{transform:scale(1.3)}.kq9 .e:active::before{transform:scale(1.5)}.kq9 .e b{position:absolute;bottom:32px;left:50%;transform:translateX(-50%);font-size:14px;line-height:18px;font-weight:600;font-variant-numeric:tabular-nums}
+.kq9 .n{position:absolute;top:50px;font-size:12px;line-height:16px;color:var(--mid)}.kq9 .n.c{left:50%;transform:translateX(-50%)}.kq9 .n.r{right:0}.kq9.none{opacity:.45}
+/* open and shut */
+.kf9{display:grid;grid-template-rows:0fr;opacity:0;transition:grid-template-rows .34s var(--go),opacity .22s}.kf9.open{grid-template-rows:1fr;opacity:1}.kf9>div{overflow:hidden;min-height:0}.kf9.open>div{overflow:visible}
+@media(prefers-reduced-motion:reduce){:is(.ic9,.kb9,.ka9,.kg9,.kn9,.kw9,.ko9,.kp9,.kq9,.kf9,#tip9),:is(.ic9,.kb9,.ka9,.kg9,.kn9,.kw9,.ko9,.kp9,.kq9,.kf9) *,:is(.kb9,.ka9,.kn9,.kw9,.kp9,.kq9) *::before,:is(.kb9,.ka9)::before,.kn9 .tr button.wt::after{transition:none!important;animation:none!important}}
+/* writing together: what waits to go in (page.js #next9), the drawing's Next row; the dot is the person's colour */
+#map .nxw9{padding:4px 0 28px;min-width:0}#map .nxw9i+.nxw9i{margin-top:20px}
+#map .nxw9h{margin:0;color:var(--mid);font-size:15px}#map .nxw9h b{color:var(--ink);font-weight:600}
+#map .nxw9h .dot9{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:8px;vertical-align:1px}
+#map .nxw9t{margin:6px 0 4px;color:var(--ink);font-size:20px;line-height:1.3;overflow-wrap:anywhere;white-space:pre-wrap}
+#map .nxw9 .lnk{font-size:15px}#ends .old9{margin:2px 0 0;color:var(--mid);font-size:14px}
+/* writing together: what each person may do stays one phrase; the button goes under it where the column is narrow */
+.end.wt9{flex-wrap:wrap}.end.wt9>span{white-space:nowrap}#map .nxw9s{position:static;padding:0;margin-bottom:8px}
 /* the way in (start.js): the sentence with its choices in place, your strand to be, the window's code, each step as Huddle does it;
    the invitation as the person invited reads it */
 #start .way9s{margin:44px 0 0;font-size:27px;line-height:42px;letter-spacing:-.025em;color:var(--mid);max-width:1100px}#start .way9s>span{display:block}
@@ -2118,3 +2199,9 @@ section.fold9 svg path.tm-hair{stroke-linecap:round}
 #todo .iv9end,#todo .iv9said,#todo .iv9chk small{display:block;color:var(--mid);font-size:14px;line-height:19px}
 #todo .iv9chk small{margin-top:2px}#todo .iv9w{margin-top:10px}#todo .iv9w p{font-size:14px;line-height:20px}
 #todo .iv9mk p{font-size:15px;line-height:22px}
+=======
+/* a rule nobody can answer, said at the top of the project (day.js): on its own line under the people, in the list's flow */
+#who li.g9top{flex-basis:100%;order:99;margin:4px 0 0;color:var(--ink)}#who li.g9top .say{margin:0;max-width:640px;font-size:15px;line-height:22px}#who li.g9top .row9{margin-top:6px}
+/* a name on Team opens that person (what they did today, the conversation, the rights, taking them out): it looks pressable,
+   as every other word that does something (walks/day.md finding 14); hover still draws the line in their colour */
+.tm-r .nm{text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:5px;text-decoration-color:var(--bar)}

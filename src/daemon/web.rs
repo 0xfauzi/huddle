@@ -136,6 +136,7 @@ const PAGE_SCRIPTS: &[(&str, &str)] = &[
     ("api.js", include_str!("../web/api.js")),
     ("page.js", PAGE_JS),
     ("draw.js", include_str!("../web/draw.js")),
+    ("kit.js", include_str!("../web/kit.js")),
     ("clock.js", include_str!("../web/clock.js")),
     ("teamdraw.js", include_str!("../web/teamdraw.js")),
     ("start.js", include_str!("../web/start.js")),
@@ -1062,6 +1063,15 @@ struct ActBody {
     action: crate::live::Action,
 }
 
+/// `POST /api/live/may`: let a guest write too, or only watch (DESIGN.md, "Writing together").
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct MayBody {
+    session: String,
+    person: String,
+    may: String,
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct SessionBody {
@@ -1436,7 +1446,12 @@ impl Daemon {
                 // A page an agent's program opened shows what the person may see, but never acts in their name and never
                 // reads what they typed and did not send.
                 if let Some(why) = agent {
-                    let shows = if post { path == "/api/bye" || foryou::ours(&path) } else { !drafts::ours(&path) };
+                    // Nor an invitation's line: it is a secret, and an agent that has it can bring someone in.
+                    let shows = if post {
+                        path == "/api/bye" || foryou::ours(&path)
+                    } else {
+                        !drafts::ours(&path) && !invited::secret(&path)
+                    };
                     if !shows {
                         super::log(&format!("a page an agent's program opened was refused {path}: {why}"));
                         return said_no(anyhow!(AGENT_PAGE));
@@ -1785,6 +1800,14 @@ impl Daemon {
                     return reply_json(json!({ "said": "You left." }));
                 }
                 match self.live_act_on(conn, Some(b.session), b.action, true).await {
+                    Ok(a) => reply_json(json!(a)),
+                    Err(e) => said_no(e),
+                }
+            }
+            "/api/live/may" => {
+                let Some(b) = parse::<MayBody>(body) else { return refuse(StatusCode::BAD_REQUEST) };
+                let action = crate::live::Action::May { person: b.person, may: b.may };
+                match self.live_act_on(conn, Some(b.session), action, true).await {
                     Ok(a) => reply_json(json!(a)),
                     Err(e) => said_no(e),
                 }
@@ -2398,9 +2421,9 @@ impl Daemon {
         }
     }
 
-    /// Leaving a join from the page that joined it.
+    /// Leaving a join from a page: the one that joined it, or another of this person's pages here.
     fn joined_conn_leave(&self, conn: u64) {
-        if self.joined_conn_closed(conn) {
+        if self.joined_conn_closed(conn) || self.joined_leave_here() {
             self.live_guest_left(false);
         }
     }
@@ -2422,6 +2445,7 @@ pub(super) mod lifecycle;
 mod parts;
 mod record;
 mod rights;
+pub(super) use rights::rule_words as rights_rule_words;
 /// A gate rule in the page's words, for Huddle's window too (`approver`).
 pub(super) use rights::rule_words;
 mod search;

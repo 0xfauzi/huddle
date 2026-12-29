@@ -79,7 +79,8 @@ function open(m){leave();const p=(m.projects||[])[0]||C.projName?.()||null;
  /* a message: the session of this person's it was written to or from, else the exchange with that person */
  const own=[m.from_session,m.to_session].find(s=>s&&inView(s)&&(C.view().sessions.find(x=>x.id===s)?.mine));
  if(own){HUD.nav.session(own,m.at);return}
- HUD.nav.place('team',{who:m.other})}
+ /* that person's panel, at this message (never the comparison of words: walks/day.md finding 4) */
+ HUD.nav.place('team',{person:m.other,msg:m.id})}
 SR.reopen=()=>{HUD.nav.place('search')};
 
 /* ---- the screen ---- */
