@@ -494,7 +494,7 @@ function firstRun(dw,svg,B,F,W,narrow){const col=mine(),done=ui.step==='agents-d
   const xl=Math.max(Math.min(xlW+20,xj-160),...fib.map(f=>f.x0+40));
   const i9=f=>fib.indexOf(f),path=f=>{const y=f.y,x0=f.x0;
    if(!narrow){if(!isLoose(f.r.a))return{d:`M${x0} ${y}H${xl}`+D.curve(xl,y,xj,yS,.6).replace(/^M[^C]*/,'')};
-    if(curlOff(f.r.a)){const xe=xl+52,ye=y+30;return{d:`M${x0} ${y}H${xl}C${xl+30} ${y} ${xe-30} ${ye} ${xe} ${ye}`,ring:[xe+2,ye]}}
+    if(curlOff(f.r.a)){const xe=xl+36,ye=y+28;return{d:`M${x0} ${y}H${xl}C${xl+22} ${y} ${xe-22} ${ye} ${xe} ${ye}`,ring:[xe+2,ye]}}
     /* two with a step left stop one beside the other */const xe=xj-60-fib.filter(q=>isLoose(q.r.a)).indexOf(f)*26,ye=yS-30;return{d:`M${x0} ${y}H${xl}C${xl+(xe-xl)*.6} ${y} ${xe-50} ${ye} ${xe} ${ye}`,ring:[xe+2,ye]}}
    if(CU.has(f.r.a)){const{xs,xe}=CU.get(f.r.a),ye=y+24;return{d:`M${x0} ${y}H${xs}C${xs+18} ${y} ${xe-18} ${ye} ${xe} ${ye}`,ring:[xe+2,ye]}}
    const R=LN.get(f.r.a),xv=xj-R,r1=Math.min(rt,Math.max(4,xv-x0-6)),top=`M${x0} ${y}H${xv-r1}C${xv-r1+K*r1} ${y} ${xv} ${y+r1-K*r1} ${xv} ${y+r1}`;
@@ -502,15 +502,16 @@ function firstRun(dw,svg,B,F,W,narrow){const col=mine(),done=ui.step==='agents-d
    return{d:top+`V${yS-R}C${xv} ${yS-R+K*R} ${xj-K*R} ${yS} ${xj} ${yS}`}};
   fib.forEach(f=>{const a=f.r.a,{d,ring}=path(f);
    if(ring){g.append(D.halo(d,8,20),D.fibre(d,col,3));gf.append(D.ring(ring[0],ring[1],col,{r:5}))}
-   else if(done||a.state==='connected'){g.append(D.halo(d,8,20),done&&m&&!ui.grew?inOnce(D.fibre(d,col,4)):D.fibre(d,col,4))}
+   /* no paper edge round these: they never cross, and run into the team's line together */
+   else if(done||a.state==='connected'){g.append(done&&m&&!ui.grew?inOnce(D.fibre(d,col,4)):D.fibre(d,col,4))}
    else if(ui.busy9==='doing'||cd?.doing){/* confirmed: every line stands thin in your colour, as with the code. The one Huddle is at draws itself in over it,
        slower the longer it takes, and reaches the team's line only once it is connected; one that waits its turn stays thin */
     const s=stepOf(a),on={read:[.35,2600],write:[.82,7000],in:[1,650]}[s];
-    g.append(D.halo(d,8,20),D.fibre(d,s==='not'?'var(--bar)':col,s==='not'?1.4:1.6));if(on)g.append(D.grow('ag:'+a.id,d,col,4,on[0],{ms:on[1],wait:s==='in'?i9(f)*90:0}));
+    g.append(D.fibre(d,s==='not'?'var(--bar)':col,s==='not'?1.4:1.6));if(on)g.append(D.grow('ag:'+a.id,d,col,4,on[0],{ms:on[1],wait:s==='in'?i9(f)*90:0}));
     if(s==='write')g.append(D.light(d,4,{to:.8,age:performance.now()-(ui.writes??=performance.now()),after:3500}))}
    /* asked: the thin lines draw themselves towards the team while Huddle reads; whole when the code is there */
-   else if(ui.busy9||cd)g.append(D.halo(d,5,20),D.fibre(d,'var(--bar)',1.4),D.grow('ask:'+a.id,d,col,1.6,cd?1:.9,{ms:cd?500:5000,wait:cd?0:i9(f)*140}));
-   else g.append(D.halo(d,5,20),D.fibre(d,'var(--bar)',1.4))});
+   else if(ui.busy9||cd)g.append(D.fibre(d,'var(--bar)',1.4),D.grow('ask:'+a.id,d,col,1.6,cd?1:.9,{ms:cd?500:5000,wait:cd?0:i9(f)*140}));
+   else g.append(D.fibre(d,'var(--bar)',1.4))});
   g.append(D.fibre(`M6 ${yS}H${W-4}`,col,6));gf.append(D.pin(6,yS,null,{r:5,col}));pn.style.top=yS-22+'px';/* a long team name: when and where go under it, so the label stays inside the page and clear of the lines coming down to the strand */requestAnimationFrame(()=>{if(pn.isConnected&&pn.offsetLeft+pn.offsetWidth>W-150){pn.classList.add('two');pn.style.top=yS-12+'px'}});
   let yN=yS+(narrow?70:96);/* each branch leaves the trunk at a joint of its own, never on another: the one that goes deepest (Someone else)
      leaves first, each one above it a step further right, so the curves nest and never cross */
@@ -684,7 +685,7 @@ function joinedDraw(dw,svg,B,F,W,narrow){const k=ui.step,again=k==='restart',joi
  const y0=by-64,ye=by+row,sx=bx-(narrow?90:180),xe=bx+(narrow?100:200),dx=(xe-sx)*.55,yAt=x=>{let lo=0,hi=1;for(let n=0;n<28;n++){const m=(lo+hi)/2,u=1-m;if(u*u*u*sx+3*u*u*m*(sx+dx)+3*u*m*m*(xe-dx)+m*m*m*xe<x)lo=m;else hi=m}const u=1-lo;return u*u*u*y0+3*u*u*lo*y0+3*u*lo*lo*ye+lo*lo*lo*ye};
  const d=`M2 ${y0}H${sx}C${sx+dx} ${y0} ${xe-dx} ${ye} ${xe} ${ye}H${W-4}`;
  if(joining)dw.append(D.at(h('div',{cls:'pn'},(ui.read?.team||'')+' ',h('span',{},ui.read?.kind==='link'?C.plural(ui.read.computers,'computer')+' on the link':'the computer that made the words')),bx,Math.min(by-34,yAt(bx)-21)));
- B.push(D.halo(d,10,60),joining&&!again?inOnce(D.fibre(d,col,5)):D.fibre(d,col,5));if(joining)B.push(D.light(d,5,{age:again?undefined:since(),after:again?0:1200}));
+ B.push(joining&&!again?inOnce(D.halo(d,10)):D.halo(d,10,60),joining&&!again?inOnce(D.fibre(d,col,5)):D.fibre(d,col,5));if(joining)B.push(D.light(d,5,{age:again?undefined:since(),after:again?0:1200}));
  dw.append(D.at(h('div',{cls:'pn'},second?(HUD.state?.machine||'this computer'):(C.me()||ui.joinName||'you')+' ',second?null:h('span',{},'you')),null,ye,{right:W-bx+12}));
  if(joining){/* after a join Huddle starts again: the same drawing, and what the page does meanwhile */if(again)dw.append(D.at(h('p',{cls:'cap'},'Huddle is starting again in the team. Looking for it every second.'),bx,by+team.length*row+24,{w:narrow?W-bx:Math.min(520,W-bx)}));
   const Hh=by+5*row+40;svg.setAttribute('height',Hh);dw.style.minHeight=Hh+'px';return}
