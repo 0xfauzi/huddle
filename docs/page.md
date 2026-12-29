@@ -146,15 +146,16 @@ their rules, starts a session, and looks after this computer.
   (Huddle stopped, or starting again), `passkey.js` (confirming with a passkey where there is no screen) and `invited.js`
   (the invitation inside a live session).
 - **Start.** A computer in no team: your strand comes in and forks into "Start a session" and "Open an invitation"
-  (journey/CONTRACT.md on the designs branch). Start a session is one sentence, with the folder, "write to Claude too" or
-  "only watch", and "on my network" or "somewhere else" in place; what this computer lacks (Claude Code, a folder,
+  (journey/CONTRACT.md on the designs branch). The two ways are filled buttons whose icons move. Start a session is one sentence: the folder
+  opens a list; "write to Claude too" or "only watch", and "on my network" or "somewhere else", stand open side by side
+  in place (docs/look.md); what this computer lacks (Claude Code, a folder,
   Huddle's window, a way to reach someone elsewhere) is said in that screen, with what to do. Its one window comes next,
-  then each step it takes, drawn as Huddle draws waiting: a hair for a step to come, the light along the one it is on, a
-  line in your colour for one done, a cut where it stopped, and under it what stays. The session then opens by itself.
-  "Start a team without a session" stays a quiet link under it. Open an invitation takes the `hd2-` line or the whole
+  then each step it takes, each with its own icon: grey for a step to come, in ink for the one it is on, a tick in your
+  colour for one done, a cross where it stopped, and under it what stays. The session then opens by itself.
+  "Start a team without a session" stays a quiet action under it, an icon with its words. Open an invitation takes the `hd2-` line or the whole
   message, as the same field takes a team link or four words; reading uses nothing up, and each refusal says what to
-  do. Inside the live session the host sees the invitation under their strand (`invited.js`): Copy the invitation, Take
-  it back, the message word for word; then who came by it, "Check that this is bob" (the twelve words) and "Invite
+  do. Inside the live session the host sees the invitation under their strand (`invited.js`): Copy the invitation and Take
+  it back (at once), icons with their words together, the message word for word; then who came by it, "Check that this is bob" (the twelve words) and "Invite
   someone else". Ask to join sends at once, then opens the writing panel for a note; the host answers "Let bob join".
   Every step has a headline that is true for that step. Reading a link shows only what it holds (the team's name, how many computers it
   names); four words hold nothing to show, so the team shows once you are in. Each refusal Huddle tells apart has its
@@ -511,9 +512,11 @@ tell it again. At start, what waits that was never told and came in the last 15 
   gathered into it ("bob wrote to you, three times."); the same words twice in a minute wait a minute. The wheel is
   left to the session's own page when it is in view, which says "You drive now." itself. No sound.
 
-**Choosing, on This computer.** "What is for you shows on this computer's screen with who and what, without anyone's
-words / with who and what, and the words / without names or words / not at all." The first is the default (issue 23:
-before it, the words showed unless one chose otherwise; a notification can be read by anyone near the screen). "Quiet for an hour or until tomorrow" (8:00 tomorrow), then "Quiet until 15:20. Show again now". When
+**Choosing, on This computer.** "What is for you shows on this screen", the four standing one under another: "with who
+and what, without anyone's words / with who and what, and the words / without names or words / not at all." The first is the default (issue 23:
+before it, the words showed unless one chose otherwise; a notification can be read by anyone near the screen). "Quiet for an hour" and "until tomorrow" (8:00 tomorrow), then "Quiet until 15:20. Show again now". What is on or off on
+This computer is a switch; a choice of four or fewer stands open; where Huddle's window cannot open, the side that
+shows teammates more cannot be chosen, and the page says so. When
 quiet ends, what came meanwhile and still waits is told once, together ("While it was quiet"). The tab's count is
 there whatever is chosen. `[notify] show`, `quiet_until`, `tell_quiet` in config.toml.
 
