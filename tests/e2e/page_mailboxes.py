@@ -39,7 +39,9 @@ SIDE = "document.querySelector('#next')?.innerText||''"
 def codex_side(words):
     """Opens alice's Codex session from its row; what stands beside it, once `words` are there."""
     js("alice", "[...document.querySelectorAll('#cv .sess')].find(e=>e.getAttribute('aria-label')==='api-codex').querySelector('.nm9').click()")
-    return until(lambda: (lambda t: words in t and "Reading what Huddle says" not in t and t)(js("alice", SIDE)), 15) or js("alice", SIDE)
+    # (a line that says something is being read is hidden in its first moment: `.soon9`)
+    here = lambda t: words in t and "Reading what Huddle says" not in t and not js("alice", "!!document.querySelector('.soon9')") and t
+    return until(lambda: here(js("alice", SIDE)), 15) or js("alice", SIDE)
 
 
 def plain(t):
