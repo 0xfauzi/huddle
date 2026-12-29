@@ -861,6 +861,8 @@ async function joinInv(){const r=ui.inv,person=invAs();if(!person){ui.err={msg:'
  ui.from='invited';go('inv-joining',{err:null});const x=await quiet(API.invitedJoin(r.text,person));if(!x.ok)x.why=x.answer?.kind||x.why;
  /* opened: into the session, once Huddle has started again as a member when this computer was not one */
  if(x.ok){if(x.session){ui.invGo={session:x.session,host:x.host,label:x.label};if(!x.restart)await invEnter()}return}
+ /* a name someone in the team has: the free one Huddle offers stands in the field, and nothing joins until Join is pressed */
+ if(x.why==='taken'&&x.answer?.refusal?.free){const fr=String(x.answer.refusal.free);ui.joinName=ui.name=fr;go('invited',{err:{msg:`${person} is taken in this team. ${fr} is free: press Join as ${fr}, or type another name.`}});requestAnimationFrame(()=>C.$('#p9 [aria-label="Your name"]')?.focus());return}
  if(x.why==='taken'||x.why==='name'){go('invited',{err:{msg:x.error}});requestAnimationFrame(()=>C.$('#p9 [aria-label="Your name"]')?.focus());return}
  go(x.why&&INV_NO[x.why]?'inv-no':'invited',{tried:Date.now(),err:x.why&&INV_NO[x.why]?{kind:x.why,msg:x.error}:{msg:x.error}})}
 /* joining the session the invitation opened: as any join (the host and the session), tried again while the two
@@ -876,7 +878,7 @@ function invitedStep(dw,svg,B,F,W,narrow){const r=ui.inv,k=ui.step,joining=k==='
  const nm=D.field('mid','Your name',{value:r.mine||ui.joinName||ui.name||HUD.state?.me||HUD.state?.suggest||'',placeholder:'Type your name',max:32,input:v=>{ui.joinName=v;ui.name=v;const b=C.$('#p9 [data-k=inv-join]');if(b)b.textContent=`Join as ${invAs()||'you'}`},enter:joinInv});
  if(r.mine||joining)nm.disabled=true;nm.id='nm9';nm.style.setProperty('--mine',me);
  nm.addEventListener('blur',()=>{const v=slug9(nm.value.trim());if(v&&v!==nm.value&&!nm.disabled){nm.value=v;ui.name=ui.joinName=v}});
- const who=D.at(h('div',{cls:'me9 inv9me'},nm,h('label',{cls:'cap',for:'nm9'},r.mine?`You are ${r.mine} in ${C.poss(r.from)} team.`:`Your name, as ${r.from} sees it.`)),0,yb-46,{w:narrow?W*.4:Math.min(xj-40,360)});who.style.setProperty('--mine',me);dw.append(who);fitName(nm);
+ const who=D.at(h('div',{cls:'me9 inv9me'},nm,h('label',{cls:'cap',for:'nm9'},r.mine?`You are ${r.mine} in ${C.poss(r.from)} team.`:`Your name, as ${r.from} sees it.`)),0,yb-46,{w:narrow?W*.4:Math.min(xj-40,360)});who.style.setProperty('--mine',me);dw.append(who);fitName(nm);if(!nm.disabled)penBy(nm,who);
  const xb=narrow?0:xs+30,bt=narrow?yb+70:yb-20,side=D.at(h('div',{cls:'way9b'}),xb,bt,{w:narrow?W:W-xb});
  side.append(joining?h('button',{cls:'k idle',disabled:'','aria-disabled':'true'},`Joining ${C.poss(r.from)} session\u2026`):D.btn(`Join as ${invAs()||'you'}`,joinInv,'k',{'data-k':'inv-join','data-first':r.mine?1:null}),ui.err?.msg?D.bad(ui.err.msg):null,joining?null:SA('x','Not now',()=>go('paste',{inv:null,text:'',err:null})));
  dw.append(side);
