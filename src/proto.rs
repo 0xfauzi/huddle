@@ -1009,6 +1009,10 @@ pub enum KeyCheck {
     Unverified,
     /// The person was verified, and has a machine key since that wasn't: verify again.
     Changed,
+    /// Every machine the person has now came in by an invitation this person made, or was verified, and at least one
+    /// came in by an invitation (DESIGN.md, "Invitations"): words were never compared for it. It counts for watching and
+    /// writing to Claude in the one session the invitation named, through the grants it gave, and for nothing else.
+    Invited,
 }
 
 /// What `huddle verify <person>` shows: the code to compare, and the machines it covers.

@@ -81,15 +81,20 @@ pub struct Record {
     /// joining again, so after it was removed (or left) and came back, this is false: a returning key, which may be a
     /// stolen one, is not counted as verified.
     pub current: bool,
+    /// It came in by an invitation this machine's person made, and words were never compared for it (DESIGN.md,
+    /// "Invitations"): bound to the endpoint and member entry as a comparison is, but it never counts as one.
+    pub invited: bool,
 }
 
 /// One machine of `person`, given what this machine verified (`checks`, by endpoint).
 pub fn machine_status(person: &str, endpoint: &EndpointId, me: &str, checks: &HashMap<EndpointId, Record>) -> KeyCheck {
     if person == me {
         KeyCheck::You
-    } else if checks.get(endpoint).is_some_and(|r| r.person == person && r.current) {
+    } else if checks.get(endpoint).is_some_and(|r| r.person == person && r.current && !r.invited) {
         KeyCheck::Verified
-    } else if checks.values().any(|r| r.person == person) {
+    } else if checks.get(endpoint).is_some_and(|r| r.person == person && r.current) {
+        KeyCheck::Invited
+    } else if checks.values().any(|r| r.person == person && !r.invited) {
         // The person was verified, and this key of theirs wasn't among the ones that were, or it left the team since.
         KeyCheck::Changed
     } else {
@@ -113,6 +118,8 @@ pub fn person_status(
     let each: Vec<KeyCheck> = endpoints.iter().map(|e| machine_status(person, e, me, checks)).collect();
     if each.iter().all(|s| *s == KeyCheck::Verified) {
         KeyCheck::Verified
+    } else if each.iter().all(|s| matches!(s, KeyCheck::Verified | KeyCheck::Invited)) {
+        KeyCheck::Invited
     } else if each.contains(&KeyCheck::Changed) {
         KeyCheck::Changed
     } else {
@@ -204,7 +211,7 @@ mod tests {
     #[test]
     fn what_counts_as_verified() {
         let (a1, b1, b2, c1) = (key(1), key(2), key(4), key(5));
-        let rec = |current| Record { person: "bob".into(), current };
+        let rec = |current| Record { person: "bob".into(), current, invited: false };
         let mut checks = HashMap::from([(b1, rec(true))]);
         assert_eq!(machine_status("alex", &a1, "alex", &checks), KeyCheck::You);
         assert_eq!(person_status("alex", &[a1], "alex", &checks), KeyCheck::You);

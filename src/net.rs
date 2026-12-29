@@ -35,6 +35,9 @@ use tokio::sync::{Notify, mpsc, oneshot};
 // would show every teammate its sessions and take anyone's messages, so it is not let into a team at all.
 pub const ALPN: &[u8] = b"tincan-projects/1";
 pub const JOIN_ALPN: &[u8] = b"tincan-projects/join/1";
+/// Invitations into one live session (`invite::Line`): read one, or open it, at the computer that made it. A build
+/// before them does not answer it, which a joiner reads as that computer not answering.
+pub const INVITED_ALPN: &[u8] = b"huddle/invited/1";
 const PROTO: u32 = 1;
 const MAX_FRAME: usize = 4 << 20;
 const ACK_TIMEOUT: Duration = Duration::from_secs(5);
@@ -314,6 +317,86 @@ pub struct JoinRequest {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub peek: bool,
 }
+
+/// A question about an invitation, to the computer that made it: what it is (`open` false: nothing is used), or open it
+/// as `person` on `machine` (the joiner's endpoint is the connection's own key).
+#[derive(Clone, Serialize, Deserialize)]
+pub struct InvitedAsk {
+    pub secret: String,
+    #[serde(default)]
+    pub open: bool,
+    #[serde(default)]
+    pub person: String,
+    #[serde(default)]
+    pub machine: String,
+}
+
+impl std::fmt::Debug for InvitedAsk {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("InvitedAsk").field("open", &self.open).field("person", &self.person).finish()
+    }
+}
+
+/// The answer: what the invitation is, that it was opened (with the team for a joiner not in it yet), or why not, in
+/// words and one of the kinds the page tells apart (`daemon::invited::Kind`).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(tag = "t", rename_all = "snake_case")]
+pub enum InvitedReply {
+    Read { info: crate::invite::Holds },
+    Opened { info: crate::invite::Holds, state: Option<Box<TeamState>> },
+    Err { kind: String, error: String },
+}
+
+/// Asks the computer that made an invitation, from `endpoint`, waiting at most `wait` for it. A computer that does not
+/// answer (off, asleep, on another network, or a Huddle from before invitations) is an error of kind `offline`.
+pub async fn ask_invited(
+    endpoint: &Endpoint,
+    peer: &EndpointAddr,
+    ask: &InvitedAsk,
+    wait: Duration,
+) -> Result<InvitedReply> {
+    let attempt = || async {
+        let conn = endpoint.connect(peer.clone(), INVITED_ALPN).await?;
+        let (mut send, mut recv) = conn.open_bi().await?;
+        write_frame(&mut send, ask).await?;
+        send.finish()?;
+        let reply: InvitedReply = read_frame(&mut recv).await?;
+        let at = ip_paths(conn.paths().iter().map(|p| p.remote_addr().clone()));
+        conn.close(0u32.into(), b"invited");
+        anyhow::Ok((reply, at))
+    };
+    let deadline = tokio::time::Instant::now() + wait;
+    loop {
+        match tokio::time::timeout_at(deadline, attempt()).await {
+            Ok(Err(e)) if unpublished(&e) && tokio::time::Instant::now() + Duration::from_secs(2) < deadline => {
+                tokio::time::sleep(Duration::from_secs(2)).await;
+            }
+            Ok(Ok((reply, at))) => {
+                if matches!(reply, InvitedReply::Opened { .. }) {
+                    crate::addrbook::Book::open().learn(
+                        &peer.id,
+                        at.into_iter().chain(peer.ip_addrs().copied()),
+                        util::now_ms(),
+                    );
+                }
+                return Ok(match reply {
+                    InvitedReply::Err { kind, error } => {
+                        InvitedReply::Err { kind, error: error.replace(char::is_control, " ") }
+                    }
+                    r => r,
+                });
+            }
+            Ok(Err(e)) => {
+                log(&format!("invitation: {} did not answer: {e:#}", peer.id.fmt_short()));
+                bail!(OFFLINE)
+            }
+            Err(_) => bail!(OFFLINE),
+        }
+    }
+}
+
+/// Said when the computer that made an invitation does not answer.
+pub const OFFLINE: &str = "the computer that made the invitation did not answer";
 
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(tag = "t", rename_all = "snake_case")]
@@ -1346,6 +1429,32 @@ struct PeerProto(Weak<Net>);
 #[derive(Debug, Clone)]
 struct JoinProto(Weak<Net>);
 
+/// Invitations into a live session, on the main endpoint: anyone may ask, as with a team link.
+#[derive(Debug, Clone)]
+struct InvitedProto(Weak<Net>);
+
+impl ProtocolHandler for InvitedProto {
+    async fn accept(&self, conn: Connection) -> Result<(), AcceptError> {
+        let Some(net) = self.0.upgrade() else { return Ok(()) };
+        let joiner = conn.remote_id();
+        let res: Result<()> = async {
+            let (mut send, mut recv) = tokio::time::timeout(Duration::from_secs(10), conn.accept_bi()).await??;
+            let ask: InvitedAsk = tokio::time::timeout(Duration::from_secs(10), read_frame(&mut recv)).await??;
+            let daemon = net.daemon.upgrade().ok_or_else(|| anyhow!("shutting down"))?;
+            let reply = daemon.invited_answer(joiner, &ask).await;
+            write_frame(&mut send, &reply).await?;
+            send.finish()?;
+            let _ = tokio::time::timeout(Duration::from_secs(5), conn.closed()).await;
+            Ok(())
+        }
+        .await;
+        if let Err(e) = res {
+            log(&format!("invitation asked by {}: {e:#}", joiner.fmt_short()));
+        }
+        Ok(())
+    }
+}
+
 impl std::fmt::Debug for Net {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Net").field("me", &self.me.fmt_short().to_string()).finish()
@@ -1431,6 +1540,7 @@ impl Net {
                 Router::builder(endpoint.clone())
                     .accept(ALPN, PeerProto(weak.clone()))
                     .accept(JOIN_ALPN, JoinProto(weak.clone()))
+                    .accept(INVITED_ALPN, InvitedProto(weak.clone()))
                     .spawn(),
             )),
             invites: Default::default(),
@@ -1473,6 +1583,11 @@ impl Net {
         tokio::spawn(net.clone().dial_loop());
         tokio::spawn(net.clone().presence_loop());
         net
+    }
+
+    /// `ask_invited` from this computer's own endpoint: a member asks as itself.
+    pub async fn ask_invited(&self, peer: &EndpointAddr, ask: &InvitedAsk, wait: Duration) -> Result<InvitedReply> {
+        ask_invited(&self.endpoint, peer, ask, wait).await
     }
 
     pub fn id(&self) -> EndpointId {

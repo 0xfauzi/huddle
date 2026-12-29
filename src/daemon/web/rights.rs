@@ -192,7 +192,7 @@ impl Daemon {
                     format!("You compared words with {to} before Huddle asked in its window. Compare them again."),
                 );
             }
-            KeyCheck::Unverified => {
+            KeyCheck::Unverified | KeyCheck::Invited => {
                 return why(
                     "words",
                     format!("Compare words with {to} first: a right goes only to someone whose words you compared."),
