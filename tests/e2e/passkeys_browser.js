@@ -191,7 +191,7 @@ const cmds = {
   async bind() {
     const p = pages.bob;
     await p.evaluate(() => { HUD.passkey.refresh(); HUD.nav.place('team'); });
-    const panel = await until(p, 'wants to confirm from');
+    const panel = await until(p, 'asks for a passkey on');
     await button(p, 'Bind it').click();
     await p.waitForFunction(() => /Type .* into the window/.test(document.querySelector('#tell')?.textContent || ''), null, { timeout: 20000 });
     const said = (await p.textContent('#tell')).replace(/Type ((?:\S )+)into/, (m, c) => 'Type ' + c.replace(/ /g, '') + ' into');

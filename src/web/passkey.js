@@ -211,18 +211,19 @@ HUD.passkey = {
     if (S && S.checks && !S.no_screen && !S.screen) {
       const lost = (S.unconfirmed || []).map(u => u.project), me = HUD.state?.machine || 'This computer';
       const what = lost.length ? `What you changed in ${C().list(lost)} does not count on your teammates\u2019 computers` : 'What you change in projects does not count on your teammates\u2019 computers';
-      if (S.declared !== 'screen') one('pk:screen', [`${what} now: since a teammate confirms with a passkey, Huddle counts only computers known to have a screen, and ${me} is not known yet. Show it in Huddle\u2019s window here; then a teammate confirms it.`],
+      if (S.declared !== 'screen') one('pk:screen', [`${what}: ${me} is not known to have a screen yet.`],
         'Open the window', () => API.passkeyScreen(), 'Then tell a teammate, in person or by voice, to confirm it on their Team page.');
       else out.push({ t: `${what} until a teammate confirms that ${me} has a screen. Ask them, in person or by voice, to press Confirm it on their Team page.` });
     }
-    for (const a of S?.asks || []) one('pk:' + a.ask, [`${a.person} wants to confirm from ${a.machine}, a computer without a screen, with a passkey. Bind it only while ${a.person} reads you these six words from the relay\u2019s page, in person or by voice:`, h('span', { cls: 'pkw9' }, a.words)],
+    for (const a of S?.asks || []) one('pk:' + a.ask, [`${a.person} asks for a passkey on ${a.machine}. Bind it only while ${a.person} reads you these six words, in person or by voice:`, h('span', { cls: 'pkw9' }, a.words)],
       'Bind it', () => API.passkeyBind(a.ask), `The window shows the same six words. Once it is bound, ${a.person} confirms with it what your computers act on.`);
     /* what confirming allows, and "Not now", which puts it away while this page stays open (walks/day.md finding 11;
        the page keeps nothing in the browser's storage) */
     const later = k => { LATER.add(k.endpoint); redraw(); };
     const put = k => LATER.has(k.endpoint);
     for (const k of (S?.kinds || []).filter(k => !put(k))) {
-      one('pk:' + k.endpoint, [`${k.person}\u2019s ${k.machine} says it is a laptop or desktop that only ${k.person} uses. Confirming it lets what ${k.person} confirms in Huddle\u2019s window there count without a passkey, and lets ${k.machine} bind passkeys for anyone in the team. Confirm it only if ${k.person} told you so, in person or by voice; until someone does, what ${k.person} changes in projects from ${k.machine} does not count on teammates\u2019 computers.`],
+      /* one line; what confirming allows, and what stays not counted until then, is said in Huddle's window, where it is decided */
+      one('pk:' + k.endpoint, [`${k.person} says ${k.machine} is their own computer. Is that so?`],
         'Confirm it', () => API.passkeyKind(k.endpoint), `Then ${k.machine} counts as a computer with a screen.`);
       out[out.length - 1].later = () => later(k);
     }
