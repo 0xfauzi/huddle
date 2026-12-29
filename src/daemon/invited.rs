@@ -15,7 +15,7 @@
 use super::{Daemon, confirm::ConfirmText, grants::Plan, log};
 use crate::locks::Mutex;
 use crate::{
-    grant::{Pinned, Right, SessionScope},
+    grant::{Pinned, Right, SessionRef, SessionScope},
     invite::{self, Holds, Line},
     net::{self, InvitedAsk, InvitedReply},
     project::{Change, Project},
@@ -504,10 +504,54 @@ impl Daemon {
     }
 
     /// Lets `person` write to Claude in the live session `session`, now that they hold a drive grant over it from an
-    /// invitation. Until both people can write at once (DESIGN.md, "Live sessions"), today's wheel stands: the guest
-    /// writes once the host hands it over, which their grant lets go without a second window.
+    /// invitation: at once if they are in it already, else as soon as they join it (`invited_write_on_join`). No window
+    /// and no press of the host's: the host confirmed this right when the invitation was made.
     fn invited_let_write(&self, session: &str, person: &str) {
-        log(&format!("{person} may write in {session} once the wheel is theirs"));
+        let machine = {
+            let st = self.joined.lock().unwrap();
+            st.hosted.get(session).and_then(|h| h.guests.iter().find(|(_, g)| g.person == person).map(|(m, _)| *m))
+        };
+        match machine {
+            Some(m) => self.invited_write_on_join(session, person, m),
+            None => log(&format!("{person} may write in {session} once they join it")),
+        }
+    }
+
+    /// `person` on `machine` joined the live session `session`: one who came in by an invitation that lets them write
+    /// into it writes, under the drive grant it gave, unless the host set them to only watch since. A Huddle that cannot
+    /// write together (or a Codex session) keeps the wheel: the grant lets the host hand it over without a window.
+    pub(super) fn invited_write_on_join(&self, session: &str, person: &str, machine: EndpointId) {
+        let now = util::now_ms();
+        let invited = self.invited_rows().into_iter().any(|r| {
+            r.session == session
+                && r.may == "write"
+                && r.state_now(now) == "opened"
+                && r.by.as_ref().is_some_and(|b| b.person == person && b.endpoint == machine)
+        });
+        if !invited || self.writes_in(session, person) {
+            return;
+        }
+        let repo = {
+            let st = self.joined.lock().unwrap();
+            let Some(h) = st.hosted.get(session) else { return };
+            if h.together.watched.contains(person) {
+                log(&format!("{person} only watches {session}: set so by {} since the invitation", self.person));
+                return;
+            }
+            h.repo.clone()
+        };
+        if !self.together_on(session) || !self.writes_together(&machine) {
+            log(&format!("{person} may write in {session} once the wheel is theirs"));
+            return;
+        }
+        let sref = SessionRef { session: session.to_string(), repo };
+        let Some(grant) = self.may_use(person, &machine, Right::Drive, &sref, now) else {
+            log(&format!("{person}'s invitation into {session} gives no right to write now"));
+            return;
+        };
+        if let Err(e) = self.write_let(session, person, machine, grant) {
+            log(&format!("{person} could not write in {session}: {e:#}"));
+        }
     }
 
     // ---- the session's end, and taking back ----

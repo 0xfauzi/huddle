@@ -718,6 +718,8 @@ impl Daemon {
                     self.send_joined(&p, Some(l), Wire::JoinState { view: Box::new(view) });
                 }
                 log(&format!("{person} ({}) joined a hosted session", peer.fmt_short()));
+                // One who came in by an invitation that lets them write: they write, with no window or press.
+                self.invited_write_on_join(&session, &person, peer);
                 if came {
                     let label = self.sref_label(&session);
                     self.for_you_event(super::foryou::Thing::came(&person, &label, &session));
