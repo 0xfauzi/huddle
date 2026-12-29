@@ -153,7 +153,9 @@ const readline = require('readline');
           await new Promise((r) => setTimeout(r, 150));
         }
       }
-      case 'text': return await get(m.page).page.evaluate(() => document.body.innerText);
+      case 'text': // what shows, then the names of the controls that show no words (an icon): a check that "Send to Claude" is not there must still see it
+        return await get(m.page).page.evaluate(() => document.body.innerText + '\n' + [...document.querySelectorAll('button[aria-label],a[aria-label]')]
+          .filter((e) => (e.checkVisibility ? e.checkVisibility() : e.offsetParent) && !e.innerText.trim()).map((e) => e.getAttribute('aria-label')).join('\n'));
       case 'eval': return await get(m.page).page.evaluate(m.js);
       case 'focused': return await get(m.page).page.evaluate(() => { const e = document.activeElement; return e ? (e.getAttribute('aria-label') || e.innerText || e.value || e.tagName).slice(0, 200) : null; });
       case 'clipboard': return await get(m.page).page.evaluate(() => navigator.clipboard.readText());
