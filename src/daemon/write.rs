@@ -264,6 +264,12 @@ impl Daemon {
         self.write_let(id, person, machine, grant)
     }
 
+    /// Tests: lets `person` write to `id` as the confirmed window does.
+    #[cfg(test)]
+    pub(super) fn write_for_test(&self, id: &str, person: &str, machine: EndpointId) -> Result<String> {
+        self.write_confirmed(id, person, machine, 60)
+    }
+
     /// `person` on `machine` writes to `id` from now on, under `grant`, with an epoch of their own.
     pub(super) fn write_let(&self, id: &str, person: &str, machine: EndpointId, grant: String) -> Result<String> {
         {

@@ -4585,6 +4585,7 @@ mod tests {
                 to.take_live_earlier_ask(peer, link, session, after, before)
             }
             Wire::LiveEarlier { session, page } => to.take_live_earlier(peer, link, session, *page),
+            Wire::LiveOut { session, id } => to.take_live_out(peer, link, session, id),
             other => panic!("{other:?}"),
         }
     }
@@ -5629,5 +5630,118 @@ mod tests {
         let parts: Vec<&str> = a.split('-').collect();
         assert_eq!(parts.iter().map(|p| p.len()).collect::<Vec<_>>(), vec![8, 4, 4, 4, 12]);
         assert!(parts[2].starts_with('4') && "89ab".contains(&parts[3][..1]), "{a}");
+    }
+
+    /// bob in web-1, allowed to write as the confirmed window allows him.
+    async fn bob_writes(w: &World) {
+        bob_in(w).await;
+        w.a.write_for_test(&w.id, "bob", w.b.key.public()).unwrap();
+        pump_all(w);
+        assert!(w.b.guest_writes(), "bob's view says he writes");
+    }
+
+    fn next_of(w: &World, run: &Run) -> Vec<(Option<String>, String)> {
+        let st = run.st.lock().unwrap();
+        w.a.info_of(run, &st).next.into_iter().map(|n| (n.by, n.text)).collect()
+    }
+
+    #[tokio::test]
+    async fn host_and_writer_prompts_go_in_one_at_a_time_in_the_order_sent_and_the_record_still_verifies() {
+        let w = world();
+        let run = live(&w).await;
+        bob_writes(&w).await;
+        w.b.guest_send("b1", Role::Drive).unwrap();
+        pump_all(&w);
+        until(|| run.st.lock().unwrap().running.is_some()).await;
+        let first = asked(&run);
+        assert!(first[0].starts_with("turn <huddle-drive from=\"bob\""), "{first:?}");
+        w.a.live_out(&run, init("default"));
+        // While bob's turn runs, alice writes, then bob again: both wait, in that order.
+        w.a.live_prompt(&run, "a1".into(), 0, false).unwrap();
+        w.b.guest_send("b2", Role::Drive).unwrap();
+        pump_all(&w);
+        assert!(asked(&run).is_empty(), "nothing goes in while a turn runs");
+        assert_eq!(next_of(&w, &run), [(None, "a1".to_string()), (Some("bob".to_string()), "b2".to_string())]);
+        w.a.live_out(&run, done());
+        until(|| run.st.lock().unwrap().running.is_some()).await;
+        let second = asked(&run);
+        assert!(second[0].contains("a1") && !second[0].contains("huddle-drive"), "{second:?}");
+        w.a.live_out(&run, init("default"));
+        w.a.live_out(&run, done());
+        pump_all(&w);
+        until(|| run.st.lock().unwrap().running.is_some()).await;
+        let third = asked(&run);
+        assert!(third[0].starts_with("turn <huddle-drive from=\"bob\"") && third[0].contains("b2"), "{third:?}");
+        w.a.live_out(&run, init("default"));
+        w.a.live_out(&run, done());
+        pump_all(&w);
+        assert!(next_of(&w, &run).is_empty());
+        let b = w.a.approval_export(false).unwrap();
+        let r = crate::approval::verify_bundle(&b, &Default::default(), b.exported_at);
+        assert!(r.ok, "{r:#?}");
+    }
+
+    #[tokio::test]
+    async fn only_watch_stops_the_writer_s_turn_drops_their_prompts_and_keeps_the_host_s() {
+        let w = world();
+        let run = live(&w).await;
+        bob_writes(&w).await;
+        w.b.guest_send("b1", Role::Drive).unwrap();
+        pump_all(&w);
+        until(|| run.st.lock().unwrap().running.is_some()).await;
+        asked(&run);
+        w.a.live_out(&run, init("default"));
+        w.a.live_prompt(&run, "a1".into(), 0, false).unwrap();
+        w.b.guest_send("b2", Role::Drive).unwrap();
+        pump_all(&w);
+        assert_eq!(next_of(&w, &run).len(), 2);
+        w.a.live_may(&w.id, "bob", "watch", true).unwrap();
+        assert_eq!(asked(&run), ["interrupt"]);
+        assert!(waiting(&w).is_empty());
+        assert_eq!(next_of(&w, &run), [(None, "a1".to_string())]);
+        pump_all(&w);
+        assert!(!w.b.guest_writes(), "bob's view says he only watches");
+        // A prompt bob sends now never goes in.
+        let _ = w.b.guest_send("b3", Role::Drive);
+        pump_all(&w);
+        assert!(waiting(&w).is_empty());
+        w.a.live_out(&run, Out::Result { failed: true, session_id: Some("s1".into()), interrupted: true });
+        until(|| run.st.lock().unwrap().running.is_some()).await;
+        let next = asked(&run);
+        assert!(next[0].contains("a1"), "{next:?}");
+        w.a.live_out(&run, init("default"));
+        w.a.live_out(&run, done());
+        let b = w.a.approval_export(false).unwrap();
+        let r = crate::approval::verify_bundle(&b, &Default::default(), b.exported_at);
+        assert!(r.ok, "{r:#?}");
+    }
+
+    #[tokio::test]
+    async fn each_person_has_at_most_three_waiting_and_may_take_out_their_own() {
+        let w = world();
+        let run = live(&w).await;
+        bob_writes(&w).await;
+        w.b.guest_send("b1", Role::Drive).unwrap();
+        pump_all(&w);
+        until(|| run.st.lock().unwrap().running.is_some()).await;
+        for t in ["b2", "b3", "b4", "b5"] {
+            let _ = w.b.guest_send(t, Role::Drive);
+            pump_all(&w);
+        }
+        let next = next_of(&w, &run);
+        assert_eq!(next.iter().map(|n| n.1.as_str()).collect::<Vec<_>>(), ["b2", "b3", "b4"]);
+        // alice's own still fit: the limit is each person's.
+        for t in ["a1", "a2", "a3"] {
+            w.a.live_prompt(&run, t.into(), 0, false).unwrap();
+        }
+        assert!(w.a.live_prompt(&run, "a4".into(), 0, false).is_err());
+        let id = {
+            let st = run.st.lock().unwrap();
+            w.a.info_of(&run, &st).next.into_iter().find(|n| n.text == "b3").unwrap().id
+        };
+        w.b.guest_take_out(&id).unwrap();
+        pump_all(&w);
+        let next = next_of(&w, &run);
+        assert!(!next.iter().any(|n| n.1 == "b3") && next.len() == 5, "{next:?}");
     }
 }
