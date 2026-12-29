@@ -81,8 +81,10 @@ S.draw=()=>{NWsaid=false;if(ui.gone){D.mount(h('section',{id:'comp'},h('h1',{cls
  /* a problem waits: Health leads the column, so that its one filled button is above the fold at 1440x900 (DESIGN-BAR:
     the main action above the fold); with none, the settings lead, as the prototype has them (?p9=computer) */
  const ill=!!Doc?.checks?.some(c=>c.state==='problem');/* while they are made again too: nothing changes its place for a check */
- if(ill)R.append(h('h2',{cls:'h9'},'Health'),health());
- R.append(h('h2',{cls:'h9'+(ill?' mt4':'')},'How Huddle behaves here'));
+ /* while this screen is open Health never changes its place under what is being read: it leads from the first drawing when it is not known yet */
+ if(!document.querySelector('#comp .cgrid'))ui.lead=!Doc;const lead=ui.lead=ui.lead||ill;
+ if(lead)R.append(h('h2',{cls:'h9'},'Health'),health());
+ R.append(h('h2',{cls:'h9'+(lead?' mt4':'')},'How Huddle behaves here'));
  const IN={accept:'delivered',hold:'held for you',refuse:'refused'},ex=Object.entries(s.inbound_people||{}).filter(([,v])=>v!==asked('inbound.default',s.inbound));
  R.append(sent('Messages from teammates\u2019 agents to yours are ',pickW(IN[asked('inbound.default',s.inbound)],Object.entries(IN),v=>set('inbound.default',v),'Messages from teammates\u2019 agents','accept'),'.',ex.length?' '+ex.map(([n,v])=>`${n}\u2019s are ${IN[v]}.`).join(' '):'',saved('inbound.default')),/* holding is for agents writing to agents: what a teammate, or their agent, writes to you yourself is never held */
   asked('inbound.default',s.inbound)!=='accept'||ex.length?h('p',{cls:'say m'},'What a teammate, or an agent of theirs, writes to you yourself is never held: it shows on your Huddle page and waits for you there.'):null,code('inbound.default','Delivered means teammates\u2019 agents reach yours without asking you first.'));
@@ -94,7 +96,7 @@ S.draw=()=>{NWsaid=false;if(ui.gone){D.mount(h('section',{id:'comp'},h('h1',{cls
  R.append(...told(s));
  {const pk=HUD.passkey?.section();if(pk)R.append(pk)}
  /* your own mailboxes here (boxes.js) */if(HUD.boxes)R.append(HUD.boxes.part());
- if(!ill)R.append(h('h2',{cls:'h9 mt4'},'Health'),health());
+ if(!lead)R.append(h('h2',{cls:'h9 mt4'},'Health'),health());
  const less=h('div',{cls:'less9'},h('h2',{cls:'h9'},'Less often'),h('p',{},D.lnk('Network, storage'+(os==='mac'?' and the menu bar':''),()=>toggle('more'),{'aria-expanded':String(ui.open==='more')}),D.lnk('The record of approvals',()=>toggle('record'),{'aria-expanded':String(/^record/.test(ui.open||''))}),HUD.screens.relaykeys?D.lnk('Keys for a relay server',()=>HUD.nav.place('relaykeys')):null,D.lnk('Join another team',()=>HUD.nav.place('start',{join:true})),D.lnk(`Leave ${team}`,()=>{ui.sure='leave';ui.sureNew=true;C.redraw()}),D.lnk('Take Huddle off this computer',()=>{ui.sure='remove';ui.sureNew=true;C.redraw()})));
  R.append(less);
  const mine=(HUD.state?.mine||[]).filter(m=>m!==M.machine);
@@ -282,8 +284,8 @@ function health(){const b=h('div',{});
   for(const x of P)b.append(h('div',{cls:'tm-wait hw9'},h('p',{},...x.say),x.btn))
   const low=t=>/^(It|Its|This|That|The|They)\b/.test(t)?t[0].toLowerCase()+t.slice(1):t;
   const said=un.slice(0,3).map(c=>UNSAID[String(c.title).toLowerCase()]||(()=>{const dt=plain(c.detail);/* the workspace's state folder: where it is, and what is not known of it */if(/^state$/i.test(c.title))return`Huddle keeps its state in ${dt.replace(/;\s*/,'. ').replace(/^(.)/,'$1')}`.replace(/\. ([a-z])/,(m,x)=>'. '+x.toUpperCase()).replace(/([^.])$/,'$1.');return(name(c.title)+(dt?(whose(c.title)?' ':'; ')+low(dt):'')).replace(/([^.])$/,'$1.')})()).join(' ')+(un.length>3?` ${C.plural(un.length-3,'other check')} could not be made either.`:'');
-  b.append(h('p',{cls:'sent2 m'},said?said+' ':'',bad.length+un.length<Doc.checks.length?'Everything else works. ':'',all,' ',/* what was put right is seen here to be right */(()=>{const l=D.lnk('Check again',checkAgain);if(ui.checking)l.style.visibility='hidden';/* (its room stays) */return l})()));return b}
- b.append(again?checkingNow():sent(`Checked ${C.hm(Doc.at)}. Everything works${un.length?`, but ${C.plural(un.length,'check')} could not be made`:''}. `,D.lnk('Check again',checkAgain)),h('p',{cls:'sent2 m6'},all));if(!again)b.firstChild.classList.add('hv9');return b}
+  const fact=h('p',{cls:'sent2 m hr9'},said?said+' ':'',bad.length+un.length<Doc.checks.length?'Everything else works. ':'',all,' ',/* what was put right is seen here to be right */(()=>{const l=D.lnk('Check again',checkAgain);if(ui.checking)l.style.visibility='hidden';/* (its room stays) */return l})());b.append(again?checkingLine():fact);return b}
+ b.append(again?checkingNow():sent(`Checked ${C.hm(Doc.at)}. Everything works${un.length?`, but ${C.plural(un.length,'check')} could not be made`:''}. `,D.lnk('Check again',checkAgain)),again?checkingLine():h('p',{cls:'sent2 m6 hr9'},all));if(!again)b.firstChild.classList.add('hv9');return b}
 /* The problems, each once, as the prototype says them: a sentence with its one button. An agent's checks (its hooks, its
    link to Huddle) are one problem of that agent; whether its hooks are trusted is its own. */
 const agentOf=c=>{const m=/^(.+?): (.+)$/.exec(String(c.title||''));return m&&(M?.agents||[]).find(a=>a.name===m[1])||null};
@@ -334,18 +336,20 @@ const UNSAID={'hook events':'No agent here has sent Huddle anything yet: one pro
 const fixBtn=c=>{if(!c.fix)return null;const cd=D.code('fix:'+c.id);return cd?D.wcode(cd.code,'Putting it back writes Huddle\u2019s entries into the agent\u2019s settings again.',()=>D.hide('fix:'+c.id)):D.row(D.win(D.btn(c.fix_label||'Put it back',async()=>{const r=await D.ask('fix:'+c.id,API.fix(c.fix));if(r.ok&&!r.confirm)load()},'k s'),'screen'))};
 /* Check again: the checks take a moment, so the last answer stays read while they run; reaching one teammate's computers
    takes as long as an offline one keeps Huddle waiting, so the page says whom it is trying */
-async function checkAgain(peer){peer=typeof peer==='string'?peer:null;ui.checking=peer||true;ui.prog=null;ui.hv=document.querySelector('#comp .hv9')?.offsetHeight||0;D.grownAway('go:health');ui.tried=null;C.redraw();try{Doc=tidy(await following(API.doctor(peer)));/* Try says what came of it beside itself: the list above may read as it did before */const pc=peer&&(Doc?.checks||[]).find(c=>/^peer /.test(String(c.title||''))&&String(c.title).includes(peer));if(pc){const t=pc.state==='ok'?`Answered at ${C.hm(Date.now())}${/direct/.test(pc.detail||'')?', directly':/relay/.test(pc.detail||'')?', through the relay':''}.`:`Did not answer at ${C.hm(Date.now())}.`;ui.tried={who:peer,t};C.say(`${peer}: ${t}`)}}catch(e){C.say(e.message)}ui.checking=false;ui.prog=null;C.redraw()}
+async function checkAgain(peer){peer=typeof peer==='string'?peer:null;ui.checking=peer||true;ui.prog=null;ui.hv=document.querySelector('#comp .hv9')?.offsetHeight||0;ui.hr=(e=>e?[e.offsetHeight,getComputedStyle(e).margin]:null)(document.querySelector('#comp .hr9'));D.grownAway('go:health');ui.tried=null;C.redraw();try{Doc=tidy(await following(API.doctor(peer)));/* Try says what came of it beside itself: the list above may read as it did before */const pc=peer&&(Doc?.checks||[]).find(c=>/^peer /.test(String(c.title||''))&&String(c.title).includes(peer));if(pc){const t=pc.state==='ok'?`Answered at ${C.hm(Date.now())}${/direct/.test(pc.detail||'')?', directly':/relay/.test(pc.detail||'')?', through the relay':''}.`:`Did not answer at ${C.hm(Date.now())}.`;ui.tried={who:peer,t};C.say(`${peer}: ${t}`)}}catch(e){C.say(e.message)}ui.checking=false;ui.prog=null;C.redraw()}
 /* while the checks run, Huddle says how far they are and which it is on: read every 300 ms, and only the checking
    line is drawn again (an older Huddle says nothing: the line says what is checked) */
 async function following(p){let on=true;const tick=async()=>{if(!on)return;const x=await API.healthProgress().catch(()=>null);if(!on)return;
-  if(x&&x.now&&JSON.stringify(x)!==JSON.stringify(ui.prog)){ui.prog=x;for(const e of document.querySelectorAll('#comp .hrun9'))e.replaceWith(checkingNow())}setTimeout(tick,300)};
+  if(x&&x.now&&JSON.stringify(x)!==JSON.stringify(ui.prog)){ui.prog=x;for(const e of document.querySelectorAll('#comp .hrun9'))e.replaceWith(checkingNow());for(const e of document.querySelectorAll('#comp .hgo9'))e.replaceWith(checkingLine())}setTimeout(tick,300)};
  setTimeout(tick,150);try{return await p}finally{on=false}}
 const checkingSaid=()=>{const x=ui.prog,p=typeof ui.checking==='string'?ui.checking:null,ms=p?(M?.net||[]).filter(c=>c.person===p).map(c=>c.machine):[];
  if(x?.now)return`Checking${x.all?`, ${x.done} of ${x.all}`:''}: ${x.now}`;
  return p?`Checking. Now: can this computer reach ${ms.length?C.list(ms):p+'\u2019s computers'}?`:Doc?'Checking again.':'Checking: Huddle here, its agents, and each teammate\u2019s computer it can reach.'}
 /* as the prototype: the grey hair of all the checks, and this computer's strand grown along it as far as they are */
-function checkingNow(){const b=h('div',{cls:'hrun9'}),x=ui.prog;
- b.append(h('p',{cls:'sent2',role:'status'},checkingSaid()),D.going('health',x?.all?Math.min(1,x.done/x.all):0));/* as high as the verdict it stands for: nothing below moves */if(Doc&&ui.hv&&ui.open!=='health')b.style.minHeight=ui.hv+'px';return b}
+const checkFar=()=>{const x=ui.prog;return D.going('health',x?.all?Math.min(1,x.done/x.all):0)};
+function checkingLine(){const b=h('div',{cls:'hgo9'},checkFar());if(ui.hr){b.style.height=ui.hr[0]+'px';b.style.margin=ui.hr[1]}return b}
+function checkingNow(){const b=h('div',{cls:'hrun9'},h('p',{cls:'sent2',role:'status'},checkingSaid()));
+ if(!Doc||ui.open==='health')b.append(checkFar());/* as high as the verdict it stands for: nothing below moves */else if(ui.hv)b.style.minHeight=ui.hv+'px';return b}
 /* Every check, drawn. Each part of Huddle the checks look at is one thread of this computer's colour, read from left to
    right; each check is a mark on it, named above it. A bead: it works. A small dot: a fact, neither good nor bad. An
    open ring: it could not be checked (no answer is not a fault). A black bar: something is wrong; what to do is said

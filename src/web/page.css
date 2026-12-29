@@ -204,14 +204,14 @@ body.bare header{display:none}
 .wc strong{font:500 44px/1 Spline,monospace;letter-spacing:.08em}
 /* being done: the ring breathes, as the restart's does */
 .do9{padding:10px 0 6px}.do9 .go9{margin:0 0 12px}.do9 p{margin:0;color:var(--mid)}.do9 b{display:block;color:var(--ink)}
-/* waiting: a piece of the colour travels along the line (draw.js D.run), once in 1.5 s */
-.trav9{animation:trav9 1.5s cubic-bezier(.45,.05,.55,.95) infinite}@keyframes trav9{from{stroke-dashoffset:var(--r0,14)}to{stroke-dashoffset:-101}}
-/* the same under a word that says what is being waited for, and under a button that is at work (page.js, waits9) */
-.wait9{position:relative}.wait9::after{content:'';position:absolute;left:0;top:calc(100% + 5px);width:120px;height:2px;border-radius:2px;background:linear-gradient(var(--me9,var(--ink)) 0 0) no-repeat,var(--life);background-size:26px 2px,auto;animation:wait9 1.5s cubic-bezier(.45,.05,.55,.95) var(--w9,0s) infinite}
-.lead9.wait9::after{width:300px;height:3px;top:calc(100% + 12px);background-size:44px 3px,auto}
-button.wait9::after{left:16px;right:16px;width:auto;top:auto;bottom:5px;background-size:22px 2px,auto}
-@keyframes wait9{from{background-position:-44px 0,0 0}to{background-position:calc(100% + 44px) 0,0 0}}
-@media(prefers-reduced-motion:reduce){.trav9{animation:none;stroke-dashoffset:-44}.wait9::after{animation:none;background-position:50% 0,0 0}}
+/* waiting: the light (draw.js D.light) goes along the line once in 2.4 s */
+.lit9 path{stroke-opacity:0;animation:lit9 2.4s cubic-bezier(.4,.1,.6,.9) infinite}@keyframes lit9{0%{stroke-dashoffset:var(--l0);stroke-opacity:0}18%,80%{stroke-opacity:var(--lo)}100%{stroke-dashoffset:var(--l1);stroke-opacity:0}}
+/* words that wait are followed by their line, as a name is by its strand: never under them, where a line means a link. It takes no room, so nothing moves when it goes */
+.wy9::after{content:'';display:inline-block;vertical-align:middle;margin:0 -92px 0 12px;width:80px;height:2px;border-radius:2px;background:linear-gradient(90deg,transparent,var(--me9,var(--ink)) 50%,transparent) no-repeat,var(--life);background-size:44px 2px,auto;animation:wy9 2.4s cubic-bezier(.4,.1,.6,.9) var(--w9,0s) infinite}
+@keyframes wy9{from{background-position:-40px 0,0 0}to{background-position:76px 0,0 0}}
+/* a button at work breathes, as the ring that waits for Huddle does */
+button.wy9::after{content:none}button.wy9{animation:bre9 2.4s ease-in-out var(--w9,0s) infinite}@keyframes bre9{50%{opacity:.5}}
+@media(prefers-reduced-motion:reduce){.wy9::after{animation:none;background-position:18px 0,0 0}button.wy9{animation:none}}
 /* under a pointer that has not moved since the redraw (page.js) */
 .k.hov9{opacity:.84;transition:none}.lnk.hov9{color:var(--ink);text-decoration-color:var(--ink);transition:none}.agp.hov9 b{text-decoration:underline;text-underline-offset:4px;text-decoration-thickness:1.5px}
 .wc p{margin:0;font-size:16px;line-height:22px;max-width:46ch;color:var(--mid)}.wc p b{display:block;color:var(--ink);font-size:15px}
@@ -2080,5 +2080,7 @@ section.fold9 svg path.tm-hair{stroke-linecap:round}
 .num9.tm9{width:5.2ch;font-variant-numeric:tabular-nums}.num9.tm9::placeholder{color:var(--dot);font-weight:400}
 /* a line that says something is being read, in its first moment (page.js, soon9) */
 .soon9{visibility:hidden}
-/* checks being made: the words where the verdict stands, the line under them in the room there is, so nothing below moves */
-.hrun9{position:relative}.hrun9 svg{position:absolute;left:0;top:100%;margin:0}.again9 .tm-wait{opacity:.55}
+/* checks being made: the words where the verdict stands, the line where the rest of it is said (it is being found out again), so nothing moves */
+.hrun9 svg{margin:10px 0 4px}.hgo9 svg{margin:0}.hgo9{display:flex;align-items:center}.again9 .tm-wait{opacity:.55}
+/* the page's own margin is the section's: a first line that waits keeps the one left edge */
+:is(#rights,#team)>.lead9{margin-left:0;margin-right:0}

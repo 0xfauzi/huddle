@@ -175,6 +175,14 @@ try:
     P.click("alice", "None yet", loose=True)
     still("how it connects")
     P.click("alice", "Start friends of the far north", loose=True)
+    # while Huddle starts, a light goes along the line: it is there, inside the line's own shape, and it moves
+    LIGHT = ("(()=>{const g=document.querySelector('#start .lit9'),c=document.querySelector('#lit9c path');"
+             "return g&&c&&c.getBBox().width>100?getComputedStyle(g.lastChild).strokeDashoffset:null})()")
+    seen = set()
+    for _ in range(12):
+        seen.add(P.do("alice", "eval", js=LIGHT))
+        time.sleep(0.12)
+    P.check("while the team is started, a light goes along the line", len(seen - {None}) > 2, seen)
     P.see("alice", "Someone new", ms=30000)
     P.see("alice", "Connect all four", ms=15000)
     time.sleep(1)

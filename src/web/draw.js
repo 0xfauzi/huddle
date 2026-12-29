@@ -57,23 +57,29 @@ D.field=(cls,label,o={})=>{const i=h(o.wrap?'textarea':'input',{cls:'f9 '+cls,'a
  return i};
 /* the code for Huddle's window, shown where it was asked for */
 /* typed, and being done: the code has nothing more to say */
-/* WAITING, one look everywhere: something travels along a line (`run9`), and where Huddle knows how far it is, the
+/* WAITING, one look everywhere: a light goes along a line (`D.light`), and where Huddle knows how far it is, the
    line grows with it (`D.grow`). Both go on from where they were when the page draws again, by the clock. */
-const RUN=1500,GROWN=new Map;
+const RUN=2400,GROWN=new Map;
 /* `d` drawn as far as `to` (0..1) of its length: it gets there from as far as it stood under this key */
-D.grow=(key,d,col,w,to)=>{const p=D.fibre(d,col,w),g=GROWN.get(key),now=performance.now(),at=g?g.from+(g.to-g.from)*Math.min(1,(now-g.t)/g.ms):0,from=C.still.matches?to:at;
- if(!g||g.to!==to)GROWN.set(key,{from,to,t:now,ms:Math.max(260,Math.abs(to-from)*1100)});const n=GROWN.get(key),ms=Math.max(1,n.ms-(now-n.t));
- p.setAttribute('pathLength','1');p.style.strokeDasharray='1 2';p.style.strokeLinecap=to>0||at>0?'round':'butt';p.style.strokeDashoffset=1-n.to;if(!(at>0||to>0))p.style.visibility='hidden';
- if(at!==n.to&&!C.still.matches)p.animate([{strokeDashoffset:1-at},{strokeDashoffset:1-n.to}],{duration:ms});return p};
+D.grow=(key,d,col,w,to,o={})=>{const p=D.fibre(d,col,w),g=GROWN.get(key),now=performance.now(),ease=t=>1-(1-Math.max(0,Math.min(1,t)))**3,at=g?g.from+(g.to-g.from)*ease((now-g.t)/g.ms):0;
+ if(!g||g.to!==to)GROWN.set(key,{from:at,to,t:now+(o.wait||0),ms:o.ms||600});const n=GROWN.get(key),el=now-n.t;
+ p.setAttribute('pathLength','1');p.style.strokeDasharray='1 2';p.style.strokeLinecap='round';p.style.strokeDashoffset=1-n.to;if(!(at>0||to>0))p.style.visibility='hidden';
+ if(el<n.ms&&!C.still.matches)p.animate([{strokeDashoffset:1-n.from},{strokeDashoffset:1-n.to}],{duration:n.ms,delay:-el,fill:'backwards',easing:'cubic-bezier(.33,1,.68,1)'});return p};
 D.grownAway=key=>{for(const k of GROWN.keys())if(k.startsWith(key))GROWN.delete(k)};
-/* what travels: a short piece of the colour, from one end of `d` to the other, over and over; from `o.from` (0..1) of it
-   where that much is filled already, as it would not be seen on the filled part */
-D.run=(d,col,w,o={})=>{const p=D.fibre(d,col,w);p.setAttribute('pathLength','100');p.classList.add('trav9');if(o.from)p.style.setProperty('--r0',String((o.len||12)-o.from*100));p.style.strokeDasharray=`${o.len||12} 200`;p.style.animationDelay=`-${Math.round((performance.now()+(o.at||0))%RUN)}ms`;return p};
+/* THE LIGHT: something is on its way and how far is not known. A soft light goes along the line, as wide as the line and
+   with no edge: never a gap, as a gap says that a line is cut. White on a strand of someone's colour; their colour on a
+   grey hair (`o.on:'hair'`). `o.to`: only on the first part of it (0..1); `o.age`: how long the line has stood, in ms:
+   the light waits until the line is drawn (`o.after`); `o.inside`: a strand that thins, whose shape it keeps to. None with reduced motion */
+D.light=(d,w,o={})=>{const g=sv('g',{class:'lit9'});if(C.still.matches)return g;const hair=o.on==='hair',len=o.len||26,end=100*(o.to??1),age=(o.age??performance.now())-(o.after||0),n=hair?9:22;
+ /* the strokes lie over each other so that the light swells and fades as a cosine does: no steps on a thick line */
+ for(let i=1;i<=n;i++){const L=len*Math.acos(1-2*(i-.5)/n)/Math.PI,p=D.fibre(d,hair?D.mine():'#fff',w);p.setAttribute('pathLength','100');p.style.strokeLinecap='butt';p.style.strokeDasharray=`${L} 300`;p.style.setProperty('--l0',String(L/2-len/2));p.style.setProperty('--l1',String(L/2+len/2-end));p.style.setProperty('--lo',hair?'.21':'.042');p.style.animationDelay=`${Math.round(age<0?-age:-(age%RUN))}ms`;g.append(p)}
+ if(o.inside){const sh=o.inside.matches('path')?o.inside:o.inside.querySelector('path'),cp=sv('clipPath',{id:'lit9c'});cp.append(sv('path',{d:sh.getAttribute('d')}));g.setAttribute('clip-path','url(#lit9c)');const G=sv('g',{});G.append(cp,g);return G}
+ return g};
 /* the colour of the person at this computer; ink before they have one */
 D.mine=()=>{const me=HUD.state?.me;return me&&D.LOOK[me]?D.col(me):'var(--ink)'};
 /* a line of its own, for a wait that is not drawn already: `of` is how far, when that is known */
-D.going=(key,of,wd=300)=>{const s=D.svg(wd,12),d=`M3 6H${wd-3}`,c=D.mine();s.classList.add('hstrand','go9');s.append(D.hair(3,wd-3,6,null,{life:true}));
- if(of==null||of<1)s.append(D.run(d,c,3,{len:14,from:of||0}));if(of!=null)s.append(D.grow('go:'+key,d,c,5,of));return s};
+D.going=(key,of,wd=300)=>{const s=D.svg(wd,12),d=`M2 6H${wd-2}`;s.classList.add('hstrand','go9');s.append(D.fibre(d,'var(--life)',1.5));
+ if(of==null||!(of>0))s.append(D.light(d,2.5,{on:'hair'}));else{const W2=2+(wd-4)*of;s.append(D.grow('go:'+key,d,D.mine(),3,of));if(of>.2&&of<1)s.append(D.light(`M2 6H${W2.toFixed(1)}`,3,{age:performance.now()}))}return s};
 /* `drawn`: the wait is in the drawing beside these words, so they have no line of their own */
 D.doing=(b,more,drawn)=>h('div',{cls:'do9',role:'status'},drawn?null:D.going(b),h('p',{},h('b',{},b),more));
 D.wcode=(code,what,hide)=>[...C.CODES.values()].some(c=>c.code===code&&c.doing)?D.doing('Confirmed.','Huddle is doing it now.'):h('div',{cls:'wc',role:'status'},h('strong',{cls:'mono','aria-label':'Code '+String(code).split('').join(' ')},code),h('p',{},h('b',{},'Type this code into the window Huddle opened.'),' ',what,/* the page cannot close Huddle's window (no route cancels it), so the sentence says so, whole, and the word to hide

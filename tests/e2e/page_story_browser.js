@@ -65,7 +65,7 @@ const readline = require('readline');
       case 'open': {
         if (pages[m.page]) await pages[m.page].ctx.close();
         const ctx = await browser.newContext({ viewport: { width: m.width || 1440, height: m.height || 900 },
-          deviceScaleFactor: m.scale || 1, colorScheme: m.dark ? 'dark' : 'light', permissions: ['clipboard-read', 'clipboard-write'],
+          deviceScaleFactor: m.scale || 1, colorScheme: m.dark || process.env.HUDDLE_FILM_DARK ? 'dark' : 'light', permissions: ['clipboard-read', 'clipboard-write'],
           ignoreHTTPSErrors: !!m.origin,
           // HUDDLE_FILM=<folder>: a film of the page, to judge how it moves
           ...(process.env.HUDDLE_FILM ? { recordVideo: { dir: process.env.HUDDLE_FILM, size: { width: m.width || 1440, height: m.height || 900 } } } : {}) });
@@ -126,7 +126,7 @@ const readline = require('readline');
       case 'press': await get(m.page).page.keyboard.press(m.key); return true;
       case 'hover': { const l = m.css ? get(m.page).page.locator(m.css).first() : find(m); await l.scrollIntoViewIfNeeded({ timeout: ms }).catch(() => {}); await l.hover({ timeout: ms }); return true; }
       case 'size': await get(m.page).page.setViewportSize({ width: m.width, height: m.height || 900 }); return true;
-      case 'dark': await get(m.page).page.emulateMedia({ colorScheme: m.dark ? 'dark' : 'light' }); return true;
+      case 'dark': await get(m.page).page.emulateMedia({ colorScheme: m.dark || process.env.HUDDLE_FILM_DARK ? 'dark' : 'light' }); return true;
       case 'enabled': return await find(m).isEnabled({ timeout: ms });
       case 'visible': return await find(m).isVisible();
       case 'count': return await find(m).count();
