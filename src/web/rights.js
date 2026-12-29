@@ -436,7 +436,7 @@ function acts(M){const gave=M.grants.filter(g=>g.state==='live'&&g.grantor===M.m
  if(ui.sureAll){box.append(D.sure(`Take back all ${C.plural(gave.length,'right')} you gave?`,`${C.list([...new Set(gave.map(g=>g.grantee))])} lose them at once. What others gave you stays.`,'Take them all back',()=>takeAll(),'Keep them',()=>{ui.sureAll=false;C.redraw()}));return box}
  const parts=ui.said?ui.said.split(/(?<=\.)\s+/):[];
  if(ui.said)box.append(h('p',{cls:'say did9 rg-said',role:'status'},parts[0]),parts.length>1?D.say(parts.slice(1).join(' '),'m'):null);
- box.append(D.row(D.btn('Give a right',()=>{startGive(null);ui.focusTo='#rights .rg-give button.pick';C.redraw()},'k o'),gave.length>1?D.lnk(`Take back all ${gave.length}`,()=>{ui.sureAll=true;C.redraw()}):null));
+ box.append(D.row(HUD.kit.btn('plus','Give a right',()=>{startGive(null);ui.focusTo='#rights .rg-give button.pick';C.redraw()},{open:true,key:'rggive'}),gave.length>1?HUD.kit.act('x',`Take back all ${gave.length}`,()=>{ui.sureAll=true;C.redraw()},{key:'rgall'}):null));
  if(!ui.said)box.append(D.say(M.rows.some(r=>r.they.length+r.you.length)?HUD.passkey?.ready()?'You confirm it with your passkey before anyone gets one. Taking one back works at once.':'Huddle asks in its window before anyone gets one. Taking one back works at once.':`To watch in full, approve commands or drive, in one session or a whole project, for up to ${C.plural(M.max,'hour')}. ${HUD.passkey?.ready()?'You confirm it with your passkey first':'Huddle asks in its window first'}; taking one back works at once.`,'m'));
  return box}
 
@@ -690,7 +690,7 @@ function msgs9(S9,w,s,A,a,me,open=0){
  S9.push(h('h3',{},`Messages from ${w}\u2019s agents`),one,a.inbound_own?null:D.say(`As for everyone${but.length?' but '+C.list(but):''}.`,'m'),
   /* a message to the person themselves is not their agents': it shows on their Huddle page whatever this says */
   /* holding is for what their agents write to your agents; what is written to you yourself is never held */
-  open?null:D.say(pol==='refuse'?`What their agents write to you is refused too. What ${w} writes still shows on your Huddle page.`:`What is written to you yourself is never held: it shows on your Huddle page.`,'m'),
+  open?null:D.say(pol==='refuse'?`What their agents write to you is refused too. What ${w} writes still shows on your Huddle page.`:'What is written to you yourself always shows.','m'),
   held?D.say(open?(held===1?'One more waits for you.':`${C.plural(held,'more message')} wait for you.`):held===1?`One waits for you, since ${hm(a.held_since)}.`:`${C.plural(held,'message')} wait for you, the oldest since ${hm(a.held_since)}.`,'m'):null);
  if(pcd)S9.push(D.wcode(pcd.code,s.polAsk==='accept'?`Delivered means ${w}\u2019s agents reach yours without asking you first.`:`More of what ${w}\u2019s agents send would reach your agents.`,()=>D.hide('rpol:'+w)));
  else if(s.polSaid)S9.push(D.done(s.polSaid))}
@@ -872,7 +872,7 @@ R.project=(P,sm,o)=>{/* the panel is for the project the side was opened for; on
  /* a person picked on the drawing: what they may do here, and what you can change */
  const pk=PU.pick;
  if(pk&&!ended&&!adding&&p.people.includes(pk)){const adm=p.admins.includes(pk),cdA=D.code('rpadm:'+pk),info=h('div',{cls:'pinfo'});out.push(info);
-  info.append(h('p',{cls:'say'},pk===me?(own?`You own ${P.name}.`:adm?`You may change ${P.name}.`:`You see the sessions of ${P.name} and can write to them.`):pk===p.owner?`${pk} owns ${P.name}.`:adm?`${pk} may change the project.`:`${pk} sees the sessions of ${P.name} and can write to them.`,' ',
+  info.append(h('p',{cls:'say'},pk===me?(own?`You own ${P.name}.`:adm?`You may change ${P.name}.`:`You see the sessions of ${P.name} and can write to them.`):pk===p.owner?`${pk} owns ${P.name}.`:adm?`${pk} may change the project.`:`${pk} sees and writes in ${P.name}.`,' ',
    null));
   const KT=HUD.kit,takeBack=can&&pk!==me&&pk!==p.owner&&adm&&!cdA?KT.act('less','Take that back',async()=>{const r=await D.ask('rpadm:'+pk,API.projectAdmin(P.name,pk,false));if(r.ok){PU.said={who:pk,t:`${pk} may no longer change ${P.name}.`};reload()}},{key:'rpadm0:'+pk}):null,
    letChange=can&&pk!==me&&pk!==p.owner&&!adm&&!cdA?KT.act('key','Let them change the project',async()=>{const r=await ask('rpadm:'+pk,API.projectAdmin(P.name,pk,true),async()=>{await o.refresh();const q=o.proj(P.name);if(q&&q.admins.includes(pk))PU.said={who:pk,t:`${pk} may change ${P.name} now.`};C.redraw()});if(r.ok&&!r.confirm)reload()},{key:'rpadm1:'+pk}):null,
@@ -880,7 +880,7 @@ R.project=(P,sm,o)=>{/* the panel is for the project the side was opened for; on
   /* and what they may do in the sessions of this project now, given by you or to you (Team > their name says it too) */
   {const gs=(ui.A?.grants||[]).filter(g=>g.state==='live'&&g.project===P.name&&(pk===me?g.grantee===me:(g.grantor===me&&g.grantee===pk)||(g.grantee===me&&g.grantor===pk)));
    if(gs.length)info.append(h('ul',{cls:'l9 rg-pk'},gs.map(g=>h('li',{},h('span',{},R.sentence(g,me))))));
-   else if(pk!==me)info.append(D.say(`${pk} may not watch, approve in or drive your sessions here, nor you theirs.`,'m'))}
+   else if(pk!==me)info.append(D.say('No rights either way.','m'))}
   if(PU.said&&PU.said.who===pk)info.append(D.done(PU.said.t));
   if(cdA&&!adm)info.append(D.wcode(cdA.code,`${pk} could then add people, take out repositories and loosen the rules.`,()=>D.hide('rpadm:'+pk)));
   if(takeBack||letChange||takeOut)info.append(h('div',{cls:'row9 pk9a'},letChange,takeBack,takeOut))}
