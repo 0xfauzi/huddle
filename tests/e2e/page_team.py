@@ -633,7 +633,9 @@ def part_nowindow():
         P.env = env
         P.open_huddle("alice")
         P.do("alice", "click", text="Team", exact=True)
-        P.see("alice", "Invite someone")
+        # (Team is drawn: its row of icons begins with Invite someone, an icon with its word)
+        if not until(lambda: P.do("alice", "eval", js="!!document.querySelector('#team [aria-label=\"Invite someone\"]')"), 20):
+            raise Step("alice's Team has no Invite someone\n" + P.text("alice")[:1500])
         t = P.text("alice")
         P.check("Team: no notice up front", "Some changes are confirmed only in that window" not in t
                 and "cannot open its window" not in t, t[:600])
@@ -1128,7 +1130,8 @@ def open_at(W, who, width=1440):
         raise Step(f"the page did not open for {who}: {o}")
     W.opened[who] = True
     W.click(who, "Team", exact=True)
-    W.see(who, "Invite someone")
+    if not until(lambda: W.do(who, "eval", js="!!document.querySelector('#team [aria-label=\"Invite someone\"]')"), 20):  # (Team is drawn: Invite someone, an icon with its word)
+        raise Step(f"{who}'s Team has no Invite someone\n" + W.text(who)[:1500])
     time.sleep(1.5)
 
 

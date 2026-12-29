@@ -82,3 +82,11 @@ or keeps someone out. Everything else is written here and does not hold anything
   them apart with a short tag, and the list could use the same tag.
 - pair.md F9, F11 and F14 are in the live session's view and its windows, which another part of this work changes;
   they are left to it.
+- The feed's rows carry no action of their own today, only links to a session or a turn, so no icons appear at their end on
+  hover; when a row gets one (answer, write to its person), it goes there, quiet until hover or focus.
+- tasks.py, "the line at the top names the task": once in six runs, under load, the header's line was hidden when read;
+  the same check passes alone. Its wait of 1.6 s after scrolling to the top may be short on a busy machine.
+- start.js still draws "and one more" as an underlined word on the start screen's header row; the page header has the kit's
+  count instead. The start screen belongs to the way in.
+- The person and invite panels in team.js (Make a new link, Give bob more, Take back, Drop, the right's lists) keep their
+  underlined words: they are redrawn by the part that does the panels.

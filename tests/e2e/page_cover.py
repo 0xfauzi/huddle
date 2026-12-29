@@ -457,7 +457,7 @@ def go(P, who, place):
         if place == "person":
             P.click(who, "bob")
         if place == "who":
-            P.see(who, "This computer", ms=20000)  # (Team is drawn)
+            until(lambda: P.do(who, "eval", js="!!document.querySelector('#team [aria-label=\"This computer\"]')"), 20)  # (Team is drawn)
             P.click(who, "Who may do what")
     elif place in ("computer", "more", "record", "health"):
         zoom("Team")
@@ -515,8 +515,10 @@ def tour(P, before=None):
             try:
                 P.see(who, want, ms=15000)
             except Step:
-                # a field's words are its label: there to fill in, not text on the page
-                if not P.B("count", who, role="textbox", name=want).get("value"):
+                # a field's words are its label: there to fill in, not text on the page; an icon's are its name,
+                # said on hover and focus (docs/look.md): the same words, exactly
+                if not P.B("count", who, role="textbox", name=want).get("value") and not P.do(who, "eval", js=(
+                        "(w=>[...document.querySelectorAll('button,a')].some(b=>b.offsetParent&&(b.getAttribute('aria-label')===w||b.dataset.tip===w)))(%s)" % json.dumps(want))):
                     raise
             ok, why = True, ""
         except Step as e:
