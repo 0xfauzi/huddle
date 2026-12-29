@@ -10,6 +10,7 @@
 (() => {
 const API = HUD.api;
 let S = null, loading = null, flow = null;
+const LATER = new Map();
 const C = () => HUD.core;
 const redraw = () => { try { HUD.core?.redraw?.(); } catch (e) {} };
 const seen = new Set();
@@ -216,9 +217,9 @@ HUD.passkey = {
     }
     for (const a of S?.asks || []) one('pk:' + a.ask, [`${a.person} wants to confirm from ${a.machine}, a computer without a screen, with a passkey. Bind it only while ${a.person} reads you these six words from the relay\u2019s page, in person or by voice:`, h('span', { cls: 'pkw9' }, a.words)],
       'Bind it', () => API.passkeyBind(a.ask), `The window shows the same six words. Once it is bound, ${a.person} confirms with it what your computers act on.`);
-    /* what confirming allows, and "Not now", which puts it away until tomorrow on this computer (walks/day.md finding 11) */
-    const later = k => { try { localStorage.setItem('hud-pk-later:' + k.endpoint, String(Date.now() + 20 * 3600000)); } catch (e) {} redraw(); };
-    const put = k => { try { return +localStorage.getItem('hud-pk-later:' + k.endpoint) > Date.now(); } catch (e) { return false; } };
+    /* what confirming allows, and "Not now", which puts it away until tomorrow or until this page is opened anew
+       (nothing is kept in the browser; walks/day.md finding 11) */
+    const later = k => { LATER.set(k.endpoint, Date.now() + 20 * 3600000); redraw(); }, put = k => LATER.get(k.endpoint) > Date.now();
     for (const k of (S?.kinds || []).filter(k => !put(k))) {
       one('pk:' + k.endpoint, [`${k.person}\u2019s ${k.machine} says it is a laptop or desktop that only ${k.person} uses. Confirming it lets what ${k.person} confirms in Huddle\u2019s window there count without a passkey, and lets ${k.machine} bind passkeys for anyone in the team. Confirm it only if ${k.person} told you so, in person or by voice; until someone does, what ${k.person} changes in projects from ${k.machine} does not count on teammates\u2019 computers.`],
         'Confirm it', () => API.passkeyKind(k.endpoint), `Then ${k.machine} counts as a computer with a screen.`);
