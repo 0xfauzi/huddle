@@ -49,7 +49,7 @@ def panel(P, who):
         return
     P.click(who, "The project api: people, repositories, rules")
     P.see(who, "On this computer\u2019s screen", ms=20000)
-    P.see(who, "What waits for you here", ms=20000)
+    P.see(who, "Something waits for you", ms=20000)
 
 
 def write(P, words):
@@ -85,12 +85,16 @@ def knock(P, who, to, words):
     return r
 
 
+def choose(P, who, words, on):
+    """One of the panel's switches, pressed as a person does, and what it then says."""
+    P.do(who, "eval", js="(()=>{const b=[...document.querySelectorAll('.ntf9 [role=switch]')].find(b=>b.textContent.includes(%s));b.scrollIntoView({block:'center'});b.click();return 1})()" % json.dumps(words))
+    return until(lambda: ev(P, who, "[...document.querySelectorAll('.ntf9 [role=switch]')].find(b=>b.textContent.includes(%s))?.getAttribute('aria-checked')" % json.dumps(words)) == str(on).lower(), 10)
+
+
 def quiet(P, who, a, b):
-    """The project's quiet hours, typed in its panel: from `a` to `b` (HH:MM), each saved with Enter."""
-    for label, t in (("Quiet from", a), ("Quiet until", b)):
-        P.fill(who, label, t)
-        P.do(who, "press", key="Enter")
-        time.sleep(1)
+    """The project's quiet hours, from `a` to `b` (HH:MM) to the minute, which the bar's quarters of an hour cannot say."""
+    for what, t in (("quiet_from", a), ("quiet_to", b)):
+        api(P, who, "setting('notify.projects.api.%s','%s')" % (what, t))
     want = 'quiet_to = "%s"' % b
     if not until(lambda: want in text_of(os.path.join(P.hh(who), "config.toml")), 10):
         raise Step(f"{who}'s quiet hours were not kept: " + text_of(os.path.join(P.hh(who), "config.toml")))
@@ -176,9 +180,7 @@ def part():
         P.check("by default, her finished turn does not reach her screen",
                 not any("finished its turn" in l for l in shown(P, "alice")), shown(P, "alice"))
         panel(P, "alice")
-        P.click("alice", "A session of yours that finishes its turn: does not show. Change")
-        P.click("alice", "shows")
-        P.see("alice", "Saved.", ms=10000)
+        P.check("the switch says her finished turns show", choose(P, "alice", "A turn of yours ends", True))
         cfg = text_of(os.path.join(P.hh("alice"), "config.toml"))
         P.check("the choice is kept on alice's computer only, for project api", "[notify.projects.api]" in cfg
                 and "finished = true" in cfg and "notify" not in text_of(os.path.join(P.hh("bob"), "config.toml")), cfg)
@@ -191,8 +193,8 @@ def part():
         f = shown_with(P, "alice", "finished its turn", 20)
         P.check("chosen, her finished turn reaches her screen", f, shown(P, "alice"))
         panel(P, "alice")
-        P.click("alice", "Mute api")
-        P.see("alice", "Nothing of api shows on this computer\u2019s screen", ms=10000)
+        P.check("muted with one switch", choose(P, "alice", "Tell me when", False) is not None)
+        P.see("alice", "Nothing of api shows", ms=10000)
         pictures(P, "alice", "muted")
         P.click("alice", "Close")
         P.click("alice", "Session", within="Zoom", withinRole="navigation")
@@ -210,6 +212,14 @@ def part():
         until(lambda: "Check the staging copy" in P.cli("alice", "task", "list"), 30)
         now = time.time()
         panel(P, "bob")
+        P.check("quiet hours switched on: from 22:00 to 08:00", choose(P, "bob", "Quiet hours", True) and until(
+            lambda: 'quiet_to = "08:00"' in text_of(os.path.join(P.hh("bob"), "config.toml")), 10),
+                text_of(os.path.join(P.hh("bob"), "config.toml")))
+        pictures(P, "bob", "quiet-night")
+        ev(P, "bob", "(()=>{const e=document.querySelector('.ntf9 .kq9 .e.a');e.focus();e.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowLeft',shiftKey:true,bubbles:true}));return 1})()")
+        P.check("its bar, moved an hour earlier with the arrows, is kept", until(
+            lambda: 'quiet_from = "21:00"' in text_of(os.path.join(P.hh("bob"), "config.toml")), 10),
+                text_of(os.path.join(P.hh("bob"), "config.toml")))
         quiet(P, "bob", hhmm(now - 120), hhmm(now + 1800))
         pictures(P, "bob", "quiet")
         behind(P, "bob")
@@ -233,9 +243,7 @@ def part():
 
         # ---- bob chooses not to be shown what becomes of work he asked for: his page says it all the same ----
         panel(P, "bob")
-        P.click("bob", "Work you asked a teammate for: shows. Change")
-        P.click("bob", "does not show")
-        P.see("bob", "Saved.", ms=10000)
+        P.check("the switch says work he asked for does not show", choose(P, "bob", "Work you asked for moves on", False))
         pictures(P, "bob", "answers")
         P.check("the choice is kept on bob's computer", "answers = false" in text_of(os.path.join(P.hh("bob"), "config.toml")),
                 text_of(os.path.join(P.hh("bob"), "config.toml")))

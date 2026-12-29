@@ -497,12 +497,11 @@ before it, the words showed unless one chose otherwise; a notification can be re
 quiet ends, what came meanwhile and still waits is told once, together ("While it was quiet"). The tab's count is
 there whatever is chosen. `[notify] show`, `quiet_until`, `tell_quiet` in config.toml.
 
-**Choosing, per project** (issue 23; the project's panel, "On this computer's screen"; `src/web/notice.js`). Four
-sentences with the chosen word underlined: "What waits for you here, a request to answer or a message held for you,
-shows." (default shows); "A session of yours that finishes its turn does not show." (default); "Someone who asks you
-to look at a session, or to join one, shows." (default); "Work you asked a teammate for shows when it is blocked,
-finished or declined." (default). Then "Quiet every day from 22:00 to 08:00", in this
-computer's time, over midnight where it runs over it (the same time twice is no quiet), and "Mute api". All of it is
+**Choosing, per project** (issue 23; the project's panel, "On this computer's screen"; `src/web/notice.js`). One switch for
+all of it, "Tell me when" (off: "Nothing of api shows"), and under it one for each kind: "Something waits for you" (a
+request to answer or a message held; on), "Someone asks you to look or to join" (on), "A turn of yours ends" (off),
+"Work you asked for moves on" (blocked, finished or declined; on). Then "Quiet hours": switched on, 22:00 to 08:00, on
+a bar whose two ends are pulled or moved with the arrows by a quarter of an hour, in this computer's time. All of it is
 the person's, on this computer only, in config.toml (`[notify.projects.api]`, keys `waits`, `finished`, `asks`, `answers`,
 `mute`, `quiet_from`, `quiet_to`); it never travels to teammates and needs no window, as it gives nobody more.
 - *Only the screen.* What is not shown still waits on the page, where it always does: Now, the tab's count and its

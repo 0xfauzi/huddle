@@ -136,6 +136,7 @@ const PAGE_SCRIPTS: &[(&str, &str)] = &[
     ("api.js", include_str!("../web/api.js")),
     ("page.js", PAGE_JS),
     ("draw.js", include_str!("../web/draw.js")),
+    ("kit.js", include_str!("../web/kit.js")),
     ("clock.js", include_str!("../web/clock.js")),
     ("teamdraw.js", include_str!("../web/teamdraw.js")),
     ("start.js", include_str!("../web/start.js")),

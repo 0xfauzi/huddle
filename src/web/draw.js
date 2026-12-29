@@ -57,7 +57,7 @@ D.field=(cls,label,o={})=>{const i=h(o.wrap?'textarea':'input',{cls:'f9 '+cls,'a
  return i};
 /* the code for Huddle's window, shown where it was asked for */
 /* typed, and being done: the code has nothing more to say */
-/* WAITING, one look everywhere: a light goes along a line (`D.light`), and where Huddle knows how far it is, the
+/* WAITING, one look everywhere: a dot goes along a line (`D.light`), and where Huddle knows how far it is, the
    line grows with it (`D.grow`). Both go on from where they were when the page draws again, by the clock. */
 const RUN=2400,GROWN=new Map;
 /* `d` drawn as far as `to` (0..1) of its length: it gets there from as far as it stood under this key */
@@ -66,14 +66,13 @@ D.grow=(key,d,col,w,to,o={})=>{const p=D.fibre(d,col,w),g=GROWN.get(key),now=per
  p.setAttribute('pathLength','1');p.style.strokeDasharray='1 2';p.style.strokeLinecap='round';p.style.strokeDashoffset=1-n.to;if(!(at>0||to>0))p.style.visibility='hidden';
  if(el<n.ms&&!C.still.matches)p.animate([{strokeDashoffset:1-n.from},{strokeDashoffset:1-n.to}],{duration:n.ms,delay:-el,fill:'backwards',easing:'cubic-bezier(.33,1,.68,1)'});return p};
 D.grownAway=key=>{for(const k of GROWN.keys())if(k.startsWith(key))GROWN.delete(k)};
-/* THE LIGHT: something is on its way and how far is not known. A soft light goes along the line, as wide as the line and
-   with no edge: never a gap, as a gap says that a line is cut. White on a strand of someone's colour; their colour on a
-   grey hair (`o.on:'hair'`). `o.to`: only on the first part of it (0..1); `o.age`: how long the line has stood, in ms:
-   the light waits until the line is drawn (`o.after`); `o.inside`: a strand that thins, whose shape it keeps to. None with reduced motion */
-D.light=(d,w,o={})=>{const g=sv('g',{class:'lit9'});if(C.still.matches)return g;const hair=o.on==='hair',len=o.len||26,end=100*(o.to??1),age=(o.age??performance.now())-(o.after||0),n=hair?9:22;
- /* the strokes lie over each other so that the light swells and fades as a cosine does: no steps on a thick line */
- for(let i=1;i<=n;i++){const L=len*Math.acos(1-2*(i-.5)/n)/Math.PI,p=D.fibre(d,hair?D.mine():'#fff',w);p.setAttribute('pathLength','100');p.style.strokeLinecap='butt';p.style.strokeDasharray=`${L} 300`;p.style.setProperty('--l0',String(L/2-len/2));p.style.setProperty('--l1',String(L/2+len/2-end));p.style.setProperty('--lo',hair?'.21':'.042');p.style.animationDelay=`${Math.round(age<0?-age:-(age%RUN))}ms`;g.append(p)}
- if(o.inside){const sh=o.inside.matches('path')?o.inside:o.inside.querySelector('path'),cp=sv('clipPath',{id:'lit9c'});cp.append(sv('path',{d:sh.getAttribute('d')}));g.setAttribute('clip-path','url(#lit9c)');const G=sv('g',{});G.append(cp,g);return G}
+/* THE DOT: something is on its way and how far is not known. One solid dot goes along the line, flat, never a fade: in
+   the person's colour and wider than a thin line, so that it swells where the dot is; white inside a thick strand, never
+   as wide as it, as a gap says that a line is cut. It grows from nothing at the start and is gone at the end.
+   `o.col`: the line's colour (none: the person's at this computer); `o.to`: only on the first part of it (0..1);
+   `o.age`: how long the line has stood, in ms: the dot waits until the line is drawn (`o.after`). None with reduced motion */
+D.light=(d,w,o={})=>{const g=sv('g',{class:'lit9'});if(C.still.matches)return g;const thick=w>=10,end=100*(o.to??1),age=(o.age??performance.now())-(o.after||0),p=D.fibre(d,thick?'#fff':o.col||D.mine(),1);
+ p.setAttribute('pathLength','100');p.style.strokeLinecap='round';p.style.strokeDasharray='.01 300';p.style.setProperty('--w',(thick?Math.max(5,w*.4):o.on==='hair'?7:w+4)+'px');p.style.setProperty('--l1',String(-end));p.style.animationDelay=`${Math.round(age<0?-age:-(age%RUN))}ms`;g.append(p);
  return g};
 /* the colour of the person at this computer; ink before they have one */
 D.mine=()=>{const me=HUD.state?.me;return me&&D.LOOK[me]?D.col(me):'var(--ink)'};
@@ -155,7 +154,8 @@ D.graft=(root,nodes,lost)=>{nodes=nodes.flat(9).filter(x=>x!=null&&x!==false);co
     may still measure or read what is inside it (start.js reads an agent row's name), which must stay the twin's own.
     Else, and where moveBefore is missing, the new drawing goes in whole and the keyboard is put on the twin. */
  const ok=t=>FIELD9.test(t.tagName)||!t.firstElementChild;
- if(root.moveBefore&&!(n&&!ok(n))){const old=[...root.childNodes],put=t=>{t.parentNode.moveBefore(a,t);t.remove();like9(a,t,true)};root.append(...nodes);
+ if(root.moveBefore&&!(n&&!ok(n))){const old=[...root.childNodes],put=t=>{t.parentNode.moveBefore(a,t);t.remove();like9(a,t,true)};root.append(...nodes);/* (the controls of the kit stay: kit.js) */HUD.kit?.stay(old,nodes);
+  if(!old.some(o=>o.contains(a))){for(const o of old)o.remove();return true}
   try{if(n)put(n);else{const pk=h('div',{css:'position:fixed;left:0;top:0;width:0;height:0;overflow:hidden'});root.append(pk);pk.moveBefore(a,null);
    queueMicrotask(()=>{/* (a later redraw placed it already, or the screen put the keyboard elsewhere on purpose) */if(!pk.contains(a)||document.activeElement!==a){pk.remove();return}let t=find9(m,s=>[...root.querySelectorAll(s)].filter(x=>!pk.contains(x)));
     try{if(t&&ok(t))put(t);else t=null}catch(e){t=null}pk.remove();if(!t)lost?.()})}}catch(e){}

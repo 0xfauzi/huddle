@@ -381,13 +381,13 @@ A row whose check fails in the tour fails the part.
 | `config: notify.show` | This computer: What is for you shows on this computer's screen with who and what, without anyone's words (the default), with the words, without names or words, or not at all | `computer = What is for you shows on this computer` |
 | `config: notify.quiet_until` | This computer: Quiet for an hour or until tomorrow | `computer = Quiet` |
 | `config: notify.tell_quiet` | This computer: Teammates who write to you while it is quiet are not told so | `computer = Teammates who write to you while it is quiet` |
-| `config: notify.projects.NAME.waits` | The project's panel, On this computer's screen: What waits for you here shows | `proj = What waits for you here` |
-| `config: notify.projects.NAME.finished` | The project's panel, On this computer's screen: A session of yours that finishes its turn does not show | `proj = A session of yours that finishes its turn` |
-| `config: notify.projects.NAME.asks` | The project's panel, On this computer's screen: Someone who asks you to look at a session, or to join one, shows | `proj = Someone who asks you to look at a session` |
-| `config: notify.projects.NAME.answers` | The project's panel, On this computer's screen: Work you asked a teammate for shows when it is blocked, finished or declined | `proj = Work you asked a teammate for` |
-| `config: notify.projects.NAME.mute` | The project's panel, On this computer's screen: Mute api, then Show it again | `proj = Mute api` |
-| `config: notify.projects.NAME.quiet_from` | The project's panel, On this computer's screen: Quiet every day from, a time typed | `proj = Quiet every day from` |
-| `config: notify.projects.NAME.quiet_to` | The project's panel, On this computer's screen: Quiet every day from ... to, a time typed | `proj = Quiet every day from` |
+| `config: notify.projects.NAME.waits` | The project's panel, On this computer's screen: Tell me when, Something waits for you | `proj = Something waits for you` |
+| `config: notify.projects.NAME.finished` | The project's panel, On this computer's screen: A turn of yours ends (off until chosen) | `proj = A turn of yours ends` |
+| `config: notify.projects.NAME.asks` | The project's panel, On this computer's screen: Someone asks you to look or to join | `proj = Someone asks you to look or to join` |
+| `config: notify.projects.NAME.answers` | The project's panel, On this computer's screen: Work you asked for moves on (blocked, finished or declined) | `proj = Work you asked for moves on` |
+| `config: notify.projects.NAME.mute` | The project's panel, On this computer's screen: the switch Tell me when, off: Nothing of api shows | `proj = Tell me when` |
+| `config: notify.projects.NAME.quiet_from` | The project's panel, On this computer's screen: Quiet hours, the bar's left end | `proj = Quiet hours` |
+| `config: notify.projects.NAME.quiet_to` | The project's panel, On this computer's screen: Quiet hours, the bar's right end | `proj = Quiet hours` |
 
 ## The guided setup, question by question
 

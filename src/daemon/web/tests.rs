@@ -239,6 +239,7 @@ fn only_the_page_files_are_served_under_a_key() {
         "api.js",
         "page.js",
         "draw.js",
+        "kit.js",
         "clock.js",
         "teamdraw.js",
         "start.js",
@@ -514,6 +515,31 @@ fn the_page_never_reads_text_as_html() {
     }
 }
 
+/// The page is flat (docs/look.md): nothing fades from one colour to another or into nothing. A `linear-gradient` of one
+/// colour written twice is a flat fill with a size of its own, which CSS has no other word for. zoom.js still fades
+/// strands that run past the edge of a zoomed day (docs/follow-ups.md).
+#[test]
+fn nothing_on_the_page_is_a_gradient() {
+    for (name, js) in PAGE_SCRIPTS.iter().filter(|(n, _)| *n != "zoom.js") {
+        for bad in ["linearGradient", "radialGradient", "linear-gradient", "radial-gradient", "conic-gradient"] {
+            assert!(!js.contains(bad), "{name} has {bad}");
+        }
+    }
+    assert!(!PAGE_CSS.contains("radial-gradient") && !PAGE_CSS.contains("conic-gradient"));
+    for part in PAGE_CSS.split("linear-gradient(").skip(1) {
+        let mut depth = 1;
+        let inside: String = part
+            .chars()
+            .take_while(|c| {
+                depth += (*c == '(') as i32 - (*c == ')') as i32;
+                depth > 0
+            })
+            .collect();
+        let half = inside.len() / 2;
+        assert!(inside.is_char_boundary(half) && inside[..half] == inside[half + 1..], "a gradient: {inside}");
+    }
+}
+
 #[test]
 fn every_page_file_is_served_and_counted() {
     for name in [
@@ -521,6 +547,7 @@ fn every_page_file_is_served_and_counted() {
         "api.js",
         "page.js",
         "draw.js",
+        "kit.js",
         "clock.js",
         "teamdraw.js",
         "start.js",

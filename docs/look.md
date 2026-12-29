@@ -1,0 +1,51 @@
+# The look, and the kit that keeps it
+
+Agreed with the owner on 29 December 2026: "This violates our design quite heavily which uses icons and motion quite
+heavily", then "Yes build it, just ensure it's very well executed with ridiculous polish", and "we don't do gradients do we?"
+
+## The rules
+1. **What can be done is an icon.** One that everybody knows (close, find, add, send, settings) stands alone and says its
+   name on hover and focus. One that is unusual, or that cannot be undone, carries a word. Never an underlined word for an
+   action. An underlined word is a link to a place: a session, a file, a person.
+2. **A choice stands open.** On or off is a switch. How far a person may go is a band. One of two to four is `one`, all in
+   view. Which people are their names in their colours. A list that has to be opened only where there are many (folders,
+   branches, the people of a big team).
+3. **Few words.** One line for a control at most. A sentence never explains what the control beside it shows. What a right
+   means in full is said where it is confirmed: Huddle's window. What the person must know before a step that cannot be
+   undone stays, in one sentence.
+4. **Flat.** No gradient, no fade from one colour to another, no shadow on anything but the page's own floating card. A test
+   holds it (`nothing_on_the_page_is_a_gradient`).
+5. **Things move as they do in life, once.** An icon makes its movement on hover, focus and press. A band, a switch and a mark
+   go from where they are to where they are going, also when the page draws itself again meanwhile. What waits for Huddle's
+   window breathes. What is on its way has a dot going along its line. Nothing else moves by itself. With reduced motion,
+   nothing moves.
+6. **Nothing claims what is not so.** A right that is raised, or a rule that is loosened, moves only when the window was
+   answered: until then `wait` shows what was asked. Taking back is at once.
+7. **Colour is a person.** Everything else is ink, grey and paper.
+8. The strands, type, margins and marks stay as they were agreed (soft strands, clean crossings, one filled button, 28 px).
+
+## The kit (`src/web/kit.js`, `HUD.kit`)
+A screen makes no icon, switch, band, tooltip or segmented choice of its own. Every one takes a `key`, unique on the page and
+the same at each drawing: by it the control stays in place when the screen is drawn again. Handlers use `e.currentTarget`.
+
+| Call | For |
+|---|---|
+| `K.icon(name,{size})` | a picture beside words, not pressed. Names: `K.names` |
+| `K.ib(icon,name,f,{key,keys,more,on,off,cls:'q'})` | an icon alone, 40 px; `q` is quiet (grey) |
+| `K.act(icon,word,f,{key,label,more,off})` | an icon with its word |
+| `K.dock([icon,word,f,{key}],...)` | two to five actions in a row, the word under each |
+| `K.btn(icon,word,f,{key,open})` | the filled button (one on a screen), or the open one |
+| `K.go(name,f,{key,ready,keys})` | the round button that sends |
+| `K.band({key,who,label,stops:[[value,icon,says]],at,wait,set,empty,none,fixed})` | how far; `empty` when nothing at all is a choice |
+| `K.sw({key,icon,word,sub,on,set,off,busy})` | on or off |
+| `K.one({key,label,opts:[[value,word,icon]],at,set})` | one of a few |
+| `K.who({key,label,people,on:Set,wait:Set,set,say,fixed})` | which people |
+| `K.span({key,label,from,to,set})` | from when to when, on a bar from noon to noon |
+| `K.fold(key,open,...nodes)` | what comes and goes with a choice, sliding open |
+
+An icon that is missing is added to `kit.js`: 24 by 24, the one round stroke of 1.9, at most three parts, one of them moving.
+Look at it at 24 px beside its neighbours before it goes in.
+
+## Before a screen is done
+At 1440, 1280x640 and 720, light and dark, looked at in full size. Each control used with the mouse and with the keyboard
+alone. Every icon alone has a name. Nothing jumps when the page draws again.
