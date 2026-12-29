@@ -34,7 +34,7 @@ function one(b){const name=h('b',{},b.name),out=[];
 HUD.boxes={load,part(){if(!L&&!loading&&!err)load();const b=h('div',{cls:'bx9'},h('h2',{cls:'h9 mt4'},'Your mailboxes here'));
  if(!L){b.append(D.say(err||'Reading your mailboxes\u2026','m'));return b}
  const live=L.boxes.filter(x=>!x.away),away=L.boxes.filter(x=>x.away);
- if(L.boxes.length<2)b.append(h('p',{cls:'say m'},`A script or an agent on this computer that waits for messages under a name of its own has one too. Teammates write to it as ${L.person}/ and that name.`));
+ if(L.boxes.length<2)b.append(h('p',{cls:'say m'},`A script or agent here with a name of its own gets one too: teammates write to ${L.person}/ and that name.`));
  for(const x of [...live,...away])b.append(...one(x));
  if(L.gone.length)b.append(h('p',{cls:'sent2 m'},'Names given up, which no session takes: ',...L.gone.flatMap((g,i)=>[i?'; ':'',h('b',{},g.name),g.to?`, now ${g.to}`:', retired']),'.'));
  if(ui.said)b.append(D.done(ui.said));return b}};

@@ -84,8 +84,6 @@ or keeps someone out. Everything else is written here and does not hold anything
   them apart with a short tag, and the list could use the same tag.
 - pair.md F9, F11 and F14 are in the live session's view and its windows, which another part of this work changes;
   they are left to it.
-- Start a session shows every step it will take as under way at once after Confirm, and marks them done or stopped
-  only at the end: the ticket says how far it got only when it is over (`done` in `/api/invited/start`).
 - The thin line from the host's strand to the invitation's ring is drawn once where the strand stands; while the
   session scrolls under the sticky strand it is not drawn again.
 - Before reading an invitation a person's own strand is blue (they are "you"); once read, the host takes blue and the
@@ -111,8 +109,6 @@ or keeps someone out. Everything else is written here and does not hold anything
 - The way in and This computer in the kit's look: the relay's own pages (relay.html, relay-confirm.js,
   relay-register.js) are served without the page's kit and keep their two plain buttons; they already have no
   underlined action, and what they say about rights is left as it is.
-- Start a session's steps are drawn with their icons, but all of them stand as under way until the ticket is over
-  (see the line above on `done`); a step is ticked in your colour only when Huddle knows it is done.
 - The join, paste and refusal screens still use the older filled buttons (Try again, Read it, Join, Look again)
   without an icon; their quiet actions are icons with words.
 - Two choices can hold more than four answers and still open a list: Of what in the summing up (projects and people),
@@ -129,3 +125,6 @@ or keeps someone out. Everything else is written here and does not hold anything
 - kit.js: when a container is drawn again with replaceChildren, a kit control that is a direct child of it vanishes (K.stay
   moves the old control into the new drawing, then the old children are removed, the moved one with them). Keeping it in
   kit.js moved Allow on the session screen by 8 px (web.py), so the waits pill puts its controls in a span instead.
+- This computer has 246 words shown (399 with Network and storage open), from 268 (432) before the kit's look: short
+  of half. What is left is mostly what each setting means for teammates and the agent's next step, which the CLI says
+  in the same words; cutting it further needs the owner's word on what may go unsaid.

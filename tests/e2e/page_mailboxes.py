@@ -175,7 +175,9 @@ def body():
     codex("alice", A, "stop", last_assistant_message="Read it.")
     until(lambda: row("alice", "api-codex"), 15)
     js("alice", "HUD.nav.place('computer')")
-    v = until(lambda: (lambda t: "Not found here" in t and t)(P.text("alice")), 15) or P.text("alice")
+    until(lambda: "Not found here" in P.text("alice"), 15)
+    P.click("alice", "other agent", loose=True)  # folded: the names open as chips
+    v = until(lambda: (lambda t: "Cursor" in t and t)(P.text("alice")), 15) or P.text("alice")
     missing = v.partition("Not found here:")[2].partition("\n")[0]
     P.check("an agent whose sessions reach Huddle is not said to be missing here", "Cursor" in missing and "Codex" not in missing, v)
     P.open_huddle("alice")

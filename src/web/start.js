@@ -14,6 +14,11 @@ const named9=()=>{if(/name/i.test(ui.err?.msg||'')&&!ui.err.name){ui.err=null;fo
 /* a name shown back that is wider than its place before the fork: set a little smaller, down to 15 px, so no letter is cut. A field that is typed in keeps its size and its letters': a longer name moves along inside it, as in any field, and its end gives way to an ellipsis once the keyboard leaves it */
 /* what Huddle will call a person: a typed name with accents, capitals or spaces is kept as its plain form (util::slug), so the page says that form before Start or Join */
 const seeAs=v=>{const t=String(v||'').trim(),sl=C.slug(t),first=ui.step==='first'&&!ui.left;return sl&&sl!==t?(first?`Your name. They see you as ${sl}.`:`Teammates see you as ${sl}.`):first?'Your name, as they see it.':'Teammates see it.'};
+/* a name that can be changed says so: a pencil just after its letters (grey; ink on hover and focus), which puts the caret there */
+const penBy=(nm,me)=>{const pen=h('label',{cls:'pen9',for:'nm9','aria-hidden':'true'},HUD.kit.icon('pen',{size:20}));me.append(pen);
+ const at=()=>{if(!nm.isConnected)return;const cs=getComputedStyle(nm),c=penBy.c||(penBy.c=document.createElement('canvas').getContext('2d'));c.font=cs.font;const t=nm.value||nm.placeholder||'',w=c.measureText(t).width+(parseFloat(cs.letterSpacing)||0)*t.length+(parseFloat(cs.paddingLeft)||0);
+  pen.style.left=Math.min(w+10,nm.clientWidth-22)+'px';pen.style.top=(nm.offsetTop+nm.offsetHeight/2-10)+'px'};
+ nm.addEventListener('input',at);requestAnimationFrame(at)};
 const seeAsEl=v=>h('span',{cls:'seeas9'},seeAs(v));
 const seeAsSet=(nm,v)=>{const e=nm.closest('.me9')?.querySelector('.seeas9');if(e)e.textContent=seeAs(v)};
 /* a team's name is the words its people use for it (accents, spaces): Huddle keeps it as typed */
@@ -246,7 +251,7 @@ function fork(dw,svg,B,F,W,narrow){const k=ui.step,col=mine(),joinish=['paste','
  if(choose||startPath||joinish){const nm=D.field('mid','Your name',{value:own?ui.read.name:k==='taken'?ui.err.name:ui.name??HUD.state?.suggest??'',placeholder:'Type your name',input:v=>{ui.name=v;ui.joinName=v;seeAsSet(nm,v);joinWords();if(v.trim())named9()},max:32});if(startPath&&k!=='name'||k==='taken'||own)nm.disabled=true;
   /* as it will stand in the team, once typed */nm.id='nm9';nm.addEventListener('blur',()=>{const v=slug9(nm.value.trim());if(v&&v!==nm.value&&!nm.disabled){nm.value=v;ui.name=v;ui.joinName=v;seeAsSet(nm,v);joinWords()}});
   const cap=own?[h('span',{},`Your name in ${ui.read.team||'the team'}.`),' ',h('span',{},'This computer joins as you.')]:choose?[seeAsEl(nm.value)]:[h('span',{},'Your name.'),' ',seeAsEl(nm.value)];
-  const nw=narrow?(joinish?W*.62-20:LF?W*.46:fx-10-xn):Math.min(fx-30-xn,320),me=D.at(h('div',{cls:'me9'+(LF?' lf9':' on9')+(narrow&&!joinish&&!LF?' wr':'')},nm,h('label',{cls:'cap',for:'nm9'},...cap)),xn,LF?0:y0-42,{w:nw});me.style.setProperty('--mine',col);dw.append(me);fitName(nm)}
+  const nw=narrow?(joinish?W*.62-20:LF?W*.46:fx-10-xn):Math.min(fx-30-xn,320),me=D.at(h('div',{cls:'me9'+(LF?' lf9':' on9')+(narrow&&!joinish&&!LF?' wr':'')},nm,h('label',{cls:'cap',for:'nm9'},...cap)),xn,LF?0:y0-42,{w:nw});me.style.setProperty('--mine',col);dw.append(me);fitName(nm);if(!nm.disabled)penBy(nm,me)}
  if(LF){const n=lp.length,gap=narrow?9:12;
   const s0=Math.floor(n/2),ys=ybT+s0*gapL,xs=narrow?14:40,xe=narrow?Math.min(xb-10,xs+120):xs+230,d=`M4 ${ys}H${xs}`+D.curve(xs,ys,xe,y0,.55).replace(/^M[^C]*/,'')+`H${fx}`;
   lp.forEach((p,i)=>B.push(D.fibre(`M0 ${ybT+(i<s0?i:i+1)*gapL}H${xb}`,D.col(p),narrow?2.4:3,{op:.3})));
@@ -748,15 +753,23 @@ async function wayBegin(){if(!wayReady()||D.code('invited'))return;const person=
  ui.wRun=null;ui.wFail=null;ui.err=null;const r=await D.ask('invited',API.invitedBegin(wayFolder(),ui.wMay,wayReach(),slug9(person)));
  if(!r.ok){ui.wFail={msg:r.error};C.redraw()}}
 /* while Huddle does it: each step as it stands, read from the window's ticket */
-/* (Huddle says which steps it will take before the window, and how far it got only at the end: while it works, the
-   light goes along every step still to do, and none is said to be done before it is) */
+/* (the ticket says each step's state while Huddle works: drawn as it is, never ahead of it) */
 const wayPlan=()=>{const st=ui.wst||{};return[!st.team&&'team',!st.claude?.connected&&'connect','project','session','invitation'].filter(Boolean)};
 let wayT=0;const wayWatch=async()=>{clearTimeout(wayT);const c=D.code('invited');if(!c||ui.step!=='session')return;ui.wTicket=c.ticket;
- try{const s=await API.confirm(c.ticket);if(s.answered&&!ui.wRun){ui.wRun={steps:wayPlan().map(step=>({step,state:'doing'}))};c.doing=true;C.redraw()}}catch(e){}
+ /* each step as the ticket says it stands (waiting, doing, done, failed, skipped), redrawn when it moves; a Huddle
+    whose ticket says no steps: every step to do is under way until the end, and none is said done before it is */
+ try{const s=await API.confirm(c.ticket);if(s.answered)c.doing=true;
+  const now=Array.isArray(s.steps)&&s.steps.length?s.steps.map(x=>({step:x.step,state:x.state,said:x.said||null})):s.answered&&!ui.wRun?wayPlan().map(step=>({step,state:'doing'})):null;
+  if(now&&JSON.stringify(now)!==JSON.stringify(ui.wRun?.steps)){ui.wRun={steps:now};C.redraw()}}catch(e){}
  wayT=setTimeout(wayWatch,c.doing?700:1200)};
 /* the window's end: the session opens by itself, or the step that failed is said with what stays */
-const STAY9={team:'your team',connect:'Claude Code connected',project:'the project',session:'the session'};
-const wayDone=async s=>{const plan=wayPlan();let d=null;for(let i=0;i<4&&!d&&ui.wTicket;i++){try{d=(await API.invitedStart(ui.wTicket)).done||null}catch(e){}if(!d)await new Promise(f=>setTimeout(f,400))}
+const STAY9={team:'your team',claude:'Claude Code connected',connect:'Claude Code connected',project:'the project',session:'the session'};
+const wayDone=async s=>{const had=ui.wRun?.steps;
+ /* the ticket's own end: the session, or the step that failed and the sentence of what stays */
+ if(s?.session){ui.wRun={steps:(had||wayPlan().map(step=>({step}))).map(x=>({...x,state:x.state==='skipped'?'skipped':'done'})),done:true};C.redraw();await wayOpen(s.session);return true}
+ if(s?.state==='failed'&&s.step&&had){ui.wRun={steps:had.map(x=>x.step===s.step?{...x,state:'failed'}:x.state==='doing'?{...x,state:'waiting'}:x)};
+  ui.wFail={step:s.step,msg:String(s.message||'It stopped.'),stays:s.stays?`${s.stays} Try again goes on from here.`:'Nothing was made. Try again starts it again.'};C.redraw();return true}
+ const plan=wayPlan();let d=null;for(let i=0;i<4&&!d&&ui.wTicket;i++){try{d=(await API.invitedStart(ui.wTicket)).done||null}catch(e){}if(!d)await new Promise(f=>setTimeout(f,400))}
  if(d?.session){ui.wRun={steps:plan.map(step=>({step,state:'done'})),done:true};C.redraw();await wayOpen(d.session);return true}
  if(d?.failed){const stays=(d.stays||[]).filter(x=>STAY9[x]);ui.wRun={steps:plan.map(step=>({step,state:stays.includes(step)?'done':step===d.failed?'failed':'waiting'}))};
   ui.wFail={step:d.failed,msg:String(d.why||'It stopped.'),stays:stays.length?`What was done stays: ${C.list(stays.map(x=>STAY9[x]))}. Try again goes on from here.`:'Nothing was made. Try again starts it again.'};C.redraw();return true}
@@ -764,13 +777,13 @@ const wayDone=async s=>{const plan=wayPlan();let d=null;for(let i=0;i<4&&!d&&ui.
 /* into the session: Huddle (maybe started again in a team) is read, then the session is opened as any other */
 const wayOpen=async id=>{ui.wGo=id;try{const st=await API.state();HUD.state=st;if(st.me)HUD.nav.setMe(st.me)}catch(e){}
  try{await C.load()}catch(e){}if(HUD.nav.where()!=='start'||ui.wGo!==id)return;ui.wGo=null;HUD.stream?.();HUD.nav.session(id)};
-const WSTEP9={team:['Your team','Making your team','Your team'],connect:['Claude Code connected to Huddle','Connecting Claude Code to Huddle','Claude Code'],project:['The project','Making the project','The project'],session:['The session, live','Starting the session','The session'],invitation:['The invitation','Making the invitation','The invitation']};
+const WSTEP9={team:['Your team','Making your team','Your team'],claude:['Claude Code connected to Huddle','Connecting Claude Code to Huddle','Claude Code'],reach:['A way to reach them','Setting up the way to reach them','The way to reach them'],connect:['Claude Code connected to Huddle','Connecting Claude Code to Huddle','Claude Code'],project:['The project','Making the project','The project'],session:['The session, live','Starting the session','The session'],invitation:['The invitation','Making the invitation','The invitation']};
 /* an action off the main way: its icon and its word, never an underlined word (docs/look.md) */
 const SA=(ic,t,f,o={})=>HUD.kit.act(ic,t,f,{key:'st:'+t,...o});
 const stepWords=x=>{const w=WSTEP9[x.step]||[x.step,x.step,x.step];return x.said||(x.state==='failed'?`${w[2]}: it stopped here`:w[x.state==='done'||x.state==='skipped'?0:x.state==='waiting'?2:1])};
 /* a step's line: a hair while it waits, the light along it while Huddle does it, your colour once done, cut where it failed */
 /* a step: its own icon, grey while it waits, in ink while Huddle works at it; done, a tick in your colour; stopped, a cross */
-const STEPI={team:'team',connect:'link',project:'folder',session:'start',invitation:'invite'};
+const STEPI={team:'team',reach:'relay',claude:'link',connect:'link',project:'folder',session:'start',invitation:'invite'};
 const stepLine=(x,col)=>{const K=HUD.kit,done=x.state==='done'||x.state==='skipped',ic=K.icon(done?'ok':x.state==='failed'?'no':STEPI[x.step]||'more',{size:20});ic.classList.add('st9i',x.state);if(done)ic.style.color=col;return ic};
 
 function sessionStep(dw,svg,B,F,W,narrow){const col=mine(),s=ui.wst,F0=s?.folders||[],c=D.code('invited'),run=ui.wRun,fail=ui.wFail,busy=!!c||!!run&&!fail;

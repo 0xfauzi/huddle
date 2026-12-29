@@ -675,6 +675,7 @@ def part_health():
         P.do("alice", "click", text="Team", exact=True)
         P.click("alice", "This computer")
         P.see("alice", "Not found here")
+        P.click("alice", "other agent", loose=True)  # folded: the names open as chips
         P.click("alice", "Codex")
         P.see("alice", "Huddle looked for")
         t = P.text("alice")
