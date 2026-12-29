@@ -70,7 +70,8 @@ def back(fs, within=600):
     out = []
     for i, f in enumerate(fs):
         for k, a, b in f["d"]:
-            if k.startswith("LOOK") or a and b and near(a, b):  # (a button gives a pixel as it is pressed)
+            # (a check names each step it is at; a button gives a pixel as it is pressed)
+            if k.startswith(("LOOK", "Checking, ")) or a and b and near(a, b):
                 continue
             for g in fs[i + 1:]:
                 if g["t"] - f["t"] > within:
