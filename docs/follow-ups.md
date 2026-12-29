@@ -97,3 +97,13 @@ or keeps someone out. Everything else is written here and does not hold anything
 - The start screen starts Claude Code only; Codex and others start from the project day's New session row.
 - The page harness's stub daemon (tests/web/stub.js) has no invitation routes, so the harness walks the new first
   screen only as far as Start a team without a session; the invitation's screens are walked by page_invited.py.
+- The way in and This computer in the kit's look: the relay's own pages (relay.html, relay-confirm.js,
+  relay-register.js) are served without the page's kit and keep their two plain buttons; they already have no
+  underlined action, and what they say about rights is left as it is.
+- Start a session's steps are drawn with their icons, but all of them stand as under way until the ticket is over
+  (see the line above on `done`); a step is ticked in your colour only when Huddle knows it is done.
+- The join, paste and refusal screens still use the older filled buttons (Try again, Read it, Join, Look again)
+  without an icon; their quiet actions are icons with words.
+- Two choices can hold more than four answers and still open a list: Of what in the summing up (projects and people),
+  and the relay in Network (Choose a relay, no relay).
+- The agents not found on This computer stay underlined names: each opens how to connect that agent.
