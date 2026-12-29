@@ -739,6 +739,10 @@ ul.opts9{list-style:none;margin:0 0 14px;padding:0;display:grid;gap:4px}ul.opts9
 .ns9.act.side{display:flex;align-items:center;gap:16px;text-align:left}.ns9.lab>.ns9.act.side{position:static;margin-top:18px;max-width:none}.ns9.act.side small{margin:0;flex:1}
 /* the rules' picks in the panel: one sentence of choices that wraps between choices, never a column of them */
 :is(#side,#side9) .give .opts9{display:inline;margin:0}:is(#side,#side9) .give .opts9 button{display:inline-block;white-space:nowrap;margin-right:.55em}:is(#side,#side9) .give{text-wrap:pretty}
+/* Before an agent acts, on the kit: the band, then who may say yes and how long, each a row of its own, then the few words */
+:is(#side,#side9) .kn9{margin:10px 0 2px}.g9who{display:flex;flex-direction:column;gap:10px;margin:16px 0 4px}.g9who .kp9{margin-top:2px}
+.g9wt{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;font-size:15px;line-height:20px;color:var(--mid)}
+:is(#side,#side9) .g9r{margin-bottom:4px}:is(#side,#side9) .g9n+.row9{margin-top:6px}:is(#side,#side9) .kw9{margin-top:14px}
 /* a grey name outside the project darkens under the pointer, never underlined: the one being added moves up from under it */
 .pdn.out:not(:disabled):hover{text-decoration:none;color:var(--ink)}.pd9.nh9 .pdn.out:not(:disabled):hover{color:var(--mid)}
 /* type from the agreed sets: repository names in Spline, the rules' note at 15/21, refusing's note and Cancel at 15/20 */
