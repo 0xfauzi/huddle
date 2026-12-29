@@ -90,6 +90,9 @@ class Robot:
     def put(self, who, t):
         self.ev(who, f"(()=>{{const t={BOX};t.focus();t.select();return 1}})()")
         self.ev(who, f"document.execCommand('insertText',false,{json.dumps(t)})")
+        # (the box takes its new height, and the buttons under it move, up to 0.4 s later; for a quarter of a second after
+        # that Huddle takes no press where another button just stood: page.js, SLID. A person looks before they press)
+        time.sleep(0.7)
 
     def send(self, who):
         self.at_session(who)
