@@ -45,7 +45,7 @@ function since(r,cb,me,items){const T=(r.turns||[]).filter(t=>t.at>cb.left&&t.at
  for(const d of decisions(r,items).filter(d=>d.at>cb.left&&d.at<=cb.back+2000))L.push(`Decided: ${d.text.replace(/[.!?]$/,'')}.`);
  for(const o of(r.others||[]).filter(o=>o.at>cb.left&&o.at<=cb.back+2000&&o.person!==r.host))L.push(`${o.person} ${o.kind==='joined'?'came in':'left'} at ${hm(o.at)}.`);
  return /* a leaving and a computer that slept or lost its link look the same here: the time is said, not why */h('section',{cls:'since9','aria-label':`Since ${hm(cb.left)}`},h('h3',{},`Since ${hm(cb.left)} (${mins(cb.back-cb.left)})`),...L.map(t=>h('p',{},t)),
-  h('div',{cls:'btns9'},h('button',{cls:'lnk',on:()=>{R.open=r.session;R.gone.add(r.session+':'+cb.back);C.redraw()}},'Read the record')))}
+  h('div',{cls:'btns9'},HUD.kit.act('file','Read the record',()=>{R.open=r.session;R.gone.add(r.session+':'+cb.back);C.redraw()},{key:'rec:read:'+r.session})))}
 
 /* the record, as the prototype reads it: what, then the lines under it */
 function record(r,me){const L=[],row=(t,...d)=>{d=d.filter(Boolean);if(d.length)L.push(h('dt',{},t),...d.map(x=>h('dd',{},x)))};
@@ -61,7 +61,7 @@ function record(r,me){const L=[],row=(t,...d)=>{d=d.filter(Boolean);if(d.length)
  row('Changed',(r.changed||[]).map(c=>`${c.path.split('/').pop()} +${c.added}${c.removed?` \u2212${c.removed}`:''}`).join(', '));
  const save=()=>{const text=r.text,type='text/plain;charset=utf-8',name=`${String(r.label).replace(/[^\w.-]+/g,'-')}-${new Date(r.from).toISOString().slice(0,10)}.txt`;const u=URL.createObjectURL(new Blob([text],{type}));const a=h('a',{href:u,download:name});document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),2000)};
  return h('section',{cls:'rec9','aria-label':'The record'},h('dl',{cls:'rec9p'},L),h('p',{cls:'say9'},`Counted from what happened; kept on this computer.`),
-  h('div',{cls:'btns9'},h('button',{cls:'lnk',on:e=>{navigator.clipboard?.writeText(r.text).then(()=>{e.target.textContent='Copied'}).catch(()=>{})}},'Copy'),h('button',{cls:'lnk',on:save},'Save as text'),h('button',{cls:'lnk',on:()=>{R.open=null;C.redraw()}},'Close')))}
+  h('div',{cls:'btns9'},HUD.kit.act('copy',R.copied===r.session?'Copied':'Copy',()=>{navigator.clipboard?.writeText(r.text).then(()=>{R.copied=r.session;C.redraw()}).catch(()=>{})},{key:'rec:copy'}),HUD.kit.act('save','Save as text',save,{key:'rec:save'}),HUD.kit.ib('x','Close',()=>{R.open=null;R.copied=null;C.redraw()},{key:'rec:close',cls:'q'})))}
 
 /* the form: a decision in one's own words */
 function form(S,redraw){const ta=h('textarea',{cls:'fl9',rows:'2','data-k':'dec9','aria-label':'What did you decide?',placeholder:'What did you decide?',maxlength:'400'});ta.value=R.text;
@@ -71,7 +71,7 @@ function form(S,redraw){const ta=h('textarea',{cls:'fl9',rows:'2','data-k':'dec9
  const go=h('button',{cls:'k s'+(R.text.trim()?'':' idle'),on:send},'Write it down');
  if(!R.form)return null;requestAnimationFrame(()=>{if(R.form===S.sid&&document.activeElement!==ta&&ta.isConnected&&!R.focused){R.focused=1;ta.focus()}});
  return h('section',{cls:'ask9','aria-label':'Write down what you decided'},h('h3',{},'Write down what you decided'),ta,R.err?h('p',{cls:'warn',role:'alert'},R.err):null,
-  h('p',{cls:'say9'},'Everyone in the session sees it, and each computer keeps it in the record.'),h('div',{cls:'btns9'},go,h('button',{cls:'lnk',on:()=>{R.form=null;R.err=null;redraw()}},'Not now')))}
+  h('p',{cls:'say9'},'Everyone in the session sees it, and each computer keeps it in the record.'),h('div',{cls:'btns9'},go,HUD.kit.ib('x','Not now',()=>{R.form=null;R.err=null;redraw()},{key:'rec:notnow',cls:'q'})))}
 
 /* the hook: page.js draws the session's right column (#todo) and hands it here, with what it knows of the session */
 R.todo=(S,todo,x)=>{if(!S?.sid||S.box)return;const me=x.me,L=x.live,redraw=x.redraw,sid=S.sid;
@@ -88,7 +88,7 @@ R.todo=(S,todo,x)=>{if(!S?.sid||S.box)return;const me=x.me,L=x.live,redraw=x.red
  const ds=decisions(r,items);
  if(ds.length&&!(cb&&!R.gone.has(sid+':'+cb.back)))todo.append(h('div',{cls:'dec9'},...ds.slice(-3).map(d=>/* the time inside the sentence, so that it never stands alone on a line after the decision's last word */h('p',{},h('b',{},d.by===me?'You':d.by),` decided at ${hm(d.at)}: ${String(d.text).replace(/\s+$/,'')}${/[.!?]$/.test(String(d.text).trim())?'':'.'}`))));
  if(R.form===sid)todo.append(form(S,redraw));
- else if(live&&(host||S.role==='guest'))todo.append(h('div',{cls:'un9'},h('button',{cls:'lnk',on:()=>{R.form=sid;R.focused=0;redraw()}},'Write down a decision')));
+ else if(live&&(host||S.role==='guest'))todo.append(h('div',{cls:'un9'},HUD.kit.act('pen','Write down a decision',()=>{R.form=sid;R.focused=0;redraw()},{key:'rec:write'})));
  if(!live&&r&&(r.turns||[]).length)todo.append(h('div',{cls:'un9'},h('button',{cls:'k o s',on:()=>{R.open=sid;redraw()}},'Read the record')))};
 
 /* as the page goes (not when the browser only keeps it aside): goodbye, so its sessions hear "left" at once */

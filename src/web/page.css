@@ -276,10 +276,16 @@ button.wy9::after{content:none}button.wy9{animation:bre9 2.4s ease-in-out var(--
 .pc9{list-style:none;margin:6px 0 0;padding:0;font-size:16px;line-height:22px}.pc9 li{display:grid;grid-template-columns:38px 1fr auto;gap:0 10px;padding:8px 0;align-items:start}
 .pc9 li svg{margin-top:6px}.pc9 li b{font-weight:600;display:block;overflow-wrap:anywhere}.pc9 li span{display:block;color:var(--mid);font-size:15px;line-height:20px}.pc9 li span.w{color:var(--ink);font-weight:600}.pc9 li.sure9{display:block}
 /* this computer */
-#comp{padding-top:18px}/* the page's own margin is the section's: a lead line keeps the one left edge */#comp .lead9{margin-left:0;margin-right:0}.lede.c{font-size:clamp(32px,3.2vw,46px);overflow-wrap:anywhere}
+#comp{padding-top:18px}/* the page's own margin is the section's: a lead line keeps the one left edge */#comp .lead9{margin-left:0;margin-right:0}
+/* a setting: what it is, its switch or its few choices under it (docs/look.md); the actions of Less often, icons with words in a column */
+#comp .c9set{margin:0 0 22px}#comp .c9set .kw9{max-width:420px;font-size:17px;line-height:22px}#comp .c9set .kw9 small{font-size:14px}#comp .c9h{font-size:17px;line-height:24px;margin:0 0 8px}#comp .c9set .say{margin-top:8px}#comp .c9nw{margin:6px 0 0;font-size:14px;line-height:19px;color:var(--mid)}
+#comp .ko9.col9{flex-direction:column;align-items:stretch;border-radius:18px}#comp .ko9.col9 button{border-radius:17px;justify-content:flex-start}#comp .ko9.col9 .mk{border-radius:17px}
+#comp .c9q{display:inline-flex;flex-wrap:wrap;gap:4px 18px}#comp .less9a{display:flex;flex-direction:column;align-items:flex-start;gap:6px}#comp :is(.sent2,.agt) .ka9{margin-left:6px;vertical-align:middle;min-height:0}#comp .c9set+.say{margin:-12px 0 22px}#comp .c9set:last-child{margin-bottom:0}.lede.c{font-size:clamp(32px,3.2vw,46px);overflow-wrap:anywhere}
 .cgrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,500px);gap:0 72px;margin-top:30px}
 .h9{font-size:16px;font-weight:600;margin:0 0 10px}.h9b{font-size:clamp(24px,2.2vw,30px);line-height:1.15;letter-spacing:-.03em;font-weight:500;margin:0}
 .sent2{font-size:19px;line-height:30px;letter-spacing:-.012em;margin:0 0 12px;text-wrap:pretty;overflow-wrap:anywhere}.sent2 .lnk{font-size:16px;margin-left:6px}.sent2 .lnk:first-child{margin-left:0}.sent2 .mono{font-size:17px}
+/* a choice of a few in a sentence stands open in it (docs/look.md): on its own line under the words before it */
+.sent2>.ko9{display:flex;margin:8px 0 2px}.sent2>.ko9 button{font-size:15px}
 .agd{position:relative;margin-top:4px}.agn{position:absolute;z-index:1}
 .agn b{font-size:20px;line-height:26px;letter-spacing:-.02em;font-weight:600}.agn b.off{color:var(--mid);font-weight:500}
 .agt{position:absolute;margin:0;font-size:16px;line-height:22px;color:var(--mid);text-wrap:pretty}.agt.w{color:var(--ink);font-weight:600}
@@ -1096,6 +1102,8 @@ button.mr9b:hover .mr9n b{text-decoration:underline;text-decoration-thickness:2p
 .cv-say .opts9{margin-right:0}
 .cv-steps{display:flex;flex-wrap:wrap;gap:6px 22px;margin-left:auto;align-items:baseline}
 .cv-steps .lnk{font-size:15px;display:inline-flex;align-items:center;min-height:24px}
+/* which days: the four usual ones open (docs/look.md), the steps and the copy as icons */
+.cv-bar{align-items:center}.cv-days{display:flex;align-items:center;gap:12px}.cv-name{font-size:19px;font-weight:600}.cv-steps{align-items:center;gap:4px 14px}
 .cv-copy.cv-done{color:var(--ink);text-decoration-color:var(--ink)}
 .cv-top{margin-top:20px}
 .cv-lede{font-size:clamp(26px,2.5vw,36px);max-width:24em}
@@ -2112,7 +2120,7 @@ section.fold9 svg path.tm-hair{stroke-linecap:round}
  & .m-plus{transform-origin:19.3px 9.2px;transform:rotate(90deg) scale(1.1)} & .m-arc{transform-origin:12px 13px;transform:rotate(360deg);transition-duration:.62s}
  & .m-a{transform:translateX(3.5px)} & .m-c{transform:translateX(-3.5px)} & .m-up{transform:translateY(-1.6px)} & .m-find{transform:translate(-1.3px,-1.3px) scale(1.04)}
  & .m-tilt{transform:rotate(-14deg)} & .m-br{transform:translateY(1.6px)} & .m-lid{transform-origin:12px 17px;transform:scaleY(1.06)} & .m-go{transform:translateX(2.2px)} & .m-in{transform-origin:3px 12px;transform:scaleX(1.12)}
- & .m-back{transform:translateX(-2px)} & .m-round{transform:rotate(180deg);transition-duration:.6s} & .m-press{transform:scale(.88)} & .m-a2{transform:translateX(-1.2px)} & .m-c2{transform:translateX(1.2px)}
+ & .m-back{transform:translateX(-2px)} & .m-fwd{transform:translateX(2px)} & .m-round{transform:rotate(180deg);transition-duration:.6s} & .m-press{transform:scale(.88)} & .m-a2{transform:translateX(-1.2px)} & .m-c2{transform:translateX(1.2px)}
  & .m-fore{transform:translate(1.2px,1.2px)} & .m-key{transform:translateX(-1.6px)} & .m-wide{transform:scale(1.1)} & .m-fold{transform:translate(-1px,1px)} & .m-hand{transform:rotate(360deg);transition-duration:.8s}
  & .m-down{transform:translateY(1.8px)} & .m-lift{transform-origin:5px 7px;transform:translateY(-1.4px) rotate(-7deg)} & .m-sink{transform:translateY(1.6px)}
  & .m-tk{animation:k9-draw .42s var(--go);stroke-dasharray:14} & .m-ul{animation:k9-draw .46s var(--go);stroke-dasharray:14} & .m-say{animation:k9-draw .4s var(--go);stroke-dasharray:14}

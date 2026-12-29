@@ -690,8 +690,7 @@ def part_claude():
                 P.text("alice")[:800])
         P.click("alice", "Of what:", loose=True)
         P.click("alice", "api", exact=True)
-        P.click("alice", "Which days:", loose=True)
-        P.click("alice", "Today", exact=True)
+        P.click("alice", "Today", role="radio")  # the four usual spans stand open
         until(lambda: "worked in api today" in P.text("alice"), 40)
         t = until(lambda: (lambda x: "Reading " not in x and x)(P.text("alice")), 40) or P.text("alice")
         want = "Add a function named double"
@@ -728,8 +727,7 @@ def part_claude():
         week_of(P, "bob", "alice")
         P.click("bob", "Of what:", loose=True)
         P.click("bob", "api", exact=True)
-        P.click("bob", "Which days:", loose=True)
-        P.click("bob", "Today", exact=True)
+        P.click("bob", "Today", role="radio")  # the four usual spans stand open
         until(lambda: "worked in api today" in P.text("bob"), 40)
         t = until(lambda: (lambda x: "Reading " not in x and "lib.rs" in x and x)(P.text("bob")), 60) or P.text("bob")
         P.check("bob's today in api draws alice's session as her Claude Code, with the file it changed, without her prompt",
