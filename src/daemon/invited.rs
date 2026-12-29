@@ -937,16 +937,14 @@ impl Daemon {
         let line = self.invited.lines.lock().unwrap().get(id).cloned().ok_or_else(|| {
             anyhow!("Huddle started again since this invitation was made, and its line is never written down: take it back and make another.")
         })?;
-        let what = if row.may == "write" { "to write to Claude with me" } else { "to watch" };
+        let what = if row.may == "write" { "You can both write to Claude" } else { "You can watch" };
+        // (sent to another person: with its day, as "19:51" alone would be read as today)
+        let until = crate::render::hhmm_on(row.expires);
         let text = format!(
-            "{} invites you into a {} session, {}, in project {}, {what}. It works once, until {}.\n\n\
+            "{} invites you into a {} session, {}, in project {}. {what}. This works once, until {}.\n\n\
              1. Install Huddle: https://github.com/0xfauzi/huddle#install\n\
-             2. Open Huddle, choose Join, and paste this line:\n\n{line}",
-            self.person,
-            row.agent,
-            row.label,
-            row.project_name,
-            hhmm(row.expires),
+             2. Open Huddle, press Open an invitation, and paste this line:\n\n{line}",
+            self.person, row.agent, row.label, row.project_name, until,
         );
         Ok(json!({ "text": text, "line": line }))
     }

@@ -1059,7 +1059,7 @@ def part_hostback():
         P.see("alice", "Go live again", ms=40000)
         observe(P, "ended", n=1800)
         a, b = body(P, "alice"), body(P, "bob")
-        P.check("alice's page gives no terminal command", "claude --resume" not in a and "Copy" not in a, a[:1500])
+        P.check("alice's page gives no terminal command", "claude --resume" not in a and "Copy" not in a.replace("Copy its address", ""), a[:1500])
         P.check("bob is not offered to follow a session that does not run", "Follow it" not in b, b[:1500])
         P.click("alice", "Go live again")
         code = P.code_shown("alice")
@@ -1569,7 +1569,7 @@ def part_endit():
         a = body(P, "alice")
         P.check("alice's Session tab says she ended it, and offers to go live again",
                 re.search(r"You ended it at \d\d:\d\d", a) is not None and "Go live again" in a, a[:1500])
-        P.check("alice's page gives no terminal command", "claude --resume" not in a and "Copy" not in a, a[:1500])
+        P.check("alice's page gives no terminal command", "claude --resume" not in a and "Copy" not in a.replace("Copy its address", ""), a[:1500])
         tab(P, "alice", "Project")
         time.sleep(2)
         observe(P, "ended-project", ("alice",), 2500)

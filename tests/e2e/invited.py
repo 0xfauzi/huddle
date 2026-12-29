@@ -37,6 +37,7 @@ class Part(S.Part):
 
     def __init__(self, name, people):
         self.name = name
+        self.write = False
         self.D = os.path.join(S.TOP, name)
         os.makedirs(self.D)
         self.people = people
