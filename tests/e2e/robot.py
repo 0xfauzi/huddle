@@ -38,6 +38,11 @@ A.add_argument("--seed", type=int, default=None)
 A.add_argument("--steps", type=int, default=60)
 A.add_argument("--rough", action="store_true", help="also restart, kill and pause a Huddle, and crash a browser")
 SIZES = ((1440, 900), (720, 900), (1100, 760))
+# Who drives, by what the rows of names say of each person (never by a button's words, "Let drive"). Where the host may
+# always write (an older Huddle has the wheel), her row says "started it", and she drives when nobody else does.
+DRIVES = ("(()=>{const L=[...document.querySelectorAll('#ends .end')].map(e=>[e.querySelector('b')?.innerText||'',"
+          "e.querySelector('b+span')?.innerText.trim()||'']);const r=L.find(x=>/^drives?$/.test(x[1]))||L.find(x=>x[1]==='started it');"
+          "return r?r.join(' '):''})()")
 BOX = "document.querySelector('#msg')"
 
 
@@ -151,8 +156,16 @@ class Robot:
         # (a prompt that waited its turn may ask for the next command at once: that is another request, not this one again)
         asked = "(c=>c?c.textContent:'')(document.querySelector('#stop .cmd'))"
         this = self.ev("alice", asked)
-        self.P.click("alice", self.r.choice(("Allow once", "Do not allow")), ms=8000)
-        if not S.until(lambda: not self.waiting() or self.ev("alice", asked) != this, 15):
+        say, over = self.r.choice(("Allow once", "Do not allow")), lambda: not self.waiting() or self.ev("alice", asked) != this
+        self.P.click("alice", say, ms=8000)
+        # (a press within a quarter of a second of the row moving is not taken, page.js SLID: the robot points and presses
+        # in one go, a person who sees nothing happen presses again. Said each time, so that a press that is often lost shows)
+        if not S.until(over, 3):
+            self.acts.append("(alice's answer had to be pressed twice)")
+            print("      alice's answer had to be pressed twice", flush=True)
+            if not over():
+                self.P.click("alice", say, ms=8000)
+        if not S.until(over, 15):
             self.fault("answers", "15 s after alice's answer the page still asks her")
 
     def look(self, who):
@@ -340,8 +353,7 @@ class Robot:
     def driven(self):
         """Who alice's page says drives."""
         self.at_session("alice")
-        d = S.until(lambda: self.ev("alice", "[...document.querySelectorAll('#ends .end')].map(e=>e.innerText.replace(/\\s+/g,' '))"
-                                             ".find(t=>/ drives?\\b/.test(t))||''"), 10) or ""
+        d = S.until(lambda: self.ev("alice", DRIVES), 10) or ""
         return "alice" if d.startswith("You") else "bob" if d.startswith("bob") else "?"
 
     ROUGH = (("crash", 2), ("pause", 2), ("restart", 2), ("kill", 2))
@@ -385,7 +397,7 @@ class Robot:
 
     def lines(self, who):
         """The page's words without the clock and what is said once."""
-        t = self.ev(who, "(()=>{const o=[...document.querySelectorAll('#tell')].map(e=>[e,e.style.display]);o.forEach(([e])=>e.style.display='none');"
+        t = self.ev(who, "(()=>{const o=[...document.querySelectorAll('#tell,#tip9')].map(e=>[e,e.style.display]);o.forEach(([e])=>e.style.display='none');"
                          "const t=document.body.innerText;o.forEach(([e,d])=>e.style.display=d);return t})()") or ""
         # offered once, as the wheel comes back: a word on why
         t = re.sub(r"Why, for \w+ \(optional\)\n+Send to \w+\n+Not now\n", "", t)
@@ -413,7 +425,7 @@ class Robot:
             if v is not None and v != self.draft[w]:
                 self.fault("drafts", f"{w} typed {self.draft[w]!r}; the box holds {v!r}")
                 self.draft[w] = v
-            d = self.ev(w, "[...document.querySelectorAll('#ends .end')].map(e=>e.innerText.replace(/\\s+/g,' ')).find(t=>/ drives?\\b/.test(t))||''")
+            d = self.ev(w, DRIVES)
             who = "alice" if (d.startswith("You") and w == "alice") or d.startswith("alice") else "bob"
             if not d or who != self.driver:
                 self.fault("driver", f"{w}'s page: {d!r}; {self.driver} drives")
