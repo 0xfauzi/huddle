@@ -1,0 +1,71 @@
+<!doctype html><meta charset=utf-8><title>Journeys</title><style>
+@font-face{font-family:Host;src:url(host.woff2);font-weight:300 800}@font-face{font-family:Spline;src:url(mono.woff2);font-weight:300 700}@font-face{font-family:Host;src:url(hyphen.woff2);font-weight:300 800;unicode-range:U+2D}
+:root{color-scheme:light dark;--a:light-dark(#2350ff,#6d8dff);--b:light-dark(#ff5a1f,#ff7a47);--bg:light-dark(#fff,#101113);--ink:light-dark(#0c0d0e,#f3f3f1);--mid:light-dark(#66686d,#a3a5aa);--rule:light-dark(#ebebea,#26282c);--bar:light-dark(#c4c5c8,#4a4d53);--soft:light-dark(#f6f6f4,#17181b)}
+:root[data-t=light]{color-scheme:light}:root[data-t=dark]{color-scheme:dark}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:400 15px/21px Host;-webkit-font-smoothing:antialiased;height:100vh;overflow:hidden;position:relative}
+.p{position:absolute}.m{color:var(--mid)}h1{margin:0;font-weight:500;font-size:64px;line-height:66px;letter-spacing:-.045em}h2{margin:0;font-weight:600;font-size:24px;line-height:29px;letter-spacing:-.025em}
+.lede{font-size:19px;line-height:26px;letter-spacing:-.01em;color:var(--mid)}.nm{font-size:21px;line-height:25px;font-weight:600;letter-spacing:-.025em}.s{font-size:14px;line-height:19px}.x{font-size:13px;line-height:18px}
+.k{display:inline-flex;align-items:center;height:40px;padding:0 17px;border-radius:20px;background:var(--ink);color:var(--bg);font-weight:600;font-size:15px;white-space:nowrap}.k.o{background:none;color:var(--ink);box-shadow:inset 0 0 0 1.5px var(--ink)}.k.q{background:none;color:var(--mid);box-shadow:inset 0 0 0 1.5px var(--bar)}.k.l{height:34px;font-size:14px;padding:0 14px}
+u{text-decoration-color:var(--bar);text-underline-offset:4px;text-decoration-thickness:1.5px}.pk{color:var(--ink);font-weight:600}.mono{font-family:Spline;font-variant-ligatures:none}
+svg{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none}.big{font-size:44px;line-height:52px;letter-spacing:-.035em;font-weight:500}.sent{font-size:27px;line-height:42px;letter-spacing:-.025em;font-weight:400;color:var(--mid)}
+.code{font:500 56px/60px Spline;letter-spacing:.1em}.win{background:var(--bg);border-radius:12px;box-shadow:0 0 0 1px var(--rule),0 24px 70px rgba(0,0,0,.2);padding:22px 24px}
+</style><body><script>
+const q=new URLSearchParams(location.search),S=q.get('s')||'1';if(q.get('t'))document.documentElement.dataset.t=q.get('t');
+const B=document.body,NS='http://www.w3.org/2000/svg';const svg=B.appendChild(document.createElementNS(NS,'svg'));
+const T=(x,y,html,c='',st='')=>{const d=document.createElement('div');d.className='p '+c;d.style.cssText=(x<0?`right:${-x}px`:`left:${x}px`)+`;top:${y}px;`+st;d.innerHTML=html;B.append(d);return d};
+const E=(n,a)=>{const e=document.createElementNS(NS,n);for(const k in a)e.setAttribute(k,a[k]);svg.append(e);return e};
+const line=(d,c='var(--bar)',w=1.5,o={})=>E('path',{d,fill:'none',stroke:c,'stroke-width':w,'stroke-linecap':'round',...o});
+const ring=(x,y,c='var(--bar)',r=5)=>E('circle',{cx:x,cy:y,r,fill:'var(--bg)',stroke:c,'stroke-width':2.5});
+const strand=(x1,x2,y,c,w)=>line(`M${x1+w/2} ${y}H${x2-w/2}`,c,w);
+const ss=t=>{t=Math.max(0,Math.min(1,t));return t*t*t*(t*(6*t-15)+10)};
+/* a ribbon along keyed points [x,y,w]: level at each key, width across the direction it runs in */
+function ribbon(K,c,halo){const N=[];for(let x=K[0][0];x<=K.at(-1)[0];x+=1){let i=0;while(i<K.length-2&&x>K[i+1][0])i++;const a=K[i],b=K[i+1],t=ss((x-a[0])/(b[0]-a[0]||1));N.push([x,a[1]+(b[1]-a[1])*t,a[2]+(b[2]-a[2])*t])}
+ const up=[],dn=[];N.forEach((p,i)=>{const a=N[Math.max(0,i-1)],b=N[Math.min(N.length-1,i+1)],dx=b[0]-a[0],dy=b[1]-a[1],l=Math.hypot(dx,dy),w=p[2]/2+(halo||0);up.push([p[0]-dy/l*w,p[1]+dx/l*w]);dn.push([p[0]+dy/l*w,p[1]-dx/l*w])});
+ const f=v=>v.map(n=>n.toFixed(2)).join(' '),r0=K[0][2]/2,r1=K.at(-1)[2]/2;
+ return E('path',{d:`M${f(up[0])}L${up.slice(1).map(f).join('L')}${halo?'L':`A${r1} ${r1} 0 0 0 `}${f(dn.at(-1))}L${dn.slice(0,-1).reverse().map(f).join('L')}${halo?'':`A${r0} ${r0} 0 0 0 ${f(up[0])}`}Z`,fill:c})}
+const head=(n,sub,sess)=>{T(28,22,`<h2 style="display:inline">${n}</h2><span class=m style="margin-left:14px">${sub}</span>`,'','white-space:nowrap');if(sess)T(-28,28,sess,'m')};
+const scr={
+1(){T(28,34,'<b style="font-weight:600">Huddle</b><span class=m style="margin-left:18px">On this computer, mbp</span>');
+ T(28,96,'<h1>Work with someone<br>in Claude Code.</h1>');T(28,250,'You both see what Claude does, and you can both tell it what to do.','lede','width:640px');
+ T(28,430,'alice','nm');strand(28,502,475,'var(--a)',8);T(28,498,'Your name, as they see it.','m');
+ line('M508 473C600 468 590 375 684 375');line('M508 477C600 482 590 575 684 575');
+ T(701,340,'<div class=big>Start a session</div><div class="m">here, and invite someone into it</div>');T(701,540,'<div class=big>Open an invitation</div><div class="m">someone sent you</div>')},
+2(){T(28,34,'<b style="font-weight:600">Huddle</b><span class=m style="margin-left:18px">On this computer, mbp</span>');
+ T(28,96,'<h1>Start a session.</h1>');
+ T(28,200,'Claude Code works in <u class=pk>~/code/api</u> on this computer.<br>The person I invite can <u class=pk>write to Claude too</u>.<br>They are <u class=pk>somewhere else</u>, and we both use <u class=pk>Tailscale</u>.','sent','width:900px');
+ const y=452;T(28,y-46,'You','nm');strand(28,1060,y,'var(--a)',22);line(`M210 ${y+14}C260 ${y+14} 250 ${y+76} 306 ${y+76}`);ring(312,y+76);T(330,y+63,'The person you invite','nm m');T(330,y+90,'Sees the session from its start, in full. Permission requests come only to you.','m s');
+ T(1090,y-20,'<span class=k>Start, and get the invitation</span>');T(1090,y+34,'Huddle asks you once, in a window of its own.','m s','width:300px');
+ T(28,340,'Huddle picked the folder Claude Code last worked in, and saw Tailscale on this computer.','m')},
+3(){scr[2]();B.querySelectorAll('.k').forEach(e=>e.parentNode.remove());[...B.children].forEach(e=>{if(/Huddle asks you once/.test(e.textContent)&&e.tagName==='DIV')e.remove()});
+ T(1090,410,'<div class=code>HW49</div><div class="s" style="margin-top:8px;width:280px">Type this into the window Huddle opened. It is the only one until you both work.</div>');
+ const w=T(470,250,`<div class=x style="font-weight:600;margin-bottom:12px">Huddle: confirm at this computer</div><div class=nm style="margin-bottom:12px">Start in ~/code/api and let one person in?</div><div class=s style="display:grid;gap:9px"><div>Claude Code on this computer is connected to Huddle.</div><div><b style="font-weight:600">Whoever opens your invitation first</b> sees this session in full, with any secrets in it, and can write to Claude. Claude works with your plan and your permission settings.</div><div>Only you can allow what Claude asks permission for.</div><div>It ends when the session ends. You can stop it at any time.</div></div><div style="display:flex;align-items:center;gap:10px;margin-top:20px"><span class=mono style="flex:1;height:38px;border-radius:8px;box-shadow:inset 0 0 0 1.5px var(--bar);padding:8px 12px;font-size:17px;letter-spacing:.1em">HW49</span><span class="k o l">Cancel</span><span class="k l">Confirm</span></div>`,'win','width:500px')},
+4(){head('api','Claude Code in ~/code/api, since 18:34','<u>All sessions</u><u style="margin-left:22px">End session</u>');
+ T(172,104,'Ask Claude something, or wait for the person you invited.','lede','width:640px;color:var(--ink)');
+ const y=308;T(28,y-11,'You');strand(146,1058,y,'var(--a)',22);line(`M170 ${y+14}C220 ${y+14} 210 ${y+76} 262 ${y+76}`);ring(268,y+76);T(286,y+63,'The person you invited','nm m');T(286,y+90,'Has not opened it yet. It works once, until tomorrow at 18:34.','m s');
+ T(286,y+126,'<span class=k>Copy the invitation</span><u class="m s" style="margin-left:16px">Take it back</u>');
+ T(286,y+196,'What they get','x m');T(286,y+220,'alice invites you into Claude Code on api. Install Huddle: <span class=m>github.com/0xfauzi/huddle</span><br>Then open Huddle, choose “Open an invitation” and paste this line:<br><span class="mono x">hd2-SVY1ZR5CNrtFaTF_uaW2y1UrUrSSsferI7WgCwgCbI</span>','s','width:620px;line-height:22px');
+ T(1094,116,'You, next','x m');T(1094,138,'What should Claude do?','','font-size:23px;line-height:28px;letter-spacing:-.025em;color:var(--mid)');line('M1094 202H1412','var(--a)',2);T(1094,223,'Ctrl Enter','x m');T(-28,213,'<span class="k q">Send to Claude</span>')},
+5(){T(28,34,'<b style="font-weight:600">Huddle</b><span class=m style="margin-left:18px">On this computer, xps</span>');
+ T(28,96,'<h1>alice invites you<br>into Claude Code.</h1>');T(28,250,'On api, on alice’s computer. You see it from its start at 18:34, and you can write to Claude too.','lede','width:600px');
+ const y=430;T(28,y-46,'alice','nm');strand(28,1060,y,'var(--a)',22);T(28,y+58,'bob','nm');line(`M640 ${y+14}C712 ${y+14} 694 ${y+104} 772 ${y+104}H1056`,'var(--b)',4);ring(772,y+104,'var(--b)',5.5);
+ T(28,y+88,'Your name, as alice sees it.','m');
+ T(1090,y+84,'<span class=k>Join as bob</span>');
+ T(28,650,'alice sees','x m');T(28,672,'Your name, this computer’s name, xps, and what you write in the session.','s','width:300px');T(380,650,'Not shared','x m');T(380,672,'Your own code, your own Claude Code and its sessions. Nothing is installed in it.','s','width:320px')},
+6(){head('api','Claude Code on your computer, since 18:34','<u>All sessions</u><u style="margin-left:22px">End session</u>');
+ const y=330,h=22,t=4,y2=y+58,X=[146,372,640,1058];
+ const tn=(x,who,c,at,text,w,big)=>T(x+4,y-(big?96:88),`<div class="x m" style="margin-bottom:5px"><i style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${c};margin-right:6px"></i><b style="font-weight:600;color:var(--ink)">${who}</b> ${at}</div><div style="font-size:${big?21:16}px;line-height:${big?25:20}px;font-weight:500;letter-spacing:-.015em">${text}</div>`,'',`width:${w}px`);
+ tn(X[0],'You','var(--a)','18:37','List the endpoints in this repo',190);tn(X[1],'bob','var(--b)','18:41','Which of them have no tests?',220);tn(X[2],'You','var(--a)','18:44','Write tests for the two that change money',330,1);
+ const a=[[X[0],y,h],[X[1]-40,y,h],[X[1]+30,y2,t],[X[2]-40,y2,t],[X[2]+30,y,h],[X[3],y,h]],b=[[X[0]+150,y2,t],[X[1]-40,y2,t],[X[1]+30,y,h],[X[2]-40,y,h],[X[2]+30,y2,t],[X[3],y2,t]];
+ const cut=(K,x1,x2)=>K.filter(k=>k[0]>=x1&&k[0]<=x2);
+ ribbon(a,'var(--a)');ribbon(cut(b,X[1]-41,X[1]+31),'var(--bg)',4);ribbon(b,'var(--b)');ribbon(cut(a,X[2]-41,X[2]+31),'var(--bg)',4);ribbon(cut(a,X[2]-41,X[2]+31),'var(--a)');
+ /* the pieces a halo covered at its ends */E('rect',{x:X[2]+28,y:y-11,width:8,height:22,fill:'var(--a)'});E('rect',{x:X[2]-44,y:y2-2,width:8,height:4,fill:'var(--a)'});
+ E('rect',{x:X[1]-44,y:y2-2,width:8,height:4,fill:'var(--b)'});E('rect',{x:X[1]+28,y:y-11,width:8,height:22,fill:'var(--b)'});
+ T(28,y-11,'You','',"font-weight:600");T(X[0]+104,y2-11,'bob','','font-weight:600');ring(X[0]+152,y2,'var(--b)',4.5);
+ line('M28 430H1058','var(--rule)',1);T(28,446,'What Claude said','x m');T(150,445,'Seven: accounts, transfers, refunds and four that only read.','s','width:200px');T(376,445,'transfers and refunds have none. The other five are covered.','s','width:220px');T(644,445,'Writing tests/transfers_test.py<br><span class=m>14 seconds</span>','s','width:300px');
+ T(28,530,'Next','x m');T(150,528,'<i style="display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--b);margin-right:7px"></i><b style="font-weight:600">bob</b> wrote, for when this turn ends','s');T(150,552,'Then run only those two, and show me what fails','','font-size:19px;line-height:25px;font-weight:500;letter-spacing:-.015em');T(150,584,'<u class=m>Take it out</u>','s');
+ T(1094,116,'You, next','x m');T(1094,138,'What should Claude do?','','font-size:23px;line-height:28px;letter-spacing:-.025em;color:var(--mid)');line('M1094 202H1412','var(--a)',2);T(1094,223,'Goes after bob’s','x m');T(-28,213,'<span class="k q">Send to Claude</span>');
+ T(1094,317,'<b class=nm style="font-size:19px">You</b><span class=m style="margin-left:10px">started it</span>');T(1094,376,'<b class=nm style="font-size:19px">bob</b><span class=m style="margin-left:10px">can write too</span>');T(-28,371,'<span class="k o l">Only watch</span>');
+ T(1094,424,'<u>Check that this is bob</u>','s m');T(1094,450,'You have not compared words yet.','x m');
+ T(1094,506,'<u>Invite someone else</u>','s m');T(1094,536,'<u>Write to bob, not to Claude</u>','s m')}
+};scr[S]();
+</script>
