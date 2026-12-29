@@ -22,6 +22,11 @@ const MAX_TEXT: usize = 8 * 1024;
 /// The longest folder, name or id the routes take.
 const MAX_FIELD: usize = 4096;
 
+/// Whether `path` gives an invitation's line, which a page an agent's program opened never reads (`web.rs`).
+pub(super) fn secret(path: &str) -> bool {
+    path == "/api/invited/text"
+}
+
 /// Whether `path` is one of these routes.
 pub(super) fn ours(path: &str) -> bool {
     path == "/api/invited" || path.starts_with("/api/invited/")

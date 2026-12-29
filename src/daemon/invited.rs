@@ -736,12 +736,11 @@ impl Daemon {
             anyhow!("{} is not a folder on this computer (any more): pick another one.", util::one_line(folder, 200))
         })?;
         let shown = util::tilde(&folder);
-        let git = crate::git::lookup(&folder);
-        let Some(repo) = git.repo.clone() else {
+        let Some(repo) = remote_repo(&folder) else {
             bail!(
-                "{shown} has no git remote, so no project can list it, and a session is shared through the project \
-                 that lists its repository. Add a remote there (git remote add origin, with the repository's address), \
-                 or pick a folder of a repository."
+                "{shown} has no git remote. A session is shared through the project that lists its repository, and a \
+                 checkout without a remote is known only by its folder's name, which other checkouts share. Add a \
+                 remote there (git remote add origin, with the repository's address), or pick another folder."
             );
         };
         let program = self.agent_bin("claude").map(|p| p.display().to_string());
@@ -1167,10 +1166,32 @@ fn tailscale(ip: &std::net::IpAddr) -> bool {
 /// end-to-end test of a late one; never more.
 fn life_ms() -> i64 {
     #[cfg(debug_assertions)]
-    if let Some(secs) = std::env::var("HUDDLE_INVITED_SECS").ok().and_then(|s| s.parse::<i64>().ok()) {
+    // The debug build's test seam: a file in Huddle's folder makes the next invitations short, so a test can see one
+    // go late without waiting a day.
+    if let Some(secs) = std::fs::read_to_string(crate::paths::home().join("invited-secs"))
+        .ok()
+        .and_then(|s| s.trim().parse::<i64>().ok())
+    {
         return (secs * 1000).clamp(1000, LIFE_MS);
     }
     LIFE_MS
+}
+
+/// The repository a folder's origin remote names, as sessions report it (`owner/name`). A checkout without a remote is
+/// known to sessions by its directory's name only, which every checkout of that name on any teammate's computer shares,
+/// so a project listing it would show those sessions too: an invitation needs a remote.
+fn remote_repo(folder: &str) -> Option<String> {
+    let git = crate::git::lookup(folder);
+    let out = std::process::Command::new("git")
+        .arg("-C")
+        .arg(folder)
+        .args(["config", "--get", "remote.origin.url"])
+        .stderr(std::process::Stdio::null())
+        .output()
+        .ok()?;
+    let url = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    (out.status.success() && !url.is_empty()).then_some(())?;
+    git.repo
 }
 
 /// Where Claude Code last worked on this computer, from its own records of sessions (the transcripts Huddle already
@@ -1198,7 +1219,7 @@ fn invited_folders() -> Vec<Value> {
         if !seen.insert(cwd.clone()) || !std::path::Path::new(&cwd).is_dir() {
             continue;
         }
-        let repo = crate::git::lookup(&cwd).repo;
+        let repo = remote_repo(&cwd);
         out.push(json!({ "path": cwd, "shown": util::tilde(&cwd), "repo": repo, "last_ms": ms }));
         if out.len() >= FOLDERS {
             break;

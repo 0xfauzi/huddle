@@ -1434,7 +1434,12 @@ impl Daemon {
                 // A page an agent's program opened shows what the person may see, but never acts in their name and never
                 // reads what they typed and did not send.
                 if let Some(why) = agent {
-                    let shows = if post { path == "/api/bye" || foryou::ours(&path) } else { !drafts::ours(&path) };
+                    // Nor an invitation's line: it is a secret, and an agent that has it can bring someone in.
+                    let shows = if post {
+                        path == "/api/bye" || foryou::ours(&path)
+                    } else {
+                        !drafts::ours(&path) && !invited::secret(&path)
+                    };
                     if !shows {
                         super::log(&format!("a page an agent's program opened was refused {path}: {why}"));
                         return said_no(anyhow!(AGENT_PAGE));
