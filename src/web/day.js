@@ -20,7 +20,7 @@ S.confirmed=(where,st)=>{if(where==='gate-top')HUD.rights?.reload?.();if(where==
 
 /* ---------- after the day is drawn ---------- */
 S.after=(P,V,g)=>{if(!PJ&&!loadingP)loadP();
- const pl=C.$('#plist');if(pl&&HUD.state?.team&&!pl.querySelector('.p9n'))pl.append(HUD.kit.ib('plus','New project',()=>HUD.nav.place('newproj'),{key:'hd:newproj',cls:'p9n q'}));
+ const pl=C.$('#plist');if(pl&&HUD.state?.team&&!pl.querySelector('.p9n')){pl.classList.add('kl9');pl.append(HUD.kit.ib('plus','New project',()=>HUD.nav.place('newproj'),{key:'hd:newproj',cls:'p9n q'}))}
  const mineAny=(C.view()?.projects||[]).some(p=>p.people.some(q=>q.me));
  if(P.loose&&!mineAny&&HUD.state?.team){V.prepend(none());const cv=C.$('#cv',V),R=ranRows();if(cv&&R?.rows?.length){cv.hidden=true;/* the repository rows draw what Earlier would list: one drawing, no table under it */C.$('#past',V)?.remove()}const wh=C.$('#who',V);if(wh)wh.hidden=true;/* the headline is the title: no second title line above it (design3 ?p9=proj-none) */if(pl)pl.hidden=true;return}
  if(pl)pl.hidden=false;

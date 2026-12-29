@@ -318,8 +318,8 @@ button.wy9::after{content:none}button.wy9{animation:bre9 2.4s ease-in-out var(--
 /* with no repository to press there is no drawing to stand beside: the name and the button follow the words */
 .pbox>.rp9-name,.pbox>.rp9-after{position:static;margin-top:18px}.np9t{margin-top:26px;max-width:420px}.rp9-side .say{margin:0 0 14px}.rp9-name .f9{box-shadow:none}.rp9 .kl{position:absolute;font-size:14px;line-height:18px;color:var(--mid);white-space:nowrap}.rp9 .kl b{color:var(--ink);font-weight:600}
 @media(max-width:899px){.rp9-r{max-width:none}.rp9-r b,.rp9-r span{display:inline;margin-right:8px}.rp9-r span{display:inline-block}.rp9-name,.rp9-after{position:static;margin-top:18px}}
-.p9n{align-self:center;margin-left:-6px}
-.p9repo{display:flex;align-items:center}#who .p9repo,#who .mw9go{margin-block:-8px}
+#plist .kb9.p9n{margin-left:-6px;font-size:22px}/* (on the line of the name beside it: the kit line centres it on the x-height of its own size) */
+.p9repo{display:flex;align-items:center}
 .pd9{position:relative;margin:8px 0 6px}.pdn{position:absolute;left:0;width:88px;text-align:right;font-size:16px;line-height:22px;font-weight:600;padding-right:4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pdn.out{color:var(--mid);font-weight:500}.pdn:not(:disabled):hover{text-decoration:underline;text-underline-offset:3px}.pdn[aria-pressed=true]{text-decoration:underline;text-decoration-thickness:2px}.pdn:disabled{cursor:default;color:var(--ink)}
 .pinfo{margin-top:10px}.repo9{list-style:none;display:flex;flex-direction:column;gap:6px;margin:4px 0 0;padding:0;font-size:15px}.repo9 code{font-size:15px;overflow-wrap:anywhere}
@@ -368,7 +368,7 @@ body.side9on #tdraw .tax:not(.now){color:var(--off)}
 .tm-axis{position:absolute;left:0;right:0;top:0;height:30px}
 .tm-t{position:absolute;top:4px;font-size:14px;line-height:18px;color:var(--mid);transform:translateX(-50%);white-space:nowrap;font-variant-numeric:tabular-nums}
 .tm-t.st{transform:none}.tm-t.en{transform:translateX(-100%)}.tm-t.now{color:var(--ink);font-weight:600}
-.tm-acts{position:absolute;top:-10px;right:0;display:flex;gap:6px 18px;align-items:center;justify-content:flex-end;flex-wrap:wrap}
+.tm-acts{position:absolute;top:-10px;right:0;display:flex;gap:6px 18px;justify-content:flex-end;flex-wrap:wrap}.tm-acts:not(.nar){margin-top:3.5px}/* (its words and icons on the line of Today and the clock: D.at places its top) */
 .tm-acts.nar{position:static;justify-content:flex-start;margin-top:26px}
 .tm-acts .lnk{font-size:15px;color:var(--ink)}.tm-ics{display:flex;gap:0}.tm-acts .ka9{color:var(--ink)}
 .tm-find{width:150px;font-size:15px}
@@ -2071,8 +2071,8 @@ section.fold9 svg path.tm-hair{stroke-linecap:round}
 /* the project day's account and what is true now (feed.js): under the day, on its two columns */
 .hap9{margin:0 28px;padding:22px 0 30px;border-top:1px solid var(--rule);display:grid;grid-template-columns:minmax(0,680px) minmax(0,440px);column-gap:72px;row-gap:28px;align-items:start}
 .hap9.one{grid-template-columns:minmax(0,1fr)}.hap9.side{margin-right:432px}@media(max-width:899px){.hap9{margin:0 16px}}
-.hap9 h2{margin:0 0 4px;font-size:15px;line-height:20px;font-weight:600}.hap9 h3{margin:14px 0 2px;font-size:13px;line-height:18px;font-weight:600;color:var(--ink)}
-.hap9f{margin:0 0 14px;font-size:14px;line-height:22px;color:var(--mid)}.hap9fr{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px}.hap9fl{margin:8px 0 0;font-size:13px;line-height:18px}.hap9pk .pick{font-size:14px;font-weight:500;color:var(--ink);text-decoration-thickness:1px;text-underline-offset:4px}
+.hap9 h2{margin:0 0 8px;font-size:15px;line-height:20px;font-weight:600}.hap9 h2+h3{margin-top:0}/* (8 px from a heading to its own line; Now's first line on the row of the feed's choices) */.hap9 h3{margin:14px 0 2px;font-size:13px;line-height:18px;font-weight:600;color:var(--ink)}
+.hap9f{margin:0 0 14px;font-size:14px;line-height:22px;color:var(--mid)}.hap9fr{display:flex;flex-wrap:wrap;align-items:center;gap:10px 20px}.hap9fl{margin:8px 0 0;font-size:13px;line-height:18px}.hap9pk .pick{font-size:14px;font-weight:500;color:var(--ink);text-decoration-thickness:1px;text-underline-offset:4px}
 .hap9l>li.part{opacity:.28}.hap9l{scroll-snap-type:y proximity}.hap9l>li{scroll-snap-align:end}.hap9l{position:relative;list-style:none;margin:0;padding:0 0 2px;max-height:416px;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;border-radius:2px}
 .hap9r,.hap9g,.hap9l>.hap9e{display:grid;grid-template-columns:52px 22px minmax(0,1fr);align-items:baseline;padding:4px 0;font-size:14px;line-height:19px;color:var(--mid)}
 .hap9r time,.hap9g time{font-variant-numeric:tabular-nums;color:var(--mid)}.hap9r>i{align-self:center;width:14px;height:3px;border-radius:2px;background:var(--who)}
@@ -2085,7 +2085,7 @@ section.fold9 svg path.tm-hair{stroke-linecap:round}
 .hap9now ul{list-style:none;margin:0;padding:0}.hap9now li{padding:3px 0;font-size:14px;line-height:19px;color:var(--ink);text-wrap:pretty}.hap9now li small{font-size:13px;color:var(--mid)}.hap9now li b{font-weight:600}.hap9now .lnk{font-size:13px}
 .hap9e{margin:6px 0 0;font-size:14px;line-height:19px;color:var(--mid);max-width:44ch}
 /* at a glance (feed.js): above the day, or kept at the window's foot */
-.hap9top{margin:-6px 28px 14px;font-size:14px;line-height:19px}
+.hap9top{margin:-6px 28px 25px;/* (20 px from Lately to the clock's range, which stands 6 px above the axis) */font-size:14px;line-height:19px}
 .hold9 .ka9.tk9{min-height:24px;gap:5px;margin-left:8px;font-size:13px;vertical-align:middle;margin-block:-4px}.hold9 .ka9.tk9 .ic9{width:16px;height:16px}
 .hap9top .hap9z{margin:0 0 4px;color:var(--mid)}.hap9z .kb9,.hap9z .ka9{vertical-align:middle;margin-block:-10px}.hap9z .kb9{width:32px;height:32px}.hap9top .hap9z b{color:var(--ink);font-weight:600;margin-right:4px}
 .hap9top .hap9y{max-height:none;overflow:visible;margin:0;padding:0}@media(max-width:899px){.hap9top{margin-left:16px;margin-right:16px}}
@@ -2107,9 +2107,11 @@ section.fold9 svg path.tm-hair{stroke-linecap:round}
 .ic9 .dot{fill:currentColor;stroke:none}.ic9 .full{fill:var(--ibg,var(--bg))}
 .kb9,.ka9,.kg9{-webkit-tap-highlight-color:transparent;user-select:none}
 .kb9{position:relative;isolation:isolate;flex:none;width:40px;height:40px;border-radius:20px;display:inline-grid;place-items:center;color:var(--ink)}
+/* the kit's line (kl9): a row of words and icons. An icon alone in it makes the row no higher (its baseline is its 24 px drawing's foot, and its box takes no room above the words) and its drawn centre stands on the words' x-height centre (Host's x-height is half its size); the last one's drawn edge, not its 40 px box, ends the line */
+.kl9{align-items:baseline}.kl9>.kb9,.kl9>li>.kb9{align-self:baseline;margin-top:-40px;transform:translateY(calc(12px - .25em))}.kl9>li:has(>.kb9){display:flex;align-items:baseline}.kl9>.ka9,.kl9>li>.ka9{min-height:0;padding-block:10px;margin-block:-10px;align-items:baseline}:is(.kl9>.ka9,.kl9>li>.ka9)>svg{align-self:center}.kl9>.kb9:last-child{margin-right:-10.5px}
 .kb9::before{content:"";position:absolute;z-index:-1;inset:2px;border-radius:50%;background:currentColor;opacity:0;transform:scale(.72);transition:opacity .16s,transform .28s var(--go)}
 .kb9:hover::before,.kb9[aria-expanded=true]::before,.kb9[aria-pressed=true]::before{opacity:.075;transform:none}.kb9:active::before{opacity:.14;transform:scale(.93)}
-.kb9.q{color:var(--mid)}.kb9.q:hover{color:var(--ink)}
+.kb9.q{color:var(--mid);padding:0;border:0;font-size:inherit;line-height:inherit}/* (not the quote that .q is elsewhere) */.kb9.q:hover{color:var(--ink)}
 .kb9:focus-visible,.ka9:focus-visible,.kg9:focus-visible,.kn9 button:focus-visible,.kp9 button:focus-visible,.ko9 button:focus-visible{outline:2px solid var(--ink);outline-offset:2px;border-radius:20px}
 .ka9{display:inline-flex;align-items:center;gap:9px;min-height:40px;font-size:15px;line-height:20px;color:var(--mid);white-space:nowrap;transition:color .16s}.ka9:hover,.ka9[aria-expanded=true]{color:var(--ink)}.ka9 .ic9{width:22px;height:22px;stroke-width:2}
 .kb9[aria-disabled=true],.ka9[aria-disabled=true]{color:var(--off);cursor:default}.kb9[aria-disabled=true]::before{display:none}
