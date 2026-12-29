@@ -423,8 +423,8 @@ S.draw=()=>{if(!T){D.mount(h('section',{id:'team'},h('p',{cls:'lead9'},err||'Rea
  /* what waits for you stands beside the headline, so the drawing stays on the first screen: two in full, the rest in
     one line that opens them; only the first has a filled button */
  if(WT9.length){const shown=ui.allWaits||WT9.length<=2?WT9:WT9.slice(0,2),more=WT9.length-shown.length;
-  const els=shown.map((w,i)=>{const e=w.el||h('div',{cls:'tm-wait','data-fy':w.k||null},h('p',{},w.t),w.b?(w.later?D.row(D.btn(w.b,w.go,'k s',w.a?{'aria-label':w.a}:{}),D.lnk('Not now',w.later)):D.btn(w.b,w.go,'k s',w.a?{'aria-label':w.a}:{})):null);if(i)for(const b of e.querySelectorAll('button.k:not(.o)'))b.classList.add('o');return e});
-  if(more)els.push(h('div',{cls:'tm-wait tm-wmore','data-fy':WT9.slice(shown.length).map(w=>w.k).filter(Boolean).join(' ')||null},D.lnk(`${capital(num(more))} more ${more===1?'waits':'wait'} for you`,()=>{ui.allWaits=true;C.redraw();requestAnimationFrame(()=>C.$('#team .tm-waits .tm-wait:nth-child(3) button')?.focus())})));
+  const els=shown.map((w,i)=>{const e=w.el||h('div',{cls:'tm-wait','data-fy':w.k||null},h('p',{},w.t),w.b?(w.later?D.row(D.btn(w.b,w.go,'k s',w.a?{'aria-label':w.a}:{}),HUD.kit.ib('clock','Not now',w.later,{key:'tm:later:'+(w.k||i),cls:'q'})):D.btn(w.b,w.go,'k s',w.a?{'aria-label':w.a}:{})):null);if(i)for(const b of e.querySelectorAll('button.k:not(.o)'))b.classList.add('o');return e});
+  if(more)els.push(h('div',{cls:'tm-wait tm-wmore','data-fy':WT9.slice(shown.length).map(w=>w.k).filter(Boolean).join(' ')||null},HUD.kit.act('down',`${more} more`,()=>{ui.allWaits=true;C.redraw();requestAnimationFrame(()=>C.$('#team .tm-waits .tm-wait:nth-child(3) button')?.focus())},{key:'tm:waits',label:`${capital(num(more))} more ${more===1?'waits':'wait'} for you`})));
   top.append(h('div',{cls:'tm-waits',role:'region','aria-label':'Waits for you'},els,Q9.map(w=>w.el)))}
  else if(Q9.length)top.append(h('div',{cls:'tm-waits'},Q9.map(w=>w.el)));
  /* No window on this computer: nothing up front; what needs it says so on itself (D.win), This computer says why */

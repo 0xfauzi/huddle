@@ -22,8 +22,8 @@ The last column is a walk through the page, and `tests/e2e/page_cover.py` (part 
   of approvals. `health`: This computer, once its checks are read.
 - `newproj`: New project. `start`: a computer in no team.
 - `> X` clicks X; `= words`: those words are on the page then.
-- `proj`: the project day, then Settings of api: people, repositories, rules (its panel). `who`: Team, More, Who may
-  do what.
+- `proj`: the project day, then Settings of api: people, repositories, rules (its panel). `who`: Team, Who may do
+  what (an icon in the team's row).
 - Before the walks, alice has given bob two rights in api that run now and taken a third back, carol may change api,
   and bob lets alice approve his commands; before the rows of what waits for her, bob's agent asks her, and before the
   row of turning the rules on, they are off on her computer.
@@ -118,12 +118,12 @@ A row whose check fails in the tour fails the part.
 | `huddle verify` | Team: Compare words (the twelve words, then Huddle's window); then when they were compared | `team = Compare words` |
 | `huddle verify --forget` | Team: a teammate, Forget the compared words | `person = Forget the compared words` |
 | `huddle verify --json` | No screen: agents and scripts | - |
-| `huddle grant` | Team: a teammate, Give bob more (a sentence, then Huddle's window); or More, Who may do what, Give a right | `person = Give bob more` |
+| `huddle grant` | Team: a teammate, Give bob more (a sentence, then Huddle's window); or Who may do what (an icon on Team), Give a right | `person = Give bob more` |
 | `huddle grant --session` | Give bob more: Sessions, every session or one of yours in the project | `person > Give bob more > Sessions: every session. Change = only` |
 | `huddle grant --project` | Give bob more: Project, each project you share | `person > Give bob more = in api` |
 | `huddle grant --for` | Give bob more: For how long, 30 minutes to the longest this computer allows | `person > Give bob more > For how long: 1 hour. Change = 8 hours, the longest you allow` |
 | `huddle grant --json` | No screen: agents and scripts | - |
-| `huddle grants` | Team: a teammate, bob may, in your sessions, and You may, in bob's sessions; More, Who may do what: each right on a strand, to the ring where it ends | `person = bob may, in your sessions` |
+| `huddle grants` | Team: a teammate, bob may, in your sessions, and You may, in bob's sessions; Who may do what (an icon on Team): each right on a strand, to the ring where it ends | `person = bob may, in your sessions` |
 | `huddle grants --all` | Who may do what: a right that ended today stays on its strand, greyed, with when it ended | `who = taken back` |
 | `huddle grants --json` | No screen: agents and scripts | - |
 | `huddle knock` | No screen yet: working together's screens come with the next lanes; the strip they read is served (docs/together.md) | - |
@@ -241,9 +241,9 @@ A row whose check fails in the tour fails the part.
 | `huddle task send` | A handover that waits for you: Read and send, then Send to (the person) | `tests/e2e/tasks.py` |
 | `huddle task discard` | A handover that waits for you: Do not send | `tests/e2e/tasks.py` |
 | `huddle task take` | A task asked of you: Take it | `tests/e2e/tasks.py` |
-| `huddle task decline` | A task asked of you: Decline, then Decline it; once taken, behind Other answers | `tests/e2e/tasks.py` |
-| `huddle task progress` | A task you took: Say how it goes (behind Other answers until it is blocked) | `tests/e2e/tasks.py` |
-| `huddle task blocked` | A task you took: Other answers, then Blocked | `tests/e2e/tasks.py` |
+| `huddle task decline` | A task asked of you: Decline, then Decline it; once taken, beside the next step | `tests/e2e/tasks.py` |
+| `huddle task progress` | A task you took: Say how it goes (beside Give the result until it is blocked, then first) | `tests/e2e/tasks.py` |
+| `huddle task blocked` | A task you took: Blocked | `tests/e2e/tasks.py` |
 | `huddle task done` | A task you took: Give the result, then Give it | `tests/e2e/tasks.py` |
 | `huddle task cancel` | A task you asked: Cancel it | `tests/e2e/tasks.py` |
 
@@ -425,7 +425,7 @@ A row whose check fails in the tour fails the part.
 | Project day: the clock's part of the day (last 15 minutes, last hour, today, zoom, move, back to now, kept across a session) and the room for each row's words | The day: the words in the clock's row; the hours (keys), the drawing (wheel, drag) | e2e:timeline |
 | Projects: create, with repositories seen here, typed, or every session | New project | `newproj = Make a project.` |
 | One project: members, admins, repositories, machines not in yet; changes; archive | The project's panel, beside its day: People, Repositories, Before an agent acts, End this project | `proj = Yours. carol may change it too.` |
-| Rights: given and got, give with length and scope, take back, drop, ended today | Team: a teammate, bob may, Give bob more; More, Who may do what | `who = watch all of api` |
+| Rights: given and got, give with length and scope, take back, drop, ended today | Team: a teammate, bob may, Give bob more; Who may do what (an icon on Team) | `who = watch all of api` |
 | Approvals: waiting for you; your sessions' requests; refuse with a note | What waits for you, above the project day: Open the window, Refuse | `day = Open the window` |
 | Gate per project; gate on this computer | The project's panel: Before an agent acts | `proj = On this computer the rules are on.` |
 | The record: log, export (download) | This computer: The record of approvals | `record = Save a copy` |

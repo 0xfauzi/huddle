@@ -40,8 +40,8 @@ async function look(w){const r=await act({act:'answer',id:w.id,answer:'look'});i
  if(s&&!s.mine&&!s.end&&!(C.live(w.session)&&!HUD.guestLeft?.(w.session)))await HUD.nav.join(w.host,s.label||w.label);HUD.nav.session(w.session)}
 function knockBox(w,col){if(HUD.askp?.is(w))return HUD.askp.box(w,col);const keys={look:()=>look(w),later:()=>act({act:'answer',id:w.id,answer:'later'}),not_now:()=>act({act:'answer',id:w.id,answer:'not_now'}),on_my_way:()=>act({act:'answer',id:w.id,answer:'on_my_way'})};
  const title=w.kind==='share'?`${w.from} asks to look at ${w.label} with you`:`${w.from} asks you to look at ${w.label}`;
- const b=w.kind==='share'?[btn('Share it',()=>act({act:'answer',id:w.id,answer:'share'}),'k s'),lnk('Not now',keys.not_now)]
-  /* three answers, as drawn (moment 1); "on my way" stays a word of the band and of `huddle look` */:[btn('Look',keys.look,'k s'),btn('In 10 minutes',keys.later),lnk('Not now',keys.not_now)];
+ const b=w.kind==='share'?[btn('Share it',()=>act({act:'answer',id:w.id,answer:'share'}),'k s'),HUD.kit.ib('clock','Not now',keys.not_now,{key:'room:nn:'+w.id,cls:'q'})]
+  /* three answers, as drawn (moment 1); "on my way" stays a word of the band and of `huddle look` */:[btn('Look',keys.look,'k s'),btn('In 10 minutes',keys.later),HUD.kit.ib('clock','Not now',keys.not_now,{key:'room:nn:'+w.id,cls:'q'})];
  const e=h('section',{cls:'stop room9k','aria-label':title,'data-fy':'knock:'+w.id},h('h3',{},w.kind==='share'?`${w.from} asks to look at `:`${w.from} asks you to look at `,h('span',{cls:'nwrap9'},w.label),w.kind==='share'?' with you':''),w.words?h('p',{cls:'morex'},w.words):null,h('div',{cls:'btns'},b),w.said?h('p',{cls:'room9s'},`You said: ${w.said}. ${w.from} sees it.`):null);
  if(!col)e.classList.add('room9top');return e}
 R.waits=()=>(S0().waits||[]).filter(w=>!HUD.fine?.is(w)&&w.kind!=='wheel');
@@ -58,7 +58,7 @@ function askForm(S){const f=R.form,lab=S.s?.label||S.label||'this session',ps=as
   h('label',{cls:'lbx',for:'room9why'},'Why (they read it first)'),ta,
   off?say(`${to} is offline. It waits for ${to}\u2019s computer until ${lab} ends.`):old?say(`${to}\u2019s Huddle is too old for knocks: it reaches them as a message.`):null,
   R.err&&R.err.sid===S.sid?h('p',{cls:'say9 bad',role:'alert'},R.err.t):null,
-  h('div',{cls:'btns9'},btn(to?`Ask ${to}`:'Ask\u2026',()=>to&&send(),'k s'+(to?'':' idle'),{disabled:to?null:'disabled'}),lnk('Not now',()=>{R.form=null;R.err=null;C.redraw()})))}
+  h('div',{cls:'btns9'},btn(to?`Ask ${to}`:'Ask\u2026',()=>to&&send(),'k s'+(to?'':' idle'),{disabled:to?null:'disabled'}),HUD.kit.ib('x','Not now',()=>{R.form=null;R.err=null;C.redraw()},{key:'room:close:'+S.sid,cls:'q'})))}
 /* who could be asked in: not who was asked and waits, nor who follows now */
 const askable=S=>{const s=R.sess(S.sid),x=[...R.expected(S),...(S0().asked||[]).filter(o=>o.session===S.sid&&(o.can||[]).length&&!/^(looking|shared)$/.test(o.stage)).map(o=>o.to)],f=s?.follows||[];return teammates().filter(p=>!x.includes(p.name)&&!f.includes(p.name))};
 /* the knock as it stands, for its asker: who, where it is, and what can still be done */
@@ -69,7 +69,7 @@ function askedLines(S){const out=[],now=Date.now();
   const live=(o.can||[]).length>0&&!/^(looking|shared)$/.test(o.stage),others=teammates().filter(p=>p.name!==o.to&&p.online);
   if(/^(looking|shared)$/.test(o.stage))continue;
   out.push(h('div',{cls:'un9 room9a','data-k':'asked:'+o.id},/^(looking|shared)$/.test(o.stage)?null:say(`Asked ${o.to} to look at ${o.label}.`,true),o.line?say(o.line,/^(looking|shared)$/.test(o.stage)):null,
-   live?h('p',{cls:'say9 ch9'},lnk('Take it back',()=>act({act:'withdraw',id:o.id})),...(o.can.includes('instead')&&others.length&&/not_now|later|sending|arrived|shown/.test(o.stage)?[...others.slice(0,2).flatMap((p,i)=>[lnk(`Ask ${p.name} instead`,()=>act({act:'instead',id:o.id,to:p.name}))])]:[])):null));
+   live?h('p',{cls:'say9 ch9'},HUD.kit.act('back','Take it back',()=>act({act:'withdraw',id:o.id}),{key:'room:back:'+o.id}),...(o.can.includes('instead')&&others.length&&/not_now|later|sending|arrived|shown/.test(o.stage)?[...others.slice(0,2).flatMap((p,i)=>[HUD.kit.act('relay',`Ask ${p.name}`,()=>act({act:'instead',id:o.id,to:p.name}),{key:`room:in:${o.id}:${p.name}`,label:`Ask ${p.name} instead`})])]:[])):null));
   if(!live&&now-(o.since||0)>10*60000)out.pop()}
  return out}
 
@@ -82,7 +82,7 @@ R.column=S=>{if(!R.strip||!S?.sid)return[];R.cur=S.sid;const out=[];
   if(c)out.push(h('div',{cls:'room9c',role:'status'},h('p',{cls:'big'},h('strong',{'aria-label':'Code '+c.code.split('').join(' ')},c.code)),h('p',{cls:'sub'},h('b',{},'Type this code into the window Huddle opened.')),c.said?h('p',{cls:'sub'},String(c.said).replace(/^Huddle's window asks you: type \w+ there\.\s*/,'')):null));
   out.push(...askedLines(S),...(HUD.askp?.asked?.(S.sid)||[]));
   if(R.form&&R.form.sid===S.sid&&!c)out.push(askForm(S));
-  else if(!c&&askable(S).length)out.push(h('div',{cls:'un9 room9i'},lnk('Ask someone in',()=>{R.form={sid:S.sid,to:askable(S).length===1?askable(S)[0].name:null,words:''};R.err=null;C.redraw();setTimeout(()=>document.getElementById('room9why')?.focus(),50)})))}
+  else if(!c&&askable(S).length)out.push(h('div',{cls:'un9 room9i'},HUD.kit.act('invite','Ask someone in',()=>{R.form={sid:S.sid,to:askable(S).length===1?askable(S)[0].name:null,words:''};R.err=null;C.redraw();setTimeout(()=>document.getElementById('room9why')?.focus(),50)},{key:'room:ask:'+S.sid})))}
  return out};
 
 /* ---- at a person's strand: follows, is writing, expected ---- */
