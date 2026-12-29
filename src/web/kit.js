@@ -138,8 +138,8 @@ K.band=o=>{const n=o.stops.length,at=o.at,last=n-1,look=LOOK.get(o.key),is=look!
   b.onkeydown=e=>{const d=/^Arrow(Right|Up)$/.test(e.key)?1:/^Arrow(Left|Down)$/.test(e.key)?-1:0;if(!d)return;e.preventDefault();e.stopPropagation();const L=[...e.currentTarget.parentNode.querySelectorAll('button')];L[Math.max(0,Math.min(n-1,i+d))].focus()}});
  return kit(o.key,g,give)};
 
-/* ---------- on or off: the switch ---------- one row: icon, a few words, the switch. o: key, icon, word, sub, on, set(bool), off (cannot be changed now), busy */
-K.sw=o=>{const b=h('button',{cls:'kw9'+(o.on?' on':'')+(o.busy?' busy':''),role:'switch','aria-checked':String(!!o.on),'data-k':o.key,'aria-disabled':o.off||o.busy?'true':null},o.icon?K.icon(o.icon):null,h('span',{cls:'w'},o.word,o.sub?h('small',{},o.sub):null),h('i',{cls:'t'},h('i',{})));
+/* ---------- on or off: the switch ---------- one row: icon, a few words, the switch. o: key, icon, word, sub, on, set(bool), off (cannot be changed now), busy, head (it is the heading of what follows) */
+K.sw=o=>{const b=h('button',{cls:'kw9'+(o.head?' hd':'')+(o.on?' on':'')+(o.busy?' busy':''),role:'switch','aria-checked':String(!!o.on),'data-k':o.key,'aria-disabled':o.off||o.busy?'true':null},o.icon?K.icon(o.icon):null,h('span',{cls:'w'},o.word,o.sub?h('small',{},o.sub):null),h('i',{cls:'t'},h('i',{})));
  return kit(o.key,b,x=>{x.onclick=e=>{if(o.off||o.busy)return;did(e);o.set(!o.on)}})};
 
 /* ---------- one of a few: all in view, a mark that slides to the one chosen ---------- o: key, label, opts [[value, word, icon?]], at (value), set(value) */

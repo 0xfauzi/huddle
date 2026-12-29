@@ -1304,8 +1304,6 @@ ul.hl9 li .k{grid-column:3;grid-row:1}
 /* wider, the hairline where you joined is drawn once, over the strands too */#join9{z-index:3}
 .still9 button.ask:not(.open):hover b{text-decoration:none}
 /* the unfolded turns scroll under the names' column and the live column: the strands fade out over 24 px at both edges, never a square cut */
-#map.wide9 .cover9::before{content:"";position:absolute;top:0;bottom:0;left:-24px;width:24px;background:linear-gradient(to right,transparent,var(--bg))}
-#map.wide9 .cover9.l9::before{left:auto;right:-24px;background:linear-gradient(to left,transparent,var(--bg) 70%)}
 /* (p9-live, closing list) a clamped headline keeps its descenders: the box reaches under the last baseline, the rows below do not move */
 #map .ask:not(.strip) b{padding-bottom:.2em;margin-bottom:-.2em}#map .ask.now:not(.strip) b{margin-bottom:calc(-.2em - 2px)}
 /* a phone: the strands and their names scroll with the page, as in the prototype, so nothing passes over a strand */
@@ -1426,7 +1424,7 @@ textarea.f9{resize:none;overflow:hidden;min-height:0;display:block;white-space:p
 .stop.theirs9{background:none;color:var(--ink);border-radius:0;padding-top:14px;padding-bottom:4px}
 .stop.theirs9 p,.stop.theirs9 .of,.stop.theirs9 .gate .left,.stop.theirs9 .df div,.stop.theirs9 .cl i{color:var(--mid)}
 .stop.theirs9 .df .ad,.stop.theirs9 .warn,.stop.theirs9 .cmd,.stop.theirs9 h3{color:var(--ink)}
-.stop.theirs9 .gate i{background:linear-gradient(90deg,var(--who) calc(var(--left,1)*100%),var(--rule) 0)}
+.stop.theirs9 .gate i{background:linear-gradient(var(--who),var(--who)) 0 0/calc(var(--left,1)*100%) 100% no-repeat var(--rule)}
 .stop.theirs9 .df.long,.stop.theirs9 .cmd.long{scrollbar-color:var(--bar) transparent;box-shadow:0 1px 0 var(--rule)}
 /* (waits, last round) refusals made on another page of this computer or by a program here: one quiet grey line under what
    waits, its list once opened (DECISIONS 12) */
@@ -1569,7 +1567,7 @@ textarea.wtx9::selection{color:transparent;background:color-mix(in srgb,var(--mi
 /* ---- words as they are written (words9.js) ---- */
 /* the Session view: the running turn's column holds the newest words at its bottom, in ink, the oldest fading out at
    the top once they reach past it (prototype moment 2, proto.css live9) */
-.said.live9{display:flex;flex-direction:column;justify-content:flex-end;-webkit-line-clamp:none;max-height:250px;overflow:hidden;color:var(--ink);-webkit-mask-image:linear-gradient(transparent,#000 36px);mask-image:linear-gradient(transparent,#000 36px)}
+.said.live9{display:flex;flex-direction:column;justify-content:flex-end;-webkit-line-clamp:none;max-height:250px;overflow:hidden;color:var(--ink);}
 .said.live9 p{margin:0 0 6px;flex:none}
 .said.live9.all9{-webkit-mask-image:none;mask-image:none}
 @media(max-width:559px){.said.live9{max-height:214px}}
@@ -1966,7 +1964,7 @@ section.fold9 svg path.tm-hair{stroke-linecap:round}
 #access .wr9a{font-size:15px;color:var(--ink);text-decoration-color:var(--ink)}
 /* lane session: a finished answer reads from its start (words9.js done) */
 .said.live9.done9{justify-content:flex-start;max-height:520px;-webkit-mask-image:none;mask-image:none}
-.said.live9.done9.cut9{-webkit-mask-image:linear-gradient(#000 calc(100% - 36px),transparent);mask-image:linear-gradient(#000 calc(100% - 36px),transparent)}
+.said.live9.done9.cut9{-webkit-mask-image:none;mask-image:none}
 .said.live9.done9.open9{max-height:none}
 .more9a{font-size:14px;margin-top:6px;justify-self:start;align-self:start}
 #cv .lb.fold9 .fo9k{display:block;font-size:13px;line-height:18px;color:var(--mid);margin-top:2px}
@@ -1996,7 +1994,7 @@ section.fold9 svg path.tm-hair{stroke-linecap:round}
 #access .wr9a{font-size:15px;color:var(--ink);text-decoration-color:var(--ink)}
 /* lane session: a finished answer reads from its start (words9.js done) */
 .said.live9.done9{justify-content:flex-start;max-height:520px;-webkit-mask-image:none;mask-image:none}
-.said.live9.done9.cut9{-webkit-mask-image:linear-gradient(#000 calc(100% - 36px),transparent);mask-image:linear-gradient(#000 calc(100% - 36px),transparent)}
+.said.live9.done9.cut9{-webkit-mask-image:none;mask-image:none}
 .said.live9.done9.open9{max-height:none}
 .more9a{font-size:14px;margin-top:6px;justify-self:start;align-self:start}
 /* the first days: a session's turns under its strand (page.js, ONE9) */
@@ -2142,7 +2140,7 @@ section.fold9 svg path.tm-hair{stroke-linecap:round}
 .kn9 .sd{margin:7px 0 0;font-size:14px;line-height:19px;color:var(--mid)}
 /* on or off */
 .kw9{display:flex;align-items:center;gap:12px;width:100%;max-width:360px;min-height:44px;font-size:15px;line-height:20px;text-align:left}.kw9 .w{flex:1}.kw9 small{display:block;font-size:13px;line-height:17px;color:var(--mid)}.kw9 .ic9{color:var(--mid);transition:color .2s}.kw9.on .ic9{color:var(--ink)}
-.kw9:focus-visible{border-radius:10px}.kw9 .t{position:relative;flex:none;width:44px;height:24px}.kw9 .t::before{content:"";position:absolute;left:0;right:0;top:11px;height:2px;border-radius:10px;background:var(--bar);transition:top .28s var(--go),height .28s var(--go),background .24s}.kw9.on .t::before{top:2px;height:20px;background:var(--ink)}
+.kw9.hd{min-height:36px;font-weight:600}.kw9:focus-visible{border-radius:10px}.kw9 .t{position:relative;flex:none;width:44px;height:24px}.kw9 .t::before{content:"";position:absolute;left:0;right:0;top:11px;height:2px;border-radius:10px;background:var(--bar);transition:top .28s var(--go),height .28s var(--go),background .24s}.kw9.on .t::before{top:2px;height:20px;background:var(--ink)}
 .kw9 .t i{position:absolute;left:0;top:4px;width:16px;height:16px;border-radius:50%;background:var(--bg);box-shadow:inset 0 0 0 2.5px var(--mid);transition:transform .34s var(--pull),box-shadow .2s}.kw9.on .t i{transform:translateX(26px) scale(.69);box-shadow:inset 0 0 0 0 var(--mid)}
 .kw9:hover:not(.on) .t i{box-shadow:inset 0 0 0 2.5px var(--ink)}.kw9:active:not([aria-disabled=true]) .t i{transform:translateX(3px)}.kw9.on:active:not([aria-disabled=true]) .t i{transform:translateX(23px) scale(.69)}.kw9[aria-disabled=true]{cursor:default;color:var(--mid)}
 /* one of a few */

@@ -193,7 +193,7 @@ def part():
         f = shown_with(P, "alice", "finished its turn", 20)
         P.check("chosen, her finished turn reaches her screen", f, shown(P, "alice"))
         panel(P, "alice")
-        P.check("muted with one switch", choose(P, "alice", "Tell me when", False) is not None)
+        P.check("muted with one switch", choose(P, "alice", "On this computer\u2019s screen", False) is not None)
         P.see("alice", "Nothing of api shows", ms=10000)
         pictures(P, "alice", "muted")
         P.click("alice", "Close")

@@ -509,7 +509,7 @@ quiet ends, what came meanwhile and still waits is told once, together ("While i
 there whatever is chosen. `[notify] show`, `quiet_until`, `tell_quiet` in config.toml.
 
 **Choosing, per project** (issue 23; the project's panel, "On this computer's screen"; `src/web/notice.js`). One switch for
-all of it, "Tell me when" (off: "Nothing of api shows"), and under it one for each kind: "Something waits for you" (a
+all of it, in the heading (off: "Nothing of api shows"), and under it one for each kind: "Something waits for you" (a
 request to answer or a message held; on), "Someone asks you to look or to join" (on), "A turn of yours ends" (off),
 "Work you asked for moves on" (blocked, finished or declined; on). Then "Quiet hours": switched on, 22:00 to 08:00, on
 a bar whose two ends are pulled or moved with the arrows by a quarter of an hour, in this computer's time. All of it is
