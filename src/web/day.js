@@ -223,7 +223,7 @@ function bundle(people,waiting,onPick,can){const Wp=320,rowH=30,yb=people.length
 const RULES={all:['all'],changes:['writes'],commands:['class:shell'],push:['command:git push']};
 const ONE9={all:1,push:1};
 /* what the rules catch, in the page's words: 'writes' already holds every shell command, edit and tool call that is not a read */
-const ruleKey=rs=>{if(!rs||!rs.length)return'off';if(rs.includes('all'))return'all';if(rs.includes('writes')&&rs.every(r=>r==='writes'||/^(class:(edit|write|shell|mcp|other)|command:)/.test(r)))return'changes';const k=Object.entries(RULES).find(([,v])=>v.length===rs.length&&v.every(x=>rs.includes(x)));return k?k[0]:rs.join(', ')};
+const ruleKey=rs=>{if(!rs||!rs.length)return'off';if(rs.includes('all'))return'all';/* commands, with a git push kept from a band moved up: still commands */if(rs.includes('class:shell')&&rs.every(r=>r==='class:shell'||/^command:/.test(r)))return'commands';if(rs.includes('writes')&&rs.every(r=>r==='writes'||/^(class:(edit|write|shell|mcp|other)|command:)/.test(r)))return'changes';const k=Object.entries(RULES).find(([,v])=>v.length===rs.length&&v.every(x=>rs.includes(x)));return k?k[0]:rs.join(', ')};
 /* '@you' (gate::YOU): the rule waits for this person, and Claude Code asks them itself; it is the first choice and
    the one a new rule starts with */
 const YOU9='@you';
@@ -249,7 +249,9 @@ function gate(p,can,A){const g0=p.gate?.rules?.length?p.gate:{rules:[],approvers
  const pend=D.code('gate')&&ui.gatePend||null;
  const apw=apwOf(g.approvers),wt=(GWT.find(x=>x[0]===g.wait_s)||[0,'',`${g.wait_s} seconds`])[2];
  /* every tool call keeps the rules there were, so Huddle sees it asks no less and sets it at once */
- const send0=o=>{const t=o.tools??g.tools;ui.gatePend={...o};return D.ask('gate',t==='off'?API.gateClear(p.name):API.gateSet(p.name,t==='all'?[...new Set(['all',...g0.rules])]:RULES[t]||g0.rules,o.approvers??g.approvers,o.wait_s??g.wait_s)).then(r=>{if(r.ok&&!r.confirm)loadP();/* the code stays in view: the window waits for it */else if(r.confirm)setTimeout(()=>C.$('#side .gate9.wc,#side9 .gate9.wc')?.scrollIntoView({block:'nearest',behavior:C.still?.matches?'auto':'smooth'}),80)})};
+ /* a move up the band keeps the rules there were beside the new ones (the same calls wait: changes hold every command, commands every git push), so Huddle sees it asks no less and sets it at once */
+ const up=t=>{const was=GSTOPS.findIndex(x=>x[0]===g.tools);return was>=0&&GSTOPS.findIndex(x=>x[0]===t)>was};
+ const send0=o=>{const t=o.tools??g.tools;ui.gatePend={...o};return D.ask('gate',t==='off'?API.gateClear(p.name):API.gateSet(p.name,t==='all'||(RULES[t]&&up(t))?[...new Set([...(RULES[t]||['all']),...g0.rules])]:RULES[t]||g0.rules,o.approvers??g.approvers,o.wait_s??g.wait_s)).then(r=>{if(r.ok&&!r.confirm)loadP();/* the code stays in view: the window waits for it */else if(r.confirm)setTimeout(()=>C.$('#side .gate9.wc,#side9 .gate9.wc')?.scrollIntoView({block:'nearest',behavior:C.still?.matches?'auto':'smooth'}),80)})};
  /* a rule nobody could answer now is said first, and turned on only on a second press */
  const send=o=>{const t=o.tools??g.tools,ap=o.approvers??g.approvers;if(t!=='off'&&!answerable(p,ap,A)&&!o.sure){ui.gateSure={...o,name:p.name};C.redraw();setTimeout(()=>C.$('#side .g9sure,#side9 .g9sure')?.scrollIntoView({block:'center',behavior:C.still?.matches?'auto':'smooth'}),80);return Promise.resolve({ok:false})}ui.gateSure=null;return send0(o)};
  const cd=D.code('gate'),cdH=D.code('gate-here');

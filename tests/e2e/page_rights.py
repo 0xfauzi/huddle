@@ -487,8 +487,13 @@ def part_rules():
                 and "Claude Code asks you as its own settings say. A rule here comes on top." in t,
                 t[t.find("Before an agent acts"):][:600])
         P.shot("alice", "rules-none")
+        P.click("alice", "What waits: Commands wait", within="What waits", withinRole="group")
+        P.see("alice", "Commands wait", ms=20000)
         P.click("alice", "What waits: Changes and commands wait", within="What waits", withinRole="group")
         P.see("alice", "Changes and commands wait", ms=20000)
+        P.check("moving the band up, from commands to changes and commands, is set at once with no window",
+                until(lambda: set((gate_of() or {}).get("rules") or []) == {"writes", "class:shell"}, 10)
+                and not P.code_shown("alice", ms=800), gate_of())
         P.see("alice", "Codex cannot ask you", ms=20000)
         t = P.text("alice")
         g = gate_of() or {}
