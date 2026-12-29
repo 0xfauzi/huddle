@@ -762,21 +762,18 @@ let wayT=0;const wayWatch=async()=>{clearTimeout(wayT);const c=D.code('invited')
   const now=Array.isArray(s.steps)&&s.steps.length?s.steps.map(x=>({step:x.step,state:x.state,said:x.said||null})):s.answered&&!ui.wRun?wayPlan().map(step=>({step,state:'doing'})):null;
   const was=ui.wRun?.steps||[],key=v=>JSON.stringify(v.map(x=>[x.step,x.state,x.said]));
   /* a step that is done since the last look draws its tick (now) */
-  if(now&&key(now)!==key(was)){ui.wRun={steps:now.map(x=>({...x,now:x.state==='done'&&(was.find(y=>y.step===x.step)?.state!=='done')}))};C.redraw()}}catch(e){}
+  if(now&&key(now)!==key(was)){let n=0;const run=ui.wRun={steps:now.map(x=>x.state==='done'&&(was.find(y=>y.step===x.step)?.state!=='done')?{...x,now:true,at:40*n++}:{...x,now:false})};C.redraw();
+   /* a tick moves once: a later redraw draws it still */setTimeout(()=>{for(const x of run.steps)x.now=false},800)}}catch(e){}
  wayT=setTimeout(wayWatch,c.doing?200:1200)};
 /* the window's end: the session opens by itself, or the step that failed is said with what stays */
 const STAY9={team:'your team',claude:'Claude Code connected',connect:'Claude Code connected',project:'the project',session:'the session'};
 const wayDone=async s=>{const seen=HUD.ticketSteps?.ticket===ui.wTicket&&HUD.ticketSteps.steps.length?HUD.ticketSteps.steps.map(x=>({step:x.step,state:x.state,said:x.said||null})):null,
   had=ui.wRun?.steps&&!(seen&&seen.length>ui.wRun.steps.length&&!ui.wRun.steps.some(x=>x.said))?ui.wRun.steps:seen||ui.wRun?.steps;
  /* the ticket's own end: the session, or the step that failed and the sentence of what stays */
- /* done: steps the page had not yet seen done are ticked in the order Huddle did them, a moment apart, then the
-    session opens (at once for someone who asks for less motion) */
- if(s?.session){const calm=matchMedia('(prefers-reduced-motion: reduce)').matches,wait=ms=>calm?null:new Promise(f=>setTimeout(f,ms));
-  let cur=(had||wayPlan().map(step=>({step,state:'waiting'}))).map(x=>({...x,now:false}));
-  for(let i=0;i<cur.length;i++){if(cur[i].state==='done'||cur[i].state==='skipped')continue;
-   cur=cur.map((x,j)=>j===i?{...x,state:'done',now:true}:j>i&&x.state!=='done'&&x.state!=='skipped'&&cur.slice(i+1,j).every(y=>y.state==='done'||y.state==='skipped')?{...x,state:'doing',now:false}:{...x,now:false});
-   ui.wRun={steps:cur};C.redraw();await wait(280)}
-  ui.wRun={steps:cur,done:true};C.redraw();await wait(420);await wayOpen(s.session);return true}
+ /* done: the session opens at once. Steps the page had not yet seen done are ticked together as it goes, 40 ms
+    apart at most: motion shows what happened, and never holds up what is there */
+ if(s?.session){let n=0;const cur=(had||wayPlan().map(step=>({step,state:'waiting'}))).map(x=>x.state==='done'||x.state==='skipped'?{...x,now:false}:{...x,state:'done',now:true,at:40*n++});
+  ui.wRun={steps:cur,done:true};C.redraw();await wayOpen(s.session);return true}
  if(s?.state==='failed'&&s.step&&had){ui.wRun={steps:had.map(x=>x.step===s.step?{...x,state:'failed'}:x.state==='doing'?{...x,state:'waiting'}:x)};
   ui.wFail={step:s.step,msg:String(s.message||'It stopped.'),stays:s.stays?`${s.stays} Try again goes on from here.`:'Nothing was made. Try again starts it again.'};C.redraw();return true}
  const plan=wayPlan();let d=null;for(let i=0;i<4&&!d&&ui.wTicket;i++){try{d=(await API.invitedStart(ui.wTicket)).done||null}catch(e){}if(!d)await new Promise(f=>setTimeout(f,400))}
@@ -787,16 +784,16 @@ const wayDone=async s=>{const seen=HUD.ticketSteps?.ticket===ui.wTicket&&HUD.tic
 /* into the session: Huddle (maybe started again in a team) is read, then the session is opened as any other */
 const wayOpen=async id=>{ui.wGo=id;try{const st=await API.state();HUD.state=st;if(st.me)HUD.nav.setMe(st.me)}catch(e){}
  try{await C.load()}catch(e){}if(HUD.nav.where()!=='start'||ui.wGo!==id)return;ui.wGo=null;HUD.stream?.();HUD.nav.session(id)};
-const WSTEP9={team:['Your team','Making your team','Your team'],claude:['Claude Code connected to Huddle','Connecting Claude Code to Huddle','Claude Code'],reach:['A way to reach them','Setting up the way to reach them','The way to reach them'],connect:['Claude Code connected to Huddle','Connecting Claude Code to Huddle','Claude Code'],project:['The project','Making the project','The project'],session:['The session, live','Starting the session','The session'],invitation:['The invitation','Making the invitation','The invitation']};
+const WSTEP9={team:['Your team','Making your team','Your team'],claude:['Claude Code connected to Huddle','Connecting Claude Code to Huddle','Claude Code'],reach:['A way to reach them','Setting up the way to reach them','The way to reach them'],connect:['Claude Code connected to Huddle','Connecting Claude Code to Huddle','Claude Code'],project:['The project','Making the project','The project'],session:['The session, live','Claude Code is starting','The session'],invitation:['The invitation','Making the invitation','The invitation']};
 /* an action off the main way: its icon and its word, never an underlined word (docs/look.md) */
 /* the way in's own buttons: an icon and its word, filled (or open), on one row with room between them */
 const JB=(ic,t,f,key,open)=>HUD.kit.btn(ic,t,f,{key,open:!!open}),JR=(...k)=>h('div',{cls:'row9 jr9'},...k);
 const SA=(ic,t,f,o={})=>HUD.kit.act(ic,t,f,{key:'st:'+t,...o});
-const stepWords=x=>{const w=WSTEP9[x.step]||[x.step,x.step,x.step];return x.said||(x.state==='failed'?`${w[2]}: it stopped here`:w[x.state==='done'||x.state==='skipped'?0:x.state==='waiting'?2:1])};
+const stepWords=x=>{const w=WSTEP9[x.step]||[x.step,x.step,x.step];return x.state==='doing'&&WSTEP9[x.step]?w[1]:x.said||(x.state==='failed'?`${w[2]}: it stopped here`:w[x.state==='done'||x.state==='skipped'?0:x.state==='waiting'?2:1])};
 /* a step's line: a hair while it waits, the light along it while Huddle does it, your colour once done, cut where it failed */
 /* a step: its own icon, grey while it waits, in ink while Huddle works at it; done, a tick in your colour; stopped, a cross */
 const STEPI={team:'team',reach:'relay',claude:'link',connect:'link',project:'folder',session:'start',invitation:'invite'};
-const stepLine=(x,col)=>{const K=HUD.kit,done=x.state==='done'||x.state==='skipped',ic=K.icon(done?'ok':x.state==='failed'?'no':STEPI[x.step]||'more',{size:20});ic.classList.add('st9i',x.state);if(x.now)ic.classList.add('now');if(done)ic.style.color=col;return ic};
+const stepLine=(x,col)=>{const K=HUD.kit,done=x.state==='done'||x.state==='skipped',ic=K.icon(done?'ok':x.state==='failed'?'no':STEPI[x.step]||'more',{size:20});ic.classList.add('st9i',x.state);if(x.now){ic.classList.add('now');if(x.at)ic.style.setProperty('--at',x.at+'ms')}if(done)ic.style.color=col;return ic};
 
 function sessionStep(dw,svg,B,F,W,narrow){const col=mine(),s=ui.wst,F0=s?.folders||[],c=D.code('invited'),run=ui.wRun,fail=ui.wFail,busy=!!c||!!run&&!fail;
  if(!s&&!ui.wNo){/* said only when the answer is slow: a quick one never flashes it */if(!ui.wAsk){ui.wAsk=Date.now();setTimeout(()=>{if(!ui.wst&&!ui.wNo)C.redraw()},320)}wayLoad();if(Date.now()-ui.wAsk>=300)dw.before(h('p',{cls:'way9n m',role:'status'},'Looking at this computer.'));dw.style.minHeight='200px';return}

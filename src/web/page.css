@@ -2229,7 +2229,7 @@ section.fold9 svg path.tm-hair{stroke-linecap:round}
 /* a step: its icon (grey while it waits, ink while Huddle works at it, a tick in your colour once done, a cross where it stopped) */
 #start .way9l .st9i{flex:none;color:var(--off);transition:color .3s}#start .way9l .st9i.doing{color:var(--ink)}#start .way9l .st9i.failed{color:var(--ink)}
 /* a step just done: its ring closes and its tick is drawn; the step under way nods along */
-#start .way9l .st9i.now circle{stroke-dasharray:57;animation:st9r .32s ease-out backwards}#start .way9l .st9i.now .m-tk{stroke-dasharray:12;animation:st9r .22s .2s ease-out backwards}
+#start .way9l .st9i.now circle{stroke-dasharray:57;animation:st9r .32s var(--at,0ms) ease-out backwards}#start .way9l .st9i.now .m-tk{stroke-dasharray:12;animation:st9r .22s calc(var(--at,0ms) + .2s) ease-out backwards}
 @keyframes st9r{from{stroke-dashoffset:57}}#start .way9l .st9i.now .m-tk{animation-name:st9t}@keyframes st9t{from{stroke-dashoffset:12}}
 #start .way9l .st9i.doing{animation:st9g 1.1s ease-in-out infinite}@keyframes st9g{50%{transform:translateX(2px)}}
 @media(prefers-reduced-motion:reduce){#start .way9l .st9i{animation:none!important}#start .way9l .st9i *{animation:none!important}}
