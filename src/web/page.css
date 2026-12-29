@@ -265,9 +265,9 @@ button.wy9::after{content:none}button.wy9{animation:bre9 2.4s ease-in-out var(--
 .rt9 b{font-weight:600}.rt9 span{color:var(--mid)}
 .tl9{list-style:none;margin:26px 0 0;padding:0}.tl9 li{display:grid;grid-template-columns:34px 1fr;gap:4px 0;padding:10px 0;font-size:16px;line-height:22px}
 .tl9 li svg{margin-top:7px}.tl9 li>div{display:flex;flex-direction:column;align-items:flex-start;gap:6px}.tl9 li b{font-weight:600}.tl9 li span{color:var(--mid)}
-#side9{position:fixed;right:24px;top:76px;bottom:24px;width:368px;overflow:auto;background:var(--bg);z-index:4;padding:0 4px 16px;scrollbar-width:thin}
+#side9{position:fixed;right:24px;top:76px;bottom:0;width:368px;overflow:auto;background:var(--bg);z-index:4;padding:0 4px 28px;scrollbar-width:thin}
 #side9 h2{font-size:21px;line-height:25px;letter-spacing:-.025em;font-weight:600;margin:0 60px 6px 0;outline:none;overflow-wrap:anywhere}
-#side9 h3,#side h3.h9{font-size:16px;font-weight:600;margin:28px 0 6px}
+#side9 h3,#side h3.h9{font-size:16px;font-weight:600;margin:44px 0 8px}
 #side9 .shut{float:right;font-size:15px;color:var(--mid);text-decoration:underline;text-underline-offset:3px;line-height:25px}
 #side9 .as{font-size:16px;line-height:22px;color:var(--mid);margin:0 0 4px}
 .l9{list-style:none;margin:6px 0 0;padding:0;font-size:15px;line-height:21px}.l9 li{display:grid;grid-template-columns:1fr auto;align-items:start;gap:0 14px;padding:8px 0}
@@ -324,8 +324,8 @@ button.wy9::after{content:none}button.wy9{animation:bre9 2.4s ease-in-out var(--
 .pdn.out{color:var(--mid);font-weight:500}.pdn:not(:disabled):hover{text-decoration:underline;text-underline-offset:3px}.pdn[aria-pressed=true]{text-decoration:underline;text-decoration-thickness:2px}.pdn:disabled{cursor:default;color:var(--ink)}
 .pinfo{margin-top:10px}.repo9{list-style:none;display:flex;flex-direction:column;gap:6px;margin:4px 0 0;padding:0;font-size:15px}.repo9 code{font-size:15px;overflow-wrap:anywhere}
 /* the project's panel on the kit: a heading with its icon at the right, each repository with its own, the picked person's actions on one row */
-:is(#side,#side9) .rp9h{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:28px 0 2px}:is(#side,#side9) .rp9h>h3.h9{margin:0}.rp9h .kb9{margin-right:-10px}
-ul.repo9{gap:0}ul.repo9 li{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:40px}ul.repo9 li .kb9{margin-right:-10px}
+:is(#side,#side9) .rp9h{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:28px 0 2px}:is(#side,#side9) .rp9h>h3.h9{margin:0}.rp9h .kb9{margin-right:-13px}
+ul.repo9{gap:0}ul.repo9 li{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:40px}ul.repo9 li .kb9{margin-right:-8px}
 .pinfo .pk9a{flex-wrap:wrap;gap:0 18px;margin-top:4px}
 .nsec{position:relative;margin:0 28px;padding:0 0 26px;border-top:1px solid var(--rule)}
 .ns9{position:absolute;max-width:520px}.ns9.lab,.ns9.lab .nm9{text-align:right}#newsess .ns9.lab>.nm9{width:auto;max-width:none}.ns9 .nm9{display:block;margin:0;font-size:21px;line-height:25px;letter-spacing:-.025em;font-weight:600}
@@ -416,7 +416,12 @@ body.side9on #tdraw .tax:not(.now){color:var(--off)}
 .tm-list li.tm-lh{border:0;padding:22px 0 2px}.tm-list li.tm-lh p{font-size:14px;color:var(--mid);font-weight:600}
 .tm-days{display:block;overflow:visible;margin:8px 0 6px}
 .tm-dl{font-size:13px;fill:var(--mid);font-family:Host,sans-serif}.tm-dl.now{fill:var(--ink);font-weight:600}
-.tm-pl{font-size:17px;line-height:24px;margin:10px 0 0;text-wrap:pretty}
+.tm-pl{font-size:17px;line-height:24px;margin:10px 0 0;text-wrap:pretty}#side9 h2>.dot9p{display:inline-block;width:10px;height:10px;border-radius:5px;margin:0 10px 2px 0;vertical-align:middle}
+/* what they do now, with Write to them as an icon at the line's end; a computer's Take out at its row's end */
+.tm-pl9{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin:10px 0 0}.tm-pl9>.tm-pl{margin:0}.tm-pl9>.kb9{margin:-8px -11px 0 0}
+#side9 ul.pc9>li>.kb9{margin:-8px -6px 0 auto;align-self:flex-start}
+/* the person's panel in the same rhythm: a control's own line 8 px under it, the next control 20, a group 44 */
+#side9 ul.pc9+.row9.r0{margin-top:0}#side9 .kn9+.row9.rg-more{margin-top:20px}#side9>.ko9+p.say{margin-top:8px}#side9>.mt3{margin-top:44px}
 .tm-key{margin:6px 0 0;font-size:14px;line-height:20px;color:var(--mid);max-width:58ch;text-wrap:pretty}
 .tm-top.tm-col{flex-direction:column;gap:26px}.tm-top.tm-col .tm-waits{width:auto;flex-direction:row;flex-wrap:wrap;gap:18px 36px}
 /* (with a panel open the two waits stand side by side under the headline, as the prototype's: the drawing stays up) */
@@ -756,7 +761,17 @@ ul.opts9{list-style:none;margin:0 0 14px;padding:0;display:grid;gap:4px}ul.opts9
 /* Before an agent acts, on the kit: the band, then who may say yes and how long, each a row of its own, then the few words */
 :is(#side,#side9) .kn9{margin:10px 0 2px}.g9who{display:flex;flex-direction:column;gap:10px;margin:16px 0 4px}.g9who .kp9{margin-top:2px}
 .g9who+p{margin-top:14px}.g9wt{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;font-size:15px;line-height:20px;color:var(--mid)}
-:is(#side,#side9) .g9r{margin-bottom:4px}:is(#side,#side9) .g9n+.row9{margin-top:6px}:is(#side,#side9) .kw9{margin-top:14px}
+:is(#side,#side9) .g9r{margin-bottom:4px}:is(#side,#side9) .g9n+.row9{margin-top:6px}
+/* one rhythm on the project's panel: 8 px between a control and its own line, 20 between the controls of one group, 44
+   between groups; the panel runs to the window's foot */
+#side:has(>h2.rg-ph){bottom:0;padding-bottom:28px}
+:is(#side,#side9)>h2.rg-ph~:is(h3.h9,.rp9h){margin:44px 0 8px}:is(#side,#side9)>h2.rg-ph~.rp9h>h3.h9{margin:0}
+:is(#side,#side9) .g9{display:flex;flex-direction:column;align-items:stretch;gap:20px}:is(#side,#side9) .g9>:is(p,div,button,ul,section){margin:0}
+:is(#side,#side9) .kn9 p.sd{margin:8px 0 0}:is(#side,#side9) .g9 .g9who{gap:8px}:is(#side,#side9) .g9 .g9who>*{margin:0}
+:is(#side,#side9) .g9 .g9wt{flex-direction:column;align-items:flex-start;gap:8px}
+:is(#side,#side9) .g9 .g9who>.g9wt{margin-top:12px}
+:is(#side,#side9)>h2.rg-ph~:is(.ntf9,.mt3){margin-top:44px}:is(#side,#side9)>h2.rg-ph~.ntf9~p.say{margin:8px 0 0}
+:is(#side,#side9) .g9f{display:flex;flex-direction:column;gap:8px}:is(#side,#side9) .g9f>*{margin:0}:is(#side,#side9) .g9f .row9{gap:0 20px;margin:0}
 /* a grey name outside the project darkens under the pointer, never underlined: the one being added moves up from under it */
 .pdn.out:not(:disabled):hover{text-decoration:none;color:var(--ink)}.pd9.nh9 .pdn.out:not(:disabled):hover{color:var(--mid)}
 /* type from the agreed sets: repository names in Spline, the rules' note at 15/21, refusing's note and Cancel at 15/20 */
@@ -1012,9 +1027,13 @@ button.mr9b:hover .mr9n b{text-decoration:underline;text-decoration-thickness:2p
 .rg-si.old .w{color:var(--mid);font-weight:500}.rg-si.give .w,.rg-si.give .e{color:var(--mid)}
 .rg-srow{display:block;margin-top:2px}
 .rg-si .lnk{flex:none;font-size:15px;color:var(--ink)}
-#side9 .rg-h3{display:flex;align-items:baseline;gap:12px}
+#side9 .rg-h3{display:flex;align-items:center;justify-content:space-between;gap:12px}
 #side9 .rg-h3 .lnk{margin-left:auto;font-size:15px;font-weight:400}
-#side9 div.rg-h3{margin:28px 0 6px}#side9 div.rg-h3>h3{margin:0}
+#side9 div.rg-h3{margin:44px 0 8px}#side9 div.rg-h3>h3{margin:0}#side9 div.rg-h3>.kb9{margin:-8px -12px -8px 0}
+/* the panel's Close is the kit's cross, at the right end of the name's line. Each icon at a line's end stops where the
+   switches do: each glyph's own width differs, so each its own margin */
+#side>#shut.kb9{float:right;margin:-7px -14px 0 8px;text-decoration:none;line-height:normal;color:var(--mid)}#side>#shut.kb9:hover{color:var(--ink)}
+#side9 .kb9.shut{float:right;margin:-7px -14px 0 8px;padding:0;text-decoration:none;line-height:normal;color:var(--mid)}#side9 .kb9.shut:hover{color:var(--ink)}#side9 .kb9.shut::after{display:none}
 /* a person on the kit: the band of what they may do in their colour, for how long, the messages as one of three */
 #side9 .ko9{margin:8px 0 6px}#side9 .rg9h{margin-top:12px}#side9 .rg-more{gap:0 18px}#side9 ul.l9 li .kb9{flex:none;margin-right:-10px}
 #side9 .rg-why{margin-top:8px}

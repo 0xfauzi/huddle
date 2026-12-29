@@ -562,7 +562,7 @@ const lengthsA=A=>{const mx=A.max_hours||8;return[[.5,'30 minutes'],[1,'an hour'
 /* a heading with a link beside it: the link sits next to the heading, not inside it, so a screen reader's list of
    headings reads 'Computers', not 'ComputersTry to reach them now' */
 R.h3=(t,link)=>link?h('div',{cls:'rg-h3'},h('h3',{},t),link):h('h3',{cls:'rg-h3'},t);
-R.reachLink=w=>{const s=pst(w);return s.reach&&s.reach.state==='trying'?null:D.lnk(s.reach?'Try again':'Try to reach them now',()=>reachNow(w))};
+R.reachLink=w=>{const s=pst(w);return s.reach&&s.reach.state==='trying'?null:HUD.kit.ib('again',s.reach?'Try again':'Try to reach them now',()=>reachNow(w),{key:'rgreach:'+w})};
 async function reachNow(w){const s=pst(w);s.reach={state:'trying',res:null};C.redraw();try{const r=await API.reach(w);s.reach={state:'done',res:r}}catch(e){s.reach={state:'done',err:e.message}}C.redraw()}
 R.reach9=(w,machines)=>{const s=pst(w);if(!s.reach)return null;const out=[];
  if(s.reach.err)out.push(D.bad(s.reach.err));
@@ -607,11 +607,12 @@ function bandRows(w,s,A,a,gave,me,o,after){const pjs=a.projects||[];if(!pjs.leng
   set:(v,i)=>{if(i>at)raise(i);else lower(i)}}));
  /* for how long a right given here lasts: the last stop filled says until when */
  const until=held.filter(Boolean).map(g=>g.expires_at);
- if(at<ORD9.length-1&&a.can_give&&!asking)out.push(h('div',{cls:'g9wt rg9h'},h('span',{},'Given for'),KT.one({key:`rgh:${w}`,label:'Given for',opts:HRS9(A),at:s.hours,set:v=>{s.hours=v;C.redraw()}})));
+ /* (only once a stop is given or being chosen: an empty band asks nothing yet, and its first press gives an hour) */
+ if(at<ORD9.length-1&&a.can_give&&!asking&&at>=0)out.push(h('div',{cls:'g9wt rg9h'},h('span',{},'Given for'),KT.one({key:`rgh:${w}`,label:'Given for',opts:HRS9(A),at:s.hours,set:v=>{s.hours=v;C.redraw()}})));
  if(until.length)out.push(D.say(`Until ${when(Math.min(...until))}${held.some(g=>g&&notYet9(g,o.machines))?notYet9(held.find(g=>g&&notYet9(g,o.machines)),o.machines):'.'}`,'m'));
  if(s.err)out.push(D.bad(s.err,true));
  if(cd&&asking)out.push(D.wcode(cd.code,`The window says what ${w} may do in ${pj}, and until when.${asking.left.length>1?` Then it asks for the next one.`:''}`,()=>{s.band=null;D.hide('rpgive:'+w)}));
- return[{covers:new Set(held.filter(Boolean).map(g=>g.id)),els:out}]}
+ return[{covers:new Set(held.filter(Boolean).map(g=>g.id)),els:out,drawn:true}]}
 R.teamRights=(S9,w,o={})=>{
  const s=pst(w),me=C.me();if(!s.loading&&(!s.A||s.stale)){s.stale=false;personLoad(w)}
  const TS=HUD.screens.team;if(TS&&!TS.rgHooked){const st=()=>{for(const k in ui.pp)ui.pp[k].stale=true};for(const f of['refresh','open']){const f0=TS[f];if(f0)TS[f]=(...a)=>{st();return f0(...a)}}TS.rgHooked=true}
@@ -668,7 +669,8 @@ R.teamRights=(S9,w,o={})=>{
       else{gv.closed=true;gv.err=R.notGiven(st2)}C.redraw()});
      if(!r.ok){gv.err=r.error;C.redraw()}}),1),D.lnk('Not now',()=>{s.give=null;o.back?.()})),
      D.say(`${gv.session?'Only that session, for as long as it runs. ':''}${HUD.passkey?.ready()?'You confirm it with your passkey first':'Huddle asks in its window first'}. Taking it back works at once.`,'m'))}}}
- else S9.push(h('div',{cls:'row9 rg-more'},KT.act('plus',`Give ${w} more`,()=>{s.give=null;s.said=null;o.give?.()},{key:'rgmore:'+w}),gave.length>1?KT.act('x','Take back everything',async()=>{const r=await D.ask('rtake',API.revokeAll(w));await after(r,r.said||`${w} may do nothing in your sessions now.`)},{key:'rgall:'+w}):null,o.write||null),
+ /* beside a band, what giving adds is a right over one session: named so */
+ else S9.push(h('div',{cls:'row9 rg-more'},KT.act('plus',band.some(b=>b.drawn)?`Give ${w} a right over one session`:`Give ${w} more`,()=>{s.give=null;s.said=null;o.give?.()},{key:'rgmore:'+w}),gave.length>1?KT.act('x','Take back everything',async()=>{const r=await D.ask('rtake',API.revokeAll(w));await after(r,r.said||`${w} may do nothing in your sessions now.`)},{key:'rgall:'+w}):null,o.write||null),
   /* why giving waits is said where giving is (Give X more opens it); said here only when nothing above leads to the fix */
   /* (no project in common: Give X more says so, with Not now; no stray sentence under the link) */
   !a.can_give&&a.why_not&&a.why_not.kind!=='project'&&!o.asking&&!o.compareShown?D.say(a.why_not.words,'m rg-why'):null,!a.can_give&&a.why_not?.kind==='words'&&o.compare&&!o.asking&&!o.compareShown?D.row(KT.btn('same',`Compare words with ${w}`,o.compare,{open:true,key:'rgcmp:'+w})):null);
@@ -690,7 +692,8 @@ function msgs9(S9,w,s,A,a,me,open=0){
  S9.push(h('h3',{},`Messages from ${w}\u2019s agents`),one,a.inbound_own?null:D.say(`As for everyone${but.length?' but '+C.list(but):''}.`,'m'),
   /* a message to the person themselves is not their agents': it shows on their Huddle page whatever this says */
   /* holding is for what their agents write to your agents; what is written to you yourself is never held */
-  open?null:D.say(pol==='refuse'?`What their agents write to you is refused too. What ${w} writes still shows on your Huddle page.`:'What is written to you yourself always shows.','m'),
+  /* (said once a choice is made for them alone: as for everyone, the choice's own words say enough) */
+  open||!a.inbound_own?null:D.say(pol==='refuse'?`What their agents write to you is refused too. What ${w} writes still shows on your Huddle page.`:'What is written to you yourself always shows.','m'),
   held?D.say(open?(held===1?'One more waits for you.':`${C.plural(held,'more message')} wait for you.`):held===1?`One waits for you, since ${hm(a.held_since)}.`:`${C.plural(held,'message')} wait for you, the oldest since ${hm(a.held_since)}.`,'m'):null);
  if(pcd)S9.push(D.wcode(pcd.code,s.polAsk==='accept'?`Delivered means ${w}\u2019s agents reach yours without asking you first.`:`More of what ${w}\u2019s agents send would reach your agents.`,()=>D.hide('rpol:'+w)));
  else if(s.polSaid)S9.push(D.done(s.polSaid))}
@@ -700,7 +703,7 @@ R.teamMsgs=(S9,w,o={})=>{const s=pst(w),me=C.me();if(!s.loading&&(!s.A||s.stale)
 /* here, beside Who may do what: the person, as on Team */
 function personAside(M){const w=ui.panel,p=ui.T.people.find(q=>q.name===w),me=M.me,S9=[];
  if(!p){ui.panel=null;return null}
- S9.push(h('button',{cls:'shut',on:closePerson},'Close'),h('h2',{tabindex:-1},w),h('p',{cls:'as'},`In ${ui.T.name} since ${D.day(p.joined)}.${p.by?` ${p.by===me?'You':p.by} let ${w} in.`:''}`));
+ S9.push(HUD.kit.ib('x','Close',closePerson,{key:'rgp-shut',cls:'shut'}),h('h2',{tabindex:-1},w),h('p',{cls:'as'},`In ${ui.T.name} since ${D.day(p.joined)}.${p.by?` ${p.by===me?'You':p.by} let ${w} in.`:''}`));
  S9.push(...personParts(w,{compare:()=>HUD.nav.place('team',{who:w})}));
  S9.push(R.h3('Computers',R.reachLink(w)));
  const rr=R.reach9(w,p.machines);
@@ -856,7 +859,9 @@ R.project=(P,sm,o)=>{/* the panel is for the project the side was opened for; on
  {const gone=new Set((ui.T?.people||[]).filter(q=>q.removed).map(q=>q.name));if(p.people.some(n=>gone.has(n)))p={...p,people:p.people.filter(n=>!gone.has(n)),admins:p.admins.filter(n=>!gone.has(n))}}
  const ended=PU.ended&&PU.ended.name===P.name,own=p.owner===me,can=!ended&&(own||p.admins.includes(me)),others=p.people.filter(x=>x!==me);
  const made=p.created_at||HUD.screens.day?.madeAt?.(P.name),fresh=own&&made&&Date.now()-made<10*60000;
- out.push(h('p',{cls:'as'+(fresh&&!ended?' as9new':'')},ended?`You ended it at ${hm(PU.ended.at)}.`:own?(p.admins.filter(a=>a!==me).length?`Yours. ${C.list(p.admins.filter(a=>a!==me))} may change it too.`:fresh?'Yours. Made just now.':'Yours.'):can?`${p.owner}\u2019s. You may change it.`:`${p.owner}\u2019s. Only ${C.list([p.owner,...p.admins.filter(a=>a!==p.owner)])} may change it.`));
+ /* (yours alone, it says nothing: the drawing below starts with you) */
+ const as=ended?`You ended it at ${hm(PU.ended.at)}.`:own?(p.admins.filter(a=>a!==me).length?`Yours. ${C.list(p.admins.filter(a=>a!==me))} may change it too.`:fresh?'Made just now.':''):can?`${p.owner}\u2019s. You may change it.`:`${p.owner}\u2019s. Only ${C.list([p.owner,...p.admins.filter(a=>a!==p.owner)])} may change it.`;
+ if(as)out.push(h('p',{cls:'as'+(fresh&&!ended?' as9new':'')},as));
  /* who holds which right is read again when it is older than a quarter minute: the rules' sentence below says who may approve now */
  if(!ui.loading&&(!ui.T||!ui.Aat||Date.now()-ui.Aat>15000))load();
  const team=(ui.T?.people||[]).filter(q=>!q.removed&&!q.me).map(q=>q.name),outside=can?team.filter(n=>!p.people.includes(n)):[];

@@ -29,7 +29,8 @@ S.after=(P,V,g)=>{if(!PJ&&!loadingP)loadP();
  const who=C.$('#who',V);if(who){const open=C.side()?.p9===P.name;{const b=HUD.kit.ib('set',`Settings of ${P.name}: people, repositories, rules`,()=>C.side()?.p9===P.name?C.closeSide():C.openSide({p9:P.name}),{key:'hd:settings',tip:'Settings',more:String(!!open),cls:'q'});who.append(h('li',{cls:'p9repo'},b))}}
  /* a rule that counts here and nobody can answer: every call it holds is refused, the person's own agent's too. Said at
     the top of the project, with the ways out (walks/day.md finding 1) */
- {const un=S.unanswered(P.name);if(un&&!C.$('.g9top',V)){const p=un.p,cdT=D.code('gate-top');const say=h('li',{cls:'g9top'},h('p',{cls:'say warn'},`In ${P.name}, ${un.named.length?`the rule waits for ${C.list(un.named)}, who may not approve here now`:'the rule waits for someone who may approve, and nobody may now'}: each of these calls is refused at once, also your own agent\u2019s.`),
+ /* (with the project's panel open, said there alone, where it is fixed) */
+ {const un=C.side()?.p9===P.name?null:S.unanswered(P.name);if(un&&!C.$('.g9top',V)){const p=un.p,cdT=D.code('gate-top');const say=h('li',{cls:'g9top'},h('p',{cls:'say warn'},`In ${P.name}, ${un.named.length?`the rule waits for ${C.list(un.named)}, who may not approve here now`:'the rule waits for someone who may approve, and nobody may now'}: each of these calls is refused at once, also your own agent\u2019s.`),
    cdT?D.wcode(cdT.code,'The rule would wait for you: Claude Code asks you before each of these calls.',()=>D.hide('gate-top')):D.row(D.lnk('Wait for you instead',()=>D.ask('gate-top',API.gateSet(P.name,p.gate.rules,[YOU9],p.gate.wait_s)).then(r=>{if(r.ok&&!r.confirm)loadP()})),D.lnk('Settings',()=>C.openSide({p9:P.name}))));
   if(who)who.append(say);else V.prepend(say)}}
  /* a day where nothing ran says so with one Start a session, which opens this row (as design3's made project) */
@@ -276,7 +277,8 @@ function gate(p,can,A){const g0=p.gate?.rules?.length?p.gate:{rules:[],approvers
     shown==='named'&&!named0.length&&!pn.size?h('p',{cls:'say m'},'Press who may say yes.'):null,
     apw==='you'?null:h('div',{cls:'g9wt'},h('span',{},'Unanswered, refused after'),KT.one({key:`gate:${p.name}:wait`,label:'Unanswered, refused after',opts:GWT.map(x=>[x[0],x[1]]),at:g.wait_s,set:v=>send({wait_s:v})}))))}}
  /* what Claude Code does by itself, and what a rule for you adds (gatehook: an "ask"; Codex cannot ask, so it is refused) */
- out.push(h('p',{cls:'say m g9n'},g.tools==='off'?'Claude Code asks you as its own settings say. A rule here comes on top.':apw==='you'?'Claude Code then asks you before each, even where its settings would not. Codex cannot ask you through Huddle, so there they are refused.':'This comes on top of what Claude Code\u2019s own settings ask.'));
+ /* (what a rule for others adds is said by Huddle's window when it is set: no line of its own here) */
+ if(g.tools==='off'||apw==='you')out.push(h('p',{cls:'say m g9n'},g.tools==='off'?'Claude Code asks you as its own settings say. A rule here comes on top.':'Claude Code then asks you before each, even where its settings would not. Codex cannot ask you through Huddle, so there they are refused.'));
  /* the second press: what turning it on would do while nobody can answer */
  const sq=ui.gateSure&&ui.gateSure.name===p.name?ui.gateSure:null;
  if(sq){const ap=sq.approvers??g.approvers,nm=ap.filter(n=>n!=='*');const box=D.sure('Nobody could say yes now',`${nm.length?`${C.list(nm)} may not approve in ${p.name} now`:`Nobody holds the right to approve in ${p.name} now`}, so each of these calls would be refused at once, also your own agent\u2019s, without asking anyone.`,'Turn it on anyway',()=>send({...sq,sure:true}),'Not now',()=>{ui.gateSure=null;C.redraw()});box.classList.add('g9sure');box.append(h('div',{cls:'row9'},KT.act('person','Wait for you instead',()=>send({...sq,approvers:[YOU9]}),{key:`gate:${p.name}:you1`})));out.push(box)}
@@ -285,22 +287,23 @@ function gate(p,can,A){const g0=p.gate?.rules?.length?p.gate:{rules:[],approvers
  const holds=n=>(A?.grants||[]).some(x=>x.right==='approve'&&x.state==='live'&&x.expires_at>Date.now()&&x.grantor===me&&x.grantee===n&&(!x.project||x.project===p.name)),
   named=named0,none=A&&g.tools!=='off'&&!pend&&!g.approvers.includes(YOU9)&&(named.length?!named.some(holds):!(A.grants||[]).some(x=>x.right==='approve'&&x.state==='live'&&x.expires_at>Date.now()&&x.grantor===me&&(!x.project||x.project===p.name)));
  const lastA=none&&(A.grants||[]).filter(x=>x.right==='approve'&&x.grantor===me&&x.project===p.name&&(!named.length||named.includes(x.grantee))&&(x.state!=='live'||x.expires_at<=Date.now())).sort((a,b)=>(b.ended_at||0)-(a.ended_at||0))[0];
- if(none)out.push(h('p',{cls:'say m g9n'},(named.length?`${C.list(named)} may not approve here now`:'Nobody may approve here now')+(lastA&&HUD.rights?.endWords?`: the right you gave ${lastA.grantee} ${/* a whole clause: it was taken back, it ran out */HUD.rights.endWords(lastA.state==='live'?{...lastA,state:'expired'}:lastA,me).replace(/^(taken|given) /,'was $1 ').replace(/^(\S+) (took|gave) it back/,(_,w,v)=>`was ${v==='took'?'taken':'given'} back${w===lastA.grantee?'':' by '+w}`)}`:'')+`, so these calls are refused at once, also your own agent\u2019s.`),
-  can?h('div',{cls:'row9'},KT.act('person','Wait for you instead',()=>send({approvers:[YOU9]}),{key:`gate:${p.name}:you2`}),KT.act('x','Take the rules away',()=>send({tools:'off'}),{key:`gate:${p.name}:off`})):null);
- /* anyone let approve, and nobody is: said once, when this page does not know the rights given here */
- const nobody=can&&ACC9&&g.tools!=='off'&&!g.approvers.includes(YOU9)&&(!g.approvers.length||g.approvers.includes('*'))&&!(ACC9.grants||[]).some(x=>x.right==='approve'&&x.live&&x.given&&(!x.project||x.project===p.name));
- if(nobody&&!none)out.push(h('p',{cls:'say m g9n warn'},`Nobody may approve in ${p.name} now, so each of these calls is refused. Give someone Approve commands, or name who approves.`));
- /* naming someone does not let them say yes: that is the right to approve commands, given apart (approvals.rs), so it
-    is offered here for each named approver without it, through Huddle's window */
+ /* naming someone does not let them say yes: that is the right to approve commands, given apart (approvals.rs). The
+    fault is said once, where it is fixed, with its ways out beside it: the right for an hour (Huddle's window), or
+    waiting for you; turning the rules off is the band's empty end */
  const lack=can&&A&&g.tools!=='off'&&!pend?named.filter(n=>!holds(n)):[],cdG=D.code('gate-give');
- if(lack.length&&!cdG)out.push(...(none?[]:[h('p',{cls:'say m g9n'},`${C.list(lack)} may not approve commands in ${p.name} yet.`)]),h('div',{cls:'row9'},...lack.map(n=>D.win(KT.act('ok',`Let ${n} approve for an hour`,()=>D.ask('gate-give',API.grant(n,'approve',p.name,60,null)).then(r=>{if(r.ok&&!r.confirm)loadP()}),{key:`gate:${p.name}:give:${n}`}),1))));
+ const gives=lack.length&&!cdG?lack.map(n=>D.win(KT.act('ok',`Let ${n} approve for an hour`,()=>D.ask('gate-give',API.grant(n,'approve',p.name,60,null)).then(r=>{if(r.ok&&!r.confirm)loadP()}),{key:`gate:${p.name}:give:${n}`}),1)):[];
+ /* anyone let approve, and nobody is: said when this page does not know the rights given here */
+ const nobody=can&&ACC9&&g.tools!=='off'&&!g.approvers.includes(YOU9)&&(!g.approvers.length||g.approvers.includes('*'))&&!(ACC9.grants||[]).some(x=>x.right==='approve'&&x.live&&x.given&&(!x.project||x.project===p.name));
+ if(none||nobody)out.push(h('div',{cls:'g9f'},h('p',{cls:'say g9n'},`${named.length?`${C.list(named)} may not`:'Nobody may'} approve here now${lastA&&HUD.rights?.endWords?` (the right you gave ${lastA.grantee} ${/* a whole clause: it was taken back, it ran out */HUD.rights.endWords(lastA.state==='live'?{...lastA,state:'expired'}:lastA,me).replace(/^(taken|given) /,'was $1 ').replace(/^(\S+) (took|gave) it back/,(_,w,v)=>`was ${v==='took'?'taken':'given'} back${w===lastA.grantee?'':' by '+w}`)})`:''}, so these calls are refused.`),
+  can?h('div',{cls:'row9 r0'},...gives,KT.act('person','Wait for you instead',()=>send({approvers:[YOU9]}),{key:`gate:${p.name}:you2`})):null));
+ else if(gives.length)out.push(h('div',{cls:'g9f'},h('p',{cls:'say g9n'},`${C.list(lack)} may not approve here yet.`),h('div',{cls:'row9 r0'},...gives)));
  const why=!pend?'':(()=>{const was={tools:ruleKey(g0.rules),approvers:g0.approvers};return pend.tools!=null&&pend.tools!==was.tools?(pend.tools==='off'?'No call would wait for anyone.':`Fewer calls would wait for ${apwOf(was.approvers)}.`):pend.approvers?`${apwOf(pend.approvers)} could say yes, where ${apwOf(was.approvers)} could before.`:pend.wait_s!=null?`A call would wait up to ${(GWT.find(x=>x[0]===pend.wait_s)||[0,'',pend.wait_s+' seconds'])[2]} before it is refused.`:''})();
  const wc=cd?D.wcode(cd.code,why?why[0].toUpperCase()+why.slice(1):'The rules would ask less.',()=>D.hide('gate')):null;wc?.classList.add('gate9');out.push(wc);
  const wcG=cdG?D.wcode(cdG.code,`It lets ${C.list(lack.length?lack:named)} approve commands in ${p.name}, for an hour.`,()=>D.hide('gate-give')):null;wcG?.classList.add('gate9');out.push(wcG);
  /* this computer's own switch for the rules: turning them off asks the window, on is at once */
  if(g.tools!=='off'||cdH||!PJ.gate_here)out.push(can||!PJ.gate_here?KT.sw({key:`gate:${p.name}:here`,icon:'computer',word:'The rules count on this computer',sub:PJ.gate_here?(can?'Turning them off asks first':null):'Off here, as you chose',on:!!PJ.gate_here,busy:!!cdH,set:v=>D.ask('gate-here',API.gateHere(v)).then(r=>{if(r.ok&&!r.confirm)loadP()})}):null,
   cdH?D.wcode(cdH.code,'Calls on this computer would run without asking anyone.',()=>D.hide('gate-here')):null);
- return out}
+ return[h('div',{cls:'g9'},...out.filter(Boolean))]}
 
 /* ---------- a new session, and the folder it starts in ---------- */
 /* As design3's ?p9=new-session: one more row of the day. Its words stand where a session's name stands, right beside

@@ -522,6 +522,11 @@ def part_rules():
                 gate_of())
         code, out = push("toolu_r2")
         P.check("so her agent's push is refused at once, with no one asked", code == 2 and "deny" in out, [code, out])
+        P.see("alice", "bob may not approve here now, so these calls are refused.", ms=20000)
+        t = P.text("alice")
+        P.check("with the panel open, the fault is said once, in the panel, with its two ways out beside it",
+                t.count("may not approve here now") == 1 and "Let bob approve for an hour" in t
+                and "Wait for you instead" in t and "Take the rules away" not in t, t[t.find("Before an agent acts"):][:900])
         P.click("alice", "Close", loose=True)
         P.see("alice", "who may not approve here now", ms=20000)
         t = P.text("alice")
@@ -556,7 +561,7 @@ def part_end():
         until(lambda: nobody() > 0, 15)
         t = P.text("alice")
         P.check("alice's panel says once that nobody may approve, so these calls are refused at once",
-                nobody() == 1 and "Nobody may approve here now, so these calls are refused at once, also your own agent\u2019s." in t, t[t.find("Before an agent acts"):][:900])
+                nobody() == 1 and "Nobody may approve here now, so these calls are refused." in t, t[t.find("Before an agent acts"):][:900])
         P.shot("alice", "nobody-approves")
         l = api(P, "alice", "loosens", "api", None, True)
         P.check("what ending api would drop, asked before", l["ok"] and l["v"]["window"]
