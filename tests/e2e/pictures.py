@@ -117,7 +117,8 @@ def turn_ends(P, who):
     """mira allows whatever comes until Claude has been at rest for eight seconds."""
     rest = [None]
     def quiet():
-        busy = WAITS in P.text(who) or "Stop Claude" in P.text(who)
+        # (Stop is an icon with its word; its whole name, "Stop Claude", is its label)
+        busy = WAITS in P.text(who) or bool(P.do(who, "eval", js="!!document.querySelector('[aria-label=\"Stop Claude\"]')"))
         rest[0] = None if busy else rest[0] or time.time()
         return rest[0] and time.time() - rest[0] > 8
     if not answer_until(P, who, quiet):

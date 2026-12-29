@@ -61,6 +61,24 @@ def nxt(who):
     return L.ev(P, who, "[...document.querySelectorAll('#next9 .nxw9t')].map(e=>e.textContent)") or []
 
 
+def level(who, p="bob"):
+    """How far the band at p's row reaches on who's page (docs/look.md): 0 none, 1 sees, 2 writes, 3 answers commands;
+    None when there is no band."""
+    return L.ev(P, who, f"(()=>{{const g=document.querySelector('.kn9[aria-label=\"{p}\"]');return g?g.querySelectorAll('button[aria-pressed=true]').length:null}})()")
+
+
+def send_label(who):
+    return L.ev(P, who, "document.querySelector('#send')?.getAttribute('aria-label')") or ""
+
+
+def let_write():
+    P.click("alice", "bob: Writes to Claude")
+
+
+def only_watch():
+    P.click("alice", "bob: Sees")
+
+
 def act(who, action):
     return L.api(P, who, f"act(HUD.wheelCtx.sid(),{json.dumps(action)})")
 
@@ -106,13 +124,17 @@ def restart_bob(**env):
 try:
     L.live_pair(P, drive=False)
     # 1. Let write: the first time, Huddle's window, as bob holds no drive right.
-    check("alice's page offers Let write on bob's row", until(lambda: "Let write" in view("alice"), 15), view("alice")[:1200])
-    check("bob only watches, and suggests", "only watches" in view("alice") and "Your suggestion" in view("bob"), view("bob")[-600:])
-    P.click("alice", "Let write")
+    check("alice's page has the band at bob's row, to press", until(lambda: level("alice") == 1, 15)
+          and not L.ev(P, "alice", "document.querySelector('.kn9[aria-label=\"bob\"]').classList.contains('fixed')"), view("alice")[:1200])
+    check("bob only watches (sees), and suggests", level("alice") == 1 and "Your suggestion" in view("bob"), view("bob")[-600:])
+    let_write()
     w = P.confirm("alice")
     check("the window says what writing together means", "bob may write to Claude" in w and "one at a time" in w, w[:600])
-    check("alice reads bob can write too", until(lambda: "can write too" in view("alice"), 15), view("alice")[:1200])
-    check("bob's page has the box for Claude", until(lambda: "Send to Claude" in P.text("bob"), 15), P.text("bob")[:1200])
+    check("the band reaches writes only once the window is answered", until(lambda: level("alice") == 2, 15)
+          and "Writes to Claude" in view("alice"), view("alice")[:1200])
+    check("bob reads it on his own page, and cannot press it", until(lambda: level("bob", "You") == 2, 15)
+          and L.ev(P, "bob", "document.querySelector('.kn9[aria-label=\"You\"]')?.classList.contains('fixed')"), view("bob")[:1200])
+    check("bob's page has the box for Claude", until(lambda: send_label("bob") == "Send to Claude", 15), P.text("bob")[:1200])
     words_ok("let write")
     # 2. Both write while a turn runs.
     type_send("alice", "HOLD: two")
@@ -124,8 +146,9 @@ try:
     check("both pages show the same Next, in the order sent", same, f"{nxt('alice')} / {nxt('bob')}")
     check("alice's box says it goes after hers", "Goes after yours" in view("alice"), view("alice")[-900:])
     check("bob's box says it goes after alice's", "Goes after alice\u2019s" in view("bob"), view("bob")[-900:])
-    check("each sees who wrote what waits", "bob wrote, for when this turn ends" in view("alice")
-          and "You wrote, for when this turn ends" in view("bob"), view("alice")[-900:])
+    who_next = lambda w: L.ev(P, w, "[...document.querySelectorAll('#next9 .nxw9h b')].map(e=>e.textContent)") or []
+    check("each sees who wrote what waits", who_next("alice") == ["bob", "You"] and who_next("bob") == ["You", "alice"],
+          f"{who_next('alice')} / {who_next('bob')}")
     shots("next")
     words_ok("next")
     # forged: bob may not take out alice's, let himself write, or send as alice
@@ -166,8 +189,8 @@ try:
     type_send("bob", "Say b-dropped")
     until(lambda: len(nxt("alice")) == 2, 10)
     shots("bob-turn")
-    P.click("alice", "Only watch")
-    check("bob's turn stops at once", until(lambda: "only watch" in view("bob") and "Your suggestion" in view("bob") and "Stopped: you may only watch now" in view("bob"), 10),
+    only_watch()
+    check("bob's turn stops at once", until(lambda: level("bob", "You") == 1 and "Your suggestion" in view("bob") and "Stopped: you may only watch now" in view("bob"), 10),
           P.text("bob")[-1200:])
     check("bob reads why his prompt was dropped", until(lambda: "Not sent: alice lets you only watch now." in view("bob"), 10), view("bob")[-900:])
     check("bob's waiting prompt is dropped, alice's kept", until(lambda: nxt("alice") == ["Say a-kept"] or "a-kept" in stream(), 10), nxt("alice"))
@@ -177,8 +200,8 @@ try:
     shots("only-watch")
     words_ok("only watch")
     # 5. A second Let write: no window.
-    P.click("alice", "Let write")
-    check("a second Let write needs no window", until(lambda: "Send to Claude" in P.text("bob"), 10), P.text("alice")[-600:])
+    let_write()
+    check("a second Let write needs no window", until(lambda: send_label("bob") == "Send to Claude", 10), P.text("alice")[-600:])
     # 6. The right taken back while bob's prompt waits.
     type_send("alice", "HOLD: six")
     time.sleep(1.5)
@@ -186,23 +209,23 @@ try:
     until(lambda: "Say b-revoked" in nxt("alice"), 10)
     print(P.in_terminal("alice", "revoke", "--to", "bob", "--right", "drive")[-300:], flush=True)
     check("bob's right ended: he only watches, his prompt dropped",
-          until(lambda: "only watches" in view("alice") and "Say b-revoked" not in nxt("alice"), 20), view("alice")[-900:])
+          until(lambda: level("alice") == 1 and "Say b-revoked" not in nxt("alice"), 20), view("alice")[-900:])
     let_go("six")
     until(lambda: "fake reply to: HOLD: six" in stream(), 30)
     time.sleep(3)
     check("the dropped one never went in", "b-revoked" not in stream())
     # 7. bob's Huddle restarts: he only watches; let again, a prompt signed under the right before is refused.
     P.in_terminal("alice", "grant", "bob", "drive", "--project", "api", "--for", "1h")
-    P.click("alice", "Let write")
-    until(lambda: "can write too" in view("alice"), 10)
+    let_write()
+    until(lambda: level("alice") == 2, 10)
     restart_bob(HUDDLE_TEST_STALE_EPOCH="1")
-    check("after bob's link dropped, he only watches", until(lambda: "can write too" not in view("alice"), 60), view("alice")[-900:])
+    check("after bob's link dropped, he only watches", until(lambda: level("alice") != 2, 60), view("alice")[-900:])
     P.open_huddle("bob", scale=L.SCALE)
     P.click("bob", "Join", ms=30000)
     P.click("bob", "Open", ms=30000)
-    until(lambda: "Let write" in view("alice"), 20)
-    P.click("alice", "Let write")
-    until(lambda: "Send to Claude" in P.text("bob"), 20)
+    until(lambda: level("alice") == 1, 20)
+    let_write()
+    until(lambda: send_label("bob") == "Send to Claude", 20)
     type_send("bob", "Say b-stale")
     time.sleep(3)
     check("a prompt signed under the right bob had before is refused", "b-stale" not in stream(), stream()[-600:])

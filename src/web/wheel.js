@@ -10,8 +10,11 @@
 const W={why:new Map()/* session -> the guest the host just took the wheel back from */,whyT:new Map()/* session -> what the host has typed of why */};HUD.wheel=W;
 const C=()=>HUD.core,X=()=>HUD.wheelCtx,act=(a,then)=>X().act(a,then);
 const h=(...a)=>C().h(...a);
-const btn=(t,on,cls='k s',o={})=>h('button',{cls,on,...o},t);
-const lnk=(t,on,o={})=>h('button',{cls:'lnk',on,...o},t);
+/* (docs/look.md) each an icon with its word, from the kit: no underlined word that acts. The page's own ids stay */
+const ICON=t=>/^Let .* drive$|^Ask to drive$|^Take it$/.test(t)?'hand':/^Not now$/.test(t)?'no':/^Withdraw$|^Keep the wheel$/.test(t)?'back':'pass';
+const kact=(t,on,o={})=>{const b=HUD.kit.act(ICON(t),t,on,{key:'wh:'+t,label:o['aria-label']});if(o.id)b.id=o.id;return b};
+const btn=(t,on,cls,o={})=>kact(t,on,o);
+const lnk=(t,on,o={})=>kact(t,on,o);
 const soft=t=>h('p',{cls:'wh9 soft9'},t);
 const ink=t=>h('p',{cls:'wh9'},t);
 /* a quote in someone's colour: what they said, or asked (the theme's mark for a person's words) */

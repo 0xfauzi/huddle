@@ -24,9 +24,12 @@ const open=(code,how)=>{G.form={code,how};G.words='';G.fresh=true;X().redraw()};
 /* what the host can do with it. `idle`: nothing of the host's own is in the box, so its Send is the filled one */
 G.acts=(S,n)=>{if(G.form?.code===n.code)return form(n);
  const own=n.by===S.host,codex=S.agent==='codex';
- return[h('div',{},btn(`Send ${n.by}\u2019s to ${S.ag}`,()=>X().act({act:'send',code:n.code,seen:S.info?.version||0},()=>X().fly(n.id)),'k s'+(S.req?' o':'')),
-   codex||own?null:btn('Take into my prompt',()=>take(S,n),'k o s')),
-  h('div',{cls:'sg9l'},lnk(`Answer ${n.by}`,()=>open(n.code,'answer')),lnk('Turn down',()=>open(n.code,'aside'),{'aria-label':`Turn down ${n.by}\u2019s suggestion`}))]};
+ /* (docs/look.md) an icon with its word each, in one row; the whole name of each stays its label */
+ const K=HUD.kit,k=x=>`sg:${n.code}:${x}`;
+ return[K.dock(['pass','Send',()=>X().act({act:'send',code:n.code,seen:S.info?.version||0},()=>X().fly(n.id)),{key:k('send'),label:`Send ${n.by}\u2019s to ${S.ag}`}],
+   codex||own?null:['into','Take in',()=>take(S,n),{key:k('take'),label:'Take into my prompt'}],
+   ['msg','Answer',()=>open(n.code,'answer'),{key:k('answer'),label:`Answer ${n.by}`}],
+   ['no','Turn down',()=>open(n.code,'aside'),{key:k('down'),label:`Turn down ${n.by}\u2019s suggestion`}])]};
 
 /* its words go into the box, after what is written there; the host changes them and sends */
 function take(S,n){X().act({act:'adopt',code:n.code},()=>{const ta=C().$('#msg');G.taken.set(S.sid,{code:n.code,by:n.by});if(!ta)return;const was=ta.value.replace(/\s+$/,'');
