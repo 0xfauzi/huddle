@@ -3927,7 +3927,7 @@ aborted by the user"); the final run asked for the take-back first.
 
 On 2026-12-22 the built feature was used as two people would, on one Linux computer (this container): two Huddle
 daemons in two temporary homes (alice, the senior and host; bob, the junior and guest), a team, a project, verification
-and a watch-full grant made with the commands README.md gives, the debug build's window stand-in answering each window
+and a watch-full grant made with the commands docs/get-started.md and docs/manual.md give, the debug build's window stand-in answering each window
 with the code its terminal or page showed, two Chromium pages through Playwright, and the real Claude Code 2.1.354 on
 its smallest model, then a shorter round with the real Codex 0.179.0. The scripts are kept outside the repository.
 
@@ -4293,7 +4293,7 @@ hooks (they register nothing), so it keeps, in memory, the keys of the sessions 
 is one shell word naming a `huddle` program (bare or in one pair of quotes, as setup writes it), then `statusline`, is
 Huddle's: kept up to date (another path, after a reinstall), and the only one
 `setup --remove` takes out. Anyone else's is left alone, and setup says how to add Huddle's part (pass the JSON on to
-`huddle statusline`; README.md has an example), unless it already runs `huddle statusline`. On Windows, Claude Code
+`huddle statusline`; docs/manual.md has an example), unless it already runs `huddle statusline`. On Windows, Claude Code
 runs the command through Git Bash or PowerShell, and Git Bash drops backslashes: the path is written with `/`, and a
 path that would need quotes is not written at all (setup says so). Not run on Windows: unverified. `huddle doctor`
 says whose status line is set, as a fact, not a problem; its hooks check leaves the status line out.

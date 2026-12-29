@@ -186,7 +186,7 @@ fn claude_status_line_check(settings: &Path, exe: &Path) -> Check {
         Some(e) if e.to_string().contains("huddle") && e.to_string().contains(" statusline") => {
             Check::info(what, "your own, and it runs `huddle statusline`")
         }
-        Some(_) => Check::info(what, "your own; Huddle's part is not in it (README.md, \"Status line\")"),
+        Some(_) => Check::info(what, "your own; Huddle's part is not in it (docs/manual.md, \"Status line\")"),
     }
 }
 

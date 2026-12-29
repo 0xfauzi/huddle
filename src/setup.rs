@@ -549,7 +549,7 @@ fn claude_status_line(settings: &mut Map<String, Value>, exe: &Path, remove: boo
     let Some(cmd) = status_line_cmd(exe) else {
         return (ours != Some(true)).then(|| {
             "Claude Code's status line: not set, as Huddle's path has a space or other character the status line's \
-             shell may not take; see README.md, \"Status line\""
+             shell may not take; see docs/manual.md, \"Status line\""
                 .to_string()
         });
     };
@@ -574,7 +574,7 @@ fn claude_status_line(settings: &mut Map<String, Value>, exe: &Path, remove: boo
                 format!(
                     "Claude Code already has a status line of yours, so Huddle left it as it is. To show Huddle's part \
                      too, have your status line command pass its stdin to `{cmd}` and print what that prints (up \
-                     to three lines). README.md, \"Status line\", has an example."
+                     to three lines). docs/manual.md, \"Status line\", has an example."
                 )
             })
         }

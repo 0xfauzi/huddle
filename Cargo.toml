@@ -2,7 +2,7 @@
 name = "huddle"
 version = "0.1.0"
 edition = "2024"
-description = "Huddle: a team directory and message bus for coding agents across machines, kept apart by project"
+description = "Your team in the same coding session: live Claude Code and Codex sessions shared between your own computers"
 license = "MIT OR Apache-2.0"
 publish = false
 

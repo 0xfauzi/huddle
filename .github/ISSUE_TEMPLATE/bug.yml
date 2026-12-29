@@ -1,0 +1,28 @@
+name: Something is broken
+description: Huddle did something wrong, or did nothing
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+      description: What you pressed or typed, and what you saw. A picture helps. Leave out team links, prompts and anything private.
+    validations:
+      required: true
+  - type: textarea
+    id: doctor
+    attributes:
+      label: What `huddle doctor` says
+      description: It names your team, its people and computers. Read it and take out what you do not want to be public.
+      render: text
+  - type: input
+    id: where
+    attributes:
+      label: Your system, browser and agent
+      placeholder: macOS 15, Safari, Claude Code 2.1
+    validations:
+      required: true
+  - type: dropdown
+    id: reach
+    attributes:
+      label: How do your computers reach each other?
+      options: [One network, A VPN, Our own relay, Only my computer, I do not know]

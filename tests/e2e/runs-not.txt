@@ -10,6 +10,7 @@ net_trace.py: a measurement
 tray_memory.py: a measurement
 places_giant.py: a measurement, on a repository it is given
 page_touch.py: pictures on a phone; needs a folder
+pictures.py: takes README.md's pictures; needs a Claude Code account
 page_r_team.py: builds a team to look at and keeps it running
 lines.py: runs inside a lab of two lasting Huddles, not alone
 bandcmds.py: needs a Claude Code account
