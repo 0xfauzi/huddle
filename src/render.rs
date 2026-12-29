@@ -1036,6 +1036,26 @@ pub(crate) fn hhmm(ms: i64) -> String {
     format!("{h:02}:{m:02}")
 }
 
+/// `ms` since the epoch with its day, for words read on another day than they were written: `19:51 on 30 December`.
+pub(crate) fn hhmm_on(ms: i64) -> String {
+    const MONTHS: [&str; 12] = [
+        "January",
+        "February",
+        "March",
+        "April",
+        "May",
+        "June",
+        "July",
+        "August",
+        "September",
+        "October",
+        "November",
+        "December",
+    ];
+    let (_, mo, d, ..) = local(ms);
+    format!("{} on {d} {}", hhmm(ms), MONTHS[(mo as usize).clamp(1, 12) - 1])
+}
+
 /// A time to come as a person says it, seen from `now`: `15:20` today, `08:00 tomorrow`, else `08:00 on 2026-12-26`.
 pub(crate) fn hhmm_ahead(ms: i64, now: i64) -> String {
     let ((y, mo, d, ..), today) = (local(ms), local(now));

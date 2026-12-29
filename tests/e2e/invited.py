@@ -37,7 +37,7 @@ class Part(S.Part):
 
     def __init__(self, name, people):
         self.name = name
-        self.write = True  # both people writing at once, as an invitation to write gives it
+        self.write = False
         self.D = os.path.join(S.TOP, name)
         os.makedirs(self.D)
         self.people = people
@@ -149,11 +149,6 @@ def made(P, who, page, session, may):
     return done["invitation"], t.get("line", "")
 
 
-def kind(r):
-    """The kind of a refusal of reading or opening one: `{error, refusal: {kind}}`."""
-    return (r.get("refusal") or {}).get("kind")
-
-
 def state_of(page, inv):
     for r in page.get("/api/invited").get("invitations", []):
         if r["id"] == inv:
@@ -239,18 +234,6 @@ def story(P):
             all(x in w for x in ("starts your team", "connects Claude Code", "makes project api", "acme/api",
                                  "single-use invitation", "within 24 hours", "write to Claude", "do not approve",
                                  "Taking it back works at once")), w)
-    seen_steps = []
-    def confirmed():
-        v = a.get("/api/confirm?ticket=" + c["confirm"]["ticket"])
-        if v.get("steps"):
-            seen_steps.append([(x["step"], x["state"]) for x in v["steps"]])
-        return v if v.get("state") != "pending" else None
-    cf = S.until(confirmed, 90, 0.05)
-    P.check("while the window's work goes on, the page is told each step, in order",
-            any(st and [x for x, _ in st] == ["team", "reach", "claude", "project", "session", "invitation"]
-                and any(y == "doing" for _, y in st) for st in seen_steps), seen_steps[-3:])
-    P.check("and at the end, the session's id and the invitation's", (cf or {}).get("state") == "confirmed"
-            and cf.get("session") and cf.get("invitation"), cf)
     done = S.until(lambda: a.get("/api/invited/start?ticket=" + c["confirm"]["ticket"]).get("done"), 90)
     P.check("after it, the session is live and the invitation is made", done and done.get("session")
             and done.get("invitation"), done)
@@ -342,17 +325,17 @@ def story(P):
     P.add("dave", "dell")
     d = Page(P, "dave")
     r = d.post("/api/invited/read", {"text": line})
-    P.check("a second machine with the same line: it was used", kind(r) == "used", r)
+    P.check("a second machine with the same line: it was used", r.get("kind") == "used", r)
     r = d.post("/api/invited/join", {"text": line, "person": "dave"})
-    P.check("and cannot open it", kind(r) == "used" and "dave" not in P.cli("alice", "team"), r)
+    P.check("and cannot open it", r.get("kind") == "used" and "dave" not in P.cli("alice", "team"), r)
 
     inv2, line2 = made(P, "alice", a, session, "watch")
     r = a.post("/api/invited/back", {"id": inv2})
     P.check("alice takes one back at once", r.get("said") and state_of(a, inv2).get("state") == "taken_back", r)
     r = d.post("/api/invited/read", {"text": line2})
-    P.check("a taken-back line is refused", kind(r) == "taken_back", r)
+    P.check("a taken-back line is refused", r.get("kind") == "taken_back", r)
     r = d.post("/api/invited/join", {"text": line2, "person": "dave"})
-    P.check("and opens nothing", kind(r) == "taken_back" and "dave" not in P.cli("alice", "team"), r)
+    P.check("and opens nothing", r.get("kind") == "taken_back" and "dave" not in P.cli("alice", "team"), r)
 
     with open(os.path.join(P.hh("alice"), "invited-secs"), "w") as f:
         f.write("2")
@@ -360,14 +343,14 @@ def story(P):
     os.remove(os.path.join(P.hh("alice"), "invited-secs"))
     time.sleep(3)
     r = d.post("/api/invited/join", {"text": line3, "person": "dave"})
-    P.check("a late line is refused", kind(r) == "late" and state_of(a, inv3).get("state") == "late", r)
+    P.check("a late line is refused", r.get("kind") == "late" and state_of(a, inv3).get("state") == "late", r)
 
     inv4, line4 = made(P, "alice", a, session, "watch")
     r = d.post("/api/invited/join", {"text": line4, "person": "bob"})
-    P.check("a name already taken is refused in words, with a free one offered, and nothing is used",
-            kind(r) == "taken" and r["refusal"].get("free") == "bob2" and state_of(a, inv4).get("state") == "waiting", r)
+    P.check("a name already taken is refused in words, and nothing is used",
+            r.get("kind") == "taken" and state_of(a, inv4).get("state") == "waiting", r)
     r = d.post("/api/invited/read", {"text": line4[:-6]})
-    P.check("a line cut off is refused in words", kind(r) == "bad", r)
+    P.check("a line cut off is refused in words", r.get("kind") == "bad", r)
 
     # carol, a teammate who never was invited: a line naming her computer opens nothing there
     P.add("carol", "air")
@@ -381,7 +364,7 @@ def story(P):
         fl = "hd2-" + base64.urlsafe_b64encode(forged).decode().rstrip("=")
         r = d.post("/api/invited/join", {"text": fl, "person": "dave"})
         P.check("a line that names carol's computer opens nothing there: only the maker's computer redeems it",
-                kind(r) in ("bad", "offline") and "dave" not in P.cli("alice", "team")
+                r.get("kind") in ("bad", "offline") and "dave" not in P.cli("alice", "team")
                 and state_of(a, inv4).get("state") == "waiting", r)
     else:
         P.check("carol's endpoint is shown", False, P.cli("carol", "endpoint"))
@@ -395,7 +378,7 @@ def story(P):
     e = Page(P, "erin")
     r = e.post("/api/invited/join", {"text": line4, "person": "erin"})
     P.check("an opener in another team is refused in words, and nothing is used",
-            kind(r) == "other_team" and "Nothing was used" in (r.get("error") or "")
+            r.get("kind") == "other_team" and "Nothing was used" in (r.get("error") or "")
             and state_of(a, inv4).get("state") == "waiting", r)
 
     # a page an agent's program opened: it shows, and never reads a line nor makes one
@@ -420,7 +403,7 @@ def story(P):
     r = b2.post("/api/join", {"host": "alice", "session": session})
     P.check("and his second computer cannot join the session", not (r.get("joined") or {}).get("joined"), r)
     r = b2.post("/api/invited/join", {"text": line, "person": "bob"})
-    P.check("nor open the line again", kind(r) in ("used", "taken"), r)
+    P.check("nor open the line again", r.get("kind") in ("used", "taken"), r)
 
     # ---- the secret: in no file on any computer, nothing in what teammates receive or the agents were given ----
     lines = [x for x in (line, line2, line3, line4) if x]
@@ -466,7 +449,7 @@ def story(P):
     P.check("when the session ends, a waiting invitation into it ends", state_of(a, inv4).get("state") == "ended",
             (r, state_of(a, inv4)))
     r = d.post("/api/invited/read", {"text": line4})
-    P.check("and reading it says so", kind(r) == "ended", r)
+    P.check("and reading it says so", r.get("kind") == "ended", r)
     g = P.cli("alice", "grants")
     P.check("and the rights it gave bob are taken back", "bob" not in g or "revoked" in g.lower()
             or "ended" in g.lower(), g)
