@@ -120,11 +120,11 @@ K.btn=(icon,word,f,o={})=>{const b=h('button',{cls:(o.open?'k o':'k')+' ki9','da
    ink); label; stops [[value, icon, what it says]]; at (index, -1: none); wait (index asked for in Huddle's window, -1 for
    none: the band has not moved yet; what would be given is an open outline, what would be taken
    away is pale, and the stop asked for breathes); set(value|null, index); fixed (only shows); none (said
-   when nothing is given). Pressing a stop asks for as far as that; pressing the last one that is filled takes it back.
+   when nothing is given); undo (what the line says pressing the last filled stop does, if not "Press to take it back"). Pressing a stop asks for as far as that; pressing the last one that is filled takes it back.
    The line under it names where the band ends, and the stop one looks at. */
 const LOOK=new Map;
 K.band=o=>{const n=o.stops.length,at=o.at,last=n-1,look=LOOK.get(o.key),is=look!=null&&look<n?look:at;
- const said=look==null&&o.wait!=null&&o.wait!==at?'Waits for your yes in Huddle’s window':is<0?o.none||'Nothing':o.stops[is][2]+(look===at&&!o.fixed&&at>=0&&(at>0||o.empty)?'. Press to take it back':'');
+ const said=look==null&&o.wait!=null&&o.wait!==at?'Waits for your yes in Huddle’s window':is<0?o.none||'Nothing':o.stops[is][2]+(look===at&&!o.fixed&&at>=0&&(at>0||o.empty)?'. '+(o.undo||'Press to take it back'):'');
  const pos=i=>last?`calc((100% - 34px)*${+(i/last).toFixed(4)})`:'0px';
  const g=h('div',{cls:'kn9'+(o.who?'':' ink')+(o.fixed?' fixed':'')+(at<0?' none':'')+(o.wait>at?' asks':o.wait!=null&&o.wait<at?' asks drops':''),role:'group','aria-label':o.label,'data-n':n},
   h('div',{cls:'tr'},h('i',{cls:'hair'}),h('i',{cls:'asks'}),h('i',{cls:'band'}),...o.stops.map((s,i)=>h('button',{cls:(i<=at?'in':'')+(i===o.wait&&i!==at?' wt':''),'aria-label':(o.label?o.label+': ':'')+s[2],'aria-pressed':String(i<=at),'data-k':`${o.key}:${i}`,'aria-disabled':o.fixed||i===0&&at===0&&!o.empty?'true':null,'data-i':String(i)},K.icon(s[1])))),
