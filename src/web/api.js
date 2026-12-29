@@ -56,9 +56,11 @@ const DAY=86400000;
 const midnight=ms=>{const d=new Date(ms);d.setHours(0,0,0,0);return d.getTime()};
 /* "name (short key)" as verify.rs shows a computer */
 const nameKey=s=>{const m=/^(.*) \(([^()]*)\)$/.exec(String(s));return m?{machine:m[1],key:m[2]}:{machine:String(s),key:''}};
+/* how long a computer takes to answer, in ms, rounded so that it stays calm: 0 is under 5; null is not known */
+const rtt9=n=>n==null?null:n<5?0:n<100?Math.round(n/5)*5:Math.round(n/10)*10;
 /* GET /api/people: people and their computers, as the screens read them */
 function people(r){const ps=(r.people||[]).map(p=>{const st=p.keys||null;
-  const machines=(p.computers||[]).filter(c=>c.active!==false).map(c=>({name:c.machine,key:c.key,joined:c.joined||null,by:c.let_in_by?.person||null,by_machine:c.let_in_by?.machine||null,online:!!c.online,since:c.online?null:(c.last_seen||null),seen:c.last_seen||null,via:c.link||null,lastVia:c.last_link||null,rtt:c.rtt_ms??null,here:!!c.me,older:!!c.older,came:c.came_by||null,invite:c.invite||null,
+  const machines=(p.computers||[]).filter(c=>c.active!==false).map(c=>({name:c.machine,key:c.key,joined:c.joined||null,by:c.let_in_by?.person||null,by_machine:c.let_in_by?.machine||null,online:!!c.online,since:c.online?null:(c.last_seen||null),seen:c.last_seen||null,via:c.link||null,lastVia:c.last_link||null,rtt:rtt9(c.rtt_ms),here:!!c.me,older:!!c.older,came:c.came_by||null,invite:c.invite||null,
    /* compared, per computer, where Huddle says so; else from the person's status: all of them, none, or not known */
    compared:typeof c.compared==='boolean'?c.compared:st==='verified'?true:st==='unverified'?false:null}));
   const gone=(p.computers||[]).filter(c=>c.active===false).map(c=>({name:c.machine,removed:c.removed_at||null}));

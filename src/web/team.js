@@ -13,7 +13,7 @@ let PJO=null;/* who owns each project and who may change it (GET /api/projects):
 let T=null,DAYS=null,ACC=null,WT=null,EVE=null,err=null,loading=null,PREV=null,flashT=0;
 const ui={panel:null,who:null,held:null,keys:null,rights:null,link:null,newLink:false,words:null,meWords:null,sureMachine:null,sureTeam:false,cmpBad:false,give:null,given:null,noWin:null,passed:null,find:'',flash:null,flashWho:null,allWaits:false,cmpDone:{},tookOut:{},more:false};
 const HOUR=3600000,DAY=86400000;
-let again=null;async function load(){if(loading)return again||(again=loading.then(()=>{again=null;return load()}));loading=(async()=>{try{const[p,d,a,w,e,pj,tn]=await Promise.all([API.people(),API.days().catch(()=>null),API.access().catch(()=>null),API.writeTo().catch(()=>null),API.view(K.midnight(Date.now())-6*HOUR).catch(()=>null),API.projects().catch(()=>null),API.teamNow().catch(()=>null)]);/* whether this computer reaches the relay is read with the people, so an open page says it when it changes */if(tn&&HUD.state?.team){HUD.state.team={...HUD.state.team,...tn};HUD.state.relay=tn.relay||HUD.state.relay}if(pj)PJO=new Map((pj.projects||[]).map(q=>[q.name,q]));T=p;DAYS=d;ACC=a;WT=w;EVE=e?.view||null;err=null;D.setTeam(T.people);
+let again=null;async function load(){if(loading)return again||(again=loading.then(()=>{again=null;return load()}));loading=(async()=>{try{const[p,d,a,w,e,pj,tn]=await Promise.all([API.people(),API.days().catch(()=>null),API.access().catch(()=>null),API.writeTo().catch(()=>null),API.view(K.midnight(Date.now())-6*HOUR).catch(()=>null),API.projects().catch(()=>null),API.teamNow().catch(()=>null)]);/* whether this computer reaches the relay is read with the people, so an open page says it when it changes */if(tn&&HUD.state?.team){HUD.state.team={...HUD.state.team,...tn};HUD.state.relay=tn.relay||HUD.state.relay}if(pj)PJO=new Map((pj.projects||[]).map(q=>[q.name,q]));T=p;T.read=Date.now();DAYS=d;ACC=a;WT=w;EVE=e?.view||null;err=null;D.setTeam(T.people);
   if(T.people.filter(x=>!x.removed).length<2&&!ui.link)ui.link=(await API.link(false).catch(()=>null))?.link||null;letsNew()}
  catch(e){err=e.message}finally{loading=null}C.redraw()})();return loading}
 S.prime=()=>load();
@@ -648,7 +648,7 @@ function takeOut(w,m,more,keep,no){const k='out:'+w+(m?'/'+m:''),cd=D.code(k),x=
   ui.outBad?.[0]===k?D.bad(ui.outBad[1]):null].filter(Boolean)}
 function pcRow(p,m){const col=D.col(p.name),s=D.svg(30,12);s.append(D.fibre(m.online?'M2 6H28':'M2 6H18',col,5,{dash:D.dash(p.name)}));if(!m.online)s.append(D.ring(24,6,col,3.6));
  const anyC=p.machines.some(x=>x.compared),fresh=m.compared===false&&anyC;
- const t=[m.online?`Online${m.via?(m.via==='relay'?', through the relay':', directly'):''}.`:`Offline since ${since(m.seen)}.`,m.compared?' Words compared.':fresh?` Let in on ${D.day(m.joined)}${m.by_machine?', by ':''}`:' Words not compared.'];
+ const t=[m.online?`Online${(w=>w?', '+w:'')(D.way(m,T?.read))}.`:`Offline since ${since(m.seen)}.`,m.compared?' Words compared.':fresh?` Let in on ${D.day(m.joined)}${m.by_machine?', by ':''}`:' Words not compared.'];
  const tl=fresh?[t[1].replace(/^ /,''),m.by_machine?h('span',{cls:'tg-keep'},m.by_machine):null,'. Words not compared yet.']:t;
  /* a computer that came after the words were compared: compare again, in its row (design3 team-bob) */
  const li=h('li',{},s,h('div',{},h('b',{cls:'tg-keep'},m.name),h('span',{cls:fresh?'w':''},...tl),fresh?D.row(D.btn('Compare again',()=>openPanel('compare',p.name),'k s')):null));

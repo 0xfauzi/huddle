@@ -10,13 +10,14 @@ const ui={will:{},open:null,saved:null,connecting:null,sure:null,folders:false,f
 /* this computer is read and drawn at once; the checks, which take seconds (they reach teammates' computers), run beside
    it and are drawn when they end. A saved setting reads the computer again, not the checks. */
 let docLoading=null;
-async function load(checks=true){if(!loading)loading=(async()=>{try{const[m,st]=await Promise.all([API.computer(),API.state().catch(()=>null)]);M=m;if(st)HUD.state=st;err=null}catch(e){err=e.message}loading=null;C.redraw()})();const l=loading;if(checks||!Doc)runChecks();return l}
+async function load(checks=true){if(!loading)loading=(async()=>{try{const[m,st]=await Promise.all([API.computer(),API.state().catch(()=>null)]);M=m;readAt=Date.now();if(st)HUD.state=st;err=null}catch(e){err=e.message}loading=null;C.redraw()})();const l=loading;if(checks||!Doc)runChecks();return l}
 function runChecks(){if(docLoading)return docLoading;docLoading=(async()=>{let d=null;try{d=await following(API.doctor())}catch(e){}if(loading)await loading;Doc=d?tidy(d):null;docLoading=null;C.redraw()})();return docLoading}
 /* another window or another person may change this computer's settings: while this screen is in view they are read
    again every few seconds, and when the window comes back to the front. Drawn again only when something changed,
    and never under a field being typed in. */
+let readAt=0;/* when how the computers answer was last read */
 async function quiet(){if(document.visibilityState!=='visible'||!document.querySelector('#comp')||!M||loading)return;
- const[m,st]=await Promise.all([API.computer().catch(()=>null),API.state().catch(()=>null)]);if(!m)return;
+ const[m,st]=await Promise.all([API.computer().catch(()=>null),API.state().catch(()=>null)]);if(!m)return;readAt=Date.now();
  const busy=/^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName||'');
  const same=JSON.stringify(m)===JSON.stringify(M)&&(!st||JSON.stringify(st.relay)===JSON.stringify(HUD.state?.relay)&&JSON.stringify(st.window)===JSON.stringify(HUD.state?.window));
  if(same||busy)return;M=m;if(st)HUD.state=st;C.redraw()}
@@ -486,7 +487,7 @@ function netDraw(net){net.replaceChildren();const me=C.me(),R=HUD.state?.relay||
   else if(c.way==='direct'||c.way==='here')svg.append(D.fibre(cv(ox,y0,xn,y),D.col(c.person),2.4));
   else if(c.way==='cut')svg.append(D.fibre(cv(ox,y0,xn-18,y),'var(--life)',1.25),D.cut(xn-14,y,{half:8}));
   else svg.append(D.fibre(cv(ox,y0,xr,yR),D.col(c.person),2.4),D.fibre(cv(xr,yR,xn,y),D.col(c.person),2.4));
-  net.append(D.at(h('span',{cls:'kl'},h('b',{},c.machine),' ',c.way==='off'?'offline':c.way==='cut'?'cannot connect':c.way==='relay'?'through the relay':c.way==='here'?'through this computer\u2019s relay':'directly'),xn+12,y-9))});
+  net.append(D.at(h('span',{cls:'kl'},h('b',{},c.machine),' ',c.way==='off'?'offline':c.way==='cut'?'cannot connect':(c.way==='relay'?'through the relay':c.way==='here'?'through this computer\u2019s relay':'directly')+D.ms(c,readAt)),xn+12,y-9))});
  if(thru){svg.append(D.ring(xr,yR,null,{r:6,col:'var(--mid)'}));const host=R.kind==='own'?(R.computer?R.computer.machine:String(R.url||'').replace(/^https?:\/\//,'').replace(/\/+$/,'')):'';
   /* as wide as the address needs (a mono letter is about 9 px), centred under the relay's ring */
   const hw=Math.max(140,host.length*9+8);if(host)net.append(D.at(h('span',{cls:'kl c'},h('span',{cls:'mono'},host)),xr-hw/2,yR+10,{w:hw}))}

@@ -279,6 +279,10 @@ const MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','De
 D.day=ms=>{const d=new Date(ms);return d.getDate()+' '+MON[d.getMonth()]};
 D.today=ms=>{const d=new Date(ms),t=new Date();return d.toDateString()===t.toDateString()};
 /* a time as a person says it: today the clock; another day says the day too ("yesterday at 18:48") */
+/* how a computer that is connected is reached, and how long it takes to answer where that was read in the last minute:
+   "directly, 15 ms", "through the relay, 140 ms"; null: not connected, or how is not known */
+D.ms=(m,read)=>m.online&&m.rtt!=null&&Date.now()-read<60000?`, ${m.rtt||'under 5'} ms`:'';
+D.way=(m,read)=>!m.online||!m.via?null:(m.via==='relay'?'through the relay':'directly')+D.ms(m,read);
 D.when=ms=>D.today(ms)?C.hm(ms):ms<Date.now()&&C.dayWord?`${C.dayWord(ms)} at ${C.hm(ms)}`:D.day(ms);
 D.agentList=a=>C.list(a);
 }

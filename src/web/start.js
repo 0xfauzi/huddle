@@ -469,7 +469,7 @@ function firstRun(dw,svg,B,F,W,narrow){const col=mine(),done=ui.step==='agents-d
  /* whoever joined since, then someone new with the link: each branches from the strand's start to an open ring */
  const x1=Math.round(W*.06),xr=Math.round(narrow?W*.16:W*.14),bx=xr+(narrow?16:22),bw=narrow?W-bx:Math.min(760,W-bx-8),lead=others().length>0,cdC=D.code('compare-run');
  const joined=others().map(p=>{const pc=D.col(p.name),m=p.machines[0]||{},onl=p.machines.some(x=>x.online);
-  const via=m.via==='direct'?`directly${m.rtt!=null?`, ${m.rtt} ms`:''}`:m.via==='relay'?`through the relay${m.rtt!=null?`, ${m.rtt} ms`:''}`:null;
+  const via=D.way(m,Date.now());
   const blk=D.at(h('div',{cls:'lk9 jn9'},h('b',{},p.name),h('span',{},`joined at ${C.hm(p.joined)} on ${p.machines.map(x=>x.name).join(' and ')}. `,onl?(via?`Reached ${via}.`:'Here now.'):`Away since ${C.hm(m.since||m.seen||p.joined)}.`,p.keys==='verified'?' Words compared.':'')),bx,0,{w:bw});
   if(ui.cmpWho===p.name&&ui.cmp&&!cdC)blk.append(h('p',{cls:'say b m9t'},`Compare words with ${p.name}, by voice or in person.`),...wordsBlock(ui.cmp,p.name),D.row(D.btn('They all match',async()=>{await D.ask('compare-run',API.compare(p.name,ui.cmp.digest))}),D.btn('They do not',()=>{ui.cmpBad=true;C.redraw()},'k o'),D.lnk('Later',()=>{ui.cmp=null;C.redraw()})),ui.cmpBad?h('div',{cls:'sure'},h('p',{},`Then someone may be in ${ui.team} as ${p.name}. Tell ${p.name} another way, and give no one access until you know.`)):null);
   else if(cdC&&ui.cmpWho===p.name)blk.append(D.wcode(cdC.code,'The window shows the words and computers again.',()=>D.hide('compare-run')));
