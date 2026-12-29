@@ -609,7 +609,8 @@ it.
 
 A single-use invitation into one live Claude Code session (DESIGN.md, "Invitations"; `src/daemon/web/invited.rs`).
 The maker's routes and the invited computer's are the same page's; `tests/e2e/invited.py` sends each of them on two
-people's computers that had nothing set up. A refusal is `{error, kind}`: `kind` is one of `bad` (not a line, cut off,
+people's computers that had nothing set up. A refusal of reading or opening one is `{error, refusal: {kind}}`, as the team routes say theirs (with `free` beside
+`kind`, a name nobody in the team has, when the name is taken); the other routes' is `{error, kind}`. `kind` is one of `bad` (not a line, cut off,
 or unknown on the computer it names), `used` (another computer opened it first), `late`, `taken_back`, `ended` (the
 session ended, or the maker's computer is in no team), `offline` (the maker's computer did not answer: nothing was
 used, try again), `other_team` (this computer is in another team with others: nothing was used), `taken` (the name is
@@ -619,6 +620,7 @@ agreed to changed: the words say what), `failed` (anything else, in words).
 | Function | Route | Sends | Gets |
 |---|---|---|---|
 | `invitedStart(ticket)` | `GET /api/invited/start[?ticket=]` | | `{folders: [{path, shown, repo or null, last_ms}], claude: {found, connected}, reach: {vpn: {name} or null, relay}, team, person, window, why_not, done}`. `folders`: at most 8, newest first, from Claude Code's records, none that is gone; `repo` is null without an origin remote. `done`, for a start's or a make's ticket once its window was confirmed: `{session, invitation}`, or `{failed: step, why, stays: [steps done before it]}` |
+| `confirm(ticket)` | `GET /api/confirm?ticket=` (web.rs) | | for the start's window, beside `{state, message, answered}`: while pending and answered, `steps: [{step: "team", "reach", "claude", "project", "session" or "invitation", state: "waiting", "doing", "done", "failed" or "skipped", said}]` in that order; once confirmed, `session` and `invitation` (ids); when a step failed, `{state: "failed", step, message, stays}`, `stays` one sentence of what was made and stays. A make's window gets `session` and `invitation` too. Other windows' answers do not change |
 | `invitedBegin(folder, may, reach, person)` | `POST /api/invited/start` | `{folder, may: "write" or "watch", reach: "near" or "vpn" or {relay: url}, person}` | `{confirm}`: ONE window for every step (a team if none, its way of reaching others, Claude Code connected, a project for the repository, the live session, the invitation). Before a team, `person` must be Huddle's name on this computer (`GET` gives it) |
 | `invitations(session)` | `GET /api/invited?session=` | | `{invitations: [{id, session, may, made, expires, state: "waiting", "opened", "taken_back", "ended" or "late", by: {person, machine, at} or null}]}` |
 | `invitationText(id)` | `GET /api/invited/text?id=` | | `{text, line}`: the message to send, and the line alone. Only while it waits, and only while Huddle has run since it was made. Never to a page an agent's program opened |

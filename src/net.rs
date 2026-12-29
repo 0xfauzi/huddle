@@ -342,9 +342,20 @@ impl std::fmt::Debug for InvitedAsk {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "t", rename_all = "snake_case")]
 pub enum InvitedReply {
-    Read { info: crate::invite::Holds },
-    Opened { info: crate::invite::Holds, state: Option<Box<TeamState>> },
-    Err { kind: String, error: String },
+    Read {
+        info: crate::invite::Holds,
+    },
+    Opened {
+        info: crate::invite::Holds,
+        state: Option<Box<TeamState>>,
+    },
+    Err {
+        kind: String,
+        error: String,
+        /// For a name taken: one nobody in the team has, to offer.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        free: Option<String>,
+    },
 }
 
 /// Asks the computer that made an invitation, from `endpoint`, waiting at most `wait` for it. A computer that does not
@@ -380,8 +391,9 @@ pub async fn ask_invited(
                     );
                 }
                 return Ok(match reply {
-                    InvitedReply::Err { kind, error } => {
-                        InvitedReply::Err { kind, error: error.replace(char::is_control, " ") }
+                    InvitedReply::Err { kind, error, free } => {
+                        let free = free.map(|f| crate::util::slug(&f)).filter(|f| !f.is_empty());
+                        InvitedReply::Err { kind, error: error.replace(char::is_control, " "), free }
                     }
                     r => r,
                 });
