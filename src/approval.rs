@@ -708,6 +708,15 @@ pub enum RecordBody {
         input_hash: String,
         why: String,
     },
+    /// A call a rule that waits for the session's own person gated: the gate let Claude Code ask that person itself
+    /// (`mode`, its permission mode then). What they answered is Claude Code's, and is not seen here.
+    AskedHere {
+        tool: String,
+        input_hash: String,
+        project: String,
+        rule: String,
+        mode: String,
+    },
     /// A call that ran after it was allowed, with the input that was approved.
     Ran {
         input_hash: String,

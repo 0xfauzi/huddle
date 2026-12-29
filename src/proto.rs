@@ -184,7 +184,9 @@ pub struct GateCall {
     pub budget_secs: u64,
 }
 
-/// The gate's verdict on a call: allow, or deny with the reason the agent is shown.
+/// The gate's verdict on a call: allow, or deny with the reason the agent is shown, or (`ask`, never with `allow`) let
+/// the agent ask its own person, with `reason` as the words of its prompt. A hook that does not know `ask` reads such
+/// a verdict as a deny with that reason, so the call stays gated.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct GateVerdict {
     pub allow: bool,
@@ -193,6 +195,8 @@ pub struct GateVerdict {
     /// The approval request made for it, if one was.
     #[serde(default)]
     pub request: Option<String>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub ask: bool,
 }
 
 /// The approval gate on this machine: whether it is on, the policies, the settings entry they need, and what the

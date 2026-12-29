@@ -2417,6 +2417,7 @@ pub(super) mod lifecycle;
 mod parts;
 mod record;
 mod rights;
+pub(super) use rights::rule_words as rights_rule_words;
 /// A gate rule in the page's words, for Huddle's window too (`approver`).
 pub(super) use rights::rule_words;
 mod search;
