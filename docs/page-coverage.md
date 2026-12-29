@@ -99,7 +99,7 @@ A row whose check fails in the tour fails the part.
 
 | Key | Where on the page, or why no screen | Checked |
 |---|---|---|
-| `huddle project` | The day: one project at a time, each named at the top; the project's people, repositories and rules beside it | `day = acme/api` |
+| `huddle project` | The day: one project at a time, each named at the top; the project's people, repositories and rules beside it | `day = Settings` |
 | `huddle project --json` | No screen: agents and scripts | - |
 | `huddle project create` | New project: its name (with the name Huddle will use under it, Its name in Huddle), its repositories, Make it | `newproj = Make it` |
 | `huddle project create --repo` | New project: the repositories seen here, pressed, or another typed (Repository, as owner/name or its address) | `newproj = Repository, as owner/name` |
@@ -252,7 +252,7 @@ A row whose check fails in the tour fails the part.
 | Key | Where on the page, or why no screen | Checked |
 |---|---|---|
 | `huddle watch` | The project day: each session as it runs, what it changed | `day = Running now` |
-| `huddle watch --project` | The project day: one project at a time | `day = acme/api` |
+| `huddle watch --project` | The project day: one project at a time | `day = Settings` |
 | `huddle watch --person` | Team: a teammate, The days since the team began, in your projects | `person = The days since the team began, in your projects` |
 | `huddle watch --since` | The day; This week; Earlier | `day = Earlier` |
 | `huddle watch --json` | No screen: agents and scripts | - |

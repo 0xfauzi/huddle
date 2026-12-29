@@ -74,3 +74,13 @@ or keeps someone out. Everything else is written here and does not hold anything
   so they keep testing the wheel an older guest gets; only both_write.py runs the new default.
 - A handover being written: once on GitHub's slow machine, twelve redraws moved the page by 450 px while it was open
   (tests/e2e/tasks.py, "a redraw with the handover open"); not seen on a faster one. What was written stays.
+- Rules that wait for you: a verifier from before this change reports the new `asked_here` record rows as unknown
+  and so says the record does not check out; it does not pass a record it cannot read.
+- Rules that wait for you: Claude Code's terminal prompt for an "ask" was measured headless (its permission request
+  comes); the interactive prompt in a terminal was not watched by a person here.
+- Rules that wait for you: in bypassPermissions and dontAsk Claude Code was measured to ask too, but its documents do
+  not say so, so Huddle refuses those calls there; once the documents say it, they could be asked instead.
+- A teammate's Today list: two sessions with the same agent and the same minute read alike; the project page tells
+  them apart with a short tag, and the list could use the same tag.
+- pair.md F9, F11 and F14 are in the live session's view and its windows, which another part of this work changes;
+  they are left to it.
