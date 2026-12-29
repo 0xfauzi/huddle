@@ -943,7 +943,7 @@ impl Daemon {
         let text = format!(
             "{} invites you into a {} session, {}, in project {}. {what}. This works once, until {}.\n\n\
              1. Install Huddle: https://github.com/0xfauzi/huddle#install\n\
-             2. Open Huddle, press Open an invitation, and paste this line:\n\n{line}",
+             2. Open Huddle, choose \u{201c}Open an invitation\u{201d}, and paste this line:\n\n{line}",
             self.person, row.agent, row.label, row.project_name, until,
         );
         Ok(json!({ "text": text, "line": line }))

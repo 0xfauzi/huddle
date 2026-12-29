@@ -113,7 +113,7 @@ I.askAct=(host,sx,proj)=>{const a=I.asks.get(sx.id);if(a?.busy)return;if(a)I.not
 
 /* page.js, once per draw of a live session: o = {at, todo, kids, tiny, me, n} */
 I.place=(S,o)=>{if(!S?.live||!S.sid)return;const sid=S.sid;if(o.me)read(sid);
- if(!o.me){if(S.host)heard(S,S.host);guestCheck(S,o.todo);return}
+ if(!o.me){if(S.host)heard(S,S.host);/* in now: an empty note asking to join this session has nothing left to say, and would stand over the session's own field */const ab=W()?.about?.();if(ab?.place?.session===sid&&!ab.written){I.asks.delete(sid);requestAnimationFrame(()=>{W().close();C.redraw()})}guestCheck(S,o.todo);return}
  const L=I.lists.get(sid);if(!L)return;const w=L.filter(x=>x.state==='waiting'),row=!S.turns.length&&!o.tiny&&w.length===1;
  /* no turn yet and one invitation waits: its row under your strand, and the words of the first cell say what comes */
  if(row){const none=o.kids.map(k=>k.querySelector?.('.none9 .said')).find(Boolean);if(none)none.textContent=`Ask ${S.ag||'Claude'} something, or wait for the person you invited.`;
