@@ -37,7 +37,7 @@ P.pill=(b,t,more,nw)=>{const w=t.w;if(!P.is(w))return false;
  const lead=w.kind==='agent_ask'?btn(`Send to ${w.to}`,()=>act({act:'answer',id:w.id,answer:'send'}),'k s kl9'):btn(w.kind==='ask'?'Answer':'Read it',go,'k s kl9');
  b.replaceChildren(h('span',{cls:'k s kn9'},h('span',{cls:'t9'},P.title(w)),w.words?h('span',{cls:'b9'},`: ${w.words}`):null),lead,
   w.kind==='agent_ask'?lnk('Do not send',()=>act({act:'answer',id:w.id,answer:'hold'})):w.kind==='ask'?lnk('Not now',()=>act({act:'answer',id:w.id,answer:'not_now'})):lnk('Done',()=>act({act:'answer',id:w.id,answer:'done'})),
-  more?HUD.kit.act('more',`+${more}`,()=>HUD.nav.place('team'),{key:'told:more',label:`And ${nw(more)} more: what waits for you, on the team page`,cls:'told9m'}):null);return true};
+  h('span',{cls:'told9a'},more?HUD.kit.act('more',`+${more}`,()=>HUD.nav.place('team'),{key:'told:more',label:`And ${nw(more)} more: what waits for you, on the team page`,cls:'told9m'}):null));return true};
 /* the same in one line each, for the session's row on the day; a long answer is whole in the session itself */
 P.lines=sid=>(HUD.room?.strip?.asked||[]).filter(o=>o.kind==='ask'&&o.session===sid).slice(0,2).map(o=>o.line.length>180?o.line.slice(0,179).trimEnd()+'\u2026':o.line);
 /* the asker's own lines: where the questions their agents asked stand (the strip's `asked`, kind ask) */

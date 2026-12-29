@@ -660,12 +660,14 @@ def part_nowindow():
         P.env = env
         P.open_huddle("alice")
         P.do("alice", "click", text="Team", exact=True)
-        P.see("alice", "Invite")
+        # (Team is drawn: its row of icons begins with Invite someone, an icon with its word)
+        if not until(lambda: P.do("alice", "eval", js="!!document.querySelector('#team [aria-label=\"Invite someone\"]')"), 20):
+            raise Step("alice's Team has no Invite someone\n" + P.text("alice")[:1500])
         t = P.text("alice")
         P.check("Team: no notice up front", "Some changes are confirmed only in that window" not in t
                 and "cannot open its window" not in t, t[:600])
         # words for another computer of alice's are confirmed in the window: the button says so on itself
-        P.do("alice", "click", text="Invite", exact=True)  # its "another computer of yours" needs the window
+        P.click("alice", "Invite someone")  # its "another computer of yours" needs the window
         until(lambda: P.do("alice", "eval", js="document.querySelectorAll('.nw9b').length"), 10)
         n = P.do("alice", "eval", js="[...document.querySelectorAll('.nw9b')].map(e=>e.innerText.replace(/\\s+/g,' '))")
         P.check("Team: what needs the window says so on itself, and cannot be pressed",
@@ -1153,7 +1155,8 @@ def open_at(W, who, width=1440):
         raise Step(f"the page did not open for {who}: {o}")
     W.opened[who] = True
     W.click(who, "Team", exact=True)
-    W.see(who, "Invite")
+    if not until(lambda: W.do(who, "eval", js="!!document.querySelector('#team [aria-label=\"Invite someone\"]')"), 20):  # (Team is drawn: Invite someone, an icon with its word)
+        raise Step(f"{who}'s Team has no Invite someone\n" + W.text(who)[:1500])
     time.sleep(1.5)
 
 
