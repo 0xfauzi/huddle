@@ -155,7 +155,7 @@ impl Daemon {
                 let new: Vec<String> = team
                     .active()
                     .filter(|m| m.person == to)
-                    .filter(|m| !checks.get(&m.endpoint).is_some_and(|r| r.person == to && r.current))
+                    .filter(|m| !checks.get(&m.endpoint).is_some_and(|r| r.person == to && r.current && !r.invited))
                     .map(|m| m.machine.clone())
                     .collect();
                 // This computer left the team and came back after the words were compared: it is the one that came.

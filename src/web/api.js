@@ -149,7 +149,7 @@ HUD.api={
  leaveTeam:(force,end_live)=>post('/api/team/leave',{force:!!force,end_live:!!end_live}),
  link:renew=>post('/api/team/link',{new:!!renew}),
  /* the way in (journey/CONTRACT.md): start a session with someone, an invitation into it, and opening one */
- invitedStart:()=>get('/api/invited/start'),
+ invitedStart:ticket=>get('/api/invited/start',ticket?{ticket}:undefined),
  invitedBegin:(folder,may,reach,person)=>post('/api/invited/start',{folder,may,reach,person}),
  invitedList:session=>get('/api/invited',{session}),
  invitedText:id=>get('/api/invited/text',{id}),

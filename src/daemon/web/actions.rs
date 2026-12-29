@@ -416,11 +416,13 @@ impl Daemon {
                 // It runs an older Huddle, still on Reason's relays and public address lookup from its side.
                 "older": info.is_some_and(|i| i.older_network),
                 // Whether this computer compared words that cover this key, and when (null for this person's own).
+                // (a computer that came in by an invitation is bound as a compared one is, and is not one: words were
+                // never compared for it)
                 "compared": (m.person != self.person).then(|| {
-                    checks.get(&m.endpoint).is_some_and(|r| r.person == m.person && r.current)
+                    checks.get(&m.endpoint).is_some_and(|r| r.person == m.person && r.current && !r.invited)
                 }),
                 "compared_at": (m.person != self.person)
-                    .then(|| checks.get(&m.endpoint).filter(|r| r.person == m.person && r.current))
+                    .then(|| checks.get(&m.endpoint).filter(|r| r.person == m.person && r.current && !r.invited))
                     .flatten()
                     .and_then(|_| compared_at.get(&m.endpoint.to_string()).copied()),
             }));

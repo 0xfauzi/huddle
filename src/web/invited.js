@@ -16,16 +16,16 @@ const hm=ms=>C.hm(ms);
 const until=ms=>{const d=new Date(ms),t=new Date();t.setHours(0,0,0,0);const n=Math.round((new Date(ms).setHours(0,0,0,0)-t)/86400000);return n<=0?`until ${hm(ms)}`:n===1?`until tomorrow at ${hm(ms)}`:`until ${C.dayWord(ms)} at ${hm(ms)}`};
 
 /* ---- what Huddle says of this session's invitations: read when the session is drawn, again while one waits ---- */
-const read=async sid=>{const was=I.read.get(sid);if(was&&performance.now()-was<(waiting(sid)?3000:15000))return;I.read.set(sid,performance.now());
+const read=async sid=>{const was=I.read.get(sid);if(was&&performance.now()-was<(waiting(sid)||C.CODES.has('invite:'+sid)?3000:15000))return;I.read.set(sid,performance.now());
  try{const r=await A.invitedList(sid),L=(r.invitations||[]).filter(x=>x.session===sid||!x.session),old=JSON.stringify(I.lists.get(sid)||null);I.lists.set(sid,L);
   for(const x of L)if(x.state==='waiting'&&!I.texts.has(x.id))A.invitedText(x.id).then(t=>{I.texts.set(x.id,t);C.redraw()}).catch(()=>{});
   if(JSON.stringify(L)!==old){if(L.some(x=>x.state==='opened'&&JSON.stringify(old).indexOf(`"${x.id}"`)>=0&&!/"opened"/.test(old)))C.say(arrived(L.find(x=>x.state==='opened')));C.redraw()}}
  catch(e){/* an older Huddle has no invitations: nothing is drawn */if(e.why==='missing')I.lists.set(sid,[])}};
 const waiting=sid=>(I.lists.get(sid)||[]).some(x=>x.state==='waiting');
-setInterval(()=>{const sid=HUD.nav.shown();if(sid&&!document.hidden&&I.lists.has(sid))read(sid)},3200);
+setInterval(()=>{const sid=HUD.nav.shown();if(!sid||document.hidden)return;if(I.lists.has(sid))read(sid);/* the words are open: whether they were compared is read again, so the page says so once the window was answered */if(I.check)people()},3200);
 const arrived=x=>x?.by?`${x.by.person} came in by your invitation, from ${x.by.machine}, at ${hm(x.by.at)}.`:'';
 /* the people of the team, for whether words were compared: read now and then, not at every draw */
-const people=async()=>{if(performance.now()-I.peopleAt<10000)return I.people;I.peopleAt=performance.now();try{I.people=await A.people();C.redraw()}catch(e){}return I.people};
+const people=async()=>{if(performance.now()-I.peopleAt<(I.check?3000:10000))return I.people;I.peopleAt=performance.now();try{I.people=await A.people();C.redraw()}catch(e){}return I.people};
 /* true: words compared for every computer of theirs; false: not; null: not known yet */
 const compared=p=>{const q=(I.people?.people||[]).find(x=>x.name===p);if(!q)return null;return q.machines?.length?q.machines.every(m=>m.compared===true):q.keys==='verified'};
 
@@ -63,8 +63,8 @@ const hair=cell=>requestAnimationFrame(()=>{if(!cell.isConnected)return;/* the h
 const column=(S,L,todo,inRow)=>{const sid=S.sid,opened=L.filter(x=>x.state==='opened'&&x.by),cd=C.CODES.get('invite:'+sid),out=[];
  if(!inRow)for(const x of L.filter(x=>x.state==='waiting'))out.push(rowOf(S,x,false));
  for(const x of L.filter(x=>x.state==='taken_back'||x.state==='late').slice(-1))if(!L.some(y=>y.state==='waiting'||y.state==='opened'&&y.made>x.made))out.push(h('p',{cls:'iv9end'},endOf(x)));
- for(const x of opened){const p=x.by.person;if(!S.people.includes(p))continue;const cmp=compared(p);if(cmp==null)people();
-  out.push(h('div',{cls:'iv9chk'},cmp?h('p',{cls:'iv9said'},`You compared words with ${p}.`):[lnk(`Check that this is ${p}`,()=>openCheck(p),{'data-k':'iv-check:'+p,'aria-expanded':String(I.check?.person===p)}),h('small',{},I.check?.person===p?null:`${p} came in by your invitation. You have not compared words yet.`)],I.check?.person===p&&!cmp?checkBox(p):null))}
+ for(const x of opened){const p=x.by.person;if(!S.people.includes(p))continue;heard(S,p);const cmp=compared(p);if(cmp==null||I.check?.person===p)people();if(cmp&&I.check?.person===p)I.check=null;
+  out.push(h('div',{cls:'iv9chk'},cmp?h('p',{cls:'iv9said'},`You compared words with ${p}.`):[lnk(`Check that this is ${p}`,()=>openCheck(p,sid),{'data-k':'iv-check:'+p,'aria-expanded':String(I.check?.person===p)}),h('small',{},I.check?.person===p?null:'You have not compared words yet.')],I.check?.person===p&&!cmp?checkBox(p,true):null))}
  /* another person into this session */
  if(cd)out.push(h('div',{cls:'cw9b',role:'status'},h('strong',{cls:'mono'},cd.code),h('p',{},'Type this code into the window Huddle opened. It makes one more invitation into this session.')));
  else if(I.open===sid){const may=I.openMay||'write';out.push(h('div',{cls:'iv9mk',role:'group','aria-label':'Invite someone else'},h('p',{},'The next person can ',D.pick(may==='watch'?'only watch':'write to Claude too',[['write','write to Claude too'],['watch','only watch']],v=>{I.openMay=v;C.redraw()},'What they can do'),'.'),D.row(D.win(D.btn('Get the invitation',()=>make(sid,may),'k s')),lnk('Not now',()=>{I.open=null;C.redraw()}))))}
@@ -73,15 +73,23 @@ const column=(S,L,todo,inRow)=>{const sid=S.sid,opened=L.filter(x=>x.state==='op
  if(out.length)todo.append(h('section',{cls:'iv9col','aria-label':'Invitations'},out))};
 
 /* Check that this is bob: the twelve words, the same on both screens; read aloud, and They all match goes through the window */
-const openCheck=async p=>{if(I.check?.person===p){I.check=null;C.redraw();return}I.check={person:p,keys:null};C.redraw();try{I.check={person:p,keys:await A.keys(p)}}catch(e){I.check={person:p,err:e.message}}C.redraw()};
-const checkBox=p=>{const k=I.check?.keys,cd=C.CODES.get('iv-check:'+p);if(I.check?.err)return D.bad(I.check.err);if(!k)return h('p',{cls:'iv9said',role:'status'},'Reading the words.');
+/* opening them tells the other person's page, which opens its own words for you beside the same session: both screens at
+   once (a message with the session as its place and `check`, at most one in five minutes; it carries no words) */
+I.told=new Map;I.heard=new Set;
+const tell=(p,sid)=>{const t=I.told.get(p+'|'+sid);if(t&&Date.now()-t<300000)return;I.told.set(p+'|'+sid,Date.now());const me=HUD.state?.me||'Your teammate',lab=C.view()?.sessions?.find(x=>x.id===sid)?.label||'the session';
+ HUD.screens.write?.sendToPerson?.(p,`${me} opened the twelve words to compare with you, in ${lab}. Yours are on your screen beside it: read them to each other.`,{session:sid,check:true}).catch(()=>{I.told.delete(p+'|'+sid)})};
+const openCheck=async(p,sid,theirs)=>{if(I.check?.person===p&&!theirs){I.check=null;C.redraw();return}if(I.check?.person===p)return;I.check={person:p,keys:null};C.redraw();if(sid&&!theirs)tell(p,sid);
+ try{I.check={person:p,keys:await A.keys(p)}}catch(e){I.check={person:p,err:e.message}}C.redraw()};
+/* the other person opened theirs, about this session, in the last five minutes: yours open beside it, once */
+const heard=(S,p)=>{const now=Date.now();for(const m of C.view()?.shown||[]){if(I.heard.has(m.id)||!m.place?.check||m.place.session!==S.sid||String(m.from).split('/')[0]!==p||now-m.at>300000)continue;/* (not known yet whether words were compared: asked, and read again at the next draw) */const cmp=compared(p);if(cmp==null){people();return}I.heard.add(m.id);if(cmp===false)openCheck(p,S.sid,true)}};
+const checkBox=(p,host)=>{const k=I.check?.keys,cd=C.CODES.get('iv-check:'+p);if(I.check?.err)return D.bad(I.check.err);if(!k)return h('p',{cls:'iv9said',role:'status'},'Reading the words.');
  return h('div',{cls:'iv9w'},h('ol',{cls:'words n9 mono','aria-label':'The twelve words'},k.words.map(w=>h('li',{},w))),
-  h('p',{},`${p} sees the same twelve words on their screen when they open Check that this is you. Read yours aloud, or ask ${p} to read theirs. One word wrong means another computer: then take ${p} out of the session.`),
+  h('p',{},`The same twelve words are on ${C.poss(p)} screen now, beside this session. Read yours aloud, or ask ${p} to read theirs. One word wrong means another computer: then ${host?`take ${p} out of the session`:'leave the session, and tell '+p+' another way'}.`),
   cd?h('div',{cls:'cw9b',role:'status'},h('strong',{cls:'mono'},cd.code),h('p',{},'Type this code into the window Huddle opened.')):D.row(D.win(D.btn('They all match',async()=>{try{const r=await A.compare(p,k.digest);if(r.confirm)C.showCode('iv-check:'+p,r.confirm,r.said)}catch(e){C.say(e.message)}},'k s')),lnk('Not now',()=>{I.check=null;C.redraw()})))};
 
 /* the guest who came in by an invitation: the same check from their side, in their own time */
-const guestCheck=(S,todo)=>{const host=S.host;if(!host||S.isHost)return;const cmp=compared(host);if(cmp==null){people();return}if(cmp)return;
- todo.append(h('section',{cls:'iv9col','aria-label':'Check'},h('div',{cls:'iv9chk'},lnk(`Check that this is ${host}`,()=>openCheck(host),{'data-k':'iv-check:'+host,'aria-expanded':String(I.check?.person===host)}),I.check?.person===host?checkBox(host):h('small',{},`You came in by ${C.poss(host)} invitation. You have not compared words yet.`))))};
+const guestCheck=(S,todo)=>{const host=S.host;if(!host||S.isHost)return;const cmp=compared(host);if(cmp==null||I.check?.person===host)people();if(cmp==null)return;if(cmp){if(I.check?.person===host)I.check=null;return}
+ todo.append(h('section',{cls:'iv9col','aria-label':'Check'},h('div',{cls:'iv9chk'},lnk(`Check that this is ${host}`,()=>openCheck(host,S.sid),{'data-k':'iv-check:'+host,'aria-expanded':String(I.check?.person===host)}),I.check?.person===host?checkBox(host,false):h('small',{},'You have not compared words yet.'))))};
 
 /* Ask to join (walk "new", 9): one press sends the ask, to the host's own page with the session as its place, never to
    their agent. Then the writing panel opens to the host about that session, empty, for a note if they want one; it shows
@@ -105,7 +113,7 @@ I.askAct=(host,sx,proj)=>{const a=I.asks.get(sx.id);if(a?.busy)return;if(a)I.not
 
 /* page.js, once per draw of a live session: o = {at, todo, kids, tiny, me, n} */
 I.place=(S,o)=>{if(!S?.live||!S.sid)return;const sid=S.sid;if(o.me)read(sid);
- if(!o.me){guestCheck(S,o.todo);return}
+ if(!o.me){if(S.host)heard(S,S.host);guestCheck(S,o.todo);return}
  const L=I.lists.get(sid);if(!L)return;const w=L.filter(x=>x.state==='waiting'),row=!S.turns.length&&!o.tiny&&w.length===1;
  /* no turn yet and one invitation waits: its row under your strand, and the words of the first cell say what comes */
  if(row){const none=o.kids.map(k=>k.querySelector?.('.none9 .said')).find(Boolean);if(none)none.textContent=`Ask ${S.ag||'Claude'} something, or wait for the person you invited.`;

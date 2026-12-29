@@ -941,6 +941,11 @@ pub struct MsgPlace {
     /// alone. An engine from before it drops this field, and its message is a plain one.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub ask: bool,
+    /// Sent when its writer opened the twelve words to compare with the one it goes to (the page's "Check that this
+    /// is bob"): their page opens its own words for the writer beside it, so both see them at once. It carries no
+    /// words, and comparing still goes through Huddle's window. An engine from before it drops this field.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub check: bool,
 }
 
 /// A small text file carried in a message.

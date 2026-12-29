@@ -746,19 +746,24 @@ async function wayBegin(){if(!wayReady()||D.code('invited'))return;const person=
  ui.wRun=null;ui.wFail=null;ui.err=null;const r=await D.ask('invited',API.invitedBegin(wayFolder(),ui.wMay,wayReach(),slug9(person)));
  if(!r.ok){ui.wFail={msg:r.error};C.redraw()}}
 /* while Huddle does it: each step as it stands, read from the window's ticket */
-let wayT=0;const wayWatch=async()=>{clearTimeout(wayT);const c=D.code('invited');if(!c||ui.step!=='session')return;
- try{const s=await API.confirm(c.ticket);if(s.answered||s.steps){const was=JSON.stringify(ui.wRun);ui.wRun={steps:s.steps||null};if(JSON.stringify(ui.wRun)!==was||!c.doing){c.doing=true;C.redraw()}}}catch(e){}
- wayT=setTimeout(wayWatch,c.doing?500:1200)};
+/* (Huddle says which steps it will take before the window, and how far it got only at the end: while it works, the
+   light goes along every step still to do, and none is said to be done before it is) */
+const wayPlan=()=>{const st=ui.wst||{};return[!st.team&&'team',!st.claude?.connected&&'connect','project','session','invitation'].filter(Boolean)};
+let wayT=0;const wayWatch=async()=>{clearTimeout(wayT);const c=D.code('invited');if(!c||ui.step!=='session')return;ui.wTicket=c.ticket;
+ try{const s=await API.confirm(c.ticket);if(s.answered&&!ui.wRun){ui.wRun={steps:wayPlan().map(step=>({step,state:'doing'}))};c.doing=true;C.redraw()}}catch(e){}
+ wayT=setTimeout(wayWatch,c.doing?700:1200)};
 /* the window's end: the session opens by itself, or the step that failed is said with what stays */
-const wayDone=async s=>{const steps=s.steps||ui.wRun?.steps||null;
- if(s.state==='confirmed'&&s.session){ui.wRun={steps:(steps||[]).map(x=>({...x,state:'done'})),done:true};C.redraw();await wayOpen(s.session);return true}
- if(s.step||steps?.some(x=>x.state==='failed')){ui.wFail={step:s.step||steps.find(x=>x.state==='failed')?.step,msg:String(s.message||'It stopped.'),stays:s.stays||null};ui.wRun={steps};C.redraw();return true}
+const STAY9={team:'your team',connect:'Claude Code connected',project:'the project',session:'the session'};
+const wayDone=async s=>{const plan=wayPlan();let d=null;for(let i=0;i<4&&!d&&ui.wTicket;i++){try{d=(await API.invitedStart(ui.wTicket)).done||null}catch(e){}if(!d)await new Promise(f=>setTimeout(f,400))}
+ if(d?.session){ui.wRun={steps:plan.map(step=>({step,state:'done'})),done:true};C.redraw();await wayOpen(d.session);return true}
+ if(d?.failed){const stays=(d.stays||[]).filter(x=>STAY9[x]);ui.wRun={steps:plan.map(step=>({step,state:stays.includes(step)?'done':step===d.failed?'failed':'waiting'}))};
+  ui.wFail={step:d.failed,msg:String(d.why||'It stopped.'),stays:stays.length?`What was done stays: ${C.list(stays.map(x=>STAY9[x]))}. Try again goes on from here.`:'Nothing was made. Try again starts it again.'};C.redraw();return true}
  ui.wRun=null;ui.wFail=s.state==='confirmed'?null:{msg:String(s.message||'The window was closed. Nothing was started.'),window:true};C.redraw();return true};
 /* into the session: Huddle (maybe started again in a team) is read, then the session is opened as any other */
 const wayOpen=async id=>{ui.wGo=id;try{const st=await API.state();HUD.state=st;if(st.me)HUD.nav.setMe(st.me)}catch(e){}
  try{await C.load()}catch(e){}if(HUD.nav.where()!=='start'||ui.wGo!==id)return;ui.wGo=null;HUD.stream?.();HUD.nav.session(id)};
-const WSTEP9={team:['Your team','Making your team','Your team'],reach:['How you reach each other','Setting how you reach each other','How you reach each other'],claude:['Claude Code connected to Huddle','Connecting Claude Code to Huddle','Claude Code'],project:['The project','Making the project','The project'],session:['The session, live','Starting the session','The session'],invitation:['The invitation','Making the invitation','The invitation']};
-const stepWords=x=>{const w=WSTEP9[x.step]||[x.step,x.step,x.step];return x.said||(x.state==='failed'?`${w[2]}: it stopped here`:w[x.state==='done'||x.state==='skipped'?0:1])};
+const WSTEP9={team:['Your team','Making your team','Your team'],connect:['Claude Code connected to Huddle','Connecting Claude Code to Huddle','Claude Code'],project:['The project','Making the project','The project'],session:['The session, live','Starting the session','The session'],invitation:['The invitation','Making the invitation','The invitation']};
+const stepWords=x=>{const w=WSTEP9[x.step]||[x.step,x.step,x.step];return x.said||(x.state==='failed'?`${w[2]}: it stopped here`:w[x.state==='done'||x.state==='skipped'?0:x.state==='waiting'?2:1])};
 /* a step's line: a hair while it waits, the light along it while Huddle does it, your colour once done, cut where it failed */
 const stepLine=(x,col)=>{const s=D.svg(34,12),d='M2 6H32';s.classList.add('hstrand');
  if(x.state==='done'||x.state==='skipped')s.append(D.grow('way:'+x.step,d,col,3,1,{ms:420}));
@@ -815,7 +820,7 @@ function sessionStep(dw,svg,B,F,W,narrow){const col=mine(),s=ui.wst,F0=s?.folder
 /* ---- the person invited ---- */
 const invLine=t=>(String(t||'').match(/hd2-[A-Za-z0-9_-]{8,}/)||[])[0]||null;
 /* what the invitation says, asked of the computer that made it (nothing is used by asking) */
-async function readInv(){clearTimeout(readT);const t=String(ui.text||'').trim(),line=invLine(t);if(!line)return;const n=++readN;ui.invAsking=true;C.redraw();const r=await quiet(API.invitedRead(t));ui.invAsking=false;if(n!==readN)return;
+async function readInv(){clearTimeout(readT);const t=String(ui.text||'').trim(),line=invLine(t);if(!line)return;const n=++readN;ui.invAsking=true;C.redraw();const r=await quiet(API.invitedRead(t));ui.invAsking=false;if(n!==readN)return;if(!r.ok)r.why=r.answer?.kind||r.why;
  if(!r.ok){if(r.why&&r.why!=='bad')ui.text=line;go('inv-no',{inv:null,tried:Date.now(),err:{kind:r.why||'bad',msg:r.error}});return}ui.text=line;go('invited',{inv:{...r,text:t},err:null})}
 const may9=r=>r.may==='watch'?'watch':'write';
 const INV_NO={bad:()=>['That is not an invitation.','An invitation is one line that starts with hd2-. Copy that whole line, or the whole message it came in, and paste it again.'],
@@ -824,6 +829,7 @@ const INV_NO={bad:()=>['That is not an invitation.','An invitation is one line t
  taken_back:()=>['This invitation was taken back.','The person who sent it took it back. Ask them for a new one if you still want to join.'],
  ended:()=>['That session has ended.','The invitation was for that session only. Ask for a new one into the next.'],
  offline:()=>['Their computer does not answer.','The invitation is read on the computer that made it, and it is offline or Huddle is not open there. Nothing was used: ask them to open Huddle, then try again.'],
+ changed:()=>['What the invitation gave is not true any more.','The project or what its maker may give changed since it was made. Nothing was used: ask for a new one.'],
  other_team:()=>[`This computer is in ${HUD.state?.team?.name||'another team'}.`,`The invitation is into another team, and a computer is in one team at a time. Open it on a computer of yours in no team, or leave ${HUD.state?.team?.name||'this team'} on This computer first.`]};
 HEAD['inv-no']=()=>[(INV_NO[ui.err?.kind]||INV_NO.bad)()[0],null];
 HEAD.invited=()=>{const r=ui.inv;return[`${r.from} invites you into ${C.agentName(r.agent||'claude-code')}.`,`On ${r.project||r.session}, on ${C.poss(r.from)} computer. You see it from its start${r.started?` at ${C.hm(r.started)}`:''}, ${may9(r)==='write'?`and you can write to ${claudeOf(r)} too.`:`and you only watch: ${r.from} writes to ${claudeOf(r)}.`}`]};
@@ -832,9 +838,16 @@ HEAD.session=()=>['Start a session.',null];
 const claudeOf=r=>/codex/i.test(r.agent||'')?'Codex':'Claude';
 const invAs=()=>ui.inv?.mine||slug9((ui.joinName??ui.name??HUD.state?.me??HUD.state?.suggest??'').trim());
 async function joinInv(){const r=ui.inv,person=invAs();if(!person){ui.err={msg:'Type your name: they see it.'};C.redraw();requestAnimationFrame(()=>C.$('#p9 [aria-label="Your name"]')?.focus());return}
- ui.from='invited';go('inv-joining',{err:null});const x=await quiet(API.invitedJoin(r.text,person));
- if(x.ok){if(x.session){ui.invGo=x.session;if(!x.restart)await wayOpen(x.session)}return}
+ ui.from='invited';go('inv-joining',{err:null});const x=await quiet(API.invitedJoin(r.text,person));if(!x.ok)x.why=x.answer?.kind||x.why;
+ /* opened: into the session, once Huddle has started again as a member when this computer was not one */
+ if(x.ok){if(x.session){ui.invGo={session:x.session,host:x.host,label:x.label};if(!x.restart)await invEnter()}return}
+ if(x.why==='taken'||x.why==='name'){go('invited',{err:{msg:x.error}});requestAnimationFrame(()=>C.$('#p9 [aria-label="Your name"]')?.focus());return}
  go(x.why&&INV_NO[x.why]?'inv-no':'invited',{tried:Date.now(),err:x.why&&INV_NO[x.why]?{kind:x.why,msg:x.error}:{msg:x.error}})}
+/* joining the session the invitation opened: as any join (the host and the session), tried again while the two
+   computers find each other after a restart; then the session opens */
+async function invEnter(){const g=ui.invGo;if(!g)return;let last=null;
+ for(let i=0;i<12&&ui.invGo===g;i++){try{const r=await API.joinSession(g.host,g.label||g.session);if(!r?.joined||r.joined.joined!==false){await wayOpen(g.session);ui.invGo=null;return}last=r.joined.why||null}catch(e){last=e.message}await new Promise(f=>setTimeout(f,1000))}
+ if(ui.invGo!==g)return;ui.invGo=null;go('invited',{err:{msg:`You are in ${C.poss(g.host)} team, but the session did not open: ${last||'no answer'}. Open it from the project.`}})}
 function invitedStep(dw,svg,B,F,W,narrow){const r=ui.inv,k=ui.step,joining=k==='inv-joining',host=r.mine&&D.LOOK[r.from]?D.col(r.from):'var(--p0)',me=r.mine&&D.LOOK[r.mine]?D.col(r.mine):'var(--p1)';
  const xs=narrow?W-2:Math.round(W*.746),y=80,xj=narrow?Math.round(W*.42):Math.round(W*.442),xr=narrow?Math.round(W*.6):Math.round(W*.538),yb=y+104;
  dw.append(D.at(h('div',{cls:'wnm9'},r.from),0,y-46));B.push(inOnce(D.fibre(`M11 ${y}H${xs-11}`,host,22)));
@@ -854,7 +867,7 @@ function invitedStep(dw,svg,B,F,W,narrow){const r=ui.inv,k=ui.step,joining=k==='
  if(!r.mine&&!joining)requestAnimationFrame(()=>{if(document.activeElement===document.body||!document.activeElement)C.$('#p9 [data-k=inv-join]')?.focus({preventScroll:true})});
  const need=(narrow?yi+200:yi+110);dw.style.minHeight=need+'px';svg.setAttribute('height',need)}
 /* the page came back after Huddle started again (in a team now): the session it was going to opens */
-{const _r=S.resumed;S.resumed=async()=>{const go9=ui.invGo||ui.wGo;if(go9&&(ui.step==='inv-joining'||ui.step==='session')){ui.invGo=null;await wayOpen(go9);return}return _r()}}
+{const _r=S.resumed;S.resumed=async()=>{if(ui.invGo&&ui.step==='inv-joining'){await invEnter();return}if(ui.wGo&&ui.step==='session'){await wayOpen(ui.wGo);return}return _r()}}
 /* the window for a session with someone: its end comes here before the page says anything */
 {const _c=S.confirmed;S.confirmed=(where,s)=>{if(where==='invited'){clearTimeout(wayT);wayT=0;wayDone(s);return true}return _c(where,s)}}
 /* opened from a project (Start a session there): the same screen, with that folder filled in */
