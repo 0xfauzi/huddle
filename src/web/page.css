@@ -230,6 +230,8 @@ button.wy9::after{content:none}button.wy9{animation:bre9 2.4s ease-in-out var(--
 #start .mark .jw9>.k{display:inline-flex;white-space:nowrap;max-width:min(46vw,560px);min-width:0}#start .mark .jw9>.k .t9{overflow:hidden;text-overflow:ellipsis;min-width:0;flex:0 1 auto}#start .mark .jw9>.k .d9{flex:none}#start .mark .jw9>.k .b9{overflow:hidden;text-overflow:ellipsis;min-width:0;flex:0 1000 auto;font-weight:400}#start .mark .jw9>.lnk{white-space:nowrap;font-size:15px;font-weight:400}
 #sdraw{position:relative;margin-top:48px;min-height:420px}#start.tight #sdraw{margin-top:30px}
 .me9{position:absolute;width:min(300px,40%)}.me9 .cap{margin-top:8px}
+/* the name can be changed: its pencil, after the letters */
+.me9 .pen9{position:absolute;display:flex;color:var(--off);cursor:text;transition:color .2s}.me9:hover .pen9,.me9:focus-within .pen9{color:var(--ink)}.me9:is(:hover,:focus-within) .pen9 .m-nib{transform:rotate(-8deg);transform-origin:6px 18px;transition:transform .3s}
 .fork{position:absolute;display:block;text-align:left;transform:translateY(-50%)}
 .fork b{display:block;font-size:clamp(26px,3vw,44px);line-height:1.05;letter-spacing:-.04em;font-weight:500}
 .fork span{display:block;font-size:14px;line-height:19.6px;color:var(--mid);margin-top:6px}

@@ -457,7 +457,9 @@ def go(P, who, place):
         if place == "person":
             P.click(who, "bob")
         if place == "who":
-            P.see(who, "This computer", ms=20000)  # (Team is drawn)
+            # (Team is drawn: This computer is an icon there, found by its name)
+            if not S.until(lambda: P.B("count", who, role="button", name="This computer").get("value"), 20):
+                raise S.Step(f"{who}: Team has no This computer")
             P.click(who, "Who may do what")
     elif place in ("computer", "more", "record", "health"):
         zoom("Team")
