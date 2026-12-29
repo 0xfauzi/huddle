@@ -120,7 +120,9 @@ try:
     P.do("bob", "eval", js="document.querySelector('#zoom [data-z=project]').click()")
     time.sleep(2)
     P.click("bob", "Join", ms=30000)
-    check("at 720, Join opens the session", until(lambda: "You joined at" in (L.ev(P, "bob", "document.body.innerText") or "")
+    # (bob left a moment ago and keeps what he saw: the session opens with those turns, so the first arrival's "You
+    # joined at" line is not there; "You joined" under the newest turn is)
+    check("at 720, Join opens the session", until(lambda: "You joined" in (L.ev(P, "bob", "document.body.innerText") or "")
                 and L.ev(P, "bob", "!!document.querySelector('#msg')"), 15),
           (L.ev(P, "bob", "document.body.innerText") or "")[:900])
     P.shot("bob", "joined-720")

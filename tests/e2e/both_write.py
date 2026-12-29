@@ -184,7 +184,7 @@ try:
     until(lambda: "can write too" in view("alice"), 10)
     restart_bob(HUDDLE_TEST_STALE_EPOCH="1")
     check("after bob's link dropped, he only watches", until(lambda: "can write too" not in view("alice"), 60), view("alice")[-900:])
-    P.open_huddle("bob")
+    P.open_huddle("bob", scale=L.SCALE)
     P.click("bob", "Join", ms=30000)
     P.click("bob", "Open", ms=30000)
     until(lambda: "Let write" in view("alice"), 20)
@@ -194,7 +194,7 @@ try:
     time.sleep(3)
     check("a prompt signed under the right bob had before is refused", "b-stale" not in stream(), stream()[-600:])
     restart_bob()
-    P.open_huddle("bob")
+    P.open_huddle("bob", scale=L.SCALE)
     P.click("bob", "Join", ms=30000)
     P.click("bob", "Open", ms=30000)
     # 8. bob suggests while he only watches; alice turns it down: both read Turn down.

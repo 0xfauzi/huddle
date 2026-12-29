@@ -733,29 +733,25 @@ try:
     B.ok("click", "alice", sel="#no")
     check("Do not allow denies it", B.wait("alice", "!document.querySelector('#stop')", 20))
 
-    # alice lets bob drive: a window; bob's prompt then goes in.
+    # alice lets bob write (DESIGN.md "Writing together"): a window, as he holds no drive right yet; then he writes, with
+    # no wheel to offer or take.
     time.sleep(1)
-    B.wait("alice", "!!document.querySelector('#let')", 10)
-    B.ok("click", "alice", sel="#let")
-    check("letting bob drive shows a code", B.wait("alice", "!!document.querySelector('.cw9')||document.querySelector('#tell').textContent.includes('Type')", 15),
+    B.wait("alice", "!!document.querySelector('#let9')", 10)
+    B.ok("click", "alice", sel="#let9")
+    check("letting bob write shows a code", B.wait("alice", "!!document.querySelector('.cw9')||document.querySelector('#tell').textContent.includes('Type')", 15),
           B.js("alice", "document.body.innerText.slice(0,900)"))
     # the code as the page shows it beside bob's name; the line for screen readers (#tell) may come a moment later
     pc = B.js("alice", "((document.querySelector('.cw9')?.textContent||'').match(/^Type (\\w+) into/)||"
                        "document.querySelector('#tell').textContent.match(/Type ((?:\\w ){3}\\w)/)||[])[1]")
     write_answer("alice", "confirm\n" + (pc or "").replace(" ", ""))
-    TAKE = "[...document.querySelectorAll('button')].find(b=>b.textContent==='Take it')"
-    check("bob is offered the wheel, and does not drive before he takes it", B.wait("bob", f"!!{TAKE}", 30)
-          and not B.js("bob", "document.querySelector('#send')?.textContent.startsWith('Send to')"),
+    check("bob writes, with nothing to take first", B.wait("bob", "document.querySelector('#send')?.textContent.startsWith('Send to')", 30)
+          and not B.js("bob", "[...document.querySelectorAll('button')].some(b=>b.textContent==='Take it')"),
           B.js("bob", "document.body.innerText.slice(0,900)"))
-    time.sleep(1)
-    B.js("bob", f"{TAKE}.click()")
-    check("bob drives", B.wait("bob", "document.querySelector('#send')?.textContent.startsWith('Send to')", 30),
-          B.js("bob", "document.body.innerText.slice(0,900)"))
-    shot(B, "bob", "guest-drives-1440")
-    shot(B, "alice", "host-guest-drives-1440")
+    shot(B, "bob", "guest-writes-1440")
+    shot(B, "alice", "host-guest-writes-1440")
     B.ok("type", "bob", sel="#msg", text="draft that must survive")
-    B.ok("click", "alice", sel="#take")
-    check("alice takes back at once; bob's page says so and keeps what he was writing",
+    B.ok("click", "alice", sel="#watch9")
+    check("Only watch at once; bob's page says so and keeps what he was writing",
           B.wait("bob", "document.querySelector('#send')?.textContent.startsWith('Suggest')", 15)
           and B.js("bob", "document.querySelector('#msg')?.value==='draft that must survive'"),
           B.js("bob", "document.body.innerText.slice(0,900)"))
