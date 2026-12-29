@@ -157,6 +157,9 @@ struct Row {
     by: Option<By>,
     /// The grants opening it gave.
     grants: Vec<String>,
+    /// The host said "Only watch" since: coming in again no longer lets them write by this invitation.
+    #[serde(default)]
+    only_watch: bool,
 }
 
 impl Row {
@@ -494,20 +497,52 @@ impl Daemon {
             }
             return no(Kind::TakenBack, format!("{} took this invitation back.", self.person));
         }
-        if row.may == "write" {
-            self.invited_let_write(&row.session, &person);
-        }
         log(&format!("{person} on {machine} came in by an invitation into {}", row.label));
         let state = (member.is_none()).then(|| Box::new(team.clone()));
         // A member asked as itself: the team is theirs already, but their machine gets it whole all the same.
         Ok(InvitedReply::Opened { info, state: state.or_else(|| Some(Box::new(team))) })
     }
 
-    /// Lets `person` write to Claude in the live session `session`, now that they hold a drive grant over it from an
-    /// invitation. Until both people can write at once (DESIGN.md, "Live sessions"), today's wheel stands: the guest
-    /// writes once the host hands it over, which their grant lets go without a second window.
-    fn invited_let_write(&self, session: &str, person: &str) {
-        log(&format!("{person} may write in {session} once the wheel is theirs"));
+    /// `person` on `machine` came into the live session `session` hosted here: one the host invited to write writes
+    /// from the moment they are in, as the invitation's window said, under the grant it gave. Not once the host said
+    /// "Only watch", nor under any other grant: those go through `live_may`. An older Huddle keeps the wheel.
+    pub(super) fn invited_let_write(&self, session: &str, person: &str, machine: &EndpointId) {
+        let row = self.invited_rows().into_iter().find(|r| {
+            r.session == session
+                && r.state == "opened"
+                && r.may == "write"
+                && !r.only_watch
+                && r.by.as_ref().is_some_and(|b| b.endpoint == *machine && b.person == person)
+        });
+        let Some(row) = row else { return };
+        if !self.together_on(session) || !self.writes_together(machine) || self.writes_in(session, person) {
+            return;
+        }
+        let Some(sref) = self.sref_of(session) else { return };
+        if let Some(why) = self.live_pass_fault(session, sref.repo.as_deref()) {
+            log(&format!("{person} came in by an invitation and does not write yet: {why}"));
+            return;
+        }
+        let now = util::now_ms();
+        let grant = row.grants.into_iter().find(|g| self.may_use_under(person, machine, Right::Drive, &sref, now, g));
+        if let Some(g) = grant
+            && let Err(e) = self.write_let(session, person, *machine, g)
+        {
+            log(&format!("{person} came in by an invitation and does not write: {e:#}"));
+        }
+    }
+
+    /// The host lets `machine` only watch `session`: an invitation they came in by lets them write no more, also when
+    /// they come in again.
+    pub(super) fn invited_only_watch(&self, session: &str, machine: &EndpointId) {
+        let kept = self.invited_change(|rows| {
+            for r in rows.iter_mut().filter(|r| r.session == session) {
+                r.only_watch |= r.by.as_ref().is_some_and(|b| b.endpoint == *machine);
+            }
+        });
+        if let Err(e) = kept {
+            log(&format!("could not keep that an invited person only watches now: {e:#}"));
+        }
     }
 
     // ---- the session's end, and taking back ----
@@ -613,6 +648,7 @@ impl Daemon {
             state: "waiting".into(),
             by: None,
             grants: Vec::new(),
+            only_watch: false,
         };
         let id = row.id.clone();
         let full = self.invited_change(|rows| {
@@ -636,8 +672,8 @@ impl Daemon {
         let hours = self.cfg().grants.max_hours.min(crate::config::MAX_GRANT_HOURS);
         let lasts = if hours == 1 { "1 hour".to_string() } else { format!("{hours} hours") };
         let write = if may == "write" {
-            "They may write to Claude in it. What they send runs with your plan and your permission settings: calls your \
-             settings allow run without asking, and every other permission request waits for you."
+            "They may write to Claude in it, without you reading it first. What they send runs with your plan and your \
+             permission settings: calls your settings allow run without asking, and every other permission request waits for you."
         } else {
             "They may only watch: they cannot write to Claude in it."
         };

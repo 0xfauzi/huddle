@@ -152,6 +152,9 @@ impl Daemon {
         };
         let Some(machine) = machine else { bail!("{person} is not in {label} now.") };
         let older = !on || !self.writes_together(&machine);
+        if may == "watch" {
+            self.invited_only_watch(id, &machine);
+        }
         match may {
             // An older guest (or a Codex session) keeps the wheel: only watching is the wheel taken back.
             "watch" if older => {

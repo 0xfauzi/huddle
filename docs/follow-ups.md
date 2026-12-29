@@ -90,8 +90,8 @@ or keeps someone out. Everything else is written here and does not hold anything
   session scrolls under the sticky strand it is not drawn again.
 - Before reading an invitation a person's own strand is blue (they are "you"); once read, the host takes blue and the
   person invited the next colour, as the drawing shows. The same person changes colour between two screens.
-- A person who joins by an invitation is given what the session's host grants guests today (follow and suggest);
-  "write to Claude too" is said on the invitation and kept by Huddle, but how the guest writes is the live session's.
+- A person invited to write into a session that a project's rule covers writes from the moment they are in only once
+  Claude Code's first hook was heard; before that the host presses "Let write" (no window).
 - The project day's Start a session opens the start screen only when Huddle knows a folder that holds the project's
   repository; with none known it opens the day's own row, which also starts other agents.
 - The start screen starts Claude Code only; Codex and others start from the project day's New session row.

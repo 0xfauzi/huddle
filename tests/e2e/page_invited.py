@@ -28,7 +28,7 @@ class Counted(Part):
     """A Part that counts, for each person, what they press and type, the codes they read and the windows they answer."""
 
     def __init__(self, name, people):
-        super().__init__(name, people)
+        super().__init__(name, people, write=True)
         self.n = {w: {"presses": 0, "codes": 0, "windows": 0} for w in people}
 
     def click(self, who, name=None, role="button", **kw):
@@ -61,6 +61,18 @@ class Counted(Part):
 
 def ev(P, who, js):
     return P.B("eval", who, js=js).get("value")
+
+
+def ask(P, who, text):
+    P.fill(who, "What should Claude do?", text)
+    P.click(who, "Send to Claude")
+
+
+def back(P, who):
+    """Out of the session: in again from the page."""
+    if not until(lambda: re.search(r"\bJoin again\b|\bJoin\b", P.text(who)), 20):
+        raise Step(f"{who} finds no way back in:\n" + P.text(who)[:1500])
+    P.click(who, "Join again" if "Join again" in P.text(who) else "Join", loose=True)
 
 
 def claude_was_here(P, who, folder):
@@ -135,6 +147,28 @@ def part_way():
                 n["alice"]["codes"] == 1 and n["alice"]["windows"] == 1 and n["bob"]["codes"] == 0 and n["bob"]["windows"] == 0, n)
         P.check("from nothing to both in the session: at most 9 presses in all",
                 n["alice"]["presses"] + n["bob"]["presses"] <= 9, n)
+        # ---- the invitation said bob can write too: he does, at once, with nothing for alice to press ----
+        P.check("alice's page says bob writes, with Only watch beside him",
+                until(lambda: "Only watch" in P.text("alice"), 20), P.text("alice")[:1500])
+        P.check("... and bob's box sends to Claude, not a suggestion",
+                until(lambda: (ev(P, "bob", "document.querySelector('#send')?.textContent") or "").startswith("Send to"), 20),
+                P.text("bob")[:1500])
+        ask(P, "bob", "bob asks first")
+        P.check("what bob writes goes to Claude as his turn, on both pages",
+                until(lambda: all("bob asks first" in P.text(w) for w in ("alice", "bob")), 40)
+                and until(lambda: "fake reply to: bob asks" in P.text("alice"), 40), P.text("alice")[:1500])
+        P.shot("alice", "bob-wrote")
+        P.click("alice", "Only watch", loose=True)
+        P.check("Only watch: bob suggests again, at once and with no window",
+                until(lambda: (ev(P, "bob", "document.querySelector('#send')?.textContent") or "").startswith("Suggest"), 15),
+                P.text("bob")[:1500])
+        P.click("bob", "Leave", loose=True)
+        P.check("bob is out", until(lambda: "Let write" not in P.text("alice"), 20), P.text("alice")[:1500])
+        back(P, "bob")
+        P.check("in again, bob still only watches: what alice took back stays taken back",
+                until(lambda: "Let write" in P.text("alice"), 30) and not time.sleep(3) and "Let write" in P.text("alice")
+                and (ev(P, "bob", "document.querySelector('#send')?.textContent") or "").startswith("Suggest"),
+                P.text("alice")[:1500])
         for w in ("alice", "bob"):
             P.says_true(w, "in the session")
 
