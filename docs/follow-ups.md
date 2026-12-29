@@ -55,3 +55,5 @@ or keeps someone out. Everything else is written here and does not hold anything
   writes.
 - What happened today, scrolled up: "N new lines since you scrolled up" once said 24 where 3 were new (one run on a
   busy computer; the next run was right). The lines themselves were right.
+- A session with a long unsent draft above a long command that waits: at 1440 by 900 the bottom 20 px of "Do not
+  allow" stand below the window until the page is scrolled (robot.py --seed 1010, act 107).
