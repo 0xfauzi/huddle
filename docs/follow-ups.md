@@ -107,3 +107,6 @@ or keeps someone out. Everything else is written here and does not hold anything
 - Two choices can hold more than four answers and still open a list: Of what in the summing up (projects and people),
   and the relay in Network (Choose a relay, no relay).
 - The agents not found on This computer stay underlined names: each opens how to connect that agent.
+- This computer has 246 words shown (399 with Network and storage open), from 268 (432) before the kit's look: short
+  of half. What is left is mostly what each setting means for teammates and the agent's next step, which the CLI says
+  in the same words; cutting it further needs the owner's word on what may go unsaid.
