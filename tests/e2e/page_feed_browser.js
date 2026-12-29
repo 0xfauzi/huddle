@@ -86,9 +86,10 @@ const A = {
   check('Go to them goes to the newest and follows again', await until(async () => await atEnd() && /Follows the newest/.test(await text('#feed9 .hap9t')), 5), await text('#feed9 .hap9t'));
 
   // ---- nothing new: an open choice and the keyboard's place stay through the page's asking (people are asked every 16 s) ----
-  await p.evaluate(() => { const b = document.querySelector('#feed9 .pick'); b.focus(); b.click(); window.__open = document.querySelector('#feed9 .opts9'); window.__at = document.activeElement; });
+  // (a list that opens, where there is one; else the choices that stand open: the keyboard's place is what must stay)
+  await p.evaluate(() => { const b = document.querySelector('#feed9 .pick'); if (b) { b.focus(); b.click(); window.__open = document.querySelector('#feed9 .opts9'); } else { document.querySelector('#feed9 .hap9f [aria-checked=true]').focus(); window.__open = true; } window.__at = document.activeElement; });
   await p.waitForTimeout(18000);
-  const kept = await p.evaluate(() => ({ open: !!window.__open && window.__open === document.querySelector('#feed9 .opts9'), at: document.activeElement === window.__at, on: document.activeElement?.outerHTML.slice(0, 200) }));
+  const kept = await p.evaluate(() => ({ open: window.__open === true ? window.__at.isConnected : !!window.__open && window.__open === document.querySelector('#feed9 .opts9'), at: document.activeElement === window.__at, on: document.activeElement?.outerHTML.slice(0, 200) }));
   check('with nothing new, an open choice stays open and the keyboard keeps its place', kept.open && kept.at, JSON.stringify(kept));
   await p.keyboard.press('Escape');
 
@@ -99,18 +100,23 @@ const A = {
   check('the day drawn anew leaves the page where it was scrolled to', jump.every(([y, z, m]) => y > 50 && z === Math.min(y, m)), JSON.stringify(jump));
 
   // ---- narrowing to one person ----
-  await p.getByRole('button', { name: /^Whose:/ }).click();
-  await p.locator('#feed9 .opts9 button', { hasText: 'bob\u2019s' }).click();
+  // (whose sessions: the people stand open, in their colours; bob pressed, then pressed again for everyone)
+  await p.getByRole('group', { name: 'Whose sessions' }).getByRole('button', { name: 'bob', exact: true }).click();
   await p.evaluate(() => document.querySelector('#feed9').scrollIntoView());
   await shot('narrowed');
   const whose = await p.evaluate(() => [...document.querySelectorAll('#feed9 .hap9r .hap9c')].map(e => e.innerText));
   check('narrowed to bob, every line is bob\u2019s', whose.length > 0 && whose.every(t => t.startsWith('bob\u2019s')), whose.join('\n'));
-  await p.getByRole('button', { name: /^Whose:/ }).click();
-  await p.locator('#feed9 .opts9 button', { hasText: 'Everyone\u2019s' }).click();
+  await p.getByRole('group', { name: 'Whose sessions' }).getByRole('button', { name: 'bob', exact: true }).click();
+  check('bob pressed again: everyone\u2019s lines again', await until(async () => (await p.evaluate(() => [...document.querySelectorAll('#feed9 .hap9r .hap9c')].map(e => e.innerText))).some(t => !t.startsWith('bob')), 5));
 
   // ---- narrowing by repository, branch and file, offered only where there is more than one ----
-  const says = () => text('#feed9 .hap9f'), rowsNow = () => p.evaluate(() => [...document.querySelectorAll('#feed9 .hap9r .hap9c')].map(e => e.innerText));
-  const choose = async (label, opt) => { await p.getByRole('button', { name: label }).click(); await p.locator('#feed9 .opts9 button').filter({ hasText: opt }).first().click(); await p.waitForTimeout(300); };
+  // (what the filters say: their words and the names of their icons, as a person hears them)
+  const says = () => p.evaluate(() => { const f = document.querySelector('#feed9 .hap9f'); return f ? (f.innerText + ' ' + [...f.querySelectorAll('[aria-label]')].map(e => e.getAttribute('aria-label')).join(' | ')).toLowerCase() : ''; }), rowsNow = () => p.evaluate(() => [...document.querySelectorAll('#feed9 .hap9r .hap9c')].map(e => e.innerText));
+  // (a choice of up to four stands open as one of a few; more opens a list)
+  const choose = async (label, opt) => { const g = p.locator('#feed9 .hap9f [role=radiogroup]').filter({ has: p.locator('button') }).and(p.getByRole('radiogroup', { name: label }));
+    if (await g.count()) await g.getByRole('radio').filter({ hasText: opt }).first().click();
+    else { await p.getByRole('button', { name: new RegExp(label.source.replace(/\$$/, '') + '[^:]*: ') }).click(); await p.locator('#feed9 .opts9 button').filter({ hasText: opt }).first().click(); }
+    await p.waitForTimeout(300); };
   const shots = async n => { if (!SHOTS) return; for (const [w, h] of [[1440, 900], [1280, 640], [720, 900]]) for (const dark of [false, true]) { await p.setViewportSize({ width: w, height: h }); await p.emulateMedia({ colorScheme: dark ? 'dark' : 'light' }); await p.waitForTimeout(700); await p.evaluate(() => document.querySelector('#feed9').scrollIntoView()); await p.waitForTimeout(300); await shot(`${n}-${w}${dark ? '-dark' : ''}`); } await p.setViewportSize({ width: 1440, height: 900 }); await p.emulateMedia({ colorScheme: 'light' }); await p.waitForTimeout(500); };
   check('one repository: no choice of repository; files: a choice', !/every repository/.test(await says()) && /any file/.test(await says()), await says());
   execFileSync('git', ['-C', DIRS.alice, 'checkout', '-q', '-B', 'footer']);
@@ -118,20 +124,20 @@ const A = {
   A.start('alice', 'd1', DIRS.alice_docs); A.prompt('alice', 'd1', DIRS.alice_docs, 'write the guide'); A.edit('alice', 'd1', DIRS.alice_docs, 'src/cart.ts');
   check('two repositories and two branches: both can be chosen', await until(async () => /every repository/.test(await says()) && /every branch/.test(await says()), 30), await says());
   await shots('choices');
-  await choose(/^In which repository:/, 'acme/docs');
+  await choose(/^In which repository$/, 'acme/docs');
   let r9 = await rowsNow();
   check('narrowed to acme/docs, only its session is there', r9.length > 0 && r9.some(t => /write the guide/.test(t)) && !r9.some(t => /footer|^bob/.test(t)), r9.join('\n'));
   await p.getByRole('button', { name: 'Show everything' }).click();
-  check('Show everything: all of it again, in one press', await until(async () => (await rowsNow()).some(t => /^bob/.test(t)) && !/Show everything/.test(await says()), 5), await says());
-  await choose(/^On which branch:/, /^footer$/);
+  check('Show everything: all of it again, in one press', await until(async () => (await rowsNow()).some(t => /^bob/.test(t)) && !/show everything/.test(await says()), 5), await says());
+  await choose(/^On which branch$/, /^footer$/);
   r9 = await rowsNow();
   check('narrowed to a branch: only what its turns did, not the turns before it on another', r9.some(t => /now on the footer branch/.test(t)) && r9.some(t => /on-footer\.tsx/.test(t)) && !r9.some(t => /small screens|^bob/.test(t)), r9.join('\n'));
   check('what has no branch known here is counted as left out', /whose branch is not known here (is|are) left out/.test(await says()), await says());
   await shots('branch');
-  await choose(/^On which branch:/, 'a branch not known here');
+  await choose(/^On which branch$/, 'a branch not known here');
   r9 = await rowsNow();
   check('bob\u2019s lines are said to be on a branch not known here, never on one', r9.some(t => /^bob/.test(t)) && !r9.some(t => /footer branch/.test(t)), r9.join('\n'));
-  await choose(/^What:/, 'only turns');
+  await choose(/^What$/, 'Turns');
   check('nothing matches: said so, not that nothing happened', await until(async () => /Nothing that happened in web today matches what you chose/.test(await acct()) && !/Nothing happened in web today/.test(await acct()), 5), await acct());
   await shots('no-match');
   await p.getByRole('button', { name: 'Show everything' }).click();

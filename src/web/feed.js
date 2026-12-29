@@ -162,19 +162,26 @@ function wheres(P){const L=[...LINES.values()].filter(l=>inProject(l,P)),set=(L,
  const all=set(L.filter(l=>l.kind==='change').sort((a,b)=>b.at-a.at).map(fkey)),fs=all.slice(0,FILES);if(ui.file&&!fs.includes(ui.file))fs.push(ui.file);
  const cut=f=>f.split('\n'),nm=f=>{const[r,p]=cut(f),w=p.split('/');for(let k=1;k<=w.length;k++){const n=w.slice(-k).join('/');if(!fs.some(o=>o!==f&&(cut(o)[1]===n||cut(o)[1].endsWith('/'+n))))return n}return`${p} in ${r}`};
  return{repos,branches:[...br.map(b=>[b,b]),...(dark||ui.branch==='?'?[['?','a branch not known here']]:[])],files:fs.map(f=>[f,nm(f)]),more:all.length>FILES}}
-function filters(P){const[ps,ag]=whose(P);
- const W=v=>v===''?'Everyone\u2019s':v==='me'?'Your':C.poss(v);
- return h('p',{cls:'hap9f'},D.pick(W(ui.who),[['','Everyone\u2019s'],['me','Your'],...ps.map(p=>[p,C.poss(p)])],v=>{ui.who=v;ui.follow=true;paint()},'Whose'),' sessions, ',
-  D.pick(ui.agent?C.agentName(ui.agent):'every agent',[['','every agent'],...ag.map(a=>[a,C.agentName(a)])],v=>{ui.agent=v;ui.follow=true;paint()},'Which agent'),', ',
-  D.pick({'':'everything they did',change:'only changed files',turn:'only turns',life:'only starts and ends'}[ui.kind],[['','everything they did'],['change','only changed files'],['turn','only turns'],['life','only starts and ends']],v=>{ui.kind=v;ui.follow=true;paint()},'What'),...where9(P),'.',narrowed()?[' ',D.lnk('Show everything',whole)]:null,...left9(P))}
-/* where: said only where there is more than one to choose from (labels of its own: the choices of Work asked for stand on the same page) */
+function filters(P){const[ps,ag]=whose(P),K=HUD.kit,me=C.me(),go=(k,v)=>{ui[k]=v;ui.follow=true;paint()};
+ /* the filters stand open (docs/look.md): whose sessions are the people in their colours, pressed again for everyone;
+    what, and which agent, are one of a few; a list opens only where there can be many (repositories, branches, files) */
+ const people=[me,...ps.filter(p=>p!==me)],on=new Set(ui.who==='me'?[me]:ui.who?[ui.who]:[]);
+ const row=[K.who({key:'hap9:who',label:'Whose sessions',people,on,set:(p,x)=>go('who',x?(p===me?'me':p):'')}),
+  K.one({key:'hap9:kind',label:'What',opts:[['','All'],['change','Files','file'],['turn','Turns','msg'],['life','Starts and ends','start']],at:ui.kind,set:v=>go('kind',v)})];
+ if(ag.length>1||ui.agent)row.push(choice('hap9:agent','Which agent',ui.agent,[['','Every agent'],...ag.map(a=>[a,C.agentName(a)])],v=>go('agent',v)));
+ row.push(...where9(P));
+ if(narrowed())row.push(K.ib('x','Show everything',whole,{key:'hap9:all',cls:'q'}));
+ return h('div',{cls:'hap9f'},h('div',{cls:'hap9fr'},row),...left9(P).map(t=>h('p',{cls:'hap9fl'},t)))}
+/* one of a few, all in view; a list that opens only where there are more than four */
+function choice(key,label,at,opts,set){if(opts.length<=4)return HUD.kit.one({key,label,opts,at,set});
+ const cur=opts.find(o=>o[0]===at)||opts[0];return h('span',{cls:'hap9pk'},D.pick(cur[1],opts,set,label))}
+/* where: offered only where there is more than one to choose from */
 function where9(P){const W=wheres(P),set=k=>v=>{ui[k]=v;ui.follow=true;paint()},out=[];
- if(W.repos.length>1||ui.repo)out.push(', in ',D.pick(ui.repo||'every repository',[['','every repository'],...W.repos.map(r=>[r,r])],set('repo'),'In which repository'));
- if(W.branches.length>1||ui.branch)out.push(', on ',D.pick(W.branches.find(b=>b[0]===ui.branch)?.[1]||'every branch',[['','every branch'],...W.branches],set('branch'),'On which branch'));
- if(W.files.length>1||ui.file)out.push(', changing ',D.pick(W.files.find(f=>f[0]===ui.file)?.[1]||'any file',[['','any file'],...W.files],set('file'),W.more?`Which file, of the ${FILES} changed last`:'Which file'));
+ if(W.repos.length>1||ui.repo)out.push(choice('hap9:repo','In which repository',ui.repo,[['','Every repository'],...W.repos.map(r=>[r,r])],set('repo')));
+ if(W.branches.length>1||ui.branch)out.push(choice('hap9:branch','On which branch',ui.branch,[['','Every branch'],...W.branches],set('branch')));
+ if(W.files.length>1||ui.file)out.push(choice('hap9:file',W.more?`Which file, of the ${FILES} changed last`:'Which file',ui.file,[['','Any file'],...W.files],set('file')));
  return out}
-/* narrowed to a branch, what cannot be said to be on it is left out, and counted */
-function left9(P){if(!ui.branch||ui.branch==='?')return[];const b=ui.branch;ui.branch='?';const n=rows(P).length;ui.branch=b;return n?[` ${pl(n,'line')} whose branch is not known here ${n===1?'is':'are'} left out.`]:[]}
+function left9(P){if(!ui.branch||ui.branch==='?')return[];const b=ui.branch;ui.branch='?';const n=rows(P).length;ui.branch=b;return n?[`${pl(n,'line')} whose branch is not known here ${n===1?'is':'are'} left out.`]:[]}
 function build(P){const R=rows(P),items=[];let gi=0;const G=GAPS.filter(g=>g.to>=(C.since()||0)).sort((a,b)=>a.from-b.from);
  for(const r of R){while(gi<G.length&&G[gi].from<=r.at0)items.push(gapEl(G[gi++]));items.push(lineEl(r))}while(gi<G.length)items.push(gapEl(G[gi++]));
  return items}
@@ -217,7 +224,7 @@ function glance(P){const V=C.view(),me=C.me();if(!V)return null;
     three times on one screen says nothing more (walks/day.md finding 15) */
  const all=rows(P),R=all.length>6?all.slice(-GL):[],go=()=>{ui.follow=true;ui.hold=false;SEC?.scrollIntoView({block:'start',behavior:C.still.matches?'auto':'smooth'});settle()};
  const n=unseen(P);
- return[h('p',{cls:'hap9z'},h('b',{},'Lately'),' ',say.join('; ')+'. ',D.lnk(n&&!ui.shown?`All of today, ${n} new`:'All of today',go)),
+ return[h('p',{cls:'hap9z'},h('b',{},'Lately'),' ',say.join('; ')+'. ',n&&!ui.shown?HUD.kit.act('down',`${n} new`,go,{key:'hap9:all-today',label:`All of today, ${n} new`}):HUD.kit.ib('down','All of today',go,{key:'hap9:all-today',cls:'q'})),
   R.length?h('ol',{cls:'hap9l hap9y','aria-label':'The newest lines'},R.map(r=>{const li=lineEl(r);delete li.dataset.id;return li})):null]}
 function top(P,V){if(!TOP)TOP=h('div',{id:'hap9top',cls:'hap9top'});put(TOP,glance(P)||[]);
  const cv=C.$('#cv',V)||C.$('.none',V);if(cv&&TOP.nextSibling!==cv)cv.before(TOP)}

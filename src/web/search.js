@@ -91,7 +91,7 @@ S.refresh=()=>{if(ui.r)run(true)};
 S.head=()=>{const h1=$('h1');h1.hidden=false;h1.textContent=HUD.state?.team?.name||'Huddle'};
 let restored=false;
 S.draw=()=>{const root=$('#p9'),Wd=D.width()-(D.narrow()?32:56);const r=ui.r;
- const field=h('input',{cls:'tm-lede sr9q',type:'search','aria-label':'Find','data-k':'sr9q',placeholder:'Find what was said or changed',autocomplete:'off',spellcheck:'false',maxlength:'400','aria-describedby':'sr9say','aria-controls':'sr9list'});
+ const field=h('input',{cls:'tm-lede sr9q',type:'search','aria-label':'Find what was said or changed','data-k':'sr9q',placeholder:'Find what was said or changed',autocomplete:'off',spellcheck:'false',maxlength:'400','aria-describedby':'sr9say','aria-controls':'sr9list'});
  field.value=ui.q;
  field.oninput=()=>{ui.q=field.value;ui.limit=100;run(false)};
  field.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();run(true)}else if(e.key==='ArrowDown'){const f=$('#sr9list .sr9go');if(f){e.preventDefault();f.focus()}}else if(e.key==='Escape'&&ui.q){e.preventDefault();e.stopPropagation();ui.q='';ui.r=null;ui.n={};C.redraw()}};
@@ -122,14 +122,22 @@ function narrow(r){const F=r.facets||{},n=ui.n,on=narrowWords().length;
   {const fs=(F.file||[]).map(([f])=>f);line('File','file',F.file,f=>apart(f,fs))}
   if(n.period==null)rows.push(['When','period',()=>[['today','today'],['week','the last 7 days'],['month','the last 30 days']].map(([v,t])=>h('button',{cls:'lnk sr9nb',on:()=>set('period',v)},t))]);
   if(F.branch?.length&&n.branch==null)rows.push(['Branch','branch',()=>[...F.branch.slice(0,6).flatMap(([v,c])=>[h('button',{cls:'lnk sr9nb',on:()=>set('branch',v),'aria-label':`Only branch ${v}: ${plural(c,'match','matches')}`},v),h('span',{cls:'sr9c'},` ${n0(c)}`)]),r.branch_unknown?h('span',{cls:'sr9c'},`${n0(r.branch_unknown)} with no branch kept`):'']])}
- const act=on?h('p',{cls:'sr9n sr9on'},h('span',{cls:'sr9nl'},'Only'),...Object.entries(n).filter(([,v])=>v!=null&&v!=='').flatMap(([k,v],i)=>[i?', ':'',h('b',{},k==='person'?who(v):k==='kind'?KINDS[v]:k==='period'?(v==='today'?'today':v==='week'?'the last 7 days':'the last 30 days'):k==='branch'?`branch ${v}`:k==='file'?base(v):v),' ',h('button',{cls:'lnk sr9x9',on:()=>set(k,null),'aria-label':`Stop narrowing to ${v}`},ANY[k]||'any')]),h('button',{cls:'lnk sr9nb sr9all9',on:()=>{ui.n={};ui.limit=100;C.say('Showing every match again.');run(true)}},'Show everything again')):null;
- /* one line of what it can be narrowed by; a word opens its values under it, one at a time */
- if(!rows.some(([,k])=>k===ui.open))ui.open=null;
+ /* who and when stand open (docs/look.md): the people in their colours, pressed again for everyone; when, one of four.
+    The rest (what, where, which file or branch) open one at a time, under them */
+ const K=HUD.kit,ppl=(F.person||[]).map(([p])=>p).filter(p=>p!=null&&p!=='');
+ const whoEl=r.total&&(ppl.length>1||n.person!=null)?K.who({key:'sr9:who',label:'Only who',people:n.person!=null&&!ppl.includes(n.person)?[...ppl,n.person]:ppl,on:new Set(n.person!=null?[n.person]:[]),set:(p,x)=>set('person',x?p:null),say:p=>{const c=(F.person||[]).find(x=>x[0]===p)?.[1];return`${p===C.me()?'You':p}${c!=null?' '+n0(c):''}`}}):null;
+ const whenEl=r.total||n.period!=null?K.one({key:'sr9:when',label:'When',opts:[['','Any time'],['today','Today'],['week','7 days'],['month','30 days']],at:n.period||'',set:v=>set('period',v||null)}):null;
+ const rest=rows.filter(([,k])=>k!=='person'&&k!=='period');
+ if(!rest.some(([,k])=>k===ui.open))ui.open=null;
  const pick=k=>{ui.open=ui.open===k?null:k;C.redraw();requestAnimationFrame(()=>$('#sr9vals .sr9nb')?.focus())};
- const by=rows.length?h('p',{cls:'sr9n'},h('span',{cls:'sr9nl'},'Narrow by'),...rows.map(([label,k])=>h('button',{cls:'lnk sr9nb'+(ui.open===k?' sr9op':''),'aria-expanded':String(ui.open===k),'aria-controls':'sr9vals',on:()=>pick(k)},label.toLowerCase()))):null;
- const open=rows.find(([,k])=>k===ui.open);
+ const more=rest.length?h('div',{cls:'sr9by'},...rest.map(([label,k])=>K.act('down',label,()=>pick(k),{key:'sr9:by:'+k,label:`Narrow by ${label.toLowerCase()}`,more:String(ui.open===k),cls:ui.open===k?'sr9op':''}))):null;
+ const open=rest.find(([,k])=>k===ui.open);
  const vals=open?h('p',{cls:'sr9n sr9vals',id:'sr9vals'},h('span',{cls:'sr9nl'},open[0]),...open[2]()):null;
- return h('div',{cls:'sr9nar'},act,by,vals)}
+ /* what it is narrowed to, each undone by its own cross; everything again in one press */
+ const shown=Object.entries(n).filter(([k,v])=>v!=null&&v!==''&&k!=='person'&&k!=='period');
+ const act=on?h('div',{cls:'sr9on9'},...shown.map(([k,v])=>h('span',{cls:'sr9chip'},h('b',{},k==='kind'?KINDS[v]:k==='branch'?`branch ${v}`:k==='file'?base(v):v),K.ib('x',`Stop narrowing to ${v}`,()=>set(k,null),{key:'sr9:x:'+k,cls:'q'}))),K.act('x','Show everything again',()=>{ui.n={};ui.limit=100;C.say('Showing every match again.');run(true)},{key:'sr9:all'})):null;
+ const by=whoEl||whenEl||more?h('div',{cls:'sr9fr'},whoEl,whenEl,more):null;
+ return h('div',{cls:'sr9nar'},by,vals,act)}
 
 /* the kept days: a strand for each person (six at most: those with matches, the most first; with none, those with
    most recorded), from where keeping starts to now. It stands up where something is recorded and swells where a
@@ -189,7 +197,7 @@ function row(m,ws){
 
 /* ---- Find in the header, and "/" ---- */
 function btn(){if(document.getElementById('find9')){$('#srch9')?.remove();return}/* the large-project Find stands there: its answers lead here */
- let b=document.getElementById('srch9');if(!b){b=h('button',{id:'srch9',on:()=>{if(HUD.nav.where()==='search')$('#p9 .sr9q')?.focus();else HUD.nav.place('search')},'aria-keyshortcuts':'/'},'Find');$('#zoom').after(b)}
+ let b=document.getElementById('srch9');if(!b){/* an icon everybody knows: its name and its key come on hover and focus (docs/look.md) */b=HUD.kit.ib('find','Find',()=>{if(HUD.nav.where()==='search')$('#p9 .sr9q')?.focus();else HUD.nav.place('search')},{key:'hd:find',keys:'/'});b.id='srch9';b.setAttribute('aria-keyshortcuts','/');$('#zoom').after(b)}
  const here=HUD.nav.where?.()==='search';b.setAttribute('aria-pressed',String(here));document.querySelector('header')?.classList.toggle('srch9on',here)}
 SR.head=()=>{try{btn()}catch(e){}};
 addEventListener('keydown',e=>{if(e.key!=='/'||e.ctrlKey||e.metaKey||e.altKey||document.getElementById('find9'))return;const a=document.activeElement;if(/^(INPUT|TEXTAREA|SELECT)$/.test(a?.tagName||'')||a?.isContentEditable)return;if(!HUD.state?.team)return;e.preventDefault();if(HUD.nav.where()==='search')$('#p9 .sr9q')?.focus();else HUD.nav.place('search')});

@@ -644,7 +644,8 @@ def part_screens():
         quiet = P.do("alice", "eval", js="(()=>{const q=document.querySelector('#team .mt9q');return q?[!!q.closest('.tm-wait'),"
                      "getComputedStyle(q.querySelector('p')).color,getComputedStyle(document.querySelector('.tm-lede')).color]:null})()")
         P.check("opened again, her own refusal is one quiet grey line, not a black wait (no false alarm)",
-                quiet and not quiet[0] and quiet[1] != quiet[2] and "more wait" not in P.text("alice"), quiet)
+                quiet and not quiet[0] and quiet[1] != quiet[2] and "more wait" not in P.text("alice")
+                and not P.do("alice", "eval", js="[...document.querySelectorAll('[aria-label]')].some(e=>/more waits? for you/.test(e.getAttribute('aria-label')))"), quiet)
         P.click("alice", "Read them")
         P.see("alice", "on another Huddle page of this computer")
         P.check("... read, it says where each was refused (the page keeps nothing in the browser), and that bob was told",

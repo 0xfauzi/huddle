@@ -57,9 +57,10 @@ Z.hit=(ov,xa,xb)=>{const L=G?G.x0-4:-1e9,R=G?G.x0+G.w+4:1e9;let a=Math.max(L,xa)
 /* the words on the clock: which part of the day, and the way back to now when the window stands in the past; the hours
    themselves are the handle: the wheel zooms there, the keys move and zoom when they have the focus */
 Z.axis=(cv,o)=>{if(!G)return;const{h}=C(),cur=st(G.p),past=cur.mode==='pin'&&G.v1<G.d1-1e-3;
- const pick=(t,m)=>{const on=m?cur.mode==='last'&&Math.abs(cur.span-m)<.01:cur.mode==='day';
-  const b=h('button',{cls:'zr9b',role:'radio','aria-checked':String(on),tabindex:on?'0':'-1',on:()=>{if(on)return;if(!m)put(G.d0,G.d1,{soft:1,say:'The whole day.'});else put(G.d1-m,G.d1,{soft:1,say:`The ${t.toLowerCase()}.`})}},t);return b};
- const words=h('div',{cls:'zr9'+(o.above?' up':''),role:'radiogroup','aria-label':'Time shown'},past?h('button',{cls:'lnk zr9now',on:()=>put(G.v1-span()<G.d0?G.d0:G.d1-span(),G.d1,{soft:1,say:'Back to now.'})},'Back to now'):null,RANGES.filter(([,m])=>!m||G.d1-G.d0>m+.5).map(([t,m])=>pick(t,m)));
+ /* which part of the day: one of a few, all in view (docs/look.md); none is marked while the window stands elsewhere */
+ const R=RANGES.filter(([,m])=>!m||G.d1-G.d0>m+.5),at=cur.mode==='day'?0:cur.mode==='last'?(R.find(([,m])=>m&&Math.abs(cur.span-m)<.01)?.[1]??null):null,K=HUD.kit;
+ const words=h('div',{cls:'zr9'+(o.above?' up':'')},past?K.act('back','Back to now',()=>put(G.v1-span()<G.d0?G.d0:G.d1-span(),G.d1,{soft:1,say:'Back to now.'}),{key:'zr9:now:'+(G.p||''),cls:'zr9now'}):null,
+  (g=>{for(const b of g.querySelectorAll('button'))b.classList.add('zr9b');return g})(K.one({key:'zr9:'+(G.p||''),label:'Time shown',opts:R.map(([t,m])=>[m,t]),at,set:m=>{const t=R.find(x=>x[1]===m)?.[0]||'';if(!m)put(G.d0,G.d1,{soft:1,say:'The whole day.'});else put(G.d1-m,G.d1,{soft:1,say:`The ${t.toLowerCase()}.`})}})));
  words.style.left=o.left+'px';words.style.top=(o.above?-30:0)+'px';if(o.width)words.style.width=o.width+'px';cv.append(words);
  /* the hours: a strip over the labels that takes the wheel, the keys and the drag; what it says is the window */
  const hand=h('div',{cls:'zh9',tabindex:'0',role:'group','aria-label':`${said()} Plus and minus zoom, the arrows move it, End comes back to now.`});hand.style.left='0';hand.style.width=G.x0+G.w+'px';cv.append(hand);
