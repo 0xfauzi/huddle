@@ -150,8 +150,9 @@ their rules, starts a session, and looks after this computer.
   opens a list; "write to Claude too" or "only watch", and "on my network" or "somewhere else", stand open side by side
   in place (docs/look.md); what this computer lacks (Claude Code, a folder,
   Huddle's window, a way to reach someone elsewhere) is said in that screen, with what to do. Its one window comes next,
-  then each step it takes, each with its own icon: grey for a step to come, in ink for the one it is on, a tick in your
-  colour for one done, a cross where it stopped, and under it what stays. The session then opens by itself.
+  then each step it takes, each with its own icon, as the window's ticket says it stands: grey for a step to come, in ink
+  for the one it is on, a tick in your colour for one done, a cross where it stopped, and under it what stays. The
+  name on the first screen has a pencil after it: it can be changed. The session then opens by itself.
   "Start a team without a session" stays a quiet action under it, an icon with its words. Open an invitation takes the `hd2-` line or the whole
   message, as the same field takes a team link or four words; reading uses nothing up, and each refusal says what to
   do. Inside the live session the host sees the invitation under their strand (`invited.js`): Copy the invitation and Take

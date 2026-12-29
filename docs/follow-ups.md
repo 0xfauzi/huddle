@@ -84,8 +84,6 @@ or keeps someone out. Everything else is written here and does not hold anything
   them apart with a short tag, and the list could use the same tag.
 - pair.md F9, F11 and F14 are in the live session's view and its windows, which another part of this work changes;
   they are left to it.
-- Start a session shows every step it will take as under way at once after Confirm, and marks them done or stopped
-  only at the end: the ticket says how far it got only when it is over (`done` in `/api/invited/start`).
 - The thin line from the host's strand to the invitation's ring is drawn once where the strand stands; while the
   session scrolls under the sticky strand it is not drawn again.
 - Before reading an invitation a person's own strand is blue (they are "you"); once read, the host takes blue and the
