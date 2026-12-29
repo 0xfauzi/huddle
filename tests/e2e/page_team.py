@@ -1276,7 +1276,7 @@ def part_names():
         W.check("bob's Project axis: no hour beside now at 19:0x", ax and "19:00" not in ax, ax)
         W.shot("bob", "project")
         # Who may do what, on alice's page: carol's drive, 18:48 to 18:52
-        W.click("alice", "More", exact=True)
+        # (Who may do what stands in the team's row of icons: no More to open first)
         W.click("alice", "Who may do what")
         W.see("alice", "taken back 18:52")
         geo = W.do("alice", "eval", js="""(() => { const st = document.querySelector('.rg-stage'), sb = st.getBoundingClientRect();

@@ -87,7 +87,14 @@ K.stay=(old,neu)=>{const O=kits(old);if(!O.size)return;const N=kits(neu);for(con
 const kit=(key,e,give)=>{e.dataset.kit=key;give?.(e);return e};
 {const E=Element.prototype,rc=E.replaceChildren;E.replaceChildren=function(...k){k=k.flat(9).filter(x=>x!=null&&x!==false);
  if(!this.isConnected||!this.querySelector('[data-kit]')||!k.some(x=>x.nodeType===1&&(x.matches('[data-kit]')||x.querySelector('[data-kit]'))))return rc.apply(this,k);
- const old=[...this.childNodes].filter(x=>!k.includes(x));this.append(...k);K.stay(old,k);for(const x of old)x.remove()}}
+ /* old and new stand in the page together for a moment, and the browser's scroll anchoring would take that for a move
+    and scroll the page by it: anchoring is held off for this one change, and the scroll is left as a plain
+    replaceChildren leaves it (what stands above the view and changes height moves what is below it, no more) */
+ let sc=this.parentElement;while(sc&&!(sc.scrollHeight>sc.clientHeight&&/(auto|scroll)/.test(getComputedStyle(sc).overflowY)))sc=sc.parentElement;sc=sc||document.scrollingElement;
+ const r0=this.getBoundingClientRect(),v0=sc===document.scrollingElement?0:sc.getBoundingClientRect().top,t0=sc.scrollTop,was=sc.k9was??sc.style.overflowAnchor;sc.k9was=was;sc.style.overflowAnchor='none';
+ const old=[...this.childNodes].filter(x=>!k.includes(x));this.append(...k);K.stay(old,k);for(const x of old)x.remove();
+ const h1=this.getBoundingClientRect().height;sc.scrollTop=t0+(r0.bottom<=v0?h1-r0.height:0);
+ /* (the browser anchors in the frame after, so it stays off until then) */clearTimeout(sc.k9anc);sc.k9anc=setTimeout(()=>requestAnimationFrame(()=>requestAnimationFrame(()=>{sc.style.overflowAnchor=was;sc.k9was=null})),0)}}
 
 /* ---------- the name of an icon ----------
    One label for the whole page, over everything, so that no panel cuts it off. It waits a moment, then follows at once

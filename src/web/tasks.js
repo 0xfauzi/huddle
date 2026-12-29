@@ -133,13 +133,13 @@ function news(t){if(t.draft)return null;const other=you(t.to)?t.from:t.to,out=[]
 function acts(t){const can=new Set(t.can||[]),A=ui.ans?.id===t.id?ui.ans:null;
  if(A)return answerForm(t,A);
  const out=[],say=(k,w)=>()=>{ui.more=null;ui.ans={id:t.id,kind:k,words:'',label:w};C.redraw();requestAnimationFrame(()=>C.$(`#tka9`)?.focus())};
- /* drawn as icons with a short word: what one would do next stands first, the other answers behind one press (docs/look.md) */
+ /* drawn as icons with a short word: what one would do next stands first, the other answers beside it, all in view (at most four: none behind a press, docs/look.md) */
  const K=HUD.kit,k=w=>`tsk:${t.id}:${w}`,open=()=>filled++>0;
  const A9={result:()=>K.act('ok','Result',say('result','The result'),{key:k('result'),label:'Give the result'}),progress:()=>K.act('msg','How it goes',say('progress','How it goes'),{key:k('progress'),label:'Say how it goes'}),
   blocked:()=>K.act('hold','Blocked',say('blocked','What blocks it'),{key:k('blocked')}),decline:()=>K.act('no','Decline',say('decline','Why, if you want to say'),{key:k('decline')})};
  if(t.state!=='asked'&&can.has('result')){const blocked=t.state==='blocked',first=blocked?A9.progress():A9.result();
   const rest=[blocked?A9.result():A9.progress(),blocked?null:A9.blocked(),A9.decline()].filter(Boolean);
-  out.push(first,...(ui.more===t.id?rest:[K.ib('more','Other answers',()=>{ui.more=t.id;C.redraw()},{key:k('more'),more:'false',cls:'q'})]))}
+  out.push(first,...rest)}
  if(can.has('send'))out.push(K.btn('up','Read and send',()=>openDraft(t),{key:k('send'),open:open()}),K.ib('bin','Do not send',()=>act({act:'discard',id:t.id},()=>C.say('The handover was not sent, and is gone.')),{key:k('discard'),cls:'q'}));
  if(can.has('take'))out.push(K.btn('hand','Take it',()=>act({act:'answer',id:t.id,kind:'take',words:''}),{key:k('take'),open:open()}));
  if(can.has('decline')&&t.state==='asked')out.push(A9.decline());

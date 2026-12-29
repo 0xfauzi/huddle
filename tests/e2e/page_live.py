@@ -420,7 +420,7 @@ def part_live_last():
         until(lambda: "s-carol" in P.text("alice") or "carol" in js(P, "alice", "JSON.stringify(HUD.core.view().sessions.map(s=>s.person))"), 30)
         os.kill(P.pid("carol"), 9)
         row = ("(()=>{const s=HUD.core.view().sessions.find(s=>s.person==='carol');if(!s)return 'none';"
-               "const e=document.querySelector(`section.sess[data-s=\"${CSS.escape(s.id)}\"]`);return e?e.innerText:'no row'})()")
+               "const e=document.querySelector(`section.sess[data-s=\"${CSS.escape(s.id)}\"]`);return e?e.innerText+' '+[...e.querySelectorAll('[aria-label]')].map(x=>x.getAttribute('aria-label')).join(' | '):'no row'})()")
         until(lambda: "carol is away" in (js(P, "alice", row) or ""), 60, step=2)
         r = js(P, "alice", row) or ""
         P.check("carol's Huddle gone: alice's day says carol is away, not that her session ended",

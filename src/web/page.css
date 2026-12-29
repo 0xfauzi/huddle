@@ -354,9 +354,9 @@ body.side9on #tdraw .tax:not(.now){color:var(--off)}
 .tm-axis{position:absolute;left:0;right:0;top:0;height:30px}
 .tm-t{position:absolute;top:4px;font-size:14px;line-height:18px;color:var(--mid);transform:translateX(-50%);white-space:nowrap;font-variant-numeric:tabular-nums}
 .tm-t.st{transform:none}.tm-t.en{transform:translateX(-100%)}.tm-t.now{color:var(--ink);font-weight:600}
-.tm-acts{position:absolute;top:0;right:0;display:flex;gap:6px 18px;align-items:baseline;justify-content:flex-end;flex-wrap:wrap}
+.tm-acts{position:absolute;top:-10px;right:0;display:flex;gap:6px 18px;align-items:center;justify-content:flex-end;flex-wrap:wrap}
 .tm-acts.nar{position:static;justify-content:flex-start;margin-top:26px}
-.tm-acts .lnk{font-size:15px;color:var(--ink)}
+.tm-acts .lnk{font-size:15px;color:var(--ink)}.tm-ics{display:flex;gap:0}.tm-acts .ka9{color:var(--ink)}
 .tm-find{width:150px;font-size:15px}
 .tm-s{stroke:none}
 .tm-hair{fill:none;stroke-linecap:butt}
@@ -1268,14 +1268,11 @@ ul.hl9 li .k{grid-column:3;grid-row:1}
 #cover .tm-t.st{margin-left:0}
 /* ---------- team (p9-team): the links in one line, the rest under one word; steps under a name ---------- */
 .tm-acts:not(.nar){flex-wrap:nowrap;white-space:nowrap}
-.tm-acts .tm-rest{position:absolute;right:0;bottom:100%;margin-bottom:10px;display:flex;gap:6px 18px;white-space:nowrap}
 /* (a big team's links take two lines below 1420: the rest opens under the second, beside the word that opened it) */
-@media(max-width:1419px){.tm-acts.big:not(.nar) .tm-rest{bottom:auto;top:100%;margin:5px 0 0}}
-.tm-acts.nar .tm-rest{position:static;flex-basis:100%;margin:0;flex-wrap:wrap}
 .tm-acts{font-size:15px;line-height:21px;font-weight:400;letter-spacing:normal}.tm-acts .tm-find{width:128px;font:inherit;padding:0 0 6px}.tm-acts .tm-find::placeholder{color:var(--off)}
 /* a big team: Find a person at the names' x, the links after it on the same line, the last at the right margin */
 .tm-acts.big:not(.nar){flex-wrap:wrap;justify-content:flex-end;gap:5px 18px}.tm-acts.big .tm-find{flex:1 1 88px;width:88px;min-width:0;max-width:128px}
-.tm-acts .tm-g{display:contents}.tm-acts.big:not(.nar)>.tm-g{display:flex;gap:18px;align-items:baseline;justify-content:flex-end}
+.tm-acts .tm-g{display:contents}.tm-acts.big:not(.nar)>.tm-g{display:flex;gap:6px;align-items:center;justify-content:flex-end}
 .tm-acts.big:not(.nar)>.tm-g:first-child{flex:1 0 auto}.tm-acts.big:not(.nar) .lnk{flex:none}
 .tm-r>.row9{margin-top:12px}
 /* (on a phone a button on the Team keeps the pill's 34 px; its target grows to 44 px around it, moving nothing) */
@@ -1628,7 +1625,7 @@ header.finding9 #zoom,header.finding9 #find9{display:none}
 .sr9q{display:block;width:100%;max-width:none;border:0;border-bottom:1.5px solid var(--bar);border-radius:0;background:none;color:var(--ink);font-family:Host,system-ui,sans-serif;padding:0 0 8px;outline:none}
 .sr9q:focus{border-bottom-color:var(--ink)}.sr9q::placeholder{color:var(--mid)}.sr9q::-webkit-search-cancel-button{display:none}
 .sr9say{margin:14px 0 0;font-size:15px;line-height:21px;color:var(--mid);max-width:78ch;text-wrap:pretty}.sr9say .ink{color:var(--ink)}
-.sr9nar{margin-top:22px}.sr9n{margin:0;font-size:14px;line-height:26px;color:var(--mid)}.sr9nl{display:inline-block;width:92px;color:var(--mid)}
+.sr9nar{margin-top:22px}.sr9fr{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;margin-bottom:10px}.sr9by{display:flex;flex-wrap:wrap;gap:0 16px}.sr9by .ka9.sr9op{color:var(--ink);font-weight:500}.sr9by .ka9[aria-expanded=true] .ic9{transform:rotate(180deg)}.sr9on9{display:flex;flex-wrap:wrap;align-items:center;gap:6px 16px;margin-top:8px;font-size:14px;color:var(--mid)}.sr9chip{display:inline-flex;align-items:center;gap:2px}.sr9chip b{color:var(--ink);font-weight:500}.sr9chip .kb9{width:32px;height:32px}.sr9n{margin:0;font-size:14px;line-height:26px;color:var(--mid)}.sr9nl{display:inline-block;width:92px;color:var(--mid)}
 .sr9n .lnk{font-size:14px;color:var(--ink)}.sr9nb{margin-right:4px}.sr9n>.sr9nb:not(:has(+.sr9c)){margin-right:18px}.sr9c{font-variant-numeric:tabular-nums;margin-right:10px}.sr9n .sr9op{text-decoration-color:var(--ink);font-weight:600}.sr9vals{margin-top:2px}.sr9on b{color:var(--ink);font-weight:600}.sr9on .sr9x9{color:var(--mid)}.sr9on .sr9all9{margin-left:18px}.sr9n.sr9x{padding-left:92px;line-height:19px;margin-top:4px}
 .sr9d{position:relative;margin-top:30px}.sr9d .tm-r{white-space:nowrap}.sr9d .tm-t.st{margin-left:0}.sr9more{margin:0;font-size:13px;color:var(--mid)}
 .sr9day h2{display:flex;align-items:baseline;gap:16px;font-size:15px;font-weight:600;margin:30px 0 6px}.sr9od{margin-left:auto;font-weight:400}
@@ -1721,6 +1718,7 @@ header.finding9 #zoom,header.finding9 #find9{display:none}
 @media(max-width:899px){.th9row>.th9f{grid-column:1}}
 /* ---- round 2 ---- */
 /* a near row's meta stays within 640 px and wraps under itself; the row never widens */
+#cv .lb .kb9.tk9{width:30px;height:30px;vertical-align:middle;margin-block:-8px}#cv .lb .kb9.tk9 .ic9{width:19px;height:19px}
 #cv .lb small.meta9:has(.near9){display:inline-block;max-width:640px}
 #cv .lb.fold9 small.meta9{display:block;max-width:640px}
 #cv .lb.fold9 p{max-width:640px}
