@@ -1060,6 +1060,15 @@ struct ActBody {
     action: crate::live::Action,
 }
 
+/// `POST /api/live/may`: let a guest write too, or only watch (DESIGN.md, "Writing together").
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct MayBody {
+    session: String,
+    person: String,
+    may: String,
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct SessionBody {
@@ -1782,6 +1791,14 @@ impl Daemon {
                     return reply_json(json!({ "said": "You left." }));
                 }
                 match self.live_act_on(conn, Some(b.session), b.action, true).await {
+                    Ok(a) => reply_json(json!(a)),
+                    Err(e) => said_no(e),
+                }
+            }
+            "/api/live/may" => {
+                let Some(b) = parse::<MayBody>(body) else { return refuse(StatusCode::BAD_REQUEST) };
+                let action = crate::live::Action::May { person: b.person, may: b.may };
+                match self.live_act_on(conn, Some(b.session), action, true).await {
                     Ok(a) => reply_json(json!(a)),
                     Err(e) => said_no(e),
                 }

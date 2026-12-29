@@ -233,6 +233,12 @@ pub enum Wire {
     Together {
         frame: Box<crate::together::Frame>,
     },
+    /// From a guest's machine to the host's, on a link whose other end announced `live::FEATURE` there and
+    /// `live::WRITE_FEATURE` in its presence: take this person's prompt `id` that waits out of the queue.
+    LiveOut {
+        session: String,
+        id: String,
+    },
 }
 
 /// What a machine tells its teammates about itself.
@@ -2319,6 +2325,7 @@ impl Net {
             Wire::LiveState { session, info } => daemon.take_live_state(peer, session, info),
             Wire::LiveEvent { session, item } => daemon.take_live_event(peer, session, *item),
             Wire::LiveStop { session, turn } => daemon.take_live_stop(peer, link, session, turn),
+            Wire::LiveOut { session, id } => daemon.take_live_out(peer, link, session, id),
             _ if !announced(&self.earlier_links.lock().unwrap(), &peer, link) => {
                 log(&format!("earlier-turn frame from {} on a link that does not take them: ignored", peer.fmt_short()))
             }
@@ -3303,6 +3310,7 @@ mod tests {
             watch_grant: input.grant.clone(),
             drive_grant: None,
             replies: true,
+            write: None,
         };
         let frames = [
             Wire::JoinAsk { session: input.session.clone() },

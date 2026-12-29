@@ -111,8 +111,12 @@ struct Turn {
 }
 
 /// A host prompt waiting for the agent to be idle.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 struct Queued {
+    /// Its number in the session's one queue (`daemon::write`), its id there, and when it was sent.
+    order: u64,
+    id: String,
+    at: i64,
     /// What the agent gets.
     text: String,
     /// What the views show.
@@ -550,7 +554,7 @@ impl Daemon {
     // Sending to guests, or a test's stand-in for it.
 
     /// Sends a live frame to `peer` on `link`, if its machine took `live::FEATURE` on that link.
-    fn send_live(&self, peer: &EndpointId, link: u64, w: Wire) -> bool {
+    pub(super) fn send_live(&self, peer: &EndpointId, link: u64, w: Wire) -> bool {
         #[cfg(test)]
         if let Some(f) = self.fake_joined.lock().unwrap().as_mut() {
             let ok = f.links.get(peer) == Some(&link) && !f.no_live.contains(peer);
@@ -1468,6 +1472,7 @@ impl Daemon {
                     live: true,
                     since: util::now_ms(),
                     page: false,
+                    together: super::write::Together::new(spec.agent == crate::agent::CLAUDE_CODE),
                 },
             );
             st.push(super::joined::row(
@@ -1947,11 +1952,13 @@ impl Daemon {
             };
             // Mail waiting for it, while the host drives: it goes in as a turn of its own (`live_mail_turn`).
             let queued = queued || (!run.codex() && self.live_driver(&id).is_none() && self.live_mail_waits(&run.key));
+            let together = self.together_on(&id);
             // The run's lock is never taken while `joined` is held.
             let something = idle
                 && (queued
                     || self.joined.lock().unwrap().hosted.get(&id).is_some_and(|h| {
-                        h.driver != Driver::Host && h.waiting.iter().any(|p| p.signed.body.role == Role::Drive)
+                        (h.driver != Driver::Host || h.together.on)
+                            && h.waiting.iter().any(|p| p.signed.body.role == Role::Drive)
                     }));
             if something {
                 self.live_history_before(&id, &run.folder).await;
@@ -1974,6 +1981,17 @@ impl Daemon {
                 }
                 _ => None,
             };
+            // Writing together: whose turn is next is the smallest number that waits, the host's or a guest's.
+            let host_order = run.st.lock().unwrap().queue.front().map(|q| q.order);
+            let guest_next = if together {
+                match (host_order, next_guest.as_ref().map(|(p, _)| p.order)) {
+                    (Some(h), Some(g)) => g < h,
+                    (None, Some(_)) => true,
+                    _ => false,
+                }
+            } else {
+                self.live_driver(&id).is_some()
+            };
             enum Next {
                 Host(Queued),
                 Mail(String, String, Vec<String>),
@@ -1984,12 +2002,12 @@ impl Daemon {
             // The run's lock is never taken while `joined` is held (info_of takes them the other way round).
             let next = if !run.st.lock().unwrap().idle() {
                 Next::Nothing
-            } else if self.live_driver(&id).is_none() {
+            } else if !guest_next {
                 // (taken out first: the run's lock is not held below, where the queue is put back to or mail is read)
                 let popped = run.st.lock().unwrap().queue.pop_front();
                 match popped {
                     // A pass that came in between: the prompt waits for the host again.
-                    Some(q) if self.live_driver(&id).is_some() => {
+                    Some(q) if !together && self.live_driver(&id).is_some() => {
                         run.st.lock().unwrap().queue.push_front(q);
                         Next::Nothing
                     }
@@ -2003,7 +2021,7 @@ impl Daemon {
             } else {
                 let mut js = self.joined.lock().unwrap();
                 let Some(h) = js.hosted.get_mut(&id) else { return };
-                if h.driver == Driver::Host {
+                if h.driver == Driver::Host && !h.together.on {
                     Next::Nothing
                 } else if let Some((p, _)) =
                     next_guest.filter(|(p, _)| h.waiting.iter().any(|w| w.signed.body.id == p.signed.body.id))
@@ -2019,7 +2037,7 @@ impl Daemon {
                     match fault {
                         Some((why, lost)) => Next::Refused(p, why, lost),
                         None => {
-                            let epoch = h.epoch;
+                            let epoch = p.signed.body.epoch;
                             h.writing = Some(p.signed.body.id.clone());
                             Next::Guest(p, epoch)
                         }
@@ -2045,6 +2063,8 @@ impl Daemon {
                     self.joined_changed.notify_waiters();
                 }
                 Next::Host(q) => {
+                    // The record says the host's prompts go in from here, if it named a guest last.
+                    self.turn_owner(&id, None);
                     let mut st = run.st.lock().unwrap();
                     if !self.live_write(
                         &run,
@@ -2058,6 +2078,7 @@ impl Daemon {
                     }
                 }
                 Next::Mail(text, shown, ids) => {
+                    self.turn_owner(&id, None);
                     // The host's session takes it: the turn is the host's, its text says whose message it is (the
                     // writer is not in the session, so is never drawn as one who sent it a turn).
                     let written = {
@@ -2072,7 +2093,15 @@ impl Daemon {
                 }
                 Next::Guest(p, epoch) => {
                     let b = &p.signed.body;
-                    if let Err(why) = self.record_guest_turn(&p.signed, &p.text, "direct") {
+                    // The record names whose prompts go in from here (`daemon::write`): its last driver change row
+                    // before this turn's row must name this guest, machine and epoch.
+                    let owned = self.turn_owner(&id, Some((&b.guest, p.signed.by, &b.grant, b.epoch)));
+                    let recorded = if owned {
+                        self.record_guest_turn(&p.signed, &p.text, "direct")
+                    } else {
+                        Err("the approval record could not be written".into())
+                    };
+                    if let Err(why) = recorded {
                         self.set_live_writing(&id);
                         let w = Wire::GuestReceipt {
                             id: b.id.clone(),
@@ -2501,7 +2530,7 @@ impl Daemon {
                 let st = run.st.lock().unwrap();
                 st.idle() && !st.queue.is_empty()
             };
-            if kick || waits && self.live_driver(&run.session).is_none() {
+            if kick || waits && (self.live_driver(&run.session).is_none() || self.together_on(&run.session)) {
                 self.live_kick(&run.session);
             }
             // No host view.
@@ -2797,7 +2826,14 @@ impl Daemon {
                     let mut people =
                         vec![Person { name: self.person.clone(), role: "host".into(), colour: 0, connected: true }];
                     for (i, g) in guests.iter().enumerate() {
-                        let role = if h.driver.person() == Some(g.person.as_str()) { "driver" } else { "guest" };
+                        let writes = h.together.writers.values().any(|w| w.person == g.person);
+                        let role = if h.driver.person() == Some(g.person.as_str()) {
+                            "driver"
+                        } else if writes {
+                            "writer"
+                        } else {
+                            "guest"
+                        };
                         people.push(Person {
                             name: g.person.clone(),
                             role: role.into(),
@@ -2811,6 +2847,24 @@ impl Daemon {
             }
         };
         let no_pass = if run.codex() && self.gate_covers(repo.as_deref()) { st.gate_fault.clone() } else { None };
+        // Writing together: who may write, and what waits, the host's and the guests' in one order.
+        let (together, mut next) = {
+            let js = self.joined.lock().unwrap();
+            match js.hosted.get(&run.session) {
+                Some(h) => (h.together.on, super::write::waiting_of(h)),
+                None => (false, Vec::new()),
+            }
+        };
+        let writers = self.writers_of(&run.session);
+        if together {
+            next.extend(st.queue.iter().map(|q| {
+                let n = live::Next { id: q.id.clone(), by: None, text: q.shown.clone(), at: q.at };
+                (q.order, n)
+            }));
+            next.sort_by_key(|(o, _)| *o);
+        } else {
+            next.clear();
+        }
         Info {
             session: run.session.clone(),
             label: run.label.clone(),
@@ -2852,6 +2906,10 @@ impl Daemon {
             beat_ms: live::BEAT_MS,
             wheel: self.wheel_info(&run.session),
             asks: !run.codex(),
+            together,
+            writers,
+            next: next.into_iter().map(|(_, n)| n).collect(),
+            older: self.older_guests(&run.session),
         }
     }
 
@@ -3259,7 +3317,9 @@ impl Daemon {
                             let l = self.live.lock().unwrap();
                             let drives =
                                 l.guest.info.as_ref().and_then(|i| i.driver.as_deref()) == Some(self.person.as_str());
-                            if drives { Role::Drive } else { Role::Suggest }
+                            drop(l);
+                            // Writing together: the host let this person write (`daemon::write`).
+                            if drives || self.guest_writes() { Role::Drive } else { Role::Suggest }
                         };
                         if let Some(host) = self.live.lock().unwrap().guest.info.as_ref().map(|i| i.host.clone())
                             && let Some(why) = live::guest_text_fault(&text, &host)
@@ -3278,6 +3338,7 @@ impl Daemon {
                         said(format!("Your {} is on its way to {host}.", role.noun()))
                     }
                     Action::Stop => said(self.live_guest_stop()?),
+                    Action::TakeOut { id } => said(self.guest_take_out(&id)?),
                     Action::GiveBack => said(self.live_guest_give_back()?),
                     Action::GiveBackAfter { text } => said(self.wheel_give_back_after(&text)?),
                     Action::Wheel { what, .. } => said(match what.as_str() {
@@ -3329,6 +3390,14 @@ impl Daemon {
             Action::Unqueue { text } => {
                 let (said, text) = self.live_unqueue(&run, &text)?;
                 Ok(LiveActed { said, confirm: None, text: Some(text) })
+            }
+            Action::TakeOut { id } => self.live_take_out(&run, &id),
+            Action::May { person, may } => {
+                if may == "write" {
+                    self.live_pass_refresh(&run.session).await;
+                }
+                let (said, confirm) = self.live_may(&run.session, &person, &may, acting)?;
+                Ok(LiveActed { said, confirm, text: None })
             }
             Action::End => {
                 self.live_end(&run.session, &format!("{} ended it", self.person)).await;
@@ -3462,24 +3531,31 @@ impl Daemon {
             let h = js.hosted.get(&run.session).ok_or_else(|| anyhow!("{} is no longer live.", run.label))?;
             (h.driver.person().map(str::to_string), h.epoch)
         };
-        if seen != 0 && seen != epoch {
+        // Writing together: the host's prompt takes its place in the one queue; nobody's right changes.
+        let together = self.together_on(&run.session);
+        if !together && seen != 0 && seen != epoch {
             bail!("The driver changed: look again.");
         }
-        if let Some(d) = driver {
+        if let Some(d) = driver.filter(|_| !together) {
             if !take {
                 bail!("{d} drives: take back first (`:take`), or send with take.");
             }
             self.take(Some(&run.session), false)?;
         }
+        let order = self.next_order(&run.session);
         // Said as it is: in at once when the agent is idle and nothing waits before it, else after what runs.
         let at_once;
         {
             let mut st = run.st.lock().unwrap();
-            if st.queue.len() >= live::MAX_HOST_QUEUE {
-                bail!("{} of your prompts are waiting already.", live::MAX_HOST_QUEUE);
+            let max = if together { live::MAX_NEXT_PER_PERSON } else { live::MAX_HOST_QUEUE };
+            if st.queue.len() >= max {
+                bail!("{max} of your prompts wait already: send this one once one has gone in.");
             }
-            at_once = st.idle() && st.queue.is_empty();
+            at_once = st.idle() && st.queue.is_empty() && !self.guest_waits(&run.session);
             st.queue.push_back(Queued {
+                order,
+                id: ulid::Ulid::generate().to_string(),
+                at: now(),
                 text: text.clone(),
                 shown: text,
                 suggested_by: from.as_ref().map(|f| f.0.clone()),
@@ -3513,6 +3589,81 @@ impl Daemon {
         Ok((format!("Taken back: it does not go to {}.", run.agent_name()), whole))
     }
 
+    /// The host takes a waiting prompt out of the queue by its id: one of theirs (its words come back for the box), or
+    /// a guest's (who is told).
+    fn live_take_out(&self, run: &Run, id: &str) -> Result<LiveActed> {
+        let own = {
+            let mut st = run.st.lock().unwrap();
+            let i = st.queue.iter().position(|q| q.id == id);
+            let q = i.and_then(|i| st.queue.remove(i));
+            if q.is_some() {
+                self.live_info(run, &mut st);
+            }
+            q
+        };
+        if let Some(q) = own {
+            let said = format!("Taken out: it does not go to {}.", run.agent_name());
+            // A suggestion the host sent: its author was told it went; now they are told it did not.
+            if let Some(who) = &q.suggested_by {
+                self.live_info_now(
+                    &run.session,
+                    Some(format!("{} took out {who}\u{2019}s suggestion: it does not go in.", self.person)),
+                );
+            }
+            return Ok(LiveActed { said, confirm: None, text: q.suggested_by.is_none().then_some(q.shown) });
+        }
+        match self.take_out_guest(&run.session, id) {
+            Some(said) => Ok(LiveActed { said, confirm: None, text: None }),
+            None => bail!("It has gone to {} already: it can no longer be taken out.", run.agent_name()),
+        }
+    }
+
+    /// Stops the running turn of `person` in the live session `id`, if one of theirs runs (they no longer write):
+    /// `because` on every page, beside the turn it stopped. Whether one was stopped.
+    pub(super) fn live_stop_person(&self, id: &str, person: &str, because: &str) -> bool {
+        let Some(run) = self.live_run(id) else { return false };
+        let mut st = run.st.lock().unwrap();
+        let mut stopped = None;
+        if let Some(t) = st.running.as_mut()
+            && matches!(&t.source, Source::Guest { person: p, .. } | Source::SelfStarted { by: Some((p, _)) } if p == person)
+        {
+            if !t.stop {
+                t.stop = true;
+                t.stop_sent = now();
+                let _ = run.engine.interrupt();
+            }
+            stopped = Some(t.turn);
+        }
+        let Some(turn) = stopped else { return false };
+        // A question of that turn that waited for the host goes with it.
+        let mut text = format!("{because} {person}\u{2019}s turn was stopped; what was changed stays.");
+        if let Some(a) = st.pending.values().next() {
+            let what = asked_words(&a.tool, &a.input, &run.folder, a.too_large);
+            text.push_str(&format!(
+                " Claude was waiting for {} to allow {what}: it was not done, and nothing waits for an answer now.",
+                self.person
+            ));
+        }
+        self.live_background_note(&run, &mut st);
+        self.live_info(&run, &mut st);
+        self.live_emit(
+            &run,
+            &mut st,
+            Event::Notice { kind: "driver".into(), text, turn: Some(turn), files: Vec::new() },
+        );
+        true
+    }
+
+    /// The state of the live session `id` goes to every page again, with `said` on each, if any.
+    pub(super) fn live_info_now(&self, id: &str, said: Option<String>) {
+        let Some(run) = self.live_run(id) else { return };
+        let mut st = run.st.lock().unwrap();
+        self.live_info(&run, &mut st);
+        if let Some(text) = said {
+            self.live_notice(&run, &mut st, "may", text);
+        }
+    }
+
     /// The host's prompt, made from the suggestion taken with `code`. One this run does not know any more (Huddle
     /// started again meanwhile) goes in as any prompt of the host's.
     fn live_send_from(self: &Arc<Self>, run: &Arc<Run>, code: &str, text: String, seen: u64) -> Result<String> {
@@ -3534,10 +3685,11 @@ impl Daemon {
                 .find(|p| p.signed.body.role == Role::Suggest && super::confirm::code_matches(code, &p.code));
             (h.driver.person().map(str::to_string), h.epoch, p.map(|p| (p.text.clone(), p.signed.body.clone())))
         };
-        if seen != 0 && seen != epoch {
+        let together = self.together_on(&run.session);
+        if !together && seen != 0 && seen != epoch {
             bail!("The driver changed: look again.");
         }
-        if let Some(d) = driver {
+        if let Some(d) = driver.filter(|_| !together) {
             bail!("{d} drives: take back first, then send it.");
         }
         let Some((text, input)) = found else { bail!("No waiting suggestion has code {code} here.") };
@@ -3548,11 +3700,20 @@ impl Daemon {
         self.turn(code, None)?;
         let prompt = crate::render::guest_sent_text(&input, &text);
         let guest = input.guest.clone();
+        let order = self.next_order(&run.session);
         let at_once;
         {
             let mut st = run.st.lock().unwrap();
-            at_once = st.idle() && st.queue.is_empty();
-            st.queue.push_back(Queued { text: prompt, shown: text, suggested_by: Some(input.guest), changed: false });
+            at_once = st.idle() && st.queue.is_empty() && !self.guest_waits(&run.session);
+            st.queue.push_back(Queued {
+                order,
+                id: ulid::Ulid::generate().to_string(),
+                at: now(),
+                text: prompt,
+                shown: text,
+                suggested_by: Some(input.guest),
+                changed: false,
+            });
             self.live_info(run, &mut st);
         }
         self.live_kick(&run.session);
@@ -4878,6 +5039,7 @@ mod tests {
             shown: "x".into(),
             suggested_by: None,
             changed: false,
+            ..Default::default()
         });
         w.a.live_kick(&w.id);
         tokio::time::sleep(Duration::from_millis(100)).await;
@@ -4920,6 +5082,7 @@ mod tests {
             shown: "t".into(),
             suggested_by: None,
             changed: false,
+            ..Default::default()
         });
         w.a.live_kick(&w.id);
         until(|| run.st.lock().unwrap().running.is_some()).await;
