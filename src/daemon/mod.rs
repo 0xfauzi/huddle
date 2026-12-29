@@ -26,6 +26,7 @@ mod gate;
 mod grants;
 mod history;
 mod intent;
+mod invited;
 mod joined;
 mod leave;
 mod live;
@@ -158,6 +159,8 @@ pub async fn run(service: bool, after: bool) -> Result<()> {
     {
         log(&format!("network not started: {e:#}"));
     }
+    // Invitations into live sessions of the daemon before this one end with them.
+    daemon.invited_sweep();
     // Normally the service's daemon; a daemon started some other way stands in for it while it runs.
     if daemon.cfg().tray() && (service || crate::setup::service_installed()) {
         tokio::spawn(tray());
@@ -301,6 +304,8 @@ pub struct Daemon {
     net_lock: tokio::sync::Mutex<()>,
     /// Recent message times per sender, for the rate limit.
     rate: Mutex<HashMap<String, VecDeque<Instant>>>,
+    /// Invitations into live sessions made here (`invited`).
+    invited: invited::Invited,
     /// What is for this machine's person, and what their screen was told (see `foryou`). A leaf lock.
     foryou: Mutex<foryou::ForYou>,
     /// Woken when what is for the person changed, for the pages' streams.
@@ -642,6 +647,7 @@ impl Daemon {
             net_lock: tokio::sync::Mutex::new(()),
             rate: Mutex::new(HashMap::new()),
             foryou: Mutex::new(foryou::ForYou::new()),
+            invited: Default::default(),
             foryou_changed: Notify::new(),
             foryou_poke: Notify::new(),
             asks: Mutex::new(HashMap::new()),

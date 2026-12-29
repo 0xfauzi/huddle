@@ -1735,6 +1735,7 @@ impl Daemon {
             crate::daemon::point::PATH => reply_json(self.point_get(q.get("session").map_or("", |s| s.as_str()))),
             p if super::decide::ours(p) => self.record9_get(q).map_or_else(said_no, reply_json),
             p if follow::ours(p) => self.web_follow_get(conn, p, q).await,
+            p if invited::ours(p) => self.web_invited_get(p, q).await,
             p if foryou::ours(p) => self.web_foryou_get(q),
             p if strip::ours(p) => self.web_strip_get(),
             p if tasks::ours(p) => self.web_tasks_get(q),
@@ -1840,6 +1841,7 @@ impl Daemon {
             crate::daemon::writing::PATH => reply_json(self.writing_post(body)),
             crate::daemon::point::PATH => reply_json(self.point_post(body)),
             p if follow::ours(p) => self.web_follow_post(conn, p, body).await,
+            p if invited::ours(p) => self.web_invited_post(token, conn, p, body).await,
             p if foryou::ours(p) => self.web_foryou_post(token, p, body),
             p if strip::ours(p) => self.web_strip_post(p, body).await,
             p if tasks::ours(p) => self.web_tasks_post(body).await,
@@ -2413,6 +2415,7 @@ pub(super) use drafts::forget_file as forget_drafts_file;
 mod folder;
 mod follow;
 mod foryou;
+mod invited;
 pub(super) mod lifecycle;
 mod parts;
 mod record;
