@@ -138,6 +138,7 @@ class Part:
                  STORY_OPENED=os.path.join(self.D, f"opened-{who}"))
         if not self.write:
             e["HUDDLE_TEST_NO_FEATURE"] = "live-write-v1"
+        e.update(getattr(self, "extra", {}).get(who, {}))  # a script's own, per person (a slow Claude Code, ...)
         return e
 
     def cli(self, who, *args, timeout=180):
@@ -185,6 +186,9 @@ if a[:1] == ["mcp"]:
     elif a[1:2] == ["remove"]:
         s.pop([x for x in a[2:] if not x.startswith("-") and x != "user"][-1], None)
     json.dump(v, open(cfg, "w")); sys.exit(0)
+# A Claude Code that takes its time to start, as a real one does (HUDDLE_FAKE_START_MS, from a Part's extra)
+if os.environ.get("HUDDLE_FAKE_START_MS"):
+    import time; time.sleep(int(os.environ["HUDDLE_FAKE_START_MS"]) / 1000)
 # A session: Huddle's MCP server runs beside it with the session's id, as Claude Code runs the servers it lists, so
 # the session has its name in the team and can be written to. A child keeps it for as long as the session (this
 # process, which becomes the stream stand-in, keeping its pid for Claude Code's registry) runs.
