@@ -53,3 +53,5 @@ or keeps someone out. Everything else is written here and does not hold anything
 - A point being written goes out of sight when the next turn starts and the page shows the newest turn. Its words are
   kept: they show again on the turn it was started on. The page should say so, or stay on that turn while someone
   writes.
+- What happened today, scrolled up: "N new lines since you scrolled up" once said 24 where 3 were new (one run on a
+  busy computer; the next run was right). The lines themselves were right.
