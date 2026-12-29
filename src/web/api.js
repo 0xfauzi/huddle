@@ -80,7 +80,7 @@ function agents(r){const since=r.since||Date.now()-14*DAY,from=midnight(Date.now
  const out=(r.agents||[]).map(a=>{const ss=(a.sessions||[]).filter(t=>t>=from),days=Array(14).fill(0);for(const t of ss){const i=Math.round((midnight(t)-from)/DAY);if(i>=0&&i<14)days[i]++}
   const pr=a.problems||[];return{id:a.id,kind:LABEL[a.id]||a.id,name:a.name,hint:a.hint||null,state:!a.connected?'found':a.finished?'connected':'unfinished',problems:pr,
    note:a.connected&&!a.finished&&pr.length?[pr[0].what.replace(/^./,c=>c.toUpperCase())+': '+pr[0].detail,todo(pr[0].todo)].filter(Boolean).join('. ').replace(/\.\./g,'.'):null,files:[],sessions:ss,days,spans:a.spans||[],connected_at:a.connected_at||null,last_hook:a.last_hook||null,open:a.open??null,health:a.health||null}});
- for(const n of r.not_found||[])out.push({id:typeof n==='string'?n:n.id||n.name,name:typeof n==='string'?n:n.name||n.id,state:'missing',days:[],sessions:[],files:[],problems:[]});
+ for(const n of r.not_found||[])out.push({id:typeof n==='string'?n:n.id||n.name,name:typeof n==='string'?n:n.name||n.id,looked:typeof n==='string'?null:n.looked||null,state:'missing',days:[],sessions:[],files:[],problems:[]});
  return{agents:out,service:!!r.service,byUp:!!r.workspace,since,days_from:from}}
 /* GET /api/settings: the values by the keys `huddle config` uses */
 function settings(r){const v=r.values||{},ppl={};for(const[k,x]of Object.entries(v))if(k.startsWith('inbound.people.')&&x)ppl[k.slice(15)]=x;

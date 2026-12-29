@@ -25,6 +25,7 @@ N.section=(P,o={})=>{if(o.ended)return[];const name=P.name,v=load(name),g=got.ge
   K.fold(`ntf:${name}:all`,!v.mute,sw('waits','hold','Something waits for you'),sw('asks','invite','Someone asks you to look or to join'),sw('finished','end','A turn of yours ends'),sw('answers','flag','Work you asked for moves on'),
    K.sw({key:`ntf:${name}:quiet`,icon:'moon',word:'Quiet hours',on:quiet,set:x=>x?hours('22:00','08:00'):hours('','')}),
    K.fold(`ntf:${name}:hours`,quiet,K.span({key:`ntf:${name}:span`,label:'Quiet hours',from:v.quiet_from,to:v.quiet_to,set:hours})))));
+ if(!v.mute&&!(v.quiet_until>Date.now()))out.push(h('p',{cls:'say m'},'Quiet for an hour, in every project: ',D.lnk('This computer',()=>HUD.nav.place('computer')),'.'));
  if(ui.bad&&ui.bad.name===name)out.push(D.bad(ui.bad.t,true));
  /* what this does not change, said once */
  out.push(D.say(v.show==='off'?'This computer shows nothing on its screen at all now: This computer, What is for you.':v.quiet_until>Date.now()?`This computer is quiet until ${C.hm(v.quiet_until)}.`:'Only what shows here changes. Everything still waits on this page.','m'));

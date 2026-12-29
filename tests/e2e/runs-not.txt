@@ -27,3 +27,4 @@ leftovers.py: used by others
 page_story.py: used by others
 person.py: used by others
 proofs.py: used by others
+gate_ask_claude.py: needs the Claude Code program on PATH (no account); run by hand when Claude Code changes

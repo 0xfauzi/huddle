@@ -22,7 +22,7 @@ The last column is a walk through the page, and `tests/e2e/page_cover.py` (part 
   of approvals. `health`: This computer, once its checks are read.
 - `newproj`: New project. `start`: a computer in no team.
 - `> X` clicks X; `= words`: those words are on the page then.
-- `proj`: the project day, then The project api: people, repositories, rules (its panel). `who`: Team, More, Who may
+- `proj`: the project day, then Settings of api: people, repositories, rules (its panel). `who`: Team, More, Who may
   do what.
 - Before the walks, alice has given bob two rights in api that run now and taken a third back, carol may change api,
   and bob lets alice approve his commands; before the rows of what waits for her, bob's agent asks her, and before the
@@ -104,7 +104,7 @@ A row whose check fails in the tour fails the part.
 | `huddle project create` | New project: its name (with the name Huddle will use under it, Its name in Huddle), its repositories, Make it | `newproj = Make it` |
 | `huddle project create --repo` | New project: the repositories seen here, pressed, or another typed (Repository, as owner/name or its address) | `newproj = Repository, as owner/name` |
 | `huddle project add` | The project, its people: "bob, not in this project. Add" (through Huddle's window) | story:live |
-| `huddle project remove` | The project's panel (The project api: people, repositories, rules): press a person, Take bob out | `proj > bob, in api = Take bob out` |
+| `huddle project remove` | The project's panel (Settings of api: people, repositories, rules): press a person, Take bob out | `proj > bob, in api = Take bob out` |
 | `huddle project repo` | The project's panel: Add a repository (as owner/name or its address) | `proj > Add a repository = Repository, as owner/name` |
 | `huddle project repo --remove` | The project's panel: Take out, beside each repository (the panel, then Huddle's window, name the rules that stop counting) | `proj = Take out` |
 | `huddle project admin` | The project's panel: press a person, Let them change the project (through Huddle's window) | `proj > bob, in api = Let them change the project` |

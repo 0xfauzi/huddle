@@ -67,7 +67,7 @@ def run(width):
         P.see("alice", "bob asks to join", ms=30000)
         if not until(lambda: ev(P, "alice", HIT)["asks"] == 1, 30):
             raise Step("the ask never stood at the session's row on alice's day")
-        offers = ev(P, "alice", "[...document.querySelectorAll('button')].filter(b=>b.offsetParent&&/^Let bob join$/.test(b.textContent.trim())).length")
+        offers = ev(P, "alice", "[...document.querySelectorAll('button')].filter(b=>b.offsetParent&&/^Let bob (?:watch it|join)$/.test(b.textContent.trim())).length")
         if offers:
             raise Step("before the words were compared, the page offers Let bob join (refused when pressed)")
         check(P, "1-first", ["Compare words with bob"])

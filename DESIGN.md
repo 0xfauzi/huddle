@@ -1720,6 +1720,24 @@ as a teammate's words, not the user's), or say that no answer came, that no team
 approver's queue is full, that the input is too large, or that the gate could not check the call. No reason mentions
 `huddle gate off`.
 
+A rule that waits for you. A policy whose approvers are `["@you"]` (`gate::YOU`; the page's "you", `huddle gate set
+... --approver me`; it names no teammate beside it) sends nothing to anyone: for a call it gates, the daemon answers
+`ask` and writes an `asked_here` row (tool, input hash, project, rule, permission mode), and the hook prints
+`{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"ask","permissionDecisionReason":R}}` and
+exits 0, so Claude Code asks its own person, also for a call its own allow rules or mode would let through. Their
+answer is Claude Code's, not signed and not seen here; a post-tool report of that call writes no `ungated` row. It asks
+only for Claude Code in the modes `default`, `acceptEdits`, `plan` and `auto`. Codex's hooks page says an "ask" is
+parsed but not supported and the call continues, so for Codex the call is refused (`denied_local`), as it is in
+`bypassPermissions`, `dontAsk`, an unknown mode or none, where Claude Code's documents do not say an ask is shown. A
+hook that does not know `ask` reads such a verdict as a deny with its reason, and an older daemon that folds the
+policy finds no teammate named `@you` (no person can have that name) and refuses: the call stays gated either way.
+`tests/e2e/gate_ask_claude.py` checks Claude Code's side against the real program with a stand-in model API: on
+2026-12-29, Claude Code 2.1.358 on Linux asked (a `can_use_tool` request in stream-json) in every mode named above and
+also in `dontAsk` and `bypassPermissions`, with and without an allow rule covering the call, and the call ran only when
+allowed; without the hook the allow rule let it run; `claude -p` with no one to answer refused it. The interactive
+terminal prompt itself was not run. Changing the approvers from teammates to you, or back, goes through Huddle's
+window like every other change of approvers.
+
 Timing ladder, from the policy wait W and the largest wait Wmax among the policies: the request's deadline is
 `created_at + min(W, budget - 20 s)`; the hook's own deadline is the budget, `Wmax + 20 s`, from its start; the
 settings timeout is `Wmax + 40 s`. So the gate denies with its own reason before the agent cancels the hook, and Wmax

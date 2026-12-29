@@ -230,9 +230,9 @@ def payload(tool="Bash", tool_input=None, call=None):
             "tool_use_id": call}
 
 
-def gate(p, budget=30, **extra):
+def gate(p, budget=30, agent="claude-code", **extra):
     """Starts the gate hook on payload `p`."""
-    proc = subprocess.Popen([BIN, "gate-hook", "claude-code", "--budget", str(budget)], env=env("alice", **extra),
+    proc = subprocess.Popen([BIN, "gate-hook", agent, "--budget", str(budget)], env=env("alice", **extra),
                             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     proc.stdin.write(json.dumps(p).encode())
     proc.stdin.close()
@@ -479,6 +479,32 @@ try:
           not frames("alice", "approval_ask", tap_lines("alice")[mark:]))
     out = in_terminal("alice", ["gate", "set", "web", "writes", "--approver", "bob"])
     check("alice names bob again", "now wait for bob's approval" in out, out)
+
+    # 4b. The rule waits for alice herself: Claude Code asks her, also in a mode its settings would let a call run in;
+    # Codex cannot ask, so there the call is refused; nothing goes to a teammate.
+    out = in_terminal("alice", ["gate", "set", "web", "writes", "--approver", "me"])
+    check("alice sets web's rule to wait for her own yes",
+          "now wait for your own yes" in out, out)
+    mark = len(tap_lines("alice"))
+    for mode in ("default", "acceptEdits", "plan", "auto"):
+        p = payload()
+        p["permission_mode"] = mode
+        code, stdout, stderr, took = done(gate(p))
+        decision, why = reason(stdout)
+        check(f"4b. {mode}: exit 0 with permissionDecision ask, at once", code == 0 and decision == "ask"
+              and "wait for your yes" in (why or "") and took < 10, f"{code} {stdout!r} {stderr!r}")
+        check(f"and an asked_here row for it ({mode})", "asked_here" in [r["kind"] for r in rows_for("alice", p["tool_use_id"])])
+    for agent, mode in (("codex", "default"), ("claude-code", "bypassPermissions"), ("claude-code", "dontAsk")):
+        p = payload()
+        p["permission_mode"] = mode
+        code, stdout, stderr, took = done(gate(p, agent=agent))
+        decision, why = reason(stdout)
+        check(f"4b. {agent} in {mode}: refused, exit 2, and it says why", code == 2 and decision == "deny"
+              and "was not run" in (why or ""), f"{code} {stdout!r}")
+    check("no approval_ask left alice's machine for any of them",
+          not frames("alice", "approval_ask", tap_lines("alice")[mark:]))
+    out = in_terminal("alice", ["gate", "set", "web", "writes", "--approver", "bob"])
+    check("alice names bob once more", "now wait for bob's approval" in out, out)
 
     # 5. Expired. From revoking G1 until G4 is held, bob holds a live grant only while G2 and G3 are live: the tap
     # indexes of the stretches without one are kept for case 15.

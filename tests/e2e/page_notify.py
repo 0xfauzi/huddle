@@ -47,7 +47,7 @@ def panel(P, who):
     P.click(who, "Project", within="Zoom", withinRole="navigation")
     if P.B("count", who, text="Before an agent acts", exact=True).get("value"):
         return
-    P.click(who, "The project api: people, repositories, rules")
+    P.click(who, "Settings of api: people, repositories, rules")
     P.see(who, "On this computer\u2019s screen", ms=20000)
     P.see(who, "Something waits for you", ms=20000)
 

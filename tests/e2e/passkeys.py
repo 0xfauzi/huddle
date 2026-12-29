@@ -589,7 +589,7 @@ try:
           cli("bob", "project"))
     browser("place", who="alice", project="tools")
     browser("press", who="alice", name="tools", quick=True)
-    browser("press", who="alice", name="The project tools: people, repositories, rules", quick=True)
+    browser("press", who="alice", name="Settings of tools: people, repositories, rules", quick=True)
     t = browser("panel", who="alice", want="Yours.")
     browser("shot", who="alice", name="project-panel")
     print("      the panel says:", t.get("text", "")[-1200:].replace("\n", " | "))
@@ -671,7 +671,7 @@ try:
     check("L3. her first turn runs", "fake reply to: Read src/lib.rs" in t.get("text", ""), json.dumps(t)[:600])
     # bob may only watch: what he had is taken back, at once and with no passkey, and watching is given.
     live("place", who="alice", project="web")
-    live("press", who="alice", name="The project web: people, repositories, rules", quick=True)
+    live("press", who="alice", name="Settings of web: people, repositories, rules", quick=True)
     live("press", who="alice", name="bob…", quick=True)
     live("press", who="alice", name="Take back: bob may drive when you let them", quick=True)
     live("press", who="alice", name="Take back: bob may watch your sessions in full", quick=True)

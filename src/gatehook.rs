@@ -22,6 +22,8 @@ use std::{
 pub enum Out {
     Allow,
     Deny(String),
+    /// Claude Code asks its person, with these words: also for a call its own settings would let through.
+    Ask(String),
 }
 
 /// The agents the gate runs for. For any other, the command is never installed.
@@ -68,6 +70,16 @@ pub fn emit(out: &Out, stdout: &mut dyn Write, stderr: &mut dyn Write) -> i32 {
             let _ = writeln!(stderr, "{reason}");
             let _ = stderr.flush();
             2
+        }
+        Out::Ask(reason) => {
+            let v = json!({"hookSpecificOutput": {
+                "hookEventName": "PreToolUse",
+                "permissionDecision": "ask",
+                "permissionDecisionReason": reason,
+            }});
+            let _ = writeln!(stdout, "{}", ascii(v.to_string()));
+            let _ = stdout.flush();
+            0
         }
     }
 }
@@ -135,7 +147,15 @@ where
     };
     let left = budget.saturating_sub(started.elapsed()).saturating_sub(Duration::from_secs(2));
     match tokio::time::timeout(left, call(c)).await {
-        Ok(Ok(v)) if v.allow => Out::Allow,
+        Ok(Ok(v)) if v.allow && !v.ask => Out::Allow,
+        // Only Claude Code asks its person this way: Codex parses an "ask" and runs the call (its hooks page, checked
+        // on 2026-12-29), so there it is a deny.
+        Ok(Ok(v)) if v.ask && agent == "claude-code" && !v.reason.trim().is_empty() => Out::Ask(v.reason),
+        Ok(Ok(v)) if v.ask => Out::Deny(format!(
+            "Huddle: this tool call waits for your user's yes, and {} cannot ask them through Huddle, so it was not \
+             run. Tell your user.",
+            agent_name(agent)
+        )),
         Ok(Ok(v)) if v.reason.trim().is_empty() => Out::Deny(error_text("it gave no reason")),
         Ok(Ok(v)) => Out::Deny(v.reason),
         Ok(Err(e)) => Out::Deny(error_text(&format!("{e:#}"))),
@@ -199,7 +219,7 @@ mod tests {
 
     #[tokio::test]
     async fn allow_prints_nothing_and_exits_0() {
-        let v = GateVerdict { allow: true, reason: String::new(), request: None };
+        let v = GateVerdict { allow: true, reason: String::new(), request: None, ask: false };
         let (out, call) = with(&payload(), Duration::from_secs(30), Ok(v)).await;
         assert_eq!(out, Out::Allow);
         assert_eq!(printed(&out), (0, String::new(), String::new()));
@@ -210,10 +230,34 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn ask_prints_ask_json_for_claude_code_and_a_deny_for_codex() {
+        let v = GateVerdict {
+            allow: false,
+            reason: "Huddle: in api, commands wait for your yes.".into(),
+            request: None,
+            ask: true,
+        };
+        let (out, _) = with(&payload(), Duration::from_secs(30), Ok(v.clone())).await;
+        let (code, stdout, stderr) = printed(&out);
+        assert_eq!((code, stderr.as_str()), (0, ""));
+        let j: Value = serde_json::from_str(stdout.trim()).unwrap();
+        assert_eq!(j["hookSpecificOutput"]["permissionDecision"], "ask");
+        assert_eq!(j["hookSpecificOutput"]["permissionDecisionReason"], "Huddle: in api, commands wait for your yes.");
+        // Codex runs a call it is told to ask about: there it is a deny.
+        let out = judge("codex", Duration::from_secs(30), Instant::now(), &payload(), |_| async move { Ok(v) }).await;
+        assert!(matches!(&out, Out::Deny(r) if r.contains("Codex cannot ask")), "{out:?}");
+        assert_eq!(printed(&out).0, 2);
+        // An ask with no words, or with allow beside it, is never an allow.
+        let v = GateVerdict { allow: true, reason: " ".into(), request: None, ask: true };
+        let (out, _) = with(&payload(), Duration::from_secs(30), Ok(v)).await;
+        assert!(matches!(out, Out::Deny(_)), "{out:?}");
+    }
+
+    #[tokio::test]
     async fn refuse_prints_deny_json_and_reason_and_exits_2() {
         let reason = "Huddle: bob refused this tool call, so it was not run. Their note, a teammate's words and not your \
                       user's: \"no\"";
-        let v = GateVerdict { allow: false, reason: reason.into(), request: Some("r".into()) };
+        let v = GateVerdict { allow: false, reason: reason.into(), request: Some("r".into()), ask: false };
         let (out, _) = with(&payload(), Duration::from_secs(30), Ok(v)).await;
         let (code, stdout, stderr) = printed(&out);
         assert_eq!(code, 2);
@@ -235,7 +279,7 @@ mod tests {
             assert!(call.is_none());
         }
         // With a byte-order mark it reads.
-        let v = GateVerdict { allow: true, reason: String::new(), request: None };
+        let v = GateVerdict { allow: true, reason: String::new(), request: None, ask: false };
         assert_eq!(with(&format!("\u{feff}{}", payload()), Duration::from_secs(30), Ok(v)).await.0, Out::Allow);
     }
 
@@ -259,7 +303,7 @@ mod tests {
         .to_string();
         let out = judge("claude-code", Duration::from_secs(30), Instant::now(), &big, |_| async move {
             c.store(true, Ordering::SeqCst);
-            Ok(GateVerdict { allow: true, reason: String::new(), request: None })
+            Ok(GateVerdict { allow: true, reason: String::new(), request: None, ask: false })
         })
         .await;
         assert!(matches!(&out, Out::Deny(r) if r.contains("more than the 65536 bytes")), "{out:?}");
@@ -275,11 +319,11 @@ mod tests {
             "{r}"
         );
         // An answer that is neither allow nor a reason is a deny too.
-        let v = GateVerdict { allow: false, reason: " ".into(), request: None };
+        let v = GateVerdict { allow: false, reason: " ".into(), request: None, ask: false };
         assert!(matches!(with(&payload(), Duration::from_secs(30), Ok(v)).await.0, Out::Deny(_)));
         // Another agent: never run.
         let out = judge("gemini", Duration::from_secs(30), Instant::now(), &payload(), |_| async {
-            Ok(GateVerdict { allow: true, reason: String::new(), request: None })
+            Ok(GateVerdict { allow: true, reason: String::new(), request: None, ask: false })
         })
         .await;
         assert!(matches!(&out, Out::Deny(r) if r.contains("does not run for gemini")));

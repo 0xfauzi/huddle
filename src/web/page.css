@@ -2167,7 +2167,6 @@ section.fold9 svg path.tm-hair{stroke-linecap:round}
 #map .nxw9 .lnk{font-size:15px}#ends .old9{margin:2px 0 0;color:var(--mid);font-size:14px}
 /* writing together: what each person may do stays one phrase; the button goes under it where the column is narrow */
 .end.wt9{flex-wrap:wrap}.end.wt9>span{white-space:nowrap}#map .nxw9s{position:static;padding:0;margin-bottom:8px}
-=======
 /* the way in (start.js): the sentence with its choices in place, your strand to be, the window's code, each step as Huddle does it;
    the invitation as the person invited reads it */
 #start .way9s{margin:44px 0 0;font-size:27px;line-height:42px;letter-spacing:-.025em;color:var(--mid);max-width:1100px}#start .way9s>span{display:block}
@@ -2200,3 +2199,9 @@ section.fold9 svg path.tm-hair{stroke-linecap:round}
 #todo .iv9end,#todo .iv9said,#todo .iv9chk small{display:block;color:var(--mid);font-size:14px;line-height:19px}
 #todo .iv9chk small{margin-top:2px}#todo .iv9w{margin-top:10px}#todo .iv9w p{font-size:14px;line-height:20px}
 #todo .iv9mk p{font-size:15px;line-height:22px}
+=======
+/* a rule nobody can answer, said at the top of the project (day.js): on its own line under the people, in the list's flow */
+#who li.g9top{flex-basis:100%;order:99;margin:4px 0 0;color:var(--ink)}#who li.g9top .say{margin:0;max-width:640px;font-size:15px;line-height:22px}#who li.g9top .row9{margin-top:6px}
+/* a name on Team opens that person (what they did today, the conversation, the rights, taking them out): it looks pressable,
+   as every other word that does something (walks/day.md finding 14); hover still draws the line in their colour */
+.tm-r .nm{text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:5px;text-decoration-color:var(--bar)}
