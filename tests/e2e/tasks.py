@@ -38,10 +38,10 @@ def tool(m, n, name, args):
 def press(P, who, title, button):
     """Press `button` in the row of the task called `title` on who's page."""
     js = ("(()=>{const r=[...document.querySelectorAll('#tasks9 .tsk9r')].find(r=>r.querySelector('.nm9')?.textContent===%s);"
-          "const bs=r?[...r.querySelectorAll('button')]:[],b=bs.find(b=>b.textContent===%s);"
+          "const bs=r?[...r.querySelectorAll('button')]:[],b=bs.find(b=>(b.getAttribute('aria-label')||b.textContent.trim())===%s||b.textContent.trim()===%s);"
           # (an answer behind "Other answers" is one press further)
-          "const o=!b&&bs.find(b=>b.textContent==='Other answers');if(o){o.click();return false}if(b)b.click();return !!b})()") % (
-        json.dumps(title), json.dumps(button))
+          "const o=!b&&bs.find(b=>b.getAttribute('aria-label')==='Other answers');if(o){o.click();return false}if(b)b.click();return !!b})()") % (
+        json.dumps(title), json.dumps(button), json.dumps(button))
     if not S.until(lambda: P.do(who, "eval", js=js), 20):
         raise S.Step(f"{who}: no {button} at {title}\n--- the page said:\n" + P.text(who)[-2500:])
 
@@ -221,7 +221,7 @@ def main():
         P.do("alice", "size", width=1440, height=900)
         pictures(P, "alice", "done-pill", "document.querySelector('header')")
         pictures(P, "alice", "new-in-now", "document.querySelector('#feed9 .hap9now')")
-        pictures(P, "alice", "new-in-row", "[...document.querySelectorAll('#tasks9 .tsk9r button')].find(b=>b.textContent==='Seen')")
+        pictures(P, "alice", "new-in-row", "[...document.querySelectorAll('#tasks9 .tsk9r button')].find(b=>b.textContent.trim()==='Seen')")
         press(P, "alice", "Review the login redirect change", "Seen")
         P.check("Seen beside the row: no longer new", S.until(lambda: not news(P)[0], 15), news(P))
         # declined, in the terminal: told as the others are

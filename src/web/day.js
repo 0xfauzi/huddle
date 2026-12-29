@@ -20,13 +20,13 @@ S.confirmed=(where,st)=>{if(where==='gate-top')HUD.rights?.reload?.();if(where==
 
 /* ---------- after the day is drawn ---------- */
 S.after=(P,V,g)=>{if(!PJ&&!loadingP)loadP();
- const pl=C.$('#plist');if(pl&&HUD.state?.team&&!pl.querySelector('.p9n'))pl.append(h('button',{cls:'p9n',on:()=>HUD.nav.place('newproj')},'New project'));
+ const pl=C.$('#plist');if(pl&&HUD.state?.team&&!pl.querySelector('.p9n'))pl.append(HUD.kit.ib('plus','New project',()=>HUD.nav.place('newproj'),{key:'hd:newproj',cls:'p9n q'}));
  const mineAny=(C.view()?.projects||[]).some(p=>p.people.some(q=>q.me));
  if(P.loose&&!mineAny&&HUD.state?.team){V.prepend(none());const cv=C.$('#cv',V),R=ranRows();if(cv&&R?.rows?.length){cv.hidden=true;/* the repository rows draw what Earlier would list: one drawing, no table under it */C.$('#past',V)?.remove()}const wh=C.$('#who',V);if(wh)wh.hidden=true;/* the headline is the title: no second title line above it (design3 ?p9=proj-none) */if(pl)pl.hidden=true;return}
  if(pl)pl.hidden=false;
  if(P.loose)return;
  const vp=C.view().projects.find(p=>p.name===P.name);
- const who=C.$('#who',V);if(who){const open=C.side()?.p9===P.name;who.append(h('li',{cls:'p9repo'},D.lnk('Settings',()=>open?C.closeSide():C.openSide({p9:P.name}),{'aria-expanded':String(!!open),'aria-label':`Settings of ${P.name}: people, repositories, rules`})))}
+ const who=C.$('#who',V);if(who){const open=C.side()?.p9===P.name;{const b=HUD.kit.ib('set',`Settings of ${P.name}: people, repositories, rules`,()=>C.side()?.p9===P.name?C.closeSide():C.openSide({p9:P.name}),{key:'hd:settings',tip:'Settings',more:String(!!open),cls:'q'});who.append(h('li',{cls:'p9repo'},b))}}
  /* a rule that counts here and nobody can answer: every call it holds is refused, the person's own agent's too. Said at
     the top of the project, with the ways out (walks/day.md finding 1) */
  {const un=S.unanswered(P.name);if(un&&!C.$('.g9top',V)){const p=un.p,cdT=D.code('gate-top');const say=h('li',{cls:'g9top'},h('p',{cls:'say warn'},`In ${P.name}, ${un.named.length?`the rule waits for ${C.list(un.named)}, who may not approve here now`:'the rule waits for someone who may approve, and nobody may now'}: each of these calls is refused at once, also your own agent\u2019s.`),
@@ -180,7 +180,7 @@ S.holdLine=s=>{const now=Date.now(),V=C.view()?.sessions||[],narrow=(document.qu
  const is=s.end?[]:(s.intents||[]).filter(i=>i.until>now);
  if(is.length&&mine){const nm=i=>h('span',{cls:'mono',title:i.file},S.fname(i.file)),part=(xs,w)=>xs.length?[w,nm(xs[0]),xs.length>1?` and ${xs.length-1} more`:'']:[],ch=is.filter(i=>!i.said),sd=is.filter(i=>i.said);
   const go=()=>API.viewAct({act:'let_go',session:s.id}).then(r=>{C.say(r?.said||'Let go');C.refetch(0)},e=>C.say(e.message));
-  return h('small',{cls:'near9 hold9'},'Teammates are told it ',...part(ch,'changed '),ch.length&&sd.length?' and ':'',...part(sd,'is about to edit '),sd.length?` until ${C.hm(Math.max(...sd.map(i=>i.until)))}`:'','. ',h('button',{cls:'tk',type:'button',on:go},'Let go'))}
+  return h('small',{cls:'near9 hold9'},'Teammates are told it ',...part(ch,'changed '),ch.length&&sd.length?' and ':'',...part(sd,'is about to edit '),sd.length?` until ${C.hm(Math.max(...sd.map(i=>i.until)))}`:'','. ',HUD.kit.act('out','Let go',go,{key:'letgo:'+s.id,cls:'tk9'}))}
  if(is.length){const f=is.find(i=>i.said&&(narrow||!(i.turned||[]).length));if(f)return h('small',{cls:'near9 hold9'},'About to edit ',h('span',{cls:'mono'},f.file.endsWith('/')?f.file:C.base(f.file)),` until ${C.hm(f.until)}`)}
  const ws=[];for(const o of V){if(o.end||o.person===s.person)continue;for(const i of o.intents||[]){const t0=i.until>now&&(i.turned||[]).find(t=>t.session===s.id);if(t0)ws.push(S.fname(i.file)+': '+(o.person===C.me()?`turned to it at ${C.hm(t0.at)}, which your ${o.label||C.agentName(o.agent)} ${i.said?'is about to edit':'changed'}`:S.heldWords(o,s,i,t0.at)))}}
  if(ws.length)return h('small',{cls:'near9 hold9','data-held9r':s.id},ws[0],...(ws.length>1?[h('br'),ws.length>2?`${ws[1]}, and ${ws.length-2} more`:ws[1]]:[]));
@@ -306,7 +306,7 @@ function newSession(P,g){let go;const me=C.me(),st=ui.ns[P.name]||(ui.ns[P.name]
  const lab=h('div',{cls:'ns9 lab'},h('h2',{cls:'nm9'},'New session'),h('p',{},'Start ',hasCodex?D.pick(AG.find(a=>a[0]===st.agent)[1],AG,v=>{st.agent=v;C.redraw()},'Agent'):'Claude Code',' in ',h('span',{cls:'fs9'},folderBtn,'.')),
   h('small',{},codex?'Codex starts in its own terminal: open one in this folder and run codex there.':/* said once: while the list is open the check's sentence stands under the field, beside its Start */(ck=>ck&&ck!==ckd&&!fold&&(ck.shown||ck.path)===st.folder&&!ck.error&&!ck.wait&&!inRepos(P,ck.repo))(ui.checked)?ckSaid(P,ui.checked):/* a checked folder outside the project: who could join is said under the field, so not promised here */ckd&&!inRepos(P,ckd.repo)?'Live from the start.':others.length?liveWords(P,me):'Live from the start.'));
  go=async()=>{/* a path typed and not yet checked is the folder meant; none: the list opens, or says what is missing */if(ui.picking===P.name&&ui.typed.trim()){/* checked first, as Check it would: a folder outside the project's repositories is said, and its own Start in starts it */const p=ui.typed.trim();if(ui.checked?.path!==p||ui.checked.wait){await check(P,st);if(ui.checked?.path!==p||ui.checked.error||!inRepos(P,ui.checked.repo))return}st.folder=ui.checked.shown||p}if(!st.folder){if(ui.picking===P.name){ui.checked={error:'Type the folder\u2019s full path first, for example ~/code/web.'};C.redraw();C.$('#fold9 .ft9 input')?.focus()}else{ui.picking=P.name;C.redraw()}return}const r=await D.ask('new:'+P.name,API.startNew(st.folder));if(r.ok&&!r.confirm)C.refetch(100)};
- const act=h('div',{cls:'ns9 act'},ckd&&!cd?null:cd?D.wcode(cd.code,'It shows the folder and who may join. Nothing has started yet.',()=>D.hide('new:'+P.name)):codex?null:D.win(D.btn('Start it',go,'k o')),
+ const act=h('div',{cls:'ns9 act'},ckd&&!cd?null:cd?D.wcode(cd.code,'It shows the folder and who may join. Nothing has started yet.',()=>D.hide('new:'+P.name)):codex?null:D.win(HUD.kit.btn('start','Start it',go,{key:'ns9:start:'+P.name,open:true})),
   !codex&&!cd&&hasCodex?h('small',{},'Codex starts in its own terminal: open one in the folder and run codex there.'):null);
  /* the line it would be: from beside its words to an open ring at now */
  const line=D.svg(w,30);line.classList.add('ns9l');line.append(D.fibre(`M${nx-190} 15H${nx-16}`,D.col(me),1.5),D.ring(nx-9,15,me,{r:5.5}));

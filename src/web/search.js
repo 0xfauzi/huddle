@@ -91,7 +91,7 @@ S.refresh=()=>{if(ui.r)run(true)};
 S.head=()=>{const h1=$('h1');h1.hidden=false;h1.textContent=HUD.state?.team?.name||'Huddle'};
 let restored=false;
 S.draw=()=>{const root=$('#p9'),Wd=D.width()-(D.narrow()?32:56);const r=ui.r;
- const field=h('input',{cls:'tm-lede sr9q',type:'search','aria-label':'Find','data-k':'sr9q',placeholder:'Find what was said or changed',autocomplete:'off',spellcheck:'false',maxlength:'400','aria-describedby':'sr9say','aria-controls':'sr9list'});
+ const field=h('input',{cls:'tm-lede sr9q',type:'search','aria-label':'Find what was said or changed','data-k':'sr9q',placeholder:'Find what was said or changed',autocomplete:'off',spellcheck:'false',maxlength:'400','aria-describedby':'sr9say','aria-controls':'sr9list'});
  field.value=ui.q;
  field.oninput=()=>{ui.q=field.value;ui.limit=100;run(false)};
  field.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();run(true)}else if(e.key==='ArrowDown'){const f=$('#sr9list .sr9go');if(f){e.preventDefault();f.focus()}}else if(e.key==='Escape'&&ui.q){e.preventDefault();e.stopPropagation();ui.q='';ui.r=null;ui.n={};C.redraw()}};
@@ -189,7 +189,7 @@ function row(m,ws){
 
 /* ---- Find in the header, and "/" ---- */
 function btn(){if(document.getElementById('find9')){$('#srch9')?.remove();return}/* the large-project Find stands there: its answers lead here */
- let b=document.getElementById('srch9');if(!b){b=h('button',{id:'srch9',on:()=>{if(HUD.nav.where()==='search')$('#p9 .sr9q')?.focus();else HUD.nav.place('search')},'aria-keyshortcuts':'/'},'Find');$('#zoom').after(b)}
+ let b=document.getElementById('srch9');if(!b){/* an icon everybody knows: its name and its key come on hover and focus (docs/look.md) */b=HUD.kit.ib('find','Find',()=>{if(HUD.nav.where()==='search')$('#p9 .sr9q')?.focus();else HUD.nav.place('search')},{key:'hd:find',keys:'/'});b.id='srch9';b.setAttribute('aria-keyshortcuts','/');$('#zoom').after(b)}
  const here=HUD.nav.where?.()==='search';b.setAttribute('aria-pressed',String(here));document.querySelector('header')?.classList.toggle('srch9on',here)}
 SR.head=()=>{try{btn()}catch(e){}};
 addEventListener('keydown',e=>{if(e.key!=='/'||e.ctrlKey||e.metaKey||e.altKey||document.getElementById('find9'))return;const a=document.activeElement;if(/^(INPUT|TEXTAREA|SELECT)$/.test(a?.tagName||'')||a?.isContentEditable)return;if(!HUD.state?.team)return;e.preventDefault();if(HUD.nav.where()==='search')$('#p9 .sr9q')?.focus();else HUD.nav.place('search')});
