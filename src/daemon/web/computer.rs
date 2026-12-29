@@ -257,6 +257,8 @@ impl Daemon {
                 let peer = q.get("peer").filter(|p| !p.is_empty() && p.len() <= 200).cloned();
                 reply_json(words::health_words(self.page_health(peer).await))
             }
+            // while agents are being connected: how far each is
+            "/api/agents/progress" => reply_json(crate::setup::connecting_now()),
             // while a check runs: how far it is ("6 of 12") and what it asks now; `{}` when none runs
             "/api/health/progress" => {
                 let at = CHECKING.lock().unwrap_or_else(|e| e.into_inner()).get(&(Arc::as_ptr(self) as usize)).cloned();
@@ -579,6 +581,7 @@ impl Daemon {
                 Box::pin(async move {
                     // The window listed each change a dry run found. Files changed while it was open could make the
                     // run change more than it said: then nothing is done, and the page asks again.
+                    crate::setup::connecting(&ids);
                     let again = apply_apart(&exe, &ids, on, true).await?;
                     if again.changes != dry.changes || again.notes != dry.notes {
                         bail!(

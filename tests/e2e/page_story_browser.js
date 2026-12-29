@@ -66,7 +66,9 @@ const readline = require('readline');
         if (pages[m.page]) await pages[m.page].ctx.close();
         const ctx = await browser.newContext({ viewport: { width: m.width || 1440, height: m.height || 900 },
           deviceScaleFactor: m.scale || 1, colorScheme: m.dark ? 'dark' : 'light', permissions: ['clipboard-read', 'clipboard-write'],
-          ignoreHTTPSErrors: !!m.origin });
+          ignoreHTTPSErrors: !!m.origin,
+          // HUDDLE_FILM=<folder>: a film of the page, to judge how it moves
+          ...(process.env.HUDDLE_FILM ? { recordVideo: { dir: process.env.HUDDLE_FILM, size: { width: m.width || 1440, height: m.height || 900 } } } : {}) });
         // `shift`: the page's clock runs this many ms from the real one (a world on another day: page_back_live.py)
         if (m.shift) await ctx.clock.install({ time: Date.now() + m.shift });
         // `init`: a script that runs before the page's own (firstrun.py records every painted frame from the first)

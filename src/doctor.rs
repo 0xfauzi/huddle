@@ -169,7 +169,7 @@ pub async fn sections(daemon: Daemon, opts: &Options) -> Vec<Section> {
 }
 
 /// What the checks are at, as they run: `Some(question)` when one starts ("can this computer reach bob-mbp?"), `None`
-/// when one is done. The daemon's page shows it while it waits ("Checking, 6 of 12. Now: ...").
+/// when one is done. The daemon's page shows it while it waits ("Checking, 6 of 12: ...").
 pub type Tell<'a> = &'a (dyn Fn(Option<String>) + Sync);
 
 /// How many steps `sections_told` counts as done for these answers: Huddle itself, each relay, each other computer of

@@ -57,7 +57,25 @@ D.field=(cls,label,o={})=>{const i=h(o.wrap?'textarea':'input',{cls:'f9 '+cls,'a
  return i};
 /* the code for Huddle's window, shown where it was asked for */
 /* typed, and being done: the code has nothing more to say */
-D.doing=(b,more)=>h('div',{cls:'wc do9',role:'status'},h('i',{'aria-hidden':'true'}),h('p',{},h('b',{},b),more));
+/* WAITING, one look everywhere: something travels along a line (`run9`), and where Huddle knows how far it is, the
+   line grows with it (`D.grow`). Both go on from where they were when the page draws again, by the clock. */
+const RUN=1500,GROWN=new Map;
+/* `d` drawn as far as `to` (0..1) of its length: it gets there from as far as it stood under this key */
+D.grow=(key,d,col,w,to)=>{const p=D.fibre(d,col,w),g=GROWN.get(key),now=performance.now(),at=g?g.from+(g.to-g.from)*Math.min(1,(now-g.t)/g.ms):0,from=C.still.matches?to:at;
+ if(!g||g.to!==to)GROWN.set(key,{from,to,t:now,ms:Math.max(260,Math.abs(to-from)*1100)});const n=GROWN.get(key),ms=Math.max(1,n.ms-(now-n.t));
+ p.setAttribute('pathLength','1');p.style.strokeDasharray='1 2';p.style.strokeLinecap=to>0||at>0?'round':'butt';p.style.strokeDashoffset=1-n.to;if(!(at>0||to>0))p.style.visibility='hidden';
+ if(at!==n.to&&!C.still.matches)p.animate([{strokeDashoffset:1-at},{strokeDashoffset:1-n.to}],{duration:ms});return p};
+D.grownAway=key=>{for(const k of GROWN.keys())if(k.startsWith(key))GROWN.delete(k)};
+/* what travels: a short piece of the colour, from one end of `d` to the other, over and over; from `o.from` (0..1) of it
+   where that much is filled already, as it would not be seen on the filled part */
+D.run=(d,col,w,o={})=>{const p=D.fibre(d,col,w);p.setAttribute('pathLength','100');p.classList.add('trav9');if(o.from)p.style.setProperty('--r0',String((o.len||12)-o.from*100));p.style.strokeDasharray=`${o.len||12} 200`;p.style.animationDelay=`-${Math.round((performance.now()+(o.at||0))%RUN)}ms`;return p};
+/* the colour of the person at this computer; ink before they have one */
+D.mine=()=>{const me=HUD.state?.me;return me&&D.LOOK[me]?D.col(me):'var(--ink)'};
+/* a line of its own, for a wait that is not drawn already: `of` is how far, when that is known */
+D.going=(key,of,wd=300)=>{const s=D.svg(wd,12),d=`M3 6H${wd-3}`,c=D.mine();s.classList.add('hstrand','go9');s.append(D.hair(3,wd-3,6,null,{life:true}));
+ if(of==null||of<1)s.append(D.run(d,c,3,{len:14,from:of||0}));if(of!=null)s.append(D.grow('go:'+key,d,c,5,of));return s};
+/* `drawn`: the wait is in the drawing beside these words, so they have no line of their own */
+D.doing=(b,more,drawn)=>h('div',{cls:'do9',role:'status'},drawn?null:D.going(b),h('p',{},h('b',{},b),more));
 D.wcode=(code,what,hide)=>[...C.CODES.values()].some(c=>c.code===code&&c.doing)?D.doing('Confirmed.','Huddle is doing it now.'):h('div',{cls:'wc',role:'status'},h('strong',{cls:'mono','aria-label':'Code '+String(code).split('').join(' ')},code),h('p',{},h('b',{},'Type this code into the window Huddle opened.'),' ',what,/* the page cannot close Huddle's window (no route cancels it), so the sentence says so, whole, and the word to hide
    the code follows it (on its own row in a panel, as the prototype's Cancel) */hide?[' The window stays open until you answer it.',' ',h('span',{cls:'wch'},D.lnk('Hide the code',hide))]:null));
 /* are you sure: for what cannot be undone. win: a yes goes on in Huddle's window */

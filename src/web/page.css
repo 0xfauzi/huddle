@@ -203,7 +203,15 @@ body.bare header{display:none}
 .wc{display:flex;align-items:center;gap:22px;padding:10px 0 6px;flex-wrap:wrap}
 .wc strong{font:500 44px/1 Spline,monospace;letter-spacing:.08em}
 /* being done: the ring breathes, as the restart's does */
-.do9{gap:14px;flex-wrap:nowrap;align-items:flex-start}.do9 i{flex:none;width:12px;height:12px;margin-top:5px;border-radius:50%;border:2.5px solid var(--mine,var(--ink));animation:st9wait 1.6s ease-in-out infinite}@media(prefers-reduced-motion:reduce){.do9 i{animation:none}}
+.do9{padding:10px 0 6px}.do9 .go9{margin:0 0 12px}.do9 p{margin:0;color:var(--mid)}.do9 b{display:block;color:var(--ink)}
+/* waiting: a piece of the colour travels along the line (draw.js D.run), once in 1.5 s */
+.trav9{animation:trav9 1.5s cubic-bezier(.45,.05,.55,.95) infinite}@keyframes trav9{from{stroke-dashoffset:var(--r0,14)}to{stroke-dashoffset:-101}}
+/* the same under a word that says what is being waited for, and under a button that is at work (page.js, waits9) */
+.wait9{position:relative}.wait9::after{content:'';position:absolute;left:0;top:calc(100% + 5px);width:120px;height:2px;border-radius:2px;background:linear-gradient(var(--me9,var(--ink)) 0 0) no-repeat,var(--life);background-size:26px 2px,auto;animation:wait9 1.5s cubic-bezier(.45,.05,.55,.95) var(--w9,0s) infinite}
+.lead9.wait9::after{width:300px;height:3px;top:calc(100% + 12px);background-size:44px 3px,auto}
+button.wait9::after{left:16px;right:16px;width:auto;top:auto;bottom:5px;background-size:22px 2px,auto}
+@keyframes wait9{from{background-position:-44px 0,0 0}to{background-position:calc(100% + 44px) 0,0 0}}
+@media(prefers-reduced-motion:reduce){.trav9{animation:none;stroke-dashoffset:-44}.wait9::after{animation:none;background-position:50% 0,0 0}}
 /* under a pointer that has not moved since the redraw (page.js) */
 .k.hov9{opacity:.84;transition:none}.lnk.hov9{color:var(--ink);text-decoration-color:var(--ink);transition:none}.agp.hov9 b{text-decoration:underline;text-underline-offset:4px;text-decoration-thickness:1.5px}
 .wc p{margin:0;font-size:16px;line-height:22px;max-width:46ch;color:var(--mid)}.wc p b{display:block;color:var(--ink);font-size:15px}
@@ -2072,3 +2080,5 @@ section.fold9 svg path.tm-hair{stroke-linecap:round}
 .num9.tm9{width:5.2ch;font-variant-numeric:tabular-nums}.num9.tm9::placeholder{color:var(--dot);font-weight:400}
 /* a line that says something is being read, in its first moment (page.js, soon9) */
 .soon9{visibility:hidden}
+/* checks being made: the words where the verdict stands, the line under them in the room there is, so nothing below moves */
+.hrun9{position:relative}.hrun9 svg{position:absolute;left:0;top:100%;margin:0}.again9 .tm-wait{opacity:.55}

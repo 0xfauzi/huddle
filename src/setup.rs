@@ -2042,6 +2042,34 @@ pub async fn apply(exe: &Path, install: &[&str], remove: &[&str], service: Optio
 }
 
 /// `apply`, saying what happens to the daemon running now (`Running`).
+/// How far each agent the page asked to connect is, while that runs: `READ` its settings are being read, `TURN` they are
+/// read and it waits for its turn, `WRITE` they are written and read back, then `IN` or `NOT`. Empty when the page has asked for none since Huddle started.
+static CONNECTING: std::sync::Mutex<std::collections::BTreeMap<&'static str, u8>> =
+    std::sync::Mutex::new(std::collections::BTreeMap::new());
+const READ: u8 = 1;
+const TURN: u8 = 2;
+const WRITE: u8 = 3;
+const IN: u8 = 4;
+const NOT: u8 = 5;
+
+/// These are about to be connected.
+pub fn connecting(ids: &[&'static str]) {
+    *CONNECTING.lock().unwrap() = ids.iter().map(|id| (*id, 0)).collect();
+}
+
+/// `{"claude": "in", "codex": "write", "cursor": "turn", "gemini": "waits"}`.
+pub fn connecting_now() -> Value {
+    let word = |n: &u8| ["waits", "read", "turn", "write", "in", "not"][*n as usize];
+    CONNECTING.lock().unwrap().iter().map(|(id, n)| ((*id).to_string(), json!(word(n)))).collect::<Map<_, _>>().into()
+}
+
+/// Never back: another look at the settings while this runs says nothing about how far it is.
+fn connecting_at(id: &str, step: u8) {
+    if let Some(n) = CONNECTING.lock().unwrap().get_mut(id) {
+        *n = step.max(*n);
+    }
+}
+
 pub async fn apply_in(
     exe: &Path,
     install: &[&str],
@@ -2070,8 +2098,10 @@ pub async fn apply_in(
         if !removing && !install.contains(&a.id) {
             continue;
         }
+        connecting_at(a.id, if dry { READ } else { WRITE });
         match (a.apply)(exe, removing, dry) {
             Ok(Some(r)) => {
+                connecting_at(a.id, if dry { TURN } else { IN });
                 if !dry {
                     note_connected(a.id, !removing);
                 }
@@ -2085,6 +2115,7 @@ pub async fn apply_in(
                 out.lines.push(format!("{}: skipped ({e:#})", a.name));
                 out.notes.push(format!("{} was not connected: {e:#}.", a.name));
                 out.failed.push((a.name, format!("{e:#}")));
+                connecting_at(a.id, NOT);
             }
         }
     }

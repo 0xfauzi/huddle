@@ -216,6 +216,8 @@ HUD.api={
  doctor:async peer=>health(await get('/api/health',peer?{peer}:null)),
  /* while the checks run: {done, all, now}, or {} */
  healthProgress:()=>get('/api/health/progress'),
+ /* while agents are being connected: {claude:'in',codex:'write',cursor:'turn',gemini:'waits'}, or 'read', 'not' */
+ connectProgress:()=>get('/api/agents/progress'),
  fix:id=>post('/api/health/repair',{repairs:[id]}),
  /* the relay the team goes through: {kind:'own',url}, {kind:'here',address} or {kind:'none'}; the test is NEW */
  relay:(relay,end_live)=>(relay?.kind!=='here'&&pk({relay:relay?.kind==='own'?{url:relay.url,relay}:{url:null,relay}}))||post('/api/relay',relay?.kind==='own'?{url:relay.url,relay,end_live:!!end_live}:{url:null,relay,end_live:!!end_live}),
