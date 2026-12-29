@@ -20,7 +20,7 @@ S.confirmed=(where,st)=>{if(where==='gate-top')HUD.rights?.reload?.();if(where==
 
 /* ---------- after the day is drawn ---------- */
 S.after=(P,V,g)=>{if(!PJ&&!loadingP)loadP();
- const pl=C.$('#plist');if(pl&&HUD.state?.team&&!pl.querySelector('.p9n'))pl.append(HUD.kit.ib('plus','New project',()=>HUD.nav.place('newproj'),{key:'hd:newproj',cls:'p9n q'}));
+ const pl=C.$('#plist');if(pl&&HUD.state?.team&&!pl.querySelector('.p9n')){pl.classList.add('kl9');pl.append(HUD.kit.ib('plus','New project',()=>HUD.nav.place('newproj'),{key:'hd:newproj',cls:'p9n q'}))}
  const mineAny=(C.view()?.projects||[]).some(p=>p.people.some(q=>q.me));
  if(P.loose&&!mineAny&&HUD.state?.team){V.prepend(none());const cv=C.$('#cv',V),R=ranRows();if(cv&&R?.rows?.length){cv.hidden=true;/* the repository rows draw what Earlier would list: one drawing, no table under it */C.$('#past',V)?.remove()}const wh=C.$('#who',V);if(wh)wh.hidden=true;/* the headline is the title: no second title line above it (design3 ?p9=proj-none) */if(pl)pl.hidden=true;return}
  if(pl)pl.hidden=false;
@@ -30,8 +30,8 @@ S.after=(P,V,g)=>{if(!PJ&&!loadingP)loadP();
  /* a rule that counts here and nobody can answer: every call it holds is refused, the person's own agent's too. Said at
     the top of the project, with the ways out (walks/day.md finding 1) */
  /* (with the project's panel open, said there alone, where it is fixed) */
- {const un=C.side()?.p9===P.name?null:S.unanswered(P.name);if(un&&!C.$('.g9top',V)){const p=un.p,cdT=D.code('gate-top');const say=h('li',{cls:'g9top'},h('p',{cls:'say warn'},`In ${P.name}, ${un.named.length?`the rule waits for ${C.list(un.named)}, who may not approve here now`:'the rule waits for someone who may approve, and nobody may now'}: each of these calls is refused at once, also your own agent\u2019s.`),
-   cdT?D.wcode(cdT.code,'The rule would wait for you: Claude Code asks you before each of these calls.',()=>D.hide('gate-top')):D.row(D.lnk('Wait for you instead',()=>D.ask('gate-top',API.gateSet(P.name,p.gate.rules,[YOU9],p.gate.wait_s)).then(r=>{if(r.ok&&!r.confirm)loadP()})),D.lnk('Settings',()=>C.openSide({p9:P.name}))));
+ {const un=C.side()?.p9===P.name?null:S.unanswered(P.name);if(un&&!C.$('.g9top',V)){const p=un.p,cdT=D.code('gate-top');const say=h('li',{cls:'g9top'},h('p',{cls:'say warn'},`In ${P.name} ${un.named.length?`the rule waits for ${C.list(un.named)}, who may not approve here now`:'nobody may approve now'}: its calls are refused at once, also your own agent\u2019s.`),
+   cdT?D.wcode(cdT.code,'The rule would wait for you: Claude Code asks you before each of these calls.',()=>D.hide('gate-top')):/* (its two ways out stand beside it, as the kit draws actions: the rule's panel is "Change the rule", not a second Settings) */h('span',{cls:'g9topa'},HUD.kit.act('person','Wait for you instead',()=>D.ask('gate-top',API.gateSet(P.name,p.gate.rules,[YOU9],p.gate.wait_s)).then(r=>{if(r.ok&&!r.confirm)loadP()}),{key:'gate-top:you:'+P.name}),HUD.kit.act('set','Change the rule',()=>C.openSide({p9:P.name}),{key:'gate-top:set:'+P.name,label:`Change the rule: settings of ${P.name}`})));
   if(who)who.append(say);else V.prepend(say)}}
  /* a day where nothing ran says so with one Start a session, which opens this row (as design3's made project) */
  /* with a panel open the New session row and This week fold away: the day goes straight to Earlier (DECISIONS 24, ?p9=proj-panel) */if(C.side())return;

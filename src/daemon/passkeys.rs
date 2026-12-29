@@ -1306,7 +1306,8 @@ impl Daemon {
                 "Confirm only if {p} told you, in person or by voice, that {mach} is a laptop or desktop in front of them \
                  that only they use: not a remote workspace, a container or a server. If you are not sure, cancel.\n\n\
                  Once you confirm, {p}/{mach} counts as a computer with a screen: what it answers needs no passkey, and \
-                 it can bind passkeys for anyone in the team.",
+                 it can bind passkeys for anyone in the team. Until a teammate confirms it, what {p} changes in projects \
+                 from {mach} does not count on teammates' computers.",
                 p = m.person,
                 mach = m.machine,
             ),
@@ -1348,7 +1349,8 @@ impl Daemon {
                 "Confirm only if this window is on a laptop or desktop in front of you that only you use: not a remote \
                  workspace, a container or a server.\n\nThen a teammate confirms it on their Huddle page, once you \
                  tell them in person or by voice. From then on what {} changes in projects counts on your teammates' \
-                 computers again.",
+                 computers again: since a teammate confirms with a passkey, Huddle counts only computers known to have \
+                 a screen.",
                 self.machine
             ),
             command: "the Open the window button on your Huddle page".into(),
