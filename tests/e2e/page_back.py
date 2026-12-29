@@ -68,7 +68,7 @@ def part_stop():
     P = Part("stop", {"alice": "mbp"})
     try:
         P.open_huddle("alice")
-        P.see("alice", "Start a team")
+        P.see("alice", "Start a session")
         port = port_of(P, "alice")
         P.cli("alice", "stop")
         P.see("alice", "Huddle on this computer stopped", ms=20000)
@@ -110,7 +110,7 @@ def part_taken():
     other = None
     try:
         P.open_huddle("alice")
-        P.see("alice", "Start a team")
+        P.see("alice", "Start a session")
         port = port_of(P, "alice")
         P.cli("alice", "stop")
         P.see("alice", "Huddle on this computer stopped", ms=20000)

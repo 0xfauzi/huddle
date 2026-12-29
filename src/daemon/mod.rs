@@ -55,6 +55,7 @@ mod verify;
 mod watchfull;
 mod web;
 mod wheel;
+mod write;
 mod writing;
 #[cfg(unix)]
 pub(crate) use web::kept_listener;

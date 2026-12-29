@@ -524,6 +524,7 @@ impl Daemon {
             crate::live::FEATURE.into(),
             crate::live::EARLIER_FEATURE.into(),
             crate::live::PIECES_FEATURE.into(),
+            crate::live::WRITE_FEATURE.into(),
             crate::net::PRIVATE_FEATURE.into(),
             crate::net::FATE_FEATURE.into(),
             crate::net::BEAT_FEATURE.into(),

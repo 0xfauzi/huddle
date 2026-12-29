@@ -34,7 +34,7 @@ impl Daemon {
         }
         let Ok(act) = serde_json::from_slice::<Value>(body) else { return refuse(StatusCode::BAD_REQUEST) };
         // The page asks, takes and answers for its person; what an agent's tool or the terminal does is not a page's.
-        if !matches!(act["act"].as_str(), Some("ask" | "send" | "discard" | "answer" | "context")) {
+        if !matches!(act["act"].as_str(), Some("ask" | "send" | "discard" | "answer" | "read" | "context")) {
             return refuse(StatusCode::BAD_REQUEST);
         }
         match self.task_act(None, act).await {

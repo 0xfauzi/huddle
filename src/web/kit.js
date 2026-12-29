@@ -1,0 +1,178 @@
+'use strict';
+/* THE KIT: the icons, and every control that is more than a plain button. One hand and one motion for the whole page
+   (docs/look.md). A screen makes no icon, switch, band or tooltip of its own: it asks here.
+
+   A page of Huddle draws itself again whenever it hears something, which used to put a new control in the place of the
+   old one: a movement jumped to its end, a hover began again, the keyboard fell out. Every control made here has a key
+   (`data-kit`). When a screen is drawn again, the control that is on the page STAYS and takes what the new one says
+   (`stay`), so that whatever moves goes on moving. For that its handlers must hold no element of their own making:
+   they read `e.currentTarget`. */
+{
+const C=HUD.core,D=HUD.draw,{h,sv}=C;
+const K={};HUD.kit=K;
+
+/* ---------- the icons ----------
+   Drawn on 24 by 24 with one round stroke of 1.9, as a strand is; the ring is a person, as in the drawings. A part that
+   moves has a class (page.css, "the kit"): it moves the way the thing does, once, on hover, focus and press. */
+const P=(d,c)=>['path',{d,class:c}],O=(cx,cy,r,c)=>['circle',{cx,cy,r,class:c}],G=(c,...k)=>['g',{class:c},...k];
+const I={
+ see:[P('M2.5 12C5 7.6 8.3 5.5 12 5.5s7 2.1 9.5 6.5c-2.5 4.4-5.8 6.5-9.5 6.5S5 16.4 2.5 12Z'),O(12,12,3.1,'m-pu')],
+ pen:[P('M6 15.6 15.7 5.9a2 2 0 0 1 2.8 2.8L8.8 18.4 5 19.4Z','m-nib'),P('M13.5 20H21','m-ul')],
+ ok:[O(12,12,9),P('M8 12.4 11 15.3 16.2 9.3','m-tk')],
+ no:[O(12,12,9),P('M8.8 8.8 15.2 15.2M15.2 8.8 8.8 15.2','m-turn')],
+ msg:[P('M12 4.5c5 0 9 3 9 7s-4 7-9 7c-1 0-2-.1-3-.4L4.5 20l1-3.7C3.9 15.1 3 13.4 3 11.5c0-4 4-7 9-7Z'),P('M8 11.5H16','m-say')],
+ invite:[O(10,8.2,3.7),P('M3 19.8c.6-4 3.2-6.1 7-6.1s6.4 2.1 7 6.1'),G('m-plus',P('M19.3 6.2V12.2M16.3 9.2H22.3'))],
+ person:[O(12,8,3.9),P('M4.5 20c.7-4.2 3.4-6.4 7.5-6.4s6.8 2.2 7.5 6.4')],
+ same:[O(8.5,12,5.8,'m-l'),O(15.5,12,5.8,'m-r')],
+ set:[P('M3 8H21M3 16H21'),O(8,8,2.8,'m-k1 full'),O(16,16,2.8,'m-k2 full')],
+ off:[P('M7.6 6.8a8 8 0 1 0 8.8 0','m-arc'),P('M12 3.5V11')],
+ x:[P('M6.5 6.5 17.5 17.5M17.5 6.5 6.5 17.5','m-quarter')],
+ plus:[P('M12 5V19M5 12H19','m-quarter')],
+ less:[P('M5 12H19')],
+ flag:[P('M6 3.5V20.5'),P('M6 5c4-2 7 2 12 0v8.5c-5 2-8-2-12 0','m-wave')],
+ sessions:[P('M3 6.5H13','m-a'),P('M7 12H21'),P('M9 17.5H18','m-c')],
+ up:[G('m-up',P('M12 19V5.5M6 11 12 5 18 11'))],
+ find:[G('m-find',O(10.5,10.5,6.5),P('M15.5 15.5 20.5 20.5'))],
+ bell:[G('m-bell',P('M4.5 17c1.7-1.8 2-3.7 2-7a5.5 5.5 0 0 1 11 0c0 3.3.3 5.2 2 7Z'),P('M10 20.5c1.1 1 2.9 1 4 0'))],
+ moon:[P('M19.5 14.5A8 8 0 0 1 9.5 4.5a8 8 0 1 0 10 10Z','m-tilt')],
+ repo:[O(7,5.5,2.5),O(7,18.5,2.5),O(17,8.5,2.5,'m-br'),P('M7 8V16M17 11c0 5.5-3 7.5-7.5 7.5')],
+ computer:[P('M5 15.5V7.5A1.5 1.5 0 0 1 6.5 6h11A1.5 1.5 0 0 1 19 7.5v8','m-lid'),P('M2.5 18.5H21.5')],
+ run:[P('M5 7.5 10 12 5 16.5','m-go'),P('M12.5 17.5H19.5','m-blink')],
+ pass:[G('m-go',P('M3 12H20M14.5 6.5 20.5 12 14.5 17.5'))],
+ out:[P('M10 4.5H6.5A2 2 0 0 0 4.5 6.5v11a2 2 0 0 0 2 2H10'),G('m-go',P('M9.5 12H20M16 8 20 12 16 16'))],
+ into:[P('M14 4.5H17.5A2 2 0 0 1 19.5 6.5v11a2 2 0 0 1-2 2H14'),G('m-go',P('M4 12H14.5M10.5 8 14.5 12 10.5 16'))],
+ end:[P('M3 12H12','m-in'),O(16.5,12,4)],
+ back:[G('m-back',P('M9 5.5 4.5 10 9 14.5M4.5 10H14a5 5 0 0 1 0 10H9.5'))],
+ again:[G('m-round',P('M19.5 12a7.5 7.5 0 1 1-2.3-5.4M19.5 3.8V8H15.3'))],
+ stop:[P('M8.5 6.5h7a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-7a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2Z','m-press')],
+ start:[P('M8.5 5.9v12.2a.9.9 0 0 0 1.4.8l9-6.1a.9.9 0 0 0 0-1.5l-9-6.2a.9.9 0 0 0-1.4.8Z','m-go')],
+ hold:[P('M9 6V18','m-a2'),P('M15 6V18','m-c2')],
+ hand:[O(6.2,12,3.7),G('m-go',P('M13 12H21M17.3 8.2 21 12 17.3 15.8'))],
+ copy:[P('M8.5 8.5h9a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-9a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2Z','m-fore'),P('M4.5 14.5v-9a2 2 0 0 1 2-2h8')],
+ link:[P('M10 14a4 4 0 0 0 5.7 0l3-3A4 4 0 0 0 13 5.3l-1 1','m-l'),P('M14 10a4 4 0 0 0-5.7 0l-3 3A4 4 0 0 0 11 18.7l1-1','m-r')],
+ key:[O(8,12,4.5),P('M12.5 12H21M17.5 12V15.5','m-key')],
+ relay:[O(12,12,3.2),P('M6.3 17.7a8 8 0 0 1 0-11.4M17.7 6.3a8 8 0 0 1 0 11.4','m-wide')],
+ folder:[P('M3.5 17.5v-11A1.5 1.5 0 0 1 5 5h4l2.3 2.5H19A1.5 1.5 0 0 1 20.5 9v8.5A1.5 1.5 0 0 1 19 19H5a1.5 1.5 0 0 1-1.5-1.5Z')],
+ file:[P('M13.5 3.5H7.5A1.5 1.5 0 0 0 6 5v14a1.5 1.5 0 0 0 1.5 1.5h9A1.5 1.5 0 0 0 18 19V8Z'),P('M13.5 3.5V8H18','m-fold')],
+ clock:[O(12,12,9),P('M12 7V12L15.5 14','m-hand')],
+ day:[P('M5.5 5.5h13A1.5 1.5 0 0 1 20 7v11.5a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18.5V7a1.5 1.5 0 0 1 1.5-1.5ZM4 10H20M8 3.5V7M16 3.5V7')],
+ save:[G('m-down',P('M12 4V14.5M7 10 12 15 17 10')),P('M5 19.5H19')],
+ bin:[G('m-lift',P('M4.5 7H19.5M9.5 7V5.2A1.2 1.2 0 0 1 10.7 4h2.6a1.2 1.2 0 0 1 1.2 1.2V7')),P('M6.5 10 7.3 18.7A1.5 1.5 0 0 0 8.8 20h6.4a1.5 1.5 0 0 0 1.5-1.3L17.5 10')],
+ more:[O(5.5,12,1.55,'m-d1 dot'),O(12,12,1.55,'m-d2 dot'),O(18.5,12,1.55,'m-d3 dot')],
+ team:[O(9,9,3.2),O(17,10,2.5,'m-r'),P('M3 19c.5-3.6 2.6-5.5 6-5.5s5.5 1.9 6 5.5M17.5 14.8c2 .3 3.2 1.7 3.5 4.2')],
+ down:[P('M6.5 9.5 12 15 17.5 9.5','m-sink')],
+};
+K.names=Object.keys(I);
+const mk=([t,o,...k])=>{const e=sv(t,Object.fromEntries(Object.entries(o).filter(x=>x[1]!=null)));e.append(...k.map(mk));return e};
+K.icon=(name,o={})=>{const d=I[name];if(!d)throw new Error('No icon '+name);const s=sv('svg',{class:'ic9 i-'+name+(o.cls?' '+o.cls:''),viewBox:'0 0 24 24','aria-hidden':'true'});if(o.size){s.style.width=o.size+'px';s.style.height=o.size+'px';if(o.size<20)s.style.strokeWidth=String(+(1.75*24/o.size).toFixed(2))}s.append(...d.map(mk));return s};
+
+/* ---------- a control stays on the page when its screen is drawn again ---------- */
+const HANDS=['onclick','onkeydown','onkeyup','oninput','onchange','onfocus','onblur','onpointerdown','onpointerenter','onpointerleave','onpointermove','onpointerup','onpointercancel'];
+/* `o` stays and becomes what `n` says, part by part: only what differs is touched, so that its movements run from where they are */
+const take=(o,n)=>{if(o.dataset.own!=null)return;/* (placed by the script that measured it: marks) */for(const a of[...o.attributes])if(a.name!=='data-did'&&!n.hasAttribute(a.name))a.name==='style'?o.style.cssText='':o.removeAttribute(a.name);
+ for(const a of n.attributes)if(o.getAttribute(a.name)!==a.value){if(a.name==='style')style(o,n);else o.setAttribute(a.name,a.value)}
+ for(const p of HANDS)if(o[p]!==n[p])o[p]=n[p];
+ const a=[...o.childNodes],b=[...n.childNodes];
+ b.forEach((y,i)=>{const x=a[i];if(!x)o.append(y);else if(x.nodeType!==y.nodeType||x.nodeName!==y.nodeName||x.nodeType===1&&x.dataset.part!==y.dataset.part)x.replaceWith(y);else if(x.nodeType===3){if(x.data!==y.data)x.data=y.data}else take(x,y)});
+ for(const x of a.slice(b.length))x.remove()};
+const style=(o,n)=>{const w=new Set([...n.style]);for(const p of[...o.style])if(!w.has(p))o.style.removeProperty(p);for(const p of w){const v=n.style.getPropertyValue(p);if(o.style.getPropertyValue(p)!==v)o.style.setProperty(p,v)}};
+const kits=L=>{const m=new Map;for(const r of L)if(r.nodeType===1)for(const e of[...(r.matches('[data-kit]')?[r]:[]),...r.querySelectorAll('[data-kit]')])if(!m.has(e.dataset.kit))m.set(e.dataset.kit,e);return m};
+/* old and new both stand in the page: the old controls move over to their places in the new drawing */
+/* (the browser lets a movement go on only under a parent it has styled already: one style pass over the new drawing first) */
+K.stay=(old,neu)=>{const O=kits(old);if(!O.size)return;const N=kits(neu);for(const n of N.values())if(n.isConnected&&n.parentElement)getComputedStyle(n.parentElement).display;for(const[k,n]of N){const o=O.get(k);if(!o||o===n||o.nodeName!==n.nodeName||!n.isConnected||!o.isConnected)continue;
+ if(n.parentNode.moveBefore){try{n.parentNode.moveBefore(o,n)}catch(e){continue}n.remove();take(o,n)}
+ /* a browser that cannot move an element with its state: the same control is put into the new drawing as it stood, with the
+    keyboard if it had it, and takes the new state from there. Only a movement on its way then is cut short */
+ else{const a=document.activeElement,f=a&&o.contains(a)?a:null;n.replaceWith(o);if(f)f.focus({preventScroll:true});getComputedStyle(o).width;for(const x of o.querySelectorAll('*'))getComputedStyle(x).width;take(o,n)}}};
+const kit=(key,e,give)=>{e.dataset.kit=key;give?.(e);return e};
+{const E=Element.prototype,rc=E.replaceChildren;E.replaceChildren=function(...k){k=k.flat(9).filter(x=>x!=null&&x!==false);
+ if(!this.isConnected||!this.querySelector('[data-kit]')||!k.some(x=>x.nodeType===1&&(x.matches('[data-kit]')||x.querySelector('[data-kit]'))))return rc.apply(this,k);
+ const old=[...this.childNodes].filter(x=>!k.includes(x));this.append(...k);K.stay(old,k);for(const x of old)x.remove()}}
+
+/* ---------- the name of an icon ----------
+   One label for the whole page, over everything, so that no panel cuts it off. It waits a moment, then follows at once
+   from icon to icon. A screen reader has the name from aria-label: the label is for the eye. */
+let tip=null,over=null,wait=0,warm=0,shut=null;/* shut: sent away with Escape or a press, until the pointer leaves it */
+const place=()=>{if(!over?.isConnected){hush();return}const r=over.getBoundingClientRect(),w=tip.offsetWidth,H=tip.offsetHeight,W=document.documentElement.clientWidth,x=Math.max(8,Math.min(W-w-8,r.left+r.width/2-w/2)),below=r.bottom+H+10<innerHeight;tip.style.left=Math.round(x)+'px';tip.style.top=Math.round(below?r.bottom+5:r.top-H-5)+'px';tip.dataset.side=below?'b':'t'};
+const show=()=>{if(!over?.isConnected||!over.dataset.tip)return;if(!tip){tip=h('div',{id:'tip9','aria-hidden':'true'});document.body.append(tip)}const ks=over.dataset.keys;tip.replaceChildren(over.dataset.tip,ks?h('kbd',{},ks):null);const was=tip.classList.contains('on');tip.classList.toggle('jump',!was);place();void tip.offsetWidth;tip.classList.add('on')};
+const hush=()=>{clearTimeout(wait);if(tip?.classList.contains('on'))warm=performance.now();tip?.classList.remove('on');over=null};
+const near=e=>{const t=e.target.closest?.('[data-tip]');if(t===over)return;if(t&&t===shut)return;shut=null;if(!t){hush();return}const on=tip?.classList.contains('on')||performance.now()-warm<300;clearTimeout(wait);over=t;if(on)show();else wait=setTimeout(show,e.type==='focusin'?0:420)};
+addEventListener('pointerover',e=>{if(e.pointerType!=='touch')near(e)});addEventListener('focusin',e=>{if(e.target.matches?.(':focus-visible'))near(e)});addEventListener('focusout',hush);
+addEventListener('pointerdown',()=>{shut=over;hush()},true);addEventListener('scroll',hush,true);addEventListener('blur',hush);addEventListener('keydown',e=>{if(e.key==='Escape'){shut=over||shut;hush()}},true);
+
+/* ---------- actions ---------- */
+/* pressed: the icon makes its movement once more, whatever the pointer does */
+const did=e=>{const b=e.currentTarget;delete b.dataset.did;void b.offsetWidth;b.dataset.did='';clearTimeout(DID.get(b));DID.set(b,setTimeout(()=>{delete b.dataset.did},700))},DID=new WeakMap;
+const press=(b,f,o)=>x=>{x.onclick=o.off?null:e=>{did(e);f?.(e)}};
+/* an icon everybody knows, alone: its name comes on hover and focus. o: key, keys (a shortcut to show), off, cls, more (opens something: 'true'/'false') */
+K.ib=(icon,name,f,o={})=>{const b=h('button',{cls:'kb9'+(o.cls?' '+o.cls:''),'aria-label':name,'data-tip':o.tip||name,'data-keys':o.keys,'data-k':o.key||'ib:'+name,'aria-expanded':o.more,'aria-pressed':o.on==null?null:String(!!o.on),'aria-disabled':o.off?'true':null},K.icon(icon));return kit(o.key||'ib:'+name,b,press(b,f,o))};
+/* an icon with its word: what is unusual, or cannot be undone */
+K.act=(icon,word,f,o={})=>{const b=h('button',{cls:'ka9'+(o.cls?' '+o.cls:''),'aria-label':o.label,'data-k':o.key||'act:'+(o.label||word),'aria-expanded':o.more,'aria-disabled':o.off?'true':null},K.icon(icon),h('span',{},word));return kit(o.key||'act:'+(o.label||word),b,press(b,f,o))};
+/* two to five of them in a row, the word under the icon: [icon, word, f, o] */
+K.dock=(...L)=>h('div',{cls:'kd9'},L.filter(Boolean).map(x=>Array.isArray(x)?K.act(x[0],x[1],x[2],{...x[3],cls:'dk'}):x));
+/* the round button that sends: filled once there is something to send */
+K.go=(name,f,o={})=>{const b=h('button',{cls:'kg9'+(o.ready?' on':''),'aria-label':name,'data-tip':name,'data-keys':o.keys,'data-k':o.key||'go',disabled:!o.ready&&!o.live},K.icon(o.icon||'up'));return kit(o.key||'go',b,press(b,f,{}))};
+/* a filled or an open button with its icon */
+K.btn=(icon,word,f,o={})=>{const b=h('button',{cls:(o.open?'k o':'k')+' ki9','data-k':o.key||'btn:'+word,disabled:o.off},K.icon(icon,{size:19}),h('span',{},word));return kit(o.key||'btn:'+word,b,press(b,f,{}))};
+
+/* ---------- how far: the band ----------
+   A right is a band in the person's colour that reaches as far as it goes. o: key; who (a name, for the colour; none:
+   ink); label; stops [[value, icon, what it says]]; at (index, -1: none); wait (index asked for in Huddle's window, -1 for
+   none: the band has not moved yet; what would be given is an open outline, what would be taken
+   away is pale, and the stop asked for breathes); set(value|null, index); fixed (only shows); none (said
+   when nothing is given). Pressing a stop asks for as far as that; pressing the last one that is filled takes it back.
+   The line under it names where the band ends, and the stop one looks at. */
+const LOOK=new Map;
+K.band=o=>{const n=o.stops.length,at=o.at,last=n-1,look=LOOK.get(o.key),is=look!=null&&look<n?look:at;
+ const said=look==null&&o.wait!=null&&o.wait!==at?'Waits for your yes in Huddle’s window':is<0?o.none||'Nothing':o.stops[is][2]+(look===at&&!o.fixed&&at>=0&&(at>0||o.empty)?'. Press to take it back':'');
+ const pos=i=>last?`calc((100% - 34px)*${+(i/last).toFixed(4)})`:'0px';
+ const g=h('div',{cls:'kn9'+(o.who?'':' ink')+(o.fixed?' fixed':'')+(at<0?' none':'')+(o.wait>at?' asks':o.wait!=null&&o.wait<at?' asks drops':''),role:'group','aria-label':o.label,'data-n':n},
+  h('div',{cls:'tr'},h('i',{cls:'hair'}),h('i',{cls:'asks'}),h('i',{cls:'band'}),...o.stops.map((s,i)=>h('button',{cls:(i<=at?'in':'')+(i===o.wait&&i!==at?' wt':''),'aria-label':(o.label?o.label+': ':'')+s[2],'aria-pressed':String(i<=at),'data-k':`${o.key}:${i}`,'aria-disabled':o.fixed||i===0&&at===0&&!o.empty?'true':null,'data-i':String(i)},K.icon(s[1])))),
+  h('p',{cls:'sd','aria-hidden':'true'},said));
+ if(o.who)g.style.setProperty('--kc',D.col(o.who));if(o.who)g.style.setProperty('--ko',D.col(o.who).replace('--p','--on-p'));
+ const tr=g.firstChild;tr.style.setProperty('--to',pos(Math.max(0,at)));tr.style.setProperty('--ask',o.wait<0?'-34px':pos(o.wait??0));
+ [...tr.querySelectorAll('button')].forEach((b,i)=>b.style.left=pos(i));
+ const upd=(k,i)=>{if(LOOK.get(k)===i)return;i==null?LOOK.delete(k):LOOK.set(k,i);const e=document.querySelector(`[data-kit="${CSS.escape(k)}"]`);if(e){const m=K.band(o);take(e,m)}};
+ const give=x=>[...x.querySelectorAll('button')].forEach((b,i)=>{const s=o.stops[i];b.onpointerenter=e=>{if(e.pointerType!=='touch')upd(o.key,i)};b.onpointerleave=()=>upd(o.key,null);b.onfocus=e=>{if(e.currentTarget.matches(':focus-visible'))upd(o.key,i)};b.onblur=()=>upd(o.key,null);
+  b.onclick=e=>{if(o.fixed)return;did(e);LOOK.delete(o.key);if(i===at){if(i===0&&!o.empty)return;const to=i-1;o.set(to<0?null:o.stops[to][0],to)}else o.set(s[0],i)};
+  b.onkeydown=e=>{const d=/^Arrow(Right|Up)$/.test(e.key)?1:/^Arrow(Left|Down)$/.test(e.key)?-1:0;if(!d)return;e.preventDefault();e.stopPropagation();const L=[...e.currentTarget.parentNode.querySelectorAll('button')];L[Math.max(0,Math.min(n-1,i+d))].focus()}});
+ return kit(o.key,g,give)};
+
+/* ---------- on or off: the switch ---------- one row: icon, a few words, the switch. o: key, icon, word, sub, on, set(bool), off (cannot be changed now), busy, head (it is the heading of what follows) */
+K.sw=o=>{const b=h('button',{cls:'kw9'+(o.head?' hd':'')+(o.on?' on':'')+(o.busy?' busy':''),role:'switch','aria-checked':String(!!o.on),'data-k':o.key,'aria-disabled':o.off||o.busy?'true':null},o.icon?K.icon(o.icon):null,h('span',{cls:'w'},o.word,o.sub?h('small',{},o.sub):null),h('i',{cls:'t'},h('i',{})));
+ return kit(o.key,b,x=>{x.onclick=e=>{if(o.off||o.busy)return;did(e);o.set(!o.on)}})};
+
+/* ---------- one of a few: all in view, a mark that slides to the one chosen ---------- o: key, label, opts [[value, word, icon?]], at (value), set(value) */
+K.one=o=>{const g=h('div',{cls:'ko9',role:'radiogroup','aria-label':o.label},h('i',{cls:'mk','data-own':''}),...o.opts.map(([v,w,ic])=>h('button',{role:'radio','aria-checked':String(v===o.at),tabindex:v===o.at||!o.opts.some(x=>x[0]===o.at)?'0':'-1','data-k':`${o.key}:${v}`,'data-tip':w?null:ic,'aria-label':null},ic?K.icon(ic,{size:20}):null,w?h('span',{},w):null)));
+ return kit(o.key,g,x=>{const L=[...x.querySelectorAll('button')];L.forEach((b,i)=>{b.onclick=e=>{did(e);if(o.opts[i][0]!==o.at)o.set(o.opts[i][0])};b.onkeydown=e=>{const d=/^Arrow(Right|Down)$/.test(e.key)?1:/^Arrow(Left|Up)$/.test(e.key)?-1:0;if(!d)return;e.preventDefault();e.stopPropagation();const M=[...e.currentTarget.parentNode.querySelectorAll('button')],t=M[(i+d+M.length)%M.length];t.focus();t.click()}})})};
+/* the mark stands under the chosen one: measured once it is on the page, again when its words or the room change */
+const marks=()=>{for(const g of document.querySelectorAll('.ko9')){const b=g.querySelector('[aria-checked=true]'),m=g.querySelector('.mk');if(!b){m.style.opacity='0';continue}const at=[b.offsetLeft,b.offsetTop,b.offsetWidth,b.offsetHeight].join();if(m.dataset.at===at)continue;if(!m.dataset.at){m.style.transition='none';requestAnimationFrame(()=>requestAnimationFrame(()=>{m.style.transition=''}))}m.dataset.at=at;m.style.opacity='';m.style.width=b.offsetWidth+'px';m.style.height=b.offsetHeight+'px';m.style.transform=`translate(${b.offsetLeft}px,${b.offsetTop}px)`}};
+
+/* ---------- which people: each in their colour, filled when chosen ---------- o: key, label, people [names], on (Set), set(name, bool), say(name), fixed, wait (Set: asked for in Huddle's window) */
+K.who=o=>h('div',{cls:'kp9',role:'group','aria-label':o.label},o.people.map(p=>{const on=o.on.has(p),b=h('button',{cls:(on?'on':'')+(o.wait?.has(p)?' wt':''),'aria-pressed':String(on),'data-k':`${o.key}:${p}`,'aria-disabled':o.fixed?'true':null},h('i',{}),h('span',{},o.say?o.say(p):p===C.me()?'You':p));b.style.setProperty('--kc',D.col(p));return kit(`${o.key}:${p}`,b,x=>{x.onclick=e=>{if(o.fixed)return;did(e);o.set(p,!on)}})}));
+
+/* ---------- from when to when: a bar on the day ----------
+   Noon to noon, so that a night is one piece. o: key, from, to ('22:00'; '' is none), set(from, to). The two ends are
+   sliders: they are pulled, or moved with the arrows by a quarter of an hour (an hour with Shift). Said once it is let go. */
+const mins=s=>{const m=/^(\d+):(\d+)$/.exec(s||'');return m?(+m[1]*60+ +m[2]+720)%1440:null},hm=v=>{v=(v+720)%1440;return String(Math.floor(v/60)).padStart(2,'0')+':'+String(v%60).padStart(2,'0')};
+const PULL=new Map;
+K.span=o=>{const p=PULL.get(o.key),a=p?p.a:mins(o.from),b=p?p.b:mins(o.to),none=a==null||b==null,A=none?600:a,B0=none?1200:b,B=B0===0?1440:B0;
+ const end=(w,v,l)=>h('button',{cls:'e '+w,role:'slider','aria-label':l,'aria-valuemin':'0','aria-valuemax':'1440','aria-valuenow':String(v),'aria-valuetext':hm(v),'data-k':`${o.key}:${w}`},h('b',{},hm(v)));
+ const g=h('div',{cls:'kq9'+(none?' none':'')+(p?' pull':''),role:'group','aria-label':o.label},h('i',{cls:'hair'}),h('i',{cls:'bar'}),end('a',A,(o.label||'')+' from'),end('b',B,(o.label||'')+' until'),h('span',{cls:'n l'},'12:00'),h('span',{cls:'n c'},'midnight'),h('span',{cls:'n r'},'12:00'));
+ g.style.setProperty('--a',String(A/1440));g.style.setProperty('--b',String(B/1440));
+ const redo=()=>{const e=document.querySelector(`[data-kit="${CSS.escape(o.key)}"]`);if(e)take(e,K.span(o))};
+ const put=(w,v)=>{const q=PULL.get(o.key)||{a:A,b:B};if(w==='a')q.a=Math.max(0,Math.min(q.b-30,v));else q.b=Math.min(1440,Math.max(q.a+30,v));PULL.set(o.key,q);redo()};
+ const done=()=>{const q=PULL.get(o.key);if(!q)return;Promise.resolve(o.set(hm(q.a),hm(q.b))).finally(()=>{if(PULL.get(o.key)===q){PULL.delete(o.key)}C.redraw()})};
+ return kit(o.key,g,x=>{for(const w of['a','b']){const e=x.querySelector('.e.'+w);let t=0;
+  e.onpointerdown=ev=>{if(ev.button)return;ev.preventDefault();const el=ev.currentTarget,r=el.parentNode.getBoundingClientRect();el.setPointerCapture(ev.pointerId);el.focus();const x0=ev.clientX,v0=w==='a'?A:B;
+   const mv=m=>put(w,Math.round((v0+(m.clientX-x0)/r.width*1440)/15)*15),up=()=>{el.removeEventListener('pointermove',mv);el.removeEventListener('pointerup',up);el.removeEventListener('pointercancel',up);done()};
+   el.addEventListener('pointermove',mv);el.addEventListener('pointerup',up);el.addEventListener('pointercancel',up)};
+  e.onkeydown=ev=>{const d=/^Arrow(Right|Up)$/.test(ev.key)?1:/^Arrow(Left|Down)$/.test(ev.key)?-1:0;if(!d)return;ev.preventDefault();ev.stopPropagation();const q=PULL.get(o.key)||{a:A,b:B};put(w,q[w]+d*(ev.shiftKey?60:15));clearTimeout(t);t=setTimeout(done,700)}}})};
+
+/* ---------- words that came or went: they slide open and shut instead of jumping ---------- */
+K.fold=(key,open,...k)=>{const e=h('div',{cls:'kf9'+(open?' open':''),inert:open?null:''},h('div',{},k));return kit(key,e)};
+
+const settle=()=>{marks();if(over&&!over.isConnected)hush()};
+new MutationObserver(()=>{if(!settle.q){settle.q=1;requestAnimationFrame(()=>{settle.q=0;settle()})}}).observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['aria-checked']});
+addEventListener('resize',settle);document.fonts?.ready.then(settle);
+}

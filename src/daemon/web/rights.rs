@@ -44,7 +44,13 @@ pub(crate) fn rule_words(r: &str) -> String {
 }
 
 fn approvers_words(v: &[String]) -> String {
-    if v.is_empty() || v.iter().any(|a| a == "*") { "anyone you let approve".into() } else { v.join(" or ") }
+    if crate::gate::asks_you(v) {
+        "you".into()
+    } else if v.is_empty() || v.iter().any(|a| a == "*") {
+        "anyone you let approve".into()
+    } else {
+        v.join(" or ")
+    }
 }
 
 /// What a policy asked, in a sentence: "changes and commands waited for bob or carol to say yes".
@@ -155,7 +161,7 @@ impl Daemon {
                 let new: Vec<String> = team
                     .active()
                     .filter(|m| m.person == to)
-                    .filter(|m| !checks.get(&m.endpoint).is_some_and(|r| r.person == to && r.current))
+                    .filter(|m| !checks.get(&m.endpoint).is_some_and(|r| r.person == to && r.current && !r.invited))
                     .map(|m| m.machine.clone())
                     .collect();
                 // This computer left the team and came back after the words were compared: it is the one that came.

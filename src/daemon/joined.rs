@@ -102,6 +102,8 @@ pub(super) struct Pending {
     pub(super) text: String,
     pub(super) code: String,
     pub(super) arrived: i64,
+    /// Its number in the session's one queue (`daemon::write`): prompts go in smallest first.
+    pub(super) order: u64,
 }
 
 /// A session this machine hosts.
@@ -138,6 +140,8 @@ pub(super) struct Hosted {
     pub(super) since: i64,
     /// Hosted from the page (`web::follow`): a guest's prompts wait on the page, not in a terminal's `huddle host`.
     pub(super) page: bool,
+    /// Writing together (`daemon::write`): who may write besides the host, the queue's numbers, the record's last row.
+    pub(super) together: super::write::Together,
 }
 
 /// This machine's join of a teammate's session. One at a time.
@@ -368,6 +372,7 @@ impl Daemon {
                         live: false,
                         since: util::now_ms(),
                         page: false,
+                        together: Default::default(),
                     };
                     st.hosted.insert(id.clone(), h);
                     false
@@ -427,6 +432,16 @@ impl Daemon {
             self.joined_changed.notify_waiters();
         }
         was
+    }
+
+    /// The person pressed Leave on a page of this machine: the join it holds ends, whichever of their pages made it
+    /// (one who joined in one tab and leaves from another leaves). False: they had joined nothing.
+    pub(super) fn joined_leave_here(&self) -> bool {
+        let left = self.joined.lock().unwrap().as_guest.take();
+        let Some(g) = left else { return false };
+        self.send_joined(&g.origin, None, Wire::JoinLeave { session: g.session.clone() });
+        self.joined_changed.notify_waiters();
+        true
     }
 
     /// The session `key` ended here: so does hosting it.
@@ -519,6 +534,7 @@ impl Daemon {
             watch_grant: String::new(),
             drive_grant: None,
             replies: false,
+            write: None,
         }
     }
 
@@ -546,6 +562,11 @@ impl Daemon {
                 _ => None,
             },
             replies: h.agent == crate::agent::CLAUDE_CODE,
+            write: h
+                .together
+                .writers
+                .get(peer)
+                .map(|w| crate::joined::WriteRight { epoch: w.epoch, grant: w.grant.clone() }),
         }
     }
 
@@ -627,6 +648,7 @@ impl Daemon {
                     watch_grant: String::new(),
                     drive_grant: None,
                     replies: false,
+                    write: None,
                 }),
                 Some(h) if !h.guests.contains_key(&peer) && h.guests.len() >= joined::MAX_GUESTS => {
                     Answer::Closed(self.view_closed(h, "full"))
@@ -687,6 +709,10 @@ impl Daemon {
             Answer::Joined(replaced, drove) => {
                 if drove {
                     self.driver_lost(&session, "replaced");
+                }
+                // One who wrote together from the other computer no longer does from it.
+                if let Some((p, ..)) = &replaced {
+                    self.write_stop(&session, p, "replaced");
                 }
                 if let Some((p, l, view)) = replaced {
                     self.send_joined(&p, Some(l), Wire::JoinState { view: Box::new(view) });
@@ -877,6 +903,9 @@ impl Daemon {
         if drove {
             self.driver_lost(id, lost);
         }
+        // One who wrote together no longer does: what of theirs waits is dropped and their turn stopped.
+        let wrote = self.write_stop(id, peer, self.out_of_team(peer).unwrap_or(lost));
+        let drove = drove || wrote;
         let (g, view) = {
             let mut st = self.joined.lock().unwrap();
             let Some(h) = st.hosted.get_mut(id) else { return false };
@@ -1054,7 +1083,9 @@ impl Daemon {
                     } else if theirs.count() >= joined::MAX_SUGGESTIONS_PER_GUEST {
                         Err(format!("{} of your suggestions are waiting already", joined::MAX_SUGGESTIONS_PER_GUEST))
                     } else {
-                        let p = Pending { signed: s.clone(), text: text.clone(), code: code.clone(), arrived: now };
+                        let order = h.together.next_order();
+                        let p =
+                            Pending { signed: s.clone(), text: text.clone(), code: code.clone(), arrived: now, order };
                         h.waiting.push_back(p);
                         let mut r = row("suggestion", &session, format!("suggestion from {guest} [{code}]"));
                         (r.person, r.code, r.text, r.state) =
@@ -1232,14 +1263,14 @@ impl Daemon {
         // Said as it is: the guest's computer heard it now, or hears what became of it when its link is back.
         Ok(if told {
             format!(
-                "Set {}'s {} aside. Nothing of it went in; {} sees that under what they wrote.",
+                "Turned down {}'s {}. Nothing of it went in; {} sees that under what they wrote.",
                 b.guest,
                 b.role.noun(),
                 b.guest
             )
         } else {
             format!(
-                "Set {}'s {} aside. Nothing of it went in; {}'s computer is not connected now.",
+                "Turned down {}'s {}. Nothing of it went in; {}'s computer is not connected now.",
                 b.guest,
                 b.role.noun(),
                 b.guest
@@ -1720,6 +1751,11 @@ impl Daemon {
         let (grant, epoch) = match role {
             Role::Suggest => (view.watch_grant.clone(), 0),
             Role::Drive => match &view.drive_grant {
+                // Writing together: the epoch and grant the host gave this person (`daemon::write`).
+                _ if view.write.is_some() => {
+                    let w = view.write.as_ref().expect("checked");
+                    (w.grant.clone(), w.epoch)
+                }
                 Some(g) if view.you == "driver" => (g.clone(), view.epoch),
                 _ => bail!(
                     "You are not the driver: {} drives.",
@@ -2529,7 +2565,7 @@ pub(crate) mod tests {
     async fn ignore_drops_and_tells_the_guest() {
         let w = world();
         let code = suggested(&w, "hi").await;
-        assert!(w.a.ignore(&code).unwrap().starts_with("Set bob's suggestion aside. Nothing of it went in;"));
+        assert!(w.a.ignore(&code).unwrap().starts_with("Turned down bob's suggestion. Nothing of it went in;"));
         assert!(waiting(&w).is_empty());
         assert!(w.a.ignore(&code).is_err());
         pump(&w.a, &w.b);

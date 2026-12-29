@@ -184,7 +184,9 @@ pub struct GateCall {
     pub budget_secs: u64,
 }
 
-/// The gate's verdict on a call: allow, or deny with the reason the agent is shown.
+/// The gate's verdict on a call: allow, or deny with the reason the agent is shown, or (`ask`, never with `allow`) let
+/// the agent ask its own person, with `reason` as the words of its prompt. A hook that does not know `ask` reads such
+/// a verdict as a deny with that reason, so the call stays gated.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct GateVerdict {
     pub allow: bool,
@@ -193,6 +195,8 @@ pub struct GateVerdict {
     /// The approval request made for it, if one was.
     #[serde(default)]
     pub request: Option<String>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub ask: bool,
 }
 
 /// The approval gate on this machine: whether it is on, the policies, the settings entry they need, and what the
@@ -941,6 +945,11 @@ pub struct MsgPlace {
     /// alone. An engine from before it drops this field, and its message is a plain one.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub ask: bool,
+    /// Sent when its writer opened the twelve words to compare with the one it goes to (the page's "Check that this
+    /// is bob"): their page opens its own words for the writer beside it, so both see them at once. It carries no
+    /// words, and comparing still goes through Huddle's window. An engine from before it drops this field.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub check: bool,
 }
 
 /// A small text file carried in a message.

@@ -22,6 +22,13 @@ Parts (each with its own people, run side by side):
 - project: admins, repositories, a computer of bob's not in the project yet, by the page's routes; carol, with no
   rights, is refused; taking a repository out of a project with rules goes through Huddle's window, which names the
   rules, and a cancelled window changes nothing.
+- rules: alice opens api's Settings from the project's head; with no rule the page says Claude Code asks her as its
+  own settings say; she makes changes and commands wait, and the rule waits for her (the first choice), at once; her
+  agent's push then gets Claude Code's own "ask", and nothing goes to bob; choosing bob, who may not approve, is said
+  first and needs a second press, then Huddle's window; the project's head then says every such call is refused,
+  with "Wait for you instead", which goes back through the window. Who may do what and the record link to Settings.
+- health: on This computer, Codex not found says where Huddle looked and what to do; the rules turned off here (through
+  the window) come with a button that turns them on again in one press; the record of approvals leads to api's Settings.
 - end: ending a project with rules goes through the window, which names the rules; bob's daemon sees it end.
 """
 import json, os, re, subprocess, sys, threading, time
@@ -456,6 +463,74 @@ def part_project():
     return P
 
 
+def part_rules():
+    P = world("rules", sessions=False)
+    try:
+        def gate_of():
+            v = api(P, "alice", "projects").get("v") or {}
+            return next((p.get("gate") for p in v.get("projects", []) if p["name"] == "api"), None)
+
+        def push(call):
+            pl = {"session_id": "s-rules", "cwd": P.code, "permission_mode": "acceptEdits",
+                  "hook_event_name": "PreToolUse", "tool_name": "Bash",
+                  "tool_input": {"command": "git push origin main"}, "tool_use_id": call}
+            r = subprocess.run([S.BIN, "gate-hook", "claude-code", "--budget", "40"], env=P.env("alice"),
+                               input=json.dumps(pl).encode(), capture_output=True, timeout=60)
+            return r.returncode, r.stdout.decode()
+        P.click("alice", "Project", within="Zoom", withinRole="navigation")
+        P.click("alice", "Settings of api: people, repositories, rules")
+        P.see("alice", "Before an agent acts", ms=20000)
+        t = P.text("alice")
+        P.check("with no rule: nothing waits for anyone else, and Claude Code asks as its own settings say",
+                "In api, nothing waits for anyone else." in t
+                and "Claude Code asks you before a command as its own settings say. A rule here comes on top of that." in t,
+                t[t.find("Before an agent acts"):][:600])
+        P.shot("alice", "rules-none")
+        P.click("alice", "What waits: nothing. Change")
+        P.click("alice", "changes and commands", within="What waits", withinRole="group")
+        P.see("alice", "wait for you to say yes", ms=20000)
+        t = P.text("alice")
+        g = gate_of() or {}
+        P.check("a new rule waits for alice herself, set at once with no window", g.get("approvers") == ["@you"]
+                and "Codex cannot ask you through Huddle, so there they are refused." in t
+                and not P.code_shown("alice", ms=1500), [g, t[t.find("Before an agent acts"):][:700]])
+        P.shot("alice", "rules-you")
+        code, out = push("toolu_r1")
+        P.check("her agent's push: Claude Code is told to ask her, in a mode its own settings would let it run",
+                code == 0 and '"permissionDecision":"ask"' in out, [code, out])
+        P.check("nothing went to bob", not (json.loads(P.cli("bob", "approvals", "--json") or "{}").get("inbound")),
+                P.cli("bob", "approvals", "--json"))
+        P.click("alice", "Who approves: you. Change")
+        P.click("alice", "bob", within="Who approves", withinRole="group")
+        P.see("alice", "Nobody could say yes now", ms=20000)
+        time.sleep(0.8)  # the panel scrolls the question into view, smoothly
+        P.shot("alice", "rules-sure")
+        P.check("choosing bob, who may not approve: said first, nothing changed yet",
+                (gate_of() or {}).get("approvers") == ["@you"] and not P.code_shown("alice", ms=1000), gate_of())
+        P.click("alice", "Turn it on anyway")
+        P.confirm("alice")
+        P.check("after the window: the rule waits for bob", until(lambda: (gate_of() or {}).get("approvers") == ["bob"], 30),
+                gate_of())
+        code, out = push("toolu_r2")
+        P.check("so her agent's push is refused at once, with no one asked", code == 2 and "deny" in out, [code, out])
+        P.click("alice", "Close", loose=True)
+        P.see("alice", "who may not approve here now", ms=20000)
+        t = P.text("alice")
+        P.check("the project's head says every such call is refused, with the ways out",
+                "also your own agent" in t and "Wait for you instead" in t, t[:900])
+        P.shot("alice", "rules-top")
+        P.click("alice", "Wait for you instead", role="button")
+        P.confirm("alice")
+        P.check("back to waiting for alice, through the window",
+                until(lambda: (gate_of() or {}).get("approvers") == ["@you"], 30), gate_of())
+        P.see("alice", "who may not approve here now", ms=15000, not_=True)
+    except Step as e:
+        P.check("the part ran to its end", False, e)
+    finally:
+        P.finish()
+    return P
+
+
 def part_end():
     P = world("end", sessions=False)
     try:
@@ -466,14 +541,14 @@ def part_end():
         P.check("alice's rules: commands wait", r["ok"], r)
         # anyone she lets approve may say yes, and she let nobody: the project's panel says so, once
         P.click("alice", "Project", within="Zoom", withinRole="navigation")
-        P.click("alice", "The project api: people, repositories, rules")
+        P.click("alice", "Settings of api: people, repositories, rules")
         P.see("alice", "Before an agent acts", ms=20000)
         nobody = lambda: P.text("alice").count("Nobody may approve")
         until(lambda: nobody() > 0, 15)
         t = P.text("alice")
         P.check("alice's panel says once that nobody may approve, so these calls are refused at once",
                 nobody() == 1 and "Nobody may approve here now. Until you give someone that right, these calls are "
-                "refused at once." in t, t[t.find("Before an agent acts"):][:900])
+                "refused at once, also your own agent\u2019s." in t, t[t.find("Before an agent acts"):][:900])
         P.shot("alice", "nobody-approves")
         l = api(P, "alice", "loosens", "api", None, True)
         P.check("what ending api would drop, asked before", l["ok"] and l["v"]["window"]
@@ -516,7 +591,53 @@ def run(parts):
         shutil.rmtree(S.TOP, ignore_errors=True)
 
 
-PARTS = {"give": part_give, "person": part_person, "checks": part_checks, "project": part_project, "end": part_end}
+def part_health():
+    """This computer's health lines lead somewhere (walks/day.md findings 8 and 10, and 5): an agent not found here says
+    where Huddle looked and what to do; the rules turned off here come with a button that turns them on; the record
+    of approvals leads to the project's Settings, where the rules are."""
+    P = world("health", sessions=False)
+    try:
+        P.do("alice", "click", text="Team", exact=True)
+        P.click("alice", "This computer")
+        P.see("alice", "Not found here")
+        P.click("alice", "Codex")
+        P.see("alice", "Huddle looked for")
+        t = P.text("alice")
+        P.check("an agent not found here says where Huddle looked and what to do", "install it or start it once" in t
+                and "codex" in t.split("Huddle looked for", 1)[1][:200].lower(), t[:1500])
+        P.shot("alice", "not-found")
+        # the rules turned off here: through the window, as the terminal would
+        js = "(async()=>{try{return await HUD.api.gateHere(false)}catch(e){return {error:e.message}}})()"
+        r = P.do("alice", "eval", js=js) or {}
+        c = (r.get("confirm") or {})
+        P.check("turning the rules off asks the window first", bool(c.get("code")), r)
+        P.answer_window("alice", c.get("code"), False)
+        P.check("... then they are off", S.until(lambda: "off on this machine" in P.cli("alice", "gate", "show"), 20),
+                P.cli("alice", "gate", "show"))
+        P.do("alice", "eval", js="location.reload()")  # the page stays on This computer
+        P.see("alice", "The rules for tool calls are off on this computer, as you chose", ms=30000)
+        P.check("the health line says no place that does not exist", "under Rules on This computer" not in P.text("alice"),
+                P.text("alice")[:1500])
+        P.shot("alice", "gate-off")
+        P.click("alice", "Turn the rules on again")
+        P.check("one press turns them on again, with no window",
+                S.until(lambda: "on on this machine" in P.cli("alice", "gate", "show"), 20), P.cli("alice", "gate", "show"))
+        P.see("alice", "The rules for tool calls are off", not_=True, ms=20000)
+        # the record leads to the rules
+        P.click("alice", "The record of approvals")
+        P.see("alice", "The rules are in each project\u2019s Settings")
+        P.click("alice", "Settings of api")
+        P.see("alice", "Before an agent acts")
+        P.check("the record of approvals leads to the project's Settings", True)
+        P.shot("alice", "record-settings")
+    except Step as e:
+        P.check("the story goes on in the page", False, e)
+    finally:
+        P.finish()
+    return P
+
+
+PARTS = {"give": part_give, "person": part_person, "checks": part_checks, "project": part_project, "rules": part_rules, "health": part_health, "end": part_end}
 
 if __name__ == "__main__":
     run(sys.argv[1:] or list(PARTS))

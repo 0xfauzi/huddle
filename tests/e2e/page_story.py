@@ -93,8 +93,12 @@ class Browser:
 class Part:
     """One part of the story: its folder, its people, their computers, one browser."""
 
-    def __init__(self, name, people):
+    def __init__(self, name, people, write=False):
         self.name = name
+        # Writing together in a live Claude Code session (DESIGN.md "Writing together") is on only where a part asks
+        # for it (both_write.py): every other part stands each Huddle in for one without it, so the wheel they test is
+        # the one an older guest still gets.
+        self.write = write
         self.D = os.path.join(TOP, name)
         os.makedirs(self.D)
         self.people = people
@@ -132,6 +136,8 @@ class Part:
                  HUDDLE_FAKE_STREAM_LOG=os.path.join(self.D, f"stream-{who}.log"),
                  XDG_DATA_HOME=os.path.join(self.home(who), ".local", "share"),
                  STORY_OPENED=os.path.join(self.D, f"opened-{who}"))
+        if not self.write:
+            e["HUDDLE_TEST_NO_FEATURE"] = "live-write-v1"
         return e
 
     def cli(self, who, *args, timeout=180):
@@ -412,9 +418,10 @@ def part_team():
     P = Part("team", {"alice": "mbp", "bob": "xps"})
     try:
         P.open_huddle("alice")
-        P.see("alice", "Nobody else is here yet.")
+        P.see("alice", "Work with someone in Claude Code.")
         P.fill("alice", "Your name", "alice")
-        P.click("alice", "Start a team", loose=True)
+        P.click("alice", "Start a session", loose=True)
+        P.click("alice", "Start a team without a session")
         P.fill("alice", "Team name", "acme")
         P.click("alice", "Next")
         P.see("alice", "How acme connects.")
@@ -442,8 +449,8 @@ def part_team():
 
         P.open_huddle("bob")
         P.fill("bob", "Your name", "bob")
-        P.click("bob", "Join a team", loose=True)
-        P.fill("bob", "Team link or four words", link)
+        P.click("bob", "Open an invitation", loose=True)
+        P.fill("bob", "Invitation, team link or four words", link)
         P.see("bob", "The link is for acme.")
         P.click("bob", "Join acme as bob")
         P.see("bob", "You are in acme.", ms=60000)
@@ -523,7 +530,7 @@ def part_team():
         P.shot("alice", "removed")
         P.see("bob", "This computer is no longer in acme.", ms=40000)
         P.check("bob's page says he is out of acme, and offers to start or join a team",
-                "Start a team" in P.text("bob") and "Join a team" in P.text("bob"), P.text("bob")[:800])
+                "Start a session" in P.text("bob") and "Open an invitation" in P.text("bob"), P.text("bob")[:800])
         P.shot("bob", "removed")
     except Step as e:
         P.check("the story goes on in the page", False, e)
@@ -570,7 +577,7 @@ def part_live():
         P.click("alice", "Close")
         # a new live session, in the checkout, typed as its full path: nothing ran yet, so the day offers one
         # Start a session, which opens the New session row (as design3's made project)
-        P.click("alice", "Start a session")
+        P.click("alice", "Start a session", loose=True)
         P.click("alice", "a folder")
         P.fill("alice", "Another folder, as its full path", code)
         P.click("alice", "Check it")
@@ -591,17 +598,17 @@ def part_live():
         # ---- bob asks to join: a word from one person to another, on alice's Huddle page, never to her agent ----
         P.open_huddle("bob")
         P.click("bob", "Ask to join")
-        P.click("bob", "Send to alice")
-        P.see("bob", "Sent", ms=15000)
-        P.check("bob's ask goes to alice's Huddle page, not to her agent",
-                "To alice\u2019s Huddle page" in P.text("bob"), P.text("bob")[:1200])
+        # one press asks: nothing more to send (journey/walks/new.md, 9)
+        P.see("bob", "Asked alice to let you join", ms=15000)
+        P.check("bob's ask goes to alice, to her Huddle page, not to her agent",
+                "Asked alice to let you join api-claude." in P.text("bob"), P.text("bob")[:1200])
         P.check("bob's page says the message is from him, not from a terminal",
                 "terminal" not in P.text("bob").replace("Codex starts in its own terminal", "").lower(), P.text("bob")[:1200])
         P.click("alice", "Project")
         P.see("alice", "bob asks to join", ms=30000)  # (as Team and the line of what waits name an ask)
         P.see("alice", "Can I join api-claude?", ms=15000)
-        P.see("alice", "Let bob watch it", ms=15000)
-        P.check("alice's project day shows bob's ask where the session is, with the one answer: letting him watch", True)
+        P.see("alice", "Let bob join", ms=15000)
+        P.check("alice's project day shows bob's ask where the session is, with the one answer: letting him join", True)
         P.shot("alice", "asked")
         P.says_true("alice", "asked")
         P.click("alice", "api")  # the project's people, from the list of projects
@@ -690,7 +697,7 @@ def part_live():
         P.click("bob", "This computer")
         P.click("bob", "Leave acme")
         P.click("bob", "Leave acme", within="Leave acme on this computer?")
-        P.see("bob", "Start a team", ms=30000)
+        P.see("bob", "Start a session", ms=30000)
         P.see("bob", "Huddle is starting again", not_=True, ms=30000)
         P.check("bob's page, after he leaves, offers to start or join a team", True)
         P.shot("bob", "left")

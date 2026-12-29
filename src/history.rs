@@ -824,6 +824,15 @@ impl History {
         Ok(rows)
     }
 
+    /// When each kept turn of `session` began, and on which branch where that was kept, oldest first.
+    pub fn turn_branches(&self, session: &str) -> Result<Vec<(i64, Option<String>)>> {
+        let mut st = self
+            .db
+            .prepare_cached("SELECT started_at, branch FROM turns WHERE session = ?1 ORDER BY started_at, id")?;
+        let rows = st.query_map([session], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<rusqlite::Result<_>>()?;
+        Ok(rows)
+    }
+
     /// One kept turn.
     pub fn turn(&self, id: i64) -> Result<Option<Turn>> {
         Ok(self.db.query_row(&format!("SELECT {TURN_COLS} FROM turns WHERE id = ?1"), [id], turn_row).optional()?)

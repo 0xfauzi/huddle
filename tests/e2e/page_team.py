@@ -863,7 +863,7 @@ LEDE_JS = """(() => { const e = document.querySelector('#team .tm-lede'); e.focu
   return [document.activeElement === e, c.outlineStyle, c.outlineWidth]; })()"""
 BLK_JS = """[document.querySelectorAll('#team [data-msg]').length, document.querySelectorAll('#team .tm-blk').length]"""
 AXIS_JS = """(() => { const r = document.querySelector('#proj').getBoundingClientRect();
-  return [...document.querySelectorAll('#proj *')].filter(e => !e.children.length && /^\\d\\d:\\d\\d$/.test(e.textContent.trim()) && e.offsetParent)
+  return [...document.querySelectorAll('#proj *')].filter(e => !e.children.length && /^\\d\\d:\\d\\d$/.test(e.textContent.trim()) && e.offsetParent && !e.closest('#feed9,#hap9top'))
     .map(e => [Math.round(e.getBoundingClientRect().left - r.left), e.textContent.trim()]).sort((a, b) => a[0] - b[0]).map(x => x[1]); })()"""
 
 

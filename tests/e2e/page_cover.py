@@ -448,7 +448,7 @@ def go(P, who, place):
         if P.B("count", who, text="Before an agent acts", exact=True).get("value"):
             P.click(who, "Close")
             P.see(who, "Before an agent acts", not_=True, ms=10000)
-        P.click(who, "The project api: people, repositories, rules")
+        P.click(who, "Settings of api: people, repositories, rules")
         P.see(who, "Before an agent acts", ms=20000)
     elif place in ("team", "invite", "person", "who"):
         zoom("Team")
@@ -474,7 +474,7 @@ def go(P, who, place):
     elif place == "start":
         # each row from the first screen again: the start page keeps the step a person is on
         P.open_huddle(who)
-        P.see(who, "Nobody else is here yet.", ms=30000)
+        P.see(who, "Work with someone in Claude Code.", ms=30000)
     else:
         raise Step(f"no place called {place}")
 
@@ -611,7 +611,7 @@ def part_tour():
         ask, asked = rights(P, dirs)
         P.open_huddle("alice")
         P.open_huddle("dave")
-        P.see("dave", "Start a team", ms=30000)
+        P.see("dave", "Start a session", ms=30000)
         before = {k: ask for k in ("huddle approvals", "huddle approvals refuse", "huddle approvals refuse --note",
                                    "Approvals: waiting for you; your sessions' requests; refuse with a note")}
         # the row of turning the rules on again: they are off on alice's computer first, as from her terminal

@@ -136,6 +136,7 @@ const PAGE_SCRIPTS: &[(&str, &str)] = &[
     ("api.js", include_str!("../web/api.js")),
     ("page.js", PAGE_JS),
     ("draw.js", include_str!("../web/draw.js")),
+    ("kit.js", include_str!("../web/kit.js")),
     ("clock.js", include_str!("../web/clock.js")),
     ("teamdraw.js", include_str!("../web/teamdraw.js")),
     ("start.js", include_str!("../web/start.js")),
@@ -152,6 +153,8 @@ const PAGE_SCRIPTS: &[(&str, &str)] = &[
     ("passkey.js", include_str!("../web/passkey.js")),
     ("writing.js", include_str!("../web/writing.js")),
     ("room.js", include_str!("../web/room.js")),
+    // The invitation inside a live session: its row, who came by it, the words (`daemon/invited.rs`).
+    ("invited.js", include_str!("../web/invited.js")),
     // An agent asks a named person (`daemon/askperson.rs`): its boxes in the room.
     ("askperson.js", include_str!("../web/askperson.js")),
     ("fine.js", include_str!("../web/fine.js")),
@@ -1060,6 +1063,15 @@ struct ActBody {
     action: crate::live::Action,
 }
 
+/// `POST /api/live/may`: let a guest write too, or only watch (DESIGN.md, "Writing together").
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct MayBody {
+    session: String,
+    person: String,
+    may: String,
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct SessionBody {
@@ -1796,6 +1808,14 @@ impl Daemon {
                     Err(e) => said_no(e),
                 }
             }
+            "/api/live/may" => {
+                let Some(b) = parse::<MayBody>(body) else { return refuse(StatusCode::BAD_REQUEST) };
+                let action = crate::live::Action::May { person: b.person, may: b.may };
+                match self.live_act_on(conn, Some(b.session), action, true).await {
+                    Ok(a) => reply_json(json!(a)),
+                    Err(e) => said_no(e),
+                }
+            }
             "/api/view-act" => {
                 let Some(b) = parse::<ViewActBody>(body) else { return refuse(StatusCode::BAD_REQUEST) };
                 // From the page, refusing a held message is at once ("less at once", docs/page.md), and kept as this
@@ -2405,9 +2425,9 @@ impl Daemon {
         }
     }
 
-    /// Leaving a join from the page that joined it.
+    /// Leaving a join from a page: the one that joined it, or another of this person's pages here.
     fn joined_conn_leave(&self, conn: u64) {
-        if self.joined_conn_closed(conn) {
+        if self.joined_conn_closed(conn) || self.joined_leave_here() {
             self.live_guest_left(false);
         }
     }
@@ -2429,6 +2449,7 @@ pub(super) mod lifecycle;
 mod parts;
 mod record;
 mod rights;
+pub(super) use rights::rule_words as rights_rule_words;
 /// A gate rule in the page's words, for Huddle's window too (`approver`).
 pub(super) use rights::rule_words;
 mod search;

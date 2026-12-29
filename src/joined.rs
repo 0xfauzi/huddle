@@ -178,6 +178,17 @@ pub struct JoinedView {
     pub drive_grant: Option<String>,
     /// Whether the guest is shown Claude's replies.
     pub replies: bool,
+    /// The guest may write to the live session together with the host (DESIGN.md, "Writing together"): the epoch and
+    /// the drive grant its prompts are signed with. An older Huddle ignores it and keeps the wheel.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub write: Option<WriteRight>,
+}
+
+/// A guest's right to write together: what its prompts name.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct WriteRight {
+    pub epoch: u64,
+    pub grant: String,
 }
 
 #[cfg(test)]

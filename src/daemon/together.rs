@@ -652,7 +652,7 @@ impl Daemon {
                 format!("{} asks you to look at {}: {}", k.from, k.label, k.words)
             };
             let from = d.terminal().await;
-            let place = Some(MsgPlace { session: k.session.clone(), turn: None, ask: false });
+            let place = Some(MsgPlace { session: k.session.clone(), turn: None, ask: false, check: false });
             if let Err(e) = d
                 .send_placed(
                     from,

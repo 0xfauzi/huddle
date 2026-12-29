@@ -45,6 +45,9 @@ or keeps someone out. Everything else is written here and does not hold anything
   project's people change and every 30 s.
 - Work asked for: a press on the computer's own notification of a task opens the project day in view, not always the
   task's project; the header's line opens the right one.
+- Work asked for: what became of a task is read on one computer at a time; a person with two sees it as new on each.
+- What happened today: a teammate's lines have no branch, as their computer does not send it; the strands of the day
+  are not narrowed with the lines.
 - Work asked for: Taken and Blocked draw the same line; the words say which. A drawing for blocked needs a mark
   THEME.md does not have yet.
 - Work asked for: the drawings at 720 px wide stand to the right of the words, as New session's do.
@@ -62,3 +65,10 @@ or keeps someone out. Everything else is written here and does not hold anything
 - An invitation's rights last at most the person's grant setting (8 hours by default) from opening: a longer session
   outlives them, and the page has no way yet to give them again but a new invitation.
 - A folder without a git remote cannot be invited into; the start refuses it in words rather than offering to add one.
+- Writing together: while a writer's turn runs, the band's last stretch still crosses back to the host's row at the
+  strands' ends (the ends' rows are laid out around the host); it should stay on the band of whoever asked the turn.
+- Writing together: a host restart ends the session as before, so both_write.py checks a guest's restart and lost link,
+  not the host's; and the forged checks use the page's API and a stale signature, not a frame replayed on the wire
+  (the unit tests in src/daemon/joined.rs cover a replayed frame).
+- Writing together: the other e2e parts stand each Huddle in for one without live-write-v1 (page_story.Part, write=False),
+  so they keep testing the wheel an older guest gets; only both_write.py runs the new default.

@@ -152,6 +152,13 @@ fn new_epoch(prev: u64) -> u64 {
 /// it, at the epoch it was signed under, under the drive grant it names. The guest-facing reason if not. The grant
 /// itself (`may_use_under`) is checked by the caller.
 pub(super) fn drive_fault(h: &Hosted, s: &Signed<GuestInput>, host: &str) -> Option<String> {
+    // Writing together (`daemon::write`): a writer at their own epoch, under their own grant.
+    if let Some(fault) = super::write::writer_fault(&h.together, &s.by, &s.body.guest, s.body.epoch, &s.body.grant) {
+        return fault;
+    }
+    if h.together.on && !super::write::holds_wheel(h, &s.by) {
+        return Some(format!("{host} lets you only watch now: it was not sent"));
+    }
     match &h.driver {
         Driver::Guest { person, machine, grant, .. } if *person == s.body.guest && *machine == s.by => {
             if s.body.epoch != h.epoch {
@@ -579,7 +586,9 @@ impl Daemon {
             mode: mode.as_str().into(),
             why: "pass".into(),
         };
-        self.record_now(&change, Refs { session: Some(id), ..Default::default() }, None);
+        if self.record_now(&change, Refs { session: Some(id), ..Default::default() }, None).is_some() {
+            self.note_recorded(id, (Some(person.to_string()), Some(machine), epoch, mode.as_str().into()));
+        }
         self.wheel_passed(id, person);
         self.broadcast_view(id);
         log(&format!("{person} drives {label} now ({})", mode.as_str()));
@@ -801,7 +810,9 @@ impl Daemon {
             mode: Mode::Forward.as_str().into(),
             why: why.into(),
         };
-        self.record_now(&change, Refs { session: Some(id), ..Default::default() }, None);
+        if self.record_now(&change, Refs { session: Some(id), ..Default::default() }, None).is_some() {
+            self.note_recorded(id, (None, None, epoch, Mode::Forward.as_str().into()));
+        }
         self.broadcast_view(id);
         log(&format!("{} no longer drives {} ({why})", back.person, back.label));
         Some(back)
@@ -848,6 +859,13 @@ impl Daemon {
             self.send_joined(&p.signed.by, None, w);
             self.record_refused(&p.signed, "dropped at take-back");
         }
+    }
+
+    /// `save_driver` for one who writes together (`daemon::write`): the person, machine, epoch and session key.
+    pub(super) fn save_driver_of(&self, id: &str, who: Option<(&str, EndpointId, u64, &str)>) {
+        let saved =
+            who.map(|(p, m, e, k)| Saved { person: p.into(), machine: m, epoch: e, key: k.into(), direct: true });
+        self.save_driver(id, saved);
     }
 
     /// Keeps (or with `None`, forgets) who drives the session `id`, for the record row a restart writes.
@@ -947,11 +965,13 @@ impl Daemon {
     /// and their answers for it are rejected.
     pub(super) fn drives(&self, session: &str, person: &str) -> bool {
         self.joined.lock().unwrap().hosted.get(session).is_some_and(|h| h.driver.person() == Some(person))
+            || self.writes_in(session, person)
     }
 
     /// Drivers (under the grant `only`, if given) whose drive grant no longer gives them their session: the host
     /// drives again.
     pub(super) fn drive_check_grants(&self, only: Option<&str>, now: i64) {
+        self.write_check_grants(only, now);
         let drivers: Vec<(String, Option<String>, String, EndpointId, String)> = {
             let st = self.joined.lock().unwrap();
             st.hosted
@@ -1033,15 +1053,22 @@ impl Daemon {
             let code = jd::fresh_code(&st);
             let Some(h) = st.hosted.get_mut(session) else { return };
             let waiting = h.waiting.iter().filter(|w| w.signed.body.role == Role::Drive).count();
+            // Writing together: a limit for each person, so nobody fills the queue (`live::MAX_NEXT_PER_PERSON`).
+            let theirs = h.waiting.iter().filter(|w| w.signed.body.role == Role::Drive && w.signed.by == peer).count();
             match drive_fault(h, s, &self.person) {
                 Some(why) => Out::Refused(why, false),
                 None if !grant_ok => Out::Refused("your drive grant no longer gives you this session".into(), true),
-                None if waiting >= joined::MAX_WAITING_PROMPTS => {
+                None if h.together.on && theirs >= crate::live::MAX_NEXT_PER_PERSON => Out::Refused(
+                    format!("{} of your prompts wait already: send this one once one has gone in", theirs),
+                    false,
+                ),
+                None if !h.together.on && waiting >= joined::MAX_WAITING_PROMPTS => {
                     Out::Refused(format!("{} prompts are waiting already", joined::MAX_WAITING_PROMPTS), false)
                 }
                 None => {
                     let mode = h.mode;
-                    let p = Pending { signed: s.clone(), text: text.clone(), code: code.clone(), arrived: now };
+                    let order = h.together.next_order();
+                    let p = Pending { signed: s.clone(), text: text.clone(), code: code.clone(), arrived: now, order };
                     h.waiting.push_back(p);
                     let mut r = match mode {
                         Mode::Forward => {
@@ -1520,8 +1547,11 @@ impl Daemon {
 
 /// Takes every waiting driver's prompt out of `h`.
 fn drain_prompts(h: &mut Hosted) -> Vec<Pending> {
-    let (prompts, rest): (Vec<Pending>, Vec<Pending>) =
-        std::mem::take(&mut h.waiting).into_iter().partition(|p| p.signed.body.role == Role::Drive);
+    // Those of people who write together are theirs, not the wheel's: a change of the wheel leaves them.
+    let writers = h.together.writers.keys().copied().collect::<std::collections::HashSet<_>>();
+    let (prompts, rest): (Vec<Pending>, Vec<Pending>) = std::mem::take(&mut h.waiting)
+        .into_iter()
+        .partition(|p| p.signed.body.role == Role::Drive && !writers.contains(&p.signed.by));
     h.waiting = rest.into();
     prompts
 }
@@ -2715,6 +2745,7 @@ mod tests {
             live: false,
             since: 0,
             page: false,
+            together: Default::default(),
         };
         let bob = Driver::Guest { person: "bob".into(), machine: w.b.key.public(), grant: "g".into(), since: 0 };
         // bob asked first, then made the driver: his answer is rejected.

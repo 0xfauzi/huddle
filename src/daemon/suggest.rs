@@ -78,7 +78,7 @@ impl Daemon {
         if let Some(session) = session {
             self.keep_aside(&session, &p, &why);
         }
-        Ok(format!("Set {}\u{2019}s suggestion aside. {} reads why.", p.signed.body.guest, p.signed.body.guest))
+        Ok(format!("Turned down {}\u{2019}s suggestion. {} reads why.", p.signed.body.guest, p.signed.body.guest))
     }
 
     /// The session the suggestion `code` waits in, among those hosted here.

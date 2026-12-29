@@ -1720,6 +1720,24 @@ as a teammate's words, not the user's), or say that no answer came, that no team
 approver's queue is full, that the input is too large, or that the gate could not check the call. No reason mentions
 `huddle gate off`.
 
+A rule that waits for you. A policy whose approvers are `["@you"]` (`gate::YOU`; the page's "you", `huddle gate set
+... --approver me`; it names no teammate beside it) sends nothing to anyone: for a call it gates, the daemon answers
+`ask` and writes an `asked_here` row (tool, input hash, project, rule, permission mode), and the hook prints
+`{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"ask","permissionDecisionReason":R}}` and
+exits 0, so Claude Code asks its own person, also for a call its own allow rules or mode would let through. Their
+answer is Claude Code's, not signed and not seen here; a post-tool report of that call writes no `ungated` row. It asks
+only for Claude Code in the modes `default`, `acceptEdits`, `plan` and `auto`. Codex's hooks page says an "ask" is
+parsed but not supported and the call continues, so for Codex the call is refused (`denied_local`), as it is in
+`bypassPermissions`, `dontAsk`, an unknown mode or none, where Claude Code's documents do not say an ask is shown. A
+hook that does not know `ask` reads such a verdict as a deny with its reason, and an older daemon that folds the
+policy finds no teammate named `@you` (no person can have that name) and refuses: the call stays gated either way.
+`tests/e2e/gate_ask_claude.py` checks Claude Code's side against the real program with a stand-in model API: on
+2026-12-29, Claude Code 2.1.358 on Linux asked (a `can_use_tool` request in stream-json) in every mode named above and
+also in `dontAsk` and `bypassPermissions`, with and without an allow rule covering the call, and the call ran only when
+allowed; without the hook the allow rule let it run; `claude -p` with no one to answer refused it. The interactive
+terminal prompt itself was not run. Changing the approvers from teammates to you, or back, goes through Huddle's
+window like every other change of approvers.
+
 Timing ladder, from the policy wait W and the largest wait Wmax among the policies: the request's deadline is
 `created_at + min(W, budget - 20 s)`; the hook's own deadline is the budget, `Wmax + 20 s`, from its start; the
 settings timeout is `Wmax + 40 s`. So the gate denies with its own reason before the agent cancels the hook, and Wmax
@@ -2827,6 +2845,109 @@ anything more, and the pages get `Notice { mode-restored }`. A tighter mode is l
   they drive), with `live_stop` naming that turn: the host's daemon stops it only if the running turn is that one and
   still theirs; take-back; the driver right leaving a guest for any reason; the end. A Codex host can also press Esc
   in their terminal, which may leave the command running as above (unverified for Esc).
+
+### Writing together
+
+Asked for by the owner (journey/CONTRACT.md, 29 December 2026): in a live Claude Code session the host and every guest
+the host lets can write to Claude at any time, and prompts run one at a time in the order they were sent. Before this,
+one person held the wheel and the host writing one sentence took it from the guest. Code: `src/daemon/write.rs`, with
+small hooks in `joined.rs`, `drive.rs`, `live.rs` and `wheel.rs`; the page in `src/web/page.js` and `src/web/wheel.js`.
+Each answer below is a choice, made for the reason given.
+
+**Where it applies.** A live session of Claude Code (Huddle runs the agent and keeps the queue). A Codex live session
+keeps the wheel: its host types in their own terminal, which Huddle cannot put in order with anything. A session hosted
+without going live keeps the joined-session modes. Inside a live Claude Code session, a guest whose Huddle announces
+`live-write-v1` on its link (`live::WRITE_FEATURE`) writes this way; an older guest keeps the wheel (below).
+
+**Who may write.** The host always. A guest when the host said so: `Hosted::writers` holds, by machine, the person, the
+drive grant they write under, an epoch of their own and since when. The epoch is a new one each time the host lets
+them write (`max(previous + 1, now in ms)` over every epoch of the session), and the guest signs each prompt with it,
+as a driver signs with the session's epoch today; the guest learns it, and the grant, in its own `join_state`
+(`JoinedView::write`, a field older Huddles ignore). The host's page shows every person with "started it", "can write
+too" or "only watches", and one button beside each guest: "Only watch" or "Let write".
+
+**Letting write** (`POST /api/live/may {session, person, may}`). "write": if the guest holds a live drive grant that
+gives them this session (one only a confirmed window, or the invitation of session A, gives) and the host's acting page
+asks, they write at once, with no window. Otherwise Huddle's window ("Let bob write to Claude in api") says what it
+gives in plain words: bob's prompts go into the session in turn with the host's, without the host, Claude's permission
+requests still come to the host alone, bob's turns use the host's plan and settings, "Only watch" takes it back at once;
+Confirm gives a drive grant over this session for 8 hours (or the machine's `[grants] max_hours` if less) and makes bob
+a writer. An agent on the host's computer cannot let anyone write: the page route needs the page's token, and a new
+right needs the window. "watch": at once, no window, from any host page.
+
+**Only watch, at once.** Under the joined-session lock and the release lock (the locks `take` holds): the guest leaves
+`writers`, so their epoch is gone and any prompt signed with it is refused, now or later ("alice set you to only watch:
+it was not sent"); each prompt of theirs that waits is dropped, with a `dropped` receipt and a `guest_turn_refused` row;
+their running turn, or one the agent started by itself after it, is stopped as a take-back stops a driver's turn
+(`interrupt`, sent again at each message until the `result`), which withdraws any permission request of that turn.
+Nobody else's prompt or turn is touched. Their drive grant stays, so "Let write" again needs no window; the Rights page
+takes it back.
+
+**One queue.** Every prompt that waits, the host's (typed, or a suggestion the host sent) and each writer's, gets a
+number from one counter of the session as the host's daemon takes it in (`Hosted::order`), and the next turn is the
+smallest number that waits once Claude is idle (after a `result`, as before: two messages sent during one turn are
+merged by Claude Code). The order is the order of arrival at the host's daemon, not of the guests' clocks, which the host
+does not trust. The live state carries it to every page as `next: [{id, by, text, at}]` (by: null for the host), so the
+host and each guest see the same list; a guest's copy of each text is cut as watch-full cuts a prompt. Limits: 3 waiting
+prompts per person, the host included, so 15 at most with 4 guests: nobody can fill it, and nobody waits behind more
+than 3 prompts of any one other person. Suggestions are not in it: they wait for the host as before. "Take it out" takes
+a waiting prompt out: the host any (`Action::TakeOut {id}`), a guest their own (`live_out {session, id}`, a frame only
+on a link that announced `live-write-v1`; the host's daemon takes it only from the machine that signed that prompt, on
+the link it joined on). A guest's prompt taken out is told to them (`dropped`, "taken out by alice") and recorded as
+refused.
+
+**A guest's prompt, checked twice.** When it arrives: every check of "Joined sessions" (link, signature, form, person,
+clock, single use), then that its signer is a writer of this session from that machine, at that writer's epoch, under
+that grant, which still gives them the session now (`may_use_under`), and the per-person limit. When it goes in, under
+the release lock: the same writer check, the grant again at that moment, the text rules of "What a guest's text may
+hold", and no open-session warning. Any failure: refused, with a receipt and a record row; nothing of it runs.
+
+**Leaving, a lost link, a grant that ends.** Each is "only watch" with its own reason, said on both pages: the guest
+pressed Leave or their page closed (`left`), the link closed (`lost`), they joined from another computer (`replaced`),
+their drive grant ended or was revoked (`grant-ended`, found by the 2-second check and at once on a revoke, and checked
+again at release), or their computer left the team. A guest who comes back after a lost link is a watcher until the
+host lets them write again (without a window while the grant holds): the safe side, as for the wheel today.
+
+**Prompts already in.** Once a prompt was written into Claude Code it is a turn: it cannot be taken out, only stopped
+(by its writer, by the host, or by "Only watch"). Taking out works only on what waits.
+
+**The host's own agent-side messages.** Mail for the session (`live_mail_turn`) goes in as a host turn only when nothing
+waits in the queue and Claude is idle, as it did while the host drove: it never cuts in before a person's prompt.
+
+**Turns the agent starts by itself.** As before for the host after a guest drove: a turn Claude starts by itself after a
+guest's turn and before the host's next own prompt is stopped at once, and the page says it was stopped after that
+guest's turn. A guest's prompt does not clear this; only the host's own prompt does.
+
+**Permission requests** go to the host alone, as before, and each request on the host's page says whose turn it is in
+("in bob's turn"), since the running turn's writer is known. A person who may write is not asked by the approval gate
+about that session's calls, and their answer for it is rejected, as for a driver today: they would approve what their
+own prompts cause.
+
+**The record.** `huddle approvals verify` checks each guest prompt against the record's last `driver_change` row before
+it: the same guest, machine and epoch, in direct mode (`drivers.insert` then `fits` in `approval.rs`; the reason, `why`,
+is never read, and epochs of different rows are never compared). So before each guest's `guest_turn` row, if the last
+`driver_change` of the session does not name that guest, machine and epoch in direct mode, the host's daemon writes one
+that does, with `why: "turn"`; before a host's turn that follows a guest's, one that names the host (`driver: null`, the
+session's epoch, forward), with `why: "turn"`. It is truthful: a driver change row says whose prompts go in from then,
+and from then the next turn is that person's. Turns by alternating people make the epochs in the record go up and down
+(bob's, carol's, bob's again): no build reads an order into them. Proven with this build and with the oldest one this
+repository's history holds (0.1.0, commit 77e1348) by `tests/e2e/both_write.py`, which verifies a record of turns by
+alternating people with both binaries. "Only watch" of someone named last writes a host row (`why: "watch"`), and
+leaving and a lost link write theirs as before (`left`, `lost`). At most two rows a turn.
+
+**Older guests, and a mixed session.** A guest whose Huddle does not announce `live-write-v1` keeps today's wheel, with
+today's words on their own page: on the host's page "Let write" for them passes the wheel (the window the first time in
+the session), and "Only watch" takes it back. While they hold it, the host and the guests who write still write, in the
+same queue: the host no longer needs to take the wheel back to write, and the older guest's prompts take their place in
+it like anyone's. The host's page says so once, beside that person: "has an older Huddle: writes only while you hand it
+the turn". A Codex live session keeps the wheel for everyone.
+
+**Words.** In such a session the page never says wheel, drive, host, take it, or give back: "What should Claude do?",
+"Goes after bob's", "Next", "Take it out", "started it", "can write too", "only watches", "Only watch", "Let write".
+
+**A restart of the host's Huddle** ends the live session as before (Claude Code's input closes with the process); every
+waiting prompt is gone with it and each guest's page keeps the text and says it was not sent. Who may write is memory
+only, so after a restart nobody but the host writes until the host lets them again.
 
 ### Handover and take-back
 
