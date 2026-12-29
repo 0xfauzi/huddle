@@ -97,3 +97,5 @@ or keeps someone out. Everything else is written here and does not hold anything
 - The start screen starts Claude Code only; Codex and others start from the project day's New session row.
 - The page harness's stub daemon (tests/web/stub.js) has no invitation routes, so the harness walks the new first
   screen only as far as Start a team without a session; the invitation's screens are walked by page_invited.py.
+- docs/two-person-test.md still walks the longer way in (a team link, twelve words first, the wheel). It works, but the
+  start of docs/get-started.md is the way to try first.
