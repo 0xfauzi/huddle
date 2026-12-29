@@ -255,10 +255,12 @@ function fork(dw,svg,B,F,W,narrow){const k=ui.step,col=mine(),joinish=['paste','
  /* on a phone the way not taken bends down late, so it stays clear of the caption under your name */
  const up=D.curve(fx-6,y0,ex,yu,.55),dn=D.curve(fx-6,y0,ex,yd,.55);/* both leave from under the strand's round end */
  if(choose){const pu=D.fibre(up,'var(--bar)',1.5),pd=D.fibre(dn,'var(--bar)',1.5);B.unshift(pu,pd);
-  const fu=D.at(h('button',{cls:'fork','data-first':1,on:()=>{/* a team is started as someone: with no name (a workspace knows none), said here, where it is typed; a name
-   Huddle cannot keep (no letter, no digit: "!!!") is said here too, never three steps on at Start */if(!nameOk9())return;go('session',{err:null})}},h('b',{},'Start a session'),h('span',{},'here, and invite someone into it')),ex+22,yu),fd=D.at(h('button',{cls:'fork',on:()=>{if(nameOk9())go('paste',{err:null})}},h('b',{},'Open an invitation'),h('span',{},'someone sent you')),ex+22,yd);
+  /* the two ways: filled, each with its icon that moves (docs/look.md); the strand to each lights as it is pointed at */
+  const K=HUD.kit,way=(ic,word,f,key)=>{const b=K.btn(ic,word,f,{key});b.classList.add('fork');return b};
+  const fu=D.at(way('start','Start a session',()=>{/* a team is started as someone: with no name (a workspace knows none), said here, where it is typed; a name
+   Huddle cannot keep (no letter, no digit: "!!!") is said here too, never three steps on at Start */if(!nameOk9())return;go('session',{err:null})},'way:start'),ex+22,yu),fd=D.at(way('into','Open an invitation',()=>{if(nameOk9())go('paste',{err:null})},'way:open'),ex+22,yd);fu.dataset.first=1;
   const hov=(b,p)=>{b.onmouseenter=()=>{p.style.stroke=col;p.style.strokeWidth=5};b.onfocus=()=>{if(b.matches(':focus-visible'))b.onmouseenter()};b.onmouseleave=b.onblur=()=>{p.style.stroke='var(--bar)';p.style.strokeWidth=1.5}};hov(fu,pu);hov(fd,pd);
-  if(narrow){fu.style.left=fd.style.left=ex+14+'px';fu.style.width=fd.style.width=W-ex-14+'px'}
+  if(narrow){fu.style.left=fd.style.left=ex+14+'px';}
   dw.append(fu,fd);if(ui.err)dw.append(D.at(D.bad(ui.err.msg),0,narrow?y0+64:y0+46,{w:narrow?fx-16:Math.min(fx-30,400)}));dw.style.minHeight=yd+80+'px';svg.setAttribute('height',yd+80);return}
  if(startPath){const cut=k==='restart'||k==='fail';
   if(cut){const xc=ex-(narrow?14:34);B.push(D.sweep(-2,y0,fx,xc+4,yu,null,{col}),D.fibre(`M${xc+7} ${yu-11}V${yu+11}`,col,2.5));if(k==='fail')B.push(D.fibre(`M${xc+22} ${yu}H${ex+4}`,'var(--life)',1.5));else{/* it waits for the other end to come back: the ring breathes, as agreed, while the page looks */const r=D.ring(ex+2,yu,col,6);r.classList.add('st9wait');F.push(r)}}
@@ -765,11 +767,9 @@ const wayOpen=async id=>{ui.wGo=id;try{const st=await API.state();HUD.state=st;i
 const WSTEP9={team:['Your team','Making your team','Your team'],connect:['Claude Code connected to Huddle','Connecting Claude Code to Huddle','Claude Code'],project:['The project','Making the project','The project'],session:['The session, live','Starting the session','The session'],invitation:['The invitation','Making the invitation','The invitation']};
 const stepWords=x=>{const w=WSTEP9[x.step]||[x.step,x.step,x.step];return x.said||(x.state==='failed'?`${w[2]}: it stopped here`:w[x.state==='done'||x.state==='skipped'?0:x.state==='waiting'?2:1])};
 /* a step's line: a hair while it waits, the light along it while Huddle does it, your colour once done, cut where it failed */
-const stepLine=(x,col)=>{const s=D.svg(34,12),d='M2 6H32';s.classList.add('hstrand');
- if(x.state==='done'||x.state==='skipped')s.append(D.grow('way:'+x.step,d,col,3,1,{ms:420}));
- else if(x.state==='doing')s.append(D.fibre(d,'var(--life)',1.5),D.light(d,2.5,{on:'hair'}));
- else if(x.state==='failed')s.append(D.fibre('M2 6H18',col,3),D.fibre('M22 1V11','var(--ink)',2));
- else s.append(D.fibre(d,'var(--life)',1.5));return s};
+/* a step: its own icon, grey while it waits, in ink while Huddle works at it; done, a tick in your colour; stopped, a cross */
+const STEPI={team:'team',connect:'link',project:'folder',session:'start',invitation:'invite'};
+const stepLine=(x,col)=>{const K=HUD.kit,done=x.state==='done'||x.state==='skipped',ic=K.icon(done?'ok':x.state==='failed'?'no':STEPI[x.step]||'more',{size:20});ic.classList.add('st9i',x.state);if(done)ic.style.color=col;return ic};
 
 function sessionStep(dw,svg,B,F,W,narrow){const col=mine(),s=ui.wst,F0=s?.folders||[],c=D.code('invited'),run=ui.wRun,fail=ui.wFail,busy=!!c||!!run&&!fail;
  if(!s&&!ui.wNo){/* said only when the answer is slow: a quick one never flashes it */if(!ui.wAsk){ui.wAsk=Date.now();setTimeout(()=>{if(!ui.wst&&!ui.wNo)C.redraw()},320)}wayLoad();if(Date.now()-ui.wAsk>=300)dw.before(h('p',{cls:'way9n m',role:'status'},'Looking at this computer.'));dw.style.minHeight='200px';return}
@@ -778,10 +778,13 @@ function sessionStep(dw,svg,B,F,W,narrow){const col=mine(),s=ui.wst,F0=s?.folder
  const fShown=ui.wOther?(ui.wTyped?.trim()?'this folder':'a folder'):(F0.find(f=>f.path===ui.wFolder)?.shown||ui.wFolder);
  const fOpts=[...F0.map(f=>[f.path,f.shown]),['\u0000other',F0.length?'another folder':'a folder']];
  const l1=h('span',{},'Claude Code works in ',F0.length||!ui.wOther?pk(fShown,fOpts,v=>{if(v==='\u0000other'){ui.wOther=true;C.redraw();requestAnimationFrame(()=>C.$('#p9 [data-k="f:Folder, as its full path"]')?.focus())}else{ui.wOther=false;ui.wFolder=v;C.redraw()}},'The folder'):h('b',{cls:'pk9 on'},'a folder'),' on this computer.');
- const mayT={write:'write to Claude too',watch:'only watch'},l2=h('span',{},'The person I invite can ',pk(mayT[ui.wMay],[['write',mayT.write],['watch',mayT.watch]],v=>{ui.wMay=v;C.redraw()},'What they can do'),'.');
+ /* a choice of two or three stands open, all in view (docs/look.md); only the folder opens a list */
+ const K=HUD.kit,one=(key,label,at,opts,set)=>lock?h('b',{cls:'pk9 on'},opts.find(x=>x[0]===at)?.[1]):K.one({key,label,at,opts,set});
+ const mayT={write:'write to Claude too',watch:'only watch'},l2=h('span',{},'The person I invite can ',one('way:may','What they can do',ui.wMay,[['write',mayT.write,'pen'],['watch',mayT.watch,'see']],v=>{ui.wMay=v;C.redraw()}),lock?'.':null);
  const vpn=s?.reach?.vpn?.name||null,rel=s?.reach?.relay||null,far=ui.wReach!=='near',how=[vpn&&['vpn',vpn],['relay',rel?'our relay':'a relay of our own']].filter(Boolean);
- const l3=h('span',{},'They are ',pk(far?'somewhere else':'on my network',[['near','on my network'],['far','somewhere else']],v=>{ui.wReach=v==='near'?'near':vpn?'vpn':'relay';C.redraw()},'Where they are'),
-  far?[ui.wReach==='vpn'?', and we both use ':', and we meet at ',pk(ui.wReach==='vpn'?vpn:how.find(x=>x[0]==='relay')[1],how,v=>{ui.wReach=v;C.redraw()},'How you reach each other')]:null,'.');
+ const meet=w=>w==='vpn'?`we both use ${vpn}`:`we meet at ${rel?'our relay':'a relay of our own'}`;
+ const l3=h('span',{},'They are ',one('way:far','Where they are',far?'far':'near',[['near','on my network','computer'],['far','somewhere else','relay']],v=>{ui.wReach=v==='near'?'near':vpn?'vpn':'relay';C.redraw()}),
+  far?[', and ',how.length>1?one('way:how','How you reach each other',ui.wReach,how.map(([v])=>[v,meet(v)]),v=>{ui.wReach=v;C.redraw()}):h('b',{cls:'pk9 on'},meet(ui.wReach)),how.length>1&&!lock?null:'.']:lock?'.':null);
  const sent=h('p',{cls:'way9s'},l1,l2,l3);
  /* what Huddle chose for the person, and why: one grey line */
  const fromRan=!ui.wOther&&!ui.wPreset&&F0[0]&&ui.wFolder===F0[0].path,saw=ui.wReach==='vpn'&&vpn?`saw ${vpn} on this computer`:ui.wReach==='relay'&&rel?`found your relay, ${rel.replace(/^\w+:\/\//,'')}`:null;
@@ -792,11 +795,11 @@ function sessionStep(dw,svg,B,F,W,narrow){const col=mine(),s=ui.wst,F0=s?.folder
  const fld=ui.wOther&&!lock?h('div',{cls:'way9f'},D.field('code','Folder, as its full path',{value:ui.wTyped||'',placeholder:'~/code/api',max:1000,input:v=>{const was=!!wayFolder();ui.wTyped=v;if(!!v.trim()!==was)C.redraw()}})):null;
  /* far, and no way known: the two ways said plainly, and a relay of their own to paste */
  const two=far&&!vpn&&!rel&&!lock?h('div',{cls:'way9w'},h('p',{},h('b',{},'Huddle sees no VPN on this computer, and your team has no relay. '),'Two computers in different places reach each other in one of two ways: the same VPN, such as Tailscale, turned on on both; or a relay of your own that both can reach. Huddle never sends your session through anyone else\u2019s.'),
-  h('div',{cls:'row9'},D.field('code','Your relay\u2019s address',{value:ui.wRelay||'',placeholder:'https://relay.example.com',max:300,input:v=>{const was=wayReady();ui.wRelay=v;if(wayReady()!==was)C.redraw()}}),D.btn('Look again',()=>wayLoad(true),'k o')),
+  h('div',{cls:'row9'},D.field('code','Your relay\u2019s address',{value:ui.wRelay||'',placeholder:'https://relay.example.com',max:300,input:v=>{const was=wayReady();ui.wRelay=v;if(wayReady()!==was)C.redraw()}}),HUD.kit.act('again','Look again',()=>wayLoad(true),{key:'way-look1'})),
   ui.wLooked?h('p',{cls:'cap'},`Looked again at ${C.hm(ui.wLooked)}.`):null):null;
  /* what stops it here, with what to do */
- const bl=wayBlocks().filter(b=>b.b&&!(b.quiet&&ui.wOther&&b.k==='folder'&&F0.length)),blk=bl.length&&!lock?h('div',{cls:'way9w',role:'note'},bl.map(b=>h('p',{},h('b',{},b.b+' '),b.t)),bl.some(b=>b.look)?D.row(D.btn('Look again',()=>wayLoad(true),'k o'),ui.wLooked?h('span',{cls:'cap'},`Looked again at ${C.hm(ui.wLooked)}.`):null):null):null;
- const no=ui.wNo?h('div',{cls:'way9w',role:'alert'},h('p',{},h('b',{},'Huddle could not say what this computer has. '),ui.wNo.why==='missing'?'This Huddle cannot start a session with someone yet: update it.':ui.wNo.msg),D.row(D.btn('Look again',()=>wayLoad(true),'k o'))):null;
+ const bl=wayBlocks().filter(b=>b.b&&!(b.quiet&&ui.wOther&&b.k==='folder'&&F0.length)),blk=bl.length&&!lock?h('div',{cls:'way9w',role:'note'},bl.map(b=>h('p',{},h('b',{},b.b+' '),b.t)),bl.some(b=>b.look)?D.row(HUD.kit.act('again','Look again',()=>wayLoad(true),{key:'way-look2'}),ui.wLooked?h('span',{cls:'cap'},`Looked again at ${C.hm(ui.wLooked)}.`):null):null):null;
+ const no=ui.wNo?h('div',{cls:'way9w',role:'alert'},h('p',{},h('b',{},'Huddle could not say what this computer has. '),ui.wNo.why==='missing'?'This Huddle cannot start a session with someone yet: update it.':ui.wNo.msg),D.row(HUD.kit.act('again','Look again',()=>wayLoad(true),{key:'way-look3'}))):null;
  dw.before(sent,note,fld,two,blk,no);dw.classList.add('way9d');
  /* the drawing: your strand, the full band of a live session to be; a hair from it to an open ring, the person invited */
  const xs=narrow?W-2:Math.round(W*.746),y=46,xr=narrow?110:284,yr=y+76;
@@ -808,15 +811,15 @@ function sessionStep(dw,svg,B,F,W,narrow){const col=mine(),s=ui.wst,F0=s?.folder
  dw.append(D.at(h('div',{cls:'way9p'},h('b',{},'The person you invite'),h('span',{},watch?'Sees the session from its start, in full, and only watches. Permission requests come only to you.':'Sees the session from its start, in full. Permission requests come only to you.')),xr+18,yr-13,{w:narrow?W-xr-18:Math.min(620,xs-xr-30)}));
  /* at the strand's end: Start; the window's code; each step; or the step that failed, with what stays */
  const xb=narrow?0:xs+30,yb=narrow?yr+80:y-20,wb=narrow?W:W-xb,side=D.at(h('div',{cls:'way9b'}),xb,yb,{w:wb});
- if(fail&&!fail.window){const sp=run?.steps;side.style.top=(narrow?yb:y-42)+'px';side.append(h('p',{cls:'way9t'},'It stopped.'),sp?h('ol',{cls:'way9l'},sp.map(x=>h('li',{cls:x.state},stepLine(x,col),h('span',{},stepWords(x))))):null,D.bad(fail.msg),fail.stays?D.say(fail.stays,'m'):null,D.row(D.win(D.btn('Try again',()=>{ui.wFail=null;ui.wRun=null;wayBegin()})),D.lnk('Change it',()=>{ui.wFail=null;ui.wRun=null;C.redraw()})))}
+ if(fail&&!fail.window){const sp=run?.steps;side.style.top=(narrow?yb:y-42)+'px';side.append(h('p',{cls:'way9t'},'It stopped.'),sp?h('ol',{cls:'way9l'},sp.map(x=>h('li',{cls:x.state},stepLine(x,col),h('span',{},stepWords(x))))):null,D.bad(fail.msg),fail.stays?D.say(fail.stays,'m'):null,D.row(D.win(HUD.kit.btn('again','Try again',()=>{ui.wFail=null;ui.wRun=null;wayBegin()},{key:'way-again'})),HUD.kit.act('pen','Change it',()=>{ui.wFail=null;ui.wRun=null;C.redraw()},{key:'way-change'})))}
  else if(c&&!c.doing&&!run){side.style.top=(narrow?yb:y-42)+'px';side.append(h('div',{cls:'way9c',role:'status'},h('strong',{cls:'mono','aria-label':'Code '+c.code.split('').join(' ')},c.code),h('p',{},'Type this into the window Huddle opened. It is the only one until you both work.')))}
  else if(busy){side.style.top=(narrow?yb:y-42)+'px';const sp=run?.steps;side.append(h('p',{cls:'way9t',role:'status'},run?.done?'Opening the session.':'Confirmed. Huddle is starting it.'),sp?h('ol',{cls:'way9l'},sp.map(x=>h('li',{cls:x.state},stepLine(x,col),h('span',{},stepWords(x))))):h('p',{cls:'cap'},'Each step is safe to do again if one stops.'))}
- else{const b=D.win(D.btn('Start, and get the invitation',wayBegin,'k',{'data-k':'way-start'}));const bt=b.tagName==='BUTTON'?b:b.querySelector('button');if(!wayReady()){bt.disabled=true;bt.setAttribute('aria-disabled','true')}
+ else{const b=D.win(HUD.kit.btn('start','Start, and get the invitation',wayBegin,{key:'way-start'}));const bt=b.tagName==='BUTTON'?b:b.querySelector('button');if(!wayReady()){bt.disabled=true;bt.setAttribute('aria-disabled','true')}
   side.append(b,fail?.window?D.bad(fail.msg):h('p',{cls:'cap way9u'},'Huddle asks you once, in a window of its own.'))}
  dw.append(side);if(c&&!c.doing)wayWatch();else if(c?.doing&&!wayT)wayWatch();
  /* a team alone, as before: someone who only wants that, or one more computer of theirs, goes the old way */
- const low=narrow?yb+170:yr+100;if(!HUD.state?.team&&!busy&&!fail)dw.append(D.at(h('p',{cls:'way9q'},D.lnk('Start a team without a session',()=>go('name',{err:null}))),0,low));
- /* from a project (in a team): back to it, as it was */else if(HUD.state?.team&&!busy)dw.append(D.at(h('p',{cls:'way9q'},D.lnk(ui.wBack?`Back to ${ui.wBack}`:'Back',()=>{ui.wPreset=ui.wRepo=null;ui.wFolder=null;ui.wst=null;if(ui.wBack)HUD.nav.project(ui.wBack);else HUD.nav.project()})),0,low));
+ const low=narrow?yb+170:yr+100;if(!HUD.state?.team&&!busy&&!fail)dw.append(D.at(h('p',{cls:'way9q'},HUD.kit.act('team','Start a team without a session',()=>go('name',{err:null}),{key:'way-team'})),0,low));
+ /* from a project (in a team): back to it, as it was */else if(HUD.state?.team&&!busy)dw.append(D.at(h('p',{cls:'way9q'},HUD.kit.act('back',ui.wBack?`Back to ${ui.wBack}`:'Back',()=>{ui.wPreset=ui.wRepo=null;ui.wFolder=null;ui.wst=null;if(ui.wBack)HUD.nav.project(ui.wBack);else HUD.nav.project()},{key:'way-back'})),0,low));
  const need=low+60;dw.style.minHeight=need+'px';svg.setAttribute('height',need)}
 
 /* ---- the person invited ---- */

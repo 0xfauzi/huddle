@@ -234,6 +234,10 @@ button.wy9::after{content:none}button.wy9{animation:bre9 2.4s ease-in-out var(--
 .fork b{display:block;font-size:clamp(26px,3vw,44px);line-height:1.05;letter-spacing:-.04em;font-weight:500}
 .fork span{display:block;font-size:14px;line-height:19.6px;color:var(--mid);margin-top:6px}
 .fork:hover b,.fork:focus-visible b{text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:6px}
+/* the first screen's two ways (docs/look.md): filled, large, the icon moves on hover, focus and press */
+.fork.ki9 span{display:inline;font-size:inherit;line-height:inherit;color:inherit;margin:0}#start.way9 .fork.ki9 span{font-size:inherit;line-height:inherit}
+.fork.ki9{display:inline-flex;min-height:56px;padding:0 26px 0 22px;border-radius:28px;font-size:20px;font-weight:600;letter-spacing:-.01em;gap:11px}.fork.ki9 .ic9{width:24px;height:24px;stroke-width:2;margin-left:0}
+@media(max-width:760px){.fork.ki9{min-height:48px;font-size:17px;padding:0 20px 0 16px}}
 .step9,.team9,.cz,.lk9{z-index:1}.team9>*{background:var(--bg);width:fit-content;padding-right:8px}
 .team9 .nmb{font-size:clamp(30px,3.4vw,48px);line-height:1.05;letter-spacing:-.04em;font-weight:500;overflow-wrap:anywhere}
 .team9 small{display:block;font-size:16px;line-height:22px;color:var(--mid);margin-top:6px}
@@ -2176,6 +2180,11 @@ section.fold9 svg path.tm-hair{stroke-linecap:round}
 #start .way9b .cap{display:block;margin-top:14px;font-size:14px;line-height:19px;color:var(--mid);max-width:300px}#start .way9b>.lnk{display:inline-block;margin-top:12px}
 #start .way9c strong{display:block;font:500 56px/60px Spline,monospace;letter-spacing:.1em;font-variant-ligatures:none}#start .way9c p{margin:8px 0 0;font-size:14px;line-height:19px;max-width:280px}
 #start .way9t{margin:0 0 10px;font-size:15px;line-height:21px;font-weight:600}#start .way9l{list-style:none;margin:0;padding:0}#start .way9l li{display:flex;align-items:center;gap:10px;font-size:14px;line-height:19px;color:var(--mid);margin:0 0 7px}#start .way9l li.done,#start .way9l li.doing,#start .way9l li.failed{color:var(--ink)}#start .way9l svg{flex:none;overflow:visible}
+/* the sentence's open choices (docs/look.md: a choice of a few stands open), at the sentence's own size */
+#start .way9s .ko9{display:inline-flex;vertical-align:middle;margin:2px 4px 4px 2px;border-radius:22px}#start .way9s .ko9 .mk{border-radius:22px}#start .way9s .ko9 button{min-height:42px;padding:0 18px;border-radius:22px;font-size:19px;line-height:24px;font-weight:500;letter-spacing:-.01em}#start .way9s .ko9 button:has(.ic9){padding-left:14px}
+@media(max-width:760px){#start .way9s .ko9 button{font-size:16px;min-height:38px;padding:0 13px}}
+/* a step: its icon (grey while it waits, ink while Huddle works at it, a tick in your colour once done, a cross where it stopped) */
+#start .way9l .st9i{flex:none;color:var(--off);transition:color .3s}#start .way9l .st9i.doing{color:var(--ink)}#start .way9l .st9i.failed{color:var(--ink)}
 #start .way9b .bad{margin-top:12px}#start .way9q{margin:0}#start .way9q .lnk{font-size:14px}
 #start .inv9me .f9{box-shadow:none;padding-bottom:2px}#start .inv9me .f9:disabled{color:var(--ink);opacity:1}#start .inv9me .cap{display:block;margin-top:4px;font-size:15px;line-height:21px;color:var(--mid)}
 #start .inv9i small{display:block;font-size:13px;line-height:18px;color:var(--mid)}#start .inv9i p{margin:4px 0 0;font-size:15px;line-height:21px}
@@ -2193,7 +2202,9 @@ section.fold9 svg path.tm-hair{stroke-linecap:round}
 #map .iv9 .iv9msg{margin:6px 0 0;max-width:620px;font-size:14px;line-height:22px;color:var(--ink);overflow-wrap:anywhere}
 #map .iv9 .iv9addr{color:var(--mid)}#map .iv9 .iv9line{font-size:13px;word-break:break-all}
 #map .iv9:not(.w){margin:0 0 22px}#map .iv9:not(.w) .iv9who{font-size:17px;line-height:22px}
-#todo>.iv9col{margin:0 0 22px 22px}#map.tiny #todo>.iv9col{margin-left:0}#todo .iv9col .lnk{font-size:15px}#todo .iv9col>*+*{margin-top:12px}
+#todo>.iv9col{margin:0 0 22px 22px}
+/* the invitation's two controls, together; copy is the one that matters, in ink */
+.iv9act{display:flex;flex-wrap:wrap;gap:4px 22px;align-items:center}.iv9act .ka9.iv9cp{color:var(--ink)}.iv9mk>p{margin:0 0 8px}#map.tiny #todo>.iv9col{margin-left:0}#todo .iv9col .lnk{font-size:15px}#todo .iv9col>*+*{margin-top:12px}
 /* the drawing (journey 6) sets Invite someone else apart from the words check, by about two lines */
 #todo .iv9col>.iv9chk+*{margin-top:40px}
 #todo .iv9end,#todo .iv9said,#todo .iv9chk small{display:block;color:var(--mid);font-size:14px;line-height:19px}
