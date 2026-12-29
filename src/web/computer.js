@@ -236,7 +236,8 @@ function agentsLay(box){box.replaceChildren();
  const kl=D.at(h('div',{cls:'agk'},h('b',{},M.machine),h('span',{},'this computer')),null,yB+14,{right:Lw-knot-6});box.append(kl);
  /* each name says where Huddle looked, and what to do (walks/day.md finding 10) */
  const nfo=miss.find(a=>a.name===ui.nf);
- const nf=D.at(h('p',{cls:'agt'},...(miss.length?['Not found here: ',...miss.flatMap((a,i)=>[i?', ':'',h('button',{cls:'lnk','aria-expanded':String(ui.nf===a.name),on:()=>{ui.nf=ui.nf===a.name?null:a.name;C.redraw()}},a.name)]),'.',
+ const nf=D.at(h('p',{cls:'agt'},/* folded: a new person never needs the agents that are not here; opened, each name is a chip that says where Huddle looked */
+ ...(miss.length?['Not found here: ',...(ui.nfOpen||ui.nf?[h('span',{cls:'nf9'},...miss.flatMap((a,i)=>[i?' ':'',h('button',{'aria-expanded':String(ui.nf===a.name),'data-k':'c9-nf:'+a.name,on:()=>{ui.nf=ui.nf===a.name?null:a.name;C.redraw()}},a.name)]))]:[HUD.kit.act('more',C.plural(miss.length,'other agent'),()=>{ui.nfOpen=true;C.redraw();requestAnimationFrame(()=>C.$('#comp .nf9 button')?.focus())},{key:'c9-nf-open',more:'false'})]),
    nfo?h('span',{cls:'agt9'},` Huddle looked for ${nfo.looked||'its program and its settings folder'}, and found neither. The checks here are about the agents it found. If you use ${nfo.name} on this computer, install it or start it once, then `,HUD.kit.act('again','check again',()=>{ui.nf=null;load()},{key:'c9-nf'}),'.'):null]:[])),0,yB+60,{w:Math.min(Lw,640)});box.append(nf);
  svg.setAttribute('height',yB+20);box.style.height=(yB+60+nf.offsetHeight+20)+'px'}
 /* lane reach: what reaches Huddle from an agent, after what its row says: its last event and when (and whether that
