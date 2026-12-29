@@ -2085,4 +2085,7 @@ section.fold9 svg path.tm-hair{stroke-linecap:round}
 /* the page's own margin is the section's: a first line that waits keeps the one left edge */
 :is(#rights,#team)>.lead9{margin-left:0;margin-right:0}
 /* a rule nobody can answer, said at the top of the project (day.js): on its own line under the people, in the list's flow */
-#who li.g9top{flex-basis:100%;margin:4px 0 0;color:var(--ink)}#who li.g9top .say{margin:0;max-width:640px;font-size:15px;line-height:22px}#who li.g9top .row9{margin-top:6px}
+#who li.g9top{flex-basis:100%;order:99;margin:4px 0 0;color:var(--ink)}#who li.g9top .say{margin:0;max-width:640px;font-size:15px;line-height:22px}#who li.g9top .row9{margin-top:6px}
+/* a name on Team opens that person (what they did today, the conversation, the rights, taking them out): it looks pressable,
+   as every other word that does something (walks/day.md finding 14); hover still draws the line in their colour */
+.tm-r .nm{text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:5px;text-decoration-color:var(--bar)}

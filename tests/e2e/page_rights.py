@@ -501,6 +501,7 @@ def part_rules():
         P.click("alice", "Who approves: you. Change")
         P.click("alice", "bob", within="Who approves", withinRole="group")
         P.see("alice", "Nobody could say yes now", ms=20000)
+        time.sleep(0.8)  # the panel scrolls the question into view, smoothly
         P.shot("alice", "rules-sure")
         P.check("choosing bob, who may not approve: said first, nothing changed yet",
                 (gate_of() or {}).get("approvers") == ["@you"] and not P.code_shown("alice", ms=1000), gate_of())

@@ -252,7 +252,9 @@ function say(M,p){const me=C.me(),big=M.people.length>8,inR=M.ropes.filter(x=>x.
  if(said)x=`Words compared ${cmpW}.`;
  else if(r?.until?.[p.name]&&!p.me)x=`May drive until ${hm(r.until[p.name])}.`;
  else if(!p.me&&k.none&&!fresh&&!(M.young&&!shared))x='Words not compared.',xl=['Compare words',()=>openPanel('compare',p.name),`Compare words with ${p.name}`];
- else if(!cut(p)){x=where();if(!p.me&&k.all)x=(x?x+' ':'')+'Words compared.'}
+ /* (compared words are said once, just after; for good they stand in the person's panel, under Computers, not as a
+    fact about the person on every screen: walks/day.md finding 17) */
+ else if(!cut(p))x=where();
  /* a computer on an older Huddle, which still uses public servers (people `older`): said in one sentence */
  /* (a session of yours with others today, or any of yours in the days Huddle keeps, has reached Huddle) */
  const withOthers=M.ropes.some(q=>q.members.some(m=>m.name===p.name)),any=withOthers||p.solos.length||p.hist.some(Boolean)||hadAny(p.name);
@@ -308,7 +310,7 @@ function lede(M){const me=C.me(),ps=M.people.filter(p=>!p.me&&!p.removed),big=M.
  /* what has just happened comes first: someone was taken out, someone came in; but a session you share with someone
     is said before their coming in */
  const out=M.people.filter(p=>p.removed&&p.removed>=M.now-15*60000).sort((a,b)=>b.removed-a.removed)[0];
- if(out)return out.src?.left?[`${out.name} left ${M.name}.`,` ${out.name}\u2019s strand ends where ${out.name} left.`]:[`${out.name} is out of ${M.name}.`,` ${out.name}\u2019s strand ends where ${ui.tookOut[out.name]?`you took ${out.name} out`:out.src?.outBy?`${out.src.outBy===C.me()?'you':out.src.outBy} took ${out.name} out`:`${out.name} was taken out`}.`];
+ if(out)return out.src?.left?[`${out.name} left ${M.name}.`,` ${out.name}\u2019s line ends where ${out.name} left.`]:[`${out.name} is out of ${M.name}.`,` ${out.name}\u2019s line ends where ${ui.tookOut[out.name]?`you took ${out.name} out`:out.src?.outBy?`${out.src.outBy===C.me()?'you':out.src.outBy} took ${out.name} out`:`${out.name} was taken out`}.`];
  if(!ps.length)return[`Only you are in ${M.name}.`,' Send the link to the people you work with. Their rows start here.'];
  const mine=M.ropes.find(r=>r.end==null&&r.alive!==false&&r.members.some(m=>m.name===me&&!m.left));
  const neu=ps.filter(p=>G.fresh(M,p)&&!(mine&&mine.members.some(m=>m.name===p.name&&!m.left))).sort((a,b)=>b.joined-a.joined)[0];
@@ -421,7 +423,7 @@ S.draw=()=>{if(!T){D.mount(h('section',{id:'team'},h('p',{cls:'lead9'},err||'Rea
  /* what waits for you stands beside the headline, so the drawing stays on the first screen: two in full, the rest in
     one line that opens them; only the first has a filled button */
  if(WT9.length){const shown=ui.allWaits||WT9.length<=2?WT9:WT9.slice(0,2),more=WT9.length-shown.length;
-  const els=shown.map((w,i)=>{const e=w.el||h('div',{cls:'tm-wait','data-fy':w.k||null},h('p',{},w.t),w.b?D.btn(w.b,w.go,'k s',w.a?{'aria-label':w.a}:{}):null);if(i)for(const b of e.querySelectorAll('button.k:not(.o)'))b.classList.add('o');return e});
+  const els=shown.map((w,i)=>{const e=w.el||h('div',{cls:'tm-wait','data-fy':w.k||null},h('p',{},w.t),w.b?(w.later?D.row(D.btn(w.b,w.go,'k s',w.a?{'aria-label':w.a}:{}),D.lnk('Not now',w.later)):D.btn(w.b,w.go,'k s',w.a?{'aria-label':w.a}:{})):null);if(i)for(const b of e.querySelectorAll('button.k:not(.o)'))b.classList.add('o');return e});
   if(more)els.push(h('div',{cls:'tm-wait tm-wmore','data-fy':WT9.slice(shown.length).map(w=>w.k).filter(Boolean).join(' ')||null},D.lnk(`${capital(num(more))} more ${more===1?'waits':'wait'} for you`,()=>{ui.allWaits=true;C.redraw();requestAnimationFrame(()=>C.$('#team .tm-waits .tm-wait:nth-child(3) button')?.focus())})));
   top.append(h('div',{cls:'tm-waits',role:'region','aria-label':'Waits for you'},els,Q9.map(w=>w.el)))}
  else if(Q9.length)top.append(h('div',{cls:'tm-waits'},Q9.map(w=>w.el)));
@@ -575,6 +577,15 @@ function sidePanel(M){const k=ui.panel,w=ui.who,p=T.people.find(q=>q.name===w),S
    what is true of them now; their 13 days; their computers; what they may do in your sessions, with Take back each,
    and Give them more; what you may in theirs; how their agents' messages are handled here; taking them out. Giving
    and the question before taking them out keep to what they are about: the computers step aside meanwhile. */
+function today9(w,M,mp){const n0=Date.now(),m0=K.midnight(n0),sid=x=>String(x.id).split('~')[0];
+ /* each session of theirs since midnight, alone or with others, from the drawing's own model: one row a session */
+ const ss=[...(mp?.solos||[]),...M.ropes.filter(r=>r.members.some(m=>m.name===w))].filter(s=>(s.end??n0)>=m0).sort((a,b)=>a.start-b.start);
+ const out=[h('h3',{},'Today')];
+ if(!ss.length){out.push(D.say(`Nothing of ${w}\u2019s in your projects today, as far as this computer knows.`,'m'));return out}
+ out.push(h('ul',{cls:'l9 td9','aria-label':`What ${w} did today`},ss.map(s=>h('li',{},h('div',{},h('button',{cls:'lnk',on:()=>HUD.nav.session(sid(s))},s.label||'a session'),
+  h('span',{},`${hm(Math.max(s.start,m0))}${s.end!=null?` to ${hm(s.end)}`:', still running'}${s.host&&s.host!==w?`, in ${C.poss(s.host)} session`:''}${s.text?`. ${s.text}`:''}`))))));
+ out.push(D.say(`What ${w} asks their agents is not shown to you, unless you join the session: Huddle shows when each ran and what it changed.`,'m'));
+ return out}
 function personPanel(S9,M,w,p,giving,top,inSince){const me=C.me(),mp=M.people.find(q=>q.name===w),asking=ui.sureTeam||!!D.code('out:'+w);
  top(w,inSince);
  const wr=w!==me&&HUD.screens.write?D.lnk(`Write to ${w}`,()=>{HUD.screens.write.writeTo(w,{where:'team'});openPanel('w9')}):null;
@@ -596,6 +607,8 @@ function personPanel(S9,M,w,p,giving,top,inSince){const me=C.me(),mp=M.people.fi
  const ans=w!==me&&HUD.screens.write?.between?r=>{HUD.screens.write.open({reply:r,where:'team'});openPanel('w9')}:null;
  const conv=!giving&&!asking&&ans?HUD.screens.write.between(w,{answer:ans}):null,wrote=!!conv?.some(e=>e instanceof Element&&(e.matches('ol.mx9')||!!e.querySelector('ol.mx9')));
  if(giving);else if(now)S9.push(h('p',{cls:'tm-pl'},now,wr&&!wrote?' ':null,wrote?null:wr));else if(wr&&!wrote&&!asking)S9.push(D.row(wr));
+ /* what they did today comes first: each session of theirs since midnight, and what is not shown, and why (walks/day.md finding 9) */
+ if(mp&&!giving&&!asking&&w!==me)S9.push(...today9(w,M,mp));
  if(wrote)S9.push(...conv);
  const wrLate=null;
  if(mp&&!asking){S9.push(h('h3',{},M.from&&M.from>K.days(Date.now())[0].end?'The days since the team began, in your projects':'The last 13 days, in your projects'));
@@ -653,7 +666,7 @@ function pcRow(p,m){const col=D.col(p.name),s=D.svg(30,12);s.append(D.fibre(m.on
  /* a computer that came after the words were compared: compare again, in its row (design3 team-bob) */
  const li=h('li',{},s,h('div',{},h('b',{cls:'tg-keep'},m.name),h('span',{cls:fresh?'w':''},...tl),fresh?D.row(D.btn('Compare again',()=>openPanel('compare',p.name),'k s')):null));
  if(ui.sureMachine===m.name||D.code(`out:${p.name}/${m.name}`))return h('li',{cls:'sure9'},...takeOut(p.name,m.name,'It stops reaching your computers and leaves every project. The team link changes too, so the one it has stops working.','Keep it',()=>{ui.sureMachine=null}));
- li.append(D.lnk('Take out',()=>{ui.sureMachine=m.name;C.redraw()},{'aria-label':`Take ${m.name} out`}));return li}
+ li.append(D.lnk(`Take ${m.name} out`,()=>{ui.sureMachine=m.name;C.redraw()}));return li}
 const RW={'watch-full':'Watch your sessions in full','drive':'Drive your sessions when you let them','approve':'Approve commands'},RG={'watch-full':'Watch in full','drive':'Drive when they let you','approve':'Approve commands'};
 function rights(S9,w,wr){const R=ui.rights;S9.push(h('h3',{},`${w} may, in your sessions`));if(!R){S9.push(D.say('Reading\u2026','m'));return}
  S9.push(R.gave.length?h('ul',{cls:'l9'},R.gave.map(g=>h('li',{},h('div',{},h('b',{},RW[g.right]||g.right),h('span',{},`${g.session||g.project}, until ${D.when(g.until)}`)),D.lnk('Take back',async()=>{const r=await D.ask('revoke',API.revoke(g.grant));if(r.ok){await loadPanel();/* the keyboard stays in the list it was in: on the next Take back, else on the panel's title (never on a button further down) */requestAnimationFrame(()=>(C.$('#side9 .l9 .lnk')||C.$('#side9 h2'))?.focus({preventScroll:false}))}},{'aria-label':`Take back: ${RW[g.right]||g.right}`})))):D.say('Nothing.','m'));
