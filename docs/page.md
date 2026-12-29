@@ -185,7 +185,7 @@ their rules, starts a session, and looks after this computer.
   word of state, what reaches Huddle from it, as `huddle doctor` groups it per agent: its last event and when ("Its last
   prompt came at 17:12"), whether that came before Huddle started again ("not known until its next prompt"), its
   sessions with Huddle's tools now, and the one thing to do: one prompt, or starting again a session that reaches Huddle
-  without Huddle's tools; "Look again" while a prompt is awaited. What Huddle cannot know is said as not known, so Health
+  without Huddle's tools; "Look again", beside the agent's name, while a prompt is awaited. What Huddle cannot know is said as not known, so Health
   does not count it again. All of it stays on this computer: event kinds, times and counts, no folder and no prompt
   (`tests/e2e/reach_health.py`). Then the settings people change, as
   sentences; health in one line unless something waits; and, behind "Less often", the rare settings, the record of
