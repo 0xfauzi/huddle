@@ -50,7 +50,8 @@ const A = {
   A.start('bob', 'b2', DIRS.bob_other); A.edit('bob', 'b2', DIRS.bob_other, 'src/hidden-elsewhere.ts');
   check('bob\u2019s change reaches the account without a reload', await until(async () => /bob\u2019s .+ changed cart\.ts/.test(await acct()), 30), await acct());
   check('Now names bob\u2019s open session and what it changed', await until(async () => /bob\u2019s .*changed cart\.ts/s.test(await now()), 20), await now());
-  check('the line above the day says it at a glance', await until(async () => /Lately.*open.*\n.*bob\u2019s .+ changed cart\.ts/s.test(await text('#hap9top')), 20) && await p.evaluate(() => document.querySelector('#hap9top').getBoundingClientRect().bottom < innerHeight), await text('#hap9top'));
+  // a short day: the line says it at a glance, and the newest lines are not repeated over the list that shows them (walks/day.md finding 15)
+  check('the line above the day says it at a glance, and does not repeat a short day', await until(async () => /Lately.*open/s.test(await text('#hap9top')) && !/changed cart\.ts/.test(await text('#hap9top')), 20) && await p.evaluate(() => document.querySelector('#hap9top').getBoundingClientRect().bottom < innerHeight), await text('#hap9top'));
   await shot('one-session');
   const body = await p.evaluate(() => document.body.innerText);
   check('bob\u2019s prompt never reaches alice\u2019s page', !body.includes('SECRET-PROMPT'), body.slice(0, 400));
