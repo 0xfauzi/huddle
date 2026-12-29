@@ -660,12 +660,12 @@ def part_nowindow():
         P.env = env
         P.open_huddle("alice")
         P.do("alice", "click", text="Team", exact=True)
-        P.see("alice", "Invite someone")
+        P.see("alice", "Invite")
         t = P.text("alice")
         P.check("Team: no notice up front", "Some changes are confirmed only in that window" not in t
                 and "cannot open its window" not in t, t[:600])
         # words for another computer of alice's are confirmed in the window: the button says so on itself
-        P.do("alice", "click", text="Invite someone", exact=True)  # its "another computer of yours" needs the window
+        P.do("alice", "click", text="Invite", exact=True)  # its "another computer of yours" needs the window
         until(lambda: P.do("alice", "eval", js="document.querySelectorAll('.nw9b').length"), 10)
         n = P.do("alice", "eval", js="[...document.querySelectorAll('.nw9b')].map(e=>e.innerText.replace(/\\s+/g,' '))")
         P.check("Team: what needs the window says so on itself, and cannot be pressed",
@@ -1153,7 +1153,7 @@ def open_at(W, who, width=1440):
         raise Step(f"the page did not open for {who}: {o}")
     W.opened[who] = True
     W.click(who, "Team", exact=True)
-    W.see(who, "Invite someone")
+    W.see(who, "Invite")
     time.sleep(1.5)
 
 
