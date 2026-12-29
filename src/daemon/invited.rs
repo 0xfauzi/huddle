@@ -1182,7 +1182,7 @@ fn life_ms() -> i64 {
 /// so a project listing it would show those sessions too: an invitation needs a remote.
 fn remote_repo(folder: &str) -> Option<String> {
     let git = crate::git::lookup(folder);
-    let out = std::process::Command::new("git")
+    let out = util::no_window(std::process::Command::new("git"))
         .arg("-C")
         .arg(folder)
         .args(["config", "--get", "remote.origin.url"])
