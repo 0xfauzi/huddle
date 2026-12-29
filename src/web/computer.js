@@ -294,6 +294,9 @@ function health(){const b=h('div',{});
 const agentOf=c=>{const m=/^(.+?): (.+)$/.exec(String(c.title||''));return m&&(M?.agents||[]).find(a=>a.name===m[1])||null};
 function problems(bad){const out=[],by=new Map();
  for(const c of bad){const a=agentOf(c);if(a&&!/hooks trusted|: connected$/i.test(c.title)){if(!by.has(a))by.set(a,[]);by.get(a).push(c);continue}
+  /* the rules turned off here: what it means, and the button that turns them on (walks/day.md finding 8) */
+  if(/^approval gate$/i.test(c.title||'')&&/off on this machine/.test(c.detail||'')){const n=+(/\((\d+) polic/.exec(c.detail)||[])[1]||0;
+   out.push({say:[`The rules for tool calls are off on this computer, as you chose. ${n?`The rules of ${n===1?'one project':n+' projects'} ask no one here until they are on again.`:'A project\u2019s rule asks no one here until they are on again.'}`],btn:fixFor({...c,gateOff:true})});continue}
   const[say,todo,nofix]=problemSaid(c),fx=nofix?null:fixFor(c);out.push({say:[say,todo?' '+todo:c.todo&&!c.fix&&!fx?' '+cap(plain(c.todo))+'.':''],btn:fx})}
  return[...[...by].map(([a,cs])=>agentSaid(a,cs)),...out]}
 /* "Claude Code lost Huddle's hooks. They are no longer in ~/.claude/settings.json. Nothing from it has reached Huddle

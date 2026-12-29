@@ -812,7 +812,7 @@ R.project=(P,sm,o)=>{/* the panel is for the project the side was opened for; on
  /* read the project afresh each time its panel opens: a change made from another computer shows */
  if(PUside!==C.side()){PUside=C.side();queueMicrotask(()=>o.refresh())}
  if(PUfor!==P.name){Object.assign(PU,{pick:null,step:null,repo:null,lo:null,said:null,addRepo:false,typed:'',adding:null});PUfor=P.name}
- out.push(h('h2',{tabindex:-1,cls:'rg-ph'},P.name));
+ out.push(h('h2',{tabindex:-1,cls:'rg-ph'},`Settings of ${P.name}`));
  /* done (a repository out, the project ended): the keyboard starts again from the panel's heading, once it is drawn anew */
  if(PU.headNext&&Date.now()-PU.headNext<3000)requestAnimationFrame(()=>{const a=document.activeElement;if(!a||a===document.body)C.$('#side h2,#side9 h2')?.focus()});
  if(!p){out.push(D.say(o.error()||'Reading the project\u2026','m'));return out}

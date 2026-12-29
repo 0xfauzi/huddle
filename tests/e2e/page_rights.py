@@ -27,6 +27,8 @@ Parts (each with its own people, run side by side):
   agent's push then gets Claude Code's own "ask", and nothing goes to bob; choosing bob, who may not approve, is said
   first and needs a second press, then Huddle's window; the project's head then says every such call is refused,
   with "Wait for you instead", which goes back through the window. Who may do what and the record link to Settings.
+- health: on This computer, Codex not found says where Huddle looked and what to do; the rules turned off here (through
+  the window) come with a button that turns them on again in one press; the record of approvals leads to api's Settings.
 - end: ending a project with rules goes through the window, which names the rules; bob's daemon sees it end.
 """
 import json, os, re, subprocess, sys, threading, time
@@ -589,7 +591,53 @@ def run(parts):
         shutil.rmtree(S.TOP, ignore_errors=True)
 
 
-PARTS = {"give": part_give, "person": part_person, "checks": part_checks, "project": part_project, "rules": part_rules, "end": part_end}
+def part_health():
+    """This computer's health lines lead somewhere (walks/day.md findings 8 and 10, and 5): an agent not found here says
+    where Huddle looked and what to do; the rules turned off here come with a button that turns them on; the record
+    of approvals leads to the project's Settings, where the rules are."""
+    P = world("health", sessions=False)
+    try:
+        P.do("alice", "click", text="Team", exact=True)
+        P.click("alice", "This computer")
+        P.see("alice", "Not found here")
+        P.click("alice", "Codex")
+        P.see("alice", "Huddle looked for")
+        t = P.text("alice")
+        P.check("an agent not found here says where Huddle looked and what to do", "install it or start it once" in t
+                and "codex" in t.split("Huddle looked for", 1)[1][:200].lower(), t[:1500])
+        P.shot("alice", "not-found")
+        # the rules turned off here: through the window, as the terminal would
+        js = "(async()=>{try{return await HUD.api.gateHere(false)}catch(e){return {error:e.message}}})()"
+        r = P.do("alice", "eval", js=js) or {}
+        c = (r.get("confirm") or {})
+        P.check("turning the rules off asks the window first", bool(c.get("code")), r)
+        P.answer_window("alice", c.get("code"), False)
+        P.check("... then they are off", S.until(lambda: "off on this machine" in P.cli("alice", "gate", "show"), 20),
+                P.cli("alice", "gate", "show"))
+        P.do("alice", "eval", js="location.reload()")  # the page stays on This computer
+        P.see("alice", "The rules for tool calls are off on this computer, as you chose", ms=30000)
+        P.check("the health line says no place that does not exist", "under Rules on This computer" not in P.text("alice"),
+                P.text("alice")[:1500])
+        P.shot("alice", "gate-off")
+        P.click("alice", "Turn the rules on again")
+        P.check("one press turns them on again, with no window",
+                S.until(lambda: "on on this machine" in P.cli("alice", "gate", "show"), 20), P.cli("alice", "gate", "show"))
+        P.see("alice", "The rules for tool calls are off", not_=True, ms=20000)
+        # the record leads to the rules
+        P.click("alice", "The record of approvals")
+        P.see("alice", "The rules are in each project\u2019s Settings")
+        P.click("alice", "Settings of api")
+        P.see("alice", "Before an agent acts")
+        P.check("the record of approvals leads to the project's Settings", True)
+        P.shot("alice", "record-settings")
+    except Step as e:
+        P.check("the story goes on in the page", False, e)
+    finally:
+        P.finish()
+    return P
+
+
+PARTS = {"give": part_give, "person": part_person, "checks": part_checks, "project": part_project, "rules": part_rules, "health": part_health, "end": part_end}
 
 if __name__ == "__main__":
     run(sys.argv[1:] or list(PARTS))
