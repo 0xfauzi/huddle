@@ -2411,9 +2411,9 @@ impl Daemon {
         }
     }
 
-    /// Leaving a join from the page that joined it.
+    /// Leaving a join from a page: the one that joined it, or another of this person's pages here.
     fn joined_conn_leave(&self, conn: u64) {
-        if self.joined_conn_closed(conn) {
+        if self.joined_conn_closed(conn) || self.joined_leave_here() {
             self.live_guest_left(false);
         }
     }

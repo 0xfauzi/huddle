@@ -434,6 +434,16 @@ impl Daemon {
         was
     }
 
+    /// The person pressed Leave on a page of this machine: the join it holds ends, whichever of their pages made it
+    /// (one who joined in one tab and leaves from another leaves). False: they had joined nothing.
+    pub(super) fn joined_leave_here(&self) -> bool {
+        let left = self.joined.lock().unwrap().as_guest.take();
+        let Some(g) = left else { return false };
+        self.send_joined(&g.origin, None, Wire::JoinLeave { session: g.session.clone() });
+        self.joined_changed.notify_waiters();
+        true
+    }
+
     /// The session `key` ended here: so does hosting it.
     pub(super) fn joined_session_ended(&self, key: &str) {
         let ended: Vec<String> = {
