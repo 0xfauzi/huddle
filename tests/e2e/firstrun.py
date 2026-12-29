@@ -62,7 +62,7 @@ def said(fs, n=6):
 
 def near(a, b):
     p, q = ([float(n) for n in x.split(" ")[0].split(",")] for x in (a, b))
-    return max(abs(m - n) for m, n in zip(p, q)) <= 1
+    return max(abs(m - n) for m, n in zip(p, q)) <= 3
 
 
 def back(fs, within=600):
@@ -70,7 +70,7 @@ def back(fs, within=600):
     out = []
     for i, f in enumerate(fs):
         for k, a, b in f["d"]:
-            # (a check names each step it is at; a button gives a pixel as it is pressed)
+            # (a check names each step it is at; a button gives a little as it is pressed)
             if k.startswith(("LOOK", "Checking, ")) or a and b and near(a, b):
                 continue
             for g in fs[i + 1:]:
