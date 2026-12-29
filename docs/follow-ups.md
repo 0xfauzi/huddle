@@ -104,13 +104,9 @@ or keeps someone out. Everything else is written here and does not hold anything
   the panel closed it stands at the top as before.
 - Panels: the rules choose among four waits (30 s, 2, 5, 9 min) as before; a wait set from the terminal to another
   value shows no choice pressed.
-- Panels: page_cover's tour fails three rows that read the day's head (acme/api) and Team's computer line ("Online,
-  directly. Words compared." is now "Online, directly, under 5 ms. Words compared."); neither is on these panels.
 - The way in and This computer in the kit's look: the relay's own pages (relay.html, relay-confirm.js,
   relay-register.js) are served without the page's kit and keep their two plain buttons; they already have no
   underlined action, and what they say about rights is left as it is.
-- The join, paste and refusal screens still use the older filled buttons (Try again, Read it, Join, Look again)
-  without an icon; their quiet actions are icons with words.
 - Two choices can hold more than four answers and still open a list: Of what in the summing up (projects and people),
   and the relay in Network (Choose a relay, no relay).
 - The agents not found on This computer stay underlined names: each opens how to connect that agent.
@@ -131,3 +127,10 @@ or keeps someone out. Everything else is written here and does not hold anything
 - Four words are looked for on the local network by multicast (mDNS). With about ten Huddles started at once on one
   machine (page_start.py, all parts together) a search sometimes finds nobody in its 30 s; alone it works each time. Not
   yet measured on a real network with many Huddles. An invitation carries its own address and does not depend on this.
+- The look of the session's right side: "Copy its address" (reach.js) in the header, "Say why" under a request
+  (approve.js) and "Add a word for" (fine.js) are still underlined actions; they belong to the header and to what waits.
+- The look: the Team page's boxes (boxes.js: Rename, Put away, Retire) and the messages (write.js) keep underlined actions.
+- At 720 the header's Find (parts.js) stands right of the zoom tabs, so session_last.py's "tabs keep their place at the
+  right edge" reads 69 px; it reads the same with the page files from before this look.
+- Writing together at 720 and below, the line under a person's band shows only on hover, focus and while it waits for
+  Huddle's window: the strands stand closer there.

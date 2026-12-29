@@ -1629,7 +1629,7 @@ textarea.wtx9::selection{color:transparent;background:color-mix(in srgb,var(--mi
 /* ---- the live session's column (the agreed drawings of working together): the box, who is in it, what happens now, then
    what else can be done, as one quiet list ---- */
 #todo .more9{list-style:none;margin:10px 0 0 22px;padding:0;display:grid;gap:9px;justify-items:start}
-#todo .more9 .lnk{font-size:14px;line-height:19px;color:var(--mid)}#todo .more9 .lnk:hover{color:var(--ink)}
+#todo .more9 .lnk{font-size:14px;line-height:19px;color:var(--mid)}#todo .more9 .lnk:hover{color:var(--ink)}#todo .more9 .ka9{min-height:32px;font-size:14px;gap:8px}#todo .more9 .ka9 .ic9{width:20px;height:20px}#todo .more9:has(.ka9){gap:2px}
 .ch9{display:flex;flex-wrap:wrap;gap:4px 16px}.ch9 .lnk{font-size:14px;line-height:19px}.wun9 .ch9{gap:4px 8px}.ch9 .dot9{font-size:14px;line-height:19px;color:var(--mid)}
 #map.tiny #todo .more9{margin-left:0}
 @media(min-width:900px){#map:not(.tiny):not(.x9m) #next{padding-top:clamp(22px,13vh - 57px,64px)}}
@@ -1968,9 +1968,10 @@ section.fold9 svg path.tm-hair{stroke-linecap:round}
 #todo>.say9{margin-left:22px}
 #ends .end .pfw9{color:var(--mid);white-space:nowrap}#ends .end b .pfw9{font-weight:400;font-size:15px;letter-spacing:normal}
 #ends .end .pfw9.pf9:not(.on) .lnk{margin-left:12px;font-size:14px;opacity:0;transition:opacity .15s}
+/* Follow and Stop as the kit's icon with its word (docs/look.md), the size of the row's words; in a row with a band, the eye alone (named in full) */#ends .end .pfw9 .ka9{min-height:0;gap:5px;font-size:14px;vertical-align:middle}#ends .end .pfw9 .ka9 .ic9{width:18px;height:18px}#ends .end .pfw9.pf9:not(.on) .ka9{margin-left:10px;opacity:0;transition:opacity .15s}#ends .end:hover .pfw9 .ka9,#ends .end .pfw9 .ka9:focus-visible{opacity:1}#ends .end.wt9 .pfw9.pf9:not(.on) .ka9 span{display:none}#ends .end.wt9 .pfw9.pf9:not(.on) .ka9{margin-left:6px}
 #ends .end:hover .pfw9 .lnk,#ends .end .pfw9 .lnk:focus-visible{opacity:1}
 #ends .end .pfw9.on .lnk{font-size:inherit}
-@media (prefers-reduced-motion:reduce){#ends .end .pfw9 .lnk{transition:none}}
+@media (prefers-reduced-motion:reduce){#ends .end .pfw9 .lnk,#ends .end .pfw9 .ka9{transition:none}}
 /* what a person can press at a strand's end stands at the column's edge, whatever stands beside the name (drawings 2, 5 and 8b) */
 #ends .end>.lnk{margin-left:auto;flex:none}#ends .end>.k{order:2}#ends .end:has(>.k)>.pfw9{order:1}#map.x9m.tiny .end>.lnk{margin-left:0}
 
@@ -2219,9 +2220,11 @@ section.fold9 svg path.tm-hair{stroke-linecap:round}
 /* writing together: what each person may do stays one phrase; the button goes under it where the column is narrow */
 .end.wt9{flex-wrap:wrap}.end.wt9>span{white-space:nowrap}
 /* how far a guest who writes together may go: the kit's band, beside their name (docs/look.md) */
-.end.wt9 .kn9{flex:0 1 210px;min-width:min(160px,100%);margin-left:auto}.end.wt9 .kn9 .sd{white-space:nowrap}
-@media(max-width:899px){/* the lanes stand closer here: the band's line comes on hover, focus and while it waits */.end.wt9 .kn9:not(.asks):not(:hover):not(:focus-within) .sd{display:none}}
+.end.wt9 .kn9{flex:0 1 210px;min-width:min(160px,100%);margin-left:auto;position:relative}.end.wt9 .kn9 .sd{white-space:nowrap;position:absolute;left:0;right:0;top:100%}/* (the line under a band takes no height: the band stands on its strand's line, beside the name, and keeps clear of the box above) */
+@media(max-width:899px){/* the lanes stand closer here: the band's line comes on hover, focus and while it waits */.end.wt9 .kn9:not(.asks):not(:hover):not(:focus-within) .sd{display:none}
+/* and the wheel's presses in a row are their icons alone, named */#ends .end .ka9#let span,#ends .end .ka9#take span,#ends .end .ka9#give span{display:none}}
 @media(max-width:560px){.end.wt9 .kn9{min-width:116px}.end.wt9 .kn9 .sd{white-space:normal}}
+/* a control in a person's row keeps the row's height, so each name stays on its strand */#ends .end>.ka9{min-height:28px}#ends .end .old9w{font-style:normal}@media(max-width:560px){/* (a phone: the row keeps to one line; Let drive's description still says it) */#ends .end .old9w{display:none}}
 #todo .kd9{min-width:0;margin-right:0}#todo .kd9 .ka9.dk{min-width:0;padding:0 2px}#todo .kd9 .ka9.dk span{overflow:hidden;text-overflow:ellipsis;max-width:100%}.end.wt9>span:empty{display:none}#map .nxw9s{position:static;padding:0;margin-bottom:8px}
 /* the way in (start.js): the sentence with its choices in place, your strand to be, the window's code, each step as Huddle does it;
    the invitation as the person invited reads it */

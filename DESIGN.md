@@ -2863,8 +2863,10 @@ without going live keeps the joined-session modes. Inside a live Claude Code ses
 drive grant they write under, an epoch of their own and since when. The epoch is a new one each time the host lets
 them write (`max(previous + 1, now in ms)` over every epoch of the session), and the guest signs each prompt with it,
 as a driver signs with the session's epoch today; the guest learns it, and the grant, in its own `join_state`
-(`JoinedView::write`, a field older Huddles ignore). The host's page shows every person with "started it", "can write
-too" or "only watches", and one button beside each guest: "Only watch" or "Let write".
+(`JoinedView::write`, a field older Huddles ignore). The host's page shows each guest with a band in their colour
+(docs/look.md): Sees, Writes to Claude, Answers deletes, commits and pushes. Pressing Writes is "Let write", pressing Sees
+is "Only watch", and the third stop hands them the permission requests as the approval hand-over does. The guest's page
+shows their own band, which they cannot press.
 
 **Letting write** (`POST /api/live/may {session, person, may}`). "write": if the guest holds a live drive grant that
 gives them this session (one only a confirmed window, or the invitation of session A, gives) and the host's acting page
@@ -2936,11 +2938,11 @@ alternating people with both binaries. "Only watch" of someone named last writes
 leaving and a lost link write theirs as before (`left`, `lost`). At most two rows a turn.
 
 **Older guests, and a mixed session.** A guest whose Huddle does not announce `live-write-v1` keeps today's wheel, with
-today's words on their own page: on the host's page "Let write" for them passes the wheel (the window the first time in
-the session), and "Only watch" takes it back. While they hold it, the host and the guests who write still write, in the
+today's words on their own page: on the host's page "Let drive" for them passes the wheel (the window the first time in
+the session), and "Take back" takes it back. While they hold it, the host and the guests who write still write, in the
 same queue: the host no longer needs to take the wheel back to write, and the older guest's prompts take their place in
-it like anyone's. The host's page says so once, beside that person: "has an older Huddle: writes only while you hand it
-the turn". A Codex live session keeps the wheel for everyone.
+it like anyone's. The host's page says "older Huddle" in that person's row, and Let drive's description (read on
+focus by a screen reader) says in full that they write only while handed the turn. A Codex live session keeps the wheel for everyone.
 
 **Words.** In such a session the page never says wheel, drive, host, take it, or give back: "What should Claude do?",
 "Goes after bob's", "Next", "Take it out", "started it", "can write too", "only watches", "Only watch", "Let write".

@@ -225,7 +225,10 @@ function guestModel(sid,St,F){
 /* its pieces, in the live session's own words and look: a small line, the sentence, what it means in grey, and what can
    be done, at the right (the one filled button only for what waits) */
 const btn=(t,f,c='k',o)=>D.btn(t,f,c,o);
-const lnk=(t,f,o)=>D.lnk(t,f,o);
+/* (docs/look.md) an action is the kit's icon with its word, never an underlined word; one that goes to a place stays a link */
+const ICON9=t=>/^Open |^and \d|^and [a-z]+ more/.test(t)?null:/^Take (it )?back|^Withdraw/.test(t)?'back':/^Not now|^Do not send/.test(t)?'no':/^Stop/.test(t)?'stop':/^Follow/.test(t)?'see':/^Done/.test(t)?'ok':/^Hide/.test(t)?'off':/^End/.test(t)?'end':/^Copy/.test(t)?'copy':/^Let .*see/.test(t)?'see':/^Let /.test(t)?'hand':/join|^Join/.test(t)?'into':/^Host/.test(t)?'start':/^Write alone/.test(t)?'pen':/^Write together/.test(t)?'team':/^Write unseen/.test(t)?'off':/^Show/.test(t)?'see':/^Cancel/.test(t)?'x':null;
+const kl9=(pre,t,on,o={})=>{const i=typeof t==='string'?ICON9(t):null;if(!i)return null;const b=HUD.kit.act(i,t,on,{key:pre+':'+(o['aria-label']||t),label:o['aria-label'],more:o['aria-expanded']});for(const k of ['id','title'])if(o[k])b[k]=o[k];return b};
+const lnk=(t,f,o={})=>kl9('fo',t,f,o||{})||D.lnk(t,f,o);
 const box=(small,big,sub,...acts)=>({small,big,sub,acts:acts.flat().filter(Boolean)});
 const code=sid=>C.CODES.get('sx:'+sid)||null;
 const setWhat=(sid,what,o={})=>{const c=C.CODES.get('sx:'+sid);if(c)Object.assign(c,{what,...o});UI.lastWhat={sid,what,...o};C.redraw()};
