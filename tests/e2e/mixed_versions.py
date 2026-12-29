@@ -212,7 +212,7 @@ try:
     check("alex's page opens", o.get("ok"), o)
     r = browser("click", "alex", role="button", name="Team")
     check("the Team screen opens", r.get("ok"), r)
-    browser("see", "alex", text="This computer", ms=15000)
+    browser("see", "alex", text="olga", ms=15000)  # (Team is drawn: its people; This computer is an icon now)
     text = browser("text", "alex").get("value") or ""
     check("alex's page shows the team with olga and nina", "olga" in text and "nina" in text, text[:1500])
     check("…and nothing of Reason's or n0's relays", not re.search(r"Reason|n0", text), text[:1500])
