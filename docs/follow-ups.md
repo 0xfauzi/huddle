@@ -45,6 +45,9 @@ or keeps someone out. Everything else is written here and does not hold anything
   project's people change and every 30 s.
 - Work asked for: a press on the computer's own notification of a task opens the project day in view, not always the
   task's project; the header's line opens the right one.
+- Work asked for: what became of a task is read on one computer at a time; a person with two sees it as new on each.
+- What happened today: a teammate's lines have no branch, as their computer does not send it; the strands of the day
+  are not narrowed with the lines.
 - Work asked for: Taken and Blocked draw the same line; the words say which. A drawing for blocked needs a mark
   THEME.md does not have yet.
 - Work asked for: the drawings at 720 px wide stand to the right of the words, as New session's do.

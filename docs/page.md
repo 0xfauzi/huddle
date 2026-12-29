@@ -54,7 +54,13 @@ and the reference differ, this text decides. A rule that cannot hold is changed 
   opens its session or turn (yours, or one you joined) or a teammate's row. It follows the newest while the reader is at
   its end; scrolled up, or with the pointer or keyboard on it, it holds still and counts what came ("3 new lines since
   you scrolled up. Go to them"); a row cut by the list's edge is faded whole. One sentence narrows it: whose sessions,
-  which agent, what (changed files, turns, starts and ends). A line that reached this computer late keeps its own row
+  which agent, what (changed files, turns, starts and ends), and, only
+  where there is more than one to choose from, in which repository, on which branch and changing which file (the 20
+  changed last, each by as much of its path as tells it apart). A line's branch is the one its turn began on, which
+  only the computer it ran on keeps: a teammate's is "a branch not known here", never guessed, and with a branch chosen
+  the lines left out for that are counted. What matches nothing says so ("Nothing that happened in api today matches
+  what you chose."), and "Show everything" takes all choices back in one press. The strands above are not narrowed.
+  A line that reached this computer late keeps its own row
   and says when it came and from which computer; a time the page could not reach Huddle, or Huddle started again, is a
   line of its own. Right, "Now": what waits (for you, and what a session of the project waits for), each open session
   with what it last did and how long ago, the project's computers that are away and for how long. Where a fact came
@@ -826,12 +832,12 @@ in a repository no project of this person's (shared with its owner) lists appear
   longer has are listed from history. At most 20000 sessions, the latest, with `cut: true`.
 - `GET /api/feed?after=N` (`since=ms` on the first ask, with `after=0`; `src/daemon/web/feed.rs`): `{now, up, next,
   more, oldest, lines: [{id, at, told, here, person, machine, session, label, agent, repo, projects, kind, inside,
-  file?, prompt?, turn_at?, by?}]}`. The activity log's events after the id `after`, at most 500 (`more` when there
+  file?, prompt?, turn_at?, by?, branch?}]}`. The activity log's events after the id `after`, at most 500 (`more` when there
   are others: ask again from `next`), so a page asks from its last `next` and gets each event once, a late one too.
   `kind`: `start`, `end`, `change` (an edit or write, `file`), and only for a session this person is in (`inside`):
   `prompt` (with the turn's first line and its time, from history) and `stop`. A teammate's event only where a project
   both computers are in lists its repository now. `told` is when it reached this computer; `here`, that this
-  computer's own hook saw it; `up`, when this Huddle started (a change says it started again).
+  computer's own hook saw it; `branch`, on `inside` lines, the branch its turn began on, null when not known; `up`, when this Huddle started (a change says it started again).
 - `GET /api/view`: each session also has `overlaps: [{file, session, person, at}]`: for each file another person's
   session also changed (`also_changing`), that session's activity id, its person, and when the overlap was found (the
   later of the two changes); only where this person may see the other session. At most 50 a session.
