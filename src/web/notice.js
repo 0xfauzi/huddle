@@ -1,7 +1,8 @@
 'use strict';
 /* What of a project reaches this computer's screen (issue 23), in the project's panel under "Before an agent acts".
-   Three choices, as sentences with the chosen words underlined: what waits for the person (requests, held messages, a
-   guest's suggestion), a session of theirs that finished its turn, someone who asks them to look or to join. Then quiet
+   Four choices, as sentences with the chosen words underlined: what waits for the person (requests, held messages, a
+   guest's suggestion), a session of theirs that finished its turn, someone who asks them to look or to join, and
+   what became of work they asked a teammate for. Then quiet
    hours, every day, in this computer's time, and Mute. All of it is this person's, on this computer only (config.toml,
    [notify.projects.<name>]; settings.rs), and only the screen: the page shows everything whatever is chosen, and no
    request, deadline, right or window depends on it (foryou.rs, gate). The defaults are what Huddle did before. */
@@ -36,6 +37,7 @@ N.section=(P,o={})=>{if(o.ended)return[];const name=P.name,v=load(name),g=got.ge
   box.append(h('p',{cls:'give'},'What waits for you here, a request to answer or a message held for you, ',pk('waits','What waits for you'),'.',said('waits')),
    h('p',{cls:'give'},'A session of yours that finishes its turn ',pk('finished','A session of yours that finishes its turn'),'.',said('finished')),
    h('p',{cls:'give'},'Someone who asks you to look at a session, or to join one, ',pk('asks','Someone who asks you to look or to join'),'.',said('asks')),
+   h('p',{cls:'give'},'Work you asked a teammate for ',pk('answers','Work you asked a teammate for'),' when it is blocked, finished or declined.',said('answers')),
    h('p',{cls:'give'},'Quiet every day from ',time(name,'quiet_from',v.quiet_from,'Quiet from'),' to ',time(name,'quiet_to',v.quiet_to,'Quiet until'),'.',said('quiet_from')||said('quiet_to'),
     v.quiet_from&&v.quiet_to&&v.quiet_from!==v.quiet_to?null:h('span',{cls:'m'},' None yet.')),
    D.row(D.lnk(`Mute ${name}`,()=>set(name,'mute',true))));

@@ -11,10 +11,11 @@ alice hosts a live session in project api; bob may watch it. It checks, in order
   alice that he came in;
 - a turn of hers that finishes is not told until she chooses it in the project's panel; then it is; muted, it is not;
 - bob's quiet hours for api keep alice's next knock off his screen while his page has it, and when they end it is
-  told once ("While it was quiet").
+  told once ("While it was quiet"); so is what became of work he asked alice for (blocked), which he can also choose
+  not to be shown at all.
 Pictures of the panel go to HUDDLE_STORY_SHOTS: 1440x900, 1280x640 and 720, light and dark.
 """
-import json, os, signal, sys, time
+import json, os, re, signal, sys, time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import page_story as S
@@ -205,6 +206,8 @@ def part():
         print(f"[{time.time() - T0:.0f}s] finished turns and mute", flush=True)
 
         # ---- bob's quiet hours: alice's knock is kept back, then told once when they end ----
+        work = re.search(r"01[0-9A-HJKMNP-TV-Z]{24}", P.cli("bob", "task", "ask", "alice", "Check the staging copy")).group(0)
+        until(lambda: "Check the staging copy" in P.cli("alice", "task", "list"), 30)
         now = time.time()
         panel(P, "bob")
         quiet(P, "bob", hhmm(now - 120), hhmm(now + 1800))
@@ -212,6 +215,7 @@ def part():
         behind(P, "bob")
         before = len(shown(P, "bob"))
         knock(P, "alice", "bob", "Second look, at the tests")
+        P.cli("alice", "task", "blocked", work, "The certificate expired.")
         time.sleep(8)
         P.check("in bob's quiet hours for api, alice's knock does not reach his screen", len(shown(P, "bob")) == before,
                 shown(P, "bob")[before:])
@@ -223,7 +227,24 @@ def part():
                 shown(P, "bob")[before:])
         P.check("... naming alice's ask, not her words", q and "alice asks you to look at" in q[0]
                 and "tests" not in q[0], q)
+        P.check("... and that alice is blocked on what he asked for, once, not her words", q and "alice is blocked on work you asked for in api"
+                in q[0] and "certificate" not in q[0] and len([l for l in shown(P, "bob") if "alice is blocked" in l]) == 1, q)
         print(f"[{time.time() - T0:.0f}s] quiet hours", flush=True)
+
+        # ---- bob chooses not to be shown what becomes of work he asked for: his page says it all the same ----
+        panel(P, "bob")
+        P.click("bob", "Work you asked a teammate for: shows. Change")
+        P.click("bob", "does not show")
+        P.see("bob", "Saved.", ms=10000)
+        pictures(P, "bob", "answers")
+        P.check("the choice is kept on bob's computer", "answers = false" in text_of(os.path.join(P.hh("bob"), "config.toml")),
+                text_of(os.path.join(P.hh("bob"), "config.toml")))
+        before = len(shown(P, "bob"))
+        P.cli("alice", "task", "done", work, "The staging copy is back.")
+        P.check("Now on bob's page says it is new for him", until(lambda: "alice finished Check the staging copy" in P.text("bob"), 20),
+                P.text("bob")[-1500:])
+        time.sleep(8)
+        P.check("... and nothing shows on his screen", len(shown(P, "bob")) == before, shown(P, "bob")[before:])
     except Step as e:
         P.check("the part went on to its end", False, e)
     except Exception as e:

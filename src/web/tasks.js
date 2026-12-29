@@ -53,17 +53,30 @@ async function act(b,ok){if(ui.busy)return;ui.busy=true;ui.err=null;C.redraw();
  catch(e){ui.busy=false;ui.err=e.message;C.redraw();return null}}
 
 /* what waits in a project, for Now on the project day (feed.js): asked of this person and not answered, a handover
-   their agent prepared, and what they asked that the other has not answered; each title goes to its row */
+   their agent prepared, and what they asked that is blocked or that the other has not answered; each title goes to its row */
 T.waits=name=>{const L=LIST.get(name);if(!L){load(name);return[]}
  const go=t=>{const b=D.lnk(t.title,()=>T.show(t.id));b.classList.add('hap9n');return b};
  return(L.tasks||[]).filter(t=>!t.left&&!SETTLED.has(t.state)).flatMap(t=>{const at=t.arrived||t.at;
-  if(t.draft)return[{at:t.at,parts:[`Your ${t.agent||'agent'}\u2019s handover `,go(t),` waits for you to read it and send it`]}];
+  if(t.draft)return[{at:t.at,mine:true,parts:[`Your ${t.agent||'agent'}\u2019s handover `,go(t),` waits for you to read it and send it`]}];
+  if(blockedMine(t))return[{at:t.last.at,mine:true,key:t.unread?'answer:'+t.unread:null,parts:[`${by9(t.last)} is blocked on `,goRead(t)]}];
   if(t.state!=='asked')return[];
-  if(t.mine==='for_me')return[{at,parts:[go(t),` waits for you to take it or decline it`]}];
+  if(t.mine==='for_me')return[{at,mine:true,parts:[go(t),` waits for you to take it or decline it`]}];
   if(t.mine==='by_me')return[{at,parts:[go(t),t.arrived?` waits for ${t.to} to answer`:` waits to reach ${t.to}\u2019s computer`]}];
   return[]})};
-/* to a task's row, its title under the keyboard */
-T.show=id=>{const b=document.querySelector(`#tasks9 [data-k="tt:${id}"]`);if(!b)return;b.scrollIntoView({block:'center'});b.focus({preventScroll:true})};
+/* finished or declined, asked for by this person and not read yet: new for them in Now, never something that waits. Its
+   title goes to its row, where the words are; that, opening the row and "Seen" beside it read it */
+const DID={blocked:'is blocked on',result:'finished',decline:'declined'};
+const by9=e=>e.agent?`${e.by}\u2019s ${e.agent}`:e.by;
+const goRead=t=>{const b=D.lnk(t.title,()=>{read(t);T.show(t.id)});b.classList.add('hap9n');return b};
+T.news=name=>{const L=LIST.get(name);if(!L){load(name);return[]}
+ return(L.tasks||[]).filter(t=>t.unread&&t.state!=='blocked').sort((a,b)=>a.last.at-b.last.at).map(t=>({at:t.last.at,key:'answer:'+t.unread,parts:[`${by9(t.last)} ${DID[t.last.kind]} `,goRead(t)]}))};
+/* blocked waits for the one who asked: a message to the one it is with, the task quoted, theirs to finish */
+const blockedMine=t=>t.mine==='by_me'&&t.state==='blocked'&&!t.left&&!!t.last&&!you(t.last.by);
+function answer(t){read(t);const w=q9(t.last.words).replace(/\s+/g,' ');HUD.screens.write.toPerson(t.to,t.project_name,`About \u201c${t.title}\u201d, which is blocked: \u201c${w.length>200?w.slice(0,200).replace(/\s+\S*$/,'')+'\u2026':w}\u201d\n\n`)}
+function read(t){if(!t.unread)return;const event=t.unread;t.unread=null;API.taskAct({act:'read',id:t.id,event}).catch(e=>{t.unread=event;C.say(e.message)});C.redraw()}
+/* to a task's row, its title under the keyboard; one that the filter or the last five leave out is brought back first */
+T.show=id=>{const at=()=>document.querySelector(`#tasks9 [data-k="tt:${id}"]`),to=b=>{b.scrollIntoView({block:'center'});b.focus({preventScroll:true})},b=at();if(b){to(b);return}
+ ui.who='Anyone';ui.repo='Any repository';ui.branch='Any branch';ui.doneAll=true;C.redraw();requestAnimationFrame(()=>{const b=at();if(b)to(b)})};
 
 /* ---------- the section ---------- */
 T.section=(P,g)=>{const L=LIST.get(P.name);if(!L){load(P.name);return null}filled=ui.form?1:0;
@@ -95,9 +108,9 @@ T.section=(P,g)=>{const L=LIST.get(P.name);if(!L){load(P.name);return null}fille
 
 /* ---------- one task ---------- */
 function row(t,g){const open=ui.open===t.id,me=C.me(),from=t.from,to=owner(t);
- const r=h('div',{cls:'tsk9r'+(open?' open':'')+(SETTLED.has(t.state)?' over':''),'data-k':'task:'+t.id,'data-state':t.draft?'draft':t.state,/* what waits for this person: the header's line leaves it out while it is in view (told.js) */'data-fy':'task:'+t.id});
+ const r=h('div',{cls:'tsk9r'+(open?' open':'')+(SETTLED.has(t.state)?' over':''),'data-k':'task:'+t.id,'data-state':t.draft?'draft':t.state,/* what waits for this person: the header's line leaves it out while it is in view (told.js) */'data-fy':'task:'+t.id+(t.unread?' answer:'+t.unread:'')});
  const meta=[t.repo?[t.repo,t.branch?' '+t.branch:'']:null,`${t.draft?'prepared':t.kind==='handover'?'handed over':'asked'} ${D.when(t.at)}`].filter(Boolean).map((x,i)=>i?[' \u00b7 ',x]:x);
- const toggle=()=>{ui.open=open?null:t.id;ui.ans=null;if(!open)loadFull(t.id);C.redraw()};
+ const toggle=()=>{ui.open=open?null:t.id;ui.ans=null;if(!open)loadFull(t.id);read(t);C.redraw()};
  const lab=h('div',{cls:'tsk9l'},h('button',{cls:'nm9','aria-expanded':String(open),'data-k':'tt:'+t.id,on:toggle},t.title),h('p',{},asked(t)),h('small',{},...meta));
  const s=drawing(t)||h('span');
  const right=h('div',{cls:'tsk9a'},h('p',{cls:'st'},stateWords(t)),news(t),acts(t));
@@ -126,6 +139,8 @@ function acts(t){const can=new Set(t.can||[]),A=ui.ans?.id===t.id?ui.ans:null;
  if(can.has('send'))out.push(D.btn('Read and send',()=>openDraft(t),pill()),D.lnk('Do not send',()=>act({act:'discard',id:t.id},()=>C.say('The handover was not sent, and is gone.'))));
  if(can.has('take'))out.push(D.btn('Take it',()=>act({act:'answer',id:t.id,kind:'take',words:''}),pill()));
  if(can.has('decline')&&t.state==='asked')out.push(D.lnk('Decline',say('decline','Why, if you want to say')));
+ if(blockedMine(t)&&HUD.screens.write?.toPerson)out.push(D.btn(`Answer ${t.to}`,()=>answer(t),pill()));
+ else if(t.unread)out.push(D.lnk('Seen',()=>read(t),{'aria-label':`Seen: ${t.title}`}));
  if(can.has('cancel'))out.push(D.lnk('Cancel it',()=>act({act:'answer',id:t.id,kind:'cancel',words:''})));
  if(ui.err&&ui.errFor===t.id)out.push(h('p',{cls:'tsk9err',role:'alert'},ui.err));
  return out.length?h('div',{cls:'tsk9b'},out):null}
@@ -170,14 +185,14 @@ function form(P,others,g){const f=ui.form,hand=f.kind==='handover',me=C.me(),to=
   h('p',{},hand?'Hand your work over to ':'Ask ',f.draft?h('b',{},to):D.pick(to,others,v=>{f.to=v;f.sess='';C.redraw()},'To'),f.draft?null:[sess.length?[', in ',D.pick((S.find(x=>x[0]===f.sess)||S[0])[1],S,v=>{f.sess=v;C.redraw()},'Session')]:null],'.'),
   h('small',{},`It reaches ${to}\u2019s computer when it is on, and gives no right to approve, drive or watch.`));
  const s=D.svg(SW,30);s.classList.add('tsk9d');s.append(...expected(me));
- const filled9=()=>f.title.trim()&&(hand||f.goal.trim()),ok=filled9(),send=()=>{if(!filled9()){C.$('#tasks9 [data-k="f:Title"]')?.focus();return}
+ /* a title is enough: the other fields are not sent when empty */const filled9=()=>!!f.title.trim(),ok=filled9(),send=()=>{if(!filled9()){C.$('#tasks9 [data-k="f:Title"]')?.focus();return}
   const H=hand?{decisions:f.decisions.trim(),revision:f.revision.trim(),remaining:f.remaining.trim(),tests:f.tests.trim(),files:f.files.split('\n').map(x=>x.trim()).filter(Boolean)}:undefined;
   const b=f.draft?{act:'send',id:f.draft,title:f.title.trim(),goal:f.goal.trim(),done_when:f.done.trim(),handover:H}:{act:'ask',to:f.sess?`${to}/${f.sess}`:to,title:f.title.trim(),goal:f.goal.trim(),done_when:f.done.trim(),project:P.name,key:f.key,handover:H,repo:f.repo.trim()||undefined,branch:f.branch.trim()||undefined,send:true};
   act(b,r=>{ui.form=null;C.say(r?.said||`Sent to ${to}.`)})};
- const right=h('div',{cls:'tsk9a'},h('div',{cls:'tsk9b'},D.btn(`Send to ${to}`,send,'k'+(ok?'':' idle')),D.lnk(f.draft?'Not now':'Do not send',()=>{ui.form=null;ui.err=null;C.redraw()})),ui.busy?h('small',{},'Sending.'):null,ui.err?h('p',{cls:'tsk9err',role:'alert'},ui.err):null);
+ const right=h('div',{cls:'tsk9a'},h('div',{cls:'tsk9b'},D.btn(`Send to ${to}`,send,'k'+(ok?'':' idle')),D.lnk(f.draft?'Not now':'Do not send',()=>{ui.form=null;ui.err=null;C.redraw()})),ui.busy?h('small',{},'Sending.'):h('small',{cls:'tsk9n',hidden:ok},'It needs a title first.'),ui.err?h('p',{cls:'tsk9err',role:'alert'},ui.err):null);
  const top=h('div',{cls:'tsk9r form',/* the handover being read is drawn: the header's line does not repeat it (told.js) */...(f.draft?{'data-fy':'task:'+f.draft}:{})},lab,h('span'),s,h('span'),right);
  const fld=(key,label,o={})=>{const ta=h(o.one?'input':'textarea',{cls:'f9 '+(o.one&&key==='title'?'mid':o.one?'sm':'sm tsk9t'),'aria-label':label,'data-k':'f:'+label,maxlength:String(o.max||2000),placeholder:o.ph||'',rows:o.one?null:'1',spellcheck:'false'});ta.value=f[key];
-  ta.oninput=()=>{f[key]=ta.value;grow(ta);const b=C.$('#tasks9 .tsk9r.form .k');if(b)b.classList.toggle('idle',!(f.title.trim()&&(hand||f.goal.trim())))};ta.onkeydown=e=>e.stopPropagation();requestAnimationFrame(()=>grow(ta));
+  ta.oninput=()=>{f[key]=ta.value;grow(ta);const b=C.$('#tasks9 .tsk9r.form .k');if(b)b.classList.toggle('idle',!f.title.trim());const n=C.$('#tasks9 .tsk9n');if(n)n.hidden=!!f.title.trim()};ta.onkeydown=e=>e.stopPropagation();requestAnimationFrame(()=>grow(ta));
   return h('label',{cls:'tsk9q'},h('span',{},label),ta)};
  const fields=h('div',{cls:'tsk9o form'},fld('title','Title',{one:1,max:120,ph:hand?'What you hand over, in a few words':'What you ask for, in a few words'}),fld('goal','Goal',{ph:'What it is for'}),fld('done','Done when',{max:800,ph:'How you will both know it is done'}),
   hand?[fld('decisions','Decisions made'),fld('remaining','What remains'),fld('tests','Tests run'),fld('files','Files, one a line',{rows:3,max:8200}),

@@ -209,7 +209,7 @@ HUD.api={
  historyClear:()=>post('/api/history/clear',{}),
  setting:(key,value,end_live)=>post('/api/settings',{changes:{[key]:value},end_live:!!end_live}),
  /* what of one project reaches this computer's screen, as chosen here (config.rs, ProjectNotify; no entry: the defaults) */
- async projectNotify(name){const S=settings(await get('/api/settings'));return{waits:true,finished:false,asks:true,mute:false,quiet_from:'',quiet_to:'',...(S.notify_projects[name]||{}),show:S.notify_show,quiet_until:S.quiet_until}},
+ async projectNotify(name){const S=settings(await get('/api/settings'));return{waits:true,finished:false,asks:true,answers:true,mute:false,quiet_from:'',quiet_to:'',...(S.notify_projects[name]||{}),show:S.notify_show,quiet_until:S.quiet_until}},
  folderOff:(path,end_live)=>post('/api/folders',{folder:path,off:true,end_live:!!end_live}),
  folderOn:(path,end_live)=>post('/api/folders',{folder:path,off:false,end_live:!!end_live}),
  /* health runs when it is read; asking again runs it again */

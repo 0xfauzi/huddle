@@ -98,6 +98,8 @@ pub struct ProjectNotify {
     pub finished: bool,
     /// Someone asks the person to look at a session, asks to join one of theirs, or lets them join one.
     pub asks: bool,
+    /// Work the person asked a teammate for is blocked, finished or declined.
+    pub answers: bool,
     /// Nothing of the project reaches the screen.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub mute: bool,
@@ -115,6 +117,7 @@ impl Default for ProjectNotify {
             waits: true,
             finished: false,
             asks: true,
+            answers: true,
             mute: false,
             quiet_from: String::new(),
             quiet_to: String::new(),

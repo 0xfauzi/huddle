@@ -14,7 +14,7 @@ const F={};HUD.feed=F;
 const MIN=60000,LATE=90000,KEEP=4000/* lines kept, the newest */,ASK=4000/* ms between asks while shown */;
 const LINES=new Map();let NEXT=0,UP=null,ASKING=null,FIRST=true,DOWN=null,LAST_OK=0,PEOPLE=null,PEOPLE_AT=0;
 const GAPS=[];/* {from,to,why}: times this page could not reach Huddle, or Huddle started again */
-const ui={who:'',agent:'',kind:'',follow:true,hold:false,seen:0,top:null,shown:false,proj:null};
+const ui={who:'',agent:'',kind:'',repo:'',branch:''/* '?': not known here */,file:'',follow:true,hold:false,seen:0,top:null,shown:false,proj:null};
 let SEC=null,LIST=null,NOTE=null,NOW=null,LEFT=null,PICK=null,HELD=null,IO=null,TICK=0;
 
 /* ---------- asking Huddle ---------- */
@@ -115,8 +115,10 @@ function nowEl(P){const V=C.view(),me=C.me(),t=Date.now();if(!V)return null;
  for(const m of V.messages||[])if(m.dir==='sent'&&m.stage==='held'&&(ids.has(m.from_session)||ids.has(m.to_session))){const s=sessOf(m.from_session),to=String(m.to).split('/')[0],at=m.stage_at||m.at;
   waits.push({at,el:item([s?['Your message from ',sl(s)]:'Your message',` is held on ${C.poss(to)} computer for them`,for9(at,t)])})}
  /* work asked for that waits, for this person or for whom they asked (tasks.js): its title goes to its row */
- for(const w of HUD.tasks?.waits?.(P.name)||[])waits.push({at:w.at,el:item([...w.parts,for9(w.at,t)])});
+ for(const w of HUD.tasks?.waits?.(P.name)||[]){const li=item([...w.parts,for9(w.at,t)]);if(w.key)li.dataset.fy=w.key;waits.push({at:w.at,el:li})}
  waits.sort((a,b)=>a.at-b.at);
+ /* work this person asked for that is finished or declined, until they read it: new for them, and nothing to answer (tasks.js) */
+ const news=(HUD.tasks?.news?.(P.name)||[]).map(n=>{const li=item([...n.parts,' ',ago(n.at,t)]);li.dataset.fy=n.key;return li});
  /* who works on what: open sessions, what each last did and how long ago, and its agent's own word when it says one */
  const run=ss.filter(s=>s.end==null).sort((a,b)=>b.last_at-a.last_at).map(s=>{const lc=[...LINES.values()].filter(l=>l.session===s.id&&l.kind==='change').sort((a,b)=>b.at-a.at)[0];
   const st=s.state==='busy'?'; its agent says it is working':s.state==='idle'?'; its agent says it waits for a prompt':'';
@@ -126,6 +128,7 @@ function nowEl(P){const V=C.view(),me=C.me(),t=Date.now();if(!V)return null;
  const boxes=(V.boxes||[]).filter(b=>(b.projects||[]).includes(P.name));
  const sec=[h('h2',{},'Now')];
  if(waits.length)sec.push(h('h3',{},waits.length===1?'One thing waits':`${waits.length} things wait`),h('ul',{},waits.map(w=>w.el)));
+ if(news.length)sec.push(h('h3',{},news.length===1?'One thing is new for you':`${news.length} things are new for you`),h('ul',{},news));
  if(run.length)sec.push(h('h3',{},run.length===1?'One session is open':`${run.length} sessions are open`),h('ul',{},run));
  if(away.length)sec.push(h('h3',{},'Away'),h('ul',{},away));
  if(!run.length){const bx=boxes.filter(b=>!b.mine);
@@ -196,12 +199,13 @@ const cut=()=>{if(!LIST)return;const y=LIST.scrollTop,b=y+LIST.clientHeight;for(
    and scrolls away.) ---------- */
 let TOP=null;const GL=3;
 function glance(P){const V=C.view(),me=C.me();if(!V)return null;
- const ss=P.sessions.filter(s=>!s.box),ids=new Set(ss.map(s=>s.id)),open=ss.filter(s=>s.end==null).length;
- const mine=(V.waiting||[]).filter(w=>!w.session||ids.has(w.session)).length+(V.gates||[]).filter(g=>ids.has(g.session)).length,
-  theirs=ss.filter(s=>s.waits&&!s.mine&&!(s.waits.people||[]).includes(me)).length;
+ const ss=P.sessions.filter(s=>!s.box),ids=new Set(ss.map(s=>s.id)),open=ss.filter(s=>s.end==null).length,work=HUD.tasks?.waits?.(P.name)||[];
+ const mine=(V.waiting||[]).filter(w=>!w.session||ids.has(w.session)).length+(V.gates||[]).filter(g=>ids.has(g.session)).length+work.filter(w=>w.mine).length,
+  theirs=work.filter(w=>!w.mine).length+ss.filter(s=>s.waits&&!s.mine&&!(s.waits.people||[]).includes(me)).length;
  const away=[];if(PEOPLE)for(const p of P.people||[]){if(p.me)continue;const pp=PEOPLE.find(x=>x.name===p.name);for(const m of pp?.machines||[])if(!m.online&&(p.machines||[]).includes(m.name))away.push(`${C.poss(p.name)} ${m.name}`)}
  const say=[open?`${open===1?'One session is':pl(open,'session')+' are'} open`:'No session is open'];
  if(mine||theirs)say.push(`${C.plural(mine+theirs,'thing')} ${mine+theirs===1?'waits':'wait'}${mine&&theirs?`, ${mine===1?'one':mine} for you`:mine?' for you':` for ${theirs===1?'someone else':'others'}`}`);
+ {const n=HUD.tasks?.news?.(P.name)?.length||0;if(n)say.push(`${C.plural(n,'thing')} ${n===1?'is':'are'} new for you`)}
  if(away.length)say.push(`${C.list(away)} ${away.length===1?'is':'are'} away`);
  const R=rows(P).slice(-GL),go=()=>{ui.follow=true;ui.hold=false;SEC?.scrollIntoView({block:'start',behavior:C.still.matches?'auto':'smooth'});settle()};
  const n=unseen(P);

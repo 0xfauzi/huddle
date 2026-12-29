@@ -102,6 +102,11 @@ pub(super) enum Act {
         #[serde(default)]
         words: String,
     },
+    /// The person read `event`, the answer to a task they asked for: it is no longer new to them.
+    Read {
+        id: String,
+        event: String,
+    },
     /// What a handover in this session's folder would carry now: the repository, branch and revision (the page fills
     /// its form with it).
     Context {
@@ -215,6 +220,14 @@ impl Daemon {
                 Ok(json!({ "ok": true, "words": "Thrown away: it was not sent." }))
             }
             Act::Answer { id, kind, words } => self.task_answer(&by, &id, &kind, &words),
+            Act::Read { id, event } => {
+                let id = self.task_id(&id)?;
+                if self.inner.lock().unwrap().store.task_read(&id, &event)? {
+                    self.tasks_changed();
+                    self.foryou_poke();
+                }
+                Ok(json!({ "ok": true }))
+            }
             Act::Context { session } => self.task_context(session.as_deref()).await,
         }
     }
@@ -976,7 +989,16 @@ impl Daemon {
             "cancelled" => format!("{} cancelled it at {}.", name(&h.from), hhmm(s.news)),
             _ => format!("{} could not take it.", h.to),
         };
+        // What the one asked said that this person, who asked, has not read yet: that it is blocked, done or declined.
+        let answer = s.last.as_ref().filter(|e| {
+            h.from == *me
+                && e.by != *me
+                && matches!(e.kind.as_str(), "blocked" | "result" | "decline")
+                && (settled || left.is_none())
+                && r.read.as_deref() != Some(e.id.as_str())
+        });
         let mut v = json!({
+            "unread": answer.map(|e| e.id.as_str()),
             "id": h.id, "project": h.project, "project_name": pname, "kind": if h.is_handover() { "handover" } else { "task" },
             "title": h.title, "goal": h.goal, "done_when": h.done_when, "from": h.from, "agent": h.agent,
             "from_session": h.from_session, "to": h.to, "to_session": h.to_session, "whom": whom(h), "repo": h.repo,
@@ -1081,6 +1103,39 @@ impl Daemon {
                 at: t["arrived"].as_i64().unwrap_or_else(|| t["at"].as_i64().unwrap_or(0)),
             })
             .collect()
+    }
+}
+
+/// What the one asked said of a task this person asked for, not read yet (`foryou.rs`).
+pub(super) struct Answer {
+    pub event: String,
+    pub project: String,
+    pub title: String,
+    pub by: String,
+    pub agent: String,
+    pub kind: String,
+    pub words: String,
+    pub at: i64,
+}
+
+impl Daemon {
+    pub(super) fn tasks_answered(&self) -> Vec<Answer> {
+        let Ok(v) = self.tasks_list(None, false) else { return Vec::new() };
+        let s = |t: &Value, k: &str| t[k].as_str().unwrap_or_default().to_string();
+        let one = |t: &Value| {
+            let last = &t["last"];
+            Some(Answer {
+                event: t["unread"].as_str()?.to_string(),
+                project: s(t, "project_name"),
+                title: s(t, "title"),
+                by: s(last, "by"),
+                agent: s(last, "agent"),
+                kind: s(last, "kind"),
+                words: s(last, "words"),
+                at: last["at"].as_i64().unwrap_or(0),
+            })
+        };
+        v["tasks"].as_array().map(|a| a.iter().filter_map(one).collect()).unwrap_or_default()
     }
 }
 

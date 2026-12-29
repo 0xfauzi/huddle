@@ -8,11 +8,17 @@ goes off: what alice asks then waits, and arrives when it is back; a restart for
 handover for bob's session; alice reads it whole in the page, changes it and sends it; bob is told his session is on
 another branch. alice cancels one; bob leaves the project before taking another and can no longer take it, and both
 are told who left. Last, bob's Huddle stands in for one too old to take tasks, and alice is told nothing was sent.
-No right comes with a task: the page and the agent are told so."""
+No right comes with a task: the page and the agent are told so.
+
+What became of what alice asked (blocked, finished, declined) reaches her computer's own notification once, with who and
+what and never bob's words, also after her Huddle started again; until she reads it, Now says it is new for her, and
+nothing counts it as something that waits. A session's exact address is copied from its head, and from the panel a
+teammate's row opens."""
 import json, os, re, subprocess, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.dont_write_bytecode = True
 import page_story as S, page_rights as R, page_day as PD
+from page_back_live import notifying
 
 ID = re.compile(r"01[0-9A-HJKMNP-TV-Z]{24}")
 
@@ -40,11 +46,67 @@ def press(P, who, title, button):
         raise S.Step(f"{who}: no {button} at {title}\n--- the page said:\n" + P.text(who)[-2500:])
 
 
+def behind(P, who):
+    """`who` works in another window: the page is open but not in front, so the screen is where things show."""
+    P.do(who, "eval", js="(()=>{document.hasFocus=()=>false;dispatchEvent(new Event('blur'));return 1})()")
+    time.sleep(1)
+
+
+def pill(P, who):
+    """The header's line, with Now and the task's row out of sight."""
+    js = ("(()=>{document.activeElement?.blur();for(const e of [document.scrollingElement,...document.querySelectorAll('*')])if(e.scrollTop)e.scrollTop=0;return new Promise(r=>setTimeout(()=>{const w=document.querySelector('#waits');"
+          "r(w.hidden?'':w.innerText)},1600))})()")
+    return P.do(who, "eval", js=js)
+
+
+def shown(P, who, words=""):
+    """What `who`'s computer showed with these words, one notification a line (the stand-in's arguments)."""
+    return [l for l in S.text_of(os.path.join(P.hh(who), "notified")).splitlines() if words in l]
+
+
+def told(P, words, secs=30):
+    return S.until(lambda: shown(P, "alice", words), secs) or []
+
+
+def news(P, who="alice"):
+    """What Now says is new for them, what the tab counts as waiting, and what Now says waits."""
+    js = ("(()=>{const h=[...document.querySelectorAll('#feed9 .hap9now h3')].find(h=>/new for you/.test(h.textContent));"
+          "return [h?h.textContent+': '+h.nextElementSibling.innerText:'',document.title,"
+          "[...document.querySelectorAll('#feed9 .hap9now h3')].filter(h=>/wait/.test(h.textContent)).map(h=>h.nextElementSibling.innerText).join('')]})()")
+    return P.do(who, "eval", js=js)
+
+
+def pictures(P, who, name, to):
+    """The page at 1440x900, 1280x640 and 720, light and dark, with `to` (a script's expression) in the middle of it."""
+    if not os.environ.get("HUDDLE_STORY_SHOTS"):
+        return
+    for w, h, tag in ((1440, 900, "1440"), (1280, 640, "1280x640"), (720, 900, "720")):
+        for dark in (False, True):
+            P.do(who, "size", width=w, height=h)
+            P.do(who, "dark", dark=dark)
+            time.sleep(1)
+            time.sleep(1)
+            P.do(who, "eval", js=f"(()=>{{const e={to};e&&e.scrollIntoView({{block:'center'}});return 1}})()")
+            time.sleep(0.5)
+            P.shot(who, f"{name}-{tag}{'-dark' if dark else ''}")
+    P.do(who, "size", width=1440, height=900)
+    P.do(who, "dark", dark=False)
+
+
+def copies(P, who, name):
+    """Press Copy its address in view on who's page: what went to the clipboard, and what the button says then."""
+    P.do(who, "eval", js="(()=>{Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:t=>{window.__copied=t;return Promise.resolve()}}});return 1})()")
+    P.click(who, name, loose=True)
+    S.until(lambda: P.do(who, "eval", js="[...document.querySelectorAll('button')].some(b=>b.textContent==='Copied.')"), 5)
+    return P.do(who, "eval", js="[window.__copied,[...document.querySelectorAll('button')].some(b=>b.textContent==='Copied.')]")
+
+
 def main():
     P = S.Part("tasks", {"alice": "mbp", "bob": "xps"})
     bg = []
     try:
         t0 = time.time()
+        notifying(P)
         S.team_cli(P)
         for w in ("alice", "bob"):
             P.cli(w, "setup", "--no-service")
@@ -73,7 +135,9 @@ def main():
 
         # 1. alice asks bob in the page; bob's page and command line have it, and it waits for him (black bar).
         P.click("alice", "Ask for work")
+        P.see("alice", "It needs a title first.")
         P.fill("alice", "Title", "Review the login redirect change")
+        P.check("a title alone is enough to send it", P.do("alice", "eval", js="!document.querySelector('#tasks9 .tsk9r.form .k').classList.contains('idle')&&document.querySelector('#tasks9 .tsk9n').hidden"))
         P.fill("alice", "Goal", "Check that the redirect keeps the next parameter and refuses other hosts.")
         P.fill("alice", "Done when", "bob says it is fine, or lists what to change.")
         P.see("alice", "What you see here is what bob gets")
@@ -103,15 +167,85 @@ def main():
         P.fill("bob", "How it goes", "Read the diff; running the tests now.")
         press(P, "bob", "Review the login redirect change", "Send")
         P.see("alice", "Read the diff; running the tests now.")
+        behind(P, "alice")
         press(P, "bob", "Review the login redirect change", "Blocked")
         P.fill("bob", "What blocks it", "The staging database is down.")
         press(P, "bob", "Review the login redirect change", "Send")
         P.see("alice", "Blocked since")
         P.shot("alice", "blocked")
+        # it is told to alice on her computer's own screen (her page is open, behind another window), once, without
+        # bob's words; Now says it is new for her, and nothing counts it as waiting
+        b = told(P, "bob is blocked on work you asked for in api")
+        P.check("alice's screen says bob is blocked on what she asked for", len(b) == 1, shown(P, "alice"))
+        P.check("... without his words or the title", b and not any("staging database" in l or "redirect" in l for l in b), b)
+        n = S.until(lambda: (lambda n: n if "is blocked" in n[2] else None)(news(P)), 15) or news(P)
+        P.check("alice's Now says it waits for her", "bob is blocked on Review the login redirect change" in n[2] and not n[0], n)
+        P.check("... and the tab counts it", n[1].startswith("("), n)
+        w = pill(P, "alice")
+        P.check("the line at the top names the task, as a message's does", "bob is blocked on Review the login redirect change" in w, w)
+        pictures(P, "alice", "blocked-pill", "document.querySelector('header')")
+        pictures(P, "alice", "blocked-in-now", "document.querySelector('#feed9 .hap9now')")
+        P.cli("alice", "stop", timeout=60)
+        P.cli("alice", "status")
+        S.until(lambda: re.search(r"direct \d|relay \d", P.cli("alice", "team").split("  bob ", 1)[-1][:200]), 60)
+        time.sleep(6)
+        P.check("after alice's Huddle started again, it is not told again", len(shown(P, "alice", "bob is blocked")) == 1,
+                shown(P, "alice"))
+        P.check("... and Now still says it", S.until(lambda: "bob is blocked" in news(P)[2], 30), news(P))
+        P.do("alice", "eval", js="[...document.querySelectorAll('#feed9 .hap9now .hap9n')].find(b=>b.closest('[data-fy]')&&b.textContent==='Review the login redirect change').click()")
+        P.check("its title in Now goes to its row, and it is read: the tab counts it no more, Now still says it is blocked",
+                S.until(lambda: news(P)[1] == "Huddle", 15) and "bob is blocked" in news(P)[2] and P.do("alice", "eval", js="document.activeElement?.dataset.k||''").startswith("tt:"), news(P))
+        pictures(P, "alice", "blocked-row", "[...document.querySelectorAll('#tasks9 .tsk9r button')].find(b=>b.textContent==='Answer bob')")
+        press(P, "alice", "Review the login redirect change", "Answer bob")
+        P.check("Answer bob opens Write to bob with the task quoted", S.until(lambda: P.do("alice", "eval", js="(t=>!!t&&/Review the login redirect change/.test(t.value)&&/staging database is down/.test(t.value))(document.querySelector('#wtext9'))"), 10),
+                P.text("alice")[-800:])
+        P.see("alice", "Send to bob")
+        pictures(P, "alice", "answer-blocked", "document.querySelector('#wtext9')")
+        P.do("alice", "eval", js="(()=>{const t=document.querySelector('#wtext9');t.value='';t.dispatchEvent(new Event('input'));return 1})()")
+        P.click("alice", "Close")
+        behind(P, "alice")
         press(P, "bob", "Review the login redirect change", "Give the result")
         P.fill("bob", "The result", "Fine, with one change: reject protocol-relative URLs.")
         press(P, "bob", "Review the login redirect change", "Give it")
         P.see("alice", "Done at")
+        f = told(P, "bob finished work you asked for in api", 60)
+        P.check("alice's screen says bob finished it, once, without his words", len(f) == 1 and "protocol-relative" not in f[0],
+                shown(P, "alice"))
+        P.check("the row says Seen while it is new", S.until(lambda: "bob finished Review" in news(P)[0], 10), news(P))
+        P.check("... in Now, as new, not as something that waits", news(P)[1] == "Huddle" and "bob finished" not in news(P)[2], news(P))
+        P.do("alice", "size", width=1280, height=640)  # (taller, Now itself is in view as the page opens, and says it)
+        w = pill(P, "alice")
+        P.check("the line at the top names it", "bob finished Review the login redirect change" in w, w)
+        P.check("the line above the day says so too", "1 thing is new for you" in P.do("alice", "eval",
+                js="document.querySelector('#hap9top').innerText").replace("\u00a0", " "))
+        P.do("alice", "size", width=1440, height=900)
+        pictures(P, "alice", "done-pill", "document.querySelector('header')")
+        pictures(P, "alice", "new-in-now", "document.querySelector('#feed9 .hap9now')")
+        pictures(P, "alice", "new-in-row", "[...document.querySelectorAll('#tasks9 .tsk9r button')].find(b=>b.textContent==='Seen')")
+        press(P, "alice", "Review the login redirect change", "Seen")
+        P.check("Seen beside the row: no longer new", S.until(lambda: not news(P)[0], 15), news(P))
+        # declined, in the terminal: told as the others are
+        no = idof(P.cli("alice", "task", "ask", "bob", "Update the changelog"))
+        S.until(lambda: "Update the changelog" in P.cli("bob", "task", "list"), 30)
+        P.cli("bob", "task", "decline", no, "No time this week.")
+        d = told(P, "bob declined work you asked for in api", 200)
+        P.check("alice's screen says bob declined it, once, without his words", len(d) == 1 and "No time" not in d[0], shown(P, "alice"))
+        P.check("what bob himself answers is not told to bob", not shown(P, "bob", "work you asked for"), shown(P, "bob"))
+
+        # a session's exact address: at the end of its head on the page, and in the panel a teammate's row opens
+        P.do("alice", "eval", js="HUD.nav.session(HUD.core.view().sessions.find(s=>s.mine&&!s.end).id);1")
+        P.see("alice", "Copy its address", ms=20000)
+        pictures(P, "alice", "address-head", "document.querySelector('header')")
+        got = copies(P, "alice", "Copy its address")
+        P.check("alice's session: its address is copied, and the button says so", got[1] and re.fullmatch(r"alice/[\w-]+", got[0] or ""), got)
+        P.do("alice", "eval", js="HUD.nav.project('api');HUD.core.openSide({talk:HUD.core.view().sessions.find(s=>s.person==='bob'&&!s.end).id});1")
+        P.see("alice", "Copy its address", ms=20000)
+        pictures(P, "alice", "address-panel", "document.querySelector('#side .tk2:last-child')")
+        got = copies(P, "alice", "Copy its address")
+        P.check("bob's session: the address copied is one huddle send takes", got[1] and re.fullmatch(r"bob/[\w-]+", got[0] or ""), got)
+        sent = P.cli("alice", "send", got[0], "Is the staging copy back?")
+        P.check("huddle send takes it", "no session" not in sent.lower() and "bob/" in sent, sent)
+        P.do("alice", "eval", js="document.querySelector('#shut')?.click();1")
         P.check("alice's page puts it under Done", "Done, declined or cancelled" in P.text("alice"))
 
         # 4. bob's agent asks alice: her page says whose agent, for whom
@@ -142,8 +276,9 @@ def main():
         P.do("alice", "eval", js="document.querySelector('#tasks9 .tsk9r.form').scrollIntoView({block:'center'})")
         time.sleep(0.5)
         y = P.do("alice", "eval", js=at)
-        P.do("alice", "eval", js="HUD.core.redraw()")
-        time.sleep(1)
+        for _ in range(12):
+            P.do("alice", "eval", js="HUD.core.redraw()")
+            time.sleep(0.3)
         y2 = P.do("alice", "eval", js=at)
         P.check("a redraw with the handover open leaves it where it was on the screen", y[0] > 0 and abs(y2[1] - y[1]) < 2,
                 f"scroll and top {y} then {y2}")

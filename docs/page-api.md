@@ -260,7 +260,7 @@ the same request (refused: two steps). Admins, people and computers not in yet (
 | `uninstall()` | `POST /api/agents/take-off` | `{}` | `{said, stopping, next}` |
 | `historyClear()` | `POST /api/history/clear` | `{}` | `{said, history}` |
 | `setting(key, value, end_live)` | `POST /api/settings` | `{changes: {key: value}, end_live}` | `{said}`, `{confirm}` when it gives more away, `{restart}` |
-| `projectNotify(name)` | `GET /api/settings` | | what of the project `name` shows on this computer's screen: `{waits, finished, asks, mute, quiet_from, quiet_to, show, quiet_until}`, the defaults merged with `notify.projects.<name>.*`; written with `setting('notify.projects.<name>.<field>', value)` |
+| `projectNotify(name)` | `GET /api/settings` | | what of the project `name` shows on this computer's screen: `{waits, finished, asks, answers, mute, quiet_from, quiet_to, show, quiet_until}`, the defaults merged with `notify.projects.<name>.*`; written with `setting('notify.projects.<name>.<field>', value)` |
 | `folderOff(path)`, `folderOn(path)` | `POST /api/folders` | `{folder, off}` | `{said, restart}`; on: `{confirm}` |
 | `folders()` | `GET /api/folders` | | `{off, sessions_ran_in, odd, ran: [{folder, repo, sessions: [start ms], ends: [last event ms]}], since}` |
 | `doctor(peer)` | `GET /api/health(?peer=)` | | `{sections: [{title, checks: [{what, detail, todo, state}]}], repairs}`; the page numbers the checks and draws them as branches with marks (ok, problem, unknown, info) |
@@ -516,10 +516,12 @@ Routes in `src/daemon/web/tasks.rs`; the same acts as `huddle task` and the agen
 
 - `GET /api/tasks?project=` the project's tasks, settled ones included: `{tasks: [{id, project, project_name, kind:
   "task"|"handover", title, from, to, to_session, agent, state, line, left, arrived, away, news, at, draft, mine,
-  repo, branch, can: [act]}]}`. `GET /api/tasks?id=` one task whole, with `goal`, `done_when`, `handover`, `task`,
+  repo, branch, unread, last: {kind, by, agent, words, at}, can: [act]}]}`. `unread` is the id of an answer (blocked,
+  result, decline) to what this person asked, until they read it, else null. `GET /api/tasks?id=` one task whole, with `goal`, `done_when`, `handover`, `task`,
   `elsewhere` and `events`.
-- `POST /api/tasks` with `{act: "ask"|"send"|"discard"|"answer"|"context", ...}`; a body over 24 KB is refused (413).
-  An answer is `{act: "answer", id, kind: "take"|"decline"|"progress"|"blocked"|"result"|"cancel", words}`.
+- `POST /api/tasks` with `{act: "ask"|"send"|"discard"|"answer"|"read"|"context", ...}`; a body over 24 KB is refused (413).
+  An answer is `{act: "answer", id, kind: "take"|"decline"|"progress"|"blocked"|"result"|"cancel", words}`;
+  `{act: "read", id, event}` marks the answer `event` read on this computer.
 - The stream sends `{"k": "tasks", "seq": N}` when a task changes, and every 30 s.
 
 ## Writing and held messages

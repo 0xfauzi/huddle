@@ -1,7 +1,7 @@
 //! What is for this computer's person, and telling them (docs/page.md, "Being told"): a teammate wrote to them, a
 //! session waits for them to join, they are asked to approve, the wheel was given to them or taken back, a guest came
 //! into their live session or suggests something there, what they suggested was sent or set aside, a message is held
-//! for them for the first time from someone. Everything else stays quiet.
+//! for them for the first time from someone, work they asked for is blocked, finished or declined. Everything else stays quiet.
 //!
 //! What waits is looked at again whenever something may have changed (a message, a live event, a join, a grant) and at
 //! least every two seconds: a thing is new the first time its key is seen. What happens once (the wheel, a guest who
@@ -66,6 +66,9 @@ pub(super) struct Thing {
     /// With its words: a short line ("bob wrote to you") and what it is.
     pub title: String,
     pub body: String,
+    /// Its line on the page, where that names more than the screen's may (the task's title); none: `title`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub named: Option<String>,
     /// Where the page draws it: `team`, `project`, `session:<id>`.
     pub places: Vec<String>,
     /// Where a press on the notification opens the page.
@@ -84,8 +87,8 @@ pub(super) struct Thing {
     /// mailbox), and only what they chose for the whole screen counts.
     #[serde(skip)]
     pub projects: Vec<String>,
-    /// Which of a project's choices lets it on the screen (`config::ProjectNotify`): `waits`, `finished`, `asks`;
-    /// none: only a mute or quiet hours keep it off.
+    /// Which of a project's choices lets it on the screen (`config::ProjectNotify`): `waits`, `finished`, `asks`,
+    /// `answers`; none: only a mute or quiet hours keep it off.
     #[serde(skip)]
     pub cat: Option<&'static str>,
     /// Its text without the words anyone wrote or the command an agent wants to run (`Show::Names`); none: the text
@@ -100,6 +103,7 @@ fn cat_of(kind: &str) -> Option<&'static str> {
         "approval" | "permission" | "suggestion" | "held" | "drive-ask" => Some("waits"),
         "asks" | "join" | "knock" | "task" => Some("asks"),
         "finished" => Some("finished"),
+        "answer" => Some("answers"),
         _ => None,
     }
 }
@@ -116,6 +120,7 @@ impl Thing {
             from: from.to_string(),
             title,
             body,
+            named: None,
             session: go.strip_prefix("session:").map(str::to_string),
             label: None,
             places: vec![go.to_string()],
@@ -216,6 +221,12 @@ impl Thing {
     fn about(mut self, session: &str, label: &str) -> Thing {
         (self.session, self.label) = (Some(session.to_string()), Some(label.to_string()));
         self
+    }
+
+    /// It goes by itself once it is answered or read, so what no longer stands is not told: all that waits, and what
+    /// became of work the person asked for, though finished and declined wait for nothing.
+    fn stands(&self) -> bool {
+        self.waits || self.kind == "answer"
     }
 
     fn waits(mut self, at: i64) -> Thing {
@@ -325,6 +336,7 @@ fn gate(t: &Thing, cfg: &crate::config::NotifyConfig, mine: &HashSet<String>, mi
             Some("waits") => c.waits,
             Some("finished") => c.finished,
             Some("asks") => c.asks,
+            Some("answers") => c.answers,
             _ => true,
         };
         if c.mute || !chosen {
@@ -430,7 +442,7 @@ impl ForYou {
                 && f.front
                 && f.at.elapsed() < FRONT_FOR
                 && match &f.keys {
-                    Some(keys) if t.waits => keys.contains(&t.key),
+                    Some(keys) if t.stands() => keys.contains(&t.key),
                     _ => t.places.contains(&f.place),
                 }
         })
@@ -438,18 +450,19 @@ impl ForYou {
 
     /// A page in front that may draw `t` has not said so since `t` came (`since`): it is waited for, a moment.
     fn front_owes(&self, t: &Thing, since: Instant, open: &HashSet<String>) -> bool {
-        t.waits
+        t.stands()
             && since.elapsed() < FRONT_GRACE
             && self.fronts.iter().any(|(token, f)| {
                 open.contains(token) && f.front && f.keys.is_some() && f.at < since && f.at.elapsed() < FRONT_FOR
             })
     }
 
-    /// What the pages read: what waits now (the tab's count) and what was told after `after`.
+    /// What the pages read: what waits now (the tab's count), what is new and not read yet but waits for nothing, and what was told after `after`.
     pub fn page(&self, after: u64) -> serde_json::Value {
-        let waits: Vec<&Thing> = self.open.values().filter(|t| !SCREEN_ONLY.contains(&t.kind)).collect();
+        let waits: Vec<&Thing> = self.open.values().filter(|t| t.waits && !SCREEN_ONLY.contains(&t.kind)).collect();
+        let news: Vec<&Thing> = self.open.values().filter(|t| !t.waits && t.stands()).collect();
         let new: Vec<&Thing> = self.said.iter().filter(|t| t.seq > after).collect();
-        serde_json::json!({ "seq": self.seq, "waits": waits, "new": new })
+        serde_json::json!({ "seq": self.seq, "waits": waits, "news": news, "new": new })
     }
 }
 
@@ -879,6 +892,24 @@ impl Daemon {
             th.label = Some(t.project);
             out.push(th);
         }
+        // What became of work the person asked a teammate for, until they read it on the page: blocked waits for them
+        // (the one asked cannot go on), finished and declined wait for nothing.
+        for a in self.tasks_answered() {
+            let who = if a.agent.is_empty() { a.by.clone() } else { format!("{}\u{2019}s {}", a.by, a.agent) };
+            let did = match a.kind.as_str() {
+                "blocked" => "is blocked on",
+                "decline" => "declined",
+                _ => "finished",
+            };
+            let title = format!("{who} {did} work you asked for in {}", a.project);
+            let words = util::one_line(&a.words, 200);
+            let mut th = Thing::new(format!("answer:{}", a.event), "answer", &a.by, title, words, "project")
+                .bare("")
+                .within(vec![a.project.clone()]);
+            (th.at, th.waits) = (a.at, a.kind == "blocked");
+            (th.label, th.named) = (Some(a.project), Some(format!("{who} {did} {}", a.title)));
+            out.push(th);
+        }
         // Someone knocks: asks the person to look at a session of theirs, or to look at one of the person's with them.
         // Only for the computer's own notification: the page draws knocks from the room (room.js).
         for k in self.knocks_waiting() {
@@ -1152,7 +1183,7 @@ impl Daemon {
         let queue = std::mem::take(&mut st.queue);
         let mut keep: Vec<(Thing, Instant)> = Vec::new();
         for (t, at) in queue {
-            if (t.waits && !open.contains(&t.key)) || at.elapsed() >= STALE {
+            if (t.stands() && !open.contains(&t.key)) || at.elapsed() >= STALE {
                 continue;
             }
             if st.in_front(&t, &streaming) {
@@ -1224,7 +1255,7 @@ impl Daemon {
             match gate(t, &cfg, &mine, minute) {
                 Gate::Show => true,
                 Gate::Later => {
-                    if t.waits {
+                    if t.stands() {
                         st.hours_quiet.insert(t.key.clone());
                     }
                     false
@@ -1235,7 +1266,7 @@ impl Daemon {
         if quiet || cfg.show == Show::Off {
             if quiet {
                 st.quiet = true;
-                st.came_quiet.extend(keep.iter().filter(|(t, _)| t.waits).map(|(t, _)| t.key.clone()));
+                st.came_quiet.extend(keep.iter().filter(|(t, _)| t.stands()).map(|(t, _)| t.key.clone()));
             }
             return;
         }
@@ -1293,7 +1324,7 @@ impl Daemon {
         let (title, body) = words(&things, cfg.show, off.then_some("While Huddle was off"));
         // Where a press opens the page, and (after a space) what it is about first: the page puts the keyboard there.
         let go = if things.len() == 1 { things[0].go.clone() } else { "team".into() };
-        let go = if things[0].waits { format!("{go} {}", things[0].key) } else { go };
+        let go = if things[0].stands() { format!("{go} {}", things[0].key) } else { go };
         // A message written to the person, told on their screen: its writer's page says so (and no more).
         let told: Vec<String> =
             things.iter().filter_map(|t| t.key.strip_prefix("shown:")).map(str::to_string).collect();
@@ -1513,5 +1544,9 @@ mod tests {
         assert_eq!(gate(&t("held", &["api"]), &cfg, &mine, 600), Gate::Never);
         assert_eq!(gate(&t("finished", &["api"]), &cfg, &mine, 600), Gate::Show);
         assert_eq!(gate(&t("wheel", &["api"]), &cfg, &mine, 600), Gate::Show);
+        assert_eq!(gate(&t("answer", &["api"]), &cfg, &mine, 600), Gate::Show);
+        cfg.projects.insert("api".into(), ProjectNotify { answers: false, ..Default::default() });
+        assert_eq!(gate(&t("answer", &["api"]), &cfg, &mine, 600), Gate::Never);
+        assert_eq!(gate(&t("task", &["api"]), &cfg, &mine, 600), Gate::Show);
     }
 }

@@ -384,6 +384,7 @@ A row whose check fails in the tour fails the part.
 | `config: notify.projects.NAME.waits` | The project's panel, On this computer's screen: What waits for you here shows | `proj = What waits for you here` |
 | `config: notify.projects.NAME.finished` | The project's panel, On this computer's screen: A session of yours that finishes its turn does not show | `proj = A session of yours that finishes its turn` |
 | `config: notify.projects.NAME.asks` | The project's panel, On this computer's screen: Someone who asks you to look at a session, or to join one, shows | `proj = Someone who asks you to look at a session` |
+| `config: notify.projects.NAME.answers` | The project's panel, On this computer's screen: Work you asked a teammate for shows when it is blocked, finished or declined | `proj = Work you asked a teammate for` |
 | `config: notify.projects.NAME.mute` | The project's panel, On this computer's screen: Mute api, then Show it again | `proj = Mute api` |
 | `config: notify.projects.NAME.quiet_from` | The project's panel, On this computer's screen: Quiet every day from, a time typed | `proj = Quiet every day from` |
 | `config: notify.projects.NAME.quiet_to` | The project's panel, On this computer's screen: Quiet every day from ... to, a time typed | `proj = Quiet every day from` |
