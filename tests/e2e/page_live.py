@@ -187,15 +187,16 @@ def part_live_session():
         # a long turn: alice takes the wheel back in the middle of it
         send(P, "bob", "Think for a while\nSLEEP: 8000\nRUN: echo late >> notes.txt")
         time.sleep(3)
-        # while Claude works, a light goes along the turn it is on: it moves, and stays inside the band
-        LIGHT = ("(()=>{const l=document.querySelector('#braid .wk9l'),g=document.querySelector('#wk9g');if(!l||!g)return null;"
-                 "const b=l.getBBox(),c=[...document.querySelectorAll('#braid circle')].map(e=>e.getBBox());"
-                 "return [Math.round(+g.getAttribute('x1')),c.some(k=>Math.abs(k.x+k.width-b.x-b.width)<1.5)]})()")
+        # while Claude works, a dot goes along the turn it is on: it moves, and stays inside the band
+        LIGHT = ("(()=>{const l=document.querySelector('#braid .wk9l');if(!l)return null;"
+                 "const x=+l.getAttribute('cx'),r=+l.getAttribute('r'),b=l.getBoundingClientRect();"
+                 "return [Math.round(x),r<11,b.left>0]})()")
         seen = []
         for _ in range(8):
             seen.append(P.do("alice", "eval", js=LIGHT))
             time.sleep(0.15)
-        P.check("while Claude works, a light moves along its turn and ends with the band",
+        P.shot("alice", "dot")
+        P.check("while Claude works, a dot moves along its turn, thinner than the band",
                 len({s[0] for s in seen if s}) > 3 and all(s[1] for s in seen if s), seen)
         P.click("alice", "Take back")
         until(lambda: "took the wheel back" in P.text("bob"), 30)
