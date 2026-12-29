@@ -1,0 +1,157 @@
+<!doctype html><meta charset=utf-8><title>Journeys</title><style>
+@font-face{font-family:Host;src:url(host.woff2);font-weight:300 800}@font-face{font-family:Spline;src:url(mono.woff2);font-weight:300 700}@font-face{font-family:Host;src:url(hyphen.woff2);font-weight:300 800;unicode-range:U+2D}
+:root{color-scheme:light dark;--a:light-dark(#2350ff,#6d8dff);--b:light-dark(#ff5a1f,#ff7a47);--bg:light-dark(#fff,#101113);--ink:light-dark(#0c0d0e,#f3f3f1);--mid:light-dark(#66686d,#a3a5aa);--rule:light-dark(#ebebea,#26282c);--bar:light-dark(#c4c5c8,#4a4d53);--soft:light-dark(#f6f6f4,#17181b)}
+:root[data-t=light]{color-scheme:light}:root[data-t=dark]{color-scheme:dark}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:400 15px/21px Host;-webkit-font-smoothing:antialiased;height:100vh;overflow:hidden;position:relative}
+.p{position:absolute}.m{color:var(--mid)}h1{margin:0;font-weight:500;font-size:64px;line-height:66px;letter-spacing:-.045em}h2{margin:0;font-weight:600;font-size:24px;line-height:29px;letter-spacing:-.025em}
+.lede{font-size:19px;line-height:26px;letter-spacing:-.01em;color:var(--mid)}.nm{font-size:21px;line-height:25px;font-weight:600;letter-spacing:-.025em}.s{font-size:14px;line-height:19px}.x{font-size:13px;line-height:18px}
+.k{display:inline-flex;align-items:center;height:40px;padding:0 17px;border-radius:20px;background:var(--ink);color:var(--bg);font-weight:600;font-size:15px;white-space:nowrap}.k.o{background:none;color:var(--ink);box-shadow:inset 0 0 0 1.5px var(--ink)}.k.q{background:none;color:var(--mid);box-shadow:inset 0 0 0 1.5px var(--bar)}.k.l{height:34px;font-size:14px;padding:0 14px}
+u{text-decoration-color:var(--bar);text-underline-offset:4px;text-decoration-thickness:1.5px}.pk{color:var(--ink);font-weight:600}.mono{font-family:Spline;font-variant-ligatures:none}
+svg{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none}.big{font-size:44px;line-height:52px;letter-spacing:-.035em;font-weight:500}.sent{font-size:27px;line-height:42px;letter-spacing:-.025em;font-weight:400;color:var(--mid)}
+.code{font:500 56px/60px Spline;letter-spacing:.1em}.win{background:var(--bg);border-radius:12px;box-shadow:0 0 0 1px var(--rule),0 24px 70px rgba(0,0,0,.2);padding:22px 24px}
+
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}button:focus-visible{outline:2px solid var(--ink);outline-offset:3px;border-radius:20px}
+.i{width:24px;height:24px;position:static;overflow:visible;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;pointer-events:none;display:block}
+.i *{transform-box:view-box;transform-origin:12px 12px;transition:transform .34s cubic-bezier(.3,.9,.3,1),stroke-dashoffset .5s cubic-bezier(.3,.8,.3,1),opacity .2s}
+.ib{position:relative;width:40px;height:40px;border-radius:20px;display:grid;place-items:center;color:var(--ink)}
+.ib::before{content:"";position:absolute;inset:0;border-radius:20px;background:var(--ink);opacity:0;transform:scale(.7);transition:.22s}.ib:hover::before{opacity:.07;transform:none}
+.ib[data-tip]::after{content:attr(data-tip);position:absolute;top:44px;left:50%;transform:translate(-50%,-4px);opacity:0;pointer-events:none;white-space:nowrap;background:var(--ink);color:var(--bg);font:600 12.5px/18px Host;padding:4px 9px;border-radius:12px;transition:.16s .12s;z-index:5}
+.ib.r::after{left:auto;right:0;transform:translate(0,-4px)}.ib:hover::after{opacity:1;transform:translate(-50%,0)}.ib.r:hover::after{transform:none}
+.dk{display:flex;flex-direction:column;align-items:center;gap:5px;font-size:13px;line-height:18px;color:var(--mid);white-space:nowrap}.dk:hover{color:var(--ink)}
+.go{width:40px;height:40px;border-radius:20px;display:grid;place-items:center;overflow:hidden;box-shadow:inset 0 0 0 1.5px var(--bar);color:var(--mid);transition:background .2s,color .2s,box-shadow .2s}.go.on{background:var(--ink);color:var(--bg);box-shadow:none}
+/* icons move the way the thing does */
+.see .pu{transform-origin:12px 12px}:hover>.see .pu{transform:translateX(3px)}
+.pen .ul{stroke-dasharray:12;stroke-dashoffset:0}:hover>.pen .ul{animation:dr .55s}:hover>.pen .nib{transform:translate(1.5px,-1px) rotate(-6deg)}
+.ok .tk{stroke-dasharray:18}:hover>.ok .tk{animation:dr2 .45s}
+.msg .d{stroke-dasharray:9}:hover>.msg .d{animation:dr .5s}
+.inv .ri{transform-origin:19.3px 9.2px}:hover>.inv .ri{transform:rotate(90deg) scale(1.12)}
+.same .l{transform:translateX(0)}:hover>.same .l{transform:translateX(3px)}:hover>.same .r2{transform:translateX(-3px)}
+.set .k1{}:hover>.set .k1{transform:translateX(6px)}:hover>.set .k2{transform:translateX(-6px)}
+.off .arc{transform-origin:12px 13px}:hover>.off .arc{transform:rotate(360deg);transition-duration:.6s}
+.x:hover .i,.x:hover>.i{transform:rotate(90deg)}.x .i{transition:transform .3s}
+.x.ib{font-size:inherit}
+:hover>.out .go2{transform:translateX(2.500px)}.flag .w{transform-origin:6px 8px}:hover>:hover>.out .go2{transform:translateX(2.500px)}.flag .w{animation:wave .7s}
+.ses .a{}:hover>.ses .a{transform:translateX(3px)}:hover>.ses .c{transform:translateX(-3px)}
+.up .ar{}.go.fly .ar{animation:fly .5s}
+.find .g{}:hover>.find .g{transform:translate(-1.5px,-1.5px)}
+.bell .b{transform-origin:12px 4px}:hover>.bell .b{animation:ring .6s}
+.plus:hover>.i{transform:rotate(90deg)}
+@keyframes dr{from{stroke-dashoffset:12}}@keyframes dr2{from{stroke-dashoffset:18}}@keyframes dr3{from{stroke-dashoffset:22}}@keyframes pop{0%,45%{transform:scale(0);transform-origin:18px 17px}100%{transform:none;transform-origin:18px 17px}}
+@keyframes wave{40%{transform:skewY(-9deg)}70%{transform:skewY(5deg)}}@keyframes fly{45%{transform:translateY(-26px)}46%{transform:translateY(26px)}100%{transform:none}}@keyframes ring{25%{transform:rotate(12deg)}55%{transform:rotate(-9deg)}80%{transform:rotate(4deg)}}
+/* a right is a band that reaches as far as it goes */
+.lad{position:relative;height:34px}.lad .hair{position:absolute;left:17px;right:17px;top:16px;height:2px;border-radius:1px;background:var(--bar)}
+.lad .band{position:absolute;left:0;top:0;height:34px;border-radius:17px;background:var(--c);transition:width .42s cubic-bezier(.3,.9,.25,1)}
+.lad button{position:absolute;top:0;width:34px;height:34px;border-radius:17px;display:grid;place-items:center;color:var(--mid);background:var(--bg);transition:color .25s,background .25s}.lad button .i{width:21px;height:21px}
+.lad button.in{color:var(--bg);background:none}.lad button:not(.in):hover{color:var(--ink)}:root[data-t=dark] .lad button.in{color:#101113}:root[data-t=light] .lad button.in{color:#fff}
+.lad.ink{--c:var(--ink)}
+.sw{position:relative;width:44px;height:24px;display:block}.sw::before{content:"";position:absolute;left:0;right:0;top:11px;height:2px;border-radius:12px;background:var(--bar);transition:.28s}.sw::after{content:"";position:absolute;left:0;top:4px;width:11px;height:11px;border-radius:50%;background:var(--bg);border:2.5px solid var(--mid);box-sizing:content-box;transition:.28s cubic-bezier(.3,.9,.25,1)}
+.sw.on::before{top:2px;height:20px;background:var(--ink)}.sw.on::after{left:27px;top:7px;width:10px;height:10px;border:0;background:var(--bg)}
+.row{display:flex;align-items:center;gap:12px}.h{font-weight:600}
+.dot{width:12px;height:12px;border-radius:50%;display:inline-block}.who{display:flex;align-items:center;gap:8px;height:34px;padding:0 14px 0 11px;border-radius:17px;box-shadow:inset 0 0 0 1.5px var(--bar);color:var(--mid);font-weight:600;transition:.25s}.who .dot{box-shadow:inset 0 0 0 2.5px var(--c);transition:.25s}.who.on{color:var(--ink);box-shadow:inset 0 0 0 1.5px var(--ink)}.who.on .dot{background:var(--c)}
+.hb{gap:8px;height:40px;color:var(--mid);transition:color .2s}.hb:hover{color:var(--ink)}.dlt{transition:opacity .3s,transform .3s}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style><body><script>
+const q=new URLSearchParams(location.search),S=q.get('s')||'session';if(q.get('t'))document.documentElement.dataset.t=q.get('t');
+const B=document.body,NS='http://www.w3.org/2000/svg';const svg=B.appendChild(document.createElementNS(NS,'svg'));
+const T=(x,y,html,c='',st='')=>{const d=document.createElement('div');d.className='p '+c;d.style.cssText=(x<0?`right:${-x}px`:`left:${x}px`)+`;top:${y}px;`+st;d.innerHTML=html;B.append(d);return d};
+const E=(n,a)=>{const e=document.createElementNS(NS,n);for(const k in a)e.setAttribute(k,a[k]);svg.append(e);return e};
+const line=(d,c='var(--bar)',w=1.5,o={})=>E('path',{d,fill:'none',stroke:c,'stroke-width':w,'stroke-linecap':'round',...o});
+const ring=(x,y,c='var(--bar)',r=5)=>E('circle',{cx:x,cy:y,r,fill:'var(--bg)',stroke:c,'stroke-width':2.5});
+const strand=(x1,x2,y,c,w)=>line(`M${x1+w/2} ${y}H${x2-w/2}`,c,w);
+const ss=t=>{t=Math.max(0,Math.min(1,t));return t*t*t*(t*(6*t-15)+10)};
+/* a ribbon along keyed points [x,y,w]: level at each key, width across the direction it runs in */
+function ribbon(K,c,halo){const N=[];for(let x=K[0][0];x<=K.at(-1)[0];x+=1){let i=0;while(i<K.length-2&&x>K[i+1][0])i++;const a=K[i],b=K[i+1],t=ss((x-a[0])/(b[0]-a[0]||1));N.push([x,a[1]+(b[1]-a[1])*t,a[2]+(b[2]-a[2])*t])}
+ const up=[],dn=[];N.forEach((p,i)=>{const a=N[Math.max(0,i-1)],b=N[Math.min(N.length-1,i+1)],dx=b[0]-a[0],dy=b[1]-a[1],l=Math.hypot(dx,dy),w=p[2]/2+(halo||0);up.push([p[0]-dy/l*w,p[1]+dx/l*w]);dn.push([p[0]+dy/l*w,p[1]-dx/l*w])});
+ const f=v=>v.map(n=>n.toFixed(2)).join(' '),r0=K[0][2]/2,r1=K.at(-1)[2]/2;
+ return E('path',{d:`M${f(up[0])}L${up.slice(1).map(f).join('L')}${halo?'L':`A${r1} ${r1} 0 0 0 `}${f(dn.at(-1))}L${dn.slice(0,-1).reverse().map(f).join('L')}${halo?'':`A${r0} ${r0} 0 0 0 ${f(up[0])}`}Z`,fill:c})}
+const head=(n,sub,sess)=>{T(28,22,`<h2 style="display:inline">${n}</h2><span class=m style="margin-left:14px">${sub}</span>`,'','white-space:nowrap');if(sess)T(-28,28,sess,'m')};
+
+const IC={
+see:'<path d="M2.5 12C5 7.6 8.3 5.5 12 5.5s7 2.1 9.5 6.5c-2.5 4.4-5.8 6.5-9.5 6.5S5 16.400 2.5 12Z"/><circle class=pu cx=12 cy=12 r=3.100 />',
+pen:'<path class=nib d="M6 15.600 15.700 5.900a2 2 0 0 1 2.800 2.800L8.800 18.400 5 19.400Z"/><path class=ul d="M13.500 20H21"/>',
+ok:'<circle cx=12 cy=12 r=9 /><path class=tk d="M8 12.400 11 15.300 16.200 9.300"/>',
+msg:'<path d="M12 4.500c5 0 9 3 9 7s-4 7-9 7c-1 0-2-.1-3-.4L4.500 20l1-3.700C3.900 15.100 3 13.400 3 11.500c0-4 4-7 9-7Z"/><path class=d d="M8 11.500H16"/>',
+inv:'<circle cx=10 cy=8.200 r=3.700 /><path d="M3 19.800c.6-4 3.200-6.100 7-6.100s6.400 2.100 7 6.100"/><g class=ri><path d="M19.300 6.200V12.200M16.300 9.200H22.300"/></g>',
+same:'<circle class=l cx=8.500 cy=12 r=5.800 /><circle class=r2 cx=15.500 cy=12 r=5.800 />',
+set:'<path d="M3 8H21M3 16H21"/><circle class=k1 cx=8 cy=8 r=2.800 style="fill:var(--bg)"/><circle class=k2 cx=16 cy=16 r=2.800 style="fill:var(--bg)"/>',
+off:'<path class=arc d="M7.600 6.800a8 8 0 1 0 8.800 0"/><path d="M12 3.500V11"/>',
+x:'<path d="M6.500 6.500 17.500 17.500M17.500 6.500 6.500 17.500"/>',
+flag:'<path d="M6 3.500V20.500"/><path class=w d="M6 5c4-2 7 2 12 0v8.500c-5 2-8-2-12 0"/>',
+ses:'<path class=a d="M3 6.500H13"/><path class=b d="M7 12H21"/><path class=c d="M9 17.500H18"/>',
+up:'<g class=ar><path d="M12 19V5.500M6 11 12 5 18 11"/></g>',
+find:'<g class=g><circle cx=10.500 cy=10.500 r=6.500 /><path d="M15.500 15.500 20.500 20.500"/></g>',
+bell:'<g class=b><path d="M4.500 17c1.700-1.800 2-3.700 2-7a5.500 5.500 0 0 1 11 0c0 3.300.3 5.200 2 7Z"/><path d="M10 20.500c1.100 1 2.900 1 4 0"/></g>',
+moon:'<path d="M19.500 14.500A8 8 0 0 1 9.500 4.500a8 8 0 1 0 10 10Z"/>',
+repo:'<circle cx=7 cy=5.500 r=2.500 /><circle cx=7 cy=18.500 r=2.500 /><circle cx=17 cy=8.500 r=2.500 /><path d="M7 8V16M17 11c0 5.500-3 7.500-7.500 7.500"/>',
+plus:'<path d="M12 5V19M5 12H19"/>',lap:'<path d="M5 15.500V7.500A1.500 1.500 0 0 1 6.500 6h11A1.500 1.500 0 0 1 19 7.500v8M2.500 18.500H21.500"/>',
+term:'<path d="M5 7.500 10 12 5 16.500M12.500 17.500H19.500"/>',pass:'<path d="M3 12H20M14.500 6.500 20.500 12 14.500 17.500"/>',out:'<path d="M10 4.500H6.500A2 2 0 0 0 4.500 6.500v11a2 2 0 0 0 2 2H10"/><path class=go2 d="M9.500 12H20M16 8 20 12 16 16"/>',end:'<path d="M3 12H12"/><circle cx=16.500 cy=12 r=4 />'};
+const I=n=>`<svg class="i ${n}" viewBox="0 0 24 24">${IC[n]}</svg>`;
+const ib=(n,tip,c='')=>`<button class="ib ${c} ${n==='x'?'x':n==='plus'?'plus':''}" aria-label="${tip}" data-tip="${tip}">${I(n)}</button>`;
+const dk=(n,l)=>`<button class=dk>${I(n)}<span>${l}</span></button>`;
+let LN=0;function ladder(w,c,stops,lv,id){const n=stops.length,at=i=>i*(w-34)/(n-1);
+ return `<div class="lad ${c==='ink'?'ink':''}" id="${id||'l'+LN++}" data-w=${w} style="width:${w}px;${c==='ink'?'':`--c:var(--${c})`}"><i class=hair></i><i class=band style="width:${at(lv)+34}px"></i>${stops.map((s,i)=>`<button style="left:${at(i)}px" class="${i<=lv?'in':''}" data-say="${s[1]}" aria-label="${s[1]}">${I(s[0])}</button>`).join('')}</div><div class="say s m" style="margin-top:7px">${stops[lv][1]}</div>`}
+document.addEventListener('click',e=>{const b=e.target.closest('.lad button');if(b){const l=b.parentNode,bs=[...l.querySelectorAll('button')],k=bs.indexOf(b);bs.forEach((x,i)=>x.classList.toggle('in',i<=k));l.querySelector('.band').style.width=parseFloat(b.style.left)+34+'px';l.nextElementSibling.textContent=b.dataset.say;l.dispatchEvent(new CustomEvent('lv',{detail:k,bubbles:true}))}
+ const s=e.target.closest('.swr');if(s)s.querySelector('.sw').classList.toggle('on');const w=e.target.closest('.who');if(w)w.classList.toggle('on')});
+document.addEventListener('mouseover',e=>{const b=e.target.closest('.lad button');if(b)b.parentNode.nextElementSibling.textContent=b.dataset.say});
+document.addEventListener('mouseout',e=>{const b=e.target.closest('.lad button');if(b)b.parentNode.nextElementSibling.textContent=[...b.parentNode.querySelectorAll('.in')].at(-1).dataset.say});
+const RG=[['see','Sees the session'],['pen','Writes to Claude'],['ok','Allows commands for you']];
+const swr=(n,l,on)=>`<button class="swr row" style="width:360px;height:44px;text-align:left">${I(n)}<span style="flex:1">${l}</span><i class="sw ${on?'on':''}"></i></button>`;
+const tabs=(on)=>{T(-116,29,['Team','Project','Session','Turn','File'].map(t=>`<span style="margin-left:20px;${t===on?'color:var(--ink);font-weight:600;border-bottom:2px solid var(--ink);padding-bottom:4px':''}">${t}</span>`).join(''),'m','white-space:nowrap');T(-64,20,ib('find','Find'));T(-20,20,ib('lap','This computer','r'))};
+const day=(rows)=>rows.map(r=>`<div style="display:flex;gap:12px;margin-bottom:9px"><span class=m>${r[0]}</span><i style="width:14px;height:3px;border-radius:2px;background:var(--${r[1]});margin-top:9px"></i><span>${r[2]}</span></div>`).join('');
+const scr={session(){head('api','Claude Code on your computer, since 18:34','');T(-28,17,'<div class=row style="gap:22px"><button class="row hb">'+I('ses')+'Sessions</button><button class="row hb">'+I('off')+'End</button></div>');
+ const y=330,h=22,t=4,y2=y+58,X=[146,372,640,1058];
+ const tn=(x,who,c,at,text,w,big)=>T(x+4,y-(big?96:88),`<div class="x m" style="margin-bottom:5px"><i style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${c};margin-right:6px"></i><b style="font-weight:600;color:var(--ink)">${who}</b> ${at}</div><div style="font-size:${big?21:16}px;line-height:${big?25:20}px;font-weight:500;letter-spacing:-.015em">${text}</div>`,'',`width:${w}px`);
+ tn(X[0],'You','var(--a)','18:37','List the endpoints in this repo',190);tn(X[1],'bob','var(--b)','18:41','Which of them have no tests?',220);tn(X[2],'You','var(--a)','18:44','Write tests for the two that change money',330,1);
+ const a=[[X[0],y,h],[X[1]-40,y,h],[X[1]+30,y2,t],[X[2]-40,y2,t],[X[2]+30,y,h],[X[3],y,h]],b=[[X[0]+150,y2,t],[X[1]-40,y2,t],[X[1]+30,y,h],[X[2]-40,y,h],[X[2]+30,y2,t],[X[3],y2,t]];
+ const cut=(K,x1,x2)=>K.filter(k=>k[0]>=x1&&k[0]<=x2);
+ ribbon(a,'var(--a)');ribbon(cut(b,X[1]-41,X[1]+31),'var(--bg)',4);ribbon(b,'var(--b)');ribbon(cut(a,X[2]-41,X[2]+31),'var(--bg)',4);ribbon(cut(a,X[2]-41,X[2]+31),'var(--a)');
+ /* the pieces a halo covered at its ends */E('rect',{x:X[2]+28,y:y-11,width:8,height:22,fill:'var(--a)'});E('rect',{x:X[2]-44,y:y2-2,width:8,height:4,fill:'var(--a)'});
+ E('rect',{x:X[1]-44,y:y2-2,width:8,height:4,fill:'var(--b)'});E('rect',{x:X[1]+28,y:y-11,width:8,height:22,fill:'var(--b)'});
+ T(28,y-11,'You','',"font-weight:600");T(X[0]+104,y2-11,'bob','','font-weight:600');ring(X[0]+152,y2,'var(--b)',4.5);
+ line('M28 430H1058','var(--rule)',1);T(28,446,'What Claude said','x m');T(150,445,'Seven: accounts, transfers, refunds and four that only read.','s','width:200px');T(376,445,'transfers and refunds have none. The other five are covered.','s','width:220px');T(644,445,'Writing tests/transfers_test.py<br><span class=m>14 seconds</span>','s','width:300px');
+ T(28,530,'Next','x m');T(150,528,'<div class=dlt id=nx><span class=s><i class=dot style="width:8px;height:8px;background:var(--b);margin-right:7px"></i><b class=h>bob</b></span><div class=row style="font-size:19px;line-height:26px;letter-spacing:-.02em;font-weight:500;gap:6px;margin-top:3px">Then run only those two, and show me what fails '+ib('x','Take it out')+'</div></div>','','white-space:nowrap');
+ T(1094,116,'You, next','x m');const box=T(1094,138,'What should Claude do?','','width:318px;font-size:23px;line-height:28px;letter-spacing:-.025em;color:var(--mid)');box.id='box';line('M1094 202H1412','var(--a)',2);T(1094,223,'After bob’s','x m');T(-28,213,'<button class=go aria-label="Send to Claude">'+I('up')+'</button>');
+ T(1094,317,'<b class=nm style="font-size:19px">You</b>');
+ T(1094,376,'<b class=nm style="font-size:19px">bob</b>');T(1202,371,ladder(210,'b',RG,1,'bobl'));
+ line('M1094 456H1412','var(--rule)',1);T(1094,480,'<div style="display:flex;justify-content:space-between;width:318px">'+dk('msg','Message')+dk('inv','Invite')+dk('same','Check it’s bob')+dk('flag','Decision')+'</div>');
+},
+project(){T(28,22,'<div class=row><h2>api</h2></div>');tabs('Project');T(68,16,ib('set','Settings of api')+'');T(110,16,ib('msg','Write to bob'));T(164,19,'<button class=k style="height:34px;padding:0 15px 0 10px;gap:6px">'+I('plus').replace('class="i','style="width:19px;height:19px;stroke-width:2.500" class="i')+'Session</button>');
+ T(28,108,'<div class=row style="gap:0;width:980px;justify-content:space-between"><span>18:20</span><span>18:25</span><span>18:30</span><span>18:35</span><b class=h style="color:var(--ink)">18:40</b></div>','s m');
+ line('M990 140V340','var(--bar)',1);strand(700,990,196,'var(--a)',22);T(480,170,'<div class=nm>api-claude</div><div>Write the changelog</div>','','width:205px;text-align:right');strand(560,860,290,'var(--b)',8);T(340,264,'<div class=nm>api-codex</div><div>Rate limits on login</div>','','width:205px;text-align:right');
+ line('M28 380H1008','var(--rule)',1);T(28,404,'<div class=h style="margin-bottom:14px">Today</div>'+day([['18:40','a','<b class=h>Your</b> api-claude finished its turn'],['18:38','a','<b class=h>You</b> asked “Write the changelog for version 2”'],['18:36','b','<b class=h>bob</b> changed <span class=mono style="font-size:13.500px">login.rs</span>'],['18:31','b','<b class=h>bob</b> asked “Rate limits on login”']]));
+ const X=1052;T(X,78,'<h2>api</h2>');T(-20,72,ib('x','Close','r'));
+ T(X,130,'<b class=nm style="font-size:19px">bob</b>');T(X+100,125,ladder(260,'b',RG,1));
+ line('M1052 206H1412','var(--rule)',1);
+ T(X,226,'<div class=row>'+I('repo')+'<span class=mono>acme/api</span></div>');T(-20,217,ib('plus','Add a repository','r'));
+ line('M1052 272H1412','var(--rule)',1);
+ T(X,294,'Claude waits for a yes before','h');
+ T(X,326,ladder(360,'ink',[['pass','Only what Claude Code asks about'],['pen','Changes to files'],['term','Changes and commands']],1,'gate'));
+ T(X,400,'<div class=row style="gap:10px"><button class="who on" style="--c:var(--a)"><i class=dot></i>You</button><button class=who style="--c:var(--b)"><i class=dot></i>bob</button><span class="m s">may say yes</span></div>');
+ line('M1052 458H1412','var(--rule)',1);
+ T(X,476,'Tell me when','h');T(X,502,'<div>'+swr('bell','Something waits for you',1)+swr('inv','Someone asks to come in',1)+swr('end','A turn of yours ends',0)+'</div>');
+ T(X,650,'<div class=row>'+I('moon')+'<span id=qt style="flex:1">Quiet 22:00 to 08:00</span></div>');
+ T(X,690,'<div id=quiet style="position:relative;width:360px;height:26px"><i style="position:absolute;left:0;right:0;top:12px;height:2px;border-radius:1px;background:var(--bar)"></i><i id=qb style="position:absolute;top:3px;height:20px;border-radius:10px;background:var(--ink);left:150px;width:150px"></i><button id=q1 aria-label="From" style="position:absolute;top:8px;left:155px;width:10px;height:10px;border-radius:5px;background:var(--bg)"></button><button id=q2 aria-label="Until" style="position:absolute;top:8px;left:285px;width:10px;height:10px;border-radius:5px;background:var(--bg)"></button></div><div class="x m" style="display:flex;justify-content:space-between;width:360px;margin-top:6px"><span>12:00</span><span>midnight</span><span>12:00</span></div>');
+ const Q={l:150,r:300};const hm=p=>{let h=(12+p/15)%24,m=Math.round((h%1)*4)*15,H=Math.floor(h);if(m===60){m=0;H=(H+1)%24}return String(H).padStart(2,'0')+':'+String(m).padStart(2,'0')};
+ for(const[id,k]of[['q1','l'],['q2','r']])document.getElementById(id).onpointerdown=e=>{e.preventDefault();const x0=e.clientX,v=Q[k];onpointermove=m=>{Q[k]=Math.max(k==='l'?0:Q.l+30,Math.min(k==='l'?Q.r-30:360,Math.round((v+m.clientX-x0)/3.75)*3.75));qb.style.left=Q.l+'px';qb.style.width=Q.r-Q.l+'px';q1.style.left=Q.l+5+'px';q2.style.left=Q.r-15+'px';qt.textContent=`Quiet ${hm(Q.l)} to ${hm(Q.r)}`};onpointerup=()=>{onpointermove=null}};
+},
+person(){T(28,22,'<h2>acme</h2>');tabs('Team');T(98,16,ib('inv','Invite someone'));
+ T(28,92,'bob works in api.','','font-size:44px;line-height:52px;letter-spacing:-.035em;font-weight:500');T(28,146,'Rate limits on login, since 18:31','lede');
+ line('M690 250V560','var(--bar)',1);T(664,222,'18:43','s h');
+ const A='var(--a)',Bc='var(--b)';ribbon([[60,330,4],[300,330,4],[380,330,18],[560,330,18],[640,330,4],[687,330,4]],A);ring(66,470,Bc,5.5);ribbon([[78,470,4],[420,470,4],[480,470,18],[681,470,18]],Bc);ring(66,470,Bc,5.5);
+ T(400,288,'api-claude','m h');T(500,428,'api-codex','h');T(716,317,'<b class=nm>You</b><span class=m style="margin-left:10px">on mbp</span>');T(716,457,'<b class=nm>bob</b><span class=m style="margin-left:10px">on xps</span>');
+ const X=1052;T(X,78,'<h2>bob</h2>');T(-20,72,ib('x','Close','r'));
+ T(X,124,'<div style="display:flex;gap:14px"><i style="width:4px;border-radius:2px;background:var(--a);flex:none"></i><div><div style="font-size:16px;line-height:23px">The staging database password changes at 5pm. Can your migration be in before?</div><div class="x m" style="margin-top:3px">18:34</div></div></div><div style="display:flex;gap:14px;margin-top:16px"><i style="width:4px;border-radius:2px;background:var(--b);flex:none"></i><div><div style="font-size:16px;line-height:23px">Yes, it will be in by 4.</div><div class="x m" style="margin-top:3px">18:34</div></div></div>','','width:360px');
+ T(X,290,'Write to bob','m','font-size:19px;line-height:26px');line('M1052 328H1358','var(--a)',2);T(-28,291,'<button class=go aria-label="Send">'+I('up')+'</button>');
+ T(X,366,'Today','h');ribbon([[1054,414,3],[1180,414,3],[1230,414,14],[1405,414,14]],Bc);T(1236,430,'api-codex','x m');T(X,430,'10:12','x m');
+ line('M1052 472H1412','var(--rule)',1);
+ T(X,492,'In your sessions','h');T(X,524,ladder(360,'b',RG,1));
+ line('M1052 604H1412','var(--rule)',1);
+ T(X,624,'<div class=row>'+I('lap')+'<span class=h>xps</span><span class="m s">here now</span></div>');T(-20,615,'<div style="display:flex">'+'<button class="row hb" style="gap:7px;margin-right:6px;font-size:14px">'+I('same')+'Checked</button>'+ib('x','Take xps out','r')+'</div>');
+ line('M1052 676H1412','var(--rule)',1);T(X,692,'<button class=dk style="flex-direction:row;gap:12px;height:40px;font-size:15px">'+I('out')+'Take bob out of acme</button>');
+},
+icons(){T(28,22,'<h2>The icons</h2>');T(28,58,'One hand: the round stroke of a strand, the ring that already means someone is here.','m');
+ const L=[['see','Sees'],['pen','Writes'],['ok','Allows'],['msg','Message'],['inv','Invite'],['same','Check it’s them'],['up','Send'],['flag','Decision'],['ses','All sessions'],['set','Settings'],['find','Find'],['bell','Tell me'],['moon','Quiet'],['repo','Repository'],['lap','Computer'],['end','Turn ends'],['out','Take out'],['plus','Add'],['x','Close'],['off','End']];
+ L.forEach((l,i)=>T(28+(i%5)*276,130+Math.floor(i/5)*180,`<button style="text-align:left"><svg class="i ${l[0]}" viewBox="0 0 24 24" style="width:72px;height:72px;stroke-width:1.7">${IC[l[0]]}</svg><div style="margin-top:16px">${l[1]}</div></button>`))}
+};scr[S]();svg.style.zIndex=0;
+if(S==='session'){const g=document.querySelector('.go');document.body.addEventListener('lv',e=>{});window.typeIn=async t=>{box.style.color='var(--ink)';for(let i=1;i<=t.length;i++){box.textContent=t.slice(0,i);await new Promise(r=>setTimeout(r,28))}g.classList.add('on')}}
+</script>
