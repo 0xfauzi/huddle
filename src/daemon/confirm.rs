@@ -1171,12 +1171,32 @@ fn os_ready() -> Result<(), String> {
     linux_window(|n| std::env::var_os(n), |p| p.exists()).map(|_| ())
 }
 
+/// The window's words in lines of at most `WRAP` characters: neither zenity 4 nor kdialog wraps them, and a window wider
+/// than the screen hides the end of what is being allowed. Nothing is left out: a word longer than a line (a path) is
+/// cut across lines, and a line that fits stays as it is.
+#[cfg(all(unix, not(target_os = "macos")))]
+fn wrapped(text: &str) -> String {
+    const WRAP: usize = 84;
+    let mut out = Vec::new();
+    for line in text.split('\n') {
+        let mut rest: Vec<char> = line.chars().collect();
+        while rest.len() > WRAP {
+            let space = rest[..=WRAP].iter().rposition(|c| *c == ' ').filter(|i| rest[..*i].iter().any(|c| *c != ' '));
+            let tail = rest.split_off(space.unwrap_or(WRAP));
+            out.push(rest.into_iter().collect::<String>());
+            rest = if space.is_some() { tail[1..].to_vec() } else { tail };
+        }
+        out.push(rest.into_iter().collect());
+    }
+    out.join("\n")
+}
+
 #[cfg(all(unix, not(target_os = "macos")))]
 fn os_command(text: &ConfirmText) -> Result<(Command, Parser), String> {
     let program = linux_window(|n| std::env::var_os(n), |p| p.exists())?;
     let mut cmd = crate::util::no_window(Command::new(&program));
     helper_env(&mut cmd);
-    let text = render_text(text);
+    let text = wrapped(&render_text(text));
     if program.ends_with("zenity") {
         cmd.args(["--entry".into(), format!("--title={TITLE}"), format!("--text={}", super::notify::markup(&text))])
             .args(["--ok-label=Confirm", "--cancel-label=Cancel", &format!("--timeout={CONFIRM_SECS}"), "--width=520"]);
@@ -1224,7 +1244,7 @@ async fn os_approval(t: &ApprovalText, secs: u64) -> DialogOutput {
     cmd.args([
         "--forms".into(),
         format!("--title={APPROVAL_TITLE}"),
-        format!("--text={}", super::notify::markup(&how)),
+        format!("--text={}", super::notify::markup(&wrapped(&how))),
     ])
     .args(["--add-combo=Answer", "--combo-values=Refuse|Allow", "--add-entry=Code"])
     .args(["--add-entry=Note (optional, shown to their agent)", "--separator=\x1f", "--ok-label=Send"])
@@ -1249,6 +1269,23 @@ mod tests {
 
     fn text() -> ConfirmText {
         ConfirmText { action: "Do it".into(), body: "Details".into(), command: "huddle do it".into() }
+    }
+
+    #[cfg(all(unix, not(target_os = "macos")))]
+    #[test]
+    fn a_long_line_is_wrapped_and_nothing_is_lost() {
+        let path = "/x".repeat(100);
+        let long = format!(
+            "Watch in full: {}\n\n  short, as it is\nIn {path} now",
+            "bob sees every command ".repeat(20).trim_end()
+        );
+        let w = wrapped(&long);
+        assert!(w.lines().all(|l| l.chars().count() <= 84), "{w}");
+        assert!(w.contains("\n\n  short, as it is\n"), "{w}");
+        let bare = |s: &str| s.chars().filter(|c| !c.is_whitespace()).collect::<String>();
+        assert_eq!(bare(&w), bare(&long));
+        assert_eq!(wrapped("one\ntwo"), "one\ntwo");
+        assert_eq!(wrapped(&"\u{e9}".repeat(200)).lines().count(), 3);
     }
 
     /// The `then` for a test: counts its runs.
