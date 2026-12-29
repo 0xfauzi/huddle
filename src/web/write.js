@@ -555,7 +555,8 @@ const inLive=id=>C.live?.(id)||HUD.screens.sess?.joined?.(id);
 /* why a right can or cannot go to each person from here, in Huddle's words (access: words compared, why_not), read
    once a while; and on the other side, whether this person compared words with the host */
 const ACC9={at:0,rows:null,busy:0};
-function access9(p){if(!ACC9.busy&&Date.now()-ACC9.at>8000){ACC9.busy=1;ACC9.at=Date.now();API.access().then(r=>{const k=JSON.stringify(r.people||[]);if(k!==JSON.stringify(ACC9.rows||[])){ACC9.rows=r.people||[];C.redraw()}},()=>{}).finally(()=>{ACC9.busy=0})}return(ACC9.rows||[]).find(x=>x.person===p)||null}
+const again9=()=>{if(!ACC9.again)ACC9.again=setTimeout(()=>{ACC9.again=0;C.redraw()},1600)};
+function access9(p){/* someone it does not name yet (new in the team): read again soon */const known=ACC9.rows?.some(x=>x.person===p);if(!ACC9.busy&&Date.now()-ACC9.at>(known?8000:1500)){ACC9.busy=1;ACC9.at=Date.now();API.access().then(r=>{const k=JSON.stringify(r.people||[]);if(k!==JSON.stringify(ACC9.rows||[])){ACC9.rows=r.people||[];C.redraw()}},()=>{}).finally(()=>{ACC9.busy=0})}return(ACC9.rows||[]).find(x=>x.person===p)||null}
 /* (a passkey confirms it where no window opens: passkey.js) */
 const winNo=()=>HUD.state?.window&&HUD.state.window.ok===false&&!HUD.passkey?.ready();
 /* Come and look: before it is sent, from one of your sessions to a person, whether they can already watch it, and if not
@@ -752,7 +753,7 @@ function cmpWait(p){let n=0;const t=setInterval(()=>{ACC9.at=0;const a=access9(p
 W.askedWait=(m,proj)=>{/* drawn on the day: shown on this page, and its writer hears so */told([m.id]);const p=String(m.from).split('/')[0],s=sessOf(m.session),P=(C.view()?.projects||[]).find(P=>(s?.projects||[]).includes(P.name)&&P.people.some(q=>q.name===p)),key='letin:'+p+':'+m.session,c=D.code(key),may=s&&mayWatch(s,p,me());
  const reply={id:m.id,person:p,agent:null,session:'terminal',machine:String(m.from).split('@')[1]||'',at:m.at,text:m.text,screen:false,wait:1};
  const answer=D.btn('Answer',()=>W.start({reply,where:'project',proj}),may||!P?'k s':'k s o');
- /* (as Team and the line of what waits name it: an ask while they may not watch it; a session not live is followed, not joined) */const live=!!s?.hosted,a9=!may&&P?access9(p):null,unv=!!a9&&a9.words!=='verified';
+ /* (as Team and the line of what waits name it: an ask while they may not watch it; a session not live is followed, not joined) */const live=!!s?.hosted,a9=!may&&P?access9(p):null,unv=!!a9&&a9.words!=='verified',/* not read yet whether the words were compared: letting them in is offered once it is known */unk=!may&&!!P&&!a9;if(unk)again9();
  return[h('b',{},`${p} ${!may&&P?'asks to join':'wrote to you'}, ${D.when(m.at)}`),h('q',{},C.marked(m.text)),
   /* words never compared: letting them in would be refused, so the ask says the first step from the start, and the
      words are compared here, in the ask; once they match the let-in step is the button (CMPA) */
@@ -760,7 +761,7 @@ W.askedWait=(m,proj)=>{/* drawn on the day: shown on this page, and its writer h
   c?h('span',{cls:'cw9'},`Type ${c.code} into the window Huddle opened`):may?h('span',{},(j=>j&&live?`${p} joined it at ${C.hm(j.at)}.`:live?`${p} may watch it, so they can join it.`:`${p} may watch it.`)(inNow(s,p))):P?h('span',{},live?`${p} cannot join it until you let them watch it.`:`${p} cannot follow it until you let them watch it.`):null,
   /* an ask to join stays until it is answered: Let them watch it, or Not now (which marks it seen); Answer writes back */
   (()=>{const ask9=!may&&!!P,seen9=D.btn(ask9?'Not now':'Seen',async()=>{seenNow.add(m.id);C.redraw();try{await API.seen(m.id);W.betweenAgain(p);C.refetch?.(100)}catch(e){seenNow.delete(m.id);C.say(e.message);C.redraw()}},'k s o');
-   return h('span',{cls:'two'},!unv&&!c&&ask9?D.win(D.btn(`Let ${p} watch it`,()=>D.ask(key,API.grant(p,'watch-full',P.name,60,s.id)).then(()=>C.refetch?.(100)),'k s')):null,ask9&&!unv?seen9:null,answer,ask9&&!unv?null:seen9)})()]};
+   return h('span',{cls:'two'},!unv&&!unk&&!c&&ask9?D.win(D.btn(`Let ${p} watch it`,()=>D.ask(key,API.grant(p,'watch-full',P.name,60,s.id)).then(()=>C.refetch?.(100)),'k s')):null,ask9&&!unv?seen9:null,answer,ask9&&!unv?null:seen9)})()]};
 /* someone asks to join a live session of this person's: Let them watch it, for the line of what waits on every screen
    (told.js), with the code of Huddle's window in its place once asked; nothing where they may watch it already */
 /* a request this person answered (Allow or Refuse in Huddle's window): one line where it stood, the receipt that it was
@@ -778,7 +779,7 @@ W.answeredLine=sid=>{if(!sid)return null;const V=C.view()||{},rows=answered();if
  return h('p',{cls:'did9 blk','data-at':r.answered_at},`You ${r.answer==='allowed'?'allowed':'refused'} it at ${C.hm(r.answered_at)}${r.note?`: ${r.note}`:'.'}`,cmd?C.cmdAll(cmd):null)};
 W.letIn=(p,sid)=>{const s=sessOf(sid);if(!s||mayWatch(s,p,me()))return null;const P=(C.view()?.projects||[]).find(P=>(s.projects||[]).includes(P.name)&&P.people.some(q=>q.name===p));if(!P)return null;
  /* words never compared: letting them in would be refused; the first step instead, done in the ask on the day */
- {const a=access9(p);if(a&&a.words!=='verified')return h('button',{cls:'lnk',on:async()=>{try{CMPA.set(p,{K:await API.keys(p)})}catch(e){C.say(e.message)}if(HUD.nav.project)HUD.nav.project(P.name);else C.redraw()}},`Compare words with ${p}`)}
+ {const a=access9(p);/* (not read yet: offered once it is known) */if(!a){again9();return null}if(a.words!=='verified')return h('button',{cls:'lnk',on:async()=>{try{CMPA.set(p,{K:await API.keys(p)})}catch(e){C.say(e.message)}if(HUD.nav.project)HUD.nav.project(P.name);else C.redraw()}},`Compare words with ${p}`)}
  const key='letin:'+p+':'+sid,c=D.code(key);if(c)return h('span',{cls:'cw9','data-k':key},`Type ${c.code} into the window`,h('span',{cls:'w9l'},' Huddle opened'));
  return D.win(D.lnk(`Let ${p} watch it`,()=>D.ask(key,API.grant(p,'watch-full',P.name,60,s.id)).then(()=>C.refetch?.(100)),{'data-k':key}))};
 /* held messages refused by a program on this computer, or by another page: a trace the person sees */
