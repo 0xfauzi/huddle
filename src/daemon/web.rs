@@ -1061,6 +1061,15 @@ struct ActBody {
     action: crate::live::Action,
 }
 
+/// `POST /api/live/may`: let a guest write too, or only watch (DESIGN.md, "Writing together").
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct MayBody {
+    session: String,
+    person: String,
+    may: String,
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct SessionBody {
@@ -1793,6 +1802,14 @@ impl Daemon {
                     Err(e) => said_no(e),
                 }
             }
+            "/api/live/may" => {
+                let Some(b) = parse::<MayBody>(body) else { return refuse(StatusCode::BAD_REQUEST) };
+                let action = crate::live::Action::May { person: b.person, may: b.may };
+                match self.live_act_on(conn, Some(b.session), action, true).await {
+                    Ok(a) => reply_json(json!(a)),
+                    Err(e) => said_no(e),
+                }
+            }
             "/api/view-act" => {
                 let Some(b) = parse::<ViewActBody>(body) else { return refuse(StatusCode::BAD_REQUEST) };
                 // From the page, refusing a held message is at once ("less at once", docs/page.md), and kept as this
@@ -2402,9 +2419,9 @@ impl Daemon {
         }
     }
 
-    /// Leaving a join from the page that joined it.
+    /// Leaving a join from a page: the one that joined it, or another of this person's pages here.
     fn joined_conn_leave(&self, conn: u64) {
-        if self.joined_conn_closed(conn) {
+        if self.joined_conn_closed(conn) || self.joined_leave_here() {
             self.live_guest_left(false);
         }
     }

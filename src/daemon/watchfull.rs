@@ -88,6 +88,8 @@ pub(super) struct FakeNet {
     pub no_live: std::collections::HashSet<EndpointId>,
     /// Machines whose links take live frames but not earlier turns (a Huddle from before them).
     pub no_earlier: std::collections::HashSet<EndpointId>,
+    /// Machines whose Huddle does not write together (`live::WRITE_FEATURE`): they keep the wheel.
+    pub no_write: std::collections::HashSet<EndpointId>,
     pub sent: Vec<(EndpointId, Wire)>,
 }
 

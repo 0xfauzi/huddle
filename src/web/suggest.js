@@ -18,7 +18,7 @@ function form(n,small){const aside=G.form.how==='aside',go=()=>{const v=G.words.
  const inp=h('input',{type:'text',id:'sg9',cls:'sg9i','data-k':'sg9:'+n.code,maxlength:240,'aria-label':aside?`Why, ${n.by} sees it`:`Your answer to ${n.by}`,placeholder:aside?`Why (${n.by} sees it)`:`Your answer to ${n.by}`});
  inp.value=G.words;inp.oninput=()=>{G.words=inp.value};inp.onkeydown=e=>{e.stopPropagation();if(e.key==='Enter'){e.preventDefault();go()}else if(e.key==='Escape'){e.preventDefault();close()}};
  if(G.fresh){G.fresh=false;requestAnimationFrame(()=>inp.isConnected&&inp.focus({preventScroll:true}))}
- return[inp,h('div',{},btn(aside?'Set aside':'Answer',go,'k s'+(G.busy?' o':'')),lnk('Leave it',close))]}
+ return[inp,h('div',{},btn(aside?'Turn down':'Answer',go,'k s'+(G.busy?' o':'')),lnk('Leave it',close))]}
 const open=(code,how)=>{G.form={code,how};G.words='';G.fresh=true;X().redraw()};
 
 /* what the host can do with it. `idle`: nothing of the host's own is in the box, so its Send is the filled one */
@@ -26,7 +26,7 @@ G.acts=(S,n)=>{if(G.form?.code===n.code)return form(n);
  const own=n.by===S.host,codex=S.agent==='codex';
  return[h('div',{},btn(`Send ${n.by}\u2019s to ${S.ag}`,()=>X().act({act:'send',code:n.code,seen:S.info?.version||0},()=>X().fly(n.id)),'k s'+(S.req?' o':'')),
    codex||own?null:btn('Take into my prompt',()=>take(S,n),'k o s')),
-  h('div',{cls:'sg9l'},lnk(`Answer ${n.by}`,()=>open(n.code,'answer')),lnk('Not now',()=>open(n.code,'aside'),{'aria-label':`Not now: ${n.by}\u2019s suggestion`}))]};
+  h('div',{cls:'sg9l'},lnk(`Answer ${n.by}`,()=>open(n.code,'answer')),lnk('Turn down',()=>open(n.code,'aside'),{'aria-label':`Turn down ${n.by}\u2019s suggestion`}))]};
 
 /* its words go into the box, after what is written there; the host changes them and sends */
 function take(S,n){X().act({act:'adopt',code:n.code},()=>{const ta=C().$('#msg');G.taken.set(S.sid,{code:n.code,by:n.by});if(!ta)return;const was=ta.value.replace(/\s+$/,'');
@@ -39,7 +39,7 @@ G.typed=(sid,v)=>{if(!v.trim())G.taken.delete(sid)};
 
 /* the author's line, for what is over: null when the words are shown with what became of them instead */
 G.fate=(st,note,host)=>{const w=k=>note.split(k).slice(1).join(k).trim();
- return st==='released'?`${host} sent it, with your words.`:st==='changed'?`${host} sent your suggestion, changed: ${w(' changed: ')}`:st==='answered'?`${host} answered your suggestion: ${w(' answered: ')}`:st==='taken'?`${host} took your suggestion into their prompt.`:st==='ignored'&&/ aside: /.test(note)?`${host} set your suggestion aside: ${w(' aside: ')}`:null};
+ return st==='released'?`${host} sent it, with your words.`:st==='changed'?`${host} sent your suggestion, changed: ${w(' changed: ')}`:st==='answered'?`${host} answered your suggestion: ${w(' answered: ')}`:st==='taken'?`${host} took your suggestion into their prompt.`:st==='ignored'&&/ aside: /.test(note)?`${host} turned down your suggestion: ${w(' aside: ')}`:null};
 G.line=t=>h('p',{cls:'wh9'},t);
 
 /* after a turn's time: whose suggestion its words came from */

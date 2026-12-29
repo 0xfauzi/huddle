@@ -65,3 +65,10 @@ or keeps someone out. Everything else is written here and does not hold anything
 - An invitation's rights last at most the person's grant setting (8 hours by default) from opening: a longer session
   outlives them, and the page has no way yet to give them again but a new invitation.
 - A folder without a git remote cannot be invited into; the start refuses it in words rather than offering to add one.
+- Writing together: while a writer's turn runs, the band's last stretch still crosses back to the host's row at the
+  strands' ends (the ends' rows are laid out around the host); it should stay on the band of whoever asked the turn.
+- Writing together: a host restart ends the session as before, so both_write.py checks a guest's restart and lost link,
+  not the host's; and the forged checks use the page's API and a stale signature, not a frame replayed on the wire
+  (the unit tests in src/daemon/joined.rs cover a replayed frame).
+- Writing together: the other e2e parts stand each Huddle in for one without live-write-v1 (page_story.Part, write=False),
+  so they keep testing the wheel an older guest gets; only both_write.py runs the new default.

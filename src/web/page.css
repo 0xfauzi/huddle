@@ -2085,8 +2085,7 @@ section.fold9 svg path.tm-hair{stroke-linecap:round}
 /* the page's own margin is the section's: a first line that waits keeps the one left edge */
 :is(#rights,#team)>.lead9{margin-left:0;margin-right:0}
 
-/* ================= the kit (kit.js, docs/look.md): icons, bands, switches, one motion =================
-   --go: how a thing arrives (fast, then soft); --pull: a thing that has weight, a hair past its place and back. */
+/* ================= the kit (kit.js, docs/look.md): icons, bands, switches, one motion ==========   --go: how a thing arrives (fast, then soft); --pull: a thing that has weight, a hair past its place and back. */
 :root{--go:cubic-bezier(.2,.8,.2,1);--pull:cubic-bezier(.34,1.32,.5,1)}
 .ic9{width:24px;height:24px;flex:none;display:block;overflow:visible;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
 .ic9 *{transform-box:view-box;transform-origin:12px 12px;transition:transform .36s var(--go)}
@@ -2160,3 +2159,12 @@ section.fold9 svg path.tm-hair{stroke-linecap:round}
 /* open and shut */
 .kf9{display:grid;grid-template-rows:0fr;opacity:0;transition:grid-template-rows .34s var(--go),opacity .22s}.kf9.open{grid-template-rows:1fr;opacity:1}.kf9>div{overflow:hidden;min-height:0}.kf9.open>div{overflow:visible}
 @media(prefers-reduced-motion:reduce){:is(.ic9,.kb9,.ka9,.kg9,.kn9,.kw9,.ko9,.kp9,.kq9,.kf9,#tip9),:is(.ic9,.kb9,.ka9,.kg9,.kn9,.kw9,.ko9,.kp9,.kq9,.kf9) *,:is(.kb9,.ka9,.kn9,.kw9,.kp9,.kq9) *::before,:is(.kb9,.ka9)::before,.kn9 .tr button.wt::after{transition:none!important;animation:none!important}}
+=======
+/* writing together: what waits to go in (page.js #next9), the drawing's Next row; the dot is the person's colour */
+#map .nxw9{padding:4px 0 28px;min-width:0}#map .nxw9i+.nxw9i{margin-top:20px}
+#map .nxw9h{margin:0;color:var(--mid);font-size:15px}#map .nxw9h b{color:var(--ink);font-weight:600}
+#map .nxw9h .dot9{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:8px;vertical-align:1px}
+#map .nxw9t{margin:6px 0 4px;color:var(--ink);font-size:20px;line-height:1.3;overflow-wrap:anywhere;white-space:pre-wrap}
+#map .nxw9 .lnk{font-size:15px}#ends .old9{margin:2px 0 0;color:var(--mid);font-size:14px}
+/* writing together: what each person may do stays one phrase; the button goes under it where the column is narrow */
+.end.wt9{flex-wrap:wrap}.end.wt9>span{white-space:nowrap}#map .nxw9s{position:static;padding:0;margin-bottom:8px}

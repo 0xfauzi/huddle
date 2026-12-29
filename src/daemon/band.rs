@@ -862,8 +862,8 @@ fn suggestion_ending(r: &crate::proto::JoinRow, host: &str) -> String {
             format!("{host} sent your suggestion, changed: {w}")
         }
         ("receipt", Some("ignored")) => match r.note.split_once(" aside: ") {
-            Some((_, why)) => format!("{host} set your suggestion aside: {}", why.trim()),
-            None => format!("{host} set your suggestion aside. Nothing of it reached Claude."),
+            Some((_, why)) => format!("{host} turned down your suggestion: {}", why.trim()),
+            None => format!("{host} turned down your suggestion. Nothing of it reached Claude."),
         },
         ("receipt", Some("dropped" | "refused" | "failed")) => {
             let why = r.note.split_once(": ").map_or(r.note.as_str(), |x| x.1);
