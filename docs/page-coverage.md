@@ -68,7 +68,7 @@ A row whose check fails in the tour fails the part.
 | `huddle who` | The project day (who works on what now) and Team | `day = Running now` |
 | `huddle who --all` | Team: a teammate, Computers: each one online or when last in | `person = Computers` |
 | `huddle who --json` | No screen: agents and scripts | - |
-| `huddle endpoint` | This computer: Key | `computer = Key ` |
+| `huddle endpoint` | This computer: the record of approvals, signed with this computer's key | `record = Signed with this computer` |
 | `huddle remove` | Team: a teammate, Take bob out of acme; one computer: Take out; then Huddle's window | `person = Take bob out of acme` |
 | `huddle leave` | This computer: Less often, Leave acme | `computer = Leave acme` |
 | `huddle leave --force` | This computer: Leave acme, then leave anyway when no teammate is online | `computer = Leave acme` |
@@ -357,7 +357,7 @@ A row whose check fails in the tour fails the part.
 | Key | Where on the page, or why no screen | Checked |
 |---|---|---|
 | `config: person` | Start: Your name | `start = Your name` |
-| `config: machine` | This computer: its name, at the top; taken when it starts or joins a team | `computer = This computer, a Linux computer` |
+| `config: machine` | This computer: its name, at the top; taken when it starts or joins a team | `computer = This computer, in acme` |
 | `config: share_paths` | This computer: a switch, Teammates see the full path (off: the last folder and the branch) | `computer = Teammates see the full path` |
 | `config: share_unmanaged` | Network, storage: What teammates see, a switch: Show sessions started without Huddle | `more = Show sessions started without Huddle` |
 | `config: lan` | Network, storage: What teammates see, a switch: Look for teammates on this local network | `more = Look for teammates on this local network` |

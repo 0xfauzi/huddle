@@ -368,14 +368,39 @@ def conf(P, who):
     return text_of(os.path.join(P.hh(who), "config.toml"))
 
 
+# the settings of This computer that are on or off are switches: (the switch's data-k, the words that mean on, its name)
+SWITCH = {"What teammates see": ("sw:share_paths", "the full path", "Teammates see the full path"),
+          "Sessions started without Huddle": ("sw:share_unmanaged", "shown", "Show sessions started without Huddle"),
+          "What sessions do": ("sw:activity.capture", "shown", "Show what sessions do"),
+          "Debug log": ("sw:debug_log", "written", "Write a debug log"),
+          "Local network": ("sw:lan", "looks", "Look for teammates on this local network")}
+
+
+def setting(P, who, label):
+    """What a setting of This computer is now: the words of its chosen option, or of its switch's state."""
+    if label in SWITCH:
+        key, on, _ = SWITCH[label]
+        v = P.do(who, "eval", js=f"document.querySelector('[data-k={json.dumps(key)}]')?.getAttribute('aria-checked')")
+        return None if v is None else (on if v == "true" else "off")
+    return P.do(who, "eval", js="(()=>{const g=[...document.querySelectorAll('[role=radiogroup]')].find(x=>x.getAttribute("
+                               f"'aria-label')==={json.dumps(label)});return g?.querySelector('[aria-checked=true]')?.innerText.trim()??null}})()")
+
+
 def change(P, who, label, now, to, window=False):
-    """A setting in a sentence: its underlined words pressed, another choice pressed; through Huddle's window if it
-    shows teammates more."""
-    P.click(who, f"{label}: {now}. Change")
-    P.click(who, to)
+    """A setting of This computer, pressed as a person does: a choice of a few stands open (a radio group named `label`),
+    one that is on or off is a switch. It is `now` first, `to` after; through Huddle's window if it shows teammates more."""
+    sw = SWITCH.get(label)
+    was = setting(P, who, label)
+    if was != (now if not sw or now == sw[1] else "off"):
+        raise Step(f"{who}: {label} is {was!r}, not {now!r}")
+    if sw:
+        P.click(who, sw[2], role="switch", loose=True)
+    else:
+        P.click(who, to, role="radio")
     if window:
         P.confirm(who)
-    if not until(lambda: P.B("count", who, role="button", name=f"{label}: {to}. Change").get("value"), 30):
+    want = to if not sw or to == sw[1] else "off"
+    if not until(lambda: setting(P, who, label) == want, 30):
         raise Step(f"{who}: {label} did not become {to}")
 
 
@@ -424,14 +449,13 @@ def part_computer():
         P.check("a debug log is written", until(lambda: re.search(r"debug_log\s*=\s*true", c()), 10), c())
         P.shot("alice", "changed")
         # settings Huddle reads only when it starts: it starts again, and the page comes back by itself
-        lan_now = "looks" if "Huddle looks for" in P.text("alice") else "does not look"
+        lan_now = "looks" if setting(P, "alice", "Local network") == "looks" else "does not look"
         change(P, "alice", "Local network", lan_now, "does not look" if lan_now == "looks" else "looks",
                window=lan_now != "looks")
         P.see("alice", "Huddle is starting again", not_=True, ms=60000)
         P.check("local network changed, Huddle started again, the page came back",
                 until(lambda: re.search(r"\blan\s*=\s*(true|false)", c()), 10), c())
-        P.click("alice", "Port: any free port. Change")
-        P.click("alice", "port 41641")
+        P.click("alice", "port 41641", role="radio")
         P.see("alice", "Huddle is starting again", not_=True, ms=60000)
         P.see("alice", "Use any free port", ms=60000)
         P.check("port 41641 chosen in the sentence: saved", until(lambda: re.search(r"\bport\s*=\s*41641\b", c()), 30), c())
@@ -457,10 +481,13 @@ def part_computer():
         P.click("alice", "Network, storage")
         P.see("alice", "What this computer keeps")
         t = P.text("alice")
-        want = ["refused", "the full path", "lasts at most", "shown to teammates", "not recorded", "written",
-                "stay off the network", "on port"]
+        want = ["lasts at most", "stay off the network", "on port"]
+        # each choice and switch stands as it was changed: read from the control itself, not from words near it
+        states = {"Messages from teammates\u2019 agents": "refused", "What teammates see": "the full path",
+                  "Sessions started without Huddle": "shown", "What sessions do": "off", "Debug log": "written"}
+        got = {k: setting(P, "alice", k) for k in states}
         P.check("after Huddle started again, the page shows every change", all(w in t for w in want)
-                and c() == before, [w for w in want if w not in t])
+                and got == states and c() == before, ([w for w in want if w not in t], got))
         vals = P.do("alice", "eval", js="[...document.querySelectorAll('input.num9')].map(i=>i.getAttribute('aria-label')+'='+i.value)")
         P.check("... and every number", all(x in vals for x in ["Longest access, in hours=3", "Days kept=7",
                 "Events kept=20000", "Minutes=45", "Days the turns are kept=9"]), vals)
@@ -655,13 +682,11 @@ def part_nowindow():
         change(P, "alice", "Messages from teammates\u2019 agents", "held for you", "refused")
         P.check("what shows teammates less is still changed at once",
                 until(lambda: re.search(r'default\s*=\s*"refuse"', conf(P, "alice")), 10), conf(P, "alice"))
-        P.click("alice", "Messages from teammates\u2019 agents: refused. Change")
-        opts_js = "[...document.querySelectorAll('.opts9 button')].map(b=>b.innerText)"
+        opts_js = "[...document.querySelectorAll('[role=radiogroup][aria-label^=Messages] [role=radio]')].map(b=>b.innerText)"
         until(lambda: P.do("alice", "eval", js=opts_js), 10)  # the choices open under the sentence once it redraws
         opts = P.do("alice", "eval", js=opts_js)
         P.check("delivered is not among the choices here", "delivered" not in opts and "held for you" in opts, opts)
-        P.click("alice", "held for you")
-        P.do("alice", "press", key="Escape")
+        P.click("alice", "held for you", role="radio")
         P.click("alice", "Network, storage")
         P.see("alice", "What this computer keeps")
         t = P.text("alice")
