@@ -634,6 +634,11 @@ def part_lines():
                     x, icons, words = m.get("who") or [None, [], []]
                     P.check(f"{at} the people row's icons and words on the line of the names", x is not None and len(icons) >= 2
                             and all(abs(i["y"] - x) <= 1 for i in icons) and all(abs(v - x) <= 1.5 for v in words), m)
+                    # alone in a project: the row holds icons only, and still stands clear of the header, free to press
+                    free = P.do("alice", "eval", js="(()=>{document.querySelectorAll('#who>li:has([data-w])').forEach(e=>e.remove());"
+                                "const b=document.querySelector('#who .kb9'),r=b.getBoundingClientRect(),o=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);"
+                                "return b.contains(o)&&document.querySelector('#who').getBoundingClientRect().height>=20})()")
+                    P.check(f"{at} alone in the project, its Settings can still be pressed", free is True, free)
                 if place == "Team":
                     x, icons, right = m.get("team") or [None, [], 0]
                     P.check(f"{at} Team's icons on the line of Today and the clock", x is not None and len(icons) >= 4

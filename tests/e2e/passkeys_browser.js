@@ -58,10 +58,17 @@ const outcome = async (p, before) => {
   return ((await p.textContent('#tell')) || '') + ' ' + ((await p.$eval('#oops', e => e.textContent).catch(() => '')) || '');
 };
 const status = p => p.evaluate(() => (document.querySelector('#tell')?.textContent || '') + '|' + (document.querySelector('#oops')?.textContent || ''));
-const body = p => p.evaluate(() => document.body.innerText);
+// what shows, then the names of the controls that show no words (an icon says its name on hover and to a screen reader)
+const body = p => p.evaluate(() => document.body.innerText + '\n' + [...document.querySelectorAll('button[aria-label]')]
+  .filter(e => e.checkVisibility() && !e.innerText.trim()).map(e => e.getAttribute('aria-label')).join('\n'));
 const until = async (p, want, ms = 30000) => {
-  await p.waitForFunction(w => document.body.innerText.includes(w), want, { timeout: ms });
-  return body(p);
+  const end = Date.now() + ms;
+  for (;;) {
+    const t = await body(p).catch(() => '');
+    if (t.includes(want)) return t;
+    if (Date.now() > end) throw new Error(`not on the page in ${ms} ms: ${want}`);
+    await p.waitForTimeout(100);
+  }
 };
 const button = (p, name) => name.endsWith('…') ? p.getByRole('button', { name: new RegExp('^' + name.slice(0, -1).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')) }).first() : p.getByRole('button', { name, exact: true }).first();
 /* Presses `name` on the Huddle page, and does what the person does on the relay's page that opens: reads it, presses
