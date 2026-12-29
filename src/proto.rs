@@ -1204,6 +1204,9 @@ pub struct ApprovalOpened {
 pub struct ConfirmStatus {
     pub state: ConfirmState,
     pub message: String,
+    /// The person answered with the code: while still pending, Huddle is doing what was asked.
+    #[serde(default)]
+    pub answered: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

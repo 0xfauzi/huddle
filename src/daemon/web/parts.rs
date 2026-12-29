@@ -356,7 +356,7 @@ impl Daemon {
         view["held"] = self.places_held_of(&ix, &cs);
         view["memory"] = json!(mine.len());
         let own: Vec<&Sess> = ix.sessions.iter().filter(|s| s.person == me).collect();
-        view["me_since"] = json!(own.iter().map(|s| s.start).min().unwrap_or(now));
+        view["me_since"] = json!(own.iter().map(|s| s.start).min());
         view["mylive"] = json!(own.iter().any(|s| live.live(s)));
         let mut common: Vec<String> = ix.common.iter().map(|f| p(*f)).collect();
         common.sort();

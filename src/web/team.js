@@ -19,7 +19,7 @@ let again=null;async function load(){if(loading)return again||(again=loading.the
 S.prime=()=>load();
 /* the team is being read again: the page waits before it says the headline, which may still be the one of before */
 S.busy=()=>!!loading;
-S.open=o=>{ui.panel=null;ui.who=null;if(o.who)openPanel('compare',o.who);else if(o.person){HUD.screens.write?.focusBetween?.(o.person);openPanel('person',o.person)}load()};
+S.open=o=>{ui.panel=null;ui.who=null;if(o.who)openPanel('compare',o.who);else if(o.person){HUD.screens.write?.focusBetween?.(o.person);openPanel('person',o.person)}load()};S.ready=()=>!!(T||err);
 S.refresh=()=>{load();if(ui.who)loadPanel()};
 S.head=()=>{if(!T)return;const ps=T.people.filter(p=>!p.removed),here=ps.filter(p=>p.online).length;
  const pl=h('nav',{id:'plist','aria-label':'Team'},(()=>{/* the name a screen reader says, whole: the button's parts are laid out apart, which put a space before the comma */const cnt=ps.length===1?'1 person':`${ps.length} people, ${here===ps.length?(ps.length===2?'both':'all')+' here':here+' here'}`;return h('button',{'aria-pressed':'true','aria-label':`${(T.name||'').trim()}, ${cnt}`,on:()=>{ui.panel=null;C.redraw()}},h('b',{},T.name||''),h('span',{},cnt))})());C.$('#where').before(pl)};

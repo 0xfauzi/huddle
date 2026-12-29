@@ -218,9 +218,8 @@ fn claude_mcp(file: &Path, exe: &Path) -> Check {
 
 fn codex_checks(a: &Agent, exe: &Path) -> Vec<Check> {
     let mut out = vec![wiring(a, exe)];
-    let hooks = codex_home().join("hooks.json");
-    let config = codex_home().join("config.toml");
-    if let (Ok(h), Ok(c)) = (read_json(&hooks), std::fs::read_to_string(&config)) {
+    let (hooks, h) = codex_hooks(&codex_home(), " hook codex ");
+    if let Ok(c) = std::fs::read_to_string(codex_home().join("config.toml")) {
         out.push(codex_trust(&hooks, &h, &c));
     }
     out
@@ -260,7 +259,7 @@ fn codex_trust(hooks_path: &Path, hooks: &Value, config: &str) -> Check {
         }
     }
     if ours == 0 {
-        return Check::info(what, "no Huddle hook in hooks.json");
+        return Check::info(what, "no Huddle hook in Codex yet");
     }
     if untrusted.is_empty() {
         Check::ok(

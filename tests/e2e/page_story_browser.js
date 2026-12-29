@@ -69,6 +69,8 @@ const readline = require('readline');
           ignoreHTTPSErrors: !!m.origin });
         // `shift`: the page's clock runs this many ms from the real one (a world on another day: page_back_live.py)
         if (m.shift) await ctx.clock.install({ time: Date.now() + m.shift });
+        // `init`: a script that runs before the page's own (firstrun.py records every painted frame from the first)
+        if (m.init) await ctx.addInitScript(m.init);
         const page = await ctx.newPage();
         const rec = { ctx, page, log: [], requests: [] };
         page.on('console', (c) => { if (c.type() === 'error' || c.type() === 'warning') rec.log.push(c.type() + ': ' + c.text()); });

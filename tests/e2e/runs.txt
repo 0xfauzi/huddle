@@ -20,6 +20,8 @@ page_team.py small
 page_team.py last
 page_rights_ui.py
 page_start.py second
+firstrun.py list
+firstrun.py groups
 page_messages.py screens
 page_messages.py many
 page_p2p.py

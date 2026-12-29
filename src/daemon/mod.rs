@@ -319,6 +319,8 @@ pub struct Daemon {
     confirms: Mutex<confirm::Confirms>,
     /// Woken when a confirmation window has an outcome.
     confirm_done: Notify,
+    /// How many times a window was answered or closed: a page told of two things at once misses none.
+    confirm_moves: std::sync::atomic::AtomicU64,
     /// Watch-full state, in memory only (see `watchfull`).
     full: Mutex<watchfull::Full>,
     /// Approval requests both ways, in memory (see `approvals` and `approver`). Taken before `inner`, never after.
@@ -648,6 +650,7 @@ impl Daemon {
             capped: Default::default(),
             confirms: Default::default(),
             confirm_done: Notify::new(),
+            confirm_moves: Default::default(),
             full: Default::default(),
             approvals: Default::default(),
             approve: Default::default(),

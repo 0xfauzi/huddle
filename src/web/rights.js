@@ -359,7 +359,7 @@ R.keepFocus=draw=>(...a)=>{const f=focusKey();const r=draw(...a);focusBack(f);re
 
 /* ---------- Who may do what ---------- */
 const S={};HUD.screens.rights=S;
-S.open=o=>{ui.give=null;ui.sel=null;ui.said=null;ui.sureAll=false;ui.panel=o&&o.who||null;if(o&&o.give)ui.pendingGive=o.give;load()};
+S.open=o=>{ui.give=null;ui.sel=null;ui.said=null;ui.sureAll=false;ui.panel=o&&o.who||null;if(o&&o.give)ui.pendingGive=o.give;load()};S.ready=()=>!!(ui.A&&ui.T||ui.err);
 S.refresh=()=>load();
 S.head=()=>HUD.screens.team?.head?.();
 S.confirmed=()=>load();

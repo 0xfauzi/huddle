@@ -18,6 +18,7 @@ mod antigravity;
 mod app;
 mod checks;
 pub mod claude_addon;
+mod codex_toml;
 mod gemini;
 mod hermes;
 mod zcode;
@@ -187,7 +188,13 @@ fn obj(v: &mut Value) -> Result<&mut Map<String, Value>> {
         *v = json!({});
     }
     if !v.is_object() {
-        return Err(anyhow!("expected a JSON object, found {v}; not touching it"));
+        // What it holds is not said: the file is the person's, and this is read on the page.
+        let found = match v {
+            Value::Array(_) => "a list",
+            Value::String(_) => "text",
+            _ => "a single value",
+        };
+        return Err(anyhow!("a settings file holds {found} where named entries belong, so Huddle left it as it is"));
     }
     Ok(v.as_object_mut().expect("checked above"))
 }
@@ -608,7 +615,7 @@ pub fn write_gate(exe: &Path, spec: Option<&crate::gate::GateSpec>, dry: bool) -
     let codex = codex_home();
     if codex.exists() {
         let mut c = Report { agent: "Codex", ..Default::default() };
-        let did = gate_entry_at(&codex.join("hooks.json"), "codex", exe, spec, dry, &mut c)?;
+        let did = codex_gate_entry(&codex, exe, spec, dry, &mut c)?;
         r.lines.extend(c.lines);
         if did && spec.is_some() {
             r.notes.push(
@@ -640,7 +647,41 @@ fn gate_entry_at(
     r: &mut Report,
 ) -> Result<bool> {
     let mut v = read_json(path)?;
-    let groups = match spec {
+    let groups = gate_groups(agent, exe, spec);
+    merge_gate_groups(obj(obj(&mut v)?.entry("hooks").or_insert_with(|| json!({})))?, agent, groups, spec.is_none());
+    if obj(&mut v)?.get("hooks").and_then(Value::as_object).is_some_and(Map::is_empty) {
+        obj(&mut v)?.remove("hooks");
+    }
+    r.write_json(path, &v, dry)
+}
+
+/// `gate_entry_at` for Codex: in the file its hooks belong in (`codex_reads`), and in no other.
+fn codex_gate_entry(
+    dir: &Path,
+    exe: &Path,
+    spec: Option<&crate::gate::GateSpec>,
+    dry: bool,
+    r: &mut Report,
+) -> Result<bool> {
+    let (hooks, config) = (dir.join("hooks.json"), dir.join("config.toml"));
+    let reads = codex_reads(&hooks);
+    let mut did = false;
+    if reads {
+        did |= gate_entry_at(&hooks, "codex", exe, spec, dry, r)?;
+    }
+    let text = std::fs::read_to_string(&config).unwrap_or_default();
+    if !reads || contains(&text, " gate-hook codex ") {
+        let mut doc: toml_edit::DocumentMut = text.parse().with_context(|| format!("parsing {}", config.display()))?;
+        let groups = if reads { Vec::new() } else { gate_groups("codex", exe, spec) };
+        codex_toml::merge(&mut doc, " gate-hook codex ", groups);
+        did |= r.write(&config, &doc.to_string(), dry)?;
+    }
+    Ok(did)
+}
+
+/// The gate's hook group for one agent, or none while the gate is off.
+fn gate_groups(agent: &str, exe: &Path, spec: Option<&crate::gate::GateSpec>) -> Vec<(&'static str, Value)> {
+    match spec {
         None => Vec::new(),
         Some(s) => {
             let command = shell_cmd(exe, &format!("gate-hook {agent} --budget {}", s.budget_secs));
@@ -654,12 +695,7 @@ fn gate_entry_at(
             };
             vec![("PreToolUse", json!({ "matcher": matcher, "hooks": [hook] }))]
         }
-    };
-    merge_gate_groups(obj(obj(&mut v)?.entry("hooks").or_insert_with(|| json!({})))?, agent, groups, spec.is_none());
-    if obj(&mut v)?.get("hooks").and_then(Value::as_object).is_some_and(Map::is_empty) {
-        obj(&mut v)?.remove("hooks");
     }
-    r.write_json(path, &v, dry)
 }
 
 /// The gate's entry in each agent's user settings, as the settings watch reads it: Claude Code's settings, and Codex's
@@ -687,7 +723,7 @@ pub fn gate_settings_seen(
     )];
     let codex = codex_home();
     if codex.exists() {
-        let v = read_json(&codex.join("hooks.json")).unwrap_or(Value::Null);
+        let v = codex_hooks(&codex, " gate-hook codex ").1;
         out.push(gate_seen_expecting(&v, "codex", None, expect("codex").as_ref()));
     }
     out
@@ -812,6 +848,28 @@ pub fn claude_version_warning(v: Option<(u32, u32, u32)>) -> Option<String> {
 
 // ---- Codex ----
 
+/// Whether Codex can read this `hooks.json` (or there is none): an object, whose `hooks` holds a list of groups for
+/// each event. Codex 0.179.0 refuses the whole file otherwise ("failed to parse hooks config") and runs none of its
+/// hooks. Other tools write such files (a plain list of hooks, say). They are the person's: Huddle leaves them as they
+/// are, and its own hooks go in `config.toml`, which Codex reads too.
+fn codex_reads(hooks: &Path) -> bool {
+    let Ok(v) = read_json(hooks) else { return false };
+    v.as_object()
+        .is_some_and(|o| o.get("hooks").is_none_or(|h| h.as_object().is_some_and(|h| h.values().all(Value::is_array))))
+}
+
+/// Codex's hooks as Huddle reads them (`{"hooks": {event: [group]}}`), and the file they are in: the one that holds
+/// Huddle's hooks with `marker`, else the one they would go in.
+fn codex_hooks(dir: &Path, marker: &str) -> (PathBuf, Value) {
+    let (hooks, config) = (dir.join("hooks.json"), dir.join("config.toml"));
+    let json = codex_reads(&hooks).then(|| read_json(&hooks).unwrap_or(Value::Null));
+    let toml = codex_toml::read(&std::fs::read_to_string(&config).unwrap_or_default());
+    match json {
+        Some(j) if j.to_string().contains(marker) || !toml.to_string().contains(marker) => (hooks, j),
+        _ => (config, toml),
+    }
+}
+
 fn codex(exe: &Path, remove: bool, dry: bool) -> Result<Option<Report>> {
     let dir = codex_home();
     if agent::find_bin("codex").is_none() && !dir.exists() {
@@ -856,10 +914,8 @@ fn codex(exe: &Path, remove: bool, dry: bool) -> Result<Option<Report>> {
         t["default_tools_approval_mode"] = toml_edit::value("approve");
         servers[AGENT_NAME] = toml_edit::Item::Table(t);
     }
-    r.write(&cfg_path, &doc.to_string(), dry)?;
 
     let hooks_path = dir.join("hooks.json");
-    let mut v = read_json(&hooks_path)?;
     let group = |event: &str, matcher: bool, timeout: u64| {
         // Codex launches hooks independently of MCP and may not inherit setup's environment.
         let command = shell_cmd(exe, &format!("hook codex {event}"));
@@ -881,8 +937,23 @@ fn codex(exe: &Path, remove: bool, dry: bool) -> Result<Option<Report>> {
         ("Stop", group("stop", false, 10)),
         ("SessionEnd", group("session-end", false, 3)),
     ];
-    merge_hook_groups(obj(obj(&mut v)?.entry("hooks").or_insert_with(|| json!({})))?, "codex", groups, remove);
-    let did = r.write_json(&hooks_path, &v, dry)?;
+    // One file holds them: a file Codex reads again (or for the first time) takes them back out of the other.
+    let reads = codex_reads(&hooks_path);
+    let before = codex_toml::read(&text);
+    codex_toml::merge(&mut doc, " hook codex ", if reads || remove { Vec::new() } else { groups.clone() });
+    let mut did = codex_toml::read(&doc.to_string()) != before && !reads;
+    r.write(&cfg_path, &doc.to_string(), dry)?;
+    if reads {
+        let mut v = read_json(&hooks_path)?;
+        merge_hook_groups(obj(obj(&mut v)?.entry("hooks").or_insert_with(|| json!({})))?, "codex", groups, remove);
+        did = r.write_json(&hooks_path, &v, dry)?;
+    } else if !remove {
+        r.notes.push(format!(
+            "Codex cannot read {}: it is not laid out as Codex expects, so no hook in it runs in Codex. Another tool may \
+             have written it. Huddle leaves it as it is and keeps its own hooks in config.toml.",
+            hooks_path.display()
+        ));
+    }
     if did && !remove {
         r.notes.push("Codex asks once to trust Huddle's hooks: choose \"Trust all and continue\".".into());
     }
@@ -1820,7 +1891,7 @@ const AGENTS: [Agent; 14] = [
         // TOML keeps a Windows path as it is ('C:\…').
         wired: |exe| {
             has(codex_home().join("config.toml"), &exe.display().to_string())
-                && has(codex_home().join("hooks.json"), "hook codex")
+                && codex_hooks(&codex_home(), " hook codex ").1.to_string().contains(" hook codex ")
         },
         apply: codex,
     },
@@ -1956,6 +2027,8 @@ pub struct Applied {
     /// Each agent's lines that say it changes something (not those that say a file is unchanged): what a dry run would
     /// do, for the page's window.
     pub changes: Vec<(&'static str, Vec<String>)>,
+    /// The agents that could not be set up (or taken off), each with why.
+    pub failed: Vec<(&'static str, String)>,
     /// Why the service could not be installed or removed, when it could not.
     pub service_error: Option<String>,
 }
@@ -2010,7 +2083,8 @@ pub async fn apply_in(
             Ok(None) => {}
             Err(e) => {
                 out.lines.push(format!("{}: skipped ({e:#})", a.name));
-                out.notes.push(format!("{} not set up: {e:#}", a.name));
+                out.notes.push(format!("{} was not connected: {e:#}.", a.name));
+                out.failed.push((a.name, format!("{e:#}")));
             }
         }
     }

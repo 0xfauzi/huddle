@@ -56,7 +56,9 @@ D.field=(cls,label,o={})=>{const i=h(o.wrap?'textarea':'input',{cls:'f9 '+cls,'a
   i.addEventListener('input',check);i.addEventListener('paste',check);/* (it stays when the field is left: taking it away then would move what is under it as it is pressed) */requestAnimationFrame(()=>{if(FULL.has(label)&&i.value.length>=o.max)show(true)})}
  return i};
 /* the code for Huddle's window, shown where it was asked for */
-D.wcode=(code,what,hide)=>h('div',{cls:'wc',role:'status'},h('strong',{cls:'mono','aria-label':'Code '+String(code).split('').join(' ')},code),h('p',{},h('b',{},'Type this code into the window Huddle opened.'),' ',what,/* the page cannot close Huddle's window (no route cancels it), so the sentence says so, whole, and the word to hide
+/* typed, and being done: the code has nothing more to say */
+D.doing=(b,more)=>h('div',{cls:'wc do9',role:'status'},h('i',{'aria-hidden':'true'}),h('p',{},h('b',{},b),more));
+D.wcode=(code,what,hide)=>[...C.CODES.values()].some(c=>c.code===code&&c.doing)?D.doing('Confirmed.','Huddle is doing it now.'):h('div',{cls:'wc',role:'status'},h('strong',{cls:'mono','aria-label':'Code '+String(code).split('').join(' ')},code),h('p',{},h('b',{},'Type this code into the window Huddle opened.'),' ',what,/* the page cannot close Huddle's window (no route cancels it), so the sentence says so, whole, and the word to hide
    the code follows it (on its own row in a panel, as the prototype's Cancel) */hide?[' The window stays open until you answer it.',' ',h('span',{cls:'wch'},D.lnk('Hide the code',hide))]:null));
 /* are you sure: for what cannot be undone. win: a yes goes on in Huddle's window */
 /* the question keeps the control that asked it: Escape, like its keep button, closes it and the keyboard goes back there */
@@ -120,7 +122,7 @@ const like9=(a,n,inner)=>{for(const x of[...a.attributes])if(!n.hasAttribute(x.n
     handlers now serve this field): from here on the twin stands for the field, so what is sent is what is typed, to
     whom the new drawing says, never the words as they were at the redraw */
  if(FIELD9.test(a.tagName)){twin9(n,a);return}if(inner)a.replaceChildren(...n.childNodes)};
-const twin9=(n,a)=>{for(const p of['value','checked','selectedIndex','selectionStart','selectionEnd','files','style','scrollHeight','scrollTop','isConnected','parentNode','parentElement'])if(p in a)Object.defineProperty(n,p,{configurable:true,get:()=>a[p],set:v=>{a[p]=v}});
+const twin9=(n,a)=>{for(const p of['value','checked','selectedIndex','selectionStart','selectionEnd','files','style','scrollHeight','scrollWidth','scrollTop','scrollLeft','clientWidth','clientHeight','offsetWidth','offsetHeight','offsetTop','offsetLeft','offsetParent','isConnected','parentNode','parentElement'])if(p in a)Object.defineProperty(n,p,{configurable:true,get:()=>a[p],set:v=>{a[p]=v}});
  for(const p of['focus','blur','select','setSelectionRange','after','before','remove','replaceWith','closest','dispatchEvent','setAttribute','removeAttribute','getBoundingClientRect'])if(typeof a[p]==='function')Object.defineProperty(n,p,{configurable:true,value:(...x)=>a[p](...x)})};
 D.graft=(root,nodes,lost)=>{nodes=nodes.flat(9).filter(x=>x!=null&&x!==false);const a=document.activeElement;
  if(!a||a===root||!root.contains(a)){root.replaceChildren(...nodes);return false}

@@ -860,7 +860,8 @@ mod tests {
             status,
             ConfirmStatus {
                 state: ConfirmState::Refused,
-                message: "Nothing was answered: the request was settled: allowed by carol.".into()
+                message: "Nothing was answered: the request was settled: allowed by carol.".into(),
+                answered: true,
             }
         );
         // Nothing was sent.

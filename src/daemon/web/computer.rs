@@ -26,6 +26,20 @@ fn agents_forget() {
     *AGENTS_SEEN.lock().unwrap() = None;
 }
 
+/// `setup::apply_in` for connecting, on a thread of its own: it runs the agents' own programs, each of which can take a
+/// second or more, and what the page is told meanwhile (the window was answered) must not wait for them.
+async fn apply_apart(
+    exe: &std::path::Path,
+    ids: &[&'static str],
+    on: Option<bool>,
+    dry: bool,
+) -> Result<crate::setup::Applied> {
+    let (exe, ids, rt) = (exe.to_path_buf(), ids.to_vec(), tokio::runtime::Handle::current());
+    let running = super::super::running();
+    Ok(tokio::task::spawn_blocking(move || rt.block_on(crate::setup::apply_in(&exe, &ids, &[], on, dry, running)))
+        .await?)
+}
+
 /// How far back the page shows the days an agent's sessions ran (a choice, the design's 14 days).
 const AGENT_DAYS: i64 = 14;
 
@@ -515,9 +529,8 @@ impl Daemon {
         ids: Vec<&'static str>,
         service: bool,
     ) -> Result<(ConfirmStarted, Value)> {
-        let running = super::super::running();
         let on = service.then_some(true);
-        let dry = crate::setup::apply_in(&exe, &ids, &[], on, true, running).await;
+        let dry = apply_apart(&exe, &ids, on, true).await?;
         if let Some(e) = &dry.service_error {
             bail!("Huddle cannot run in the background here: {e}");
         }
@@ -526,7 +539,11 @@ impl Daemon {
         }
         let names: Vec<String> = dry.agents.iter().map(|n| n.to_string()).collect();
         if names.is_empty() && !service {
-            bail!("Nothing to connect: {}", dry.lines.join("; "));
+            let no: Vec<String> = dry.failed.iter().map(|(n, why)| format!("{n} was not connected: {why}.")).collect();
+            if no.is_empty() {
+                bail!("None of these agents is on this computer any more.");
+            }
+            bail!("{}", no.join(" "));
         }
         let title = match (names.is_empty(), service) {
             (false, false) => format!("Connect {} to Huddle", and_list(&names)),
@@ -562,14 +579,16 @@ impl Daemon {
                 Box::pin(async move {
                     // The window listed each change a dry run found. Files changed while it was open could make the
                     // run change more than it said: then nothing is done, and the page asks again.
-                    let again = crate::setup::apply_in(&exe, &ids, &[], on, true, running).await;
+                    let again = apply_apart(&exe, &ids, on, true).await?;
                     if again.changes != dry.changes || again.notes != dry.notes {
                         bail!(
                             "Nothing was changed: the files to change are not the ones the window listed any more. Ask \
                              again to see what connecting changes now."
                         );
                     }
-                    let did = crate::setup::apply_in(&exe, &ids, &[], on, false, running).await;
+                    let did = apply_apart(&exe, &ids, on, false).await?;
+                    // What the page is told next is what is true now, not what was kept from before.
+                    agents_forget();
                     let mut said = did.lines.join("\n");
                     if !did.notes.is_empty() {
                         said.push_str(&format!("\n{}", did.notes.join("\n")));

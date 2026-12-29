@@ -1962,6 +1962,7 @@ impl Daemon {
         }
         // What is for the person: told to this page from now on (`foryou`); what waits, at once.
         let (mut told_after, mut told_hash) = (self.foryou_seq(), None);
+        let mut confirms = self.confirm_moves.load(std::sync::atomic::Ordering::Relaxed);
         let mut said_bye = false;
         let mut pieces_sent = HashMap::new();
         loop {
@@ -1983,6 +1984,14 @@ impl Daemon {
             let confirmed = self.confirm_done.notified();
             tokio::pin!(confirmed);
             confirmed.as_mut().enable();
+            // A window of Huddle's was answered or closed: the page asks about its own at once, rather than at its next
+            // look, and says so. Counted, as another thing told in the same moment may be what ended the wait below.
+            let moves = self.confirm_moves.load(std::sync::atomic::Ordering::Relaxed);
+            if std::mem::replace(&mut confirms, moves) != moves
+                && tx.send(line(json!({ "k": "confirm" }))).await.is_err()
+            {
+                return;
+            }
             let told = self.foryou_changed.notified();
             tokio::pin!(told);
             told.as_mut().enable();
@@ -2098,13 +2107,7 @@ impl Daemon {
             tokio::select! {
                 _ = woke => {}
                 _ = told => {}
-                _ = confirmed => {
-                    // A window of Huddle's was answered or closed: the page asks about its own at once, rather than
-                    // at its next look, and says so.
-                    if tx.send(line(json!({ "k": "confirm" }))).await.is_err() {
-                        return;
-                    }
-                }
+                _ = confirmed => {}
                 _ = tokio::time::sleep(Duration::from_secs(1)) => {}
             }
         }

@@ -101,6 +101,8 @@ pub(super) struct Confirms {
 
 struct Pending {
     done: Option<(ConfirmState, String)>,
+    /// The code was typed, and what it asked for is being done.
+    answered: bool,
     /// When it started, then when it ended.
     at: Instant,
     /// When it started: its entry in `Confirms::started`.
@@ -283,7 +285,17 @@ impl Daemon {
     /// A confirmation answered elsewhere than in a window (the passkey's page), for whoever waits on its ticket.
     pub(super) fn confirm_elsewhere(&self, ticket: &str, done: Option<(ConfirmState, String)>) {
         let now = Instant::now();
-        self.confirms.lock().unwrap().pending.insert(ticket.into(), Pending { done, at: now, started: now });
+        self.confirms
+            .lock()
+            .unwrap()
+            .pending
+            .insert(ticket.into(), Pending { done, answered: false, at: now, started: now });
+        self.confirm_moved();
+    }
+
+    /// Tells whoever waits on a window that one was answered, closed, or done with what it asked.
+    fn confirm_moved(&self) {
+        self.confirm_moves.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         self.confirm_done.notify_waiters();
     }
 
@@ -336,7 +348,7 @@ impl Daemon {
             let (ticket, code, now) = (Ulid::generate().to_string(), new_code(), Instant::now());
             c.open = true;
             c.started.push_back(now);
-            c.pending.insert(ticket.clone(), Pending { done: None, at: now, started: now });
+            c.pending.insert(ticket.clone(), Pending { done: None, answered: false, at: now, started: now });
             (ticket, code)
         };
         let (this, t, k) = (self.clone(), ticket.clone(), code.clone());
@@ -350,6 +362,11 @@ impl Daemon {
                 || matches!(&said, Confirmation::Refused(why) if why == CANCELLED);
             if matches!(&said, Confirmation::Confirmed) {
                 this.passkey_window_answered();
+                // Said at once: what was asked for can take seconds (each agent's own program is run to connect it).
+                if let Some(p) = this.confirms.lock().unwrap().pending.get_mut(&t) {
+                    p.answered = true;
+                }
+                this.confirm_moved();
             }
             let done = match said {
                 Confirmation::Confirmed => match then(this.clone()).await {
@@ -371,13 +388,13 @@ impl Daemon {
                 c.open = false;
                 if let Some(p) = c.pending.get_mut(&t) {
                     let started = p.started;
-                    *p = Pending { done: Some(done), at: Instant::now(), started };
+                    *p = Pending { done: Some(done), answered: true, at: Instant::now(), started };
                     if uncounted && let Some(i) = c.started.iter().position(|s| *s == started) {
                         c.started.remove(i);
                     }
                 }
             }
-            this.confirm_done.notify_waiters();
+            this.confirm_moved();
         });
         Ok(ConfirmStarted { ticket, code, secs: CONFIRM_SECS, note: None, passkey: None })
     }
@@ -398,11 +415,19 @@ impl Daemon {
                 let c = self.confirms.lock().unwrap();
                 let p = c.pending.get(ticket).ok_or_else(|| anyhow!("no confirmation {ticket} on this machine"))?;
                 if let Some((state, message)) = &p.done {
-                    return Ok(ConfirmStatus { state: *state, message: message.clone() });
+                    return Ok(ConfirmStatus { state: *state, message: message.clone(), answered: true });
+                }
+                if wait_secs == 0 {
+                    let message = "the window is still up".into();
+                    return Ok(ConfirmStatus { state: ConfirmState::Pending, message, answered: p.answered });
                 }
             }
             if tokio::time::Instant::now() >= deadline {
-                return Ok(ConfirmStatus { state: ConfirmState::Pending, message: "the window is still up".into() });
+                return Ok(ConfirmStatus {
+                    state: ConfirmState::Pending,
+                    message: "the window is still up".into(),
+                    answered: false,
+                });
             }
             let _ = tokio::time::timeout_at(deadline, woke).await;
         }
@@ -493,7 +518,7 @@ impl Daemon {
             c.open = true;
             *c.opens.entry(request.clone()).or_default() += 1;
             c.closers.insert(request.clone(), tx);
-            c.pending.insert(ticket.clone(), Pending { done: None, at: now, started: now });
+            c.pending.insert(ticket.clone(), Pending { done: None, answered: false, at: now, started: now });
             (ticket, code, rx)
         };
         let (this, tk, k) = (self.clone(), ticket.clone(), code.clone());
@@ -529,10 +554,10 @@ impl Daemon {
                 c.open = false;
                 c.closers.remove(&request);
                 if let Some(p) = c.pending.get_mut(&tk) {
-                    *p = Pending { done: Some(done), at: Instant::now(), started: p.started };
+                    *p = Pending { done: Some(done), answered: true, at: Instant::now(), started: p.started };
                 }
             }
-            this.confirm_done.notify_waiters();
+            this.confirm_moved();
         });
         Ok(ConfirmStarted { ticket, code, secs, note: None, passkey: None })
     }
@@ -1315,7 +1340,7 @@ mod tests {
         // As the person may type it: lower case, with a dash.
         *shown.lock().unwrap() = format!("{}-{}", &started.code[..2], &started.code[2..]).to_lowercase();
         let status = outcome(&d, &started.ticket).await;
-        assert_eq!(status, ConfirmStatus { state: ConfirmState::Confirmed, message: "done".into() });
+        assert_eq!(status, ConfirmStatus { state: ConfirmState::Confirmed, message: "done".into(), answered: true });
         assert_eq!(runs.load(Ordering::SeqCst), 1);
         // The outcome stays for a later wait; the window is closed.
         assert_eq!(outcome(&d, &started.ticket).await.state, ConfirmState::Confirmed);
@@ -1325,7 +1350,7 @@ mod tests {
         *shown.lock().unwrap() = started.code.clone();
         assert_eq!(
             outcome(&d, &started.ticket).await,
-            ConfirmStatus { state: ConfirmState::Refused, message: "the machines changed".into() }
+            ConfirmStatus { state: ConfirmState::Refused, message: "the machines changed".into(), answered: true }
         );
     }
 
@@ -1563,7 +1588,7 @@ mod tests {
         assert_eq!((started.code.len(), started.secs), (CODE_LEN, 60));
         *typed.lock().unwrap() = started.code.to_lowercase();
         let status = outcome(&d, &started.ticket).await;
-        assert_eq!(status, ConfirmStatus { state: ConfirmState::Confirmed, message: "sent".into() });
+        assert_eq!(status, ConfirmStatus { state: ConfirmState::Confirmed, message: "sent".into(), answered: true });
         assert_eq!(got.lock().unwrap().as_slice(), &[(Decision::Allow, "ok".to_string())]);
         // A wrong code, or none: nothing is answered, and the request is not refused either.
         for wrong in ["WXYZ", ""] {
