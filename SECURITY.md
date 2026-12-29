@@ -1,9 +1,10 @@
 # Security
 
-Please report vulnerabilities in Huddle privately through
-[GitHub's private reporting for this repository](https://github.com/0xfauzi/huddle/security/advisories/new), not in a
-public issue. Say what an attacker can do and how to reproduce it. (Reason Network, which Huddle forked, has its own
-repository and reporting.)
+Please do not write how a vulnerability in Huddle works in a public issue. If this repository's
+[Security page](https://github.com/0xfauzi/huddle/security) shows "Report a vulnerability", use that: only the
+maintainers read it. If it does not, open an issue that says only that you found a security problem, with no details,
+and we will arrange a private way to hear the rest. Say there what an attacker can do and how to reproduce it. (Reason
+Network, which Huddle forked, has its own repository and reporting.)
 
 What matters most:
 
