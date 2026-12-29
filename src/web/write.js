@@ -609,7 +609,7 @@ const SHOWNTOLD=new Set();let shownT=0;W.toldShown=ids=>told(ids);
 function told(ids){if(document.visibilityState!=='visible')return;const n=ids.filter(i=>i&&!SHOWNTOLD.has(i));if(!n.length)return;n.forEach(i=>SHOWNTOLD.add(i));
  clearTimeout(shownT);shownT=setTimeout(()=>{const all=[...SHOWNTOLD].filter(i=>!SHOWNTOLD.sent?.has(i));SHOWNTOLD.sent=SHOWNTOLD.sent||new Set();all.forEach(i=>SHOWNTOLD.sent.add(i));if(all.length)API.writeShown(all.slice(0,100)).catch(()=>{all.forEach(i=>{SHOWNTOLD.delete(i);SHOWNTOLD.sent.delete(i)})})},600)}
 /* opened from a wait ("Read what you and alice wrote"): the panel goes to the exchange, the message that waits in view */
-let FOCUSBT=null;W.focusBetween=p=>{FOCUSBT={p,at:Date.now()}};
+let FOCUSBT=null;W.focusBetween=(p,msg)=>{FOCUSBT={p,msg:msg||null,at:Date.now()}};
 const fromWords=(m,p)=>{if(m.by_my_agent){const s=sessOf(m.from_session),box=String(m.from).split('@')[0].split('/')[1];return[h('b',{},`Your ${AG(s?.agent||'claude-code')}`),` in ${s?.label||box}`]}
  if(m.dir==='sent'){const to=String(m.to).split('@')[0].split('/')[1];return to&&to!=='terminal'?[h('b',{},'You'),` to ${p}’s ${AG(sessOf(m.to_session)?.agent||'claude-code')} in ${sessOf(m.to_session)?.label||to}`]:[h('b',{},'You')]}
  if(m.by_person)return[h('b',{},p)];const s=sessOf(m.from_session);return[h('b',{},`${p}’s ${AG(s?.agent||'claude-code')}`),` in ${s?.label||m.agent_session}`]};
@@ -651,7 +651,7 @@ W.between=(p,o={})=>{const b=loadBetween(p),M=b.data?.messages||[],out=[];b.draw
  const h3=h('h3',{tabindex:-1,id:'mx9h'},`You and ${p}`);out.push(h3);
  if(!b.data){out.push(D.say(b.err?`Huddle could not read what you and ${p} wrote: ${b.err}`:'Reading what you wrote to each other…','m'));return out}
  if(!M.length){out.push(D.say(`Nothing yet. What you write to ${p} shows on ${p}’s Huddle page, on each of their computers, and stays here with the answer.`,'m'),more());return out}
- const all=SHOWN[p],L=all?M:M.slice(-6),ol=h('ol',{cls:'mx9','aria-label':`What you and ${p} wrote`});
+ const all=SHOWN[p]||!!(FOCUSBT?.p===p&&FOCUSBT.msg&&M.slice(-6).every(x=>x.id!==FOCUSBT.msg)&&M.some(x=>x.id===FOCUSBT.msg)),L=all?M:M.slice(-6),ol=h('ol',{cls:'mx9','aria-label':`What you and ${p} wrote`});
  if(M.length>6)out.push(h('p',{cls:'mx9e'},h('button',{cls:'lnk','aria-expanded':String(!!all),on:()=>{SHOWN[p]=!all;C.redraw()}},all?'Only the last six':`${cap(words(M.length-6))} earlier`)));
  /* what they wrote that you have not seen: Answer and Seen once, on the newest of it */
  /* (what they answered an agent of yours went to that agent: nothing for you to answer or see) */
@@ -683,7 +683,7 @@ W.between=(p,o={})=>{const b=loadBetween(p),M=b.data?.messages||[],out=[];b.draw
  /* the whole exchange in front of this person is read: what it shows of theirs is seen, on both sides (Answer stays on the
     last of it), by the one watcher of what is read in view (seenInView), also what comes in while it is open */
  /* (the panel is drawn again as what it reads comes in: the keyboard is put back on each drawing, for a moment) */
- if(FOCUSBT?.p===p&&Date.now()-FOCUSBT.at<2500&&b.data){const li=wantLi;setTimeout(()=>{if(!h3.isConnected)return;h3.focus({preventScroll:true});h3.scrollIntoView({block:'start'});if(li?.isConnected){const r=li.getBoundingClientRect(),sc=h3.closest('#side9,#side,.tm-side')||document.scrollingElement;if(r.bottom>innerHeight)li.scrollIntoView({block:'end'})}},80)}
+ if(FOCUSBT?.p===p&&Date.now()-FOCUSBT.at<2500&&b.data){/* a message asked for by its id (a found one): that message, in the middle of the view */const hit=FOCUSBT.msg&&[...ol.querySelectorAll('li[data-m]')].find(x=>x.dataset.m===FOCUSBT.msg);if(hit){FOCUSBT=null;setTimeout(()=>{if(!hit.isConnected)return;hit.tabIndex=-1;hit.classList.add('mx9hit');hit.focus({preventScroll:true});hit.scrollIntoView({block:'center'})},80);return out}const li=wantLi;setTimeout(()=>{if(!h3.isConnected)return;h3.focus({preventScroll:true});h3.scrollIntoView({block:'start'});if(li?.isConnected){const r=li.getBoundingClientRect(),sc=h3.closest('#side9,#side,.tm-side')||document.scrollingElement;if(r.bottom>innerHeight)li.scrollIntoView({block:'end'})}},80)}
  return out};
 
 /* ---------- what waits for this person: on Team, and above the day ---------- */

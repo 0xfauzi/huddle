@@ -22,6 +22,11 @@ Parts (each with its own people, run side by side):
 - project: admins, repositories, a computer of bob's not in the project yet, by the page's routes; carol, with no
   rights, is refused; taking a repository out of a project with rules goes through Huddle's window, which names the
   rules, and a cancelled window changes nothing.
+- rules: alice opens api's Settings from the project's head; with no rule the page says Claude Code asks her as its
+  own settings say; she makes changes and commands wait, and the rule waits for her (the first choice), at once; her
+  agent's push then gets Claude Code's own "ask", and nothing goes to bob; choosing bob, who may not approve, is said
+  first and needs a second press, then Huddle's window; the project's head then says every such call is refused,
+  with "Wait for you instead", which goes back through the window. Who may do what and the record link to Settings.
 - end: ending a project with rules goes through the window, which names the rules; bob's daemon sees it end.
 """
 import json, os, re, subprocess, sys, threading, time
@@ -456,6 +461,73 @@ def part_project():
     return P
 
 
+def part_rules():
+    P = world("rules", sessions=False)
+    try:
+        def gate_of():
+            v = api(P, "alice", "projects").get("v") or {}
+            return next((p.get("gate") for p in v.get("projects", []) if p["name"] == "api"), None)
+
+        def push(call):
+            pl = {"session_id": "s-rules", "cwd": P.code, "permission_mode": "acceptEdits",
+                  "hook_event_name": "PreToolUse", "tool_name": "Bash",
+                  "tool_input": {"command": "git push origin main"}, "tool_use_id": call}
+            r = subprocess.run([S.BIN, "gate-hook", "claude-code", "--budget", "40"], env=P.env("alice"),
+                               input=json.dumps(pl).encode(), capture_output=True, timeout=60)
+            return r.returncode, r.stdout.decode()
+        P.click("alice", "Project", within="Zoom", withinRole="navigation")
+        P.click("alice", "Settings of api: people, repositories, rules")
+        P.see("alice", "Before an agent acts", ms=20000)
+        t = P.text("alice")
+        P.check("with no rule: nothing waits for anyone else, and Claude Code asks as its own settings say",
+                "In api, nothing waits for anyone else." in t
+                and "Claude Code asks you before a command as its own settings say. A rule here comes on top of that." in t,
+                t[t.find("Before an agent acts"):][:600])
+        P.shot("alice", "rules-none")
+        P.click("alice", "What waits: nothing. Change")
+        P.click("alice", "changes and commands", within="What waits", withinRole="group")
+        P.see("alice", "wait for you to say yes", ms=20000)
+        t = P.text("alice")
+        g = gate_of() or {}
+        P.check("a new rule waits for alice herself, set at once with no window", g.get("approvers") == ["@you"]
+                and "Codex cannot ask you through Huddle, so there they are refused." in t
+                and not P.code_shown("alice", ms=1500), [g, t[t.find("Before an agent acts"):][:700]])
+        P.shot("alice", "rules-you")
+        code, out = push("toolu_r1")
+        P.check("her agent's push: Claude Code is told to ask her, in a mode its own settings would let it run",
+                code == 0 and '"permissionDecision":"ask"' in out, [code, out])
+        P.check("nothing went to bob", not (json.loads(P.cli("bob", "approvals", "--json") or "{}").get("inbound")),
+                P.cli("bob", "approvals", "--json"))
+        P.click("alice", "Who approves: you. Change")
+        P.click("alice", "bob", within="Who approves", withinRole="group")
+        P.see("alice", "Nobody could say yes now", ms=20000)
+        P.shot("alice", "rules-sure")
+        P.check("choosing bob, who may not approve: said first, nothing changed yet",
+                (gate_of() or {}).get("approvers") == ["@you"] and not P.code_shown("alice", ms=1000), gate_of())
+        P.click("alice", "Turn it on anyway")
+        P.confirm("alice")
+        P.check("after the window: the rule waits for bob", until(lambda: (gate_of() or {}).get("approvers") == ["bob"], 30),
+                gate_of())
+        code, out = push("toolu_r2")
+        P.check("so her agent's push is refused at once, with no one asked", code == 2 and "deny" in out, [code, out])
+        P.click("alice", "Close", loose=True)
+        P.see("alice", "who may not approve here now", ms=20000)
+        t = P.text("alice")
+        P.check("the project's head says every such call is refused, with the ways out",
+                "also your own agent" in t and "Wait for you instead" in t, t[:900])
+        P.shot("alice", "rules-top")
+        P.click("alice", "Wait for you instead", role="button")
+        P.confirm("alice")
+        P.check("back to waiting for alice, through the window",
+                until(lambda: (gate_of() or {}).get("approvers") == ["@you"], 30), gate_of())
+        P.see("alice", "who may not approve here now", ms=15000, not_=True)
+    except Step as e:
+        P.check("the part ran to its end", False, e)
+    finally:
+        P.finish()
+    return P
+
+
 def part_end():
     P = world("end", sessions=False)
     try:
@@ -466,14 +538,14 @@ def part_end():
         P.check("alice's rules: commands wait", r["ok"], r)
         # anyone she lets approve may say yes, and she let nobody: the project's panel says so, once
         P.click("alice", "Project", within="Zoom", withinRole="navigation")
-        P.click("alice", "The project api: people, repositories, rules")
+        P.click("alice", "Settings of api: people, repositories, rules")
         P.see("alice", "Before an agent acts", ms=20000)
         nobody = lambda: P.text("alice").count("Nobody may approve")
         until(lambda: nobody() > 0, 15)
         t = P.text("alice")
         P.check("alice's panel says once that nobody may approve, so these calls are refused at once",
                 nobody() == 1 and "Nobody may approve here now. Until you give someone that right, these calls are "
-                "refused at once." in t, t[t.find("Before an agent acts"):][:900])
+                "refused at once, also your own agent\u2019s." in t, t[t.find("Before an agent acts"):][:900])
         P.shot("alice", "nobody-approves")
         l = api(P, "alice", "loosens", "api", None, True)
         P.check("what ending api would drop, asked before", l["ok"] and l["v"]["window"]
@@ -516,7 +588,7 @@ def run(parts):
         shutil.rmtree(S.TOP, ignore_errors=True)
 
 
-PARTS = {"give": part_give, "person": part_person, "checks": part_checks, "project": part_project, "end": part_end}
+PARTS = {"give": part_give, "person": part_person, "checks": part_checks, "project": part_project, "rules": part_rules, "end": part_end}
 
 if __name__ == "__main__":
     run(sys.argv[1:] or list(PARTS))

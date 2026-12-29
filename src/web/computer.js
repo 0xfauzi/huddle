@@ -6,7 +6,7 @@
 const C=HUD.core,D=HUD.draw,API=HUD.api,{h}=C;
 const S={};HUD.screens.computer=S;
 let M=null,Doc=null,Rec=null,err=null,loading=null,BORN=null;/* (when Huddle began here, as the strand above reads it) */
-const ui={will:{},open:null,saved:null,connecting:null,sure:null,folders:false,folderTyped:'',folderPick:null,relayTyped:'',reach:'',said:{},check:null,range:'today and yesterday',licence:null,gone:false};
+const ui={nf:null,will:{},open:null,saved:null,connecting:null,sure:null,folders:false,folderTyped:'',folderPick:null,relayTyped:'',reach:'',said:{},check:null,range:'today and yesterday',licence:null,gone:false};
 /* this computer is read and drawn at once; the checks, which take seconds (they reach teammates' computers), run beside
    it and are drawn when they end. A saved setting reads the computer again, not the checks. */
 let docLoading=null;
@@ -222,7 +222,10 @@ function agentsLay(box){box.replaceChildren();
     Words stand on paper of their own (page.css), so a line stops above a sentence and goes on below it */
  gB.append(D.now(c.nowX,22,yB+8));if(c.histW)gB.append(D.gap(c.gx,22,yB+8));
  const kl=D.at(h('div',{cls:'agk'},h('b',{},M.machine),h('span',{},'this computer')),null,yB+14,{right:Lw-knot-6});box.append(kl);
- const nf=D.at(h('p',{cls:'agt'},miss.length?`Not found here: ${miss.map(a=>a.name).join(', ')}.`:''),0,yB+60,{w:Math.min(Lw,640)});box.append(nf);
+ /* each name says where Huddle looked, and what to do (walks/day.md finding 10) */
+ const nfo=miss.find(a=>a.name===ui.nf);
+ const nf=D.at(h('p',{cls:'agt'},...(miss.length?['Not found here: ',...miss.flatMap((a,i)=>[i?', ':'',h('button',{cls:'lnk','aria-expanded':String(ui.nf===a.name),on:()=>{ui.nf=ui.nf===a.name?null:a.name;C.redraw()}},a.name)]),'.',
+   nfo?h('span',{cls:'agt9'},` Huddle looked for ${nfo.looked||'its program and its settings folder'}, and found neither. The checks here are about the agents it found. If you use ${nfo.name} on this computer, install it or start it once, then `,D.lnk('check again',()=>{ui.nf=null;load()}),'.'):null]:[])),0,yB+60,{w:Math.min(Lw,640)});box.append(nf);
  svg.setAttribute('height',yB+20);box.style.height=(yB+60+nf.offsetHeight+20)+'px'}
 /* lane reach: what reaches Huddle from an agent, after what its row says: its last event and when (and whether that
    came before Huddle last started), its sessions with Huddle's tools now, and the one thing to do, in sentences. Never
@@ -392,6 +395,8 @@ function listed(all){const out=[],agents=new Map(),worst=(a,b)=>({problem:0,unkn
    if(had){if(worst(c.state,had.state)===c.state)Object.assign(had,r)}else out.push(r);continue}
   if(/^state$/i.test(t)&&/workspace/i.test(c.section||'')){const[at,...rest]=plain(d).split(/;\s*/);out.push({c,state:c.state,title:'Where Huddle keeps its state',line:`${at}.${rest.length?' '+rest.join('; ').replace(/^./,x=>x.toUpperCase()).replace(/([^.])$/,'$1.').replace(/is not known\.$/,'is not known here.'):''}`});continue}
   if(/^approval record$/i.test(t)){out.push({c,state:c.state,title:c.state==='ok'?'The record of approvals checks out':'The record of approvals does not check out',line:c.state==='ok'?'Every row is signed, and the chain is whole.':sentence(d)});continue}
+  /* the rules turned off here is the person's own choice: said as it is, with the button that turns them on (walks/day.md finding 8) */
+  if(/^approval gate$/i.test(t)&&/off on this machine/.test(d)){const n=+(/\((\d+) polic/.exec(d)||[])[1]||0;out.push({c:{...c,gateOff:true},state:'info',title:'The rules for tool calls are off here',line:`You turned them off on this computer${n?`: the rules of ${n===1?'one project':n+' projects'} ask no one until they are on again`:''}.`});continue}
   if(/^approval gate$/i.test(t)){out.push({c,state:c.state,title:'The rules for tool calls',line:/no policy/.test(d)?'None set on this computer.':sentence(d)});continue}
   if(/^hook events$/i.test(t)){out.push({c,state:c.state,title:c.state==='unknown'?'No agent has reached Huddle yet':'Agents reach Huddle',line:c.state==='unknown'?'One prompt in any of them shows that it works.':sentence(d)});continue}
   if(/^helper$/i.test(t)&&/window/i.test(c.section||'')){out.push({c,state:c.state,title:c.state==='ok'?'Windows can open here':c.state==='info'?'No window opens here':'Huddle\u2019s window cannot open here',line:c.state==='ok'?'For codes and approvals.':c.state==='info'?'There is no screen here. Codes, approvals and grants are confirmed on a computer of yours that has one.':sentence(d)});continue}
@@ -413,13 +418,14 @@ function healthAll(){const s=h('section',{cls:'sec9 hcx','data-scroll':1},h('h2'
  for(const r of listed(all).sort((a,b)=>(ord[a.state]??2)-(ord[b.state]??2)||rank(a)-rank(b))){const c=r.c,ag=r.name&&r.state==='problem'&&!/trusted/.test(c.title)?agentOf(c):null;
   if(ag&&!/: connected$/.test(c.title)){const x=agentSaid(ag,all.filter(k=>k.state==='problem'&&agentOf(k)===ag&&!/hooks trusted|: connected$/i.test(k.title)),true);ul.append(h('li',{cls:'no'},h('i',{'aria-hidden':'true'}),h('div',{},h('b',{},r.title),h('span',{},...x.say),x.btn)));continue}
   const sd=r.state==='problem'?problemSaid(c):null;
-  ul.append(h('li',{cls:r.state==='problem'?'no':r.state==='unknown'?'un':''},h('i',{'aria-hidden':'true'}),h('div',{},h('b',{},r.title),h('span',{},r.line,sd?.[1]?' '+sd[1]:r.state==='problem'&&c.todo&&!fixFor(c)?' '+cap(plain(c.todo))+'.':''),r.state==='problem'&&!sd?.[2]?fixFor(c):null)))}
+  ul.append(h('li',{cls:r.state==='problem'?'no':r.state==='unknown'?'un':''},h('i',{'aria-hidden':'true'}),h('div',{},h('b',{},r.title),h('span',{},r.line,sd?.[1]?' '+sd[1]:r.state==='problem'&&c.todo&&!fixFor(c)?' '+cap(plain(c.todo))+'.':''),(r.state==='problem'||r.c?.gateOff)&&!sd?.[2]?fixFor(r.c||c):null)))}
  const people=(HUD.state?.people||[]).filter(n=>n!==C.me());if(!ui.reach&&people.length)ui.reach=people[0];
  if(people.length)s.append(sentC('hl9t','Try to reach ',pick9(ui.reach,people,v=>{ui.reach=v;C.redraw()},'Who'),' now. ',D.lnk('Try',()=>checkAgain(ui.reach)),ui.tried?.who===ui.reach?h('span',{cls:'did9',role:'status'},' '+ui.tried.t):null));
  s.append(h('p',{cls:'sent2'},D.lnk('Save the report',()=>{if(HUD.screens.report){HUD.nav.place('report');return}saveFile(`huddle-report-${M.machine}.txt`,Doc.report||'','text/plain');said('report','Saved in your downloads. Read it before you send it to anyone.')}),ui.said.report?[' ',h('span',{cls:'did9',role:'status'},ui.said.report)]:null));
  return s}
 /* what the page can do about a problem itself: put the agents' entries back, start Huddle at login, choose a relay */
 function fixFor(c){if(c.fix)return fixBtn(c);
+ if(c.gateOff){const cd=D.code('gate-on');return cd?D.wcode(cd.code,'The rules count again on this computer.',()=>D.hide('gate-on')):D.row(D.btn('Turn the rules on again',async()=>{const r=await D.ask('gate-on',API.gateHere(true));if(r.ok&&!r.confirm)load()},'k s o'))}
  if(/login service/i.test(c.title)){const cd=D.code('service');return cd?D.wcode(cd.code,'Huddle starts in the background each time you log in.',()=>D.hide('service')):D.row(D.win(D.btn('Start Huddle when I log in',async()=>{const r=await D.ask('service',API.connectAgents([],true));if(r.ok&&!r.confirm)load()},'k s'),'screen'))}
  const tr=HUD.state?.relay,own=tr?.kind==='own'&&tr.url&&String(c.title).replace(/^relay\s+/i,'').replace(/\/$/,'')===tr.url.replace(/\/$/,'');
  /* the team's own server does not answer: it is started again where it runs, with the team's key (Keys for a relay
@@ -575,6 +581,7 @@ function relayAsk(team,cancel){const r=ui.rel||(ui.rel={kind:null,url:'',address
 const RANGE={'today and yesterday':2,'this week':7,'everything':0};
 const midnightBack=n=>{const d=new Date();d.setHours(0,0,0,0);d.setDate(d.getDate()-(n-1));return d.getTime()};
 function record(){const sec=h('section',{cls:'sec9','data-scroll':1},h('h2',{cls:'h9b'},'The record of approvals'),h('p',{cls:'lead9'},'Every request a project\u2019s rule made wait for an approver, asked or answered on this computer, each signed. What you allow on your own page is not in it.'));
+ {const L9=HUD.screens.day?.settingsLinks?.()||[];if(L9.length)sec.append(h('p',{cls:'say m'},'The rules are in each project\u2019s Settings: ',...L9,'.'))}
  if(ui.open==='record-check')return check(sec);
  if(Rec===null){Rec=false;const n=RANGE[ui.range];API.approvalsSince(n?midnightBack(n):0).then(r=>{Rec=r||{missing:true};C.redraw()},e=>{Rec={error:e.message};C.redraw()})}
  if(!Rec){sec.append(D.say('Reading\u2026','m'));return sec}

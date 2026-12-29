@@ -38,7 +38,7 @@ N.section=(P,o={})=>{if(o.ended)return[];const name=P.name,v=load(name),g=got.ge
    h('p',{cls:'give'},'Someone who asks you to look at a session, or to join one, ',pk('asks','Someone who asks you to look or to join'),'.',said('asks')),
    h('p',{cls:'give'},'Quiet every day from ',time(name,'quiet_from',v.quiet_from,'Quiet from'),' to ',time(name,'quiet_to',v.quiet_to,'Quiet until'),'.',said('quiet_from')||said('quiet_to'),
     v.quiet_from&&v.quiet_to&&v.quiet_from!==v.quiet_to?null:h('span',{cls:'m'},' None yet.')),
-   D.row(D.lnk(`Mute ${name}`,()=>set(name,'mute',true))));
+   D.row(D.lnk(`Mute ${name}`,()=>set(name,'mute',true)),D.lnk('Quiet for an hour or until tomorrow',()=>HUD.nav.place('computer'),{'aria-label':'Quiet for an hour or until tomorrow, in every project: This computer'})));
  }
  if(ui.bad&&ui.bad.name===name)out.push(D.bad(ui.bad.t,true));
  /* what this does not change, said once */

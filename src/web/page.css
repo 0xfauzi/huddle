@@ -2084,3 +2084,5 @@ section.fold9 svg path.tm-hair{stroke-linecap:round}
 .hrun9 svg{margin:10px 0 4px}.hgo9 svg{margin:0}.hgo9{display:flex;align-items:center}.again9 .tm-wait{opacity:.55}
 /* the page's own margin is the section's: a first line that waits keeps the one left edge */
 :is(#rights,#team)>.lead9{margin-left:0;margin-right:0}
+/* a rule nobody can answer, said at the top of the project (day.js): on its own line under the people, in the list's flow */
+#who li.g9top{flex-basis:100%;margin:4px 0 0;color:var(--ink)}#who li.g9top .say{margin:0;max-width:640px;font-size:15px;line-height:22px}#who li.g9top .row9{margin-top:6px}

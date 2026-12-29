@@ -448,7 +448,7 @@ def go(P, who, place):
         if P.B("count", who, text="Before an agent acts", exact=True).get("value"):
             P.click(who, "Close")
             P.see(who, "Before an agent acts", not_=True, ms=10000)
-        P.click(who, "The project api: people, repositories, rules")
+        P.click(who, "Settings of api: people, repositories, rules")
         P.see(who, "Before an agent acts", ms=20000)
     elif place in ("team", "invite", "person", "who"):
         zoom("Team")

@@ -44,7 +44,13 @@ pub(crate) fn rule_words(r: &str) -> String {
 }
 
 fn approvers_words(v: &[String]) -> String {
-    if v.is_empty() || v.iter().any(|a| a == "*") { "anyone you let approve".into() } else { v.join(" or ") }
+    if crate::gate::asks_you(v) {
+        "you".into()
+    } else if v.is_empty() || v.iter().any(|a| a == "*") {
+        "anyone you let approve".into()
+    } else {
+        v.join(" or ")
+    }
 }
 
 /// What a policy asked, in a sentence: "changes and commands waited for bob or carol to say yes".

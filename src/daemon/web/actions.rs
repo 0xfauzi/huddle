@@ -669,7 +669,9 @@ impl Daemon {
                 Err(e) => said_no(e),
             };
         }
-        let who = if b.approvers.is_empty() {
+        let who = if crate::gate::asks_you(&b.approvers) {
+            "you (Claude Code asks you itself; Codex is refused them)".to_string()
+        } else if b.approvers.is_empty() {
             "anyone you gave the right to approve".to_string()
         } else {
             b.approvers.join(" or ")
@@ -699,7 +701,9 @@ impl Daemon {
             if old.approvers != policy.approvers {
                 lines.push(format!(
                     "Until now they waited for {}.",
-                    if old.approvers.is_empty() {
+                    if crate::gate::asks_you(&old.approvers) {
+                        "you".into()
+                    } else if old.approvers.is_empty() {
                         "anyone you gave the right to approve".into()
                     } else {
                         old.approvers.join(" or ")

@@ -450,7 +450,9 @@ impl Daemon {
         Ok(json!({
             "agents": agents,
             // One whose sessions reach Huddle runs here, whatever its program or settings folder is called.
+            // with where Huddle looked for each (an older page reads `name` of an object as well as a bare name)
             "not_found": checks.1.iter().filter(|n| !hooks.iter().any(|h| crate::agent::display_name(&h.agent) == **n))
+                .map(|n| json!({ "name": n, "looked": crate::setup::looked_for(n) }))
                 .collect::<Vec<_>>(),
             "service": crate::setup::service_installed(),
             // started by a workspace's start (`huddle up` ran here), which needs no login service
