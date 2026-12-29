@@ -4068,6 +4068,96 @@ Scripts and logs are in the session's scratch folder, not the repository; each w
   session (9 turns, 8 of them started on its socket), and 2 Codex app-server processes on standard input and output
   used only to mark hooks trusted (no model call); for the review checks, 1 Claude Code process and no Codex session.
 
+## Invitations
+
+A single-use invitation brings one person into one live Claude Code session, to watch it or to write to Claude in
+it, without comparing words first. The person who runs the session makes it in Huddle's window; the first computer
+that opens it comes into the team and the project as a member, with ordinary signed grants over that one session.
+Code: `src/daemon/invited.rs` (both computers), `src/daemon/web/invited.rs` (the page's routes, docs/page-api.md),
+`src/invite.rs` (the line), `net::INVITED_ALPN` (the question and answer). Proved by `tests/e2e/invited.py`.
+
+### What it is and is not
+
+- **It replaces comparing words for watching and writing only.** The machine that opens it is recorded as "came in
+  by your invitation" (`KeyCheck::Invited`), its own state, never "words compared". It counts for that endpoint and
+  the member entry it had when it opened the invitation. When the person adds another computer, or their entry
+  changes (taken out and in again), it no longer counts, and the person reads as keys not compared. Approving,
+  answering for the host and every other right still need compared words: the page's Rights says "Compare words with
+  them first" for an invited person as for one never compared.
+- **The rights are ordinary grants**, signed by the maker: watch-full over the one session, and drive over it when
+  the window said "write". They are pinned to the opener's endpoint and member entry (`grant::may_use` rules 9 and
+  10), so a second computer of the same person holds nothing, and they are taken back when the session ends.
+  Writing goes through `invited_let_write`, which uses today's wheel until both people writing at once lands.
+- **Making is only in Huddle's window** (`begin_confirm`), which names everything it gives: the session, the
+  project, write or watch, who sees what, how long. A computer without a screen keeps its own way (its passkey):
+  making an invitation there is refused in words, and people come in as before.
+
+### The line
+
+`hd2-` and base64url of: the team's id (16 bytes), the secret (16 bytes, 128 bits from the system's randomness), the
+maker's endpoint (32 bytes), the maker's relay if any, and up to `MAX_HINT_IPS` addresses where it was reached. A whole
+pasted message is read as well as the line alone (`Line::find`); `hd1-` links and four words keep working as before,
+and `huddle join` with an `hd2-` line says to open it on the page. The secret is hidden in every log as invite codes
+are (`debuglog::hide_text`); team links and lines are cut out of anything written to the team (`team::without_tickets`).
+
+The maker keeps only the secret's hash (blake3, its own context) in its own store (`invitations`), never in the team
+state, so no other member can open it or see that it exists. The line itself is kept in memory only, for the page to
+show again; after Huddle starts again it cannot be shown, and the page says to take it back and make another.
+
+### Answers
+
+- **The first opener wins, atomically; a retry is safe.** Opening is one at a time on the maker's computer (a lock
+  around the whole open). The invitation is marked opened, with the opener's endpoint, before anything is given; a
+  second machine meanwhile is told it was used. The same machine may open it again (its answer was lost, the page
+  reloaded) and gets the same answer: nothing new is given. If it is taken back while the rights are being given, they
+  are revoked at once and the opener is told it was taken back.
+- **A team member other than the maker with a stolen line** can open it, like anyone: the first opener has it. They
+  get what it gives (watch-full, and drive when "write", over that session), nothing more, and the maker's list says
+  who opened it and from which computer, so it can be taken back at once. They cannot open it on their own computer:
+  only the computer that made it holds the hash and answers (a line naming another computer is unknown there). They
+  never see it in the team state.
+- **What the team state shows members**: the opener's member entry, signed by the maker as for any join; the
+  project's change adding them; the grants. Not the invitation, its id, its hash, or that one was used.
+- **The maker's computer restarted, offline or asleep when the line is opened**: reading and opening ask the maker's
+  computer directly. If it does not answer within 15 seconds, the page says it did not answer, nothing is used, and the
+  same line works once it is awake. A restart of the maker's Huddle ends its live sessions, so their invitations end.
+- **The session ending, or another one starting, in between**: when it is opened, everything the window agreed to is
+  checked again: the session still live and the same one, not taken back, not late, the project still holding the
+  repository, the maker still its admin, the same team. Anything changed is refused with what changed. The session's
+  end ends every invitation into it and takes back the rights they gave. A new session is not the old one.
+- **A name already taken** is refused before anything is used; the person types another.
+- **An opener already in this team** just comes in: their name and entry stay, they are added to the project and
+  given the rights. The read says the name they will have.
+- **An opener in another team** (with anyone else in it) is refused in words before the maker is even asked: a
+  computer is in one team at a time, so leave it first or use another computer. Nothing is used. A team of one that
+  nobody joined is replaced, as joining by a link does.
+- **A folder with no git remote** is refused before the window: a session is shared through the project that lists
+  its repository, and a checkout without a remote is known to sessions only by its folder's name, which every
+  checkout of that name shares, so a project listing it would show others' sessions too. The page says to add a remote
+  or pick another folder.
+- **Grant length**: the rights last until the session ends, and at most the person's setting for how long a right
+  lasts (`grants.max_hours`, 8 hours by default, at most 168), counted from when the invitation is opened. The window
+  says both. A session that runs longer than the setting outlives the rights; that is what the window says.
+- **Older Huddles**: an older Huddle cannot make or open a line; pasted into one, it is not read as an invitation. A
+  newer opener asking an older maker gets no answer on the new protocol and is told the maker's computer did not
+  answer. Older teammates see an ordinary member entry and ordinary grants.
+- **An agent on either computer** cannot make, widen or open one: making is only in the window, which an agent
+  cannot answer; there is no command or MCP tool for invitations; a page that a program an agent started opened only
+  shows, and cannot read a line (`GET /api/invited/text` is refused to it), make, take back, read or open one. Huddle
+  never puts the line in a file or in what it gives an agent.
+- **A folder that Claude Code recorded but that is no longer there** is left out of the start's list; typed anyway,
+  it is refused in words.
+- **Before a team**: the start founds one in the same window, without restarting Huddle, when the name typed is
+  Huddle's own on this computer; another name is refused in words (choose a name on the Team page). On the invited
+  computer, Huddle starts again once as a member, as after any join.
+
+### Limits, stated plainly
+
+- At most 16 invitations wait on one computer at once; one that is done is listed for 7 days.
+- The maker must be an admin of the project that lists the repository; with none, the start makes one.
+- The start's window is one window for every step; each step is safe to repeat, and if one fails the page is told
+  which, and what stays of the steps before it.
+
 ## History and the project view
 
 What the page needs from the daemon before any page exists (the history step): a store of this person's own sessions

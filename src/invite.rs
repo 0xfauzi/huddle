@@ -64,17 +64,176 @@ pub fn secret(code: &str) -> String {
     secret
 }
 
-/// What a person pasted or typed to join: four words, or a team link.
+/// What a person pasted or typed to join: four words, a team link, or a single-use invitation into a live session.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Invitation {
     Words(String),
     Link(Ticket),
+    Line(Line),
+}
+
+/// What an invitation line starts with (DESIGN.md, "Invitations"). A build before it reads none, and says the text is
+/// neither a team link nor four words.
+pub const LINE_PREFIX: &str = "hd2-";
+
+/// A single-use invitation into one live session, as it travels: `hd2-` and base64url of the team's id (16 bytes), the
+/// secret (16 bytes, 128 bits from the system's randomness), the key of the computer that made it (32), the team's
+/// relay (length-prefixed, 0 for none), then that computer's addresses (count, then family 4/6, address, port). The
+/// team's id comes first, as in a team link, so that what hides a link in a session's title hides this too
+/// (`team::without_tickets`). Only the computer that made it holds the secret's hash, in its own store: no other
+/// member can open it, and the team state never holds it.
+#[derive(Clone, PartialEq)]
+pub struct Line {
+    pub team: String,
+    pub secret: String,
+    pub maker: iroh::EndpointId,
+    pub relay: Option<String>,
+    pub ips: Vec<std::net::SocketAddr>,
+}
+
+impl std::fmt::Debug for Line {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        // Never the secret, in a log or a test's failure.
+        f.debug_struct("Line").field("team", &self.team).field("maker", &self.maker.fmt_short().to_string()).finish()
+    }
+}
+
+impl Line {
+    pub fn encode(&self) -> String {
+        let mut b = Vec::new();
+        b.extend(HEXLOWER.decode(self.team.as_bytes()).expect("team ids are hex"));
+        b.extend(HEXLOWER.decode(self.secret.as_bytes()).expect("secrets are hex"));
+        b.extend(self.maker.as_bytes());
+        let relay = self.relay.as_deref().unwrap_or("");
+        let mut n = relay.len().min(250);
+        while !relay.is_char_boundary(n) {
+            n -= 1;
+        }
+        b.push(n as u8);
+        b.extend(&relay.as_bytes()[..n]);
+        let ips: Vec<&std::net::SocketAddr> = self.ips.iter().take(team::MAX_HINT_IPS).collect();
+        b.push(ips.len() as u8);
+        for a in ips {
+            match a.ip() {
+                std::net::IpAddr::V4(ip) => {
+                    b.push(4);
+                    b.extend(ip.octets());
+                }
+                std::net::IpAddr::V6(ip) => {
+                    b.push(6);
+                    b.extend(ip.octets());
+                }
+            }
+            b.extend(a.port().to_be_bytes());
+        }
+        let line = format!("{LINE_PREFIX}{}", data_encoding::BASE64URL_NOPAD.encode(&b));
+        hide_line(&line, &self.secret);
+        line
+    }
+
+    /// The line in `text`: alone, or anywhere in a pasted message.
+    pub fn find(text: &str) -> Option<Result<Line>> {
+        let at = text.find(LINE_PREFIX)?;
+        let word: String =
+            text[at..].chars().take_while(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_')).collect();
+        Some(Line::decode(&word))
+    }
+
+    pub fn decode(word: &str) -> Result<Line> {
+        let damaged = || anyhow!("this invitation is damaged (was it cut off?)");
+        let data = word.trim().strip_prefix(LINE_PREFIX).ok_or_else(|| anyhow!(NOT_AN_INVITE))?;
+        let b = data_encoding::BASE64URL_NOPAD.decode(data.as_bytes()).map_err(|_| damaged())?;
+        let mut at = 0;
+        let mut take = |n: usize| -> Result<&[u8]> {
+            let part = b.get(at..at + n).ok_or_else(damaged)?;
+            at += n;
+            Ok(part)
+        };
+        let team = HEXLOWER.encode(take(16)?);
+        let secret = HEXLOWER.encode(take(16)?);
+        let maker = iroh::PublicKey::from_bytes(take(32)?.try_into().expect("32 bytes")).map_err(|_| damaged())?;
+        let n = take(1)?[0] as usize;
+        let relay = Some(String::from_utf8_lossy(take(n)?).into_owned()).filter(|r| !r.is_empty());
+        let mut ips = Vec::new();
+        for _ in 0..take(1)?[0] {
+            let ip = match take(1)?[0] {
+                4 => std::net::IpAddr::from(<[u8; 4]>::try_from(take(4)?).expect("4 bytes")),
+                6 => std::net::IpAddr::from(<[u8; 16]>::try_from(take(16)?).expect("16 bytes")),
+                _ => return Err(damaged()),
+            };
+            let port = u16::from_be_bytes(take(2)?.try_into().expect("2 bytes"));
+            ips.push(std::net::SocketAddr::new(ip, port));
+        }
+        if at != b.len() {
+            return Err(damaged());
+        }
+        hide_line(word.trim(), &secret);
+        Ok(Line { team, secret, maker, relay, ips })
+    }
+
+    /// Where the computer that made it is dialed: its addresses, and the team's relay when it has one.
+    pub fn addr(&self) -> iroh::EndpointAddr {
+        let mut a = iroh::EndpointAddr::new(self.maker);
+        if let Some(url) = self.relay.as_deref().and_then(|u| u.parse::<iroh::RelayUrl>().ok()) {
+            a = a.with_relay_url(url);
+        }
+        for ip in &self.ips {
+            a = a.with_ip_addr(*ip);
+        }
+        a
+    }
+}
+
+/// What an invitation is, as the computer that made it says before anyone opens it: only what the join screen shows,
+/// and the team's id and the session's, for the joiner's own Huddle (which checks the team it is let into against the
+/// line, and joins the session by its id).
+#[derive(Debug, Clone, PartialEq, Serialize, serde::Deserialize)]
+pub struct Holds {
+    /// The person who made it, and their computer.
+    pub from: String,
+    pub machine: String,
+    pub team: String,
+    pub team_id: String,
+    pub project: String,
+    /// The session's name, and its activity id.
+    pub session: String,
+    pub session_id: String,
+    pub agent: String,
+    /// When the session went live (ms).
+    pub started: i64,
+    /// `write` or `watch`.
+    pub may: String,
+    /// Until when it can be opened (ms).
+    pub expires: i64,
+}
+
+/// A new invitation secret: 128 bits from the system's randomness, as hex. Kept out of the debug log.
+pub fn line_secret() -> String {
+    let mut raw = [0u8; 16];
+    getrandom::fill(&mut raw).expect("system randomness");
+    let secret = HEXLOWER.encode(&raw);
+    crate::debuglog::hide_text(&secret);
+    secret
+}
+
+/// What the computer that made an invitation keeps of its secret: never the secret itself.
+pub fn line_hash(secret: &str) -> String {
+    HEXLOWER.encode(&blake3::derive_key("huddle 2026 invitation", secret.as_bytes()))
+}
+
+fn hide_line(line: &str, secret: &str) {
+    crate::debuglog::hide_text(line);
+    crate::debuglog::hide_text(&line[LINE_PREFIX.len()..]);
+    crate::debuglog::hide_text(secret);
 }
 
 /// What a pasted text holds to join with, read here without asking anyone: four words (`plum tiger lake orbit`, in any
 /// case and with anything between them), or a team link, on its own or in the line or web link it came in. `huddle
 /// join`, the guided setup and the page all read it this way.
 pub fn read(text: &str) -> Result<Invitation> {
+    if let Some(line) = Line::find(text) {
+        return Ok(Invitation::Line(line?));
+    }
     if let Some(code) = normalize(text) {
         return Ok(Invitation::Words(code));
     }

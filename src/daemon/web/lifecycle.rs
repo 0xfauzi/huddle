@@ -192,6 +192,8 @@ impl Daemon {
                 let mut v = match invite::read(&b.link) {
                     Ok(invite::Invitation::Link(t)) => invite::link_holds(&t),
                     Ok(invite::Invitation::Words(_)) => json!({ "kind": "words" }),
+                    // Read at the computer that made it (`POST /api/invited/read`).
+                    Ok(invite::Invitation::Line(_)) => json!({ "kind": "invitation" }),
                     Err(e) => return refused(e, false),
                 };
                 // What joining would leave: the team this computer is in, if anyone else is in it.

@@ -671,11 +671,12 @@ fn one_line(name: &str) -> String {
     name.replace(|c: char| c.is_control() || matches!(c, '\u{2028}' | '\u{2029}'), " ")
 }
 
-/// `text` with each team link or ticket in it (`hd1-…`, earlier builds' `tincan1…`, and the link around one) taken out.
-/// A session's title and task are read from its transcript and shown to teammates, and an invite line pasted in a
-/// prompt can end up in them.
+/// `text` with each team link or ticket in it (`hd1-…`, earlier builds' `tincan1…`, and the link around one) taken out,
+/// and each invitation into a session (`hd2-…`, see `invite::Line`). A session's title and task are read from its
+/// transcript and shown to teammates, and an invite line pasted in a prompt can end up in them.
 pub fn without_tickets(text: &str) -> String {
-    if !Ticket::is_ticket(&text.replace(unseen, "")) {
+    let seen = text.replace(unseen, "");
+    if !Ticket::is_ticket(&seen) && !seen.contains(crate::invite::LINE_PREFIX) {
         return text.to_string();
     }
     let mut out = String::with_capacity(text.len());
@@ -712,7 +713,7 @@ fn holds_ticket(word: &str) -> bool {
             after_unseen = false;
         }
     }
-    [TICKET_PREFIX, OLD_TICKET_PREFIX].iter().any(|prefix| {
+    [TICKET_PREFIX, OLD_TICKET_PREFIX, crate::invite::LINE_PREFIX].iter().any(|prefix| {
         let n = prefix.chars().count();
         // Each check only where the one before it passed, and the payload counted no further than it needs to be: a
         // long word stays quick.

@@ -60,3 +60,8 @@ or keeps someone out. Everything else is written here and does not hold anything
   busy computer; the next run was right). The lines themselves were right.
 - A session with a long unsent draft above a long command that waits: at 1440 by 900 the bottom 20 px of "Do not
   allow" stand below the window until the page is scrolled (robot.py --seed 1010, act 107).
+- An invitation opened on a computer whose Huddle is newer than the maker's says the maker's computer did not answer,
+  not that its Huddle is too old to make one.
+- An invitation's rights last at most the person's grant setting (8 hours by default) from opening: a longer session
+  outlives them, and the page has no way yet to give them again but a new invitation.
+- A folder without a git remote cannot be invited into; the start refuses it in words rather than offering to add one.

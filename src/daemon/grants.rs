@@ -1086,6 +1086,8 @@ impl Daemon {
         loop {
             tokio::time::sleep(PRUNE_EVERY).await;
             self.grants_prune();
+            // Invitations into sessions that are not live here any more end, with the rights they gave.
+            self.invited_sweep();
             // Grants that ended drop out of what grantees ask for and what this machine sends.
             self.content_tidy();
             self.content_wanted_update();
