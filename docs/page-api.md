@@ -299,6 +299,19 @@ The new-session folder list is `folders().ran`, kept to folders whose repository
 last 14 days. A typed folder is not checked by a route: Huddle checks it when the session starts there. The week is
 drawn from `days()`.
 
+## Writing together
+
+In a live Claude Code session where the host and guests write in one queue (DESIGN.md "Writing together"), the
+session's state (`info` in each live answer) also has `together` (true for such a session), `writers: [{person,
+machine, since}]` (the guests who may write now), `next: [{id, by, text, at}]` (what waits to go in, in the order it
+goes; `by` null for the host's own) and `older: [names]` (guests whose Huddle is older: they keep the wheel). Each
+guest's role in `people` is `writer` while they may write.
+
+| Function | Route | Sends | Gets |
+|---|---|---|---|
+| `act(sid, {act: 'may', person, may})` | `POST /api/act`, or `POST /api/live/may` with `{session, person, may}` | `may`: `write` or `watch` | `{said}`; `{confirm}` for a first Let write when the guest holds no drive right for it |
+| `act(sid, {act: 'take_out', id})` | `POST /api/act` | the `id` of an entry of `next` | `{said}`: the host takes out anyone's, a guest only their own |
+
 ## Sessions that are not live
 
 A session that runs in its own terminal (any agent) is not live: Huddle does not run it, it only hears its hooks. What

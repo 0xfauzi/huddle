@@ -57,3 +57,10 @@ or keeps someone out. Everything else is written here and does not hold anything
   busy computer; the next run was right). The lines themselves were right.
 - A session with a long unsent draft above a long command that waits: at 1440 by 900 the bottom 20 px of "Do not
   allow" stand below the window until the page is scrolled (robot.py --seed 1010, act 107).
+- Writing together: while a writer's turn runs, the band's last stretch still crosses back to the host's row at the
+  strands' ends (the ends' rows are laid out around the host); it should stay on the band of whoever asked the turn.
+- Writing together: a host restart ends the session as before, so both_write.py checks a guest's restart and lost link,
+  not the host's; and the forged checks use the page's API and a stale signature, not a frame replayed on the wire
+  (the unit tests in src/daemon/joined.rs cover a replayed frame).
+- Writing together: the other e2e parts stand each Huddle in for one without live-write-v1 (page_story.Part, write=False),
+  so they keep testing the wheel an older guest gets; only both_write.py runs the new default.
