@@ -258,7 +258,7 @@ A row whose check fails in the tour fails the part.
 | `huddle watch --json` | No screen: agents and scripts | - |
 | `huddle watch --once` | No screen: agents and scripts | - |
 | `huddle digest` | What a day or a week came to (`sum.js`, from `GET /api/sum`): the project day, Before today, Last week or Yesterday or a day of the last eight; Team, Last week | `day > Last week = What changed most` |
-| `huddle digest --since` | What it came to: Which days (Today, Yesterday, This week, Last week), the day or week before and after, a day of the week, All of the week | `day > Last week > The week before = The week after` |
+| `huddle digest --since` | What it came to: Which days (Today, Yesterday, This week, Last week), the day or week before and after, a day of the week, All of the week | `day > Last week > The week before = The week of` |
 | `huddle digest --project` | What it came to: Of what (each project, all projects, each person) | `day > Last week = in api` |
 | `huddle digest --person` | What it came to for one person across the projects you share: Team, a teammate, their last week; or Of what, a person | `person > bob’s last week = for bob` |
 | `huddle digest --json` | No screen: agents and scripts | - |
@@ -358,18 +358,18 @@ A row whose check fails in the tour fails the part.
 |---|---|---|
 | `config: person` | Start: Your name | `start = Your name` |
 | `config: machine` | This computer: its name, at the top; taken when it starts or joins a team | `computer = This computer, a Linux computer` |
-| `config: share_paths` | This computer: Teammates see the last folder (or the whole path) | `computer = Teammates see the last folder` |
-| `config: share_unmanaged` | Network, storage: What teammates see, sessions started without Huddle | `more = sessions started without Huddle` |
-| `config: lan` | Network, storage: What teammates see, looks for teammates on this local network | `more = Huddle looks for teammates on this local network.` |
+| `config: share_paths` | This computer: a switch, Teammates see the full path (off: the last folder and the branch) | `computer = Teammates see the full path` |
+| `config: share_unmanaged` | Network, storage: What teammates see, a switch: Show sessions started without Huddle | `more = Show sessions started without Huddle` |
+| `config: lan` | Network, storage: What teammates see, a switch: Look for teammates on this local network | `more = Look for teammates on this local network` |
 | `config: tray` | This computer: the menu bar icon (macOS only, shown there) | `computer = Agents on this computer` |
 | `config: reason` | No screen: agents and scripts (Reason's own sessions, listed to agents) | - |
 | `config: auto_update` | No screen: installing (new versions) | - |
-| `config: port` | Network, storage: Teammates reach this computer on any free port; Port, any free port or one typed | `more > Port: any free port. Change = port 41641` |
-| `config: debug_log` | Network, storage: A debug log is not written | `more = A debug log is not written.` |
-| `config: inbound.default` | This computer: Messages from teammates' agents to yours are held for you | `computer = Messages from teammates` |
+| `config: port` | Network, storage: Teammates reach this computer on any free port or port 41641, side by side; Port, one typed | `more = port 41641` |
+| `config: debug_log` | Network, storage: a switch, Write a debug log | `more = Write a debug log` |
+| `config: inbound.default` | This computer: Messages from teammates' agents to yours: delivered, held for you or refused, side by side | `computer = Messages from teammates` |
 | `config: inbound.people.NAME` | Team: a teammate, Messages from bob's agents | `person = Messages from bob` |
 | `config: folders.PATH` | This computer: Keep a folder off | `computer = Keep a folder off` |
-| `config: activity.capture` | Network, storage: What your sessions do is shown to people who may see the session | `more = What your sessions do` |
+| `config: activity.capture` | Network, storage: a switch, Show what sessions do (tools and files, never the text; off: not recorded) | `more = Show what sessions do` |
 | `config: activity.keep_days` | Network, storage: What sessions did, days | `more = What sessions did:` |
 | `config: activity.max_events` | Network, storage: What sessions did, at most events | `more = events.` |
 | `config: activity.overlap_minutes` | Network, storage: Two sessions are changing the same file when they touch it within minutes | `more = Two sessions are changing the same file` |
@@ -378,9 +378,9 @@ A row whose check fails in the tour fails the part.
 | `config: web.origin` | No screen: server (a workspace's address, set by `huddle up`) | - |
 | `config: web.port` | No screen: server (a workspace's forwarded port, set by `huddle up`) | - |
 | `config: screen` | No screen: server (a computer with no screen confirms nothing; the page then says so at the top) | - |
-| `config: notify.show` | This computer: What is for you shows on this computer's screen with who and what, without anyone's words (the default), with the words, without names or words, or not at all | `computer = What is for you shows on this computer` |
+| `config: notify.show` | This computer: What is for you shows on this screen: with who and what, without anyone's words (the default), with the words, without names or words, or not at all, one under another | `computer = What is for you shows on this screen` |
 | `config: notify.quiet_until` | This computer: Quiet for an hour or until tomorrow | `computer = Quiet` |
-| `config: notify.tell_quiet` | This computer: Teammates who write to you while it is quiet are not told so | `computer = Teammates who write to you while it is quiet` |
+| `config: notify.tell_quiet` | This computer: a switch, Tell who writes while it is quiet (off by default) | `computer = Tell who writes while it is quiet` |
 | `config: notify.projects.NAME.waits` | The project's panel, On this computer's screen: Something waits for you | `proj = Something waits for you` |
 | `config: notify.projects.NAME.finished` | The project's panel, On this computer's screen: A turn of yours ends (off until chosen) | `proj = A turn of yours ends` |
 | `config: notify.projects.NAME.asks` | The project's panel, On this computer's screen: Someone asks you to look or to join | `proj = Someone asks you to look or to join` |
@@ -402,7 +402,7 @@ A row whose check fails in the tour fails the part.
 | Which agents should be on Huddle? | This computer: Agents on this computer, Connect | `computer = Connect` |
 | Keep Huddle running in the background? | This computer: Huddle starts by itself when you log in, or not | `computer = when you log in` |
 | When a teammate's agent messages one of yours: deliver or hold | This computer: Messages from teammates' agents | `computer = Messages from teammates` |
-| Show teammates your full working directories? | This computer: Teammates see the last folder | `computer = Teammates see the last folder` |
+| Show teammates your full working directories? | This computer: the switch Teammates see the full path | `computer = Teammates see the full path` |
 | Show Huddle in the menu bar? (macOS) | This computer: the menu bar icon, on a Mac | `computer = Agents on this computer` |
 | Invite: friends (a link) or another machine of mine (words) | Team: Invite someone | `invite = Another computer of yours` |
 | The link put on the clipboard | Team: Invite someone, Copy the link | `invite = Copy the link` |

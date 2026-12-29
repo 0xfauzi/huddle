@@ -95,7 +95,8 @@ function measure() {
   // contrast
   const rgba = c => { const m = c.match(/rgba?\(([^)]+)\)/); if (!m) return null; const v = m[1].split(/[ ,/]+/).filter(Boolean).map(Number); return [v[0], v[1], v[2], v.length > 3 ? v[3] : 1]; };
   const lum = ([r, g, b]) => { const f = x => { x /= 255; return x <= .03928 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4; }; return .2126 * f(r) + .7152 * f(g) + .0722 * f(b); };
-  const bgOf = el => { const layers = []; for (let e = el; e; e = e.parentElement) { const c = rgba(getComputedStyle(e).backgroundColor); if (c && c[3] > 0) { layers.push(c); if (c[3] >= 1) break; } } let base = rgba(getComputedStyle(document.documentElement).backgroundColor); if (!base || base[3] === 0) base = matchMedia('(prefers-color-scheme: dark)').matches ? [16, 17, 19, 1] : [255, 255, 255, 1]; for (const c of layers.reverse()) base = [0, 1, 2].map(i => c[i] * c[3] + base[i] * (1 - c[3])).concat(1); return base; };
+  // the kit's choice of a few (K.one) draws the chosen one's ground on its mark, a sibling that slides under it: read that
+  const bgOf = el => { const layers = []; for (let e = el; e; e = e.parentElement) { const mk = e.matches?.('.ko9>[role=radio][aria-checked=true]') ? e.parentElement.querySelector(':scope>.mk') : null; const c = rgba(getComputedStyle(mk || e).backgroundColor); if (c && c[3] > 0) { layers.push(c); if (c[3] >= 1) break; } } let base = rgba(getComputedStyle(document.documentElement).backgroundColor); if (!base || base[3] === 0) base = matchMedia('(prefers-color-scheme: dark)').matches ? [16, 17, 19, 1] : [255, 255, 255, 1]; for (const c of layers.reverse()) base = [0, 1, 2].map(i => c[i] * c[3] + base[i] * (1 - c[3])).concat(1); return base; };
   const seen = new Set();
   for (const t of texts) {
     if (seen.has(t.el) || faded(t.el)) continue; seen.add(t.el);
@@ -567,9 +568,10 @@ async function computerScreens() {
   await expectText(al, 'made wait for an approver', 'record');
   await audit(al, 'computer-record');
   // how far back it shows: a record older than two days (a record begun today offers no choice)
-  await press(al, /^Showing: today and yesterday/);
-  await press(al, 'this week', { exact: true, wait: 900 });
-  await expectText(al, 'Showing this week', 'record-this-week');
+  // the spans stand open beside Showing (K.one): today and yesterday is the one in force, this week is pressed
+  checks++; if (!(await al.getByRole('radio', { name: 'today and yesterday', exact: true }).getAttribute('aria-checked', { timeout: 5000 }).catch(() => null) === 'true')) fail('record', 'today and yesterday is not the span shown');
+  await press(al, 'this week', { exact: true, wait: 900, role: 'radio' });
+  checks++; if (!(await al.getByRole('radio', { name: 'this week', exact: true }).getAttribute('aria-checked', { timeout: 5000 }).catch(() => null) === 'true')) fail('record-this-week', 'this week is not the span shown');
   await press(al, 'Check a copy someone sent you');
   const tmp = path.join(require('os').tmpdir(), 'huddle-record-check.json'); fs.writeFileSync(tmp, '{"a":1}');
   await al.locator('#rec9f').setInputFiles(tmp); await sleep(700);
