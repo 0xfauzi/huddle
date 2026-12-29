@@ -323,6 +323,10 @@ button.wy9::after{content:none}button.wy9{animation:bre9 2.4s ease-in-out var(--
 .pd9{position:relative;margin:8px 0 6px}.pdn{position:absolute;left:0;width:88px;text-align:right;font-size:16px;line-height:22px;font-weight:600;padding-right:4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pdn.out{color:var(--mid);font-weight:500}.pdn:not(:disabled):hover{text-decoration:underline;text-underline-offset:3px}.pdn[aria-pressed=true]{text-decoration:underline;text-decoration-thickness:2px}.pdn:disabled{cursor:default;color:var(--ink)}
 .pinfo{margin-top:10px}.repo9{list-style:none;display:flex;flex-direction:column;gap:6px;margin:4px 0 0;padding:0;font-size:15px}.repo9 code{font-size:15px;overflow-wrap:anywhere}
+/* the project's panel on the kit: a heading with its icon at the right, each repository with its own, the picked person's actions on one row */
+:is(#side,#side9) .rp9h{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:28px 0 2px}:is(#side,#side9) .rp9h>h3.h9{margin:0}.rp9h .kb9{margin-right:-10px}
+ul.repo9{gap:0}ul.repo9 li{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:40px}ul.repo9 li .kb9{margin-right:-10px}
+.pinfo .pk9a{flex-wrap:wrap;gap:0 18px;margin-top:4px}
 .nsec{position:relative;margin:0 28px;padding:0 0 26px;border-top:1px solid var(--rule)}
 .ns9{position:absolute;max-width:520px}.ns9.lab,.ns9.lab .nm9{text-align:right}#newsess .ns9.lab>.nm9{width:auto;max-width:none}.ns9 .nm9{display:block;margin:0;font-size:21px;line-height:25px;letter-spacing:-.025em;font-weight:600}
 .ns9 p{margin:1px 0 0;font-size:16px;line-height:22px;overflow-wrap:anywhere}.ns9 small{display:block;font-size:15px;line-height:20px;color:var(--mid);margin-top:6px}.ns9.act small{margin-top:10px}
@@ -749,6 +753,10 @@ ul.opts9{list-style:none;margin:0 0 14px;padding:0;display:grid;gap:4px}ul.opts9
 .ns9.act.side{display:flex;align-items:center;gap:16px;text-align:left}.ns9.lab>.ns9.act.side{position:static;margin-top:18px;max-width:none}.ns9.act.side small{margin:0;flex:1}
 /* the rules' picks in the panel: one sentence of choices that wraps between choices, never a column of them */
 :is(#side,#side9) .give .opts9{display:inline;margin:0}:is(#side,#side9) .give .opts9 button{display:inline-block;white-space:nowrap;margin-right:.55em}:is(#side,#side9) .give{text-wrap:pretty}
+/* Before an agent acts, on the kit: the band, then who may say yes and how long, each a row of its own, then the few words */
+:is(#side,#side9) .kn9{margin:10px 0 2px}.g9who{display:flex;flex-direction:column;gap:10px;margin:16px 0 4px}.g9who .kp9{margin-top:2px}
+.g9who+p{margin-top:14px}.g9wt{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;font-size:15px;line-height:20px;color:var(--mid)}
+:is(#side,#side9) .g9r{margin-bottom:4px}:is(#side,#side9) .g9n+.row9{margin-top:6px}:is(#side,#side9) .kw9{margin-top:14px}
 /* a grey name outside the project darkens under the pointer, never underlined: the one being added moves up from under it */
 .pdn.out:not(:disabled):hover{text-decoration:none;color:var(--ink)}.pd9.nh9 .pdn.out:not(:disabled):hover{color:var(--mid)}
 /* type from the agreed sets: repository names in Spline, the rules' note at 15/21, refusing's note and Cancel at 15/20 */
@@ -1007,6 +1015,8 @@ button.mr9b:hover .mr9n b{text-decoration:underline;text-decoration-thickness:2p
 #side9 .rg-h3{display:flex;align-items:baseline;gap:12px}
 #side9 .rg-h3 .lnk{margin-left:auto;font-size:15px;font-weight:400}
 #side9 div.rg-h3{margin:28px 0 6px}#side9 div.rg-h3>h3{margin:0}
+/* a person on the kit: the band of what they may do in their colour, for how long, the messages as one of three */
+#side9 .ko9{margin:8px 0 6px}#side9 .rg9h{margin-top:12px}#side9 .rg-more{gap:0 18px}#side9 ul.l9 li .kb9{flex:none;margin-right:-10px}
 #side9 .rg-why{margin-top:8px}
 .rg-msg{position:relative;margin:10px 0 4px}
 .rg-ml{position:absolute;font-size:13px;line-height:16px;color:var(--mid);white-space:nowrap}
@@ -1485,7 +1495,7 @@ textarea.f9{resize:none;overflow:hidden;min-height:0;display:block;white-space:p
 #todo .ap9h{margin-left:22px}#todo .ap9h small{font-size:13px;color:var(--mid);display:block}#todo .ap9h .s2{margin-top:8px}
 #todo .ap9h .ap9cmd{display:block;font-size:15px;line-height:22px;font-weight:500;margin:4px 0 12px;color:var(--ink);background:none;padding:0;white-space:pre-wrap;overflow-wrap:anywhere}
 #todo .ap9h p{margin:0 0 8px}
-.ap9l{margin:0 0 0 22px;font-size:14px;color:var(--mid)}
+.ap9l{display:flex;flex-wrap:wrap;gap:0 18px;margin:0 0 0 22px}
 .stop.ap9a .ln1{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;margin:0 0 4px;color:var(--inv)}.stop.ap9a .ap9cmd{margin:6px 0 14px}
 .stop.ap9a .ap9n{display:block;width:100%;margin:12px 0 0;background:none;color:var(--inv);box-shadow:inset 0 -1.5px var(--invmid);border:0;font:500 15px/22px Host;padding:4px 0}
 .stop.ap9a .ap9n::placeholder{color:var(--invmid)}

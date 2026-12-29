@@ -105,8 +105,8 @@ A row whose check fails in the tour fails the part.
 | `huddle project create --repo` | New project: the repositories seen here, pressed, or another typed (Repository, as owner/name or its address) | `newproj = Repository, as owner/name` |
 | `huddle project add` | The project, its people: "bob, not in this project. Add" (through Huddle's window) | story:live |
 | `huddle project remove` | The project's panel (Settings of api: people, repositories, rules): press a person, Take bob out | `proj > bob, in api = Take bob out` |
-| `huddle project repo` | The project's panel: Add a repository (as owner/name or its address) | `proj > Add a repository = Repository, as owner/name` |
-| `huddle project repo --remove` | The project's panel: Take out, beside each repository (the panel, then Huddle's window, name the rules that stop counting) | `proj = Take out` |
+| `huddle project repo` | The project's panel: the plus beside Repositories, Add a repository (as owner/name or its address) | `proj > Add a repository = Repository, as owner/name` |
+| `huddle project repo --remove` | The project's panel: the cross beside each repository, Take it out (the panel, then Huddle's window, name the rules that stop counting) | `proj > Take acme/api out of api = Take it out` |
 | `huddle project admin` | The project's panel: press a person, Let them change the project (through Huddle's window) | `proj > bob, in api = Let them change the project` |
 | `huddle project admin --remove` | The project's panel: press someone who may change it, Take that back | `proj > carol, in api = Take that back` |
 | `huddle project archive` | The project's panel: End this project (through Huddle's window) | `proj = End this project` |
@@ -165,14 +165,14 @@ A row whose check fails in the tour fails the part.
 | `huddle approvals verify --guest` | No screen: agents and scripts (an auditor's keys learnt elsewhere) | - |
 | `huddle gate` | The project's panel: Before an agent acts | `proj = Before an agent acts` |
 | `huddle gate --json` | No screen: agents and scripts | - |
-| `huddle gate show` | The project's panel: what waits, for whom, how long; whether the rules are on on this computer | `proj = A call waits up to 5 minutes` |
+| `huddle gate show` | The project's panel: what waits (the band), who may say yes, how long; whether the rules count on this computer | `proj = Unanswered, refused after` |
 | `huddle gate show --json` | No screen: agents and scripts | - |
-| `huddle gate set` | The project's panel: What waits (stricter at once, looser through Huddle's window) | `proj > What waits: commands. Change = git push` |
-| `huddle gate set --approver` | The project's panel: Who approves | `proj > Who approves: bob. Change = anyone you let approve` |
-| `huddle gate set --wait` | The project's panel: How long a call waits | `proj > How long: 5 minutes. Change = 9 minutes` |
-| `huddle gate clear` | The project's panel: What waits, nothing | `proj > What waits: commands. Change = nothing` |
-| `huddle gate off` | The project's panel: Turn them off here (through Huddle's window) | `proj = Turn them off here` |
-| `huddle gate on` | The project's panel, once off here: Turn them on here (at once: it is stricter) | `proj > Turn them on here = Turn them off here` |
+| `huddle gate set` | The project's panel: What waits, a band from git push to every tool call (stricter at once, looser through Huddle's window) | `proj = Commands wait` |
+| `huddle gate set --approver` | The project's panel: Who may say yes: You, Named people (each in their colour), Any approver | `proj = Named people` |
+| `huddle gate set --wait` | The project's panel: Unanswered, refused after 30 s, 2 min, 5 min or 9 min | `proj = 9 min` |
+| `huddle gate clear` | The project's panel: What waits, pressed back to its empty end (through Huddle's window) | `proj = Commands wait` |
+| `huddle gate off` | The project's panel: The rules count on this computer, switched off (through Huddle's window) | `proj = Turning them off asks first` |
+| `huddle gate on` | The project's panel, once off here: The rules count on this computer, switched on (at once: it is stricter) | `proj > The rules count on this computer = Turning them off asks first` |
 
 ### Messages
 
@@ -427,7 +427,7 @@ A row whose check fails in the tour fails the part.
 | One project: members, admins, repositories, machines not in yet; changes; archive | The project's panel, beside its day: People, Repositories, Before an agent acts, End this project | `proj = Yours. carol may change it too.` |
 | Rights: given and got, give with length and scope, take back, drop, ended today | Team: a teammate, bob may, Give bob more; Who may do what (an icon on Team) | `who = watch all of api` |
 | Approvals: waiting for you; your sessions' requests; refuse with a note | What waits for you, above the project day: Open the window, Refuse | `day = Open the window` |
-| Gate per project; gate on this computer | The project's panel: Before an agent acts | `proj = On this computer the rules are on.` |
+| Gate per project; gate on this computer | The project's panel: Before an agent acts | `proj = The rules count on this computer` |
 | The record: log, export (download) | This computer: The record of approvals | `record = Save a copy` |
 | Agents: found and wired, found and not, not found; changes; apply; done with notes | This computer: Agents on this computer | `computer = Not found here` |
 | Background service: on or off | This computer: when you log in | `computer = when you log in` |

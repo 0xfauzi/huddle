@@ -128,7 +128,7 @@ const LOOK=new Map;
 K.band=o=>{const n=o.stops.length,at=o.at,last=n-1,look=LOOK.get(o.key),is=look!=null&&look<n?look:at;
  const said=look==null&&o.wait!=null&&o.wait!==at?'Waits for your yes in Huddle’s window':is<0?o.none||'Nothing':o.stops[is][2]+(look===at&&!o.fixed&&at>=0&&(at>0||o.empty)?'. Press to take it back':'');
  const pos=i=>last?`calc((100% - 34px)*${+(i/last).toFixed(4)})`:'0px';
- const g=h('div',{cls:'kn9'+(o.who?'':' ink')+(o.fixed?' fixed':'')+(at<0?' none':'')+(o.wait>at?' asks':o.wait!=null&&o.wait<at?' asks drops':''),role:'group','aria-label':o.label,'data-n':n},
+ const g=h('div',{cls:'kn9'+(o.who?'':' ink')+(o.fixed?' fixed':'')+(at<0?' none':'')+(o.wait!=null&&o.wait>at?' asks':o.wait!=null&&o.wait<at?' asks drops':''),role:'group','aria-label':o.label,'data-n':n},
   h('div',{cls:'tr'},h('i',{cls:'hair'}),h('i',{cls:'asks'}),h('i',{cls:'band'}),...o.stops.map((s,i)=>h('button',{cls:(i<=at?'in':'')+(i===o.wait&&i!==at?' wt':''),'aria-label':(o.label?o.label+': ':'')+s[2],'aria-pressed':String(i<=at),'data-k':`${o.key}:${i}`,'aria-disabled':o.fixed||i===0&&at===0&&!o.empty?'true':null,'data-i':String(i)},K.icon(s[1])))),
   h('p',{cls:'sd','aria-hidden':'true'},said));
  if(o.who)g.style.setProperty('--kc',D.col(o.who));if(o.who)g.style.setProperty('--ko',D.col(o.who).replace('--p','--on-p'));

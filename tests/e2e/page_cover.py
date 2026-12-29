@@ -486,8 +486,9 @@ def week_of(P, who, other):
 
 
 def press(P, who, name):
-    """What a person presses by its words: a button, else a link, else the words themselves."""
-    for kw in ({"role": "button", "name": name}, {"role": "link", "name": name}, {"text": name, "exact": True}):
+    """What a person presses by its words: a button, a link, a switch or one of a few (the kit's), else the words themselves."""
+    for kw in ({"role": "button", "name": name}, {"role": "link", "name": name}, {"role": "switch", "name": name, "loose": True},
+               {"role": "radio", "name": name}, {"text": name, "exact": True}):
         if P.B("count", who, **kw).get("value"):
             return P.do(who, "click", **kw)
     try:

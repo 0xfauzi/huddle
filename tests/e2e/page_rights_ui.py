@@ -178,11 +178,11 @@ def part_person():
         P.check("alice: bob's panel, his rights and his messages", has(P, "alice", "Messages from bob"), P.text("alice")[:900])
         press(P, "alice", "Try to reach them now")
         P.check("reaching bob's computer now: it answered, and how", has(P, "alice", "Answered"), P.text("alice")[-900:])
-        pick(P, "alice", "Messages from bob\u2019s agents", "refused")
+        P.click("alice", "Refused", role="radio", within="Messages from bob\u2019s agents", withinRole="radiogroup")
         P.check("refused at once, no window: alice's daemon refuses bob's messages",
                 until(lambda: (person_of(access(P, "alice"), "bob") or {}).get("inbound") == "refuse", 10),
                 person_of(access(P, "alice"), "bob"))
-        pick(P, "alice", "Messages from bob\u2019s agents", "delivered to your agents")
+        P.click("alice", "Delivered", role="radio", within="Messages from bob\u2019s agents", withinRole="radiogroup")
         text = confirm(P, "alice")
         P.check("delivering them goes through the window, which says so", "bob" in text, text)
         P.check("alice's daemon delivers bob's messages",
@@ -190,6 +190,30 @@ def part_person():
                 person_of(access(P, "alice"), "bob"))
         words(P, "alice", "bob's panel")
         P.shot("alice", "bob")
+
+        # Team, bob: what he may do in api is a band in his colour. Raising it to drive asks the window for each right
+        # it adds (watch in full, then drive); lowering it takes back at once, with no window.
+        P.click("alice", "Team", within="Zoom", withinRole="navigation")
+        P.click("alice", "bob")
+        P.see("alice", "bob may, in your sessions", ms=20000)
+        P.click("alice", "What bob may do in api: Drive when you let them", within="What bob may do in api", withinRole="group")
+        c1 = code_on(P, "alice")
+        first = P.answer_window("alice", c1, False)
+        P.check("raising the band to drive: the window asks first for watching in full", "bob" in first, first)
+        until(lambda: mine(access(P, "bob"), right="watch-full", grantor="alice", live=True), 20)
+        c2 = until(lambda: (lambda c: c if c and c != c1 else None)(P.code_shown("alice", ms=500)), 20)
+        second = P.answer_window("alice", c2, False) if c2 else ""
+        P.check("... then for driving", "bob" in second and second != first, second)
+        both = lambda: {g["right"] for g in mine(access(P, "bob"), grantor="alice", live=True)}
+        P.check("bob's daemon: he may watch in full and drive, over all of api", until(lambda: both() == {"watch-full", "drive"}, 20)
+                and not any(g.get("session") for g in mine(access(P, "bob"), grantor="alice", live=True)), both())
+        P.check("the band stands at drive, pressed", until(lambda: P.B("count", "alice", role="button",
+                name="What bob may do in api: Drive when you let them", pressed=True).get("value"), 10))
+        P.shot("alice", "band")
+        P.click("alice", "What bob may do in api: Drive when you let them", within="What bob may do in api", withinRole="group")
+        P.check("lowering it: drive is taken back at once, with no window, and watching stays",
+                until(lambda: both() == {"watch-full"}, 10) and not P.code_shown("alice", ms=800), both())
+        words(P, "alice", "bob's band")
     except Step as e:
         P.check("the part ran to its end", False, e)
     finally:

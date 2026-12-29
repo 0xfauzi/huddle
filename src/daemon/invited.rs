@@ -107,7 +107,14 @@ impl<'de> Deserialize<'de> for KindIn {
 
 /// A refusal: its kind, and what to tell the person.
 #[derive(Debug)]
-pub(super) struct No(pub(super) Kind, pub(super) String);
+pub(super) struct No(pub(super) Kind, pub(super) String, pub(super) Option<String>);
+
+impl No {
+    /// A refusal; for `Kind::Taken`, the page may offer `free` (a name nobody in the team has).
+    pub(super) fn of(kind: Kind, text: String) -> No {
+        No(kind, text, None)
+    }
+}
 
 impl std::fmt::Display for No {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -118,7 +125,7 @@ impl std::fmt::Display for No {
 impl std::error::Error for No {}
 
 fn no<T>(kind: Kind, text: impl Into<String>) -> std::result::Result<T, No> {
-    Err(No(kind, text.into()))
+    Err(No::of(kind, text.into()))
 }
 
 /// Who opened one.
@@ -179,6 +186,8 @@ pub(super) struct Invited {
     rows: Mutex<()>,
     /// What each start's window led to, by its ticket, for the page.
     done: Mutex<HashMap<String, Arc<Mutex<Option<Value>>>>>,
+    /// The start's steps, by its window's ticket.
+    steps: Mutex<HashMap<String, Progress>>,
 }
 
 /// What the start's window asked for.
@@ -194,6 +203,37 @@ struct Steps {
     team: Option<RelaySet>,
     connect: bool,
     project: Result<Project, String>,
+}
+
+/// The start's steps as the page draws them while the window's work goes on (`GET /api/confirm`), in the order they
+/// run: `{step, state, said}`, state one of waiting, doing, done, failed, skipped.
+type Progress = Arc<Mutex<Vec<Value>>>;
+
+const STEPS: [&str; 6] = ["team", "reach", "claude", "project", "session", "invitation"];
+
+fn step_set(p: &Progress, step: &str, state: &str) {
+    if let Some(v) = p.lock().unwrap().iter_mut().find(|v| v["step"] == step) {
+        v["state"] = json!(state);
+    }
+}
+
+/// What stays once a step failed, in one sentence.
+fn stays_said(stays: &[&str], project: &str) -> String {
+    let words: Vec<String> = stays
+        .iter()
+        .filter_map(|s| match *s {
+            "team" => Some("your team".to_string()),
+            "claude" => Some("Claude Code connected".to_string()),
+            "project" => Some(format!("project {project}")),
+            "session" => Some("the live session".to_string()),
+            _ => None,
+        })
+        .collect();
+    match words.as_slice() {
+        [] => "Nothing was made.".into(),
+        [one] => format!("Made and kept: {one}."),
+        [rest @ .., last] => format!("Made and kept: {}, and {last}.", rest.join(", ")),
+    }
 }
 
 impl Daemon {
@@ -299,13 +339,13 @@ impl Daemon {
     /// The answer to a question about an invitation, from `joiner` (`net::InvitedProto`).
     pub(crate) async fn invited_answer(self: &Arc<Self>, joiner: EndpointId, ask: &InvitedAsk) -> InvitedReply {
         let r = if ask.open { self.invited_open(joiner, ask).await } else { self.invited_peek(joiner, ask) };
-        r.unwrap_or_else(|No(kind, error)| InvitedReply::Err { kind: kind.word(), error })
+        r.unwrap_or_else(|No(kind, error, free)| InvitedReply::Err { kind: kind.word(), error, free })
     }
 
     fn invited_find(&self, team: &TeamState, secret: &str) -> std::result::Result<Row, No> {
         let hash = invite::line_hash(secret);
         self.invited_rows().into_iter().find(|r| r.hash == hash && r.team == team.id).ok_or_else(|| {
-            No(
+            No::of(
                 Kind::Bad,
                 "This invitation is not known on the computer it names: check that all of it was pasted, or ask for a \
                  new one."
@@ -365,21 +405,23 @@ impl Daemon {
             return no(Kind::Name, "Type a name with letters or digits. The invitation was not used.");
         }
         if member.is_none() && (person == self.person || team.active().any(|m| m.person == person)) {
-            return no(
-                Kind::Taken,
-                format!(
-                    "Someone in {} is already called {person}: type another name. The invitation was not used.",
-                    team.shown_name()
-                ),
+            let used = |n: &str| n == self.person || team.active().any(|m| m.person == n);
+            let free = (2..100).map(|i| format!("{person}{i}")).find(|n| !used(n));
+            let text = format!(
+                "Someone in {} is already called {person}: type another name. The invitation was not used.",
+                team.shown_name()
             );
+            return Err(No(Kind::Taken, text, free));
         }
         let now = util::now_ms();
         // The first opener has it: marked before anything is given, so a second one meanwhile is told it was used.
         let found = self.invited_find(&team, &ask.secret)?;
         let marked = self
             .invited_change(|rows| -> std::result::Result<(Row, Holds), No> {
-                let row =
-                    rows.iter_mut().find(|r| r.id == found.id).ok_or_else(|| No(Kind::Bad, "It is gone.".into()))?;
+                let row = rows
+                    .iter_mut()
+                    .find(|r| r.id == found.id)
+                    .ok_or_else(|| No::of(Kind::Bad, "It is gone.".into()))?;
                 let info = self.invited_consent(&team, row)?;
                 match &row.by {
                     Some(b) if b.endpoint == joiner => {}
@@ -412,15 +454,15 @@ impl Daemon {
                 }
                 Ok((row.clone(), info))
             })
-            .map_err(|e| No(Kind::Failed, format!("{e:#}")))??;
+            .map_err(|e| No::of(Kind::Failed, format!("{e:#}")))??;
         let (row, info) = marked;
         let failed =
-            |e: anyhow::Error| No(Kind::Failed, format!("It is kept for this computer: open it again. ({e:#})"));
+            |e: anyhow::Error| No::of(Kind::Failed, format!("It is kept for this computer: open it again. ({e:#})"));
         // Into the team, as any joiner is let in: an entry this machine signs.
         if member.is_none() {
             let state = {
                 let mut g = self.inner.lock().unwrap();
-                let t = g.team.as_mut().ok_or_else(|| No(Kind::Ended, "This computer left the team.".into()))?;
+                let t = g.team.as_mut().ok_or_else(|| No::of(Kind::Ended, "This computer left the team.".into()))?;
                 if !t.is_active(&joiner) {
                     t.put_member(&self.key, joiner, &person, &machine, true);
                 }
@@ -434,14 +476,14 @@ impl Daemon {
             }
             self.activity_rescope();
         }
-        let team = self.team_state().ok_or_else(|| No(Kind::Ended, "This computer left the team.".into()))?;
+        let team = self.team_state().ok_or_else(|| No::of(Kind::Ended, "This computer left the team.".into()))?;
         let entry = team.member(&joiner).map_or(0, |m| m.ts);
         // Into the project, if not in it yet.
         let mut project = team
             .projects()
             .into_iter()
             .find(|p| p.id == row.project)
-            .ok_or_else(|| No(Kind::Changed, format!("Project {} is gone.", row.project_name)))?;
+            .ok_or_else(|| No::of(Kind::Changed, format!("Project {} is gone.", row.project_name)))?;
         if !project.has(&joiner) {
             let (key, name) = (self.key.clone(), project.name.clone());
             self.change_projects(|t| {
@@ -449,7 +491,7 @@ impl Daemon {
                 Ok(String::new())
             })
             .map_err(failed)?;
-            let team = self.team_state().ok_or_else(|| No(Kind::Ended, "This computer left the team.".into()))?;
+            let team = self.team_state().ok_or_else(|| No::of(Kind::Ended, "This computer left the team.".into()))?;
             project = team
                 .projects()
                 .into_iter()
@@ -858,6 +900,32 @@ impl Daemon {
             body: body.join("\n\n"),
             command: super::confirm::ON_THE_PAGE.into(),
         };
+        let said_of = |step: &str| -> (bool, String) {
+            match step {
+                "team" => (steps.team.is_some(), format!("Your team, {}'s team", self.person)),
+                "reach" => (
+                    steps.team.is_some(),
+                    match steps.team.as_ref().map(|r| &r.choice) {
+                        Some(RelayChoice::Own { url }) => format!("Reached through the relay at {url}"),
+                        _ => "Reached on the same network or over a VPN".into(),
+                    },
+                ),
+                "claude" => (steps.connect, "Claude Code connected on this computer".into()),
+                "project" => (steps.project.is_err(), format!("Project {project_name}, listing {repo}")),
+                "session" => (true, format!("A new live session in {shown}")),
+                _ => (true, "The invitation, for one computer".into()),
+            }
+        };
+        let progress: Progress = Arc::new(Mutex::new(
+            STEPS
+                .iter()
+                .map(|step| {
+                    let (needed, said) = said_of(step);
+                    json!({ "step": step, "state": if needed { "waiting" } else { "skipped" }, "said": said })
+                })
+                .collect(),
+        ));
+        let prog = progress.clone();
         let slot: Arc<Mutex<Option<Value>>> = Default::default();
         let out = slot.clone();
         let may = may.to_string();
@@ -865,7 +933,8 @@ impl Daemon {
             text,
             Box::new(move |d| {
                 Box::pin(async move {
-                    let r = d.invited_steps(steps, repo, project_name, go, &may).await;
+                    let name = project_name.clone();
+                    let r = d.invited_steps(steps, repo, project_name, go, &may, &prog).await;
                     let (said, v) = match r {
                         Ok((session, inv)) => (
                             "Your session is live and the invitation is made: send it to the person you invite."
@@ -873,6 +942,8 @@ impl Daemon {
                             json!({ "session": session, "invitation": inv }),
                         ),
                         Err((step, stays, e)) => {
+                            step_set(&prog, step, "failed");
+                            let stays = stays_said(&stays, &name);
                             (format!("{e:#}"), json!({ "failed": step, "why": format!("{e:#}"), "stays": stays }))
                         }
                     };
@@ -883,7 +954,39 @@ impl Daemon {
             }),
         )?;
         self.invited.done.lock().unwrap().insert(started.ticket.clone(), slot);
+        self.invited.steps.lock().unwrap().insert(started.ticket.clone(), progress);
         Ok(started)
+    }
+
+    /// What `GET /api/confirm` adds for an invitation's window (`ticket`), beside the window's own state: the start's
+    /// steps while its work goes on, the ids once it is done, or the step that failed and what stays. None for any
+    /// other window, whose answer does not change.
+    pub(super) fn invited_confirm(&self, ticket: &str, status: &mut Value) {
+        let end = self.invited.done.lock().unwrap().get(ticket).map(|s| s.lock().unwrap().clone());
+        let Some(end) = end else { return };
+        let steps = self.invited.steps.lock().unwrap().get(ticket).map(|p| p.lock().unwrap().clone());
+        if let Some(steps) = &steps
+            && status["state"] == "pending"
+            && status["answered"] == true
+        {
+            status["steps"] = json!(steps);
+        }
+        match end {
+            Some(v) if v.get("failed").is_some() => {
+                status["state"] = json!("failed");
+                status["step"] = v["failed"].clone();
+                status["message"] = v["why"].clone();
+                status["stays"] = v["stays"].clone();
+                if let Some(steps) = steps {
+                    status["steps"] = json!(steps);
+                }
+            }
+            Some(v) => {
+                status["session"] = v["session"].clone();
+                status["invitation"] = v["invitation"].clone();
+            }
+            None => {}
+        }
     }
 
     /// The start's steps, in order, once the window was confirmed: the session's id and the invitation's, or the step
@@ -895,9 +998,11 @@ impl Daemon {
         project_name: String,
         go: super::live::NewLive,
         may: &str,
+        prog: &Progress,
     ) -> std::result::Result<(String, String), (&'static str, Vec<&'static str>, anyhow::Error)> {
         let mut stays = Vec::new();
         if let Some(relays) = steps.team {
+            step_set(prog, "team", "doing");
             if self.team_state().is_none() {
                 let name = format!("{}'s team", self.person);
                 let person = self.person.clone();
@@ -906,19 +1011,29 @@ impl Daemon {
                     .map_err(|e| ("team", stays.clone(), e))?;
             }
             stays.push("team");
+            step_set(prog, "team", "done");
+            // The way others reach this computer was set as the team was founded.
+            step_set(prog, "reach", "done");
         }
-        if steps.connect && !crate::claude::wired() {
-            let exe = crate::setup::exe().map_err(|e| ("connect", stays.clone(), e))?;
-            connect_claude(&exe, false).await.map_err(|e| ("connect", stays.clone(), e))?;
-            stays.push("connect");
+        if steps.connect {
+            step_set(prog, "claude", "doing");
+            if !crate::claude::wired() {
+                let exe = crate::setup::exe().map_err(|e| ("claude", stays.clone(), e))?;
+                connect_claude(&exe, false).await.map_err(|e| ("claude", stays.clone(), e))?;
+            }
+            stays.push("claude");
+            step_set(prog, "claude", "done");
         }
         let team = self.team_state().ok_or_else(|| ("project", stays.clone(), anyhow!("not in a team")))?;
         if self.invited_project(&team, &repo).is_none() {
             let _ = steps.project;
+            step_set(prog, "project", "doing");
             self.project_create(&project_name, std::slice::from_ref(&repo))
                 .map_err(|e| ("project", stays.clone(), e))?;
             stays.push("project");
         }
+        step_set(prog, "project", if steps.project.is_ok() { "skipped" } else { "done" });
+        step_set(prog, "session", "doing");
         let (session, _) = go(self).map_err(|e| ("session", stays.clone(), e))?;
         let until = tokio::time::Instant::now() + LIVE_WAIT;
         while !self.is_live(&session) {
@@ -929,7 +1044,10 @@ impl Daemon {
             tokio::time::sleep(Duration::from_millis(200)).await;
         }
         stays.push("session");
+        step_set(prog, "session", "done");
+        step_set(prog, "invitation", "doing");
         let inv = self.invited_new(&session, may).map_err(|e| ("invitation", stays.clone(), e))?;
+        step_set(prog, "invitation", "done");
         Ok((session, inv))
     }
 
@@ -1011,7 +1129,7 @@ impl Daemon {
         };
         let info = match reply.map_err(|_| offline())? {
             InvitedReply::Read { info } | InvitedReply::Opened { info, .. } => info,
-            InvitedReply::Err { kind, error } => return no(Kind::of(&kind), error),
+            InvitedReply::Err { kind, error, free } => return Err(No(Kind::of(&kind), error, free)),
         };
         if info.team_id != line.team {
             return no(Kind::Bad, "The computer it names answered for another team.");
@@ -1106,15 +1224,15 @@ impl Daemon {
             InvitedReply::Read { .. } => {
                 return no(Kind::Failed, "The computer that made it answered a join as a read.");
             }
-            InvitedReply::Err { kind, error } => return no(Kind::of(&kind), error),
+            InvitedReply::Err { kind, error, free } => return Err(No(Kind::of(&kind), error, free)),
         };
         if member {
             return Ok(
                 json!({ "session": info.session_id, "host": info.from, "label": info.session, "restart": false }),
             );
         }
-        let state = state.ok_or_else(|| No(Kind::Failed, "The computer that made it sent no team.".into()))?;
-        let state = TeamState::verified(&state).map_err(|e| No(Kind::Failed, format!("{e:#}")))?;
+        let state = state.ok_or_else(|| No::of(Kind::Failed, "The computer that made it sent no team.".into()))?;
+        let state = TeamState::verified(&state).map_err(|e| No::of(Kind::Failed, format!("{e:#}")))?;
         if state.id != line.team || !state.is_active(&me) {
             return no(Kind::Failed, "The team did not add this computer.");
         }
@@ -1122,9 +1240,9 @@ impl Daemon {
         {
             let mut g = self.inner.lock().unwrap();
             g.team = Some(state);
-            self.save_team(&g).map_err(|e| No(Kind::Failed, format!("{e:#}")))?;
+            self.save_team(&g).map_err(|e| No::of(Kind::Failed, format!("{e:#}")))?;
         }
-        self.become_person(&person).map_err(|e| No(Kind::Failed, format!("{e:#}")))?;
+        self.become_person(&person).map_err(|e| No::of(Kind::Failed, format!("{e:#}")))?;
         log(&format!("came into team {} by an invitation, as {person}", info.team));
         self.restart_soon();
         Ok(json!({ "session": info.session_id, "host": info.from, "label": info.session, "restart": true }))
@@ -1157,7 +1275,7 @@ fn peek_of(line: &Line) -> InvitedAsk {
 }
 
 fn offline() -> No {
-    No(
+    No::of(
         Kind::Offline,
         "The computer that made the invitation did not answer: it may be off, asleep, or on another network. Try again \
          once it is on. Nothing was used."
@@ -1264,6 +1382,16 @@ fn invited_folders() -> Vec<Value> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn what_stays_is_one_sentence() {
+        assert_eq!(super::stays_said(&[], "api"), "Nothing was made.");
+        assert_eq!(super::stays_said(&["team"], "api"), "Made and kept: your team.");
+        assert_eq!(
+            super::stays_said(&["team", "claude", "project"], "api"),
+            "Made and kept: your team, Claude Code connected, and project api."
+        );
+    }
+
     use super::*;
 
     #[test]

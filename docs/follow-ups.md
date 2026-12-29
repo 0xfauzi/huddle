@@ -99,3 +99,11 @@ or keeps someone out. Everything else is written here and does not hold anything
   screen only as far as Start a team without a session; the invitation's screens are walked by page_invited.py.
 - docs/two-person-test.md still walks the longer way in (a team link, twelve words first, the wheel). It works, but the
   start of docs/get-started.md is the way to try first.
+- Panels: raising a person's band by more than one stop asks one window per right; one window naming several rights
+  would need the daemon to take several rights in one grant.
+- Panels: the right side is not yet half the words it was (150 of 185 on the project panel, 124 of 146 on Team's
+  person panel); the rest are the notices, Team's lines about the person, and the choices' own words.
+- Panels: the rules choose among four waits (30 s, 2, 5, 9 min) as before; a wait set from the terminal to another
+  value shows no choice pressed.
+- Panels: page_cover's tour fails three rows that read the day's head (acme/api) and Team's computer line ("Online,
+  directly. Words compared." is now "Online, directly, under 5 ms. Words compared."); neither is on these panels.
