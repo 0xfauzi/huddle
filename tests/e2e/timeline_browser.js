@@ -31,7 +31,7 @@ const fail = m => { console.log('FAIL ' + m); process.exit(1); };
     return { hits, wide: document.documentElement.scrollWidth <= innerWidth, minTarget: Math.min(...ov), rows: cv.querySelectorAll('section.sess').length };
   });
   const shot = n => p.screenshot({ path: `${dir}/timeline-${n}.png` });
-  const radio = t => p.click(`#cv .zr9b:text-is("${t}")`);
+  const radio = t => p.locator("#cv .zr9").getByRole("radio", { name: t, exact: true }).click();  // (one of a few: the kit's)
   let g = await look();
   if (g.hits.length || !g.wide) fail('the day at 1440: ' + JSON.stringify(g));
   if (g.minTarget < 27.5) fail('a session target narrower than 28 px: ' + g.minTarget);

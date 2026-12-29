@@ -854,7 +854,7 @@ W.after=(P,V,g)=>{const who=C.$('#who',V);
  if(who)for(const li of who.querySelectorAll(':scope>li')){const n=li.querySelector('button[data-w]')?.dataset.w;if(!n||li.querySelector('.mw9p'))continue;
   li.append(h('button',{cls:'lnk mw9p','aria-label':`Write to ${n}, on ${n}’s Huddle page`,title:`Write to ${n}`,on:()=>W.toPerson(n,P.name,'')},'Write'))}
  /* then, second: to the sessions that run in the project */
- if(who&&!P.loose&&P.people?.some(q=>!q.me)&&!who.querySelector('.mw9go')){/* only where someone else is in the project */const open=ui.open==='project'&&ui.how!=='pages'&&C.side()?.w9;who.append(h('li',{cls:'mw9go'},h('button',{cls:'lnk'+(open?' on':''),'aria-expanded':String(!!open),'aria-label':`Write to the sessions in ${P.name}`,on:()=>open?C.closeSide():W.start({where:'project',proj:P.name})},'Write to the sessions')))}
+ if(who&&!P.loose&&P.people?.some(q=>!q.me)&&!who.querySelector('.mw9go')){/* only where someone else is in the project */const open=ui.open==='project'&&ui.how!=='pages'&&C.side()?.w9;who.append(h('li',{cls:'mw9go'},HUD.kit.act('msg','Write',()=>ui.open==='project'&&ui.how!=='pages'&&C.side()?.w9?C.closeSide():W.start({where:'project',proj:P.name}),{key:'hd:write',label:`Write to the sessions in ${P.name}`,more:String(!!open)})))}
  if(!C.side()?.w9){if(ui.open==='project')ui.open=null;return}
  const cv=C.$('#cv',V);if(!cv)return;const L=ui.phase==='sent'?(ui.sentList||[]):offered().filter(s=>ui.chosen.has(s.session)),ids=new Set(L.map(sessFor).filter(Boolean).map(v=>v.id));
  for(const e of cv.querySelectorAll(':scope>section.sess'))e.classList.toggle('mw9dim',!ids.has(e.dataset.s));};

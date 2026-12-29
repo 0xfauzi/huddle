@@ -421,10 +421,10 @@ def part_seen():
         P.fill("bob", "What you write", "Yes. All green, at ten.")
         P.do("bob", "press", key="Control+Enter")
         P.see("bob", "Answered at")
-        line = until(lambda: (lambda x: x if x and "and one more" in x[0] else None)(pill(P, "alice")), 30)
+        line = until(lambda: (lambda x: x if x and "and one more" in x[1] else None)(pill(P, "alice")), 30)
         P.check("alice's header line names bob's answer an answer and counts his message apart ('and one more'), "
                 "never 'bob answered you, two times'",
-                bool(line) and line[0].startswith("bob answered you") and "two times" not in line[0], pill(P, "alice"))
+                bool(line) and line[0].startswith("bob answered you") and "two times" not in line[0] and "+1" in line[0], pill(P, "alice"))
         P.check("... and its spoken words have no doubled stop", bool(line) and ".," not in line[1] and ".." not in line[1]
                 and line[1].endswith("and one more. Go to it"), line)
         P.shot("alice", "answer-and-message")

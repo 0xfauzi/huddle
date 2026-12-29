@@ -163,7 +163,7 @@ P9.after=(P,Vw,g)=>{const r9=FIND.r,q=findQ()&&r9&&(r9.folders.length||r9.files.
  /* Earlier: the newest 8 days' sessions stay, the rest fold under one link (60 rows were a wall) */
  {const ul=Vw.querySelector('#past ul'),li=ul?[...ul.children]:[];Vw.querySelector('#past .pm9')?.remove();if(li.length>10){const k=li.length-8;li.forEach((e,i)=>e.hidden=i>=8&&!S9.pastOpen);ul.after(h('p',{cls:'pm9'},S9.pastOpen?'':`and ${plural(k,'more session')} held, back to ${date(V().held?.from||Date.now())}. `,h('button',{cls:'lnk',on:()=>{S9.pastOpen=!S9.pastOpen;C.redraw()}},S9.pastOpen?'Fold them':'Show them')))}}
  /* the first busy day, once; while you were away */
- if(innerWidth<900&&busy()){const ul=Vw.querySelector('#who');if(ul&&!ul.querySelector('.f9li'))ul.append(h('li',{cls:'f9li'},h('button',{cls:'lnk',on:openFind,'aria-keyshortcuts':'/'},'Find')))}
+ if(innerWidth<900&&busy()){const ul=Vw.querySelector('#who');if(ul&&!ul.querySelector('.f9li')){const fb=HUD.kit.act('find','Find',openFind,{key:'hd:find9n'});fb.setAttribute('aria-keyshortcuts','/');ul.append(h('li',{cls:'f9li'},fb))}}
  const v=V();Vw.querySelector('.first9')?.remove();Vw.querySelector('.away9')?.remove();Vw.querySelector('.lead9')?.remove();
  const cv=Vw.querySelector('#cv');if(!cv)return;
  if(v.busy?.first&&!kv('firstSaid.'+P.name+'|'+dayKey()+'|shown')){{/* said where the folding is, in the fold row, not above the axis: the reader meets the rule at the thing it made */const lb=Vw.querySelector('section.fold9 .lb'),f9=h('p',{cls:'first9 in9'},'New today: from this day on, sessions near none of your work fold here.');if(lb)lb.children[0]?.after(f9);else cv.before(f9)}}
@@ -436,9 +436,9 @@ HUD.screens.folder={zoom:()=>'project',keep:()=>FO.repo!=null?{repo:FO.repo,dir:
 const FIND={r:null,seq:0};
 /* round 4: at a half-screen width the header has no room for a sixth word (it wrapped to a line of its own, where today's
    page keeps one line): Find then stands at the end of the day's line of people, and "/" opens it everywhere */
-function findBtn(){if(!busy())return;const nav=$('#zoom');if(!nav)return;const narrow=innerWidth<900;if(narrow){$('header #find9')?.remove();return}if(document.getElementById('find9'))return;const b=h('button',{id:'find9',cls:'f9b',on:openFind,'aria-keyshortcuts':'/'},'Find');nav.after(b)}
+function findBtn(){if(!busy())return;const nav=$('#zoom');if(!nav)return;const narrow=innerWidth<900;if(narrow){$('header #find9')?.remove();return}if(document.getElementById('find9'))return;const b=HUD.kit.ib('find','Find',openFind,{key:'hd:find9',keys:'/'});b.id='find9';b.classList.add('f9b');b.setAttribute('aria-keyshortcuts','/');nav.after(b)}
 addEventListener('resize',()=>{if(busy())findBtn()});
-function openFind(){S9.findOn=true;$('header').classList.add('finding9');let f=$('#find9f');if(!f){f=h('input',{id:'find9f',type:'search',placeholder:'A folder, a file, a person or a session','aria-label':'Find',autocomplete:'off',spellcheck:'false'});f.oninput=()=>{S9.find=f.value;S9.sel=0;S9.fall=null;ask();C.redraw()};f.onkeydown=keys;$('#zoom').after(f)}
+function openFind(){S9.findOn=true;$('header').classList.add('finding9');let f=$('#find9f');if(!f){f=h('input',{id:'find9f',type:'search',placeholder:'A folder, a file, a person or a session','aria-label':'Find a folder, a file, a person or a session',autocomplete:'off',spellcheck:'false'});f.oninput=()=>{S9.find=f.value;S9.sel=0;S9.fall=null;ask();C.redraw()};f.onkeydown=keys;$('#zoom').after(f)}
  f.value=S9.find;f.hidden=false;f.focus();ask()}
 function closeFind(back=true){S9.findOn=false;S9.find='';FIND.r=null;$('header').classList.remove('finding9');$('#find9f')?.remove();$('#find9a')?.remove();if(back)$('#find9')?.focus();C.redraw()}
 async function ask(){const q=S9.find.trim(),my=++FIND.seq;if(q.length<2){FIND.r=null;answers();return}const r=await get('find',{q});if(my!==FIND.seq)return;FIND.r=r||{folders:[],files:[],sessions:[],people:[],held:null,old:1};answers()}

@@ -318,11 +318,15 @@ button.wy9::after{content:none}button.wy9{animation:bre9 2.4s ease-in-out var(--
 /* with no repository to press there is no drawing to stand beside: the name and the button follow the words */
 .pbox>.rp9-name,.pbox>.rp9-after{position:static;margin-top:18px}.np9t{margin-top:26px;max-width:420px}.rp9-side .say{margin:0 0 14px}.rp9-name .f9{box-shadow:none}.rp9 .kl{position:absolute;font-size:14px;line-height:18px;color:var(--mid);white-space:nowrap}.rp9 .kl b{color:var(--ink);font-weight:600}
 @media(max-width:899px){.rp9-r{max-width:none}.rp9-r b,.rp9-r span{display:inline;margin-right:8px}.rp9-r span{display:inline-block}.rp9-name,.rp9-after{position:static;margin-top:18px}}
-.p9n{align-self:baseline;font-size:15px;color:var(--mid);text-decoration:underline;text-decoration-color:var(--bar);text-underline-offset:4px}
-.p9repo .lnk{font-size:15px}
+.p9n{align-self:center;margin-left:-6px}
+.p9repo{display:flex;align-items:center}#who .p9repo,#who .mw9go{margin-block:-8px}
 .pd9{position:relative;margin:8px 0 6px}.pdn{position:absolute;left:0;width:88px;text-align:right;font-size:16px;line-height:22px;font-weight:600;padding-right:4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pdn.out{color:var(--mid);font-weight:500}.pdn:not(:disabled):hover{text-decoration:underline;text-underline-offset:3px}.pdn[aria-pressed=true]{text-decoration:underline;text-decoration-thickness:2px}.pdn:disabled{cursor:default;color:var(--ink)}
 .pinfo{margin-top:10px}.repo9{list-style:none;display:flex;flex-direction:column;gap:6px;margin:4px 0 0;padding:0;font-size:15px}.repo9 code{font-size:15px;overflow-wrap:anywhere}
+/* the project's panel on the kit: a heading with its icon at the right, each repository with its own, the picked person's actions on one row */
+:is(#side,#side9) .rp9h{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:28px 0 2px}:is(#side,#side9) .rp9h>h3.h9{margin:0}.rp9h .kb9{margin-right:-10px}
+ul.repo9{gap:0}ul.repo9 li{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:40px}ul.repo9 li .kb9{margin-right:-10px}
+.pinfo .pk9a{flex-wrap:wrap;gap:0 18px;margin-top:4px}
 .nsec{position:relative;margin:0 28px;padding:0 0 26px;border-top:1px solid var(--rule)}
 .ns9{position:absolute;max-width:520px}.ns9.lab,.ns9.lab .nm9{text-align:right}#newsess .ns9.lab>.nm9{width:auto;max-width:none}.ns9 .nm9{display:block;margin:0;font-size:21px;line-height:25px;letter-spacing:-.025em;font-weight:600}
 .ns9 p{margin:1px 0 0;font-size:16px;line-height:22px;overflow-wrap:anywhere}.ns9 small{display:block;font-size:15px;line-height:20px;color:var(--mid);margin-top:6px}.ns9.act small{margin-top:10px}
@@ -364,9 +368,9 @@ body.side9on #tdraw .tax:not(.now){color:var(--off)}
 .tm-axis{position:absolute;left:0;right:0;top:0;height:30px}
 .tm-t{position:absolute;top:4px;font-size:14px;line-height:18px;color:var(--mid);transform:translateX(-50%);white-space:nowrap;font-variant-numeric:tabular-nums}
 .tm-t.st{transform:none}.tm-t.en{transform:translateX(-100%)}.tm-t.now{color:var(--ink);font-weight:600}
-.tm-acts{position:absolute;top:0;right:0;display:flex;gap:6px 18px;align-items:baseline;justify-content:flex-end;flex-wrap:wrap}
+.tm-acts{position:absolute;top:-10px;right:0;display:flex;gap:6px 18px;align-items:center;justify-content:flex-end;flex-wrap:wrap}
 .tm-acts.nar{position:static;justify-content:flex-start;margin-top:26px}
-.tm-acts .lnk{font-size:15px;color:var(--ink)}
+.tm-acts .lnk{font-size:15px;color:var(--ink)}.tm-ics{display:flex;gap:0}.tm-acts .ka9{color:var(--ink)}
 .tm-find{width:150px;font-size:15px}
 .tm-s{stroke:none}
 .tm-hair{fill:none;stroke-linecap:butt}
@@ -749,6 +753,10 @@ ul.opts9{list-style:none;margin:0 0 14px;padding:0;display:grid;gap:4px}ul.opts9
 .ns9.act.side{display:flex;align-items:center;gap:16px;text-align:left}.ns9.lab>.ns9.act.side{position:static;margin-top:18px;max-width:none}.ns9.act.side small{margin:0;flex:1}
 /* the rules' picks in the panel: one sentence of choices that wraps between choices, never a column of them */
 :is(#side,#side9) .give .opts9{display:inline;margin:0}:is(#side,#side9) .give .opts9 button{display:inline-block;white-space:nowrap;margin-right:.55em}:is(#side,#side9) .give{text-wrap:pretty}
+/* Before an agent acts, on the kit: the band, then who may say yes and how long, each a row of its own, then the few words */
+:is(#side,#side9) .kn9{margin:10px 0 2px}.g9who{display:flex;flex-direction:column;gap:10px;margin:16px 0 4px}.g9who .kp9{margin-top:2px}
+.g9who+p{margin-top:14px}.g9wt{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;font-size:15px;line-height:20px;color:var(--mid)}
+:is(#side,#side9) .g9r{margin-bottom:4px}:is(#side,#side9) .g9n+.row9{margin-top:6px}:is(#side,#side9) .kw9{margin-top:14px}
 /* a grey name outside the project darkens under the pointer, never underlined: the one being added moves up from under it */
 .pdn.out:not(:disabled):hover{text-decoration:none;color:var(--ink)}.pd9.nh9 .pdn.out:not(:disabled):hover{color:var(--mid)}
 /* type from the agreed sets: repository names in Spline, the rules' note at 15/21, refusing's note and Cancel at 15/20 */
@@ -929,7 +937,7 @@ button.mr9b:hover .mr9n b{text-decoration:underline;text-decoration-thickness:2p
 .mx9w{display:block;font-size:15px;line-height:21px;color:var(--ink);margin:2px 0 0}.mx9w.mg{font-weight:600}.mx9w.wf{color:var(--mid)}
 .mx9>li .row9{margin-top:10px}.mx9e{margin:0 0 10px;font-size:15px}
 /* "Write to them": the last item of the project's people line */
-#who .mw9go .lnk{font-size:15px;color:var(--ink);text-decoration-color:var(--ink)}#who .mw9p{margin-left:8px;font-size:14px;color:var(--ink)}#who .mw9go .lnk.on{text-decoration-thickness:2px}
+#who .mw9go .ka9{color:var(--ink)}#who .mw9p{margin-left:8px;font-size:14px;color:var(--ink)}
 /* while Write is open the day dims the sessions that would not get it; the arrival thread sits over the strands */
 #cv>section.sess.mw9dim>svg{opacity:.16}#cv>section.sess.mw9dim>.lb,#cv>section.sess.mw9dim>.en{opacity:.32}
 #cv>section.sess>svg,#cv>section.sess>.lb{transition:opacity .2s}
@@ -1007,6 +1015,8 @@ button.mr9b:hover .mr9n b{text-decoration:underline;text-decoration-thickness:2p
 #side9 .rg-h3{display:flex;align-items:baseline;gap:12px}
 #side9 .rg-h3 .lnk{margin-left:auto;font-size:15px;font-weight:400}
 #side9 div.rg-h3{margin:28px 0 6px}#side9 div.rg-h3>h3{margin:0}
+/* a person on the kit: the band of what they may do in their colour, for how long, the messages as one of three */
+#side9 .ko9{margin:8px 0 6px}#side9 .rg9h{margin-top:12px}#side9 .rg-more{gap:0 18px}#side9 ul.l9 li .kb9{flex:none;margin-right:-10px}
 #side9 .rg-why{margin-top:8px}
 .rg-msg{position:relative;margin:10px 0 4px}
 .rg-ml{position:absolute;font-size:13px;line-height:16px;color:var(--mid);white-space:nowrap}
@@ -1280,14 +1290,11 @@ ul.hl9 li .k{grid-column:3;grid-row:1}
 #cover .tm-t.st{margin-left:0}
 /* ---------- team (p9-team): the links in one line, the rest under one word; steps under a name ---------- */
 .tm-acts:not(.nar){flex-wrap:nowrap;white-space:nowrap}
-.tm-acts .tm-rest{position:absolute;right:0;bottom:100%;margin-bottom:10px;display:flex;gap:6px 18px;white-space:nowrap}
 /* (a big team's links take two lines below 1420: the rest opens under the second, beside the word that opened it) */
-@media(max-width:1419px){.tm-acts.big:not(.nar) .tm-rest{bottom:auto;top:100%;margin:5px 0 0}}
-.tm-acts.nar .tm-rest{position:static;flex-basis:100%;margin:0;flex-wrap:wrap}
 .tm-acts{font-size:15px;line-height:21px;font-weight:400;letter-spacing:normal}.tm-acts .tm-find{width:128px;font:inherit;padding:0 0 6px}.tm-acts .tm-find::placeholder{color:var(--off)}
 /* a big team: Find a person at the names' x, the links after it on the same line, the last at the right margin */
 .tm-acts.big:not(.nar){flex-wrap:wrap;justify-content:flex-end;gap:5px 18px}.tm-acts.big .tm-find{flex:1 1 88px;width:88px;min-width:0;max-width:128px}
-.tm-acts .tm-g{display:contents}.tm-acts.big:not(.nar)>.tm-g{display:flex;gap:18px;align-items:baseline;justify-content:flex-end}
+.tm-acts .tm-g{display:contents}.tm-acts.big:not(.nar)>.tm-g{display:flex;gap:6px;align-items:center;justify-content:flex-end}
 .tm-acts.big:not(.nar)>.tm-g:first-child{flex:1 0 auto}.tm-acts.big:not(.nar) .lnk{flex:none}
 .tm-r>.row9{margin-top:12px}
 /* (on a phone a button on the Team keeps the pill's 34 px; its target grows to 44 px around it, moving nothing) */
@@ -1488,7 +1495,7 @@ textarea.f9{resize:none;overflow:hidden;min-height:0;display:block;white-space:p
 #todo .ap9h{margin-left:22px}#todo .ap9h small{font-size:13px;color:var(--mid);display:block}#todo .ap9h .s2{margin-top:8px}
 #todo .ap9h .ap9cmd{display:block;font-size:15px;line-height:22px;font-weight:500;margin:4px 0 12px;color:var(--ink);background:none;padding:0;white-space:pre-wrap;overflow-wrap:anywhere}
 #todo .ap9h p{margin:0 0 8px}
-.ap9l{margin:0 0 0 22px;font-size:14px;color:var(--mid)}
+.ap9l{display:flex;flex-wrap:wrap;gap:0 18px;margin:0 0 0 22px}
 .stop.ap9a .ln1{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;margin:0 0 4px;color:var(--inv)}.stop.ap9a .ap9cmd{margin:6px 0 14px}
 .stop.ap9a .ap9n{display:block;width:100%;margin:12px 0 0;background:none;color:var(--inv);box-shadow:inset 0 -1.5px var(--invmid);border:0;font:500 15px/22px Host;padding:4px 0}
 .stop.ap9a .ap9n::placeholder{color:var(--invmid)}
@@ -1524,9 +1531,7 @@ textarea.f9{resize:none;overflow:hidden;min-height:0;display:block;white-space:p
 /* ==== timeline (zoom.js): the part of the day the project's clock shows ==== */
 #cv .zr9{position:absolute;display:flex;gap:4px 18px;flex-wrap:wrap;align-items:baseline;font-size:13px;line-height:18px;z-index:2}
 #cv .zr9.up{justify-content:flex-end}
-#cv .zr9b{color:var(--mid);font-size:13px;line-height:18px;padding:3px 0;margin:-3px 0;text-decoration:none;cursor:pointer}
-#cv .zr9b:hover{color:var(--ink)}
-#cv .zr9b[aria-checked=true]{color:var(--ink);font-weight:600;text-decoration:underline;text-decoration-thickness:1.5px;text-underline-offset:4px;cursor:default}
+#cv .zr9 .ko9 button,#who .zr9 .ko9 button{min-height:28px;padding:0 12px;font-size:13px;line-height:17px}#cv .zr9 .ko9,#cv .zr9 .ka9{margin-top:-6px}#cv .zr9 .ka9{min-height:28px;font-size:13px}
 #cv .zr9now{font-size:13px;line-height:18px;color:var(--ink)}
 #cv .zh9{position:absolute;top:-4px;height:28px;z-index:1;cursor:ew-resize;border-radius:6px}
 #cv .zh9:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
@@ -1619,7 +1624,7 @@ textarea.wtx9::selection{color:transparent;background:color-mix(in srgb,var(--mi
 #cv>section.sess.mw9dim{opacity:1}
 .mw9dim>svg{opacity:.18}.mw9dim>.lb,.mw9dim>.en{opacity:.3}
 /* Find: a field in the tabs' place */
-#find9{margin-left:20px;min-height:36px;color:var(--mid);text-decoration:underline;text-decoration-color:var(--bar);text-underline-offset:4px;font-size:15px}
+#find9{margin-left:14px;color:var(--mid)}#find9:hover{color:var(--ink)}
 header.finding9 #zoom,header.finding9 #find9{display:none}
 #find9f{margin-left:auto;width:min(420px,60vw);min-height:36px;padding:6px 2px;border:0;border-bottom:1.5px solid var(--ink);background:none;color:var(--ink);font:400 16px/22px Host,system-ui,sans-serif;outline:none}
 #find9f::placeholder{color:var(--mid)}
@@ -1636,13 +1641,13 @@ header.finding9 #zoom,header.finding9 #find9{display:none}
 .fa9h,.fa9n{margin:12px 18px 0;font-size:13px;line-height:18px;color:var(--mid);text-wrap:pretty}
 .fa9n{font-size:15px;line-height:21px;color:var(--ink);margin-top:4px}
 /* Finding something again (search.js): Find in the header, the field as the headline, narrowing, the kept days, the matches */
-#srch9{margin-left:20px;min-height:36px;color:var(--mid);text-decoration:underline;text-decoration-color:var(--bar);text-underline-offset:4px;font-size:15px}
-#srch9:hover,#srch9[aria-pressed=true]{color:var(--ink);text-decoration-color:var(--ink)}header.srch9on #zoom i{opacity:0}
+#srch9{margin-left:14px;color:var(--mid)}
+#srch9:hover,#srch9[aria-pressed=true]{color:var(--ink)}header.srch9on #zoom i{opacity:0}
 .sr9top{margin-top:34px}.sr9h{flex:1;min-width:0;width:100%}
 .sr9q{display:block;width:100%;max-width:none;border:0;border-bottom:1.5px solid var(--bar);border-radius:0;background:none;color:var(--ink);font-family:Host,system-ui,sans-serif;padding:0 0 8px;outline:none}
 .sr9q:focus{border-bottom-color:var(--ink)}.sr9q::placeholder{color:var(--mid)}.sr9q::-webkit-search-cancel-button{display:none}
 .sr9say{margin:14px 0 0;font-size:15px;line-height:21px;color:var(--mid);max-width:78ch;text-wrap:pretty}.sr9say .ink{color:var(--ink)}
-.sr9nar{margin-top:22px}.sr9n{margin:0;font-size:14px;line-height:26px;color:var(--mid)}.sr9nl{display:inline-block;width:92px;color:var(--mid)}
+.sr9nar{margin-top:22px}.sr9fr{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;margin-bottom:10px}.sr9by{display:flex;flex-wrap:wrap;gap:0 16px}.sr9by .ka9.sr9op{color:var(--ink);font-weight:500}.sr9by .ka9[aria-expanded=true] .ic9{transform:rotate(180deg)}.sr9on9{display:flex;flex-wrap:wrap;align-items:center;gap:6px 16px;margin-top:8px;font-size:14px;color:var(--mid)}.sr9chip{display:inline-flex;align-items:center;gap:2px}.sr9chip b{color:var(--ink);font-weight:500}.sr9chip .kb9{width:32px;height:32px}.sr9n{margin:0;font-size:14px;line-height:26px;color:var(--mid)}.sr9nl{display:inline-block;width:92px;color:var(--mid)}
 .sr9n .lnk{font-size:14px;color:var(--ink)}.sr9nb{margin-right:4px}.sr9n>.sr9nb:not(:has(+.sr9c)){margin-right:18px}.sr9c{font-variant-numeric:tabular-nums;margin-right:10px}.sr9n .sr9op{text-decoration-color:var(--ink);font-weight:600}.sr9vals{margin-top:2px}.sr9on b{color:var(--ink);font-weight:600}.sr9on .sr9x9{color:var(--mid)}.sr9on .sr9all9{margin-left:18px}.sr9n.sr9x{padding-left:92px;line-height:19px;margin-top:4px}
 .sr9d{position:relative;margin-top:30px}.sr9d .tm-r{white-space:nowrap}.sr9d .tm-t.st{margin-left:0}.sr9more{margin:0;font-size:13px;color:var(--mid)}
 .sr9day h2{display:flex;align-items:baseline;gap:16px;font-size:15px;font-weight:600;margin:30px 0 6px}.sr9od{margin-left:auto;font-weight:400}
@@ -1735,6 +1740,7 @@ header.finding9 #zoom,header.finding9 #find9{display:none}
 @media(max-width:899px){.th9row>.th9f{grid-column:1}}
 /* ---- round 2 ---- */
 /* a near row's meta stays within 640 px and wraps under itself; the row never widens */
+#cv .lb .kb9.tk9{width:30px;height:30px;vertical-align:middle;margin-block:-8px}#cv .lb .kb9.tk9 .ic9{width:19px;height:19px}
 #cv .lb small.meta9:has(.near9){display:inline-block;max-width:640px}
 #cv .lb.fold9 small.meta9{display:block;max-width:640px}
 #cv .lb.fold9 p{max-width:640px}
@@ -1991,9 +1997,6 @@ section.fold9 svg path.tm-hair{stroke-linecap:round}
 .en .cmp9 .two{flex-wrap:wrap;align-items:center}.en .cmp9w{display:block;margin-top:6px;color:var(--ink)}
 @media(max-width:899px){.en .cmp9{flex-basis:100%}}
 /* at 720 the range words stand on the people line (#who): the chosen one marked as at 1440 */
-#who .zr9b{color:var(--mid);font-size:13px;line-height:18px;padding:3px 0;margin:-3px 0;text-decoration:none;cursor:pointer;background:none;border:0;font-family:inherit}
-#who .zr9b:hover{color:var(--ink)}
-#who .zr9b[aria-checked=true]{color:var(--ink);font-weight:600;text-decoration:underline;text-decoration-thickness:1.5px;text-underline-offset:4px;cursor:default}
 #who .zr9now{font-size:13px;line-height:18px;color:var(--ink)}
 /* the header line: after words in quotes (not bold), the time is not bold either */
 #waits>.k .b9~.d9{font-weight:400}
@@ -2043,8 +2046,8 @@ section.fold9 svg path.tm-hair{stroke-linecap:round}
 #next .act:has(>.kw9){flex-wrap:wrap}#next .act>.key.kw9{flex:1 1 190px}#next .act:has(>.kw9)>.k{margin-left:auto}
 /* work asked for (tasks.js): the New session row's columns, one row a task */
 .tsk9{margin:0 28px;padding:22px 0 30px;border-top:1px solid var(--rule)}@media(max-width:899px){.tsk9{margin:0 16px}}
-.tsk9h{display:flex;align-items:baseline;gap:4px 24px;flex-wrap:wrap}.tsk9h h2{margin:0;font-size:15px;font-weight:600}
-.tsk9s{margin:6px 0 0;font-size:15px;line-height:21px;color:var(--mid)}.tsk9s.more{margin:4px 0 0 calc(var(--tskl,0px) - 300px);width:300px;text-align:right}
+.tsk9h{display:flex;align-items:center;gap:4px 24px;flex-wrap:wrap}.tsk9ha{display:flex;gap:2px 18px;flex-wrap:wrap}.tsk9h h2{margin:0;font-size:15px;font-weight:600}
+.tsk9s{margin:6px 0 0;font-size:15px;line-height:21px;color:var(--mid)}.tsk9f{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;margin-top:10px}.tsk9s.more{margin:4px 0 0 calc(var(--tskl,0px) - 300px);width:300px;text-align:right}
 .tsk9e{margin:10px 0 0;font-size:19px;line-height:25px;letter-spacing:-.015em;max-width:62ch}
 .tsk9g{width:var(--tskl,auto);text-align:right;margin:26px 0 0;font-size:13px;line-height:18px;font-weight:400;color:var(--mid)}
 .tsk9r{display:grid;grid-template-columns:var(--tskc);align-items:start;padding:16px 0 4px}
@@ -2053,7 +2056,7 @@ section.fold9 svg path.tm-hair{stroke-linecap:round}
 .tsk9r.over .tsk9l .nm9,.tsk9r.over .tsk9l p{color:var(--mid)}
 .tsk9d{margin-top:11px;overflow:visible}
 .tsk9a{font-size:15px;line-height:20px;min-width:0}.tsk9a .st{margin:2px 0 0;color:var(--mid);overflow-wrap:anywhere}.tsk9a small{display:block;margin-top:2px;font-size:13px;line-height:18px;color:var(--mid)}
-.tsk9b{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;margin-top:10px}.tsk9b .lnk{font-size:15px}
+.tsk9b{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:4px 14px;margin-top:8px}.tsk9b .ka9{min-height:36px}
 .tsk9err{margin:8px 0 0;font-size:15px;line-height:20px;color:var(--ink);font-weight:600}
 .tsk9w{margin-top:8px}.tsk9t{resize:none;overflow:hidden;line-height:20px}
 .tsk9o{margin:10px 0 8px calc(var(--tskl,600px) - 600px);width:600px;max-width:100%}.tsk9.sm .tsk9o{margin-left:0}
@@ -2068,7 +2071,7 @@ section.fold9 svg path.tm-hair{stroke-linecap:round}
 .hap9{margin:0 28px;padding:22px 0 30px;border-top:1px solid var(--rule);display:grid;grid-template-columns:minmax(0,680px) minmax(0,440px);column-gap:72px;row-gap:28px;align-items:start}
 .hap9.one{grid-template-columns:minmax(0,1fr)}.hap9.side{margin-right:432px}@media(max-width:899px){.hap9{margin:0 16px}}
 .hap9 h2{margin:0 0 4px;font-size:15px;line-height:20px;font-weight:600}.hap9 h3{margin:14px 0 2px;font-size:13px;line-height:18px;font-weight:600;color:var(--ink)}
-.hap9f{margin:0 0 12px;font-size:14px;line-height:22px;color:var(--mid)}.hap9f .lnk{font-size:inherit}.hap9f .pick{font-weight:500;text-decoration-thickness:1px;text-underline-offset:4px}
+.hap9f{margin:0 0 14px;font-size:14px;line-height:22px;color:var(--mid)}.hap9fr{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px}.hap9fl{margin:8px 0 0;font-size:13px;line-height:18px}.hap9pk .pick{font-size:14px;font-weight:500;color:var(--ink);text-decoration-thickness:1px;text-underline-offset:4px}
 .hap9l>li.part{opacity:.28}.hap9l{scroll-snap-type:y proximity}.hap9l>li{scroll-snap-align:end}.hap9l{position:relative;list-style:none;margin:0;padding:0 0 2px;max-height:416px;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;border-radius:2px}
 .hap9r,.hap9g,.hap9l>.hap9e{display:grid;grid-template-columns:52px 22px minmax(0,1fr);align-items:baseline;padding:4px 0;font-size:14px;line-height:19px;color:var(--mid)}
 .hap9r time,.hap9g time{font-variant-numeric:tabular-nums;color:var(--mid)}.hap9r>i{align-self:center;width:14px;height:3px;border-radius:2px;background:var(--who)}
@@ -2082,7 +2085,8 @@ section.fold9 svg path.tm-hair{stroke-linecap:round}
 .hap9e{margin:6px 0 0;font-size:14px;line-height:19px;color:var(--mid);max-width:44ch}
 /* at a glance (feed.js): above the day, or kept at the window's foot */
 .hap9top{margin:-6px 28px 14px;font-size:14px;line-height:19px}
-.hap9top .hap9z{margin:0 0 4px;color:var(--mid)}.hap9top .hap9z b{color:var(--ink);font-weight:600;margin-right:4px}
+.hold9 .ka9.tk9{min-height:24px;gap:5px;margin-left:8px;font-size:13px;vertical-align:middle;margin-block:-4px}.hold9 .ka9.tk9 .ic9{width:16px;height:16px}
+.hap9top .hap9z{margin:0 0 4px;color:var(--mid)}.hap9z .kb9,.hap9z .ka9{vertical-align:middle;margin-block:-10px}.hap9z .kb9{width:32px;height:32px}.hap9top .hap9z b{color:var(--ink);font-weight:600;margin-right:4px}
 .hap9top .hap9y{max-height:none;overflow:visible;margin:0;padding:0}@media(max-width:899px){.hap9top{margin-left:16px;margin-right:16px}}
 /* What of a project reaches this computer's screen (notice.js): sentences, the chosen words underlined; a time of day
    typed where it lives in the sentence */

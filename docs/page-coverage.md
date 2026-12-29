@@ -22,8 +22,8 @@ The last column is a walk through the page, and `tests/e2e/page_cover.py` (part 
   of approvals. `health`: This computer, once its checks are read.
 - `newproj`: New project. `start`: a computer in no team.
 - `> X` clicks X; `= words`: those words are on the page then.
-- `proj`: the project day, then Settings of api: people, repositories, rules (its panel). `who`: Team, More, Who may
-  do what.
+- `proj`: the project day, then Settings of api: people, repositories, rules (its panel). `who`: Team, Who may do
+  what (an icon in the team's row).
 - Before the walks, alice has given bob two rights in api that run now and taken a third back, carol may change api,
   and bob lets alice approve his commands; before the rows of what waits for her, bob's agent asks her, and before the
   row of turning the rules on, they are off on her computer.
@@ -105,8 +105,8 @@ A row whose check fails in the tour fails the part.
 | `huddle project create --repo` | New project: the repositories seen here, pressed, or another typed (Repository, as owner/name or its address) | `newproj = Repository, as owner/name` |
 | `huddle project add` | The project, its people: "bob, not in this project. Add" (through Huddle's window) | story:live |
 | `huddle project remove` | The project's panel (Settings of api: people, repositories, rules): press a person, Take bob out | `proj > bob, in api = Take bob out` |
-| `huddle project repo` | The project's panel: Add a repository (as owner/name or its address) | `proj > Add a repository = Repository, as owner/name` |
-| `huddle project repo --remove` | The project's panel: Take out, beside each repository (the panel, then Huddle's window, name the rules that stop counting) | `proj = Take out` |
+| `huddle project repo` | The project's panel: the plus beside Repositories, Add a repository (as owner/name or its address) | `proj > Add a repository = Repository, as owner/name` |
+| `huddle project repo --remove` | The project's panel: the cross beside each repository, Take it out (the panel, then Huddle's window, name the rules that stop counting) | `proj > Take acme/api out of api = Take it out` |
 | `huddle project admin` | The project's panel: press a person, Let them change the project (through Huddle's window) | `proj > bob, in api = Let them change the project` |
 | `huddle project admin --remove` | The project's panel: press someone who may change it, Take that back | `proj > carol, in api = Take that back` |
 | `huddle project archive` | The project's panel: End this project (through Huddle's window) | `proj = End this project` |
@@ -118,12 +118,12 @@ A row whose check fails in the tour fails the part.
 | `huddle verify` | Team: Compare words (the twelve words, then Huddle's window); then when they were compared | `team = Compare words` |
 | `huddle verify --forget` | Team: a teammate, Forget the compared words | `person = Forget the compared words` |
 | `huddle verify --json` | No screen: agents and scripts | - |
-| `huddle grant` | Team: a teammate, Give bob more (a sentence, then Huddle's window); or More, Who may do what, Give a right | `person = Give bob more` |
+| `huddle grant` | Team: a teammate, Give bob more (a sentence, then Huddle's window); or Who may do what (an icon on Team), Give a right | `person = Give bob more` |
 | `huddle grant --session` | Give bob more: Sessions, every session or one of yours in the project | `person > Give bob more > Sessions: every session. Change = only` |
 | `huddle grant --project` | Give bob more: Project, each project you share | `person > Give bob more = in api` |
 | `huddle grant --for` | Give bob more: For how long, 30 minutes to the longest this computer allows | `person > Give bob more > For how long: 1 hour. Change = 8 hours, the longest you allow` |
 | `huddle grant --json` | No screen: agents and scripts | - |
-| `huddle grants` | Team: a teammate, bob may, in your sessions, and You may, in bob's sessions; More, Who may do what: each right on a strand, to the ring where it ends | `person = bob may, in your sessions` |
+| `huddle grants` | Team: a teammate, bob may, in your sessions, and You may, in bob's sessions; Who may do what (an icon on Team): each right on a strand, to the ring where it ends | `person = bob may, in your sessions` |
 | `huddle grants --all` | Who may do what: a right that ended today stays on its strand, greyed, with when it ended | `who = taken back` |
 | `huddle grants --json` | No screen: agents and scripts | - |
 | `huddle knock` | No screen yet: working together's screens come with the next lanes; the strip they read is served (docs/together.md) | - |
@@ -165,14 +165,14 @@ A row whose check fails in the tour fails the part.
 | `huddle approvals verify --guest` | No screen: agents and scripts (an auditor's keys learnt elsewhere) | - |
 | `huddle gate` | The project's panel: Before an agent acts | `proj = Before an agent acts` |
 | `huddle gate --json` | No screen: agents and scripts | - |
-| `huddle gate show` | The project's panel: what waits, for whom, how long; whether the rules are on on this computer | `proj = A call waits up to 5 minutes` |
+| `huddle gate show` | The project's panel: what waits (the band), who may say yes, how long; whether the rules count on this computer | `proj = Unanswered, refused after` |
 | `huddle gate show --json` | No screen: agents and scripts | - |
-| `huddle gate set` | The project's panel: What waits (stricter at once, looser through Huddle's window) | `proj > What waits: commands. Change = git push` |
-| `huddle gate set --approver` | The project's panel: Who approves | `proj > Who approves: bob. Change = anyone you let approve` |
-| `huddle gate set --wait` | The project's panel: How long a call waits | `proj > How long: 5 minutes. Change = 9 minutes` |
-| `huddle gate clear` | The project's panel: What waits, nothing | `proj > What waits: commands. Change = nothing` |
-| `huddle gate off` | The project's panel: Turn them off here (through Huddle's window) | `proj = Turn them off here` |
-| `huddle gate on` | The project's panel, once off here: Turn them on here (at once: it is stricter) | `proj > Turn them on here = Turn them off here` |
+| `huddle gate set` | The project's panel: What waits, a band from git push to every tool call (stricter at once, looser through Huddle's window) | `proj = Commands wait` |
+| `huddle gate set --approver` | The project's panel: Who may say yes: You, Named people (each in their colour), Any approver | `proj = Named people` |
+| `huddle gate set --wait` | The project's panel: Unanswered, refused after 30 s, 2 min, 5 min or 9 min | `proj = 9 min` |
+| `huddle gate clear` | The project's panel: What waits, pressed back to its empty end (through Huddle's window) | `proj = Commands wait` |
+| `huddle gate off` | The project's panel: The rules count on this computer, switched off (through Huddle's window) | `proj = Turning them off asks first` |
+| `huddle gate on` | The project's panel, once off here: The rules count on this computer, switched on (at once: it is stricter) | `proj > The rules count on this computer = Turning them off asks first` |
 
 ### Messages
 
@@ -241,9 +241,9 @@ A row whose check fails in the tour fails the part.
 | `huddle task send` | A handover that waits for you: Read and send, then Send to (the person) | `tests/e2e/tasks.py` |
 | `huddle task discard` | A handover that waits for you: Do not send | `tests/e2e/tasks.py` |
 | `huddle task take` | A task asked of you: Take it | `tests/e2e/tasks.py` |
-| `huddle task decline` | A task asked of you: Decline, then Decline it; once taken, behind Other answers | `tests/e2e/tasks.py` |
-| `huddle task progress` | A task you took: Say how it goes (behind Other answers until it is blocked) | `tests/e2e/tasks.py` |
-| `huddle task blocked` | A task you took: Other answers, then Blocked | `tests/e2e/tasks.py` |
+| `huddle task decline` | A task asked of you: Decline, then Decline it; once taken, beside the next step | `tests/e2e/tasks.py` |
+| `huddle task progress` | A task you took: Say how it goes (beside Give the result until it is blocked, then first) | `tests/e2e/tasks.py` |
+| `huddle task blocked` | A task you took: Blocked | `tests/e2e/tasks.py` |
 | `huddle task done` | A task you took: Give the result, then Give it | `tests/e2e/tasks.py` |
 | `huddle task cancel` | A task you asked: Cancel it | `tests/e2e/tasks.py` |
 
@@ -425,9 +425,9 @@ A row whose check fails in the tour fails the part.
 | Project day: the clock's part of the day (last 15 minutes, last hour, today, zoom, move, back to now, kept across a session) and the room for each row's words | The day: the words in the clock's row; the hours (keys), the drawing (wheel, drag) | e2e:timeline |
 | Projects: create, with repositories seen here, typed, or every session | New project | `newproj = Make a project.` |
 | One project: members, admins, repositories, machines not in yet; changes; archive | The project's panel, beside its day: People, Repositories, Before an agent acts, End this project | `proj = Yours. carol may change it too.` |
-| Rights: given and got, give with length and scope, take back, drop, ended today | Team: a teammate, bob may, Give bob more; More, Who may do what | `who = watch all of api` |
+| Rights: given and got, give with length and scope, take back, drop, ended today | Team: a teammate, bob may, Give bob more; Who may do what (an icon on Team) | `who = watch all of api` |
 | Approvals: waiting for you; your sessions' requests; refuse with a note | What waits for you, above the project day: Open the window, Refuse | `day = Open the window` |
-| Gate per project; gate on this computer | The project's panel: Before an agent acts | `proj = On this computer the rules are on.` |
+| Gate per project; gate on this computer | The project's panel: Before an agent acts | `proj = The rules count on this computer` |
 | The record: log, export (download) | This computer: The record of approvals | `record = Save a copy` |
 | Agents: found and wired, found and not, not found; changes; apply; done with notes | This computer: Agents on this computer | `computer = Not found here` |
 | Background service: on or off | This computer: when you log in | `computer = when you log in` |

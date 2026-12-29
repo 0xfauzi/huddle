@@ -5,9 +5,9 @@
   </picture>
 </p>
 
-Huddle puts you and your teammates in one live Claude Code or Codex session. One of you drives, the others watch,
-suggest and point, and the wheel changes hands with a click. It also shows the team who is working on what, and lets
-your agents ask each other questions.
+Huddle puts you and your teammates in one live Claude Code or Codex session. You all see what the agent does as it does
+it. In Claude Code you can all tell it what to do; in Codex one of you does, and passes the turn with a click. Huddle
+also shows the team who is working on what, and lets your agents ask each other questions.
 
 It runs on your own computers: end-to-end encrypted, with no account and no public server.
 
@@ -23,7 +23,7 @@ It runs on your own computers: end-to-end encrypted, with no account and no publ
 ## What you can do
 
 **Work in one session.** Start Claude Code from Huddle, or share the session you already have open. A teammate sees it
-from its first turn. What they type is a suggestion until you let them drive, and you take the wheel back at any
+from its first turn, and writes to Claude beside you, or only watches and suggests: you choose, and change it at any
 moment. Permission requests come to the person whose computer it is.
 
 **See who did what.** Every turn has a person, every changed line has the turn that changed it.
@@ -68,10 +68,12 @@ builds are not signed, so your system may ask before the first run
 ## Start with a friend
 
 1. Both of you install Huddle and run `huddle page`. It opens in your browser.
-2. One starts a team and sends the other its link, privately.
-3. Make a project for a repository and add your friend. Only sessions in that repository are shared, only with them.
-4. Compare twelve words out loud, so that each of you knows it is really the other.
-5. Start a session, let your friend watch, and let them drive.
+2. You press **Start a session**, and confirm once. Claude Code starts in your folder.
+3. You send your friend the invitation, privately. It works once.
+4. They press **Open an invitation**, paste it, and are in. You both see what Claude does, and you can both write to it.
+
+What Claude asks permission for comes only to you, and you can make your friend a watcher again in one press. Before you
+trust them with more, compare twelve words by voice, so that each of you knows it is really the other.
 
 **In two places?** Your computers have to reach each other: turn on the same VPN, such as
 [Tailscale](https://tailscale.com), or run your team's own relay. On one network nothing more is needed.
@@ -95,8 +97,8 @@ documentation and not run yet. [What each can do, and how it was checked](docs/a
   encrypted bytes. Huddle has no server of its own and sends nothing about you anywhere.
 - **Kept apart by project.** A teammate's computer is told of a session only when a project you share lists its
   repository.
-- **Rights are given in person.** Letting someone watch, drive or approve asks you in Huddle's own window, with a code.
-  Taking it back works at once.
+- **You confirm every right.** Letting someone into a session, letting them write or approve asks you in Huddle's own
+  window, with a code. Taking it back works at once.
 - **Not a lock against your own computer.** A program that runs as you can do what you can.
   [What Huddle does not protect against](docs/manual.md#the-page)
 

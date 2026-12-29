@@ -423,23 +423,20 @@ S.draw=()=>{if(!T){D.mount(h('section',{id:'team'},h('p',{cls:'lead9'},err||'Rea
  /* what waits for you stands beside the headline, so the drawing stays on the first screen: two in full, the rest in
     one line that opens them; only the first has a filled button */
  if(WT9.length){const shown=ui.allWaits||WT9.length<=2?WT9:WT9.slice(0,2),more=WT9.length-shown.length;
-  const els=shown.map((w,i)=>{const e=w.el||h('div',{cls:'tm-wait','data-fy':w.k||null},h('p',{},w.t),w.b?(w.later?D.row(D.btn(w.b,w.go,'k s',w.a?{'aria-label':w.a}:{}),D.lnk('Not now',w.later)):D.btn(w.b,w.go,'k s',w.a?{'aria-label':w.a}:{})):null);if(i)for(const b of e.querySelectorAll('button.k:not(.o)'))b.classList.add('o');return e});
-  if(more)els.push(h('div',{cls:'tm-wait tm-wmore','data-fy':WT9.slice(shown.length).map(w=>w.k).filter(Boolean).join(' ')||null},D.lnk(`${capital(num(more))} more ${more===1?'waits':'wait'} for you`,()=>{ui.allWaits=true;C.redraw();requestAnimationFrame(()=>C.$('#team .tm-waits .tm-wait:nth-child(3) button')?.focus())})));
+  const els=shown.map((w,i)=>{const e=w.el||h('div',{cls:'tm-wait','data-fy':w.k||null},h('p',{},w.t),w.b?(w.later?D.row(D.btn(w.b,w.go,'k s',w.a?{'aria-label':w.a}:{}),HUD.kit.ib('clock','Not now',w.later,{key:'tm:later:'+(w.k||i),cls:'q'})):D.btn(w.b,w.go,'k s',w.a?{'aria-label':w.a}:{})):null);if(i)for(const b of e.querySelectorAll('button.k:not(.o)'))b.classList.add('o');return e});
+  if(more)els.push(h('div',{cls:'tm-wait tm-wmore','data-fy':WT9.slice(shown.length).map(w=>w.k).filter(Boolean).join(' ')||null},HUD.kit.act('down',`${more} more`,()=>{ui.allWaits=true;C.redraw();requestAnimationFrame(()=>C.$('#team .tm-waits .tm-wait:nth-child(3) button')?.focus())},{key:'tm:waits',label:`${capital(num(more))} more ${more===1?'waits':'wait'} for you`})));
   top.append(h('div',{cls:'tm-waits',role:'region','aria-label':'Waits for you'},els,Q9.map(w=>w.el)))}
  else if(Q9.length)top.append(h('div',{cls:'tm-waits'},Q9.map(w=>w.el)));
  /* No window on this computer: nothing up front; what needs it says so on itself (D.win), This computer says why */
  const big=M.people.length>8;
  /* what can be done from here: one line at the right of the clock, Invite someone and This computer, and one more word
     that opens the rest; a big team finds a person there too */
- const rest=[HUD.screens.write?D.lnk('Write to everyone',()=>{const ppl=M.people.filter(q=>q.name!==C.me()&&!q.removed).map(q=>q.name);if(ppl.length)HUD.screens.write.writeTo(ppl,{where:'team'});else HUD.screens.write.open({where:'team',how:'all'});openPanel('w9')}):null,HUD.screens.rights?D.lnk('Who may do what',()=>HUD.nav.place('rights')):null,D.lnk('Last week',()=>HUD.nav.place('sum',{period:'lastweek',scope:{kind:'all'}}),{'aria-label':'What last week came to, in all projects'})].filter(Boolean);
- const more=rest.length?D.lnk(ui.more?'Less':'More',()=>{ui.more=!ui.more;C.redraw();requestAnimationFrame(()=>C.$('#team .tm-acts .tm-more')?.focus())},{'aria-expanded':String(ui.more),'aria-controls':'tm-rest','data-k':'tm-more'}):null;if(more)more.classList.add('tm-more');
- /* (a big team: the field and Invite someone, then This computer and More, two groups that keep one line while it holds
-    and else stand as the prototype's at 1280, the second under the first at the right margin; .tm-g is no box of its own
-    anywhere else) */
+ /* every way on from here is an icon whose name comes on hover and focus; five fit in a row, so none hides behind More (docs/look.md) */
+ const K=HUD.kit,rest=[HUD.screens.write?K.ib('msg','Write to everyone',()=>{const ppl=M.people.filter(q=>q.name!==C.me()&&!q.removed).map(q=>q.name);if(ppl.length)HUD.screens.write.writeTo(ppl,{where:'team'});else HUD.screens.write.open({where:'team',how:'all'});openPanel('w9')},{key:'tm:writeall',cls:'q'}):null,HUD.screens.rights?K.ib('key','Who may do what',()=>HUD.nav.place('rights'),{key:'tm:rights',cls:'q'}):null,K.ib('day','What last week came to, in all projects',()=>HUD.nav.place('sum',{period:'lastweek',scope:{kind:'all'}}),{key:'tm:lastweek',tip:'Last week',cls:'q'})].filter(Boolean);
+ /* (a big team: the field and Invite someone, then the icons, two groups that keep one line while it holds) */
  const find=big?D.field('sm tm-find','Find a person',{placeholder:'Find a person',value:ui.find,input:v=>{ui.find=v;mark(true)},enter:()=>{const r=C.$('#team .tm-r:not(.tm-miss)');if(r)openName(r.dataset.who)}}):null,
-  inv=D.lnk('Invite someone',()=>openPanel('invite',null)),comp=tiny&&big?null:D.lnk('This computer',()=>HUD.nav.place('computer'));
- const acts=h('div',{cls:'tm-acts'+(narrow||panel?' nar':'')+(big?' big':'')},...(big?[h('div',{cls:'tm-g'},find,inv),h('div',{cls:'tm-g'},comp,more)]:[inv,comp,more]),
-  ui.more&&rest.length?h('div',{cls:'tm-rest',id:'tm-rest',role:'group','aria-label':'More'},...rest):null);
+  inv=K.act('invite','Invite',()=>openPanel('invite',null),{key:'tm:invite',label:'Invite someone'}),comp=tiny&&big?null:K.ib('computer','This computer',()=>HUD.nav.place('computer'),{key:'tm:computer',cls:'q'});
+ const acts=h('div',{cls:'tm-acts'+(narrow||panel?' nar':'')+(big?' big':'')},...(big?[h('div',{cls:'tm-g'},find,inv),h('div',{cls:'tm-g'},comp,...rest)]:[inv,h('span',{cls:'tm-ics'},comp,...rest)]));
  const side=panel?sidePanel(M):null;
  D.mount(sec,side);
  if(side&&!narrow)document.body.classList.add('side9on');else document.body.classList.remove('side9on');
@@ -470,7 +467,7 @@ S.draw=()=>{if(!T){D.mount(h('section',{id:'team'},h('p',{cls:'lead9'},err||'Rea
     /* (a big team's list asks to join with an underlined word, as the prototype's twenty) */
     s.act?big&&s.act[0]==='Ask to join'?h('p',{cls:'x'},D.lnk(s.act[0],s.act[1],s.act[2]?{'aria-label':s.act[2]}:undefined)):D.row(D.btn(s.act[0],s.act[1],'k o s',s.act[2]?{'aria-label':s.act[2]}:undefined)):null,s.acts?D.row(...s.acts.map(([t,f,a],i)=>D.btn(t,f,i?'k o s':'k s',a?{'aria-label':a}:undefined))):null)))}
   /* on a phone, This computer also closes the list (a big team's line of links has no room for it) */
-  if(tiny)ul.append(h('li',{cls:'tm-lc'},h('span',{}),h('div',{},D.lnk('This computer',()=>HUD.nav.place('computer')))));
+  if(tiny)ul.append(h('li',{cls:'tm-lc'},h('span',{}),h('div',{},HUD.kit.act('computer','This computer',()=>HUD.nav.place('computer'),{key:'tm:computer2'}))));
   sec.append(ul)}
  Gr.place();mark();
  /* one filled button on the screen: with a panel open, the panel's own step (it is what the person is doing, and the

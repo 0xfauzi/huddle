@@ -4208,7 +4208,11 @@ Code: `src/daemon/invited.rs` (both computers), `src/daemon/web/invited.rs` (the
 - **The rights are ordinary grants**, signed by the maker: watch-full over the one session, and drive over it when
   the window said "write". They are pinned to the opener's endpoint and member entry (`grant::may_use` rules 9 and
   10), so a second computer of the same person holds nothing, and they are taken back when the session ends.
-  Writing goes through `invited_let_write`, which uses today's wheel until both people writing at once lands.
+  With "write", the opener writes together with the host ("Writing together", in Live sessions) as soon as they are
+  in the session, under that drive grant: no second window and no press of the host's, since the window that made
+  the invitation said so (`invited_write_on_join`). "Only watch" takes it back at once and is remembered while the
+  session is hosted, so joining again does not give it back; the host's Let write does. An older Huddle or a Codex
+  session keeps the wheel, which the grant lets the host hand over without a window.
 - **Making is only in Huddle's window** (`begin_confirm`), which names everything it gives: the session, the
   project, write or watch, who sees what, how long. A computer without a screen keeps its own way (its passkey):
   making an invitation there is refused in words, and people come in as before.

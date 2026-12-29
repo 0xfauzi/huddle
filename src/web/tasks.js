@@ -89,21 +89,23 @@ T.section=(P,g)=>{const L=LIST.get(P.name);if(!L){load(P.name);return null}fille
  const people=[...new Set(all.flatMap(t=>[t.from,t.to]))].sort(),repos=[...new Set(all.map(t=>t.repo).filter(Boolean))].sort(),branches=[...new Set(all.map(t=>t.branch).filter(Boolean))].sort();
  const show=all.filter(t=>(ui.who==='Anyone'||t.from===ui.who||t.to===ui.who||ui.who==='You'&&(you(t.from)||you(t.to)))&&(ui.repo==='Any repository'||t.repo===ui.repo)&&(ui.branch==='Any branch'||t.branch===ui.branch));
  const head=h('div',{cls:'tsk9h'},h('h2',{},'Work asked for'),
-  others.length?[D.lnk('Ask for work',()=>openForm('ask',P,others)),D.lnk('Hand over',()=>openForm('handover',P,others))]:null);
+  others.length?h('span',{cls:'tsk9ha'},HUD.kit.act('plus','Ask',()=>openForm('ask',P,others),{key:'tsk:ask:'+P.name,label:'Ask for work'}),HUD.kit.act('hand','Hand over',()=>openForm('handover',P,others),{key:'tsk:hand:'+P.name})):null);
  sec.append(head);
- const filt=[];if(people.length>2)filt.push(' for ',D.pick(ui.who,['Anyone',...people.map(p=>you(p)?'You':p)],v=>{ui.who=v;C.redraw()},'Whose work'));
- if(repos.length>1)filt.push(' in ',D.pick(ui.repo,['Any repository',...repos],v=>{ui.repo=v;C.redraw()},'Repository'));
- if(branches.length>1)filt.push(' on ',D.pick(ui.branch,['Any branch',...branches],v=>{ui.branch=v;C.redraw()},'Branch'));
- if(filt.length)sec.append(h('p',{cls:'tsk9s'},'Showing work',...filt,'.'));
+ /* the filters stand open: the people in their colours, one of a few; a list only where there are many */
+ const K=HUD.kit,few=(key,label,at,any,L,set)=>L.length+1<=4?K.one({key,label,opts:[[any,any],...L.map(x=>[x,x])],at,set}):h('span',{cls:'hap9pk'},D.pick(at,[any,...L],set,label)),filt=[];
+ if(people.length>2){const me=C.me(),ps=[...people.filter(you),...people.filter(p=>!you(p))],cur=ui.who==='You'?people.find(you):ui.who;filt.push(K.who({key:'tsk:who:'+P.name,label:'Whose work',people:ps,on:new Set(ui.who==='Anyone'?[]:[cur]),set:(p,x)=>{ui.who=x?(you(p)?'You':p):'Anyone';C.redraw()},say:p=>you(p)?'You':p}))}
+ if(repos.length>1)filt.push(few('tsk:repo:'+P.name,'Repository',ui.repo,'Any repository',repos,v=>{ui.repo=v;C.redraw()}));
+ if(branches.length>1)filt.push(few('tsk:branch:'+P.name,'Branch',ui.branch,'Any branch',branches,v=>{ui.branch=v;C.redraw()}));
+ if(filt.length)sec.append(h('div',{cls:'tsk9s tsk9f'},...filt));
  if(L.error)sec.append(D.say(`Huddle could not read the work asked for: ${L.error}`));
  if(ui.form?.P===P.name&&!ui.form.draft)sec.append(...form(P,others,g));
  if(!all.length&&!ui.form){sec.append(h('p',{cls:'tsk9e'},others.length?`Nobody in ${P.name} has asked for work yet. What you ask for stays here, with who has it, until it is done.`:`Once someone else is in ${P.name} you can ask them for work here, or hand yours over.`));return sec}
- if(all.length&&!show.length)sec.append(h('p',{cls:'tsk9e'},'Nothing asked for matches. ',D.lnk('Show all of it',()=>{ui.who='Anyone';ui.repo='Any repository';ui.branch='Any branch';C.redraw()})));
+ if(all.length&&!show.length)sec.append(h('p',{cls:'tsk9e'},'Nothing asked for matches. ',HUD.kit.act('x','Show all of it',()=>{ui.who='Anyone';ui.repo='Any repository';ui.branch='Any branch';C.redraw()},{key:'tsk:all:'+P.name})));
  /* (what someone who left the project had stands apart: it waits for nobody, and only cancelling it is left) */const gone=show.filter(t=>t.left&&!SETTLED.has(t.state)),live=show.filter(t=>!gone.includes(t)),wait=live.filter(t=>t.draft||(t.mine==='for_me'&&t.state==='asked')),open=live.filter(t=>!wait.includes(t)&&(t.state==='asked'||t.state==='taken')),blocked=live.filter(t=>!wait.includes(t)&&t.state==='blocked'),done=live.filter(t=>SETTLED.has(t.state));
  const group=(title,L,more)=>{if(!L.length)return;sec.append(h('h3',{cls:'tsk9g'},title));for(const t of L){/* a handover being read before it goes: its row is the form */if(ui.form?.draft===t.id){sec.append(...form(P,others,g));continue}sec.append(row(t,g));if(ui.open===t.id)sec.append(detail(t))}if(more)sec.append(more)};
  group('Waiting for you',wait);group('Open',open);group('Blocked',blocked);group('With someone no longer in the project',gone);
  /* the last few settled; the rest behind one press */const shown=ui.doneAll?done:done.slice(0,5),hid=done.length-shown.length;
- group('Done, declined or cancelled',shown,hid>0?h('p',{cls:'tsk9s more'},D.lnk(`Show ${hid} more`,()=>{ui.doneAll=true;C.redraw()})):ui.doneAll&&done.length>5?h('p',{cls:'tsk9s more'},D.lnk('Show the last five',()=>{ui.doneAll=false;C.redraw()})):null);
+ group('Done, declined or cancelled',shown,hid>0?h('p',{cls:'tsk9s more'},HUD.kit.act('down',`${hid} more`,()=>{ui.doneAll=true;C.redraw()},{key:'tsk:more:'+P.name,label:`Show ${hid} more`})):ui.doneAll&&done.length>5?h('p',{cls:'tsk9s more'},HUD.kit.act('up','The last five',()=>{ui.doneAll=false;C.redraw()},{key:'tsk:more:'+P.name,label:'Show the last five'})):null);
  return sec};
 
 /* ---------- one task ---------- */
@@ -127,21 +129,23 @@ function news(t){if(t.draft)return null;const other=you(t.to)?t.from:t.to,out=[]
   else if(Date.now()-t.news>600e3)out.push(`Last news ${ago(t.news)}.`)}
  return out.length?h('small',{},out.join(' ')):null}
 /* one filled button on the screen: the first thing that waits for this person; the others are drawn open */
-const pill=()=>filled++?'k o':'k';
 /* what this person can do: the one asked takes, says how it goes, blocked, the result, or declines; the asker cancels */
 function acts(t){const can=new Set(t.can||[]),A=ui.ans?.id===t.id?ui.ans:null;
  if(A)return answerForm(t,A);
  const out=[],say=(k,w)=>()=>{ui.more=null;ui.ans={id:t.id,kind:k,words:'',label:w};C.redraw();requestAnimationFrame(()=>C.$(`#tka9`)?.focus())};
- /* the one asked who has it: what one would do next stands alone, the other answers behind one word */
- if(t.state!=='asked'&&can.has('result')){const blocked=t.state==='blocked',first=blocked?D.lnk('Say how it goes',say('progress','How it goes')):D.lnk('Give the result',say('result','The result'));
-  const rest=[blocked?D.lnk('Give the result',say('result','The result')):D.lnk('Say how it goes',say('progress','How it goes')),blocked?null:D.lnk('Blocked',say('blocked','What blocks it')),D.lnk('Decline',say('decline','Why, if you want to say'))].filter(Boolean);
-  out.push(first,...(ui.more===t.id?rest:[D.lnk('Other answers',()=>{ui.more=t.id;C.redraw()},{'aria-expanded':'false'})]))}
- if(can.has('send'))out.push(D.btn('Read and send',()=>openDraft(t),pill()),D.lnk('Do not send',()=>act({act:'discard',id:t.id},()=>C.say('The handover was not sent, and is gone.'))));
- if(can.has('take'))out.push(D.btn('Take it',()=>act({act:'answer',id:t.id,kind:'take',words:''}),pill()));
- if(can.has('decline')&&t.state==='asked')out.push(D.lnk('Decline',say('decline','Why, if you want to say')));
- if(blockedMine(t)&&HUD.screens.write?.toPerson)out.push(D.btn(`Answer ${t.to}`,()=>answer(t),pill()));
- else if(t.unread)out.push(D.lnk('Seen',()=>read(t),{'aria-label':`Seen: ${t.title}`}));
- if(can.has('cancel'))out.push(D.lnk('Cancel it',()=>act({act:'answer',id:t.id,kind:'cancel',words:''})));
+ /* drawn as icons with a short word: what one would do next stands first, the other answers beside it, all in view (at most four: none behind a press, docs/look.md) */
+ const K=HUD.kit,k=w=>`tsk:${t.id}:${w}`,open=()=>filled++>0;
+ const A9={result:()=>K.act('ok','Result',say('result','The result'),{key:k('result'),label:'Give the result'}),progress:()=>K.act('msg','How it goes',say('progress','How it goes'),{key:k('progress'),label:'Say how it goes'}),
+  blocked:()=>K.act('hold','Blocked',say('blocked','What blocks it'),{key:k('blocked')}),decline:()=>K.act('no','Decline',say('decline','Why, if you want to say'),{key:k('decline')})};
+ if(t.state!=='asked'&&can.has('result')){const blocked=t.state==='blocked',first=blocked?A9.progress():A9.result();
+  const rest=[blocked?A9.result():A9.progress(),blocked?null:A9.blocked(),A9.decline()].filter(Boolean);
+  out.push(first,...rest)}
+ if(can.has('send'))out.push(K.btn('up','Read and send',()=>openDraft(t),{key:k('send'),open:open()}),K.ib('bin','Do not send',()=>act({act:'discard',id:t.id},()=>C.say('The handover was not sent, and is gone.')),{key:k('discard'),cls:'q'}));
+ if(can.has('take'))out.push(K.btn('hand','Take it',()=>act({act:'answer',id:t.id,kind:'take',words:''}),{key:k('take'),open:open()}));
+ if(can.has('decline')&&t.state==='asked')out.push(A9.decline());
+ if(blockedMine(t)&&HUD.screens.write?.toPerson)out.push(K.btn('msg',`Answer ${t.to}`,()=>answer(t),{key:k('answer'),open:open()}));
+ else if(t.unread)out.push(K.act('see','Seen',()=>read(t),{key:k('seen'),label:`Seen: ${t.title}`}));
+ if(can.has('cancel'))out.push(K.ib('x','Cancel it',()=>act({act:'answer',id:t.id,kind:'cancel',words:''}),{key:k('cancel'),cls:'q'}));
  if(ui.err&&ui.errFor===t.id)out.push(h('p',{cls:'tsk9err',role:'alert'},ui.err));
  return out.length?h('div',{cls:'tsk9b'},out):null}
 function answerForm(t,A){const need=A.kind!=='decline',ta=h('textarea',{id:'tka9',cls:'f9 sm tsk9t',rows:'2',maxlength:'1000','aria-label':A.label,placeholder:A.label});ta.value=A.words;

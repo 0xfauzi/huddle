@@ -182,8 +182,8 @@ def part_waits():
         if not until(lambda: js(P, "alice", "!!document.querySelector('#wtext9')?.offsetParent"), 10):
             raise Step("alice: Write to bob opened no write panel")
         time.sleep(1)
-        more = js(P, "alice", "(()=>{const m=[...document.querySelectorAll('#waits *')].find(e=>/^and one more$/"
-                              ".test(e.textContent.trim()));return [!!m&&!!m.offsetParent&&m.getBoundingClientRect().width>0,"
+        more = js(P, "alice", "(()=>{const m=[...document.querySelectorAll('#waits *')].find(e=>/^and one more:/i"
+                              ".test(e.getAttribute('aria-label')||'')&&e.textContent.trim()==='+1');return [!!m&&!!m.offsetParent&&m.getBoundingClientRect().width>0,"
                               "document.title]})()")
         P.check("at 720 with a panel open, the line says one more waits, as the title counts two",
                 more and more[0] and more[1].startswith("(2)"), more)

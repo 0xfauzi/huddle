@@ -90,8 +90,8 @@ or keeps someone out. Everything else is written here and does not hold anything
   session scrolls under the sticky strand it is not drawn again.
 - Before reading an invitation a person's own strand is blue (they are "you"); once read, the host takes blue and the
   person invited the next colour, as the drawing shows. The same person changes colour between two screens.
-- A person who joins by an invitation is given what the session's host grants guests today (follow and suggest);
-  "write to Claude too" is said on the invitation and kept by Huddle, but how the guest writes is the live session's.
+- A person invited to write into a session that a project's rule covers writes from the moment they are in only once
+  Claude Code's first hook was heard; before that the host presses "Let write" (no window).
 - The project day's Start a session opens the start screen only when Huddle knows a folder that holds the project's
   repository; with none known it opens the day's own row, which also starts other agents.
 - The start screen starts Claude Code only; Codex and others start from the project day's New session row.
@@ -100,13 +100,20 @@ or keeps someone out. Everything else is written here and does not hold anything
 - The way in and This computer in the kit's look: the relay's own pages (relay.html, relay-confirm.js,
   relay-register.js) are served without the page's kit and keep their two plain buttons; they already have no
   underlined action, and what they say about rights is left as it is.
-- Start a session's steps are drawn with their icons, but all of them stand as under way until the ticket is over
-  (see the line above on `done`); a step is ticked in your colour only when Huddle knows it is done.
 - The join, paste and refusal screens still use the older filled buttons (Try again, Read it, Join, Look again)
   without an icon; their quiet actions are icons with words.
 - Two choices can hold more than four answers and still open a list: Of what in the summing up (projects and people),
   and the relay in Network (Choose a relay, no relay).
-- The agents not found on This computer stay underlined names: each opens how to connect that agent.
 - This computer has 246 words shown (399 with Network and storage open), from 268 (432) before the kit's look: short
   of half. What is left is mostly what each setting means for teammates and the agent's next step, which the CLI says
   in the same words; cutting it further needs the owner's word on what may go unsaid.
+- docs/two-person-test.md still walks the longer way in (a team link, twelve words first, the wheel). It works, but the
+  start of docs/get-started.md is the way to try first.
+- Panels: raising a person's band by more than one stop asks one window per right; one window naming several rights
+  would need the daemon to take several rights in one grant.
+- Panels: the right side is not yet half the words it was (150 of 185 on the project panel, 124 of 146 on Team's
+  person panel); the rest are the notices, Team's lines about the person, and the choices' own words.
+- Panels: the rules choose among four waits (30 s, 2, 5, 9 min) as before; a wait set from the terminal to another
+  value shows no choice pressed.
+- Panels: page_cover's tour fails three rows that read the day's head (acme/api) and Team's computer line ("Online,
+  directly. Words compared." is now "Online, directly, under 5 ms. Words compared."); neither is on these panels.

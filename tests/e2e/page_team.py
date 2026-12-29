@@ -660,12 +660,12 @@ def part_nowindow():
         P.env = env
         P.open_huddle("alice")
         P.do("alice", "click", text="Team", exact=True)
-        P.see("alice", "Invite someone")
+        P.see("alice", "Invite")
         t = P.text("alice")
         P.check("Team: no notice up front", "Some changes are confirmed only in that window" not in t
                 and "cannot open its window" not in t, t[:600])
         # words for another computer of alice's are confirmed in the window: the button says so on itself
-        P.do("alice", "click", text="Invite someone", exact=True)  # its "another computer of yours" needs the window
+        P.do("alice", "click", text="Invite", exact=True)  # its "another computer of yours" needs the window
         until(lambda: P.do("alice", "eval", js="document.querySelectorAll('.nw9b').length"), 10)
         n = P.do("alice", "eval", js="[...document.querySelectorAll('.nw9b')].map(e=>e.innerText.replace(/\\s+/g,' '))")
         P.check("Team: what needs the window says so on itself, and cannot be pressed",
@@ -1153,7 +1153,7 @@ def open_at(W, who, width=1440):
         raise Step(f"the page did not open for {who}: {o}")
     W.opened[who] = True
     W.click(who, "Team", exact=True)
-    W.see(who, "Invite someone")
+    W.see(who, "Invite")
     time.sleep(1.5)
 
 
@@ -1293,7 +1293,9 @@ def part_names():
                 held and len(held) >= 4 and all(ok for _, ok, _ in held), held)
         # bob's people line on api: alice gave him the right to drive when she hands the wheel over; she has not
         W.click("bob", "Project", exact=True)
-        W.see("bob", "Write to the sessions")
+        # (an icon with a word: its whole name is what is heard)
+        if not until(lambda: W.do("bob", "eval", js="!!document.querySelector('[aria-label=\"Write to the sessions in api\"]')"), 20):
+            raise Step("bob has no Write to the sessions on api\n" + W.text("bob")[:1500])
         t = W.text("bob")
         W.check("bob's people line: alice may hand him the wheel, not that she lets him drive",
                 "alice may hand you the wheel" in t and "alice lets you drive" not in t, t[:400])
@@ -1301,7 +1303,7 @@ def part_names():
         W.check("bob's Project axis: no hour beside now at 19:0x", ax and "19:00" not in ax, ax)
         W.shot("bob", "project")
         # Who may do what, on alice's page: carol's drive, 18:48 to 18:52
-        W.click("alice", "More", exact=True)
+        # (Who may do what stands in the team's row of icons: no More to open first)
         W.click("alice", "Who may do what")
         W.see("alice", "taken back 18:52")
         geo = W.do("alice", "eval", js="""(() => { const st = document.querySelector('.rg-stage'), sb = st.getBoundingClientRect();

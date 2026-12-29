@@ -67,8 +67,14 @@ struct JoinBody {
     person: String,
 }
 
-fn refused(No(kind, error): No) -> Response {
-    reply_json(json!({ "error": error, "kind": kind }))
+/// A refusal of reading or opening an invitation, as the team routes say theirs: `{error, refusal: {kind}}`, with
+/// `free` beside `kind` when the name is taken and another is free.
+fn refused(No(kind, error, free): No) -> Response {
+    let mut refusal = json!({ "kind": kind });
+    if let Some(f) = free {
+        refusal["free"] = json!(f);
+    }
+    reply_json(json!({ "error": error, "refusal": refusal }))
 }
 
 fn failed(e: anyhow::Error) -> Response {
@@ -202,7 +208,7 @@ mod tests {
     async fn before_a_team_a_line_is_read_in_words_and_nothing_is_made() {
         let d = Arc::new(crate::daemon::test_daemon(crate::config::Config::default()));
         let v = body_of(d.web_invited_post(TOKEN, 0, "/api/invited/read", br#"{"text":"hello"}"#).await).await;
-        assert_eq!(v["kind"], "bad", "{v}");
+        assert_eq!(v["refusal"], json!({ "kind": "bad" }), "{v}");
         let v =
             body_of(d.web_invited_post(TOKEN, 0, "/api/invited/make", br#"{"session":"s","may":"write"}"#).await).await;
         assert!(v["error"].as_str().unwrap().contains("not in a team"), "{v}");

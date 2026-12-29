@@ -482,16 +482,23 @@ def part_rules():
         P.see("alice", "Before an agent acts", ms=20000)
         t = P.text("alice")
         P.check("with no rule: nothing waits for anyone else, and Claude Code asks as its own settings say",
-                "In api, nothing waits for anyone else." in t
-                and "Claude Code asks you before a command as its own settings say. A rule here comes on top of that." in t,
+                "Nothing waits" in t and P.B("count", "alice", role="button", name="What waits: Git push waits",
+                                             pressed=False).get("value")
+                and "Claude Code asks you as its own settings say. A rule here comes on top." in t,
                 t[t.find("Before an agent acts"):][:600])
         P.shot("alice", "rules-none")
-        P.click("alice", "What waits: nothing. Change")
-        P.click("alice", "changes and commands", within="What waits", withinRole="group")
-        P.see("alice", "wait for you to say yes", ms=20000)
+        P.click("alice", "What waits: Commands wait", within="What waits", withinRole="group")
+        P.see("alice", "Commands wait", ms=20000)
+        P.click("alice", "What waits: Changes and commands wait", within="What waits", withinRole="group")
+        P.see("alice", "Changes and commands wait", ms=20000)
+        P.check("moving the band up, from commands to changes and commands, is set at once with no window",
+                until(lambda: set((gate_of() or {}).get("rules") or []) == {"writes", "class:shell"}, 10)
+                and not P.code_shown("alice", ms=800), gate_of())
+        P.see("alice", "Codex cannot ask you", ms=20000)
         t = P.text("alice")
         g = gate_of() or {}
         P.check("a new rule waits for alice herself, set at once with no window", g.get("approvers") == ["@you"]
+                and P.B("count", "alice", role="radio", name="You", checked=True).get("value")
                 and "Codex cannot ask you through Huddle, so there they are refused." in t
                 and not P.code_shown("alice", ms=1500), [g, t[t.find("Before an agent acts"):][:700]])
         P.shot("alice", "rules-you")
@@ -500,8 +507,10 @@ def part_rules():
                 code == 0 and '"permissionDecision":"ask"' in out, [code, out])
         P.check("nothing went to bob", not (json.loads(P.cli("bob", "approvals", "--json") or "{}").get("inbound")),
                 P.cli("bob", "approvals", "--json"))
-        P.click("alice", "Who approves: you. Change")
-        P.click("alice", "bob", within="Who approves", withinRole="group")
+        P.click("alice", "Named people", role="radio")
+        P.check("choosing named people asks nothing until a name is pressed",
+                (gate_of() or {}).get("approvers") == ["@you"] and not P.code_shown("alice", ms=800), gate_of())
+        P.click("alice", "bob", within="People who may say yes", withinRole="group")
         P.see("alice", "Nobody could say yes now", ms=20000)
         time.sleep(0.8)  # the panel scrolls the question into view, smoothly
         P.shot("alice", "rules-sure")
@@ -547,8 +556,7 @@ def part_end():
         until(lambda: nobody() > 0, 15)
         t = P.text("alice")
         P.check("alice's panel says once that nobody may approve, so these calls are refused at once",
-                nobody() == 1 and "Nobody may approve here now. Until you give someone that right, these calls are "
-                "refused at once, also your own agent\u2019s." in t, t[t.find("Before an agent acts"):][:900])
+                nobody() == 1 and "Nobody may approve here now, so these calls are refused at once, also your own agent\u2019s." in t, t[t.find("Before an agent acts"):][:900])
         P.shot("alice", "nobody-approves")
         l = api(P, "alice", "loosens", "api", None, True)
         P.check("what ending api would drop, asked before", l["ok"] and l["v"]["window"]
