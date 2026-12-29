@@ -10,7 +10,10 @@
 {
 const C=HUD.core,h=(...a)=>C.h(...a);const P={};HUD.askp=P;
 const btn=(t,on,c='k o s',o={})=>h('button',{cls:c,on,...o},t);
-const lnk=(t,on,o={})=>h('button',{cls:'lnk',on,...o},t);
+/* (docs/look.md) an action is the kit's icon with its word, never an underlined word; one that goes to a place stays a link */
+const ICON9=t=>/^Open |^and \d|^and [a-z]+ more/.test(t)?null:/^Take (it )?back|^Withdraw/.test(t)?'back':/^Not now|^Do not send/.test(t)?'no':/^Stop/.test(t)?'stop':/^Follow/.test(t)?'see':/^Done/.test(t)?'ok':/^Hide/.test(t)?'off':/^End/.test(t)?'end':/^Copy/.test(t)?'copy':/^Let .*see/.test(t)?'see':/^Let /.test(t)?'hand':/join|^Join/.test(t)?'into':/^Host/.test(t)?'start':/^Write alone/.test(t)?'pen':/^Write together/.test(t)?'team':/^Write unseen/.test(t)?'off':/^Show/.test(t)?'see':/^Cancel/.test(t)?'x':null;
+const kl9=(pre,t,on,o={})=>{const i=typeof t==='string'?ICON9(t):null;if(!i)return null;const b=HUD.kit.act(i,t,on,{key:pre+':'+(o['aria-label']||t),label:o['aria-label'],more:o['aria-expanded']});for(const k of ['id','title'])if(o[k])b[k]=o[k];return b};
+const lnk=(t,on,o={})=>kl9('ap',t,on,o)||h('button',{cls:'lnk',on,...o},t);
 P.is=w=>/^(ask|agent_ask|ask_late)$/.test(w?.kind||'');
 P.title=w=>w.kind==='agent_ask'?`Your ${w.agent} wants to ask ${w.to}`:w.kind==='ask'?`${w.from}\u2019s ${w.agent} asks you, for ${w.from}`:`${w.to} answered your ${w.agent}`;
 /* what this person writes as an answer: in memory only, by the question */

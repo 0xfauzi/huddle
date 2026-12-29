@@ -95,3 +95,10 @@ or keeps someone out. Everything else is written here and does not hold anything
 - The project day's Start a session opens the start screen only when Huddle knows a folder that holds the project's
   repository; with none known it opens the day's own row, which also starts other agents.
 - The start screen starts Claude Code only; Codex and others start from the project day's New session row.
+- The look of the session's right side: "Copy its address" (reach.js) in the header, "Say why" under a request
+  (approve.js) and "Add a word for" (fine.js) are still underlined actions; they belong to the header and to what waits.
+- The look: the Team page's boxes (boxes.js: Rename, Put away, Retire) and the messages (write.js) keep underlined actions.
+- At 720 the header's Find (parts.js) stands right of the zoom tabs, so session_last.py's "tabs keep their place at the
+  right edge" reads 69 px; it reads the same with the page files from before this look.
+- Writing together at 720 and below, the line under a person's band shows only on hover, focus and while it waits for
+  Huddle's window: the strands stand closer there.

@@ -14,7 +14,10 @@
 {
 const C=HUD.core,A=HUD.api,h=(...a)=>C.h(...a),sv=(...a)=>C.sv(...a);
 const me=()=>C.me();
-const lnk=(t,on,o={})=>h('button',{cls:'lnk',on,...o},t);
+/* (docs/look.md) an action is the kit's icon with its word, never an underlined word; one that goes to a place stays a link */
+const ICON9=t=>/^Open |^and \d|^and [a-z]+ more/.test(t)?null:/^Take (it )?back|^Withdraw/.test(t)?'back':/^Not now|^Do not send/.test(t)?'no':/^Stop/.test(t)?'stop':/^Follow/.test(t)?'see':/^Done/.test(t)?'ok':/^Hide/.test(t)?'off':/^End/.test(t)?'end':/^Copy/.test(t)?'copy':/^Let .*see/.test(t)?'see':/^Let /.test(t)?'hand':/join|^Join/.test(t)?'into':/^Host/.test(t)?'start':/^Write alone/.test(t)?'pen':/^Write together/.test(t)?'team':/^Write unseen/.test(t)?'off':/^Show/.test(t)?'see':/^Cancel/.test(t)?'x':null;
+const kl9=(pre,t,on,o={})=>{const i=typeof t==='string'?ICON9(t):null;if(!i)return null;const b=HUD.kit.act(i,t,on,{key:pre+':'+(o['aria-label']||t),label:o['aria-label'],more:o['aria-expanded']});for(const k of ['id','title'])if(o[k])b[k]=o[k];return b};
+const lnk=(t,on,o={})=>kl9('pt',t,on,o)||h('button',{cls:'lnk',on,...o},t);
 const btn=(t,on,c='k o s',o={})=>h('button',{cls:c,on,...o},t);
 const say=(t,ink)=>h('p',{cls:'say9'+(ink?' ink':'')},t);
 const Q=t=>'\u201c'+t+'\u201d';
@@ -83,7 +86,7 @@ function ends(S){const F=P.follow,fo=F.following,fs=F.followers||[];if(!P.read)r
   const at=x=>{const w=[...e.querySelectorAll(':scope>span:not(.pfw9)')].pop()||e.querySelector(':scope>b');w?w.append(x):e.append(x)};
   if(p===me()){if(fs.length)at(h('span',{cls:'pfw9'},`, ${and(fs)} follow${fs.length>1?'':'s'} you`));continue}
   /* only someone who is in the session now: not one who left, is not reached or was taken out */if(S.info?.people?!S.info.people.some(x=>x.name===p&&x.connected!==false):!S.people?.includes(p))continue;
-  fo===p?at(h('span',{cls:'pfw9 pf9 on'},', you follow ',lnk('Stop',()=>follow('')))):e.append(h('span',{cls:'pfw9 pf9'},lnk('Follow',()=>follow(p),{'aria-label':`Follow ${p}: your view goes where theirs goes`})))}}
+  fo===p?at(h('span',{cls:'pfw9 pf9 on'},', you follow ',lnk('Stop',()=>follow('')))):(x=>{/* a row with a band: beside the name, so it takes no line of its own */const k=e.querySelector(':scope>.kn9');k?k.before(x):e.append(x)})(h('span',{cls:'pfw9 pf9'},lnk('Follow',()=>follow(p),{'aria-label':`Follow ${p}: your view goes where theirs goes`})))}}
 
 /* ---- the session's column ---- */
 P.column=(S,todo)=>{if(!S||P.gone)return;if(S.sid!==P.sid){P.sid=S.sid;P.read=null;P.form=null;P.faded=null;read(S.sid);return}const d=P.read;if(!d)return;const out=[];

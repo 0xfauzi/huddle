@@ -520,7 +520,8 @@ def part_codereload():
 
 
 def part_heldprompt():
-    """alice hands the wheel over while Claude works, with a prompt of hers still to go: the page says when it goes, and it does."""
+    """alice hands the wheel over while Claude works, with a prompt of hers still to go: the page says when it goes, and it does.
+    (A session written together with an older Huddle: her prompt goes next in the one queue.)"""
     def go(P):
         live_pair(P)
         send(P, "alice", "RUN: echo one")
@@ -534,17 +535,20 @@ def part_heldprompt():
         P.see("bob", "offers you the wheel", ms=20000)
         P.click("bob", "Take it")
         P.see("alice", "bob drives when this turn ends.", ms=15000)
-        P.see("alice", "Waits until you drive again", ms=10000)
+        # (bob's Huddle here is older: alice's session is written together, so her prompt is not held for the wheel.
+        # It stays in the one queue and goes next, as DESIGN.md "Older guests, and a mixed session" says, and the
+        # page says so; it never claims to wait for a wheel it does not wait for)
+        t = body(P, "alice")
+        P.check("bob is to drive: her prompt is said to go next, as it does", "Goes to Claude next" in t
+                and "Waits until you drive again" not in t and "Then look at the tests" in t, t[:900])
         P.click("alice", "Allow once")
         P.see("bob", "Send to Claude", ms=30000)
-        time.sleep(2)
-        t = body(P, "alice")
-        P.check("bob drives: her prompt is said to wait for her, not to go next",
-                "Waits until you drive again" in t and "Goes to Claude next" not in t and "Then look at the tests" in t, t[:900])
-        P.shot("alice", "heldprompt")
-        P.click("alice", "Take back")
         P.see("alice", "fake reply to: Then look at the tests", ms=20000)
-        P.check("she takes the wheel back, and it goes", "Waits until you drive again" not in body(P, "alice"))
+        P.shot("alice", "heldprompt")
+        P.check("it went in while bob drives, and nothing says it waits", "Waits until you drive again" not in body(P, "alice")
+                and "bob" in " ".join(body(P, "alice").split()))
+        P.click("alice", "Take back")
+        P.check("she takes the wheel back", S.until(lambda: "Send to Claude" not in body(P, "bob"), 20), body(P, "bob")[:600])
     return run("heldprompt", {"alice": "mbp", "bob": "xps"}, go)
 
 
