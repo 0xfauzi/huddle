@@ -16,8 +16,8 @@ from fontTools.varLib.instancer import instantiateVariableFont
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 FONT = os.path.join(HERE, "..", "..", "src", "web", "host.woff2")
-LIGHT = dict(bg="#ffffff", ink="#0c0c0e", mid="#62626a", a="#2350ff", b="#ff5a1f", c="#00a878")
-DARK = dict(bg="#0d1117", ink="#f4f3f0", mid="#a3a3ab", a="#6d8dff", b="#ff7a47", c="#2cc896")
+LIGHT = dict(bg="#ffffff", line="#dedee0", ink="#0c0c0e", mid="#62626a", a="#2350ff", b="#ff5a1f", c="#00a878")
+DARK = dict(bg="#0f1012", line="#34363a", ink="#f4f3f0", mid="#a3a3ab", a="#6d8dff", b="#ff7a47", c="#2cc896")
 
 
 def sst(u):
@@ -138,8 +138,11 @@ def main():
         two, _ = words("coding session.", 0, 250, 78, 500, -.035)
         head = (mark(c, -3, -10, .85, "h") + f'<path fill="{c["ink"]}" d="{words("Huddle", 60, 30, 32, 600, -.03)[0]}"/>'
                 f'<path fill="{c["ink"]}" d="{line}{two}"/>')
-        save(f"banner-{name}.svg", svg(1208, 480, '<g transform="translate(4 8)">' + head + scene(c, 1200, 330, 30, 8, 24, 96, 196, 520, 742, "s") + "</g>",
-                                       "Huddle. Your team, in the same coding session.", MOTION))
+        # it brings its own ground, framed as docs/pictures/frame.py frames the pictures: GitHub chooses between the two
+        # by the reader's computer, which may be dark while GitHub itself is light, or the other way round
+        body = (f'<rect x="1" y="1" width="1318" height="574" rx="22" fill="{c["bg"]}" stroke="{c["line"]}" stroke-width="1.6"/>'
+                '<g transform="translate(60 64)">' + head + scene(c, 1200, 330, 30, 8, 24, 96, 196, 520, 742, "s") + "</g>")
+        save(f"banner-{name}.svg", svg(1320, 576, body, "Huddle. Your team, in the same coding session.", MOTION))
     # the picture a link to the repository shows (GitHub: Settings, General, Social preview; as a PNG, 1280 by 640)
     c = LIGHT
     body = (f'<path fill="{c["bg"]}" d="M0 0H1280V640H0Z"/><g transform="translate(72 74)">' + mark(c, -3, -10, .95, "h")
