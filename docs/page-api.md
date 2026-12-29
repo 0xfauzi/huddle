@@ -111,6 +111,14 @@ unsent, since the page cannot tell it from closing the tab.
 | `joinTeam(text, person, leave, end_live, machine)` | `POST /api/team/join` | `{link, person, machine, leave, end_live}` | `{team, person, machine, left, restart}`, or `{error, refusal: {kind}}`. `machine`: the name this computer goes by in the team, when the person gave it another |
 | `leaveTeam(force, end_live)` | `POST /api/team/leave` | `{force, end_live}` | `{said, restart}` |
 | `link(renew)` | `POST /api/team/link` | `{new}` | `{team, link, line}` |
+| `invitedStart()` | `GET /api/invited/start` | | `{folders: [{path, shown, repo, last_ms}], claude: {found, connected}, reach: {vpn: {name} or null, relay}, team, person, window, why_not}`: what Start a session needs to know about this computer |
+| `invitedBegin(folder, may, reach, person)` | `POST /api/invited/start` | `{folder, may: "write" or "watch", reach: "near", "vpn" or {relay: url}, person}` | `ConfirmStarted`; the ticket's steps say how far it got, and its end says `{session, invitation}` or which step stopped and what stays |
+| `invitedList(session)` | `GET /api/invited?session=` | | `{invitations: [{id, session, may, made, expires, state, by}]}`, `state` one of waiting, opened, taken_back, ended, late |
+| `invitedText(id)` | `GET /api/invited/text?id=` | | `{text, line}`: the whole message to send, and the `hd2-` line alone |
+| `invitedMake(session, may)` | `POST /api/invited/make` | `{session, may}` | `ConfirmStarted`: another person into a session that runs |
+| `invitedBack(id)` | `POST /api/invited/back` | `{id}` | `{said}`, at once, no window |
+| `invitedRead(text)` | `POST /api/invited/read` | `{text}`: the line or a whole message | `{from, machine, project, session, agent, started, may, expires, mine}`; refusals by `kind`: bad, used, late, taken_back, ended, offline, other_team. Reading uses nothing |
+| `invitedJoin(text, person)` | `POST /api/invited/join` | `{text, person}` | `{session}`: team, project and session in one step |
 | `invite(me, hours)` | `POST /api/team/words` | `{me, hours}` | someone new: `{kind, words, link, hours}`; another computer of mine: `{confirm}` |
 | `people()` | `GET /api/people` | | `{name, since, people: [{name, me, joined, let_in_by, removed_at, computers: [{name, joined, let_in_by: {person, machine}, online, last_seen, older, removed_at, link, keys, here, compared, compared_at}]}]}` |
 | `removeFromTeam(person, machine)` | `POST /api/people/remove` | `{who}`: `person` or `person/machine` | `{confirm}`: anyone in the team may; the window names who and which computers go, and only a yes there takes them out |

@@ -872,7 +872,8 @@ while True:
 
         # ---- alice starts acme with its own server; nothing runs there yet ----
         laptop("alice")
-        P.click("alice", "Start a team and send the link", loose=True)
+        P.click("alice", "Start a session", loose=True)
+        P.click("alice", "Start a team without a session")
         P.fill("alice", "Team name", "acme")
         P.click("alice", "Next")
         P.click("alice", "Our own server", loose=True)
@@ -901,8 +902,8 @@ while True:
 
         # ---- bob joins on his page ----
         laptop("bob")
-        P.click("bob", "Join a team with a link, or four words", loose=True)
-        P.fill("bob", "Team link or four words", link)
+        P.click("bob", "Open an invitation", loose=True)
+        P.fill("bob", "Invitation, team link or four words", link)
         P.click("bob", "Join acme as bob")
         P.check("bob joins acme on his page", until(lambda: "alice" in ways("bob"), 60), cli("bob", "team"))
 
@@ -919,7 +920,7 @@ while True:
         o = P.B("open", "carol", url=f"{ORIGIN}/#c={code.group(1)}", origin=ORIGIN, width=1440, height=900)
         P.check("carol's page opens at the workspace product's address", o.get("ok"), (o, text_of(os.path.join(P.D, "fwd.err"))))
         P.opened["carol"] = True
-        P.click("carol", "Join a team with a link, or four words", loose=True)
+        P.click("carol", "Open an invitation", loose=True)
         # the no-screen note is one line, so that the start's choices stay in view; what it changes is one press away
         P.see("carol", "Huddle cannot open its window on this computer.")
         P.check("the no-screen note is one line up front, what it changes folded",
@@ -928,7 +929,7 @@ while True:
         P.see("carol", "Make them on a computer of yours that has a screen")
         P.says_true("carol", "workspace start")
         P.click("carol", "Less")
-        P.fill("carol", "Team link or four words", link)
+        P.fill("carol", "Invitation, team link or four words", link)
         P.click("carol", "Join acme as carol")
         both = lambda: ways("carol").get("alice") == "relay" and ways("carol").get("bob") == "relay"
         P.check("carol joins on her page and reaches alice and bob only through the relay", until(both, 90), cli("carol", "team"))

@@ -83,6 +83,26 @@ const checkBox=p=>{const k=I.check?.keys,cd=C.CODES.get('iv-check:'+p);if(I.chec
 const guestCheck=(S,todo)=>{const host=S.host;if(!host||S.isHost)return;const cmp=compared(host);if(cmp==null){people();return}if(cmp)return;
  todo.append(h('section',{cls:'iv9col','aria-label':'Check'},h('div',{cls:'iv9chk'},lnk(`Check that this is ${host}`,()=>openCheck(host),{'data-k':'iv-check:'+host,'aria-expanded':String(I.check?.person===host)}),I.check?.person===host?checkBox(host):h('small',{},`You came in by ${C.poss(host)} invitation. You have not compared words yet.`))))};
 
+/* Ask to join (walk "new", 9): one press sends the ask, to the host's own page with the session as its place, never to
+   their agent. Then the writing panel opens to the host about that session, empty, for a note if they want one; it shows
+   the ask and how far it went. The host answers with "Let bob join" (write.js). */
+I.asks=new Map;
+I.asked=sid=>I.asks.get(sid)?.at?I.asks.get(sid):null;
+const W=()=>HUD.screens.write;
+/* write: the panel opens beside the project day; called from the panel's own way in (toPerson), it opens there at once */
+I.askJoin=async(host,sx,proj,here)=>{const lab=sx.label||'it';if(I.asks.get(sx.id)?.busy)return;I.asks.set(sx.id,{busy:1});C.redraw();
+ try{await W().sendToPerson(host,`Can I join ${lab}?`,{session:sx.id,ask:true});I.asks.set(sx.id,{at:Date.now(),host,proj});C.say(`Asked ${host} to let you join ${lab}.`)}
+ catch(e){I.asks.delete(sx.id);C.say(`Not asked: ${e.message}`);C.redraw();return}
+ if(here)W().toPerson(host,proj,'',{session:sx.id});else I.note(sx,proj);C.redraw()};
+/* the note goes to the same person about the same session: it points to it, and does not ask a second time */
+I.note=(sx,proj)=>{const a=I.asks.get(sx.id);if(!a?.host)return;HUD.nav.project(proj||a.proj);requestAnimationFrame(()=>HUD.core.openSide({talk:sx.id,ask:1}))};
+/* every way to ask through the writing panel (the project day's row, a person's panel) comes here first */
+I.askFrom=(host,proj,place)=>{if(!W()?.sendToPerson)return false;const sx=(C.view()?.sessions||[]).find(x=>x.id===place.session)||{id:place.session,label:null};
+ if(I.asks.get(sx.id)?.busy)return true;if(I.asks.get(sx.id)?.at){W().toPerson(host,proj,'',{session:sx.id});return true}I.askJoin(host,sx,proj,true);return true};
+/* the button where Ask to join stood: Ask to join, Asking, or (asked) Add a note */
+I.askLabel=(sx,one,nm)=>{const a=I.asks.get(sx.id);return a?.busy?'Asking':a?(one?'Add a note':`Add a note about ${nm}`):(one?'Ask to join':`Ask to join ${nm}`)};
+I.askAct=(host,sx,proj)=>{const a=I.asks.get(sx.id);if(a?.busy)return;if(a)I.note(sx,proj);else I.askJoin(host,sx,proj)};
+
 /* page.js, once per draw of a live session: o = {at, todo, kids, tiny, me, n} */
 I.place=(S,o)=>{if(!S?.live||!S.sid)return;const sid=S.sid;if(o.me)read(sid);
  if(!o.me){guestCheck(S,o.todo);return}

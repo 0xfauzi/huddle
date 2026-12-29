@@ -359,10 +359,9 @@ def part_live_last():
         # bob asks to join from the page: his message panel stays open; let in, he joins from over it
         P.open_huddle("bob")
         P.click("bob", "Ask to join")
-        P.click("bob", "Send to alice")
         P.see("bob", "Sent", ms=15000)
         P.click("alice", "Project")
-        P.see("alice", "Let bob watch it", ms=30000)
+        P.see("alice", "Let bob join", ms=30000)
         P.click("alice", "api")
         P.click("alice", "bob", loose=True, within="People in this project", withinRole="list")
         P.click("alice", "Allow bob to watch your sessions in full for 1 hour")

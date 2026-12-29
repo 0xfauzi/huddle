@@ -723,7 +723,7 @@ const WAY9=['first','session','paste','not-link','inv-no','invited','inv-joining
    session opens by itself. The person invited pastes the line or the whole message, sees who invites them into what,
    types their name and joins: no window, and nothing of their own agents is touched or asked about. */
 /* what Huddle found here for it (GET /api/invited/start), read when the step opens and on Look again */
-const wayLoad=async again=>{if(ui.wLoading)return;ui.wLoading=true;if(again)ui.wLooked=Date.now();try{ui.wst=await API.invitedStart();ui.wNo=null}catch(e){ui.wNo={msg:e.message,why:e.why||null}}ui.wLoading=false;wayPick();C.redraw()};
+const wayLoad=async again=>{if(ui.wLoading)return;ui.wLoading=true;if(again)ui.wLooked=Date.now();try{ui.wst=await API.invitedStart();ui.wNo=null}catch(e){ui.wNo={msg:e.message,why:e.why||null}}ui.wLoading=false;ui.wAsk=0;wayPick();C.redraw()};
 /* the choices Huddle makes for the person, each one changeable in the sentence: the folder Claude Code last worked in
    (or the one the project page came from), write to Claude too, and how they reach each other from what was seen */
 const wayPick=()=>{const s=ui.wst;if(!s)return;const F=s.folders||[];
@@ -767,7 +767,7 @@ const stepLine=(x,col)=>{const s=D.svg(34,12),d='M2 6H32';s.classList.add('hstra
  else s.append(D.fibre(d,'var(--life)',1.5));return s};
 
 function sessionStep(dw,svg,B,F,W,narrow){const col=mine(),s=ui.wst,F0=s?.folders||[],c=D.code('invited'),run=ui.wRun,fail=ui.wFail,busy=!!c||!!run&&!fail;
- if(!s&&!ui.wNo){wayLoad();dw.before(h('p',{cls:'way9n m',role:'status'},'Looking at this computer.'));dw.style.minHeight='200px';return}
+ if(!s&&!ui.wNo){/* said only when the answer is slow: a quick one never flashes it */if(!ui.wAsk){ui.wAsk=Date.now();setTimeout(()=>{if(!ui.wst&&!ui.wNo)C.redraw()},320)}wayLoad();if(Date.now()-ui.wAsk>=300)dw.before(h('p',{cls:'way9n m',role:'status'},'Looking at this computer.'));dw.style.minHeight='200px';return}
  /* the sentence: what will be true, each choice underlined in place */
  const lock=busy,pk=(v,o,f,l)=>lock?h('b',{cls:'pk9 on'},v):D.pick(v,o,f,l);
  const fShown=ui.wOther?(ui.wTyped?.trim()?'this folder':'a folder'):(F0.find(f=>f.path===ui.wFolder)?.shown||ui.wFolder);

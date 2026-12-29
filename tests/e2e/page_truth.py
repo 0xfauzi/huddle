@@ -288,7 +288,7 @@ def part_alone():
         P.shot("alice", "leave-alone")
         P.click("alice", "Stay")
         P.click("alice", "Join another team")
-        P.see("alice", "Join a team.", ms=15000)
+        P.see("alice", "Open an invitation.", ms=15000)
         P.shot("alice", "join-another")
         P.click("alice", "Back")
         P.check("Back from joining leaves alice in solo", "solo" in P.cli("alice", "team"), P.cli("alice", "team"))

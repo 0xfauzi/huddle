@@ -64,21 +64,20 @@ def run(width):
         if "No two people changed one same file today" in P.text("bob"):
             raise Step("bob's day says no two people changed one same file, with only alice's session in it")
         P.click("bob", "Ask to join", ms=30000)
-        P.click("bob", "Send to alice")
         P.see("alice", "bob asks to join", ms=30000)
         if not until(lambda: ev(P, "alice", HIT)["asks"] == 1, 30):
             raise Step("the ask never stood at the session's row on alice's day")
-        offers = ev(P, "alice", "[...document.querySelectorAll('button')].filter(b=>b.offsetParent&&/^Let bob watch it$/.test(b.textContent.trim())).length")
+        offers = ev(P, "alice", "[...document.querySelectorAll('button')].filter(b=>b.offsetParent&&/^Let bob join$/.test(b.textContent.trim())).length")
         if offers:
-            raise Step("before the words were compared, the page offers Let bob watch it (refused when pressed)")
+            raise Step("before the words were compared, the page offers Let bob join (refused when pressed)")
         check(P, "1-first", ["Compare words with bob"])
         P.click("alice", "Compare words with bob")
         P.see("alice", "They all match", ms=20000)
         check(P, "2-words", ["They all match", "They do not", "Later"])
         P.click("alice", "They all match")
         P.confirm("alice")
-        P.see("alice", "Let bob watch it", ms=30000)
-        check(P, "3-let-in", ["Let bob watch it", "Not now"])
+        P.see("alice", "Let bob join", ms=30000)
+        check(P, "3-let-in", ["Let bob join", "Not now"])
         # the ask stays until it is answered: through a reload of the page and a visit to Team
         P.open_huddle("alice", width=width)
         P.click("alice", "Project")
@@ -89,7 +88,7 @@ def run(width):
         P.click("alice", "Project")
         if not until(lambda: ev(P, "alice", HIT)["asks"] == 1, 30):
             raise Step("after a visit to Team, bob's ask is gone from the day")
-        check(P, "4-back", ["Let bob watch it", "Not now", "Answer"])
+        check(P, "4-back", ["Let bob join", "Not now", "Answer"])
         # Answer opens the writing to bob, the ask still there behind it
         P.click("alice", "Answer")
         P.see("alice", "It comes from you", ms=15000)
@@ -98,7 +97,7 @@ def run(width):
         P.click("alice", "Close")
         if not until(lambda: ev(P, "alice", HIT)["asks"] == 1, 20):
             raise Step("after Answer and Close, bob's ask is gone from the day")
-        P.click("alice", "Let bob watch it")
+        P.click("alice", "Let bob join")
         P.confirm("alice")
         P.click("bob", "Join", ms=30000)
         if "into the window" in P.text("bob"):

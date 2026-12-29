@@ -57,7 +57,7 @@ ON_STRAND = ("(()=>{const T=[];const w=document.createTreeWalker(document.queryS
 # The joiner's marks while joining: the strand, its end ring, the field's line (colour and width), against --p0 and --ink.
 JOINER = r"""(()=>{const c=v=>{const t=document.createElement('i');t.style.color=v;document.body.append(t);const k=getComputedStyle(t).color;t.remove();return k};
 const p=[...document.querySelectorAll('#sdraw svg path')].find(p=>parseFloat(getComputedStyle(p).strokeWidth)>=8),r=document.querySelector('#sdraw svg circle.tm-ring'),
-f=document.querySelector('[aria-label="Team link or four words"]');f.focus();const sh=getComputedStyle(f).boxShadow;
+f=document.querySelector('[aria-label="Invitation, team link or four words"]');f.focus();const sh=getComputedStyle(f).boxShadow;
 return {strand:p&&getComputedStyle(p).stroke,ring:r&&getComputedStyle(r).stroke,line:[(sh.match(/rgba?\([^)]*\)/)||[''])[0],Math.abs(parseFloat((sh.match(/0px (-?[\d.]+)px/)||[0,0])[1]))+'px'],
 p0:c('var(--p0)'),ink:c('var(--ink)')}})()"""
 # Once in: your strand, its pin and the touch, against your colour.
@@ -94,9 +94,10 @@ def with_agents(P, *names):
 
 def begin(P, who, team, name=None):
     P.open_huddle(who)
-    P.see(who, "Nobody else is here yet.")
+    P.see(who, "Work with someone in Claude Code.")
     P.fill(who, "Your name", name or who)
-    P.click(who, "Start a team", loose=True)
+    P.click(who, "Start a session", loose=True)
+    P.click(who, "Start a team without a session")
     P.fill(who, "Team name", team)
     P.click(who, "Next")
     P.see(who, f"How {team} connects.")
@@ -105,8 +106,8 @@ def begin(P, who, team, name=None):
 def paste(P, who, text, name=None):
     P.open_huddle(who)
     P.fill(who, "Your name", name or who)
-    P.click(who, "Join a team", loose=True)
-    P.fill(who, "Team link or four words", text)
+    P.click(who, "Open an invitation", loose=True)
+    P.fill(who, "Invitation, team link or four words", text)
 
 
 def part_first():
@@ -334,7 +335,7 @@ def part_states():
         P.see("dan", "That link was replaced.", ms=60000)
         P.shot("dan", "old")
         words = re.search(r"\b([a-z]+-[a-z]+-[a-z]+-[a-z]+)\b", P.cli("alice", "invite", "--code")).group(1)
-        P.fill("dan", "Team link or four words", words)
+        P.fill("dan", "Invitation, team link or four words", words)
         # the field reads what is pasted in it, without a press; the computer that made the words names the team
         P.see("dan", "The words are for acme.", ms=30000)
         # a taken name, by four words: the advice is about words, never "instead of the link"
@@ -365,22 +366,22 @@ def part_states():
         link = link2
         P.open_huddle("erin")
         P.do("erin", "eval", js="HUD.nav.place('start',{join:true})")
-        P.fill("erin", "Team link or four words", link)
+        P.fill("erin", "Invitation, team link or four words", link)
         P.see("erin", "This computer is in zeta, with frank.", ms=60000)
         P.check("a computer in a team with someone is asked to leave it first, and told who stops seeing it",
                 "Leave zeta and join acme" in P.text("erin") and "frank stop" in P.text("erin"), P.text("erin")[:900])
         P.shot("erin", "other")
         P.click("erin", "Stay in zeta")
-        P.check("... staying goes back to zeta's Team, not to the first screen", "Nobody else is here yet" not in P.text("erin"))
+        P.check("... staying goes back to zeta's Team, not to the first screen", "Work with someone in Claude Code." not in P.text("erin"))
         for w in ("alice", "carol", "dan"):
             P.cli(w, "stop", timeout=60)
         # a name Huddle cannot keep is said on the first screen, in the page's words, where it is typed
         P.open_huddle("gina")
         P.fill("gina", "Your name", "!!!")
-        P.click("gina", "Start a team", loose=True)
+        P.click("gina", "Start a session", loose=True)
         P.see("gina", "That name cannot be used", ms=10000)
         P.check("'!!!' as a name is refused on the first screen, never three steps on",
-                "Nobody else is here yet." in P.text("gina") and "Name the team." not in P.text("gina")
+                "Work with someone in Claude Code." in P.text("gina") and "Name the team." not in P.text("gina")
                 and P.do("gina", "eval", js="document.activeElement?.getAttribute('aria-label')") == "Your name", P.text("gina")[:500])
         paste(P, "gina", link)
         P.see("gina", "The link is for acme.")
@@ -428,11 +429,11 @@ def part_second():
         time.sleep(1)
         P.shot("bob", "invite-me-words")
         P.open_huddle("alice2", width=1440)
-        P.see("alice2", "Nobody else is here yet.")
+        P.see("alice2", "Work with someone in Claude Code.")
         line = ("(()=>{const f=document.querySelector('[aria-label=\"Your name\"]');f.focus();const sh=getComputedStyle(f).boxShadow;"
                 "f.blur();return [sh,getComputedStyle(f).boxShadow]})()")
         first = P.do("alice2", "eval", js=line)
-        P.click("alice2", "Join a team", loose=True)
+        P.click("alice2", "Open an invitation", loose=True)
         joinln = P.do("alice2", "eval", js=line)
         P.do("alice2", "size", width=400, height=900)
         time.sleep(0.5)
@@ -443,7 +444,7 @@ def part_second():
         looks(P, "alice2", "join-paste-focused")
         P.check("the name field on its strand has the strand for its line, focused or not, as in the prototype (first, joining, at 1440 and 400)",
                 first == ["none", "none"] and joinln == ["none", "none"] and narrow == ["none", "none"], [first, joinln, narrow])
-        P.fill("alice2", "Team link or four words", code)
+        P.fill("alice2", "Invitation, team link or four words", code)
         P.see("alice2", "Add this computer to acme.", ms=30000)
         form = P.do("alice2", "eval", js="(()=>{const n=document.querySelector('[aria-label=\"Your name\"]');return {name:n&&n.value,fixed:n&&n.disabled,"
                     "pc:document.querySelector('[aria-label=\"This computer\u2019s name\"]')?.value||null}})()") or {}
@@ -516,14 +517,14 @@ def part_nowindow():
         P.shot("wes", "launch")
         P.fill("wes", "Code or address", url.group(1))
         P.click("wes", "Open")
-        P.see("wes", "Nobody else is here yet.")
+        P.see("wes", "Work with someone in Claude Code.")
         t = P.text("wes")
         P.check("no window here is said on the first screen, before anything starts",
                 "Huddle cannot open its window on this computer." in t, t[:900])
         # one line, so that both ways in stay on the first screen at 1440 by 900; what it changes is one press away
         time.sleep(1.0)
-        low = P.do("wes", "eval", js="Math.max(...[...document.querySelectorAll('button')].filter(b=>/^(Start|Join) a team/.test(b.innerText)).map(b=>b.getBoundingClientRect().bottom))")
-        P.check("... in one line: Start a team and Join a team stay on the first screen", "Some changes are confirmed" not in t
+        low = P.do("wes", "eval", js="Math.max(...[...document.querySelectorAll('button')].filter(b=>/^(Start a session|Open an invitation)/.test(b.innerText)).map(b=>b.getBoundingClientRect().bottom))")
+        P.check("... in one line: Start a session and Open an invitation stay on the first screen", "Some changes are confirmed" not in t
                 and low and 0 < low <= 900, [low, t[:700]])
         P.shot("wes", "first-nowindow")
         P.click("wes", "What that changes")
@@ -532,21 +533,22 @@ def part_nowindow():
         P.click("wes", "Less")
         P.check("with no name known, the name field shows where to type it",
                 P.do("wes", "eval", js="document.querySelector('[aria-label=\"Your name\"]')?.placeholder") == "Type your name")
-        P.click("wes", "Start a team", loose=True)
+        P.click("wes", "Start a session", loose=True)
         P.see("wes", "Type the name teammates will see")
-        P.check("... and Start a team without one says so and goes there", P.do("wes", "focused") == "Your name", P.do("wes", "focused"))
+        P.check("... and Start a session without one says so and goes there", P.do("wes", "focused") == "Your name", P.do("wes", "focused"))
         P.do("wes", "reload")
-        P.see("wes", "Nobody else is here yet.")
+        P.see("wes", "Work with someone in Claude Code.")
         log = P.B("log", "wes").get("value") or {}
         P.check("a reload through the forwarded port brings the page back, with no browser question",
                 not any(str(l).startswith("dialog") for l in log.get("log", [])), log)
         P.fill("wes", "Your name", "Wes Okafor")
         # said while it is typed, before the field is left (fault 4 of the rights route: never slugged silently)
-        P.see("wes", "Teammates see you as wes-okafor.")
+        P.see("wes", "They see you as wes-okafor.")
         P.do("wes", "press", key="Tab")
         P.check("the name typed is the one teammates will see, as Huddle keeps it",
                 P.do("wes", "eval", js="document.querySelector('[aria-label=\"Your name\"]').value") == "wes-okafor")
-        P.click("wes", "Start a team", loose=True)
+        P.click("wes", "Start a session", loose=True)
+        P.click("wes", "Start a team without a session")
         P.fill("wes", "Team name", "cloud")
         P.click("wes", "Next")
         P.click("wes", "None yet", loose=True)

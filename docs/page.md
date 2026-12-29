@@ -133,9 +133,20 @@ their rules, starts a session, and looks after this computer.
   `docs/page-api.md`; the token lives only here), `page.js` (the project day and sessions), `draw.js` (pieces the new
   screens share: sentences with changeable words, the window's code, strands, the colours of people), `start.js`,
   `team.js`, `computer.js`, `day.js` (what the project day gains), `rights.js` (rights and checks), `stopped.js`
-  (Huddle stopped, or starting again) and `passkey.js` (confirming with a passkey where there is no screen).
-- **Start.** A computer in no team: your strand comes in and forks into "Start a team" and "Join a team". Every step has
-  a headline that is true for that step. Reading a link shows only what it holds (the team's name, how many computers it
+  (Huddle stopped, or starting again), `passkey.js` (confirming with a passkey where there is no screen) and `invited.js`
+  (the invitation inside a live session).
+- **Start.** A computer in no team: your strand comes in and forks into "Start a session" and "Open an invitation"
+  (journey/CONTRACT.md on the designs branch). Start a session is one sentence, with the folder, "write to Claude too" or
+  "only watch", and "on my network" or "somewhere else" in place; what this computer lacks (Claude Code, a folder,
+  Huddle's window, a way to reach someone elsewhere) is said in that screen, with what to do. Its one window comes next,
+  then each step it takes, drawn as Huddle draws waiting: a hair for a step to come, the light along the one it is on, a
+  line in your colour for one done, a cut where it stopped, and under it what stays. The session then opens by itself.
+  "Start a team without a session" stays a quiet link under it. Open an invitation takes the `hd2-` line or the whole
+  message, as the same field takes a team link or four words; reading uses nothing up, and each refusal says what to
+  do. Inside the live session the host sees the invitation under their strand (`invited.js`): Copy the invitation, Take
+  it back, the message word for word; then who came by it, "Check that this is bob" (the twelve words) and "Invite
+  someone else". Ask to join sends at once, then opens the writing panel for a note; the host answers "Let bob join".
+  Every step has a headline that is true for that step. Reading a link shows only what it holds (the team's name, how many computers it
   names); four words hold nothing to show, so the team shows once you are in. Each refusal Huddle tells apart has its
   own words. The first run connects your agents and puts the link on a dotted thread for someone new.
 - **Team.** Who is with whom, on what, and what waits for you. A sentence at the top (black for what concerns you,

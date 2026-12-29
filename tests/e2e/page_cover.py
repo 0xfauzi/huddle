@@ -474,7 +474,7 @@ def go(P, who, place):
     elif place == "start":
         # each row from the first screen again: the start page keeps the step a person is on
         P.open_huddle(who)
-        P.see(who, "Nobody else is here yet.", ms=30000)
+        P.see(who, "Work with someone in Claude Code.", ms=30000)
     else:
         raise Step(f"no place called {place}")
 
@@ -611,7 +611,7 @@ def part_tour():
         ask, asked = rights(P, dirs)
         P.open_huddle("alice")
         P.open_huddle("dave")
-        P.see("dave", "Start a team", ms=30000)
+        P.see("dave", "Start a session", ms=30000)
         before = {k: ask for k in ("huddle approvals", "huddle approvals refuse", "huddle approvals refuse --note",
                                    "Approvals: waiting for you; your sessions' requests; refuse with a note")}
         # the row of turning the rules on again: they are off on alice's computer first, as from her terminal
