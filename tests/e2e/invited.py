@@ -37,6 +37,7 @@ class Part(S.Part):
 
     def __init__(self, name, people):
         self.name = name
+        self.write = True  # both people writing at once, as an invitation to write gives it
         self.D = os.path.join(S.TOP, name)
         os.makedirs(self.D)
         self.people = people
