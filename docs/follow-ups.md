@@ -128,3 +128,6 @@ or keeps someone out. Everything else is written here and does not hold anything
 - This computer has 246 words shown (399 with Network and storage open), from 268 (432) before the kit's look: short
   of half. What is left is mostly what each setting means for teammates and the agent's next step, which the CLI says
   in the same words; cutting it further needs the owner's word on what may go unsaid.
+- Four words are looked for on the local network by multicast (mDNS). With about ten Huddles started at once on one
+  machine (page_start.py, all parts together) a search sometimes finds nobody in its 30 s; alone it works each time. Not
+  yet measured on a real network with many Huddles. An invitation carries its own address and does not depend on this.

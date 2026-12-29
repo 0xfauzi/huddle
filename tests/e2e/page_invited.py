@@ -231,7 +231,7 @@ def part_no():
         P.click("carol", "Back")
         P.fill("carol", "Invitation, team link or four words", line)
         P.see("carol", "alice invites you into Claude Code.", ms=30000)
-        P.check("reading it used nothing up: alice's row still waits", "Copy the invitation" in P.text("alice"), P.text("alice")[:800])
+        P.check("reading it used nothing up: alice's row still waits", "Has not opened it yet." in P.text("alice"), P.text("alice")[:800])
         P.click("carol", "Not now")
         P.click("alice", "Take it back")
         P.see("alice", "Invite someone", ms=20000)
