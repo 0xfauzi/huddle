@@ -244,7 +244,7 @@ pub fn run(session_id: &str, cwd: &str, log: &str, step_ms: u64) {
 // A turn's text holds lines that say what it does: `RUN: CMD` (a `Bash` call: the gate hook, a permission request
 // unless the mode is `auto`, then `sh -c CMD` in the folder, stopped by an interrupt), `ASK: QUESTION|A|B` (an
 // `AskUserQuestion` request), `PLAN: TEXT` (an `ExitPlanMode` request; allowed in `plan`, the mode becomes `default`),
-// `MODE: M` (the mode becomes M, as when the model or a key changes it), `SLEEP: MS`, `SELF: MS TEXT` (MS after the
+// `MODE: M` (the mode becomes M, as when the model or a key changes it), `SLEEP: MS`, `HOLD: NAME` (until the file NAME is made: `hold`), `SELF: MS TEXT` (MS after the
 // turn's `result`, a `task_notification` and a turn it starts by itself with TEXT), `EXIT: CODE` (it exits at once).
 // Everything it reads and writes goes to `HUDDLE_FAKE_STREAM_LOG` if set; each turn is added to the session's
 // transcript, if one exists, as a `user` and an `assistant` row.
@@ -536,6 +536,22 @@ impl Stream {
         true
     }
 
+    /// `HOLD: NAME`: the turn waits until the test lets it go, by making the file NAME in `HUDDLE_FAKE_HOLD_DIR` (or the
+    /// session's folder), and not for a time that a loaded machine may not keep. An interrupt stops it, as in `SLEEP`;
+    /// after ten minutes it goes on by itself.
+    fn hold(&mut self, name: &str) -> bool {
+        let dir =
+            crate::paths::env_var("FAKE_HOLD_DIR").map(PathBuf::from).unwrap_or_else(|_| PathBuf::from(&self.cwd));
+        let file = dir.join(name.replace(['/', '\\'], "_"));
+        let end = std::time::Instant::now() + Duration::from_secs(600);
+        while std::time::Instant::now() < end && !file.exists() {
+            if self.pump(Duration::from_millis(50), true, None).is_some() {
+                return false;
+            }
+        }
+        true
+    }
+
     /// One turn, from its `init` to its `result`.
     fn turn(&mut self, text: &str) {
         // An interrupt read before the turn's `init` does nothing.
@@ -595,6 +611,8 @@ impl Stream {
                 Some(())
             } else if let Some(ms) = line.strip_prefix("SLEEP: ") {
                 self.sleep(ms.trim().parse().unwrap_or(0)).then_some(())
+            } else if let Some(name) = line.strip_prefix("HOLD: ") {
+                self.hold(name.trim()).then_some(())
             } else if let Some(rest) = line.strip_prefix("SELF: ") {
                 let (ms, t) = rest.split_once(' ').unwrap_or((rest, "carry on"));
                 let at = std::time::Instant::now() + Duration::from_millis(ms.parse().unwrap_or(1000));

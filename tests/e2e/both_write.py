@@ -39,8 +39,16 @@ class Part(S.Part):
         return e
 
 
-NAP = 30000 if os.environ.get("BOTH_SHOTS") else 0  # the pictures take time while a turn runs
 P = Part("both_write", {"alice": "mbp", "bob": "xps"}, write=True)
+# A turn that must still run while the test acts holds (`HOLD: NAME`, src/fakeclaude.rs) until the test lets it go, and
+# not for a time a loaded machine may not keep.
+HOLDS = os.path.join(P.D, "holds")
+os.makedirs(HOLDS, exist_ok=True)
+Part.extra = {"alice": {"HUDDLE_FAKE_HOLD_DIR": HOLDS}}
+
+
+def let_go(name):
+    open(os.path.join(HOLDS, name), "w").close()
 check = P.check
 BANNED = re.compile(r"\b(wheel|driv(e|es|ing|er)|host(s|ed|ing)?|take it(?! out)|give back)\b", re.I)
 
@@ -88,7 +96,7 @@ def shots(tag):
 
 
 def restart_bob(**env):
-    Part.extra = {"bob": env}
+    Part.extra = {**Part.extra, "bob": env}
     P.cli("bob", "stop")
     time.sleep(1)
     subprocess.run([P.bins["bob"], "team"], env=P.env("bob"), capture_output=True, timeout=120, stdin=subprocess.DEVNULL)
@@ -107,7 +115,7 @@ try:
     check("bob's page has the box for Claude", until(lambda: "Send to Claude" in P.text("bob"), 15), P.text("bob")[:1200])
     words_ok("let write")
     # 2. Both write while a turn runs.
-    type_send("alice", f"SLEEP: {7000 + NAP}")
+    type_send("alice", "HOLD: two")
     time.sleep(1.5)
     type_send("bob", "Say b-first")
     time.sleep(0.8)
@@ -128,12 +136,13 @@ try:
     print("bob's forged acts:", r1, r2, r3, flush=True)
     check("bob cannot take out alice's prompt", "Say a-second" in nxt("alice") and isinstance(r1, dict) and r1.get("error"), (r1, nxt("alice")))
     check("bob cannot let anyone write, or send as alice", all(isinstance(r, dict) and r.get("error") for r in (r2, r3)), (r2, r3))
-    ok = until(lambda: "Say a-second" in stream() and stream().find("Say b-first") < stream().find("Say a-second"), 40 + NAP / 1000)
+    let_go("two")
+    ok = until(lambda: "Say a-second" in stream() and stream().find("Say b-first") < stream().find("Say a-second"), 40)
     check("the prompts go in one at a time, in the order sent", ok, stream()[-1500:])
     check("bob's prompt goes in as his", until(lambda: "fake reply to:" in P.text("bob") and "b-first" in P.text("bob"), 20))
     check("no host words went in", "host words" not in stream())
     # 3. Take it out (own), and at most three waiting each.
-    type_send("alice", "SLEEP: 25000")
+    type_send("alice", "HOLD: three")
     time.sleep(1.5)
     for t in ("Say b1", "Say b2", "Say b3"):
         type_send("bob", t)
@@ -146,10 +155,11 @@ try:
     L.ev(P, "bob", "[...document.querySelectorAll('#next9 .nxw9i')].find(e=>/b2/.test(e.innerText))?.querySelector('button')?.click()")
     check("bob takes out his own; alice sees it go", until(lambda: nxt("alice") == ["Say b1", "Say b3"] and nxt("bob") == ["Say b1", "Say b3"], 10),
           f"{nxt('alice')} / {nxt('bob')}")
+    let_go("three")
     until(lambda: not nxt("alice"), 60)
     time.sleep(1)
     # 4. Only watch while bob's turn runs.
-    type_send("bob", f"SLEEP: {9000 + NAP}")
+    type_send("bob", "HOLD: four")
     time.sleep(2)
     type_send("alice", "Say a-kept")
     time.sleep(0.6)
@@ -163,20 +173,23 @@ try:
     check("bob's waiting prompt is dropped, alice's kept", until(lambda: nxt("alice") == ["Say a-kept"] or "a-kept" in stream(), 10), nxt("alice"))
     check("alice's goes in after the stop", until(lambda: "Say a-kept" in stream(), 20), stream()[-800:])
     check("bob's dropped one never went in", "b-dropped" not in stream())
+    let_go("four")  # (it was stopped: nothing holds now)
     shots("only-watch")
     words_ok("only watch")
     # 5. A second Let write: no window.
     P.click("alice", "Let write")
     check("a second Let write needs no window", until(lambda: "Send to Claude" in P.text("bob"), 10), P.text("alice")[-600:])
     # 6. The right taken back while bob's prompt waits.
-    type_send("alice", "SLEEP: 6000")
+    type_send("alice", "HOLD: six")
     time.sleep(1.5)
     type_send("bob", "Say b-revoked")
     until(lambda: "Say b-revoked" in nxt("alice"), 10)
     print(P.in_terminal("alice", "revoke", "--to", "bob", "--right", "drive")[-300:], flush=True)
     check("bob's right ended: he only watches, his prompt dropped",
           until(lambda: "only watches" in view("alice") and "Say b-revoked" not in nxt("alice"), 20), view("alice")[-900:])
-    time.sleep(7)
+    let_go("six")
+    until(lambda: "fake reply to: HOLD: six" in stream(), 30)
+    time.sleep(3)
     check("the dropped one never went in", "b-revoked" not in stream())
     # 7. bob's Huddle restarts: he only watches; let again, a prompt signed under the right before is refused.
     P.in_terminal("alice", "grant", "bob", "drive", "--project", "api", "--for", "1h")
@@ -208,8 +221,12 @@ try:
     P.click("bob", "Leave", ms=10000)
     left = lambda: L.ev(P, "bob", "document.body.innerText") or ""
     check("bob's page says when he left", until(lambda: re.search(r"You left at \d\d:\d\d", left()), 15), left()[:900])
-    check("bob's page keeps the turns", "SLEEP:" in left() and "Say a-kept" in left(), left()[:1500])
+    check("bob's page keeps the turns", "HOLD: six" in left() and "Say a-kept" in left(), left()[:1500])
     check("bob's page offers to come back", "Join again" in left(), left()[:900])
+    time.sleep(10)
+    check("ten seconds later his page still says so, with the turns and Join again",
+          re.search(r"You left at \d\d:\d\d", left()) and "Say a-kept" in left() and "Join again" in left()
+          and "Follow it" not in left(), left()[:1500])
     shots("left")
     P.click("bob", "Join again")
     check("bob is back in", until(lambda: "Your suggestion" in view("bob"), 20), view("bob")[:900])
