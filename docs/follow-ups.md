@@ -90,3 +90,6 @@ or keeps someone out. Everything else is written here and does not hold anything
   count instead. The start screen belongs to the way in.
 - The person and invite panels in team.js (Make a new link, Give bob more, Take back, Drop, the right's lists) keep their
   underlined words: they are redrawn by the part that does the panels.
+- kit.js: when a container is drawn again with replaceChildren, a kit control that is a direct child of it vanishes (K.stay
+  moves the old control into the new drawing, then the old children are removed, the moved one with them). Keeping it in
+  kit.js moved Allow on the session screen by 8 px (web.py), so the waits pill puts its controls in a span instead.

@@ -79,16 +79,15 @@ const style=(o,n)=>{const w=new Set([...n.style]);for(const p of[...o.style])if(
 const kits=L=>{const m=new Map;for(const r of L)if(r.nodeType===1)for(const e of[...(r.matches('[data-kit]')?[r]:[]),...r.querySelectorAll('[data-kit]')])if(!m.has(e.dataset.kit))m.set(e.dataset.kit,e);return m};
 /* old and new both stand in the page: the old controls move over to their places in the new drawing */
 /* (the browser lets a movement go on only under a parent it has styled already: one style pass over the new drawing first) */
-K.stay=(old,neu)=>{const O=kits(old),kept=new Set;if(!O.size)return kept;const N=kits(neu);for(const n of N.values())if(n.isConnected&&n.parentElement)getComputedStyle(n.parentElement).display;for(const[k,n]of N){const o=O.get(k);if(!o||o===n||o.nodeName!==n.nodeName||!n.isConnected||!o.isConnected)continue;
- if(n.parentNode.moveBefore){try{n.parentNode.moveBefore(o,n)}catch(e){continue}n.remove();take(o,n);kept.add(o)}
+K.stay=(old,neu)=>{const O=kits(old);if(!O.size)return;const N=kits(neu);for(const n of N.values())if(n.isConnected&&n.parentElement)getComputedStyle(n.parentElement).display;for(const[k,n]of N){const o=O.get(k);if(!o||o===n||o.nodeName!==n.nodeName||!n.isConnected||!o.isConnected)continue;
+ if(n.parentNode.moveBefore){try{n.parentNode.moveBefore(o,n)}catch(e){continue}n.remove();take(o,n)}
  /* a browser that cannot move an element with its state: the same control is put into the new drawing as it stood, with the
     keyboard if it had it, and takes the new state from there. Only a movement on its way then is cut short */
- else{const a=document.activeElement,f=a&&o.contains(a)?a:null;n.replaceWith(o);if(f)f.focus({preventScroll:true});getComputedStyle(o).width;for(const x of o.querySelectorAll('*'))getComputedStyle(x).width;take(o,n);kept.add(o)}}return kept};
+ else{const a=document.activeElement,f=a&&o.contains(a)?a:null;n.replaceWith(o);if(f)f.focus({preventScroll:true});getComputedStyle(o).width;for(const x of o.querySelectorAll('*'))getComputedStyle(x).width;take(o,n)}}};
 const kit=(key,e,give)=>{e.dataset.kit=key;give?.(e);return e};
 {const E=Element.prototype,rc=E.replaceChildren;E.replaceChildren=function(...k){k=k.flat(9).filter(x=>x!=null&&x!==false);
  if(!this.isConnected||!this.querySelector('[data-kit]')||!k.some(x=>x.nodeType===1&&(x.matches('[data-kit]')||x.querySelector('[data-kit]'))))return rc.apply(this,k);
- /* (a control that was itself a child here stayed, in its new place: it is not taken away with the old drawing) */
- const old=[...this.childNodes].filter(x=>!k.includes(x));this.append(...k);const kept=K.stay(old,k);for(const x of old)if(!kept.has(x))x.remove()}}
+ const old=[...this.childNodes].filter(x=>!k.includes(x));this.append(...k);K.stay(old,k);for(const x of old)x.remove()}}
 
 /* ---------- the name of an icon ----------
    One label for the whole page, over everything, so that no panel cuts it off. It waits a moment, then follows at once
