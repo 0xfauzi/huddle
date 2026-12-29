@@ -4,6 +4,9 @@ name: release
 # and their checksums. install.sh and install.ps1 download from such a release; builds are not signed. A release starts
 # as a draft; publishing the draft is what ships it.
 #
+# A release can also be written on GitHub's own page (Releases, Draft a new release) as a pre-release: publishing it
+# makes the tag, this run puts the files on it, and only then does it become the latest release.
+#
 # Run it by hand (workflow_dispatch, on any branch) to build and package every target only: the archives and their
 # checksums are kept as this run's artifacts, and no tag or release is made.
 on:
@@ -113,7 +116,20 @@ jobs:
         with:
           path: dist
           merge-multiple: true
-      - uses: softprops/action-gh-release@b8fc24e13ab96efed5a0dd7ec0e96411a26065e3 # v3.1.0
+      # The release was written on GitHub's page, which made this tag: its words stay, the files are added, and once all
+      # of them are there it becomes the latest release (a v1.2.0-rc.1 stays a pre-release).
+      - id: written
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          if gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/* --clobber -R "$GITHUB_REPOSITORY"
+            case "$TAG" in *-*) ;; *) gh release edit "$TAG" --prerelease=false --latest -R "$GITHUB_REPOSITORY" ;; esac
+            echo "there=yes" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.written.outputs.there != 'yes'
+        uses: softprops/action-gh-release@b8fc24e13ab96efed5a0dd7ec0e96411a26065e3 # v3.1.0
         with:
           files: dist/*
           generate_release_notes: true
