@@ -727,7 +727,7 @@ const wayLoad=async again=>{if(ui.wLoading)return;ui.wLoading=true;if(again)ui.w
 /* the choices Huddle makes for the person, each one changeable in the sentence: the folder Claude Code last worked in
    (or the one the project page came from), write to Claude too, and how they reach each other from what was seen */
 const wayPick=()=>{const s=ui.wst;if(!s)return;const F=s.folders||[];
- if(ui.wFolder==null){ui.wFolder=ui.wPreset||F[0]?.path||null;if(ui.wFolder&&!F.some(f=>f.path===ui.wFolder)){ui.wOther=true;ui.wTyped=ui.wFolder}}
+ if(ui.wFolder==null){ui.wFolder=ui.wPreset||(ui.wRepo&&F.find(f=>f.repo===ui.wRepo)?.path)||F[0]?.path||null;if(ui.wFolder&&!F.some(f=>f.path===ui.wFolder)){ui.wOther=true;ui.wTyped=ui.wFolder}}
  if(!F.length)ui.wOther=true;ui.wMay??='write';
  if(ui.wReach==null)ui.wReach=s.reach?.vpn?'vpn':s.reach?.relay?'relay':'near'};
 const wayFolder=()=>ui.wOther?String(ui.wTyped||'').trim():ui.wFolder;
@@ -785,7 +785,8 @@ function sessionStep(dw,svg,B,F,W,narrow){const col=mine(),s=ui.wst,F0=s?.folder
  const sent=h('p',{cls:'way9s'},l1,l2,l3);
  /* what Huddle chose for the person, and why: one grey line */
  const fromRan=!ui.wOther&&!ui.wPreset&&F0[0]&&ui.wFolder===F0[0].path,saw=ui.wReach==='vpn'&&vpn?`saw ${vpn} on this computer`:ui.wReach==='relay'&&rel?`found your relay, ${rel.replace(/^\w+:\/\//,'')}`:null;
- const said=[fromRan?'picked the folder Claude Code last worked in':ui.wPreset&&!ui.wOther?'took the folder of the project you came from':null,saw].filter(Boolean);
+ const byRepo=!ui.wOther&&!ui.wPreset&&ui.wRepo&&F0.find(f=>f.path===ui.wFolder)?.repo===ui.wRepo;
+ const said=[byRepo?`picked the folder that holds ${ui.wRepo}`:fromRan?'picked the folder Claude Code last worked in':ui.wPreset&&!ui.wOther?'took the folder of the project you came from':null,saw].filter(Boolean);
  const note=said.length?h('p',{cls:'way9n'},`Huddle ${said.join(', and ')}.`):null;
  /* the folder typed, under the sentence, where its words would be */
  const fld=ui.wOther&&!lock?h('div',{cls:'way9f'},D.field('code','Folder, as its full path',{value:ui.wTyped||'',placeholder:'~/code/api',max:1000,input:v=>{const was=!!wayFolder();ui.wTyped=v;if(!!v.trim()!==was)C.redraw()}})):null;
@@ -815,6 +816,7 @@ function sessionStep(dw,svg,B,F,W,narrow){const col=mine(),s=ui.wst,F0=s?.folder
  dw.append(side);if(c&&!c.doing)wayWatch();else if(c?.doing&&!wayT)wayWatch();
  /* a team alone, as before: someone who only wants that, or one more computer of theirs, goes the old way */
  const low=narrow?yb+170:yr+100;if(!HUD.state?.team&&!busy&&!fail)dw.append(D.at(h('p',{cls:'way9q'},D.lnk('Start a team without a session',()=>go('name',{err:null}))),0,low));
+ /* from a project (in a team): back to it, as it was */else if(HUD.state?.team&&!busy)dw.append(D.at(h('p',{cls:'way9q'},D.lnk(ui.wBack?`Back to ${ui.wBack}`:'Back',()=>{ui.wPreset=ui.wRepo=null;ui.wFolder=null;ui.wst=null;if(ui.wBack)HUD.nav.project(ui.wBack);else HUD.nav.project()})),0,low));
  const need=low+60;dw.style.minHeight=need+'px';svg.setAttribute('height',need)}
 
 /* ---- the person invited ---- */
@@ -871,5 +873,5 @@ function invitedStep(dw,svg,B,F,W,narrow){const r=ui.inv,k=ui.step,joining=k==='
 /* the window for a session with someone: its end comes here before the page says anything */
 {const _c=S.confirmed;S.confirmed=(where,s)=>{if(where==='invited'){clearTimeout(wayT);wayT=0;wayDone(s);return true}return _c(where,s)}}
 /* opened from a project (Start a session there): the same screen, with that folder filled in */
-{const _o=S.open;S.open=o=>{if(o?.session){ui.wPreset=o.session.folder||null;ui.wFolder=null;ui.wOther=false;ui.wst=null;ui.wRun=null;ui.wFail=null;ui.step='session';return}if(o?.invitation){ui.text=o.invitation;ui.step='paste';return}return _o(o)}}
+{const _o=S.open;S.open=o=>{if(o?.session){ui.wPreset=o.session.folder||null;ui.wRepo=o.session.repo||null;ui.wBack=o.session.back||null;ui.wFolder=null;ui.wOther=false;ui.wst=null;ui.wRun=null;ui.wFail=null;ui.step='session';return}if(o?.invitation){ui.text=o.invitation;ui.step='paste';return}return _o(o)}}
 }

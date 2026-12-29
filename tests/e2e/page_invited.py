@@ -7,10 +7,12 @@ before: no team, no project, no words compared.
   Huddle, presses Open an invitation, pastes the whole message, sees who invites him, and joins as bob: he is in the
   session, and alice sees him come in. Every press, code and window of both is counted: one code and one window, on
   alice's side only.
+- project: someone already in a team, with a project: the project day's Start a session opens the same screen with the
+  folder that holds the project's repository filled in.
 - no: what a person can act on when an invitation does not work: a line that is no invitation, one taken back, one
   opened already. Reading one uses nothing up.
 
-    cargo build && python3 tests/e2e/page_invited.py [way|no]
+    cargo build && python3 tests/e2e/page_invited.py [way|no|project]
 
 Screenshots go to HUDDLE_STORY_SHOTS (or the working folder, kept when a check fails).
 """
@@ -36,6 +38,15 @@ class Counted(Part):
     def fill(self, who, label, text, **kw):
         self.n[who]["presses"] += 1
         return super().fill(who, label, text, **kw)
+
+    def open_huddle(self, who, width=None, height=None, scale=None, init=None):
+        # INVITED_LOOK=1280x640x2:dark takes every picture at that size, scale and theme (the pictures for review)
+        look = (os.environ.get("INVITED_LOOK") or "1440x900x1").split(":")
+        w, h, sc = (int(x) for x in look[0].split("x"))
+        o = super().open_huddle(who, width=width or w, height=height or h, scale=scale or sc, init=init)
+        if look[1:] == ["dark"]:
+            self.do(who, "dark", dark=True)
+        return o
 
     def code_shown(self, who, ms=20000):
         # the start screen draws its code as picture 3 does: big, beside the strand, "Type this into the window"
@@ -66,11 +77,14 @@ def start_session(P, who="alice"):
     P.open_huddle(who)
     P.see(who, "Work with someone in Claude Code.")
     P.fill(who, "Your name", who)
+    P.shot(who, "first")
     P.click(who, "Start a session", loose=True)
     P.see(who, "Start a session.")
     P.see(who, "~/code/api", ms=20000)
     P.shot(who, "start")
     P.click(who, "Start, and get the invitation")
+    P.code_shown(who)
+    P.shot(who, "code")
     w = P.confirm(who)
     P.check(f"{who}: the one window says what starts, in words: the folder and who may write", "api" in w, w)
     P.see(who, "The person you invited", ms=90000)
@@ -140,7 +154,10 @@ def part_way():
 
         # ---- one more person into the same session ----
         P.click("alice", "Invite someone else")
+        P.shot("alice", "invite-else")
         P.click("alice", "Get the invitation")
+        P.code_shown("alice")
+        P.shot("alice", "invite-else-code")
         P.confirm("alice")
         P.see("alice", "Copy the invitation", ms=30000)
         P.check("Invite someone else makes another invitation into the same session, through the window", True)
@@ -165,6 +182,7 @@ def part_no():
         line = re.search(r"hd2-[A-Za-z0-9_-]+", msg).group(0)
         P.open_huddle("carol")
         P.click("carol", "Open an invitation", loose=True)
+        P.shot("carol", "paste")
         P.fill("carol", "Invitation, team link or four words", "hd2-" + "A" * 30)
         P.see("carol", "That is not an invitation.", ms=30000)
         P.check("a line that is no invitation says so, and what to paste", "starts with hd2-" in P.text("carol"), P.text("carol")[:800])
@@ -191,7 +209,36 @@ def part_no():
     return P
 
 
-PARTS = {"way": part_way, "no": part_no}
+def part_project():
+    P = Counted("project", {"alice": "mbp"})
+    try:
+        P.cli("alice", "init", "acme", "--as", "alice", "--no-setup", "--json")
+        P.cli("alice", "setup", "--no-service")
+        code = checkout(P, "alice")
+        claude_was_here(P, "alice", code)
+        P.in_terminal("alice", "project", "create", "api", "--repo", "acme/api")
+        P.open_huddle("alice")
+        P.click("alice", "Start a session", loose=True, ms=30000)
+        P.see("alice", "Start a session.", ms=20000)
+        t = P.text("alice")
+        P.check("someone with a team already: the project's Start a session opens the same screen, its folder filled in",
+                "~/code/api" in t and "Start a team without a session" not in t and "Back to api" in t, t[:1200])
+        P.shot("alice", "from-project")
+        P.click("alice", "Start, and get the invitation")
+        P.confirm("alice")
+        P.see("alice", "The person you invited", ms=90000)
+        P.check("... and it starts the session with an invitation in it, through one window",
+                P.n["alice"]["windows"] == 1, P.n)
+    except Step as e:
+        P.check("the story goes on in the page", False, e)
+        for w in P.opened:
+            P.shot(w, f"failed-{w}")
+    finally:
+        P.finish()
+    return P
+
+
+PARTS = {"way": part_way, "no": part_no, "project": part_project}
 
 if __name__ == "__main__":
     want = sys.argv[1:] or list(PARTS)

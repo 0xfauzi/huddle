@@ -407,5 +407,8 @@ async function make(){const name=C.slug(NP.name.trim()),repos=[...NP.repos],t=NP
 S.approves=name=>{const g=(PJ?.projects||[]).find(p=>p.name===name)?.gate;const k=g&&ruleKey(g.rules);return{push:'approves pushes',commands:'approves commands',changes:'approves changes and commands',all:'approves every call'}[k]||null};
 S.newProject=w=>{if(typeof w==='string')HUD.screens.newproj.with=w;HUD.nav.place('newproj')};
 /* the empty project day's "Start a session": to the new-session row, its folder list open */
-S.startHere=P=>{ui.nsOpen[P.name]=true;ui.scrollNs=true;/* the row is folded while a panel is open: the panel gives way to it */C.side()?C.closeSide():C.redraw()};
+S.startHere=P=>{/* the way in's own screen (start.js), the folder that holds the project's repository picked (journey/CONTRACT.md) */
+ /* only when Huddle knows a folder that holds its repository: else the day's own row, where a path is typed and another agent can be picked */
+ const repo=(P.repos||C.view()?.projects?.find(p=>p.name===P.name)?.repos||[])[0];if(HUD.screens.start&&repo&&!P.loose&&!S.startHere.asked){S.startHere.asked=true;HUD.api.invitedStart().then(st=>{S.startHere.asked=false;if((st?.folders||[]).some(f=>f.repo===repo)){if(C.side())C.closeSide();HUD.nav.place('start',{session:{repo,back:P.name}})}else{ui.nsOpen[P.name]=true;ui.scrollNs=true;C.side()?C.closeSide():C.redraw()}},()=>{S.startHere.asked=false;ui.nsOpen[P.name]=true;C.redraw()});return}
+ ui.nsOpen[P.name]=true;ui.scrollNs=true;/* the row is folded while a panel is open: the panel gives way to it */C.side()?C.closeSide():C.redraw()};
 }

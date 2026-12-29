@@ -592,9 +592,10 @@ def part_live():
         # ---- bob asks to join: a word from one person to another, on alice's Huddle page, never to her agent ----
         P.open_huddle("bob")
         P.click("bob", "Ask to join")
-        P.see("bob", "Sent", ms=15000)
-        P.check("bob's ask goes to alice's Huddle page, not to her agent",
-                "To alice\u2019s Huddle page" in P.text("bob"), P.text("bob")[:1200])
+        # one press asks: nothing more to send (journey/walks/new.md, 9)
+        P.see("bob", "Asked alice to let you join", ms=15000)
+        P.check("bob's ask goes to alice, to her Huddle page, not to her agent",
+                "Asked alice to let you join api-claude." in P.text("bob"), P.text("bob")[:1200])
         P.check("bob's page says the message is from him, not from a terminal",
                 "terminal" not in P.text("bob").replace("Codex starts in its own terminal", "").lower(), P.text("bob")[:1200])
         P.click("alice", "Project")
