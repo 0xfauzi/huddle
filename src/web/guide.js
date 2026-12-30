@@ -142,7 +142,7 @@ const after=()=>order.find(i=>!done.has(i)&&i!==cur)||null;
 const covered=()=>!!first('#side','#side9','#halt','.box9');
 function find(){const p=place();let s=by(cur),r=s.on.includes(p)?s.at():null;if(r)return{s,...r};
  /* the person went to another screen: its step, if they have not had it */
- const o=order.find(i=>i!=='waits'&&!done.has(i)&&i!==cur&&by(i).on[0]===p&&by(i).at());if(o){cur=o;acted=false;s=by(o);return{s,...s.at()}}
+ const o=order.find(i=>i!=='waits'&&!done.has(i)&&i!==cur&&by(i).on[0]===p&&by(i).at());if(o){/* (they came here by doing what the step was about) */if(acted)done.add(cur);cur=o;acted=false;s=by(o);return{s,...s.at()}}
  /* what the step before was about is done: the way on */
  if(/^(team|project|session)$/.test(p)){const d=s.door?.();if(d&&d[0]&&!d[0].disabled&&d[0].getAttribute('aria-pressed')!=='true')return{s,e:d[0],t:d[1],door:true}}
  return null}
@@ -162,7 +162,7 @@ function put(f){const n=order.length,i=done.size+1,lastOne=!order.some(x=>!done.
  const say=`Guide, step ${i} of ${n}. ${f.s.name}. ${f.t}`;if(el.tell.textContent!==say)el.tell.textContent=say;
  const was=away?null:box&&{x:box.cx,y:box.cy,p:box.p};el.card.inert=false;away=false;
  /* what it points at is brought into view once, when the step comes: only if it is out of it */
- if(f.e?.closest('#scroll')){const r=f.e.getBoundingClientRect(),s=$('#scroll').getBoundingClientRect();if(r.bottom<s.top+8||r.top>s.bottom-8)f.e.scrollIntoView({block:'center',behavior:C.still.matches?'auto':'smooth'})}
+ if(f.e?.closest('#scroll')){const r=f.e.getBoundingClientRect(),s=$('#scroll').getBoundingClientRect();const y=(r.top+r.bottom)/2;if(y<s.top+16||y>s.bottom-16)f.e.scrollIntoView({block:'center',behavior:C.still.matches?'auto':'smooth'})}
  stand(null,was);
  const h1=el.card.offsetHeight;if(h0&&h0!==h1&&!C.still.matches){el.card.animate([{height:h0+'px'},{height:h1+'px'}],{duration:MS,easing:'cubic-bezier(.33,1,.68,1)'});el.body.animate([{opacity:0},{opacity:1}],{duration:200,easing:'ease-out'})}
  el.root.classList.remove('off');placeSoon=performance.now()+600;track(900)}
@@ -187,7 +187,7 @@ function begin(){if(G.on)return;G.on=true;const p=place();order=[...(ORDER[p]||O
  on(window,'keydown',e=>{if(e.key!=='Escape'||e.isComposing||away)return;e.preventDefault();e.stopImmediatePropagation();end()},true);
  track(400)}
 /* asked for: from the start, on Team. It comes whatever was seen before */
-G.show=()=>{if(G.on)return;HUD.nav.place('team');begin()};
+G.show=()=>{if(G.on)return;if(place()!=='team')HUD.nav.place('team');begin()};
 
 /* ---------- by itself, once ---------- */
 const BOOT=HUD.boot||{},opened=!!(BOOT.go||BOOT.join);let first9=null,asked=false,timer=0;

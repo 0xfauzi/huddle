@@ -123,10 +123,10 @@ fn policy_rank(p: Policy) -> u8 {
 /// none comes over its pages. Debug builds only, as `paths::test_no_feature`.
 fn guide_seen_in_tests() -> bool {
     #[cfg(debug_assertions)]
-    if paths::env_var_os("TEST_GUIDE_SEEN").is_some() {
-        return true;
-    }
-    false
+    let seen = paths::env_var_os("TEST_GUIDE_SEEN").is_some();
+    #[cfg(not(debug_assertions))]
+    let seen = false;
+    seen
 }
 
 /// The value of `key` in `c`, as the page reads it. `inbound.people.<name>` with no entry of its own: null.

@@ -269,6 +269,7 @@ the same request (refused: two steps). Admins, people and computers not in yet (
 | `uninstall()` | `POST /api/agents/take-off` | `{}` | `{said, stopping, next}` |
 | `historyClear()` | `POST /api/history/clear` | `{}` | `{said, history}` |
 | `setting(key, value, end_live)` | `POST /api/settings` | `{changes: {key: value}, end_live}` | `{said}`, `{confirm}` when it gives more away, `{restart}` |
+| `inboundRule()` | `GET /api/settings` | | every setting by a short name, among them `guide_seen`: the guide (`guide.js`) has been shown on this computer; written with `setting('guide_seen', true)` when it first comes. An older Huddle that does not know it counts as shown |
 | `projectNotify(name)` | `GET /api/settings` | | what of the project `name` shows on this computer's screen: `{waits, finished, asks, answers, mute, quiet_from, quiet_to, show, quiet_until}`, the defaults merged with `notify.projects.<name>.*`; written with `setting('notify.projects.<name>.<field>', value)` |
 | `folderOff(path)`, `folderOn(path)` | `POST /api/folders` | `{folder, off}` | `{said, restart}`; on: `{confirm}` |
 | `folders()` | `GET /api/folders` | | `{off, sessions_ran_in, odd, ran: [{folder, repo, sessions: [start ms], ends: [last event ms]}], since}` |
