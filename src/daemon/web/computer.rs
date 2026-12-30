@@ -165,6 +165,9 @@ fn with_scheme(typed: &str) -> String {
 struct NewSessionBody {
     /// The folder to start it in, full or from `~`.
     folder: String,
+    /// The permission mode to start it in; None: the one the last was in, or the person's own settings name.
+    #[serde(default)]
+    mode: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -350,7 +353,7 @@ impl Daemon {
                 // As `/api/start`: the daemon's own environment, less what ties a process to another session.
                 let program = self.agent_bin("claude").map(|p| p.display().to_string());
                 let env: Vec<(String, String)> = std::env::vars().collect();
-                match self.live_start_new(Some(conn), &b.folder, env, program).await {
+                match self.live_start_new(Some(conn), &b.folder, env, program, b.mode).await {
                     Ok(c) => reply_json(json!({ "confirm": c })),
                     Err(e) => said_no(e),
                 }
@@ -464,6 +467,8 @@ impl Daemon {
             // started by a workspace's start (`huddle up` ran here), which needs no login service
             "workspace": crate::workspace::record().is_some(),
             "since": since,
+            // the permission mode a new session starts in unless another is chosen
+            "mode": self.new_session_mode(),
         }))
     }
 

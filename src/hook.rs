@@ -101,7 +101,12 @@ async fn handle(
         _ => return None,
     };
     // What the activity log takes of it: metadata only, and nothing at all in a folder that is off.
-    let activity = if cfg.activity.capture && !off && agent != "cli" && logs_activity(agent, event, ev) {
+    let activity = if cfg.activity.capture
+        && !off
+        && agent != "cli"
+        && logs_activity(agent, event, ev)
+        && !(agent == "antigravity" && ev == "prompt" && !antigravity_new_turn(&v))
+    {
         crate::activity::reduce(agent, ev, &v, cwd.as_deref().map(Path::new))
     } else {
         None
@@ -297,6 +302,11 @@ fn ticket_content(agent: &str, ev: &str, v: &Value) -> Option<crate::grant::Cont
         let reply = v.get("last_assistant_message")?.as_str().filter(|s| !s.trim().is_empty())?;
         return Some(crate::grant::Content { reply: Some(reply.to_string()), ..Default::default() });
     }
+    // An Antigravity Stop carries no answer, only where its transcript is.
+    if agent == "antigravity" && ev == "stop" {
+        let reply = crate::antigravity::last_answer(Path::new(v.get("transcriptPath")?.as_str()?))?;
+        return Some(crate::grant::Content { reply: Some(reply), ..Default::default() });
+    }
     crate::activity::content(agent, ev, v)
 }
 
@@ -342,6 +352,13 @@ fn takes_mail(agent: &str, event: &str) -> bool {
         (agent, event),
         ("cursor" | "copilot" | "grok", "user-prompt-submit") | ("grok", "session-start") | (_, "status" | "doing")
     )
+}
+
+/// Whether this Antigravity `PreInvocation` begins a turn. It runs before every model call and counts them from 0 within
+/// a turn (`invocationNum`; seen with agy 1.6.1 on Linux, again 0 at the next prompt of the same conversation). One
+/// that does not count them is not taken for a prompt.
+fn antigravity_new_turn(v: &Value) -> bool {
+    v["invocationNum"].as_u64() == Some(0)
 }
 
 /// Whether an Antigravity `Stop` ends a turn the model finished itself, the one a `continue` with mail may extend. The

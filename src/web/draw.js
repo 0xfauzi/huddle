@@ -170,7 +170,12 @@ D.mount=(...nodes)=>{const root=C.$('#p9'),sd=root.querySelector('#side9'),y9=sd
  /* the control is gone (pressed, or the screen moved on): the keyboard stays on the page, at the code it asked for, else at the headline */
  if(!n&&inside){const said=sig&&sig.split('|')[1],back=opened9&&[...root.querySelectorAll(FOC)].find(x=>SIG(x)===opened9&&x.offsetParent);n=/* a button that opened its own part: the part's heading, which says the same; the part closed (Not now, Cancel): the button again */(said&&[...root.querySelectorAll('h2,h3')].find(x=>x.textContent.trim()===said&&x.offsetParent))||back||root.querySelector('.wc .lnk')||root.querySelector('.wc strong')||/* its words changed (Give became Try again): the control nearest to where it stood, in the same panel */near9(box?root.querySelector('#'+CSS.escape(box)):null,ra)||(idx>=0?D.back({idx,sig:null,nth:0},root):null)||root.querySelector('h1');opened9=n&&/^H[23]$/.test(n.tagName)?sig:null;if(n&&!n.matches(FOC))n.tabIndex=-1}
  if(n){n.focus({preventScroll:true});if(sel&&n.setSelectionRange)try{n.setSelectionRange(...sel)}catch(e){}}};
+ /* a redraw never scrolls the page: what is drawn anew has no height until its lines are placed, and a browser
+    scrolls a page that is short for a moment. Its height is kept until the next frame, and where it was read */
+ const sc=C.$('#scroll'),y8=sc?.scrollTop||0,one=root.firstElementChild?.id,was=y8&&one&&nodes.flat(9).find(Boolean)?.id===one;
+ if(was){const hold=root.style.minHeight=root.offsetHeight+'px';requestAnimationFrame(()=>requestAnimationFrame(()=>{if(root.style.minHeight===hold)root.style.minHeight=''}))}
  if(!D.graft(root,nodes,again))again();
+ if(was&&sc.scrollTop!==y8)sc.scrollTop=y8;
  if(y9){const n=root.querySelector('#side9');if(n&&n!==sd&&n.querySelector('h2')?.textContent===t9)n.scrollTop=y9}};
 D.width=()=>C.$('#scroll').clientWidth;
 D.narrow=()=>D.width()<900;

@@ -873,6 +873,52 @@ W.after=(P,V,g)=>{const who=C.$('#who',V);if(!P.loose&&P.people?.some(q=>!q.me))
  for(const e of cv.querySelectorAll(':scope>section.sess'))e.classList.toggle('mw9dim',!ids.has(e.dataset.s));};
 
 
+/* How a live Claude Code asks before it acts, under the box, where Claude Code itself has it: an icon and its words;
+   pressed, the four ways open over it. Tighter works at once; looser is confirmed in Huddle's window, whose code stands
+   in the same place. The element is kept per session, so that a draw neither shuts it nor takes the keyboard. */
+W.MODES=[['plan','see','plans before it acts','Changes nothing until you agree to its plan.'],['default','msg','asks before edits and commands','You answer each request your settings do not allow.'],['acceptEdits','pen','edits files without asking','It still asks before commands.'],['auto','run','decides itself what to ask','Claude Code judges each call and stops only at risky ones.']];
+const MM=new Map;
+/* the control itself: `at` the way it is in now, `choose(way)` what a press does (a promise of whether it waits for Huddle's window) */
+W.modeBox=(id,ag,at,choose,anew)=>{const cur=W.MODES.find(m=>m[0]===at)||['','msg',at+' mode',''],key='mode:'+id,cd=C.CODES.get(key);
+ /* `anew`: a screen that draws itself whole each time: open stays open, and the keyboard goes to the twin of what it was on */const was=anew&&MM.get(id),fk=was?.k9||null;if(was){document.removeEventListener('pointerdown',was.away,true);MM.delete(id)}
+ let b=MM.get(id);if(!b){MM.set(id,b={open:false,wait:null});b.el=h('div',{cls:'md9'});b.btn=h('button',{cls:'md9b','aria-haspopup':'true','aria-expanded':'false','data-k':'mode:'+id,on:()=>set(!b.open,true)});b.list=h('div',{cls:'md9l',role:'radiogroup','aria-label':`How ${ag} asks`});b.code=h('span',{cls:'md9c',role:'status'});b.el.append(b.btn,b.code,b.list);/* what in it has the keyboard (a screen may have taken it out before this is asked) */b.el.addEventListener('focusin',e=>{b.k9=e.target.dataset.k});b.el.addEventListener('focusout',()=>queueMicrotask(()=>{if(b.el.isConnected&&!b.el.contains(document.activeElement))b.k9=null}));
+  const set=(on,foc)=>{if(b.open===on)return;b.open=on;/* over it, or under it where there is no room above */if(on)b.el.classList.toggle('dn9',b.btn.isConnected?(r=>{const up=r.top-72,dn=innerHeight-r.bottom,n=b.list.offsetHeight+14;return n>up&&dn>up})(b.btn.getBoundingClientRect()):!!was?.el.classList.contains('dn9'));b.el.classList.toggle('open',on);b.btn.setAttribute('aria-expanded',String(on));if(on){b.fill();requestAnimationFrame(()=>foc&&(b.list.querySelector('[aria-checked=true]')||b.list.firstChild)?.focus({preventScroll:true}));document.addEventListener('pointerdown',b.away,true)}else{document.removeEventListener('pointerdown',b.away,true);if(foc)b.btn.focus({preventScroll:true})}};
+  b.away=e=>{if(!b.el.contains(e.target))set(false)};b.set=set;
+  b.fill=()=>{const had=b.list.contains(document.activeElement)?document.activeElement.dataset.m:null;b.list.replaceChildren(...W.MODES.map(([v,ic,w,sub])=>h('button',{role:'radio','aria-checked':String(v===b.at),tabindex:v===b.at?'0':'-1','data-m':v,'data-k':`mode:${id}:${v}`,on:()=>pick(v)},HUD.kit.icon(ic),h('span',{},h('b',{},w[0].toUpperCase()+w.slice(1)),h('small',{},sub)))));if(had)b.list.querySelector(`[data-m=${had}]`)?.focus({preventScroll:true})};
+  const pick=async v=>{set(false,true);if(v===b.at)return;b.wait=v;b.show();if(await b.choose(v)===false){b.wait=null;b.show()}};
+  b.list.addEventListener('keydown',e=>{const L=[...b.list.children],i=L.indexOf(document.activeElement),d=/^Arrow(Down|Right)$/.test(e.key)?1:/^Arrow(Up|Left)$/.test(e.key)?-1:0;if(d){e.preventDefault();L[(i+d+L.length)%L.length].focus()}else if(e.key==='Escape'){e.preventDefault();e.stopPropagation();set(false,true)}else if(e.key==='Tab')set(false)});
+  b.show=()=>{const c=C.CODES.get(key),m=(b.wait&&!c&&W.MODES.find(x=>x[0]===b.wait))||b.cur,k=m[1]+m[2]+(b.wait&&!c?1:0);if(b.k!==k){b.k=k;b.btn.replaceChildren(HUD.kit.icon(m[1]),h('span',{},`${b.ag} ${m[2]}`),h('i',{cls:'cv9','aria-hidden':'true'}));b.btn.classList.toggle('wt',!!(b.wait&&!c))}
+   const ck=c?c.code:'';if(b.ck!==ck){b.ck=ck;b.code.replaceChildren(...(c?['Type ',h('strong',{cls:'mono','aria-label':'Code '+c.code.split('').join(' ')},c.code),' into the window Huddle opened.']:[]));b.el.classList.toggle('cd',!!c)}}}
+ b.ag=ag;b.cur=cur;b.choose=choose;if(b.at!==at){b.at=at;b.wait=null;if(b.open)b.fill()}/* the window was closed without a yes */if(!cd&&b.had)b.wait=null;b.had=!!cd;b.show();if(was?.open)b.set(true);b.k9=fk;if(fk)requestAnimationFrame(()=>{const a=document.activeElement;/* (or on the one drawn before, set aside until this one is in) */if(b.el.isConnected&&!b.el.contains(a)&&(a===document.body||a.dataset?.k===fk))b.el.querySelector(`[data-k="${CSS.escape(fk)}"]`)?.focus({preventScroll:true})});if(anew)return b.el;
+ /* drawn again: the keyboard stays where it was in it */
+ const f=b.el.contains(document.activeElement)?document.activeElement:null;if(f)queueMicrotask(()=>{if(f.isConnected&&document.activeElement!==f)f.focus({preventScroll:true})});return b.el};
+W.mode=S=>{const sid=S.sid;return W.modeBox(sid,C.agentName(S.agent),S.info?.mode||'default',async mode=>{try{const r=await API.act(sid,{act:'mode',mode});if(r.confirm)C.showCode('mode:'+sid,r.confirm,r.said);else C.say(r.said)}catch(e){C.alert9(e.message);return false}})};
+
+/* The box under the drawing of a session of one's own that is not live: what is written there goes to its agent as a
+   message, as Write does, and stands in the drawing at once. The same place and the same keys as a live session's box,
+   so that a session's page is one page whether it is live or not. When its agent reads it is said beside it. The element
+   is kept per session: a draw never takes the words, the caret or the keyboard. */
+const MB=new Map;
+W.box=(S,ended)=>{const s=S?.s;if(!s||S.live||S.over||ended||s.box||!(s.mine||s.person===me())||!s.online&&s.online!==undefined||['shell','cli','person'].includes(S.agent))return null;
+ let b=MB.get(S.sid);if(!b){MB.set(S.sid,b={sid:S.sid,to:null,at:0,busy:false,said:'',err:''});
+  const ag=C.agentName(S.agent),ta=b.ta=h('textarea',{id:'mbox9',maxlength:20000,rows:1,placeholder:`Write to this ${ag}`,'aria-label':`Write to this ${ag}`,'aria-describedby':'mhow9'}),
+   go=b.go=HUD.kit.go(`Send to ${ag}`,()=>sendBox(b),{key:'sendm9:'+S.sid,live:1,keys:(/Mac/.test(navigator.platform)?'Cmd':'Ctrl')+' Enter'});go.id='send';
+  b.how=h('span',{cls:'key mhow9',id:'mhow9'});b.no=h('p',{cls:'bad',role:'alert',hidden:true});
+  b.el=h('div',{cls:'nowc',id:'mail9'},h('label',{for:'mbox9'},'You'),ta,h('div',{cls:'act'},b.how,go),b.no);
+  const fit=b.fit=()=>{ta.style.height='0';ta.style.height=ta.scrollHeight+ta.offsetHeight-ta.clientHeight+'px';go.classList.toggle('idle',!ta.value.trim());go.classList.toggle('on',!!ta.value.trim())};
+  ta.oninput=()=>{if(b.said){b.said='';how(b)}b.no.hidden=true;fit()};
+  ta.onkeydown=e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();sendBox(b)}if(e.key!=='Escape')e.stopPropagation();else ta.blur()};requestAnimationFrame(fit)}
+ b.el.style.setProperty('--mine',C.col(me()));if(Date.now()-b.at>15000)asks(b);return b.el};
+const how=b=>{const t=b.said||b.will||'';if(b.how.textContent!==t)b.how.textContent=t};
+/* which session it is to a message, and when its agent reads one: asked as the page opens, and again now and then */
+async function asks(b){b.at=Date.now();try{await loadTo();const s=(ui.to?.sessions||[]).find(x=>x.activity===b.sid);b.to=s||null;if(!s){b.will='Huddle cannot reach its agent now.';how(b);return}const w=(await API.writeCheck([{kind:'session',session:s.session}],{})).recipients?.[0]||{};b.will=w.words||before0(s,w).say||'';how(b)}catch(e){}}
+async function sendBox(b){const t=b.ta.value.trim();if(!t){b.ta.focus();return}if(b.busy)return;b.busy=true;const no=m=>{b.no.textContent=m;b.no.hidden=false};
+ try{if(!b.to){ui.toAt=0;await asks(b)}if(!b.to){no('Not sent: Huddle cannot reach its agent now. What you wrote is still here.');return}
+  const x=(await API.writeSend([{kind:'session',session:b.to.session}],t,{})).recipients?.[0]||{};
+  if(x.state==='refused'){no('Not sent: '+(x.note||'Huddle refused it.'));return}
+  if(b.ta.value.trim()===t)b.ta.value='';b.no.hidden=true;b.said=`Sent at ${C.hm(Date.now())}.${b.will?' '+b.will:''}`;how(b);b.fit();C.say(b.said);C.refetch?.(50)}
+ catch(e){no(e.message&&!/fetch|network|Failed|does not answer/i.test(e.message)?e.message:'Huddle on this computer did not answer. Nothing was sent; what you wrote is still here.')}finally{b.busy=false}}
+
 /* From a session's page: Write on its project, with only that session chosen. */
 W.writeIt=async(id,proj,only)=>{await loadTo();const v=(C.view()?.sessions||[]).find(x=>x.id===id),s=(ui.to?.sessions||[]).find(x=>x.activity===id)||v&&(ui.to?.sessions||[]).find(x=>x.person===v.person&&x.name===v.label);if(!s){C.say('Huddle cannot reach that session now.');return false}ui.touched=false;const o={where:'project',proj:proj||ui.proj,how:'one:'+s.session,one:s.session};if(only)W.open(o);else W.start(o);return true};
 /* Open Write: where it opens (the project's panel, or Team's), with the choice made. */

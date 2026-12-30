@@ -54,10 +54,10 @@ function keep(sid,t){const f=FOLLOW.get(sid);if(!f||!saw(sid,t))return;/* (for t
    where the end was (the fade at the top once it reaches past it), only no longer in ink. Pressing the turn reads it
    from the start (the Turn view). */
 /* (decided 27 Dec: the cap at the top is only for words still being written; a finished answer reads from its start, as drawn,
-   up to about 520 px, then "Show all of it") */
+   up to about 340 px, so that what was run stays in sight under it, then "Show all of it") */
 const OPENED=new Set;
 function done(t){const k=String(t.lid??t.id),e=C.h('div',{cls:'said live9 done9'+(OPENED.has(k)?' open9':'')});e.replaceChildren(...C.md(String(t.said||'')));
- requestAnimationFrame(()=>{if(OPENED.has(k)||!e.isConnected)return;if(e.scrollHeight>e.clientHeight+1){e.classList.add('cut9');e.after(C.h('button',{cls:'lnk more9a',on:ev=>{ev.stopPropagation();OPENED.add(k);e.classList.remove('cut9');e.classList.add('open9');ev.currentTarget.remove()}},'Show all of it'))}});return e}
+ requestAnimationFrame(()=>{if(OPENED.has(k)||!e.isConnected)return;/* (page.js, clampWords, ended it on a whole word; its title then holds the whole) */if(e.title||e.scrollHeight>e.clientHeight+1){e.classList.add('cut9');e.after(C.h('button',{cls:'lnk more9a',on:ev=>{ev.stopPropagation();OPENED.add(k);e.classList.remove('cut9');e.classList.add('open9');e.removeAttribute('title');e.replaceChildren(...C.md(String(t.said||'')));ev.currentTarget.remove()}},'Show all of it'))}});return e}
 
 /* a live session gone from this page, or ended: nothing of it is held */
 function drop(sid){W.delete(sid)}

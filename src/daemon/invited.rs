@@ -874,7 +874,7 @@ impl Daemon {
             Vec::new()
         };
         let env: Vec<(String, String)> = std::env::vars().collect();
-        let (live_text, go) = self.live_new_plan(Some(conn), &folder, env, program)?;
+        let (live_text, go) = self.live_new_plan(Some(conn), &folder, env, program, None)?;
         let mut body = Vec::new();
         if let Some(r) = &steps.team {
             body.push(format!(

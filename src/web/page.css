@@ -121,12 +121,12 @@ button.ask:not(.open):hover b{text-decoration:underline;text-decoration-thicknes
 
 /* now: the last column, where the next thing happens */
 .nowc{padding-left:22px;overflow:visible}
-#next label{display:block;font-size:13px;color:var(--mid);margin-bottom:5px}
+:is(#next,#mail9) label{display:block;font-size:13px;color:var(--mid);margin-bottom:5px}
 #next .share{margin-top:12px}#next .share label{display:flex;margin:0;font-size:14px;color:var(--ink)}#next .share span{color:var(--mid)}
 #next{display:flex;flex-direction:column;justify-content:flex-end;padding-top:22px;padding-bottom:8px}#next .key{font-size:13px;color:var(--mid)}
-#next textarea{width:100%;height:64px;min-height:64px;max-height:40vh;/* the line under the words lies in the border, where a line of words that scrolls never comes */border:0 solid transparent;border-bottom-width:12px;background:linear-gradient(var(--mine),var(--mine)) 0 100%/100% 2px no-repeat border-box;transition:background-size .18s;caret-color:var(--mine);resize:none;font-size:23px;line-height:26px;letter-spacing:-.025em;font-weight:500;padding:0;border-radius:0;outline:none}#next textarea:focus{background-size:100% 5px}
-#next textarea::placeholder{color:var(--mid);opacity:1}
-#next .act{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:10px}#next .act #send{flex:none}
+:is(#next,#mail9) textarea{width:100%;height:64px;min-height:64px;max-height:40vh;/* the line under the words lies in the border, where a line of words that scrolls never comes */border:0 solid transparent;border-bottom-width:12px;background:linear-gradient(var(--mine),var(--mine)) 0 100%/100% 2px no-repeat border-box;transition:background-size .18s;caret-color:var(--mine);resize:none;font-size:23px;line-height:26px;letter-spacing:-.025em;font-weight:500;padding:0;border-radius:0;outline:none}:is(#next,#mail9) textarea:focus{background-size:100% 5px}
+:is(#next,#mail9) textarea::placeholder{color:var(--mid);opacity:1}
+:is(#next,#mail9) .act{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:10px}#next .act #send{flex:none}
 #next .act .key{white-space:nowrap}#next .act #stopc{margin-left:auto;margin-right:6px;white-space:nowrap;font-size:13px;color:var(--mid)}
 .k{min-height:40px;padding:8px 15px;background:var(--ink);color:var(--inv);font-weight:600;border-radius:20px;line-height:1.2;white-space:nowrap}
 .k.o{background:var(--bg);color:var(--ink);box-shadow:inset 0 0 0 1.5px var(--ink)}
@@ -152,14 +152,14 @@ button.ask:not(.open):hover b{text-decoration:underline;text-decoration-thicknes
 .stop .k{background:var(--inv);color:var(--ink)}.stop .k.o{background:none;color:var(--inv);box-shadow:inset 0 0 0 1.5px var(--invmid)}
 /* the grid items clip; what is inside is laid out once, at its final size, so words never re-wrap while things move */
 .c{overflow:clip;display:grid;grid-template-columns:minmax(0,1fr)}.c>*{transition:opacity .2s}
-#map[data-hot] .c:not(.hot):not(.gut)>*{opacity:.28}
+/* pointing at a turn or a file: the rest steps back, but stays readable, and comes and goes softly */#map .c:not(.gut)>*{transition:opacity .16s ease-out}#map[data-hot] .c:not(.hot):not(.gut)>*{opacity:.7}
 .ghost{position:absolute;left:0;top:0;height:5px;border-radius:1px;transform-origin:0 0;z-index:3;pointer-events:none;will-change:transform,opacity}
 .leave{position:absolute!important;z-index:4;pointer-events:none;margin:0!important}
 .wait{font-variant-numeric:tabular-nums}
 button:focus-visible.ask,.shape:focus-visible,.ln:focus-visible{outline-offset:-2px}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .sg{font-size:13px;color:var(--mid);padding:8px 0 0 16px;pointer-events:none;align-self:start}
-@media(max-width:899px){.row{margin-left:16px}.sess{row-gap:8px}.sess .str{grid-column:1/-1;grid-row:2}.st{margin-left:0;padding-top:0}#next{padding-top:8px}#map .cell{padding-top:32px}.cell.open .fname b{display:none}.cell.open .fname{margin-top:-24px;justify-content:flex-end}header{padding-inline:16px}header{flex-wrap:wrap;gap:0 12px}#zoom{gap:16px}.g{padding-left:16px}#map{padding-right:16px}header p{display:none}#next textarea{font-size:19px;line-height:22px}.ask.now b{font-size:19px}#next .act{flex-wrap:wrap}}
+@media(max-width:899px){.row{margin-left:16px}.sess{row-gap:8px}.sess .str{grid-column:1/-1;grid-row:2}.st{margin-left:0;padding-top:0}#next{padding-top:8px}#map .cell{padding-top:32px}.cell.open .fname b{display:none}.cell.open .fname{margin-top:-24px;justify-content:flex-end}header{padding-inline:16px}header{flex-wrap:wrap;gap:0 12px}#zoom{gap:16px}.g{padding-left:16px}#map{padding-right:16px}header p{display:none}:is(#next,#mail9) textarea{font-size:19px;line-height:22px}.ask.now b{font-size:19px}#next .act{flex-wrap:wrap}}
 #map:has(#send:not(.idle)) .q .k{background:none;color:var(--ink);box-shadow:inset 0 0 0 1.5px var(--bar)}
 #todo:has(.stop) .q .k.o{box-shadow:inset 0 0 0 1.5px var(--bar)}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
@@ -685,6 +685,7 @@ ul.opts9{list-style:none;margin:0 0 14px;padding:0;display:grid;gap:4px}ul.opts9
 .ran b{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
 /* the folded turns, said above their columns, clear of the turn numbers */
 #lens{padding-bottom:34px;padding-right:18px;padding-top:14px}#lens>div.sum{width:min(340px,100%)}
+/* its height is one height for every turn: the drawing under it never moves as one points along it */#lens:not(:has(>.sum)){height:174px}#lens>div>span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
 #lens .lr{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--ink);font-size:14px;line-height:20px;margin-top:3px}
 /* a guest's arrival: when they joined and what of before is here */
 .stop .cw9b p{color:var(--invmid)}.stop .cw9b{margin:14px 0 0}#stop #no-win{color:var(--inv);margin:12px 0 0}
@@ -743,7 +744,7 @@ ul.opts9{list-style:none;margin:0 0 14px;padding:0;display:grid;gap:4px}ul.opts9
 #ends .inses{position:relative;margin-top:4px}#ends .wk9{position:relative;margin:4px 0 0 22px}#map.tiny .wk9{margin-left:0}
 #next .act .key.kw9{font-size:15px;line-height:21px;white-space:normal;min-width:0;text-wrap:pretty}#map:not(.tiny) #ends .inses,#map:not(.tiny) #ends .wk9{margin-left:0}
 /* the send pill with an empty box is ghosted as in the prototype (.k.idle, DECISIONS 28); a press then puts the keys in the box and says why */
-#next #send.idle{opacity:1;cursor:pointer}
+:is(#next,#mail9) #send.idle{opacity:1;cursor:pointer}
 #next #no-send[role=status]{color:var(--mid);font-weight:400}
 /* while the earlier turns come: a place for each, its dot in the colour of who asked it, faint (prototype arrive-getting) */
 .room9 .ph9{padding-right:0}.room9 .ph9 i{width:8px;height:8px;background:var(--who,var(--rule));opacity:var(--o9,1)}.room9 .ph9[style*="--who"]{--o9:.36}
@@ -1470,7 +1471,7 @@ textarea.f9{resize:none;overflow:hidden;min-height:0;display:block;white-space:p
 /* (live lane) the day's word over the first turn of each day takes room above the headings, not from the header's */
 #map.days9:not(.tiny) .ask{padding-top:44px}
 /* (live lane) the lens over the long past says a prompt in four lines at most: a long one stood the height of the screen at 720 */
-#lens b{display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+#lens b{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
 /* back lane, last round: why the wheel came back, and the words under the names, break a long path or command anywhere rather than run past the page */
 .drove,.drove p,.x9s{overflow-wrap:anywhere}
 /* (team lane, last round) the record of approvals shows each command whole, as the approver was shown it, its lines kept */
@@ -2023,7 +2024,7 @@ section.fold9 svg path.tm-hair{stroke-linecap:round}
 /* a person's panel on the project: Write to them, in ink, as on the people line */
 #access .wr9a{font-size:15px;color:var(--ink);text-decoration-color:var(--ink)}
 /* lane session: a finished answer reads from its start (words9.js done) */
-.said.live9.done9{justify-content:flex-start;max-height:520px;-webkit-mask-image:none;mask-image:none}
+.said.live9.done9{justify-content:flex-start;max-height:340px;-webkit-mask-image:none;mask-image:none}
 .said.live9.done9.cut9{-webkit-mask-image:none;mask-image:none}
 .said.live9.done9.open9{max-height:none}
 .more9a{font-size:14px;margin-top:6px;justify-self:start;align-self:start}
@@ -2049,7 +2050,7 @@ section.fold9 svg path.tm-hair{stroke-linecap:round}
 /* a person's panel on the project: Write to them, in ink, as on the people line */
 #access .wr9a{font-size:15px;color:var(--ink);text-decoration-color:var(--ink)}
 /* lane session: a finished answer reads from its start (words9.js done) */
-.said.live9.done9{justify-content:flex-start;max-height:520px;-webkit-mask-image:none;mask-image:none}
+.said.live9.done9{justify-content:flex-start;max-height:340px;-webkit-mask-image:none;mask-image:none}
 .said.live9.done9.cut9{-webkit-mask-image:none;mask-image:none}
 .said.live9.done9.open9{max-height:none}
 .more9a{font-size:14px;margin-top:6px;justify-self:start;align-self:start}
@@ -2080,11 +2081,11 @@ section.fold9 svg path.tm-hair{stroke-linecap:round}
 /* who said yes, over the answers of a request: air between its words and the buttons; and the three answers fit one row where the letters are drawn a pixel wider */
 .stop .early9{color:var(--inv);font-weight:500}.stop .inherit:has(+.btns){margin-bottom:16px}.stop .btns #yes:not(:disabled),.stop .btns #no{padding-left:13px;padding-right:13px}
 /* while something waits for an answer, a long draft over it gives up lines and scrolls, so both answers stay in the window (roomAsk in page.js measures how many) */
-#map:not(.tiny):has(#stop) #next textarea{max-height:min(40vh,285px,var(--cap9,285px))}
+#map:not(.tiny):has(#stop) :is(#next,#mail9) textarea{max-height:min(40vh,285px,var(--cap9,285px))}
 #ends .cw9 strong{font-weight:600;color:var(--ink)}/* (who drives, with Take back beside it: the older Huddle matters where Let drive is offered) */#ends .end:has(>#take) .old9w{display:none}.stop .ka9{color:var(--inv)}/* (a command cut to the room there is: a line says it goes on, as under a long one) */.stop .cut9{box-shadow:0 1px 0 var(--invmid)}
 #todo>:is(.cw9b,#no-win,.kd9){margin-left:22px}#map.tiny #todo>:is(.cw9b,#no-win,.kd9){margin-left:0}#todo>.cw9b{flex-wrap:wrap;gap:4px 14px}#todo>.cw9b p{flex:1 1 200px}
 /* no room for a request under what stands over it (page.js roomAsk): the column closes up */
-#map.tight9:not(.tiny):not(.x9m) #next{padding-top:10px}#map.tight9 #next #back9{display:none}#map.tight9 #next textarea{min-height:38px}#map.tight9 .ask:not(.strip) b{-webkit-line-clamp:3}
+#map.tight9:not(.tiny):not(.x9m) #next{padding-top:10px}#map.tight9 #next #back9{display:none}#map.tight9 :is(#next,#mail9) textarea{min-height:38px}#map.tight9 .ask:not(.strip) b{-webkit-line-clamp:3}
 /* beside a wide button these words had room for one word a line: they take a line of their own, and the button goes under them */
 #next .act:has(>.kw9){flex-wrap:wrap}#next .act>.key.kw9{flex:1 1 190px}#next .act:has(>.kw9)>.k{margin-left:auto}
 /* work asked for (tasks.js): the New session row's columns, one row a task */
@@ -2295,18 +2296,18 @@ section.fold9 svg path.tm-hair{stroke-linecap:round}
 /* ---- the session's three parts: the drawing, the side, the box under both. Each scrolls by itself (page.js, paneFit) ---- */
 #dock{order:2;flex:none;background:var(--bg);border-top:1px solid var(--rule);padding:14px 28px 16px;position:relative;z-index:5}
 body:has(#map[hidden]) #dock{display:none}
-#dock #next{display:grid;grid-template-columns:144px minmax(0,1fr) 56px calc(min(340px,24vw) + 13px);column-gap:0;align-items:end;padding:0!important}
-#dock #next>*{grid-column:2}
-#dock #next>.nx9{grid-column:1/3;grid-row:1;margin:0 0 12px;display:grid;grid-template-columns:144px minmax(0,1fr);align-items:baseline;row-gap:4px}#dock .nx9>small{padding-right:12px;text-wrap:balance}#dock .nx9>.nq9{grid-column:2;display:flex;align-items:baseline;gap:14px;margin:0}#dock .nx9 p{margin:0;-webkit-line-clamp:1}#dock .nx9 button{flex:none}
-#dock #next>label{grid-column:1;grid-row:2;align-self:end;margin:0;padding:0 12px 9px 0;line-height:18px;text-wrap:balance}
-#dock #next>textarea{--lh:26px;grid-column:2;grid-row:2;height:38px;min-height:38px;max-height:calc(round(down,32vh - 12px,var(--lh)) + 12px)}
-body:has(#stop) #dock #next>textarea{max-height:min(calc(round(down,32vh - 12px,var(--lh)) + 12px),var(--cap9,285px))}
-#dock #next>.act{display:contents}
-#dock #next>.act>*{grid-column:2;justify-self:start;margin-top:8px}
-#dock #next>.act>#send{grid-column:3;grid-row:2;margin:0;justify-self:end}
-#dock #next>.act>.key:empty{display:none}
-#dock #next>.working{grid-column:4;grid-row:2;margin:0;padding-left:35px;align-self:center;flex-wrap:nowrap;white-space:nowrap}
-#dock #next>:is(p,div,.cw9b){margin:10px 0 0}
+#dock :is(#next,#mail9){display:grid;grid-template-columns:144px minmax(0,1fr) 56px calc(min(340px,24vw) + 13px);column-gap:0;align-items:end;padding:0!important}
+#dock :is(#next,#mail9)>*{grid-column:2}
+#dock :is(#next,#mail9)>.nx9{grid-column:1/3;grid-row:1;margin:0 0 12px;display:grid;grid-template-columns:144px minmax(0,1fr);align-items:baseline;row-gap:4px}#dock .nx9>small{padding-right:12px;text-wrap:balance}#dock .nx9>.nq9{grid-column:2;display:flex;align-items:baseline;gap:14px;margin:0}#dock .nx9 p{margin:0;-webkit-line-clamp:1}#dock .nx9 button{flex:none}
+#dock :is(#next,#mail9)>label{grid-column:1;grid-row:2;align-self:end;margin:0;padding:0 12px 9px 0;line-height:18px;text-wrap:balance}
+#dock :is(#next,#mail9)>textarea{--lh:26px;grid-column:2;grid-row:2;height:38px;min-height:38px;max-height:calc(round(down,32vh - 12px,var(--lh)) + 12px)}
+body:has(#stop) #dock :is(#next,#mail9)>textarea{max-height:min(calc(round(down,32vh - 12px,var(--lh)) + 12px),var(--cap9,285px))}
+#dock :is(#next,#mail9)>.act{display:contents}
+#dock :is(#next,#mail9)>.act>*{grid-column:2;justify-self:start;margin-top:8px}
+#dock :is(#next,#mail9)>.act>#send{grid-column:3;grid-row:2;margin:0;justify-self:end}
+#dock :is(#next,#mail9)>.act>.key:empty{display:none}
+#dock :is(#next,#mail9)>.working{grid-column:4;grid-row:2;margin:0;padding-left:35px;align-self:center;flex-wrap:nowrap;white-space:nowrap}
+#dock :is(#next,#mail9)>:is(p,div,.cw9b){margin:10px 0 0}
 #dock .peek9:only-child{margin-bottom:0!important;min-height:40px}#dock .peek9{display:flex;align-items:center;gap:12px;margin:0 0 12px 144px;font-size:15px}#dock .peek9>.ic9{margin:0 -6px 0 -8px;flex:none}#dock .peek9 .mono{color:var(--mid);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #map:not(.tiny) #todo{overflow:hidden auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--bar) transparent;align-content:start;margin-right:-28px;padding-right:28px}
 /* what waits reaches out to its strand, over the side's edge */#map:not(.tiny) #todo:has(>.stop){margin-top:-1px;margin-left:-36px;padding-top:1px;padding-left:36px}@media(max-width:899px){#map:not(.tiny) #todo{margin-right:-16px;padding-right:16px}}
@@ -2316,4 +2317,32 @@ body:has(#stop) #dock #next>textarea{max-height:min(calc(round(down,32vh - 12px,
 #goback{margin-left:-10px;margin-right:-4px}#side9b{margin-left:auto;margin-right:6px}#side9b~#zoom{margin-left:0}#side9b .m-pane path{fill:currentColor}#side9b[aria-expanded=true]:not(:hover,:active)::before{opacity:0}
 #side9b .m-pane{transition:opacity .22s,transform .42s cubic-bezier(.16,1,.3,1)}#side9b[aria-expanded=false] .m-pane{opacity:0;transform:translateX(5px)}
 #side9b.has9::after{content:"";position:absolute;right:7px;top:7px;width:8px;height:8px;border-radius:50%;background:var(--ink);box-shadow:0 0 0 2px var(--bg)}
-@media(max-width:899px){#dock{padding:12px 16px 14px}#dock #next{grid-template-columns:minmax(0,1fr) 40px}#dock #next>*,#dock #next>.act>*{grid-column:1}#dock #next>label{grid-row:2;padding:0 0 4px}#dock #next>textarea{--lh:22px;grid-column:1;grid-row:3}#dock #next>.act>#send{grid-column:2;grid-row:3}#dock #next>.working{grid-column:1/-1;grid-row:4;padding:0;margin-top:10px}#dock #next>.nx9{grid-column:1/-1;display:block}#dock .peek9{margin-left:0}}
+@media(max-width:899px){#dock{padding:12px 16px 14px}#dock :is(#next,#mail9){grid-template-columns:minmax(0,1fr) 40px}#dock :is(#next,#mail9)>*,#dock :is(#next,#mail9)>.act>*{grid-column:1}#dock :is(#next,#mail9)>label{grid-row:2;padding:0 0 4px}#dock :is(#next,#mail9)>textarea{--lh:22px;grid-column:1;grid-row:3}#dock :is(#next,#mail9)>.act>#send{grid-column:2;grid-row:3}#dock :is(#next,#mail9)>.working{grid-column:1/-1;grid-row:4;padding:0;margin-top:10px}#dock :is(#next,#mail9)>.nx9{grid-column:1/-1;display:block}#dock .peek9{margin-left:0}}
+
+/* the box of a session that is not live (write.js, W.box): the live box's place and form */
+#mail9 .act .mhow9{white-space:normal;font-size:13px;line-height:18px;color:var(--mid);text-wrap:pretty}
+#mail9>p.bad{margin:8px 0 0}
+
+/* how a live Claude Code asks, under the box (write.js, W.mode) */
+.md9{position:relative;font-size:13px;line-height:18px}
+.md9b{display:inline-flex;align-items:center;gap:7px;min-height:26px;color:var(--mid);transition:color .16s}.md9b .ic9{width:16px;height:16px;flex:none}.md9b .cv9{flex:none;width:6px;height:6px;margin:3px 2px 0;border:solid currentColor;border-width:1.5px 0 0 1.5px;transform:rotate(45deg);transition:transform .18s cubic-bezier(.2,.8,.2,1),margin .18s cubic-bezier(.2,.8,.2,1)}
+.md9b:hover,.md9.open .md9b{color:var(--ink)}.md9.open .md9b .cv9{transform:rotate(225deg);margin-top:-3px}.md9b.wt{opacity:.6}
+.md9b{position:relative}.md9b::after{content:'';position:absolute;inset:-6px -8px}
+.md9c{display:none;color:var(--ink)}.md9.cd{display:flex;flex-wrap:wrap;align-items:baseline}.md9.cd .md9c{display:inline;margin-left:14px}.md9c strong{font-size:15px;letter-spacing:.04em}
+.md9l{position:absolute;left:-17px;bottom:calc(100% + 8px);width:336px;max-width:calc(100vw - 32px);padding:6px;background:var(--bg);border-radius:14px;box-shadow:0 0 0 1.5px var(--rule),0 12px 32px -12px #0006;visibility:hidden;opacity:0;transform:translateY(6px);transition:opacity .14s,transform .18s cubic-bezier(.2,.8,.2,1),visibility 0s .18s;z-index:20}
+.md9.open .md9l{visibility:visible;opacity:1;transform:none;transition-delay:0s}
+.md9l button{outline-offset:-2px;display:grid;grid-template-columns:22px 1fr;gap:10px;align-items:start;width:100%;padding:9px 10px;border-radius:9px;text-align:left;color:var(--ink)}
+.md9l button:hover{background:var(--soft,color-mix(in srgb,var(--ink) 7%,transparent))}.md9l .ic9{width:19px;height:19px;color:var(--mid)}
+.md9l b{display:block;font-size:14px;font-weight:500;line-height:19px}.md9l small{display:block;font-size:13px;line-height:18px;color:var(--mid)}
+.md9l [aria-checked=true] b{font-weight:700}.md9l [aria-checked=true] .ic9{color:var(--mine)}
+/* a turn whose prompt was not kept (an agent of an older Huddle): said quietly, not as a prompt */
+.np9{color:var(--mid);font-weight:500}
+#next .act .md9 button:not(.k){text-decoration:none}#next .act .md9b:not(.k){color:var(--mid)}#next .act .md9b:not(.k):hover,#next .act .md9.open .md9b:not(.k),#next .act .md9l button:not(.k){color:var(--ink)}
+/* what stands over the words in the box keeps clear of them */
+#dock :is(#next,#mail9)>.act>:not(#send){margin-bottom:7px}
+@media(max-width:899px){.md9l{left:-8px}}
+.md9.dn9 .md9l{bottom:auto;top:calc(100% + 8px);transform:translateY(-6px)}.md9.dn9.open .md9l{transform:none}
+.ns9 .md9{margin:6px 0 2px}.ns9 .md9l{left:auto;right:-17px}
+.ns9 .md9 small{margin-top:0;font-size:13px;line-height:18px}
+#map .none9.open{padding-top:26px}
+@media(max-width:899px){.ns9 .md9l{left:-8px;right:auto}}

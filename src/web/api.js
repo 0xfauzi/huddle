@@ -140,8 +140,8 @@ HUD.api={
    relayAddress:t.relay_address||null,relayAddresses:Array.isArray(t.relay_addresses)?t.relay_addresses:[],relayPort:t.relay_port||null,window:t.window||null};
   const[p,a]=await Promise.all(early||(st.team?ask():[null,quick&&HUD.state?.agentsFound?null:get('/api/agents').catch(()=>null)]));
   if(p&&st.team){const P=people(p);st.people=P.people.filter(x=>!x.removed).map(x=>x.name);st.mine=(P.people.find(x=>x.me)?.machines||[]).map(m=>m.name);st.team.since=P.since}
-  if(a){st.service=!!a.service;/* the agents connected here, by name: the page offers no setup for those */st.agentsOn=(a.agents||[]).filter(x=>x.connected).map(x=>x.name);/* and every agent found here, by id */st.agentsFound=(a.agents||[]).map(x=>x.id)}
-  else if(HUD.state)Object.assign(st,{service:HUD.state.service,agentsOn:HUD.state.agentsOn,agentsFound:HUD.state.agentsFound});
+  if(a){st.service=!!a.service;/* the agents connected here, by name: the page offers no setup for those */st.agentsOn=(a.agents||[]).filter(x=>x.connected).map(x=>x.name);/* and every agent found here, by id */st.agentsFound=(a.agents||[]).map(x=>x.id);/* how a new session asks, unless another way is chosen */st.mode=a.mode||'default'}
+  else if(HUD.state)Object.assign(st,{service:HUD.state.service,agentsOn:HUD.state.agentsOn,agentsFound:HUD.state.agentsFound,mode:HUD.state.mode});
   return st},
  people:async()=>people(await get('/api/people')),
  /* the team as Huddle has it now (GET /api/team's team): its relay, and whether this computer reaches it, change while a page is open */
@@ -259,7 +259,7 @@ HUD.api={
  gateClear:project=>post('/api/gate/clear',{project}),
  gateHere:on=>post(on?'/api/gate/on':'/api/gate/off',{}),
  folders:async()=>{const f=await get('/api/folders');return{off:f.off||[],seen:f.sessions_ran_in||[],ran:f.ran||null}},
- startNew:folder=>post('/api/sessions/new',{folder}),
+ startNew:(folder,mode)=>post('/api/sessions/new',mode?{folder,mode}:{folder}),
  /* "Check it": the folder as the session would start in it and its repository, or why it cannot (web/folder.rs) */
  folderCheck:folder=>get('/api/folders/check',{folder}),
  refuse:(id,note)=>post('/api/approvals/refuse',{request:id,note:note||''}),

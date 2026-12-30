@@ -104,6 +104,10 @@ pub(super) enum Out {
         input: Value,
         only_terminal: bool,
     },
+    /// Claude Code did not take the permission mode Huddle asked for.
+    ModeRefused {
+        why: String,
+    },
     /// Claude Code withdrew a permission request.
     Cancel {
         request: String,
@@ -211,6 +215,13 @@ pub(super) fn parse(line: &str) -> Vec<Out> {
             input: v["request"]["input"].clone(),
             only_terminal: false,
         }],
+        // Claude Code did not take the mode Huddle asked for (`auto` where it is turned off, for one).
+        (Some("control_response"), _)
+            if v["response"]["subtype"] == "error"
+                && v["response"]["request_id"].as_str().is_some_and(|id| id.starts_with("huddle-mode-")) =>
+        {
+            vec![Out::ModeRefused { why: s(&v["response"], "error").unwrap_or_default() }]
+        }
         (Some("control_cancel_request"), _) => vec![Out::Cancel { request: s(&v, "request_id").unwrap_or_default() }],
         _ => vec![Out::Quiet],
     }

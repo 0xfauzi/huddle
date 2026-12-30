@@ -301,7 +301,7 @@ the daemon's message.
 | `gateSet(project, rules, approvers, wait_secs)` | `POST /api/gate/set` | rules from `src/gate.rs`: `["all"]`, `["writes"]`, `["class:shell"]`, `["command:git push"]` | at once when it asks no less (the old rules kept, no new approver); else `{confirm}` |
 | `gateClear(project)` | `POST /api/gate/clear` | `{project}` | `{confirm}` |
 | `gateHere(on)` | `POST /api/gate/on`, `/api/gate/off` | `{}` | on: `{said}`; off: `{confirm}` |
-| `startNew(folder)` | `POST /api/sessions/new` | `{folder}` | `{confirm}`: the session starts live |
+| `startNew(folder, mode)` | `POST /api/sessions/new` | `{folder, mode}` (`mode`: how Claude Code asks, `plan`, `default`, `acceptEdits` or `auto`; left out, `mode` of `GET /api/agents`: the last one chosen, else the person's own Claude Code setting) | `{confirm}`: the session starts live, and the window names the way it asks |
 | `refuse(id, note)` | `POST /api/approvals/refuse` | `{request, note}` | `{said}` |
 
 The new-session folder list is `folders().ran`, kept to folders whose repository the project lists, with each one's

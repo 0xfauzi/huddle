@@ -183,7 +183,8 @@ pub enum Event {
         outcome: String,
     },
     /// A quiet line: `mode-restored`, `self-stopped`, `open-elsewhere`, `open-closed`, `refused`, `not-kept`, `driver`,
-    /// `joined`, `left`, `stopped`, `still-running`, `gate`, `note`, `files`.
+    /// `joined`, `left`, `stopped`, `still-running`, `gate`, `note`, `files`, `mode` (the host changed how the agent
+    /// asks), `mode-refused` (the agent did not take that change).
     /// `driver`: why driving went back to the host (a right ran out or ended, taken back, the driver left), in words
     /// both pages show.
     /// `files`: the changed files of turn `turn`, by name and line counts, once the host's machine counted them from
@@ -457,6 +458,9 @@ pub enum Action {
     May { person: String, may: String },
     /// Takes a prompt that waits out of the queue: the host any, a guest their own.
     TakeOut { id: String },
+    /// The permission mode Claude Code runs in from here: a tighter one at once, a looser one once the host confirms it
+    /// in Huddle's window.
+    Mode { mode: String },
 }
 
 impl Action {
@@ -495,6 +499,31 @@ pub fn mode_refusal(mode: &str) -> Option<String> {
              or auto.",
             crate::util::one_line(other, 40)
         )),
+    }
+}
+
+/// A mode in words, after the agent's name: "Claude Code asks before edits and commands".
+pub fn mode_words(mode: &str) -> &str {
+    match mode {
+        "plan" => "plans before it acts",
+        "default" => "asks before edits and commands",
+        "acceptEdits" => "edits files without asking",
+        "auto" => "decides itself what to ask",
+        other => other,
+    }
+}
+
+/// What the window that confirms a mode says of it, beside its name.
+pub fn mode_body(mode: &str) -> &'static str {
+    match mode {
+        "acceptEdits" => {
+            "It edits files in the folder without asking. It still asks before commands your settings do not allow."
+        }
+        "auto" => {
+            "In auto mode Claude Code, not you, decides whether each call runs, also in a guest's turn. Confirm only if \
+             you want that."
+        }
+        _ => "",
     }
 }
 

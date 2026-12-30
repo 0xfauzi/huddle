@@ -229,6 +229,13 @@ pub fn socket_for(session_id: Option<&str>, pid: Option<u32>) -> Option<ClaudeSo
 }
 
 /// `socket_for` by session id, reading the registry of the Claude Code directory `dir` too: for tests.
+/// The permission mode this person's own Claude Code settings start a session in (`permissions.defaultMode` of
+/// `settings.json` in `config`), if they name one. A project's settings are not read: they come with the repository.
+pub fn settings_mode(config: &std::path::Path) -> Option<String> {
+    let v: serde_json::Value = serde_json::from_slice(&std::fs::read(config.join("settings.json")).ok()?).ok()?;
+    v["permissions"]["defaultMode"].as_str().map(str::to_string)
+}
+
 #[cfg(test)]
 pub fn socket_in(dir: &std::path::Path, session_id: &str) -> Option<ClaudeSocket> {
     let c = scan_in(&[dir.to_path_buf()]).into_iter().find(|c| c.session_id.as_deref() == Some(session_id))?;

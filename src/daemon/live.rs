@@ -160,6 +160,9 @@ struct View {
 /// What a new live session's window, once confirmed, does: the session's activity id, and what is said.
 pub(super) type NewLive = Box<dyn FnOnce(&Arc<Daemon>) -> Result<(String, String)> + Send>;
 
+/// The `kv` key of the permission mode this person last chose in Huddle, for the next new session.
+const NEW_MODE: &str = "new_session_mode";
+
 pub(super) struct Run {
     pub(super) session: String,
     key: String,
@@ -167,7 +170,6 @@ pub(super) struct Run {
     folder: String,
     /// Claude Code's configuration folder; Codex's home.
     config: PathBuf,
-    start_mode: String,
     model: Option<String>,
     /// `crate::agent::CLAUDE_CODE` or `crate::agent::CODEX`.
     agent: &'static str,
@@ -232,6 +234,11 @@ pub(super) struct RunState {
     guest_drove: bool,
     self_stopped: bool,
     mode_now: String,
+    /// The loosest mode the host confirmed: the start's, or a later one (`Action::Mode`). Claude Code is set back to it
+    /// when it says it runs in a looser one.
+    ceiling: String,
+    /// A mode the host asked for that Claude Code has not said it runs in yet.
+    mode_asked: Option<String>,
     /// `set_permission_mode` was sent and its `status` has not come.
     mode_fixing: bool,
     open_elsewhere: Option<String>,
@@ -901,9 +908,10 @@ impl Daemon {
         folder: &str,
         env: Vec<(String, String)>,
         program: Option<String>,
+        mode: Option<String>,
     ) -> Result<ConfirmStarted> {
         self.team_state().ok_or_else(|| anyhow!("not in a team"))?;
-        let (text, go) = self.live_new_plan(conn, folder, env, program)?;
+        let (text, go) = self.live_new_plan(conn, folder, env, program, mode)?;
         self.begin_confirm_here(text, Box::new(move |d| go(d).map(|(_, said)| said)))
     }
 
@@ -915,8 +923,14 @@ impl Daemon {
         folder: &str,
         env: Vec<(String, String)>,
         program: Option<String>,
+        mode: Option<String>,
     ) -> Result<(ConfirmText, NewLive)> {
         let folder = self.new_session_folder(folder)?;
+        let chosen = mode.is_some();
+        let mode = mode.unwrap_or_else(|| self.new_session_mode());
+        if let Some(why) = live::mode_refusal(&mode) {
+            bail!(why);
+        }
         let var = |name: &str| env.iter().find(|(k, _)| k == name).map(|(_, v)| v.clone());
         let config = var("CLAUDE_CONFIG_DIR")
             .map(PathBuf::from)
@@ -963,10 +977,16 @@ impl Daemon {
         let shown = util::tilde(&folder);
         let body = format!(
             "Huddle will start {program} in {shown}, as a new Claude Code session, live from its start, until you end it.\n\n\
-             Permission mode: default. Model: Claude Code's default.\n\nTurns your guests send use your own plan and \
-             your own permission settings: calls your settings allow run in a guest's turn without asking. Every other \
-             permission request waits for you; guests cannot answer one.\n\nPeople who join see it from its start. \
-             Who may join is who you give the right to watch it in full.{}",
+             Permission mode: {mode}: Claude Code {}. Model: Claude Code's default.{}\n\nTurns your guests send use your \
+             own plan and your own permission settings: calls your settings allow{} run in a guest's turn without \
+             asking. Every other permission request waits for you; guests cannot answer one.\n\nPeople who join see it \
+             from its start. Who may join is who you give the right to watch it in full.{}",
+            live::mode_words(&mode),
+            match live::mode_body(&mode) {
+                "" => String::new(),
+                more => format!("\n\n{more}"),
+            },
+            if mode == "auto" { " (and calls auto mode allows)" } else { "" },
             match conn {
                 Some(_) => "\n\nConfirming also lets the page that shows this code send prompts and allow requests.",
                 None => "",
@@ -982,7 +1002,7 @@ impl Daemon {
             program,
             session_id: claude_id.clone(),
             folder: folder.clone(),
-            mode: "default".into(),
+            mode: mode.clone(),
             model: None,
             env,
             new: true,
@@ -991,6 +1011,9 @@ impl Daemon {
             // Its activity id now, under the name it will show by, so the live run and its hooks agree on it.
             let id = {
                 let g = d.inner.lock().unwrap();
+                if chosen {
+                    g.store.set(NEW_MODE, &mode)?;
+                }
                 g.store.activity_pin_label(&key, &label, util::now_ms())?;
                 g.store.upsert_session(
                     &crate::store::Remembered {
@@ -1445,7 +1468,6 @@ impl Daemon {
             label: label.to_string(),
             folder: spec.folder.clone(),
             config: config.to_path_buf(),
-            start_mode: spec.mode.clone(),
             model: spec.model.clone(),
             agent: spec.agent,
             confirmed,
@@ -1455,6 +1477,7 @@ impl Daemon {
             st: Mutex::new(RunState {
                 claude_id: spec.agent_id.clone(),
                 mode_now: spec.mode.clone(),
+                ceiling: spec.mode.clone(),
                 ..Default::default()
             }),
         });
@@ -1677,13 +1700,33 @@ impl Daemon {
                 Out::Status { mode } => {
                     let fixing = st.mode_fixing;
                     st.mode_fixing = false;
-                    if fixing && !live::looser(&mode, &run.start_mode) {
-                        let text = format!("The permission mode was set back to {}.", run.start_mode);
+                    if st.mode_asked.as_deref() == Some(mode.as_str()) {
+                        st.mode_asked = None;
+                        let text = format!("Claude Code now {}.", live::mode_words(&mode));
+                        self.live_notice(run, &mut st, "mode", text);
+                        kick = true;
+                    } else if fixing && !live::looser(&mode, &st.ceiling) {
+                        let text = format!("The permission mode was set back to {}.", st.ceiling);
                         self.live_notice(run, &mut st, "mode-restored", text);
                         kick = true;
                     }
                     self.live_mode(run, &mut st, &mode);
                     self.live_info(run, &mut st);
+                }
+                Out::ModeRefused { why } => {
+                    if let Some(mode) = st.mode_asked.take() {
+                        // What it runs in now is all that was confirmed.
+                        if live::looser(&st.ceiling, &st.mode_now) {
+                            st.ceiling = st.mode_now.clone();
+                        }
+                        let text = format!(
+                            "Claude Code did not take the change to {mode}: {}. It still {}.",
+                            util::one_line(why.trim_end_matches('.'), 200),
+                            live::mode_words(&st.mode_now)
+                        );
+                        self.live_notice(run, &mut st, "mode-refused", text);
+                        self.live_info(run, &mut st);
+                    }
                 }
                 Out::Text(text) => {
                     self.live_emit(run, &mut st, Event::Text { turn, text: cap(&text, MAX_HOST_FIELD) });
@@ -1917,12 +1960,89 @@ impl Daemon {
     /// The mode Claude Code says it runs in: looser than the start's is set back before anything more is released.
     fn live_mode(&self, run: &Run, st: &mut RunState, mode: &str) {
         st.mode_now = mode.to_string();
-        if !mode.is_empty() && live::looser(mode, &run.start_mode) && !st.mode_fixing {
+        if !mode.is_empty() && live::looser(mode, &st.ceiling) && !st.mode_fixing {
             st.mode_fixing = true;
-            if run.engine.set_mode(&run.start_mode).is_err() {
+            if run.engine.set_mode(&st.ceiling).is_err() {
                 st.mode_fixing = false;
             }
         }
+    }
+
+    /// Sets the mode Claude Code runs in, for the rest of the live session or until it is changed again. A looser one
+    /// than the host confirmed so far asks them in Huddle's window first.
+    fn live_set_mode(self: &Arc<Self>, run: &Arc<Run>, mode: &str) -> Result<LiveActed> {
+        if run.codex() {
+            bail!("Codex's own settings say what it asks: change them in its terminal.");
+        }
+        if mode == "bypassPermissions" {
+            bail!("Huddle does not run a shared session that skips permission prompts.");
+        }
+        if let Some(why) = live::mode_refusal(mode) {
+            bail!(why);
+        }
+        let (now_in, ceiling) = {
+            let st = run.st.lock().unwrap();
+            if st.ended.is_some() {
+                bail!("The live session of {} ended.", run.label);
+            }
+            (st.mode_now.clone(), st.ceiling.clone())
+        };
+        if now_in == mode && ceiling == mode {
+            return Ok(LiveActed {
+                said: format!("Claude Code {} already.", live::mode_words(mode)),
+                confirm: None,
+                text: None,
+            });
+        }
+        if !live::looser(mode, &ceiling) {
+            return Ok(LiveActed { said: self.live_mode_set(run, mode)?, confirm: None, text: None });
+        }
+        let text = ConfirmText {
+            action: format!("Claude Code {} in {}", live::mode_words(mode), run.label),
+            body: format!(
+                "Permission mode: {mode} (now {now_in}).\n\n{}\n\nThis holds for every turn of this live session, a \
+                 guest's too, until you change it back or end it. Changing it back works at once.",
+                live::mode_body(mode)
+            ),
+            command: super::confirm::ON_THE_PAGE.into(),
+        };
+        let (id, mode) = (run.session.clone(), mode.to_string());
+        let c = self.begin_confirm_here(
+            text,
+            Box::new(move |d| {
+                let run = d.live_run(&id).ok_or_else(|| anyhow!("The live session ended."))?;
+                d.live_mode_set(&run, &mode)
+            }),
+        )?;
+        Ok(LiveActed { said: "Confirm in the window huddle opened.".into(), confirm: Some(c), text: None })
+    }
+
+    /// Asks Claude Code to run in `mode`, which the host may (confirmed, or no looser than what they confirmed), and
+    /// keeps it as what this person's next new session starts in.
+    fn live_mode_set(&self, run: &Run, mode: &str) -> Result<String> {
+        {
+            let mut st = run.st.lock().unwrap();
+            if st.ended.is_some() {
+                bail!("The live session of {} ended.", run.label);
+            }
+            let (ceiling, asked) = (st.ceiling.clone(), st.mode_asked.clone());
+            (st.ceiling, st.mode_asked) = (mode.to_string(), Some(mode.to_string()));
+            if let Err(e) = run.engine.set_mode(mode) {
+                (st.ceiling, st.mode_asked) = (ceiling, asked);
+                bail!("The mode was not changed: {e}");
+            }
+        }
+        let _ = self.inner.lock().unwrap().store.set(NEW_MODE, mode);
+        Ok(format!("Claude Code {} from here.", live::mode_words(mode)))
+    }
+
+    /// The permission mode a new session starts in when none is chosen: the last one this person chose in Huddle, else
+    /// the one their own Claude Code settings start sessions in, where a shared session may run in it.
+    pub(super) fn new_session_mode(&self) -> String {
+        let kept = self.inner.lock().unwrap().store.get(NEW_MODE).ok().flatten();
+        kept.or_else(|| crate::claude::settings_mode(&crate::paths::claude_dir()))
+            .filter(|m| live::mode_refusal(m).is_none())
+            .unwrap_or_else(|| "default".into())
     }
 
     /// The guest who drives the session `id` now, with the epoch.
@@ -3423,6 +3543,7 @@ impl Daemon {
                 Ok(LiveActed { said, confirm: None, text: Some(text) })
             }
             Action::TakeOut { id } => self.live_take_out(&run, &id),
+            Action::Mode { mode } => self.live_set_mode(&run, &mode),
             Action::May { person, may } => {
                 if may == "write" {
                     self.live_pass_refresh(&run.session).await;
@@ -4954,6 +5075,48 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn the_host_changes_the_mode_and_a_looser_one_asks_in_the_window() {
+        let w = world();
+        let run = live(&w).await;
+        asked(&run);
+        let mode = |m: &str| Action::Mode { mode: m.into() };
+        // Looser than the start's: nothing changes until the window is confirmed.
+        // (Where the test has no screen there is no window either: refused, and nothing changes the same way.)
+        let asks = |r: Result<LiveActed>| match r {
+            Ok(r) => r.confirm.is_some(),
+            Err(e) => e.to_string().contains("no screen"),
+        };
+        assert!(asks(w.a.live_act(HOST_CONN, None, mode("auto")).await));
+        assert!(asked(&run).is_empty());
+        w.a.live_out(&run, init("auto"));
+        assert_eq!(asked(&run), ["mode default"], "not confirmed: set back");
+        w.a.live_out(&run, Out::Status { mode: "default".into() });
+        // Confirmed: auto stays, and a turn that says so is not set back.
+        w.a.live_mode_set(&run, "auto").unwrap();
+        assert_eq!(asked(&run), ["mode auto"]);
+        w.a.live_out(&run, Out::Status { mode: "auto".into() });
+        w.a.live_out(&run, init("auto"));
+        assert!(asked(&run).is_empty());
+        assert_eq!(w.a.new_session_mode(), "auto", "the next new session starts in it");
+        // Tighter: at once, with no window, and what was confirmed before no longer holds.
+        let r = w.a.live_act(HOST_CONN, None, mode("default")).await.unwrap();
+        assert!(r.confirm.is_none());
+        assert_eq!(asked(&run), ["mode default"]);
+        w.a.live_out(&run, Out::Status { mode: "default".into() });
+        assert!(asks(w.a.live_act(HOST_CONN, None, mode("acceptEdits")).await));
+        assert!(asked(&run).is_empty());
+        for no in ["bypassPermissions", "dontAsk", ""] {
+            assert!(w.a.live_act(HOST_CONN, None, mode(no)).await.is_err(), "{no}");
+        }
+        // Claude Code does not take it: what it runs in is all that counts as confirmed.
+        w.a.live_mode_set(&run, "auto").unwrap();
+        w.a.live_out(&run, Out::ModeRefused { why: "auto mode is off".into() });
+        asked(&run);
+        w.a.live_out(&run, init("auto"));
+        assert_eq!(asked(&run), ["mode default"]);
+    }
+
+    #[tokio::test]
     async fn an_older_guest_gets_no_live_frame() {
         let w = world();
         w.a.fake_joined.lock().unwrap().as_mut().unwrap().no_live.insert(w.b.key.public());
@@ -5370,7 +5533,6 @@ mod tests {
             label: run.label.clone(),
             folder: run.folder.clone(),
             config: run.config.clone(),
-            start_mode: run.start_mode.clone(),
             model: run.model.clone(),
             agent: run.agent,
             confirmed: None,

@@ -13,7 +13,8 @@ let M=null,Doc=null,Rec=null,err=null,loading=null,BORN=null;/* (when Huddle beg
 const ui={nf:null,will:{},open:null,saved:null,connecting:null,sure:null,folders:false,folderTyped:'',folderPick:null,relayTyped:'',reach:'',said:{},check:null,range:'today and yesterday',licence:null,gone:false};
 /* this computer is read and drawn at once; the checks, which take seconds (they reach teammates' computers), run beside
    it and are drawn when they end. A saved setting reads the computer again, not the checks. */
-let docLoading=null;
+let docLoading=null;/* what the checks found stands, with its time, when one comes back to this screen; they run by themselves only when that is
+   old, and at once with Check again */const CHECKED9=30*60*1000;
 async function load(checks=true){if(!loading)loading=(async()=>{try{const done=[...FLY].filter(([,x])=>x.at==='done'),[m,st]=await Promise.all([API.computer(),API.state().catch(()=>null),M||!HUD.boxes?null:HUD.boxes.load()]);M=m;for(const[k,x]of done)if(FLY.get(k)===x)FLY.delete(k);readAt=Date.now();if(st)HUD.state=st;err=null}catch(e){err=e.message}loading=null;C.redraw()})();const l=loading;if(checks||!Doc)runChecks();return l}
 function runChecks(){if(docLoading)return docLoading;docLoading=(async()=>{let d=null;try{d=await following(API.doctor())}catch(e){}if(loading)await loading;Doc=d?tidy(d):null;docLoading=null;C.redraw()})();return docLoading}
 /* another window or another person may change this computer's settings: while this screen is in view they are read
@@ -26,8 +27,8 @@ async function quiet(){if(document.visibilityState!=='visible'||!document.queryS
  const same=JSON.stringify(m)===JSON.stringify(M)&&(!st||JSON.stringify(st.relay)===JSON.stringify(HUD.state?.relay)&&JSON.stringify(st.window)===JSON.stringify(HUD.state?.window));
  if(same||busy)return;M=m;if(st)HUD.state=st;C.redraw()}
 setInterval(quiet,5000);addEventListener('focus',()=>quiet());document.addEventListener('visibilitychange',()=>quiet());
-S.open=o=>{ui.open=o.open||null;ui.sure=o.sure==='leave'?'leave':null;ui.sureNew=!!ui.sure;ui.leaveErr=null;load().then(()=>readRec())};S.ready=()=>!!(M||err);
-S.refresh=()=>{HUD.boxes?.load();return load()};
+S.open=o=>{ui.open=o.open||null;ui.sure=o.sure==='leave'?'leave':null;ui.sureNew=!!ui.sure;ui.leaveErr=null;load(!(Doc?.at>Date.now()-CHECKED9)).then(()=>readRec())};S.ready=()=>!!(M||err);
+S.refresh=()=>{HUD.boxes?.load();return load(false)};
 /* the head as on the Team page: the team, how many are in it and how many are here; pressing it goes back to the Team */
 S.head=()=>{const t=HUD.state?.team,P=M?.people,n=P?.n,here=P?.here;C.$('#where').before(h('nav',{id:'plist','aria-label':'Team'},h('button',{cls:'c9h','aria-pressed':'false',on:()=>HUD.nav.place('team')},h('b',{},t?.name||'Team'),h('span',{cls:'sr'},', '),h('span',{},!n?'This computer':n===1?'1 person':`${n} people, ${here===n?(n===2?'both':'all')+' here':here+' here'}`))))};
 S.confirmed=(where,s)=>{/* the relay change refused after the window (a teammate could not reach it): said where it was asked, with who */if(where==='relay'){if(s.state==='confirmed'){ui.relayEdit=false;ui.rel=null;ui.relaySaid=null}

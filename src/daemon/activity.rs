@@ -49,12 +49,7 @@ impl Daemon {
             ("shell", "idle") => "stop",
             _ => kind,
         };
-        // Antigravity's prompt hook runs before every model call, not once per prompt.
-        if !self.cfg().activity.capture
-            || agent == "cli"
-            || (kind == "prompt" && agent == "antigravity")
-            || !activity::KINDS.contains(&kind)
-        {
+        if !self.cfg().activity.capture || agent == "cli" || !activity::KINDS.contains(&kind) {
             return Ok(Vec::new());
         }
         let (tool, class, targets) = if kind == "tool" {
@@ -942,8 +937,8 @@ mod tests {
         d.hook(HookCall { doing: Some("x".into()), ..hook("codex", "t1", "doing", Some(ActivityInput::default())) })
             .await
             .unwrap();
-        // Antigravity's prompt hook (before every model call); its other events are logged.
-        d.hook(hook("antigravity", "c1", "prompt", Some(ActivityInput::default()))).await.unwrap();
+        // Antigravity's prompt hook at a model call that begins no turn: the hook sends no activity with it.
+        d.hook(hook("antigravity", "c1", "prompt", None)).await.unwrap();
         let kinds: Vec<String> = rows(&d).into_iter().map(|e| format!("{}:{}", e.ev.agent, e.ev.kind)).collect();
         assert!(kinds.is_empty(), "{kinds:?}");
         d.hook(hook("antigravity", "c1", "tool", edit(&["a"]))).await.unwrap();
