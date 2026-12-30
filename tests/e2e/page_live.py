@@ -232,6 +232,10 @@ def part_live_session():
         P.see("bob", "alice ended it at ", ms=30000)
         P.check("ending asked on the page and bob's page says it ended", True)
         P.shot("bob", "ended")
+        P.see("alice", "Its turns stay on this computer", ms=20000)
+        P.check("alice's ended session says where its turns go away: This computer, Network, storage",
+                P.B("count", "alice", role="button", name="Network, storage").get("value"), P.text("alice")[-900:])
+        P.shot("alice", "ended-host")
         for w in ("alice", "bob"):
             lg = [x for x in (P.B("log", w).get("value") or []) if "dialog" in str(x)]
             P.check(f"{w}'s page opened no browser dialog", not lg, str(lg)[:600])

@@ -279,7 +279,7 @@ def part_alone():
         P.cli("alice", "init", "solo", "--as", "alice", "--no-setup")
         P.open_huddle("alice")
         P.do("alice", "eval", js="HUD.nav.place('computer')")
-        P.click("alice", "Leave solo")
+        P.click("alice", "Delete solo")  # (alone in it, leaving ends it: the action says so)
         P.see("alice", "Nobody else is in solo", ms=15000)
         t = P.text("alice")
         P.check("leaving a team one is alone in says that it ends it, before the click",
@@ -292,6 +292,18 @@ def part_alone():
         P.shot("alice", "join-another")
         P.click("alice", "Back")
         P.check("Back from joining leaves alice in solo", "solo" in P.cli("alice", "team"), P.cli("alice", "team"))
+        # Team has the same action, an icon by its name, and it asks the one question on This computer
+        P.do("alice", "eval", js="HUD.nav.place('team')")
+        P.click("alice", "Delete solo")
+        P.see("alice", "Nobody else is in solo", ms=15000)
+        P.check("Team's Delete solo asks the same question, on This computer",
+                P.do("alice", "eval", js="HUD.nav.where()") == "computer"
+                and P.do("alice", "eval", js="document.querySelectorAll('.sure').length") == 1, P.text("alice")[-800:])
+        P.click("alice", "Delete solo", within="Delete solo?")
+        P.see("alice", "solo is deleted.", ms=20000)
+        P.check("deleted: the page says so, and this computer is in no team", "solo" not in P.cli("alice", "team")
+                or "not in a team" in P.cli("alice", "team").lower(), P.cli("alice", "team"))
+        P.shot("alice", "deleted")
     except Step as e:
         P.check("the part ran to its end", False, e)
     finally:
