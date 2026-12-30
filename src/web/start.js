@@ -548,7 +548,7 @@ const stepLeft=a=>{const t=a.problems?.[0]?.todo;return t&&!/`/.test(t)?`One ste
 const others=()=>(ui.teamData?.people||[]).filter(p=>!p.me&&!p.removed).sort((a,b)=>(a.joined||0)-(b.joined||0));
 const saidIn=(n,all)=>n?n===all?'Done. Reading them back.':`${cap1(NUMW[n]||String(n))} of ${NUMW[all]||all} connected.`:'Huddle writes each one\u2019s settings and reads them back.';
 /* how far one being connected is, as Huddle says it (`/api/agents/progress`), asked while the connecting goes on */
-const STEP9={waits:'Next.',read:'Reading its settings\u2026',turn:'Next.',write:'Connecting\u2026',in:'Connected.',not:'Not connected.'},/* until Huddle's first answer the first one asked for is the one it is at: its words never change for one frame */
+const STEP9={waits:'Next.',read:'Reading its settings\u2026',turn:'Settings read.',write:'Connecting\u2026',in:'Connected.',not:'Not connected.'},/* until Huddle's first answer the first one asked for is the one it is at: its words never change for one frame */
  stepOf=a=>a.state==='connected'?'in':ui.steps?.[a.id]||(!Object.keys(ui.steps||{}).length&&a===(ui.agents||[]).find(x=>x.on&&x.state==='found')?'read':'waits');
 let following9=false;async function follow9(where){if(following9)return;following9=true;ui.steps={};D.grownAway('ag:');const t0=Date.now();
  while(Date.now()-t0<120000&&(ui.busy9==='doing'||D.code(where)?.doing)){const x=await API.connectProgress().catch(()=>null);if(x&&JSON.stringify(x)!==JSON.stringify(ui.steps)){ui.steps=x;ui.grew=true;C.redraw()}await new Promise(f=>setTimeout(f,120))}following9=false}

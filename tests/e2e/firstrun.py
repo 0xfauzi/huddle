@@ -176,14 +176,15 @@ try:
     P.click("alice", "None yet", loose=True)
     still("how it connects")
     P.click("alice", "Start friends of the far north", loose=True)
-    # while Huddle starts, a dot goes along the line, and it moves
+    # the team shows at once; if starting it takes longer, a dot goes along the line meanwhile, and it moves
     LIGHT = ("(()=>{const g=document.querySelector('#start .lit9');"
              "return g?getComputedStyle(g.lastChild).strokeDashoffset:null})()")
-    seen = set()
+    seen, made = set(), False
     for _ in range(12):
         seen.add(P.do("alice", "eval", js=LIGHT))
+        made = made or "Someone new" in P.do("alice", "text")
         time.sleep(0.12)
-    P.check("while the team is started, a dot goes along the line", len(seen - {None}) > 2, seen)
+    P.check("the team shows within two seconds, or a dot goes along the line meanwhile", made or len(seen - {None}) > 2, seen)
     P.see("alice", "Someone new", ms=30000)
     P.see("alice", "Connect all four", ms=15000)
     time.sleep(1)

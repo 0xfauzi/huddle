@@ -60,8 +60,8 @@ const foot = (from) => {
 };
 const head = (r, checker) => {
   const h = $('head');
-  h.replaceChildren('Team ', b(r.team.name), ` (${String(r.team.id).slice(0, 8)}) · You: `, b(r.person), ' · Asked by your computer ',
-    b(`${r.person}/${r.from.machine}`), ', where agents act as you', checker ? ' · Checked by ' : '', checker ? b(checker) : '', ` · Until ${hhmm(r.expires_at)}`);
+  h.replaceChildren('Team ', b(r.team.name), ` (${String(r.team.id).slice(0, 8)})\u00a0· You: `, b(r.person), '\u00a0· Asked by your computer ',
+    b(`${r.person}/${r.from.machine}`), ', where agents act as you', checker ? '\u00a0· Checked by ' : '', checker ? b(checker) : '', `\u00a0· Until ${hhmm(r.expires_at)}`);
 };
 /* Confirm is enabled only after the record has been on screen for 2 seconds with the page in front, again after each
    return to it. */

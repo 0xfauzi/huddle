@@ -4,10 +4,10 @@ const creds = (F.get('c') || '').split(',').filter(c => /^[A-Za-z0-9_-]{1,1400}$
 const who = c => c === 'team' ? 'every computer of the team' : (c && c.machine ? `${c.person}/${c.machine}` : '?');
 const templates = {
   'approval-allow': (r, w) => {
-    $('title').textContent = 'Allow a teammate\'s agent to run a tool';
+    $('title').textContent = 'Allow a teammate\u2019s agent to run a tool';
     $('body').replaceChildren(
-      el('p', 'big', 'Allow ', b(w.owner), '\'s agent (', b(agentName(w.agent)), ') in session ', b(w.label), ' on ', b(`${w.owner}/${r.checker.machine}`), ' to run ', b(w.tool), ':'),
-      el('p', '', 'Rule: ', b(w.rule), ' · Folder: ', el('span', 'mono', shown(w.cwd)), w.repo ? ' · Repository: ' : '', w.repo ? b(w.repo) : '', ` · Answer by ${hhmm(w.deadline)}`));
+      el('p', 'big', 'Allow ', b(w.owner), '\u2019s agent (', b(agentName(w.agent)), ') in session ', b(w.label), ' on ', b(`${w.owner}/${r.checker.machine}`), ' to run ', b(w.tool), ':'),
+      el('p', '', 'Rule: ', b(w.rule), '\u00a0· Folder: ', el('span', 'mono', shown(w.cwd)), w.repo ? '\u00a0· Repository: ' : '', w.repo ? b(w.repo) : '', `\u00a0· Answer by ${hhmm(w.deadline)}`));
     return true;
   },
   'grant': (r, w) => {
@@ -17,7 +17,7 @@ const templates = {
     $('title').textContent = `Give ${shown(w.grantee)} a right`;
     $('body').replaceChildren(
       el('p', 'big', 'Give ', b(w.grantee), ' the right to ', b(rights[w.right] || w.right), ' ', ...scope, ' in project ', b(w.project && w.project.name), ' until ', b(hhmm(w.expires_at)), '.'),
-      el('p', '', `${shown(w.grantee)}'s computers that get it: `, b((w.to || []).map(t => `${w.grantee}/${t.machine}`).join(', ')), '.'),
+      el('p', '', `${shown(w.grantee)}\u2019s computers that get it: `, b((w.to || []).map(t => `${w.grantee}/${t.machine}`).join(', ')), '.'),
       el('p', '', 'It counts once their computers check this confirmation. You can take it back at any time, at once.'));
     return true;
   },
@@ -43,7 +43,7 @@ const templates = {
     $('body').replaceChildren(
       el('p', 'big', 'Project ', b(w.name), ' gets ', ...adds.flatMap((x, i) => i ? ['; ', ...x] : x), '.'),
       el('p', '', 'They see the sessions of this project that you and your teammates share, and can write to them. Then the project is: ', b(who.join(', ')),
-        ' · repositories: ', b((w.repos || []).length ? list(w.repos) : 'every repository'), ' · admins: ', b(list(w.admins)), '.'));
+        '\u00a0· repositories: ', b((w.repos || []).length ? list(w.repos) : 'every repository'), '\u00a0· admins: ', b(list(w.admins)), '.'));
     return true;
   },
   'verify': (r, w) => {

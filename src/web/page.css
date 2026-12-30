@@ -274,7 +274,7 @@ button.wy9::after{content:none}button.wy9{animation:bre9 2.4s ease-in-out var(--
 #side9 h3,#side h3.h9{font-size:16px;font-weight:600;margin:44px 0 8px}
 #side9 .shut{float:right;font-size:15px;color:var(--mid);text-decoration:underline;text-underline-offset:3px;line-height:25px}
 #side9 .as{font-size:16px;line-height:22px;color:var(--mid);margin:0 0 4px}
-#side9>.row9:has(>.ka9){gap:8px 20px}#side9>.row9+p.say{margin-top:12px}#side9>.link9{margin-top:14px}.pbox>.row9:has(>.lnk){column-gap:20px}
+#side9>.row9:has(>.ka9){gap:8px 20px}#side9>.row9+p.say{margin-top:12px}#side9>.link9{margin-top:14px}.pbox .row9:has(>.lnk){column-gap:20px}
 .l9{list-style:none;margin:6px 0 0;padding:0;font-size:15px;line-height:21px}.l9 li{display:grid;grid-template-columns:1fr auto;align-items:start;gap:0 14px;padding:8px 0}
 .l9 li b{font-weight:500;display:block}.l9 li span{color:var(--mid);font-size:15px;line-height:20px;display:block}
 .l9 li>.lnk,.l9 li>.did9{font-size:15px;margin-top:2px}
