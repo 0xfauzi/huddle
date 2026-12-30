@@ -2266,7 +2266,7 @@ section.fold9 svg path.tm-hair{stroke-linecap:round}
 @media(max-width:899px){#start .way9s{font-size:21px;line-height:32px;margin-top:28px}}
 #start .lede2{max-width:660px}#start.way9 .fork span{font-size:15px;line-height:21px}
 #start .way9n{color:var(--mid)}#start .way9s{margin-top:34px}#start .way9s.rest9{margin-top:0}#start :is(.way9f,.way9w)+.way9s.rest9{margin-top:26px}
-#start .step9 .f9.code{padding-right:40px}#start .way9b>.lnk{display:block;width:fit-content}
+#start .step9 .f9.code{padding-right:76px}#start .way9b>.lnk{display:block;width:fit-content}
 /* the invitation inside a live session (invited.js, picture 4): under the host's strand, a hair to an open ring */
 #map .iv9.w{position:relative;overflow:visible;padding:62px 0 40px 140px;align-self:start}
 /* over the strands' sticky band, whose white would hide where the hair leaves the strand */#map .iv9hair{position:absolute;overflow:visible;pointer-events:none;z-index:3}
