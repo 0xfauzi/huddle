@@ -370,7 +370,7 @@ body.side9on #tdraw .tax:not(.now){color:var(--off)}
  #halt{padding:18px 16px 20px}.words{grid-template-columns:repeat(2,auto)}
 }
 @media(prefers-reduced-motion:reduce){.drawin{animation:none;stroke-dasharray:none;stroke-dashoffset:0}.fadein{animation:none}}
-@media(min-width:900px){#proj:has(#side:not(.in)) .nsec,#proj:has(#side:not(.in)) .wk9{margin-right:432px}}
+@media(min-width:900px){#proj:has(#side:not(.in)) :is(.nsec,.hap9top),#proj:has(#side:not(.in)) .wk9{margin-right:432px}}
 
 /* Team, right now (team.js, teamdraw.js, clock.js) */
 .tm-top{display:flex;align-items:flex-start;gap:40px;margin-top:34px}
@@ -2291,3 +2291,29 @@ section.fold9 svg path.tm-hair{stroke-linecap:round}
 /* a name on Team opens that person (what they did today, the conversation, the rights, taking them out): it looks pressable,
    as every other word that does something (walks/day.md finding 14); hover still draws the line in their colour */
 .tm-r .nm{text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:5px;text-decoration-color:var(--bar)}
+
+/* ---- the session's three parts: the drawing, the side, the box under both. Each scrolls by itself (page.js, paneFit) ---- */
+#dock{order:2;flex:none;background:var(--bg);border-top:1px solid var(--rule);padding:14px 28px 16px;position:relative;z-index:5}
+body:has(#map[hidden]) #dock{display:none}
+#dock #next{display:grid;grid-template-columns:144px minmax(0,1fr) 56px calc(min(340px,24vw) + 13px);column-gap:0;align-items:end;padding:0!important}
+#dock #next>*{grid-column:2}
+#dock #next>.nx9{grid-column:1/3;grid-row:1;margin:0 0 12px;display:grid;grid-template-columns:144px minmax(0,1fr);align-items:baseline;row-gap:4px}#dock .nx9>small{padding-right:12px;text-wrap:balance}#dock .nx9>.nq9{grid-column:2;display:flex;align-items:baseline;gap:14px;margin:0}#dock .nx9 p{margin:0;-webkit-line-clamp:1}#dock .nx9 button{flex:none}
+#dock #next>label{grid-column:1;grid-row:2;align-self:end;margin:0;padding:0 12px 9px 0;line-height:18px;text-wrap:balance}
+#dock #next>textarea{--lh:26px;grid-column:2;grid-row:2;height:38px;min-height:38px;max-height:calc(round(down,32vh - 12px,var(--lh)) + 12px)}
+body:has(#stop) #dock #next>textarea{max-height:min(calc(round(down,32vh - 12px,var(--lh)) + 12px),var(--cap9,285px))}
+#dock #next>.act{display:contents}
+#dock #next>.act>*{grid-column:2;justify-self:start;margin-top:8px}
+#dock #next>.act>#send{grid-column:3;grid-row:2;margin:0;justify-self:end}
+#dock #next>.act>.key:empty{display:none}
+#dock #next>.working{grid-column:4;grid-row:2;margin:0;padding-left:35px;align-self:center;flex-wrap:nowrap;white-space:nowrap}
+#dock #next>:is(p,div,.cw9b){margin:10px 0 0}
+#dock .peek9{display:flex;align-items:center;gap:12px;margin:0 0 12px 144px;font-size:15px}#dock .peek9>.ic9{margin:0 -6px 0 -8px;flex:none}#dock .peek9 .mono{color:var(--mid);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#map:not(.tiny) #todo{overflow:hidden auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--bar) transparent;align-content:start;margin-right:-28px;padding-right:28px}
+/* what waits reaches out to its strand, over the side's edge */#map:not(.tiny) #todo:has(>.stop){margin:-1px -28px 0 -36px;padding-top:1px;padding-left:36px}
+#map.shut9 :is(#todo,#ends,#next){visibility:hidden;overflow:hidden}#map.shut9 #todo{max-height:0!important;padding:0;margin:0}
+/* its ring stays whole at the panel's edge */:is(#side,#side9)>:is(#shut,.shut).kb9:focus-visible{outline-offset:-3px}
+/* back, and the side's own control: always in the same place in the header */
+#goback{margin-left:-10px;margin-right:-4px}#side9b{margin-left:auto;margin-right:6px}#side9b~#zoom{margin-left:0}#side9b .m-pane path{fill:currentColor}#side9b[aria-expanded=true]:not(:hover,:active)::before{opacity:0}
+#side9b .m-pane{transition:opacity .22s,transform .42s cubic-bezier(.16,1,.3,1)}#side9b[aria-expanded=false] .m-pane{opacity:0;transform:translateX(5px)}
+#side9b.has9::after{content:"";position:absolute;right:7px;top:7px;width:8px;height:8px;border-radius:50%;background:var(--ink);box-shadow:0 0 0 2px var(--bg)}
+@media(max-width:899px){#dock{padding:12px 16px 14px}#dock #next{grid-template-columns:minmax(0,1fr) 40px}#dock #next>*,#dock #next>.act>*{grid-column:1}#dock #next>label{grid-row:2;padding:0 0 4px}#dock #next>textarea{--lh:22px;grid-column:1;grid-row:3}#dock #next>.act>#send{grid-column:2;grid-row:3}#dock #next>.working{grid-column:1/-1;grid-row:4;padding:0;margin-top:10px}#dock #next>.nx9{grid-column:1/-1;display:block}#dock .peek9{margin-left:0}}
