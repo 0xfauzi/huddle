@@ -301,6 +301,7 @@ fn held_turn(session: &str, t: &live::EarlierTurn) -> h::TurnFull {
             ended_at: t.end,
             how: t.how.clone(),
             prompt: (!t.prompt.is_empty()).then(|| t.prompt.clone()),
+            woke: false,
             reply: (!t.reply.is_empty()).then(|| t.reply.clone()),
             lines: if t.lines.is_empty() { lines::REMOTE.into() } else { t.lines.clone() },
             snap_ms: None,
@@ -1118,7 +1119,10 @@ impl Daemon {
                         .filter(|m| m.kind == "driver")
                         .map(|m| (m.at, (!m.person.is_empty()).then(|| m.person.clone())))
                         .collect();
-                    let latest = turns.iter().rev().find_map(|t| t.prompt.clone().map(|p| (t.started_at, p)));
+                    // What a person asked last says what it does; what its own program told it since does not.
+                    let said = |t: &h::Turn| t.prompt.clone().map(|p| (t.started_at, p));
+                    let latest = turns.iter().rev().filter(|t| !t.woke).find_map(said);
+                    let latest = latest.or_else(|| turns.iter().rev().find_map(said));
                     let asks = asks_of(&turns, &drivers);
                     Ok((
                         h::Strand { drivers, marks, turns: briefs, older_turns: total - turns.len() as i64, asks },
@@ -1700,7 +1704,7 @@ fn stop_reason(text: &str) -> String {
 
 fn asks_of(turns: &[h::Turn], drivers: &[(i64, Option<String>)]) -> Vec<h::Ask> {
     let mut ts: Vec<&h::Turn> =
-        turns.iter().filter(|t| t.prompt.as_deref().is_some_and(|p| !p.trim().is_empty())).collect();
+        turns.iter().filter(|t| !t.woke && t.prompt.as_deref().is_some_and(|p| !p.trim().is_empty())).collect();
     ts.sort_by_key(|t| t.started_at);
     let driver_at =
         |at: i64| drivers.iter().filter(|(t, _)| *t <= at).max_by_key(|(t, _)| *t).and_then(|(_, p)| p.clone());

@@ -86,6 +86,12 @@ const readline = require('readline');
         // `origin`: the page is served at another address too (a workspace's forwarded port or the provider's address)
         page.on('request', (r) => { if (!/^http:\/\/(127\.0\.0\.1|localhost):\d+\//.test(r.url()) && !(m.origin && r.url().startsWith(m.origin + '/')) && !r.url().startsWith('file:') && !r.url().startsWith('data:') && !r.url().startsWith('blob:')) rec.requests.push(r.url()); });
         pages[m.page] = rec;
+        // HUDDLE_STORY_WEB=<folder>: the page's own files are read from there (src/web, while they are worked on)
+        if (process.env.HUDDLE_STORY_WEB) await ctx.route(/\/a\/[^/]+\/[\w-]+\.(js|css)$/, async (r) => {
+          const f = require('path').join(process.env.HUDDLE_STORY_WEB, r.request().url().split('/').pop());
+          if (!require('fs').existsSync(f)) return r.continue();
+          await r.fulfill({ contentType: f.endsWith('.css') ? 'text/css; charset=utf-8' : 'text/javascript; charset=utf-8', headers: { 'cache-control': 'no-store' }, body: require('fs').readFileSync(f) });
+        });
         await page.goto(m.url || 'file://' + m.file);
         await page.waitForURL(m.origin ? new RegExp('^' + m.origin.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '/(claim)?$') : /^http:\/\/(127\.0\.0\.1|localhost):\d+\/claim$/, { timeout: 20000 });
         await page.waitForLoadState('domcontentloaded');
@@ -111,6 +117,13 @@ const readline = require('readline');
         await page.evaluate(`new Promise((done) => { const end = performance.now() + ${+m.ms};
           const go = () => { ${m.js || ''}; performance.now() < end ? requestAnimationFrame(go) : done(); }; go(); })`);
         await page.mouse.up();
+        return true;
+      }
+      // a slow computer: every answer to the page (not its event stream) comes `ms` later; 0 ends it
+      case 'slow': {
+        const c = get(m.page).ctx;
+        await c.unroute('**/api/**').catch(() => {});
+        if (m.wait) await c.route('**/api/**', async (r) => { if (/event-stream/.test(r.request().headers().accept || '') || /\/api\/(stream|events)/.test(r.request().url())) return r.continue(); await new Promise((d) => setTimeout(d, m.wait)); await r.continue().catch(() => {}); });
         return true;
       }
       case 'fill': {

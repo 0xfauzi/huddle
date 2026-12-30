@@ -12,6 +12,8 @@ const got=new Map/* project -> {at, v} */,ui={bad:null};
 let reading=null;
 function load(name,force){const g=got.get(name);if(!force&&g&&Date.now()-g.at<15000||reading)return g?.v||null;
  reading=API.projectNotify(name).then(v=>{got.set(name,{at:Date.now(),v});reading=null;C.redraw()},e=>{got.set(name,{at:Date.now()-10000,v:null,err:e.message});reading=null;C.redraw()});return g?.v||null}
+/* read ahead while the day is looked at: the panel then opens whole, in one step */
+N.ahead=name=>{load(name)};
 async function set(name,what,value){ui.bad=null;const r=await D.ask('ntf:'+name+':'+what,API.setting(`notify.projects.${name}.${what}`,value));
  if(r.ok){const g=got.get(name);if(g?.v)g.v={...g.v,[what]:value}}else ui.bad={name,t:r.error};load(name,true);C.redraw();return r.ok}
 /* the panel's part: a heading and its switches (ended: nothing to choose) */

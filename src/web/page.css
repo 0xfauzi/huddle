@@ -334,13 +334,13 @@ button.wy9::after{content:none}button.wy9{animation:bre9 2.4s ease-in-out var(--
 .pbox>.rp9-name,.pbox>.rp9-after{position:static;margin-top:18px}.np9t{margin-top:26px;max-width:420px}.rp9-side .say{margin:0 0 14px}.rp9-name .f9{box-shadow:none}.rp9 .kl{position:absolute;font-size:14px;line-height:18px;color:var(--mid);white-space:nowrap}.rp9 .kl b{color:var(--ink);font-weight:600}
 @media(max-width:899px){.rp9-r{max-width:none}.rp9-r b,.rp9-r span{display:inline;margin-right:8px}.rp9-r span{display:inline-block}.rp9-name,.rp9-after{position:static;margin-top:18px}}
 #plist .kb9.p9n{margin-left:-6px;font-size:22px}/* (on the line of the name beside it: the kit line centres it on the x-height of its own size) */
-.p9repo{display:flex;align-items:center}
-.pd9{position:relative;margin:8px 0 6px}.pdn{position:absolute;left:0;width:88px;text-align:right;font-size:16px;line-height:22px;font-weight:600;padding-right:4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#plist .kb9.p9s{margin-left:-14px;margin-right:-14px;font-size:22px}#who:empty{margin:0 0 14px}:is(#side,#side9) .pd9+.rp9h.rp9h{margin-top:28px}
+.pd9{position:relative;margin:8px 0 6px}.pdn{position:absolute;left:0;width:var(--nw,88px);text-align:left;font-size:16px;line-height:22px;font-weight:600;padding-right:4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pdn.out{color:var(--mid);font-weight:500}.pdn:not(:disabled):hover{text-decoration:underline;text-underline-offset:3px}.pdn[aria-pressed=true]{text-decoration:underline;text-decoration-thickness:2px}.pdn:disabled{cursor:default;color:var(--ink)}
 .pinfo{margin-top:10px}.repo9{list-style:none;display:flex;flex-direction:column;gap:6px;margin:4px 0 0;padding:0;font-size:15px}.repo9 code{font-size:15px;overflow-wrap:anywhere}
 /* the project's panel on the kit: a heading with its icon at the right, each repository with its own, the picked person's actions on one row */
 :is(#side,#side9) .rp9h{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:28px 0 2px}:is(#side,#side9) .rp9h>h3.h9{margin:0}.rp9h .kb9{margin-right:-13px}
-ul.repo9{gap:0}ul.repo9 li{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:40px}ul.repo9 li .kb9{margin-right:-8px}
+ul.repo9{gap:0}ul.repo9 li{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:40px}ul.repo9 li .kb9{margin-right:-14px}
 .pinfo .pk9a{flex-wrap:wrap;gap:0 18px;margin-top:4px}
 .nsec{position:relative;margin:0 28px;padding:0 0 26px;border-top:1px solid var(--rule)}
 .ns9{position:absolute;max-width:520px}.ns9.lab,.ns9.lab .nm9{text-align:right}#newsess .ns9.lab>.nm9{width:auto;max-width:none}.ns9 .nm9{display:block;margin:0;font-size:21px;line-height:25px;letter-spacing:-.025em;font-weight:600}
@@ -1370,7 +1370,7 @@ ul.hl9 li .k{grid-column:3;grid-row:1}
 
 /* (p9-team, keyboard) a panel's Close keeps its whole focus ring: the panel scrolls, so its edge would cut the ring;
    six px of room inside at the top and the right, the panel moved out by as much, so nothing else moves */
-@media(min-width:900px){#side:not(.in){top:70px;right:22px;width:366px;padding-top:6px;padding-right:6px}}
+@media(min-width:900px){#side:not(.in){top:70px;right:12px;width:376px;padding-top:6px;padding-right:16px;overflow-x:hidden}}
 @media(min-width:900px){#side9{top:70px;right:18px;width:374px;padding-top:6px;padding-right:10px}}
 /* below 900 the panel stands in the page, as tall as it is: nothing in it is cut, a focus ring included */
 @media(max-width:899px){#side9{overflow:visible}}
@@ -2054,6 +2054,7 @@ section.fold9 svg path.tm-hair{stroke-linecap:round}
 #cv .tn9d{position:absolute;z-index:2;pointer-events:auto;width:10px;height:10px;border-radius:50%;box-shadow:0 0 0 2px var(--bg)}
 #cv .tn9>.tn9w{position:absolute;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;padding-left:0}
 #cv .tn9>.tn9f{position:absolute;font-size:13px;line-height:18px;color:var(--mid);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#cv .tn9d.tk9d{width:2px;height:10px;border-radius:1px;box-shadow:none;background:var(--bg)!important}#cv .tn9 .own9 .tn9p,#cv .tn9 .tn9w.own9{color:var(--mid)}
 #cv .tn9 .tn9list{list-style:none;margin:0;padding:0;display:grid;gap:8px}
 #cv .tn9 .tn9list li{display:grid;grid-template-columns:52px 1fr;gap:0 10px}
 #cv .tn9 .tn9t{color:var(--mid);font-variant-numeric:tabular-nums}
@@ -2141,6 +2142,9 @@ section.fold9 svg path.tm-hair{stroke-linecap:round}
 .ic9 *{transform-box:view-box;transform-origin:12px 12px;transition:transform .36s var(--go)}
 .ic9 .dot{fill:currentColor;stroke:none}.ic9 .full{fill:var(--ibg,var(--bg))}
 .kb9,.ka9,.kg9{-webkit-tap-highlight-color:transparent;user-select:none}
+/* a press is being worked on (kit.js): a dot along the foot of what was pressed */
+#busy9{position:fixed;left:0;top:0;height:2px;z-index:60;pointer-events:none;border-radius:1px;background:var(--rule);overflow:hidden}#busy9 i{position:absolute;inset:0 auto 0 0;width:14px;border-radius:1px;background:var(--ink);animation:busy9 .9s cubic-bezier(.45,0,.55,1) infinite alternate}
+@keyframes busy9{from{left:0}to{left:calc(100% - 14px)}}@media(prefers-reduced-motion:reduce){#busy9 i{animation:none;width:100%}}
 .kb9{position:relative;isolation:isolate;flex:none;width:40px;height:40px;border-radius:20px;display:inline-grid;place-items:center;color:var(--ink)}
 /* the kit's line (kl9): a row of words and icons. An icon alone in it makes the row no higher (its baseline is its 24 px drawing's foot, and its box takes no room above the words) and its drawn centre stands on the words' x-height centre (Host's x-height is half its size); the last one's drawn edge, not its 40 px box, ends the line */
 .kl9{align-items:baseline}.kl9>.kb9,.kl9>li>.kb9{align-self:baseline;margin-top:-40px;transform:translateY(calc(12px - .25em))}.kl9>li:has(>.kb9){display:flex;align-items:baseline}/* (a row of icons only, as a project with nobody else in it, is still a line of words high: without it the row is 0 high and its icons stand under the header) */.kl9>li:has(>.kb9)::before{content:'\200b';width:0}.kl9>.ka9,.kl9>li>.ka9{min-height:0;padding-block:10px;margin-block:-10px;align-items:baseline}:is(.kl9>.ka9,.kl9>li>.ka9)>svg{align-self:center}.kl9>.kb9:last-child{margin-right:-10.5px}
@@ -2185,11 +2189,11 @@ section.fold9 svg path.tm-hair{stroke-linecap:round}
 /* asked for, and waiting for the yes in Huddle's window: an open band as far as was asked, in which a light goes along */
 .kn9 .asks{position:absolute;left:0;top:0;height:var(--h);width:calc(var(--ask) + var(--h));border-radius:17px;background:var(--bg);box-shadow:inset 0 0 0 1.5px var(--kc);opacity:0;transition:opacity .2s}.kn9.asks .asks{opacity:1}
 /* what was asked for breathes, as everything does that waits for Huddle's window */
-.kn9.asks .tr button:not(.in)::before{inset:3px}.kn9 .tr button.wt{color:var(--kc)}.kn9.ink .tr button.wt{color:var(--ink)}.kn9 .tr button.wt .ic9{animation:k9-wait 1.6s ease-in-out infinite}
+.kn9.asks .tr button:not(.in)::before{inset:3px}.kn9 .tr button.wt{color:var(--kc)}.kn9.ink .tr button.wt{color:var(--ink)}.kn9:not(.peek) .tr button.wt .ic9{animation:k9-wait 1.6s ease-in-out infinite}
 @keyframes k9-wait{50%{transform:scale(.8)}}
 /* asked to be less: the part that would go is flat and pale until the yes */
 .kn9.drops .asks{z-index:1;left:calc(var(--ask) + 17px);width:calc(var(--to) - var(--ask) + 17px);border-radius:0 17px 17px 0;box-shadow:none;background:var(--bar)}.kn9.drops .asks::before{content:"";position:absolute;left:-17px;top:0;width:var(--h);height:var(--h);border-radius:50%;background:var(--kc)}
-.kn9 .tr button{z-index:2}.kn9.drops .tr button.in:has(~.wt),.kn9.drops .tr button.wt{color:var(--ko)}.kn9.drops .tr button.in:not(.wt):not(:has(~.wt)){color:var(--ink);--ibg:var(--bar)}.kn9.drops .tr button.in:not(.wt):not(:has(~.wt))::before{opacity:1;inset:3px;background:var(--bar)}
+.kn9 .tr button{z-index:2}/* looked at: the band shows how far it would reach, as its words say it */.kn9.peek:not(.asks) .asks{opacity:1}.kn9.peek:not(.drops) .tr button:not(.in):not(.fw)::before{inset:3px}.kn9.drops .tr button.in:has(~.wt),.kn9.drops .tr button.wt{color:var(--ko)}.kn9.drops .tr button.in:not(.wt):not(:has(~.wt)){color:var(--ink);--ibg:var(--bar)}.kn9.drops .tr button.in:not(.wt):not(:has(~.wt))::before{opacity:1;inset:3px;background:var(--bar)}
 .kp9 button.wt{box-shadow:inset 0 0 0 1.5px var(--kc);color:var(--ink)}.kp9 button.wt i{animation:k9-beat 1.6s ease-in-out infinite}@keyframes k9-beat{50%{transform:scale(1.35)}}
 .kn9 .sd{margin:7px 0 0;font-size:14px;line-height:19px;color:var(--mid)}
 /* on or off */

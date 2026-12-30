@@ -54,6 +54,9 @@ pub fn of(s: &Source) -> Option<String> {
 /// `Huddle: ...`. Any other line is as it was. Never an id or markup on a screen.
 pub fn unframed(line: &str) -> String {
     let t = line.trim_start();
+    if let Some(w) = woke(t) {
+        return w;
+    }
     let (tag, rest) = if let Some(r) = t.strip_prefix("<huddle-message") {
         ("message", r)
     } else if let Some(r) = t.strip_prefix("<huddle-notice") {
@@ -84,6 +87,71 @@ pub fn unframed(line: &str) -> String {
         (_, false, true) => format!("A message from {who}"),
         (_, false, false) => format!("{who}: {body}"),
     }
+}
+
+/// What set a turn going when no person did: an agent's own program hands it a note as a prompt, whole in a frame of
+/// its own (`<task-notification>...</task-notification>` when something it ran in the background ended, a wake, a
+/// reminder), and its prompt hook cannot tell it from words a person typed. Such a note as a person reads it, or `None`
+/// for anything a person wrote. Nothing here is a tag of a page (`<div>`): a note's frame has a hyphen in its name.
+pub fn woke(prompt: &str) -> Option<String> {
+    let t = prompt.trim();
+    let rest = t.strip_prefix('<')?;
+    let name: String = rest.chars().take_while(|c| c.is_ascii_lowercase() || *c == '-').collect();
+    if name.starts_with("huddle-") || name.starts_with("command-") || name == "bash-input" {
+        return None;
+    }
+    let after = rest[name.len()..].chars().next();
+    let task = name == "task-notification";
+    // Cut in the middle (a line kept short), a note Huddle knows is still one; any other has to be whole.
+    if !name.contains('-') || !after.is_none_or(|c| c == '>' || c.is_whitespace()) {
+        return None;
+    }
+    if !task && !t.ends_with(&format!("</{name}>")) {
+        return None;
+    }
+    let part = |tag: &str| {
+        let (_, r) = t.split_once(&format!("<{tag}>"))?;
+        let r = r.split(&format!("</{tag}>")).next()?.split_whitespace().collect::<Vec<_>>().join(" ");
+        (!r.is_empty()).then_some(r)
+    };
+    if task {
+        let how = part("status").unwrap_or_default();
+        let ended = match how.as_str() {
+            "failed" => "failed",
+            "killed" | "stopped" => "was stopped",
+            _ => "is done",
+        };
+        // `Background command "Run the tests" completed (exit code 0)`: the words in quotes name it.
+        return Some(match part("summary") {
+            Some(s) => match s.split_once('"').and_then(|(_, r)| r.rsplit_once('"')) {
+                Some((what, tail)) if !what.is_empty() => {
+                    let ended = match tail.split_once("exit code ").map(|(_, c)| c.trim_end_matches([')', '.'])) {
+                        Some(c) if c != "0" && how != "killed" => "failed",
+                        _ => ended,
+                    };
+                    format!("{what} {ended}")
+                }
+                _ => s,
+            },
+            None => format!("What ran in the background {ended}"),
+        });
+    }
+    // The words of the note, without its frames.
+    let mut out = String::new();
+    let mut inside = false;
+    for c in t.chars() {
+        match c {
+            '<' => inside = true,
+            '>' if inside => {
+                inside = false;
+                out.push(' ');
+            }
+            c if !inside => out.push(c),
+            _ => {}
+        }
+    }
+    let out = out.split_whitespace().collect::<Vec<_>>().join(" ");
+    Some(if out.is_empty() { "A note from its own program".into() } else { out })
 }
 
 /// A Claude Code session's title alone (its `ai-title`), which says what the conversation is about.
@@ -293,6 +361,48 @@ mod tests {
         assert_eq!(t("<huddle-notice id=\"a\" about=\"\">refused"), "Huddle: refused");
         assert_eq!(t("<huddle-messages are fun"), "<huddle-messages are fun");
         assert_eq!(t("fix the retry"), "fix the retry");
+    }
+
+    #[test]
+    fn a_note_from_the_agents_own_program_is_never_a_persons_words() {
+        let note = |status: &str, summary: &str| {
+            format!(
+                "<task-notification>\n<task-id>bqj3</task-id>\n<output-file>/tmp/x</output-file>\n<status>{status}</status>\n\
+                 <summary>{summary}</summary>\n</task-notification>"
+            )
+        };
+        let w = |s: &str| woke(s);
+        assert_eq!(
+            w(&note("completed", "Background command \"Run the \"big\" tests\" completed (exit code 0)")).unwrap(),
+            "Run the \"big\" tests is done"
+        );
+        assert_eq!(w(&note("failed", "Background command \"Build\" failed with exit code 2")).unwrap(), "Build failed");
+        assert_eq!(
+            w(&note("completed", "Background command \"Build\" completed (exit code 1)")).unwrap(),
+            "Build failed"
+        );
+        assert_eq!(w(&note("killed", "Agent \"Look\" was stopped")).unwrap(), "Look was stopped");
+        assert_eq!(w(&note("completed", "Two tasks ended")).unwrap(), "Two tasks ended");
+        // cut before its words
+        assert_eq!(w("<task-notification>").unwrap(), "What ran in the background is done");
+        assert_eq!(
+            unframed("<task-notification> <task-id>bqj3796sw</task-id> <tool-u"),
+            "What ran in the background is done"
+        );
+        assert_eq!(w("<system-reminder>\nLook <b>again</b>\n</system-reminder>").unwrap(), "Look again");
+        // what a person wrote
+        for s in [
+            "go",
+            "<div>fix this</div>",
+            "<my-card> is broken, why?",
+            "<task-notifications> are odd",
+            "< 3",
+            "<command-name>/clear</command-name>",
+            "<huddle-message from=\"bob\">hi</huddle-message>",
+            "what is <task-notification>?",
+        ] {
+            assert_eq!(w(s), None, "{s}");
+        }
     }
 
     #[test]

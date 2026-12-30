@@ -890,7 +890,7 @@ R.project=(P,sm,o)=>{/* the panel is for the project the side was opened for; on
   if(cdA&&!adm)info.append(D.wcode(cdA.code,`${pk} could then add people, take out repositories and loosen the rules.`,()=>D.hide('rpadm:'+pk)));
   if(takeBack||letChange||takeOut)info.append(h('div',{cls:'row9 pk9a'},letChange,takeBack,takeOut))}
  else if(PU.said&&PU.said.who&&!p.people.includes(PU.said.who))out.push(D.done(PU.said.t));
- if(!ended&&!adding&&!(pk&&p.people.includes(pk)))out.push(D.say(can&&outside.length&&!others.length?`Press a name to add them: they see and write in ${P.name}. ${HUD.passkey?.ready()?'Your passkey confirms it.':'Huddle\u2019s window asks first.'}`:can&&outside.length?'Press a name to see it, a grey one to add them.':'Press a name to see it.','m'));
+ if(!ended&&!adding&&!(pk&&p.people.includes(pk))&&(others.length||outside.length))out.push(D.say(can&&outside.length&&!others.length?`Press a name to add them: they see and write in ${P.name}. ${HUD.passkey?.ready()?'Your passkey confirms it.':'Huddle\u2019s window asks first.'}`:can&&outside.length?'Press a name to see it, a grey one to add them.':'Press a name to see it.','m'));
  /* repositories */
  const adds=can&&!PU.addRepo&&step()!=='repo'&&!D.code('rprepo');
  out.push(h('div',{cls:'rp9h'},h('h3',{cls:'h9'},'Repositories'),adds?HUD.kit.ib('plus','Add a repository',()=>{PU.addRepo=true;PU.pick=null;C.redraw();requestAnimationFrame(()=>C.$('#side .opts9 button,#side input.f9')?.focus())},{key:'rprepo+'}):null));
@@ -926,11 +926,11 @@ async function endIt(P,o){const snap=o.proj(P.name);const done=()=>{PU.step=null
 /* the project's people as strands that bend into its bundle (design3 projDraw): names right-aligned at their strand,
    a computer not in yet under them as a grey hair to a ring, teammates outside as short stubs, one being added as a grey
    line towards the bundle with a ring at its start */
-function projDraw(p,o){const{can,ended,outside,adding,Wd,pick}=o,me=C.me(),rowH=30,nx=96,xb=Math.min(230,Wd-110);
+function projDraw(p,o){const{can,ended,outside,adding,Wd,pick}=o,me=C.me(),rowH=30,nw=Math.min(88,Math.max(...[...p.people,...outside,...(p.waiting||[]).map(w=>w.machine)].map(n=>(n===me?'You':n).length))*9+6),nx=nw+10,xb=Math.min(230,Wd-110);
  const ins=[me,...p.people.filter(n=>n!==me)],wait=ended?[]:(p.waiting||[]),rows=[...ins.map(n=>[n,'in']),.../* the one being added moves up under the people in it, and joins from there */(adding?[[adding,'adding']]:[]),...outside.filter(n=>n!==adding).map(n=>[n,'out'])];
  const Hh=rows.length*rowH+wait.length*rowH+10,/* as design3 bundle(): the project's bundle runs at the middle of all the rows, so a new project's one strand sweeps down to it */yb=12+Math.floor((rows.length-1)/2)*rowH/* on a row's line, as design3's lands on bob's: the bundle never floats between rows */,svg=sv('svg',{width:Wd,height:Hh,'aria-hidden':'true',class:'s9'});svg.style.overflow='visible';
  /* the names move when one is pressed: the one now under a pointer that has not moved is not lit by it (only the pressed one is in ink) */
- const box=h('div',{cls:'pd9'+(PU.still?' nh9':'')},svg);box.style.height=Hh+'px';box.onmousemove=()=>{if(PU.still){PU.still=false;box.classList.remove('nh9')}};
+ const box=h('div',{cls:'pd9'+(PU.still?' nh9':'')},svg);box.style.height=Hh+'px';box.style.setProperty('--nw',nw+'px');box.onmousemove=()=>{if(PU.still){PU.still=false;box.classList.remove('nh9')}};
  rows.forEach(([n,state],i)=>{const y=12+i*rowH,dy=yb+(Math.min(i,ins.length)-(ins.length-1)/2)*6,d=`M${nx} ${y}C${xb-70} ${y} ${xb-60} ${dy} ${xb} ${dy}H${ended?xb+30:Wd}`,col=D.col(n);
   if(state==='out')svg.append(D.fibre(`M${nx} ${y}H${nx+34}`,col,3,{op:.5}));
   else if(state==='adding')svg.append(D.fibre(d,'var(--life)',1.5),D.ring(nx+6,y,col,{r:4.5}));

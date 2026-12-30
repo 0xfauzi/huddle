@@ -71,7 +71,7 @@ function lineEl(r){const go=()=>{if(r.kind==='prompt'||r.kind==='stop')HUD.nav.s
  const me=C.me(),own=r.person===me,asker=r.by||r.person;
  /* only a session this page can open goes to it; another's session goes to its row on the day */
  const sess=h('button',{cls:'lnk hap9n',on:sessOf(r.session)?.role||own?go:()=>HUD.nav.wait(r.session),'aria-label':`${name(r)}: open ${r.kind==='prompt'||r.kind==='stop'?'that turn':sessOf(r.session)?.role||own?'the session':'its row'}`},name(r));
- const said=r.kind==='prompt'?[h('b',{},asker===me?'You':asker),r.started?' started ':' asked ',own||asker===r.person?null:[C.poss(r.person),' '],sess,r.started?' and asked':'',r.prompt?[': ',h('q',{},C.unframe(r.prompt))]:' something']
+ const said=r.kind==='prompt'&&r.woke?[h('b',{},own?'Your':C.poss(r.person)),' ',sess,' went on',r.prompt?[': ',h('span',{cls:'hap9w'},r.prompt)]:'']:r.kind==='prompt'?[h('b',{},asker===me?'You':asker),r.started?' started ':' asked ',own||asker===r.person?null:[C.poss(r.person),' '],sess,r.started?' and asked':'',r.prompt?[': ',h('q',{},C.unframe(r.prompt))]:' something']
   :[h('b',{},own?'Your':C.poss(r.person)),' ',sess,' ',h('span',{cls:'hap9w',title:r.files.length>3?r.files.map(C.base).join('\n'):null},what(r))];
  const li=h('li',{'data-id':r.max,cls:'hap9r'+(r.late?' late':'')},h('time',{datetime:new Date(r.at0).toISOString()},C.hm(r.at0)),
   h('i',{cls:'hap9s','aria-hidden':'true'}),h('span',{cls:'hap9c'},said,r.late?h('small',{},`came at ${C.hm(r.told)}, ${where(r)}`):null));

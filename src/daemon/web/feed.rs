@@ -136,6 +136,9 @@ impl Daemon {
                         }
                         line["prompt"] = json!(util::printable(&cut));
                     }
+                    if t.woke {
+                        line["woke"] = json!(true);
+                    }
                     if let Some(by) = &t.by {
                         line["by"] = json!(by);
                     }

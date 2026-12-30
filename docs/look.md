@@ -19,6 +19,10 @@ heavily", then "Yes build it, just ensure it's very well executed with ridiculou
    go from where they are to where they are going, also when the page draws itself again meanwhile. What waits for Huddle's
    window breathes. What is on its way has a dot going along its line. Nothing else moves by itself. With reduced motion,
    nothing moves.
+   What a press moves goes from its old place to its new one (`K.glide`, round every draw): no screen moves things by itself.
+   A press is never without an answer: where Huddle takes longer than a tenth of a second, a dot runs along the foot of what
+   was pressed until it has answered (`K.sent`, round every request). So a screen reads what it needs at once, not one after
+   another, and never shows a step it leaves again a moment later.
 6. **Nothing claims what is not so.** A right that is raised, or a rule that is loosened, moves only when the window was
    answered: until then `wait` shows what was asked. Taking back is at once.
 7. **Colour is a person.** Everything else is ink, grey and paper.

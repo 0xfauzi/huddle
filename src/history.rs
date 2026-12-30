@@ -194,6 +194,9 @@ pub struct Turn {
     /// `done`, `interrupted`, `failed`, or None while it runs (or when its end was not seen).
     pub how: Option<String>,
     pub prompt: Option<String>,
+    /// No person asked for this turn: the agent's own program set it going, and `prompt` says with what.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub woke: bool,
     pub reply: Option<String>,
     /// One of [`lines`].
     pub lines: String,
@@ -293,7 +296,17 @@ pub struct History {
     path: Option<std::path::PathBuf>,
 }
 
+/// A turn's words as they are read, and whether its agent's own program set it going rather than a person
+/// ([`crate::doing::woke`]). They are kept as they came.
+fn told(prompt: Option<String>) -> (Option<String>, bool) {
+    match prompt.as_deref().and_then(crate::doing::woke) {
+        Some(w) => (Some(w), true),
+        None => (prompt, false),
+    }
+}
+
 fn turn_row(r: &rusqlite::Row) -> rusqlite::Result<Turn> {
+    let (prompt, woke) = told(r.get(8)?);
     Ok(Turn {
         id: r.get(0)?,
         session: r.get(1)?,
@@ -303,7 +316,8 @@ fn turn_row(r: &rusqlite::Row) -> rusqlite::Result<Turn> {
         started_at: r.get(5)?,
         ended_at: r.get(6)?,
         how: r.get(7)?,
-        prompt: r.get(8)?,
+        prompt,
+        woke,
         reply: r.get(9)?,
         lines: r.get(10)?,
         snap_ms: r.get(11)?,
@@ -542,7 +556,7 @@ impl History {
                     source: r.get(2)?,
                     by: r.get(3)?,
                     at: r.get(4)?,
-                    prompt: r.get(5)?,
+                    prompt: told(r.get(5)?).0,
                     reply: r.get(6)?,
                     branch: r.get(7)?,
                     role: r.get(8)?,

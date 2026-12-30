@@ -19,14 +19,15 @@ S.settingsLinks=()=>{const ps=(C.view()?.projects||[]).filter(p=>p.people.some(q
 S.confirmed=(where,st)=>{if(where==='gate-top')HUD.rights?.reload?.();if(where==='pend'&&st?.state==='confirmed'){C.closeSide();HUD.nav.project(null)}loadP();/* the panel's rights (who may approve now) are rights.js's: read again too */if(where==='gate-give')HUD.rights?.reload?.();C.refetch(100)};
 
 /* ---------- after the day is drawn ---------- */
-S.after=(P,V,g)=>{if(!PJ&&!loadingP)loadP();
+let ahead9=0;S.after=(P,V,g)=>{if(!PJ&&!loadingP)loadP();
  const pl=C.$('#plist');if(pl&&HUD.state?.team&&!pl.querySelector('.p9n')){pl.classList.add('kl9');pl.append(HUD.kit.ib('plus','New project',()=>HUD.nav.place('newproj'),{key:'hd:newproj',cls:'p9n q'}))}
  const mineAny=(C.view()?.projects||[]).some(p=>p.people.some(q=>q.me));
  if(P.loose&&!mineAny&&HUD.state?.team){V.prepend(none());const cv=C.$('#cv',V),R=ranRows();if(cv&&R?.rows?.length){cv.hidden=true;/* the repository rows draw what Earlier would list: one drawing, no table under it */C.$('#past',V)?.remove()}const wh=C.$('#who',V);if(wh)wh.hidden=true;/* the headline is the title: no second title line above it (design3 ?p9=proj-none) */if(pl)pl.hidden=true;return}
  if(pl)pl.hidden=false;
  if(P.loose)return;
+ clearTimeout(ahead9);ahead9=setTimeout(()=>{if(C.view()?.projects.find(p=>p.name===P.name)?.people?.some(q=>q.me))HUD.notice?.ahead(P.name)},400);
  const vp=C.view().projects.find(p=>p.name===P.name);
- const who=C.$('#who',V);if(who){const open=C.side()?.p9===P.name;{const b=HUD.kit.ib('set',`Settings of ${P.name}: people, repositories, rules`,()=>C.side()?.p9===P.name?C.closeSide():C.openSide({p9:P.name}),{key:'hd:settings',tip:'Settings',more:String(!!open),cls:'q'});who.append(h('li',{cls:'p9repo'},b))}}
+ const who=C.$('#who',V);if(who){const open=C.side()?.p9===P.name;{const b=HUD.kit.ib('set',`Settings of ${P.name}: people, repositories, rules`,()=>C.side()?.p9===P.name?C.closeSide():C.openSide({p9:P.name}),{key:'hd:settings',tip:'Settings',more:String(!!open),cls:'q'});b.classList.add('p9s');const on=pl?.querySelector('button[aria-pressed=true]');on?on.after(b):who.append(h('li',{},b))}}
  /* a rule that counts here and nobody can answer: every call it holds is refused, the person's own agent's too. Said at
     the top of the project, with the ways out (walks/day.md finding 1) */
  /* (with the project's panel open, said there alone, where it is fixed) */
@@ -298,7 +299,7 @@ function gate(p,can,A){const g0=p.gate?.rules?.length?p.gate:{rules:[],approvers
   can?h('div',{cls:'row9 r0'},...gives,KT.act('person','Wait for you instead',()=>send({approvers:[YOU9]}),{key:`gate:${p.name}:you2`})):null));
  else if(gives.length)out.push(h('div',{cls:'g9f'},h('p',{cls:'say g9n'},`${C.list(lack)} may not approve here yet.`),h('div',{cls:'row9 r0'},...gives)));
  const why=!pend?'':(()=>{const was={tools:ruleKey(g0.rules),approvers:g0.approvers};return pend.tools!=null&&pend.tools!==was.tools?(pend.tools==='off'?'No call would wait for anyone.':`Fewer calls would wait for ${apwOf(was.approvers)}.`):pend.approvers?`${apwOf(pend.approvers)} could say yes, where ${apwOf(was.approvers)} could before.`:pend.wait_s!=null?`A call would wait up to ${(GWT.find(x=>x[0]===pend.wait_s)||[0,'',pend.wait_s+' seconds'])[2]} before it is refused.`:''})();
- const wc=cd?D.wcode(cd.code,why?why[0].toUpperCase()+why.slice(1):'The rules would ask less.',()=>D.hide('gate')):null;wc?.classList.add('gate9');out.push(wc);
+ const wc0=cd?D.wcode(cd.code,why?why[0].toUpperCase()+why.slice(1):'The rules would ask less.',()=>D.hide('gate')):null;wc0?.classList.add('gate9');/* right under what was pressed: the band, or who may say yes */if(wc0){const i=out.findIndex(e=>e?.matches?.(pend?.tools!=null?'.kn9':'.g9who'));i<0?out.push(wc0):out.splice(i+1,0,wc0)}
  const wcG=cdG?D.wcode(cdG.code,`It lets ${C.list(lack.length?lack:named)} approve commands in ${p.name}, for an hour.`,()=>D.hide('gate-give')):null;wcG?.classList.add('gate9');out.push(wcG);
  /* this computer's own switch for the rules: turning them off asks the window, on is at once */
  if(g.tools!=='off'||cdH||!PJ.gate_here)out.push(can||!PJ.gate_here?KT.sw({key:`gate:${p.name}:here`,icon:'computer',word:'The rules count on this computer',sub:PJ.gate_here?(can?'Turning them off asks first':null):'Off here, as you chose',on:!!PJ.gate_here,busy:!!cdH,set:v=>D.ask('gate-here',API.gateHere(v)).then(r=>{if(r.ok&&!r.confirm)loadP()})}):null,
