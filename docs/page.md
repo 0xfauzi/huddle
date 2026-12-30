@@ -575,7 +575,8 @@ The page is one view of a shared session, as Claude Code's band is another (work
 Huddle on each computer keeps the strip (`GET /api/together/strip`, and `{k:'strip'}` on the stream each time it
 changes; docs/together.md); `src/web/room.js` draws it. Nothing of it reaches an agent.
 
-- **Ask someone in.** Under the strands of one's own session, one underlined word; it opens the form in the column: the
+- **Ask someone in.** Under the strands of one's own session, the icon "Ask in" in one row with Invite, Message and
+  Decision (each named in full on hover and to a screen reader); it opens the form in the column: the
   teammates as pills (one is chosen already when there is only one), "Why (they read it first)", **Ask alice** and Not
   now. When alice may not watch the session yet, Huddle's window asks first and its code stands where the form was; the
   right travels with the knock. Then: "Asked alice to look at web-claude." and where it is ("On alice's computer
@@ -699,7 +700,7 @@ In a session's right column, under what waits (`src/web/record9.js`; the prototy
 
 ## Writing together in a live session (phase 10, `writing.js`)
 
-Under the box of a live session, one line says who sees what of it, and its links change that. Off by default; only
+Under the box of a live session, one line says who sees what of it, and the icons with words beside it change that. Off by default; only
 people in the session now; in memory only on each computer, never kept, never logged (the debug frame log keeps a
 frame's size only), and nothing reaches an agent until the driver sends it (`src/daemon/writing.rs`,
 `src/together_text.rs`; `GET`/`POST /api/writing`, `{k:'writing'}` on the stream).
@@ -936,7 +937,7 @@ Not here, because another part builds it: the relay (`team.relay`, the `relay` f
   command still running after a stop is said under the state; settings that got looser show as "Nothing is sent now";
   a turn typed in the terminal is marked "in the terminal"; and "Let drive" gives way to "Cannot drive" with the reason
   while Codex does not run Huddle's gate hook.
-- **Stop, while a request waits.** "Claude is working" does not show then: it is not working. "Stop Claude" is under the
+- **Stop, while a request waits.** "Claude is working" does not show then: it is not working. Stop (named "Stop Claude") is under the
   request, so that nothing cuts the black shape.
 - **Ask to join.** Offered on a running session of a teammate who has not given this person watch-full, if the session has
   a name. It opens the talk box with "Please ask dana whether I can join this session." for this person to change or

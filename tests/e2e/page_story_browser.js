@@ -18,6 +18,11 @@
 //   {"id":12,"cmd":"download","page":"bob","role":"button","name":"Save it","path":"/tmp/y.txt"}
 //   {"id":13,"cmd":"reload","page":"alice"}                 (the browser's reload, as F5)
 //   {"id":14,"cmd":"tab","page":"alice","as":"alice2"}      (its address copied into a second tab of that browser)
+// What a person reads on the page: the words shown, then the names of the controls in view. An icon says its name on
+// hover and focus, and to a screen reader (docs/look.md), so a control named "Send to Claude" reads as those words.
+const SHOWN = () => document.body.innerText + '\n' + [...document.querySelectorAll('button[aria-label],a[aria-label],[role=switch][aria-label]')]
+  .filter((e) => (e.checkVisibility ? e.checkVisibility({ opacityProperty: true, visibilityProperty: true }) : e.offsetParent) && !e.innerText.includes(e.getAttribute('aria-label')))
+  .map((e) => e.getAttribute('aria-label')).join('\n');
 const { chromium } = require('playwright');
 const readline = require('readline');
 
@@ -136,8 +141,7 @@ const readline = require('readline');
         for (;;) {
           // what shows, and the names of the controls that show: an icon says its name on hover and focus, and to a
           // screen reader (docs/look.md), so a control named "Send to Claude" is seen as those words
-          const t = await p.evaluate(() => document.body.innerText + '\n' + [...document.querySelectorAll('button[aria-label],a[aria-label],[role=switch][aria-label]')]
-            .filter((e) => e.checkVisibility ? e.checkVisibility() : e.offsetParent).map((e) => e.getAttribute('aria-label')).join('\n')).catch(() => '');
+          const t = await p.evaluate(SHOWN).catch(() => '');
           const hit = m.re ? new RegExp(m.re).test(t) : t.includes(m.text);
           if (m.not ? !hit : hit) return true;
           if (Date.now() > end) throw new Error((m.not ? 'still shows ' : 'never showed ') + (m.re || m.text) + '\n--- the page said:\n' + t.slice(0, 2400));
@@ -153,9 +157,7 @@ const readline = require('readline');
           await new Promise((r) => setTimeout(r, 150));
         }
       }
-      case 'text': // what shows, then the names of the controls that show no words (an icon): a check that "Send to Claude" is not there must still see it
-        return await get(m.page).page.evaluate(() => document.body.innerText + '\n' + [...document.querySelectorAll('button[aria-label],a[aria-label]')]
-          .filter((e) => (e.checkVisibility ? e.checkVisibility() : e.offsetParent) && !e.innerText.trim()).map((e) => e.getAttribute('aria-label')).join('\n'));
+      case 'text': return await get(m.page).page.evaluate(SHOWN);
       case 'eval': return await get(m.page).page.evaluate(m.js);
       case 'focused': return await get(m.page).page.evaluate(() => { const e = document.activeElement; return e ? (e.getAttribute('aria-label') || e.innerText || e.value || e.tagName).slice(0, 200) : null; });
       case 'clipboard': return await get(m.page).page.evaluate(() => navigator.clipboard.readText());
