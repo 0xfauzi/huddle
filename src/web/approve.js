@@ -42,6 +42,7 @@ HUD.approve={
   if(d?.hand&&band9&&(S.info?.writers||[]).some(w=>w.person===d.hand.to))return out;
   if(d?.hand){const p=d.hand.to;out.push(ofWho(h('div',{cls:'q ap9h'},h('p',{},`${p} answers the ${RULES} ${S.ag} asks to run here, until this session ends or ${C.hm(d.hand.until)}. You can still deny any of them yourself.`),h('div',{},HUD.kit.act('back','Take it back',()=>unhand(S),{key:'ap9u:'+S.sid}))),p));return out}
   if(cd?.hand)return out;
+  /* the window closed without a yes: said here, where it was asked and where its code stood */if(C.ANSWERED?.get(S.sid)?.hand){const no=C.winNoEl(S.sid);if(no)out.push(no)}
   const guests=(S.info?.people||[]).filter(q=>q.name!==S.host&&q.connected!==false).map(q=>q.name).filter(p=>!band9||(S.info?.older||[]).includes(p)/* (the others: the band at their row) */).slice(0,2);
   if(guests.length)out.push(h('div',{cls:'ap9l'},...guests.map(p=>HUD.kit.act('hand',`Let ${p} answer for you`,()=>hand(S,p),{key:`ap9h:${S.sid}:${p}`,tip:`${p} answers the ${RULES} Claude asks to run here`}))));
   return out},
@@ -65,8 +66,9 @@ HUD.approve={
    /* one paragraph, as drawn: whose prompt it came from, then what the turn did before it */
    ctx?.prompt||ctx?.so_far?.length?h('p',{cls:'ln1'},[ctx?.prompt?`Asked for: ${ctx.prompt} (${own?'your':(turn?.by||S.host)+'\u2019s'} prompt)`:null,ctx?.so_far?.length?`This turn so far: ${ctx.so_far.join(', ')}.`:null].filter(Boolean).join(' ')):null,
    ctx?.reason?h('p',{cls:'ln1'},`${S.ag} says why: ${ctx.reason}`):null,
-   win?h('div',{cls:'cw9b',role:'status'},h('strong',{cls:'mono'},cd.code),h('p',{},`Type this code into the window Huddle opened. It shows the command whole, with the prompt it came from. A note you write there goes to ${S.host}.`)):
-   ask?h('div',{cls:'btns ap9b'},btn('Open the window',()=>openWin(S,ask.id),'k',{id:'yes'}),btn('Deny',()=>refuse(S,ask.id),'k o',{id:'no'})):h('p',{cls:'inherit'},'Your Huddle has not heard of it yet.'),
+   win?h('div',{cls:'cw9b',role:'status'},h('strong',{cls:'mono'},cd.code),h('p',{},`Type this code into the window Huddle opened. It shows the command whole, with the prompt it came from. A note you write there goes to ${S.host}.`)):null,
+   ask&&C.ANSWERED?.get(S.sid)?.approval===ask.id?C.winNoEl(S.sid):null,/* (the window closed without an answer: said here, where it was asked) */
+   win?null:ask?h('div',{cls:'btns ap9b'},btn('Open the window',()=>openWin(S,ask.id),'k',{id:'yes'}),btn('Deny',()=>refuse(S,ask.id),'k o',{id:'no'})):h('p',{cls:'inherit'},'Your Huddle has not heard of it yet.'),
    ask&&!win?nt:null,
    h('p',{cls:'also'},left>=1?`No answer in ${left} minute${left===1?'':'s'} is a no.`:'No answer soon is a no.'))},
  /* who answered a handed request, for the line where it stood (a GateSettled the session's stream kept) */

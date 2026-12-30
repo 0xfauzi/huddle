@@ -92,6 +92,8 @@ WRITE = os.environ.get("WEB_WRITE") == "1" or "write" in sys.argv[1:]
 def env(who, **extra):
     agentish = ("CLAUDE", "CODEX", "AI_AGENT", "HUDDLE", "TINCAN", "CURSOR", "GEMINI", "COPILOT")
     e = {k: v for k, v in os.environ.items() if not k.startswith(agentish)}
+    if os.environ.get("HUDDLE_PAGE_FILES"):  # the page's files from a folder, as page_story.py has it (debug builds)
+        e["HUDDLE_PAGE_FILES"] = os.environ["HUDDLE_PAGE_FILES"]
     e.update(HUDDLE_HOME=H[who], HUDDLE_MACHINE=PEOPLE[who], HUDDLE_NO_SERVICE="1", HUDDLE_NO_UPDATE="1",
              HUDDLE_NO_TRAY="1", HOME=home(who), PATH=FAKE_BIN + os.pathsep + os.environ["PATH"],
              CLAUDE_CONFIG_DIR=os.path.join(home(who), ".claude"), DO_NOT_TRACK="1", TERM="xterm",

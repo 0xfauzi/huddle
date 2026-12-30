@@ -32,10 +32,10 @@ header p{margin:0;color:var(--mid)}
 #scroll{flex:1;min-height:0;overflow:auto;position:relative}
 #map{position:relative;min-height:100%;display:grid;grid-template-rows:auto var(--br8,140px) repeat(var(--n),auto) 1fr;padding:0 28px 24px 0;isolation:isolate}
 #braid{grid-row:2;grid-column:1/-1;position:sticky;top:0;background:var(--bg);pointer-events:none;z-index:2;overflow:visible}#ends{position:sticky;top:0;z-index:3}[hidden]{display:none!important}
-.g{text-align:left}button.g:not(.thin){display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-start;width:100%}.cell.thin{padding:2px 0;height:20px;display:block;width:100%}.g.thin{display:flex;font-size:13px;line-height:14px;white-space:nowrap;padding:3px 10px 3px 28px}.g.thin{padding-right:6px}.g.thin span,.g.thin small{min-width:0;overflow:hidden;text-overflow:ellipsis}.g.thin b{font-size:13px;line-height:14px;font-weight:500;flex:none}button.g:hover b,.more:hover{text-decoration:underline;text-underline-offset:3px;text-decoration-thickness:1px}.g.more{color:var(--mid)}
+.g{text-align:left}button.g:not(.thin){display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-start;width:100%}.cell.thin{padding:2px 0;height:20px;display:block;width:100%}.g.thin{display:flex;font-size:13px;line-height:14px;white-space:nowrap;padding:3px 10px 3px 28px}.g.thin{padding-right:6px}.g.thin wbr{display:none}.g.thin span,.g.thin small{min-width:0;overflow:hidden;text-overflow:ellipsis;flex-shrink:99}.g.thin b{font-size:13px;line-height:14px;font-weight:500;min-width:0;overflow:hidden;text-overflow:ellipsis}button.g:hover b,.more:hover{text-decoration:underline;text-underline-offset:3px;text-decoration-thickness:1px}.g.more{color:var(--mid)}
 .cell.thin svg{display:block}.cell.dot{padding-right:0}.ask.dot{padding-right:0}.c:has(>.ask.dot){overflow:visible}.strip .did,.strip.thin svg{visibility:visible}.did{display:block;max-width:4px;height:4px;border-radius:50%;margin:7px auto 0;background:var(--dot)}.did.not{background:var(--ink);width:7px!important;max-width:none;height:7px;margin:5.5px -3px 0 calc(50% - 3.5px)}
 .life{height:1px;background:var(--life);align-self:start;margin-top:9.5px;pointer-events:none;z-index:-1}.life.full{margin-top:17.5px}.strip.more-t svg{opacity:.38}
-.ask.dot small{visibility:hidden!important}.cell.dot,.c:has(>.cell.dot){overflow:visible}#lens{align-self:end;padding-bottom:10px;pointer-events:none;min-height:150px;display:flex;align-items:flex-end}#lens>div{width:min(230px,100%);transition:transform .12s ease-out}#lens small{display:block;font-size:13px;color:var(--mid);margin-bottom:5px;font-variant-numeric:tabular-nums}#lens em{font-style:normal;font-weight:600;color:var(--ink)}#lens .dotted::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--who);margin-right:6px}#lens b{display:block;font-weight:500;font-size:16px;line-height:20px;letter-spacing:-.01em;text-wrap:pretty}#lens span{display:block;font-size:13px;line-height:18px;color:var(--mid);margin-top:4px}
+.ask.dot small{visibility:hidden!important}.cell.dot,.c:has(>.cell.dot){overflow:visible}.none9.rd9{min-height:174px}#lens{align-self:end;padding-bottom:10px;pointer-events:none;min-height:174px;display:flex;align-items:flex-end}#lens>div{width:min(230px,100%);transition:transform .12s ease-out}#lens small{display:block;font-size:13px;color:var(--mid);margin-bottom:5px;font-variant-numeric:tabular-nums}#lens em{font-style:normal;font-weight:600;color:var(--ink)}#lens .dotted::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--who);margin-right:6px}#lens b{display:block;font-weight:500;font-size:16px;line-height:20px;letter-spacing:-.01em;text-wrap:pretty}#lens span{display:block;font-size:13px;line-height:18px;color:var(--mid);margin-top:4px}
 #up{text-decoration:underline;text-decoration-color:var(--bar);text-underline-offset:4px}#up:hover{color:var(--ink);text-decoration-color:var(--ink)}
 /* the project */
 #proj{position:relative;isolation:isolate;min-height:100%}#plist{display:flex;align-items:baseline;gap:4px 24px;flex-wrap:wrap}#plist button{color:var(--mid)}#plist b{font-size:22px;letter-spacing:-.03em;font-weight:600}#plist span{font-size:13px;margin-left:6px;color:var(--mid)}#plist button[aria-pressed=true]{color:var(--ink)}#plist button:hover{color:var(--ink)}
@@ -67,14 +67,15 @@ header p{margin:0;color:var(--mid)}
 .copy{display:flex;align-items:center;gap:12px;margin-top:12px;padding:8px 8px 8px 14px;background:var(--soft);border-radius:12px}.copy code{font-size:13px;line-height:18px;overflow-wrap:anywhere}.copy .k{margin-left:auto;flex:none}
 .end.gone b{font-weight:500;color:var(--mid)}
 .extra{margin-left:22px}.working{flex-wrap:wrap}.stop .k{white-space:normal;text-align:center}.working .k{flex:none}.extra .kept{margin-top:0}.extra .copy+.kept{margin-top:16px}.extra .act{margin-top:16px}
-.working{margin-left:22px;display:flex;align-items:center;gap:12px}.working p{margin:0;font-size:15px}.working .wt{color:var(--mid);margin-left:8px;font-variant-numeric:tabular-nums}.working .k{margin-left:auto}.wq{margin-left:22px;font-size:15px;line-height:20px}.wq small{font-size:13px;color:var(--mid);display:block;margin-bottom:4px}.wq p{margin:0 0 6px}.wq em{font-style:normal;font-weight:600}.wq em::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--who);margin-right:6px}
+.working{margin-left:22px;display:flex;align-items:center;gap:12px}.working .ka9{margin-block:-10px}.working p{margin:0;font-size:15px}.working .wt{color:var(--mid);margin-left:8px;font-variant-numeric:tabular-nums}.working .k{margin-left:auto}.wq{margin-left:22px;font-size:15px;line-height:20px}.wq small{font-size:13px;color:var(--mid);display:block;margin-bottom:4px}.wq p{margin:0 0 6px}.wq em{font-style:normal;font-weight:600}.wq em::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--who);margin-right:6px}
 .stop{position:relative}.stop .of+p{padding-right:52px}.stop .of{position:absolute;right:20px;top:22px;font-size:13px;color:var(--invmid)}.stop h3{font-size:21px;line-height:25px;letter-spacing:-.02em;font-weight:500;margin:8px 0 14px;text-wrap:pretty}.opts{display:grid;gap:8px}.opts button{padding:10px 14px;border-radius:12px;box-shadow:inset 0 0 0 1.5px var(--invmid);transition:background-color .15s,color .15s}.opts button:hover,.opts button:focus-visible{background:var(--inv);color:var(--ink)}.opts b{display:block;font-size:15px;font-weight:600}.opts span{font-size:13px;opacity:.75}
-.stop .say{font-size:14px;color:var(--invmid);text-decoration:underline;text-underline-offset:3px;margin-left:4px}#why{font:inherit;font-size:14px;width:100%;background:none;border:0;border-bottom:1.5px solid var(--invmid);color:var(--inv);padding:6px 0;outline:none}#why::placeholder{color:var(--invmid)}
+.stop .say{font-size:14px;color:var(--invmid);text-decoration:underline;text-underline-offset:3px}#why{font:inherit;font-size:14px;width:100%;background:none;border:0;border-bottom:1.5px solid var(--invmid);color:var(--inv);padding:6px 0;outline:none}#why::placeholder{color:var(--invmid)}
 .stop .say.add9{margin-left:0;padding-left:0;padding-right:0}
 .stop .df.long{max-height:228px;overflow-y:auto;margin-right:-10px;padding-right:10px;scrollbar-color:var(--invmid) transparent;box-shadow:0 1px 0 var(--mid)}.stop .cmd.long{font-size:13px;line-height:20px;max-height:200px;margin-right:-10px;padding-right:10px;margin-bottom:12px;scrollbar-color:var(--invmid) transparent;box-shadow:0 1px 0 var(--mid)}.cl{display:grid;grid-template-columns:22px 1fr}.cl i{font-style:normal;color:var(--invmid);font-size:11.5px}.cl span{white-space:pre-wrap}.cl mark,.hid{background:var(--p1);color:#101113;border-radius:4px;padding:1px 4px;font-size:11.5px}.stop .warn{color:var(--inv);margin-bottom:14px}.stop .k:disabled{background:none;color:var(--invmid);box-shadow:inset 0 0 0 1.5px var(--mid);cursor:default}
 .gate{display:grid;grid-template-columns:1fr auto;gap:8px 12px;margin-bottom:14px;font-size:15px}.gate b::before{content:"";display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--who);margin-right:8px}.gate .left{color:var(--invmid);font-variant-numeric:tabular-nums}.gate i{grid-column:1/-1;height:5px;border-radius:3px;background:linear-gradient(var(--who),var(--who)) 0 0/calc(var(--left,1)*100%) 100% no-repeat color-mix(in srgb,var(--invmid) 35%,transparent)}
 .said.full{-webkit-line-clamp:none;max-width:62ch}.open .said.full p{margin:0 0 12px;font-size:16px;line-height:23px;letter-spacing:0}.open .said.full p:first-child{font-size:20px;line-height:27px;letter-spacing:-.01em}.said.full button,.did-l button{font-size:14px;color:var(--mid);text-decoration:underline;text-underline-offset:3px}
 .did-l{list-style:none;margin:0;padding:0;font-size:14px;line-height:19px;max-width:660px}.did-l li{display:flex;flex-wrap:wrap;align-items:baseline;column-gap:8px;padding:3px 0}.did-l span{color:var(--mid)}.did-l li>span:first-child{min-width:34px}.did-l b{font-weight:400;font-size:13.5px;line-height:18px;overflow-wrap:anywhere;min-width:0}.did-l pre{flex-basis:100%;margin:6px 0 8px 42px;padding:0 0 0 12px;border-left:2px solid var(--rule);font-size:13px;line-height:18.2px;white-space:pre-wrap}.did-l .bad{color:var(--ink);font-weight:600}
+/* (what a command printed stands on the command's own line: by its word, not by its icon) */.did-l .ka9{min-height:0;align-items:baseline;padding-block:8px;margin-block:-8px}.did-l .ka9>svg{align-self:center}
 .day{margin-top:44px;position:relative}.dh{display:grid;align-items:end;padding-bottom:10px}.dh h2{font-size:15px;font-weight:600;margin:0}.hours{position:relative;height:18px;font-size:13px;color:var(--mid);font-variant-numeric:tabular-nums}.hours span{position:absolute;transform:translateX(-50%)}
 .grid{position:absolute;top:32px;bottom:0;pointer-events:none;z-index:-1}.grid i{position:absolute;top:0;bottom:0;width:1px;background:var(--rule)}.grid .nowl{background:var(--dot)}#proj{isolation:isolate}
 .sess{display:grid;align-items:center;border-top:1px solid var(--rule);padding:15px 0}.sess .nm button{font-size:19px;line-height:24px;font-weight:600;letter-spacing:-.02em;display:block}.sess .nm button:hover{text-decoration:underline;text-underline-offset:4px;text-decoration-thickness:1px}.sess .nm span{font-size:13px;line-height:18px;color:var(--mid);display:block;padding-right:16px}
@@ -142,7 +143,7 @@ button.ask:not(.open):hover b{text-decoration:underline;text-decoration-thicknes
 .q div{display:flex;gap:7px;flex-wrap:wrap}
 
 /* a stop: the only solid black in the picture */
-#todo{align-self:start;z-index:3;display:grid;gap:18px;padding-bottom:20px;position:sticky;top:var(--br8,140px)}#todo .q{margin-left:22px}#todo:not(:has(.stop)){padding-top:16px}
+#todo{align-self:start;z-index:3;display:grid;gap:18px;padding-bottom:20px;position:sticky;top:var(--br8,140px)}#todo .q:not(.kb9){margin-left:22px}#todo:not(:has(.stop)){padding-top:16px}
 .stop{background:var(--ink);color:var(--inv);margin:-1px 0 0 -34px;padding:22px 22px 24px 56px;border-radius:0 18px 18px 18px;transform-origin:0 0;}
 .stop p{margin:0;font-size:14px;color:var(--invmid)}
 .stop .cmd{font-size:19px;line-height:1.35;font-weight:500;margin:8px 0 18px;overflow-wrap:break-word;max-height:30vh;overflow:auto}
@@ -681,7 +682,7 @@ ul.opts9{list-style:none;margin:0 0 14px;padding:0;display:grid;gap:4px}ul.opts9
 #lens{padding-bottom:34px;padding-right:18px;padding-top:14px}#lens>div.sum{width:min(340px,100%)}
 #lens .lr{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--ink);font-size:14px;line-height:20px;margin-top:3px}
 /* a guest's arrival: when they joined and what of before is here */
-.stop .cw9b p{color:var(--invmid)}.stop .cw9b{margin:4px 0 0}
+.stop .cw9b p{color:var(--invmid)}.stop .cw9b{margin:14px 0 0}#stop #no-win{color:var(--inv);margin:12px 0 0}
 .cw9b{margin:14px 0 0;display:flex;gap:14px;align-items:baseline}.cw9b strong{font-size:26px;letter-spacing:.12em;font-weight:600;flex:none}.cw9b p{margin:0;font-size:14px;line-height:19px;color:var(--mid)}
 /* narrow: a file's label stays on its line, clear of the marks under it; the whole path is its title */
 .sg{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -693,7 +694,7 @@ ul.opts9{list-style:none;margin:0 0 14px;padding:0;display:grid;gap:4px}ul.opts9
 /* a file's name over its lines, in the page's type (a later .mono must not take it), and Whole file at the right, underlined */
 .fname.mono{font-family:Host}.fname .whole9{margin-left:auto;margin-right:10px;text-decoration:underline;text-underline-offset:3px;font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
 /* a phone's width (page.js TINY): one column. The names at the strands' right, what waits and the box across the width under them */
-#map.tiny #todo{position:static;padding:14px 0 6px 16px;gap:14px}#map.tiny #todo:has(.stop){padding-top:0}#map.tiny #todo:not(:has(.stop)){padding-top:6px}#map.tiny #todo .q,#map.tiny .working{margin-left:0}
+#map.tiny #todo{position:static;padding:14px 0 22px 16px;gap:14px}#map.tiny #todo:has(.stop){padding-top:0}#map.tiny #todo:not(:has(.stop)){padding-top:6px}#map.tiny #todo .q,#map.tiny .working{margin-left:0}
 #map.tiny .stop{margin:0;padding:18px 18px 20px;border-radius:18px}#map.tiny .stop .cmd{font-size:16px;line-height:22px}#map.tiny #next{padding:6px 0 18px 16px}
 #map.tiny .end{gap:6px}#map.tiny .end .k{position:absolute;right:0;top:calc(50% + 12px)}#map.tiny .end.d b{font-size:17px;line-height:22px}
 /* a phone keeps every strand end on one line, live or not: the pill in place of the word ("bob [Take back]"; the band says who drives), so no button pushes the rows apart (DECISIONS 29) */#map.tiny .end:has(.k) span{display:none}#map.tiny .end .k{position:static;margin-left:auto}
@@ -1582,7 +1583,7 @@ textarea.f9{resize:none;overflow:hidden;min-height:0;display:block;white-space:p
 .wh9w .wh9l{display:block;font-size:13px;color:var(--mid);margin-bottom:2px}
 .wh9w .why9{display:block;width:100%;font:500 16px/22px Host,ui-sans-serif,sans-serif;color:var(--ink);background:none;border:0;border-radius:0;box-shadow:inset 0 -2px var(--ink);padding:6px 0 7px;margin-bottom:12px;outline:none;caret-color:var(--ink)}
 .wh9w .why9:focus{box-shadow:inset 0 -3px var(--ink)}.wh9w .why9::placeholder{color:var(--off);opacity:1}
-.wh9b{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.wh9b{display:flex;gap:4px 22px;align-items:center;flex-wrap:wrap}
 #todo .wh9q p{margin:2px 0 0;color:var(--ink)}
 .wh9s h3{margin-top:0}.stop.wh9s p{margin:0 0 16px;font-size:16px;line-height:22px;color:var(--inv);text-wrap:pretty}.stop.wh9s .lnk{color:var(--inv)}.wh9.soft9,.wq.soft9{color:var(--mid)}#todo:has(.stop) .more9{display:none}#todo .un9[hidden]{display:none}
 
@@ -1631,7 +1632,7 @@ textarea.wtx9::selection{color:transparent;background:color-mix(in srgb,var(--mi
    what else can be done, as one quiet list ---- */
 #todo .more9{list-style:none;margin:10px 0 0 22px;padding:0;display:grid;gap:9px;justify-items:start}
 #todo .more9 .lnk{font-size:14px;line-height:19px;color:var(--mid)}#todo .more9 .lnk:hover{color:var(--ink)}#todo .more9 .ka9{min-height:32px;font-size:14px;gap:8px}#todo .more9 .ka9 .ic9{width:20px;height:20px}#todo .more9:has(.ka9){gap:2px}
-.ch9{display:flex;flex-wrap:wrap;gap:4px 16px}.ch9 .lnk{font-size:14px;line-height:19px}.wun9 .ch9{gap:4px 8px}.ch9 .dot9{font-size:14px;line-height:19px;color:var(--mid)}
+.ch9{display:flex;flex-wrap:wrap;align-items:center;gap:4px 16px}.ch9 .lnk{font-size:14px;line-height:19px}.wun9 .ch9{gap:4px 8px}.ch9 .dot9{font-size:14px;line-height:19px;color:var(--mid)}
 #map.tiny #todo .more9{margin-left:0}
 @media(min-width:900px){#map:not(.tiny):not(.x9m) #next{padding-top:clamp(22px,13vh - 57px,64px)}}
 .gen9{margin:0;font-size:14px;line-height:19px;color:var(--mid)}#map .cell.gen9r{height:auto;padding-top:9px;padding-bottom:12px}#map .g.gen9r{line-height:19px}
@@ -1977,7 +1978,7 @@ section.fold9 svg path.tm-hair{stroke-linecap:round}
 #ends .end>.lnk{margin-left:auto;flex:none}#ends .end>.k{order:2}#ends .end:has(>.k)>.pfw9{order:1}#map.x9m.tiny .end>.lnk{margin-left:0}
 
 /* ---- suggest: a suggestion and what becomes of it (suggest.js; prototype of working together, moment 4) ---- */
-.q .sg9l{gap:12px;margin-top:9px}.q .sg9l .lnk{font-size:14px}
+.q>div:has(>.k){align-items:center}
 .sg9i{display:block;width:100%;border:0;border-bottom:1.5px solid var(--ink);background:none;color:var(--ink);font:400 15px/22px Host,system-ui,sans-serif;padding:4px 0 6px;margin:6px 0 11px;border-radius:0;outline:0}
 .sg9i::placeholder{color:var(--mid)}.sg9i:focus-visible{box-shadow:0 1px 0 var(--ink)}
 /* ---- fine: a guest tells the host it is fine, or to deny it (fine.js; moment 8) ---- */
@@ -2066,7 +2067,6 @@ section.fold9 svg path.tm-hair{stroke-linecap:round}
 /* lane session, 720: the tabs keep their place at the right when the header's line of what waits is there (it stands under them) */
 @media (max-width:899px){header #waits:not([hidden])~#zoom{margin-left:auto}}
 /* lane session, 720: "Say why" wraps to the buttons' own left edge */
-@media (max-width:899px){.stop .btns .say{margin-left:0}}
 /* lane session: the pointed-at line stays readable in a narrow column: it alone wraps, inside the block's visible width */
 .said pre.cb .pl9.pt9{white-space:pre-wrap;overflow-wrap:anywhere;width:auto;position:sticky;left:0}
 /* half a screen: a newest answer with code in it, in a row of its own under the others' words */
@@ -2077,6 +2077,8 @@ section.fold9 svg path.tm-hair{stroke-linecap:round}
 .stop .early9{color:var(--inv);font-weight:500}.stop .inherit:has(+.btns){margin-bottom:16px}.stop .btns #yes:not(:disabled),.stop .btns #no{padding-left:13px;padding-right:13px}
 /* while something waits for an answer, a long draft over it gives up lines and scrolls, so both answers stay in the window (roomAsk in page.js measures how many) */
 #map:not(.tiny):has(#stop) #next textarea{max-height:min(40vh,285px,var(--cap9,285px))}
+#ends .cw9 strong{font-weight:600;color:var(--ink)}/* (who drives, with Take back beside it: the older Huddle matters where Let drive is offered) */#ends .end:has(>#take) .old9w{display:none}.stop .ka9{color:var(--inv)}/* (a command cut to the room there is: a line says it goes on, as under a long one) */.stop .cut9{box-shadow:0 1px 0 var(--invmid)}
+#todo>:is(.cw9b,#no-win,.kd9){margin-left:22px}#map.tiny #todo>:is(.cw9b,#no-win,.kd9){margin-left:0}#todo>.cw9b{flex-wrap:wrap;gap:4px 14px}#todo>.cw9b p{flex:1 1 200px}
 /* no room for a request under what stands over it (page.js roomAsk): the column closes up */
 #map.tight9:not(.tiny):not(.x9m) #next{padding-top:10px}#map.tight9 #next #back9{display:none}#map.tight9 #next textarea{min-height:38px}#map.tight9 .ask:not(.strip) b{-webkit-line-clamp:3}
 /* beside a wide button these words had room for one word a line: they take a line of their own, and the button goes under them */
@@ -2225,12 +2227,12 @@ section.fold9 svg path.tm-hair{stroke-linecap:round}
 /* writing together: what each person may do stays one phrase; the button goes under it where the column is narrow */
 .end.wt9{flex-wrap:wrap}.end.wt9>span{white-space:nowrap}
 /* how far a guest who writes together may go: the kit's band, beside their name (docs/look.md) */
-.end.wt9 .kn9{flex:0 1 210px;min-width:min(160px,100%);margin-left:auto;position:relative}.end.wt9 .kn9 .sd{white-space:nowrap;position:absolute;left:0;right:0;top:100%}/* (the line under a band takes no height: the band stands on its strand's line, beside the name, and keeps clear of the box above) */
-@media(max-width:899px){/* the lanes stand closer here: the band's line comes on hover, focus and while it waits */.end.wt9 .kn9:not(.asks):not(:hover):not(:focus-within) .sd{display:none}
+.end.wt9 .kn9{flex:1 1 160px;max-width:172px;/* (beside "is writing" too: it does not drop a line each time they type) */min-width:min(160px,100%);margin-left:auto;position:relative}.end.wt9 .kn9 .sd{white-space:nowrap;position:absolute;right:0;top:100%;width:max-content;min-width:100%}/* (the line under a band takes no height: the band stands on its strand's line, beside the name, and keeps clear of the box above) */
+@media(max-width:899px){/* the lanes stand closer here: the band's line comes on hover, focus and while it waits */.end.wt9 .kn9{max-width:none}.end.wt9 .kn9:not(.asks):not(:hover):not(:focus-within) .sd{display:none}
 /* and the wheel's presses in a row are their icons alone, named */#ends .end .ka9#let span,#ends .end .ka9#take span,#ends .end .ka9#give span{display:none}}
 @media(max-width:560px){.end.wt9 .kn9{min-width:116px}.end.wt9 .kn9 .sd{white-space:normal}}
 /* a control in a person's row keeps the row's height, so each name stays on its strand */#ends .end>.ka9{min-height:28px}#ends .end .old9w{font-style:normal}@media(max-width:560px){/* (a phone: the row keeps to one line; Let drive's description still says it) */#ends .end .old9w{display:none}}
-#todo .kd9{min-width:0;margin-right:0}#todo .kd9 .ka9.dk{min-width:0;padding:0 2px}#todo .kd9 .ka9.dk span{overflow:hidden;text-overflow:ellipsis;max-width:100%}.end.wt9>span:empty{display:none}#map .nxw9s{position:static;padding:0;margin-bottom:8px}
+/* (each as wide as its word, the first word at the column's left edge; what does not fit goes on a second row, never cut) */#todo .kd9{min-width:0;margin-inline:0;flex-wrap:wrap;gap:4px 10px}#todo .kd9 .ka9.dk{flex:none;max-width:100%;padding:0}#todo .kd9 .ka9.dk::before{inset:0 -6px}#todo .kd9 .ka9.dk span{overflow:hidden;text-overflow:ellipsis;max-width:100%}.end.wt9>span:empty{display:none}#map .nxw9s{position:static;padding:0;margin-bottom:8px}
 /* the way in (start.js): the sentence with its choices in place, your strand to be, the window's code, each step as Huddle does it;
    the invitation as the person invited reads it */
 #start .way9s{margin:44px 0 0;font-size:27px;line-height:42px;letter-spacing:-.025em;color:var(--mid);max-width:1100px}#start .way9s>span{display:block}

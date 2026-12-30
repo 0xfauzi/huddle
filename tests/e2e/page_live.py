@@ -790,7 +790,7 @@ def part_live_close():
             time.sleep(1)
             d = js(P, w, "document.querySelector('.did-l')?.innerText||''") or ""
             P.check(f"{w}'s Turn of the refused command: not run, and who did not allow it, never failed",
-                    "not run: alice did not allow it" in d.replace("\u2019", "'") and "failed" not in d, d)
+                    f"not run: {'you' if w == 'alice' else 'alice'} did not allow it" in d.replace("\u2019", "'") and "failed" not in d, d)
             P.shot(w, f"turn-refused-{w}")
             bl.tab(P, w, "Session")
         # the next morning: both computers were off; alice opens yesterday's session

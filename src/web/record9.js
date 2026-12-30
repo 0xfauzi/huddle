@@ -81,7 +81,7 @@ R.todo=(S,todo,x)=>{if(!S?.sid||S.box)return;const me=x.me,L=x.live,redraw=x.red
  /* the record open: it alone under the people, as the prototype draws it (moment 9): what the column said before is
     put out of sight while it is open, and Close brings it back */
  if(R.open===sid&&r){for(const c of todo.children)c.hidden=true;/* (the ending's box above, #next, is put out of sight by page.css while the record is open) */const el=record(r,me);todo.append(el);
-  if(R.shown!==sid){R.shown=sid;requestAnimationFrame(()=>el.isConnected&&el.scrollIntoView({block:'nearest'}))}return}
+  if(R.shown!==sid){R.shown=sid;requestAnimationFrame(()=>el.isConnected&&el.scrollIntoView({block:'nearest',behavior:C.still?.matches?'auto':'smooth'}))}return}
  if(R.shown===sid)R.shown=null;
  const cb=r&&S.role==='guest'&&live?cameBack(r):null;
  if(cb&&!R.gone.has(sid+':'+cb.back)&&Date.now()-cb.back<2*3600000)todo.append(since(r,cb,me,items));

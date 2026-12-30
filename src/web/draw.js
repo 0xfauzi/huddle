@@ -154,7 +154,7 @@ D.graft=(root,nodes,lost)=>{nodes=nodes.flat(9).filter(x=>x!=null&&x!==false);co
     may still measure or read what is inside it (start.js reads an agent row's name), which must stay the twin's own.
     Else, and where moveBefore is missing, the new drawing goes in whole and the keyboard is put on the twin. */
  const ok=t=>FIELD9.test(t.tagName)||!t.firstElementChild;
- if(root.moveBefore&&!(n&&!ok(n))){const old=[...root.childNodes],put=t=>{t.parentNode.moveBefore(a,t);t.remove();like9(a,t,true)};root.append(...nodes);/* (the controls of the kit stay: kit.js) */HUD.kit?.stay(old,nodes);
+ if(root.moveBefore&&!(n&&!ok(n))){const old=[...root.childNodes],put=t=>{HUD.kit.move(a,t);t.remove();like9(a,t,true)};root.append(...nodes);/* (the controls of the kit stay: kit.js) */HUD.kit?.stay(old,nodes);
   if(!old.some(o=>o.contains(a))){for(const o of old)o.remove();return true}
   try{if(n)put(n);else{const pk=h('div',{css:'position:fixed;left:0;top:0;width:0;height:0;overflow:hidden'});root.append(pk);pk.moveBefore(a,null);
    queueMicrotask(()=>{/* (a later redraw placed it already, or the screen put the keyboard elsewhere on purpose) */if(!pk.contains(a)||document.activeElement!==a){pk.remove();return}let t=find9(m,s=>[...root.querySelectorAll(s)].filter(x=>!pk.contains(x)));

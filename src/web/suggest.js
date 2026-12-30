@@ -10,7 +10,6 @@ const G={taken:new Map()/* session -> the suggestion whose words are in the host
 const C=()=>HUD.core,X=()=>HUD.wheelCtx;
 const h=(...a)=>C().h(...a);
 const btn=(t,on,cls,o={})=>h('button',{cls,on,...o},t);
-const lnk=(t,on,o={})=>h('button',{cls:'lnk',on,...o},t);
 const close=()=>{G.form=null;G.words='';X().redraw()};
 
 /* the line to its author, under their words: an answer, or why it is set aside (a why may stay empty) */
@@ -18,7 +17,7 @@ function form(n,small){const aside=G.form.how==='aside',go=()=>{const v=G.words.
  const inp=h('input',{type:'text',id:'sg9',cls:'sg9i','data-k':'sg9:'+n.code,maxlength:240,'aria-label':aside?`Why, ${n.by} sees it`:`Your answer to ${n.by}`,placeholder:aside?`Why (${n.by} sees it)`:`Your answer to ${n.by}`});
  inp.value=G.words;inp.oninput=()=>{G.words=inp.value};inp.onkeydown=e=>{e.stopPropagation();if(e.key==='Enter'){e.preventDefault();go()}else if(e.key==='Escape'){e.preventDefault();close()}};
  if(G.fresh){G.fresh=false;requestAnimationFrame(()=>inp.isConnected&&inp.focus({preventScroll:true}))}
- return[inp,h('div',{},btn(aside?'Turn down':'Answer',go,'k s'+(G.busy?' o':'')),lnk('Leave it',close))]}
+ return[inp,h('div',{},btn(aside?'Turn down':'Answer',go,'k s'+(G.busy?' o':'')),HUD.kit.ib('x','Leave it',close,{key:'sg9x:'+n.code,cls:'q'}))]}
 const open=(code,how)=>{G.form={code,how};G.words='';G.fresh=true;X().redraw()};
 
 /* what the host can do with it. `idle`: nothing of the host's own is in the box, so its Send is the filled one */
