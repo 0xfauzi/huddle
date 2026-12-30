@@ -69,7 +69,7 @@ server is chosen and nothing answers at the address yet.
 architecture: `x86_64` (Fargate `X86_64`) or `aarch64` (Fargate `ARM64`).
 
 ```sh
-VERSION=v0.1.4                       # the Huddle release
+VERSION=v0.1.5                       # the Huddle release
 ARCH=x86_64; PLATFORM=linux/amd64    # or: ARCH=aarch64; PLATFORM=linux/arm64
 ACCOUNT=$(aws sts get-caller-identity --query Account --output text)
 REPO=$ACCOUNT.dkr.ecr.$AWS_REGION.amazonaws.com/huddle-relay
