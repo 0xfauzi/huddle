@@ -26,6 +26,8 @@ HUDDLE_STORY_SHOTS (or the working folder, which is kept only when a check fails
 """
 import json, os, pty, re, select, shutil, subprocess, sys, tempfile, threading, time
 
+import person
+
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 BIN = os.path.join(os.environ.get("CARGO_TARGET_DIR") or os.path.join(ROOT, "target"), "debug", "huddle")
 TOP = tempfile.mkdtemp(prefix="huddle-page-story-")
@@ -93,6 +95,8 @@ class Browser:
 class Part:
     """One part of the story: its folder, its people, their computers, one browser."""
 
+    guide = False  # the page's guide comes, as on a new computer (page_guide.py)
+
     def __init__(self, name, people, write=False):
         self.name = name
         # Writing together in a live Claude Code session (DESIGN.md "Writing together") is on only where a part asks
@@ -136,6 +140,8 @@ class Part:
                  HUDDLE_FAKE_STREAM_LOG=os.path.join(self.D, f"stream-{who}.log"),
                  XDG_DATA_HOME=os.path.join(self.home(who), ".local", "share"),
                  STORY_OPENED=os.path.join(self.D, f"opened-{who}"))
+        if not self.guide:
+            e.update(person.GUIDE_SEEN)
         if not self.write:
             e["HUDDLE_TEST_NO_FEATURE"] = "live-write-v1"
         e.update(getattr(self, "extra", {}).get(who, {}))  # a script's own, per person (a slow Claude Code, ...)
