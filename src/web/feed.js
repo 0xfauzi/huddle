@@ -40,7 +40,7 @@ const for9=(ms,now=Date.now())=>{const m=Math.round((now-ms)/MIN);return m>=1&&m
 function at9(ms){return ms>=new Date().setHours(0,0,0,0)?C.hm(ms):C.dayWord(ms)+' '+C.hm(ms)}
 const you=p=>p===C.me()?'you':p,You=p=>p===C.me()?'You':p;
 const sessOf=id=>(C.view()?.sessions||[]).find(s=>s.id===id);
-const name=l=>{const s=sessOf(l.session);return s?.label||l.label||`${C.agentName(l.agent)} ${String(l.session).slice(-4)}`};
+const name=l=>{const s=sessOf(l.session);return s?.label||l.label||C.agentName(l.agent)/* (as on its row of the day: no codes) */};
 const where=l=>l.here?'seen here':`told by ${l.person===C.me()?'your':C.poss(l.person)} ${l.machine}`;
 const files=fs=>{const b=[...new Set(fs.map(C.base))];return b.length<=3?C.list(b):`${b.slice(0,2).join(', ')} and ${b.length-2} more`};
 
@@ -52,7 +52,9 @@ function passes(l){if(ui.who&&(ui.who==='me'?l.person!==C.me():l.person!==ui.who
 /* a file is one of one repository: the same path in two is two files */
 const fkey=l=>l.kind==='change'&&l.file?`${l.repo||''}\n${l.file}`:null;
 const narrowed=()=>!!(ui.who||ui.agent||ui.kind||ui.repo||ui.branch||ui.file);
-const whole=()=>{ui.who=ui.agent=ui.kind=ui.repo=ui.branch=ui.file='';ui.follow=true;paint()};
+const whole=()=>{ui.who=ui.agent=ui.kind=ui.repo=ui.branch=ui.file='';ui.follow=true;moved()};
+/* a choice made: what stays glides to its new place, as in every other drawing (kit.js) */
+const moved=()=>HUD.kit?.glide?HUD.kit.glide(paint,()=>ui.proj):paint();
 /* rows: what one session did in one minute of the clock is one row ("dan's rate-limit changed limit.rs and config.rs,
    and ended"); a start just before the first prompt goes with that prompt. Rows show the minute only, so taking a later
    event of the same minute into an earlier row keeps them in time order */
@@ -72,7 +74,7 @@ function lineEl(r){const go=()=>{if(r.kind==='prompt'||r.kind==='stop')HUD.nav.s
  /* only a session this page can open goes to it; another's session goes to its row on the day */
  const sess=h('button',{cls:'lnk hap9n',on:sessOf(r.session)?.role||own?go:()=>HUD.nav.wait(r.session),'aria-label':`${name(r)}: open ${r.kind==='prompt'||r.kind==='stop'?'that turn':sessOf(r.session)?.role||own?'the session':'its row'}`},name(r));
  const said=r.kind==='prompt'&&r.woke?[h('b',{},own?'Your':C.poss(r.person)),' ',sess,' went on',r.prompt?[': ',h('span',{cls:'hap9w'},r.prompt)]:'']:r.kind==='prompt'?[h('b',{},asker===me?'You':asker),r.started?' started ':' asked ',own||asker===r.person?null:[C.poss(r.person),' '],sess,r.started?' and asked':'',r.prompt?[': ',h('q',{},C.unframe(r.prompt))]:' something']
-  :[h('b',{},own?'Your':C.poss(r.person)),' ',sess,' ',h('span',{cls:'hap9w',title:r.files.length>3?r.files.map(C.base).join('\n'):null},what(r))];
+  :[h('b',{},own?'Your':C.poss(r.person)),' ',sess,' ',h('span',{cls:'hap9w',title:r.files.length>3?r.files.map(C.base).join('\n'):null},/* a file's name is one word: never cut at its hyphen */...what(r).split(/(\S*-\S*)/).map((w,i)=>i%2&&w.length<=40?h('span',{cls:'nwrap9'},w):w))];
  const li=h('li',{'data-id':r.max,cls:'hap9r'+(r.late?' late':'')},h('time',{datetime:new Date(r.at0).toISOString()},C.hm(r.at0)),
   h('i',{cls:'hap9s','aria-hidden':'true'}),h('span',{cls:'hap9c'},said,r.late?h('small',{},`came at ${C.hm(r.told)}, ${where(r)}`):null));
  li.style.setProperty('--who',C.col(r.person));return li}
@@ -103,7 +105,7 @@ function nowEl(P){const V=C.view(),me=C.me(),t=Date.now();if(!V)return null;
  /* where a fact came from is said only where it matters: a computer that is away, whose last word may be old */
  const src=s=>s&&!s.mine&&gone.has(s.person+'/'+s.machine)?`Told by ${C.poss(s.person)} ${s.machine} before it went away.`:null;
  /* the session's name goes to it: its turn or its row on the day */
- const sl=(s,fb)=>{if(!s)return fb;const b=D.lnk(s.label||`${C.agentName(s.agent)} ${String(s.id).slice(-4)}`,()=>HUD.nav.wait(s.id));b.classList.add('hap9n');return b};
+ const sl=(s,fb)=>{if(!s)return fb;const b=D.lnk(s.label||C.agentName(s.agent),()=>HUD.nav.wait(s.id));b.classList.add('hap9n');return b};
  const item=(parts,note)=>h('li',{},h('span',{},...parts.flat(),'.'),note?[' ',h('small',{},note)]:null);
  const waits=[];
  for(const w of V.waiting||[])if(!w.session||ids.has(w.session)){const s=sessOf(w.session),fr=String(w.from||'').split('/')[0],go=D.lnk(
@@ -140,7 +142,7 @@ function nowEl(P){const V=C.view(),me=C.me(),t=Date.now();if(!V)return null;
  if(!run.length){const bx=boxes.filter(b=>!b.mine);
   if(bx.length)sec.push(h('p',{cls:'hap9e'},`${C.list([...new Set(bx.map(b=>b.person))])} ${bx.length===1?'has a mailbox':'have mailboxes'} in ${P.name} (${C.list(bx.map(b=>b.name))}). A mailbox does no work of its own, so nothing here says what they do.`));
   else sec.push(h('p',{cls:'hap9e'},`No session in ${P.name} is open, as far as Huddle on this computer knows.`))}
- if(!waits.length&&run.length)sec.push(h('p',{cls:'hap9e'},`Nothing in ${P.name} waits for anyone, as far as this computer knows.`));
+ if(!waits.length&&run.length&&(P.people||[]).some(p=>!p.me))sec.push(h('p',{cls:'hap9e'},`Nothing in ${P.name} waits for anyone, as far as this computer knows.`));
  return sec}
 
 /* ---------- the section ---------- */
@@ -162,11 +164,11 @@ function wheres(P){const L=[...LINES.values()].filter(l=>inProject(l,P)),set=(L,
  const all=set(L.filter(l=>l.kind==='change').sort((a,b)=>b.at-a.at).map(fkey)),fs=all.slice(0,FILES);if(ui.file&&!fs.includes(ui.file))fs.push(ui.file);
  const cut=f=>f.split('\n'),nm=f=>{const[r,p]=cut(f),w=p.split('/');for(let k=1;k<=w.length;k++){const n=w.slice(-k).join('/');if(!fs.some(o=>o!==f&&(cut(o)[1]===n||cut(o)[1].endsWith('/'+n))))return n}return`${p} in ${r}`};
  return{repos,branches:[...br.map(b=>[b,b]),...(dark||ui.branch==='?'?[['?','a branch not known here']]:[])],files:fs.map(f=>[f,nm(f)]),more:all.length>FILES}}
-function filters(P){const[ps,ag]=whose(P),K=HUD.kit,me=C.me(),go=(k,v)=>{ui[k]=v;ui.follow=true;paint()};
+function filters(P){const[ps,ag]=whose(P),K=HUD.kit,me=C.me(),go=(k,v)=>{ui[k]=v;ui.follow=true;moved()};
  /* the filters stand open (docs/look.md): whose sessions are the people in their colours, pressed again for everyone;
     what, and which agent, are one of a few; a list opens only where there can be many (repositories, branches, files) */
  const people=[me,...ps.filter(p=>p!==me)],on=new Set(ui.who==='me'?[me]:ui.who?[ui.who]:[]);
- const row=[K.who({key:'hap9:who',label:'Whose sessions',people,on,set:(p,x)=>go('who',x?(p===me?'me':p):'')}),
+ const row=[/* (one alone is no choice) */people.length>1||ui.who?K.who({key:'hap9:who',label:'Whose sessions',people,on,set:(p,x)=>go('who',x?(p===me?'me':p):'')}):null,
   K.one({key:'hap9:kind',label:'What',opts:[['','All'],['change','Files','file'],['turn','Turns','msg'],['life','Starts and ends','start']],at:ui.kind,set:v=>go('kind',v)})];
  if(ag.length>1||ui.agent)row.push(choice('hap9:agent','Which agent',ui.agent,[['','Every agent'],...ag.map(a=>[a,C.agentName(a)])],v=>go('agent',v)));
  row.push(...where9(P));
@@ -176,7 +178,7 @@ function filters(P){const[ps,ag]=whose(P),K=HUD.kit,me=C.me(),go=(k,v)=>{ui[k]=v
 function choice(key,label,at,opts,set){if(opts.length<=4)return HUD.kit.one({key,label,opts,at,set});
  const cur=opts.find(o=>o[0]===at)||opts[0];return h('span',{cls:'hap9pk'},D.pick(cur[1],opts,set,label))}
 /* where: offered only where there is more than one to choose from */
-function where9(P){const W=wheres(P),set=k=>v=>{ui[k]=v;ui.follow=true;paint()},out=[];
+function where9(P){const W=wheres(P),set=k=>v=>{ui[k]=v;ui.follow=true;moved()},out=[];
  if(W.repos.length>1||ui.repo)out.push(choice('hap9:repo','In which repository',ui.repo,[['','Every repository'],...W.repos.map(r=>[r,r])],set('repo')));
  if(W.branches.length>1||ui.branch)out.push(choice('hap9:branch','On which branch',ui.branch,[['','Every branch'],...W.branches],set('branch')));
  if(W.files.length>1||ui.file)out.push(choice('hap9:file',W.more?`Which file, of the ${FILES} changed last`:'Which file',ui.file,[['','Any file'],...W.files],set('file')));
@@ -188,9 +190,10 @@ function build(P){const R=rows(P),items=[];let gi=0;const G=GAPS.filter(g=>g.to>
 function paint(){const P=cur();if(!P||!SEC||!SEC.isConnected)return;const keep=LIST?LIST.scrollTop:0,wasEnd=atEnd();
  const R=build(P),any=R.some(e=>e.classList.contains('hap9r'));
  if(!LIST){LIST=h('ol',{cls:'hap9l',tabindex:'0','aria-labelledby':'hap9h',role:'log','aria-live':'off'});
-  LIST.addEventListener('scroll',()=>{cut();if(ui.painting)return;const e=atEnd();if(e!==ui.follow&&cur()){ui.follow=e;if(e)ui.seen=newest(cur());note(cur())}},{passive:true});
+  LIST.addEventListener('scroll',()=>{cut();if(ui.painting)return;const e=atEnd();/* only a person's own hand lets go of the newest: a list the drawing made shorter, or put back at its top, goes on following */if(!e&&ui.follow&&!ui.down&&performance.now()-(ui.hand||0)>900){if(!ui.hold)LIST.scrollTop=LIST.scrollHeight;return}if(e!==ui.follow&&cur()){ui.follow=e;if(e)ui.seen=newest(cur());note(cur())}},{passive:true});
   /* a wheel or key upward is the person's own: following stops at once, before the smooth scroll it starts has ended */
-  const up=()=>{if(ui.follow){ui.follow=false;note(cur())}};LIST.addEventListener('wheel',e=>{if(e.deltaY<0)up()},{passive:true});LIST.addEventListener('keydown',e=>{if(/^(ArrowUp|PageUp|Home)$/.test(e.key))up()});
+  const up=()=>{if(ui.follow){ui.follow=false;note(cur())}};for(const k of['wheel','touchmove','keydown'])LIST.addEventListener(k,()=>{ui.hand=performance.now()},{passive:true});LIST.addEventListener('pointerdown',()=>{ui.down=true});addEventListener('pointerup',()=>{if(ui.down){ui.down=false;ui.hand=performance.now()}});
+  LIST.addEventListener('wheel',e=>{if(e.deltaY<0)up()},{passive:true});LIST.addEventListener('keydown',e=>{if(/^(ArrowUp|PageUp|Home)$/.test(e.key))up()});
   const hold=on=>()=>{/* pointed at or focused, the list is in sight, whatever the observer has said yet: what stands at its end is seen */if(on&&!ui.hold&&ui.follow&&atEnd()&&cur())ui.seen=newest(cur());ui.hold=on;if(!on&&ui.follow)settle();else note(cur())};
   LIST.addEventListener('pointerenter',hold(true));LIST.addEventListener('pointerleave',hold(false));LIST.addEventListener('focusin',hold(true));LIST.addEventListener('focusout',e=>{if(!LIST.contains(e.relatedTarget))hold(false)()})}
  ui.painting=true;put(LIST,any?R:[h('li',{cls:'hap9e'},LINES.size||!F.missing()?narrowed()&&[...LINES.values()].some(l=>inProject(l,P))?`Nothing that happened in ${P.name} today matches what you chose.`:`Nothing happened in ${P.name} today that this page may show. `+'Sessions of yours and of teammates in this project show here as they start, change files and end.':'This Huddle does not keep an account of the day yet.'),...R]);
@@ -224,7 +227,7 @@ function glance(P){const V=C.view(),me=C.me();if(!V)return null;
     three times on one screen says nothing more (walks/day.md finding 15) */
  const all=rows(P),R=all.length>6?all.slice(-GL):[],go=()=>{ui.follow=true;ui.hold=false;SEC?.scrollIntoView({block:'start',behavior:C.still.matches?'auto':'smooth'});settle()};
  const n=unseen(P);
- return[h('p',{cls:'hap9z'},h('b',{},'Lately'),' ',say.join('; ')+'. ',n&&!ui.shown?HUD.kit.act('down',`${n} new`,go,{key:'hap9:all-today',label:`All of today, ${n} new`}):HUD.kit.ib('down','All of today',go,{key:'hap9:all-today',cls:'q'})),
+ return[h('p',{cls:'hap9z','data-k':'hap9:lately'},h('b',{},'Lately'),' ',say.join('; ')+'. ',n&&!ui.shown?HUD.kit.act('down',`${n} new`,go,{key:'hap9:all-today',label:`All of today, ${n} new`}):HUD.kit.ib('down','All of today',go,{key:'hap9:all-today',cls:'q'})),
   R.length?h('ol',{cls:'hap9l hap9y','aria-label':'The newest lines'},R.map(r=>{const li=lineEl(r);delete li.dataset.id;return li})):null]}
 function top(P,V){if(!TOP)TOP=h('div',{id:'hap9top',cls:'hap9top'});put(TOP,glance(P)||[]);
  const cv=C.$('#cv',V)||C.$('.none',V);if(cv&&TOP.nextSibling!==cv)cv.before(TOP)}

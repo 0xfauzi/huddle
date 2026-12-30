@@ -47,7 +47,7 @@ header p{margin:0;color:var(--mid)}
 #side{position:fixed;right:28px;top:76px;bottom:64px;width:360px;overflow:auto;background:var(--bg);z-index:4;padding-bottom:8px;scrollbar-width:thin}#side.in{position:static;width:auto;margin:8px 16px 32px}#side h2{font-size:21px;line-height:25px;letter-spacing:-.025em;font-weight:600;margin:0 60px 8px 0}#shut{float:right;font-size:14px;color:var(--mid);text-decoration:underline;text-underline-offset:3px;line-height:25px}#side p{margin:0 0 10px}.as{font-size:13px;line-height:18px;color:var(--mid)}.talk p,#side .talk p{margin:1px 0 2px}#side .talk p.as{font-size:13px;line-height:18px;margin-top:10px}.code9{font-size:64px;line-height:1;letter-spacing:.06em;margin:18px 0 20px;font-weight:500}.write+.as,.write .as{margin-top:8px!important}
 #past{padding:26px 0 40px}#past h2{font-size:15px;font-weight:600;margin:0 0 6px}#past ul{list-style:none;margin:0;padding:0}.was{display:grid;grid-template-columns:220px 1fr auto;gap:16px;padding:8px 0;font-size:14px;line-height:19px;color:var(--mid);border-top:1px solid var(--rule)}.was b{font-weight:600;color:var(--ink)}.was b::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--who);margin-right:8px}.none{font-size:19px;line-height:26px;color:var(--ink);max-width:46ch}.none .row9{display:flex;margin-top:18px}@media(max-width:899px){.was{grid-template-columns:1fr;gap:0}.lb p{max-width:90%}.en{transform:none;display:flex;flex-wrap:wrap;gap:2px 12px;align-items:center;background:none}.en .k{margin:0}}
 #stray{display:flex;flex-wrap:wrap;gap:20px 48px}#stray .en{position:static;transform:none;max-width:420px}#who{list-style:none;display:flex;flex-wrap:wrap;gap:4px 28px;margin:10px 0 18px;font-size:14px;line-height:24px;color:var(--mid)}#who b{font-weight:600;color:var(--ink)}#who b::before{content:"";display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--who);margin-right:8px}
-#access{margin:18px 0 0;font-size:15px;line-height:21px}#access p{margin:0;max-width:62ch}#access ul{list-style:none;margin:0;padding:0}#access li{display:grid;grid-template-columns:1fr auto;align-items:center;gap:0 12px;padding:10px 0;border-top:1px solid var(--rule)}#access li .k,#access li .cw{grid-column:2;grid-row:1/3}#access li .cw{max-width:130px;font-size:13px;line-height:17px}#access li b{font-weight:500}#access li>span{color:var(--mid)}#access .copy{display:inline-flex}
+#access{margin:18px 0 0;font-size:15px;line-height:21px}#access p{margin:0;max-width:62ch}#access p:has(>.wr9a){margin-bottom:12px}#access ul{list-style:none;margin:0;padding:0}#access li{display:grid;grid-template-columns:1fr auto;align-items:center;gap:0 12px;padding:10px 0;border-top:1px solid var(--rule)}#access li .k,#access li .cw{grid-column:2;grid-row:1/3}#access li .cw{max-width:130px;font-size:13px;line-height:17px}#access li b{font-weight:500}#access li>span{color:var(--mid)}#access .copy{display:inline-flex}
 #no-send{margin:8px 0 0;font-size:14px;line-height:19px;color:var(--ink);font-weight:500}.fail9{margin:8px 0 0;font-size:14px;line-height:19px;color:var(--ink);font-weight:500;max-width:560px;overflow-wrap:anywhere}.df{font-size:13px;line-height:19px;margin-bottom:18px}.df div{display:grid;grid-template-columns:38px 1fr;color:var(--invmid)}.df .ad{color:var(--inv)}.df i{font-style:normal}.df span{overflow-wrap:anywhere;white-space:pre-wrap}.plan{margin:6px 0 18px;padding-left:20px;font-size:15px;line-height:21px}.plan li{margin-bottom:6px}.row9+.fail9{margin-top:12px}
 
 .bind{background:var(--bg);position:relative;display:flex;align-items:center;gap:28px}.held{border-left:5px solid var(--who);padding-left:18px}.held blockquote{margin:4px 0 2px;font-size:19px;line-height:25px;letter-spacing:-.015em;font-weight:500;max-width:56ch;text-wrap:pretty}.two{margin-left:auto;display:flex;gap:8px;flex:none}.bind strong{font-size:44px;line-height:1;letter-spacing:.08em;font-weight:500}.bind b{font-size:15px}.bind p{margin:2px 0 0;font-size:13px;line-height:18px;color:var(--mid);max-width:62ch}.bind .k{margin-left:auto;flex:none}
@@ -770,7 +770,7 @@ ul.opts9{list-style:none;margin:0 0 14px;padding:0;display:grid;gap:4px}ul.opts9
 #cv .hr:first-of-type{transform:translateX(-50%)}
 .en9m>.w9a>.two{display:flex;flex-wrap:wrap;gap:8px}
 #stitch{position:absolute;left:0;top:0;overflow:visible;pointer-events:none;z-index:0}#cv .stitch2{position:absolute;left:0;top:0;overflow:visible;pointer-events:none;z-index:1}#cv .tm-fl{z-index:1}
-.en9m{display:flex;flex-direction:column;gap:16px}.en9m>.w9a{display:block}.en9m>.w9a>span:not(.two){display:block;overflow-wrap:anywhere}
+.en9m{display:flex;flex-direction:column;gap:16px}.en9m>.w9a{display:block}.en9m>.w9a>span:not(.two,.hd9a){display:block;overflow-wrap:anywhere}
 @media(max-width:899px){.en9m{display:flex;flex-direction:column;align-items:flex-start}.en9m>.w9a{display:flex;flex-wrap:wrap;gap:2px 12px;align-items:center}}
 /* a row's meta (where, whose, its messages, Write) is one line beside its strand */
 @media(min-width:900px){#cv .lb small.meta9{white-space:nowrap;max-width:none}#cv .lb.late{display:flex;flex-direction:column;align-items:flex-end}#cv .lb.late>*{margin-left:0}/* (an auto margin would send a line longer than the box out to the right, over the strand) */}
@@ -853,7 +853,7 @@ reaches sits 20 px in. Each session's name sits over its strand,which starts at 
 .mw9>svg.mw9g,.mh9>svg.mw9g{position:absolute;left:0;top:0;overflow:visible;pointer-events:none;z-index:0}
 .mw9h{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
 .mw9h h2,#side9 .mw9h h2,#side .mw9h h2{font-size:21px;line-height:25px;letter-spacing:-.025em;font-weight:600;margin:0 0 8px}
-.mw9h #shut9{float:none;font-size:15px;color:var(--mid);text-decoration:underline;text-decoration-color:var(--bar);text-underline-offset:4px}
+.mw9h #shut9{align-self:flex-start;margin:-7px -14px -7px 0;color:var(--mid)}.mw9h #shut9:hover{color:var(--ink)}
 .mw9 .write{margin-top:2px}
 .mw9 .write textarea{padding:4px 0 10px;min-height:56px;font:400 19px/26px Host;letter-spacing:-.01em}
 :is(#side,#side9,#p9) .mw9q{margin:2px 0 0;padding:4px 0 10px;font:400 19px/26px Host;letter-spacing:-.01em;border-bottom:3px solid var(--mine);text-wrap:pretty;overflow-wrap:anywhere}
@@ -957,7 +957,7 @@ button.mr9b:hover .mr9n b{text-decoration:underline;text-decoration-thickness:2p
 .mw9l.dense .mr9n{padding-left:calc(var(--s) + 18px)}.mw9l.dense .mr9s{height:22px;margin-top:-22px}
 
 /* the page around it: the panel in the project's #side brings its own heading and Close */
-#side .mw9,#side .mh9,#side9 .mw9,#side9 .mh9{padding-top:6px}#side9:has(>.mw9,>.mh9){padding-left:0}/* (its right keeps the panel's own: the strands end where the page's words do) */#side:has(>.mw9,>.mh9){bottom:0;padding-bottom:0}#side .mw9h h2,#side9 .mw9h h2{margin:0 0 8px}
+#side9 .mw9,#side9 .mh9{padding-top:6px}#side9:has(>.mw9,>.mh9){padding-left:0}/* (its right keeps the panel's own: the strands end where the page's words do) */#side:has(>.mw9,>.mh9){bottom:0;padding-bottom:0}#side .mw9h h2,#side9 .mw9h h2{margin:0 0 8px}
 .mw9 .write textarea{border-bottom-width:3px}
 .mh9f{display:block;font-size:13px;color:var(--mid);margin-top:2px;overflow-wrap:anywhere}
 .mt9a{display:block;font-size:14px;line-height:19px;color:var(--mid);margin:-6px 0 8px}.mt9a q{display:inline;font-size:14px;margin:0;quotes:none}
@@ -1436,7 +1436,7 @@ ul.hl9 li .k{grid-column:3;grid-row:1}
    It stands in the header's own row and takes none of the page's (DECISIONS 9) */
 #waits{display:flex;align-items:center;gap:14px;margin-bottom:-4px;margin-left:auto;min-width:0;flex:0 100 auto}header:has(#waits:not([hidden])) #leave{white-space:nowrap;flex:none}#waits>.k{min-width:min(220px,100%)}
 #waits:not([hidden])~#zoom{margin-left:28px}
-#waits>.k{display:inline-flex;align-items:center;white-space:nowrap;max-width:min(26vw,380px);min-width:0}#waits>.k .t9{overflow:hidden;text-overflow:ellipsis;min-width:0;flex:0 0 auto;max-width:100%}#waits>.k .d9{flex:none}#waits>.k .b9{overflow:hidden;text-overflow:ellipsis;min-width:0;flex:0 1000 auto;font-weight:400}
+#waits>.k{display:inline-flex;align-items:center;white-space:nowrap;margin-block:-6px;max-width:min(40vw,560px);min-width:0}#waits>.k .t9{overflow:hidden;text-overflow:ellipsis;min-width:0;flex:0 0 auto;max-width:100%}#waits>.k .d9{flex:none}#waits>.k .b9{overflow:hidden;text-overflow:ellipsis;min-width:0;flex:0 1000 auto;font-weight:400}
 header:has(#waits:not([hidden])) h1{white-space:nowrap}
 #waits>.lnk{white-space:nowrap;font-size:15px}#waits .cw9{font-size:15px;white-space:nowrap}
 /* the line keeps to its row (told.js fit): what follows the pill never shrinks under its words; the pill does, to its first words */
@@ -1446,8 +1446,8 @@ header:has(#waits:not([hidden])) h1{white-space:nowrap}
 /* (told.js fit) in the row: the header's words on one line and the tabs whole; or else the line stands whole on a row of
    its own under the header, whose first row is then as it is with nothing waiting */
 @media (min-width:900px){header:has(#waits:not([hidden]):not(.f3)) #where{white-space:nowrap;overflow:hidden}header:has(#waits:not([hidden])) #zoom{flex:none}
- header:has(#waits.f3){position:relative;padding-bottom:48px}#waits.f3{position:absolute;left:28px;bottom:2px;margin:0;max-width:calc(100% - 56px)}#waits.f3~#zoom{margin-left:auto}#waits.f3>.k{max-width:none}}
-@media (max-width:899px){header:has(#waits:not([hidden])){flex-wrap:wrap;row-gap:10px}#waits,#leave:not([hidden])+#waits{order:9;flex:1 1 100%;margin-left:0;margin-bottom:0}#waits~#zoom{margin-left:auto}#waits>.k{max-width:calc(100vw - 200px)}#waits>.k:last-child{max-width:100%}#waits>.k .d9{flex:0 1 auto;overflow:hidden;text-overflow:ellipsis}}
+ header:has(#waits.f3:not([hidden])){position:relative;padding-bottom:48px}#waits.f3{position:absolute;left:28px;bottom:2px;margin:0;max-width:calc(100% - 56px)}#waits.f3~#zoom{margin-left:auto}#waits.f3>.k{max-width:none}}
+@media (max-width:899px){header:has(#waits:not([hidden])){flex-wrap:wrap;row-gap:10px}#waits>.k{margin-block:0}#waits,#leave:not([hidden])+#waits{order:9;flex:1 1 100%;margin-left:0;margin-bottom:0}#waits~#zoom{margin-left:auto}#waits>.k{max-width:calc(100vw - 200px)}#waits>.k:last-child{max-width:100%}#waits>.k .d9{flex:0 1 auto;overflow:hidden;text-overflow:ellipsis}}
 /* a call asked to be approved, whole: its lines kept, a long word broken at the column's edge, never cut */
 .all9{display:block;white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word;max-height:none;overflow:visible;text-overflow:clip}
 .did9 .all9{font-weight:400;color:var(--mid);margin-top:4px}
@@ -1573,6 +1573,7 @@ textarea.f9{resize:none;overflow:hidden;min-height:0;display:block;white-space:p
 #cv .zr9.up{justify-content:flex-end}
 #cv .zr9 .ko9 button,#who .zr9 .ko9 button{min-height:28px;padding:0 12px;font-size:13px;line-height:17px}#cv .zr9 .ko9,#cv .zr9 .ka9{margin-top:-6px}#cv .zr9 .ka9{min-height:28px;font-size:13px}
 #cv .zr9now{font-size:13px;line-height:18px;color:var(--ink)}
+/* (Back to now comes under the switch, which keeps its place under the pointer) */#cv .zr9:not(.up) .zr9now{order:1;margin-top:0}
 #cv .zh9{position:absolute;top:-4px;height:28px;z-index:1;cursor:ew-resize;border-radius:6px}
 #cv .zh9:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
 #cv .zend9 b{font-weight:400;color:var(--mid)}#cv .zend9{border-left:0}
@@ -1681,7 +1682,7 @@ header.finding9 #zoom,header.finding9 #find9{display:none}
 .fa9h,.fa9n{margin:12px 18px 0;font-size:13px;line-height:18px;color:var(--mid);text-wrap:pretty}
 .fa9n{font-size:15px;line-height:21px;color:var(--ink);margin-top:4px}
 /* Finding something again (search.js): Find in the header, the field as the headline, narrowing, the kept days, the matches */
-#srch9{margin-left:14px;color:var(--mid)}
+#srch9{margin-left:14px;color:var(--mid)}@media(max-width:899px){#find9{margin-left:12px}}
 #srch9:hover,#srch9[aria-pressed=true]{color:var(--ink)}header.srch9on #zoom i{opacity:0}
 .sr9top{margin-top:34px}.sr9h{flex:1;min-width:0;width:100%}
 .sr9q{display:block;width:100%;max-width:none;border:0;border-bottom:1.5px solid var(--bar);border-radius:0;background:none;color:var(--ink);font-family:Host,system-ui,sans-serif;padding:0 0 8px;outline:none}
@@ -1721,7 +1722,7 @@ header.finding9 #zoom,header.finding9 #find9{display:none}
 .th9n small{font-size:12.5px;color:var(--mid)}
 .th9n:hover .mono{text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--bar)}
 .th9t{position:absolute;left:0;top:12px;width:100%;height:20px;pointer-events:none}
-.tk9{position:absolute;bottom:2px;width:3px;margin-left:-1.5px;border-radius:2px}
+.th9t .tk9{position:absolute;bottom:2px;width:3px;margin-left:-1.5px;border-radius:2px}
 .th9f{font-size:13px}
 .th9files{list-style:none;margin:0 0 8px;padding:0 0 0 18px}
 .th9files li{display:flex;gap:14px;align-items:baseline;padding:3px 0;font-size:13px;color:var(--mid)}
@@ -1755,7 +1756,6 @@ header.finding9 #zoom,header.finding9 #find9{display:none}
  .first9,.away9{padding-left:16px;padding-right:16px}
  .aw9{font-size:19px;line-height:26px}
  .awr9 li{grid-template-columns:1fr;gap:2px}
- #find9{margin-left:0;flex-basis:100%;text-align:left;order:9}
  header.finding9 #find9f{flex-basis:100%;width:100%;margin:6px 0 0;order:9}
  .th9h h1,.fo9w h1{font-size:28px}
  .th9row{grid-template-columns:1fr;gap:0}
@@ -2007,7 +2007,7 @@ section.fold9 svg path.tm-hair{stroke-linecap:round}
 /* a held message at its session's end: what giving it means, under the answers (moment 7) */
 .en .hd9n{display:block;margin-top:8px;font-size:13px;line-height:18px;color:var(--mid)}
 .en .hd9a{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px}.en .hd9a .lnk{white-space:nowrap}
-.en .hd9a .lnk{font-size:14px}.en .hd9h,.en .hd9n,.en .hd9a{flex-basis:100%}
+.en .hd9a .lnk{font-size:14px}.en .hd9a{margin-top:8px}.en .hd9a .k{margin-top:0}.en .hd9b{display:inline-flex;gap:14px}.en .hd9b .ka9{min-height:34px}.en .hd9h,.en .hd9n,.en .hd9a{flex-basis:100%}
 
 /* ---- lane session: a message held for this session, in its column (moment 7) ---- */
 #todo .q.hw9s>small:first-child{margin-bottom:2px}
@@ -2015,7 +2015,7 @@ section.fold9 svg path.tm-hair{stroke-linecap:round}
 #todo .q.hw9s .row9{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;margin:0 0 8px}
 #todo .q.hw9s .row9 .lnk{font-size:14px}
 /* narrow: the clock's words at the right end of the people line */
-#who .zr9li{margin-left:auto}#who .zr9li .zr9{position:static;display:flex;gap:0 18px}
+#who .zr9li{margin-left:auto}#who .zr9li .zr9{position:static;display:flex;gap:0 18px}/* (alone in the project: it stands on the line of Lately, not on one of its own) */@media(min-width:600px){#who:has(>.zr9li:only-child){position:relative;z-index:1;margin-bottom:-23px}}
 #who .mw9one{font-size:14px;color:var(--ink);text-decoration-color:var(--ink)}
 #fold9 .ft9 textarea{word-break:break-all}
 .pw9s{white-space:nowrap}
@@ -2030,7 +2030,6 @@ section.fold9 svg path.tm-hair{stroke-linecap:round}
 #cv .lb.fold9 p .fo9p{font-size:inherit}
 /* round 3: the range words beside the now time keep a clear gap from it (29 px against their own 18), so "23:18" and
    "Last 15 minutes" do not read as one */
-#cv>.zr9:not(.up){padding-left:14px}
 /* the words compared in an ask on the day (write.js cmpStep): two columns in the right column, the keys under them */
 .en .cmp9{display:block}.en .cmp9>span:first-child{display:block;color:var(--ink)}
 .en .cmp9 .words{grid-template-columns:repeat(2,auto);gap:4px 18px;margin:8px 0 10px;font-size:16px;line-height:22px;color:var(--ink)}
@@ -2098,7 +2097,7 @@ section.fold9 svg path.tm-hair{stroke-linecap:round}
 .tsk9r.over .tsk9l .nm9,.tsk9r.over .tsk9l p{color:var(--mid)}
 .tsk9d{margin-top:11px;overflow:visible}
 .tsk9a{font-size:15px;line-height:20px;min-width:0}.tsk9a .st{margin:2px 0 0;color:var(--mid);overflow-wrap:anywhere}.tsk9a small{display:block;margin-top:2px;font-size:13px;line-height:18px;color:var(--mid)}
-.tsk9b{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:4px 14px;margin-top:8px}.tsk9b .ka9{min-height:36px}
+.tsk9b{display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px;margin-top:8px}.tsk9:not(.sm) .tsk9b>.kb9:first-child{margin-left:-12px}.tsk9.sm .tsk9b{justify-content:flex-end}.tsk9b .ka9{min-height:36px}
 .tsk9err{margin:8px 0 0;font-size:15px;line-height:20px;color:var(--ink);font-weight:600}
 .tsk9w{margin-top:8px}.tsk9t{resize:none;overflow:hidden;line-height:20px}
 .tsk9o{margin:10px 0 8px calc(var(--tskl,600px) - 600px);width:600px;max-width:100%}.tsk9.sm .tsk9o{margin-left:0}
@@ -2116,8 +2115,8 @@ section.fold9 svg path.tm-hair{stroke-linecap:round}
 .hap9f{margin:0 0 14px;font-size:14px;line-height:22px;color:var(--mid)}.hap9fr{display:flex;flex-wrap:wrap;align-items:center;gap:10px 20px}.hap9fl{margin:8px 0 0;font-size:13px;line-height:18px}.hap9pk .pick{font-size:14px;font-weight:500;color:var(--ink);text-decoration-thickness:1px;text-underline-offset:4px}
 .hap9l>li.part{opacity:.28}.hap9l{scroll-snap-type:y proximity}.hap9l>li{scroll-snap-align:end}.hap9l{position:relative;list-style:none;margin:0;padding:0 0 2px;max-height:416px;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;border-radius:2px}
 .hap9r,.hap9g,.hap9l>.hap9e{display:grid;grid-template-columns:52px 22px minmax(0,1fr);align-items:baseline;padding:4px 0;font-size:14px;line-height:19px;color:var(--mid)}
-.hap9r time,.hap9g time{font-variant-numeric:tabular-nums;color:var(--mid)}.hap9r>i{align-self:center;width:14px;height:3px;border-radius:2px;background:var(--who)}
-.hap9r b{font-weight:600;color:var(--ink)}
+.hap9r time,.hap9g time{font-variant-numeric:tabular-nums;color:var(--mid)}.hap9r>i{align-self:start;margin-top:8px;/* on the first line's words */width:14px;height:3px;border-radius:2px;background:var(--who)}
+.hap9r .nwrap9,.mw9l2 .nwrap9{white-space:nowrap}.hap9r b{font-weight:600;color:var(--ink)}
 .hap9r .hap9n,.hap9now .hap9n{font-size:14px;color:var(--ink)}.hap9w{color:var(--ink)}.hap9w q{quotes:'\201C' '\201D';color:var(--ink)}.hap9r small{display:block;font-size:13px;line-height:18px;color:var(--mid)}
 .hap9c{min-width:0;overflow-wrap:anywhere;color:var(--ink)}
 .hap9g span{grid-column:3;color:var(--ink);font-weight:500}.hap9g{border-top:1px dashed var(--bar);border-bottom:1px dashed var(--bar);margin:4px 0}

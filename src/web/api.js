@@ -32,7 +32,7 @@ const one=s=>Array.isArray(s)?s.filter(Boolean).join(' '):s;
    else is the action's own answer: `{said}`, `{confirm:{code,ticket}}` (Huddle opened its window) or
    `{restart:{code,answer}}` (Huddle starts again; the code lets this page back in). A route that answers both
    (`said` for what happened at once, `error` for the part that needs the window and could not) is not a refusal. */
-async function call(path,body){const end=HUD.kit?.sent?.();try{return await call0(path,body)}finally{end?.()}}
+async function call(path,body){const end=/^\/api\/(feed|front)\b/.test(path)/* (the page's own reading: no press waits for it) */?null:HUD.kit?.sent?.();try{return await call0(path,body)}finally{end?.()}}
 async function call0(path,body){let r;const sent=TOKEN;try{r=await fetch(path,opts(body))}catch(e){throw new Error('Huddle on this computer does not answer.')}
  /* a request sent with the token from before a restart, answered after the page came back, says nothing of now */
  if(r.status===403){if(sent===TOKEN)lost(403);throw new Error('This page can no longer reach Huddle.')}
