@@ -34,6 +34,7 @@ fn settings() -> BTreeSet<String> {
         machine: Some("NAME".into()),
         port: Some(1),
         debug_log: true,
+        guide_seen: true,
         ..Default::default()
     };
     c.folders.insert("PATH".into(), "off".into());

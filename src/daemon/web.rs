@@ -179,6 +179,8 @@ const PAGE_SCRIPTS: &[(&str, &str)] = &[
     ("search.js", include_str!("../web/search.js")),
     // What of a project reaches this computer's screen, in the project's panel (`daemon/foryou.rs`, `gate`).
     ("notice.js", include_str!("../web/notice.js")),
+    // The guide over the real screens, the first time they are seen (docs/page.md, "The guide").
+    ("guide.js", include_str!("../web/guide.js")),
 ];
 const HOST_FONT: &[u8] = include_bytes!("../web/host.woff2");
 const MONO_FONT: &[u8] = include_bytes!("../web/mono.woff2");

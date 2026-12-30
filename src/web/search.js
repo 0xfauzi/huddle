@@ -98,7 +98,7 @@ S.draw=()=>{const root=$('#p9'),Wd=D.width()-(D.narrow()?32:56);const r=ui.r;
  field.oninput=()=>{ui.q=field.value;ui.limit=100;run(false)};
  field.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();run(true)}else if(e.key==='ArrowDown'){const f=$('#sr9list .sr9go');if(f){e.preventDefault();f.focus()}}else if(e.key==='Escape'&&ui.q){e.preventDefault();e.stopPropagation();ui.q='';ui.r=null;ui.n={};C.redraw()}};
  const top=h('div',{cls:'tm-top sr9top'},h('div',{cls:'sr9h'},field,h('p',{id:'sr9say',cls:'sr9say','aria-live':'off'},...sentence(r))));
- const nodes=[top];
+ const nodes=[top];if(!ui.q.trim()&&HUD.guide)nodes.push(HUD.kit.act('see','Show the guide',()=>HUD.guide.show(),{key:'sr9:guide'}));
  if(r&&!r.older&&!ui.err){if(r.searched)nodes.push(narrow(r));const d=!r.total?drawing(r,Wd):null;if(d)nodes.push(d);nodes.push(list(r))}
  D.graft(root,[h('section',{id:'sr9','aria-label':'What this computer keeps'},nodes)]);
  if(!restored||!root.contains(document.activeElement)||document.activeElement===root){const f=$('#p9 .sr9q');if(f&&(!document.activeElement||document.activeElement===document.body||!root.contains(document.activeElement))){f.focus({preventScroll:true});restored=true}}

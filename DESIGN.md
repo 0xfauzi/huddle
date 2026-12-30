@@ -1082,6 +1082,7 @@ opencode plugin + MCP, Copilot `mcp-config.json` + hooks, `~/.grok/config.toml` 
 | `auto_update` | `true` | ignored: Huddle does not update itself (upstream's key, still read) |
 | `reason` | `false` | list your live Reason sessions (set by `huddle setup`) |
 | `debug_log` | `false` | write the networking library's events to `debug.log`, on this computer only (read when the daemon starts) |
+| `guide_seen` | `false` | the page's guide has been shown on this computer: it does not come by itself again (written by the page) |
 | `inbound` | hold | see above |
 | `folders` | none | folders whose sessions are never shared, e.g. `"~/personal" = "off"` (`huddle folder <path> off`, `on` undoes it) |
 | `activity.capture` | `true` | log what this machine's agent sessions do, metadata only (see Activity log); a value that can't be read turns it off |
