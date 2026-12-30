@@ -54,7 +54,9 @@ const popup = async () => {
 /* What the Huddle page said once it is done with the confirm page: its status line, or its alert. */
 const outcome = async (p, before) => {
   await p.waitForFunction(b => { const t = (document.querySelector('#tell')?.textContent || '') + '|' + (document.querySelector('#oops')?.textContent || '');
-    return t !== b && t !== '|' /* (its line is emptied for a moment before the same words are said again) */ && !/^Confirm with your passkey on the page/.test(t); }, before, { timeout: 30000 });
+    return t !== b && !/^Confirm with your passkey on the page/.test(t); }, before, { timeout: 30000 });
+  /* its line is emptied for one frame before it says anything: empty counts only when it stays so */
+  if ((await status(p)) === '|') await p.waitForTimeout(400);
   return ((await p.textContent('#tell')) || '') + ' ' + ((await p.$eval('#oops', e => e.textContent).catch(() => '')) || '');
 };
 const status = p => p.evaluate(() => (document.querySelector('#tell')?.textContent || '') + '|' + (document.querySelector('#oops')?.textContent || ''));
