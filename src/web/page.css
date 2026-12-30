@@ -2357,3 +2357,5 @@ body:has(#stop) #dock :is(#next,#mail9)>textarea{max-height:min(calc(round(down,
 .gd9f{display:flex;align-items:center;justify-content:space-between;margin-top:12px}.gd9f .ka9{min-height:32px;font-size:14px}.gd9f .k{min-width:72px;justify-content:center;text-align:center}
 @media(prefers-reduced-motion:reduce){#guide9,.gone9,.gd9s{transition:none}}
 /* ==== end of the guide ==== */
+/* letting someone watch, before hosting (follow.js): the action on its own line, as Ask someone in below it; no word alone on the line before */
+.lw9{text-wrap:pretty}.lw9>.ka9{display:flex;width:fit-content;margin-top:2px}

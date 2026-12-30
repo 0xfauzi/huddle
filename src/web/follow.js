@@ -296,7 +296,7 @@ function hostSide(M){const{sid,ag,label,Hh,Hs,lo,ht,now}=M,c=code(sid),w=winNow(
  if(M.agentEnd)return box(`Ended at ${hm(M.agentEnd)}`,`${ag} in ${label} stopped.`,['There is nothing to host.']);
  return box('Not live',`Only you see ${label} in full.`,[H?'':'Reading what Huddle says\u2026'])}
 function letWatch(M){const ppl=(ACC?.people||[]).map(p=>p.person).filter(p=>p!==me());if(!ppl.length)return null;UI.watchP=UI.watchP&&ppl.includes(UI.watchP)?UI.watchP:ppl[0];
- return h('p',{cls:'sub'},'Let ',D.pick(UI.watchP,ppl,v=>{UI.watchP=v;C.redraw()},'Who'),' watch your sessions in full, then host it. ',lnk('Let them',()=>ask(M.sid,A.grant(UI.watchP,'watch-full',(M.s?.projects||[])[0]||null,8*60,null)).then(r=>{if(r?.confirm)setWhat(M.sid,'watch',{p:UI.watchP})})))}
+ return h('p',{cls:'sub lw9'},'Let ',D.pick(UI.watchP,ppl,v=>{UI.watchP=v;C.redraw()},'Who'),' watch your sessions in full, then host it. ',lnk('Let them',()=>ask(M.sid,A.grant(UI.watchP,'watch-full',(M.s?.projects||[])[0]||null,8*60,null)).then(r=>{if(r?.confirm)setWhat(M.sid,'watch',{p:UI.watchP})})))}
 /* letting someone drive: for how long, in a sentence */
 const LEN=[[30,'half an hour'],[60,'an hour'],[120,'two hours'],[240,'four hours'],[480,'eight hours']];
 /* a drive right given before and still live: passing the wheel again uses it, so its end is the end, not a new time */
