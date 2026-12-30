@@ -2,6 +2,7 @@ page_cover.py tour
 page_back_live.py
 page_place.py
 page_guide.py
+page_first.py
 page_day.py
 page_live.py last
 two_machines.py
