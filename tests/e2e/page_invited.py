@@ -298,6 +298,12 @@ def part_again():
         code = checkout(P, "alice")
         claude_was_here(P, "alice", code)
         start_session(P)
+        ev(P, "alice", "HUD.nav.place('computer');1")
+        P.see("alice", "Agents on this computer")
+        time.sleep(1.5)
+        t = P.text("alice")
+        P.check("right after the start, This computer says Claude Code is connected, not that its entries are gone",
+                "entries are gone" not in t and "Connect it again" not in t, t[:900])
 
         def team_gone():
             ev(P, "alice", "HUD.nav.place('computer');1")

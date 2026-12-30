@@ -22,7 +22,7 @@ use std::collections::BTreeMap;
 type AgentsSeen = (Vec<crate::setup::Found>, (Vec<crate::setup::AgentChecks>, Vec<&'static str>));
 static AGENTS_SEEN: std::sync::Mutex<Option<(std::time::Instant, AgentsSeen)>> = std::sync::Mutex::new(None);
 const AGENTS_KEPT: std::time::Duration = std::time::Duration::from_secs(10);
-fn agents_forget() {
+pub(in crate::daemon) fn agents_forget() {
     *AGENTS_SEEN.lock().unwrap() = None;
 }
 

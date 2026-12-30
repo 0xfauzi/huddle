@@ -1032,6 +1032,8 @@ impl Daemon {
             if !crate::claude::wired() {
                 let exe = crate::setup::exe().map_err(|e| ("claude", stays.clone(), e))?;
                 connect_claude(&exe, false).await.map_err(|e| ("claude", stays.clone(), e))?;
+                // This computer's page says so at once, not once what it kept of the agents is too old.
+                super::web::computer::agents_forget();
             }
             stays.push("claude");
             step_set(prog, "claude", "done");

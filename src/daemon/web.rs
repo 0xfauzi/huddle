@@ -2452,7 +2452,7 @@ impl Daemon {
 mod actions;
 mod agentfiles;
 mod approve;
-mod computer;
+pub(super) mod computer;
 mod days;
 mod drafts;
 mod feed;
