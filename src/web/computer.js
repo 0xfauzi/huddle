@@ -5,6 +5,10 @@
 {
 const C=HUD.core,D=HUD.draw,API=HUD.api,{h}=C;
 const S={};HUD.screens.computer=S;
+/* nobody else in the team: leaving it on this computer ends it, so the action is called what it does */
+const alone9=()=>!!HUD.state?.team&&!HUD.state.team.others;
+/* Leave (or Delete) asked from elsewhere (Team): the one question, here, under Less often */
+S.leave=()=>HUD.nav.place('computer',{sure:'leave'});S.alone=alone9;
 let M=null,Doc=null,Rec=null,err=null,loading=null,BORN=null;/* (when Huddle began here, as the strand above reads it) */
 const ui={nf:null,will:{},open:null,saved:null,connecting:null,sure:null,folders:false,folderTyped:'',folderPick:null,relayTyped:'',reach:'',said:{},check:null,range:'today and yesterday',licence:null,gone:false};
 /* this computer is read and drawn at once; the checks, which take seconds (they reach teammates' computers), run beside
@@ -22,7 +26,7 @@ async function quiet(){if(document.visibilityState!=='visible'||!document.queryS
  const same=JSON.stringify(m)===JSON.stringify(M)&&(!st||JSON.stringify(st.relay)===JSON.stringify(HUD.state?.relay)&&JSON.stringify(st.window)===JSON.stringify(HUD.state?.window));
  if(same||busy)return;M=m;if(st)HUD.state=st;C.redraw()}
 setInterval(quiet,5000);addEventListener('focus',()=>quiet());document.addEventListener('visibilitychange',()=>quiet());
-S.open=o=>{ui.open=o.open||null;ui.sure=null;load()};S.ready=()=>!!(M||err);
+S.open=o=>{ui.open=o.open||null;ui.sure=o.sure==='leave'?'leave':null;ui.sureNew=!!ui.sure;ui.leaveErr=null;load()};S.ready=()=>!!(M||err);
 S.refresh=()=>{HUD.boxes?.load();return load()};
 /* the head as on the Team page: the team, how many are in it and how many are here; pressing it goes back to the Team */
 S.head=()=>{const t=HUD.state?.team,P=M?.people,n=P?.n,here=P?.here;C.$('#where').before(h('nav',{id:'plist','aria-label':'Team'},h('button',{cls:'c9h','aria-pressed':'false',on:()=>HUD.nav.place('team')},h('b',{},t?.name||'Team'),h('span',{cls:'sr'},', '),h('span',{},!P?'This computer':n===1?'1 person':`${n} people, ${here===n?(n===2?'both':'all')+' here':here+' here'}`))))};
@@ -108,11 +112,11 @@ S.draw=()=>{NWsaid=false;if(ui.gone){D.mount(h('section',{id:'comp'},h('h1',{cls
  /* your own mailboxes here (boxes.js) */if(HUD.boxes)R.append(HUD.boxes.part());
  if(!lead)R.append(h('h2',{cls:'h9 mt4'},'Health'),health());
  const less=h('div',{cls:'less9'},h('h2',{cls:'h9'},'Less often'),/* each an icon with its word: they go somewhere else, open more below, or end something (asked first, as before) */
-  h('p',{cls:'less9a'},HUD.kit.act('set','Network, storage'+(os==='mac'?' and the menu bar':''),()=>toggle('more'),{key:'c9-more',more:String(ui.open==='more')}),HUD.kit.act('file','The record of approvals',()=>toggle('record'),{key:'c9-record',more:String(/^record/.test(ui.open||''))}),HUD.screens.relaykeys?HUD.kit.act('key','Keys for a relay server',()=>HUD.nav.place('relaykeys'),{key:'c9-keys'}):null,HUD.kit.act('into','Join another team',()=>HUD.nav.place('start',{join:true}),{key:'c9-join'}),HUD.kit.act('out',`Leave ${team}`,()=>{ui.sure='leave';ui.sureNew=true;C.redraw()},{key:'c9-leave'}),HUD.kit.act('bin','Take Huddle off this computer',()=>{ui.sure='remove';ui.sureNew=true;C.redraw()},{key:'c9-remove'})));
+  h('p',{cls:'less9a'},HUD.kit.act('set','Network, storage'+(os==='mac'?' and the menu bar':''),()=>toggle('more'),{key:'c9-more',more:String(ui.open==='more')}),HUD.kit.act('file','The record of approvals',()=>toggle('record'),{key:'c9-record',more:String(/^record/.test(ui.open||''))}),HUD.screens.relaykeys?HUD.kit.act('key','Keys for a relay server',()=>HUD.nav.place('relaykeys'),{key:'c9-keys'}):null,HUD.kit.act('into','Join another team',()=>HUD.nav.place('start',{join:true}),{key:'c9-join'}),HUD.kit.act(alone9()?'bin':'out',`${alone9()?'Delete':'Leave'} ${team}`,()=>{ui.sure='leave';ui.sureNew=true;C.redraw()},{key:'c9-leave'}),HUD.kit.act('bin','Take Huddle off this computer',()=>{ui.sure='remove';ui.sureNew=true;C.redraw()},{key:'c9-remove'})));
  R.append(less);
  const mine=(HUD.state?.mine||[]).filter(m=>m!==M.machine);
  if(ui.sure==='leave'&&ui.leaveErr)less.append(h('div',{cls:'sure'},D.bad(ui.leaveErr),D.row(D.btn('Leave anyway',()=>leave(true)),A9('back','Stay',()=>{ui.sure=null;ui.leaveErr=null;C.redraw()}))));
- else if(ui.sure==='leave'&&HUD.state?.team&&!HUD.state.team.others)less.append(D.sure(`Leave ${team} on this computer?`,`Nobody else is in ${team}, so leaving ends it: no link or words can bring this computer back, and whoever you sent its link to can no longer join. Your own sessions stay on this computer.`,`Leave ${team}`,()=>leave(false),'Stay',()=>{ui.sure=null;C.redraw()}));
+ else if(ui.sure==='leave'&&HUD.state?.team&&!HUD.state.team.others)less.append(D.sure(`Delete ${team}?`,`Nobody else is in ${team}, so leaving ends it: no link or words can bring this computer back, and whoever you sent its link to can no longer join. Your own sessions stay on this computer.`,`Delete ${team}`,()=>leave(false),'Stay',()=>{ui.sure=null;C.redraw()}));
  else if(ui.sure==='leave')less.append(D.sure(`Leave ${team} on this computer?`,`Teammates stop seeing ${M.machine} and its sessions.${mine.length?` ${C.list(mine)} ${mine.length===1?'stays':'stay'} in ${team}.`:''} To come back here you need the link or four words.`,`Leave ${team}`,()=>leave(false),'Stay',()=>{ui.sure=null;C.redraw()}));
  if(ui.sure==='remove')less.append(D.sure('Take Huddle off this computer?',`Huddle comes out of ${C.list(M.agents.filter(a=>a.state!=='found'&&a.state!=='missing').map(a=>a.name))||'your agents'} and no longer starts when you log in. This page closes. Your team stays on this computer: set Huddle up again and it is back as it was.`,'Take Huddle off',uninstall,'Keep it',()=>{ui.sure=null;C.redraw()}));
  if(ui.open==='more')sec.append(more());
@@ -124,7 +128,7 @@ S.draw=()=>{NWsaid=false;if(ui.gone){D.mount(h('section',{id:'comp'},h('h1',{cls
  if(ui.scrollTo){const t=C.$('#p9 [data-scroll]'),sc=C.$('#scroll');ui.scrollTo=false;/* as the prototype: the section's top 110 px under the window's top (40 when narrow) */
   if(t&&sc)keepAt(t,sc)}
  /* a question just asked under Less often: brought into view with its two buttons, and the focus on it */
- if(ui.sureNew){ui.sureNew=false;const q=C.$('#comp .less9 .sure');if(q){q.scrollIntoView({block:'nearest'});const p=q.querySelector('p');p.tabIndex=-1;p.focus({preventScroll:true})}}};
+ if(ui.sureNew){ui.sureNew=false;const q=C.$('#comp .less9 .sure');if(q){q.scrollIntoView({block:'center'});const p=q.querySelector('p');p.tabIndex=-1;p.focus({preventScroll:true})}}};
 /* the opened section stays where it was put while what is above it is still being drawn or read (the agents' lines,
    the health check), until the person scrolls or touches the page, or eight seconds pass */
 let held=null;
@@ -721,7 +725,7 @@ function check(sec){sec.append(h('h3',{cls:'h9 rec9d'},'Check a copy someone sen
 
 /* Leaving restarts Huddle. Huddle refuses when no teammate is online to hear it, or when the restart would end live
    sessions: the page says which, and leaving anyway is one more press. */
-async function leave(anyway){const team=HUD.state?.team?.name,mine=(HUD.state?.mine||[]).filter(m=>m!==M.machine);const r=await D.ask('leave',API.leaveTeam(!!anyway,!!anyway));if(!r.ok){ui.leaveErr=r.error;C.redraw();return}ui.sure=null;ui.leaveErr=null;
- if(HUD.state)HUD.state={...HUD.state,team:null};HUD.nav.place('start',{left:{team,others:mine}})}
+async function leave(anyway){const ended=alone9(),team=HUD.state?.team?.name,mine=(HUD.state?.mine||[]).filter(m=>m!==M.machine);const r=await D.ask('leave',API.leaveTeam(!!anyway,!!anyway));if(!r.ok){ui.leaveErr=r.error;C.redraw();return}ui.sure=null;ui.leaveErr=null;
+ if(HUD.state)HUD.state={...HUD.state,team:null};HUD.nav.place('start',{left:{team,others:mine,ended}})}
 async function uninstall(){const r=await D.ask('remove',API.uninstall());if(!r.ok)return;ui.sure=null;ui.gone=r.said||'Huddle came out of your agents and no longer starts when you log in. You can close this page.';C.redraw()}
 }

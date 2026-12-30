@@ -70,7 +70,7 @@ A row whose check fails in the tour fails the part.
 | `huddle who --json` | No screen: agents and scripts | - |
 | `huddle endpoint` | This computer: the record of approvals, signed with this computer's key | `record = Signed with this computer` |
 | `huddle remove` | Team: a teammate, Take bob out of acme; one computer: Take out; then Huddle's window | `person = Take bob out of acme` |
-| `huddle leave` | This computer: Less often, Leave acme | `computer = Leave acme` |
+| `huddle leave` | This computer: Less often, Leave acme (Delete acme when nobody else is in it; the same action on Team asks there) | `computer = Leave acme` |
 | `huddle leave --force` | This computer: Leave acme, then leave anyway when no teammate is online | `computer = Leave acme` |
 | `huddle relay` | This computer: Network, the team's relay, Change (through Huddle's window) | `more = cannot reach each other directly` |
 | `huddle relay --anyway` | This computer: Network, Change keeps an address that did not answer | `more = cannot reach each other directly` |

@@ -189,7 +189,10 @@ their rules, starts a session, and looks after this computer.
   does not count it again. All of it stays on this computer: event kinds, times and counts, no folder and no prompt
   (`tests/e2e/reach_health.py`). Then the settings people change, as
   sentences; health in one line unless something waits; and, behind "Less often", the rare settings, the record of
-  approvals with a check of a copy someone sent, leaving the team, and taking Huddle off.
+  approvals with a check of a copy someone sent, leaving the team, and taking Huddle off. With nobody else in the
+  team, leaving ends it, so the action and its question say Delete (a bin) instead of Leave; own sessions stay. Team
+  has the same action as an icon, and it asks the one question here. A session its host ended says its turns stay as
+  This computer keeps them, with Network, storage to delete them. Find searches what was said or changed, not actions.
 - **How fast a computer answers.** A teammate's computer that is connected says it on Team and on This computer:
   "directly, 15 ms", "through the relay, 140 ms" (`D.way` in `draw.js`), to the nearest 5 ms, from 100 to the nearest
   10; no number when it is not known or was read more than a minute ago.
