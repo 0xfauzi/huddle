@@ -54,7 +54,7 @@ BANNED = re.compile(r"\b(wheel|driv(e|es|ing|er)|host(s|ed|ing)?|take it(?! out)
 
 
 def view(who):
-    return L.ev(P, who, "document.querySelector('#map')?.innerText||''") or ""
+    return L.ev(P, who, "['#map','#dock'].map(q=>document.querySelector(q)?.innerText||'').join('\\n')") or ""  # (the box stands under the drawing)
 
 
 def nxt(who):

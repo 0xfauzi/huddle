@@ -696,7 +696,7 @@ def part_twicereload():
 def part_boxstays():
     """bob loads his page again and types at once, while it still comes in: the box grows for his words and never falls back,
     so the buttons under it do not jump."""
-    LONG = "read the tests again and say what fails " * 5
+    LONG = "read the tests again and say what fails " * 15  # (six lines and more in the box under the drawing)
     WATCH = ("new Promise(res=>{const H=[],t0=performance.now();let typed=0;const g=()=>{const n=performance.now(),t=document.querySelector('#msg'),s=document.querySelector('#send');"
              "if(t&&!typed&&n>%d){typed=1;t.focus();t.select();document.execCommand('insertText',false,%s)}"
              "if(typed&&t)H.push([Math.round(n),t.offsetHeight,Math.round(s.getBoundingClientRect().top)]);if(n-t0<2500)requestAnimationFrame(g);else res(H)};g()})")
@@ -715,8 +715,8 @@ def part_boxstays():
 
 
 def part_slidepress():
-    """bob drives and presses "Send to Claude" just as the box above it gets smaller, so that "Give back" slides to where Send
-    stood: the wheel stays with him. A press on Give back once it stands still counts, also right after he scrolled."""
+    """bob drives. "Give back" stands in the side and Send at the box's foot: whatever is written, neither moves, so a press
+    meant for one never lands on the other. A press on Give back counts, also right after he scrolled."""
     def go(P):
         live_pair(P)
         let_drive(P)
@@ -724,24 +724,20 @@ def part_slidepress():
         put = lambda n: P.do("bob", "eval", js=f"(()=>{{const t=document.querySelector('#msg');t.focus();t.select();document.execCommand('insertText',false,Array.from({{length:{n}}},()=>'line').join('\\n'));return 1}})()")
         drives = lambda: "bob drives" in " ".join(body(P, "alice").split())
         P.do("bob", "size", width=1440, height=700)
-        put(9)
-        time.sleep(1.5)
-        sx, sy = mid("#send")
-        fit = None
-        for n in range(8, 1, -1):  # (how many lines bring Give back to where Send stood)
+        time.sleep(1)
+        at = [(mid("#send"), mid("#give"))]
+        for n in (9, 5, 2, 9, 1):
             put(n)
-            time.sleep(1)
-            if abs(mid("#give")[1] - sy) < 14:
-                fit = n
-                break
-        P.check("with fewer lines Give back stands where Send stood", fit, (sx, sy, mid("#give")))
-        gx = mid("#give")[0]
+            time.sleep(0.6)
+            at.append((mid("#send"), mid("#give")))
+        near = lambda a, b: abs(a[0] - b[0]) < 1 and abs(a[1] - b[1]) < 1
+        P.check("however much is written, Send and Give back stand where they stood",
+                all(near(a[0], at[0][0]) and near(a[1], at[0][1]) for a in at), at)
+        P.check("... and far from each other", abs(at[0][0][1] - at[0][1][1]) > 100, at[0])
         put(9)
-        time.sleep(1.5)
-        put(fit)
-        P.do("bob", "mouse", x=gx, y=sy)
+        P.do("bob", "mouse", x=at[0][0][0], y=at[0][0][1])
         time.sleep(2)
-        P.check("a press where Send stood a moment ago does not give the wheel back", drives(), body(P, "bob")[:500])
+        P.check("a press on Send does not give the wheel back", drives(), body(P, "bob")[:500])
         P.do("bob", "eval", js="scrollTo(0,60),1")
         time.sleep(0.05)
         x, y = mid("#give")

@@ -256,7 +256,7 @@ function gate(p,can,A){const g0=p.gate?.rules?.length?p.gate:{rules:[],approvers
  /* one after another, and only the last of several quick presses: two on their way at once could arrive turned round, and
     Huddle would then ask in its window about a step down nobody took */
  const send0=o=>{const n=++GSEND.n;ui.gatePend={...o};const go=()=>{if(n!==GSEND.n)return{ok:true,skipped:true};
-   const b=GSEND.last?.name===p.name?GSEND.last:{rules:g0.rules,tools:g.tools},t=o.tools??b.tools,was=GSTOPS.findIndex(x=>x[0]===b.tools),up=was>=0&&GSTOPS.findIndex(x=>x[0]===t)>was;
+   const b=GSEND.last?.name===p.name?GSEND.last:/* what holds now, not what held when this was drawn: a press can come before the new drawing */(c=>({rules:c,tools:ruleKey(c)}))(proj(p.name)?.gate?.rules||[]),t=o.tools??b.tools,was=GSTOPS.findIndex(x=>x[0]===b.tools),up=was>=0&&GSTOPS.findIndex(x=>x[0]===t)>was;
    const rules=t==='all'||(RULES[t]&&up)?[...new Set([...(RULES[t]||['all']),...b.rules])]:RULES[t]||b.rules;
    return D.ask('gate',t==='off'?API.gateClear(p.name):API.gateSet(p.name,rules,o.approvers??g.approvers,o.wait_s??g.wait_s)).then(async r=>{if(r.ok&&!r.confirm){GSEND.last={name:p.name,rules:t==='off'?[]:rules,tools:t};if(n===GSEND.n){await loadP();if(n===GSEND.n)GSEND.last=null}}/* the code stays in view: the window waits for it */else if(r.confirm)setTimeout(()=>C.$('#side .gate9.wc,#side9 .gate9.wc')?.scrollIntoView({block:'nearest',behavior:C.still?.matches?'auto':'smooth'}),80);return r})};
   const r=GSEND.busy?GSEND.busy.then(go):go();const mine=Promise.resolve(r).catch(()=>{}).then(()=>{if(GSEND.busy===mine)GSEND.busy=null});GSEND.busy=mine;return Promise.resolve(r)};

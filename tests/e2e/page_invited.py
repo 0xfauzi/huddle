@@ -352,7 +352,91 @@ def part_again():
     return P
 
 
-PARTS = {"again": part_again, "way": part_way, "no": part_no, "project": part_project}
+STAND = """JSON.stringify(['#braid','#ends','#map .ask','#map .row'].map(q=>{const r=document.querySelector(q).getBoundingClientRect();
+return[Math.round(r.left),Math.round(r.top)]}))"""
+
+
+def part_side():
+    """The session's three parts: nothing done in the box or in the side moves the drawing; the side can be hidden, and what
+    waits is then said over the box; a way back stands first in the header, and the tabs never move."""
+    P = Counted("side", {"alice": "mbp"})
+    tabs = "JSON.stringify([...document.querySelectorAll('#zoom button')].map(b=>Math.round(b.getBoundingClientRect().left)))"
+    back = "document.querySelector('#goback')?.getAttribute('aria-label')"
+    try:
+        code = checkout(P, "alice")
+        claude_was_here(P, "alice", code)
+        start_session(P)
+        P.check("the first session of a team made here has a way back at once",
+                until(lambda: ev(P, "alice", back) == "Back to api", 5), ev(P, "alice", back))
+        P.fill("alice", "What should Claude do?", "Read the README")
+        P.click("alice", "Send to Claude")
+        P.see("alice", "fake reply to: Read the README", ms=30000)
+        time.sleep(1.5)
+        was = ev(P, "alice", STAND)
+        P.fill("alice", "What should Claude do?", "A long draft that goes on for a good while. " * 12)
+        P.check("a long draft moves nothing in the drawing", ev(P, "alice", STAND) == was, (was, ev(P, "alice", STAND)))
+        P.fill("alice", "What should Claude do?", "")
+        P.click("alice", "Write down a decision")
+        time.sleep(0.8)
+        P.check("a form opened in the side moves nothing either", ev(P, "alice", STAND) == was, (was, ev(P, "alice", STAND)))
+        box = ("(()=>{const a=document.querySelector('#msg').getBoundingClientRect(),t=document.querySelector('#todo')"
+               ".getBoundingClientRect();return a.bottom<=innerHeight&&t.bottom<=a.top})()")
+        P.check("... and the side ends over the box, which stays in the window", ev(P, "alice", box))
+        P.check("... and the whole form, with its button, stands over the box", ev(P, "alice",
+                "(()=>{const r=document.querySelector('#todo .ask9').getBoundingClientRect(),t=document.querySelector('#todo')"
+                ".getBoundingClientRect();return r.top>=t.top&&r.bottom<=t.bottom})()"))
+        P.shot("alice", "side-form")
+
+        P.click("alice", "Hide the side")
+        time.sleep(1)
+        P.check("the side is hidden, and the box stays", ev(P, "alice", "getComputedStyle(document.querySelector('#todo'))"
+                ".visibility==='hidden'&&document.querySelector('#msg').checkVisibility()"))
+        P.fill("alice", "What should Claude do?", "RUN: ls -la")
+        P.click("alice", "Send to Claude")
+        P.see("alice", "Claude waits for an answer", ms=30000)
+        P.shot("alice", "side-hidden-asks")
+        P.B("reload", "alice")
+        P.see("alice", "Claude waits for an answer", ms=30000)
+        P.check("it stays hidden after a reload", ev(P, "alice", "!!document.querySelector('#side9b[aria-expanded=false]')"))
+        P.click("alice", "Look")
+        P.click("alice", "Allow once", ms=20000)
+        P.see("alice", "fake reply to: RUN: ls -la", ms=30000)
+
+        P.click("alice", "Hide the side")
+        time.sleep(0.5)
+        P.click("alice", "End session")
+        P.see("alice", "End the live session?")
+        P.check("End, pressed with the side hidden, brings the side back with its question", ev(P, "alice",
+                "document.querySelector('#endno').checkVisibility({visibilityProperty:true})&&document.activeElement.id==='endno'"))
+        P.click("alice", "Keep it")
+
+        at = ev(P, "alice", tabs)
+        P.click("alice", "Turn")
+        time.sleep(0.6)
+        P.check("from a turn, the way back names the session", ev(P, "alice", back) == "Back to api-claude", ev(P, "alice", back))
+        P.click("alice", "Back to api-claude")
+        time.sleep(0.6)
+        P.check("... and goes there", ev(P, "alice", "HUD.pointCtx.here().level") == "session")
+        P.click("alice", "Project")
+        time.sleep(0.8)
+        P.check("the tabs stand where they stood", ev(P, "alice", tabs) == at, (at, ev(P, "alice", tabs)))
+        P.click("alice", "Team")
+        time.sleep(0.6)
+        P.click("alice", "Who may do what")
+        time.sleep(0.6)
+        P.check("from a screen of the team, back to Team", ev(P, "alice", back) == "Back to Team", ev(P, "alice", back))
+        P.click("alice", "Back to Team")
+        P.see("alice", "Only you are in")
+        P.check("... which is there again", True)
+    except (S.Step, Exception) as e:
+        P.check("the round ran to its end", False, f"{type(e).__name__}: {e}")
+        P.shot("alice", "failed-alice")
+    finally:
+        P.finish()
+    return P
+
+
+PARTS = {"side": part_side, "again": part_again, "way": part_way, "no": part_no, "project": part_project}
 
 if __name__ == "__main__":
     want = sys.argv[1:] or list(PARTS)

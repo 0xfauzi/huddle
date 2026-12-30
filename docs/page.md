@@ -76,7 +76,7 @@ and the reference differ, this text decides. A rule that cannot hold is changed 
 - Earlier days: a list under the drawing, of the sessions that ran in the project's repositories (the view's `earlier[].projects`). Empty project: one sentence that says what to do.
 
 ## Session, Turn, File
-As in the reference: columns are turns, rows are files; the request hangs from the cut in the strand; the box to write in stands where the next turn will be; a long session folds older turns. Changed lines come from the history step (see below); where a turn has none, say so in words and do not draw zero.
+As in the reference: columns are turns, rows are files; the request hangs from the cut in the strand; the box to write in stands under the drawing (since 30 December 2026; docs/look.md, 8), with what goes in next over it and whether the agent works beside it; a long session folds older turns. Changed lines come from the history step (see below); where a turn has none, say so in words and do not draw zero.
 
 ### Words as they are written (working together, step 5)
 While the agent writes its answer, everyone in the live session reads it appear, not only at the end: Huddle-run Claude

@@ -26,7 +26,15 @@ heavily", then "Yes build it, just ensure it's very well executed with ridiculou
 6. **Nothing claims what is not so.** A right that is raised, or a rule that is loosened, moves only when the window was
    answered: until then `wait` shows what was asked. Taking back is at once.
 7. **Colour is a person.** Everything else is ink, grey and paper.
-8. The strands, type, margins and marks stay as they were agreed (soft strands, clean crossings, one filled button, 28 px).
+
+8. **Nothing done in one part moves another.** A session has three: the drawing, the side beside it (who is in it, what
+   waits, what can be done), and the box to write in, under both. Each has its own room and its own scroll. What opens in the
+   side scrolls in the side; a long draft takes its lines from the foot. The side can be hidden, with one button left of the
+   tabs; what cannot wait is then said over the box. (30 December 2026: "the page jumps around a lot especially when I'm
+   doing stuff on the right pane". Typing had moved the drawing by 132 px, a form by 252.)
+9. **There is always a way back, in one place.** The first thing in the header, named on hover: to the screen before this one,
+   as the browser's Back; one up where there is none. The tabs never move.
+10. The strands, type, margins and marks stay as they were agreed (soft strands, clean crossings, one filled button, 28 px).
 
 ## The kit (`src/web/kit.js`, `HUD.kit`)
 A screen makes no icon, switch, band, tooltip or segmented choice of its own. Every one takes a `key`, unique on the page and

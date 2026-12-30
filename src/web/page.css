@@ -2307,10 +2307,10 @@ body:has(#stop) #dock #next>textarea{max-height:min(calc(round(down,32vh - 12px,
 #dock #next>.act>.key:empty{display:none}
 #dock #next>.working{grid-column:4;grid-row:2;margin:0;padding-left:35px;align-self:center;flex-wrap:nowrap;white-space:nowrap}
 #dock #next>:is(p,div,.cw9b){margin:10px 0 0}
-#dock .peek9{display:flex;align-items:center;gap:12px;margin:0 0 12px 144px;font-size:15px}#dock .peek9>.ic9{margin:0 -6px 0 -8px;flex:none}#dock .peek9 .mono{color:var(--mid);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#dock .peek9:only-child{margin-bottom:0!important;min-height:40px}#dock .peek9{display:flex;align-items:center;gap:12px;margin:0 0 12px 144px;font-size:15px}#dock .peek9>.ic9{margin:0 -6px 0 -8px;flex:none}#dock .peek9 .mono{color:var(--mid);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #map:not(.tiny) #todo{overflow:hidden auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--bar) transparent;align-content:start;margin-right:-28px;padding-right:28px}
-/* what waits reaches out to its strand, over the side's edge */#map:not(.tiny) #todo:has(>.stop){margin:-1px -28px 0 -36px;padding-top:1px;padding-left:36px}
-#map.shut9 :is(#todo,#ends,#next){visibility:hidden;overflow:hidden}#map.shut9 #todo{max-height:0!important;padding:0;margin:0}
+/* what waits reaches out to its strand, over the side's edge */#map:not(.tiny) #todo:has(>.stop){margin-top:-1px;margin-left:-36px;padding-top:1px;padding-left:36px}@media(max-width:899px){#map:not(.tiny) #todo{margin-right:-16px;padding-right:16px}}
+#map.shut9{overflow-x:clip}#map.shut9>#next{display:none}#map.shut9 :is(#todo,#ends,#next){visibility:hidden;overflow:hidden}#map.shut9 #todo{max-height:0!important;padding:0;margin:0}
 /* its ring stays whole at the panel's edge */:is(#side,#side9)>:is(#shut,.shut).kb9:focus-visible{outline-offset:-3px}
 /* back, and the side's own control: always in the same place in the header */
 #goback{margin-left:-10px;margin-right:-4px}#side9b{margin-left:auto;margin-right:6px}#side9b~#zoom{margin-left:0}#side9b .m-pane path{fill:currentColor}#side9b[aria-expanded=true]:not(:hover,:active)::before{opacity:0}
