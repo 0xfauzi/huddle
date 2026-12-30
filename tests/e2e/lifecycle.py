@@ -23,6 +23,8 @@ alice (mbp) and eli (xps) start with no team. Checks:
 """
 import http.client, json, os, re, shutil, socket, subprocess, sys, tempfile, threading, time, traceback
 
+import person
+
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 BIN = os.path.join(ROOT, "target", "debug", "huddle")
 D = tempfile.mkdtemp(prefix="huddle-life-")
@@ -57,6 +59,7 @@ def env(who):
         e.pop(k, None)
     if who not in with_service:
         e["HUDDLE_NO_SERVICE"] = "1"
+    e.update(person.GUIDE_SEEN)
     e.update(HUDDLE_HOME=H[who], HUDDLE_MACHINE=PEOPLE[who], HUDDLE_NO_UPDATE="1",
              HUDDLE_NO_TRAY="1", HOME=home(who), PATH=FAKE_BIN + os.pathsep + os.environ["PATH"],
              CLAUDE_CONFIG_DIR=os.path.join(home(who), ".claude"), DO_NOT_TRACK="1", TERM="xterm",

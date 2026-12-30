@@ -24,6 +24,8 @@ refused with what to do today; doctor's workspace section. Screenshots go to HUD
 import http.client, json, os, re, select, shutil, signal, socket, ssl, stat, subprocess, sys, tempfile, threading, time
 import uuid
 
+import person
+
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 BIN = os.path.join(ROOT, "target", "debug", "huddle")
 D = tempfile.mkdtemp(prefix="huddle-ws-")
@@ -70,6 +72,7 @@ def env(who, **extra):
     agentish = ("CLAUDE", "CODEX", "AI_AGENT", "HUDDLE", "TINCAN", "CURSOR", "GEMINI", "COPILOT", "DISPLAY",
                 "WAYLAND", "BROWSER", "CODER", "CODESPACE", "GITHUB_")
     e = {k: v for k, v in os.environ.items() if not k.startswith(agentish)}
+    e.update(person.GUIDE_SEEN)
     e.update(HOME=HOMES[who], PATH=FAKE_BIN + os.pathsep + os.environ["PATH"], HUDDLE_NO_SERVICE="1",
              HUDDLE_NO_UPDATE="1", HUDDLE_NO_TRAY="1", DO_NOT_TRACK="1", TERM="xterm", USER="coder")
     if who == "alice":

@@ -2,6 +2,10 @@
 build's `HUDDLE_CONFIRM_BIN`) and a command runner that types the code the command shows into it."""
 import os, re, subprocess, threading
 
+# The page's guide (src/web/guide.js) comes over the page once on a computer. In every test but its own
+# (page_guide.py) a computer counts as one that has had it: `env.update(GUIDE_SEEN)`. Debug builds only.
+GUIDE_SEEN = {"HUDDLE_TEST_GUIDE_SEEN": "1"}
+
 
 def window(folder):
     """The stand-in window, written into `folder`: waits up to 30 s for an answer, prints it, and is gone."""

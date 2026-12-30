@@ -824,6 +824,31 @@ project day, one section after New session, "Work asked for", with the underline
   in the tab's count. Pressing its title in Now, opening its row, "Answer bob" or "Seen" reads it; that is kept on this
   computer, by the answer's id, so a newer answer is new again (`task_heads.read`).
 
+## The guide (`guide.js`)
+
+The first time a page shows a team on a computer, five steps go over the real screens: the team, the project's day, a
+session, working together, what waits. A step is a small card with one or two sentences and a thin line to the real
+thing it is about, ending in an open ring, as pointing at a turn has it. It is not a slideshow and not a dialog.
+
+- **Its steps belong to the screens.** The first is that of the screen the page opened on. Next goes to the next step,
+  and to its screen; so does doing what the step is about. When the person goes to another screen by themselves, that
+  screen's step comes; on a screen the guide says nothing about, and while a panel is open, it is away.
+- **Nothing there yet:** the step draws what will stand there (grey, in the page's strands) and points at the action
+  that makes it appear: Make a project, Start a session, Invite someone. Where nothing waits, a dashed outline stands
+  in the place of the header's line.
+- **It takes no room.** The card, the line and the ring are laid over the page; nothing under them moves. The card
+  stands beside what it points at, never over it, and where it covers the fewest words and controls (measured when a
+  step comes and when the page changes under it). A thing out of sight is scrolled into view once. A control under the
+  card that takes the keyboard makes the card move away.
+- **It ends at once** with Escape or Leave the guide. While it is there, the first Escape is the guide's. The keyboard
+  is never taken: Next and Leave the guide come right after the header, and a screen reader hears each step once
+  ("Guide, step 2 of 5. A session. ..."). 260 ms from step to step; none with reduced motion.
+- **Once on a computer.** The page writes `guide_seen = true` to `config.toml` when the guide first comes. Computers
+  that had Huddle before the guide see it once too. Show the guide, on This computer under Less often and in Find,
+  brings it back, from the team on.
+- **The purpose first.** A page opened by a notification or an invitation has no guide until the person has gone on
+  from there, to Team or a project.
+
 ## Checks
 `tests/web/run.js` drives the page by real clicks against a stub daemon (`tests/web/stub.js`): a new person starts
 a team, a second person joins, both reach a live session, then every screen and state on a full sample team and on

@@ -366,6 +366,7 @@ A row whose check fails in the tour fails the part.
 | `config: auto_update` | No screen: installing (new versions) | - |
 | `config: port` | Network, storage: Teammates reach this computer on any free port or port 41641, side by side; Port, one typed | `more = port 41641` |
 | `config: debug_log` | Network, storage: a switch, Write a debug log | `more = Write a debug log` |
+| `config: guide_seen` | Less often: Show the guide (the page writes the key when the guide first comes) | `computer = Show the guide` |
 | `config: inbound.default` | This computer: Messages from teammates' agents to yours: delivered, held for you or refused, side by side | `computer = Messages from teammates` |
 | `config: inbound.people.NAME` | Team: a teammate, Messages from bob's agents | `person = Messages from bob` |
 | `config: folders.PATH` | This computer: Keep a folder off | `computer = Keep a folder off` |

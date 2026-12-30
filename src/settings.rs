@@ -33,6 +33,7 @@ pub const SETTINGS: &[Setting] = &[
     Setting { key: "port", restart: true },
     Setting { key: "debug_log", restart: true },
     Setting { key: "tray", restart: true },
+    Setting { key: "guide_seen", restart: false },
     Setting { key: "notify.show", restart: false },
     Setting { key: "notify.quiet_until", restart: false },
     Setting { key: "notify.tell_quiet", restart: false },
@@ -118,6 +119,16 @@ fn policy_rank(p: Policy) -> u8 {
     }
 }
 
+/// Whether an end-to-end test of something else counts the page's guide as shown (`HUDDLE_TEST_GUIDE_SEEN`), so that
+/// none comes over its pages. Debug builds only, as `paths::test_no_feature`.
+fn guide_seen_in_tests() -> bool {
+    #[cfg(debug_assertions)]
+    let seen = paths::env_var_os("TEST_GUIDE_SEEN").is_some();
+    #[cfg(not(debug_assertions))]
+    let seen = false;
+    seen
+}
+
 /// The value of `key` in `c`, as the page reads it. `inbound.people.<name>` with no entry of its own: null.
 pub fn value(c: &Config, key: &str) -> Value {
     if let Some(p) = person_key(key) {
@@ -140,6 +151,7 @@ pub fn value(c: &Config, key: &str) -> Value {
         "port" => json!(c.port.unwrap_or(0)),
         "debug_log" => json!(c.debug_log),
         "tray" => json!(c.tray),
+        "guide_seen" => json!(c.guide_seen || guide_seen_in_tests()),
         "notify.show" => json!(show_word(c.notify.show)),
         "notify.quiet_until" => json!(c.notify.quiet_until),
         "notify.tell_quiet" => json!(c.notify.tell_quiet),
@@ -422,6 +434,11 @@ pub fn check(now: &Config, key: &str, v: &Value) -> Result<Change> {
                 let b = flag(v, key)?;
                 (Some(b.into()), false, format!("Huddle shows in the menu bar: {}.", on_off(b)))
             }
+            "guide_seen" => {
+                let b = flag(v, key)?;
+                let said = if b { "has been shown on this computer" } else { "comes by itself again" };
+                (Some(b.into()), false, format!("The page's guide {said}."))
+            }
             "notify.show" => {
                 let w = v.as_str().ok_or_else(|| anyhow!("{key}: expected names, words, plain or off"))?;
                 let after = match w {
@@ -606,6 +623,7 @@ mod tests {
             ("port", json!(4000)),
             ("debug_log", json!(true)),
             ("tray", json!(true)),
+            ("guide_seen", json!(true)),
         ] {
             assert!(!raises(k, v), "{k}");
         }
@@ -633,6 +651,7 @@ mod tests {
             assert!(check(&now, k, &v).is_err(), "{k} = {v}");
         }
         assert!(needs_restart("lan") && needs_restart("port") && !needs_restart("share_paths"));
+        assert!(!needs_restart("guide_seen"));
         assert!(!needs_restart("inbound.people.bob"));
     }
 

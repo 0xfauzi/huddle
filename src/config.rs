@@ -40,6 +40,9 @@ pub struct Config {
     /// (read when the daemon starts). Off by default.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub debug_log: bool,
+    /// The page's guide has been shown on this machine, so it does not come by itself again (the page writes it).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub guide_seen: bool,
     pub inbound: Inbound,
     /// Folders whose sessions stay off the network, e.g. `"~/personal" = "off"` (`huddle folder`). The deepest
     /// entry that holds a session's folder decides; `off` is the only value so far.
@@ -330,6 +333,7 @@ impl Default for Config {
             auto_update: true,
             port: None,
             debug_log: false,
+            guide_seen: false,
             inbound: Inbound::default(),
             folders: BTreeMap::new(),
             activity: ActivityConfig::default(),
@@ -436,6 +440,7 @@ impl Config {
         key!(auto_update, true);
         key!(port, None);
         key!(debug_log, false);
+        key!(guide_seen, false);
         // A privacy setting that can't be read fails closed: nothing is logged, the rest of it stands.
         if let Some(value) = table.get("activity") {
             cfg.activity = value.clone().try_into().unwrap_or_else(|error| {

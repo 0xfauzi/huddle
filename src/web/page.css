@@ -2286,7 +2286,6 @@ section.fold9 svg path.tm-hair{stroke-linecap:round}
 #todo .iv9end,#todo .iv9said,#todo .iv9chk small{display:block;color:var(--mid);font-size:14px;line-height:19px}
 #todo .iv9chk small{margin-top:2px}#todo .iv9w{margin-top:10px}#todo .iv9w p{font-size:14px;line-height:20px}
 #todo .iv9mk p{font-size:15px;line-height:22px}
-=======
 /* a rule nobody can answer, said at the top of the project (day.js): on its own line under the people, in the list's flow */
 #who li.g9top{flex-basis:100%;order:99;margin:4px 0 0;color:var(--ink)}#who li.g9top .say{margin:0;max-width:640px;font-size:15px;line-height:22px}#who li.g9top .row9{margin-top:6px}#who li.g9top:has(.g9topa){display:flex;flex-wrap:wrap;align-items:center;gap:4px 18px}#who li.g9top .g9topa{display:flex;flex-wrap:wrap;gap:4px 14px}
 /* a name on Team opens that person (what they did today, the conversation, the rights, taking them out): it looks pressable,
@@ -2346,3 +2345,15 @@ body:has(#stop) #dock :is(#next,#mail9)>textarea{max-height:min(calc(round(down,
 .ns9 .md9 small{margin-top:0;font-size:13px;line-height:18px}
 #map .none9.open{padding-top:26px}
 @media(max-width:899px){.ns9 .md9l{left:-8px;right:auto}}
+@media(max-width:899px){#dock{padding:12px 16px 14px}#dock #next{grid-template-columns:minmax(0,1fr) 40px}#dock #next>*,#dock #next>.act>*{grid-column:1}#dock #next>label{grid-row:2;padding:0 0 4px}#dock #next>textarea{--lh:22px;grid-column:1;grid-row:3}#dock #next>.act>#send{grid-column:2;grid-row:3}#dock #next>.working{grid-column:1/-1;grid-row:4;padding:0;margin-top:10px}#dock #next>.nx9{grid-column:1/-1;display:block}#dock .peek9{margin-left:0}}
+/* ==== the guide (guide.js): a card, a line and a ring laid over the page. It takes no room in it ==== */
+#guide9,.gone9{position:fixed;inset:0;z-index:8;pointer-events:none;transition:opacity .2s}:is(#guide9,.gone9).off{opacity:0}
+.g9s{position:absolute;inset:0;width:100%;height:100%;overflow:visible;transition:opacity .16s}.g9s.none{opacity:0}
+.g9l,.g9r{fill:none;stroke:var(--ink);stroke-width:2;stroke-linecap:round}.g9r{stroke-width:2.2;fill:var(--bg)}.g9g{fill:none;stroke:var(--off);stroke-width:1.5;stroke-dasharray:5 5}
+.g9c{position:absolute;left:0;top:0;width:min(316px,calc(100vw - 24px));overflow:hidden;background:var(--bg);border-radius:14px;padding:14px 16px 12px;box-shadow:0 0 0 1px var(--rule),0 12px 32px rgba(0,0,0,.14);pointer-events:auto}.off>.g9c{pointer-events:none}
+.g9h{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 4px;font-size:16px;line-height:22px}.g9h b{font-weight:600}
+.g9n{flex:none}.g9n path{stroke:var(--bar);stroke-width:4;stroke-linecap:round;fill:none}.g9n .is{stroke:var(--ink)}
+.g9t{margin:0;font-size:15px;line-height:21px;text-wrap:pretty}.g9p:not(:empty){margin:10px 0 8px}.g9d{display:block;width:100%;height:auto}.g9d text{font-size:13px;fill:var(--mid)}
+.g9f{display:flex;align-items:center;justify-content:space-between;margin-top:12px}.g9f .ka9{min-height:32px;font-size:14px}.g9f .k{min-width:72px;justify-content:center;text-align:center}
+@media(prefers-reduced-motion:reduce){#guide9,.gone9,.g9s{transition:none}}
+/* ==== end of the guide ==== */
