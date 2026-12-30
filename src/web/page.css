@@ -274,7 +274,7 @@ button.wy9::after{content:none}button.wy9{animation:bre9 2.4s ease-in-out var(--
 #side9 h3,#side h3.h9{font-size:16px;font-weight:600;margin:44px 0 8px}
 #side9 .shut{float:right;font-size:15px;color:var(--mid);text-decoration:underline;text-underline-offset:3px;line-height:25px}
 #side9 .as{font-size:16px;line-height:22px;color:var(--mid);margin:0 0 4px}
-#side9>.row9{gap:8px 20px}#side9>.row9+p.say{margin-top:12px}#side9>.link9{margin-top:14px}
+#side9>.row9:has(>.ka9){gap:8px 20px}#side9>.row9+p.say{margin-top:12px}#side9>.link9{margin-top:14px}
 .l9{list-style:none;margin:6px 0 0;padding:0;font-size:15px;line-height:21px}.l9 li{display:grid;grid-template-columns:1fr auto;align-items:start;gap:0 14px;padding:8px 0}
 .l9 li b{font-weight:500;display:block}.l9 li span{color:var(--mid);font-size:15px;line-height:20px;display:block}
 .l9 li>.lnk,.l9 li>.did9{font-size:15px;margin-top:2px}
@@ -985,14 +985,14 @@ button.mr9b:hover .mr9n b{text-decoration:underline;text-decoration-thickness:2p
 .rg-acts{gap:12px}
 .rg-acts .row9{margin-top:0}
 .rg-said{margin:0}
-.rg-give{width:440px;gap:14px}
+.rg-stage .tm-acts:not(.nar){margin-top:-1.5px}.rg-give{width:425px;gap:14px}
 .rg-sent{margin:0}.rg-sent .pick{font-weight:600}
 /* targets: a short pick ("bob") and a link are pressed over a larger box than their words */
 .rg-sent .pick{position:relative}.rg-sent .pick::after{content:'';position:absolute;left:-6px;top:-4px;bottom:-4px;right:-6px;min-width:44px}
 .rg-give .lnk,.rg-acts .lnk,.rg-strip .lnk,.rg-h3 .lnk{padding-block:3px}
 @media (max-width:560px){.rg-sent .pick::after{top:-12px;bottom:-12px}}
 .rg-sent.s{font-size:17px;line-height:28px}
-.rg-give .bad{margin:0}.rg-give .row9{margin-top:0}.rg-give .wc{padding-top:0}
+.rg-give .bad{margin:0}.rg-give .row9{margin-top:0;column-gap:20px}.rg-give .wc{padding-top:0}
 .rg-stage .tm-axis{height:34px}
 .rg-stage .tm-t.rg-after{color:var(--mid)}
 .rg-band{stroke:none;transition:fill .3s}
@@ -1374,7 +1374,7 @@ ul.hl9 li .k{grid-column:3;grid-row:1}
 @media(min-width:900px){#side:not(.in){top:70px;right:12px;width:376px;padding-top:6px;padding-right:16px;overflow-x:hidden}}
 @media(min-width:900px){#side9{top:70px;right:18px;width:374px;padding-top:6px;padding-right:10px}}
 /* below 900 the panel stands in the page, as tall as it is: nothing in it is cut, a focus ring included */
-@media(max-width:899px){#side9{overflow:visible}}
+@media(max-width:899px){#side9{overflow:visible;scroll-margin-top:26px}}
 /* (p9-team, keyboard) at 200% on a wide screen (720 wide) the session's line (its project, Write to it) wraps under the
    name rather than going: it is the only way to them by keyboard */
 @media(min-width:561px) and (max-width:899px){header p#where{display:block;order:9;flex-basis:100%;margin:2px 0 0;font-size:13px;line-height:18px}header p#where:empty{display:none}header p#where button{font-size:inherit;line-height:inherit}}

@@ -179,7 +179,7 @@ R.access=(M,o)=>{const Wd=o.width,narrow=!!o.narrow,me=M.me,now=M.now;
   for(const t of it){const g=t.g,live=g.state==='live',give=g.state==='give',w=W[g.right],tc=t.side==='they'?col:mine,ty=t.y,grey=!live&&!give;
    const gg=sv('g',{class:'rg-th'+(grey?' old':'')+(give?' give':''),'data-g':g.id});gMid.append(gg);
    /* rights that leave the strand together fan out as one: the same length of bend, so that none cuts across another */
-   const xs=t.x1,tr=Math.max(ramp,...it.filter(q=>q.side===t.side&&Math.abs(q.x1-xs)<ramp).map(q=>Math.abs(q.y-yh)*1.1)),xe=live||give?c.nowX:t.x2,fresh=live&&!t.pre&&xe-xs<tr,xeR=fresh?xs+tr:xe;
+   const xs=t.x1,tr=Math.min(live||give?Math.max(ramp*.5,(t.x2-(give?c.nowX:xs))*.7):1e9/* (the bend is done before the ring, where the right ends) */,Math.max(ramp,...it.filter(q=>q.side===t.side&&Math.abs(q.x1-xs)<ramp).map(q=>Math.abs(q.y-yh)*1.1))),xe=live||give?c.nowX:t.x2,fresh=live&&!t.pre&&xe-xs<tr,xeR=fresh?xs+tr:xe;
    /* to now: a ribbon that leaves the strand, and for one that ran out, bends back into it */
    if(!give){/* a right that ran out sooner than its bend takes it shorter, so that it is drawn at its height for the minutes it lasted;
     one taken back (or ended with its person) that soon keeps the bend every right leaves the strand with, and is cut where
@@ -401,7 +401,7 @@ S.draw=()=>{if(!ui.A||!ui.T){D.mount(h('section',{id:'rights'},h('p',{cls:'lead9
  const G=R.access(M,{width:Wd,narrow,panel,give:showGive,cutNow:ui.cutNow,sel:ui.sel,focus:ui.panel||(giving?ui.give.to:null),
   onName:n=>openPerson(n),onTake:g=>take(g),onSel:g=>{ui.sel=g?(g.id||g):null;C.redraw()}});
  if(giving||panel)G.stage.classList.add('dim');
- if(!narrow&&!panel){const ax=h('div',{cls:'tm-acts'},HUD.kit.act('team','The team',()=>HUD.nav.place('team'),{key:'rg:team'}),HUD.kit.act('computer','This computer',()=>HUD.nav.place('computer'),{key:'rg:computer'}));D.at(ax,G.nameX,0);G.stage.querySelector('.tm-axis').append(ax)}
+ if(!narrow&&!panel){const ax=h('div',{cls:'tm-acts kl9'},HUD.kit.act('team','The team',()=>HUD.nav.place('team'),{key:'rg:team'}),HUD.kit.act('computer','This computer',()=>HUD.nav.place('computer'),{key:'rg:computer'}));D.at(ax,G.nameX,0);G.stage.querySelector('.tm-axis').append(ax)}
  sec.append(G.stage);
  const any=M.rows.some(r=>r.items.length);
  if(narrow&&any&&!panel&&!giving)sec.append(R.list(M,{sel:ui.sel,onSel:id=>{ui.sel=id;C.redraw()},onTake:g=>take(g),onName:n=>openPerson(n)}));
