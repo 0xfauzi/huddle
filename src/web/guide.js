@@ -105,7 +105,7 @@ function curve(b,p){const ex=Math.max(b.l+18,Math.min(b.r-18,p.x)),ey=Math.max(b
 const on9=([a,b,c,d],u)=>{const v=1-u,f=i=>v*v*v*a[i]+3*v*v*u*b[i]+3*v*u*u*c[i]+u*u*u*d[i];return[f(0),f(1)]};
 function choose(a,w,hgt,keep){const T=things(),L=T.filter(t=>t.w>=3||t.r-t.l>40&&t.b-t.t<40),W=innerWidth,H=innerHeight,E=edge(),m=GAP+R*2+4,A={l:a.l-m,t:a.t-m,r:a.r+m,b:a.b+m};
  const bad=p=>{let c=p.x<R+2||p.x>W-R-2||p.y<R+2||p.y>H-R-2?1e6:0;const o={l:p.x-R-1,r:p.x+R+1,t:p.y-R-1,b:p.y+R+1};for(const t of L)if(cut(o,t)>0)c+=t.w>=3?16000:1500;return c};
- const cost=(x,y,near)=>{const b={l:x,t:y,r:x+w,b:y+hgt},o=cut(b,A);if(o>0)return{c:1e9+o};const f={l:x-8,t:y-8,r:b.r+8,b:b.b+8};let c=0;for(const t of T)c+=cut(f,t)*t.w;if(near&&c>near)return{c};
+ const cost=(x,y,near)=>{const b={l:x,t:y,r:x+w,b:y+hgt},o=cut(b,A);if(o>0)return{c:1e9+o};const f={l:x-8,t:y-8,r:b.r+8,b:b.b+8};let c=0;for(const t of T){const o=cut(f,t);/* (a word half under the card looks worse than its area says) */if(o>0)c+=o*t.w+(t.w>=3?1800:0)}if(near&&c>near)return{c};
   let best=null;for(const p of spots(a,b)){const q=OUT[p.s];/* a side that looks away from the card: the line would come round the thing */const ex=Math.max(b.l,Math.min(b.r,p.x))-p.x,ey=Math.max(b.t,Math.min(b.b,p.y))-p.y;if(ex*q[0]+ey*q[1]<=0)continue;
    const v=curve(b,p),d=Math.hypot(ex,ey);let k=bad(p)+d*14+Math.max(0,d-240)*150+Math.max(0,30-d)*90,N=Math.min(24,Math.max(8,Math.ceil(v.n/14)));let over=false;for(let i=1;i<N;i++){const[X,Y]=on9(v.pts,i/N);for(const t of L)if(X>t.l-3&&X<t.r+3&&Y>t.t-1&&Y<t.b+1){k+=t.w>=3||t.line?9000:1500;if(t.w>=3)over=true}}
    if(!best||k<best.k)best={k,s:p.s,over}}
@@ -132,7 +132,7 @@ function paint(now){const a=target();if(!a||!box){el.svg.classList.add('none');r
  const{n,pts}=curve(b,p),f=pts.map(q=>q.map(v=>v.toFixed(1)).join(' '));el.line.setAttribute('d',`M${f[0]}C${f.slice(1).join(' ')}`);
  el.ring.setAttribute('cx',p.x.toFixed(1));el.ring.setAttribute('cy',p.y.toFixed(1));
  /* no place for the line but through words (a narrow window): the ring alone says where */el.line.style.opacity=box.over?0:1;const g=shown.ghost&&shown.box;el.ghost.style.display=g?'':'none';if(g){for(const[k,v]of Object.entries({x:g.left+1,y:g.top+1,width:g.right-g.left-2,height:g.bottom-g.top-2}))el.ghost.setAttribute(k,v)}
- el.svg.classList.toggle('none',!inSight(a)||n<4||shown.ghost&&!g/* (its place is only told: nothing stands there to ring) */);if(u>=1)from=null}
+ el.svg.classList.toggle('none',!inSight(a)||n<4||!!shown.ghost&&!g/* (its place is only told: nothing stands there to ring) */);if(u>=1)from=null}
 function track(ms=0){busyTill=Math.max(busyTill,performance.now()+ms);if(!raf&&G.on)raf=requestAnimationFrame(tick)}
 function tick(now){raf=0;if(!G.on)return;look();if(!away)paint(now);if(from||now<busyTill)raf=requestAnimationFrame(tick)}
 

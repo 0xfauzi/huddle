@@ -134,3 +134,9 @@ or keeps someone out. Everything else is written here and does not hold anything
   right edge" reads 69 px; it reads the same with the page files from before this look.
 - Writing together at 720 and below, the line under a person's band shows only on hover, focus and while it waits for
   Huddle's window: the strands stand closer there.
+- tests/web/run.js (the page on a stub, not in CI) has fallen behind the page: "Give it to", "Give ben more" and "Try now"
+  are no longer where it presses, and it calls "text over text" for a person's line on the project's day that a picture
+  shows clean. The same in 0.1.8.
+- Opening a session draws in two steps, and a project stands without its words for about half a second (seen in the
+  owner's recording of 30 December). "Ask to look" still pushes the drawing down.
+- The page is looked at in WebKit by hand only; CI runs Chromium.
