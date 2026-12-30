@@ -1408,7 +1408,7 @@ function project0(resize){const M=$('#map'),V=$('#proj'),was=!M.hidden&&opened&&
    else b.style.height='62px';
    g.append(b);const bh=b.offsetHeight;add+=bh+22}
   if(add){cv.style.height=parseFloat(cv.style.height)+add+'px';if(cv.dataset.h0!=null)delete cv.dataset.h0}}}
- if(n)weave(cv,X,Y,k,SX,X(t1));if(n&&!sm)HUD.screens.day?.stitch?.(cv,L.filter(s=>!s.fold9),X,Y,k,mins,X(t1));if(zon)HUD.zoom.fade(cv,cv.querySelectorAll(':scope>section.sess>svg,#threads,#knots,#stitch,.stitch2'));
+ if(n)weave(cv,X,Y,k,SX,X(t1));if(n&&!sm)HUD.screens.day?.stitch?.(cv,L.filter(s=>!s.fold9),X,Y,k,mins,X(t1));if(zon)HUD.zoom.cut(cv,cv.querySelectorAll(':scope>section.sess>svg,#threads,#knots,#stitch,.stitch2'));
  /* what waits, or a name's words, are taller or lower than the rows gave them room for: drawn once more, with their heights known */
  if(n&&!sm&&!project0.again){let ch=false;const know=(M,id,H)=>{if(Math.abs((M.get(id)||0)-H)>3){H?M.set(id,H):M.delete(id);ch=true}};for(const g of cv.querySelectorAll(':scope>section.sess')){const e=g.querySelector(':scope>.en'),l=g.querySelector(':scope>.lb');if(!U.side)know(TALL,g.dataset.s,e&&e.offsetHeight>60?e.offsetHeight:0);if(l)know(LBH,g.dataset.s,l.offsetHeight)}
   if(ch){project0.again=1;try{return project0(resize)}finally{project0.again=0}}}

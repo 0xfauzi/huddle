@@ -9,7 +9,7 @@
    words and the hands on the hours), fade (the soft edge where strands run on out of it), hit (a target a short
    session can be pressed by), outside (the line naming the sessions outside it). */
 {
-const MIN=60000,LEAST=5,EDGE=26;
+const MIN=60000,LEAST=5;
 const Z={};HUD.zoom=Z;
 const ST=new Map();try{for(const[k,v]of JSON.parse(sessionStorage.getItem('huddle.zoom')||'[]'))ST.set(k,v)}catch(e){}
 const keep=()=>{try{sessionStorage.setItem('huddle.zoom',JSON.stringify([...ST]))}catch(e){}};
@@ -43,14 +43,13 @@ Z.rows=(p,L,span9,waits)=>{if(!G||G.p!==p||!Z.on(p)){held=null;return{L,out:[]}}
  const inn=s=>{const[x,y]=span9(s);return waits(s)||y>=a&&x<=b};return{L:L.filter(inn),out:L.filter(s=>!inn(s))}};
 /* page.js tells the geometry of the clock it has just drawn: the day [d0, d1], the window, X's left (x0) and width (w) */
 Z.geo=g=>{if(G&&G.p!==g.p){held=null}G=g};
-/* where strands run on past an edge of the window they fade out over EDGE px, never cut square (THEME 1); one mask for
-   every drawing in #cv, in #cv's own px */
-Z.fade=(cv,els)=>{if(!G)return;const cutL=G.v0>G.d0+1e-3,cutR=G.v1<G.d1-1e-3,L=G.x0,R=G.x0+G.w;let m=document.getElementById('zfade');
- if(!cutL&&!cutR){return}
- if(!m){m=C().sv('svg',{id:'zfade',width:0,height:0,'aria-hidden':'true',style:'position:absolute;width:0;height:0'});const sv=C().sv,box={x:-4000,y:-4000,width:12000,height:200000},d=sv('defs',{}),k=sv('mask',{id:'zfm',maskUnits:'userSpaceOnUse',...box});k.append(sv('rect',{...box,fill:'url(#zfg)'}));d.append(sv('linearGradient',{id:'zfg',gradientUnits:'userSpaceOnUse'}),k);m.append(d);document.body.append(m)}
- const g=m.querySelector('#zfg'),x1=L-EDGE*.35,x2=R+EDGE*.35;g.setAttribute('x1',x1);g.setAttribute('x2',x2);const at=x=>((x-x1)/(x2-x1)).toFixed(4);
- g.replaceChildren(...[[0,cutL?0:1],[at(L+(cutL?EDGE:0)),1],[at(R-(cutR?EDGE:0)),1],[1,cutR?0:1]].map(([o,a])=>C().sv('stop',{offset:o,'stop-color':'#fff','stop-opacity':a})));
- for(const s of els){if(!s||s.querySelector(':scope>g.zf9'))continue;const w=C().sv('g',{class:'zf9',mask:'url(#zfm)'});w.append(...s.childNodes);s.append(w)}};
+/* where strands run on past an edge of the window: at the left they run off the page's own edge, at the right they end
+   at the window's (flat, docs/look.md: never a fade); one clip for every drawing in #cv, in #cv's own px */
+Z.cut=(cv,els)=>{if(!G)return;const cutL=G.v0>G.d0+1e-3,cutR=G.v1<G.d1-1e-3,R=G.x0+G.w;let m=document.getElementById('zcut');
+ if(!cutL&&!cutR)return;const sv=C().sv;
+ if(!m){m=sv('svg',{id:'zcut',width:0,height:0,'aria-hidden':'true',style:'position:absolute;width:0;height:0'});const d=sv('defs',{}),k=sv('clipPath',{id:'zcp',clipPathUnits:'userSpaceOnUse'});k.append(sv('rect',{x:-4000,y:-4000,height:200000}));d.append(k);m.append(d);document.body.append(m)}
+ m.querySelector('rect').setAttribute('width',4000+(cutR?R:20000));
+ for(const s of els){if(!s||s.querySelector(':scope>g.zf9'))continue;const w=sv('g',{class:'zf9','clip-path':'url(#zcp)'});w.append(...s.childNodes);s.append(w)}};
 /* a session's target: its true span, at least 28 px wide (centred on it), never beyond the window */
 Z.hit=(ov,xa,xb)=>{const L=G?G.x0-4:-1e9,R=G?G.x0+G.w+4:1e9;let a=Math.max(L,xa),b=Math.min(R,xb);if(b<a){ov.hidden=true;return}const need=28;if(b-a<need){const c=(a+b)/2;a=Math.max(L,c-need/2);b=Math.min(R,a+need);a=Math.min(a,b-need)}ov.style.left=a+'px';ov.style.width=b-a+'px'};
 /* the words on the clock: which part of the day, and the way back to now when the window stands in the past; the hours

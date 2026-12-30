@@ -2113,7 +2113,7 @@ section.fold9 svg path.tm-hair{stroke-linecap:round}
 .hap9.one{grid-template-columns:minmax(0,1fr)}.hap9.side{margin-right:432px}@media(max-width:899px){.hap9{margin:0 16px}}
 .hap9 h2{margin:0 0 8px;font-size:15px;line-height:20px;font-weight:600}.hap9 h2+h3{margin-top:0}/* (8 px from a heading to its own line; Now's first line on the row of the feed's choices) */.hap9 h3{margin:14px 0 2px;font-size:13px;line-height:18px;font-weight:600;color:var(--ink)}
 .hap9f{margin:0 0 14px;font-size:14px;line-height:22px;color:var(--mid)}.hap9fr{display:flex;flex-wrap:wrap;align-items:center;gap:10px 20px}.hap9fl{margin:8px 0 0;font-size:13px;line-height:18px}.hap9pk .pick{font-size:14px;font-weight:500;color:var(--ink);text-decoration-thickness:1px;text-underline-offset:4px}
-.hap9l>li.part{opacity:.28}.hap9l{scroll-snap-type:y proximity}.hap9l>li{scroll-snap-align:end}.hap9l{position:relative;list-style:none;margin:0;padding:0 0 2px;max-height:416px;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;border-radius:2px}
+.hap9l>li.part{opacity:0}.hap9l{scroll-snap-type:y proximity}.hap9l>li{scroll-snap-align:end}.hap9l{position:relative;list-style:none;margin:0;padding:0 0 2px;max-height:416px;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;border-radius:2px}
 .hap9r,.hap9g,.hap9l>.hap9e{display:grid;grid-template-columns:52px 22px minmax(0,1fr);align-items:baseline;padding:4px 0;font-size:14px;line-height:19px;color:var(--mid)}
 .hap9r time,.hap9g time{font-variant-numeric:tabular-nums;color:var(--mid)}.hap9r>i{align-self:start;margin-top:8px;/* on the first line's words */width:14px;height:3px;border-radius:2px;background:var(--who)}
 .hap9r .nwrap9,.mw9l2 .nwrap9{white-space:nowrap}.hap9r b{font-weight:600;color:var(--ink)}

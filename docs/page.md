@@ -34,7 +34,7 @@ and the reference differ, this text decides. A rule that cannot hold is changed 
   and there plus and minus zoom, the arrows move by a quarter, Home goes to the day's start, End or N back to now, 0
   to the whole day. Five minutes is the least shown. A window that ends at now follows now; one that ends in the past
   stays there whatever arrives, its end time grey where now was, and "Back to now" before the three words. Strands
-  that run on past an edge fade out there (never cut square). Sessions with nothing in the window leave the drawing
+  that run on past the left edge run off the page; at the right they end with the window (no fades). Sessions with nothing in the window leave the drawing
   (never one that waits for this person) and are named once under it, each name bringing the window to its session;
   while a hand moves the window the rows stay as they were and are counted again when it lets go. The window is kept
   per project for the tab: opening a session and coming back finds it. A session's target is at least 28 px wide
