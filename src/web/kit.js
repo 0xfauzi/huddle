@@ -81,8 +81,10 @@ const style=(o,n)=>{const w=new Set([...n.style]);for(const p of[...o.style])if(
 const kits=L=>{const m=new Map;for(const r of L)if(r.nodeType===1)for(const e of[...(r.matches('[data-kit]')?[r]:[]),...r.querySelectorAll('[data-kit]')])if(!m.has(e.dataset.kit))m.set(e.dataset.kit,e);return m};
 /* old and new both stand in the page: the old controls move over to their places in the new drawing */
 /* (the browser lets a movement go on only under a parent it has styled already: one style pass over the new drawing first) */
+/* moved with its state. The browser brings a control that has the keyboard into view as it is moved: each drawing would scroll the page to it, where the person had scrolled it away. What scrolled it is put back */
+K.move=(o,at)=>{const L=[];if(o.contains(document.activeElement))for(let p=at.parentElement;p;p=p.parentElement)if(p.scrollHeight>p.clientHeight)L.push([p,p.scrollTop]);at.parentNode.moveBefore(o,at);for(const[p,y]of L)if(p.scrollTop!==y)p.scrollTop=y};
 K.stay=(old,neu)=>{const O=kits(old);if(!O.size)return;const N=kits(neu);for(const n of N.values())if(n.isConnected&&n.parentElement)getComputedStyle(n.parentElement).display;for(const[k,n]of N){const o=O.get(k);if(!o||o===n||o.nodeName!==n.nodeName||!n.isConnected||!o.isConnected)continue;
- if(n.parentNode.moveBefore){try{n.parentNode.moveBefore(o,n)}catch(e){continue}n.remove();take(o,n)}
+ if(n.parentNode.moveBefore){try{K.move(o,n)}catch(e){continue}n.remove();take(o,n)}
  /* a browser that cannot move an element with its state: the same control is put into the new drawing as it stood, with the
     keyboard if it had it, and takes the new state from there. Only a movement on its way then is cut short */
  else{const a=document.activeElement,f=a&&o.contains(a)?a:null;n.replaceWith(o);if(f)f.focus({preventScroll:true});getComputedStyle(o).width;for(const x of o.querySelectorAll('*'))getComputedStyle(x).width;take(o,n)}}};

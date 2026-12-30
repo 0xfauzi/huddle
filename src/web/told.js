@@ -25,8 +25,8 @@ function place(){const p=HUD.nav.where();if(p==='team')return'team';if(p==='sess
 function drawn(own){const out=new Set,H=innerHeight;for(const e of document.querySelectorAll('[data-fy]')){if(own&&e.closest('#waits'))continue;const r=e.getBoundingClientRect();/* what the session page's own column draws counts as shown, scrolled out of view or not (the column is the place for it) */const col9=!!e.closest('#todo');if(!r.width&&!r.height||!col9&&(r.bottom<=0||r.top>=H))continue;/* what is dimmed or faded out (an open panel steps the day back) is not shown: what waits there is in the line, or its count. An entrance (an animation running) counts as shown: the line is read again each second */{let o=1;for(let a=e;a&&a!==document.body;a=a.parentElement)if(!a.getAnimations?.().length)o*=+getComputedStyle(a).opacity;if(o<.5)continue}for(const k of e.dataset.fy.split(' '))if(k)out.add(k)}
  /* a session's own page draws what its agent asks of its host and what guests suggest there (follow.js) */
  const pl=place();if(pl.startsWith('session:'))for(const w of C.view()?.waiting||[])if(w.session===pl.slice(8)&&/^(permission|suggestion|hosted)$/.test(w.kind))out.add(`${w.kind==='hosted'?'suggestion':w.kind}:${w.id}`);
- /* and who asks it for the wheel (wheel.js) */
- if(pl.startsWith('session:'))for(const t of all())if(t.kind==='drive-ask'&&t.session===pl.slice(8))out.add(t.key);
+ /* and who asks it for the wheel (wheel.js); and the same requests and suggestions as this page is told of them, a second before the day is read again: the line in the header came and went for what the page already showed */
+ if(pl.startsWith('session:'))for(const t of all())if(/^(drive-ask|permission|suggestion)$/.test(t.kind)&&sidOf(t)===pl.slice(8))out.add(t.key);
  /* and, to one who may join it, its Join (the right column's first words) */
  if(pl.startsWith('session:')&&document.querySelector('#next,#todo'))out.add('join:'+pl.slice(8));
  return[...out].sort()}

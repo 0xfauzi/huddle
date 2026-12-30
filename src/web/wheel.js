@@ -15,6 +15,7 @@ const ICON=t=>/^Let .* drive$|^Ask to drive$|^Take it$/.test(t)?'hand':/^Not now
 const kact=(t,on,o={})=>{const b=HUD.kit.act(ICON(t),t,on,{key:'wh:'+t,label:o['aria-label']});if(o.id)b.id=o.id;return b};
 const btn=(t,on,cls,o={})=>kact(t,on,o);
 const lnk=(t,on,o={})=>kact(t,on,o);
+/* in a black box: the same two pills as every other black box (Allow once, Do not allow) */const yes=(t,on)=>HUD.kit.btn(ICON(t),t,on,{key:'wh:'+t}),no=(t,on)=>HUD.kit.btn(ICON(t),t,on,{key:'wh:'+t,open:1});
 const soft=t=>h('p',{cls:'wh9 soft9'},t);
 const ink=t=>h('p',{cls:'wh9'},t);
 /* a quote in someone's colour: what they said, or asked (the theme's mark for a person's words) */
@@ -33,8 +34,9 @@ W.row=(S,p,b,isHost)=>{const w=S.info?.wheel||{};/* the host: one the wheel goes
 /* The lines of the right column, after what waits for the box. */
 W.lines=(S,isHost)=>{const out=[],w=S.info?.wheel||{},ME=HUD.boot?.me,ag=S.ag||'Claude',L=label(S),hs=S.host;if(!S.live)return out;
  if(isHost){
+  if((w.asked||[]).length)W.why.delete(S.sid);/* (they ask again: the line why it was taken back is past) */
   for(const p of w.asked||[])out.push(stop(`${p} asks to drive ${L}`,`${p}\u2019s prompts go into your ${ag==='Claude'?'Claude Code':ag} without you. ${ag}\u2019s requests still come to you. You can take the wheel back at once.`,
-   [btn(`Let ${p} drive`,()=>act({act:'pass',person:p})),lnk('Not now',()=>act({act:'wheel',what:'not_now',person:p}))]));
+   [yes(`Let ${p} drive`,()=>act({act:'pass',person:p})),no('Not now',()=>act({act:'wheel',what:'not_now',person:p}))]));
   if(w.offered)out.push(soft(`You offered ${w.offered} the wheel. It moves when ${w.offered} says yes.`),h('p',{cls:'wh9u'},lnk('Withdraw',()=>act({act:'wheel',what:'withdraw'}))));
   if(w.next)out.push(ink(`${w.next} drives when this turn ends.`),h('p',{cls:'wh9u'},lnk('Keep the wheel',()=>act({act:'wheel',what:'cancel'}))));
   if(S.driver&&S.driver!==hs&&w.turns)out.push(ink(`${S.driver} drives, turn ${Math.max(1,w.turns[0])} of ${w.turns[1]}. The wheel comes back to you after the last.`));
@@ -44,7 +46,7 @@ W.lines=(S,isHost)=>{const out=[],w=S.info?.wheel||{},ME=HUD.boot?.me,ag=S.ag||'
    out.push(h('div',{cls:'wh9w'},h('label',{cls:'wh9l',for:'why9'},`Why, for ${to} (optional)`),f,h('div',{cls:'wh9b'},btn(`Send to ${to}`,send,'k s'),lnk('Not now',()=>{W.why.delete(S.sid);X().redraw()}))))}
  }else{
   if(w.offered===ME)out.push(stop(`${hs} offers you the wheel of ${L}`,`Your prompts go into ${hs}\u2019s ${ag==='Claude'?'Claude Code':ag} without ${hs}. ${hs} can take it back at once.`,
-   [btn('Take it',()=>act({act:'wheel',what:'take_it'})),lnk('Not now',()=>act({act:'wheel',what:'not_now'}))]));
+   [yes('Take it',()=>act({act:'wheel',what:'take_it'})),no('Not now',()=>act({act:'wheel',what:'not_now'}))]));
   if((w.asked||[]).includes(ME))out.push(soft(`You asked ${hs} for the wheel of ${L}.`),h('p',{cls:'wh9u'},lnk('Withdraw',()=>act({act:'wheel',what:'withdraw'}))));
   if(w.next===ME)out.push(ink(`${hs} lets you drive. You drive when this turn ends.`));
   else if(w.next)out.push(ink(`${w.next} drives when this turn ends.`));

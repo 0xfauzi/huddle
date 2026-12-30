@@ -16,8 +16,8 @@ let TO=null,toAt=0,toBusy=false;
 R.addr=id=>{if(!toBusy&&Date.now()-toAt>30000){toBusy=true;API.writeTo().then(r=>{const was=addr(id);TO=r.sessions||[];if(addr(id)!==was)C.redraw()},()=>{}).finally(()=>{toBusy=false;toAt=Date.now()})}return addr(id)};
 const addr=id=>{const s=(TO||[]).find(x=>x.activity===id);if(!s)return null;return TO.some(x=>x!==s&&x.person===s.person&&x.name===s.name)?s.session:`${s.person}/${s.name}`};
 /* one press copies it: at the end of a session's head, and of the panel a teammate's row opens (page.js) */
-let done=null;
-R.copy=id=>{const a=R.addr(id);return a?C.h('button',{cls:'lnk',title:a,'aria-label':done===id?null:`Copy its address, ${a}`,'data-k':'addr:'+id,on:()=>{const no=()=>C.say(`This browser did not let the page copy. The address is ${a}.`);if(!navigator.clipboard?.writeText)return no();navigator.clipboard.writeText(a).then(()=>{C.say('Copied.');done=id;C.redraw();setTimeout(()=>{if(done===id){done=null;C.redraw()}},3000)},no)}},done===id?'Copied.':'Copy its address'):null};
+let done=null,wide=0;
+R.copy=id=>{const a=R.addr(id);return a?C.h('button',{cls:'lnk',title:a,'aria-label':done===id?null:`Copy its address, ${a}`,'data-k':'addr:'+id,css:done===id?`display:inline-block;text-align:left;min-width:${wide}px`:null,on:e=>{/* (as wide as it was while it says Copied.: End, beside it, does not come under the pointer) */if(done!==id)wide=e.currentTarget.getBoundingClientRect().width;const no=()=>C.say(`This browser did not let the page copy. The address is ${a}.`);if(!navigator.clipboard?.writeText)return no();navigator.clipboard.writeText(a).then(()=>{C.say('Copied.');done=id;C.redraw();setTimeout(()=>{if(done===id){done=null;C.redraw()}},3000)},no)}},done===id?'Copied.':'Copy its address'):null};
 /* the sentence under a write box: what reading it there waits for */
 R.words=(person,name,id)=>R.of(person,name,id)?.words||'';
 }
