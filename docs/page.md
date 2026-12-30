@@ -78,6 +78,20 @@ and the reference differ, this text decides. A rule that cannot hold is changed 
 ## Session, Turn, File
 As in the reference: columns are turns, rows are files; the request hangs from the cut in the strand; the box to write in stands under the drawing (since 30 December 2026; docs/look.md, 8), with what goes in next over it and whether the agent works beside it; a long session folds older turns. Changed lines come from the history step (see below); where a turn has none, say so in words and do not draw zero.
 
+- **How the agent asks is chosen here** (`W.modeBox`, write.js). Over the box of a session Huddle runs, and on New
+  session, one line says what Claude Code does without asking and opens the list: asks before edits and commands, edits
+  without asking, decides itself (auto), plans only. A looser one than confirmed so far is asked in Huddle's own window;
+  a tighter one holds at once. The next new session starts in the last one chosen. The list opens to the side with room,
+  keeps the keyboard through redraws, and is never cut by the window. A session in a plain terminal keeps Claude Code's
+  own mode, and has no such line.
+- **A box for one's own session that is not live** (`#mail9`): it writes to that agent's inbox, and says over the box
+  when the agent will read it.
+- **What waits does not move under the pointer** (`stay`, `holdTS`): not when rows above it change, not when the side it
+  scrolls in grows or gets shorter, and not when the page itself gets shorter. It settles once the pointer has left.
+- **A long draft makes room first.** Beside a request, the rows close up, then the draft shows fewer lines (three at
+  least), and only then does the command scroll.
+- **Going back to Team keeps its scroll**, and the health check runs at most once in 30 minutes, not on each visit.
+
 ### Words as they are written (working together, step 5)
 While the agent writes its answer, everyone in the live session reads it appear, not only at the end: Huddle-run Claude
 Code (`--include-partial-messages`), Codex (`item/agentMessage/delta`). The host's Huddle gathers the pieces for 100 ms
@@ -836,6 +850,10 @@ thing it is about, ending in an open ring, as pointing at a turn has it. It is n
 - **Nothing there yet:** the step draws what will stand there (grey, in the page's strands) and points at the action
   that makes it appear: Make a project, Start a session, Invite someone. Where nothing waits, a dashed outline stands
   in the place of the header's line.
+- **Alone in a team**, working together is told on Team, where people are asked in, not on a session nobody can be asked
+  into.
+- **Card and line keep off the strands** where there is room: a turn is pointed at from below its strand. Where the
+  line could only go through words (a narrow window), the ring stands alone.
 - **It takes no room.** The card, the line and the ring are laid over the page; nothing under them moves. The card
   stands beside what it points at, never over it, and where it covers the fewest words and controls (measured when a
   step comes and when the page changes under it). A thing out of sight is scrolled into view once. A control under the

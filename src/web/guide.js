@@ -45,7 +45,7 @@ const STEPS=[
    const s=inDay();if(s)return{e:s,t:'Press a session of yours to open it: its turns, the files it changed and what it said.'};
    const e=word('#proj','Start a session')||word('#proj','New session')||word('#proj','Make a project');
    return e&&{e,t:'Open a session of yours and you see each turn: what was asked, what the agent did, the files it changed. Under it is a box to write in.',draw:'session'}}},
- {id:'together',name:'Working together',on:['session','team'],go(){const s=place()==='session'?null:mineOpen();if(s)HUD.nav.session(s.id);else if(place()!=='session')HUD.nav.place('team')},
+ {id:'together',name:'Working together',on:['session','team'],go(){const at=place(),s=at==='session'||alone()?null:mineOpen();if(s)HUD.nav.session(s.id);/* (nobody here to ask into it: told on Team) */else if(at!=='team'&&(at!=='session'||!this.at()))HUD.nav.place('team')},
   door(){return place()==='session'?[zoom('session'),'Press Session to see the whole session again.']:null},
   at(){const p=place();if(p==='session'){if(level()!=='session')return null;
     const g=first('[data-kit="wh:Ask to drive"]');if(g)return{e:g,t:'You see this session live. Suggest something in the box, or ask to drive: then what you write goes straight to the agent.'};
@@ -59,7 +59,7 @@ const STEPS=[
  {id:'waits',name:'What waits for you',on:['team','project','session'],go(){},
   at(){const w=first('#waits:not([hidden]) .k')||first('.tm-waits .k','.tm-waits'),end=' You find this guide again on This computer.';
    if(w)return{e:w,t:'Requests and messages for you come here, on every screen. Answer them in place.'+end};
-   return{ghost:true,e:zoom('team'),t:'Nothing waits now. A request or a message for you shows up here, on every screen.'+end}}}];
+   return{ghost:true,e:zoom('team'),t:`Nothing waits now. A request or a message for you shows up ${ghostBox()?'here':'at the top'}, on every screen.`+end}}}];
 const by=id=>STEPS.find(s=>s.id===id);
 
 /* ---------- what will stand there: a small drawing, in the page's own strands ---------- */
@@ -69,15 +69,15 @@ const TALL={team:48,day:36,session:42,together:60},DRAW={
  session(s){s.append(D.fibre('M2 34H284','var(--bar)',9));for(const x of[70,150,222])s.append(sv('path',{d:`M${x} 28.5V39.5`,style:'stroke:var(--bg);stroke-width:3'}));words(s,[[2,18,'Turn 1'],[76,18,'Turn 2'],[156,18,'Turn 3']])},
  together(s){s.append(D.fibre('M2 34H284','var(--bar)',9),D.fibre('M40 6C110 6 110 25 170 25H284','var(--mid)',5));words(s,[[2,11,'They'],[2,56,'Your session']])}};
 const words=(s,L)=>{for(const[x,y,t]of L){const e=sv('text',{x,y});e.textContent=t;s.append(e)}};
-const drawing=k=>{const s=sv('svg',{class:'g9d',viewBox:`0 0 284 ${TALL[k]}`,width:284,height:TALL[k],'aria-hidden':'true'});DRAW[k](s);return s};
+const drawing=k=>{const s=sv('svg',{class:'gd9d',viewBox:`0 0 284 ${TALL[k]}`,width:284,height:TALL[k],'aria-hidden':'true'});DRAW[k](s);return s};
 
 /* ---------- the card, the line and the ring: made once, and kept while the guide runs ---------- */
 let el=null,cur=null,done=null,order=[],shown=null,away=true,acted=false,box=null,aim=null,from=null,t0=0,raf=0,last='',busyTill=0;
 function make(){
- const line=sv('path',{class:'g9l'}),ring=sv('circle',{class:'g9r',r:R}),ghost=sv('rect',{class:'g9g',rx:17}),svg=sv('svg',{class:'g9s','aria-hidden':'true'});svg.append(ghost,line,ring);
- const name=h('b',{}),text=h('p',{cls:'g9t'}),pic=h('div',{cls:'g9p'}),steps=sv('svg',{class:'g9n',width:78,height:10,'aria-hidden':'true'});
+ const line=sv('path',{class:'gd9l'}),ring=sv('circle',{class:'gd9r',r:R}),ghost=sv('rect',{class:'gd9g',rx:17}),svg=sv('svg',{class:'gd9s','aria-hidden':'true'});svg.append(ghost,line,ring);
+ const name=h('b',{}),text=h('p',{cls:'gd9t'}),pic=h('div',{cls:'gd9p'}),steps=sv('svg',{class:'gd9n',width:78,height:10,'aria-hidden':'true'});
  const next=h('button',{cls:'k s','data-k':'guide:next',on:()=>step()},'Next'),leave=K.act('x','Leave the guide',()=>end(),{key:'guide:leave'});
- const body=h('div',{cls:'g9b'},h('p',{cls:'g9h'},name,steps),pic,text),card=h('section',{cls:'g9c',role:'region','aria-label':'Guide'},body,h('div',{cls:'g9f'},next,leave)),tell=h('div',{cls:'sr',role:'status'});
+ const body=h('div',{cls:'gd9b'},h('p',{cls:'gd9h'},name,steps),pic,text),card=h('section',{cls:'gd9c',role:'region','aria-label':'Guide'},body,h('div',{cls:'gd9f'},next,leave)),tell=h('div',{cls:'sr',role:'status'});
  const root=h('div',{id:'guide9',cls:'off'});root.append(svg,card,tell);$('header').after(root);
  el={root,svg,line,ring,ghost,card,name,text,pic,steps,next,leave,body,tell};
  for(let i=0;i<5;i++)steps.append(sv('path',{d:`M${2+i*16} 5h10`}));
@@ -90,10 +90,10 @@ const cut=(a,b)=>Math.max(0,Math.min(a.r,b.r)-Math.max(a.l,b.l))*Math.max(0,Math
 const rect=(r,m=0)=>({l:r.left-m,t:r.top-m,r:r.right+m,b:r.bottom+m});
 function things(){const W=innerWidth,H=innerHeight,out=[],inView=r=>r.width>0&&r.height>0&&r.right>0&&r.bottom>0&&r.left<W&&r.top<H;
  const sc=$('#scroll').getBoundingClientRect(),clip=(r,e)=>e.closest('#scroll')?{l:r.left,r:r.right,t:Math.max(r.top,sc.top),b:Math.min(r.bottom,sc.bottom)}:rect(r);
- for(const e of document.querySelectorAll('button,a,input,textarea,select,[tabindex="0"],[role=switch]')){if(el.root.contains(e)||!seen(e))continue;const r=e.getBoundingClientRect();if(inView(r)&&r.width*r.height<W*H/4)out.push({...clip(r,e),w:e===document.activeElement?60:/^(TEXTAREA|INPUT)$/.test(e.tagName)?14:8})}
+ for(const e of document.querySelectorAll('button,a,input,textarea,select,[tabindex="0"],[role=switch]')){if(el.root.contains(e)||!seen(e)||e.matches('.shape')/* (as wide as its turn, and empty but for its marks: they are counted) */)continue;const r=e.getBoundingClientRect();if(inView(r)&&r.width*r.height<W*H/4)out.push({...clip(r,e),w:e===document.activeElement?60:/^(TEXTAREA|INPUT)$/.test(e.tagName)?14:8})}
  const w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT),g=document.createRange();let n=0;
  for(let t;(t=w.nextNode())&&n<1600;){if(!t.data.trim())continue;const p=t.parentElement;if(!p||el.root.contains(p)||p.closest('script,.sr,button'))continue;if(!inView(p.getBoundingClientRect())||!seen(p))continue;g.selectNodeContents(t);for(const r of g.getClientRects())if(inView(r)){n++;out.push({...clip(r,p),w:3})}}
- for(const e of document.querySelectorAll('#scroll svg:not(.ic9) :is(path,rect,circle)')){if(n++>2600)break;const r=e.getBoundingClientRect();if(inView(r)&&r.width<W*.6&&r.height<H*.4&&seen(e))out.push({...clip(r,e),w:.6})}
+ for(const e of document.querySelectorAll('#scroll svg:not(.ic9) :is(path,rect,circle)')){if(n++>2600)break;const r=e.getBoundingClientRect();if(!inView(r)||!seen(e))continue;/* a strand is what the screen is about: card and line keep off it where they can (a line right through the words is worse) */if(r.width>120&&r.height>=8&&r.height<40)out.push({...clip(r,e),w:2.8,line:1});else if(e.closest('.shape'))out.push({...clip(r,e),w:4});else if(r.width<W*.6&&r.height<H*.4)out.push({...clip(r,e),w:.6})}
  return out}
 /* the four places of the ring beside the thing, for a card at `b`. `bad`: what a place there would lie on */
 const OUT={l:[-1,0],r:[1,0],t:[0,-1],b:[0,1]},mid=(a,z,x)=>z-a<18?(a+z)/2:Math.max(a+8,Math.min(z-8,x));
@@ -107,15 +107,15 @@ function choose(a,w,hgt,keep){const T=things(),L=T.filter(t=>t.w>=3||t.r-t.l>40&
  const bad=p=>{let c=p.x<R+2||p.x>W-R-2||p.y<R+2||p.y>H-R-2?1e6:0;const o={l:p.x-R-1,r:p.x+R+1,t:p.y-R-1,b:p.y+R+1};for(const t of L)if(cut(o,t)>0)c+=t.w>=3?16000:1500;return c};
  const cost=(x,y,near)=>{const b={l:x,t:y,r:x+w,b:y+hgt},o=cut(b,A);if(o>0)return{c:1e9+o};const f={l:x-8,t:y-8,r:b.r+8,b:b.b+8};let c=0;for(const t of T)c+=cut(f,t)*t.w;if(near&&c>near)return{c};
   let best=null;for(const p of spots(a,b)){const q=OUT[p.s];/* a side that looks away from the card: the line would come round the thing */const ex=Math.max(b.l,Math.min(b.r,p.x))-p.x,ey=Math.max(b.t,Math.min(b.b,p.y))-p.y;if(ex*q[0]+ey*q[1]<=0)continue;
-   const v=curve(b,p),d=Math.hypot(ex,ey);let k=bad(p)+d*14+Math.max(0,d-240)*150+Math.max(0,30-d)*90,N=Math.min(24,Math.max(8,Math.ceil(v.n/14)));for(let i=1;i<N;i++){const[X,Y]=on9(v.pts,i/N);for(const t of L)if(X>t.l-3&&X<t.r+3&&Y>t.t-1&&Y<t.b+1)k+=t.w>=3?9000:1500}
-   if(!best||k<best.k)best={k,s:p.s}}
-  return best?{c:c+best.k,s:best.s}:{c:1e8}};
+   const v=curve(b,p),d=Math.hypot(ex,ey);let k=bad(p)+d*14+Math.max(0,d-240)*150+Math.max(0,30-d)*90,N=Math.min(24,Math.max(8,Math.ceil(v.n/14)));let over=false;for(let i=1;i<N;i++){const[X,Y]=on9(v.pts,i/N);for(const t of L)if(X>t.l-3&&X<t.r+3&&Y>t.t-1&&Y<t.b+1){k+=t.w>=3||t.line?9000:1500;if(t.w>=3)over=true}}
+   if(!best||k<best.k)best={k,s:p.s,over}}
+  return best?{c:c+best.k,s:best.s,over:best.over}:{c:1e8}};
  let best=null;const X1=Math.max(E,W-w-E),Y1=Math.max(TOP,H-hgt-TOP);
  const tryAt=(x,y)=>{x=Math.max(E,Math.min(X1,x));y=Math.max(TOP,Math.min(Y1,y));const c=cost(x,y,best?.c);if(!best||c.c<best.c)best={x,y,...c}};
  for(let y=TOP;y<=Y1+23;y+=24)for(let x=E;x<=X1+23;x+=24)tryAt(x,y);
  const b0=best;for(const dx of[-12,-6,0,6,12])for(const dy of[-12,-6,0,6,12])tryAt(b0.x+dx,b0.y+dy);
- if(keep&&keep.x<=X1&&keep.y<=Y1){const c=cost(keep.x,keep.y);if(c.c<best.c*1.3+2500)return{x:keep.x,y:keep.y,s:c.s}}
- return{x:Math.round(best.x),y:Math.round(best.y),s:best.s||'b'}}
+ if(keep&&keep.x<=X1&&keep.y<=Y1){const c=cost(keep.x,keep.y);if(c.c<best.c*1.3+2500)return{x:keep.x,y:keep.y,s:c.s,over:c.over}}
+ return{x:Math.round(best.x),y:Math.round(best.y),s:best.s||'b',over:best.over}}
 
 /* ---------- drawn: each frame while something moves, else once per change ---------- */
 const ease=u=>1-(1-u)**3,mix=(a,b,u)=>a+(b-a)*u;
@@ -123,7 +123,7 @@ const ease=u=>1-(1-u)**3,mix=(a,b,u)=>a+(b-a)*u;
 function ghostBox(){const z=$('#zoom').getBoundingClientRect(),b=$('#side9b'),end9=(seen(b)?b.getBoundingClientRect().left:z.left)-24;let l=0;for(const e of document.querySelectorAll('header>:not(#zoom,#side9b,#srch9,#find9,#waits)')){if(!seen(e))continue;const g=document.createRange();g.selectNodeContents(e);l=Math.max(l,g.getBoundingClientRect().right)}
  const y=z.top+z.height/2,w=168;return end9-l>=w+20&&innerWidth>=900?{left:end9-w,right:end9,top:y-17,bottom:y+17}:null}
 function target(){const s=shown;if(!s)return null;if(s.ghost){const b=ghostBox();if(b){s.box=b;return rect(b)}s.box=null}
- if(!s.e?.isConnected||!seen(s.e))return null;/* (a turn's button is as wide as its part of the strand: the ring stands at its words) */if(s.words){const w=document.createTreeWalker(s.e,NodeFilter.SHOW_TEXT),g=document.createRange();let u=null;for(let t;t=w.nextNode();){if(!t.data.trim()||!seen(t.parentElement))continue;g.selectNodeContents(t);const r=g.getBoundingClientRect();if(r.width)u=u?{l:Math.min(u.l,r.left),t:Math.min(u.t,r.top),r:Math.max(u.r,r.right),b:Math.max(u.b,r.bottom)}:rect(r)}if(u)return u}return rect(s.e.getBoundingClientRect())}
+ if(!s.e?.isConnected||!seen(s.e))return null;/* (a turn's button is as wide as its part of the strand: the ring stands at its words) */if(s.words){const w=document.createTreeWalker(s.e,NodeFilter.SHOW_TEXT),g=document.createRange();let u=null;for(let t;t=w.nextNode();){if(!t.data.trim()||!seen(t.parentElement))continue;g.selectNodeContents(t);const r=g.getBoundingClientRect();if(r.width)u=u?{l:Math.min(u.l,r.left),t:Math.min(u.t,r.top),r:Math.max(u.r,r.right),b:Math.max(u.b,r.bottom)}:rect(r)}if(u){/* its part of the strand under the words: pointed at there, no line has to cross the strand */const L=[...document.querySelectorAll('#braid path')].map(e=>e.getBoundingClientRect()).filter(r=>r.width>120&&r.height>=8&&r.height<40&&r.left<u.l+30&&r.right>u.l+30);if(L.length&&L[0].top>u.t&&L[0].top-u.b<60)return{...u,t:u.t,b:L[0].bottom};return u}}return rect(s.e.getBoundingClientRect())}
 function inSight(a){const s=shown.e?.closest('#scroll')?$('#scroll').getBoundingClientRect():{left:0,top:0,right:innerWidth,bottom:innerHeight},x=(a.l+a.r)/2,y=(a.t+a.b)/2;return x>s.left&&x<s.right&&y>s.top&&y<s.bottom}
 function paint(now){const a=target();if(!a||!box){el.svg.classList.add('none');return}
  const u=C.still.matches||!from?1:Math.min(1,(now-t0)/MS),e=ease(u),x=from?mix(from.x,box.x,e):box.x,y=from?mix(from.y,box.y,e):box.y,w=box.w,H=box.h;
@@ -131,8 +131,8 @@ function paint(now){const a=target();if(!a||!box){el.svg.classList.add('none');r
  const b={l:x,t:y,r:x+w,b:y+H},goal=spots(a,{l:box.x,r:box.x+w}).find(p=>p.s===box.s),p=from?.p&&u<1?{x:mix(from.p.x,goal.x,e),y:mix(from.p.y,goal.y,e),s:goal.s}:goal;box.p=p;
  const{n,pts}=curve(b,p),f=pts.map(q=>q.map(v=>v.toFixed(1)).join(' '));el.line.setAttribute('d',`M${f[0]}C${f.slice(1).join(' ')}`);
  el.ring.setAttribute('cx',p.x.toFixed(1));el.ring.setAttribute('cy',p.y.toFixed(1));
- const g=shown.ghost&&shown.box;el.ghost.style.display=g?'':'none';if(g){for(const[k,v]of Object.entries({x:g.left+1,y:g.top+1,width:g.right-g.left-2,height:g.bottom-g.top-2}))el.ghost.setAttribute(k,v)}
- el.svg.classList.toggle('none',!inSight(a)||n<4);if(u>=1)from=null}
+ /* no place for the line but through words (a narrow window): the ring alone says where */el.line.style.opacity=box.over?0:1;const g=shown.ghost&&shown.box;el.ghost.style.display=g?'':'none';if(g){for(const[k,v]of Object.entries({x:g.left+1,y:g.top+1,width:g.right-g.left-2,height:g.bottom-g.top-2}))el.ghost.setAttribute(k,v)}
+ el.svg.classList.toggle('none',!inSight(a)||n<4||shown.ghost&&!g/* (its place is only told: nothing stands there to ring) */);if(u>=1)from=null}
 function track(ms=0){busyTill=Math.max(busyTill,performance.now()+ms);if(!raf&&G.on)raf=requestAnimationFrame(tick)}
 function tick(now){raf=0;if(!G.on)return;look();if(!away)paint(now);if(from||now<busyTill)raf=requestAnimationFrame(tick)}
 
@@ -177,7 +177,7 @@ function end(){if(!G.on)return;G.on=false;const f=el.root.contains(document.acti
  /* the keyboard goes to what the step was about, never to nothing */if(f?.isConnected&&f.matches('button,a,input,textarea'))f.focus({preventScroll:true});C.say('The guide is closed. It is on This computer.')}
 const OFF=[];
 function begin(){if(G.on)return;G.on=true;const p=place();order=[...(ORDER[p]||ORDER.team)];
- /* with no session to open, working together is told on Team: after who is in it */if(p==='project'&&!mineOpen())order=['day','session','team','together','waits'];done=new Set;cur=order[0];last='';shown=box=from=null;away=true;acted=false;waitSince=0;make();
+ /* with no session to open, working together is told on Team: after who is in it */if(p==='project'&&(alone()||!mineOpen()))order=['day','session','team','together','waits'];else if(p==='team'&&alone())order=['team','together','day','session','waits'];done=new Set;cur=order[0];last='';shown=box=from=null;away=true;acted=false;waitSince=0;make();
  const on=(t,e,f,o)=>{t.addEventListener(e,f,o);OFF.push(()=>t.removeEventListener(e,f,o))};
  const m=new MutationObserver(L=>{if(L.some(x=>!el.root.contains(x.target))){placeSoon=placeSoon||performance.now()+500;track(700)}});m.observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['class','hidden','style']});OFF.push(()=>m.disconnect());
  on(window,'resize',()=>{placeSoon=performance.now()+1;track(300)});on(window,'scroll',()=>{placeSoon=performance.now()+300;track(500)},{capture:true,passive:true});

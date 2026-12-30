@@ -5081,11 +5081,10 @@ mod tests {
         asked(&run);
         let mode = |m: &str| Action::Mode { mode: m.into() };
         // Looser than the start's: nothing changes until the window is confirmed.
-        // (Where the test has no screen there is no window either: refused, and nothing changes the same way.)
-        let asks = |r: Result<LiveActed>| match r {
-            Ok(r) => r.confirm.is_some(),
-            Err(e) => e.to_string().contains("no screen"),
-        };
+        // (The person closes each window: no real one comes up where the test runs.)
+        *w.a.fake_dialog.lock().unwrap() =
+            Some(Arc::new(|_: &ConfirmText| super::super::confirm::DialogOutput::Closed));
+        let asks = |r: Result<LiveActed>| r.unwrap().confirm.is_some();
         assert!(asks(w.a.live_act(HOST_CONN, None, mode("auto")).await));
         assert!(asked(&run).is_empty());
         w.a.live_out(&run, init("auto"));
@@ -5103,6 +5102,7 @@ mod tests {
         assert!(r.confirm.is_none());
         assert_eq!(asked(&run), ["mode default"]);
         w.a.live_out(&run, Out::Status { mode: "default".into() });
+        until(|| !w.a.window_room().0).await;
         assert!(asks(w.a.live_act(HOST_CONN, None, mode("acceptEdits")).await));
         assert!(asked(&run).is_empty());
         for no in ["bypassPermissions", "dontAsk", ""] {

@@ -16,8 +16,8 @@ import page_story as S
 
 # What the guide shows now: its step as a screen reader hears it, the card, the ring, and what stands at the ring.
 NOW = """(()=>{const g=document.querySelector('#guide9:not(.off)');if(!g)return null;
- const R=e=>{const r=e.getBoundingClientRect();return[r.left,r.top,r.right,r.bottom]},c=g.querySelector('.g9c'),q=g.querySelector('.g9r'),
-  x=+q.getAttribute('cx'),y=+q.getAttribute('cy'),on=!g.querySelector('.g9s').classList.contains('none');
+ const R=e=>{const r=e.getBoundingClientRect();return[r.left,r.top,r.right,r.bottom]},c=g.querySelector('.gd9c'),q=g.querySelector('.gd9r'),
+  x=+q.getAttribute('cx'),y=+q.getAttribute('cy'),on=!g.querySelector('.gd9s').classList.contains('none');
  const near=[...document.querySelectorAll('button')].filter(e=>!g.contains(e)&&e.checkVisibility()).map(e=>{const r=e.getBoundingClientRect();
    return{n:(e.getAttribute('aria-label')||e.innerText).trim(),d:Math.hypot(Math.max(r.left-x,0,x-r.right),Math.max(r.top-y,0,y-r.bottom)),r:R(e)}}).filter(e=>e.d<14).sort((a,b)=>a.d-b.d);
  return{say:g.querySelector('[role=status]').textContent,card:R(c),ring:on?[x,y]:null,near:near.map(e=>e.n),
@@ -147,7 +147,7 @@ def part_full():
         look(P, "alice", 3, "A session")
         P.click("alice", "Leave the guide")
         P.check("Leave the guide ends it", gone(P, "alice"))
-        P.check("and nothing of it is left on the page", S.until(lambda: ev(P, "alice", "document.querySelectorAll('.gone9,.g9c').length") == 0, 3))
+        P.check("and nothing of it is left on the page", S.until(lambda: ev(P, "alice", "document.querySelectorAll('.gone9,.gd9c').length") == 0, 3))
         P.click("alice", "Team")
         time.sleep(1.5)
         moving(P, "alice", "when it comes", lambda: ev(P, "alice", "HUD.guide.show()"), wait=1.6)
