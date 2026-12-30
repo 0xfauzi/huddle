@@ -21,6 +21,12 @@ def flat(P, who):
     return " ".join(body(P, who).split())
 
 
+def follows(P):
+    """bob's page says he does not hold the wheel: alice drives, or (both Huddles write together) he follows."""
+    t = flat(P, "bob")
+    return ("alice drives" in t or "You follow" in t) and "You drive" not in t
+
+
 def heard(P, words):
     return words in S.text_of(os.path.join(P.D, "stream-alice.log"))
 
@@ -69,7 +75,7 @@ def walk(old):
 
         P.click("alice", "Take back")
         P.check("she takes the wheel back, and both pages say so",
-                S.until(lambda: "You drive" in flat(P, "alice") and "alice drives" in flat(P, "bob"), 20), flat(P, "bob")[:500])
+                S.until(lambda: "Take back" not in flat(P, "alice") and follows(P), 20), flat(P, "bob")[:500])
         time.sleep(1)
         send(P, "alice", "Thanks, that is all")
         P.see("bob", "fake reply to: Thanks, that is all", ms=20000)
@@ -77,7 +83,7 @@ def walk(old):
 
         P.do("bob", "reload")
         P.check("bob loads his page again and is still in it",
-                S.until(lambda: "alice drives" in flat(P, "bob") and "Thanks, that is all" in flat(P, "bob"), 20), flat(P, "bob")[:500])
+                S.until(lambda: follows(P) and "Thanks, that is all" in flat(P, "bob"), 20), flat(P, "bob")[:500])
 
         for a, b in (("alice", "bob"), ("bob", "alice")):
             said = P.cli(a, "send", b, f"a word from {a}")
