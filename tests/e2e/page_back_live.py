@@ -1470,6 +1470,8 @@ def part_morning():
         P.check("going live again shows the code of Huddle's window", bool(win), body(P, "alice")[:800])
         P.answer_window("alice", win)
         P.see("alice", "Send to Claude", ms=60000)
+        # (the box to write in can be there a moment before Claude Code's process is)
+        S.until(lambda: claude_pids(P, code), 15)
         args = [text_of(f"/proc/{p}/cmdline").replace("\0", " ") for p in claude_pids(P, code)]
         P.check("going live again resumes yesterday's Claude Code session, not a new one",
                 any("--resume" in x for x in args), args)
