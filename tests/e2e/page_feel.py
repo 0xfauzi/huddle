@@ -18,10 +18,11 @@ from page_day import Session, World
 HELD = 1200  # ms each answer waits
 SEEN = 400  # ms a press may take to show something (a hand feels 100; a busy test machine draws late)
 
-# From the press on, the first frame that shows something else: what is drawn, its place, words and colours.
+# From the press on, the first frame that shows something else: what is drawn, its place and words, what is chosen. Not
+# colours: a button lit under the pointer and let go says nothing about what it does.
 WATCH = """(()=>{const look=()=>{let o='';for(const e of document.querySelectorAll('body *')){const own=[...e.childNodes].some(c=>c.nodeType===3&&c.data.trim());
  if(!own&&!/^(path|circle|line|rect|text|BUTTON|INPUT)$/.test(e.tagName)&&!e.id)continue;const r=e.getBoundingClientRect();if(!r.width&&!r.height)continue;
- const s=getComputedStyle(e);if(s.visibility==='hidden')continue;o+=[e.tagName,own?e.textContent:'',Math.round(r.x),Math.round(r.y),Math.round(r.width),s.color,s.backgroundColor,s.fill,s.opacity].join()+';'}return o};
+ const s=getComputedStyle(e);if(s.visibility==='hidden')continue;o+=[e.tagName,own?e.textContent:'',Math.round(r.x),Math.round(r.y),Math.round(r.width),e.getAttribute('aria-checked'),e.getAttribute('aria-expanded')].join()+';'}return o};
  window.__feel={at:null};addEventListener('pointerup',()=>{const t=performance.now(),was=look();const go=()=>{const n=performance.now()-t;if(look()!==was){window.__feel.at=Math.round(n);return}if(n<3000)requestAnimationFrame(go);else window.__feel.at=-1};requestAnimationFrame(go)},{once:true,capture:true});return 1})()"""
 
 CONTROLS = """[...document.querySelectorAll('button,[role=switch],[role=radio]')].filter(e=>!e.disabled&&e.getAttribute('aria-hidden')!=='true'
@@ -41,11 +42,13 @@ SIDEWAYS = """(()=>{const o=[],d=document.scrollingElement;if(d.scrollWidth>d.cl
 GRADIENTS = """[...document.querySelectorAll('linearGradient,radialGradient')].map(e=>e.id||e.tagName)"""
 
 SETTINGS = "[aria-label^='Settings of adhd']"
+COMPUTER = "[aria-label='This computer']"
 # what each place is, how to come to it, and which of its controls are pressed (never one that ends or removes something)
 PLACES = [
     ("Project", None, r"^(Last hour|Last 15 minutes|All of today|Files|Turns|New project|Host it|Settings of)"),
-    ("Project", SETTINGS, r"^(Something waits|Someone asks|A turn of yours|Work you asked|Quiet hours|On this computer|Close|.*repositor)"),
+    ("Project", SETTINGS, r"^(Something waits|Pushes|Commands|Changes|.*waits? for|Someone asks|A turn of yours|Work you asked|Quiet hours|On this computer|Close|.*repositor)"),
     ("Team", None, r"^(Invite|This computer|Write to everyone|Who may do what|What last week)"),
+    ("Team", COMPUTER, r"^(refused|with who and what, and|not at all|quiet|Check again|See every check|Keep a folder|.*full path|.*ecord of approvals)"),
     ("Session", None, r"^(Turn|File|Write to this|Read the record)$"),
 ]
 
@@ -78,7 +81,7 @@ def come(P, place, panel):
     time.sleep(0.9)
     if panel:
         P.do("fauzi", "eval", js=f"document.querySelector(\"#side\")||document.querySelector(\"{panel}\").click()")
-        time.sleep(0.9)
+        time.sleep(2 if panel == COMPUTER else 0.9)
 
 
 def main(widths):
@@ -89,7 +92,7 @@ def main(widths):
             P.do("fauzi", "size", width=width, height=900)
             time.sleep(0.6)
             for place, panel, which in PLACES:
-                at = f"{width}, {place}{', its settings' if panel else ''}"
+                at = f"{width}, {place}" + {None: "", SETTINGS: ", its settings", COMPUTER: ", this computer"}[panel]
                 come(P, place, panel)
                 over = P.do("fauzi", "eval", js=SIDEWAYS)
                 P.check(f"{at}: nothing goes past an edge or scrolls sideways", over == [], over)
@@ -117,6 +120,7 @@ def main(widths):
                     time.sleep(0.2)
                 P.check(f"{at}: {pressed} controls each show something within {SEEN} ms while Huddle's answer is held {HELD} ms",
                         pressed >= 2 and not late, late or names)
+                print('   ', names)
     except S.Step as e:
         P.check("the walk ran to its end", False, e)
     finally:
