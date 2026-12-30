@@ -230,6 +230,11 @@ impl Daemon {
             let state = team.clone();
             let relay_changed = state.meta.body.relay != relay;
             let gone = !after.contains(&me);
+            // Leaving by itself just now (`leave_now` signed it, and gives the team a moment to hear): news that comes
+            // meanwhile is not somebody taking this computer out, and must not restart Huddle in the middle of it.
+            if gone && team.members.get(&me.to_string()).is_some_and(|m| m.by == me) {
+                return;
+            }
             // Who took this machine out (the one who signed its entry), for the page to say.
             let by = gone
                 .then(|| team.members.get(&me.to_string()).map(|m| m.by))

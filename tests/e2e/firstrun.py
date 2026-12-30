@@ -176,14 +176,17 @@ try:
     P.click("alice", "None yet", loose=True)
     still("how it connects")
     P.click("alice", "Start friends of the far north", loose=True)
-    # while Huddle starts, a dot goes along the line, and it moves
+    # Huddle does not start again for it: the next screen is there within two seconds, or a dot goes along the line meanwhile
     LIGHT = ("(()=>{const g=document.querySelector('#start .lit9');"
              "return g?getComputedStyle(g.lastChild).strokeDashoffset:null})()")
-    seen = set()
-    for _ in range(12):
+    seen, t0, there = set(), time.time(), False
+    while time.time() - t0 < 3 and not there:
         seen.add(P.do("alice", "eval", js=LIGHT))
-        time.sleep(0.12)
-    P.check("while the team is started, a dot goes along the line", len(seen - {None}) > 2, seen)
+        there = P.do("alice", "eval", js="document.body.innerText.includes('Someone new')")
+        time.sleep(0.05)
+    took = time.time() - t0
+    P.check(f"the team is made in place ({took:.1f} s), or a dot goes along the line meanwhile",
+            there and took < 2 or len(seen - {None}) > 2, [took, seen])
     P.see("alice", "Someone new", ms=30000)
     P.see("alice", "Connect all four", ms=15000)
     time.sleep(1)
