@@ -715,7 +715,7 @@ const wordsBlock=(K,who)=>[h('ol',{cls:'words n9 mono','aria-label':'The twelve 
 D.wordsBlock=wordsBlock;
 /* the joined screen reads this computer's agents again when the person comes back to it, and every ten seconds while one is
    found and not connected: connected meanwhile from a terminal (huddle setup), it no longer offers to connect it */
-let agentsAt=-1e9;const agentsAgain=async()=>{if(ui.step!=='joined'||document.hidden||Math.abs(performance.now()-agentsAt)<4000||!ui.agents)return;agentsAt=performance.now();try{const c=await API.computer(),was=JSON.stringify(ui.agents.map(a=>[a.id,a.state]));if(ui.step!=='joined')return;readAgents(c);if(JSON.stringify(ui.agents.map(a=>[a.id,a.state]))!==was)C.redraw()}catch(e){}};
+let agentsAt=-1e9;const agentsAgain=async()=>{if(ui.step!=='joined'||document.hidden||Math.abs(performance.now()-agentsAt)<4000||!ui.agents)return;agentsAt=performance.now();try{const c=await API.computer(true),was=JSON.stringify(ui.agents.map(a=>[a.id,a.state]));if(ui.step!=='joined')return;readAgents(c);if(JSON.stringify(ui.agents.map(a=>[a.id,a.state]))!==was)C.redraw()}catch(e){}};
 addEventListener('focus',agentsAgain);document.addEventListener('visibilitychange',agentsAgain);setInterval(()=>{if(ui.agents?.some(a=>a.state==='found'))agentsAgain()},10000);
 S.joinedAgentsLoad=async()=>{try{readAgents(await API.computer())}catch(e){}if(!ui.files&&ui.agents?.some(a=>a.state==='found')){ui.filesAsked=true;try{ui.files=await API.agentFiles()}catch(e){ui.files={}}}};
 /* what the window will change, as the prototype says it: the files of each agent it connects */

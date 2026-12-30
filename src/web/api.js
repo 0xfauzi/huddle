@@ -205,7 +205,7 @@ HUD.api={
 
  /* ---- this computer ---- */
  /* the agents, the settings, the folders and what is kept, read together */
- async computer(){const[a,s,f,hs,t,p,rc]=await Promise.all([get('/api/agents'),get('/api/settings'),get('/api/folders'),get('/api/history').catch(()=>null),get('/api/team'),get('/api/people').catch(()=>null),get('/api/record/rows',{days:1}).catch(()=>null)]);
+ async computer(again){const[a,s,f,hs,t,p,rc]=await Promise.all([get('/api/agents',again?{again:1}:undefined),get('/api/settings'),get('/api/folders'),get('/api/history').catch(()=>null),get('/api/team'),get('/api/people').catch(()=>null),get('/api/record/rows',{days:1}).catch(()=>null)]);
   const A=agents(a),S=settings(s),P=p?people(p).people.filter(x=>!x.removed):null,mine=P?P.find(x=>x.me)?.machines.find(m=>m.here):null;
   return{machine:t.machine,team:t.team?.name||null,key:mine?.key||null,version:t.version||null,service:A.service,byUp:A.byUp,agents:A.agents,days_from:A.days_from,settings:{...S,folders_off:f.off||[]},
    folders_seen:f.sessions_ran_in||[],record:rc?{since:rc.since||null,count:rc.count||0}:null,people:P?{n:P.length,here:P.filter(x=>x.online).length}:null,

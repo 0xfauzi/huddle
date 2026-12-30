@@ -249,7 +249,13 @@ impl Daemon {
         };
         Some(match path {
             // each agent's problems are the health checks' own lines (`web/words.rs`)
-            "/api/agents" => r(self.page_agents().await.map(words::page_words_deep)),
+            "/api/agents" => {
+                // The person came back to a page that offers to connect them: looked at again, not as kept.
+                if q.contains_key("again") {
+                    agents_forget();
+                }
+                r(self.page_agents().await.map(words::page_words_deep))
+            }
             "/api/settings" => reply_json(self.page_settings()),
             "/api/folders" => reply_json(self.page_folders()),
             "/api/history" => r(self.history_info(false).await.map(|s| json!(s))),
