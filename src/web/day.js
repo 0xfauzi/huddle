@@ -10,7 +10,7 @@ let PJ=null,loadingP=null;const WEEK=new Map(),FOLD=new Map();
 const ui={ns:{},nsOpen:{},picking:false,typed:'',checked:null,info:null,addRepo:false,repoTyped:'',sureEnd:false,week:false};
 /* the rights this person gave: whether anyone may approve what a project's rules hold */
 let ACC9=null;
-let againP=null;async function loadP(){if(loadingP)return againP||(againP=loadingP.then(()=>{againP=null;return loadP()}));loadingP=(async()=>{try{const[a,b,g]=await Promise.all([API.projects(),API.state().catch(()=>null),API.access().catch(()=>null)]);PJ=a;if(b)HUD.state=b;ACC9=g}catch(e){PJ={error:e.message,projects:[]}}loadingP=null;C.redraw()})();return loadingP}
+let againP=null;async function loadP(){if(loadingP)return againP||(againP=loadingP.then(()=>{againP=null;return loadP()}));loadingP=(async()=>{try{const[a,b,g]=await Promise.all([API.projects(),API.state(true).catch(()=>null),API.access().catch(()=>null)]);PJ=a;if(b)HUD.state=b;ACC9=g;/* the agents can take a second to answer: nothing here waits for them */API.state().then(n=>{const k=x=>JSON.stringify([x.service,x.agentsOn,x.agentsFound]),o=HUD.state;if(!o||k(n)===k(o))return;Object.assign(o,{service:n.service,agentsOn:n.agentsOn,agentsFound:n.agentsFound});C.redraw()}).catch(()=>{})}catch(e){PJ={error:e.message,projects:[]}}loadingP=null;C.redraw()})();return loadingP}
 const proj=n=>PJ?.projects?.find(p=>p.name===n);
 /* a project's Settings, from anywhere: its day, with its panel open */
 S.settings=n=>{HUD.nav.project(n);C.openSide({p9:n})};
@@ -427,40 +427,42 @@ S.gateWait=w0=>{/* one asked while their computer was on may have gone since: th
  return[h('span',{cls:'gw9h'},first?`Waits for ${first}\u2019s approval`:'Waits for approval'),C.cmdAll(w0.text),h('span',{cls:'gw9'},said),ask?h('span',{cls:'gw9a'},D.btn(`Ask ${ask}`,()=>HUD.screens.write.toPerson(ask,proj,`Could you approve ${cmd.slice(0,80)}? It waits for an answer${w0.deadline?` until ${C.hm(w0.deadline)}`:''}.`),'k s o')):null]};
 
 /* ---------- make a project ---------- */
-const NP={name:'',repos:new Set(),typed:'',err:null};
+const NP={name:'',repos:new Set(),own:new Set(),typed:'',err:null,rerr:null};
 /* the projects this page made, and when: the panel says "Made just now" while one is new (the daemon keeps no time of making) */
 const MADE=new Map();S.madeAt=n=>MADE.get(n)||null;
-HUD.screens.newproj={open(){const pre=NP.pre;NP.pre=null;NP.with=HUD.screens.newproj.with||null;HUD.screens.newproj.with=null;NP.name=pre?pre.split('/').pop().toLowerCase().replace(/[^a-z0-9-]+/g,'-').replace(/^-+|-+$/g,'').slice(0,40):'';NP.repos=new Set(pre?[pre]:[]);NP.auto=!!pre;NP.typed='';NP.err=null;if(!PJ)loadP()},head(){},
+HUD.screens.newproj={open(){const pre=NP.pre;NP.pre=null;NP.with=HUD.screens.newproj.with||null;HUD.screens.newproj.with=null;NP.name=pre?pre.split('/').pop().toLowerCase().replace(/[^a-z0-9-]+/g,'-').replace(/^-+|-+$/g,'').slice(0,40):'';NP.repos=new Set(pre?[pre]:[]);NP.auto=!!pre;NP.own=new Set;NP.typed='';NP.err=NP.rerr=null;if(!PJ)loadP()},head(){},
  /* design3's "make a project": your repositories on the clock; the pressed ones bend into one strand, the project,
     and its name is typed where that strand runs */
  draw(){const seen=PJ?.repos_seen||[],box=h('div',{cls:'pbox'}),R=ranRows(),narrow=D.size()!=='wide',me=C.me();
   const rows=(R?.rows||[]).filter(r=>!r.folder);for(const r of seen)if(rows.length<8&&!rows.some(x=>x.n===r))rows.push({n:r,c:'Seen on this computer',past:[],today:[],starts:[]});
+  /* one typed and added with Enter is a row like the others */for(const n of NP.own)if(!rows.some(x=>x.n===n))rows.push({n,c:'You typed it',past:[],today:[],starts:[]});
   /* as agreed (?p9=proj-new): the repository that ran last is pressed to start with, its strand already in your colour */
   if(!NP.auto&&!NP.repos.size&&R?.rows){NP.auto=true;if(rows[0])NP.repos.add(rows[0].n)}
   for(const r of rows)r.on=NP.repos.has(r.n);
   /* said as Huddle keeps it (util::slug): "Tienda Web" is made as tienda-web, and the button and a line say so before it is pressed */
   const label=()=>{const n=NP.name.trim();return n?`Make ${C.slug(n)||n}`:'Make it'},asIs=()=>{const n=NP.name.trim(),sl=C.slug(n);return sl&&sl!==n?`Its name in Huddle: ${sl}.`:''};
   const nm=D.field('big','Project name',{placeholder:'Name it',value:NP.name,input:v=>{NP.name=v;unbad();const b=C.$('#pmake9');if(b)b.textContent=label();const a=C.$('#pas9');if(a)a.textContent=asIs()},enter:make,max:40});nm.dataset.first=1;
-  const typed=D.field('sm mono','Repository, as owner/name',{placeholder:rows.length?'Another repository: owner/name':'Repository: owner/name',value:NP.typed,input:v=>{NP.typed=v;unbad()},enter:make});
+  const typed=D.field('sm mono','Repository, as owner/name',{placeholder:rows.length?'Another repository: owner/name':'Repository: owner/name',value:NP.typed,input:v=>{NP.typed=v;unbad()},/* Enter adds it to those above, pressed; with none above there is nothing to add it to, and Enter makes the project */enter:()=>{if(!rows.length)return make();const t=NP.typed.trim(),q=t&&C.repoOf(t);if(!t)return;if(q){NP.own.add(q);NP.repos.add(q);NP.typed='';/* (a field with the keyboard keeps its words over a redraw) */const f=document.activeElement;if(f?.matches('input'))f.value='';NP.rerr=null}else NP.rerr=RBAD;C.redraw()}}),typedBad=NP.rerr?D.bad(NP.rerr):null;
   /* adding someone is confirmed in Huddle's window: where it cannot open (a workspace), the project is made, and adding is said to need a computer with a screen */
   const noWin=HUD.state?.window?.ok===false&&!HUD.passkey?.ready();
-  const after=[h('p',{cls:'say m',id:'pas9'},asIs()),D.say(NP.with?(noWin?`It is made here. Adding ${NP.with} needs Huddle\u2019s window, which cannot open on this computer: add ${NP.with} from a computer of yours with a screen.`:`Then ${NP.with} is added to it, ${HUD.passkey?.ready()?'confirmed with your passkey':'through Huddle\u2019s window'}.`):'Only you are in it until you add people.','m'),NP.err?D.bad(NP.err):null,D.row(D.btn(label(),make,'k',{id:'pmake9'}),D.lnk('Cancel',()=>HUD.nav.project(null)))];
+  const after=[h('p',{cls:'say m',id:'pas9'},asIs()),D.say(NP.with?(noWin?`It is made here. Adding ${NP.with} needs Huddle\u2019s window, which cannot open on this computer: add ${NP.with} from a computer of yours with a screen.`:`Then ${NP.with} is added to it, ${HUD.passkey?.ready()?'confirmed with your passkey':'through Huddle\u2019s window'}.`):'Only you are in it until you add people.','m'),NP.err?D.bad(NP.err):null,D.row(D.btn(label(),make,'k',{id:'pmake9'}),HUD.kit.act('x','Cancel',()=>HUD.nav.project(null),{key:'np:cancel'}))];
   box.append(h('h1',{cls:'lede'},'Make a project.'));
-  if(!rows.length){box.append(h('p',{cls:'lede2'},'A project shares the sessions of some repositories with some people. No session has run here yet, so type its repository the way its remote names it: owner/name.'),h('div',{cls:'rp9-name mt4'},nm),h('div',{cls:'m9t mw'},typed),h('div',{cls:'rp9-after'},...after));nm.style.setProperty('--mine',D.col(me));D.mount(box);return}
+  if(!rows.length){box.append(h('p',{cls:'lede2'},'A project shares the sessions of some repositories with some people. No session has run here yet, so type its repository the way its remote names it: owner/name.'),h('div',{cls:'rp9-name mt4'},nm),h('div',{cls:'m9t mw'},typed,typedBad),h('div',{cls:'rp9-after'},...after));nm.style.setProperty('--mine',D.col(me));D.mount(box);return}
   box.append(h('p',{cls:'lede2'},'Press the repositories it holds. Sessions in them belong to the project. These ran on this computer.'));
   const sc=C.$('#scroll'),W=(sc?.clientWidth||innerWidth)-(narrow?32:56);
   const G=repoDraw(W,'project',rows,{pick:r=>{NP.repos.has(r.n)?NP.repos.delete(r.n):NP.repos.add(r.n);NP.err=null;C.redraw()}});G.box.style.marginTop='44px';box.append(G.box);
   const nb=h('div',{cls:'rp9-name'},nm),ab=h('div',{cls:'rp9-after'},...after);nb.style.setProperty('--mine',D.col(me));
   if(!narrow){nb.style.cssText+=`;left:${G.knot+26}px;top:${G.yP-62}px;width:${W-G.knot-30}px`;ab.style.cssText+=`;left:${G.knot+26}px;top:${G.yP+22}px;width:${W-G.knot-30}px`;G.box.append(nb,ab)}else box.append(nb,ab);
-  box.append(h('div',{cls:'np9t'},typed));
+  box.append(h('div',{cls:'np9t'},typed,typedBad));
   D.mount(box)}};
 /* a fault said is gone as soon as a field changes: it said what was wrong before, not now */
-const unbad=()=>{if(!NP.err)return;NP.err=null;C.$('.pbox p.bad')?.remove()};
+const RBAD='A repository is written owner/name, or as its address.',unbad=()=>{if(!NP.err&&!NP.rerr)return;NP.err=NP.rerr=null;for(const e of document.querySelectorAll('.pbox p.bad'))e.remove()};
 /* every fault at once, never one after the other: a name with accents or spaces is made as Huddle keeps it (said under the field), a repository's full address is read as owner/name */
-async function make(){const name=C.slug(NP.name.trim()),repos=[...NP.repos],t=NP.typed.trim(),bad=[];if(t){const r=C.repoOf(t);if(r){if(!repos.includes(r))repos.push(r)}else bad.push('A repository is written owner/name, or as its address.')}
+async function make(){const name=C.slug(NP.name.trim()),repos=[...NP.repos],t=NP.typed.trim(),bad=[];if(t){const r=C.repoOf(t);if(r){if(!repos.includes(r))repos.push(r)}else NP.rerr=RBAD}
  if(!name)bad.push(NP.name.trim()?'A project name needs a letter or a number.':'Type a name for the project.');if(!repos.length&&!t)bad.push('Choose or type at least one repository.');
- if(bad.length){NP.err=bad.join(' ');C.redraw();return}NP.err=null;
- const r=await D.ask('pmake',API.projectCreate(name,repos));if(!r.ok){NP.err=r.error;C.redraw();return}MADE.set(name,Date.now());await loadP();await C.load();HUD.nav.project(name);C.openSide({p9:name});
+ if((PJ?.projects||C.view()?.projects||[]).some(p=>p.name===name))bad.push(`There is already a project called ${name}.`);
+ if(bad.length||NP.rerr){NP.err=bad.join(' ')||null;C.redraw();return}NP.err=null;
+ const r=await D.ask('pmake',API.projectCreate(name,repos));if(!r.ok){NP.err=r.error;C.redraw();return}MADE.set(name,Date.now());await Promise.all([loadP(),C.load()]);HUD.nav.project(name,{p9:name});C.openSide({p9:name});
  /* made from someone's row (Make a project with them): adding them is asked at once, its code in the panel */
  const w=NP.with;NP.with=null;if(w&&w!==C.me()&&HUD.state?.window?.ok!==false){/* as pressing their name in the panel's People: its own add, its code there */const at=Date.now(),go=()=>{const b=C.$(`#side [data-k="pn:${CSS.escape(w)}"]`);if(b)b.click();else if(Date.now()-at<4000)setTimeout(go,100)};go()}}
 /* what one who may approve in a project approves: what its rules hold for a yes (the prototype's "dana approves pushes") */
