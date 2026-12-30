@@ -28,7 +28,8 @@ def seen_while_written(P, who, final, s=30):
         t = ev(P, who, "[...document.querySelectorAll('.w9')].map(e=>e.innerText).join(' ')") or ""
         if len(t) > len(best):
             best = t
-        if final in (P.text(who) or "") and not t:
+        # (only once words were seen: what was asked holds the same words, and an icon's or a row's name says it whole)
+        if best and not t and final in (P.text(who) or ""):
             break
         time.sleep(0.05)
     return best

@@ -41,7 +41,7 @@ SIZES = ((1440, 900), (720, 900), (1100, 760))
 # Who drives, by what the rows of names say of each person (never by a button's words, "Let drive"). Where the host may
 # always write (an older Huddle has the wheel), her row says "started it", and she drives when nobody else does.
 DRIVES = ("(()=>{const L=[...document.querySelectorAll('#ends .end')].map(e=>[e.querySelector('b')?.innerText||'',"
-          "e.querySelector('b+span')?.innerText.trim()||'']);const r=L.find(x=>/^drives?$/.test(x[1]))||L.find(x=>x[1]==='started it');"
+          "e.querySelector('b+span')?.innerText.trim()||'']);const r=L.find(x=>/^drives?(, older Huddle)?$/.test(x[1]))||L.find(x=>x[1]==='started it');"
           "return r?r.join(' '):''})()")
 BOX = "document.querySelector('#msg')"
 
