@@ -68,10 +68,10 @@ CAME = ("(()=>{const c=v=>{const t=document.createElement('i');t.style.color=v;d
 
 
 # The joined screen's clock against the scale it says it has (tS at x0, now at nowX): every time written stands at its
-# minute, and the touch where your strand meets the computer that let you in stands within the minute it says.
+# minute (just after midnight, 23:56 is yesterday's), and the touch where your strand meets the computer that let you in stands within the minute it says.
 CLOCK = r"""(()=>{const ax=document.querySelector('#sdraw .tm-axis');if(!ax||!ax.dataset.scale)return {none:true};
 const [tS,now,x0,x1]=ax.dataset.scale.split(' ').map(Number),X=t=>x0+(t-tS)/(now-tS)*(x1-x0),a=ax.getBoundingClientRect().left,day=new Date(now);
-const at=s=>{const[h,m]=s.split(':').map(Number);const d=new Date(day);d.setHours(h,m,0,0);return +d};
+const at=s=>{const[h,m]=s.split(':').map(Number);const d=new Date(day);d.setHours(h,m,0,0);if(d>now+60000)d.setDate(d.getDate()-1);return +d};
 const off=[...ax.querySelectorAll('.tm-t')].filter(e=>!e.hidden&&!e.classList.contains('now')&&/^\d\d:\d\d$/.test(e.textContent)).map(e=>{const r=e.getBoundingClientRect(),x=(e.classList.contains('st')?r.left:(r.left+r.right)/2)-a;return [e.textContent,Math.round(x),Math.round(X(at(e.textContent)))]}).filter(([t,x,w])=>Math.abs(x-w)>3);
 const t=document.querySelector('#sdraw .jn-touch'),ev=document.querySelector('#sdraw .jn-t'),m=ev&&(ev.title||ev.textContent).match(/at (\d\d:\d\d)/);
 let touch=null;if(t&&m){const s=t.closest('svg').getBoundingClientRect().left,cx=t.getBoundingClientRect().left+t.getBoundingClientRect().width/2-s,lo=X(at(m[1])),hi=X(at(m[1])+60000);touch={said:m[1],x:Math.round(cx),from:Math.round(lo),to:Math.round(hi),ok:cx>=lo-2&&cx<=Math.min(hi,x1)+2}}
