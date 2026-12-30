@@ -130,15 +130,15 @@ HUD.api={
  /* ---- this computer and the team ---- */
  /* What the page knows at once: GET /api/team, and in a team GET /api/people; the login service from GET /api/agents.
     The operating system is the browser's: the page runs on this computer. */
- async state(){const t=await get('/api/team');const ua=navigator.userAgentData?.platform||navigator.platform||'',os=t.os||(/mac/i.test(ua)?'mac':/win/i.test(ua)?'windows':'linux');
+ async state(){/* (a team known already: its people are asked with it, one wait instead of two) */const ask=()=>[get('/api/people').catch(()=>null),get('/api/agents').catch(()=>null)],early=HUD.state?.team?ask():null,t=await get('/api/team');const ua=navigator.userAgentData?.platform||navigator.platform||'',os=t.os||(/mac/i.test(ua)?'mac':/win/i.test(ua)?'windows':'linux');
   const st={me:t.me||null,machine:t.machine||null,suggest:t.default_name||'',team:t.team?{...t.team}:null,removed:t.removed||null,people:[],mine:[],os,app:t.app??null,version:t.version||null,
    relay:t.team?.relay||null,
    /* the relay choices this Huddle takes (the relay work adds them); none listed: it takes no choice, and the page asks none */
    relays:Array.isArray(t.relay_choices)?t.relay_choices:null,
    /* an address of this computer teammates may reach it at, to offer for a relay here */
    relayAddress:t.relay_address||null,relayAddresses:Array.isArray(t.relay_addresses)?t.relay_addresses:[],relayPort:t.relay_port||null,window:t.window||null};
-  const[p,a]=await Promise.all([st.team?get('/api/people').catch(()=>null):null,get('/api/agents').catch(()=>null)]);
-  if(p){const P=people(p);st.people=P.people.filter(x=>!x.removed).map(x=>x.name);st.mine=(P.people.find(x=>x.me)?.machines||[]).map(m=>m.name);st.team.since=P.since}
+  const[p,a]=await Promise.all(early||(st.team?ask():[null,get('/api/agents').catch(()=>null)]));
+  if(p&&st.team){const P=people(p);st.people=P.people.filter(x=>!x.removed).map(x=>x.name);st.mine=(P.people.find(x=>x.me)?.machines||[]).map(m=>m.name);st.team.since=P.since}
   if(a){st.service=!!a.service;/* the agents connected here, by name: the page offers no setup for those */st.agentsOn=(a.agents||[]).filter(x=>x.connected).map(x=>x.name);/* and every agent found here, by id */st.agentsFound=(a.agents||[]).map(x=>x.id)}
   return st},
  people:async()=>people(await get('/api/people')),
@@ -228,7 +228,7 @@ HUD.api={
  /* health runs when it is read; asking again runs it again */
  doctor:async peer=>health(await get('/api/health',peer?{peer}:null)),
  /* while the checks run: {done, all, now}, or {} */
- healthProgress:()=>get('/api/health/progress'),
+ /* (read by itself every moment while the checks run: no press asked it, so none is marked as working for it) */healthProgress:()=>call0('/api/health/progress'),
  /* while agents are being connected: {claude:'in',codex:'write',cursor:'turn',gemini:'waits'}, or 'read', 'not' */
  connectProgress:()=>get('/api/agents/progress'),
  fix:id=>post('/api/health/repair',{repairs:[id]}),
