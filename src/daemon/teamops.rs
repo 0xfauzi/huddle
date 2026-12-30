@@ -355,7 +355,6 @@ impl Daemon {
     /// used. From a key of its own, so it never stands in for this computer on the network.
     pub(super) async fn peek_words(&self, text: &str) -> Result<(String, Option<String>, Option<usize>)> {
         let invite::Invitation::Words(code) = invite::read(text)? else { bail!("{}", invite::NOT_AN_INVITE) };
-        let (endpoint, _) = net::bind_settled(iroh::SecretKey::generate(), None, self.cfg().lan()).await?;
         let req = JoinRequest {
             team: String::new(),
             secret: invite::secret(&code),
@@ -366,9 +365,19 @@ impl Daemon {
             peek: true,
         };
         let peer = EndpointAddr::new(invite::key(&code).public());
-        let r = net::peek(&endpoint, &peer, &req, Duration::from_secs(12)).await;
-        endpoint.close().await;
-        r
+        // The question goes out on the local network as single packets that may be lost: measured, most words are found
+        // within a second and one in thirty takes over four. So it is asked anew, twice more, before nobody answered.
+        let mut tries = 0;
+        loop {
+            let (endpoint, _) = net::bind_settled(iroh::SecretKey::generate(), None, self.cfg().lan()).await?;
+            let r = net::peek(&endpoint, &peer, &req, Duration::from_secs(5)).await;
+            endpoint.close().await;
+            tries += 1;
+            match r {
+                Err(e) if tries < 3 && invite::refusal(&e, true) == invite::Refusal::Unanswered => continue,
+                r => return r,
+            }
+        }
     }
 
     /// Starts a team, on the relay it chose (its own, or none yet) from the first moment.

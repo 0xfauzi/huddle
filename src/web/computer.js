@@ -716,14 +716,14 @@ function check(sec){sec.append(h('h3',{cls:'h9 rec9d'},'Check a copy someone sen
  const X=ui.check,R=X?.report,li=(b,t,no)=>h('li',{cls:no==null?'':no?'no':'un'},h('i',{'aria-hidden':'true'}),h('div',{},h('b',{},b),h('span',{},t)));
  if(X?.checking)sec.append(D.say('Checking\u2026','m'));
  else if(X?.error)sec.append(D.bad(X.error));
- else if(R){const n=R.counts?.requests??R.rows??0,span=X.lo==null?'':D.day(X.lo)===D.day(X.hi)?`, on ${D.day(X.lo)}`:`, ${D.day(X.lo)} to ${D.day(X.hi)}`;
+ else if(R){/* (a record may hold only answers given here to other computers' requests: its rows are counted then) */const own=R.counts?.requests||0,n=own||+R.rows||0,span=X.lo==null?'':D.day(X.lo)===D.day(X.hi)?`, on ${D.day(X.lo)}`:`, ${D.day(X.lo)} to ${D.day(X.hi)}`;
   const known=new Set([M.machine,...(M.net||[]).map(c=>c.machine)]),sg=X.signers||[],team=HUD.state?.team?.name||M.team;
   const fails=R.failures||[],warns=R.warnings||[],teamBad=fails.some(c=>c.check==='team'||c.check==='team pin');
   /* a copy with no requests: nothing to check, and no date or signature to name */
   if(R.ok&&!n){sec.append(h('p',{cls:'sent2 did9'},'The copy holds no requests yet.'),h('p',{cls:'sent2 m'},'Nothing in it to sign or to check.',X.held_to_this_team&&!teamBad?` It names ${team}, the team this computer is in.`:''))}
   const ul=h('ul',{cls:'hl9'});
   if(n||!R.ok){sec.append(h('p',{cls:'sent2 did9'},R.ok?'It checks out.':'It does not check out.'),ul)}
-  if(R.ok&&n){ul.append(li('The chain is whole',`${C.plural(n,'request')}${span}. None is missing or changed.${X.commands_left_out?' Its commands were left out by whoever saved it; the rest is whole.':''}`),
+  if(R.ok&&n){ul.append(li('The chain is whole',`${own?C.plural(n,'request'):C.plural(n,'entry','entries')}${span}. None is missing or changed.${X.commands_left_out?' Its commands were left out by whoever saved it; the rest is whole.':''}`),
     li('Every signature is good',sg.length?`Answers are signed by ${C.list(sg)}${sg.every(x=>known.has(x))?`, keys this computer knows${sg.every(x=>x===M.machine||(M.net||[]).find(c=>c.machine===x)?.compared===true)?' and compared':''}`:''}.`:'Every row is signed by the computer that wrote it.'));
    if(X.held_to_this_team&&!teamBad)ul.append(li(`It is a record of ${team}`,'The team it names is the team this computer is in.'))}
   /* a copy saved without its commands: said once, by the chain row when it checks out, else by a row of its own; the
