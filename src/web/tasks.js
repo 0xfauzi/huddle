@@ -82,6 +82,7 @@ T.show=id=>{const at=()=>document.querySelector(`#tasks9 [data-k="tt:${id}"]`),t
 T.section=(P,g)=>{const L=LIST.get(P.name);if(!L){load(P.name);return null}filled=ui.form?1:0;
  const me=C.me(),vp=C.view()?.projects?.find(p=>p.name===P.name),others=(vp?.people||[]).filter(q=>!q.me).map(q=>q.name);
  /* someone came into the project or left it: what its tasks say changes with it */const pk=(vp?.people||[]).map(q=>q.name+(q.online?'+':'')).join();if(PEOPLE.get(P.name)!==pk){const was=PEOPLE.has(P.name);PEOPLE.set(P.name,pk);if(was)load(P.name)}
+ /* alone, nobody can be asked: nothing is said of it (docs/look.md) */if(!others.length&&!(L.tasks||[]).length&&!ui.form)return null;
  const sm=g.sm,w=g.W-g.pad*2,nx=Math.max(260,g.cw-28),LW=nx-210,RW=Math.max(200,Math.min(330,w-nx-36));
  const sec=h('section',{cls:'tsk9'+(sm?' sm':''),id:'tasks9','aria-label':'Work asked for'});if(!sm)sec.style.setProperty('--tskc',`${LW}px 14px ${SW}px 36px ${RW}px`),sec.style.setProperty('--tskl',LW+'px');
  const all=(L.tasks||[]).filter(t=>t.mine!=='draft'||true);
@@ -99,7 +100,7 @@ T.section=(P,g)=>{const L=LIST.get(P.name);if(!L){load(P.name);return null}fille
  if(filt.length)sec.append(h('div',{cls:'tsk9s tsk9f'},...filt));
  if(L.error)sec.append(D.say(`Huddle could not read the work asked for: ${L.error}`));
  if(ui.form?.P===P.name&&!ui.form.draft)sec.append(...form(P,others,g));
- if(!all.length&&!ui.form){sec.append(h('p',{cls:'tsk9e'},others.length?`Nobody in ${P.name} has asked for work yet. What you ask for stays here, with who has it, until it is done.`:`Once someone else is in ${P.name} you can ask them for work here, or hand yours over.`));return sec}
+ if(!all.length&&!ui.form){sec.append(h('p',{cls:'tsk9e'},`Nobody in ${P.name} has asked for work yet. What you ask for stays here, with who has it, until it is done.`));return sec}
  if(all.length&&!show.length)sec.append(h('p',{cls:'tsk9e'},'Nothing asked for matches. ',HUD.kit.act('x','Show all of it',()=>{ui.who='Anyone';ui.repo='Any repository';ui.branch='Any branch';C.redraw()},{key:'tsk:all:'+P.name})));
  /* (what someone who left the project had stands apart: it waits for nobody, and only cancelling it is left) */const gone=show.filter(t=>t.left&&!SETTLED.has(t.state)),live=show.filter(t=>!gone.includes(t)),wait=live.filter(t=>t.draft||(t.mine==='for_me'&&t.state==='asked')),open=live.filter(t=>!wait.includes(t)&&(t.state==='asked'||t.state==='taken')),blocked=live.filter(t=>!wait.includes(t)&&t.state==='blocked'),done=live.filter(t=>SETTLED.has(t.state));
  const group=(title,L,more)=>{if(!L.length)return;sec.append(h('h3',{cls:'tsk9g'},title));for(const t of L){/* a handover being read before it goes: its row is the form */if(ui.form?.draft===t.id){sec.append(...form(P,others,g));continue}sec.append(row(t,g));if(ui.open===t.id)sec.append(detail(t))}if(more)sec.append(more)};
@@ -152,7 +153,7 @@ function answerForm(t,A){const need=A.kind!=='decline',ta=h('textarea',{id:'tka9
  const go=()=>{const w=A.words.trim();if(need&&!w){ta.focus();return}act({act:'answer',id:t.id,kind:A.kind,words:w},()=>{ui.ans=null})};
  const sb=D.btn(A.kind==='decline'?'Decline it':A.kind==='result'?'Give it':'Send',go,'k'+(need&&!A.words.trim()?' idle':''));
  ta.oninput=()=>{A.words=ta.value;sb.classList.toggle('idle',need&&!ta.value.trim())};ta.onkeydown=e=>{e.stopPropagation();if(e.key==='Enter'&&(e.metaKey||e.ctrlKey)){e.preventDefault();go()}if(e.key==='Escape'){ui.ans=null;C.redraw()}};
- return h('div',{cls:'tsk9w'},ta,h('div',{cls:'tsk9b'},sb,D.lnk('Not now',()=>{ui.ans=null;C.redraw()})),
+ return h('div',{cls:'tsk9w'},ta,h('div',{cls:'tsk9b'},sb,HUD.kit.act('no','Not now',()=>{ui.ans=null;C.redraw()},{key:'tsk:ansno'})),
   h('small',{},A.kind==='result'?`${t.from} sees it, and the task is done.`:`${t.from} sees what you write.`),ui.err?h('p',{cls:'tsk9err',role:'alert'},ui.err):null)}
 
 /* the whole task, under its row: every word that was asked, and what happened, oldest first */
@@ -193,7 +194,7 @@ function form(P,others,g){const f=ui.form,hand=f.kind==='handover',me=C.me(),to=
   const H=hand?{decisions:f.decisions.trim(),revision:f.revision.trim(),remaining:f.remaining.trim(),tests:f.tests.trim(),files:f.files.split('\n').map(x=>x.trim()).filter(Boolean)}:undefined;
   const b=f.draft?{act:'send',id:f.draft,title:f.title.trim(),goal:f.goal.trim(),done_when:f.done.trim(),handover:H}:{act:'ask',to:f.sess?`${to}/${f.sess}`:to,title:f.title.trim(),goal:f.goal.trim(),done_when:f.done.trim(),project:P.name,key:f.key,handover:H,repo:f.repo.trim()||undefined,branch:f.branch.trim()||undefined,send:true};
   act(b,r=>{ui.form=null;C.say(r?.said||`Sent to ${to}.`)})};
- const right=h('div',{cls:'tsk9a'},h('div',{cls:'tsk9b'},D.btn(`Send to ${to}`,send,'k'+(ok?'':' idle')),D.lnk(f.draft?'Not now':'Do not send',()=>{ui.form=null;ui.err=null;C.redraw()})),ui.busy?h('small',{},'Sending.'):h('small',{cls:'tsk9n',hidden:ok},'It needs a title first.'),ui.err?h('p',{cls:'tsk9err',role:'alert'},ui.err):null);
+ const right=h('div',{cls:'tsk9a'},h('div',{cls:'tsk9b'},D.btn(`Send to ${to}`,send,'k'+(ok?'':' idle')),HUD.kit.act('no',f.draft?'Not now':'Do not send',()=>{ui.form=null;ui.err=null;C.redraw()},{key:'tsk:no'})),ui.busy?h('small',{},'Sending.'):h('small',{cls:'tsk9n',hidden:ok},'It needs a title first.'),ui.err?h('p',{cls:'tsk9err',role:'alert'},ui.err):null);
  const top=h('div',{cls:'tsk9r form',/* the handover being read is drawn: the header's line does not repeat it (told.js) */...(f.draft?{'data-fy':'task:'+f.draft}:{})},lab,h('span'),s,h('span'),right);
  const fld=(key,label,o={})=>{const ta=h(o.one?'input':'textarea',{cls:'f9 '+(o.one&&key==='title'?'mid':o.one?'sm':'sm tsk9t'),'aria-label':label,'data-k':'f:'+label,maxlength:String(o.max||2000),placeholder:o.ph||'',rows:o.one?null:'1',spellcheck:'false'});ta.value=f[key];
   ta.oninput=()=>{f[key]=ta.value;grow(ta);const b=C.$('#tasks9 .tsk9r.form .k');if(b)b.classList.toggle('idle',!f.title.trim());const n=C.$('#tasks9 .tsk9n');if(n)n.hidden=!!f.title.trim()};ta.onkeydown=e=>e.stopPropagation();requestAnimationFrame(()=>grow(ta));

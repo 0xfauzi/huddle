@@ -32,7 +32,7 @@ const one=s=>Array.isArray(s)?s.filter(Boolean).join(' '):s;
    else is the action's own answer: `{said}`, `{confirm:{code,ticket}}` (Huddle opened its window) or
    `{restart:{code,answer}}` (Huddle starts again; the code lets this page back in). A route that answers both
    (`said` for what happened at once, `error` for the part that needs the window and could not) is not a refusal. */
-async function call(path,body){/* (a read that waits for news is no answer to a press: with it the dot under what was pressed ran on for as long as a live session was open) */const end=/[?&]wait=/.test(path)?null:HUD.kit?.sent?.();try{return await call0(path,body)}finally{end?.()}}
+async function call(path,body){/* (the page's own reading, and a read that waits for news, are no answer to a press: with them the dot under what was pressed ran on for as long as a live session was open) */const end=/^\/api\/(feed|front)\b|[?&]wait=/.test(path)?null:HUD.kit?.sent?.();try{return await call0(path,body)}finally{end?.()}}
 async function call0(path,body){let r;const sent=TOKEN;try{r=await fetch(path,opts(body))}catch(e){throw new Error('Huddle on this computer does not answer.')}
  /* a request sent with the token from before a restart, answered after the page came back, says nothing of now */
  if(r.status===403){if(sent===TOKEN)lost(403);throw new Error('This page can no longer reach Huddle.')}
@@ -130,16 +130,18 @@ HUD.api={
  /* ---- this computer and the team ---- */
  /* What the page knows at once: GET /api/team, and in a team GET /api/people; the login service from GET /api/agents.
     The operating system is the browser's: the page runs on this computer. */
- async state(){const t=await get('/api/team');const ua=navigator.userAgentData?.platform||navigator.platform||'',os=t.os||(/mac/i.test(ua)?'mac':/win/i.test(ua)?'windows':'linux');
+ /* `quick`: the agents as last read, since asking them may take a second */
+ async state(quick){/* (a team known already: its people are asked with it, one wait instead of two) */const ask=()=>[get('/api/people').catch(()=>null),quick&&HUD.state?.agentsFound?null:get('/api/agents').catch(()=>null)],early=HUD.state?.team?ask():null,t=await get('/api/team');const ua=navigator.userAgentData?.platform||navigator.platform||'',os=t.os||(/mac/i.test(ua)?'mac':/win/i.test(ua)?'windows':'linux');
   const st={me:t.me||null,machine:t.machine||null,suggest:t.default_name||'',team:t.team?{...t.team}:null,removed:t.removed||null,people:[],mine:[],os,app:t.app??null,version:t.version||null,
    relay:t.team?.relay||null,
    /* the relay choices this Huddle takes (the relay work adds them); none listed: it takes no choice, and the page asks none */
    relays:Array.isArray(t.relay_choices)?t.relay_choices:null,
    /* an address of this computer teammates may reach it at, to offer for a relay here */
    relayAddress:t.relay_address||null,relayAddresses:Array.isArray(t.relay_addresses)?t.relay_addresses:[],relayPort:t.relay_port||null,window:t.window||null};
-  const[p,a]=await Promise.all([st.team?get('/api/people').catch(()=>null):null,get('/api/agents').catch(()=>null)]);
-  if(p){const P=people(p);st.people=P.people.filter(x=>!x.removed).map(x=>x.name);st.mine=(P.people.find(x=>x.me)?.machines||[]).map(m=>m.name);st.team.since=P.since}
+  const[p,a]=await Promise.all(early||(st.team?ask():[null,quick&&HUD.state?.agentsFound?null:get('/api/agents').catch(()=>null)]));
+  if(p&&st.team){const P=people(p);st.people=P.people.filter(x=>!x.removed).map(x=>x.name);st.mine=(P.people.find(x=>x.me)?.machines||[]).map(m=>m.name);st.team.since=P.since}
   if(a){st.service=!!a.service;/* the agents connected here, by name: the page offers no setup for those */st.agentsOn=(a.agents||[]).filter(x=>x.connected).map(x=>x.name);/* and every agent found here, by id */st.agentsFound=(a.agents||[]).map(x=>x.id)}
+  else if(HUD.state)Object.assign(st,{service:HUD.state.service,agentsOn:HUD.state.agentsOn,agentsFound:HUD.state.agentsFound});
   return st},
  people:async()=>people(await get('/api/people')),
  /* the team as Huddle has it now (GET /api/team's team): its relay, and whether this computer reaches it, change while a page is open */
@@ -228,7 +230,7 @@ HUD.api={
  /* health runs when it is read; asking again runs it again */
  doctor:async peer=>health(await get('/api/health',peer?{peer}:null)),
  /* while the checks run: {done, all, now}, or {} */
- healthProgress:()=>get('/api/health/progress'),
+ /* (read by itself every moment while the checks run: no press asked it, so none is marked as working for it) */healthProgress:()=>call0('/api/health/progress'),
  /* while agents are being connected: {claude:'in',codex:'write',cursor:'turn',gemini:'waits'}, or 'read', 'not' */
  connectProgress:()=>get('/api/agents/progress'),
  fix:id=>post('/api/health/repair',{repairs:[id]}),

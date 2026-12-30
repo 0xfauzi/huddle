@@ -58,7 +58,8 @@ the page can be driven end to end without a daemon.
 
 ## Restart
 
-Starting, joining or leaving a team, a new relay and a folder change restart Huddle. The reply carries
+Leaving a team, going from one team to another, a new relay and a folder change restart Huddle. Starting or joining a team does not,
+if this Huddle has been in no team since it started. The reply carries
 `restart: {code, id, answer}`; other open pages get `{k: "restart", code, id, answer}` on their event stream. The page shows
 that Huddle is starting again, then asks `alive()` every second and sends the code once Huddle answers. Each page holds
 that same code from the start (`back: {code, id, answer}` in the boot data and in each `/resume` answer), so a page that

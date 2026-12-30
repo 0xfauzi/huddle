@@ -41,6 +41,14 @@ const ui={open:null,mode:'write',how:'project',proj:null,chosen:new Set(),touche
 const held={list:null,at:0,loading:null,chosen:null,phase:'held',done:null,doneAt:0,err:null,motion:null,refused:null,refusedAt:0,program:new Set()};
 
 /* ---------- what Huddle says ---------- */
+/* read ahead, once the day stands: who can get a message, and what would happen at each session of the project, so that
+   Write opens whole (docs/look.md, 5) instead of in three steps */
+const CK=new Map,AHEAD=new Map;let aheadT=0;
+function ahead(proj){if(ui.open||Date.now()-(AHEAD.get(proj)||0)<45000)return;clearTimeout(aheadT);aheadT=setTimeout(async()=>{if(ui.open||document.hidden)return;AHEAD.set(proj,Date.now());
+ try{const to=await API.writeTo();if(ui.open)return;ui.to=to;ui.toAt=Date.now();const L=offered(proj,'project').filter(s=>s.inP);if(L.length)await ask9(keyOf(L,'write',false,false,[]),L.map(s=>({kind:'session',session:s.session})),{fyi:false,notify:false,files:[],reply:null});
+  /* and each person's own page */access9('');for(const p of(projOf(proj)?.people||[]).filter(p=>p!==me()).slice(0,6))await ask9(keyOf([{session:p+'/terminal'}],'write',false,false,[]),[{kind:'page',person:p}],{fyi:false,notify:false,files:[],reply:null})}catch(e){}},500)}
+const keyOf=(L,...x)=>JSON.stringify([L.map(s=>s.session),...x]);
+async function ask9(key,to,o){const r=await API.writeCheck(to,o);CK.set(key,{r,at:Date.now()});if(CK.size>20)CK.delete(CK.keys().next().value);return r}
 async function loadTo(force){if(ui.toLoading)return ui.toLoading;if(!force&&ui.to&&Date.now()-ui.toAt<8000)return ui.to;
  ui.toLoading=(async()=>{try{const had=ui.proj&&projOf(ui.proj);ui.to=await API.writeTo();ui.toAt=Date.now();if(had&&!projOf(ui.proj)&&ui.mode==='write'&&ui.phase==='draft')lose();ui.err=ui.err&&/did not answer/.test(ui.err)?null:ui.err}catch(e){if(!ui.to)ui.err='Huddle on this computer did not answer. Nothing was sent; what you wrote is still here.'}ui.toLoading=null;settle();C.redraw()})();return ui.toLoading}
 /* taken out of the project while writing: its sessions are out of reach; what is still reachable stays chosen */
@@ -50,8 +58,8 @@ const inProj=(s,name)=>{const p=projOf(name||ui.proj);return!!p&&!!s.repo&&p.rep
 /* the sessions offered: running ones, and those that wait on a computer that is away (they get it when it is back) */
 const away=s=>{const c=(ui.to?.people||[]).flatMap(p=>p.computers||[]).find(m=>m.machine===s.machine&&m.person===s.person);return c?!c.online:false};
 const offerable=s=>s.status!=='offline'||away(s)||s.session===ui.one;
-function offered(){if(ui.mode==='answer')return[answerRec()];if(ui.how==='pages')return pageRecs();
- const L=(ui.to?.sessions||[]).filter(offerable).map(s=>({...s,inP:ui.proj?inProj(s):true}));
+function offered(proj=ui.proj,how=ui.how){if(ui.mode==='answer'&&how===ui.how)return[answerRec()];if(how==='pages')return pageRecs();
+ const L=(ui.to?.sessions||[]).filter(offerable).map(s=>({...s,inP:proj?inProj(s,proj):true}));
  /* in the project first, yours first, then each teammate's in the order of the people line */
  const rank=s=>(s.inP?0:1000)+(s.person===me()?0:100);return L.sort((a,b)=>rank(a)-rank(b)||(a.person<b.person?-1:a.person>b.person?1:0)||(a.name<b.name?-1:1))}
 const pageRecs=()=>(ui.pages||[]).map(p=>{const comp=(ui.to?.people||[]).find(x=>x.person===p)?.computers||[],on=comp.find(c=>c.online),last=[...comp].sort((a,b)=>(b.last_seen||0)-(a.last_seen||0))[0];return{session:`${p}/terminal`,person:p,name:null,agent:'person',machine:(on||last)?.machine||'',inP:true,status:on?'live':'offline',since:on?null:last?.last_seen||null,page:1}});
@@ -75,14 +83,16 @@ const howWords=()=>{const k=ui.how;if(k==='pages')return`${C.list(ui.pages)}\u20
 let checkT=0;
 function settle(){if(!ui.open||ui.phase!=='draft'||!ui.to&&ui.mode!=='answer')return;const L=chosenList();
  const files=ui.files.map(f=>({name:f.name,bytes:f.size}));
- const key=JSON.stringify([ui.mode,L.map(s=>s.session),ui.fyi,ui.notify,files]);if(key===ui.checkKey)return;ui.checkKey=key;
+ const key=keyOf(L,ui.mode,ui.fyi,ui.notify,files);if(key===ui.checkKey)return;ui.checkKey=key;
+ const nobodyAsk=ui.mode!=='answer'&&!L.length&&ui.how.startsWith('person:')?[{kind:'person',person:ui.how.slice(7)}]:null;
+ const take=r=>{const m={};for(const x of r.recipients||[])m[ui.mode==='answer'?'reply:'+ui.reply.id:x.session]=x;ui.check=m;ui.why=nobodyAsk?(r.choices||[]).map(c=>c.why).filter(Boolean).join(' ').replace(/'/g,'\u2019'):null;
+   ui.notifyOk=r.notify?.ok??null;ui.fileErr=fileWords(r.files)||ui.fileErr;if(ui.mode==='answer'&&r.recipients?.[0])ui.replyRec=r.recipients[0]};
+ /* what Huddle said of the same a moment ago stands until it answers again */
+ const was=CK.get(key);if(was&&!nobodyAsk&&Date.now()-was.at<60000)take(was.r);
  clearTimeout(checkT);checkT=setTimeout(async()=>{if(key!==ui.checkKey)return;
   const to=ui.mode==='answer'?[]:L.map(s=>s.page?{kind:'page',person:s.person}:{kind:'session',session:s.session});
-  const nobodyAsk=ui.mode!=='answer'&&!L.length&&ui.how.startsWith('person:')?[{kind:'person',person:ui.how.slice(7)}]:null;
   if(!to.length&&!nobodyAsk&&ui.mode!=='answer'){ui.check={};ui.why=null;C.redraw();return}
-  try{const r=await API.writeCheck(nobodyAsk||to,{notify:ui.notify&&L.length===1,fyi:ui.fyi,files,reply:ui.mode==='answer'?ui.reply.id:null});if(key!==ui.checkKey)return;
-   const m={};for(const x of r.recipients||[])m[ui.mode==='answer'?'reply:'+ui.reply.id:x.session]=x;ui.check=m;ui.why=nobodyAsk?(r.choices||[]).map(c=>c.why).filter(Boolean).join(' ').replace(/'/g,'\u2019'):null;
-   ui.notifyOk=r.notify?.ok??null;ui.fileErr=fileWords(r.files)||ui.fileErr;if(ui.mode==='answer'&&r.recipients?.[0])ui.replyRec=r.recipients[0]}
+  try{const r=await ask9(key,nobodyAsk||to,{notify:ui.notify&&L.length===1,fyi:ui.fyi,files,reply:ui.mode==='answer'?ui.reply.id:null});if(key!==ui.checkKey)return;take(r)}
   catch(e){if(key===ui.checkKey)ui.check={}}
   C.redraw()},ui.check?140:0)}
 const chosenList=()=>ui.mode==='answer'?[answerRec()]:ui.how==='pages'?pageRecs():offered().filter(s=>ui.chosen.has(s.session));
@@ -279,7 +289,7 @@ W.panel=(o={})=>{if(!ui.open)return null;const sent=ui.phase==='sent';
  const L=ui.mode==='answer'?[answerRec()]:sent?(ui.sentList||[]):offered(),chosen=sent?L:L.filter(s=>ui.chosen.has(s.session)||ui.mode==='answer'),n=chosen.length;
  const R=ui.reply,toAg=ui.mode==='answer'&&R.agent;
  const head=ui.mode==='answer'?(sent?`Answered at ${C.hm(ui.sentAt)}`:toAg?[`Answer ${R.person}\u2019s ${AG(R.agent)} in `,/* a session's name is one word: never cut at its hyphen */h('span',{cls:'nwrap9'},R.session)]:`Answer ${R.person}`):sent?`Sent at ${C.hm(ui.sentAt)}`:'Write';
- sec.append(h('div',{cls:'mw9h'},h('h2',{tabindex:-1},head),h('button',{id:'shut9',cls:'lnk',on:()=>o.close?.()},'Close')));
+ sec.append(h('div',{cls:'mw9h'},h('h2',{tabindex:-1},head),(b=>(b.id='shut9',b))(HUD.kit.ib('x','Close',()=>o.close?.(),{key:'side-shut'}))));
  /* quiet on their computer, where they let writers know (This computer): it waits on their page, not on their screen */
  if(sent)for(const q of ui.sent.quiet||[])sec.append(h('p',{cls:'mw9qt'},q+'.'));
  if(ui.mode==='answer'){sec.append(quoteOf(R));
@@ -293,7 +303,7 @@ W.panel=(o={})=>{if(!ui.open)return null;const sent=ui.phase==='sent';
    return sec}}
  if(sent)sec.append(h('blockquote',{cls:'mw9q'},C.marked(ui.sent.text)));
  else{const ta=h('textarea',{id:'wtext9',rows:2,maxlength:20000,'data-k':'wmsg','aria-label':'What you write','aria-describedby':'mw9who',placeholder:ui.mode==='answer'?(toAg?`Your answer to ${R.person}\u2019s ${AG(R.agent)}`:`Your answer to ${ui.reply.person}`):'What should they know?'});if(Date.now()-(ui.wantFocus||0)<1500)requestAnimationFrame(()=>{if(ta.isConnected&&!C.$('#side9 :focus,#side :focus')?.matches('input,textarea,button[aria-pressed]'))ta.focus()});ta.value=ui.text;
-  const fit=()=>{ta.style.height='0';ta.style.height=Math.max(56,ta.scrollHeight)+'px'};
+  const fit=()=>{ta.style.height='0';ta.style.height=(ui.taH=Math.max(56,ta.scrollHeight))+'px'};/* drawn anew as tall as it was: what stands under it does not move and come back */ta.style.height=(ui.text&&ui.taH||56)+'px';
   ta.addEventListener('input',()=>{const h0=ta.offsetHeight;ui.text=ta.value;fit();/* Send is ghosted while there is nothing to send (DECISIONS 28) */C.$('#side9 [data-k="send"],#side [data-k="send"],#p9 [data-k="send"]')?.classList.toggle('idle',!ui.text.trim()||ui.fileErr||!chosenList().length);if(ta.offsetHeight!==h0)routes(sec,{})});
   ta.addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Escape'){e.preventDefault();o.close?.()}else if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();send()}});
   sec.append(h('div',{cls:'write mw9w'},ta));queueMicrotask(fit)}
@@ -303,7 +313,7 @@ W.panel=(o={})=>{if(!ui.open)return null;const sent=ui.phase==='sent';
  const fl=sent?ui.sent.files:ui.files;
  if(fl.length)fk.append(h('ul',{cls:'mw9f','aria-label':'Files that go with it'},fl.map(f=>h('li',{},h('span',{cls:'mono'},f.name),h('small',{},kb(f.size)),sent?null:h('button',{cls:'lnk','aria-label':`Take ${f.name} off`,on:()=>unfile(f.name)},'Take off')))));
  if(!sent&&ui.fileErr)fk.append(h('p',{cls:'bad mw9fe',role:'alert'},ui.fileErr));
- if(!sent&&ui.mode!=='answer')fk.append(h('p',{cls:'mw9fa'},h('button',{cls:'lnk',on:addFiles},fl.length?'Add a file':'Add files')));
+ if(!sent&&ui.mode!=='answer')fk.append(h('p',{cls:'mw9fa'},HUD.kit.act('file',fl.length?'Add a file':'Add files',addFiles,{key:'mw9:files'})));
  const nobody=!sent&&ui.mode==='write'&&!n&&ui.how.startsWith('person:')&&ui.to?ui.how.slice(7):null;
  const none=!sent&&ui.mode==='write'&&ui.to&&ui.how==='project'&&!L.some(s=>s.inP);
  if(ui.lost&&!sent&&ui.mode==='write')fk.append(h('p',{cls:'mw9lost'},`You are no longer in ${ui.lost}, so its sessions are out of reach.`));
@@ -341,7 +351,7 @@ W.panel=(o={})=>{if(!ui.open)return null;const sent=ui.phase==='sent';
 /* from elsewhere on the page: a few words to one person's Huddle page (a wait at the gate: Ask bob) */
 /* (the words given, such as "Can I join api-claude?", go in unless the person has words of their own in the field: an
    empty field, or the words an earlier press put there, take them) */
-W.toPerson=(p,proj,text,place)=>{/* asking to join sends at once (invited.js); asked already, this writes a note about it */if(place?.ask&&HUD.invited?.askFrom?.(p,proj,place))return;W.start({where:'project',proj});stash();ui.how='pages';ui.pages=[p];ui.place=place||null;unstash();const put=text&&(!ui.text.trim()||ui.text===ui.given);if(put){ui.text=text;ui.given=text}ui.err=null;toPage([p]);
+W.toPerson=(p,proj,text,place)=>{/* asking to join sends at once (invited.js); asked already, this writes a note about it */if(place?.ask&&HUD.invited?.askFrom?.(p,proj,place))return;/* (all of it is set before the panel is drawn: it is drawn once) */W.open({where:'project',proj});stash();ui.how='pages';ui.pages=[p];ui.place=place||null;unstash();const put=text&&(!ui.text.trim()||ui.text===ui.given);if(put){ui.text=text;ui.given=text}ui.err=null;pages([p]);C.openSide({w9:1});
  /* the field drawn by start() is kept through the redraw with what it held (draw.js graft): the words go in it too */
  if(put){const ta=C.$('#wtext9');if(ta&&ta.value!==text){ta.value=text;ta.dispatchEvent(new Event('input'))}}};
 /* the person themselves, first: their own Huddle page, which no agent of theirs reads (on Team, a person, a session, a
@@ -355,7 +365,8 @@ W.beforeWords=(p,about)=>{if(!ui.to)loadTo();return`${pageBefore(p)}${about?` It
 /* the last thing you wrote to them, how far it went, and the way to all of it on their place */
 W.lastTo=(p,o={})=>{const b=loadBetween(p);b.drawn=Date.now();const M=b.data?.messages||[],m=[...M].reverse().find(x=>x.dir==='sent'&&!x.by_my_agent&&x.sent_here);if(!m)return null;
  const r=reachOf(m,p,M);return h(o.tag||'p',{cls:'as mw9last'},`You ${o.verb||'wrote'} at ${C.hm(m.at)}. ${r.say||''} `,h('button',{cls:'lnk',on:()=>HUD.nav.place('team',{person:p})},`Read what you and ${p} wrote`))};
-function toPage(ppl){ui.how='pages';ui.pages=ppl;ui.touched=true;ui.chosen=new Set(ppl.map(p=>p+'/terminal'));ui.check=null;ui.checkKey='';ui.motion='draw';settle();C.redraw()}
+function pages(ppl){ui.how='pages';ui.pages=ppl;ui.touched=true;ui.chosen=new Set(ppl.map(p=>p+'/terminal'));ui.check=null;ui.checkKey='';ui.motion='draw';settle()}
+function toPage(ppl){pages(ppl);C.redraw()}
 
 const later=(sec,o)=>{queueMicrotask(()=>{if(sec.isConnected)routes(sec,o)});
  if(window.ResizeObserver){let k0='';new ResizeObserver(e=>{const r=e[0].contentRect,k=Math.round(r.width)+'x'+Math.round(r.height);if(k0&&k!==k0)routes(sec,{});k0=k}).observe(sec)}};
@@ -367,7 +378,7 @@ function toLine(chosen,L){const p=h('p',{cls:'mw9to',id:'mw9who'}),n=chosen.leng
  if(ui.phase==='sent'){const sc=Object.values(ui.result).map(x=>x.screen).filter(Boolean);p.append(`To ${ui.sent.how}.`);if(ui.fyi)p.append(' Not woken.');if(ui.sent.notify&&!sc.some(x=>x.shown===false))p.append(` Also on ${whose(chosen[0]?.person)} screen.`);return p}
  const pk=picks(),k1=ui.how==='pages'&&ui.pages.length===1?'page:'+ui.pages[0]:ui.how;if(ui.how==='pages'&&!pk.some(x=>x[0]===k1))pk.unshift([k1,`${C.list(ui.pages)}\u2019s Huddle page${ui.pages.length>1?'s':''}`]);const cur=pk.find(x=>x[0]===k1)||['choose','sessions you choose'];
  p.append(h('span',{cls:'mw9l1'},'To ',D.pick(cur[1],pk,v=>choose(v),'Who gets it'),h('span',{cls:'mw9dot'},'.')),' ');
- if(pl){p.append(h('span',{cls:'mw9l2'},ui.place.ask?`It asks to join ${pl}. `:`It points to ${pl}. `,h('button',{cls:'lnk',on:()=>{ui.place=null;C.redraw()}},'Leave it out')));const lw=ui.pages?.length===1?letWatchLine(ui.place,ui.pages[0]):null;if(lw)p.append(lw);/* a note after an ask sent on one press (invited.js): when it was asked, and how far it went */const la=ui.pages?.length===1&&HUD.invited?.asked?.(ui.place.session)?W.lastTo(ui.pages[0],{tag:'span',verb:'asked'}):null;if(la)p.append(' ',la)}
+ if(pl){p.append(h('span',{cls:'mw9l2'},ui.place.ask?`It asks to join `:`It points to `,/* (a session's name is one word) */...pl.split(/(\S*-\S*)/).map((x,i)=>i%2&&x.length<=30?h('span',{cls:'nwrap9'},x):x),'. ',h('button',{cls:'lnk',on:()=>{ui.place=null;C.redraw()}},'Leave it out')));const lw=ui.pages?.length===1?letWatchLine(ui.place,ui.pages[0]):null;if(lw)p.append(lw);/* a note after an ask sent on one press (invited.js): when it was asked, and how far it went */const la=ui.pages?.length===1&&HUD.invited?.asked?.(ui.place.session)?W.lastTo(ui.pages[0],{tag:'span',verb:'asked'}):null;if(la)p.append(' ',la)}
  if(n&&!chosen.every(s=>s.agent==='person')){const one=n===1,ok1=one&&ui.notifyOk!==false&&chosen[0].agent!=='person';
   /* a live session wakes for nothing but its host's or driver's prompt: no choice to offer */
   if(one&&ui.check?.[chosen[0].session]?.will==='turn'){p.append(h('span',{cls:'mw9l2'},'It waits for its next turn.'));return p}
@@ -415,17 +426,19 @@ const seenBefore=(p,at)=>seenIds((C.view()?.shown||[]).filter(m=>String(m.from).
 /* geometry, in px from the section's left edge: your strand at TX; their strands from S to the right edge */
 const TX=4;
 W.S=(Wd,dense)=>dense?Math.round(Math.max(120,Math.min(Wd-210,Wd*.36))):Math.round(Math.max(150,Math.min(Wd-170,Wd*.47)));
+/* where a thing stands in the section, whatever moves it there meanwhile (a glide): never read off the screen */
+const topIn=(e,sec)=>{let y=0;for(let n=e;n&&n!==sec;n=n.offsetParent)y+=n.offsetTop;return y};
 function routes(sec,o){if(!sec.isConnected)return;sec.querySelector(':scope>svg.mw9g')?.remove();
- const box0=sec.getBoundingClientRect(),dense=!!sec.querySelector('.dense'),S=fitS(sec,box0.width,dense),box=sec.getBoundingClientRect(),Wd=box.width,top=box.top,c=col(me()),sent=o.sent||ui.phase==='sent'||ui.phase==='sending',LW=sent?3:2;
+ const box0=sec.getBoundingClientRect(),dense=!!sec.querySelector('.dense'),S=fitS(sec,box0.width,dense),Wd=sec.offsetWidth,c=col(me()),sent=o.sent||ui.phase==='sent'||ui.phase==='sending',LW=sent?3:2;
  const svg=sv('svg',{class:'mw9g','aria-hidden':'true',width:Wd,height:sec.offsetHeight}),back=sv('g',{}),front=sv('g',{});svg.append(back,front);
  const under=sec.querySelector('.mw9w textarea,.mw9q');if(!under){sec.prepend(svg);return}
- const y0=under.getBoundingClientRect().bottom-top-1;let yEnd=y0+14;
- for(const li of sec.querySelectorAll('.mw9f li')){const r=li.getBoundingClientRect(),y=r.top-top+r.height/2;yEnd=Math.max(yEnd,y);back.append(D.fibre(`M${TX} ${y-8}C${TX} ${y-2} ${TX+3} ${y} ${TX+9} ${y}H${17}`,c,LW))}
+ const y0=topIn(under,sec)+under.offsetHeight-1;let yEnd=y0+14;
+ for(const li of sec.querySelectorAll('.mw9f li')){const y=topIn(li,sec)+li.offsetHeight/2;yEnd=Math.max(yEnd,y);back.append(D.fibre(`M${TX} ${y-8}C${TX} ${y-2} ${TX+3} ${y} ${TX+9} ${y}H${17}`,c,LW))}
  let i=0;
- for(const li of sec.querySelectorAll('.mr9')){const sl=li.querySelector('.mr9s').getBoundingClientRect(),y=sl.top-top+sl.height/2;
-  drawRow(back,front,li,{y,S,W:Wd,x0:TX,LW,from:'trunk',motion:o.motion,i:i++,mark:o.motion==='send'||o.motion==='draw'});
+ for(const li of sec.querySelectorAll('.mr9')){const sl=li.querySelector('.mr9s'),y=topIn(sl,sec)+sl.offsetHeight/2,b=sv('g',{'data-g':'b:'+li.dataset.k}),f=sv('g',{'data-g':'f:'+li.dataset.k});back.append(b);front.append(f);
+  drawRow(b,f,li,{y,S,W:Wd,x0:TX,LW,from:'trunk',motion:o.motion,i:i++,mark:o.motion==='send'||o.motion==='draw'});
   if(li.dataset.stop!=='off')yEnd=Math.max(yEnd,y-16)}
- const nn=sec.querySelector('.mw9none');if(nn){const yn=nn.getBoundingClientRect().top-top+11;yEnd=yn-6;front.append(D.ring(TX+.5,yn,c,4.4))}
+ const nn=sec.querySelector('.mw9none');if(nn){const yn=topIn(nn,sec)+11;yEnd=yn-6;front.append(D.ring(TX+.5,yn,c,4.4))}
  const trunk=D.fibre(`M${TX} ${y0}V${yEnd}`,c,LW,{cls:'mw9tr'});back.prepend(trunk);
  if(o.motion==='draw')D.drawIn(trunk);
  sec.prepend(svg)}
@@ -481,7 +494,7 @@ function ruleWords(){const r=held.rule;if(!r)return'You hold what teammates writ
 const sameFiles=(a,b)=>(a.files||[]).join('\n')===(b.files||[]).join('\n');
 function groupsOf(L){const G=[];for(const m of L){const g=G.find(g=>g.m.from===m.from&&g.m.text===m.text&&sameFiles(g.m,m)&&Math.abs(g.m.at-m.at)<5000&&!g.list.some(x=>x.to===m.to));if(g){g.ids.push(m.id);g.list.push(m)}else G.push({m,ids:[m.id],list:[m],k:m.id})}return G}
 W.heldPanel=(o={})=>{const sec=h('section',{cls:'mh9','aria-label':'Messages held for you'});sec.style.setProperty('--mine',col(me()));
- const shut=h('button',{id:'shut9',cls:'lnk','data-k':'held:close',on:()=>o.close?.()},'Close');
+ const shut=HUD.kit.ib('x','Close',()=>o.close?.(),{key:'held:close'});shut.id='shut9';
  let L=held.list;if(!L){sec.append(h('div',{cls:'mw9h'},h('h2',{tabindex:-1},'Held for you'),shut),D.say('Reading what is held\u2026','m'));if(!held.loading)loadHeld(true);return sec}
  if(held.done)L=held.done.list;else if(held.phase==='code'&&held.pendingList)L=held.pendingList;
  const G=groupsOf(L),done=held.phase==='passed'||held.phase==='refused',ids=done?new Set(held.done.ids):held.chosen,isOn=g=>g.ids.every(i=>ids.has(i)),on=G.filter(isOn),n=on.length,ppl=[...new Set(on.map(g=>g.m.from_person))],at=done?C.hm(held.done.at):'';
@@ -534,10 +547,10 @@ W.heldConfirmed=st=>{if(held.phase!=='code')return;
 
 /* Their lines come in from the left in their colours, each stops at a black bar (what waits for you), and your session's
    strand waits after it. Passed on: the bars lift and each line runs on into your strand. Refused: each line is cut. */
-function heldDraw(sec,o){if(!sec.isConnected)return;sec.querySelector(':scope>svg.mw9g')?.remove();const box=sec.getBoundingClientRect(),Wd=box.width,S=W.S(Wd),top=box.top;
+function heldDraw(sec,o){if(!sec.isConnected)return;sec.querySelector(':scope>svg.mw9g')?.remove();const box=sec.getBoundingClientRect(),Wd=box.width,S=W.S(Wd);
  sec.style.setProperty('--s',S+'px');
  const svg=sv('svg',{class:'mw9g','aria-hidden':'true',width:Wd,height:sec.offsetHeight}),back=sv('g',{}),front=sv('g',{});svg.append(back,front);
- [...sec.querySelectorAll('.mr9')].forEach((li,i)=>{const sl=li.querySelector('.mr9s').getBoundingClientRect(),y=sl.top-top+sl.height/2;
+ [...sec.querySelectorAll('.mr9')].forEach((li,i)=>{const sl=li.querySelector('.mr9s'),y=topIn(sl,sec)+sl.offsetHeight/2;
   drawRow(back,front,li,{y,S,W:Wd,x0:0,LW:3,from:'left',motion:o.phase==='passed'&&o.motion?'send':null,i,mark:o.phase==='passed'&&o.motion});
   if(o.phase==='passed'&&o.motion&&li.dataset.stop==='through'&&!C.still.matches){const b=sv('rect',{x:S-26,y:y-11,width:6,height:22,rx:3,class:'mh9gone',style:'fill:var(--ink)'});b.style.setProperty('--d',(i*55)+'ms');front.append(b)}});
  sec.prepend(svg)}
@@ -849,7 +862,7 @@ W.heldCount=()=>(C.view()?.waiting||[]).filter(w=>w.kind==='held').length;
    has it, with what happened there), so nothing is drawn twice. */
 function clearDim(){document.querySelectorAll('#cv .sess.mw9dim').forEach(e=>e.classList.remove('mw9dim'));C.$('#mw9arr')?.remove()}
 const sessFor=s=>{const V=C.view()?.sessions||[];return s.session&&V.find(v=>v.id===s.activity)||V.find(v=>v.person===s.person&&(v.label===s.name||v.id===s.name))||null};
-W.after=(P,V,g)=>{const who=C.$('#who',V);
+W.after=(P,V,g)=>{const who=C.$('#who',V);if(!P.loose&&P.people?.some(q=>!q.me))ahead(P.name);
  /* the person first: beside each name, writing to them, on their own Huddle page (whatever runs or not) */
  if(who)for(const li of who.querySelectorAll(':scope>li')){const n=li.querySelector('button[data-w]')?.dataset.w;if(!n||li.querySelector('.mw9p'))continue;
   li.append(h('button',{cls:'lnk mw9p','aria-label':`Write to ${n}, on ${n}’s Huddle page`,title:`Write to ${n}`,on:()=>W.toPerson(n,P.name,'')},'Write'))}

@@ -289,9 +289,8 @@ def story(P):
     P.check("reading used nothing", state_of(a, inv).get("state") == "waiting", state_of(a, inv))
     pid = P.pid("bob")
     j = b.post("/api/invited/join", {"text": message, "person": "bob"})
-    S.until(lambda: P.pid("bob") and P.pid("bob") != pid, 60)
-    P.check("bob opens it, and Huddle starts again as a member", j.get("session") == session
-            and j.get("host") == "alice" and j.get("restart"), j)
+    P.check("bob opens it, and Huddle is a member without starting again", j.get("session") == session
+            and j.get("host") == "alice" and not j.get("restart") and P.pid("bob") == pid, j)
     P.check("bob saw no window", P.windows("bob") == 0, P.windows("bob"))
     S.until(lambda: "acme" in P.cli("bob", "team") or "alice" in P.cli("bob", "team"), 60)
     P.check("bob is in alice's team", "alice" in P.cli("bob", "team"), P.cli("bob", "team"))

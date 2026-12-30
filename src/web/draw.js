@@ -161,7 +161,8 @@ D.graft=(root,nodes,lost)=>{nodes=nodes.flat(9).filter(x=>x!=null&&x!==false);co
     try{if(t&&ok(t))put(t);else t=null}catch(e){t=null}pk.remove();if(!t)lost?.()})}}catch(e){}
   for(const o of old)if(o!==a&&o.isConnected&&o.parentNode===root)o.remove();if(document.activeElement===a)return true;lost?.();return true}
  root.replaceChildren(...nodes);return false};
-D.mount=(...nodes)=>{const root=C.$('#p9'),a=document.activeElement,inside=a&&a!==root&&root.contains(a),k=a?.dataset?.k,sel=a&&'selectionStart' in a?[a.selectionStart,a.selectionEnd]:null,sig=inside&&!k?SIG(a):null,nth=sig?[...root.querySelectorAll(FOC)].filter(e=>SIG(e)===sig).indexOf(a):0,idx=inside?[...root.querySelectorAll(TAB)].filter(x=>x.offsetParent&&!x.disabled).indexOf(a):-1,ra=inside?a.getBoundingClientRect():null,box=inside?a.closest('aside[id]')?.id:null;
+/* the panel beside the screen stays where it was read, whatever has the keyboard */
+D.mount=(...nodes)=>{const root=C.$('#p9'),sd=root.querySelector('#side9'),y9=sd?.scrollTop,t9=sd?.querySelector('h2')?.textContent,a=document.activeElement,inside=a&&a!==root&&root.contains(a),k=a?.dataset?.k,sel=a&&'selectionStart' in a?[a.selectionStart,a.selectionEnd]:null,sig=inside&&!k?SIG(a):null,nth=sig?[...root.querySelectorAll(FOC)].filter(e=>SIG(e)===sig).indexOf(a):0,idx=inside?[...root.querySelectorAll(TAB)].filter(x=>x.offsetParent&&!x.disabled).indexOf(a):-1,ra=inside?a.getBoundingClientRect():null,box=inside?a.closest('aside[id]')?.id:null;
  /* the control and its twin: kept in place (graft); else found again here, now or once the drawing is whole */
  const again=()=>{let n=k?root.querySelector(`[data-k="${CSS.escape(k)}"]`):sig?[...root.querySelectorAll(FOC)].filter(e=>SIG(e)===sig)[Math.max(0,nth)]:null;
  /* its words hold a time or a count that moved on (4:57 left, 2 more): the same control all the same */
@@ -169,7 +170,8 @@ D.mount=(...nodes)=>{const root=C.$('#p9'),a=document.activeElement,inside=a&&a!
  /* the control is gone (pressed, or the screen moved on): the keyboard stays on the page, at the code it asked for, else at the headline */
  if(!n&&inside){const said=sig&&sig.split('|')[1],back=opened9&&[...root.querySelectorAll(FOC)].find(x=>SIG(x)===opened9&&x.offsetParent);n=/* a button that opened its own part: the part's heading, which says the same; the part closed (Not now, Cancel): the button again */(said&&[...root.querySelectorAll('h2,h3')].find(x=>x.textContent.trim()===said&&x.offsetParent))||back||root.querySelector('.wc .lnk')||root.querySelector('.wc strong')||/* its words changed (Give became Try again): the control nearest to where it stood, in the same panel */near9(box?root.querySelector('#'+CSS.escape(box)):null,ra)||(idx>=0?D.back({idx,sig:null,nth:0},root):null)||root.querySelector('h1');opened9=n&&/^H[23]$/.test(n.tagName)?sig:null;if(n&&!n.matches(FOC))n.tabIndex=-1}
  if(n){n.focus({preventScroll:true});if(sel&&n.setSelectionRange)try{n.setSelectionRange(...sel)}catch(e){}}};
- if(!D.graft(root,nodes,again))again()};
+ if(!D.graft(root,nodes,again))again();
+ if(y9){const n=root.querySelector('#side9');if(n&&n!==sd&&n.querySelector('h2')?.textContent===t9)n.scrollTop=y9}};
 D.width=()=>C.$('#scroll').clientWidth;
 D.narrow=()=>D.width()<900;
 
@@ -571,7 +573,7 @@ D.axis=(box,labels,o={})=>{const placed=[],em=o.em||6.9,G=o.gap??6;
 /* NAME AT A STRAND: where a person's strand ends. The name (You for you) large, what is true now grey after it, and
    o.x, a second line, under them. o.on: pressing the name opens the person; o.off: away or out (the name grey);
    o.act: [words, f], one underlined thing to do, at the row's right. Place it with D.at at (nameX, y of the strand). */
-D.who=(name,phrase,o={})=>{const you=o.you??(C.me&&name===C.me()),r=h('div',{cls:'tm-r'+(o.off?' off':'')+(o.x?' two':'')+(o.cls?' '+o.cls:''),'data-who':name});r.style.setProperty('--who',D.col(name));
+D.who=(name,phrase,o={})=>{const you=o.you??(C.me&&name===C.me()),r=h('div',{cls:'tm-r'+(o.off?' off':'')+(o.x?' two':'')+(o.cls?' '+o.cls:''),'data-who':name,/* (it moves as one: kit.js glide) */'data-k':'row:'+name});r.style.setProperty('--who',D.col(name));
  r.append(h('div',{cls:'l1'},h('button',{cls:'nm','data-k':'nm:'+name,on:o.on||null,'aria-expanded':o.open==null?null:String(!!o.open),'aria-label':o.aria||null},you?'You':name),phrase?h('span',{cls:'d'},phrase):null,o.act?h('button',{cls:'tm-do',on:o.act[1],'aria-label':o.act[2]||null},o.act[0]):null));
  if(o.x){const x=h('p',{cls:'x'+(o.xb?' b':'')},o.x);if(o.xl)x.append(' ',D.lnk(o.xl[0],o.xl[1],o.xl[2]?{'aria-label':o.xl[2]}:undefined));r.append(x)}return r};
 /* TITLE WITH ITS LINE: a session's name and, after it (o.big: under it, larger), the line of what was asked. On the

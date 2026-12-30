@@ -26,6 +26,7 @@ def ev(P, who, js):
 
 
 def check(P, step, want):
+    time.sleep(0.6)  # what a press moved has come to its place (240 ms)
     got = ev(P, "alice", HIT)
     P.shot("alice", f"askwords-{step}")
     names = [b["b"] for b in got["buttons"]]

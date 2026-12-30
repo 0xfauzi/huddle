@@ -1228,7 +1228,7 @@ impl Daemon {
         let handed = self.web_hand_over();
         let this = self.clone();
         tokio::spawn(async move {
-            if handed {
+            if handed || !from_team {
                 // The codes reach the pages' streams, and the reply that asked for the restart goes out.
                 tokio::time::sleep(web::HAND_OVER_WAIT).await;
             }

@@ -115,9 +115,14 @@ function go(t){const sid=sidOf(t);
  T.boot(`${t.go||'team'} ${t.key}`)}
 T.go=go;
 let pillKey='';
-function pill(){const b=document.getElementById('waits');if(!b)return;
- const on=HUD.boot?.me&&!(HUD.nav.where?.()==="start"),seen=new Set(on?drawn(true):[]),out=on?[...all(),...T.news].filter(t=>!seen.has(t.key)).sort((a,c)=>rank(a)-rank(c)||(a.kind==='message'?c.at-a.at:a.at-c.at)):[];
- if(!out.length){if(!b.hidden){b.hidden=true;b.replaceChildren();b.removeAttribute('data-fy');pillKey=''}return}
+let goT=0;
+/* a row that stood in sight a moment ago and is drawn no more, on the same screen, was answered there: Huddle's own list of
+   what waits follows a second later, and the line does not say it once more meanwhile */
+const SEEN=new Map;const went=seen=>{const t=Date.now(),at=()=>place()+'|'+(C.$('#proj')?.dataset.p||'')+'|'+!!C.side?.(),w=at();for(const k of seen)SEEN.set(k,{t,w});
+ return k=>{const x=SEEN.get(k);return!!x&&t-x.t<2600&&x.w===w&&![...document.querySelectorAll('[data-fy]')].some(e=>!e.closest('#waits')&&e.dataset.fy.split(' ').includes(k))}};
+function pill(sure){const b=document.getElementById('waits');if(!b)return;
+ const on=HUD.boot?.me&&!(HUD.nav.where?.()==="start"),seen=new Set(on?drawn(true):[]),gone=went(seen),out=on?[...all(),...T.news].filter(t=>!seen.has(t.key)&&!gone(t.key)).sort((a,c)=>rank(a)-rank(c)||(a.kind==='message'?c.at-a.at:a.at-c.at)):[];
+ if(!out.length){if(!b.hidden){/* a row that only passes through the screen as things glide to their place takes nothing off the line */if(sure!==true){if(!goT)goT=setTimeout(()=>{goT=0;pill(true)},270);return}b.hidden=true;b.replaceChildren();b.removeAttribute('data-fy');pillKey=''}return}
  const G=groups(out),t=out[0],n1=G.get(gkey(t)),more=G.size-1,dl=t.until?`, answer by ${C.hm(t.until)}`:'',words=`${t.title}${n1>1?`, ${nw(n1)} times`:''}${dl||dayOf(t)}`;
  const let9=t.kind==='asks'&&t.session&&HUD.screens.write?.letIn?.(t.from,t.session),k=[words,more,let9?.dataset?.k||'',let9?.textContent||''].join('|');
  if(k===pillKey&&!b.hidden)return;
@@ -153,5 +158,5 @@ const stop=x=>String(x).replace(/[\s.!?,:;]+$/,'');
 T.label=(words,said,more)=>`${stop(words)}${said?`: ${stop(said.slice(0,200))}`:''}${more?`, and ${nw(more)} more`:''}. Go to it`;
 T.first=()=>{const out=[...T.waits].sort((a,c)=>rank(a)-rank(c)||(a.kind==='message'?c.at-a.at:a.at-c.at));if(!out.length)return null;const t=out[0],dl=t.until?`, answer by ${C.hm(t.until)}`:'';
  return{t,more:out.length-1,when:dl||dayOf(t),said:t.kind==='message'&&t.body?String(t.body).replace(/\s+/g,' ').trim():'',keys:out.map(x=>x.key),go:()=>go(t),nw}};
-T.pill=pill;T.room=()=>{tab();pill()};setInterval(pill,1000);setInterval(()=>{if(teamless()&&T.waits.length)tab()},1000);addEventListener('scroll',()=>requestAnimationFrame(pill),{passive:true,capture:true});
+T.pill=()=>pill();T.room=()=>{tab();pill()};setInterval(()=>pill(),1000);setInterval(()=>{if(teamless()&&T.waits.length)tab()},1000);addEventListener('scroll',()=>requestAnimationFrame(()=>pill()),{passive:true,capture:true});
 }

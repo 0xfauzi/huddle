@@ -980,8 +980,8 @@ Not here, because another part builds it: the relay (`team.relay`, the `relay` f
   right, who wrote each run of lines ("bob, turn 6", "before today").
 - **2,000 turns.** Drawn by the same folding code as the reference, but not checked with a real session of 2,000 turns:
   the test's sessions are made by hook calls, and 2,000 of them did not fit in a test of about a minute.
-- **When Huddle restarts.** Starting, joining or leaving a team, a new relay and a folder change restart Huddle on this
-  computer. An open page comes back by itself on the next one, with a one-use code it was handed on its stream (DESIGN.md,
+- **When Huddle restarts.** Leaving a team, going from one team to another, a new relay and a folder change restart Huddle on
+  this computer; starting or joining a first one does not. An open page comes back by itself on the next one, with a one-use code it was handed on its stream (DESIGN.md,
   "The page before a team, and across a restart"); while it waits it draws nothing new, and its screen reader line says
   "Huddle on this computer is starting again." and then "Huddle is back.". `huddle stop` still stops, and the page shows
   that Huddle stopped, as before. The screens for starting and joining are not built yet.
