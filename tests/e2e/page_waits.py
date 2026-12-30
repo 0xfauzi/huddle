@@ -340,7 +340,7 @@ def part_waits():
         # (with a panel open the day's right column steps aside: what is open is closed first)
         if not until(lambda: js(P, "bob", "(()=>{const b=[...document.querySelectorAll('button')].filter(b=>b.textContent"
                                           "==='Ask to join').pop();if(b){b.click();return true}[...document.querySelectorAll("
-                                          "'button')].find(b=>b.textContent==='Close')?.click();return false})()"), 20):
+                                          "'button')].find(b=>(b.getAttribute('aria-label')||b.textContent)==='Close')?.click();return false})()"), 20):
             raise Step("bob: carol's session has no Ask to join")
         # one press asks, also for a session that is not live
         P.see("bob", "Asked carol to let you join api-claude.", ms=10000)

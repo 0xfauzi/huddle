@@ -14,22 +14,21 @@ const Z={};HUD.zoom=Z;
 const ST=new Map();try{for(const[k,v]of JSON.parse(sessionStorage.getItem('huddle.zoom')||'[]'))ST.set(k,v)}catch(e){}
 const keep=()=>{try{sessionStorage.setItem('huddle.zoom',JSON.stringify([...ST]))}catch(e){}};
 const RANGES=[['Last 15 minutes',15],['Last hour',60],['Today',0]];
-let G=null,held=null,anim=null;
-const C=()=>HUD.core,still=()=>!!C().still?.matches;
+let G=null,held=null;
+const C=()=>HUD.core;
 const st=p=>ST.get(p)||{mode:'day'};
 /* the window [a, b] for the day [d0, d1] (d1 is now), in minutes; `since` is the day's midnight in ms */
 function win(s,d0,d1,since){let a,b;if(s.mode==='last'){b=d1;a=d1-s.span}else if(s.mode==='pin'){a=(s.a-since)/MIN;b=(s.b-since)/MIN}else{a=d0;b=d1}
  const full=Math.max(LEAST,d1-d0),span=Math.min(full,Math.max(LEAST,b-a));if(span>=full-1e-3)return[d0,d1];if(b>d1)b=d1;a=b-span;if(a<d0){a=d0;b=a+span}return[a,b]}
-Z.view=(p,d0,d1,since)=>{const w=anim&&anim.p===p?anim.at():win(st(p),d0,d1,since);return w};
+Z.view=(p,d0,d1,since)=>{return win(st(p),d0,d1,since)};
 Z.on=p=>st(p).mode!=='day';
 Z.cutL=()=>!!G&&G.v0>G.d0+1e-3;
+/* a hand (a drag, a wheel) moves the window: the drawing follows it at once. Any other change is drawn once, and what is on
+   the screen glides to its new place (kit.js), as everywhere */
+Z.hand=()=>!!held;
 /* a new window, from minutes: one that reaches now follows it; the whole day is the day */
 function put(a,b,o={}){if(!G)return;const{p,d0,d1,since}=G,full=d1-d0,span=Math.min(full,Math.max(LEAST,b-a));if(b>d1-.05*span||b>=d1){b=d1;a=b-span}if(a<d0){a=d0;b=a+span}
  const s=span>=full-1e-3?{mode:'day'}:b>=d1-1e-3?{mode:'last',span}:{mode:'pin',a:since+a*MIN,b:since+b*MIN};
- if(o.soft&&!still()){const[a0,b0]=[G.v0,G.v1],t0=performance.now(),dur=320,ease=u=>1-(1-u)**3;
-  anim={p,at:()=>{const u=Math.min(1,(performance.now()-t0)/dur),e=ease(u),[a1,b1]=win(s,G.d0,G.d1,G.since);return[a0+(a1-a0)*e,b0+(b1-b0)*e]}};
-  const step=()=>{if(!anim)return;if(performance.now()-t0>=dur){anim=null;C().redraw();return}C().redraw();requestAnimationFrame(step)};requestAnimationFrame(step)}
- else anim=null;
  ST.set(p,s);keep();C().redraw();if(o.say)C().say(o.say)}
 const span=()=>G.v1-G.v0;
 const mAt=x=>G.v0+(x-G.x0)/G.w*span();
@@ -39,11 +38,11 @@ const tm=m=>C().hm(G.since+m*MIN);
 const said=()=>`The day from ${tm(G.v0)} to ${G.v1>=G.d1-1e-3?'now':tm(G.v1)}.`;
 /* which rows stand in the window: one that touches it, or waits for this person; while a hand moves the window the rows
    stay as they were (nothing jumps under it), and they are counted again when it lets go */
-Z.rows=(p,L,span9,waits)=>{if(!G||G.p!==p||!Z.on(p)&&!anim){held=null;return{L,out:[]}}const a=G.v0,b=G.v1;
+Z.rows=(p,L,span9,waits)=>{if(!G||G.p!==p||!Z.on(p)){held=null;return{L,out:[]}}const a=G.v0,b=G.v1;
  if(held&&held.p===p)return{L:L.filter(s=>held.ids.has(s.id)),out:L.filter(s=>!held.ids.has(s.id))};
  const inn=s=>{const[x,y]=span9(s);return waits(s)||y>=a&&x<=b};return{L:L.filter(inn),out:L.filter(s=>!inn(s))}};
 /* page.js tells the geometry of the clock it has just drawn: the day [d0, d1], the window, X's left (x0) and width (w) */
-Z.geo=g=>{if(G&&G.p!==g.p){held=null;anim=null}G=g};
+Z.geo=g=>{if(G&&G.p!==g.p){held=null}G=g};
 /* where strands run on past an edge of the window they fade out over EDGE px, never cut square (THEME 1); one mask for
    every drawing in #cv, in #cv's own px */
 Z.fade=(cv,els)=>{if(!G)return;const cutL=G.v0>G.d0+1e-3,cutR=G.v1<G.d1-1e-3,L=G.x0,R=G.x0+G.w;let m=document.getElementById('zfade');
@@ -59,12 +58,12 @@ Z.hit=(ov,xa,xb)=>{const L=G?G.x0-4:-1e9,R=G?G.x0+G.w+4:1e9;let a=Math.max(L,xa)
 Z.axis=(cv,o)=>{if(!G)return;const{h}=C(),cur=st(G.p),past=cur.mode==='pin'&&G.v1<G.d1-1e-3;
  /* which part of the day: one of a few, all in view (docs/look.md); none is marked while the window stands elsewhere */
  const R=RANGES.filter(([,m])=>!m||G.d1-G.d0>m+.5),at=cur.mode==='day'?0:cur.mode==='last'?(R.find(([,m])=>m&&Math.abs(cur.span-m)<.01)?.[1]??null):null,K=HUD.kit;
- const words=h('div',{cls:'zr9'+(o.above?' up':'')},past?K.act('back','Back to now',()=>put(G.v1-span()<G.d0?G.d0:G.d1-span(),G.d1,{soft:1,say:'Back to now.'}),{key:'zr9:now:'+(G.p||''),cls:'zr9now'}):null,
-  (g=>{for(const b of g.querySelectorAll('button'))b.classList.add('zr9b');return g})(K.one({key:'zr9:'+(G.p||''),label:'Time shown',opts:R.map(([t,m])=>[m,t]),at,set:m=>{const t=R.find(x=>x[1]===m)?.[0]||'';if(!m)put(G.d0,G.d1,{soft:1,say:'The whole day.'});else put(G.d1-m,G.d1,{soft:1,say:`The ${t.toLowerCase()}.`})}})));
+ const words=h('div',{cls:'zr9'+(o.above?' up':'')},past?K.act('back','Back to now',()=>put(G.v1-span()<G.d0?G.d0:G.d1-span(),G.d1,{say:'Back to now.'}),{key:'zr9:now:'+(G.p||''),cls:'zr9now'}):null,
+  (g=>{for(const b of g.querySelectorAll('button'))b.classList.add('zr9b');return g})(K.one({key:'zr9:'+(G.p||''),label:'Time shown',opts:R.map(([t,m])=>[m,t]),at,set:m=>{const t=R.find(x=>x[1]===m)?.[0]||'';if(!m)put(G.d0,G.d1,{say:'The whole day.'});else put(G.d1-m,G.d1,{say:`The ${t.toLowerCase()}.`})}})));
  words.style.left=o.left+'px';words.style.top=(o.above?-30:0)+'px';if(o.width)words.style.width=o.width+'px';cv.append(words);
  /* the hours: a strip over the labels that takes the wheel, the keys and the drag; what it says is the window */
  const hand=h('div',{cls:'zh9',tabindex:'0',role:'group','aria-label':`${said()} Plus and minus zoom, the arrows move it, End comes back to now.`});hand.style.left='0';hand.style.width=G.x0+G.w+'px';cv.append(hand);
- hand.onkeydown=e=>{if(e.metaKey||e.ctrlKey||e.altKey)return;const k=e.key,s=span();let did=1;if(k==='+'||k==='=')zoom(1/1.6);else if(k==='-'||k==='_')zoom(1.6);else if(k==='ArrowLeft')pan(-s/4);else if(k==='ArrowRight')pan(s/4);else if(k==='End'||k==='n'||k==='N')put(G.d1-s,G.d1,{soft:1});else if(k==='Home')put(G.d0,G.d0+s,{soft:1});else if(k==='0')put(G.d0,G.d1,{soft:1});else did=0;
+ hand.onkeydown=e=>{if(e.metaKey||e.ctrlKey||e.altKey)return;const k=e.key,s=span();let did=1;if(k==='+'||k==='=')zoom(1/1.6);else if(k==='-'||k==='_')zoom(1.6);else if(k==='ArrowLeft')pan(-s/4);else if(k==='ArrowRight')pan(s/4);else if(k==='End'||k==='n'||k==='N')put(G.d1-s,G.d1);else if(k==='Home')put(G.d0,G.d0+s);else if(k==='0')put(G.d0,G.d1);else did=0;
   if(did){e.preventDefault();e.stopPropagation();requestAnimationFrame(()=>requestAnimationFrame(()=>{const n=document.querySelector('#cv .zh9');if(n){n.focus({preventScroll:true});n.setAttribute('aria-label',`${said()} Plus and minus zoom, the arrows move it, End comes back to now.`)}}))}};
  if(past){const nw=cv.querySelector(':scope>.nw');if(nw)nw.hidden=true;const e9=h('i',{cls:'nw zend9'+(o.sm?' sm':''),'aria-hidden':'true'},h('b',{},tm(G.v1)));e9.style.left=G.x0+G.w+'px';e9.style.top='0';cv.append(e9)}
  cv.classList.toggle('zoomed',Z.on(G.p))};
@@ -101,6 +100,6 @@ Z.wire=root=>{if(wired||!root)return;wired=true;
  root.addEventListener('pointerup',up);root.addEventListener('pointercancel',up)};
 /* the sessions outside the window, named once under the drawing; each brings the window to it */
 Z.outside=(out,lab,span9,pad)=>{if(!out.length||!G)return null;const{h}=C(),first=out.slice(0,3),more=out.length-first.length;
- const show=s=>{const[a,b]=span9(s),m=Math.max(1,(b-a)*.12);put(a-m,Math.max(b+m,a+LEAST),{soft:1,say:`${lab(s)}, from ${tm(a)}${b>=G.d1-1e-3?' until now':' to '+tm(b)}.`})};
- const p=h('p',{cls:'as zout9'},`${out.length===1?'One session':out.length+' sessions'} today ${out.every(s=>span9(s)[1]<G.v0)?'before':out.every(s=>span9(s)[0]>G.v1)?'after':'outside'} this time: `,first.map((s,i)=>[i?(i===first.length-1&&!more?' and ':', '):'',h('button',{cls:'lnk',on:()=>show(s)},lab(s))]),more?[` and ${more} more. `,h('button',{cls:'lnk',on:()=>put(G.d0,G.d1,{soft:1,say:'The whole day.'})},'Show the whole day')]:'.');p.style.margin=`10px ${pad}px 18px`;return p};
+ const show=s=>{const[a,b]=span9(s),m=Math.max(1,(b-a)*.12);put(a-m,Math.max(b+m,a+LEAST),{say:`${lab(s)}, from ${tm(a)}${b>=G.d1-1e-3?' until now':' to '+tm(b)}.`})};
+ const p=h('p',{cls:'as zout9'},`${out.length===1?'One session':out.length+' sessions'} today ${out.every(s=>span9(s)[1]<G.v0)?'before':out.every(s=>span9(s)[0]>G.v1)?'after':'outside'} this time: `,first.map((s,i)=>[i?(i===first.length-1&&!more?' and ':', '):'',h('button',{cls:'lnk',on:()=>show(s)},lab(s))]),more?[` and ${more} more. `,h('button',{cls:'lnk',on:()=>put(G.d0,G.d1,{say:'The whole day.'})},'Show the whole day')]:'.');p.style.margin=`10px ${pad}px 18px`;return p};
 }

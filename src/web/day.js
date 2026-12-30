@@ -25,7 +25,7 @@ let ahead9=0;S.after=(P,V,g)=>{if(!PJ&&!loadingP)loadP();
  if(P.loose&&!mineAny&&HUD.state?.team){V.prepend(none());const cv=C.$('#cv',V),R=ranRows();if(cv&&R?.rows?.length){cv.hidden=true;/* the repository rows draw what Earlier would list: one drawing, no table under it */C.$('#past',V)?.remove()}const wh=C.$('#who',V);if(wh)wh.hidden=true;/* the headline is the title: no second title line above it (design3 ?p9=proj-none) */if(pl)pl.hidden=true;return}
  if(pl)pl.hidden=false;
  if(P.loose)return;
- clearTimeout(ahead9);ahead9=setTimeout(()=>{if(C.view()?.projects.find(p=>p.name===P.name)?.people?.some(q=>q.me))HUD.notice?.ahead(P.name)},400);
+ clearTimeout(ahead9);ahead9=setTimeout(()=>{if(C.view()?.projects.find(p=>p.name===P.name)?.people?.some(q=>q.me)){HUD.notice?.ahead(P.name);HUD.rights?.ahead?.()}},400);
  const vp=C.view().projects.find(p=>p.name===P.name);
  const who=C.$('#who',V);if(who){const open=C.side()?.p9===P.name;{const b=HUD.kit.ib('set',`Settings of ${P.name}: people, repositories, rules`,()=>C.side()?.p9===P.name?C.closeSide():C.openSide({p9:P.name}),{key:'hd:settings',tip:'Settings',more:String(!!open),cls:'q'});b.classList.add('p9s');const on=pl?.querySelector('button[aria-pressed=true]');on?on.after(b):who.append(h('li',{},b))}}
  /* a rule that counts here and nobody can answer: every call it holds is refused, the person's own agent's too. Said at
