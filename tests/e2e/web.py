@@ -720,6 +720,8 @@ try:
     check("and on once it is", B.wait("alice", "document.querySelector('#yes')?.disabled===false", 5))
     shot(B, "alice", "host-request-long-1440")
     # Text arriving while the pointer is over Allow moves nothing under it.
+    if WRITE:  # with the page scrolled too: drawing it again must not take the scroll back (one drawing with, one without)
+        B.js("alice", "document.querySelector('#scroll').scrollTop=9e9")
     B.ok("hover", "alice", sel="#yes")
     before = B.js("alice", "JSON.stringify(document.querySelector('#yes').getBoundingClientRect())")
     B.ok("type", "bob", sel="#msg", text="a suggestion that arrives while alice points at Allow")
