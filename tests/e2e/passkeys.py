@@ -352,7 +352,7 @@ try:
     rid = until(lambda: (waiting_at_alice() or [None])[0], 30, 0.3)
     check("bob's gate asks alice; her workspace lists the request", rid)
     r = browser("allow", phone=True)
-    shown = r.get("shown", "")
+    shown = r.get("shown", "").replace("\u2019", "'")
     check("the confirm page shows the call as the gate made it",
           "Allow bob's agent" in shown and "Bash" in shown and "git push origin main # 1" in shown and "mbp" in shown, shown)
     check("the confirm page says plainly what its operator could do", "Whoever runs that server" in shown, shown)

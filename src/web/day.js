@@ -231,6 +231,7 @@ const ruleKey=rs=>{if(!rs||!rs.length)return'off';if(rs.includes('all'))return'a
 const YOU9='@you';
 /* whether anyone could say yes to a rule with these approvers now: you always; a named teammate only while they hold
    approve over the project, given here; nobody named: anyone who holds it (approvals.rs) */
+const GSEND={n:0,busy:null,last:null};
 function answerable(p,approvers,A){if(!approvers||approvers.includes(YOU9))return true;const me=C.me(),named=approvers.filter(n=>n!=='*');
  const gs=A?.grants?A.grants.filter(x=>x.right==='approve'&&x.state==='live'&&x.expires_at>Date.now()&&x.grantor===me):(ACC9?.grants||[]).filter(x=>x.right==='approve'&&x.live&&x.given);
  const ok=gs.filter(x=>!x.project||x.project===p.name);return named.length?ok.some(x=>named.includes(x.grantee)):ok.length>0}
@@ -252,8 +253,13 @@ function gate(p,can,A){const g0=p.gate?.rules?.length?p.gate:{rules:[],approvers
  const apw=apwOf(g.approvers),wt=(GWT.find(x=>x[0]===g.wait_s)||[0,'',`${g.wait_s} seconds`])[2];
  /* every tool call keeps the rules there were, so Huddle sees it asks no less and sets it at once */
  /* a move up the band keeps the rules there were beside the new ones (the same calls wait: changes hold every command, commands every git push), so Huddle sees it asks no less and sets it at once */
- const up=t=>{const was=GSTOPS.findIndex(x=>x[0]===g.tools);return was>=0&&GSTOPS.findIndex(x=>x[0]===t)>was};
- const send0=o=>{const t=o.tools??g.tools;ui.gatePend={...o};return D.ask('gate',t==='off'?API.gateClear(p.name):API.gateSet(p.name,t==='all'||(RULES[t]&&up(t))?[...new Set([...(RULES[t]||['all']),...g0.rules])]:RULES[t]||g0.rules,o.approvers??g.approvers,o.wait_s??g.wait_s)).then(r=>{if(r.ok&&!r.confirm)loadP();/* the code stays in view: the window waits for it */else if(r.confirm)setTimeout(()=>C.$('#side .gate9.wc,#side9 .gate9.wc')?.scrollIntoView({block:'nearest',behavior:C.still?.matches?'auto':'smooth'}),80)})};
+ /* one after another, and only the last of several quick presses: two on their way at once could arrive turned round, and
+    Huddle would then ask in its window about a step down nobody took */
+ const send0=o=>{const n=++GSEND.n;ui.gatePend={...o};const go=()=>{if(n!==GSEND.n)return{ok:true,skipped:true};
+   const b=GSEND.last?.name===p.name?GSEND.last:{rules:g0.rules,tools:g.tools},t=o.tools??b.tools,was=GSTOPS.findIndex(x=>x[0]===b.tools),up=was>=0&&GSTOPS.findIndex(x=>x[0]===t)>was;
+   const rules=t==='all'||(RULES[t]&&up)?[...new Set([...(RULES[t]||['all']),...b.rules])]:RULES[t]||b.rules;
+   return D.ask('gate',t==='off'?API.gateClear(p.name):API.gateSet(p.name,rules,o.approvers??g.approvers,o.wait_s??g.wait_s)).then(async r=>{if(r.ok&&!r.confirm){GSEND.last={name:p.name,rules:t==='off'?[]:rules,tools:t};if(n===GSEND.n){await loadP();if(n===GSEND.n)GSEND.last=null}}/* the code stays in view: the window waits for it */else if(r.confirm)setTimeout(()=>C.$('#side .gate9.wc,#side9 .gate9.wc')?.scrollIntoView({block:'nearest',behavior:C.still?.matches?'auto':'smooth'}),80);return r})};
+  const r=GSEND.busy?GSEND.busy.then(go):go();const mine=Promise.resolve(r).catch(()=>{}).then(()=>{if(GSEND.busy===mine)GSEND.busy=null});GSEND.busy=mine;return Promise.resolve(r)};
  /* a rule nobody could answer now is said first, and turned on only on a second press */
  const send=o=>{const t=o.tools??g.tools,ap=o.approvers??g.approvers;if(t!=='off'&&!answerable(p,ap,A)&&!o.sure){ui.gateSure={...o,name:p.name};C.redraw();setTimeout(()=>C.$('#side .g9sure,#side9 .g9sure')?.scrollIntoView({block:'center',behavior:C.still?.matches?'auto':'smooth'}),80);return Promise.resolve({ok:false})}ui.gateSure=null;return send0(o)};
  const cd=D.code('gate'),cdH=D.code('gate-here');
