@@ -1501,7 +1501,10 @@ function hist9(){if(!READY9||!VIEW||PLACE==='start'||!HUD.state?.team)return;con
 /* the first press or key on the page puts the entry that Back stops at under the place it is in (a browser passes over one put there with no press) */
 const guard9=()=>{if(GUARD9||!HIST9)return;GUARD9=true;try{const now=window.history.state;window.history.replaceState({g9:1},'');window.history.pushState(now?.h9?now:{h9:at9h()},'')}catch(e){}};
 for(const k of['pointerdown','keydown'])addEventListener(k,guard9,true);
-addEventListener('popstate',e=>{const st=e.state;if(!READY9||PLACE==='start')return;if(st?.g9){try{window.history.pushState({h9:at9h()},'')}catch(x){}return}
+addEventListener('popstate',e=>{const st=e.state;if(!READY9)return;
+ /* from the screen that opens an invitation while this computer is in a team (it has no entry of its own): back to where it was opened */
+ if(PLACE==='start'){const[was]=HIST9?JSON.parse(HIST9):[];if(!was||!HUD.state?.team||!HUD.screens.start.pasting?.())return;POP9=true;try{window.history.pushState({h9:{place:was}},'');HUD.nav.place(was)}catch(x){}finally{POP9=false}return}
+ if(st?.g9){try{window.history.pushState({h9:at9h()},'')}catch(x){}return}
  const a=st?.h9;if(!a)return;POP9=true;try{const P=a.place&&a.place!=='sum'&&HUD.screens[a.place];if(P&&!(P.again&&!a.p9)){if(P.again)P.again(a.p9);else HUD.nav.place(a.place)}else if(a.sid&&(sess(a.sid)||LIVE.has(a.sid))){HUD.nav.session(a.sid);if(a.level==='turn'||a.level==='file')go(a.level)}else HUD.nav.project(a.proj);HIST9=key9h(at9h())}finally{POP9=false}});
 let size1='';const ro=new ResizeObserver(()=>{const k=$('#scroll').clientWidth;if(k!==size1&&VIEW){size1=k;draw(true)}size1=k});
 /* what the new screens use of this file */

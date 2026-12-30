@@ -29,7 +29,7 @@ setInterval(quiet,5000);addEventListener('focus',()=>quiet());document.addEventL
 S.open=o=>{ui.open=o.open||null;ui.sure=o.sure==='leave'?'leave':null;ui.sureNew=!!ui.sure;ui.leaveErr=null;load().then(()=>readRec())};S.ready=()=>!!(M||err);
 S.refresh=()=>{HUD.boxes?.load();return load()};
 /* the head as on the Team page: the team, how many are in it and how many are here; pressing it goes back to the Team */
-S.head=()=>{const t=HUD.state?.team,P=M?.people,n=P?.n,here=P?.here;C.$('#where').before(h('nav',{id:'plist','aria-label':'Team'},h('button',{cls:'c9h','aria-pressed':'false',on:()=>HUD.nav.place('team')},h('b',{},t?.name||'Team'),h('span',{cls:'sr'},', '),h('span',{},!P?'This computer':n===1?'1 person':`${n} people, ${here===n?(n===2?'both':'all')+' here':here+' here'}`))))};
+S.head=()=>{const t=HUD.state?.team,P=M?.people,n=P?.n,here=P?.here;C.$('#where').before(h('nav',{id:'plist','aria-label':'Team'},h('button',{cls:'c9h','aria-pressed':'false',on:()=>HUD.nav.place('team')},h('b',{},t?.name||'Team'),h('span',{cls:'sr'},', '),h('span',{},!n?'This computer':n===1?'1 person':`${n} people, ${here===n?(n===2?'both':'all')+' here':here+' here'}`))))};
 S.confirmed=(where,s)=>{/* the relay change refused after the window (a teammate could not reach it): said where it was asked, with who */if(where==='relay'){if(s.state==='confirmed'){ui.relayEdit=false;ui.rel=null;ui.relaySaid=null}
   /* Huddle starts again by itself once the team's relay changed, and its window goes with it: whether the window was
      answered first is read from the relay the team uses now (true: this screen says it itself) */

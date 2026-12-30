@@ -15,7 +15,7 @@ const slug9=s=>C.slug(s)||String(s||'').trim();
 const named9=()=>{if(/name/i.test(ui.err?.msg||'')&&!ui.err.name){ui.err=null;for(const b of document.querySelectorAll('#p9 p.bad'))if(/name/i.test(b.textContent))b.remove()}};
 /* a name shown back that is wider than its place before the fork: set a little smaller, down to 15 px, so no letter is cut. A field that is typed in keeps its size and its letters': a longer name moves along inside it, as in any field, and its end gives way to an ellipsis once the keyboard leaves it */
 /* what Huddle will call a person: a typed name with accents, capitals or spaces is kept as its plain form (util::slug), so the page says that form before Start or Join */
-const seeAs=v=>{const t=String(v||'').trim(),sl=C.slug(t),first=ui.step==='first'&&!ui.left;return sl&&sl!==t?(first?`Your name. They see you as ${sl}.`:`Teammates see you as ${sl}.`):first?'Your name, as they see it.':'Teammates see it.'};
+const seeAs=v=>{const t=String(v||'').trim(),sl=C.slug(t),first=ui.step==='first'&&!ui.left?.people?.length;return sl&&sl!==t?(first?`Your name. They see you as ${sl}.`:`Teammates see you as ${sl}.`):first?'Your name, as they see it.':'Teammates see it.'};
 /* a name that can be changed says so: a pencil just after its letters (grey; ink on hover and focus), which puts the caret there */
 const penBy=(nm,me)=>{const pen=h('label',{cls:'pen9',for:'nm9','aria-hidden':'true','data-k':'pen9'},HUD.kit.icon('pen',{size:20}));me.append(pen);
  const at=()=>{if(!nm.isConnected)return;const cs=getComputedStyle(nm),c=penBy.c||(penBy.c=document.createElement('canvas').getContext('2d'));c.font=cs.font;const t=nm.value||nm.placeholder||'',w=c.measureText(t).width+(parseFloat(cs.letterSpacing)||0)*t.length+(parseFloat(cs.paddingLeft)||0);
@@ -85,6 +85,7 @@ addEventListener('pagehide',keep9);let back9=false;const comeBack9=()=>{if(back9
    before Back left the page (and Forward came back to a page that had closed). Once there is a team they do nothing
    here. Each entry is pushed by a press, as the browser asks. */
 const HIST9=['first','name','relay','paste','not-link','session'];let popping9=false;
+S.pasting=()=>['paste','not-link','read'].includes(ui.step);
 const mark9=()=>{if(popping9||!HIST9.includes(ui.step)||HUD.state?.team)return;try{const was=window.history.state?.start;if(was===ui.step)return;
  if(was)window.history.pushState({start:ui.step},'');else window.history.replaceState({start:ui.step},'')}catch(e){}};
 addEventListener('popstate',e=>{const to=e.state?.start;if(!to||!HIST9.includes(to)||HUD.state?.team||HUD.nav.where()!=='start')return;
@@ -244,7 +245,7 @@ const draw9=()=>{if(HUD.state){comeBack9();if(!window.history.state?.start)mark9
  svg.append(...B,...F);D.mount(sec);for(const f of AFTER.splice(0))f()};
 
 function fork(dw,svg,B,F,W,narrow){const k=ui.step,col=mine(),joinish=['paste','read','not-link','old','used','taken','other','offline','unanswered','name-bad','inv-no'].includes(k),choose=k==='first',startPath=['name','working','restart','fail'].includes(k);
- const LF=!!(ui.left&&choose),sp=narrow&&startPath,ch=narrow&&choose,lp=LF?(ui.left.people||[]).slice(0,4):[],gapL=narrow?9:12,
+ /* (a team nobody else was in leaves no lines behind: the first screen as it always is) */const LF=!!(choose&&ui.left?.people?.length),sp=narrow&&startPath,ch=narrow&&choose,lp=LF?(ui.left.people||[]).slice(0,4):[],gapL=narrow?9:12,
   /* after leaving: the name and its caption first, at the left edge; the faded lines of the team under them; the fork's row under those */
   meH=narrow?92:70,ybT=meH+16,ybB=ybT+Math.max(0,lp.length)*gapL,y0=LF?ybB+(narrow?38:26):narrow?(joinish?110:200):150,fx=sp?W*.28:ch?W*.36:narrow?W*.08:W*.34,ex=sp?W*.46:ch?W*.5:narrow?W*.2:W*.47,yu=y0-(narrow?70:100),yd=y0+(narrow?70:100);
  /* After leaving (the prototype's left): the team you left stays behind, faded, a line for each of its people in their

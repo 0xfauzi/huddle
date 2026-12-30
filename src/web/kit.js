@@ -124,9 +124,9 @@ const go=(e,k,ms,delay=0)=>{for(const a of e.getAnimations())if(a.glide)a.cancel
 let HAND=-1e9,LAST=null,open=0,line=null,since=0,tail=0;
 const ctl='button,a,[role=switch],[role=radio],[role=slider],[role=checkbox],select,label';
 const key=e=>e.dataset.k||e.dataset.kit||null;
-const hand=e=>{const b=e.target.closest?.(ctl);HAND=performance.now();if(!b||b.closest('.quiet9'))return;/* a new press: the line goes with it */LAST={b,k:key(b),w:b.getAttribute('aria-label')||b.textContent,at:HAND,n:(LAST?.n||0)+1};};
+const hand=e=>{const b=e.target.closest?.(ctl);HAND=performance.now();if(!b||b.closest('.quiet9'))return;/* a new press: the line goes with it */LAST={b,c:b.className,k:key(b),w:b.getAttribute('aria-label')||b.textContent,at:HAND,n:(LAST?.n||0)+1};};
 for(const t of['click','change'])addEventListener(t,hand,true);addEventListener('keydown',()=>{HAND=performance.now()},true);
-const find=()=>{const L=LAST;if(!L)return null;if(L.b.isConnected&&L.b.getClientRects().length)return L.b;const n=[...document.querySelectorAll(ctl)].find(e=>e.getClientRects().length&&(L.k?key(e)===L.k:(e.getAttribute('aria-label')||e.textContent)===L.w));if(n)L.b=n;return n||null};
+const find=()=>{const L=LAST;if(!L)return null;if(L.b.isConnected&&L.b.getClientRects().length)return L.b;const c=[...document.querySelectorAll(ctl)].filter(e=>e.getClientRects().length&&(L.k?key(e)===L.k:(e.getAttribute('aria-label')||e.textContent)===L.w)),n=c.find(e=>e.className===L.c)||c[0];/* (two controls may say the same: the one that looks as it did) */if(n)L.b=n;return n||null};
 const off=()=>{open=0;line?.remove();line=null};
 const draw=()=>{if(!line)return;const b=find();if(!b){line.hidden=true}else{line.hidden=false;const r=b.getBoundingClientRect(),ic=b.matches('.kb9'),w=Math.max(18,ic?22:Math.min(r.width-(b.matches('.k')?24:0),220)),x=ic?r.left+(r.width-w)/2:b.matches('.k')?r.left+(r.width-w)/2:r.left;line.style.width=w+'px';line.style.transform=`translate(${Math.round(x)}px,${Math.round(r.bottom+(ic?-5:2))}px)`}requestAnimationFrame(draw)};
 /* `call` (api.js) tells each request and its end; those a press led to within a moment of it, or of the answer before, are its own */
