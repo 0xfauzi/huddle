@@ -9,10 +9,11 @@ before: no team, no project, no words compared.
   alice's side only.
 - project: someone already in a team, with a project: the project day's Start a session opens the same screen with the
   folder that holds the project's repository filled in.
+- again: a session started, its team deleted, and another started on the same page; then with a Huddle slow to answer.
 - no: what a person can act on when an invitation does not work: a line that is no invitation, one taken back, one
   opened already. Reading one uses nothing up.
 
-    cargo build && python3 tests/e2e/page_invited.py [way|no|project]
+    cargo build && python3 tests/e2e/page_invited.py [again|way|no|project]
 
 Screenshots go to HUDDLE_STORY_SHOTS (or the working folder, kept when a check fails).
 """
@@ -281,7 +282,71 @@ def part_project():
     return P
 
 
-PARTS = {"way": part_way, "no": part_no, "project": part_project}
+def start_again(P, who):
+    P.see(who, "~/code/api", ms=20000)
+    P.click(who, "Start, and get the invitation")
+    P.code_shown(who)
+    P.confirm(who)
+
+
+def part_again():
+    """A session started, its team deleted, and another started on the same page: the screen holds nothing of the first.
+    Then once more with a Huddle that is slow to answer: the session opens all the same, and a person is never held."""
+    P = Counted("again", {"alice": "mbp"})
+    delete = "[...document.querySelectorAll('button.k')].filter(e=>/^(Delete|Leave anyway)/.test(e.innerText.trim())).pop()"
+    try:
+        code = checkout(P, "alice")
+        claude_was_here(P, "alice", code)
+        start_session(P)
+
+        def team_gone():
+            ev(P, "alice", "HUD.nav.place('computer');1")
+            P.click("alice", "Delete alice's team", loose=True, ms=20000)
+            for _ in range(2):  # sure, and sure that the live session ends with it
+                until(lambda: ev(P, "alice", f"!!{delete}"), 10)
+                ev(P, "alice", f"{delete}?.click();1")
+                if until(lambda: "is deleted." in P.text("alice"), 8):
+                    break
+            P.see("alice", "is deleted.", ms=20000)
+            P.fill("alice", "Your name", "alice")
+            P.click("alice", "Start a session", loose=True)
+            P.see("alice", "Start a session.")
+
+        team_gone()
+        P.check("started from again, the screen shows nothing of the session before",
+                until(lambda: "Start, and get the invitation" in P.text("alice"), 10)
+                and "Opening the session." not in P.text("alice"), P.text("alice")[:900])
+        P.shot("alice", "again")
+        start_again(P, "alice")
+        P.see("alice", "The person you invited", ms=60000)
+        P.check("... and a second session starts from it", True)
+
+        team_gone()
+        # from here on Huddle never answers what the page reads before it opens the session
+        ev(P, "alice", "(()=>{const f=fetch;const slow=u=>/^\\/api\\/(view|people|agents)/.test(u);"
+           "window.fetch=(u,...a)=>window.__slow&&slow(String(u))?new Promise(()=>{}):f(u,...a);return 1})()")
+        P.see("alice", "~/code/api", ms=20000)
+        P.click("alice", "Start, and get the invitation")
+        P.code_shown("alice")
+        ev(P, "alice", "window.__slow=1")
+        P.confirm("alice")
+        P.see("alice", "Open it now", ms=40000)
+        P.check("slow to open: it says so, with the session and the way back to press",
+                "slow to open here" in P.text("alice") and "Back" in P.text("alice"), P.text("alice")[:900])
+        P.shot("alice", "slow")
+        P.check("... and it opens by itself without the answers",
+                until(lambda: ev(P, "alice", "HUD.nav.where()===null"), 8), P.text("alice")[:900])
+        ev(P, "alice", "window.__slow=0")
+    except Step as e:
+        P.check("the story goes on in the page", False, e)
+        for w in P.opened:
+            P.shot(w, f"failed-{w}")
+    finally:
+        P.finish()
+    return P
+
+
+PARTS = {"again": part_again, "way": part_way, "no": part_no, "project": part_project}
 
 if __name__ == "__main__":
     want = sys.argv[1:] or list(PARTS)
