@@ -1,0 +1,32 @@
+'use strict';
+/* Ask to look at a teammate's session from the page (DESIGN of working together, moments 1 and 10; the act `look` of
+   docs/together.md). Where a session of theirs cannot be joined yet, the page's box offers "Ask to look": a few words
+   (they read them first) and "Ask bob". Huddle sends the act `look`: with a right to watch it already, this person
+   looks at once; otherwise bob reads "alice asks to look at web-bob with you" with Share it and Not now (room.js), and
+   what became of the ask shows under it here, from the strip's `asked`. page.js hands the box over with one call
+   (`at`), which gives null on a page whose Huddle has no strip: then it draws what it drew before. Words are text. */
+{
+const C=HUD.core,h=(...a)=>C.h(...a);const L={again:new Set};HUD.lookask=L;
+const btn=(t,on,c='k o s',o={})=>h('button',{cls:c,on,...o},t);
+/* (docs/look.md) an action is the kit's icon with its word, never an underlined word; one that goes to a place stays a link */
+const ICON9=t=>/^Open |^and \d|^and [a-z]+ more/.test(t)?null:/^Take (it )?back|^Withdraw/.test(t)?'back':/^Not now|^Do not send/.test(t)?'no':/^Stop/.test(t)?'stop':/^Follow/.test(t)?'see':/^Done/.test(t)?'ok':/^Hide/.test(t)?'off':/^End/.test(t)?'end':/^Copy/.test(t)?'copy':/^Let .*see/.test(t)?'see':/^Let /.test(t)?'hand':/join|^Join/.test(t)?'into':/^Host/.test(t)?'start':/^Write alone/.test(t)?'pen':/^Write together/.test(t)?'team':/^Write unseen/.test(t)?'off':/^Show/.test(t)?'see':/^Cancel/.test(t)?'x':null;
+const kl9=(pre,t,on,o={})=>{const i=typeof t==='string'?ICON9(t):null;if(!i)return null;const b=HUD.kit.act(i,t,on,{key:pre+':'+(o['aria-label']||t),label:o['aria-label'],more:o['aria-expanded']});for(const k of ['id','title'])if(o[k])b[k]=o[k];return b};
+const lnk=(t,on,o={})=>kl9('la',t,on,o)||h('button',{cls:'lnk',on,...o},t);
+/* the form open, by session, and its words: in this page's memory only */
+const open=new Set,words=new Map;
+const asked=S=>(HUD.room?.strip?.asked||[]).filter(o=>o.kind==='share'&&o.to===S.host&&o.session===S.sid);
+L.at=(S,o9a={})=>{const st=HUD.room?.strip;if(!st||!S?.host||S.host===C.me?.())return null;const host=S.host,lab=S.s?.label||S.label||'this session';
+ const p=(st.people||[]).find(x=>x.name===host);if(p?.huddle==='old')return null;
+ /* out again: an ask that says you are looking at it is over, whatever its stage; it is not shown */const mine=asked(S).filter(o=>!o9a.again||!/^(shared|looking)$/.test(o.stage||'')),live=mine.find(o=>(o.can||[]).length);
+ if(live)return h('div',{cls:'la9'},h('p',{cls:'say9 ink'},o9(live)),lnk('Withdraw',()=>HUD.room.act({act:'withdraw',id:live.id})));
+ if(!open.has(S.sid))return h('div',{cls:'la9'},mine[0]?h('p',{cls:'say9'},o9(mine[0])):null,btn(o9a.again?'Ask to look again':`Ask to look`,()=>{open.add(S.sid);C.redraw();setTimeout(()=>document.getElementById('la9w')?.focus(),30)},'k o',{'aria-label':`Ask ${host} to look at ${lab} with you`}));
+ const ta=document.getElementById('la9w')||h('textarea',{id:'la9w',maxlength:500,rows:1,placeholder:'What should you look at together?','aria-label':`Why (${host} reads it first)`});
+ ta.value=words.get(S.sid)||'';ta.oninput=()=>{words.set(S.sid,ta.value);ta.style.height='0';ta.style.height=ta.scrollHeight+'px'};
+ const send=()=>HUD.room.act({act:'look',host,session:S.s?.label||S.sid,words:(words.get(S.sid)||'').trim()},()=>{open.delete(S.sid);words.delete(S.sid);/* asked again after the right was taken back: once it is given, the page comes back in by itself (follow.js) */if(o9a.again)L.again.add(S.sid)});
+ ta.onkeydown=e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();send()}e.stopPropagation()};
+ return h('div',{cls:'ask9 room9f la9f'},h('h3',{},`Ask ${host} to look at ${lab} with you`),h('label',{cls:'lbx',for:'la9w'},`Why (${host} reads it first)`),ta,
+  p&&!p.online?h('p',{cls:'say9'},`${host} is offline. It waits for ${host}\u2019s computer.`):null,
+  h('div',{cls:'btns9'},btn(`Ask ${host}`,send,'k s'),lnk('Not now',()=>{open.delete(S.sid);C.redraw()})))};
+/* how an ask stands, as the strip says it, in the asker's words */
+const o9=o=>String(o.line||`Asked ${o.to} to share ${o.label}.`);
+}

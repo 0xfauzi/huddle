@@ -1,0 +1,191 @@
+// The browser side of page_story.py: one Chromium, driven by one JSON command per line on standard input, one JSON
+// answer per line on standard output. Each named page has its own browser context (its own storage, as two people's
+// browsers would). A person's actions are found the way a person finds them: a button or field by its role and its
+// accessible name (its words or its label), never by a class or an id. Nothing here decides a check: page_story.py
+// does.
+//
+//   {"id":1,"cmd":"open","page":"alice","file":"/path/launch.html","width":1440,"height":900}
+//   {"id":2,"cmd":"click","page":"alice","role":"button","name":"Start acme"}     (a real pointer click)
+//   {"id":3,"cmd":"click","page":"alice","text":"Copy"}                          (a visible text, clicked)
+//   {"id":4,"cmd":"fill","page":"alice","label":"Your name","text":"alice"}      (focused, cleared, typed)
+//   {"id":5,"cmd":"press","page":"alice","key":"Enter"}
+//   {"id":6,"cmd":"see","page":"alice","text":"Only you are in acme","ms":20000} (waits until that text shows)
+//   {"id":7,"cmd":"text","page":"alice"}                                         (what the page says, as text)
+//   {"id":8,"cmd":"eval","page":"alice","js":"..."}                               (reading only, for checks)
+//   {"id":9,"cmd":"shot","page":"alice","path":"/tmp/x.png"}
+//   {"id":10,"cmd":"log","page":"alice"}  (console errors, CSP reports, requests to other hosts, dialogs)
+//   {"id":11,"cmd":"upload","page":"alice","text":"Choose the file","path":"/tmp/x.json"}  (a file picked)
+//   {"id":12,"cmd":"download","page":"bob","role":"button","name":"Save it","path":"/tmp/y.txt"}
+//   {"id":13,"cmd":"reload","page":"alice"}                 (the browser's reload, as F5)
+//   {"id":14,"cmd":"tab","page":"alice","as":"alice2"}      (its address copied into a second tab of that browser)
+// What a person reads on the page: the words shown, then the names of the controls in view. An icon says its name on
+// hover and focus, and to a screen reader (docs/look.md), so a control named "Send to Claude" reads as those words.
+const SHOWN = () => document.body.innerText + '\n' + [...document.querySelectorAll('button[aria-label],a[aria-label],[role=switch][aria-label]')]
+  .filter((e) => (e.checkVisibility ? e.checkVisibility({ opacityProperty: true, visibilityProperty: true }) : e.offsetParent) && !e.innerText.includes(e.getAttribute('aria-label')))
+  .map((e) => e.getAttribute('aria-label')).join('\n');
+const { chromium } = require('playwright');
+const readline = require('readline');
+
+(async () => {
+  // HUDDLE_STORY_RESOLVE: host names mapped as a workspace provider's DNS would (a page opened at another address)
+  const rules = process.env.HUDDLE_STORY_RESOLVE ? ['--no-proxy-server', `--host-resolver-rules=${process.env.HUDDLE_STORY_RESOLVE}`] : [];
+  const browser = await chromium.launch({ args: rules });
+  const pages = {};
+  const out = (o) => process.stdout.write(JSON.stringify(o) + '\n');
+  const rl = readline.createInterface({ input: process.stdin });
+  const get = (n) => { const p = pages[n]; if (!p) throw new Error('no page ' + n); return p; };
+  let queue = Promise.resolve();
+  rl.on('line', (line) => {
+    queue = queue.then(async () => {
+      let m;
+      try { m = JSON.parse(line); } catch (e) { return; }
+      try {
+        out({ id: m.id, ok: true, value: await run(m) });
+      } catch (e) {
+        out({ id: m.id, ok: false, error: String(e && e.message || e).slice(0, 2000) });
+      }
+    });
+  });
+  rl.on('close', async () => { await queue; await browser.close(); process.exit(0); });
+
+  // The thing a person means: by role and name (exact unless `loose`), by label, or by its visible words. With
+  // `within`, inside the element whose accessible name or text holds those words (a dialog, a panel, a row).
+  function find(m) {
+    let p = get(m.page).page;
+    let root = p;
+    // `withinRole`: the element of that role named `within` (a list, a region); else the innermost part holding those words
+    // that shows (a view the page hid keeps its rows, and is never where a person presses)
+    if (m.within) root = m.withinRole ? p.getByRole(m.withinRole, { name: m.within }) : p.locator('li,section,aside,dialog,[role=dialog],form,fieldset,div').filter({ hasText: m.within, visible: true }).last();
+    let l;
+    if (m.role) l = root.getByRole(m.role, { name: m.name, exact: !m.loose });
+    else if (m.label) l = root.getByLabel(m.label, { exact: !m.loose });
+    else if (m.placeholder) l = root.getByPlaceholder(m.placeholder);
+    else l = root.getByText(m.text, { exact: !!m.exact });
+    return m.nth != null ? l.nth(m.nth) : (m.last ? l.last() : l.first());
+  }
+
+  async function run(m) {
+    const ms = m.ms || 15000;
+    switch (m.cmd) {
+      case 'open': {
+        if (pages[m.page]) await pages[m.page].ctx.close();
+        const ctx = await browser.newContext({ viewport: { width: m.width || 1440, height: m.height || 900 },
+          deviceScaleFactor: m.scale || 1, colorScheme: m.dark || process.env.HUDDLE_FILM_DARK ? 'dark' : 'light', permissions: ['clipboard-read', 'clipboard-write'],
+          ignoreHTTPSErrors: !!m.origin,
+          // HUDDLE_FILM=<folder>: a film of the page, to judge how it moves
+          ...(process.env.HUDDLE_FILM ? { recordVideo: { dir: process.env.HUDDLE_FILM, size: { width: m.width || 1440, height: m.height || 900 } } } : {}) });
+        // `shift`: the page's clock runs this many ms from the real one (a world on another day: page_back_live.py)
+        if (m.shift) await ctx.clock.install({ time: Date.now() + m.shift });
+        // `init`: a script that runs before the page's own (firstrun.py records every painted frame from the first)
+        if (m.init) await ctx.addInitScript(m.init);
+        const page = await ctx.newPage();
+        const rec = { ctx, page, log: [], requests: [] };
+        page.on('console', (c) => { if (c.type() === 'error' || c.type() === 'warning') rec.log.push(c.type() + ': ' + c.text()); });
+        page.on('pageerror', (e) => rec.log.push('pageerror: ' + e.message));
+        page.on('dialog', (d) => { rec.log.push('dialog: ' + d.message()); d.dismiss(); });
+        // `origin`: the page is served at another address too (a workspace's forwarded port or the provider's address)
+        page.on('request', (r) => { if (!/^http:\/\/(127\.0\.0\.1|localhost):\d+\//.test(r.url()) && !(m.origin && r.url().startsWith(m.origin + '/')) && !r.url().startsWith('file:') && !r.url().startsWith('data:') && !r.url().startsWith('blob:')) rec.requests.push(r.url()); });
+        pages[m.page] = rec;
+        await page.goto(m.url || 'file://' + m.file);
+        await page.waitForURL(m.origin ? new RegExp('^' + m.origin.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '/(claim)?$') : /^http:\/\/(127\.0\.0\.1|localhost):\d+\/claim$/, { timeout: 20000 });
+        await page.waitForLoadState('domcontentloaded');
+        return page.url();
+      }
+      case 'click': {
+        const l = find(m);
+        await l.scrollIntoViewIfNeeded({ timeout: ms }).catch(() => {});
+        // nobody presses a button within a quarter of a second of its coming to stand there (page.js, SLID)
+        await l.waitFor({ timeout: ms });
+        await new Promise(d => setTimeout(d, 260));
+        // held as long as a person holds a press: what redraws the page in between must not lose it
+        await l.click({ timeout: ms, delay: +(process.env.HUDDLE_PRESS_MS ?? 100) });
+        return true;
+      }
+      // a press held `ms` long, while `js` runs in the page once a frame (what redraws it meanwhile)
+      case 'hold': {
+        const page = get(m.page).page;
+        let b = null;
+        for (let i = 0; i < 50 && !b; i++) { b = await find(m).boundingBox().catch(() => null); if (!b) await page.waitForTimeout(100); }
+        await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+        await page.mouse.down();
+        await page.evaluate(`new Promise((done) => { const end = performance.now() + ${+m.ms};
+          const go = () => { ${m.js || ''}; performance.now() < end ? requestAnimationFrame(go) : done(); }; go(); })`);
+        await page.mouse.up();
+        return true;
+      }
+      case 'fill': {
+        const l = find(m);
+        await l.click({ timeout: ms });
+        await l.fill('');
+        await l.pressSequentially(m.text, { delay: 0 });
+        return true;
+      }
+      case 'check': { await find(m).check({ timeout: ms }); return true; }
+      // a file chosen in the file picker a label or button opens, as a person picks one
+      case 'upload': { const [fc] = await Promise.all([get(m.page).page.waitForEvent('filechooser', { timeout: ms }), find(m).click({ timeout: ms })]); await fc.setFiles(m.path); return true; }
+      // a press that saves a file: where the browser put it, copied to m.path
+      case 'download': { const [d] = await Promise.all([get(m.page).page.waitForEvent('download', { timeout: ms }), find(m).click({ timeout: ms })]); await d.saveAs(m.path); return d.suggestedFilename(); }
+      case 'choose': { await find(m).selectOption(m.value, { timeout: ms }); return true; }
+      // (the mouse alone, at a point: no waiting for anything to stand still)
+      case 'mouse': await get(m.page).page.mouse.click(m.x, m.y, { delay: m.delay || 0 }); return true;
+      case 'press': await get(m.page).page.keyboard.press(m.key); return true;
+      case 'hover': { const l = m.css ? get(m.page).page.locator(m.css).first() : find(m); await l.scrollIntoViewIfNeeded({ timeout: ms }).catch(() => {}); await l.hover({ timeout: ms }); return true; }
+      case 'size': await get(m.page).page.setViewportSize({ width: m.width, height: m.height || 900 }); return true;
+      case 'dark': await get(m.page).page.emulateMedia({ colorScheme: m.dark || process.env.HUDDLE_FILM_DARK ? 'dark' : 'light' }); return true;
+      case 'enabled': return await find(m).isEnabled({ timeout: ms });
+      case 'visible': return await find(m).isVisible();
+      case 'count': return await find(m).count();
+      case 'see': {
+        // Polled with evaluate: waitForFunction would compile text in the page, which its CSP forbids.
+        const p = get(m.page).page, end = Date.now() + ms;
+        for (;;) {
+          // what shows, and the names of the controls that show: an icon says its name on hover and focus, and to a
+          // screen reader (docs/look.md), so a control named "Send to Claude" is seen as those words
+          const t = await p.evaluate(SHOWN).catch(() => '');
+          const hit = m.re ? new RegExp(m.re).test(t) : t.includes(m.text);
+          if (m.not ? !hit : hit) return true;
+          if (Date.now() > end) throw new Error((m.not ? 'still shows ' : 'never showed ') + (m.re || m.text) + '\n--- the page said:\n' + t.slice(0, 2400));
+          await new Promise((r) => setTimeout(r, 150));
+        }
+      }
+      case 'wait': {
+        const p = get(m.page).page, end = Date.now() + ms;
+        let last;
+        for (;;) {
+          try { if (await p.evaluate(m.js)) return true; last = null; } catch (e) { last = e; }
+          if (Date.now() > end) throw new Error('timed out' + (last ? ': ' + last.message : ''));
+          await new Promise((r) => setTimeout(r, 150));
+        }
+      }
+      case 'text': return await get(m.page).page.evaluate(SHOWN);
+      case 'eval': return await get(m.page).page.evaluate(m.js);
+      case 'focused': return await get(m.page).page.evaluate(() => { const e = document.activeElement; return e ? (e.getAttribute('aria-label') || e.innerText || e.value || e.tagName).slice(0, 200) : null; });
+      case 'clipboard': return await get(m.page).page.evaluate(() => navigator.clipboard.readText());
+      case 'shot': {
+        const p = get(m.page).page;
+        await p.screenshot({ path: m.path, fullPage: !!m.full, animations: 'disabled' });
+        return m.path;
+      }
+      case 'log': { const r = get(m.page); return { log: r.log, requests: r.requests }; }
+      // the browser's own reload (F5), and the page's address copied into a second tab of the same browser (`as`)
+      // (`slow`: the page takes that many milliseconds more to claim its place again, as on a busy computer)
+      case 'reload': {
+        const p = get(m.page).page, late = async r => { if (r.request().method() === 'POST') await new Promise(d => setTimeout(d, m.slow)); await r.continue().catch(() => {}); };
+        if (m.slow) await p.route('**/claim', late);
+        await p.reload({ waitUntil: 'domcontentloaded', timeout: ms });
+        if (m.slow) { await p.waitForSelector('#ends .end', { timeout: ms + m.slow }).catch(() => {}); await p.unroute('**/claim', late); }
+        return p.url();
+      }
+      case 'tab': {
+        const r = get(m.page), page = await r.ctx.newPage(), rec = { ctx: r.ctx, page, log: [], requests: [], tab: true };
+        page.on('pageerror', (e) => rec.log.push('pageerror: ' + e.message));
+        page.on('dialog', (d) => { rec.log.push('dialog: ' + d.message()); d.dismiss(); });
+        pages[m.as] = rec;
+        await page.goto(m.url || r.page.url(), { waitUntil: 'domcontentloaded' });
+        return page.url();
+      }
+      case 'close': { const r = pages[m.page]; if (r) { await (r.tab ? r.page.close() : r.ctx.close()); delete pages[m.page]; } return true; }
+      default: throw new Error('unknown command ' + m.cmd);
+    }
+  }
+})();

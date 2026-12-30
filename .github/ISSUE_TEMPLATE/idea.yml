@@ -1,0 +1,14 @@
+name: An idea
+description: Something you and your team cannot do yet
+body:
+  - type: textarea
+    id: moment
+    attributes:
+      label: What were you and your teammates trying to do?
+      description: The real moment it came up in, and what you did instead.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would have helped?

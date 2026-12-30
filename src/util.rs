@@ -1,0 +1,757 @@
+use std::{fs::File, path::Path};
+
+pub fn now_ms() -> i64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as i64)
+}
+
+/// Short machine name: `Sams-MacBook-Pro.local` -> `sams-macbook-pro`. `HUDDLE_MACHINE` overrides it, then
+/// `configured` (the config file's `machine`).
+pub fn hostname(configured: Option<&str>) -> String {
+    let given = crate::paths::env_var("MACHINE").ok().map(|n| slug(&n)).filter(|n| !n.is_empty());
+    if let Some(name) = given.or_else(|| configured.map(slug).filter(|n| !n.is_empty())) {
+        return name;
+    }
+    let raw = system_hostname();
+    let short = raw.split('.').next().unwrap_or_default();
+    let s = slug(short);
+    if s.is_empty() { "machine".into() } else { s }
+}
+
+#[cfg(unix)]
+fn system_hostname() -> String {
+    let mut buf = [0u8; 256];
+    let rc = unsafe { libc::gethostname(buf.as_mut_ptr().cast(), buf.len()) };
+    if rc == 0 {
+        let end = buf.iter().position(|&b| b == 0).unwrap_or(buf.len());
+        String::from_utf8_lossy(&buf[..end]).into_owned()
+    } else {
+        String::new()
+    }
+}
+
+#[cfg(windows)]
+fn system_hostname() -> String {
+    std::env::var("COMPUTERNAME").unwrap_or_default()
+}
+
+#[cfg(unix)]
+pub fn pid_alive(pid: u32) -> bool {
+    let rc = unsafe { libc::kill(pid as libc::pid_t, 0) };
+    rc == 0 || std::io::Error::last_os_error().raw_os_error() == Some(libc::EPERM)
+}
+
+#[cfg(windows)]
+pub fn pid_alive(pid: u32) -> bool {
+    use windows_sys::Win32::{Foundation::*, System::Threading::*};
+    // SAFETY: a handle we open, look at without waiting, and close.
+    unsafe {
+        let h = OpenProcess(PROCESS_SYNCHRONIZE, 0, pid);
+        if h.is_null() {
+            return GetLastError() == ERROR_ACCESS_DENIED;
+        }
+        let alive = WaitForSingleObject(h, 0) == WAIT_TIMEOUT;
+        CloseHandle(h);
+        alive
+    }
+}
+
+#[cfg(unix)]
+pub fn parent_pid() -> u32 {
+    unsafe { libc::getppid() as u32 }
+}
+
+#[cfg(windows)]
+pub fn parent_pid() -> u32 {
+    process(std::process::id()).map_or(0, |(ppid, _)| ppid)
+}
+
+/// A running process's parent and program name (`zsh`, `cmd`).
+#[cfg(unix)]
+pub fn process(pid: u32) -> Option<(u32, String)> {
+    let out = std::process::Command::new("ps").args(["-o", "ppid=,comm=", "-p", &pid.to_string()]).output().ok()?;
+    let line = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    let (ppid, comm) = line.split_once(' ')?;
+    let name = comm.trim().rsplit('/').next().unwrap_or_default().trim_start_matches('-');
+    Some((ppid.trim().parse().ok()?, name.to_string()))
+}
+
+#[cfg(windows)]
+pub fn process(pid: u32) -> Option<(u32, String)> {
+    use windows_sys::Win32::{Foundation::*, System::Diagnostics::ToolHelp::*};
+    // SAFETY: walks a snapshot we take and close; the entry is sized as the API asks.
+    unsafe {
+        let snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+        if snap == INVALID_HANDLE_VALUE {
+            return None;
+        }
+        let mut e: PROCESSENTRY32W = std::mem::zeroed();
+        e.dwSize = size_of::<PROCESSENTRY32W>() as u32;
+        let mut found = None;
+        let mut more = Process32FirstW(snap, &mut e) != 0;
+        while more && found.is_none() {
+            if e.th32ProcessID == pid {
+                let exe = &e.szExeFile[..e.szExeFile.iter().position(|&c| c == 0).unwrap_or(e.szExeFile.len())];
+                let name = String::from_utf16_lossy(exe).to_lowercase();
+                found = Some((e.th32ParentProcessID, name.strip_suffix(".exe").unwrap_or(&name).to_string()));
+            }
+            more = Process32NextW(snap, &mut e) != 0;
+        }
+        CloseHandle(snap);
+        found
+    }
+}
+
+/// Lowercase letters, digits and single dashes: a name that is safe in an address. Letters of other scripts are
+/// transliterated first (`José` -> `jose`, `代码` -> `dai-ma`), so the address stays plain ASCII, which every version
+/// accepts. A character it can't transliterate (unassigned, private use) is a separator, like punctuation and control
+/// characters, so only a name without a letter or digit in any script it knows comes out empty.
+pub fn slug(s: &str) -> String {
+    let mut out = slug_upto(s, 41);
+    // `out` is ASCII, so this cuts between characters; a dash left at the cut goes too.
+    out.truncate(40);
+    out.trim_end_matches('-').to_string()
+}
+
+/// The slug's characters, until there are more than `n - 1` of them (at most `n`), not cut yet.
+fn slug_upto(s: &str, n: usize) -> String {
+    let mut out = String::new();
+    // One character at a time, so a long name (teammates' names arrive up to megabytes long) costs no more than what is
+    // kept: one character can become up to 41. (deunicode maps control characters to nothing, which would run the
+    // words on either side together, so they are told apart first.)
+    for c in
+        s.chars().flat_map(|c| if c.is_control() { " " } else { deunicode::deunicode_char(c).unwrap_or(" ") }.chars())
+    {
+        if out.len() >= n {
+            break;
+        }
+        if c.is_ascii_alphanumeric() {
+            out.push(c.to_ascii_lowercase());
+        } else if !out.is_empty() && !out.ends_with('-') {
+            out.push('-');
+        }
+    }
+    out
+}
+
+/// A session's name as a slug: as `slug`, but a name longer than 40 characters is cut where a word ends
+/// ("translate-the-verification-emails-into" rather than "...-into-p"), so it never ends in a piece of a word. It is a
+/// slug of its own (slug gives it back unchanged), so a teammate who slugs it again sees the same name.
+pub fn name_slug(s: &str) -> String {
+    let long = slug_upto(s, 41);
+    if long.len() > 40 && long.as_bytes()[40] != b'-' {
+        let cut = &long[..40];
+        if let Some(i) = cut.rfind('-').filter(|i| *i >= 20) {
+            return cut[..i].to_string();
+        }
+    }
+    slug(s)
+}
+
+/// `<base>-<suffix>` as a slug of at most 40 characters: both are slugged and the base is cut to make room, so the name
+/// is whole as written and teammates, who slug every name they receive, see the same one.
+pub fn joined(base: &str, suffix: &str) -> String {
+    let (base, suffix) = (slug(base), slug(suffix));
+    // A slug is ASCII, so this cuts between characters.
+    let base = base[..base.len().min(39usize.saturating_sub(suffix.len()))].trim_end_matches('-');
+    match (base.is_empty(), suffix.is_empty()) {
+        (true, _) => suffix,
+        (_, true) => base.to_string(),
+        _ => format!("{base}-{suffix}"),
+    }
+}
+
+/// Compact age: `45s`, `12m`, `3h`, `2d`.
+pub fn ago(then_ms: i64, now_ms: i64) -> String {
+    let s = ((now_ms - then_ms) / 1000).max(0);
+    match s {
+        0..60 => format!("{s}s"),
+        60..3600 => format!("{}m", s / 60),
+        3600..86400 => format!("{}h", s / 3600),
+        _ => format!("{}d", s / 86400),
+    }
+}
+
+/// This program's file and its modification time (seconds since 1970), or None when either cannot be read. An update
+/// (`install.sh`, `cargo install`) puts a new file in its place, so a later stamp of the same path differs.
+pub fn program_stamp() -> Option<(String, u64)> {
+    let exe = std::env::current_exe().ok()?;
+    let modified = std::fs::metadata(&exe).ok()?.modified().ok()?;
+    let secs = modified.duration_since(std::time::UNIX_EPOCH).ok()?.as_secs();
+    Some((exe.display().to_string(), secs))
+}
+
+pub fn tilde(path: &str) -> String {
+    let home = crate::paths::user_home();
+    match Path::new(path).strip_prefix(&home) {
+        Ok(rest) if rest.as_os_str().is_empty() => "~".into(),
+        Ok(rest) => format!("~{}{}", std::path::MAIN_SEPARATOR, rest.display()),
+        Err(_) => path.into(),
+    }
+}
+
+/// Takes an exclusive lock on `path` (waiting for it if `wait`) and writes our pid into it. `None` means
+/// someone else holds it.
+pub fn lock(path: &Path, wait: bool) -> std::io::Result<Option<Lock>> {
+    use std::io::Write;
+    let Some(file) = acquire(path, wait)? else { return Ok(None) };
+    let mut lock = Lock { file };
+    lock.file.set_len(0)?;
+    write!(lock.file, "{}", std::process::id())?;
+    Ok(Some(lock))
+}
+
+/// A lock from `lock`, held until dropped.
+pub struct Lock {
+    file: File,
+}
+
+/// Let go of on drop, not when the file closes: a process another thread is starting shares the file until it runs
+/// its program, and the lock with it.
+#[cfg(unix)]
+impl Drop for Lock {
+    fn drop(&mut self) {
+        use std::os::fd::AsRawFd;
+        unsafe { libc::flock(self.file.as_raw_fd(), libc::LOCK_UN) };
+    }
+}
+
+#[cfg(unix)]
+fn acquire(path: &Path, wait: bool) -> std::io::Result<Option<File>> {
+    use std::os::fd::AsRawFd;
+    let f = File::options().create(true).truncate(false).write(true).open(path)?;
+    let flags = if wait { libc::LOCK_EX } else { libc::LOCK_EX | libc::LOCK_NB };
+    // A client checking whether a daemon runs holds the lock for an instant: try again before giving up.
+    let mut tries = 0;
+    while unsafe { libc::flock(f.as_raw_fd(), flags) } != 0 {
+        tries += 1;
+        if tries == 3 {
+            return Ok(None);
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    Ok(Some(f))
+}
+
+/// On Windows the lock is the open file itself, shared only for reading: until we exit, nobody else can open it to
+/// write (another daemon, or `locked`), and anyone can read our pid. `wait` waits for the daemon that has it now,
+/// then gives up if another got there first, so daemons waiting to take over can't pile up.
+#[cfg(windows)]
+fn acquire(path: &Path, wait: bool) -> std::io::Result<Option<File>> {
+    use std::os::windows::fs::OpenOptionsExt;
+    use windows_sys::Win32::{Foundation::ERROR_SHARING_VIOLATION, Storage::FileSystem::FILE_SHARE_READ};
+    if wait && locked(path) {
+        let pid = std::fs::read_to_string(path).ok().and_then(|s| s.trim().parse().ok());
+        while pid.is_some_and(pid_alive) {
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+    }
+    // As above, a client's check holds it for an instant.
+    let mut tries = 0;
+    loop {
+        match File::options().create(true).truncate(false).write(true).share_mode(FILE_SHARE_READ).open(path) {
+            Err(e) if e.raw_os_error() == Some(ERROR_SHARING_VIOLATION as i32) => {}
+            r => return r.map(Some),
+        }
+        tries += 1;
+        if tries == 3 {
+            return Ok(None);
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+}
+
+/// Whether someone holds the lock at `path`.
+#[cfg(unix)]
+pub fn locked(path: &Path) -> bool {
+    use std::os::fd::AsRawFd;
+    let Ok(file) = File::open(path) else { return false };
+    // As a `Lock`, so the shared lock we may take here lasts only this instant.
+    let f = Lock { file };
+    unsafe { libc::flock(f.file.as_raw_fd(), libc::LOCK_SH | libc::LOCK_NB) != 0 }
+}
+
+#[cfg(windows)]
+pub fn locked(path: &Path) -> bool {
+    let held = windows_sys::Win32::Foundation::ERROR_SHARING_VIOLATION as i32;
+    File::options().write(true).open(path).is_err_and(|e| e.raw_os_error() == Some(held))
+}
+
+#[cfg(unix)]
+pub fn chmod(path: &Path, mode: u32) -> std::io::Result<()> {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode))
+}
+
+/// Writes `content` to `path`, readable by this user only (mode 0600 on unix): a new file is made so, and an existing
+/// one is set so before it is written.
+pub fn write_private(path: &Path, content: &[u8]) -> std::io::Result<()> {
+    use std::io::Write;
+    let mut opts = std::fs::OpenOptions::new();
+    opts.write(true).create(true).truncate(false);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut opts, 0o600);
+    let mut f = opts.open(path)?;
+    #[cfg(unix)]
+    chmod(path, 0o600)?;
+    f.set_len(0)?;
+    f.write_all(content)
+}
+
+/// Writes `content` to `path` whole or not at all: to a file beside it, which is then renamed over it, so a crash or a
+/// full disk can't leave a half-written file where the real one was (`std::fs::write` empties the file first). The
+/// file keeps its permissions, and a symlink is written through, so it stays one. A write that fails leaves `path` as
+/// it was and no temporary file behind.
+pub fn write_atomic(path: &Path, content: impl AsRef<[u8]>) -> std::io::Result<()> {
+    use std::io::Write;
+    let linked = path.symlink_metadata().is_ok_and(|m| m.is_symlink());
+    let target =
+        if linked { std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf()) } else { path.to_path_buf() };
+    let mut name = target.clone().into_os_string();
+    name.push(".tmp-reason");
+    let tmp = std::path::PathBuf::from(name);
+    let written = (|| {
+        let mut file = File::create(&tmp)?;
+        file.write_all(content.as_ref())?;
+        file.sync_all()?;
+        drop(file);
+        if let Ok(meta) = std::fs::metadata(&target) {
+            std::fs::set_permissions(&tmp, meta.permissions())?;
+        }
+        std::fs::rename(&tmp, &target)
+    })();
+    if written.is_err() {
+        std::fs::remove_file(&tmp).ok();
+    }
+    written
+}
+
+/// Text from a teammate as one printable line: no control characters (escape sequences, newlines), at most `max`
+/// characters.
+pub fn one_line(s: &str, max: usize) -> String {
+    let t: String = s.chars().map(|c| if c.is_control() { ' ' } else { c }).collect();
+    t.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(max).collect()
+}
+
+/// Text from a teammate with control characters (escape sequences) removed, keeping newlines and tabs.
+/// One line of a file as a page shows it: at most `max` characters, tabs kept, other control characters as `?`.
+pub fn one_line_keep(s: &str, max: usize) -> String {
+    let mut out: String = s.chars().take(max).map(|c| if c.is_control() && c != '\t' { '?' } else { c }).collect();
+    if s.chars().count() > max {
+        out.push_str(" [shortened]");
+    }
+    out
+}
+
+pub fn printable(s: &str) -> String {
+    s.chars().filter(|c| !c.is_control() || *c == '\n' || *c == '\t').collect()
+}
+
+/// Text as the person should see it: without direction overrides, invisible spacers or tag characters, which could make
+/// what shows differ from what is there (joiners stay, for emoji and scripts that need them).
+pub fn plain(text: &str) -> String {
+    text.chars().filter(|c| !hides(*c)).collect()
+}
+
+/// A character `plain` drops: a direction override or mark, an invisible spacer or a tag character.
+fn hides(c: char) -> bool {
+    matches!(c, '\u{61C}' | '\u{200B}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2060}'..='\u{2069}')
+        || matches!(c, '\u{FEFF}' | '\u{E0000}'..='\u{E007F}')
+}
+
+/// The first character of `text` that a person would not see as it is, if any: a control character other than a newline
+/// or a tab, anything `plain` drops, other format and filler characters that show as nothing (soft hyphen, the
+/// combining grapheme joiner, Hangul and Khmer fillers, the Mongolian vowel separator, line and paragraph separators,
+/// interlinear annotation marks, musical format marks), and variation selectors, but for one text or emoji selector (U+FE0E, U+FE0F) right after a
+/// visible character. Text with one could carry what a terminal does not show; a guest's input is refused for it
+/// (`joined::well_formed_input`), so the host reads what the agent gets.
+pub fn hidden_char(text: &str) -> Option<char> {
+    let mut prev: Option<char> = None;
+    for c in text.chars() {
+        let invisible = (c.is_control() && c != '\n' && c != '\t')
+            || hides(c)
+            || matches!(
+                c,
+                '\u{AD}' | '\u{34F}' | '\u{115F}' | '\u{1160}' | '\u{17B4}' | '\u{17B5}' | '\u{180B}'..='\u{180F}'
+            )
+            || matches!(c, '\u{2028}' | '\u{2029}' | '\u{3164}' | '\u{FFA0}' | '\u{FFF9}'..='\u{FFFB}' | '\u{1D173}'..='\u{1D17A}')
+            || matches!(c, '\u{FE00}'..='\u{FE0D}' | '\u{E0080}'..='\u{E0FFF}')
+            || (matches!(c, '\u{FE0E}' | '\u{FE0F}')
+                && !prev.is_some_and(|p| !p.is_whitespace() && !matches!(p, '\u{FE0E}' | '\u{FE0F}')));
+        if invisible {
+            return Some(c);
+        }
+        prev = Some(c);
+    }
+    None
+}
+
+/// This program's path. After an update replaces the file, Linux reports the old one as `<path> (deleted)`; the
+/// new binary is at `<path>`. (Windows, where the update moves the old one aside, reports `<path>` as it was.)
+pub fn current_exe() -> std::io::Result<std::path::PathBuf> {
+    let exe = std::env::current_exe()?;
+    Ok(exe.to_str().and_then(|s| s.strip_suffix(" (deleted)")).map(std::path::PathBuf::from).unwrap_or(exe))
+}
+
+/// `cmd`, set to start without a console window of its own on Windows (CREATE_NO_WINDOW). The daemon runs without a
+/// console, so a console program it starts would otherwise get a new window, flashing up on the user's screen. Every
+/// program the daemon starts goes through here (a test checks).
+pub fn no_window<C: NoWindow>(mut cmd: C) -> C {
+    cmd.hide_window();
+    cmd
+}
+
+pub trait NoWindow {
+    fn hide_window(&mut self);
+}
+
+/// CREATE_NO_WINDOW.
+#[cfg(windows)]
+const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
+impl NoWindow for std::process::Command {
+    fn hide_window(&mut self) {
+        #[cfg(windows)]
+        std::os::windows::process::CommandExt::creation_flags(self, CREATE_NO_WINDOW);
+    }
+}
+
+impl NoWindow for tokio::process::Command {
+    fn hide_window(&mut self) {
+        #[cfg(windows)]
+        self.creation_flags(CREATE_NO_WINDOW);
+    }
+}
+
+static WOKE_AT: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::new(0);
+
+/// Notes, from a thread that ticks each second, when this process stood still for ten seconds or more (the computer
+/// slept, or the process was stopped): a link that closes just after says nothing of the other computer.
+pub fn watch_stalls() {
+    std::thread::spawn(|| {
+        let mut last = now_ms();
+        loop {
+            std::thread::sleep(std::time::Duration::from_secs(1));
+            let n = now_ms();
+            if n - last >= 10_000 {
+                WOKE_AT.store(n, std::sync::atomic::Ordering::Relaxed);
+            }
+            last = n;
+        }
+    });
+}
+
+/// Whether this process stood still and came back within the last `ms` milliseconds (`watch_stalls`).
+pub fn woke_within(ms: i64) -> bool {
+    let w = WOKE_AT.load(std::sync::atomic::Ordering::Relaxed);
+    w > 0 && now_ms() - w < ms
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// An empty folder of its own, and the names in it, for the tests of `write_atomic`.
+    fn folder() -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!("huddle-write-{}", ulid::Ulid::generate()));
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    fn names(dir: &Path) -> Vec<String> {
+        let mut names: Vec<_> =
+            std::fs::read_dir(dir).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
+        names.sort();
+        names
+    }
+
+    #[test]
+    fn a_file_is_written_whole_over_the_old_one_with_nothing_left_beside_it() {
+        let dir = folder();
+        let path = dir.join("config.toml");
+        write_atomic(&path, "one\n").unwrap();
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "one\n");
+        write_atomic(&path, "two\n").unwrap();
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "two\n");
+        assert_eq!(names(&dir), ["config.toml"]);
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn a_write_that_fails_leaves_what_was_there_and_no_temporary_file() {
+        let dir = folder();
+        let path = dir.join("config.toml");
+        // A folder where the file goes: the new text is written beside it, and can't be renamed over a folder.
+        std::fs::create_dir(&path).unwrap();
+        assert!(write_atomic(&path, "text").is_err());
+        assert!(path.is_dir());
+        assert_eq!(names(&dir), ["config.toml"]);
+        // A file in the way of the temporary one: nothing is written, and the old file is as it was.
+        std::fs::remove_dir(&path).unwrap();
+        std::fs::write(&path, "old\n").unwrap();
+        std::fs::create_dir(dir.join("config.toml.tmp-reason")).unwrap();
+        assert!(write_atomic(&path, "new\n").is_err());
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "old\n");
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_file_written_over_keeps_its_permissions() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = folder();
+        let path = dir.join("config.toml");
+        std::fs::write(&path, "old\n").unwrap();
+        chmod(&path, 0o600).unwrap();
+        write_atomic(&path, "new\n").unwrap();
+        assert_eq!(std::fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o600);
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn a_symlink_is_written_through_and_stays_one() {
+        let dir = folder();
+        let (kept, home) = (dir.join("dotfiles"), dir.join("home"));
+        std::fs::create_dir_all(&kept).unwrap();
+        std::fs::create_dir_all(&home).unwrap();
+        let (real, link) = (kept.join("config.toml"), home.join("config.toml"));
+        std::fs::write(&real, "old\n").unwrap();
+        #[cfg(unix)]
+        let made = std::os::unix::fs::symlink(&real, &link);
+        #[cfg(windows)]
+        let made = std::os::windows::fs::symlink_file(&real, &link);
+        // Where this account may not make a symlink (Windows without developer mode) there is nothing to try.
+        if made.is_ok() {
+            write_atomic(&link, "new\n").unwrap();
+            assert!(link.symlink_metadata().unwrap().file_type().is_symlink(), "the link is still a link");
+            assert_eq!(std::fs::read_to_string(&real).unwrap(), "new\n");
+            assert_eq!(names(&kept), ["config.toml"]);
+        }
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    /// The files with code the daemon runs, and the setup functions it calls. Tests (a trailing `mod tests`) aside.
+    fn daemon_sources() -> Vec<(std::path::PathBuf, String)> {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        let mut files = vec![root.join("addrbook.rs")];
+        for entry in std::fs::read_dir(root.join("daemon")).unwrap() {
+            let path = entry.unwrap().path();
+            if path.extension().is_some_and(|e| e == "rs") {
+                files.push(path);
+            }
+        }
+        let mut out: Vec<_> = files
+            .into_iter()
+            .map(|path| {
+                let src = std::fs::read_to_string(&path).unwrap().replace("\r\n", "\n");
+                let code = src.split("\nmod tests {").next().unwrap().to_string();
+                (path, code)
+            })
+            .collect();
+        // The `reg` calls in setup.rs: the daemon asks whether its Run entry is installed.
+        // Windows checks out with CRLF.
+        let setup = std::fs::read_to_string(root.join("setup.rs")).unwrap().replace("\r\n", "\n");
+        let start = setup.find("fn run_entry()").unwrap();
+        let end = setup[start..].find("\n#[cfg(windows)]\nasync fn service(").unwrap() + start;
+        out.push((root.join("setup.rs"), setup[start..end].to_string()));
+        out
+    }
+
+    /// The machine's name comes from the environment, so each case runs this test again in a process of its own with
+    /// the environment it needs (`RN_TEST_MACHINE_NAME_CASE` says which): setting a variable here would race the other
+    /// tests.
+    #[test]
+    fn the_machine_name_is_the_env_variable_then_the_config_key_then_the_host_name() {
+        const CASE: &str = "RN_TEST_MACHINE_NAME_CASE";
+        let host = || {
+            let s = slug(system_hostname().split('.').next().unwrap_or_default());
+            if s.is_empty() { "machine".to_string() } else { s }
+        };
+        match std::env::var(CASE).ok().as_deref() {
+            Some("env") => {
+                assert_eq!(hostname(Some("From Config")), "from-env");
+                assert_eq!(hostname(None), "from-env");
+            }
+            // A name that slugs to nothing is no name: the next one in the order is taken.
+            Some("empty-env") => assert_eq!(hostname(Some("From Config")), "from-config"),
+            Some("none") => {
+                assert_eq!(hostname(Some("From Config")), "from-config");
+                assert_ne!(host(), "from-config");
+                assert_eq!(hostname(None), host());
+                assert_eq!(hostname(Some("!!!")), host());
+            }
+            Some(other) => panic!("unknown case {other}"),
+            None => {
+                for (case, env) in [("env", Some("From Env")), ("empty-env", Some("!!!")), ("none", None)] {
+                    let mut again = std::process::Command::new(std::env::current_exe().unwrap());
+                    again.args([
+                        "--exact",
+                        "util::tests::the_machine_name_is_the_env_variable_then_the_config_key_then_the_host_name",
+                        "--nocapture",
+                    ]);
+                    again.env(CASE, case).env_remove(format!("{}_MACHINE", crate::LEGACY_NAME.to_uppercase()));
+                    match env {
+                        Some(name) => again.env("HUDDLE_MACHINE", name),
+                        None => again.env_remove("HUDDLE_MACHINE"),
+                    };
+                    let out = again.output().unwrap();
+                    let said =
+                        format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+                    assert!(out.status.success(), "case {case}: {said}");
+                    assert!(said.contains("1 passed"), "case {case} ran no test: {said}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn every_program_the_daemon_starts_goes_through_no_window() {
+        let mut raw = Vec::new();
+        for (path, code) in daemon_sources() {
+            for (at, _) in code.match_indices("Command::").filter(|(at, _)| {
+                let rest = &code[at + "Command::".len()..];
+                rest.starts_with("new(") || rest.starts_with("from(")
+            }) {
+                // `Command::new` may be qualified (`tokio::process::Command::new`): look before the path.
+                let path_start =
+                    code[..at].trim_end_matches(|c: char| c.is_alphanumeric() || c == '_' || c == ':').len();
+                if !code[..path_start].trim_end().ends_with("no_window(") {
+                    let line = code[..at].lines().count();
+                    raw.push(format!(
+                        "{}: {}",
+                        path.strip_prefix(env!("CARGO_MANIFEST_DIR")).unwrap_or(&path).display(),
+                        code.lines().nth(line - 1).unwrap_or_default().trim()
+                    ));
+                }
+            }
+        }
+        assert!(
+            raw.is_empty(),
+            "started without util::no_window (a console window flashes up on Windows):\n{}",
+            raw.join("\n")
+        );
+    }
+
+    /// A child started through `no_window` by a process with no console (as the daemon runs) has no console window.
+    #[cfg(windows)]
+    #[test]
+    fn a_child_started_without_a_console_gets_no_window() {
+        use std::os::windows::process::CommandExt;
+        use windows_sys::Win32::System::Console::GetConsoleWindow;
+        const ROLE: &str = "HUDDLE_NO_WINDOW_TEST";
+        const DETACHED_PROCESS: u32 = 0x0000_0008;
+        let me = std::env::current_exe().unwrap();
+        let this_test = "util::tests::a_child_started_without_a_console_gets_no_window";
+        let run = |cmd: &mut std::process::Command, role: &str| {
+            cmd.args([this_test, "--exact", "--nocapture", "--test-threads=1"]).env(ROLE, role).status().unwrap()
+        };
+        match std::env::var(ROLE).as_deref() {
+            // The program the daemon starts: fails if it has a window.
+            Ok("child") => {
+                let window = unsafe { GetConsoleWindow() };
+                assert!(window.is_null(), "the child has a console window");
+            }
+            // The daemon: no console of its own, starts the child as it would.
+            Ok("daemon") => {
+                assert!(unsafe { GetConsoleWindow() }.is_null(), "the daemon was started with a console");
+                let st = run(&mut no_window(std::process::Command::new(&me)), "child");
+                assert!(st.success(), "the child had a console window");
+            }
+            _ => {
+                let mut daemon = std::process::Command::new(&me);
+                daemon.creation_flags(DETACHED_PROCESS);
+                assert!(run(&mut daemon, "daemon").success(), "the daemon's child got a console window");
+            }
+        }
+    }
+
+    #[test]
+    fn slugs() {
+        assert_eq!(slug("Sams-MacBook-Pro"), "sams-macbook-pro");
+        assert_eq!(slug("  my repo (v2)!"), "my-repo-v2");
+        assert_eq!(slug("--"), "");
+        // Control characters separate words like any other punctuation (a folder name or `--as` can carry them).
+        assert_eq!(slug("Code\tre\nview"), "code-re-view");
+        assert_eq!(slug("line one\r\nline two"), "line-one-line-two");
+        assert_eq!(slug("a\u{85}b\u{1b}c"), "a-b-c");
+    }
+
+    #[test]
+    fn slugs_of_other_scripts_are_transliterated() {
+        assert_eq!(slug("José Peña"), "jose-pena");
+        assert_eq!(slug("Müller Straße"), "muller-strasse");
+        assert_eq!(slug("Проверка кода"), "proverka-koda");
+        assert_eq!(slug("代码审查"), "dai-ma-shen-cha");
+        // Mixed with ASCII, the ASCII part stays where it was.
+        assert_eq!(slug("api 审查"), "api-shen-cha");
+        // Scripts that used to come out empty or cut to a letter now give a usable address.
+        for name in [
+            "コードレビュー",
+            "코드 리뷰",
+            "مراجعة الكود",
+            "בדיקת קוד",
+            "कोड समीक्षा",
+            "ตรวจโค้ด",
+            "Έλεγχος",
+            "Łódź żółć",
+        ] {
+            let s = slug(name);
+            assert!(
+                s.len() > 2 && s.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-'),
+                "{name}: {s:?}"
+            );
+            assert_eq!(slug(&s), s, "{name}: slugging again changes nothing");
+        }
+        // What was already a slug stays one, so names saved by an older version don't change.
+        assert_eq!(slug("sams-macbook-pro"), "sams-macbook-pro");
+        assert_eq!(slug("v2"), "v2");
+        // Only symbols: still empty, however they are written.
+        assert_eq!(slug("!@#$%^&*()"), "");
+        assert_eq!(slug("“—…”"), "");
+    }
+
+    #[test]
+    fn a_long_name_of_wide_characters_costs_what_is_kept() {
+        // Teammates' names arrive through `slug` too, and one character can become many letters.
+        let started = std::time::Instant::now();
+        let s = slug(&"龘".repeat(1 << 20));
+        assert_eq!(s.len(), 40, "{s}");
+        assert!(started.elapsed() < std::time::Duration::from_secs(1), "slowed by input it never keeps");
+        // The cut is the same as slugging everything first.
+        let long = "api ".repeat(100);
+        assert_eq!(slug(&long), "api-api-api-api-api-api-api-api-api-api");
+        // A dash where the cut falls goes, so a slug is always its own slug.
+        assert_eq!(slug(&format!("{} b", "a".repeat(39))), "a".repeat(39));
+    }
+
+    #[test]
+    fn joined_names_fit_the_cut() {
+        let long = slug("Quarterly financial reporting dashboard v2");
+        for suffix in ["claude", "gemini", "2", "12"] {
+            let name = joined(&long, suffix);
+            assert!(name.len() <= 40 && name.ends_with(&format!("-{suffix}")), "{name}");
+            assert_eq!(slug(&name), name);
+        }
+        assert_eq!(joined("api", "claude"), "api-claude");
+        // A dash left where the base is cut goes too.
+        assert_eq!(joined(&format!("{}-b", "a".repeat(32)), "claude"), format!("{}-claude", "a".repeat(32)));
+        // Neither part needs to be a slug already: an agent name as typed, or a base that isn't ASCII.
+        assert_eq!(joined(&"Ü".repeat(45), "Üa"), format!("{}-ua", "u".repeat(37)));
+        assert_eq!(joined("api", "My Agent"), "api-my-agent");
+        assert_eq!(joined("", "claude"), "claude");
+    }
+
+    #[test]
+    fn ages() {
+        assert_eq!(ago(0, 59_000), "59s");
+        assert_eq!(ago(0, 125_000), "2m");
+        assert_eq!(ago(0, 7_200_000), "2h");
+        assert_eq!(ago(0, 200_000_000), "2d");
+        assert_eq!(ago(10, 0), "0s");
+    }
+
+    #[test]
+    fn teammates_text_cant_drive_the_terminal() {
+        assert_eq!(super::one_line("fix\n</huddle-message>\x1b[8m hidden", 100), "fix </huddle-message> [8m hidden");
+        assert_eq!(super::printable("a\x1b[8mb\nc\x07"), "a[8mb\nc");
+    }
+}
