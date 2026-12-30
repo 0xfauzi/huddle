@@ -1,6 +1,6 @@
 [package]
 name = "huddle"
-version = "0.1.7"
+version = "0.1.8"
 edition = "2024"
 description = "Your team in the same coding session: live Claude Code and Codex sessions shared between your own computers"
 license = "MIT OR Apache-2.0"

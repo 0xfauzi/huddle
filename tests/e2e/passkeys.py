@@ -518,7 +518,7 @@ try:
     r = browser("confirm", who="alice", name="Give", shot="confirm-grant")
     shown = r.get("shown", "")
     check("G4. alice gives bob a right on her Team page: the relay's page names it", "Give bob a right" in shown and "web" in shown, shown)
-    check("G5. Given, confirmed with her passkey", any(w in r.get("said", "") for w in ("Gave", "Given")), json.dumps(r)[:600])
+    check("G5. Given, confirmed with her passkey", any(w in r.get("said", "") for w in ("Gave", "Given")), "said: " + json.dumps(r.get("said", "")) + " " + json.dumps(r)[:600])
     check("G6. bob's computer checked the passkey and holds the grant", until(held, 20), cli("bob", "grants") + log_of("bob")[mark:][-1500:])
 
     out = cli("alice", "invite", "--me")
