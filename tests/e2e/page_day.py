@@ -549,7 +549,7 @@ def browser(W, who, specs):
 
 
 def pick(n):
-    return f"document.querySelectorAll('#plist button')[{n}].click()"
+    return f"document.querySelectorAll('#plist button[aria-pressed]')[{n}].click()"
 
 
 # What the screen shows, read in the browser: rows that overlap, waits shown, the axis's first tick.
