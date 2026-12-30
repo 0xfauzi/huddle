@@ -1584,3 +1584,12 @@ fn a_computer_offline_since_before_a_restart_keeps_its_last_seen() {
     d.seen_note(&peer, t, true);
     assert_eq!(d.seen_kept(&peer), Some(t + 90_000), "never back in time");
 }
+
+#[cfg(unix)]
+#[test]
+fn a_system_that_does_not_say_whether_a_socket_listens_is_no_no() {
+    assert!(super::listens(true, 1, None) && super::listens(true, 2, None));
+    assert!(!super::listens(true, 0, None));
+    assert!(super::listens(false, 0, Some(libc::ENOPROTOOPT)));
+    assert!(!super::listens(false, 0, Some(libc::ENOTSOCK)));
+}

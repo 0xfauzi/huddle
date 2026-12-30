@@ -233,6 +233,14 @@ pub(crate) fn kept_listener() -> Option<i32> {
     (fd >= 0).then_some(fd)
 }
 
+/// Whether a socket listens, from what the system said when asked (`SO_ACCEPTCONN`). macOS does not answer that
+/// question (`ENOPROTOOPT`): there the rest of what `handed_listener` checks decides. Taken for "no", the socket stayed
+/// open here with nobody answering on it, and held its port against this very daemon: no page came back after a restart.
+#[cfg(unix)]
+fn listens(answered: bool, on: libc::c_int, error: Option<i32>) -> bool {
+    if answered { on != 0 } else { error == Some(libc::ENOPROTOOPT) }
+}
+
 /// The socket the daemon before this one handed down (`HUDDLE_WEB_FD`, read once), if it is what it should be: a TCP
 /// socket that listens on 127.0.0.1. Taken, it is never handed on to what this daemon starts.
 #[cfg(unix)]
@@ -251,9 +259,8 @@ fn handed_listener() -> Option<std::net::TcpListener> {
         }
         let mut on: libc::c_int = 0;
         let mut len = std::mem::size_of_val(&on) as libc::socklen_t;
-        if libc::getsockopt(fd, libc::SOL_SOCKET, libc::SO_ACCEPTCONN, (&raw mut on).cast(), &raw mut len) != 0
-            || on == 0
-        {
+        let asked = libc::getsockopt(fd, libc::SOL_SOCKET, libc::SO_ACCEPTCONN, (&raw mut on).cast(), &raw mut len);
+        if !listens(asked == 0, on, std::io::Error::last_os_error().raw_os_error()) {
             return None;
         }
         libc::fcntl(fd, libc::F_SETFD, libc::FD_CLOEXEC);
