@@ -386,20 +386,6 @@ impl Daemon {
         here: Option<&str>,
         proof: Option<String>,
     ) -> Result<TeamInfo> {
-        self.found_team_then(name, person, relays, here, proof, true).await
-    }
-
-    /// `found_team`; without `restart`, only for the person this daemon goes by (the invitation's start, which goes
-    /// on in this daemon once the team is there).
-    pub(super) async fn found_team_then(
-        self: &Arc<Self>,
-        name: &str,
-        person: &str,
-        relays: RelaySet,
-        here: Option<&str>,
-        proof: Option<String>,
-        restart: bool,
-    ) -> Result<TeamInfo> {
         if let Some(t) = self.team_state() {
             bail!("already in team '{}'; run `{CLI} leave` first", t.shown_name());
         }
@@ -408,9 +394,6 @@ impl Daemon {
         let person = checked.map_or_else(|| util::slug(person), |p| p.name);
         if name.is_empty() || person.is_empty() {
             bail!("the team and your name need letters or digits");
-        }
-        if !restart && person != self.person {
-            bail!("this Huddle goes by {}, not {person}", self.person);
         }
         let mut state = TeamState::found(name, &person, &self.machine, &self.key);
         if let Some(p) = &proof {
@@ -435,12 +418,7 @@ impl Daemon {
             self.save_team(&g)?;
         }
         self.become_person(&person)?;
-        if restart {
-            self.restart_soon();
-        } else {
-            // The person this daemon goes by already: the network starts here, and nothing else waits on a restart.
-            self.start_net().await?;
-        }
+        let restarts = self.go_in().await;
         Ok(TeamInfo {
             id: self.team_id().unwrap_or_default(),
             name: name.into(),
@@ -453,6 +431,7 @@ impl Daemon {
             features: vec![crate::files::FEATURE.into(), "usage-v1".into()],
             messages: Vec::new(),
             udp: None,
+            restarts,
         })
     }
 
@@ -585,7 +564,7 @@ impl Daemon {
         if let Some(p) = &proof {
             state.attest(&me, p);
         }
-        let info = TeamInfo {
+        let mut info = TeamInfo {
             id: state.id.clone(),
             name: state.whole_name(),
             team_name: state.whole_name(),
@@ -597,6 +576,7 @@ impl Daemon {
             features: vec![crate::files::FEATURE.into(), "usage-v1".into()],
             messages: Vec::new(),
             udp: None,
+            restarts: false,
         };
         {
             let mut g = self.inner.lock().unwrap();
@@ -610,7 +590,7 @@ impl Daemon {
             cfg.machine = Some(machine);
             cfg.save()?;
         }
-        self.restart_soon();
+        info.restarts = self.go_in().await;
         Ok(info)
     }
 
@@ -635,6 +615,32 @@ impl Daemon {
         }
         let days = (p.exp - util::now_ms() / 1000) / 86_400;
         Ok(format!("{} on {} is verified, for {days} more days.", p.name, self.machine))
+    }
+
+    /// This daemon goes into the team just kept in the store and in `inner`, as the name the team has for it: at once,
+    /// or by starting again. True when it starts again. It goes in at once only where it was in no team since it
+    /// started: whatever it holds in memory for a team (rights in use, joined and live sessions, requests that wait)
+    /// belongs to the team it is in, and starting again is what lets go of all of it for certain. So leaving a team
+    /// always restarts, and so does a switch from one to another.
+    pub(super) async fn go_in(self: &Arc<Self>) -> bool {
+        let first = !self.was_in_team.swap(true, std::sync::atomic::Ordering::SeqCst);
+        let me = self.team_state().and_then(|t| t.member(&self.key.public()).cloned());
+        let Some(me) = me.filter(|_| first && self.restart_ends().is_empty()) else {
+            self.restart_soon();
+            return true;
+        };
+        self.person.set(&me.person);
+        self.machine.set(&me.machine);
+        self.in_a_team();
+        if let Err(e) = self.start_net().await {
+            log(&format!("network not started: {e:#}; starting again for it"));
+            self.restart_soon();
+            return true;
+        }
+        log(&format!("in the team as {}@{}, without starting again", self.person, self.machine));
+        // Open pages hear it at once (`web_stream`).
+        self.live_changed.notify_waiters();
+        false
     }
 
     pub(super) fn become_person(&self, person: &str) -> Result<()> {
@@ -794,6 +800,7 @@ impl Daemon {
         };
         self.usage.count("reachable_peers", peers, 1);
         Ok(TeamInfo {
+            restarts: false,
             id: team.id.clone(),
             name: team.whole_name(),
             team_name: team.whole_name(),

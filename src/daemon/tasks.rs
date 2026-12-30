@@ -258,12 +258,12 @@ impl Daemon {
         let team = self.team_state().ok_or_else(|| anyhow!("this computer is in no team yet"))?;
         let both = |p: &crate::project::Project| {
             !p.archived
-                && p.people.get(&self.person).is_some_and(|m| !m.is_empty())
+                && p.people.get(self.person.get()).is_some_and(|m| !m.is_empty())
                 && p.people.get(to).is_some_and(|m| !m.is_empty())
         };
         if let Some(n) = named {
             let p = team.project(n)?;
-            if !p.people.get(&self.person).is_some_and(|m| !m.is_empty()) {
+            if !p.people.get(self.person.get()).is_some_and(|m| !m.is_empty()) {
                 bail!("you are not in the project {}", p.name);
             }
             if !both(&p) {
@@ -590,7 +590,7 @@ impl Daemon {
         let Some(p) = team.projects().into_iter().find(|p| p.id == head.project && !p.archived) else {
             bail!("its project is no more")
         };
-        if !p.people.get(&self.person).is_some_and(|m| !m.is_empty()) {
+        if !p.people.get(self.person.get()).is_some_and(|m| !m.is_empty()) {
             bail!("you are no longer in {}: your answer would not be taken", p.name);
         }
         let other = if head.from == self.person { &head.to } else { &head.from };

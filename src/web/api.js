@@ -143,7 +143,8 @@ HUD.api={
  people:async()=>people(await get('/api/people')),
  /* the team as Huddle has it now (GET /api/team's team): its relay, and whether this computer reaches it, change while a page is open */
  teamNow:async()=>(await get('/api/team')).team||null,
- /* starting, joining and leaving restart Huddle: the answer carries {restart:{code,answer}} */
+ /* starting and joining answer once this computer is in the team; leaving, and changing from one team to another,
+    restart Huddle: the answer then carries {restart:{code,answer}} */
  createTeam:(team,person,end_live,relay)=>post('/api/team/start',relay?{name:team,person,end_live:!!end_live,relay}:{name:team,person,end_live:!!end_live}),
  readLink:text=>post('/api/team/read',{link:text}),
  peekWords:text=>post('/api/team/peek',{link:text}),
@@ -205,7 +206,7 @@ HUD.api={
 
  /* ---- this computer ---- */
  /* the agents, the settings, the folders and what is kept, read together */
- async computer(){const[a,s,f,hs,t,p,rc]=await Promise.all([get('/api/agents'),get('/api/settings'),get('/api/folders'),get('/api/history').catch(()=>null),get('/api/team'),get('/api/people').catch(()=>null),get('/api/record/rows',{days:1}).catch(()=>null)]);
+ async computer(again){const[a,s,f,hs,t,p,rc]=await Promise.all([get('/api/agents',again?{again:1}:undefined),get('/api/settings'),get('/api/folders'),get('/api/history').catch(()=>null),get('/api/team'),get('/api/people').catch(()=>null),get('/api/record/rows',{days:1}).catch(()=>null)]);
   const A=agents(a),S=settings(s),P=p?people(p).people.filter(x=>!x.removed):null,mine=P?P.find(x=>x.me)?.machines.find(m=>m.here):null;
   return{machine:t.machine,team:t.team?.name||null,key:mine?.key||null,version:t.version||null,service:A.service,byUp:A.byUp,agents:A.agents,days_from:A.days_from,settings:{...S,folders_off:f.off||[]},
    folders_seen:f.sessions_ran_in||[],record:rc?{since:rc.since||null,count:rc.count||0}:null,people:P?{n:P.length,here:P.filter(x=>x.online).length}:null,

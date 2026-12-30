@@ -149,11 +149,7 @@ pub async fn run(service: bool, after: bool) -> Result<()> {
     daemon.activity_rescope();
     daemon.grants_rescope();
     if daemon.team_state().is_some() {
-        daemon.record_start();
-        daemon.drive_restart();
-        daemon.live_restart();
-        daemon.approvals_recover();
-        daemon.gate_start();
+        daemon.in_a_team();
     }
     if daemon.team_state().is_some()
         && let Err(e) = daemon.start_net().await
@@ -284,10 +280,104 @@ impl Cfg {
     }
 }
 
+/// The name of this machine, or of its person: set at start, and as this daemon goes into a team under another name
+/// without starting again (`teamops::go_in`). Read as text. The few names one daemon ever goes by are never freed, so
+/// that reading one takes no lock and copies nothing.
+struct Name(RwLock<&'static str>);
+
+impl Name {
+    fn new(n: String) -> Self {
+        Name(RwLock::new(Box::leak(n.into_boxed_str())))
+    }
+
+    fn set(&self, n: &str) {
+        if self.get() != n {
+            *self.0.write().unwrap() = Box::leak(n.to_string().into_boxed_str());
+        }
+    }
+
+    fn get(&self) -> &'static str {
+        *self.0.read().unwrap()
+    }
+
+    fn as_str(&self) -> &'static str {
+        self.get()
+    }
+
+    /// The name as text of one's own.
+    fn clone(&self) -> String {
+        self.get().to_string()
+    }
+}
+
+impl std::ops::Deref for Name {
+    type Target = str;
+    fn deref(&self) -> &str {
+        self.get()
+    }
+}
+
+impl std::fmt::Display for Name {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.pad(self.get())
+    }
+}
+
+impl std::fmt::Debug for Name {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{:?}", self.get())
+    }
+}
+
+impl serde::Serialize for Name {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        s.serialize_str(self.get())
+    }
+}
+
+impl PartialEq<Name> for String {
+    fn eq(&self, o: &Name) -> bool {
+        self.as_str() == o.get()
+    }
+}
+
+impl PartialEq<Name> for str {
+    fn eq(&self, o: &Name) -> bool {
+        self == o.get()
+    }
+}
+
+impl PartialEq<Name> for &str {
+    fn eq(&self, o: &Name) -> bool {
+        *self == o.get()
+    }
+}
+
+impl PartialEq<str> for Name {
+    fn eq(&self, o: &str) -> bool {
+        self.get() == o
+    }
+}
+
+impl PartialEq<&str> for Name {
+    fn eq(&self, o: &&str) -> bool {
+        self.get() == *o
+    }
+}
+
+impl PartialEq<String> for Name {
+    fn eq(&self, o: &String) -> bool {
+        self.get() == o.as_str()
+    }
+}
+
 pub struct Daemon {
     usage: crate::usage::Usage,
-    person: String,
-    machine: String,
+    person: Name,
+    machine: Name,
+    /// Whether this daemon has been in a team since it started: it goes into one without starting again only if not
+    /// (see `teamops::go_in`).
+    was_in_team: std::sync::atomic::AtomicBool,
     /// config.toml as read at start, swapped whole when the page changes a setting that applies at once (`cfg()`).
     cfg: Cfg,
     key: SecretKey,
@@ -616,8 +706,9 @@ impl Daemon {
         let member = team.as_ref().and_then(|t| t.member(&key.public()).cloned());
         Ok(Daemon {
             usage: Default::default(),
-            person: member.as_ref().map_or_else(|| cfg.person(), |m| m.person.clone()),
-            machine: member.map_or_else(|| util::hostname(cfg.machine.as_deref()), |m| m.machine),
+            person: Name::new(member.as_ref().map_or_else(|| cfg.person(), |m| m.person.clone())),
+            machine: Name::new(member.map_or_else(|| util::hostname(cfg.machine.as_deref()), |m| m.machine)),
+            was_in_team: std::sync::atomic::AtomicBool::new(team.is_some()),
             key,
             cfg: Cfg::new(cfg),
             inner: Mutex::new(Inner {
@@ -720,6 +811,15 @@ impl Daemon {
     /// A session, as the log names it: by its address. Its key carries its agent's session id, which stays out of it.
     fn logged(&self, g: &Inner, key: &str) -> String {
         g.live.get(key).map_or_else(|| "a session that has gone".into(), |l| self.addr(&l.name))
+    }
+
+    /// What a daemon does once as it is first in a team: at start, or as it goes into one (`teamops::go_in`).
+    fn in_a_team(&self) {
+        self.record_start();
+        self.drive_restart();
+        self.live_restart();
+        self.approvals_recover();
+        self.gate_start();
     }
 
     fn net(&self) -> Option<Arc<Net>> {

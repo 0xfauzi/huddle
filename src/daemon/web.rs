@@ -2003,6 +2003,7 @@ impl Daemon {
         let mut confirms = self.confirm_moves.load(std::sync::atomic::Ordering::Relaxed);
         let mut said_bye = false;
         let mut pieces_sent = HashMap::new();
+        let mut in_team = self.net().is_some();
         loop {
             // Restarting: the page's code to come back with, once. A stop says nothing: the stream ends.
             let bye = {
@@ -2019,6 +2020,14 @@ impl Daemon {
             let woke = self.live_changed.notified();
             tokio::pin!(woke);
             woke.as_mut().enable();
+            // Huddle went into a team without starting again (`teamops::go_in`): a page that still offers to start or
+            // join one, in another tab or while a command did it, goes on from there.
+            if !std::mem::replace(&mut in_team, self.net().is_some())
+                && in_team
+                && tx.send(line(json!({ "k": "team" }))).await.is_err()
+            {
+                return;
+            }
             let confirmed = self.confirm_done.notified();
             tokio::pin!(confirmed);
             confirmed.as_mut().enable();

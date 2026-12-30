@@ -114,7 +114,7 @@ impl Daemon {
             for (p, m) in follows {
                 members.entry(p).or_insert(m);
             }
-            members.remove(&self.person);
+            members.remove(self.person.get());
             return Some(Room { host: self.person.clone(), origin: None, members, also: Vec::new() });
         }
         let guest = {

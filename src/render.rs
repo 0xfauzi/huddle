@@ -1507,6 +1507,7 @@ mod tests {
     #[test]
     fn a_team_shows_its_own_relay_or_that_it_has_none_and_what_that_means() {
         let mut t = TeamInfo {
+            restarts: false,
             id: "00112233445566778899aabbccddeeff".into(),
             name: "vibes".into(),
             team_name: "vibes".into(),
@@ -1573,6 +1574,7 @@ mod tests {
             older_network: false,
         };
         let t = TeamInfo {
+            restarts: false,
             id: "00112233445566778899aabbccddeeff".into(),
             name: "vibes".into(),
             team_name: "vibes".into(),

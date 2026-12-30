@@ -20,6 +20,7 @@ page_waits.py
 page_team.py small
 page_team.py last
 page_rights_ui.py
+page_start.py first stay
 page_start.py second
 firstrun.py list
 firstrun.py groups

@@ -293,7 +293,7 @@ impl Daemon {
             .projects()
             .unwrap_or_default()
             .into_iter()
-            .filter(|p| p.people.contains_key(&self.person))
+            .filter(|p| p.people.contains_key(self.person.get()))
             .map(|p| {
                 let running = recs.iter().filter(|s| s.status != "offline" && in_project(s, &p)).count();
                 json!({ "project": p.name, "repos": p.repos, "people": p.people.keys().collect::<Vec<_>>(),
@@ -378,7 +378,7 @@ impl Daemon {
                     (p, why)
                 }
                 Choice::Project { project } => match projects.iter().find(|p| &p.name == project) {
-                    Some(p) if !p.people.contains_key(&self.person) => {
+                    Some(p) if !p.people.contains_key(self.person.get()) => {
                         (Vec::new(), Some(format!("You are not in {project}.")))
                     }
                     Some(p) => {

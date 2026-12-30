@@ -81,7 +81,7 @@ impl Daemon {
             bail!("A summary covers a day, a week or up to {MAX_DAYS} days, from its start to its end.");
         }
         let team = self.team_state().ok_or_else(|| anyhow!("This computer is in no team yet."))?;
-        let mine = |p: &Project| p.people.contains_key(&self.person);
+        let mine = |p: &Project| p.people.contains_key(self.person.get());
         let (projects, kind, named): (Vec<Project>, &str, Option<String>) = match &scope {
             SumScope::Project(name) => {
                 let p = team.project(name).map_err(|_| anyhow!("There is no project called {name} in your team."))?;

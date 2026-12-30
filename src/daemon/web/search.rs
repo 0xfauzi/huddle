@@ -149,7 +149,9 @@ impl Daemon {
         let me_s = me.to_string();
         let mine: Vec<Project> = team
             .as_ref()
-            .map(|t| t.projects().into_iter().filter(|p| !p.archived && p.people.contains_key(&self.person)).collect())
+            .map(|t| {
+                t.projects().into_iter().filter(|p| !p.archived && p.people.contains_key(self.person.get())).collect()
+            })
             .unwrap_or_default();
         let project = match ask.project.as_deref().filter(|p| !p.is_empty()) {
             None => None,

@@ -790,7 +790,7 @@ impl Daemon {
             .filter(|c| !(c.person == self.person && c.name == "*"))
             .collect();
         let mut people: Vec<String> = g.team.as_ref().map(|t| t.people()).unwrap_or_default();
-        if !people.contains(&self.person) {
+        if !people.iter().any(|p| *p == self.person) {
             people.push(self.person.clone());
         }
         let target = |c: &Cand| match &c.place {

@@ -102,7 +102,8 @@ const mine=()=>{const me=HUD.state?.me,own=ui.read?.kind==='me'?ui.read.name:nul
 const anim={t:0},since=()=>performance.now()-anim.t;
 const inOnce=(p,dur=1200)=>{const e=since();if(e>=dur||C.still.matches)return p;D.drawIn(p);if(e>40)p.style.animationDelay=`-${Math.round(e)}ms`;return p};
 
-/* ---------- the restart: Huddle stops and starts again on purpose after a team is made or joined ---------- */
+/* ---------- the restart: Huddle stops and starts again on purpose when it leaves a team or changes from one to another
+   (and, before 0.1.6, whenever a team was made or joined) ---------- */
 /* only a restart this screen asked for (a team started or joined here) is told as one: any other is told as itself */
 S.restarting=()=>{if(!ui.making&&!['working','joining','restart'].includes(ui.step))return false;if(ui.step==='restart')return true;
  /* one wait, one screen: "Starting" stays through the restart (about five seconds), and it is told as a restart only when it takes longer than one does */
@@ -124,6 +125,9 @@ S.resumed=async()=>{/* the team this page showed: HUD.state may already be the o
   if(!ui.from&&me&&!ui.by&&!t.people.some(p=>!p.me&&(p.joined||0)<(me.joined||0))){ui.from='start';go('done');loadFirstRun();return}
   if(t)peopleKey=pkey(t);go('joined');watchTeam()}};
 S.failed=()=>go('fail');
+/* Huddle went into a team without starting again: a page that asked for it goes on by the answer it gets; any other page
+   (another tab, or a command did it) is told here */
+S.entered=()=>{if(ui.making||ui.from||['working','joining','inv-joining','session'].includes(ui.step))return;S.resumed()};
 
 /* the agents of this computer: the ones found here first, each included until left out; the ones not found, by name */
 const readAgents=c=>{ui.agents=c.agents.filter(a=>a.state!=='missing').map(a=>({...a,on:true}));ui.missing=c.agents.filter(a=>a.state==='missing').map(a=>a.name);ui.service=c.service!==false};
@@ -715,7 +719,7 @@ const wordsBlock=(K,who)=>[h('ol',{cls:'words n9 mono','aria-label':'The twelve 
 D.wordsBlock=wordsBlock;
 /* the joined screen reads this computer's agents again when the person comes back to it, and every ten seconds while one is
    found and not connected: connected meanwhile from a terminal (huddle setup), it no longer offers to connect it */
-let agentsAt=-1e9;const agentsAgain=async()=>{if(ui.step!=='joined'||document.hidden||Math.abs(performance.now()-agentsAt)<4000||!ui.agents)return;agentsAt=performance.now();try{const c=await API.computer(),was=JSON.stringify(ui.agents.map(a=>[a.id,a.state]));if(ui.step!=='joined')return;readAgents(c);if(JSON.stringify(ui.agents.map(a=>[a.id,a.state]))!==was)C.redraw()}catch(e){}};
+let agentsAt=-1e9;const agentsAgain=async()=>{if(ui.step!=='joined'||document.hidden||Math.abs(performance.now()-agentsAt)<4000||!ui.agents)return;agentsAt=performance.now();try{const c=await API.computer(true),was=JSON.stringify(ui.agents.map(a=>[a.id,a.state]));if(ui.step!=='joined')return;readAgents(c);if(JSON.stringify(ui.agents.map(a=>[a.id,a.state]))!==was)C.redraw()}catch(e){}};
 addEventListener('focus',agentsAgain);document.addEventListener('visibilitychange',agentsAgain);setInterval(()=>{if(ui.agents?.some(a=>a.state==='found'))agentsAgain()},10000);
 S.joinedAgentsLoad=async()=>{try{readAgents(await API.computer())}catch(e){}if(!ui.files&&ui.agents?.some(a=>a.state==='found')){ui.filesAsked=true;try{ui.files=await API.agentFiles()}catch(e){ui.files={}}}};
 /* what the window will change, as the prototype says it: the files of each agent it connects */

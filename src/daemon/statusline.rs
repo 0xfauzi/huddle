@@ -91,7 +91,7 @@ impl Daemon {
     ) -> (Vec<String>, Option<String>) {
         let same = |a: &str, b: &str| a == b || a.ends_with(&format!("/{b}")) || b.ends_with(&format!("/{a}"));
         let mine: Vec<&crate::proto::ProjectInfo> =
-            projects.iter().filter(|p| p.people.contains_key(&self.person)).collect();
+            projects.iter().filter(|p| p.people.contains_key(self.person.get())).collect();
         let of_repo: Vec<&crate::proto::ProjectInfo> = match repo {
             Some(r) => mine.iter().copied().filter(|p| p.repos.iter().any(|x| same(x, r))).collect(),
             None => Vec::new(),

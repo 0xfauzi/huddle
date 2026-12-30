@@ -736,7 +736,61 @@ def part_morning():
     return P
 
 
-PARTS = {"again": part_again, "first": part_first, "relay": part_relay, "states": part_states, "second": part_second, "nowindow": part_nowindow, "twowin": part_twowin, "morning": part_morning}
+def part_stay():
+    """A team is made, and joined, without Huddle starting again, under a name this Huddle did not go by before; a page
+    that did not ask for it goes on too. Leaving does start it again, and joining after that works."""
+    P = Part("stay", {"alice": "mbp", "bob": "xps"})
+    try:
+        begin(P, "alice", "acme", name="zoe")
+        was = P.pid("alice")
+        P.click("alice", "None yet", loose=True)
+        P.do("alice", "eval", js="window.words9=[];new MutationObserver(()=>words9.push(document.querySelector('h1')?.innerText||'')).observe(document.body,{subtree:true,childList:true});true")
+        t0 = time.time()
+        P.click("alice", "Start acme", loose=True)
+        P.see("alice", "acme has started.")
+        took = time.time() - t0
+        P.check("a team is there without Huddle starting again", P.pid("alice") == was and was, [was, P.pid("alice")])
+        print(f"      made in {took:.1f} s", flush=True)
+        heads = P.do("alice", "eval", js="[...new Set(words9)]")
+        P.check("... and nothing on the page spoke of starting again", not any("again" in h for h in heads), heads)
+        P.shot("alice", "stay-made")
+        P.check("... under the name just typed, on the page and in a terminal",
+                P.do("alice", "eval", js="HUD.state.me") == "zoe" and "zoe" in P.cli("alice", "team"), P.cli("alice", "team"))
+        # bob joins from a terminal while his page still offers it: the page goes on by itself
+        P.open_huddle("bob")
+        P.see("bob", "Work with someone in Claude Code.")
+        was = P.pid("bob")
+        link = re.search(r"hd1-\S+", P.cli("alice", "link")).group(0)
+        t0 = time.time()
+        P.cli("bob", "join", link, "--as", "bea", "--no-setup")
+        print(f"      joined from a terminal in {time.time() - t0:.1f} s", flush=True)
+        P.see("bob", "You are in acme.")
+        P.check("a join from a terminal did not start Huddle again, and the open page went on to the team",
+                P.pid("bob") == was and P.do("bob", "eval", js="HUD.state.me") == "bea", [was, P.pid("bob")])
+        P.shot("bob", "stay-joined")
+        P.see("alice", "bea")
+        P.cli("bob", "send", "zoe", "the build is green")
+        P.click("alice", "Open the team")
+        P.see("alice", "the build is green")
+        P.check("what bea writes reaches zoe, under those names", "bea" in P.text("alice"), P.text("alice")[:900])
+        P.shot("alice", "stay-message")
+        # leaving lets go of everything by starting again
+        P.cli("bob", "leave")
+        P.check("leaving starts Huddle again", until(lambda: P.pid("bob") not in (0, was), 20), [was, P.pid("bob")])
+        was = P.pid("bob")
+        P.cli("bob", "join", link, "--as", "ben", "--no-setup")
+        P.check("... and joining after it, as someone else, does not", P.pid("bob") == was
+                and "ben" in P.cli("bob", "team"), [was, P.pid("bob"), P.cli("bob", "team")])
+    except Step as e:
+        P.check("the story goes on in the page", False, e)
+        for w in P.opened:
+            P.shot(w, f"failed-{w}")
+    finally:
+        P.finish()
+    return P
+
+
+PARTS = {"stay": part_stay, "again": part_again, "first": part_first, "relay": part_relay, "states": part_states, "second": part_second, "nowindow": part_nowindow, "twowin": part_twowin, "morning": part_morning}
 
 if __name__ == "__main__":
     want = sys.argv[1:] or list(PARTS)

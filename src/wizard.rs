@@ -149,7 +149,7 @@ pub async fn onboard(
         };
         let sp = spinner();
         sp.start("Creating the team...");
-        crate::wait_exit(crate::daemon_pid()).await;
+        crate::wait_next(&t).await;
         sp.stop(crate::shown(&format!("Created team {}. You are {} on {}.", shown_name(&t.name), t.person, t.machine)));
     } else {
         let mut invite = invite;
@@ -167,7 +167,7 @@ pub async fn onboard(
                 .await
             {
                 Ok(t) => {
-                    crate::wait_exit(crate::daemon_pid()).await;
+                    crate::wait_next(&t).await;
                     sp.stop(crate::shown(&format!(
                         "Joined team {} as {} on {}.",
                         shown_name(&t.name),

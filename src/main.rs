@@ -1284,7 +1284,7 @@ async fn cli(cmd: Cmd) -> Result<()> {
                     return Err(e);
                 }
             };
-            wait_exit(daemon_pid()).await;
+            wait_next(&t).await;
             if json {
                 let agents = if no_setup { None } else { Some(setup::quietly().await?) };
                 let j = team_json(&Link::new(None), agents, true).await?;
@@ -1304,7 +1304,7 @@ async fn cli(cmd: Cmd) -> Result<()> {
             let Some(invite) = invite else { bail!("give the invite code: `{CLI} join <code>`") };
             let req = Request::Join { ticket: invite, person: default_person(person)?, proof: None };
             let t: TeamInfo = link.call(req).await?;
-            wait_exit(daemon_pid()).await;
+            wait_next(&t).await;
             let agents = if no_setup || !json { None } else { Some(setup::quietly().await?) };
             if !json {
                 println!("Joined team {} as {} on {}.", shown(&team::shown_name(&t.name)), t.person, t.machine);
@@ -3628,6 +3628,13 @@ async fn wait_exit(pid: Option<u32>) {
     }
 }
 
+/// After a team was started or joined: waits for the next daemon, where this one starts again for it.
+async fn wait_next(t: &TeamInfo) {
+    if t.restarts {
+        wait_exit(daemon_pid()).await;
+    }
+}
+
 /// Asks a running daemon to exit and waits until it has. False if none was running.
 /// Restarts the daemon, open pages coming back on the next one; `None` when none runs. What the restart ended, as the
 /// daemon says it. A daemon from before `Restart` is stopped instead.
@@ -3917,6 +3924,7 @@ mod tests {
             older_network: false,
         };
         let mut t = TeamInfo {
+            restarts: false,
             id: String::new(),
             name: "vibes".into(),
             team_name: "vibes".into(),

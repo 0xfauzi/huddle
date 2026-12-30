@@ -1320,6 +1320,10 @@ pub struct TeamInfo {
     /// The UDP port the network is on (`None` while it isn't up). Older engines leave it out.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub udp: Option<UdpPort>,
+    /// In the answer to starting or joining a team: the daemon starts again for it, so a caller waits for the next one
+    /// (`wait_exit`). An older engine, which always does, leaves it out.
+    #[serde(default = "yes", skip_serializing_if = "std::ops::Not::not")]
+    pub restarts: bool,
 }
 
 /// The daemon's side of `huddle doctor`.
@@ -2119,6 +2123,7 @@ mod tests {
     #[test]
     fn the_team_reply_names_the_team_by_id_and_name() {
         let t = TeamInfo {
+            restarts: false,
             id: "00112233445566778899aabbccddeeff".into(),
             name: "vibes".into(),
             team_name: "vibes".into(),

@@ -262,6 +262,17 @@ def restarted(page, reply, old_pid, what):
     return back
 
 
+def stayed(page, reply, old_pid, what):
+    """The daemon went into the team without starting again: the same one, and the page goes on with its token."""
+    check(f"{what}: Huddle did not start again for it", reply.get("restart") is None and pid(page.who) == old_pid,
+          f"{reply} {old_pid} {pid(page.who)}")
+    s, t = page.get("/api/team")
+    check(f"{what}: the page goes on with its token", s == 200 and t.get("team"), f"{s} {t}")
+    check(f"{what}: the page's stream says the team is there, and no restart",
+          until(lambda: any(l.get("k") == "team" for l in page.lines), 10)
+          and not any(l.get("k") == "restart" for l in page.lines), page.lines)
+
+
 os.makedirs(FAKE_BIN)
 for who in PEOPLE:
     os.makedirs(home(who))
@@ -314,20 +325,13 @@ try:
     check("another site cannot start a team", s == 403, f"{s} {r}")
     s, r = A.post("/api/team/start", {"name": "acme", "person": "alice", "relay": {"kind": "none"}})
     check("alice starts acme from the page", s == 200 and r.get("team") == "acme" and r.get("person") == "alice", r)
-    restarted(A, r, old, "start")
-    browser_back = B.wait("alice", "performance.getEntriesByType('resource').some(e=>e.name.endsWith('/resume')&&"
-                                   "e.responseStatus===200)", 60)
-    check("the browser's page came back by itself with its code (page.js)", browser_back,
-          B.js("alice", "performance.getEntriesByType('resource').map(e=>e.name+' '+e.responseStatus).slice(-8)"))
-    check("... and shows no 'stopped'", B.wait("alice", "performance.getEntriesByType('resource').some(e=>"
-                                                        "e.name.includes('/api/view')&&e.responseStatus===200&&"
-                                                        "e.startTime>performance.getEntriesByType('resource').find("
-                                                        "x=>x.name.endsWith('/resume')).startTime)", 20)
+    stayed(A, r, old, "start")
+    check("the browser's page, which did not ask for it, goes on to the team by itself",
+          B.wait("alice", "document.body.innerText.includes('acme has started')", 20)
           and not B.js("alice", "document.body.innerText.includes('has stopped')"),
-          [B.js("alice", "document.body.innerText.slice(0,3000)"),
-           B.js("alice", "performance.getEntriesByType('resource').map(e=>e.name.replace(/^.*?\\/\\/[^/]+/,'')+' '+e.responseStatus+' '+Math.round(e.startTime)).slice(-14)")])
+          B.js("alice", "document.body.innerText.slice(0,3000)"))
     s, t = A.get("/api/team")
-    check("after the restart the page reads acme, as alice", t.get("team", {}) and t["team"]["name"] == "acme"
+    check("the page reads acme, as alice", t.get("team", {}) and t["team"]["name"] == "acme"
           and t.get("me") == "alice", t)
 
     # ---- the link, words, words for alice's own computer ----
@@ -381,7 +385,7 @@ try:
     check("refused joins did not restart eli's daemon", pid("eli") == old, f"{old} {pid('eli')}")
     s, j = E.post("/api/team/join", {"link": l2["link"], "person": "eli"})
     check("eli joins acme from the page", s == 200 and j.get("team") == "acme" and j.get("person") == "eli", j)
-    restarted(E, j, old, "join")
+    stayed(E, j, old, "join")
     s, t = E.get("/api/team")
     check("eli's page reads acme, two people", (t.get("team") or {}).get("name") == "acme"
           and t["team"].get("people") == 2 and t.get("me") == "eli", t)

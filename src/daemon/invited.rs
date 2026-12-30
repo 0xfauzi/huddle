@@ -275,7 +275,7 @@ impl Daemon {
         team.projects()
             .into_iter()
             .filter(|p| !p.archived && p.has(&me) && p.lists(Some(repo)))
-            .find(|p| p.admins.contains(&self.person))
+            .find(|p| p.admins.iter().any(|a| *a == self.person))
     }
 
     /// What the invitation is now, or why it may not be used: what its window agreed to, checked again.
@@ -313,7 +313,7 @@ impl Daemon {
                 ),
             );
         }
-        if !p.admins.contains(&self.person) {
+        if !p.admins.iter().any(|a| *a == self.person) {
             return no(Kind::Changed, format!("{from} can no longer bring anyone into project {}.", p.name));
         }
         Ok(Holds {
@@ -1013,9 +1013,14 @@ impl Daemon {
             if self.team_state().is_none() {
                 let name = format!("{}'s team", self.person);
                 let person = self.person.clone();
-                self.found_team_then(&name, &person, relays, None, None, false)
+                let t = self
+                    .found_team(&name, &person, relays, None, None)
                     .await
                     .map_err(|e| ("team", stays.clone(), e))?;
+                if t.restarts {
+                    stays.push("team");
+                    return Err(("team", stays, anyhow!("Huddle is starting again. Press Start once more.")));
+                }
             }
             stays.push("team");
             step_set(prog, "team", "done");
@@ -1251,8 +1256,8 @@ impl Daemon {
         }
         self.become_person(&person).map_err(|e| No::of(Kind::Failed, format!("{e:#}")))?;
         log(&format!("came into team {} by an invitation, as {person}", info.team));
-        self.restart_soon();
-        Ok(json!({ "session": info.session_id, "host": info.from, "label": info.session, "restart": true }))
+        let restart = self.go_in().await;
+        Ok(json!({ "session": info.session_id, "host": info.from, "label": info.session, "restart": restart }))
     }
 }
 
