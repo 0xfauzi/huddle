@@ -176,7 +176,7 @@ body.bare header{display:none}
 .did9{font-weight:600;color:var(--ink)}.did9.blk{display:block;font-size:15px;line-height:21px;margin-top:4px}p.did9{margin:10px 0 0}
 .bad{font-size:16px;line-height:22px;font-weight:600;margin:12px 0 0;max-width:52ch;text-wrap:pretty}.bad+.say{margin-top:4px}
 .w9{font-weight:600;color:var(--ink);margin-top:12px}
-.ag9miss .ka9{vertical-align:middle;min-height:0;margin:-3px 0 0 4px}
+.ag9miss .ka9{min-height:28px;margin-left:-2px}.ag9miss .nwr9:has(>.ka9){display:block}
 .lnk{font-size:15px;color:var(--mid);text-decoration:underline;text-decoration-color:var(--bar);text-underline-offset:4px;cursor:pointer}
 .lnk:hover{color:var(--ink);text-decoration-color:var(--ink)}
 .row9{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:14px}.row9.r0{margin-top:0}.row9 .k{white-space:normal;max-width:100%}
@@ -224,8 +224,8 @@ button.wy9::after{content:none}button.wy9{animation:bre9 2.4s ease-in-out var(--
 .link9{font:14px/21px Spline,monospace;word-break:break-all;margin:8px 0 12px;color:var(--ink);max-width:560px}
 .give{font-size:18px;line-height:30px;letter-spacing:-.01em;margin:8px 0 6px}
 /* start */
-#start{position:relative;min-height:calc(100vh - 44px);padding:56px 0 40px}#start.tight{padding-top:32px}
-#start .mark{font-size:15px;font-weight:600;letter-spacing:-.01em;margin:0 0 36px;display:flex;flex-wrap:wrap;gap:4px 18px;align-items:baseline}#start.tight .mark{margin-bottom:22px}
+#start{position:relative;min-height:calc(100vh - 44px);padding:34px 0 40px}/* (every step's first line stands at one height) */
+#start .mark{font-size:15px;font-weight:600;letter-spacing:-.01em;margin:0 0 38px;display:flex;flex-wrap:wrap;gap:4px 18px;align-items:baseline}#start.tight .mark{margin-bottom:22px}
 #start .mark span{font-weight:400;color:var(--mid)}
 /* what waits, in the start screen's own header row once in a team (start.js waitLine): as the page header's #waits */
 #start .mark .jw9{margin:-9px 0 -9px auto;display:flex;align-items:center;gap:14px;min-width:0;max-width:100%}#start .mark .jw9 span{color:inherit;font-weight:inherit}
@@ -525,7 +525,7 @@ button.nwb,button.nwb:hover{opacity:.45;cursor:not-allowed}
 /* the link: one line in every width, cut in its middle when the column is narrower (start.js fitLink); Copy copies it whole */
 #start .link9.one{font-size:15px;line-height:22px;word-break:normal;white-space:nowrap;overflow:hidden;max-width:100%}
 /* the four words: one tight group under Someone new */
-#start .lk9 .code9b.w{margin:8px 0 10px}#start .lk9 .code9b.w+.say{margin-top:0}
+#start .lk9 .row9+.say{margin-top:12px}#start .lk9 .code9b.w{margin:8px 0 10px}#start .lk9 .code9b.w+.say{margin-top:0}
 /* None yet: its sentence stands as far under the options as the prototype's */
 #start .ra9f>.say:first-child{margin-top:4px}
 /* a field's line is the prototype's 2 px in the person's colour, focused or not: never a thick rule, never ink; a name on its strand has the strand for its line, focused too */
@@ -2252,12 +2252,12 @@ section.fold9 svg path.tm-hair{stroke-linecap:round}
 @keyframes st9r{from{stroke-dashoffset:57}}#start .way9l .st9i.now .m-tk{animation-name:st9t}@keyframes st9t{from{stroke-dashoffset:12}}
 #start .way9l .st9i.doing{animation:st9g 1.1s ease-in-out infinite}@keyframes st9g{50%{transform:translateX(2px)}}
 @media(prefers-reduced-motion:reduce){#start .way9l .st9i{animation:none!important}#start .way9l .st9i *{animation:none!important}}
-#start .row9.jr9{gap:12px 20px}#start .way9b>.row9.jr9{margin-top:0}#start .way9b .bad{margin-top:12px}#start .way9q{margin:0}#start .way9q .lnk{font-size:14px}
+#start .row9{column-gap:20px}#start .row9.jr9{row-gap:12px}#start .way9b>.row9.jr9{margin-top:0}#start .way9b .bad{margin-top:12px}#start .way9q{margin:0;display:flex;flex-wrap:wrap;gap:0 24px}#start .way9q .lnk{font-size:14px}
 #start .inv9me .f9{box-shadow:none;padding-bottom:2px}#start .inv9me .f9:disabled{color:var(--ink);opacity:1}#start .inv9me .cap{display:block;margin-top:4px;font-size:15px;line-height:21px;color:var(--mid)}
 #start .inv9i small{display:block;font-size:13px;line-height:18px;color:var(--mid)}#start .inv9i p{margin:4px 0 0;font-size:15px;line-height:21px}
 @media(max-width:899px){#start .way9s{font-size:21px;line-height:32px;margin-top:28px}}
-#start.way9{padding-top:34px}#start.way9 .mark{margin-bottom:38px}#start.way9 .lede2{max-width:660px}#start.way9 .fork span{font-size:15px;line-height:21px}
-#start .way9n{color:var(--mid)}#start .way9s{margin-top:34px}
+#start .lede2{max-width:660px}#start.way9 .fork span{font-size:15px;line-height:21px}
+#start .way9n{color:var(--mid)}#start .way9s{margin-top:34px}#start .way9s.rest9{margin-top:0}#start :is(.way9f,.way9w)+.way9s.rest9{margin-top:26px}
 #start .step9 .f9.code{padding-right:40px}#start .way9b>.lnk{display:block;width:fit-content}
 /* the invitation inside a live session (invited.js, picture 4): under the host's strand, a hair to an open ring */
 #map .iv9.w{position:relative;overflow:visible;padding:62px 0 40px 140px;align-self:start}

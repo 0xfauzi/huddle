@@ -102,7 +102,7 @@ const seen=()=>{const M=new Map,n=new Map,W=innerHeight,put=(k,e)=>{const r=e.ge
   for(const e of R.querySelectorAll('[data-kit],[data-k]')){if(e.closest('.ic9')||e.parentElement.closest('[data-kit]'))continue;got.add(e)}
   const T=document.createTreeWalker(R,NodeFilter.SHOW_TEXT);for(let t;t=T.nextNode();){if(!t.data.trim())continue;let e=t.parentElement;if(!e||e.closest('svg,[data-kit]'))continue;while(e!==R&&inline(e))e=e.parentElement;if(e!==R)got.add(e)}
   for(const e of got){let up=false;for(let q=e.parentElement;q&&q!==R;q=q.parentElement)if(got.has(q)){up=true;break}if(up)continue;if(e.checkVisibility&&!e.checkVisibility())continue;put((e.dataset.kit||e.dataset.k)||e.tagName+'.'+e.className.replace(/ ?\b(on|at|pt|wy9|soon9|hov9)\b/g,'')+':'+e.textContent.slice(0,90),e)}
-  R.querySelectorAll('svg:not(.ic9)').forEach((s,i)=>{if(s.closest('[data-kit]'))return;const own=s.closest('[data-s]')?.dataset.s||s.id||'n'+i;for(const e of s.querySelectorAll(SH)){if(e.closest('defs,clipPath,mask'))continue;put('~'+own+e.tagName+(e.getAttribute('class')||''),e)}})}
+  R.querySelectorAll('svg:not(.ic9)').forEach((s,i)=>{if(s.closest('[data-kit]'))return;const own=s.closest('[data-s]')?.dataset.s||s.id||'n'+i;for(const e of s.querySelectorAll(SH)){if(e.closest('defs,clipPath,mask'))continue;const y=e.getAttribute('style')||'';/* (a strand is told by whose it is, its colour and whether it is one: never a fork's line for a strand) */put('~'+own+e.tagName+(e.getAttribute('class')||'')+(e.dataset.who||'')+(/stroke:([^;]*)/.exec(y)?.[1]||'')+(parseFloat(/stroke-width:([^;]*)/.exec(y)?.[1])>3),e)}})}
  return M};
 const busy=e=>e.getAnimations().some(a=>!a.glide&&a.playState==='running');
 /* where the page is: a place, a project or a session of its own. Between two of them nothing glides */
@@ -113,7 +113,7 @@ const glide=(f,where)=>{const w0=where(),byHand=performance.now()-HAND<1600,S0=d
  const N=seen(),mv=[],nw=[];for(const[k,b]of N){if(fresh&&side.contains(b.e))continue;const a=o.get(k);if(!a){nw.push(b.e);continue}const dx=a.x-b.x,dy=a.y-b.y,svg=b.e.ownerSVGElement,sx=svg&&b.w>1?a.w/b.w:1,sy=svg&&b.h>1?a.h/b.h:1;if(Math.abs(dx)<1.5&&Math.abs(dy)<1.5&&Math.abs(b.w*(sx-1))<2)continue;mv.push([b.e,dx,dy,sx,sy])}
  /* (everything elsewhere at once is another drawing, not a move) */if(!mv.length&&!byHand)return;
  for(const[e,dx,dy,sx,sy]of mv){if(busy(e))continue;const s=getComputedStyle(e),t=s.transform==='none'?'':' '+s.transform;if(e.ownerSVGElement){e.style.transformBox='fill-box';e.style.transformOrigin='0 0';if(t)continue;go(e,[{transform:`translate(${dx}px,${dy}px) scale(${sx},${sy})`},{transform:'none'}],MS)}else go(e,[{transform:`translate(${dx}px,${dy}px)${t}`},{transform:t||'none'}],MS)}
- if(byHand)for(const e of nw)if(!busy(e))go(e,[{opacity:0},{opacity:getComputedStyle(e).opacity}],MS,60)};
+ if(byHand)for(const e of nw)if(!busy(e))go(e,[{opacity:0},{opacity:getComputedStyle(e).opacity}],MS)};
 const go=(e,k,ms,delay=0)=>{for(const a of e.getAnimations())if(a.glide)a.cancel();const a=e.animate(k,{duration:ms,delay,easing:EASE,fill:'backwards'});a.glide=1};
 /* ---------- a press is being worked on ----------
    What a press asks of Huddle may take a moment, on a busy computer a long one. Never is there nothing to see: when no answer
