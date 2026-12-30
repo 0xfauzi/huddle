@@ -151,9 +151,11 @@ class Part:
         for who in self.people:
             os.makedirs(os.path.join(self.home(who), ".claude"))
         # The opener records the file Huddle hands it: the page's launch file, which the browser then opens.
-        with open(os.path.join(self.fake, "xdg-open"), "w") as f:
+        # On a Mac that opener is `open`, elsewhere `xdg-open`; the other one, if anything runs it, does nothing.
+        opener, other = ("open", "xdg-open") if sys.platform == "darwin" else ("xdg-open", "open")
+        with open(os.path.join(self.fake, opener), "w") as f:
             f.write('#!/bin/sh\nprintf "%s\\n" "$1" >> "$STORY_OPENED"\nexit 0\n')
-        for name in ("open", "osascript", "notify-send"):
+        for name in (other, "osascript", "notify-send"):
             with open(os.path.join(self.fake, name), "w") as f:
                 f.write("#!/bin/sh\n")
         # Huddle's window: what it says is kept; the answer is what the test types into it.
@@ -386,16 +388,25 @@ os.execv("{BIN}", ["{BIN}", "fake-claude-stream", *a])
         self.B.close()
         # the agents' stand-ins first (their MCP servers would start a stopped daemon again), then the daemons, then
         # anything left of this part: only processes this part started, found by its folder
-        mine = lambda: [p for p in os.listdir("/proc") if p.isdigit() and p != str(os.getpid())
-                        and f"HUDDLE_HOME={self.D}/" in text_of(f"/proc/{p}/environ").replace("\0", " ")]
-        for p in mine():
-            if "fake-claude-stream" in text_of(f"/proc/{p}/cmdline") or "mcp" in text_of(f"/proc/{p}/cmdline"):
-                subprocess.run(["kill", p], capture_output=True)
+        mine = lambda: [(p, c) for p, c, env in processes() if p != os.getpid() and f"HUDDLE_HOME={self.D}/" in env]
+        for p, c in mine():
+            if "fake-claude-stream" in c or "mcp" in c:
+                subprocess.run(["kill", str(p)], capture_output=True)
         for who in self.people:
             self.cli(who, "stop", timeout=60)
         time.sleep(1)
-        for p in mine():
-            subprocess.run(["kill", p], capture_output=True)
+        for p, _ in mine():
+            subprocess.run(["kill", str(p)], capture_output=True)
+
+
+def processes():
+    """(pid, command line, environment) of every process here this user may read: from /proc, or on a Mac from `ps`."""
+    if os.path.isdir("/proc"):
+        return [(int(p), text_of(f"/proc/{p}/cmdline").replace("\0", " "), text_of(f"/proc/{p}/environ").replace("\0", " "))
+                for p in os.listdir("/proc") if p.isdigit()]
+    out = subprocess.run(["ps", "-axEww", "-o", "pid=,command="], capture_output=True, text=True).stdout
+    rows = [l.split(None, 1) for l in out.splitlines()]
+    return [(int(r[0]), r[1], r[1]) for r in rows if len(r) == 2]
 
 
 class Step(Exception):
