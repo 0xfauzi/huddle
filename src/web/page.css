@@ -274,6 +274,7 @@ button.wy9::after{content:none}button.wy9{animation:bre9 2.4s ease-in-out var(--
 #side9 h3,#side h3.h9{font-size:16px;font-weight:600;margin:44px 0 8px}
 #side9 .shut{float:right;font-size:15px;color:var(--mid);text-decoration:underline;text-underline-offset:3px;line-height:25px}
 #side9 .as{font-size:16px;line-height:22px;color:var(--mid);margin:0 0 4px}
+#side9>.row9{gap:8px 20px}#side9>.row9+p.say{margin-top:12px}#side9>.link9{margin-top:14px}
 .l9{list-style:none;margin:6px 0 0;padding:0;font-size:15px;line-height:21px}.l9 li{display:grid;grid-template-columns:1fr auto;align-items:start;gap:0 14px;padding:8px 0}
 .l9 li b{font-weight:500;display:block}.l9 li span{color:var(--mid);font-size:15px;line-height:20px;display:block}
 .l9 li>.lnk,.l9 li>.did9{font-size:15px;margin-top:2px}
@@ -434,7 +435,7 @@ body.side9on #tdraw .tax:not(.now){color:var(--off)}
 .tm-pl{font-size:17px;line-height:24px;margin:10px 0 0;text-wrap:pretty}#side9 h2>.dot9p{display:inline-block;width:10px;height:10px;border-radius:5px;margin:0 10px 2px 0;vertical-align:middle}
 /* what they do now, with Write to them as an icon at the line's end; a computer's Take out at its row's end */
 .tm-pl9{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin:10px 0 0}.tm-pl9>.tm-pl{margin:0}.tm-pl9>.kb9{margin:-8px -11px 0 0}
-#side9 ul.pc9>li>.kb9{margin:-8px -6px 0 auto;align-self:flex-start}
+#side9 ul.pc9>li>.kb9{margin:-8px -12px 0 auto;align-self:flex-start}
 /* the person's panel in the same rhythm: a control's own line 8 px under it, the next control 20, a group 44 */
 #side9 ul.pc9+.row9.r0{margin-top:0}#side9 .kn9+.row9.rg-more{margin-top:20px}#side9>.ko9+p.say{margin-top:8px}#side9>.mt3{margin-top:44px}
 .tm-key{margin:6px 0 0;font-size:14px;line-height:20px;color:var(--mid);max-width:58ch;text-wrap:pretty}
@@ -536,7 +537,7 @@ button.nwb,button.nwb:hover{opacity:.45;cursor:not-allowed}
 @media(max-width:560px){#start .me9 .f9,#start .step9 .f9{padding-top:12px;margin-top:-10px}}
 /* words for one's own other computer: this computer's name under the sentence, its caption close under the field */
 #start .mc9 .cap{display:block;margin-top:6px}
-.jn-key,.jn-cmp{position:absolute;margin:0}.row9.jn-b{margin-top:0}.jn-cmp{z-index:1}.jn-touch{fill:var(--bg);stroke-width:2}
+.jn-key,.jn-cmp{position:absolute;margin:0}.row9.jn-b{margin-top:0}.say+.row9.jn-b{margin-top:12px}.jn-cmp{z-index:1}.jn-touch{fill:var(--bg);stroke-width:2}
 @media(max-width:899px){.jn-r b{font-size:19px}.jn-r span{font-size:14px}.jn-r{gap:6px;transform:translateY(-13px)}}
 @media(max-width:559px){.jn-r{flex-direction:column;gap:0;transform:translateY(-12px)}.jn-r span{font-size:13px;line-height:16px;white-space:normal}}
 
@@ -1023,7 +1024,7 @@ button.mr9b:hover .mr9n b{text-decoration:underline;text-decoration-thickness:2p
 .rg-r .x{-webkit-line-clamp:2}
 .rg-r .l1{flex-wrap:wrap;white-space:normal;overflow:visible;row-gap:0}.rg-r .d{white-space:normal;overflow:visible}
 .rg-stage.nar .rg-r .nm{font-size:19px;line-height:24px}
-.rg-key{margin:14px 0 0;font-size:14px;line-height:20px;color:var(--mid);max-width:76ch;text-wrap:pretty}
+.rg-key .lnk{font-size:inherit}.rg-key{margin:14px 0 0;font-size:14px;line-height:20px;color:var(--mid);max-width:76ch;text-wrap:pretty}
 .rg-cut{stroke:var(--mid)}
 /* narrow: a sentence for each person, every right in it a button */
 .rg-list p{font-size:16px;line-height:24px}

@@ -107,14 +107,14 @@ const seen=()=>{const M=new Map,n=new Map,W=innerHeight,put=(k,e)=>{const r=e.ge
 const busy=e=>e.getAnimations().some(a=>!a.glide&&a.playState==='running');
 /* where the page is: a place, a project or a session of its own. Between two of them nothing glides */
 let IN=false;K.glide=(f,where)=>{if(IN||C.still.matches||document.hidden)return f();IN=true;let r;const f0=f;f=()=>{try{r=f0()}finally{IN=false}};glide(f,where);return r};
-const glide=(f,where)=>{const w0=where(),byHand=performance.now()-HAND<1600,S0=document.querySelector('#side,#side9'),o=seen(),sc=document.querySelector('#scroll').scrollTop;f();
+const glide=(f,where)=>{const w0=where(),byHand=performance.now()-HAND<1600,S0=document.querySelector('#side,#side9'),r0=S0?.getAnimations().find(a=>a.glide&&a.in9&&a.playState==='running')?.currentTime,o=seen(),sc=document.querySelector('#scroll').scrollTop;f();
  if(where()!==w0){const R=['#proj','#p9'].map(q=>document.querySelector(q)).find(x=>x&&!x.hidden);if(R&&byHand&&!busy(R))go(R,[{opacity:0},{opacity:1}],180);return}
- if(document.querySelector('#scroll').scrollTop!==sc)return;const side=document.querySelector('#side,#side9'),fresh=side&&!S0&&byHand;if(fresh)go(side,[{opacity:0,transform:'translateX(28px)'},{opacity:1,transform:'none'}],MS+40);
+ if(document.querySelector('#scroll').scrollTop!==sc)return;const side=document.querySelector('#side,#side9'),fresh=side&&(!S0&&byHand||r0!=null);/* (a panel drawn again while it still comes in goes on coming in, whole) */if(fresh){const a=go(side,[{opacity:0,transform:'translateX(28px)'},{opacity:1,transform:'none'}],MS+40);a.in9=1;if(r0)a.currentTime=r0}
  const N=seen(),mv=[],nw=[];for(const[k,b]of N){if(fresh&&side.contains(b.e))continue;const a=o.get(k);if(!a){nw.push(b.e);continue}const dx=a.x-b.x,dy=a.y-b.y,svg=b.e.ownerSVGElement,sx=svg&&b.w>1?a.w/b.w:1,sy=svg&&b.h>1?a.h/b.h:1;if(Math.abs(dx)<1.5&&Math.abs(dy)<1.5&&Math.abs(b.w*(sx-1))<2)continue;mv.push([b.e,dx,dy,sx,sy])}
  /* (everything elsewhere at once is another drawing, not a move) */if(!mv.length&&!byHand)return;
  for(const[e,dx,dy,sx,sy]of mv){if(busy(e))continue;const s=getComputedStyle(e),t=s.transform==='none'?'':' '+s.transform;if(e.ownerSVGElement){e.style.transformBox='fill-box';e.style.transformOrigin='0 0';if(t)continue;go(e,[{transform:`translate(${dx}px,${dy}px) scale(${sx},${sy})`},{transform:'none'}],MS)}else go(e,[{transform:`translate(${dx}px,${dy}px)${t}`},{transform:t||'none'}],MS)}
  if(byHand)for(const e of nw)if(!busy(e))go(e,[{opacity:0},{opacity:getComputedStyle(e).opacity}],MS)};
-const go=(e,k,ms,delay=0)=>{for(const a of e.getAnimations())if(a.glide)a.cancel();const a=e.animate(k,{duration:ms,delay,easing:EASE,fill:'backwards'});a.glide=1};
+const go=(e,k,ms,delay=0)=>{for(const a of e.getAnimations())if(a.glide)a.cancel();const a=e.animate(k,{duration:ms,delay,easing:EASE,fill:'backwards'});a.glide=1;return a};
 /* ---------- a press is being worked on ----------
    What a press asks of Huddle may take a moment, on a busy computer a long one. Never is there nothing to see: when no answer
    came within a tenth of a second, a dot runs along the foot of what was pressed until it did. It is laid over the page

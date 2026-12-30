@@ -109,7 +109,7 @@ const inOnce=(p,dur=1200)=>{const e=since();if(e>=dur||C.still.matches)return p;
 /* only a restart this screen asked for (a team started or joined here) is told as one: any other is told as itself */
 S.restarting=()=>{if(!ui.making&&!['working','joining','restart'].includes(ui.step))return false;if(ui.step==='restart')return true;
  /* one wait, one screen: "Starting" stays through the restart (about five seconds), and it is told as a restart only when it takes longer than one does */
- if(ui.making||ui.step==='working'){if(ui.step!=='working')go('working');setTimeout(()=>{if(HUD.nav.where()==='start'&&ui.step==='working')go('restart')},9000)}else go('restart');return true};
+ if(ui.from!=='join'&&ui.making||ui.step==='working'){if(ui.step!=='working')go('working');setTimeout(()=>{if(HUD.nav.where()==='start'&&ui.step==='working')go('restart')},9000)}else go('restart');return true};
 /* taken out of the team: by whom, the session this computer was in then, and what was being written in it, as Huddle kept them */
 S.outLeft=(was,st)=>{const r=st?.removed&&st.removed.team===was?st.removed:null,se=r?.session||null,dr=se?C.drafts?.().find(d=>d.label===se.label&&d.host===se.host)?.text:null;return{team:was,others:[],out:true,by:r?.by||null,when:r?.when||null,session:se,draft:dr||null}};
 S.resumed=async()=>{/* the team this page showed: HUD.state may already be the one without it (the day read again on the news, before the restart) */const shown=['done','agents-done','joined'].includes(ui.step);let was=HUD.state?.team?.name||(shown?ui.teamData?.name:null)||null;let st=null;try{st=await API.state(true)}catch(e){}if(st){HUD.state=st;HUD.nav.setMe(st.me)}
@@ -209,8 +209,8 @@ const joinAs=()=>slug9((ui.joinName??ui.name??HUD.state?.suggest??'').trim());
 const joinLabel=r=>{const n=joinAs();return n?(r?.team?`Join ${r.team} as ${n}`:`Join as ${n}`):(r?.team?`Join ${r.team}`:'Join')};
 function joinWords(){const sp=document.querySelector('[data-k=join-name]'),b=document.querySelector('[data-k=join-read]');if(sp)sp.textContent=joinAs()||'the name above';const yo=document.querySelector('[data-k=join-you]');if(yo)yo.textContent=joinAs()||'you';if(b)b.textContent=joinLabel(ui.read)}
 async function join(leave){const name=(ui.read.kind==='me'?ui.read.name:ui.joinName??ui.name??HUD.state?.suggest??'').trim();if(!name){ui.err={msg:'Type the name teammates will see, on the line at the left.'};C.redraw();requestAnimationFrame(()=>C.$('#p9 [aria-label="Your name"]')?.focus());return}
- ui.from='join';ui.joinCol=mine();go('joining');const r=await quiet(API.joinTeam(pasted9(),name,leave,false,ui.read.kind==='me'?(ui.machine||'').trim()||null:null));
- if(r.ok){if(r.team)ui.read.team=r.team;if(!r.restart)S.resumed();return}
+ if(ui.making)return;ui.making=true;ui.from='join';ui.joinCol=mine();/* (most often in at once: said when it takes longer) */const at9=ui.step,sayIt=setTimeout(()=>{if(ui.step===at9)go('joining')},300);const r=await quiet(API.joinTeam(pasted9(),name,leave,false,ui.read.kind==='me'?(ui.machine||'').trim()||null:null));
+ if(r.ok){if(r.team)ui.read.team=r.team;if(!r.restart)await S.resumed();else if(ui.step===at9)go('joining');clearTimeout(sayIt);ui.making=false;return}clearTimeout(sayIt);ui.making=false;
  const w=r.why;
  if(w==='taken')go('taken',{err:{name,msg:r.error}});
  else if(w==='theirs'){ui.read.kind='me';ui.read.name=r.answer.refusal.person;go('read',{err:null})}
@@ -406,7 +406,7 @@ function joinField(dw,B,F,o){const{W,y0,fx,ex,yd,col,narrow}=o,k=ui.step,r=ui.re
  const inp=D.field('code','Invitation, team link or four words',{placeholder:'hd2-\u2026 or the whole message',value:ui.text,max:2000,input:v=>{ui.text=v;clearTimeout(readT);/* read when typing pauses (a paste is read at once), never on each key */if(v.trim().length>12)readT=setTimeout(read,v.length-(ui.typed9||0)>8?150:1200);ui.typed9=v.length},enter:read});inp.dataset.first=1;f.append(inp);
  if(k==='paste')f.append(ui.invAsking?h('p',{cls:'cap m9t',role:'status'},'Asking the computer that made it what it is for. Nothing is used by asking.'):null,JR(JB('see','Read it',read,'jn:read',1),SA('back','Back',home)));
  if(k==='inv-no'){const kd=ui.err?.kind,tried=kd==='offline';f.append(D.bad((INV_NO[kd]||INV_NO.bad)()[1]),ui.err?.msg&&!INV_NO[kd]?D.say(ui.err.msg,'m'):null,JR(tried?JB('again','Try again',ui.inv?joinInv:read,'jn:again',1):JB('see','Read it',read,'jn:read',1),SA('back','Back',()=>go('paste',{inv:null,err:null}))),tried&&ui.tried?h('p',{cls:'cap m9t'},`Tried at ${C.hm(ui.tried)}.`):null)}
- if(k==='read'&&r.kind!=='me')f.append(h('p',{cls:'say st9m'},'You join as ',h('span',{'data-k':'join-name'},joinAs()||'the name above'),', with this computer, ',h('span',{cls:'nwr9'},HUD.state?.machine||'this computer'),`. Joining shows you to everyone in ${r.team||'the team'} and them to you. Nothing else is shared until a project includes you.`,r.here&&!r.here.others?` This computer leaves ${r.here.name}, where it is alone.`:''),/* the link's computer is on a VPN and the team has no relay: said before joining fails, unless this computer is on one */
+ if(k==='read'&&r.kind!=='me')f.append(h('p',{cls:'say st9m'},'You join as ',h('span',{'data-k':'join-name'},joinAs()||'the name above'),', with this computer, ',h('span',{cls:'nwr9'},HUD.state?.machine||'this computer'),`. Joining shows you to everyone in `,...whole(r.team||'the team'),` and them to you. Nothing else is shared until a project includes you.`,r.here&&!r.here.others?` This computer leaves ${r.here.name}, where it is alone.`:''),/* the link's computer is on a VPN and the team has no relay: said before joining fails, unless this computer is on one */
   r.vpn&&!(HUD.state?.relayAddresses||[]).some(a=>a.kind==='vpn')?h('p',{cls:'say st9m'},h('b',{},`${r.team||'This team'} connects over a VPN, and Huddle sees none on this computer. `),'Turn it on before you join, unless you are on the same network as whoever sent the link.'):null,r.asking?h('p',{cls:'cap m9t'},'Asking the computer that made them which team they are for.'):null,ui.err?D.bad(ui.err.msg):null,JR(/* no Join for words not read yet: the computer that made them answers first */r.asking?null:JB('into',joinLabel(r),()=>join(false),'join-read'),SA('x','Not now',()=>home())));
  /* as one more of a person's computers: the one sentence, and this computer's name in the team, which may be changed */
  if(k==='read'&&r.kind==='me'){if(ui.machine==null||ui.machineFor!==ui.text){ui.machine=HUD.state?.machine||'';ui.machineFor=ui.text}
@@ -505,15 +505,15 @@ function firstRun(dw,svg,B,F,W,narrow){const col=mine(),done=ui.step==='agents-d
  const place=m=>{g.replaceChildren();gf.replaceChildren();let yy=18;const ys=[];
   for(const r of rows){ys.push(yy);r.nb.style.top=yy-16+'px';yy+=Math.max(pitch,(m?r.nb.offsetHeight:28+20*Math.ceil(r.txt.length*7.4/(xlW-10)))+22)}
   if(mi){mi.style.top=yy-16+'px';yy+=(m?mi.offsetHeight:24)+22}
-  const czH=m?cz.offsetHeight:cd?110:90;let yS;
-  if(narrow){cz.style.top=yy+'px';yS=yy+czH+70}else{yS=Math.max(yy+(rows.length?72:40),czH+40+(cd?44:0));/* the code stands clear of the team's name, as agreed */cz.style.top=yS-26-czH-(cd?44:0)+'px'}
+  const czH=m?cz.offsetHeight:cd?110:90,up=cd&&!cd.doing?44:0;let yS;
+  if(narrow){cz.style.top=yy+'px';yS=yy+czH+70}else{yS=Math.max(yy+(rows.length?72:40),czH+40+up);/* the code stands clear of the team's name, as agreed */cz.style.top=yS-26-czH-up+'px'}
   const fib=rows.map((r,i)=>({r,y:ys[i]})).filter(f=>f.r.a.on),K=.5523;
   fib.forEach(f=>{f.x0=(m?f.r.nb.querySelector('b').offsetWidth:f.r.a.name.length*12)+18});
   const xl=Math.max(Math.min(xlW+20,xj-160),...fib.map(f=>f.x0+40));
   const i9=f=>fib.indexOf(f),path=f=>{const y=f.y,x0=f.x0;
    if(!narrow){if(!isLoose(f.r.a))return{d:`M${x0} ${y}H${xl}`+D.curve(xl,y,xj,yS,.6).replace(/^M[^C]*/,'')};
     if(curlOff(f.r.a)){const xe=xl+36,ye=y+28;return{d:`M${x0} ${y}H${xl}C${xl+22} ${y} ${xe-22} ${ye} ${xe} ${ye}`,ring:[xe+2,ye]}}
-    /* two with a step left stop one beside the other */const xe=xj-60-fib.filter(q=>isLoose(q.r.a)).indexOf(f)*26,ye=yS-30;return{d:`M${x0} ${y}H${xl}C${xl+(xe-xl)*.6} ${y} ${xe-50} ${ye} ${xe} ${ye}`,ring:[xe+2,ye]}}
+    /* two with a step left stop one beside the other */const xe=xj-84-fib.filter(q=>isLoose(q.r.a)).indexOf(f)*26,ye=yS-30;return{d:`M${x0} ${y}H${xl}C${xl+(xe-xl)*.6} ${y} ${xe-50} ${ye} ${xe} ${ye}`,ring:[xe+2,ye]}}
    if(CU.has(f.r.a)){const{xs,xe}=CU.get(f.r.a),ye=y+24;return{d:`M${x0} ${y}H${xs}C${xs+18} ${y} ${xe-18} ${ye} ${xe} ${ye}`,ring:[xe+2,ye]}}
    const R=LN.get(f.r.a),xv=xj-R,r1=Math.min(rt,Math.max(4,xv-x0-6)),top=`M${x0} ${y}H${xv-r1}C${xv-r1+K*r1} ${y} ${xv} ${y+r1-K*r1} ${xv} ${y+r1}`;
    if(isLoose(f.r.a)){const yc=yS-hL-rc;return{d:top+`V${yc}C${xv} ${yc+K*rc} ${xv+rc-K*rc} ${yS-hL} ${xv+rc} ${yS-hL}`,ring:[xv+rc+2,yS-hL]}}
