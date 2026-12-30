@@ -683,8 +683,8 @@ function joinedTime(dw,svg,B,F,W,narrow){const t=ui.teamData,second=mineToo(),st
   if(second)nz.append(h('p',{cls:'say'},ui.joinedAgents&&onS?`${onS} here.`:found.length?`${fn} ${found.length===1?'was':'were'} found here.`:'Your projects let it in.'),D.row(agentsBtn?conn():null,team));
   else{nz.append(agentsBtn||cmpBtn?h('div',{cls:'row9 jn-b'},agentsBtn?conn():null,cmpBtn?D.win(D.btn(`Compare words with ${who}`,async()=>{try{ui.cmp=await API.keys(who);ui.cmpBad=false;C.redraw()}catch(e){C.alert9(e.message)}},agentsBtn?'k o':'k')):null):null,
    h('p',{cls:'say m'+(agentsBtn||cmpBtn?' m9t':'')},onS&&(ui.joinedAgents||!found.length)?`${onS}. `:found.length?`${fn} ${found.length===1?'was':'were'} found on this computer. `:'',ui.compared&&who?`Words compared with ${who}. `:'',
-    ...(inProj().length?[`${projSaid()} `,h('span',{cls:'nwr9'},SA('folder',`Open ${inProj()[0].name}`,()=>HUD.nav.project(inProj()[0].name)),'.'),' ',team]
-     :[`Ask ${C.list(ps.filter(p=>!p.me).slice(0,3).map(p=>p.name)).replace(/ and ([^ ]+)$/,' or $1')||'someone in the team'} to add you to a project, or `,h('span',{cls:'nwr9'},SA('plus','make one',()=>HUD.screens.day.newProject()),'.'),' ',team])))}}
+    inProj().length?projSaid():`Ask ${C.list(ps.filter(p=>!p.me).slice(0,3).map(p=>p.name)).replace(/ and ([^ ]+)$/,' or $1')||'someone in the team'} to add you to a project, or make one.`),
+   D.row(inProj().length?SA('folder',`Open ${inProj()[0].name}`,()=>HUD.nav.project(inProj()[0].name)):SA('plus','Make a project',()=>HUD.screens.day.newProject()),team))}}
  requestAnimationFrame(()=>{const bot=Math.max(Hh,...[...dw.children].filter(c=>c!==svg&&!c.classList.contains('tm-axis')).map(c=>c.offsetTop+c.offsetHeight));svg.setAttribute('height',Hh+10);dw.style.minHeight=(bot+30)+'px'});
  svg.setAttribute('height',Hh+10);dw.style.minHeight=(Hh+200)+'px'}
 function joinedDraw(dw,svg,B,F,W,narrow){const k=ui.step,again=k==='restart',joining=k==='joining'||again,second=ui.read?.kind==='me',t=ui.teamData,col=mine();

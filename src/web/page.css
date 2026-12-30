@@ -176,6 +176,7 @@ body.bare header{display:none}
 .did9{font-weight:600;color:var(--ink)}.did9.blk{display:block;font-size:15px;line-height:21px;margin-top:4px}p.did9{margin:10px 0 0}
 .bad{font-size:16px;line-height:22px;font-weight:600;margin:12px 0 0;max-width:52ch;text-wrap:pretty}.bad+.say{margin-top:4px}
 .w9{font-weight:600;color:var(--ink);margin-top:12px}
+.ag9miss .ka9{vertical-align:middle;min-height:0;margin:-3px 0 0 4px}
 .lnk{font-size:15px;color:var(--mid);text-decoration:underline;text-decoration-color:var(--bar);text-underline-offset:4px;cursor:pointer}
 .lnk:hover{color:var(--ink);text-decoration-color:var(--ink)}
 .row9{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:14px}.row9.r0{margin-top:0}.row9 .k{white-space:normal;max-width:100%}

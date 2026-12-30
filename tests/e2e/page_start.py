@@ -770,7 +770,6 @@ def part_stay():
         P.shot("bob", "stay-joined")
         P.see("alice", "bea")
         P.cli("bob", "send", "zoe", "the build is green")
-        P.click("alice", "Open the team")
         P.see("alice", "the build is green")
         P.check("what bea writes reaches zoe, under those names", "bea" in P.text("alice"), P.text("alice")[:900])
         P.shot("alice", "stay-message")
