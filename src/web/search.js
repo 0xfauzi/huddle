@@ -36,9 +36,11 @@ const Q=t=>'\u201c'+t+'\u201d';
 const ask=()=>{const o={};if(ui.q.trim())o.q=ui.q.trim();for(const[k,v]of Object.entries(ui.n))if(v!=null&&v!=='')o[k]=v;
  if(ui.n.period){delete o.period;const m=midnight(Date.now());o.from=ui.n.period==='today'?m:ui.n.period==='week'?m-6*DAY:m-29*DAY}
  o.limit=ui.limit;return o};
+/* everyone who matches, kept while it is narrowed to one of them: the others stay there to be pressed */
+const unwho=()=>JSON.stringify([ui.q.trim(),{...ui.n,person:null}]);
 async function run(now){clearTimeout(ui.timer);const my=++ui.seq;
  const go=async()=>{ui.busy=true;const slow=setTimeout(()=>{if(my===ui.seq&&ui.busy)C.redraw()},250);
-  try{const r=await A.search(ask());if(my!==ui.seq)return;ui.r=r||{older:true};ui.err=null;if(r?.searched)C.say(said(r).replace(/\s+$/,''))}
+  try{const r=await A.search(ask());if(my!==ui.seq)return;ui.r=r||{older:true};ui.err=null;if(ui.n.person==null)ui.ppl={k:unwho(),l:r?.facets?.person||[]};if(r?.searched)C.say(said(r).replace(/\s+$/,''))}
   catch(e){if(my!==ui.seq)return;ui.err=e.message||String(e)}finally{clearTimeout(slow);if(my===ui.seq){ui.busy=false;C.redraw()}}};
  if(now)await go();else ui.timer=setTimeout(go,180)}
 
@@ -106,11 +108,11 @@ function sentence(r){
  if(r?.older)return['Huddle on this computer is older than this page and cannot search what it keeps yet.'];
  if(ui.busy&&!r)return['Looking in what this computer keeps\u2026'];
  if(!r||!r.searched){const rc=r?.recorded||{};return[`Words from what was asked, answered or written, or a file\u2019s name. `,r?kept(r)+' ':'',r?`It holds ${holds(rc)}. Nothing is asked of a teammate\u2019s computer.`:'']}
- const s=said(r),k=r.kept||{},from=Math.max(Math.min(k.turns_from??Infinity,k.changes_from??Infinity),k.began??-Infinity);return[h('span',{cls:'ink'},s),r.total?(Number.isFinite(from)?`Kept since ${from>=midnight(Date.now())?'today':dateOnly(from)}.`:''):kept(r),r.no_branch?` ${plural(r.no_branch,'record')} with no branch kept here ${r.no_branch===1?'is':'are'} left out.`:'',r.turns_cut?' The newest 2,000 turns that match are read: narrow it to reach older ones.':''];}
+ const s=said(r),k=r.kept||{},from=Math.max(Math.min(k.turns_from??Infinity,k.changes_from??Infinity),k.began??-Infinity);return[h('span',{cls:'ink'},s),r.total?(Number.isFinite(from)?h('span',{cls:'nw9k'},`Kept since ${from>=midnight(Date.now())?'today':dateOnly(from)}.`):''):kept(r),r.no_branch?` ${plural(r.no_branch,'record')} with no branch kept here ${r.no_branch===1?'is':'are'} left out.`:'',r.turns_cut?' The newest 2,000 turns that match are read: narrow it to reach older ones.':''];}
 
 /* what narrowing would leave: the people, repositories, branches, files and kinds of the matches, and when */
 function narrow(r){const F=r.facets||{},n=ui.n,on=narrowWords().length;
- const set=(k,v)=>{ui.n={...ui.n,[k]:v};ui.limit=100;C.say(v==null?'Showing more again.':`Narrowed to ${k==='person'?who(v):k==='kind'?KINDS[v]:k==='period'?(v==='today'?'today':v==='week'?'the last 7 days':'the last 30 days'):v}.`);run(true)};
+ const set=(k,v)=>{ui.n={...ui.n,[k]:v};ui.limit=100;C.say(v==null?'Showing more again.':`Narrowed to ${k==='person'?who(v):k==='kind'?KINDS[v]:k==='period'?(v==='today'?'today':v==='week'?'the last 7 days':'the last 30 days'):v}.`);run(true);C.redraw()};
  const rows=[];
  const line=(label,k,items,fmt)=>{if(n[k]!=null)return;const xs=(items||[]).filter(([v])=>v!=null&&v!=='');if(xs.length<2&&!(k==='period'))return;
   rows.push([label,k,()=>xs.slice(0,k==='file'?5:6).flatMap(([v,c])=>[h('button',{cls:'lnk sr9nb',on:()=>set(k,v),'aria-label':`Only ${fmt?fmt(v):v}: ${plural(c,'match','matches')}`},fmt?fmt(v):v),h('span',{cls:'sr9c'},` ${n0(c)}`)])])};
@@ -124,8 +126,8 @@ function narrow(r){const F=r.facets||{},n=ui.n,on=narrowWords().length;
   if(F.branch?.length&&n.branch==null)rows.push(['Branch','branch',()=>[...F.branch.slice(0,6).flatMap(([v,c])=>[h('button',{cls:'lnk sr9nb',on:()=>set('branch',v),'aria-label':`Only branch ${v}: ${plural(c,'match','matches')}`},v),h('span',{cls:'sr9c'},` ${n0(c)}`)]),r.branch_unknown?h('span',{cls:'sr9c'},`${n0(r.branch_unknown)} with no branch kept`):'']])}
  /* who and when stand open (docs/look.md): the people in their colours, pressed again for everyone; when, one of four.
     The rest (what, where, which file or branch) open one at a time, under them */
- const K=HUD.kit,ppl=(F.person||[]).map(([p])=>p).filter(p=>p!=null&&p!=='');
- const whoEl=r.total&&(ppl.length>1||n.person!=null)?K.who({key:'sr9:who',label:'Only who',people:n.person!=null&&!ppl.includes(n.person)?[...ppl,n.person]:ppl,on:new Set(n.person!=null?[n.person]:[]),set:(p,x)=>set('person',x?p:null),say:p=>{const c=(F.person||[]).find(x=>x[0]===p)?.[1];return`${p===C.me()?'You':p}${c!=null?' '+n0(c):''}`}}):null;
+ const K=HUD.kit,all9=ui.ppl?.k===unwho()?ui.ppl.l:F.person||[],ppl=all9.map(([p])=>p).filter(p=>p!=null&&p!=='');
+ const whoEl=r.total&&(ppl.length>1||n.person!=null)?K.who({key:'sr9:who',label:'Only who',people:n.person!=null&&!ppl.includes(n.person)?[...ppl,n.person]:ppl,on:new Set(n.person!=null?[n.person]:[]),set:(p,x)=>set('person',x?p:null),say:p=>{const c=all9.find(x=>x[0]===p)?.[1];return`${p===C.me()?'You':p}${c!=null?' '+n0(c):''}`}}):null;
  const whenEl=r.total||n.period!=null?K.one({key:'sr9:when',label:'When',opts:[['','Any time'],['today','Today'],['week','7 days'],['month','30 days']],at:n.period||'',set:v=>set('period',v||null)}):null;
  const rest=rows.filter(([,k])=>k!=='person'&&k!=='period');
  if(!rest.some(([,k])=>k===ui.open))ui.open=null;
@@ -135,9 +137,9 @@ function narrow(r){const F=r.facets||{},n=ui.n,on=narrowWords().length;
  const vals=open?h('p',{cls:'sr9n sr9vals',id:'sr9vals'},h('span',{cls:'sr9nl'},open[0]),...open[2]()):null;
  /* what it is narrowed to, each undone by its own cross; everything again in one press */
  const shown=Object.entries(n).filter(([k,v])=>v!=null&&v!==''&&k!=='person'&&k!=='period');
- const act=on?h('div',{cls:'sr9on9'},...shown.map(([k,v])=>h('span',{cls:'sr9chip'},h('b',{},k==='kind'?KINDS[v]:k==='branch'?`branch ${v}`:k==='file'?base(v):v),K.ib('x',`Stop narrowing to ${v}`,()=>set(k,null),{key:'sr9:x:'+k,cls:'q'}))),K.act('x','Show everything again',()=>{ui.n={};ui.limit=100;C.say('Showing every match again.');run(true)},{key:'sr9:all'})):null;
- const by=whoEl||whenEl||more?h('div',{cls:'sr9fr'},whoEl,whenEl,more):null;
- return h('div',{cls:'sr9nar'},by,vals,act)}
+ const act=on?h('div',{cls:'sr9on9'},...shown.map(([k,v])=>h('span',{cls:'sr9chip'},h('b',{},k==='kind'?KINDS[v]:k==='branch'?`branch ${v}`:k==='file'?base(v):v),K.ib('x',`Stop narrowing to ${v}`,()=>set(k,null),{key:'sr9:x:'+k,cls:'q'}))),K.act('x','Show everything again',()=>{ui.n={};ui.limit=100;C.say('Showing every match again.');run(true);C.redraw()},{key:'sr9:all'})):null;
+ const by=whoEl||whenEl||more?h('div',{cls:'sr9fr'},whoEl,whenEl,more,act):act;
+ return h('div',{cls:'sr9nar'},by,vals)}
 
 /* the kept days: a strand for each person (six at most: those with matches, the most first; with none, those with
    most recorded), from where keeping starts to now. It stands up where something is recorded and swells where a

@@ -290,6 +290,10 @@ button.wy9::after{content:none}button.wy9{animation:bre9 2.4s ease-in-out var(--
 #comp .c9r>:is(h2,.bx9,.less9,:has(>h2:first-child)):not(:first-child){margin-top:64px}
 #comp .c9r>h2+*,#comp .c9r>.c9set+.say{margin-top:8px}
 #comp .c9r>:not([class])>*,#comp .c9r>:is(.bx9,.less9)>*{margin:0}#comp .c9r>:not([class])>*+*,#comp .c9r>:is(.bx9,.less9)>*+*{margin-top:8px}
+/* a setting in words is as large as one with a switch; the window's code, and why nothing changed, stand at the setting they are of */
+#comp :is(.c9r,.more9) .sent2{font-size:17px;line-height:26px}#comp .c9r>:is(.wc,.c9no){margin-top:10px}#comp .less9a .ka9{margin-left:-3px}#comp .less9a .sure{margin:4px 0 14px}
+/* what was saved is said in the room under its setting: nothing below it moves for a word that comes and goes */
+#comp .c9r :is(.c9set,.sent2,.say):has(>.did9.blk),#comp .more9 .c9set{position:relative}#comp .c9r :is(.c9set,.sent2,.say)>.did9.blk,#comp .more9 .c9set>.did9.blk{position:absolute;left:0;top:100%;margin:2px 0 0;white-space:nowrap}#comp .more9 .c9set>.did9.blk{margin:0}
 /* one left edge: an action that starts a line has its icon's drawing on the column's edge; one right edge: a switch ends where the column does */
 #comp .ka9.k0{margin-left:-3px}#comp .c9w>.ka9.k0{display:flex;width:fit-content;margin-top:8px}#comp .c9set .kw9{max-width:none}
 /* a stack of choices draws no box: the chosen row is its own rounded mark */
@@ -382,7 +386,7 @@ body.side9on #tdraw .tax:not(.now){color:var(--off)}
 .tm-gap{stroke:var(--rule);stroke-width:1}
 .tm-axis{position:absolute;left:0;right:0;top:0;height:30px}
 .tm-t{position:absolute;top:4px;font-size:14px;line-height:18px;color:var(--mid);transform:translateX(-50%);white-space:nowrap;font-variant-numeric:tabular-nums}
-.tm-t.st{transform:none}.tm-t.en{transform:translateX(-100%)}.tm-t.now{color:var(--ink);font-weight:600}
+.tm-t.st{transform:none;margin-left:0}.tm-t.en{transform:translateX(-100%)}.tm-t.now{color:var(--ink);font-weight:600}
 .tm-acts{position:absolute;top:-10px;right:0;display:flex;gap:6px 18px;justify-content:flex-end;flex-wrap:wrap}.tm-acts:not(.nar){margin-top:3.5px}/* (its words and icons on the line of Today and the clock: D.at places its top) */
 .tm-acts.nar{position:static;justify-content:flex-start;margin-top:26px}
 .tm-acts .lnk{font-size:15px;color:var(--ink)}.tm-ics{display:flex;gap:0}.tm-acts .ka9{color:var(--ink)}
@@ -1063,7 +1067,7 @@ button.mr9b:hover .mr9n b{text-decoration:underline;text-decoration-thickness:2p
 .rg-rm b{font-weight:600}.rg-rm span{color:var(--mid)}.rg-rm span.w{color:var(--ink)}
 /* This computer: verdicts lead */
 .rg-sec{margin-top:22px}
-.rg-v{max-width:30ch}.rg-v span{color:var(--mid)}
+.lede.c{overflow:visible}/* (a tail of its last line is not cut) */.rg-v{max-width:30ch}.rg-v span{color:var(--mid)}
 .rg-rep{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:0 64px;margin-top:34px;align-items:start}
 .rg-doc{position:relative;padding:4px 0 4px 26px;max-width:900px}
 .rg-doc .rg-gut{position:absolute;left:0;top:0}
@@ -1299,7 +1303,7 @@ button.mr9b:hover .mr9n b{text-decoration:underline;text-decoration-thickness:2p
 /* the checks of a copy, and every check of Huddle here: the prototype's list, a rule above each */
 ul.hl9 li{grid-template-columns:22px minmax(0,1fr) auto;border-top:1px solid var(--rule)}
 ul.hl9 li .k{grid-column:3;grid-row:1}
-.sent2.hl9t{margin-top:22px}
+.sent2.hl9t{margin-top:22px}.sent2.hl9t .did9{font-size:15px;margin-left:10px}#comp .more9 .wc{margin:-10px 0 22px}#comp .more9 .c9no{margin:-10px 0 22px}
 /* a folder's path is typed in mono; what to type is said in words */
 .fold9 input.f9{font:15px/21px Host,system-ui,sans-serif;margin-top:10px;max-width:420px}
 .fold9 .sent2.m9t{margin-top:14px}
@@ -1681,8 +1685,8 @@ header.finding9 #zoom,header.finding9 #find9{display:none}
 .sr9top{margin-top:34px}.sr9h{flex:1;min-width:0;width:100%}
 .sr9q{display:block;width:100%;max-width:none;border:0;border-bottom:1.5px solid var(--bar);border-radius:0;background:none;color:var(--ink);font-family:Host,system-ui,sans-serif;padding:0 0 8px;outline:none}
 .sr9q:focus{border-bottom-color:var(--ink)}.sr9q::placeholder{color:var(--mid)}.sr9q::-webkit-search-cancel-button{display:none}
-.sr9say{margin:14px 0 0;font-size:15px;line-height:21px;color:var(--mid);max-width:78ch;text-wrap:pretty}.sr9say .ink{color:var(--ink)}
-.sr9nar{margin-top:22px}.sr9fr{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;margin-bottom:10px}.sr9by{display:flex;flex-wrap:wrap;gap:0 16px}.sr9by .ka9.sr9op{color:var(--ink);font-weight:500}.sr9by .ka9[aria-expanded=true] .ic9{transform:rotate(180deg)}.sr9on9{display:flex;flex-wrap:wrap;align-items:center;gap:6px 16px;margin-top:8px;font-size:14px;color:var(--mid)}.sr9chip{display:inline-flex;align-items:center;gap:2px}.sr9chip b{color:var(--ink);font-weight:500}.sr9chip .kb9{width:32px;height:32px}.sr9n{margin:0;font-size:14px;line-height:26px;color:var(--mid)}.sr9nl{display:inline-block;width:92px;color:var(--mid)}
+.sr9say{margin:14px 0 0;font-size:15px;line-height:21px;color:var(--mid);max-width:78ch;text-wrap:pretty}.sr9say .ink{color:var(--ink)}.nw9k{white-space:nowrap}.cv-off{visibility:hidden}
+.sr9nar{margin-top:22px}.sr9fr{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;margin-bottom:10px}.sr9by{display:flex;flex-wrap:wrap;gap:0 16px}.sr9by .ka9.sr9op{color:var(--ink);font-weight:500}.sr9by .ka9[aria-expanded=true] .ic9{transform:rotate(180deg)}.sr9on9{display:flex;flex-wrap:wrap;align-items:center;gap:6px 16px;font-size:14px;color:var(--mid)}.sr9chip{display:inline-flex;align-items:center;gap:2px}.sr9chip b{color:var(--ink);font-weight:500}.sr9chip .kb9{width:32px;height:32px}.sr9n{margin:0;font-size:14px;line-height:26px;color:var(--mid)}.sr9nl{display:inline-block;width:92px;color:var(--mid)}
 .sr9n .lnk{font-size:14px;color:var(--ink)}.sr9nb{margin-right:4px}.sr9n>.sr9nb:not(:has(+.sr9c)){margin-right:18px}.sr9c{font-variant-numeric:tabular-nums;margin-right:10px}.sr9n .sr9op{text-decoration-color:var(--ink);font-weight:600}.sr9vals{margin-top:2px}.sr9on b{color:var(--ink);font-weight:600}.sr9on .sr9x9{color:var(--mid)}.sr9on .sr9all9{margin-left:18px}.sr9n.sr9x{padding-left:92px;line-height:19px;margin-top:4px}
 .sr9d{position:relative;margin-top:30px}.sr9d .tm-r{white-space:nowrap}.sr9d .tm-t.st{margin-left:0}.sr9more{margin:0;font-size:13px;color:var(--mid)}
 .sr9day h2{display:flex;align-items:baseline;gap:16px;font-size:15px;font-weight:600;margin:30px 0 6px}.sr9od{margin-left:auto;font-weight:400}
@@ -2204,6 +2208,8 @@ section.fold9 svg path.tm-hair{stroke-linecap:round}
 /* one of a few */
 .ko9{position:relative;isolation:isolate;display:flex;flex-wrap:wrap;border-radius:17px;box-shadow:inset 0 0 0 1.5px var(--bar);width:fit-content}.ko9 .mk{position:absolute;z-index:-1;left:0;top:0;border-radius:17px;background:var(--ink);transition:transform .36s var(--go),width .36s var(--go),height .2s,opacity .2s}
 .ko9 button{display:flex;align-items:center;gap:7px;min-height:34px;padding:0 14px;border-radius:17px;font-size:14px;line-height:18px;color:var(--mid);transition:color .2s;--ibg:transparent}.ko9 button:has(.ic9){padding-left:11px}.ko9 button:hover{color:var(--ink)}.ko9 button[aria-checked=true]{color:var(--bg);font-weight:500}
+/* asked for in Huddle's window: the choice stays where it is, and what was asked for breathes until the answer */
+.kw9.wt .t i{box-shadow:inset 0 0 0 2.5px var(--ink);animation:kw9-wait 1.6s ease-in-out infinite}@keyframes kw9-wait{50%{transform:translateX(8px)}}.ko9 button.wt{color:var(--ink);box-shadow:inset 0 0 0 1.5px var(--ink);animation:ko9-wait 1.6s ease-in-out infinite}@keyframes ko9-wait{50%{box-shadow:inset 0 0 0 1.5px var(--bar)}}
 /* which people */
 .kp9{display:flex;flex-wrap:wrap;gap:8px}.kp9 button{display:flex;align-items:center;gap:8px;height:34px;padding:0 14px 0 11px;border-radius:17px;box-shadow:inset 0 0 0 1.5px var(--bar);color:var(--mid);font-size:15px;font-weight:600;transition:color .2s,box-shadow .2s}.kp9 button:hover{color:var(--ink)}
 .kp9 i{position:relative;width:12px;height:12px;border-radius:50%;background:var(--kc);transition:transform .2s var(--go)}.kp9 i::before{content:"";position:absolute;inset:2.5px;border-radius:50%;background:var(--bg);transition:transform .32s var(--go)}.kp9 button.on i::before{transform:scale(0)}.kp9 button.on{color:var(--ink);box-shadow:inset 0 0 0 1.5px var(--ink)}.kp9 button:active:not([aria-disabled=true]) i{transform:scale(.86)}.kp9 button[aria-disabled=true]{cursor:default}
