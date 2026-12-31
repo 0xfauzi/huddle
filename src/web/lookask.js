@@ -23,12 +23,14 @@ L.at=(S,o9a={})=>{const st=HUD.room?.strip;if(!st||!S?.host||S.host===C.me?.())r
  const ta=document.getElementById('la9w')||h('textarea',{id:'la9w',maxlength:500,rows:1,placeholder:'What should you look at together?','aria-label':`Why (${host} reads it first)`});
  ta.value=words.get(S.sid)||'';ta.oninput=()=>{words.set(S.sid,ta.value);ta.style.height='0';ta.style.height=ta.scrollHeight+'px'};
  const send=()=>HUD.room.act({act:'look',host,session:S.s?.label||S.sid,words:(words.get(S.sid)||'').trim()},()=>{open.delete(S.sid);words.delete(S.sid);/* asked again after the right was taken back: once it is given, the page comes back in by itself (follow.js) */if(o9a.again)L.again.add(S.sid)});
- /* closed: the words are kept, and the keyboard is on the button that opened it */const shut=()=>{open.delete(S.sid);C.redraw();setTimeout(()=>document.querySelector('.la9>button')?.focus({preventScroll:true}),0)};
+ /* closed: the words are kept, and the keyboard is on the button that opened it */const shut=()=>up9(()=>{open.delete(S.sid);C.redraw();setTimeout(()=>document.querySelector('.la9>button')?.focus({preventScroll:true}),0)});
  ta.onkeydown=e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();send()}else if(e.key==='Escape')shut();e.stopPropagation()};
  /* under the drawing (page.js puts the box there) it is as the box to write in: the words beside their label, Ask at their end */const q9=`Ask ${host} to look at ${lab} with you`;
  return h('div',{cls:o9a.again?'ask9 room9f la9f':'la9 la9f',role:'group','aria-label':q9},o9a.again?h('h3',{},q9):null,h('label',{cls:'lbx',for:'la9w'},`Why (${host} reads it first)`),ta,
   p&&!p.online?h('p',{cls:'say9'},`${host} is offline. It waits for ${host}\u2019s computer.`):null,
   h('div',{cls:'btns9'},btn(`Ask ${host}`,send,'k s'),lnk('Not now',shut)))};
+/* it closes the way it came, and what stands there next comes after it */
+const up9=f=>{const e=document.querySelector('.la9f');if(!e||matchMedia('(prefers-reduced-motion:reduce)').matches)return f();e.animate([{clipPath:'inset(0 0 0 0)'},{clipPath:'inset(0 0 100% 0)'}],{duration:140,easing:'cubic-bezier(.4,0,.8,.4)',fill:'forwards'});setTimeout(f,140)};
 /* how an ask stands, as the strip says it, in the asker's words */
 const o9=o=>String(o.line||`Asked ${o.to} to share ${o.label}.`);
 }

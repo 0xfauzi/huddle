@@ -376,9 +376,8 @@ P9.outside=(s,{w,g,host,own,note,live,sm})=>{const d=own?null:theirs9(s),t0=s.st
  const x0=sm?0:g,x1=w-(sm?2:own?10:74)/* (the last times stand in a column of their own, past every mark) */,X=t=>x0+(Math.min(Math.max(t,t0),t1)-t0)/(t1-t0)*(x1-x0),y=30,M=D.M(sm?'narrow':'wide');
  const wk=(s.minutes||[]).map(([m])=>X(t0+m*MIN)),svg=sv('svg',{width:w,height:60,'aria-hidden':'true',style:'overflow:visible'});
  if(live&&!(s.minutes||[]).some(([m])=>m>0)&&x1-x0>200)svg.append(P9.swell(x0,x1,y,host));else if(live)svg.append(D.band(x0+11,x1-11,y,host,{M,w:22}));
-
  else svg.append(...D.strand(x0,x1,y,host,{M,hair:3.4,sw:3.4,work:[{a:x0,b:x1,xs:bellsOf(wk.map(x=>[x,.9]),44)}],amp:12,spread:18,ramp:.01}).els);
- const nm=h('b',{cls:'ou9n'},own?'You':host),h0=h('span',{cls:'hr'},hm(t0)),h1=h('span',{cls:'hr e'},run?'now':hm(t1));h0.style.left=x0+'px';h1.style.right=w-x1+'px';
+ const nm=h('b',{cls:'ou9n'},own?'You':host),h0=h('span',{cls:'hr'},hm(t0)),h1=h('span',{cls:'hr e'},run?'now':hm(t1));h0.style.left=x0+'px';h1.style.right=`calc(100% - ${x1}px)`;
  const draw=h('div',{cls:'ou9d'},sm?null:nm,h0,h1,svg);draw.style.height='60px';
  /* each file: when, as far as it is known; else its name alone */
  const at=new Map;for(const t of d?.turns||[])t.files.forEach((p,i)=>{if(!at.has(p))at.set(p,[]);at.get(p).push(t.ats?.[i]??t.last??t.at)});
