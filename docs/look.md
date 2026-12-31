@@ -36,6 +36,21 @@ heavily", then "Yes build it, just ensure it's very well executed with ridiculou
    as the browser's Back; one up where there is none. The tabs never move.
 10. The strands, type, margins and marks stay as they were agreed (soft strands, clean crossings, one filled button, 28 px).
 
+## The frame
+One frame for every screen from 900 px up, so that going from one to the next, or opening something, moves nothing else.
+- **The header is one row, always as high.** From the left: back, the name, what belongs to it (as icons), then what waits,
+  the side's own button, the five tabs, Find. Each stands at the same place on every screen, whether something waits or not.
+  Where the row is full, the name's own words give way; it never takes a second row.
+- **The right column is 360 px**, 28 from the window's edge; what is left of it ends 34 before it. On Team it holds the
+  people, on a project what each session waits for, in a session who is in it and what can be done.
+- **What opens, opens over the right column**, as wide as it, and covers it: a person, Invite, Write, a project's settings.
+  The left does not move, narrow or scroll. Escape and its cross close it, and the keyboard goes back to what opened it.
+- **Find opens over the page**, and pushes nothing.
+- **What waits stands under the headline**, side by side, at most three and then how many more: never beside an empty half.
+- **Room**: 8 px between a control and its own line, 20 between two controls of a group, 44 between groups. Nothing stands
+  alone in the middle of nothing: a screen with little on it says what there is and offers the next step, near the top left.
+- Below 900 px it is one column, and what opens stands over it whole.
+
 ## The kit (`src/web/kit.js`, `HUD.kit`)
 A screen makes no icon, switch, band, tooltip or segmented choice of its own. Every one takes a `key`, unique on the page and
 the same at each drawing: by it the control stays in place when the screen is drawn again. Handlers use `e.currentTarget`.
