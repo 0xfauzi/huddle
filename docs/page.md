@@ -113,7 +113,7 @@ whole answer at the end, as before). Nothing of them is kept or logged: the page
 - Anything that gives more rights (going live, letting someone drive, granting, approving for a teammate) is confirmed in the window Huddle opens, never by the page alone. Anything that takes rights back works at once.
 - Passing on or refusing a held message, and answering an agent's question, need a bound page (the code was typed). The existing window for an agent's question stays and the first answer counts.
   **Built:** each of these opens its own window with the message or question in it, and the page shows that window's
-  code; the page holds no standing right for them. A binding is per live session ("Let this page act").
+  code; the page holds no standing right for them. A binding is per live session ("Write and answer here").
   **Changed in phase 9, by the rule "less at once" (the rule just above, "Anything that takes rights back works at
   once"):** refusing a held message, one or all of them, needs no window and happens at once; passing messages on
   still does, and passing all of them on is one window that lists each. Refusing lets less in, so it is of the same
@@ -126,7 +126,7 @@ whole answer at the end, as before). Nothing of them is kept or logged: the page
 - A guest's text starting with / or !, or with a word starting with @, is refused before sending, with the reason beside the box.
 - Everything from a person, an agent or a tool is put in as text, never as HTML. Links are not made clickable.
 - Every tab may watch, stop, take back and end; the newest bound tab acts.
-  **Built:** a host page opened for a session that is already live shows "Let this page act"; pressing it opens the
+  **Built:** a host page opened for a session that is already live shows "Write and answer here"; pressing it opens the
   window (it is not opened by itself, so that a reload does not use up one of the three windows in 10 minutes).
 - The security of the web server is as in DESIGN.md "The web server" and requirement R5. The reference uses style attributes and fonts inside the file: the built page may use neither. Set styles through element.style or classes, and serve the fonts as files.
 

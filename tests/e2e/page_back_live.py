@@ -1697,14 +1697,14 @@ def part_pressacts():
             return
         P.B("open", "alice", file=files[-1], width=1440, height=900, scale=SCALE)
         P.opened["alice"] = True
-        P.see("alice", "This page only watches", ms=30000)
+        P.see("alice", "This page is only for reading", ms=30000)
         time.sleep(1.5)
         shot(P, "alice", "opened-watching")
         look(P, "alice", "opened-watching")
         side = ev(P, "alice", "document.querySelector('#next')?.innerText||''")
         P.check("the new page says it only watches in one line, with the one press that lets it act",
-                [x for x in side.splitlines() if x.strip()][:3] == ["This page only watches", "A new page watches until you let it act.", "Let this page act"], side)
-        P.click("alice", "Let this page act")
+                [x for x in side.splitlines() if x.strip()][:3] == ["This page is only for reading", "A new page starts this way.", "Write and answer here"], side)
+        P.click("alice", "Write and answer here")
         code = P.code_shown("alice")
         w = P.window_text("alice")
         P.check("Huddle's window says the code stands on the page, not in a terminal",
