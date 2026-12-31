@@ -695,6 +695,9 @@ def part_claude():
         P.shot("bob", "claude-write")
         P.do("bob", "eval", js="document.querySelector('[data-k=send]').click()")
         P.see("bob", "Sent at")
+        # (the open panel shows the answer too, and an answer in sight for 0.9 s is read: it then waits for nobody.
+        # So bob is on Team before it comes, where it waits with its Seen)
+        team_tab(P, "bob")
         s = {"ids": [m["id"] for m in api(P, "bob", "view(0)")["view"]["messages"] if m["body"] == ask]}
         P.check("bob writes to it from his page", len(s["ids"]) == 1, j(s))
         # it reads it between turns, or wakes up when idle; nudge the terminal once if it has not woken in 40 s
@@ -713,7 +716,6 @@ def part_claude():
                 j(sh) + cc.screen()[-1500:])
         print(f"answer on bob's page: {j(sh)}", flush=True)
         P.shot("bob", "claude-bob")
-        team_tab(P, "bob")
         P.see("bob", "answered you", ms=20000)
         P.check("bob's page shows her Claude Code's answer where things wait", "mango" in P.text("bob").lower(),
                 P.text("bob")[:1500])
