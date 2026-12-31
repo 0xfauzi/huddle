@@ -10,9 +10,6 @@
 {
 const C=HUD.core,D=HUD.draw,API=HUD.api,{h}=C;
 const T={};HUD.tasks=T;
-/* something is being read or sent: a dot goes along the line, the words beside it. Its room is there at once, it shows only
-   after 300 ms, and it goes on as it was when the screen is drawn again (the kit's key) */
-T.under=(say,key)=>h('p',{cls:'und8',role:'status','data-kit':key},C.sv('svg',{viewBox:'0 0 72 12','aria-hidden':'true'},C.sv('path',{d:'M2 6H70'}),C.sv('circle',{cx:5,cy:6,r:4,style:'fill:'+D.mine()})),h('span',{},say));
 const LIST=new Map(),FULL=new Map(),PEOPLE=new Map();let seq=-1,loading=new Set(),filled=0;
 /* what this page holds open or typed: one form at a time, one task open, one answer being written */
 const ui={more:null,open:null,form:null,ans:null,who:'Anyone',repo:'Any repository',branch:'Any branch',doneAll:false,busy:false,err:null,ctx:null};
@@ -34,7 +31,11 @@ const SW=196,X0=6,X1=182,Y=15;
 /* expected, not there yet: a level line in the asker's colour to an open ring at now (New session's own) */
 const expected=who=>[D.fibre(`M${X0} ${Y}H${X1}`,D.col(who),1.5),D.ring(X1+5,Y,who,{r:5.5})];
 /* what a row draws, or nothing where its words say it all (settled, or someone left) */
-function drawing(t){if(SETTLED.has(t.state)||t.left)return null;const s=D.svg(SW,30),from=t.from,to=t.to;s.classList.add('tsk9d');
+/* what this person asked and nobody has answered: it comes from the right of now as their own strand (D.reach), and the gap to
+   the other's is how far it has got: on its way, on their computer. It lies still while that computer is away */
+const reaching=t=>you(t.from)&&!you(t.to)&&t.state==='asked'&&!t.draft&&!t.left;
+const reach=(t,w)=>D.reach({key:'task:'+t.id,to:t.to,w,stub:true,gap:t.arrived?62:114,still:t.away!=null});
+function drawing(t){if(SETTLED.has(t.state)||t.left||reaching(t))return null;const s=D.svg(SW,30),from=t.from,to=t.to;s.classList.add('tsk9d');
  const held=t.draft||(t.mine==='for_me'&&t.state==='asked');
  if(t.state==='asked'&&!t.draft&&!t.arrived){if(t.away!=null)s.append(D.fibre(`M${X0} ${Y}H${X1-60}`,D.col(from),1.5),...[].concat(D.away(X1-60,Y,to,{to:X1})));else s.append(...expected(from))}
  else if(held||t.state==='asked'){const k=D.thread({x:X0,y:Y},{x:X1,y:Y},from,{level:true,end:held?'held':'given'});s.append(...k.line,...k.end)}
@@ -102,7 +103,7 @@ function row(t,g){const open=ui.open===t.id;
  const toggle=()=>{ui.open=open?null:t.id;ui.ans=null;if(!open)loadFull(t.id);read(t);C.redraw()};
  const lab=h('div',{cls:'tsk9l'},h('button',{cls:'nm9','aria-expanded':String(open),'data-k':'tt:'+t.id,on:toggle},t.title),h('p',{},asked(t)),h('small',{},...meta));
  const s=drawing(t)||h('span');
- const right=h('div',{cls:'tsk9a'},h('p',{cls:'st'},stateWords(t)),news(t),acts(t));
+ const right=h('div',{cls:'tsk9a'},reaching(t)?reach(t,g.sm?D.width()-32:g.right-34):null,h('p',{cls:'st'},stateWords(t)),news(t),acts(t));
  r.append(lab,s,right);return r}
 /* (one kind of apostrophe on the page: the daemon's lines are also the command line's) */
 const q9=x=>String(x||'').replace(/'/g,'\u2019');
@@ -172,7 +173,8 @@ const LIST_name=t=>{for(const[n,L]of LIST)if((L.tasks||[]).some(x=>x.id===t.id))
 const TALL=new Map();function form(P,others){const f=ui.form,hand=f.kind==='handover',to=f.to;
  const sess=(C.view()?.sessions||[]).filter(s=>s.person===to&&!s.end&&s.projects?.includes?.(P.name)!==false&&s.live!==false);
  const S=[['','any of their sessions'],...sess.map(s=>[s.id,s.label||s.id])];
- /* a title is enough: the other fields are not sent when empty */const filled9=()=>!!f.title.trim(),ok=filled9(),send=()=>{if(!filled9()){C.$('#ask9 [data-k="f:Title"]')?.focus();return}
+ /* a title is enough: the other fields are not sent when empty */const filled9=()=>!!f.title.trim(),ok=filled9(),send=ev=>{if(!filled9()){C.$('#ask9 [data-k="f:Title"]')?.focus();return}
+  /* (the pressed button becomes the strand that goes: D.reach) */const r9=ev?.currentTarget?.getBoundingClientRect?.();ui.went={t:performance.now(),w:r9?.width||120,h:r9?.height||40};
   const H=hand?{decisions:f.decisions.trim(),revision:f.revision.trim(),remaining:f.remaining.trim(),tests:f.tests.trim(),files:f.files.split('\n').map(x=>x.trim()).filter(Boolean)}:undefined;
   const b=f.draft?{act:'send',id:f.draft,title:f.title.trim(),goal:f.goal.trim(),done_when:f.done.trim(),handover:H}:{act:'ask',to:f.sess?`${to}/${f.sess}`:to,title:f.title.trim(),goal:f.goal.trim(),done_when:f.done.trim(),project:P.name,key:f.key,handover:H,repo:f.repo.trim()||undefined,branch:f.branch.trim()||undefined,send:true};
   act(b,r=>{ui.form=null;if(C.side()?.t9)C.closeSide();C.say(r?.said||`Sent to ${to}.`)})};
@@ -183,8 +185,8 @@ const TALL=new Map();function form(P,others){const f=ui.form,hand=f.kind==='hand
   h('p',{cls:'ask9to'},hand?'Hand your work over to ':'Ask ',f.draft?h('b',{},to):others.length<2?h('b',{},to):D.pick(to,others,v=>{f.to=v;f.sess='';C.redraw()},'To'),f.draft?null:[sess.length?[', in ',D.pick((S.find(x=>x[0]===f.sess)||S[0])[1],S,v=>{f.sess=v;C.redraw()},'Session')]:null],'.'),
   fld('title','Title',{one:1,max:120,ph:hand?'What you hand over':'What you ask for'}),fld('goal','Goal',{ph:'What it is for'}),fld('done','Done when',{max:800,ph:'How you will both know'}),
   hand?[fld('decisions','Decisions made'),fld('remaining','What remains'),fld('tests','Tests run'),fld('files','Files, one a line',{rows:3,max:8200}),fld('repo','Repository',{one:1,max:200}),fld('branch','Branch',{one:1,max:200}),fld('revision','Revision',{one:1,max:64})]:null,
-  h('div',{cls:'tsk9b'},D.btn(`Send to ${to}`,send,'k'+(ok?'':' idle')),HUD.kit.act('no',f.draft?'Not now':'Do not send',()=>{ui.form=null;ui.err=null;C.closeSide()},{key:'tsk:no'})),
-  ui.busy?HUD.tasks.under('Sending','tsk:busy'):h('p',{cls:'as tsk9n',hidden:ok},'It needs a title first.'),ui.err?h('p',{cls:'tsk9err',role:'alert'},ui.err):null,
+  ui.busy?h('div',{cls:'tsk9b tsk9g'},D.reach({key:'tsk:going',to,w:Math.min(360,D.width()-32),stub:true,gap:114,from:{...ui.went,dy:0,ago:performance.now()-(ui.went?.t||0)}}),h('p',{cls:'as',role:'status'},`On its way to ${to}`)):[h('div',{cls:'tsk9b'},D.btn(`Send to ${to}`,send,'k'+(ok?'':' idle')),HUD.kit.act('no',f.draft?'Not now':'Do not send',()=>{ui.form=null;ui.err=null;C.closeSide()},{key:'tsk:no'})),
+   h('p',{cls:'as tsk9n',hidden:ok},'It needs a title first.')],ui.err?h('p',{cls:'tsk9err',role:'alert'},ui.err):null,
   /* these fields are what goes, as they stand: nothing else is added, and what is left empty is not sent */
   h('p',{cls:'as'},`What you see here is what ${to} gets, when their computer is on. Fields left empty are not sent. It gives no right to approve, drive or watch.`))}
 function grow(t){if(t.tagName!=='TEXTAREA')return;t.style.height='auto';t.style.height=t.scrollHeight+'px'}
