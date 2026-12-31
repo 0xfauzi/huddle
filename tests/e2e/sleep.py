@@ -127,7 +127,7 @@ def guest_asleep(P):
         watch(P, "alice", SLEEP, bad, seen)
     finally:
         os.kill(pid, 18)
-    watch(P, "bob", 15, {**bad, "left": re.compile(r"Since you left[^\n]*")}, seen)
+    watch(P, "bob", 15, {**bad, "left": re.compile(r"(?:Since you|You) left[^\n]*")}, seen)
     P.check("no page called a Huddle too old while bob's computer slept", "too old" not in seen, seen.get("too old"))
     P.check("bob's page does not say he left, after a sleep", "left" not in seen, seen.get("left"))
     P.check("alice's page says what happened to bob's turn",

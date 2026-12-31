@@ -452,7 +452,7 @@ A row whose check fails in the tour fails the part.
 | The window cannot be shown here: say why and what to do | Every place: a line at the top, and each action that needs the window marked | story:team |
 | About: version, the fonts' licence | Network, storage: Huddle 0.1.0, Read the licence | `more = Read the licence` |
 | Leaving a live session by closing the page: the others see "left" in about two seconds, not half a minute | No screen of its own: the page says goodbye as it closes (`POST /api/bye`) | e2e:record |
-| Since you left: back in a session one left, what happened meanwhile (turns by whom, decisions, who came and went) | Session: the right column, Since you left (N minutes), Read the record | e2e:record |
+| While you were away: back in a session one left, what happened meanwhile (turns by whom, decisions, who came and went) | Session: the right column, While you were away, 15:02 to 15:14, Read the record | e2e:record |
 | A decision written down in a live session, seen by everyone in it | Session: Write down a decision (the host); each decision under what waits, who and when | e2e:record |
 | A guest whose computer stops answering for a short while: the host reads away, with when that ends, and Take back; back in time they have the wheel or the right to write again | Session: the guest's row on the host's page | `tests/e2e/back_soon.py` |
 | Your own suggestion that waits: Take back; after your Huddle starts again it is there, or what became of it | Session: You suggest to alice, Take back | `tests/e2e/suggestion_back.py` |

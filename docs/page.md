@@ -700,6 +700,24 @@ sends it.
   you" for the person followed. Where the followed page is goes only to the follower's computer, only while they
   follow, and only for a session the follower is in (else "bob is somewhere you cannot see: your view stays here.").
 
+## In motion: the live session
+
+Each change of state has one movement, and nothing is drawn at a place it leaves again (`tests/e2e/page_live_motion.py`
+reads it in every frame).
+
+- **What is sent goes to its place.** The words leave the box and arrive as the turn's headline, or in the side as a
+  suggestion; until they arrive their place is empty. They are never read twice.
+- **Claude waits for an answer.** The band is thin after "Waits for ...", with a swell along it now and then, and full
+  again with the answer. The black box closes the way it opened.
+- **A suggestion that waits** is a dot on its author's strand and a line from there to the band, a little apart from it
+  until the host's computer has it.
+- **Someone asked in, and the wheel asked for or offered,** are two strands with a gap; the gap is as wide as what
+  Huddle knows (sent, on their computer, later), and the pressed button becomes one's own strand.
+- **Away.** Their strand is broken off where they were last heard, with dots to their name, and joins on when they are
+  back. Too late: it stays broken off, and the row says "not reached".
+- **Ended, or the link lost.** What happened is said once, in the words that stay. What Huddle knows only a moment later
+  (who ended it, whether it can go live again, whether one can join again) comes when it is known, never first otherwise.
+
 ## Leaving, coming back, the record (working together, step 10)
 
 In a session's right column, under what waits (`src/web/record9.js`; the prototype's moment 9):
@@ -707,7 +725,7 @@ In a session's right column, under what waits (`src/web/record9.js`; the prototy
 - **A page that closes says goodbye** (`POST /api/bye`, with `keepalive`): Huddle lets it go 1.5 s after its last stream
   closed, not 30 s, so the host's page says "left" within about two seconds. A reload claims its place again first and
   is not a leave (`src/daemon/leave.rs`).
-- **Since you left (N minutes)**, once a guest comes back into a session they left: who drove how many turns, what was
+- **While you were away, 15:02 to 15:14**, once a guest comes back into a session they left: who drove how many turns, what was
   decided, who came and went, then **Read the record**. It stays for the
   visit.
 - **Write down a decision** (the host of a live session, and each guest in it: phase 10, `guestdecide.rs`): a heading, one field ("What did you decide?"), **Write it
@@ -716,7 +734,7 @@ In a session's right column, under what waits (`src/web/record9.js`; the prototy
   (it ignores the new kind of notice); it is still in the host's record. A guest's decision goes to the host's
   computer, which writes it down with the guest's name, so every record says whose it is ("alice decided: ..."); with
   an older Huddle on the host's computer the guest reads that it is too old to take it, and nothing is written.
-- **Read the record**, once the session is over (and from Since you left): the label and its time, who was in it, turns
+- **Read the record**, once the session is over (and from While you were away): the label and its time, who was in it, turns
   by whom, suggestions sent, what was allowed for someone, what was decided (who, when), the files
   changed; "Counted from what happened; kept on this computer." **Copy** and **Save as text** give the same as plain
   text with the turns in order. Counted on each computer from what that computer kept (`src/daemon/decide.rs`), so it
