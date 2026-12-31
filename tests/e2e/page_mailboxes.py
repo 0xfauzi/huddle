@@ -11,7 +11,7 @@ daemons and a real browser. Uses Part from page_story.py.
 - A Codex session that cannot go live says what still works, and keeps the technical reason for whoever asks.
 - After Huddle is stopped and started, the same rows are there; a shell session that ends says so.
 """
-import json, os, subprocess, sys, time
+import json, os, re, subprocess, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import page_story as S
 from page_story import Part, team_cli, checkout, until, BIN
@@ -71,7 +71,7 @@ def project(who):
 def write(who, name):
     """Write at the row's end, or the row's name while a field stands there: the field opens beside the day."""
     js(who, "([...document.querySelectorAll('#cv .sess')].find(e=>e.getAttribute('aria-label')===%r)"
-            "?.querySelector('.en .lnk')||[...document.querySelectorAll('#cv .sess')].find(e=>e.getAttribute('aria-label')===%r)"
+            "?.querySelector('.en .en9a button')||[...document.querySelectorAll('#cv .sess')].find(e=>e.getAttribute('aria-label')===%r)"
             ".querySelector('.nm9')).click()" % (name, name))
     until(lambda: js(who, "document.querySelector('#side .talk')?.getAttribute('aria-label')") == f"Messages with {name}", 5)
 
@@ -167,8 +167,8 @@ def body():
 
     a = Agent(P, "bob", B)
     a.prompt("Make the retry safe")
-    r = waits_row("alice", "api-claude", "bob in api-claude", limit=15)
-    P.check("an agent's session stands beside them, not ended", r and "bob in api-claude" in r and "nded" not in r, r)
+    r = waits_row("alice", "api-claude", "Claude Code on bob\u2019s computer", limit=15)
+    P.check("an agent's session stands beside them, not ended", r and "Claude Code on bob\u2019s computer" in r and re.search(r"Running now|Idle|Working", r) and "nded" not in r, r)
     # a Codex session that runs, in a build with nothing for Huddle to run it live through: what can be done with it
     codex("alice", A, "session-start", source="startup")
     codex("alice", A, "user-prompt-submit", prompt="Read the retry code")

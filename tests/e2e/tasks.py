@@ -73,10 +73,11 @@ def told(P, words, secs=30):
 
 
 def news(P, who="alice"):
-    """What Now says is new for them, what the tab counts as waiting, and what Now says waits."""
-    js = ("(()=>{const h=[...document.querySelectorAll('#feed9 .hap9now h3')].find(h=>/new for you/.test(h.textContent));"
-          "return [h?h.textContent+': '+h.nextElementSibling.innerText:'',document.title,"
-          "[...document.querySelectorAll('#feed9 .hap9now h3')].filter(h=>/wait/.test(h.textContent)).map(h=>h.nextElementSibling.innerText).join('')]})()")
+    """The rows of work asked for that are new for them (Seen stands beside them), what the tab counts as waiting, and the
+    rows of what is open or blocked, each with all its words."""
+    js = ("(()=>{const R=[...document.querySelectorAll('#tasks9 .tsk9r')],w=L=>L.map(r=>r.innerText.replace(/\\s+/g,' ')).join(' | ');"
+          "return [w(R.filter(r=>[...r.querySelectorAll('button')].some(b=>b.textContent.trim()==='Seen'))),document.title,"
+          "w(R.filter(r=>/^(asked|taken|blocked)$/.test(r.dataset.state)))]})()")
     return P.do(who, "eval", js=js)
 
 
@@ -134,23 +135,24 @@ def main():
         P.open_huddle("bob")
         P.do("alice", "eval", js="HUD.nav.project('api');1")
         P.do("bob", "eval", js="HUD.nav.project('api');1")
-        P.see("alice", "Work asked for")
-        P.check("nothing asked yet is said in words", "Nobody in api has asked for work yet" in P.text("alice"), P.text("alice")[-600:])
+        P.see("alice", "Ask for work")
+        P.check("nothing asked yet: the ways to ask are there, beside the people, and no empty part of the page",
+                "Hand over" in P.text("alice") and "Work asked for" not in P.text("alice"), P.text("alice")[-600:])
 
         # 1. alice asks bob in the page; bob's page and command line have it, and it waits for him (black bar).
         P.click("alice", "Ask for work")
         P.see("alice", "It needs a title first.")
         P.fill("alice", "Title", "Review the login redirect change")
-        P.check("a title alone is enough to send it", P.do("alice", "eval", js="!document.querySelector('#tasks9 .tsk9r.form .k').classList.contains('idle')&&document.querySelector('#tasks9 .tsk9n').hidden"))
+        P.check("a title alone is enough to send it", P.do("alice", "eval", js="!document.querySelector('#ask9 .tsk9b .k').classList.contains('idle')&&document.querySelector('#ask9 .tsk9n').hidden"))
         P.fill("alice", "Goal", "Check that the redirect keeps the next parameter and refuses other hosts.")
         P.fill("alice", "Done when", "bob says it is fine, or lists what to change.")
         P.see("alice", "What you see here is what bob gets")
         P.click("alice", "Send to bob")
         P.see("bob", "Review the login redirect change")
         P.see("bob", "alice asked you")
-        P.see("bob", "Review the login redirect change waits for you to take it or decline it")
-        P.see("alice", "Review the login redirect change waits for bob to answer")
-        P.check("Now does not say nothing waits", "waits for anyone" not in P.text("alice") + P.text("bob"))
+        P.check("bob's row offers Take it and Decline", S.until(lambda: "Take it" in news(P, "bob")[2] and "Decline" in news(P, "bob")[2], 20), news(P, "bob"))
+        P.check("alice's row says it is on bob's computer, and offers no answer", S.until(lambda: "On bob\u2019s computer since" in news(P)[2], 30)
+                and "Take it" not in news(P)[2], news(P))
         P.check("bob's command line lists it, asked of him", "Asked of you" in P.cli("bob", "task", "list"), P.cli("bob", "task", "list"))
         P.check("it waits for bob: one black bar", P.do("bob", "eval", js="document.querySelectorAll('#tasks9 .tm-blk').length") == 1)
         P.shot("bob", "asked")
@@ -182,23 +184,24 @@ def main():
         b = told(P, "bob is blocked on work you asked for in api")
         P.check("alice's screen says bob is blocked on what she asked for", len(b) == 1, shown(P, "alice"))
         P.check("... without his words or the title", b and not any("staging database" in l or "redirect" in l for l in b), b)
-        n = S.until(lambda: (lambda n: n if "is blocked" in n[2] else None)(news(P)), 15) or news(P)
-        P.check("alice's Now says it waits for her", "bob is blocked on Review the login redirect change" in n[2] and not n[0], n)
+        n = S.until(lambda: (lambda n: n if "Blocked since" in n[2] else None)(news(P)), 15) or news(P)
+        P.check("alice's row says it is blocked, in bob's words, and that she can answer", all(w in n[2] for w in
+                ("Review the login redirect change", "Blocked since", "staging database is down", "Answer bob")) and not n[0], n)
         P.check("... and the tab counts it", n[1].startswith("("), n)
         w = pill(P, "alice")
         P.check("the line at the top names the task, as a message's does", "bob is blocked on Review the login redirect change" in w, w)
         pictures(P, "alice", "blocked-pill", "document.querySelector('header')")
-        pictures(P, "alice", "blocked-in-now", "document.querySelector('#feed9 .hap9now')")
+        pictures(P, "alice", "blocked-in-row", "document.querySelector('#tasks9')")
         P.cli("alice", "stop", timeout=60)
         P.cli("alice", "status")
         S.until(lambda: re.search(r"direct \d|relay \d", P.cli("alice", "team").split("  bob ", 1)[-1][:200]), 60)
         time.sleep(6)
         P.check("after alice's Huddle started again, it is not told again", len(shown(P, "alice", "bob is blocked")) == 1,
                 shown(P, "alice"))
-        P.check("... and Now still says it", S.until(lambda: "bob is blocked" in news(P)[2], 30), news(P))
-        P.do("alice", "eval", js="[...document.querySelectorAll('#feed9 .hap9now .hap9n')].find(b=>b.closest('[data-fy]')&&b.textContent==='Review the login redirect change').click()")
-        P.check("its title in Now goes to its row, and it is read: the tab counts it no more, Now still says it is blocked",
-                S.until(lambda: news(P)[1] == "Huddle", 15) and "bob is blocked" in news(P)[2] and P.do("alice", "eval", js="document.activeElement?.dataset.k||''").startswith("tt:"), news(P))
+        P.check("... and its row still says it", S.until(lambda: "Blocked since" in news(P)[2], 30), news(P))
+        P.do("alice", "eval", js="(b=>{b.focus();b.click()})([...document.querySelectorAll('#tasks9 .nm9')].find(b=>b.textContent==='Review the login redirect change'))")
+        P.check("its title opens it, and it is read: the tab counts it no more, the row still says it is blocked",
+                S.until(lambda: news(P)[1] == "Huddle", 15) and "Blocked since" in news(P)[2] and P.do("alice", "eval", js="document.activeElement?.dataset.k||''").startswith("tt:"), news(P))
         pictures(P, "alice", "blocked-row", "[...document.querySelectorAll('#tasks9 .tsk9r button')].find(b=>b.textContent==='Answer bob')")
         press(P, "alice", "Review the login redirect change", "Answer bob")
         P.check("Answer bob opens Write to bob with the task quoted", S.until(lambda: P.do("alice", "eval", js="(t=>!!t&&/Review the login redirect change/.test(t.value)&&/staging database is down/.test(t.value))(document.querySelector('#wtext9'))"), 10),
@@ -215,16 +218,14 @@ def main():
         f = told(P, "bob finished work you asked for in api", 60)
         P.check("alice's screen says bob finished it, once, without his words", len(f) == 1 and "protocol-relative" not in f[0],
                 shown(P, "alice"))
-        P.check("the row says Seen while it is new", S.until(lambda: "bob finished Review" in news(P)[0], 10), news(P))
-        P.check("... in Now, as new, not as something that waits", news(P)[1] == "Huddle" and "bob finished" not in news(P)[2], news(P))
-        P.do("alice", "size", width=1280, height=640)  # (taller, Now itself is in view as the page opens, and says it)
+        P.check("the row says Seen while it is new", S.until(lambda: "Review the login" in news(P)[0] and "Done at" in news(P)[0], 10), news(P))
+        P.check("... as new, not as something that waits", news(P)[1] == "Huddle" and "Review the login" not in news(P)[2], news(P))
+        P.do("alice", "eval", js="document.querySelector('#scroll').scrollTop=0;1")
+        P.do("alice", "size", width=1280, height=400)  # (taller, the row itself is in view as the page opens, and says it)
         w = pill(P, "alice")
         P.check("the line at the top names it", "bob finished Review the login redirect change" in w, w)
-        P.check("the line above the day says so too", "1 thing is new for you" in P.do("alice", "eval",
-                js="document.querySelector('#hap9top').innerText").replace("\u00a0", " "))
         P.do("alice", "size", width=1440, height=900)
         pictures(P, "alice", "done-pill", "document.querySelector('header')")
-        pictures(P, "alice", "new-in-now", "document.querySelector('#feed9 .hap9now')")
         pictures(P, "alice", "new-in-row", "[...document.querySelectorAll('#tasks9 .tsk9r button')].find(b=>b.textContent.trim()==='Seen')")
         press(P, "alice", "Review the login redirect change", "Seen")
         P.check("Seen beside the row: no longer new", S.until(lambda: not news(P)[0], 15), news(P))
@@ -250,7 +251,8 @@ def main():
         sent = P.cli("alice", "send", got[0], "Is the staging copy back?")
         P.check("huddle send takes it", "no session" not in sent.lower() and "bob/" in sent, sent)
         P.do("alice", "eval", js="document.querySelector('#shut')?.click();1")
-        P.check("alice's page puts it under Done", "Done, declined or cancelled" in P.text("alice"))
+        P.check("alice's page puts it after what is open", P.do("alice", "eval",
+                js="(L=>L.indexOf('done')>=0&&!L.slice(L.indexOf('done')).some(s=>/asked|taken|blocked/.test(s)))([...document.querySelectorAll('#tasks9 .tsk9r')].map(r=>r.dataset.state))"))
 
         # 4. bob's agent asks alice: her page says whose agent, for whom
         out = tool(mb, 11, "ask_task", {"to": "alice", "title": "Look at the slow migration",
@@ -275,9 +277,10 @@ def main():
         P.see("alice", "What you see here is what bob gets")
         P.fill("alice", "Title", "Finish the webhook retries")
         P.fill("alice", "Tests run", "")
-        # the day drawn anew with the handover open leaves the page where alice scrolled to
-        at = "(()=>{const S=document.querySelector('#scroll'),f=document.querySelector('#tasks9 .tsk9r.form');return [S.scrollTop,Math.round(f.getBoundingClientRect().top)]})()"
-        P.do("alice", "eval", js="document.querySelector('#tasks9 .tsk9r.form').scrollIntoView({block:'center'})")
+        # the day drawn anew with the handover open leaves the panel where alice scrolled to
+        at = "(()=>{const S=document.querySelector('#side'),f=document.querySelector('#ask9');return [S.scrollTop,Math.round(f.getBoundingClientRect().top)]})()"
+        P.do("alice", "size", width=1440, height=600)
+        P.do("alice", "eval", js="document.querySelector('#side').scrollTop=120")
         time.sleep(0.5)
         y = P.do("alice", "eval", js=at)
         for _ in range(12):
@@ -286,9 +289,10 @@ def main():
         y2 = P.do("alice", "eval", js=at)
         P.check("a redraw with the handover open leaves it where it was on the screen", y[0] > 0 and abs(y2[1] - y[1]) < 2,
                 f"scroll and top {y} then {y2}")
+        P.do("alice", "size", width=1440, height=900)
         P.shot("alice", "handover")
-        P.check("the form is the row: the draft is not drawn twice", P.do("alice", "eval",
-                js="document.querySelectorAll('#tasks9 .tsk9r:not(.form):not(.body) .nm9').length===[...document.querySelectorAll('#tasks9 .nm9')].filter(e=>!e.closest('.form')).length&&![...document.querySelectorAll('#tasks9 .tsk9r:not(.form) .nm9')].some(e=>/webhook/.test(e.textContent))"))
+        P.check("the draft stands once among the rows, and its words to change once, in the panel", P.do("alice", "eval",
+                js="[...document.querySelectorAll('#tasks9 .nm9')].filter(e=>/webhook/.test(e.textContent)).length===1&&document.querySelectorAll('#ask9').length===1"))
         P.click("alice", "Send to bob")
         P.see("bob", "Finish the webhook retries")
         show = P.cli("bob", "task", "show", next(l.split()[0] for l in P.cli("bob", "task", "list").splitlines()

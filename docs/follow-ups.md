@@ -50,7 +50,6 @@ or keeps someone out. Everything else is written here and does not hold anything
   are not narrowed with the lines.
 - Work asked for: Taken and Blocked draw the same line; the words say which. A drawing for blocked needs a mark
   THEME.md does not have yet.
-- Work asked for: the drawings at 720 px wide stand to the right of the words, as New session's do.
 - A page reloaded three times within about half a second once said "This page closed" (GitHub, one run; not seen in 84
   tries here). Opening Huddle again brings it back and nothing is lost.
 - A point being written goes out of sight when the next turn starts and the page shows the newest turn. Its words are
@@ -137,8 +136,6 @@ or keeps someone out. Everything else is written here and does not hold anything
 - tests/web/run.js (the page on a stub, not in CI) has fallen behind the page: "Give it to", "Give ben more" and "Try now"
   are no longer where it presses, and it calls "text over text" for a person's line on the project's day that a picture
   shows clean. The same in 0.1.8.
-- A project whose day has thousands of lines under "What happened today" takes the page long to draw (0.6 s with 3,900
-  lines here): the list draws every line it holds.
 - The page is looked at in WebKit by hand only; CI runs Chromium.
 - At a window 720 px wide, in a session with two people, "Ask to drive" under "You follow" stands almost on the next
   person's name (2 px of air).
