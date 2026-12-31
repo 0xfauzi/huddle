@@ -1551,7 +1551,7 @@ textarea.f9{resize:none;overflow:hidden;min-height:0;display:block;white-space:p
 
 /* lane reach: boxes */
 .bx9>.say.m{margin-bottom:14px}
-.bx9r{display:flex;align-items:flex-start;gap:12px;max-width:640px}.bx9r .sent2{flex:1;min-width:0;margin:0}.bx9a{flex:none;display:flex;gap:2px;margin-top:-5px}
+.bx9a{display:flex;flex-wrap:wrap;gap:0 20px;margin:-4px 0 12px}
 .bx9 .sent2 b{font-weight:600}
 .bx9f{margin:-2px 0 16px}.bx9f .f9{max-width:320px;margin-bottom:10px}
 .bx9 .sure{margin:0 0 18px}
