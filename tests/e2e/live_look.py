@@ -10,7 +10,8 @@ it answers with what the last expression gives, or what went wrong:
 
 P is page_story's Part (P.click, P.fill, P.confirm, ...); js(who, code) runs code on that person's page; say(who, text)
 writes and sends; shot(who, name) is a picture at 1440, "all" for the sizes of docs/look.md, light and dark;
-jumps(who, act) says what moved while act() ran, and how long the page took to change after it; stop() ends it.
+jumps(who, act) says what moved while act() ran, and how long the page took to change after it; film(name, act) puts every frame after a press on a sheet, for each person;
+stop() ends it.
 """
 import ast, http.server, json, os, sys, time, traceback
 
@@ -134,6 +135,19 @@ def jumps(who, act, ms=1000):
     time.sleep(ms / 1000)
     return js(who, """(()=>{const a=was9,b=spots9(),o={};for(const k in a)if(b[k]&&Math.hypot(b[k][0]-a[k][0],b[k][1]-a[k][1])>1)o[k]=[a[k],b[k]];
 return {first:first9,moved:o}})()""")
+
+
+def film(name, act, ms=1200, who=("alice", "bob"), **kw):
+    """Every frame on each one's page from the press on, one sheet a person; `clip` [x, y, width, height] looks at a part."""
+    for w in who:
+        P.do(w, "filmon")
+    time.sleep(0.25)
+    js(who[0], "(()=>{window.press9=null;for(const t of ['pointerdown','keydown'])addEventListener(t,()=>{window.press9??=Date.now()},{capture:true,once:true})})()")
+    t = time.time() * 1000
+    act()
+    time.sleep(ms / 1000)
+    t = js(who[0], "window.press9") or t
+    return {w: P.do(w, "filmoff", t0=t, path=os.path.join(S.SHOTS, f"{name}-{w}.png"), **kw) for w in who}
 
 
 def log(who):

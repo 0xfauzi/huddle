@@ -2444,3 +2444,12 @@ header.kl9>.kb9,header .kl9>.kb9,header .kl9>.told9a .kb9{align-self:center;marg
 @media(max-width:559px){#dock #next:has(.fm8){grid-template-rows:auto auto auto auto}#dock #next:has(.fm8)>.act>.fm8{flex-wrap:wrap;height:auto;min-height:34px;gap:0 16px}#dock .fm8>*{min-height:28px;max-width:100%}#dock .fm8 .md9l{max-width:calc(100vw - 32px)}}
 /* (and a person's name stands over their band there: the column has no room for both on one line) */
 @media(max-width:559px){.end.wt9:has(>.kn9)>b{position:absolute;left:22px;top:calc(50% - 35px);font-size:14px;line-height:17px;max-width:100%}.end.wt9:has(>.kn9)>b::before{display:none}.end.wt9 .kn9{margin-left:0}.end.wt9 .kn9 .sd{background:var(--bg);z-index:2}}
+/* ---------- the live session: what is on its way, and what waits (page.js air9, swell9) ---------- */
+.air9{position:fixed;z-index:30;margin:0;color:var(--ink);pointer-events:none;transform-origin:0 0;white-space:pre-wrap;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
+#braid .sw9{fill:none;stroke-width:0;stroke-linecap:round;stroke-dasharray:.01 300;animation:sw9 7.2s infinite}@keyframes sw9{0%{stroke-dashoffset:0;stroke-width:0}4%{stroke-width:10px;animation-timing-function:cubic-bezier(.4,.1,.6,.9)}21%{stroke-width:10px}25%,100%{stroke-dashoffset:-100;stroke-width:0}}
+#braid .sg9l{fill:none;stroke-width:4;stroke-linecap:round}#braid .aw8{fill:none;stroke-width:3;stroke-linecap:round;stroke-dasharray:.1 8;opacity:.55}
+@media(prefers-reduced-motion:reduce){#braid .sw9{animation:none}}
+.air9{-webkit-text-stroke:6px var(--bg);paint-order:stroke fill}.air8 #msg::placeholder{color:transparent}#msg::placeholder{transition:color .16s}
+.fa8{transition:opacity .2s}.fa8.wt8{opacity:0}#todo .rch9{margin:8px 0 4px}
+#leave{transition:opacity .12s}#leave.wy8{opacity:.4;pointer-events:none}
+.rj9{display:grid;gap:2px;width:300px;max-width:100%}.rj9 .g{font-size:14px;color:var(--mid)}

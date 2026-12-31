@@ -25,6 +25,8 @@ async function read(){try{R.got(await A.strip())}catch(e){/* an older Huddle: no
 /* the stream brings it; read once at the start and again now and then, in case a stream from an older Huddle never does */
 document.fonts.ready.then(()=>setTimeout(()=>{if(HUD.state?.team)read()},600));setInterval(()=>{if(HUD.state?.team&&!R.gone&&!document.hidden)read()},20000);
 
+/* what can be done here is known: the strip came, or it will not */
+const BORN=performance.now();R.known=sid=>(!!R.strip||R.gone)&&HUD.invited?.lists?.has(sid)||performance.now()-BORN>2000;
 const S0=()=>R.strip||{people:[],sessions:[],waits:[],asked:[],notes:[]};
 /* the strip's entry for a session the page shows (its id is the session's own, as on the page) */
 R.sess=sid=>S0().sessions.find(s=>s.session===sid)||null;
@@ -68,7 +70,7 @@ function askedLines(S){const out=[],now=Date.now();
  for(const o of(S0().asked||[]).filter(o=>o.session===S.sid&&o.kind==='knock'&&!seen.has(o.to)&&seen.add(o.to))){
   const live=(o.can||[]).length>0&&!/^(looking|shared)$/.test(o.stage),others=teammates().filter(p=>p.name!==o.to&&p.online);
   if(/^(looking|shared)$/.test(o.stage))continue;
-  out.push(h('div',{cls:'un9 room9a','data-k':'asked:'+o.id},/^(looking|shared)$/.test(o.stage)?null:say(`Asked ${o.to} to look at ${o.label}.`,true),o.line?say(o.line,/^(looking|shared)$/.test(o.stage)):null,
+  out.push(h('div',{cls:'un9 room9a','data-k':'asked:'+o.id},/^(looking|shared)$/.test(o.stage)?null:say(`Asked ${o.to} to look at ${o.label}.`,true),/* (docs/look.md) this person's strand, on its way to theirs: as near as Huddle knows it has got */HUD.draw.reach({key:'room:'+o.id,to:o.to,w:Math.min(300,(document.getElementById('todo')?.clientWidth||320)-22),stub:true,gap:{shown:40,later:40}[o.stage]??(o.stage==='arrived'?70:120),ring:o.stage==='shown'||o.stage==='later',still:!live||!teammates().find(p=>p.name===o.to)?.online}),o.line?say(o.line,/^(looking|shared)$/.test(o.stage)):null,
    live?h('p',{cls:'say9 ch9'},HUD.kit.act('back','Take it back',()=>act({act:'withdraw',id:o.id}),{key:'room:back:'+o.id}),...(o.can.includes('instead')&&others.length&&/not_now|later|sending|arrived|shown/.test(o.stage)?[...others.slice(0,2).flatMap((p,i)=>[HUD.kit.act('relay',`Ask ${p.name}`,()=>act({act:'instead',id:o.id,to:p.name}),{key:`room:in:${o.id}:${p.name}`,label:`Ask ${p.name} instead`})])]:[])):null));
   if(!live&&now-(o.since||0)>10*60000)out.pop()}
  return out}
