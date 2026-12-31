@@ -41,23 +41,15 @@ or keeps someone out. Everything else is written here and does not hold anything
   are not narrowed with the lines.
 - Work asked for: Taken and Blocked draw the same line; the words say which. A drawing for blocked needs a mark
   THEME.md does not have yet.
-- Work asked for: the drawings at 720 px wide stand to the right of the words, as New session's do.
 - A page reloaded three times within about half a second once said "This page closed" (GitHub, one run; not seen in 84
   tries here). Opening Huddle again brings it back and nothing is lost.
-- A point being written goes out of sight when the next turn starts and the page shows the newest turn. Its words are
-  kept: they show again on the turn it was started on. The page should say so, or stay on that turn while someone
-  writes.
 - What happened today, scrolled up: "N new lines since you scrolled up" once said 24 where 3 were new (one run on a
   busy computer; the next run was right). The lines themselves were right.
-- A session with a long unsent draft above a long command that waits: at 1440 by 900 the bottom 20 px of "Do not
-  allow" stand below the window until the page is scrolled (robot.py --seed 1010, act 107).
 - An invitation opened on a computer whose Huddle is newer than the maker's says the maker's computer did not answer,
   not that its Huddle is too old to make one.
 - An invitation's rights last at most the person's grant setting (8 hours by default) from opening: a longer session
   outlives them, and the page has no way yet to give them again but a new invitation.
 - A folder without a git remote cannot be invited into; the start refuses it in words rather than offering to add one.
-- Writing together: while a writer's turn runs, the band's last stretch still crosses back to the host's row at the
-  strands' ends (the ends' rows are laid out around the host); it should stay on the band of whoever asked the turn.
 - Writing together: a host restart ends the session as before, so both_write.py checks a guest's restart and lost link,
   not the host's; and the forged checks use the page's API and a stale signature, not a frame replayed on the wire
   (the unit tests in src/daemon/joined.rs cover a replayed frame).
@@ -97,17 +89,23 @@ or keeps someone out. Everything else is written here and does not hold anything
   hover; when a row gets one (answer, write to its person), it goes there, quiet until hover or focus.
 - tasks.py, "the line at the top names the task": once in six runs, under load, the header's line was hidden when read;
   the same check passes alone. Its wait of 1.6 s after scrolling to the top may be short on a busy machine.
+- Team draws an invitation nobody has used as a line with nobody on it only while the page that made it stays open: Huddle
+  does not list a team's open invitations to the page. After a reload the line is gone, though the words still work.
+- start.js still draws "and one more" as an underlined word on the start screen's header row; the page header has the kit's
+  count instead. The start screen belongs to the way in.
 - kit.js: when a container is drawn again with replaceChildren, a kit control that is a direct child of it vanishes (K.stay
   moves the old control into the new drawing, then the old children are removed, the moved one with them). Keeping it in
   kit.js moved Allow on the session screen by 8 px (web.py), so the waits pill puts its controls in a span instead.
 - Four words are looked for on the local network by multicast (mDNS). With about ten Huddles started at once on one
   machine (page_start.py, all parts together) a search sometimes finds nobody in its 30 s; alone it works each time. Not
   yet measured on a real network with many Huddles. An invitation carries its own address and does not depend on this.
-- The look of the session's right side: "Say why" under a request (approve.js) and "Add a word for" (fine.js) are still
-  underlined actions; they belong to what waits.
+- Who was handed a session's answers is known only to its host's page and to that person's: another guest reads "Only
+  alice can answer" also when carol may. The host's info would have to carry it to every guest.
+- A live session's strands stand 56 px apart and those of an ended one 47 px: they move once when it ends.
 - A teammate's session is drawn twice: on its own page (`P9.outside`) and, for one of many files opened from the day, by
   its folders (`HUD.screens.theirs`), whose times are those of the turn, not of the file. The second has its own place in
   the way back and in the checks of large projects, so making them one is a piece of work of its own.
+- The look: the messages (write.js) keep a few underlined actions.
 - At 720 the header's Find (parts.js) stands right of the zoom tabs, so session_last.py's "tabs keep their place at the
   right edge" reads 69 px; it reads the same with the page files from before this look.
 - Writing together at 720 and below, the line under a person's band shows only on hover, focus and while it waits for
@@ -115,8 +113,6 @@ or keeps someone out. Everything else is written here and does not hold anything
 - tests/web/run.js (the page on a stub, not in CI) has fallen behind the page: "Give it to", "Give ben more" and "Try now"
   are no longer where it presses, and it calls "text over text" for a person's line on the project's day that a picture
   shows clean. The same in 0.1.8.
-- A project whose day has thousands of lines under "What happened today" takes the page long to draw (0.6 s with 3,900
-  lines here): the list draws every line it holds.
 - The page is looked at in WebKit by hand only; CI runs Chromium.
 - At a window 720 px wide, in a session with two people, "Ask to drive" under "You follow" stands almost on the next
   person's name (2 px of air).

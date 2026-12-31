@@ -5,7 +5,7 @@
 alice hosts a live Claude Code session, bob is in it with watch-full (DESIGN.md "Writing together"). Checks that:
 - Let write on bob's row opens Huddle's window the first time (bob holds no drive right yet), and then bob writes;
 - while a turn runs, both write: what they wrote waits in one queue, both pages show the same Next in the same order,
-  "Goes after ..." says whose it follows, and the prompts go in one at a time in the order they were sent;
+  what waits stands over the box, and the prompts go in one at a time in the order they were sent;
 - bob takes out his own waiting prompt; he cannot take out alice's, let himself write, or send as alice;
 - each person has at most three waiting: bob's fourth is refused and says why;
 - Only watch while bob's turn runs stops that turn, drops what bob had waiting, keeps alice's, and bob suggests again;
@@ -130,6 +130,7 @@ try:
     let_write()
     w = P.confirm("alice")
     check("the window says what writing together means", "bob may write to Claude" in w and "one at a time" in w, w[:600])
+    P.do("alice", "hover", css="#msg")  # (under the pointer the band says how to undo it)
     check("the band reaches writes only once the window is answered", until(lambda: level("alice") == 2, 15)
           and "Writes to Claude" in view("alice"), view("alice")[:1200])
     check("bob reads it on his own page, and cannot press it", until(lambda: level("bob", "You") == 2, 15)
@@ -144,8 +145,10 @@ try:
     type_send("alice", "Say a-second")
     same = until(lambda: nxt("alice") == ["Say b-first", "Say a-second"] and nxt("bob") == nxt("alice"), 10)
     check("both pages show the same Next, in the order sent", same, f"{nxt('alice')} / {nxt('bob')}")
-    check("alice's box says it goes after hers", "Goes after yours" in view("alice"), view("alice")[-900:])
-    check("bob's box says it goes after alice's", "Goes after alice\u2019s" in view("bob"), view("bob")[-900:])
+    over = lambda w: L.ev(P, w, "(()=>{const q=document.querySelector('#dock #next9'),i=[...q?.querySelectorAll('.nxw9i')||[]].at(-1),t=document.querySelector('#msg');"
+                          "return !!i&&i.getBoundingClientRect().bottom<=t.getBoundingClientRect().top&&i.querySelector('.nxw9h b').textContent})()")
+    check("what waits stands over alice's box, hers last, so it goes after hers", over("alice") == "You", over("alice"))
+    check("what waits stands over bob's box, alice's last, so his goes after hers", over("bob") == "alice", over("bob"))
     who_next = lambda w: L.ev(P, w, "[...document.querySelectorAll('#next9 .nxw9h b')].map(e=>e.textContent)") or []
     check("each sees who wrote what waits", who_next("alice") == ["bob", "You"] and who_next("bob") == ["You", "alice"],
           f"{who_next('alice')} / {who_next('bob')}")

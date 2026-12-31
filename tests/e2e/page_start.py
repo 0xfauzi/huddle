@@ -641,18 +641,18 @@ def part_again():
         files = until(lambda: S.text_of(f).split()[before:] or None, 30)
         P.B("open", "alice3", file=files[-1], width=1440, height=900)
         P.click("alice3", "Open", ms=30000)
-        P.click("alice3", "Let this page act", ms=30000)
-        # the code stands big under "This page only watches", where Send was
+        P.click("alice3", "Write and answer here", ms=30000)
+        # the code stands big under "This page is only for reading", where Send was
         code = until(lambda: P.do("alice3", "eval", js="[...document.querySelectorAll('p.big')].map(e=>e.textContent.trim()).find(t=>/^[A-Z0-9]{4,8}$/.test(t))||null"), 20)
         w = P.answer_window("alice", code)
-        P.check("the window for Let this page act speaks of the page that asked, not of a terminal or a command",
+        P.check("the window for Write and answer here speaks of the page that asked, not of a terminal or a command",
                 "the one your own Huddle page shows now" in w and "the code Huddle's page shows" in w and "terminal" not in w
                 and "huddle live" not in w, w)
         P.opened["alice3"] = True
         P.fill("alice3", "What should Claude do?", "From the new page")
         P.click("alice3", "Send to Claude")
         P.see("alice3", "fake reply to: From the new page", ms=30000)
-        P.see("alice", "This page only watches", ms=30000)
+        P.see("alice", "This page is only for reading", ms=30000)
         P.check("... the new page acts once she confirmed, and the first one only watches", True)
         # Codex is not on this computer: New session offers Claude Code alone, and sends nobody to a terminal.
         P.click("alice3", "Project")

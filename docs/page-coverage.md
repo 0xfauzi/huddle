@@ -213,9 +213,9 @@ A row whose check fails in the tour fails the part.
 
 | Key | Where on the page, or why no screen | Checked |
 |---|---|---|
-| `huddle task` | The project day: Work asked for, under New session | `tests/e2e/tasks.py` |
-| `huddle task list` | The project day: Work asked for, grouped Waiting for you, Open, Blocked, With someone no longer in the project, and Done, declined or cancelled (the last five, the rest behind Show N more) | `tests/e2e/tasks.py` |
-| `huddle task list --all` | The project day: Show N more under Done, declined or cancelled | `tests/e2e/tasks.py` |
+| `huddle task` | The project day: Work asked for, under the day; Ask for work and Hand over beside the people | `tests/e2e/tasks.py` |
+| `huddle task list` | The project day: Work asked for: what waits for you, open, blocked, with someone no longer in the project, then done, declined or cancelled (the last five, the rest behind Show N more) | `tests/e2e/tasks.py` |
+| `huddle task list --all` | The project day: Show N more, done, declined or cancelled | `tests/e2e/tasks.py` |
 | `huddle task list --json` | No screen: agents and scripts | - |
 | `huddle task list --project` | The project day of that project: each project's day shows its own | `tests/e2e/tasks.py` |
 | `huddle task show` | The project day: a task's title opens it whole under its row, with what happened, oldest first | `tests/e2e/tasks.py` |
@@ -254,7 +254,7 @@ A row whose check fails in the tour fails the part.
 | `huddle watch` | The project day: each session as it runs, what it changed | `day = Running now` |
 | `huddle watch --project` | The project day: one project at a time | `day = Settings` |
 | `huddle watch --person` | Team: a teammate, Since the team began | `person = Since the team began` |
-| `huddle watch --since` | The day; This week; Earlier | `day = Earlier` |
+| `huddle watch --since` | The day; Before today; Earlier | `day = Earlier` |
 | `huddle watch --json` | No screen: agents and scripts | - |
 | `huddle watch --once` | No screen: agents and scripts | - |
 | `huddle digest` | What a day or a week came to (`sum.js`, from `GET /api/sum`): the project day, Before today, Last week or Yesterday or a day of the last eight; Team, Last week | `day > Last week = What changed most` |
@@ -452,7 +452,7 @@ A row whose check fails in the tour fails the part.
 | The window cannot be shown here: say why and what to do | Every place: a line at the top, and each action that needs the window marked | story:team |
 | About: version, the fonts' licence | Network, storage: Huddle 0.1.0, Read the licence | `more > About this Huddle = Read the licence` |
 | Leaving a live session by closing the page: the others see "left" in about two seconds, not half a minute | No screen of its own: the page says goodbye as it closes (`POST /api/bye`) | e2e:record |
-| Since you left: back in a session one left, what happened meanwhile (turns by whom, decisions, who came and went) | Session: the right column, Since you left (N minutes), Read the record | e2e:record |
+| While you were away: back in a session one left, what happened meanwhile (turns by whom, decisions, who came and went) | Session: the right column, While you were away, 15:02 to 15:14, Read the record | e2e:record |
 | A decision written down in a live session, seen by everyone in it | Session: Write down a decision (the host); each decision under what waits, who and when | e2e:record |
 | A guest whose computer stops answering for a short while: the host reads away, with when that ends, and Take back; back in time they have the wheel or the right to write again | Session: the guest's row on the host's page | `tests/e2e/back_soon.py` |
 | Your own suggestion that waits: Take back; after your Huddle starts again it is there, or what became of it | Session: You suggest to alice, Take back | `tests/e2e/suggestion_back.py` |
@@ -462,7 +462,7 @@ A row whose check fails in the tour fails the part.
 | The sender's way back: Shown to alice, given to alice's Claude Code, alice said not now | Project: a session's messages | e2e:lines |
 | Status lines (Claude Code, tmux, Antigravity) and Codex's footer: who is here, who drives, "1 from bob: can you pair at 3?", never marking it read, every 2 s | No screen: `huddle statusline`, Codex's statusline provider on `huddle mcp` | e2e:lines |
 | Words as they are written: the agent's answer appears in the running turn as it is written, on the host's page and each guest's (Session: the newest words at the bottom of the turn's column, in ink; Turn: under the prompt, as the finished words will stand, following the end only while the reader is at the end); the finished message takes their place where they stood | Session; Turn, while a turn runs | `tests/e2e/words.py` |
-| Writing together in a live session: the mark that someone writes, their words as they type, one box written by several | Session: the line under the box (Write unseen, Show the words, Write together, Write alone, Hide them); Take in for the driver | e2e:writing |
+| Writing together in a live session: the mark that someone writes, their words as they type, one box written by several | Session: the line over the box, pressed: They see nothing of it, They see that you are writing, They see your words as you write, They write in this box with you; Take in for the driver | e2e:writing |
 | Pointing at a line: Point here on a line of the code in Claude's answer (Turn or Session), a few words why, Point; the line marked in one's colour; "You point at line 11 ... bob sees it; it fades when the next turn ends. Take it back"; the point faded | Turn and Session: a line of code in Claude's answer; the session's column | e2e:point |
 | Pointed at: "bob points at retry.py, line 11, in Claude's answer", the line, the words, Put in my prompt (fills the box, sends nothing), Open the turn (Open the file for a point from `/point FILE:LINE`); the line marked where one looks at it (Turn, Session, File by line number); a stroke from the pointer's strand down to the turn | The session's column; Turn, Session, File; the strands | e2e:point |
 | A teammate's Huddle too old to see points | The session's column: "carol's Huddle is too old to see points." | e2e:point |

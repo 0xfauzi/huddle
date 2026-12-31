@@ -44,7 +44,8 @@ function el(sid,t,open){const w=W.get(sid);const e=C.h('div',{cls:open?'said ful
 function fill(e,first){const w=W.get(e.dataset.w9);if(!w)return;const all=(e._said?e._said+'\n\n':'')+w.text;
  const sc=e._open?document.getElementById('scroll'):null,end=first?FOLLOW.get(e.dataset.w9):atEnd(sc,e);if(e._open&&!first)FOLLOW.set(e.dataset.w9,end);
  if(e._open){e.replaceChildren(...C.md(all))}
- else{/* as the finished words will be drawn; the column shows the newest at its bottom */e.replaceChildren(...C.md(all))
+ else{/* as the finished words will be drawn; the column shows the newest at its bottom */e.replaceChildren(...C.md(all));/* its end, the newest words, stays over the box to write in: the column is no higher than the room there is, where that is three lines or more */
+  requestAnimationFrame(()=>{const s9=document.getElementById('scroll');if(!s9||!e.isConnected)return;const r=Math.floor((s9.getBoundingClientRect().bottom-e.getBoundingClientRect().top-s9.scrollTop-20)/19)*19;e.style.maxHeight=r>=57?Math.min(r,innerHeight>1000?380:285)+6+'px':''});
   /* the fade at the top only once the words reach past the column */requestAnimationFrame(()=>{/* (words past its top are above it: the column's own height does not count them) */let hg=0;for(const k of e.children)hg+=k.getBoundingClientRect().height+6;e.classList.toggle('all9',hg<=e.clientHeight+1)})}
  if(end&&sc){if(first)requestAnimationFrame(()=>toEnd(sc,e));else toEnd(sc,e)}}
 /* the Turn view drew the finished words of a turn whose words it followed to the end: the end stays in sight while the page settles */

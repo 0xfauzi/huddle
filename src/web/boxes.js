@@ -32,7 +32,7 @@ function one(b){const name=h('b',{},b.name),out=[];
  else out.push(h('p',{cls:'sent2'},name,`, last used ${ago(b.last_used)}, ${unread(b)}.`,listen));
  const q=asking(b);if(q||doing)out.push(q||doing);if(ui.bad&&ui.badFor===b.name)out.push(D.bad(ui.bad));return out}
 HUD.boxes={load,part(){if(!L&&!loading&&!err)load();const b=h('div',{cls:'bx9'},h('h2',{cls:'h9b'},'Your mailboxes here'));
- if(!L){b.append(D.say(err||'Reading your mailboxes\u2026','m'));return b}
+ if(!L){b.append(err?D.say(err,'m'):HUD.teamdraw.rows('Reading your mailboxes'));return b}
  const live=L.boxes.filter(x=>!x.away),away=L.boxes.filter(x=>x.away);
  if(L.boxes.length<2)b.append(h('p',{cls:'say m'},`A script or agent here with a name of its own gets one too: teammates write to ${L.person}/ and that name.`));
  for(const x of [...live,...away])b.append(...one(x));

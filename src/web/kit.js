@@ -110,8 +110,9 @@ const seen=()=>{const M=new Map,n=new Map,W=innerHeight,put=(k,e)=>{const r=e.ge
  return M};
 const run=e=>e.getAnimations().some(a=>!a.glide&&a.playState==='running'),busy=e=>e.hasAttribute('data-moves')/* (what moves in it is its own) */||run(e)||!!e.ownerSVGElement&&run(e.ownerSVGElement);
 /* where the page is: a place, a project or a session of its own. Between two of them nothing glides */
-let IN=false;K.glide=(f,where)=>{if(IN||C.still.matches||document.hidden||HUD.zoom?.hand())return f();IN=true;let r;const f0=f;f=()=>{try{r=f0()}finally{IN=false}};glide(f,where);return r};
-const glide=(f,where)=>{const w0=where(),byHand=performance.now()-HAND<1600,S0=document.querySelector('#side,#side9'),r0=S0?.getAnimations().find(a=>a.glide&&a.in9&&a.playState==='running'),t0=r0?.startTime,o=seen(),sc=document.querySelector('#scroll').scrollTop,g0=S0&&byHand&&innerWidth>=900&&getComputedStyle(S0).position==='fixed'?ghost(S0):null;f();if(g0&&!document.querySelector('#side,#side9'))leave(g0,'side');
+let IN=false;/* `was`: the place the last drawing was of, where the page has changed its place before it asks to be drawn */
+K.glide=(f,where,was)=>{if(IN||C.still.matches||document.hidden||HUD.zoom?.hand())return f();IN=true;let r;const f0=f;f=()=>{try{r=f0()}finally{IN=false}};glide(f,where,was);return r};
+const glide=(f,where,was)=>{const w0=was??where(),byHand=performance.now()-HAND<1600,S0=document.querySelector('#side,#side9'),r0=S0?.getAnimations().find(a=>a.glide&&a.in9&&a.playState==='running'),t0=r0?.startTime,o=seen(),sc=document.querySelector('#scroll').scrollTop,g0=S0&&byHand&&innerWidth>=900&&getComputedStyle(S0).position==='fixed'?ghost(S0):null;f();if(g0&&!document.querySelector('#side,#side9'))leave(g0,'side');
  if(where()!==w0){const R=['#proj','#p9'].map(q=>document.querySelector(q)).find(x=>x&&!x.hidden);if(R&&byHand&&!busy(R))go(R,[{opacity:.25},{opacity:1}],200);return}
  if(document.querySelector('#scroll').scrollTop!==sc)return;const side=document.querySelector('#side,#side9'),fresh=side&&(!S0&&byHand||r0!=null);/* (a panel drawn again while it still comes in goes on coming in, whole) */if(fresh){const a=go(side,[{clipPath:'inset(0 0 0 100%)',transform:'translateX(28px)'},{clipPath:'inset(0 0 0 0)',transform:'none'}],MS+40);a.in9=1;/* (by the clock, not by the last frame drawn: that is behind while the page is busy) */if(t0!=null)a.startTime=t0}
  const N=seen(),mv=[],nw=[];for(const[k,b]of N){if(fresh&&side.contains(b.e))continue;const a=o.get(k);if(!a){nw.push(b.e);continue}const dx=a.x-b.x,dy=a.y-b.y,svg=b.e.ownerSVGElement,sx=svg&&b.w>1?a.w/b.w:1,sy=svg&&b.h>1?a.h/b.h:1;if(Math.abs(dx)<1.5&&Math.abs(dy)<1.5&&Math.abs(b.w*(sx-1))<2)continue;mv.push([b.e,dx,dy,sx,sy])}
@@ -181,7 +182,7 @@ K.btn=(icon,word,f,o={})=>{const b=h('button',{cls:(o.open?'k o':'k')+' ki9','da
    The line under it names where the band ends, and the stop one looks at. */
 const LOOK=new Map;
 K.band=o=>{const n=o.stops.length,at=o.at,last=n-1,look=LOOK.get(o.key),is=look!=null&&look<n?look:at;
- const said=look==null&&o.wait!=null&&o.wait!==at?'Waits for your yes in Huddle’s window':is<0?o.none||'Nothing':o.stops[is][2]+(look===at&&!o.fixed&&at>=0&&(at>0||o.empty)?'. '+(o.undo||'Press to take it back'):'');
+ const said=look==null&&o.wait!=null&&o.wait!==at?'Waits for your yes in Huddle’s window':is<0?o.none||'Nothing':(u=>/* (a stop's fourth: fewer words for the one line under a name, and how to undo in its place) */u&&o.stops[is][3]?u:(o.stops[is][3]||o.stops[is][2])+(u?'. '+u:''))(look===at&&!o.fixed&&at>=0&&(at>0||o.empty)?o.undo||'Press to take it back':'');
  /* looked at: it shows how far it would reach (the words under it say the same) */const wt=o.wait!=null&&o.wait!==at?o.wait:!o.fixed&&is!==at&&is>=0?is:null,peek=wt!=null&&wt===is&&wt!==o.wait;
  const pos=i=>last?`calc((100% - 34px)*${+(i/last).toFixed(4)})`:'0px';
  const g=h('div',{cls:'kn9'+(o.who?'':' ink')+(o.fixed?' fixed':'')+(at<0?' none':'')+(wt==null?'':(peek?' peek':'')+(wt>at?' asks':' asks drops')),role:'group','aria-label':o.label,'data-n':n},

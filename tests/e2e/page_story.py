@@ -368,6 +368,11 @@ os.execv("{BIN}", ["{BIN}", "fake-claude-stream", *a])
             with open(os.path.join(self.hh(who), "config.toml"), "a") as f:
                 f.write('[notify]\nshow = "words"\n')
 
+    def sees(self, who, way):
+        """The line over the box: what the others see while this person writes: none, mark, words or open (both write)."""
+        self.do(who, "click", sel="[data-k^='mode:sees:']")
+        self.do(who, "click", sel=f".md9.open [data-m='{way}']")
+
     def confirm(self, who, cancel=False):
         """Huddle's window opened for what the person just asked: read the code off the page, type it in the window."""
         code = self.code_shown(who)
