@@ -120,7 +120,6 @@ or keeps someone out. Everything else is written here and does not hold anything
 - Four words are looked for on the local network by multicast (mDNS). With about ten Huddles started at once on one
   machine (page_start.py, all parts together) a search sometimes finds nobody in its 30 s; alone it works each time. Not
   yet measured on a real network with many Huddles. An invitation carries its own address and does not depend on this.
-- "Copy its address" (reach.js) in the session's header is still an underlined action.
 - Who was handed a session's answers is known only to its host's page and to that person's: another guest reads "Only
   alice can answer" also when carol may. The host's info would have to carry it to every guest.
 - A live session's strands stand 56 px apart and those of an ended one 47 px: they move once when it ends.

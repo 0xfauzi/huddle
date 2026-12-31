@@ -362,10 +362,11 @@ def part_live_last():
         send(P, "alice", "Read src/lib.rs")
         P.see("alice", "fake reply to: Read src/lib.rs", ms=30000)
 
-        # bob asks to join from the page: his message panel stays open; let in, he joins from over it
+        # bob asks to join from the page and opens the panel for a note; let in, he joins from over it
         P.open_huddle("bob")
         P.click("bob", "Ask to join")
         P.see("bob", "Asked alice to let you join", ms=15000)
+        P.click("bob", "Add a note", loose=True, ms=15000)
         P.click("alice", "Project")
         P.see("alice", "Let bob join", ms=30000)
         P.click("alice", "api")

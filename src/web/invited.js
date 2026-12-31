@@ -99,10 +99,19 @@ I.asks=new Map;
 I.asked=sid=>I.asks.get(sid)?.at?I.asks.get(sid):null;
 const W=()=>HUD.screens.write;
 /* write: the panel opens beside the project day; called from the panel's own way in (toPerson), it opens there at once */
-I.askJoin=async(host,sx,proj,here)=>{const lab=sx.label||'it';if(I.asks.get(sx.id)?.busy)return;I.asks.set(sx.id,{busy:1});C.redraw();
+I.askJoin=async(host,sx,proj,here)=>{const lab=sx.label||'it';if(I.asks.get(sx.id)?.busy)return;I.asks.set(sx.id,{busy:1,at0:Date.now(),host,proj});C.redraw();
  try{await W().sendToPerson(host,`Can I join ${lab}?`,{session:sx.id,ask:true});I.asks.set(sx.id,{at:Date.now(),host,proj});C.say(`Asked ${host} to let you join ${lab}.`)}
- catch(e){I.asks.delete(sx.id);C.say(`Not asked: ${e.message}`);C.redraw();return}
- if(here)W().toPerson(host,proj,'',{session:sx.id});else I.note(sx,proj);C.redraw()};
+ catch(e){I.asks.delete(sx.id);C.say(`Not asked: ${e.message}`);C.failed?.('ask:'+sx.id,`Not asked: ${e.message}`);C.redraw();return}
+ if(here)W().toPerson(host,proj,'',{session:sx.id});C.refetch?.(60);C.redraw()};
+/* The ask on the project's day, in the row of the session it is about, and nothing opens over it: this person's strand comes
+   from the right of now and stands as far from the host's as the ask has got (draw.js, reach). What is said is what the host's
+   computer told: that it is there, that the host was told, that they saw it. A "Not now" is told as seen, no more */
+I.askHere=(sx,proj,b)=>{const r=b?.getBoundingClientRect();I.from=r?.width?{sid:sx.id,t:performance.now(),w:r.width,h:r.height}:null;I.askJoin(sx.person,sx,proj)};
+I.lastAsk=sx=>(C.view()?.messages||[]).filter(m=>m.dir==='sent'&&m.place?.ask&&m.place.session===sx.id).sort((a,b)=>b.at-a.at)[0]||null;
+I.door=(sx,o)=>{const a=I.asks.get(sx.id),m=I.lastAsk(sx);if(!a&&!m||sx.end)return null;const p=sx.person,st=a?.busy?null:m?.stage,t=m?.stage_at?C.hm(m.stage_at):'',ans=m&&(st==='replied'||(C.view()?.messages||[]).some(q=>q.reply_to===m.id)),away=!sx.online||st==='offline';
+ const[gap,said]=o.join?[0,'It runs now']:ans?[30,`${p} answered${t?' at '+t:''}`]:st==='seen'?[30,`${p} saw it at ${t}`]:away&&!['accepted','told','shown','handed_to_agent'].includes(st)?[190,`Goes when ${C.poss(p)} computer is back`]:st==='shown'?[66,`On ${C.poss(p)} Huddle page, not seen yet`]:st==='told'?[66,`${p} was told, and has not seen it yet`]:st==='accepted'||st==='handed_to_agent'?[104,`On ${C.poss(p)} computer, not seen yet`]:st==='rejected'||st==='expired'?[190,st==='expired'?'Nobody answered it for a day':`${C.poss(p)} Huddle did not take it`]:[190,'On its way'];
+ const el=I.from?.sid===sx.id?performance.now()-I.from.t:1e9,f=el<400?{w:I.from.w,h:I.from.h,dy:13}:null,new9=el<700,box=h('div',{cls:'door9'+(new9?' new9':'')+(o.stub?' sm9':''),'data-ask':st||(a?.busy?'going':'sent')},h('b',{},o.join?`${p} lets you in`:`You asked ${p} to let you in`),D.reach({key:'ask:'+sx.id,to:p,w:o.w,lead:o.lead,stub:o.stub,gap:o.stub?gap*.6:gap,ring:gap===30,still:away||st==='rejected'||st==='expired',from:f}),
+  h('div',{cls:'door9l'},h('span',{role:'status'},said),o.join?h('button',{cls:'k s','data-k':'door-join:'+sx.id,on:o.join},'Join'):a?.busy?null:ans?h('button',{cls:'lnk','data-k':'door-read:'+sx.id,on:()=>C.openSide({talk:sx.id})},'Read it'):st==='rejected'||st==='expired'||st==='seen'&&Date.now()-(m.stage_at||0)>36e5/* seen an hour ago and not answered: a "Not now" is not told, so asking once more is the way on */?h('button',{cls:'lnk','data-k':'door-again:'+sx.id,'aria-label':`Ask ${p} again to let you join ${sx.label||'the session'}`,on:()=>I.askHere(sx,o.proj)},'Ask again'):h('button',{cls:'lnk','data-k':'door-note:'+sx.id,'aria-label':`Add a note to your ask to join ${sx.label||'the session'}`,on:()=>{if(!I.asks.get(sx.id))I.asks.set(sx.id,{at:m.at,host:p,proj:o.proj});I.note(sx,o.proj)}},'Add a note')));if(new9)box.style.setProperty('--d9',`${Math.round(240-el)}ms`);return box};
 /* the note goes to the same person about the same session: it points to it, and does not ask a second time */
 I.note=(sx,proj)=>{const a=I.asks.get(sx.id);if(!a?.host)return;HUD.nav.project(proj||a.proj);requestAnimationFrame(()=>HUD.core.openSide({talk:sx.id,ask:1}))};
 /* every way to ask through the writing panel (the project day's row, a person's panel) comes here first */
@@ -110,7 +119,7 @@ I.askFrom=(host,proj,place)=>{if(!W()?.sendToPerson)return false;const sx=(C.vie
  if(I.asks.get(sx.id)?.busy)return true;if(I.asks.get(sx.id)?.at){W().toPerson(host,proj,'',{session:sx.id});return true}I.askJoin(host,sx,proj,true);return true};
 /* the button where Ask to join stood: Ask to join, Asking, or (asked) Add a note */
 I.askLabel=(sx,one,nm)=>{const a=I.asks.get(sx.id);return a?.busy?'Asking':a?(one?'Add a note':`Add a note about ${nm}`):(one?'Ask to join':`Ask to join ${nm}`)};
-I.askAct=(host,sx,proj)=>{const a=I.asks.get(sx.id);if(a?.busy)return;if(a)I.note(sx,proj);else I.askJoin(host,sx,proj)};
+I.askAct=(host,sx,proj)=>{const a=I.asks.get(sx.id);if(a?.busy)return;if(a)I.note(sx,proj);else{HUD.nav.project(proj);I.askJoin(host,sx,proj)}};
 
 /* page.js, once per draw of a live session: o = {at, todo, kids, tiny, me, n} */
 /* whether another invitation can be made now, as the press that opens the form for it (room.js: Ask someone in, Someone new) */

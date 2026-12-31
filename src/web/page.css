@@ -2431,20 +2431,15 @@ header.more9h~#scroll{opacity:.28;transition:opacity .18s}
 header.kl9>.kb9,header .kl9>.kb9,header .kl9>.told9a .kb9{align-self:center;margin-top:0;margin-bottom:0;transform:none}#waits>.k.k{min-width:min(180px,100%)}
 #waits.f3 .d9:not(.dl9){display:none}/* (short of room, a time that is no deadline gives way first) */
 .gone9{position:fixed;left:0;top:0;width:0;height:0;pointer-events:none}/* (the picture of what closed, on its way: kit.js) */
-/* ---------- waiting (kit.js K.wait): five waits, one clock ---------- */
-.wait9{display:flex;align-items:center;gap:14px;min-height:28px;font-size:16px;line-height:22px;color:var(--ink)}.wait9>span{min-width:0;text-wrap:pretty}.wait9>time{color:var(--mid);font-size:14px;white-space:nowrap;font-variant-numeric:tabular-nums}.wait9>time:empty{display:none}
-.wt9d{flex:none;overflow:visible;--t9:2.4s}.wt9d.calm9{--t9:7.2s}.wt9d path{fill:none;stroke-linecap:round}
-.wt9d .wt-h{stroke:var(--bar);stroke-width:1.5}.wt9d .wt-b{stroke-width:4}.wt9d .wt-g{stroke:var(--bar);stroke-width:1.5;stroke-dasharray:.1 7}
-.wt9d .wt-s{stroke-width:4;animation:wt-s var(--t9) cubic-bezier(.45,0,.55,1) var(--w9) infinite}@keyframes wt-s{0%,100%{transform:none}50%{transform:translateX(74px)}}
-.wt9d .wt-f{stroke-width:4;transform-origin:2px 0;transition:transform .32s cubic-bezier(.2,.75,.2,1)}
-.wt9d .wt-r{fill:var(--bg);stroke-width:2.5;transform-box:fill-box;transform-origin:center}.wt9d .wt-r.off{opacity:.45}
-.k-person .wt-r,.k-person .wt-u{animation:wt-r var(--t9) ease-in-out var(--w9) infinite}@keyframes wt-r{0%,100%{transform:none}50%{transform:scale(1.28)}}
-.wt9d .wt-r.of{stroke:var(--bar)}.k-person .wt-r.of{animation:none}.k-person .wt-u{fill:none;stroke-width:2.5;stroke-dasharray:1 1;transform:rotate(-90deg);transform-box:fill-box;transform-origin:center;animation:wt-u 1s linear both}@keyframes wt-u{to{stroke-dasharray:0 1}}
-.wt-d.go{animation:wt-d .62s cubic-bezier(.4,0,.2,1) .1s backwards}@keyframes wt-d{from{transform:translateX(-62px)}}
-.k-you .wt-w{fill:var(--ink);transform-box:fill-box;transform-origin:center;animation:wt-w var(--t9) ease-in-out var(--w9) infinite}@keyframes wt-w{0%,100%{transform:none}50%{transform:scaleY(.6)}}
-.wt9d .wt-l{stroke-width:3}.wt9d .wt-a{animation:wt-a 2.4s linear var(--w9) infinite}.wt9d .wt-a.n1{animation-delay:calc(var(--w9) - 1.2s)}@keyframes wt-a{0%{transform:translate(86px,10px) scale(.2)}22%{transform:translate(68px,10px)}78%{transform:translate(24px,10px)}100%{transform:translate(6px,10px) scale(.2)}}
-.k-agent .wt-n{transform-box:fill-box;transform-origin:center;animation:wt-n 1.2s ease-in-out var(--w9) infinite alternate}@keyframes wt-n{to{transform:scale(1.3)}}
-@media(prefers-reduced-motion:reduce){.wt9d *{animation:none!important;transition:none!important}.wt9d .wt-a.n0{transform:translate(28px,10px)}.wt9d .wt-a.n1{transform:translate(58px,10px)}}
+/* ---------- what one asked, on the other side of now (draw.js reach, invited.js door) ---------- */
+.rch9{display:block;overflow:visible;pointer-events:none}.rch9 path,.rch9 rect{fill:none;stroke-linecap:round}.rch9 .rch-h{stroke:var(--bar);stroke-width:1}.rch9 .rch-h.off{stroke-dasharray:.1 6;stroke-width:1.5}.rch9 .rch-s,.rch9 .rch-l,.rch9 .rch-e{stroke-width:4}.rch9 .rch-e{stroke:var(--by)}.rch9 .rch-l{stroke:var(--by);transition:stroke-dashoffset .7s cubic-bezier(.5,0,.2,1)}.rch9 .rch-b,.rch9 .rch-p{fill:var(--by)}.rch9 .rch-p{opacity:0}
+.rch9 .rch-r{fill:var(--bg);stroke-width:3;transform-box:fill-box;transform-origin:center;transform:scale(0);transition:transform .32s cubic-bezier(.2,.75,.2,1)}.rch9 .rch-r.on{transform:none}
+.rch9 .rch-b{opacity:0;transform:translate(var(--e),12px) scaleY(.32)}.rch9:not(.rest9) .rch-b{animation:rch-b 5s linear 1.4s infinite}.rch9:not(.rest9) .rch-l{animation:rch-l 5s linear 1.4s infinite}
+@keyframes rch-b{0%{opacity:1;transform:translate(var(--e),12px) scaleY(.32);animation-timing-function:cubic-bezier(.5,0,.8,.7)}12%{transform:translate(calc((var(--e) + var(--g))/2),12px);animation-timing-function:cubic-bezier(.2,.3,.5,1)}23.9%{opacity:1}24%,100%{opacity:0;transform:translate(var(--g),12px) scaleY(.32)}}
+@keyframes rch-l{0%,20%{translate:0}26%{translate:-9px 0;animation-timing-function:cubic-bezier(.3,0,.3,1)}40%,100%{translate:0}}
+.door9{display:block}.en>.door9w{position:absolute;left:0;top:100%;width:calc(100% - 90px);font-size:14px;line-height:19px;margin-top:4px}.door9.sm9~.door9w{position:static;display:block;width:auto}.door9>b{line-height:22px;white-space:nowrap}.door9l{display:flex;justify-content:space-between;align-items:baseline;gap:16px;min-height:22px;line-height:22px}.door9l{position:relative}.door9l .k{position:absolute;right:0;top:2px;margin:0}.door9.sm9 .door9l .k{position:static;margin:4px 0 0 auto}.door9l .lnk{flex:none;font-size:14px}
+.door9.new9>b,.door9.new9>.door9l{animation:door9 .2s var(--d9,0s) backwards}@keyframes door9{from{opacity:0}}
+@media(prefers-reduced-motion:reduce){.rch9 *{animation:none!important;transition:none!important}.door9.new9>*{animation:none!important}}
 /* (a phone: the two ways stand under each other, each whole) */
 @media(max-width:559px){#dock #next:has(.fm8){grid-template-rows:auto auto auto auto}#dock #next:has(.fm8)>.act>.fm8{flex-wrap:wrap;height:auto;min-height:34px;gap:0 16px}#dock .fm8>*{min-height:28px;max-width:100%}#dock .fm8 .md9l{max-width:calc(100vw - 32px)}}
 /* (and a person's name stands over their band there: the column has no room for both on one line) */
