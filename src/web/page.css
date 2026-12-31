@@ -227,7 +227,7 @@ button.wy9::after{content:none}button.wy9{animation:bre9 2.4s ease-in-out var(--
 /* start */
 #start{position:relative;min-height:calc(100vh - 44px);padding:34px 0 40px}/* (every step's first line stands at one height) */
 #start .mark{font-size:15px;font-weight:600;letter-spacing:-.01em;margin:0 0 38px;display:flex;flex-wrap:wrap;gap:4px 18px;align-items:baseline}#start.tight .mark{margin-bottom:22px}
-#start .mark span{font-weight:400;color:var(--mid)}
+#start .mark>span{font-weight:400;color:var(--mid)}#start .mark>.kb9{align-self:center;margin:-10px -10px -10px -10px}#start .fk9p{position:absolute;margin:0;white-space:nowrap}
 /* what waits, in the start screen's own header row once in a team (start.js waitLine): as the page header's #waits */
 #start .mark .jw9{margin:-9px 0 -9px auto;display:flex;align-items:center;gap:14px;min-width:0;max-width:100%}#start .mark .jw9 span{color:inherit;font-weight:inherit}
 #start .mark .jw9>.k{display:inline-flex;white-space:nowrap;max-width:min(46vw,560px);min-width:0}#start .mark .jw9>.k .t9{overflow:hidden;text-overflow:ellipsis;min-width:0;flex:0 1 auto}#start .mark .jw9>.k .d9{flex:none}#start .mark .jw9>.k .b9{overflow:hidden;text-overflow:ellipsis;min-width:0;flex:0 1000 auto;font-weight:400}#start .mark .jw9>.lnk{white-space:nowrap;font-size:15px;font-weight:400}
@@ -2258,7 +2258,7 @@ section.fold9 svg path.tm-hair{stroke-linecap:round}
 #start .inv9i small{display:block;font-size:13px;line-height:18px;color:var(--mid)}#start .inv9i p{margin:4px 0 0;font-size:15px;line-height:21px}
 @media(max-width:899px){#start .way9s{font-size:21px;line-height:32px;margin-top:28px}}
 #start .lede2{max-width:660px}#start.way9 .fork span{font-size:15px;line-height:21px}
-#start .way9n{color:var(--mid)}#start .way9s{margin-top:34px}#start .way9s.rest9{margin-top:0}#start :is(.way9f,.way9w)+.way9s.rest9{margin-top:26px}
+#start .way9n{color:var(--mid)}#start .way9s{margin-top:34px}#start .way9s.rest9{margin-top:0}#start .way9s.rest9>span{min-height:52px;line-height:52px}#start :is(.way9f,.way9w)+.way9s.rest9{margin-top:26px}
 #start .step9 .f9.code{padding-right:76px}#start .way9b>.lnk{display:block;width:fit-content}
 /* the invitation inside a live session (invited.js, picture 4): under the host's strand, a hair to an open ring */
 #map .iv9.w{position:relative;overflow:visible;padding:62px 0 40px 140px;align-self:start}
@@ -2272,7 +2272,7 @@ section.fold9 svg path.tm-hair{stroke-linecap:round}
 #map .iv9:not(.w){margin:0 0 22px}#map .iv9:not(.w) .iv9who{font-size:17px;line-height:22px}
 #todo>.iv9col{margin:0 0 22px 22px}
 /* the invitation's two controls, together; copy is the one that matters, in ink */
-.iv9act{display:flex;flex-wrap:wrap;gap:4px 22px;align-items:center}.iv9act .ka9.iv9cp{color:var(--ink)}.iv9mk>p{margin:0 0 8px}#map.tiny #todo>.iv9col{margin-left:0}#todo .iv9col .lnk{font-size:15px}#todo .iv9col>*+*{margin-top:12px}
+.iv9act{display:flex;flex-wrap:wrap;gap:4px 22px;align-items:center}.iv9mk>p{margin:0 0 8px}#map.tiny #todo>.iv9col{margin-left:0}#todo .iv9col .lnk{font-size:15px}#todo .iv9col>*+*{margin-top:12px}
 /* the drawing (journey 6) sets Invite someone else apart from the words check, by about two lines */
 #todo .iv9col>.iv9chk+*{margin-top:40px}
 #todo .iv9end,#todo .iv9said,#todo .iv9chk small{display:block;color:var(--mid);font-size:14px;line-height:19px}

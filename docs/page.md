@@ -868,7 +868,7 @@ thing it is about, ending in an open ring, as pointing at a turn has it. It is n
   ("Guide, step 2 of 5. A session. ..."). 260 ms from step to step; none with reduced motion.
 - **Once on a computer.** The page writes `guide_seen = true` to `config.toml` when the guide first comes. Computers
   that had Huddle before the guide see it once too. Show the guide, on This computer among the rare things and in Find,
-  brings it back, from the team on.
+  brings it back, from the team on. A reload in the middle goes on from the same step (kept for the tab only).
 - **The purpose first.** A page opened by a notification or an invitation has no guide until the person has gone on
   from there, to Team or a project.
 

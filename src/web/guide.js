@@ -57,7 +57,7 @@ const STEPS=[
     const b=first('#side9b[aria-expanded=false]');return b&&{e:b,t:'The side shows who is in this session. Teammates you ask in see it live, can suggest what to write, and drive it when you let them.'}}
    const e=first('#team [data-kit="tm:rights"]');return e&&{e,t:'A teammate you ask into a session sees it live and can drive it when you let them. Who may do what is set here.',draw:'together'}}},
  {id:'waits',name:'What waits for you',on:['team','project','session'],go(){},
-  at(){const w=first('#waits:not([hidden]) .k')||first('.tm-waits .k','.tm-waits'),end=' You find this guide again on This computer.';
+  at(){const w=first('#waits:not([hidden]) .k')||first('.tm-waits .k','.tm-waits'),end=' You find this guide again on This computer, under Network, storage, leaving.';
    if(w)return{e:w,t:'Requests and messages for you come here, on every screen. Answer them in place.'+end};
    return{ghost:true,e:zoom('team'),t:`Nothing waits now. A request or a message for you shows up ${ghostBox()?'here':'at the top'}, on every screen.`+end}}}];
 const by=id=>STEPS.find(s=>s.id===id);
@@ -155,7 +155,7 @@ function look(){
  waitSince=lack=0;const k=f.s.id+'|'+f.t+'|'+(f.draw||''),same=k===last&&!away;shown=f;
  if(!same){last=k;put(f)}else if(performance.now()>placeSoon&&placeSoon){placeSoon=0;stand(box)}}
 function hide(){away=true;last='';waitSince=0;el.root.classList.add('off');el.card.inert=true}
-function put(f){const n=order.length,i=done.size+1,lastOne=!order.some(x=>!done.has(x)&&x!==f.s.id);
+function put(f){keep({order,cur:f.s.id,done:[...done]});const n=order.length,i=done.size+1,lastOne=!order.some(x=>!done.has(x)&&x!==f.s.id);
  const h0=away?0:el.card.offsetHeight;
  el.name.textContent=f.s.name;el.text.textContent=f.t;el.pic.replaceChildren(...(f.draw?[drawing(f.draw)]:[]));el.next.textContent=lastOne?'Done':'Next';
  [...el.steps.children].forEach((p,j)=>p.setAttribute('class',j<i?'is':''));
@@ -172,12 +172,15 @@ function stand(keep,was){const a=target();if(!a)return;const w=el.card.offsetWid
 
 /* ---------- on, back, away ---------- */
 function step(){acted=false;done.add(cur);const n=order.find(i=>!done.has(i));if(!n){end();return}cur=n;by(n).go();track(1200)}
-function end(){if(!G.on)return;G.on=false;const f=el.root.contains(document.activeElement)?shown?.e:null;for(const x of OFF)x();OFF.length=0;cancelAnimationFrame(raf);raf=0;
+function end(){if(!G.on)return;G.on=false;keep(null);const f=el.root.contains(document.activeElement)?shown?.e:null;for(const x of OFF)x();OFF.length=0;cancelAnimationFrame(raf);raf=0;
  const r=el.root;el.card.inert=true;r.classList.add('off');r.removeAttribute('id');r.classList.add('gone9');setTimeout(()=>r.remove(),C.still.matches?0:220);el=null;
  /* the keyboard goes to what the step was about, never to nothing */if(f?.isConnected&&f.matches('button,a,input,textarea'))f.focus({preventScroll:true});C.say('The guide is closed. It is on This computer.')}
 const OFF=[];
-function begin(){if(G.on)return;G.on=true;const p=place();order=[...(ORDER[p]||ORDER.team)];
- /* with no session to open, working together is told on Team: after who is in it */if(p==='project'&&(alone()||!mineOpen()))order=['day','session','team','together','waits'];else if(p==='team'&&alone())order=['team','together','day','session','waits'];done=new Set;cur=order[0];last='';shown=box=from=null;away=true;acted=false;waitSince=0;make();
+/* where the person is in it, for this tab only: a reload in the middle goes on from the same step, and ending it forgets it */
+const KEPT='huddle.guide',keep=v=>{try{if(v)sessionStorage.setItem(KEPT,JSON.stringify(v));else sessionStorage.removeItem(KEPT)}catch(e){}},
+ kept=()=>{try{const v=JSON.parse(sessionStorage.getItem(KEPT)||'null');return v&&by(v.cur)&&v.order.every(by)?v:null}catch(e){return null}};
+function begin(was){if(G.on)return;G.on=true;const p=place();order=[...(ORDER[p]||ORDER.team)];
+ /* with no session to open, working together is told on Team: after who is in it */if(p==='project'&&(alone()||!mineOpen()))order=['day','session','team','together','waits'];else if(p==='team'&&alone())order=['team','together','day','session','waits'];done=new Set;cur=order[0];if(was){order=was.order;done=new Set(was.done);cur=was.cur}last='';shown=box=from=null;away=true;acted=false;waitSince=0;make();
  const on=(t,e,f,o)=>{t.addEventListener(e,f,o);OFF.push(()=>t.removeEventListener(e,f,o))};
  const m=new MutationObserver(L=>{if(L.some(x=>!el.root.contains(x.target))){placeSoon=placeSoon||performance.now()+500;track(700)}});m.observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['class','hidden','style']});OFF.push(()=>m.disconnect());
  on(window,'resize',()=>{placeSoon=performance.now()+1;track(300)});on(window,'scroll',()=>{placeSoon=performance.now()+300;track(500)},{capture:true,passive:true});
@@ -192,6 +195,7 @@ G.show=()=>{if(G.on)return;if(place()!=='team')HUD.nav.place('team');begin()};
 /* ---------- by itself, once ---------- */
 const BOOT=HUD.boot||{},opened=!!(BOOT.go||BOOT.join);let first9=null,asked=false,timer=0;
 async function maybe(){if(G.on||asked||!HUD.state?.team||document.visibilityState!=='visible'||!HUD.settled?.())return;const p=place();
+ /* the page was loaded again in the middle of it */const was=kept();if(was){if(covered()||!C.view())return;asked=true;clearInterval(timer);begin(was);return}
  /* a page opened for something: not before the person has gone on from there */
  const k=p+'|'+(HUD.nav.shown()||'');if(first9==null)first9=k;if(opened&&first9===k)return;
  if(!ORDER[p]||covered()||!C.view())return;const a=document.activeElement;if(a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))return;

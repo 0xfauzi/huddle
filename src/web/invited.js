@@ -46,7 +46,7 @@ const rowOf=(S,x,wide)=>{const t=I.texts.get(x.id),cp=I.copied?.id===x.id,watch=
   h('b',{cls:'iv9who'},'The person you invited'),
   h('span',{cls:'iv9sub'},`Has not opened it yet. It works once, ${until(x.expires)}.${watch?' They can watch, and not write to Claude.':''}`),
   /* its two controls in one small place (docs/look.md): copy, and take back, which is at once */
-  h('div',{cls:'iv9act'},K().act('copy',cp?'Copied':I.press?.id===x.id?`Press ${I.press.k}`:'Copy the invitation',()=>copy(x),{key:'iv-copy',off:!t,cls:'iv9cp'}),K().act('x','Take it back',()=>back(x),{key:'iv-back'})),
+  h('div',{cls:'iv9act'},K().btn('copy',cp?'Copied':I.press?.id===x.id?`Press ${I.press.k}`:'Copy the invitation',()=>copy(x),{key:'iv-copy',off:!t}),K().act('x','Take it back',()=>back(x),{key:'iv-back'})),
   I.err?.id===x.id?D.bad(I.err.t):null,
   t?[h('small',{cls:'iv9h'},'What they get'),message(t)]:null)};
 /* how it ended, when nobody opened it: one grey line, and the way to another */

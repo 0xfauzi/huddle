@@ -263,10 +263,10 @@ def part_project():
         P.click("alice", "Start a session", loose=True, ms=30000)
         P.see("alice", "Start a session.", ms=20000)
         until(lambda: "code/api" in P.text("alice"), 10)
-        P.see("alice", "Back to api", ms=20000)
+        toapi = until(lambda: ev(P, "alice", "document.querySelector('#start .mark button')?.getAttribute('aria-label')") == "Back to api", 20)
         t = P.text("alice")
         P.check("someone with a team already: the project's Start a session opens the same screen, its folder filled in",
-                "~/code/api" in t and "Start a team without a session" not in t and "Back to api" in t, t[:1200])
+                "~/code/api" in t and "Start a team without a session" not in t and toapi, t[:1200])
         P.shot("alice", "from-project")
         P.click("alice", "Start, and get the invitation")
         P.confirm("alice")
@@ -339,7 +339,7 @@ def part_again():
         P.confirm("alice")
         P.see("alice", "Open it now", ms=40000)
         P.check("slow to open: it says so, with the session and the way back to press",
-                "slow to open here" in P.text("alice") and "Back" in P.text("alice"), P.text("alice")[:900])
+                "slow to open here" in P.text("alice") and ev(P, "alice", "!!document.querySelector('#start .mark button[aria-label=Back]')"), P.text("alice")[:900])
         P.shot("alice", "slow")
         P.check("... and it opens by itself without the answers",
                 until(lambda: ev(P, "alice", "HUD.nav.where()===null"), 8), P.text("alice")[:900])
