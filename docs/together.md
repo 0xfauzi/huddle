@@ -481,6 +481,12 @@ by default), any other after the time the host chose. A session can go on for lo
   says that it did not go in, with a press that puts it back in the box. The host reads whose time ran out and can let
   them back in, by the same one window; they then join again and write as before, unless the host had set them to only
   watch. A right the host took back is not one that ran out, and is never offered again here.
+- **Away** (`src/daemon/away.rs`: what a guest had is held for 5 minutes when their computer stops answering). They still
+  count: the host reads until when at their row and can let them go on, and what is held for them stands. If their time
+  runs out while they are away, held or gone for longer, nothing is held any more and the host reads that it ran out, as
+  for one who is here; back again, they read it from what their own computer holds and can ask. Writing comes back with
+  it only if it was held then or its own right ran out. "Take back", "Only watch" or a revoked right while they are away
+  stays taken back.
 - **Asking** gives nothing. It is taken only from a guest in the session, or one whose time in it ran out, from the
   computer they were in it with; at most 5 in 10 minutes. "Not now" is told to them. A host whose Huddle does not
   announce `longer-v1` cannot be asked: the page says to ask that person yourself.

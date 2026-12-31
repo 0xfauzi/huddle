@@ -1018,7 +1018,7 @@ def part_rejoin():
         a = body(P, "alice")
         P.check("alice reads that bob's computer stopped answering, not that he left",
                 "stopped answering" in a and "bob left" not in a and "left while driving" not in a
-                and "not reached" in a, a[:1500])
+                and re.search(r"\nbob\n(not reached|away)", a) is not None, a[:1500])
         P.cli("bob", "team")
         P.see("bob", "Join again", ms=40000)
         observe(P, "back", n=1500)
@@ -1605,7 +1605,7 @@ def part_guestsleep(driving=False):
         pid = P.pid("bob")
         os.kill(pid, signal.SIGSTOP)
         try:
-            gone = lambda: re.search(r"\nbob\n(not reached|lost)", body(P, "alice"))
+            gone = lambda: re.search(r"\nbob\n(not reached|lost|away)", body(P, "alice"))
             until(gone, 75, step=2)
             time.sleep(3)
             observe(P, "asleep", ("alice",), 1500)

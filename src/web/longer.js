@@ -25,7 +25,7 @@ L.at=(S,p,host)=>{if(!host||!S.live||p===S.host)return null;const g=(state(S.sid
  return h('span',{cls:'lg9'},`until ${C.hm(g.until)}`,act('again','Go on',()=>send(S,'on',p),'on:'+p,{label:`Let ${p} go on`}))};
 
 /* one whose time ran out did not leave */
-L.over=(S,p)=>(ST.get(S.sid)?.d?.guests||[]).some(g=>g.person===p&&g.over&&!g.here);
+L.over=(S,p)=>(ST.get(S.sid)?.d?.guests||[]).some(g=>g.person===p&&g.over&&!g.here&&g.rights.includes('watch-full'));
 
 /* the column beside the session: who asks to go on, whose time ran out; to a guest, until when they may be here */
 L.lines=(S,host)=>{if(!S.live||!S.sid)return[];const d=state(S.sid),out=[];
@@ -35,7 +35,7 @@ L.lines=(S,host)=>{if(!S.live||!S.sid)return[];const d=state(S.sid),out=[];
    if(asks&&!o?.back){const t=`${p} asks to go on in ${label(S)}`;out.push(h('section',{cls:'stop wh9s','aria-label':t},h('h3',{},t),h('p',{},o?`What you let ${p} do here ran out at ${C.hm(o.over)}.`:`What you let ${p} do here runs out at ${C.hm(g.until)}.`),h('div',{cls:'btns'},HUD.kit.btn('again',`Let ${p} go on`,()=>send(S,'on',p),{key:'lg:yes:'+p}),HUD.kit.btn('no','Not now',()=>send(S,'no',p),{key:'lg:no:'+p,open:1}))));continue}
    if(!o)continue;
    if(o.back){if(!o.here)out.push(soft(`${p} can join again.`));continue}
-   out.push(soft(o.here?`${p}\u2019s time to write ran out at ${C.hm(o.over)}.`:`${p}\u2019s time here ran out at ${C.hm(o.over)}.`),row(act('again',o.here?`Let ${p} write on`:`Let ${p} back in`,()=>send(S,'on',p),'back:'+p),act('no','Not now',()=>send(S,'no',p),'rest:'+p,{label:`Not now: ${p}`})))}
+   const wr=!o.rights.includes('watch-full');out.push(soft(wr?`${p}\u2019s time to write ran out at ${C.hm(o.over)}.`:`${p}\u2019s time here ran out at ${C.hm(o.over)}.`),row(act('again',wr?`Let ${p} write on`:`Let ${p} back in`,()=>send(S,'on',p),'back:'+p),act('no','Not now',()=>send(S,'no',p),'rest:'+p,{label:`Not now: ${p}`})))}
   return out}
  const m=d.mine,me=C.me();if(!m)return out;const writes=S.driver===me||(S.info?.writers||[]).some(w=>w.person===me),w=m.watch||{},r=m.drive||{};
  let t=null;

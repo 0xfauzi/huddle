@@ -36,6 +36,51 @@ heavily", then "Yes build it, just ensure it's very well executed with ridiculou
    as the browser's Back; one up where there is none. The tabs never move.
 10. The strands, type, margins and marks stay as they were agreed (soft strands, clean crossings, one filled button, 28 px).
 
+## The frame
+One frame for every screen from 900 px up, so that going from one to the next, or opening something, moves nothing else.
+- **The header is one row, always as high.** From the left: back, the name, what belongs to it (as icons), then what waits,
+  the side's own button, the five tabs, Find. Each stands at the same place on every screen, whether something waits or not.
+  Where the row is full, the name's own words give way; it never takes a second row.
+- **The right column is 360 px**, 28 from the window's edge; what is left of it ends 34 before it. On Team it holds the
+  people, on a project what each session waits for, in a session who is in it and what can be done.
+- **What opens, opens over the right column**, as wide as it, and covers it: a person, Invite, Write, a project's settings.
+  The left does not move, narrow or scroll. Escape and its cross close it, and the keyboard goes back to what opened it.
+- **Find opens over the page**, and pushes nothing.
+- **What waits stands under the headline**, side by side, at most three and then how many more: never beside an empty half.
+- **Room**: 8 px between a control and its own line, 20 between two controls of a group, 44 between groups. Nothing stands
+  alone in the middle of nothing: a screen with little on it says what there is and offers the next step, near the top left.
+- Below 900 px it is one column, and what opens stands over it whole.
+
+## Motion
+Motion here says where a thing came from, where it went, and that a press was heard. It is part of the design of each
+screen, not added at the end.
+- **What it is stays itself.** A session is one strand on the project's day and the band across its own page: going from one
+  to the other, the strand becomes the band, and back. The same for whatever is on both sides of a press: a suggestion that
+  is sent goes from the box to its place on the line, a person who joins comes in on their own strand, a wait that is
+  answered closes into the line it stood on. A thing never vanishes in one place and turns up in another.
+- **What opens, closes the way it came.** The panel comes in from the right and goes out to the right (`K.glide` does both);
+  what hangs under the header comes down from it and goes up into it (`K.come`, `K.leave`). What is taken off the page is
+  gone at once for the program and the keyboard: only its picture goes.
+- **Three lengths, one curve.** 120 ms for the answer to a press or a hover, 200 for what comes or goes in its place, 280 to
+  420 for what travels, more the further it goes. In: `cubic-bezier(.2,.75,.2,1)`. Out: `cubic-bezier(.4,0,.8,.4)`, shorter
+  than in. Nothing takes longer, but for a drawing that draws itself the first time.
+- **Never two things in one place.** What goes uncovers what stands under it; words are never faded through other words. No
+  empty page between two pages.
+- **Drawn again is not moved again.** Huddle draws a screen anew whenever something arrives. A movement on its way goes on from
+  where it was; nothing that stands still starts over.
+- **What waits lives.** Where something is under way for longer than a moment, the drawing shows it going on: the dot on
+  its line, the strand growing at now, the step that is being done. No spinner, no still sentence that ends in dots.
+- **A wait is shown by the drawing of its page**, never by a symbol of its own beside a sentence, and nothing opens over the
+  page for it. Right of now is what has not happened: what one asks of somebody comes from there as one's own strand
+  (`D.reach` in draw.js), and the gap between its end and theirs is how far it has got: on its way, on their computer, told,
+  seen (their end opens into a ring), and where they say yes the two meet. A message that has not arrived stops short of the
+  other's line, an invitation nobody has used is a line with nobody on it, a page that is being read draws its lines in.
+- **Only what is known**: no gap closes by a guessed time, and "saw it" is never "is looking". Now and then a swell runs along
+  the strand and its end leans over; then it rests, three times as long. It lies still where nothing can happen (their
+  computer is away). The pressed button itself becomes the strand.
+- **Look at it frame by frame**: `film()` in `tests/e2e/look.js` puts every frame after a press on one sheet, with its time. The
+  first frame after a press must already differ.
+
 ## The kit (`src/web/kit.js`, `HUD.kit`)
 A screen makes no icon, switch, band, tooltip or segmented choice of its own. Every one takes a `key`, unique on the page and
 the same at each drawing: by it the control stays in place when the screen is drawn again. Handlers use `e.currentTarget`.
@@ -53,6 +98,7 @@ the same at each drawing: by it the control stays in place when the screen is dr
 | `K.one({key,label,opts:[[value,word,icon]],at,set})` | one of a few |
 | `K.who({key,label,people,on:Set,wait:Set,set,say,fixed})` | which people |
 | `K.span({key,label,from,to,set})` | from when to when, on a bar from noon to noon |
+| `K.come(e)`, `K.leave(e,how,ms)` | what opens under the header; the picture of what closes (`side`, `drop`, `fade`), before it is removed |
 | `K.fold(key,open,...nodes)` | what comes and goes with a choice, sliding open |
 
 A row of words and icons is a kit line: class `kl9` on the row (or on the list whose items hold one control each). An

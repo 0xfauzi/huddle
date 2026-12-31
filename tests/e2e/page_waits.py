@@ -121,6 +121,9 @@ def part_waits():
         P.click("bob", "Ask to join", ms=30000)
         # one press asks (journey/walks/new.md, 9): sent at once, and a note can be added after
         P.see("bob", "Asked alice to let you join api-claude.", ms=20000)
+        P.see("bob", "You asked alice to let you in", ms=10000)
+        P.check("bob's ask stands in the session's row, and nothing opens over the day",
+                js(P, "bob", "!!document.querySelector('section.sess .door9 .rch9')&&!document.querySelector('#side')"))
         P.click("alice", "Project")
         P.see("alice", "Can I join api-claude?", ms=30000)
         P.check("drawn on alice's project day, bob's receipt says it is shown there", True)
@@ -157,19 +160,19 @@ def part_waits():
         P.click("alice", "Project")
         P.see("alice", "Can I join api-claude?", ms=20000, not_=True)
         P.check("letting bob watch answers his ask: it waits no more on alice's page", True)
-        P.see("bob", "alice saw it at", ms=20000)
-        P.check("... and bob's receipt says she saw it", True)
+        P.see("bob", "alice lets you in", ms=20000)
+        P.check("... and in the session's row on bob's day the two strands meet, with Join",
+                js(P, "bob", "[...document.querySelectorAll('.door9 button')].some(b=>b.textContent==='Join')"))
 
         # ---- told: bob writes about her session while she has it open; it is shown to her, not taken as seen ----
         P.click("alice", "Session")
-        P.click("bob", "Close")
         P.click("bob", "Project")
         js(P, "bob", "document.querySelector('section.sess button[aria-label=\"Write to alice\"]').click();1")
         P.see("bob", "It points to alice\u2019s api-claude", ms=10000)
         P.fill("bob", "What you write", "Sorry about the crash! Want me to try again tomorrow?")
         P.click("bob", "Send to alice")
         P.see("alice", "bob wrote to you", ms=30000)
-        P.see("bob", "Shown on alice\u2019s Huddle page", ms=20000)
+        P.see("bob", "On alice\u2019s page since", ms=20000)
         time.sleep(4)
         P.check("what bob wrote about her open session shows in alice's header line, and stays not seen",
                 "alice saw it" not in P.text("bob") and "bob wrote to you" in (js(P, "alice",
@@ -221,7 +224,7 @@ def part_waits():
                 and "Claude Code gets it only if you give it." in t, t[:1500])
         P.shot("alice", "held")
         # she says not now to carol's and keeps bob's
-        js(P, "alice", "(()=>{const b=[...document.querySelectorAll('#map button,#waits button,button')].filter(b=>b.textContent==='Not now');"
+        js(P, "alice", "(()=>{const b=[...document.querySelectorAll('#map button,#waits button,button')].filter(b=>(b.textContent||b.getAttribute('aria-label'))==='Not now');"
                        "const c=b.find(b=>{let e=b;while(e&&!/wrote to your/.test(e.innerText))e=e.parentElement;return e&&/parser change/.test(e.innerText)&&!/flaky/.test(e.innerText)});c.click();return 1})()")
         P.see("alice", "Is the parser change ready to merge?", ms=20000, not_=True)
         P.check("the one she did not answer still waits, with its answers",
@@ -358,7 +361,6 @@ def part_waits():
         P.click("carol", "Seen")
 
         # ---- driven: bob drives alice's session; carol's request names him, and her page keeps that she answered ----
-        P.click("bob", "Close")
         sid = js(P, "alice", "(HUD.core.view()?.sessions||[]).find(s=>s.person==='alice'&&s.hosted&&!s.end)?.id||''")
         sent = api(P, "alice", "writeSend([{kind:'page',person:'bob'}],'Come and look at the login fix.',{place:{session:%s}})"
                    % json.dumps(sid))
@@ -367,8 +369,8 @@ def part_waits():
         P.see("bob", "Come and look at the login fix.", ms=30000)
         P.check("alice's come-and-look waits on bob's page, not seen yet", stage() != ["seen"], stage())
         P.click("bob", "Project")
-        P.click("bob", "Join", ms=20000)
-        P.see("bob", "alice drives", ms=30000)
+        P.click("bob", "Join", ms=20000)  # (it goes in: the session opens)
+        P.see("bob", "You joined at", ms=30000)
         seen = until(lambda: stage() == ["seen"] or None, 20)
         P.check("bob joined the session alice's message points to: alice's receipt says he saw it", bool(seen), stage())
         t = until(lambda: (lambda x: x if "Come and look" not in x else None)(

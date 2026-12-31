@@ -101,8 +101,8 @@ def copies(P, who, name):
     """Press Copy its address in view on who's page: what went to the clipboard, and what the button says then."""
     P.do(who, "eval", js="(()=>{Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:t=>{window.__copied=t;return Promise.resolve()}}});return 1})()")
     P.click(who, name, loose=True)
-    S.until(lambda: P.do(who, "eval", js="[...document.querySelectorAll('button')].some(b=>b.textContent==='Copied.')"), 5)
-    return P.do(who, "eval", js="[window.__copied,[...document.querySelectorAll('button')].some(b=>b.textContent==='Copied.')]")
+    S.until(lambda: P.do(who, "eval", js="[...document.querySelectorAll('button')].some(b=>b.getAttribute('aria-label')==='Copied.')"), 5)
+    return P.do(who, "eval", js="[window.__copied,[...document.querySelectorAll('button')].some(b=>b.getAttribute('aria-label')==='Copied.')]")
 
 
 def main():

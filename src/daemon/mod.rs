@@ -9,6 +9,7 @@ mod approve;
 mod approver;
 mod ask;
 mod askperson;
+mod away;
 mod band;
 mod bandcmds;
 mod boxes;

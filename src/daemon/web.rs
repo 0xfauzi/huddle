@@ -2459,7 +2459,7 @@ mod actions;
 mod agentfiles;
 mod approve;
 pub(super) mod computer;
-mod days;
+pub(super) mod days;
 mod drafts;
 mod feed;
 mod longer;

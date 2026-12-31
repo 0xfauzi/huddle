@@ -1,7 +1,7 @@
 """Rights that run out while a live session goes on, on two real Huddles and the stand-in for Claude Code
 (docs/together.md, "When the time runs out").
 
-    cargo build && python3 tests/e2e/rights_end.py [goes|out|old|several]
+    cargo build && python3 tests/e2e/rights_end.py [goes|out|old|several|away|slept]
 
 - goes: bob is in alice's session, writes, and his time ends soon. alice reads until when at his row; bob reads it too,
   with what he can do after, and asks to go on; alice says not now, and he reads that; he asks again, and one press and
@@ -10,9 +10,13 @@
   without a word of blame, keeps both, and asks alice; one press and one window of hers, and he joins again and writes,
   though the two never compared words. The rights end with the session.
 - old: the same with an older Huddle on alice's computer: bob reads until when, and is told to ask alice himself.
+- away: bob's computer sleeps for a moment, and alice lets him go on meanwhile: awake, he writes as before, for longer,
+  with nobody asked (src/daemon/away.rs holds what he had, and the two do not get in each other's way).
+- slept: his time, given by an invitation, runs out while his computer sleeps: alice reads that and can let him back in;
+  awake he reads it too, keeps what he was writing, asks, and joins and writes again.
 - several: on the Team page, three rights given at once ask one window that names all three; taking back is at once.
 """
-import json, os, re, sys, threading, time
+import json, os, re, signal, sys, threading, time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.dont_write_bytecode = True
@@ -25,7 +29,7 @@ SIZES = ((1440, 900), (1280, 640), (720, 1000))
 # bob's end and what lets him go on are drawn, and touch neither the band, its words nor his name
 CLEAR = """(()=>{const g=document.querySelector('#ends .lg9');if(!g)return false;const R=e=>e.getBoundingClientRect(),a=R(g),
  e=g.closest('.end'),hit=b=>b.width&&a.left<b.right&&b.left<a.right&&a.top+4<b.bottom&&b.top<a.bottom-4;
- return a.width>60&&a.right<=innerWidth&&![e.querySelector('b'),e.querySelector('.kn9 .tr'),e.querySelector('.kn9 .sd')].some(x=>x&&getComputedStyle(x).display!=='none'&&hit(R(x)))})()"""
+ return a.width>60&&a.right<=innerWidth&&![...document.querySelectorAll('#ends .end b,#ends .end>span:not(.lg9)'),e.querySelector('.kn9 .tr'),e.querySelector('.kn9 .sd')].some(x=>x&&getComputedStyle(x).display!=='none'&&hit(R(x)))})()"""
 
 
 def seam(P, who, name, value):
@@ -49,7 +53,7 @@ def shots(P, tag, who=("alice", "bob")):
             for wd, ht in SIZES:
                 P.B("size", w, width=wd, height=ht)
                 time.sleep(1)
-                if tag == "soon" and w == "alice":  # what is in the drawing is in the picture
+                if tag in ("soon", "asleep") and w == "alice":  # what is in the drawing is in the picture
                     P.check(f"at {wd} the end and Go on stand at bob's row, clear of the band and its words", until(lambda: L.ev(P, w, CLEAR), 5), L.ev(P, w, CLEAR))
                 P.shot(w, f"{tag}-{w}-{wd}-{'dark' if dark else 'light'}")
         P.do(w, "dark", dark=False)
@@ -251,7 +255,97 @@ def part_several():
     return P
 
 
-PARTS = {"goes": part_goes, "out": part_out, "old": part_old, "several": part_several}
+def row(P, who, p="bob"):
+    return L.ev(P, who, f"document.querySelector('.end[data-p=\"{p}\"]')?.innerText||''") or ""
+
+
+def part_away():
+    P = S.Part("away", {"alice": "mbp", "bob": "xps"}, write=True)
+    pid = None
+    try:
+        L.live_pair(P, drive=False)
+        P.click("alice", "bob: Writes to Claude")
+        P.confirm("alice")
+        P.check("bob writes", until(lambda: label(P, "bob") == "Send to Claude", 20), side(P, "bob")[:900])
+        P.fill("bob", "What should Claude do?", "half a thought of bob's")
+        had = {g["right"]: g["expires_at"] for g in grants(P)}
+        seam(P, "alice", "longer-soon-secs", 5 * 3600)
+        pid = P.pid("bob")
+        os.kill(pid, signal.SIGSTOP)
+        P.check("alice's page says bob is away, until when he may be here, and Take back",
+                until(lambda: "away" in row(P, "alice") and "Take back" in row(P, "alice") and re.search(r"until \d\d:\d\d", row(P, "alice")), 30), row(P, "alice"))
+        shots(P, "asleep", ("alice",))
+        P.click("alice", "Let bob go on", loose=True)
+        P.confirm("alice")
+        P.check("carried on, what is held for him is as it was", until(lambda: max(g["expires_at"] for g in grants(P) if g["right"] == "watch-full") > had["watch-full"], 10)
+                and "away" in row(P, "alice"), row(P, "alice"))
+        os.kill(pid, signal.SIGCONT)
+        pid = None
+        P.check("awake, he writes again, and nobody was asked", until(lambda: "away" not in row(P, "alice") and label(P, "bob") == "Send to Claude", 40), side(P, "bob")[:1200])
+        P.check("... with what he was writing in his box", box(P, "bob") == "half a thought of bob's", box(P, "bob"))
+        P.check("... and his computer holds the later end", until(lambda: max([g["expires_at"] for g in grants(P, "bob") if g["right"] == "watch-full"] or [0]) > had["watch-full"], 20), grants(P, "bob"))
+        P.click("bob", "Send to Claude")
+        P.see("alice", "fake reply to: half a thought", ms=30000)
+    except Exception as e:
+        P.check("the story goes on in the page", False, repr(e)[:900])
+        for w in P.opened:
+            P.shot(w, f"failed-{w}")
+    finally:
+        if pid:
+            os.kill(pid, signal.SIGCONT)
+        P.finish()
+    return P
+
+
+def part_slept():
+    P = I.Counted("slept", {"alice": "mbp", "bob": "xps"})
+    pid = None
+    try:
+        code = checkout(P, "alice")
+        I.claude_was_here(P, "alice", code)
+        seam(P, "alice", "invited-gives-mins", 1)
+        I.start_session(P)
+        P.click("alice", "Copy the invitation")
+        msg = P.do("alice", "clipboard") or ""
+        P.open_huddle("bob")
+        P.click("bob", "Open an invitation", loose=True)
+        P.fill("bob", "Invitation, team link or four words", msg)
+        P.see("bob", "alice invites you into Claude Code.", ms=30000)
+        P.fill("bob", "Your name", "bob")
+        P.click("bob", "Join as bob")
+        P.check("bob is in it and writes", until(lambda: label(P, "bob").startswith("Send to"), 40), P.text("bob")[:1200])
+        P.fill("bob", "What should Claude do?", "half a thought of bob's")
+        pid = P.pid("bob")
+        os.kill(pid, signal.SIGSTOP)
+        P.check("bob's computer sleeps: alice's page says he is away", until(lambda: "away" in row(P, "alice"), 25), row(P, "alice"))
+        P.check("his time runs out meanwhile: alice reads it, with nothing held any more, and can let him back in",
+                says(P, "alice", r"bob.s time here ran out at", 70) and "Let bob back in" in side(P, "alice") and "Take back" not in row(P, "alice"), side(P, "alice")[:1500])
+        seam(P, "alice", "invited-gives-mins", None)
+        os.kill(pid, signal.SIGCONT)
+        pid = None
+        P.check("awake, bob reads that it is over, and can ask", says(P, "bob", "Ask alice to go on", 60), side(P, "bob")[:1500])
+        P.check("... what he was writing is kept, and he does not write", "half a thought of bob's" in side(P, "bob") and not label(P, "bob").startswith("Send to"), side(P, "bob")[:1500])
+        shots(P, "awake", ("bob",))
+        P.click("bob", "Ask alice to go on")
+        P.check("alice reads that he asks", says(P, "alice", r"bob asks to go on in"), side(P, "alice")[:1500])
+        P.click("alice", "Let bob go on", loose=True)
+        w = P.confirm("alice")
+        P.check("one window names both rights", "Watch in full" in w and "Drive" in w, w)
+        P.click("bob", "Join again", loose=True, ms=20000)
+        P.check("in again, he writes at once", until(lambda: label(P, "bob").startswith("Send to"), 30), side(P, "bob")[:1500])
+        P.check("... with what he was writing in his box", "half a thought of bob's" in (box(P, "bob") or ""), box(P, "bob"))
+    except Exception as e:
+        P.check("the story goes on in the page", False, repr(e)[:900])
+        for w in P.opened:
+            P.shot(w, f"failed-{w}")
+    finally:
+        if pid:
+            os.kill(pid, signal.SIGCONT)
+        P.finish()
+    return P
+
+
+PARTS = {"goes": part_goes, "out": part_out, "old": part_old, "several": part_several, "away": part_away, "slept": part_slept}
 
 if __name__ == "__main__":
     want = sys.argv[1:] or list(PARTS)

@@ -162,6 +162,9 @@ pub enum Wire {
     /// From a guest's machine to the host's: join the hosted session `session` (its activity id).
     JoinAsk {
         session: String,
+        /// The same running Huddle asks again, by itself, after the link closed (`daemon::away`). Older ones do not say.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        back: bool,
     },
     /// From the host's machine to a guest's: the joined session as the guest is to see it now, or that it is not
     /// joined (`view.joined` false, with why). Not signed: only the link vouches for it.
@@ -1762,6 +1765,15 @@ impl Net {
         r
     }
 
+    /// The presence `peer` gave on the link it has now, and since when that link is up. None while there is no link, or
+    /// nothing was told on it yet: what is kept is then from before.
+    pub fn told_now(&self, peer: &EndpointId) -> Option<(Presence, i64)> {
+        let up = self.links.lock().unwrap().get(peer)?.since.elapsed().as_millis() as i64;
+        let since = util::now_ms() - up;
+        let remote = self.remote.lock().unwrap();
+        remote.get(peer).filter(|r| r.last_seen >= since).map(|r| (r.presence.clone(), since))
+    }
+
     pub fn link_info(&self, peer: &EndpointId) -> Option<LinkInfo> {
         let conn = self.links.lock().unwrap().get(peer)?.conn.clone();
         let paths = conn.paths();
@@ -2442,7 +2454,7 @@ impl Net {
                 "joined-session frame from {} on a link that does not take them: ignored",
                 peer.fmt_short()
             )),
-            Wire::JoinAsk { session } => daemon.take_join_ask(peer, link, session),
+            Wire::JoinAsk { session, back } => daemon.take_join_ask(peer, link, session, back),
             Wire::JoinState { view } => daemon.take_join_state(peer, *view),
             Wire::JoinLeave { session } => daemon.take_join_leave(peer, link, session),
             Wire::GuestSend { input, text } => daemon.take_guest_send(peer, link, *input, text),
@@ -2562,9 +2574,12 @@ fn is_duplicate(old_dialer: EndpointId, old_age: Duration, new_dialer: EndpointI
 
 /// A teammate's presence, cut down to what is safe to show agents and terminals: names as slugs, everything else
 /// one printable line of bounded length. (What agents are shown is defanged whole, where it is put together.)
+/// The sessions of one computer's presence that are taken, at most.
+pub const MAX_TOLD: usize = 200;
+
 fn tidy_presence(mut p: Presence) -> Presence {
     let line = |s: &str, max: usize| util::one_line(s, max);
-    p.sessions.truncate(200);
+    p.sessions.truncate(MAX_TOLD);
     for s in &mut p.sessions {
         s.name = util::slug(&s.name).chars().take(64).collect();
         s.agent = util::slug(&s.agent).chars().take(32).collect();
@@ -3439,9 +3454,10 @@ mod tests {
             drive_grant: None,
             replies: true,
             write: None,
+            mine: None,
         };
         let frames = [
-            Wire::JoinAsk { session: input.session.clone() },
+            Wire::JoinAsk { session: input.session.clone(), back: false },
             Wire::JoinState { view: Box::new(view) },
             Wire::JoinLeave { session: input.session.clone() },
             Wire::GuestSend { input: Box::new(crate::joined::sign(input.clone(), &key, "d")), text: "hi".into() },

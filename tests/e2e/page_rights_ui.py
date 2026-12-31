@@ -93,10 +93,15 @@ def part_give():
     P = world("ui-give")
     try:
         place(P, "alice", "rights")
-        P.check("alice: the clock of rights, with bob and carol on it", has(P, "alice", "bob") and "carol" in P.text("alice"),
+        # nothing given either way: a sentence and the step, and no empty clock; the step names who can be given one
+        P.check("alice: nothing given yet, said in a sentence, with Give a right and no empty clock",
+                has(P, "alice", "No one may watch, approve in or drive your sessions.")
+                and "Give a right" in P.text("alice") and not js(P, "alice", "!!document.querySelector('.rg-stage')"),
                 P.text("alice")[:800])
         words(P, "alice", "rights, none given yet")
         press(P, "alice", "Give a right")
+        pick(P, "alice", "Who", "carol")
+        pick(P, "alice", "Who", "bob")
         pick(P, "alice", "May do what", "approve commands in")
         where = pick(P, "alice", "Where", index=0)
         P.check("alice: the places offered start with her open sessions in api", where != "all of api", where)
@@ -139,8 +144,9 @@ def part_give():
         window(P, "bob", r)
         until(lambda: mine(access(P, "alice"), right="watch-full", grantee="alice", live=True), 30)
         place(P, "alice", "rights", {"who": "bob"})
-        has(P, "alice", "Drop it")
-        press(P, "alice", "Drop it")
+        dropped = until(lambda: js(P, "alice", "(()=>{const b=document.querySelector('#side9 [aria-label^=\"Drop: \"]');"
+                                               "if(!b)return false;b.click();return true})()"), 15)
+        P.check("alice's panel of bob has Drop beside what bob gave her", dropped, P.text("alice")[:800])
         P.check("alice drops what bob gave her: bob's daemon sees it end",
                 until(lambda: not mine(access(P, "bob"), right="watch-full", live=True), 15), access(P, "bob")["grants"])
         P.click("alice", "Close")

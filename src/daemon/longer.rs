@@ -57,8 +57,18 @@ struct Over {
     minutes: u64,
 }
 
+/// A guest whose computer stopped answering: the grants they were in the session and wrote under.
+#[derive(Debug, Clone)]
+struct Gone {
+    machine: EndpointId,
+    watch: String,
+    drive: Option<String>,
+}
+
 #[derive(Default)]
 pub(super) struct State {
+    /// The host's side: who stopped answering and is not back, so that what runs out meanwhile is known.
+    gone: BTreeMap<Who, Gone>,
     /// The host's side: who asks to go on, since when, from which computer.
     asked: BTreeMap<Who, (i64, EndpointId)>,
     /// The host's side: whose time ran out.
@@ -150,6 +160,8 @@ impl Daemon {
                 }
                 (g.person.clone(), *m, r)
             })
+            // One away for a moment, for whom what they had is held (`daemon::away`), is still one of them.
+            .chain(h.away.iter().map(|(m, a)| (a.person.clone(), *m, vec![Right::WatchFull, Right::Drive])))
             .collect();
         (h.repo.clone(), guests)
     }
@@ -196,11 +208,88 @@ impl Daemon {
         }
     }
 
+    /// The guest on `machine` of `session` stopped answering, and is about to be taken out of it.
+    pub(super) fn longer_gone(&self, session: &str, machine: &EndpointId) {
+        let found = {
+            let st = self.joined.lock().unwrap();
+            st.hosted.get(session).filter(|h| h.live).and_then(|h| {
+                let g = h.guests.get(machine)?;
+                let drive = h.together.writers.get(machine).map(|w| w.grant.clone());
+                Some((g.person.clone(), Gone { machine: *machine, watch: g.watch_grant.clone(), drive }))
+            })
+        };
+        if let Some((person, gone)) = found {
+            self.longer.lock().unwrap().gone.insert((session.to_string(), person), gone);
+        }
+    }
+
+    /// What ran out of those who stopped answering is remembered as of one who is in the session. What was taken back
+    /// is not, and is forgotten. Called before what is held for them is looked at (`away_check`).
+    pub(super) fn longer_gone_check(&self, now: i64) {
+        let all = self.longer.lock().unwrap().gone.clone();
+        for (key, mut g) in all {
+            let (session, person) = &key;
+            let on = {
+                let st = self.joined.lock().unwrap();
+                let h = st.hosted.get(session).filter(|h| h.live);
+                h.map(|h| (h.repo.clone(), h.away.contains_key(&g.machine)))
+            };
+            let Some((repo, held)) = on else {
+                self.longer.lock().unwrap().gone.remove(&key);
+                continue;
+            };
+            let sref = SessionRef { session: session.clone(), repo };
+            let may = |r: Right| self.may_use(person, &g.machine, r, &sref, now).is_some();
+            let watches = may(Right::WatchFull);
+            if let Some(d) = g.drive.clone()
+                && !may(Right::Drive)
+            {
+                self.longer_over(session, person, &g.machine, &d, &[Right::Drive], now);
+                g.drive = None;
+            }
+            if !watches {
+                // While what they had is still held for them, they come back in as they were.
+                let mut lost = vec![Right::WatchFull];
+                if held && g.drive.is_some() {
+                    lost.push(Right::Drive);
+                }
+                self.longer_over(session, person, &g.machine, &g.watch, &lost, now);
+            }
+            let mut st = self.longer.lock().unwrap();
+            if !watches {
+                st.gone.remove(&key);
+            } else if let Some(x) = st.gone.get_mut(&key) {
+                x.drive = g.drive;
+            }
+        }
+    }
+
+    /// The host set `person` to only watch, here or away: writing is not among what they would have again.
+    pub(super) fn longer_only_watch(&self, session: &str, person: &str) {
+        let key = (session.to_string(), person.to_string());
+        let mut st = self.longer.lock().unwrap();
+        if let Some(g) = st.gone.get_mut(&key) {
+            g.drive = None;
+        }
+        if let Some(o) = st.over.get_mut(&key) {
+            o.rights.retain(|r| *r != Right::Drive);
+            if o.rights.is_empty() {
+                st.over.remove(&key);
+            }
+        }
+    }
+
     /// `person` joined `session` again after their time ran out and the host let them go on: they write again, if they
     /// wrote then and hold a right to. The host's window said so.
     pub(super) fn longer_on_join(&self, session: &str, person: &str, machine: &EndpointId) {
         let who = (session.to_string(), person.to_string());
-        if self.longer.lock().unwrap().over.contains_key(&who) {
+        self.longer_gone_check(util::now_ms());
+        let ran_out = {
+            let mut st = self.longer.lock().unwrap();
+            st.gone.remove(&who);
+            st.over.contains_key(&who)
+        };
+        if ran_out {
             self.longer_write(session, person, machine);
             self.longer_settle(session, person, machine);
         }
@@ -363,7 +452,8 @@ impl Daemon {
         if alone {
             plans.truncate(1);
         }
-        let text = self.longer_text(person, &label, minutes, until, first.filter(|_| gone.is_empty()), &plans);
+        let writes = gone.contains(&Right::Drive);
+        let text = self.longer_text(person, &label, until, first.filter(|_| gone.is_empty()), &plans, writes);
         let (s, p) = (session.to_string(), person.to_string());
         let said = format!("Confirm in the window Huddle opened. {person}'s time stays as it is until you do.");
         if alone && let Some((plan, right)) = plans.pop() {
@@ -413,10 +503,10 @@ impl Daemon {
         &self,
         person: &str,
         label: &str,
-        minutes: u64,
         until: i64,
         ends: Option<i64>,
         plans: &[(Plan, Right)],
+        writes: bool,
     ) -> ConfirmText {
         let was = match ends {
             Some(t) => format!("What you let {person} do in {label} runs out at {}.", hhmm(t)),
@@ -424,11 +514,15 @@ impl Daemon {
         };
         let mut body = format!(
             "{was} {person} would go on for {} from now, until {}:\n\n{}",
-            super::grants::duration(minutes),
+            super::grants::duration(plans.first().map_or(0, |(p, _)| p.minutes)),
             hhmm(until),
             self.several_text(plans, until)
         );
-        if plans.iter().any(|(_, r)| *r == Right::Drive) {
+        let drives = plans.iter().any(|(_, r)| *r == Right::Drive);
+        if writes && !drives {
+            body.push_str(&format!("\n\n{person} also writes to Claude again, as before."));
+        }
+        if drives || writes {
             body.push_str(&format!(
                 "\n\nWhat {person} writes goes in without you reading it first, and uses your plan and your permission \
                  settings: calls your settings allow run without asking."
@@ -509,6 +603,13 @@ impl Daemon {
             }
         }
         (live, if live.is_some() { None } else { ended }, heard)
+    }
+
+    /// Whether this computer's own right to watch `session` ran out (and none was given since).
+    pub(super) fn longer_mine_ran_out(&self, session: &str) -> bool {
+        let Some((origin, host, repo, _)) = self.live_guest_seat(session) else { return false };
+        let now = util::now_ms();
+        self.longer_held(&host, &origin, session, repo.as_deref(), Right::WatchFull, now).1.is_some()
     }
 
     /// The guest asks the host to let what runs out go on.

@@ -66,8 +66,8 @@ def part_person():
                 between(P, "bob", "alice"))
         team(P, "bob")
         P.click("bob", "alice")
-        P.click("bob", "Write to alice")
-        P.see("bob", "at once if it is open, or when alice opens Huddle")
+        P.click("bob", "Add files to what you write to alice")
+        P.see("bob", "now or when alice opens it")
         P.check("before bob writes, his page says it goes to alice's computer and shows when she opens Huddle", True)
         P.click("bob", "Close")
         P.click("alice", "Seen")
@@ -226,7 +226,7 @@ def part_away():
         P.open_huddle("bob")
         team(P, "bob")
         P.click("bob", "alice")
-        P.click("bob", "Write to alice")
+        P.click("bob", "Add files to what you write to alice")
         P.fill("bob", "What you write", "Around later?")
         P.see("bob", "computers are away")
         P.do("bob", "press", key="Control+Enter")
@@ -368,12 +368,12 @@ def part_seen():
                 P.do("alice", "focused"))
         for _ in range(4):  # (past the quick answers, which come before Answer)
             P.do("alice", "press", key="Shift+Tab")
-            if (P.do("alice", "focused") or "").startswith("Read what you and bob wrote"):
+            if P.do("alice", "eval", js="(document.activeElement.dataset.k||'').startsWith('mt9:more:')"):
                 break
-        ring = P.do("alice", "eval", js="(()=>{const e=document.activeElement,c=getComputedStyle(e);return [e.textContent,"
-                                        "c.outlineStyle,c.textDecorationThickness]})()")
-        P.check("a link in the wait's words takes the keyboard as a thick underline, no box over the lines around it",
-                ring[0].startswith("Read what you and bob wrote") and ring[1] == "none" and ring[2] == "3px", ring)
+        ring = P.do("alice", "eval", js="(()=>{const e=document.activeElement,c=getComputedStyle(e);return [e.getAttribute('aria-label')||'',"
+                                        "c.outlineStyle,parseFloat(c.outlineWidth)]})()")
+        P.check("the way to the earlier message takes the keyboard, with a ring, and its name says what it opens",
+                "read what you and bob wrote" in ring[0] and ring[1] == "solid" and ring[2] >= 2, ring)
         P.shot("alice", "focus-link")
         # (from the Team page's own Write to: not from the exchange, whose reading is seeing by itself)
         P.do("alice", "eval", js="HUD.screens.write.writeTo('bob',{where:'team'});HUD.screens.team.openWrite();1")
