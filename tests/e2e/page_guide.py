@@ -139,7 +139,6 @@ def part_full():
         P.check("Escape ends it at once", gone(P, "alice"))
         P.check("and does nothing else: the page is where it was", ev(P, "alice", "HUD.nav.where()") == "team")
         P.click("alice", "Find")
-        P.click("alice", "Network, storage, leaving")
         P.click("alice", "Show the guide")
         look(P, "alice", 1, "Your team", "bob")
 

@@ -54,12 +54,12 @@ ON_STRAND = ("(()=>{const T=[];const w=document.createTreeWalker(document.queryS
              "for(const[t,b]of T)if(x>b.left&&x<b.right&&y>b.top+2&&y<b.bottom-2)hit.add(t)}}return[...hit]})()")
 
 
-# The joiner's marks while joining: the strand, its end ring, the field's line (colour and width), against --p0 and --ink.
+# The joiner's marks while joining: the strand, its end ring, the field's line (colour and width), against --p1 and --ink.
 JOINER = r"""(()=>{const c=v=>{const t=document.createElement('i');t.style.color=v;document.body.append(t);const k=getComputedStyle(t).color;t.remove();return k};
 const p=[...document.querySelectorAll('#sdraw svg path')].find(p=>parseFloat(getComputedStyle(p).strokeWidth)>=8),r=document.querySelector('#sdraw svg circle.tm-ring'),
 f=document.querySelector('[aria-label="Invitation, team link or four words"]');f.focus();const sh=getComputedStyle(f).boxShadow;
 return {strand:p&&getComputedStyle(p).stroke,ring:r&&getComputedStyle(r).stroke,line:[(sh.match(/rgba?\([^)]*\)/)||[''])[0],Math.abs(parseFloat((sh.match(/0px (-?[\d.]+)px/)||[0,0])[1]))+'px'],
-p0:c('var(--p0)'),ink:c('var(--ink)')}})()"""
+p0:c('var(--p0)'),p1:c('var(--p1)'),ink:c('var(--ink)')}})()"""
 # Once in: your strand, its pin and the touch, against your colour.
 CAME = ("(()=>{const c=v=>{const t=document.createElement('i');t.style.color=v;document.body.append(t);const k=getComputedStyle(t).color;t.remove();return k};"
         "const me=HUD.state.me,p=[...document.querySelectorAll('#sdraw path')].find(e=>e.dataset.who===me&&parseFloat(getComputedStyle(e).strokeWidth)>3),"
@@ -161,9 +161,9 @@ def part_first():
         P.see("bob", "The link is for acme.")
         looks(P, "bob", "join-read")
         before = P.do("bob", "eval", js=JOINER)
-        P.check("before bob is in, nothing of his is ink: his strand, ring and field line keep the first screen's colour, and the field line is the prototype's 2 px",
-                bool(before) and before["strand"] == before["p0"] and before["ring"] == before["p0"] and before["line"] == [before["p0"], "2px"]
-                and before["p0"] != before["ink"], before)
+        P.check("before bob is in, nothing of his is ink: his strand, ring and field line have the colour of the second person in a team, which bob will be, and the field line is the prototype's 2 px",
+                bool(before) and before["strand"] == before["p1"] and before["ring"] == before["p1"] and before["line"] == [before["p1"], "2px"]
+                and before["p1"] not in (before["ink"], before["p0"]), before)
         P.click("bob", "Join acme as bob")
         P.see("bob", "You are in acme.", ms=60000)
         time.sleep(1.6)
