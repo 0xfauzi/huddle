@@ -392,23 +392,23 @@ S.draw=()=>{if(!ui.A||!ui.T){D.mount(h('section',{id:'rights'},h('p',{cls:'lead9
   else if(ui.err&&!ui.retry)ui.retry=setTimeout(()=>{ui.retry=null;load()},3000);return}
  if(ui.pendingGive){startGive(ui.pendingGive===true?null:ui.pendingGive);ui.pendingGive=null}
  const A=accessNow(),team=teamOf(ui.T),giving=ui.give&&ui.give.state!=='done';
- const M=R.model(A,team,{add:giving&&giveable().ok?ui.give.to:null}),narrow=D.narrow(),panel=!!ui.panel,W=D.width()-(narrow?32:56),Wd=panel&&!narrow?W-410:W;
+ const M=R.model(A,team,{add:giving&&giveable().ok?ui.give.to:null}),narrow=D.narrow(),panel=!!ui.panel,W=D.width()-(narrow?32:56),Wd=W;
  const sec=h('section',{id:'rights'}),L=lede(M);
- const top=h('div',{cls:'tm-top rg-top'+(panel&&!narrow?' tm-col':'')});sec.append(top);
+ const top=h('div',{cls:'tm-top rg-top'});sec.append(top);
  top.append(h('h1',{cls:'tm-lede',tabindex:-1},L[0],h('span',{},L[1])));
- if(!panel)top.append(ui.give?giveBlock(M):acts(M));
+ if(!(panel&&narrow))top.append(ui.give?giveBlock(M):acts(M));
  const showGive=giving&&ui.give.errWhy!=='many'&&giveable().ok?giveDraft():null;
- const G=R.access(M,{width:Wd,narrow,panel,give:showGive,cutNow:ui.cutNow,sel:ui.sel,focus:ui.panel||(giving?ui.give.to:null),
+ const G=R.access(M,{width:Wd,narrow,panel:panel&&narrow,give:showGive,cutNow:ui.cutNow,sel:ui.sel,focus:ui.panel||(giving?ui.give.to:null),
   onName:n=>openPerson(n),onTake:g=>take(g),onSel:g=>{ui.sel=g?(g.id||g):null;C.redraw()}});
  if(giving||panel)G.stage.classList.add('dim');
- if(!narrow&&!panel){const ax=h('div',{cls:'tm-acts kl9'},HUD.kit.act('team','The team',()=>HUD.nav.place('team'),{key:'rg:team'}),HUD.kit.act('computer','This computer',()=>HUD.nav.place('computer'),{key:'rg:computer'}));D.at(ax,G.nameX,0);G.stage.querySelector('.tm-axis').append(ax)}
+ if(!narrow){const ax=h('div',{cls:'tm-acts kl9'},HUD.kit.act('team','The team',()=>HUD.nav.place('team'),{key:'rg:team'}),HUD.kit.act('computer','This computer',()=>HUD.nav.place('computer'),{key:'rg:computer'}));D.at(ax,G.nameX,0);G.stage.querySelector('.tm-axis').append(ax)}
  sec.append(G.stage);
  const any=M.rows.some(r=>r.items.length);
  if(narrow&&any&&!panel&&!giving)sec.append(R.list(M,{sel:ui.sel,onSel:id=>{ui.sel=id;C.redraw()},onTake:g=>take(g),onName:n=>openPerson(n)}));
  if(M.quiet.length&&M.rows.length&&any)sec.append(h('p',{cls:'rg-key'},`${C.list(M.quiet)}: nothing given either way today.`));
- if(any&&!panel)sec.append(h('p',{cls:'rg-key'},`Above a strand, in that person\u2019s colour: what they may do in your sessions. Below it, in yours: what you may do in theirs. Fine is watching in full, middle approving commands, thick driving. Each live right runs past now to the ring where it ends; ${A.max_hours} ${A.max_hours===1?'hour is':'hours is'} the longest this computer lets one last.`));
+ if(any&&!(panel&&narrow))sec.append(h('p',{cls:'rg-key'},`Above a strand, in that person\u2019s colour: what they may do in your sessions. Below it, in yours: what you may do in theirs. Fine is watching in full, middle approving commands, thick driving. Each live right runs past now to the ring where it ends; ${A.max_hours} ${A.max_hours===1?'hour is':'hours is'} the longest this computer lets one last.`));
  /* what agents may do without a person is each project's: its Settings (walks/day.md finding 5) */
- {const L9=HUD.screens.day?.settingsLinks?.()||[];if(L9.length&&!panel)sec.append(h('p',{cls:'rg-key'},'What an agent may do before someone says yes is set in each project\u2019s Settings: ',...L9,'.'))}
+ {const L9=HUD.screens.day?.settingsLinks?.()||[];if(L9.length&&!(panel&&narrow))sec.append(h('p',{cls:'rg-key'},'What an agent may do before someone says yes is set in each project\u2019s Settings: ',...L9,'.'))}
  R.hover(G.stage,{sel:ui.sel,onSel:id=>{ui.sel=id;C.redraw()}});
  if(ui.cutNow){const id=ui.cutNow;ui.cutNow=null;requestAnimationFrame(()=>R.cutMotion(G.stage,id))}
  if(ui.inkNow){const id=ui.inkNow;ui.inkNow=null;requestAnimationFrame(()=>R.inkMotion(G.stage,id))}

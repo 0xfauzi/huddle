@@ -142,7 +142,7 @@ G.draw=(M,o)=>{
     name needs for that, never three lines, which would reach the next row) */
  const two9=n=>{const cx=G.cx??=document.createElement('canvas').getContext('2d');cx.font='600 15px Host';const w=t=>cx.measureText(t).width,p=String(n).split(/(?<=-)/);let b=w(n);for(let i=1;i<p.length;i++)b=Math.min(b,Math.max(w(p.slice(0,i).join('')),w(p.slice(i).join(''))));return b+4};
  const need=narrow?Math.max(0,...rows.filter(n=>n!==me).map(two9)):0;
- const nameW=tiny?Math.max(Math.min(104,Wd*.25),Math.min(need,Wd*.45)):narrow?Math.max(Math.min(170,Wd*.26),Math.min(need,Wd*.34)):o.panel?Math.max(230,Wd*.3):Math.max(300,Math.min(400,Wd*.28));
+ const nameW=tiny?Math.max(Math.min(104,Wd*.25),Math.min(need,Wd*.45)):narrow?Math.max(Math.min(170,Wd*.26),Math.min(need,Wd*.34)):o.panel?Math.max(230,Wd*.3):360;
  const nameX=Wd-nameW,nowX=nameX-(tiny?14:narrow?22:34),endX=nowX;/* (every strand ends at the now line, none runs on past it into the names) */
  /* the 13 days, or the days since a team younger than that began, each as wide as one of the 13 would be */
  const nd=M.from?K.days(M.now).filter(d=>d.end>M.from).length:13,full=tiny?Wd*.27:narrow?Wd*.24:Math.min(380,Wd*.25);
