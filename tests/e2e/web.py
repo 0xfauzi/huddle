@@ -760,7 +760,8 @@ try:
         LET = "[aria-label='bob: Writes to Claude']"
         B.wait("alice", f"!!document.querySelector(\"{LET}\")", 10)
         B.ok("click", "alice", sel=LET)
-        check("letting bob write shows a code", B.wait("alice", "!!document.querySelector('.cw9')||document.querySelector('#tell').textContent.includes('Type')", 15),
+        # (beside bob's name, or over the box while the row is not drawn yet: page.js shows it in one of the two)
+        check("letting bob write shows a code", B.wait("alice", "!!document.querySelector('.cw9, .cw9b strong')||document.querySelector('#tell').textContent.includes('Type')", 15),
               B.js("alice", "document.body.innerText.slice(0,900)"))
     else:
         # alice lets bob drive: a window; bob's prompt then goes in.
@@ -771,6 +772,7 @@ try:
               B.js("alice", "document.body.innerText.slice(0,900)"))
     # the code as the page shows it beside bob's name; the line for screen readers (#tell) may come a moment later
     pc = B.js("alice", "((document.querySelector('.cw9')?.textContent||'').match(/^Type (\\w+) into/)||"
+                       "(document.querySelector('.cw9b strong')?.textContent||'').match(/^(\\w{4})$/)||"
                        "document.querySelector('#tell').textContent.match(/Type ((?:\\w ){3}\\w)/)||[])[1]")
     write_answer("alice", "confirm\n" + (pc or "").replace(" ", ""))
     if WRITE:
