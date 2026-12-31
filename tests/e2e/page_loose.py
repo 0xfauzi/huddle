@@ -996,8 +996,8 @@ while True:
         print(f"      carol back on the relay {time.time() - t0:.0f} s after it started again", flush=True)
 
         # ---- alice moves the team to her own computer, and back ----
-        nav("alice", "Team", "This computer", "Network, storage")
-        P.B("eval", "alice", js="[...document.querySelectorAll('button')].find(b=>/our own server/.test(b.textContent)).click()")
+        nav("alice", "Team", "This computer", "Network, storage, leaving")
+        P.B("eval", "alice", js="document.querySelector('button[aria-label^=\"How computers connect: our own server\"]').click()")
         P.click("alice", "One of our computers", loose=True)
         P.fill("alice", "The address teammates reach it at", HOST)
         P.click("alice", "Use it")
@@ -1016,7 +1016,7 @@ while True:
         P.see("alice", "this computer, mbp", ms=60000)
         P.see("alice", "devbox through this computer\u2019s relay", ms=30000)
         P.check("alice's choice closes once the change is made", "Use it" not in P.text("alice"), P.text("alice")[-900:])
-        P.B("eval", "alice", js="[...document.querySelectorAll('button')].find(b=>/this computer, mbp/.test(b.textContent)).click()")
+        P.B("eval", "alice", js="document.querySelector('button[aria-label^=\"How computers connect: this computer, mbp\"]').click()")
         P.click("alice", "Our own server", loose=True)
         P.fill("alice", "The relay\u2019s address", ADDR)
         P.click("alice", "Test it")

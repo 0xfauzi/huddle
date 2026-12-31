@@ -4,7 +4,7 @@ people with two real daemons and their pages.
 
 alice and bob share two projects, api and web. bob's computer is off when alice asks him for work in the page; when it
 is back its Huddle stands in for one too old to take tasks (`HUDDLE_TEST_NO_FEATURE=tasks-v1`). The task's line then
-says that it did not reach bob, why, and what alice can do, in the page, in Now and on the command line, and a press on
+says that it did not reach bob, why, and what alice can do, in the page and on the command line, and a press on
 Write to bob opens a message with the task in it. Once bob's Huddle takes tasks again it arrives by itself.
 
 Then each has the day of web in view while the other asks, or answers, in api: a press on the notification opens the day
@@ -68,16 +68,26 @@ def main():
         P.click("alice", "Send to bob")
         P.check("while bob is away the line says it goes when he is back", S.until(
             lambda: "It goes when it is back" in row(P, "alice", title), 30), row(P, "alice", title))
+        behind(P, "alice")
         old(P, "bob", True)
         linked(P)
         got = S.until(lambda: (lambda t: t if "too old" in t else None)(row(P, "alice", title)), 20) or row(P, "alice", title)
         P.check("the task's line says it did not reach bob, and why", "did not reach bob" in got and "too old" in got, got)
         P.check("... and what happens once bob updates", "update" in got, got)
         P.do("alice", "eval", js="HUD.nav.place('team');1")
+        lost = "(HUD.told?.waits||[]).filter(t=>/did not reach bob$/.test(t.title)).length"
         P.check("away from that day, the page says it as something for alice", S.until(lambda: P.do("alice", "eval",
-                js="/did not reach bob/.test(document.body.innerText)"), 10), P.text("alice")[:1500])
+                js=lost) == 1 and P.do("alice", "eval", js="/^\\(\\d/.test(document.title)&&!document.querySelector('#waits').hidden"), 10),
+                P.text("alice")[:1500])
+        if os.environ.get("HUDDLE_STORY_SHOTS"):
+            P.shot("alice", "too-old-elsewhere")
+        notes = lambda: [l for l in S.text_of(os.path.join(P.hh("alice"), "notified")).splitlines() if "did not reach bob" in l]
+        P.check("alice's computer said so once, without the task's words", S.until(notes, 10) and len(notes()) == 1 and "redirect" not in notes()[0], notes())
         P.do("alice", "eval", js="HUD.nav.project('api');1")
         S.until(lambda: "did not reach bob" in row(P, "alice", title), 10)
+        act(P, "alice", title, "Seen")
+        P.check("read, it waits for her no more, and the row still says it", S.until(lambda: P.do("alice", "eval", js=lost) == 0, 15)
+                and "did not reach bob" in row(P, "alice", title), row(P, "alice", title))
         out = P.cli("alice", "task", "list")
         P.check("the command line says the same", "too old" in out, out)
         pictures(P, "alice", "too-old", ROW % title)
