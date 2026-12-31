@@ -117,7 +117,7 @@ const glide=(f,where)=>{const w0=where(),byHand=performance.now()-HAND<1600,S0=d
  const N=seen(),mv=[],nw=[];for(const[k,b]of N){if(fresh&&side.contains(b.e))continue;const a=o.get(k);if(!a){nw.push(b.e);continue}const dx=a.x-b.x,dy=a.y-b.y,svg=b.e.ownerSVGElement,sx=svg&&b.w>1?a.w/b.w:1,sy=svg&&b.h>1?a.h/b.h:1;if(Math.abs(dx)<1.5&&Math.abs(dy)<1.5&&Math.abs(b.w*(sx-1))<2)continue;mv.push([b.e,dx,dy,sx,sy])}
  /* (everything elsewhere at once is another drawing, not a move) */if(!mv.length&&!byHand)return;
  for(const[e,dx,dy,sx,sy]of mv){if(busy(e))continue;const s=getComputedStyle(e),t=s.transform==='none'?'':' '+s.transform;if(e.ownerSVGElement){e.style.transformBox='fill-box';e.style.transformOrigin='0 0';if(t)continue;go(e,[{transform:`translate(${dx}px,${dy}px) scale(${sx},${sy})`},{transform:'none'}],MS)}else go(e,[{transform:`translate(${dx}px,${dy}px)${t}`},{transform:t||'none'}],MS)}
- if(byHand)for(const e of nw)if(!busy(e))go(e,[{opacity:0},{opacity:getComputedStyle(e).opacity}],MS)};
+ if(byHand)for(const e of nw)if(!busy(e))/* (a new row waits until the rows before it have gone out of its place) */go(e,[{opacity:0},{opacity:getComputedStyle(e).opacity}],MS,e.matches('li[data-g]')&&mv.length?140:0)};
 /* ---------- what closes goes, as it came ----------
    What is taken off the page is gone at once for the program and the keyboard. Its picture goes the way it came, in a
    shadow root laid over the page, where no script and no reader finds it. `K.leave(e,how)`: e still stands on the page */
