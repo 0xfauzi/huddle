@@ -654,6 +654,9 @@ Who drives a live session, in the right column of both pages, beside the strands
   right holds, giving the wheel to them again in the same session is at once.
 - **Take back** stays at once and stops the guest's running turn. Then the host may say why in one line ("Why, for
   alice (optional)", Send to alice); the guest reads it in the host's words ("bob says why"), until the wheel moves.
+- **Away.** A guest whose computer stops answering is no guest at once, and nothing of theirs runs. For 5 minutes their
+  row on the host's page says "away", with when that ends, and Take back. Back within that time they have what they had,
+  the wheel or the right to write; after it, or after Take back, they watch (DESIGN.md "A short absence").
 - **Give back.** The guest gives the wheel back at once, or with "Send this, then give the wheel back": the prompt goes
   in first and runs to its end (a wheel given back never stops a running turn; it ends the drive right as before).
 - **Counted turns.** A pass for a number of turns (1 to 20, `turns` on the pass act) gives the wheel back by itself

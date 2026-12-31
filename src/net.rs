@@ -162,6 +162,9 @@ pub enum Wire {
     /// From a guest's machine to the host's: join the hosted session `session` (its activity id).
     JoinAsk {
         session: String,
+        /// The same running Huddle asks again, by itself, after the link closed (`daemon::away`). Older ones do not say.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        back: bool,
     },
     /// From the host's machine to a guest's: the joined session as the guest is to see it now, or that it is not
     /// joined (`view.joined` false, with why). Not signed: only the link vouches for it.
@@ -2450,7 +2453,7 @@ impl Net {
                 "joined-session frame from {} on a link that does not take them: ignored",
                 peer.fmt_short()
             )),
-            Wire::JoinAsk { session } => daemon.take_join_ask(peer, link, session),
+            Wire::JoinAsk { session, back } => daemon.take_join_ask(peer, link, session, back),
             Wire::JoinState { view } => daemon.take_join_state(peer, *view),
             Wire::JoinLeave { session } => daemon.take_join_leave(peer, link, session),
             Wire::GuestSend { input, text } => daemon.take_guest_send(peer, link, *input, text),
@@ -3452,7 +3455,7 @@ mod tests {
             write: None,
         };
         let frames = [
-            Wire::JoinAsk { session: input.session.clone() },
+            Wire::JoinAsk { session: input.session.clone(), back: false },
             Wire::JoinState { view: Box::new(view) },
             Wire::JoinLeave { session: input.session.clone() },
             Wire::GuestSend { input: Box::new(crate::joined::sign(input.clone(), &key, "d")), text: "hi".into() },

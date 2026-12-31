@@ -24,7 +24,6 @@ or keeps someone out. Everything else is written here and does not hold anything
 - After a guest's Huddle restarts, their page no longer shows a suggestion of theirs that still waits with the host. The
   guest's own rows live only in memory; the fix is for the host to send a guest's waiting suggestions back when they join
   (a new field in the join's view), or for the guest to keep its own on disk.
-- A guest whose computer sleeps for about eight seconds or more loses the wheel and asks for it again.
 - After the first full release: replaying a finished session, and viewing the page from another device (which needs a
   design for who may see what before anything is built).
 - Notification choices per project (issue 23): the writer of a message reads "it waits on their page" when any one of

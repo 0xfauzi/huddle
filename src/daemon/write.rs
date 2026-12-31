@@ -153,7 +153,13 @@ impl Daemon {
             let m = h.guests.iter().find(|(_, g)| g.person == person).map(|(m, _)| *m);
             (m, h.together.on, h.label.clone(), h.driver.person() == Some(person))
         };
-        let Some(machine) = machine else { bail!("{person} is not in {label} now.") };
+        let Some(machine) = machine else {
+            // Away for a moment: what is held for them is taken back at once.
+            if may == "watch" && self.away_take(id, person) {
+                return Ok((format!("{person} only watches now."), None));
+            }
+            bail!("{person} is not in {label} now.")
+        };
         let older = !on || !self.writes_together(&machine);
         match may {
             // An older guest (or a Codex session) keeps the wheel: only watching is the wheel taken back.
@@ -164,7 +170,7 @@ impl Daemon {
                 Ok((format!("{person} only watches now."), None))
             }
             "watch" => {
-                self.write_stop(id, &machine, "watch");
+                self.write_stop(id, &machine, "watch", None);
                 Ok((format!("{person} only watches now."), None))
             }
             "write" if older => self.wheel_let(id, person, None, true),
@@ -276,6 +282,18 @@ impl Daemon {
 
     /// `person` on `machine` writes to `id` from now on, under `grant`, with an epoch of their own.
     pub(super) fn write_let(&self, id: &str, person: &str, machine: EndpointId, grant: String) -> Result<String> {
+        self.write_let_said(id, person, machine, grant, format!("{person} can write too."))
+    }
+
+    /// `write_let`, with the line every page shows for it.
+    pub(super) fn write_let_said(
+        &self,
+        id: &str,
+        person: &str,
+        machine: EndpointId,
+        grant: String,
+        said: String,
+    ) -> Result<String> {
         {
             let mut st = self.joined.lock().unwrap();
             let h = st.hosted.get_mut(id).ok_or_else(|| anyhow!("Nothing changed: the session is no longer live."))?;
@@ -292,14 +310,14 @@ impl Daemon {
             st.push(r);
         }
         log(&format!("{person} writes to {id} now"));
-        self.write_changed(id, Some(format!("{person} can write too.")));
-        Ok(format!("{person} can write too."))
+        self.write_changed(id, Some(said.clone()));
+        Ok(said)
     }
 
     /// The guest on `machine` no longer writes to `id` (`why`: `watch`, `left`, `lost`, `grant-ended`, ...): at once,
     /// their waiting prompts are dropped and their running turn is stopped; nobody else's is touched. False: they did
-    /// not write.
-    pub(super) fn write_stop(&self, id: &str, machine: &EndpointId, why: &str) -> bool {
+    /// not write. `held`: what they have again if they are back in time (`daemon::away`), said with it.
+    pub(super) fn write_stop(&self, id: &str, machine: &EndpointId, why: &str, held: Option<&str>) -> bool {
         let (w, dropped, named) = {
             let mut st = self.joined.lock().unwrap();
             let Some(h) = st.hosted.get_mut(id) else { return false };
@@ -324,6 +342,7 @@ impl Daemon {
             self.send_joined(&p.signed.by, None, r);
             self.record_refused(&p.signed, &told);
         }
+        let said = held.map_or(said.clone(), |h| format!("{said} {h}"));
         // Their turn that runs is stopped, as a take-back stops a driver's.
         let stopped = self.live_stop_person(id, &w.person, &said);
         if named {
@@ -373,7 +392,7 @@ impl Daemon {
                 self.broadcast_view(&session);
                 continue;
             }
-            self.write_stop(&session, &machine, "grant-ended");
+            self.write_stop(&session, &machine, "grant-ended", None);
         }
     }
 

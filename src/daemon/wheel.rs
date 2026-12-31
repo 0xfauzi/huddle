@@ -166,6 +166,52 @@ impl Daemon {
         w.next.remove(id);
     }
 
+    /// The counted turns the driver of `id` may still begin; None: they are not counted.
+    pub(super) fn wheel_turns_left(&self, id: &str) -> Option<u32> {
+        self.wheel.lock().unwrap().counted.get(id).map(|(_, began, of)| of.saturating_sub(*began))
+    }
+
+    /// Whether the host has the wheel of `id` and gave or offered it to nobody but `person` meanwhile.
+    pub(super) fn wheel_free_for(&self, id: &str, person: &str) -> bool {
+        let host = self.joined.lock().unwrap().hosted.get(id).is_some_and(|h| h.driver == Driver::Host);
+        let w = self.wheel.lock().unwrap();
+        host && w.next.get(id).is_none_or(|n| n.person == person) && w.offered.get(id).is_none_or(|(p, _)| p == person)
+    }
+
+    /// `person` is back in `id` after a short absence, and has the wheel again (`daemon::away`), with the counted turns
+    /// that were left: at once, or when the host's running turn ends.
+    pub(super) fn wheel_again(
+        &self,
+        id: &str,
+        person: &str,
+        machine: EndpointId,
+        grant: String,
+        turns: Option<u32>,
+    ) -> Result<String> {
+        let running = self.wheel_running(id);
+        {
+            let mut w = self.wheel.lock().unwrap();
+            let key = (id.to_string(), person.to_string());
+            match turns {
+                Some(n) => w.turns_for.insert(key, n),
+                None => w.turns_for.remove(&key),
+            };
+            if running {
+                let n = Next { person: person.into(), machine, direct: true, grant: grant.clone() };
+                w.next.insert(id.to_string(), n);
+            }
+        }
+        let said = if running {
+            format!("{person} has the wheel again when this turn ends.")
+        } else {
+            self.pass_apply(id, person, machine, true, grant)?;
+            format!("{person} has the wheel again.")
+        };
+        self.live_info_now(id, None);
+        self.live_wheel_notice_kind(id, "driver", said.clone());
+        Ok(said)
+    }
+
     /// A turn began in `id`, by `by`: a counted turn of the driver is counted.
     pub(super) fn wheel_turn_began(&self, id: &str, by: Option<&str>) {
         let mut w = self.wheel.lock().unwrap();

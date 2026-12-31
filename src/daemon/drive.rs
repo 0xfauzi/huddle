@@ -531,6 +531,8 @@ impl Daemon {
                 bail!("Nothing changed: {person} is no longer in {label}.");
             }
             let dropped = drain_prompts(h);
+            // One wheel: none is held for whoever was away with it.
+            h.away.retain(|_, a| a.had == super::away::Had::Write);
             h.driver =
                 Driver::Guest { person: person.to_string(), machine, grant: grant.clone(), since: util::now_ms() };
             h.mode = mode;
@@ -602,7 +604,7 @@ impl Daemon {
     /// written into the session as this runs is named. With `revoke`, the guest's drive grant is revoked too.
     pub(super) fn take(&self, session: Option<&str>, revoke: bool) -> Result<String> {
         let (id, label) = self.hosted_one(session)?;
-        let Some(b) = self.back_to_host(&id, if revoke { "take-revoke" } else { "take" }, true) else {
+        let Some(b) = self.back_to_host(&id, if revoke { "take-revoke" } else { "take" }, true, None) else {
             return Ok(format!("You drive {label} already: nobody else may send prompts into it."));
         };
         let mut out = format!("You drive {} again: {} can no longer send prompts into it.", b.label, b.person);
@@ -633,11 +635,12 @@ impl Daemon {
 
     /// The driver's counted turns of the session `id` are done: the host drives again, between turns.
     pub(super) fn drive_turns_done(&self, id: &str) {
-        self.back_to_host(id, "turns-done", false);
+        self.back_to_host(id, "turns-done", false, None);
     }
 
-    /// A guest who drove the session `id` no longer may: the host drives again. `why` is the driver change's reason.
-    pub(super) fn driver_lost(&self, id: &str, why: &str) {
+    /// A guest who drove the session `id` no longer may: the host drives again. `why` is the driver change's reason;
+    /// `held`: what they have again if they are back in time (`daemon::away`), said with it.
+    pub(super) fn driver_lost(&self, id: &str, why: &str, held: Option<&str>) {
         // A driver whose computer is no longer in the team did not leave the session, nor did a right merely end:
         // they were taken out (or left the team), and both pages say that.
         let machine = {
@@ -648,14 +651,14 @@ impl Daemon {
             })
         };
         let out = machine.and_then(|m| self.out_of_team(&m)).filter(|_| matches!(why, "grant-ended" | "lost" | "left"));
-        self.back_to_host(id, out.unwrap_or(why), false);
+        self.back_to_host(id, out.unwrap_or(why), false, held);
     }
 
     /// Returns the driver right of the session `id` to the host, if a guest holds it: a new epoch, every waiting prompt
     /// dropped with a receipt and a record row, a driver change row, and every guest told. In a Claude Code session the
     /// running turn ends after its next tool call (a halt) on a take-back (`halt`), and whenever the guest drove in
     /// direct mode, since a prompt of theirs may be running.
-    fn back_to_host(&self, id: &str, why: &str, halt: bool) -> Option<Back> {
+    fn back_to_host(&self, id: &str, why: &str, halt: bool, held: Option<&str>) -> Option<Back> {
         let back = {
             let mut st = self.joined.lock().unwrap();
             if st.stopping {
@@ -663,6 +666,10 @@ impl Daemon {
             }
             let me = self.person.clone();
             let h = st.hosted.get_mut(id)?;
+            // The wheel comes back for any other reason than a lost link: none is held for one who is away either.
+            if held.is_none() {
+                h.away.retain(|_, a| a.had == super::away::Had::Write);
+            }
             let Driver::Guest { person, grant, .. } = std::mem::replace(&mut h.driver, Driver::Host) else {
                 return None;
             };
@@ -778,6 +785,7 @@ impl Daemon {
             "turns-done" => format!("{who}'s turns are done: {me} drives again."),
             _ => format!("{who} no longer drives: {me} drives again."),
         };
+        let because = held.map_or(because.clone(), |h| format!("{because} {h}"));
         // Only a take-back (or the guest going) stops the guest's running turn: a wheel given back, or counted turns
         // that are done, change hands between turns, so a last prompt runs to its end.
         let given = why == "grant-ended"
@@ -989,7 +997,7 @@ impl Daemon {
             if !self.may_use_under(&person, &machine, Right::Drive, &sref, now, &grant)
                 && !self.drive_regrant(&session, &person, &machine, &sref, &grant, now)
             {
-                self.driver_lost(&session, "grant-ended");
+                self.driver_lost(&session, "grant-ended", None);
             }
         }
     }
@@ -1640,7 +1648,7 @@ mod tests {
     /// carol joins too, from her air.
     fn carol_joins(w: &World) {
         grant(w, "carol");
-        w.a.take_join_ask(w.air.public(), AIR_LINK, w.id.clone());
+        w.a.take_join_ask(w.air.public(), AIR_LINK, w.id.clone(), false);
         take_sent(&w.a, &w.air.public());
     }
 
@@ -2530,7 +2538,7 @@ mod tests {
         assert_eq!(w.a.drive_hook(&w.key, "tool", None), Some("bob left while driving".to_string()));
         w.a.resume(None).unwrap();
         // Hosting ends while bob drives in direct mode.
-        w.a.take_join_ask(w.b.key.public(), A_LINK, w.id.clone());
+        w.a.take_join_ask(w.b.key.public(), A_LINK, w.id.clone(), false);
         take_sent(&w.a, &w.b.key.public());
         pass_now(&w, "bob", w.b.key.public(), true).unwrap();
         w.a.joined_conn_closed(HOST_CONN);
@@ -2541,7 +2549,7 @@ mod tests {
         w.a.resume(None).unwrap();
         // In forward mode the host sent each prompt in: a leave does not halt.
         hosting(&w);
-        w.a.take_join_ask(w.b.key.public(), A_LINK, w.id.clone());
+        w.a.take_join_ask(w.b.key.public(), A_LINK, w.id.clone(), false);
         take_sent(&w.a, &w.b.key.public());
         pass_now(&w, "bob", w.b.key.public(), false).unwrap();
         w.a.take_join_leave(w.b.key.public(), A_LINK, w.id.clone());
@@ -2549,7 +2557,7 @@ mod tests {
         assert_eq!(w.a.drive_hook(&w.key, "tool", None), None);
         w.a.drive_hook(&w.key, "stop", None);
         // alice's daemon stops while bob drives in direct mode: the next start halts.
-        w.a.take_join_ask(w.b.key.public(), A_LINK, w.id.clone());
+        w.a.take_join_ask(w.b.key.public(), A_LINK, w.id.clone(), false);
         take_sent(&w.a, &w.b.key.public());
         pass_now(&w, "bob", w.b.key.public(), true).unwrap();
         w.a.drive_restart();
@@ -2609,13 +2617,13 @@ mod tests {
         assert!(!w.a.drives(&w.id, "bob"));
         assert_eq!(driver_changes(&w.a).last().unwrap().1, "lost");
         // Back in, driving, then the host view closes.
-        w.a.take_join_ask(w.b.key.public(), A_LINK, w.id.clone());
+        w.a.take_join_ask(w.b.key.public(), A_LINK, w.id.clone(), false);
         pass_now(&w, "bob", w.b.key.public(), false).unwrap();
         w.a.drop_conn(HOST_CONN);
         assert_eq!(driver_changes(&w.a).last().unwrap().1, "host-ended");
         // And the session ending.
         hosting(&w);
-        w.a.take_join_ask(w.b.key.public(), A_LINK, w.id.clone());
+        w.a.take_join_ask(w.b.key.public(), A_LINK, w.id.clone(), false);
         pass_now(&w, "bob", w.b.key.public(), false).unwrap();
         w.a.joined_session_ended(&w.key);
         assert_eq!(driver_changes(&w.a).last().unwrap().1, "session-ended");
@@ -2746,6 +2754,7 @@ mod tests {
             since: 0,
             page: false,
             together: Default::default(),
+            away: Default::default(),
         };
         let bob = Driver::Guest { person: "bob".into(), machine: w.b.key.public(), grant: "g".into(), since: 0 };
         // bob asked first, then made the driver: his answer is rejected.
