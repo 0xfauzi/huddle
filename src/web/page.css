@@ -1379,7 +1379,7 @@ ul.hl9 li .k{grid-column:3;grid-row:1}
 .end .acts9{margin-left:auto;display:flex;align-items:center;gap:14px;flex:none}.end .acts9 .k{margin-left:0}
 .end>.wr9{margin-left:auto;flex:none}.end .wr9{font-size:14px;color:var(--ink)}
 /* a session's own panel: what else there is to do stands under the field, one under the other, its icons on the column's edge */
-.tk9f{margin-top:18px}.tk9f .mx9>li{padding:2px 0 2px 14px}.tk9f .mx9>li>small b::before{display:none}.tk9f .mx9>li>p{margin:4px 0 0;font-size:17px;line-height:24px}.tk9k{display:flex;flex-direction:column;align-items:flex-start;gap:2px;margin:18px 0 0 -2px}.tk9f .mx9to+.say{margin:6px 0 0}
+.tk9f{margin-top:18px}.tk9f .mx9>li{padding:2px 0 2px 14px}.tk9f .mx9>li>small b::before{display:none}.tk9f .mx9>li.at{box-shadow:inset 4px 0 0 var(--who)}.tk9f .mx9>li>small{font-size:14px;line-height:19px}.talk>ol+.tk9f{margin-top:14px}.tk9f .mx9>li>p{margin:4px 0 0;font-size:17px;line-height:24px}.tk9k{display:flex;flex-direction:column;align-items:flex-start;gap:2px;margin:18px 0 0 -2px}.tk9f .mx9to+.say{margin:6px 0 0}
 /* a long heading (Answer bob's Claude Code in api-claude) wraps; Close keeps its whole word at the right */
 /* who may join a live session one hosts, under its people: a name, until when, and Write to them */
 #todo .may9{list-style:none;margin:14px 0 0;padding:0}#todo .may9 li{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;padding:4px 0;font-size:15px}
