@@ -372,11 +372,11 @@ const TS=new Map;/* session -> {at, d}: read again when the session moved */
 const theirs9=s=>{const k=s.last_at||s.end||0,c=TS.get(s.id);if(!c||c.k!==k){const o={k,d:c?.d||null};TS.set(s.id,o);get('theirs',{session:s.id}).then(d=>{if(d&&!d.error){o.d=d;C.redraw()}})}return TS.get(s.id).d};
 /* a live session's strand while nothing was asked: a thread from its start, a band only at now */
 P9.swell=(x0,x1,y,p)=>{const f=x1-Math.min(150,(x1-x0)*.35),m=f+52,e=x1-11;return sv('path',{d:`M${x0+2} ${y-2}H${f}C${f+26} ${y-2} ${m-26} ${y-11} ${m} ${y-11}H${e}A11 11 0 0 1 ${e} ${y+11}H${m}C${m-26} ${y+11} ${f+26} ${y+2} ${f} ${y+2}H${x0+2}A2 2 0 0 1 ${x0+2} ${y-2}Z`,style:`fill:${col(p)}`})};
-P9.outside=(s,{w,g,host,own,note,live,sm})=>{const d=own?null:theirs9(s),/* their computer is away: what it did until then, broken off, and nothing moves on it until it is back */away=!s.end&&!live&&s.online===false&&!own,t0=s.start,t1=Math.max(t0+MIN,s.end||Date.now()),run=!s.end&&t1>=Date.now()-2000;
+P9.outside=(s,{w,g,host,own,note,live,sm})=>{const d=own?null:theirs9(s),t0=s.start,t1=Math.max(t0+MIN,s.end||(live||s.online!==false&&!s.end?Date.now():s.last_at||t0)),run=!s.end&&t1>=Date.now()-2000;
  const x0=sm?0:g,x1=w-(sm?2:own?10:74)/* (the last times stand in a column of their own, past every mark) */,X=t=>x0+(Math.min(Math.max(t,t0),t1)-t0)/(t1-t0)*(x1-x0),y=30,M=D.M(sm?'narrow':'wide');
  const wk=(s.minutes||[]).map(([m])=>X(t0+m*MIN)),svg=sv('svg',{width:w,height:60,'aria-hidden':'true',style:'overflow:visible'});
  if(live&&!(s.minutes||[]).some(([m])=>m>0)&&x1-x0>200)svg.append(P9.swell(x0,x1,y,host));else if(live)svg.append(D.band(x0+11,x1-11,y,host,{M,w:22}));
- else if(away){const xl=Math.min(x1-46,Math.max(x0+8,X(s.last_at||t0)));svg.append(...D.strand(x0,xl,y,host,{M,hair:3.4,sw:3.4,work:[{a:x0,b:xl,xs:bellsOf(wk.map(x=>[Math.min(x,xl),.9]),44)}],amp:12,spread:18,ramp:.01}).els,sv('circle',{cx:xl+3,cy:y,r:3.5,style:`fill:${col(host)}`}),sv('path',{d:`M${xl+14} ${y}H${x1-14}`,style:'fill:none;stroke:var(--bar)','stroke-width':1.5,'stroke-dasharray':'.1 7','stroke-linecap':'round'}),sv('circle',{cx:x1-5,cy:y,r:5,opacity:.45,style:`fill:none;stroke:${col(host)}`,'stroke-width':2.5}))}
+
  else svg.append(...D.strand(x0,x1,y,host,{M,hair:3.4,sw:3.4,work:[{a:x0,b:x1,xs:bellsOf(wk.map(x=>[x,.9]),44)}],amp:12,spread:18,ramp:.01}).els);
  const nm=h('b',{cls:'ou9n'},own?'You':host),h0=h('span',{cls:'hr'},hm(t0)),h1=h('span',{cls:'hr e'},run?'now':hm(t1));h0.style.left=x0+'px';h1.style.right=w-x1+'px';
  const draw=h('div',{cls:'ou9d'},sm?null:nm,h0,h1,svg);draw.style.height='60px';

@@ -70,18 +70,6 @@ screen, not added at the end.
   where it was; nothing that stands still starts over.
 - **What waits lives.** Where something is under way for longer than a moment, the drawing shows it going on: the dot on
   its line, the strand growing at now, the step that is being done. No spinner, no still sentence that ends in dots.
-- **Say which wait it is.** There are five, each drawn by `K.wait` as what is true, in the colours of who is in it. Huddle is at
-  work: a piece runs along the line, or the line fills where the steps can be counted. A person was asked: what one asked goes
-  over once and lies in their ring, which breathes; if it drops by itself, the ring runs out with the time. A person asks you:
-  their strand stops at a bar, as on the day. An agent is at work: its turns run out from now. A computer is away: the strand
-  is broken off and **nothing moves**, because nothing happens until it is back.
-- **A wait never claims more than is known.** Nothing fills by a guessed time, nothing is shown as sent again when it was sent
-  once. How long it has been is said from one minute on. After a minute the movement slows to a third: what waits for an hour
-  must not pull at the eye.
-- **A wait has a beginning and an end.** It takes its place at once at the press, with its full height, so that nothing moves
-  when words come. What is there within 300 ms shows no wait at all. It ends into its answer: the ring closes, the line reaches
-  its end, what was waited for stands in that place. And it says what one can do meanwhile: take it back, ask another, go on.
-- **What is read is drawn as it will stand.** A screen that is being read shows its own lines and places, not an empty page.
 - **Look at it frame by frame**: `film()` in `tests/e2e/look.js` puts every frame after a press on one sheet, with its time. The
   first frame after a press must already differ.
 
@@ -103,7 +91,6 @@ the same at each drawing: by it the control stays in place when the screen is dr
 | `K.who({key,label,people,on:Set,wait:Set,set,say,fixed})` | which people |
 | `K.span({key,label,from,to,set})` | from when to when, on a bar from noon to noon |
 | `K.come(e)`, `K.leave(e,how,ms)` | what opens under the header; the picture of what closes (`side`, `drop`, `fade`), before it is removed |
-| `K.wait({key,kind,from,to,say,since,until,of:[n,all]})` | a wait: `work`, `person`, `you`, `agent`, `away`; what can be done meanwhile stands under it |
 | `K.fold(key,open,...nodes)` | what comes and goes with a choice, sliding open |
 
 A row of words and icons is a kit line: class `kl9` on the row (or on the list whose items hold one control each). An

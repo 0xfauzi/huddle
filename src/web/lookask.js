@@ -18,7 +18,7 @@ const asked=S=>(HUD.room?.strip?.asked||[]).filter(o=>o.kind==='share'&&o.to===S
 L.at=(S,o9a={})=>{const st=HUD.room?.strip;if(!st||!S?.host||S.host===C.me?.())return null;const host=S.host,lab=S.s?.label||S.label||'this session';
  const p=(st.people||[]).find(x=>x.name===host);if(p?.huddle==='old')return null;
  /* out again: an ask that says you are looking at it is over, whatever its stage; it is not shown */const mine=asked(S).filter(o=>!o9a.again||!/^(shared|looking)$/.test(o.stage||'')),live=mine.find(o=>(o.can||[]).length);
- /* a person was asked: theirs to answer, or their computer is away and nothing happens until it is back */if(live)return h('div',{cls:'la9 la9w'},HUD.kit.wait({kind:live.stage==='asking'?'you':live.stage==='sending'||p&&!p.online?'away':'person',until:live.until||null,from:C.me?.(),to:host,say:o9(live),since:live.at,key:'la9:'+live.id}),lnk('Withdraw',()=>HUD.room.act({act:'withdraw',id:live.id})));
+ if(live)return h('div',{cls:'la9'},h('p',{cls:'say9 ink'},o9(live)),lnk('Withdraw',()=>HUD.room.act({act:'withdraw',id:live.id})));
  if(!open.has(S.sid))return h('div',{cls:'la9'},mine[0]?h('p',{cls:'say9'},o9(mine[0])):null,btn(o9a.again?'Ask to look again':`Ask to look`,()=>{open.add(S.sid);C.redraw();requestAnimationFrame(()=>HUD.kit.come?.(document.querySelector('.la9f')));setTimeout(()=>document.getElementById('la9w')?.focus(),30)},'k o',{'aria-label':`Ask ${host} to look at ${lab} with you`}));
  const ta=document.getElementById('la9w')||h('textarea',{id:'la9w',maxlength:500,rows:1,placeholder:'What should you look at together?','aria-label':`Why (${host} reads it first)`});
  ta.value=words.get(S.sid)||'';ta.oninput=()=>{words.set(S.sid,ta.value);ta.style.height='0';ta.style.height=ta.scrollHeight+'px'};
