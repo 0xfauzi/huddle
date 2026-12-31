@@ -31,7 +31,8 @@ const A = {
   await p.waitForURL(/^http:\/\/127\.0\.0\.1:\d+\/claim$/, { timeout: 20000 });
   await p.waitForFunction(() => typeof HUD !== 'undefined' && HUD.nav && HUD.core?.view(), null, { timeout: 20000 });
   await p.evaluate(() => HUD.nav.project('web'));
-  const text = sel => p.evaluate(s => document.querySelector(s)?.innerText || '', sel);
+  // what a person reads: nothing of a part that is hidden
+  const text = sel => p.evaluate(s => { const e = document.querySelector(s); return e?.checkVisibility() ? e.innerText : ''; }, sel);
   const until = async (f, secs = 25) => { const end = Date.now() + secs * 1000; for (;;) { const v = await f(); if (v || Date.now() > end) return v; await p.waitForTimeout(250); } };
   const acct = () => text('#feed9 .hap9a');
   // what is true now stands on the day's own rows: a session's by its name's row, and the people's line

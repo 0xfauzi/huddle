@@ -88,7 +88,7 @@ function settle(){if(!LIST)return;const P=cur();if(!P)return;
 function note(P){if(!NOTE||!P)return;/* the list is let go of as another screen opens: no project is shown then */const n=unseen(P);
  put(NOTE,[h('span',{},...(ui.follow&&!ui.hold?[]
   :ui.hold&&ui.follow?[n?`Held still while the pointer or keyboard is on it; ${n} new below.`:'']
-  :[n?`${n} new ${n===1?'line':'lines'} since you scrolled up. `:'You scrolled up: new lines wait below. ',D.lnk(n?'Go to them':'Go to the newest',()=>{ui.follow=true;ui.hold=false;LIST.scrollTop=LIST.scrollHeight;ui.seen=newest(P);note(P);people9()})]))]);
+  :[n?`${n} new ${n===1?'line':'lines'} since you scrolled up. `:'You scrolled up: new lines wait below. ',D.lnk(n?'Go to them':'Go to the newest',()=>{ui.follow=true;ui.hold=false;LIST.scrollTop=LIST.scrollHeight;ui.seen=newest(P);note(P);LINE9()})]))]);
  LINE9()}
 /* the way to the account, at the end of the people's line: how many of its lines are new since it was last in view */
 let GO=null;const LINE9=()=>{const P=cur();if(!P||!GO?.isConnected)return;const n=ui.shown?0:unseen(P),w=n?`, ${n} new`:'',any=rows(P).length||narrowed();GO.hidden=!any;

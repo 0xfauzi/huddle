@@ -8,7 +8,7 @@
    that dot to now, someone has it. What is settled has no drawing: its words say it.
    A task carries no right: taking one approves, drives and watches nothing. Words from others are text, never markup. */
 {
-const C=HUD.core,D=HUD.draw,API=HUD.api,{h,sv}=C;
+const C=HUD.core,D=HUD.draw,API=HUD.api,{h}=C;
 const T={};HUD.tasks=T;
 const LIST=new Map(),FULL=new Map(),PEOPLE=new Map();let seq=-1,loading=new Set(),filled=0;
 /* what this page holds open or typed: one form at a time, one task open, one answer being written */
@@ -52,7 +52,6 @@ async function act(b,ok){if(ui.busy)return;ui.busy=true;ui.err=null;C.redraw();
  try{const r=await API.taskAct(b);ui.busy=false;ok?.(r);if(r?.said)C.say(r.said);for(const n of LIST.keys())load(n);if(ui.open)loadFull(ui.open);return r}
  catch(e){ui.busy=false;ui.err=e.message;C.redraw();return null}}
 
-const by9=e=>e.agent?`${e.by}\u2019s ${e.agent}`:e.by;
 /* blocked waits for the one who asked: a message to the one it is with, the task quoted, theirs to finish */
 const blockedMine=t=>t.mine==='by_me'&&t.state==='blocked'&&!t.left&&!!t.last&&!you(t.last.by);
 function answer(t){read(t);const w=q9(t.last.words).replace(/\s+/g,' ');HUD.screens.write.toPerson(t.to,t.project_name,`About \u201c${t.title}\u201d, which is blocked: \u201c${w.length>200?w.slice(0,200).replace(/\s+\S*$/,'')+'\u2026':w}\u201d\n\n`)}
@@ -63,7 +62,7 @@ T.show=id=>{const at=()=>document.querySelector(`#tasks9 [data-k="tt:${id}"]`),t
 
 /* ---------- the section ---------- */
 T.section=(P,g)=>{const L=LIST.get(P.name);if(!L){load(P.name);return null}filled=0;
- const me=C.me(),vp=C.view()?.projects?.find(p=>p.name===P.name);
+ const vp=C.view()?.projects?.find(p=>p.name===P.name);
  /* someone came into the project or left it: what its tasks say changes with it */const pk=(vp?.people||[]).map(q=>q.name+(q.online?'+':'')).join();if(PEOPLE.get(P.name)!==pk){const was=PEOPLE.has(P.name);PEOPLE.set(P.name,pk);if(was)load(P.name)}
  /* nothing asked for: nothing is said of it (docs/look.md) */if(!(L.tasks||[]).length&&!L.error)return null;
  const sm=g.sm;
@@ -75,7 +74,7 @@ T.section=(P,g)=>{const L=LIST.get(P.name);if(!L){load(P.name);return null}fille
  sec.append(h('h2',{},'Work asked for'));
  /* the filters stand open: the people in their colours, one of a few; a list only where there are many */
  const K=HUD.kit,few=(key,label,at,any,L,set)=>L.length+1<=4?K.one({key,label,opts:[[any,any],...L.map(x=>[x,x])],at,set}):h('span',{cls:'hap9pk'},D.pick(at,[any,...L],set,label)),filt=[];
- /* (what a few rows show at once needs no choosing) */if(many&&people.length>2){const me=C.me(),ps=[...people.filter(you),...people.filter(p=>!you(p))],cur=ui.who==='You'?people.find(you):ui.who;filt.push(K.who({key:'tsk:who:'+P.name,label:'Whose work',people:ps,on:new Set(ui.who==='Anyone'?[]:[cur]),set:(p,x)=>{ui.who=x?(you(p)?'You':p):'Anyone';C.redraw()},say:p=>you(p)?'You':p}))}
+ /* (what a few rows show at once needs no choosing) */if(many&&people.length>2){const ps=[...people.filter(you),...people.filter(p=>!you(p))],cur=ui.who==='You'?people.find(you):ui.who;filt.push(K.who({key:'tsk:who:'+P.name,label:'Whose work',people:ps,on:new Set(ui.who==='Anyone'?[]:[cur]),set:(p,x)=>{ui.who=x?(you(p)?'You':p):'Anyone';C.redraw()},say:p=>you(p)?'You':p}))}
  if(many&&repos.length>1)filt.push(few('tsk:repo:'+P.name,'Repository',ui.repo,'Any repository',repos,v=>{ui.repo=v;C.redraw()}));
  if(many&&branches.length>1)filt.push(few('tsk:branch:'+P.name,'Branch',ui.branch,'Any branch',branches,v=>{ui.branch=v;C.redraw()}));
  if(filt.length)sec.append(h('div',{cls:'tsk9s tsk9f'},...filt));
@@ -95,7 +94,7 @@ T.panel=P=>{const others=(C.view()?.projects?.find(p=>p.name===P.name)?.people||
  if(ui.form?.P!==P.name)return h('p',{cls:'as'},'This was sent.');return form(P,others)};
 
 /* ---------- one task ---------- */
-function row(t,g){const open=ui.open===t.id,me=C.me(),from=t.from,to=owner(t);
+function row(t,g){const open=ui.open===t.id;
  const r=h('div',{cls:'tsk9r'+(open?' open':'')+(SETTLED.has(t.state)?' over':''),'data-k':'task:'+t.id,'data-state':t.draft?'draft':t.state,/* what waits for this person: the header's line leaves it out while it is in view (told.js) */'data-fy':'task:'+t.id+(t.unread?' answer:'+t.unread:'')});
  const meta=[t.repo?[t.repo,t.branch?' '+t.branch:'']:null,`${t.draft?'prepared':t.kind==='handover'?'handed over':'asked'} ${D.when(t.at)}`].filter(Boolean).map((x,i)=>i?[' \u00b7 ',x]:x);
  const toggle=()=>{ui.open=open?null:t.id;ui.ans=null;if(!open)loadFull(t.id);read(t);C.redraw()};
@@ -161,14 +160,14 @@ function sessLink(F){const V=C.view()?.sessions||[],L=[];
  return L.length?h('p',{cls:'tsk9s'},'Open ',...L.flatMap((x,i)=>i?[' or ',x]:[x]),'.'):null}
 
 /* ---------- asking, and handing over ---------- */
-function openForm(kind,P,others){const vs=(C.view()?.sessions||[]);
+function openForm(kind,P,others){
  /* what was typed for this and not sent is there again */if(ui.form?.kind!==kind||ui.form.P!==P.name||ui.form.draft)ui.form={kind,P:P.name,to:others[0],sess:'',title:'',goal:'',done:'',decisions:'',remaining:'',tests:'',files:'',repo:'',branch:'',revision:'',task:'',key:Math.random().toString(36).slice(2,12)};ui.ans=null;ui.err=null;C.openSide({t9:P.name});
  if(kind==='handover')API.taskAct({act:'context'}).then(c=>{const f=ui.form;if(!f||f.kind!=='handover')return;f.repo=f.repo||c.repo||'';f.branch=f.branch||c.branch||'';f.revision=f.revision||c.revision||'';C.redraw()},()=>{});
  requestAnimationFrame(()=>C.$('#ask9 [data-k="f:Title"]')?.focus())}
 function openDraft(t){loadFull(t.id).then(F=>{if(!F)return;const H=F.handover||{};
  ui.form={kind:'handover',draft:t.id,P:LIST_name(t),to:F.to,sess:F.to_session||'',title:F.title,goal:F.goal,done:F.done_when,decisions:H.decisions||'',remaining:H.remaining||'',tests:H.tests||'',files:(H.files||[]).join('\n'),repo:F.repo,branch:F.branch,revision:H.revision||'',task:F.task||''};ui.err=null;C.openSide({t9:ui.form.P})})}
 const LIST_name=t=>{for(const[n,L]of LIST)if((L.tasks||[]).some(x=>x.id===t.id))return n;return C.view()?.projects?.[0]?.name};
-function form(P,others){const f=ui.form,hand=f.kind==='handover',to=f.to;
+const TALL=new Map();function form(P,others){const f=ui.form,hand=f.kind==='handover',to=f.to;
  const sess=(C.view()?.sessions||[]).filter(s=>s.person===to&&!s.end&&s.projects?.includes?.(P.name)!==false&&s.live!==false);
  const S=[['','any of their sessions'],...sess.map(s=>[s.id,s.label||s.id])];
  /* a title is enough: the other fields are not sent when empty */const filled9=()=>!!f.title.trim(),ok=filled9(),send=()=>{if(!filled9()){C.$('#ask9 [data-k="f:Title"]')?.focus();return}
@@ -176,7 +175,7 @@ function form(P,others){const f=ui.form,hand=f.kind==='handover',to=f.to;
   const b=f.draft?{act:'send',id:f.draft,title:f.title.trim(),goal:f.goal.trim(),done_when:f.done.trim(),handover:H}:{act:'ask',to:f.sess?`${to}/${f.sess}`:to,title:f.title.trim(),goal:f.goal.trim(),done_when:f.done.trim(),project:P.name,key:f.key,handover:H,repo:f.repo.trim()||undefined,branch:f.branch.trim()||undefined,send:true};
   act(b,r=>{ui.form=null;if(C.side()?.t9)C.closeSide();C.say(r?.said||`Sent to ${to}.`)})};
  const fld=(key,label,o={})=>{const ta=h(o.one?'input':'textarea',{cls:'f9 '+(o.one&&key==='title'?'mid':o.one?'sm':'sm tsk9t'),'aria-label':label,'data-k':'f:'+label,maxlength:String(o.max||2000),placeholder:o.ph||'',rows:o.one?null:'1',spellcheck:'false'});ta.value=f[key];
-  ta.oninput=()=>{f[key]=ta.value;grow(ta);const b=C.$('#ask9 .tsk9b .k');if(b)b.classList.toggle('idle',!f.title.trim());const n=C.$('#ask9 .tsk9n');if(n)n.hidden=!!f.title.trim()};ta.onkeydown=e=>e.stopPropagation();requestAnimationFrame(()=>grow(ta));
+  ta.oninput=()=>{f[key]=ta.value;grow(ta);const b=C.$('#ask9 .tsk9b .k');if(b)b.classList.toggle('idle',!f.title.trim());const n=C.$('#ask9 .tsk9n');if(n)n.hidden=!!f.title.trim()};ta.onkeydown=e=>e.stopPropagation();/* as high as it was, so that a redraw moves nothing below it */if(TALL.has(key))ta.style.height=TALL.get(key);requestAnimationFrame(()=>{grow(ta);TALL.set(key,ta.style.height)});
   return h('label',{cls:'tsk9q'},h('span',{},label),ta)};
  return h('div',{id:'ask9',/* the handover being read is drawn: the header's line does not repeat it (told.js) */...(f.draft?{'data-fy':'task:'+f.draft}:{})},h('h2',{},hand?'Hand over':'Ask for work'),
   h('p',{cls:'ask9to'},hand?'Hand your work over to ':'Ask ',f.draft?h('b',{},to):others.length<2?h('b',{},to):D.pick(to,others,v=>{f.to=v;f.sess='';C.redraw()},'To'),f.draft?null:[sess.length?[', in ',D.pick((S.find(x=>x[0]===f.sess)||S[0])[1],S,v=>{f.sess=v;C.redraw()},'Session')]:null],'.'),
