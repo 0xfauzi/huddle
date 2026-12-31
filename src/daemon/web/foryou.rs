@@ -77,7 +77,8 @@ impl Daemon {
     /// What the stream says of what is for the person, when it changed: the count, and what came after `after`.
     pub(super) fn foryou_stream(&self, after: &mut u64, hash: &mut Option<blake3::Hash>) -> Option<Value> {
         let mut v = self.foryou_page(*after);
-        let h = blake3::hash(&serde_json::to_vec(&v["waits"]).unwrap_or_default());
+        // (what is new and not read yet too: read on another page, or another computer, it leaves the header's line)
+        let h = blake3::hash(&serde_json::to_vec(&json!([v["waits"], v["news"]])).unwrap_or_default());
         let seq = v["seq"].as_u64().unwrap_or(0);
         if hash.is_some_and(|o| o == h) && seq <= *after {
             return None;

@@ -188,6 +188,8 @@ HUD.api={
  async rights(person){const[all,s,pr,v,ac]=await Promise.all([get('/api/rights'),get('/api/settings'),get('/api/projects'),get('/api/view',{since:midnight(Date.now())}),get('/api/access',{person}).catch(()=>null)]);const who=ac?.people?.find(p=>p.person===person);
   const R=rightsOf(all,person),S=settings(s),mine=pr.me||HUD.state?.me||HUD.boot.me,shared=(pr.projects||[]).filter(p=>p.people&&p.people[person]&&p.people[mine]!==undefined).map(p=>p.name);
   return{...R,max_hours:S.grants_max_hours,projects:shared,sessions:(v.view?.sessions||[]).filter(x=>x.mine).map(x=>({id:x.id,label:x.label,project:x.projects?.[0]||null})),inbound:S.inbound_people[person]||S.inbound,inbound_default:S.inbound,inbound_own:!!S.inbound_people[person],why_not:who&&!who.can_give?who.why_not?.words||null:null}},
+ /* several rights of one person over a project, in one window that names each */
+ grants:(to,rights,project,minutes)=>post('/api/rights/give',{to,rights,project,minutes}),
  grant:(to,right,project,minutes,session)=>pk({grant:session?{to,right,session,project:project||undefined,minutes}:{to,right,project,minutes}})||post('/api/rights/give',session?{to,right,session,project:project||undefined,minutes}:{to,right,project,minutes}),
  /* rights and checks (src/daemon/web/rights.rs, docs/page-api.md "Rights and checks"): everything given and got, live
     and ended, each teammate with whether a right can be given now and why not, their messages here, the windows left,
@@ -312,6 +314,8 @@ HUD.api={
  inboundRule:async()=>settings(await get('/api/settings')),
  act:(session,action)=>post('/api/act',{session,action}),
  viewAct:action=>(action?.act==='approval'&&pk({request:action.id}))||post('/api/view-act',{action}),
+ /* when a guest's time runs out (longer.js): until when, and letting them go on, saying not now, or asking */
+ longer:session=>get('/api/longer',{session}),goOn:(session,what,person)=>post('/api/longer',{session,what,person}),
  /* approving with the one who knows (approve.js): who answers a session's risky calls, and handing or taking it back */
  approveState:session=>get('/api/approve',{session}),hand:(session,to)=>post('/api/approve/hand',{session,to}),unhand:session=>post('/api/approve/unhand',{session}),
  goLive:(session,from_now)=>post('/api/start',{session,from_now}),

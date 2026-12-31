@@ -119,6 +119,17 @@ pub struct Sync {
     pub head: Head,
     #[serde(default)]
     pub events: Vec<Event>,
+    /// Between one person's own computers only: the answer (an event of these) the person has read. An older Huddle
+    /// neither sends it nor reads it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub read: Option<String>,
+}
+
+/// Whether `read`, which another computer of the person says they read, is news here, where `have` is what was read:
+/// it is one of `events`, and later than that. What is read here is never taken back by an older word.
+pub fn read_news(events: &[Event], have: Option<&str>, read: &str) -> bool {
+    let at = |id: &str| events.iter().find(|e| e.id == id).map(|e| (e.at, e.id.clone()));
+    at(read).is_some_and(|new| have.and_then(at).is_none_or(|old| new > old))
 }
 
 /// An id as carried: a ULID, or a few plain characters.
@@ -645,6 +656,24 @@ mod tests {
 
     fn ev(id: &str, at: i64, by: &str, kind: &str) -> Event {
         Event { id: id.into(), task: "T1".into(), at, by: by.into(), kind: kind.into(), ..Default::default() }
+    }
+
+    /// What one computer of a person says was read counts on their other: only an answer that is known there, and
+    /// never an older one than what was read there.
+    #[test]
+    fn what_was_read_elsewhere_counts_once_and_never_goes_back() {
+        let e = |id: &str, at: i64| Event { id: id.into(), at, ..Default::default() };
+        let events = [e("a", 1), e("b", 2)];
+        assert!(read_news(&events, None, "a"));
+        assert!(read_news(&events, Some("a"), "b"));
+        assert!(!read_news(&events, Some("b"), "a"));
+        assert!(!read_news(&events, Some("a"), "a"));
+        assert!(!read_news(&events, None, "never heard of"));
+        // An older Huddle's frame has no such field, and one with nothing read looks as it did.
+        let head = Head { id: "01A".into(), ..Default::default() };
+        let old = serde_json::to_string(&Sync { head, events: Vec::new(), read: None }).unwrap();
+        assert!(!old.contains("read"));
+        assert_eq!(serde_json::from_str::<Sync>(&old).unwrap().read, None);
     }
 
     #[test]

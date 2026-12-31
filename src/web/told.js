@@ -26,7 +26,7 @@ function drawn(own){const out=new Set,H=innerHeight;for(const e of document.quer
  /* a session's own page draws what its agent asks of its host and what guests suggest there (follow.js) */
  const pl=place();if(pl.startsWith('session:'))for(const w of C.view()?.waiting||[])if(w.session===pl.slice(8)&&/^(permission|suggestion|hosted)$/.test(w.kind))out.add(`${w.kind==='hosted'?'suggestion':w.kind}:${w.id}`);
  /* and who asks it for the wheel (wheel.js); and the same requests and suggestions as this page is told of them, a second before the day is read again: the line in the header came and went for what the page already showed */
- if(pl.startsWith('session:'))for(const t of all())if(/^(drive-ask|permission|suggestion)$/.test(t.kind)&&sidOf(t)===pl.slice(8))out.add(t.key);
+ if(pl.startsWith('session:'))for(const t of all())if(/^(drive-ask|longer-ask|permission|suggestion)$/.test(t.kind)&&sidOf(t)===pl.slice(8))out.add(t.key);
  /* and, to one who may join it, its Join (the right column's first words) */
  if(pl.startsWith('session:')&&document.querySelector('#next,#todo'))out.add('join:'+pl.slice(8));
  return[...out].sort()}
@@ -93,7 +93,7 @@ T.join=async t=>{C.say(`Asking to join ${t.label||'the session'}\u2026`);try{con
 
 /* opened by a press on a notification: at the place it was about, the keyboard on the button of what it was about
    (else of the first thing that waits there), once the screen has drawn it */
-T.boot=g0=>{if(!g0)return;const[go,key]=String(g0).split(' ');if(go==='team')HUD.nav.place('team');else if(go==='project')HUD.nav.project();else if(go.startsWith('session:'))HUD.nav.session(go.slice(8));keyOn(key)};
+T.boot=g0=>{if(!g0)return;const[go,key]=String(g0).split(' ');if(go==='team')HUD.nav.place('team');else if(go==='project')HUD.nav.project();else if(go.startsWith('project:'))HUD.nav.project(go.slice(8));else if(go.startsWith('session:'))HUD.nav.session(go.slice(8));keyOn(key)};
 function keyOn(key){let n=0;const put=()=>{const L=key?[...document.querySelectorAll('[data-fy]')].filter(e=>!e.closest('#waits')&&e.dataset.fy.split(' ').includes(key)):[],/* (what became of work asked for stands in Now and at its row: the row, with its words) */at=L.find(e=>!e.closest('.hap9now'))||L[0];if(at)at.scrollIntoView?.({block:'nearest'});/* its main step (a pill: Answer, Let in, Look at it), not a link in its words *//* never one that sends an answer by itself (Yes, Later, No): Answer beside them opens the field */const pick=e=>e&&(e.querySelector('.qa9 [data-k*=":ans:"]:not([disabled])')||e.querySelector('button.k:not([disabled])')||e.querySelector('button:not([disabled])'));const b=(at||n>=8)&&(pick(at)||document.querySelector('[data-fy]:not(#waits *) button.k:not([disabled])')||document.querySelector('[data-fy]:not(#waits *) button:not([disabled])'));if(b){b.focus();/* a screen that puts the keyboard at its start once drawn does not take it from here */setTimeout(()=>{if(b.isConnected&&document.activeElement!==b&&!b.closest('#waits'))b.focus()},700);return}if(++n<20)setTimeout(put,250)};setTimeout(put,300)}
 
 /* WHAT WAITS, ON EVERY SCREEN: Team, Project, Session, Turn, File, and with any panel open. Where the screen in view does
@@ -101,7 +101,7 @@ function keyOn(key){let n=0;const put=()=>{const L=key?[...document.querySelecto
    header says it, in the words of the computer's own notification, with the day where it came on another, and goes
    where it is answered. Asked to approve with a deadline comes first and says until when; someone asking to join has
    Let them watch it beside it. Never more than one line: the rest are counted. It takes no room of the page's own. */
-const RANK=['approval','permission','asks','drive-ask','knock','join','task','suggestion','held','answer','message'];
+const RANK=['approval','permission','asks','drive-ask','longer-ask','knock','join','task','suggestion','held','answer','message'];
 const rank=t=>{const i=RANK.indexOf(t.kind);return i<0?9:i};
 const sidOf=t=>t.session||(t.places||[]).find(p=>p.startsWith('session:'))?.slice(8)||null;
 /* a time as a person says it: today the clock, else the day too ("yesterday at 18:48") */
