@@ -1512,6 +1512,8 @@ impl Daemon {
                     since: util::now_ms(),
                     page: false,
                     together: super::write::Together::new(spec.agent == crate::agent::CLAUDE_CODE),
+                    suggested: Default::default(),
+                    away: Default::default(),
                 },
             );
             st.push(super::joined::row(
@@ -2190,7 +2192,11 @@ impl Daemon {
                     self.send_joined(&p.signed.by, None, w);
                     self.record_refused(&p.signed, &why);
                     if lost {
-                        self.driver_lost(&id, if gate_fault.is_some() { "gate-untrusted" } else { "grant-ended" });
+                        self.driver_lost(
+                            &id,
+                            if gate_fault.is_some() { "gate-untrusted" } else { "grant-ended" },
+                            None,
+                        );
                     }
                     let mut st = run.st.lock().unwrap();
                     let text = format!("{}'s prompt was refused: {why}", p.signed.body.guest);
@@ -2693,7 +2699,7 @@ impl Daemon {
                 Some(ms) if ms >= grace => {
                     let first = !std::mem::replace(&mut run.st.lock().unwrap().gave_back, true);
                     if first {
-                        self.driver_lost(&run.session, "host-page-gone");
+                        self.driver_lost(&run.session, "host-page-gone", None);
                     }
                 }
                 _ => {}
@@ -3059,6 +3065,7 @@ impl Daemon {
             writers,
             next: next.into_iter().map(|(_, n)| n).collect(),
             older: self.older_guests(&run.session),
+            away: self.away_of(&run.session),
         }
     }
 
@@ -3274,6 +3281,7 @@ impl Daemon {
                     left_for: None,
                     earlier: 0,
                     mine: Vec::new(),
+                    takes_out: false,
                     window: st.window.as_ref().filter(|(t, _)| self.confirm_pending(t)).map(|(_, w)| w.clone()),
                 })
             }
@@ -3310,6 +3318,7 @@ impl Daemon {
                 };
                 let ended_there = joined_of.as_ref().is_some_and(|(o, s)| self.join_ended_with(o, s));
                 let mine = joined_of.as_ref().map(|(_, s)| self.guest_mine(s)).unwrap_or_default();
+                let takes_out = joined_of.as_ref().is_some_and(|(o, s)| self.guest_takes_out(o, s));
                 let l = self.live.lock().unwrap();
                 let g = &l.guest;
                 if g.origin.is_some()
@@ -3338,6 +3347,7 @@ impl Daemon {
                         others_act: false,
                         earlier: g.earlier.version,
                         mine,
+                        takes_out,
                         window: None,
                     });
                 }
@@ -4725,7 +4735,7 @@ mod tests {
 
     fn take_in(to: &Arc<Daemon>, peer: EndpointId, link: u64, f: Wire) {
         match f {
-            Wire::JoinAsk { session } => to.take_join_ask(peer, link, session),
+            Wire::JoinAsk { session, back } => to.take_join_ask(peer, link, session, back),
             Wire::JoinState { view } => to.take_join_state(peer, *view),
             Wire::JoinLeave { session } => to.take_join_leave(peer, link, session),
             Wire::GuestSend { input, text } => to.take_guest_send(peer, link, *input, text),
@@ -5938,5 +5948,191 @@ mod tests {
         pump_all(&w);
         let next = next_of(&w, &run);
         assert!(!next.iter().any(|n| n.1 == "b3") && next.len() == 5, "{next:?}");
+    }
+
+    // A guest whose computer went quiet for a while (`daemon::away`).
+
+    /// The link between alice's and bob's computers closes, as each side sees it.
+    fn link_closes(w: &World) {
+        w.a.joined_link_closed(&w.b.key.public(), super::super::joined::tests::A_LINK);
+        w.b.joined_link_closed(&w.a.key.public(), super::super::joined::tests::B_LINK);
+    }
+
+    fn link_back(w: &World) {
+        w.b.joined_link_up(&w.a.key.public());
+        pump_all(w);
+    }
+
+    fn kept_for(w: &World, run: &Run) -> Vec<(String, String)> {
+        let st = run.st.lock().unwrap();
+        w.a.info_of(run, &st).away.into_iter().map(|a| (a.person, a.may)).collect()
+    }
+
+    fn says(p: &str, may: &str) -> Vec<(String, String)> {
+        vec![(p.to_string(), may.to_string())]
+    }
+
+    /// What is held for bob is as old as if he had gone `ms` earlier.
+    fn older(w: &World, ms: i64) {
+        let mut st = w.a.joined.lock().unwrap();
+        for a in st.hosted.get_mut(&w.id).unwrap().away.values_mut() {
+            a.since -= ms;
+        }
+    }
+
+    #[tokio::test]
+    async fn a_writer_back_after_a_short_absence_writes_again_and_nothing_of_theirs_ran_meanwhile() {
+        let w = world();
+        let run = live(&w).await;
+        bob_writes(&w).await;
+        w.b.guest_send("b1", Role::Drive).unwrap();
+        pump_all(&w);
+        until(|| run.st.lock().unwrap().running.is_some()).await;
+        asked(&run);
+        w.a.live_out(&run, init("default"));
+        w.b.guest_send("b2", Role::Drive).unwrap();
+        pump_all(&w);
+        link_closes(&w);
+        assert_eq!(asked(&run), ["interrupt"], "his running turn is stopped");
+        assert!(waiting(&w).is_empty() && !w.a.writes_in(&w.id, "bob"), "nothing of his waits, and he does not write");
+        assert_eq!(kept_for(&w, &run), says("bob", "write"));
+        w.a.live_out(&run, Out::Result { failed: true, session_id: Some("s1".into()), interrupted: true });
+        link_back(&w);
+        assert!(w.b.guest_writes() && w.a.writes_in(&w.id, "bob"));
+        assert!(kept_for(&w, &run).is_empty());
+        // What he had sent before does not go in now: it was signed under the right he had then.
+        assert!(waiting(&w).is_empty() && asked(&run).is_empty());
+        w.b.guest_send("b3", Role::Drive).unwrap();
+        pump_all(&w);
+        until(|| run.st.lock().unwrap().running.is_some()).await;
+        assert!(asked(&run)[0].contains("b3"));
+    }
+
+    #[tokio::test]
+    async fn an_absence_too_long_or_a_clock_set_back_gives_nothing_back() {
+        for ms in [super::super::away::AWAY_MS + 1000, -60_000] {
+            let w = world();
+            let run = live(&w).await;
+            bob_writes(&w).await;
+            link_closes(&w);
+            older(&w, ms);
+            link_back(&w);
+            assert!(!w.b.guest_writes() && !w.a.writes_in(&w.id, "bob"), "{ms}");
+            // On its own too, with nobody coming back.
+            bob_let(&w);
+            link_closes(&w);
+            older(&w, ms);
+            w.a.joined_tick(now());
+            assert!(kept_for(&w, &run).is_empty(), "{ms}");
+        }
+    }
+
+    fn bob_let(w: &World) {
+        w.a.write_for_test(&w.id, "bob", w.b.key.public()).unwrap();
+        pump_all(w);
+        assert!(w.b.guest_writes());
+    }
+
+    #[tokio::test]
+    async fn what_is_held_for_a_writer_ends_when_the_host_or_the_right_does() {
+        let w = world();
+        let run = live(&w).await;
+        bob_writes(&w).await;
+        // Only watch, pressed while he is away.
+        link_closes(&w);
+        w.a.live_may(&w.id, "bob", "watch", true).unwrap();
+        assert!(kept_for(&w, &run).is_empty());
+        assert!(w.a.joined.lock().unwrap().hosted[&w.id].together.watched.contains("bob"));
+        link_back(&w);
+        assert!(!w.b.guest_writes());
+        // Nobody is away now: the same press says he is not in it only when he is not.
+        link_closes(&w);
+        assert!(w.a.live_may(&w.id, "bob", "watch", true).is_err());
+        link_back(&w);
+        // The right taken back while he is away: at once.
+        bob_let(&w);
+        link_closes(&w);
+        assert_eq!(kept_for(&w, &run), says("bob", "write"));
+        w.a.grant_revoke(None, Some("bob".into()), Some(Right::Drive), false).unwrap();
+        assert!(kept_for(&w, &run).is_empty());
+        link_back(&w);
+        assert!(!w.b.guest_writes());
+        // Another right to drive given since is not the one he had: the host lets him with a press, as always.
+        bob_let(&w);
+        link_closes(&w);
+        w.a.joined.lock().unwrap().hosted.get_mut(&w.id).unwrap().away.values_mut().for_each(|a| a.grant = "x".into());
+        link_back(&w);
+        assert!(!w.b.guest_writes());
+    }
+
+    #[tokio::test]
+    async fn only_the_same_running_huddle_gets_it_back_and_a_leave_holds_nothing() {
+        let w = world();
+        let run = live(&w).await;
+        bob_writes(&w).await;
+        link_closes(&w);
+        // His Huddle started again and joins as anyone does.
+        let link = super::super::joined::tests::A_LINK;
+        w.a.take_join_ask(w.b.key.public(), link, w.id.clone(), false);
+        assert!(!w.a.writes_in(&w.id, "bob") && kept_for(&w, &run).is_empty());
+        // Saying so afterwards changes nothing: it is over.
+        w.a.take_join_ask(w.b.key.public(), link, w.id.clone(), true);
+        assert!(!w.a.writes_in(&w.id, "bob"));
+        w.a.write_for_test(&w.id, "bob", w.b.key.public()).unwrap();
+        w.a.take_join_leave(w.b.key.public(), link, w.id.clone());
+        assert!(kept_for(&w, &run).is_empty(), "he left");
+    }
+
+    #[tokio::test]
+    async fn the_wheel_is_held_with_its_counted_turns_and_not_when_another_has_it() {
+        let w = world();
+        w.b.fake_joined.lock().unwrap().as_mut().unwrap().no_write.insert(w.a.key.public());
+        w.a.fake_joined.lock().unwrap().as_mut().unwrap().no_write.insert(w.b.key.public());
+        let run = live(&w).await;
+        bob_in(&w).await;
+        w.a.wheel_count_next(&w.id, "bob", 2);
+        w.a.pass_for_test(&w.id, "bob", w.b.key.public(), 60).unwrap();
+        pump_all(&w);
+        w.a.wheel_turn_began(&w.id, Some("bob"));
+        link_closes(&w);
+        assert_eq!(w.a.live_driver(&w.id), None, "alice drives meanwhile");
+        assert_eq!(kept_for(&w, &run), says("bob", "drive"));
+        link_back(&w);
+        assert_eq!(w.a.live_driver(&w.id).map(|d| d.0), Some("bob".to_string()));
+        assert_eq!(w.a.wheel_turns_left(&w.id), Some(1), "what was left of them");
+        // The last of them began: nothing is held.
+        w.a.wheel_turn_began(&w.id, Some("bob"));
+        link_closes(&w);
+        assert!(kept_for(&w, &run).is_empty());
+        link_back(&w);
+        // `take`, from a terminal say, ends it too.
+        w.a.pass_for_test(&w.id, "bob", w.b.key.public(), 60).unwrap();
+        pump_all(&w);
+        link_closes(&w);
+        assert_eq!(kept_for(&w, &run), says("bob", "drive"));
+        w.a.take(Some(&w.id), false).unwrap();
+        assert!(kept_for(&w, &run).is_empty());
+        link_back(&w);
+        assert_eq!(w.a.live_driver(&w.id), None);
+    }
+
+    #[tokio::test]
+    async fn the_wheel_comes_back_when_the_host_s_running_turn_ends() {
+        let w = world();
+        w.b.fake_joined.lock().unwrap().as_mut().unwrap().no_write.insert(w.a.key.public());
+        w.a.fake_joined.lock().unwrap().as_mut().unwrap().no_write.insert(w.b.key.public());
+        let run = live(&w).await;
+        bob_in(&w).await;
+        w.a.pass_for_test(&w.id, "bob", w.b.key.public(), 60).unwrap();
+        pump_all(&w);
+        link_closes(&w);
+        w.a.live_prompt(&run, "a1".into(), 0, false).unwrap();
+        until(|| run.st.lock().unwrap().running.is_some()).await;
+        w.a.live_out(&run, init("default"));
+        link_back(&w);
+        assert_eq!(w.a.live_driver(&w.id), None, "alice's turn runs");
+        assert_eq!(w.a.wheel_next(&w.id).as_deref(), Some("bob"));
+        w.a.live_out(&run, done());
+        assert_eq!(w.a.live_driver(&w.id).map(|d| d.0), Some("bob".to_string()));
     }
 }

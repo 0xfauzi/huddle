@@ -1234,7 +1234,7 @@ def part_small():
                     ax and not any(h in ax for h in ("10:00", "14:00", "18:00", "22:00")), ax)
             t = W.text(who)
             W.check(f"{who}'s Team: luis is in plants-claude since 08:01, not since yesterday",
-                    re.search(r"(in it|watch(es)?) since 08:01", t), t[:800])
+                    re.search(r"(in it|in plants.claude|watch(es)?) since 08:01", t), t[:800])
             W.check(f"{who}'s Team: what plants-claude is about is not yesterday's first prompt",
                     "Read water.py" not in t, t[:800])
             W.shot(who, "team")
