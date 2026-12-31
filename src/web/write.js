@@ -278,7 +278,7 @@ W.panel=(o={})=>{if(!ui.open)return null;const sent=ui.phase==='sent',K=HUD.kit,
  const outs=chosen.map(s=>sent?after(s):before(s)),allCut=n&&outs.every(x=>x.stop==='cut');
  /* the words, what goes with them, and the button that sends, over one line in this person's colour. Sent, they stand where they stood */
  const box=h('div',{cls:'write mw9w'}),tools=h('div',{cls:'mw9t'}),fl=sent?ui.sent.files:ui.files;
- if(sent){box.append(h('blockquote',{cls:'mw9q'},C.marked(ui.sent.text)))}
+ if(sent){box.append(h('blockquote',{cls:'mw9q','data-k':'wmsg'},C.marked(ui.sent.text)))}
  else{const ta=h('textarea',{id:'wtext9',rows:2,maxlength:20000,'data-k':'wmsg','aria-label':'What you write','aria-describedby':'mw9sum',placeholder:ans?(toAg?`Your answer to ${R.person}\u2019s ${AG(R.agent)}`:`Your answer to ${R.person}`):'What should they know?'});if(Date.now()-(ui.wantFocus||0)<1500)requestAnimationFrame(()=>{if(ta.isConnected&&!C.$('#side9 :focus,#side :focus')?.matches('input,textarea,button[aria-pressed],[role=radio]'))ta.focus()});ta.value=ui.text;if(ui.phase==='sending')ta.readOnly=true;
   const fit=()=>{ta.style.height='0';ta.style.height=(ui.taH=Math.max(56,ta.scrollHeight))+'px'};/* drawn anew as tall as it was: what stands under it does not move and come back */ta.style.height=(ui.text&&ui.taH||56)+'px';
   ta.addEventListener('input',()=>{const h0=ta.offsetHeight,had=!!ui.text.trim();ui.text=ta.value;fit();if(had!==!!ui.text.trim()){const b=C.$('#side9 [data-k="send"],#side [data-k="send"],#p9 [data-k="send"]'),on=ready();if(b){b.classList.toggle('on',on);b.disabled=!on}}if(ta.offsetHeight!==h0)routes(sec,{})});
@@ -585,24 +585,28 @@ function reachOf(m,p,M=[]){const t=C.hm(m.stage_at||m.at),to=String(m.to).split(
   default:{const c=(ui.to?.people||[]).find(x=>x.person===p)?.computers?.find(x=>x.machine===mach);
    return{stop:'away',hair:1,say:(A=>`Waits here: ${A.away} It goes ${A.back}.`)(awayOf(p,c?.last_seen))}}}}
 /* beside the words that say how far one of yours went: your line, from your rule, as far as it goes */
-function reachLine(r,p){const svg=sv('svg',{class:'mx9g','aria-hidden':'true',width:62,height:22}),li=h('li',{'data-stop':r.stop,'data-end':r.end||'','data-line':me(),'data-strand':p,'data-holder':p,'data-hair':r.hair?'1':''}),b=sv('g',{}),f=sv('g',{});drawRow(b,f,li,{y:11,x0:-2,LW:2.4,from:'left',i:0});svg.append(b,f);return svg}
-const SHOWN={};
+/* (`first`: drawn for the first time, it goes out; a screen drawn again finds it there) */
+function reachLine(r,p,first){const svg=sv('svg',{class:'mx9g','aria-hidden':'true',width:62,height:22}),li=h('li',{'data-stop':r.stop,'data-end':r.end||'','data-line':me(),'data-strand':p,'data-holder':p,'data-hair':r.hair?'1':''}),b=sv('g',{}),f=sv('g',{});drawRow(b,f,li,{y:11,x0:-2,LW:2.4,from:'left',i:0,motion:first?'draw':'none'});svg.append(b,f);return svg}
+const SHOWN={};let OUTN=0;
 W.between=(p,o={})=>{const b=loadBetween(p),M=b.data?.messages||[],out=[];b.drawn=Date.now();
  /* what waits for this person changed (seen or answered on another computer of theirs): read the exchange again now */
  const wk=(C.view()?.shown||[]).filter(m=>String(m.from).split('/')[0]===p).map(m=>m.id).join();if(b.wk!==wk){b.wk=wk;b.at=0;loadBetween(p)}
  /* the exchange goes on where it stands: a line to them, sent from here to their Huddle page */
  /* (what they wrote last is answered by it) */
- const more=re=>{const K=HUD.kit,word=re?`Answer ${p}`:`Write to ${p}`;const comps=()=>(ui.to?.people||[]).find(x=>x.person===p)?.computers||[],gone=cs=>cs.length&&cs.every(c=>!c.online);if(!ui.to)loadTo().then(()=>{if(gone(comps()))C.redraw()},()=>{});const cs=comps(),off=gone(cs)?awayOf(p,Math.max(...cs.map(c=>c.last_seen||0))||null):null;const ta=h('textarea',{rows:1,maxlength:20000,'data-k':'mx9:to:'+p,'aria-label':word,placeholder:word}),go=K.go(`Send to ${p}`,()=>send9(),{key:'mx9:send:'+p,ready:!!(b.text||'').trim()&&!b.busy,keys:(/Mac/.test(navigator.platform)?'Cmd':'Ctrl')+' Enter'});ta.value=b.text||'';ta.readOnly=!!b.busy;
+ const more=re=>{const K=HUD.kit,word=re?`Answer ${p}`:`Write to ${p}`;const comps=()=>(ui.to?.people||[]).find(x=>x.person===p)?.computers||[],gone=cs=>cs.length&&cs.every(c=>!c.online);if(!ui.to)loadTo().then(()=>{if(gone(comps()))C.redraw()},()=>{});const cs=comps(),off=gone(cs)?awayOf(p,Math.max(...cs.map(c=>c.last_seen||0))||null):null;const ta=h('textarea',{rows:1,maxlength:20000,'data-k':'mx9:to:'+p,'aria-label':word,placeholder:word}),go=K.go(`Send to ${p}`,()=>send9(),{key:'mx9:send:'+p,ready:!!(b.text||'').trim()&&!b.busy,keys:(/Mac/.test(navigator.platform)?'Cmd':'Ctrl')+' Enter'});ta.value=b.text||'';
   const fit=()=>{ta.style.height='0';ta.style.height=(b.taH=Math.max(38,ta.scrollHeight+3))+'px'};ta.style.height=(b.taH||38)+'px';queueMicrotask(()=>{if(ta.isConnected&&b.text)fit()});
-  const send9=async()=>{const t=(b.text||'').trim();if(!t||b.busy)return;b.busy=1;b.bad=null;C.redraw();try{await W.sendToPerson(p,t,null,re?.id);b.text='';b.taH=0;/* (read whole first: then it stands in the exchange as the field empties) */b.at=0;await(loadBetween(p).loading||0)}catch(e){b.bad=e.message}b.busy=0;C.redraw()};
+  const send9=async()=>{const t=(b.text||'').trim();if(!t||b.busy)return;/* at the press it stands in the exchange, on its way, and the field is empty for the next; refused, the words are back in the field */b.busy=1;b.bad=null;b.out={text:t,at:Date.now(),g:'out'+(++OUTN),re:re?.id};b.text='';b.taH=0;C.redraw();try{await W.sendToPerson(p,t,null,re?.id);b.at=0;await(loadBetween(p).loading||0)}catch(e){b.bad=e.message;b.text=t+(b.text?'\n'+b.text:'');b.out=null}b.busy=0;C.redraw()};
   ta.oninput=()=>{b.text=ta.value;const on=!!b.text.trim(),g=C.$(`[data-k="mx9:send:${CSS.escape(p)}"]`);if(g){g.classList.toggle('on',on);g.disabled=!on}fit()};
   ta.onkeydown=e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();send9()}if(e.key!=='Escape')e.stopPropagation()};
   const el=h('div',{cls:'mx9to'},ta,K.ib('file',`Add files to what you write to ${p}`,()=>{const t=b.text;W.writeTo(p,{where:'team'});if(t&&!ui.text.trim()){ui.text=t;b.text=''}HUD.screens.team?.openWrite?.()},{key:'mx9:more:'+p,tip:'Add files',cls:'q'}),go);el.style.setProperty('--mine',col(me()));return[el,b.bad?h('p',{cls:'bad',role:'alert'},b.bad):off?h('p',{cls:'say m'},`${off.away} It goes ${off.back}.`):null]};
+ /* the one just sent: a row of its own until Huddle has it, then the same row */
+ const O=b.out,got=O&&M.filter(x=>x.dir==='sent'&&!x.by_my_agent&&x.text===O.text&&x.at>=O.at-5000).at(-1),going=O&&b.busy&&!got?O:null,
+  outRow=()=>{const li=h('li',{cls:'me','data-g':O.g},h('small',{},h('b',{},'You'),`, ${D.when(O.at)}`),h('p',{},O.text),h('div',{cls:'mx9r go9'},HUD.kit.wait({key:'mx9:out:'+O.g,kind:'work',say:`On its way to ${p}.`})));li.style.setProperty('--who',col(me()));return li};
  const h3=h('h3',{tabindex:-1,id:'mx9h'},`You and ${p}`);out.push(h3);
  if(!b.data){out.push(b.err?D.say(`Huddle could not read what you and ${p} wrote: ${b.err}`,'m'):null,...more());return out}
- if(!M.length){out.push(...more());return out}
- const all=SHOWN[p]||!!(FOCUSBT?.p===p&&FOCUSBT.msg&&M.slice(-6).every(x=>x.id!==FOCUSBT.msg)&&M.some(x=>x.id===FOCUSBT.msg)),L=all?M:M.slice(-6),ol=h('ol',{cls:'mx9','aria-label':`What you and ${p} wrote`});
- if(M.length>6)out.push(h('div',{cls:'mx9e'},HUD.kit.act(all?'less':'more',all?'Only the last six':`${cap(words(M.length-6))} earlier`,()=>{SHOWN[p]=!all;C.redraw()},{key:'mx9:all:'+p,more:String(!!all)})));
+ if(!M.length){if(going)out.push(h('ol',{cls:'mx9','aria-label':`What you and ${p} wrote`},outRow()));out.push(...more());return out}
+ const all=SHOWN[p]||!!(FOCUSBT?.p===p&&FOCUSBT.msg&&M.slice(-6).every(x=>x.id!==FOCUSBT.msg)&&M.some(x=>x.id===FOCUSBT.msg)),L=all?M:M.slice(going?-5:-6),ol=h('ol',{cls:'mx9','aria-label':`What you and ${p} wrote`});
+ if(M.length+(going?1:0)>6)out.push(h('div',{cls:'mx9e'},HUD.kit.act(all?'less':'more',all?'Only the last six':`${cap(words(M.length+(going?1:0)-6))} earlier`,()=>{SHOWN[p]=!all;C.redraw()},{key:'mx9:all:'+p,more:String(!!all)})));
  /* what they wrote that you have not seen: Answer and Seen once, on the newest of it */
  /* (what they answered an agent of yours went to that agent: nothing for you to answer or see) */
  const agIds=new Set(M.filter(x=>x.by_my_agent).map(x=>x.id)),forAg=x=>x.dir!=='sent'&&agIds.has(x.reply_to);
@@ -613,14 +617,14 @@ W.between=(p,o={})=>{const b=loadBetween(p),M=b.data?.messages||[],out=[];b.draw
  const toAgent=new Map(M.filter(x=>x.by_my_agent).map(x=>[x.id,x]));let wantLi=null;
  /* what of theirs it shows that you have not seen: read in view, it is seen (the watcher, seenInView) */
  const unseen0=new Set(L.filter(x=>x.dir!=='sent'&&!forAg(x)&&x.stage!=='replied'&&!x.seen_at&&!seenNow.has(x.id)).map(x=>x.id));
- for(const m of L){const mine=m.dir==='sent',li=h('li',{cls:mine?'me':null,'data-m':m.id,'data-seen':unseen0.has(m.id)?m.id:null,'data-seen-by':unseen0.has(m.id)?p:null});li.style.setProperty('--who',col(mine?me():p));
+ for(const m of L){const mine=m.dir==='sent',li=h('li',{cls:mine?'me':null,'data-m':m.id,'data-g':m===got?O.g:m.id,'data-seen':unseen0.has(m.id)?m.id:null,'data-seen-by':unseen0.has(m.id)?p:null});li.style.setProperty('--who',col(mine?me():p));
   /* their answer to an agent of yours went back to that agent */
   const ag=!mine&&toAgent.get(m.reply_to),agS=ag&&sessOf(ag.from_session);
   li.append(h('small',{},...fromWords(m,p),ag?` to your ${AG(agS?.agent||'claude-code')} in ${agS?.label||String(ag.from).split('/')[1]}`:'',`, ${D.when(m.at)}`),h('p',{},C.marked(m.text)));
   if(m.files?.length)li.append(h('small',{cls:'mono'},m.files.join(', ')));
   const pl=placeOpen(m.place,mine?'You':p,mine?null:p);if(pl)li.append(pl);
   if(ag)li.append(h('span',{cls:'mx9w'},m.stage==='waiting'?`It waits for your ${AG(agS?.agent||'claude-code')} to read it.`:`Your ${AG(agS?.agent||'claude-code')} has it.`));
-  else if(mine){const r=reachOf(m,p,M);li.append(h('div',{cls:'mx9r'+(r.stop==='off'?' no9':'')},r.stop==='off'?null:reachLine(r,p),h('span',{cls:'mx9w'+(r.stop==='cut'?' mg':'')},r.say)))}
+  else if(mine){let r=reachOf(m,p,M);/* (on its way for a moment is not yet waiting) */if(m===got&&r.stop==='away'&&Date.now()-O.at<3000){r={...r,say:`On its way to ${p}.`};O.t||=setTimeout(()=>C.redraw(),3100)}li.append(h('div',{cls:'mx9r'+(r.stop==='off'?' no9':'')},r.stop==='off'?null:reachLine(r,p,m===got&&!O.went&&(O.went=1)),h('span',{cls:'mx9w'+(r.stop==='cut'?' mg':'')},r.say)))}
   /* answered: when, and on which computer of yours when not this one */
   else if(m.stage==='replied'||M.some(x=>x.dir==='sent'&&x.reply_to===m.id)){const a=[...M].reverse().find(x=>x.dir==='sent'&&x.reply_to===m.id),on=a&&!a.sent_here&&String(a.from).split('@')[1];li.append(h('span',{cls:'mx9w'},a?`You answered at ${C.hm(a.at)}${on?` on ${on}`:''}.`:'You answered it.'))}
   else if(m.seen_at||seenNow.has(m.id))li.append(h('span',{cls:'mx9w'},`Seen at ${C.hm(m.seen_at||Date.now())}.`),m===lastTheirs&&m!==here&&o.answer?h('div',{cls:'mx9a'},HUD.kit.act('msg','Answer',()=>o.answer(replyOf(m)),{key:'mx9:ans:'+m.id})):null);
@@ -630,6 +634,7 @@ W.between=(p,o={})=>{const b=loadBetween(p),M=b.data?.messages||[],out=[];b.draw
   else{const reply=replyOf(m);told([m.id]);wantLi=li;li.dataset.fy='shown:'+m.id;
    li.append(h('div',{cls:'mx9a'},m===here?null:HUD.kit.act('msg','Answer',()=>o.answer?.(reply),{key:'mx9:ans:'+m.id}),HUD.kit.act('ok','Seen',async()=>{seenNow.add(m.id);C.redraw();try{await API.seen(m.id);W.betweenAgain(p);C.refetch?.(100)}catch(e){seenNow.delete(m.id);C.say(e.message);C.redraw()}},{key:'mx9:seen:'+m.id})))}
   ol.append(li)}
+ if(going)ol.append(outRow());
  out.push(ol,...more(here));
  /* the whole exchange in front of this person is read: what it shows of theirs is seen, on both sides (Answer stays on the
     last of it), by the one watcher of what is read in view (seenInView), also what comes in while it is open */
@@ -796,7 +801,9 @@ W.heldCount=()=>(C.view()?.waiting||[]).filter(w=>w.kind==='held').length;
 /* While Write is open the day dims the strands of sessions that would not get it. After sending, the message arrives
    the page's way: the day's own weave draws it (a thread from where it was written onto the end of each session that
    has it, with what happened there), so nothing is drawn twice. */
-function clearDim(){document.querySelectorAll('#cv .sess.mw9dim').forEach(e=>e.classList.remove('mw9dim'));C.$('#mw9arr')?.remove()}
+/* the sessions a message does not go to step back, once: a screen drawn again finds them there already, and they come forward the same way */
+let DIMS=new Set;
+function clearDim(){const was=DIMS;DIMS=new Set;document.querySelectorAll('#cv .sess.mw9dim').forEach(e=>e.classList.remove('mw9dim','mw9was'));if(was.size&&!C.still.matches)for(const e of document.querySelectorAll('#cv>.sess'))if(was.has(e.dataset.s))for(const c of e.children)if(c.matches('svg,.lb,.en'))c.animate([{opacity:c.matches('svg')?.18:.3},{opacity:getComputedStyle(c).opacity}],200);C.$('#mw9arr')?.remove()}
 const sessFor=s=>{const V=C.view()?.sessions||[];return s.session&&V.find(v=>v.id===s.activity)||V.find(v=>v.person===s.person&&(v.label===s.name||v.id===s.name))||null};
 W.after=(P,V,g)=>{const who=C.$('#who',V);if(!P.loose&&P.people?.some(q=>!q.me))ahead(P.name);
  /* the person first: beside each name, writing to them, on their own Huddle page (whatever runs or not) */
@@ -804,9 +811,10 @@ W.after=(P,V,g)=>{const who=C.$('#who',V);if(!P.loose&&P.people?.some(q=>!q.me))
   li.append(h('button',{cls:'lnk mw9p','aria-label':`Write to ${n}, on ${n}’s Huddle page`,title:`Write to ${n}`,on:()=>W.toPerson(n,P.name,'')},'Write'))}
  /* then, second: to the sessions that run in the project */
  if(who&&!P.loose&&P.people?.some(q=>!q.me)&&!who.querySelector('.mw9go')){/* only where someone else is in the project */const open=ui.open==='project'&&ui.every&&C.side()?.w9;who.append(h('li',{cls:'mw9go'},HUD.kit.act('msg','Write',()=>ui.open==='project'&&ui.every&&C.side()?.w9?C.closeSide():W.start({where:'project',proj:P.name}),{key:'hd:write',label:`Write to everyone in ${P.name}`,more:String(!!open)})))}
- if(!C.side()?.w9){if(ui.open==='project')ui.open=null;return}
+ if(!C.side()?.w9){if(ui.open==='project')ui.open=null;if(DIMS.size)clearDim();return}
  const cv=C.$('#cv',V);if(!cv)return;/* (written to people, not to sessions: every session stands as it does) */if(ui.how==='pages'||ui.mode==='answer'){clearDim();return}const L=ui.phase==='sent'?(ui.sentList||[]):offered().filter(s=>ui.chosen.has(s.session)),ids=new Set(L.map(sessFor).filter(Boolean).map(v=>v.id));
- for(const e of cv.querySelectorAll(':scope>section.sess'))e.classList.toggle('mw9dim',!ids.has(e.dataset.s));};
+ for(const e of cv.querySelectorAll(':scope>section.sess')){const id=e.dataset.s,on=!ids.has(id);e.classList.toggle('mw9was',on&&DIMS.has(id));e.classList.toggle('mw9dim',on)}
+ DIMS=new Set([...cv.querySelectorAll(':scope>section.sess.mw9dim')].map(e=>e.dataset.s))};
 
 
 /* How a live Claude Code asks before it acts, under the box, where Claude Code itself has it: an icon and its words;

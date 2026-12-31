@@ -1627,7 +1627,8 @@ textarea.wtx9::selection{color:transparent;background:color-mix(in srgb,var(--mi
 #cv section.fold9 .fl9 b::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--who);margin-right:6px}
 #cv .en.fold9 .tk{font-size:15px}
 #cv>section.sess.mw9dim{opacity:1}
-.mw9dim>svg{opacity:.18}.mw9dim>.lb,.mw9dim>.en{opacity:.3}
+/* (what is there at once shows no wait) */.mx9r.go9 .wait9{min-height:22px;font-size:14px;color:var(--mid);animation:fadein .2s .3s both}
+.mw9was>*{transition:none!important}.mw9dim>svg{opacity:.18}.mw9dim>.lb,.mw9dim>.en{opacity:.3}
 /* Find: a field in the tabs' place */
 #find9{margin-left:14px;color:var(--mid)}#find9:hover{color:var(--ink)}
 header.finding9 #zoom,header.finding9 #find9{display:none}
