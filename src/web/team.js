@@ -576,7 +576,9 @@ function today9(w,M,mp){const n0=Date.now(),m0=K.midnight(n0),sid=x=>String(x.id
  const ss=[...(mp?.solos||[]),...M.ropes.filter(r=>r.members.some(m=>m.name===w))].filter(s=>(s.end??n0)>=m0).sort((a,b)=>a.start-b.start);
  /* nothing today: the strand below says so, once */
  if(!ss.length)return[];const out=[h('h3',{},'Today')];
- out.push(h('ul',{cls:'l9 td9','aria-label':`What ${w} did today`},ss.map(s=>h('li',{},h('div',{},h('button',{cls:'lnk',on:()=>HUD.nav.session(sid(s))},s.label||'a session'),
+ /* two of one name begun in one minute read alike: each then carries the end of its id, as in who may do what */
+ const nm9=s=>`${s.label} ${hm(s.start)}`,tag=s=>ss.some(q=>q!==s&&nm9(q)===nm9(s))?` ${sid(s).slice(-4).toLowerCase()}`:'';
+ out.push(h('ul',{cls:'l9 td9','aria-label':`What ${w} did today`},ss.map(s=>h('li',{},h('div',{},h('button',{cls:'lnk',on:()=>HUD.nav.session(sid(s))},(s.label||'a session')+tag(s)),
   h('span',{},`${hm(Math.max(s.start,m0))}${s.end!=null?` to ${hm(s.end)}`:', still running'}${s.host&&s.host!==w?`, in ${C.poss(s.host)} session`:''}${s.text?`. ${s.text}`:''}`))))));
  out.push(D.say(`What ${w} asks an agent shows only in sessions you join.`,'m'));
  return out}

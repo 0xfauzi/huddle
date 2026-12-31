@@ -398,7 +398,6 @@ body.side9on #tdraw .tax:not(.now){color:var(--off)}
 .tm-find{width:150px;font-size:15px}
 .tm-s{stroke:none}
 .tm-hair{fill:none;stroke-linecap:butt}
-.tm-drv{stroke:var(--bg);stroke-width:3;paint-order:stroke}
 .tm-ring{fill:var(--bg);stroke-width:2.2}
 .tm-cut{stroke:var(--mid);stroke-width:2;stroke-linecap:round}
 .tm-blk{fill:var(--ink)}
@@ -551,10 +550,6 @@ button.nwb,button.nwb:hover{opacity:.45;cursor:not-allowed}
 .tm-dt{stroke:var(--rule);stroke-width:1}
 .tm-dl.wd{font-size:11px;font-family:Spline,monospace;fill:var(--mid)}.tm-dl.wd.wk{fill:var(--off)}
 .tm-dl.dt{font-size:12px;fill:var(--ink)}
-.tm-jl{position:absolute;font-size:14px;line-height:18px;color:var(--mid);white-space:nowrap}
-.tm-next{margin-top:34px}
-.tm-new{position:absolute;font-size:14px;line-height:18px;color:var(--ink);white-space:nowrap;padding:0;background:none;border:0;cursor:pointer;font-family:inherit}
-.tm-new b{font-weight:600}.tm-new:hover,.tm-new:focus-visible{text-decoration:underline;text-underline-offset:3px}
 .hcx .lead9 b{color:var(--ink);font-weight:600}
 .hc9r{position:relative;margin:22px 0 4px;max-width:1180px}.hc9r:has(h3.side){min-height:96px}.hc9r h3.side{position:absolute;left:0;top:32px;width:180px;margin:0}.hc9r h3.side span{display:block;margin:0}.hc9r h3{margin:0 0 6px;font-size:18px;line-height:24px;font-weight:600;letter-spacing:-.02em}.hc9r h3 span{margin-left:10px;font-weight:400;color:var(--mid);font-size:15px}
 .hc9l{position:relative;height:64px}.hc9l svg{position:absolute;left:0;top:0;overflow:visible}
@@ -567,29 +562,22 @@ button.nwb,button.nwb:hover{opacity:.45;cursor:not-allowed}
 .rl9b .f9.ra9in{display:inline-block;width:15em;max-width:100%;vertical-align:baseline}
 .tm-gh.nw{white-space:nowrap;background:var(--bg);padding-right:8px}
 .nwn{display:block;color:var(--mid);font-size:.82em;line-height:1.5;margin-top:2px}.nwv{font-weight:500}
-.tm-list li.tm-dhl{border:0;padding:0 0 2px}.tm-list li.tm-dhl svg{margin:0}
 
 
 /* Team, gathered (teamdraw.js, team.js) */
 #side9 .pick{position:relative}#side9 .pick::after{content:'';position:absolute;inset:-12px -4px}
 .tg .tm-r.rope .x{-webkit-line-clamp:1}
 .tg .tm-r .x.b{color:var(--ink);font-weight:600}
-.tg-quiet{margin:26px 0 0;font-size:16px;line-height:27px;color:var(--mid)}
-.tg-quiet p{margin:0 0 10px;text-wrap:pretty}.tg-quiet b{font-weight:600;color:var(--ink)}
 .tg-qn{font-size:16px;line-height:27px;color:var(--ink);font-weight:500;white-space:nowrap}
 .tg-qn::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--who);margin:0 6px 1px 0}
 .tg-qn.off{color:var(--mid)}.tg-qn.off::before{background:none;box-shadow:inset 0 0 0 1.6px var(--who)}
 .tg-qn:hover{text-decoration:underline;text-underline-offset:4px;text-decoration-color:var(--who);text-decoration-thickness:2px}
-.tg-qs{color:var(--mid)}
 .tg-findon{opacity:.3;transition:opacity .2s}
 .tg .tm-r{transition:opacity .2s}
 /* the black bar of a held message closes, a dot of the sender's colour takes its place */
 .tg-pop{transform-box:fill-box;transform-origin:center;animation:tgpop .6s cubic-bezier(.2,.8,.2,1) backwards}
 @keyframes tgpop{from{transform:scale(0)}60%{transform:scale(1.35)}}
 /* first days: the two strands lean toward an open ring after now, the next step beside it */
-.tg-next{position:absolute}
-.tg-next p{margin:0 0 10px;font-size:16px;line-height:22px;color:var(--mid);text-wrap:pretty}
-.tg-next p b{color:var(--ink);font-weight:600}
 @media(prefers-reduced-motion:reduce){.tg-pop{animation:none}}
 .nob{white-space:nowrap}.tm-sn.lft{text-align:right}
 .tm-lede span.nob{color:inherit}
@@ -599,9 +587,6 @@ button.nwb,button.nwb:hover{opacity:.45;cursor:not-allowed}
 .tg .tm-sn.b.lone span{display:none;position:absolute;left:0;bottom:100%;margin-bottom:4px;width:max-content;max-width:420px;background:var(--bg);color:var(--ink)}
 .tg .tm-sn.b.lone:hover span,.tg .tm-sn.b.lone:focus-visible span{display:block}
 @media(max-width:899px){.tg .tm-sn.b{font-size:14px;line-height:18px}.tg .tm-sn.b b{font-size:17px;line-height:21px}}
-.tg-maybe{fill:none;stroke:var(--life);stroke-width:1.5;stroke-dasharray:2 4;stroke-linecap:round}
-.tg-ghost .nm{color:var(--mid);font-weight:500}
-.tg-next .row{margin:0;align-items:center}
 .tg-hand{position:absolute;font-size:13px;line-height:16px;color:var(--mid);white-space:nowrap;transform:translateX(-50%)}
 .tg-hand b{font-weight:600;color:var(--ink);margin-right:4px}
 @media(max-width:899px){.tg-hand{font-size:12px}}
@@ -618,8 +603,6 @@ button.nwb,button.nwb:hover{opacity:.45;cursor:not-allowed}
 @media(prefers-reduced-motion:reduce){.tg-in,.tg-cutin,.tg-arrive,.tg-leave,.tg-pop{animation:none}}
 /* a panel open: the whole drawing steps back as one (the prototype's washed colours), so a crossing keeps its paper
    gap and nothing shows through where strands overlap; only the name the panel is about stays in ink */
-.tg-qn+.tg-end{white-space:nowrap}
-.tg-nw{white-space:nowrap}.tg-qs{color:var(--mid)}
 .tg .tm-sn{overflow:visible;max-width:none}.tg .tm-sn.cut{overflow:hidden}
 .tg .tm-sn::after{content:"";position:absolute;left:-2px;right:-2px;top:-3px;bottom:-3px}
 .tg .tm-sn.b::after{top:0;bottom:0}
@@ -631,19 +614,11 @@ button.nwb,button.nwb:hover{opacity:.45;cursor:not-allowed}
  #team .k,#side9 .k,#side9 .shut{position:relative}#team .k::after,#side9 .k::after,#side9 .shut::after{content:"";position:absolute;left:0;right:0;top:-5px;bottom:-5px}#side9 .k.s::after{top:-5px;bottom:-5px}#side9 .shut::after{top:-10px;bottom:-10px}
  .tg .tm-sn::after{top:-13px;bottom:-13px}
  .tm-acts .lnk,#side9 .lnk,.tg-next .lnk{display:inline-block;padding:11px 0;margin:-11px 0}}
-.tg-next.flow{position:static;margin:28px 0 0;max-width:560px}
 @media(max-width:559px){.tg .tm-sn.b::after{top:-12px;bottom:-12px}
  .tg-quiet{line-height:36px}.tg-qn{position:relative}.tg-qn::after{content:"";position:absolute;left:-3px;right:-3px;top:-9px;bottom:-9px}}
 /* what each driver asked, standing on the braid where they took the wheel */
-.tg-ask{position:absolute;margin:0;transform:translateY(-100%);font-size:15px;line-height:20px;color:var(--ink);text-wrap:pretty}
-.tg-ask .tg-aw{display:block;font-size:14px;line-height:18px;color:var(--mid);margin-bottom:2px}.tg-ask .tg-aw b{color:var(--ink);font-weight:600}
-.tg-ask .tg-at{display:block}
 /* first days: the strands lean into the open ring of what they could share; its one step stands beside it */
-.tg-lean{fill:none;stroke-width:1.25}
-.tg-maybe{stroke:var(--life);stroke-dasharray:none}
 .tg-next-ring{stroke:var(--ink)!important;stroke-width:2}
-.tg-next .row9{margin:0;align-items:center;flex-wrap:wrap;row-gap:8px}
-.tg-jl b{font-weight:600;color:var(--ink)}
 span.tg-keep{display:inline!important;white-space:nowrap;color:inherit!important;font:inherit!important;margin:0!important}
 
 /* Team's panel: the window's code as the prototype sets it (design3 code9): the code large, the line to type it bold
@@ -1056,7 +1031,6 @@ button.mr9b:hover .mr9n b{text-decoration:underline;text-decoration-thickness:2p
 .rg-msg{position:relative;margin:10px 0 4px}
 .rg-ml{position:absolute;font-size:13px;line-height:16px;color:var(--mid);white-space:nowrap}
 .rg-nextblk{fill:var(--dot)}
-.rg-pol{font-size:17px;line-height:28px;margin:6px 0 4px}
 .rg-reach{position:relative;margin:12px 0 4px}
 .rg-rtry,.rg-rno{fill:none;stroke:var(--dot);stroke-width:1.6}
 .rg-rok{fill:none;stroke-width:1.8}
@@ -1114,7 +1088,7 @@ button.mr9b:hover .mr9n b{text-decoration:underline;text-decoration-thickness:2p
  .rg-doc{padding-left:20px}.rg-lines{font-size:12.5px;line-height:19px}
 }
 @media (max-width:560px){
- #p9 .lnk,#p9 .rg-cl,#p9 .rg-pn,#p9 .pick,#p9 .nm{padding-top:12px;padding-bottom:12px;margin-top:-12px;margin-bottom:-12px}
+ #p9 .lnk,#p9 .rg-cl,#p9 .pick,#p9 .nm{padding-top:12px;padding-bottom:12px;margin-top:-12px;margin-bottom:-12px}
  #p9 .nm,#p9 .rg-pn{min-width:44px}
  /* a pill keeps its 34 or 40 px (THEME 5); the place to press grows to 44 px around it, unseen */
  #p9 .row9>.k,#p9 .row9>.nw9b{position:relative}#p9 .row9>.k::after{content:"";position:absolute;left:0;right:0;top:-5px;bottom:-5px}
@@ -1164,7 +1138,6 @@ button.mr9b:hover .mr9n b{text-decoration:underline;text-decoration-thickness:2p
 .cv-kept{stroke:var(--mid);stroke-width:1.5}
 .cv-kl{position:absolute;font-size:14px;line-height:18px;color:var(--ink);font-weight:500;white-space:nowrap;background:var(--bg);box-shadow:0 0 0 3px var(--bg)}
 .cv-quiet{fill:none;stroke:var(--life);stroke-width:1.3}
-.cv-cut{stroke:var(--mid);stroke-width:2;stroke-linecap:round}
 .cv-stitch{fill:none;stroke:var(--mid);stroke-width:1.5}.cv-stitch.on{stroke:var(--ink);stroke-width:2.2}
 .cv-wait{fill:var(--ink)}
 .cv-no{stroke:var(--mid);stroke-width:2.4;stroke-linecap:round}
@@ -1235,19 +1208,13 @@ button.mr9b:hover .mr9n b{text-decoration:underline;text-decoration-thickness:2p
 .cv-before h2{margin:0 0 4px;font-size:15px;font-weight:600}
 .cv-bs{margin:8px 0 0;font-size:19px;line-height:26px;letter-spacing:-.012em;max-width:52em;text-wrap:pretty}.cv-bs .lnk{font-size:19px;line-height:28px;color:var(--ink);font-weight:600;text-decoration-thickness:2px;text-underline-offset:5px}
 .cv-bs span{color:var(--mid)}
-.cv-bm{position:relative;margin-top:16px}
-.cv-bd{position:absolute;top:0;font-size:14px;line-height:20px;color:var(--mid);text-align:left;min-height:24px;white-space:nowrap}.cv-bd:hover{color:var(--ink);text-decoration:underline;text-underline-offset:4px}
-.cv-bd.cur{color:var(--ink);font-weight:600}
-.cv-mock{opacity:1}
 @media(max-width:899px){.cv-steps{margin-left:0;width:100%}.cv-lede{font-size:clamp(24px,4.4vw,30px);line-height:1.15}.cv-d{margin-top:30px}}
 @media(max-width:559px){.cv-steps .lnk{min-height:44px}.cv-day{min-height:44px}.cv-ln,.cv-pp{min-height:44px}.cv-say{font-size:18px;line-height:30px}}
 .cv-nb.one{white-space:nowrap;min-height:30px}.cv-nb.one b{display:inline}
 .cv-det .lnk,.cv-ss .lnk{display:inline-flex;align-items:center;min-height:24px}
 @media(max-width:559px){.cv-det .lnk,.cv-ss .lnk,.cv-bs .lnk,.cv-note .lnk{min-height:44px}.cv-bd{min-height:44px}.cv-nb{min-height:44px}}
-.cv-mini{position:absolute;left:0;top:28px}
 #cover{padding-bottom:24px}
 /* Before today under This week (the cover's entry): its own heading, the sentence, the eight days, the week before */
-.cv-before .cv-bt{margin-top:26px}.cv-before .cv-bt .cv-older{margin-top:10px}
 
 /* ---------- one hand (draw.js): the marks are styled by the prototype's own tm- rules above; these few are its additions ---------- */
 .tm-edge{fill:var(--bg)}

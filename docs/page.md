@@ -176,8 +176,8 @@ their rules, starts a session, and looks after this computer.
   names); four words hold nothing to show, so the team shows once you are in. Each refusal Huddle tells apart has its
   own words. The first run connects your agents and puts the link on a dotted thread for someone new.
 - **Team.** Who is with whom, on what, and what waits for you. A sentence at the top (black for what concerns you,
-  grey for the rest), and beside it each thing waiting for you with its one button (a held message, a computer new
-  since you compared words). Under it the team gathered: a strand for each person over their last 13 days (a bead a day
+  grey for the rest), and under it, side by side, each thing waiting for you with its one button (a held message, a
+  computer new since you compared words): three at most, then how many more. Under them the team gathered: a strand for each person over their last 13 days (a bead a day
   where they worked in a project you share) and today; people in one session together lie in one braid, the thick
   strand drove, a handover reads "bob 11:02", and in a small team what each driver asked stands over their stretch.
   Someone alone has a strand that swells with their session's work, named by what the session called itself (else its
@@ -188,8 +188,10 @@ their rules, starts a session, and looks after this computer.
   first three days) draws its own clock and, where the strands would meet, an open ring and the one step that gets
   them there. One panel holds a person (their 13 days, computers, what each of you may do in the other's sessions,
   their agents' messages, take out), a held message, compare words, give access (a sentence with changeable words),
-  and invite (the link, four words, another computer of yours through the window). Escape closes it and gives focus
-  back to the name.
+  and invite (the link, four words, another computer of yours through the window). It stands over the names, 360 px
+  wide, and nothing else moves. Escape closes it and gives focus back to the name. Every action is an icon, with a word
+  where it is unusual; what the marks mean is one press away under the drawing. On Who may do what, a right being
+  chosen lies dotted on the person's own strand until it is given.
 - **Colours in large teams.** People get colours in tree order so that neighbours, and a person and whoever let them
   in, are as far apart as the eight colours allow, measured in OKLab in light and dark and for protan, deutan and
   tritan vision. Where two neighbours still come closer than 10 (a choice), one of them gets a dash pattern beside the
@@ -343,7 +345,7 @@ whether their page is open or not, and with their computer off (then it waits, a
   the person's mailboxes on it, one sentence each, with when it was last used, what is unread and from whom, and
   whether a listen waits on it now; `terminal` first, which stands for the person and cannot be changed. Rename, Put
   away and Retire first show Huddle's own sentence of what happens to the mail in it and to mail sent to its name
-  later, with the button under it; Bring back is at once. They are the person's own, so no window. Put away: out of
+  later, with the button under it; Bring back is at once. Each is an icon at the end of the mailbox's line. They are the person's own, so no window. Put away: out of
   the directory (`who`, `list_team`, the page's lists, what teammates are told), its mail kept, mail sent to it still
   taken. Renamed: its mail moves with it, and mail to the old name, also mail a teammate's computer kept while it was
   offline, goes to the same mailbox under its new name, the sender told so. Retired: its unread mail is refused (the
@@ -524,7 +526,7 @@ tell it again. At start, what waits that was never told and came in the last 15 
 - *The page*: the tab's title says how many things wait, "(2) Huddle". Its icon is the person's own strand in their
   colour, and one black bar across it while anything waits (the count is in the title, not in bars). What came is
   drawn at once where it belongs: the screen in view reads Huddle again when it comes, not at its next look. A session
-  that waits for the person to join stands first in what waits at the top right of Team, "bob lets you watch
+  that waits for the person to join stands first in what waits under Team's headline, "bob lets you watch
   api-claude. It runs now and waits for you to join." with Join; the teammate's row says Join; on the day its strand
   carries a black wait bar from the moment it began to wait. On the project's day the session's band carries the wait
   bar and a filled Join; an open panel shows it at its top. Messages from one person are one wait, the newest with
