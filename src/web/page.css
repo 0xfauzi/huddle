@@ -2058,7 +2058,7 @@ ul.tsk9f{display:block;list-style:none;margin:0;padding:0;font-size:14px;line-he
 .hap9{margin:0 28px;padding:22px 0 30px;border-top:1px solid var(--rule)}@media(max-width:899px){.hap9{margin:0 16px}}
 .hap9 h2{margin:0 0 8px;font-size:15px;line-height:20px;font-weight:600}
 .hap9a{display:grid;grid-template-columns:minmax(0,1fr) 360px;column-gap:34px;align-items:start}.hap9a>*{grid-column:1}.hap9a>.hap9k{grid-column:2;grid-row:2}.hap9a.one{grid-template-columns:minmax(0,1fr)}.hap9a.one>.hap9k{grid-column:1;grid-row:auto}
-.hap9f{margin:2px 0 14px;font-size:14px;line-height:22px;color:var(--mid)}.hap9fr{display:flex;flex-wrap:wrap;align-items:center;gap:12px 14px}.hap9fl{margin:8px 0 0;font-size:13px;line-height:18px}.hap9pk .pick{font-size:14px;font-weight:500;color:var(--ink);text-decoration-thickness:1px;text-underline-offset:4px}
+.hap9f{margin:2px 0 14px;font-size:14px;line-height:22px;color:var(--mid)}.hap9fr{display:flex;flex-wrap:wrap;align-items:center;gap:12px 14px}.hap9fl{margin:8px 0 0;font-size:13px;line-height:18px}
 .hap9l>li.part{opacity:0}.hap9l{scroll-snap-type:y proximity}.hap9l>li{scroll-snap-align:end}.hap9l{position:relative;list-style:none;margin:0;padding:0 0 2px;max-height:416px;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;border-radius:2px}
 .hap9r,.hap9g,.hap9l>.hap9e{display:grid;grid-template-columns:52px 22px minmax(0,1fr);align-items:baseline;padding:4px 0;font-size:14px;line-height:19px;color:var(--mid)}
 .hap9r time,.hap9g time{font-variant-numeric:tabular-nums;color:var(--mid)}.hap9r>i{align-self:start;margin-top:8px;/* on the first line's words */width:14px;height:3px;border-radius:2px;background:var(--who)}
@@ -2439,7 +2439,6 @@ header.kl9>.kb9,header .kl9>.kb9,header .kl9>.told9a .kb9{align-self:center;marg
 
 /* what one asked of a session, in its own drawing (page.js way9, asked9) */
 .ou9d>.rch9{position:absolute;top:40px}.ou9d .away9{fill:none;stroke:var(--mid);stroke-width:1.5;stroke-dasharray:.1 6;stroke-linecap:round}
-.la9w{display:flex;flex-direction:column;align-items:flex-start;gap:0;margin-top:12px}.la9w>b{font-size:16px;line-height:22px}.la9w>.rch9s{display:block;height:24px;width:1px}.la9w>.rch9{margin:4px 0}.la9w .say9,.la9w .door9l>span{margin:0;font-size:15px;line-height:21px;color:var(--mid)}.la9w.und9>b{order:1}.la9w.und9>:not(b,.rch9s){order:2}
 .la9w>button{margin-top:10px}.la9w .door9l{flex-direction:column;gap:10px}.la9w .door9l .k{position:static}
 /* a session that runs: the swell along its open turn */
 .run9l{opacity:0;transform-box:view-box;transform-origin:0 0;animation:run9l 5s linear infinite}@keyframes run9l{0%{opacity:1;transform:translate(var(--f),var(--y)) scaleY(.7);animation-timing-function:cubic-bezier(.5,0,.8,.7)}12%{transform:translate(calc((var(--f) + var(--e))/2),var(--y));animation-timing-function:cubic-bezier(.2,.3,.5,1)}23.9%{opacity:1}24%,100%{opacity:0;transform:translate(var(--e),var(--y)) scaleY(.7)}}.run9l.calm9{animation-name:run9c}@keyframes run9c{0%{opacity:1;transform:translate(var(--f),var(--y)) scaleY(.7);animation-timing-function:cubic-bezier(.5,0,.8,.7)}4%{transform:translate(calc((var(--f) + var(--e))/2),var(--y));animation-timing-function:cubic-bezier(.2,.3,.5,1)}7.9%{opacity:1}8%,100%{opacity:0;transform:translate(var(--e),var(--y)) scaleY(.7)}}
@@ -2447,7 +2446,11 @@ header.kl9>.kb9,header .kl9>.kb9,header .kl9>.told9a .kb9{align-self:center;marg
 .rdr9,.rd9l i{display:block;height:1.5px;background:var(--bar);transform-origin:0 50%;transform:scaleX(0);animation:rdr9 5s calc(.3s + var(--i)*90ms) cubic-bezier(.3,.1,.2,1) infinite}@keyframes rdr9{0%{transform:scaleX(0)}22%,86%{transform:none;transform-origin:0 50%}86.1%{transform:none;transform-origin:100% 50%}98%,100%{transform:scaleX(0);transform-origin:100% 50%}}
 .rdr9{align-self:center;margin-right:16px;pointer-events:none}.rd9l{display:grid;row-gap:0}.rd9l i{height:4px;border-radius:2px;margin:10.5px 0}.rd9l>.said{animation:late9 .2s .3s backwards}
 @media(prefers-reduced-motion:reduce){.run9l{display:none}.rdr9,.rd9l i{animation:none;transform:none}}
-/* something is being read or sent (tasks.js under) */
-.und8{display:flex;align-items:center;gap:14px;min-height:28px;margin:0;font-size:16px;line-height:22px;color:var(--ink);animation:und8 .2s .3s backwards}.und8 svg{width:72px;height:12px;flex:none;overflow:visible}.und8 path{fill:none;stroke:var(--bar);stroke-width:1.5;stroke-linecap:round}.und8 circle{animation:und8d 1.6s cubic-bezier(.45,0,.55,1) infinite alternate}@keyframes und8{from{opacity:0}}@keyframes und8d{to{transform:translateX(62px)}}
-@media(prefers-reduced-motion:reduce){.und8,.und8 circle{animation:none}}
 .door9>b{display:flex;align-items:center;gap:10px;height:22px}.door9>b>.kb9.kb9{flex:none;margin:0;position:static;transform:none}.door9>b>.kb9 .ic9{width:18px;height:18px}
+/* work asked for on its way: the strand stands where the buttons did (tasks.js) */.tsk9g{display:block;min-height:40px}.tsk9g>.as{margin:2px 0 0}.tsk9a>.rch9{margin:-1px 0 4px}
+.en .two>.kb9.kb9{align-self:center;margin:0 0 0 4px;position:relative;inset:auto;transform:none}.en .two>.kb9 .ic9{width:18px;height:18px}
+/* one of many (K.list): the outline of the choices beside it, and its mark on the one chosen */
+.kl9p>.pick{display:inline-flex;align-items:center;gap:6px;min-height:34px;max-width:100%;padding:0 10px 0 14px;border-radius:17px;box-shadow:inset 0 0 0 1.5px var(--bar);font-size:14px;line-height:18px;font-weight:500;text-decoration:none;text-align:left;overflow-wrap:anywhere}.kl9p>.pick:hover{box-shadow:inset 0 0 0 1.5px var(--ink)}
+.kl9p>.opts9{display:flex;gap:4px;margin:0}.kl9p>.opts9 button{min-height:34px;max-width:100%;padding:0 14px;border-radius:17px;font-size:14px;line-height:18px;text-align:left;text-decoration:none;overflow-wrap:anywhere;--ibg:transparent}.kl9p>.opts9 button[aria-pressed=true]{background:var(--ink);color:var(--bg);font-weight:500}
+.kl9p:has(>.opts9){flex-basis:100%}.kl9p :is(.pick,.opts9 button):focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+#ask9 .tsk9s.from9{margin:18px 0 0}#ask9>[data-k='tsk:more:add']{margin-top:8px}

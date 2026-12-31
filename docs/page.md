@@ -876,6 +876,10 @@ People): the name, where it is, whose, and when. The arrow keys go down them; pa
 A person, or an agent for its person, asks someone in the project for work, or hands their own work over. On the
 project day, "Ask for work" and "Hand over" stand beside the project's people (only while someone else is in it) and open in
 the panel over the right column; what was asked stands under the day's rows, "Work asked for", only where something was.
+Hand over opens with to whom, a title and a goal; "Add decisions, tests and files" opens the other fields. A field the
+agent prepared stands open, filled, and what Huddle filled in (repository, branch, revision) is said in a line, so that
+all that goes is in sight. Sending, the pressed button becomes the asker's own strand with a gap to the other's; the
+task's row keeps that strand until it is answered, and when it is taken the two strands meet at a dot.
 
 - **A task.** A title (120 letters at most), a goal, how both will know it is done, who asked and for whom (a person,
   or one of their sessions). It keeps a stable id; the same key twice is one task. It is kept in this computer's
@@ -883,9 +887,11 @@ the panel over the right column; what was asked stands under the day's rows, "Wo
   is back." It carries no right: taking it approves, drives and watches nothing, and an agent reads it fenced, as
   information.
 - **Rows.** The day's own columns: the title and who asked whom at the left, a line that ends on the now line, the state
-  and what to do in the right column. The line: an open ring at now, not on their
-  computer yet; a ring where it stopped and a grey hair on, that computer is away; the black bar, it waits for you; a
-  dot of the asker's colour, it is there; the owner's strand from that dot to now, someone has it. What is settled,
+  and what to do in the right column. One this person
+  asked for, not answered: in the right column, their own strand from the right with a gap to a short piece of the
+  other's; the gap is narrower once it reached that computer, and nothing moves while that computer is away. The line at
+  the left of now: the black bar, it waits for you; the owner's strand from a dot of the asker's colour, someone has it;
+  between two others, an open ring at now (not on their computer yet) or that dot (it is there). What is settled,
   or with someone who left the project, has no drawing: its words say it.
 - **Order.** What waits for you, what is open, what is blocked, what is with someone no longer in the project, then what
   is done, declined or cancelled (the last five; the rest behind "Show N more"). With more than six, filters stand open
