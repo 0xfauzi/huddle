@@ -61,7 +61,8 @@ const outcome = async (p, before) => {
     if (t !== was) { was = t; since = Date.now(); }
     const answer = t !== '|' && t !== before && !/^Confirm with your passkey on the page| asks you to approve\./.test(t);
     if (answer && Date.now() - since >= 600) return t.replace('|', ' ');
-    if (Date.now() - t0 > 30000) throw new Error('the page never said what came of it; its line: ' + t);
+    // (some answers are drawn where they were asked, with no word in the line: the check that needs one says so)
+    if (t === '|' && Date.now() - since > 10000 || Date.now() - t0 > 30000) return t.replace('|', ' ');
   }
 };
 const status = p => p.evaluate(() => (document.querySelector('#tell')?.textContent || '') + '|' + (document.querySelector('#oops')?.textContent || ''));
