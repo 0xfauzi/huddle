@@ -15,19 +15,38 @@ const lnk=(t,on,o={})=>kl9('la',t,on,o)||h('button',{cls:'lnk',on,...o},t);
 /* the form open, by session, and its words: in this page's memory only */
 const open=new Set,words=new Map;
 const asked=S=>(HUD.room?.strip?.asked||[]).filter(o=>o.kind==='share'&&o.to===S.host&&o.session===S.sid);
+/* How far this person's ask has got, for the drawing (draw.js, reach): their strand comes from the right of now and its end
+   stands as far from the host's as Huddle knows it is. {key, gap, ring, still, said, live}, or null when nothing was asked.
+   An ask by message (Ask to join, invited.js) is drawn the same; its words come from there */
+L.way=S=>{const st=HUD.room?.strip;if(!S?.host||S.host===C.me?.()||S.live||S.s?.end)return null;const p=(st?.people||[]).find(x=>x.name===S.host),host=S.host,his=C.poss?C.poss(host):`${host}\u2019s`,off=S.s?S.s.online===false:p&&!p.online,o=asked(S).find(x=>(x.can||[]).length||x.stage==='not_now'||x.stage==='expired');
+ if(!o)return null;const at=o.since?C.hm(o.since):'',k={key:'look:'+o.id,live:o};
+ return o.stage==='asking'?{...k,gap:190,still:true,said:'Huddle\u2019s window asks you first. Nothing has gone out yet.'}
+  :o.stage==='sending'?off?{...k,gap:190,still:true,said:`Goes when ${his} computer is back`}:{...k,gap:190,said:'On its way'}
+  :o.stage==='arrived'?{...k,gap:104,still:off,said:off?`On ${his} computer since ${at}. It is away now.`:`On ${his} computer, not seen yet`}
+  :o.stage==='shown'?{...k,gap:66,still:off,said:off?`Shown to ${host} at ${at}. Their computer is away now.`:`Shown to ${host} at ${at}, not answered yet`}
+  :o.stage==='shared'||o.stage==='looking'?{...k,gap:0,said:`${host} shared it`}
+  :o.stage==='not_now'?{...k,gap:190,still:true,over:true,said:`${host} said not now, at ${at}`}
+  :o.stage==='expired'?{...k,gap:190,still:true,over:true,said:`${host} did not answer in time`}:null};
+/* the strand goes back the way it came as the ask is taken back */
+const back9=()=>{const l=document.querySelector('#map .rch9 .rch-l'),e=document.querySelector('#map .rch9 .rch-e');if(l&&!C.still?.matches){l.ownerSVGElement.classList.add('rest9');l.animate([{strokeDashoffset:getComputedStyle(l).strokeDashoffset},{strokeDashoffset:parseFloat(l.style.strokeDasharray)+'px'}],{duration:260,easing:'cubic-bezier(.5,0,.7,.4)',fill:'forwards'});e?.animate([{opacity:1},{opacity:1,offset:.9},{opacity:0}],{duration:260,fill:'forwards'})}};
 L.at=(S,o9a={})=>{const st=HUD.room?.strip;if(!st||!S?.host||S.host===C.me?.())return null;const host=S.host,lab=S.s?.label||S.label||'this session';
- const p=(st.people||[]).find(x=>x.name===host);if(p?.huddle==='old')return null;
+ const p=(st.people||[]).find(x=>x.name===host);if(p?.huddle==='old')return null;const ask9=()=>{open.add(S.sid);C.redraw();requestAnimationFrame(()=>HUD.kit.come?.(document.querySelector('.la9f')));setTimeout(()=>document.getElementById('la9w')?.focus(),30)};
  /* out again: an ask that says you are looking at it is over, whatever its stage; it is not shown */const mine=asked(S).filter(o=>!o9a.again||!/^(shared|looking)$/.test(o.stage||'')),live=mine.find(o=>(o.can||[]).length);
+ const way=o9a.again?null:L.way(S);
+ if(way&&(live||way.over)&&!open.has(S.sid))return h('div',{cls:'la9 la9w'},h('b',{},`You asked ${host} to let you look`),o9a.stub?HUD.draw.reach({key:way.key,to:host,w:o9a.stub,stub:true,gap:way.gap*.6,ring:way.ring,still:way.still}):null,h('p',{cls:'say9',role:'status'},way.said),way.over?btn('Ask again',ask9,'k o',{'aria-label':`Ask ${host} again to look at ${lab} with you`}):lnk('Withdraw',()=>{back9();HUD.room.act({act:'withdraw',id:live.id})}));
  if(live)return h('div',{cls:'la9'},h('p',{cls:'say9 ink'},o9(live)),lnk('Withdraw',()=>HUD.room.act({act:'withdraw',id:live.id})));
- if(!open.has(S.sid))return h('div',{cls:'la9'},mine[0]?h('p',{cls:'say9'},o9(mine[0])):null,btn(o9a.again?'Ask to look again':`Ask to look`,()=>{open.add(S.sid);C.redraw();setTimeout(()=>document.getElementById('la9w')?.focus(),30)},'k o',{'aria-label':`Ask ${host} to look at ${lab} with you`}));
+ if(!open.has(S.sid))return h('div',{cls:'la9'},mine[0]?h('p',{cls:'say9'},o9(mine[0])):null,btn(o9a.again?'Ask to look again':`Ask to look`,ask9,'k o',{'aria-label':`Ask ${host} to look at ${lab} with you`}));
  const ta=document.getElementById('la9w')||h('textarea',{id:'la9w',maxlength:500,rows:1,placeholder:'What should you look at together?','aria-label':`Why (${host} reads it first)`});
  ta.value=words.get(S.sid)||'';ta.oninput=()=>{words.set(S.sid,ta.value);ta.style.height='0';ta.style.height=ta.scrollHeight+'px'};
  const send=()=>HUD.room.act({act:'look',host,session:S.s?.label||S.sid,words:(words.get(S.sid)||'').trim()},()=>{open.delete(S.sid);words.delete(S.sid);/* asked again after the right was taken back: once it is given, the page comes back in by itself (follow.js) */if(o9a.again)L.again.add(S.sid)});
- ta.onkeydown=e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();send()}e.stopPropagation()};
+ /* closed: the words are kept, and the keyboard is on the button that opened it */const shut=()=>up9(()=>{open.delete(S.sid);C.redraw();setTimeout(()=>document.querySelector('.la9>button')?.focus({preventScroll:true}),0)});
+ ta.onkeydown=e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();send()}else if(e.key==='Escape')shut();e.stopPropagation()};
  /* under the drawing (page.js puts the box there) it is as the box to write in: the words beside their label, Ask at their end */const q9=`Ask ${host} to look at ${lab} with you`;
  return h('div',{cls:o9a.again?'ask9 room9f la9f':'la9 la9f',role:'group','aria-label':q9},o9a.again?h('h3',{},q9):null,h('label',{cls:'lbx',for:'la9w'},`Why (${host} reads it first)`),ta,
   p&&!p.online?h('p',{cls:'say9'},`${host} is offline. It waits for ${host}\u2019s computer.`):null,
-  h('div',{cls:'btns9'},btn(`Ask ${host}`,send,'k s'),lnk('Not now',()=>{open.delete(S.sid);C.redraw()})))};
+  h('div',{cls:'btns9'},btn(`Ask ${host}`,send,'k s'),lnk('Not now',shut)))};
+/* it closes the way it came, and what stands there next comes after it */
+const up9=f=>{const e=document.querySelector('.la9f');if(!e||matchMedia('(prefers-reduced-motion:reduce)').matches)return f();e.animate([{clipPath:'inset(0 0 0 0)'},{clipPath:'inset(0 0 100% 0)'}],{duration:140,easing:'cubic-bezier(.4,0,.8,.4)',fill:'forwards'});setTimeout(f,140)};
 /* how an ask stands, as the strip says it, in the asker's words */
 const o9=o=>String(o.line||`Asked ${o.to} to share ${o.label}.`);
 }

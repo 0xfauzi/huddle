@@ -87,7 +87,7 @@ R.todo=(S,todo,x)=>{if(!S?.sid||S.box)return;const me=x.me,L=x.live,redraw=x.red
  if(ds.length&&!(cb&&!R.gone.has(sid+':'+cb.back)))todo.append(h('div',{cls:'dec9'},...ds.slice(-3).map(d=>/* the time inside the sentence, so that it never stands alone on a line after the decision's last word */h('p',{},h('b',{},d.by===me?'You':d.by),` decided at ${hm(d.at)}: ${String(d.text).replace(/\s+$/,'')}${/[.!?]$/.test(String(d.text).trim())?'':'.'}`))));
  if(R.form===sid)todo.append(form(S,redraw));
  else if(live&&(host||S.role==='guest'))todo.append(h('div',{cls:'un9'},HUD.kit.act('pen','Write down a decision',()=>{R.form=sid;R.focused=0;redraw()},{key:'rec:write'})));
- if(!live&&r&&(r.turns||[]).length)todo.append(h('div',{cls:'un9'},h('button',{cls:'k o s',on:()=>{R.open=sid;redraw()}},'Read the record')))};
+ if(!live&&r&&(r.turns||[]).length)todo.append(h('div',{cls:'un9'},HUD.kit.act('file','Read the record',()=>{R.open=sid;redraw()},{key:'rec:open:'+sid})))};
 
 /* as the page goes (not when the browser only keeps it aside): goodbye, so its sessions hear "left" at once */
 addEventListener('pagehide',e=>{if(!e.persisted)A.bye()});

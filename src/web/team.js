@@ -403,8 +403,15 @@ setInterval(()=>{const w=ui.who;if(!w||w===C.me()||document.visibilityState!=='v
    and the team read again when it changed, so who is away and who only cannot be reached is said true */
 setInterval(async()=>{const rl=HUD.state?.team?.relay;if(!rl||rl.kind==='none'||document.visibilityState!=='visible'||!document.querySelector('#team'))return;
  const tn=await API.teamNow().catch(()=>null);if(tn?.relay&&tn.relay.reached!==HUD.state.team?.relay?.reached)load()},15000);
+/* An invitation this page saw go out, until somebody has come in with it: the four words, or the team link once it was
+   copied. It is drawn on Team as a line with nobody on it (teamdraw.js). Kept for as long as the page is open: Huddle does not
+   tell the page which words made earlier are still good. */
+const invited=(kind,o={})=>{ui.invite={kind,at:Date.now(),...o}};
+function invite(){const v=ui.invite;if(!v||!T)return null;if(!v.took){const p=T.people.filter(q=>!q.me&&!q.removed&&(v.id?q.machines.some(m=>m.invite===v.id):q.joined>v.at)).sort((a,b)=>a.joined-b.joined)[0];if(p){v.took=Date.now();v.who=p.name}else if(v.until&&v.until<Date.now()){ui.invite=null;return null}}
+ if(v.took&&Date.now()-v.took>1500){ui.invite=null;return null}
+ return{...v,go:()=>openPanel('invite',null),say:v.kind==='words'?`Four words, until ${v.until-Date.now()<12*HOUR?hm(v.until):K.midnight(v.until)===K.midnight(Date.now())?hm(v.until):`${new Date(v.until).toLocaleDateString('en-GB',{weekday:'long'})} ${hm(v.until)}`}.`:`You copied the link at ${hm(v.at)}.`}}
 function openPanel(kind,who,held){if(!ui.panel)ui.opener=D.spot(document.activeElement);ui.panel=kind;ui.who=who;ui.held=held||null;ui.passed=null;ui.sureMachine=null;ui.sureTeam=false;ui.outBad=null;ui.cmpBad=false;ui.newLink=false;ui.noWin=null;ui.keys=null;loadPanel();C.redraw();requestAnimationFrame(()=>C.$(kind==='w9'?'#wtext9':'#side9 h2')?.focus())}
-async function loadPanel(){const w=ui.who,k=ui.panel;try{if(k==='invite'){if(!ui.link)ui.link=(await API.link(false)).link}else if(w&&w!==C.me()){const a=await API.keys(w).catch(()=>null);if(ui.who!==w)return;ui.keys=a}}catch(e){C.say(e.message)}C.redraw()}
+async function loadPanel(){const w=ui.who,k=ui.panel;try{if(k==='invite'){if(!ui.link){ui.linkNo=null;try{ui.link=(await API.link(false)).link}catch(e){ui.linkNo=e.message||String(e)}}}else if(w&&w!==C.me()){const a=await API.keys(w).catch(()=>null);if(ui.who!==w)return;ui.keys=a}}catch(e){C.say(e.message)}await G.still();C.redraw()}
 S.openWrite=()=>openPanel('w9');
 /* a person's place, at what the two of you wrote (from a session's page: Read what you and alice wrote) */
 S.openPerson=p=>{HUD.screens.write?.focusBetween?.(p);openPanel('person',p)};
@@ -413,7 +420,7 @@ addEventListener('keydown',e=>{if(e.key==='Escape'&&ui.panel&&HUD.nav.where()===
 const openName=n=>{if(n===C.me())HUD.nav.place('computer');else{const p=T.people.find(q=>q.name===n);if(p&&!p.removed)openPanel('person',n)}};
 /* when this team began, for who draws beside it (parts.js): the first person's day */
 S.since=()=>T?Math.min(...T.people.map(p=>p.joined||Infinity)):0;
-S.draw=()=>{if(!T){D.mount(h('section',{id:'team'},h('p',{cls:'lead9'},err||'Reading the team\u2026')));if(!err&&!loading)load();return}
+S.draw=()=>{if(!T){D.mount(err?h('section',{id:'team'},h('p',{cls:'lead9'},err)):G.reading('team','Reading the team'));if(!err&&!loading)load();return}
  const me=C.me(),M=model(),narrow=D.narrow(),tiny=D.width()<560,panel=!!ui.panel,Wd=D.width()-(narrow?32:56);
  /* a name is named by itself; where its phrase is not shown (a big team), the phrase goes with it for a screen reader */
  for(const p of M.people){p.say=say(M,p);if(M.people.length<=8)p.say.aria=null}
@@ -445,10 +452,12 @@ S.draw=()=>{if(!T){D.mount(h('section',{id:'team'},h('p',{cls:'lead9'},err||'Rea
  D.mount(sec,side);
  if(side&&!narrow)document.body.classList.add('side9on');else document.body.classList.remove('side9on');
  const groups=G.order(M,me);
- const Gr=G.draw(M,{width:Wd,narrow,tiny,panel,focus:ui.who,who:ui.flashWho,groups,onName:openName,onSession:id=>HUD.nav.session(String(id).replace(/~\d+$/,'')),flash:ui.flash});
+ const Gr=G.draw(M,{width:Wd,narrow,tiny,panel,focus:ui.who,who:ui.flashWho,groups,invite:invite(),onName:openName,onSession:id=>HUD.nav.session(String(id).replace(/~\d+$/,'')),flash:ui.flash});
  if(!narrow){/* (one line, as the prototype's: a big team's field at the names' x, the links after it, the last at the margin) */
   if(big)D.at(acts,Gr.nameX,0,{w:Wd-Gr.nameX});else D.at(acts,Gr.nameX,0);Gr.stage.querySelector('.tm-axis').append(acts)}else sec.append(acts);/* (narrow, the line stands between the waits and the axis) */
- sec.append(Gr.stage);
+ sec.append(Gr.stage);if(G.read())sec.classList.add('come9');
+ /* (an open invitation's line moves on its own, so it goes along by hand when what stands over the drawing changes its height) */
+ {const g=Gr.stage.querySelector('.tm-open'),y=g?Gr.stage.getBoundingClientRect().top+C.$('#scroll').scrollTop+Gr.Y[Object.keys(Gr.Y).find(k=>k.endsWith('invite'))]:null;if(g&&ui.invY!=null&&Math.abs(ui.invY-y)>1.5&&!C.still.matches)g.animate([{transform:`translateY(${ui.invY-y}px)`},{transform:'none'}],{duration:240,easing:'cubic-bezier(.2,.75,.2,1)'});ui.invY=y}
  /* (a big team where even the field and Invite someone have no room at the names' x: the line stands above the
     clock, left, as on a phone, rather than squeeze the field) */
  const fd=big&&!narrow?acts.querySelector('.tm-find'):null;
@@ -491,7 +500,7 @@ function admit(items,o={}){const me=C.me(),W=330,P=24,list=[...items].filter(x=>
  const ll=[].concat(o.label||''),H=22+(shown.length+(more?1:0))*P+(shown.length||more?0:18*(ll.length-1)),box=h('div',{cls:'adm9','aria-hidden':'true'});box.style.height=H+'px';
  const svg=D.svg(W,H);svg.classList.add('tm-ink');box.append(svg);
  const now=Date.now(),t0=Math.min(T.since||now,...list.map(x=>x.at)),xe=W-150,X=t=>4+(t-t0)/Math.max(1,now-t0)*(xe-8),y0=9,mc=D.col(me);
- svg.append(D.fibre(`M4 ${y0}H${xe-6}`,mc,o.mine?3:1.5));
+ svg.append((l=>{if(o.wait){l.classList.add('adw9')}return l})(D.fibre(`M4 ${y0}H${xe-6}`,mc,o.mine?3:1.5)));
  const lab=(y,kids)=>{const e=h('span',{cls:'kl'},...kids);e.style.left=(xe+10)+'px';e.style.top=(y-9)+'px';box.append(e)};
  shown.forEach((x,i)=>{const y=y0+(i+1)*P,xa=Math.max(4,Math.min(X(x.at),xe-50)),x2=Math.min(xa+44,xe-4),c=D.col(x.who);
   svg.append(D.fibre(D.curve(xa,y0,x2,y,.55)+`H${xe}`,c,2.2),D.pin(xa,y0,x.who,{r:2.6}));lab(y,[h('b',{title:x.name},short9(x.name,shown.map(q=>q.name))),' '+D.day(x.at)])});
@@ -517,15 +526,15 @@ function sidePanel(M){const k=ui.panel,w=ui.who,p=T.people.find(q=>q.name===w),S
   /* the people this computer let in: their first computer joined through it */
   const lets=T.people.filter(q=>!q.me&&!q.removed&&first(q)?.by_machine===here),byHere=lets.filter(q=>first(q).came!=='words').map(q=>({name:q.name,who:q.name,at:first(q).joined||q.joined})),byWords=lets.filter(q=>first(q).came==='words').map(q=>({name:q.name,who:q.name,at:first(q).joined||q.joined}));
   /* words work once: those shown here are retired the moment someone comes in with them */const usedBy=ui.words?.id?T.people.find(q=>q.machines.some(m=>m.invite===ui.words.id)):null;if(usedBy){ui.wordsUsed={name:usedBy.name,at:(usedBy.machines.find(m=>m.invite===ui.words.id)||{}).joined||Date.now()};ui.words=null}
-  S9.push(h('h3',{},'The team link'),admit(byHere,{label:'someone new'}),ui.link?h('p',{cls:'link9 mono',title:ui.link,'data-link':ui.link},twoLines(ui.link)):h('p',{cls:'link9 mono'},'Getting the link\u2026'));
+  S9.push(h('h3',{},'The team link'),admit(byHere,{label:'someone new',wait:!ui.link&&!ui.linkNo}),ui.link?h('p',{cls:'link9 mono',title:ui.link,'data-link':ui.link},twoLines(ui.link)):ui.linkNo?D.bad(ui.linkNo):h('p',{cls:'lwait9',role:'status'},'Getting the link'));
   if(ui.newLink)S9.push(D.done('This is the new link. The old one stopped working; everyone already in stays.'));
-  S9.push(D.row(ui.link?D.copyBtn(ui.link,'Copy the link','k'):null,ui.newLink?null:HUD.kit.act('again','Make a new link',async()=>{ui.noWin=null;const r=await D.ask('link',API.link(true));if(said(r))return;if(r.ok&&r.link){ui.link=r.link;ui.newLink=true;C.redraw()}},{key:'tm:newlink'})),ui.newLink?null:D.say('Anyone with it can join. Send it privately.','m'),
+  S9.push(D.row((b=>{if(!ui.link)b.disabled=true;b.addEventListener('click',()=>{if(!ui.link)return;if(!ui.invite||ui.invite.took||ui.invite.kind==='link'){invited('link');C.redraw()}});return b})(D.copyBtn(ui.link||'','Copy the link','k')),ui.newLink?null:HUD.kit.act('again','Make a new link',async()=>{ui.noWin=null;const r=await D.ask('link',API.link(true));if(said(r))return;if(r.ok&&r.link){ui.link=r.link;ui.newLink=true;C.redraw()}},{key:'tm:newlink'})),ui.newLink?null:D.say('Anyone with it can join. Send it privately.','m'),
    /* without a relay, whoever joins has to reach this computer itself */
    HUD.state?.relay?.kind==='none'?D.say(`${T.name} has no relay: whoever joins has to be on ${(HUD.state.relayAddresses||[]).some(a=>a.kind==='vpn')?'your VPN or on this network':'this network, or on one VPN with this computer'}.`,'m'):null);
   S9.push(h('h3',{},'Four words for one person'),admit(byWords,{label:ui.words?['one person, once',`within ${C.plural(ui.words.hours,'hour')}`]:'one person, once'}));
   if(ui.wordsUsed&&!ui.words)S9.push(D.say(`${ui.wordsUsed.name} came in with the four words at ${hm(ui.wordsUsed.at)}. They worked once and no longer do.`,'m'));
   if(ui.words)S9.push(h('p',{cls:'code9b w mono'},ui.words.words),D.say(`They work once, within ${ui.words.hours} hours, while this computer is online.`,'m'),D.row(D.copyBtn(ui.words.words,'Copy the words','k')));
-  else S9.push(D.row(D.btn('Make four words',async()=>{ui.noWin=null;const r=await D.ask('words',API.invite(false,24));if(said(r))return;if(r.ok&&r.words){ui.words={words:r.words,hours:r.hours||24,id:r.id||null};ui.wordsUsed=null;C.redraw()}},'k o')));
+  else S9.push(D.row(D.btn('Make four words',async()=>{ui.noWin=null;const r=await D.ask('words',API.invite(false,24));if(said(r))return;if(r.ok&&r.words){ui.words={words:r.words,hours:r.hours||24,id:r.id||null};invited('words',{id:r.id||null,until:Date.now()+(r.hours||24)*HOUR});ui.wordsUsed=null;C.redraw()}},'k o')));
   /* your other computers, on the days they joined as you */
   const mine=(mp?.machines||[]).filter(m=>m.name!==here).map(m=>({name:m.name,who:mp.name,at:m.joined}));
   S9.push(h('h3',{},'Another computer of yours'),admit(mine,{label:'joins as you',mine:mp?.name}));const cd=D.code('me-words'),mw=ui.meWait&&!ui.meWait.joined?ui.meWait:null;
@@ -615,10 +624,10 @@ function personPanel(S9,M,w,p,giving,top,inSince){const me=C.me(),mp=M.people.fi
  /* (giving keeps to what it is about, as the prototype's give: no line of what they do now) */
  /* (no line of what they do now, as when they are away: the word stands last in the row of words under what they may,
     Give X more, Take back everything, Write to X, never on a line of its own) */
- /* what the two of you wrote comes first, right under the name and the line of where they are, whenever anything was
-    written (computers, rights and the rest follow); when nothing was, Write to them stands there (FOUND, lead 24 Dec) */
+ /* what the two of you wrote comes first, right under the name and the line of where they are, and ends in a field to
+    write in (computers, rights and the rest follow) */
  const ans=w!==me&&HUD.screens.write?.between?r=>{HUD.screens.write.open({reply:r,where:'team'});openPanel('w9')}:null;
- const conv=!giving&&!asking&&ans?HUD.screens.write.between(w,{answer:ans}):null,wrote=!!conv?.some(e=>e instanceof Element&&(e.matches('ol.mx9')||!!e.querySelector('ol.mx9')));
+ const conv=!giving&&!asking&&ans?HUD.screens.write.between(w,{answer:ans}):null,wrote=!!conv;
  if(giving);else if(now)S9.push(h('div',{cls:'tm-pl9'},h('p',{cls:'tm-pl'},now),wrote?null:wr),...(asking?[]:(w=>w.length?[h('div',{cls:'row9 r0 tm-ways'},w)]:[])(ways())));else if(wr&&!wrote&&!asking)S9.push(h('div',{cls:'row9 r0'},HUD.kit.act('msg',`Write to ${w}`,wrf,{key:'tmwra:'+w})));
  /* what they did today comes first: each session of theirs since midnight, and what is not shown, and why (walks/day.md finding 9) */
  if(mp&&!giving&&!asking&&w!==me)S9.push(...today9(w,M,mp));

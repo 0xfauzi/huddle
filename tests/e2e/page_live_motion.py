@@ -27,9 +27,10 @@ F.push({n,big:big&&vis(big)?big.textContent:null,all:document.querySelector('#ma
 if(!stop9)requestAnimationFrame(read)};requestAnimationFrame(read)})(),1""" % (WORDS, WORDS)
 
 # every frame: the length of bob's strand on alice's page (the widest thing drawn in his colour)
-STRAND = """(()=>{const F=window.frames9=[];window.stop9=0;const read=()=>{const c=HUD.core.col('bob');let w=0;
-for(const e of document.querySelectorAll('#braid path'))if((e.getAttribute('style')||'').includes('fill:'+c)||e.getAttribute('fill')===c)w=Math.max(w,e.getBBox().width);
-F.push(Math.round(w));if(!stop9)requestAnimationFrame(read)};requestAnimationFrame(read)})(),1"""
+STRAND = """(()=>{const F=window.frames9=[];window.stop9=0;const p=document.createElement('i');p.style.color=HUD.core.col('bob');document.body.append(p);
+const c=getComputedStyle(p).color;p.remove();const read=()=>{let a=1e9,b=0;for(const e of document.querySelectorAll('#braid path')){const s=getComputedStyle(e);
+if(s.fill===c||s.stroke===c&&!e.matches('.aw8,.sg9l,.sw9')){const r=e.getBBox();a=Math.min(a,r.x);b=Math.max(b,r.x+r.width)}}
+F.push(Math.round(Math.max(0,b-a)));if(!stop9)requestAnimationFrame(read)};requestAnimationFrame(read)})(),1"""
 
 
 def frames(P, who):

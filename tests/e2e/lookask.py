@@ -18,9 +18,9 @@ def open_bobs(P, who):
     time.sleep(2)
 
 
-BAND = """(()=>{const r=document.querySelector('#braid path,#braid rect')?.getBoundingClientRect(),n=document.querySelector('#next'),
- b=[...n.querySelectorAll('*')].map(e=>e.getBoundingClientRect()).filter(q=>q.width),d=document.querySelector('#dock').getBoundingClientRect();
- return{y:r?Math.round(r.top*10)/10:null,docked:!!n.closest('#dock'),cut:b.filter(q=>q.right>innerWidth+.5||q.bottom>innerHeight+.5||q.top<d.top-.5).length}})()"""
+BAND = """(()=>{const r=document.querySelector('#map .ou9d svg path')?.getBoundingClientRect(),n=document.querySelector('#next'),
+ b=[...n.querySelectorAll('*')].map(e=>e.getBoundingClientRect()).filter(q=>q.width),s=document.querySelector('#todo'),d=s.getBoundingClientRect(),t=n.getBoundingClientRect();
+ return{y:r?Math.round(r.top*10)/10:null,shown:!!r?.width,at:s.contains(n)&&t.width>0?Math.round(t.top*10)/10:null,cut:b.filter(q=>q.right>innerWidth+.5||q.bottom>innerHeight+.5||q.top<d.top-.5).length}})()"""
 
 
 def looks(P, who, name, seen):
@@ -31,6 +31,12 @@ def looks(P, who, name, seen):
         time.sleep(1.2)
         P.shot(who, f"{name}-{tag}")
         seen.setdefault(tag, []).append((name, P.do(who, "eval", js=BAND)))
+
+
+# how the strand of an ask stands to the host's: its height against theirs, how far its end is from now
+WAY = """(()=>{const a=document.querySelector('#map .ou9d>svg:not(.rch9)'),r=document.querySelector('#map .ou9d>.rch9');if(!a||!r)return null;
+ const l=r.querySelector('.rch-l'),q=r.getBoundingClientRect(),b=a.querySelector('path').getBoundingClientRect();
+ return{y:Math.round((q.top+q.bottom)/2-(b.top+b.bottom)/2),gap:Math.round(parseFloat(l.style.strokeDashoffset)-12),right:q.right<=innerWidth}})()"""
 
 
 def main():
@@ -68,7 +74,11 @@ def main():
         P.fill("carol", "Why (bob reads it first)", "can we look at your retry.py change together?")
         looks(P, "carol", "form", seen)
         P.click("carol", "Ask bob")
-        P.see("carol", "Asked bob to let you look at web-claude", ms=15000)
+        P.see("carol", "You asked bob to let you look", ms=15000)
+        # her strand comes from the right of now in bob's own drawing, at his strand's height, and has not reached it
+        way = ps.until(lambda: (lambda v: v if v and v["gap"] else None)(P.do("carol", "eval", js=WAY)), 10)
+        P.check("carol's ask is her strand at the height of bob's, short of it, inside the window",
+                way and abs(way["y"]) <= 2 and 40 <= way["gap"] <= 200 and way["right"], way)
         looks(P, "carol", "asked", seen)
         P.open_huddle("bob")
         P.see("bob", "carol asks to look at web-claude with you", ms=20000)
@@ -85,9 +95,12 @@ def main():
         P.check("carol can join now", ps.until(lambda: "Join" in fp.buttons(P, "carol") or None, 30) is not None,
                 fp.buttons(P, "carol"))
         looks(P, "carol", "shared", seen)
+        way = P.do("carol", "eval", js=WAY)
+        P.check("where bob says yes the two strands meet", way is None or way["gap"] <= 2, way)
         for tag, L in seen.items():
             P.check(f"at {tag} the drawing stands still from before the ask until she may join, and the box is whole",
-                    all(x["docked"] and not x["cut"] for _, x in L) and len({x["y"] for _, x in L}) == 1, L)
+                    all(x["shown"] and x["at"] is not None and not x["cut"] for _, x in L)
+                    and len({(x["y"], x["at"]) for _, x in L}) == 1, L)
         logs = "".join(open(os.path.join(P.hh(w_), f)).read() for w_ in ("bob", "carol") for f in os.listdir(P.hh(w_))
                        if f.endswith(".log"))
         P.check("no panic in the logs", "panicked" not in logs)

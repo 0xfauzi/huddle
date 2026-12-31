@@ -560,13 +560,14 @@ def part_screens():
         wait_to(P, "bob", lambda r: sum(s["person"] == "alice" and s["status"] != "offline" for s in r["sessions"]) >= 2)
         P.do("bob", "eval", js="HUD.nav.project('api')")
         P.click("bob", "Write to alice")  # (one teammate: the line names them; everyone is one choice further)
-        P.click("bob", "Who gets it: alice\u2019s Huddle page. Change")
-        P.click("bob", "everyone in api")
-        P.see("bob", "To everyone in api.")
+        P.click("bob", "Their agents", role="radio")
+        P.click("bob", "You", within="Who gets it", withinRole="group")
         P.fill("bob", "What you write", "The login test is flaky on main. Please do not merge into main until I write again.")
-        P.see("bob", "It waits for alice: Claude Code gets it only after alice passes it on.")
+        P.see("bob", "Held until alice passes it on.")
         P.check("before: bob's Write panel says who gets it and what happens at each",
-                re.search(r"Three sessions of two people\.", P.text("bob")) is not None, P.text("bob")[:1500])
+                until(lambda: P.text("bob").count("Held until alice passes it on.") >= 2
+                      and P.do("bob", "eval", js="document.querySelector('[data-k=send]')?.getAttribute('aria-label')") == "Send to three sessions", 10),
+                P.text("bob")[:1800])
         # a file chosen in the browser's own dialog, from Add files: it is listed, to go with the message
         note = os.path.join(P.D, "notes.md")
         with open(note, "w") as f:
@@ -576,27 +577,19 @@ def part_screens():
         P.check("... the file is listed with the message, to take off again if wanted",
                 P.B("count", "bob", role="button", name="Take notes.md off").get("value") == 1, P.text("bob")[:1200])
         # to one session it can also show on that person's screen: the choice is there and holds; then back to everyone
-        P.click("bob", "Who gets it: everyone in api. Change")
-        P.click("bob", "everything you run")
-        P.click("bob", "Shown on a screen: shows on no one\u2019s screen. Change", ms=20000)
-        P.click("bob", "also shows on your screen")
+        P.click("bob", "alice", within="Who gets it", withinRole="group")
+        P.click("bob", "Also on your screen", role="switch", ms=20000)
         P.check("... to one session, it can also show on the person's screen: the choice holds",
-                until(lambda: P.B("count", "bob", role="button",
-                                  name="Shown on a screen: also shows on your screen. Change").get("value") == 1, 10),
-                P.text("bob")[:1500])
-        P.click("bob", "Who gets it: everything you run. Change")
-        P.click("bob", "everyone in api")
-        P.see("bob", "Three sessions of two people.")
-        # not waking them: the panel says each waits for its next pause; then back to waking each
-        P.click("bob", "How agents get it: wakes each agent. Change")
-        P.click("bob", "waits for each one\u2019s next pause")
-        P.see("bob", "It waits for each one\u2019s next pause.")
+                until(lambda: P.do("bob", "eval", js="document.querySelector('[data-k=\"mw9:screen\"]')?.getAttribute('aria-checked')")
+                      == "true", 10), P.text("bob")[:1500])
+        P.click("bob", "alice", within="Who gets it", withinRole="group")
+        until(lambda: P.do("bob", "eval", js="document.querySelector('[data-k=send]')?.getAttribute('aria-label')") == "Send to three sessions", 10)
+        # not waking them: each waits for its next pause; then back to waking each
+        P.click("bob", "Wake the agents", role="switch")
         P.check("... it can wait for each one's next pause instead of waking it: the choice holds",
-                until(lambda: P.B("count", "bob", role="button",
-                                  name="How agents get it: waits for each one\u2019s next pause. Change").get("value") == 1, 10),
-                P.text("bob")[:1500])
-        P.click("bob", "How agents get it: waits for each one\u2019s next pause. Change")
-        P.click("bob", "wakes each agent")
+                until(lambda: P.do("bob", "eval", js="document.querySelector('[data-k=\"mw9:wake\"]')?.getAttribute('aria-checked')")
+                      == "false", 10), P.text("bob")[:1500])
+        P.click("bob", "Wake the agents", role="switch")
         P.shot("bob", "write-ready")
         P.click("bob", "Send to three sessions")
         P.check("what was sent is not kept as a draft", until(lambda: P.do("bob", "eval", js="(()=>{dispatchEvent(new PageTransitionEvent('pagehide'));return !sessionStorage.getItem('huddle.write')})()"), 10),
@@ -622,10 +615,10 @@ def part_screens():
         P.shot("alice", "held-passed")
         g1, g2 = a1.inbox_until("flaky on main"), a2.inbox_until("flaky on main")
         P.check("her agents have it, with the file chosen in the page", g1 and g2 and "notes.md" in g1, g1 + g2)
-        P.see("bob", "alice gave them to Claude Code at", ms=30000)
+        until(lambda: P.text("bob").count("alice gave it to Claude Code at") == 2, 30)
         P.check("bob's panel follows: nothing is held any more, alice's two have it",
-                "only if alice gives it" not in P.text("bob") and "Each has it." in P.text("bob")
-                and "alice gave them to Claude Code at" in P.text("bob"), P.text("bob")[:1500])
+                "only if alice gives it" not in P.text("bob")
+                and P.text("bob").count("alice gave it to Claude Code at") == 2, P.text("bob")[:1500])
         tos = [s for s in to_of(P, "bob")["sessions"] if s["person"] == "alice"]
         for s, day in zip(tos * 2, ("today", "tomorrow", "on Friday", "next week")):  # (over three wait in one panel)
             b1.tool("send_message", to=f"alice/{s['name']}", message=f"Can I rebase your branch onto main {day}?")
@@ -694,14 +687,13 @@ def part_claude():
         ask = "Please answer me with Huddle's send_message: say only the word mango."
         P.do("bob", "eval", js="HUD.nav.project('api')")
         P.click("bob", "Write to alice")  # (one teammate: the line names them; everyone is one choice further)
-        P.click("bob", "Who gets it: alice\u2019s Huddle page. Change")
-        P.click("bob", "everyone in api")
+        P.click("bob", "Their agent", role="radio")
         P.fill("bob", "What you write", ask)
         P.see("bob", "Claude Code reads it at once")
         P.check("before: bob's Write panel says her Claude Code reads it at once", "Claude Code reads it at once" in P.text("bob"),
                 P.text("bob")[:1200])
         P.shot("bob", "claude-write")
-        P.do("bob", "eval", js="document.querySelector('.mw9a .k').click()")
+        P.do("bob", "eval", js="document.querySelector('[data-k=send]').click()")
         P.see("bob", "Sent at")
         s = {"ids": [m["id"] for m in api(P, "bob", "view(0)")["view"]["messages"] if m["body"] == ask]}
         P.check("bob writes to it from his page", len(s["ids"]) == 1, j(s))

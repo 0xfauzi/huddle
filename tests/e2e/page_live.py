@@ -949,11 +949,11 @@ def part_live_end():
             t = P.text("carol")
             P.check(f"carol at {wd}{' dark' if dark else ''}: the session says it is alice's, live, and how to join",
                     "alice runs it live now." in t and "Ask to look" in t, t[:900])
-            # alice's name at the right is not a stray label: her live band runs to it, at its height
-            at = js(P, "carol", "(()=>{const n=[...document.querySelectorAll('#ends .end')].find(e=>e.dataset.p==='alice'),"
-                    "p=document.querySelector('#braid path');if(!n||!p)return 'none';const a=n.getBoundingClientRect(),"
-                    "b=p.getBoundingClientRect();return Math.abs((a.top+a.bottom)/2-(b.top+b.bottom)/2)<8&&b.right<a.left&&b.width>200?'at':'off '+JSON.stringify([a.top,a.bottom,b.top,b.bottom,b.right,a.left])})()")
-            P.check(f"... and alice's live band runs to her name, at its height", at == "at", at)
+            # alice's name is not a stray label: it stands once, her strand runs from it to now, at its height
+            at = js(P, "carol", "(()=>{const n=[...document.querySelectorAll('#map .ou9n,#map #ends .end')].filter(e=>e.textContent.trim().startsWith('alice')&&e.getBoundingClientRect().width),"
+                    "p=document.querySelector('#map .ou9d svg path'),w=document.querySelector('#map .ou9d .hr.e');if(n.length!==1||!p||!w)return 'none '+n.length;const a=n[0].getBoundingClientRect(),"
+                    "b=p.getBoundingClientRect(),c=w.getBoundingClientRect();return Math.abs((a.top+a.bottom)/2-(b.top+b.bottom)/2)<8&&b.left>=a.right&&b.width>200&&w.textContent==='now'&&Math.abs(b.right-c.right)<=4?'at':'off '+JSON.stringify([a.top,a.bottom,b.top,b.bottom,a.right,b.left,b.right,c.right])})()")
+            P.check(f"... and alice's name stands once, her live strand running from it to now, at its height", at == "at", at)
             P.shot("carol", f"no-watch-{wd}{'-dark' if dark else ''}")
         P.B("dark", "carol", dark=False)
         P.B("size", "carol", width=1440, height=900)

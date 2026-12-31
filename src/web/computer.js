@@ -616,29 +616,28 @@ const midnightBack=n=>{const d=new Date();d.setHours(0,0,0,0);d.setDate(d.getDat
 /* this computer's key, in groups that read aloud */
 const keyW=k=>/^[0-9a-f]{8,}$/i.test(k||'')?k.toUpperCase().match(new RegExp(`.{1,${[4,5,3].find(q=>k.length%q===0)||4}}`,'g')).join(' '):k;
 let recN=0;async function readRec(){const i=++recN,n=RANGE[ui.range];let r;try{r=await API.approvalsSince(n?midnightBack(n):0)||{missing:true}}catch(e){r={error:e.message}}if(i!==recN)return;const same=JSON.stringify(r)===JSON.stringify(Rec);Rec=r;if(!same&&ui.open==='record')C.redraw()}
-function record(){const sec=h('section',{cls:'sec9','data-scroll':1},h('h2',{cls:'h9b'},'The record of approvals'),h('p',{cls:'lead9'},'Every request a project\u2019s rule made wait for an approver, asked or answered on this computer, each signed. What you allow on your own page is not in it.'),M?.key?h('p',{cls:'say m c9key'},'Signed with this computer\u2019s key, ',h('span',{cls:'mono'},keyW(M.key)),'.'):null);
- {const L9=HUD.screens.day?.settingsLinks?.()||[];if(L9.length)sec.append(h('p',{cls:'say m'},'The rules are in each project\u2019s Settings: ',...L9,'.'))}
+function record(){const sec=h('section',{cls:'sec9 recs9','data-scroll':1},h('h2',{cls:'h9b'},'The record of approvals'));
  if(ui.open==='record-check')return check(sec);
  if(Rec===null)readRec();
  if(!Rec){sec.append(D.say('Reading\u2026','m'));return sec}
  if(Rec.error)sec.append(D.bad(Rec.error));
  else if(Rec.missing)sec.append(h('p',{cls:'sent2'},'This Huddle does not show the rows on this page yet: save a copy to keep or send it.'));
- /* nothing asked yet: the 50 days are drawn all the same, an even hair to today, so the record shows where its requests
-    will stand */
- else if(!Rec.count){const strip=h('div',{cls:'rec-strip'});sec.append(strip);LAY.push(()=>recStrip(strip));
-  sec.append(h('p',{cls:'sent2 rec9s'},'Nothing asked yet. Each request a project\u2019s rule makes wait, and each answer, is kept here from the first one on.'))}
- else{const strip=h('div',{cls:'rec-strip'});if(Rec.hours?.length){sec.append(strip);LAY.push(()=>recStrip(strip))}
-  /* a range is offered only where it shows less than everything: a record begun today is never "today and yesterday" */
-  const all=D.today(Rec.since)?'everything since '+C.hm(Rec.since):'everything since '+D.day(Rec.since),keys=Object.keys(RANGE).filter(k=>k==='everything'||midnightBack(RANGE[k])>Rec.since),opts=keys.map(k=>k==='everything'?all:k);
+ else if(!Rec.count)sec.append(h('p',{cls:'sent2 rec9s'},'Nothing asked yet.'));
+ else{/* a range is offered only where it shows less than everything: a record begun today is never "today and yesterday" */
+  const keys=Object.keys(RANGE).filter(k=>k==='everything'||midnightBack(RANGE[k])>Rec.since),cap=k=>k.replace(/^./,c=>c.toUpperCase());
   if(!keys.includes(ui.range)&&ui.range!=='everything')ui.range='everything';
-  const ink=Rec.hours?.length&&Rec.rows.length?', inked above.':'.';
-  sec.append(keys.length>1?sentC('rec9s',`${C.plural(Rec.count,'request')} ${D.today(Rec.since)?'today':'since '+D.day(Rec.since)}. Showing `,pick9(ui.range==='everything'?all:ui.range,opts,v=>{ui.range=v===all?'everything':v;readRec();C.redraw()},'Showing'),ink)
-   :sentC('rec9s',`${C.plural(Rec.count,'request')} ${D.today(Rec.since)?'today, since Huddle began here at '+C.hm(Rec.since):'since '+D.day(Rec.since)+', when Huddle began here'}`,ink));
+  sec.append(h('p',{cls:'sent2 rec9s'},`${C.plural(Rec.count,'request')} since ${D.today(Rec.since)?'Huddle began here today at '+C.hm(Rec.since):D.day(Rec.since)+', when Huddle began here'}.`));
+  if(keys.length>1)sec.append(HUD.kit.one({key:'rec9:range',label:'Showing',opts:keys.map(k=>[k,cap(k)]),at:ui.range,set:v=>{ui.range=v;readRec();C.redraw()}}));
+  /* the days drawn, where there is more than one */
+  if(Rec.hours?.length&&!D.today(Rec.since)){const strip=h('div',{cls:'rec-strip'});sec.append(strip);LAY.push(()=>recStrip(strip))}
   if(!Rec.rows.length)sec.append(D.say('Nothing asked in this time.','m'));
   const byDay=new Map();for(const e of[...Rec.rows].sort((a,b)=>b.at-a.at)){const k=D.today(e.at)?'Today':C.dayWord(e.at).replace(/^./,c=>c.toUpperCase());if(!byDay.has(k))byDay.set(k,[]);byDay.get(k).push(e)}
   for(const[d,es]of byDay){sec.append(h('h3',{cls:'h9 rec9d'},d));const ul=h('ul',{cls:'rec9'});sec.append(ul);for(const e of es)ul.append(recRow(e))}
   if(Rec.cut)sec.append(D.say('Only the latest requests are shown here; a saved copy has all of them.','m'))}
- sec.append(ui.said.export?D.done(ui.said.export):null,h('div',{cls:'row9 rec9b'},D.btn('Save a copy',()=>exportRec(false),'k o s'),D.btn('Save a copy without commands and paths',()=>exportRec(true),'k o s'),A9('pass','Check a copy someone sent you',()=>{ui.open='record-check';ui.check=null;ui.scrollTo=true;C.redraw()})));
+ sec.append(h('div',{cls:'row9 rec9b'},A9('save','Save a copy',()=>exportRec(false)),A9('save','Save a copy without commands and paths',()=>exportRec(true)),A9('pass','Check a copy someone sent you',()=>{ui.open='record-check';ui.check=null;ui.scrollTo=true;C.redraw()})),ui.said.export?D.done(ui.said.export):null);
+ /* what the record is, last: read once */
+ const L9=HUD.screens.day?.settingsLinks?.()||[];
+ sec.append(h('p',{cls:'say m rec9f'},'Every request a project\u2019s rule made wait for an approver, asked or answered on this computer. What you allow on your own page is not in it.',...(L9.length?[' The rules: ',...L9,'.']:[]),...(M?.key?[' Signed with this computer\u2019s key, ',h('span',{cls:'mono'},keyW(M.key)),'.']:[])));
  return sec}
 /* one request: when, the line from who asked to how it ended (a dot in the colour of who said yes, a bar where someone
    refused, an open ring where no one answered), who asked and what, and the answer in words */

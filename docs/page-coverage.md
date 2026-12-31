@@ -182,7 +182,7 @@ A row whose check fails in the tour fails the part.
 | `huddle send` | A session: write to its agent | story:live |
 | `huddle send --purpose` | No screen: agents and scripts (an agent's own category) | - |
 | `huddle send --reply-to` | A message: reply | story:live |
-| `huddle send --fyi` | Write: It wakes each agent, or waits for each one's next pause | e2e:page_messages screens |
+| `huddle send --fyi` | Write, Their agents: Wake the agents, on or off | e2e:page_messages screens |
 | `huddle send --notify` | Write, to one session: also shows on that person's screen | e2e:page_messages screens |
 | `huddle send --from` | No screen: agents and scripts (sending as one agent session of this computer) | - |
 | `huddle send --file` | Write: Add files, from the browser's own dialog | e2e:page_messages screens |
@@ -312,7 +312,7 @@ A row whose check fails in the tour fails the part.
 | `huddle find --kind` | Find: What (asked or answered, what agents did, messages) | - |
 | `huddle find --since` | Find: When (today, the last 7 days, the last 30 days) | - |
 | `huddle find --session` | Find: a row leads to its session, whose own page holds all of it | find.py |
-| `huddle find --limit` | Find: Show them, Show 900 more | - |
+| `huddle find --limit` | Find: Said and changed, then the older matches | - |
 | `huddle find --json` | No screen: agents and scripts | - |
 
 ### This computer: setup, problems
@@ -442,7 +442,7 @@ A row whose check fails in the tour fails the part.
 | Sessions: start a new Claude Code session in a folder | The day: New session, Start it | `day = Start it` |
 | Sessions: resume after a take-back | A session you host: Let it use its tools again | e2e:page_sessions screens |
 | Sessions: host a session that is not live; a waiting suggestion with Copy and Drop | A session of yours that is not live: Host it; a guest's suggestion: Copy for Claude Code, Drop | e2e:page_sessions screens |
-| Sessions: send to several, pop-up on the person's screen, don't wake it | Write to the sessions (the sessions in a project): who gets it, whether it wakes each, also on a screen | e2e:page_messages screens |
+| Sessions: send to several, pop-up on the person's screen, don't wake it | Write, Their agents: who gets it, Wake the agents, Also on their screen | e2e:page_messages screens |
 | Sessions: processes a restart left | The day: a session a restart left that still runs, End it | e2e:page_sessions leftover |
 | Sessions: a day or week summary (digest) | What it came to: the loom of a day or a week, reached from the project day's Before today | `day > Last week = What changed most` |
 | Doctor: each check with ok, problem, unknown and what to do | This computer: Health, See every check | `health > See every check = Every check` |

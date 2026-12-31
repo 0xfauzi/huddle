@@ -732,7 +732,8 @@ S.draw=()=>{if(!ui.scope)S.open({});lists();const root=C.$('#p9'),was=keyOf(docu
  /* the bar offers the copy only where there is something drawn to copy */
  const sec=h('section',{id:'cover','aria-label':'What it came to'}),bar=drawn=>SC.bar({...Md0,now:v?v.now:now,lanes:drawn?[1]:[]},{...ui,loading:!got,older:got?.older,projects:PROJ||[],team:TEAMP||[]},pick);
  const done=nodes=>{sec.append(bar(false),...nodes);D.graft(root,[sec]);restore(was,in9)};
- if(!got){done([h('div',{cls:'tm-top cv-top'},h('h1',{...LV9(),cls:'tm-lede cv-lede cv-wait9'},`Reading ${W.periodWords(P0,now).short.replace(/^on /,'')} from what this computer keeps.`)),ghost(Md0,Wd)]);return}
+ if(!got){done([h('div',{cls:'tm-top cv-top'},HUD.teamdraw.since(h('h1',{...LV9(),cls:'tm-lede cv-lede cv-wait9 read9w',role:'status'},`Reading ${W.periodWords(P0,now).short.replace(/^on /,'')} from what this computer keeps.`))),ghost(Md0,Wd)]);return}
+ if(HUD.teamdraw.read())sec.classList.add('come9');
  if(got.older){done([h('div',{cls:'tm-top cv-top'},h('h1',{...LV9(),cls:'tm-lede cv-lede'},'This Huddle cannot sum up a week yet. ',h('span',{},'Huddle on this computer is older than this page. It updates by itself, and then this page shows what the week came to.'))),ghost(Md0,Wd)]);return}
  if(got.err){done([h('div',{cls:'tm-top cv-top'},h('h1',{...LV9(),cls:'tm-lede cv-lede'},got.err))]);return}
  const P=W.period(ui.kind,ui.from,v.now),team=(v.people||[]).map(p=>p.person);
@@ -903,7 +904,7 @@ function nobody(Md,v,Wd,tiny){/* where the two ends of a row cannot each hold a 
 function ghost(Md,Wd){const S2=CV.size(Wd),x0=S2.LW+S2.LG,x1=Wd-S2.PW-S2.SW,c=CV.clock({...Md,lanes:[]},x0,x1,{gap:S2.mode==='tiny'?8:20}),hh=260,s=D.svg(Wd,hh),box=h('div',{cls:'cv-kr'},s);box.style.height=hh+'px';
  const fits=f=>c.cells.every(q=>f(q.day).length*8.2+6<=q.b-q.a+c.gap),lab=fits(W.dayShort)?W.dayShort:fits(W.dw)?W.dw:d=>W.dw(d).charAt(0);
  if(c.wk)c.cells.forEach((cl,i)=>{if(i)s.append(sv('line',{x1:cl.a-c.gap/2,x2:cl.a-c.gap/2,y1:30,y2:hh,class:'tm-gap'}));const l=h('span',{cls:'cv-day'},lab(cl.day));D.at(l,cl.a,0);box.append(l)});
- for(let i=0;i<5;i++){const y=58+i*44;s.append(D.hair(x0,x1,y,null,{life:true,M:CV.M()}))}
+ HUD.teamdraw.lines(s,x0,x1,[0,1,2,3,4].map(i=>58+i*44));
  return h('div',{cls:'cv-d'},box)}
 
 /* ---------- on the project day: before today ---------- */

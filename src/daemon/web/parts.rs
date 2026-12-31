@@ -768,7 +768,7 @@ impl Daemon {
         Ok(json!({
             "id": s.id, "label": s.label, "who": s.person, "agent": s.agent, "repo": s.repo, "start": s.start,
             "end": (!live.live(s)).then_some(s.last),
-            "turns": s.turns.iter().filter(|t| !t.files.is_empty()).map(|t| json!({ "at": t.at, "files": t.files.iter().map(|f| ix.path(f.0)).collect::<Vec<_>>(), "last": t.files.iter().map(|f| f.1).max() })).collect::<Vec<_>>(),
+            "turns": s.turns.iter().filter(|t| !t.files.is_empty()).map(|t| json!({ "at": t.at, "files": t.files.iter().map(|f| ix.path(f.0)).collect::<Vec<_>>(), "ats": t.files.iter().map(|f| f.1).collect::<Vec<_>>(), "last": t.files.iter().map(|f| f.1).max() })).collect::<Vec<_>>(),
             "look": look.into_iter().map(|x| x.2).collect::<Vec<_>>(),
         }))
     }
