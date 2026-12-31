@@ -33,7 +33,7 @@ const expected=who=>[D.fibre(`M${X0} ${Y}H${X1}`,D.col(who),1.5),D.ring(X1+5,Y,w
 /* what a row draws, or nothing where its words say it all (settled, or someone left) */
 function drawing(t){if(SETTLED.has(t.state)||t.left)return null;const s=D.svg(SW,30),from=t.from,to=t.to;s.classList.add('tsk9d');
  const held=t.draft||(t.mine==='for_me'&&t.state==='asked');
- if(t.state==='asked'&&!t.draft&&!t.arrived){if(t.away!=null)s.append(D.fibre(`M${X0} ${Y}H${X1-60}`,D.col(from),1.5),...[].concat(D.away(X1-60,Y,to,{to:X1})));else s.append(...expected(from))}
+ if(t.state==='asked'&&!t.draft&&!t.arrived){if(t.away!=null||t.old)s.append(D.fibre(`M${X0} ${Y}H${X1-60}`,D.col(from),1.5),...[].concat(D.away(X1-60,Y,to,{to:X1})));else s.append(...expected(from))}
  else if(held||t.state==='asked'){const k=D.thread({x:X0,y:Y},{x:X1,y:Y},from,{level:true,end:held?'held':'given'});s.append(...k.line,...k.end)}
  else{/* someone has it: the asker's thread gives it at a dot of its colour, and the owner's strand runs from there to now */
   const mid=92;s.append(D.fibre(`M${X0} ${Y}H${mid}`,D.col(from),1.5),D.fibre(`M${mid} ${Y}H${X1+6}`,D.col(to),4),D.pin(mid,Y,from,{r:3.6}))}
@@ -61,6 +61,7 @@ T.waits=name=>{const L=LIST.get(name);if(!L){load(name);return[]}
   if(blockedMine(t))return[{at:t.last.at,mine:true,key:t.unread?'answer:'+t.unread:null,parts:[`${by9(t.last)} is blocked on `,goRead(t)]}];
   if(t.state!=='asked')return[];
   if(t.mine==='for_me')return[{at,mine:true,parts:[go(t),` waits for you to take it or decline it`]}];
+  if(t.old)return[{at,mine:true,parts:[go(t),` did not reach ${t.to}, whose Huddle is too old for tasks, and waits`]}];
   if(t.mine==='by_me')return[{at,parts:[go(t),t.arrived?` waits for ${t.to} to answer`:` waits to reach ${t.to}\u2019s computer`]}];
   return[]})};
 /* finished or declined, asked for by this person and not read yet: new for them in Now, never something that waits. Its
@@ -73,6 +74,8 @@ T.news=name=>{const L=LIST.get(name);if(!L){load(name);return[]}
 /* blocked waits for the one who asked: a message to the one it is with, the task quoted, theirs to finish */
 const blockedMine=t=>t.mine==='by_me'&&t.state==='blocked'&&!t.left&&!!t.last&&!you(t.last.by);
 function answer(t){read(t);const w=q9(t.last.words).replace(/\s+/g,' ');HUD.screens.write.toPerson(t.to,t.project_name,`About \u201c${t.title}\u201d, which is blocked: \u201c${w.length>200?w.slice(0,200).replace(/\s+\S*$/,'')+'\u2026':w}\u201d\n\n`)}
+/* what was asked, as a message in one's own words: every part of it that was filled in */
+function tell(t){loadFull(t.id).then(F=>{F=F||t;const p=(k,v)=>v&&String(v).trim()?`\n${k}: ${String(v).trim()}`:'';HUD.screens.write.toPerson(t.to,t.project_name,`${t.title}${p('Goal',F.goal)}${p('Done when',F.done_when)}\n`)})}
 function read(t){if(!t.unread)return;const event=t.unread;t.unread=null;API.taskAct({act:'read',id:t.id,event}).catch(e=>{t.unread=event;C.say(e.message)});C.redraw()}
 /* to a task's row, its title under the keyboard; one that the filter or the last five leave out is brought back first */
 T.show=id=>{const at=()=>document.querySelector(`#tasks9 [data-k="tt:${id}"]`),to=b=>{b.scrollIntoView({block:'center'});b.focus({preventScroll:true})},b=at();if(b){to(b);return}
@@ -146,6 +149,7 @@ function acts(t){const can=new Set(t.can||[]),A=ui.ans?.id===t.id?ui.ans:null;
  if(can.has('decline')&&t.state==='asked')out.push(A9.decline());
  if(blockedMine(t)&&HUD.screens.write?.toPerson)out.push(K.btn('msg',`Answer ${t.to}`,()=>answer(t),{key:k('answer'),open:open()}));
  else if(t.unread)out.push(K.act('see','Seen',()=>read(t),{key:k('seen'),label:`Seen: ${t.title}`}));
+ /* it cannot reach them as a task: as a message it does */if(t.old&&HUD.screens.write?.toPerson)out.push(K.btn('msg',`Write to ${t.to}`,()=>tell(t),{key:k('tell'),open:open()}));
  if(can.has('cancel'))out.push(K.ib('x','Cancel it',()=>act({act:'answer',id:t.id,kind:'cancel',words:''}),{key:k('cancel'),cls:'q'}));
  if(ui.err&&ui.errFor===t.id)out.push(h('p',{cls:'tsk9err',role:'alert'},ui.err));
  return out.length?h('div',{cls:'tsk9b'},out):null}

@@ -142,6 +142,15 @@ impl Thing {
         self
     }
 
+    /// Where a press on its notification opens the page: a thing on a project's day, on the day of that project
+    /// (`project:NAME`), never on whichever project's day was in view.
+    fn opens(&self) -> String {
+        match self.projects.as_slice() {
+            [p] if self.go == "project" => format!("project:{p}"),
+            _ => self.go.clone(),
+        }
+    }
+
     /// Its text without anyone's words.
     fn bare(mut self, bare: impl Into<String>) -> Thing {
         self.bare = Some(bare.into());
@@ -1323,7 +1332,9 @@ impl Daemon {
         let off = things.iter().all(|t| t.off);
         let (title, body) = words(&things, cfg.show, off.then_some("While Huddle was off"));
         // Where a press opens the page, and (after a space) what it is about first: the page puts the keyboard there.
-        let go = if things.len() == 1 { things[0].go.clone() } else { "team".into() };
+        // Several that stand in one place open there; else Team, which has them all.
+        let first = things[0].opens();
+        let go = if things.iter().all(|t| t.opens() == first) { first } else { "team".into() };
         let go = if things[0].stands() { format!("{go} {}", things[0].key) } else { go };
         // A message written to the person, told on their screen: its writer's page says so (and no more).
         let told: Vec<String> =
@@ -1480,6 +1491,21 @@ mod tests {
 
     /// The words of a bunch, with and without them: what cannot be seen by using the page (the screen's own text is
     /// read from the stand-in's log in the end-to-end run, this only pins the plain form, which no test screen reads).
+    /// A press opens the project a thing is about, never "the project in view"; one of no project, or of several, has
+    /// only the day.
+    #[test]
+    fn a_thing_opens_its_own_project() {
+        let t = |p: &[&str], go: &str| {
+            Thing::new("k".into(), "task", "alice", "t".into(), "".into(), go)
+                .within(p.iter().map(|s| s.to_string()).collect())
+                .opens()
+        };
+        assert_eq!(t(&["api"], "project"), "project:api");
+        assert_eq!(t(&[], "project"), "project");
+        assert_eq!(t(&["api", "web"], "project"), "project");
+        assert_eq!(t(&["api"], "session:01A"), "session:01A");
+    }
+
     #[test]
     fn a_bunch_is_one_notification_and_plain_says_no_names() {
         let t = vec![thing("a", "bob"), thing("b", "carol"), thing("c", "bob"), thing("d", "dana")];

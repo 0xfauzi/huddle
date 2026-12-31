@@ -835,8 +835,15 @@ project day, one section after New session, "Work asked for", with the underline
   restart ("bob is blocked on work you asked for in api"), under the project's "answers" choice. Until they read it
   the header's line names the task as it does a message, where neither Now nor its row is in view. Blocked waits for
   the asker: it is counted and stands in Now until it moves on. Finished and declined are new and wait for nothing: they are not
-  in the tab's count. Pressing its title in Now, opening its row, "Answer bob" or "Seen" reads it; that is kept on this
-  computer, by the answer's id, so a newer answer is new again (`task_heads.read`).
+  in the tab's count. Pressing its title in Now, opening its row, "Answer bob" or "Seen" reads it; that is kept
+  by the answer's id, so a newer answer is new again (`task_heads.read`), and goes to the person's other computers with
+  the task, so it is new once.
+- **A Huddle too old for tasks.** An ask made while it is known is refused with a sentence. One asked while that
+  computer was away says so on its line once it is back: "It did not reach bob: bob's Huddle is too old to take tasks.
+  It goes by itself once bob updates Huddle.", with Write to bob beside it (a message with the task in it). It waits for
+  the asker in Now, and the agent that asked is told.
+- **The notification.** A press opens the day of the task's project, at its row (`foryou.rs`, `Thing::opens`): so
+  does a press on anything else that stands on one project's day.
 
 ## The guide (`guide.js`)
 

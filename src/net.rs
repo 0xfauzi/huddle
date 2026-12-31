@@ -2333,6 +2333,7 @@ impl Net {
                 };
                 daemon.save_presence(&peer, &rem);
                 self.remote.lock().unwrap().insert(peer, rem);
+                daemon.tasks_heard(&peer);
                 if first {
                     self.activity_pull(&daemon, peer, link, tx, true);
                 }

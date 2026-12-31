@@ -538,13 +538,15 @@ search (DESIGN.md, "Finding something again"). A project the person is not in is
 Routes in `src/daemon/web/tasks.rs`; the same acts as `huddle task` and the agents' tools (IPC `Request::Task`).
 
 - `GET /api/tasks?project=` the project's tasks, settled ones included: `{tasks: [{id, project, project_name, kind:
-  "task"|"handover", title, from, to, to_session, agent, state, line, left, arrived, away, news, at, draft, mine,
+  "task"|"handover", title, from, to, to_session, agent, state, line, left, arrived, away, old, news, at, draft, mine,
   repo, branch, unread, last: {kind, by, agent, words, at}, can: [act]}]}`. `unread` is the id of an answer (blocked,
-  result, decline) to what this person asked, until they read it, else null. `GET /api/tasks?id=` one task whole, with `goal`, `done_when`, `handover`, `task`,
+  result, decline) to what this person asked, until they read it, else null. `old`: it did not reach the other person,
+  whose Huddle is too old for tasks. `GET /api/tasks?id=` one task whole, with `goal`, `done_when`, `handover`, `task`,
   `elsewhere` and `events`.
 - `POST /api/tasks` with `{act: "ask"|"send"|"discard"|"answer"|"read"|"context", ...}`; a body over 24 KB is refused (413).
   An answer is `{act: "answer", id, kind: "take"|"decline"|"progress"|"blocked"|"result"|"cancel", words}`;
-  `{act: "read", id, event}` marks the answer `event` read on this computer.
+  `{act: "read", id, event}` marks the answer `event` read, on this
+  person's other computers too.
 - The stream sends `{"k": "tasks", "seq": N}` when a task changes, and every 30 s.
 
 ## Writing and held messages
