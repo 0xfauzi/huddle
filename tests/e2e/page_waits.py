@@ -321,8 +321,8 @@ def part_waits():
         P.shot("alice", "gated")
         # (last round) everyone in the project sees that it waits, and for whom: bob's row says so
         P.click("bob", "Project")
-        if "Write another" in P.text("bob"):
-            P.click("bob", "Close")  # (his write panel stands where the day's right column is)
+        if js(P, "bob", "!!document.querySelector('#side,#side9')"):
+            P.click("bob", "Close")  # (the panel bob wrote in stands where the day's right column is)
         P.see("bob", "Waits for carol", ms=30000)
         P.check("bob, in the project but not its approver, sees that alice's session waits for carol",
                 "to approve a command, until" in P.text("bob"), P.text("bob")[:1500])
