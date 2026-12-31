@@ -655,6 +655,12 @@ Who drives a live session, in the right column of both pages, beside the strands
   right holds, giving the wheel to them again in the same session is at once.
 - **Take back** stays at once and stops the guest's running turn. Then the host may say why in one line ("Why, for
   alice (optional)", Send to alice); the guest reads it in the host's words ("bob says why"), until the wheel moves.
+- **Away.** A guest whose computer stops answering is no guest at once, and nothing of theirs runs. For 5 minutes their
+  row on the host's page says "away", with when that ends, and Take back. Back within that time they have what they had,
+  the wheel or the right to write; after it, or after Take back, they watch (DESIGN.md "A short absence").
+- **A suggestion of yours that waits** has Take back while the host has not answered it: it goes from the host's page and
+  never reaches the agent. After your Huddle starts again and you join again, it shows as before, or what became of it.
+  With a host whose Huddle is older there is no Take back, and nothing shows again.
 - **Give back.** The guest gives the wheel back at once, or with "Send this, then give the wheel back": the prompt goes
   in first and runs to its end (a wheel given back never stops a running turn; it ends the drive right as before).
 - **Counted turns.** A pass for a number of turns (1 to 20, `turns` on the pass act) gives the wheel back by itself
@@ -987,6 +993,10 @@ Not here, because another part builds it: the relay (`team.relay`, the `relay` f
 - **Ask to join.** Offered on a running session of a teammate who has not given this person watch-full, if the session has
   a name. It opens the talk box with "Please ask dana whether I can join this session." for this person to change or
   send: it goes to that session's agent, as any message does, and gives no right. The host gives access from their own page.
+  Whether a teammate's session runs (`history.rs`, `Told`): it has not ended, its computer is reached, and that computer
+  lists it as open or it said something since the computer is reached again and lately (2 minutes for Claude Code, whose
+  sessions are all listed; an hour for others, as one that only its hooks tell of is not listed after a restart until
+  its next hook). So one that went with its computer reads as ended, with no Ask to join.
 - **A teammate's request for approval.** "Open the window" opens the approval window and shows its code and the request's
   hash; only that window answers. A request too long for the window to show whole is left to
   `huddle approvals answer`, which shows all of it. The request is drawn on a session only if that session is the asking
