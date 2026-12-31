@@ -953,7 +953,7 @@ button.mr9b:hover .mr9n b{text-decoration:underline;text-decoration-thickness:2p
 .mx9r{display:flex;gap:12px;margin:6px 0 0 -14px}.mx9r.no9{margin-left:0}.mx9g{flex:none;overflow:visible}
 .mx9w{display:block;font-size:14px;line-height:22px;color:var(--mid)}.mx9w.mg{font-weight:600;color:var(--ink)}
 .mx9a{display:flex;gap:18px;margin:2px 0 -6px -3px}.mx9e{margin:-6px 0 6px -3px}
-.mx9to{display:flex;align-items:flex-end;gap:4px;margin:0 0 6px}.mx9to textarea{flex:1;min-width:0;height:38px;padding:4px 0 5px;border:0;border-bottom:3px solid var(--mine);font:400 17px/26px Host;overflow:hidden;resize:none}.mx9to textarea:focus-visible{outline:none;box-shadow:inset 0 -2px var(--mine)}
+.mx9to{display:flex;align-items:flex-end;gap:4px;margin:0 0 6px}.mx9to textarea{background:none;color:var(--ink);flex:1;min-width:0;height:38px;padding:4px 0 5px;border:0;border-bottom:3px solid var(--mine);font:400 17px/26px Host;overflow:hidden;resize:none}.mx9to textarea:focus-visible{outline:none;box-shadow:inset 0 -2px var(--mine)}
 /* "Write": the last item of the project's people line */
 #who .mw9go .ka9{color:var(--ink)}#who .mw9p{margin-left:8px;font-size:14px;color:var(--ink);white-space:nowrap}
 #cv>section.sess>svg,#cv>section.sess>.lb{transition:opacity .2s}
@@ -1628,7 +1628,7 @@ textarea.wtx9::selection{color:transparent;background:color-mix(in srgb,var(--mi
 #cv section.fold9 .fl9 b::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--who);margin-right:6px}
 #cv .en.fold9 .tk{font-size:15px}
 #cv>section.sess.mw9dim{opacity:1}
-/* (what is there at once shows no wait) */.mx9r.go9 .wait9{min-height:22px;font-size:14px;color:var(--mid);animation:fadein .2s .3s both}
+.mx9g.go9 .mr9ln{stroke-dasharray:12 80;animation:mx9go 1.1s linear infinite}@keyframes mx9go{from{stroke-dashoffset:12}to{stroke-dashoffset:-50}}@media(prefers-reduced-motion:reduce){.mx9g.go9 .mr9ln{animation:none}}
 .mw9was>*{transition:none!important}.mw9dim>svg{opacity:.18}.mw9dim>.lb,.mw9dim>.en{opacity:.3}
 /* Find: a field in the tabs' place */
 #find9{margin-left:14px;color:var(--mid)}#find9:hover{color:var(--ink)}
