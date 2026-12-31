@@ -140,3 +140,5 @@ or keeps someone out. Everything else is written here and does not hold anything
 - A project whose day has thousands of lines under "What happened today" takes the page long to draw (0.6 s with 3,900
   lines here): the list draws every line it holds.
 - The page is looked at in WebKit by hand only; CI runs Chromium.
+- At a window 720 px wide, in a session with two people, "Ask to drive" under "You follow" stands almost on the next
+  person's name (2 px of air).
