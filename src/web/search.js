@@ -39,9 +39,9 @@ const ask=()=>{const o={};if(ui.q.trim())o.q=ui.q.trim();for(const[k,v]of Object
 /* everyone who matches, kept while it is narrowed to one of them: the others stay there to be pressed */
 const unwho=()=>JSON.stringify([ui.q.trim(),{...ui.n,person:null}]);
 async function run(now){clearTimeout(ui.timer);const my=++ui.seq;
- const go=async()=>{ui.busy=true;const slow=setTimeout(()=>{if(my===ui.seq&&ui.busy)C.redraw()},250);
+ const go=async()=>{ui.busy=true;const slow=setTimeout(()=>{if(my===ui.seq&&ui.busy){ui.slow=true;C.redraw()}},300);
   try{const r=await A.search(ask());if(my!==ui.seq)return;ui.r=r||{older:true};ui.err=null;if(ui.n.person==null)ui.ppl={k:unwho(),l:r?.facets?.person||[]};if(r?.searched)C.say(said(r).replace(/\s+$/,''))}
-  catch(e){if(my!==ui.seq)return;ui.err=e.message||String(e)}finally{clearTimeout(slow);if(my===ui.seq){ui.busy=false;C.redraw()}}};
+  catch(e){if(my!==ui.seq)return;ui.err=e.message||String(e)}finally{clearTimeout(slow);if(my===ui.seq){ui.busy=ui.slow=false;C.redraw()}}};
  if(now)await go();else ui.timer=setTimeout(go,180)}
 
 /* ---- words ---- */
@@ -97,7 +97,7 @@ S.draw=()=>{const root=$('#p9'),Wd=D.width()-(D.narrow()?32:56);const r=ui.r;
  field.value=ui.q;
  field.oninput=()=>{ui.q=field.value;ui.limit=100;run(false)};
  field.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();run(true)}else if(e.key==='ArrowDown'){const f=$('#sr9list .sr9go');if(f){e.preventDefault();f.focus()}}else if(e.key==='Escape'&&ui.q){e.preventDefault();e.stopPropagation();ui.q='';ui.r=null;ui.n={};C.redraw()}};
- const top=h('div',{cls:'tm-top sr9top'},h('div',{cls:'sr9h'},field,h('p',{id:'sr9say',cls:'sr9say','aria-live':'off'},...sentence(r))));
+ const top=h('div',{cls:'tm-top sr9top'},h('div',{cls:'sr9h'+(ui.slow?' look9':'')},h('div',{cls:'sr9l'},field),h('p',{id:'sr9say',cls:'sr9say','aria-live':'off'},...sentence(r))));
  const nodes=[top];if(!ui.q.trim()&&HUD.guide)nodes.push(HUD.kit.act('see','Show the guide',()=>HUD.guide.show(),{key:'sr9:guide'}));
  if(r&&!r.older&&!ui.err){if(r.searched)nodes.push(narrow(r));const d=!r.total?drawing(r,Wd):null;if(d)nodes.push(d);nodes.push(list(r))}
  D.graft(root,[h('section',{id:'sr9','aria-label':'What this computer keeps'},nodes)]);
@@ -106,7 +106,7 @@ S.draw=()=>{const root=$('#p9'),Wd=D.width()-(D.narrow()?32:56);const r=ui.r;
 function sentence(r){
  if(ui.err)return[h('span',{cls:'ink'},ui.err)];
  if(r?.older)return['Huddle on this computer is older than this page and cannot search what it keeps yet.'];
- if(ui.busy&&!r)return['Looking in what this computer keeps\u2026'];
+ if(ui.busy&&!r)return ui.slow?['Looking in what this computer keeps.']:['\u00a0'];
  if(!r||!r.searched){const rc=r?.recorded||{};return[`Words from what was asked, answered or written, or a file\u2019s name. `,r?kept(r)+' ':'',r?`It holds ${holds(rc)}. Nothing is asked of a teammate\u2019s computer.`:'']}
  const s=said(r);const cl=s.search(/[:,] /);return[...(r.total&&cl>0?[h('span',{cls:'ink'},s.slice(0,cl+1)),s.slice(cl+1)]:[h('span',{cls:'ink'},s)]),r.total?'':kept(r),r.no_branch?` ${plural(r.no_branch,'record')} with no branch kept here ${r.no_branch===1?'is':'are'} left out.`:'',r.turns_cut?' The newest 2,000 turns that match are read: narrow it to reach older ones.':''];}
 
