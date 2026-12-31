@@ -18,9 +18,9 @@ def open_bobs(P, who):
     time.sleep(2)
 
 
-BAND = """(()=>{const r=document.querySelector('#braid path,#braid rect')?.getBoundingClientRect(),n=document.querySelector('#next'),
- b=[...n.querySelectorAll('*')].map(e=>e.getBoundingClientRect()).filter(q=>q.width),d=document.querySelector('#dock').getBoundingClientRect();
- return{y:r?Math.round(r.top*10)/10:null,docked:!!n.closest('#dock'),cut:b.filter(q=>q.right>innerWidth+.5||q.bottom>innerHeight+.5||q.top<d.top-.5).length}})()"""
+BAND = """(()=>{const r=document.querySelector('#map .ou9d svg path')?.getBoundingClientRect(),n=document.querySelector('#next'),
+ b=[...n.querySelectorAll('*')].map(e=>e.getBoundingClientRect()).filter(q=>q.width),s=document.querySelector('#todo'),d=s.getBoundingClientRect(),t=n.getBoundingClientRect();
+ return{y:r?Math.round(r.top*10)/10:null,shown:!!r?.width,at:s.contains(n)&&t.width>0?Math.round(t.top*10)/10:null,cut:b.filter(q=>q.right>innerWidth+.5||q.bottom>innerHeight+.5||q.top<d.top-.5).length}})()"""
 
 
 def looks(P, who, name, seen):
@@ -87,7 +87,8 @@ def main():
         looks(P, "carol", "shared", seen)
         for tag, L in seen.items():
             P.check(f"at {tag} the drawing stands still from before the ask until she may join, and the box is whole",
-                    all(x["docked"] and not x["cut"] for _, x in L) and len({x["y"] for _, x in L}) == 1, L)
+                    all(x["shown"] and x["at"] is not None and not x["cut"] for _, x in L)
+                    and len({(x["y"], x["at"]) for _, x in L}) == 1, L)
         logs = "".join(open(os.path.join(P.hh(w_), f)).read() for w_ in ("bob", "carol") for f in os.listdir(P.hh(w_))
                        if f.endswith(".log"))
         P.check("no panic in the logs", "panicked" not in logs)
