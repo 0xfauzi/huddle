@@ -147,7 +147,7 @@ G.reading=(id,words)=>{const narrow=D.narrow(),W=D.width()-(narrow?32:56),nx=nar
 /* the same in a panel: a line where each row will stand; the words are for a screen reader */
 G.rows=(words,n=3)=>{const W=Math.min(352,D.width()-32),s=D.svg(W,n*40);G.lines(s,1,W-2,[...Array(n)].map((_,i)=>20+i*40));return h('div',{cls:'readin',role:'status','aria-label':words},s)};
 /* the first drawing after such a wait comes in from the left, along its lines */
-G.read=(st,Y)=>{const r=READ&&performance.now()-READ>450,o=r&&st&&G.last;READ=0;G.last=null;C.$('#proj').hidden&&C.$('#boot9')?.remove();
+G.read=(st,Y)=>{const r=!!G.last&&READ&&performance.now()-READ>450,o=r&&st&&G.last;/* (a panel beside it that still reads keeps its own count) */if(!document.querySelector('#side9 .read9'))READ=0;G.last=null;C.$('#proj').hidden&&C.$('#boot9')?.remove();
  if(o)queueMicrotask(()=>{if(!st.isConnected)return;/* (the lines that stood for them go out under the real ones, from the same first line) */const c=o.cloneNode(true);c.setAttribute('class','read9 rdout9');c.setAttribute('aria-hidden','true');for(const e of[c,...c.querySelectorAll('*')])e.style.animationDelay='';c.style.top=Math.min(...Object.values(Y))-102+'px';st.append(c);setTimeout(()=>c.remove(),420)});return r};
 G.shown=new Map();G.saidOf=new Map();/* the newcomers whose thread is drawn in, and since when: a drawing made meanwhile goes on from there */
 /* how a line that leaves a strand at jx comes down to its row and runs level to its end */

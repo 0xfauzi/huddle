@@ -537,7 +537,7 @@ function personParts(w,o={}){
  /* the team screen hears of every change (words compared, a right given or taken elsewhere): then the panel reads again, keeping what it shows meanwhile */
  const TS=HUD.screens.team;if(TS&&!TS.rgHooked){const st=()=>{for(const k in ui.pp)ui.pp[k].stale=true};for(const f of['refresh','open']){const f0=TS[f];if(f0)TS[f]=(...a)=>{st();return f0(...a)}}TS.rgHooked=true}
  const s=pst(w),me=C.me(),out=[];if(!s.loading&&(!s.A||s.stale)){s.stale=false;personLoad(w)}
- const A=s.A;if(!A){out.push(h('h3',{},'Rights today'),D.say(s.err||'Reading\u2026','m'));return out}
+ const A=s.A;if(!A){out.push(h('h3',{},'Rights today'),s.err?D.say(s.err,'m'):HUD.teamdraw.rows('Reading the rights'));return out}
  const a=A.people.find(p=>p.person===w)||{};
  const items=A.grants.filter(g=>(g.grantor===me&&g.grantee===w)||(g.grantee===me&&g.grantor===w)).map(g=>({g:ui.late[g.id]&&g.state==='revoked'?{...g,late:ui.late[g.id]}:g,side:g.grantor===me?'they':'you'}));
  const gv=s.give;
@@ -639,7 +639,7 @@ R.teamRights=(S9,w,o={})=>{
  const A=s.A,giving=!!o.giving,notYet=g=>notYet9(g,o.machines);
  /* a give left open, then the panel closed or turned to something else: gone, so the link alone shows again */
  if(!giving&&s.give&&!codeOf('rpgive:'+w))s.give=null;
- S9.push(h('h3',{},`${w} may, in your sessions`));if(!A){S9.push(D.say(s.err||'Reading\u2026','m'));return}
+ S9.push(h('h3',{},`${w} may, in your sessions`));if(!A){S9.push(s.err?D.say(s.err,'m'):HUD.teamdraw.rows('Reading the rights'));return}
  const a=A.people.find(p=>p.person===w)||{},late=g=>ui.late[g.id]?{...g,late:ui.late[g.id]}:g;
  const gave=A.grants.filter(g=>g.grantor===me&&g.grantee===w&&g.state==='live'),got=A.grants.filter(g=>g.grantee===me&&g.grantor===w&&g.state==='live');
  const after=async(r,said)=>{if(!r.ok)return;noteLate(r.taken);s.said=said;s.err=null;/* a right taken back: the sentence that said it was given is not true any more */if(s.give?.said)s.give=null;C.say(said);await personLoad(w);o.changed?.()};
@@ -743,7 +743,7 @@ const SR={};HUD.screens.report=SR;
 SR.open=()=>{RP.saved=null;RP.data=null;RP.err=null;API.report().then(r=>{RP.data=r;C.redraw()},e=>{RP.err=e.message;C.redraw()})};
 SR.head=()=>HUD.screens.team?.head?.();
 SR.draw=()=>{const sec=h('section',{id:'comp',cls:'rg-sec'}),RPd=RP.data,narrow=D.narrow();
- if(!RPd){sec.append(h('h1',{cls:'lede c rg-v'},RP.err?'Huddle could not write the report.':'Huddle is checking\u2026',h('span',{},RP.err?' '+RP.err:' It reads this computer, the network and the agents, as it would to write the report.')),D.row(back()));D.mount(sec);return}
+ if(!RPd){if(!RP.err){const w=HUD.teamdraw.reading(sec.id,'Huddle is checking this computer, the network and the agents');w.append(D.row(back()));D.mount(w);return}sec.append(h('h1',{cls:'lede c rg-v'},'Huddle could not write the report.',h('span',{},' '+RP.err)),D.row(back()));D.mount(sec);return}
  const lines=RPd.text.replace(/\n+$/,'').split('\n'),probs=lines.filter(l=>/^\s+PROBLEM\s/.test(l)).length,unk=lines.filter(l=>/^\s+unknown\s/.test(l)).length,rm=RPd.removed||[];
  const names=/names of the team/.test((RPd.holds||[]).join(' '));
  sec.append(h('h1',{cls:'lede c rg-v'},RP.saved?'Saved.':'Read it before you send it.',h('span',{},` It names ${ui.T?.name||HUD.state?.team?.name||'the team'}${names?', its people and computers, and the address teammates reach this one at':''}.${rm.length?` ${R.cap(C.list(rm.map(what)))} ${rm.length>1?'are':'is'} taken out.`:' Nothing private was found in it to take out.'}`)));
@@ -893,7 +893,7 @@ R.project=(P,sm,o)=>{/* the panel is for the project the side was opened for; on
  /* a computer of a member that joined with the team link: said at once, let in with one press */
  for(const w of ended?[]:p.waiting||[]){const cdL=D.code('rplet:'+w.machine);out.push(h('p',{cls:'say w9'},`${w.machine} is not in yet. It joined with the team link, so ${P.name} does not count it as ${w.person}\u2019s by itself.`));
   if(can)out.push(cdL?D.wcode(cdL.code,`${w.machine} would see the sessions of ${P.name} and could write to them.`,()=>D.hide('rplet:'+w.machine)):D.row(D.win(HUD.kit.btn('into',`Let ${w.machine} in`,()=>ask('rplet:'+w.machine,API.projectLet(P.name,w.machine),()=>reload()).then(r=>{if(r.ok&&!r.confirm)reload()}),{key:'rplet:'+w.machine}),1)))}
- if(adding){const cd=D.code('rpadd:'+adding);out.push(h('p',{cls:'give'},'Add ',h('b',{},adding),` to ${P.name}.`),cd?D.wcode(cd.code,`${adding} would see the sessions of ${P.name} and could write to them.`,()=>{PU.adding=null;D.hide('rpadd:'+adding)}):D.say('Huddle opens its window\u2026','m'))}
+ if(adding){const cd=D.code('rpadd:'+adding);out.push(h('p',{cls:'give'},'Add ',h('b',{},adding),` to ${P.name}.`),cd?D.wcode(cd.code,`${adding} would see the sessions of ${P.name} and could write to them.`,()=>{PU.adding=null;D.hide('rpadd:'+adding)}):D.say('Huddle opens its window','m'))}
  /* a person picked on the drawing: what they may do here, and what you can change */
  const pk=PU.pick;
  if(pk&&!ended&&!adding&&p.people.includes(pk)){const adm=p.admins.includes(pk),cdA=D.code('rpadm:'+pk),info=h('div',{cls:'pinfo'});out.push(info);
@@ -918,7 +918,7 @@ R.project=(P,sm,o)=>{/* the panel is for the project the side was opened for; on
  out.push(h('ul',{cls:'repo9'},p.repos.map(r=>h('li',{},h('code',{},r),can?HUD.kit.ib('x',`Take ${r} out of ${P.name}`,()=>openLoosen({name:p.name},r,o),{key:'rpout:'+r,cls:'q'}):null))));
  if(repoOut)out.push(D.done(PU.said.t));
  if(step()==='repo'){const r=PU.repo,cd=D.code('rpout');
-  if(!PU.lo)out.push(D.say(PU.loErr||'Huddle reads what would stop counting\u2026','m'));
+  if(!PU.lo)out.push(PU.loErr?D.say(PU.loErr,'m'):HUD.teamdraw.rows('Huddle reads what would stop counting',2));
   else{   out.push(h('div',{cls:'sure'},h('p',{},h('b',{},`Take ${r} out?`),' ',`Its sessions stop being shared in ${P.name}.`,' ',PU.lo.window?`The rules before an agent acts stop counting in it, so ${HUD.passkey?.ready()?'you confirm it with your passkey':'Huddle asks in its window'} first.`:'Nothing is deleted from anyone\u2019s computer.'),
     cd?D.wcode(cd.code,'The window names the rules that go.',()=>D.hide('rpout')):D.row(PU.lo.window?D.win(D.btn('Take it out',()=>outRepo(P,r,o))):D.btn('Take it out',()=>outRepo(P,r,o)),D.btn('Keep it',()=>{PU.step=null;C.redraw()},'k o'))))}}
  if(can){const cd=D.code('rprepo');
@@ -930,7 +930,7 @@ R.project=(P,sm,o)=>{/* the panel is for the project the side was opened for; on
  /* what of it reaches this computer's screen: this person's own choice, here only (notice.js) */
  if(!ended&&HUD.notice&&p.people.includes(me))out.push(...HUD.notice.section(P,{ended}));
  if(step()==='end'){const cd=D.code('rpend');
-  if(!PU.lo)out.push(D.say(PU.loErr||'Huddle reads what would stop counting\u2026','m'));
+  if(!PU.lo)out.push(PU.loErr?D.say(PU.loErr,'m'):HUD.teamdraw.rows('Huddle reads what would stop counting',2));
   else{   out.push(h('div',{cls:'sure mt3'},h('p',{},h('b',{},`End ${P.name}?`),` ${others.length?`Its sessions stop being shared with ${C.list(others)}.`:'No one else is in it.'} `,PU.lo.window?`Its rules before an agent acts go with it, so ${HUD.passkey?.ready()?'you confirm it with your passkey':'Huddle asks in its window'} first. `:'',`Nothing is deleted from anyone\u2019s computer.`),
     cd?D.wcode(cd.code,'The window names the rules that go.',()=>D.hide('rpend')):D.row(PU.lo.window?D.win(D.btn(`End ${P.name}`,()=>endIt(P,o))):D.btn(`End ${P.name}`,()=>endIt(P,o)),D.btn('Keep it',()=>{PU.step=null;C.redraw();requestAnimationFrame(()=>[...document.querySelectorAll('#side button,#side9 button')].find(b=>b.textContent==='End this project')?.focus())},'k o'))))}}
  else if(ended)out.push(D.say('What happened in it stays in each person\u2019s history and record. To share again, make a new project.','m'));
