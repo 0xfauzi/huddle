@@ -339,6 +339,9 @@ W.writeTo=(ppl,o={})=>{W.open({where:o.where||'team',proj:o.proj});stash();ui.ho
 /* from a session's own messages panel: the person's line there sends at once, with the session as its place */
 W.sendToPerson=async(p,text,place,reply)=>{const r=await API.writeSend(reply?[]:[{kind:'page',person:p}],text,{place:place?.session?place:null,reply:reply||null});const x=(r.recipients||[])[0];
  if(x?.state==='refused')throw new Error(x.note||'Huddle refused it.');W.betweenAgain(p);loadBetween(p);C.refetch?.(300);return r};
+/* the last thing you wrote to them, how far it went, and the way to all of it on their place */
+W.lastTo=(p,o={})=>{const b=loadBetween(p);b.drawn=Date.now();const M=b.data?.messages||[],m=[...M].reverse().find(x=>x.dir==='sent'&&!x.by_my_agent&&x.sent_here);if(!m)return null;
+ const r=reachOf(m,p,M);return h(o.tag||'p',{cls:'as mw9last'},`You ${o.verb||'wrote'} at ${C.hm(m.at)}. ${r.say||''} `,h('button',{cls:'lnk',on:()=>HUD.nav.place('team',{person:p})},`Read what you and ${p} wrote`))};
 /* is there more between the two of you than what was written about this session */
 W.moreWith=(p,sid)=>{const M=BT[p]?.data?.messages||[];return M.length>aboutOf(M,sid).length};
 function pages(ppl){ui.how='pages';ui.pages=ppl;ui.touched=true;ui.chosen=new Set(ppl.map(p=>p+'/terminal'));ui.check=null;ui.checkKey='';ui.motion='draw';settle()}

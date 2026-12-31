@@ -519,7 +519,7 @@ def part_team():
         # ---- a setting that shows teammates less (at once), and one that shows more (through the window) ----
         P.click("alice", "This computer")
         P.see("alice", "Messages from teammates")
-        P.click("alice", "refused", role="radio")
+        P.click("alice", "Refused", role="radio")
         conf = lambda: text_of(os.path.join(P.hh("alice"), "config.toml"))
         P.check("a stricter setting is saved at once", until(lambda: re.search(r'default\s*=\s*"refuse"', conf()), 10), conf())
         P.click("alice", "The full path", role="switch", loose=True)
