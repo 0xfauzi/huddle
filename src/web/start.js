@@ -122,7 +122,7 @@ const anim={t:0},since=()=>performance.now()-anim.t;
    the one before, and is not drawn anew. `x0`..`x1` level at `y`, `w` wide; false when there was none before it */
 let CARRY=null,LAST9=null;const carry=(p,x0,x1,y,w,still)=>{const st=ui.step,o=LAST9;if(o&&o.st!==st)CARRY={...o,st,t:performance.now()};
  if(!still)p.dataset.moves='';after9(()=>{LAST9={st,g:{x1,y,w},top:p.ownerSVGElement.getBoundingClientRect().top}});const c=CARRY,e=c?performance.now()-c.t:0;if(!c||c.st!==st)return false;if(still||e>420||C.still.matches)return true;
- p.style.vectorEffect='non-scaling-stroke';p.style.transformOrigin=`${x0}px ${y}px`;after9(()=>{const dy=c.top+c.g.y-(p.ownerSVGElement.getBoundingClientRect().top+y);p.animate([{transform:`translateY(${dy}px) scaleX(${(c.g.x1-x0)/(x1-x0)})`,strokeWidth:c.g.w+'px'},{transform:'none',strokeWidth:w+'px'}],{duration:420,delay:-e,easing:'cubic-bezier(.33,1,.68,1)'})});return true};
+ p.style.vectorEffect='non-scaling-stroke';p.style.transformOrigin=`${x0}px ${y}px`;after9(()=>{const dy=c.top+c.g.y-(p.ownerSVGElement.getBoundingClientRect().top+y);p.animate([{transform:`translateY(${dy}px) scaleX(${(c.g.x1-x0)/(x1-x0)})`,strokeWidth:c.g.w+'px'},{transform:'none',strokeWidth:w+'px'}],{duration:420,delay:-e,easing:'cubic-bezier(.2,.75,.2,1)'})});return true};
 const inOnce=(p,dur=1200)=>{const e=since();if(e>=dur||C.still.matches)return p;D.drawIn(p);if(e>40)p.style.animationDelay=`-${Math.round(e)}ms`;return p};
 
 /* ---------- the restart: Huddle stops and starts again on purpose when it leaves a team or changes from one to another

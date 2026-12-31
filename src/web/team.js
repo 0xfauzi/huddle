@@ -465,7 +465,7 @@ S.draw=()=>{if(!T){D.mount(err?h('section',{id:'team'},h('p',{cls:'lead9'},err))
   if(big)D.at(acts,Gr.nameX,0,{w:Wd-Gr.nameX});else D.at(acts,Gr.nameX,0);Gr.stage.querySelector('.tm-axis').append(acts)}else sec.append(acts);/* (narrow, the line stands between the waits and the axis) */
  sec.append(Gr.stage);if(G.read())sec.classList.add('come9');
  /* (an open invitation's line moves on its own, so it goes along by hand when what stands over the drawing changes its height) */
- {const g=Gr.stage.querySelector('.tm-open'),y=g?Gr.stage.getBoundingClientRect().top+C.$('#scroll').scrollTop+Gr.Y[Object.keys(Gr.Y).find(k=>k.endsWith('invite'))]:null;if(g&&ui.invY!=null&&Math.abs(ui.invY-y)>1.5&&!C.still.matches)g.animate([{transform:`translateY(${ui.invY-y}px)`},{transform:'none'}],{duration:240,easing:'cubic-bezier(.2,.75,.2,1)'});ui.invY=y}
+ {const g=Gr.stage.querySelector('.tm-open'),y=g?Gr.stage.getBoundingClientRect().top+C.$('#scroll').scrollTop+Gr.Y[Object.keys(Gr.Y).find(k=>k.endsWith('invite'))]:null;if(g&&ui.invY!=null&&Math.abs(ui.invY-y)>1.5&&!C.still.matches)g.animate([{transform:`translateY(${ui.invY-y}px)`},{transform:'none'}],{duration:200,easing:'cubic-bezier(.2,.75,.2,1)'});ui.invY=y}
  /* (a big team where even the field and Invite someone have no room at the names' x: the line stands above the
     clock, left, as on a phone, rather than squeeze the field) */
  const fd=big&&!narrow?acts.querySelector('.tm-find'):null;

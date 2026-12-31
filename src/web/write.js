@@ -592,7 +592,7 @@ function reachLine(r,p){const svg=sv('svg',{class:'mx9g','aria-hidden':'true',wi
 const NEWLN=new Map,SENTG=new Map;
 function reachFull(key,r,p,still){const w=Math.min(320,(document.querySelector('ol.mx9')||{}).clientWidth||304)-5,g=r.gap??114,s=D.reach({key:'msg:'+key,to:p,w,stub:1,gap:g,ring:g===18,still:still&&r.gap==null});
  /* sent just now, it comes in from the right: by the clock from the press, so that a screen drawn again goes on with it */
- const el=performance.now()-(NEWLN.get(key)??-1e9);if(el<520&&!C.still.matches){const l=s.querySelector('.rch-l');l.animate([{strokeDashoffset:w-46+12+'px'},{strokeDashoffset:g+12+'px'}],{duration:520,delay:-el,easing:'cubic-bezier(.2,.75,.2,1)'})}
+ const el=performance.now()-(NEWLN.get(key)??-1e9);if(el<520&&!C.still.matches){const l=s.querySelector('.rch-l');l.animate([{strokeDashoffset:w-46+12+'px'},{strokeDashoffset:g+12+'px'}],{duration:420,delay:-el,easing:'cubic-bezier(.2,.75,.2,1)'})}
  return s}
 const SHOWN={};let OUTN=0;
 /* the exchange stands in a part of its own: what changes in it is drawn there alone, not with the whole page (its day takes a tenth of a second) */

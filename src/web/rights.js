@@ -256,16 +256,16 @@ R.cutMotion=(stage,id)=>{if(C.still.matches)return;
   if(fut){const b=fut.getBBox();fut.style.transformOrigin=`${b.x}px ${b.y}px`;fut.animate([{transform:'scaleX(1)'},{transform:'scaleX(0)'}],e)}
   if(ring&&fut){const x=+ring.getAttribute('cx'),nx=fut.getBBox().x;ring.animate([{transform:'translateX(0)',opacity:1},{transform:`translateX(${nx-x}px)`,opacity:0}],e)}
   if(band&&g.dataset.was)band.animate([{fill:g.dataset.was},{fill:g.dataset.was,offset:.45},{}],{duration:640,easing:'ease-out'});
-  if(cut){cut.style.transformOrigin='center';cut.style.transformBox='fill-box';cut.animate([{transform:'scaleY(0)'},{transform:'scaleY(1)'}],{duration:240,delay:380,easing:'cubic-bezier(.2,.8,.2,1)',fill:'backwards'})}
+  if(cut){cut.style.transformOrigin='center';cut.style.transformBox='fill-box';cut.animate([{transform:'scaleY(0)'},{transform:'scaleY(1)'}],{duration:200,delay:380,easing:'cubic-bezier(.2,.75,.2,1)',fill:'backwards'})}
   for(const w of stage.querySelectorAll(`[data-ge="${gid}"]`))w.animate([{opacity:0},{opacity:1}],{duration:200,delay:420,fill:'backwards'})}};
 /* given: the band after now is drawn out from now to its ring */
 R.inkMotion=(stage,id)=>{if(C.still.matches)return;const g=stage.querySelector(`.rg-th[data-g="${id}"]`);if(!g)return;const f=g.querySelector('.rg-fut'),ring=g.querySelector('.rg-ring');
- if(f){const L=f.getTotalLength();f.style.strokeDasharray=L;f.animate([{strokeDashoffset:L},{strokeDashoffset:0}],{duration:700,easing:'cubic-bezier(.3,.7,.2,1)',fill:'backwards'})}
- if(ring){ring.style.transformBox='fill-box';ring.style.transformOrigin='center';ring.animate([{opacity:0,transform:'scale(.4)'},{opacity:1,transform:'scale(1)'}],{duration:260,delay:640,fill:'backwards',easing:'cubic-bezier(.2,.8,.2,1)'})}
+ if(f){const L=f.getTotalLength();f.style.strokeDasharray=L;f.animate([{strokeDashoffset:L},{strokeDashoffset:0}],{duration:700,easing:'cubic-bezier(.2,.75,.2,1)',fill:'backwards'})}
+ if(ring){ring.style.transformBox='fill-box';ring.style.transformOrigin='center';ring.animate([{opacity:0,transform:'scale(.4)'},{opacity:1,transform:'scale(1)'}],{duration:280,delay:640,fill:'backwards',easing:'cubic-bezier(.2,.75,.2,1)'})}
  for(const w of stage.querySelectorAll(`[data-ge="${id}"]`))w.animate([{opacity:0},{opacity:1}],{duration:200,delay:680,fill:'backwards'})};
 /* a different length chosen: the ring slides from where it was to its new end */
 R.slideMotion=(stage,fromX)=>{if(C.still.matches||fromX==null)return;const g=stage.querySelector('.rg-th.give');if(!g)return;const ring=g.querySelector('.rg-ring');if(!ring)return;
- const x=+ring.getAttribute('cx');ring.animate([{transform:`translateX(${fromX-x}px)`},{transform:'translateX(0)'}],{duration:320,easing:'cubic-bezier(.16,1,.3,1)'})};
+ const x=+ring.getAttribute('cx');ring.animate([{transform:`translateX(${fromX-x}px)`},{transform:'translateX(0)'}],{duration:280,easing:'cubic-bezier(.2,.75,.2,1)'})};
 
 /* ---------- one person's rights, in their panel ----------
    The same threads on a short clock (the first right today to the last ring). Each right has its words above its

@@ -13,7 +13,7 @@
      (a notification, an invitation) goes there first. "Show the guide" on This computer, and in Find, brings it back. */
 {
 const C=HUD.core,D=HUD.draw,K=HUD.kit,{h,sv}=C,$=q=>document.querySelector(q);
-const MS=260,TOP=12,GAP=9,R=4.2,edge=()=>innerWidth<900?16:28;
+const MS=280,TOP=12,GAP=9,R=4.2,edge=()=>innerWidth<900?16:28;
 const G={on:false};HUD.guide=G;
 
 /* ---------- where the page is ---------- */
@@ -164,7 +164,7 @@ function put(f){keep({order,cur:f.s.id,done:[...done]});const n=order.length,i=d
  /* what it points at is brought into view once, when the step comes: only if it is out of it */
  if(f.e?.closest('#scroll')){const r=f.e.getBoundingClientRect(),s=$('#scroll').getBoundingClientRect();const y=(r.top+r.bottom)/2;if(y<s.top+16||y>s.bottom-16)f.e.scrollIntoView({block:'center',behavior:C.still.matches?'auto':'smooth'})}
  stand(null,was);
- const h1=el.card.offsetHeight;if(h0&&h0!==h1&&!C.still.matches){el.card.animate([{height:h0+'px'},{height:h1+'px'}],{duration:MS,easing:'cubic-bezier(.33,1,.68,1)'});el.body.animate([{opacity:0},{opacity:1}],{duration:200,easing:'ease-out'})}
+ const h1=el.card.offsetHeight;if(h0&&h0!==h1&&!C.still.matches){el.card.animate([{height:h0+'px'},{height:h1+'px'}],{duration:MS,easing:'cubic-bezier(.2,.75,.2,1)'});el.body.animate([{opacity:0},{opacity:1}],{duration:200,easing:'ease-out'})}
  el.root.classList.remove('off');placeSoon=performance.now()+600;track(900)}
 function stand(keep,was){const a=target();if(!a)return;const w=el.card.offsetWidth,hgt=el.card.offsetHeight,b=choose(a,w,hgt,keep&&{x:keep.x,y:keep.y});
  const w0=was||(box&&!away&&{x:box.cx,y:box.cy,p:box.p});const moved=!box||was===undefined&&(b.x!==box.x||b.y!==box.y)||was!==undefined;box={...b,w,h:hgt,cx:box?.cx??b.x,cy:box?.cy??b.y,p:box?.p};
