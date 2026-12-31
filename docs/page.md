@@ -172,7 +172,8 @@ their rules, starts a session, and looks after this computer.
   do. Inside the live session the host sees the invitation under their strand (`invited.js`): Copy the invitation and Take
   it back (at once), icons with their words together, the message word for word; then who came by it, "Check that this is bob" (the twelve words) and "Invite
   someone else". Ask to join sends at once and stands in the session's row, right of now: how far one's strand is from the host's says how far
-  the ask has got; Add a note opens the writing panel; the host answers "Let bob join".
+  the ask has got; Add a note opens the writing panel; the host answers "Let bob join". Asked from Team, it stays on Team: the same
+  strand stands under the person's name (and in their panel, with Add a note).
   Every step has a headline that is true for that step. Reading a link shows only what it holds (the team's name, how many computers it
   names); four words hold nothing to show, so the team shows once you are in. Each refusal Huddle tells apart has its
   own words. The first run connects your agents and puts the link on a dotted thread for someone new.
@@ -1042,6 +1043,7 @@ Not here, because another part builds it: the relay (`team.relay`, the `relay` f
 - **Ask to join.** Offered on a running session of a teammate who has not given this person watch-full, if the session has
   a name. It opens the talk box with "Please ask dana whether I can join this session." for this person to change or
   send: it goes to that session's agent, as any message does, and gives no right. The host gives access from their own page.
+  (On Team and on the project's day it goes to the host's own page at once, and is drawn there.)
   Whether a teammate's session runs (`history.rs`, `Told`): it has not ended, its computer is reached, and that computer
   lists it as open or it said something since the computer is reached again and lately (2 minutes for Claude Code, whose
   sessions are all listed; an hour for others, as one that only its hooks tell of is not listed after a restart until

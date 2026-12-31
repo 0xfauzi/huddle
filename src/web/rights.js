@@ -824,7 +824,7 @@ SK.open=()=>{KY.copied=null;API.relayKeys().then(r=>{KY.data=r;C.redraw()},e=>{K
 SK.head=()=>HUD.screens.team?.head?.();
 const copy=(t,k)=>navigator.clipboard?.writeText(t).then(()=>{KY.copied=k;C.say('Copied');C.redraw()},()=>C.say('This browser did not let the page copy. Select the text and copy it.'));
 SK.draw=()=>{const sec=h('section',{id:'comp',cls:'rg-sec'}),Y=KY.data,narrow=D.narrow();
- if(!Y){sec.append(h('p',{cls:'lead9'},KY.err||'Reading the keys\u2026'),D.row(back()));D.mount(sec);return}
+ if(!Y){if(!KY.err){D.mount(HUD.teamdraw.reading(sec.id,'Reading the keys'));return}sec.append(h('p',{cls:'lead9'},KY.err),D.row(back()));D.mount(sec);return}
  const team=Y.team||'the team';
  if(!Y.team_key){sec.append(h('h1',{cls:'lede c rg-v'},'This computer is in no team yet.',h('span',{},' A relay server is started with a team\u2019s key, so there is none to give yet.'))),sec.append(h('div',{cls:'rg-keys'},h('div',{},h('p',{cls:'say'},h('b',{},'This computer\u2019s key')),h('code',{cls:'mono'},Y.machine_key),HUD.kit.act('copy',KY.copied==='machine'?'Copied':'Copy it',()=>copy(Y.machine_key,'machine'),{key:'ky:machine'}))),D.row(back()));D.mount(sec);return}
  sec.append(h('h1',{cls:'lede c rg-v'},`A relay server of ${C.poss(team)} own is started with ${C.poss(team)} key.`,h('span',{},` It then lets ${C.poss(team)} computers through, and no one else\u2019s.`)));
@@ -874,7 +874,7 @@ R.project=(P,sm,o)=>{/* the panel is for the project the side was opened for; on
  out.push(h('h2',{tabindex:-1,cls:'rg-ph'},`Settings of ${P.name}`));
  /* done (a repository out, the project ended): the keyboard starts again from the panel's heading, once it is drawn anew */
  if(PU.headNext&&Date.now()-PU.headNext<3000)requestAnimationFrame(()=>{const a=document.activeElement;if(!a||a===document.body)C.$('#side h2,#side9 h2')?.focus()});
- if(!p){out.push(D.say(o.error()||'Reading the project\u2026','m'));return out}
+ if(!p){out.push(o.error()?D.say(o.error(),'m'):HUD.teamdraw.rows('Reading the project'));return out}
  /* someone taken out of the team is in none of its projects any more, whatever the project's own list still holds */
  {const gone=new Set((ui.T?.people||[]).filter(q=>q.removed).map(q=>q.name));if(p.people.some(n=>gone.has(n)))p={...p,people:p.people.filter(n=>!gone.has(n)),admins:p.admins.filter(n=>!gone.has(n))}}
  const ended=PU.ended&&PU.ended.name===P.name,own=p.owner===me,can=!ended&&(own||p.admins.includes(me)),others=p.people.filter(x=>x!==me);
