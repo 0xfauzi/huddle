@@ -97,7 +97,7 @@ S.draw=()=>{const root=$('#p9'),Wd=D.width()-(D.narrow()?32:56);const r=ui.r;
  field.value=ui.q;
  field.oninput=()=>{ui.q=field.value;ui.limit=100;run(false)};
  field.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();run(true)}else if(e.key==='ArrowDown'){const f=$('#sr9list .sr9go');if(f){e.preventDefault();f.focus()}}else if(e.key==='Escape'&&ui.q){e.preventDefault();e.stopPropagation();ui.q='';ui.r=null;ui.n={};C.redraw()}};
- const top=h('div',{cls:'tm-top sr9top'},h('div',{cls:'sr9h'+(ui.slow?' look9':'')},h('div',{cls:'sr9l'},field),h('p',{id:'sr9say',cls:'sr9say','aria-live':'off'},...sentence(r))));
+ const top=h('div',{cls:'tm-top sr9top'},h('div',{cls:'sr9h'+(ui.slow?' sr9lk':'')},h('div',{cls:'sr9l'},field),h('p',{id:'sr9say',cls:'sr9say','aria-live':'off'},...sentence(r))));
  const nodes=[top];if(!ui.q.trim()&&HUD.guide)nodes.push(HUD.kit.act('see','Show the guide',()=>HUD.guide.show(),{key:'sr9:guide'}));
  if(r&&!r.older&&!ui.err){if(r.searched)nodes.push(narrow(r));const d=!r.total?drawing(r,Wd):null;if(d)nodes.push(d);nodes.push(list(r))}
  D.graft(root,[h('section',{id:'sr9','aria-label':'What this computer keeps'},nodes)]);
