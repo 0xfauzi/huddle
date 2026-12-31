@@ -601,10 +601,10 @@ function personPanel(S9,M,w,p,giving,top,inSince){const me=C.me(),mp=M.people.fi
  /* (giving keeps to what it is about, as the prototype's give: no line of what they do now) */
  /* (no line of what they do now, as when they are away: the word stands last in the row of words under what they may,
     Give X more, Take back everything, Write to X, never on a line of its own) */
- /* what the two of you wrote comes first, right under the name and the line of where they are, whenever anything was
-    written (computers, rights and the rest follow); when nothing was, Write to them stands there (FOUND, lead 24 Dec) */
+ /* what the two of you wrote comes first, right under the name and the line of where they are, and ends in a field to
+    write in (computers, rights and the rest follow) */
  const ans=w!==me&&HUD.screens.write?.between?r=>{HUD.screens.write.open({reply:r,where:'team'});openPanel('w9')}:null;
- const conv=!giving&&!asking&&ans?HUD.screens.write.between(w,{answer:ans}):null,wrote=!!conv?.some(e=>e instanceof Element&&(e.matches('ol.mx9')||!!e.querySelector('ol.mx9')));
+ const conv=!giving&&!asking&&ans?HUD.screens.write.between(w,{answer:ans}):null,wrote=!!conv;
  if(giving);else if(now)S9.push(h('div',{cls:'tm-pl9'},h('p',{cls:'tm-pl'},now),wrote?null:wr));else if(wr&&!wrote&&!asking)S9.push(h('div',{cls:'row9 r0'},HUD.kit.act('msg',`Write to ${w}`,wrf,{key:'tmwra:'+w})));
  /* what they did today comes first: each session of theirs since midnight, and what is not shown, and why (walks/day.md finding 9) */
  if(mp&&!giving&&!asking&&w!==me)S9.push(...today9(w,M,mp));

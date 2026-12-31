@@ -1297,8 +1297,8 @@ def part_names():
         # bob's people line on api: alice gave him the right to drive when she hands the wheel over; she has not
         W.click("bob", "Project", exact=True)
         # (an icon with a word: its whole name is what is heard)
-        if not until(lambda: W.do("bob", "eval", js="!!document.querySelector('[aria-label=\"Write to the sessions in api\"]')"), 20):
-            raise Step("bob has no Write to the sessions on api\n" + W.text("bob")[:1500])
+        if not until(lambda: W.do("bob", "eval", js="!!document.querySelector('[aria-label=\"Write to everyone in api\"]')"), 20):
+            raise Step("bob has no Write to everyone on api\n" + W.text("bob")[:1500])
         t = W.text("bob")
         W.check("bob's people line: alice may hand him the wheel, not that she lets him drive",
                 "alice may hand you the wheel" in t and "alice lets you drive" not in t, t[:400])
