@@ -171,7 +171,8 @@ their rules, starts a session, and looks after this computer.
   message, as the same field takes a team link or four words; reading uses nothing up, and each refusal says what to
   do. Inside the live session the host sees the invitation under their strand (`invited.js`): Copy the invitation and Take
   it back (at once), icons with their words together, the message word for word; then who came by it, "Check that this is bob" (the twelve words) and "Invite
-  someone else". Ask to join sends at once, then opens the writing panel for a note; the host answers "Let bob join".
+  someone else". Ask to join sends at once and stands in the session's row, right of now: how far one's strand is from the host's says how far
+  the ask has got; Add a note opens the writing panel; the host answers "Let bob join".
   Every step has a headline that is true for that step. Reading a link shows only what it holds (the team's name, how many computers it
   names); four words hold nothing to show, so the team shows once you are in. Each refusal Huddle tells apart has its
   own words. The first run connects your agents and puts the link on a dotted thread for someone new.

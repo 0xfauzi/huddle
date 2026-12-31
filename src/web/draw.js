@@ -76,6 +76,19 @@ D.light=(d,w,o={})=>{const g=sv('g',{class:'lit9'});if(C.still.matches)return g;
  return g};
 /* the colour of the person at this computer; ink before they have one */
 D.mine=()=>{const me=HUD.state?.me;return me&&D.LOOK[me]?D.col(me):'var(--ink)'};
+/* THE OTHER SIDE OF NOW: right of it is what has not happened. What this person asked of somebody comes from there: their strand,
+   towards the one of who was asked, and how far its end still stands from it is how far the asking has got, as far as Huddle
+   knows (`gap`, px; 0: they meet). Now and then a swell runs along it and its end leans over, then it rests; it lies still
+   when nothing can happen (`still`). `lead`: how far left of here the other strand ends, or `stub`: a piece of it drawn here.
+   `ring`: the other has seen it. `from`: the pressed button it grows out of, {w,h}. Kept over a drawing by its key (kit.js) */
+D.reach=o=>{const W=Math.round(o.w),x0=-(o.lead||0),sb=o.stub?46:0,T=W-x0-sb,g=Math.max(0,o.gap),y=12,s=D.svg(W,24),el=(t,a)=>sv(t,a),mv=C.still.matches;s.setAttribute('class','rch9'+(o.still||!g?' rest9':''));s.dataset.kit='reach:'+o.key;s.dataset.part=o.stub?'stub':'row';s.dataset.moves='';
+ s.style.setProperty('--g',x0+sb+g+38+'px');s.style.setProperty('--e',W-38+'px');s.style.setProperty('--by',D.mine());const them=D.col(o.to),hair=el('path',{d:`M${x0+sb+9} ${y}H${W-2}`,class:'rch-h'+(o.still?' off':'')}),line=el('path',{d:`M${W-2} ${y}H${x0+sb-14}`,class:'rch-l'}),end=el('path',{d:`M${W-2} ${y}h-14`,class:'rch-e'})/* (its far end stays where it is while the near one leans over) */,bell=el('path',{d:'M-36-2C-15-2-11-6.2 0-6.2S15-2 36-2V2C15 2 11 6.2 0 6.2S-15 2-36 2Z',class:'rch-b'}),ring=el('circle',{cx:x0+sb,cy:y,r:6.5,class:'rch-r'+(o.ring?' on':''),style:`stroke:${them}`});
+ const L=T+12;line.style.strokeDasharray=`${L}px ${L}px`;line.style.strokeDashoffset=Math.max(2,g)+12+'px';
+ s.append(hair,o.stub?el('path',{d:`M2 ${y}H${sb}`,class:'rch-s',style:`stroke:${them}`}):'',line,end,bell,ring);
+ if(o.from&&!mv){const f=o.from,b=el('rect',{x:0,y:y-2,width:W,height:3.5,rx:1.75,class:'rch-p'});s.append(b);
+  b.animate([{x:'0px',y:y-f.h/2+(f.dy||0)+'px',width:f.w+'px',height:f.h+'px',rx:f.h/2+'px',opacity:1},{x:'0px',y:y-2+'px',width:W+'px',height:'4px',rx:'2px',opacity:1}],{duration:260,easing:'cubic-bezier(.5,0,.2,1)'});
+  line.animate([{strokeDashoffset:-x0+12+'px',opacity:0},{strokeDashoffset:-x0+12+'px',opacity:0,offset:.33},{strokeDashoffset:-x0+12+'px',opacity:1,offset:.34,easing:'cubic-bezier(.2,.75,.2,1)'},{strokeDashoffset:g+12+'px',opacity:1}],{duration:760});end.animate([{opacity:0},{opacity:0,offset:.99},{opacity:1}],{duration:260});hair.animate([{opacity:0},{opacity:0,offset:.6},{opacity:1}],{duration:500})}
+ return s};
 /* a line of its own, for a wait that is not drawn already: `of` is how far, when that is known */
 D.going=(key,of,wd=300)=>{const s=D.svg(wd,12),d=`M2 6H${wd-2}`;s.classList.add('hstrand','go9');s.append(D.fibre(d,'var(--life)',1.5));
  if(of==null||!(of>0))s.append(D.light(d,2.5,{on:'hair'}));else{const W2=2+(wd-4)*of;s.append(D.grow('go:'+key,d,D.mine(),3,of));if(of>.2&&of<1)s.append(D.light(`M2 6H${W2.toFixed(1)}`,3,{age:performance.now()}))}return s};
