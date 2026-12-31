@@ -27,6 +27,8 @@ pub const MAX_WAITING_PROMPTS: usize = 8;
 pub const QUEUE_TTL_MS: i64 = 15 * 60_000;
 pub const JOIN_WAIT_SECS: u64 = 10;
 pub const TICK_SECS: u64 = 2;
+/// Suggestions of one guest that a join's view names, at most: those that may wait, and as many answered ones.
+pub const MAX_MINE: usize = 2 * MAX_SUGGESTIONS_PER_GUEST;
 pub const SEEN_KEEP_MS: i64 = 10 * 60_000;
 /// Rows a host's view gets about one guest's refused inputs, per minute.
 pub const MAX_REFUSED_ROWS_PER_MIN: usize = 8;
@@ -182,6 +184,21 @@ pub struct JoinedView {
     /// the drive grant its prompts are signed with. An older Huddle ignores it and keeps the wheel.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub write: Option<WriteRight>,
+    /// What this guest's machine suggested into the session and where each stands, so that a Huddle that started again
+    /// shows it (`daemon::joined::mine_back`). Ids only: the words are in the guest's own record. Its presence also says
+    /// that the host's Huddle takes a waiting suggestion back out (`Wire::LiveOut`). None from an older one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mine: Option<Vec<Became>>,
+}
+
+/// A suggestion of a guest's, and what became of it: `queued` while it waits, else as its receipt said.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Became {
+    pub id: String,
+    pub state: String,
+    pub note: String,
+    /// Since when it waits, or when it was answered (the host's clock).
+    pub at: i64,
 }
 
 /// A guest's right to write together: what its prompts name.

@@ -967,6 +967,7 @@ impl Daemon {
         let theirs_now = self.remote_states();
         let states = self.local_states();
         let held_now = self.intents_by_activity(&self.intent_holders());
+        let told = self.told_open();
         let mut sessions = Vec::new();
         let bucket_ms = ((until.min(now) - since) / 96).max(60_000);
         let mut ids: Vec<(String, String)> = by_session.keys().cloned().collect();
@@ -997,7 +998,10 @@ impl Daemon {
             let row = kept.iter().find(|k| k.session == id).filter(|_| role.is_some());
             let last = evs.last();
             let start = evs.first().map(|e| e.ev.at).or(row.map(|r| r.first_at)).unwrap_or(since);
-            let ended = ended(&evs);
+            let ended = ended(&evs)
+                || last.is_some_and(|e| {
+                    told.get(&origin).is_some_and(|t| t.gone(&e.ev.session, &e.ev.label, &e.ev.agent, e.ev.at, now))
+                });
             let mut activity: BTreeMap<i64, u32> = BTreeMap::new();
             let mut minutes: BTreeMap<i64, u32> = BTreeMap::new();
             let mut files: Vec<String> = Vec::new();
@@ -1679,6 +1683,13 @@ impl Daemon {
         out
     }
 
+    /// What each teammate's computer that is reached now says is open there, by machine.
+    pub(super) fn told_open(&self) -> HashMap<String, Told> {
+        let Some(net) = self.net() else { return HashMap::new() };
+        let peers: Vec<_> = net.remotes().into_iter().filter(|(_, r)| r.online).map(|(p, _)| p).collect();
+        peers.iter().filter_map(|p| net.told_now(p).map(|(p9, at)| (p.to_string(), Told::of(&p9, at)))).collect()
+    }
+
     /// What each of this machine's sessions says it is doing (`huddle status`), by activity id.
     fn local_doing(&self) -> HashMap<String, String> {
         let g = self.inner.lock().unwrap();
@@ -1700,6 +1711,46 @@ impl Daemon {
             .ok()
             .and_then(|o| team.and_then(|t| t.member(&o)).map(|m| m.machine.clone()))
             .unwrap_or_else(|| origin.chars().take(10).collect())
+    }
+}
+
+/// How long a session that its computer does not list may be quiet and still run. Claude Code's are all listed, within
+/// seconds of their first event (a choice: two minutes, twice the longest wait between two presences). Another agent's
+/// that only its hooks tell of is not listed after its computer's Huddle started again, until its next hook: an hour, as
+/// Team counts one that runs (`web::days::RUNNING_MS`).
+const UNLISTED_CLAUDE_MS: i64 = 120_000;
+const UNLISTED_MS: i64 = super::web::days::RUNNING_MS;
+
+/// What a teammate's computer that is reached now says is open there.
+pub(super) struct Told {
+    /// Activity ids; and the names of those it gives none for.
+    ids: std::collections::HashSet<String>,
+    names: std::collections::HashSet<String>,
+    /// It has more than one presence takes: one that is not listed may run.
+    cut: bool,
+    /// Since when it is reached.
+    since: i64,
+}
+
+impl Told {
+    fn of(p: &crate::net::Presence, since: i64) -> Told {
+        let mut t = Told { ids: Default::default(), names: Default::default(), cut: false, since };
+        t.cut = p.sessions.len() >= crate::net::MAX_TOLD;
+        for s in &p.sessions {
+            match &s.activity {
+                Some(id) => t.ids.insert(id.clone()),
+                None => t.names.insert(s.name.clone()),
+            };
+        }
+        t
+    }
+
+    /// Whether the session `id`, last heard from at `last`, runs no more though no end was heard: its computer went off
+    /// with it, or its agent was killed. It is not listed, and said nothing since the computer is reached again, or for
+    /// a while. One that says something after all, or is listed again, runs.
+    pub(super) fn gone(&self, id: &str, label: &str, agent: &str, last: i64, now: i64) -> bool {
+        let quiet = if agent == crate::agent::CLAUDE_CODE { UNLISTED_CLAUDE_MS } else { UNLISTED_MS };
+        !self.cut && !self.ids.contains(id) && !self.names.contains(label) && (last < self.since || now - last > quiet)
     }
 }
 
@@ -1891,6 +1942,40 @@ mod tests {
         // Out of order as received: the order is the origin's.
         assert!(!ended(&[&again, &start, &end]));
         assert!(ended(&[&end]));
+    }
+
+    #[test]
+    fn a_session_its_computer_no_longer_lists_is_over() {
+        const MIN: i64 = 60_000;
+        let gone = |t: &Told, agent: &str, at: i64, now: i64| t.gone("S", "web-1", agent, at, now);
+        let row = |name: &str, activity: Option<&str>| {
+            let mut s: crate::proto::SessionInfo = serde_json::from_value(serde_json::json!({
+                "address": "", "name": name, "person": "alice", "machine": "mbp", "agent": "codex", "cwd": "", "status": "live",
+                "tier": "none", "unread": 0, "is_me": false,
+            }))
+            .unwrap();
+            s.activity = activity.map(Into::into);
+            s
+        };
+        let told = |sessions: Vec<crate::proto::SessionInfo>, since: i64| {
+            Told::of(&crate::net::Presence { sessions, ..Default::default() }, since)
+        };
+        let now = 1000 * MIN;
+        // Its computer is back since a minute and does not list it: nothing was heard from it since.
+        let t = told(vec![row("other", Some("X"))], now - MIN);
+        assert!(gone(&t, "claude-code", now - 600 * MIN, now) && gone(&t, "codex", now - 2 * MIN, now));
+        // Something heard since: it runs, listed or not (its presence is on its way, or only its hooks tell of it).
+        assert!(!gone(&t, "claude-code", now - 1000, now) && !gone(&t, "codex", now - 1000, now));
+        // Reached all the while: an agent that was killed is over soon; one that only hooks tell of may be quiet.
+        let t = told(vec![], 0);
+        assert!(gone(&t, "claude-code", now - 3 * MIN, now) && !gone(&t, "codex", now - 3 * MIN, now));
+        assert!(gone(&t, "codex", now - 61 * MIN, now));
+        // Listed, by its id or (none given for it) by its name: it runs, however quiet.
+        for s in [row("titled", Some("S")), row("web-1", None)] {
+            assert!(!gone(&told(vec![s], now), "claude-code", 0, now));
+        }
+        // More sessions than a presence takes: not being listed says nothing.
+        assert!(!gone(&told(vec![row("other", Some("X")); crate::net::MAX_TOLD], now), "claude-code", 0, now));
     }
 
     /// The only session history keeps, and its turns once their lines are no longer pending.
