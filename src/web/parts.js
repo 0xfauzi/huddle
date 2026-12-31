@@ -386,7 +386,7 @@ P9.outside=(s,{w,g,host,own,note,live,sm})=>{const d=own?null:theirs9(s),t0=s.st
  let rows;if(all.length<=12)rows=all.map(p=>row([h('span',{},...slb(R.folder(p)?R.folder(p)+'/':'')),h('b',{},...slb(base(p)))],[p],p));
  else{const rr=R.rows(all.map(p=>({path:p,at:(at.get(p)||[0])[0]})),10);rows=rr.rows.map(r=>row([h('b',{},...slb(R.say(r.dir))),h('span',{},plural(r.n,'file'))],r.files,r.dir,s.repo?()=>P9.openFolder(s.repo,r.dir):null));
   const rest=[...rr.shared,...(rr.sweep?.files||[]).map(x=>x.path)];if(rest.length)rows.push(row([h('b',{},plural(rest.length,'more file'))],rest,''))}
- return h('div',{cls:'ou9'+(sm?' sm9':'')},note?h('p',{cls:'said'},note):null,draw,rows.length?h('div',{cls:'ou9l'},rows):own?null:h('p',{cls:'ou9no'},s.end?'It changed no file.':'No file changed yet.'))};
+ const O9=h('div',{cls:'ou9'+(sm?' sm9':'')},note?h('p',{cls:'said'},note):null,draw,rows.length?h('div',{cls:'ou9l'},rows):own?null:h('p',{cls:'ou9no'},s.end?'It changed no file.':'No file changed yet.'));O9.style.setProperty('--g9',x0+'px');return O9};
 
 /* ---------- a folder's page ---------- */
 const FO={d:null};

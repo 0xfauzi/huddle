@@ -2380,7 +2380,7 @@ body:has(#stop) #dock :is(#next,#mail9)>textarea{max-height:min(calc(round(down,
 #map.solo9 #todo #next .la9f textarea{height:auto;min-height:48px;font-size:19px;line-height:24px}
 /* a teammate's session: its strand over its own hours, its files under it, each with a mark at the minute it changed */
 #map .ou9c{padding:22px 0 24px 28px;min-width:0}#map.tiny .ou9c{padding:22px 0 24px 16px}
-.ou9>.said{margin:0 0 26px 144px;max-width:none;color:var(--ink);font-size:20px;line-height:27px;letter-spacing:-.01em}.ou9.sm9>.said{margin-left:0}
+.ou9>.said{margin:0 0 26px var(--g9);max-width:none;color:var(--ink);font-size:20px;line-height:27px;letter-spacing:-.01em}.ou9.sm9>.said{margin-left:0}
 .ou9d{position:relative;padding-top:22px;box-sizing:content-box}.ou9d>.hr,.ou9d>.hr:first-of-type{transform:none}.ou9d>.hr.e{left:auto}
 .ou9n{position:absolute;left:0;top:42px;font-size:15px;line-height:20px;font-weight:600;max-width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ou9l{margin-top:14px}.ou9r{display:grid;column-gap:14px;align-items:center;min-height:56px;border-top:1px solid var(--rule);position:relative}
@@ -2388,7 +2388,7 @@ body:has(#stop) #dock :is(#next,#mail9)>textarea{max-height:min(calc(round(down,
 .ou9t{position:relative;height:16px}.ou9t .tk9{position:absolute;top:0;width:4px;height:16px;margin-left:-2px;border-radius:2px}
 .ou9w{justify-self:end;padding-right:10px;font-size:13px;color:var(--mid);font-variant-numeric:tabular-nums}
 .ou9.sm9 .ou9r{min-height:48px}.ou9.sm9 .ou9t{grid-column:1/-1;grid-row:2;margin-bottom:8px}.ou9.sm9 .ou9w{padding:0}
-.ou9no{margin:14px 0 0 144px;font-size:15px;color:var(--mid)}.ou9.sm9 .ou9no{margin-left:0}
+.ou9no{margin:14px 0 0 var(--g9);font-size:15px;color:var(--mid)}.ou9.sm9 .ou9no{margin-left:0}
 /* the frame (docs/look.md): one header row, as high on every screen and whatever waits; a panel over the right column, which
    moves nothing; Find's answers over the page */
 @media(min-width:900px){
@@ -2429,3 +2429,5 @@ header.kl9>.kb9,header .kl9>.kb9,header .kl9>.told9a .kb9{align-self:center;marg
 .gone9{position:fixed;left:0;top:0;width:0;height:0;pointer-events:none}/* (the picture of what closed, on its way: kit.js) */
 .rd9w>.said{animation:late9 .2s cubic-bezier(.2,.75,.2,1) .3s backwards}@keyframes late9{from{opacity:0}}
 .mono>.rest9l{font-family:Host,system-ui,sans-serif;padding-top:8px}
+
+#map.solo9.tiny #todo>#next{padding-left:0;padding-right:0}
