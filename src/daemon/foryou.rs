@@ -928,13 +928,21 @@ impl Daemon {
                 "decline" => "declined",
                 _ => "finished",
             };
-            let title = format!("{who} {did} work you asked for in {}", a.project);
+            // Nobody answered: it cannot get there (their Huddle is too old for tasks), and that is the asker's to go on from.
+            let old = a.kind == "old";
+            let title = if old {
+                format!("Work you asked {who} for in {} did not reach {who}", a.project)
+            } else {
+                format!("{who} {did} work you asked for in {}", a.project)
+            };
+            let named =
+                if old { format!("{} did not reach {who}", a.title) } else { format!("{who} {did} {}", a.title) };
             let words = util::one_line(&a.words, 200);
             let mut th = Thing::new(format!("answer:{}", a.event), "answer", &a.by, title, words, "project")
                 .bare("")
                 .within(vec![a.project.clone()]);
-            (th.at, th.waits) = (a.at, a.kind == "blocked");
-            (th.label, th.named) = (Some(a.project), Some(format!("{who} {did} {}", a.title)));
+            (th.at, th.waits) = (a.at, a.kind == "blocked" || old);
+            (th.label, th.named) = (Some(a.project), Some(named));
             out.push(th);
         }
         // Someone knocks: asks the person to look at a session of theirs, or to look at one of the person's with them.
