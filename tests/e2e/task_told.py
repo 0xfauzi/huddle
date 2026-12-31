@@ -55,7 +55,7 @@ def main():
         second_computer(P)
         P.open_huddle("alice")
         P.do("alice", "eval", js="HUD.nav.project('api');1")
-        P.see("alice", "Work asked for")
+        P.see("alice", "Ask for work")
 
         # 1. asked while bob's computer is away; it comes back with a Huddle too old for tasks
         title = "Review the login redirect change"
@@ -73,9 +73,11 @@ def main():
         got = S.until(lambda: (lambda t: t if "too old" in t else None)(row(P, "alice", title)), 20) or row(P, "alice", title)
         P.check("the task's line says it did not reach bob, and why", "did not reach bob" in got and "too old" in got, got)
         P.check("... and what happens once bob updates", "update" in got, got)
-        P.check("Now says it too, as something for alice", S.until(lambda: P.do("alice", "eval",
-                js="[...document.querySelectorAll('#feed9 .hap9now li')].some(l=>/did not reach bob/.test(l.innerText))"), 10),
-                P.text("alice")[:1500])
+        P.do("alice", "eval", js="HUD.nav.place('team');1")
+        P.check("away from that day, the page says it as something for alice", S.until(lambda: P.do("alice", "eval",
+                js="/did not reach bob/.test(document.body.innerText)"), 10), P.text("alice")[:1500])
+        P.do("alice", "eval", js="HUD.nav.project('api');1")
+        S.until(lambda: "did not reach bob" in row(P, "alice", title), 10)
         out = P.cli("alice", "task", "list")
         P.check("the command line says the same", "too old" in out, out)
         pictures(P, "alice", "too-old", ROW % title)

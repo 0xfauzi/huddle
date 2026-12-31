@@ -267,6 +267,7 @@ def part_checks():
         g.wait(60)
 
         place(P, "alice", "computer")
+        press(P, "alice", "Network, storage, leaving")
         press(P, "alice", "The record of approvals")
         copy = os.path.join(P.D, "alice-record.json")
         r = P.B("download", "alice", text="Save a copy without commands and paths", path=copy)
@@ -274,6 +275,7 @@ def part_checks():
         P.check("alice saves her record with the commands left out, from her page", r.get("ok") and body
                 and "git push" not in body and "huddle-approval-record" in body, (r, body[:200]))
         place(P, "carol", "computer")
+        press(P, "carol", "Network, storage, leaving")
         press(P, "carol", "The record of approvals")
         # checked in place under the record, as ?p9=record-check
         press(P, "carol", "Check a copy someone sent you")

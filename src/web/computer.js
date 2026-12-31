@@ -102,7 +102,7 @@ const numW=(val,label,onSave,o)=>{if(!NOWIN())return D.num(val,label,onSave,o);n
    what moved is told from where it stood */
 let LAY=[];const lay=()=>{for(let f;f=LAY.shift();)f()};
 S.draw=()=>{NWsaid=false;LAY=[];if(ui.gone){D.mount(h('section',{id:'comp'},h('h1',{cls:'lede c'},'Huddle is off this computer.'),h('p',{cls:'lead9'},ui.gone)));return}
- if(!M){D.mount(h('section',{id:'comp'},h('p',{cls:'lead9'},err||'Reading this computer\u2026')));if(!err&&!loading)load();return}
+ if(!M){D.mount(h('section',{id:'comp'},h('p',{cls:'lead9'},err||'Reading this computer.')));if(!err&&!loading)load();return}
  const team=HUD.state?.team?.name||M.team,rare=!!ui.open,narrow=D.narrow();
  const sec=h('section',{id:'comp',cls:rare?'rare9':null});
  const top=h('div',{cls:'c9top'});top.append(h('h1',{cls:'lede c'},M.machine),NOWIN()?h('p',{cls:'sr',id:'nw9'},'Huddle cannot open its window on this computer'+(HUD.state.window.why?': '+String(HUD.state.window.why).replace(/^Huddle cannot open its window on this computer:\s*/,''):'.')):null,h('p',{cls:'lead9'},`This computer, in ${team} as ${C.me()}. `,M.service?'Huddle starts in the background when you log in.':M.byUp?'Huddle starts each time this workspace starts.':'Huddle does not start by itself when you log in.'));
@@ -203,7 +203,7 @@ function agentsLay(box){box.replaceChildren();
  const t0=young?Math.min(born,now-K.TODAY):m0+Math.floor((Math.min(K.first(now,starts),now-3*HR)-m0)/HR)*HR;
  /* (no session yet anywhere: no clock is named, so no line parts days that are not drawn; it would stand alone through the words) */
  const W=xe-nameW,c=K.make(nameW,xe,{now,hist:young||!any?0:Math.round(W*(narrow?.3:.4)),gap:tiny?10:26,t0});
- const svg=D.svg(Lw,10),gB=C.sv('g',{}),gM=C.sv('g',{}),gT=C.sv('g',{});svg.append(gB,gM,gT);box.append(svg);
+ const svg=D.svg(Lw,10);svg.dataset.s='c9';/* (known from one drawing to the next, whatever drawing stands before it) */const gB=C.sv('g',{}),gM=C.sv('g',{}),gT=C.sv('g',{});svg.append(gB,gM,gT);box.append(svg);
  if(any){K.axis(box,c,{y:0,tiny,last:false,first:-1,nowMid:true,...young?{startText:C.hm(born),least:60}:{}});
   /* today is named on whole hours only (a wide clock would step in half hours); a day's label stands clear of the one
      before it, 24 px at least, so two dates never read as one ("10 Dec 14"); an hour just after the gap that would
@@ -254,7 +254,7 @@ function agentsLay(box){box.replaceChildren();
   if(txt){const look=null;
    const tp=D.at(h('p',{cls:'agt'+(state==='half'?' w':'')},h('span',{},txt,broke&&a.state==='found'?[' Huddle\u2019s entries are gone from its settings. ',cnt('Connect it again')]:look)),c.x0,ty+12,{w:Math.min(560,xe-c.x0,Math.max(240,c.nowX-c.x0-20))});box.append(tp);below=ty+12+tp.offsetHeight;clear.push([c.x0,c.x0+tp.offsetWidth,ty+8,below+4])}
   if(state==='conn'){const rows=willRows(a,ui.will[a.id]),cc=D.at(h('div',{cls:'agc'},rows.length?h('ul',{cls:'chg'},rows.map(([c,t])=>h('li',{},h('code',{cls:'mono'},c),h('span',{},t)))):null,
-    cd?D.wcode(cd.code,`Once connected, teammates in your projects see ${a.name}\u2019s sessions and can write to them.`,()=>{D.hide('agent:'+a.id);ui.connecting=null}):ui.said['agent:'+a.id]?h('p',{cls:'say m c9no',role:'status'},ui.said['agent:'+a.id],' ',A9('again','Try again',()=>connect(a)),' ',A9('x','Not now',()=>{ui.connecting=null;ui.said['agent:'+a.id]=null;C.redraw()})):D.say('Opening Huddle\u2019s window\u2026','m')),c.x0,ty+14,{w:Math.min(xe-c.x0,620)});
+    cd?D.wcode(cd.code,`Once connected, teammates in your projects see ${a.name}\u2019s sessions and can write to them.`,()=>{D.hide('agent:'+a.id);ui.connecting=null}):ui.said['agent:'+a.id]?h('p',{cls:'say m c9no',role:'status'},ui.said['agent:'+a.id],' ',A9('again','Try again',()=>connect(a)),' ',A9('x','Not now',()=>{ui.connecting=null;ui.said['agent:'+a.id]=null;C.redraw()})):D.say('Opening Huddle\u2019s window','m')),c.x0,ty+14,{w:Math.min(xe-c.x0,620)});
    box.append(cc);below=ty+14+cc.offsetHeight;clear.push([c.x0,c.x0+cc.offsetWidth,ty+10,below+4])}
   y=below+(narrow?34:30)+(state==='found'?0:6)}
  /* where the connected agents meet: this computer */
@@ -407,7 +407,7 @@ const UNSAID={'hook events':'No agent here has sent Huddle anything yet: one pro
 const fixBtn=c=>{if(!c.fix)return null;const cd=D.code('fix:'+c.id);return cd?D.wcode(cd.code,'Putting it back writes Huddle\u2019s entries into the agent\u2019s settings again.',()=>D.hide('fix:'+c.id)):D.row(D.win(D.btn(c.fix_label||'Put it back',async()=>{const r=await D.ask('fix:'+c.id,API.fix(c.fix));if(r.ok&&!r.confirm)load()},'k s'),'screen'))};
 /* Check again: the checks take a moment, so the last answer stays read while they run; reaching one teammate's computers
    takes as long as an offline one keeps Huddle waiting, so the page says whom it is trying */
-async function checkAgain(peer){peer=typeof peer==='string'?peer:null;ui.checking=peer||true;ui.prog=null;ui.hv=document.querySelector('#comp .hv9')?.offsetHeight||0;ui.hr=(e=>e?[e.offsetHeight,getComputedStyle(e).margin]:null)(document.querySelector('#comp .hr9'));D.grownAway('go:health');ui.tried=null;C.redraw();try{Doc=tidy(await following(API.doctor(peer)));/* Try says what came of it beside itself: the list above may read as it did before */const pc=peer&&(Doc?.checks||[]).find(c=>/^peer /.test(String(c.title||''))&&String(c.title).includes(peer));if(pc){const t=pc.state==='ok'?`Answered at ${C.hm(Date.now())}${/direct/.test(pc.detail||'')?', directly':/relay/.test(pc.detail||'')?', through the relay':''}.`:`Did not answer at ${C.hm(Date.now())}.`;ui.tried={who:peer,t};C.say(`${peer}: ${t}`)}}catch(e){C.say(e.message)}ui.checking=false;ui.prog=null;C.redraw()}
+async function checkAgain(peer){peer=typeof peer==='string'?peer:null;ui.checking=peer||true;ui.prog=null;ui.hv=document.querySelector('#comp .hv9')?.offsetHeight||0;ui.hr=(e=>e?[e.offsetHeight,getComputedStyle(e).margin]:null)(document.querySelector('#comp .hr9'));D.grownAway('go:health');ui.tried=null;const t0=performance.now();C.redraw();try{const x9=tidy(await following(API.doctor(peer)));/* (often it is done in a tenth of a second: what is being done stands long enough to be read, and does not flicker) */await new Promise(f=>setTimeout(f,Math.max(0,600-(performance.now()-t0))));Doc=x9;/* Try says what came of it beside itself: the list above may read as it did before */const pc=peer&&(Doc?.checks||[]).find(c=>/^peer /.test(String(c.title||''))&&String(c.title).includes(peer));if(pc){const t=pc.state==='ok'?`Answered at ${C.hm(Date.now())}${/direct/.test(pc.detail||'')?', directly':/relay/.test(pc.detail||'')?', through the relay':''}.`:`Did not answer at ${C.hm(Date.now())}.`;ui.tried={who:peer,t};C.say(`${peer}: ${t}`)}}catch(e){C.say(e.message)}ui.checking=false;ui.prog=null;C.redraw()}
 /* while the checks run, Huddle says how far they are and which it is on: read every 300 ms, and only the checking
    line is drawn again (an older Huddle says nothing: the line says what is checked) */
 async function following(p){let on=true;const tick=async()=>{if(!on)return;const x=await API.healthProgress().catch(()=>null);if(!on)return;
@@ -474,7 +474,7 @@ function listed(all){const out=[],agents=new Map(),worst=(a,b)=>({problem:0,unkn
  for(const a of out.filter(r=>r.name)){a.c=a.bad||a.c;a.title=a.state==='problem'?(/: connected$/.test(a.c.title)?`${a.name} has a session without Huddle\u2019s tools`:/trusted/.test(a.c.title)?`${a.name} does not run Huddle\u2019s hooks yet`:`${a.name} lost part of Huddle`):a.state==='unknown'?`${a.name}: not all could be checked`:`${a.name} has Huddle`;a.line=a.state==='problem'?problemSaid(a.c)[0]:'Tools and hooks in place.'}
  return out}
 function healthAll(){const s=h('section',{cls:'hcx'},h('h2',{cls:'h9b'},'Every check'));
- if(!Doc?.sections){s.append(h('p',{cls:'lead9'},'Checking\u2026'));return s}
+ if(!Doc?.sections){s.append(h('p',{cls:'lead9'},'Checking.'));return s}
  const one9=typeof ui.checking==='string';if(ui.checking&&!one9)s.append(checkingNow());
  const all=Doc.checks,bad=all.filter(c=>c.state==='problem');
  const nb=problems(bad).length;s.append(h('p',{cls:'lead9'},`Checked ${C.hm(Doc.at)}.`,nb?` ${waits(nb)} for you.`:''));
@@ -591,7 +591,10 @@ function relayBlock(){const me=C.me(),R=HUD.state?.relay||{kind:'unset'},team=HU
  return b}
 /* the result of a test, beside a short mark: inked to a dot where the relay answered, a grey stub with a bar where not */
 const okMark=ok=>{const s=D.svg(34,14);s.classList.add('ra9m');if(ok)s.append(D.fibre('M2 7H26',D.col(C.me()),3),D.pin(28,7,C.me(),{r:4}));else s.append(D.fibre('M2 7H20','var(--life)',1.5),D.cut(22,7,{half:6}));return s};
-function testLine(x,current){const host=String(x.url||'').replace(/^https?:\/\//,'').replace(/\/+$/,''),thru=(M.net||[]).filter(c=>c.online&&c.via==='relay').map(c=>c.machine);
+function testLine(x,current){const host=String(x.url||'').replace(/^https?:\/\//,'').replace(/\/+$/,'');
+ /* on its way: this computer's strand stops short of the relay until it answers */
+ if(x.going){const s=D.svg(34,14),col=D.col(C.me());s.classList.add('ra9m');s.append(D.fibre('M2 7H22','var(--bar)',1.5),D.fibre('M2 7H14',col,3),D.light('M2 7H14',3,{col,after:500,age:performance.now()-x.going}),D.ring(28,7,'var(--bar)',4));return h('p',{cls:'ra9r',role:'status'},s,h('span',{},`Asking ${host}.`))}
+ const thru=(M.net||[]).filter(c=>c.online&&c.via==='relay').map(c=>c.machine);
  /* each way a test fails, told apart by Huddle (relay_test_why in computer.rs): what it means and what to do, never the raw error */
  const SAID=!x.ok&&{cert:[`${host} answered, with a certificate this computer does not trust.`,'If it is your company\u2019s own certificate, install the company\u2019s certificate authority on this computer; otherwise give the relay a certificate from a public authority.'],
   tls:[`${host} answered, but not over https.`,'If the relay runs without TLS, write http:// before its address. If it has TLS, check the port.'],
@@ -604,7 +607,7 @@ function testLine(x,current){const host=String(x.url||'').replace(/^https?:\/\//
  if(!x.ok)return h('p',{cls:'ra9r',role:'status'},okMark(false),h('span',{},h('b',{},SAID?SAID[0]:`${host} did not answer.`),' ',SAID?SAID[1]:x.said||''));
  const rest=String(x.said||'').replace(/^Reached [^.]*\.\s*/,'');
  return h('p',{cls:'ra9r',role:'status'},okMark(true),h('span',{},h('b',{},`This computer reached ${host}${x.ms?` in ${x.ms} ms`:''}${current&&thru.length?',':'.'}`),current&&thru.length?` and ${C.list(thru)} through it.`:'',rest&&!(current&&thru.length)?' '+rest:''))}
-async function testNow(url){try{const x=await API.relayTest(String(url||'').trim());ui.relayTest={...x,url}}catch(e){ui.relayTest={ok:false,url,said:e.why==='missing'?'This Huddle cannot test a relay yet.':e.message}}C.redraw()}
+async function testNow(url){ui.relayTest={going:performance.now(),url};C.redraw();try{const x=await API.relayTest(String(url||'').trim());ui.relayTest={...x,url}}catch(e){ui.relayTest={ok:false,url,said:e.why==='missing'?'This Huddle cannot test a relay yet.':e.message}}C.redraw()}
 /* the four ways, each a hair from one point; the chosen one inked, its one follow-up under them */
 const bare=u=>String(u||'').trim().replace(/^[a-z]+:\/\//i,'').replace(/\/+$/,'').toLowerCase();
 async function relayAfter(want){ui.relaySaid=null;C.say('Huddle on this computer was started again, and its window closed with it.');
@@ -624,8 +627,8 @@ function relayAsk(team,cancel){const r=ui.rel||(ui.rel={kind:null,url:'',address
  const f=h('div',{cls:'ra9f'});f.style.marginLeft=Lx+'px';const cd=D.code('relay');
  if(r.kind==='here')f.append(h('p',{cls:'sent2'},'Run it on ',h('b',{},`${M.machine}, this computer`),'. Teammates reach it at ',D.field('sm ra9in','The address teammates reach it at',{value:r.address,input:v=>{r.address=v;if(ui.relaySaid){ui.relaySaid=null;C.redraw()}}}),`, TCP port ${HUD.state?.relay?.kind==='here'&&HUD.state.relay.port||HUD.state?.relayPort||3340}.`),
   D.say(`Only ${C.poss(team)} computers are let in. While it sleeps, computers that need it cannot connect.`,'m'));
- if(r.kind==='own'){const test=async()=>{try{const x=await API.relayTest(r.url.trim());r.test=x.ok?'ok':'bad';r.res={...x,url:r.url.trim()}}catch(e){r.test='bad';r.res={ok:false,url:r.url.trim(),said:e.why==='missing'?'This Huddle cannot test a relay yet.':e.message}}C.redraw()};
-  f.append(h('p',{cls:'sent2'},'Its address: ',D.field('sm ra9in','The relay\u2019s address',{value:r.url,placeholder:'relay.example.org',input:v=>{r.url=v;/* a result, or a refusal, said of the address before goes with it */if(r.test||ui.relaySaid){r.test=null;r.res=null;ui.relaySaid=null;C.redraw()}},enter:test}),' ',r.test?null:D.btn('Test it',test,'k o s')));
+ if(r.kind==='own'){const test=async()=>{r.test='going';r.res={going:performance.now(),url:r.url.trim()};C.redraw();try{const x=await API.relayTest(r.url.trim());r.test=x.ok?'ok':'bad';r.res={...x,url:r.url.trim()}}catch(e){r.test='bad';r.res={ok:false,url:r.url.trim(),said:e.why==='missing'?'This Huddle cannot test a relay yet.':e.message}}C.redraw()};
+  f.append(h('p',{cls:'sent2','data-k':'c9-relay-at'},'Its address: ',D.field('sm ra9in','The relay\u2019s address',{value:r.url,placeholder:'relay.example.org',input:v=>{r.url=v;/* a result, or a refusal, said of the address before goes with it */if(r.test||ui.relaySaid){r.test=null;r.res=null;ui.relaySaid=null;C.redraw()}},enter:test}),' ',r.test?null:D.btn('Test it',test,'k o s')));
   if(r.test)f.append(testLine(r.res,false));if(r.test==='bad')f.append(D.row(D.btn('Test again',test,'k o s')))}
  const V=r.kind==='vpn'?HUD.vpnSays(team,okMark,()=>load(false)):null;if(V)f.append(V.found);
  /* a team without a relay connects directly already: over a VPN, or on one network, there is nothing to change */
@@ -650,7 +653,7 @@ let recN=0;async function readRec(){const i=++recN,n=RANGE[ui.range];let r;try{r
 function record(){const sec=h('section',{cls:'c9rec recs9'},h('h2',{cls:'h9b'},'The record of approvals'));
  if(ui.open==='record-check')return check(sec);
  if(Rec===null)readRec();
- if(!Rec){sec.append(D.say('Reading\u2026','m'));return sec}
+ if(!Rec){sec.append(D.say('Reading.','m'));return sec}
  if(Rec.error)sec.append(D.bad(Rec.error));
  else if(Rec.missing)sec.append(h('p',{cls:'sent2'},'This Huddle does not show the rows on this page yet: save a copy to keep or send it.'));
  else if(!Rec.count)sec.append(h('p',{cls:'sent2 rec9s'},'Nothing asked yet.'));
@@ -745,7 +748,7 @@ function check(sec){sec.append(h('h3',{cls:'h9 rec9d'},'Check a copy someone sen
   try{ui.check={name:x.name,lo:at.length?Math.min(...at):null,hi:at.length?Math.max(...at):null,...await API.approvalsCheck(copy)}}catch(e){ui.check={name:x.name,error:e.message}}C.redraw()};r.readAsText(x)};
  sec.append(h('p',{cls:'sent2'},ui.check?[h('span',{cls:'mono'},ui.check.name),' ']:null,h('label',{for:'rec9f',cls:'lnk'},ui.check?'Choose another file':'Choose the file'),f));
  const X=ui.check,R=X?.report,li=(b,t,no)=>h('li',{cls:no==null?'':no?'no':'un'},h('i',{'aria-hidden':'true'}),h('div',{},h('b',{},b),h('span',{},t)));
- if(X?.checking)sec.append(D.say('Checking\u2026','m'));
+ if(X?.checking)sec.append(D.say('Checking.','m'));
  else if(X?.error)sec.append(D.bad(X.error));
  else if(R){/* (a record may hold only answers given here to other computers' requests: its rows are counted then) */const own=R.counts?.requests||0,n=own||+R.rows||0,span=X.lo==null?'':D.day(X.lo)===D.day(X.hi)?`, on ${D.day(X.lo)}`:`, ${D.day(X.lo)} to ${D.day(X.hi)}`;
   const known=new Set([M.machine,...(M.net||[]).map(c=>c.machine)]),sg=X.signers||[],team=HUD.state?.team?.name||M.team;
