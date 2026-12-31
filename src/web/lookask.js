@@ -28,7 +28,7 @@ L.way=S=>{const st=HUD.room?.strip;if(!S?.host||S.host===C.me?.()||S.live||S.s?.
   :o.stage==='not_now'?{...k,gap:190,still:true,over:true,said:`${host} said not now, at ${at}`}
   :o.stage==='expired'?{...k,gap:190,still:true,over:true,said:`${host} did not answer in time`}:null};
 /* the strand goes back the way it came as the ask is taken back */
-const back9=()=>{const l=document.querySelector('#map .rch9 .rch-l'),e=document.querySelector('#map .rch9 .rch-e');if(l&&!C.still?.matches){l.ownerSVGElement.classList.add('rest9');l.animate([{strokeDashoffset:getComputedStyle(l).strokeDashoffset},{strokeDashoffset:parseFloat(l.style.strokeDasharray)+'px'}],{duration:260,easing:'cubic-bezier(.5,0,.7,.4)',fill:'forwards'});e?.animate([{opacity:1},{opacity:1,offset:.9},{opacity:0}],{duration:260,fill:'forwards'})}};
+const back9=()=>{const l=document.querySelector('#map .rch9 .rch-l'),e=document.querySelector('#map .rch9 .rch-e');if(l&&!C.still?.matches){l.ownerSVGElement.classList.add('rest9');l.animate([{strokeDashoffset:getComputedStyle(l).strokeDashoffset},{strokeDashoffset:parseFloat(l.style.strokeDasharray)+'px'}],{duration:280,easing:'cubic-bezier(.4,0,.8,.4)',fill:'forwards'});e?.animate([{opacity:1},{opacity:1,offset:.9},{opacity:0}],{duration:280,fill:'forwards'})}};
 L.at=(S,o9a={})=>{const st=HUD.room?.strip;if(!st||!S?.host||S.host===C.me?.())return null;const host=S.host,lab=S.s?.label||S.label||'this session';
  const p=(st.people||[]).find(x=>x.name===host);if(p?.huddle==='old')return null;const ask9=()=>{open.add(S.sid);C.redraw();requestAnimationFrame(()=>HUD.kit.come?.(document.querySelector('.la9f')));setTimeout(()=>document.getElementById('la9w')?.focus(),30)};
  /* out again: an ask that says you are looking at it is over, whatever its stage; it is not shown */const mine=asked(S).filter(o=>!o9a.again||!/^(shared|looking)$/.test(o.stage||'')),live=mine.find(o=>(o.can||[]).length);
@@ -46,7 +46,7 @@ L.at=(S,o9a={})=>{const st=HUD.room?.strip;if(!st||!S?.host||S.host===C.me?.())r
   p&&!p.online?h('p',{cls:'say9'},`${host} is offline. It waits for ${host}\u2019s computer.`):null,
   h('div',{cls:'btns9'},btn(`Ask ${host}`,send,'k s'),lnk('Not now',shut)))};
 /* it closes the way it came, and what stands there next comes after it */
-const up9=f=>{const e=document.querySelector('.la9f');if(!e||matchMedia('(prefers-reduced-motion:reduce)').matches)return f();e.animate([{clipPath:'inset(0 0 0 0)'},{clipPath:'inset(0 0 100% 0)'}],{duration:140,easing:'cubic-bezier(.4,0,.8,.4)',fill:'forwards'});setTimeout(f,140)};
+const up9=f=>{const e=document.querySelector('.la9f');if(!e||matchMedia('(prefers-reduced-motion:reduce)').matches)return f();e.animate([{clipPath:'inset(0 0 0 0)'},{clipPath:'inset(0 0 100% 0)'}],{duration:120,easing:'cubic-bezier(.4,0,.8,.4)',fill:'forwards'});setTimeout(f,140)};
 /* how an ask stands, as the strip says it, in the asker's words */
 const o9=o=>String(o.line||`Asked ${o.to} to share ${o.label}.`);
 }

@@ -782,7 +782,7 @@ S.draw=()=>{if(!ui.scope)S.open({});lists();const root=C.$('#p9'),was=keyOf(docu
   if(key0&&h0!==h1){roomRunning=true;const bx=det?.box;if(bx)bx.style.opacity='0';const t0=performance.now(),DUR=260;
    const tick=tn=>{if(!wrap.isConnected){roomRunning=false;settle();return}const u=Math.min(1,(tn-t0)/DUR),e=1-Math.pow(1-u,3);
     if(u<1){const s2=CV.stage(Md,{...opts,room:{key:key0,h:h0+(h1-h0)*e,lane}});dimIt(s2.node);wrap.replaceChildren(s2.node);requestAnimationFrame(tick)}
-    else{wrap.replaceChildren(st.node);roomRunning=false;settle();if(bx){bx.style.opacity='';bx.animate([{opacity:0},{opacity:1}],{duration:160})}if(Wd<1100&&bx&&to)bx.scrollIntoView({block:'nearest',behavior:'smooth'})}};
+    else{wrap.replaceChildren(st.node);roomRunning=false;settle();if(bx){bx.style.opacity='';bx.animate([{opacity:0},{opacity:1}],{duration:120})}if(Wd<1100&&bx&&to)bx.scrollIntoView({block:'nearest',behavior:'smooth'})}};
    requestAnimationFrame(tick)}}
  if(tiny)nodes.push(h('p',{cls:'cv-who'},Md.people.map((p,i)=>[i?', ':'',h('b',{},i?W.who(p.person):W.Who(p.person)),' ',W.span(p.ms,true)]),'.'));
  nodes.push(HUD.teamdraw.how('sum',keyWords(Md)));
@@ -822,13 +822,13 @@ function keyWords(Md){const sc=Md.scope.kind,me=C.me();
  return k.join(' ')}
 
 /* ---------- motion: once, from where it was to where it is ---------- */
-const E='cubic-bezier(.16,1,.3,1)';
+const E='cubic-bezier(.2,.75,.2,1)';
 function animate(m,st){if(C.still.matches||!m)return;const svg=st.svg,words=st.node.querySelectorAll('.cv-ln,.cv-pp,.cv-sn,.cv-fn,.cv-fc,.cv-fh,.cv-axis');
- if(m.zoom&&m.prev){const cl=m.prev.st.c.cells.find(x=>x.day===m.zoom);if(cl&&m.prev.st.c.wk){const s=(cl.b-cl.a)/(st.DX1-st.DX0);svg.style.transformOrigin=`${st.DX0}px 0`;svg.animate([{transform:`translateX(${cl.a-st.DX0}px) scaleX(${s})`,opacity:.3},{transform:'none',opacity:1}],{duration:520,easing:E});words.forEach(l=>l.animate([{opacity:0},{opacity:1}],{duration:260,delay:360,fill:'backwards'}))}return}
- if(m.dir){st.node.animate([{transform:`translateX(${m.dir*48}px)`,opacity:0},{transform:'none',opacity:1}],{duration:320,easing:E});return}
- if(m.dir===0){st.node.animate([{opacity:0},{opacity:1}],{duration:240});return}
+ if(m.zoom&&m.prev){const cl=m.prev.st.c.cells.find(x=>x.day===m.zoom);if(cl&&m.prev.st.c.wk){const s=(cl.b-cl.a)/(st.DX1-st.DX0);svg.style.transformOrigin=`${st.DX0}px 0`;svg.animate([{transform:`translateX(${cl.a-st.DX0}px) scaleX(${s})`,opacity:.3},{transform:'none',opacity:1}],{duration:420,easing:E});words.forEach(l=>l.animate([{opacity:0},{opacity:1}],{duration:280,delay:360,fill:'backwards'}))}return}
+ if(m.dir){st.node.animate([{transform:`translateX(${m.dir*48}px)`,opacity:0},{transform:'none',opacity:1}],{duration:280,easing:E});return}
+ if(m.dir===0){st.node.animate([{opacity:0},{opacity:1}],{duration:200});return}
  if(m.focus){for(const e of st.node.querySelectorAll('svg [data-who]:not(.dim)'))if(e.tagName==='path'&&getComputedStyle(e).fill==='none'&&!e.closest('[data-mk]'))D.drawIn(e);return}
- if(m.unfold)for(const e of st.node.querySelectorAll('.cv-ln'))e.animate([{opacity:0},{opacity:1}],{duration:260,fill:'backwards'})}
+ if(m.unfold)for(const e of st.node.querySelectorAll('.cv-ln'))e.animate([{opacity:0},{opacity:1}],{duration:280,fill:'backwards'})}
 
 /* ---------- a period this computer keeps nothing of ---------- */
 /* The last six weeks on one line: what is kept is your own strand, the period asked for an open ring beyond the cut. */
@@ -941,7 +941,7 @@ S.before=x=>{const name=typeof x==='string'?x:x.project,Wd=(typeof x==='object'&
  const sec=h('section',{cls:'cv-before wk9','aria-label':'Before today'},h('h2',{},'Before today'));
  const place=o=>HUD.nav.place('sum',{scope:{kind:'project',project:name},...o});
  const got=read({kind:'project',project:name},a,t0);
- if(!got){sec.append(h('p',{cls:'say m cv-wait9'},'Reading the days before today from what this computer keeps.'));return sec}
+ if(!got){sec.append(HUD.teamdraw.rows('Reading the days before today',2));return sec}
  if(got.older||got.err){sec.append(h('p',{cls:'say m'},D.lnk('Last week',()=>place({period:'lastweek'})),' and ',D.lnk('yesterday',()=>place({period:'yesterday'})),got.older?' can be summed up once Huddle on this computer has updated itself.':`: ${got.err}`));return sec}
  const v=got.v,team=(v.people||[]).map(p=>p.person);
  /* design3's week (?p9=week): ONE block, This week. The last seven days before today that had work, newest first, five at

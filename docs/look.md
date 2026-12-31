@@ -64,6 +64,7 @@ screen, not added at the end.
 - **Three lengths, one curve.** 120 ms for the answer to a press or a hover, 200 for what comes or goes in its place, 280 to
   420 for what travels, more the further it goes. In: `cubic-bezier(.2,.75,.2,1)`. Out: `cubic-bezier(.4,0,.8,.4)`, shorter
   than in. Nothing takes longer, but for a drawing that draws itself the first time.
+  In page.css they are `var(--go)` and `var(--out)`; a handle that is let go may use `var(--pull)`.
 - **Never two things in one place.** What goes uncovers what stands under it; words are never faded through other words. No
   empty page between two pages.
 - **Drawn again is not moved again.** Huddle draws a screen anew whenever something arrives. A movement on its way goes on from
