@@ -38,7 +38,7 @@ spec:
         seccompProfile: { type: RuntimeDefault }
       containers:
         - name: relay
-          image: registry.example.com/huddle-relay:0.1.9  # CHANGE: the image you built and pushed
+          image: registry.example.com/huddle-relay:0.1.10  # CHANGE: the image you built and pushed
           imagePullPolicy: IfNotPresent
           env:
             - name: HUDDLE_RELAY_TEAMS
