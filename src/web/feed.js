@@ -27,7 +27,7 @@ async function ask(){if(ASKING)return ASKING;ASKING=(async()=>{let got=0;
   if(LINES.size>KEEP){const ids=[...LINES.keys()].sort((a,b)=>a-b);for(const id of ids.slice(0,LINES.size-KEEP))LINES.delete(id);VER++}
  }catch(e){if(DOWN==null)DOWN=LAST_OK||Date.now()}
  finally{ASKING=null}
- if(got||DOWN!=null)paint();return got})();return ASKING}
+ if(got||DOWN!=null)news();return got})();return ASKING}
 F.state=()=>({...ui});
 /* ---------- words ---------- */
 const pl=(n,w)=>C.plural(n,w).replace(' ','\u00a0');
@@ -48,8 +48,11 @@ function passes(l){if(ui.who&&(ui.who==='me'?l.person!==C.me():l.person!==ui.who
 const fkey=l=>l.kind==='change'&&l.file?`${l.repo||''}\n${l.file}`:null;
 const narrowed=()=>!!(ui.who||ui.agent||ui.kind||ui.repo||ui.branch||ui.file);
 const whole=()=>{ui.who=ui.agent=ui.kind=ui.repo=ui.branch=ui.file='';ui.follow=true;SHOW=PAGE;moved()};
-/* a choice made: what stays glides to its new place, as in every other drawing (kit.js) */
-const moved=()=>HUD.kit?.glide?HUD.kit.glide(paint,()=>ui.proj):paint();
+/* a choice made: what stays glides to its new place, as in every other drawing (kit.js)
+   (elsewhere the section goes as one: line by line, its own list would cut them on their way) */
+const moved=()=>{if(SEC)delete SEC.dataset.k;HUD.kit.glide(paint,()=>1);if(SEC)SEC.dataset.k='feed9'};
+/* news while the page is open: the line comes in, and what stands below makes room */
+let NEWS=false;const news=()=>{NEWS=true;try{HUD.kit.glide(paint,()=>1)}finally{NEWS=false}};
 /* rows: what one session did in one minute of the clock is one row ("dan's rate-limit changed limit.rs and config.rs,
    and ended"); a start just before the first prompt goes with that prompt. Rows show the minute only, so taking a later
    event of the same minute into an earlier row keeps them in time order */
@@ -71,7 +74,7 @@ function lineEl(r){const go=()=>{if(r.kind==='prompt'||r.kind==='stop')HUD.nav.s
  const sess=h('button',{cls:'lnk hap9n',on:sessOf(r.session)?.role||own?go:()=>HUD.nav.wait(r.session),'aria-label':`${name(r)}: open ${r.kind==='prompt'||r.kind==='stop'?'that turn':sessOf(r.session)?.role||own?'the session':'its row'}`},name(r));
  const said=r.kind==='prompt'&&r.woke?[h('b',{},own?'Your':C.poss(r.person)),' ',sess,' went on',r.prompt?[': ',h('span',{cls:'hap9w'},r.prompt)]:'']:r.kind==='prompt'?[h('b',{},asker===me?'You':asker),r.started?' started ':' asked ',own||asker===r.person?null:[C.poss(r.person),' '],sess,r.started?' and asked':'',r.prompt?[': ',h('q',{},C.unframe(r.prompt))]:' something']
   :[h('b',{},own?'Your':C.poss(r.person)),' ',sess,' ',h('span',{cls:'hap9w',title:r.files.length>3?r.files.map(C.base).join('\n'):null},/* a file's name is one word: never cut at its hyphen */...what(r).split(/(\S*-\S*)/).map((w,i)=>i%2&&w.length<=40?h('span',{cls:'nwrap9'},w):w))];
- const li=h('li',{'data-id':r.max,cls:'hap9r'+(r.late?' late':'')},h('time',{datetime:new Date(r.at0).toISOString()},C.hm(r.at0)),
+ const li=h('li',{'data-id':r.max,/* (a line goes to its new place as one: its colour with its words) */'data-k':'hap9:'+r.ids[0],cls:'hap9r'+(r.late?' late':'')},h('time',{datetime:new Date(r.at0).toISOString()},C.hm(r.at0)),
   h('i',{cls:'hap9s','aria-hidden':'true'}),h('span',{cls:'hap9c'},said,r.late?h('small',{},`came at ${C.hm(r.told)}, ${where(r)}`):null));
  li.style.setProperty('--who',C.col(r.person));return li}
 function gapEl(g){return h('li',{cls:'hap9g'},h('time',{},C.hm(g.from)),h('span',{},g.why==='restart'?`Huddle on this computer started again; this page heard nothing from ${C.hm(g.from)} to ${C.hm(g.to)}. What it kept of that time is in its place.`:`This page could not reach Huddle from ${C.hm(g.from)} to ${C.hm(g.to)}. What Huddle kept of that time is in its place.`))}
@@ -136,7 +139,7 @@ function filters(P){const[ps,ag]=whose(P),K=HUD.kit,me=C.me(),go=(k,v)=>{ui[k]=v
  return h('div',{cls:'hap9f'},h('div',{cls:'hap9fr'},row),...left9(P).map(t=>h('p',{cls:'hap9fl'},t)))}
 /* one of a few, all in view on one line; a list that opens where there are more, or their words are longer than the column */
 function choice(key,label,at,opts,set){if(opts.length<=4&&opts.reduce((n,o)=>n+o[1].length+4,0)<=46)return HUD.kit.one({key,label,opts,at,set});
- const cur=opts.find(o=>o[0]===at)||opts[0];return h('span',{cls:'hap9pk'},D.pick(cur[1],opts,set,label))}
+ return HUD.kit.list({label,opts,at,set})}
 /* where: offered only where there is more than one to choose from */
 function where9(P){const W=wheres(P),set=k=>v=>{ui[k]=v;ui.follow=true;SHOW=PAGE;moved()},out=[];
  if(W.repos.length>1||ui.repo)out.push(choice('hap9:repo','In which repository',ui.repo,[['','Every repository'],...W.repos.map(r=>[r,r])],set('repo')));
@@ -151,7 +154,7 @@ function build(P){const all=rows(P),R=all.length>SHOW?all.slice(-SHOW):all,cut0=
  return items}
 /* a line that says what it said stays the line it is: thousands are not drawn again for one that came */
 function list9(items){const was=LIST.was9||new Map(),now=new Map();let at=LIST.firstChild;
- for(const i of items){const o=was.get(i.k),el=o&&o.w===i.w?o.el:i.f();now.set(i.k,{w:i.w,el});}
+ for(const i of items){const o=was.get(i.k),el=o&&o.w===i.w?o.el:i.f();now.set(i.k,{w:i.w,el});if(NEWS&&was.size&&!o&&!C.still.matches)el.animate([{opacity:0},{opacity:1}],{duration:320,delay:80,easing:'ease-out',fill:'backwards'})}
  for(const[k,o]of was)if(now.get(k)?.el!==o.el)o.el.remove();at=LIST.firstChild;
  for(const{el}of now.values()){if(el===at)at=at.nextSibling;else LIST.insertBefore(el,at)}
  while(at){const n=at.nextSibling;at.remove();at=n}LIST.was9=now}
@@ -184,7 +187,7 @@ F.lift=()=>{const a=document.activeElement;HELD={at:SEC?.contains(a)||GO?.contai
 /* after the day is drawn (page.js): the section stands under the day, and under work asked for */
 F.after=(P,V,g={})=>{if(!P||P.loose||!HUD.state?.team)return;if(ui.proj!==P.name){ui.proj=P.name;SHOW=PAGE;ui.follow=true;ui.hold=false;ui.seen=0;ui.repo=ui.branch=ui.file=''/* these are of one project */}
  const cv=C.$('#tasks9',V)||C.$('#cv',V)||C.$('.none',V);if(!cv)return;
- if(!SEC){SEC=h('section',{cls:'hap9',id:'feed9','aria-label':'What happened today'});
+ if(!SEC){SEC=h('section',{cls:'hap9',id:'feed9','data-k':'feed9','aria-label':'What happened today'});
   IO=new IntersectionObserver(es=>{for(const e of es){ui.shown=e.isIntersecting;if(ui.shown)settle();else note(cur())}},{threshold:.2})}
  const was=HELD;HELD=null;const keep=was?was.y:LIST?LIST.scrollTop:0;cv.after(SEC);if(LIST)LIST.scrollTop=keep;IO.observe(SEC);
  paint();LEFT?.classList.toggle('one',!!g.sm);if(was?.at?.isConnected)was.at.focus({preventScroll:true});if(FIRST||!ASKING)ask().then(n=>{if(n)paint()})};

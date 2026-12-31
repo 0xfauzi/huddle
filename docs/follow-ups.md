@@ -50,6 +50,10 @@ or keeps someone out. Everything else is written here and does not hold anything
   so they keep testing the wheel an older guest gets; only both_write.py runs the new default.
 - A handover being written: once on GitHub's slow machine, twelve redraws moved the page by 450 px while it was open
   (tests/e2e/tasks.py, "a redraw with the handover open"); not seen on a faster one. What was written stays.
+- The day: a row where a question and a held message both wait is as high as the two in the right column (286 px at 1440
+  wide), so its left side stands empty under three lines. Nothing pads it; one of the two would have to stand elsewhere.
+- The day: a project with nothing yet says so in a sentence with a button; it is not drawn as a strand yet to start, as
+  New session is on a day with sessions.
 - Rules that wait for you: a verifier from before this change reports the new `asked_here` record rows as unknown
   and so says the record does not check out; it does not pass a record it cannot read.
 - Rules that wait for you: Claude Code's terminal prompt for an "ask" was measured headless (its permission request

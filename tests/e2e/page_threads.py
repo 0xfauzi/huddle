@@ -66,7 +66,7 @@ def threads(who="alice"):
 
 
 def press(who, words):
-    return js(who, "(()=>{const b=[...document.querySelectorAll('#side button')].find(b=>b.textContent.includes(%r));"
+    return js(who, "(()=>{const b=[...document.querySelectorAll('#side button')].find(b=>(b.getAttribute('aria-label')||b.textContent).includes(%r));"
                    "if(!b)return false;b.click();return true})()" % words)
 
 

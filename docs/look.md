@@ -64,6 +64,7 @@ screen, not added at the end.
 - **Three lengths, one curve.** 120 ms for the answer to a press or a hover, 200 for what comes or goes in its place, 280 to
   420 for what travels, more the further it goes. In: `cubic-bezier(.2,.75,.2,1)`. Out: `cubic-bezier(.4,0,.8,.4)`, shorter
   than in. Nothing takes longer, but for a drawing that draws itself the first time.
+  In page.css they are `var(--go)` and `var(--out)`; a handle that is let go may use `var(--pull)`.
 - **Never two things in one place.** What goes uncovers what stands under it; words are never faded through other words. No
   empty page between two pages.
 - **Drawn again is not moved again.** Huddle draws a screen anew whenever something arrives. A movement on its way goes on from
@@ -96,6 +97,7 @@ the same at each drawing: by it the control stays in place when the screen is dr
 | `K.band({key,who,label,stops:[[value,icon,says]],at,wait,set,empty,none,fixed})` | how far; `empty` when nothing at all is a choice |
 | `K.sw({key,icon,word,sub,on,set,off,busy})` | on or off |
 | `K.one({key,label,opts:[[value,word,icon]],at,set})` | one of a few |
+| `K.list({label,opts:[[value,word]],at,set})` | one of many: the chosen one in an outline, the others when pressed |
 | `K.who({key,label,people,on:Set,wait:Set,set,say,fixed})` | which people |
 | `K.span({key,label,from,to,set})` | from when to when, on a bar from noon to noon |
 | `K.come(e)`, `K.leave(e,how,ms)` | what opens under the header; the picture of what closes (`side`, `drop`, `fade`), before it is removed |

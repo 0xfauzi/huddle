@@ -107,6 +107,17 @@ def main(widths):
                         continue
                     P.do("fauzi", "slow", wait=HELD)
                     P.do("fauzi", "eval", js=WATCH)
+                    # an end of a bar does nothing until it is pulled: it is pulled, and must stand elsewhere while Huddle's answer is still held
+                    slider = P.do("fauzi", "eval", js=f"(n=>{{const e=[...document.querySelectorAll('[role=slider]')].find(e=>e.getAttribute('aria-label')===n);return e?e.getAttribute('aria-valuenow'):null}})({S.json.dumps(n)})")
+                    if slider is not None:
+                        P.do("fauzi", "mouse", x=spot[0], y=spot[1], dx=30 if slider != "1440" else -30)
+                        now = P.do("fauzi", "eval", js=f"document.querySelector('[role=slider][aria-label='+JSON.stringify({S.json.dumps(n)})+']').getAttribute('aria-valuenow')")
+                        pressed += 1
+                        if now == slider:
+                            late.append((n, "not moved"))
+                        P.do("fauzi", "slow", wait=0)
+                        time.sleep(0.2)
+                        continue
                     P.do("fauzi", "mouse", x=spot[0], y=spot[1], delay=40)
                     pressed += 1
                     took = None

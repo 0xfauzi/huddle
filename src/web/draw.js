@@ -57,22 +57,23 @@ D.field=(cls,label,o={})=>{const i=h(o.wrap?'textarea':'input',{cls:'f9 '+cls,'a
  return i};
 /* the code for Huddle's window, shown where it was asked for */
 /* typed, and being done: the code has nothing more to say */
-/* WAITING, one look everywhere: a dot goes along a line (`D.light`), and where Huddle knows how far it is, the
+/* WAITING, one look everywhere: a swell goes along a line now and then (`D.light`), and where Huddle knows how far it is, the
    line grows with it (`D.grow`). Both go on from where they were when the page draws again, by the clock. */
-const RUN=2400,GROWN=new Map;
-/* `d` drawn as far as `to` (0..1) of its length: it gets there from as far as it stood under this key */
-D.grow=(key,d,col,w,to,o={})=>{const p=D.fibre(d,col,w),g=GROWN.get(key),now=performance.now(),ease=t=>1-(1-Math.max(0,Math.min(1,t)))**3,at=g?g.from+(g.to-g.from)*ease((now-g.t)/g.ms):0;
+const RUN=5000,GROWN=new Map;
+/* `d` drawn as far as `to` (0..1) of its length: it gets there from as far as it stood under this key (`o.from`: the first time) */
+D.grow=(key,d,col,w,to,o={})=>{const p=D.fibre(d,col,w),g=GROWN.get(key),now=performance.now(),ease=t=>1-(1-Math.max(0,Math.min(1,t)))**3,at=g?g.from+(g.to-g.from)*ease((now-g.t)/g.ms):o.from||0;
  if(!g||g.to!==to)GROWN.set(key,{from:at,to,t:now+(o.wait||0),ms:o.ms||600});const n=GROWN.get(key),el=now-n.t;
- p.setAttribute('pathLength','1');p.style.strokeDasharray='1 2';p.style.strokeLinecap='round';p.style.strokeDashoffset=1-n.to;if(!(at>0||to>0))p.style.visibility='hidden';
- if(el<n.ms&&!C.still.matches)p.animate([{strokeDashoffset:1-n.from},{strokeDashoffset:1-n.to}],{duration:n.ms,delay:-el,fill:'backwards',easing:'cubic-bezier(.33,1,.68,1)'});return p};
+ p.dataset.g='grow:'+key;p.setAttribute('pathLength','1');p.style.strokeDasharray='1 2';p.style.strokeLinecap='round';p.style.strokeDashoffset=1-n.to;if(!(at>0||to>0))p.style.visibility='hidden';
+ if(el<n.ms&&!C.still.matches)p.animate([{strokeDashoffset:1-n.from},{strokeDashoffset:1-n.to}],{duration:n.ms,delay:-el,fill:'backwards',easing:'cubic-bezier(.2,.75,.2,1)'});return p};
 D.grownAway=key=>{for(const k of GROWN.keys())if(k.startsWith(key))GROWN.delete(k)};
-/* THE DOT: something is on its way and how far is not known. One solid dot goes along the line, flat, never a fade: in
-   the person's colour and wider than a thin line, so that it swells where the dot is; white inside a thick strand, never
-   as wide as it, as a gap says that a line is cut. It grows from nothing at the start and is gone at the end.
-   `o.col`: the line's colour (none: the person's at this computer); `o.to`: only on the first part of it (0..1);
-   `o.age`: how long the line has stood, in ms: the dot waits until the line is drawn (`o.after`). None with reduced motion */
-D.light=(d,w,o={})=>{const g=sv('g',{class:'lit9'});if(C.still.matches)return g;const thick=w>=10,end=100*(o.to??1),age=(o.age??performance.now())-(o.after||0),p=D.fibre(d,thick?'#fff':o.col||D.mine(),1);
- p.setAttribute('pathLength','100');p.style.strokeLinecap='round';p.style.strokeDasharray='.01 300';p.style.setProperty('--w',(thick?Math.max(5,w*.4):o.on==='hair'?7:w+4)+'px');p.style.setProperty('--l1',String(-end));p.style.animationDelay=`${Math.round(age<0?-age:-(age%RUN))}ms`;g.append(p);
+/* THE SWELL: something is under way and how far is not known. Now and then the line itself swells, in its own colour, from its
+   start towards what it is on its way to; then it rests, three times as long (docs/look.md, "A wait is shown by the drawing").
+   `o.col`: the line's colour (none: the person's at this computer); `o.to`: only as far as the line has got (0..1);
+   `o.age`: how long the line has stood, in ms: the first swell waits until it is drawn (`o.after`), and a drawing made again
+   goes on where it was. None with reduced motion */
+D.long=d=>{try{return sv('path',{d}).getTotalLength()}catch(e){return 300}};
+D.light=(d,w,o={})=>{const g=sv('g',{class:'lit9','data-g':'lit:'+d.slice(0,24)});if(C.still.matches)return g;const L=D.long(d)*(o.to??1),age=(o.age??performance.now())-(o.after||0),s=Math.min(72,L*.5),up=w>=10?9:w>3?5.5:4;
+ for(const[k,q]of[[1,.18],[.84,.38],[.68,.58],[.5,.78],[.3,1]]){const p=D.fibre(d,o.col||D.mine(),1),l=s*k;p.style.strokeLinecap='round';p.style.strokeDasharray=`${l.toFixed(1)}px 9999px`;p.style.setProperty('--w',(w+up*q).toFixed(1)+'px');p.style.setProperty('--l0',(l/2).toFixed(1)+'px');p.style.setProperty('--l1',(l/2-L+s/2).toFixed(1)+'px');p.style.animationDelay=`${Math.round(age<0?-age:-(age%RUN))}ms`;g.append(p)}
  return g};
 /* the colour of the person at this computer; ink before they have one */
 D.mine=()=>{const me=HUD.state?.me;return me&&D.LOOK[me]?D.col(me):'var(--ink)'};
@@ -86,8 +87,8 @@ D.reach=o=>{const W=Math.round(o.w),x0=-(o.lead||0),sb=o.stub?46:0,T=W-x0-sb,g=M
  const L=T+12;line.style.strokeDasharray=`${L}px ${L}px`;line.style.strokeDashoffset=Math.max(2,g)+12+'px';
  s.append(hair,o.stub?el('path',{d:`M2 ${y}H${sb}`,class:'rch-s',style:`stroke:${them}`}):'',line,end,bell,ring);
  if(o.from&&!mv){/* (drawn again meanwhile, it goes on from where it was: every part counts from the press) */const f=o.from,go=(e,k,t)=>{const a=e.animate(k,t);a.currentTime=Math.min(f.ago||0,t.duration)},b=el('rect',{x:0,y:y-2,width:W,height:3.5,rx:1.75,class:'rch-p'});s.append(b);
-  go(b,[{x:(f.right?W-f.w:0)+'px',y:y-f.h/2+(f.dy||0)+'px',width:f.w+'px',height:f.h+'px',rx:f.h/2+'px',opacity:1},{x:'0px',y:y-2+'px',width:W+'px',height:'4px',rx:'2px',opacity:1}],{duration:260,easing:'cubic-bezier(.5,0,.2,1)'});
-  go(line,[{strokeDashoffset:-x0+12+'px',opacity:0},{strokeDashoffset:-x0+12+'px',opacity:0,offset:.33},{strokeDashoffset:-x0+12+'px',opacity:1,offset:.34,easing:'cubic-bezier(.2,.75,.2,1)'},{strokeDashoffset:g+12+'px',opacity:1}],{duration:760});go(end,[{opacity:0},{opacity:0,offset:.99},{opacity:1}],{duration:260});go(hair,[{opacity:0},{opacity:0,offset:.6},{opacity:1}],{duration:500})}
+  go(b,[{x:(f.right?W-f.w:0)+'px',y:y-f.h/2+(f.dy||0)+'px',width:f.w+'px',height:f.h+'px',rx:f.h/2+'px',opacity:1},{x:'0px',y:y-2+'px',width:W+'px',height:'4px',rx:'2px',opacity:1}],{duration:280,easing:'cubic-bezier(.5,0,.2,1)'});
+  go(line,[{strokeDashoffset:-x0+12+'px',opacity:0},{strokeDashoffset:-x0+12+'px',opacity:0,offset:.33},{strokeDashoffset:-x0+12+'px',opacity:1,offset:.34,easing:'cubic-bezier(.2,.75,.2,1)'},{strokeDashoffset:g+12+'px',opacity:1}],{duration:760});go(end,[{opacity:0},{opacity:0,offset:.99},{opacity:1}],{duration:280});go(hair,[{opacity:0},{opacity:0,offset:.6},{opacity:1}],{duration:420})}
  return s};
 /* a line of its own, for a wait that is not drawn already: `of` is how far, when that is known */
 D.going=(key,of,wd=300)=>{const s=D.svg(wd,12),d=`M2 6H${wd-2}`;s.classList.add('hstrand','go9');s.append(D.fibre(d,'var(--life)',1.5));

@@ -168,14 +168,16 @@ def part_waits():
         P.click("alice", "Session")
         P.click("bob", "Project")
         js(P, "bob", "document.querySelector('section.sess button[aria-label=\"Write to alice\"]').click();1")
-        P.see("bob", "It points to alice\u2019s api-claude", ms=10000)
+        P.see("bob", "Can I join api-claude?", ms=10000)  # what he asked her about this session stands there
         P.fill("bob", "Write to alice, on alice\u2019s Huddle page, about api-claude", "Sorry about the crash! Want me to try again tomorrow?")
         P.click("bob", "Send to alice")
         P.see("alice", "bob wrote to you", ms=30000)
         P.see("bob", "On alice\u2019s page since", ms=20000)
         time.sleep(4)
         P.check("what bob wrote about her open session shows in alice's header line, and stays not seen",
-                "alice saw it" not in P.text("bob") and "bob wrote to you" in (js(P, "alice",
+                (lambda r: "not seen" in r and "alice saw it" not in r)(js(P, "bob",
+                "[...document.querySelectorAll('#side ol.mx9 li')].find(e=>e.textContent.includes('Sorry about the crash'))"
+                "?.innerText||''")) and "bob wrote to you" in (js(P, "alice",
                 "document.getElementById('waits')?.innerText") or ""), P.text("bob")[:800])
         title = js(P, "alice", "document.title")
         P.check("... and her page's title counts it", title.startswith("(1)"), title)

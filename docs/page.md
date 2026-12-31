@@ -402,17 +402,19 @@ whether their page is open or not, and with their computer off (then it waits, a
   to that one). At the press the words stand in the exchange as a row on its way and the field is empty for the next;
   that same row then says how far it got. Its line is the
   writer's own strand, coming from the right towards the other's: the gap is how far it has got as far as Huddle knows, a
-  ring says it was seen, the two meet when it is answered, and it lies still while their computer is away. Older ones keep
+  ring says it was seen, the two meet when it is answered, and it lies still while their computer is away. The rows of Write follow the same rule. Older ones keep
   the same drawing, small and at rest. Refused, the words are back in the field, with the reason. The file icon
   takes what is written to Write, where files go with it. What your agents wrote to alice is in it too ("Your Claude Code in api-claude"), with her answers to them ("alice
   to your Claude Code in api-claude"), which went to that agent and are not yours to answer. It reads
-  `GET /api/write/between`, kept 30 days (`mail_kept`). "Read what you and alice wrote" opens the person panel with the
+  `GET /api/write/between`, kept 30 days (`mail_kept`). "All you and alice wrote" opens the person panel with the
   keyboard on "You and alice" and the waiting message in view; while it is open, her wait leaves the top of Team.
 - **Where to write from.** The person always first, the agent second and smaller. Team: "Write to everyone" (their
   Huddle pages) and a person's "Write to alice". A project's people line: "Write" (everyone in it; people first, their agents one press further), or "Write to alice" where alice is the only other. Write's To list: "alice's Huddle page" before any session. A teammate's session head: "Write to
   alice, or to their Claude Code"; their session's row on the day: two icons, a person ("Write to alice") and a
-  message ("Write to alice's Claude Code"); its messages panel writes to alice ("Write to alice", "Send to alice", with the
-  session as the place), "Or write to their Claude Code in api-claude" below. One's own session head: "Write to alice,
+  message ("Write to alice's Claude Code"); its messages panel writes to alice, with the
+  session as the place: the rows and the field are the exchange's own (`W.between` with `about`), only for what is about
+  that session, and one sentence says where it shows until something is sent. Under it, icons with words: "All you and
+  alice wrote" when there is more, "Write to their Claude Code", "Copy its address". One's own session head: "Write to alice,
   or to it" (up to three people of the project). One's own live session: each person who may join and is not in it,
   "alice may join until 16:58 Write to alice", and a guest's "Write to carol" beside Let drive; both carry the session,
   so the reader gets Join. Each opens Write already pointed at the person's Huddle page ("To alice's Huddle page.").
@@ -871,6 +873,10 @@ People): the name, where it is, whose, and when. The arrow keys go down them; pa
 A person, or an agent for its person, asks someone in the project for work, or hands their own work over. On the
 project day, "Ask for work" and "Hand over" stand beside the project's people (only while someone else is in it) and open in
 the panel over the right column; what was asked stands under the day's rows, "Work asked for", only where something was.
+Hand over opens with to whom, a title and a goal; "Add decisions, tests and files" opens the other fields. A field the
+agent prepared stands open, filled, and what Huddle filled in (repository, branch, revision) is said in a line, so that
+all that goes is in sight. Sending, the pressed button becomes the asker's own strand with a gap to the other's; the
+task's row keeps that strand until it is answered, and when it is taken the two strands meet at a dot.
 
 - **A task.** A title (120 letters at most), a goal, how both will know it is done, who asked and for whom (a person,
   or one of their sessions). It keeps a stable id; the same key twice is one task. It is kept in this computer's
@@ -878,9 +884,11 @@ the panel over the right column; what was asked stands under the day's rows, "Wo
   is back." It carries no right: taking it approves, drives and watches nothing, and an agent reads it fenced, as
   information.
 - **Rows.** The day's own columns: the title and who asked whom at the left, a line that ends on the now line, the state
-  and what to do in the right column. The line: an open ring at now, not on their
-  computer yet; a ring where it stopped and a grey hair on, that computer is away; the black bar, it waits for you; a
-  dot of the asker's colour, it is there; the owner's strand from that dot to now, someone has it. What is settled,
+  and what to do in the right column. One this person
+  asked for, not answered: in the right column, their own strand from the right with a gap to a short piece of the
+  other's; the gap is narrower once it reached that computer, and nothing moves while that computer is away. The line at
+  the left of now: the black bar, it waits for you; the owner's strand from a dot of the asker's colour, someone has it;
+  between two others, an open ring at now (not on their computer yet) or that dot (it is there). What is settled,
   or with someone who left the project, has no drawing: its words say it.
 - **Order.** What waits for you, what is open, what is blocked, what is with someone no longer in the project, then what
   is done, declined or cancelled (the last five; the rest behind "Show N more"). With more than six, filters stand open

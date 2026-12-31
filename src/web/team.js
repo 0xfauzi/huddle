@@ -413,6 +413,7 @@ const invited=(kind,o={})=>{ui.invite={kind,at:Date.now(),...o}};
 function invite(){const v=ui.invite;if(!v||!T)return null;if(!v.took){const p=T.people.filter(q=>!q.me&&!q.removed&&(v.id?q.machines.some(m=>m.invite===v.id):q.joined>v.at)).sort((a,b)=>a.joined-b.joined)[0];if(p){v.took=Date.now();v.who=p.name}else if(v.until&&v.until<Date.now()){ui.invite=null;return null}}
  if(v.took&&Date.now()-v.took>1500){ui.invite=null;return null}
  return{...v,go:()=>openPanel('invite',null),say:v.kind==='words'?`Four words, until ${v.until-Date.now()<12*HOUR?hm(v.until):K.midnight(v.until)===K.midnight(Date.now())?hm(v.until):`${new Date(v.until).toLocaleDateString('en-GB',{weekday:'long'})} ${hm(v.until)}`}.`:`You copied the link at ${hm(v.at)}.`}}
+let WAS9=new Set();
 function openPanel(kind,who,held){if(!ui.panel)ui.opener=D.spot(document.activeElement);ui.panel=kind;ui.who=who;ui.held=held||null;ui.passed=null;ui.sureMachine=null;ui.sureTeam=false;ui.outBad=null;ui.cmpBad=false;ui.newLink=false;ui.noWin=null;ui.keys=null;loadPanel();C.redraw();requestAnimationFrame(()=>C.$(kind==='w9'?'#wtext9':'#side9 h2')?.focus())}
 async function loadPanel(){const w=ui.who,k=ui.panel;try{if(k==='invite'){if(!ui.link){ui.linkNo=null;try{ui.link=(await API.link(false)).link}catch(e){ui.linkNo=e.message||String(e)}}}else if(w&&w!==C.me()){const a=await API.keys(w).catch(()=>null);if(ui.who!==w)return;ui.keys=a}}catch(e){C.say(e.message)}await G.still();C.redraw()}
 S.openWrite=()=>openPanel('w9');
@@ -437,7 +438,9 @@ S.draw=()=>{if(!T){D.mount(err?h('section',{id:'team'},h('p',{cls:'lead9'},err))
  /* what waits for you stands under the headline, side by side in the page's columns (docs/look.md): three at most, then
     how many more, which opens them; only the first has a filled button */
  if(WT9.length){const shown=ui.allWaits||WT9.length<=3?WT9:WT9.slice(0,3),more=WT9.length-shown.length;
-  const els=shown.map((w,i)=>{const e=w.el||h('div',{cls:'tm-wait','data-fy':w.k||null},h('p',{},w.t),w.b?(w.later?D.row(D.btn(w.b,w.go,'k s',w.a?{'aria-label':w.a}:{}),HUD.kit.ib('clock','Not now',w.later,{key:'tm:later:'+(w.k||i),cls:'q'})):D.btn(w.b,w.go,'k s',w.a?{'aria-label':w.a}:{})):null);if(i)for(const b of e.querySelectorAll('button.k:not(.o)'))b.classList.add('o');/* (it moves as one, bar, words and buttons, when a panel comes: kit.js glide) */e.dataset.k||='wt:'+(w.k||e.textContent.slice(0,60));return e});
+  const els=shown.map((w,i)=>{const e=w.el||h('div',{cls:'tm-wait','data-fy':w.k||null},h('p',{},w.t),w.b?(w.later?D.row(D.btn(w.b,w.go,'k s',w.a?{'aria-label':w.a}:{}),HUD.kit.ib('clock','Not now',w.later,{key:'tm:later:'+(w.k||i),cls:'q'})):D.btn(w.b,w.go,'k s',w.a?{'aria-label':w.a}:{})):null);for(const b of e.querySelectorAll('button.k:not(.o)')){if(i)b.classList.add('o');else if(ui.panel&&ui.out9){/* (outlined in the last drawing: it starts so, and is not seen to fade) */b.classList.add('o');b.dataset.one=''}}/* (it moves as one, bar, words and buttons, when a panel comes: kit.js glide) */e.dataset.k||='wt:'+(w.k||e.textContent.slice(0,60));return e});
+  /* what moves up into the panel's place as the panel opens never stood there: it is not shown on its way under it */
+  const wk9=shown.map(w=>w.k||w.t?.textContent||String(w.t||w.el?.textContent||''));if(!ui.panel)WAS9=new Set(wk9);else els.forEach((e,i)=>{if(!WAS9.has(wk9[i]))e.classList.add('unw9')});
   if(more)els.push(h('div',{cls:'tm-wmore','data-fy':WT9.slice(shown.length).map(w=>w.k).filter(Boolean).join(' ')||null},HUD.kit.act('down',`${more} more`,()=>{ui.allWaits=true;C.redraw();requestAnimationFrame(()=>C.$('#team .tm-waits .tm-wait:nth-child(4) button')?.focus())},{key:'tm:waits',label:`${capital(num(more))} more ${more===1?'waits':'wait'} for you`})));
   /* opened, it closes the same way */
   else if(ui.allWaits&&WT9.length>3)els.push(h('div',{cls:'tm-wmore up9'},HUD.kit.act('down','Fewer',()=>{ui.allWaits=false;C.redraw();requestAnimationFrame(()=>C.$('#team .tm-wmore button')?.focus())},{key:'tm:waits',label:'Show three of what waits for you'})));
@@ -460,9 +463,9 @@ S.draw=()=>{if(!T){D.mount(err?h('section',{id:'team'},h('p',{cls:'lead9'},err))
  const Gr=G.draw(M,{width:Wd,narrow,tiny,panel,focus:ui.who,who:ui.flashWho,groups,invite:invite(),onName:openName,onSession:id=>HUD.nav.session(String(id).replace(/~\d+$/,'')),flash:ui.flash});
  if(!narrow){/* (one line, as the prototype's: a big team's field at the names' x, the links after it, the last at the margin) */
   if(big)D.at(acts,Gr.nameX,0,{w:Wd-Gr.nameX});else D.at(acts,Gr.nameX,0);Gr.stage.querySelector('.tm-axis').append(acts)}else sec.append(acts);/* (narrow, the line stands between the waits and the axis) */
- sec.append(Gr.stage);if(G.read())sec.classList.add('come9');
+ sec.append(Gr.stage);if(G.read(Gr.stage,Gr.Y))sec.classList.add('come9');
  /* (an open invitation's line moves on its own, so it goes along by hand when what stands over the drawing changes its height) */
- {const g=Gr.stage.querySelector('.tm-open'),y=g?Gr.stage.getBoundingClientRect().top+C.$('#scroll').scrollTop+Gr.Y[Object.keys(Gr.Y).find(k=>k.endsWith('invite'))]:null;if(g&&ui.invY!=null&&Math.abs(ui.invY-y)>1.5&&!C.still.matches)g.animate([{transform:`translateY(${ui.invY-y}px)`},{transform:'none'}],{duration:240,easing:'cubic-bezier(.2,.75,.2,1)'});ui.invY=y}
+ {const g=Gr.stage.querySelector('.tm-open'),y=g?Gr.stage.getBoundingClientRect().top+C.$('#scroll').scrollTop+Gr.Y[Object.keys(Gr.Y).find(k=>k.endsWith('invite'))]:null;if(g&&ui.invY!=null&&Math.abs(ui.invY-y)>1.5&&!C.still.matches)g.animate([{transform:`translateY(${ui.invY-y}px)`},{transform:'none'}],{duration:200,easing:'cubic-bezier(.2,.75,.2,1)'});ui.invY=y}
  /* (a big team where even the field and Invite someone have no room at the names' x: the line stands above the
     clock, left, as on a phone, rather than squeeze the field) */
  const fd=big&&!narrow?acts.querySelector('.tm-find'):null;
@@ -488,7 +491,7 @@ S.draw=()=>{if(!T){D.mount(err?h('section',{id:'team'},h('p',{cls:'lead9'},err))
     rest of the page has stepped back); else the first wait's; every other button on Team is outlined (DECISIONS 11) */
  /* (and with nothing waiting, the first filled one of the page, the panel's when one is open: never two, as bob saw with
     Make a project with dana and with eli) */
- requestAnimationFrame(()=>{const first=ui.panel&&C.$('#side9 button.k:not(.o)')||(WT9.length?C.$('#team .tm-waits button.k:not(.o)'):C.$('#team button.k:not(.o)'));for(const b of document.querySelectorAll('#team button.k:not(.o),#side9 button.k:not(.o)'))if(b!==first)b.classList.add('o')});
+ const one=()=>{const c=C.$('#team .tm-waits [data-one]');c?.classList.remove('o');const first=ui.panel&&(C.$('#side9 button.k:not(.o)')||C.$('#side9 .read9')/* (its step is still being read: none is filled meanwhile) */)||(WT9.length?C.$('#team .tm-waits button.k:not(.o)'):C.$('#team button.k:not(.o)'));for(const b of document.querySelectorAll('#team button.k:not(.o),#side9 button.k:not(.o)'))if(b!==first)b.classList.add('o')};one();requestAnimationFrame(()=>{one();ui.out9=!C.$('#team .tm-waits button.k:not(.o)')});/* (at once, so that no button is drawn filled and then fades; and again for what a panel adds after) */
  ui.flash=null;ui.flashWho=null};
 /* find a person: everyone else steps back */
 function mark(tell){const q=ui.find.trim().toLowerCase();let n=0;for(const r of document.querySelectorAll('#team [data-who]')){const miss=!!q&&!r.dataset.who.toLowerCase().includes(q);r.classList.toggle('tm-miss',miss)}
