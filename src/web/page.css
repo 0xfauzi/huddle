@@ -2411,9 +2411,6 @@ header.kl9>.kb9,header .kl9>.kb9,header .kl9>.told9a .kb9{align-self:center;marg
 .door9.new9>b,.door9.new9>.door9l{animation:door9 .2s var(--d9,0s) backwards}@keyframes door9{from{opacity:0}}
 @media(prefers-reduced-motion:reduce){.rch9 *{animation:none!important;transition:none!important}.door9.new9>*{animation:none!important}}
 /* ---------- the header's line of what waits: alive and quiet (told.js) ---------- */
-#waits>.k.wl9{position:relative}#waits>.wl9::before,#waits>.wl9::after{content:'';position:absolute;left:16px;bottom:4px;height:2px;border-radius:2px;background:var(--who)}#waits>.wl9::before{right:16px}
-#waits>.wl9::after{width:26px;height:4px;bottom:3px;transform:scale(0);animation:wl9 8s linear infinite}@keyframes wl9{0%{left:16px;transform:scale(0)}4%{transform:none}16%{transform:none}20%,100%{left:calc(100% - 42px);transform:scale(0)}}
-@media(prefers-reduced-motion:reduce){#waits>.wl9::after{animation:none}}
 /* ---------- being read: nothing is said for the first 300 ms; then the field's own line shows that it looks ---------- */
 .slow3r{animation:slow3r .3s step-end}@keyframes slow3r{from{visibility:hidden}to{visibility:visible}}
 .sr9l{position:relative}.sr9lk .sr9l::after{content:'';position:absolute;left:0;bottom:-1.25px;width:64px;height:4px;border-radius:2px;background:var(--ink);animation:sr9lk 1.8s cubic-bezier(.4,.1,.6,.9) infinite}@keyframes sr9lk{0%{left:0;transform:scaleX(0)}16%,84%{transform:none}100%{left:calc(100% - 64px);transform:scaleX(0)}}
