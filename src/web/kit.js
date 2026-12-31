@@ -129,23 +129,6 @@ const leave=(g,how,ms=180)=>{if(!g||C.still.matches||document.hidden)return;if(!
 K.leave=(e,how,ms)=>e&&leave(ghost(e),how,ms);
 /* what opens over the page comes down from the line it hangs on */K.come=e=>{if(e&&!C.still.matches)go(e,[{clipPath:'inset(0 0 100% 0)'},{clipPath:'inset(0 0 0 0)'}],MS)};
 const go=(e,k,ms,delay=0)=>{for(const a of e.getAnimations())if(a.glide)a.cancel();const a=e.animate(k,{duration:ms,delay,easing:EASE,fill:'backwards'});a.glide=1;return a};
-/* ---------- waiting ----------
-   There are five waits, and each is a different truth: Huddle is at work; a person was asked; a person asks you; an agent is
-   at work; a computer is away. Each is drawn as what it is, with the strands of who is in it, and only what goes on moves.
-   K.wait({key,kind,from,to,say,since,until,of:[n,all]}): `work`, `person`, `you`, `agent`, `away`. `since` says for how long
-   once it is a minute; `until` (it drops by itself then) empties the ring as the time runs out; `of` fills the line. It stays
-   on the page when its screen is drawn again, so its movement never starts over; after a minute it moves a third as often. */
-const LONG=60000,svk=(t,a,...k)=>{const e=sv(t,Object.fromEntries(Object.entries(a).filter(x=>x[1]!=null)));e.append(...k);return e},wt9=(k,o)=>{const F=o.from?D.col(o.from):D.mine(),T=o.to?D.col(o.to):D.mine(),L=(d,c,st)=>svk('path',{d,class:c,style:st?'stroke:'+st:null}),R=(cls,st)=>svk('circle',{cx:88,cy:10,r:5,class:cls,style:st?'stroke:'+st:null}),dot=st=>svk('circle',{cx:0,cy:10,r:3.5,class:'wt-d',style:'fill:'+st});
- if(k==='work'){const p=o.of?Math.max(0,Math.min(1,o.of[0]/Math.max(1,o.of[1]))):null;return[L('M2 10H94','wt-h'),p==null?L('M2 10H20','wt-s',F):svk('path',{d:'M2 10H94',class:'wt-f',style:`stroke:${F};transform:scaleX(${Math.max(.04,p)})`})]}
- /* (the asking goes over once and then lies with who was asked: nothing is sent again and again) */if(k==='person'){const all=o.until&&o.since?o.until-o.since:0,d=svk('circle',{cx:88,cy:10,r:2.2,class:'wt-d'+(o.since&&Date.now()-o.since>4000?'':' go'),style:'fill:'+F});return[L('M2 10H26','wt-b',F),L('M30 10H80','wt-h'),R('wt-r'+(all>0?' of':''),all>0?null:T),all>0?svk('circle',{cx:88,cy:10,r:5,class:'wt-u',pathLength:1,style:`stroke:${T};animation-duration:${all}ms;animation-delay:${o.since-Date.now()}ms`}):null,d]}
- if(k==='you')return[L('M2 10H76','wt-b',F),svk('rect',{x:86,y:1,width:4,height:18,rx:2,class:'wt-w'})];
- if(k==='agent')return[L('M2 10H88','wt-l',F),...[0,1].map(n=>svk('path',{d:'M-11 0c5 0 6-5 11-5s6 5 11 5c-5 0-6 5-11 5s-6-5-11-5Z',class:'wt-a n'+n,style:'fill:'+F})),svk('circle',{cx:88,cy:10,r:4,class:'wt-n',style:'fill:'+F})];
- return[L('M2 10H34','wt-b',F),svk('circle',{cx:40,cy:10,r:3.5,style:'fill:'+F}),L('M50 10H78','wt-g'),R('wt-r off',T)]};
-const ago9=ms=>{const m=Math.floor((Date.now()-ms)/60000);return m<1?'':m<60?`${m} min`:`${Math.floor(m/60)} h`+(m%60?` ${m%60} min`:'')};
-let clock9=0;K.wait=o=>{const k=o.kind||'work',g=svk('svg',{class:'wt9d k-'+k,width:96,height:20,viewBox:'0 0 96 20','aria-hidden':'true',/* (placed once: what goes on in it is never set back; only a line that fills takes what is new) */'data-own':o.of?null:'','data-part':[k,o.from||'',o.to||'',o.until||'',o.of?'of':''].join('|')},...wt9(k,o).filter(Boolean));
- /* (all of them breathe as one) */g.style.setProperty('--w9',`-${Math.round(performance.now()%2400)}ms`);const t0=o.since||Date.now();g.addEventListener('animationiteration',()=>{if(Date.now()-t0>LONG)g.classList.add('calm9')});
- const e=h('div',{cls:'wait9'+(o.cls?' '+o.cls:''),role:'status'},g,o.say?h('span',{},o.say):null,o.since?h('time',{'data-since':String(o.since)},ago9(o.since)):null);
- clock9||=setInterval(()=>{for(const t of document.querySelectorAll('.wait9 time[data-since]')){const s=ago9(+t.dataset.since);if(t.textContent!==s)t.textContent=s}},5000);return kit(o.key||'wait:'+k+(o.say||''),e)};
 /* ---------- a press is being worked on ----------
    What a press asks of Huddle may take a moment, on a busy computer a long one. Never is there nothing to see: when no answer
    came within a tenth of a second, a dot runs along the foot of what was pressed until it did. It is laid over the page
