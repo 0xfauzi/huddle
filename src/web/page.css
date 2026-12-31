@@ -226,12 +226,12 @@ button.wy9::after{content:none}button.wy9{animation:bre9 2.4s ease-in-out var(--
 .give{font-size:18px;line-height:30px;letter-spacing:-.01em;margin:8px 0 6px}
 /* start */
 #start{position:relative;min-height:calc(100vh - 44px);padding:34px 0 40px}/* (every step's first line stands at one height) */
-#start .mark{font-size:15px;font-weight:600;letter-spacing:-.01em;margin:0 0 38px;display:flex;flex-wrap:wrap;gap:4px 18px;align-items:baseline}#start.tight .mark{margin-bottom:22px}
+#start .mark{font-size:15px;font-weight:600;letter-spacing:-.01em;margin:0 0 38px;display:flex;flex-wrap:wrap;gap:4px 18px;align-items:baseline}
 #start .mark>span{font-weight:400;color:var(--mid)}#start .mark>.kb9{align-self:center;margin:-10px -10px -10px -10px}#start .fk9p{position:absolute;margin:0;white-space:nowrap}
 /* what waits, in the start screen's own header row once in a team (start.js waitLine): as the page header's #waits */
 #start .mark .jw9{margin:-9px 0 -9px auto;display:flex;align-items:center;gap:14px;min-width:0;max-width:100%}#start .mark .jw9 span{color:inherit;font-weight:inherit}
 #start .mark .jw9>.k{display:inline-flex;white-space:nowrap;max-width:min(46vw,560px);min-width:0}#start .mark .jw9>.k .t9{overflow:hidden;text-overflow:ellipsis;min-width:0;flex:0 1 auto}#start .mark .jw9>.k .d9{flex:none}#start .mark .jw9>.k .b9{overflow:hidden;text-overflow:ellipsis;min-width:0;flex:0 1000 auto;font-weight:400}#start .mark .jw9>.lnk{white-space:nowrap;font-size:15px;font-weight:400}
-#sdraw{position:relative;margin-top:48px;min-height:420px}#start.tight #sdraw{margin-top:30px}
+#sdraw{position:relative;margin-top:48px;min-height:420px}#start.tight #sdraw{margin-top:14px}
 .me9{position:absolute;width:min(300px,40%)}.me9 .cap{margin-top:8px}
 /* the name can be changed: its pencil, after the letters */
 .me9 .pen9{position:absolute;display:flex;color:var(--off);cursor:text;transition:color .2s}.me9:hover .pen9,.me9:focus-within .pen9{color:var(--ink)}.me9:is(:hover,:focus-within) .pen9 .m-nib{transform:rotate(-8deg);transform-origin:6px 18px;transition:transform .28s}
@@ -1034,7 +1034,7 @@ button.mr9b:hover .mr9n b{text-decoration:underline;text-decoration-thickness:2p
 .rg-doc .rg-gut{position:absolute;left:0;top:0}
 .rg-lines{font:13.5px/21px Spline,ui-monospace,monospace;font-variant-ligatures:none}
 .rg-lines p{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;padding-left:9ch;text-indent:-9ch}
-.rg-lines .st{display:inline-block;width:8ch;text-indent:0;color:var(--mid)}
+.rg-lines .st{display:inline-block;width:8ch;text-indent:0;margin:0;font-size:inherit;color:var(--mid)}
 .rg-lines .problem,.rg-lines .problem .st{color:var(--ink);font-weight:600}
 .rg-lines .fx{color:var(--ink);padding-left:9ch;text-indent:0}
 .rg-lines .sc{font-family:Host,sans-serif;font-weight:600;font-size:15px;padding:0;text-indent:0;margin-top:6px}
@@ -1389,7 +1389,7 @@ ul.hl9 li .k{grid-column:3;grid-row:1}
 /* (nothing-untrue) a message an agent asks to send, in its request: the words as written, lines kept */
 .stop .said9{white-space:pre-wrap;overflow-wrap:anywhere}
 /* (nothing-untrue) a phone: the words of a live session that ended, or was left, stand over its turns */
-#map.tiny #next.top9{grid-area:auto!important;position:absolute;top:0;left:16px;right:16px;z-index:2;padding:6px 0 18px;background:var(--bg)}
+#map.tiny #next.top9{grid-area:auto!important;position:absolute;top:0;left:16px;right:16px;z-index:2;padding:16px 0 18px;background:var(--bg)}
 /* a phone or a tablet has no Ctrl Enter: the keys are named only where there may be some */
 /* where the box's column is narrow, the button keeps its place at the right and the key's name goes (its title says it) */@media (max-width:899px){#next .act .key:not(.kw9){display:none}#next .act .key:not(.kw9)+.k{margin-left:auto}}
 @media (max-width:599px),(hover:none) and (pointer:coarse){#next .act .key:not(.kw9){display:none}#next .act>.k:only-child,#next .act .key:not(.kw9)+.k{margin-left:auto}}
@@ -1562,7 +1562,7 @@ textarea.f9{resize:none;overflow:hidden;min-height:0;display:block;white-space:p
 .bx9 .sure{margin:0 0 18px}
 /* ---- WRITING TOGETHER (writing.js): who sees what of your box, words shown as they are typed, a box written together ---- */
 .wun9 .say9{margin:0;font-size:14px;line-height:19px;color:var(--mid);text-wrap:pretty}.wun9 .say9+.say9{margin-top:6px}.wun9 .lnk{font-size:14px}
-#todo>.wun9{margin-left:22px}
+#map:not(.tiny) #todo>.wun9{margin-left:22px}
 .wsh9 p{white-space:pre-wrap;overflow-wrap:anywhere}
 .wcur9{position:relative;display:inline-block;width:0;height:1em;vertical-align:-.12em}
 .wcur9::before{content:'';position:absolute;left:-1px;top:-.08em;bottom:-.12em;width:2px;background:var(--who);border-radius:1px}
@@ -2456,3 +2456,5 @@ header.kl9>.kb9,header .kl9>.kb9,header .kl9>.told9a .kb9{align-self:center;marg
 .kl9p>.opts9{display:flex;gap:4px;margin:0}.kl9p>.opts9 button{min-height:34px;max-width:100%;padding:0 14px;border-radius:17px;font-size:14px;line-height:18px;text-align:left;text-decoration:none;overflow-wrap:anywhere;--ibg:transparent}.kl9p>.opts9 button[aria-pressed=true]{background:var(--ink);color:var(--bg);font-weight:500}
 .kl9p:has(>.opts9){flex-basis:100%}.kl9p :is(.pick,.opts9 button):focus-visible{outline:2px solid var(--ink);outline-offset:2px}
 #ask9 .tsk9s.from9{margin:18px 0 0}#ask9>[data-k='tsk:more:add']{margin-top:8px}
+/* End it, pressed: the same as Leave (#leave.wy8), until the session has ended */.btns.ge9{pointer-events:none}.btns.ge9 #endno{opacity:.4;transition:opacity .12s}.btns.ge9 #endyes{animation:bre9 1.6s ease-in-out infinite}@media(prefers-reduced-motion:reduce){.btns.ge9 #endyes{animation:none;opacity:.5}}
+/* one column: what is done stands at the column's own edge, as the words over it do */#map.tiny #todo>:is(.extra,.working,.say9,.room9c){margin-left:0}
