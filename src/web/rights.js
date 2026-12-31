@@ -677,7 +677,7 @@ R.teamRights=(S9,w,o={})=>{
      if(!r.ok){gv.err=r.error;C.redraw()}}),1),HUD.kit.act('no','Not now',()=>{s.give=null;o.back?.()})),
      D.say(`${gv.session?'Only that session, for as long as it runs. ':''}${HUD.passkey?.ready()?'You confirm it with your passkey first':'Huddle asks in its window first'}. Taking it back works at once.`,'m'))}}}
  /* beside a band, what giving adds is a right over one session: named so */
- else S9.push(h('div',{cls:'row9 rg-more'},KT.act('plus',band.some(b=>b.drawn)?`Give ${w} a right over one session`:`Give ${w} more`,()=>{s.give=null;s.said=null;o.give?.()},{key:'rgmore:'+w}),gave.length>1?KT.act('x','Take back everything',async()=>{const r=await D.ask('rtake',API.revokeAll(w));await after(r,r.said||`${w} may do nothing in your sessions now.`)},{key:'rgall:'+w}):null,o.write||null),
+ else S9.push(h('div',{cls:'row9 rg-more'},KT.act('plus',band.some(b=>b.drawn)?`Give ${w} a right over one session`:`Give ${w} ${gave.length?'more':'a right'}`,()=>{s.give=null;s.said=null;o.give?.()},{key:'rgmore:'+w}),gave.length>1?KT.act('x','Take back everything',async()=>{const r=await D.ask('rtake',API.revokeAll(w));await after(r,r.said||`${w} may do nothing in your sessions now.`)},{key:'rgall:'+w}):null,o.write||null),
   /* why giving waits is said where giving is (Give X more opens it); said here only when nothing above leads to the fix */
   /* (no project in common: Give X more says so, with Not now; no stray sentence under the link) */
   !a.can_give&&a.why_not&&a.why_not.kind!=='project'&&!o.asking&&!o.compareShown?D.say(a.why_not.words,'m rg-why'):null,!a.can_give&&a.why_not?.kind==='words'&&o.compare&&!o.asking&&!o.compareShown?D.row(KT.btn('same',`Compare words with ${w}`,o.compare,{open:true,key:'rgcmp:'+w})):null);
@@ -717,7 +717,7 @@ function personAside(M){const w=ui.panel,p=ui.T.people.find(q=>q.name===w),me=M.
  if(rr)S9.push(...rr);
  else S9.push(h('ul',{cls:'pc9'},p.machines.map(m=>{const sw=D.svg(30,12);sw.append(D.fibre(m.online?'M2 6H28':'M2 6H18',D.col(w),5,{dash:D.dash(w)}));if(!m.online)sw.append(D.ring(24,6,D.col(w),3.6));
   return h('li',{},sw,h('div',{},h('b',{},m.name),h('span',{cls:m.compared===false?'w':''},m.online?`Here${m.via==='relay'?', through the relay':m.via?', directly':''}.${m.compared?' Words compared.':m.compared===false?' Came after you compared words. ':''}`:`Away${m.seen?' since '+hm(m.seen):''}.${m.compared?' Words compared.':''}`,m.compared===false&&p.machines.some(x=>x.compared)?HUD.kit.act('again','Compare again',()=>HUD.nav.place('team',{who:w})):null)))})));
- S9.push(h('div',{cls:'mt3'},D.lnk(`Take ${w} out of ${ui.T.name}`,()=>HUD.nav.place('team',{person:w}))));
+ S9.push(h('div',{cls:'mt3'},HUD.kit.act('out',`Take ${w} out of ${ui.T.name}`,()=>HUD.nav.place('team',{person:w}),{key:'rgrm:'+w})));
  return h('aside',{id:'side9','aria-label':w},...S9)}
 
 /* ---------- This computer: the report of Huddle's checks, read before it is saved ---------- */
@@ -813,7 +813,7 @@ const copy=(t,k)=>navigator.clipboard?.writeText(t).then(()=>{KY.copied=k;C.say(
 SK.draw=()=>{const sec=h('section',{id:'comp',cls:'rg-sec'}),Y=KY.data,narrow=D.narrow();
  if(!Y){sec.append(h('p',{cls:'lead9'},KY.err||'Reading the keys\u2026'),D.row(back()));D.mount(sec);return}
  const team=Y.team||'the team';
- if(!Y.team_key){sec.append(h('h1',{cls:'lede c rg-v'},'This computer is in no team yet.',h('span',{},' A relay server is started with a team\u2019s key, so there is none to give yet.'))),sec.append(h('div',{cls:'rg-keys'},h('div',{},h('p',{cls:'say'},h('b',{},'This computer\u2019s key')),h('code',{cls:'mono'},Y.machine_key),D.lnk(KY.copied==='machine'?'Copied':'Copy it',()=>copy(Y.machine_key,'machine')))),D.row(back()));D.mount(sec);return}
+ if(!Y.team_key){sec.append(h('h1',{cls:'lede c rg-v'},'This computer is in no team yet.',h('span',{},' A relay server is started with a team\u2019s key, so there is none to give yet.'))),sec.append(h('div',{cls:'rg-keys'},h('div',{},h('p',{cls:'say'},h('b',{},'This computer\u2019s key')),h('code',{cls:'mono'},Y.machine_key),HUD.kit.act('copy',KY.copied==='machine'?'Copied':'Copy it',()=>copy(Y.machine_key,'machine'),{key:'ky:machine'}))),D.row(back()));D.mount(sec);return}
  sec.append(h('h1',{cls:'lede c rg-v'},`A relay server of ${C.poss(team)} own is started with ${C.poss(team)} key.`,h('span',{},` It then lets ${C.poss(team)} computers through, and no one else\u2019s.`)));
  sec.append(h('p',{cls:'say m m9t'},'On the server, with Huddle installed there, run:'),h('div',{cls:'copy rg-cmd'},h('code',{cls:'mono'},...String(Y.serve).split(' ').flatMap((w,i)=>[i?' ':'',/^-/.test(w)?h('span',{cls:'nwr9'},w):w])),D.btn(KY.copied==='serve'?'Copied':'Copy',()=>copy(Y.serve,'serve'),'k o s')));
  /* who goes through a relay now: from this computer, straight to those reached directly, through the relay to the rest */
@@ -837,10 +837,10 @@ SK.draw=()=>{const sec=h('section',{id:'comp',cls:'rg-sec'}),Y=KY.data,narrow=D.
   const cutOff=net.filter(x=>x[2]==='not reached: the relay is down').map(x=>x[0]);
   if(cutOff.length)sec.append(h('p',{cls:'say m'},`${C.list(cutOff)} ${cutOff.length===1?'comes':'come'} through ${relayName||'the relay'}, which this computer cannot reach now. Started again with the line above, it lets ${cutOff.length===1?'it':'them'} through again.`));else sec.append(h('p',{cls:'say m'},anyRelay?`Today ${C.list(net.filter(x=>x[2]==='through the relay').map(x=>x[0]))} ${net.filter(x=>x[2]==='through the relay').length===1?'is':'are'} reached through ${relayName||'a relay'}.`:relay?`Every computer of ${team} that is on is reached directly now; ${relayName} is there for when one is not.`:`${team} has no relay yet: every computer that is on is reached directly, on this network.`))}
  sec.append(h('div',{cls:'rg-keys'},
-  h('div',{},h('p',{cls:'say'},h('b',{},`${C.poss(team)} key`)),h('code',{cls:'mono'},Y.team_key),D.lnk(KY.copied==='team'?'Copied':'Copy it',()=>copy(Y.team_key,'team'))),
+  h('div',{},h('p',{cls:'say'},h('b',{},`${C.poss(team)} key`)),h('code',{cls:'mono'},Y.team_key),HUD.kit.act('copy',KY.copied==='team'?'Copied':'Copy it',()=>copy(Y.team_key,'team'),{key:'ky:team'})),
   /* from real data, a team's key is the key of the computer that founded it, so on that computer the two are one */
   Y.machine_key===Y.team_key?h('div',{},h('p',{cls:'say'},h('b',{},'This computer\u2019s key'),h('span',{cls:'m'},` is the same one: ${Y.machine||'this computer'} started ${team}, and a team\u2019s key is the key of the computer that started it. A relay asks for a computer\u2019s key when it lets one computer through by itself.`))):
-  h('div',{},h('p',{cls:'say'},h('b',{},'This computer\u2019s key'),h('span',{cls:'m'},', which a relay asks for when it lets one computer through by itself.')),h('code',{cls:'mono'},Y.machine_key),D.lnk(KY.copied==='machine'?'Copied':'Copy it',()=>copy(Y.machine_key,'machine')))));
+  h('div',{},h('p',{cls:'say'},h('b',{},'This computer\u2019s key'),h('span',{cls:'m'},', which a relay asks for when it lets one computer through by itself.')),h('code',{cls:'mono'},Y.machine_key),HUD.kit.act('copy',KY.copied==='machine'?'Copied':'Copy it',()=>copy(Y.machine_key,'machine'),{key:'ky:machine'}))));
  sec.append(h('p',{cls:'say m'},'Neither key is a secret: a key says who a computer or a team is, and lets no one in alone.'),D.row(back()));
  D.mount(sec)};
 

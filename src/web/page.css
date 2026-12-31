@@ -1220,6 +1220,7 @@ button.mr9b:hover .mr9n b{text-decoration:underline;text-decoration-thickness:2p
 /* under 560: who worked how long, as one sentence */
 .cv-who{margin:18px 0 0;font-size:16px;line-height:22px;color:var(--mid);max-width:60ch}.cv-who b{color:var(--ink);font-weight:600}
 #cover .tm-how{margin-top:26px}
+#side9 .tm-ways{margin-top:12px}
 /* states without lanes */
 .cv-kr{position:relative}
 .cv-krl{position:absolute;margin:0;font-size:15px;line-height:20px;color:var(--mid);white-space:nowrap}.cv-krl b{color:var(--ink);font-weight:600}
@@ -1587,7 +1588,7 @@ textarea.f9{resize:none;overflow:hidden;min-height:0;display:block;white-space:p
 
 /* lane reach: boxes */
 .bx9>.say.m{margin-bottom:14px}
-.bx9a{white-space:nowrap}.bx9 .sent2 .bx9a .lnk{margin-left:12px}.bx9 .sent2 .bx9a .lnk:first-child{margin-left:0}
+.bx9r{display:flex;align-items:flex-start;gap:12px;max-width:640px}.bx9r .sent2{flex:1;min-width:0;margin:0}.bx9a{flex:none;display:flex;gap:2px;margin-top:-5px}
 .bx9 .sent2 b{font-weight:600}
 .bx9f{margin:-2px 0 16px}.bx9f .f9{max-width:320px;margin-bottom:10px}
 .bx9 .sure{margin:0 0 18px}
