@@ -96,6 +96,7 @@ the same at each drawing: by it the control stays in place when the screen is dr
 | `K.band({key,who,label,stops:[[value,icon,says]],at,wait,set,empty,none,fixed})` | how far; `empty` when nothing at all is a choice |
 | `K.sw({key,icon,word,sub,on,set,off,busy})` | on or off |
 | `K.one({key,label,opts:[[value,word,icon]],at,set})` | one of a few |
+| `K.list({label,opts:[[value,word]],at,set})` | one of many: the chosen one in an outline, the others when pressed |
 | `K.who({key,label,people,on:Set,wait:Set,set,say,fixed})` | which people |
 | `K.span({key,label,from,to,set})` | from when to when, on a bar from noon to noon |
 | `K.come(e)`, `K.leave(e,how,ms)` | what opens under the header; the picture of what closes (`side`, `drop`, `fade`), before it is removed |

@@ -2057,7 +2057,7 @@ ul.tsk9f{display:block;list-style:none;margin:0;padding:0;font-size:14px;line-he
 .hap9{margin:0 28px;padding:22px 0 30px;border-top:1px solid var(--rule)}@media(max-width:899px){.hap9{margin:0 16px}}
 .hap9 h2{margin:0 0 8px;font-size:15px;line-height:20px;font-weight:600}
 .hap9a{display:grid;grid-template-columns:minmax(0,1fr) 360px;column-gap:34px;align-items:start}.hap9a>*{grid-column:1}.hap9a>.hap9k{grid-column:2;grid-row:2}.hap9a.one{grid-template-columns:minmax(0,1fr)}.hap9a.one>.hap9k{grid-column:1;grid-row:auto}
-.hap9f{margin:2px 0 14px;font-size:14px;line-height:22px;color:var(--mid)}.hap9fr{display:flex;flex-wrap:wrap;align-items:center;gap:12px 14px}.hap9fl{margin:8px 0 0;font-size:13px;line-height:18px}.hap9pk .pick{font-size:14px;font-weight:500;color:var(--ink);text-decoration-thickness:1px;text-underline-offset:4px}
+.hap9f{margin:2px 0 14px;font-size:14px;line-height:22px;color:var(--mid)}.hap9fr{display:flex;flex-wrap:wrap;align-items:center;gap:12px 14px}.hap9fl{margin:8px 0 0;font-size:13px;line-height:18px}
 .hap9l>li.part{opacity:0}.hap9l{scroll-snap-type:y proximity}.hap9l>li{scroll-snap-align:end}.hap9l{position:relative;list-style:none;margin:0;padding:0 0 2px;max-height:416px;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;border-radius:2px}
 .hap9r,.hap9g,.hap9l>.hap9e{display:grid;grid-template-columns:52px 22px minmax(0,1fr);align-items:baseline;padding:4px 0;font-size:14px;line-height:19px;color:var(--mid)}
 .hap9r time,.hap9g time{font-variant-numeric:tabular-nums;color:var(--mid)}.hap9r>i{align-self:start;margin-top:8px;/* on the first line's words */width:14px;height:3px;border-radius:2px;background:var(--who)}
@@ -2448,4 +2448,9 @@ header.kl9>.kb9,header .kl9>.kb9,header .kl9>.told9a .kb9{align-self:center;marg
 @media(prefers-reduced-motion:reduce){.run9l{display:none}.rdr9,.rd9l i{animation:none;transform:none}}
 .door9>b{display:flex;align-items:center;gap:10px;height:22px}.door9>b>.kb9.kb9{flex:none;margin:0;position:static;transform:none}.door9>b>.kb9 .ic9{width:18px;height:18px}
 /* work asked for on its way: the strand stands where the buttons did (tasks.js) */.tsk9g{display:block;min-height:40px}.tsk9g>.as{margin:2px 0 0}.tsk9a>.rch9{margin:-1px 0 4px}
-.en .two>.kb9.kb9{align-self:center;margin:0 0 0 4px;position:static;transform:none}.en .two>.kb9 .ic9{width:18px;height:18px}
+.en .two>.kb9.kb9{align-self:center;margin:0 0 0 4px;position:relative;inset:auto;transform:none}.en .two>.kb9 .ic9{width:18px;height:18px}
+/* one of many (K.list): the outline of the choices beside it, and its mark on the one chosen */
+.kl9p>.pick{display:inline-flex;align-items:center;gap:6px;min-height:34px;max-width:100%;padding:0 10px 0 14px;border-radius:17px;box-shadow:inset 0 0 0 1.5px var(--bar);font-size:14px;line-height:18px;font-weight:500;text-decoration:none;text-align:left;overflow-wrap:anywhere}.kl9p>.pick:hover{box-shadow:inset 0 0 0 1.5px var(--ink)}
+.kl9p>.opts9{display:flex;gap:4px;margin:0}.kl9p>.opts9 button{min-height:34px;max-width:100%;padding:0 14px;border-radius:17px;font-size:14px;line-height:18px;text-align:left;text-decoration:none;overflow-wrap:anywhere;--ibg:transparent}.kl9p>.opts9 button[aria-pressed=true]{background:var(--ink);color:var(--bg);font-weight:500}
+.kl9p:has(>.opts9){flex-basis:100%}.kl9p :is(.pick,.opts9 button):focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+#ask9 .tsk9s.from9{margin:18px 0 0}#ask9>[data-k='tsk:more:add']{margin-top:8px}

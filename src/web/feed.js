@@ -139,7 +139,7 @@ function filters(P){const[ps,ag]=whose(P),K=HUD.kit,me=C.me(),go=(k,v)=>{ui[k]=v
  return h('div',{cls:'hap9f'},h('div',{cls:'hap9fr'},row),...left9(P).map(t=>h('p',{cls:'hap9fl'},t)))}
 /* one of a few, all in view on one line; a list that opens where there are more, or their words are longer than the column */
 function choice(key,label,at,opts,set){if(opts.length<=4&&opts.reduce((n,o)=>n+o[1].length+4,0)<=46)return HUD.kit.one({key,label,opts,at,set});
- const cur=opts.find(o=>o[0]===at)||opts[0];return h('span',{cls:'hap9pk'},D.pick(cur[1],opts,set,label))}
+ return HUD.kit.list({label,opts,at,set})}
 /* where: offered only where there is more than one to choose from */
 function where9(P){const W=wheres(P),set=k=>v=>{ui[k]=v;ui.follow=true;SHOW=PAGE;moved()},out=[];
  if(W.repos.length>1||ui.repo)out.push(choice('hap9:repo','In which repository',ui.repo,[['','Every repository'],...W.repos.map(r=>[r,r])],set('repo')));
