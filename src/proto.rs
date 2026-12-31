@@ -1898,6 +1898,9 @@ pub struct LivePage {
     /// join's rows have them (an input's row, then its receipts), so the page says it where it was written.
     #[serde(default)]
     pub mine: Vec<JoinRow>,
+    /// A guest's page: the host's Huddle takes a waiting suggestion back out when its writer asks.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub takes_out: bool,
     /// A host's page: what a window of Huddle's that is up now asks about this session, when something other than
     /// this page opened it (an agent's tool, a command), so the page says that it waits and for what.
     #[serde(default)]

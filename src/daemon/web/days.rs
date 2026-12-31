@@ -105,6 +105,7 @@ impl Daemon {
                 Ok(out)
             })
             .unwrap_or_default();
+        let told = self.told_open();
         let first_name = |mut v: Vec<String>| {
             v.sort();
             v.into_iter().next()
@@ -139,8 +140,12 @@ impl Daemon {
                     None => continue,
                 }
             };
-            let running =
-                !gone && !s.ended && online.get(&s.origin).copied().unwrap_or(false) && now - s.last < RUNNING_MS;
+            let over = told.get(&s.origin).is_some_and(|t| t.gone(&s.session, &s.label, &s.agent, s.last, now));
+            let running = !gone
+                && !over
+                && !s.ended
+                && online.get(&s.origin).copied().unwrap_or(false)
+                && now - s.last < RUNNING_MS;
             // its stretches of work: a session quiet for an hour and more (its host's laptop shut at night, Go live
             // the next morning) is drawn where it worked, never as one band through the quiet hours
             let mut worked =

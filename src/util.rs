@@ -423,6 +423,7 @@ impl NoWindow for tokio::process::Command {
 }
 
 static WOKE_AT: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::new(0);
+static STOOD_MS: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::new(0);
 
 /// Notes, from a thread that ticks each second, when this process stood still for ten seconds or more (the computer
 /// slept, or the process was stopped): a link that closes just after says nothing of the other computer.
@@ -433,6 +434,7 @@ pub fn watch_stalls() {
             std::thread::sleep(std::time::Duration::from_secs(1));
             let n = now_ms();
             if n - last >= 10_000 {
+                STOOD_MS.store(n - last, std::sync::atomic::Ordering::Relaxed);
                 WOKE_AT.store(n, std::sync::atomic::Ordering::Relaxed);
             }
             last = n;
@@ -444,6 +446,11 @@ pub fn watch_stalls() {
 pub fn woke_within(ms: i64) -> bool {
     let w = WOKE_AT.load(std::sync::atomic::Ordering::Relaxed);
     w > 0 && now_ms() - w < ms
+}
+
+/// How long this process stood still, if it came back within the last `ms` milliseconds; else 0.
+pub fn stood_still_ms(ms: i64) -> i64 {
+    if woke_within(ms) { STOOD_MS.load(std::sync::atomic::Ordering::Relaxed) } else { 0 }
 }
 
 #[cfg(test)]
