@@ -101,6 +101,10 @@ or keeps someone out. Everything else is written here and does not hold anything
   yet measured on a real network with many Huddles. An invitation carries its own address and does not depend on this.
 - Who was handed a session's answers is known only to its host's page and to that person's: another guest reads "Only
   alice can answer" also when carol may. The host's info would have to carry it to every guest.
+- One who left a live session and is asked in again has two buttons for one thing, Join again and Look. Look also answers
+  who asked; one of the two could go, once Join again answers too.
+- As a guest joins again, the first line of the side stands over "Sees" under their name for about 0.2 s, until the
+  strands' row has its new height.
 - A live session's strands stand 56 px apart and those of an ended one 47 px: they move once when it ends.
 - A teammate's session is drawn twice: on its own page (`P9.outside`) and, for one of many files opened from the day, by
   its folders (`HUD.screens.theirs`), whose times are those of the turn, not of the file. The second has its own place in
