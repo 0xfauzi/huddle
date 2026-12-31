@@ -856,8 +856,8 @@ ul.opts9{list-style:none;margin:0 0 14px;padding:0;display:grid;gap:4px}ul.opts9
 .mw9h{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
 .mw9h h2,#side9 .mw9h h2,#side .mw9h h2{flex:1 1 auto;min-width:0;font-size:21px;line-height:25px;letter-spacing:-.025em;font-weight:600;margin:0 0 14px;hyphens:manual;overflow-wrap:normal}.mw9h .nwrap9{white-space:nowrap}
 .mw9h #shut9{flex:none;align-self:flex-start;margin:-7px -14px -7px 0;color:var(--mid)}.mw9h #shut9:hover{color:var(--ink)}
-.mw9ps{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px}.mw9ps .ka9{min-height:34px}
-:is(#side,#side9,#p9) .mw9who .ko9{margin:12px 0 0}
+.mw9ps{display:flex;flex-wrap:wrap;align-items:center;gap:8px 18px}.mw9ps .kb9{margin:-4px -9px}
+:is(#side,#side9,#p9) .mw9who .ko9{margin:12px 0 0}.mw9who[inert] .ko9{box-shadow:none}.mw9who[inert] .ko9 [aria-checked=false]{visibility:hidden}
 .mw9 .mw9w{margin:20px 0 0;border-bottom:3px solid var(--mine)}
 .mw9 .mw9w textarea{display:block;padding:0;min-height:56px;border:0;font:400 19px/26px Host;letter-spacing:-.01em}
 :is(#side,#side9,#p9) .mw9q{margin:0;min-height:56px;font:400 19px/26px Host;letter-spacing:-.01em;text-wrap:pretty;overflow-wrap:anywhere}
@@ -945,14 +945,14 @@ button.mr9b:hover .mr9n b{text-decoration:underline;text-decoration-thickness:2p
 #side9 .mw9,#side9 .mh9{padding-top:6px}#side9:has(>.mw9,>.mh9){padding-left:0}/* (its right keeps the panel's own: the strands end where the page's words do) */#side:has(>.mw9,>.mh9){bottom:0;padding-bottom:20px}
 /* what two people wrote to each other, on the person's place: each message on its writer's rule (as a message quoted in
    Answer), and under each of yours how far it went */
-.mx9{list-style:none;margin:0 0 8px;padding:0}.mx9>li{border-left:5px solid var(--who);padding:2px 0 2px 14px;margin:0 0 18px}
+#mx9h{outline:none}.mx9{list-style:none;margin:0 0 8px;padding:0}.mx9>li{border-left:5px solid var(--who);padding:2px 0 2px 14px;margin:0 0 18px}
 .mx9>li>small{display:block;font-size:14px;line-height:19px;color:var(--mid)}.mx9>li>small b{color:var(--ink);font-weight:600}
 .mx9>li>p{margin:4px 0 0;font-size:17px;line-height:24px;text-wrap:pretty;overflow-wrap:anywhere}
 .mx9>li>small.mono{font-size:13px;margin-top:4px}.mx9p{margin-top:6px}.mx9p .lnk{font-size:14px}
 .mx9r{display:flex;gap:12px;margin:6px 0 0 -14px}.mx9r.no9{margin-left:0}.mx9g{flex:none;overflow:visible}
 .mx9w{display:block;font-size:14px;line-height:22px;color:var(--mid)}.mx9w.mg{font-weight:600;color:var(--ink)}
 .mx9a{display:flex;gap:18px;margin:2px 0 -6px -3px}.mx9e{margin:-6px 0 6px -3px}
-.mx9to{display:flex;align-items:flex-end;gap:4px;margin:0 0 6px}.mx9to textarea{flex:1;min-width:0;height:38px;padding:4px 0 5px;border:0;border-bottom:3px solid var(--mine);font:400 17px/26px Host;overflow:hidden}
+.mx9to{display:flex;align-items:flex-end;gap:4px;margin:0 0 6px}.mx9to textarea{flex:1;min-width:0;height:38px;padding:4px 0 5px;border:0;border-bottom:3px solid var(--mine);font:400 17px/26px Host;overflow:hidden;resize:none}
 /* "Write": the last item of the project's people line */
 #who .mw9go .ka9{color:var(--ink)}#who .mw9p{margin-left:8px;font-size:14px;color:var(--ink);white-space:nowrap}
 #cv>section.sess>svg,#cv>section.sess>.lb{transition:opacity .2s}
