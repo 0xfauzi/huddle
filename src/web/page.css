@@ -2359,3 +2359,15 @@ body:has(#stop) #dock :is(#next,#mail9)>textarea{max-height:min(calc(round(down,
 /* ==== end of the guide ==== */
 /* letting someone watch, before hosting (follow.js): the action on its own line, as Ask someone in below it; no word alone on the line before */
 .lw9{text-wrap:pretty}.lw9>.ka9{display:flex;width:fit-content;margin-top:2px}
+/* asking to look, and the way in, under the drawing: one shape for every state, so nothing above it moves (lookask.js) */
+#dock #next.look9{grid-template-columns:144px minmax(0,1fr) auto calc(min(340px,24vw) + 13px);align-items:baseline}
+#dock #next.look9>label{grid-row:1;align-self:baseline;padding-bottom:0}
+#dock #next.look9>:is(p,div){margin:0}#dock #next.look9>p+p{margin-top:3px}
+#dock #next.look9>.la9,#dock .la9f .btns9{display:contents}
+#dock .la9>*{grid-column:2}#dock .la9>.say9{margin-top:8px}
+#dock .la9:not(.la9f)>button{grid-column:3;grid-row:1/span 4;align-self:center;margin:0 0 0 24px}
+#dock .la9f>label{grid-column:1;grid-row:4;align-self:end;margin:0;padding:0 12px 9px 0;line-height:18px;text-wrap:balance}
+#dock .la9f>textarea{--lh:26px;grid-row:4;margin:10px 0 0;height:38px;min-height:38px;max-height:calc(round(down,32vh - 12px,var(--lh)) + 12px)}
+#dock .la9f .btns9>*{grid-column:2;grid-row:6;justify-self:start;margin-top:8px}
+#dock .la9f .btns9>.k{grid-column:3;grid-row:4;align-self:end;justify-self:end;margin:0 0 0 24px}
+@media(max-width:899px){#dock #next.look9{grid-template-columns:minmax(0,1fr) auto}#dock #next.look9>label{grid-column:1;padding:0 0 2px}#dock #next.look9>*,#dock .la9>*{grid-column:1}#dock .la9:not(.la9f)>button,#dock .la9f .btns9>.k{grid-column:2;margin-left:16px}#dock .la9f>label{grid-column:1;grid-row:5;padding:12px 0 0}#dock .la9f>textarea,#dock .la9f .btns9>.k{grid-row:6}#dock .la9f>textarea{margin-top:4px}#dock .la9f .btns9>*{grid-column:1;grid-row:7}#dock .la9f .btns9>.k{grid-column:2;grid-row:6}}

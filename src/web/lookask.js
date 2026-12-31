@@ -24,7 +24,8 @@ L.at=(S,o9a={})=>{const st=HUD.room?.strip;if(!st||!S?.host||S.host===C.me?.())r
  ta.value=words.get(S.sid)||'';ta.oninput=()=>{words.set(S.sid,ta.value);ta.style.height='0';ta.style.height=ta.scrollHeight+'px'};
  const send=()=>HUD.room.act({act:'look',host,session:S.s?.label||S.sid,words:(words.get(S.sid)||'').trim()},()=>{open.delete(S.sid);words.delete(S.sid);/* asked again after the right was taken back: once it is given, the page comes back in by itself (follow.js) */if(o9a.again)L.again.add(S.sid)});
  ta.onkeydown=e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();send()}e.stopPropagation()};
- return h('div',{cls:'ask9 room9f la9f'},h('h3',{},`Ask ${host} to look at ${lab} with you`),h('label',{cls:'lbx',for:'la9w'},`Why (${host} reads it first)`),ta,
+ /* under the drawing (page.js puts the box there) it is as the box to write in: the words beside their label, Ask at their end */const q9=`Ask ${host} to look at ${lab} with you`;
+ return h('div',{cls:o9a.again?'ask9 room9f la9f':'la9 la9f',role:'group','aria-label':q9},o9a.again?h('h3',{},q9):null,h('label',{cls:'lbx',for:'la9w'},`Why (${host} reads it first)`),ta,
   p&&!p.online?h('p',{cls:'say9'},`${host} is offline. It waits for ${host}\u2019s computer.`):null,
   h('div',{cls:'btns9'},btn(`Ask ${host}`,send,'k s'),lnk('Not now',()=>{open.delete(S.sid);C.redraw()})))};
 /* how an ask stands, as the strip says it, in the asker's words */

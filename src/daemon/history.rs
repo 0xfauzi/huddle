@@ -925,7 +925,9 @@ impl Daemon {
             let g = self.inner.lock().unwrap();
             let events = g.store.activity_range(since, Some(until))?;
             let earlier_from = if keep_ms > 0 { now - keep_ms } else { since - 7 * 86_400_000 };
-            let earlier = g.store.activity_range(earlier_from.min(since), Some(since))?;
+            // For one session, only its own: a page opens a session with this, and reading all that is kept made it wait
+            // (150 ms with 40,000 events here).
+            let earlier = g.store.activity_range_of(earlier_from.min(since), Some(since), session.as_deref())?;
             let overlaps = g.store.overlap_range(since, Some(until))?;
             let messages = g.store.mail_kept(since, until, 2000)?;
             // What waits for the person is chosen by "not seen and not answered", never by the day it was written: what
@@ -942,6 +944,18 @@ impl Daemon {
         let mut by_session: BTreeMap<(String, String), Vec<&Event>> = BTreeMap::new();
         for e in &events {
             by_session.entry((e.origin.clone(), e.ev.session.clone())).or_default().push(e);
+        }
+        // A day does not end at midnight: a session that is open now belongs to it, also when it has done nothing in it
+        // yet. Open is what its own machine says (its sessions here, a teammate's presence), never how long it is quiet.
+        if until >= now {
+            let mut open: BTreeMap<(String, String), Vec<&Event>> =
+                self.open_sessions().into_iter().filter(|k| !by_session.contains_key(k)).map(|k| (k, vec![])).collect();
+            for e in &earlier_events {
+                if let Some(evs) = open.get_mut(&(e.origin.clone(), e.ev.session.clone())) {
+                    evs.push(e);
+                }
+            }
+            by_session.extend(open.into_iter().filter(|(_, evs)| !evs.is_empty() && !ended(evs)));
         }
         let kept = self.hist.with(|h| h.sessions_between(since, until)).unwrap_or_default();
         let live_ids = self.live_running_ids();
@@ -1642,6 +1656,24 @@ impl Daemon {
         for (key, l) in &g.live {
             if let (Some((st, _)), Ok(Some(id))) = (&l.status, g.store.activity_session_of(key)) {
                 out.insert(id, st.clone());
+            }
+        }
+        out
+    }
+
+    /// The sessions open now, by machine and activity id: this machine's own, and those that teammates' machines that
+    /// are online tell of.
+    fn open_sessions(&self) -> std::collections::HashSet<(String, String)> {
+        let me = self.key.public().to_string();
+        let remotes = self.net().map(|n| n.remotes()).unwrap_or_default();
+        let mut out = std::collections::HashSet::new();
+        for (peer, r) in remotes.iter().filter(|(_, r)| r.online) {
+            out.extend(r.presence.sessions.iter().filter_map(|s| s.activity.clone()).map(|id| (peer.to_string(), id)));
+        }
+        let g = self.inner.lock().unwrap();
+        for key in g.live.keys() {
+            if let Ok(Some(id)) = g.store.activity_session_of(key) {
+                out.insert((me.clone(), id));
             }
         }
         out

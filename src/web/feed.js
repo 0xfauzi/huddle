@@ -35,7 +35,7 @@ function people(){if(Date.now()-PEOPLE_AT<15000)return;PEOPLE_AT=Date.now();API.
 
 /* ---------- words ---------- */
 const pl=(n,w)=>C.plural(n,w).replace(' ','\u00a0');
-const ago=(ms,now=Date.now())=>{const m=Math.max(0,Math.round((now-ms)/MIN));return m<1?'just\u00a0now':m<60?`${pl(m,'minute')}\u00a0ago`:'at\u00a0'+at9(ms)};
+const ago=(ms,now=Date.now())=>{const m=Math.max(0,Math.round((now-ms)/MIN));return m<1?'just\u00a0now':m<60?`${pl(m,'minute')}\u00a0ago`:(w=>/^\d/.test(w)?'at\u00a0'+w:w)(at9(ms))};
 const for9=(ms,now=Date.now())=>{const m=Math.round((now-ms)/MIN);return m>=1&&m<60?` for ${pl(m,'minute')}`:` since\u00a0${at9(ms)}`};
 function at9(ms){return ms>=new Date().setHours(0,0,0,0)?C.hm(ms):C.dayWord(ms)+' '+C.hm(ms)}
 const you=p=>p===C.me()?'you':p,You=p=>p===C.me()?'You':p;

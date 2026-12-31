@@ -1997,15 +1997,16 @@ impl Daemon {
         let mut view_at = tokio::time::Instant::now() - Duration::from_secs(VIEW_CHECK_SECS);
         let mut rights = self.rights_moved.load(std::sync::atomic::Ordering::Relaxed);
         let mut ping_at = tokio::time::Instant::now();
-        if tx.send(line(json!({ "k": "hello" }))).await.is_err() {
-            return;
-        }
         // What is for the person: told to this page from now on (`foryou`); what waits, at once.
         let (mut told_after, mut told_hash) = (self.foryou_seq(), None);
         let mut confirms = self.confirm_moves.load(std::sync::atomic::Ordering::Relaxed);
         let mut said_bye = false;
         let mut pieces_sent = HashMap::new();
+        // Said in the first line too: the team may have been made between the page's first look and this stream.
         let mut in_team = self.net().is_some();
+        if tx.send(line(json!({ "k": "hello", "team": in_team }))).await.is_err() {
+            return;
+        }
         loop {
             // Restarting: the page's code to come back with, once. A stop says nothing: the stream ends.
             let bye = {

@@ -18,6 +18,21 @@ def open_bobs(P, who):
     time.sleep(2)
 
 
+BAND = """(()=>{const r=document.querySelector('#braid path,#braid rect')?.getBoundingClientRect(),n=document.querySelector('#next'),
+ b=[...n.querySelectorAll('*')].map(e=>e.getBoundingClientRect()).filter(q=>q.width),d=document.querySelector('#dock').getBoundingClientRect();
+ return{y:r?Math.round(r.top*10)/10:null,docked:!!n.closest('#dock'),cut:b.filter(q=>q.right>innerWidth+.5||q.bottom>innerHeight+.5||q.top<d.top-.5).length}})()"""
+
+
+def looks(P, who, name, seen):
+    """The state at the sizes that count, light and dark: where the drawing stands, and that the box is whole."""
+    for tag, w, h, dark in (("1280", 1280, 640, True), ("720", 720, 900, False), ("1440", 1440, 900, False)):
+        P.do(who, "size", width=w, height=h)
+        P.do(who, "dark", dark=dark)
+        time.sleep(1.2)
+        P.shot(who, f"{name}-{tag}")
+        seen.setdefault(tag, []).append((name, P.do(who, "eval", js=BAND)))
+
+
 def main():
     P = fp.Part("lookask", {"alice": "mbp", "bob": "xps", "carol": "fw"})
     try:
@@ -44,16 +59,17 @@ def main():
         os.chdir(here)
 
         fp.live(P, "bob")
+        seen = {}
         open_bobs(P, "carol")
         P.check("carol: Ask to look where she cannot join yet", "Ask bob to look at web-claude with you" in fp.buttons(P, "carol"),
                 fp.buttons(P, "carol"))
-        P.shot("carol", "lookask-before")
+        looks(P, "carol", "before", seen)
         P.click("carol", "Ask bob to look at web-claude with you")
         P.fill("carol", "Why (bob reads it first)", "can we look at your retry.py change together?")
-        P.shot("carol", "lookask-form")
+        looks(P, "carol", "form", seen)
         P.click("carol", "Ask bob")
         P.see("carol", "Asked bob to let you look at web-claude", ms=15000)
-        P.shot("carol", "lookask-asked")
+        looks(P, "carol", "asked", seen)
         P.open_huddle("bob")
         P.see("bob", "carol asks to look at web-claude with you", ms=20000)
         P.check("bob reads carol's words first, with Share it and Not now",
@@ -68,7 +84,10 @@ def main():
         P.check("the window names carol and the session", "carol" in w and "web-claude" in w, w)
         P.check("carol can join now", ps.until(lambda: "Join" in fp.buttons(P, "carol") or None, 30) is not None,
                 fp.buttons(P, "carol"))
-        P.shot("carol", "lookask-shared")
+        looks(P, "carol", "shared", seen)
+        for tag, L in seen.items():
+            P.check(f"at {tag} the drawing stands still from before the ask until she may join, and the box is whole",
+                    all(x["docked"] and not x["cut"] for _, x in L) and len({x["y"] for _, x in L}) == 1, L)
         logs = "".join(open(os.path.join(P.hh(w_), f)).read() for w_ in ("bob", "carol") for f in os.listdir(P.hh(w_))
                        if f.endswith(".log"))
         P.check("no panic in the logs", "panicked" not in logs)

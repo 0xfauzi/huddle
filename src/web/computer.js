@@ -263,7 +263,7 @@ function agentsLay(box){box.replaceChildren();
 const reach=a=>{const x=a.health;if(!x)return'';const l=x.last,n=x.connected,t=[];
  const LASTAT={start:'Its last session began',prompt:'Its last prompt came',tool:'Its last tool call came',stop:'Its last turn ended',end:'Its last session ended'};
  if(!l)t.push(x.program?`Nothing has come from it yet: start ${a.name} in a project folder${/^(claude|gemini)$/.test(a.id)?', say yes if it asks to trust the folder,':''} and send one prompt.`:`Nothing has come from it, and its program is not on this computer\u2019s PATH: start ${a.name} the way you usually do and send one prompt.`);
- else{const said=`${LASTAT[l.event]||'Huddle last heard from it'} at ${D.when(l.at)}`;
+ else{const said=`${LASTAT[l.event]||'Huddle last heard from it'} ${D.today(l.at)?'at ':''}${D.when(l.at)}`;
   t.push(l.before_start?`${said}, before Huddle started again at ${D.when(x.started_at)}. Whether it still reaches Huddle is not known until its next prompt.`:said+'.')}
  if(x.hooks_only&&!n)t.push(`${x.hooks_only>1?x.hooks_only+' of its sessions reach':'A session of it reaches'} Huddle without Huddle\u2019s tools: start ${x.hooks_only>1?'them':'it'} again${a.id==='claude'?' (/exit, then claude --continue)':''}.`);
  else if(n)t.push(`${n>1?n+' of its sessions have had':'Its open session has had'} Huddle\u2019s tools${x.since?` since ${D.when(x.since)}`:''}.`);

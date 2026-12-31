@@ -2285,11 +2285,16 @@ impl Store {
 
     /// Events from `since` on, before `until` (None: up to now and later), in id order.
     pub fn activity_range(&self, since: i64, until: Option<i64>) -> Result<Vec<Event>> {
-        let mut statement = self
-            .db
-            .prepare_cached(&format!("SELECT {ACTIVITY_COLS} FROM activity WHERE at >= ?1 AND at < ?2 ORDER BY id"))?;
+        self.activity_range_of(since, until, None)
+    }
+
+    /// `activity_range`, of one session only where it is given.
+    pub fn activity_range_of(&self, since: i64, until: Option<i64>, session: Option<&str>) -> Result<Vec<Event>> {
+        let mut statement = self.db.prepare_cached(&format!(
+            "SELECT {ACTIVITY_COLS} FROM activity WHERE at >= ?1 AND at < ?2 AND (?3 IS NULL OR session = ?3) ORDER BY id"
+        ))?;
         let events = statement
-            .query_map(params![since, until.unwrap_or(i64::MAX)], activity_event)?
+            .query_map(params![since, until.unwrap_or(i64::MAX), session], activity_event)?
             .collect::<rusqlite::Result<_>>()?;
         Ok(events)
     }
