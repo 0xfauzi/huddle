@@ -646,7 +646,7 @@ R.teamRights=(S9,w,o={})=>{
  const after=async(r,said)=>{if(!r.ok)return;noteLate(r.taken);s.said=said;s.err=null;/* a right taken back: the sentence that said it was given is not true any more */if(s.give?.said)s.give=null;C.say(said);await personLoad(w);o.changed?.()};
  const take=async g=>{const r=await D.ask('rtake',g.grantor===me?API.revoke(g.id):API.drop(g.id));await after(r,takeWords(g,r,me));if(!r.ok)return;
   /* the keyboard stays where it was: on the next Take back of the list, else on the line that says it was taken back; never on a button further down (Take out) */
-  const back=()=>{const L=document.querySelector('#side9 ul.l9 button[aria-label^="Take back:"],#side9 .kn9 button.in');if(L){L.focus();return}const d=document.querySelector('#side9 [data-k=said9]')||[...document.querySelectorAll('#side9 h3')].find(e=>/ may, in your sessions$/.test(e.textContent));if(d){d.tabIndex=-1;d.focus()}};
+  /* (the header has the way back wherever there is a team; without one there is no header) */const back=()=>{const L=document.querySelector('#side9 ul.l9 button[aria-label^="Take back:"],#side9 .kn9 button.in');if(L){L.focus();return}const d=document.querySelector('#side9 [data-k=said9]')||[...document.querySelectorAll('#side9 h3')].find(e=>/ may, in your sessions$/.test(e.textContent));if(d){d.tabIndex=-1;d.focus()}};
   /* (once now, and once after the drawings this change brings have settled) */requestAnimationFrame(back);setTimeout(back,400)};
  /* what they may do over a whole project you share: a band in their colour, see, write, allow, filled from the left.
     The daemon keeps each right apart, so the band is drawn only where what they hold fills it from the left; raising
@@ -744,7 +744,7 @@ const SR={};HUD.screens.report=SR;
 SR.open=()=>{RP.saved=null;RP.data=null;RP.err=null;API.report().then(r=>{RP.data=r;C.redraw()},e=>{RP.err=e.message;C.redraw()})};
 SR.head=()=>HUD.screens.team?.head?.();
 SR.draw=()=>{const sec=h('section',{id:'comp',cls:'rg-sec'}),RPd=RP.data,narrow=D.narrow();
- if(!RPd){if(!RP.err){const w=HUD.teamdraw.reading(sec.id,'Huddle is checking this computer, the network and the agents');w.append(D.row(back()));D.mount(w);return}sec.append(h('h1',{cls:'lede c rg-v'},'Huddle could not write the report.',h('span',{},' '+RP.err)),D.row(back()));D.mount(sec);return}
+ if(!RPd){if(!RP.err){const w=HUD.teamdraw.reading(sec.id,'Huddle is checking this computer, the network and the agents');D.mount(w);return}sec.append(h('h1',{cls:'lede c rg-v'},'Huddle could not write the report.',h('span',{},' '+RP.err)));D.mount(sec);return}
  const lines=RPd.text.replace(/\n+$/,'').split('\n'),probs=lines.filter(l=>/^\s+PROBLEM\s/.test(l)).length,unk=lines.filter(l=>/^\s+unknown\s/.test(l)).length,rm=RPd.removed||[];
  const names=/names of the team/.test((RPd.holds||[]).join(' '));
  sec.append(h('h1',{cls:'lede c rg-v'},RP.saved?'Saved.':'Read it before you send it.',h('span',{},` It names ${ui.T?.name||HUD.state?.team?.name||'the team'}${names?', its people and computers, and the address teammates reach this one at':''}.${rm.length?` ${R.cap(C.list(rm.map(what)))} ${rm.length>1?'are':'is'} taken out.`:' Nothing private was found in it to take out.'}`)));
@@ -760,8 +760,8 @@ SR.draw=()=>{const sec=h('section',{id:'comp',cls:'rg-sec'}),RPd=RP.data,narrow=
  const side=h('div',{cls:'rg-rside'});grid.append(side);
  side.append(h('p',{cls:'sent2'},probs||unk?`${probs?C.plural(probs,'problem'):'No problem'}${unk?` and ${unk} that could not be checked`:''}. `:'Every check passed. ',h('span',{cls:'m'},probs&&unk?'The bars are the problems; the ring, what could not be checked.':probs?`The bar${probs>1?'s are the problems':' is the problem'}; the dots passed.`:unk?'The ring is what could not be checked.':'Each dot is a check that passed.')));
  side.append(h('p',{cls:'say m'},rm.length?`Taken out before you see it: ${C.list(rm.map(r=>`${what(r)} (${r.count===1?'once':r.count===2?'twice':r.count+' times'})`))}.${rm.some(r=>r.what==='home folder')?' Your home folder is written as ~.':''}`:'Nothing was taken out: no home folder, account name or email address was in it.'));
- if(RP.saved)side.append(D.done(`Saved as ${RPd.file} in your downloads.`),D.row(back()));
- else side.append(D.row(D.btn('Save the report',()=>{saveFile(RPd.file,RPd.text,'text/plain');RP.saved=Date.now();C.say(`Saved as ${RPd.file}.`);C.redraw()},'k o'),back()));
+ if(RP.saved)side.append(D.done(`Saved as ${RPd.file} in your downloads.`));
+ else side.append(D.row(D.btn('Save the report',()=>{saveFile(RPd.file,RPd.text,'text/plain');RP.saved=Date.now();C.say(`Saved as ${RPd.file}.`);C.redraw()},'k o')));
  if(narrow)grid.prepend(side);
  D.mount(sec)};
 
@@ -794,9 +794,9 @@ SC.draw=()=>{const sec=h('section',{id:'comp',cls:'rg-sec'}),st=CK.st;
   sec.append(h('h1',{cls:'lede c rg-v'},'Check a record someone sent you.',h('span',{},' Huddle checks every signature, and that no row is missing, changed or used twice. Nothing leaves this computer.')));
   const drop=h('div',{cls:'rg-drop'+(st==='over'?' over':'')},h('p',{cls:'big'},st==='over'?'Let go to check it.':['Drop the file here, or ',h('label',{for:'rgf'},'choose it'),'.']),inp,emptyRecord(st));
   drop.ondragover=e=>{e.preventDefault();if(CK.st!=='over'){CK.st='over';C.redraw()}};drop.ondragleave=()=>{CK.st='choose';C.redraw()};drop.ondrop=e=>{e.preventDefault();readRecord(e.dataTransfer.files[0])};
-  sec.append(drop,h('p',{cls:'say m'},'Its sender saves it from their record with \u201cSave a copy\u201d.'),D.row(back()));D.mount(sec);return}
+  sec.append(drop,h('p',{cls:'say m'},'Its sender saves it from their record with \u201cSave a copy\u201d.'));D.mount(sec);return}
  if(st==='checking'){sec.append(h('h1',{cls:'lede c rg-v'},`Checking ${CK.file}\u2026`,h('span',{},` ${C.plural((CK.copy?.rows||[]).length,'row')}.`)),h('div',{cls:'rg-drop'},emptyRecord('checking')));D.mount(sec);return}
- if(st==='unreadable'){sec.append(h('h1',{cls:'lede c rg-v'},'That is not an approval record.',h('span',{},' '+(CK.err||''))),D.row(HUD.kit.act('file','Choose another file',()=>{SC.open();C.redraw()}),back()));D.mount(sec);return}
+ if(st==='unreadable'){sec.append(h('h1',{cls:'lede c rg-v'},'That is not an approval record.',h('span',{},' '+(CK.err||''))),D.row(HUD.kit.act('file','Choose another file',()=>{SC.open();C.redraw()})));D.mount(sec);return}
  const res=CK.res,r=res.report||{},c=r.counts||{},who=res.person||CK.copy.person||'their',mach=res.machine_name||'their computer',dd=daysOf(CK.copy),bad=st==='bad',other=st==='other';
  const fail=(r.failures||[])[0],badRow=fail?(CK.copy.rows||[]).find(x=>x.seq===fail.seq):null,nf=(r.failures||[]).length;
  const span=dd?dd.span:'';
@@ -815,7 +815,7 @@ SC.draw=()=>{const sec=h('section',{id:'comp',cls:'rg-sec'}),st=CK.st;
  const facts=bad?`Each row is signed by the computer that wrote it and holds the one before it, so a changed row shows, and the rest are still checked. What row ${fail?.seq} says now cannot be trusted; ask ${who} for the record again.`:
   other?'Every row is signed and none is missing, but by computers this team does not know. Ask the sender which team it is from.':
   `Every row is signed by the computer that wrote it; none is missing or used twice.${c.guest_turns?` ${C.plural(c.guest_turns,'turn')} ${c.guest_turns===1?'was':'were'} by a guest.`:''}${c.driver_changes?` The driver changed ${c.driver_changes===1?'once':c.driver_changes===2?'twice':c.driver_changes+' times'}.`:''}${res.commands_left_out?' Its commands were left out by its sender; the rest is whole.':''}`;
- sec.append(h('p',{cls:'sent2 rg-facts'},facts),h('p',{cls:'say m'},`From ${CK.file}, saved on ${mach}${res.exported_at?` on ${D.day(res.exported_at)} at ${hm(res.exported_at)}`:''}. Checked here at ${hm(Date.now())}.`),D.row(HUD.kit.act('file','Check another file',()=>{SC.open();C.redraw()}),back()));
+ sec.append(h('p',{cls:'sent2 rg-facts'},facts),h('p',{cls:'say m'},`From ${CK.file}, saved on ${mach}${res.exported_at?` on ${D.day(res.exported_at)} at ${hm(res.exported_at)}`:''}. Checked here at ${hm(Date.now())}.`),D.row(HUD.kit.act('file','Check another file',()=>{SC.open();C.redraw()})));
  D.mount(sec)};
 
 /* ---------- This computer, less often: a relay server of the team's own, and the keys it needs ---------- */
@@ -855,7 +855,7 @@ SK.draw=()=>{const sec=h('section',{id:'comp',cls:'rg-sec'}),Y=KY.data,narrow=D.
   /* from real data, a team's key is the key of the computer that founded it, so on that computer the two are one */
   Y.machine_key===Y.team_key?h('div',{},h('p',{cls:'say'},h('b',{},'This computer\u2019s key'),h('span',{cls:'m'},` is the same one: ${Y.machine||'this computer'} started ${team}, and a team\u2019s key is the key of the computer that started it. A relay asks for a computer\u2019s key when it lets one computer through by itself.`))):
   h('div',{},h('p',{cls:'say'},h('b',{},'This computer\u2019s key'),h('span',{cls:'m'},', which a relay asks for when it lets one computer through by itself.')),h('code',{cls:'mono'},Y.machine_key),HUD.kit.act('copy',KY.copied==='machine'?'Copied':'Copy it',()=>copy(Y.machine_key,'machine'),{key:'ky:machine'}))));
- sec.append(h('p',{cls:'say m'},'Neither key is a secret: a key says who a computer or a team is, and lets no one in alone.'),D.row(back()));
+ sec.append(h('p',{cls:'say m'},'Neither key is a secret: a key says who a computer or a team is, and lets no one in alone.'));
  D.mount(sec)};
 
 /* ---------- the project panel (day.js asks for it) ----------

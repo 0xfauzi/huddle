@@ -650,7 +650,7 @@ static SMALL_STYLE: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
          --mid:light-dark(#62626a,#a3a3ab);--bar:light-dark(#c9c9c7,#4a4b51);--inv:light-dark(#fff,#101113)}}\
          body{{margin:0;background:var(--bg);color:var(--ink);font:400 15px/21px Host,ui-sans-serif,system-ui,\
          sans-serif;-webkit-font-smoothing:antialiased}}\
-         header{{font-weight:600;padding:56px 28px 0}}main{{padding:0 28px 56px;max-width:50em}}\
+         header{{font-weight:600;padding:34px 28px 0}}main{{padding:0 28px 56px;max-width:50em}}\
          h1{{font-weight:500;font-size:clamp(28px,4.6vw,66.2px);line-height:1.03;letter-spacing:-.02em;\
          margin:38px 0 22px;overflow-wrap:anywhere}}\
          p{{font-size:19px;line-height:26px;color:var(--mid);max-width:32em;margin:0 0 12px}}\

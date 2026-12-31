@@ -122,8 +122,12 @@ let goT=0;
 const SEEN=new Map;const went=seen=>{const t=Date.now(),at=()=>place()+'|'+(C.$('#proj')?.dataset.p||'')+'|'+!!C.side?.(),w=at();for(const k of seen)SEEN.set(k,{t,w});
  return k=>{const x=SEEN.get(k);return!!x&&t-x.t<2600&&x.w===w&&![...document.querySelectorAll('[data-fy]')].some(e=>!e.closest('#waits')&&e.dataset.fy.split(' ').includes(k))}};
 let T9='';
+/* what stood in sight as Find was opened is still known to the person: the line does not come for it while they search, which
+   moved the field under their fingers. What arrives meanwhile still shows. */
+let stood=new Set();
 function pill(sure){const b=document.getElementById('waits');if(!b)return;
- const on=HUD.boot?.me&&!(HUD.nav.where?.()==="start"),seen=new Set(on?drawn(true):[]),gone=went(seen),out=on?[...all(),...T.news].filter(t=>!seen.has(t.key)&&!gone(t.key)).sort((a,c)=>rank(a)-rank(c)||(a.kind==='message'?c.at-a.at:a.at-c.at)):[];
+ const on=HUD.boot?.me&&!(HUD.nav.where?.()==="start"),seen=new Set(on?drawn(true):[]),finding=!!document.querySelector('header.finding9');if(finding)for(const k of stood)seen.add(k);else stood=new Set(seen);
+ const gone=went(seen),out=on?[...all(),...T.news].filter(t=>!seen.has(t.key)&&!gone(t.key)).sort((a,c)=>rank(a)-rank(c)||(a.kind==='message'?c.at-a.at:a.at-c.at)):[];
  if(!b.hidden&&out.length)pillAt=place();
  if(!out.length){if(!b.hidden){/* a row that only passes through the screen as things glide to their place takes nothing off the line */const to=place();if(sure!==true&&(to===pillAt||pillAt==null)){if(!goT)goT=setTimeout(()=>{goT=0;pill(true)},270);return}/* (another place draws it itself: the line goes with the place it stood on) */HUD.kit?.leave?.(b,to!==pillAt?'fade':'drop',to!==pillAt?120:160);b.hidden=true;b.replaceChildren();b.removeAttribute('data-fy');pillKey=T9=''}return}
  const G=groups(out),t=out[0],n1=G.get(gkey(t)),more=G.size-1,dl=t.until?`, answer by ${C.hm(t.until)}`:'',words=`${t.title}${n1>1?`, ${nw(n1)} times`:''}${dl||dayOf(t)}`;
