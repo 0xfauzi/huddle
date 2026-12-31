@@ -166,7 +166,7 @@ def part_waits():
         P.click("bob", "Project")
         js(P, "bob", "document.querySelector('section.sess button[aria-label=\"Write to alice\"]').click();1")
         P.see("bob", "It points to alice\u2019s api-claude", ms=10000)
-        P.fill("bob", "What you write", "Sorry about the crash! Want me to try again tomorrow?")
+        P.fill("bob", "Write to alice, on alice\u2019s Huddle page, about api-claude", "Sorry about the crash! Want me to try again tomorrow?")
         P.click("bob", "Send to alice")
         P.see("alice", "bob wrote to you", ms=30000)
         P.see("bob", "Shown on alice\u2019s Huddle page", ms=20000)

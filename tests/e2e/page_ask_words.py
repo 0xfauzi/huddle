@@ -1,7 +1,7 @@
 """Asked to join before the words were compared (about 90 seconds a width): bob asks to join alice's live session; she
 has never compared words with him. Her ask on the project day says so from the start and offers to compare them there;
 once they match it offers to let bob watch it; bob joins. At every step, every button of the ask is checked with
-elementFromPoint (nothing lies over it) and the ask is checked against the hours above it and New session below it.
+elementFromPoint (nothing lies over it) and the ask is checked against the hours and New session, both above it.
 
     python3 tests/e2e/page_ask_words.py [1440|720 ...]     both widths by default
 """
@@ -18,7 +18,7 @@ for(const en of asks)for(const b of en.querySelectorAll('button')){if(!b.offsetP
  out.push({b:b.textContent.trim(),ok:!!t&&(t===b||b.contains(t)),on:t?t.tagName.toLowerCase()+'#'+(t.id||'')+'.'+String(t.className).split(' ')[0]:null})}
 const en=asks[0],c=en?.getBoundingClientRect(),zr=document.querySelector('#cv .zr9')?.getBoundingClientRect(),ns=document.getElementById('newsess')?.getBoundingClientRect();
 return{asks:asks.length,buttons:out,overHours:!!(c&&zr&&c.top<zr.bottom-1&&zr.left<c.right&&c.left<zr.right),
- overNewSession:!!(c&&ns&&c.bottom>ns.top+1),wide:document.documentElement.scrollWidth<=innerWidth}})()"""
+ overNewSession:!ns||!!(c&&c.top<ns.bottom-1&&c.bottom>ns.top+1),wide:document.documentElement.scrollWidth<=innerWidth}})()"""
 
 
 def ev(P, who, js):

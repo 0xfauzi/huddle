@@ -39,7 +39,6 @@ function drawing(t){if(SETTLED.has(t.state)||t.left)return null;const s=D.svg(SW
   const mid=92;s.append(D.fibre(`M${X0} ${Y}H${mid}`,D.col(from),1.5),D.fibre(`M${mid} ${Y}H${X1+6}`,D.col(to),4),D.pin(mid,Y,from,{r:3.6}))}
  return s}
 /* the person whose part it is now: the one asked, once it is theirs */
-const owner=t=>t.to;
 
 /* ---------- data ---------- */
 function load(name){if(loading.has(name))return;loading.add(name);

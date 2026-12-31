@@ -127,14 +127,15 @@ P9.foldRow=(m,g)=>{const{k,X,mins,sm}=g,v=V(),ls=m.list,n=ls.length,me=ME();
  const lim=part?h('small',{cls:'fo9k'},`As far as this computer knows, since ${date(H.from)}.`):null;
  const sw=ls.find(s=>s.near_sweep?.length),open9=[];if(sw){const f=sw.near_sweep[0],big=V().sessions.find(x=>x.person===me&&(x.files||[]).includes(f)&&(x.files||[]).length>R.WIDE);
   open9.push(`${sw.person} did change `,h('span',{cls:'mono'},base(f)),big?`, which you changed only in your ${big.label}, a turn of over 40 files.`:', which you changed only in a turn of over 40 files.')}
- const tog=()=>HUD.kit.act(m.shown?'up':'down',m.shown?'Fold them':'Show them',()=>toggleFold(m),{key:'fold9:t',more:String(!!m.shown),cls:'q fo9t9'});
- const lb=h('div',{cls:'lb fold9'},h('button',{cls:'nm9',on:()=>toggleFold(m),'aria-expanded':String(m.shown)},nameT),m.shown?(open9.length?h('p',{},...open9):null):h('p',{},...line),m.shown?null:lim,sm?null:h('small',{cls:'meta9'},tog()));
+ const tog=()=>h('div',{cls:'en9a'},HUD.kit.act('down',m.shown?'Fold them':'Show them',()=>toggleFold(m),{key:'fold9:t',more:String(!!m.shown),cls:'q fo9t9'}));
+ const lb=h('div',{cls:'lb fold9'},h('button',{cls:'nm9',on:()=>toggleFold(m),'aria-expanded':String(m.shown)},nameT),m.shown?(open9.length?h('p',{},...open9):null):h('p',{},...line),m.shown?null:lim);
  const W0=sm?g.W-g.pad*2:g.cw,M=D.M(sm?'narrow':'wide');
  /* the mark of a folded session: one thin hairline in its owner's colour over its hours, nothing joining it to another
-    (FAULTS2 5). Three lanes at the most; what does not fit is said in words left of the strip */
- const LW=3,LP=7,lineLen=line.map(x=>typeof x==='string'?x:x.textContent||'').join('').length,per=sm?Math.max(40,W0/8.6)/* round 4: a half screen holds ~80 characters a line; 52 left an empty band over the lanes */:Math.max(60,Math.min(640,g.cw*.6)/7.6),lbH=m.shown?40+(open9.length?22*Math.ceil(open9.map(x=>typeof x==='string'?x:x.textContent||'').join('').length/per):0):34+22*Math.ceil(lineLen/per)+(lim?20:0)+26;
+    (FAULTS2 5). Three lanes at the most in a narrow window, eight beside the words of a wide one (they take no more height
+    than those words); what does not fit is said in words under the strip */
+ const LW=3,LP=7,lineLen=line.map(x=>typeof x==='string'?x:x.textContent||'').join('').length,per=sm?Math.max(40,W0/8.6)/* round 4: a half screen holds ~80 characters a line; 52 left an empty band over the lanes */:Math.max(24,(g.LW-24)/7.6),lbH=m.shown?40+(open9.length?22*Math.ceil(open9.map(x=>typeof x==='string'?x:x.textContent||'').join('').length/per):0):34+22*Math.ceil(lineLen/per)+(lim?20:0)+26;
  const x0=X(mins(g.T0)),x1=X(mins(g.now)),span=s=>{const a=X(mins(Math.max(s.start,g.T0))),b=X(mins(s.end||g.now));return[Math.max(x0,a),Math.max(a+6,Math.min(x1-6,b))]}/* round 4: clear of the now line */;
- let more=0;const lanes=[[],[],[]];
+ let more=0;const lanes=Array.from({length:sm?3:8},()=>[]);
  for(const s of[...ls].sort((a,b)=>a.start-b.start)){const[a,b]=span(s);const j=lanes.findIndex(r=>!r.some(([u,w])=>a<w+6&&u<b+6));if(j<0){more++;continue}lanes[j].push([a,b,s])}
  const used=lanes.filter(r=>r.length).length,stripH=m.shown?0:used*LP+6;
  const H9=lbH+(m.shown?16:stripH+30),top=sm?g.yy+lbH+10:-3;
@@ -145,9 +146,10 @@ P9.foldRow=(m,g)=>{const{k,X,mins,sm}=g,v=V(),ls=m.list,n=ls.length,me=ME();
  const ov9=h('button',{cls:'over',tabindex:-1,'aria-hidden':'true',on:()=>toggleFold(m)});ov9.style.left=x0+'px';ov9.style.top=top-4+'px';ov9.style.width=Math.max(10,x1-x0)+'px';ov9.style.height=stripH+8+'px';
  /* wide, a row like the others (page.js rows9): its words at the left, the strips of what it folds on the clock from its line down */
  lb.style.left='0';lb.style.top=(sm?g.yy+8:-13)+'px';lb.style.width=(sm?W0:g.LW-24)+'px';lb.style.transform='none';
- const en=h('div',{cls:'en fold9'},sm?tog():null);
+ const en=h('div',{cls:'en fold9'},tog());
  if(sm){en.style.left='0';en.style.paddingTop='6px';en.style.top=top+stripH+(more?26:4)+'px'}
- sec.append(ov9,lb,sm?en:'');return{el:sec,H:H9+(sm&&more?20:0)}};
+ else en.style.cssText=`left:${g.cw+34}px;top:-13px;padding:0;transform:none`;
+ sec.append(ov9,lb,en);return{el:sec,H:H9+(sm&&more?20:0)}};
 const W9n=n=>['No','One','Two','Three','Four','Five','Six','Seven','Eight','Nine'][n]||String(n);
 /* after the day is drawn: the rows that just came (near since, or just shown) wipe in once; Find steps back the rest */
 P9.after=(P,Vw,g)=>{const r9=FIND.r,q=findQ()&&r9&&(r9.folders.length||r9.files.length||r9.sessions.length||r9.people.length)?findQ():null;for(const sec of Vw.querySelectorAll('#cv>section.sess')){const id=sec.dataset.s;if(S9.reveal.has(id)){const s=sec.querySelector('svg');if(s&&!still())D.reveal(s,{dur:700})}

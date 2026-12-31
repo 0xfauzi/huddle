@@ -2392,3 +2392,5 @@ header.more9h~#scroll{opacity:.28;transition:opacity .18s}
 header.kl9>.kb9,header .kl9>.kb9,header .kl9>.told9a .kb9{align-self:center;margin-top:0;margin-bottom:0;transform:none}#waits>.k.k{min-width:min(180px,100%)}
 #waits.f3 .d9:not(.dl9){display:none}/* (short of room, a time that is no deadline gives way first) */
 .gone9{position:fixed;left:0;top:0;width:0;height:0;pointer-events:none}/* (the picture of what closed, on its way: kit.js) */
+/* the row of folded sessions: its press stands as every row's does; the mark turns when they are shown */
+#cv .en.fold9{padding:0}@media(min-width:900px){#cv .en.fold9 .en9a{margin-top:-4px}}.fo9t9[aria-expanded=true] svg{transform:rotate(180deg)}
