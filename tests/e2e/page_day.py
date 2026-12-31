@@ -598,6 +598,16 @@ def check_busy(W):
     for name, f in (("storefront", "cart.ts"), ("billing", "tax.ts")):
         if f not in got[f"day-busy-{name}-1440"]["stitch"]:
             raise Step(f"{name}: no stitch for {f}")
+    # a long message quoted in the header's line, in a narrow window: the line shortens it and the project names fold, and
+    # the two must come to rest (they once set each other off without end, and the page stood still)
+    said = "It is on the new host now, with the old one kept read only until Monday so that nothing is lost on the way"
+    rest = browser(W, "alice", [{"name": "day-busy-line-720", "w": 720, "h": 900, "js": pick(1), "eval": """(()=>{
+const b=document.querySelector('#waits'),k=document.createElement('button'),p=(c,t)=>{const e=document.createElement('span');e.className=c;e.textContent=t;k.append(e);return e};
+k.className='k s';p('t9','bob finished Move the staging database to the new host');const s=p('b9','');s.dataset.w=%s;p('d9',', 23:34');b.hidden=false;b.replaceChildren(k);
+dispatchEvent(new Event('resize'));
+return new Promise(r=>setTimeout(()=>r(s.textContent.length),400))})()""" % json.dumps(said)}])["day-busy-line-720"]
+    if not 0 < rest < len(said):
+        raise Step(f"the header's line did not shorten what it quotes: {rest}")
     print("busy day: waits", kinds, "overlaps", files, "and", len(got), "screens without overlapping rows", flush=True)
 
 
