@@ -213,9 +213,9 @@ A row whose check fails in the tour fails the part.
 
 | Key | Where on the page, or why no screen | Checked |
 |---|---|---|
-| `huddle task` | The project day: Work asked for, under New session | `tests/e2e/tasks.py` |
-| `huddle task list` | The project day: Work asked for, grouped Waiting for you, Open, Blocked, With someone no longer in the project, and Done, declined or cancelled (the last five, the rest behind Show N more) | `tests/e2e/tasks.py` |
-| `huddle task list --all` | The project day: Show N more under Done, declined or cancelled | `tests/e2e/tasks.py` |
+| `huddle task` | The project day: Work asked for, under the day; Ask for work and Hand over beside the people | `tests/e2e/tasks.py` |
+| `huddle task list` | The project day: Work asked for: what waits for you, open, blocked, with someone no longer in the project, then done, declined or cancelled (the last five, the rest behind Show N more) | `tests/e2e/tasks.py` |
+| `huddle task list --all` | The project day: Show N more, done, declined or cancelled | `tests/e2e/tasks.py` |
 | `huddle task list --json` | No screen: agents and scripts | - |
 | `huddle task list --project` | The project day of that project: each project's day shows its own | `tests/e2e/tasks.py` |
 | `huddle task show` | The project day: a task's title opens it whole under its row, with what happened, oldest first | `tests/e2e/tasks.py` |
@@ -254,7 +254,7 @@ A row whose check fails in the tour fails the part.
 | `huddle watch` | The project day: each session as it runs, what it changed | `day = Running now` |
 | `huddle watch --project` | The project day: one project at a time | `day = Settings` |
 | `huddle watch --person` | Team: a teammate, Since the team began | `person = Since the team began` |
-| `huddle watch --since` | The day; This week; Earlier | `day = Earlier` |
+| `huddle watch --since` | The day; Before today; Earlier | `day = Earlier` |
 | `huddle watch --json` | No screen: agents and scripts | - |
 | `huddle watch --once` | No screen: agents and scripts | - |
 | `huddle digest` | What a day or a week came to (`sum.js`, from `GET /api/sum`): the project day, Before today, Last week or Yesterday or a day of the last eight; Team, Last week | `day > Last week = What changed most` |

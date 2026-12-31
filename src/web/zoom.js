@@ -43,12 +43,13 @@ Z.rows=(p,L,span9,waits)=>{if(!G||G.p!==p||!Z.on(p)){held=null;return{L,out:[]}}
  const inn=s=>{const[x,y]=span9(s);return waits(s)||y>=a&&x<=b};return{L:L.filter(inn),out:L.filter(s=>!inn(s))}};
 /* page.js tells the geometry of the clock it has just drawn: the day [d0, d1], the window, X's left (x0) and width (w) */
 Z.geo=g=>{if(G&&G.p!==g.p){held=null}G=g};
-/* where strands run on past an edge of the window: at the left they run off the page's own edge, at the right they end
+/* where strands run on past an edge of the window: at the left they end where the clock begins, beside the names
+   (off the page's own edge where a narrow window has the names above), at the right they end
    at the window's (flat, docs/look.md: never a fade); one clip for every drawing in #cv, in #cv's own px */
 Z.cut=(cv,els)=>{if(!G)return;const cutL=G.v0>G.d0+1e-3,cutR=G.v1<G.d1-1e-3,R=G.x0+G.w;let m=document.getElementById('zcut');
  if(!cutL&&!cutR)return;const sv=C().sv;
  if(!m){m=sv('svg',{id:'zcut',width:0,height:0,'aria-hidden':'true',style:'position:absolute;width:0;height:0'});const d=sv('defs',{}),k=sv('clipPath',{id:'zcp',clipPathUnits:'userSpaceOnUse'});k.append(sv('rect',{x:-4000,y:-4000,height:200000}));d.append(k);m.append(d);document.body.append(m)}
- m.querySelector('rect').setAttribute('width',4000+(cutR?R:20000));
+ {const r=m.querySelector('rect'),l=cutL&&G.x0>100?G.x0:-4000;r.setAttribute('x',l);r.setAttribute('width',(cutR?R:20000)-l)}
  for(const s of els){if(!s||s.querySelector(':scope>g.zf9'))continue;const w=sv('g',{class:'zf9','clip-path':'url(#zcp)'});w.append(...s.childNodes);s.append(w)}};
 /* a session's target: its true span, at least 28 px wide (centred on it), never beyond the window */
 Z.hit=(ov,xa,xb)=>{const L=G?G.x0-4:-1e9,R=G?G.x0+G.w+4:1e9;let a=Math.max(L,xa),b=Math.min(R,xb);if(b<a){ov.hidden=true;return}const need=28;if(b-a<need){const c=(a+b)/2;a=Math.max(L,c-need/2);b=Math.min(R,a+need);a=Math.min(a,b-need)}ov.style.left=a+'px';ov.style.width=b-a+'px'};
@@ -72,12 +73,6 @@ Z.axis=(cv,o)=>{if(!G)return;const{h}=C(),cur=st(G.p),past=cur.mode==='pin'&&G.v
 Z.marks=(s,end)=>{const fine=s.minutes?.length>0,b=fine?MIN:s.bucket_ms||MIN,src=fine?s.minutes:s.activity||[],w=G?Math.max(b,(G.v1-G.v0)*MIN/96):b,k=Math.max(1,Math.round(w/b)),e=Math.max(s.start,end||Date.now()),g=new Map;
  for(const[i,c]of src){const j=Math.floor(i/k);g.set(j,(g.get(j)||0)+c)}
  return[...g].map(([j,c])=>({t:Math.max(s.start,Math.min(e,s.start+(j*k+k/2)*b)),w:c}))};
-/* the room a row's words need beside its strand (issue 28): the name on one line, what it does on at most two, the line
-   of where and whose on one; measured in the page's own type. Words that need more than the room left of the strand
-   stand above it, where the drawing's width is theirs */
-const RUL=document.createElement('canvas').getContext('2d');
-const wd=(t,f)=>{RUL.font=f;return RUL.measureText(String(t||'')).width};
-Z.need=(name,line,meta)=>Math.ceil(Math.max(wd(name,'600 21px Host'),Math.min(560,wd(line,'15px Host')/2+28),wd(meta,'13px Host'))+6);
 /* gestures over the day, set once on #proj: the wheel with Ctrl (and a trackpad's pinch, which Chromium sends so) zooms at
    the pointer, sideways wheel moves; over the hours the plain wheel zooms; a drag on the drawing moves it */
 let wired=false,endT=0;
