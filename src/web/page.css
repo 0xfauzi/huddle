@@ -1182,7 +1182,7 @@ button.mr9b:hover .mr9n b{text-decoration:underline;text-decoration-thickness:2p
 .cv-fc{position:absolute;margin:0;font-size:15px;line-height:20px;color:var(--ink);font-variant-numeric:tabular-nums}.cv-fc span{color:var(--mid)}
 /* an opened lane or mark: room made under its lane */
 .cv-det{position:absolute;z-index:3;font-size:15px;line-height:21px;border-left:3px solid var(--who);padding:2px 0 2px 16px;background:var(--bg);outline:none}
-.cv-det.in9{position:static;border:0;padding:0;margin-top:20px}.cv-det.in9 .cv-ss li{padding:0 0 12px}.cv-ss li{display:block}.cv-ss .lnk{font-weight:600;color:var(--ink)}.cv-ss p{color:var(--mid)}.cv-nonext{display:inline-block;width:40px}
+.cv-det.in9{position:static;border:0;padding:0;margin-top:20px}.cv-det.in9 .cv-ss li{padding:0 0 12px}.cv-ss .lnk{font-weight:600;color:var(--ink)}.cv-ss p{color:var(--mid)}.cv-nonext{display:inline-block;width:40px}
 @media(min-width:900px){#p9:has(#side9) :is(.cv-pp,.cv-steps,.cv-fc){visibility:hidden}}
 .cv-det small{display:block;font-size:14px;line-height:19px;color:var(--mid)}.cv-det small b{color:var(--ink);font-weight:600}
 .cv-det q{display:block;quotes:none;font-size:18px;line-height:25px;letter-spacing:-.01em;margin:2px 0 10px;text-wrap:pretty}
@@ -1190,7 +1190,7 @@ button.mr9b:hover .mr9n b{text-decoration:underline;text-decoration-thickness:2p
 .cv-det .cv-df{display:block;font-size:15px;margin:2px 0 8px}
 .cv-det .cv-b{font-weight:600}
 .cv-det .cv-dt{font-size:17px;line-height:25px;letter-spacing:-.01em;margin-bottom:8px}
-.cv-ss{list-style:none;margin:0 0 6px;padding:0}.cv-ss li{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 14px;padding:3px 0}.cv-ss p{margin:0}.cv-ss b{font-weight:600}
+.cv-ss{list-style:none;margin:0 0 6px;padding:0}.cv-ss li{padding:3px 0}.cv-ss p{margin:0}.cv-ss b{font-weight:600}
 .cv-dm{color:var(--mid)}
 /* under 560: who worked how long, as one sentence */
 .cv-who{margin:18px 0 0;font-size:16px;line-height:22px;color:var(--mid);max-width:60ch}.cv-who b{color:var(--ink);font-weight:600}
