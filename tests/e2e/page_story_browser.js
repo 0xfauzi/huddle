@@ -57,7 +57,8 @@ const readline = require('readline');
     // that shows (a view the page hid keeps its rows, and is never where a person presses)
     if (m.within) root = m.withinRole ? p.getByRole(m.withinRole, { name: m.within }) : p.locator('li,section,aside,dialog,[role=dialog],form,fieldset,div').filter({ hasText: m.within, visible: true }).last();
     let l;
-    if (m.role) l = root.getByRole(m.role, { name: m.name, exact: !m.loose, ...(m.pressed != null ? { pressed: m.pressed } : {}), ...(m.checked != null ? { checked: m.checked } : {}) });
+    if (m.sel) l = root.locator(m.sel);
+    else if (m.role) l = root.getByRole(m.role, { name: m.name, exact: !m.loose, ...(m.pressed != null ? { pressed: m.pressed } : {}), ...(m.checked != null ? { checked: m.checked } : {}) });
     else if (m.label) l = root.getByLabel(m.label, { exact: !m.loose });
     else if (m.placeholder) l = root.getByPlaceholder(m.placeholder);
     else l = root.getByText(m.text, { exact: !!m.exact });

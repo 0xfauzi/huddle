@@ -515,8 +515,8 @@ tell it again. At start, what waits that was never told and came in the last 15 
   teammate's), the press brings it up there instead: that page goes to the place and asks its browser to come to the
   front, and only when it did not come within 2 seconds does a new page open beside it. A new page only watches a live
   session until the person lets it act in Huddle's window, as every page Huddle opens: its launch file can be read by
-  any program of the person's, so no launch carries the right to act, and the page says so in one line beside "Let
-  this page act". Huddle waits for that
+  any program of the person's, so no launch carries the right to act, and the page says so in one line beside "Write
+  and answer here". Huddle waits for that
   press with one `notify-send --wait` at a time: a new notification replaces the one before (`--replace-id`) and ends
   its waiting; the waiting ends with Huddle too. On macOS the notification is the system's, from Script Editor's
   name, and a press opens nothing of Huddle's; on Windows the toast is PowerShell's and a press opens nothing. Neither
@@ -589,9 +589,9 @@ The page is one view of a shared session, as Claude Code's band is another (work
 Huddle on each computer keeps the strip (`GET /api/together/strip`, and `{k:'strip'}` on the stream each time it
 changes; docs/together.md); `src/web/room.js` draws it. Nothing of it reaches an agent.
 
-- **Ask someone in.** Under the strands of one's own session, the icon "Ask in" in one row with Invite, Message and
-  Decision (each named in full on hover and to a screen reader); it opens the form in the column: the
-  teammates as pills (one is chosen already when there is only one), "Why (they read it first)", **Ask alice** and Not
+- **Ask someone in.** In the foot of one's own session, "Ask in" beside Decision (each named in full to a screen
+  reader); it opens the form in the side: the teammates as pills (one is chosen already when there is only one), and
+  "Someone new" for an invitation, "Why (they read it first)", **Ask alice** and Not
   now. When alice may not watch the session yet, Huddle's window asks first and its code stands where the form was; the
   right travels with the knock. Then: "Asked alice to look at web-claude." and where it is ("On alice's computer
   since 13:02", "alice: in 10 minutes (13:12)", "alice is offline. It waits..."), **Take it back**, and **Ask carol
@@ -676,7 +676,8 @@ sends it.
 - **Pointed at.** The others read it in the session's column: a block with a bar in the pointer's colour, "alice points
   at retry.py, line 11, in Claude's answer", the line itself, the words, **Put in my prompt** (fills the box; nothing
   is sent) and Open the turn. The line is marked where they look at it, and a thin stroke goes from the pointer's strand
-  down to the turn, with draw.js's rings at both ends. A point made with `/point FILE:LINE` in Claude Code carries no
+  down to the turn, with draw.js's rings at both ends. The turn a point is being written on stays shown when
+  the next one starts. A point made with `/point FILE:LINE` in Claude Code carries no
   text of the file (the file stays on its host's computer): the host's page reads the line from its own checkout, the
   others read "line 11" and Open the file; File marks that line by its number.
 - **Fading.** A point fades on the first turn end after it, counted from the session's turns on the host's computer; the
@@ -714,18 +715,18 @@ In a session's right column, under what waits (`src/web/record9.js`; the prototy
 
 ## Writing together in a live session (phase 10, `writing.js`)
 
-Under the box of a live session, one line says who sees what of it, and the icons with words beside it change that. Off by default; only
+Over the box of a live session, one line says who sees what of it; pressed, it opens the four ways. Off by default; only
 people in the session now; in memory only on each computer, never kept, never logged (the debug frame log keeps a
 frame's size only), and nothing reaches an agent until the driver sends it (`src/daemon/writing.rs`,
 `src/together_text.rs`; `GET`/`POST /api/writing`, `{k:'writing'}` on the stream).
 
 - **The mark.** "When you write, bob sees that you are writing, not the words." While someone types, the others read "is writing" at
-  their name in the people list, never the words. **Write unseen** stops the mark ("Nobody sees that you are writing.").
-- **Show the words.** The others see the box as it is typed, in the writer's colour, under the people ("bob writes for
+  their name in the people list, never the words. "They see nothing of it" stops the mark.
+- **"They see your words as you write".** The others see the box as it is typed, in the writer's colour, under the people ("bob writes for
   this session; you see the words"); the driver has **Take in**, which adds them to their own box. A guest still offers
-  theirs with Suggest. **Hide them** takes them away at once.
-- **Write together.** The others type in the box too, each in their colour with a named cursor; the box's writer sends
-  it ("bob writes in this box with you, each in their own colour. You send it."). **Write alone** keeps it shown, read
+  theirs with Suggest. "They see that you are writing" takes them away at once.
+- **"They write in this box with you".** The others type in the box too, each in their colour with a named cursor; the box's writer sends
+  it ("bob writes in this box with you, each in their own colour. You send it."). The way before it keeps it shown, read
   only.
 - **How it holds.** Every character has an id; a change names the character it follows, so changes taken in any order,
   twice, or late give the same text on every computer. The host's computer numbers each change and passes it on; a gap

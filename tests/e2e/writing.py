@@ -4,7 +4,7 @@ bob in it, both pages open (page_story's Part; Huddle's stand-in for Claude Code
     build && clean python3 tests/e2e/writing.py
 
 Under a minute: bob's mark ("is writing") reaches alice without his words; bob shows his words and alice sees them as
-he types, then takes them in; alice opens her box ("Write together") and both type in it at once at random places,
+he types, then takes them in; alice opens her box (they write in it too) and both type in it at once at random places,
 with each page's sends delayed and one in ten lost, until both boxes and both Huddles hold the same text; alice sends
 it; bob hides nothing he did not show; the daemons' logs and the debug frame log never hold the words.
 In the lab (bin/lab x), `exec` it with P already there: it skips the setup it finds done.
@@ -49,7 +49,7 @@ def run(P):
     P.shot("alice", "writing-mark")
     ev(P, "bob", "(()=>{const t=document.querySelector('#msg');t.focus();t.select();document.execCommand('insertText',false,%s);return 1})()" % json.dumps(WORDS))
     # 2. bob shows his words; alice sees them as he types, each change within a moment.
-    P.click("bob", "Show the words")
+    P.sees("bob", "words")
     P.see("alice", f"bob writes for", ms=8000)
     ev(P, "alice", """(()=>{window.__seen=[];new MutationObserver(()=>{const e=document.querySelector('.wsh9 p');if(e){const t=e.textContent;const l=window.__seen.at(-1);if(!l||l[1]!==t)window.__seen.push([Date.now(),t])}}).observe(document.body,{subtree:true,childList:true,characterData:true});return 1})()""")
     ev(P, "bob", """(()=>{window.__typed=[];const t=document.querySelector('#msg');t.addEventListener('input',e=>window.__typed.push([Date.now(),t.value]));t.focus();t.setSelectionRange(9e9,9e9);return 1})()""")
@@ -68,8 +68,7 @@ def run(P):
     v = ev(P, "alice", "document.querySelector('#msg').value")
     P.check("Take in puts bob's words in alice's box", v.endswith(WORDS + " instead of calling again"), v)
     # 4. alice writes together; both type at once under delay and loss.
-    P.click("alice", "Show the words")
-    P.click("alice", "Write together")
+    P.sees("alice", "open")
     P.see("bob", "open to you", ms=8000)
     ev(P, "alice", CHAOS + "('#msg',4,11)")
     ev(P, "bob", CHAOS + "('%s',4,29)" % BOB_BOX.replace("'", "\\'"))
@@ -92,9 +91,9 @@ def run(P):
     out.append(f"alice's Huddle sent {st['bytes_out']} bytes in {st['frames_out']} frames, took {st['bytes_in']} in {st['frames_in']}")
     P.shot("alice", "writing-together"); P.shot("bob", "writing-together")
     # 5. alice hides it: bob's open box goes at once.
-    P.click("alice", "Hide them")
+    P.sees("alice", "mark")
     ok = until(lambda: not ev(P, "bob", "!!document.querySelector('%s')" % BOB_BOX.replace("'", "\\'")), 6)
-    P.check("Hide them takes the box from bob at once", ok)
+    P.check("only the mark again takes the box from bob at once", ok)
     # 6. no words in any log or the frame log.
     # (drafts.json is the page's draft keeping, which moves to memory in the lead's fix of that fault, not here)
     leaks = [f for f in glob.glob(P.D + "/**/*", recursive=True) if os.path.isfile(f) and not f.endswith((".png", ".sqlite", "drafts.json"))

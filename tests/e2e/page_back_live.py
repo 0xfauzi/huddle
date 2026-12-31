@@ -465,7 +465,7 @@ def part_boxes():
         send(P, "bob", "A thought of bob", suggest=True)
         P.see("alice", "A thought of bob", ms=20000)
         sweep("alice", "session")
-        for link in ("Answer bob", "Write down a decision", "Ask someone in", "Write to bob"):
+        for link in ("Answer bob", "Write down a decision", "Invite someone", "Write to bob"):
             try:
                 P.click("alice", link, ms=6000)
             except S.Step as e:
@@ -1276,7 +1276,7 @@ def part_crashwhy():
         settle(P, "alice")
         P.click("alice", "Allow once")
         until(lambda: "It wants to run this on your computer" not in body(P, "alice"), 30)
-        P.see("alice", "Claude has been waiting for your answer", ms=30000)
+        P.see("alice", "Claude waits for your answer", ms=30000)
         time.sleep(1.5)
         observe(P, "asked", n=1500)
         crash_page(P, "bob")
