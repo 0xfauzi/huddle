@@ -463,10 +463,10 @@ function findBtn(){if(!busy())return;const nav=$('#zoom');if(!nav)return;/* (nar
 addEventListener('resize',()=>{if(busy())findBtn()});
 function openFind(){S9.findOn=true;$('header').classList.add('finding9');let f=$('#find9f');if(!f){f=h('input',{id:'find9f',type:'search',placeholder:'A folder, a file, a person or a session','aria-label':'Find a folder, a file, a person or a session',autocomplete:'off',spellcheck:'false'});f.oninput=()=>{S9.find=f.value;S9.sel=0;S9.fall=null;ask();C.redraw()};f.onkeydown=keys;$('#zoom').after(f)}
  f.value=S9.find;f.hidden=false;f.focus();ask()}
-function closeFind(back=true){S9.findOn=false;S9.find='';FIND.r=null;$('header').classList.remove('finding9');$('#find9f')?.remove();$('#find9a')?.remove();if(back)$('#find9')?.focus();C.redraw()}
+function closeFind(back=true){S9.findOn=false;S9.find='';FIND.r=null;{const i=$('#zoom i');if(i){i.style.transition='none';requestAnimationFrame(()=>requestAnimationFrame(()=>i.style.transition=''))}}$('header').classList.remove('finding9');$('#find9f')?.remove();HUD.kit.leave($('#find9a'),'drop');$('#find9a')?.remove();if(back)$('#find9')?.focus();C.redraw()}
 async function ask(){const q=S9.find.trim(),my=++FIND.seq;if(q.length<2){FIND.r=null;answers();return}const r=await get('find',{q});if(my!==FIND.seq)return;FIND.r=r||{folders:[],files:[],sessions:[],people:[],held:null,old:1};answers()}
 const opens=[];
-function answers(){let a=$('#find9a');const r=FIND.r;if(!S9.findOn||!r){a?.remove();return}if(!a){a=h('section',{id:'find9a','aria-label':'Answers',role:'listbox'});$('header').after(a)}opens.length=0;
+function answers(){let a=$('#find9a');const r=FIND.r;if(!S9.findOn||!r){a?.remove();return}if(!a){a=h('section',{id:'find9a','aria-label':'Answers',role:'listbox'});$('header').after(a);queueMicrotask(()=>HUD.kit.come(a))}opens.length=0;
  const q=S9.find.trim(),me=ME(),lim=t=>S9.fall?.has(t)?40:6,/* round 4: "and 34 more" opens them (up to 40), never grey words with no press */grp=(t,items,more)=>items.length?h('div',{cls:'fa9g'},h('h3',{},t),h('ul',{},items),more>0?h('p',{cls:'fa9m'},S9.fall?.has(t)?`and ${more} more: another word finds them.`:h('button',{cls:'lnk',on:()=>{(S9.fall??=new Set).add(t);answers()}},`and ${more} more`)):null):null;
  /* places: the daemon's true totals where it gives them (its lists are capped) */const tot=(k,len)=>Math.max(len,r[k+'_n']??len);
  const it=(go,...k)=>{const i=opens.push(go)-1;return h('li',{},h('button',{cls:'fa9i'+(i===S9.sel?' on':''),role:'option','aria-selected':String(i===S9.sel),on:go},...k))};

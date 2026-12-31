@@ -210,7 +210,7 @@ their rules, starts a session, and looks after this computer.
 - **How fast a computer answers.** A teammate's computer that is connected says it on Team and on This computer:
   "directly, 15 ms", "through the relay, 140 ms" (`D.way` in `draw.js`), to the nearest 5 ms, from 100 to the nearest
   10; no number when it is not known or was read more than a minute ago.
-- **A session's address.** "Copy its address", at the end of a session's head and in the panel a teammate's row opens,
+- **A session's address.** Copy its address, an icon at the end of a session's head and in the panel a teammate's row opens,
   copies what `huddle send` takes ("bob/api-claude", with the computer where two have that name) and says "Copied."
 - **Rights and checks** (`rights.js`). "Who may do what" on the team: today's clock, a strand per person, each right a
   thread off it (above, what they may do in your sessions, in their colour; below, what you may do in theirs; fine for
@@ -639,7 +639,7 @@ command, and still has Allow once and Do not allow as before: the word gives no 
 host's computer the guest reads that it is too old to take the word, and nothing is sent. Only live sessions.
 ## Ask to look at a teammate's session (phase 10, `lookask.js`)
 Where a teammate's session cannot be joined yet (it is live and they have not let you watch it in full, or it runs in
-their agent and is not shared), the session's box offers **Ask to look**: "Ask bob to look at web-claude with you",
+their agent and is not shared), the session's side offers **Ask to look**, which opens its form in that same place: "Ask bob to look at web-claude with you",
 "Why (bob reads it first)", **Ask bob** and **Not now**. It sends the act `look`: with a right to watch it already you
 look at once; otherwise bob reads "carol asks to look at web-claude with you: ..." with **Share it** (Huddle's window,
 naming carol and the session) and **Not now**. Under the box carol reads how it stands ("Asked bob to let you look at
@@ -755,6 +755,15 @@ older Huddle) shows nothing and breaks nothing: a route that answers 404 is said
   this computer holds, with the held days said. One rule counts a match everywhere: a path matches a word when one
   of its folders or its file name has a word that starts with it, the same in Find and in Session's sentence. With
   no answer the day stays as it is and one sentence says so.
+- **A session that is not live** (`sessionDraw`, `P9.outside`). With one person in it, the name stands once, at the
+  strand, and the side is one column from its top, at one place on Session, Turn and File. A session with no turns here
+  (a teammate's one is not in, one left, one's own that was asked nothing) is its strand over its own hours, swelling
+  where it worked, and its files under it, each with a mark at the minute it changed (`ats` in `GET /api/theirs`) and
+  the last time in words. The strand of a session that ended is as long as its last turn's words, not the window.
+  A file Huddle saw changed stands on the running turn as "changed" until the turn ends and its lines are counted.
+- **A long change** (Turn, File) comes in parts: 150 lines of a file, then 1,000 at a press. Lines left out say how
+  many they are; in File a press opens them, 100 from each side of a long stretch. A prompt is read whole in Turn, in a
+  smaller size the longer it is; past 900 characters it is ten lines and Read the rest.
 - **A teammate's session by its files** (`GET /api/theirs`): their session's files in folder rows, opened from
   their row on a busy project, since Huddle shows nobody's prompts.
 - **Session and Turn by folder.** Past 12 files in Session, or 8 in a Turn, the rows are folders ("views/dashboards,

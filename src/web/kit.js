@@ -85,15 +85,15 @@ const kits=L=>{const m=new Map;for(const r of L)if(r.nodeType===1)for(const e of
 /* (the browser lets a movement go on only under a parent it has styled already: one style pass over the new drawing first) */
 /* moved with its state. The browser brings a control that has the keyboard into view as it is moved: each drawing would scroll the page to it, where the person had scrolled it away. What scrolled it is put back */
 K.move=(o,at)=>{const L=[];if(o.contains(document.activeElement))for(let p=at.parentElement;p;p=p.parentElement)if(p.scrollHeight>p.clientHeight)L.push([p,p.scrollTop]);at.parentNode.moveBefore(o,at);for(const[p,y]of L)if(p.scrollTop!==y)p.scrollTop=y};
-K.stay=(old,neu)=>{const O=kits(old);if(!O.size)return;const N=kits(neu);for(const n of N.values())if(n.isConnected&&n.parentElement)getComputedStyle(n.parentElement).display;for(const[k,n]of N){const o=O.get(k);if(!o||o===n||o.nodeName!==n.nodeName||!n.isConnected||!o.isConnected)continue;
- if(n.parentNode.moveBefore){try{K.move(o,n)}catch(e){continue}n.remove();take(o,n)}
+K.stay=(old,neu)=>{const O=kits(old),kept=new Set;if(!O.size)return kept;const N=kits(neu);for(const n of N.values())if(n.isConnected&&n.parentElement)getComputedStyle(n.parentElement).display;for(const[k,n]of N){const o=O.get(k);if(!o||o===n||o.nodeName!==n.nodeName||!n.isConnected||!o.isConnected)continue;
+ if(n.parentNode.moveBefore){try{K.move(o,n)}catch(e){continue}kept.add(o);n.remove();take(o,n)}
  /* a browser that cannot move an element with its state: the same control is put into the new drawing as it stood, with the
     keyboard if it had it, and takes the new state from there. Only a movement on its way then is cut short */
- else{const a=document.activeElement,f=a&&o.contains(a)?a:null;n.replaceWith(o);if(f)f.focus({preventScroll:true});getComputedStyle(o).width;for(const x of o.querySelectorAll('*'))getComputedStyle(x).width;take(o,n)}}};
+ else{const a=document.activeElement,f=a&&o.contains(a)?a:null;kept.add(o);n.replaceWith(o);if(f)f.focus({preventScroll:true});getComputedStyle(o).width;for(const x of o.querySelectorAll('*'))getComputedStyle(x).width;take(o,n)}}return kept};
 const kit=(key,e,give)=>{e.dataset.kit=key;give?.(e);return e};
 {const E=Element.prototype,rc=E.replaceChildren;E.replaceChildren=function(...k){k=k.flat(9).filter(x=>x!=null&&x!==false);
  if(!this.isConnected||!this.querySelector('[data-kit]')||!k.some(x=>x.nodeType===1&&(x.matches('[data-kit]')||x.querySelector('[data-kit]'))))return rc.apply(this,k);
- const old=[...this.childNodes].filter(x=>!k.includes(x));this.append(...k);K.stay(old,k);for(const x of old)x.remove()}}
+ const old=[...this.childNodes].filter(x=>!k.includes(x));this.append(...k);const kept=K.stay(old,k);for(const x of old)if(!kept.has(x))x.remove()}}
 
 /* ---------- what stood somewhere goes to where it stands now ----------
    A screen is drawn anew as a whole: without this, whatever a press moves (a panel comes beside the day, a code comes in
@@ -108,17 +108,44 @@ const seen=()=>{const M=new Map,n=new Map,W=innerHeight,put=(k,e)=>{const r=e.ge
   for(const e of got){let up=false;for(let q=e.parentElement;q&&q!==R;q=q.parentElement)if(got.has(q)){up=true;break}if(up)continue;if(e.checkVisibility&&!e.checkVisibility())continue;put((e.dataset.kit||e.dataset.k)||e.tagName+'.'+e.className.replace(/ ?\b(on|at|pt|wy9|soon9|hov9)\b/g,'')+':'+e.textContent.slice(0,90),e)}
   R.querySelectorAll('svg:not(.ic9)').forEach((s,i)=>{if(s.closest('[data-kit]'))return;const own=s.closest('[data-s]')?.dataset.s||s.id||'n'+i;for(const e of s.querySelectorAll(SH)){if(e.closest('defs,clipPath,mask'))continue;const y=e.getAttribute('style')||'';/* (a strand is told by whose it is, its colour and whether it is one: never a fork's line for a strand) *//* (a row of a drawing names itself: its line goes with it, whatever rows come before) */put('~'+(e.closest('[data-g]')?.dataset.g||own)+e.tagName+(e.getAttribute('class')||'')+(e.dataset.who||'')+(/stroke:([^;]*)/.exec(y)?.[1]||'')+(parseFloat(/stroke-width:([^;]*)/.exec(y)?.[1])>3),e)}})}
  return M};
-const busy=e=>e.getAnimations().some(a=>!a.glide&&a.playState==='running');
+const run=e=>e.getAnimations().some(a=>!a.glide&&a.playState==='running'),busy=e=>run(e)||!!e.ownerSVGElement&&run(e.ownerSVGElement);
 /* where the page is: a place, a project or a session of its own. Between two of them nothing glides */
 let IN=false;K.glide=(f,where)=>{if(IN||C.still.matches||document.hidden||HUD.zoom?.hand())return f();IN=true;let r;const f0=f;f=()=>{try{r=f0()}finally{IN=false}};glide(f,where);return r};
-const glide=(f,where)=>{const w0=where(),byHand=performance.now()-HAND<1600,S0=document.querySelector('#side,#side9'),r0=S0?.getAnimations().find(a=>a.glide&&a.in9&&a.playState==='running')?.currentTime,o=seen(),sc=document.querySelector('#scroll').scrollTop;f();
- if(where()!==w0){const R=['#proj','#p9'].map(q=>document.querySelector(q)).find(x=>x&&!x.hidden);if(R&&byHand&&!busy(R))go(R,[{opacity:0},{opacity:1}],180);return}
- if(document.querySelector('#scroll').scrollTop!==sc)return;const side=document.querySelector('#side,#side9'),fresh=side&&(!S0&&byHand||r0!=null);/* (a panel drawn again while it still comes in goes on coming in, whole) */if(fresh){const a=go(side,[{opacity:0,transform:'translateX(28px)'},{opacity:1,transform:'none'}],MS+40);a.in9=1;if(r0)a.currentTime=r0}
+const glide=(f,where)=>{const w0=where(),byHand=performance.now()-HAND<1600,S0=document.querySelector('#side,#side9'),r0=S0?.getAnimations().find(a=>a.glide&&a.in9&&a.playState==='running')?.currentTime,o=seen(),sc=document.querySelector('#scroll').scrollTop,g0=S0&&byHand&&innerWidth>=900&&getComputedStyle(S0).position==='fixed'?ghost(S0):null;f();if(g0&&!document.querySelector('#side,#side9'))leave(g0,'side');
+ if(where()!==w0){const R=['#proj','#p9'].map(q=>document.querySelector(q)).find(x=>x&&!x.hidden);if(R&&byHand&&!busy(R))go(R,[{opacity:.25},{opacity:1}],200);return}
+ if(document.querySelector('#scroll').scrollTop!==sc)return;const side=document.querySelector('#side,#side9'),fresh=side&&(!S0&&byHand||r0!=null);/* (a panel drawn again while it still comes in goes on coming in, whole) */if(fresh){const a=go(side,[{clipPath:'inset(0 0 0 100%)',transform:'translateX(28px)'},{clipPath:'inset(0 0 0 0)',transform:'none'}],MS+40);a.in9=1;if(r0)a.currentTime=r0}
  const N=seen(),mv=[],nw=[];for(const[k,b]of N){if(fresh&&side.contains(b.e))continue;const a=o.get(k);if(!a){nw.push(b.e);continue}const dx=a.x-b.x,dy=a.y-b.y,svg=b.e.ownerSVGElement,sx=svg&&b.w>1?a.w/b.w:1,sy=svg&&b.h>1?a.h/b.h:1;if(Math.abs(dx)<1.5&&Math.abs(dy)<1.5&&Math.abs(b.w*(sx-1))<2)continue;mv.push([b.e,dx,dy,sx,sy])}
  /* (everything elsewhere at once is another drawing, not a move) */if(!mv.length&&!byHand)return;
  for(const[e,dx,dy,sx,sy]of mv){if(busy(e))continue;const s=getComputedStyle(e),t=s.transform==='none'?'':' '+s.transform;if(e.ownerSVGElement){e.style.transformBox='fill-box';e.style.transformOrigin='0 0';if(t)continue;go(e,[{transform:`translate(${dx}px,${dy}px) scale(${sx},${sy})`},{transform:'none'}],MS)}else go(e,[{transform:`translate(${dx}px,${dy}px)${t}`},{transform:t||'none'}],MS)}
  if(byHand)for(const e of nw)if(!busy(e))go(e,[{opacity:0},{opacity:getComputedStyle(e).opacity}],MS)};
+/* ---------- what closes goes, as it came ----------
+   What is taken off the page is gone at once for the program and the keyboard. Its picture goes the way it came, in a
+   shadow root laid over the page, where no script and no reader finds it. `K.leave(e,how)`: e still stands on the page */
+let SHEET=null;const HOW={side:[{clipPath:'inset(0 0 0 0)',transform:'none'},{clipPath:'inset(0 0 0 100%)',transform:'translateX(28px)'}],drop:[{clipPath:'inset(0 0 0 0)'},{clipPath:'inset(0 0 100% 0)'}],fade:[{opacity:1},{opacity:0}]};
+const ghost=e=>{const r=e.getBoundingClientRect();if(!r.width||!r.height)return null;const c=e.cloneNode(true),z=getComputedStyle(e).zIndex,tops=[e,...e.querySelectorAll('*')].map((x,i)=>x.scrollTop?[i,x.scrollTop]:null).filter(Boolean);c.style.cssText+=`;position:fixed;box-sizing:border-box;margin:0;inset:auto;left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px;max-height:none`;return{c,z,tops}};
+const leave=(g,how,ms=180)=>{if(!g||C.still.matches||document.hidden)return;if(!SHEET){SHEET=new CSSStyleSheet;SHEET.replaceSync([...document.styleSheets].flatMap(s=>[...s.cssRules]).filter(r=>r.type!==5).map(r=>r.cssText).join('\n'))}
+ const o=h('div',{'aria-hidden':'true',cls:'gone9'});o.inert=true;o.style.zIndex=g.z==='auto'?4:g.z;const R=o.attachShadow({mode:'closed'});R.adoptedStyleSheets=[SHEET];R.append(g.c);document.body.append(o);const all=[g.c,...g.c.querySelectorAll('*')];for(const[i,y]of g.tops)all[i].scrollTop=y;
+ const a=g.c.animate(HOW[how],{duration:ms,easing:'cubic-bezier(.4,0,.8,.4)',fill:'forwards'});a.onfinish=a.oncancel=()=>o.remove()};
+K.leave=(e,how,ms)=>e&&leave(ghost(e),how,ms);
+/* what opens over the page comes down from the line it hangs on */K.come=e=>{if(e&&!C.still.matches)go(e,[{clipPath:'inset(0 0 100% 0)'},{clipPath:'inset(0 0 0 0)'}],MS)};
 const go=(e,k,ms,delay=0)=>{for(const a of e.getAnimations())if(a.glide)a.cancel();const a=e.animate(k,{duration:ms,delay,easing:EASE,fill:'backwards'});a.glide=1;return a};
+/* ---------- waiting ----------
+   There are five waits, and each is a different truth: Huddle is at work; a person was asked; a person asks you; an agent is
+   at work; a computer is away. Each is drawn as what it is, with the strands of who is in it, and only what goes on moves.
+   K.wait({key,kind,from,to,say,since,until,of:[n,all]}): `work`, `person`, `you`, `agent`, `away`. `since` says for how long
+   once it is a minute; `until` (it drops by itself then) empties the ring as the time runs out; `of` fills the line. It stays
+   on the page when its screen is drawn again, so its movement never starts over; after a minute it moves a third as often. */
+const LONG=60000,svk=(t,a,...k)=>{const e=sv(t,Object.fromEntries(Object.entries(a).filter(x=>x[1]!=null)));e.append(...k);return e},wt9=(k,o)=>{const F=o.from?D.col(o.from):D.mine(),T=o.to?D.col(o.to):D.mine(),L=(d,c,st)=>svk('path',{d,class:c,style:st?'stroke:'+st:null}),R=(cls,st)=>svk('circle',{cx:88,cy:10,r:5,class:cls,style:st?'stroke:'+st:null}),dot=st=>svk('circle',{cx:0,cy:10,r:3.5,class:'wt-d',style:'fill:'+st});
+ if(k==='work'){const p=o.of?Math.max(0,Math.min(1,o.of[0]/Math.max(1,o.of[1]))):null;return[L('M2 10H94','wt-h'),p==null?L('M2 10H20','wt-s',F):svk('path',{d:'M2 10H94',class:'wt-f',style:`stroke:${F};transform:scaleX(${Math.max(.04,p)})`})]}
+ /* (the asking goes over once and then lies with who was asked: nothing is sent again and again) */if(k==='person'){const all=o.until&&o.since?o.until-o.since:0,d=svk('circle',{cx:88,cy:10,r:2.2,class:'wt-d'+(o.since&&Date.now()-o.since>4000?'':' go'),style:'fill:'+F});return[L('M2 10H26','wt-b',F),L('M30 10H80','wt-h'),R('wt-r'+(all>0?' of':''),all>0?null:T),all>0?svk('circle',{cx:88,cy:10,r:5,class:'wt-u',pathLength:1,style:`stroke:${T};animation-duration:${all}ms;animation-delay:${o.since-Date.now()}ms`}):null,d]}
+ if(k==='you')return[L('M2 10H76','wt-b',F),svk('rect',{x:86,y:1,width:4,height:18,rx:2,class:'wt-w'})];
+ if(k==='agent')return[L('M2 10H88','wt-l',F),...[0,1].map(n=>svk('path',{d:'M-11 0c5 0 6-5 11-5s6 5 11 5c-5 0-6 5-11 5s-6-5-11-5Z',class:'wt-a n'+n,style:'fill:'+F})),svk('circle',{cx:88,cy:10,r:4,class:'wt-n',style:'fill:'+F})];
+ return[L('M2 10H34','wt-b',F),svk('circle',{cx:40,cy:10,r:3.5,style:'fill:'+F}),L('M50 10H78','wt-g'),R('wt-r off',T)]};
+const ago9=ms=>{const m=Math.floor((Date.now()-ms)/60000);return m<1?'':m<60?`${m} min`:`${Math.floor(m/60)} h`+(m%60?` ${m%60} min`:'')};
+let clock9=0;K.wait=o=>{const k=o.kind||'work',g=svk('svg',{class:'wt9d k-'+k,width:96,height:20,viewBox:'0 0 96 20','aria-hidden':'true',/* (placed once: what goes on in it is never set back; only a line that fills takes what is new) */'data-own':o.of?null:'','data-part':[k,o.from||'',o.to||'',o.until||'',o.of?'of':''].join('|')},...wt9(k,o).filter(Boolean));
+ /* (all of them breathe as one) */g.style.setProperty('--w9',`-${Math.round(performance.now()%2400)}ms`);const t0=o.since||Date.now();g.addEventListener('animationiteration',()=>{if(Date.now()-t0>LONG)g.classList.add('calm9')});
+ const e=h('div',{cls:'wait9'+(o.cls?' '+o.cls:''),role:'status'},g,o.say?h('span',{},o.say):null,o.since?h('time',{'data-since':String(o.since)},ago9(o.since)):null);
+ clock9||=setInterval(()=>{for(const t of document.querySelectorAll('.wait9 time[data-since]')){const s=ago9(+t.dataset.since);if(t.textContent!==s)t.textContent=s}},5000);return kit(o.key||'wait:'+k+(o.say||''),e)};
 /* ---------- a press is being worked on ----------
    What a press asks of Huddle may take a moment, on a busy computer a long one. Never is there nothing to see: when no answer
    came within a tenth of a second, a dot runs along the foot of what was pressed until it did. It is laid over the page
@@ -141,7 +168,7 @@ K.sent=()=>{const now=performance.now(),mine=LAST&&(now-LAST.at<90||tail===LAST.
    from icon to icon. A screen reader has the name from aria-label: the label is for the eye. */
 let tip=null,over=null,wait=0,warm=0,shut=null;/* shut: sent away with Escape or a press, until the pointer leaves it */
 const place=()=>{if(!over?.isConnected){hush();return}const r=over.getBoundingClientRect(),w=tip.offsetWidth,H=tip.offsetHeight,W=document.documentElement.clientWidth,x=Math.max(8,Math.min(W-w-8,r.left+r.width/2-w/2)),below=r.bottom+H+10<innerHeight;tip.style.left=Math.round(x)+'px';tip.style.top=Math.round(below?r.bottom+5:r.top-H-5)+'px';tip.dataset.side=below?'b':'t'};
-const show=()=>{if(!over?.isConnected||!over.dataset.tip)return;if(!tip){tip=h('div',{id:'tip9','aria-hidden':'true'});document.body.append(tip)}const ks=over.dataset.keys;tip.replaceChildren(over.dataset.tip,ks?h('kbd',{},ks):null);const was=tip.classList.contains('on');tip.classList.toggle('jump',!was);place();void tip.offsetWidth;tip.classList.add('on')};
+const show=()=>{if(!over?.isConnected||!over.dataset.tip)return;if(!tip){tip=h('div',{id:'tip9','aria-hidden':'true'});document.body.append(tip)}const ks=over.dataset.keys;tip.replaceChildren(over.dataset.tip,ks?h('kbd',{},ks):null);/* it goes along with the hand from one control to its neighbour; to one further off it does not fly */const t=tip.getBoundingClientRect(),r=over.getBoundingClientRect(),was=tip.classList.contains('on')&&Math.hypot(t.left+t.width/2-r.left-r.width/2,t.top-r.bottom)<110;tip.classList.toggle('jump',!was);place();void tip.offsetWidth;tip.classList.add('on')};
 const hush=()=>{clearTimeout(wait);if(tip?.classList.contains('on'))warm=performance.now();tip?.classList.remove('on');over=null};
 const near=e=>{const t=e.target.closest?.('[data-tip]');if(t===over)return;if(t&&t===shut)return;shut=null;if(!t){hush();return}const on=tip?.classList.contains('on')||performance.now()-warm<300;clearTimeout(wait);over=t;if(on)show();else wait=setTimeout(show,e.type==='focusin'?0:420)};
 addEventListener('pointerover',e=>{if(e.pointerType!=='touch')near(e)});addEventListener('focusin',e=>{if(e.target.matches?.(':focus-visible'))near(e)});addEventListener('focusout',hush);

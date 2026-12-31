@@ -25,6 +25,12 @@ docs/follow-ups.md first.
 4. **Look again** after each change, all three sizes, both colours, next to the picture from before. A change that is not
    clearly better is taken out again.
 
+5. **Motion is half of the work** (the owner again, 31 December: "Don't forget motion and extreme polish"). Read "Motion" in
+   docs/look.md. List every change of state in your area (opens, closes, sends, arrives, is answered, is refused, starts, ends,
+   goes away, comes back) and look at a `film()` of each, frame by frame. For each say what stays itself, where it comes from
+   and where it goes. A thing that pops in, vanishes, jumps, flashes white, fades through other words or starts over because
+   the screen was drawn again is a fault, as much as a wrong word. So is something under way that stands still.
+
 ## What holds
 - Controls only from `src/web/kit.js`. A shared fault in the kit, header, frame or `page.css` base: tell the orchestrator's
   branch owner in your report if you cannot fix it safely in place. The orchestrator is changing the header (`#waits`, tabs,
