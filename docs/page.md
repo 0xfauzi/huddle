@@ -646,6 +646,12 @@ naming carol and the session) and **Not now**. Under the box carol reads how it 
 web-claude at 19:47. bob has not answered yet.", Withdraw), and once bob shares it, Join. With an older Huddle on
 bob's computer the page shows Ask to join, as before.
 
+## When a guest's time runs out (`longer.js`, daemon `longer.rs`)
+What it does is in docs/together.md, section 10. Where it stands: the host's "until 17:20" and **Go on** are at the
+person's own row, under the name (beside it below 900 wide; the icon alone below 1400), clear of the band and its words.
+What the guest reads, and who ran out or asks, is in the right column under the people. An ask is black, as anything that
+waits for the person. Proved by `tests/e2e/rights_end.py`.
+
 ## The wheel (phase 10, `wheel.js`, daemon `wheel.rs`)
 Who drives a live session, in the right column of both pages, beside the strands of the braid.
 - **Let drive while a turn runs.** The host's Let drive does not stop the turn: both pages say "alice drives when this

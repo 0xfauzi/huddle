@@ -3466,7 +3466,8 @@ Projects:
 Rights:
 
 - `GET /api/rights?ended=1`. `POST /api/rights/give {to, right, session | project, minutes}`: through the window, as
-  `huddle grant`, held to `grants.max_hours` by the same check. `POST /api/rights/take {grant?, to?, right?, all?}`:
+  `huddle grant`, held to `grants.max_hours` by the same check. `rights: [..]` in place of `right` gives several over the
+  same sessions through one window that names each: one ordinary grant per right, all or none. `POST /api/rights/take {grant?, to?, right?, all?}`:
   at once.
 
 The gate:
@@ -4265,7 +4266,9 @@ show again; after Huddle starts again it cannot be shown, and the page says to t
   or pick another folder.
 - **Grant length**: the rights last until the session ends, and at most the person's setting for how long a right
   lasts (`grants.max_hours`, 8 hours by default, at most 168), counted from when the invitation is opened. The window
-  says both. A session that runs longer than the setting outlives the rights; that is what the window says.
+  says both. In a session that runs longer the maker can let the person go on, in the window, with what the invitation
+  gave and nothing more (`invited_plan`; docs/together.md, "When the time runs out"). Those grants are added to the
+  invitation's, so its end or taking it back ends them too.
 - **Older Huddles**: an older Huddle cannot make or open a line; pasted into one, it is not read as an invitation. A
   newer opener asking an older maker gets no answer on the new protocol and is told the maker's computer did not
   answer. Older teammates see an ordinary member entry and ordinary grants.

@@ -408,6 +408,7 @@ announcement):
 | `ask_back` | a computer of the person asked, the asker's | `{id, stage: arrived, shown, not_now, answered, words?}` |
 | `fine` | a guest's computer, the host's | `{session, request, fine, words?}`; only with `fine-v1` |
 | `decided` | a guest's computer, the host's | `{session, words}`; only with `decide-v1` |
+| `longer` | a guest's computer, the host's (`ask`); the host's, that guest's (`no`) | `{session, what}`; only with `longer-v1` |
 
 A computer takes a frame only as from the person whose computer sent it: a `knock` whose `from` is not the sender's
 person, a `mark` from anyone not in the session, a `look` without the right, and anything from a computer not in the
@@ -458,3 +459,31 @@ the same acts (`point`, `unpoint`, `follow` in `Act`).
 - **Not built.** Pointing at a step (`/point step 2`), at a line of the Turn view's tool output, and clicking a line in
   File (File only marks a point by its line number). Following is kept in memory: a restart ends it.
 
+## 10. When the time runs out (`src/daemon/longer.rs`, the page's `longer.js`)
+
+Every right a guest uses in a live session ends: an invitation's after the host's setting (`grants.max_hours`, 8 hours
+by default), any other after the time the host chose. A session can go on for longer than that.
+
+- **Said in time.** Half an hour before the first of them ends, or a quarter of the time it was given for if that is
+  less, the host reads "until 17:20" at that person's row, with **Go on** beside it. The guest reads until when they can
+  be there, that what they saw and what they write stay with them, and can **Ask** the host **to go on**. The guest's
+  computer reads the end from the grants it holds, so this is said with an older host too.
+- **Carried on.** One press of the host's and one window, which names every right it gives, what each lets, and until
+  when. A right that lasts as long already is left out. They go on for as long as they were given for, an hour at least
+  and never past `grants.max_hours`. Each right is an ordinary signed grant of its own: nothing changes in what other
+  computers take or check. All are checked again when the window is answered, and if one no longer holds none is given.
+- **One who came in by an invitation**, and whose words were never compared, gets again what the invitation gave and
+  nothing more: watching, and writing if it said so, in that session, for the one computer that opened it, while its
+  member entry is the same (`invited_plan`). Those grants are kept with the invitation, so they end with the session or
+  when it is taken back.
+- **Ran out.** Writing ends first if its right does: the guest stays and can suggest. When watching ends they are out.
+  What they were writing stays in their box, or under "What you wrote is kept" once out; a prompt of theirs that waited
+  says that it did not go in, with a press that puts it back in the box. The host reads whose time ran out and can let
+  them back in, by the same one window; they then join again and write as before, unless the host had set them to only
+  watch. A right the host took back is not one that ran out, and is never offered again here.
+- **Asking** gives nothing. It is taken only from a guest in the session, or one whose time in it ran out, from the
+  computer they were in it with; at most 5 in 10 minutes. "Not now" is told to them. A host whose Huddle does not
+  announce `longer-v1` cannot be asked: the page says to ask that person yourself.
+- With a passkey in place of the window, each right is confirmed on its own.
+
+In memory only, as the live session is.

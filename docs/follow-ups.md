@@ -57,8 +57,6 @@ or keeps someone out. Everything else is written here and does not hold anything
   allow" stand below the window until the page is scrolled (robot.py --seed 1010, act 107).
 - An invitation opened on a computer whose Huddle is newer than the maker's says the maker's computer did not answer,
   not that its Huddle is too old to make one.
-- An invitation's rights last at most the person's grant setting (8 hours by default) from opening: a longer session
-  outlives them, and the page has no way yet to give them again but a new invitation.
 - A folder without a git remote cannot be invited into; the start refuses it in words rather than offering to add one.
 - Writing together: while a writer's turn runs, the band's last stretch still crosses back to the host's row at the
   strands' ends (the ends' rows are laid out around the host); it should stay on the band of whoever asked the turn.
@@ -92,8 +90,8 @@ or keeps someone out. Everything else is written here and does not hold anything
   screen only as far as Start a team without a session; the invitation's screens are walked by page_invited.py.
 - docs/two-person-test.md still walks the longer way in (a team link, twelve words first, the wheel). It works, but the
   start of docs/get-started.md is the way to try first.
-- Panels: raising a person's band by more than one stop asks one window per right; one window naming several rights
-  would need the daemon to take several rights in one grant.
+- Panels: with a passkey in place of Huddle's window, raising a person's band by more than one stop, or letting them go
+  on with more than one right, asks once per right: each answer is a proof of one grant, which other computers check.
 - Panels: the project panel is 127 words of 185 (bob picked: 139 of 207), not yet half; about 45 are the notices' part.
 - Panels: the day's notice that nobody may approve hides while the project's panel is open (said there, once); with
   the panel closed it stands at the top as before.
