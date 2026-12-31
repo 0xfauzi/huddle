@@ -348,7 +348,7 @@ const checked=()=>ui.checked&&!ui.checked.error&&!ui.checked.wait&&ui.checked.pa
 const lineTo=(x0,x)=>{const s=D.svg(x+20,30);s.classList.add('ns9l');s.append(D.fibre(`M${x0} 15H${x-7}`,D.col(C.me()),1.5),D.ring(x,15,C.me(),{r:5.5}));return s};
 S.newRow=(P,g)=>{if(P.loose||!HUD.state?.team||!g.n&&!ui.nsOpen[P.name])return null;
  const{lab,act}=newParts(P,g),lb=h('div',{cls:'lb'},...lab),en=h('div',{cls:'en'},...act),ln=lineTo(Math.max(g.LW+6,g.now-190),g.now);
- lb.style.cssText=`left:0;top:-13px;width:${g.LW-24}px`;en.style.cssText=`left:${g.cw+34}px;top:-18px;width:${g.right-34}px`;ln.style.cssText='position:absolute;left:0;top:-15px';
+ /* (its line is drawn near now only: the words may run on to it) */lb.style.cssText=`left:0;top:-13px;width:${Math.max(g.LW-24,g.now-220)}px`;en.style.cssText=`left:${g.cw+34}px;top:-18px;width:${g.right-34}px`;ln.style.cssText='position:absolute;left:0;top:-15px';
  return h('section',{cls:'nsr9',id:'newsess','data-s':'new9','aria-label':'New session'},ln,lb,en)};
 function newSmall(P,g){const{lab,act}=newParts(P,g);return h('section',{cls:'nsec',id:'newsess','aria-label':'New session'},h('div',{cls:'ns9 lab'},...lab),h('div',{cls:'ns9 act'},...act))}
 /* where it starts, over the right column: each folder your sessions of this project ran in, a thread of your colour as thick

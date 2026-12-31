@@ -51,6 +51,28 @@ One frame for every screen from 900 px up, so that going from one to the next, o
   alone in the middle of nothing: a screen with little on it says what there is and offers the next step, near the top left.
 - Below 900 px it is one column, and what opens stands over it whole.
 
+## Motion
+Motion here says where a thing came from, where it went, and that a press was heard. It is part of the design of each
+screen, not added at the end.
+- **What it is stays itself.** A session is one strand on the project's day and the band across its own page: going from one
+  to the other, the strand becomes the band, and back. The same for whatever is on both sides of a press: a suggestion that
+  is sent goes from the box to its place on the line, a person who joins comes in on their own strand, a wait that is
+  answered closes into the line it stood on. A thing never vanishes in one place and turns up in another.
+- **What opens, closes the way it came.** The panel comes in from the right and goes out to the right (`K.glide` does both);
+  what hangs under the header comes down from it and goes up into it (`K.come`, `K.leave`). What is taken off the page is
+  gone at once for the program and the keyboard: only its picture goes.
+- **Three lengths, one curve.** 120 ms for the answer to a press or a hover, 200 for what comes or goes in its place, 280 to
+  420 for what travels, more the further it goes. In: `cubic-bezier(.2,.75,.2,1)`. Out: `cubic-bezier(.4,0,.8,.4)`, shorter
+  than in. Nothing takes longer, but for a drawing that draws itself the first time.
+- **Never two things in one place.** What goes uncovers what stands under it; words are never faded through other words. No
+  empty page between two pages.
+- **Drawn again is not moved again.** Huddle draws a screen anew whenever something arrives. A movement on its way goes on from
+  where it was; nothing that stands still starts over.
+- **What waits lives.** Where something is under way for longer than a moment, the drawing shows it going on: the dot on
+  its line, the strand growing at now, the step that is being done. No spinner, no still sentence that ends in dots.
+- **Look at it frame by frame**: `film()` in `tests/e2e/look.js` puts every frame after a press on one sheet, with its time. The
+  first frame after a press must already differ.
+
 ## The kit (`src/web/kit.js`, `HUD.kit`)
 A screen makes no icon, switch, band, tooltip or segmented choice of its own. Every one takes a `key`, unique on the page and
 the same at each drawing: by it the control stays in place when the screen is drawn again. Handlers use `e.currentTarget`.
@@ -68,6 +90,7 @@ the same at each drawing: by it the control stays in place when the screen is dr
 | `K.one({key,label,opts:[[value,word,icon]],at,set})` | one of a few |
 | `K.who({key,label,people,on:Set,wait:Set,set,say,fixed})` | which people |
 | `K.span({key,label,from,to,set})` | from when to when, on a bar from noon to noon |
+| `K.come(e)`, `K.leave(e,how,ms)` | what opens under the header; the picture of what closes (`side`, `drop`, `fade`), before it is removed |
 | `K.fold(key,open,...nodes)` | what comes and goes with a choice, sliding open |
 
 A row of words and icons is a kit line: class `kl9` on the row (or on the list whose items hold one control each). An
