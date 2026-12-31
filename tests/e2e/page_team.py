@@ -499,7 +499,7 @@ def part_computer():
         vals += P.do("alice", "eval", js=NUMS)
         want = ["lasts at most", "stay off the network", "on port"]
         # each choice and switch stands as it was changed: read from the control itself, not from words near it
-        states = {"Messages from teammates\u2019 agents": "refused", "What teammates see": "the full path",
+        states = {"Messages from teammates\u2019 agents": "Refused", "What teammates see": "the full path",
                   "Sessions started without Huddle": "shown", "What sessions do": "off", "Debug log": "written"}
         P.check("after Huddle started again, the page shows every change", all(w in t for w in want)
                 and got == states and c() == before, ([w for w in want if w not in t], got))

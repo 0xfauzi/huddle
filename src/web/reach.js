@@ -17,7 +17,7 @@ R.addr=id=>{if(!toBusy&&Date.now()-toAt>30000){toBusy=true;API.writeTo().then(r=
 const addr=id=>{const s=(TO||[]).find(x=>x.activity===id);if(!s)return null;return TO.some(x=>x!==s&&x.person===s.person&&x.name===s.name)?s.session:`${s.person}/${s.name}`};
 /* one press copies it: at the end of a session's head, and of the panel a teammate's row opens (page.js) */
 let done=null;
-R.copy=id=>{const a=R.addr(id);if(!a)return null;const ok=done===id,b=HUD.kit.act(ok?'ok':'copy',ok?'Copied.':'Copy its address',()=>{if(done===id)return;const no=()=>C.say(`This browser did not let the page copy. The address is ${a}.`);if(!navigator.clipboard?.writeText)return no();navigator.clipboard.writeText(a).then(()=>{C.say('Copied.');done=id;C.redraw();setTimeout(()=>{if(done===id){done=null;C.redraw()}},3000)},no)},{key:'addr:'+id});return b};
+R.copy=(id,alone)=>{const a=R.addr(id);if(!a)return null;const ok=done===id,b=HUD.kit[alone?'ib':'act'](ok?'ok':'copy',ok?'Copied.':'Copy its address',()=>{if(done===id)return;const no=()=>C.say(`This browser did not let the page copy. The address is ${a}.`);if(!navigator.clipboard?.writeText)return no();navigator.clipboard.writeText(a).then(()=>{C.say('Copied.');done=id;C.redraw();setTimeout(()=>{if(done===id){done=null;C.redraw()}},3000)},no)},{key:'addr:'+id,cls:alone?'q':''});return b};
 /* the sentence under a write box: what reading it there waits for */
 R.words=(person,name,id)=>R.of(person,name,id)?.words||'';
 }

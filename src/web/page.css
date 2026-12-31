@@ -47,7 +47,7 @@ header p{margin:0;color:var(--mid)}
 #side{position:fixed;right:28px;top:76px;bottom:64px;width:360px;overflow:auto;background:var(--bg);z-index:4;padding-bottom:8px;scrollbar-width:thin}#side.in :is(.kn9,.kw9,.kq9){max-width:none}#side.in{position:static;width:auto;box-sizing:border-box;overflow:visible;margin:8px 16px 32px}#side h2{font-size:21px;line-height:25px;letter-spacing:-.025em;font-weight:600;margin:0 60px 8px 0}#shut{float:right;font-size:14px;color:var(--mid);text-decoration:underline;text-underline-offset:3px;line-height:25px}#side p{margin:0 0 10px}.as{font-size:13px;line-height:18px;color:var(--mid)}.talk p,#side .talk p{margin:1px 0 2px}#side .talk p.as{font-size:13px;line-height:18px;margin-top:10px}.code9{font-size:64px;line-height:1;letter-spacing:.06em;margin:18px 0 20px;font-weight:500}.write+.as,.write .as{margin-top:8px!important}
 #past{padding:26px 0 40px}#past h2{font-size:15px;font-weight:600;margin:0 0 6px}#past ul{list-style:none;margin:0;padding:0}.was{display:grid;grid-template-columns:220px 1fr auto;gap:16px;padding:8px 0;font-size:14px;line-height:19px;color:var(--mid);border-top:1px solid var(--rule)}.was b{font-weight:600;color:var(--ink)}.was b::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--who);margin-right:8px}.none{font-size:19px;line-height:26px;color:var(--ink);max-width:46ch}.none .row9{display:flex;margin-top:18px}@media(max-width:899px){.was{grid-template-columns:1fr;gap:0}.lb p{max-width:90%}.en{transform:none;display:flex;flex-wrap:wrap;gap:2px 12px;align-items:center;background:none}.en .k{margin:0}}
 #stray{display:flex;flex-wrap:wrap;gap:20px 48px}#stray .en{position:static;transform:none;max-width:420px}#who{list-style:none;display:flex;flex-wrap:wrap;gap:4px 28px;margin:10px 0 18px;font-size:14px;line-height:24px;color:var(--mid)}#who b{font-weight:600;color:var(--ink)}#who b::before{content:"";display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--who);margin-right:8px}
-#access{margin:18px 0 0;font-size:15px;line-height:21px}#access p{margin:0;max-width:62ch}#access>div:has(>.ka9){margin:0 0 10px -3px}#access ul{list-style:none;margin:0;padding:0}#access li{display:grid;grid-template-columns:1fr auto;align-items:center;gap:0 12px;padding:10px 0;border-top:1px solid var(--rule)}#access li .k,#access li .cw{grid-column:2;grid-row:1/3}#access li .cw{max-width:130px;font-size:13px;line-height:17px}#access li b{font-weight:500}#access li>span{color:var(--mid)}#access .copy{display:inline-flex}
+#access{margin:18px 0 0;font-size:15px;line-height:21px}#access p{margin:0;max-width:62ch}#access>div:has(>.ka9){margin:0 0 10px -3px}#access ul{list-style:none;margin:0;padding:0}#access p+ul{margin-top:12px}#access li{display:grid;grid-template-columns:1fr auto;align-items:center;gap:0 12px;padding:10px 0;border-top:1px solid var(--rule)}#access li .k,#access li .cw{grid-column:2;grid-row:1/3}#access li .cw{max-width:130px;font-size:13px;line-height:17px}#access li b{font-weight:500}#access li>span{color:var(--mid)}#access .copy{display:inline-flex}
 #no-send{margin:8px 0 0;font-size:14px;line-height:19px;color:var(--ink);font-weight:500}.fail9{margin:8px 0 0;font-size:14px;line-height:19px;color:var(--ink);font-weight:500;max-width:560px;overflow-wrap:anywhere}.df{font-size:13px;line-height:19px;margin-bottom:18px}.df div{display:grid;grid-template-columns:38px 1fr;color:var(--invmid)}.df .ad{color:var(--inv)}.df i{font-style:normal}.df span{overflow-wrap:anywhere;white-space:pre-wrap}.plan{margin:6px 0 18px;padding-left:20px;font-size:15px;line-height:21px}.plan li{margin-bottom:6px}.row9+.fail9{margin-top:12px}
 
 .bind{background:var(--bg);position:relative;display:flex;align-items:center;gap:28px}.held{border-left:5px solid var(--who);padding-left:18px}.held blockquote{margin:4px 0 2px;font-size:19px;line-height:25px;letter-spacing:-.015em;font-weight:500;max-width:56ch;text-wrap:pretty}.two{margin-left:auto;display:flex;gap:8px;flex:none}.bind strong{font-size:44px;line-height:1;letter-spacing:.08em;font-weight:500}.bind b{font-size:15px}.bind p{margin:2px 0 0;font-size:13px;line-height:18px;color:var(--mid);max-width:62ch}.bind .k{margin-left:auto;flex:none}
@@ -117,7 +117,7 @@ button.ask:not(.open):hover b{text-decoration:underline;text-decoration-thicknes
 .open .said{display:block;font-size:20px;line-height:1.35;letter-spacing:-.01em;color:var(--ink);max-width:46ch}
 .strip>*{visibility:hidden}.strip .said,.strip .ran{display:none}.strip .shape,.strip small,.strip.ask{visibility:visible}
 .ran{font-size:14px;line-height:19px}.ran b{font-weight:600;display:block}.ran span{color:var(--mid)}
-.cell.open{padding-right:40px}.open .ran .mono{display:block;font-size:15px}
+.cell.open{padding-right:40px}#map.tiny .cell.open{padding-right:0}.open .ran .mono{display:block;font-size:15px}
 
 /* now: the last column, where the next thing happens */
 .nowc{padding-left:22px;overflow:visible}
@@ -1502,8 +1502,8 @@ textarea.f9{resize:none;overflow:hidden;min-height:0;display:block;white-space:p
 #todo .ap9d{margin:0 0 0 22px}#todo .ap9d .all9{display:block;font-weight:400;font-size:14px;margin-top:2px}#map.tiny #todo .ap9d{margin-left:0}
 /* ==== record lane: leaving, coming back, decisions, the record (record9.js; prototype collab/proto moment 9) ==== */
 /* the record open: it alone under the people (moment 9 of the prototype) */body:has(#todo>section.rec9) #next{display:none}
-#todo>.end9,#todo>.since9,#todo>.rec9,#todo>.ask9,#todo>.dec9,#todo>.un9{margin-left:22px}
-#map.tiny #todo>:is(.end9,.since9,.rec9,.ask9,.dec9,.un9){margin-left:0}
+#todo>.end9,#todo>.since9,#todo>.rec9,#todo>.ask9,#todo>.dec9,#todo>.un9,#todo>.few9{margin-left:22px}
+#map.tiny #todo>:is(.end9,.since9,.rec9,.ask9,.dec9,.un9,.few9){margin-left:0}
 .since9 h3,.ask9 h3{font:500 19px/24px Host,ui-sans-serif,sans-serif;letter-spacing:-.01em;margin:0 0 8px}
 .ask9 h3{margin-bottom:10px}
 .since9 p{margin:0 0 6px;font-size:15px;line-height:21px;text-wrap:pretty}
@@ -2377,7 +2377,7 @@ ul.opts9:is(.theirs9 *) li{color:var(--ink);border-left-color:var(--bar)}#map:no
 }
 #find9a{position:fixed;left:0;right:0;top:var(--hd9,58px);z-index:20;background:var(--bg);max-height:calc(100vh - var(--hd9,58px) - 80px);overflow:auto;border-bottom:1.5px solid var(--ink)}
 header.finding9~#scroll,header.finding9~#dock{opacity:.28;transition:opacity .2s}
-@media(min-width:900px){header>h1:not(.sr),#plist>button[aria-pressed]{position:relative;top:-3px}#plist>button[aria-pressed]{top:-2px}}/* (the names' baseline on the tabs') */
+@media(min-width:561px){header>h1:not(.sr){position:relative;top:-3px}}@media(min-width:900px){#plist>button[aria-pressed]{position:relative}#plist>button[aria-pressed]{top:-2px}}/* (the names' baseline on the tabs') */
 /* under an open panel nothing can be pressed or reached with the keyboard: it is there again, in its place, when the panel closes */
 @media(min-width:900px){#proj:has(#side:not(.in)) :is(#cv .en,#cv .zr9,.hap9go,.tsk9a,.hap9k),#p9:has(#side9) :is(.tm-r,.tm-acts){visibility:hidden}}
 @media(min-width:900px){#side9b~#find9f{margin-left:0}#waits:not([hidden])~#find9f{margin-left:28px}}
@@ -2432,7 +2432,8 @@ header.kl9>.kb9,header .kl9>.kb9,header .kl9>.told9a .kb9{align-self:center;marg
 #braid .sg9l{fill:none;stroke-width:4;stroke-linecap:round}#braid .aw8{fill:none;stroke-width:3;stroke-linecap:round;stroke-dasharray:.1 8;opacity:.55}
 @media(prefers-reduced-motion:reduce){#braid .sw9{animation:none}}
 .air9{-webkit-text-stroke:6px var(--bg);paint-order:stroke fill}.air8 #msg::placeholder{color:transparent}#msg::placeholder{transition:color .12s}
-.fa8{transition:opacity .2s}.fa8.wt8{opacity:0}#todo .rch9{margin:8px 0 4px}
+.fa8{transition:opacity .2s}:is(.fa8,.few9).wt8{opacity:0}
+#todo>.few9{display:flex;flex-direction:column;align-items:flex-start}#next>.act:not(#dock *)>span:empty:has(+.k.o:last-child){display:none}#todo .rch9{margin:8px 0 4px}
 #leave{transition:opacity .12s}#leave.wy8{opacity:.4;pointer-events:none}
 .rj9{display:grid;gap:2px;width:300px;max-width:100%}.rj9 .g{font-size:14px;color:var(--mid)}
 #map.wend8 #todo,#map.wend8.hend8 #next .sub,#map.wend8:not(.hend8) #next>*{opacity:0}#map.send8 #todo,#map.send8.hend8 #next .sub,#map.send8:not(.hend8) #next>*{animation:door9 .28s var(--l9,0s) both}

@@ -123,13 +123,14 @@ const glide=(f,where,was)=>{const w0=was??where(),byHand=performance.now()-HAND<
 /* ---------- what closes goes, as it came ----------
    What is taken off the page is gone at once for the program and the keyboard. Its picture goes the way it came, in a
    shadow root laid over the page, where no script and no reader finds it. `K.leave(e,how)`: e still stands on the page */
-let SHEET=null;const HOW={side:[{clipPath:'inset(0 0 0 0)',transform:'none'},{clipPath:'inset(0 0 0 100%)',transform:'translateX(28px)'}],drop:[{clipPath:'inset(0 0 0 0)'},{clipPath:'inset(0 0 100% 0)'}],fade:[{opacity:1},{opacity:0}]};
+let SHEET=null;const HOW={side:[{clipPath:'inset(0 0 0 0)',transform:'none'},{clipPath:'inset(0 0 0 100%)',transform:'translateX(28px)'}],drop:[{clipPath:'inset(0 0 0 0)'},{clipPath:'inset(0 0 100% 0)'}],foot:[{clipPath:'inset(0 0 0 0)'},{clipPath:'inset(100% 0 0 0)'}],fade:[{opacity:1},{opacity:0}]};
 const ghost=e=>{const r=e.getBoundingClientRect();if(!r.width||!r.height)return null;const c=e.cloneNode(true),z=getComputedStyle(e).zIndex,tops=[e,...e.querySelectorAll('*')].map((x,i)=>x.scrollTop?[i,x.scrollTop]:null).filter(Boolean);c.style.cssText+=`;position:fixed;box-sizing:border-box;margin:0;inset:auto;left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px;max-height:none`;return{c,z,tops}};
-const leave=(g,how,ms=180)=>{if(!g||C.still.matches||document.hidden)return;if(!SHEET){SHEET=new CSSStyleSheet;SHEET.replaceSync([...document.styleSheets].flatMap(s=>[...s.cssRules]).filter(r=>r.type!==5).map(r=>r.cssText).join('\n'))}
+/* (made ahead, while nothing goes on: the first thing that closes does not wait for it) */const rules=()=>{if(!SHEET){SHEET=new CSSStyleSheet;SHEET.replaceSync([...document.styleSheets].flatMap(s=>[...s.cssRules]).filter(r=>r.type!==5).map(r=>r.cssText).join('\n'))}};addEventListener('load',()=>setTimeout(()=>(window.requestIdleCallback||setTimeout)(rules),1500));
+const leave=(g,how,ms=180)=>{if(!g||C.still.matches||document.hidden)return;rules()
  const o=h('div',{'aria-hidden':'true',cls:'gone9'});o.inert=true;o.style.zIndex=g.z==='auto'?4:g.z;const R=o.attachShadow({mode:'closed'});R.adoptedStyleSheets=[SHEET];R.append(g.c);document.body.append(o);const all=[g.c,...g.c.querySelectorAll('*')];for(const[i,y]of g.tops)all[i].scrollTop=y;
  const a=g.c.animate(HOW[how],{duration:ms,easing:'cubic-bezier(.4,0,.8,.4)',fill:'forwards'});a.onfinish=a.oncancel=()=>o.remove()};
 K.leave=(e,how,ms)=>e&&leave(ghost(e),how,ms);
-/* what opens over the page comes down from the line it hangs on */K.come=e=>{if(e&&!C.still.matches)go(e,[{clipPath:'inset(0 0 100% 0)'},{clipPath:'inset(0 0 0 0)'}],MS)};
+/* what opens over the page comes down from the line it hangs on */K.come=(e,up,gone=0)=>{if(!e||C.still.matches||gone>=MS)return;/* (`up`: it stands over what opened it, and rises from there. `gone`: how long it has been coming, where it is drawn anew on its way) */const a=go(e,[{clipPath:up?'inset(100% 0 0 0)':'inset(0 0 100% 0)'},{clipPath:'inset(0 0 0 0)'}],MS);if(gone)a.currentTime=gone};
 /* `way`: where it goes ({x,y}), or that it comes in ({in}) */
 const go=(e,k,ms,delay=0,way)=>{for(const a of e.getAnimations())if(a.glide)a.cancel();const a=e.animate(k,{duration:ms,delay,easing:EASE,fill:'backwards'});a.glide=1;if(way)a.way9={...way,k,delay};return a};
 /* ---------- a press is being worked on ----------
