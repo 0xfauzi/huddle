@@ -985,6 +985,10 @@ Not here, because another part builds it: the relay (`team.relay`, the `relay` f
 - **Ask to join.** Offered on a running session of a teammate who has not given this person watch-full, if the session has
   a name. It opens the talk box with "Please ask dana whether I can join this session." for this person to change or
   send: it goes to that session's agent, as any message does, and gives no right. The host gives access from their own page.
+  Whether a teammate's session runs (`history.rs`, `Told`): it has not ended, its computer is reached, and that computer
+  lists it as open or it said something since the computer is reached again and lately (2 minutes for Claude Code, whose
+  sessions are all listed; an hour for others, as one that only its hooks tell of is not listed after a restart until
+  its next hook). So one that went with its computer reads as ended, with no Ask to join.
 - **A teammate's request for approval.** "Open the window" opens the approval window and shows its code and the request's
   hash; only that window answers. A request too long for the window to show whole is left to
   `huddle approvals answer`, which shows all of it. The request is drawn on a session only if that session is the asking

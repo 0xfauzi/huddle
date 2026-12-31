@@ -17,11 +17,6 @@ or keeps someone out. Everything else is written here and does not hold anything
 - `tests/e2e/lines.py` runs only inside a lab.
 - Loading a page again drops lines that are said once ("A message from carol is held for you."); the message itself stays
   in the held list.
-- The morning after, a guest's page can show a session that ended with the computer as running; "Ask to join" there leads
-  nowhere until the host goes live again. No end was ever heard for it, and a teammate's session counts as ended only
-  while their computer is not reached (`history.rs`, `end`); once it is back, the session reads as running. The likely
-  fix is to end one that the computer's presence no longer lists, once a presence has come from it; whether a presence
-  lists every running session needs checking first.
 - Sessions, projects and rights have their own random user now (`robot_team.py`); removing someone from the team, folders
   and answers to messages are not in it yet.
 - Not tried by the safety script: a hand-written client of the connection between computers, a right to drive that runs

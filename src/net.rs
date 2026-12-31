@@ -1762,6 +1762,15 @@ impl Net {
         r
     }
 
+    /// The presence `peer` gave on the link it has now, and since when that link is up. None while there is no link, or
+    /// nothing was told on it yet: what is kept is then from before.
+    pub fn told_now(&self, peer: &EndpointId) -> Option<(Presence, i64)> {
+        let up = self.links.lock().unwrap().get(peer)?.since.elapsed().as_millis() as i64;
+        let since = util::now_ms() - up;
+        let remote = self.remote.lock().unwrap();
+        remote.get(peer).filter(|r| r.last_seen >= since).map(|r| (r.presence.clone(), since))
+    }
+
     pub fn link_info(&self, peer: &EndpointId) -> Option<LinkInfo> {
         let conn = self.links.lock().unwrap().get(peer)?.conn.clone();
         let paths = conn.paths();
@@ -2561,9 +2570,12 @@ fn is_duplicate(old_dialer: EndpointId, old_age: Duration, new_dialer: EndpointI
 
 /// A teammate's presence, cut down to what is safe to show agents and terminals: names as slugs, everything else
 /// one printable line of bounded length. (What agents are shown is defanged whole, where it is put together.)
+/// The sessions of one computer's presence that are taken, at most.
+pub const MAX_TOLD: usize = 200;
+
 fn tidy_presence(mut p: Presence) -> Presence {
     let line = |s: &str, max: usize| util::one_line(s, max);
-    p.sessions.truncate(200);
+    p.sessions.truncate(MAX_TOLD);
     for s in &mut p.sessions {
         s.name = util::slug(&s.name).chars().take(64).collect();
         s.agent = util::slug(&s.agent).chars().take(32).collect();
