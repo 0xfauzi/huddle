@@ -952,7 +952,7 @@ button.mr9b:hover .mr9n b{text-decoration:underline;text-decoration-thickness:2p
 .mx9r{display:flex;gap:12px;margin:6px 0 0 -14px}.mx9r.no9{margin-left:0}.mx9g{flex:none;overflow:visible}
 .mx9w{display:block;font-size:14px;line-height:22px;color:var(--mid)}.mx9w.mg{font-weight:600;color:var(--ink)}
 .mx9a{display:flex;gap:18px;margin:2px 0 -6px -3px}.mx9e{margin:-6px 0 6px -3px}
-.mx9to{display:flex;align-items:flex-end;gap:4px;margin:0 0 6px}.mx9to textarea{flex:1;min-width:0;height:38px;padding:4px 0 5px;border:0;border-bottom:3px solid var(--mine);font:400 17px/26px Host;overflow:hidden;resize:none}
+.mx9to{display:flex;align-items:flex-end;gap:4px;margin:0 0 6px}.mx9to textarea{flex:1;min-width:0;height:38px;padding:4px 0 5px;border:0;border-bottom:3px solid var(--mine);font:400 17px/26px Host;overflow:hidden;resize:none}.mx9to textarea:focus-visible{outline:none;box-shadow:inset 0 -2px var(--mine)}
 /* "Write": the last item of the project's people line */
 #who .mw9go .ka9{color:var(--ink)}#who .mw9p{margin-left:8px;font-size:14px;color:var(--ink);white-space:nowrap}
 #cv>section.sess>svg,#cv>section.sess>.lb{transition:opacity .2s}
@@ -1276,8 +1276,8 @@ button.mr9b:hover .mr9n b{text-decoration:underline;text-decoration-thickness:2p
 .rl9b>.ra9r{margin:-4px 0 14px}
 /* the record of approvals: the whole record as one thread, then each request a line to how it ended */
 .rec-strip{position:relative;height:58px;margin-top:22px;max-width:980px}
-.sent2.rec9s{margin-top:14px}.h9.rec9d{margin-top:26px}.row9.rec9b{margin-top:22px}
-.rec9 li{grid-template-columns:56px 60px minmax(0,1fr) minmax(0,300px)}.rec9 li svg{margin-top:0}
+.sent2.rec9s{margin-top:14px}.h9.rec9d{margin-top:26px}.row9.rec9b{margin-top:22px;gap:4px 26px}
+.rec9 li{grid-template-columns:44px 60px minmax(0,1fr) minmax(0,240px)}.rec9f{margin-top:30px;max-width:640px;text-wrap:pretty}.recs9 .ko9{margin:14px 0 18px}.rec9 li svg{margin-top:0}
 @media(max-width:899px){.rec9 li{grid-template-columns:48px 56px minmax(0,1fr)}.rec9 li .a{grid-column:3}}
 .say.rec9n{margin-top:12px}
 /* the checks of a copy, and every check of Huddle here: the prototype's list, a rule above each */
@@ -1634,17 +1634,6 @@ header.finding9 #zoom,header.finding9 #find9{display:none}
 #find9f{margin-left:auto;width:min(326px,60vw)/* as wide as the tabs and Find, whose place it takes */;min-height:36px;padding:6px 2px;border:0;border-bottom:1.5px solid var(--ink);background:none;color:var(--ink);font:400 16px/22px Host,system-ui,sans-serif;outline:none}
 #find9f::placeholder{color:var(--mid)}
 #find9f::-webkit-search-cancel-button{display:none}
-#find9a{position:fixed;z-index:20;background:var(--bg);padding:10px 0 14px;max-height:70vh;overflow:auto;box-shadow:0 0 0 1px var(--rule),0 18px 40px -20px rgba(0,0,0,.35)}
-#find9a{border-radius:0}
-.fa9g h3{margin:10px 18px 2px;font-size:13px;line-height:18px;font-weight:600;color:var(--mid)}
-.fa9g ul{list-style:none;margin:0;padding:0}
-.fa9i{display:block;width:100%;text-align:left;padding:6px 18px;font-size:15px;line-height:21px;color:var(--mid)}
-.fa9i b{color:var(--ink);font-weight:600}
-.fa9i .mono{font-size:13px}
-.fa9i.on,.fa9i:hover{background:var(--rule);color:var(--ink)}
-.fa9m{margin:2px 18px 4px;font-size:13px;color:var(--mid)}
-.fa9h,.fa9n{margin:12px 18px 0;font-size:13px;line-height:18px;color:var(--mid);text-wrap:pretty}
-.fa9n{font-size:15px;line-height:21px;color:var(--ink);margin-top:4px}
 /* Finding something again (search.js): Find in the header, the field as the headline, narrowing, the kept days, the matches */
 #srch9{margin-left:14px;color:var(--mid)}@media(max-width:899px){#find9{margin-left:12px}}
 #srch9:hover,#srch9[aria-pressed=true]{color:var(--ink)}header.srch9on #zoom i{opacity:0}
@@ -1653,16 +1642,18 @@ header.finding9 #zoom,header.finding9 #find9{display:none}
 .sr9q:focus{border-bottom-color:var(--ink)}.sr9q::placeholder{color:var(--mid)}.sr9q::-webkit-search-cancel-button{display:none}
 .sr9say{margin:14px 0 0;font-size:15px;line-height:21px;color:var(--mid);max-width:78ch;text-wrap:pretty}.sr9say .ink{color:var(--ink)}.nw9k{white-space:nowrap}.cv-off{visibility:hidden}
 .sr9nar{margin-top:22px}.sr9fr{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;margin-bottom:10px}.sr9by{display:flex;flex-wrap:wrap;gap:0 16px}.sr9by .ka9.sr9op{color:var(--ink);font-weight:500}.sr9by .ka9[aria-expanded=true] .ic9{transform:rotate(180deg)}.sr9on9{display:flex;flex-wrap:wrap;align-items:center;gap:6px 16px;font-size:14px;color:var(--mid)}.sr9chip{display:inline-flex;align-items:center;gap:2px}.sr9chip b{color:var(--ink);font-weight:500}.sr9chip .kb9{width:32px;height:32px}.sr9n{margin:0;font-size:14px;line-height:26px;color:var(--mid)}.sr9nl{display:inline-block;width:92px;color:var(--mid)}
-.sr9n .lnk{font-size:14px;color:var(--ink)}.sr9nb{margin-right:4px}.sr9n>.sr9nb:not(:has(+.sr9c)){margin-right:18px}.sr9c{font-variant-numeric:tabular-nums;margin-right:10px}.sr9n .sr9op{text-decoration-color:var(--ink);font-weight:600}.sr9vals{margin-top:2px}.sr9on b{color:var(--ink);font-weight:600}.sr9on .sr9x9{color:var(--mid)}.sr9on .sr9all9{margin-left:18px}.sr9n.sr9x{padding-left:92px;line-height:19px;margin-top:4px}
+.sr9nb{margin-right:4px}.sr9n>.sr9nb:not(:has(+.sr9c)){margin-right:18px}.sr9c{font-variant-numeric:tabular-nums;margin-right:10px}.sr9n .sr9op{text-decoration-color:var(--ink);font-weight:600}.sr9vals{margin-top:2px}.sr9on b{color:var(--ink);font-weight:600}.sr9on .sr9x9{color:var(--mid)}.sr9on .sr9all9{margin-left:18px}.sr9n.sr9x{padding-left:92px;line-height:19px;margin-top:4px}
 .sr9d{position:relative;margin-top:30px}.sr9d .tm-r{white-space:nowrap}.sr9d .tm-t.st{margin-left:0}.sr9more{margin:0;font-size:13px;color:var(--mid)}
-.sr9day h2{display:flex;align-items:baseline;gap:16px;font-size:15px;font-weight:600;margin:30px 0 6px}.sr9od{margin-left:auto;font-weight:400}
 .sr9day ul{list-style:none;margin:0;padding:0}
-.sr9r{display:grid;grid-template-columns:minmax(0,260px) 1fr auto;gap:16px;padding:8px 0;font-size:14px;line-height:19px;color:var(--mid);border-top:1px solid var(--rule)}
+.sr9day h2{display:flex;align-items:center;gap:6px;font-size:15px;line-height:24px;font-weight:600;margin:28px 0 4px}
+/* a match is one line: when, whose and where, the words, and the branch */
+.sr9r{display:grid;grid-template-columns:46px minmax(0,230px) minmax(0,1fr) auto;gap:0 20px;padding:7px 0;font-size:15px;line-height:22px;color:var(--mid)}
+.sr9at{font-size:14px;font-variant-numeric:tabular-nums}.sr9w{min-width:0;overflow-wrap:anywhere;text-wrap:pretty}.sr9w small{display:block;font-size:14px;line-height:20px}
+.sr9t{text-align:right;font-size:14px}#sr9 .sr9m{color:var(--ink);font-weight:600}.sr9all{margin-top:14px}.sr9kept{margin:26px 0 0;font-size:13px;line-height:18px;color:var(--mid)}
+.sr9nb{font-size:14px;color:var(--ink);min-height:34px}.sr9nb:hover{text-decoration:underline;text-underline-offset:4px}
+@media(max-width:899px){#srch9{margin-left:12px}.sr9r{grid-template-columns:46px minmax(0,1fr) auto;gap:0 12px}.sr9w{grid-column:2/-1;grid-row:2}.sr9nl{width:auto;margin-right:12px}.sr9n.sr9x{padding-left:0}}
 .sr9go{text-align:left;font:inherit;color:var(--ink);padding:0;min-width:0;overflow-wrap:anywhere;align-self:start}.sr9go b{font-weight:600;text-decoration:underline;text-decoration-color:var(--bar);text-underline-offset:4px}
 .sr9go:hover b{text-decoration-color:var(--ink)}.sr9go::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--who);margin-right:8px}
-.sr9w{min-width:0;overflow-wrap:anywhere}.sr9w small{display:block;font-size:13px;line-height:18px;margin-top:2px}.sr9m{color:var(--ink);font-weight:500}.sr9k{color:var(--mid)}
-.sr9t{text-align:right;white-space:nowrap}.sr9all{margin-top:18px}
-@media(max-width:899px){#srch9{margin-left:12px}.sr9r{grid-template-columns:1fr;gap:2px}.sr9t{text-align:left}.sr9nl{width:auto;margin-right:12px}.sr9n.sr9x{padding-left:0}}
 /* a session's rows by folder */
 #map .vs9c{padding:14px 0 8px;grid-column:1/-1}
 .vs9 p{margin:0;font-size:15px;line-height:21px;max-width:90ch;text-wrap:pretty}
@@ -1782,17 +1773,22 @@ header.finding9 #zoom,header.finding9 #find9{display:none}
 @media(min-width:900px){.fo9g{grid-template-columns:1fr 340px}}
 @media(max-width:899px){.fo9o{font-size:19px;line-height:26px}.fo9d{flex-wrap:wrap;gap:8px}}
 .fo9who li{display:block}
-/* Find, round 2: answers in the page, not a card */
-#find9a{position:static;box-shadow:none;background:none;padding:6px 28px 18px;max-height:none;overflow:visible;border-bottom:1px solid var(--rule);display:grid;grid-template-columns:repeat(auto-fit,minmax(380px,1fr));column-gap:48px;align-items:start}
-#find9a .fa9h,#find9a .fa9n{grid-column:1/-1;margin-left:0}
-.fa9g h3{margin:10px 0 2px}
-.fa9i{padding:4px 0;color:var(--mid)}
-.fa9i.on,.fa9i:hover{background:none;color:var(--ink)}
-.fa9i.on b,.fa9i:hover b{text-decoration:underline;text-underline-offset:3px;text-decoration-thickness:1.5px}
-.fa9i .mono{font-size:13px}
-.fa9m{margin:2px 0 4px}
+/* Find under the header: one line for each answer, in four columns that stand alike in every group: its name, where it is,
+   whose it is, and when. The group's name stands beside its first line. In the page, no card, the rest pushed down. */
+#find9a{padding:6px 28px 20px;border-bottom:1px solid var(--rule);max-width:100%;box-sizing:border-box}
+.fa9g{display:grid;grid-template-columns:130px minmax(0,1fr);margin-top:14px;align-items:start}
+.fa9g h3{margin:0;font-size:14px;line-height:32px;font-weight:400;color:var(--mid)}
+.fa9g ul{list-style:none;margin:0;padding:0}.fa9g>:not(h3){grid-column:2}
+.fa9i{display:grid;grid-template-columns:minmax(0,250px) minmax(0,1fr) minmax(0,240px) minmax(108px,max-content);gap:0 20px;align-items:baseline;width:100%;padding:5px 0;text-align:left;font-size:15px;line-height:22px;color:var(--mid);overflow-wrap:anywhere}
+.fa9i b{color:var(--ink);font-weight:600}.fa9i .mono{font-size:13px;overflow-wrap:break-word}.fa9t{text-align:right;font-variant-numeric:tabular-nums;font-size:14px}.fa9p{font-size:14px}
+:is(.fa9p,.fa9i b) i{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--who);margin-right:8px}
+.fa9i.on,.fa9i:hover{color:var(--ink)}.fa9i.on b,.fa9i:hover b{text-decoration:underline;text-underline-offset:3px;text-decoration-thickness:1.5px}
+.fa9m{margin:0;font-size:14px;color:var(--mid)}.fa9g .fa9m .ka9,.sr9fa .ka9{margin-left:-3px;min-height:32px}
+.fa9n{margin:8px 0 0;font-size:15px;line-height:21px;text-wrap:pretty}.sr9fa .fa9n{line-height:32px;margin:0;color:var(--mid)}
+.fa9h{margin:18px 0 0;font-size:13px;line-height:18px;color:var(--mid)}
+@media(max-width:899px){.fa9g{display:block}.fa9g h3{line-height:20px;margin-bottom:2px}.fa9i{grid-template-columns:minmax(0,1fr) max-content;gap:0 14px}.fa9w{grid-column:1;order:3}.fa9w:empty,.fa9p:empty{display:none}.fa9p{grid-column:1/-1;order:4}.fa9t{grid-column:2;grid-row:1}}
+@media(max-width:559px){#find9a{padding:4px 16px 14px}.fa9i{min-height:44px}}
 [data-st9].mw9dim{opacity:.18}
-@media(max-width:559px){#find9a{padding:4px 16px 14px;grid-template-columns:1fr}#find9a .fa9h{margin:4px 0 6px}}
 .pm9{margin:6px 0 0;font-size:15px;color:var(--mid)}.pm9 .lnk{color:var(--ink)}
 .first9.in9{padding:0;margin:2px 0 4px;color:var(--ink);font-size:15px}
 #cv .lb.fold9 small.meta9{white-space:normal;max-width:640px}
@@ -1806,11 +1802,6 @@ header.finding9 #zoom,header.finding9 #find9{display:none}
 .fo9old li{font-size:15px;line-height:24px;color:var(--mid)}
 .fo9old .lnk{font-size:15px;color:var(--ink)}
 .fo9t>.held9{margin-top:14px;font-size:13px;line-height:18px;color:var(--mid)}
-/* round 3: Find never scrolls the page sideways (FAULTS2 36): a long path breaks between its folders */
-#find9a{max-width:100%;box-sizing:border-box}
-#find9a .fa9g{min-width:0}
-.fa9i{overflow-wrap:anywhere}
-.fa9i .mono{overflow-wrap:anywhere}
 /* round 3: a folder row is one line, in the file rows' type (FAULTS2 13) */
 #map .cell.g .v9w{display:inline;font:inherit;color:var(--mid);white-space:nowrap;overflow-wrap:normal}
 #map .cell.g .v9w b{color:var(--ink);font-weight:600}
@@ -1890,7 +1881,6 @@ section.fold9 svg path.tm-hair{stroke-linecap:round}
 .th9n .mono,#p9 .vs9 p .mono{font:inherit}
 /* round 5: a title over its strand at 720 keeps its whole line (no clamp cutting "static/app/." off) */
 #cv .lb.sm9r p{-webkit-line-clamp:unset;display:block;overflow:visible;height:auto}
-#find9a li .mono{overflow-wrap:break-word;word-break:normal}#find9a li,#find9a .fa9i{min-width:0;max-width:100%;white-space:normal;text-align:left}
 
 /* places: a folder row's path wraps after its slashes at every width, its count stays whole, and every row of a folder's
    page keeps one pitch */

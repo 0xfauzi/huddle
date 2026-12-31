@@ -706,7 +706,7 @@ def part_health():
         P.see("alice", "The rules for tool calls are off", not_=True, ms=20000)
         # the record leads to the rules
         P.click("alice", "The record of approvals")
-        P.see("alice", "The rules are in each project\u2019s Settings")
+        P.see("alice", "The rules:")
         P.click("alice", "Settings of api")
         P.see("alice", "Before an agent acts")
         P.check("the record of approvals leads to the project's Settings", True)

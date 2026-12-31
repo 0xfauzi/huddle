@@ -1249,7 +1249,7 @@ def part_small():
             W.shot(who, "record")
         # it began today here, so there is no earlier time to choose, and the page says since when it is kept
         W.check("ana's record of approvals says it began today, and offers no choice of time",
-                "today, since Huddle began here at" in W.text("ana") and "Showing" not in W.text("ana"), W.text("ana")[:600])
+                "since Huddle began here today at" in W.text("ana") and "Showing" not in W.text("ana"), W.text("ana")[:600])
         W.do("ana", "eval", js="HUD.nav.project('plants'); HUD.core.openSide({p9: 'plants'})")
         W.see("ana", "Before an agent acts")
         W.do("ana", "eval", js="document.querySelector('#side [data-k=\"pn:luis\"]').click()")
