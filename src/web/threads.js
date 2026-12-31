@@ -59,9 +59,10 @@ function list(L,one,o={}){const {h}=C,G=group(L),conv=o.conv||'',ok=k=>OPEN.has(
 const ANS=new Map;
 /* the thread's line, drawn once its thread is laid out and again when its size changes: from the question's dot into
    each answer's dot (draw.js D.branch). A thread whose question is not here starts at the top. */
-const at=(e,o)=>{const r=e.getBoundingClientRect();return{x:r.left+r.width/2-o.left,y:r.top+r.height/2-o.top}};
+/* (from the layout, not from where they are on the screen: rows that still glide to their place would give a line that misses its dots for good) */
+const at=(e,li)=>{let x=e.offsetWidth/2,y=e.offsetHeight/2;for(let n=e;n&&n!==li;n=n.offsetParent){x+=n.offsetLeft;y+=n.offsetTop}return{x,y}};
 const line=li=>{li.querySelector(':scope>svg.br9')?.remove();const as=[...li.querySelectorAll(':scope>.ans9>.a9 i.dt9')];if(!as.length||!HUD.draw?.branch)return;
- const o=li.getBoundingClientRect(),q=li.querySelector(':scope>.q9 i.dt9'),e=as.map(x=>at(x,o)),top=q?at(q,o):{x:4,y:0},g=HUD.draw.branch(top,e,'var(--th)',o.width,o.height);g.classList.add('br9');li.prepend(g)};
+ const q=li.querySelector(':scope>.q9 i.dt9'),e=as.map(x=>at(x,li)),top=q?at(q,li):{x:4,y:0},g=HUD.draw.branch(top,e,'var(--th)',li.offsetWidth,li.offsetHeight);g.classList.add('br9');li.prepend(g)};
 const RO=typeof ResizeObserver==='function'?new ResizeObserver(es=>{for(const x of es){if(!x.target.isConnected){RO.unobserve(x.target);continue}line(x.target)}}):null;
 /* a message's dot as an element of its own, so that the line meets it exactly */
 const dot=li=>{const b=li.querySelector('small>b');if(b&&!b.querySelector('i.dt9'))b.prepend(C.h('i',{cls:'dt9','aria-hidden':'true'}));return li};

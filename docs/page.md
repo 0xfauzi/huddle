@@ -35,7 +35,7 @@ and the reference differ, this text decides. A rule that cannot hold is changed 
   **Built:** a teammate's session that is live cannot be told from one that is not (the `live_state` broadcast to
   every machine with a grant is not built), so "Join" is offered on every running session of a teammate who gave this
   person watch-full in the project.
-- One panel at the right for the one open thing: a conversation with a box to write in, a person's access, or the go-live code. On a narrow window it goes below.
+- One panel at the right for the one open thing: a conversation with a box to write in, a person's access, or the go-live code. On a narrow window it goes below; what is written about one session opens right under that session's row, the rows after it make room, and the page scrolls only as far as shows the row and the panel (`ur9w`, `toSide`).
 - Added to the reference (built): when something that waits for this person is outside the visible part, the header shows one black button, "One more thing waits for you" or "3 more things wait for you" (each wait counted, also two in one session), that scrolls to the first. It goes when nothing is hidden.
 - The clock's part of the day (issue 27, `zoom.js`): by default the whole day so far. In the clock's own row, right of
   now (above the clock where a panel or a half screen leaves no room there), one of a few (the kit's `one`): Last 15
@@ -413,7 +413,10 @@ whether their page is open or not, and with their computer off (then it waits, a
   alice, or to their Claude Code"; their session's row on the day: two icons, a person ("Write to alice") and a
   message ("Write to alice's Claude Code"); its messages panel writes to alice, with the
   session as the place: the rows and the field are the exchange's own (`W.between` with `about`), only for what is about
-  that session, and one sentence says where it shows until something is sent. Under it, icons with words: "All you and
+  that session, and one sentence says where it shows until something is sent. What goes to its agent, or to a mailbox, stands
+  in the same list, by time, with the same line: short of the agent until it has the message ("Shown to alice at 15:40"
+  while alice may still give it), a ring once it has, the two meeting at its answer. Nothing there counts as seen by being
+  in view. Questions and answers that were mixed up keep the drawing of `threads.js`. Under it, icons with words: "All you and
   alice wrote" when there is more, "Write to their Claude Code", "Copy its address". One's own session head: "Write to alice,
   or to it" (up to three people of the project). One's own live session: each person who may join and is not in it,
   "alice may join until 16:58 Write to alice", and a guest's "Write to carol" beside Let drive; both carry the session,

@@ -605,6 +605,7 @@ function redo9x(p){const L=[...document.querySelectorAll('.mx9b')].filter(e=>e.d
 /* written about a session, and what answers that */
 const aboutOf=(M,sid)=>{const k=new Set(M.filter(m=>m.place?.session===sid).map(m=>m.id));for(let n=-1;n!==k.size;){n=k.size;for(const m of M)if(k.has(m.reply_to))k.add(m.id)}return M.filter(m=>k.has(m.id))};
 /* o.about.rows: what was written to and from the session's agent (or its mailbox), as rows of the same list, by time; o.about.to: the field writes there */
+/* (a question with its answers is one row: any of them) */const has9=(x,id)=>x.ids?x.ids.includes(String(id)):String(x.id)===String(id);
 const NONE9={data:{messages:[]}};
 const between9=(p,o)=>{const A=o.about,b=A&&!A.page?{...NONE9}:loadBetween(p),ky=btKey(p,o),T9=A?.to,out=[];b.drawn=Date.now();
  let M=b.data?.messages||[];if(A){const R=A.rows(),X=aboutOf(M,A.session);/* (an answer keeps its place after its question, whatever the clocks say) */let t=0;const at=new Map(R.map(m=>[m,t=Math.max(t,m.at)]));M=[...R,...X.filter(x=>!R.some(m=>m.id===x.id))].sort((x,y)=>(at.get(x)??x.at)-(at.get(y)??y.at))}
@@ -629,7 +630,7 @@ const between9=(p,o)=>{const A=o.about,b=A&&!A.page?{...NONE9}:loadBetween(p),ky
  const h3=h('h3',{tabindex:-1,id:'mx9h'},`You and ${p}`);if(!A)out.push(h3);
  if(!b.data&&!M.length){out.push(b.err?D.say(`Huddle could not read what you and ${p} wrote: ${b.err}`,'m'):null,...field());return out}
  if(!M.length){if(going)out.push(h('ol',{cls:'mx9','aria-label':`What you and ${p} wrote`},outRow()));out.push(...field());return out}
- const all=SHOWN[ky]||!!(A?.at&&M.slice(-6).every(x=>String(x.id)!==String(A.at))&&M.some(x=>String(x.id)===String(A.at)))||!!(!A&&FOCUSBT?.p===p&&FOCUSBT.msg&&M.slice(-6).every(x=>x.id!==FOCUSBT.msg)&&M.some(x=>x.id===FOCUSBT.msg)),L=all?M:M.slice(going?-5:-6),ol=h('ol',{cls:'mx9','aria-label':`What you and ${p} wrote`});
+ const all=SHOWN[ky]||!!(A?.at&&M.slice(-6).every(x=>!has9(x,A.at))&&M.some(x=>has9(x,A.at)))||!!(!A&&FOCUSBT?.p===p&&FOCUSBT.msg&&M.slice(-6).every(x=>x.id!==FOCUSBT.msg)&&M.some(x=>x.id===FOCUSBT.msg)),L=all?M:M.slice(going?-5:-6),ol=h('ol',{cls:'mx9','aria-label':`What you and ${p} wrote`});
  if(M.length+(going?1:0)>6)out.push(h('div',{cls:'mx9e'},HUD.kit.act(all?'less':'more',all?'Only the last six':`${cap(words(M.length+(going?1:0)-6))} earlier`,()=>{SHOWN[ky]=!all;redo9x(p)},{key:'mx9:all:'+ky,more:String(!!all)})));
  /* what they wrote that you have not seen: Answer and Seen once, on the newest of it */
  /* (what they answered an agent of yours went to that agent: nothing for you to answer or see) */
@@ -643,6 +644,7 @@ const between9=(p,o)=>{const A=o.about,b=A&&!A.page?{...NONE9}:loadBetween(p),ky
  const unseen0=new Set(L.filter(x=>x.dir!=='sent'&&!x.ag&&!forAg(x)&&x.stage!=='replied'&&!x.seen_at&&!seenNow.has(x.id)).map(x=>x.id));
  const lastMine=going?null:[...M].reverse().find(mineTo);
  for(const m of L){/* to or from an agent: the same row, and it says of itself only what is known; nothing here is seen by being read */
+  if(m.ag?.li){ol.append(m.ag.li);continue}
   if(m.ag){const g=m.ag,out9=g.from===me()&&g.to!==me(),li=h('li',{cls:[g.from===me()?'me':'',String(A.at)===String(m.id)?'at':''].join(' ').trim()||null,'data-m':m.id,'data-g':gOf(m)},h('small',{},h('b',{},g.who),`${g.where}, ${g.when}`),h('p',{},C.marked(m.text)));li.style.setProperty('--who',col(g.from));
    if(m.files?.length)li.append(h('small',{cls:'mono'},m.files.join(', ')));
    if(out9){let r=reachOf(m,g.to,M);if(g.box)r={...r,say:g.said+'.'};else if(g.note&&r.gap===62)r={...r,say:`${r.say} ${g.note}`};if(m===got&&r.stop==='away'&&Date.now()-O.at<3000){r={...r,say:`On its way to ${T9?T9.at:g.to}.`,way:1};O.t||=setTimeout(()=>redo9x(p),3100)}
