@@ -113,7 +113,7 @@ whole answer at the end, as before). Nothing of them is kept or logged: the page
 - Anything that gives more rights (going live, letting someone drive, granting, approving for a teammate) is confirmed in the window Huddle opens, never by the page alone. Anything that takes rights back works at once.
 - Passing on or refusing a held message, and answering an agent's question, need a bound page (the code was typed). The existing window for an agent's question stays and the first answer counts.
   **Built:** each of these opens its own window with the message or question in it, and the page shows that window's
-  code; the page holds no standing right for them. A binding is per live session ("Let this page act").
+  code; the page holds no standing right for them. A binding is per live session ("Write and answer here").
   **Changed in phase 9, by the rule "less at once" (the rule just above, "Anything that takes rights back works at
   once"):** refusing a held message, one or all of them, needs no window and happens at once; passing messages on
   still does, and passing all of them on is one window that lists each. Refusing lets less in, so it is of the same
@@ -126,7 +126,7 @@ whole answer at the end, as before). Nothing of them is kept or logged: the page
 - A guest's text starting with / or !, or with a word starting with @, is refused before sending, with the reason beside the box.
 - Everything from a person, an agent or a tool is put in as text, never as HTML. Links are not made clickable.
 - Every tab may watch, stop, take back and end; the newest bound tab acts.
-  **Built:** a host page opened for a session that is already live shows "Let this page act"; pressing it opens the
+  **Built:** a host page opened for a session that is already live shows "Write and answer here"; pressing it opens the
   window (it is not opened by itself, so that a reload does not use up one of the three windows in 10 minutes).
 - The security of the web server is as in DESIGN.md "The web server" and requirement R5. The reference uses style attributes and fonts inside the file: the built page may use neither. Set styles through element.style or classes, and serve the fonts as files.
 
@@ -204,16 +204,21 @@ their rules, starts a session, and looks after this computer.
   sessions with Huddle's tools now, and the one thing to do: one prompt, or starting again a session that reaches Huddle
   without Huddle's tools; "Look again", beside the agent's name, while a prompt is awaited. What Huddle cannot know is said as not known, so Health
   does not count it again. All of it stays on this computer: event kinds, times and counts, no folder and no prompt
-  (`tests/e2e/reach_health.py`). Then the settings people change, as
-  sentences; health in one line unless something waits; and, behind "Less often", the rare settings, the record of
-  approvals with a check of a copy someone sent, leaving the team, and taking Huddle off. With nobody else in the
+  (`tests/e2e/reach_health.py`). From this computer's dot a strand goes on to each of the team's other computers, in its
+  person's colour: directly, through the relay (a ring on it), offline (grey to a ring), cannot connect (a bar); six at
+  most, what is wrong first. Over the agents, always in the same place, whether everything works. In the right column the
+  settings people change, in two groups: what reaches you, what teammates see. At its foot one door, "Network, storage,
+  leaving", to all that is rare: a list in the right column (Network, what this computer keeps, your mailboxes, every
+  check, the record of approvals with a check of a copy someone sent, the guide, keys for a relay server, another team,
+  leaving, taking Huddle off), and what is open of it at the left; in one column, under its own line of the list. The
+  browser's Back goes from there to the first screen in one step. With nobody else in the
   team, leaving ends it, so the action and its question say Delete (a bin) instead of Leave; own sessions stay. Team
   has the same action as an icon, and it asks the one question here. A session its host ended says its turns stay as
-  This computer keeps them, with Network, storage to delete them. Find searches what was said or changed, not actions.
+  This computer keeps them, with What this computer keeps to delete them. Find searches what was said or changed, not actions.
 - **How fast a computer answers.** A teammate's computer that is connected says it on Team and on This computer:
   "directly, 15 ms", "through the relay, 140 ms" (`D.way` in `draw.js`), to the nearest 5 ms, from 100 to the nearest
   10; no number when it is not known or was read more than a minute ago.
-- **A session's address.** "Copy its address", at the end of a session's head and in the panel a teammate's row opens,
+- **A session's address.** Copy its address, an icon at the end of a session's head and in the panel a teammate's row opens,
   copies what `huddle send` takes ("bob/api-claude", with the computer where two have that name) and says "Copied."
 - **Rights and checks** (`rights.js`). "Who may do what" on the team: today's clock, a strand per person, each right a
   thread off it (above, what they may do in your sessions, in their colour; below, what you may do in theirs; fine for
@@ -524,8 +529,8 @@ tell it again. At start, what waits that was never told and came in the last 15 
   teammate's), the press brings it up there instead: that page goes to the place and asks its browser to come to the
   front, and only when it did not come within 2 seconds does a new page open beside it. A new page only watches a live
   session until the person lets it act in Huddle's window, as every page Huddle opens: its launch file can be read by
-  any program of the person's, so no launch carries the right to act, and the page says so in one line beside "Let
-  this page act". Huddle waits for that
+  any program of the person's, so no launch carries the right to act, and the page says so in one line beside "Write
+  and answer here". Huddle waits for that
   press with one `notify-send --wait` at a time: a new notification replaces the one before (`--replace-id`) and ends
   its waiting; the waiting ends with Huddle too. On macOS the notification is the system's, from Script Editor's
   name, and a press opens nothing of Huddle's; on Windows the toast is PowerShell's and a press opens nothing. Neither
@@ -543,9 +548,9 @@ tell it again. At start, what waits that was never told and came in the last 15 
   gathered into it ("bob wrote to you, three times."); the same words twice in a minute wait a minute. The wheel is
   left to the session's own page when it is in view, which says "You drive now." itself. No sound.
 
-**Choosing, on This computer.** "What is for you shows on this screen", the four standing one under another: "with who
-and what, without anyone's words / with who and what, and the words / without names or words / not at all." The first is the default (issue 23:
-before it, the words showed unless one chose otherwise; a notification can be read by anyone near the screen). "Quiet for an hour" and "until tomorrow" (8:00 tomorrow), then "Quiet until 15:20. Show again now". What is on or off on
+**Choosing, on This computer.** "What is for you, on this screen" is a switch; on, under it "No names / Names / Names and
+words". Names is the default (issue 23: before it, the words showed unless one chose otherwise; a notification can be read
+by anyone near the screen). "Quiet" is no, an hour or until tomorrow (8:00), and says until when. What is on or off on
 This computer is a switch; a choice of four or fewer stands open; where Huddle's window cannot open, the side that
 shows teammates more cannot be chosen, and the page says so. When
 quiet ends, what came meanwhile and still waits is told once, together ("While it was quiet"). The tab's count is
@@ -598,9 +603,9 @@ The page is one view of a shared session, as Claude Code's band is another (work
 Huddle on each computer keeps the strip (`GET /api/together/strip`, and `{k:'strip'}` on the stream each time it
 changes; docs/together.md); `src/web/room.js` draws it. Nothing of it reaches an agent.
 
-- **Ask someone in.** Under the strands of one's own session, the icon "Ask in" in one row with Invite, Message and
-  Decision (each named in full on hover and to a screen reader); it opens the form in the column: the
-  teammates as pills (one is chosen already when there is only one), "Why (they read it first)", **Ask alice** and Not
+- **Ask someone in.** In the foot of one's own session, "Ask in" beside Decision (each named in full to a screen
+  reader); it opens the form in the side: the teammates as pills (one is chosen already when there is only one), and
+  "Someone new" for an invitation, "Why (they read it first)", **Ask alice** and Not
   now. When alice may not watch the session yet, Huddle's window asks first and its code stands where the form was; the
   right travels with the knock. Then: "Asked alice to look at web-claude." and where it is ("On alice's computer
   since 13:02", "alice: in 10 minutes (13:12)", "alice is offline. It waits..."), **Take it back**, and **Ask carol
@@ -648,7 +653,7 @@ command, and still has Allow once and Do not allow as before: the word gives no 
 host's computer the guest reads that it is too old to take the word, and nothing is sent. Only live sessions.
 ## Ask to look at a teammate's session (phase 10, `lookask.js`)
 Where a teammate's session cannot be joined yet (it is live and they have not let you watch it in full, or it runs in
-their agent and is not shared), the session's box offers **Ask to look**: "Ask bob to look at web-claude with you",
+their agent and is not shared), the session's side offers **Ask to look**, which opens its form in that same place: "Ask bob to look at web-claude with you",
 "Why (bob reads it first)", **Ask bob** and **Not now**. It sends the act `look`: with a right to watch it already you
 look at once; otherwise bob reads "carol asks to look at web-claude with you: ..." with **Share it** (Huddle's window,
 naming carol and the session) and **Not now**. Under the box carol reads how it stands ("Asked bob to let you look at
@@ -691,7 +696,8 @@ sends it.
 - **Pointed at.** The others read it in the session's column: a block with a bar in the pointer's colour, "alice points
   at retry.py, line 11, in Claude's answer", the line itself, the words, **Put in my prompt** (fills the box; nothing
   is sent) and Open the turn. The line is marked where they look at it, and a thin stroke goes from the pointer's strand
-  down to the turn, with draw.js's rings at both ends. A point made with `/point FILE:LINE` in Claude Code carries no
+  down to the turn, with draw.js's rings at both ends. The turn a point is being written on stays shown when
+  the next one starts. A point made with `/point FILE:LINE` in Claude Code carries no
   text of the file (the file stays on its host's computer): the host's page reads the line from its own checkout, the
   others read "line 11" and Open the file; File marks that line by its number.
 - **Fading.** A point fades on the first turn end after it, counted from the session's turns on the host's computer; the
@@ -705,6 +711,24 @@ sends it.
   you" for the person followed. Where the followed page is goes only to the follower's computer, only while they
   follow, and only for a session the follower is in (else "bob is somewhere you cannot see: your view stays here.").
 
+## In motion: the live session
+
+Each change of state has one movement, and nothing is drawn at a place it leaves again (`tests/e2e/page_live_motion.py`
+reads it in every frame).
+
+- **What is sent goes to its place.** The words leave the box and arrive as the turn's headline, or in the side as a
+  suggestion; until they arrive their place is empty. They are never read twice.
+- **Claude waits for an answer.** The band is thin after "Waits for ...", with a swell along it now and then, and full
+  again with the answer. The black box closes the way it opened.
+- **A suggestion that waits** is a dot on its author's strand and a line from there to the band, a little apart from it
+  until the host's computer has it.
+- **Someone asked in, and the wheel asked for or offered,** are two strands with a gap; the gap is as wide as what
+  Huddle knows (sent, on their computer, later), and the pressed button becomes one's own strand.
+- **Away.** Their strand is broken off where they were last heard, with dots to their name, and joins on when they are
+  back. Too late: it stays broken off, and the row says "not reached".
+- **Ended, or the link lost.** What happened is said once, in the words that stay. What Huddle knows only a moment later
+  (who ended it, whether it can go live again, whether one can join again) comes when it is known, never first otherwise.
+
 ## Leaving, coming back, the record (working together, step 10)
 
 In a session's right column, under what waits (`src/web/record9.js`; the prototype's moment 9):
@@ -712,7 +736,7 @@ In a session's right column, under what waits (`src/web/record9.js`; the prototy
 - **A page that closes says goodbye** (`POST /api/bye`, with `keepalive`): Huddle lets it go 1.5 s after its last stream
   closed, not 30 s, so the host's page says "left" within about two seconds. A reload claims its place again first and
   is not a leave (`src/daemon/leave.rs`).
-- **Since you left (N minutes)**, once a guest comes back into a session they left: who drove how many turns, what was
+- **While you were away, 15:02 to 15:14**, once a guest comes back into a session they left: who drove how many turns, what was
   decided, who came and went, then **Read the record**. It stays for the
   visit.
 - **Write down a decision** (the host of a live session, and each guest in it: phase 10, `guestdecide.rs`): a heading, one field ("What did you decide?"), **Write it
@@ -721,7 +745,7 @@ In a session's right column, under what waits (`src/web/record9.js`; the prototy
   (it ignores the new kind of notice); it is still in the host's record. A guest's decision goes to the host's
   computer, which writes it down with the guest's name, so every record says whose it is ("alice decided: ..."); with
   an older Huddle on the host's computer the guest reads that it is too old to take it, and nothing is written.
-- **Read the record**, once the session is over (and from Since you left): the label and its time, who was in it, turns
+- **Read the record**, once the session is over (and from While you were away): the label and its time, who was in it, turns
   by whom, suggestions sent, what was allowed for someone, what was decided (who, when), the files
   changed; "Counted from what happened; kept on this computer." **Copy** and **Save as text** give the same as plain
   text with the turns in order. Counted on each computer from what that computer kept (`src/daemon/decide.rs`), so it
@@ -729,18 +753,18 @@ In a session's right column, under what waits (`src/web/record9.js`; the prototy
 
 ## Writing together in a live session (phase 10, `writing.js`)
 
-Under the box of a live session, one line says who sees what of it, and the icons with words beside it change that. Off by default; only
+Over the box of a live session, one line says who sees what of it; pressed, it opens the four ways. Off by default; only
 people in the session now; in memory only on each computer, never kept, never logged (the debug frame log keeps a
 frame's size only), and nothing reaches an agent until the driver sends it (`src/daemon/writing.rs`,
 `src/together_text.rs`; `GET`/`POST /api/writing`, `{k:'writing'}` on the stream).
 
 - **The mark.** "When you write, bob sees that you are writing, not the words." While someone types, the others read "is writing" at
-  their name in the people list, never the words. **Write unseen** stops the mark ("Nobody sees that you are writing.").
-- **Show the words.** The others see the box as it is typed, in the writer's colour, under the people ("bob writes for
+  their name in the people list, never the words. "They see nothing of it" stops the mark.
+- **"They see your words as you write".** The others see the box as it is typed, in the writer's colour, under the people ("bob writes for
   this session; you see the words"); the driver has **Take in**, which adds them to their own box. A guest still offers
-  theirs with Suggest. **Hide them** takes them away at once.
-- **Write together.** The others type in the box too, each in their colour with a named cursor; the box's writer sends
-  it ("bob writes in this box with you, each in their own colour. You send it."). **Write alone** keeps it shown, read
+  theirs with Suggest. "They see that you are writing" takes them away at once.
+- **"They write in this box with you".** The others type in the box too, each in their colour with a named cursor; the box's writer sends
+  it ("bob writes in this box with you, each in their own colour. You send it."). The way before it keeps it shown, read
   only.
 - **How it holds.** Every character has an id; a change names the character it follows, so changes taken in any order,
   twice, or late give the same text on every computer. The host's computer numbers each change and passes it on; a gap
@@ -770,6 +794,28 @@ older Huddle) shows nothing and breaks nothing: a route that answers 404 is said
   this computer holds, with the held days said. One rule counts a match everywhere: a path matches a word when one
   of its folders or its file name has a word that starts with it, the same in Find and in Session's sentence. With
   no answer the day stays as it is and one sentence says so.
+- **A session that is not live** (`sessionDraw`, `P9.outside`). With one person in it, the name stands once, at the
+  strand, and the side is one column from its top, at one place on Session, Turn and File. A session with no turns here
+  (a teammate's one is not in, one left, one's own that was asked nothing) is its strand over its own hours, swelling
+  where it worked, and its files under it, each with a mark at the minute it changed (`ats` in `GET /api/theirs`) and
+  the last time in words. The strand of a session that ended is as long as its last turn's words, not the window.
+  A file Huddle saw changed stands on the running turn as "changed" until the turn ends and its lines are counted.
+- **A session being read** (`S.pre9`) is drawn from what its day already knows: the band with its turns, the last question
+  and the files by name. Each file's row draws its line in where its marks will stand (`.rdr9`), after 300 ms, and code that
+  is read does the same with as many lines as were counted, eight at most (`rdl9`). What comes takes those places; the band
+  does not start over. It never says that nothing changed while it reads.
+- **What one asked of a session** stands in its drawing (`way9`, `asked9`, `L.way` in lookask.js; `D.reach`): one's own strand
+  from the right of now, at the height of the host's. The gap is what Huddle knows: 190 px on its way, 104 on their computer,
+  66 shown to them, none once they shared it. It lies still, over a dotted line, while Huddle's own window has not been
+  answered, while their computer is away and after a no. Below 900 px it stands with its words, under the drawing.
+- **A computer that is away**: the strand ends where Huddle last knew it and is dotted to now; nothing moves. **An open turn**
+  of one's own session in a terminal has a swell that runs to now and rests, longer after a minute without news.
+- **Turn, File and back**: a line of the change that stood there stays (`codeAt`, `stood9`): it goes to its new place in its
+  cell, and new lines come in around it. While the whole file is read, the turn's own lines stand, and no older line is
+  given to anyone until that is known.
+- **A long change** (Turn, File) comes in parts: 150 lines of a file, then 1,000 at a press. Lines left out say how
+  many they are; in File a press opens them, 100 from each side of a long stretch. A prompt is read whole in Turn, in a
+  smaller size the longer it is; past 900 characters it is ten lines and Read the rest.
 - **A teammate's session by its files** (`GET /api/theirs`): their session's files in folder rows, opened from
   their row on a busy project, since Huddle shows nobody's prompts.
 - **Session and Turn by folder.** Past 12 files in Session, or 8 in a Turn, the rows are folders ("views/dashboards,
@@ -876,8 +922,8 @@ thing it is about, ending in an open ring, as pointing at a turn has it. It is n
   is never taken: Next and Leave the guide come right after the header, and a screen reader hears each step once
   ("Guide, step 2 of 5. A session. ..."). 260 ms from step to step; none with reduced motion.
 - **Once on a computer.** The page writes `guide_seen = true` to `config.toml` when the guide first comes. Computers
-  that had Huddle before the guide see it once too. Show the guide, on This computer under Less often and in Find,
-  brings it back, from the team on.
+  that had Huddle before the guide see it once too. Show the guide, on This computer among the rare things and in Find,
+  brings it back, from the team on. A reload in the middle goes on from the same step (kept for the tab only).
 - **The purpose first.** A page opened by a notification or an invitation has no guide until the person has gone on
   from there, to Team or a project.
 

@@ -238,7 +238,7 @@ def story(P):
     w = answer(P, "alice", c["confirm"]["code"])
     P.check("the one window names each step and what the invitation gives",
             all(x in w for x in ("starts your team", "connects Claude Code", "makes project api", "acme/api",
-                                 "single-use invitation", "within 24 hours", "write to Claude", "do not approve",
+                                 "makes one invitation", "works once: for the first computer", "within 24 hours", "write to Claude", "does not approve commands or answer for you",
                                  "Taking it back works at once")), w)
     done = S.until(lambda: a.get("/api/invited/start?ticket=" + c["confirm"]["ticket"]).get("done"), 90)
     P.check("after it, the session is live and the invitation is made", done and done.get("session")

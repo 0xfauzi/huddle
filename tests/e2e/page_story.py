@@ -368,6 +368,11 @@ os.execv("{BIN}", ["{BIN}", "fake-claude-stream", *a])
             with open(os.path.join(self.hh(who), "config.toml"), "a") as f:
                 f.write('[notify]\nshow = "words"\n')
 
+    def sees(self, who, way):
+        """The line over the box: what the others see while this person writes: none, mark, words or open (both write)."""
+        self.do(who, "click", sel="[data-k^='mode:sees:']")
+        self.do(who, "click", sel=f".md9.open [data-m='{way}']")
+
     def confirm(self, who, cancel=False):
         """Huddle's window opened for what the person just asked: read the code off the page, type it in the window."""
         code = self.code_shown(who)
@@ -517,7 +522,7 @@ def part_team():
         P.click("alice", "refused", role="radio")
         conf = lambda: text_of(os.path.join(P.hh("alice"), "config.toml"))
         P.check("a stricter setting is saved at once", until(lambda: re.search(r'default\s*=\s*"refuse"', conf()), 10), conf())
-        P.click("alice", "Teammates see the full path", role="switch", loose=True)
+        P.click("alice", "The full path", role="switch", loose=True)
         w = P.confirm("alice")
         P.check("a setting that shows teammates more goes through Huddle's window, which says so",
                 "full folder" in w, w)
@@ -712,6 +717,7 @@ def part_live():
         # ---- bob leaves the team from his page ----
         P.click("bob", "Team")
         P.click("bob", "This computer")
+        P.click("bob", "Network, storage, leaving")
         P.click("bob", "Leave acme")
         P.click("bob", "Leave acme", within="Leave acme on this computer?")
         P.see("bob", "Start a session", ms=30000)

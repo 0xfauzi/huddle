@@ -1,6 +1,6 @@
 /* Leaving, coming back and the record of a session together (docs/page.md, "Leaving, coming back, the record").
    In the session's right column, under what waits:
-   - "Since you left (12 minutes)": once one comes back into a session one left, what happened meanwhile, in order and
+   - "While you were away, 15:02 to 15:14": once one comes back into a session one left, what happened meanwhile, in order and
      short: who drove how many turns, what was decided, one's suggestions set aside and why, who came and went; and
      "Read the record". It stays for the visit, until the record is read or the session is left again.
    - "Write down a decision" (the host of a live session): a decision in one's own words, which everyone in the session
@@ -16,7 +16,6 @@
 {
 const C=HUD.core,A=HUD.api,h=(...a)=>C.h(...a),{hm,list}=C;
 const R={recs:new Map(),want:new Map(),form:null,text:'',open:null,gone:new Set(),err:null,busy:false};HUD.rec9=R;
-const MIN=60000;
 
 /* the record of `sid`, read again when the session moved (a new event on its stream) or after a while */
 function rec(sid,mark,redraw){const r=R.recs.get(sid),now=Date.now();if(r&&r.mark===mark&&now-r.at<15000)return r.rec;
@@ -34,17 +33,16 @@ function decisions(r,items){const out=(r?.decided||[]).map(d=>({at:d.at,by:d.by,
 function cameBack(r){const m=r?.mine||[];let left=null,back=null;for(const x of m){if(x.kind==='left'){left=x.at;back=null}else if(x.kind==='joined'&&left!=null)back=x.at}return left!=null&&back!=null?{left,back}:null}
 
 const q=t=>`\u201c${t}\u201d`;
-const mins=ms=>{const n=Math.max(1,Math.round(ms/MIN));return n<90?`${n} minute${n===1?'':'s'}`:`${Math.round(n/60)} hours`};
 const turnsW=n=>`${n} turn${n===1?'':'s'}`;
 
 /* "Since you left": what happened between leaving and coming back, in order */
 function since(r,cb,me,items){const T=(r.turns||[]).filter(t=>t.at>cb.left&&t.at<=cb.back+2000),L=[];
  const by=new Map;for(const t of T)by.set(t.by,(by.get(t.by)||0)+1);
  if(!T.length)L.push('Nobody asked anything new.');else L.push(...[...by].map(([p,n])=>`${p===me?'You':p} drove ${turnsW(n)}.`));
- for(const g of(r.aside||[]).filter(a=>a.at>cb.left&&a.by===me))L.push(`Your suggestion ${g.text}.`);
+ for(const g of(r.aside||[]).filter(a=>a.at>cb.left&&a.at<=cb.back+2000/* (one set aside later is said where it was written) */&&a.by===me))L.push(`Your suggestion ${g.text}.`);
  for(const d of decisions(r,items).filter(d=>d.at>cb.left&&d.at<=cb.back+2000))L.push(`Decided: ${d.text.replace(/[.!?]$/,'')}.`);
  for(const o of(r.others||[]).filter(o=>o.at>cb.left&&o.at<=cb.back+2000&&o.person!==r.host))L.push(`${o.person} ${o.kind==='joined'?'came in':'left'} at ${hm(o.at)}.`);
- return /* a leaving and a computer that slept or lost its link look the same here: the time is said, not why */h('section',{cls:'since9','aria-label':`Since ${hm(cb.left)}`},h('h3',{},`Since ${hm(cb.left)} (${mins(cb.back-cb.left)})`),...L.map(t=>h('p',{},t)),
+ return /* a leaving and a computer that slept or lost its link look the same here: the time is said, not why */h('section',{cls:'since9','aria-label':'While you were away'},h('h3',{},hm(cb.left)===hm(cb.back)?`While you were away, at ${hm(cb.left)}`:`While you were away, ${hm(cb.left)} to ${hm(cb.back)}`),...L.map(t=>h('p',{},t)),
   h('div',{cls:'btns9'},HUD.kit.act('file','Read the record',()=>{R.open=r.session;R.gone.add(r.session+':'+cb.back);C.redraw()},{key:'rec:read:'+r.session})))}
 
 /* the record, as the prototype reads it: what, then the lines under it */
@@ -89,7 +87,7 @@ R.todo=(S,todo,x)=>{if(!S?.sid||S.box)return;const me=x.me,L=x.live,redraw=x.red
  if(ds.length&&!(cb&&!R.gone.has(sid+':'+cb.back)))todo.append(h('div',{cls:'dec9'},...ds.slice(-3).map(d=>/* the time inside the sentence, so that it never stands alone on a line after the decision's last word */h('p',{},h('b',{},d.by===me?'You':d.by),` decided at ${hm(d.at)}: ${String(d.text).replace(/\s+$/,'')}${/[.!?]$/.test(String(d.text).trim())?'':'.'}`))));
  if(R.form===sid)todo.append(form(S,redraw));
  else if(live&&(host||S.role==='guest'))todo.append(h('div',{cls:'un9'},HUD.kit.act('pen','Write down a decision',()=>{R.form=sid;R.focused=0;redraw()},{key:'rec:write'})));
- if(!live&&r&&(r.turns||[]).length)todo.append(h('div',{cls:'un9'},h('button',{cls:'k o s',on:()=>{R.open=sid;redraw()}},'Read the record')))};
+ if(!live&&r&&(r.turns||[]).length)todo.append(h('div',{cls:'un9'},HUD.kit.act('file','Read the record',()=>{R.open=sid;redraw()},{key:'rec:open:'+sid})))};
 
 /* as the page goes (not when the browser only keeps it aside): goodbye, so its sessions hear "left" at once */
 addEventListener('pagehide',e=>{if(!e.persisted)A.bye()});

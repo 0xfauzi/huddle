@@ -135,7 +135,26 @@ G.yaxis=(ax,c,tiny)=>{const{h}=C,placed=[],m0=K.midnight(c.now);
 const HOW=new Set();G.how=(key,...words)=>{const K=HUD.kit,on=HOW.has(key);return h('div',{cls:'tm-how'},K.act('see','What the marks mean',()=>{on?HOW.delete(key):HOW.add(key);C.redraw()},{key:'how:'+key,cls:'q',more:String(on)}),K.fold('how:'+key+':w',on,words.filter(Boolean).map(w=>w.nodeType?w:h('p',{},w))))};
 /* the one thing to do in the line under a name: the kit's icon with its word */
 G.step=([word,f,label],n)=>HUD.kit.act(/^Compare/.test(word)?'same':/^Take/.test(word)?'x':'pass',word,f,{key:'step:'+word+':'+n,label,cls:'tm-step'});
-G.shown=new Set();/* the newcomers whose thread has been drawn in */
+/* a panel that comes in comes in whole: what is read meanwhile is drawn once it stands */
+G.still=async()=>{const a=document.querySelector('#side9')?.getAnimations?.().find(q=>q.playState==='running');if(a)await a.finished.catch(()=>{})};
+/* a page that is being read draws its lines in: a row for each person of the team (Huddle knows how many before it knows who),
+   yours first and in your colour. Nothing shows for what is there within a moment. A drawing made meanwhile goes on from there */
+let READ=0;/* (its words and its lines come a moment later, once: counted from when the wait began) */G.since=e=>{if(!document.querySelector('.read9'))READ=READ&&performance.now()-READ<300?READ:performance.now();e.style.animationDelay=300-(performance.now()-READ)+'ms';return e};
+G.lines=(s,x0,x1,ys)=>{G.since(s);const ago=performance.now()-READ;ys.forEach((y,i)=>{const d=`M${x0} ${y}H${x1}`,mk=(c,t)=>{const e=sv('path',{d,pathLength:100,class:c});e.style.animationDelay=t-ago+'ms';if(!i)e.style.stroke=D.mine();s.append(e)};mk('rd-l',i*90);if(!i)mk('rd-b',1200)});s.classList.add('read9')};
+G.reading=(id,words)=>{const narrow=D.narrow(),W=D.width()-(narrow?32:56),nx=narrow?W-(W<528?14:22)-84:W-394,n=Math.max(1,Math.min(8,HUD.state?.team?.people||1)),P=narrow?52:80,s=D.svg(W,46+56+(n-1)*P+40);
+ s.append(sv('line',{x1:nx,x2:nx,y1:40,y2:46+56+(n-1)*P+26,class:'tm-gap'}));G.lines(s,2,nx,[...Array(n)].map((_,i)=>102+i*P));
+ return h('section',{id,'aria-busy':'true'},h('div',{cls:'tm-top'},G.since(h('h1',{cls:'tm-lede read9w',role:'status',tabindex:'-1'},h('span',{},words)))),h('div',{cls:'tm-stage'},s))};
+/* the first drawing after such a wait comes in from the left, along its lines */
+G.read=()=>{const r=READ&&performance.now()-READ>450;READ=0;return r};
+G.shown=new Map();/* the newcomers whose thread is drawn in, and since when: a drawing made meanwhile goes on from there */
+/* how a line that leaves a strand at jx comes down to its row and runs level to its end */
+const THREAD=(jx,y0,yn,endX)=>{const rr=Math.max(2,Math.min(16,endX-jx-2,Math.abs(yn-y0)-2));return`M${jx} ${y0.toFixed(1)}V${(yn-(yn>y0?rr:-rr)).toFixed(1)}Q${jx} ${yn} ${(jx+rr).toFixed(1)} ${yn}H${endX}`};
+/* an invitation nobody has used: a line with nobody on it. It leaves the strand of who made it at that moment, comes down
+   to a row of its own and runs on to now, where its end stands open. Now and then a swell runs along it, then it rests.
+   `o.open`: {at, took}; `took`: when somebody came in with it: the line gives way towards now, where theirs begins */
+const openLine=(d,o,r)=>{const g=sv('g',{class:'tm-open'}),age=Date.now()-(o.took||o.at),mk=(t,a)=>{const e=sv(t,a);e.dataset.moves='';e.style.animationDelay=a.class==='tm-or'?`${500-age}ms, ${-age}ms`:-age+'ms';return e};g.dataset.moves='';g.style.setProperty('--mine9',D.mine());
+ g.append(mk('path',{d,pathLength:100,class:'tm-ol'}));if(!o.took)g.append(mk('path',{d,pathLength:100,class:'tm-ob'}),mk('circle',{cx:r.x,cy:r.y,r:r.r,class:'tm-or'}));if(o.took)g.classList.add('took');return g};
+const INV='\u0000invite';
 G.draw=(M,o)=>{
  const Wd=o.width,narrow=o.narrow,tiny=o.tiny,me=C.me(),by=Object.fromEntries(M.people.map(p=>[p.name,p])),big=M.people.length>BIG;
  const groups=o.groups||G.order(M,me),rows=groups.flatMap(g=>g.names);
@@ -169,6 +188,8 @@ G.draw=(M,o)=>{
   if(g.kind==='rope'){const r=g.rope,keep=new Set(r.members.filter(m=>m.left&&(by[m.name]?.removed&&m.left>=by[m.name].removed-MIN||G.wentAway(m,by[m.name]))).map(m=>m.name)),L=G.lanes(r,keep),sl=g.names.map(n=>L.at[n]).filter(v=>v!=null);
    if(sl.length){const lo=Math.min(...sl),top=Math.min(lo,...L.kf.flatMap(([,ln])=>Object.entries(ln).filter(([n])=>by[n]).map(([,v])=>v)));if(top<lo)y+=(lo-top)*P}}
   for(const n of g.names){Y[n]=y;y+=P;if(two&&by[n].say?.acts)y+=Math.max(0,actsH(by[n].say)-P)}});/* (the pitch alone sets the rows: a line of words under a name never pushes them apart) */
+ /* the row of an invitation nobody has used, under everyone, set apart as a newcomer's is */
+ const inv=o.invite&&!big?o.invite:null;if(inv&&!inv.took){y+=narrow?16:26;Y[INV]=y;y+=P}else if(inv)Y[INV]=Y[inv.who];
  const Hgt=y-P+(two?40:28);stage.style.height=Hgt+'px';
  const svg=sv('svg',{width:Wd,height:Hgt,'aria-hidden':'true',class:'tm-ink'});stage.append(svg);
  const gBack=sv('g',{}),gHair=sv('g',{}),gMid=sv('g',{}),gDrv=sv('g',{}),gTop=sv('g',{});svg.append(gBack,gHair,gMid,gDrv,gTop);
@@ -311,11 +332,13 @@ G.draw=(M,o)=>{
   let sy=q.y,sw=q.w;for(const id in R){const B=R[id].B;if(B.pts[src]?.length){sy=B.laneY(src,jx);sw=B.width(src,jx)}}
   /* (one path: down from the ring, a bend that arrives level, and level on to its end short of the name; the bend never
      runs past that end, so no piece doubles back on itself at 400) */
-  const y0=sy+(yn>sy?1:-1)*(sw/2+1),rr=Math.max(2,Math.min(16,endX-jx-2,Math.abs(yn-y0)-2)),d=`M${jx} ${y0.toFixed(1)}V${(yn-(yn>y0?rr:-rr)).toFixed(1)}Q${jx} ${yn} ${(jx+rr).toFixed(1)} ${yn}H${endX}`;
+  const y0=sy+(yn>sy?1:-1)*(sw/2+1),rr=Math.max(2,Math.min(16,endX-jx-2,Math.abs(yn-y0)-2)),d=THREAD(jx,y0,yn,endX);
   const halo=D.halo(d,6),th=sv('path',{d,class:'tm-hair tm-in',style:`fill:none;stroke-linecap:round;stroke:${D.col(n)};stroke-width:1.8`}),ring=D.ring(jx,y0,n,{M:MH,r:tiny?3.6:4.6});gTop.append(halo,th,ring);
   /* drawn in once, the first time the page shows them (none when less motion is asked for) */
-  if(!G.shown.has(n)&&!matchMedia('(prefers-reduced-motion: reduce)').matches){ring.classList.add('tm-pop');requestAnimationFrame(()=>{if(!th.isConnected)return;const L=th.getTotalLength();for(const e of[th,halo]){e.style.setProperty('--len',L);e.classList.add('tm-draw')}})}G.shown.add(n);strand[n]=[{x:jx+rr,y:yn,w:1.8},{x:endX,y:yn,w:1.8}]}
+  if(!G.shown.has(n))G.shown.set(n,Date.now());const ago=Date.now()-G.shown.get(n);if(ago<2000&&!matchMedia('(prefers-reduced-motion: reduce)').matches){for(const e of[th,halo,ring]){e.dataset.moves='';e.style.setProperty('--ago',-ago+'ms')}ring.classList.add('tm-pop');requestAnimationFrame(()=>{if(!th.isConnected)return;const L=th.getTotalLength();for(const e of[th,halo]){e.style.setProperty('--len',L);e.classList.add('tm-draw')}})}strand[n]=[{x:jx+rr,y:yn,w:1.8},{x:endX,y:yn,w:1.8}]}
 
+ if(inv&&Y[INV]!=null&&Y[me]!=null){const jx=Math.round(Math.max(todayX0,Math.min(nowX-24,X(inv.at)))),sp=strand[me]||[],q=sp.length?sp.reduce((u,v)=>Math.abs(v.x-jx)<Math.abs(u.x-jx)?v:u):{y:Y[me],w:hair};let sy=q.y,sw=q.w;for(const id in R){const B=R[id].B;if(B.pts[me]?.length){sy=B.laneY(me,jx);sw=B.width(me,jx)}}
+  const rr=tiny?3.6:4.6;gHair.append(openLine(THREAD(jx,sy+sw/2+1,Y[INV],endX-(inv.took?0:rr*2+3)),inv,{x:endX-rr-2,y:Y[INV],r:rr}))}
  /* ---- marks between strands ---- */
  const ownerOf=id=>{if(R[id])return{rope:R[id]};for(const p of M.people)if(p.solos.some(s=>s.id===id))return{who:p.name};return null};
  const onStrand=(id,x)=>{const o2=ownerOf(id);if(!o2)return null;
@@ -385,7 +408,7 @@ G.draw=(M,o)=>{
 
  /* ---- the names, and what is true of each now; a word over a group that is set apart ---- */
  const HEAD={here:'Here, nothing in your projects today',away:'Away',new:`New in ${M.name}`};
- for(const[t,yy]of heads){const e=D.at(h('p',{cls:'tm-gh'},HEAD[t]||t),nameX,yy);stage.append(e);
+ for(const[t,yy]of heads){const e=D.at(h('p',{cls:'tm-gh'},HEAD[t]||t),nameX,yy);if(t==='new'){const ago=Math.min(1e9,...[...G.shown].filter(([n])=>rows.includes(n)).map(([,q])=>Date.now()-q));if(ago<1600){e.classList.add('tm-namein');e.style.animationDelay=600-ago+'ms';e.dataset.moves=''}}stage.append(e);
   /* (at the names' x, just above the first name it heads; where the name column is too narrow for it on one line, a
      phone, at the drawing's left edge over the strands, as the prototype's at 400: see place) */}
  const names=[];
@@ -395,7 +418,9 @@ G.draw=(M,o)=>{
   if(two&&s.xl){let x=r.querySelector(':scope>.x');if(!x){r.classList.add('two');r.append(x=h('p',{cls:'x'}))}else x.append(' ');x.append(G.step(s.xl,n))}
   if(two&&s.acts)r.append(D.row(...s.acts.map(([t,f],i)=>D.btn(t,f,i?'k o s':'k s'))));
   {const mx=r.querySelector('.x .mwd9');if(mx)mx.closest('.x').title=mx.closest('.x').textContent}
+  /* (someone just in: their name comes when their line has come to it) */{const ago=G.shown.has(n)?Date.now()-G.shown.get(n):1e9;if(ago<1600){r.classList.add('tm-namein');r.style.animationDelay=600-ago+'ms';r.dataset.moves=''}}
   if(nameW<360)r.classList.add('x3');D.at(r,nameX,yy,{w:nameW});stage.append(r);names.push(r)});
+ if(inv&&!inv.took&&Y[INV]!=null){const r=h('div',{cls:'tm-r off tm-nob9'+(two?' two':''),'data-k':'row:invite'},h('div',{cls:'l1'},h('button',{cls:'nm','data-k':'nm:invite','aria-label':`Nobody has used your invitation yet. ${inv.say} Open Invite`,on:inv.go},'Nobody yet')),two?h('p',{cls:'x'},inv.say):null);if(nameW<360)r.classList.add('x3');D.at(r,nameX,Y[INV],{w:nameW});stage.append(r);names.push(r)}
  function ropeOfName(n){for(const id in R)if(R[id].members.some(m=>m.name===n))return id;return null}
 
  /* ---- every word keeps clear of the ink ---- */

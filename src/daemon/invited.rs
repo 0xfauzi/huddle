@@ -721,19 +721,23 @@ impl Daemon {
         let hours = self.cfg().grants.max_hours.min(crate::config::MAX_GRANT_HOURS);
         let lasts = if hours == 1 { "1 hour".to_string() } else { format!("{hours} hours") };
         let write = if may == "write" {
-            "They may write to Claude in it, without you reading it first. What they send runs with your plan and your \
-             permission settings: calls your settings allow run without asking, and every other permission request waits for you."
+            "may write to Claude in it, without you reading it first. What they send runs with your plan and your \
+             permission settings: calls your settings allow run without asking."
         } else {
-            "They may only watch: they cannot write to Claude in it."
+            "may only watch: they cannot write to Claude in it."
         };
         format!(
-            "Huddle makes a single-use invitation into {label}. The first computer that opens it, within 24 hours, \
-             comes into your team and into project {project}.\n\nThey see {label} from its start: every prompt, \
-             command, file edit and tool output, and Claude's replies, secrets in them included. {write} They do not \
-             approve commands or answer for you, and they see no other session in full. As anyone in project \
-             {project}, they see which of your sessions work in {repo} and which files they touch, not what is in \
-             them.\n\nThis lasts until {label} ends, and at most {lasts} from when they open it (your setting for how \
-             long a right lasts). Taking it back works at once."
+            "The person you invite:\n\
+             - comes into your team and into project {project}. The invitation works once: for the first computer \
+             that opens it, within 24 hours.\n\
+             - sees {label} from its start: every prompt, command, file edit and tool output, and Claude's replies, \
+             secrets in them included.\n\
+             - {write}\n\
+             - does not approve commands or answer for you: permission requests wait for you.\n\
+             - sees no other session in full. As anyone in project {project}, they see which of your sessions work \
+             in {repo} and which files they touch, not what is in them.\n\n\
+             This lasts until {label} ends, and at most {lasts} from when they open it (your setting for how long a \
+             right lasts). Taking it back works at once."
         )
     }
 
@@ -874,34 +878,57 @@ impl Daemon {
             Vec::new()
         };
         let env: Vec<(String, String)> = std::env::vars().collect();
-        let (live_text, go) = self.live_new_plan(Some(conn), &folder, env, program, None)?;
+        let mode = self.new_session_mode();
+        let shown_program = program.clone().unwrap_or_default();
+        let (_, go) = self.live_new_plan(Some(conn), &folder, env, program, None)?;
+        // What pressing Confirm does, a line for each thing, in the order it is done; then what the invitation gives.
         let mut body = Vec::new();
         if let Some(r) = &steps.team {
             body.push(format!(
-                "Huddle starts your team, {}'s team, with you in it{}.",
+                "- starts your team, {}'s team, with you in it{}.",
                 self.person,
                 match &r.choice {
                     RelayChoice::Own { url } => format!(", reached through the relay at {url}"),
-                    RelayChoice::Direct => ": computers reach each other on the same network or over a VPN".into(),
+                    RelayChoice::Direct => ". Computers reach each other on the same network or over a VPN".into(),
                 }
             ));
         }
         if steps.connect {
+            // Only what changes: a line that says what Huddle leaves alone is for `huddle setup`, not for this window.
+            let files: Vec<_> = connect_files.iter().filter(|l| !l.starts_with("not ")).cloned().collect();
             body.push(format!(
-                "Huddle connects Claude Code on this computer, which changes {}.",
-                if connect_files.is_empty() { "its settings".into() } else { connect_files.join(", ") }
+                "- connects Claude Code on this computer. This changes its settings{}.",
+                if files.is_empty() { String::new() } else { format!(": {}", files.join(", ")) }
             ));
         }
         let project_name = match &steps.project {
             Ok(p) => p.name.clone(),
             Err(name) => {
-                body.push(format!("Huddle makes project {name}, listing {repo}, with you as its owner."));
+                body.push(format!("- makes project {name}, listing {repo}, with you as its owner."));
                 name.clone()
             }
         };
-        body.push(live_text.body.clone());
-        let label = format!("the new session in {shown}");
-        body.push(self.invited_words(&label, &project_name, &repo, may));
+        body.push(format!(
+            "- starts Claude Code ({shown_program}) in {shown}, a new session, live from its start until you end it. \
+             Permission mode: {mode}: Claude Code {}. Model: Claude Code's default.{}",
+            crate::live::mode_words(&mode),
+            match crate::live::mode_body(&mode) {
+                "" => String::new(),
+                more => format!(" {more}"),
+            },
+        ));
+        body.push("- makes one invitation into that session.".into());
+        let mut body = vec![format!("Confirm does this:\n{}", body.join("\n"))];
+        let mut gives = self.invited_words("the session", &project_name, &repo, may);
+        if may == "write" && mode == "auto" {
+            gives = gives.replace("calls your settings allow run", "calls your settings or auto mode allow run");
+        }
+        body.push(gives);
+        body.push(
+            "Nobody else can join unless you give them the right to watch it in full. The page that shows this code can \
+             then send prompts and allow requests in it."
+                .into(),
+        );
         let text = ConfirmText {
             action: format!("Invite someone into a new Claude Code session in {shown}"),
             body: body.join("\n\n"),

@@ -287,7 +287,7 @@ function hostSide(M){const{sid,ag,label,Hh,Hs,lo,ht,now}=M,c=code(sid),w=winNow(
  if(Hs){const mj=Hs.may_join||[],fb=followedBy(M.s);
   if(!Hs.ok)return box('Not hosted',mj.length?`Only you write to ${label}.`:`Only you see ${label} in full.`,[Hs.said||Hs.why||'']);
   if(w?.kind==='none')return box('Not hosted',`Huddle cannot host ${label} on this computer.`,['Hosting lets teammates read a session in full, and only Huddle\u2019s window may allow it, by whoever sits at this computer. There is no screen here for it.']);
-  if(!mj.length)return box('Not hosted',`Only you see ${label} in full.`,ACC&&!(ACC.people||[]).some(p=>p.person!==me())?[`Nobody else is in ${(M.s?.projects||[])[0]||'this project'} yet.`]:[`It runs in ${ag}, on your computer. Nobody in ${(M.s?.projects||[])[0]||'this project'} may watch your sessions in full, so nobody could join it yet.`],ACC?letWatch(M):null);
+  if(!mj.length)return box('Not hosted',`Only you see ${label} in full.`,ACC&&!(ACC.people||[]).some(p=>p.person!==me())?[`Nobody else is in ${(M.s?.projects||[])[0]||'this project'} yet.`]:[/* (who could be let in, and the way to it, stand under it as soon as they are known) */ACC?null:`Nobody in ${(M.s?.projects||[])[0]||'this project'} may watch your sessions in full, so nobody could join it yet.`],ACC?letWatch(M):null);
   /* a teammate follows it already: who, since when; taking that back is one word away */
   if(fb.length){const f=fb[0],more=fb.slice(1).map(x=>x.p);return box('Not hosted',`${C.list([f.p,...more])} ${fb.length>1?'follow':'follows'} it in full.`,[`${fb.length>1?'They see':f.p+' sees'} each step as it happens, since ${hm(Math.max(Math.min(...fb.map(x=>x.since)),M.s?.start||0))}, and only you write to it. Host it, and ${fb.length>1?'they':f.p} can join it and suggest.`],w?.kind==='limit'?null:hostBtn(M,`Host it`,'k o'),fb.slice(0,2).map(x=>lnk(`Take back ${x.p}\u2019s right`,()=>ask(sid,A.revoke(x.grant.id),()=>{note(sid,'unwatched',{p:x.p});ACCAT=0}))))}
   const um=m?.kind==='unwatched'?m:null;
@@ -449,6 +449,7 @@ S.mayJoin=sid=>(hostedOf(sid)?.may_join||hostableOf(sid)?.may_join||[]).map(m=>(
  if(s&&s.mine)return!!(hostedOf(sid)||hostableOf(sid)||haltOf(sid)||leftOf(sid)||MEM.last.has(sid));
  if(leftOf(sid)||haltOf(sid))return true;
  /* a teammate's session this computer was in as a guest, ended: the live drawing shows what it kept of it */
+ if(C.liveEnd?.(sid)?.role==='guest'&&C.stale9?.(sid))return false;
  if(s&&s.role==='guest'&&s.end&&!s.hosted&&!joinedOf(sid)?.joined)return false;
  return!!(joinedOf(sid)||[...FOL.values()].some(F=>F.sid===sid)||s&&gotWatch(s.person,s).length)};
 S.open=o=>{{const j=joinedOf(o.sid);if(j?.joined&&![...FOL.values()].some(F=>F.sid===o.sid&&F.on))follow(j.host,o.sid).auto=true}if(o.sid&&o.sid!==UI.sid){UI.sid=o.sid;UI.pick=null;UI.all8=false;UI.err=null;UI.joinErr=null;UI.box=''}if(o.follow){const s=sessOf(o.sid);if(s)follow(s.person,o.sid)}hloop()};
