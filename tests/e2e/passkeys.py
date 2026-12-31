@@ -626,7 +626,7 @@ try:
     r = browser("allow")
     code_, out_, err_ = done(g)
     check("N3. alice allows it again with her passkey: the call runs", code_ == 0 and "Allowed" in r.get("said", ""),
-          f"{code_} {json.dumps(r)[:400]}")
+          f"{code_} said: {json.dumps(r.get('said', ''))} told: {json.dumps(r.get('told'))} {json.dumps(r)[:400]}")
 
     def live(cmd, **kw):
         """A step of the live session: the steps after one that failed say nothing."""

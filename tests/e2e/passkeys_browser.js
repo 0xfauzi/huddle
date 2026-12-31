@@ -77,7 +77,9 @@ const button = (p, name) => name.endsWith('…') ? p.getByRole('button', { name:
 /* Presses `name` on the Huddle page, and does what the person does on the relay's page that opens: reads it, presses
    Confirm (or, with `phone`, narrows it to a phone and confirms from the keyboard). */
 async function confirmVia(p, name, { phone, shotName } = {}) {
-  await p.evaluate(() => { window.__msgs = []; });
+  // (what its status line says from the press on, with the milliseconds: a check that finds it empty tells why)
+  await p.evaluate(() => { window.__msgs = []; window.__tell = []; window.__tellO?.disconnect(); const t0 = performance.now(), see = () => __tell.push([Math.round(performance.now() - t0), document.querySelector('#tell')?.textContent, document.querySelector('#oops,.fail9')?.textContent || '', document.visibilityState]);
+    see(); (window.__tellO = new MutationObserver(see)).observe(document.querySelector('#tell'), { childList: true, characterData: true, subtree: true }); });
   const before = await status(p);
   const pop = popup();
   pop.catch(() => {});
@@ -104,7 +106,7 @@ async function confirmVia(p, name, { phone, shotName } = {}) {
   const said = await outcome(p, before);
   const msgs = await p.evaluate(() => window.__msgs);
   const answer = msgs.map(m => m.data).find(d => d && d.huddle === 'answer');
-  return { shown, said, answer, shots: s, closed: c.isClosed() };
+  return { shown, said, told: await p.evaluate(() => window.__tell), answer, shots: s, closed: c.isClosed() };
 }
 
 const cmds = {
