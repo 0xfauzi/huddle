@@ -76,7 +76,7 @@ let NW=[],NWsaid=false;/* the window is named in full once on the screen; after 
 let LINE=null;
 const pick9=(val,opts,onPick,label,wait)=>{const key=label,on=ui.pk===key,O=opts.map(o=>Array.isArray(o)?o:[o,o]);
  /* four choices or fewer stand open in the sentence, the one in force marked (docs/look.md); a longer list opens as before */
- if(O.length<=4){const at=O.find(([v,t])=>t===val||v===val);return HUD.kit.one({key:'pick:'+key,label,at:at?String(at[0]):null,wait,opts:O.map(([v,t])=>[String(v),t]),set:x=>{const o=O.find(([v])=>String(v)===x);if(o&&o!==at)onPick(o[0],o[1])}})}
+ if(O.length<=4){const at=O.find(([v,t])=>t===val||v===val);return HUD.kit.one({key:'pick:'+key,label,at:at?String(at[0]):null,wait,opts:O.map(([v,t,ic])=>[String(v),t,ic]),set:x=>{const o=O.find(([v])=>String(v)===x);if(o&&o!==at)onPick(o[0],o[1])}})}
  const b=h('button',{cls:'pick','aria-expanded':String(on),'aria-label':`${label}: ${val}. Change`,'data-k':'pick:'+key,on:()=>{ui.pk=on?null:key;ui.pkFocus=on?'b'+key:'o';C.redraw()}},val);
  /* focus goes back to the words of the choice that closed, not the first one drawn */
  if(ui.pkFocus==='b'+key&&!on){ui.pkFocus=null;requestAnimationFrame(()=>{const x=C.$(`#comp [data-k="pick:${CSS.escape(key)}"]`);x?.focus()})}
@@ -86,9 +86,9 @@ const pick9=(val,opts,onPick,label,wait)=>{const key=label,on=ui.pk===key,O=opts
  LINE=h('p',{cls:'sent2 c9ol'},g);
  if(ui.pkFocus==='o'){ui.pkFocus=null;requestAnimationFrame(()=>{(g.querySelector('[aria-pressed=true]')||g.firstChild)?.focus()})}
  return b};
-const pickW=(val,opts,onPick,label,more,wait)=>{if(!NOWIN())return pick9(val,opts,onPick,label,wait);const cur=opts.find(o=>o[1]===val);
+const pickW=(val,opts,onPick,label,more,wait)=>{if(!NOWIN())return pick9(val,opts,onPick,label,wait);const cur=opts.find(o=>o[1]===val||o[0]===val);
  if(cur&&cur[0]===more)return pick9(val,opts,onPick,label);const left=opts.filter(o=>o[0]!==more);
- needs(cap(opts.find(o=>o[0]===more)?.[1]||'That'));return left.length>1?pick9(val,left,onPick,label):h('b',{cls:'nwv'},val)};
+ needs(cap(opts.find(o=>o[0]===more)?.[1]||'That'));return left.length>1?pick9(val,left,onPick,label):h('b',{cls:'nwv'},cur?cur[1]:val)};
 /* a setting that is on or off: a switch (docs/look.md). On is the side that shows teammates more: where Huddle's window
    cannot open here, it cannot be turned on, and what is said under it says why (as pickW does for a choice) */
 const swW=(key,icon,word,sub,on,fn,more=true,need,wait)=>{const no=more&&NOWIN()&&!on;if(no)needs(need||word);return K9.sw({key:'sw:'+key,icon,word,sub:ui.saved===key?savedSaid(key):sub,on:!!on,wait:!!wait,off:no,set:fn})};
@@ -126,7 +126,7 @@ const grp=(t,...b)=>h('section',{cls:'c9g'},h('h2',{cls:'h9'},t),...b);
 function settings(){const s=M.settings;return[grp('What reaches you',...reaches(s)),grp('What teammates see',...shows(s)),
  h('div',{cls:'c9ft'},K9.act('more',RARE_NAME,()=>open9('list'),{key:'c9-more'}))]}
 function reaches(s){const IN={accept:'delivered',hold:'held for you',refuse:'refused'},cur=asked('inbound.default',s.inbound),ex=Object.entries(s.inbound_people||{}).filter(([,v])=>v!==cur);
- return[blk(h('p',{cls:'c9h'},'Messages from teammates\u2019 agents to yours'),pickW(IN[cur],Object.entries(IN),v=>set('inbound.default',v),'Messages from teammates\u2019 agents','accept',waitsFor('inbound.default',s.inbound)),ex.length?h('p',{cls:'say m'},ex.map(([n,v])=>`${n}\u2019s are ${IN[v]}.`).join(' ')):null,
+ return[blk(h('p',{cls:'c9h'},'Messages from teammates\u2019 agents to yours'),pickW(cur,Object.keys(IN).map(k=>[k,cap(IN[k]),{accept:'pass',hold:'hold',refuse:'no'}[k]]),v=>set('inbound.default',v),'Messages from teammates\u2019 agents','accept',waitsFor('inbound.default',s.inbound)),ex.length?h('p',{cls:'say m'},ex.map(([n,v])=>`${n}\u2019s are ${IN[v]}.`).join(' ')):null,
    /* holding is for agents writing to agents: what a teammate, or their agent, writes to you yourself is never held */
    cur!=='accept'||ex.length?h('p',{cls:'say m'},'What is written to you yourself is never held.'):null,saved('inbound.default')),code('inbound.default','Delivered means teammates\u2019 agents reach yours without asking you first.'),...told(s)].filter(Boolean)}
 function shows(s){return[
@@ -175,7 +175,7 @@ function told(s){const q=asked('notify.quiet_until',s.quiet_until),quiet=q>Date.
  const morning=()=>{const d=new Date();d.setDate(d.getDate()+1);d.setHours(8,0,0,0);return d.getTime()},far=quiet&&Math.abs(q-morning())<6e4,tq=asked('notify.tell_quiet',s.tell_quiet);
  return[blk(swW('notify.show','bell','What is for you, on this screen','Off: it waits on your page',on,x=>set('notify.show',x?ui.showWas||'names':'off'),false),
   K9.fold('c9-told',on,h('div',{cls:'c9f'},K9.one({key:'pick:What shows on this screen',label:'What shows on this screen',at:on?SHOW.some(x=>x[0]===v)?v:'names':ui.showWas||'names',opts:SHOW,set:k=>set('notify.show',k)}),
-   h('div',{cls:'c9qr'},h('p',{cls:'c9h'},'Quiet',quiet?h('span',{},` until ${C.hm(q)}${new Date(q).getDate()!==new Date().getDate()?' tomorrow':''}`):null),K9.one({key:'pick:Quiet',label:'Quiet',at:!quiet?'no':far?'day':'hour',opts:[['no','no'],['hour','an hour'],['day','until tomorrow']],set:k=>set('notify.quiet_until',k==='no'?0:k==='hour'?Date.now()+3600000:morning())})),
+   h('div',{cls:'c9qr'},h('p',{cls:'c9h'},'Quiet',quiet?h('span',{},` until ${C.hm(q)}${new Date(q).getDate()!==new Date().getDate()?' tomorrow':''}`):null),K9.one({key:'pick:Quiet',label:'Quiet',at:!quiet?'no':far?'day':'hour',opts:[['no','No'],['hour','An hour'],['day','Until tomorrow']],set:k=>set('notify.quiet_until',k==='no'?0:k==='hour'?Date.now()+3600000:morning())})),
    swW('notify.tell_quiet','msg','Tell who writes while it is quiet','Until when, and no more',tq,k=>set('notify.tell_quiet',k),true,'telling them',waitsFor('notify.tell_quiet',s.tell_quiet)),code('notify.tell_quiet','Teammates learn when you are away from this screen.'))))]}
 
 /* The agents on this computer, each a thread on the Team clock: its sessions here over the 13 days before today (a
