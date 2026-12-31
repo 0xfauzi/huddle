@@ -103,6 +103,8 @@ or keeps someone out. Everything else is written here and does not hold anything
   hover; when a row gets one (answer, write to its person), it goes there, quiet until hover or focus.
 - tasks.py, "the line at the top names the task": once in six runs, under load, the header's line was hidden when read;
   the same check passes alone. Its wait of 1.6 s after scrolling to the top may be short on a busy machine.
+- Team draws an invitation nobody has used as a line with nobody on it only while the page that made it stays open: Huddle
+  does not list a team's open invitations to the page. After a reload the line is gone, though the words still work.
 - start.js still draws "and one more" as an underlined word on the start screen's header row; the page header has the kit's
   count instead. The start screen belongs to the way in.
 - kit.js: when a container is drawn again with replaceChildren, a kit control that is a direct child of it vanishes (K.stay
