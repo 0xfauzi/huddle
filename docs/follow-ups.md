@@ -17,19 +17,10 @@ or keeps someone out. Everything else is written here and does not hold anything
 - `tests/e2e/lines.py` runs only inside a lab.
 - Loading a page again drops lines that are said once ("A message from carol is held for you."); the message itself stays
   in the held list.
-- The morning after, a guest's page can show a session that ended with the computer as running; "Ask to join" there leads
-  nowhere until the host goes live again. No end was ever heard for it, and a teammate's session counts as ended only
-  while their computer is not reached (`history.rs`, `end`); once it is back, the session reads as running. The likely
-  fix is to end one that the computer's presence no longer lists, once a presence has come from it; whether a presence
-  lists every running session needs checking first.
 - Sessions, projects and rights have their own random user now (`robot_team.py`); removing someone from the team, folders
   and answers to messages are not in it yet.
 - Not tried by the safety script: a hand-written client of the connection between computers, a right to drive that runs
   out during a turn, and Codex.
-- After a guest's Huddle restarts, their page no longer shows a suggestion of theirs that still waits with the host. The
-  guest's own rows live only in memory; the fix is for the host to send a guest's waiting suggestions back when they join
-  (a new field in the join's view), or for the guest to keep its own on disk.
-- A guest whose computer sleeps for about eight seconds or more loses the wheel and asks for it again.
 - After the first full release: replaying a finished session, and viewing the page from another device (which needs a
   design for who may see what before anything is built).
 - Notification choices per project (issue 23): the writer of a message reads "it waits on their page" when any one of
@@ -80,8 +71,6 @@ or keeps someone out. Everything else is written here and does not hold anything
   comes); the interactive prompt in a terminal was not watched by a person here.
 - Rules that wait for you: in bypassPermissions and dontAsk Claude Code was measured to ask too, but its documents do
   not say so, so Huddle refuses those calls there; once the documents say it, they could be asked instead.
-- A teammate's Today list: two sessions with the same agent and the same minute read alike; the project page tells
-  them apart with a short tag, and the list could use the same tag.
 - pair.md F9, F11 and F14 are in the live session's view and its windows, which another part of this work changes;
   they are left to it.
 - The thin line from the host's strand to the invitation's ring is drawn once where the strand stands; while the
@@ -116,8 +105,6 @@ or keeps someone out. Everything else is written here and does not hold anything
   the same check passes alone. Its wait of 1.6 s after scrolling to the top may be short on a busy machine.
 - start.js still draws "and one more" as an underlined word on the start screen's header row; the page header has the kit's
   count instead. The start screen belongs to the way in.
-- The person and invite panels in team.js (Make a new link, Give bob more, Take back, Drop, the right's lists) keep their
-  underlined words: they are redrawn by the part that does the panels.
 - kit.js: when a container is drawn again with replaceChildren, a kit control that is a direct child of it vanishes (K.stay
   moves the old control into the new drawing, then the old children are removed, the moved one with them). Keeping it in
   kit.js moved Allow on the session screen by 8 px (web.py), so the waits pill puts its controls in a span instead.
@@ -132,7 +119,7 @@ or keeps someone out. Everything else is written here and does not hold anything
 - A teammate's session is drawn twice: on its own page (`P9.outside`) and, for one of many files opened from the day, by
   its folders (`HUD.screens.theirs`), whose times are those of the turn, not of the file. The second has its own place in
   the way back and in the checks of large projects, so making them one is a piece of work of its own.
-- The look: the Team page's boxes (boxes.js: Rename, Put away, Retire) and the messages (write.js) keep underlined actions.
+- The look: the messages (write.js) keep a few underlined actions.
 - At 720 the header's Find (parts.js) stands right of the zoom tabs, so session_last.py's "tabs keep their place at the
   right edge" reads 69 px; it reads the same with the page files from before this look.
 - Writing together at 720 and below, the line under a person's band shows only on hover, focus and while it waits for

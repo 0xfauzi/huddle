@@ -63,7 +63,7 @@ A row whose check fails in the tour fails the part.
 | `huddle invite --me` | Team: Invite someone, Another computer of yours (through Huddle's window) | `invite = Another computer of yours` |
 | `huddle invite --code` | Team: Invite someone, Make four words; once used, who used them and when, and Four new words | `invite = Make four words` |
 | `huddle invite --hours` | Team: Invite someone, how many hours the words work, chosen before Make four words | `invite = Four words for one person` |
-| `huddle team` | Team: each person, their computers, how each is reached | `team = On mbp.` |
+| `huddle team` | Team: a teammate, Computers: each one and how it is reached | `person = Online` |
 | `huddle team --json` | No screen: agents and scripts | - |
 | `huddle who` | The project day (who works on what now) and Team | `day = Running now` |
 | `huddle who --all` | Team: a teammate, Computers: each one online or when last in | `person = Computers` |
@@ -253,7 +253,7 @@ A row whose check fails in the tour fails the part.
 |---|---|---|
 | `huddle watch` | The project day: each session as it runs, what it changed | `day = Running now` |
 | `huddle watch --project` | The project day: one project at a time | `day = Settings` |
-| `huddle watch --person` | Team: a teammate, Since the team began, in your projects | `person = Since the team began, in your projects` |
+| `huddle watch --person` | Team: a teammate, Since the team began | `person = Since the team began` |
 | `huddle watch --since` | The day; This week; Earlier | `day = Earlier` |
 | `huddle watch --json` | No screen: agents and scripts | - |
 | `huddle watch --once` | No screen: agents and scripts | - |
@@ -454,6 +454,8 @@ A row whose check fails in the tour fails the part.
 | Leaving a live session by closing the page: the others see "left" in about two seconds, not half a minute | No screen of its own: the page says goodbye as it closes (`POST /api/bye`) | e2e:record |
 | Since you left: back in a session one left, what happened meanwhile (turns by whom, decisions, who came and went) | Session: the right column, Since you left (N minutes), Read the record | e2e:record |
 | A decision written down in a live session, seen by everyone in it | Session: Write down a decision (the host); each decision under what waits, who and when | e2e:record |
+| A guest whose computer stops answering for a short while: the host reads away, with when that ends, and Take back; back in time they have the wheel or the right to write again | Session: the guest's row on the host's page | `tests/e2e/back_soon.py` |
+| Your own suggestion that waits: Take back; after your Huddle starts again it is there, or what became of it | Session: You suggest to alice, Take back | `tests/e2e/suggestion_back.py` |
 | The record of a session together: who, when, turns by whom, suggestions, decisions, what was allowed for someone, files; copied or saved as text | Session (live or kept, from the project's day): Read the record, Copy, Save as text | e2e:record |
 | What waits, one word away: Yes, Later, No (keys y, l, n) on a message to you; "You answered bob: later"; `huddle answer yes` from a terminal | Team: bob wrote to you, Yes Later No Answer Seen | e2e:lines |
 | A message to your agent shown to you first: Give it to Claude Code (Huddle's window the first time from a page, then one press while it is open), Answer bob, Not now | Team: bob wrote to your Claude Code in web-claude | e2e:lines |
