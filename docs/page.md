@@ -400,7 +400,10 @@ whether their page is open or not, and with their computer off (then it waits, a
   Answer where the field is not right under it. **The field stands at the end of the exchange**, also when nothing is
   written yet: "Write to alice", or "Answer alice" when a person's message is the last (it is then sent as the answer
   to that one). At the press the words stand in the exchange as a row on its way and the field is empty for the next;
-  that same row then says how far it got. Refused, the words are back in the field, with the reason. The file icon
+  that same row then says how far it got. Its line is the
+  writer's own strand, coming from the right towards the other's: the gap is how far it has got as far as Huddle knows, a
+  ring says it was seen, the two meet when it is answered, and it lies still while their computer is away. Older ones keep
+  the same drawing, small and at rest. Refused, the words are back in the field, with the reason. The file icon
   takes what is written to Write, where files go with it. What your agents wrote to alice is in it too ("Your Claude Code in api-claude"), with her answers to them ("alice
   to your Claude Code in api-claude"), which went to that agent and are not yours to answer. It reads
   `GET /api/write/between`, kept 30 days (`mail_kept`). "Read what you and alice wrote" opens the person panel with the
