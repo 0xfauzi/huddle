@@ -70,6 +70,14 @@ screen, not added at the end.
   where it was; nothing that stands still starts over.
 - **What waits lives.** Where something is under way for longer than a moment, the drawing shows it going on: the dot on
   its line, the strand growing at now, the step that is being done. No spinner, no still sentence that ends in dots.
+- **A wait is shown by the drawing of its page**, never by a symbol of its own beside a sentence, and nothing opens over the
+  page for it. Right of now is what has not happened: what one asks of somebody comes from there as one's own strand
+  (`D.reach` in draw.js), and the gap between its end and theirs is how far it has got: on its way, on their computer, told,
+  seen (their end opens into a ring), and where they say yes the two meet. A message that has not arrived stops short of the
+  other's line, an invitation nobody has used is a line with nobody on it, a page that is being read draws its lines in.
+- **Only what is known**: no gap closes by a guessed time, and "saw it" is never "is looking". Now and then a swell runs along
+  the strand and its end leans over; then it rests, three times as long. It lies still where nothing can happen (their
+  computer is away). The pressed button itself becomes the strand.
 - **Look at it frame by frame**: `film()` in `tests/e2e/look.js` puts every frame after a press on one sheet, with its time. The
   first frame after a press must already differ.
 
