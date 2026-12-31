@@ -253,7 +253,7 @@ A row whose check fails in the tour fails the part.
 |---|---|---|
 | `huddle watch` | The project day: each session as it runs, what it changed | `day = Running now` |
 | `huddle watch --project` | The project day: one project at a time | `day = Settings` |
-| `huddle watch --person` | Team: a teammate, Since the team began, in your projects | `person = Since the team began, in your projects` |
+| `huddle watch --person` | Team: a teammate, Since the team began | `person = Since the team began` |
 | `huddle watch --since` | The day; This week; Earlier | `day = Earlier` |
 | `huddle watch --json` | No screen: agents and scripts | - |
 | `huddle watch --once` | No screen: agents and scripts | - |
