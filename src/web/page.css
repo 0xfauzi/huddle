@@ -358,7 +358,7 @@ ul.repo9{gap:0}ul.repo9 li{display:flex;align-items:center;justify-content:space
 .gw9h{color:var(--ink)}
 /* Huddle stopped */
 .stopped9 #scroll,.stopped9 header{opacity:.22;pointer-events:none}
-#scroll,header{transition:opacity .6s}@media(prefers-reduced-motion:reduce){#scroll,header{transition:none}}
+#scroll,header{transition:opacity .24s}@media(prefers-reduced-motion:reduce){#scroll,header{transition:none}}
 #halt{position:fixed;left:0;right:0;top:0;z-index:20;background:var(--bg);padding:22px 28px 26px;box-shadow:0 1px 0 var(--rule)}
 #halt h2{font-size:clamp(26px,2.6vw,36px);line-height:1.1;letter-spacing:-.035em;font-weight:500;margin:0 0 8px}
 body.side9on #tdraw .tax:not(.now){color:var(--off)}
@@ -2397,3 +2397,4 @@ header.more9h~#scroll{opacity:.28;transition:opacity .18s}
 @media(max-width:899px){header.kl9{align-items:center}#plist>button[aria-pressed]{position:relative;top:-2px}#plist{flex-wrap:nowrap;align-items:center}#plm9{padding:10px 16px 18px}#where .wa9{display:inline-flex;vertical-align:middle;margin:-12px 0}}
 header.kl9>.kb9,header .kl9>.kb9,header .kl9>.told9a .kb9{align-self:center;margin-top:0;margin-bottom:0;transform:none}#waits>.k.k{min-width:min(180px,100%)}
 #waits.f3 .d9:not(.dl9){display:none}/* (short of room, a time that is no deadline gives way first) */
+.gone9{position:fixed;left:0;top:0;width:0;height:0;pointer-events:none}/* (the picture of what closed, on its way: kit.js) */
