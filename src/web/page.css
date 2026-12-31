@@ -2402,3 +2402,5 @@ body:has(#stop) #dock :is(#next,#mail9)>textarea{max-height:min(calc(round(down,
 /* an older turn's command: three lines, how it went under it; the newest one is read whole */
 #map .cell:not(.now) .ran b.mono:has(+.how9){display:-webkit-box;-webkit-line-clamp:3}#map .cell:not(.now) .ran .how9{display:block}
 ul.opts9:is(.theirs9 *) li{color:var(--ink);border-left-color:var(--bar)}#map:not(.tiny):has(.end.wt9) #todo:has(>.stop.theirs9){background:var(--bg) content-box}
+#dock #next>.wbk9:is(*,#a9){grid-area:auto;margin:0}#todo>.end9{border-top:0;padding-top:0;margin-top:0}
+.extra .ka9{white-space:normal;text-align:left}.extra .kept{margin-top:16px;border:0;padding:0}
