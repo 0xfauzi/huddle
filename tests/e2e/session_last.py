@@ -257,8 +257,11 @@ def moment8():
     time.sleep(2)
     pill = ev("alice", "(()=>{const b=document.getElementById('waits');return b&&!b.hidden?b.textContent:''})()")
     P.check("alice at 720: no header pill for the held message her column shows", "held" not in (pill or ""), pill)
-    z = ev("alice", "(()=>{const z=document.getElementById('zoom').getBoundingClientRect();return Math.round(innerWidth-z.right)})()")
-    P.check("alice at 720: the tabs keep their place at the right edge", z is not None and z <= 20, z)
+    # Find stands at the window's right edge and the tabs right before it, on one line
+    z = ev("alice", """(()=>{const q=e=>e.getBoundingClientRect(),z=q(document.getElementById('zoom')),
+      f=[...document.querySelectorAll('header button')].find(b=>b.offsetParent&&(b.getAttribute('aria-label')||b.textContent).trim()==='Find');
+      if(!f)return null;const r=q(f);return{edge:Math.round(innerWidth-r.right),between:Math.round(r.left-z.right),line:Math.round(Math.abs((r.top+r.bottom)/2-(z.top+z.bottom)/2))}})()""")
+    P.check("alice at 720: the tabs keep their place at the right edge, before Find", z and 0 <= z["edge"] <= 28 and 0 <= z["between"] <= 32 and z["line"] <= 4, z)
     sy = ev("alice", "(()=>{const s=document.querySelector('.stop .btns [data-kit^=why9]'),n=document.querySelector('#no');if(!s||!n)return null;const a=s.getBoundingClientRect(),b=n.getBoundingClientRect();return a.top>b.bottom-2?Math.round(a.left-b.left):'same line'})()")
     P.check("alice at 720: Say why at the buttons' left edge when it wraps", sy in (0, "same line", None), sy)
     t = P.text("alice")
@@ -294,7 +297,7 @@ def ended():
     P.click("alice", "from now", ms=5000)
     time.sleep(1)
     t = P.text("alice")
-    P.check("the ended page's choice now says 'from now'", "People who join see it\nfrom now." in t or "see it from now." in t, [l for l in t.splitlines() if "from" in l][:4])
+    P.check("the ended page's choice now says 'from now'", "People who join see it from now" in " ".join(t.split()), [l for l in t.splitlines() if "from" in l][:4])
     P.check("no browser radio button on the ended page", ev("alice", "document.querySelectorAll('input[type=radio]').length") == 0, "")
     P.shot("alice", "m9-ended-now-alice-1440")
 
@@ -304,3 +307,4 @@ P.finish()
 for r in P.results:
     if isinstance(r, tuple) and not r[1]:
         print("BAD:", r[0], str(r[2] if len(r) > 2 else "")[:400])
+sys.exit(0 if all(r[1] for r in P.results if isinstance(r, tuple)) else 1)
