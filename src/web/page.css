@@ -370,7 +370,7 @@ body.side9on #tdraw .tax:not(.now){color:var(--off)}
  #halt{padding:18px 16px 20px}.words{grid-template-columns:repeat(2,auto)}
 }
 @media(prefers-reduced-motion:reduce){.drawin{animation:none;stroke-dasharray:none;stroke-dashoffset:0}.fadein{animation:none}}
-@media(min-width:900px){#proj:has(#side:not(.in)) :is(.nsec,.hap9top),#proj:has(#side:not(.in)) .wk9{margin-right:432px}}
+
 
 /* Team, right now (team.js, teamdraw.js, clock.js) */
 .tm-top{display:flex;align-items:flex-start;gap:40px;margin-top:34px}
@@ -962,7 +962,7 @@ button.mr9b:hover .mr9n b{text-decoration:underline;text-decoration-thickness:2p
 /* narrow: the panel is in the flow, so the page scrolls it and the action row sticks to the window */
 @media (max-width:899px){#side:has(>.mw9,>.mh9){overflow:visible;max-height:none}}
 /* the waits stop short of the open panel, as in the design: text never runs under it */
-@media (min-width:900px){body.side9on .tm-waits{max-width:calc(100vw - 480px)}}
+
 /* ---------- rights.js: later additions ---------- */
 /* Who may do what: the top is Team's (tm-top, tm-lede, tm-waits); the drawing is Team's stage with threads */
 .rg-acts{gap:12px}
@@ -1213,7 +1213,7 @@ button.mr9b:hover .mr9n b{text-decoration:underline;text-decoration-thickness:2p
 .cv-nb.one{background:var(--bg);box-shadow:0 0 0 3px var(--bg);width:auto!important;max-width:100%}
 .tm-t.cv-nkd{color:var(--mid)}
 /* on the project day: before today */
-.cv-before{margin:0 28px 8px;padding:22px 0 0;border-top:1px solid var(--rule)}@media(max-width:899px){.cv-before{margin:0 16px 8px}}@media(min-width:900px){#proj:has(#side:not(.in)) .cv-before{margin-right:432px}}
+.cv-before{margin:0 28px 8px;padding:22px 0 0;border-top:1px solid var(--rule)}@media(max-width:899px){.cv-before{margin:0 16px 8px}}
 .cv-before h2{margin:0 0 4px;font-size:15px;font-weight:600}
 .cv-bs{margin:8px 0 0;font-size:19px;line-height:26px;letter-spacing:-.012em;max-width:52em;text-wrap:pretty}.cv-bs .lnk{font-size:19px;line-height:28px;color:var(--ink);font-weight:600;text-decoration-thickness:2px;text-underline-offset:5px}
 .cv-bs span{color:var(--mid)}
@@ -1419,10 +1419,8 @@ header:has(#waits:not([hidden])) h1{white-space:nowrap}
 #waits>.lnk,#waits>.cw9{flex:none}#waits>.k{flex:0 1 auto;min-width:min(150px,100%)}#waits>.k:not(:has(.b9)) .t9{flex-shrink:1}
 /* why Huddle's window did not open for a press in the line: under the line, on the page's paper, never in the header's row */
 #waits{position:relative}#waits>.fail9{position:absolute;top:100%;right:14px;width:max-content;max-width:min(420px,80vw);margin:8px 0 0;padding:2px 0 6px 12px;background:var(--bg);z-index:5}#waits:is(.f1,.f2) .cw9 .w9l{display:none}#waits.f2 .wnm9{display:none}
-/* (told.js fit) in the row: the header's words on one line and the tabs whole; or else the line stands whole on a row of
-   its own under the header, whose first row is then as it is with nothing waiting */
-@media (min-width:900px){header:has(#waits:not([hidden]):not(.f3)) #where{white-space:nowrap;overflow:hidden}header:has(#waits:not([hidden])) #zoom{flex:none}
- header:has(#waits.f3:not([hidden])){position:relative;padding-bottom:48px}#waits.f3{position:absolute;left:28px;bottom:2px;margin:0;max-width:calc(100% - 56px)}#waits.f3~#zoom{margin-left:auto}#waits.f3>.k{max-width:none}}
+@media (min-width:900px){header:has(#waits:not([hidden])) #zoom{flex:none}
+}
 @media (max-width:899px){header:has(#waits:not([hidden])){flex-wrap:wrap;row-gap:10px}#waits>.k{margin-block:0}#waits,#leave:not([hidden])+#waits{order:9;flex:1 1 100%;margin-left:0;margin-bottom:0}#waits~#zoom{margin-left:auto}#waits>.k{max-width:calc(100vw - 200px)}#waits>.k:last-child{max-width:100%}#waits>.k .d9{flex:0 1 auto;overflow:hidden;text-overflow:ellipsis}}
 /* a call asked to be approved, whole: its lines kept, a long word broken at the column's edge, never cut */
 .all9{display:block;white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word;max-height:none;overflow:visible;text-overflow:clip}
@@ -1633,7 +1631,7 @@ textarea.wtx9::selection{color:transparent;background:color-mix(in srgb,var(--mi
 /* Find: a field in the tabs' place */
 #find9{margin-left:14px;color:var(--mid)}#find9:hover{color:var(--ink)}
 header.finding9 #zoom,header.finding9 #find9{display:none}
-#find9f{margin-left:auto;width:min(420px,60vw);min-height:36px;padding:6px 2px;border:0;border-bottom:1.5px solid var(--ink);background:none;color:var(--ink);font:400 16px/22px Host,system-ui,sans-serif;outline:none}
+#find9f{margin-left:auto;width:min(326px,60vw)/* as wide as the tabs and Find, whose place it takes */;min-height:36px;padding:6px 2px;border:0;border-bottom:1.5px solid var(--ink);background:none;color:var(--ink);font:400 16px/22px Host,system-ui,sans-serif;outline:none}
 #find9f::placeholder{color:var(--mid)}
 #find9f::-webkit-search-cancel-button{display:none}
 #find9a{position:fixed;z-index:20;background:var(--bg);padding:10px 0 14px;max-height:70vh;overflow:auto;box-shadow:0 0 0 1px var(--rule),0 18px 40px -20px rgba(0,0,0,.35)}
@@ -2077,7 +2075,7 @@ section.fold9 svg path.tm-hair{stroke-linecap:round}
 .tsk9r.body{padding-top:0}.tsk9r.body>.tsk9o{margin:0;width:600px;max-width:100%;justify-self:end}.tsk9r.body>.tsk9o>.tsk9s:first-child{margin-top:12px}.tsk9.sm .tsk9r.body>*{grid-column:1/-1;justify-self:stretch;width:auto}
 /* the project day's account and what is true now (feed.js): under the day, on its two columns */
 .hap9{margin:0 28px;padding:22px 0 30px;border-top:1px solid var(--rule);display:grid;grid-template-columns:minmax(0,680px) minmax(0,440px);column-gap:72px;row-gap:28px;align-items:start}
-.hap9.one{grid-template-columns:minmax(0,1fr)}.hap9.side{margin-right:432px}@media(max-width:899px){.hap9{margin:0 16px}}
+.hap9.one{grid-template-columns:minmax(0,1fr)}@media(max-width:899px){.hap9{margin:0 16px}}
 .hap9 h2{margin:0 0 8px;font-size:15px;line-height:20px;font-weight:600}.hap9 h2+h3{margin-top:0}/* (8 px from a heading to its own line; Now's first line on the row of the feed's choices) */.hap9 h3{margin:14px 0 2px;font-size:13px;line-height:18px;font-weight:600;color:var(--ink)}
 .hap9f{margin:0 0 14px;font-size:14px;line-height:22px;color:var(--mid)}.hap9fr{display:flex;flex-wrap:wrap;align-items:center;gap:10px 20px}.hap9fl{margin:8px 0 0;font-size:13px;line-height:18px}.hap9pk .pick{font-size:14px;font-weight:500;color:var(--ink);text-decoration-thickness:1px;text-underline-offset:4px}
 .hap9l>li.part{opacity:0}.hap9l{scroll-snap-type:y proximity}.hap9l>li{scroll-snap-align:end}.hap9l{position:relative;list-style:none;margin:0;padding:0 0 2px;max-height:416px;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;border-radius:2px}
@@ -2335,3 +2333,31 @@ body:has(#stop) #dock :is(#next,#mail9)>textarea{max-height:min(calc(round(down,
 #dock .la9f .btns9>*{grid-column:2;grid-row:6;justify-self:start;margin-top:8px}
 #dock .la9f .btns9>.k{grid-column:3;grid-row:4;align-self:end;justify-self:end;margin:0 0 0 24px}
 @media(max-width:899px){#dock #next.look9{grid-template-columns:minmax(0,1fr) auto}#dock #next.look9>label{grid-column:1;padding:0 0 2px}#dock #next.look9>*,#dock .la9>*{grid-column:1}#dock .la9:not(.la9f)>button,#dock .la9f .btns9>.k{grid-column:2;margin-left:16px}#dock .la9f>label{grid-column:1;grid-row:5;padding:12px 0 0}#dock .la9f>textarea,#dock .la9f .btns9>.k{grid-row:6}#dock .la9f>textarea{margin-top:4px}#dock .la9f .btns9>*{grid-column:1;grid-row:7}#dock .la9f .btns9>.k{grid-column:2;grid-row:6}}
+
+/* the frame (docs/look.md): one header row, as high on every screen and whatever waits; a panel over the right column, which
+   moves nothing; Find's answers over the page */
+@media(min-width:900px){
+ header.kl9{height:58px;box-sizing:border-box;padding:0 28px;align-items:center;gap:14px;flex-wrap:nowrap}
+ header>h1:not(.sr),#plist,#zoom,#leave{flex:none}
+ header>h1:not(.sr){max-width:32vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:32px}
+ #plist{flex-wrap:nowrap;align-items:center}#plist b{line-height:32px}
+ header>p#where{display:flex;align-items:center;gap:10px;flex:0 1000 auto;min-width:0;overflow:visible}
+ #where .wt9{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ #where .wa9{flex:none;display:inline-flex;align-items:center;margin:0 -4px}#where .wa9>.kb9{align-self:center;margin:-4px 0;transform:none}
+ #waits{margin:0 0 0 auto;flex:none}#waits.f3{flex:0 1 auto}header:has(#waits.f3:not([hidden])) #where{flex:none}header:has(#waits.f3:not([hidden])) #where .wt9{display:none}#waits>.k{margin-block:0}
+ #zoom{align-items:center}#side9b{margin-left:auto}#waits:not([hidden])~#side9b{margin-left:0}
+}
+#find9a{position:fixed;left:0;right:0;top:var(--hd9,58px);z-index:20;background:var(--bg);max-height:calc(100vh - var(--hd9,58px) - 80px);overflow:auto;border-bottom:1.5px solid var(--ink)}
+header.finding9~#scroll,header.finding9~#dock{opacity:.28;transition:opacity .18s}
+@media(min-width:900px){header>h1:not(.sr),#plist>button[aria-pressed]{position:relative;top:-3px}}/* (the names' baseline on the tabs') */
+/* under an open panel nothing can be pressed or reached with the keyboard: it is there again, in its place, when the panel closes */
+@media(min-width:900px){#proj:has(#side:not(.in)) #cv :is(.en,.zr9),#p9:has(#side9) :is(.tm-r,.tm-acts){visibility:hidden}}
+@media(min-width:900px){#side9b~#find9f{margin-left:0}#waits:not([hidden])~#find9f{margin-left:28px}}
+/* the projects the row has no room for, under the header, over the page */
+#plist>.ka9.plm9b{align-self:center;margin:-8px 0}#plist button[hidden]{display:none}
+#plm9{position:fixed;left:0;right:0;top:var(--hd9,58px);z-index:20;background:var(--bg);padding:10px 28px 22px 68px;display:flex;flex-wrap:wrap;gap:10px 28px;max-height:60vh;overflow:auto;border-bottom:1.5px solid var(--ink)}
+#plm9 b{font-size:22px;line-height:32px;letter-spacing:-.03em;font-weight:600}#plm9 button{color:var(--mid)}#plm9 button:is(:hover,:focus-visible){color:var(--ink)}#plm9 span{font-size:13px;margin-left:6px}
+header.more9h~#scroll{opacity:.28;transition:opacity .18s}
+@media(max-width:899px){header.kl9{align-items:center}#plist>button[aria-pressed]{position:relative;top:-2px}#plist{flex-wrap:nowrap;align-items:center}#plm9{padding:10px 16px 18px}#where .wa9{display:inline-flex;vertical-align:middle;margin:-12px 0}}
+header.kl9>.kb9,header .kl9>.kb9,header .kl9>.told9a .kb9{align-self:center;margin-top:0;margin-bottom:0;transform:none}#waits>.k.k{min-width:min(180px,100%)}
+#waits.f3 .d9:not(.dl9){display:none}/* (short of room, a time that is no deadline gives way first) */
