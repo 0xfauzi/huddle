@@ -283,26 +283,29 @@ button.wy9::after{content:none}button.wy9{animation:bre9 2.4s ease-in-out var(--
 .pc9 li svg{margin-top:6px}.pc9 li b{font-weight:600;display:block;overflow-wrap:anywhere}.pc9 li span{display:block;color:var(--mid);font-size:15px;line-height:20px}.pc9 li span.w{color:var(--ink);font-weight:600}.pc9 li.sure9{display:block}
 /* this computer */
 #comp{padding-top:18px}/* the page's own margin is the section's: a lead line keeps the one left edge */#comp .lead9{margin-left:0;margin-right:0}
-/* a setting: what it is, its switch or its few choices under it (docs/look.md); the actions of Less often, icons with words in a column */
-#comp .c9set{margin:0 0 22px}#comp .c9set .kw9{max-width:420px;font-size:17px;line-height:22px}#comp .c9set .kw9 small{font-size:14px}#comp .c9h{font-size:17px;line-height:24px;margin:0 0 8px}#comp .c9set .say{margin-top:8px}#comp .c9nw{margin:6px 0 0;font-size:14px;line-height:19px;color:var(--mid)}
-#comp .ko9.col9{flex-direction:column;align-items:stretch;border-radius:18px}#comp .ko9.col9 button{border-radius:17px;justify-content:flex-start}#comp .ko9.col9 .mk{border-radius:17px}
-#comp .c9q{display:inline-flex;flex-wrap:wrap;gap:4px 18px}#comp .less9a{display:flex;flex-direction:column;align-items:flex-start;gap:6px}#comp :is(.sent2,.agt) .ka9{margin-left:6px;vertical-align:middle;min-height:0}#comp .nf9{display:inline;line-height:36px}#comp .nf9~.agt9{display:block;margin-top:8px}#comp .nf9 button{display:inline-flex;align-items:center;margin:0 3px 0 0;min-height:28px;padding:0 11px;border-radius:14px;box-shadow:inset 0 0 0 1.5px var(--bar);font-size:14px;color:var(--mid)}#comp .nf9 button:hover,#comp .nf9 button[aria-expanded=true]{color:var(--ink);box-shadow:inset 0 0 0 1.5px var(--ink)}#comp .nf9 button:focus-visible{outline:2px solid var(--ink);outline-offset:2px}#comp .c9set:last-child{margin-bottom:0}
-/* the right column's rhythm: a heading or a setting's words to its own control 8 px, settings 44 px apart, groups 64 px */
-#comp .c9r>*{margin-top:44px;margin-bottom:0}#comp .c9r>:first-child{margin-top:0}
-#comp .c9r>:is(h2,.bx9,.less9,:has(>h2:first-child)):not(:first-child){margin-top:64px}
-#comp .c9r>h2+*,#comp .c9r>.c9set+.say{margin-top:8px}
-#comp .c9r>:not([class])>*,#comp .c9r>:is(.bx9,.less9)>*{margin:0}#comp .c9r>:not([class])>*+*,#comp .c9r>:is(.bx9,.less9)>*+*{margin-top:8px}
-/* a setting in words is as large as one with a switch; the window's code, and why nothing changed, stand at the setting they are of */
-#comp :is(.c9r,.more9) .sent2{font-size:17px;line-height:26px}#comp .c9r>:is(.wc,.c9no){margin-top:10px}#comp .less9a .ka9{margin-left:-3px}#comp .less9a .sure{margin:4px 0 14px}
-/* what was saved is said in the room under its setting: nothing below it moves for a word that comes and goes */
-#comp .c9r :is(.c9set,.sent2,.say):has(>.did9.blk),#comp .more9 .c9set{position:relative}#comp .c9r :is(.c9set,.sent2,.say)>.did9.blk,#comp .more9 .c9set>.did9.blk{position:absolute;left:0;top:100%;margin:2px 0 0;white-space:nowrap}#comp .more9 .c9set>.did9.blk{margin:0}
-/* one left edge: an action that starts a line has its icon's drawing on the column's edge; one right edge: a switch ends where the column does */
-#comp .ka9.k0{margin-left:-3px}#comp .c9w>.ka9.k0{display:flex;width:fit-content;margin-top:8px}#comp .c9set .kw9{max-width:none}
-/* a stack of choices draws no box: the chosen row is its own rounded mark */
-#comp .ko9.col9{box-shadow:none;border-radius:0;width:100%;max-width:420px}#comp .ko9.col9 button,#comp .ko9.col9 .mk{border-radius:10px}#comp .ko9.col9 button{padding-left:10px}
-/* Look again, beside the agent's name */
+/* two columns that use the window: at the left what is true here, at the right (360 px, as on every screen) what can be changed;
+   8 px from a control to its own line, 20 between two, 44 between groups */
+.cgrid{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:0 34px;align-items:start}
+#comp .c9r{display:flex;flex-direction:column;gap:30px;padding-top:4px}#comp .c9g{display:flex;flex-direction:column;gap:10px}#comp .c9top{margin-bottom:26px}#comp .c9g>.h9{margin:0}
+#comp .c9set{position:relative;margin:0}#comp .c9set .kw9 small.did9,#comp .c9set>.did9.blk,#comp .sent2>.did9.blk{color:var(--mid)}
+#comp .c9h{font-size:15px;line-height:20px;margin:0 0 8px}#comp .c9h span{color:var(--mid)}#comp .c9set>.say{margin:8px 0 0;font-size:14px;line-height:19px}#comp .c9nw{margin:6px 0 0;font-size:14px;line-height:19px;color:var(--mid)}
+#comp .c9set .kw9{max-width:none}#comp .c9g .sent2{margin:0;font-size:15px;line-height:28px}#comp .c9r .sent2 input.num9{font-size:15px}
+#comp .c9set>.did9.blk{position:absolute;left:0;top:100%;margin:0;font-size:13px;line-height:17px;white-space:nowrap}
+#comp .c9f{padding:10px 0 2px;display:flex;flex-direction:column;gap:14px}#comp .c9g :is(.wc,.c9no){margin:0}
+#comp .c9w>.ka9,#comp .c9ft>.ka9,#comp .c9ds .ka9,#comp .c9pt .ka9,#comp .c9q .ka9,#comp .ka9.k0{margin-left:-2px}#comp .c9w>.say+.ka9{margin-top:4px}
+#comp .c9ft{border-top:1px solid var(--rule);padding-top:12px}
+/* whether everything works: one place, over the agents */
+#comp .c9hl{margin:0 0 34px;max-width:640px}#comp .c9hl .sent2 .ka9{margin-left:-2px}#comp .c9hl .sent2{margin:0;font-size:17px;line-height:26px}#comp .c9hl .hr9{display:flex;flex-wrap:wrap;align-items:center;gap:0 22px;margin-top:2px}#comp .c9hl .hr9.m{color:var(--mid);font-size:15px;line-height:22px}
+#comp .pkey9{max-width:640px;margin:0 0 34px}
+/* the rare things: their list at the right, the one that is open at the left */
+#comp .c9ds{list-style:none;margin:0;padding:0}#comp.rare9 .c9r{gap:22px}#comp .c9ds .ka9.on{color:var(--ink);font-weight:600}
+#comp .c9in>*+*{margin-top:20px}#comp .c9in>.h9b{margin-bottom:0}#comp .c9in>:not(section){max-width:620px}#comp .agm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#comp .agm b{font-size:16px;line-height:26px;font-weight:500}#comp .agw{font-size:14px;line-height:18px;white-space:nowrap}
+#comp.rare9 .sent2{font-size:17px;line-height:30px;margin-bottom:0}#comp.rare9 .c9set .kw9{font-size:16px;line-height:21px}#comp.rare9 :is(.sent2,.c9pt){position:relative}#comp.rare9 .sent2>.did9.blk{position:absolute;left:0;top:100%;margin:0;font-size:13px;line-height:17px}#comp.rare9 .c9pt{margin-bottom:0}
+#comp .c9q{display:flex;flex-wrap:wrap;gap:0 22px}#comp .c9ds .c9in{padding:8px 0 24px}#comp .c9ds .c9in>.h9b:first-child{display:none}
+#comp :is(.sent2,.agt) .ka9{margin-left:6px;vertical-align:middle;min-height:0}
+/* the agents that are not here, each a chip that says where Huddle looked */
+#comp .nf9{display:inline;line-height:36px}#comp .nf9~.agt9{display:block;margin-top:8px}#comp .nf9 button{display:inline-flex;align-items:center;margin:0 3px 0 0;min-height:28px;padding:0 11px;border-radius:14px;box-shadow:inset 0 0 0 1.5px var(--bar);font-size:14px;color:var(--mid)}#comp .nf9 button:hover,#comp .nf9 button[aria-expanded=true]{color:var(--ink);box-shadow:inset 0 0 0 1.5px var(--ink)}#comp .nf9 button:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
 #comp .agn:has(.agl9){display:flex;align-items:baseline;gap:14px;white-space:nowrap}#comp .agn .agl9{min-height:0;align-self:center}.lede.c{font-size:clamp(32px,3.2vw,46px);overflow-wrap:anywhere}
-.cgrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,500px);gap:0 72px;margin-top:30px}
 .h9{font-size:16px;font-weight:600;margin:0 0 10px}.h9b{font-size:clamp(24px,2.2vw,30px);line-height:1.15;letter-spacing:-.03em;font-weight:500;margin:0}
 .sent2{font-size:19px;line-height:30px;letter-spacing:-.012em;margin:0 0 12px;text-wrap:pretty;overflow-wrap:anywhere}.sent2 .lnk{font-size:16px;margin-left:6px}.sent2 .lnk:first-child{margin-left:0}.sent2 .mono{font-size:17px}
 /* a choice of a few in a sentence stands open in it (docs/look.md): on its own line under the words before it */
@@ -314,10 +317,10 @@ button.wy9::after{content:none}button.wy9{animation:bre9 2.4s ease-in-out var(--
 /* the hour lines and the now line run whole, from the axis to the fall, behind an agent's words: a paper edge as wide
    as the hairline's own gap follows each letter (and each underline), so the line passes behind the word as one line
    and never stops in pieces around a block of text */
-.agd .agn>*,.agd .agt>span,.agd .agc>*,.agd .agk>*,.jn-t{background:var(--bg);box-decoration-break:clone;-webkit-box-decoration-break:clone;box-shadow:4px 0 var(--bg),-4px 0 var(--bg)}
+.agd .agn>*,.agd .agc>*,.agd .agk>*,.jn-t{background:var(--bg);box-decoration-break:clone;-webkit-box-decoration-break:clone;box-shadow:4px 0 var(--bg),-4px 0 var(--bg)}
 .chg{list-style:none;margin:10px 0 0;padding:0;font-size:15px;line-height:21px}.chg li{display:grid;grid-template-columns:minmax(0,320px) 1fr;gap:16px;padding:3px 0}
 .chg code{font-size:14px;overflow-wrap:anywhere}.chg span{color:var(--mid)}
-.less9{margin-top:34px}.less9>p{display:flex;flex-wrap:wrap;gap:8px 22px;margin:0}.less9 .lnk,.fl .lnk{font-size:16px}
+
 .fold9{margin-bottom:12px}.fl{font-size:19px;margin:0 0 6px;overflow-wrap:anywhere}
 .hl9{list-style:none;margin:8px 0 0;padding:0;max-width:760px}.hl9 li{display:grid;grid-template-columns:22px minmax(0,1fr);gap:4px 12px;padding:8px 0;align-items:start;font-size:17px;line-height:24px}
 .hl9 li i{width:9px;height:9px;border-radius:50%;background:var(--dot);margin:8px 0 0 4px}.hl9 li.no i{width:14px;height:5px;border-radius:3px;margin:10px 0 0 1px;background:var(--ink)}
@@ -326,7 +329,7 @@ button.wy9::after{content:none}button.wy9{animation:bre9 2.4s ease-in-out var(--
 .sec9{margin-top:64px;max-width:900px}.sec9 .sent2{max-width:760px}
 .rec9{list-style:none;margin:0;padding:0;max-width:900px}.rec9 li{display:grid;grid-template-columns:56px 34px minmax(0,1fr) minmax(0,260px);gap:2px 10px;padding:8px 0;font-size:16px;line-height:22px;align-items:start}
 .rec9 li .t{font-variant-numeric:tabular-nums;color:var(--mid)}.rec9 li svg{margin-top:7px}.rec9 li div span{display:block}.rec9 li code{font-size:15px;overflow-wrap:anywhere}.rec9 li .a{color:var(--mid)}.rec9 li .a.no{color:var(--ink)}
-.about9{margin-top:40px;font-size:15px;color:var(--mid)}.lic9{white-space:pre-wrap;font-size:13px;line-height:19px;max-height:320px;overflow:auto;border-left:3px solid var(--rule);padding-left:12px}
+.lic9{white-space:pre-wrap;font-size:13px;line-height:19px;max-height:320px;overflow:auto;border-left:3px solid var(--rule);padding-left:12px}
 .file9{position:absolute;width:1px;height:1px;opacity:0}.file9:focus-visible+*,label:has(+.file9:focus-visible){outline:2px solid var(--ink)}
 /* projects */
 .pbox{padding:24px 0 40px;max-width:820px}#proj>.pbox{padding:24px 28px 40px}.pbox .lede{font-size:clamp(30px,3.6vw,52px)}
@@ -364,7 +367,7 @@ ul.repo9{gap:0}ul.repo9 li{display:flex;align-items:center;justify-content:space
 body.side9on #tdraw .tax:not(.now){color:var(--off)}
 @media(max-width:899px){
  #p9{padding:0 16px 64px}#side9{position:static;width:auto;margin:28px 0 24px;padding:0}
- .cgrid{grid-template-columns:1fr;gap:40px}.chg li{grid-template-columns:1fr;gap:0}
+ .cgrid{grid-template-columns:minmax(0,1fr);gap:40px}.chg li{grid-template-columns:1fr;gap:0}
  .me9{width:min(300px,90%)}.rec9 li{grid-template-columns:48px 30px minmax(0,1fr)}.rec9 li .a{grid-column:3}
  .wk9 li{grid-template-columns:1fr;gap:4px}.wk9{margin:0 16px 6px}.nsec{margin:0 16px}.ns9.lab,.ns9.lab .nm9{text-align:left}.ns9{position:static;max-width:none}.ns9l{position:static;display:block;margin:12px 0 4px}.ns9.act{margin-top:12px}.nsf9{margin-top:26px}#proj>.pbox{padding:20px 16px 40px}
  #halt{padding:18px 16px 20px}.words{grid-template-columns:repeat(2,auto)}
@@ -1272,14 +1275,8 @@ button.mr9b:hover .mr9n b{text-decoration:underline;text-decoration-thickness:2p
 .agx .lnk{font-size:15px;color:var(--ink)}
 .agd>.s9{overflow:visible}
 .sent2.m6{margin-top:6px}
-.c9r .h9.mt4{margin-top:34px}.c9r .sent2+.say.m{margin:4px 0 12px}
 .hw9{margin:6px 0 14px}.hw9 p{font-weight:500}
-.c9r .sent2.m{color:var(--mid);font-size:17px}.hw9 .row9{margin-top:0}
-/* Less often: each group of sentences beside the drawing of what it changes */
-.sec9.more9{max-width:none}
-.more9 .mrow{display:grid;grid-template-columns:minmax(0,700px) minmax(0,1fr);gap:0 72px;align-items:start}
-.more9 .mdraw{position:relative;padding:34px 0 6px}
-.more9 .h9.mg9{margin-top:30px}
+.hw9 .row9{margin-top:0}
 .keep9,.net9{position:relative}
 .keep9 .kl,.net9 .kl{position:absolute;font-size:14px;line-height:18px;color:var(--mid);white-space:nowrap}
 .keep9 .kl b,.net9 .kl b{color:var(--ink);font-weight:600}.net9 .kl.c{text-align:center}
@@ -1293,7 +1290,6 @@ button.mr9b:hover .mr9n b{text-decoration:underline;text-decoration-thickness:2p
 .cra9 .opt[aria-pressed=true] b{text-decoration:none}
 .cra9+.ra9f{margin-top:6px;padding-top:0}.cra9+.ra9f .sent2{margin-top:10px;font-size:19px;line-height:30px;margin-bottom:12px}
 .rl9b .ra9r{margin:14px 0 0;max-width:56ch}.ra9m{flex:none;margin-top:4px;position:static!important}
-@media(max-width:899px){.more9 .mrow{grid-template-columns:1fr;align-items:start}.more9 .mdraw{margin-top:14px}}
 @media(max-width:719px){.cra9 .opt b{font-size:21px;line-height:25px}.cra9 .opt{max-width:calc(100% - 40px)}}
 .rl9b>.tm-wait{max-width:620px;margin:4px 0 8px}
 .rl9b>.ra9r{margin:-4px 0 14px}
@@ -1306,7 +1302,7 @@ button.mr9b:hover .mr9n b{text-decoration:underline;text-decoration-thickness:2p
 /* the checks of a copy, and every check of Huddle here: the prototype's list, a rule above each */
 ul.hl9 li{grid-template-columns:22px minmax(0,1fr) auto;border-top:1px solid var(--rule)}
 ul.hl9 li .k{grid-column:3;grid-row:1}
-.sent2.hl9t{margin-top:22px}.sent2.hl9t .did9{font-size:15px;margin-left:10px}#comp .more9 .wc{margin:-10px 0 22px}#comp .more9 .c9no{margin:-10px 0 22px}
+.sent2.hl9t{margin-top:22px}.sent2.hl9t .did9{font-size:15px;margin-left:10px}
 /* a folder's path is typed in mono; what to type is said in words */
 .fold9 input.f9{font:15px/21px Host,system-ui,sans-serif;margin-top:10px;max-width:420px}
 .fold9 .sent2.m9t{margin-top:14px}
@@ -1320,10 +1316,8 @@ ul.hl9 li .k{grid-column:3;grid-row:1}
 .sent2.c9w{text-wrap:wrap}
 /* a path inside a check's grey line stays in the sentence */
 .hl9 li span span.mono{display:inline;font-size:14.5px}
-/* a question under Less often comes into view with its buttons, clear of the window's edge */
-#comp .less9 .sure{scroll-margin-bottom:28px}
-/* an opened section can stand at the top of the screen, however short */
-#comp .sec9[data-scroll]{min-height:calc(100vh - 110px)}
+/* a question comes into view with its buttons, clear of the window's edge */
+#comp .sure{scroll-margin-bottom:28px}
 /* the folders kept off: the session's arrive form also names a .fold9 (its folded turns); here it is a plain block */
 #comp .fold9{align-self:auto;padding:0;min-width:0}#comp .fold9 .fl .lnk{font-size:16px}#comp .fold9>.row9 .lnk{font-size:15px}
 /* sum.js: at the narrowest, what was asked stands under the lane's strand, two lines (DECISIONS 32) */

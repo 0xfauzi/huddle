@@ -307,6 +307,7 @@ def part_again():
 
         def team_gone():
             ev(P, "alice", "HUD.nav.place('computer');1")
+            P.click("alice", "Network, storage, leaving")
             P.click("alice", "Delete alice's team", loose=True, ms=20000)
             for _ in range(2):  # sure, and sure that the live session ends with it
                 until(lambda: ev(P, "alice", f"!!{delete}"), 10)

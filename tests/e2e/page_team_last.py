@@ -586,7 +586,8 @@ def r4d():
         time.sleep(3)
         print("this computer:", P.text("alice")[:3000], flush=True)
         three_ways(P, "alice", "r4d-computer")
-        L.ev(P, "alice", "document.querySelector('#comp .bx9')?.scrollIntoView({block:'start'})")
+        P.click("alice", "Network, storage, leaving")
+        P.click("alice", "Your mailboxes here")
         time.sleep(1)
         three_ways(P, "alice", "r4d-boxes")
     except S.Step as e:

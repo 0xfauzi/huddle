@@ -201,12 +201,17 @@ their rules, starts a session, and looks after this computer.
   sessions with Huddle's tools now, and the one thing to do: one prompt, or starting again a session that reaches Huddle
   without Huddle's tools; "Look again", beside the agent's name, while a prompt is awaited. What Huddle cannot know is said as not known, so Health
   does not count it again. All of it stays on this computer: event kinds, times and counts, no folder and no prompt
-  (`tests/e2e/reach_health.py`). Then the settings people change, as
-  sentences; health in one line unless something waits; and, behind "Less often", the rare settings, the record of
-  approvals with a check of a copy someone sent, leaving the team, and taking Huddle off. With nobody else in the
+  (`tests/e2e/reach_health.py`). From this computer's dot a strand goes on to each of the team's other computers, in its
+  person's colour: directly, through the relay (a ring on it), offline (grey to a ring), cannot connect (a bar); six at
+  most, what is wrong first. Over the agents, always in the same place, whether everything works. In the right column the
+  settings people change, in two groups: what reaches you, what teammates see. At its foot one door, "Network, storage,
+  leaving", to all that is rare: a list in the right column (Network, what this computer keeps, your mailboxes, every
+  check, the record of approvals with a check of a copy someone sent, the guide, keys for a relay server, another team,
+  leaving, taking Huddle off), and what is open of it at the left; in one column, under its own line of the list. The
+  browser's Back goes from there to the first screen in one step. With nobody else in the
   team, leaving ends it, so the action and its question say Delete (a bin) instead of Leave; own sessions stay. Team
   has the same action as an icon, and it asks the one question here. A session its host ended says its turns stay as
-  This computer keeps them, with Network, storage to delete them. Find searches what was said or changed, not actions.
+  This computer keeps them, with What this computer keeps to delete them. Find searches what was said or changed, not actions.
 - **How fast a computer answers.** A teammate's computer that is connected says it on Team and on This computer:
   "directly, 15 ms", "through the relay, 140 ms" (`D.way` in `draw.js`), to the nearest 5 ms, from 100 to the nearest
   10; no number when it is not known or was read more than a minute ago.
@@ -534,9 +539,9 @@ tell it again. At start, what waits that was never told and came in the last 15 
   gathered into it ("bob wrote to you, three times."); the same words twice in a minute wait a minute. The wheel is
   left to the session's own page when it is in view, which says "You drive now." itself. No sound.
 
-**Choosing, on This computer.** "What is for you shows on this screen", the four standing one under another: "with who
-and what, without anyone's words / with who and what, and the words / without names or words / not at all." The first is the default (issue 23:
-before it, the words showed unless one chose otherwise; a notification can be read by anyone near the screen). "Quiet for an hour" and "until tomorrow" (8:00 tomorrow), then "Quiet until 15:20. Show again now". What is on or off on
+**Choosing, on This computer.** "What is for you, on this screen" is a switch; on, under it "No names / Names / Names and
+words". Names is the default (issue 23: before it, the words showed unless one chose otherwise; a notification can be read
+by anyone near the screen). "Quiet" is no, an hour or until tomorrow (8:00), and says until when. What is on or off on
 This computer is a switch; a choice of four or fewer stands open; where Huddle's window cannot open, the side that
 shows teammates more cannot be chosen, and the page says so. When
 quiet ends, what came meanwhile and still waits is told once, together ("While it was quiet"). The tab's count is
@@ -862,7 +867,7 @@ thing it is about, ending in an open ring, as pointing at a turn has it. It is n
   is never taken: Next and Leave the guide come right after the header, and a screen reader hears each step once
   ("Guide, step 2 of 5. A session. ..."). 260 ms from step to step; none with reduced motion.
 - **Once on a computer.** The page writes `guide_seen = true` to `config.toml` when the guide first comes. Computers
-  that had Huddle before the guide see it once too. Show the guide, on This computer under Less often and in Find,
+  that had Huddle before the guide see it once too. Show the guide, on This computer among the rare things and in Find,
   brings it back, from the team on.
 - **The purpose first.** A page opened by a notification or an invitation has no guide until the person has gone on
   from there, to Team or a project.

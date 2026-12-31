@@ -279,6 +279,7 @@ def part_alone():
         P.cli("alice", "init", "solo", "--as", "alice", "--no-setup")
         P.open_huddle("alice")
         P.do("alice", "eval", js="HUD.nav.place('computer')")
+        P.click("alice", "Network, storage, leaving")
         P.click("alice", "Delete solo")  # (alone in it, leaving ends it: the action says so)
         P.see("alice", "Nobody else is in solo", ms=15000)
         t = P.text("alice")

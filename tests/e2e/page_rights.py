@@ -705,6 +705,7 @@ def part_health():
                 S.until(lambda: "on on this machine" in P.cli("alice", "gate", "show"), 20), P.cli("alice", "gate", "show"))
         P.see("alice", "The rules for tool calls are off", not_=True, ms=20000)
         # the record leads to the rules
+        P.click("alice", "Network, storage, leaving")
         P.click("alice", "The record of approvals")
         P.see("alice", "The rules are in each project\u2019s Settings")
         P.click("alice", "Settings of api")
