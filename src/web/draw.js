@@ -212,7 +212,7 @@ D.fall=(x1,y1,x2,y2,at=.5)=>{const dx=x2-x1,dy=y2-y1,s=Math.sign(dy);if(Math.abs
 D.halo=(d,w,skip=0)=>sv('path',{d,style:`fill:none;stroke-linecap:round;stroke:var(--bg);stroke-width:${w}${skip?`;stroke-dasharray:0 ${skip} 99999`:''}`});
 D.curve=(x1,y1,x2,y2,f=.58)=>{const dx=(x2-x1)*f;return`M${x1} ${y1}C${x1+dx} ${y1} ${x2-dx} ${y2} ${x2} ${y2}`};
 /* a strand draws itself once, when something happened; never while idle, never with reduced motion */
-D.drawIn=p=>{if(C.still.matches)return p;requestAnimationFrame(()=>{const L=p.getTotalLength();p.style.setProperty('--len',L);p.classList.add('drawin')});return p};
+D.drawIn=p=>{if(C.still.matches)return p;/* (not seen whole for a frame before it starts) */p.style.visibility='hidden';requestAnimationFrame(()=>{p.style.visibility='';const L=p.getTotalLength();p.style.setProperty('--len',L);p.classList.add('drawin')});return p};
 D.svg=(w,hgt,label)=>sv('svg',{width:w,height:hgt,'aria-hidden':'true',class:'s9'});
 D.at=(e,x,y,o={})=>{e.style.position='absolute';if(x!=null)e.style.left=x+'px';if(y!=null)e.style.top=y+'px';if(o.w!=null)e.style.width=o.w+'px';if(o.right!=null)e.style.right=o.right+'px';return e};
 

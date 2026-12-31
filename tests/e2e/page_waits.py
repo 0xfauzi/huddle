@@ -172,7 +172,7 @@ def part_waits():
         P.fill("bob", "What you write", "Sorry about the crash! Want me to try again tomorrow?")
         P.click("bob", "Send to alice")
         P.see("alice", "bob wrote to you", ms=30000)
-        P.see("bob", "Shown on alice\u2019s Huddle page", ms=20000)
+        P.see("bob", "On alice\u2019s page since", ms=20000)
         time.sleep(4)
         P.check("what bob wrote about her open session shows in alice's header line, and stays not seen",
                 "alice saw it" not in P.text("bob") and "bob wrote to you" in (js(P, "alice",

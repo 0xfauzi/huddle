@@ -4,7 +4,7 @@ alice joins it; alice writes a decision down on her page; bob's page shows it as
 it is once the session ends. carol's Huddle stands in for one too old to take a guest's decision: alice reads that,
 and nothing is written.
     build first; run with bin/clean (no tie to an agent session; AI_AGENT unset too)."""
-import json, os, subprocess, sys, time
+import json, os, re, subprocess, sys, time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import page_story as ps  # noqa: E402
@@ -60,10 +60,13 @@ def main():
         P.see("bob", "Claude finished", ms=90000)
         P.see("alice", "Write down a decision", ms=30000)
         write_down(P, "alice", "Keep five tries; raise the last error")
-        P.see("bob", "alice decided: Keep five tries; raise the last error", ms=15000)
-        P.check("bob's page says it is alice's", "alice decided: Keep five tries" in P.text("bob"), P.text("bob"))
-        P.see("alice", "You decided: Keep five tries", ms=10000)
-        P.check("alice's page says it is hers", "You decided: Keep five tries" in P.text("alice"), P.text("alice"))
+        # (the time stands inside the sentence: "alice decided at 19:30: ...")
+        P.see("bob", "Keep five tries; raise the last error", ms=15000)
+        said = r"alice decided at \d\d?:\d\d: Keep five tries; raise the last error"
+        P.check("bob's page says it is alice's, and when", re.search(said, P.text("bob")), P.text("bob"))
+        P.see("alice", "Keep five tries; raise the last error", ms=10000)
+        mine = r"You decided at \d\d?:\d\d: Keep five tries; raise the last error"
+        P.check("alice's page says it is hers, and when", re.search(mine, P.text("alice")), P.text("alice"))
         P.shot("alice", "guestdecide-guest")
         P.shot("bob", "guestdecide-host")
         # 2. bob's record, once it ends: whose decision it is.

@@ -214,7 +214,7 @@ their rules, starts a session, and looks after this computer.
 - **How fast a computer answers.** A teammate's computer that is connected says it on Team and on This computer:
   "directly, 15 ms", "through the relay, 140 ms" (`D.way` in `draw.js`), to the nearest 5 ms, from 100 to the nearest
   10; no number when it is not known or was read more than a minute ago.
-- **A session's address.** "Copy its address", at the end of a session's head and in the panel a teammate's row opens,
+- **A session's address.** Copy its address, an icon at the end of a session's head and in the panel a teammate's row opens,
   copies what `huddle send` takes ("bob/api-claude", with the computer where two have that name) and says "Copied."
 - **Rights and checks** (`rights.js`). "Who may do what" on the team: today's clock, a strand per person, each right a
   thread off it (above, what they may do in your sessions, in their colour; below, what you may do in theirs; fine for
@@ -270,19 +270,21 @@ What only the terminal could do before, the page now asks Huddle for (routes in 
 messages"; `src/daemon/web/write.rs`), and the screens show it (`src/web/write.js`, as designed in "How far it goes":
 your line runs from the left toward each session's strand and stops where the message will stop or stopped).
 
-- **Screens.** Write opens in the one right-hand panel from "Write to them" on a project, "Write to it" on a session's
-  page, "Write to everyone" on Team and "Write to bob" on a person, with that choice made. Before sending, one row per
-  session that would get it, grouped as in the project and "Outside" it, each with what would happen there; pressing a
-  row takes it out or puts it back, and the day dims the strands left out. After, the same rows say what did happen,
-  and change in place as the other computers tell. Where nobody of a person runs, "Write to dana instead" writes to
-  their Huddle page (choice `page`). "N messages from bob are held for you" on Team (the senders named, up to three)
+- **Screens.** Write opens in the one right-hand panel from "Write" on a project (its name to a screen reader: "Write to
+  everyone in api"), "Write to it" on a session's page, "Write to everyone" on Team, with that choice made. It asks in this order:
+  who (a chip each, in their colour, You last; everyone, and those outside the project, one icon each), whether to
+  the **People** or to **Their agents**, then the words, over one line in the writer's colour, with a file icon and a
+  round send at its end. To people, one sentence under the line says where it shows. To agents, the line branches to
+  one row per session that would get it, each with what would happen there; pressing a row takes it out or puts it
+  back, and the day dims the strands left out, once. "Wake the agents" and, for one session, "Also on their screen"
+  are switches under the rows. Sent, the words stay where they were written and the branches run out to who got them. After, the same rows say what did happen,
+  and change in place as the other computers tell. To write to a person is always their Huddle page (choice `page`), whether anything of theirs runs or not. "N messages from bob are held for you" on Team (the senders named, up to three)
   opens Held for you: each held message whole, "Pass on all N" (one window that lists them, in words: who wrote it, to
   which of your sessions) and "Refuse all N" (asked once on the page, no window; the keyboard starts on Keep). One
   message written to several of your sessions at once is one row there and one entry in the window, "to api-claude and
   api-claude-2". When every row would say the same words, the sentence over them says them once; a screen reader still
   hears each row's own words. Taken out of the project while writing, the panel says so and keeps only the sessions
-  still in reach. Ctrl Enter (Cmd Enter) sends from the text too; the choices in the sentence move with the arrow
-  keys. A message for the person themselves waits on Team with Yes, Later and No (sent at once as the answer, also by
+  still in reach. Ctrl Enter (Cmd Enter) sends from the text too; the choices move with the arrow keys. A message for the person themselves waits on Team with Yes, Later and No (sent at once as the answer, also by
   the keys y, l and n while the wait has the keyboard), then Answer and Seen as words; it goes, and "You answered bob:
   later" stands in its place for ten minutes. An answer to the person says what it answers ("To your 'can you pair at
   3?'"). The same answers come from a terminal with `huddle answer [bob] yes` (never from a program an agent started: an answer goes out
@@ -380,9 +382,7 @@ whether their page is open or not, and with their computer off (then it waits, a
   shows what waits, or the exchange, draws itself again when what waits or the exchange changed, so a second
   computer's page goes stale for no more than a few seconds; Answer reads the exchange afresh first, and on a message
   already answered says "You answered on mbp at 15:21." with that answer and "Answer again".
-- **What the writer sees.** Four stages, in words and drawn as Write draws them: before sending, "It goes to alice's
-  computers, mbp and air, and shows when alice opens Huddle."; sent, "On alice's computer since 15:18 (mbp)."; shown,
-  "Shown on alice's Huddle page at 15:19. Not seen yet." (her page drew it: `POST /api/write/shown`, then `Wire::Fate`
+- **What the writer sees.** Four stages, in words and drawn as Write draws them: before sending, "Shows on their Huddle pages, now or when they open them."; for a moment, "On its way to alice"; sent, "On alice's computer since 15:18."; shown, "On alice's screen since 15:19, not seen." (her page drew it: `POST /api/write/shown`, then `Wire::Fate`
   `shown` to the writer); seen, "alice saw it at 15:20."; answered, "alice answered at 15:21" (or "alice answered 3 times,
   the newest at 15:40"). With her computers away: "Waits on yours: alice's computers are away since 15:10. It goes when
   one is back." What an agent of one's own wrote to her and she refused: "Refused by alice at 15:26: alice refuses
@@ -391,14 +391,17 @@ whether their page is open or not, and with their computer off (then it waits, a
 - **One exchange.** "You and alice" on alice's place on Team (the person panel, after what alice may do): what the two
   wrote to each other, both sides in order, each on its writer's colour rule as Answer quotes a message, the last six
   with "N earlier"; under each of yours, how far it went; under each of theirs you answered, "You answered at 16:09 on
-  mbp."; the newest of theirs with Answer (outlined) and Seen (a word, for that message only); "Write to alice" under
-  it. What your agents wrote to alice is in it too ("Your Claude Code in api-claude"), with her answers to them ("alice
+  mbp."; the newest of theirs with Seen, and
+  Answer where the field is not right under it. **The field stands at the end of the exchange**, also when nothing is
+  written yet: "Write to alice", or "Answer alice" when a person's message is the last (it is then sent as the answer
+  to that one). At the press the words stand in the exchange as a row on its way and the field is empty for the next;
+  that same row then says how far it got. Refused, the words are back in the field, with the reason. The file icon
+  takes what is written to Write, where files go with it. What your agents wrote to alice is in it too ("Your Claude Code in api-claude"), with her answers to them ("alice
   to your Claude Code in api-claude"), which went to that agent and are not yours to answer. It reads
   `GET /api/write/between`, kept 30 days (`mail_kept`). "Read what you and alice wrote" opens the person panel with the
   keyboard on "You and alice" and the waiting message in view; while it is open, her wait leaves the top of Team.
 - **Where to write from.** The person always first, the agent second and smaller. Team: "Write to everyone" (their
-  Huddle pages) and a person's "Write to alice". A project's people line: "alice Write", then "Write to the
-  sessions" (a message icon with the word Write). Write's To list: "alice's Huddle page" before any session. A teammate's session head: "Write to
+  Huddle pages) and a person's "Write to alice". A project's people line: "Write" (everyone in it; people first, their agents one press further), or "Write to alice" where alice is the only other. Write's To list: "alice's Huddle page" before any session. A teammate's session head: "Write to
   alice, or to their Claude Code"; their session's row on the day: two icons, a person ("Write to alice") and a
   message ("Write to alice's Claude Code"); its messages panel writes to alice ("Write to alice", "Send to alice", with the
   session as the place), "Or write to their Claude Code in api-claude" below. One's own session head: "Write to alice,
@@ -643,7 +646,7 @@ command, and still has Allow once and Do not allow as before: the word gives no 
 host's computer the guest reads that it is too old to take the word, and nothing is sent. Only live sessions.
 ## Ask to look at a teammate's session (phase 10, `lookask.js`)
 Where a teammate's session cannot be joined yet (it is live and they have not let you watch it in full, or it runs in
-their agent and is not shared), the session's box offers **Ask to look**: "Ask bob to look at web-claude with you",
+their agent and is not shared), the session's side offers **Ask to look**, which opens its form in that same place: "Ask bob to look at web-claude with you",
 "Why (bob reads it first)", **Ask bob** and **Not now**. It sends the act `look`: with a right to watch it already you
 look at once; otherwise bob reads "carol asks to look at web-claude with you: ..." with **Share it** (Huddle's window,
 naming carol and the session) and **Not now**. Under the box carol reads how it stands ("Asked bob to let you look at
@@ -765,6 +768,28 @@ older Huddle) shows nothing and breaks nothing: a route that answers 404 is said
   this computer holds, with the held days said. One rule counts a match everywhere: a path matches a word when one
   of its folders or its file name has a word that starts with it, the same in Find and in Session's sentence. With
   no answer the day stays as it is and one sentence says so.
+- **A session that is not live** (`sessionDraw`, `P9.outside`). With one person in it, the name stands once, at the
+  strand, and the side is one column from its top, at one place on Session, Turn and File. A session with no turns here
+  (a teammate's one is not in, one left, one's own that was asked nothing) is its strand over its own hours, swelling
+  where it worked, and its files under it, each with a mark at the minute it changed (`ats` in `GET /api/theirs`) and
+  the last time in words. The strand of a session that ended is as long as its last turn's words, not the window.
+  A file Huddle saw changed stands on the running turn as "changed" until the turn ends and its lines are counted.
+- **A session being read** (`S.pre9`) is drawn from what its day already knows: the band with its turns, the last question
+  and the files by name. Each file's row draws its line in where its marks will stand (`.rdr9`), after 300 ms, and code that
+  is read does the same with as many lines as were counted, eight at most (`rdl9`). What comes takes those places; the band
+  does not start over. It never says that nothing changed while it reads.
+- **What one asked of a session** stands in its drawing (`way9`, `asked9`, `L.way` in lookask.js; `D.reach`): one's own strand
+  from the right of now, at the height of the host's. The gap is what Huddle knows: 190 px on its way, 104 on their computer,
+  66 shown to them, none once they shared it. It lies still, over a dotted line, while Huddle's own window has not been
+  answered, while their computer is away and after a no. Below 900 px it stands with its words, under the drawing.
+- **A computer that is away**: the strand ends where Huddle last knew it and is dotted to now; nothing moves. **An open turn**
+  of one's own session in a terminal has a swell that runs to now and rests, longer after a minute without news.
+- **Turn, File and back**: a line of the change that stood there stays (`codeAt`, `stood9`): it goes to its new place in its
+  cell, and new lines come in around it. While the whole file is read, the turn's own lines stand, and no older line is
+  given to anyone until that is known.
+- **A long change** (Turn, File) comes in parts: 150 lines of a file, then 1,000 at a press. Lines left out say how
+  many they are; in File a press opens them, 100 from each side of a long stretch. A prompt is read whole in Turn, in a
+  smaller size the longer it is; past 900 characters it is ten lines and Read the rest.
 - **A teammate's session by its files** (`GET /api/theirs`): their session's files in folder rows, opened from
   their row on a busy project, since Huddle shows nobody's prompts.
 - **Session and Turn by folder.** Past 12 files in Session, or 8 in a Turn, the rows are folders ("views/dashboards,
@@ -780,8 +805,9 @@ older Huddle) shows nothing and breaks nothing: a route that answers 404 is said
 ## Finding something again (`search.js`, daemon `web/search.rs`)
 
 "Find" in the header (a magnifier, its name and `/` on hover and focus), on every screen (and `/`), opens one screen whose headline is the field. Where a large project
-shows its own Find of places (`parts.js`), that keeps the header and its answers gain one line, "N matches in what
-was said and changed here. Show them", that opens this screen with the same words.
+shows its own Find of places (`parts.js`), that keeps the header. Its answers are rows of four columns, the same in every group (Folders, Files, Sessions,
+People): the name, where it is, whose, and when. The arrow keys go down them; past the last stands "Said and changed",
+"N matches", that opens this screen with the same words. How far back paths and names are kept is the last line.
 
 - **Nothing typed (and no match).** One sentence says how far back this computer keeps what was said (history) and what agents did
   (the activity log), and how much it holds; under it, the kept period drawn: a strand per person from where keeping
@@ -789,8 +815,7 @@ was said and changed here. Show them", that opens this screen with the same word
   A strand starts at that person's first kept record; a computer that began keeping after the period starts says
   so and draws from there. With matches there is no drawing: the days of the list say when, and the matches come
   first.
-- **Words.** The sentence says how many match and where ("3 in what was asked or answered and 6 in what agents
-  did") and "Kept since 22 December". Then the filters, standing open: who (the people in their colours, each with
+- **Words.** "9 matches:" and where ("3 in what was asked or answered and 6 in what agents did"). "Kept since 22 December" stands at the foot. Then the filters, standing open: who (the people in their colours, each with
   their count, pressed again for anyone) and when (Any time, Today, 7 days, 30 days). What, Repository, Project, File
   and Branch are each an icon with its word that opens its values under it, one at a time, each with its count (Branch
   with how many have no branch kept). What is narrowed to besides who and when stands in one line, each with a cross
@@ -798,8 +823,7 @@ was said and changed here. Show them", that opens this screen with the same word
 - **No match, or nothing recorded.** No match says what is recorded that it looked through ("17 turns asked and
   answered, 352 changes agents made and 0 messages"); when the narrowing leaves nothing at all, it says nothing is
   recorded for it, so there is nothing to find.
-- **The list.** Matches by day, newest first, each day with "Open the day". A row: the session (yours by its name,
-  a teammate's as "carol's Claude Code"), the matching line with the words in bold and quoted, and repository, branch and time; a
+- **The list.** Matches by day, newest first, each day with an icon that opens it. A row is one line: the time, the session (yours by its name, a teammate's as "carol's Claude Code"), the matching words, and the branch (with the repository only where there is more than one); a
   session kept here is named by its first prompt. A teammate's work that reached this computer only as metadata
   says, at the first row of that computer, "carol's nuc shared only that this happened: no words of it reach this
   computer."

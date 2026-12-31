@@ -569,9 +569,9 @@ async function computerScreens() {
   await audit(al, 'computer-record');
   // how far back it shows: a record older than two days (a record begun today offers no choice)
   // the spans stand open beside Showing (K.one): today and yesterday is the one in force, this week is pressed
-  checks++; if (!(await al.getByRole('radio', { name: 'today and yesterday', exact: true }).getAttribute('aria-checked', { timeout: 5000 }).catch(() => null) === 'true')) fail('record', 'today and yesterday is not the span shown');
-  await press(al, 'this week', { exact: true, wait: 900, role: 'radio' });
-  checks++; if (!(await al.getByRole('radio', { name: 'this week', exact: true }).getAttribute('aria-checked', { timeout: 5000 }).catch(() => null) === 'true')) fail('record-this-week', 'this week is not the span shown');
+  checks++; if (!(await al.getByRole('radio', { name: 'Today and yesterday', exact: true }).getAttribute('aria-checked', { timeout: 5000 }).catch(() => null) === 'true')) fail('record', 'today and yesterday is not the span shown');
+  await press(al, 'This week', { exact: true, wait: 900, role: 'radio' });
+  checks++; if (!(await al.getByRole('radio', { name: 'This week', exact: true }).getAttribute('aria-checked', { timeout: 5000 }).catch(() => null) === 'true')) fail('record-this-week', 'this week is not the span shown');
   await press(al, 'Check a copy someone sent you');
   const tmp = path.join(require('os').tmpdir(), 'huddle-record-check.json'); fs.writeFileSync(tmp, '{"a":1}');
   await al.locator('#rec9f').setInputFiles(tmp); await sleep(700);

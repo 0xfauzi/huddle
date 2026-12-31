@@ -460,7 +460,7 @@ S.draw=()=>{if(!T){D.mount(err?h('section',{id:'team'},h('p',{cls:'lead9'},err))
  const Gr=G.draw(M,{width:Wd,narrow,tiny,panel,focus:ui.who,who:ui.flashWho,groups,invite:invite(),onName:openName,onSession:id=>HUD.nav.session(String(id).replace(/~\d+$/,'')),flash:ui.flash});
  if(!narrow){/* (one line, as the prototype's: a big team's field at the names' x, the links after it, the last at the margin) */
   if(big)D.at(acts,Gr.nameX,0,{w:Wd-Gr.nameX});else D.at(acts,Gr.nameX,0);Gr.stage.querySelector('.tm-axis').append(acts)}else sec.append(acts);/* (narrow, the line stands between the waits and the axis) */
- sec.append(Gr.stage);if(G.read())sec.classList.add('come9');
+ sec.append(Gr.stage);if(G.read(Gr.stage,Gr.Y))sec.classList.add('come9');
  /* (an open invitation's line moves on its own, so it goes along by hand when what stands over the drawing changes its height) */
  {const g=Gr.stage.querySelector('.tm-open'),y=g?Gr.stage.getBoundingClientRect().top+C.$('#scroll').scrollTop+Gr.Y[Object.keys(Gr.Y).find(k=>k.endsWith('invite'))]:null;if(g&&ui.invY!=null&&Math.abs(ui.invY-y)>1.5&&!C.still.matches)g.animate([{transform:`translateY(${ui.invY-y}px)`},{transform:'none'}],{duration:240,easing:'cubic-bezier(.2,.75,.2,1)'});ui.invY=y}
  /* (a big team where even the field and Invite someone have no room at the names' x: the line stands above the
@@ -629,10 +629,10 @@ function personPanel(S9,M,w,p,giving,top,inSince){const me=C.me(),mp=M.people.fi
  /* (giving keeps to what it is about, as the prototype's give: no line of what they do now) */
  /* (no line of what they do now, as when they are away: the word stands last in the row of words under what they may,
     Give X more, Take back everything, Write to X, never on a line of its own) */
- /* what the two of you wrote comes first, right under the name and the line of where they are, whenever anything was
-    written (computers, rights and the rest follow); when nothing was, Write to them stands there (FOUND, lead 24 Dec) */
+ /* what the two of you wrote comes first, right under the name and the line of where they are, and ends in a field to
+    write in (computers, rights and the rest follow) */
  const ans=w!==me&&HUD.screens.write?.between?r=>{HUD.screens.write.open({reply:r,where:'team'});openPanel('w9')}:null;
- const conv=!giving&&!asking&&ans?HUD.screens.write.between(w,{answer:ans}):null,wrote=!!conv?.some(e=>e instanceof Element&&(e.matches('ol.mx9')||!!e.querySelector('ol.mx9')));
+ const conv=!giving&&!asking&&ans?HUD.screens.write.between(w,{answer:ans}):null,wrote=!!conv;
  if(giving);else if(now)S9.push(h('div',{cls:'tm-pl9'},h('p',{cls:'tm-pl'},now),wrote?null:wr),...(asking?[]:(w=>w.length?[h('div',{cls:'row9 r0 tm-ways'},w)]:[])(ways())));else if(wr&&!wrote&&!asking)S9.push(h('div',{cls:'row9 r0'},HUD.kit.act('msg',`Write to ${w}`,wrf,{key:'tmwra:'+w})));
  /* what they did today comes first: each session of theirs since midnight, and what is not shown, and why (walks/day.md finding 9) */
  if(mp&&!giving&&!asking&&w!==me)S9.push(...today9(w,M,mp));

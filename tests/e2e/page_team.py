@@ -1249,7 +1249,7 @@ def part_small():
             W.shot(who, "record")
         # it began today here, so there is no earlier time to choose, and the page says since when it is kept
         W.check("ana's record of approvals says it began today, and offers no choice of time",
-                "today, since Huddle began here at" in W.text("ana") and "Showing" not in W.text("ana"), W.text("ana")[:600])
+                "since Huddle began here today at" in W.text("ana") and "Showing" not in W.text("ana"), W.text("ana")[:600])
         W.do("ana", "eval", js="HUD.nav.project('plants'); HUD.core.openSide({p9: 'plants'})")
         W.see("ana", "Before an agent acts")
         W.do("ana", "eval", js="document.querySelector('#side [data-k=\"pn:luis\"]').click()")
@@ -1297,8 +1297,8 @@ def part_names():
         # bob's people line on api: alice gave him the right to drive when she hands the wheel over; she has not
         W.click("bob", "Project", exact=True)
         # (an icon with a word: its whole name is what is heard)
-        if not until(lambda: W.do("bob", "eval", js="!!document.querySelector('[aria-label=\"Write to the sessions in api\"]')"), 20):
-            raise Step("bob has no Write to the sessions on api\n" + W.text("bob")[:1500])
+        if not until(lambda: W.do("bob", "eval", js="!!document.querySelector('[aria-label=\"Write to everyone in api\"]')"), 20):
+            raise Step("bob has no Write to everyone on api\n" + W.text("bob")[:1500])
         t = W.text("bob")
         W.check("bob's people line: alice may hand him the wheel, not that she lets him drive",
                 "alice may hand you the wheel" in t and "alice lets you drive" not in t, t[:400])
@@ -1518,9 +1518,8 @@ def part_out():
         P.B("eval", "alice", js="HUD.nav.place('team')")
         time.sleep(2)
         P.B("eval", "alice", js="HUD.screens.team.openPerson('bob')")
-        P.click("alice", "Write to bob")
-        time.sleep(1)
-        P.B("eval", "alice", js="(()=>{const t=[...document.querySelectorAll('textarea')].find(e=>e.offsetParent);t.focus();t.value='Tomorrow at nine I pair with you.';t.dispatchEvent(new Event('input',{bubbles:true}))})()")
+        # the field stands in what the two wrote, at its end
+        P.fill("alice", None, "Tomorrow at nine I pair with you.", role="textbox", name="Write to bob")
         P.click("alice", "Send to bob")
         time.sleep(3)
         P.B("eval", "alice", js="HUD.screens.team.openPerson('bob')")

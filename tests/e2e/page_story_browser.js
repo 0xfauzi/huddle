@@ -140,7 +140,8 @@ const readline = require('readline');
       case 'download': { const [d] = await Promise.all([get(m.page).page.waitForEvent('download', { timeout: ms }), find(m).click({ timeout: ms })]); await d.saveAs(m.path); return d.suggestedFilename(); }
       case 'choose': { await find(m).selectOption(m.value, { timeout: ms }); return true; }
       // (the mouse alone, at a point: no waiting for anything to stand still)
-      case 'mouse': await get(m.page).page.mouse.click(m.x, m.y, { delay: m.delay || 0 }); return true;
+      case 'mouse': { const mouse = get(m.page).page.mouse; if (!m.dx) { await mouse.click(m.x, m.y, { delay: m.delay || 0 }); return true; }
+        /* pressed, pulled dx to the side, let go */ await mouse.move(m.x, m.y); await mouse.down(); await mouse.move(m.x + m.dx, m.y, { steps: 4 }); await mouse.up(); return true; }
       case 'press': await get(m.page).page.keyboard.press(m.key); return true;
       case 'hover': { const l = m.css ? get(m.page).page.locator(m.css).first() : find(m); await l.scrollIntoViewIfNeeded({ timeout: ms }).catch(() => {}); await l.hover({ timeout: ms }); return true; }
       case 'size': await get(m.page).page.setViewportSize({ width: m.width, height: m.height || 900 }); return true;

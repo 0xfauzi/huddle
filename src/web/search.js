@@ -108,22 +108,22 @@ function sentence(r){
  if(r?.older)return['Huddle on this computer is older than this page and cannot search what it keeps yet.'];
  if(ui.busy&&!r)return['Looking in what this computer keeps\u2026'];
  if(!r||!r.searched){const rc=r?.recorded||{};return[`Words from what was asked, answered or written, or a file\u2019s name. `,r?kept(r)+' ':'',r?`It holds ${holds(rc)}. Nothing is asked of a teammate\u2019s computer.`:'']}
- const s=said(r),k=r.kept||{},from=Math.max(Math.min(k.turns_from??Infinity,k.changes_from??Infinity),k.began??-Infinity);return[h('span',{cls:'ink'},s),r.total?(Number.isFinite(from)?h('span',{cls:'nw9k'},`Kept since ${from>=midnight(Date.now())?'today':dateOnly(from)}.`):''):kept(r),r.no_branch?` ${plural(r.no_branch,'record')} with no branch kept here ${r.no_branch===1?'is':'are'} left out.`:'',r.turns_cut?' The newest 2,000 turns that match are read: narrow it to reach older ones.':''];}
+ const s=said(r);const cl=s.search(/[:,] /);return[...(r.total&&cl>0?[h('span',{cls:'ink'},s.slice(0,cl+1)),s.slice(cl+1)]:[h('span',{cls:'ink'},s)]),r.total?'':kept(r),r.no_branch?` ${plural(r.no_branch,'record')} with no branch kept here ${r.no_branch===1?'is':'are'} left out.`:'',r.turns_cut?' The newest 2,000 turns that match are read: narrow it to reach older ones.':''];}
 
 /* what narrowing would leave: the people, repositories, branches, files and kinds of the matches, and when */
 function narrow(r){const F=r.facets||{},n=ui.n,on=narrowWords().length;
  const set=(k,v)=>{ui.n={...ui.n,[k]:v};ui.limit=100;C.say(v==null?'Showing more again.':`Narrowed to ${k==='person'?who(v):k==='kind'?KINDS[v]:k==='period'?(v==='today'?'today':v==='week'?'the last 7 days':'the last 30 days'):v}.`);run(true);C.redraw()};
  const rows=[];
  const line=(label,k,items,fmt)=>{if(n[k]!=null)return;const xs=(items||[]).filter(([v])=>v!=null&&v!=='');if(xs.length<2&&!(k==='period'))return;
-  rows.push([label,k,()=>xs.slice(0,k==='file'?5:6).flatMap(([v,c])=>[h('button',{cls:'lnk sr9nb',on:()=>set(k,v),'aria-label':`Only ${fmt?fmt(v):v}: ${plural(c,'match','matches')}`},fmt?fmt(v):v),h('span',{cls:'sr9c'},` ${n0(c)}`)])])};
+  rows.push([label,k,()=>xs.slice(0,k==='file'?5:6).flatMap(([v,c])=>[h('button',{cls:'sr9nb',on:()=>set(k,v),'aria-label':`Only ${fmt?fmt(v):v}: ${plural(c,'match','matches')}`},fmt?fmt(v):v),h('span',{cls:'sr9c'},` ${n0(c)}`)])])};
  if(r.total){
   line('Who','person',F.person,v=>v===C.me()?'you':v);
   line('What','kind',F.kind,v=>KINDS[v]);
   line('Repository','repo',F.repo);
   line('Project','project',F.project);
   {const fs=(F.file||[]).map(([f])=>f);line('File','file',F.file,f=>apart(f,fs))}
-  if(n.period==null)rows.push(['When','period',()=>[['today','today'],['week','the last 7 days'],['month','the last 30 days']].map(([v,t])=>h('button',{cls:'lnk sr9nb',on:()=>set('period',v)},t))]);
-  if(F.branch?.length&&n.branch==null)rows.push(['Branch','branch',()=>[...F.branch.slice(0,6).flatMap(([v,c])=>[h('button',{cls:'lnk sr9nb',on:()=>set('branch',v),'aria-label':`Only branch ${v}: ${plural(c,'match','matches')}`},v),h('span',{cls:'sr9c'},` ${n0(c)}`)]),r.branch_unknown?h('span',{cls:'sr9c'},`${n0(r.branch_unknown)} with no branch kept`):'']])}
+  if(n.period==null)rows.push(['When','period',()=>[['today','today'],['week','the last 7 days'],['month','the last 30 days']].map(([v,t])=>h('button',{cls:'sr9nb',on:()=>set('period',v)},t))]);
+  if(F.branch?.length&&n.branch==null)rows.push(['Branch','branch',()=>[...F.branch.slice(0,6).flatMap(([v,c])=>[h('button',{cls:'sr9nb',on:()=>set('branch',v),'aria-label':`Only branch ${v}: ${plural(c,'match','matches')}`},v),h('span',{cls:'sr9c'},` ${n0(c)}`)]),r.branch_unknown?h('span',{cls:'sr9c'},`${n0(r.branch_unknown)} with no branch kept`):'']])}
  /* who and when stand open (docs/look.md): the people in their colours, pressed again for everyone; when, one of four.
     The rest (what, where, which file or branch) open one at a time, under them */
  const K=HUD.kit,all9=ui.ppl?.k===unwho()?ui.ppl.l:F.person||[],ppl=all9.map(([p])=>p).filter(p=>p!=null&&p!=='');
@@ -169,18 +169,21 @@ function drawing(r,Wd){const k=r.kept||{},times=r.times||[],held=r.held||[];
  return box}
 
 /* the matches, newest first, under their days */
-function list(r){const hits=r.hits||[],ws=r.words||[];said1.clear();if(!hits.length)return h('div',{id:'sr9list'});
+function list(r){const hits=r.hits||[],ws=r.words||[];ui.repos=new Set(hits.map(m=>m.repo).filter(Boolean)).size;said1.clear();if(!hits.length)return h('div',{id:'sr9list'});
  const days=[];for(const m of hits){const d=midnight(m.at);if(days.at(-1)?.d!==d)days.push({d,ms:[]});days.at(-1).ms.push(m)}
  const sec=h('div',{id:'sr9list',role:'list','aria-label':'Matches'});
- for(const g of days){g.ms.sort((a,b)=>(b.rank||0)-(a.rank||0)||b.at-a.at);const proj=g.ms.flatMap(m=>m.projects||[])[0];
-  sec.append(h('section',{cls:'sr9day','aria-label':dayWord(g.d)},h('h2',{},dayWord(g.d),HUD.screens.sum&&proj?h('button',{cls:'lnk sr9od',on:()=>{leave();HUD.screens.sum.open({day:g.d,project:proj})}},'Open the day'):null),
+ for(const g of days){g.ms.sort((a,b)=>b.at-a.at);const proj=g.ms.flatMap(m=>m.projects||[])[0];
+  sec.append(h('section',{cls:'sr9day','aria-label':dayWord(g.d)},h('h2',{},dayWord(g.d),HUD.screens.sum&&proj?HUD.kit.ib('day',`Open ${dayWord(g.d).toLowerCase()}`,()=>{leave();HUD.screens.sum.open({day:g.d,project:proj})},{key:'sr9:day:'+g.d,cls:'q'}):null),
    h('ul',{},g.ms.map(m=>row(m,ws)))))}
- if(r.total>r.shown)sec.append(h('p',{cls:'sr9n sr9all'},`${plural(r.total-r.shown,'older match','older matches')} not shown. `,D.lnk(r.total-r.shown>900?'Show 900 more':`Show ${r.total-r.shown===1?'it':'them'}`,()=>{ui.limit=Math.min(1000,r.shown+900);run(true)})));
+ if(r.total>r.shown)sec.append(h('div',{cls:'sr9all'},HUD.kit.act('more',r.total-r.shown>900?`900 older, of ${n0(r.total-r.shown)}`:plural(r.total-r.shown,'older match','older matches'),()=>{ui.limit=Math.min(1000,r.shown+900);run(true)},{key:'sr9:older'})));
+ /* how far back it looked, last and quiet */
+ const k=r.kept||{},from=Math.max(Math.min(k.turns_from??Infinity,k.changes_from??Infinity),k.began??-Infinity);
+ if(Number.isFinite(from))sec.append(h('p',{cls:'sr9kept'},`Kept since ${from>=midnight(Date.now())?'today':dateOnly(from)}.`));
  return sec}
 const said1=new Set;
 function row(m,ws){
  const mine=m.person===C.me(),name=m.label||m.task||C.agentName(m.agent),place=m.kind==='message'?`${Who(m.from===C.me()?C.me():m.person)} to ${who(m.dir==='sent'?m.other:C.me())}`:mine||m.task?name:`${m.person}\u2019s ${name}`;
- const meta=[m.kind==='message'||mine||!m.task?null:Who(m.person),m.repo?m.repo:null,m.branch?`on ${m.branch}`:null,C.hm(m.at)].filter(Boolean).join(', ');
+ const meta=[m.kind==='message'||mine||!m.task?null:Who(m.person),m.repo&&ui.repos>1?m.repo:null,m.branch?`on ${m.branch}`:null].filter(Boolean).join(', ');
  let what,more=null;
  if(m.kind==='turn'){const fl=(m.files||[]).map(base);
   if(m.field==='file'){what=['Changed ',...marked(C.list((m.files||[]).slice(0,4)),ws)]}
@@ -190,9 +193,9 @@ function row(m,ws){
   what=m.command?['Ran \u201c',...marked(m.file,ws),'\u201d',m.n>1?` ${n0(m.n)} times`:'']:m.file?[verb+' ',...marked(m.file,ws),m.n>1?` ${n0(m.n)} times`:'']:[`${plural(m.n,'thing')} it did`,...(m.repo?[' in ',...marked(m.repo,ws)]:[])];
   const k1=`${m.person}\n${m.machine}`,first=m.shared_only&&!said1.has(k1);said1.add(k1);
   more=first?(m.person===C.me()?`On your ${m.machine}: only what it did is kept here, no words.`:`${m.person}\u2019s ${m.machine} shared only that this happened: no words of it reach this computer.`):null}
- else{what=['\u201c',m.cut_before?'\u2026':'',...marked(m.line,ws),m.cut_after?'\u2026':'','\u201d'];more=m.stage==='held'?'Held for its person.':null}
+ else{what=['\u201c',m.cut_before?'\u2026':'',...marked(m.line,ws),m.cut_after?'\u2026':'','\u201d'];more=m.stage==='held'?`Held for ${who(m.dir==='sent'?m.other:C.me())}.`:null}
  const b=h('button',{cls:'sr9go','data-k':`sr9:${m.kind}:${m.session||''}:${m.id||''}:${m.at}:${m.file||''}`,on:()=>open(m)},h('b',{},place));
- const li=h('li',{cls:'sr9r'},b,h('span',{cls:'sr9w'},h('span',{},...what),more?h('small',{},more):null),h('span',{cls:'sr9t'},meta));
+ const li=h('li',{cls:'sr9r'},h('span',{cls:'sr9at'},C.hm(m.at)),b,h('span',{cls:'sr9w'},h('span',{},...what),more?h('small',{},more):null),h('span',{cls:'sr9t'},meta));
  li.style.setProperty('--who',D.col(m.person));
  b.setAttribute('aria-describedby','');b.onkeydown=e=>{if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();const L=[...document.querySelectorAll('#sr9list .sr9go')],i=L.indexOf(b),n=L[i+(e.key==='ArrowDown'?1:-1)];if(n)n.focus();else if(e.key==='ArrowUp')$('#p9 .sr9q')?.focus()}};
  return li}
@@ -206,6 +209,6 @@ addEventListener('keydown',e=>{if(e.key!=='/'||e.ctrlKey||e.metaKey||e.altKey||d
 /* a line at the end of the large-project Find's answers: how many matches what this computer keeps holds */
 const MORE={q:'',el:null,seq:0};
 SR.more=q=>{q=String(q||'').trim();if(q.length<2)return null;if(MORE.q===q&&MORE.el)return MORE.el;MORE.q=q;const my=++MORE.seq;
- const el=h('p',{cls:'fa9h sr9fa'},'Looking in what was said and changed\u2026');MORE.el=el;
- A.search({q,limit:1}).then(r=>{if(my!==MORE.seq||!r)return;el.replaceChildren(r.total?`${plural(r.total,'match','matches')} in what was said and changed here. `:'Nothing said or changed here matches it. ',r.total?h('button',{cls:'lnk',on:()=>{HUD.parts?.closeFind?.(false);HUD.nav.place('search',{q})}},'Show them'):'')}).catch(()=>el.remove());return el};
+ const el=h('div',{cls:'fa9g sr9fa'},h('h3',{},'Said and changed'),h('p',{cls:'fa9n'},'Looking\u2026'));MORE.el=el;
+ A.search({q,limit:1}).then(r=>{if(my!==MORE.seq||!r)return;el.onkeydown=e=>{if(e.key==='ArrowUp'||e.key==='Escape'){e.preventDefault();e.stopPropagation();$('#find9f')?.focus()}};el.replaceChildren(h('h3',{},'Said and changed'),r.total?h('div',{},HUD.kit.act('find',plural(r.total,'match','matches'),()=>{HUD.parts?.closeFind?.(false);HUD.nav.place('search',{q})},{key:'sr9:show',label:`Show ${plural(r.total,'match','matches')} in what was said and changed`})):h('p',{cls:'fa9n'},'Nothing matches.'))}).catch(()=>el.remove());return el};
 }
