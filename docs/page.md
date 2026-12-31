@@ -406,13 +406,15 @@ whether their page is open or not, and with their computer off (then it waits, a
   the same drawing, small and at rest. Refused, the words are back in the field, with the reason. The file icon
   takes what is written to Write, where files go with it. What your agents wrote to alice is in it too ("Your Claude Code in api-claude"), with her answers to them ("alice
   to your Claude Code in api-claude"), which went to that agent and are not yours to answer. It reads
-  `GET /api/write/between`, kept 30 days (`mail_kept`). "Read what you and alice wrote" opens the person panel with the
+  `GET /api/write/between`, kept 30 days (`mail_kept`). "All you and alice wrote" opens the person panel with the
   keyboard on "You and alice" and the waiting message in view; while it is open, her wait leaves the top of Team.
 - **Where to write from.** The person always first, the agent second and smaller. Team: "Write to everyone" (their
   Huddle pages) and a person's "Write to alice". A project's people line: "Write" (everyone in it; people first, their agents one press further), or "Write to alice" where alice is the only other. Write's To list: "alice's Huddle page" before any session. A teammate's session head: "Write to
   alice, or to their Claude Code"; their session's row on the day: two icons, a person ("Write to alice") and a
-  message ("Write to alice's Claude Code"); its messages panel writes to alice ("Write to alice", "Send to alice", with the
-  session as the place), "Or write to their Claude Code in api-claude" below. One's own session head: "Write to alice,
+  message ("Write to alice's Claude Code"); its messages panel writes to alice, with the
+  session as the place: the rows and the field are the exchange's own (`W.between` with `about`), only for what is about
+  that session, and one sentence says where it shows until something is sent. Under it, icons with words: "All you and
+  alice wrote" when there is more, "Write to their Claude Code", "Copy its address". One's own session head: "Write to alice,
   or to it" (up to three people of the project). One's own live session: each person who may join and is not in it,
   "alice may join until 16:58 Write to alice", and a guest's "Write to carol" beside Let drive; both carry the session,
   so the reader gets Join. Each opens Write already pointed at the person's Huddle page ("To alice's Huddle page.").
