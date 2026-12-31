@@ -364,6 +364,31 @@ HUD.screens.theirs={zoom:()=>'project',keep:()=>TH.id?{id:TH.id,file:TH.file}:nu
   m.replaceChildren(h('div',{cls:'th9w'},head,draw9,say5,rows5));return}
  m.replaceChildren(h('div',{cls:'th9w'},head,draw9,say,list9));if(TH.file){const e=m.querySelector('li.hit');if(e&&!TH.scrolled){TH.scrolled=1;e.scrollIntoView({block:'center'})}}}};
 
+/* ---------- a teammate's session one is not in, on the session's own screen ----------
+   What Huddle knows of it from the team's day, in the place its turns would stand: whose strand, from when to when, a swell
+   where the agent worked, and each file it changed with a mark at the minute it did. Drawn at once from the day; the minutes
+   of the files come a moment later (GET /api/theirs) and move nothing. */
+const TS=new Map;/* session -> {at, d}: read again when the session moved */
+const theirs9=s=>{const k=s.last_at||s.end||0,c=TS.get(s.id);if(!c||c.k!==k){const o={k,d:c?.d||null};TS.set(s.id,o);get('theirs',{session:s.id}).then(d=>{if(d&&!d.error){o.d=d;C.redraw()}})}return TS.get(s.id).d};
+/* a live session's strand while nothing was asked: a thread from its start, a band only at now */
+P9.swell=(x0,x1,y,p)=>{const f=x1-Math.min(150,(x1-x0)*.35),m=f+52,e=x1-11;return sv('path',{d:`M${x0+2} ${y-2}H${f}C${f+26} ${y-2} ${m-26} ${y-11} ${m} ${y-11}H${e}A11 11 0 0 1 ${e} ${y+11}H${m}C${m-26} ${y+11} ${f+26} ${y+2} ${f} ${y+2}H${x0+2}A2 2 0 0 1 ${x0+2} ${y-2}Z`,style:`fill:${col(p)}`})};
+P9.outside=(s,{w,g,host,own,note,live,sm,reach})=>{const d=own?null:theirs9(s),/* their computer is away: the strand ends where Huddle last knew it, and from there to now the line is dotted */away=!s.end&&!live&&!own&&s.online===false,t0=s.start,t1=Math.max(t0+MIN,s.end||Date.now()),run=!s.end&&t1>=Date.now()-2000;
+ const x0=sm?0:g,x1=w-(sm?2:own?10:74)/* (the last times stand in a column of their own, past every mark) */,X=t=>x0+(Math.min(Math.max(t,t0),t1)-t0)/(t1-t0)*(x1-x0),y=30,M=D.M(sm?'narrow':'wide');
+ const wk=(s.minutes||[]).map(([m])=>X(t0+m*MIN)),svg=sv('svg',{width:w,height:60,'aria-hidden':'true',style:'overflow:visible'});
+ if(live&&!(s.minutes||[]).some(([m])=>m>0)&&x1-x0>200)svg.append(P9.swell(x0,x1,y,host));else if(live)svg.append(D.band(x0+11,x1-11,y,host,{M,w:22}));
+ else if(away){const xl=Math.max(x0+12,X(s.last_at||t0));svg.append(...D.strand(x0,xl,y,host,{M,hair:3.4,sw:3.4,work:[{a:x0,b:xl,xs:bellsOf(wk.map(x=>[Math.min(x,xl),.9]),44)}],amp:12,spread:18,ramp:.01}).els);if(x1-xl>16)svg.append(sv('path',{d:`M${xl+12} ${y}H${x1}`,class:'away9'}))}
+ else svg.append(...D.strand(x0,x1,y,host,{M,hair:3.4,sw:3.4,work:[{a:x0,b:x1,xs:bellsOf(wk.map(x=>[x,.9]),44)}],amp:12,spread:18,ramp:.01}).els);
+ const nm=h('b',{cls:'ou9n'},own?'You':host),h0=h('span',{cls:'hr'},hm(t0)),h1=h('span',{cls:'hr e'},run?'now':hm(t1));h0.style.left=x0+'px';h1.style.right=`calc(100% - ${x1}px)`;
+ const rch=reach?.(x1),draw=h('div',{cls:'ou9d'},sm?null:nm,h0,h1,svg,rch);if(rch){rch.style.left=x1+'px'}draw.style.height='60px';
+ /* each file: when, as far as it is known; else its name alone */
+ const at=new Map;for(const t of d?.turns||[])t.files.forEach((p,i)=>{if(!at.has(p))at.set(p,[]);at.get(p).push(t.ats?.[i]??t.last??t.at)});
+ const all=at.size?[...at.keys()]:(s.files||[]).slice(),marks=(ps,n)=>{const l=[...new Set(ps.flatMap(p=>at.get(p)||[]))].sort((a,b)=>a-b);return[h('div',{cls:'ou9t'},l.map(t=>{const e=h('i',{cls:'tk9'});e.style.left=X(t)-x0+'px';e.style.background=col(host);return e})),h('small',{cls:'ou9w'},l.length?hm(l[l.length-1]):'')]};
+ const row=(name,ps,title,on)=>{const e=h('div',{cls:'ou9r'},on?h('button',{cls:'ou9f',title,on},name):h('div',{cls:'ou9f',title},name),...marks(ps));e.style.gridTemplateColumns=sm?'minmax(0,1fr) auto':`${x0-14}px ${x1-x0}px 1fr`;return e};
+ let rows;if(all.length<=12)rows=all.map(p=>row([h('span',{},...slb(R.folder(p)?R.folder(p)+'/':'')),h('b',{},...slb(base(p)))],[p],p));
+ else{const rr=R.rows(all.map(p=>({path:p,at:(at.get(p)||[0])[0]})),10);rows=rr.rows.map(r=>row([h('b',{},...slb(R.say(r.dir))),h('span',{},plural(r.n,'file'))],r.files,r.dir,s.repo?()=>P9.openFolder(s.repo,r.dir):null));
+  const rest=[...rr.shared,...(rr.sweep?.files||[]).map(x=>x.path)];if(rest.length)rows.push(row([h('b',{},plural(rest.length,'more file'))],rest,''))}
+ const O9=h('div',{cls:'ou9'+(sm?' sm9':'')},note?h('p',{cls:'said'},note):null,draw,rows.length?h('div',{cls:'ou9l'},rows):own?null:h('p',{cls:'ou9no'},s.end?'It changed no file.':'No file changed yet.'));O9.style.setProperty('--g9',x0+'px');return O9};
+
 /* ---------- a folder's page ---------- */
 const FO={d:null};
 P9.openFolder=(repo,dir,word)=>{if(S9.findOn)closeFind(false);FO.pastAll=false;FO.whoAll=false;FO.kidsAll=false;FO.d=null;FO.repo=repo;FO.dir=dir;FO.word=word||null;HUD.nav.place('folder');

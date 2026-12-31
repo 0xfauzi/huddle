@@ -674,7 +674,7 @@ ul.opts9{list-style:none;margin:0 0 14px;padding:0;display:grid;gap:4px}ul.opts9
 .sh9 .ln.del .b9{height:2px;background:var(--mid)}.sh9 .ln.old .b9{opacity:.55}.sh9 .ln:hover{background:transparent}.sh9 .ln.add:hover{background:var(--tint)}
 .sh9 .sh9n{margin-top:8px;font-family:Host;font-size:13px;line-height:18px}
 /* a file's name over its lines, in the page's type (a later .mono must not take it), and Whole file at the right, underlined */
-.fname.mono{font-family:Host}.fname .whole9{margin-left:auto;margin-right:10px;text-decoration:underline;text-underline-offset:3px;font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+.fname.mono{font-family:Host}.fname .whole9{margin:-10px 10px -10px auto;font:13px/18px Host,system-ui,sans-serif}
 /* a phone's width (page.js TINY): one column. The names at the strands' right, what waits and the box across the width under them */
 #map.tiny #todo{position:static;padding:14px 0 22px 16px;gap:14px}#map.tiny #todo:has(.stop){padding-top:0}#map.tiny #todo:not(:has(.stop)){padding-top:6px}#map.tiny #todo .q,#map.tiny .working{margin-left:0}
 #map.tiny .stop{margin:0;padding:18px 18px 20px;border-radius:18px}#map.tiny .stop .cmd{font-size:16px;line-height:22px}#map.tiny #next{padding:6px 0 18px 16px}
@@ -1316,7 +1316,7 @@ ul.hl9 li .k{grid-column:3;grid-row:1}
 .tm-list .row9{margin-top:8px}.tm-list li.tm-lc{border-top:1px solid var(--rule)}
 #halt.fade{opacity:0;transition:opacity .6s}@media(prefers-reduced-motion:reduce){#halt.fade{transition:none}}
 /* the whole file, as a link under the lines (the words, not the code font) */
-.cell .lnk.all9{font:14px/20px Host,system-ui,sans-serif;margin:8px 0 0 54px;color:var(--mid)}
+.cell :is(.lnk,.ka9).all9{font:14px/20px Host,system-ui,sans-serif;margin:8px 0 0;color:var(--mid)}
 
 /* a note in a turn's file rows (Claude is still on it, no file changed): the page's grey line, not the size of what Claude said */
 #map .cell.open p.note9{font-size:15px;line-height:21px;color:var(--mid);margin:0;max-width:none}
@@ -2309,6 +2309,25 @@ body:has(#stop) #dock :is(#next,#mail9)>textarea{max-height:min(calc(round(down,
 #dock .la9f .btns9>.k{grid-column:3;grid-row:4;align-self:end;justify-self:end;margin:0 0 0 24px}
 @media(max-width:899px){#dock #next.look9{grid-template-columns:minmax(0,1fr) auto}#dock #next.look9>label{grid-column:1;padding:0 0 2px}#dock #next.look9>*,#dock .la9>*{grid-column:1}#dock .la9:not(.la9f)>button,#dock .la9f .btns9>.k{grid-column:2;margin-left:16px}#dock .la9f>label{grid-column:1;grid-row:5;padding:12px 0 0}#dock .la9f>textarea,#dock .la9f .btns9>.k{grid-row:6}#dock .la9f>textarea{margin-top:4px}#dock .la9f .btns9>*{grid-column:1;grid-row:7}#dock .la9f .btns9>.k{grid-column:2;grid-row:6}}
 
+/* ---------- a session that is not live, with one person in it, or a teammate's one is not in ----------
+   the side is one column from its top, at one place on every such session and level: the drawing's height never moves it */
+#map.solo9 #ends{visibility:hidden;pointer-events:none}#map.out9 :is(#ends,#braid),#map.out9 #ends{display:none}
+#map.solo9:not(.tiny) #todo{grid-row:1/-1!important;top:0;padding:22px 0 20px 22px;gap:20px;align-content:start}
+#map.solo9:not(.tiny) #todo>*{margin-left:0!important}
+#map.solo9:not(.tiny) #todo>#next{display:block;padding:0;min-height:0}
+#map.solo9 #todo #next .la9{align-items:flex-start;margin-top:16px}#map.solo9 #todo #next .la9>.k{align-self:flex-start}
+#map.solo9 #todo #next .la9f textarea{height:auto;min-height:48px;font-size:19px;line-height:24px}
+/* a teammate's session: its strand over its own hours, its files under it, each with a mark at the minute it changed */
+#map .ou9c{padding:22px 0 24px 28px;min-width:0}#map.tiny .ou9c{padding:22px 0 24px 16px}
+.ou9>.said{margin:0 0 26px var(--g9);max-width:none;color:var(--ink);font-size:20px;line-height:27px;letter-spacing:-.01em}.ou9.sm9>.said{margin-left:0}
+.ou9d{position:relative;padding-top:22px;box-sizing:content-box}.ou9d>.hr,.ou9d>.hr:first-of-type{transform:none}.ou9d>.hr.e{left:auto}
+.ou9n{position:absolute;left:0;top:42px;font-size:15px;line-height:20px;font-weight:600;max-width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ou9l{margin-top:14px}.ou9r{display:grid;column-gap:14px;align-items:center;min-height:56px;border-top:1px solid var(--rule);position:relative}
+.ou9f{text-align:left;display:block;font-size:14px;line-height:18px;min-width:0;padding:8px 0}.ou9f span{display:block;font-size:13px;color:var(--mid)}.ou9f b{font-weight:600;color:var(--ink);overflow-wrap:anywhere}button.ou9f:hover b{text-decoration:underline;text-underline-offset:3px}
+.ou9t{position:relative;height:16px}.ou9t .tk9{position:absolute;top:0;width:4px;height:16px;margin-left:-2px;border-radius:2px}
+.ou9w{justify-self:end;padding-right:10px;font-size:13px;color:var(--mid);font-variant-numeric:tabular-nums}
+.ou9.sm9 .ou9r{min-height:48px}.ou9.sm9 .ou9t{grid-column:1/-1;grid-row:2;margin-bottom:8px}.ou9.sm9 .ou9w{padding:0}
+.ou9no{margin:14px 0 0 var(--g9);font-size:15px;color:var(--mid)}.ou9.sm9 .ou9no{margin-left:0}
 /* the frame (docs/look.md): one header row, as high on every screen and whatever waits; a panel over the right column, which
    moves nothing; Find's answers over the page */
 @media(min-width:900px){
@@ -2336,7 +2355,21 @@ header.more9h~#scroll{opacity:.28;transition:opacity .18s}
 @media(max-width:899px){header.kl9{align-items:center}#plist>button[aria-pressed]{position:relative;top:-2px}#plist{flex-wrap:nowrap;align-items:center}#plm9{padding:10px 16px 18px}#where .wa9{display:inline-flex;vertical-align:middle;margin:-12px 0}}
 header.kl9>.kb9,header .kl9>.kb9,header .kl9>.told9a .kb9{align-self:center;margin-top:0;margin-bottom:0;transform:none}#waits>.k.k{min-width:min(180px,100%)}
 #waits.f3 .d9:not(.dl9){display:none}/* (short of room, a time that is no deadline gives way first) */
+/* lines not shown: how many; in File a press brings them */
+#map .ln.gap{color:var(--mid);font:13px/25px Host,system-ui,sans-serif;text-align:left}#map button.ln.gap:is(:hover,:focus-visible){color:var(--ink)}#map button.ln.gap:hover>span:last-child{text-decoration:underline;text-underline-offset:3px}
+/* Turn: a long prompt whole, in a size it has room in */
+#map:not(.tiny) .ask.open.lng9 b{font-size:30px;line-height:1.12;letter-spacing:-.03em;max-width:32ch}#map:not(.tiny) .ask.open.xl9 b{font-size:20px;line-height:1.35;letter-spacing:-.01em;max-width:62ch}
+#map .ask.open b{display:block;-webkit-line-clamp:none;white-space:pre-line}#map .ask.open.cut9 b{display:-webkit-box;-webkit-line-clamp:10}.askr9{margin-top:6px}
+#map.x9m.solo9:not(.tiny){grid-template-rows:auto 142px repeat(var(--n),auto) 1fr}/* (one strand has the same room round it, running or over) */
+#map.solo9:not(.tiny) #todo>.un9+.un9{margin-top:-20px}
+.shape:has(>.cnt9){flex-direction:column;gap:6px}.shape>.cnt9{margin:0}.shape>.cnt9 small{white-space:normal}#map.solo9 #todo .ka9{white-space:normal;text-align:left}
+#map.tiny.out9{grid-template-rows:auto 0 repeat(var(--n),auto) 1fr}.ou9>.said{text-wrap:pretty}
+@media(max-width:899px){#map.solo9 #todo #next .la9f textarea{min-height:60px;font-size:17px}}
 .gone9{position:fixed;left:0;top:0;width:0;height:0;pointer-events:none}/* (the picture of what closed, on its way: kit.js) */
+.rd9w>.said{animation:late9 .2s cubic-bezier(.2,.75,.2,1) .3s backwards}@keyframes late9{from{opacity:0}}
+.mono .rest9l{font-family:Host,system-ui,sans-serif;padding-top:8px}
+
+#map.solo9.tiny #todo>#next{padding-left:0;padding-right:0}
 /* ---------- what one asked, on the other side of now (draw.js reach, invited.js door) ---------- */
 .rch9{display:block;overflow:visible;pointer-events:none}.rch9 path,.rch9 rect{fill:none;stroke-linecap:round}.rch9 .rch-h{stroke:var(--bar);stroke-width:1}.rch9 .rch-h.off{stroke-dasharray:.1 6;stroke-width:1.5}.rch9 .rch-s,.rch9 .rch-l,.rch9 .rch-e{stroke-width:4}.rch9 .rch-e{stroke:var(--by)}.rch9 .rch-l{stroke:var(--by);transition:stroke-dashoffset .7s cubic-bezier(.5,0,.2,1)}.rch9 .rch-b,.rch9 .rch-p{fill:var(--by)}.rch9 .rch-p{opacity:0}
 .rch9 .rch-r{fill:var(--bg);stroke-width:3;transform-box:fill-box;transform-origin:center;transform:scale(0);transition:transform .32s cubic-bezier(.2,.75,.2,1)}.rch9 .rch-r.on{transform:none}
@@ -2346,3 +2379,13 @@ header.kl9>.kb9,header .kl9>.kb9,header .kl9>.told9a .kb9{align-self:center;marg
 .door9{display:block}.en>.door9w{position:absolute;left:0;top:100%;width:calc(100% - 90px);font-size:14px;line-height:19px;margin-top:4px}.door9.sm9~.door9w{position:static;display:block;width:auto}.door9>b{line-height:22px;white-space:nowrap}.door9l{display:flex;justify-content:space-between;align-items:baseline;gap:16px;min-height:22px;line-height:22px}.door9l{position:relative}.door9l .k{position:absolute;right:0;top:2px;margin:0}.door9.sm9 .door9l .k{position:static;margin:4px 0 0 auto}.door9l .lnk{flex:none;font-size:14px}
 .door9.new9>b,.door9.new9>.door9l{animation:door9 .2s var(--d9,0s) backwards}@keyframes door9{from{opacity:0}}
 @media(prefers-reduced-motion:reduce){.rch9 *{animation:none!important;transition:none!important}.door9.new9>*{animation:none!important}}
+/* what one asked of a session, in its own drawing (page.js way9, asked9) */
+.ou9d>.rch9{position:absolute;top:40px}.ou9d .away9{fill:none;stroke:var(--mid);stroke-width:1.5;stroke-dasharray:.1 6;stroke-linecap:round}
+.la9w{display:flex;flex-direction:column;align-items:flex-start;gap:0;margin-top:12px}.la9w>b{font-size:16px;line-height:22px}.la9w>.rch9s{display:block;height:24px;width:1px}.la9w>.rch9{margin:4px 0}.la9w .say9,.la9w .door9l>span{margin:0;font-size:15px;line-height:21px;color:var(--mid)}.la9w.und9>b{order:1}.la9w.und9>:not(b,.rch9s){order:2}
+.la9w>button{margin-top:10px}.la9w .door9l{flex-direction:column;gap:10px}.la9w .door9l .k{position:static}
+/* a session that runs: the swell along its open turn */
+.run9l{opacity:0;transform-box:view-box;transform-origin:0 0;animation:run9l 5s linear infinite}@keyframes run9l{0%{opacity:1;transform:translate(var(--f),var(--y)) scaleY(.7);animation-timing-function:cubic-bezier(.5,0,.8,.7)}12%{transform:translate(calc((var(--f) + var(--e))/2),var(--y));animation-timing-function:cubic-bezier(.2,.3,.5,1)}23.9%{opacity:1}24%,100%{opacity:0;transform:translate(var(--e),var(--y)) scaleY(.7)}}.run9l.calm9{animation-name:run9c}@keyframes run9c{0%{opacity:1;transform:translate(var(--f),var(--y)) scaleY(.7);animation-timing-function:cubic-bezier(.5,0,.8,.7)}4%{transform:translate(calc((var(--f) + var(--e))/2),var(--y));animation-timing-function:cubic-bezier(.2,.3,.5,1)}7.9%{opacity:1}8%,100%{opacity:0;transform:translate(var(--e),var(--y)) scaleY(.7)}}
+/* what is read draws itself in where it will stand: nothing before .3 s, then now and then again */
+.rdr9,.rd9l i{display:block;height:1.5px;background:var(--bar);transform-origin:0 50%;transform:scaleX(0);animation:rdr9 5s calc(.3s + var(--i)*90ms) cubic-bezier(.3,.1,.2,1) infinite}@keyframes rdr9{0%{transform:scaleX(0)}22%,86%{transform:none;transform-origin:0 50%}86.1%{transform:none;transform-origin:100% 50%}98%,100%{transform:scaleX(0);transform-origin:100% 50%}}
+.rdr9{align-self:center;margin-right:16px;pointer-events:none}.rd9l{display:grid;row-gap:0}.rd9l i{height:4px;border-radius:2px;margin:10.5px 0}.rd9l>.said{animation:late9 .2s .3s backwards}
+@media(prefers-reduced-motion:reduce){.run9l{display:none}.rdr9,.rd9l i{animation:none;transform:none}}
