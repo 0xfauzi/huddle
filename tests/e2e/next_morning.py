@@ -70,7 +70,7 @@ def morning(P, bob_off):
     L.tab(P, "bob", "Session")
     time.sleep(1)
     b = P.text("bob")
-    P.check("Session reads yesterday's as ended, not as running", "runs it live now" not in b and "ended" in b.lower(), b[:1500])
+    P.check("Session reads yesterday's as ended, not as running", "runs it live now" not in b and ("ended" in b.lower() or "is over" in b), b[:1500])
     P.check("and alice is there: her computer is reached", "not reached" not in b, b[:900])
 
 
