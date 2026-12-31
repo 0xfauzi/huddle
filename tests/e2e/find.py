@@ -136,7 +136,7 @@ def main():
         P.shot("alice", "message-opened")
         td = P.do("alice", "eval", js="[...document.querySelectorAll('[aria-label=\"What bob did today\"] li')].map(e=>e.textContent)")
         P.check("bob's panel says first what he did today, with what changed, and what is not shown and why",
-                td and any("billing.rs" in x for x in td) and "is not shown to you, unless you join" in P.text("alice"), td)
+                td and any("billing.rs" in x for x in td) and "What bob asks an agent shows only in sessions you join." in P.text("alice"), td)
         P.click("alice", "Find")
         P.fill("alice", "Find what was said or changed", WORD)
         P.see("alice", "1 match, in what was asked or answered")

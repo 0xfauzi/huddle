@@ -103,9 +103,11 @@ or keeps someone out. Everything else is written here and does not hold anything
 - Four words are looked for on the local network by multicast (mDNS). With about ten Huddles started at once on one
   machine (page_start.py, all parts together) a search sometimes finds nobody in its 30 s; alone it works each time. Not
   yet measured on a real network with many Huddles. An invitation carries its own address and does not depend on this.
-- The look of the session's right side: "Copy its address" (reach.js) in the header, "Say why" under a request
-  (approve.js) and "Add a word for" (fine.js) are still underlined actions; they belong to the header and to what waits.
-- The look: the messages (write.js) keep a few underlined actions.
+- The look of the session's right side: "Say why" under a request (approve.js) and "Add a word for" (fine.js) are still
+  underlined actions; they belong to what waits.
+- A teammate's session is drawn twice: on its own page (`P9.outside`) and, for one of many files opened from the day, by
+  its folders (`HUD.screens.theirs`), whose times are those of the turn, not of the file. The second has its own place in
+  the way back and in the checks of large projects, so making them one is a piece of work of its own.
 - At 720 the header's Find (parts.js) stands right of the zoom tabs, so session_last.py's "tabs keep their place at the
   right edge" reads 69 px; it reads the same with the page files from before this look.
 - Writing together at 720 and below, the line under a person's band shows only on hover, focus and while it waits for
