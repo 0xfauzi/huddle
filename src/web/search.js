@@ -172,7 +172,7 @@ function drawing(r,Wd){const k=r.kept||{},times=r.times||[],held=r.held||[];
 function list(r){const hits=r.hits||[],ws=r.words||[];ui.repos=new Set(hits.map(m=>m.repo).filter(Boolean)).size;said1.clear();if(!hits.length)return h('div',{id:'sr9list'});
  const days=[];for(const m of hits){const d=midnight(m.at);if(days.at(-1)?.d!==d)days.push({d,ms:[]});days.at(-1).ms.push(m)}
  const sec=h('div',{id:'sr9list',role:'list','aria-label':'Matches'});
- for(const g of days){g.ms.sort((a,b)=>(b.rank||0)-(a.rank||0)||b.at-a.at);const proj=g.ms.flatMap(m=>m.projects||[])[0];
+ for(const g of days){g.ms.sort((a,b)=>b.at-a.at);const proj=g.ms.flatMap(m=>m.projects||[])[0];
   sec.append(h('section',{cls:'sr9day','aria-label':dayWord(g.d)},h('h2',{},dayWord(g.d),HUD.screens.sum&&proj?HUD.kit.ib('day',`Open ${dayWord(g.d).toLowerCase()}`,()=>{leave();HUD.screens.sum.open({day:g.d,project:proj})},{key:'sr9:day:'+g.d,cls:'q'}):null),
    h('ul',{},g.ms.map(m=>row(m,ws)))))}
  if(r.total>r.shown)sec.append(h('div',{cls:'sr9all'},HUD.kit.act('more',r.total-r.shown>900?`900 older, of ${n0(r.total-r.shown)}`:plural(r.total-r.shown,'older match','older matches'),()=>{ui.limit=Math.min(1000,r.shown+900);run(true)},{key:'sr9:older'})));

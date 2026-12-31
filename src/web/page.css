@@ -1781,7 +1781,7 @@ header.finding9 #zoom,header.finding9 #find9{display:none}
 .fa9g{display:grid;grid-template-columns:130px minmax(0,1fr);margin-top:14px;align-items:start}
 .fa9g h3{margin:0;font-size:14px;line-height:32px;font-weight:400;color:var(--mid)}
 .fa9g ul{list-style:none;margin:0;padding:0}.fa9g>:not(h3){grid-column:2}
-.fa9i{display:grid;grid-template-columns:minmax(0,250px) minmax(0,1fr) minmax(0,240px) minmax(108px,max-content);gap:0 20px;align-items:baseline;width:100%;padding:5px 0;text-align:left;font-size:15px;line-height:22px;color:var(--mid);overflow-wrap:anywhere}
+.fa9i{display:grid;grid-template-columns:minmax(0,250px) minmax(0,1fr) minmax(0,240px) 180px;gap:0 20px;align-items:baseline;width:100%;padding:5px 0;text-align:left;font-size:15px;line-height:22px;color:var(--mid);overflow-wrap:anywhere}
 .fa9i b{color:var(--ink);font-weight:600}.fa9i .mono{font-size:13px;overflow-wrap:break-word}.fa9t{text-align:right;font-variant-numeric:tabular-nums;font-size:14px}.fa9p{font-size:14px}
 :is(.fa9p,.fa9i b) i{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--who);margin-right:8px}
 .fa9i.on,.fa9i:hover{color:var(--ink)}.fa9i.on b,.fa9i:hover b{text-decoration:underline;text-underline-offset:3px;text-decoration-thickness:1.5px}
@@ -1789,7 +1789,7 @@ header.finding9 #zoom,header.finding9 #find9{display:none}
 .fa9n{margin:8px 0 0;font-size:15px;line-height:21px;text-wrap:pretty}.sr9fa .fa9n{line-height:32px;margin:0;color:var(--mid)}
 .fa9h{margin:18px 0 0;font-size:13px;line-height:18px;color:var(--mid)}
 @media(max-width:899px){.fa9g{display:block}.fa9g h3{line-height:20px;margin-bottom:2px}.fa9i{grid-template-columns:minmax(0,1fr) max-content;gap:0 14px}.fa9w{grid-column:1;order:3}.fa9w:empty,.fa9p:empty{display:none}.fa9p{grid-column:1/-1;order:4}.fa9t{grid-column:2;grid-row:1}}
-@media(max-width:559px){#find9a{padding:4px 16px 14px}.fa9i{min-height:44px}}
+@media(max-width:899px){#find9a{padding:4px 16px 14px}}@media(max-width:559px){.fa9i{min-height:44px}}
 [data-st9].mw9dim{opacity:.18}
 .pm9{margin:6px 0 0;font-size:15px;color:var(--mid)}.pm9 .lnk{color:var(--ink)}
 .first9.in9{padding:0;margin:2px 0 4px;color:var(--ink);font-size:15px}
