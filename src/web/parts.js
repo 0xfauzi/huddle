@@ -371,7 +371,7 @@ HUD.screens.theirs={zoom:()=>'project',keep:()=>TH.id?{id:TH.id,file:TH.file}:nu
 const TS=new Map;/* session -> {at, d}: read again when the session moved */
 const theirs9=s=>{const k=s.last_at||s.end||0,c=TS.get(s.id);if(!c||c.k!==k){const o={k,d:c?.d||null};TS.set(s.id,o);get('theirs',{session:s.id}).then(d=>{if(d&&!d.error){o.d=d;C.redraw()}})}return TS.get(s.id).d};
 P9.outside=(s,{w,g,host,own,note,live,sm})=>{const d=own?null:theirs9(s),t0=s.start,t1=Math.max(t0+MIN,s.end||(live||s.online!==false&&!s.end?Date.now():s.last_at||t0)),run=!s.end&&t1>=Date.now()-2000;
- const x0=sm?0:g,x1=w-(sm?2:own?10:62)/* (the last times stand in a column of their own, past every mark) */,X=t=>x0+(Math.min(Math.max(t,t0),t1)-t0)/(t1-t0)*(x1-x0),y=30,M=D.M(sm?'narrow':'wide');
+ const x0=sm?0:g,x1=w-(sm?2:own?10:74)/* (the last times stand in a column of their own, past every mark) */,X=t=>x0+(Math.min(Math.max(t,t0),t1)-t0)/(t1-t0)*(x1-x0),y=30,M=D.M(sm?'narrow':'wide');
  const wk=(s.minutes||[]).map(([m])=>X(t0+m*MIN)),svg=sv('svg',{width:w,height:60,'aria-hidden':'true',style:'overflow:visible'});
  if(live)svg.append(D.band(x0+11,x1-11,y,host,{M,w:22}));
  else svg.append(...D.strand(x0,x1,y,host,{M,hair:3.4,sw:3.4,work:[{a:x0,b:x1,xs:bellsOf(wk.map(x=>[x,.9]),44)}],amp:12,spread:18,ramp:.01}).els);

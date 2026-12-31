@@ -2379,7 +2379,7 @@ body:has(#stop) #dock :is(#next,#mail9)>textarea{max-height:min(calc(round(down,
 #map.solo9 #todo #next .la9{align-items:flex-start;margin-top:16px}#map.solo9 #todo #next .la9>.k{align-self:flex-start}
 #map.solo9 #todo #next .la9f textarea{height:auto;min-height:48px;font-size:19px;line-height:24px}
 /* a teammate's session: its strand over its own hours, its files under it, each with a mark at the minute it changed */
-#map .ou9c{padding:22px 0 24px 28px;min-width:0}#map.tiny .ou9c{padding:8px 0 24px 16px}
+#map .ou9c{padding:22px 0 24px 28px;min-width:0}#map.tiny .ou9c{padding:22px 0 24px 16px}
 .ou9>.said{margin:0 0 26px 144px;max-width:none;color:var(--ink);font-size:20px;line-height:27px;letter-spacing:-.01em}.ou9.sm9>.said{margin-left:0}
 .ou9d{position:relative;padding-top:22px;box-sizing:content-box}.ou9d>.hr,.ou9d>.hr:first-of-type{transform:none}.ou9d>.hr.e{left:auto}
 .ou9n{position:absolute;left:0;top:42px;font-size:15px;line-height:20px;font-weight:600;max-width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -2425,3 +2425,4 @@ header.kl9>.kb9,header .kl9>.kb9,header .kl9>.told9a .kb9{align-self:center;marg
 #map.solo9:not(.tiny) #todo>.un9+.un9{margin-top:-20px}
 .shape:has(>.cnt9){flex-direction:column;gap:6px}.shape>.cnt9{margin:0}.shape>.cnt9 small{white-space:normal}#map.solo9 #todo .ka9{white-space:normal;text-align:left}
 #map.tiny.out9{grid-template-rows:auto 0 repeat(var(--n),auto) 1fr}.ou9>.said{text-wrap:pretty}
+@media(max-width:899px){#map.solo9 #todo #next .la9f textarea{min-height:60px;font-size:17px}}
