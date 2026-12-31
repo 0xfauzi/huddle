@@ -178,9 +178,6 @@ async function readProjects(){if(ui.step!=='joined'||HUD.nav.where()!=='start')r
  if(!HUD.state?.relays){create();return}
  /* a test from an earlier visit says nothing about the relay now: tested again, when one was made */
  if(ui.relay==='own'&&ui.relayTest&&ui.relayTest!=='testing'){ui.relayTest=null;ui.relayMsg=null}
- /* what Huddle sees here is chosen already, as when a session is started: the VPN this computer is on, else none yet.
-    Neither gives anyone anything, and Start is one press away */
- ui.relay??=(HUD.state?.relayAddresses||[]).some(a=>a.kind==='vpn')?'vpn':'none';
  go('relay',{err:null})}
 /* the line that starts a relay server for the team, listening where the team will look for it: the port of the
    address typed, when it is not the relay's own 3340 (as relay::serve_line has it) */
@@ -312,7 +309,7 @@ function fork(dw,svg,B,F,W,narrow){const k=ui.step,col=mine(),joinish=['paste','
   dw.append(f);const need=yd+(narrow?160:120);dw.style.minHeight=need+'px';svg.setAttribute('height',need);return}
  joinField(dw,B,F,{W,y0,fx,ex,yd,col,narrow})}
 
-/* The relay, asked once by whoever starts the team. Four ways, the one that fits what Huddle sees here chosen to begin with (toRelay): each a fine
+/* The relay, asked once by whoever starts the team. Four ways, none chosen until the person chooses: each a fine
    thread from one point under the team's strand; the chosen one is inked and its one follow-up opens under the four.
    The strand keeps one width from your name to the team's, so it bends without a kink; the team's name sits clear above
    it; the choice and Start stay in the first screen at 1440 by 900. */

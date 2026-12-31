@@ -135,3 +135,6 @@ or keeps someone out. Everything else is written here and does not hold anything
   in their own: the link does not say how many joined before them.
 - Four words with nothing after them pasted on the first screen are read as an invitation only when written with dashes,
   as Huddle shows them; typed with spaces they go into the field of Open an invitation.
+- Starting a team asks how its computers reach each other with nothing chosen. Choosing "None yet" for the person would save
+  a press, but two people in different places would then have a team that does not connect; left as the owner's choice.
+- At 720 px the team on the way in by a link stands below the form and is cut at the window's end.
