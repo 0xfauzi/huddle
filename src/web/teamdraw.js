@@ -159,7 +159,7 @@ G.draw=(M,o)=>{
  const actsH=s=>{const cx=G.cx3??=document.createElement('canvas').getContext('2d');cx.font='400 15px Host';const w=s.x?cx.measureText(s.x+(s.xl?' '+s.xl[0]:'')).width:0,n=w?Math.min(2,Math.ceil(w/Math.max(80,nameW-6))):0;cx.font='500 14px Host';const bw=(s.acts||[]).reduce((v,[t])=>v+cx.measureText(t).width+34,0)+10*Math.max(0,(s.acts||[]).length-1),b=bw>nameW?2:1;/* (a narrow column, a panel open: the buttons take two lines) */
   return 28+(n?19+n*21:0)+12+34*b+8*(b-1)+24};
  /* ---- rows: one even pitch; a word over a group that is set apart ---- */
- const P=big?(narrow?34:44):narrow?(tiny?44:52):80,axisH=tiny?40:46;
+ const P=big?(narrow?34:44):narrow?(tiny?44:52):80,axisH=tiny?40:big&&!narrow?64/* (the field that finds a person stands over the names) */:46;
  const Y={},heads=[];let y=axisH+(M.ropes.length||M.people.some(p=>p.solos.length)?(narrow?40:56):26);
  groups.forEach((g,gi)=>{
   if(gi&&g.head){y+=narrow?36:50;heads.push([g.head,y-(narrow?30:40)])}

@@ -126,7 +126,8 @@ R.access=(M,o)=>{const Wd=o.width,narrow=!!o.narrow,me=M.me,now=M.now;
    if(!narrow&&!t.live&&g.state!=='expired'&&(g.ended_at||0)-g.issued_at<4*MIN){t.endLeft=true;t.lw+=t.ew+4;t.ew=0}}}
  /* what the clock spans: from a little before the first right drawn to now, and on to a little after the last ring */
  const items=M.rows.flatMap(r=>r.items),firsts=items.map(t=>t.g.issued_at).filter(t=>t>=M.since);
- const ends=items.filter(t=>t.live).map(t=>t.g.expires_at),last=Math.max(now+15*MIN,...ends);
+ /* (a right not given yet lies on the strand itself, dotted, and makes no room: nothing moves while it is being chosen) */
+ const ends=items.filter(t=>t.live&&(t.g.state!=='give'||items.length===1)).map(t=>t.g.expires_at),last=Math.max(now+15*MIN,...ends);
  const first=firsts.length?Math.min(now-2*MIN,...firsts):now-HOUR,pad=Math.max(2*MIN,(now-first)*.15);
  const fut=last+Math.max(5*MIN,(last-now)*.06);
  /* the words before each thread need room left of it: the part before now widens for them (up to three quarters of
@@ -148,7 +149,7 @@ R.access=(M,o)=>{const Wd=o.width,narrow=!!o.narrow,me=M.me,now=M.now;
  const axisH=narrow?40:46;let y=axisH+(narrow?22:30);
  const threads=[];
  for(const r of M.rows){const col=D.col(r.name),mine=D.col(me),it=r.items;
-  for(const t of it){const g=t.g;t.x1=c.XF(g.issued_at);t.pre=g.issued_at<T0;t.x2=t.live?c.XF(g.expires_at):c.XF(g.ended_at);
+  for(const t of it){const g=t.g;t.x1=c.XF(g.issued_at);t.pre=g.issued_at<T0;t.x2=t.live?Math.min(c.XF(g.expires_at),endX-8):c.XF(g.ended_at);
    t.after=!narrow&&(g.state==='give'?t.x2+9+t.ew+t.lw+8<endX||t.x1-t.lw-10<0:t.x1-t.lw-10<0);if(t.after){t.ew+=t.lw+8;}
    /* the words after an ended thread never lie across now: when they would, they go after it */
    t.ex=g.late&&g.late.length?c.XF(g.expires_at)+9:t.x2+(t.live||g.late?9:g.state==='expired'?6:9);
@@ -163,7 +164,7 @@ R.access=(M,o)=>{const Wd=o.width,narrow=!!o.narrow,me=M.me,now=M.now;
    const lv=q=>q.live||q.x2-q.x1<ramp*4;
    const list=it.filter(q=>q.side===side).sort((a,b)=>(b.g.state==='give')-(a.g.state==='give')||(lv(b)-lv(a))||b.g.issued_at-a.g.issued_at);
    for(const t of list){let k=0;const a=t.x1-(t.after?0:t.lw+10),b=t.x2+(narrow?14:t.ew+18);
-    if(t.g.state==='give'){t.lane=1;L[0]=b;nUp=Math.max(nUp,1);continue}
+    if(t.g.state==='give'){t.lane=0;continue}
     while(L[k]!=null&&L[k]>a)k++;L[k]=b;t.lane=k+1;if(side==='they')nUp=Math.max(nUp,k+1);else nDn=Math.max(nDn,k+1)}}
   const yh=y+Math.max(1,nUp)*OFF+(narrow?2:4);r.y=yh;
   for(const t of it)t.y=yh+(t.side==='they'?-1:1)*t.lane*OFF;
@@ -207,7 +208,7 @@ R.access=(M,o)=>{const Wd=o.width,narrow=!!o.narrow,me=M.me,now=M.now;
    /* a wide, unseen stroke to point at or press */
    gHit.append(sv('path',{d:`M${xs} ${ty}H${live||give?t.x2:t.x2}`,class:'rg-hit','data-g':g.id}));
    threads.push({t,r,gg});
-   if(narrow)continue;
+   if(narrow||give)continue;/* (the panel says the one being given, in words) */
    /* the words: before the thread (or after its end, when there is no room before), and the end */
    const btn=h('button',{cls:'rg-tag'+(grey?' old':'')+(give?' give':''),'data-g':g.id,'data-k':'g:'+g.id,'aria-label':give?'Not given yet: '+R.sentence({...g,state:'live'},me):R.sentence(g,me)+(g.late?' '+R.late(g):''),on:()=>o.onSel?.(g)},
     t.side==='you'?[h('i',{},'you '),TAG[g.right](g)]:TAG[g.right](g));
@@ -376,7 +377,7 @@ function lede(M){const me=M.me,live=M.grants.filter(g=>g.state==='live'),gave=li
   const one=also.every(g=>Math.abs(g.expires_at-a.expires_at)<MIN);
   black=one?`${a.grantee} may ${C.list([a,...also].map(g=>R.may(g,me)))} until ${when(a.expires_at)}.`:`${a.grantee} may ${R.may(a,me)} until ${when(a.expires_at)}, and ${C.list(also.map(g=>`${R.may(g,me)} until ${when(g.expires_at)}`))}.`;
   /* the others who may do the very same as long are named with the first */
-  const same=first.slice(1).filter(g=>one&&!also.length&&R.may(g,me)===R.may(a,me)&&Math.abs(g.expires_at-a.expires_at)<MIN&&!gave.some(q=>q!==g&&q.grantee===g.grantee));if(same.length)black=`${C.list([a,...same].map(g=>g.grantee))} may ${R.may(a,me)} until ${when(a.expires_at)}.`;
+  const same=first.slice(1).filter(g=>one&&!also.length&&R.may(g,me)===R.may(a,me)&&Math.abs(g.expires_at-a.expires_at)<MIN&&!gave.some(q=>q!==g&&q.grantee===g.grantee));if(same.length)black=`${C.list([a,...same].map(g=>g.grantee).sort())} may ${R.may(a,me)} until ${when(a.expires_at)}.`;
   const others=first.slice(1).filter(g=>!same.includes(g));
   const soon=gave.filter(g=>g!==a&&!also.includes(g)&&g.expires_at-now<30*MIN).sort((x,y)=>x.expires_at-y.expires_at)[0];
   if(soon)black+=` ${soon.grantee}\u2019s right to ${R.may(soon,me).replace(/ in full$/,'')} runs out at ${hm(soon.expires_at)}.`;

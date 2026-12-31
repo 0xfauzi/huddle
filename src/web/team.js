@@ -438,7 +438,7 @@ S.draw=()=>{if(!T){D.mount(h('section',{id:'team'},h('p',{cls:'lead9'},err||'Rea
  /* (a big team: the field and Invite someone, then the icons, two groups that keep one line while it holds) */
  const find=big?D.field('sm tm-find','Find a person',{placeholder:'Find a person',value:ui.find,input:v=>{ui.find=v;mark(true)},enter:()=>{const r=C.$('#team .tm-r:not(.tm-miss)');if(r)openName(r.dataset.who)}}):null,
   lone=M.people.every(p=>p.me||p.removed)&&!M.people.some(p=>p.solos.length)&&!hadAny(C.me()),inv=lone?null:K.act('invite','Invite',()=>openPanel('invite',null),{key:'tm:invite',label:'Invite someone'}),comp=tiny&&big?null:K.ib('computer','This computer',()=>HUD.nav.place('computer'),{key:'tm:computer',cls:'q'});
- const acts=h('div',{cls:'tm-acts kl9'+(narrow?' nar':'')+(big?' big':'')},...(big?[h('div',{cls:'tm-g'},find,inv),h('div',{cls:'tm-g'},comp,...rest)]:[inv,h('span',{cls:'tm-ics kl9'},comp,...rest)]));
+ const acts=h('div',{cls:'tm-acts kl9'+(narrow?' nar':'')+(big?' big':'')},...(big?(narrow?[h('div',{cls:'tm-g'},find,inv),h('div',{cls:'tm-g'},comp,...rest)]:[h('div',{cls:'tm-g'},inv,h('span',{cls:'tm-ics kl9'},comp,...rest)),h('div',{cls:'tm-g'},find)]):[inv,h('span',{cls:'tm-ics kl9'},comp,...rest)]));
  const side=panel?sidePanel(M):null;
  D.mount(sec,side);
  if(side&&!narrow)document.body.classList.add('side9on');else document.body.classList.remove('side9on');
