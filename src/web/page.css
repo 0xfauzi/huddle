@@ -2441,3 +2441,4 @@ header.kl9>.kb9,header .kl9>.kb9,header .kl9>.told9a .kb9{align-self:center;marg
 .wt9d .wt-l{stroke-width:3}.wt9d .wt-a{animation:wt-a 2.4s linear var(--w9) infinite}.wt9d .wt-a.n1{animation-delay:calc(var(--w9) - 1.2s)}@keyframes wt-a{0%{transform:translate(86px,10px) scale(.2)}22%{transform:translate(68px,10px)}78%{transform:translate(24px,10px)}100%{transform:translate(6px,10px) scale(.2)}}
 .k-agent .wt-n{transform-box:fill-box;transform-origin:center;animation:wt-n 1.2s ease-in-out var(--w9) infinite alternate}@keyframes wt-n{to{transform:scale(1.3)}}
 @media(prefers-reduced-motion:reduce){.wt9d *{animation:none!important;transition:none!important}.wt9d .wt-a.n0{transform:translate(28px,10px)}.wt9d .wt-a.n1{transform:translate(58px,10px)}}
+.wait9.late9{animation:late9 .2s cubic-bezier(.2,.75,.2,1) .3s backwards}@keyframes late9{from{opacity:0}}.cell>.wait9{padding:4px 0}
