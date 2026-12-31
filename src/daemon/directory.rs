@@ -532,6 +532,7 @@ impl Daemon {
             crate::together::FEATURE.into(),
             crate::together::ASK_FEATURE.into(),
             crate::together::FINE_FEATURE.into(),
+            crate::together::LONGER_FEATURE.into(),
             crate::together::DECIDE_FEATURE.into(),
             crate::together::POINT_FEATURE.into(),
             crate::tasks::FEATURE.into(),

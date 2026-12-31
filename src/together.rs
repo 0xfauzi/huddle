@@ -19,6 +19,8 @@ pub const MAX_ANSWER: usize = 1000;
 /// Announced by an engine that takes a guest's word about a request that waits for the host (`Frame::Fine`): a
 /// together-v1 engine without it would drop the word without a sign, so the guest is told instead.
 pub const FINE_FEATURE: &str = "fine-v1";
+/// Announced by an engine that takes a guest's ask to go on before their rights run out (`Frame::Longer`).
+pub const LONGER_FEATURE: &str = "longer-v1";
 /// Announced by an engine that takes a decision a guest wrote down (`Frame::Decided`).
 pub const DECIDE_FEATURE: &str = "decide-v1";
 /// A guest's word with "it is fine" or "deny it", at most (characters).
@@ -103,6 +105,10 @@ pub enum Frame {
         #[serde(default, skip_serializing_if = "String::is_empty")]
         words: String,
     },
+    /// A guest whose rights in the live session `session` run out asks its host to let them go on (`what`: `ask`), or
+    /// the host says not now (`no`). It gives no right (src/daemon/longer.rs). Only on links that announced
+    /// `LONGER_FEATURE`.
+    Longer { session: String, what: String },
     /// Writing together in a live session: a change to a shown box, the whole box, or asking for it (`together_text`).
     Text(crate::together_text::TextFrame),
     /// A person points at a line of a session (`daemon::point`): from the pointer's computer to the host's, and from
@@ -445,6 +451,12 @@ impl Frame {
                     return None;
                 }
                 Frame::Wheel { session, what }
+            }
+            Frame::Longer { session, what } => {
+                if !short_id(&session) || !matches!(what.as_str(), "ask" | "no") {
+                    return None;
+                }
+                Frame::Longer { session, what }
             }
             Frame::Decided { session, words } => {
                 let words = plain(&words, 400);

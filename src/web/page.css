@@ -208,6 +208,7 @@ body.bare header{display:none}
 /* being done: the ring breathes, as the restart's does */
 .do9{padding:10px 0 6px}.do9 .go9{margin:0 0 12px}.do9 p{margin:0;color:var(--mid)}.do9 b{display:block;color:var(--ink)}
 /* waiting: the dot (draw.js D.light) goes along the line once in 2.4 s. Flat: no fade anywhere on the page */
+.lit9.rst9 path{animation-name:rst9;animation-duration:6s}@keyframes rst9{0%{stroke-dashoffset:0;stroke-width:0}4%,20%{stroke-width:var(--w)}25%,100%{stroke-dashoffset:var(--l1);stroke-width:0}}
 .lit9 path{stroke-width:0;animation:lit9 2.4s cubic-bezier(.4,.1,.6,.9) infinite}@keyframes lit9{0%{stroke-dashoffset:0;stroke-width:0}16%,84%{stroke-width:var(--w)}100%{stroke-dashoffset:var(--l1);stroke-width:0}}
 /* words that wait are followed by their line, as a name is by its strand: never under them, where a line means a link. It takes no room, so nothing moves when it goes */
 .wy9::after{content:'';display:inline-block;vertical-align:middle;margin:0 -92px 0 12px;width:80px;height:2px;border-radius:2px;background:linear-gradient(var(--me9,var(--ink)),var(--me9,var(--ink))) no-repeat,var(--life);background-size:14px 2px,auto;animation:wy9 2.4s cubic-bezier(.4,.1,.6,.9) var(--w9,0s) infinite}
@@ -936,7 +937,7 @@ button.mr9b:hover .mr9n b{text-decoration:underline;text-decoration-thickness:2p
 .mx9r{display:flex;gap:12px;margin:6px 0 0 -14px}.mx9r.no9{margin-left:0}.mx9g{flex:none;overflow:visible}
 .mx9w{display:block;font-size:14px;line-height:22px;color:var(--mid)}.mx9w.mg{font-weight:600;color:var(--ink)}
 .mx9a{display:flex;gap:18px;margin:2px 0 -6px -3px}.mx9e{margin:-6px 0 6px -3px}
-.mx9to{display:flex;align-items:flex-end;gap:4px;margin:0 0 6px}.mx9to textarea{background:none;color:var(--ink);flex:1;min-width:0;height:38px;padding:4px 0 5px;border:0;border-bottom:3px solid var(--mine);font:400 17px/26px Host;overflow:hidden;resize:none}.mx9to textarea:focus-visible{outline:none;box-shadow:inset 0 -2px var(--mine)}
+.mx9to{scroll-margin:20px 0;display:flex;align-items:flex-end;gap:4px;margin:0 0 6px}.mx9to textarea{background:none;color:var(--ink);flex:1;min-width:0;height:38px;padding:4px 0 5px;border:0;border-bottom:3px solid var(--mine);font:400 17px/26px Host;overflow:hidden;resize:none}.mx9to textarea:focus-visible{outline:none;box-shadow:inset 0 -2px var(--mine)}
 /* "Write": the last item of the project's people line */
 #who .mw9go .ka9{color:var(--ink)}#who .mw9p{margin-left:8px;font-size:14px;color:var(--ink);white-space:nowrap}
 #cv>section.sess>svg,#cv>section.sess>.lb{transition:opacity .2s}
@@ -1536,6 +1537,12 @@ textarea.f9{resize:none;overflow:hidden;min-height:0;display:block;white-space:p
 /* ---- the wheel (wheel.js): asked, offered, when this turn ends, why ---- */
 #todo>.wh9,#todo>.wh9u,#todo>.wh9w{margin-left:22px}
 .wh9{margin:0;font-size:14px;line-height:19px;color:var(--ink);text-wrap:pretty}
+/* until when a guest may be here, at their own row, with what lets them go on (longer.js): under the name, beside the band's words, so the name stays on its strand; the band's words then keep to the band */
+#ends .end .lg9{position:absolute;left:22px;top:calc(50% + 18px);display:inline-flex;align-items:center;gap:8px;font-size:13px;line-height:18px;color:var(--mid);white-space:nowrap}#ends .end .lg9 .ka9{min-height:28px;gap:3px;font-size:13px}#ends .end:has(.lg9) .kn9 .sd{white-space:normal;width:100%}
+@media(max-width:1399px){/* no room for the word beside the band: the icon alone, named */#ends .end .lg9 .ka9 span{display:none}}
+/* no band in the row (they are away): on the row itself, as the rows stand closer then */#ends .end:not(:has(.kn9)) .lg9{position:static;margin-left:auto;gap:0}#ends .end:not(:has(.kn9)) .lg9 .ka9 span{display:none}
+.lg9r{display:flex;flex-wrap:wrap;gap:0 18px}
+@media(max-width:899px){/* the band has a line of its own here: beside the name */#ends .end .lg9{position:static;margin-left:auto}#ends .end .lg9 .ka9{min-height:0;margin:-8px 0}#ends .end:has(.lg9) .kn9{order:2}}
 .wh9u{margin:0;font-size:15px;line-height:20px}.wh9u .lnk{font-size:15px}
 #todo>.wh9+.wh9{margin-top:-10px}
 .wh9w .wh9l{display:block;font-size:13px;color:var(--mid);margin-bottom:2px}
@@ -1616,7 +1623,7 @@ textarea.wtx9::selection{color:transparent;background:color-mix(in srgb,var(--mi
 #cv section.fold9 .fl9 b::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--who);margin-right:6px}
 #cv .en.fold9 .tk{font-size:15px}
 #cv>section.sess.mw9dim{opacity:1}
-.mx9g.go9 .mr9ln{stroke-dasharray:12 80;animation:mx9go 1.1s linear infinite}@keyframes mx9go{from{stroke-dashoffset:12}to{stroke-dashoffset:-50}}@media(prefers-reduced-motion:reduce){.mx9g.go9 .mr9ln{animation:none}}
+.mx9r.mxln{display:block;margin-left:-14px}.mx9r.mxln .rch9{margin:0 0 2px}.mx9r.mxln .mx9w{padding-left:14px}
 .mw9was>*{transition:none!important}.mw9dim>svg{opacity:.18}.mw9dim>.lb,.mw9dim>.en{opacity:.3}
 /* Find: a field in the tabs' place */
 #find9{margin-left:14px;color:var(--mid)}#find9:hover{color:var(--ink)}
@@ -2055,7 +2062,7 @@ ul.tsk9f{display:block;list-style:none;margin:0;padding:0;font-size:14px;line-he
 .hap9r,.hap9g,.hap9l>.hap9e{display:grid;grid-template-columns:52px 22px minmax(0,1fr);align-items:baseline;padding:4px 0;font-size:14px;line-height:19px;color:var(--mid)}
 .hap9r time,.hap9g time{font-variant-numeric:tabular-nums;color:var(--mid)}.hap9r>i{align-self:start;margin-top:8px;/* on the first line's words */width:14px;height:3px;border-radius:2px;background:var(--who)}
 .hap9r .nwrap9,.mw9l2 .nwrap9{white-space:nowrap}.hap9r b{font-weight:600;color:var(--ink)}
-.hap9r .hap9n,.hap9now .hap9n{font-size:14px;color:var(--ink)}.hap9w{color:var(--ink)}.hap9w q{quotes:'\201C' '\201D';color:var(--ink)}.hap9r small{display:block;font-size:13px;line-height:18px;color:var(--mid)}
+.hap9r .hap9n{font-size:14px;color:var(--ink)}.hap9w{color:var(--ink)}.hap9w q{quotes:'\201C' '\201D';color:var(--ink)}.hap9r small{display:block;font-size:13px;line-height:18px;color:var(--mid)}
 .hap9c{min-width:0;overflow-wrap:anywhere;color:var(--ink)}
 .hap9g span{grid-column:3;color:var(--ink);font-weight:500}.hap9g{border-top:1px dashed var(--bar);border-bottom:1px dashed var(--bar);margin:4px 0}
 .hap9l>.hap9e{display:block;color:var(--mid);font-size:15px;line-height:21px;max-width:60ch}
@@ -2369,7 +2376,7 @@ ul.opts9:is(.theirs9 *) li{color:var(--ink);border-left-color:var(--bar)}#map:no
 }
 #find9a{position:fixed;left:0;right:0;top:var(--hd9,58px);z-index:20;background:var(--bg);max-height:calc(100vh - var(--hd9,58px) - 80px);overflow:auto;border-bottom:1.5px solid var(--ink)}
 header.finding9~#scroll,header.finding9~#dock{opacity:.28;transition:opacity .18s}
-@media(min-width:900px){header>h1:not(.sr),#plist>button[aria-pressed]{position:relative;top:-3px}}/* (the names' baseline on the tabs') */
+@media(min-width:900px){header>h1:not(.sr),#plist>button[aria-pressed]{position:relative;top:-3px}#plist>button[aria-pressed]{top:-2px}}/* (the names' baseline on the tabs') */
 /* under an open panel nothing can be pressed or reached with the keyboard: it is there again, in its place, when the panel closes */
 @media(min-width:900px){#proj:has(#side:not(.in)) :is(#cv .en,#cv .zr9,.hap9go,.tsk9a,.hap9k),#p9:has(#side9) :is(.tm-r,.tm-acts){visibility:hidden}}
 @media(min-width:900px){#side9b~#find9f{margin-left:0}#waits:not([hidden])~#find9f{margin-left:28px}}
@@ -2409,6 +2416,11 @@ header.kl9>.kb9,header .kl9>.kb9,header .kl9>.told9a .kb9{align-self:center;marg
 .door9{display:block}.en>.door9w{position:absolute;left:0;top:100%;width:calc(100% - 90px);font-size:14px;line-height:19px;margin-top:4px}.door9.sm9~.door9w{position:static;display:block;width:auto}.door9>b{line-height:22px;white-space:nowrap}.door9l{display:flex;justify-content:space-between;align-items:baseline;gap:16px;min-height:22px;line-height:22px}.door9l{position:relative}.door9l .k{position:absolute;right:0;top:2px;margin:0}.door9.sm9 .door9l .k{position:static;margin:4px 0 0 auto}.door9l .lnk{flex:none;font-size:14px}
 .door9.new9>b,.door9.new9>.door9l{animation:door9 .2s var(--d9,0s) backwards}@keyframes door9{from{opacity:0}}
 @media(prefers-reduced-motion:reduce){.rch9 *{animation:none!important;transition:none!important}.door9.new9>*{animation:none!important}}
+/* ---------- the header's line of what waits: alive and quiet (told.js) ---------- */
+/* ---------- being read: nothing is said for the first 300 ms; then the field's own line shows that it looks ---------- */
+.slow3r{animation:slow3r .3s step-end}@keyframes slow3r{from{visibility:hidden}to{visibility:visible}}
+.sr9l{position:relative}.sr9lk .sr9l::after{content:'';position:absolute;left:0;bottom:-1.25px;width:64px;height:4px;border-radius:2px;background:var(--ink);animation:sr9lk 1.8s cubic-bezier(.4,.1,.6,.9) infinite}@keyframes sr9lk{0%{left:0;transform:scaleX(0)}16%,84%{transform:none}100%{left:calc(100% - 64px);transform:scaleX(0)}}
+@media(prefers-reduced-motion:reduce){.sr9lk .sr9l::after{animation:none}}
 /* (a phone: the two ways stand under each other, each whole) */
 @media(max-width:559px){#dock #next:has(.fm8){grid-template-rows:auto auto auto auto}#dock #next:has(.fm8)>.act>.fm8{flex-wrap:wrap;height:auto;min-height:34px;gap:0 16px}#dock .fm8>*{min-height:28px;max-width:100%}#dock .fm8 .md9l{max-width:calc(100vw - 32px)}}
 /* (and a person's name stands over their band there: the column has no room for both on one line) */

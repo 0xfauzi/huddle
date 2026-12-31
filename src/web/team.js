@@ -522,6 +522,7 @@ const words9=(K,who)=>{const kl=(m,isNew)=>h('span',{cls:'kl'},m.machine+' ',h('
  return[h('ol',{cls:'words9 mono','aria-label':'The twelve words'},K.words.map(w=>h('li',{},w))),
   h('div',{cls:'keys9'},h('div',{},h('span',{},'Yours'),h('span',{},K.mine.map(m=>kl(m)))),h('div',{},h('span',{},`${who}\u2019s`),h('span',{},K.theirs.map(m=>kl(m,m.compared===false&&K.theirs.some(x=>x.compared))))))]};
 /* ---------- the panel ---------- */
+let IN9='';
 function sidePanel(M){const k=ui.panel,w=ui.who,p=T.people.find(q=>q.name===w),S9=[],me=C.me();
  if(k==='w9'||k==='h9'){const WR=HUD.screens.write;return h('aside',{id:'side9','aria-label':k==='w9'?'Write':'Held for you'},k==='w9'?WR.panel({close}):WR.heldPanel({close,change:()=>HUD.nav.place('computer')}))}
  const top=(t,as,o={})=>{S9.push(HUD.kit.ib('x','Close',close,{key:o['data-k']||'side9-close',cls:'shut'}),h('h2',{tabindex:-1,'data-k':'side9-h'},t));if(as)S9.push(h('p',{cls:'as'},as))};
@@ -582,7 +583,7 @@ function sidePanel(M){const k=ui.panel,w=ui.who,p=T.people.find(q=>q.name===w),S
    S9.push(D.row(none?D.win(match,1):match,D.btn('They do not',()=>{ui.cmpBad=true;C.redraw()},'k o')));
    if(ui.cmpBad)S9.push(h('div',{cls:'sure'},h('p',{},`Then someone may be in ${T.name} as ${w}, or as you. Give ${w} nothing until you know. If ${w} does not know one of these computers, take it out.`),D.row(...ms.map(m=>D.btn(`Take out ${m.name}`,()=>{ui.panel='person';ui.sureMachine=m.name;C.redraw();requestAnimationFrame(()=>{const q=C.$('#side9 .sure');q?.scrollIntoView({block:'center'});q?.querySelector('button')?.focus({preventScroll:true})})},'k o')))))}}
  else if((k==='person'||k==='give')&&p){personPanel(S9,M,w,p,k==='give',top,inSince)}
- const a=h('aside',{id:'side9','aria-label':'Details'},...S9);if(D.narrow())requestAnimationFrame(()=>a.scrollIntoView({block:'start',behavior:'auto'}));return a}
+ const a=h('aside',{id:'side9','aria-label':'Details'},...S9);/* (once, as it opens: drawn again, it stays where it is read) */const k9=(ui.panel||'')+':'+(ui.who||'');if(D.narrow()&&(IN9!==k9||!C.$('#side9')))requestAnimationFrame(()=>a.scrollIntoView({block:'start',behavior:'auto'}));IN9=k9;return a}
 /* A person, in the agreed order (design3 team-bob, person-gus, give, offline, remove): since when and who let them in;
    what is true of them now; their 13 days; their computers; what they may do in your sessions, with Take back each,
    and Give them more; what you may in theirs; how their agents' messages are handled here; taking them out. Giving

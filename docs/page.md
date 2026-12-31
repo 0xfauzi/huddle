@@ -400,7 +400,10 @@ whether their page is open or not, and with their computer off (then it waits, a
   Answer where the field is not right under it. **The field stands at the end of the exchange**, also when nothing is
   written yet: "Write to alice", or "Answer alice" when a person's message is the last (it is then sent as the answer
   to that one). At the press the words stand in the exchange as a row on its way and the field is empty for the next;
-  that same row then says how far it got. Refused, the words are back in the field, with the reason. The file icon
+  that same row then says how far it got. Its line is the
+  writer's own strand, coming from the right towards the other's: the gap is how far it has got as far as Huddle knows, a
+  ring says it was seen, the two meet when it is answered, and it lies still while their computer is away. Older ones keep
+  the same drawing, small and at rest. Refused, the words are back in the field, with the reason. The file icon
   takes what is written to Write, where files go with it. What your agents wrote to alice is in it too ("Your Claude Code in api-claude"), with her answers to them ("alice
   to your Claude Code in api-claude"), which went to that agent and are not yours to answer. It reads
   `GET /api/write/between`, kept 30 days (`mail_kept`). "Read what you and alice wrote" opens the person panel with the
@@ -658,6 +661,12 @@ naming carol and the session) and **Not now**. Under the box carol reads how it 
 web-claude at 19:47. bob has not answered yet.", Withdraw), and once bob shares it, Join. With an older Huddle on
 bob's computer the page shows Ask to join, as before.
 
+## When a guest's time runs out (`longer.js`, daemon `longer.rs`)
+What it does is in docs/together.md, section 10. Where it stands: the host's "until 17:20" and **Go on** are at the
+person's own row, under the name (beside it below 900 wide; the icon alone below 1400), clear of the band and its words.
+What the guest reads, and who ran out or asks, is in the right column under the people. An ask is black, as anything that
+waits for the person. Proved by `tests/e2e/rights_end.py`.
+
 ## The wheel (phase 10, `wheel.js`, daemon `wheel.rs`)
 Who drives a live session, in the right column of both pages, beside the strands of the braid.
 - **Let drive while a turn runs.** The host's Let drive does not stop the turn: both pages say "alice drives when this
@@ -894,8 +903,15 @@ the panel over the right column; what was asked stands under the day's rows, "Wo
   restart ("bob is blocked on work you asked for in api"), under the project's "answers" choice. Until they read it
   the header's line names the task as it does a message, where its row is not in view. Blocked waits for
   the asker: it is counted until it moves on. Finished and declined are new and wait for nothing: they are not
-  in the tab's count. Opening its row, "Answer bob" or "Seen" reads it; that is kept on this
-  computer, by the answer's id, so a newer answer is new again (`task_heads.read`).
+  in the tab's count. Opening its row, "Answer bob" or "Seen" reads it; that is kept
+  by the answer's id, so a newer answer is new again (`task_heads.read`), and goes to the person's other computers with
+  the task, so it is new once.
+- **A Huddle too old for tasks.** An ask made while it is known is refused with a sentence. One asked while that
+  computer was away says so on its line once it is back: "It did not reach bob: bob's Huddle is too old to take tasks.
+  It goes by itself once bob updates Huddle.", with Write to bob beside it (a message with the task in it). It waits for
+  the asker, and the agent that asked is told.
+- **The notification.** A press opens the day of the task's project, at its row (`foryou.rs`, `Thing::opens`): so
+  does a press on anything else that stands on one project's day.
 
 ## The guide (`guide.js`)
 

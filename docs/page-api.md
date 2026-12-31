@@ -146,6 +146,7 @@ must tell refusals apart, `why` says which (`e.why` in `api.js`).
 | `access(person)` | `GET /api/access(?person=)` | | the drawing of what was given and got; below |
 | `rights(person)` | `GET /api/rights`, `/api/settings`, `/api/projects`, `/api/view` | | `{gave, got, max_hours, projects, sessions, inbound, inbound_default}`: what the Team panel reads today; `access()` holds all of it and more |
 | `grant(to, right, project, minutes, session)` | `POST /api/rights/give` | `{to, right, minutes}` and `session` (its `id` from `access().sessions`), `project`, or both | `{confirm}`; refused: `{error, why}` |
+| `grants(to, rights, project, minutes)` | `POST /api/rights/give` | the same with `rights: [..]` in place of `right` | `{confirm}`: one window that names each right not held that long already, and one ordinary grant for each, all or none. Refused where a passkey stands in for the window: give them one at a time |
 | `revoke(grant)`, `drop(grant)` | `POST /api/rights/take` | `{grant}` | `{said, taken}` |
 | `revokeAll(person)` | `POST /api/rights/take` | `{to}` | `{said, taken}` |
 | `revokeEverything()` | `POST /api/rights/take` | `{all: true}` | `{said, taken}`: given and got |
@@ -218,6 +219,25 @@ drive or watch in full in your sessions.", "You dropped what bob gave you: ...")
 grantee, late, would_have_ended}]`: `late` names the computers that enforce it and have not heard yet (they stop when
 they next hear from this computer or the grantee's, at the latest at `would_have_ended`). Nothing matching: `taken: []`
 and a `said` that says so.
+
+### `GET /api/longer?session=`
+
+Until when the guests of a live session may be in it (docs/together.md, section 10; `longer.js` reads it every 2 s).
+
+```
+// on the host's computer
+{guests: [{person, here, until, soon, first,   // the first of their rights to end, and whether that is said yet
+           asked}                              // since when they ask to go on, or null
+          {person, here, over, back, rights, asked}]}  // it ran out at `over`; `back`: given again, they can join
+// on a guest's
+{mine: {host, watch: {until, soon, ended}, drive, approve,   // drive and approve as watch
+        takes,                                 // yes, old (the host's Huddle cannot be asked), away
+        asked, no}}                            // when it was asked, and when the host said not now
+```
+
+`POST /api/longer {session, what, person?}`: `ask` (a guest's), `no` (the host's: not now), `on` (the host's: let
+`person` go on, `{said, confirm}`: Huddle's window names each right and until when). In `api.js`: `longer(session)`,
+`goOn(session, what, person)`.
 
 ### `GET /api/reach?person=`
 
@@ -538,13 +558,15 @@ search (DESIGN.md, "Finding something again"). A project the person is not in is
 Routes in `src/daemon/web/tasks.rs`; the same acts as `huddle task` and the agents' tools (IPC `Request::Task`).
 
 - `GET /api/tasks?project=` the project's tasks, settled ones included: `{tasks: [{id, project, project_name, kind:
-  "task"|"handover", title, from, to, to_session, agent, state, line, left, arrived, away, news, at, draft, mine,
+  "task"|"handover", title, from, to, to_session, agent, state, line, left, arrived, away, old, news, at, draft, mine,
   repo, branch, unread, last: {kind, by, agent, words, at}, can: [act]}]}`. `unread` is the id of an answer (blocked,
-  result, decline) to what this person asked, until they read it, else null. `GET /api/tasks?id=` one task whole, with `goal`, `done_when`, `handover`, `task`,
+  result, decline) to what this person asked, until they read it, else null. `old`: it did not reach the other person,
+  whose Huddle is too old for tasks. `GET /api/tasks?id=` one task whole, with `goal`, `done_when`, `handover`, `task`,
   `elsewhere` and `events`.
 - `POST /api/tasks` with `{act: "ask"|"send"|"discard"|"answer"|"read"|"context", ...}`; a body over 24 KB is refused (413).
   An answer is `{act: "answer", id, kind: "take"|"decline"|"progress"|"blocked"|"result"|"cancel", words}`;
-  `{act: "read", id, event}` marks the answer `event` read on this computer.
+  `{act: "read", id, event}` marks the answer `event` read, on this
+  person's other computers too.
 - The stream sends `{"k": "tasks", "seq": N}` when a task changes, and every 30 s.
 
 ## Writing and held messages

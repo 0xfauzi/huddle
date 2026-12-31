@@ -30,13 +30,8 @@ or keeps someone out. Everything else is written here and does not hold anything
 - Quiet hours are typed as 24-hour times (22:00); "10pm" is refused with a line that says how to write it.
 - The theme's own check (`theme/check.js` beside the prototypes) was not at hand in this container, so the project
   panel's new part was checked by eye at 200% only.
-- Work asked for: a task asked while the other computer is away, whose Huddle then turns out to be too old for tasks,
-  never arrives, and the asker is not told; an ask made while both are linked is refused with a sentence.
 - Work asked for: taking someone out of a project does not bump the tasks' sequence; the page reads again when the
   project's people change and every 30 s.
-- Work asked for: a press on the computer's own notification of a task opens the project day in view, not always the
-  task's project; the header's line opens the right one.
-- Work asked for: what became of a task is read on one computer at a time; a person with two sees it as new on each.
 - What happened today: a teammate's lines have no branch, as their computer does not send it; the strands of the day
   are not narrowed with the lines.
 - Work asked for: Taken and Blocked draw the same line; the words say which. A drawing for blocked needs a mark
@@ -47,8 +42,6 @@ or keeps someone out. Everything else is written here and does not hold anything
   busy computer; the next run was right). The lines themselves were right.
 - An invitation opened on a computer whose Huddle is newer than the maker's says the maker's computer did not answer,
   not that its Huddle is too old to make one.
-- An invitation's rights last at most the person's grant setting (8 hours by default) from opening: a longer session
-  outlives them, and the page has no way yet to give them again but a new invitation.
 - A folder without a git remote cannot be invited into; the start refuses it in words rather than offering to add one.
 - Writing together: a host restart ends the session as before, so both_write.py checks a guest's restart and lost link,
   not the host's; and the forged checks use the page's API and a stale signature, not a frame replayed on the wire
@@ -76,8 +69,8 @@ or keeps someone out. Everything else is written here and does not hold anything
   screen only as far as Start a team without a session; the invitation's screens are walked by page_invited.py.
 - docs/two-person-test.md still walks the longer way in (a team link, twelve words first, the wheel). It works, but the
   start of docs/get-started.md is the way to try first.
-- Panels: raising a person's band by more than one stop asks one window per right; one window naming several rights
-  would need the daemon to take several rights in one grant.
+- Panels: with a passkey in place of Huddle's window, raising a person's band by more than one stop, or letting them go
+  on with more than one right, asks once per right: each answer is a proof of one grant, which other computers check.
 - Panels: the project panel is 127 words of 185 (bob picked: 139 of 207), not yet half; about 45 are the notices' part.
 - Panels: the day's notice that nobody may approve hides while the project's panel is open (said there, once); with
   the panel closed it stands at the top as before.
@@ -110,8 +103,6 @@ or keeps someone out. Everything else is written here and does not hold anything
   its folders (`HUD.screens.theirs`), whose times are those of the turn, not of the file. The second has its own place in
   the way back and in the checks of large projects, so making them one is a piece of work of its own.
 - The look: the messages (write.js) keep a few underlined actions.
-- At 720 the header's Find (parts.js) stands right of the zoom tabs, so session_last.py's "tabs keep their place at the
-  right edge" reads 69 px; it reads the same with the page files from before this look.
 - Writing together at 720 and below, the line under a person's band shows only on hover, focus and while it waits for
   Huddle's window: the strands stand closer there.
 - tests/web/run.js (the page on a stub, not in CI) has fallen behind the page: "Give it to", "Give ben more" and "Try now"
