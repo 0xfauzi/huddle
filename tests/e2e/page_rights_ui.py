@@ -197,19 +197,17 @@ def part_person():
         words(P, "alice", "bob's panel")
         P.shot("alice", "bob")
 
-        # Team, bob: what he may do in api is a band in his colour. Raising it to drive asks the window for each right
-        # it adds (watch in full, then drive); lowering it takes back at once, with no window.
+        # Team, bob: what he may do in api is a band in his colour. Raising it to drive asks one window, which names each
+        # right it adds (watch in full and drive); lowering it takes back at once, with no window.
         P.click("alice", "Team", within="Zoom", withinRole="navigation")
         P.click("alice", "bob")
         P.see("alice", "bob may, in your sessions", ms=20000)
         P.click("alice", "What bob may do in api: Drive when you let them", within="What bob may do in api", withinRole="group")
         c1 = code_on(P, "alice")
         first = P.answer_window("alice", c1, False)
-        P.check("raising the band to drive: the window asks first for watching in full", "bob" in first, first)
-        until(lambda: mine(access(P, "bob"), right="watch-full", grantor="alice", live=True), 20)
-        c2 = until(lambda: (lambda c: c if c and c != c1 else None)(P.code_shown("alice", ms=500)), 20)
-        second = P.answer_window("alice", c2, False) if c2 else ""
-        P.check("... then for driving", "bob" in second and second != first, second)
+        P.check("raising the band to drive: one window names watching in full and driving, and not approving",
+                "bob" in first and "Watch in full:" in first and "Drive:" in first and "Approve commands:" not in first, first)
+        P.check("... and no second one comes", not until(lambda: (lambda c: c if c and c != c1 else None)(P.code_shown("alice", ms=500)), 4))
         both = lambda: {g["right"] for g in mine(access(P, "bob"), grantor="alice", live=True)}
         P.check("bob's daemon: he may watch in full and drive, over all of api", until(lambda: both() == {"watch-full", "drive"}, 20)
                 and not any(g.get("session") for g in mine(access(P, "bob"), grantor="alice", live=True)), both())
@@ -269,6 +267,7 @@ def part_checks():
         g.wait(60)
 
         place(P, "alice", "computer")
+        press(P, "alice", "Network, storage, leaving")
         press(P, "alice", "The record of approvals")
         copy = os.path.join(P.D, "alice-record.json")
         r = P.B("download", "alice", text="Save a copy without commands and paths", path=copy)
@@ -276,6 +275,7 @@ def part_checks():
         P.check("alice saves her record with the commands left out, from her page", r.get("ok") and body
                 and "git push" not in body and "huddle-approval-record" in body, (r, body[:200]))
         place(P, "carol", "computer")
+        press(P, "carol", "Network, storage, leaving")
         press(P, "carol", "The record of approvals")
         # checked in place under the record, as ?p9=record-check
         press(P, "carol", "Check a copy someone sent you")

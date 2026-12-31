@@ -720,6 +720,18 @@ impl Daemon {
         true
     }
 
+    /// The live session `session` this computer is in, or was in last, over or not: the host's machine, the host, the
+    /// repository, and whether it is over for this computer.
+    pub(super) fn live_guest_seat(&self, session: &str) -> Option<(EndpointId, String, Option<String>, bool)> {
+        let l = self.live.lock().unwrap();
+        let g = &l.guest;
+        if g.session != session || session.is_empty() {
+            return None;
+        }
+        let (origin, info) = (g.origin?, g.info.as_ref()?);
+        Some((origin, info.host.clone(), info.repo.clone(), g.over() || g.left.is_some()))
+    }
+
     /// The live session joined from here, if it is `session` and has not ended: the host's machine and the host.
     /// `session` empty: whichever it is. Also the session's id.
     pub(super) fn live_guest_host(&self, session: &str) -> Option<(EndpointId, String, String)> {
@@ -4641,14 +4653,14 @@ fn new_session_id() -> String {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::super::joined::tests::*;
     use super::*;
     use crate::net::Wire;
     use std::path::Path;
 
     /// alice's web-1 live on a stand-in engine, her terminal (`HOST_CONN`) its bound view.
-    async fn live(w: &World) -> Arc<Run> {
+    pub(in crate::daemon) async fn live(w: &World) -> Arc<Run> {
         live_as(w, crate::agent::CLAUDE_CODE, None).await
     }
 
@@ -4774,7 +4786,7 @@ mod tests {
     }
 
     /// bob joins the live web-1, under a watch-full grant.
-    async fn bob_in(w: &World) {
+    pub(in crate::daemon) async fn bob_in(w: &World) {
         grant(w, "bob");
         let b = w.b.clone();
         let task = tokio::spawn(async move { b.join_session(JOIN_CONN, "alice", "web-1").await });
@@ -6063,6 +6075,66 @@ mod tests {
         w.a.joined.lock().unwrap().hosted.get_mut(&w.id).unwrap().away.values_mut().for_each(|a| a.grant = "x".into());
         link_back(&w);
         assert!(!w.b.guest_writes());
+    }
+
+    /// Letting someone go on (`daemon::longer`) and holding what an away guest had do not get in each other's way.
+    #[tokio::test]
+    async fn a_right_that_runs_out_while_its_guest_is_away_is_offered_again_and_one_taken_back_is_not() {
+        let (min, hour) = (60_000, 3_600_000);
+        let over = |w: &World| {
+            let s = w.a.longer_state(&w.id);
+            s["guests"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter(|g| g["over"].is_i64())
+                .map(|g| g["rights"].to_string())
+                .collect::<Vec<_>>()
+        };
+        // Away for a moment: still until when, and the host can let him go on; what is held stands as it was.
+        let w = world();
+        let run = live(&w).await;
+        bob_writes(&w).await;
+        link_closes(&w);
+        let s = w.a.longer_state(&w.id);
+        assert!(s["guests"][0]["person"] == "bob" && s["guests"][0]["until"].is_i64(), "{s}");
+        assert_eq!(kept_for(&w, &run), says("bob", "write"));
+        // His time runs out before he is back: nothing is held, and the host reads what ran out.
+        w.a.joined_tick(now() + 2 * hour);
+        assert!(kept_for(&w, &run).is_empty());
+        assert!(over(&w)[0].contains("watch-full") && over(&w)[0].contains("drive"), "{:?}", over(&w));
+        // Gone for longer than anything is held, and then it ran out: the same.
+        let w = world();
+        live(&w).await;
+        bob_writes(&w).await;
+        link_closes(&w);
+        w.a.joined_tick(now() + 6 * min);
+        assert!(over(&w).is_empty());
+        w.a.joined_tick(now() + 2 * hour);
+        assert_eq!(over(&w).len(), 1);
+        // Taken back by the host while he is away: writing is not offered again.
+        let w = world();
+        live(&w).await;
+        bob_writes(&w).await;
+        link_closes(&w);
+        w.a.live_may(&w.id, "bob", "watch", true).unwrap();
+        w.a.joined_tick(now() + 2 * hour);
+        assert_eq!(over(&w), [r#"["watch-full"]"#]);
+        // Every right revoked while he is away: nothing is.
+        let w = world();
+        live(&w).await;
+        bob_writes(&w).await;
+        link_closes(&w);
+        w.a.grant_revoke(None, Some("bob".into()), None, false).unwrap();
+        w.a.joined_tick(now() + 2 * hour);
+        assert!(over(&w).is_empty());
+        // Back in time: nothing ran out, and nothing is remembered of it later.
+        let w = world();
+        live(&w).await;
+        bob_writes(&w).await;
+        link_closes(&w);
+        link_back(&w);
+        assert!(w.a.writes_in(&w.id, "bob") && over(&w).is_empty());
     }
 
     #[tokio::test]

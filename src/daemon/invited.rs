@@ -506,7 +506,7 @@ impl Daemon {
                 row.label.clone(),
                 Some(row.repo.clone()),
             )),
-            minutes: u64::from(hours) * 60,
+            minutes: gives_minutes(hours),
         };
         let mut given = vec![self.give_grant(&plan, Right::WatchFull).map_err(failed)?.id];
         if row.may == "write" {
@@ -592,6 +592,69 @@ impl Daemon {
             && let Err(e) = self.write_let(session, person, *machine, g)
         {
             log(&format!("{person} came in by an invitation and does not write: {e:#}"));
+        }
+    }
+
+    /// What gives `person`, who came into `session` by an invitation on `machine`, `right` again for `minutes`: what
+    /// the invitation gave and nothing else, over this session and for that one computer. None: they did not come in
+    /// so, the invitation did not give it, or the computer is not the one it let in any more.
+    pub(super) fn invited_plan(
+        &self,
+        session: &str,
+        person: &str,
+        machine: &EndpointId,
+        right: Right,
+        minutes: u64,
+    ) -> Option<Plan> {
+        let team = self.team_state()?;
+        let row = self.invited_opened(session, person, machine)?;
+        if row.team != team.id || !(right == Right::WatchFull || right == Right::Drive && row.may == "write") {
+            return None;
+        }
+        let entry = row.by.as_ref()?.entry;
+        if entry == 0 || !team.is_active(machine) || team.member(machine)?.ts != entry {
+            return None;
+        }
+        let project = team.projects().into_iter().find(|p| p.id == row.project && !p.archived && p.has(machine))?;
+        let scope = SessionScope { origin: self.key.public(), session: row.session.clone() };
+        Some(Plan {
+            grantee: person.to_string(),
+            to: vec![Pinned { endpoint: *machine, entry }],
+            project,
+            session: Some((scope, row.label.clone(), Some(row.repo.clone()))),
+            minutes,
+        })
+    }
+
+    fn invited_opened(&self, session: &str, person: &str, machine: &EndpointId) -> Option<Row> {
+        self.invited_rows().into_iter().find(|r| {
+            r.session == session
+                && r.state == "opened"
+                && r.by.as_ref().is_some_and(|b| b.endpoint == *machine && b.person == person)
+        })
+    }
+
+    /// Rights given again to one who came into `session` by an invitation go with it: they end when it does, or when
+    /// it is taken back.
+    pub(super) fn invited_gave(&self, session: &str, person: &str, machine: &EndpointId, grants: &[String]) {
+        if self.invited_opened(session, person, machine).is_none() {
+            return;
+        }
+        let kept = self.invited_change(|rows| {
+            for r in rows.iter_mut().filter(|r| {
+                r.session == session
+                    && r.state == "opened"
+                    && r.by.as_ref().is_some_and(|b| b.endpoint == *machine && b.person == person)
+            }) {
+                for g in grants {
+                    if !r.grants.contains(g) {
+                        r.grants.push(g.clone());
+                    }
+                }
+            }
+        });
+        if let Err(e) = kept {
+            log(&format!("the rights {person} was given again are not kept with their invitation: {e:#}"));
         }
     }
 
@@ -1355,6 +1418,20 @@ fn tailscale(ip: &std::net::IpAddr) -> bool {
     }
 }
 
+/// How long the rights an invitation gives last: the person's setting. A debug build may be told less (a file in
+/// Huddle's folder), for the end-to-end test of rights that run out; never more.
+fn gives_minutes(hours: u32) -> u64 {
+    let most = u64::from(hours) * 60;
+    #[cfg(debug_assertions)]
+    if let Some(m) = std::fs::read_to_string(crate::paths::home().join("invited-gives-mins"))
+        .ok()
+        .and_then(|s| s.trim().parse::<u64>().ok())
+    {
+        return m.clamp(1, most);
+    }
+    most
+}
+
 /// How long an invitation can be opened: 24 hours. A debug build may be told less (`HUDDLE_INVITED_SECS`), for the
 /// end-to-end test of a late one; never more.
 fn life_ms() -> i64 {
@@ -1474,5 +1551,50 @@ mod tests {
     fn a_project_is_named_after_the_repository() {
         assert_eq!(project_name_for(None, "acme/api"), "api");
         assert_eq!(project_name_for(None, "acme/Web.Site"), util::slug("Web.Site"));
+    }
+
+    /// An invitation gives again only what it gave: that right, in that session, to that one computer as it came in.
+    #[test]
+    fn what_an_invitation_gives_again_is_what_it_gave() {
+        let w = super::super::joined::tests::world();
+        let team = w.a.team_state().unwrap();
+        let xps = w.b.key.public();
+        let entry = team.member(&xps).unwrap().ts;
+        let project = team.projects().into_iter().find(|p| p.name == "web").unwrap();
+        let row = |may: &str, state: &str, entry: i64| Row {
+            id: "i1".into(),
+            hash: "h".into(),
+            team: team.id.clone(),
+            session: w.id.clone(),
+            label: "web-1".into(),
+            agent: "claude-code".into(),
+            started: 0,
+            project: project.id.clone(),
+            project_name: "web".into(),
+            repo: "acme/web".into(),
+            may: may.into(),
+            made: util::now_ms(),
+            expires: i64::MAX,
+            state: state.into(),
+            by: Some(By { person: "bob".into(), machine: "xps".into(), endpoint: xps, entry, at: 0 }),
+            grants: vec![],
+        };
+        let keep = |r: Row| w.a.invited_change(|rows| *rows = vec![r]).unwrap();
+        let plan = |who: &str, m: &EndpointId, r: Right| w.a.invited_plan(&w.id, who, m, r, 60);
+        keep(row("write", "opened", entry));
+        let p = plan("bob", &xps, Right::Drive).unwrap();
+        assert_eq!(p.to, vec![Pinned { endpoint: xps, entry }]);
+        assert_eq!(p.session.as_ref().unwrap().0.session, w.id);
+        assert!(plan("bob", &xps, Right::WatchFull).is_some());
+        assert!(plan("bob", &xps, Right::Approve).is_none());
+        assert!(plan("bob", &w.air.public(), Right::WatchFull).is_none(), "another computer");
+        assert!(plan("carol", &xps, Right::WatchFull).is_none());
+        assert!(w.a.invited_plan("another", "bob", &xps, Right::WatchFull, 60).is_none());
+        keep(row("watch", "opened", entry));
+        assert!(plan("bob", &xps, Right::Drive).is_none(), "it gave watching only");
+        for r in [row("write", "taken_back", entry), row("write", "ended", entry), row("write", "opened", entry - 1)] {
+            keep(r);
+            assert!(plan("bob", &xps, Right::WatchFull).is_none());
+        }
     }
 }

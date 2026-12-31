@@ -19,7 +19,7 @@ async function set(name,what,value){ui.bad=null;const r=await D.ask('ntf:'+name+
 /* the panel's part: a heading and its switches (ended: nothing to choose) */
 N.section=(P,o={})=>{if(o.ended)return[];const name=P.name,v=load(name),g=got.get(name);
  const out=[],K=HUD.kit;
- if(!v){out.push(h('h3',{cls:'h9'},'On this computer\u2019s screen'));out.push(D.say(g?.err||'Reading what you chose here\u2026','m'));return out}
+ if(!v){out.push(h('h3',{cls:'h9'},'On this computer\u2019s screen'));out.push(D.say(g?.err||'Reading what you chose here.',g?.err?'m':'m slow3r'));return out}
  const sw=(what,icon,word)=>K.sw({key:`ntf:${name}:${what}`,icon,word,on:v[what],set:x=>set(name,what,x)}),quiet=!!(v.quiet_from&&v.quiet_to&&v.quiet_from!==v.quiet_to);
  /* the two ends of the quiet hours are kept one after the other, the second only when the first was */
  const hours=async(a,b)=>{if(a!==v.quiet_from&&!await set(name,'quiet_from',a))return;if(b!==v.quiet_to)await set(name,'quiet_to',b)};

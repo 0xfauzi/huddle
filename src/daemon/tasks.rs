@@ -41,6 +41,8 @@ pub(super) struct State {
     seq: u64,
     changed: Arc<tokio::sync::Notify>,
     asked_at: Vec<i64>,
+    /// Whether each teammate's computer heard from since this Huddle started takes tasks (`tasks_heard`).
+    takes: BTreeMap<EndpointId, bool>,
 }
 
 /// What a surface asks for: the page (`POST /api/tasks`), the command line and agents' tools (`Request::Task`).
@@ -225,6 +227,8 @@ impl Daemon {
                 if self.inner.lock().unwrap().store.task_read(&id, &event)? {
                     self.tasks_changed();
                     self.foryou_poke();
+                    // Read on one computer of the person is read on their others.
+                    self.task_push_to(&id, &[self.person.clone()].into());
                 }
                 Ok(json!({ "ok": true }))
             }
@@ -633,13 +637,13 @@ impl Daemon {
     /// What `person`'s computer may hold of a task: None, nothing. One's own computers get all of it; the other person's
     /// gets the task and this person's own events, while both are still in its project.
     fn task_sync_for(&self, person: &str, id: &str) -> Option<Sync> {
-        let (head, events) = {
+        let (head, events, read) = {
             let g = self.inner.lock().unwrap();
             let r = g.store.task(id).ok().flatten().filter(|r| !r.draft)?;
-            (r.head, g.store.task_events(id).unwrap_or_default())
+            (r.head, g.store.task_events(id).unwrap_or_default(), r.read)
         };
         if person == self.person {
-            return Some(Sync { head, events });
+            return Some(Sync { head, events, read });
         }
         if person != head.from && person != head.to {
             return None;
@@ -651,7 +655,8 @@ impl Daemon {
             return None;
         }
         let events = events.into_iter().filter(|e| e.by == self.person).collect();
-        Some(Sync { head, events })
+        // (what was read is the person's own business)
+        Some(Sync { head, events, read: None })
     }
 
     /// Sends a task to every computer of its two people that takes tasks and is connected now, this one's other
@@ -673,6 +678,54 @@ impl Daemon {
                     self.send_frame(&m, &f);
                 }
             }
+        }
+    }
+
+    /// The presence of `peer` came: whether its Huddle takes tasks. When that is news, what this person asked its
+    /// person for may read otherwise now (the line of a task that cannot reach them says so): the pages read again, and
+    /// the session here that asked is told, once for each task.
+    pub fn tasks_heard(&self, peer: &EndpointId) {
+        let Some(net) = self.net() else { return };
+        let takes = net.peer_has(peer, tasks::FEATURE);
+        if self.tasks.lock().unwrap().takes.insert(*peer, takes) == Some(takes) {
+            return;
+        }
+        let Some(who) = self.person_of_machine(peer).filter(|w| *w != self.person) else { return };
+        let rows = self.inner.lock().unwrap().store.tasks().unwrap_or_default();
+        let mut news = false;
+        for r in rows.into_iter().filter(|r| !r.draft && r.head.from == self.person && r.head.to == who) {
+            let events = self.inner.lock().unwrap().store.task_events(&r.head.id).unwrap_or_default();
+            if !lost(&r.head, &events) {
+                continue;
+            }
+            news = true;
+            if !self.takes_tasks(&who) {
+                let id = &r.head.id;
+                log(&format!("task {id}: {who}'s Huddle is too old to take it"));
+                self.task_asker(
+                    &r.head,
+                    r.asker,
+                    &format!("{id}.o"),
+                    &format!(
+                        "The task you asked {who} for ({id}) did not reach {who}: {who}'s Huddle is too old to take \
+                         tasks. Tell your user: {who} can be written to instead, and it goes by itself once {who} \
+                         updates Huddle."
+                    ),
+                );
+            }
+        }
+        if news {
+            self.tasks_changed();
+        }
+    }
+
+    /// Huddle's notice to the session here that asked for a task, if it still runs.
+    fn task_asker(&self, head: &Head, asker: Option<String>, id: &str, body: &str) {
+        let here = |a: &String| self.inner.lock().unwrap().live.values().any(|l| l.name == *a);
+        if head.from == self.person
+            && let Some(a) = asker.filter(here)
+        {
+            self.task_notice(id, &format!("{}/{a}", self.person), body, false);
         }
     }
 
@@ -730,7 +783,7 @@ impl Daemon {
             log(&format!("task {}: {who} or this person is not in its project: not taken", sent.id));
             return;
         }
-        let (head, new_head, new_events) = {
+        let (head, new_head, new_events, new_read) = {
             let g = self.inner.lock().unwrap();
             let have = g.store.task(&sent.id).ok().flatten();
             if have.as_ref().is_some_and(|r| r.draft) {
@@ -755,9 +808,20 @@ impl Daemon {
                     new_events.push(e);
                 }
             }
-            (head, new_head, new_events)
+            // Another computer of this person says what they read there.
+            let new_read = own
+                && sync.read.is_some_and(|read| {
+                    let have = g.store.task(&head.id).ok().flatten().and_then(|r| r.read);
+                    let events = g.store.task_events(&head.id).unwrap_or_default();
+                    tasks::read_news(&events, have.as_deref(), &read)
+                        && g.store.task_read(&head.id, &read).unwrap_or(false)
+                });
+            (head, new_head, new_events, new_read)
         };
-        if !new_head && new_events.is_empty() {
+        if new_read {
+            self.foryou_poke();
+        }
+        if !new_head && new_events.is_empty() && !new_read {
             return;
         }
         self.tasks_changed();
@@ -943,6 +1007,9 @@ impl Daemon {
         } else if !settled && h.from == *me {
             can.push("cancel");
         }
+        // Asked, and not there: the Huddle it was for cannot take it (asked while that computer was away, or before it
+        // went back to an older one). It is not on its way, whether that computer is on or off.
+        let old = !r.draft && left.is_none() && h.from == *me && lost(h, events) && !self.takes_tasks(&h.to);
         let away = if settled { None } else { self.away_since(if h.to == *me { &h.from } else { &h.to }) };
         let who_took =
             s.taken.as_ref().map(|e| if e.agent.is_empty() { e.by.clone() } else { format!("{}'s {}", e.by, e.agent) });
@@ -960,6 +1027,10 @@ impl Daemon {
         let last_words = s.last.as_ref().map(|e| e.words.clone()).unwrap_or_default();
         let line = match s.state.as_str() {
             _ if r.draft => format!("Not sent yet: it waits for you to read it and send it to {}.", whom(h)),
+            "asked" if old => format!(
+                "It did not reach {0}: {0}'s Huddle is too old to take tasks. It goes by itself once {0} updates Huddle.",
+                h.to
+            ),
             "asked" if s.arrived.is_none() && h.from == *me => match away {
                 Some(t) if t > 0 => {
                     format!("Not on {}'s computer yet: it is away since {}. It goes when it is back.", h.to, hhmm(t))
@@ -1003,7 +1074,7 @@ impl Daemon {
             "title": h.title, "goal": h.goal, "done_when": h.done_when, "from": h.from, "agent": h.agent,
             "from_session": h.from_session, "to": h.to, "to_session": h.to_session, "whom": whom(h), "repo": h.repo,
             "branch": h.branch, "handover": h.handover, "task": h.task, "at": h.at, "state": s.state,
-            "taken_by": who_took, "news": s.news, "arrived": s.arrived, "mine": mine, "draft": r.draft, "away": away,
+            "taken_by": who_took, "news": s.news, "arrived": s.arrived, "mine": mine, "draft": r.draft, "away": away, "old": old,
             "left": left, "can": can, "line": line,
             "last": s.last.as_ref().map(|e| json!({ "kind": e.kind, "by": e.by, "agent": e.agent, "at": e.at, "words": e.words })),
         });
@@ -1215,6 +1286,12 @@ fn said_state(s: &str) -> &str {
         "cancelled" => "cancelled",
         _ => "settled",
     }
+}
+
+/// Whether what was asked is still asked and never came to the other person's computer.
+fn lost(h: &Head, events: &[Event]) -> bool {
+    let s = Standing::of(h, events);
+    h.to != h.from && s.state == "asked" && s.arrived.is_none()
 }
 
 /// The commit checked out in `cwd`, short.

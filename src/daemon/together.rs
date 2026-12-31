@@ -1100,6 +1100,7 @@ impl Daemon {
             Frame::Fine { session, request, fine, words } => {
                 self.take_fine(peer, &who, &session, &request, fine, &words)
             }
+            Frame::Longer { session, what } => self.take_longer(peer, &who, &session, &what),
             Frame::Decided { session, words } => self.take_decided(peer, &who, &session, &words),
             Frame::Task(t) => self.take_task(peer, &who, *t),
             f @ (Frame::Point(_)

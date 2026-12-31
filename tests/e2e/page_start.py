@@ -589,7 +589,8 @@ def part_twowin():
         # A browser that does not let the page copy: the link stands whole, selected, and the button says what to press.
         P.do("alice", "eval", js="(()=>{navigator.clipboard.writeText=()=>Promise.reject(new Error('denied'));return 1})()")
         P.click("alice", "Copy the link")
-        got = P.do("alice", "eval", js="(()=>{const e=document.querySelector('[data-link]');return [e.textContent===e.dataset.link,String(getSelection())===e.dataset.link,[...document.querySelectorAll('button')].some(b=>/^Press (Control|Command) C$/.test(b.textContent))]})()")
+        look = lambda: P.do("alice", "eval", js="(()=>{const e=document.querySelector('[data-link]');return [e.textContent===e.dataset.link,String(getSelection())===e.dataset.link,[...document.querySelectorAll('button')].some(b=>/^Press (Control|Command) C$/.test(b.textContent))]})()")
+        got = until(lambda: look() == [True, True, True] and [True, True, True], 5) or look()
         P.check("copy refused: the whole link stands selected, and the button names the keys that copy it", got == [True, True, True], got)
         P.shot("alice", "copy-refused")
     except Step as e:

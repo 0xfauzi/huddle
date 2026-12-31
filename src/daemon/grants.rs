@@ -52,10 +52,16 @@ fn age(minutes: u64) -> String {
 }
 
 /// `1 hour`, `90 minutes`.
-fn duration(minutes: u64) -> String {
+pub(super) fn duration(minutes: u64) -> String {
     let (n, unit) = if minutes.is_multiple_of(60) { (minutes / 60, "hour") } else { (minutes, "minute") };
     format!("{n} {unit}{}", if n == 1 { "" } else { "s" })
 }
+
+/// How a plan is worked out again once its window was answered (`Daemon::issue_again`).
+pub(super) type Again = Box<dyn Fn(&Daemon, &Plan, Right) -> Result<Plan> + Send>;
+
+/// What follows once every one is given, and what the asker is told.
+pub(super) type Given = Box<dyn FnOnce(&Arc<Daemon>, &[Grant]) -> Result<String> + Send>;
 
 /// The rights in plain words, as the page says them.
 fn right_words(right: Right) -> &'static str {
@@ -129,7 +135,7 @@ pub(super) fn page_name(
     }
 }
 
-fn explain(right: Right, grantee: &str, one: bool) -> String {
+pub(super) fn explain(right: Right, grantee: &str, one: bool) -> String {
     // one session, or every session of the project: the words say which
     let those = if one { "that session" } else { "those sessions" };
     match right {
@@ -237,6 +243,159 @@ impl Daemon {
                 d.give(&again, right, page)
             }),
         )
+    }
+
+    /// `grant_issue_from_page` for several rights over the same sessions: one window, which names each of them and says
+    /// what it lets, and until when. Each is an ordinary grant of its own, as other computers take and check it. Rights
+    /// they hold already for that long are left out.
+    pub(super) fn grant_issue_several(
+        self: &Arc<Self>,
+        to: &str,
+        rights: &[Right],
+        session: Option<String>,
+        project: Option<String>,
+        minutes: u64,
+    ) -> Result<ConfirmStarted> {
+        let until = util::now_ms().saturating_add(minutes_ms(minutes));
+        let mut plans = Vec::new();
+        for right in rights {
+            let plan = self.validate_issue(to, *right, session.as_deref(), project.as_deref(), minutes)?;
+            if self.had(&plan, *right).is_none_or(|h| h.expires_at < until) {
+                plans.push((plan, *right));
+            }
+        }
+        if let [(_, right)] = plans.as_slice() {
+            return self.grant_issue_from_page(to, *right, session, project, minutes);
+        }
+        if self.passkey_instead().is_some() {
+            bail!("With a passkey, each right is confirmed on its own: give them one at a time.");
+        }
+        let Some((first, _)) = plans.first() else {
+            bail!("{to} may do that already, for longer than this would give. Nothing changed.");
+        };
+        let scope = self.scope_text(first);
+        let words: Vec<String> = plans.iter().map(|(_, r)| right_words(*r).to_string()).collect();
+        let text = ConfirmText {
+            action: format!("Let {to} {} in {scope}", crate::boxes::and_list(&words)),
+            command: super::confirm::ON_THE_PAGE.into(),
+            body: format!(
+                "Someone at this computer asked to let {to} do {} things in {scope} for {}, until {}.\n\n{}",
+                plans.len(),
+                duration(minutes),
+                hhmm(until),
+                self.several_text(&plans, until)
+            ),
+        };
+        let to = to.to_string();
+        self.begin_confirm_several(
+            text,
+            plans,
+            Box::new(Daemon::issue_again),
+            Box::new(move |_, given| {
+                let words: Vec<String> = given.iter().map(|g| right_words(g.right).to_string()).collect();
+                let until = given.iter().map(|g| g.expires_at).min().unwrap_or(until);
+                Ok(format!(
+                    "{to} may {} in {scope} until {}. Taking it back works at once.",
+                    crate::boxes::and_list(&words),
+                    hhmm(until)
+                ))
+            }),
+        )
+    }
+
+    /// The live grant `plan` would lengthen, if there is one.
+    fn had(&self, plan: &Plan, right: Right) -> Option<Grant> {
+        let team = self.team_state()?;
+        self.live_same(
+            &grant::domain(&team),
+            &plan.grantee,
+            right,
+            &plan.project.id,
+            plan.session.as_ref().map(|s| &s.0),
+        )
+    }
+
+    /// What a window that gives several rights says of each: what it lets, and until when where that differs.
+    pub(super) fn several_text(&self, plans: &[(Plan, Right)], until: i64) -> String {
+        let mut out = Vec::new();
+        for (plan, right) in plans {
+            let mut t = explain(*right, &plan.grantee, plan.session.is_some());
+            if let Some(h) = self.had(plan, *right) {
+                t.push_str(&format!(" {} may already, until {}.", plan.grantee, hhmm(h.expires_at)));
+                if h.expires_at > until {
+                    t.push_str(" That stays.");
+                }
+            }
+            out.push(t);
+        }
+        if let Some((plan, _)) = plans.first() {
+            let ends: Vec<EndpointId> = plan.to.iter().map(|p| p.endpoint).collect();
+            let machines = self.team_state().map(|t| shown(&t, &ends)).unwrap_or_default();
+            out.push(format!("{}'s machines that get it: {}", plan.grantee, machines.join(", ")));
+        }
+        out.push("You can take each back at any time, on Huddle's page.".into());
+        out.join("\n\n")
+    }
+
+    /// `plan` worked out again from the team as it is now.
+    pub(super) fn issue_again(&self, plan: &Plan, right: Right) -> Result<Plan> {
+        self.validate_issue(
+            &plan.grantee,
+            right,
+            plan.session.as_ref().map(|s| s.0.session.as_str()),
+            Some(&plan.project.id),
+            plan.minutes,
+        )
+    }
+
+    /// The one window for `plans`, which `text` names in full. Once the person answers, every one of them is checked
+    /// again before the first is given, as each is when it is given alone: if one no longer holds, none is.
+    pub(super) fn begin_confirm_several(
+        self: &Arc<Self>,
+        text: ConfirmText,
+        plans: Vec<(Plan, Right)>,
+        again: Again,
+        then: Given,
+    ) -> Result<ConfirmStarted> {
+        self.begin_confirm(
+            text,
+            Box::new(move |d| {
+                let given = d.give_several(&plans, &again)?;
+                then(d, &given)
+            }),
+        )
+    }
+
+    /// Gives `plans`, which the person confirmed in one window: all of them, or none.
+    fn give_several(&self, plans: &[(Plan, Right)], again: &Again) -> Result<Vec<Grant>> {
+        let team = self.team_state().ok_or_else(|| anyhow!("Nothing was given: not in a team"))?;
+        let domain = grant::domain(&team);
+        let me = self.key.public();
+        let mut signed = Vec::new();
+        for (plan, right) in plans {
+            let again = again(self, plan, *right).map_err(|e| anyhow!("Nothing was given: {e:#}"))?;
+            if again.to != plan.to
+                || again.project.id != plan.project.id
+                || again.session.as_ref().map(|s| &s.0) != plan.session.as_ref().map(|s| &s.0)
+            {
+                bail!(
+                    "Nothing was given: the team changed while the window was up ({}'s machines or project {}). Ask \
+                     again.",
+                    plan.grantee,
+                    plan.project.name
+                );
+            }
+            let s = self.sign_grant(&again, *right)?;
+            grant::accept(&team, &domain, &s, &me, &me, util::now_ms())
+                .map_err(|e| anyhow!("Nothing was given: {e}"))?;
+            signed.push((s, self.had(&again, *right).is_none()));
+        }
+        // Each was checked against the most one person may give, on its own: together they must fit too.
+        let new = signed.iter().filter(|(_, new)| *new).count();
+        if new > 0 && self.live_given(&team) + new > grant::MAX_LIVE_PER_GRANTOR {
+            bail!("Nothing was given: you have {} live grants. Take some back first.", self.live_given(&team));
+        }
+        signed.iter().map(|(s, _)| self.give_signed(s, None)).collect()
     }
 
     /// What the window says for a grant.
@@ -1111,7 +1270,7 @@ impl Daemon {
     }
 }
 
-fn minutes_ms(minutes: u64) -> i64 {
+pub(super) fn minutes_ms(minutes: u64) -> i64 {
     i64::try_from(minutes).ok().and_then(|m| m.checked_mul(60_000)).unwrap_or(i64::MAX)
 }
 
@@ -1252,6 +1411,61 @@ mod tests {
         // Its activity id, as its first logged event would make it.
         d.inner.lock().unwrap().store.activity_pin_label(&reg.key, &r.name, util::now_ms()).unwrap();
         (reg.key, r.name)
+    }
+
+    /// Several rights in one window: it names each, one answer gives each as a grant of its own, and if one of them can
+    /// no longer be given, none is.
+    #[tokio::test]
+    async fn several_rights_are_one_window_and_all_or_none() {
+        let w = world();
+        verify(&w.d, "bob");
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let typed = Arc::new(Mutex::new(String::new()));
+        let (s, t) = (seen.clone(), typed.clone());
+        *w.d.fake_dialog.lock().unwrap() = Some(Arc::new(move |c: &ConfirmText| {
+            s.lock().unwrap().push(format!("{}\n{}", c.action, c.body));
+            super::super::confirm::DialogOutput::Answered { confirm: true, typed: t.lock().unwrap().clone() }
+        }));
+        let all = [Right::WatchFull, Right::Drive, Right::Approve];
+        let live = || {
+            let g = w.d.inner.lock().unwrap();
+            let domain = grant::domain(g.team.as_ref().unwrap());
+            g.store.grants(&domain).unwrap().into_iter().filter(|r| r.2.is_none()).count()
+        };
+        let ask = || w.d.grant_issue_several("bob", &all, None, Some("api".into()), 60).unwrap();
+        // Another computer of bob's joins while the window is up, which did not name it: nothing is given.
+        let c = ask();
+        *typed.lock().unwrap() = c.code.clone();
+        let more = SecretKey::generate();
+        w.d.inner.lock().unwrap().team.as_mut().unwrap().put_member(&w.d.key, more.public(), "bob", "studio", true);
+        let r = w.d.confirm_wait(&c.ticket, 10).await.unwrap();
+        assert!(r.state == ConfirmState::Refused && r.message.contains("Nothing was given"), "{r:?}");
+        assert_eq!(live(), 0);
+        // One that fails its own check fails them all, whichever it is.
+        let plan = |r| w.d.validate_issue("bob", r, None, Some("api"), 60).unwrap();
+        w.d.verified_in_person("bob", &w.d.verify_code("bob").unwrap().digest).unwrap();
+        let plans: Vec<_> = all.iter().map(|r| (plan(*r), *r)).collect();
+        let last: Again = Box::new(|d, p, r| {
+            if r == Right::Approve {
+                bail!("no more");
+            }
+            d.issue_again(p, r)
+        });
+        assert!(w.d.give_several(&plans, &last).unwrap_err().to_string().starts_with("Nothing was given"));
+        assert_eq!(live(), 0);
+        // Answered: three grants, from one window that says what each lets.
+        let n = seen.lock().unwrap().len();
+        let c = ask();
+        *typed.lock().unwrap() = c.code.clone();
+        assert_eq!(w.d.confirm_wait(&c.ticket, 10).await.unwrap().state, ConfirmState::Confirmed);
+        assert_eq!((live(), seen.lock().unwrap().len()), (3, n + 1));
+        let text = seen.lock().unwrap().last().unwrap().clone();
+        for r in all {
+            assert!(text.contains(&explain(r, "bob", false)), "{text}");
+        }
+        // Someone whose words were not compared is given none of them this way either.
+        assert!(w.d.grant_issue_several("carol", &all, None, Some("api".into()), 60).is_err());
+        let _ = (&w.desk, &w.xps, &w.air);
     }
 
     /// The person at the screen: types what the returned string holds, or presses Cancel while it holds `cancel`.
