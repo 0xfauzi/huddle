@@ -342,7 +342,7 @@ button.wy9::after{content:none}button.wy9{animation:bre9 2.4s ease-in-out var(--
 /* with no repository to press there is no drawing to stand beside: the name and the button follow the words */
 .pbox>.rp9-name,.pbox>.rp9-after{position:static;margin-top:18px}.np9t{margin-top:26px;max-width:420px}.rp9-side .say{margin:0 0 14px}.rp9-name .f9{box-shadow:none}.rp9 .kl{position:absolute;font-size:14px;line-height:18px;color:var(--mid);white-space:nowrap}.rp9 .kl b{color:var(--ink);font-weight:600}
 @media(max-width:899px){.rp9-r{max-width:none}.rp9-r b,.rp9-r span{display:inline;margin-right:8px}.rp9-r span{display:inline-block}.rp9-name,.rp9-after{position:static;margin-top:18px}}
-#plist .kb9.p9n{margin-left:-6px;font-size:22px}/* (on the line of the name beside it: the kit line centres it on the x-height of its own size) */
+#plist .kb9.p9n{position:relative;top:-1.2px;margin-left:-6px;font-size:22px}/* (on the line of the name beside it: the kit line centres it on the x-height of its own size) */
 #plist .kb9.p9s{margin-left:-14px;margin-right:-14px;font-size:22px}#who:empty{margin:0 0 14px}:is(#side,#side9) .pd9+.rp9h.rp9h{margin-top:28px}
 .pd9{position:relative;margin:8px 0 6px}.pdn{position:absolute;left:0;width:var(--nw,88px);text-align:left;font-size:16px;line-height:22px;font-weight:600;padding-right:4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pdn.out{color:var(--mid);font-weight:500}.pdn:not(:disabled):hover{text-decoration:underline;text-underline-offset:3px}.pdn[aria-pressed=true]{text-decoration:underline;text-decoration-thickness:2px}.pdn:disabled{cursor:default;color:var(--ink)}
@@ -450,7 +450,7 @@ body.side9on #tdraw .tax:not(.now){color:var(--off)}
 #side9 ul.pc9>li>.kb9{margin:-8px -12px 0 auto;align-self:flex-start}
 /* the person's panel in the same rhythm: a control's own line 8 px under it, the next control 20, a group 44 */
 #side9 ul.pc9+.row9.r0{margin-top:0}#side9 .kn9+.row9.rg-more{margin-top:20px}#side9>.ko9+p.say{margin-top:8px}#side9>.mt3{margin-top:44px}
-.tm-how{margin:10px 0 0 -3px}.tm-how p{margin:0 0 6px 3px;font-size:14px;line-height:20px;color:var(--mid);max-width:58ch;text-wrap:pretty}.tm-how .ka9{font-size:14px}
+.tm-how{margin:10px 0 0 -14px}.tm-how p{margin:0 0 6px 14px;font-size:14px;line-height:20px;color:var(--mid);max-width:58ch;text-wrap:pretty}.tm-how .ka9{font-size:14px}
 .tm-r .x .tm-step,.tm-list .x .tm-step{min-height:0;gap:5px;font-size:inherit;line-height:inherit;vertical-align:bottom}.tm-step .ic9{width:18px;height:18px}
 .held9{font-size:21px;line-height:29px;margin:18px 0 10px;overflow-wrap:anywhere}.held9 p{margin:0 0 8px}
 .strip9{min-height:62px}
@@ -1307,9 +1307,9 @@ ul.hl9 li .k{grid-column:3;grid-row:1}
 .tm-ways>.door9{flex:0 0 100%}.tm-r.asks9 .door9{margin-top:-1px;font-size:14px}.tm-r.asks9 .row9d{display:flex;flex-direction:row-reverse;align-items:center;justify-content:space-between;height:20px;margin-top:1px}.tm-r.asks9 .row9d .door9l{margin:0;gap:12px;white-space:nowrap}.tm-r.asks9 .row9d .door9l .k{position:static}.tm-r.asks9 .door9l{line-height:19px;min-height:19px;margin-top:-3px;color:var(--mid)}
 /* a page being read: its lines draw themselves in, then a swell runs along yours now and then */
 .read9 path{fill:none;stroke:var(--bar);stroke-linecap:round}.read9 .rd-l{stroke-width:1.5;stroke-dasharray:100;animation:olin9 1.1s var(--go) backwards}.read9 .rd-b{stroke-width:4;stroke-dasharray:3 200;stroke-dashoffset:3;animation:olrun9 6s linear infinite}
-.read9,.read9w{animation:readin9 .2s .3s backwards}@keyframes readin9{from{opacity:0}}
-.come9 .tm-ink{animation:tgin .6s var(--go) backwards}.come9 :is(.tm-sn,.tm-r,.tm-t,.tm-gh){animation:readin9 .28s .25s backwards}
-@media(prefers-reduced-motion:reduce){.read9 *,.come9 *{animation:none!important}.read9 .rd-b{display:none}}
+#boot9{padding:0 28px}@media(max-width:899px){#boot9{padding:0 16px}}/* (no tab is the one shown until the page is known) */#zoom:not(:has([aria-pressed=true])) i{opacity:0}.read9,.read9w{animation:readin9 .2s .3s backwards}@keyframes readin9{from{opacity:0}}
+.come9 .tm-ink{animation:tgin .6s var(--go) backwards}.come9 :is(.tm-sn,.tm-r,.tm-t,.tm-gh,.tm-fl){animation:readin9 .28s .25s backwards}
+.read9.rdout9{position:absolute;left:0;top:0;pointer-events:none;opacity:0;animation:rdout9 .42s both}.rdout9 path{animation:none!important;stroke-dasharray:none}.rdout9 .rd-b{display:none}@keyframes rdout9{from{opacity:1}}@media(prefers-reduced-motion:reduce){.rdout9{display:none}.read9 *,.come9 *{animation:none!important}.read9 .rd-b{display:none}}
 /* the link is on its way: the line to whoever comes stops short of its end until it is there */
 .lwait9{height:42px;margin:14px 0 12px;color:var(--mid);font-size:15px;line-height:21px}.adw9{clip-path:inset(-4px 34% -4px 0)}
 @keyframes tmpop{0%{stroke-width:2.2;r:0}40%{r:7}100%{r:4.6}}

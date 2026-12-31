@@ -941,7 +941,7 @@ S.before=x=>{const name=typeof x==='string'?x:x.project,Wd=(typeof x==='object'&
  const sec=h('section',{cls:'cv-before wk9','aria-label':'Before today'},h('h2',{},'Before today'));
  const place=o=>HUD.nav.place('sum',{scope:{kind:'project',project:name},...o});
  const got=read({kind:'project',project:name},a,t0);
- if(!got){sec.append(h('p',{cls:'say m cv-wait9'},'Reading the days before today from what this computer keeps.'));return sec}
+ if(!got){sec.append(HUD.teamdraw.rows('Reading the days before today',2));return sec}
  if(got.older||got.err){sec.append(h('p',{cls:'say m'},D.lnk('Last week',()=>place({period:'lastweek'})),' and ',D.lnk('yesterday',()=>place({period:'yesterday'})),got.older?' can be summed up once Huddle on this computer has updated itself.':`: ${got.err}`));return sec}
  const v=got.v,team=(v.people||[]).map(p=>p.person);
  /* design3's week (?p9=week): ONE block, This week. The last seven days before today that had work, newest first, five at
