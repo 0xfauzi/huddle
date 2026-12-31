@@ -382,7 +382,7 @@ body.side9on #tdraw .tax:not(.now){color:var(--off)}
 #p9 h1[tabindex="-1"]:focus,#p9 h1[tabindex="-1"]:focus-visible{outline:none}
 /* what waits: the page's columns, the third the right column a panel stands over; one height and one top for their bars */
 .tm-waits{display:grid;align-items:start;grid-template-columns:minmax(0,1fr) minmax(0,1fr) 360px;gap:22px 34px;margin-top:26px}
-.tm-wait{border-left:3px solid var(--ink);padding:0 0 0 16px;min-width:0}.tm-waits>.tm-wait{margin:0}.tm-waits .tm-wait>p:first-child{margin-top:-2px}.tm-wait .row9>.kb9{margin-block:-4px}.tm-wmore{grid-column:1/-1;margin-top:-8px}.tm-wmore.up9 svg{transform:rotate(180deg)}.tm-wait .cw9{display:block;margin:10px 0 14px}.tm-wait .cw9 b{font-size:17px;letter-spacing:.04em;color:var(--ink)}.tm-quiet{margin-top:18px}
+.tm-wait{border-left:3px solid var(--ink);padding:0 0 0 16px;min-width:0}.tm-waits>.tm-wait{margin:0}.tm-waits .tm-wait>p:first-child{margin-top:-2px}.tm-wait .row9>.kb9{margin-block:-4px}.tm-wmore{grid-column:1/-1;margin-top:-8px}.tm-wmore.up9 svg{transform:rotate(180deg)}.tm-wait .cw9{display:block;margin:10px 0 14px}.tm-wait>.mx9p:has(+.row9){margin-bottom:12px}.tm-wait .cw9 b{font-size:17px;letter-spacing:.04em;color:var(--ink)}.tm-quiet{margin-top:18px}
 @media(max-width:1199px){.tm-waits{grid-template-columns:minmax(0,1fr) 360px}}
 /* what stands in the right column is under a panel whole, never cut by it: the headline keeps to the left of it */
 @media(min-width:900px) and (max-width:1199px){#p9 .tm-top>.tm-lede{max-width:calc(100% - 394px)}#p9:has(#side9) .tm-waits>.tm-wait:nth-child(2n){visibility:hidden;animation:under9 .3s linear}}
