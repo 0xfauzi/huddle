@@ -422,6 +422,8 @@ S.draw=()=>{if(!T){D.mount(h('section',{id:'team'},h('p',{cls:'lead9'},err||'Rea
  const sec=h('section',{id:'team',cls:'tg-team'+(ui.flash?' tg-'+ui.flash:'')}),L=lede(M),WT0=waits(),WT9=WT0.filter(w=>!w.el?.dataset?.quiet),Q9=WT0.filter(w=>w.el?.dataset?.quiet)/* quiet lines (refusals this person or a program here made): grey, under what waits, never counted with it (DECISIONS 12) */;
  const top=h('div',{cls:'tm-top'});sec.append(top);
  top.append(h('h1',{cls:'tm-lede',tabindex:'-1'},nob(L[0]),h('span',{},nob(L[1]))));
+ /* alone, the next step stands right under the sentence that names it (docs/look.md: near the top left) */
+ if(M.people.every(p=>p.me||p.removed)){const p=M.people.find(q=>q.me);if(p?.say?.acts){top.append(h('div',{cls:'row9 tm-first'},p.say.acts.map(([t,f,a],i)=>D.btn(t,f,i?'k o':'k',a?{'aria-label':a}:undefined))));p.say={...p.say,acts:null}}}
  /* what waits for you stands under the headline, side by side in the page's columns (docs/look.md): three at most, then
     how many more, which opens them; only the first has a filled button */
  if(WT9.length){const shown=ui.allWaits||WT9.length<=3?WT9:WT9.slice(0,3),more=WT9.length-shown.length;
