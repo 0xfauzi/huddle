@@ -632,7 +632,8 @@ function personPanel(S9,M,w,p,giving,top,inSince){const me=C.me(),mp=M.people.fi
   requestAnimationFrame(()=>box.append(G.strip(sp,Math.max(200,box.clientWidth||330),Date.now(),{from:M.from,named:true})));
   /* the days the strip draws before today (fewer while the team is young), and today, which it draws too */
   const n0=Date.now(),sd=K.days(n0).map((d,i)=>[d,i]).filter(([d])=>!M.from||d.end>M.from),n=sd.length,nd=sd.filter(([,i])=>mp.hist[i]).length,td=sp.solos.some(x=>(x.end??n0)>=K.midnight(n0))||(DAYS?.sessions||[]).some(x=>x.person===w&&(x.end??n0)>=K.midnight(n0));/* (today as the strip draws it: their own sessions and their time in others') */
-  /* the strip says which days; words only where it has nothing to draw */
+  /* the strip says which days, and its name says how many; words only where it has nothing to draw */
+  if(nd||td){box.setAttribute('role','img');box.setAttribute('aria-label',`${w===me?'You':w} worked in your projects ${[td?'today':null,nd?`on ${nd} of the ${n} days before${td?'':' today'}`:null].filter(Boolean).join(' and ')}`)}
   if(!DAYS||!(nd||td))S9.push(D.say(!DAYS?'This Huddle does not keep each person\u2019s days yet.':`Nothing of ${w}\u2019s in your projects today${n?n===1?' or the day before':` or in the ${n} days before`:''}.`,'m'))}
  if(!giving&&!asking){S9.push(HUD.rights?.h3?HUD.rights.h3('Computers',HUD.rights.reachLink?.(w)):h('h3',{cls:'rg-h3'},'Computers'),HUD.rights?.reach9?.(w,p.machines)||h('ul',{cls:'pc9'},[...p.machines].sort((a,b)=>(b.compared?1:0)-(a.compared?1:0)||a.joined-b.joined).map(m=>pcRow(p,m))));
   const kk=KEYS(p);if(kk.none)S9.push(D.row(D.btn('Compare words',()=>openPanel('compare',w),'k o',{'aria-label':`Compare words with ${w}`})));
