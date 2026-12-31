@@ -1518,9 +1518,8 @@ def part_out():
         P.B("eval", "alice", js="HUD.nav.place('team')")
         time.sleep(2)
         P.B("eval", "alice", js="HUD.screens.team.openPerson('bob')")
-        P.click("alice", "Write to bob")
-        time.sleep(1)
-        P.B("eval", "alice", js="(()=>{const t=[...document.querySelectorAll('textarea')].find(e=>e.offsetParent);t.focus();t.value='Tomorrow at nine I pair with you.';t.dispatchEvent(new Event('input',{bubbles:true}))})()")
+        # the field stands in what the two wrote, at its end
+        P.fill("alice", None, "Tomorrow at nine I pair with you.", role="textbox", name="Write to bob")
         P.click("alice", "Send to bob")
         time.sleep(3)
         P.B("eval", "alice", js="HUD.screens.team.openPerson('bob')")
