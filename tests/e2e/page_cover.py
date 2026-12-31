@@ -708,7 +708,7 @@ def part_claude():
                     for u in tu), tu[:3])
         P.shot("alice", "today")
         # a week whose work was all today draws today, and says so; an ask leads to its session
-        P.click("alice", "All of this week", exact=True)
+        P.click("alice", "This week", exact=True)
         until(lambda: "worked in api this week, all of it today" in P.text("alice"), 40)
         t = P.text("alice")
         P.check("the week, all of it today, is drawn as today: the same words under the lane's name",

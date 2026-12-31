@@ -63,7 +63,7 @@ A row whose check fails in the tour fails the part.
 | `huddle invite --me` | Team: Invite someone, Another computer of yours (through Huddle's window) | `invite = Another computer of yours` |
 | `huddle invite --code` | Team: Invite someone, Make four words; once used, who used them and when, and Four new words | `invite = Make four words` |
 | `huddle invite --hours` | Team: Invite someone, how many hours the words work, chosen before Make four words | `invite = Four words for one person` |
-| `huddle team` | Team: each person, their computers, how each is reached | `team = On mbp.` |
+| `huddle team` | Team: a teammate, Computers: each one and how it is reached | `person = Online` |
 | `huddle team --json` | No screen: agents and scripts | - |
 | `huddle who` | The project day (who works on what now) and Team | `day = Running now` |
 | `huddle who --all` | Team: a teammate, Computers: each one online or when last in | `person = Computers` |
@@ -253,7 +253,7 @@ A row whose check fails in the tour fails the part.
 |---|---|---|
 | `huddle watch` | The project day: each session as it runs, what it changed | `day = Running now` |
 | `huddle watch --project` | The project day: one project at a time | `day = Settings` |
-| `huddle watch --person` | Team: a teammate, Since the team began, in your projects | `person = Since the team began, in your projects` |
+| `huddle watch --person` | Team: a teammate, Since the team began | `person = Since the team began` |
 | `huddle watch --since` | The day; This week; Earlier | `day = Earlier` |
 | `huddle watch --json` | No screen: agents and scripts | - |
 | `huddle watch --once` | No screen: agents and scripts | - |

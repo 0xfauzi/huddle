@@ -224,7 +224,7 @@ def part_waits():
                 and "Claude Code gets it only if you give it." in t, t[:1500])
         P.shot("alice", "held")
         # she says not now to carol's and keeps bob's
-        js(P, "alice", "(()=>{const b=[...document.querySelectorAll('#map button,#waits button,button')].filter(b=>b.textContent==='Not now');"
+        js(P, "alice", "(()=>{const b=[...document.querySelectorAll('#map button,#waits button,button')].filter(b=>(b.textContent||b.getAttribute('aria-label'))==='Not now');"
                        "const c=b.find(b=>{let e=b;while(e&&!/wrote to your/.test(e.innerText))e=e.parentElement;return e&&/parser change/.test(e.innerText)&&!/flaky/.test(e.innerText)});c.click();return 1})()")
         P.see("alice", "Is the parser change ready to merge?", ms=20000, not_=True)
         P.check("the one she did not answer still waits, with its answers",
