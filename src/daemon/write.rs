@@ -153,6 +153,9 @@ impl Daemon {
             let m = h.guests.iter().find(|(_, g)| g.person == person).map(|(m, _)| *m);
             (m, h.together.on, h.label.clone(), h.driver.person() == Some(person))
         };
+        if may == "watch" {
+            self.longer_only_watch(id, person);
+        }
         let Some(machine) = machine else {
             // Away for a moment: what is held for them is taken back at once.
             if may == "watch" && self.away_take(id, person) {
@@ -392,6 +395,7 @@ impl Daemon {
                 self.broadcast_view(&session);
                 continue;
             }
+            self.longer_over(&session, &w.person, &machine, &w.grant, &[Right::Drive], now);
             self.write_stop(&session, &machine, "grant-ended", None);
         }
     }
