@@ -416,7 +416,9 @@ whether their page is open or not, and with their computer off (then it waits, a
   that session, and one sentence says where it shows until something is sent. What goes to its agent, or to a mailbox, stands
   in the same list, by time, with the same line: short of the agent until it has the message ("Shown to alice at 15:40"
   while alice may still give it), a ring once it has, the two meeting at its answer. Nothing there counts as seen by being
-  in view. Questions and answers that were mixed up keep the drawing of `threads.js`. Under it, icons with words: "All you and
+  in view. Questions and answers that were mixed up stand
+  together as one row of that list, with the line of `threads.js`. The panel opens at the newest message with the field in
+  sight and stays so (`toEnd9`), until the person scrolls away or came for one message; its name and Close stay in place. Under it, icons with words: "All you and
   alice wrote" when there is more, "Write to their Claude Code", "Copy its address". One's own session head: "Write to alice,
   or to it" (up to three people of the project). One's own live session: each person who may join and is not in it,
   "alice may join until 16:58 Write to alice", and a guest's "Write to carol" beside Let drive; both carry the session,

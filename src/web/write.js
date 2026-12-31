@@ -601,13 +601,12 @@ const BETW=new Map;
    the same field, which points to the session. The words being written are then the page's (draft: get, set) */
 const FORM=new Map,btKey=(p,o)=>o.about?p+'#'+o.about.session:p;
 W.between=(p,o={})=>{const k=btKey(p,o);BETW.set(k,[p,o]);return[h('div',{cls:'mx9b','data-with':k,'data-p':p},...between9(p,o).flat(9).filter(Boolean))]};
-function redo9x(p){const L=[...document.querySelectorAll('.mx9b')].filter(e=>e.dataset.p===p);if(!L.length){C.redraw();return}HUD.kit.glide(()=>{for(const el of L){const[q,o]=BETW.get(el.dataset.with)||[p,{}];D.graft(el,between9(q,o).flat(9).filter(Boolean))}},()=>'')}
+function redo9x(p){const L=[...document.querySelectorAll('.mx9b')].filter(e=>e.dataset.p===p);if(!L.length){C.redraw();return}HUD.kit.glide(()=>{for(const el of L){const[q,o]=BETW.get(el.dataset.with)||[p,{}];/* (what is taken out for a moment must not scroll the panel to its top) */const sd=el.closest('#side'),y=sd?.scrollTop;D.graft(el,between9(q,o).flat(9).filter(Boolean));if(sd&&sd.scrollTop!==y)sd.scrollTop=y;o.about?.end?.()}},()=>'')}
 /* written about a session, and what answers that */
 const aboutOf=(M,sid)=>{const k=new Set(M.filter(m=>m.place?.session===sid).map(m=>m.id));for(let n=-1;n!==k.size;){n=k.size;for(const m of M)if(k.has(m.reply_to))k.add(m.id)}return M.filter(m=>k.has(m.id))};
 /* o.about.rows: what was written to and from the session's agent (or its mailbox), as rows of the same list, by time; o.about.to: the field writes there */
 /* (a question with its answers is one row: any of them) */const has9=(x,id)=>x.ids?x.ids.includes(String(id)):String(x.id)===String(id);
-const NONE9={data:{messages:[]}};
-const between9=(p,o)=>{const A=o.about,b=A&&!A.page?{...NONE9}:loadBetween(p),ky=btKey(p,o),T9=A?.to,out=[];b.drawn=Date.now();
+const between9=(p,o)=>{const A=o.about,/* (one's own session, or a mailbox: nothing between two people to read) */own=A&&!A.page,b=own?{}:loadBetween(p),ky=btKey(p,o),T9=A?.to,out=[];b.drawn=Date.now();
  let M=b.data?.messages||[];if(A){const R=A.rows(),X=aboutOf(M,A.session);/* (an answer keeps its place after its question, whatever the clocks say) */let t=0;const at=new Map(R.map(m=>[m,t=Math.max(t,m.at)]));M=[...R,...X.filter(x=>!R.some(m=>m.id===x.id))].sort((x,y)=>(at.get(x)??x.at)-(at.get(y)??y.at))}
  /* what is being written, and what is on its way: a session's panel has its own */
  let f=b;if(A){f=FORM.get(ky);if(!f)FORM.set(ky,f={});f.dr=A.draft;if(!('text'in f))Object.defineProperty(f,'text',{get:()=>f.dr.get(),set:v=>f.dr.set(v)})}
@@ -628,7 +627,7 @@ const between9=(p,o)=>{const A=o.about,b=A&&!A.page?{...NONE9}:loadBetween(p),ky
  const mineTo=x=>x.dir==='sent'&&x.sent_here&&!x.by_my_agent&&x.ag?.to!==me(),own9=M.filter(mineTo).at(-1);
  const field=re=>A&&!A.field?[]:more(re);
  const h3=h('h3',{tabindex:-1,id:'mx9h'},`You and ${p}`);if(!A)out.push(h3);
- if(!b.data&&!M.length){out.push(b.err?D.say(`Huddle could not read what you and ${p} wrote: ${b.err}`,'m'):null,...field());return out}
+ if(!b.data&&!own&&!M.length){out.push(b.err?D.say(`Huddle could not read what you and ${p} wrote: ${b.err}`,'m'):null,...field());return out}
  if(!M.length){if(going)out.push(h('ol',{cls:'mx9','aria-label':`What you and ${p} wrote`},outRow()));out.push(...field());return out}
  const all=SHOWN[ky]||!!(A?.at&&M.slice(-6).every(x=>!has9(x,A.at))&&M.some(x=>has9(x,A.at)))||!!(!A&&FOCUSBT?.p===p&&FOCUSBT.msg&&M.slice(-6).every(x=>x.id!==FOCUSBT.msg)&&M.some(x=>x.id===FOCUSBT.msg)),L=all?M:M.slice(going?-5:-6),ol=h('ol',{cls:'mx9','aria-label':`What you and ${p} wrote`});
  if(M.length+(going?1:0)>6)out.push(h('div',{cls:'mx9e'},HUD.kit.act(all?'less':'more',all?'Only the last six':`${cap(words(M.length+(going?1:0)-6))} earlier`,()=>{SHOWN[ky]=!all;redo9x(p)},{key:'mx9:all:'+ky,more:String(!!all)})));
