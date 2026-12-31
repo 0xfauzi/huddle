@@ -907,6 +907,7 @@ button.mr9b:hover .mr9n b{text-decoration:underline;text-decoration-thickness:2p
 .mh9 .mr9.off .mh9q{color:var(--mid)}
 .mh9f{display:block;font-size:13px;color:var(--mid);margin-top:2px;overflow-wrap:anywhere}
 .mh9a{position:sticky;bottom:0;z-index:3;display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;margin-top:6px;padding:10px 0;background:var(--bg)}.mh9a .row9{gap:8px 18px;align-items:center}
+/* (the panel ends 28 px under its last line: the foot reaches its edge, so that no words show under it; below the page it is no foot but the end of a list) */@media(min-width:900px){:is(#side9,#side) .mh9a{bottom:-28px;padding-bottom:18px}}@media(max-width:899px){.mh9a{position:static}}
 .mh9a .bad,.mh9a .as{flex-basis:100%;margin:0!important;font-size:14px!important}.mh9a .wc{padding-top:0}.mh9a .sure{margin-top:0}
 
 /* waits: a message on your screen, an answer, a refusal by a program */
