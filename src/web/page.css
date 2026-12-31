@@ -1352,7 +1352,7 @@ ul.hl9 li .k{grid-column:3;grid-row:1}
 .tm-list .row9{margin-top:8px}.tm-list li.tm-lc{border-top:1px solid var(--rule)}
 #halt.fade{opacity:0;transition:opacity .6s}@media(prefers-reduced-motion:reduce){#halt.fade{transition:none}}
 /* the whole file, as a link under the lines (the words, not the code font) */
-.cell .lnk.all9{font:14px/20px Host,system-ui,sans-serif;margin:8px 0 0 54px;color:var(--mid)}
+.cell :is(.lnk,.ka9).all9{font:14px/20px Host,system-ui,sans-serif;margin:8px 0 0;color:var(--mid)}
 
 /* a note in a turn's file rows (Claude is still on it, no file changed): the page's grey line, not the size of what Claude said */
 #map .cell.open p.note9{font-size:15px;line-height:21px;color:var(--mid);margin:0;max-width:none}
