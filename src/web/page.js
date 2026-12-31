@@ -1684,7 +1684,7 @@ HUD.nav={
 let size0='';
 /* the screens' own files come after this one: nothing is drawn before all of them are in (on a busy computer the answer came first) */
 const allIn=new Promise(r=>document.readyState==='loading'?addEventListener('DOMContentLoaded',r,{once:true}):r());
-Promise.all([document.fonts.ready,allIn]).then(async()=>{let st=null;try{st=await API.state();ST9=performance.now()}catch(e){}
+/* (no word stands on the page yet to ask for the typeface: it is asked for here, so that the first word is in it) */Promise.all([Promise.all([...document.fonts].filter(f=>!/mono/i.test(f.family)).map(f=>f.load().catch(()=>{}))).then(()=>document.fonts.ready),allIn]).then(async()=>{let st=null;try{st=await API.state();ST9=performance.now()}catch(e){}
  if(st){ME=st.me||ME;HUD.state=st}
  /* before a team too, the page hears Huddle: a restart another page or the command line asks for brings it back */
  if(st&&!st.team){PLACE='start';stream();/* (the way back works from the first screen after it too) */READY9=true}
