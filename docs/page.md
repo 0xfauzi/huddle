@@ -657,6 +657,9 @@ Who drives a live session, in the right column of both pages, beside the strands
 - **Away.** A guest whose computer stops answering is no guest at once, and nothing of theirs runs. For 5 minutes their
   row on the host's page says "away", with when that ends, and Take back. Back within that time they have what they had,
   the wheel or the right to write; after it, or after Take back, they watch (DESIGN.md "A short absence").
+- **A suggestion of yours that waits** has Take back while the host has not answered it: it goes from the host's page and
+  never reaches the agent. After your Huddle starts again and you join again, it shows as before, or what became of it.
+  With a host whose Huddle is older there is no Take back, and nothing shows again.
 - **Give back.** The guest gives the wheel back at once, or with "Send this, then give the wheel back": the prompt goes
   in first and runs to its end (a wheel given back never stops a running turn; it ends the drive right as before).
 - **Counted turns.** A pass for a number of turns (1 to 20, `turns` on the pass act) gives the wheel back by itself

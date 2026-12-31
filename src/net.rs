@@ -3453,6 +3453,7 @@ mod tests {
             drive_grant: None,
             replies: true,
             write: None,
+            mine: None,
         };
         let frames = [
             Wire::JoinAsk { session: input.session.clone(), back: false },

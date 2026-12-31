@@ -2894,9 +2894,10 @@ does not trust. The live state carries it to every page as `next: [{id, by, text
 host and each guest see the same list; a guest's copy of each text is cut as watch-full cuts a prompt. Limits: 3 waiting
 prompts per person, the host included, so 15 at most with 4 guests: nobody can fill it, and nobody waits behind more
 than 3 prompts of any one other person. Suggestions are not in it: they wait for the host as before. "Take it out" takes
-a waiting prompt out: the host any (`Action::TakeOut {id}`), a guest their own (`live_out {session, id}`, a frame only
+a waiting prompt out: the host any (`Action::TakeOut {id}`), a guest their own (`live_out {session, id}`, a prompt only
 on a link that announced `live-write-v1`; the host's daemon takes it only from the machine that signed that prompt, on
-the link it joined on). A guest's prompt taken out is told to them (`dropped`, "taken out by alice") and recorded as
+the link it joined on). The same frame takes a guest's own waiting suggestion back out, where the host's join view
+carries `mine` (below). A guest's prompt taken out is told to them (`dropped`, "taken out by alice") and recorded as
 refused.
 
 **A guest's prompt, checked twice.** When it arrives: every check of "Joined sessions" (link, signature, form, person,
@@ -2922,6 +2923,11 @@ the time is over, the grant ends, or the host presses Take back on the person's 
 Five minutes is a choice: it covers a lid closed on the way to another room, a change of network and a router's restart;
 beyond it somebody else may be at that computer, and the host has long read that the guest is gone. The same rule holds
 for the wheel. A session hosted without going live (`huddle host`) keeps nothing.
+
+**A guest's suggestions after their Huddle started again.** The join view (`JoinedView.mine`) names the suggestions that
+machine sent into the session: id, whether it waits or what became of it, and when (the last 10 minutes of answers). Ids
+only: the words come from the guest's own approval record, and an id that is not in it is not shown. An older host sends
+no `mine`: nothing is shown again, and no Take back is offered, since that Huddle would not act on it.
 
 **Prompts already in.** Once a prompt was written into Claude Code it is a turn: it cannot be taken out, only stopped
 (by its writer, by the host, or by "Only watch"). Taking out works only on what waits.

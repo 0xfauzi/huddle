@@ -2754,6 +2754,7 @@ mod tests {
             since: 0,
             page: false,
             together: Default::default(),
+            suggested: Default::default(),
             away: Default::default(),
         };
         let bob = Driver::Guest { person: "bob".into(), machine: w.b.key.public(), grant: "g".into(), since: 0 };

@@ -455,6 +455,7 @@ A row whose check fails in the tour fails the part.
 | Since you left: back in a session one left, what happened meanwhile (turns by whom, decisions, who came and went) | Session: the right column, Since you left (N minutes), Read the record | e2e:record |
 | A decision written down in a live session, seen by everyone in it | Session: Write down a decision (the host); each decision under what waits, who and when | e2e:record |
 | A guest whose computer stops answering for a short while: the host reads away, with when that ends, and Take back; back in time they have the wheel or the right to write again | Session: the guest's row on the host's page | `tests/e2e/back_soon.py` |
+| Your own suggestion that waits: Take back; after your Huddle starts again it is there, or what became of it | Session: You suggest to alice, Take back | `tests/e2e/suggestion_back.py` |
 | The record of a session together: who, when, turns by whom, suggestions, decisions, what was allowed for someone, files; copied or saved as text | Session (live or kept, from the project's day): Read the record, Copy, Save as text | e2e:record |
 | What waits, one word away: Yes, Later, No (keys y, l, n) on a message to you; "You answered bob: later"; `huddle answer yes` from a terminal | Team: bob wrote to you, Yes Later No Answer Seen | e2e:lines |
 | A message to your agent shown to you first: Give it to Claude Code (Huddle's window the first time from a page, then one press while it is open), Answer bob, Not now | Team: bob wrote to your Claude Code in web-claude | e2e:lines |

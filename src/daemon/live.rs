@@ -1512,6 +1512,7 @@ impl Daemon {
                     since: util::now_ms(),
                     page: false,
                     together: super::write::Together::new(spec.agent == crate::agent::CLAUDE_CODE),
+                    suggested: Default::default(),
                     away: Default::default(),
                 },
             );
@@ -3280,6 +3281,7 @@ impl Daemon {
                     left_for: None,
                     earlier: 0,
                     mine: Vec::new(),
+                    takes_out: false,
                     window: st.window.as_ref().filter(|(t, _)| self.confirm_pending(t)).map(|(_, w)| w.clone()),
                 })
             }
@@ -3316,6 +3318,7 @@ impl Daemon {
                 };
                 let ended_there = joined_of.as_ref().is_some_and(|(o, s)| self.join_ended_with(o, s));
                 let mine = joined_of.as_ref().map(|(_, s)| self.guest_mine(s)).unwrap_or_default();
+                let takes_out = joined_of.as_ref().is_some_and(|(o, s)| self.guest_takes_out(o, s));
                 let l = self.live.lock().unwrap();
                 let g = &l.guest;
                 if g.origin.is_some()
@@ -3344,6 +3347,7 @@ impl Daemon {
                         others_act: false,
                         earlier: g.earlier.version,
                         mine,
+                        takes_out,
                         window: None,
                     });
                 }
