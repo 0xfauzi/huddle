@@ -55,8 +55,9 @@ const popup = async () => {
 const outcome = async (p, before) => {
   await p.waitForFunction(b => { const t = (document.querySelector('#tell')?.textContent || '') + '|' + (document.querySelector('#oops')?.textContent || '');
     return t !== b && !/^Confirm with your passkey on the page/.test(t); }, before, { timeout: 30000 });
-  /* its line is emptied for one frame before it says anything: empty counts only when it stays so */
-  if ((await status(p)) === '|') await p.waitForTimeout(400);
+  /* its line is emptied before each thing it says, and filled at the page's next frame, which comes late while another
+     window is in front or the computer is busy: empty counts only when it stays so for ten seconds */
+  for (let i = 0; i < 100 && (await status(p)) === '|'; i++) await p.waitForTimeout(100);
   return ((await p.textContent('#tell')) || '') + ' ' + ((await p.$eval('#oops', e => e.textContent).catch(() => '')) || '');
 };
 const status = p => p.evaluate(() => (document.querySelector('#tell')?.textContent || '') + '|' + (document.querySelector('#oops')?.textContent || ''));
