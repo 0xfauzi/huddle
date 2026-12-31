@@ -25,7 +25,7 @@ G.acts=(S,n)=>{if(G.form?.code===n.code)return form(n);
  const own=n.by===S.host,codex=S.agent==='codex';
  /* (docs/look.md) an icon with its word each, in one row; the whole name of each stays its label */
  const K=HUD.kit,k=x=>`sg:${n.code}:${x}`;
- return[K.dock(['pass','Send',()=>X().act({act:'send',code:n.code,seen:S.info?.version||0},()=>X().fly(n.id)),{key:k('send'),label:`Send ${n.by}\u2019s to ${S.ag}`}],
+ return[K.dock(['pass','Send',()=>{const go=X().fly(n.id);X().act({act:'send',code:n.code,seen:S.info?.version||0},go)},{key:k('send'),label:`Send ${n.by}\u2019s to ${S.ag}`}],
    codex||own?null:['into','Take in',()=>take(S,n),{key:k('take'),label:'Take into my prompt'}],
    ['msg','Answer',()=>open(n.code,'answer'),{key:k('answer'),label:`Answer ${n.by}`}],
    ['no','Turn down',()=>open(n.code,'aside'),{key:k('down'),label:`Turn down ${n.by}\u2019s suggestion`}])]};
@@ -49,9 +49,12 @@ G.line=t=>h('p',{cls:'wh9'},t);
 G.from=(t,w=999)=>{if(!t.sug||t.sug===t.by)return'';const o=t.sug===C().me()?'your':t.sug+'\u2019s';return t.changed?(w<300?'':` from ${o} suggestion, changed`):w<200?'':` with ${o} words`};
 
 /* the dots and strokes on the drawing: one dot where each suggestion was made, one stroke where a turn came of one */
-G.braid=({S,Q,C:cols,yy,ww,tx,endOf,sv,col,lane,reach})=>{const seen=[];
- for(const s of S.sugg||[]){const e=endOf[s.p];if(!e||S.driver===s.p&&s.ms>Date.now()-1e3)continue;const x=Math.min(e[1]-8,Math.max(e[0]+16,tx(s.ms)));if(x<=e[0]+12||x>reach||seen.some(([p,q])=>p===s.p&&Math.abs(q-x)<11)||ww(s.p,x)>10/* they drive there: their band is no place for a dot */)continue;seen.push([s.p,x]);
+G.braid=({S,Q,C:cols,yy,ww,tx,endOf,sv,col,lane,reach,swell9,DW,host,stop})=>{if(!S.live)return;const seen=[];
+ for(const s of S.sugg||[]){const e=endOf[s.p];if(!e||S.driver===s.p&&s.ms>Date.now()-1e3)continue;const x=Math.min(e[1]-8,/* (the lane beside it has room before now) */Math.max(e[0]+16,Math.min(tx(s.ms),stop-92)));if(x<=e[0]+12||x>reach||seen.some(([p,q])=>p===s.p&&Math.abs(q-x)<11)||ww(s.p,x)>10/* they drive there: their band is no place for a dot */)continue;seen.push([s.p,x]);
   /* one round filled dot, a little wider than the strand, as drawn (moment 4) */
-  Q.append(sv('circle',{class:'sg9',cx:x.toFixed(1),cy:yy(s.p,x).toFixed(1),r:5,style:`fill:${col(s.p)}`}))}
+  Q.append(sv('circle',{class:'sg9',cx:x.toFixed(1),cy:yy(s.p,x).toFixed(1),r:5,style:`fill:${col(s.p)}`}));
+  /* it waits: a lane of its author's colour leaves the dot and runs beside the band, a little short of it, as far as it has got; it goes in when it is sent */
+  const xe=x+58,yh=yy(host,xe),y0=yy(s.p,x),dn=yh>y0?1:-1,ye=yh-dn*(ww(host,xe)/2+(s.got?6:16));if(xe+30<stop&&xe+20<=reach&&Math.abs(yh-y0)>DW&&!seen.some(([p,q])=>p!==s.p&&Math.abs(q-x)<70)){const d=`M${x.toFixed(1)} ${y0.toFixed(1)}C${(x+30).toFixed(1)} ${y0.toFixed(1)} ${(x+22).toFixed(1)} ${ye.toFixed(1)} ${xe.toFixed(1)} ${ye.toFixed(1)}h18`;
+   const dot=Q.lastChild;if(Math.abs(yh-y0)>70)/* (over the strand between them) */Q.append(sv('path',{class:'sg9l',d,pathLength:100,style:'stroke:var(--bg);stroke-width:9;stroke-linecap:butt;stroke-dasharray:0 26 40 300'}));Q.append(sv('path',{class:'sg9l',d,style:`stroke:${col(s.p)}`}),swell9(d,col(s.p)),dot)}}
  /* once sent: no dot and no stroke (moment 3); the turn's heading says whose words */};
 }

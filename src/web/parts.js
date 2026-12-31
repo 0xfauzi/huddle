@@ -114,7 +114,7 @@ const nf9=s=>s.nfiles9??(s.files||[]).length,wideOf=ls=>ls.filter(s=>nf9(s)>100)
 /* the fold: one row at a session row's pitch. One heading in both states; its sentence says who is in it, and what it
    may hide by the rule it folds with; its strip is the folded sessions as pills over their hours, two lanes at most,
    each lane a hair from its first pill to its last (DECISIONS 8), "+3" where more stand at once. */
-P9.foldRow=(m,g)=>{const{k,X,mins,sm,rh}=g,v=V(),ls=m.list,n=ls.length,me=ME();
+P9.foldRow=(m,g)=>{const{k,X,mins,sm}=g,v=V(),ls=m.list,n=ls.length,me=ME();
  const people=[...new Set(ls.map(s=>s.person))];
  /* one heading a state: folded it counts what it hides, shown it says what they are (FAULTS2 7) */
  const nameT=m.shown?`${plural(n,'session')} not near yours`:`${plural(n,'more session')} today`;
@@ -127,25 +127,28 @@ P9.foldRow=(m,g)=>{const{k,X,mins,sm,rh}=g,v=V(),ls=m.list,n=ls.length,me=ME();
  const lim=part?h('small',{cls:'fo9k'},`As far as this computer knows, since ${date(H.from)}.`):null;
  const sw=ls.find(s=>s.near_sweep?.length),open9=[];if(sw){const f=sw.near_sweep[0],big=V().sessions.find(x=>x.person===me&&(x.files||[]).includes(f)&&(x.files||[]).length>R.WIDE);
   open9.push(`${sw.person} did change `,h('span',{cls:'mono'},base(f)),big?`, which you changed only in your ${big.label}, a turn of over 40 files.`:', which you changed only in a turn of over 40 files.')}
- const tog=()=>h('button',{cls:'lnk fo9t9',on:()=>toggleFold(m),'aria-expanded':String(m.shown)},m.shown?'Fold them':'Show them');
- const lb=h('div',{cls:'lb fold9'},h('button',{cls:'nm9',on:()=>toggleFold(m),'aria-expanded':String(m.shown)},nameT),m.shown?(open9.length?h('p',{},...open9):null):h('p',{},...line),m.shown?null:lim,sm?null:h('small',{cls:'meta9'},tog()));
+ const tog=()=>h('div',{cls:'en9a'},HUD.kit.act('down',m.shown?'Fold them':'Show them',()=>toggleFold(m),{key:'fold9:t',more:String(!!m.shown),cls:'q fo9t9'}));
+ const lb=h('div',{cls:'lb fold9'},h('button',{cls:'nm9',on:()=>toggleFold(m),'aria-expanded':String(m.shown)},nameT),m.shown?(open9.length?h('p',{},...open9):null):h('p',{},...line),m.shown?null:lim);
  const W0=sm?g.W-g.pad*2:g.cw,M=D.M(sm?'narrow':'wide');
  /* the mark of a folded session: one thin hairline in its owner's colour over its hours, nothing joining it to another
-    (FAULTS2 5). Three lanes at the most; what does not fit is said in words left of the strip */
- const LW=3,LP=7,lineLen=line.map(x=>typeof x==='string'?x:x.textContent||'').join('').length,per=sm?Math.max(40,W0/8.6)/* round 4: a half screen holds ~80 characters a line; 52 left an empty band over the lanes */:Math.max(60,Math.min(640,g.cw*.6)/7.6),lbH=m.shown?40+(open9.length?22*Math.ceil(open9.map(x=>typeof x==='string'?x:x.textContent||'').join('').length/per):0):34+22*Math.ceil(lineLen/per)+(lim?20:0)+26;
+    (FAULTS2 5). Three lanes at the most in a narrow window, eight beside the words of a wide one (they take no more height
+    than those words); what does not fit is said in words under the strip */
+ const LW=3,LP=7,lineLen=line.map(x=>typeof x==='string'?x:x.textContent||'').join('').length,per=sm?Math.max(40,W0/8.6)/* round 4: a half screen holds ~80 characters a line; 52 left an empty band over the lanes */:Math.max(24,(g.LW-24)/7.6),lbH=m.shown?40+(open9.length?22*Math.ceil(open9.map(x=>typeof x==='string'?x:x.textContent||'').join('').length/per):0):34+22*Math.ceil(lineLen/per)+(lim?20:0)+26;
  const x0=X(mins(g.T0)),x1=X(mins(g.now)),span=s=>{const a=X(mins(Math.max(s.start,g.T0))),b=X(mins(s.end||g.now));return[Math.max(x0,a),Math.max(a+6,Math.min(x1-6,b))]}/* round 4: clear of the now line */;
- let more=0;const lanes=[[],[],[]];
+ let more=0;const lanes=Array.from({length:sm?3:8},()=>[]);
  for(const s of[...ls].sort((a,b)=>a.start-b.start)){const[a,b]=span(s);const j=lanes.findIndex(r=>!r.some(([u,w])=>a<w+6&&u<b+6));if(j<0){more++;continue}lanes[j].push([a,b,s])}
  const used=lanes.filter(r=>r.length).length,stripH=m.shown?0:used*LP+6;
- const H9=lbH+(m.shown?16:stripH+30),top=g.yy+lbH+10;
+ const H9=lbH+(m.shown?16:stripH+30),top=sm?g.yy+lbH+10:-3;
  const svg=sv('svg',{width:W0,height:stripH+4,'aria-hidden':'true',style:'overflow:visible'});svg.style.position='absolute';svg.style.left='0';svg.style.top=top+'px';
  if(!m.shown)lanes.forEach((r,j)=>{for(const[a,b,s]of r)svg.append(D.hair(a,b,3+j*LP,s.person,{M,w:LW}))});
  const sec=h('section',{cls:'sess fold9','data-s':'fold9','aria-label':nameT},svg);
- if(more&&!m.shown){const xs=Math.min(...lanes.flat().map(q=>q[0])),t=h('span',{cls:'fl9'},`and ${more} more`);t.style.top=top+stripH/2+"px";if(sm||xs<120){t.style.left="0";t.style.top=top+stripH+12+"px"}else{t.style.right=(parseFloat(document.getElementById('cv')?.style.width)||g.W-g.pad*2)-xs+12+'px'/* places: from the day's own width (#cv), which runs under the right column too */}sec.append(t)}
+ if(more&&!m.shown){const t=h('span',{cls:'fl9'},`and ${more} more`);t.style.top=top+stripH/2+"px";if(sm){t.style.left="0";t.style.top=top+stripH+12+"px"}else{t.style.left=x0+'px';t.style.top=top+stripH+10+'px'}sec.append(t)}
  const ov9=h('button',{cls:'over',tabindex:-1,'aria-hidden':'true',on:()=>toggleFold(m)});ov9.style.left=x0+'px';ov9.style.top=top-4+'px';ov9.style.width=Math.max(10,x1-x0)+'px';ov9.style.height=stripH+8+'px';
- lb.style.left='0';lb.style.top=g.yy+8+'px';lb.style.width=(sm?W0:Math.min(640,g.cw*.6))+'px';lb.style.transform='none';
- const en=h('div',{cls:'en fold9'},sm?tog():null);
- if(sm){en.style.left='0';en.style.paddingTop='6px';en.style.top=top+stripH+(more?26:4)+'px'}else{en.style.left=g.cw+6*k+'px';en.style.top=top+'px'}
+ /* wide, a row like the others (page.js dayRows): its words at the left, the strips of what it folds on the clock from its line down */
+ lb.style.left='0';lb.style.top=(sm?g.yy+8:-13)+'px';lb.style.width=(sm?W0:g.LW-24)+'px';lb.style.transform='none';
+ const en=h('div',{cls:'en fold9'},tog());
+ if(sm){en.style.left='0';en.style.paddingTop='6px';en.style.top=top+stripH+(more?26:4)+'px'}
+ else en.style.cssText=`left:${g.cw+34}px;top:-13px;padding:0;transform:none`;
  sec.append(ov9,lb,en);return{el:sec,H:H9+(sm&&more?20:0)}};
 const W9n=n=>['No','One','Two','Three','Four','Five','Six','Seven','Eight','Nine'][n]||String(n);
 /* after the day is drawn: the rows that just came (near since, or just shown) wipe in once; Find steps back the rest */

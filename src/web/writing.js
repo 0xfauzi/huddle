@@ -175,9 +175,9 @@ setInterval(()=>{if(document.hidden)return;const S=new Set([...BOX.values()].fil
  for(const sid of S)A.writingGet(sid).then(r=>{if(!r)return;if(r.sees||r.old)SEES.set(sid,{sees:r.sees||[],old:r.old||[],at:Date.now()});
   for(const x of r.boxes||[]){const b=BOX.get(K(sid,x.owner));if(!b)continue;const t0=b.doc.text();b.doc.merge(x.whole);if(b.doc.text()!==t0){const ta=[...b.els].map(e=>e.querySelector('textarea')).find(Boolean);if(ta&&ta._w===b)put(b,ta);else{b.view=viewOf(b);paint(b)}for(const e of document.querySelectorAll('.wsh9'))if(e._w===b)words(b,e)}}}).catch(()=>{})},3000);
 
-/* ---- what the session's page draws: the line under your box, and the others' shown boxes ---- */
+/* ---- what the session's page draws: who sees what of your box, on the line over it, and the others' shown boxes ---- */
 /* S: the session as page.js has it; todo: its column of things to do; ta: your box (null when you cannot write) */
-W.room=(S,todo,ta)=>{if(!S?.live||!S.sid)return;const sid=S.sid,me=ME();ask(sid);requestAnimationFrame(marksPaint);
+W.room=(S,todo,ta,line)=>{if(!S?.live||!S.sid)return;const sid=S.sid,me=ME();ask(sid);requestAnimationFrame(marksPaint);
  const here=(S.info?.people||[]).filter(p=>p.connected!==false).map(p=>p.name),others=here.filter(p=>p!==me);
  const drives=S.driver===me||!S.driver&&S.host===me;
  /* the others' boxes shown to you: under the line about your own box, never between it and your box. A box opened to
@@ -191,16 +191,15 @@ W.room=(S,todo,ta)=>{if(!S?.live||!S.sid)return;const sid=S.sid,me=ME();ask(sid)
  /* the wheel passed from you while your box was open to the others: it closes, so the one who drives has one box */
  if(mine.open&&!drives){set(S,ta,false,false);return}
  const sv=SEES.get(sid),old=(sv?.old||[]).filter(p=>others.includes(p)),sees=others.filter(p=>!old.includes(p)),who=C.list?C.list(sees):sees.join(' and ');
- const L=[];
- if(mine.open)L.push(say(`${who} ${sees.length>1?'write':'writes'} in this box with you, each in their own colour. You send it.`),ch(lnk('Write alone',()=>set(S,ta,true,false)),lnk('Hide them',()=>set(S,ta,false,false))));
- else if(mine.shown)L.push(say(`${who} ${sees.length>1?'see':'sees'} your words as you write.`),ch(lnk('Hide them',()=>set(S,ta,false,false)),lnk('Write together',()=>set(S,ta,true,true))));
- else if(QUIET.has(sid))L.push(say('Nobody sees that you are writing.'),ch(lnk('Let them see it',()=>{QUIET.delete(sid);C.redraw()}),lnk('Show the words',()=>set(S,ta,true,false))));
- else L.push(say(`${who||others.join(' and ')} ${(sees.length||others.length)>1?'see':'sees'} that you are writing, not the words.`),ch(lnk('Write unseen',()=>{QUIET.add(sid);A.writing({session:sid,owner:me,writing:false}).catch(()=>{});C.redraw()}),lnk('Show the words',()=>set(S,ta,true,false))));
- if(old.length)L.push(say(`${C.list?C.list(old):old.join(' and ')}\u2019s Huddle is too old to show words as they are written: ${old.length>1?'they see':'they see'} only what is sent.`));
- if(!sees.length&&old.length)L.splice(0,2);
- const un=h('div',{cls:'un9 unx9 wun9'},L);put0(un,...theirs);
- /* an empty box that nobody writes in with you says nothing about who sees it: the line comes with the first word */
- if(!mine.open&&!mine.shown&&!QUIET.has(sid)){const f=()=>{un.hidden=!ta.value.trim()};f();ta.addEventListener('input',f)}
+ /* one control, always there while someone else is in it, so that nothing comes and goes as one types: it says how much
+    the others see of what is written, and opened, the four ways: none of it, that one writes, the words, or write in it too */
+ const at=mine.open?'open':mine.shown?'words':QUIET.has(sid)?'none':'mark',one=sees.length===1,ns=sees.length>3?`${sees.length} people`:who,v=(a,b)=>one?a:b;
+ if(sees.length&&line&&HUD.screens.write?.modeBox){const MO=[['none','off',v('does not see that you write','do not see that you write'),'Not even that you write.','They see nothing of it'],['mark','pen',v('sees that you are writing','see that you are writing'),'Not the words.','They see that you are writing'],['words','see',v('sees your words as you write','see your words as you write'),'You still send them.','They see your words as you write'],
+   ...(drives||mine.open?[['open','team',v('writes in this box with you','write in this box with you'),'Each in their own colour. You send it.','They write in this box with you']]:[])];MO.label='What the others see of what you write';
+  line.append(HUD.screens.write.modeBox('sees:'+sid,ns,at,async to=>{if(to==='none'){QUIET.add(sid);A.writing({session:sid,owner:me,writing:false}).catch(()=>{})}else QUIET.delete(sid);
+   if(to==='words'||to==='open')await set(S,ta,true,to==='open');else if(mine.shown)await set(S,ta,false,false);C.redraw()},false,MO))}
+ const L=old.length?[say(`${C.list?C.list(old):old.join(' and ')}\u2019s Huddle is too old to show words as they are written: ${old.length>1?'they see':'they see'} only what is sent.`)]:[];
+ const un=L.length&&(mine.shown||mine.open)?h('div',{cls:'un9 unx9 wun9'},L):null;put0(...(un?[un]:[]),...theirs);
  /* your own box, when others type in it: their words in their colour behind your letters */
  const wrap=ta.parentElement;if(wrap&&(mine.open||mine.shown)){let bk=wrap.querySelector(':scope>.wbk9');if(!bk){bk=h('div',{cls:'wbk9','aria-hidden':'true'});wrap.insertBefore(bk,ta)}wrap.classList.add('wrel9');mine.els.add(wrap);requestAnimationFrame(()=>fill(mine,bk,ta))}};
 

@@ -57,7 +57,8 @@ const readline = require('readline');
     // that shows (a view the page hid keeps its rows, and is never where a person presses)
     if (m.within) root = m.withinRole ? p.getByRole(m.withinRole, { name: m.within }) : p.locator('li,section,aside,dialog,[role=dialog],form,fieldset,div').filter({ hasText: m.within, visible: true }).last();
     let l;
-    if (m.role) l = root.getByRole(m.role, { name: m.name, exact: !m.loose, ...(m.pressed != null ? { pressed: m.pressed } : {}), ...(m.checked != null ? { checked: m.checked } : {}) });
+    if (m.sel) l = root.locator(m.sel);
+    else if (m.role) l = root.getByRole(m.role, { name: m.name, exact: !m.loose, ...(m.pressed != null ? { pressed: m.pressed } : {}), ...(m.checked != null ? { checked: m.checked } : {}) });
     else if (m.label) l = root.getByLabel(m.label, { exact: !m.loose });
     else if (m.placeholder) l = root.getByPlaceholder(m.placeholder);
     else l = root.getByText(m.text, { exact: !!m.exact });
@@ -179,6 +180,24 @@ const readline = require('readline');
         const p = get(m.page).page;
         await p.screenshot({ path: m.path, fullPage: !!m.full, animations: 'disabled' });
         return m.path;
+      }
+      // what moves, frame by frame (docs/look.md, "Motion"): `filmon` before the press, `filmoff` puts the frames since
+      // then on one sheet, each with its time from `t0` (the clock of this machine)
+      case 'filmon': {
+        const r = get(m.page), cdp = await r.page.context().newCDPSession(r.page); r.film = { cdp, F: [] };
+        cdp.on('Page.screencastFrame', (f) => { r.film.F.push([f.metadata.timestamp * 1000, f.data]); cdp.send('Page.screencastFrameAck', { sessionId: f.sessionId }).catch(() => {}); });
+        await cdp.send('Page.startScreencast', { format: 'jpeg', quality: 80, everyNthFrame: 1 });
+        return true;
+      }
+      case 'filmoff': {
+        const r = get(m.page), { cdp, F } = r.film; await cdp.send('Page.stopScreencast'); await cdp.detach();
+        const from = m.from ?? 0, to = m.to ?? 1e9, G = F.filter((f) => f[0] >= m.t0 - 40 + from && f[0] <= m.t0 + to), most = m.most || 12, cols = m.cols || 4;
+        const pick = G.filter((_, i) => i % Math.max(1, Math.ceil(G.length / most)) === 0 || i === G.length - 1), v = r.page.viewportSize();
+        const c = m.clip || [0, 0, v.width, v.height], w = Math.round(1920 / cols), k = w / c[2], hh = Math.round(c[3] * k), q = await r.page.context().newPage();
+        await q.setViewportSize({ width: 1920, height: (hh + 22) * Math.max(1, Math.ceil(pick.length / cols)) });
+        await q.setContent(`<body style="margin:0;display:grid;grid-template-columns:repeat(${cols},${w}px);font:14px monospace">` + pick.map((f) => `<div style="height:${hh + 22}px;outline:1px solid #c07;overflow:hidden">${Math.round(f[0] - m.t0)} ms<div style="height:${hh}px;overflow:hidden;position:relative"><img style="position:absolute;left:${-c[0] * k}px;top:${-c[1] * k}px;width:${v.width * k}px" src="data:image/jpeg;base64,${f[1]}"></div></div>`).join(''));
+        await q.screenshot({ path: m.path }); await q.close();
+        return G.map((f) => Math.round(f[0] - m.t0));
       }
       case 'log': { const r = get(m.page); return { log: r.log, requests: r.requests }; }
       // the browser's own reload (F5), and the page's address copied into a second tab of the same browser (`as`)

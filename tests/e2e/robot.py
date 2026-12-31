@@ -214,7 +214,7 @@ class Robot:
         self.place[who] = "?"
         if who == "alice":
             self.at_session("alice")
-            self.P.click("alice", "Let this page act", ms=15000)
+            self.P.click("alice", "Write and answer here", ms=15000)
             self.P.confirm("alice")
             if not self.P.B("wait", "alice", js="!!document.querySelector('#msg')?.offsetParent", ms=20000).get("ok"):
                 self.fault("reopen", "alice's new page may act, and shows no box to write in")

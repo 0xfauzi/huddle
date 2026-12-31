@@ -1,15 +1,18 @@
 'use strict';
-/* Work asked for, on the project day (DESIGN "Tasks"; src/daemon/tasks.rs). One section after New session, headed as
-   "Before today" is: what is open, blocked and done in this project, with who has it and how old the news is. Each task
-   is a row in the New session row's geometry: its title and who asked whom stand right-aligned, a thread in the asker's
-   colour runs as wide as New session's to the now line, and the state and what to do stand in the right column. The
+/* Work asked for, on the project day (DESIGN "Tasks"; src/daemon/tasks.rs). It stands right under the day's rows, and only
+   where something was asked: Ask for work and Hand over stand beside the project's people (T.line) and open where every
+   other panel of the day opens. Each task is a row in the day's own columns: its title and who asked whom at the left, a
+   thread in the asker's colour that ends on the now line, and in the right column its state and what to do. The
    thread's end says one thing: an open ring, not on their computer yet (expected); a ring at the end of a grey hair,
    that computer is away; the black bar, it waits for you; a dot of its colour, it is there; the owner's strand from
    that dot to now, someone has it. What is settled has no drawing: its words say it.
    A task carries no right: taking one approves, drives and watches nothing. Words from others are text, never markup. */
 {
-const C=HUD.core,D=HUD.draw,API=HUD.api,{h,sv}=C;
+const C=HUD.core,D=HUD.draw,API=HUD.api,{h}=C;
 const T={};HUD.tasks=T;
+/* something is being read or sent: a dot goes along the line, the words beside it. Its room is there at once, it shows only
+   after 300 ms, and it goes on as it was when the screen is drawn again (the kit's key) */
+T.under=(say,key)=>h('p',{cls:'und8',role:'status','data-kit':key},C.sv('svg',{viewBox:'0 0 72 12','aria-hidden':'true'},C.sv('path',{d:'M2 6H70'}),C.sv('circle',{cx:5,cy:6,r:4,style:'fill:'+D.mine()})),h('span',{},say));
 const LIST=new Map(),FULL=new Map(),PEOPLE=new Map();let seq=-1,loading=new Set(),filled=0;
 /* what this page holds open or typed: one form at a time, one task open, one answer being written */
 const ui={more:null,open:null,form:null,ans:null,who:'Anyone',repo:'Any repository',branch:'Any branch',doneAll:false,busy:false,err:null,ctx:null};
@@ -33,13 +36,12 @@ const expected=who=>[D.fibre(`M${X0} ${Y}H${X1}`,D.col(who),1.5),D.ring(X1+5,Y,w
 /* what a row draws, or nothing where its words say it all (settled, or someone left) */
 function drawing(t){if(SETTLED.has(t.state)||t.left)return null;const s=D.svg(SW,30),from=t.from,to=t.to;s.classList.add('tsk9d');
  const held=t.draft||(t.mine==='for_me'&&t.state==='asked');
- if(t.state==='asked'&&!t.draft&&!t.arrived){if(t.away!=null)s.append(D.fibre(`M${X0} ${Y}H${X1-60}`,D.col(from),1.5),...[].concat(D.away(X1-60,Y,to,{to:X1})));else s.append(...expected(from))}
+ if(t.state==='asked'&&!t.draft&&!t.arrived){if(t.away!=null||t.old)s.append(D.fibre(`M${X0} ${Y}H${X1-60}`,D.col(from),1.5),...[].concat(D.away(X1-60,Y,to,{to:X1})));else s.append(...expected(from))}
  else if(held||t.state==='asked'){const k=D.thread({x:X0,y:Y},{x:X1,y:Y},from,{level:true,end:held?'held':'given'});s.append(...k.line,...k.end)}
  else{/* someone has it: the asker's thread gives it at a dot of its colour, and the owner's strand runs from there to now */
   const mid=92;s.append(D.fibre(`M${X0} ${Y}H${mid}`,D.col(from),1.5),D.fibre(`M${mid} ${Y}H${X1+6}`,D.col(to),4),D.pin(mid,Y,from,{r:3.6}))}
  return s}
 /* the person whose part it is now: the one asked, once it is theirs */
-const owner=t=>t.to;
 
 /* ---------- data ---------- */
 function load(name){if(loading.has(name))return;loading.add(name);
@@ -52,72 +54,58 @@ async function act(b,ok){if(ui.busy)return;ui.busy=true;ui.err=null;C.redraw();
  try{const r=await API.taskAct(b);ui.busy=false;ok?.(r);if(r?.said)C.say(r.said);for(const n of LIST.keys())load(n);if(ui.open)loadFull(ui.open);return r}
  catch(e){ui.busy=false;ui.err=e.message;C.redraw();return null}}
 
-/* what waits in a project, for Now on the project day (feed.js): asked of this person and not answered, a handover
-   their agent prepared, and what they asked that is blocked or that the other has not answered; each title goes to its row */
-T.waits=name=>{const L=LIST.get(name);if(!L){load(name);return[]}
- const go=t=>{const b=D.lnk(t.title,()=>T.show(t.id));b.classList.add('hap9n');return b};
- return(L.tasks||[]).filter(t=>!t.left&&!SETTLED.has(t.state)).flatMap(t=>{const at=t.arrived||t.at;
-  if(t.draft)return[{at:t.at,mine:true,parts:[`Your ${t.agent||'agent'}\u2019s handover `,go(t),` waits for you to read it and send it`]}];
-  if(blockedMine(t))return[{at:t.last.at,mine:true,key:t.unread?'answer:'+t.unread:null,parts:[`${by9(t.last)} is blocked on `,goRead(t)]}];
-  if(t.state!=='asked')return[];
-  if(t.mine==='for_me')return[{at,mine:true,parts:[go(t),` waits for you to take it or decline it`]}];
-  if(t.mine==='by_me')return[{at,parts:[go(t),t.arrived?` waits for ${t.to} to answer`:` waits to reach ${t.to}\u2019s computer`]}];
-  return[]})};
-/* finished or declined, asked for by this person and not read yet: new for them in Now, never something that waits. Its
-   title goes to its row, where the words are; that, opening the row and "Seen" beside it read it */
-const DID={blocked:'is blocked on',result:'finished',decline:'declined'};
-const by9=e=>e.agent?`${e.by}\u2019s ${e.agent}`:e.by;
-const goRead=t=>{const b=D.lnk(t.title,()=>{read(t);T.show(t.id)});b.classList.add('hap9n');return b};
-T.news=name=>{const L=LIST.get(name);if(!L){load(name);return[]}
- return(L.tasks||[]).filter(t=>t.unread&&t.state!=='blocked').sort((a,b)=>a.last.at-b.last.at).map(t=>({at:t.last.at,key:'answer:'+t.unread,parts:[`${by9(t.last)} ${DID[t.last.kind]} `,goRead(t)]}))};
 /* blocked waits for the one who asked: a message to the one it is with, the task quoted, theirs to finish */
 const blockedMine=t=>t.mine==='by_me'&&t.state==='blocked'&&!t.left&&!!t.last&&!you(t.last.by);
 function answer(t){read(t);const w=q9(t.last.words).replace(/\s+/g,' ');HUD.screens.write.toPerson(t.to,t.project_name,`About \u201c${t.title}\u201d, which is blocked: \u201c${w.length>200?w.slice(0,200).replace(/\s+\S*$/,'')+'\u2026':w}\u201d\n\n`)}
+/* what was asked, as a message in one's own words: every part of it that was filled in */
+function tell(t){loadFull(t.id).then(F=>{F=F||t;const p=(k,v)=>v&&String(v).trim()?`\n${k}: ${String(v).trim()}`:'';HUD.screens.write.toPerson(t.to,t.project_name,`${t.title}${p('Goal',F.goal)}${p('Done when',F.done_when)}\n`)})}
 function read(t){if(!t.unread)return;const event=t.unread;t.unread=null;API.taskAct({act:'read',id:t.id,event}).catch(e=>{t.unread=event;C.say(e.message)});C.redraw()}
 /* to a task's row, its title under the keyboard; one that the filter or the last five leave out is brought back first */
 T.show=id=>{const at=()=>document.querySelector(`#tasks9 [data-k="tt:${id}"]`),to=b=>{b.scrollIntoView({block:'center'});b.focus({preventScroll:true})},b=at();if(b){to(b);return}
  ui.who='Anyone';ui.repo='Any repository';ui.branch='Any branch';ui.doneAll=true;C.redraw();requestAnimationFrame(()=>{const b=at();if(b)to(b)})};
 
 /* ---------- the section ---------- */
-T.section=(P,g)=>{const L=LIST.get(P.name);if(!L){load(P.name);return null}filled=ui.form?1:0;
- const me=C.me(),vp=C.view()?.projects?.find(p=>p.name===P.name),others=(vp?.people||[]).filter(q=>!q.me).map(q=>q.name);
+T.section=(P,g)=>{const L=LIST.get(P.name);if(!L){load(P.name);return null}filled=0;
+ const vp=C.view()?.projects?.find(p=>p.name===P.name);
  /* someone came into the project or left it: what its tasks say changes with it */const pk=(vp?.people||[]).map(q=>q.name+(q.online?'+':'')).join();if(PEOPLE.get(P.name)!==pk){const was=PEOPLE.has(P.name);PEOPLE.set(P.name,pk);if(was)load(P.name)}
- /* alone, nobody can be asked: nothing is said of it (docs/look.md) */if(!others.length&&!(L.tasks||[]).length&&!ui.form)return null;
- const sm=g.sm,w=g.W-g.pad*2,nx=Math.max(260,g.cw-28),LW=nx-210,RW=Math.max(200,Math.min(330,w-nx-36));
- const sec=h('section',{cls:'tsk9'+(sm?' sm':''),id:'tasks9','aria-label':'Work asked for'});if(!sm)sec.style.setProperty('--tskc',`${LW}px 14px ${SW}px 36px ${RW}px`),sec.style.setProperty('--tskl',LW+'px');
- const all=(L.tasks||[]).filter(t=>t.mine!=='draft'||true);
+ /* nothing asked for: nothing is said of it (docs/look.md) */if(!(L.tasks||[]).length&&!L.error)return null;
+ const sm=g.sm;
+ const sec=h('section',{cls:'tsk9'+(sm?' sm':''),id:'tasks9','aria-label':'Work asked for'});if(!sm)sec.style.setProperty('--tskc',`${Math.round(g.cw-14-X1-5-24)}px ${SW}px ${g.right-34}px`);
+ const all=L.tasks||[];
  /* the filter: by person, repository, branch; offered only where there is a choice */
- const people=[...new Set(all.flatMap(t=>[t.from,t.to]))].sort(),repos=[...new Set(all.map(t=>t.repo).filter(Boolean))].sort(),branches=[...new Set(all.map(t=>t.branch).filter(Boolean))].sort();
+ const people=[...new Set(all.flatMap(t=>[t.from,t.to]))].sort(),repos=[...new Set(all.map(t=>t.repo).filter(Boolean))].sort(),branches=[...new Set(all.map(t=>t.branch).filter(Boolean))].sort(),chosen=ui.who!=='Anyone'||ui.repo!=='Any repository'||ui.branch!=='Any branch',many=all.length>6||chosen;
  const show=all.filter(t=>(ui.who==='Anyone'||t.from===ui.who||t.to===ui.who||ui.who==='You'&&(you(t.from)||you(t.to)))&&(ui.repo==='Any repository'||t.repo===ui.repo)&&(ui.branch==='Any branch'||t.branch===ui.branch));
- const head=h('div',{cls:'tsk9h'},h('h2',{},'Work asked for'),
-  others.length?h('span',{cls:'tsk9ha'},HUD.kit.act('plus','Ask',()=>openForm('ask',P,others),{key:'tsk:ask:'+P.name,label:'Ask for work'}),HUD.kit.act('hand','Hand over',()=>openForm('handover',P,others),{key:'tsk:hand:'+P.name})):null);
- sec.append(head);
+ sec.append(h('h2',{},'Work asked for'));
  /* the filters stand open: the people in their colours, one of a few; a list only where there are many */
  const K=HUD.kit,few=(key,label,at,any,L,set)=>L.length+1<=4?K.one({key,label,opts:[[any,any],...L.map(x=>[x,x])],at,set}):h('span',{cls:'hap9pk'},D.pick(at,[any,...L],set,label)),filt=[];
- if(people.length>2){const me=C.me(),ps=[...people.filter(you),...people.filter(p=>!you(p))],cur=ui.who==='You'?people.find(you):ui.who;filt.push(K.who({key:'tsk:who:'+P.name,label:'Whose work',people:ps,on:new Set(ui.who==='Anyone'?[]:[cur]),set:(p,x)=>{ui.who=x?(you(p)?'You':p):'Anyone';C.redraw()},say:p=>you(p)?'You':p}))}
- if(repos.length>1)filt.push(few('tsk:repo:'+P.name,'Repository',ui.repo,'Any repository',repos,v=>{ui.repo=v;C.redraw()}));
- if(branches.length>1)filt.push(few('tsk:branch:'+P.name,'Branch',ui.branch,'Any branch',branches,v=>{ui.branch=v;C.redraw()}));
+ /* (what a few rows show at once needs no choosing) */if(many&&people.length>2){const ps=[...people.filter(you),...people.filter(p=>!you(p))],cur=ui.who==='You'?people.find(you):ui.who;filt.push(K.who({key:'tsk:who:'+P.name,label:'Whose work',people:ps,on:new Set(ui.who==='Anyone'?[]:[cur]),set:(p,x)=>{ui.who=x?(you(p)?'You':p):'Anyone';C.redraw()},say:p=>you(p)?'You':p}))}
+ if(many&&repos.length>1)filt.push(few('tsk:repo:'+P.name,'Repository',ui.repo,'Any repository',repos,v=>{ui.repo=v;C.redraw()}));
+ if(many&&branches.length>1)filt.push(few('tsk:branch:'+P.name,'Branch',ui.branch,'Any branch',branches,v=>{ui.branch=v;C.redraw()}));
  if(filt.length)sec.append(h('div',{cls:'tsk9s tsk9f'},...filt));
  if(L.error)sec.append(D.say(`Huddle could not read the work asked for: ${L.error}`));
- if(ui.form?.P===P.name&&!ui.form.draft)sec.append(...form(P,others,g));
- if(!all.length&&!ui.form){sec.append(h('p',{cls:'tsk9e'},`Nobody in ${P.name} has asked for work yet. What you ask for stays here, with who has it, until it is done.`));return sec}
  if(all.length&&!show.length)sec.append(h('p',{cls:'tsk9e'},'Nothing asked for matches. ',HUD.kit.act('x','Show all of it',()=>{ui.who='Anyone';ui.repo='Any repository';ui.branch='Any branch';C.redraw()},{key:'tsk:all:'+P.name})));
  /* (what someone who left the project had stands apart: it waits for nobody, and only cancelling it is left) */const gone=show.filter(t=>t.left&&!SETTLED.has(t.state)),live=show.filter(t=>!gone.includes(t)),wait=live.filter(t=>t.draft||(t.mine==='for_me'&&t.state==='asked')),open=live.filter(t=>!wait.includes(t)&&(t.state==='asked'||t.state==='taken')),blocked=live.filter(t=>!wait.includes(t)&&t.state==='blocked'),done=live.filter(t=>SETTLED.has(t.state));
- const group=(title,L,more)=>{if(!L.length)return;sec.append(h('h3',{cls:'tsk9g'},title));for(const t of L){/* a handover being read before it goes: its row is the form */if(ui.form?.draft===t.id){sec.append(...form(P,others,g));continue}sec.append(row(t,g));if(ui.open===t.id)sec.append(detail(t))}if(more)sec.append(more)};
- group('Waiting for you',wait);group('Open',open);group('Blocked',blocked);group('With someone no longer in the project',gone);
- /* the last few settled; the rest behind one press */const shown=ui.doneAll?done:done.slice(0,5),hid=done.length-shown.length;
- group('Done, declined or cancelled',shown,hid>0?h('p',{cls:'tsk9s more'},HUD.kit.act('down',`${hid} more`,()=>{ui.doneAll=true;C.redraw()},{key:'tsk:more:'+P.name,label:`Show ${hid} more`})):ui.doneAll&&done.length>5?h('p',{cls:'tsk9s more'},HUD.kit.act('up','The last five',()=>{ui.doneAll=false;C.redraw()},{key:'tsk:more:'+P.name,label:'Show the last five'})):null);
+ for(const t of [...wait,...open,...blocked,...gone,...(ui.doneAll?done:done.slice(0,5))]){sec.append(row(t,g));if(ui.open===t.id)sec.append(detail(t))}
+ /* the last few settled; the rest behind one press */const hid=done.length-5;
+ if(hid>0)sec.append(h('p',{cls:'tsk9s more'},ui.doneAll?HUD.kit.act('up','The last five',()=>{ui.doneAll=false;C.redraw()},{key:'tsk:more:'+P.name,label:'Show the last five'}):HUD.kit.act('down',`${hid} more`,()=>{ui.doneAll=true;C.redraw()},{key:'tsk:more:'+P.name,label:`Show ${hid} more, done, declined or cancelled`})));
  return sec};
+/* beside the project's people: asking someone for work, and handing over. Alone in it, nobody can be asked */
+T.line=(P,ul)=>{const others=(C.view()?.projects?.find(p=>p.name===P.name)?.people||[]).filter(q=>!q.me).map(q=>q.name);if(!others.length||P.loose)return;
+ const on=k=>C.side()?.t9===P.name&&ui.form?.kind===k&&!ui.form.draft,go=k=>()=>on(k)?C.closeSide():openForm(k,P,others),K=HUD.kit;
+ ul.append(h('li',{cls:'mw9go'},K.act('plus','Ask for work',go('ask'),{key:'tsk:ask:'+P.name,more:String(on('ask'))})),h('li',{cls:'mw9go'},K.act('hand','Hand over',go('handover'),{key:'tsk:hand:'+P.name,more:String(on('handover'))})))};
+/* the panel over the right column: what is asked for, or handed over, and what goes with it */
+T.panel=P=>{const others=(C.view()?.projects?.find(p=>p.name===P.name)?.people||[]).filter(q=>!q.me).map(q=>q.name);
+ if(ui.form?.P!==P.name)return h('p',{cls:'as'},'This was sent.');return form(P,others)};
 
 /* ---------- one task ---------- */
-function row(t,g){const open=ui.open===t.id,me=C.me(),from=t.from,to=owner(t);
+function row(t,g){const open=ui.open===t.id;
  const r=h('div',{cls:'tsk9r'+(open?' open':'')+(SETTLED.has(t.state)?' over':''),'data-k':'task:'+t.id,'data-state':t.draft?'draft':t.state,/* what waits for this person: the header's line leaves it out while it is in view (told.js) */'data-fy':'task:'+t.id+(t.unread?' answer:'+t.unread:'')});
  const meta=[t.repo?[t.repo,t.branch?' '+t.branch:'']:null,`${t.draft?'prepared':t.kind==='handover'?'handed over':'asked'} ${D.when(t.at)}`].filter(Boolean).map((x,i)=>i?[' \u00b7 ',x]:x);
  const toggle=()=>{ui.open=open?null:t.id;ui.ans=null;if(!open)loadFull(t.id);read(t);C.redraw()};
  const lab=h('div',{cls:'tsk9l'},h('button',{cls:'nm9','aria-expanded':String(open),'data-k':'tt:'+t.id,on:toggle},t.title),h('p',{},asked(t)),h('small',{},...meta));
  const s=drawing(t)||h('span');
  const right=h('div',{cls:'tsk9a'},h('p',{cls:'st'},stateWords(t)),news(t),acts(t));
- r.append(lab,h('span'),s,h('span'),right);return r}
+ r.append(lab,s,right);return r}
 /* (one kind of apostrophe on the page: the daemon's lines are also the command line's) */
 const q9=x=>String(x||'').replace(/'/g,'\u2019');
 function stateWords(t){
@@ -146,7 +134,8 @@ function acts(t){const can=new Set(t.can||[]),A=ui.ans?.id===t.id?ui.ans:null;
  if(can.has('decline')&&t.state==='asked')out.push(A9.decline());
  if(blockedMine(t)&&HUD.screens.write?.toPerson)out.push(K.btn('msg',`Answer ${t.to}`,()=>answer(t),{key:k('answer'),open:open()}));
  else if(t.unread)out.push(K.act('see','Seen',()=>read(t),{key:k('seen'),label:`Seen: ${t.title}`}));
- if(can.has('cancel'))out.push(K.ib('x','Cancel it',()=>act({act:'answer',id:t.id,kind:'cancel',words:''}),{key:k('cancel'),cls:'q'}));
+ /* it cannot reach them as a task: as a message it does */if(t.old&&HUD.screens.write?.toPerson)out.push(K.btn('msg',`Write to ${t.to}`,()=>tell(t),{key:k('tell'),open:open()}));
+ if(can.has('cancel'))out.push(K.act('x','Cancel it',()=>act({act:'answer',id:t.id,kind:'cancel',words:''}),{key:k('cancel')}));
  if(ui.err&&ui.errFor===t.id)out.push(h('p',{cls:'tsk9err',role:'alert'},ui.err));
  return out.length?h('div',{cls:'tsk9b'},out):null}
 function answerForm(t,A){const need=A.kind!=='decline',ta=h('textarea',{id:'tka9',cls:'f9 sm tsk9t',rows:'2',maxlength:'1000','aria-label':A.label,placeholder:A.label});ta.value=A.words;
@@ -176,34 +165,30 @@ function sessLink(F){const V=C.view()?.sessions||[],L=[];
  return L.length?h('p',{cls:'tsk9s'},'Open ',...L.flatMap((x,i)=>i?[' or ',x]:[x]),'.'):null}
 
 /* ---------- asking, and handing over ---------- */
-function openForm(kind,P,others){const vs=(C.view()?.sessions||[]);
- ui.form={kind,P:P.name,to:others[0],sess:'',title:'',goal:'',done:'',decisions:'',remaining:'',tests:'',files:'',repo:'',branch:'',revision:'',task:'',key:Math.random().toString(36).slice(2,12)};ui.ans=null;C.redraw();
+function openForm(kind,P,others){
+ /* what was typed for this and not sent is there again */if(ui.form?.kind!==kind||ui.form.P!==P.name||ui.form.draft)ui.form={kind,P:P.name,to:others[0],sess:'',title:'',goal:'',done:'',decisions:'',remaining:'',tests:'',files:'',repo:'',branch:'',revision:'',task:'',key:Math.random().toString(36).slice(2,12)};ui.ans=null;ui.err=null;C.openSide({t9:P.name});
  if(kind==='handover')API.taskAct({act:'context'}).then(c=>{const f=ui.form;if(!f||f.kind!=='handover')return;f.repo=f.repo||c.repo||'';f.branch=f.branch||c.branch||'';f.revision=f.revision||c.revision||'';C.redraw()},()=>{});
- requestAnimationFrame(()=>C.$('#tasks9 [data-k="f:Title"]')?.focus())}
+ requestAnimationFrame(()=>C.$('#ask9 [data-k="f:Title"]')?.focus())}
 function openDraft(t){loadFull(t.id).then(F=>{if(!F)return;const H=F.handover||{};
- ui.form={kind:'handover',draft:t.id,P:LIST_name(t),to:F.to,sess:F.to_session||'',title:F.title,goal:F.goal,done:F.done_when,decisions:H.decisions||'',remaining:H.remaining||'',tests:H.tests||'',files:(H.files||[]).join('\n'),repo:F.repo,branch:F.branch,revision:H.revision||'',task:F.task||''};ui.open=null;C.redraw()})}
+ ui.form={kind:'handover',draft:t.id,P:LIST_name(t),to:F.to,sess:F.to_session||'',title:F.title,goal:F.goal,done:F.done_when,decisions:H.decisions||'',remaining:H.remaining||'',tests:H.tests||'',files:(H.files||[]).join('\n'),repo:F.repo,branch:F.branch,revision:H.revision||'',task:F.task||''};ui.err=null;C.openSide({t9:ui.form.P})})}
 const LIST_name=t=>{for(const[n,L]of LIST)if((L.tasks||[]).some(x=>x.id===t.id))return n;return C.view()?.projects?.[0]?.name};
-function form(P,others,g){const f=ui.form,hand=f.kind==='handover',me=C.me(),to=f.to;
+const TALL=new Map();function form(P,others){const f=ui.form,hand=f.kind==='handover',to=f.to;
  const sess=(C.view()?.sessions||[]).filter(s=>s.person===to&&!s.end&&s.projects?.includes?.(P.name)!==false&&s.live!==false);
  const S=[['','any of their sessions'],...sess.map(s=>[s.id,s.label||s.id])];
- const lab=h('div',{cls:'tsk9l'},h('h2',{cls:'nm9'},hand?'Hand over':'Ask for work'),
-  h('p',{},hand?'Hand your work over to ':'Ask ',f.draft?h('b',{},to):D.pick(to,others,v=>{f.to=v;f.sess='';C.redraw()},'To'),f.draft?null:[sess.length?[', in ',D.pick((S.find(x=>x[0]===f.sess)||S[0])[1],S,v=>{f.sess=v;C.redraw()},'Session')]:null],'.'),
-  h('small',{},`It reaches ${to}\u2019s computer when it is on, and gives no right to approve, drive or watch.`));
- const s=D.svg(SW,30);s.classList.add('tsk9d');s.append(...expected(me));
- /* a title is enough: the other fields are not sent when empty */const filled9=()=>!!f.title.trim(),ok=filled9(),send=()=>{if(!filled9()){C.$('#tasks9 [data-k="f:Title"]')?.focus();return}
+ /* a title is enough: the other fields are not sent when empty */const filled9=()=>!!f.title.trim(),ok=filled9(),send=()=>{if(!filled9()){C.$('#ask9 [data-k="f:Title"]')?.focus();return}
   const H=hand?{decisions:f.decisions.trim(),revision:f.revision.trim(),remaining:f.remaining.trim(),tests:f.tests.trim(),files:f.files.split('\n').map(x=>x.trim()).filter(Boolean)}:undefined;
   const b=f.draft?{act:'send',id:f.draft,title:f.title.trim(),goal:f.goal.trim(),done_when:f.done.trim(),handover:H}:{act:'ask',to:f.sess?`${to}/${f.sess}`:to,title:f.title.trim(),goal:f.goal.trim(),done_when:f.done.trim(),project:P.name,key:f.key,handover:H,repo:f.repo.trim()||undefined,branch:f.branch.trim()||undefined,send:true};
-  act(b,r=>{ui.form=null;C.say(r?.said||`Sent to ${to}.`)})};
- const right=h('div',{cls:'tsk9a'},h('div',{cls:'tsk9b'},D.btn(`Send to ${to}`,send,'k'+(ok?'':' idle')),HUD.kit.act('no',f.draft?'Not now':'Do not send',()=>{ui.form=null;ui.err=null;C.redraw()},{key:'tsk:no'})),ui.busy?h('small',{},'Sending.'):h('small',{cls:'tsk9n',hidden:ok},'It needs a title first.'),ui.err?h('p',{cls:'tsk9err',role:'alert'},ui.err):null);
- const top=h('div',{cls:'tsk9r form',/* the handover being read is drawn: the header's line does not repeat it (told.js) */...(f.draft?{'data-fy':'task:'+f.draft}:{})},lab,h('span'),s,h('span'),right);
+  act(b,r=>{ui.form=null;if(C.side()?.t9)C.closeSide();C.say(r?.said||`Sent to ${to}.`)})};
  const fld=(key,label,o={})=>{const ta=h(o.one?'input':'textarea',{cls:'f9 '+(o.one&&key==='title'?'mid':o.one?'sm':'sm tsk9t'),'aria-label':label,'data-k':'f:'+label,maxlength:String(o.max||2000),placeholder:o.ph||'',rows:o.one?null:'1',spellcheck:'false'});ta.value=f[key];
-  ta.oninput=()=>{f[key]=ta.value;grow(ta);const b=C.$('#tasks9 .tsk9r.form .k');if(b)b.classList.toggle('idle',!f.title.trim());const n=C.$('#tasks9 .tsk9n');if(n)n.hidden=!!f.title.trim()};ta.onkeydown=e=>e.stopPropagation();requestAnimationFrame(()=>grow(ta));
+  ta.oninput=()=>{f[key]=ta.value;grow(ta);const b=C.$('#ask9 .tsk9b .k');if(b)b.classList.toggle('idle',!f.title.trim());const n=C.$('#ask9 .tsk9n');if(n)n.hidden=!!f.title.trim()};ta.onkeydown=e=>e.stopPropagation();/* as high as it was, so that a redraw moves nothing below it */if(TALL.has(key))ta.style.height=TALL.get(key);requestAnimationFrame(()=>{grow(ta);TALL.set(key,ta.style.height)});
   return h('label',{cls:'tsk9q'},h('span',{},label),ta)};
- const fields=h('div',{cls:'tsk9o form'},fld('title','Title',{one:1,max:120,ph:hand?'What you hand over, in a few words':'What you ask for, in a few words'}),fld('goal','Goal',{ph:'What it is for'}),fld('done','Done when',{max:800,ph:'How you will both know it is done'}),
-  hand?[fld('decisions','Decisions made'),fld('remaining','What remains'),fld('tests','Tests run'),fld('files','Files, one a line',{rows:3,max:8200}),
-   h('div',{cls:'tsk9w3'},fld('repo','Repository',{one:1,max:200}),fld('branch','Branch',{one:1,max:200}),fld('revision','Revision',{one:1,max:64}))]:null);
- /* these fields are what goes, as they stand: nothing else is added, and what is left empty is not sent */
- fields.prepend(h('p',{cls:'tsk9s'},`What you see here is what ${to} gets. Fields left empty are not sent.`));
- return[top,h('div',{cls:'tsk9r body'},fields)]}
+ return h('div',{id:'ask9',/* the handover being read is drawn: the header's line does not repeat it (told.js) */...(f.draft?{'data-fy':'task:'+f.draft}:{})},h('h2',{},hand?'Hand over':'Ask for work'),
+  h('p',{cls:'ask9to'},hand?'Hand your work over to ':'Ask ',f.draft?h('b',{},to):others.length<2?h('b',{},to):D.pick(to,others,v=>{f.to=v;f.sess='';C.redraw()},'To'),f.draft?null:[sess.length?[', in ',D.pick((S.find(x=>x[0]===f.sess)||S[0])[1],S,v=>{f.sess=v;C.redraw()},'Session')]:null],'.'),
+  fld('title','Title',{one:1,max:120,ph:hand?'What you hand over':'What you ask for'}),fld('goal','Goal',{ph:'What it is for'}),fld('done','Done when',{max:800,ph:'How you will both know'}),
+  hand?[fld('decisions','Decisions made'),fld('remaining','What remains'),fld('tests','Tests run'),fld('files','Files, one a line',{rows:3,max:8200}),fld('repo','Repository',{one:1,max:200}),fld('branch','Branch',{one:1,max:200}),fld('revision','Revision',{one:1,max:64})]:null,
+  h('div',{cls:'tsk9b'},D.btn(`Send to ${to}`,send,'k'+(ok?'':' idle')),HUD.kit.act('no',f.draft?'Not now':'Do not send',()=>{ui.form=null;ui.err=null;C.closeSide()},{key:'tsk:no'})),
+  ui.busy?HUD.tasks.under('Sending','tsk:busy'):h('p',{cls:'as tsk9n',hidden:ok},'It needs a title first.'),ui.err?h('p',{cls:'tsk9err',role:'alert'},ui.err):null,
+  /* these fields are what goes, as they stand: nothing else is added, and what is left empty is not sent */
+  h('p',{cls:'as'},`What you see here is what ${to} gets, when their computer is on. Fields left empty are not sent. It gives no right to approve, drive or watch.`))}
 function grow(t){if(t.tagName!=='TEXTAREA')return;t.style.height='auto';t.style.height=t.scrollHeight+'px'}
 }

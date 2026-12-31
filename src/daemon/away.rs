@@ -198,6 +198,7 @@ impl Daemon {
             .map(|a| live::Away {
                 person: a.person.clone(),
                 may: if a.had == Had::Write { "write" } else { "drive" }.into(),
+                since: a.since,
                 until: a.since + limit(),
             })
             .collect()

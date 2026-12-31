@@ -506,7 +506,7 @@ impl Daemon {
                 row.label.clone(),
                 Some(row.repo.clone()),
             )),
-            minutes: u64::from(hours) * 60,
+            minutes: gives_minutes(hours),
         };
         let mut given = vec![self.give_grant(&plan, Right::WatchFull).map_err(failed)?.id];
         if row.may == "write" {
@@ -592,6 +592,69 @@ impl Daemon {
             && let Err(e) = self.write_let(session, person, *machine, g)
         {
             log(&format!("{person} came in by an invitation and does not write: {e:#}"));
+        }
+    }
+
+    /// What gives `person`, who came into `session` by an invitation on `machine`, `right` again for `minutes`: what
+    /// the invitation gave and nothing else, over this session and for that one computer. None: they did not come in
+    /// so, the invitation did not give it, or the computer is not the one it let in any more.
+    pub(super) fn invited_plan(
+        &self,
+        session: &str,
+        person: &str,
+        machine: &EndpointId,
+        right: Right,
+        minutes: u64,
+    ) -> Option<Plan> {
+        let team = self.team_state()?;
+        let row = self.invited_opened(session, person, machine)?;
+        if row.team != team.id || !(right == Right::WatchFull || right == Right::Drive && row.may == "write") {
+            return None;
+        }
+        let entry = row.by.as_ref()?.entry;
+        if entry == 0 || !team.is_active(machine) || team.member(machine)?.ts != entry {
+            return None;
+        }
+        let project = team.projects().into_iter().find(|p| p.id == row.project && !p.archived && p.has(machine))?;
+        let scope = SessionScope { origin: self.key.public(), session: row.session.clone() };
+        Some(Plan {
+            grantee: person.to_string(),
+            to: vec![Pinned { endpoint: *machine, entry }],
+            project,
+            session: Some((scope, row.label.clone(), Some(row.repo.clone()))),
+            minutes,
+        })
+    }
+
+    fn invited_opened(&self, session: &str, person: &str, machine: &EndpointId) -> Option<Row> {
+        self.invited_rows().into_iter().find(|r| {
+            r.session == session
+                && r.state == "opened"
+                && r.by.as_ref().is_some_and(|b| b.endpoint == *machine && b.person == person)
+        })
+    }
+
+    /// Rights given again to one who came into `session` by an invitation go with it: they end when it does, or when
+    /// it is taken back.
+    pub(super) fn invited_gave(&self, session: &str, person: &str, machine: &EndpointId, grants: &[String]) {
+        if self.invited_opened(session, person, machine).is_none() {
+            return;
+        }
+        let kept = self.invited_change(|rows| {
+            for r in rows.iter_mut().filter(|r| {
+                r.session == session
+                    && r.state == "opened"
+                    && r.by.as_ref().is_some_and(|b| b.endpoint == *machine && b.person == person)
+            }) {
+                for g in grants {
+                    if !r.grants.contains(g) {
+                        r.grants.push(g.clone());
+                    }
+                }
+            }
+        });
+        if let Err(e) = kept {
+            log(&format!("the rights {person} was given again are not kept with their invitation: {e:#}"));
         }
     }
 
@@ -721,19 +784,23 @@ impl Daemon {
         let hours = self.cfg().grants.max_hours.min(crate::config::MAX_GRANT_HOURS);
         let lasts = if hours == 1 { "1 hour".to_string() } else { format!("{hours} hours") };
         let write = if may == "write" {
-            "They may write to Claude in it, without you reading it first. What they send runs with your plan and your \
-             permission settings: calls your settings allow run without asking, and every other permission request waits for you."
+            "may write to Claude in it, without you reading it first. What they send runs with your plan and your \
+             permission settings: calls your settings allow run without asking."
         } else {
-            "They may only watch: they cannot write to Claude in it."
+            "may only watch: they cannot write to Claude in it."
         };
         format!(
-            "Huddle makes a single-use invitation into {label}. The first computer that opens it, within 24 hours, \
-             comes into your team and into project {project}.\n\nThey see {label} from its start: every prompt, \
-             command, file edit and tool output, and Claude's replies, secrets in them included. {write} They do not \
-             approve commands or answer for you, and they see no other session in full. As anyone in project \
-             {project}, they see which of your sessions work in {repo} and which files they touch, not what is in \
-             them.\n\nThis lasts until {label} ends, and at most {lasts} from when they open it (your setting for how \
-             long a right lasts). Taking it back works at once."
+            "The person you invite:\n\
+             - comes into your team and into project {project}. The invitation works once: for the first computer \
+             that opens it, within 24 hours.\n\
+             - sees {label} from its start: every prompt, command, file edit and tool output, and Claude's replies, \
+             secrets in them included.\n\
+             - {write}\n\
+             - does not approve commands or answer for you: permission requests wait for you.\n\
+             - sees no other session in full. As anyone in project {project}, they see which of your sessions work \
+             in {repo} and which files they touch, not what is in them.\n\n\
+             This lasts until {label} ends, and at most {lasts} from when they open it (your setting for how long a \
+             right lasts). Taking it back works at once."
         )
     }
 
@@ -874,34 +941,57 @@ impl Daemon {
             Vec::new()
         };
         let env: Vec<(String, String)> = std::env::vars().collect();
-        let (live_text, go) = self.live_new_plan(Some(conn), &folder, env, program, None)?;
+        let mode = self.new_session_mode();
+        let shown_program = program.clone().unwrap_or_default();
+        let (_, go) = self.live_new_plan(Some(conn), &folder, env, program, None)?;
+        // What pressing Confirm does, a line for each thing, in the order it is done; then what the invitation gives.
         let mut body = Vec::new();
         if let Some(r) = &steps.team {
             body.push(format!(
-                "Huddle starts your team, {}'s team, with you in it{}.",
+                "- starts your team, {}'s team, with you in it{}.",
                 self.person,
                 match &r.choice {
                     RelayChoice::Own { url } => format!(", reached through the relay at {url}"),
-                    RelayChoice::Direct => ": computers reach each other on the same network or over a VPN".into(),
+                    RelayChoice::Direct => ". Computers reach each other on the same network or over a VPN".into(),
                 }
             ));
         }
         if steps.connect {
+            // Only what changes: a line that says what Huddle leaves alone is for `huddle setup`, not for this window.
+            let files: Vec<_> = connect_files.iter().filter(|l| !l.starts_with("not ")).cloned().collect();
             body.push(format!(
-                "Huddle connects Claude Code on this computer, which changes {}.",
-                if connect_files.is_empty() { "its settings".into() } else { connect_files.join(", ") }
+                "- connects Claude Code on this computer. This changes its settings{}.",
+                if files.is_empty() { String::new() } else { format!(": {}", files.join(", ")) }
             ));
         }
         let project_name = match &steps.project {
             Ok(p) => p.name.clone(),
             Err(name) => {
-                body.push(format!("Huddle makes project {name}, listing {repo}, with you as its owner."));
+                body.push(format!("- makes project {name}, listing {repo}, with you as its owner."));
                 name.clone()
             }
         };
-        body.push(live_text.body.clone());
-        let label = format!("the new session in {shown}");
-        body.push(self.invited_words(&label, &project_name, &repo, may));
+        body.push(format!(
+            "- starts Claude Code ({shown_program}) in {shown}, a new session, live from its start until you end it. \
+             Permission mode: {mode}: Claude Code {}. Model: Claude Code's default.{}",
+            crate::live::mode_words(&mode),
+            match crate::live::mode_body(&mode) {
+                "" => String::new(),
+                more => format!(" {more}"),
+            },
+        ));
+        body.push("- makes one invitation into that session.".into());
+        let mut body = vec![format!("Confirm does this:\n{}", body.join("\n"))];
+        let mut gives = self.invited_words("the session", &project_name, &repo, may);
+        if may == "write" && mode == "auto" {
+            gives = gives.replace("calls your settings allow run", "calls your settings or auto mode allow run");
+        }
+        body.push(gives);
+        body.push(
+            "Nobody else can join unless you give them the right to watch it in full. The page that shows this code can \
+             then send prompts and allow requests in it."
+                .into(),
+        );
         let text = ConfirmText {
             action: format!("Invite someone into a new Claude Code session in {shown}"),
             body: body.join("\n\n"),
@@ -1328,6 +1418,20 @@ fn tailscale(ip: &std::net::IpAddr) -> bool {
     }
 }
 
+/// How long the rights an invitation gives last: the person's setting. A debug build may be told less (a file in
+/// Huddle's folder), for the end-to-end test of rights that run out; never more.
+fn gives_minutes(hours: u32) -> u64 {
+    let most = u64::from(hours) * 60;
+    #[cfg(debug_assertions)]
+    if let Some(m) = std::fs::read_to_string(crate::paths::home().join("invited-gives-mins"))
+        .ok()
+        .and_then(|s| s.trim().parse::<u64>().ok())
+    {
+        return m.clamp(1, most);
+    }
+    most
+}
+
 /// How long an invitation can be opened: 24 hours. A debug build may be told less (`HUDDLE_INVITED_SECS`), for the
 /// end-to-end test of a late one; never more.
 fn life_ms() -> i64 {
@@ -1447,5 +1551,50 @@ mod tests {
     fn a_project_is_named_after_the_repository() {
         assert_eq!(project_name_for(None, "acme/api"), "api");
         assert_eq!(project_name_for(None, "acme/Web.Site"), util::slug("Web.Site"));
+    }
+
+    /// An invitation gives again only what it gave: that right, in that session, to that one computer as it came in.
+    #[test]
+    fn what_an_invitation_gives_again_is_what_it_gave() {
+        let w = super::super::joined::tests::world();
+        let team = w.a.team_state().unwrap();
+        let xps = w.b.key.public();
+        let entry = team.member(&xps).unwrap().ts;
+        let project = team.projects().into_iter().find(|p| p.name == "web").unwrap();
+        let row = |may: &str, state: &str, entry: i64| Row {
+            id: "i1".into(),
+            hash: "h".into(),
+            team: team.id.clone(),
+            session: w.id.clone(),
+            label: "web-1".into(),
+            agent: "claude-code".into(),
+            started: 0,
+            project: project.id.clone(),
+            project_name: "web".into(),
+            repo: "acme/web".into(),
+            may: may.into(),
+            made: util::now_ms(),
+            expires: i64::MAX,
+            state: state.into(),
+            by: Some(By { person: "bob".into(), machine: "xps".into(), endpoint: xps, entry, at: 0 }),
+            grants: vec![],
+        };
+        let keep = |r: Row| w.a.invited_change(|rows| *rows = vec![r]).unwrap();
+        let plan = |who: &str, m: &EndpointId, r: Right| w.a.invited_plan(&w.id, who, m, r, 60);
+        keep(row("write", "opened", entry));
+        let p = plan("bob", &xps, Right::Drive).unwrap();
+        assert_eq!(p.to, vec![Pinned { endpoint: xps, entry }]);
+        assert_eq!(p.session.as_ref().unwrap().0.session, w.id);
+        assert!(plan("bob", &xps, Right::WatchFull).is_some());
+        assert!(plan("bob", &xps, Right::Approve).is_none());
+        assert!(plan("bob", &w.air.public(), Right::WatchFull).is_none(), "another computer");
+        assert!(plan("carol", &xps, Right::WatchFull).is_none());
+        assert!(w.a.invited_plan("another", "bob", &xps, Right::WatchFull, 60).is_none());
+        keep(row("watch", "opened", entry));
+        assert!(plan("bob", &xps, Right::Drive).is_none(), "it gave watching only");
+        for r in [row("write", "taken_back", entry), row("write", "ended", entry), row("write", "opened", entry - 1)] {
+            keep(r);
+            assert!(plan("bob", &xps, Right::WatchFull).is_none());
+        }
     }
 }

@@ -169,7 +169,7 @@ def part_waits():
         P.click("bob", "Project")
         js(P, "bob", "document.querySelector('section.sess button[aria-label=\"Write to alice\"]').click();1")
         P.see("bob", "It points to alice\u2019s api-claude", ms=10000)
-        P.fill("bob", "What you write", "Sorry about the crash! Want me to try again tomorrow?")
+        P.fill("bob", "Write to alice, on alice\u2019s Huddle page, about api-claude", "Sorry about the crash! Want me to try again tomorrow?")
         P.click("bob", "Send to alice")
         P.see("alice", "bob wrote to you", ms=30000)
         P.see("bob", "On alice\u2019s page since", ms=20000)
@@ -324,8 +324,8 @@ def part_waits():
         P.shot("alice", "gated")
         # (last round) everyone in the project sees that it waits, and for whom: bob's row says so
         P.click("bob", "Project")
-        if "Write another" in P.text("bob"):
-            P.click("bob", "Close")  # (his write panel stands where the day's right column is)
+        if js(P, "bob", "!!document.querySelector('#side,#side9')"):
+            P.click("bob", "Close")  # (the panel bob wrote in stands where the day's right column is)
         P.see("bob", "Waits for carol", ms=30000)
         P.check("bob, in the project but not its approver, sees that alice's session waits for carol",
                 "to approve a command, until" in P.text("bob"), P.text("bob")[:1500])

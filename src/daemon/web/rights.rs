@@ -273,13 +273,29 @@ impl Daemon {
         project: Option<String>,
         minutes: u64,
     ) -> Response {
+        self.page_give_all(to, &[right], session, project, minutes)
+    }
+
+    /// `page_give` for several rights over the same sessions: one window that names each (`grant_issue_several`).
+    pub(super) fn page_give_all(
+        self: &Arc<Self>,
+        to: &str,
+        rights: &[Right],
+        session: Option<String>,
+        project: Option<String>,
+        minutes: u64,
+    ) -> Response {
         if session.is_none() && project.is_none() {
             return said_no(anyhow!("Give it over one session or over a project."));
         }
         if let Some(w) = self.give_why_not(to, session.as_deref(), project.as_deref(), minutes) {
             return reply_json(json!({ "error": w.words, "why": w.kind }));
         }
-        match self.grant_issue_from_page(to, right, session, project, minutes) {
+        let asked = match rights {
+            [right] => self.grant_issue_from_page(to, *right, session, project, minutes),
+            _ => self.grant_issue_several(to, rights, session, project, minutes),
+        };
+        match asked {
             Ok(c) => reply_json(json!({ "confirm": c })),
             Err(e) => said_no(e),
         }

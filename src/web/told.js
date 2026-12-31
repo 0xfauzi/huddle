@@ -26,7 +26,7 @@ function drawn(own){const out=new Set,H=innerHeight;for(const e of document.quer
  /* a session's own page draws what its agent asks of its host and what guests suggest there (follow.js) */
  const pl=place();if(pl.startsWith('session:'))for(const w of C.view()?.waiting||[])if(w.session===pl.slice(8)&&/^(permission|suggestion|hosted)$/.test(w.kind))out.add(`${w.kind==='hosted'?'suggestion':w.kind}:${w.id}`);
  /* and who asks it for the wheel (wheel.js); and the same requests and suggestions as this page is told of them, a second before the day is read again: the line in the header came and went for what the page already showed */
- if(pl.startsWith('session:'))for(const t of all())if(/^(drive-ask|permission|suggestion)$/.test(t.kind)&&sidOf(t)===pl.slice(8))out.add(t.key);
+ if(pl.startsWith('session:'))for(const t of all())if(/^(drive-ask|longer-ask|permission|suggestion)$/.test(t.kind)&&sidOf(t)===pl.slice(8))out.add(t.key);
  /* and, to one who may join it, its Join (the right column's first words) */
  if(pl.startsWith('session:')&&document.querySelector('#next,#todo'))out.add('join:'+pl.slice(8));
  return[...out].sort()}
@@ -93,7 +93,7 @@ T.join=async t=>{C.say(`Asking to join ${t.label||'the session'}\u2026`);try{con
 
 /* opened by a press on a notification: at the place it was about, the keyboard on the button of what it was about
    (else of the first thing that waits there), once the screen has drawn it */
-T.boot=g0=>{if(!g0)return;const[go,key]=String(g0).split(' ');if(go==='team')HUD.nav.place('team');else if(go==='project')HUD.nav.project();else if(go.startsWith('session:'))HUD.nav.session(go.slice(8));keyOn(key)};
+T.boot=g0=>{if(!g0)return;const[go,key]=String(g0).split(' ');if(go==='team')HUD.nav.place('team');else if(go==='project')HUD.nav.project();else if(go.startsWith('project:'))HUD.nav.project(go.slice(8));else if(go.startsWith('session:'))HUD.nav.session(go.slice(8));keyOn(key)};
 function keyOn(key){let n=0;const put=()=>{const L=key?[...document.querySelectorAll('[data-fy]')].filter(e=>!e.closest('#waits')&&e.dataset.fy.split(' ').includes(key)):[],/* (what became of work asked for stands in Now and at its row: the row, with its words) */at=L.find(e=>!e.closest('.hap9now'))||L[0];if(at)at.scrollIntoView?.({block:'nearest'});/* its main step (a pill: Answer, Let in, Look at it), not a link in its words *//* never one that sends an answer by itself (Yes, Later, No): Answer beside them opens the field */const pick=e=>e&&(e.querySelector('.qa9 [data-k*=":ans:"]:not([disabled])')||e.querySelector('button.k:not([disabled])')||e.querySelector('button:not([disabled])'));const b=(at||n>=8)&&(pick(at)||document.querySelector('[data-fy]:not(#waits *) button.k:not([disabled])')||document.querySelector('[data-fy]:not(#waits *) button:not([disabled])'));if(b){b.focus();/* a screen that puts the keyboard at its start once drawn does not take it from here */setTimeout(()=>{if(b.isConnected&&document.activeElement!==b&&!b.closest('#waits'))b.focus()},700);return}if(++n<20)setTimeout(put,250)};setTimeout(put,300)}
 
 /* WHAT WAITS, ON EVERY SCREEN: Team, Project, Session, Turn, File, and with any panel open. Where the screen in view does
@@ -101,7 +101,7 @@ function keyOn(key){let n=0;const put=()=>{const L=key?[...document.querySelecto
    header says it, in the words of the computer's own notification, with the day where it came on another, and goes
    where it is answered. Asked to approve with a deadline comes first and says until when; someone asking to join has
    Let them watch it beside it. Never more than one line: the rest are counted. It takes no room of the page's own. */
-const RANK=['approval','permission','asks','drive-ask','knock','join','task','suggestion','held','answer','message'];
+const RANK=['approval','permission','asks','drive-ask','longer-ask','knock','join','task','suggestion','held','answer','message'];
 const rank=t=>{const i=RANK.indexOf(t.kind);return i<0?9:i};
 const sidOf=t=>t.session||(t.places||[]).find(p=>p.startsWith('session:'))?.slice(8)||null;
 /* a time as a person says it: today the clock, else the day too ("yesterday at 18:48") */
@@ -121,22 +121,24 @@ let goT=0;
    what waits follows a second later, and the line does not say it once more meanwhile */
 const SEEN=new Map;const went=seen=>{const t=Date.now(),at=()=>place()+'|'+(C.$('#proj')?.dataset.p||'')+'|'+!!C.side?.(),w=at();for(const k of seen)SEEN.set(k,{t,w});
  return k=>{const x=SEEN.get(k);return!!x&&t-x.t<2600&&x.w===w&&![...document.querySelectorAll('[data-fy]')].some(e=>!e.closest('#waits')&&e.dataset.fy.split(' ').includes(k))}};
+let T9='';
 function pill(sure){const b=document.getElementById('waits');if(!b)return;
  const on=HUD.boot?.me&&!(HUD.nav.where?.()==="start"),seen=new Set(on?drawn(true):[]),gone=went(seen),out=on?[...all(),...T.news].filter(t=>!seen.has(t.key)&&!gone(t.key)).sort((a,c)=>rank(a)-rank(c)||(a.kind==='message'?c.at-a.at:a.at-c.at)):[];
  if(!b.hidden&&out.length)pillAt=place();
- if(!out.length){if(!b.hidden){/* a row that only passes through the screen as things glide to their place takes nothing off the line */const to=place();if(sure!==true&&(to===pillAt||pillAt==null)){if(!goT)goT=setTimeout(()=>{goT=0;pill(true)},270);return}/* (another place draws it itself: the line goes with the place it stood on) */if(to!==pillAt)HUD.kit?.leave?.(b,'fade',120);b.hidden=true;b.replaceChildren();b.removeAttribute('data-fy');pillKey=''}return}
+ if(!out.length){if(!b.hidden){/* a row that only passes through the screen as things glide to their place takes nothing off the line */const to=place();if(sure!==true&&(to===pillAt||pillAt==null)){if(!goT)goT=setTimeout(()=>{goT=0;pill(true)},270);return}/* (another place draws it itself: the line goes with the place it stood on) */HUD.kit?.leave?.(b,to!==pillAt?'fade':'drop',to!==pillAt?120:160);b.hidden=true;b.replaceChildren();b.removeAttribute('data-fy');pillKey=T9=''}return}
  const G=groups(out),t=out[0],n1=G.get(gkey(t)),more=G.size-1,dl=t.until?`, answer by ${C.hm(t.until)}`:'',words=`${t.title}${n1>1?`, ${nw(n1)} times`:''}${dl||dayOf(t)}`;
  const let9=t.kind==='asks'&&t.session&&HUD.screens.write?.letIn?.(t.from,t.session),k=[words,more,let9?.dataset?.k||'',let9?.textContent||''].join('|');
  if(k===pillKey&&!b.hidden)return;
  /* the keyboard on a control of the line stays on it when the line is drawn again */
- const a=document.activeElement,had=b.contains(a)?(a.dataset.k||a.textContent):null;pillKey=k;
+ const a=document.activeElement,had=b.contains(a)?(a.dataset.k||a.textContent):null;const was9=pillKey;pillKey=k;
  /* a message says its first words too, as far as the line has room: then it is shown on this page, and its writer hears so */
  const said=(t.kind==='message'||t.kind==='suggestion'||t.kind==='answer')&&t.body?String(t.body).replace(/\s+/g,' ').trim():'';/* a suggestion says its words too, as its notification does */
  /* an ask names its session; on that session's own page the name can go when the line is short of room (fit) */
  const nm=t.kind==='asks'&&t.label&&t.session&&place()==='session:'+t.session?t.title.lastIndexOf(' '+t.label):-1,title=nm>0?[t.title.slice(0,nm),h('span',{cls:'wnm9'},t.title.slice(nm))]:t.title;
  /* a knock is answered in the line itself: Look joins in one press (room.js) */
- if(t.kind==='knock'&&HUD.room){const w=t.w,R9=HUD.room,kk='knock|'+t.key+'|'+more;if(kk===pillKey&&!b.hidden)return;pillKey=kk;if(HUD.askp?.pill(b,t,more,nw)){b.dataset.fy=out.map(x=>x.key).join(' ');b.hidden=false;fit(b);return}b.replaceChildren(h('span',{cls:'k s kn9'},h('span',{cls:'t9'},t.title),t.body?h('span',{cls:'b9'},`: ${t.body}`):null),h('button',{cls:'k s kl9',on:()=>w.kind==='share'?R9.act({act:'answer',id:w.id,answer:'share'}):R9.look(w)},w.kind==='share'?'Share it':'Look'),/* (the kit's controls stand in a span of their own, never straight in the pill: drawn again, they stay) */h('span',{cls:'told9a'},w.kind==='share'?null:HUD.kit.act('clock','In 10 minutes',()=>R9.act({act:'answer',id:w.id,answer:'later'}),{key:'told:later:'+w.id}),HUD.kit.ib('x','Not now',()=>R9.act({act:'answer',id:w.id,answer:'not_now'}),{key:'told:nn:'+w.id,cls:'q'}),more?HUD.kit.act('more',`+${more}`,()=>HUD.nav.place('team'),{key:'told:more',label:`And ${nw(more)} more: what waits for you, on the team page`,cls:'told9m'}):null));b.dataset.fy=out.map(x=>x.key).join(' ');b.hidden=false;fit(b);return}
+ if(t.kind==='knock'&&HUD.room){const w=t.w,R9=HUD.room,kk='knock|'+t.key+'|'+more;pillKey=kk;/* (the same line stands: drawn anew each second, a press on it could be lost) */if(kk===was9&&!b.hidden)return;const come9=()=>{if(T9!==t.title){T9=t.title;HUD.kit?.come(b.querySelector('.kn9'))}};if(HUD.askp?.pill(b,t,more,nw)){b.dataset.fy=out.map(x=>x.key).join(' ');b.hidden=false;come9();fit(b);return}b.replaceChildren(h('span',{cls:'k s kn9'},h('span',{cls:'t9'},t.title),t.body?h('span',{cls:'b9'},`: ${t.body}`):null),h('button',{cls:'k s kl9',on:()=>w.kind==='share'?R9.act({act:'answer',id:w.id,answer:'share'}):R9.look(w)},w.kind==='share'?'Share it':'Look'),/* (the kit's controls stand in a span of their own, never straight in the pill: drawn again, they stay) */h('span',{cls:'told9a'},w.kind==='share'?null:HUD.kit.act('clock','In 10 minutes',()=>R9.act({act:'answer',id:w.id,answer:'later'}),{key:'told:later:'+w.id}),HUD.kit.ib('x','Not now',()=>R9.act({act:'answer',id:w.id,answer:'not_now'}),{key:'told:nn:'+w.id,cls:'q'}),more?HUD.kit.act('more',`+${more}`,()=>HUD.nav.place('team'),{key:'told:more',label:`And ${nw(more)} more: what waits for you, on the team page`,cls:'told9m'}):null));b.dataset.fy=out.map(x=>x.key).join(' ');b.hidden=false;come9();fit(b);return}
  b.replaceChildren(h('button',{cls:'k s',on:()=>go(t),'aria-label':T.label(words,said,more)},h('span',{cls:'t9'},title),/* what was said follows who said it, in quotes, and the time comes last (not "alice answered you, 18:08: later") */said?h('span',{cls:'b9','data-w':said},`: \u201c${said}\u201d`):null,h('span',{cls:'d9'+(dl?' dl9':'')},`${n1>1?`, ${nw(n1)} times`:''}${dl||dayOf(t)}`)),h('span',{cls:'told9a'},more?HUD.kit.act('more',`+${more}`,()=>HUD.nav.place('team'),{key:'told:more',label:`And ${nw(more)} more: what waits for you, on the team page`,cls:'told9m'}):null),let9||null);
+ /* another thing waits now: it comes down from the header's edge, as everything under it does (a count or a time that moved on does not) */if(T9!==t.title){T9=t.title;HUD.kit?.come(b.querySelector('.k'))}
  b.dataset.fy=out.map(x=>x.key).join(' ');b.hidden=false;/* an ask to join is shown whole in the line too */if((said||t.kind==='asks')&&t.key.startsWith('shown:'))HUD.screens.write?.toldShown?.([t.key.slice(6)]);
  if(had){const n=[...b.querySelectorAll('button')].find(x=>(x.dataset.k||x.textContent)===had);n?.focus({preventScroll:true})}
  fit(b)}

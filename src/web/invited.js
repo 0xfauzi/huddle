@@ -46,7 +46,7 @@ const rowOf=(S,x,wide)=>{const t=I.texts.get(x.id),cp=I.copied?.id===x.id,watch=
   h('b',{cls:'iv9who'},'The person you invited'),
   h('span',{cls:'iv9sub'},`Has not opened it yet. It works once, ${until(x.expires)}.${watch?' They can watch, and not write to Claude.':''}`),
   /* its two controls in one small place (docs/look.md): copy, and take back, which is at once */
-  h('div',{cls:'iv9act'},K().act('copy',cp?'Copied':I.press?.id===x.id?`Press ${I.press.k}`:'Copy the invitation',()=>copy(x),{key:'iv-copy',off:!t,cls:'iv9cp'}),K().act('x','Take it back',()=>back(x),{key:'iv-back'})),
+  h('div',{cls:'iv9act'},K().btn('copy',cp?'Copied':I.press?.id===x.id?`Press ${I.press.k}`:'Copy the invitation',()=>copy(x),{key:'iv-copy',off:!t}),K().act('x','Take it back',()=>back(x),{key:'iv-back'})),
   I.err?.id===x.id?D.bad(I.err.t):null,
   t?[h('small',{cls:'iv9h'},'What they get'),message(t)]:null)};
 /* how it ended, when nobody opened it: one grey line, and the way to another */
@@ -122,6 +122,8 @@ I.askLabel=(sx,one,nm)=>{const a=I.asks.get(sx.id);return a?.busy?'Asking':a?(on
 I.askAct=(host,sx,proj)=>{const a=I.asks.get(sx.id);if(a?.busy)return;if(a)I.note(sx,proj);else{HUD.nav.project(proj);I.askJoin(host,sx,proj)}};
 
 /* page.js, once per draw of a live session: o = {at, todo, kids, tiny, me, n} */
+/* whether another invitation can be made now, as the press that opens the form for it (room.js: Ask someone in, Someone new) */
+I.can=sid=>{const L=I.lists.get(sid);return L&&!L.some(x=>x.state==='waiting')?()=>{I.open=sid;I.openMay='write';requestAnimationFrame(()=>document.querySelector('.iv9mk [role=radio][aria-checked=true]')?.focus())}:null};
 I.place=(S,o)=>{if(!S?.live||!S.sid)return;const sid=S.sid;if(o.me)read(sid);
  if(!o.me){if(S.host)heard(S,S.host);/* in now: an empty note asking to join this session has nothing left to say, and would stand over the session's own field */const ab=W()?.about?.();if(ab?.place?.session===sid&&!ab.written){I.asks.delete(sid);requestAnimationFrame(()=>{W().close();C.redraw()})}guestCheck(S,o.todo);return}
  const L=I.lists.get(sid);if(!L)return;const w=L.filter(x=>x.state==='waiting'),row=!S.turns.length&&!o.tiny&&w.length===1;

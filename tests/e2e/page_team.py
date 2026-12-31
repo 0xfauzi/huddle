@@ -369,9 +369,9 @@ def conf(P, who):
 
 
 # the settings of This computer that are on or off are switches: (the switch's data-k, the words that mean on, its name)
-SWITCH = {"What teammates see": ("sw:share_paths", "the full path", "Teammates see the full path"),
-          "Sessions started without Huddle": ("sw:share_unmanaged", "shown", "Show sessions started without Huddle"),
-          "What sessions do": ("sw:activity.capture", "shown", "Show what sessions do"),
+SWITCH = {"What teammates see": ("sw:share_paths", "the full path", "The full path"),
+          "Sessions started without Huddle": ("sw:share_unmanaged", "shown", "Sessions started without Huddle"),
+          "What sessions do": ("sw:activity.capture", "shown", "What sessions do"),
           "Debug log": ("sw:debug_log", "written", "Write a debug log"),
           "Local network": ("sw:lan", "looks", "Look for teammates on this local network")}
 
@@ -390,6 +390,8 @@ def change(P, who, label, now, to, window=False):
     """A setting of This computer, pressed as a person does: a choice of a few stands open (a radio group named `label`),
     one that is on or off is a switch. It is `now` first, `to` after; through Huddle's window if it shows teammates more."""
     sw = SWITCH.get(label)
+    # (its place may have been opened by the press just before, and be drawn a frame later)
+    until(lambda: setting(P, who, label) is not None, 5)
     was = setting(P, who, label)
     if was != (now if not sw or now == sw[1] else "off"):
         raise Step(f"{who}: {label} is {was!r}, not {now!r}")
@@ -417,11 +419,13 @@ def part_computer():
         P.open_huddle("alice")
         P.do("alice", "click", text="Team", exact=True)
         P.click("alice", "This computer")
-        P.see("alice", "How Huddle behaves here")
+        P.see("alice", "What reaches you")
         P.says_true("alice", "This computer")
         P.shot("alice", "before")
         no_shell(P, "alice", "This computer")
         P.shot("alice", "every-check")
+        P.do("alice", "eval", js="HUD.nav.place('computer')")
+        P.see("alice", "What reaches you")
         c = lambda: conf(P, "alice")
         # the daily four
         change(P, "alice", "Messages from teammates\u2019 agents", "held for you", "refused")
@@ -430,13 +434,13 @@ def part_computer():
         P.check("the full path: through the window, then saved", until(lambda: re.search(r"share_paths\s*=\s*true", c()), 15), c())
         number(P, "alice", "Longest access, in hours", 3)
         P.check("access lasts at most 3 hours: saved at once", until(lambda: re.search(r"max_hours\s*=\s*3\b", c()), 10), c())
-        # the rare ones
-        P.click("alice", "Network, storage")
-        P.see("alice", "What this computer keeps")
         change(P, "alice", "Sessions started without Huddle", "not shown", "shown", window=True)
         P.check("sessions started without Huddle shown", until(lambda: re.search(r"share_unmanaged\s*=\s*true", c()), 15), c())
         change(P, "alice", "What sessions do", "shown", "not recorded")
         P.check("activity not recorded", until(lambda: re.search(r"capture\s*=\s*false", c()), 10), c())
+        # the rare ones
+        P.click("alice", "Network, storage, leaving")
+        P.click("alice", "What this computer keeps")
         number(P, "alice", "Days kept", 7)
         P.check("activity kept 7 days", until(lambda: re.search(r"keep_days\s*=\s*7\b", c()), 10), c())
         number(P, "alice", "Events kept", 20000)
@@ -445,6 +449,7 @@ def part_computer():
         P.check("overlap within 45 minutes", until(lambda: re.search(r"overlap_minutes\s*=\s*45", c()), 10), c())
         number(P, "alice", "Days the turns are kept", 9)
         P.check("turns kept 9 days", until(lambda: re.search(r"\[history\][^\[]*keep_days\s*=\s*9\b", c(), re.S), 10), c())
+        P.click("alice", "Network", exact=True)
         change(P, "alice", "Debug log", "not written", "written")
         P.check("a debug log is written", until(lambda: re.search(r"debug_log\s*=\s*true", c()), 10), c())
         P.shot("alice", "changed")
@@ -464,6 +469,7 @@ def part_computer():
         P.see("alice", "Huddle is starting again", not_=True, ms=60000)
         P.check("a port chosen, then typed", until(lambda: re.search(rf"\bport\s*=\s*{port}\b", c()), 30), c())
         # a folder kept off the network
+        P.do("alice", "eval", js="HUD.nav.place('computer')")
         P.click("alice", "Keep a folder off")
         os.makedirs(os.path.join(P.home("alice"), "private"), exist_ok=True)
         P.fill("alice", "A folder\u2019s full path", os.path.join(P.home("alice"), "private"))
@@ -477,18 +483,26 @@ def part_computer():
         P.open_huddle("alice")
         P.do("alice", "click", text="Team", exact=True)
         P.click("alice", "This computer")
-        P.see("alice", "How Huddle behaves here")
-        P.click("alice", "Network, storage")
-        P.see("alice", "What this computer keeps")
+        P.see("alice", "What reaches you")
+        # what is on its first screen, on Network and on what this computer keeps, read one after another
+        NUMS = "[...document.querySelectorAll('input.num9')].map(i=>i.getAttribute('aria-label')+'='+i.value)"
+        names = ["Messages from teammates\u2019 agents", "What teammates see", "Sessions started without Huddle", "What sessions do"]
         t = P.text("alice")
+        got = {k: setting(P, "alice", k) for k in names}
+        vals = P.do("alice", "eval", js=NUMS)
+        P.click("alice", "Network, storage, leaving")
+        P.see("alice", "Write a debug log")
+        t += P.text("alice")
+        got["Debug log"] = setting(P, "alice", "Debug log")
+        P.click("alice", "What this computer keeps")
+        P.see("alice", "What sessions did")
+        vals += P.do("alice", "eval", js=NUMS)
         want = ["lasts at most", "stay off the network", "on port"]
         # each choice and switch stands as it was changed: read from the control itself, not from words near it
         states = {"Messages from teammates\u2019 agents": "refused", "What teammates see": "the full path",
                   "Sessions started without Huddle": "shown", "What sessions do": "off", "Debug log": "written"}
-        got = {k: setting(P, "alice", k) for k in states}
         P.check("after Huddle started again, the page shows every change", all(w in t for w in want)
                 and got == states and c() == before, ([w for w in want if w not in t], got))
-        vals = P.do("alice", "eval", js="[...document.querySelectorAll('input.num9')].map(i=>i.getAttribute('aria-label')+'='+i.value)")
         P.check("... and every number", all(x in vals for x in ["Longest access, in hours=3", "Days kept=7",
                 "Events kept=20000", "Minutes=45", "Days the turns are kept=9"]), vals)
         P.shot("alice", "after-restart")
@@ -506,8 +520,8 @@ def part_computer():
 def to_computer(P, who):
     P.do(who, "click", text="Team", exact=True)
     P.click(who, "This computer")
-    P.see(who, "How Huddle behaves here")
-    P.click(who, "Network, storage")
+    P.see(who, "What reaches you")
+    P.click(who, "Network, storage, leaving")
     P.see(who, "What this computer keeps")
 
 
@@ -675,7 +689,7 @@ def part_nowindow():
         P.shot("alice", "team")
         P.do("alice", "click", role="button", name="Close")
         P.click("alice", "This computer")
-        P.see("alice", "How Huddle behaves here")
+        P.see("alice", "What reaches you")
         t = P.text("alice")
         P.check("This computer: the full path is not offered, and the sentence says why",
                 "The full path needs the window too" in t and "which cannot open on this computer" in t, t[:1500])
@@ -687,10 +701,12 @@ def part_nowindow():
         opts = P.do("alice", "eval", js=opts_js)
         P.check("delivered is not among the choices here", "delivered" not in opts and "held for you" in opts, opts)
         P.click("alice", "held for you", role="radio")
-        P.click("alice", "Network, storage")
-        P.see("alice", "What this computer keeps")
+        P.check("sessions started without Huddle cannot be shown, and it says why", "Showing them needs the window too" in t, t[:1500])
+        P.click("alice", "Network, storage, leaving")
+        P.click("alice", "What this computer keeps")
+        P.see("alice", "What sessions did")
         t = P.text("alice")
-        P.check("the rare ones: shown, looking on this network, say so, the window named once", "Shown needs the window too" in t and "More days or more events need the window too" in t
+        P.check("what is kept: more days and more events say so, the window named once", "More days or more events need" in t
                 and t.count("which cannot open on this computer") == 1,
                 [t[max(0, m.start() - 200):m.end()] for m in re.finditer("which cannot open on this computer", t)] or t[-1500:])
         number(P, "alice", "Days kept", 30)
@@ -866,6 +882,7 @@ def part_evening():
         W.do("alice", "click", role="button", name="Close")
         # the record says what it holds: a request alice allows on her own is not in it (newcomers.json 8)
         W.click("alice", "This computer")
+        W.click("alice", "Network, storage, leaving")
         W.click("alice", "The record of approvals")
         W.see("alice", "rule made wait")
         t = W.text("alice")
@@ -890,7 +907,7 @@ LEDE_JS = """(() => { const e = document.querySelector('#team .tm-lede'); e.focu
   return [document.activeElement === e, c.outlineStyle, c.outlineWidth]; })()"""
 BLK_JS = """[document.querySelectorAll('#team [data-msg]').length, document.querySelectorAll('#team .tm-blk').length]"""
 AXIS_JS = """(() => { const r = document.querySelector('#proj').getBoundingClientRect();
-  return [...document.querySelectorAll('#proj *')].filter(e => !e.children.length && /^\\d\\d:\\d\\d$/.test(e.textContent.trim()) && e.offsetParent && !e.closest('#feed9,#hap9top'))
+  return [...document.querySelectorAll('#proj *')].filter(e => !e.children.length && /^\\d\\d:\\d\\d$/.test(e.textContent.trim()) && e.offsetParent && !e.closest('#feed9'))
     .map(e => [Math.round(e.getBoundingClientRect().left - r.left), e.textContent.trim()]).sort((a, b) => a[0] - b[0]).map(x => x[1]); })()"""
 
 
@@ -1240,6 +1257,7 @@ def part_small():
             W.shot(who, "team")
         for who in ("ana", "luis"):
             W.click(who, "This computer")
+            W.click(who, "Network, storage, leaving")
             W.click(who, "The record of approvals")
             W.see(who, "rule made wait")
             # (the heading shows before the list has been read)

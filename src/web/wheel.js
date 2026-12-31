@@ -37,7 +37,7 @@ W.lines=(S,isHost)=>{const out=[],w=S.info?.wheel||{},ME=HUD.boot?.me,ag=S.ag||'
   if((w.asked||[]).length)W.why.delete(S.sid);/* (they ask again: the line why it was taken back is past) */
   for(const p of w.asked||[])out.push(stop(`${p} asks to drive ${L}`,`${p}\u2019s prompts go into your ${ag==='Claude'?'Claude Code':ag} without you. ${ag}\u2019s requests still come to you. You can take the wheel back at once.`,
    [yes(`Let ${p} drive`,()=>act({act:'pass',person:p})),no('Not now',()=>act({act:'wheel',what:'not_now',person:p}))]));
-  if(w.offered)out.push(soft(`You offered ${w.offered} the wheel. It moves when ${w.offered} says yes.`),h('p',{cls:'wh9u'},lnk('Withdraw',()=>act({act:'wheel',what:'withdraw'}))));
+  if(w.offered)out.push(soft(`You offered ${w.offered} the wheel. It moves when ${w.offered} says yes.`),HUD.draw.reach({key:'offer:'+S.sid,to:w.offered,w:300,stub:true,gap:66}),h('p',{cls:'wh9u'},lnk('Withdraw',()=>act({act:'wheel',what:'withdraw'}))));
   if(w.next)out.push(ink(`${w.next} drives when this turn ends.`),h('p',{cls:'wh9u'},lnk('Keep the wheel',()=>act({act:'wheel',what:'cancel'}))));
   if(S.driver&&S.driver!==hs&&w.turns)out.push(ink(`${S.driver} drives, turn ${Math.max(1,w.turns[0])} of ${w.turns[1]}. The wheel comes back to you after the last.`));
   /* just taken back: why, in one line, for the one who drove (optional) */
@@ -47,7 +47,7 @@ W.lines=(S,isHost)=>{const out=[],w=S.info?.wheel||{},ME=HUD.boot?.me,ag=S.ag||'
  }else{
   if(w.offered===ME)out.push(stop(`${hs} offers you the wheel of ${L}`,`Your prompts go into ${hs}\u2019s ${ag==='Claude'?'Claude Code':ag} without ${hs}. ${hs} can take it back at once.`,
    [yes('Take it',()=>act({act:'wheel',what:'take_it'})),no('Not now',()=>act({act:'wheel',what:'not_now'}))]));
-  if((w.asked||[]).includes(ME))out.push(soft(`You asked ${hs} for the wheel of ${L}.`),h('p',{cls:'wh9u'},lnk('Withdraw',()=>act({act:'wheel',what:'withdraw'}))));
+  if((w.asked||[]).includes(ME))out.push(soft(`You asked ${hs} for the wheel of ${L}.`),HUD.draw.reach({key:'wheel:'+S.sid,to:hs,w:300,stub:true,gap:66}),h('p',{cls:'wh9u'},lnk('Withdraw',()=>act({act:'wheel',what:'withdraw'}))));
   if(w.next===ME)out.push(ink(`${hs} lets you drive. You drive when this turn ends.`));
   else if(w.next)out.push(ink(`${w.next} drives when this turn ends.`));
   if(S.driver===ME){out.push(ink(`You drive ${L}${w.turns?`, turn ${Math.max(1,w.turns[0])} of ${w.turns[1]}`:''}. Prompts go into ${hs}\u2019s ${ag==='Claude'?'Claude Code':ag}. ${hs} can take the wheel back at any time.`));

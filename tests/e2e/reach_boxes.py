@@ -52,7 +52,9 @@ try:
     # The page: put notes away, see it leave `who`, bring it back.
     P.open_huddle("alice")
     P.do("alice", "eval", js="HUD.nav.place('computer')")
-    P.see("alice", "Your mailboxes here")
+    P.click("alice", "Network, storage, leaving")
+    P.click("alice", "Your mailboxes here")
+    P.see("alice", "where teammates write to you")
     P.click("alice", "Put away notes")
     P.see("alice", "Its 1 unread message, from bob, stays in it.")
     P.shot("alice", "boxes-put-away")

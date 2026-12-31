@@ -30,34 +30,19 @@ or keeps someone out. Everything else is written here and does not hold anything
 - Quiet hours are typed as 24-hour times (22:00); "10pm" is refused with a line that says how to write it.
 - The theme's own check (`theme/check.js` beside the prototypes) was not at hand in this container, so the project
   panel's new part was checked by eye at 200% only.
-- Work asked for: a task asked while the other computer is away, whose Huddle then turns out to be too old for tasks,
-  never arrives, and the asker is not told; an ask made while both are linked is refused with a sentence.
 - Work asked for: taking someone out of a project does not bump the tasks' sequence; the page reads again when the
   project's people change and every 30 s.
-- Work asked for: a press on the computer's own notification of a task opens the project day in view, not always the
-  task's project; the header's line opens the right one.
-- Work asked for: what became of a task is read on one computer at a time; a person with two sees it as new on each.
 - What happened today: a teammate's lines have no branch, as their computer does not send it; the strands of the day
   are not narrowed with the lines.
 - Work asked for: Taken and Blocked draw the same line; the words say which. A drawing for blocked needs a mark
   THEME.md does not have yet.
-- Work asked for: the drawings at 720 px wide stand to the right of the words, as New session's do.
 - A page reloaded three times within about half a second once said "This page closed" (GitHub, one run; not seen in 84
   tries here). Opening Huddle again brings it back and nothing is lost.
-- A point being written goes out of sight when the next turn starts and the page shows the newest turn. Its words are
-  kept: they show again on the turn it was started on. The page should say so, or stay on that turn while someone
-  writes.
 - What happened today, scrolled up: "N new lines since you scrolled up" once said 24 where 3 were new (one run on a
   busy computer; the next run was right). The lines themselves were right.
-- A session with a long unsent draft above a long command that waits: at 1440 by 900 the bottom 20 px of "Do not
-  allow" stand below the window until the page is scrolled (robot.py --seed 1010, act 107).
 - An invitation opened on a computer whose Huddle is newer than the maker's says the maker's computer did not answer,
   not that its Huddle is too old to make one.
-- An invitation's rights last at most the person's grant setting (8 hours by default) from opening: a longer session
-  outlives them, and the page has no way yet to give them again but a new invitation.
 - A folder without a git remote cannot be invited into; the start refuses it in words rather than offering to add one.
-- Writing together: while a writer's turn runs, the band's last stretch still crosses back to the host's row at the
-  strands' ends (the ends' rows are laid out around the host); it should stay on the band of whoever asked the turn.
 - Writing together: a host restart ends the session as before, so both_write.py checks a guest's restart and lost link,
   not the host's; and the forged checks use the page's API and a stale signature, not a frame replayed on the wire
   (the unit tests in src/daemon/joined.rs cover a replayed frame).
@@ -75,8 +60,6 @@ or keeps someone out. Everything else is written here and does not hold anything
   they are left to it.
 - The thin line from the host's strand to the invitation's ring is drawn once where the strand stands; while the
   session scrolls under the sticky strand it is not drawn again.
-- Before reading an invitation a person's own strand is blue (they are "you"); once read, the host takes blue and the
-  person invited the next colour, as the drawing shows. The same person changes colour between two screens.
 - A person invited to write into a session that a project's rule covers writes from the moment they are in only once
   Claude Code's first hook was heard; before that the host presses "Let write" (no window).
 - The project day's Start a session opens the start screen only when Huddle knows a folder that holds the project's
@@ -86,19 +69,15 @@ or keeps someone out. Everything else is written here and does not hold anything
   screen only as far as Start a team without a session; the invitation's screens are walked by page_invited.py.
 - docs/two-person-test.md still walks the longer way in (a team link, twelve words first, the wheel). It works, but the
   start of docs/get-started.md is the way to try first.
-- Panels: raising a person's band by more than one stop asks one window per right; one window naming several rights
-  would need the daemon to take several rights in one grant.
+- Panels: with a passkey in place of Huddle's window, raising a person's band by more than one stop, or letting them go
+  on with more than one right, asks once per right: each answer is a proof of one grant, which other computers check.
 - Panels: the project panel is 127 words of 185 (bob picked: 139 of 207), not yet half; about 45 are the notices' part.
 - Panels: the day's notice that nobody may approve hides while the project's panel is open (said there, once); with
   the panel closed it stands at the top as before.
 - Panels: the rules choose among four waits (30 s, 2, 5, 9 min) as before; a wait set from the terminal to another
   value shows no choice pressed.
-- The way in and This computer in the kit's look: the relay's own pages (relay.html, relay-confirm.js,
-  relay-register.js) are served without the page's kit and keep their two plain buttons; they already have no
-  underlined action, and what they say about rights is left as it is.
 - Two choices can hold more than four answers and still open a list: Of what in the summing up (projects and people),
   and the relay in Network (Choose a relay, no relay).
-- The agents not found on This computer stay underlined names: each opens how to connect that agent.
 - The feed's rows carry no action of their own today, only links to a session or a turn, so no icons appear at their end on
   hover; when a row gets one (answer, write to its person), it goes there, quiet until hover or focus.
 - tasks.py, "the line at the top names the task": once in six runs, under load, the header's line was hidden when read;
@@ -110,17 +89,16 @@ or keeps someone out. Everything else is written here and does not hold anything
 - kit.js: when a container is drawn again with replaceChildren, a kit control that is a direct child of it vanishes (K.stay
   moves the old control into the new drawing, then the old children are removed, the moved one with them). Keeping it in
   kit.js moved Allow on the session screen by 8 px (web.py), so the waits pill puts its controls in a span instead.
-- This computer has 246 words shown (399 with Network and storage open), from 268 (432) before the kit's look: short
-  of half. What is left is mostly what each setting means for teammates and the agent's next step, which the CLI says
-  in the same words; cutting it further needs the owner's word on what may go unsaid.
 - Four words are looked for on the local network by multicast (mDNS). With about ten Huddles started at once on one
   machine (page_start.py, all parts together) a search sometimes finds nobody in its 30 s; alone it works each time. Not
   yet measured on a real network with many Huddles. An invitation carries its own address and does not depend on this.
-- The look of the session's right side: "Say why" under a request (approve.js) and "Add a word for" (fine.js) are still
-  underlined actions; they belong to what waits.
+- Who was handed a session's answers is known only to its host's page and to that person's: another guest reads "Only
+  alice can answer" also when carol may. The host's info would have to carry it to every guest.
+- A live session's strands stand 56 px apart and those of an ended one 47 px: they move once when it ends.
 - A teammate's session is drawn twice: on its own page (`P9.outside`) and, for one of many files opened from the day, by
   its folders (`HUD.screens.theirs`), whose times are those of the turn, not of the file. The second has its own place in
   the way back and in the checks of large projects, so making them one is a piece of work of its own.
+- The look: the messages (write.js) keep a few underlined actions.
 - At 720 the header's Find (parts.js) stands right of the zoom tabs, so session_last.py's "tabs keep their place at the
   right edge" reads 69 px; it reads the same with the page files from before this look.
 - Writing together at 720 and below, the line under a person's band shows only on hover, focus and while it waits for
@@ -128,8 +106,13 @@ or keeps someone out. Everything else is written here and does not hold anything
 - tests/web/run.js (the page on a stub, not in CI) has fallen behind the page: "Give it to", "Give ben more" and "Try now"
   are no longer where it presses, and it calls "text over text" for a person's line on the project's day that a picture
   shows clean. The same in 0.1.8.
-- A project whose day has thousands of lines under "What happened today" takes the page long to draw (0.6 s with 3,900
-  lines here): the list draws every line it holds.
 - The page is looked at in WebKit by hand only; CI runs Chromium.
 - At a window 720 px wide, in a session with two people, "Ask to drive" under "You follow" stands almost on the next
   person's name (2 px of air).
+- A person who joins a team of more than two by its link sees their strand in the second colour until the team answers, then
+  in their own: the link does not say how many joined before them.
+- Four words with nothing after them pasted on the first screen are read as an invitation only when written with dashes,
+  as Huddle shows them; typed with spaces they go into the field of Open an invitation.
+- Starting a team asks how its computers reach each other with nothing chosen. Choosing "None yet" for the person would save
+  a press, but two people in different places would then have a team that does not connect; left as the owner's choice.
+- At 720 px the team on the way in by a link stands below the form and is cut at the window's end.
