@@ -811,6 +811,7 @@ try:
     B.ok("click", "alice", sel="#leave")
     # The page asks first: ending stops the agent for everyone.
     B.wait("alice", "!!document.querySelector('#endyes')", 10)
+    time.sleep(0.5)  # (it came where another button stood: for a quarter of a second a press there does nothing, SLID in page.js)
     B.ok("click", "alice", sel="#endyes")
     check("alice ends the session; both pages say so", B.wait("alice", has_text("You ended it at "), 30)
           and B.wait("bob", has_text("alice ended it at "), 30),

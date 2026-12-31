@@ -572,6 +572,8 @@ function reachOf(m,p,M=[]){const t=C.hm(m.stage_at||m.at),to=String(m.to).split(
  if(m.by_my_agent&&m.stage==='rejected')return{stop:'cut',say:`Refused by ${p} at ${t}: ${p} refuses messages from your agents. You can still write to ${p}.`};
  if(!m.sent_here&&!m.by_my_agent){const on=String(m.from).split('@')[1];return{stop:'off',say:on?`Written on ${on}: how far it went shows there.`:'Written on another computer of yours: how far it went shows there.'}}
  if(to&&to!=='terminal'){const ag=AG(sessOf(m.to_session)?.agent||'claude-code');
+  /* (its answer, where it is here: the two meet) */const an=M.filter(x=>x.reply_to===m.id).at(-1);if(an)return{stop:'through',end:'ans',gap:0,say:`${p}\u2019s ${ag} answered at ${C.hm(an.at)}.`};
+  if(m.ag&&m.stage==='replied')return{stop:'through',end:'dot',gap:18,say:m.ag.said};
   return m.stage==='handed_to_agent'||m.stage==='replied'?{stop:'through',end:'dot',gap:m.stage==='replied'?0:18,say:`${p}’s ${ag} has it since ${t}.`}:m.stage==='rejected'?{stop:'cut',say:(m.stage_at||0)>(m.at||0)+1500?`${p} said not now at ${t}. ${ag} did not get it.`:`${p} refused it at ${t}.`}:m.stage==='held'?{stop:'held',gap:40,say:`Shown to ${p} at ${t}. ${p}’s ${ag} gets it only if ${p} gives it.`}:m.stage==='queued'?{stop:'away',hair:1,say:`Waits here for ${mach||'their computer'}. It goes when it is back.`}:{stop:'through',end:'ring',gap:62,say:`On ${p}’s computer since ${t}.`}}
  /* answered: the newest answer, and how many there are (answered on two computers is two answers) */
  const ans=M.filter(x=>x.dir!=='sent'&&x.reply_to===m.id).sort((a,b)=>a.at-b.at);
@@ -602,44 +604,56 @@ const BETW=new Map;
    the same field, which points to the session. The words being written are then the page's (draft: get, set) */
 const FORM=new Map,btKey=(p,o)=>o.about?p+'#'+o.about.session:p;
 W.between=(p,o={})=>{const k=btKey(p,o);BETW.set(k,[p,o]);return[h('div',{cls:'mx9b','data-with':k,'data-p':p},...between9(p,o).flat(9).filter(Boolean))]};
-function redo9x(p){const L=[...document.querySelectorAll('.mx9b')].filter(e=>e.dataset.p===p);if(!L.length){C.redraw();return}HUD.kit.glide(()=>{for(const el of L){const[q,o]=BETW.get(el.dataset.with)||[p,{}];D.graft(el,between9(q,o).flat(9).filter(Boolean))}},()=>'')}
+function redo9x(p){const L=[...document.querySelectorAll('.mx9b')].filter(e=>e.dataset.p===p);if(!L.length){C.redraw();return}HUD.kit.glide(()=>{for(const el of L){const[q,o]=BETW.get(el.dataset.with)||[p,{}];/* (what is taken out for a moment must not scroll the panel to its top) */const sd=el.closest('#side'),y=sd?.scrollTop;D.graft(el,between9(q,o).flat(9).filter(Boolean));if(sd&&sd.scrollTop!==y)sd.scrollTop=y;o.about?.end?.()}},()=>'')}
 /* written about a session, and what answers that */
 const aboutOf=(M,sid)=>{const k=new Set(M.filter(m=>m.place?.session===sid).map(m=>m.id));for(let n=-1;n!==k.size;){n=k.size;for(const m of M)if(k.has(m.reply_to))k.add(m.id)}return M.filter(m=>k.has(m.id))};
-const between9=(p,o)=>{const b=loadBetween(p),A=o.about,ky=btKey(p,o),M=A?aboutOf(b.data?.messages||[],A.session):b.data?.messages||[],out=[];b.drawn=Date.now();
+/* o.about.rows: what was written to and from the session's agent (or its mailbox), as rows of the same list, by time; o.about.to: the field writes there */
+/* (a question with its answers is one row: any of them) */const has9=(x,id)=>x.ids?x.ids.includes(String(id)):String(x.id)===String(id);
+const between9=(p,o)=>{const A=o.about,/* (one's own session, or a mailbox: nothing between two people to read) */own=A&&!A.page,b=own?{}:loadBetween(p),ky=btKey(p,o),T9=A?.to,out=[];b.drawn=Date.now();
+ let M=b.data?.messages||[];if(A){const R=A.rows(),X=aboutOf(M,A.session);/* (an answer keeps its place after its question, whatever the clocks say) */let t=0;const at=new Map(R.map(m=>[m,t=Math.max(t,m.at)]));M=[...R,...X.filter(x=>!R.some(m=>m.id===x.id))].sort((x,y)=>(at.get(x)??x.at)-(at.get(y)??y.at))}
  /* what is being written, and what is on its way: a session's panel has its own */
  let f=b;if(A){f=FORM.get(ky);if(!f)FORM.set(ky,f={});f.dr=A.draft;if(!('text'in f))Object.defineProperty(f,'text',{get:()=>f.dr.get(),set:v=>f.dr.set(v)})}
  /* what waits for this person changed (seen or answered on another computer of theirs): read the exchange again now */
- const wk=(C.view()?.shown||[]).filter(m=>String(m.from).split('/')[0]===p).map(m=>m.id).join();if(b.wk!==wk){b.wk=wk;b.at=0;loadBetween(p)}
+ if(b!==BT[p]){}else{const wk=(C.view()?.shown||[]).filter(m=>String(m.from).split('/')[0]===p).map(m=>m.id).join();if(b.wk!==wk){b.wk=wk;b.at=0;loadBetween(p)}}
  /* the exchange goes on where it stands: a line to them, sent from here to their Huddle page */
  /* (what they wrote last is answered by it) */
- const more=re=>{const K=HUD.kit,word=re?`Answer ${p}`:`Write to ${p}`;const comps=()=>(ui.to?.people||[]).find(x=>x.person===p)?.computers||[],gone=cs=>cs.length&&cs.every(c=>!c.online);if(!ui.to)loadTo().then(()=>{if(gone(comps()))redo9x(p)},()=>{});const cs=comps(),off=gone(cs)?awayOf(p,Math.max(...cs.map(c=>c.last_seen||0))||null):null;const ta=h('textarea',{id:A?'wmsg':null,rows:1,maxlength:20000,'data-k':'mx9:to:'+ky,'aria-label':A?`${word}, on ${whose(p)} Huddle page, about ${A.label}`:word,placeholder:word}),go=K.go(`Send to ${p}`,()=>send9(),{key:'mx9:send:'+ky,ready:!!(f.text||'').trim()&&!f.busy,keys:(/Mac/.test(navigator.platform)?'Cmd':'Ctrl')+' Enter'});ta.value=f.text||'';
+ const more=re=>{const K=HUD.kit,word=T9?T9.word:re?`Answer ${p}`:`Write to ${p}`;const comps=()=>(ui.to?.people||[]).find(x=>x.person===p)?.computers||[],gone=cs=>cs.length&&cs.every(c=>!c.online);if(!ui.to)loadTo().then(()=>{if(gone(comps()))redo9x(p)},()=>{});const cs=comps(),off=gone(cs)?awayOf(p,Math.max(...cs.map(c=>c.last_seen||0))||null):null;const ta=h('textarea',{id:A?'wmsg':null,rows:1,maxlength:20000,'data-k':'mx9:to:'+ky,'aria-label':T9?T9.name:A?`${word}, on ${whose(p)} Huddle page, about ${A.label}`:word,placeholder:word}),go=K.go(T9?'Send':`Send to ${p}`,()=>send9(),{key:'mx9:send:'+ky,ready:!!(f.text||'').trim()&&!f.busy,keys:(/Mac/.test(navigator.platform)?'Cmd':'Ctrl')+' Enter'});ta.value=f.text||'';if(A)go.id='wsend';
   const fit=()=>{ta.style.height='0';ta.style.height=(f.taH=Math.max(38,ta.scrollHeight+3))+'px'};ta.style.height=(f.taH||38)+'px';queueMicrotask(()=>{if(ta.isConnected&&f.text)fit()});
-  const send9=async()=>{const t=(f.text||'').trim();if(!t||f.busy)return;/* at the press it stands in the exchange, on its way, and the field is empty for the next; refused, the words are back in the field */f.busy=1;f.bad=null;f.out={text:t,at:Date.now(),g:'out'+(++OUTN),re:re?.id};NEWLN.set(f.out.g,performance.now());f.text='';f.taH=0;/* (the field with the keyboard is kept as it stands when the screen is drawn again: it is emptied, and filled again, itself) */const put=v=>{const t=C.$(`[data-k="mx9:to:${CSS.escape(ky)}"]`);if(t)t.value=v};put('');redo9x(p);/* the field stays in sight under what was just sent */setTimeout(()=>C.$(`[data-k="mx9:to:${CSS.escape(ky)}"]`)?.closest('.mx9to')?.scrollIntoView({block:'nearest',behavior:C.still.matches?'auto':'smooth'}),260);try{await W.sendToPerson(p,t,A?{session:A.session,turn:A.turn?.()||null}:null,re?.id);b.at=0;await(loadBetween(p).loading||0)}catch(e){f.bad='Not sent. '+e.message;f.text=t+(f.text?'\n'+f.text:'');f.out=null;put(f.text)}f.busy=0;redo9x(p)};
+  const send9=async()=>{const t=(f.text||'').trim();if(!t||f.busy)return;/* at the press it stands in the exchange, on its way, and the field is empty for the next; refused, the words are back in the field */f.busy=1;f.bad=null;f.out={text:t,at:Date.now(),g:'out'+(++OUTN),re:re?.id};NEWLN.set(f.out.g,performance.now());f.text='';f.taH=0;/* (the field with the keyboard is kept as it stands when the screen is drawn again: it is emptied, and filled again, itself) */const put=v=>{const t=C.$(`[data-k="mx9:to:${CSS.escape(ky)}"]`);if(t)t.value=v};put('');redo9x(p);/* the field stays in sight under what was just sent */setTimeout(()=>C.$(`[data-k="mx9:to:${CSS.escape(ky)}"]`)?.closest('.mx9to')?.scrollIntoView({block:'nearest',behavior:C.still.matches?'auto':'smooth'}),260);try{if(T9)await T9.send(t);else{await W.sendToPerson(p,t,A?{session:A.session,turn:A.turn?.()||null}:null,re?.id);b.at=0;await(loadBetween(p).loading||0)}}catch(e){f.bad='Not sent. '+e.message;f.text=t+(f.text?'\n'+f.text:'');f.out=null;put(f.text)}f.busy=0;redo9x(p)};
   ta.oninput=()=>{f.text=ta.value;const on=!!f.text.trim(),g=C.$(`[data-k="mx9:send:${CSS.escape(ky)}"]`);if(g){g.classList.toggle('on',on);g.disabled=!on}fit()};
   ta.onkeydown=e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();send9()}if(e.key==='Escape'&&A?.shut){A.shut()}if(e.key!=='Escape'||A)e.stopPropagation()};
-  const el=h('div',{cls:'mx9to','data-g':'mx9:row:'+ky},ta,K.ib('file',`Add files to what you write to ${p}`,()=>{const t=f.text;if(A){f.text='';W.toPerson(p,A.proj,t,{session:A.session});return}W.writeTo(p,{where:'team'});if(t&&!ui.text.trim()){ui.text=t;f.text=''}HUD.screens.team?.openWrite?.()},{key:'mx9:more:'+ky,tip:'Add files',cls:'q'}),go);el.style.setProperty('--mine',col(me()));return[el,f.bad?h('p',{cls:'bad',role:'alert'},f.bad):A&&!own9&&!going?h('p',{cls:'say m'},(off?`${off.away} It goes ${off.back}.`:pageBefore(p))+' It points to this session.'):off&&!(own9&&reachOf(own9,p,M).stop==='away')/* (the last of yours says it already) */?h('p',{cls:'say m'},`${off.away} It goes ${off.back}.`):null]};
+  const el=h('div',{cls:'mx9to','data-g':'mx9:row:'+ky},ta,T9?null:K.ib('file',`Add files to what you write to ${p}`,()=>{const t=f.text;if(A){f.text='';W.toPerson(p,A.proj,t,{session:A.session});return}W.writeTo(p,{where:'team'});if(t&&!ui.text.trim()){ui.text=t;f.text=''}HUD.screens.team?.openWrite?.()},{key:'mx9:more:'+ky,tip:'Add files',cls:'q'}),go);el.style.setProperty('--mine',col(me()));return[el,f.bad?h('p',{cls:'bad',role:'alert'},f.bad):T9?(own9||going?null:h('p',{cls:'say m'},T9.says)):A&&!own9&&!going?h('p',{cls:'say m'},(off?`${off.away} It goes ${off.back}.`:pageBefore(p))+' It points to this session.'):off&&!(own9&&reachOf(own9,p,M).stop==='away')/* (the last of yours says it already) */?h('p',{cls:'say m'},`${off.away} It goes ${off.back}.`):null]};
  /* the one just sent: a row of its own until Huddle has it, then the same row */
- const O=f.out,got=O&&M.filter(x=>x.dir==='sent'&&!x.by_my_agent&&x.text===O.text&&x.at>=O.at-5000).at(-1),going=O&&f.busy&&!got?O:null,
-  outRow=()=>{const li=h('li',{cls:'me','data-g':O.g},h('small',{},h('b',{},'You'),`, ${D.when(O.at)}`),h('p',{},O.text),h('div',{cls:'mx9r mxln'},reachFull(O.g,{},p),h('span',{cls:'mx9w',role:'status'},`On its way to ${p}.`)));li.style.setProperty('--who',col(me()));return li};
+ const O=f.out,got=O&&M.filter(x=>x.dir==='sent'&&!x.by_my_agent&&x.text===O.text&&x.at>=O.at-5000).at(-1),going=O&&!got&&(f.busy||T9&&Date.now()-O.at<8000)?O:null,
+  outRow=()=>{const li=h('li',{cls:'me','data-g':O.g},h('small',{},h('b',{},'You'),`, ${D.when(O.at)}`),h('p',{},O.text),h('div',{cls:'mx9r mxln'},reachFull(O.g,{},p),h('span',{cls:'mx9w',role:'status'},`On its way to ${T9?T9.at:p}.`)));li.style.setProperty('--who',col(me()));return li};
  /* (it keeps the key it was sent with, also once the next one is sent) */if(got)SENTG.set(got.id,O.g);const gOf=m=>SENTG.get(m.id)||m.id;
- const own9=M.filter(x=>x.dir==='sent'&&x.sent_here&&!x.by_my_agent).at(-1);
+ const mineTo=x=>x.dir==='sent'&&x.sent_here&&!x.by_my_agent&&x.ag?.to!==me(),own9=M.filter(mineTo).at(-1);
+ const field=re=>A&&!A.field?[]:more(re);
  const h3=h('h3',{tabindex:-1,id:'mx9h'},`You and ${p}`);if(!A)out.push(h3);
- if(!b.data){out.push(b.err?D.say(`Huddle could not read what you and ${p} wrote: ${b.err}`,'m'):null,...more());return out}
- if(!M.length){if(going)out.push(h('ol',{cls:'mx9','aria-label':`What you and ${p} wrote`},outRow()));out.push(...more());return out}
- const all=SHOWN[ky]||!!(!A&&FOCUSBT?.p===p&&FOCUSBT.msg&&M.slice(-6).every(x=>x.id!==FOCUSBT.msg)&&M.some(x=>x.id===FOCUSBT.msg)),L=all?M:M.slice(going?-5:-6),ol=h('ol',{cls:'mx9','aria-label':`What you and ${p} wrote`});
+ if(!b.data&&!own&&!M.length){out.push(b.err?D.say(`Huddle could not read what you and ${p} wrote: ${b.err}`,'m'):null,...field());return out}
+ if(!M.length){if(going)out.push(h('ol',{cls:'mx9','aria-label':`What you and ${p} wrote`},outRow()));out.push(...field());return out}
+ const all=SHOWN[ky]||!!(A?.at&&M.slice(-6).every(x=>!has9(x,A.at))&&M.some(x=>has9(x,A.at)))||!!(!A&&FOCUSBT?.p===p&&FOCUSBT.msg&&M.slice(-6).every(x=>x.id!==FOCUSBT.msg)&&M.some(x=>x.id===FOCUSBT.msg)),L=all?M:M.slice(going?-5:-6),ol=h('ol',{cls:'mx9','aria-label':`What you and ${p} wrote`});
  if(M.length+(going?1:0)>6)out.push(h('div',{cls:'mx9e'},HUD.kit.act(all?'less':'more',all?'Only the last six':`${cap(words(M.length+(going?1:0)-6))} earlier`,()=>{SHOWN[ky]=!all;redo9x(p)},{key:'mx9:all:'+ky,more:String(!!all)})));
  /* what they wrote that you have not seen: Answer and Seen once, on the newest of it */
  /* (what they answered an agent of yours went to that agent: nothing for you to answer or see) */
  const agIds=new Set(M.filter(x=>x.by_my_agent).map(x=>x.id)),forAg=x=>x.dir!=='sent'&&agIds.has(x.reply_to);
- const lastTheirs=[...M].reverse().find(x=>x.dir!=='sent'&&!forAg(x));
+ const lastTheirs=[...M].reverse().find(x=>x.dir!=='sent'&&!x.ag&&!forAg(x));
  const here=lastTheirs&&lastTheirs===M.at(-1)&&lastTheirs.by_person?lastTheirs:null;/* (answered in the field right under it) */
  const replyOf=m=>{const s=sessOf(m.from_session),agent=!m.by_person;return{id:m.id,person:p,agent:agent?(s?.agent||'claude-code'):null,session:s?.label||m.agent_session||'terminal',machine:String(m.from).split('@')[1]||'',at:m.at,text:m.text,screen:false,wait:1}};
- const lastUnseen=[...M].reverse().find(x=>x.dir!=='sent'&&!forAg(x)&&x.stage!=='replied'&&!x.seen_at&&!seenNow.has(x.id));
+ const lastUnseen=[...M].reverse().find(x=>x.dir!=='sent'&&!x.ag&&!forAg(x)&&x.stage!=='replied'&&!x.seen_at&&!seenNow.has(x.id));
  const toAgent=new Map(M.filter(x=>x.by_my_agent).map(x=>[x.id,x]));let wantLi=null;
  /* what of theirs it shows that you have not seen: read in view, it is seen (the watcher, seenInView) */
- const unseen0=new Set(L.filter(x=>x.dir!=='sent'&&!forAg(x)&&x.stage!=='replied'&&!x.seen_at&&!seenNow.has(x.id)).map(x=>x.id));
- const lastMine=going?null:[...M].reverse().find(x=>x.dir==='sent'&&!x.by_my_agent&&x.sent_here);
- for(const m of L){const mine=m.dir==='sent',li=h('li',{cls:mine?'me':null,'data-m':m.id,'data-g':gOf(m),'data-seen':unseen0.has(m.id)?m.id:null,'data-seen-by':unseen0.has(m.id)?p:null});li.style.setProperty('--who',col(mine?me():p));
+ const unseen0=new Set(L.filter(x=>x.dir!=='sent'&&!x.ag&&!forAg(x)&&x.stage!=='replied'&&!x.seen_at&&!seenNow.has(x.id)).map(x=>x.id));
+ const lastMine=going?null:[...M].reverse().find(mineTo);
+ for(const m of L){/* to or from an agent: the same row, and it says of itself only what is known; nothing here is seen by being read */
+  if(m.ag?.li){ol.append(m.ag.li);continue}
+  if(m.ag){const g=m.ag,out9=g.from===me()&&g.to!==me(),li=h('li',{cls:[g.from===me()?'me':'',String(A.at)===String(m.id)?'at':''].join(' ').trim()||null,'data-m':m.id,'data-g':gOf(m)},h('small',{},h('b',{},g.who),`${g.where}, ${g.when}`),h('p',{},C.marked(m.text)));li.style.setProperty('--who',col(g.from));
+   if(m.files?.length)li.append(h('small',{cls:'mono'},m.files.join(', ')));
+   if(out9){let r=reachOf(m,g.to,M);if(g.box)r={...r,say:g.said+'.'};else if(g.note&&r.gap===62)r={...r,say:`${r.say} ${g.note}`};if(m===got&&r.stop==='away'&&Date.now()-O.at<3000){r={...r,say:`On its way to ${T9?T9.at:g.to}.`,way:1};O.t||=setTimeout(()=>redo9x(p),3100)}
+    const full=m===lastMine;li.append(h('div',{cls:'mx9r'+(full?' mxln':'')},full?reachFull(gOf(m),r,g.to,!r.way):reachLine(r,g.to),h('span',{cls:'mx9w'+(r.stop==='cut'?' mg':'')},r.say)))}
+   else if(g.said)li.append(h('span',{cls:'mx9w'+(g.strong?' mg':'')},/\.$/.test(g.said)?g.said:g.said+'.'));
+   if(g.gone)li.append(h('small',{cls:'gone9'},'It answers a message this computer does not have.'));ol.append(li);continue}
+  const mine=m.dir==='sent',li=h('li',{cls:mine?'me':null,'data-m':m.id,'data-g':gOf(m),'data-seen':unseen0.has(m.id)?m.id:null,'data-seen-by':unseen0.has(m.id)?p:null});li.style.setProperty('--who',col(mine?me():p));
   /* their answer to an agent of yours went back to that agent */
   const ag=!mine&&toAgent.get(m.reply_to),agS=ag&&sessOf(ag.from_session);
   li.append(h('small',{},...fromWords(m,p),ag?` to your ${AG(agS?.agent||'claude-code')} in ${agS?.label||String(ag.from).split('/')[1]}`:'',`, ${D.when(m.at)}`),h('p',{},C.marked(m.text)));
@@ -657,7 +671,7 @@ const between9=(p,o)=>{const b=loadBetween(p),A=o.about,ky=btKey(p,o),M=A?aboutO
    li.append(h('div',{cls:'mx9a'},m===here||!o.answer?null:HUD.kit.act('msg','Answer',()=>o.answer?.(reply),{key:'mx9:ans:'+m.id}),HUD.kit.act('ok','Seen',async()=>{seenNow.add(m.id);C.redraw();try{await API.seen(m.id);W.betweenAgain(p);C.refetch?.(100)}catch(e){seenNow.delete(m.id);C.say(e.message);C.redraw()}},{key:'mx9:seen:'+m.id})))}
   ol.append(li)}
  if(going)ol.append(outRow());
- out.push(ol,...more(here));
+ out.push(ol,...field(T9?null:here));
  /* the whole exchange in front of this person is read: what it shows of theirs is seen, on both sides (Answer stays on the
     last of it), by the one watcher of what is read in view (seenInView), also what comes in while it is open */
  /* (the panel is drawn again as what it reads comes in: the keyboard is put back on each drawing, for a moment) */
