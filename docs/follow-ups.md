@@ -99,8 +99,6 @@ or keeps someone out. Everything else is written here and does not hold anything
   its folders (`HUD.screens.theirs`), whose times are those of the turn, not of the file. The second has its own place in
   the way back and in the checks of large projects, so making them one is a piece of work of its own.
 - The look: the messages (write.js) keep a few underlined actions.
-- At 720 the header's Find (parts.js) stands right of the zoom tabs, so session_last.py's "tabs keep their place at the
-  right edge" reads 69 px; it reads the same with the page files from before this look.
 - Writing together at 720 and below, the line under a person's band shows only on hover, focus and while it waits for
   Huddle's window: the strands stand closer there.
 - tests/web/run.js (the page on a stub, not in CI) has fallen behind the page: "Give it to", "Give ben more" and "Try now"

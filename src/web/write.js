@@ -413,7 +413,7 @@ function drawRow(back,front,li,g){const{y,x0,LW}=g,stop=li.dataset.stop,end=li.d
  else if(stop==='wait'||stop==='away')/* (nothing can happen until they are back, or it runs again) */back.append(sv('path',{d:`M${X+5} ${y}H${S-3}`,style:'fill:none;stroke:var(--mid);stroke-width:1.5;stroke-linecap:round;stroke-dasharray:.1 5'}));
  else if(stop==='cut')mk.append(sv('path',{d:`M${X} ${y-8}V${y+8}`,style:'stroke:var(--ink);stroke-width:2.4'}));
  /* it waits there for somebody: a swell goes along the line now and then, by the clock, so that a screen drawn again does not start it over (none while the line itself is on its way) */
- if(li.dataset.live){const v=D.light(d,LW,{col:line});v.classList.add('rst9');const age=Date.now()-(g.since||0)-1300,q=v.firstChild;if(q)q.style.animationDelay=(age<0?-age:-(age%6000))+'ms';back.append(v)}
+ if(li.dataset.live){back.append(D.light(d,LW,{col:line,age:Date.now()-(g.since||0),after:1300}))}
  if(g.mark||moves&&g.motion!=='draw'){mk.style.setProperty('--d',(g.motion==='later'?300:g.i*55+(stop==='through'?560:420))+'ms');mk.classList.add('pop')}}
 
 /* ---------- held for you, all at once ---------- */
