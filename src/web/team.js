@@ -412,13 +412,13 @@ const openName=n=>{if(n===C.me())HUD.nav.place('computer');else{const p=T.people
 /* when this team began, for who draws beside it (parts.js): the first person's day */
 S.since=()=>T?Math.min(...T.people.map(p=>p.joined||Infinity)):0;
 S.draw=()=>{if(!T){D.mount(h('section',{id:'team'},h('p',{cls:'lead9'},err||'Reading the team\u2026')));if(!err&&!loading)load();return}
- const me=C.me(),M=model(),narrow=D.narrow(),tiny=D.width()<560,panel=!!ui.panel,W=D.width()-(narrow?32:56),Wd=panel&&!narrow?W-410:W;
+ const me=C.me(),M=model(),narrow=D.narrow(),tiny=D.width()<560,panel=!!ui.panel,W=D.width()-(narrow?32:56),Wd=W;
  /* a name is named by itself; where its phrase is not shown (a big team), the phrase goes with it for a screen reader */
  for(const p of M.people){p.say=say(M,p);if(M.people.length<=8)p.say.aria=null}
  /* a change is drawn moving once, on the drawing that first shows it; the next drawings show it still */
  changes(M);if(ui.flash&&Date.now()-flashT>100){ui.flash=null;ui.flashWho=null}
  const sec=h('section',{id:'team',cls:'tg-team'+(ui.flash?' tg-'+ui.flash:'')}),L=lede(M),WT0=waits(),WT9=WT0.filter(w=>!w.el?.dataset?.quiet),Q9=WT0.filter(w=>w.el?.dataset?.quiet)/* quiet lines (refusals this person or a program here made): grey, under what waits, never counted with it (DECISIONS 12) */;
- const top=h('div',{cls:'tm-top'+(panel&&!narrow?' tm-col':'')});sec.append(top);
+ const top=h('div',{cls:'tm-top'+(narrow?'':' tm-col')});sec.append(top);
  top.append(h('h1',{cls:'tm-lede',tabindex:'-1'},nob(L[0]),h('span',{},nob(L[1]))));
  /* what waits for you stands beside the headline, so the drawing stays on the first screen: two in full, the rest in
     one line that opens them; only the first has a filled button */
@@ -436,18 +436,18 @@ S.draw=()=>{if(!T){D.mount(h('section',{id:'team'},h('p',{cls:'lead9'},err||'Rea
  /* (a big team: the field and Invite someone, then the icons, two groups that keep one line while it holds) */
  const find=big?D.field('sm tm-find','Find a person',{placeholder:'Find a person',value:ui.find,input:v=>{ui.find=v;mark(true)},enter:()=>{const r=C.$('#team .tm-r:not(.tm-miss)');if(r)openName(r.dataset.who)}}):null,
   inv=K.act('invite','Invite',()=>openPanel('invite',null),{key:'tm:invite',label:'Invite someone'}),comp=tiny&&big?null:K.ib('computer','This computer',()=>HUD.nav.place('computer'),{key:'tm:computer',cls:'q'});
- const acts=h('div',{cls:'tm-acts kl9'+(narrow||panel?' nar':'')+(big?' big':'')},...(big?[h('div',{cls:'tm-g'},find,inv),h('div',{cls:'tm-g'},comp,...rest)]:[inv,h('span',{cls:'tm-ics kl9'},comp,...rest)]));
+ const acts=h('div',{cls:'tm-acts kl9'+(narrow?' nar':'')+(big?' big':'')},...(big?[h('div',{cls:'tm-g'},find,inv),h('div',{cls:'tm-g'},comp,...rest)]:[inv,h('span',{cls:'tm-ics kl9'},comp,...rest)]));
  const side=panel?sidePanel(M):null;
  D.mount(sec,side);
  if(side&&!narrow)document.body.classList.add('side9on');else document.body.classList.remove('side9on');
  const groups=G.order(M,me);
- const Gr=G.draw(M,{width:Wd,narrow,tiny,panel,focus:ui.who,who:ui.flashWho,groups,onName:openName,onSession:id=>HUD.nav.session(String(id).replace(/~\d+$/,'')),flash:ui.flash});
- if(!narrow&&!panel){/* (one line, as the prototype's: a big team's field at the names' x, the links after it, the last at the margin) */
+ const Gr=G.draw(M,{width:Wd,narrow,tiny,panel:panel&&narrow,focus:ui.who,who:ui.flashWho,groups,onName:openName,onSession:id=>HUD.nav.session(String(id).replace(/~\d+$/,'')),flash:ui.flash});
+ if(!narrow){/* (one line, as the prototype's: a big team's field at the names' x, the links after it, the last at the margin) */
   if(big)D.at(acts,Gr.nameX,0,{w:Wd-Gr.nameX});else D.at(acts,Gr.nameX,0);Gr.stage.querySelector('.tm-axis').append(acts)}else if(narrow)sec.append(acts);/* (narrow, the line of links stays between the waits and the axis, a panel open or not) */
  sec.append(Gr.stage);
  /* (a big team where even the field and Invite someone have no room at the names' x: the line stands above the
     clock, left, as on a phone, rather than squeeze the field) */
- const fd=big&&!narrow&&!panel?acts.querySelector('.tm-find'):null;
+ const fd=big&&!narrow?acts.querySelector('.tm-find'):null;
  if(fd&&fd.getBoundingClientRect().width<88){acts.classList.add('nar');for(const k of['position','left','top','width'])acts.style.removeProperty(k);sec.insertBefore(acts,Gr.stage)}
  if(ui.flashWho)Gr.stage.querySelector(`.tm-r[data-who="${CSS.escape(ui.flashWho)}"]`)?.classList.add(ui.flash==='out'?'tg-leave':ui.flash==='join'?'tg-arrive':'tg-none');
  /* a panel open: the whole drawing steps back, strands, threads and words alike (the prototype's); only the name of
@@ -455,7 +455,7 @@ S.draw=()=>{if(!T){D.mount(h('section',{id:'team'},h('p',{cls:'lead9'},err||'Rea
  if(panel)Gr.stage.classList.add('tm-dim');
  if(ui.who&&ui.panel!=='w9')Gr.stage.querySelector(`.tm-r[data-who="${CSS.escape(ui.who)}"]`)?.classList.add('keep');
  /* the key, in words, under the days */
- if(Gr.clock.histW&&!panel)sec.append(h('p',{cls:'tm-key'},'Left of the line, the 13 days before today: a bead where someone worked in a project you share, and a line of your colour under it where you were in one session together. Work outside your projects is not shown.'));
+ if(Gr.clock.histW&&!(panel&&narrow))sec.append(h('p',{cls:'tm-key'},'Left of the line, the 13 days before today: a bead where someone worked in a project you share, and a line of your colour under it where you were in one session together. Work outside your projects is not shown.'));
  /* narrow: the words that do not fit beside the drawing follow it, a row each, with what can be done */
  if(narrow&&!panel){const ul=h('ul',{cls:'tm-list'});
   /* the list keeps the drawing's groups, each set apart under its small grey word, as the drawing has them */

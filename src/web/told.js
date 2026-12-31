@@ -134,21 +134,20 @@ function pill(sure){const b=document.getElementById('waits');if(!b)return;
  const nm=t.kind==='asks'&&t.label&&t.session&&place()==='session:'+t.session?t.title.lastIndexOf(' '+t.label):-1,title=nm>0?[t.title.slice(0,nm),h('span',{cls:'wnm9'},t.title.slice(nm))]:t.title;
  /* a knock is answered in the line itself: Look joins in one press (room.js) */
  if(t.kind==='knock'&&HUD.room){const w=t.w,R9=HUD.room,kk='knock|'+t.key+'|'+more;if(kk===pillKey&&!b.hidden)return;pillKey=kk;if(HUD.askp?.pill(b,t,more,nw)){b.dataset.fy=out.map(x=>x.key).join(' ');b.hidden=false;fit(b);return}b.replaceChildren(h('span',{cls:'k s kn9'},h('span',{cls:'t9'},t.title),t.body?h('span',{cls:'b9'},`: ${t.body}`):null),h('button',{cls:'k s kl9',on:()=>w.kind==='share'?R9.act({act:'answer',id:w.id,answer:'share'}):R9.look(w)},w.kind==='share'?'Share it':'Look'),/* (the kit's controls stand in a span of their own, never straight in the pill: drawn again, they stay) */h('span',{cls:'told9a'},w.kind==='share'?null:HUD.kit.act('clock','In 10 minutes',()=>R9.act({act:'answer',id:w.id,answer:'later'}),{key:'told:later:'+w.id}),HUD.kit.ib('x','Not now',()=>R9.act({act:'answer',id:w.id,answer:'not_now'}),{key:'told:nn:'+w.id,cls:'q'}),more?HUD.kit.act('more',`+${more}`,()=>HUD.nav.place('team'),{key:'told:more',label:`And ${nw(more)} more: what waits for you, on the team page`,cls:'told9m'}):null));b.dataset.fy=out.map(x=>x.key).join(' ');b.hidden=false;fit(b);return}
- b.replaceChildren(h('button',{cls:'k s',on:()=>go(t),'aria-label':T.label(words,said,more)},h('span',{cls:'t9'},title),/* what was said follows who said it, in quotes, and the time comes last (not "alice answered you, 18:08: later") */said?h('span',{cls:'b9','data-w':said},`: \u201c${said}\u201d`):null,h('span',{cls:'d9'},`${n1>1?`, ${nw(n1)} times`:''}${dl||dayOf(t)}`)),h('span',{cls:'told9a'},more?HUD.kit.act('more',`+${more}`,()=>HUD.nav.place('team'),{key:'told:more',label:`And ${nw(more)} more: what waits for you, on the team page`,cls:'told9m'}):null),let9||null);
+ b.replaceChildren(h('button',{cls:'k s',on:()=>go(t),'aria-label':T.label(words,said,more)},h('span',{cls:'t9'},title),/* what was said follows who said it, in quotes, and the time comes last (not "alice answered you, 18:08: later") */said?h('span',{cls:'b9','data-w':said},`: \u201c${said}\u201d`):null,h('span',{cls:'d9'+(dl?' dl9':'')},`${n1>1?`, ${nw(n1)} times`:''}${dl||dayOf(t)}`)),h('span',{cls:'told9a'},more?HUD.kit.act('more',`+${more}`,()=>HUD.nav.place('team'),{key:'told:more',label:`And ${nw(more)} more: what waits for you, on the team page`,cls:'told9m'}):null),let9||null);
  b.dataset.fy=out.map(x=>x.key).join(' ');b.hidden=false;/* an ask to join is shown whole in the line too */if((said||t.kind==='asks')&&t.key.startsWith('shown:'))HUD.screens.write?.toldShown?.([t.key.slice(6)]);
  if(had){const n=[...b.querySelectorAll('button')].find(x=>(x.dataset.k||x.textContent)===had);n?.focus({preventScroll:true})}
  fit(b)}
-/* the line stays on the header's one row, beside the tabs, as long as all of it fits whole there: the header's own
-   words on one line, the tabs whole, the pill's first words whole. First the window's words get shorter, then an ask
-   leaves out the name of the session whose page this is; and when that is not enough, the line takes a row of its own
-   under the header, whole, as at a half-screen's width. How many more wait is always said. */
+/* the line stays on the header's one row, beside the tabs (docs/look.md, the frame): first the window's words get shorter,
+   then an ask leaves out the name of the session whose page this is, then the header's own words about the session give way,
+   then the pill's. How many more wait is always said. */
 /* the words in quotes, cut at a whole word with the closing quote kept (a cut by the browser loses the quote and leaves
    a gap before the comma: "I am stepping away for te\u2026 , 23:46") */
 function cut9(b){const s=b.querySelector('.b9[data-w]');if(!s)return;const w=s.dataset.w,ok=()=>s.scrollWidth<=s.clientWidth+1;s.textContent=`: \u201c${w}\u201d`;if(ok())return;
  const ws=w.split(' ');for(let n=ws.length-1;n>=1;n--){s.textContent=`: \u201c${ws.slice(0,n).join(' ').replace(/[,.;:!?]+$/,'')}\u2026\u201d`;if(ok())return}}
-function fit(b){if(b.hidden)return;queueMicrotask(()=>cut9(b));b.classList.remove('f1','f2','f3');const hd=b.closest('header'),t=b.querySelector(':scope>.k .t9'),ow=e=>!!e&&e.scrollWidth>e.clientWidth+1,
- over=()=>ow(b)||ow(t)||ow(hd)||ow(document.getElementById('where'))||ow(document.getElementById('zoom'));
- for(const f of['f1','f2']){if(!over())return;b.classList.add(f)}if(over()){b.classList.remove('f1','f2');b.classList.add('f3')}}
+function fit(b){if(b.hidden)return;queueMicrotask(()=>cut9(b));b.classList.remove('f1','f2','f3');const hd=b.closest('header'),ow=e=>!!e&&e.scrollWidth>e.clientWidth+1,
+ over=()=>{const w=document.querySelector('#where .wt9');return ow(hd)||ow(b)||!!w&&w.clientWidth<Math.min(w.scrollWidth,150)};
+ for(const f of['f1','f2','f3']){if(!over())return;b.classList.add(f)}}
 addEventListener('resize',()=>{const b=document.getElementById('waits');if(b)fit(b)});
 /* the header's own words can come after the line does (the session's address, End): the line is fitted again to them, before
    that frame is drawn */

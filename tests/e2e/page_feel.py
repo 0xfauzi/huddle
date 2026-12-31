@@ -49,7 +49,7 @@ PLACES = [
     ("Project", SETTINGS, r"^(Something waits|Pushes|Commands|Changes|.*waits? for|Someone asks|A turn of yours|Work you asked|Quiet hours|On this computer|Close|.*repositor)"),
     ("Team", None, r"^(Invite|This computer|Write to everyone|Who may do what|What last week)"),
     ("Team", COMPUTER, r"^(refused|with who and what, and|not at all|quiet|Check again|See every check|Keep a folder|.*full path|.*ecord of approvals)"),
-    ("Session", None, r"^(Turn|File|Write to this|Read the record)$"),
+    ("Session", None, r"^(Turn|File|Write to|Read the record)$"),
 ]
 
 
