@@ -720,7 +720,7 @@ function heldWait(xs,o){const x=xs[0],ids=xs.map(v=>v.id);const[who,rest='']=Str
  const w=h('div',{cls:'tm-wait mt9 hw9','data-fy':'held:'+who},h('p',{},`${by} wrote to your ${ag}${names.length?' in '+C.list(names):''}, ${D.when(x.at)}.`),h('q',{},C.marked(x.text)),
   ...(outOf(who)?[h('div',{cls:'row9 r0 qa9'},h('button',{cls:'lnk',on:async()=>{const r=await D.ask('notnow:'+x.id,API.held(false,ids));if(r.ok){C.say('Set aside.');C.refetch?.(100)}}},'Set it aside')),
    h('small',{cls:'hw9n'},`${who} is no longer in the team, so it cannot be given or answered. Your ${ag} has not seen it.`)]:[
-  c?h('small',{cls:'cw9'},`Type ${c.code} into the window Huddle opened. Once you do, this page gives with one press while it is open.`):null,
+  c?h('small',{cls:'cw9'},'Type ',h('b',{cls:'mono'},c.code),` into the window Huddle opened. Once you do, this page gives with one press while it is open.`):null,
   h('div',{cls:'row9 r0 qa9'},D.win(D.btn(`Give it to ${all}`,give,'k s')),HUD.kit.ib('pen',`Answer ${who}`,()=>o.answer(reply),{key:'hw:answer:'+x.id,cls:'q'}),HUD.kit.ib('clock','Not now',notNow,{key:'hw:later:'+x.id,cls:'q'})),
   h('small',{cls:'hw9n'},xs.length===1?`${ag} gets it only if you give it.`:'They get it only if you give it.')]));
  w.style.setProperty('--who',col(who));return w}

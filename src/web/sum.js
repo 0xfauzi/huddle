@@ -712,6 +712,8 @@ S.open=o=>{o=o||{};if(HUD.nav.where?.()!=='sum'){HUD.nav.place('sum',o);return}D
  if(o.period&&PERIODS[o.period]){ui.kind=PERIODS[o.period][0];ui.from=t0-PERIODS[o.period][1]*DAY}else{ui.kind=o.kind||'week';ui.from=o.from??t0-7*DAY}
  ui.scope=o.scope||{kind:'project',project:C.projName()||C.proj()[0]?.name};ui.focus=o.focus||null;ui.open=null;ui.fold=true;ui.copied=false;motion={dir:0};lists()};
 S.openDay=o=>S.open({...(o||{}),period:'today'});
+/* (the page before stays until this has been read, for a moment: page.js) */
+S.ready=()=>{if(!ui.scope)return true;const P0=W.period(ui.kind,ui.from,Date.now());return!!read(ui.scope,P0.from,P0.end)};
 S.refresh=()=>{for(const e of CACHE.values())e.at=0;C.redraw()};
 S.zoom=()=>ui.scope?.kind==='project'?'project':'team';
 /* the header: the project, or for a person or all projects the team with its count, as on Team */
@@ -719,7 +721,7 @@ S.zoom=()=>ui.scope?.kind==='project'?'project':'team';
 const LV9=()=>ui.scope?.kind==='project'?{role:'heading','aria-level':'2'}:{};
 S.head=()=>{if(ui.scope?.kind!=='project'){HUD.screens.team?.head?.();if(C.$('#plist'))return}const h1=C.$('h1');h1.hidden=false;h1.textContent=ui.scope?.kind==='project'?ui.scope.project:HUD.state?.team?.name||''};
 S.state=ui;S.last=()=>last;
-let motion=null,afterDraw=null,lastRoom=null,last=null;
+let HOLD=-1e9,HT=0;let motion=null,afterDraw=null,lastRoom=null,last=null;
 const settle=()=>{const f=afterDraw;afterDraw=null;if(f)f()};
 const go=m=>{motion=m;C.redraw()};
 const keyOf=e=>!e||e===document.body||!e.closest?.('#p9')?null:e.dataset?.mk&&e.classList.contains('cv-hit')?`.cv-hit[data-mk="${e.dataset.mk}"]`:e.classList.contains('cv-pp')?`.cv-pp[data-who="${CSS.escape(e.dataset.who)}"]`:e.getAttribute('aria-label')?`[aria-label="${CSS.escape(e.getAttribute('aria-label'))}"]`:null;
@@ -732,8 +734,10 @@ S.draw=()=>{if(!ui.scope)S.open({});lists();const root=C.$('#p9'),was=keyOf(docu
  /* the bar offers the copy only where there is something drawn to copy */
  const sec=h('section',{id:'cover','aria-label':'What it came to'}),bar=drawn=>SC.bar({...Md0,now:v?v.now:now,lanes:drawn?[1]:[]},{...ui,loading:!got,older:got?.older,projects:PROJ||[],team:TEAMP||[]},pick);
  const done=nodes=>{sec.append(bar(false),...nodes);D.graft(root,[sec]);restore(was,in9)};
- if(!got){done([h('div',{cls:'tm-top cv-top'},HUD.teamdraw.since(h('h1',{...LV9(),cls:'tm-lede cv-lede cv-wait9 read9w',role:'status'},`Reading ${W.periodWords(P0,now).short.replace(/^on /,'')} from what this computer keeps.`))),ghost(Md0,Wd)]);return}
- if(HUD.teamdraw.read())sec.classList.add('come9');
+ /* another period or scope: what stands here stays for the moment it takes to read, dimmed, never an empty page */
+ if(!got){const old=root.querySelector(':scope>#cover'),t=performance.now();if(old&&!old.querySelector('.read9')&&!old.dataset.old)HOLD=t;if(old&&t-HOLD<320){old.dataset.old='1';const b=bar(true);old.firstElementChild.replaceWith(b);clearTimeout(HT);HT=setTimeout(()=>C.redraw(),330-(t-HOLD));restore(was,in9);return}
+  S.seat='sum:reading';done([h('div',{cls:'tm-top cv-top'},HUD.teamdraw.since(h('h1',{...LV9(),cls:'tm-lede cv-lede cv-wait9 read9w',role:'status'},`Reading ${W.periodWords(P0,now).short.replace(/^on /,'')} from what this computer keeps.`))),ghost(Md0,Wd)]);return}
+ S.seat=`sum:${ui.kind}:${ui.from}:${JSON.stringify(ui.scope)}`;if(HUD.teamdraw.read())sec.classList.add('come9');
  if(got.older){done([h('div',{cls:'tm-top cv-top'},h('h1',{...LV9(),cls:'tm-lede cv-lede'},'This Huddle cannot sum up a week yet. ',h('span',{},'Huddle on this computer is older than this page. It updates by itself, and then this page shows what the week came to.'))),ghost(Md0,Wd)]);return}
  if(got.err){done([h('div',{cls:'tm-top cv-top'},h('h1',{...LV9(),cls:'tm-lede cv-lede'},got.err))]);return}
  const P=W.period(ui.kind,ui.from,v.now),team=(v.people||[]).map(p=>p.person);
