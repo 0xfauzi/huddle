@@ -633,7 +633,7 @@ SC.bar=(Md,ui,go)=>{const P=Md.P,pw=W.periodWords(P,Md.now),wk=P.kind==='week',n
  const scope=D.pick(scw,SO,v=>go({scope:v}),'Of what');
  return h('nav',{cls:'cv-bar','aria-label':'Which days, of what'},
   h('div',{cls:'cv-days'},...per),h('p',{cls:'cv-say'},h('span',{cls:'cv-date'},pw.date===pw.name||!atP?'':`${pw.date}, `),sc.kind==='person'?['for ',scope]:['in ',scope]),
-  ui.older?null:h('span',{cls:'cv-steps'},HUD.kit.ib('prev',wk?'The week before':'The day before',()=>go({from:prev,dir:-1}),{key:'sum:prev'}),hasNext?HUD.kit.ib('next',wk?'The week after':'The day after',()=>go({from:next,dir:1}),{key:'sum:next'}):null,
+  ui.older?null:h('span',{cls:'cv-steps'},HUD.kit.ib('prev',wk?'The week before':'The day before',()=>go({from:prev,dir:-1}),{key:'sum:prev'}),/* (its place stays when nothing comes after, so the arrow before it never moves) */hasNext?HUD.kit.ib('next',wk?'The week after':'The day after',()=>go({from:next,dir:1}),{key:'sum:next'}):h('span',{cls:'cv-nonext','aria-hidden':'true'}),
    /* (the week of a day the four spans do not reach: the week they have is a press away beside them) */
    wk||atP||['This week','Last week'].includes(W.periodWords(W.period('week',P.from,now),now).name)?null:HUD.kit.act('day',`All of ${W.periodWords(W.period('week',P.from,now),now).short}`,()=>go({kind:'week',from:P.from,dir:0,zoomOut:P.from}),{key:'sum:week'}),
    !Md.lanes.length&&!ui.loading?null:/* (while it is read its room stays, so the arrows beside it do not move) */HUD.kit.act('copy',ui.copied?'Copied':'Copy it as text',()=>go({copy:true}),{key:'sum:copy',cls:'cv-copy'+(ui.copied?' cv-done':'')+(ui.loading?' cv-off':'')})))};
@@ -654,27 +654,30 @@ SC.cameTo=(t,Md)=>{const wk=Md.P.kind==='week';
  return wk?`Ended ${W.dow(at)} ${C.hm(at)}.`:`Ended ${C.hm(at)}.`};
 
 /* ---------- what an opened lane or mark says ---------- */
-/* Built first and measured, so the loom can make room for it under the lane it belongs to. */
+/* Wide, a panel over the right column. Narrow, built first and measured, so the loom can make room for it under its lane. */
 const agentOf=s=>({'claude-code':'Claude Code',codex:'Codex',gemini:'Gemini CLI'})[s.agent]||'An agent';
 const daysOf=xs=>{const ds=[...new Set(xs.map(x=>M(x)))].sort((a,b)=>a-b);return ds.length>2?`${W.dow(ds[0])} to ${W.dow(ds.at(-1))}`:C.list(ds.map(W.dow))};
 /* the session a person changed a file in at a time */
 SC.sessionAt=(Md,p,at)=>{let best=null,bd=Infinity;for(const t of Md.lanes)for(const s of t.sessions){if(s.person!==p)continue;const d=at<s.first?s.first-at:at>s.last?at-s.last:0;if(d<bd){bd=d;best=s}}return best?.id||null};
-SC.detail=(Md,open,close)=>{let node,key=null,at=0,col='var(--mid)',label;const me=C.me();
+SC.detail=(Md,open,close)=>{let node,key=null,at=0,col='var(--mid)',label;const me=C.me(),shut=open.aside?null:HUD.kit.ib('x','Close',close,{key:'sum:close',cls:'q'});
  const lower=(A,B)=>!B?A:Md.lanes.indexOf(A)<Md.lanes.indexOf(B)?A:B;/* the higher of the two lanes */
  if(open.kind==='lane'){const t=Md.lanes.find(x=>x.key===open.key);key=t.key;at=t.first;label=`What ${t.label} held`;const full=t.text&&(open.narrow||open.cut?.(t))?h('p',{cls:'cv-dt'},t.text):null;
-  const rows=t.sessions.map(s=>{const g=s.with.map(w=>`${W.who(w.person)} ${w.drove?'drove':'watched'} ${daysOf([w.from])}`);
-   return h('li',{},h('p',{},h('b',{},`${W.cap(W.whose(s.person))} ${agentOf(s)}`),` on ${s.machine}, ${C.plural(s.prompts,'prompt')}, ${daysOf(s.beats.map(b=>b[0]))}.`,g.length?' '+W.cap(C.list(g))+'.':''),D.lnk('Open the session',()=>HUD.nav.session(s.id),{'aria-label':`Open the session, ${W.whose(s.person)} ${agentOf(s)} on ${s.machine}`}))});
-  node=[full,h('ul',{cls:'cv-ss'},rows),h('p',{cls:'cv-dm'},`${SC.cameTo(t,Md)} ${t.files.length?`Most changed: ${C.list(t.files.slice(0,2).map(W.base))}.`:''}`),D.row(HUD.kit.ib('x','Close',close,{key:'sum:close',cls:'q'}))]}
+  const rows=t.sessions.map(s=>{const wk=Md.P.kind==='week',on=xs=>wk?' '+daysOf(xs):'',g=s.with.map(w=>`${W.who(w.person)} ${w.drove?'drove':'watched'}${on([w.from])}`),ag=agentOf(s)==='An agent'?'agent':agentOf(s),nm=`${W.cap(W.whose(s.person))} ${ag}`;
+   return h('li',{},D.lnk(nm,()=>HUD.nav.session(s.id),{'aria-label':`Open the session, ${W.whose(s.person)} ${ag} on ${s.machine}`}),h('p',{},[`On ${s.machine}`,s.prompts?C.plural(s.prompts,'prompt'):null,wk&&s.beats.length?daysOf(s.beats.map(b=>b[0])):null].filter(Boolean).join(', ')+'.',g.length?' '+W.cap(C.list(g))+'.':''))});
+  node=[full,h('ul',{cls:'cv-ss'},rows),h('p',{cls:'cv-dm'},`${SC.cameTo(t,Md)} ${t.files.length?`Most changed: ${C.list(t.files.slice(0,2).map(W.base))}.`:''}`),D.row(shut)]}
  else if(open.kind==='stitch'){const s=Md.stitches[open.i];at=Math.max(s.a.at,s.b.at);key=lower(s.A,s.B).key;label='Two changes to one file';
   const ln=W.lnameBeside;
-  node=[h('code',{cls:'mono cv-df'},s.file),h('p',{},`${W.Who(s.a.person)} changed it ${W.when(s.a.at,Md.now)}, in ${ln(s.A,s.B)}.`),h('p',{},`${W.Who(s.b.person)} changed it at ${C.hm(s.b.at)}, in ${ln(s.B,s.A)}: ${W.later(Math.round((s.b.at-s.a.at)/60000))}.`),D.row(...[s.a,s.b].map(x=>{const id=SC.sessionAt(Md,x.person,x.at);return id?D.lnk(x.person===me?'Your change':`${x.person}\u2019s change`,()=>HUD.nav.session(id)):null}),HUD.kit.ib('x','Close',close,{key:'sum:close',cls:'q'}))]}
+  node=[h('code',{cls:'mono cv-df'},s.file),h('p',{},`${W.Who(s.a.person)} changed it ${W.when(s.a.at,Md.now)}, in ${ln(s.A,s.B)}.`),h('p',{},`${W.Who(s.b.person)} changed it at ${C.hm(s.b.at)}, in ${ln(s.B,s.A)}: ${W.later(Math.round((s.b.at-s.a.at)/60000))}.`),D.row(...[s.a,s.b].map(x=>{const id=SC.sessionAt(Md,x.person,x.at);return id?D.lnk(x.person===me?'Your change':`${x.person}\u2019s change`,()=>HUD.nav.session(id)):null}),shut)]}
  else if(open.kind==='ask'){const a=Md.asks[open.i];at=a.at;key=lower(a.A,a.B).key;col=D.col(a.from);
   if(a.kind==='question'){label='A question between sessions';
    node=[h('small',{},h('b',{},W.cap(W.their(a.from,a.A))),` asked ${a.B?W.their(a.to,a.B):(a.to===me?'your ':W.whose(a.to)+' ')+a.label} ${W.when(a.at,Md.now)}${a.held?'. It was held, then passed on':''}`),h('q',{},a.body),
     a.answer?[h('small',{},h('b',{},W.Who(a.answer.person)),` answered ${W.span(a.answer.at-a.at)} later`),h('q',{},a.answer.body)]:h('p',{cls:'cv-b'},'No answer yet.'),
-    D.row(a.end==='wait'?D.btn(`Answer ${a.from}`,()=>SC.answer(a),'k o'):null,HUD.kit.ib('x','Close',close,{key:'sum:close',cls:'q'}))]}
+    D.row(a.end==='wait'?D.btn(`Answer ${a.from}`,()=>SC.answer(a),'k o'):null,shut)]}
   else{label='A request for a yes';const said=a.end==='dot'?`${W.Who(a.by)} said yes.`:a.end==='cut'?`${W.Who(a.by)} refused it${a.note?`: \u201c${a.note}\u201d`:'.'}`:'Nobody answered in 5 minutes, so it did not run.';
-   node=[h('small',{},h('b',{},W.cap(a.A?W.their(a.from,a.A):`${W.whose(a.from)} agent`)),` asked, ${W.when(a.at,Md.now)}, to run`),h('code',{cls:'mono cv-df'},a.summary),h('p',{},said),D.row(D.lnk('The record of approvals',()=>HUD.nav.place('computer',{open:'record'})),HUD.kit.ib('x','Close',close,{key:'sum:close',cls:'q'}))]}}
+   node=[h('small',{},h('b',{},W.cap(a.A?W.their(a.from,a.A):`${W.whose(a.from)} agent`)),` asked, ${W.when(a.at,Md.now)}, to run`),h('code',{cls:'mono cv-df'},a.summary),h('p',{},said),D.row(D.lnk('The record of approvals',()=>HUD.nav.place('computer',{open:'record'})),shut)]}}
+ /* wide: a panel over the right column, as on every screen; nothing else moves */
+ if(open.aside){const t=open.kind==='lane'?Md.lanes.find(x=>x.key===open.key):null;
+  return{key,at,box:h('aside',{id:'side9','aria-label':label},HUD.kit.ib('x','Close',close,{key:'sum:close',cls:'shut'}),h('h2',{tabindex:-1},t?W.lname(t).replace(/^./,c=>t.named==='agent'?c.toUpperCase():c):label),t?h('p',{cls:'as'},`${C.list(t.people.map(l=>`${W.who(l.person)} ${W.span(l.ms,true)}`))}.`):null,h('div',{cls:'cv-det in9'},node))}}
  const box=h('div',{cls:'cv-det',role:'group','aria-label':label,tabindex:'-1'},node);box.style.setProperty('--who',col);
  return{box,key,at}};
 }
@@ -746,18 +749,21 @@ S.draw=()=>{if(!ui.scope)S.open({});lists();const root=C.$('#p9'),was=keyOf(docu
  if(Md.cut)nodes.push(h('p',{cls:'cv-note'},`${W.cap(W.periodWords(P,v.now).short)} had more events than this computer reads at once. What came after ${W.dow(Md.cut)} ${C.hm(Md.cut)} is not drawn.`));
  const late=lateComputers(v,P);if(late)nodes.push(h('p',{cls:'cv-note'},late));
  if(ui.focus){const p=Md.people.find(x=>x.person===ui.focus);if(p)nodes.push(h('p',{cls:'cv-note cv-fol'},h('b',{},`Following ${W.who(p.person)}: `),`${W.span(p.ms)} on ${C.plural(p.days,'day')}, ${p.lanes.length>1?orderOf(p).map(W.lname).join(', then '):W.lname(orderOf(p)[0])}. `,HUD.kit.act('team','Show everyone',()=>{ui.focus=null;C.say('Showing everyone.');go({focus:true})})));else ui.focus=null}
- /* an opened lane or mark: measured at its width first, so the loom can make room under its lane */
+ /* an opened lane or mark stands over the right column; narrow, it is measured at its width first, so the loom can make
+    room under its lane */
  if(ui.open&&!valid(Md,ui.open))ui.open=null;
  let det=null;
- if(ui.open){det=SC.detail(Md,{...ui.open,narrow:Wd<1100,cut:t=>!!t.text&&CV.wrap(t.text,14,CV.size(Wd).LW-10).length>2},closeOpen);const S2=CV.size(Wd),w=S2.mode==='wide'?S2.LW+S2.LG-8:Math.min(Wd-S2.PW-S2.SW-8,600);det.w=w;det.box.style.width=w+'px';det.box.style.visibility='hidden';root.append(det.box);det.h=det.box.offsetHeight;det.box.remove();det.box.style.visibility=''}
- const opts={width:Wd,focus:ui.focus,open:ui.open,fold:ui.fold,room:det?{key:det.key,h:det.h,lane:ui.open.kind==='lane'}:null,
-  onLane:t=>{if(Md.P.kind==='day'&&t.sessions.length===1){C.say(`Opening ${t.label}.`);HUD.nav.session(t.sessions[0].id);return}const was2=ui.open?.kind==='lane'&&ui.open.key===t.key;ui.open=was2?null:{kind:'lane',key:t.key};afterDraw=()=>(was2?laneBtn(t.key):C.$('.cv-det'))?.focus({preventScroll:!was2&&Wd>=1100});go({room:true})},
+ const beside=!D.narrow();
+ if(ui.open&&beside)det=SC.detail(Md,{...ui.open,aside:true,cut:()=>true},closeOpen);
+ else if(ui.open){det=SC.detail(Md,{...ui.open,narrow:Wd<1100,cut:t=>!!t.text&&CV.wrap(t.text,14,CV.size(Wd).LW-10).length>2},closeOpen);const S2=CV.size(Wd),w=S2.mode==='wide'?S2.LW+S2.LG-8:Math.min(Wd-S2.PW-S2.SW-8,600);det.w=w;det.box.style.width=w+'px';det.box.style.visibility='hidden';root.append(det.box);det.h=det.box.offsetHeight;det.box.remove();det.box.style.visibility=''}
+ const opts={width:Wd,focus:ui.focus,open:ui.open,fold:ui.fold,room:det&&!beside?{key:det.key,h:det.h,lane:ui.open.kind==='lane'}:null,
+  onLane:t=>{if(Md.P.kind==='day'&&t.sessions.length===1){C.say(`Opening ${t.label}.`);HUD.nav.session(t.sessions[0].id);return}const was2=ui.open?.kind==='lane'&&ui.open.key===t.key;ui.open=was2?null:{kind:'lane',key:t.key};afterDraw=()=>(was2?laneBtn(t.key):C.$(beside?'#side9 h2':'.cv-det'))?.focus({preventScroll:!was2&&Wd>=1100});go({room:true})},
   onFold:()=>{ui.fold=false;C.say('Showing every piece of work.');go({unfold:true})},
   onDay:d=>{C.say(`Opening ${W.dayFull(d)}.`);ui.kind='day';ui.from=d;ui.focus=null;ui.open=null;go({zoom:d,prev:last})},
   onPerson:p=>{ui.focus=ui.focus===p?null:p;C.say(ui.focus?`Following ${W.who(p)}.`:'Showing everyone.');go({focus:true})},
-  onMark:(k,i)=>{const was2=ui.open&&ui.open.kind===k&&ui.open.i===i;ui.open=was2?null:{kind:k,i};afterDraw=()=>(was2?C.$(`.cv-hit[data-mk="${k}${i}"]`):C.$('.cv-det'))?.focus({preventScroll:!was2&&Wd>=1100});go({room:true})}};
+  onMark:(k,i)=>{const was2=ui.open&&ui.open.kind===k&&ui.open.i===i;ui.open=was2?null:{kind:k,i};afterDraw=()=>(was2?C.$(`.cv-hit[data-mk="${k}${i}"]`):C.$(beside?'#side9 h2':'.cv-det'))?.focus({preventScroll:!was2&&Wd>=1100});go({room:true})}};
  const st=CV.stage(Md,opts);
- if(det&&st.roomY!=null){D.at(det.box,0,st.roomY,{w:det.w});st.node.append(det.box)}
+ if(det&&!beside&&st.roomY!=null){D.at(det.box,0,st.roomY,{w:det.w});st.node.append(det.box)}
  const keep=ui.focus?[ui.focus]:ui.open?involved(Md,ui.open):null;
  const dimIt=node=>{if(!keep)return;for(const e of node.querySelectorAll('[data-who]')){const ws=e.dataset.who.split(' ');if(!ws.some(w=>keep.includes(w)))e.classList.add('dim')}
   /* an opened stitch or ask is the only dark line: every other mark steps back, the words of each turn and their ticks too */
@@ -775,8 +781,8 @@ S.draw=()=>{if(!ui.scope)S.open({});lists();const root=C.$('#p9'),was=keyOf(docu
    requestAnimationFrame(tick)}}
  if(tiny)nodes.push(h('p',{cls:'cv-who'},Md.people.map((p,i)=>[i?', ':'',h('b',{},i?W.who(p.person):W.Who(p.person)),' ',W.span(p.ms,true)]),'.'));
  nodes.push(HUD.teamdraw.how('sum',keyWords(Md)));
- sec.append(bar(true),...nodes);D.graft(root,[sec]);
- if(!roomRunning){settle();if(det&&m?.room&&Wd<1100)det.box.scrollIntoView({block:'nearest'})}
+ sec.append(bar(true),...nodes);D.graft(root,det&&beside?[sec,det.box]:[sec]);
+ if(!roomRunning){settle();if(det&&!beside&&m?.room&&Wd<1100)det.box.scrollIntoView({block:'nearest'})}
  if(!afterDraw)restore(was,in9);
  if(ui.pick){const b=[...root.querySelectorAll('.pick')].find(x=>x.getAttribute('aria-label')?.startsWith(ui.pick));b?.click();ui.pick=null}
  animate(m,st);last={Md,st}};

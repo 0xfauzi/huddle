@@ -1182,6 +1182,8 @@ button.mr9b:hover .mr9n b{text-decoration:underline;text-decoration-thickness:2p
 .cv-fc{position:absolute;margin:0;font-size:15px;line-height:20px;color:var(--ink);font-variant-numeric:tabular-nums}.cv-fc span{color:var(--mid)}
 /* an opened lane or mark: room made under its lane */
 .cv-det{position:absolute;z-index:3;font-size:15px;line-height:21px;border-left:3px solid var(--who);padding:2px 0 2px 16px;background:var(--bg);outline:none}
+.cv-det.in9{position:static;border:0;padding:0;margin-top:20px}.cv-det.in9 .cv-ss li{padding:0 0 12px}.cv-ss li{display:block}.cv-ss .lnk{font-weight:600;color:var(--ink)}.cv-ss p{color:var(--mid)}.cv-nonext{display:inline-block;width:40px}
+@media(min-width:900px){#p9:has(#side9) :is(.cv-pp,.cv-steps,.cv-fc){visibility:hidden}}
 .cv-det small{display:block;font-size:14px;line-height:19px;color:var(--mid)}.cv-det small b{color:var(--ink);font-weight:600}
 .cv-det q{display:block;quotes:none;font-size:18px;line-height:25px;letter-spacing:-.01em;margin:2px 0 10px;text-wrap:pretty}
 .cv-det p{margin:0 0 4px;text-wrap:pretty}.cv-det .row9{margin-top:10px}
