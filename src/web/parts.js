@@ -364,6 +364,28 @@ HUD.screens.theirs={zoom:()=>'project',keep:()=>TH.id?{id:TH.id,file:TH.file}:nu
   m.replaceChildren(h('div',{cls:'th9w'},head,draw9,say5,rows5));return}
  m.replaceChildren(h('div',{cls:'th9w'},head,draw9,say,list9));if(TH.file){const e=m.querySelector('li.hit');if(e&&!TH.scrolled){TH.scrolled=1;e.scrollIntoView({block:'center'})}}}};
 
+/* ---------- a teammate's session one is not in, on the session's own screen ----------
+   What Huddle knows of it from the team's day, in the place its turns would stand: whose strand, from when to when, a swell
+   where the agent worked, and each file it changed with a mark at the minute it did. Drawn at once from the day; the minutes
+   of the files come a moment later (GET /api/theirs) and move nothing. */
+const TS=new Map;/* session -> {at, d}: read again when the session moved */
+const theirs9=s=>{const k=s.last_at||s.end||0,c=TS.get(s.id);if(!c||c.k!==k){const o={k,d:c?.d||null};TS.set(s.id,o);get('theirs',{session:s.id}).then(d=>{if(d&&!d.error){o.d=d;C.redraw()}})}return TS.get(s.id).d};
+P9.outside=(s,{w,g,host,note,live,sm})=>{const d=theirs9(s),t0=s.start,t1=Math.max(t0+MIN,s.end||(live||s.online!==false&&!s.end?Date.now():s.last_at||t0)),run=!s.end&&t1>=Date.now()-2000;
+ const x0=sm?0:g,x1=w-(sm?2:10),X=t=>x0+(Math.min(Math.max(t,t0),t1)-t0)/(t1-t0)*(x1-x0),y=30,M=D.M(sm?'narrow':'wide');
+ const wk=(s.minutes||[]).map(([m])=>X(t0+m*MIN)),svg=sv('svg',{width:w,height:60,'aria-hidden':'true',style:'overflow:visible'});
+ if(live)svg.append(D.band(x0+11,x1-11,y,host,{M,w:22}));
+ else svg.append(...D.strand(x0,x1,y,host,{M,hair:3.4,sw:3.4,work:[{a:x0,b:x1,xs:bellsOf(wk.map(x=>[x,.9]),44)}],amp:12,spread:18,ramp:.01}).els);
+ const nm=h('b',{cls:'ou9n'},host),h0=h('span',{cls:'hr'},hm(t0)),h1=h('span',{cls:'hr e'},run?'now':hm(t1));h0.style.left=x0+'px';h1.style.right=w-x1+'px';
+ const draw=h('div',{cls:'ou9d'},sm?null:nm,h0,h1,svg);draw.style.height='60px';
+ /* each file: when, as far as it is known; else its name alone */
+ const at=new Map;for(const t of d?.turns||[])t.files.forEach((p,i)=>{if(!at.has(p))at.set(p,[]);at.get(p).push(t.ats?.[i]??t.last??t.at)});
+ const all=at.size?[...at.keys()]:(s.files||[]).slice(),marks=(ps,n)=>{const l=[...new Set(ps.flatMap(p=>at.get(p)||[]))].sort((a,b)=>a-b);return[h('div',{cls:'ou9t'},l.map(t=>{const e=h('i',{cls:'tk9'});e.style.left=X(t)-x0+'px';e.style.background=col(host);return e})),h('small',{cls:'ou9w'},l.length?hm(l[l.length-1]):'')]};
+ const row=(name,ps,title,on)=>{const e=h('div',{cls:'ou9r'},on?h('button',{cls:'ou9f',title,on},name):h('div',{cls:'ou9f',title},name),...marks(ps));e.style.gridTemplateColumns=sm?'minmax(0,1fr) auto':`${x0-14}px ${x1-x0}px`;return e};
+ let rows;if(all.length<=12)rows=all.map(p=>row([h('span',{},...slb(R.folder(p)?R.folder(p)+'/':'')),h('b',{},...slb(base(p)))],[p],p));
+ else{const rr=R.rows(all.map(p=>({path:p,at:(at.get(p)||[0])[0]})),10);rows=rr.rows.map(r=>row([h('b',{},...slb(R.say(r.dir))),h('span',{},plural(r.n,'file'))],r.files,r.dir,s.repo?()=>P9.openFolder(s.repo,r.dir):null));
+  const rest=[...rr.shared,...(rr.sweep?.files||[]).map(x=>x.path)];if(rest.length)rows.push(row([h('b',{},plural(rest.length,'more file'))],rest,''))}
+ return h('div',{cls:'ou9'+(sm?' sm9':'')},note?h('p',{cls:'said'},note):null,draw,rows.length?h('div',{cls:'ou9l'},rows):h('p',{cls:'ou9no'},'It changed no file.'))};
+
 /* ---------- a folder's page ---------- */
 const FO={d:null};
 P9.openFolder=(repo,dir,word)=>{if(S9.findOn)closeFind(false);FO.pastAll=false;FO.whoAll=false;FO.kidsAll=false;FO.d=null;FO.repo=repo;FO.dir=dir;FO.word=word||null;HUD.nav.place('folder');

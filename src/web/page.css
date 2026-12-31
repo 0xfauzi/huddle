@@ -2371,3 +2371,23 @@ body:has(#stop) #dock :is(#next,#mail9)>textarea{max-height:min(calc(round(down,
 #dock .la9f .btns9>*{grid-column:2;grid-row:6;justify-self:start;margin-top:8px}
 #dock .la9f .btns9>.k{grid-column:3;grid-row:4;align-self:end;justify-self:end;margin:0 0 0 24px}
 @media(max-width:899px){#dock #next.look9{grid-template-columns:minmax(0,1fr) auto}#dock #next.look9>label{grid-column:1;padding:0 0 2px}#dock #next.look9>*,#dock .la9>*{grid-column:1}#dock .la9:not(.la9f)>button,#dock .la9f .btns9>.k{grid-column:2;margin-left:16px}#dock .la9f>label{grid-column:1;grid-row:5;padding:12px 0 0}#dock .la9f>textarea,#dock .la9f .btns9>.k{grid-row:6}#dock .la9f>textarea{margin-top:4px}#dock .la9f .btns9>*{grid-column:1;grid-row:7}#dock .la9f .btns9>.k{grid-column:2;grid-row:6}}
+
+/* ---------- a session that is not live, with one person in it, or a teammate's one is not in ----------
+   the side is one column from its top, at one place on every such session and level: the drawing's height never moves it */
+#map.solo9 #ends{visibility:hidden;pointer-events:none}#map.out9 :is(#ends,#braid),#map.out9 #ends{display:none}
+#map.solo9:not(.tiny) #todo{grid-row:1/-1!important;top:0;padding:22px 0 20px 22px;gap:20px;align-content:start}
+#map.solo9:not(.tiny) #todo>*{margin-left:0!important}
+#map.solo9:not(.tiny) #todo>#next{display:block;padding:0;min-height:0}
+#map.solo9 #todo #next .la9{align-items:flex-start;margin-top:16px}#map.solo9 #todo #next .la9>.k{align-self:flex-start}
+#map.solo9 #todo #next .la9f textarea{height:auto;min-height:48px;font-size:19px;line-height:24px}
+/* a teammate's session: its strand over its own hours, its files under it, each with a mark at the minute it changed */
+#map .ou9c{padding:22px 0 24px 28px;min-width:0}#map.tiny .ou9c{padding:8px 0 24px 16px}
+.ou9>.said{margin:0 0 26px 144px;max-width:none;color:var(--ink);font-size:20px;line-height:27px;letter-spacing:-.01em}.ou9.sm9>.said{margin-left:0}
+.ou9d{position:relative;padding-top:22px;box-sizing:content-box}.ou9d>.hr,.ou9d>.hr:first-of-type{transform:none}.ou9d>.hr.e{left:auto}
+.ou9n{position:absolute;left:0;top:42px;font-size:15px;line-height:20px;font-weight:600;max-width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ou9l{margin-top:14px}.ou9r{display:grid;column-gap:14px;align-items:center;min-height:56px;border-top:1px solid var(--rule);position:relative}
+.ou9f{text-align:left;display:block;font-size:14px;line-height:18px;min-width:0;padding:8px 0}.ou9f span{display:block;font-size:13px;color:var(--mid)}.ou9f b{font-weight:600;color:var(--ink);overflow-wrap:anywhere}button.ou9f:hover b{text-decoration:underline;text-underline-offset:3px}
+.ou9t{position:relative;height:16px}.ou9t .tk9{position:absolute;top:0;width:4px;height:16px;margin-left:-2px;border-radius:2px}
+.ou9w{position:absolute;right:10px;top:50%;transform:translateY(-50%);font-size:13px;color:var(--mid);background:var(--bg);padding-left:8px;font-variant-numeric:tabular-nums}
+.ou9.sm9 .ou9r{min-height:48px}.ou9.sm9 .ou9t{grid-column:1/-1;grid-row:2;margin-bottom:8px}.ou9.sm9 .ou9w{position:static;transform:none}
+.ou9no{margin:14px 0 0 144px;font-size:15px;color:var(--mid)}.ou9.sm9 .ou9no{margin-left:0}
