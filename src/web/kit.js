@@ -85,15 +85,15 @@ const kits=L=>{const m=new Map;for(const r of L)if(r.nodeType===1)for(const e of
 /* (the browser lets a movement go on only under a parent it has styled already: one style pass over the new drawing first) */
 /* moved with its state. The browser brings a control that has the keyboard into view as it is moved: each drawing would scroll the page to it, where the person had scrolled it away. What scrolled it is put back */
 K.move=(o,at)=>{const L=[];if(o.contains(document.activeElement))for(let p=at.parentElement;p;p=p.parentElement)if(p.scrollHeight>p.clientHeight)L.push([p,p.scrollTop]);at.parentNode.moveBefore(o,at);for(const[p,y]of L)if(p.scrollTop!==y)p.scrollTop=y};
-K.stay=(old,neu)=>{const O=kits(old);if(!O.size)return;const N=kits(neu);for(const n of N.values())if(n.isConnected&&n.parentElement)getComputedStyle(n.parentElement).display;for(const[k,n]of N){const o=O.get(k);if(!o||o===n||o.nodeName!==n.nodeName||!n.isConnected||!o.isConnected)continue;
- if(n.parentNode.moveBefore){try{K.move(o,n)}catch(e){continue}n.remove();take(o,n)}
+K.stay=(old,neu)=>{const O=kits(old),kept=new Set;if(!O.size)return kept;const N=kits(neu);for(const n of N.values())if(n.isConnected&&n.parentElement)getComputedStyle(n.parentElement).display;for(const[k,n]of N){const o=O.get(k);if(!o||o===n||o.nodeName!==n.nodeName||!n.isConnected||!o.isConnected)continue;
+ if(n.parentNode.moveBefore){try{K.move(o,n)}catch(e){continue}kept.add(o);n.remove();take(o,n)}
  /* a browser that cannot move an element with its state: the same control is put into the new drawing as it stood, with the
     keyboard if it had it, and takes the new state from there. Only a movement on its way then is cut short */
- else{const a=document.activeElement,f=a&&o.contains(a)?a:null;n.replaceWith(o);if(f)f.focus({preventScroll:true});getComputedStyle(o).width;for(const x of o.querySelectorAll('*'))getComputedStyle(x).width;take(o,n)}}};
+ else{const a=document.activeElement,f=a&&o.contains(a)?a:null;kept.add(o);n.replaceWith(o);if(f)f.focus({preventScroll:true});getComputedStyle(o).width;for(const x of o.querySelectorAll('*'))getComputedStyle(x).width;take(o,n)}}return kept};
 const kit=(key,e,give)=>{e.dataset.kit=key;give?.(e);return e};
 {const E=Element.prototype,rc=E.replaceChildren;E.replaceChildren=function(...k){k=k.flat(9).filter(x=>x!=null&&x!==false);
  if(!this.isConnected||!this.querySelector('[data-kit]')||!k.some(x=>x.nodeType===1&&(x.matches('[data-kit]')||x.querySelector('[data-kit]'))))return rc.apply(this,k);
- const old=[...this.childNodes].filter(x=>!k.includes(x));this.append(...k);K.stay(old,k);for(const x of old)x.remove()}}
+ const old=[...this.childNodes].filter(x=>!k.includes(x));this.append(...k);const kept=K.stay(old,k);for(const x of old)if(!kept.has(x))x.remove()}}
 
 /* ---------- what stood somewhere goes to where it stands now ----------
    A screen is drawn anew as a whole: without this, whatever a press moves (a panel comes beside the day, a code comes in
