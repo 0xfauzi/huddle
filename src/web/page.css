@@ -383,7 +383,10 @@ body.side9on #tdraw .tax:not(.now){color:var(--off)}
 /* what waits: the page's columns, the third the right column a panel stands over; one height and one top for their bars */
 .tm-waits{display:grid;align-items:start;grid-template-columns:minmax(0,1fr) minmax(0,1fr) 360px;gap:22px 34px;margin-top:26px}
 .tm-wait{border-left:3px solid var(--ink);padding:0 0 0 16px;min-width:0}.tm-waits>.tm-wait{margin:0}.tm-waits .tm-wait>p:first-child{margin-top:-2px}.tm-wait .row9>.kb9{margin-block:-4px}.tm-wmore{grid-column:1/-1;margin-top:-8px}.tm-quiet{margin-top:18px}
-@media(max-width:1199px){.tm-waits{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+@media(max-width:1199px){.tm-waits{grid-template-columns:minmax(0,1fr) 360px}}
+/* what stands in the right column is under a panel whole, never cut by it: the headline keeps to the left of it */
+@media(min-width:900px) and (max-width:1199px){#p9 .tm-top>.tm-lede{max-width:calc(100% - 394px)}#p9:has(#side9) .tm-waits>.tm-wait:nth-child(2n){visibility:hidden;animation:under9 .3s linear}}
+@media(min-width:1200px){#p9:has(#side9) .tm-waits>.tm-wait:nth-child(3n){visibility:hidden;animation:under9 .3s linear}}
 .tm-wait p{margin:0 0 10px;font-size:16px;line-height:22px;font-weight:600;text-wrap:pretty;overflow-wrap:anywhere}
 .tm-stage{position:relative;margin-top:40px}
 .tm-ink{position:absolute;left:0;top:0;overflow:visible}
@@ -975,6 +978,7 @@ button.mr9b:hover .mr9n b{text-decoration:underline;text-decoration-thickness:2p
 .rg-band{stroke:none;transition:fill .3s}
 .rg-halo{fill:var(--bg)}
 .rg-fut{fill:none;stroke-linecap:butt}
+.rg-run{fill:none;stroke-width:5;stroke-linecap:round;stroke-dasharray:3 200;stroke-dashoffset:3;animation:olrun9 6s linear infinite}@media(prefers-reduced-motion:reduce){.rg-run{display:none}}
 .rg-latehair{fill:none;stroke:var(--dot);stroke-width:1.5;stroke-dasharray:2 4;stroke-linecap:round}
 .rg-using{fill:var(--bg)}
 .rg-th{transition:opacity .16s}
@@ -1306,8 +1310,27 @@ ul.hl9 li .k{grid-column:3;grid-row:1}
 .tm-sn span{font-weight:400}
 @media(max-width:560px){#p9 #team .k.s{min-height:34px}#p9 #team .k:not(.s){min-height:40px}}
 /* someone just joined: their thread is drawn in from your strand, then the ring where it left pops (once) */
-.tg .tm-draw{stroke-dasharray:var(--len);stroke-dashoffset:var(--len);animation:drawin 1s cubic-bezier(.3,.7,.2,1) .35s forwards}
-.tg .tm-pop{animation:tmpop .9s ease-out 1.1s both}
+.tg .tm-draw{stroke-dasharray:var(--len);stroke-dashoffset:var(--len);animation:drawin .7s cubic-bezier(.3,.7,.2,1) calc(.2s + var(--ago,0ms)) forwards}
+.tg .tm-pop{animation:tmpop .6s ease-out calc(.1s + var(--ago,0ms)) both}
+.tm-namein{animation:nmin9 .26s cubic-bezier(.2,.75,.2,1) backwards}@keyframes nmin9{from{opacity:0;transform:translateX(-10px)}}
+/* an invitation nobody has used: a line with nobody on it, whose end stands open at now */
+.tm-open path,.tm-open circle{fill:none;stroke:var(--mine9,var(--mid));stroke-linecap:round}.tm-open .tm-ol{stroke-width:1.5;opacity:.55;stroke-dasharray:100;animation:olin9 .7s cubic-bezier(.3,.7,.2,1) backwards}
+.tm-open .tm-ob{stroke-width:4;stroke-dasharray:3 200;stroke-dashoffset:3;animation:olrun9 6s linear infinite}.tm-open .tm-or{stroke-width:2;fill:var(--bg);transform-box:fill-box;transform-origin:center}
+.tm-open .tm-or{animation:olor9 .3s cubic-bezier(.2,.75,.2,1) .5s backwards,olend9 6s linear infinite}@keyframes olor9{from{opacity:0;transform:scale(.2)}}
+@keyframes olin9{from{stroke-dashoffset:100}}@keyframes olrun9{0%,14%{stroke-dashoffset:3;opacity:0}15%{opacity:1;animation-timing-function:cubic-bezier(.5,0,.3,1)}38%{stroke-dashoffset:-98;opacity:1}39%,100%{stroke-dashoffset:-98;opacity:0}}
+@keyframes olend9{0%,37%{transform:none;animation-timing-function:cubic-bezier(.2,.75,.2,1)}41%{transform:scale(1.35)}50%,100%{transform:none}}
+.tm-open.took .tm-ol{animation:oltook9 .6s cubic-bezier(.4,0,.6,1) forwards}@keyframes oltook9{to{stroke-dashoffset:-100}}
+/* the names stay until the panel has come over them (they are hidden under it from then on) */
+@media(min-width:900px) and (prefers-reduced-motion:no-preference){#p9:has(#side9) :is(.tm-r:not(.tm-namein),.tm-acts,.cv-pp,.cv-steps,.cv-fc){animation:under9 .3s linear}}@keyframes under9{from,to{visibility:visible}}
+.tm-r.tm-nob9 .nm{color:var(--mid)}
+@media(prefers-reduced-motion:reduce){.tm-open *,.tm-namein{animation:none!important}.tm-open .tm-ob{display:none}.tm-open.took{display:none}}
+/* a page being read: its lines draw themselves in, then a swell runs along yours now and then */
+.read9 path{fill:none;stroke:var(--bar);stroke-linecap:round}.read9 .rd-l{stroke-width:1.5;stroke-dasharray:100;animation:olin9 1.1s cubic-bezier(.3,.7,.2,1) backwards}.read9 .rd-b{stroke-width:4;stroke-dasharray:3 200;stroke-dashoffset:3;animation:olrun9 6s linear infinite}
+.read9,.read9w{animation:readin9 .2s .3s backwards}@keyframes readin9{from{opacity:0}}
+.come9 .tm-ink{animation:tgin .6s cubic-bezier(.3,.7,.2,1) backwards}.come9 :is(.tm-sn,.tm-r,.tm-t,.tm-gh){animation:readin9 .3s .25s backwards}
+@media(prefers-reduced-motion:reduce){.read9 *,.come9 *{animation:none!important}.read9 .rd-b{display:none}}
+/* the link is on its way: the line to whoever comes stops short of its end until it is there */
+.lwait9{height:42px;margin:14px 0 12px;color:var(--mid);font-size:15px;line-height:21px}.adw9{clip-path:inset(-4px 34% -4px 0)}
 @keyframes tmpop{0%{stroke-width:2.2;r:0}40%{r:7}100%{r:4.6}}
 @media(prefers-reduced-motion:reduce){.tg .tm-draw,.tg .tm-pop{animation:none;stroke-dasharray:none;stroke-dashoffset:0}}
 /* the narrow list: a name keeps its own width (its 44 px target is drawn around it, moving nothing); steps sit close */
