@@ -620,8 +620,18 @@ def check_quiet(W):
     print("quiet days: empty project says so; one short session on a morning's axis", ticks, flush=True)
 
 
+def evening_here():
+    """Makes it about eight in the evening here, for this script and all it starts: the busy day is a day that is nearly
+    over. In a morning its hours are still to come, all of it falls on one moment, and there is nothing to look at."""
+    off = 20 - time.gmtime().tm_hour
+    off -= 24 if off > 14 else 0
+    os.environ["TZ"] = f"Etc/GMT{'-' if off > 0 else '+'}{abs(off)}"  # (these names count the other way: Etc/GMT-3 is UTC+3)
+    time.tzset()
+
+
 if __name__ == "__main__":
     args = sys.argv[1:]
+    evening_here()
     if args and args[0] == "--keep":
         name = args[1]
         W = World(name, {"busy": BUSY, "evening": {"ana": "studio", "ben": "thinkpad"}}.get(name, {"alice": "mbp", "bob": "xps"}))
@@ -641,6 +651,8 @@ if __name__ == "__main__":
     else:
         failed = False
         for name, build, check in (("quiet", quiet, check_quiet), ("busy", lambda W: busy_waits(W, busy(W)), check_busy)):
+            if args and name not in args:
+                continue
             W = World(name, {"busy": BUSY}.get(name, {"alice": "mbp", "bob": "xps"}))
             try:
                 build(W)

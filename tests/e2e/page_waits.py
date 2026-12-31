@@ -139,6 +139,12 @@ def part_waits():
         fit, nm = header_fits(P, "alice"), name_whole(P, "alice")
         P.check("at 1280 too: it keeps clear of the tabs and the session's name is whole",
                 fit == "fits" and nm and "api-claude" in nm[0] and nm[1], [fit, nm])
+        # the header's own words come after the line: it is fitted to them again
+        P.do("alice", "eval", js="(()=>{const w=document.getElementById('where'),k=[...w.childNodes];w.replaceChildren('api');"
+             "dispatchEvent(new Event('resize'));requestAnimationFrame(()=>requestAnimationFrame(()=>w.replaceChildren(...k)));return 1})()")
+        time.sleep(.3)
+        fit, nm = header_fits(P, "alice"), name_whole(P, "alice")
+        P.check("... also when the header's words come after it", fit == "fits" and nm and nm[1], [fit, nm])
         P.shot("alice", "ask-1280")
         P.do("alice", "size", width=1440, height=900)
         js(P, "alice", "[...document.querySelectorAll('#waits button')].find(b=>b.textContent==='Let bob join')"

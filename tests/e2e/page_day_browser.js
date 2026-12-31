@@ -22,7 +22,8 @@ const fs = require('fs');
     if (s.js) await p.evaluate(s.js);
     await p.waitForTimeout(s.wait || 1600);
     // what this screen is to show may come later on a slow computer; when it never does, the check says so
-    if (s.until) await p.waitForFunction(s.until, null, { timeout: 15000 }).catch(() => {});
+    // (asked with evaluate: waitForFunction would compile text in the page, which its CSP forbids)
+    if (s.until) for (const t0 = Date.now(); Date.now() - t0 < 15000 && !(await p.evaluate(s.until)); ) await p.waitForTimeout(200);
     await p.screenshot({ path: `${dir}/${s.name}.png`, fullPage: !!s.full, animations: 'disabled' });
     if (s.text) console.log('== ' + s.name + '\n' + await p.evaluate(() => document.body.innerText));
     if (s.eval) console.log('== ' + s.name + ' ' + JSON.stringify(await p.evaluate(s.eval)));

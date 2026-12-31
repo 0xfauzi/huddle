@@ -150,6 +150,9 @@ function fit(b){if(b.hidden)return;queueMicrotask(()=>cut9(b));b.classList.remov
  over=()=>ow(b)||ow(t)||ow(hd)||ow(document.getElementById('where'))||ow(document.getElementById('zoom'));
  for(const f of['f1','f2']){if(!over())return;b.classList.add(f)}if(over()){b.classList.remove('f1','f2');b.classList.add('f3')}}
 addEventListener('resize',()=>{const b=document.getElementById('waits');if(b)fit(b)});
+/* the header's own words can come after the line does (the session's address, End): the line is fitted again to them, before
+   that frame is drawn */
+{const b=document.getElementById('waits'),hd=b?.closest('header');if(hd)new MutationObserver(L=>{if(L.some(m=>!b.contains(m.target)))fit(b)}).observe(hd,{childList:true,characterData:true,subtree:true,attributes:true,attributeFilter:['hidden']})}
 /* the first thing that waits and the words of its line, for a screen that draws its own header (the start screen once
    this computer is in a team: a message can come before Team is ever opened) */
 /* the line's words for a screen reader: what, its first words, how many more, then where a press goes; each part's own
