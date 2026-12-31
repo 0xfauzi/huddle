@@ -10,6 +10,19 @@ and a junior, working live in the same coding-agent session. Primarily a desktop
 You have one area. You are its designer and its engineer. Read docs/look.md (the frame, the rules, the kit), docs/page.md and
 docs/follow-ups.md first.
 
+## The follow-ups round (added 31 December)
+The owner: "Do the followup list now." Everything in docs/follow-ups.md that can be done is done, in five areas: rights, live
+session, day and team, the way in and the tests, messages and notices. Your prompt names your lines. For each line:
+1. See the fault first, in a running Huddle. If it is no longer there, take the line out and say how you looked.
+2. Repair the cause, not the case. A line that turns out to be a choice and not a fault: say so in the report with the reason,
+   and leave the line.
+3. Prove the repair in the running application, with the check that would have caught it added to an e2e script where one fits.
+4. Take the line out of docs/follow-ups.md. Touch no other area's line there.
+Not to be built: replaying a finished session, the page on another device, "None yet" chosen beforehand for the relay, and
+whether `huddle send` from an agent's shell goes out as the agent. Older Huddles must go on working with this one: a new field
+or frame is optional, and is announced as the others are. Commit and push each line on its own as soon as it holds, so that a
+finished one does not wait for the rest. "The orchestrator is changing the header" below is no longer so.
+
 ## How to work
 1. **Use it first.** Build (`CARGO_INCREMENTAL=0 cargo build`), keep a world, open it with `tests/e2e/look.js` (its head says
    how; `NODE_PATH=$(npm root -g)`), and go through every screen and state of your area as each person who meets it: first
