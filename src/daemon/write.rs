@@ -373,6 +373,7 @@ impl Daemon {
                 self.broadcast_view(&session);
                 continue;
             }
+            self.longer_over(&session, &w.person, &machine, &w.grant, &[Right::Drive], now);
             self.write_stop(&session, &machine, "grant-ended");
         }
     }

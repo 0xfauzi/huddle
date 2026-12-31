@@ -79,7 +79,11 @@ struct ProjectChangeBody {
 #[serde(deny_unknown_fields)]
 struct GiveBody {
     to: String,
+    #[serde(default)]
     right: String,
+    /// Several at once, in one window that names each; or else `right`.
+    #[serde(default)]
+    rights: Vec<String>,
     /// One session of this person's here (its id or name), or else
     #[serde(default)]
     session: Option<String>,
@@ -286,10 +290,14 @@ impl Daemon {
             // ---- rights ----
             "/api/rights/give" => {
                 let b = body!(GiveBody);
-                let Some(right) = right_of(&b.right) else { return Some(refuse(StatusCode::BAD_REQUEST)) };
+                let names = if b.rights.is_empty() { vec![b.right] } else { b.rights };
+                let rights: Option<Vec<_>> = names.iter().map(|r| right_of(r)).collect();
+                let Some(rights) = rights.filter(|r| r.len() <= 3) else {
+                    return Some(refuse(StatusCode::BAD_REQUEST));
+                };
                 // A session alone, a project alone, or a session with the project it goes by; refused in the
                 // page's words where it cannot be given (web/rights.rs).
-                self.page_give(&b.to, right, b.session, b.project, b.minutes)
+                self.page_give_all(&b.to, &rights, b.session, b.project, b.minutes)
             }
             "/api/rights/take" => {
                 let b = body!(TakeBody);

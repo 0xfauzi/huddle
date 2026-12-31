@@ -727,6 +727,7 @@ impl Daemon {
                 self.live_joined(&session);
                 // One who came in by an invitation that lets them write: they write, with no window or press.
                 self.invited_write_on_join(&session, &person, &peer);
+                self.longer_on_join(&session, &person, &peer);
                 self.joined_changed.notify_waiters();
             }
         }
@@ -1355,6 +1356,19 @@ impl Daemon {
         for (session, repo, peer, person, grant) in guests {
             let sref = SessionRef { session: session.clone(), repo };
             if !self.may_use_under(&person, &peer, Right::WatchFull, &sref, now, &grant) {
+                // Its time ran out and another right still lets them watch: they stay, under that one. (One taken back
+                // is taken back: they leave.)
+                if self.longer_ran_out(&grant, now)
+                    && let Some(other) = self.may_use(&person, &peer, Right::WatchFull, &sref, now)
+                {
+                    if let Some(g) =
+                        self.joined.lock().unwrap().hosted.get_mut(&session).and_then(|h| h.guests.get_mut(&peer))
+                    {
+                        g.watch_grant = other;
+                    }
+                    self.broadcast_view(&session);
+                    continue;
+                }
                 // Why, as the guest's page says it: taken back, or its time ran out ("grant ended" first, which an
                 // older guest's page reads).
                 let row = {
@@ -1368,6 +1382,14 @@ impl Daemon {
                     }
                     _ => "your watch-full grant ended",
                 };
+                let mut lost = vec![Right::WatchFull];
+                if self.drives(&session, &person) {
+                    lost.push(Right::Drive);
+                }
+                if self.handed_grant(&session).is_some_and(|h| h.0 == person) {
+                    lost.push(Right::Approve);
+                }
+                self.longer_over(&session, &person, &peer, &grant, &lost, now);
                 let what = "left: their watch-full grant ended";
                 if self.remove_guest(&session, &peer, None, what, Some(why), "grant-ended") {
                     self.broadcast_view(&session);

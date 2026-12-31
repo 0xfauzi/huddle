@@ -596,8 +596,9 @@ function bandRows(w,s,A,a,gave,me,o,after){const pjs=a.projects||[];if(!pjs.leng
  const raise=i=>{if(!a.can_give){s.err=a.why_not?.words||`You may not give ${w} a right now.`;C.redraw();return}
   const miss=ORD9.slice(0,i+1).map(x=>x[0]).filter((r,k)=>!held[k]);s.band={pj,i,left:miss};s.err=null;s.said=null;next()};
  const next=async()=>{const b=s.band;if(!b)return;if(!b.left.length){s.band=null;/* the band and the time under it show it: said for those who hear the page */C.say(`${w} may ${ORD9[b.i][2].toLowerCase()}${b.i?', and what is before it,':''} in ${pj} until ${when(Date.now()+s.hours*HOUR)}.`);await personLoad(w);o.changed?.();return}
-  const r=b.left[0];let moved=false;const on=()=>{if(moved)return;moved=true;b.left.shift();next()};
-  const x=await ask('rpgive:'+w,API.grant(w,r,pj,Math.round(s.hours*60),null),async st=>{if(st.state==='confirmed'){await personLoad(w);on();return}
+  /* one window names them all; with a passkey each is confirmed on its own, as its proof is of one right */
+  const all=b.left.length>1&&!HUD.passkey?.ready(),r=b.left[0];let moved=false;const on=()=>{if(moved)return;moved=true;if(all)b.left=[];else b.left.shift();next()};
+  const x=await ask('rpgive:'+w,all?API.grants(w,b.left,pj,Math.round(s.hours*60)):API.grant(w,r,pj,Math.round(s.hours*60),null),async st=>{if(st.state==='confirmed'){await personLoad(w);on();return}
    /* said at once, where the code stood */s.band=null;s.err=R.notGiven(st);C.redraw()});
   if(!x.ok){s.band=null;s.err=x.error;C.redraw()}else if(!x.confirm){await personLoad(w);on()}};
  const lower=async i=>{const drop=held.slice(i+1).filter(Boolean);s.err=null;let said=[];
@@ -611,7 +612,7 @@ function bandRows(w,s,A,a,gave,me,o,after){const pjs=a.projects||[];if(!pjs.leng
  if(at<ORD9.length-1&&a.can_give&&!asking&&at>=0)out.push(h('div',{cls:'g9wt rg9h'},h('span',{},'Given for'),KT.one({key:`rgh:${w}`,label:'Given for',opts:HRS9(A),at:s.hours,set:v=>{s.hours=v;C.redraw()}})));
  if(until.length)out.push(D.say(`Until ${when(Math.min(...until))}${held.some(g=>g&&notYet9(g,o.machines))?notYet9(held.find(g=>g&&notYet9(g,o.machines)),o.machines):'.'}`,'m'));
  if(s.err)out.push(D.bad(s.err,true));
- if(cd&&asking)out.push(D.wcode(cd.code,`The window says what ${w} may do in ${pj}, and until when.${asking.left.length>1?` Then it asks for the next one.`:''}`,()=>{s.band=null;D.hide('rpgive:'+w)}));
+ if(cd&&asking)out.push(D.wcode(cd.code,`The window says what ${w} may do in ${pj}, and until when.${asking.left.length>1&&HUD.passkey?.ready()?` Then it asks for the next one.`:''}`,()=>{s.band=null;D.hide('rpgive:'+w)}));
  return[{covers:new Set(held.filter(Boolean).map(g=>g.id)),els:out,drawn:true}]}
 R.teamRights=(S9,w,o={})=>{
  const s=pst(w),me=C.me();if(!s.loading&&(!s.A||s.stale)){s.stale=false;personLoad(w)}

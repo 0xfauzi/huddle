@@ -720,6 +720,18 @@ impl Daemon {
         true
     }
 
+    /// The live session `session` this computer is in, or was in last, over or not: the host's machine, the host, the
+    /// repository, and whether it is over for this computer.
+    pub(super) fn live_guest_seat(&self, session: &str) -> Option<(EndpointId, String, Option<String>, bool)> {
+        let l = self.live.lock().unwrap();
+        let g = &l.guest;
+        if g.session != session || session.is_empty() {
+            return None;
+        }
+        let (origin, info) = (g.origin?, g.info.as_ref()?);
+        Some((origin, info.host.clone(), info.repo.clone(), g.over() || g.left.is_some()))
+    }
+
     /// The live session joined from here, if it is `session` and has not ended: the host's machine and the host.
     /// `session` empty: whichever it is. Also the session's id.
     pub(super) fn live_guest_host(&self, session: &str) -> Option<(EndpointId, String, String)> {
@@ -4631,14 +4643,14 @@ fn new_session_id() -> String {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::super::joined::tests::*;
     use super::*;
     use crate::net::Wire;
     use std::path::Path;
 
     /// alice's web-1 live on a stand-in engine, her terminal (`HOST_CONN`) its bound view.
-    async fn live(w: &World) -> Arc<Run> {
+    pub(in crate::daemon) async fn live(w: &World) -> Arc<Run> {
         live_as(w, crate::agent::CLAUDE_CODE, None).await
     }
 
@@ -4764,7 +4776,7 @@ mod tests {
     }
 
     /// bob joins the live web-1, under a watch-full grant.
-    async fn bob_in(w: &World) {
+    pub(in crate::daemon) async fn bob_in(w: &World) {
         grant(w, "bob");
         let b = w.b.clone();
         let task = tokio::spawn(async move { b.join_session(JOIN_CONN, "alice", "web-1").await });

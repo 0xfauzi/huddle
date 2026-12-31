@@ -162,6 +162,7 @@ const PAGE_SCRIPTS: &[(&str, &str)] = &[
     ("point.js", include_str!("../web/point.js")),
     ("suggest.js", include_str!("../web/suggest.js")),
     ("approve.js", include_str!("../web/approve.js")),
+    ("longer.js", include_str!("../web/longer.js")),
     ("record9.js", include_str!("../web/record9.js")),
     ("zoom.js", include_str!("../web/zoom.js")),
     // The project day's account: what happened, in order, and what is true now (`web/feed.rs`).
@@ -1771,6 +1772,7 @@ impl Daemon {
             p if tasks::ours(p) => self.web_tasks_get(q),
             p if drafts::ours(p) => self.web_drafts_get(),
             p if approve::ours(p) => self.web_approve_get(q),
+            longer::PATH => self.web_longer_get(q),
             "/api/mailboxes" => self.boxes_list().map(|l| reply_json(json!(l))).unwrap_or_else(said_no),
             "/api/access" | "/api/keys" | "/api/reach" | "/api/report" | "/api/projects/loosens" => {
                 self.web_rights_get(path, q).await.unwrap_or_else(|| refuse(StatusCode::NOT_FOUND))
@@ -1885,6 +1887,7 @@ impl Daemon {
             p if tasks::ours(p) => self.web_tasks_post(body).await,
             p if drafts::ours(p) => self.web_drafts_post(body),
             p if approve::ours(p) => self.web_approve_post(p, body),
+            longer::PATH => self.web_longer_post(body),
             "/api/mailboxes" => match parse::<crate::boxes::BoxChange>(body) {
                 Some(c) if c.name.len() <= 64 && c.to.as_ref().is_none_or(|t| t.len() <= 64) => {
                     self.boxes_change(c).map(|d| reply_json(json!(d))).unwrap_or_else(said_no)
@@ -2459,6 +2462,7 @@ pub(super) mod computer;
 mod days;
 mod drafts;
 mod feed;
+mod longer;
 pub(super) use drafts::forget_file as forget_drafts_file;
 mod folder;
 mod follow;

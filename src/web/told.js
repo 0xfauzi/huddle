@@ -26,7 +26,7 @@ function drawn(own){const out=new Set,H=innerHeight;for(const e of document.quer
  /* a session's own page draws what its agent asks of its host and what guests suggest there (follow.js) */
  const pl=place();if(pl.startsWith('session:'))for(const w of C.view()?.waiting||[])if(w.session===pl.slice(8)&&/^(permission|suggestion|hosted)$/.test(w.kind))out.add(`${w.kind==='hosted'?'suggestion':w.kind}:${w.id}`);
  /* and who asks it for the wheel (wheel.js); and the same requests and suggestions as this page is told of them, a second before the day is read again: the line in the header came and went for what the page already showed */
- if(pl.startsWith('session:'))for(const t of all())if(/^(drive-ask|permission|suggestion)$/.test(t.kind)&&sidOf(t)===pl.slice(8))out.add(t.key);
+ if(pl.startsWith('session:'))for(const t of all())if(/^(drive-ask|longer-ask|permission|suggestion)$/.test(t.kind)&&sidOf(t)===pl.slice(8))out.add(t.key);
  /* and, to one who may join it, its Join (the right column's first words) */
  if(pl.startsWith('session:')&&document.querySelector('#next,#todo'))out.add('join:'+pl.slice(8));
  return[...out].sort()}
@@ -100,7 +100,7 @@ function keyOn(key){let n=0;const put=()=>{const L=key?[...document.querySelecto
    header says it, in the words of the computer's own notification, with the day where it came on another, and goes
    where it is answered. Asked to approve with a deadline comes first and says until when; someone asking to join has
    Let them watch it beside it. Never more than one line: the rest are counted. It takes no room of the page's own. */
-const RANK=['approval','permission','asks','drive-ask','knock','join','task','suggestion','held','answer','message'];
+const RANK=['approval','permission','asks','drive-ask','longer-ask','knock','join','task','suggestion','held','answer','message'];
 const rank=t=>{const i=RANK.indexOf(t.kind);return i<0?9:i};
 const sidOf=t=>t.session||(t.places||[]).find(p=>p.startsWith('session:'))?.slice(8)||null;
 /* a time as a person says it: today the clock, else the day too ("yesterday at 18:48") */

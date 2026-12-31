@@ -96,6 +96,8 @@ intent.py
 invited.py
 both_write.py
 page_invited.py
+rights_end.py goes out
+rights_end.py old several
 page_feel.py 1440
 page_feel.py 720
 page_midnight.py

@@ -1585,6 +1585,11 @@ textarea.f9{resize:none;overflow:hidden;min-height:0;display:block;white-space:p
 /* ---- the wheel (wheel.js): asked, offered, when this turn ends, why ---- */
 #todo>.wh9,#todo>.wh9u,#todo>.wh9w{margin-left:22px}
 .wh9{margin:0;font-size:14px;line-height:19px;color:var(--ink);text-wrap:pretty}
+/* until when a guest may be here, at their own row, with what lets them go on (longer.js): under the name, beside the band's words, so the name stays on its strand; the band's words then keep to the band */
+#ends .end .lg9{position:absolute;left:22px;top:calc(50% + 18px);display:inline-flex;align-items:center;gap:8px;font-size:13px;line-height:18px;color:var(--mid);white-space:nowrap}#ends .end .lg9 .ka9{min-height:28px;gap:3px;font-size:13px}#ends .end:has(.lg9) .kn9 .sd{white-space:normal;width:100%}
+@media(max-width:1399px){/* no room for the word beside the band: the icon alone, named */#ends .end .lg9 .ka9 span{display:none}}
+.lg9r{display:flex;flex-wrap:wrap;gap:0 18px}
+@media(max-width:899px){/* the band has a line of its own here: beside the name */#ends .end .lg9{position:static;margin-left:auto}#ends .end .lg9 .ka9{min-height:0;margin:-8px 0}#ends .end:has(.lg9) .kn9{order:2}}
 .wh9u{margin:0;font-size:15px;line-height:20px}.wh9u .lnk{font-size:15px}
 #todo>.wh9+.wh9{margin-top:-10px}
 .wh9w .wh9l{display:block;font-size:13px;color:var(--mid);margin-bottom:2px}

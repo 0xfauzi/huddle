@@ -16,6 +16,7 @@ mod confirm;
 mod decide;
 mod fine;
 mod guestdecide;
+mod longer;
 pub(crate) use confirm::window_check;
 mod diagnostics;
 mod directory;
@@ -451,6 +452,7 @@ pub struct Daemon {
     tasks: Mutex<tasks::State>,
     /// A guest's word about a request that waits for the host, both ways, in memory only (see `fine`). A leaf lock.
     fine: Mutex<fine::State>,
+    longer: Mutex<longer::State>,
     /// Decisions guests sent to live sessions hosted here, by computer, for a bound (see `guestdecide`). A leaf lock.
     gdecide: Mutex<guestdecide::State>,
     /// Woken when the strip may have changed, for the streams that carry it.
@@ -766,6 +768,7 @@ impl Daemon {
             askp: Default::default(),
             tasks: Default::default(),
             fine: Default::default(),
+            longer: Default::default(),
             gdecide: Default::default(),
             together_changed: Notify::new(),
             rights_moved: Default::default(),

@@ -817,6 +817,24 @@ impl Daemon {
                 .waits(at),
             );
         }
+        // A guest of a live session here, whose rights run out or ran out, asks to go on.
+        for (sid, who, at) in self.longer_waits() {
+            let name = view.sessions.iter().find(|s| s.id == sid).map(|s| s.label.clone()).unwrap_or_default();
+            let name = if name.is_empty() { "your session".to_string() } else { name };
+            out.push(
+                Thing::new(
+                    format!("longer-ask:{sid}:{who}:{at}"),
+                    "longer-ask",
+                    &who,
+                    format!("{who} asks to go on in {name}"),
+                    "What you let them do there runs out. Answer on Huddle's page.".into(),
+                    &format!("session:{sid}"),
+                )
+                .about(&sid, &name)
+                .within(pj(&Some(sid.clone())))
+                .waits(at),
+            );
+        }
         // A teammate lets them watch it in full (which is what lets one join), and maybe drive: a session of theirs
         // that runs now waits for them to join. A right to drive alone lets no one in.
         {
