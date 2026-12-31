@@ -31,6 +31,7 @@ function drawn(own){const out=new Set,H=innerHeight;for(const e of document.quer
  if(pl.startsWith('session:')&&document.querySelector('#next,#todo'))out.add('join:'+pl.slice(8));
  return[...out].sort()}
 let sent='',sentAt=0;
+let pillAt=null;/* the place whose header the line of what waits was last drawn on */
 function front(force){const f=document.visibilityState==='visible'&&document.hasFocus(),ks=f?drawn():[],k=f+' '+place()+' '+ks.join(' ');if(!force&&k===sent&&Date.now()-sentAt<30000)return;sent=k;sentAt=Date.now();A.front(f,place(),ks).catch(()=>{sent=''})}
 T.front=()=>front(true);setInterval(front,1000);addEventListener('focus',()=>front());addEventListener('blur',()=>front());addEventListener('scroll',()=>setTimeout(front,150),{passive:true});document.addEventListener('visibilitychange',()=>front());addEventListener('pagehide',()=>{try{A.front(false,place(),[])}catch(e){}});
 
@@ -122,7 +123,8 @@ const SEEN=new Map;const went=seen=>{const t=Date.now(),at=()=>place()+'|'+(C.$(
  return k=>{const x=SEEN.get(k);return!!x&&t-x.t<2600&&x.w===w&&![...document.querySelectorAll('[data-fy]')].some(e=>!e.closest('#waits')&&e.dataset.fy.split(' ').includes(k))}};
 function pill(sure){const b=document.getElementById('waits');if(!b)return;
  const on=HUD.boot?.me&&!(HUD.nav.where?.()==="start"),seen=new Set(on?drawn(true):[]),gone=went(seen),out=on?[...all(),...T.news].filter(t=>!seen.has(t.key)&&!gone(t.key)).sort((a,c)=>rank(a)-rank(c)||(a.kind==='message'?c.at-a.at:a.at-c.at)):[];
- if(!out.length){if(!b.hidden){/* a row that only passes through the screen as things glide to their place takes nothing off the line */if(sure!==true){if(!goT)goT=setTimeout(()=>{goT=0;pill(true)},270);return}b.hidden=true;b.replaceChildren();b.removeAttribute('data-fy');pillKey=''}return}
+ if(!b.hidden&&out.length)pillAt=place();
+ if(!out.length){if(!b.hidden){/* a row that only passes through the screen as things glide to their place takes nothing off the line */const to=place();if(sure!==true&&(to===pillAt||pillAt==null)){if(!goT)goT=setTimeout(()=>{goT=0;pill(true)},270);return}/* (another place draws it itself: the line goes with the place it stood on) */if(to!==pillAt)HUD.kit?.leave?.(b,'fade',120);b.hidden=true;b.replaceChildren();b.removeAttribute('data-fy');pillKey=''}return}
  const G=groups(out),t=out[0],n1=G.get(gkey(t)),more=G.size-1,dl=t.until?`, answer by ${C.hm(t.until)}`:'',words=`${t.title}${n1>1?`, ${nw(n1)} times`:''}${dl||dayOf(t)}`;
  const let9=t.kind==='asks'&&t.session&&HUD.screens.write?.letIn?.(t.from,t.session),k=[words,more,let9?.dataset?.k||'',let9?.textContent||''].join('|');
  if(k===pillKey&&!b.hidden)return;
