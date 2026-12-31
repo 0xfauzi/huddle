@@ -51,14 +51,18 @@ const popup = async () => {
   try { await authenticator(p); } catch (e) { if (!p.isClosed()) throw e; }
   return p;
 };
-/* What the Huddle page said once it is done with the confirm page: its status line, or its alert. */
+/* What the Huddle page said once it is done with the confirm page: its status line, or its alert. The line is emptied for a
+   frame before each thing it says, and one press can be answered twice (Huddle's words, then the page's own), so it counts
+   once it has stood for 600 ms; news of a call that waits, which can come between, is not the answer. */
 const outcome = async (p, before) => {
-  await p.waitForFunction(b => { const t = (document.querySelector('#tell')?.textContent || '') + '|' + (document.querySelector('#oops')?.textContent || '');
-    return t !== b && !/^Confirm with your passkey on the page/.test(t); }, before, { timeout: 30000 });
-  /* its line is emptied before each thing it says, and filled at the page's next frame, which comes late while another
-     window is in front or the computer is busy: empty counts only when it stays so for ten seconds */
-  for (let i = 0; i < 100 && (await status(p)) === '|'; i++) await p.waitForTimeout(100);
-  return ((await p.textContent('#tell')) || '') + ' ' + ((await p.$eval('#oops', e => e.textContent).catch(() => '')) || '');
+  let was = '', since = Date.now();
+  for (const t0 = Date.now(); ; await p.waitForTimeout(50)) {
+    const t = await status(p);
+    if (t !== was) { was = t; since = Date.now(); }
+    const answer = t !== '|' && t !== before && !/^Confirm with your passkey on the page| asks you to approve\./.test(t);
+    if (answer && Date.now() - since >= 600) return t.replace('|', ' ');
+    if (Date.now() - t0 > 30000) throw new Error('the page never said what came of it; its line: ' + t);
+  }
 };
 const status = p => p.evaluate(() => (document.querySelector('#tell')?.textContent || '') + '|' + (document.querySelector('#oops')?.textContent || ''));
 // what shows, then the names of the controls that show no words (an icon says its name on hover and to a screen reader)

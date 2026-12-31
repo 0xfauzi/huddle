@@ -521,7 +521,7 @@ try:
     r = browser("confirm", who="alice", name="Give", shot="confirm-grant")
     shown = r.get("shown", "")
     check("G4. alice gives bob a right on her Team page: the relay's page names it", "Give bob a right" in shown and "web" in shown, shown)
-    check("G5. Given, confirmed with her passkey", any(w in r.get("said", "") for w in ("Gave", "Given")), "said: " + json.dumps(r.get("said", "")) + " " + json.dumps(r)[:600])
+    check("G5. Given, confirmed with her passkey", any(w in r.get("said", "") for w in ("Gave", "Given")), "said: " + json.dumps(r.get("said", "")) + " " + json.dumps(r.get("told")) + json.dumps(r)[:600])
     check("G6. bob's computer checked the passkey and holds the grant", until(held, 20), cli("bob", "grants") + log_of("bob")[mark:][-1500:])
 
     out = cli("alice", "invite", "--me")
@@ -537,7 +537,7 @@ try:
     check("I2. alice makes words for another computer of hers on her page: the relay's page says what they do",
           "Let another computer of yours join" in shown and "until a teammate confirms" in shown, shown)
     words = re.findall(r"\b([a-z]+(?:-[a-z]+){3})\b", r.get("said", ""))
-    check("I3. the words, confirmed with her passkey", words, json.dumps(r)[:600])
+    check("I3. the words, confirmed with her passkey", words, json.dumps(r.get("told")) + json.dumps(r)[:600])
     if words:
         PEOPLE["alice2"] = "lap"
         H["alice2"], TAP["alice2"] = os.path.join(D, "alice2"), os.path.join(D, "alice2.tap")
@@ -601,7 +601,7 @@ try:
     r = browser("confirm", who="alice", name="bob, not in tools. Add bob", shot="confirm-project")
     shown = r.get("shown", "")
     check("P2. alice adds bob to tools on her page: the relay's page names who comes in", "tools" in shown and "bob" in shown, shown)
-    check("P3. Changed, confirmed with her passkey", "Changed project tools" in r.get("said", ""), json.dumps(r)[:600])
+    check("P3. Changed, confirmed with her passkey", "Changed project tools" in r.get("said", ""), json.dumps(r.get("told")) + json.dumps(r)[:600])
     check("P4. bob's computer checks the passkey and counts bob in tools", until(bob_in_tools, 20), cli("bob", "project"))
 
     # An allow the owner's computer does not take: alice is told, beside the call, and it waits again.
@@ -645,14 +645,14 @@ try:
     # An agent there with the page's token asks for a session itself, and answers with a key of its own.
     r = api("alice", "/api/sessions/new", {"folder": CODE})
     pk = (r.get("confirm") or {}).get("passkey") or {}
-    check("L0a. asked by an agent, it waits for the passkey: nothing starts", pk.get("url") and "code" in r["confirm"], json.dumps(r)[:600])
+    check("L0a. asked by an agent, it waits for the passkey: nothing starts", pk.get("url") and "code" in r["confirm"], json.dumps(r.get("told")) + json.dumps(r)[:600])
     if pk:
         rec = fragment(pk["url"], "r")
         f = live("forge", record=rec, credential=fragment(pk["url"], "c").split(",")[0], origin=ORIGIN)
         r = api("alice", "/api/passkey/finish", {"nonce": pk["nonce"], "assertion": f["assertion"]})
-        check("L0b. a key of the agent's own does not confirm it", "error" in r and not r.get("said"), json.dumps(r)[:600])
+        check("L0b. a key of the agent's own does not confirm it", "error" in r and not r.get("said"), json.dumps(r.get("told")) + json.dumps(r)[:600])
         r = api("alice", "/api/passkey/finish", {"nonce": pk["nonce"], "assertion": proof1["assertion"]})
-        check("L0c. nor does an answer she gave to something else", "error" in r and not r.get("said"), json.dumps(r)[:600])
+        check("L0c. nor does an answer she gave to something else", "error" in r and not r.get("said"), json.dumps(r.get("told")) + json.dumps(r)[:600])
     live("place", who="alice", project="web")
     t = live("text", who="alice")["text"]
     check("L0d. and nothing runs", "web-claude" not in t, t[:600])
@@ -683,7 +683,7 @@ try:
     live("panel", who="alice", want="not given")
     live("shot", who="alice", name="live-rights")
     r = live("confirm", who="alice", name="Allow bob to watch your sessions in full for 1 hour", shot="confirm-watch")
-    check("L4. she lets bob watch, with her passkey", "Give bob a right" in r.get("shown", ""), json.dumps(r)[:600])
+    check("L4. she lets bob watch, with her passkey", "Give bob a right" in r.get("shown", ""), json.dumps(r.get("told")) + json.dumps(r)[:600])
     live("press", who="alice", name="Close", quick=True)
     live("place", who="bob", project="web")
     live("press", who="bob", name="Join", quick=True)
