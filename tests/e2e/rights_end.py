@@ -28,8 +28,12 @@ SIZES = ((1440, 900), (1280, 640), (720, 1000))
 
 # bob's end and what lets him go on are drawn, and touch neither the band, its words nor his name
 CLEAR = """(()=>{const g=document.querySelector('#ends .lg9');if(!g)return false;const R=e=>e.getBoundingClientRect(),a=R(g),
- e=g.closest('.end'),hit=b=>b.width&&a.left<b.right&&b.left<a.right&&a.top+4<b.bottom&&b.top<a.bottom-4;
- return a.width>60&&a.right<=innerWidth&&![...document.querySelectorAll('#ends .end b,#ends .end>span:not(.lg9)'),e.querySelector('.kn9 .tr'),e.querySelector('.kn9 .sd')].some(x=>x&&getComputedStyle(x).display!=='none'&&hit(R(x)))})()"""
+ e=g.closest('.end'),hit=b=>b.width&&a.left<b.right&&b.left<a.right&&a.top+4<b.bottom&&b.top<a.bottom-4,W=[];
+ // the words themselves, wherever they stand in a row (a box may be wider than its words)
+ const t=document.createTreeWalker(document.querySelector('#ends'),NodeFilter.SHOW_TEXT);
+ for(let n;n=t.nextNode();){const p=n.parentElement;if(!n.data.trim()||p.closest('.lg9')||!p.checkVisibility({visibilityProperty:true,opacityProperty:true}))continue;const r=document.createRange();r.selectNodeContents(n);W.push(...r.getClientRects())}
+ const n=e.querySelector('b'),tr=e.querySelector('.kn9 .tr');
+ return a.width>60&&a.right<=innerWidth&&n.scrollWidth<=n.clientWidth+1&&!W.some(hit)&&!(tr&&hit(R(tr)))})()"""
 
 
 def seam(P, who, name, value):
@@ -274,6 +278,10 @@ def part_away():
         os.kill(pid, signal.SIGSTOP)
         P.check("alice's page says bob is away, until when he may be here, and Take back",
                 until(lambda: "away" in row(P, "alice") and "Take back" in row(P, "alice") and re.search(r"until \d\d:\d\d", row(P, "alice")), 30), row(P, "alice"))
+        for wd, ht in SIZES:
+            P.B("size", "alice", width=wd, height=ht)
+            P.check(f"at {wd} his end stands clear of his name, away and Take back", until(lambda: L.ev(P, "alice", CLEAR), 5), L.ev(P, "alice", CLEAR))
+        P.B("size", "alice", width=1440, height=900)
         shots(P, "asleep", ("alice",))
         P.click("alice", "Let bob go on", loose=True)
         P.confirm("alice")

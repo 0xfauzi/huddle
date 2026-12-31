@@ -1538,11 +1538,12 @@ textarea.f9{resize:none;overflow:hidden;min-height:0;display:block;white-space:p
 #todo>.wh9,#todo>.wh9u,#todo>.wh9w{margin-left:22px}
 .wh9{margin:0;font-size:14px;line-height:19px;color:var(--ink);text-wrap:pretty}
 /* until when a guest may be here, at their own row, with what lets them go on (longer.js): under the name, beside the band's words, so the name stays on its strand; the band's words then keep to the band */
-#ends .end .lg9{position:absolute;left:22px;top:calc(50% + 18px);display:inline-flex;align-items:center;gap:8px;font-size:13px;line-height:18px;color:var(--mid);white-space:nowrap}#ends .end .lg9 .ka9{min-height:28px;gap:3px;font-size:13px}#ends .end:has(.lg9) .kn9 .sd{white-space:normal;width:100%}
+/* under the band, at the right: what they may do has the line at the left */#ends .end .lg9{position:absolute;right:0;top:calc(50% + 14px);display:inline-flex;align-items:center;gap:8px;font-size:13px;line-height:18px;color:var(--mid);white-space:nowrap}#ends .end .lg9 .ka9{min-height:28px;gap:3px;font-size:13px}#ends .end:has(.lg9) .kn9 .sd{white-space:normal;width:100%}
 @media(max-width:1399px){/* no room for the word beside the band: the icon alone, named */#ends .end .lg9 .ka9 span{display:none}}
 /* no band in the row (they are away): on the row itself, as the rows stand closer then */#ends .end:not(:has(.kn9)) .lg9{position:static;margin-left:auto;gap:0}#ends .end:not(:has(.kn9)) .lg9 .ka9 span{display:none}
 .lg9r{display:flex;flex-wrap:wrap;gap:0 18px}
-@media(max-width:899px){/* the band has a line of its own here: beside the name */#ends .end .lg9{position:static;margin-left:auto}#ends .end .lg9 .ka9{min-height:0;margin:-8px 0}#ends .end:has(.lg9) .kn9{order:2}}
+@media(max-width:899px){/* what they may do goes on under the band here: a line of its own, under that */#ends .end .lg9{left:22px;right:auto;top:calc(50% + 34px);line-height:16px;gap:4px}#ends .end .lg9 .ka9{min-height:0;margin:-8px 0}}
+@media(max-width:899px){/* away: Take back stands beside the name, so the end stands on the line under it, beside "away" */#ends .end:not(:has(.kn9)) .lg9{position:absolute;left:auto;right:0;top:calc(50% + 10px);margin:0}}
 .wh9u{margin:0;font-size:15px;line-height:20px}.wh9u .lnk{font-size:15px}
 #todo>.wh9+.wh9{margin-top:-10px}
 .wh9w .wh9l{display:block;font-size:13px;color:var(--mid);margin-bottom:2px}
@@ -2452,3 +2453,5 @@ header.kl9>.kb9,header .kl9>.kb9,header .kl9>.told9a .kb9{align-self:center;marg
 @media(prefers-reduced-motion:reduce){.und8,.und8 circle{animation:none}}
 .door9>b{display:flex;align-items:center;gap:10px;height:22px}.door9>b>.kb9.kb9{flex:none;margin:0;position:static;transform:none}.door9>b>.kb9 .ic9{width:18px;height:18px}
 /* the one thing to do under its sentence starts where the sentence does */#next .act>span:empty:first-child{display:none}
+@media(min-width:560px) and (max-width:899px){/* Follow comes in over the band: the name keeps its room */#ends .end.wt9:has(>.kn9)>.pfw9{position:absolute;right:0;top:calc(50% - 41px);margin:0}}
+@media(max-width:559px){/* no room for a third line: until when stands for the words under the band, which come back while the band is in use */#ends .end.wt9:has(.kn9) .lg9{top:calc(50% + 18px)}#ends .end.wt9:has(>.lg9):not(:has(>.kn9:is(.asks,.peek,:hover,:focus-within))):is(*,#a9)>b+span,#ends .end.wt9:has(>.kn9:is(.asks,.peek,:hover,:focus-within))>.lg9,#ends .end.wt9:has(>.lg9)>.kn9:not(.asks,.peek,:hover,:focus-within) .sd{visibility:hidden}}
