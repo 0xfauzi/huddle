@@ -144,3 +144,5 @@ or keeps someone out. Everything else is written here and does not hold anything
   something again: the page asks for what has news since midnight, says "No session is open" and lists the session under
   Earlier. The day should begin with every session that is still open. Decide first how long a quiet session that never
   said it ended counts as open (page_ask.py and page_mailboxes.py fail when they run across midnight UTC because of it).
+- restart.py: with commands asking for Huddle while it restarts, the page is sometimes not back within 15 s (measured
+  here: 4 of 18 restarts with 0.1.9's guide, 7 of 18 with 0.1.8).
