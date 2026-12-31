@@ -1923,7 +1923,7 @@ section.fold9 svg path.tm-hair{stroke-linecap:round}
 #todo>.say9{margin-left:22px}
 #ends .end .pfw9{color:var(--mid);white-space:nowrap}#ends .end b .pfw9{font-weight:400;font-size:15px;letter-spacing:normal}
 #ends .end .pfw9.pf9:not(.on) .lnk{margin-left:12px;font-size:14px;opacity:0;transition:opacity .12s}
-/* Follow and Stop as the kit's icon with its word (docs/look.md), the size of the row's words; in a row with a band, the eye alone (named in full) */#ends .end .pfw9 .ka9{min-height:0;gap:5px;font-size:14px;vertical-align:middle}#ends .end .pfw9 .ka9 .ic9{width:18px;height:18px}#ends .end .pfw9.pf9:not(.on) .ka9{margin-left:10px;opacity:0;transition:opacity .12s}#ends .end:hover .pfw9 .ka9,#ends .end .pfw9 .ka9:focus-visible{opacity:1}
+/* Follow and Stop as the kit's icon with its word (docs/look.md), the size of the row's words; in a row with a band, the eye alone (named in full) */#ends .end .pfw9 .ka9{min-height:0;gap:5px;font-size:14px;vertical-align:middle}#ends .end .pfw9 .ka9 .ic9{width:18px;height:18px}#ends .end .pfw9.pf9:not(.on) .ka9{margin-left:10px;opacity:0;transition:opacity .12s}#ends .end:hover .pfw9.pf9:not(.on) .ka9,#ends .end .pfw9.pf9:not(.on) .ka9:focus-visible{opacity:1}
 #ends .end:hover .pfw9 .lnk,#ends .end .pfw9 .lnk:focus-visible{opacity:1}
 #ends .end .pfw9.on .lnk{font-size:inherit}
 @media (prefers-reduced-motion:reduce){#ends .end .pfw9 .lnk,#ends .end .pfw9 .ka9{transition:none}}
