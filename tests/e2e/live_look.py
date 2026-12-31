@@ -1,7 +1,8 @@
 """A live session kept open, to look at and use as each person in it: alice hosts, bob, carol and dana are guests.
 
-    HUDDLE_PAGE_FILES=$PWD/src/web python3 tests/e2e/live_look.py [port] [bob,carol,dana] [--empty]
+    HUDDLE_PAGE_FILES=$PWD/src/web python3 tests/e2e/live_look.py [port] [bob,carol,dana] [--empty] [--wheel]
 
+With --wheel nobody writes together: one drives, and asks for the wheel (a Huddle that is older).
 Real daemons, the real page in Chromium, the stand-in for Claude Code. What a prompt makes the stand-in do is written in
 BOOK below and not in the prompt, so the pages read as a real session's. Once it says `ready on PORT`, send it Python and
 it answers with what the last expression gives, or what went wrong:
@@ -205,7 +206,7 @@ if __name__ == "__main__":
     args = [a for a in sys.argv[1:] if a[0] != "-"]
     port = int(args[0]) if args else 9500
     guests = args[1].split(",") if len(args) > 1 else ["bob", "carol", "dana"]
-    P = Part("look", {w: MACHINES[w] for w in ["alice"] + guests}, write=True)
+    P = Part("look", {w: MACHINES[w] for w in ["alice"] + guests}, write="--wheel" not in sys.argv)
     HOLDS = os.path.join(P.D, "holds")
     os.makedirs(HOLDS)
     P.extra = {"alice": {"HUDDLE_FAKE_HOLD_DIR": HOLDS}}

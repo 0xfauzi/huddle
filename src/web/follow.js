@@ -449,6 +449,7 @@ S.mayJoin=sid=>(hostedOf(sid)?.may_join||hostableOf(sid)?.may_join||[]).map(m=>(
  if(s&&s.mine)return!!(hostedOf(sid)||hostableOf(sid)||haltOf(sid)||leftOf(sid)||MEM.last.has(sid));
  if(leftOf(sid)||haltOf(sid))return true;
  /* a teammate's session this computer was in as a guest, ended: the live drawing shows what it kept of it */
+ if(C.liveEnd?.(sid)?.role==='guest'&&C.stale9?.(sid))return false;
  if(s&&s.role==='guest'&&s.end&&!s.hosted&&!joinedOf(sid)?.joined)return false;
  return!!(joinedOf(sid)||[...FOL.values()].some(F=>F.sid===sid)||s&&gotWatch(s.person,s).length)};
 S.open=o=>{{const j=joinedOf(o.sid);if(j?.joined&&![...FOL.values()].some(F=>F.sid===o.sid&&F.on))follow(j.host,o.sid).auto=true}if(o.sid&&o.sid!==UI.sid){UI.sid=o.sid;UI.pick=null;UI.all8=false;UI.err=null;UI.joinErr=null;UI.box=''}if(o.follow){const s=sessOf(o.sid);if(s)follow(s.person,o.sid)}hloop()};

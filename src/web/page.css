@@ -2416,3 +2416,5 @@ header.kl9>.kb9,header .kl9>.kb9,header .kl9>.told9a .kb9{align-self:center;marg
 .fa8{transition:opacity .2s}.fa8.wt8{opacity:0}#todo .rch9{margin:8px 0 4px}
 #leave{transition:opacity .12s}#leave.wy8{opacity:.4;pointer-events:none}
 .rj9{display:grid;gap:2px;width:300px;max-width:100%}.rj9 .g{font-size:14px;color:var(--mid)}
+#map.wend8 #todo,#map.wend8.hend8 #next .sub,#map.wend8:not(.hend8) #next>*{opacity:0}#map.send8 #todo,#map.send8.hend8 #next .sub,#map.send8:not(.hend8) #next>*{animation:door9 .26s var(--l9,0s) both}
+#todo>.rch9{margin:-8px 0 -10px 22px}
