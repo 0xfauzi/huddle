@@ -241,7 +241,7 @@ F.after=(P,V,g={})=>{if(!P||P.loose||!HUD.state?.team)return;if(ui.proj!==P.name
  if(!SEC){SEC=h('section',{cls:'hap9',id:'feed9','aria-label':'What happened today, and now'});
   IO=new IntersectionObserver(es=>{for(const e of es){ui.shown=e.isIntersecting;if(ui.shown)settle();else note(cur())}},{threshold:.2})}
  /* two columns on the day's own lines: the account under the strands, now under the ends; one under the other when narrow or with a panel open */
- const one=g.sm||!!C.side();SEC.classList.toggle('one',one);SEC.classList.toggle('side',!g.sm&&!!C.side());
+ const one=g.sm;SEC.classList.toggle('one',one);
  const was=HELD;HELD=null;const keep=was?was.y:LIST?LIST.scrollTop:0;cv.after(SEC);if(LIST)LIST.scrollTop=keep;IO.observe(SEC);
  top(P,V);if(was?.at?.isConnected)was.at.focus({preventScroll:true});paint();people();if(FIRST||!ASKING)ask().then(n=>{if(n)paint()})};
 /* asked again while a project day is shown and the tab is in front; ages move on each minute */
