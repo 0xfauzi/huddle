@@ -126,6 +126,7 @@ def body():
     press("alice", "Show both answers")
     th = threads()
     P.check("opened, the thread shows all its answers", th and th[-1]["a"] == 2, th)
+    time.sleep(1)  # (the rows glide to their place first)
     j = js("alice", JOINS)
     P.check("each thread is one line, from the question's dot into each answer's dot", j and all(
         x["paths"] == 1 and x["inside"] and x["ends"] == x["dots"] - 1 and x["off"] < 1 for x in j), j)
