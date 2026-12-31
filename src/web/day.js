@@ -35,7 +35,7 @@ let ahead9=0;S.after=(P,V,g)=>{if(!PJ&&!loadingP)loadP();
    cdT?D.wcode(cdT.code,'The rule would wait for you: Claude Code asks you before each of these calls.',()=>D.hide('gate-top')):/* (its two ways out stand beside it, as the kit draws actions: the rule's panel is "Change the rule", not a second Settings) */h('span',{cls:'g9topa'},HUD.kit.act('person','Wait for you instead',()=>D.ask('gate-top',API.gateSet(P.name,p.gate.rules,[YOU9],p.gate.wait_s)).then(r=>{if(r.ok&&!r.confirm)loadP()}),{key:'gate-top:you:'+P.name}),HUD.kit.act('set','Change the rule',()=>C.openSide({p9:P.name}),{key:'gate-top:set:'+P.name,label:`Change the rule: settings of ${P.name}`})));
   if(who)who.append(say);else V.prepend(say)}}
  /* a day where nothing ran says so with one Start a session, which opens this row (as design3's made project) */
- /* with a panel open the New session row and This week fold away: the day goes straight to Earlier (DECISIONS 24, ?p9=proj-panel) */if(C.side())return;
+ /* narrow: with a panel open, which is the page then, the New session row and This week fold away */if(g.sm&&C.side())return;
  const empty=!C.$('#cv',V),past=C.$('#past',V),put=e=>past?V.insertBefore(e,past):V.append(e);
  /* This week stays when the seven days had work (sum.js gives nothing when they had none) */const week9=()=>{const wk=HUD.screens.sum?.before?HUD.screens.sum.before(P.name):week(P);if(wk)put(wk)};
  /* work asked for and handed over, before This week (tasks.js) */const tasks9=()=>{const t=HUD.tasks?.section(P,g);if(t)put(t)};
@@ -338,7 +338,7 @@ function newSession(P,g){let go;const me=C.me(),st=ui.ns[P.name]||(ui.ns[P.name]
  const others=P.people.filter(q=>!q.me).map(q=>q.name),codex=st.agent==='codex',fold=ui.picking===P.name;
  /* a typed folder Huddle has checked: the sentence names it, and its own "Start in" under the field is the one start (no second "Start it") */
  const ckd=fold&&ui.checked&&!ui.checked.error&&!ui.checked.wait&&ui.checked.path===ui.typed.trim()?ui.checked:null;
- const sm=g.sm,side=!!C.side()&&!sm,w=g.W-g.pad*2-(side?404:0),nx=sm?w-14:Math.max(260,g.cw-28);
+ const sm=g.sm,side=false,w=g.W-g.pad*2,nx=sm?w-14:Math.max(260,g.cw-28);
  const sec=h('section',{cls:'nsec'+(fold?' fold':''),id:'newsess','aria-label':'New session'});
  /* Codex is offered only where it is found: its sentence sends the person to a terminal, true only where Codex is */
  const hasCodex=codex||(HUD.state?.agentsFound||[]).includes('codex'),AG=hasCodex?[['claude-code','Claude Code'],['codex','Codex']]:[['claude-code','Claude Code']];
