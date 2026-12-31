@@ -80,12 +80,17 @@ async function point(){const f=P.form;if(!f||P.busy)return;if(!P.words.trim()){d
 async function unpoint(){P.mine=null;try{await post({op:'unpoint',session:P.sid})}catch(e){}read(P.sid)}
 
 /* ---- at each person's strand: Follow, and who follows whom ---- */
+/* only someone who is in the session now: not one who left, is not reached or was taken out */
+const inIt=(S,p)=>S.info?.people?S.info.people.some(x=>x.name===p&&x.connected!==false):!!S.people?.includes(p);
 function ends(S){const F=P.follow,fo=F.following,fs=F.followers||[];if(!P.read)return;
  for(const e of document.querySelectorAll('#ends .end[data-p]')){const p=e.dataset.p;e.querySelector('.pfw9')?.remove();
   /* a phrase that starts with a comma goes inside the row's last word, so the row's gap does not part it from the comma */
   const at=x=>{const w=[...e.querySelectorAll(':scope>span:not(.pfw9)')].pop()||e.querySelector(':scope>b');w?w.append(x):e.append(x)};
+  /* writing together: the row has one line under the name for what one does now, and the eye beside the name follows and stops */
+  if(e.classList.contains('wt9')){const sp=e.querySelector(':scope>b+span');if(p===me()){if(fs.length&&sp)sp.textContent=[sp.textContent,`${and(fs)} follow${fs.length>1?'':'s'} you`].filter(Boolean).join(', ');continue}
+   if(!inIt(S,p))continue;const on=fo===p,b=HUD.kit.act('see',on?'Following':'Follow',()=>follow(on?'':p),{key:'follow:'+p,label:on?`Stop following ${p}`:`Follow ${p}: your view goes where theirs goes`});b.setAttribute('aria-pressed',String(on));const w=h('span',{cls:'pfw9 pf9'+(on?' on':'')},b);w.style.setProperty('--who',C.col(p));sp.after(w);continue}
   if(p===me()){if(fs.length)at(h('span',{cls:'pfw9'},`, ${and(fs)} follow${fs.length>1?'':'s'} you`));continue}
-  /* only someone who is in the session now: not one who left, is not reached or was taken out */if(S.info?.people?!S.info.people.some(x=>x.name===p&&x.connected!==false):!S.people?.includes(p))continue;
+  if(!inIt(S,p))continue;
   fo===p?at(h('span',{cls:'pfw9 pf9 on'},', you follow ',lnk('Stop',()=>follow('')))):(x=>{/* a row with a band: beside the name, so it takes no line of its own */const k=e.querySelector(':scope>.kn9');k?k.before(x):e.append(x)})(h('span',{cls:'pfw9 pf9'},lnk('Follow',()=>follow(p),{'aria-label':`Follow ${p}: your view goes where theirs goes`})))}}
 
 /* ---- the session's column ---- */

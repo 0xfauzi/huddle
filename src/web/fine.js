@@ -30,10 +30,10 @@ F.at=(S,q,o={})=>{const st=strip();if(!st||!q?.id||q.kind==='question'||q.kind==
  inp.value=draft.get(q.id)||'';inp.oninput=()=>{draft.set(q.id,inp.value);inp.classList.toggle('on9',!!inp.value)};inp.classList.toggle('on9',!!inp.value);
  inp.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();tell(q.id,true,inp)}e.stopPropagation()};
  /* the word is behind a link after the buttons, as drawn: open once asked for, or once something was written */
- const open=OPEN.has(q.id)||!!inp.value,add=h('button',{cls:'say add9',on:()=>{OPEN.add(q.id);add.replaceWith(inp);inp.focus()}},`Add a word for ${host}`);
+ const open=OPEN.has(q.id)||!!inp.value,add=HUD.kit.act('pen','Add a word',()=>{OPEN.add(q.id);C.redraw();requestAnimationFrame(()=>document.getElementById(id)?.focus())},{key:'fw:'+q.id,label:`Add a word for ${host}`});
  const where=o.terminal?`in ${S.ag==='Claude'?'Claude Code':S.ag} on ${host}\u2019s computer`:`on ${host}\u2019s computer`;
  return h('div',{cls:'fine9'},h('div',{cls:'btns'},h('button',{cls:'k s',on:()=>tell(q.id,true,inp)},`Tell ${host} it is fine`),h('button',{cls:'k o s',on:()=>tell(q.id,false,inp)},`Tell ${host} to deny`),open?null:add),open?inp:null,
-  h('p',{cls:'inherit'},`${host} answers ${where}. Your word goes to ${host}, not to ${S.ag}.${o.since?` Waiting since ${o.since}.`:''}`))};
+  o.said?null:h('p',{cls:'inherit'},`${host} answers ${where}.`))};
 const OPEN=new Set;
 /* what guests said of request q since it came, the newest of each person: for everyone in the session, the host first */
 F.said=(S,q,mine)=>{const it=S.L?.items||[];if(!q?.id)return null;let i=it.findLastIndex(x=>x.event?.e==='ask'&&x.event.request===q.id);if(i<0)return null;const by=new Map;

@@ -113,6 +113,8 @@ I.askLabel=(sx,one,nm)=>{const a=I.asks.get(sx.id);return a?.busy?'Asking':a?(on
 I.askAct=(host,sx,proj)=>{const a=I.asks.get(sx.id);if(a?.busy)return;if(a)I.note(sx,proj);else I.askJoin(host,sx,proj)};
 
 /* page.js, once per draw of a live session: o = {at, todo, kids, tiny, me, n} */
+/* whether another invitation can be made now, as the press that opens the form for it (room.js: Ask someone in, Someone new) */
+I.can=sid=>{const L=I.lists.get(sid);return L&&!L.some(x=>x.state==='waiting')?()=>{I.open=sid;I.openMay='write';requestAnimationFrame(()=>document.querySelector('.iv9mk [role=radio][aria-checked=true]')?.focus())}:null};
 I.place=(S,o)=>{if(!S?.live||!S.sid)return;const sid=S.sid;if(o.me)read(sid);
  if(!o.me){if(S.host)heard(S,S.host);/* in now: an empty note asking to join this session has nothing left to say, and would stand over the session's own field */const ab=W()?.about?.();if(ab?.place?.session===sid&&!ab.written){I.asks.delete(sid);requestAnimationFrame(()=>{W().close();C.redraw()})}guestCheck(S,o.todo);return}
  const L=I.lists.get(sid);if(!L)return;const w=L.filter(x=>x.state==='waiting'),row=!S.turns.length&&!o.tiny&&w.length===1;

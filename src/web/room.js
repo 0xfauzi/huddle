@@ -48,19 +48,19 @@ R.waits=()=>(S0().waits||[]).filter(w=>!HUD.fine?.is(w)&&w.kind!=='wheel');
 
 /* ---- one's own session: asking someone in ---- */
 const teammates=()=>team().slice().sort((a,b)=>(b.online-a.online)||a.name.localeCompare(b.name));
-function askForm(S){const f=R.form,lab=S.s?.label||S.label||'this session',ps=askable(S),to=f.to;
+function askForm(S){const f=R.form,lab=S.s?.label||S.label||'this session',ps=askable(S),to=f.to,inv=HUD.invited?.can?.(S.sid);
  const ta=document.getElementById('room9why')||h('textarea',{id:'room9why',maxlength:500,rows:1,placeholder:'What should they look at?','aria-label':'Why (they read it first)'});ta.value=f.words||'';
  ta.oninput=()=>{f.words=ta.value;ta.style.height='0';ta.style.height=ta.scrollHeight+'px'};ta.onkeydown=e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)&&to){e.preventDefault();send()}e.stopPropagation()};
  const send=()=>act({act:'knock',to,session:S.sid,words:f.words||''},()=>{R.form=null});
  const who=p=>{const b=btn(p.name,()=>{f.to=p.name;C.redraw();setTimeout(()=>document.getElementById('room9why')?.focus(),30)},'k o s'+(to===p.name?' onx':''),{'aria-pressed':String(to===p.name)});b.style.setProperty('--who',C.col(p.name));return b};
  const p=to&&person(to),old=p&&p.huddle==='old',off=p&&!p.online;
- return h('div',{cls:'ask9 room9f'},h('h3',{},`Ask someone in to look at ${lab}`),h('div',{cls:'pp9'},ps.map(who)),
+ return h('div',{cls:'ask9 room9f'},h('h3',{},'Ask someone in'),h('div',{cls:'pp9'},ps.map(who),/* someone who is not in the team: by an invitation, in the same place */inv?HUD.kit.act('plus','Someone new',()=>{R.form=null;R.err=null;inv();C.redraw()},{key:'room:new:'+S.sid,label:'Invite someone new'}):null),
   h('label',{cls:'lbx',for:'room9why'},'Why (they read it first)'),ta,
   off?say(`${to} is offline. It waits for ${to}\u2019s computer until ${lab} ends.`):old?say(`${to}\u2019s Huddle is too old for knocks: it reaches them as a message.`):null,
   R.err&&R.err.sid===S.sid?h('p',{cls:'say9 bad',role:'alert'},R.err.t):null,
   h('div',{cls:'btns9'},btn(to?`Ask ${to}`:'Ask\u2026',()=>to&&send(),'k s'+(to?'':' idle'),{disabled:to?null:'disabled'}),HUD.kit.ib('x','Not now',()=>{R.form=null;R.err=null;C.redraw()},{key:'room:close:'+S.sid,cls:'q'})))}
 /* who could be asked in: not who was asked and waits, nor who follows now */
-const askable=S=>{const s=R.sess(S.sid),x=[...R.expected(S),...(S0().asked||[]).filter(o=>o.session===S.sid&&(o.can||[]).length&&!/^(looking|shared)$/.test(o.stage)).map(o=>o.to)],f=s?.follows||[];return teammates().filter(p=>!x.includes(p.name)&&!f.includes(p.name))};
+const askable=S=>{const s=R.sess(S.sid),x=[...R.expected(S),...(S0().asked||[]).filter(o=>o.session===S.sid&&(o.can||[]).length&&!/^(looking|shared)$/.test(o.stage)).map(o=>o.to)],f=s?.follows||[];return teammates().filter(p=>!x.includes(p.name)&&!f.includes(p.name)&&/* (who is in it already is not asked in) */!(S.people.includes(p.name)&&(!S.here||S.here.has(p.name))))};
 /* the knock as it stands, for its asker: who, where it is, and what can still be done */
 function askedLines(S){const out=[],now=Date.now();
  /* the newest knock to each person only (the strip lists the newest first): an older one that settled says nothing more */
@@ -115,7 +115,7 @@ document.addEventListener('input',e=>{const t=e.target;if(t?.id!=='msg'||!R.stri
  const now=Date.now();if(wOn!==sid||now-wAt>700){if(wOn&&wOn!==sid)wOff();wOn=sid;wAt=now;A.together({act:'writing',session:sid,on:true}).then(r=>{/* (the strip may not come again for this person's own mark: the answer says who sees it) */const by=r?.ok&&r.seen_by||[];R.wl=wOn===sid&&by.length?{session:sid,seen_by:by,line:`${C.list(by)} ${by.length>1?'see':'sees'} that you are writing, not the words.`}:null;writeLine()}).catch(()=>{})}
  clearTimeout(wT);wT=setTimeout(wOff,1400)});
 document.addEventListener('focusout',e=>{if(e.target?.id==='msg')wOff()});
-function writeLine(){const n=document.getElementById('next'),w=S0().writing||(wOn?R.wl:null),on=w&&w.session===R.cur&&(w.seen_by||[]).length&&w.line;let e=n?.querySelector('.room9w');
+function writeLine(){const n=document.getElementById('next');if(n?.querySelector('[data-k^="mode:sees:"]')){/* (the line over the box says it, writing.js) */n.querySelector('.room9w')?.remove();return}const w=S0().writing||(wOn?R.wl:null),on=w&&w.session===R.cur&&(w.seen_by||[]).length&&w.line;let e=n?.querySelector('.room9w');
  if(!n)return;if(!on){e?.remove();return}if(!e){/* in the box's own label line, so nothing moves when it comes and goes */e=h('span',{cls:'room9w','aria-live':'polite'});const l=n.querySelector('label[for=msg]');if(l)l.prepend(e);else n.prepend(e)}if(e.textContent!==w.line)e.textContent=w.line}
 
 /* the header's black line (told.js) counts and says a knock where the screen in view does not draw it */
