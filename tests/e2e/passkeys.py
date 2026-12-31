@@ -731,7 +731,7 @@ try:
         browser("size", who="alice", width=1100, height=800, dark=False)
 
     browser("place", who="alice", place="computer")
-    browser("press", who="alice", name="Network, storage", quick=True)
+    browser("press", who="alice", name="Network, storage, leaving", quick=True)
     browser("press", who="alice", name="How computers connect:…", quick=True)
     browser("press", who="alice", name="Our own server…", quick=True)
     browser("fill", who="alice", label="The relay’s address", value=url)

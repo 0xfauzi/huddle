@@ -15,12 +15,23 @@ and the reference differ, this text decides. A rule that cannot hold is changed 
 
 ## Project
 - Project names in the header (only projects this person is in), with the number of live sessions of the others. Then one line of people with what they may do in plain words.
-- One drawing of the day: every session is a strand on the same clock, from its real start to its end or to now. A vertical line marks now. The name, one line of text and the agent and computer sit where the strand begins.
+- One drawing of the day, in three columns that hold for every row, whatever its hour: at the left the name, one line of
+  text and the agent and computer; then the clock, where every session is a strand from its real start to its end or to
+  now; at the right, in the frame's own column (360 px, 28 from the window's edge), what is true now and what to do. All
+  three hang from one line, the strand's. A row is as high as its highest part, and the next begins 26 px under it. A
+  vertical line marks now. Nothing of it moves when a panel opens: the panel stands over the right column.
+- The first row is New session: the folder it starts in, how it asks, and Start it. Its folder opens "Where it starts" in
+  the panel: the folders sessions ran in, and one typed. An empty day has one "Start a session" instead.
+- Beside the people: Write, Ask for work, Hand over; at the right column's edge "What happened", with how many of its
+  lines are new, which goes to the account under the day.
 - What a strand may show: for a session this person hosts or takes part in, who drove and when. For any other session only what Huddle already shares: one thin strand in the host's colour that swells where activity was, and changed files. Never the prompts, commands, output or drivers of a session the person is not in.
 - The line of text is the status a session set with `huddle status` if there is one, else the latest prompt (own or joined sessions), else the changed files. The branch goes on the small line after the agent.
 - Messages: a line leaves the sender's strand in the sender's colour and joins the receiver's. Not yet delivered: it stops short with an open ring. Held: it stops at a black bar. Pointing shows the text and its reply; a click opens the conversation. The number under a session opens the same by keyboard. Only messages sent or received by this person's own sessions. The word is "Given to dana's Codex", never "read".
 - Sessions that write to each other, or changed the same file, lie next to each other; a session where something waits for this person goes first. The order is set when the page opens and does not change by itself; new sessions are added at the end.
-- At the right, level with each session: what waits for this person, or what is true now.
+- At the right, level with each session: what waits for this person, or what is true now, then in one line what one can do
+  there: a button, then icons. A running session that has not been heard of for 15 minutes says so behind what it says it
+  does ("Working, last news at 20:14"); a message of one's own that is held on the other's computer is said on the row it
+  went from. What waits is answered first: hosting is not offered on a row where something does.
   **Built:** a teammate's session that is live cannot be told from one that is not (the `live_state` broadcast to
   every machine with a grant is not built), so "Join" is offered on every running session of a teammate who gave this
   person watch-full in the project.
@@ -34,45 +45,34 @@ and the reference differ, this text decides. A rule that cannot hold is changed 
   and there plus and minus zoom, the arrows move by a quarter, Home goes to the day's start, End or N back to now, 0
   to the whole day. Five minutes is the least shown. A window that ends at now follows now; one that ends in the past
   stays there whatever arrives, its end time grey where now was, and "Back to now" before the three words. Strands
-  that run on past the left edge run off the page; at the right they end with the window (no fades). Sessions with nothing in the window leave the drawing
+  that run on past an edge of the window end there, flat (no fades); where the names stand above the clock, a narrow
+  window, they run off the page's left edge. Sessions with nothing in the window leave the drawing
   (never one that waits for this person) and are named once under it, each name bringing the window to its session;
   while a hand moves the window the rows stay as they were and are counted again when it lets go. The window is kept
   per project for the tab: opening a session and coming back finds it. A session's target is at least 28 px wide
   around its true span; its drawn length stays true. The change of window from the words and keys is a soft slide of
   320 ms; none with reduced motion.
-- The room for a row's words (issue 28): a row's name, what it does (two lines) and its line of where and whose stand
-  left of the strand's start when they fit there in one, two and one lines, measured in the page's type; otherwise
-  above the strand, where the drawing's width is theirs. What a session does, cut at two lines, is read whole where
-  the keyboard or the pointer is on its name.
-- What happened, and now (issues 30 and 32, `src/web/feed.js`). Above the day, between the people line and the
-  hours, one line says what is true now ("3 sessions are open; 2 things wait, one for you; bob's xps is away. All of
-  today, 4 new") over the three newest lines, so that both show in the window as the page opens, at 1440x900 and at
-  1280x640; it costs the day 112 px and scrolls away. (Kept at the window's foot instead, it covered the day's last row
-  and its buttons at every scroll position.) Under the drawing, two columns. Left, "What happened today": one line each
-  in time order, the time, a short strand in the person's colour, and what in plain words ("bob's deploy-fix changed
-  run.sh", "You started migrations and asked: ...", "dan's rate-limit changed limit.rs and config.rs, and ended"); what
-  one session did in one minute of the clock is one line (on the busy world 56 lines become 43). A line's session name
-  opens its session or turn (yours, or one you joined) or a teammate's row. It follows the newest while the reader is at
-  its end; scrolled up, or with the pointer or keyboard on it, it holds still and counts what came ("3 new lines since
-  you scrolled up. Go to them"); a row cut by the list's edge is faded whole. The filters stand open above it: whose
-  sessions (the people in their colours, pressed again for everyone), what (All, Files, Turns, Starts and ends), which
-  agent where there is more than one, and, only
-  where there is more than one to choose from, in which repository, on which branch and changing which file (the 20
-  changed last, each by as much of its path as tells it apart). A line's branch is the one its turn began on, which
-  only the computer it ran on keeps: a teammate's is "a branch not known here", never guessed, and with a branch chosen
-  the lines left out for that are counted. What matches nothing says so ("Nothing that happened in api today matches
-  what you chose."), and "Show everything" (a cross, there only while something is chosen) takes all choices back in
-  one press. A choice of up to four stands open; more (branches, files) opens a list. The strands above are not narrowed.
-  A line that reached this computer late keeps its own row
-  and says when it came and from which computer; a time the page could not reach Huddle, or Huddle started again, is a
-  line of its own. Right, "Now": what waits (for you, and what a session of the project waits for), each open session
-  with what it last did and how long ago, work the person asked for that is finished or declined ("One thing is new
-  for you", until they read it), the project's computers that are away and for how long. Where a fact came
-  from is said where it matters: late news, a computer that is away. Nothing is said from silence: "was last heard from
-  at 13:00", never idle, stuck or done; the agent's own busy or idle is said as its agent's word. With only a mailbox:
-  that a mailbox does no work, so nothing says what its person does. Each session name leads to its row, which keeps
-  its buttons. A teammate's session one is not in shows only that it started, the files it changed and that it ended,
-  as its strand does.
+- What happened today (issues 30 and 32, `src/web/feed.js`). Under the day and under work asked for: one line each in time
+  order, the time, a short strand in the person's colour, and what in plain words ("bob's deploy-fix changed run.sh", "You
+  started migrations and asked: ...", "dan's rate-limit changed limit.rs and config.rs, and ended"); what one session did
+  in one minute of the clock is one line. A line's session name opens its session or turn (yours, or one you joined) or a
+  teammate's row. It follows the newest while the reader is at its end; scrolled up, or with the pointer or keyboard on
+  it, it holds still and counts what came ("3 new lines since you scrolled up. Go to them"); a row cut by the list's edge
+  is faded whole. The newest 150 lines are drawn, and 150 more each time one reads up to the first; a line that says what
+  it said is not drawn again. With more than twelve lines, what to choose from stands beside them in the right column:
+  whose sessions (the people in their colours, pressed again for everyone), what (All, Files, Turns, Starts and ends),
+  which agent where there is more than one, and, only where there is more than one to choose from, in which repository, on
+  which branch and changing which file (the 20 changed last, each by as much of its path as tells it apart). A line's
+  branch is the one its turn began on, which only the computer it ran on keeps: a teammate's is "a branch not known here",
+  never guessed, and with a branch chosen the lines left out for that are counted. What matches nothing says so ("Nothing
+  that happened in api today matches what you chose."), and "Show everything" (a cross, there only while something is
+  chosen) takes all choices back in one press. A choice that fits one line stands open; a longer one opens a list. The
+  strands above are not narrowed. A line that reached this computer late keeps its own row and says when it came and from
+  which computer; a time the page could not reach Huddle, or Huddle started again, is a line of its own. A teammate's
+  session one is not in shows only that it started, the files it changed and that it ended, as its strand does.
+- What is true now is said once, on the day's rows, never in a list beside them: who runs, what waits, whose computer is
+  away. Nothing is said from silence: the last news has a time, and is never idle, stuck or done; the agent's own busy or
+  idle is said as it says it.
 - Earlier days: a list under the drawing, of the sessions that ran in the project's repositories (the view's `earlier[].projects`). Empty project: one sentence that says what to do.
 
 ## Session, Turn, File
@@ -172,7 +172,8 @@ their rules, starts a session, and looks after this computer.
   do. Inside the live session the host sees the invitation under their strand (`invited.js`): Copy the invitation and Take
   it back (at once), icons with their words together, the message word for word; then who came by it, "Check that this is bob" (the twelve words) and "Invite
   someone else". Ask to join sends at once and stands in the session's row, right of now: how far one's strand is from the host's says how far
-  the ask has got; Add a note opens the writing panel; the host answers "Let bob join".
+  the ask has got; Add a note opens the writing panel; the host answers "Let bob join". Asked from Team, it stays on Team: the same
+  strand stands under the person's name (and in their panel, with Add a note).
   Every step has a headline that is true for that step. Reading a link shows only what it holds (the team's name, how many computers it
   names); four words hold nothing to show, so the team shows once you are in. Each refusal Huddle tells apart has its
   own words. The first run connects your agents and puts the link on a dotted thread for someone new.
@@ -204,12 +205,17 @@ their rules, starts a session, and looks after this computer.
   sessions with Huddle's tools now, and the one thing to do: one prompt, or starting again a session that reaches Huddle
   without Huddle's tools; "Look again", beside the agent's name, while a prompt is awaited. What Huddle cannot know is said as not known, so Health
   does not count it again. All of it stays on this computer: event kinds, times and counts, no folder and no prompt
-  (`tests/e2e/reach_health.py`). Then the settings people change, as
-  sentences; health in one line unless something waits; and, behind "Less often", the rare settings, the record of
-  approvals with a check of a copy someone sent, leaving the team, and taking Huddle off. With nobody else in the
+  (`tests/e2e/reach_health.py`). From this computer's dot a strand goes on to each of the team's other computers, in its
+  person's colour: directly, through the relay (a ring on it), offline (grey to a ring), cannot connect (a bar); six at
+  most, what is wrong first. Over the agents, always in the same place, whether everything works. In the right column the
+  settings people change, in two groups: what reaches you, what teammates see. At its foot one door, "Network, storage,
+  leaving", to all that is rare: a list in the right column (Network, what this computer keeps, your mailboxes, every
+  check, the record of approvals with a check of a copy someone sent, the guide, keys for a relay server, another team,
+  leaving, taking Huddle off), and what is open of it at the left; in one column, under its own line of the list. The
+  browser's Back goes from there to the first screen in one step. With nobody else in the
   team, leaving ends it, so the action and its question say Delete (a bin) instead of Leave; own sessions stay. Team
   has the same action as an icon, and it asks the one question here. A session its host ended says its turns stay as
-  This computer keeps them, with Network, storage to delete them. Find searches what was said or changed, not actions.
+  This computer keeps them, with What this computer keeps to delete them. Find searches what was said or changed, not actions.
 - **How fast a computer answers.** A teammate's computer that is connected says it on Team and on This computer:
   "directly, 15 ms", "through the relay, 140 ms" (`D.way` in `draw.js`), to the nearest 5 ms, from 100 to the nearest
   10; no number when it is not known or was read more than a minute ago.
@@ -236,13 +242,13 @@ their rules, starts a session, and looks after this computer.
 - **The project day** gains "New project" (a plus beside the project's name, its name on hover and focus), the project's
   repositories under its people with a panel (people as strands joining the project's bundle, computers not in yet,
   repositories, the rules before an agent acts as a band of what waits with who may say yes and how long, ending the
-  project), a "New session" row, "This week" above "Earlier", refusing a request with a note, and a request that
+  project), a "New session" row, "Before today" above "Earlier", refusing a request with a note, and a request that
   waits for an approver who is away.
-- **Choosing a folder for a new session.** Redesigned from the design files: under the "New session" sentence, a list
-  of the folders this person's sessions of the project ran in on this computer, each with its last 14 days as a short
-  strand, its repository and when it was last used, chosen with the arrow keys as a radio group; another folder is typed
-  as its full path and Huddle says whether it is in a repository of the project. A browser cannot give a page a folder's
-  full path, so there is no folder dialog. The sentence changes with the choice.
+- **Choosing a folder for a new session.** The folder in New session's sentence opens "Where it starts" in the
+  panel: the folders this person's sessions of the project ran in on this computer, each a button with how many ran there,
+  the one it starts in marked by a short strand; another folder is typed as its full path and Huddle says whether it is
+  in a repository of the project. A browser cannot give a page a folder's full path, so there is no folder dialog. The
+  sentence changes with the choice.
 - **Huddle stopped.** A bar over whatever is open; the page behind fades; Huddle is looked for every few seconds and
   nothing moves while it waits. A planned restart says so, and the page comes back by itself with the code Huddle handed
   it, only if the next Huddle gives the answer the one before promised.
@@ -540,9 +546,9 @@ tell it again. At start, what waits that was never told and came in the last 15 
   gathered into it ("bob wrote to you, three times."); the same words twice in a minute wait a minute. The wheel is
   left to the session's own page when it is in view, which says "You drive now." itself. No sound.
 
-**Choosing, on This computer.** "What is for you shows on this screen", the four standing one under another: "with who
-and what, without anyone's words / with who and what, and the words / without names or words / not at all." The first is the default (issue 23:
-before it, the words showed unless one chose otherwise; a notification can be read by anyone near the screen). "Quiet for an hour" and "until tomorrow" (8:00 tomorrow), then "Quiet until 15:20. Show again now". What is on or off on
+**Choosing, on This computer.** "What is for you, on this screen" is a switch; on, under it "No names / Names / Names and
+words". Names is the default (issue 23: before it, the words showed unless one chose otherwise; a notification can be read
+by anyone near the screen). "Quiet" is no, an hour or until tomorrow (8:00), and says until when. What is on or off on
 This computer is a switch; a choice of four or fewer stands open; where Huddle's window cannot open, the side that
 shows teammates more cannot be chosen, and the page says so. When
 quiet ends, what came meanwhile and still waits is told once, together ("While it was quiet"). The tab's count is
@@ -555,7 +561,7 @@ request to answer or a message held; on), "Someone asks you to look or to join" 
 a bar whose two ends are pulled or moved with the arrows by a quarter of an hour, in this computer's time. All of it is
 the person's, on this computer only, in config.toml (`[notify.projects.api]`, keys `waits`, `finished`, `asks`, `answers`,
 `mute`, `quiet_from`, `quiet_to`); it never travels to teammates and needs no window, as it gives nobody more.
-- *Only the screen.* What is not shown still waits on the page, where it always does: Now, the tab's count and its
+- *Only the screen.* What is not shown still waits on the page, where it always does: its row, the tab's count and its
   place. A request is answered, refused or runs out by its deadline as before; no right, window or approval reads a
   project choice (`foryou.rs`, `gate`, is only asked before the computer's own notification). Finished turns are in
   What happened today, each with its session's link: that, with what waits, is where what was kept off the screen is
@@ -854,29 +860,30 @@ People): the name, where it is, whose, and when. The arrow keys go down them; pa
 ## Work asked for (`tasks.js`, daemon `tasks.rs`)
 
 A person, or an agent for its person, asks someone in the project for work, or hands their own work over. On the
-project day, one section after New session, "Work asked for", with the underlined words "Ask for work" and "Hand over"
-(only while someone else is in the project).
+project day, "Ask for work" and "Hand over" stand beside the project's people (only while someone else is in it) and open in
+the panel over the right column; what was asked stands under the day's rows, "Work asked for", only where something was.
 
 - **A task.** A title (120 letters at most), a goal, how both will know it is done, who asked and for whom (a person,
   or one of their sessions). It keeps a stable id; the same key twice is one task. It is kept in this computer's
   store and reaches the other computer when it is on; until then it says "Not on bob's computer yet. It goes when it
   is back." It carries no right: taking it approves, drives and watches nothing, and an agent reads it fenced, as
   information.
-- **Rows.** The New session row's geometry: the title and who asked whom right-aligned, a line as wide as New
-  session's to the now line, the state and what to do in the right column. The line: an open ring at now, not on their
+- **Rows.** The day's own columns: the title and who asked whom at the left, a line that ends on the now line, the state
+  and what to do in the right column. The line: an open ring at now, not on their
   computer yet; a ring where it stopped and a grey hair on, that computer is away; the black bar, it waits for you; a
   dot of the asker's colour, it is there; the owner's strand from that dot to now, someone has it. What is settled,
   or with someone who left the project, has no drawing: its words say it.
-- **Groups.** Waiting for you, Open, Blocked, With someone no longer in the project, and Done, declined or cancelled
-  (the last five; the rest behind "Show N more"). Filters stand open where there is a choice: the people in their
-  colours, and repository and branch as one of a few (a list where there are more than three). How old the news is shows past ten minutes, and the other computer being away says this is its last news.
+- **Order.** What waits for you, what is open, what is blocked, what is with someone no longer in the project, then what
+  is done, declined or cancelled (the last five; the rest behind "Show N more"). With more than six, filters stand open
+  where there is a choice: the people in their colours, repository and branch. How old the news is shows past ten minutes,
+  and the other computer being away says this is its last news.
 - **Asking.** A title is enough; without one, "It needs a title first." stands beside the button.
 - **Answers.** The one asked: Take it or Decline. Once taken, the next step stands first (Give the result; when
   blocked, Say how it goes) and the other answers beside it, all in view, each an icon with a short word. The asker:
   Cancel it (a cross) and,
   when it is blocked, "Answer bob", which opens Write to bob with the title and bob's words quoted.
 - **Handover.** A task with what remains, decisions made, tests run, files, repository, branch and revision. An agent
-  prepares it and nothing goes until the person reads it: "Read and send" turns its row into the form, whose fields
+  prepares it and nothing goes until the person reads it: "Read and send" opens it in the panel, whose fields
   are exactly what goes ("Fields left empty are not sent"); "Send to bob" sends it. A repository the project does not
   share, and its revision, are never sent.
 - **Being told.** A task asked of the person, and a handover their agent prepared, wait for them as the rest does:
@@ -885,9 +892,9 @@ project day, one section after New session, "Work asked for", with the underline
   the person chose words.
 - **What became of it.** The asker is told when someone else blocks, finishes or declines it, once, also across a
   restart ("bob is blocked on work you asked for in api"), under the project's "answers" choice. Until they read it
-  the header's line names the task as it does a message, where neither Now nor its row is in view. Blocked waits for
-  the asker: it is counted and stands in Now until it moves on. Finished and declined are new and wait for nothing: they are not
-  in the tab's count. Pressing its title in Now, opening its row, "Answer bob" or "Seen" reads it; that is kept on this
+  the header's line names the task as it does a message, where its row is not in view. Blocked waits for
+  the asker: it is counted until it moves on. Finished and declined are new and wait for nothing: they are not
+  in the tab's count. Opening its row, "Answer bob" or "Seen" reads it; that is kept on this
   computer, by the answer's id, so a newer answer is new again (`task_heads.read`).
 
 ## The guide (`guide.js`)
@@ -914,8 +921,8 @@ thing it is about, ending in an open ring, as pointing at a turn has it. It is n
   is never taken: Next and Leave the guide come right after the header, and a screen reader hears each step once
   ("Guide, step 2 of 5. A session. ..."). 260 ms from step to step; none with reduced motion.
 - **Once on a computer.** The page writes `guide_seen = true` to `config.toml` when the guide first comes. Computers
-  that had Huddle before the guide see it once too. Show the guide, on This computer under Less often and in Find,
-  brings it back, from the team on.
+  that had Huddle before the guide see it once too. Show the guide, on This computer among the rare things and in Find,
+  brings it back, from the team on. A reload in the middle goes on from the same step (kept for the tab only).
 - **The purpose first.** A page opened by a notification or an invitation has no guide until the person has gone on
   from there, to Team or a project.
 
@@ -1037,6 +1044,7 @@ Not here, because another part builds it: the relay (`team.relay`, the `relay` f
 - **Ask to join.** Offered on a running session of a teammate who has not given this person watch-full, if the session has
   a name. It opens the talk box with "Please ask dana whether I can join this session." for this person to change or
   send: it goes to that session's agent, as any message does, and gives no right. The host gives access from their own page.
+  (On Team and on the project's day it goes to the host's own page at once, and is drawn there.)
   Whether a teammate's session runs (`history.rs`, `Told`): it has not ended, its computer is reached, and that computer
   lists it as open or it said something since the computer is reached again and lately (2 minutes for Claude Code, whose
   sessions are all listed; an hour for others, as one that only its hooks tell of is not listed after a restart until
