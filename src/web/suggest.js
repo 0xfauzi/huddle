@@ -49,8 +49,8 @@ G.line=t=>h('p',{cls:'wh9'},t);
 G.from=(t,w=999)=>{if(!t.sug||t.sug===t.by)return'';const o=t.sug===C().me()?'your':t.sug+'\u2019s';return t.changed?(w<300?'':` from ${o} suggestion, changed`):w<200?'':` with ${o} words`};
 
 /* the dots and strokes on the drawing: one dot where each suggestion was made, one stroke where a turn came of one */
-G.braid=({S,Q,C:cols,yy,ww,tx,endOf,sv,col,lane,reach,swell9,DW,host,stop})=>{if(!S.live)return;const seen=[];
- for(const s of S.sugg||[]){const e=endOf[s.p];if(!e||S.driver===s.p&&s.ms>Date.now()-1e3)continue;const x=Math.min(e[1]-8,/* (the lane beside it has room before now) */Math.max(e[0]+16,Math.min(tx(s.ms),stop-92)));if(x<=e[0]+12||x>reach||seen.some(([p,q])=>p===s.p&&Math.abs(q-x)<11)||ww(s.p,x)>10/* they drive there: their band is no place for a dot */)continue;seen.push([s.p,x]);
+G.braid=({S,Q,C:cols,yy,ww,tx,endOf,sv,col,lane,reach,swell9,DW,host,cross=[],stop})=>{if(!S.live)return;const seen=[];
+ for(const s of S.sugg||[]){const e=endOf[s.p];if(!e||S.driver===s.p&&s.ms>Date.now()-1e3)continue;let x=Math.min(e[1]-8,/* (the lane beside it has room before now) */Math.max(e[0]+16,Math.min(tx(s.ms),stop-92)));/* the lane meets the band clear of where the driving changes hands: before it, or after it where there is no room */const k=cross.find(([a,z])=>x+80>a&&x+34<z);if(k){const b=k[0]-84,f=k[1]-30,free=x=>x>=e[0]+16&&!cross.some(([a,z])=>x+80>a&&x+34<z);if(free(b))x=b;else if(free(f)&&f<=Math.min(e[1]-8,stop-92))x=f}if(x<=e[0]+12||x>reach||seen.some(([p,q])=>p===s.p&&Math.abs(q-x)<11)||ww(s.p,x)>10/* they drive there: their band is no place for a dot */)continue;seen.push([s.p,x]);
   /* one round filled dot, a little wider than the strand, as drawn (moment 4) */
   Q.append(sv('circle',{class:'sg9',cx:x.toFixed(1),cy:yy(s.p,x).toFixed(1),r:5,style:`fill:${col(s.p)}`}));
   /* it waits: a lane of its author's colour leaves the dot and runs beside the band, a little short of it, as far as it has got; it goes in when it is sent */
