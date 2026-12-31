@@ -17,7 +17,7 @@ class Night(D.World):
 
 def day(P, who, name):
     P.open_huddle(who)
-    P.see(who, "What happened today", ms=20000)
+    P.see(who, "New session", ms=20000)
     time.sleep(1.5)
     out = {}
     for tag, w, h, dark in (("1440", 1440, 900, False), ("1280", 1280, 640, True), ("720", 720, 900, False)):
@@ -26,6 +26,7 @@ def day(P, who, name):
         time.sleep(0.6)
         P.shot(who, f"{name}-{tag}")
         out[tag] = P.do(who, "eval", js="""(()=>({rows:[...document.querySelectorAll('#proj section.sess')].map(e=>e.getAttribute('aria-label')),
+          open:[...document.querySelectorAll('#proj section.sess')].filter(e=>/(Running now|Working|Idle)/.test(e.innerText)).map(e=>e.getAttribute('aria-label')),
           past:[...document.querySelectorAll('#past li b')].map(e=>e.textContent),hours:[...document.querySelectorAll('#cv .hr,#cv .nw b')].map(e=>e.textContent),
           bumps:[...document.querySelectorAll('#proj section.sess')].filter(e=>/api-reference/.test(e.getAttribute('aria-label'))).flatMap(e=>[...e.querySelectorAll('svg path')]).map(e=>e.getBBox()).filter(b=>b.width>100&&b.height>12).length,
           out:[...document.querySelectorAll('#cv section.sess .over')].filter(e=>e.offsetLeft<-1||e.offsetLeft+e.offsetWidth>document.querySelector('#cv').offsetWidth+1).length}))()""")
@@ -50,11 +51,12 @@ def main():
         time.sleep(2)
         P.at(23, 58, -2)
         t, o = day(P, "alice", "before")
-        P.check("before midnight both sessions are open", "2 sessions are open" in t, t[:600])
+        P.check("before midnight both sessions are open, each said on its row", all(len(x["open"]) == 2 for x in o.values()), [o, t[:600]])
         P.at(0, 3, -1)
         for who in P.people:
             t, o = day(P, who, "after-" + who)
-            P.check(f"{who}, after midnight: both are still said to be open", "2 sessions are open" in t and "No session" not in t, t[:900])
+            P.check(f"{who}, after midnight: both are still said to be open", all(len(x["open"]) == 2 for x in o.values())
+                    and "Nothing ran" not in t, [o, t[:900]])
             for tag, x in o.items():
                 P.check(f"{who}, after midnight at {tag}: both stand on the day, once each, and inside the drawing",
                         len(x["rows"]) >= 2 and all(any(n in r for r in x["rows"]) for n in ("release-script", "api-reference"))
@@ -64,12 +66,12 @@ def main():
         P.at(10, 15, -1)
         time.sleep(2)
         t, o = day(P, "alice", "morning")
-        P.check("the next morning the quiet ones are still there", "3 sessions are open" in t, t[:900])
+        P.check("the next morning the quiet ones are still there", all(len(x["open"]) == 3 for x in o.values()), [o, t[:900]])
         P.check("... and the clock begins with the day's own work, not at midnight", o["1440"]["hours"] and
                 not any(h.startswith("0") and h < "09" for h in o["1440"]["hours"]), o["1440"])
         P.check("... the one that ended is an earlier one", "old-notes" in o["1440"]["past"], o["1440"])
         P.check("... what was done yesterday is said to be yesterday's, and not drawn at the same hour of today",
-                "last heard from yesterday 23:52" in t.replace("\xa0", " ") and o["1440"]["bumps"] == 0, [t[:2500], o["1440"]])
+                "last news yesterday 23:52" in t.replace("\xa0", " ") and o["1440"]["bumps"] == 0, [t[:2500], o["1440"]])
     except S.Step as e:
         P.check("the part ran to its end", False, e)
     finally:

@@ -36,8 +36,8 @@ let ahead9=0;S.after=(P,V,g)=>{if(!PJ&&!loadingP)loadP();
  const past=C.$('#past',V),put=e=>past?V.insertBefore(e,past):V.append(e);
  /* narrow, New session stands over the day (wide, it is the day's first row: S.newRow). A day where nothing ran says so with
     one Start a session, which opens it */
- if(g.sm&&(g.n||ui.nsOpen[P.name])){const ns=newSmall(P,g),at=(C.side()?.w9||C.side()?.n9||C.side()?.t9?C.$('#side',V):null)||C.$('.none',V)||C.$('#cv',V);at?at.before(ns):put(ns)}
- if(ui.nsOpen[P.name])C.$('.none .row9',V)?.remove();
+ if(g.sm&&(g.n||ui.nsOpen[P.name])){const ns=newSmall(P,g),at=(C.side()?.w9||C.side()?.n9||C.side()?.t9?C.$('#side',V):null)||C.$(':scope>.none',V)||C.$('#cv',V);/* (the panel's own parts say .none too) */at?at.before(ns):put(ns)}
+ if(ui.nsOpen[P.name])C.$(':scope>.none .row9',V)?.remove();
  /* work asked for and handed over (tasks.js), then the days before today (sum.js; nothing when they had no work) */
  {const t=HUD.tasks?.section(P,g);if(t)put(t)}
  {const wk=HUD.screens.sum?.before?.(P.name);if(wk)put(wk)}
