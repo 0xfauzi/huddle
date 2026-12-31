@@ -189,6 +189,9 @@ def part_first():
                 if later == 190000:
                     P.shot("bob", f"joined-later-{wd}")
         P.do("bob", "eval", js="(()=>{if(window.__now0)Date.now=window.__now0;HUD.screens.start.draw(true)})()")
+        # (the pointer on the headline: an icon under it turns by itself, which is no drawing)
+        P.do("bob", "hover", css="#start h1")
+        time.sleep(0.6)
         P.do("bob", "size", width=1440, height=900)
         P.do("bob", "eval", js="window.dispatchEvent(new Event('resize'))")
         P.do("bob", "size", width=1200, height=900)
