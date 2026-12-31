@@ -110,6 +110,7 @@ def main():
                 ap.wait_cap("alice", "Claude waits for bob to allow", 15) and "tell bob it is fine" in ap.cap("alice"), ap.cap("alice"))
         P.shot("alice", "fine-guest")
         # 2. alice: fine, with a word, from the page.
+        P.click("alice", "Add a word for bob", ms=8000)
         P.fill("alice", "A word for bob", "I asked for it")
         P.click("alice", "Tell bob it is fine")
         P.see("bob", "alice says: fine, I asked for it.", ms=15000)
