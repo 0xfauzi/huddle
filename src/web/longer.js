@@ -19,9 +19,12 @@ const label=S=>S.info?.label||S.s?.label||'this session';
 async function send(S,what,p){if(busy)return;busy=true;try{const r=await A.goOn(S.sid,what,p||'');if(r.confirm)C.showCode(S.sid,r.confirm,r.said,{longer:p});else if(r.said)C.say(r.said)}catch(e){C.alert9(e.message)}finally{busy=false;load(S.sid);C.redraw()}}
 const code=S=>C.CODES.get(S.sid);
 
+/* away for a moment (src/daemon/away.rs): their row says until when what they had is held for them, so this end is said in the column */
+const away=(S,p)=>(S.info?.away||[]).some(a=>a.person===p);
+
 /* the person's own row, on the host's page: until when, and what lets them go on */
 L.at=(S,p,host)=>{if(!host||!S.live||p===S.host)return null;const g=(state(S.sid).guests||[]).find(g=>g.person===p&&g.here&&g.until);
- if(!g?.soon||g.asked||code(S)?.longer===p)return null;
+ if(!g?.soon||g.asked||code(S)?.longer===p||away(S,p))return null;
  return h('span',{cls:'lg9'},`until ${C.hm(g.until)}`,act('again','Go on',()=>send(S,'on',p),'on:'+p,{label:`Let ${p} go on`}))};
 
 /* one whose time ran out did not leave */
@@ -33,7 +36,7 @@ L.lines=(S,host)=>{if(!S.live||!S.sid)return[];const d=state(S.sid),out=[];
   if(cd?.longer)out.push(h('div',{cls:'cw9b lg9c',role:'status'},h('strong',{cls:'mono'},cd.code),h('p',{},`Type this code into the window Huddle opened. Then ${cd.longer} goes on.`)));
   for(const p of who){if(cd?.longer===p)continue;const g=G.find(g=>g.person===p&&g.until),o=G.find(g=>g.person===p&&g.over),asks=(o||g)?.asked;
    if(asks&&!o?.back){const t=`${p} asks to go on in ${label(S)}`;out.push(h('section',{cls:'stop wh9s','aria-label':t},h('h3',{},t),h('p',{},o?`What you let ${p} do here ran out at ${C.hm(o.over)}.`:`What you let ${p} do here runs out at ${C.hm(g.until)}.`),h('div',{cls:'btns'},HUD.kit.btn('again',`Let ${p} go on`,()=>send(S,'on',p),{key:'lg:yes:'+p}),HUD.kit.btn('no','Not now',()=>send(S,'no',p),{key:'lg:no:'+p,open:1}))));continue}
-   if(!o)continue;
+   if(!o){if(g?.soon&&away(S,p))out.push(soft(`What you let ${p} do here runs out at ${C.hm(g.until)}.`),row(act('again',`Let ${p} go on`,()=>send(S,'on',p),'on:'+p)));continue}
    if(o.back){if(!o.here)out.push(soft(`${p} can join again.`));continue}
    const wr=!o.rights.includes('watch-full');out.push(soft(wr?`${p}\u2019s time to write ran out at ${C.hm(o.over)}.`:`${p}\u2019s time here ran out at ${C.hm(o.over)}.`),row(act('again',wr?`Let ${p} write on`:`Let ${p} back in`,()=>send(S,'on',p),'back:'+p),act('no','Not now',()=>send(S,'no',p),'rest:'+p,{label:`Not now: ${p}`})))}
   return out}
