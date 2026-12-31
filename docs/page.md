@@ -26,7 +26,7 @@ and the reference differ, this text decides. A rule that cannot hold is changed 
   lines are new, which goes to the account under the day.
 - What a strand may show: for a session this person hosts or takes part in, who drove and when. For any other session only what Huddle already shares: one thin strand in the host's colour that swells where activity was, and changed files. Never the prompts, commands, output or drivers of a session the person is not in.
 - The line of text is the status a session set with `huddle status` if there is one, else the latest prompt (own or joined sessions), else the changed files. The branch goes on the small line after the agent.
-- Messages: a line leaves the sender's strand in the sender's colour and joins the receiver's. Not yet seen: it stops short of theirs, dots across the gap when nothing can happen until somebody is back. Seen: a ring at their end. Answered: the two meet. Held: it stops at a black bar. Pointing shows the text and its reply; a click opens the conversation. The number under a session opens the same by keyboard. Only messages sent or received by this person's own sessions. The word is "Given to dana's Codex", never "read".
+- Messages: a line leaves the sender's strand in the sender's colour and joins the receiver's. Not yet delivered: it stops short with an open ring. Held: it stops at a black bar. Pointing shows the text and its reply; a click opens the conversation. The number under a session opens the same by keyboard. Only messages sent or received by this person's own sessions. The word is "Given to dana's Codex", never "read".
 - Sessions that write to each other, or changed the same file, lie next to each other; a session where something waits for this person goes first. The order is set when the page opens and does not change by itself; new sessions are added at the end.
 - At the right, level with each session: what waits for this person, or what is true now, then in one line what one can do
   there: a button, then icons. A running session that has not been heard of for 15 minutes says so behind what it says it
@@ -402,7 +402,7 @@ whether their page is open or not, and with their computer off (then it waits, a
   to that one). At the press the words stand in the exchange as a row on its way and the field is empty for the next;
   that same row then says how far it got. Its line is the
   writer's own strand, coming from the right towards the other's: the gap is how far it has got as far as Huddle knows, a
-  ring says it was seen, the two meet when it is answered, and it lies still while their computer is away. Older ones keep
+  ring says it was seen, the two meet when it is answered, and it lies still while their computer is away. The rows of Write follow the same rule. Older ones keep
   the same drawing, small and at rest. Refused, the words are back in the field, with the reason. The file icon
   takes what is written to Write, where files go with it. What your agents wrote to alice is in it too ("Your Claude Code in api-claude"), with her answers to them ("alice
   to your Claude Code in api-claude"), which went to that agent and are not yours to answer. It reads
