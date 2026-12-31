@@ -761,6 +761,12 @@ older Huddle) shows nothing and breaks nothing: a route that answers 404 is said
   where it worked, and its files under it, each with a mark at the minute it changed (`ats` in `GET /api/theirs`) and
   the last time in words. The strand of a session that ended is as long as its last turn's words, not the window.
   A file Huddle saw changed stands on the running turn as "changed" until the turn ends and its lines are counted.
+- **A session being read** (`S.pre9`) is drawn from what its day already knows: the band with its turns, the last question,
+  the files by name, and "Reading its turns" where the newest words will stand. What comes takes those places; the band
+  does not start over. It never says that nothing changed while it reads.
+- **Turn, File and back**: a line of the change that stood there stays (`codeAt`, `stood9`): it goes to its new place in its
+  cell, and new lines come in around it. While the whole file is read, the turn's own lines stand, and no older line is
+  given to anyone until that is known.
 - **A long change** (Turn, File) comes in parts: 150 lines of a file, then 1,000 at a press. Lines left out say how
   many they are; in File a press opens them, 100 from each side of a long stretch. A prompt is read whole in Turn, in a
   smaller size the longer it is; past 900 characters it is ten lines and Read the rest.
