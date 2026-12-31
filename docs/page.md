@@ -916,8 +916,9 @@ task's row keeps that strand until it is answered, and when it is taken the two 
   the task, so it is new once.
 - **A Huddle too old for tasks.** An ask made while it is known is refused with a sentence. One asked while that
   computer was away says so on its line once it is back: "It did not reach bob: bob's Huddle is too old to take tasks.
-  It goes by itself once bob updates Huddle.", with Write to bob beside it (a message with the task in it). It waits for
-  the asker, and the agent that asked is told.
+  It goes by itself once bob updates Huddle.", with Write to bob beside it (a message with the task in it). Until they
+  read it the header's line says it on every other page ("Review the login did not reach bob"), as what waits for them,
+  and the computer's own notification says it once, as an answer. The agent that asked is told.
 - **The notification.** A press opens the day of the task's project, at its row (`foryou.rs`, `Thing::opens`): so
   does a press on anything else that stands on one project's day.
 
