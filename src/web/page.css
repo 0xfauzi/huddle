@@ -2381,7 +2381,7 @@ body:has(#stop) #dock :is(#next,#mail9)>textarea{max-height:min(calc(round(down,
 header.finding9~#scroll,header.finding9~#dock{opacity:.28;transition:opacity .18s}
 @media(min-width:900px){header>h1:not(.sr),#plist>button[aria-pressed]{position:relative;top:-3px}}/* (the names' baseline on the tabs') */
 /* under an open panel nothing can be pressed or reached with the keyboard: it is there again, in its place, when the panel closes */
-@media(min-width:900px){#proj:has(#side:not(.in)) #cv :is(.en,.zr9),#p9:has(#side9) :is(.tm-r,.tm-acts){visibility:hidden}}
+@media(min-width:900px){#proj:has(#side:not(.in)) :is(#cv .en,#cv .zr9,.hap9go,.tsk9a,.hap9k),#p9:has(#side9) :is(.tm-r,.tm-acts){visibility:hidden}}
 @media(min-width:900px){#side9b~#find9f{margin-left:0}#waits:not([hidden])~#find9f{margin-left:28px}}
 /* the projects the row has no room for, under the header, over the page */
 #plist>.ka9.plm9b{align-self:center;margin:-8px 0}#plist button[hidden]{display:none}

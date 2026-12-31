@@ -72,12 +72,6 @@ Z.axis=(cv,o)=>{if(!G)return;const{h}=C(),cur=st(G.p),past=cur.mode==='pin'&&G.v
 Z.marks=(s,end)=>{const fine=s.minutes?.length>0,b=fine?MIN:s.bucket_ms||MIN,src=fine?s.minutes:s.activity||[],w=G?Math.max(b,(G.v1-G.v0)*MIN/96):b,k=Math.max(1,Math.round(w/b)),e=Math.max(s.start,end||Date.now()),g=new Map;
  for(const[i,c]of src){const j=Math.floor(i/k);g.set(j,(g.get(j)||0)+c)}
  return[...g].map(([j,c])=>({t:Math.max(s.start,Math.min(e,s.start+(j*k+k/2)*b)),w:c}))};
-/* the room a row's words need beside its strand (issue 28): the name on one line, what it does on at most two, the line
-   of where and whose on one; measured in the page's own type. Words that need more than the room left of the strand
-   stand above it, where the drawing's width is theirs */
-const RUL=document.createElement('canvas').getContext('2d');
-const wd=(t,f)=>{RUL.font=f;return RUL.measureText(String(t||'')).width};
-Z.need=(name,line,meta)=>Math.ceil(Math.max(wd(name,'600 21px Host'),Math.min(560,wd(line,'15px Host')/2+28),wd(meta,'13px Host'))+6);
 /* gestures over the day, set once on #proj: the wheel with Ctrl (and a trackpad's pinch, which Chromium sends so) zooms at
    the pointer, sideways wheel moves; over the hours the plain wheel zooms; a drag on the drawing moves it */
 let wired=false,endT=0;
