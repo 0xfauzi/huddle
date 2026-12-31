@@ -721,7 +721,7 @@ function heldWait(xs,o){const x=xs[0],ids=xs.map(v=>v.id);const[who,rest='']=Str
   ...(outOf(who)?[h('div',{cls:'row9 r0 qa9'},h('button',{cls:'lnk',on:async()=>{const r=await D.ask('notnow:'+x.id,API.held(false,ids));if(r.ok){C.say('Set aside.');C.refetch?.(100)}}},'Set it aside')),
    h('small',{cls:'hw9n'},`${who} is no longer in the team, so it cannot be given or answered. Your ${ag} has not seen it.`)]:[
   c?h('small',{cls:'cw9'},`Type ${c.code} into the window Huddle opened. Once you do, this page gives with one press while it is open.`):null,
-  h('div',{cls:'row9 r0 qa9'},D.win(D.btn(`Give it to ${all}`,give,'k s')),h('button',{cls:'lnk',on:()=>o.answer(reply)},`Answer ${who}`),h('button',{cls:'lnk',on:notNow},'Not now')),
+  h('div',{cls:'row9 r0 qa9'},D.win(D.btn(`Give it to ${all}`,give,'k s')),HUD.kit.ib('pen',`Answer ${who}`,()=>o.answer(reply),{key:'hw:answer:'+x.id,cls:'q'}),HUD.kit.ib('clock','Not now',notNow,{key:'hw:later:'+x.id,cls:'q'})),
   h('small',{cls:'hw9n'},xs.length===1?`${ag} gets it only if you give it.`:'They get it only if you give it.')]));
  w.style.setProperty('--who',col(who));return w}
 /* the one-word answers and their keys */
@@ -744,7 +744,7 @@ function shownWait(m,o,earlier=[]){told([m.id]);const p=String(m.from).split('/'
   m.files?.length?h('small',{cls:'mt9f mono'},m.files.join(', ')):null,placeOpen(m.place,p,p),
   /* one word answers it (moment 7): yes, later, no, sent at once as the answer, by a press or its key while the wait
      has the keyboard; Answer writes more. Only for what a person or agent wrote, not for an answer to you */
-  quick&&!ask?h('div',{cls:'row9 r0 qa9'},...QUICK.map(([k,word])=>D.btn(cap(word),()=>quickAnswer(m,p,word,earlier),'k s o',{title:`Answer ${word} (key ${k})`})),h('button',{cls:'lnk',on:()=>o.answer(reply)},'Answer'),h('button',{cls:'lnk',on:async e=>{const ids=[m.id,...earlier.map(x=>x.id)];ids.forEach(i=>seenNow.add(i));nextWait(e?.currentTarget);C.redraw();try{for(const i of ids)await API.seen(i);W.betweenAgain(p);C.refetch?.(100)}catch(e){ids.forEach(i=>seenNow.delete(i));C.say(e.message);C.redraw()}}},earlier.length?'Seen, all of them':'Seen')):
+  quick&&!ask?h('div',{cls:'row9 r0 qa9'},...QUICK.map(([k,word])=>D.btn(cap(word),()=>quickAnswer(m,p,word,earlier),'k s o',{title:`Answer ${word} (key ${k})`})),HUD.kit.ib('pen','Answer',()=>o.answer(reply),{key:'wt:ans:'+m.id,cls:'q'}),HUD.kit.ib('ok',earlier.length?'Seen, all of them':'Seen',async e=>{const ids=[m.id,...earlier.map(x=>x.id)];ids.forEach(i=>seenNow.add(i));nextWait(e?.currentTarget);C.redraw();try{for(const i of ids)await API.seen(i);W.betweenAgain(p);C.refetch?.(100)}catch(e){ids.forEach(i=>seenNow.delete(i));C.say(e.message);C.redraw()}},{key:'wt:seen:'+m.id,cls:'q'})):
   h('div',{cls:'row9 r0'},D.btn('Answer',()=>o.answer(reply),'k s'),D.btn(earlier.length?'Seen, all of them':'Seen',async e=>{const ids=[m.id,...earlier.map(x=>x.id)];ids.forEach(i=>seenNow.add(i));nextWait(e?.currentTarget);C.redraw();try{for(const i of ids)await API.seen(i);W.betweenAgain(p);C.refetch?.(100)}catch(e){ids.forEach(i=>seenNow.delete(i));C.say(e.message);C.redraw()}},'k s o')));
  /* letting them in is the answer the asking waits for: it leads the row, filled; Answer and Seen follow, outlined */
  const li=w.querySelector('[data-letin]');if(li){const row=w.querySelector(':scope>.row9'),hold=li.closest('.row9');row.querySelectorAll('button').forEach(b=>b.className='k s o');li.className='k s';row.prepend(li.closest('.nw9b')||li);hold.remove()}

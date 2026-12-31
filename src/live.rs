@@ -326,6 +326,20 @@ pub struct Info {
     /// Guests whose Huddle is older: they keep the wheel, and write only while the host hands it to them.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub older: Vec<String>,
+    /// The guests whose computer stopped answering a short while ago and who have what they had again if it comes back
+    /// in time (`daemon::away`). The host's views only.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub away: Vec<Away>,
+}
+
+/// A guest who is away, and what is held for them.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Away {
+    pub person: String,
+    /// `write` or `drive`.
+    pub may: String,
+    /// Held until then.
+    pub until: i64,
 }
 
 /// A guest who may write to the live session now.
@@ -872,6 +886,7 @@ pub fn for_guest(ev: &Event, home: &str) -> Option<Event> {
             i.folder = f(&i.folder, 1000);
             i.acting = false;
             i.queue.clear();
+            i.away.clear();
             // What waits: a prompt's words, cut as a prompt is when it goes in (it would show then anyway).
             for n in &mut i.next {
                 n.text = f(&n.text, MAX_PROMPT);

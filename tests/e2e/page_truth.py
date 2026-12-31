@@ -464,14 +464,10 @@ def part_days():
         time.sleep(2)
         P.do("alice", "eval", js="document.querySelector('button.nm[data-k=\"nm:bob\"]').click()")
         want = "bob worked in your projects today and on 3 of the 13 days before"
-        try:
-            P.see("alice", want, ms=20000)
-            ok = True
-        except Step:
-            ok = False
-        t = P.text("alice")
+        name = "document.querySelector('#side9 .strip9')?.getAttribute('aria-label')"
+        ok = bool(until(lambda: (P.do("alice", "eval", js=name) or "") == want, 20))
         P.check("alice's Team page counts bob's days as its strip draws them: today and 3 before", ok,
-                t[t.find("in your projects") - 300:][:600])
+                P.do("alice", "eval", js=name))
         P.says_true("alice", "days")
         P.shot("alice", "days")
     except Step as e:
