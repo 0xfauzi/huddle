@@ -6,11 +6,11 @@
    Each session that would get the message is a row. Its name sits above its own strand (their colour, at the right,
    flat where it meets now). Your line (your colour) leaves your strand, which comes down from the line under what you
    write, and runs toward theirs. How far it runs is the answer:
-     all the way, a dot on the joint ..... it gets it now
-     all the way, an open ring ........... it is there, read at the agent's next check or pause
+     short of theirs ...................... on its way, on their computer or screen: not seen
+     a ring at their end .................. seen, or an agent has it
+     the two meet ......................... answered
      to a bar in the holder's colour ...... its person holds it (black only when the holder is you)
-     to an open ring, their strand a hair . the session is not running; it waits there
-     not half way, an open ring ........... their computer is away: it waits on yours
+     dots across the gap .................. their computer is away, or the session does not run: it waits
      cut at the start ..................... not sent, and why
    Words appear only for what does not go now; what most rows share is said once, above them.
    Held for you is the same row turned round: their line comes in from the left in their colour, stops at a black bar,
@@ -178,7 +178,7 @@ function after(s){const r=ui.result[s.session];if(!r)return before(s);const at=r
 /* an answer to what was sent: a message to this person that answers it */
 const answerOf=id=>(C.view()?.messages||[]).find(m=>m.dir==='received'&&m.reply_to===id)||(C.view()?.shown||[]).find(m=>m.reply_to===id&&m.text)&&(x=>({at:x.at,body:x.text,id:x.id}))((C.view()?.shown||[]).find(m=>m.reply_to===id))||null;
 /* ---------- one row: how far it goes, drawn in 58 px, and beside it who and what in words ---------- */
-function row(o){const li=h('li',{cls:'mr9','data-stop':o.stop||'off','data-end':o.end||'','data-who':o.who,'data-line':o.line||me(),'data-strand':o.strand||o.who,'data-holder':o.holder||'','data-hair':o.hair?'1':'','data-k':o.k||'','data-live':o.live?'1':null});
+function row(o){const li=h('li',{cls:'mr9','data-stop':o.stop||'off','data-end':o.end||'','data-who':o.who,'data-line':o.line||me(),'data-strand':o.strand||o.who,'data-holder':o.holder||'','data-hair':o.hair?'1':'','data-k':o.k||'','data-live':o.live?'1':null,'data-got':o.got?'1':null,'data-gap':o.gap!=null?Math.round(o.gap*.2):null});
  li.style.setProperty('--who',col(o.who));if(o.faint)li.classList.add('off');
  const said=o.say||o.q?h('span',{cls:'mr9w'+(o.strong?' mg':''),'data-seen':o.seen||null,'data-seen-by':o.seen?o.who:null},o.say||null,o.q?h('q',{},C.marked(o.q)):null):null;
  const body=[h('span',{cls:'mr9s','aria-hidden':'true'}),h('span',{cls:'mr9c'},h('span',{cls:'mr9n'},o.label),o.after||null,said,o.more||null),/* pressed, it is taken out or put back: the mark at its end says which */o.press?HUD.kit.icon(o.faint?'plus':'ok',{size:20}):null];
@@ -320,7 +320,7 @@ function whoRow(sent,byPage){const K=HUD.kit,L=near(),all=byPage?peopleHere():[.
  const on=new Set(byPage?ui.pages:L.filter(s=>ui.chosen.has(s.session)).map(s=>s.person)),people=sent?all.filter(p=>on.has(p)):all;
  const set=(p,x)=>{if(byPage){const q=x?all.filter(y=>y===p||on.has(y)):ui.pages.filter(y=>y!==p);if(ui.pages.length===1)ui.place=null;pages(q);C.redraw();return}
   for(const s of L)if(s.person===p&&(x?s.status!=='offline':1))x?ui.chosen.add(s.session):ui.chosen.delete(s.session);if(x&&!L.some(s=>s.person===p&&ui.chosen.has(s.session)))for(const s of L)if(s.person===p)ui.chosen.add(s.session);ui.keep=null;ui.how='choose';ui.touched=true;anew()};
- const every=!sent&&all.length>2?K.ib(all.every(p=>on.has(p))?'off':'team',all.every(p=>on.has(p))?'No one':'Everyone',()=>{const x=!all.every(p=>on.has(p));if(byPage)pages(x?all:[]);else{ui.chosen=new Set(x?L.map(s=>s.session):[]);ui.how='choose';ui.touched=true}anew()},{key:'mw9:all',cls:'q'}):null,un=sent||byPage||ui.outside||ui.proj==null?0:offered(ui.proj,'choose').filter(s=>!s.inP&&!ui.chosen.has(s.session)).length,
+ const every=!sent&&all.length>2?K.act(all.every(p=>on.has(p))?'x':'team',all.every(p=>on.has(p))?'No one':'Everyone',()=>{const x=!all.every(p=>on.has(p));if(byPage)pages(x?all:[]);else{ui.chosen=new Set(x?L.map(s=>s.session):[]);ui.how='choose';ui.touched=true}anew()},{key:'mw9:all',cls:'q'}):null,un=sent||byPage||ui.outside||ui.proj==null?0:offered(ui.proj,'choose').filter(s=>!s.inP&&!ui.chosen.has(s.session)).length,
   more=un?K.ib('plus',`${cap(words(un))} more outside ${ui.proj}`,()=>{ui.outside=true;C.redraw()},{key:'mw9:out',cls:'q'}):null;
  return h('div',{cls:'mw9who',id:'mw9who',inert:sent?'':null},h('div',{cls:'mw9ps'},K.who({key:'mw9:who',label:'Who gets it',people,on,set}),every,more),
   K.one({key:'mw9:to',label:'The people themselves, or their agents',opts:[['people','People','person'],['agents',all.length===1&&all[0]!==me()?`Their agent${L.filter(s=>s.person===all[0]).length>1?'s':''}`:'Their agents','sessions']],at:byPage?'people':'agents',set:v=>v==='agents'?toAgents():toPeople()}))}
@@ -355,7 +355,7 @@ function rows(list,sent){const ul=h('ul',{cls:'mw9l'});
  for(const s of list){const on=ui.chosen.has(s.session)||ui.mode==='answer'||sent,m=on?(sent?after(s):before(s)):{stop:'off'},page=s.agent==='person',name=page?null:s.name;
   const r=ui.result[s.session],sc=sent&&r?.screen;const more=sc&&sc.shown!=null?h('span',{cls:'mr9x'},sc.shown?`Shown on ${whose(s.person)} screen.`:`Not on ${whose(s.person)} screen: ${String(sc.why||'it could not be shown').replace(/\.$/,'')}.`):null;
   const press=sent||ui.mode==='answer'?null:()=>{const was=ui.chosen.has(s.session);was?ui.chosen.delete(s.session):ui.chosen.add(s.session);/* (its person stays in view: a press puts it back) */ui.keep=s.person;ui.how='choose';ui.touched=true;ui.motion=was?'out:'+s.session:s.session;settle();C.redraw()};
-  ul.append(row({live:sent&&(m.stop==='through'&&m.end!=='ans'||m.stop==='held'),k:s.session,who:s.person,label:lab(s.person,name),stop:m.stop,end:m.end,holder:m.holder,hair:m.hair,faint:!on||m.stop==='cut',say:m.say,q:m.q,read:m.read?()=>readAnswer(m.read):null,seen:m.read?.id||null,strong:m.strong,more,
+  ul.append(row({got:sent&&m.end==='dot',gap:m.gap,live:sent&&(m.stop==='through'&&m.end!=='ans'||m.stop==='held'),k:s.session,who:s.person,label:lab(s.person,name),stop:m.stop,end:m.end,holder:m.holder,hair:m.hair,faint:!on||m.stop==='cut',say:m.say,q:m.q,read:m.read?()=>readAnswer(m.read):null,seen:m.read?.id||null,strong:m.strong,more,
    aria:`${Who(s.person)}${page?'':`, ${name}, ${AG(s.agent)}`}. ${on?(m.stop==='ask'?'Asking Huddle.':m.say||(sent?'Has it.':'Gets it now.')):'Left out.'}`,press}))}
  return ul}
 function readAnswer(m){const s=(C.view()?.sessions||[]).find(x=>x.id===m.from_session);/* reading the answer is having seen it: the pill and the title let it go */seenIds([m.id]);if(s)HUD.nav.session(s.id);else C.say(m.body)}
@@ -394,27 +394,23 @@ const R0=10,branch=(x0,y,X)=>`M${x0} ${y-R0}A${R0} ${R0} 0 0 0 ${x0+R0} ${y}H${X
 
 /* one row's line, mark and strand. from: 'trunk' (a branch off your strand at x0) or 'left' (held: from the edge) */
 function drawRow(back,front,li,g){const{y,x0,LW}=g,stop=li.dataset.stop,end=li.dataset.end,them=col(li.dataset.strand),line=col(li.dataset.line),faint=li.classList.contains('off');
- const hair=li.dataset.hair==='1';
- const st=hair?D.fibre(`M${S+8} ${y}H${E}`,them,1.6,{cls:'mr9st'}):sv('path',{d:HUD.clock.ribbon([{x:S,y,w:6},{x:E,y,w:6}]),class:'mr9st',style:`fill:${them}`});
+ const st=sv('path',{d:HUD.clock.ribbon([{x:S,y,w:6},{x:E,y,w:6}]),class:'mr9st',style:`fill:${them}`});
  if(faint)st.classList.add('faint');back.append(st);
- if(hair)front.append(D.ring(S+4,y,them,3.6));
  if(stop==='off'){
   /* just taken out: the line it had draws back toward your strand, then is gone */
   if(g.motion==='out:'+li.dataset.k&&!C.still.matches&&g.from==='trunk'){const b=D.fibre(branch(x0,y,S),line,LW,{cls:'mr9ln'});back.append(b);
    requestAnimationFrame(()=>{b.style.setProperty('--len',b.getTotalLength());b.classList.add('drawout')});b.addEventListener('animationend',()=>b.remove())}
   return}
- const X={through:S,held:S-10,wait:S-9,away:x0+16,cut:g.from==='left'?14:x0+20,ask:S}[stop];
+ /* the rule of draw.js reach: before it is seen the line stops short of theirs, as far as is known; a ring at their end says seen (an agent has it); answered, the two meet */const got=li.dataset.got==='1',X={through:end==='ans'?S:end==='dot'?S-6:S-(+li.dataset.gap||12),held:S-10,wait:S-16,away:x0+16,cut:g.from==='left'?14:x0+20,ask:S}[stop];
  const d=g.from==='left'?`M${x0} ${y}H${X}`:branch(x0,y,X);
  const ln=D.fibre(d,line,LW,{cls:'mr9ln'});ln.style.strokeLinecap='butt';
  back.append(ln);
  const moves=g.motion==='draw'||g.motion==='send'||g.motion===li.dataset.k||g.motion==='later'&&li.dataset.changed;
  if(moves){ln.style.setProperty('--d',(g.motion==='later'?0:g.i*55)+'ms');ln.classList.add('stg');D.drawIn(ln)}
  const mk=sv('g',{class:'mr9mk'});front.append(mk);
- if(stop==='through'){if(end==='dot')mk.append(sv('circle',{cx:S,cy:y,r:4.6,style:`fill:${line};stroke:var(--bg);stroke-width:2.2`}));
-  else if(end==='ans'){mk.append(sv('circle',{cx:S,cy:y,r:8.2,style:`fill:var(--bg);stroke:${line};stroke-width:2.2`}));mk.append(sv('circle',{cx:S,cy:y,r:4.4,style:`fill:${them}`}))}
-  else if(end==='ring')mk.append(D.ring(S,y,line,4.8))}
+ if(stop==='through'){if(end==='dot'&&got)mk.append(D.ring(S+2,y,them,4.4))}
  else if(stop==='held'){const hc=li.dataset.holder===me()?'var(--ink)':col(li.dataset.holder);mk.append(sv('rect',{x:X-2,y:y-9,width:5,height:18,rx:2.5,class:'mr9bar',style:`fill:${hc}`}))}
- else if(stop==='wait'||stop==='away')mk.append(D.ring(X+4.4,y,line,4.4));
+ else if(stop==='wait'||stop==='away')/* (nothing can happen until they are back, or it runs again) */back.append(sv('path',{d:`M${X+5} ${y}H${S-3}`,style:'fill:none;stroke:var(--mid);stroke-width:1.5;stroke-linecap:round;stroke-dasharray:.1 5'}));
  else if(stop==='cut')mk.append(sv('path',{d:`M${X} ${y-8}V${y+8}`,style:'stroke:var(--ink);stroke-width:2.4'}));
  /* it waits there for somebody: a swell goes along the line now and then, by the clock, so that a screen drawn again does not start it over (none while the line itself is on its way) */
  if(li.dataset.live){back.append(D.light(d,LW,{col:line,age:Date.now()-(g.since||0),after:1300}))}
@@ -451,7 +447,7 @@ W.heldPanel=(o={})=>{const sec=h('section',{cls:'mh9','aria-label':'Messages hel
   const stop=done&&in1?(held.phase==='passed'?'through':'cut'):'held';
   const say=done&&!in1?'Still held.':!in1?'Left out: it stays held.':null;
   const txt=String(m.text).trim(),end=/[.!?]$/.test(txt)?'':'.';
-  ul.append(row({live:held.phase==='held'&&stop==='held',k:g.k,who:p,line:p,strand:me(),holder:me(),label,stop,end:stop==='through'?'dot':'',faint:!in1&&!done||stop==='cut',say,weak:1,
+  ul.append(row({got:stop==='through',live:held.phase==='held'&&stop==='held',k:g.k,who:p,line:p,strand:me(),holder:me(),label,stop,end:stop==='through'?'dot':'',faint:!in1&&!done||stop==='cut',say,weak:1,
    after:[h('q',{cls:'mh9q'},C.marked(m.text)),m.files?.length?h('small',{cls:'mh9f mono'},m.files.join(', ')):null],
    aria:`${ag?p+'\u2019s '+ag:p} to your ${to} at ${C.hm(m.at)}: ${txt}${end}${in1?'':' Left out.'}`,press:done||held.phase==='code'?null:()=>{for(const i of g.ids)in1?held.chosen.delete(i):held.chosen.add(i);C.redraw()}}))}
  const act=h('div',{cls:'mw9a mh9a'});sec.append(act);const all=n===G.length;
@@ -558,7 +554,7 @@ function placeOpen(pl,from,p){if(!pl?.session)return null;const s=sessOf(pl.sess
    for their computer). What they wrote that you have not seen has Answer and Seen. */
 const BT={};
 function loadBetween(p){const b=BT[p]||(BT[p]={at:0,key:'',data :null,loading:null});if(b.loading||Date.now()-b.at<4000)return b;
- b.loading=API.writeBetween(p).then(r=>{b.at=Date.now();b.loading=null;b.err=null;const k=JSON.stringify(r.messages||[]);if(k!==b.key){b.key=k;b.data=r;C.redraw()}}).catch(e=>{b.at=Date.now();b.loading=null;if(!b.data){b.err=e.message;C.redraw()}});return b}
+ b.loading=API.writeBetween(p).then(r=>{b.at=Date.now();b.loading=null;b.err=null;const k=JSON.stringify(r.messages||[]);if(k!==b.key){b.key=k;b.data=r;/* (an answer being written shows it too) */ui.open?C.redraw():redo9x(p)}}).catch(e=>{b.at=Date.now();b.loading=null;if(!b.data){b.err=e.message;C.redraw()}});return b}
 W.betweenAgain=p=>{if(BT[p])BT[p].at=0};
 /* drawn lately: read again while it shows, so that what the other computer of yours did (seen, answered) shows here */
 setInterval(()=>{if(document.visibilityState!=='visible')return;for(const[p,b]of Object.entries(BT))if(Date.now()-(b.drawn||0)<6000)loadBetween(p)},4000);
@@ -599,14 +595,18 @@ function reachFull(key,r,p,still){const w=Math.min(320,(document.querySelector('
  const el=performance.now()-(NEWLN.get(key)??-1e9);if(el<520&&!C.still.matches){const l=s.querySelector('.rch-l');l.animate([{strokeDashoffset:w-46+12+'px'},{strokeDashoffset:g+12+'px'}],{duration:520,delay:-el,easing:'cubic-bezier(.2,.75,.2,1)'})}
  return s}
 const SHOWN={};let OUTN=0;
-W.between=(p,o={})=>{const b=loadBetween(p),M=b.data?.messages||[],out=[];b.drawn=Date.now();
+/* the exchange stands in a part of its own: what changes in it is drawn there alone, not with the whole page (its day takes a tenth of a second) */
+const BETW=new Map;
+W.between=(p,o={})=>{BETW.set(p,o);return[h('div',{cls:'mx9b','data-with':p},...between9(p,o).flat(9).filter(Boolean))]};
+function redo9x(p){const el=[...document.querySelectorAll('.mx9b')].find(e=>e.dataset.with===p);if(!el||!el.isConnected){C.redraw();return}HUD.kit.glide(()=>D.graft(el,between9(p,BETW.get(p)||{}).flat(9).filter(Boolean)),()=>'')}
+const between9=(p,o)=>{const b=loadBetween(p),M=b.data?.messages||[],out=[];b.drawn=Date.now();
  /* what waits for this person changed (seen or answered on another computer of theirs): read the exchange again now */
  const wk=(C.view()?.shown||[]).filter(m=>String(m.from).split('/')[0]===p).map(m=>m.id).join();if(b.wk!==wk){b.wk=wk;b.at=0;loadBetween(p)}
  /* the exchange goes on where it stands: a line to them, sent from here to their Huddle page */
  /* (what they wrote last is answered by it) */
- const more=re=>{const K=HUD.kit,word=re?`Answer ${p}`:`Write to ${p}`;const comps=()=>(ui.to?.people||[]).find(x=>x.person===p)?.computers||[],gone=cs=>cs.length&&cs.every(c=>!c.online);if(!ui.to)loadTo().then(()=>{if(gone(comps()))C.redraw()},()=>{});const cs=comps(),off=gone(cs)?awayOf(p,Math.max(...cs.map(c=>c.last_seen||0))||null):null;const ta=h('textarea',{rows:1,maxlength:20000,'data-k':'mx9:to:'+p,'aria-label':word,placeholder:word}),go=K.go(`Send to ${p}`,()=>send9(),{key:'mx9:send:'+p,ready:!!(b.text||'').trim()&&!b.busy,keys:(/Mac/.test(navigator.platform)?'Cmd':'Ctrl')+' Enter'});ta.value=b.text||'';
+ const more=re=>{const K=HUD.kit,word=re?`Answer ${p}`:`Write to ${p}`;const comps=()=>(ui.to?.people||[]).find(x=>x.person===p)?.computers||[],gone=cs=>cs.length&&cs.every(c=>!c.online);if(!ui.to)loadTo().then(()=>{if(gone(comps()))redo9x(p)},()=>{});const cs=comps(),off=gone(cs)?awayOf(p,Math.max(...cs.map(c=>c.last_seen||0))||null):null;const ta=h('textarea',{rows:1,maxlength:20000,'data-k':'mx9:to:'+p,'aria-label':word,placeholder:word}),go=K.go(`Send to ${p}`,()=>send9(),{key:'mx9:send:'+p,ready:!!(b.text||'').trim()&&!b.busy,keys:(/Mac/.test(navigator.platform)?'Cmd':'Ctrl')+' Enter'});ta.value=b.text||'';
   const fit=()=>{ta.style.height='0';ta.style.height=(b.taH=Math.max(38,ta.scrollHeight+3))+'px'};ta.style.height=(b.taH||38)+'px';queueMicrotask(()=>{if(ta.isConnected&&b.text)fit()});
-  const send9=async()=>{const t=(b.text||'').trim();if(!t||b.busy)return;/* at the press it stands in the exchange, on its way, and the field is empty for the next; refused, the words are back in the field */b.busy=1;b.bad=null;b.out={text:t,at:Date.now(),g:'out'+(++OUTN),re:re?.id};NEWLN.set(b.out.g,performance.now());b.text='';b.taH=0;/* (the field with the keyboard is kept as it stands when the screen is drawn again: it is emptied, and filled again, itself) */const put=v=>{const f=C.$(`[data-k="mx9:to:${CSS.escape(p)}"]`);if(f)f.value=v};put('');C.redraw();/* the field stays in sight under what was just sent */setTimeout(()=>C.$(`[data-k="mx9:to:${CSS.escape(p)}"]`)?.closest('.mx9to')?.scrollIntoView({block:'nearest',behavior:C.still.matches?'auto':'smooth'}),260);try{await W.sendToPerson(p,t,null,re?.id);b.at=0;await(loadBetween(p).loading||0)}catch(e){b.bad='Not sent. '+e.message;b.text=t+(b.text?'\n'+b.text:'');b.out=null;put(b.text)}b.busy=0;C.redraw()};
+  const send9=async()=>{const t=(b.text||'').trim();if(!t||b.busy)return;/* at the press it stands in the exchange, on its way, and the field is empty for the next; refused, the words are back in the field */b.busy=1;b.bad=null;b.out={text:t,at:Date.now(),g:'out'+(++OUTN),re:re?.id};NEWLN.set(b.out.g,performance.now());b.text='';b.taH=0;/* (the field with the keyboard is kept as it stands when the screen is drawn again: it is emptied, and filled again, itself) */const put=v=>{const f=C.$(`[data-k="mx9:to:${CSS.escape(p)}"]`);if(f)f.value=v};put('');redo9x(p);/* the field stays in sight under what was just sent */setTimeout(()=>C.$(`[data-k="mx9:to:${CSS.escape(p)}"]`)?.closest('.mx9to')?.scrollIntoView({block:'nearest',behavior:C.still.matches?'auto':'smooth'}),260);try{await W.sendToPerson(p,t,null,re?.id);b.at=0;await(loadBetween(p).loading||0)}catch(e){b.bad='Not sent. '+e.message;b.text=t+(b.text?'\n'+b.text:'');b.out=null;put(b.text)}b.busy=0;redo9x(p)};
   ta.oninput=()=>{b.text=ta.value;const on=!!b.text.trim(),g=C.$(`[data-k="mx9:send:${CSS.escape(p)}"]`);if(g){g.classList.toggle('on',on);g.disabled=!on}fit()};
   ta.onkeydown=e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();send9()}if(e.key!=='Escape')e.stopPropagation()};
   const el=h('div',{cls:'mx9to','data-g':'mx9:row:'+p},ta,K.ib('file',`Add files to what you write to ${p}`,()=>{const t=b.text;W.writeTo(p,{where:'team'});if(t&&!ui.text.trim()){ui.text=t;b.text=''}HUD.screens.team?.openWrite?.()},{key:'mx9:more:'+p,tip:'Add files',cls:'q'}),go);el.style.setProperty('--mine',col(me()));return[el,b.bad?h('p',{cls:'bad',role:'alert'},b.bad):off&&!(own9&&reachOf(own9,p,M).stop==='away')/* (the last of yours says it already) */?h('p',{cls:'say m'},`${off.away} It goes ${off.back}.`):null]};
@@ -619,7 +619,7 @@ W.between=(p,o={})=>{const b=loadBetween(p),M=b.data?.messages||[],out=[];b.draw
  if(!b.data){out.push(b.err?D.say(`Huddle could not read what you and ${p} wrote: ${b.err}`,'m'):null,...more());return out}
  if(!M.length){if(going)out.push(h('ol',{cls:'mx9','aria-label':`What you and ${p} wrote`},outRow()));out.push(...more());return out}
  const all=SHOWN[p]||!!(FOCUSBT?.p===p&&FOCUSBT.msg&&M.slice(-6).every(x=>x.id!==FOCUSBT.msg)&&M.some(x=>x.id===FOCUSBT.msg)),L=all?M:M.slice(going?-5:-6),ol=h('ol',{cls:'mx9','aria-label':`What you and ${p} wrote`});
- if(M.length+(going?1:0)>6)out.push(h('div',{cls:'mx9e'},HUD.kit.act(all?'less':'more',all?'Only the last six':`${cap(words(M.length+(going?1:0)-6))} earlier`,()=>{SHOWN[p]=!all;C.redraw()},{key:'mx9:all:'+p,more:String(!!all)})));
+ if(M.length+(going?1:0)>6)out.push(h('div',{cls:'mx9e'},HUD.kit.act(all?'less':'more',all?'Only the last six':`${cap(words(M.length+(going?1:0)-6))} earlier`,()=>{SHOWN[p]=!all;redo9x(p)},{key:'mx9:all:'+p,more:String(!!all)})));
  /* what they wrote that you have not seen: Answer and Seen once, on the newest of it */
  /* (what they answered an agent of yours went to that agent: nothing for you to answer or see) */
  const agIds=new Set(M.filter(x=>x.by_my_agent).map(x=>x.id)),forAg=x=>x.dir!=='sent'&&agIds.has(x.reply_to);
@@ -638,7 +638,7 @@ W.between=(p,o={})=>{const b=loadBetween(p),M=b.data?.messages||[],out=[];b.draw
   if(m.files?.length)li.append(h('small',{cls:'mono'},m.files.join(', ')));
   const pl=placeOpen(m.place,mine?'You':p,mine?null:p);if(pl)li.append(pl);
   if(ag)li.append(h('span',{cls:'mx9w'},m.stage==='waiting'?`It waits for your ${AG(agS?.agent||'claude-code')} to read it.`:`Your ${AG(agS?.agent||'claude-code')} has it.`));
-  else if(mine){let r=reachOf(m,p,M);/* (on its way for a moment is not yet waiting) */if(m===got&&r.stop==='away'&&Date.now()-O.at<3000){r={...r,say:`On its way to ${p}.`,way:1};O.t||=setTimeout(()=>C.redraw(),3100)}const full=m===lastMine&&r.stop!=='off';li.append(h('div',{cls:'mx9r'+(r.stop==='off'?' no9':full?' mxln':'')},r.stop==='off'?null:full?reachFull(gOf(m),r,p,!r.way):reachLine(r,p),h('span',{cls:'mx9w'+(r.stop==='cut'?' mg':'')},r.say)))}
+  else if(mine){let r=reachOf(m,p,M);/* (on its way for a moment is not yet waiting) */if(m===got&&r.stop==='away'&&Date.now()-O.at<3000){r={...r,say:`On its way to ${p}.`,way:1};O.t||=setTimeout(()=>redo9x(p),3100)}const full=m===lastMine&&r.stop!=='off';li.append(h('div',{cls:'mx9r'+(r.stop==='off'?' no9':full?' mxln':'')},r.stop==='off'?null:full?reachFull(gOf(m),r,p,!r.way):reachLine(r,p),h('span',{cls:'mx9w'+(r.stop==='cut'?' mg':'')},r.say)))}
   /* answered: when, and on which computer of yours when not this one */
   else if(m.stage==='replied'||M.some(x=>x.dir==='sent'&&x.reply_to===m.id)){const a=[...M].reverse().find(x=>x.dir==='sent'&&x.reply_to===m.id),on=a&&!a.sent_here&&String(a.from).split('@')[1];li.append(h('span',{cls:'mx9w'},a?`You answered at ${C.hm(a.at)}${on?` on ${on}`:''}.`:'You answered it.'))}
   else if(m.seen_at||seenNow.has(m.id))li.append(h('span',{cls:'mx9w'},`Seen at ${C.hm(m.seen_at||Date.now())}.`),m===lastTheirs&&m!==here&&o.answer?h('div',{cls:'mx9a'},HUD.kit.act('msg','Answer',()=>o.answer(replyOf(m)),{key:'mx9:ans:'+m.id})):null);
