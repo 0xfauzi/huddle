@@ -4,7 +4,7 @@ Two people against real daemons, with Huddle's stand-in for Claude Code:
     build && clean python3 tests/e2e/page_live_motion.py
 
 bob watches alice's live session and suggests something: his words leave the box, go to the side and are never read in
-two places at once. He leaves: on alice's page his strand breaks off and does not first fall together to a dot. He
+two places at once. He leaves, and leaves again after the next turn: on alice's page his strand breaks off and does not first fall together to a dot. He
 joins again and alice ends it: bob's page says how it ended once, never first in other words, and never that the
 session runs live again; alice's page has nothing under the end's words that is pushed down later.
 """
@@ -49,8 +49,6 @@ def run():
     P = S.Part("page_live_motion", {"alice": "mbp", "bob": "xps"})
     try:
         L.live_pair(P, drive=False)
-        L.send(P, "alice", "Say something")
-        P.see("bob", "fake reply to: Say something", ms=30000)
         time.sleep(1)
 
         P.fill("bob", "Suggest something to alice", WORDS)
@@ -62,18 +60,21 @@ def run():
         P.check("what bob suggests is read in one place in every frame", n and max(n) == 1, f"{len(n)} frames: {spread(n)}")
         P.check("and it is there when it has arrived", n and n[-1] == 1, spread(n))
 
-        time.sleep(1)
-        L.ev(P, "alice", STRAND)
-        P.click("bob", "Leave")
-        until(lambda: "left" in L.ends(P, "alice") if hasattr(L, "ends") else "left" in P.text("alice"), 15)
-        time.sleep(3)
-        w = frames(P, "alice")
-        P.check("bob's strand breaks off where he left, never first a dot", w and w[0] > 0 and min(w) >= min(w[0], w[-1]) - 3,
-                spread(w))
-
-        P.click("bob", "Join again", ms=15000)
-        until(lambda: "Leave" in P.text("bob"), 20)
-        time.sleep(2)
+        for when in ("in the newest turn", "before it"):
+            if when == "before it":
+                L.send(P, "alice", "Say something")
+                P.see("alice", "fake reply to: Say something", ms=30000)
+            time.sleep(1)
+            L.ev(P, "alice", STRAND)
+            P.click("bob", "Leave")
+            P.see("bob", "You left at", ms=15000)
+            time.sleep(4)
+            w = frames(P, "alice")
+            P.check(f"bob's strand, who came {when}, breaks off where he left, never first a dot",
+                    w and w[0] > 0 and min(w) >= min(w[0], w[-1]) - 3, spread(w))
+            P.click("bob", "Join again", ms=15000)
+            until(lambda: "Leave" in P.text("bob"), 20)
+            time.sleep(2)
         P.click("alice", "End session")
         for x in ("alice", "bob"):
             L.ev(P, x, WATCH)

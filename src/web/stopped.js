@@ -40,7 +40,7 @@ function cameBack(p){HUD.back();if(p&&HUD.nav.where()==='start'){hide();HUD.scre
  const was=HUD.state?.version;API.state().then(st=>{if(!st||!was||!st.version||st.version===was)return;HUD.state={...HUD.state,version:st.version};
   show('Huddle was updated while this page was open.',`Huddle on this computer is ${st.version} now, and this page is from ${was}: some of it may not work. Open Huddle again ${st.app?'from your applications ':''}to get the page that goes with it.`,{upd:true})}).catch(()=>{});
  /* the band fades as the page comes back under it (at once when less motion is asked for) */
- const b=bar;setTimeout(()=>{if(bar!==b)return;if(C.still?.matches)return hide();b.classList.add('fade');document.body.classList.remove('stopped9');setTimeout(()=>{if(bar===b)hide()},600)},1600)}
+ const b=bar;document.body.classList.remove('stopped9');/* (the page is live from now: not pale a moment longer) */setTimeout(()=>{if(bar!==b)return;if(C.still?.matches)return hide();b.classList.add('fade');setTimeout(()=>{if(bar===b)hide()},600)},1600)}
 const S=at=>{if(planned)return;since=Date.now();said=at;show(`Huddle on this computer stopped at ${C.hm(at)}.`,'Nothing reaches this page now. '+HUD.stoppedHow());timer=setTimeout(look,3000)};
 S.silent=at=>{if(planned)return;since=Date.now();said=at;show(`Huddle on this computer stopped answering at ${C.hm(at)}.`,'Nothing reaches this page while it does not answer: its computer may be asleep. This page comes back by itself once it answers.');timer=setTimeout(look,3000)};
 S.restart=r=>{planned=r||{code:null};since=Date.now();if(!(HUD.nav.where()==='start'&&HUD.screens.start.restarting()))show('Huddle is starting again.','This page comes back by itself.');clearTimeout(timer);timer=setTimeout(look,800)};

@@ -716,6 +716,7 @@ impl Daemon {
         }
         if news {
             self.tasks_changed();
+            self.foryou_poke();
         }
     }
 
@@ -813,7 +814,8 @@ impl Daemon {
                 && sync.read.is_some_and(|read| {
                     let have = g.store.task(&head.id).ok().flatten().and_then(|r| r.read);
                     let events = g.store.task_events(&head.id).unwrap_or_default();
-                    tasks::read_news(&events, have.as_deref(), &read)
+                    (tasks::read_news(&events, have.as_deref(), &read)
+                        || (have.is_none() && read == not_there(&head.id)))
                         && g.store.task_read(&head.id, &read).unwrap_or(false)
                 });
             (head, new_head, new_events, new_read)
@@ -1069,7 +1071,10 @@ impl Daemon {
                 && r.read.as_deref() != Some(e.id.as_str())
         });
         let mut v = json!({
-            "unread": answer.map(|e| e.id.as_str()),
+            "unread": answer.map(|e| e.id.clone()).or_else(|| {
+                // (that it cannot arrive is news too, until they read it)
+                Some(not_there(&h.id)).filter(|n| old && r.read.as_ref() != Some(n))
+            }),
             "id": h.id, "project": h.project, "project_name": pname, "kind": if h.is_handover() { "handover" } else { "task" },
             "title": h.title, "goal": h.goal, "done_when": h.done_when, "from": h.from, "agent": h.agent,
             "from_session": h.from_session, "to": h.to, "to_session": h.to_session, "whom": whom(h), "repo": h.repo,
@@ -1195,6 +1200,18 @@ impl Daemon {
         let s = |t: &Value, k: &str| t[k].as_str().unwrap_or_default().to_string();
         let one = |t: &Value| {
             let last = &t["last"];
+            if t["old"] == true {
+                return Some(Answer {
+                    event: t["unread"].as_str()?.to_string(),
+                    project: s(t, "project_name"),
+                    title: s(t, "title"),
+                    by: s(t, "to"),
+                    agent: String::new(),
+                    kind: "old".into(),
+                    words: String::new(),
+                    at: t["at"].as_i64().unwrap_or(0),
+                });
+            }
             Some(Answer {
                 event: t["unread"].as_str()?.to_string(),
                 project: s(t, "project_name"),
@@ -1286,6 +1303,11 @@ fn said_state(s: &str) -> &str {
         "cancelled" => "cancelled",
         _ => "settled",
     }
+}
+
+/// What stands for "it did not reach them, their Huddle is too old" where the answers read are kept.
+fn not_there(id: &str) -> String {
+    format!("{id}-old")
 }
 
 /// Whether what was asked is still asked and never came to the other person's computer.

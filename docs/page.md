@@ -402,7 +402,7 @@ whether their page is open or not, and with their computer off (then it waits, a
   to that one). At the press the words stand in the exchange as a row on its way and the field is empty for the next;
   that same row then says how far it got. Its line is the
   writer's own strand, coming from the right towards the other's: the gap is how far it has got as far as Huddle knows, a
-  ring says it was seen, the two meet when it is answered, and it lies still while their computer is away. Older ones keep
+  ring says it was seen, the two meet when it is answered, and it lies still while their computer is away. The rows of Write follow the same rule. Older ones keep
   the same drawing, small and at rest. Refused, the words are back in the field, with the reason. The file icon
   takes what is written to Write, where files go with it. What your agents wrote to alice is in it too ("Your Claude Code in api-claude"), with her answers to them ("alice
   to your Claude Code in api-claude"), which went to that agent and are not yours to answer. It reads
@@ -903,13 +903,14 @@ the panel over the right column; what was asked stands under the day's rows, "Wo
   restart ("bob is blocked on work you asked for in api"), under the project's "answers" choice. Until they read it
   the header's line names the task as it does a message, where its row is not in view. Blocked waits for
   the asker: it is counted until it moves on. Finished and declined are new and wait for nothing: they are not
-  in the tab's count. Opening its row, "Answer bob" or "Seen" reads it; that is kept by the
-  answer's id, so a newer answer is new again (`task_heads.read`), and goes to the person's other computers with the
-  task, so it is new once.
+  in the tab's count. Opening its row, "Answer bob" or "Seen" reads it; that is kept
+  by the answer's id, so a newer answer is new again (`task_heads.read`), and goes to the person's other computers with
+  the task, so it is new once.
 - **A Huddle too old for tasks.** An ask made while it is known is refused with a sentence. One asked while that
   computer was away says so on its line once it is back: "It did not reach bob: bob's Huddle is too old to take tasks.
-  It goes by itself once bob updates Huddle.", with Write to bob beside it (a message with the task in it). The
-  agent that asked is told.
+  It goes by itself once bob updates Huddle.", with Write to bob beside it (a message with the task in it). Until they
+  read it the header's line says it on every other page ("Review the login did not reach bob"), as what waits for them,
+  and the computer's own notification says it once, as an answer. The agent that asked is told.
 - **The notification.** A press opens the day of the task's project, at its row (`foryou.rs`, `Thing::opens`): so
   does a press on anything else that stands on one project's day.
 
