@@ -2428,7 +2428,7 @@ header.kl9>.kb9,header .kl9>.kb9,header .kl9>.told9a .kb9{align-self:center;marg
 @media(max-width:899px){#map.solo9 #todo #next .la9f textarea{min-height:60px;font-size:17px}}
 .gone9{position:fixed;left:0;top:0;width:0;height:0;pointer-events:none}/* (the picture of what closed, on its way: kit.js) */
 .rd9w>.said{animation:late9 .2s cubic-bezier(.2,.75,.2,1) .3s backwards}@keyframes late9{from{opacity:0}}
-.mono>.rest9l{font-family:Host,system-ui,sans-serif;padding-top:8px}
+.mono .rest9l{font-family:Host,system-ui,sans-serif;padding-top:8px}
 
 #map.solo9.tiny #todo>#next{padding-left:0;padding-right:0}
 /* ---------- what one asked, on the other side of now (draw.js reach, invited.js door) ---------- */

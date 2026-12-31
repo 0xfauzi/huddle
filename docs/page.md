@@ -762,9 +762,16 @@ older Huddle) shows nothing and breaks nothing: a route that answers 404 is said
   where it worked, and its files under it, each with a mark at the minute it changed (`ats` in `GET /api/theirs`) and
   the last time in words. The strand of a session that ended is as long as its last turn's words, not the window.
   A file Huddle saw changed stands on the running turn as "changed" until the turn ends and its lines are counted.
-- **A session being read** (`S.pre9`) is drawn from what its day already knows: the band with its turns, the last question,
-  the files by name, and "Reading its turns" where the newest words will stand. What comes takes those places; the band
+- **A session being read** (`S.pre9`) is drawn from what its day already knows: the band with its turns, the last question
+  and the files by name. Each file's row draws its line in where its marks will stand (`.rdr9`), after 300 ms, and code that
+  is read does the same with as many lines as were counted, eight at most (`rdl9`). What comes takes those places; the band
   does not start over. It never says that nothing changed while it reads.
+- **What one asked of a session** stands in its drawing (`way9`, `asked9`, `L.way` in lookask.js; `D.reach`): one's own strand
+  from the right of now, at the height of the host's. The gap is what Huddle knows: 190 px on its way, 104 on their computer,
+  66 shown to them, none once they shared it. It lies still, over a dotted line, while Huddle's own window has not been
+  answered, while their computer is away and after a no. Below 900 px it stands with its words, under the drawing.
+- **A computer that is away**: the strand ends where Huddle last knew it and is dotted to now; nothing moves. **An open turn**
+  of one's own session in a terminal has a swell that runs to now and rests, longer after a minute without news.
 - **Turn, File and back**: a line of the change that stood there stays (`codeAt`, `stood9`): it goes to its new place in its
   cell, and new lines come in around it. While the whole file is read, the turn's own lines stand, and no older line is
   given to anyone until that is known.
