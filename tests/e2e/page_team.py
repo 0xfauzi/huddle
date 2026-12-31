@@ -390,6 +390,8 @@ def change(P, who, label, now, to, window=False):
     """A setting of This computer, pressed as a person does: a choice of a few stands open (a radio group named `label`),
     one that is on or off is a switch. It is `now` first, `to` after; through Huddle's window if it shows teammates more."""
     sw = SWITCH.get(label)
+    # (its place may have been opened by the press just before, and be drawn a frame later)
+    until(lambda: setting(P, who, label) is not None, 5)
     was = setting(P, who, label)
     if was != (now if not sw or now == sw[1] else "off"):
         raise Step(f"{who}: {label} is {was!r}, not {now!r}")
