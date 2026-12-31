@@ -44,8 +44,8 @@ def live(P, who):
     ps.until(lambda: "Open" in buttons(P, who) or None, 60)
     P.click(who, "Open")
     time.sleep(2)
-    if "Let this page act" in buttons(P, who):
-        P.click(who, "Let this page act")
+    if "Write and answer here" in buttons(P, who):
+        P.click(who, "Write and answer here")
         P.confirm(who)
     try:
         assert ps.until(lambda: "Send to Claude" in buttons(P, who) or None, 30)

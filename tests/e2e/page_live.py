@@ -613,7 +613,7 @@ def part_live_friends():
                     "cargo test login Not run: carol did not allow it" in r and "login Failed" not in r, r)
 
         # the page opened again only watches: alice lets it act (Huddle's window), as the host's page that drives
-        P.click("alice", "Let this page act")
+        P.click("alice", "Write and answer here")
         cd = until(lambda: (re.search(r"\n([A-Z0-9]{4})\n", P.text("alice")) or [None, None])[1], 20)
         P.answer_window("alice", cd)
         P.see("alice", "Send to Claude", ms=30000)

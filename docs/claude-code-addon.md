@@ -57,7 +57,7 @@ The wheel, decisions and the record (src/daemon/bandcmds.rs), each the same act 
 - Which hosted session these mean: the one where a guest drives, else one's own if someone joined it, else the one
   session someone joined, else one's own.
 
-`/together` still answers that a later Huddle does it: on the page, "Show the words" does it.
+`/together` still answers that a later Huddle does it: on the page, the line over the box does it ("They see your words as you write").
 
 At 80 columns a request's words and its keys do not fit on one line: the keys get a line of their own (the add-on reads
 the terminal's width where Claude Code gives it, and counts 80 where it does not).

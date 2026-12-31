@@ -44,20 +44,13 @@ or keeps someone out. Everything else is written here and does not hold anything
 - Work asked for: the drawings at 720 px wide stand to the right of the words, as New session's do.
 - A page reloaded three times within about half a second once said "This page closed" (GitHub, one run; not seen in 84
   tries here). Opening Huddle again brings it back and nothing is lost.
-- A point being written goes out of sight when the next turn starts and the page shows the newest turn. Its words are
-  kept: they show again on the turn it was started on. The page should say so, or stay on that turn while someone
-  writes.
 - What happened today, scrolled up: "N new lines since you scrolled up" once said 24 where 3 were new (one run on a
   busy computer; the next run was right). The lines themselves were right.
-- A session with a long unsent draft above a long command that waits: at 1440 by 900 the bottom 20 px of "Do not
-  allow" stand below the window until the page is scrolled (robot.py --seed 1010, act 107).
 - An invitation opened on a computer whose Huddle is newer than the maker's says the maker's computer did not answer,
   not that its Huddle is too old to make one.
 - An invitation's rights last at most the person's grant setting (8 hours by default) from opening: a longer session
   outlives them, and the page has no way yet to give them again but a new invitation.
 - A folder without a git remote cannot be invited into; the start refuses it in words rather than offering to add one.
-- Writing together: while a writer's turn runs, the band's last stretch still crosses back to the host's row at the
-  strands' ends (the ends' rows are laid out around the host); it should stay on the band of whoever asked the turn.
 - Writing together: a host restart ends the session as before, so both_write.py checks a guest's restart and lost link,
   not the host's; and the forged checks use the page's API and a stale signature, not a frame replayed on the wire
   (the unit tests in src/daemon/joined.rs cover a replayed frame).
@@ -103,8 +96,9 @@ or keeps someone out. Everything else is written here and does not hold anything
 - Four words are looked for on the local network by multicast (mDNS). With about ten Huddles started at once on one
   machine (page_start.py, all parts together) a search sometimes finds nobody in its 30 s; alone it works each time. Not
   yet measured on a real network with many Huddles. An invitation carries its own address and does not depend on this.
-- The look of the session's right side: "Say why" under a request (approve.js) and "Add a word for" (fine.js) are still
-  underlined actions; they belong to what waits.
+- Who was handed a session's answers is known only to its host's page and to that person's: another guest reads "Only
+  alice can answer" also when carol may. The host's info would have to carry it to every guest.
+- A live session's strands stand 56 px apart and those of an ended one 47 px: they move once when it ends.
 - A teammate's session is drawn twice: on its own page (`P9.outside`) and, for one of many files opened from the day, by
   its folders (`HUD.screens.theirs`), whose times are those of the turn, not of the file. The second has its own place in
   the way back and in the checks of large projects, so making them one is a piece of work of its own.

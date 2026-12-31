@@ -181,7 +181,7 @@ K.btn=(icon,word,f,o={})=>{const b=h('button',{cls:(o.open?'k o':'k')+' ki9','da
    The line under it names where the band ends, and the stop one looks at. */
 const LOOK=new Map;
 K.band=o=>{const n=o.stops.length,at=o.at,last=n-1,look=LOOK.get(o.key),is=look!=null&&look<n?look:at;
- const said=look==null&&o.wait!=null&&o.wait!==at?'Waits for your yes in Huddle’s window':is<0?o.none||'Nothing':o.stops[is][2]+(look===at&&!o.fixed&&at>=0&&(at>0||o.empty)?'. '+(o.undo||'Press to take it back'):'');
+ const said=look==null&&o.wait!=null&&o.wait!==at?'Waits for your yes in Huddle’s window':is<0?o.none||'Nothing':(u=>/* (a stop's fourth: fewer words for the one line under a name, and how to undo in its place) */u&&o.stops[is][3]?u:(o.stops[is][3]||o.stops[is][2])+(u?'. '+u:''))(look===at&&!o.fixed&&at>=0&&(at>0||o.empty)?o.undo||'Press to take it back':'');
  /* looked at: it shows how far it would reach (the words under it say the same) */const wt=o.wait!=null&&o.wait!==at?o.wait:!o.fixed&&is!==at&&is>=0?is:null,peek=wt!=null&&wt===is&&wt!==o.wait;
  const pos=i=>last?`calc((100% - 34px)*${+(i/last).toFixed(4)})`:'0px';
  const g=h('div',{cls:'kn9'+(o.who?'':' ink')+(o.fixed?' fixed':'')+(at<0?' none':'')+(wt==null?'':(peek?' peek':'')+(wt>at?' asks':' asks drops')),role:'group','aria-label':o.label,'data-n':n},

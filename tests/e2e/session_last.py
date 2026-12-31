@@ -123,7 +123,7 @@ def moment2():
     shots("m2-point")
     # bob's box: empty, then with words
     t = P.text("bob")
-    P.check("no 'sees that you are writing' under bob's empty box", "sees that you are writing" not in t, t[-400:])
+    P.check("bob reads over his box who sees that he writes", "alice sees that you are writing" in t, t[-400:])
     ev("bob", "(()=>{const t=document.querySelector('#msg');t.focus();t.select();document.execCommand('insertText',false,'and add a test for it');return 1})()")
     P.see("alice", "is writing", ms=8000)
     time.sleep(1)
@@ -168,8 +168,7 @@ def moment3():
 
 def moment5():
     # alice opens her box to bob, then lets him drive
-    P.click("alice", "Show the words")
-    P.click("alice", "Write together")
+    P.sees("alice", "open")
     P.see("bob", "open to you", ms=8000)
     time.sleep(1)
     ev("bob", "(()=>{const t=document.querySelector('textarea[data-k=\\'wbox:alice\\']');t.focus();t.setSelectionRange(0,0);document.execCommand('insertText',false,'In ');return 1})()")
@@ -260,7 +259,7 @@ def moment8():
     P.check("alice at 720: no header pill for the held message her column shows", "held" not in (pill or ""), pill)
     z = ev("alice", "(()=>{const z=document.getElementById('zoom').getBoundingClientRect();return Math.round(innerWidth-z.right)})()")
     P.check("alice at 720: the tabs keep their place at the right edge", z is not None and z <= 20, z)
-    sy = ev("alice", "(()=>{const s=document.querySelector('.stop .btns .say'),n=document.querySelector('#no');if(!s||!n)return null;const a=s.getBoundingClientRect(),b=n.getBoundingClientRect();return a.top>b.bottom-2?Math.round(a.left-b.left):'same line'})()")
+    sy = ev("alice", "(()=>{const s=document.querySelector('.stop .btns [data-kit^=why9]'),n=document.querySelector('#no');if(!s||!n)return null;const a=s.getBoundingClientRect(),b=n.getBoundingClientRect();return a.top>b.bottom-2?Math.round(a.left-b.left):'same line'})()")
     P.check("alice at 720: Say why at the buttons' left edge when it wraps", sy in (0, "same line", None), sy)
     t = P.text("alice")
     P.check("alice: 'Sent to bob: the commit has to wait' gone once a newer turn began", "Sent to bob: the commit" not in t, "")

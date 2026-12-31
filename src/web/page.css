@@ -1910,7 +1910,7 @@ section.fold9 svg path.tm-hair{stroke-linecap:round}
 #todo>.say9{margin-left:22px}
 #ends .end .pfw9{color:var(--mid);white-space:nowrap}#ends .end b .pfw9{font-weight:400;font-size:15px;letter-spacing:normal}
 #ends .end .pfw9.pf9:not(.on) .lnk{margin-left:12px;font-size:14px;opacity:0;transition:opacity .15s}
-/* Follow and Stop as the kit's icon with its word (docs/look.md), the size of the row's words; in a row with a band, the eye alone (named in full) */#ends .end .pfw9 .ka9{min-height:0;gap:5px;font-size:14px;vertical-align:middle}#ends .end .pfw9 .ka9 .ic9{width:18px;height:18px}#ends .end .pfw9.pf9:not(.on) .ka9{margin-left:10px;opacity:0;transition:opacity .15s}#ends .end:hover .pfw9 .ka9,#ends .end .pfw9 .ka9:focus-visible{opacity:1}#ends .end.wt9 .pfw9.pf9:not(.on) .ka9 span{display:none}#ends .end.wt9 .pfw9.pf9:not(.on) .ka9{margin-left:6px}
+/* Follow and Stop as the kit's icon with its word (docs/look.md), the size of the row's words; in a row with a band, the eye alone (named in full) */#ends .end .pfw9 .ka9{min-height:0;gap:5px;font-size:14px;vertical-align:middle}#ends .end .pfw9 .ka9 .ic9{width:18px;height:18px}#ends .end .pfw9.pf9:not(.on) .ka9{margin-left:10px;opacity:0;transition:opacity .15s}#ends .end:hover .pfw9 .ka9,#ends .end .pfw9 .ka9:focus-visible{opacity:1}
 #ends .end:hover .pfw9 .lnk,#ends .end .pfw9 .lnk:focus-visible{opacity:1}
 #ends .end .pfw9.on .lnk{font-size:inherit}
 @media (prefers-reduced-motion:reduce){#ends .end .pfw9 .lnk,#ends .end .pfw9 .ka9{transition:none}}
@@ -2155,22 +2155,21 @@ section.fold9 svg path.tm-hair{stroke-linecap:round}
 /* open and shut */
 .kf9{display:grid;grid-template-rows:0fr;opacity:0;transition:grid-template-rows .34s var(--go),opacity .22s}.kf9.open{grid-template-rows:1fr;opacity:1}.kf9>div{overflow:hidden;min-height:0}.kf9.open>div{overflow:visible}
 @media(prefers-reduced-motion:reduce){:is(.ic9,.kb9,.ka9,.kg9,.kn9,.kw9,.ko9,.kp9,.kq9,.kf9,#tip9),:is(.ic9,.kb9,.ka9,.kg9,.kn9,.kw9,.ko9,.kp9,.kq9,.kf9) *,:is(.kb9,.ka9,.kn9,.kw9,.kp9,.kq9) *::before,:is(.kb9,.ka9)::before,.kn9 .tr button.wt::after{transition:none!important;animation:none!important}}
-/* writing together: what waits to go in (page.js #next9), the drawing's Next row; the dot is the person's colour */
-#map .nxw9{padding:4px 0 28px;min-width:0}#map .nxw9i+.nxw9i{margin-top:20px}
-#map .nxw9h{margin:0;color:var(--mid);font-size:15px}#map .nxw9h b{color:var(--ink);font-weight:600}
-#map .nxw9h .dot9{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:8px;vertical-align:1px}
-#map .nxw9r{display:flex;align-items:center;gap:6px}#map .nxw9r .kb9{flex:none;margin:-8px 0}
-#map .nxw9t{margin:6px 0 4px;color:var(--ink);font-size:20px;line-height:1.3;overflow-wrap:anywhere;white-space:pre-wrap}
-#map .nxw9 .lnk{font-size:15px}#ends .old9{margin:2px 0 0;color:var(--mid);font-size:14px}
-/* writing together: what each person may do stays one phrase; the button goes under it where the column is narrow */
-.end.wt9{flex-wrap:wrap}.end.wt9>span{white-space:nowrap}
-/* how far a guest who writes together may go: the kit's band, beside their name (docs/look.md) */
-.end.wt9 .kn9{flex:1 1 160px;max-width:172px;/* (beside "is writing" too: it does not drop a line each time they type) */min-width:min(160px,100%);margin-left:auto;position:relative}.end.wt9 .kn9 .sd{white-space:nowrap;position:absolute;right:0;top:100%;width:max-content;min-width:100%}/* (the line under a band takes no height: the band stands on its strand's line, beside the name, and keeps clear of the box above) */
-@media(max-width:899px){/* the lanes stand closer here: the band's line comes on hover, focus and while it waits */.end.wt9 .kn9{max-width:none}.end.wt9 .kn9:not(.asks):not(:hover):not(:focus-within) .sd{display:none}/* it covers the next person's name while it shows, in the column's width */.end.wt9 .kn9 .sd{width:100%;white-space:normal;background:var(--bg);z-index:3;margin:0;padding:6px 0 4px}
+#ends .old9{margin:2px 0 0;color:var(--mid);font-size:14px}
+/* writing together, a person's row (docs/look.md, rule 8): the name on its strand, one small line under it (what they do now, else how far they may go), the eye that follows them beside the name, and at the right the band that says how far. Whatever comes and goes in it, the row keeps its height and its neighbours their place */
+.end.wt9{flex-wrap:nowrap;gap:0 4px;--bw:148px}.end.wt9>b{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.end.wt9>b+span,.end.wt9 .kn9 .sd{position:absolute;left:22px;top:calc(50% + 11px);margin:0;font-size:14px;line-height:17px;white-space:normal;text-wrap:balance;max-width:none}
+.end.wt9>b+span{right:0}.end.wt9:has(>.kn9)>b+span,.end.wt9 .kn9 .sd{right:calc(var(--bw) + 12px)}
+.end.wt9 .kn9{position:static;flex:none;width:var(--bw);margin:0 0 0 auto}.end.wt9 .kn9 .tr{width:100%}
+/* one line: what they do now, else their level; while the band is pressed, looked at or waits, its own words */
+.end.wt9:has(>b+span:not(:empty)) .kn9:not(.asks,.peek,:hover,:focus-within) .sd,.end.wt9:has(>.kn9:is(.asks,.peek,:hover,:focus-within))>b+span{visibility:hidden}
+#ends .end.wt9 .pfw9{flex:none}#ends .end.wt9 .pfw9 .ic9{display:none}#ends .end.wt9 .pfw9.pf9 .ka9:is(*,#a9){margin:0;padding:4px 6px;color:var(--mid)}#ends .end.wt9 .pfw9.on .ka9:is(*,#a9),#ends .end.wt9 .pfw9 .ka9:is(:hover,#a9){color:var(--ink)}@media(hover:none){#ends .end.wt9 .pfw9.pf9 .ka9:is(*,#a9){opacity:1}}.end.wt9.d b{font-size:inherit;letter-spacing:normal}
+/* narrower: the line runs under the band too */@media(max-width:899px){.end.wt9{--bw:112px}.end.wt9 .kn9 .sd,.end.wt9:has(>.kn9)>b+span{right:0;top:calc(50% + 18px);font-size:13px;line-height:16px}
 /* and the wheel's presses in a row are their icons alone, named */#ends .end .ka9#let span,#ends .end .ka9#take span,#ends .end .ka9#give span{display:none}}
-@media(max-width:560px){.end.wt9 .kn9{min-width:116px}.end.wt9 .kn9 .sd{white-space:normal}}
+/* the prompts over a live session's strands take the same room whatever their length (four lines, three of the newest), so the strands stand still from turn to turn; the whole prompt is in its turn */
+#map:not(.tiny):not(.x9m):not(.ta9):not(:has(.ask.open)):has(.end.wt9) .ask{min-height:134px}#map:not(.tiny):not(.x9m):has(.end.wt9) .ask:not(.strip):not(.open) b{-webkit-line-clamp:4}#map:not(.tiny):not(.x9m):has(.end.wt9) .ask.now:not(.strip) b{-webkit-line-clamp:3}
 /* a control in a person's row keeps the row's height, so each name stays on its strand */#ends .end>.ka9{min-height:28px}#ends .end .old9w{font-style:normal}@media(max-width:560px){/* (a phone: the row keeps to one line; Let drive's description still says it) */#ends .end .old9w{display:none}}
-/* (each as wide as its word, the first word at the column's left edge; what does not fit goes on a second row, never cut) */#todo .kd9{min-width:0;margin-inline:0;flex-wrap:wrap;gap:4px 10px}#todo .kd9 .ka9.dk{flex:none;max-width:100%;padding:0}#todo .kd9 .ka9.dk::before{inset:0 -6px}#todo .kd9 .ka9.dk span{overflow:hidden;text-overflow:ellipsis;max-width:100%}.end.wt9>span:empty{display:none}#map .nxw9s{position:static;padding:0;margin-bottom:8px}
+/* (each as wide as its word, the first word at the column's left edge; what does not fit goes on a second row, never cut) */#todo .kd9{min-width:0;margin-inline:0;flex-wrap:wrap;gap:4px 10px}#todo .kd9 .ka9.dk{flex:none;max-width:100%;padding:0}#todo .kd9 .ka9.dk::before{inset:0 -6px}#todo .kd9 .ka9.dk span{overflow:hidden;text-overflow:ellipsis;max-width:100%}
 /* the way in (start.js): the sentence with its choices in place, your strand to be, the window's code, each step as Huddle does it;
    the invitation as the person invited reads it */
 #start .way9s{margin:44px 0 0;font-size:27px;line-height:42px;letter-spacing:-.025em;color:var(--mid);max-width:1100px}#start .way9s>span{display:block}
@@ -2303,6 +2302,41 @@ body:has(#stop) #dock :is(#next,#mail9)>textarea{max-height:min(calc(round(down,
 #dock .la9f .btns9>.k{grid-column:3;grid-row:4;align-self:end;justify-self:end;margin:0 0 0 24px}
 @media(max-width:899px){#dock #next.look9{grid-template-columns:minmax(0,1fr) auto}#dock #next.look9>label{grid-column:1;padding:0 0 2px}#dock #next.look9>*,#dock .la9>*{grid-column:1}#dock .la9:not(.la9f)>button,#dock .la9f .btns9>.k{grid-column:2;margin-left:16px}#dock .la9f>label{grid-column:1;grid-row:5;padding:12px 0 0}#dock .la9f>textarea,#dock .la9f .btns9>.k{grid-row:6}#dock .la9f>textarea{margin-top:4px}#dock .la9f .btns9>*{grid-column:1;grid-row:7}#dock .la9f .btns9>.k{grid-column:2;grid-row:6}}
 
+/* the foot of a live session (page.js): what waits to go in, one short row each; the line over the box, which is always there;
+   the box, with what else one can do at its right, under the line that says what the agent does. It keeps its height and its
+   parts their place, whoever writes, whatever runs */
+#dock #next:has(.fm8){grid-template-rows:auto 34px auto;row-gap:0;align-items:end}
+#dock #next:has(.fm8)>.act>.fm8{grid-column:2/4;grid-row:2;justify-self:stretch;margin:0;height:34px;display:flex;align-items:center;gap:0 24px;font-size:13px;line-height:18px;color:var(--mid);min-width:0}
+#dock .fm8>*{flex:none}#dock .fm8 .key:empty{display:none}#dock .fm8 .key{margin-left:auto;padding-right:56px;font-size:13px}#dock .fm8 .md9.cd{flex-wrap:nowrap}
+#dock #next:has(.fm8)>label{grid-row:3}#dock #next:has(.fm8)>textarea{grid-row:3}#dock #next:has(.fm8)>.act>#send{grid-row:3}
+#dock #next:has(.fm8)>.working{grid-row:2;align-self:center;padding-left:35px}
+#dock #next>.fa8{grid-column:4;grid-row:3;margin:0!important;padding-left:35px;height:38px;display:flex;align-items:center;gap:0 22px;min-width:0}
+.fa8 .ka9{min-height:38px;gap:7px;font-size:14px;color:var(--mid);white-space:nowrap}.fa8 .ka9 .ic9{width:20px;height:20px}.fa8 .ka9:hover,.fa8 .ka9[aria-expanded=true]{color:var(--ink)}
+#todo>.fa8{display:flex;flex-wrap:wrap;gap:4px 22px}
+#dock #next>#next9{grid-column:1/4;grid-row:1;display:grid;grid-template-columns:144px minmax(0,1fr);align-items:start;padding:0 0 6px;margin:0;max-height:96px;overflow:hidden auto;scrollbar-width:thin}
+#next9 p{margin:0}#dock #next9 .nxw9s{grid-column:1;grid-row:1;font-size:13px;line-height:30px;color:var(--mid);margin:0;padding:0;font-weight:400}#next9 .nxw9i{grid-column:2;display:flex;align-items:center;gap:10px;height:30px;min-width:0}
+#next9 .nxw9h{flex:none;font-size:14px;line-height:20px;min-width:52px}#next9 .nxw9h b{font-weight:600}#next9 .dot9{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:7px;vertical-align:1px}
+#next9 .nxw9r{flex:1;min-width:0;display:flex;align-items:center;gap:2px}#next9 .nxw9t{font-size:15px;line-height:20px;flex:0 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#next9 .kb9{flex:none;margin:-6px 0;color:var(--mid)}#next9 .kb9 .ic9{width:16px;height:16px}
+/* on a phone, or where one has no box: at the end of the drawing */#map #next9{padding:4px 0 28px;display:grid;gap:2px}#map #next9 .nxw9t{white-space:normal}#map #next9 .nxw9i{height:auto;min-height:30px}
+/* a form in the side stands at its end, over the button that opened it, while there is room; else it follows what is there */
+#map:not(.tiny) #todo:has(>.form8){display:flex;flex-direction:column}#map:not(.tiny) #todo:has(>.form8)>*{flex:none}#map:not(.tiny) #todo>.form8{margin-top:auto;padding-bottom:4px}
+#todo>.win8{display:flex;align-items:baseline;gap:14px;margin:0 0 0 22px}#todo>.win8 strong{font-size:23px;letter-spacing:.04em}#map.tiny #todo>.win8{margin-left:0}
+#todo .msg8 .fl9{width:100%;box-sizing:border-box}
+@media(max-width:899px){#dock #next:has(.fm8){grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto auto 34px auto}#dock #next:has(.fm8)>label{grid-column:1;grid-row:2;padding:0;align-self:center}#dock #next:has(.fm8)>.act>.fm8{grid-column:1/-1;grid-row:3;gap:0 16px;overflow:visible}#dock #next:has(.fm8)>.working{grid-column:1;grid-row:2;padding:0 0 0 76px;margin:0}
+ #dock #next:has(.fm8)>textarea{grid-column:1/-1;grid-row:4;width:calc(100% - 52px)}#dock #next:has(.fm8)>.act>#send{grid-column:2;grid-row:4}#dock #next>.fa8{grid-column:2;grid-row:2;padding:0;height:34px;gap:0 16px}#dock #next>#next9{grid-column:1/-1;grid-template-columns:52px minmax(0,1fr)}#dock .fm8 .key{padding-right:0}}
+#map:not(.tiny):has(.end.wt9) #todo:has(>.stop){margin-top:calc(-1px - var(--up9,0px))}#map:not(.tiny):has(.end.wt9) #todo:has(>.form8){background:var(--bg) content-box}#map:not(.tiny):has(.end.wt9) #todo:has(>.form8):not(:has(>.stop)){margin-top:calc(0px - var(--up9,0px))}
+/* what waits for an answer, where the window is low: its box over the names (page.js, roomAsk) */
+#map:not(.tiny):has(.end.wt9) #todo:has(>.stop,>.form8){z-index:5;top:calc(var(--br8,140px) - var(--up9,0px))}
+.stop p.since8{margin:-8px 0 10px}.stop .cmd.mid{font-weight:500}.stop .btns .ka9{min-height:40px;padding:0 6px 0 0;color:var(--inv);font-size:14px}.stop .btns .ka9 .ic9{width:18px;height:18px}
+@media(max-width:899px){#ends .end.wt9:not(:hover):not(:focus-within) .pfw9:not(.on){position:absolute;opacity:0}}
+.said.live9{font-weight:400}.said.live9>:first-child{margin-top:0;padding-top:0}
+/* an older turn's command: three lines, how it went under it; the newest one is read whole */
+#map .cell:not(.now) .ran b.mono:has(+.how9){display:-webkit-box;-webkit-line-clamp:3}#map .cell:not(.now) .ran .how9{display:block}
+ul.opts9:is(.theirs9 *) li{color:var(--ink);border-left-color:var(--bar)}#map:not(.tiny):has(.end.wt9) #todo:has(>.stop.theirs9){background:var(--bg) content-box}
+#dock #next>.wbk9:is(*,#a9){grid-area:auto;margin:0}#todo>.end9{border-top:0;padding-top:0;margin-top:0}
+.extra .ka9{white-space:normal;text-align:left}.extra .kept{margin-top:16px;border:0;padding:0}
+#map .cell .said.live9{margin-top:0}
+
 /* ---------- a session that is not live, with one person in it, or a teammate's one is not in ----------
    the side is one column from its top, at one place on every such session and level: the drawing's height never moves it */
 #map.solo9 #ends{visibility:hidden;pointer-events:none}#map.out9 :is(#ends,#braid),#map.out9 #ends{display:none}
@@ -2373,6 +2407,22 @@ header.kl9>.kb9,header .kl9>.kb9,header .kl9>.told9a .kb9{align-self:center;marg
 .door9{display:block}.en>.door9w{position:absolute;left:0;top:100%;width:calc(100% - 90px);font-size:14px;line-height:19px;margin-top:4px}.door9.sm9~.door9w{position:static;display:block;width:auto}.door9>b{line-height:22px;white-space:nowrap}.door9l{display:flex;justify-content:space-between;align-items:baseline;gap:16px;min-height:22px;line-height:22px}.door9l{position:relative}.door9l .k{position:absolute;right:0;top:2px;margin:0}.door9.sm9 .door9l .k{position:static;margin:4px 0 0 auto}.door9l .lnk{flex:none;font-size:14px}
 .door9.new9>b,.door9.new9>.door9l{animation:door9 .2s var(--d9,0s) backwards}@keyframes door9{from{opacity:0}}
 @media(prefers-reduced-motion:reduce){.rch9 *{animation:none!important;transition:none!important}.door9.new9>*{animation:none!important}}
+/* (a phone: the two ways stand under each other, each whole) */
+@media(max-width:559px){#dock #next:has(.fm8){grid-template-rows:auto auto auto auto}#dock #next:has(.fm8)>.act>.fm8{flex-wrap:wrap;height:auto;min-height:34px;gap:0 16px}#dock .fm8>*{min-height:28px;max-width:100%}#dock .fm8 .md9l{max-width:calc(100vw - 32px)}}
+/* (and a person's name stands over their band there: the column has no room for both on one line) */
+@media(max-width:559px){.end.wt9:has(>.kn9)>b{position:absolute;left:22px;top:calc(50% - 35px);font-size:14px;line-height:17px;max-width:100%}.end.wt9:has(>.kn9)>b::before{display:none}.end.wt9 .kn9{margin-left:0}.end.wt9 .kn9 .sd{background:var(--bg);z-index:2}}
+/* ---------- the live session: what is on its way, and what waits (page.js air9, swell9) ---------- */
+.air9{position:fixed;z-index:30;margin:0;color:var(--ink);pointer-events:none;transform-origin:0 0;white-space:pre-wrap;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
+#braid .sw9{fill:none;stroke-width:0;stroke-linecap:round;stroke-dasharray:.01 300;animation:sw9 7.2s infinite}@keyframes sw9{0%{stroke-dashoffset:0;stroke-width:0}4%{stroke-width:10px;animation-timing-function:cubic-bezier(.4,.1,.6,.9)}21%{stroke-width:10px}25%,100%{stroke-dashoffset:-100;stroke-width:0}}
+#braid .sg9l{fill:none;stroke-width:4;stroke-linecap:round}#braid .aw8{fill:none;stroke-width:3;stroke-linecap:round;stroke-dasharray:.1 8;opacity:.55}
+@media(prefers-reduced-motion:reduce){#braid .sw9{animation:none}}
+.air9{-webkit-text-stroke:6px var(--bg);paint-order:stroke fill}.air8 #msg::placeholder{color:transparent}#msg::placeholder{transition:color .16s}
+.fa8{transition:opacity .2s}.fa8.wt8{opacity:0}#todo .rch9{margin:8px 0 4px}
+#leave{transition:opacity .12s}#leave.wy8{opacity:.4;pointer-events:none}
+.rj9{display:grid;gap:2px;width:300px;max-width:100%}.rj9 .g{font-size:14px;color:var(--mid)}
+#map.wend8 #todo,#map.wend8.hend8 #next .sub,#map.wend8:not(.hend8) #next>*{opacity:0}#map.send8 #todo,#map.send8.hend8 #next .sub,#map.send8:not(.hend8) #next>*{animation:door9 .26s var(--l9,0s) both}
+#todo>.rch9{margin:-8px 0 -10px 22px}
+
 /* what one asked of a session, in its own drawing (page.js way9, asked9) */
 .ou9d>.rch9{position:absolute;top:40px}.ou9d .away9{fill:none;stroke:var(--mid);stroke-width:1.5;stroke-dasharray:.1 6;stroke-linecap:round}
 .la9w{display:flex;flex-direction:column;align-items:flex-start;gap:0;margin-top:12px}.la9w>b{font-size:16px;line-height:22px}.la9w>.rch9s{display:block;height:24px;width:1px}.la9w>.rch9{margin:4px 0}.la9w .say9,.la9w .door9l>span{margin:0;font-size:15px;line-height:21px;color:var(--mid)}.la9w.und9>b{order:1}.la9w.und9>:not(b,.rch9s){order:2}
