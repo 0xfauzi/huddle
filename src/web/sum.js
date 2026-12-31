@@ -29,8 +29,9 @@ W.dayShort=t=>`${DW[new Date(t).getDay()]} ${new Date(t).getDate()}`;
 W.dow=t=>DOW[new Date(t).getDay()];
 W.dw=t=>DW[new Date(t).getDay()];
 W.mon=t=>MON[new Date(t).getMonth()];
-/* a length of time: "40 minutes", "2 hours", "16 hours 20"; short: "40 min", "16 h 20" */
-W.span=(ms,short)=>{const m=Math.max(1,Math.round(ms/600000)*10||Math.round(ms/60000));if(m<60)return short?`${m} min`:C.plural(m,'minute');const hh=Math.floor(m/60),r=m%60;return short?`${hh} h${r?' '+String(r).padStart(2,'0'):''}`:r?`${hh} ${hh===1?'hour':'hours'} ${r}`:C.plural(hh,'hour')};
+/* a length of time, to the minute, so that what is said of each person adds up to what is said of all: "40 minutes",
+   "2 hours", "16 h 20 min"; short: "40 min", "16 h 20" */
+W.span=(ms,short)=>{const m=Math.max(1,Math.round(ms/60000));if(m<60)return short?`${m} min`:C.plural(m,'minute');const hh=Math.floor(m/60),r=m%60;return short?`${hh} h${r?' '+String(r).padStart(2,'0'):''}`:r?`${hh} h ${r} min`:C.plural(hh,'hour')};
 /* a sentence starts with a capital, except where it starts with a person's name: names are written as they chose them */
 W.cap=s=>{const w=String(s).split(/[\s\u2019',:.]/)[0];return HUD.draw.LOOK&&Object.hasOwn(HUD.draw.LOOK,w)&&w!==C.me()?s:s.charAt(0).toUpperCase()+s.slice(1)};
 W.who=p=>p===C.me()?'you':p;W.Who=p=>p===C.me()?'You':p;W.whose=p=>p===C.me()?'your':`${p}\u2019s`;
@@ -114,7 +115,7 @@ W.make=(src,scope,P,o={})=>{const now=src.now,me=C.me(),began=src.began&&src.beg
    L.sits.sort((a,b)=>a.from-b.from);
    const mg=[];for(const x of[...L.sits].sort((a,b)=>a.from-b.from)){const l=mg.at(-1);if(l&&x.from<=l[1])l[1]=Math.max(l[1],x.to);else mg.push([x.from,x.to])}
    /* the time in words is what the sessions were busy, as Huddle logged it; the five-minute beats only draw it */
-   L.ms=mg.reduce((n,[a,b])=>n+(b-a),0);if(L.told)L.ms=Math.min(L.ms,(L.busy||0)+L.guest.reduce((n,g)=>n+g.busy,0));L.first=mg[0]?.[0];L.last=mg.at(-1)?.[1];L.host=bs.length>0;L.drove=L.sits.some(x=>x.guest&&x.drove);L.watched=L.sits.some(x=>x.guest&&!x.drove);
+   L.ms=mg.reduce((n,[a,b])=>n+(b-a),0);if(L.told)L.ms=Math.min(L.ms,(L.busy||0)+L.guest.reduce((n,g)=>n+g.busy,0));/* whole minutes: every sum below is a sum of what is shown */L.ms=Math.max(1,Math.round(L.ms/60000))*60000;L.first=mg[0]?.[0];L.last=mg.at(-1)?.[1];L.host=bs.length>0;L.drove=L.sits.some(x=>x.guest&&x.drove);L.watched=L.sits.some(x=>x.guest&&!x.drove);
    /* A strand is thick only where there was work (DECISIONS 33): a session still open but idle is a hair to now, drawn
       after its last sitting. Only a session busy at now (its last event within a few minutes) meets the now line, flat. */
    if(P.live&&t.sessions.some(s=>s.person===L.person&&s.ended===false&&s.last>=P.from&&now-s.last<BUSY)){const lx=L.sits.filter(x=>!x.guest).at(-1);if(lx&&now-(lx.rto??lx.to)<BUSY){lx.to=Math.max(lx.to,now);lx.rto=now;lx.live=true}}}
@@ -140,7 +141,10 @@ W.make=(src,scope,P,o={})=>{const now=src.now,me=C.me(),began=src.began&&src.beg
   e.lanes.push({t,ms:L.ms,drove:L.drove,watched:L.watched,host:L.host});for(const x of L.sits)e.sits.push({...x,lane:t,slot:L.slot});pm.set(L.person,e)}
  const people=[...pm.values()];
  for(const p of people){p.sits.sort((a,b)=>a.from-b.from);const mg=[];for(const x of p.sits){const l=mg.at(-1);if(l&&x.from<=l[1])l[1]=Math.max(l[1],x.to);else mg.push([x.from,x.to])}
-  p.ms=Math.min(mg.reduce((n,[a,b])=>n+(b-a),0),p.lanes.reduce((n,l)=>n+l.ms,0));p.lanes.sort((a,b)=>b.ms-a.ms);p.last=p.sits.at(-1);p.days=new Set(p.sits.map(x=>M(x.from))).size}
+  /* someone in two sessions at once is counted once; where the two sums differ only by the rounding of each lane, the
+     lanes' own sum stands, so that lanes, people and the total agree */
+  {const lanes=p.lanes.reduce((n,l)=>n+l.ms,0),once=Math.max(1,Math.round(mg.reduce((n,[a,b])=>n+(b-a),0)/60000))*60000;p.ms=lanes-once<=p.lanes.length*60000?lanes:once}
+  p.lanes.sort((a,b)=>b.ms-a.ms);p.last=p.sits.at(-1);p.days=new Set(p.sits.map(x=>M(x.from))).size}
  people.sort((a,b)=>b.ms-a.ms||a.person.localeCompare(b.person));
  /* stitches and asks, held to the lanes drawn */
  /* the lane a person's change, question or request was in: their session with that label (or that id), else the
@@ -240,7 +244,8 @@ CV.clock=(Md,x0,x1,o={})=>{const P=Md.P,wk=P.kind==='week',sits=Md.lanes.flatMap
  return{wk:true,X,cells,gap,x0,x1,h0:a,h1:b,pxh:(cells[0].b-cells[0].a)/(b-a),nowX:P.live?X(Md.now):null}};
 
 /* ---------- the shape of the screen at a width ---------- */
-CV.size=Wd=>Wd>=1100?{mode:'wide',LW:300,LG:28,SW:64,PW:196}:Wd>=560?{mode:'mid',LW:146,LG:20,SW:40,PW:112}:{mode:'tiny',LW:86,LG:12,SW:20,PW:54};
+/* (wide: the names stand in the page's right column, and the drawing ends 34 before it) */
+CV.size=Wd=>Wd>=1200?{mode:'wide',LW:250,LG:24,SW:34,PW:360}:Wd>=560?{mode:'mid',LW:146,LG:20,SW:40,PW:112}:{mode:'tiny',LW:86,LG:12,SW:20,PW:54};
 const SIZES={wide:{week:[13,19],day:[17,24],nm:18,tk:14},mid:{week:[8.5,13.5],day:[12,18],nm:16,tk:14},tiny:{week:[6.5,10.5],day:[9,14],nm:16,tk:14}};
 
 /* ---------- the loom ---------- */
@@ -352,7 +357,7 @@ CV.stage=(Md,o)=>{const Wd=o.width,S={...CV.size(Wd)},Z=SIZES[S.mode],wk=Md.P.ki
  for(const b of blocks)b.r.forEach((r,k)=>{r.ry=b.s+k*rowPitch});
  const rowsEnd=rows.length?rows.at(-1).ry+rowPitch:rTop;
  /* the files changed most, on the same clock */
- const nF=S.mode==='tiny'?3:S.mode==='mid'?4:5,files=Md.files.slice(0,nF),FP=S.mode==='tiny'?40:44;
+ const nF=S.mode==='tiny'?3:S.mode==='mid'?4:5,files=Md.files.slice(0,nF),FP=S.mode==='tiny'?40:S.mode==='wide'?30:44;
  const FY=Math.max(lanesEnd,rowsEnd-10)+(files.length?52:0),fileY=i=>FY+(S.mode==='tiny'?42:50)+i*FP;
  const H=files.length?fileY(files.length-1)+30:Math.max(lanesEnd,rowsEnd)+18;
  /* ---------- ink ---------- */
@@ -554,7 +559,7 @@ CV.stage=(Md,o)=>{const Wd=o.width,S={...CV.size(Wd)},Z=SIZES[S.mode],wk=Md.P.ki
   files.forEach((f,i)=>{const yy=fileY(i);gFile.append(sv('line',{x1:DX0,x2:DX1,y1:yy,y2:yy,class:'cv-frow'}));
    const ticks=[...f.at].sort((a,b)=>a[0]-b[0]);for(const[t,p]of ticks){const x=Math.max(c.X(t),lb+3);gFile.append(D.hair(0,0,0,p,{d:`M${x.toFixed(1)} ${yy-7}V${yy+7}`,w:2.2}))}
    for(const st of Md.stitches)if(st.file===f.file){const m0=(c.X(st.a.at)+c.X(st.b.at))/2,hw=Math.max(5,Math.abs(c.X(st.b.at)-c.X(st.a.at))/2),xa=m0-hw,xb=m0+hw;/* never narrower than a tick's room, so it reads as a bracket */gFile.append(sv('path',{d:`M${xa} ${yy-10}V${yy-14}H${xb}V${yy-10}`,class:'cv-brk'}))}
-   const lab=h('p',{cls:'cv-fn'+(S.mode==='tiny'?' sm':'')},S.mode==='tiny'?null:h('span',{},W.dir(f.file)),h('b',{},S.mode==='tiny'?W.apartName(f.file,files.map(x=>x.file)):W.base(f.file)));/* a file at the top of the repository has no folder line: its name stays on the row like the others */D.at(lab,0,S.mode==='tiny'?yy-10:W.dir(f.file)?yy-20:yy,{w:S.LW});box.append(lab);
+   const lab=h('p',{cls:'cv-fn'+(S.mode==='tiny'?' sm':S.mode==='wide'?' one':''),title:f.file},S.mode==='tiny'?null:h('span',{},W.dir(f.file)),h('b',{},S.mode==='tiny'?W.apartName(f.file,files.map(x=>x.file)):W.base(f.file)));/* a file at the top of the repository has no folder line: its name stays on the row like the others */D.at(lab,0,S.mode!=='mid'?yy-10:W.dir(f.file)?yy-20:yy,{w:S.LW});box.append(lab);
    const by=[...f.by].sort((a,b)=>b[1]-a[1]).map(x=>W.who(x[0]));
    const cnt=h('p',{cls:'cv-fc'},`${f.n}`,S.mode==='tiny'?null:h('span',{},f.n===1?' change':' changes'));D.at(cnt,S.mode==='wide'?PX:DX1+8,yy-10,{w:S.mode==='wide'?S.PW:S.PW+S.SW-8});box.append(cnt)})}
  /* where an opened mark's words go */
@@ -602,7 +607,7 @@ SC.lede=Md=>{const P=Md.P,pw=W.periodWords(Md.week||P,Md.now),wk=P.kind==='week'
  else if(Md.lanes.every(t=>t.named==='agent')&&sc.kind==='project'){/* nothing was named: what the time went into is who carried it */
   const me0=[...ppl].sort((a,b)=>b.ms-a.ms);ink=`${W.Count(ppl.length)} people worked ${W.span(total)}${where} ${pw.short}: ${C.list(me0.map(p=>`${W.who(p.person)} ${W.span(p.ms)}`))}.`}
  else{const share=top.ms/total;
-  ink=share>.5||Md.lanes.length===1?`${pw.subject} went ${Md.lanes.length===1?'':'mostly '}into ${W.lname(top)}: ${W.span(top.ms)}, by ${C.list(top.people.map(l=>W.who(l.person)))}.`:`${W.Count(ppl.length)} people worked ${W.span(total)}${where} ${pw.short}, the most in ${W.lname(top)}.`}
+  ink=Md.lanes.length===1?`${ppl.length<=3?W.cap(C.list(ppl.map(p=>W.who(p.person)))):W.Count(ppl.length)+' people'} worked ${W.span(total)} in ${W.lname(top)} ${pw.short}.`:share>.5?`${pw.subject} went mostly into ${W.lname(top)}: ${W.span(top.ms)}, by ${C.list(top.people.map(l=>W.who(l.person)))}.`:`${W.Count(ppl.length)} people worked ${W.span(total)}${where} ${pw.short}, the most in ${W.lname(top)}.`}
  const st=Md.stitches;if(st.length){const pair=s=>[s.a.person,s.b.person].sort((x,y)=>x===me?-1:y===me?1:0).map(W.who),a=pair(st[0]);
   if(Md.close&&ppl.length===2)grey.push(`${ppl.some(p=>p.person===me)?'Both of you':'Both'} changed ${W.base(st[0].file)} ${st.length>1&&st.every(x=>x.file===st[0].file)?`${st.length===2?'twice':W.count(st.length)+' times'} close together, the nearest ${W.apart(Math.min(...st.map(x=>x.mins)))}`:W.apart(st[0].mins)}.`);
   else grey.push(`${W.cap(a[0])} and ${a[1]} changed ${W.base(st[0].file)} ${W.apart(Math.round(Math.abs(st[0].b.at-st[0].a.at)/60000))}${wk?` on ${W.dow(st[0].at)}`:''}${st.length>1&&!wk?`; ${C.list(pair(st[1]))} did the same with ${W.base(st[1].file)}`:''}.`)}
@@ -613,8 +618,6 @@ SC.lede=Md=>{const P=Md.P,pw=W.periodWords(Md.week||P,Md.now),wk=P.kind==='week'
  if(Md.team.length===1)grey.push(sc.kind==='project'?`Nobody else is in ${sc.project} yet.`:'Nobody else is in the team yet.');
  return{ink,grey:grey.filter(Boolean).slice(0,2).join(' ')}};
 
-/* what waits for you: a question to you with no answer. The one black thing on the screen. */
-SC.waits=Md=>Md.asks.filter(a=>a.end==='wait').map(a=>h('div',{cls:'tm-wait'},h('p',{},`${W.cap(W.their(a.from,a.A))} asked ${a.B?W.their(a.to,a.B):'your '+a.label} ${W.when(a.at,Md.now)}: \u201c${a.body}\u201d`),D.btn(`Answer ${a.from}`,()=>SC.answer(a))));
 /* answering a question: where the page writes to a session (write.js), else the session of yours it was asked in,
    where the question stands with its answer box */
 SC.answer=a=>{if(HUD.screens.write?.answer){HUD.screens.write.answer({id:a.id,to:a.from,session:a.fromSession});return}C.say(`Opening the session ${a.from} asked.`);if(a.toSession)HUD.nav.session(a.toSession)};
@@ -631,7 +634,8 @@ SC.bar=(Md,ui,go)=>{const P=Md.P,pw=W.periodWords(P,Md.now),wk=P.kind==='week',n
  return h('nav',{cls:'cv-bar','aria-label':'Which days, of what'},
   h('div',{cls:'cv-days'},...per),h('p',{cls:'cv-say'},h('span',{cls:'cv-date'},pw.date===pw.name||!atP?'':`${pw.date}, `),sc.kind==='person'?['for ',scope]:['in ',scope]),
   ui.older?null:h('span',{cls:'cv-steps'},HUD.kit.ib('prev',wk?'The week before':'The day before',()=>go({from:prev,dir:-1}),{key:'sum:prev'}),hasNext?HUD.kit.ib('next',wk?'The week after':'The day after',()=>go({from:next,dir:1}),{key:'sum:next'}):null,
-   wk?null:HUD.kit.act('day',`All of ${W.periodWords(W.period('week',P.from,now),now).short}`,()=>go({kind:'week',from:P.from,dir:0,zoomOut:P.from}),{key:'sum:week'}),
+   /* (the week of a day the four spans do not reach: the week they have is a press away beside them) */
+   wk||atP||['This week','Last week'].includes(W.periodWords(W.period('week',P.from,now),now).name)?null:HUD.kit.act('day',`All of ${W.periodWords(W.period('week',P.from,now),now).short}`,()=>go({kind:'week',from:P.from,dir:0,zoomOut:P.from}),{key:'sum:week'}),
    !Md.lanes.length&&!ui.loading?null:/* (while it is read its room stays, so the arrows beside it do not move) */HUD.kit.act('copy',ui.copied?'Copied':'Copy it as text',()=>go({copy:true}),{key:'sum:copy',cls:'cv-copy'+(ui.copied?' cv-done':'')+(ui.loading?' cv-off':'')})))};
 
 /* ---------- plain text, for a standup or a note ---------- */
@@ -736,8 +740,8 @@ S.draw=()=>{if(!ui.scope)S.open({});lists();const root=C.$('#p9'),was=keyOf(docu
   if(ds.size===1){const M1=W.make(v,{...ui.scope,projects:v.projects||{}},W.period('day',[...ds][0],v.now),{team});if(M1.close&&!(M1.unknown&&M1.unknown.all)){M1.week=P;Md=M1}}}
  if(Md.unknown?.all){done(notKept(Md,v,Wd,tiny));return}
  if(!Md.lanes.length){done(nobody(Md,v,Wd,tiny));return}
- const L=SC.lede(Md),waits=SC.waits(Md),nodes=[];
- nodes.push(h('div',{cls:'tm-top cv-top'},h('h1',{...LV9(),cls:'tm-lede cv-lede',tabindex:-1},L.ink,L.grey?[' ',h('span',{},L.grey)]:null),waits.length?h('div',{cls:'tm-waits'},waits):null));
+ const L=SC.lede(Md),nodes=[];
+ nodes.push(h('div',{cls:'tm-top cv-top'},h('h1',{...LV9(),cls:'tm-lede cv-lede',tabindex:-1},L.ink,L.grey?[' ',h('span',{},L.grey)]:null)));
  if(Md.unknown)nodes.push(h('p',{cls:'cv-note'},Md.began?`Huddle on this computer began ${W.beganOn(Md.began)}: it knows nothing from before then.`:`This computer keeps what agents did for ${C.plural(Md.keep_days,'day')}. Nothing from before ${W.dayFull(Md.kept_from)} at ${C.hm(Md.kept_from)} is left, so the drawing starts there.`));
  if(Md.cut)nodes.push(h('p',{cls:'cv-note'},`${W.cap(W.periodWords(P,v.now).short)} had more events than this computer reads at once. What came after ${W.dow(Md.cut)} ${C.hm(Md.cut)} is not drawn.`));
  const late=lateComputers(v,P);if(late)nodes.push(h('p',{cls:'cv-note'},late));
@@ -770,7 +774,7 @@ S.draw=()=>{if(!ui.scope)S.open({});lists();const root=C.$('#p9'),was=keyOf(docu
     else{wrap.replaceChildren(st.node);roomRunning=false;settle();if(bx){bx.style.opacity='';bx.animate([{opacity:0},{opacity:1}],{duration:160})}if(Wd<1100&&bx&&to)bx.scrollIntoView({block:'nearest',behavior:'smooth'})}};
    requestAnimationFrame(tick)}}
  if(tiny)nodes.push(h('p',{cls:'cv-who'},Md.people.map((p,i)=>[i?', ':'',h('b',{},i?W.who(p.person):W.Who(p.person)),' ',W.span(p.ms,true)]),'.'));
- {const kw=keyWords(Md);if(kw)nodes.push(h('p',{cls:'cv-key'},kw))}
+ nodes.push(HUD.teamdraw.how('sum',keyWords(Md)));
  sec.append(bar(true),...nodes);D.graft(root,[sec]);
  if(!roomRunning){settle();if(det&&m?.room&&Wd<1100)det.box.scrollIntoView({block:'nearest'})}
  if(!afterDraw)restore(was,in9);
@@ -791,8 +795,8 @@ function pick(o){const now=Date.now(),t0=M(now);if(!o.copy)D.pickClose?.();
  if(o.scope){ui.scope=o.scope==='all'?{kind:'all'}:o.scope.startsWith('u:')?{kind:'person',person:o.scope.slice(2)}:{kind:'project',project:o.scope.slice(2)};ui.focus=null;ui.open=null;ui.fold=true;go({dir:0});return}
  if(o.kind)ui.kind=o.kind;if(o.from!=null)ui.from=o.from;ui.focus=null;ui.open=null;ui.fold=true;C.say(`Opening ${W.periodWords(W.period(ui.kind,ui.from,now),now).name.toLowerCase()}.`);go({dir:o.dir})}
 /* computers not heard from up to the end of the period: what they did after may not be here yet */
-function lateComputers(v,P){const end=Math.min(P.to,v.now),out=[];for(const p of v.people||[])for(const c of p.computers||[])if(!c.here&&c.heard_until&&c.heard_until<end-10*60000)out.push(`${p.person}\u2019s ${c.machine} since ${W.when(c.heard_until,v.now)}`);
- return out.length?`Not heard from: ${C.list(out)}. What it did after that reaches this computer when it is back.`:null}
+function lateComputers(v,P){const end=Math.min(P.to,v.now),out=[];for(const p of v.people||[])for(const c of p.computers||[])if(!c.here&&c.heard_until&&c.heard_until<end-10*60000)out.push(`${c.machine} since ${W.when(c.heard_until,v.now)}`);
+ return out.length?`Not heard from ${C.list(out)}.`:null}
 /* the key: only the marks that are on the screen */
 function keyWords(Md){const sc=Md.scope.kind,me=C.me();
  /* every drawing ends with its key: only the marks on the screen, then what this computer cannot show */
@@ -846,14 +850,14 @@ function nobody(Md,v,Wd,tiny){/* where the two ends of a row cannot each hold a 
  const team=sc.kind==='person'?[sc.person]:(v.people||[]).map(p=>p.person);
  /* Huddle never says nobody worked in a time it cannot know (DECISIONS 36): where what is kept begins inside the period,
     the sentence runs from there */
- const where=sc.kind==='project'?` in ${sc.project}`:'',noun=W.periodNoun(P,now);let ink,grey;
+ const where=sc.kind==='project'?` in ${sc.project}`:'',noun=W.periodNoun(P,now);let ink;
  if(Md.unknown){const from=W.moment(Md.kept_from,now),why=Md.began?'when Huddle on this computer began':'where what this computer keeps begins';
   ink=P.live?`${sc.kind==='person'?W.Who(sc.person)+' has not worked':'Nobody has worked'}${where} since ${from}, ${why}.`
    :`${sc.kind==='person'?W.Who(sc.person)+' did not work':'Nobody worked'}${where} from ${from}, ${why}, to the end of ${P.kind==='week'?noun:'that day'}.`;
-  grey=Md.began?'Of the time before then, it knows nothing.':'Nothing from before then is kept.'}
+  }
  else{ink=`${sc.kind==='person'?W.Who(sc.person)+' did not work':'Nobody worked'}${where} ${/^the week/.test(pw.short)?'in ':''}${pw.short}.`;
-  grey=P.live?'No session has sent anything yet.':P.kind==='week'?'No session sent anything all week.':'No session sent anything that day.'}
- const out=[h('div',{cls:'tm-top cv-top'},h('h1',{...LV9(),cls:'tm-lede cv-lede',tabindex:-1},ink,' ',h('span',{},grey)))];
+  }
+ const out=[h('div',{cls:'tm-top cv-top'},h('h1',{...LV9(),cls:'tm-lede cv-lede',tabindex:-1},ink))];
  const ppl=team.map(p=>{const bs=all.filter(s=>s.person===p),b=bs.filter(s=>s.last<P.from).sort((x,y)=>y.last-x.last)[0],a=bs.filter(s=>s.first>=P.to).sort((x,y)=>x.first-y.first)[0];return{p,b:b&&{...b,...W.named(b)},a:a&&{...a,...W.named(a)}}}).filter(x=>x.b||x.a);
  if(!ppl.length){if(aw)out.push(h('p',{cls:'cv-note'},Md.team.length<2&&sc.kind==='project'?`Nobody else is in ${sc.project} yet, and nothing of yours is kept from the days ${P.live?'before':'around'} ${noun}.`:`${sc.kind==='project'?`Nothing of ${sc.project}`:sc.kind==='person'?(sc.person===C.me()?'Nothing of yours':`Nothing of ${W.whose(sc.person)}`):'Nothing'} is kept here from the days ${P.live?'before':'around'} ${noun} either.`));return out}
  const pitch=tiny?96:56,top=tiny?(P.kind==='week'&&Md.unknown&&!Md.unknown.all?84:60):P.kind==='week'&&Md.unknown&&!small?76:40,hh=top+ppl.length*pitch+10,s=D.svg(Wd,hh),box=h('div',{cls:'cv-kr'},s);box.style.height=hh+'px';

@@ -373,14 +373,16 @@ body.side9on #tdraw .tax:not(.now){color:var(--off)}
 @media(min-width:900px){#proj:has(#side:not(.in)) :is(.nsec,.hap9top),#proj:has(#side:not(.in)) .wk9{margin-right:432px}}
 
 /* Team, right now (team.js, teamdraw.js, clock.js) */
-.tm-top{display:flex;align-items:flex-start;gap:40px;margin-top:34px}
-.tm-lede{font-size:clamp(28px,2.9vw,42px);line-height:1.12;letter-spacing:-.035em;font-weight:500;margin:0;flex:1;max-width:22em;text-wrap:balance;overflow-wrap:anywhere}
+.tm-top{margin-top:34px}
+.tm-lede{font-size:clamp(28px,2.9vw,42px);line-height:1.12;letter-spacing:-.035em;font-weight:500;margin:0;max-width:26em;text-wrap:balance;overflow-wrap:anywhere}
 .tm-lede span{color:var(--mid)}
 /* a headline the page puts the keyboard on (on arrival, after a panel closes) is a place to start reading from, not a
    control: no ring round it, on any screen (a ring round the whole sentence read as something to press) */
 #p9 h1[tabindex="-1"]:focus,#p9 h1[tabindex="-1"]:focus-visible{outline:none}
-.tm-waits{width:380px;flex:none;display:flex;flex-direction:column;gap:18px;padding-top:6px}
-.tm-wait{border-left:3px solid var(--ink);padding:1px 0 2px 16px}
+/* what waits: the page's columns, the third the right column a panel stands over; one height and one top for their bars */
+.tm-waits{display:grid;align-items:start;grid-template-columns:minmax(0,1fr) minmax(0,1fr) 360px;gap:22px 34px;margin-top:26px}
+.tm-wait{border-left:3px solid var(--ink);padding:0 0 0 16px;min-width:0}.tm-waits>.tm-wait{margin:0}.tm-waits .tm-wait>p:first-child{margin-top:-2px}.tm-wait .row9>.kb9{margin-block:-4px}.tm-wmore{grid-column:1/-1;margin-top:-8px}.tm-quiet{margin-top:18px}
+@media(max-width:1199px){.tm-waits{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
 .tm-wait p{margin:0 0 10px;font-size:16px;line-height:22px;font-weight:600;text-wrap:pretty;overflow-wrap:anywhere}
 .tm-stage{position:relative;margin-top:40px}
 .tm-ink{position:absolute;left:0;top:0;overflow:visible}
@@ -391,6 +393,7 @@ body.side9on #tdraw .tax:not(.now){color:var(--off)}
 .tm-t.st{transform:none;margin-left:0}.tm-t.en{transform:translateX(-100%)}.tm-t.now{color:var(--ink);font-weight:600}
 .tm-acts{position:absolute;top:-10px;right:0;display:flex;gap:6px 18px;justify-content:flex-end;flex-wrap:wrap}.tm-acts:not(.nar){margin-top:3.5px}/* (its words and icons on the line of Today and the clock: D.at places its top) */
 .tm-acts.nar{position:static;justify-content:flex-start;margin-top:26px}
+.tm-acts:not(:has(.ka9)) .tm-ics{padding-top:23px}
 .tm-acts .lnk{font-size:15px;color:var(--ink)}.tm-ics{display:flex;gap:0}.tm-acts .ka9{color:var(--ink)}
 .tm-find{width:150px;font-size:15px}
 .tm-s{stroke:none}
@@ -425,8 +428,6 @@ body.side9on #tdraw .tax:not(.now){color:var(--off)}
 .tm-r.wrap .l1{white-space:normal;overflow:visible}.tm-r.wrap .nm{font-size:15px;line-height:18px;white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:normal;hyphens:manual;text-align:left}
 .tm-gh{position:absolute;margin:0;font-size:14px;line-height:18px;color:var(--mid);font-weight:500}
 .tm-miss{opacity:.25}
-.tm-dim .tm-r:not(.keep),.tm-dim .tm-sn,.tm-dim .tm-fl,.tm-dim .tm-gh{opacity:.35}
-.tm-dim .tm-ink{opacity:.42}
 .tm-list{list-style:none;margin:28px 0 0;padding:0}
 .tm-list li{display:grid;grid-template-columns:32px 1fr;padding:9px 0;border-top:1px solid var(--rule)}
 .tm-list li svg{margin-top:8px}
@@ -443,10 +444,8 @@ body.side9on #tdraw .tax:not(.now){color:var(--off)}
 #side9 ul.pc9>li>.kb9{margin:-8px -12px 0 auto;align-self:flex-start}
 /* the person's panel in the same rhythm: a control's own line 8 px under it, the next control 20, a group 44 */
 #side9 ul.pc9+.row9.r0{margin-top:0}#side9 .kn9+.row9.rg-more{margin-top:20px}#side9>.ko9+p.say{margin-top:8px}#side9>.mt3{margin-top:44px}
-.tm-key{margin:6px 0 0;font-size:14px;line-height:20px;color:var(--mid);max-width:58ch;text-wrap:pretty}
-.tm-top.tm-col{flex-direction:column;gap:26px}.tm-top.tm-col .tm-waits{width:auto;flex-direction:row;flex-wrap:wrap;gap:18px 36px}
-/* (with a panel open the two waits stand side by side under the headline, as the prototype's: the drawing stays up) */
-.tm-top.tm-col .tm-wait{flex:0 1 340px;min-width:0}.tm-top.tm-col .tm-wmore{flex-basis:100%}
+.tm-how{margin:10px 0 0 -3px}.tm-how p{margin:0 0 6px 3px;font-size:14px;line-height:20px;color:var(--mid);max-width:58ch;text-wrap:pretty}.tm-how .ka9{font-size:14px}
+.tm-r .x .tm-step,.tm-list .x .tm-step{min-height:0;gap:5px;font-size:inherit;line-height:inherit;vertical-align:bottom}.tm-step .ic9{width:18px;height:18px}
 .held9{font-size:21px;line-height:29px;margin:18px 0 10px;overflow-wrap:anywhere}.held9 p{margin:0 0 8px}
 .strip9{min-height:62px}
 .fd9{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:28px 40px;margin-top:34px;max-width:1100px}
@@ -457,7 +456,7 @@ body.side9on #tdraw .tax:not(.now){color:var(--off)}
 .nw9 #nw9more p{color:var(--mid)}.nw9 #nw9more{margin-top:6px}
 .nw9b{display:inline-flex;flex-direction:column;gap:4px;align-items:flex-start}.nw9b small{font-size:13px;color:var(--mid)}
 button.nwb,button.nwb:hover{opacity:.45;cursor:not-allowed}
-@media(max-width:899px){.tm-top{flex-direction:column;gap:22px}.tm-waits{width:auto}.tm-r .nm{font-size:17px;line-height:22px}.tm-r{transform:translateY(-11px)}.tm-r .l1{min-height:22px;gap:6px}.tm-r .d{font-size:14px}.tm-sn{font-size:14px}.tm-sn.b{font-size:16px}.tm-t{font-size:13px}.tm-stage{margin-top:22px}.fd9{grid-template-columns:1fr;gap:22px}}
+@media(max-width:899px){.tm-waits{grid-template-columns:minmax(0,1fr)}.tm-r .nm{font-size:17px;line-height:22px}.tm-r{transform:translateY(-11px)}.tm-r .l1{min-height:22px;gap:6px}.tm-r .d{font-size:14px}.tm-sn{font-size:14px}.tm-sn.b{font-size:16px}.tm-t{font-size:13px}.tm-stage{margin-top:22px}.fd9{grid-template-columns:1fr;gap:22px}}
 @media(prefers-reduced-motion:reduce){.tm-r,.tm-sn{transition:none}}
 /* the relay question (start.js) */
 .rl9n{font-size:22px;line-height:28px;font-weight:600;letter-spacing:-.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:28%}
@@ -556,7 +555,6 @@ button.nwb,button.nwb:hover{opacity:.45;cursor:not-allowed}
 .tm-next{margin-top:34px}
 .tm-new{position:absolute;font-size:14px;line-height:18px;color:var(--ink);white-space:nowrap;padding:0;background:none;border:0;cursor:pointer;font-family:inherit}
 .tm-new b{font-weight:600}.tm-new:hover,.tm-new:focus-visible{text-decoration:underline;text-underline-offset:3px}
-.tm-dim .tm-new,.tm-dim .tm-jl{opacity:.35}
 .hcx .lead9 b{color:var(--ink);font-weight:600}
 .hc9r{position:relative;margin:22px 0 4px;max-width:1180px}.hc9r:has(h3.side){min-height:96px}.hc9r h3.side{position:absolute;left:0;top:32px;width:180px;margin:0}.hc9r h3.side span{display:block;margin:0}.hc9r h3{margin:0 0 6px;font-size:18px;line-height:24px;font-weight:600;letter-spacing:-.02em}.hc9r h3 span{margin-left:10px;font-weight:400;color:var(--mid);font-size:15px}
 .hc9l{position:relative;height:64px}.hc9l svg{position:absolute;left:0;top:0;overflow:visible}
@@ -620,7 +618,6 @@ button.nwb,button.nwb:hover{opacity:.45;cursor:not-allowed}
 @media(prefers-reduced-motion:reduce){.tg-in,.tg-cutin,.tg-arrive,.tg-leave,.tg-pop{animation:none}}
 /* a panel open: the whole drawing steps back as one (the prototype's washed colours), so a crossing keeps its paper
    gap and nothing shows through where strands overlap; only the name the panel is about stays in ink */
-.tg .tm-dim .tm-ink,.tm-dim.tg .tm-ink{opacity:.42}
 .tg-qn+.tg-end{white-space:nowrap}
 .tg-nw{white-space:nowrap}.tg-qs{color:var(--mid)}
 .tg .tm-sn{overflow:visible;max-width:none}.tg .tm-sn.cut{overflow:hidden}
@@ -985,20 +982,18 @@ button.mr9b:hover .mr9n b{text-decoration:underline;text-decoration-thickness:2p
 /* narrow: the panel is in the flow, so the page scrolls it and the action row sticks to the window */
 @media (max-width:899px){#side:has(>.mw9,>.mh9){overflow:visible;max-height:none}}
 /* the waits stop short of the open panel, as in the design: text never runs under it */
-@media (min-width:900px){body.side9on .tm-waits{max-width:calc(100vw - 480px)}}
 /* ---------- rights.js: later additions ---------- */
 /* Who may do what: the top is Team's (tm-top, tm-lede, tm-waits); the drawing is Team's stage with threads */
-.rg-acts{gap:12px}
-.rg-acts .row9{margin-top:0}
-.rg-said{margin:0}
-.rg-stage .tm-acts:not(.nar){margin-top:-1.5px}.rg-give{width:425px;gap:14px}
+.rg-acts.nar .kb9{margin-left:-6px}
+#rights>.rg-said{margin:18px 0 0}
+.rg-stage .tm-acts:not(.nar){margin-top:-1.5px}.rg-give>*+*{margin-top:14px}.rg-give{margin-top:18px}
 .rg-sent{margin:0}.rg-sent .pick{font-weight:600}
 /* targets: a short pick ("bob") and a link are pressed over a larger box than their words */
 .rg-sent .pick{position:relative}.rg-sent .pick::after{content:'';position:absolute;left:-6px;top:-4px;bottom:-4px;right:-6px;min-width:44px}
-.rg-give .lnk,.rg-acts .lnk,.rg-strip .lnk,.rg-h3 .lnk{padding-block:3px}
+.rg-give .lnk,.rg-h3 .lnk{padding-block:3px}
 @media (max-width:560px){.rg-sent .pick::after{top:-12px;bottom:-12px}}
 .rg-sent.s{font-size:17px;line-height:28px}
-.rg-give .bad{margin:0}.rg-give .row9{margin-top:0;column-gap:20px}.rg-give .wc{padding-top:0}
+.rg-give .row9{column-gap:20px}.rg-give .wc{padding-top:0}
 .rg-stage .tm-axis{height:34px}
 .rg-stage .tm-t.rg-after{color:var(--mid)}
 .rg-band{stroke:none;transition:fill .3s}
@@ -1025,8 +1020,7 @@ button.mr9b:hover .mr9n b{text-decoration:underline;text-decoration-thickness:2p
 .rg-aft .rg-tag{position:static;transform:none;padding:3px 0}
 .rg-end{font-size:14px;line-height:18px;color:var(--mid);font-variant-numeric:tabular-nums;background:var(--bg);padding-right:2px}
 .rg-end.old{color:var(--mid)}
-.rg-take{font-size:14px;line-height:18px;color:var(--ink);opacity:0;background:var(--bg);padding:3px 4px;margin:-3px -4px;transition:opacity .12s}
-.rg-aft.on .rg-take,.rg-take.on,.rg-take:focus-visible,.rg-take:hover{opacity:1}
+.kb9.rg-take{width:30px;height:30px;margin-block:-8px;align-self:center;margin-left:-8px;color:var(--mid)}.kb9.rg-take .ic9{width:17px;height:17px}.kb9.rg-take:is(.on,:hover),.rg-aft.on .rg-take{color:var(--ink)}
 .rg-r .x{-webkit-line-clamp:2}
 .rg-r .l1{flex-wrap:wrap;white-space:normal;overflow:visible;row-gap:0}.rg-r .d{white-space:normal;overflow:visible}
 .rg-stage.nar .rg-r .nm{font-size:19px;line-height:24px}
@@ -1115,7 +1109,6 @@ button.mr9b:hover .mr9n b{text-decoration:underline;text-decoration-thickness:2p
 .rg-ghost{opacity:0}
 @media (prefers-reduced-motion:no-preference){.rg-ghost{opacity:1}}
 @media(max-width:899px){
- .rg-give{width:auto}
  .rg-rep,.rg-keys{grid-template-columns:1fr;gap:24px}
  .rg-rside{position:static}
  .rg-doc{padding-left:20px}.rg-lines{font-size:12.5px;line-height:19px}
@@ -1211,6 +1204,7 @@ button.mr9b:hover .mr9n b{text-decoration:underline;text-decoration-thickness:2p
 .cv-fh span{font-weight:400;color:var(--mid)}
 .cv-fn{position:absolute;margin:0;font-size:14px;line-height:20px;color:var(--mid);overflow-wrap:anywhere}
 .cv-fn span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.cv-fn b{display:block;font-size:15px;font-weight:600;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cv-fn.one{display:flex}.cv-fn.one span{flex:0 1 auto;min-width:0}.cv-fn.one b{flex:none;font-size:14px;max-width:100%}
 .cv-fn.sm b{font-size:14px}
 .cv-fc{position:absolute;margin:0;font-size:15px;line-height:20px;color:var(--ink);font-variant-numeric:tabular-nums}.cv-fc span{color:var(--mid)}
 /* an opened lane or mark: room made under its lane */
@@ -1225,7 +1219,7 @@ button.mr9b:hover .mr9n b{text-decoration:underline;text-decoration-thickness:2p
 .cv-dm{color:var(--mid)}
 /* under 560: who worked how long, as one sentence */
 .cv-who{margin:18px 0 0;font-size:16px;line-height:22px;color:var(--mid);max-width:60ch}.cv-who b{color:var(--ink);font-weight:600}
-.cv-key{margin:30px 0 0;font-size:15px;line-height:22px;color:var(--mid);max-width:74ch;text-wrap:pretty}
+#cover .tm-how{margin-top:26px}
 /* states without lanes */
 .cv-kr{position:relative}
 .cv-krl{position:absolute;margin:0;font-size:15px;line-height:20px;color:var(--mid);white-space:nowrap}.cv-krl b{color:var(--ink);font-weight:600}
@@ -1346,7 +1340,6 @@ ul.hl9 li .k{grid-column:3;grid-row:1}
 .tg .tm-pop{animation:tmpop .9s ease-out 1.1s both}
 @keyframes tmpop{0%{stroke-width:2.2;r:0}40%{r:7}100%{r:4.6}}
 @media(prefers-reduced-motion:reduce){.tg .tm-draw,.tg .tm-pop{animation:none;stroke-dasharray:none;stroke-dashoffset:0}}
-.tm-wmore .lnk{font-size:16px;line-height:22px;font-weight:600;color:var(--ink)}
 /* the narrow list: a name keeps its own width (its 44 px target is drawn around it, moving nothing); steps sit close */
 @media(max-width:560px){#p9 #team .tm-list .nm{min-width:0;position:relative}#p9 #team .tm-list .nm::after{content:'';position:absolute;left:50%;top:0;bottom:0;width:max(100%,44px);transform:translateX(-50%)}}
 .tm-list .row9{margin-top:8px}.tm-list li.tm-lc{border-top:1px solid var(--rule)}
