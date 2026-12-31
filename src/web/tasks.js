@@ -181,7 +181,7 @@ const TALL=new Map();function form(P,others){const f=ui.form,hand=f.kind==='hand
   fld('title','Title',{one:1,max:120,ph:hand?'What you hand over':'What you ask for'}),fld('goal','Goal',{ph:'What it is for'}),fld('done','Done when',{max:800,ph:'How you will both know'}),
   hand?[fld('decisions','Decisions made'),fld('remaining','What remains'),fld('tests','Tests run'),fld('files','Files, one a line',{rows:3,max:8200}),fld('repo','Repository',{one:1,max:200}),fld('branch','Branch',{one:1,max:200}),fld('revision','Revision',{one:1,max:64})]:null,
   h('div',{cls:'tsk9b'},D.btn(`Send to ${to}`,send,'k'+(ok?'':' idle')),HUD.kit.act('no',f.draft?'Not now':'Do not send',()=>{ui.form=null;ui.err=null;C.closeSide()},{key:'tsk:no'})),
-  ui.busy?h('p',{cls:'as'},'Sending.'):h('p',{cls:'as tsk9n',hidden:ok},'It needs a title first.'),ui.err?h('p',{cls:'tsk9err',role:'alert'},ui.err):null,
+  ui.busy?HUD.kit.wait({key:'tsk:busy',say:'Sending'}):h('p',{cls:'as tsk9n',hidden:ok},'It needs a title first.'),ui.err?h('p',{cls:'tsk9err',role:'alert'},ui.err):null,
   /* these fields are what goes, as they stand: nothing else is added, and what is left empty is not sent */
   h('p',{cls:'as'},`What you see here is what ${to} gets, when their computer is on. Fields left empty are not sent. It gives no right to approve, drive or watch.`))}
 function grow(t){if(t.tagName!=='TEXTAREA')return;t.style.height='auto';t.style.height=t.scrollHeight+'px'}

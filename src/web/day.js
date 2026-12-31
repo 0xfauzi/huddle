@@ -188,7 +188,7 @@ S.holdLine=s=>{const now=Date.now(),V=C.view()?.sessions||[],narrow=(document.qu
 
 /* ---------- the project panel ---------- */
 S.panel=(P,sm)=>{if(HUD.rights?.project)return HUD.rights.project(P,sm,{proj,gate,refresh:loadP,error:()=>PJ?.error,seen:()=>PJ?.repos_seen||[]});const p=proj(P.name),out=[];out.push(h('h2',{tabindex:-1},P.name));
- if(!p){if(PJ&&!loadingP&&!PJ.error&&ui.reread!==P.name){ui.reread=P.name;loadP()}out.push(D.say(PJ?.error||'Reading the project\u2026','m'));return out}
+ if(!p){if(PJ&&!loadingP&&!PJ.error&&ui.reread!==P.name){ui.reread=P.name;loadP()}out.push(PJ?.error?D.say(PJ.error,'m'):HUD.kit.wait({key:'day:read',say:'Reading the project'}));return out}
  /* (`mine` is that this computer is in it; whose it is, is its owner) */
  const me=C.me(),own=p.owner===me,can=own||p.admins.includes(me);
  out.push(h('p',{cls:'as'},own?(p.admins.length>1?`Yours. ${C.list(p.admins.filter(a=>a!==me))} may change it too.`:'Yours.'):can?`${p.owner}\u2019s. You may change it.`:`${p.owner}\u2019s. Only ${C.list([p.owner,...p.admins.filter(a=>a!==p.owner)])} may change it.`));
@@ -355,7 +355,7 @@ function newSmall(P,g){const{lab,act}=newParts(P,g);return h('section',{cls:'nse
    as it is chosen. A browser cannot give the page a folder's full path, so any other folder is typed, and Check it asks
    Huddle what it holds */
 S.where=P=>{const st=ui.ns[P.name]||(ui.ns[P.name]={agent:'claude-code',folder:null}),FR=folderRows(P,st),out=[h('h2',{},'Where it starts')],box=h('div',{id:'fold9'});out.push(box);
- if(!FR){box.append(D.say('Reading the folders\u2026','m'));return out}
+ if(!FR){box.append(HUD.kit.wait({key:'day:folders',say:'Reading the folders'}));return out}
  if(FR.error)box.append(D.bad(FR.error));
  const pick=n=>{st.folder=n;ui.checked=null;C.closeSide();requestAnimationFrame(()=>C.$(`#newsess [data-k="ns9:folder:${CSS.escape(P.name)}"]`)?.focus({preventScroll:true}))},rows=FR.rows.slice(0,8);
  if(rows.length){const ul=h('ul',{cls:'nsf9','aria-label':`Folders your sessions ran in, in repositories of ${P.name}`},rows.map(r=>h('li',{},h('button',{'aria-pressed':String(r.n===st.folder),'data-k':'ns9:f:'+r.n,on:()=>pick(r.n)},h('i',{'aria-hidden':'true'}),h('b',{cls:'mono'},...pathWords(r.n)),h('small',{},r.c)))));ul.style.setProperty('--who',D.col(C.me()));box.append(ul)}
