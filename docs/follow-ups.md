@@ -86,8 +86,6 @@ or keeps someone out. Everything else is written here and does not hold anything
   they are left to it.
 - The thin line from the host's strand to the invitation's ring is drawn once where the strand stands; while the
   session scrolls under the sticky strand it is not drawn again.
-- Before reading an invitation a person's own strand is blue (they are "you"); once read, the host takes blue and the
-  person invited the next colour, as the drawing shows. The same person changes colour between two screens.
 - A person invited to write into a session that a project's rule covers writes from the moment they are in only once
   Claude Code's first hook was heard; before that the host presses "Let write" (no window).
 - The project day's Start a session opens the start screen only when Huddle knows a folder that holds the project's
@@ -104,32 +102,23 @@ or keeps someone out. Everything else is written here and does not hold anything
   the panel closed it stands at the top as before.
 - Panels: the rules choose among four waits (30 s, 2, 5, 9 min) as before; a wait set from the terminal to another
   value shows no choice pressed.
-- The way in and This computer in the kit's look: the relay's own pages (relay.html, relay-confirm.js,
-  relay-register.js) are served without the page's kit and keep their two plain buttons; they already have no
-  underlined action, and what they say about rights is left as it is.
 - Two choices can hold more than four answers and still open a list: Of what in the summing up (projects and people),
   and the relay in Network (Choose a relay, no relay).
-- The agents not found on This computer stay underlined names: each opens how to connect that agent.
 - The feed's rows carry no action of their own today, only links to a session or a turn, so no icons appear at their end on
   hover; when a row gets one (answer, write to its person), it goes there, quiet until hover or focus.
 - tasks.py, "the line at the top names the task": once in six runs, under load, the header's line was hidden when read;
   the same check passes alone. Its wait of 1.6 s after scrolling to the top may be short on a busy machine.
-- start.js still draws "and one more" as an underlined word on the start screen's header row; the page header has the kit's
-  count instead. The start screen belongs to the way in.
 - The person and invite panels in team.js (Make a new link, Give bob more, Take back, Drop, the right's lists) keep their
   underlined words: they are redrawn by the part that does the panels.
 - kit.js: when a container is drawn again with replaceChildren, a kit control that is a direct child of it vanishes (K.stay
   moves the old control into the new drawing, then the old children are removed, the moved one with them). Keeping it in
   kit.js moved Allow on the session screen by 8 px (web.py), so the waits pill puts its controls in a span instead.
-- This computer has 246 words shown (399 with Network and storage open), from 268 (432) before the kit's look: short
-  of half. What is left is mostly what each setting means for teammates and the agent's next step, which the CLI says
-  in the same words; cutting it further needs the owner's word on what may go unsaid.
 - Four words are looked for on the local network by multicast (mDNS). With about ten Huddles started at once on one
   machine (page_start.py, all parts together) a search sometimes finds nobody in its 30 s; alone it works each time. Not
   yet measured on a real network with many Huddles. An invitation carries its own address and does not depend on this.
 - The look of the session's right side: "Copy its address" (reach.js) in the header, "Say why" under a request
   (approve.js) and "Add a word for" (fine.js) are still underlined actions; they belong to the header and to what waits.
-- The look: the Team page's boxes (boxes.js: Rename, Put away, Retire) and the messages (write.js) keep underlined actions.
+- The look: the messages (write.js) keep underlined actions.
 - At 720 the header's Find (parts.js) stands right of the zoom tabs, so session_last.py's "tabs keep their place at the
   right edge" reads 69 px; it reads the same with the page files from before this look.
 - Writing together at 720 and below, the line under a person's band shows only on hover, focus and while it waits for
@@ -142,3 +131,7 @@ or keeps someone out. Everything else is written here and does not hold anything
 - The page is looked at in WebKit by hand only; CI runs Chromium.
 - At a window 720 px wide, in a session with two people, "Ask to drive" under "You follow" stands almost on the next
   person's name (2 px of air).
+- A person who joins a team of more than two by its link sees their strand in the second colour until the team answers, then
+  in their own: the link does not say how many joined before them.
+- Four words with nothing after them pasted on the first screen are read as an invitation only when written with dashes,
+  as Huddle shows them; typed with spaces they go into the field of Open an invitation.

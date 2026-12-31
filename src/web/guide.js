@@ -176,9 +176,10 @@ function end(){if(!G.on)return;G.on=false;keep(null);const f=el.root.contains(do
  const r=el.root;el.card.inert=true;r.classList.add('off');r.removeAttribute('id');r.classList.add('gone9');setTimeout(()=>r.remove(),C.still.matches?0:220);el=null;
  /* the keyboard goes to what the step was about, never to nothing */if(f?.isConnected&&f.matches('button,a,input,textarea'))f.focus({preventScroll:true});C.say('The guide is closed. It is on This computer.')}
 const OFF=[];
-/* where the person is in it, for this tab only: a reload in the middle goes on from the same step, and ending it forgets it */
-const KEPT='huddle.guide',keep=v=>{try{if(v)sessionStorage.setItem(KEPT,JSON.stringify(v));else sessionStorage.removeItem(KEPT)}catch(e){}},
- kept=()=>{try{const v=JSON.parse(sessionStorage.getItem(KEPT)||'null');return v&&by(v.cur)&&v.order.every(by)?v:null}catch(e){return null}};
+/* where the person is in it goes with what the page comes back to after a reload (page.js, pagehide), and nowhere else: a
+   reload in the middle goes on from the same step, and ending it forgets it */
+let spot=HUD.boot?.again?.guide||null;const keep=v=>{spot=v},kept=()=>{const v=spot;return v&&by(v.cur)&&Array.isArray(v.order)&&v.order.every(by)&&Array.isArray(v.done)?v:null};
+G.at=()=>spot;
 function begin(was){if(G.on)return;G.on=true;const p=place();order=[...(ORDER[p]||ORDER.team)];
  /* with no session to open, working together is told on Team: after who is in it */if(p==='project'&&(alone()||!mineOpen()))order=['day','session','team','together','waits'];else if(p==='team'&&alone())order=['team','together','day','session','waits'];done=new Set;cur=order[0];if(was){order=was.order;done=new Set(was.done);cur=was.cur}last='';shown=box=from=null;away=true;acted=false;waitSince=0;make();
  const on=(t,e,f,o)=>{t.addEventListener(e,f,o);OFF.push(()=>t.removeEventListener(e,f,o))};

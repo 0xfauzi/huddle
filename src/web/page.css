@@ -304,7 +304,7 @@ button.wy9::after{content:none}button.wy9{animation:bre9 2.4s ease-in-out var(--
 #comp .c9q{display:flex;flex-wrap:wrap;gap:0 22px}#comp .c9ds .c9in{padding:8px 0 24px}#comp .c9ds .c9in>.h9b:first-child{display:none}
 #comp :is(.sent2,.agt) .ka9{margin-left:6px;vertical-align:middle;min-height:0}
 /* the agents that are not here, each a chip that says where Huddle looked */
-#comp .nf9{display:inline;line-height:36px}#comp .nf9~.agt9{display:block;margin-top:8px}#comp .nf9 button{display:inline-flex;align-items:center;margin:0 3px 0 0;min-height:28px;padding:0 11px;border-radius:14px;box-shadow:inset 0 0 0 1.5px var(--bar);font-size:14px;color:var(--mid)}#comp .nf9 button:hover,#comp .nf9 button[aria-expanded=true]{color:var(--ink);box-shadow:inset 0 0 0 1.5px var(--ink)}#comp .nf9 button:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+#comp .nf9{display:inline;line-height:44px}#comp .nf9~.agt9{display:block;margin-top:8px}#comp .nf9 button{display:inline-flex;align-items:center;margin:0 3px 0 0;min-height:28px;padding:0 11px;border-radius:14px;box-shadow:inset 0 0 0 1.5px var(--bar);font-size:14px;color:var(--mid)}#comp .nf9 button:hover,#comp .nf9 button[aria-expanded=true]{color:var(--ink);box-shadow:inset 0 0 0 1.5px var(--ink)}#comp .nf9 button:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
 #comp .agn:has(.agl9){display:flex;align-items:baseline;gap:14px;white-space:nowrap}#comp .agn .agl9{min-height:0;align-self:center}.lede.c{font-size:clamp(32px,3.2vw,46px);overflow-wrap:anywhere}
 .h9{font-size:16px;font-weight:600;margin:0 0 10px}.h9b{font-size:clamp(24px,2.2vw,30px);line-height:1.15;letter-spacing:-.03em;font-weight:500;margin:0}
 .sent2{font-size:19px;line-height:30px;letter-spacing:-.012em;margin:0 0 12px;text-wrap:pretty;overflow-wrap:anywhere}.sent2 .lnk{font-size:16px;margin-left:6px}.sent2 .lnk:first-child{margin-left:0}.sent2 .mono{font-size:17px}
@@ -363,7 +363,7 @@ ul.repo9{gap:0}ul.repo9 li{display:flex;align-items:center;justify-content:space
 .stopped9 #scroll,.stopped9 header{opacity:.22;pointer-events:none}
 #scroll,header{transition:opacity .24s}@media(prefers-reduced-motion:reduce){#scroll,header{transition:none}}
 #halt{position:fixed;left:0;right:0;top:0;z-index:20;background:var(--bg);padding:22px 28px 26px;box-shadow:0 1px 0 var(--rule)}
-#halt h2{font-size:clamp(26px,2.6vw,36px);line-height:1.1;letter-spacing:-.035em;font-weight:500;margin:0 0 8px}
+#halt .row9,#halt .row{column-gap:20px;margin-top:18px}#halt h2{font-size:clamp(26px,2.6vw,36px);line-height:1.1;letter-spacing:-.035em;font-weight:500;margin:0 0 8px}
 body.side9on #tdraw .tax:not(.now){color:var(--off)}
 @media(max-width:899px){
  #p9{padding:0 16px 64px}#side9{position:static;width:auto;margin:28px 0 24px;padding:0}

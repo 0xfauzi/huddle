@@ -32,8 +32,8 @@ setInterval(quiet,5000);addEventListener('focus',()=>quiet());document.addEventL
 S.open=o=>{ui.open=o.sure==='leave'?'leave':o.open||null;ui.sure=null;ui.sureNew=ui.open==='leave';ui.leaveErr=null;load(!(Doc?.at>Date.now()-CHECKED9)).then(()=>readRec())};S.ready=()=>!!(M||err);
 /* the browser's Back goes from the rare things to the first screen, whichever of them was read last; a page loaded again
    comes back to the one that was open */
-const LAST9='huddle.computer';S.keep=()=>{if(ui.open)try{sessionStorage.setItem(LAST9,ui.open)}catch(e){}return{v:ui.open?'rare':''}};
-S.again=a=>{let k='list';try{k=sessionStorage.getItem(LAST9)||k}catch(e){}if(k==='remove'||k==='leave')k='list';HUD.nav.place('computer',{open:a?.v?k:null})};
+let last9=HUD.boot?.again?.rare||'list';S.keep=()=>{if(ui.open)last9=ui.open;return{v:ui.open?'rare':''}};S.last=()=>last9;
+S.again=a=>{let k=last9;if(k==='remove'||k==='leave')k='list';HUD.nav.place('computer',{open:a?.v?k:null})};
 S.refresh=()=>{HUD.boxes?.load();return load(false)};
 /* the head as on the Team page: the team, how many are in it and how many are here; pressing it goes back to the Team */
 S.head=()=>{const t=HUD.state?.team,P=M?.people,n=P?.n,here=P?.here;C.$('#where').before(h('nav',{id:'plist','aria-label':'Team'},h('button',{cls:'c9h','aria-pressed':'false',on:()=>HUD.nav.place('team')},h('b',{},t?.name||'Team'),h('span',{cls:'sr'},', '),h('span',{},!n?'This computer':n===1?'1 person':`${n} people, ${here===n?(n===2?'both':'all')+' here':here+' here'}`))))};

@@ -106,7 +106,7 @@ pub async fn onboard(
     if start {
         let name: String = match team {
             Some(t) => t,
-            None => input("Name your team").placeholder("the boys").validate(|s: &String| name_ok(s)).interact()?,
+            None => input("Name your team").placeholder("payments").validate(|s: &String| name_ok(s)).interact()?,
         };
         let mut relays = ask_relay()?;
         let t: TeamInfo = loop {
