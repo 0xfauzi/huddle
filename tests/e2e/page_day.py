@@ -657,6 +657,7 @@ if __name__ == "__main__":
             try:
                 build(W)
                 check(W)
+                print(f"PASS: the {name} day", flush=True)
             except Step as e:
                 print("STEP FAILED:", name, e, flush=True)
                 failed = True
