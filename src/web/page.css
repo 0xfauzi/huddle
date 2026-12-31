@@ -2062,7 +2062,7 @@ ul.tsk9f{display:block;list-style:none;margin:0;padding:0;font-size:14px;line-he
 .hap9r,.hap9g,.hap9l>.hap9e{display:grid;grid-template-columns:52px 22px minmax(0,1fr);align-items:baseline;padding:4px 0;font-size:14px;line-height:19px;color:var(--mid)}
 .hap9r time,.hap9g time{font-variant-numeric:tabular-nums;color:var(--mid)}.hap9r>i{align-self:start;margin-top:8px;/* on the first line's words */width:14px;height:3px;border-radius:2px;background:var(--who)}
 .hap9r .nwrap9,.mw9l2 .nwrap9{white-space:nowrap}.hap9r b{font-weight:600;color:var(--ink)}
-.hap9r .hap9n,.hap9now .hap9n{font-size:14px;color:var(--ink)}.hap9w{color:var(--ink)}.hap9w q{quotes:'\201C' '\201D';color:var(--ink)}.hap9r small{display:block;font-size:13px;line-height:18px;color:var(--mid)}
+.hap9r .hap9n{font-size:14px;color:var(--ink)}.hap9w{color:var(--ink)}.hap9w q{quotes:'\201C' '\201D';color:var(--ink)}.hap9r small{display:block;font-size:13px;line-height:18px;color:var(--mid)}
 .hap9c{min-width:0;overflow-wrap:anywhere;color:var(--ink)}
 .hap9g span{grid-column:3;color:var(--ink);font-weight:500}.hap9g{border-top:1px dashed var(--bar);border-bottom:1px dashed var(--bar);margin:4px 0}
 .hap9l>.hap9e{display:block;color:var(--mid);font-size:15px;line-height:21px;max-width:60ch}
