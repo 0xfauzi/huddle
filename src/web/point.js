@@ -73,19 +73,24 @@ function decorate(S){const map=document.querySelector('#map');if(!map||!S)return
  if(lv==='file'){const fn=HUD.pointCtx?.here?.().file;for(const p of pts.filter(p=>p.place==='file'&&p.file&&fn&&(fn===p.file||fn.endsWith('/'+p.file))))for(const r of map.querySelectorAll('.ln:not(.gap):not(.del)')){if(r.querySelector(':scope>.n')?.textContent===String(p.line)){r.classList.add('pt9');r.style.setProperty('--who',C.col(p.who))}}}
  ends(S)}
 function hover(S,pre,l){pre.querySelector('.hov9')?.classList.remove('hov9');{const t=turnOf(S,pre);P.hov=t?{turn:t.ms,j:+l.dataset.j}:null}l.classList.add('hov9');hovBtn?.remove();
- hovBtn=h('button',{cls:'w lnk pf9',type:'button',on:ev=>{ev.stopPropagation();const t=turnOf(S,pre);if(!t)return;P.form={sid:S.sid,turn:t.ms,j:+l.dataset.j,n:+l.dataset.n,text:l.dataset.t,file:fileOf(pre)};P.words='';P.hov=null;hovBtn?.remove();C.redraw()}},'Point here');l.append(hovBtn)}
+ hovBtn=h('button',{cls:'w lnk pf9',type:'button',on:ev=>{ev.stopPropagation();const t=turnOf(S,pre);if(!t)return;P.form={sid:S.sid,turn:t.ms,j:+l.dataset.j,n:+l.dataset.n,text:l.dataset.t,file:fileOf(pre)};P.words='';P.hov=null;hovBtn?.remove();/* this turn is the one chosen now: the next one does not take its place */HUD.pointCtx?.keep?.(t.ms);C.redraw()}},'Point here');l.append(hovBtn)}
 async function point(){const f=P.form;if(!f||P.busy)return;if(!P.words.trim()){document.querySelector('.pi9')?.focus();return}P.busy=true;
  try{const r=await post({op:'point',session:f.sid,place:'answer',file:f.file,line:f.n,text:f.text,turn:f.turn,words:P.words.trim()});if(r.ok){P.form=null;P.words='';P.mine=r.id;P.faded=null;P.note=r.old?.length?`${and(r.old)}\u2019s Huddle is too old to see points.`:null}else P.note=r.words}catch(e){P.note='Huddle did not answer.'}
  P.busy=false;read(P.sid)}
 async function unpoint(){P.mine=null;try{await post({op:'unpoint',session:P.sid})}catch(e){}read(P.sid)}
 
 /* ---- at each person's strand: Follow, and who follows whom ---- */
+/* only someone who is in the session now: not one who left, is not reached or was taken out */
+const inIt=(S,p)=>S.info?.people?S.info.people.some(x=>x.name===p&&x.connected!==false):!!S.people?.includes(p);
 function ends(S){const F=P.follow,fo=F.following,fs=F.followers||[];if(!P.read)return;
  for(const e of document.querySelectorAll('#ends .end[data-p]')){const p=e.dataset.p;e.querySelector('.pfw9')?.remove();
   /* a phrase that starts with a comma goes inside the row's last word, so the row's gap does not part it from the comma */
   const at=x=>{const w=[...e.querySelectorAll(':scope>span:not(.pfw9)')].pop()||e.querySelector(':scope>b');w?w.append(x):e.append(x)};
+  /* writing together: the row has one line under the name for what one does now, and the eye beside the name follows and stops */
+  if(e.classList.contains('wt9')){const sp=e.querySelector(':scope>b+span');if(p===me()){if(fs.length&&sp)sp.textContent=[sp.textContent,`${and(fs)} follow${fs.length>1?'':'s'} you`].filter(Boolean).join(', ');continue}
+   if(!inIt(S,p))continue;const on=fo===p,b=HUD.kit.act('see',on?'Following':'Follow',()=>follow(on?'':p),{key:'follow:'+p,label:on?`Stop following ${p}`:`Follow ${p}: your view goes where theirs goes`});b.setAttribute('aria-pressed',String(on));const w=h('span',{cls:'pfw9 pf9'+(on?' on':'')},b);w.style.setProperty('--who',C.col(p));sp.after(w);continue}
   if(p===me()){if(fs.length)at(h('span',{cls:'pfw9'},`, ${and(fs)} follow${fs.length>1?'':'s'} you`));continue}
-  /* only someone who is in the session now: not one who left, is not reached or was taken out */if(S.info?.people?!S.info.people.some(x=>x.name===p&&x.connected!==false):!S.people?.includes(p))continue;
+  if(!inIt(S,p))continue;
   fo===p?at(h('span',{cls:'pfw9 pf9 on'},', you follow ',lnk('Stop',()=>follow('')))):(x=>{/* a row with a band: beside the name, so it takes no line of its own */const k=e.querySelector(':scope>.kn9');k?k.before(x):e.append(x)})(h('span',{cls:'pfw9 pf9'},lnk('Follow',()=>follow(p),{'aria-label':`Follow ${p}: your view goes where theirs goes`})))}}
 
 /* ---- the session's column ---- */
@@ -99,7 +104,7 @@ P.column=(S,todo)=>{if(!S||P.gone)return;if(S.sid!==P.sid){P.sid=S.sid;P.read=nu
  /* where the open turn shows the line, it is said there */if(mine&&!(mine.place==='answer'&&openAt(mine)))out.push(h('div',{cls:'pn9'},say(`You point at ${mine.file?mine.file+', line '+mine.line:'line '+mine.line}. ${seeIt(S)}; it fades when the next turn ends.`),h('p',{cls:'say9'},lnk('Take it back',unpoint))));
  if(P.faded&&Date.now()-P.faded.at<120000&&!mine)out.push(say(`Your point at line ${P.faded.line} has faded: the next turn has ended.`));/* (whose turn that was is not known here: the one who drove it, not always the host) */
  if(d.in&&d.old?.length&&(mine||P.form))out.push(say(`${and(d.old)}\u2019s Huddle is too old to see points.`));
- const F=P.follow;if(F.following){const w=F.where;out.push(h('div',{cls:'pn9 pf9'},say(`You follow ${F.following}\u2019s view.`,true),say(w&&!w.can?`${F.following} is somewhere you cannot see: your view stays here.`:`Where ${F.following} goes on Huddle\u2019s page, yours goes, until you scroll or click.`),h('p',{cls:'say9'},lnk('Stop',()=>follow('')))))}
+ const F=P.follow;if(F.following&&F.where&&!F.where.can){const w=F.where;out.push(h('div',{cls:'pn9 pf9'},say(`You follow ${F.following}\u2019s view.`,true),say(`${F.following} is somewhere you cannot see: your view stays here.`),h('p',{cls:'say9'},lnk('Stop',()=>follow('')))))}
  if(P.note)out.push(say(P.note));
  todo.append(...out)};
 function putIn(p){const ta=document.querySelector('#msg');if(!ta)return;const lead=`${p.file?p.file+' ':''}line ${p.line}${p.text?` (${p.text.trim()})`:''}: `;ta.focus();ta.setSelectionRange(0,ta.value.length);document.execCommand('insertText',false,lead+(ta.value.startsWith(lead)?ta.value.slice(lead.length):ta.value));ta.setSelectionRange(9e9,9e9);P.put.add(p.id);C.redraw()}

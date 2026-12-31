@@ -54,12 +54,12 @@ ON_STRAND = ("(()=>{const T=[];const w=document.createTreeWalker(document.queryS
              "for(const[t,b]of T)if(x>b.left&&x<b.right&&y>b.top+2&&y<b.bottom-2)hit.add(t)}}return[...hit]})()")
 
 
-# The joiner's marks while joining: the strand, its end ring, the field's line (colour and width), against --p0 and --ink.
+# The joiner's marks while joining: the strand, its end ring, the field's line (colour and width), against --p1 and --ink.
 JOINER = r"""(()=>{const c=v=>{const t=document.createElement('i');t.style.color=v;document.body.append(t);const k=getComputedStyle(t).color;t.remove();return k};
 const p=[...document.querySelectorAll('#sdraw svg path')].find(p=>parseFloat(getComputedStyle(p).strokeWidth)>=8),r=document.querySelector('#sdraw svg circle.tm-ring'),
 f=document.querySelector('[aria-label="Invitation, team link or four words"]');f.focus();const sh=getComputedStyle(f).boxShadow;
 return {strand:p&&getComputedStyle(p).stroke,ring:r&&getComputedStyle(r).stroke,line:[(sh.match(/rgba?\([^)]*\)/)||[''])[0],Math.abs(parseFloat((sh.match(/0px (-?[\d.]+)px/)||[0,0])[1]))+'px'],
-p0:c('var(--p0)'),ink:c('var(--ink)')}})()"""
+p0:c('var(--p0)'),p1:c('var(--p1)'),ink:c('var(--ink)')}})()"""
 # Once in: your strand, its pin and the touch, against your colour.
 CAME = ("(()=>{const c=v=>{const t=document.createElement('i');t.style.color=v;document.body.append(t);const k=getComputedStyle(t).color;t.remove();return k};"
         "const me=HUD.state.me,p=[...document.querySelectorAll('#sdraw path')].find(e=>e.dataset.who===me&&parseFloat(getComputedStyle(e).strokeWidth)>3),"
@@ -161,9 +161,9 @@ def part_first():
         P.see("bob", "The link is for acme.")
         looks(P, "bob", "join-read")
         before = P.do("bob", "eval", js=JOINER)
-        P.check("before bob is in, nothing of his is ink: his strand, ring and field line keep the first screen's colour, and the field line is the prototype's 2 px",
-                bool(before) and before["strand"] == before["p0"] and before["ring"] == before["p0"] and before["line"] == [before["p0"], "2px"]
-                and before["p0"] != before["ink"], before)
+        P.check("before bob is in, nothing of his is ink: his strand, ring and field line have the colour of the second person in a team, which bob will be, and the field line is the prototype's 2 px",
+                bool(before) and before["strand"] == before["p1"] and before["ring"] == before["p1"] and before["line"] == [before["p1"], "2px"]
+                and before["p1"] not in (before["ink"], before["p0"]), before)
         P.click("bob", "Join acme as bob")
         P.see("bob", "You are in acme.", ms=60000)
         time.sleep(1.6)
@@ -189,6 +189,9 @@ def part_first():
                 if later == 190000:
                     P.shot("bob", f"joined-later-{wd}")
         P.do("bob", "eval", js="(()=>{if(window.__now0)Date.now=window.__now0;HUD.screens.start.draw(true)})()")
+        # (the pointer on the headline: an icon under it turns by itself, which is no drawing)
+        P.do("bob", "hover", css="#start h1")
+        time.sleep(0.6)
         P.do("bob", "size", width=1440, height=900)
         P.do("bob", "eval", js="window.dispatchEvent(new Event('resize'))")
         P.do("bob", "size", width=1200, height=900)
@@ -586,7 +589,8 @@ def part_twowin():
         # A browser that does not let the page copy: the link stands whole, selected, and the button says what to press.
         P.do("alice", "eval", js="(()=>{navigator.clipboard.writeText=()=>Promise.reject(new Error('denied'));return 1})()")
         P.click("alice", "Copy the link")
-        got = P.do("alice", "eval", js="(()=>{const e=document.querySelector('[data-link]');return [e.textContent===e.dataset.link,String(getSelection())===e.dataset.link,[...document.querySelectorAll('button')].some(b=>/^Press (Control|Command) C$/.test(b.textContent))]})()")
+        look = lambda: P.do("alice", "eval", js="(()=>{const e=document.querySelector('[data-link]');return [e.textContent===e.dataset.link,String(getSelection())===e.dataset.link,[...document.querySelectorAll('button')].some(b=>/^Press (Control|Command) C$/.test(b.textContent))]})()")
+        got = until(lambda: look() == [True, True, True] and [True, True, True], 5) or look()
         P.check("copy refused: the whole link stands selected, and the button names the keys that copy it", got == [True, True, True], got)
         P.shot("alice", "copy-refused")
     except Step as e:
@@ -638,18 +642,18 @@ def part_again():
         files = until(lambda: S.text_of(f).split()[before:] or None, 30)
         P.B("open", "alice3", file=files[-1], width=1440, height=900)
         P.click("alice3", "Open", ms=30000)
-        P.click("alice3", "Let this page act", ms=30000)
-        # the code stands big under "This page only watches", where Send was
+        P.click("alice3", "Write and answer here", ms=30000)
+        # the code stands big under "This page is only for reading", where Send was
         code = until(lambda: P.do("alice3", "eval", js="[...document.querySelectorAll('p.big')].map(e=>e.textContent.trim()).find(t=>/^[A-Z0-9]{4,8}$/.test(t))||null"), 20)
         w = P.answer_window("alice", code)
-        P.check("the window for Let this page act speaks of the page that asked, not of a terminal or a command",
+        P.check("the window for Write and answer here speaks of the page that asked, not of a terminal or a command",
                 "the one your own Huddle page shows now" in w and "the code Huddle's page shows" in w and "terminal" not in w
                 and "huddle live" not in w, w)
         P.opened["alice3"] = True
         P.fill("alice3", "What should Claude do?", "From the new page")
         P.click("alice3", "Send to Claude")
         P.see("alice3", "fake reply to: From the new page", ms=30000)
-        P.see("alice", "This page only watches", ms=30000)
+        P.see("alice", "This page is only for reading", ms=30000)
         P.check("... the new page acts once she confirmed, and the first one only watches", True)
         # Codex is not on this computer: New session offers Claude Code alone, and sends nobody to a terminal.
         P.click("alice3", "Project")

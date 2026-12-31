@@ -144,9 +144,11 @@ G.lines=(s,x0,x1,ys)=>{G.since(s);const ago=performance.now()-READ;ys.forEach((y
 G.reading=(id,words)=>{const narrow=D.narrow(),W=D.width()-(narrow?32:56),nx=narrow?W-(W<528?14:22)-84:W-394,n=Math.max(1,Math.min(8,HUD.state?.team?.people||1)),P=narrow?52:80,s=D.svg(W,46+56+(n-1)*P+40);
  s.append(sv('line',{x1:nx,x2:nx,y1:40,y2:46+56+(n-1)*P+26,class:'tm-gap'}));G.lines(s,2,nx,[...Array(n)].map((_,i)=>102+i*P));
  return h('section',{id,'aria-busy':'true'},h('div',{cls:'tm-top'},G.since(h('h1',{cls:'tm-lede read9w',role:'status',tabindex:'-1'},h('span',{},words)))),h('div',{cls:'tm-stage'},s))};
+/* the same in a panel: a line where each row will stand; the words are for a screen reader */
+G.rows=(words,n=3)=>{const W=Math.min(352,D.width()-32),s=D.svg(W,n*40);G.lines(s,1,W-2,[...Array(n)].map((_,i)=>20+i*40));return h('div',{cls:'readin',role:'status','aria-label':words},s)};
 /* the first drawing after such a wait comes in from the left, along its lines */
 G.read=()=>{const r=READ&&performance.now()-READ>450;READ=0;return r};
-G.shown=new Map();/* the newcomers whose thread is drawn in, and since when: a drawing made meanwhile goes on from there */
+G.shown=new Map();G.saidOf=new Map();/* the newcomers whose thread is drawn in, and since when: a drawing made meanwhile goes on from there */
 /* how a line that leaves a strand at jx comes down to its row and runs level to its end */
 const THREAD=(jx,y0,yn,endX)=>{const rr=Math.max(2,Math.min(16,endX-jx-2,Math.abs(yn-y0)-2));return`M${jx} ${y0.toFixed(1)}V${(yn-(yn>y0?rr:-rr)).toFixed(1)}Q${jx} ${yn} ${(jx+rr).toFixed(1)} ${yn}H${endX}`};
 /* an invitation nobody has used: a line with nobody on it. It leaves the strand of who made it at that moment, comes down
@@ -414,8 +416,14 @@ G.draw=(M,o)=>{
  const names=[];
  rows.forEach(n=>{const p=by[n],s=p.say||{},yy=Y[n];const off=!p.online||p.removed;
   const r=D.who(n,narrow?'':s.d||'',{off,x:two?s.x:null,xb:s.xb,act:!narrow&&s.act?s.act:null,on:()=>o.onName&&o.onName(n),open:o.focus===n,aria:s.aria,you:n===me,cls:[two?'two':'',R[ropeOfName(n)]?'rope':'',n===rows[rows.length-1]?'last':''].filter(Boolean).join(' ')});
+  /* what is true of a person changed while you look (away, back, in a session): the new words come in, once */
+  {const dd=r.querySelector('.d'),k=(p.online?'on ':'off ')+(s.dt||''),was=G.saidOf.get(n),t=performance.now();if(!was||was.k!==k)G.saidOf.set(n,{k,at:was?t:-1e9});const ago=t-G.saidOf.get(n).at;if(ago<320)for(const e of[dd,r.querySelector('.nm')])if(e){e.classList.add('tm-chg');e.style.animationDelay=-ago+'ms'}}
   {const dd=r.querySelector('.d');if(dd&&s.ds&&s.ds!==s.d){dd.dataset.short=s.ds;dd.dataset.whole=s.d;dd.title=s.d}}
   if(two&&s.xl){let x=r.querySelector(':scope>.x');if(!x){r.classList.add('two');r.append(x=h('p',{cls:'x'}))}else x.append(' ');x.append(G.step(s.xl,n))}
+  /* your ask to join a session of theirs: under the name, in its row, as far as it has got; the name says whom you asked */
+  if(two&&s.door){let e=s.door(nameW);/* (what is said and the line stand on one line; a note is added from the panel) */
+   if(e){const tx=q=>{const cx=G.cx4??=document.createElement('canvas').getContext('2d');cx.font='500 14px Host';return cx.measureText(q).width},t=e.querySelector('[role=status]').textContent,go=e.querySelector('.door9l>button:not([data-k^=door-note])'),w=Math.max(56,nameW-tx(t)-(go?tx(go.textContent)+(go.classList.contains('k')?40:16):0)-16);e=s.door(w,Math.min(.6,w/300));e.classList.add('row9d');e.querySelector('[data-k^=door-note]')?.remove()}
+   if(e){r.querySelector(':scope>.x')?.remove();r.classList.add('two','asks9');e.querySelector('b')?.remove();e.setAttribute('role','group');e.setAttribute('aria-label',`You asked ${n} to let you in`);r.append(e)}}
   if(two&&s.acts)r.append(D.row(...s.acts.map(([t,f],i)=>D.btn(t,f,i?'k o s':'k s'))));
   {const mx=r.querySelector('.x .mwd9');if(mx)mx.closest('.x').title=mx.closest('.x').textContent}
   /* (someone just in: their name comes when their line has come to it) */{const ago=G.shown.has(n)?Date.now()-G.shown.get(n):1e9;if(ago<1600){r.classList.add('tm-namein');r.style.animationDelay=600-ago+'ms';r.dataset.moves=''}}

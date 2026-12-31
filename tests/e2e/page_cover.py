@@ -465,8 +465,8 @@ def go(P, who, place):
         zoom("Team")
         P.click(who, "This computer")
         P.see(who, "Agents on this computer", ms=20000)
-        if place == "more":
-            P.click(who, "Network, storage")
+        if place in ("more", "record"):
+            P.click(who, "Network, storage, leaving")
         if place == "record":
             P.click(who, "The record of approvals")
         if place == "health":

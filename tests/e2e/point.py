@@ -130,10 +130,17 @@ def go(P):
     P.check("alice reads bob's new point, and only it", until(lambda: "bob points at retry.py, line 7" in P.text("alice"), 15)
             and "line 11, in Claude" not in P.text("alice"), P.text("alice")[-700:])
 
-    # ---- alice's next turn fades it ----
+    # ---- alice's next turn fades it; what bob is just writing at another line stays in sight, on its turn ----
+    ev(P, "bob", "(()=>{const l=[...document.querySelectorAll('#map pre.cb .pl9')].find(e=>e.dataset.n==='9');"
+                 "l.scrollIntoView({block:'center'});l.dispatchEvent(new MouseEvent('mouseover',{bubbles:true}))})()")
+    P.click("bob", "Point here", ms=5000)
+    P.fill("bob", "Why you point at line 9", "half a thought")
     L.send(P, "alice", "Say thanks")
     P.check("the point fades when the next turn ends",
             until(lambda: "bob points at" not in P.text("alice") and "has faded" in P.text("bob"), 30), P.text("bob")[-500:])
+    left = ev(P, "bob", "(()=>{const i=document.querySelector('.pi9');return i&&i.offsetParent?i.value:null})()")
+    P.check("the point bob is writing is still in sight once the next turn came", left == "half a thought", left)
+    P.do("bob", "press", key="Escape")
 
     # ---- bob points again and leaves: his point goes ----
     point(P, "bob", 11, "one more time")

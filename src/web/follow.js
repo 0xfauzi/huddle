@@ -449,6 +449,7 @@ S.mayJoin=sid=>(hostedOf(sid)?.may_join||hostableOf(sid)?.may_join||[]).map(m=>(
  if(s&&s.mine)return!!(hostedOf(sid)||hostableOf(sid)||haltOf(sid)||leftOf(sid)||MEM.last.has(sid));
  if(leftOf(sid)||haltOf(sid))return true;
  /* a teammate's session this computer was in as a guest, ended: the live drawing shows what it kept of it */
+ if(C.liveEnd?.(sid)?.role==='guest'&&C.stale9?.(sid))return false;
  if(s&&s.role==='guest'&&s.end&&!s.hosted&&!joinedOf(sid)?.joined)return false;
  return!!(joinedOf(sid)||[...FOL.values()].some(F=>F.sid===sid)||s&&gotWatch(s.person,s).length)};
 S.open=o=>{{const j=joinedOf(o.sid);if(j?.joined&&![...FOL.values()].some(F=>F.sid===o.sid&&F.on))follow(j.host,o.sid).auto=true}if(o.sid&&o.sid!==UI.sid){UI.sid=o.sid;UI.pick=null;UI.all8=false;UI.err=null;UI.joinErr=null;UI.box=''}if(o.follow){const s=sessOf(o.sid);if(s)follow(s.person,o.sid)}hloop()};
@@ -538,15 +539,16 @@ setInterval(()=>{if(place()&&!document.hidden&&!UI.busy&&!document.activeElement
 
 /* ================================================================ the project day: first sight */
 /* the session's line on the day says it in words, with one link for what can be done there */
-S.dayWords=s=>{if(!H&&!ACC||s.agent==='shell'/* no conversation to host or follow */)return null;const sid=s.id,Hh=hostedOf(sid),Hs=hostableOf(sid),out=[];
- if(s.mine&&Hh){const d=Hh.driver;out.push(`, hosted since ${hm(Hh.since)}. `,d?`${d.person} drives until ${hm(d.until)}.`:Hh.guests?.length?`${C.list(Hh.guests.map(g=>g.person))} ${Hh.guests.length===1?'is':'are'} in it. `:'',' ',D.lnk('Open it',()=>HUD.nav.session(sid)))}
- else if(s.mine&&Hs?.ok&&!s.live&&!s.end)out.push('. Only you see it in full. ',D.lnk('Host it',()=>HUD.nav.session(sid)));
- else if(s.mine&&!s.end/* what ended sends nothing more */){const fb=followedBy(s);if(fb.length)out.push(`. ${fb[0].p} follows it in full since ${hm(Math.max(fb[0].since,s.start||0))/* not before it began */}. `,D.lnk(`Take back ${fb[0].p}\u2019s right`,()=>A.revoke(fb[0].grant.id).then(r=>{C.say(r.said||'Taken back.');ACCAT=0}).catch(e=>C.say(e.message))))}
- else if(!s.live&&!s.end){const j=joinedOf(sid),g=gotWatch(s.person,s)[0];if(j?.joined)out.push('. You are in it. ',D.lnk('Open it',()=>HUD.nav.session(sid)));else if(g)out.push(`. You may watch it in full until ${hm(g.expires_at)}. `,D.lnk('Follow it',()=>{follow(s.person,sid);HUD.nav.session(sid)}))}
- if(haltOf(sid))out.push(out.length&&typeof out.at(-1)!=='string'/* after a link: its sentence ends first */?'. It stops at each tool call.':' It stops at each tool call.');
+/* what is said of a session beside its row, and (`acts`) what one can do with it there, as the kit draws actions */
+S.dayWords=s=>{if(!H&&!ACC||s.agent==='shell'/* no conversation to host or follow */)return null;const sid=s.id,Hh=hostedOf(sid),Hs=hostableOf(sid),out=[],A9=out.acts=[],K=HUD.kit,open=()=>K.act('see','Open it',()=>HUD.nav.session(sid),{key:'dw9:open:'+sid});
+ if(s.mine&&Hh){const d=Hh.driver;out.push(`, hosted since ${hm(Hh.since)}. `,d?`${d.person} drives until ${hm(d.until)}.`:Hh.guests?.length?`${C.list(Hh.guests.map(g=>g.person))} ${Hh.guests.length===1?'is':'are'} in it. `:'');A9.push(open())}
+ else if(s.mine&&Hs?.ok&&!s.live&&!s.end)A9.push(K.act('invite','Host it',()=>HUD.nav.session(sid),{key:'dw9:host:'+sid,label:'Host it: only you see it in full now'}));
+ else if(s.mine&&!s.end/* what ended sends nothing more */){const fb=followedBy(s);if(fb.length){out.push(`. ${fb[0].p} follows it in full since ${hm(Math.max(fb[0].since,s.start||0))/* not before it began */}. `);A9.push(K.act('back','Take back',()=>A.revoke(fb[0].grant.id).then(r=>{C.say(r.said||'Taken back.');ACCAT=0}).catch(e=>C.say(e.message)),{key:'dw9:back:'+sid,label:`Take back ${fb[0].p}\u2019s right`}))}}
+ else if(!s.live&&!s.end){const j=joinedOf(sid),g=gotWatch(s.person,s)[0];if(j?.joined){out.push('. You are in it. ');A9.push(open())}else if(g){out.push(`. You may watch it in full until ${hm(g.expires_at)}. `);A9.push(K.act('see','Follow it',()=>{follow(s.person,sid);HUD.nav.session(sid)},{key:'dw9:follow:'+sid}))}}
+ if(haltOf(sid))out.push(' It stops at each tool call.');
  /* where a question its agent asked a teammate stands, and the answer: said here too, for who is not in the session */
- for(const t of s.mine&&HUD.askp?.lines?.(sid)||[])out.push(out.length&&(typeof out.at(-1)==='string'||out.at(-1).className==='askp9l')?'':'.',h('span',{cls:'askp9l'},t));
- return out.length?out:null};
+ for(const t of s.mine&&HUD.askp?.lines?.(sid)||[])out.push(' ',h('span',{cls:'askp9l'},t));
+ return out.length||A9.length?out:null};
 /* what waits for this person on the day, at the end of the strand, as the day draws the rest */
 S.dayWait=(w,s)=>{const sid=w.session,ag=C.agentName(s?.agent),b9=(t,on,o)=>h('button',{cls:'k s'+(o||''),on},t),open=()=>HUD.nav.session(sid);
  if(w.kind==='hosted'){const Hh=hostedOf(sid),x=Hh?.waiting?.find(z=>z.code===w.id);const M={sid,ag,s,Hh};return[h('b',{},`${w.from} ${x?.role==='prompt'?'drives, and wrote':'suggests'}`),h('q',{},op9(w.text)),h('span',{cls:'two'},b9(`Copy for ${ag}`,()=>x?copyIt(M,x).then(()=>HUD.nav.session(sid)):open()),b9('Drop',()=>x?dropIt(M,x):open(),' o')),x?h('span',{},`It drops by itself at ${hm(x.expires_at)}.`):null]}

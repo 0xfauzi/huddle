@@ -32,6 +32,11 @@ CLEAR = """(()=>{const g=document.querySelector('#ends .lg9');if(!g)return false
  return a.width>60&&a.right<=innerWidth&&![...document.querySelectorAll('#ends .end b,#ends .end>span:not(.lg9)'),e.querySelector('.kn9 .tr'),e.querySelector('.kn9 .sd')].some(x=>x&&getComputedStyle(x).display!=='none'&&hit(R(x)))})()"""
 
 
+# no two of these overlap: each person's row, and each line and press in the column under them
+APART = """(()=>{const r=[...document.querySelectorAll('#ends .end,#todo>*')].map(e=>e.getBoundingClientRect()).filter(b=>b.width&&b.height);
+ return !document.querySelector('#ends .lg9')&&r.length>2&&r.every((a,i)=>a.right<=innerWidth+1&&r.every((b,j)=>j<=i||!(a.left<b.right-1&&b.left<a.right-1&&a.top<b.bottom-1&&b.top<a.bottom-1)))})()"""
+
+
 def seam(P, who, name, value):
     """A debug build's test seam: a file in that Huddle's folder (src/daemon/longer.rs, invited.rs); None takes it away."""
     p = os.path.join(P.hh(who), name)
@@ -53,7 +58,9 @@ def shots(P, tag, who=("alice", "bob")):
             for wd, ht in SIZES:
                 P.B("size", w, width=wd, height=ht)
                 time.sleep(1)
-                if tag in ("soon", "asleep") and w == "alice":  # what is in the drawing is in the picture
+                if tag == "asleep":  # his row says until when it is kept for him, and nothing stands on it or on the next row
+                    P.check(f"at {wd} bob's row and what is under it touch nothing", until(lambda: L.ev(P, w, APART), 5), L.ev(P, w, "document.querySelector('#ends').innerText"))
+                if tag == "soon" and w == "alice":  # what is in the drawing is in the picture
                     P.check(f"at {wd} the end and Go on stand at bob's row, clear of the band and its words", until(lambda: L.ev(P, w, CLEAR), 5), L.ev(P, w, CLEAR))
                 P.shot(w, f"{tag}-{w}-{wd}-{'dark' if dark else 'light'}")
         P.do(w, "dark", dark=False)
@@ -272,8 +279,8 @@ def part_away():
         seam(P, "alice", "longer-soon-secs", 5 * 3600)
         pid = P.pid("bob")
         os.kill(pid, signal.SIGSTOP)
-        P.check("alice's page says bob is away, until when he may be here, and Take back",
-                until(lambda: "away" in row(P, "alice") and "Take back" in row(P, "alice") and re.search(r"until \d\d:\d\d", row(P, "alice")), 30), row(P, "alice"))
+        P.check("alice's page says bob is away with Take back at his row, and when his time runs out under the people",
+                until(lambda: "away" in row(P, "alice") and "Take back" in row(P, "alice") and re.search(r"What you let bob do here runs out at \d\d:\d\d", side(P, "alice")), 30), side(P, "alice")[:900])
         shots(P, "asleep", ("alice",))
         P.click("alice", "Let bob go on", loose=True)
         P.confirm("alice")

@@ -338,6 +338,9 @@ pub struct Away {
     pub person: String,
     /// `write` or `drive`.
     pub may: String,
+    /// When this computer last heard theirs (0 from a Huddle that does not say).
+    #[serde(default)]
+    pub since: i64,
     /// Held until then.
     pub until: i64,
 }

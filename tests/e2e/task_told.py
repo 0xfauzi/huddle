@@ -4,7 +4,7 @@ people with two real daemons and their pages.
 
 alice and bob share two projects, api and web. bob's computer is off when alice asks him for work in the page; when it
 is back its Huddle stands in for one too old to take tasks (`HUDDLE_TEST_NO_FEATURE=tasks-v1`). The task's line then
-says that it did not reach bob, why, and what alice can do, in the page, in Now and on the command line, and a press on
+says that it did not reach bob, why, and what alice can do, in the page and on the command line, and a press on
 Write to bob opens a message with the task in it. Once bob's Huddle takes tasks again it arrives by itself.
 
 Then each has the day of web in view while the other asks, or answers, in api: a press on the notification opens the day
@@ -55,7 +55,7 @@ def main():
         second_computer(P)
         P.open_huddle("alice")
         P.do("alice", "eval", js="HUD.nav.project('api');1")
-        P.see("alice", "Work asked for")
+        P.see("alice", "Ask for work")
 
         # 1. asked while bob's computer is away; it comes back with a Huddle too old for tasks
         title = "Review the login redirect change"
@@ -73,9 +73,7 @@ def main():
         got = S.until(lambda: (lambda t: t if "too old" in t else None)(row(P, "alice", title)), 20) or row(P, "alice", title)
         P.check("the task's line says it did not reach bob, and why", "did not reach bob" in got and "too old" in got, got)
         P.check("... and what happens once bob updates", "update" in got, got)
-        P.check("Now says it too, as something for alice", S.until(lambda: P.do("alice", "eval",
-                js="[...document.querySelectorAll('#feed9 .hap9now li')].some(l=>/did not reach bob/.test(l.innerText))"), 10),
-                P.text("alice")[:1500])
+        P.check("... and what alice can do now", "Write to bob" in got, got)
         out = P.cli("alice", "task", "list")
         P.check("the command line says the same", "too old" in out, out)
         pictures(P, "alice", "too-old", ROW % title)
