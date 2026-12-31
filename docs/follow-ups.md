@@ -140,3 +140,7 @@ or keeps someone out. Everything else is written here and does not hold anything
 - Opening a session draws in two steps, and a project stands without its words for about half a second (seen in the
   owner's recording of 30 December). "Ask to look" still pushes the drawing down.
 - The page is looked at in WebKit by hand only; CI runs Chromium.
+- Just after midnight, a session that is open but quiet at that moment leaves the project's and Team's day until it does
+  something again: the page asks for what has news since midnight, says "No session is open" and lists the session under
+  Earlier. The day should begin with every session that is still open. Decide first how long a quiet session that never
+  said it ended counts as open (page_ask.py and page_mailboxes.py fail when they run across midnight UTC because of it).
