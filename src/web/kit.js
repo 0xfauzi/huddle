@@ -162,6 +162,11 @@ const near=e=>{const t=e.target.closest?.('[data-tip]');if(t===over)return;if(t&
 addEventListener('pointerover',e=>{if(e.pointerType!=='touch')near(e)});addEventListener('focusin',e=>{if(e.target.matches?.(':focus-visible'))near(e)});addEventListener('focusout',hush);
 addEventListener('pointerdown',()=>{shut=over;hush()},true);addEventListener('scroll',hush,true);addEventListener('blur',hush);addEventListener('keydown',e=>{if(e.key==='Escape'){shut=over||shut;hush()}},true);
 
+/* a press that was not taken, as the button had only just come to where the pointer is (page.js, SLID): the button says
+   so itself, at once. Without it the page would look as if it had not heard */
+K.moved=b=>setTimeout(()=>{/* (after the press itself, which sends any label away) */if(!b.isConnected)return;hush();over=b;if(!tip){tip=h('div',{id:'tip9','aria-hidden':'true'});document.body.append(tip)}tip.replaceChildren('This just moved here. Press again.');tip.classList.add('jump');place();void tip.offsetWidth;tip.classList.add('on');
+ b.animate([{outline:'2px solid currentColor',outlineOffset:'3px'},{outline:'2px solid transparent',outlineOffset:'3px'}],{duration:900,easing:'ease-in'});const me=tip.firstChild;setTimeout(()=>{if(tip.firstChild===me&&over===b)hush()},2600)},0);
+
 /* ---------- actions ---------- */
 /* pressed: the icon makes its movement once more, whatever the pointer does */
 const did=e=>{const b=e.currentTarget;delete b.dataset.did;void b.offsetWidth;b.dataset.did='';clearTimeout(DID.get(b));DID.set(b,setTimeout(()=>{delete b.dataset.did},700))},DID=new WeakMap;
