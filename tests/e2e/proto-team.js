@@ -38,7 +38,7 @@ const LINKS5=[{t:'msg',from:'re',to:'rt',at:'09:58',arr:'10:05',who:'dana',held:
 const SAY5={
  alice:{d:'host retry-timeouts',x:'On alice-laptop. alice-studio is offline since 09:12.'},
  bob:{d:'drives since 13:25',x:'May drive until 17:00.',act:['Take back','give']},
- carol:{d:'watches since 10:12',x:'Not verified.',xl:['Compare words','compare']},
+ carol:{d:'watches since 10:12',x:'Not verified.',xl:['Verify','compare']},
  dana:{d:'away since 11:40',x:'dana-desktop is offline. Words compared.',off:1},
  eli:{d:'alone since 11:50',x:'On eli-laptop. Words compared.',act:['Ask to join']}};
 
@@ -87,7 +87,7 @@ function teamData(k){
   lede:['bob joined acme at 09:40.',' Add each other to a project to see each other\u2019s sessions.'],
   ppl:[{n:'alice',me:1,pcs:[{n:'alice-laptop',on:1}],joined:{t:'09:12'},hist:{}},{n:'bob',pcs:[{n:'bob-studio',on:1}],joined:{t:'09:40',by:'alice'},hist:{}}],
   ses:[{id:'rp',kind:'braid',name:'readme-pass',host:'alice',start:'09:31',status:'Say in the readme how to run the tests.',lanes:[['09:31',{alice:0}]],drive:[['09:31','alice']],turns:['09:44','09:58','10:31','11:20','12:05','13:12','13:50']}],solo:[],links:[],
-  say:{alice:{d:'started acme at 09:12',x:'On alice-laptop.'},bob:{d:'joined at 09:40',x:'You let bob in, with the team link. You share no project yet, so Huddle shows none of bob\u2019s sessions.',acts:[['Make a project with bob','proj-new'],['Compare words','compare']]}},
+  say:{alice:{d:'started acme at 09:12',x:'On alice-laptop.'},bob:{d:'joined at 09:40',x:'You let bob in, with the team link. You share no project yet, so Huddle shows none of bob\u2019s sessions.',acts:[['Make a project with bob','proj-new'],['Verify','compare']]}},
   groups:[['alice','bob']],waits:[]};
  if(k==='team-20'){const B=big();return{count:'20 people, 13 here',t0:'08:00',big:1,
   lede:['bob and carol are in retry-timeouts with you.',' Seven more people work in your projects today.'],
@@ -101,7 +101,7 @@ function teamData(k){
  if(k==='team-joined'){d.count='6 people, 5 here';d.joined='fay';
   d.lede=['fay joined acme just now.',' You let fay in, with the team link.'];
   d.ppl=[...d.ppl,{n:'fay',pcs:[{n:'fay-laptop',on:1}],joined:{t:'14:20',by:'alice'},hist:{},neu:1}];
-  d.say={...d.say,fay:{d:'joined just now',x:'On fay-laptop. fay is in no project yet.',acts:[['Add fay to payments-api','proj-add'],['Compare words','compare']]}};
+  d.say={...d.say,fay:{d:'joined just now',x:'On fay-laptop. fay is in no project yet.',acts:[['Add fay to payments-api','proj-add'],['Verify','compare']]}};
   d.groups=[['alice','bob','carol','dana','eli'],['fay']];d.heads=[null,'New in acme'];}
  if(k==='compare-done')d.say.carol={d:'watches since 10:12',x:'Words compared just now.',now:1};
  if(k==='removed'){d.count='4 people, 3 here';d.removed='carol';d.say.carol={d:'taken out at 14:20',x:'carol\u2019s computers no longer reach yours.',off:1};d.lede=['carol is out of acme.',' carol\u2019s strand ends where you took carol out.']}

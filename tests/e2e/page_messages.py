@@ -283,7 +283,7 @@ def part_refuse():
             os.path.join(P.hh("alice"), "confirm-text"))
         r = api(P, "alice", "held(false)")
         P.check("refusing all held is at once, and says what it did", r.get("refused") == 2
-                and r.get("said") == "Refused 2 messages.", j(r))
+                and r.get("said") == "Declined 2 messages.", j(r))
         time.sleep(1)
         P.check("... with no window", not os.path.exists(os.path.join(P.hh("alice"), "confirm-text")))
         P.check("nothing is held now", "Nothing held" in P.cli("alice", "held"), P.cli("alice", "held"))
@@ -409,7 +409,7 @@ def part_rules():
         r = api(P, "bob", f"writeSend({j([{'kind': 'person', 'person': 'zed'}])},'hi')")
         P.check("someone not in the team: nobody gets it, and it says why", no(r, "Nobody called zed"), j(r))
         r = api(P, "bob", f"writeSend({j([{'kind': 'session', 'session': 'alice/x@nowhere'}])},'hi')")
-        P.check("a session Huddle does not know", no(r, "no such session"), j(r))
+        P.check("a session Huddle does not know", no(r, "Session not found"), j(r))
         many = j([{"name": f"f{i}.md", "content": "x"} for i in range(11)])
         r = api(P, "bob", f"writeSend({alice},'hi',{{files:{many}}})")
         P.check("eleven files are refused", no(r, "at most 10"), j(r))
@@ -559,11 +559,11 @@ def part_screens():
         a1, a2, b1 = agents
         wait_to(P, "bob", lambda r: sum(s["person"] == "alice" and s["status"] != "offline" for s in r["sessions"]) >= 2)
         P.do("bob", "eval", js="HUD.nav.project('api')")
-        P.click("bob", "Write to alice")  # (one teammate: the line names them; everyone is one choice further)
+        P.click("bob", "Message alice")  # (one teammate: the line names them; everyone is one choice further)
         P.click("bob", "Their agents", role="radio")
         P.click("bob", "You", within="Who gets it", withinRole="group")
-        P.fill("bob", "What you write", "The login test is flaky on main. Please do not merge into main until I write again.")
-        P.see("bob", "Held until alice passes it on.")
+        P.fill("bob", "Message", "The login test is flaky on main. Please do not merge into main until I write again.")
+        P.see("bob", "Held for review until alice delivers it.")
         P.check("before: bob's Write panel says who gets it and what happens at each",
                 until(lambda: P.text("bob").count("Held for review until alice delivers it.") >= 2
                       and P.do("bob", "eval", js="document.querySelector('[data-k=send]')?.getAttribute('aria-label')") == "Send to three sessions", 10),
@@ -575,7 +575,7 @@ def part_screens():
         P.do("bob", "upload", role="button", name="Attach files", path=note)
         P.see("bob", "notes.md", ms=10000)
         P.check("... the file is listed with the message, to take off again if wanted",
-                P.B("count", "bob", role="button", name="Take notes.md off").get("value") == 1, P.text("bob")[:1200])
+                P.B("count", "bob", role="button", name="Remove notes.md").get("value") == 1, P.text("bob")[:1200])
         # to one session it can also show on that person's screen: the choice is there and holds; then back to everyone
         P.click("bob", "alice", within="Who gets it", withinRole="group")
         P.click("bob", "Also on your screen", role="switch", ms=20000)
@@ -585,11 +585,11 @@ def part_screens():
         P.click("bob", "alice", within="Who gets it", withinRole="group")
         until(lambda: P.do("bob", "eval", js="document.querySelector('[data-k=send]')?.getAttribute('aria-label')") == "Send to three sessions", 10)
         # not waking them: each waits for its next pause; then back to waking each
-        P.click("bob", "Wake the agents", role="switch")
+        P.click("bob", "Wake agents", role="switch")
         P.check("... it can wait for each one's next pause instead of waking it: the choice holds",
                 until(lambda: P.do("bob", "eval", js="document.querySelector('[data-k=\"mw9:wake\"]')?.getAttribute('aria-checked')")
                       == "false", 10), P.text("bob")[:1500])
-        P.click("bob", "Wake the agents", role="switch")
+        P.click("bob", "Wake agents", role="switch")
         P.shot("bob", "write-ready")
         P.click("bob", "Send to three sessions")
         P.check("what was sent is not kept as a draft", until(lambda: P.do("bob", "eval", js="(()=>{dispatchEvent(new PageTransitionEvent('pagehide'));return !sessionStorage.getItem('huddle.write')})()"), 10),
@@ -606,7 +606,7 @@ def part_screens():
                 "bob\u2019s agent" not in t and "bob\u2019s Claude Code" not in t and t.count("The login test is flaky on main") == 1
                 and "Your agents only see this if you deliver it." in t, t[:1500])
         P.shot("alice", "held-one")
-        P.click("alice", "Give it to both")
+        P.click("alice", "Deliver to both")
         code = P.code_shown("alice")
         w = P.answer_window("alice", code)
         P.check("one window lists it once, whole, to both of her sessions",
@@ -625,10 +625,10 @@ def part_screens():
         # (one name for one sender: his agent by its name, as everywhere else)
         P.see("alice", "Four messages from bob\u2019s Claude Code are held for you", ms=30000)
         P.click("alice", "Read them")
-        P.click("alice", "Refuse all four")
+        P.click("alice", "Decline all four")
         P.see("alice", "Refuse all four? bob is told.")
-        P.click("alice", "Refuse all four", exact=True)
-        P.see("alice", "Refused four")
+        P.click("alice", "Decline all four", exact=True)
+        P.see("alice", "Declined four")
         P.check("refusing all is at once, with no window", not os.path.exists(os.path.join(P.hh("alice"), "confirm-text")))
         P.shot("alice", "held-refused")
         P.open_huddle("alice")
@@ -686,9 +686,9 @@ def part_claude():
             raise Step("no session of alice's to write to")
         ask = "Please answer me with Huddle's send_message: say only the word mango."
         P.do("bob", "eval", js="HUD.nav.project('api')")
-        P.click("bob", "Write to alice")  # (one teammate: the line names them; everyone is one choice further)
+        P.click("bob", "Message alice")  # (one teammate: the line names them; everyone is one choice further)
         P.click("bob", "Their agent", role="radio")
-        P.fill("bob", "What you write", ask)
+        P.fill("bob", "Message", ask)
         P.see("bob", "Claude Code reads it at once")
         P.check("before: bob's Write panel says her Claude Code reads it at once", "Claude Code reads it at once" in P.text("bob"),
                 P.text("bob")[:1200])

@@ -55,7 +55,7 @@ def part_way():
         code = S.checkout(P, "alice")
         I.claude_was_here(P, "alice", code)
         P.open_huddle("bob")
-        P.see("bob", "Work with someone in Claude Code.")
+        P.see("bob", "Pair with teammates in Claude Code.")
         measure(P, "bob", "the first screen")
         # the measure itself: it finds each of these faults where they are put in
         m = P.do("bob", "eval", js=FAULTS % MEASURE)
@@ -66,11 +66,11 @@ def part_way():
         measure(P, "bob", "opening an invitation")
         I.start_session(P)
         measure(P, "alice", "a session nobody came into yet")
-        P.click("alice", "Copy the invitation")
+        P.click("alice", "Copy invite")
         link = re.search(r"hd2-\S+", P.do("alice", "clipboard") or "").group(0)
         P.fill("bob", "Your name", "bob")
-        P.fill("bob", "Invitation, team link or four words", link)
-        P.see("bob", "alice invites you into Claude Code.")
+        P.fill("bob", "Invite, team link, or four words", link)
+        P.see("bob", "alice invited you to Claude Code.")
         measure(P, "bob", "an invitation, read")
         P.click("bob", "Join as bob")
         until(lambda: re.search(r"\bLeave\b", P.text("bob")), 60)
@@ -83,8 +83,8 @@ def part_way():
         P.click("alice", "Allow once")
         P.see("alice", "fake reply to: and say", ms=30000)
         measure(P, "alice", "a session of two, at rest")
-        P.click("alice", "Check that this is bob")
-        P.see("alice", "They all match")
+        P.click("alice", "Verify bob")
+        P.see("alice", "Words match")
         measure(P, "alice", "comparing words")
     except Step as e:
         P.check("the way in goes on", False, e)
@@ -99,8 +99,8 @@ def part_day():
         P.open_huddle("alice")
         P.see("alice", "Before today", ms=30000)
         for place, name in (("day", "the project's day"), ("proj", "a project's settings"), ("newproj", "a new project"),
-                            ("team", "the team"), ("invite", "inviting into the team"), ("person", "a person"),
-                            ("who", "who may do what"), ("computer", "this computer"),
+                            ("team", "your team"), ("invite", "inviting into the team"), ("person", "a person"),
+                            ("who", "permissions"), ("computer", "this machine"),
                             ("more", "network, storage, leaving"), ("record", "the record of approvals")):
             C.go(P, "alice", place)
             time.sleep(0.8)
@@ -123,7 +123,7 @@ def part_rest():
         P.cli("alice", "setup", "--no-service")
         P.open_huddle("alice")
         P.click("alice", "Project", within="Zoom", withinRole="navigation")
-        P.see("alice", "in no project yet", ms=20000)
+        P.see("alice", "No projects yet", ms=20000)
         measure(P, "alice", "a team with no project")
         # two people side by side: the first eight stand well apart, and none of fifty is close to the next (OKLab x 100)
         near = P.do("alice", "eval", js="(()=>{const D=HUD.draw,ns=[...Array(50)].map((_,i)=>'p'+i),o=D.assign(ns,{},Object.fromEntries("
@@ -152,11 +152,11 @@ def part_rest():
         was = open(f).read()
         open(f, "w").write("{}")
         C.go(P, "alice", "computer")
-        P.see("alice", "Huddle\u2019s entries are gone from its settings", ms=20000)
+        P.see("alice", "Huddle\u2019s config entries are missing", ms=20000)
         P.click("alice", "Check again")
         P.see("alice", "lost Huddle\u2019s hooks", ms=30000)
         measure(P, "alice", "an agent that lost its link")
-        P.click("alice", "Put them back")
+        P.click("alice", "Reconnect")
         P.confirm("alice")
         P.check("Put them back writes them again", until(lambda: "huddle" in S.text_of(f), 20) and "huddle" in was, S.text_of(f)[:400])
         P.click("alice", "Network, storage & leaving")
@@ -165,7 +165,7 @@ def part_rest():
         P.click("alice", "Uninstall Huddle")
         P.see("alice", "Huddle has been removed from this machine.", ms=30000)
         P.check("taking Huddle off takes its hooks out of Claude Code", "huddle" not in S.text_of(f), S.text_of(f)[:400])
-        measure(P, "alice", "Huddle off this computer")
+        measure(P, "alice", "Disconnect Huddle")
     except Step as e:
         P.check("the rest goes on", False, e)
     P.finish()

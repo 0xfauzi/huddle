@@ -344,13 +344,13 @@ os.execv("{BIN}", ["{BIN}", "fake-claude-stream", *a])
 
     def code_shown(self, who, ms=20000):
         """The code the page shows for Huddle's window: the big letters next to "Type this code into the window"."""
-        js = ("(()=>{const s=[...document.querySelectorAll('[role=status]')].filter(e=>/Type this code/.test(e.innerText));"
+        js = ("(()=>{const s=[...document.querySelectorAll('[role=status]')].filter(e=>/(?:Type|Enter) this code/.test(e.innerText));"
               "return s.length?s[s.length-1].querySelector('strong').textContent.trim():null})()")
         def read():
             v = self.B("eval", who, js=js).get("value")
             if v:
                 return v
-            m = re.search(r"Type ([A-Z0-9]{4}) into the window", self.text(who))
+            m = re.search(r"(?:Type|Enter) ([A-Z0-9]{4}) in", self.text(who))
             return m.group(1) if m else None
         return until(read, ms / 1000)
 
@@ -383,7 +383,7 @@ os.execv("{BIN}", ["{BIN}", "fake-claude-stream", *a])
     def take_wheel(self, who):
         """What Let drive offers a guest who did not ask: they say yes, and then drive."""
         self.see(who, "offers you the wheel", ms=30000)
-        self.click(who, "Take it", ms=10000)
+        self.click(who, "Accept", ms=10000)
         self.see(who, "Send to Claude", ms=30000)
 
     def finish(self):
@@ -446,7 +446,7 @@ def part_team():
         P.open_huddle("alice")
         P.see("alice", "Pair with teammates in Claude Code.")
         P.fill("alice", "Your name", "alice")
-        P.click("alice", "Start a session", loose=True)
+        P.click("alice", "New session", loose=True)
         P.click("alice", "Start a team without a session")
         P.fill("alice", "Team name", "acme")
         P.click("alice", "Next")
@@ -455,7 +455,7 @@ def part_team():
         P.click("alice", "One of our machines", loose=True)
         P.fill("alice", "The address teammates reach it at", f"127.0.0.1:{3400 + os.getpid() % 400}")  # a port of its own: other runs may use the default
         P.click("alice", "Start acme")
-        P.see("alice", "acme has started.", ms=60000)
+        P.see("alice", "acme is ready.", ms=60000)
         P.check("alice starts acme from the page, and the page comes back after Huddle restarts", True)
         P.shot("alice", "started")
         P.says_true("alice", "acme has started")
@@ -468,7 +468,7 @@ def part_team():
         P.check("... and the page says it is connected", True)
         mcp = text_of(os.path.join(P.home("alice"), ".claude", ".claude.json"))
         P.check("... and it is: Claude Code has Huddle's server", '"huddle"' in mcp, mcp)
-        P.click("alice", "Copy the link")
+        P.click("alice", "Copy link")
         link = P.do("alice", "clipboard")
         P.check("the team link is copied", (link or "").startswith("hd1-"), link)
         P.shot("alice", "link")
@@ -477,9 +477,9 @@ def part_team():
         P.fill("bob", "Your name", "bob")
         P.click("bob", "Open an invitation", loose=True)
         P.fill("bob", "Invite, team link, or four words", link)
-        P.see("bob", "The link is for acme.")
+        P.see("bob", "Team link for acme.")
         P.click("bob", "Join acme as bob")
-        P.see("bob", "You are in acme.", ms=60000)
+        P.see("bob", "You joined acme.", ms=60000)
         P.check("bob joins acme by the link, in the page", True)
         P.says_true("bob", "joined")
         # the people's own lines (data-who), not the halo or the path of this computer
@@ -490,26 +490,26 @@ def part_team():
         P.shot("bob", "joined")
 
         # ---- the twelve words: bob from where he joined, alice from the Team screen ----
-        P.click("bob", "Compare words with alice")
-        P.see("bob", "Compare words with alice, by voice or in person.")
+        P.click("bob", "Verify alice")
+        P.see("bob", "Verify these words with alice over voice or in person.")
         words_b = P.do("bob", "eval", js="[...document.querySelectorAll('[aria-label=\"The twelve words\"] li')].map(e=>e.textContent)")
-        P.click("bob", "They all match")
+        P.click("bob", "Words match")
         w = P.confirm("bob")
         P.check("bob's window shows the same twelve words", words_b and all(x in w for x in words_b), f"{words_b}\n{w}")
         P.check("... speaks of the page that asked, not a terminal, and writes the machines' keys as the page does",
                 "the code Huddle's page shows" in w and "terminal" not in w and re.search(r"\([0-9A-Z]{5} [0-9A-Z]{5}\)", w), w)
-        P.see("bob", "Words compared with alice.")
+        P.see("bob", "Verified alice.")
         cols = P.do("bob", "eval", js=strokes)
         P.check("... and still after comparing words", len(cols) >= 2,
                 f"{cols} {P.do('bob', 'eval', js='JSON.stringify(HUD.draw.LOOK)')}")
         P.click("alice", "Open team")
         P.see("alice", "bob")
-        P.click("alice", "Compare words")
-        P.see("alice", "They all match")
+        P.click("alice", "Verify")
+        P.see("alice", "Words match")
         words_a = P.do("alice", "eval", js="[...document.querySelectorAll('[aria-label=\"The twelve words\"] li')].map(e=>e.textContent)")
         P.check("alice reads the same twelve words as bob", words_a == words_b, f"{words_a} {words_b}")
         P.shot("alice", "words")
-        P.click("alice", "They all match")
+        P.click("alice", "Words match")
         P.confirm("alice")
         # the page comes back to the team, and the line under bob says it (design3 compare-done)
         P.see("alice", "Words compared just now", ms=20000)
@@ -517,9 +517,9 @@ def part_team():
         P.shot("alice", "compared")
 
         # ---- a setting that shows teammates less (at once), and one that shows more (through the window) ----
-        P.click("alice", "This computer")
+        P.click("alice", "This machine")
         P.see("alice", "Messages from teammates")
-        P.click("alice", "Refused", role="radio")
+        P.click("alice", "Block", role="radio")
         conf = lambda: text_of(os.path.join(P.hh("alice"), "config.toml"))
         P.check("a stricter setting is saved at once", until(lambda: re.search(r'default\s*=\s*"refuse"', conf()), 10), conf())
         P.click("alice", "Share full directory paths", role="switch", loose=True)
@@ -529,22 +529,22 @@ def part_team():
         P.check("... and is saved once confirmed", until(lambda: re.search(r"share_paths\s*=\s*true", conf()), 15),
                 conf())
         P.shot("alice", "settings")
-        P.says_true("alice", "This computer")
+        P.says_true("alice", "This machine")
 
         # ---- alice takes bob out ----
         P.click("alice", "Team")
         P.click("alice", "bob")
-        P.click("alice", "Take bob out of acme")
-        P.click("alice", "Take bob out")
+        P.click("alice", "Remove bob from acme")
+        P.click("alice", "Remove bob")
         w = P.confirm("alice", cancel=True)
         P.check("taking bob out asks in Huddle's window, which names bob's computers",
                 "bob leaves the team" in w and "xps" in w and "on your Huddle page" in w, w)
-        P.see("alice", "Nobody was taken out")
+        P.see("alice", "Nobody was removed")
         P.check("cancelled there, bob is still in acme", "xps" in P.cli("alice", "team"), P.cli("alice", "team"))
-        P.click("alice", "Take bob out")
+        P.click("alice", "Remove bob")
         P.shot("alice", "remove-code")
         P.confirm("alice")
-        P.see("alice", "bob\u2019s computers no longer reach yours.", ms=20000)
+        P.see("alice", "bob\u2019s machines can no longer connect to yours.", ms=20000)
         P.check("alice's page says bob is taken out", re.search(r"bob\s+taken out (by you )?at \d\d:\d\d", P.text("alice")),
                 P.text("alice")[:600])
         team = P.cli("alice", "team")
@@ -552,9 +552,9 @@ def part_team():
         P.check("alone again, the page does not say alice's connected agent is not connected",
                 "not connected yet" not in P.text("alice"), P.text("alice")[:1500])
         P.shot("alice", "removed")
-        P.see("bob", "This computer is no longer in acme.", ms=40000)
+        P.see("bob", "This machine was removed from acme.", ms=40000)
         P.check("bob's page says he is out of acme, and offers to start or join a team",
-                "Start a session" in P.text("bob") and "Open an invitation" in P.text("bob"), P.text("bob")[:800])
+                "New session" in P.text("bob") and "Open an invitation" in P.text("bob"), P.text("bob")[:800])
         P.shot("bob", "removed")
     except Step as e:
         P.check("the story goes on in the page", False, e)
@@ -585,9 +585,9 @@ def part_live():
         P.cli("alice", "setup", "--no-service")
         code = checkout(P, "alice")
         P.open_huddle("alice")
-        P.click("alice", "Make a project")
+        P.click("alice", "New project")
         P.fill("alice", "Project name", "api")
-        P.fill("alice", "Repository, as owner/name", "acme/api")
+        P.fill("alice", "Repository (owner/name)", "acme/api")
         P.click("alice", "Make api")
         P.see("alice", "Just created.")
         # the panel's People: a teammate outside the project is a short line; pressing it adds them
@@ -601,19 +601,19 @@ def part_live():
         P.click("alice", "Close")
         # a new live session, in the checkout, typed as its full path: nothing ran yet, so the day offers one
         # Start a session, which opens the New session row (as design3's made project)
-        P.click("alice", "Start a session", loose=True)
+        P.click("alice", "New session", loose=True)
         P.click("alice", "a folder")
         P.fill("alice", "Another folder, as its full path", code)
         P.click("alice", "Check it")
         P.click("alice", "Start in ~/code/api")  # it starts (Huddle\'s window first)
         w = P.confirm("alice")
         P.check("a new session goes through Huddle's window, which names the folder", "code/api" in w, w)
-        P.see("alice", "Type this code", not_=True, ms=30000)
+        P.see("alice", "Enter this code", not_=True, ms=30000)
         P.see("alice", "You drive", ms=30000)
         P.shot("alice", "live")
         # alice's first turn: bob, joining later, sees it from the start
         P.click("alice", "Open")
-        P.fill("alice", "What should Claude do?", "Read src/lib.rs and say what it does")
+        P.fill("alice", "Prompt Claude…", "Read src/lib.rs and say what it does")
         P.click("alice", "Send to Claude")
         P.see("alice", "fake reply to: Read src/lib.rs", ms=30000)
         P.check("alice's first turn runs, and the page shows Claude's answer", True)
@@ -627,7 +627,7 @@ def part_live():
         P.check("bob's ask goes to alice, to her Huddle page, not to her agent",
                 "Asked alice to let you join api-claude." in P.text("bob"), P.text("bob")[:1200])
         P.check("bob's page says the message is from him, not from a terminal",
-                "terminal" not in P.text("bob").replace("Codex starts in its own terminal", "").lower(), P.text("bob")[:1200])
+                "terminal" not in P.text("bob").replace("Codex runs in its own terminal", "").lower(), P.text("bob")[:1200])
         P.click("alice", "Project")
         P.see("alice", "bob asks to join", ms=30000)  # (as Team and the line of what waits name an ask)
         P.see("alice", "Can I join api-claude?", ms=15000)
@@ -652,23 +652,23 @@ def part_live():
         P.says_true("bob", "watching")
 
         # ---- bob suggests; alice sends his suggestion on ----
-        P.fill("bob", "Suggest something to alice", "Also list the tests")
+        P.fill("bob", "Suggest a prompt to alice…", "Also list the tests")
         P.click("bob", "Suggest to alice")
         P.click("alice", "Open")
         P.see("alice", "Also list the tests", ms=30000)
         P.check("alice's page shows bob's suggestion", True)
-        P.click("alice", "Send bob\u2019s to Claude", within="Also list the tests", ms=15000)
+        P.click("alice", "Send bob\u2019s suggestion to Claude", within="Also list the tests", ms=15000)
         # the stand-in echoes the start of the turn as Claude got it (bob's words in Huddle's frame); the page shows
         # what Claude said without that frame (page_live part end): a second answer on bob's page
         if not until(lambda: P.text("bob").count("fake reply to:") >= 2, 30):
             raise Step("bob's page shows no answer to the suggestion alice sent on:\n" + P.text("bob")[-800:])
-        P.see("bob", "Waiting for alice", not_=True, ms=10000)
+        P.see("bob", "Waiting on alice", not_=True, ms=10000)
         P.check("alice sends bob's suggestion on, and both pages show Claude's answer", True)
 
         # ---- alice lets bob drive: first the right, then the wheel ----
         P.click("alice", "api")
         P.click("alice", "bob", loose=True, within="People in this project", withinRole="list")
-        P.click("alice", "Drive when you let them", role="switch", loose=True)
+        P.click("alice", "Drive when handed the wheel", role="switch", loose=True)
         w = P.confirm("alice")
         P.check("the right to drive goes through Huddle's window", "bob" in w, w)
         P.click("alice", "Close")
@@ -681,7 +681,7 @@ def part_live():
         P.check("bob's page says he drives", "drive" in P.text("bob"), P.text("bob")[:1500])
         P.shot("bob", "driving")
         time.sleep(1)  # a press right as the wheel changes hands is not taken (the page says so)
-        P.fill("bob", "What should Claude do?", "RUN: ls src")
+        P.fill("bob", "Prompt Claude…", "RUN: ls src")
         P.click("bob", "Send to Claude")
         # ---- an approval: alice answers it on her page ----
         P.see("alice", "It wants to run this on your computer", ms=30000)
@@ -706,7 +706,7 @@ def part_live():
         # ---- alice takes back bob's rights: his watching ends at once ----
         P.click("alice", "api")
         P.click("alice", "bob", loose=True, within="People in this project", withinRole="list")
-        P.click("alice", "Drive when you let them", role="switch", loose=True)
+        P.click("alice", "Drive when handed the wheel", role="switch", loose=True)
         P.click("alice", "Watch in full", role="switch", loose=True)
         P.see("bob", "alice no longer shares", ms=20000)
         P.check("taking back watching ends bob's view at once, and his page says so (not a lost connection)",
@@ -716,11 +716,11 @@ def part_live():
 
         # ---- bob leaves the team from his page ----
         P.click("bob", "Team")
-        P.click("bob", "This computer")
-        P.click("bob", "Network, storage, leaving")
+        P.click("bob", "This machine")
+        P.click("bob", "Network, storage & leaving")
         P.click("bob", "Leave acme")
-        P.click("bob", "Leave acme", within="Leave acme on this computer?")
-        P.see("bob", "Start a session", ms=30000)
+        P.click("bob", "Leave acme", within="Remove this machine from acme?")
+        P.see("bob", "New session", ms=30000)
         P.see("bob", "Huddle is starting again", not_=True, ms=30000)
         P.check("bob's page, after he leaves, offers to start or join a team", True)
         P.shot("bob", "left")

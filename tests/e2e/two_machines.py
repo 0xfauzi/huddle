@@ -184,7 +184,7 @@ check("…the same one each time", cli("alex", "endpoint") == ep["alex"], ep)
 out = cli("alex", "init", "vibes", "--as", "alex", "--no-setup", "--no-relay")
 check("init: the team and the name", "Created team vibes. You are alex on laptop." in out, out)
 check("…and says the team has no relay, what that means and how to add one",
-      "Relay: none yet. Computers connect only directly" in out and "huddle relay <url>" in out and "not given" not in out, out)
+      "Relay: none yet. Computers connect only directly" in out and "huddle relay <url>" in out and "not specified" not in out, out)
 check("…and prints the invite line", re.search(r"Invite people with this line:\nhuddle join hd1-\S+", out) is not None, out)
 out = cli("alex", "invite")
 link = re.search(r"huddle join (hd1-\S+)", out)
@@ -205,7 +205,7 @@ check("joiner sees alex connected", re.search(r"alex\s+laptop\s+(direct|relay)",
 out = cli("alex", "team")
 check("founder sees alice connected", re.search(r"alice\s+desktop\s+(direct|relay)", out) is not None, out)
 check("a team without a relay names none, in the link or the team: nothing public",
-      link_relays(link.group(1)) == ["", ""] and "relay: none yet (direct connections only)" in out, out)
+      link_relays(link.group(1)) == ["", ""] and "relay: none configured (direct connections only)" in out, out)
 book = json.load(open(os.path.join(H["alice"], "addrs.json")))
 check("the joiner keeps where alex's machine was reached", ep["alex"] in book and len(book[ep["alex"]]) >= 1, book)
 j = as_json(cli("alex", "team", "--json"))
@@ -364,7 +364,7 @@ for _ in range(30):
         break
     time.sleep(1)
 out = window_person.confirming([BIN, "remove", "eve"], env("alex"), 90, answer=lambda code: "cancel")
-check("cancelled in Huddle's window, eve stays", "Cancel was pressed" in out and bool(re.search(r"eve\s+tab", cli("alex", "team"))), out)
+check("cancelled in Huddle's window, eve stays", "Cancelled in confirmation dialog" in out and bool(re.search(r"eve\s+tab", cli("alex", "team"))), out)
 out = take_out("alex", "eve")
 check("remove eve while her machine is online", "Removed eve on tab" in out, out)
 for _ in range(30):
@@ -422,7 +422,7 @@ time.sleep(7)  # Claude's session registers after 3s; presence propagates every 
 out = codex.tool("list_team", {}, meta)
 claude_name = "project-claude"
 check("alice's agent sees alex's session across machines", claude_name in out and "alex · laptop" in out, out)
-check("list_team gives no team link, and says who invites people", "hd1-" not in out and "your user runs `huddle invite`" in out, out)
+check("list_team gives no team link, and says who invites people", "hd1-" not in out and "your user can run `huddle invite`" in out, out)
 check("…but not the one in alex's folder that is off", "private-claude" not in out, out)
 out = hidden.tool("list_team", {})
 check("in a folder that is off, the tools say so", out == "Your user turned Huddle off for this folder", out)
@@ -496,7 +496,7 @@ check("…naming who asks and what, two that come together in one pop-up",
 out = codex.tool("send_message", {"to": "alex", "message": "x", "notify": True}, meta)
 check("a teammate's pop-up goes with what is written to them", "→ alex: on alex's Huddle page" in out, out)
 out = codex.tool("send_message", {"to": "alice", "message": "need your ok (e2e test, ignore)", "notify": True}, meta)
-check("an agent can tap its own user on the shoulder", "shown to alice (desktop)" in out and "Your agent wrote to you" in until_shown("alice", "Your agent wrote"), (out, shown("alice")))
+check("an agent can tap its own user on the shoulder", "shown to alice (desktop)" in out and "Your agent messaged you" in until_shown("alice", "Your agent wrote"), (out, shown("alice")))
 check("…with none of its words, which stay on the page unless alice chooses otherwise", "need your ok" not in shown("alice"), shown("alice"))
 out = codex.tool("send_message", {"to": "alex/*", "message": "x", "notify": True}, meta)
 check("notify doesn't go to groups", "not a group" in out, out)

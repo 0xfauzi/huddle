@@ -87,7 +87,7 @@ try:
     out = cli("alex", "init", "acme", "--as", "alex", "--no-setup", "--no-relay")
     check("init --no-relay starts the team and says it has no relay and how to add one",
           "Created team acme. You are alex on mbp." in out and "Relay: none configured" in out
-          and "huddle relay <url>" in out and "not given" not in out, out)
+          and "huddle relay <url>" in out and "not specified" not in out, out)
     out = cli("alex", "team")
     check("team says it has no relay", "relay: none configured (direct connections only)" in out, out)
 

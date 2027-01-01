@@ -210,8 +210,8 @@ const cmds = {
     await p.evaluate(() => { HUD.passkey.refresh(); HUD.nav.place('team'); });
     const panel = await until(p, 'wants to bind a passkey for');
     await button(p, 'Bind passkey').click();
-    await p.waitForFunction(() => /Type .* into the window/.test(document.querySelector('#tell')?.textContent || ''), null, { timeout: 20000 });
-    const said = (await p.textContent('#tell')).replace(/Type ((?:\S )+)into/, (m, c) => 'Type ' + c.replace(/ /g, '') + ' into');
+    await p.waitForFunction(() => /(?:Type|Enter) .* in/.test(document.querySelector('#tell')?.textContent || ''), null, { timeout: 20000 });
+    const said = (await p.textContent('#tell')).replace(/(?:Type|Enter) ((?:\S )+)in(?:to)?/, (m, c) => 'Enter ' + c.replace(/ /g, '') + ' into');
     return { panel, said, shot: await shot(p, 'bind-panel') };
   },
   /* The person allows the waiting request with their passkey, where it waits on the project day. `swap`: the agent,

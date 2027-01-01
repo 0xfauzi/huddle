@@ -67,11 +67,11 @@ def main():
         fp.live(P, "bob")
         seen = {}
         open_bobs(P, "carol")
-        P.check("carol: Ask to look where she cannot join yet", "Ask bob to look at web-claude with you" in fp.buttons(P, "carol"),
+        P.check("carol: Ask to look where she cannot join yet", "Ask bob to look at web-claude together" in fp.buttons(P, "carol"),
                 fp.buttons(P, "carol"))
         looks(P, "carol", "before", seen)
-        P.click("carol", "Ask bob to look at web-claude with you")
-        P.fill("carol", "Why (bob reads it first)", "can we look at your retry.py change together?")
+        P.click("carol", "Ask bob to look at web-claude together")
+        P.fill("carol", "Note (bob sees this first)", "can we look at your retry.py change together?")
         looks(P, "carol", "form", seen)
         P.click("carol", "Ask bob")
         P.see("carol", "You asked bob to let you look", ms=15000)
@@ -81,14 +81,14 @@ def main():
                 way and abs(way["y"]) <= 2 and 40 <= way["gap"] <= 200 and way["right"], way)
         looks(P, "carol", "asked", seen)
         P.open_huddle("bob")
-        P.see("bob", "carol asks to look at web-claude with you", ms=20000)
+        P.see("bob", "carol wants to look at web-claude with you", ms=20000)
         P.check("bob reads carol's words first, with Share it and Not now",
-                "can we look at your retry.py change together?" in P.text("bob") and "Share it" in fp.buttons(P, "bob")
+                "can we look at your retry.py change together?" in P.text("bob") and "Share" in fp.buttons(P, "bob")
                 and "Not now" in fp.buttons(P, "bob"), P.text("bob")[:800])
         P.shot("bob", "lookask-host")
-        P.click("bob", "Share it")
+        P.click("bob", "Share")
         code = ps.until(lambda: (lambda m: m.group(1).replace(" ", "") if m else None)(
-            re.search(r"Type ((?:[A-Z0-9] ?){4}) into", P.text("bob"))), 15)
+            re.search(r"(?:Type|Enter) ((?:[A-Z0-9] ?){4}) in", P.text("bob"))), 15)
         P.check("bob: Huddle's window asks before carol may watch", bool(code))
         w = P.answer_window("bob", code, False)
         P.check("the window names carol and the session", "carol" in w and "web-claude" in w, w)

@@ -40,7 +40,7 @@ const fs = require('fs');
       const hh = env.HUDDLE_HOME;
       let code = null;
       for (let i = 0; i < 40 && !code; i++) {
-        code = await p.evaluate(() => { if (window.__code) return window.__code; const m = document.body.innerText.match(/Type ([A-Z0-9]{4}) into the window/); if (m) return m[1]; const s = [...document.querySelectorAll('[role=status] strong')].map(e => e.textContent.trim()).filter(t => /^[A-Z0-9]{4}$/.test(t)); return s.pop() || null; });
+        code = await p.evaluate(() => { if (window.__code) return window.__code; const m = document.body.innerText.match(/(?:Type|Enter) ([A-Z0-9]{4}) in/); if (m) return m[1]; const s = [...document.querySelectorAll('[role=status] strong')].map(e => e.textContent.trim()).filter(t => /^[A-Z0-9]{4}$/.test(t)); return s.pop() || null; });
         if (!code) await p.waitForTimeout(250);
       }
       if (s.shootCode) await p.screenshot({ path: `${dir}/${s.shootCode}.png` });

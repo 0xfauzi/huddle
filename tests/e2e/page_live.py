@@ -61,7 +61,7 @@ def reopen(P, w, open_=True, width=1440):
 
 
 def send(P, who, text, suggest=False):
-    P.fill(who, "Suggest something to alice" if suggest else "What should Claude do?", text)
+    P.fill(who, "Suggest a prompt to alice…" if suggest else "Prompt Claude…", text)
     P.click(who, "Suggest to alice" if suggest else "Send to Claude")
 
 
@@ -82,9 +82,9 @@ def part_live_session():
         P.cli("alice", "setup", "--no-service")
         code = checkout(P, "alice")
         P.open_huddle("alice")
-        P.click("alice", "Make a project")
+        P.click("alice", "New project")
         P.fill("alice", "Project name", "api")
-        P.fill("alice", "Repository, as owner/name", "acme/api")
+        P.fill("alice", "Repository (owner/name)", "acme/api")
         P.click("alice", "Make api")
         P.see("alice", "Just created.")
         # the panel's People: a teammate outside the project is a short line; pressing it adds them
@@ -96,11 +96,11 @@ def part_live_session():
         P.click("alice", "Watch in full", role="switch", loose=True)
         P.confirm("alice")
         time.sleep(3)
-        P.click("alice", "Drive when you let them", role="switch", loose=True)
+        P.click("alice", "Drive when handed the wheel", role="switch", loose=True)
         P.confirm("alice")
         time.sleep(3)
         P.click("alice", "Close")
-        P.click("alice", "Start a session")
+        P.click("alice", "New session")
         P.click("alice", "a folder")
         P.fill("alice", "Another folder, as its full path", code)
         P.click("alice", "Check it")
@@ -165,7 +165,7 @@ def part_live_session():
 
         # bob suggests; alice sends it; alice lets bob drive; bob asks for a command; alice allows it
         send(P, "bob", "Also add a test for hello", suggest=True)
-        P.click("alice", "Send bob\u2019s to Claude", within="Also add a test", ms=20000)
+        P.click("alice", "Send bob\u2019s suggestion to Claude", within="Also add a test", ms=20000)
         P.see("bob", "fake reply to:", ms=30000)
         # (at once: two different presses one after the other both count, also when the first is still being done)
         P.click("alice", "Let drive", ms=30000)
@@ -321,9 +321,9 @@ def part_live_last():
         P.cli("alice", "setup", "--no-service")
         code = checkout(P, "alice")
         P.open_huddle("alice")
-        P.click("alice", "Make a project")
+        P.click("alice", "New project")
         P.fill("alice", "Project name", "api")
-        P.fill("alice", "Repository, as owner/name", "acme/api")
+        P.fill("alice", "Repository (owner/name)", "acme/api")
         P.click("alice", "Make api")
         P.see("alice", "Just created.")
         P.click("alice", "bob, not in api. Add bob")
@@ -336,7 +336,7 @@ def part_live_last():
         P.click("alice", "Close")
 
         # the New session row, with a folder typed whole (a long temporary path)
-        P.click("alice", "Start a session")
+        P.click("alice", "New session")
         P.click("alice", "a folder")
         P.fill("alice", "Another folder, as its full path", code)
         f = js(P, "alice", "(()=>{const f=document.querySelector('[aria-label=\"Another folder, as its full path\"]')"
@@ -367,7 +367,7 @@ def part_live_last():
         P.open_huddle("bob")
         P.click("bob", "Ask to join")
         P.see("bob", "Asked alice to let you join", ms=15000)
-        P.click("bob", "Add a note", loose=True, ms=15000)
+        P.click("bob", "Add a note (optional)", loose=True, ms=15000)
         P.click("alice", "Project")
         P.see("alice", "Let bob join", ms=30000)
         P.click("alice", "api")
@@ -386,15 +386,15 @@ def part_live_last():
         # a command carol never answers: the rule's wait runs out. The next one carol allows, then alice
         P.click("alice", "Session", within="Zoom", withinRole="navigation")
         send(P, "alice", "List the files\nRUN: ls -la src")
-        P.see("alice", "Waiting for carol", ms=30000)
-        until(lambda: "Waiting for carol" not in P.text("alice") or "Wants to run" in P.text("alice"), 60, step=2)
+        P.see("alice", "Waiting on carol", ms=30000)
+        until(lambda: "Waiting on carol" not in P.text("alice") or "Wants to run" in P.text("alice"), 60, step=2)
         if "Wants to run" in P.text("alice"):
-            P.click("alice", "Do not allow")
-        until(lambda: "Waiting for carol" not in P.text("alice") and "Waiting for carol" not in P.text("bob"), 20)
+            P.click("alice", "Deny")
+        until(lambda: "Waiting on carol" not in P.text("alice") and "Waiting on carol" not in P.text("bob"), 20)
         P.check("a rule's wait that ran out is no longer said to wait, on either page",
-                "Waiting for carol" not in P.text("alice") + P.text("bob"), P.text("bob")[-700:])
+                "Waiting on carol" not in P.text("alice") + P.text("bob"), P.text("bob")[-700:])
         send(P, "alice", "Show the head\nRUN: head -3 src/lib.rs")
-        P.see("alice", "Waiting for carol", ms=30000)
+        P.see("alice", "Waiting on carol", ms=30000)
         approve_window(P, "carol")
         P.see("alice", "Wants to run", ms=30000)
         time.sleep(2)
@@ -430,17 +430,17 @@ def part_live_last():
         os.kill(P.pid("carol"), 9)
         row = ("(()=>{const s=HUD.core.view().sessions.find(s=>s.person==='carol');if(!s)return 'none';"
                "const e=document.querySelector(`section.sess[data-s=\"${CSS.escape(s.id)}\"]`);return e?e.innerText+' '+[...e.querySelectorAll('[aria-label]')].map(x=>x.getAttribute('aria-label')).join(' | '):'no row'})()")
-        until(lambda: "carol is away" in (js(P, "alice", row) or ""), 60, step=2)
+        until(lambda: "carol is offline" in (js(P, "alice", row) or ""), 60, step=2)
         r = js(P, "alice", row) or ""
         P.check("carol's Huddle gone: alice's day says carol is away, not that her session ended",
-                "carol is away" in r and "Ended" not in r, r)
+                "carol is offline" in r and "Ended" not in r, r)
         P.in_terminal("alice", "remove", "carol")
         until(lambda: "no longer in the team" in (js(P, "alice", row) or ""), 30)
         r = js(P, "alice", row) or ""
         P.check("carol taken out: alice's day says so, and no end Huddle cannot know",
-                "carol is no longer in the team" in r and "Ended" not in r, r)
+                "carol is no longer on the team" in r and "Ended" not in r, r)
         P.check("carol taken out: no Write to carol beside her session, writing cannot reach her",
-                "Write to carol" not in r, r)
+                "Message carol" not in r, r)
         P.shot("alice", "carol-out")
 
         # the next morning: the computers were off for the night; both open yesterday's session from the day
@@ -454,7 +454,7 @@ def part_live_last():
             # the page's own clock, a day on as the computer's
             js(P, w, "(()=>{const D=Date,S=%d;class F extends D{constructor(...a){if(!a.length)super(D.now()+S);"
                "else super(...a)}static now(){return D.now()+S}};window.Date=F;HUD.back();return 1})()" % pd.DAY)
-        for w, whose in (("alice", "on your computer"), ("bob", "on alice\u2019s computer")):
+        for w, whose in (("alice", "on your computer"), ("bob", "on alice\u2019s machine")):
             # as the owner did: the project's Before today, Open the day, and on that day its lane
             P.click(w, "Project", within="Zoom", withinRole="navigation")
             lab = until(lambda: js(P, w, "[...document.querySelectorAll('button')].find(b=>b.textContent==='Open the day')"
@@ -527,7 +527,7 @@ def part_live_friends():
         P.open_huddle("alice")
 
         # (2) the New session row, a folder checked: one way to start, and the folder named in its sentence
-        P.click("alice", "Start a session", ms=30000)
+        P.click("alice", "New session", ms=30000)
         P.click("alice", "a folder")
         P.fill("alice", "Another folder, as its full path", code)
         P.click("alice", "Check it")
@@ -549,7 +549,7 @@ def part_live_friends():
                 "some words\" >> notes.txt; done && wc -l notes.txt && head -3 notes.txt && grep -c words notes.txt && "
                 "echo checked all eight lines in a scratch folder; cd - >/dev/null; rm -rf \"$d\"")
         send(P, "alice", "Try it in a scratch folder\nRUN: " + long)
-        P.see("alice", "Waiting for carol", ms=30000)
+        P.see("alice", "Waiting on carol", ms=30000)
         approve_window(P, "carol")
         P.see("alice", "Wants to run", ms=30000)
         time.sleep(1.5)
@@ -563,7 +563,7 @@ def part_live_friends():
         time.sleep(0.5)
         send(P, "alice", send_short)
         try:
-            P.see("alice", "Waiting for carol", ms=30000)
+            P.see("alice", "Waiting on carol", ms=30000)
         except ps.Step as e:
             raise ps.Step(f"{e}\n--- alice's box: {js(P, 'alice', 'document.querySelector(\"#msg\")?.value')!r}, focus: "
                        f"{js(P, 'alice', 'document.activeElement?.outerHTML?.slice(0,200)')!r}\n--- waits: "
@@ -596,7 +596,7 @@ def part_live_friends():
 
         # (9) carol refuses a command: it never ran, on both pages, and after both are opened again
         send(P, "alice", "Run the login tests\nRUN: cargo test login")
-        P.see("alice", "Waiting for carol", ms=30000)
+        P.see("alice", "Waiting on carol", ms=30000)
         refuse_window(P, "carol", "Not on main")
         P.see("alice", "fake reply to: Run the login tests", ms=60000)
         time.sleep(2)
@@ -615,7 +615,7 @@ def part_live_friends():
                     "cargo test login Not run: carol did not allow it" in r and "login Failed" not in r, r)
 
         # the page opened again only watches: alice lets it act (Huddle's window), as the host's page that drives
-        P.click("alice", "Write and answer here")
+        P.click("alice", "Activate this tab")
         cd = until(lambda: (re.search(r"\n([A-Z0-9]{4})\n", P.text("alice")) or [None, None])[1], 20)
         P.answer_window("alice", cd)
         P.see("alice", "Send to Claude", ms=30000)
@@ -756,7 +756,7 @@ def part_live_close():
         bl.let_drive(P)
         # bob's turn asks alice to allow an edit; his computer goes off while it waits
         send(P, "bob", "Add a test for cactus\nEDIT: src/test_cactus.rs 4\nRUN: echo cactus")
-        P.see("alice", "It wants to", ms=30000)
+        P.see("alice", "Wants to", ms=30000)
         time.sleep(1.5)
         bl.crash_page(P, "bob")
         until(lambda: "stopped answering" in P.text("alice"), 40)
@@ -771,7 +771,7 @@ def part_live_close():
         send(P, "bob", "Show the shop\nRUN: cat src/shop_items.rs")
         P.see("alice", "Wants to run", ms=30000)
         time.sleep(1)
-        P.click("alice", "Do not allow")
+        P.click("alice", "Deny")
         P.see("alice", "fake reply to: Show the shop", ms=30000)
         time.sleep(1)
         send(P, "bob", "Run the water test\nRUN: echo water_test ok")
@@ -831,7 +831,7 @@ def part_live_close():
         # a change of twenty lines waits for alice while the row "bob may join" stands over it: both answers in sight
         time.sleep(3)
         send(P, "alice", "EDIT: src/lib.rs 20")
-        P.see("alice", "Do not allow", ms=30000)
+        P.see("alice", "Deny", ms=30000)
         time.sleep(1.5)
         EB = ("(()=>{const b=[...document.querySelectorAll('#stop button')].filter(x=>/allow/i.test(x.textContent)).map(x=>[x.textContent,x.disabled,Math.round(x.getBoundingClientRect().bottom)]);return {b,h:innerHeight}})()")
         for hgt in (900, 760):
@@ -843,7 +843,7 @@ def part_live_close():
                     and box["b"][0][:2] == ["Scroll to the end to allow", True], box)
             P.shot("alice", f"edit-in-sight-{hgt}-alice")
         P.B("size", "alice", width=1440, height=900)
-        P.click("alice", "Do not allow")
+        P.click("alice", "Deny")
         P.see("alice", "fake reply to: EDIT", ms=30000)
         P.click("bob", "Project", within="Zoom", withinRole="navigation")
         P.click("bob", "Join", ms=40000)
@@ -918,7 +918,7 @@ def part_live_end():
         for r in ("watch-full", "drive"):
             P.in_terminal("alice", "grant", "bob", r, "--project", "api", "--for", "1h")
         P.open_huddle("alice")
-        P.click("alice", "Start a session", ms=30000)
+        P.click("alice", "New session", ms=30000)
         P.click("alice", "a folder")
         P.fill("alice", "Another folder, as its full path", code)
         P.click("alice", "Check it")
@@ -1077,7 +1077,7 @@ def part_live_again():
             P.check(f"carol stopped, dana taken out: {w}'s page still names each at a strand of its own", len({t for _, t, _ in e["ends"]}) == 4, e)
         # bob drives a turn and alice takes the wheel back: his turn keeps his colour whatever happens to her Huddle
         bl.let_drive(P)
-        P.fill("bob", "What should Claude do?", "bob's own turn")
+        P.fill("bob", "Prompt Claude…", "bob's own turn")
         P.click("bob", "Send to Claude")
         P.see("alice", "fake reply to: bob's own turn", ms=30000)
         time.sleep(1)
@@ -1094,7 +1094,7 @@ def part_live_again():
             P.shot(w, f"ended-{w}")
         t = {w: P.text(w) for w in ("alice", "bob")}
         P.check("after the crash bob's suggestion reads the same on both pages: not sent, the session ended",
-                all("Run the Safari test next" in t[w] and "Not sent: the session ended." in t[w] and "Waiting for alice" not in t[w]
+                all("Run the Safari test next" in t[w] and "Not sent: the session ended." in t[w] and "Waiting on alice" not in t[w]
                     for w in t), t["bob"][:1500])
         names = js(P, "alice", "JSON.stringify([...document.querySelectorAll('#braid text')].map(t=>t.textContent))")
         e = json.loads(js(P, "alice", ENDS))
@@ -1104,7 +1104,7 @@ def part_live_again():
         c = P.code_shown("alice")
         P.answer_window("alice", c)
         P.see("alice", "Send to Claude", ms=60000)
-        P.see("bob", "Join again", ms=40000)
+        P.see("bob", "Rejoin", ms=40000)
         time.sleep(2)
         for w in ("alice", "bob"):
             P.shot(w, f"again-{w}")
@@ -1113,7 +1113,7 @@ def part_live_again():
             got = json.loads(js(P, w, HIS))
             P.check(f"live again: on {w}'s page bob's turn is drawn in bob's colour, on the band", got["band"] and got["clear"], got)
         P.check("live again, before bob joins again: alice's list of who is in it holds her alone",
-                [x[0] for x in e["ends"]] == ["alice"] and "not joined" not in P.text("alice"), e)
+                [x[0] for x in e["ends"]] == ["alice"] and "cancelled" not in P.text("alice"), e)
         P.click("bob", "Project", within="Zoom", withinRole="navigation")
         time.sleep(1.5)
         P.shot("bob", "again-project-bob")
@@ -1122,7 +1122,7 @@ def part_live_again():
                 "Claude waits for" not in row and "Join" in row, row[:1200])
         P.click("bob", "Session", within="Zoom", withinRole="navigation")
         time.sleep(1.5)
-        P.click("bob", "Join again")
+        P.click("bob", "Rejoin")
         P.see("bob", "Your suggestion", ms=30000)
         time.sleep(3)
         for w in ("alice", "bob"):
@@ -1137,7 +1137,7 @@ def part_live_again():
             time.sleep(0.8)
         ea, eb = json.loads(js(P, "alice", ENDS)), json.loads(js(P, "bob", ENDS))
         P.check("bob in again: alice's list holds alice and bob, not carol or dana",
-                sorted(x[0] for x in ea["ends"]) == ["alice", "bob"] and "not joined" not in P.text("alice"), ea)
+                sorted(x[0] for x in ea["ends"]) == ["alice", "bob"] and "cancelled" not in P.text("alice"), ea)
         P.check("bob in again: bob's list holds alice and him, not carol or dana",
                 [x.split()[0] for x in eb["inses"] or [y[2] for y in eb["ends"]]] in (["alice", "You"],), eb)
         names = js(P, "alice", "JSON.stringify([...document.querySelectorAll('#braid text')].map(t=>t.textContent))")
@@ -1155,7 +1155,7 @@ def part_live_again():
         time.sleep(1)
         b = P.text("bob")
         P.check("bob's suggestion from before the crash is not said to wait for alice in the new run",
-                "Waiting for alice" not in b and ("Not sent: the session ended." in b or "Run the Safari test next" not in b), b[:1500])
+                "Waiting on alice" not in b and ("Not sent: the session ended." in b or "Run the Safari test next" not in b), b[:1500])
     except Exception as e:
         P.check("the part ran to its end", False, str(e)[:2500])
         for w in P.opened:
@@ -1208,7 +1208,7 @@ def part_live_fit():
     try:
         bl.live_pair(P)
         send(P, "alice", "Write the test\nEDIT: tests/integration/test_retry_with_backoff_and_a_rather_long_name.py 40")
-        P.see("alice", "Do not allow", ms=30000)
+        P.see("alice", "Deny", ms=30000)
         time.sleep(0.3)
         os.kill(P.pid("alice"), signal.SIGKILL)
         time.sleep(3)

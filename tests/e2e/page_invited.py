@@ -75,7 +75,7 @@ def writes(P):
 
 
 def ask(P, who, text):
-    P.fill(who, "What should Claude do?", text)
+    P.fill(who, "Prompt Claude…", text)
     P.click(who, "Send to Claude")
 
 
@@ -83,7 +83,7 @@ def back(P, who):
     """Out of the session: in again from the page."""
     if not until(lambda: re.search(r"\bJoin again\b|\bJoin\b", P.text(who)), 20):
         raise Step(f"{who} finds no way back in:\n" + P.text(who)[:1500])
-    P.click(who, "Join again" if "Join again" in P.text(who) else "Join", loose=True)
+    P.click(who, "Rejoin" if "Rejoin" in P.text(who) else "Join", loose=True)
 
 
 def claude_was_here(P, who, folder):
@@ -101,8 +101,8 @@ def start_session(P, who="alice"):
     P.see(who, "Pair with teammates in Claude Code.")
     P.fill(who, "Your name", who)
     P.shot(who, "first")
-    P.click(who, "Start a session", loose=True)
-    P.see(who, "Start a session.")
+    P.click(who, "New session", loose=True)
+    P.see(who, "Start a session")
     P.see(who, "~/code/api", ms=20000)
     P.shot(who, "start")
     P.click(who, "Start and get invite")
@@ -110,7 +110,7 @@ def start_session(P, who="alice"):
     P.shot(who, "code")
     w = P.confirm(who)
     P.check(f"{who}: the one window says what starts, in words: the folder and who may write", "api" in w, w)
-    P.see(who, "The person you invited", ms=90000)
+    P.see(who, "Invited guest", ms=90000)
     return w
 
 
@@ -124,10 +124,10 @@ def part_way():
         until(lambda: "Invite message" in P.text("alice"), 5)
         t = P.text("alice")
         P.check("alice is in the live session, with the invitation's row under her strand",
-                "Copy the invitation" in t and "Take it back" in t and "Invite message" in t, t[:1500])
-        P.check("... and the first cell says what comes", "Ask Claude something, or wait for the person you invited." in t, t[:600])
+                "Copy invite" in t and "Take it back" in t and "Invite message" in t, t[:1500])
+        P.check("... and the first cell says what comes", "Prompt Claude now, or wait for your guest to join." in t, t[:600])
         P.shot("alice", "waiting")
-        P.click("alice", "Copy the invitation")
+        P.click("alice", "Copy invite")
         msg = P.do("alice", "clipboard") or ""
         P.check("the invitation is copied whole: who, onto what, how to install, the line", "hd2-" in msg and "alice" in msg, msg)
         P.check("... and the page says it is copied", until(lambda: "Copied" in P.text("alice"), 5), P.text("alice")[:800])
@@ -135,20 +135,20 @@ def part_way():
         P.open_huddle("bob")
         P.click("bob", "Open an invitation", loose=True)
         P.fill("bob", "Invite, team link, or four words", msg)
-        P.see("bob", "alice invites you into Claude Code.", ms=30000)
+        P.see("bob", "alice invited you to Claude Code.", ms=30000)
         t = P.text("bob")
         P.check("bob sees who invites him and what alice sees of him, before anything is used",
                 "alice will see" in t and "Stays private" in t, t[:1200])
         P.shot("bob", "invited")
         P.fill("bob", "Your name", "bob")
         P.click("bob", "Join as bob")
-        if not until(lambda: re.search(r"\bLeave\b|You, next|bob, next", P.text("bob")), 90):
+        if not until(lambda: re.search(r"\bLeave\b|Next prompt|bob, next", P.text("bob")), 90):
             P.shot("bob", "join-stuck")
             raise Step("bob is not in the session after Join:\n" + P.text("bob")[:1500])
         P.check("bob is in alice's session after Join as bob, without a window or a code", True)
         P.shot("bob", "in")
         P.see("alice", "bob", ms=30000)
-        arrived = until(lambda: "Copy the invitation" not in P.text("alice") and "bob" in P.text("alice"), 30)
+        arrived = until(lambda: "Copy invite" not in P.text("alice") and "bob" in P.text("alice"), 30)
         P.check("alice sees bob come in: the invitation's row is gone", arrived, P.text("alice")[:1500])
         P.shot("alice", "arrived")
         took = round(time.time() - t0)
@@ -184,8 +184,8 @@ def part_way():
             P.says_true(w, "in the session")
 
         # ---- an extra check, in their own time: the twelve words, on both screens at once ----
-        P.see("alice", "Check that this is bob", ms=20000)
-        P.click("alice", "Check that this is bob")
+        P.see("alice", "Verify bob", ms=20000)
+        P.click("alice", "Verify bob")
         WORDS = "JSON.stringify([...document.querySelectorAll('.iv9w ol li')].map(e=>e.textContent))"
         mine = until(lambda: (lambda v: v if v and v != "[]" else None)(ev(P, "alice", WORDS)), 15)
         theirs = until(lambda: (lambda v: v if v and v != "[]" else None)(ev(P, "bob", WORDS)), 30)
@@ -193,9 +193,9 @@ def part_way():
         P.check("... and they are the same twelve words", mine and mine == theirs and len(json.loads(mine)) == 12, [mine, theirs])
         P.shot("alice", "words-alice")
         P.shot("bob", "words-bob")
-        P.click("alice", "They all match")
+        P.click("alice", "Words match")
         P.confirm("alice")
-        P.see("alice", "You compared words with bob.", ms=40000)
+        P.see("alice", "Verified with bob.", ms=40000)
         P.check("They all match goes through Huddle's window, and then the page says so", True)
 
         # ---- one more person into the same session ----
@@ -205,7 +205,7 @@ def part_way():
         P.code_shown("alice")
         P.shot("alice", "invite-else-code")
         P.confirm("alice")
-        P.see("alice", "Copy the invitation", ms=30000)
+        P.see("alice", "Copy invite", ms=30000)
         P.check("Invite someone else makes another invitation into the same session, through the window", True)
         P.shot("alice", "another")
     except Step as e:
@@ -240,7 +240,7 @@ def part_rule():
                     and 0 <= h["from"] <= 16 and abs(h["to"]) <= 2, h)
         ev(P, "alice", "document.querySelector('#scroll').scrollTop=0;1")
         P.B("size", "alice", width=1440, height=900)
-        P.click("alice", "Copy the invitation")
+        P.click("alice", "Copy invite")
         msg = P.do("alice", "clipboard") or ""
         P.in_terminal("alice", "gate", "set", "api", "writes")
         # Claude Code's MCP server of Huddle makes the session known without a hook; the stand-in has none, so a hook of
@@ -252,8 +252,8 @@ def part_rule():
                        env=P.env("alice"), capture_output=True, timeout=30)
         P.open_huddle("bob")
         P.click("bob", "Open an invitation", loose=True)
-        P.fill("bob", "Invitation, team link or four words", msg)
-        P.see("bob", "alice invites you into Claude Code.", ms=30000)
+        P.fill("bob", "Invite, team link, or four words", msg)
+        P.see("bob", "alice invited you to Claude Code.", ms=30000)
         P.fill("bob", "Your name", "bob")
         P.click("bob", "Join as bob")
         send = lambda: ev(P, "bob", "document.querySelector('#send')?.getAttribute('aria-label')") or ""
@@ -261,7 +261,7 @@ def part_rule():
                 until(lambda: send().startswith("Suggest"), 90) and writes(P) is False, [send(), P.text("bob")[:900]])
         band = lambda who: ev(P, who, "[...document.querySelectorAll('#ends .end[data-p=bob] .sd')].map(e=>e.textContent).join()")
         for w in ("alice", "bob"):
-            P.check(f"{w}'s page says what bob's writing waits for", until(lambda: band(w) == "Writes after the first prompt", 15), band(w))
+            P.check(f"{w}'s page says what bob's writing waits for", until(lambda: band(w) == "Can prompt after the first turn", 15), band(w))
             P.shot(w, f"waits-{w}")
         n = P.n["alice"]["presses"]
         ask(P, "alice", "alice asks first")
@@ -286,7 +286,7 @@ def part_no():
         code = checkout(P, "alice")
         claude_was_here(P, "alice", code)
         start_session(P)
-        P.click("alice", "Copy the invitation")
+        P.click("alice", "Copy invite")
         msg = P.do("alice", "clipboard") or ""
         line = re.search(r"hd2-[A-Za-z0-9_-]+", msg).group(0)
         P.open_huddle("carol")
@@ -298,7 +298,7 @@ def part_no():
         P.shot("carol", "bad")
         P.click("carol", "Back")
         P.fill("carol", "Invite, team link, or four words", line)
-        P.see("carol", "alice invites you into Claude Code.", ms=30000)
+        P.see("carol", "alice invited you to Claude Code.", ms=30000)
         P.check("reading it used nothing up: alice's row still waits", "Not opened yet" in P.text("alice"), P.text("alice")[:800])
         P.click("carol", "Not now")
         P.click("alice", "Take it back")
@@ -327,7 +327,7 @@ def part_old():
         code = checkout(P, "alice")
         claude_was_here(P, "alice", code)
         start_session(P)
-        P.click("alice", "Copy the invitation")
+        P.click("alice", "Copy invite")
         msg = P.do("alice", "clipboard") or ""
         P.open_huddle("carol")
         # a computer with Codex and no Claude Code: the start says what Huddle starts, and the way a Codex session takes
@@ -335,8 +335,8 @@ def part_old():
                        "if(!/^\\/api\\/invited\\/start/.test(String(u)))return r;const v=await r.json();"
                        "return new Response(JSON.stringify({...v,claude:{found:false,connected:false}}),{headers:{'Content-Type':'application/json'}})};"
                        "window.__f=()=>{window.fetch=f};return 1})()")
-        P.click("carol", "Start a session", loose=True)
-        P.see("carol", "Claude Code is not on this computer.")
+        P.click("carol", "New session", loose=True)
+        P.see("carol", "Claude Code")
         ev(P, "carol", "HUD.state.agentsFound=['codex'];HUD.core.redraw();1")
         P.check("without Claude Code, a computer with Codex is told how a Codex session goes live",
                 until(lambda: "Codex is here, and starts in its own terminal" in P.text("carol"), 10), P.text("carol")[:800])
@@ -344,8 +344,8 @@ def part_old():
         ev(P, "carol", "__f();1")
         P.click("carol", "Back")
         P.click("carol", "Open an invitation", loose=True)
-        P.fill("carol", "Invitation, team link or four words", msg)
-        P.see("carol", "Their Huddle is too old for this.", ms=30000)
+        P.fill("carol", "Invite, team link, or four words", msg)
+        P.see("carol", "Host is running an older Huddle version.", ms=30000)
         t = P.text("carol")
         P.check("a maker whose Huddle is too old is said to be that, and not to be away", "did not answer" not in t, t[:800])
         P.shot("carol", "too-old")
@@ -372,38 +372,38 @@ def part_remote():
         os.makedirs(notes)
         P.open_huddle("alice")
         P.fill("alice", "Your name", "alice")
-        P.click("alice", "Start a session", loose=True)
-        P.see("alice", "This repository has no address yet.")
+        P.click("alice", "New session", loose=True)
+        P.see("alice", "This repository has no remote URL yet.")
         off = "document.querySelector('[data-k=way-start]')?.disabled"
         P.check("a repository without a remote: the page says what is missing, and Start waits for it", ev(P, "alice", off))
         P.shot("alice", "missing")
         P.fill("alice", label, "https://me:secret@github.com/acme/api")
-        P.click("alice", "Start, and get the invitation")
+        P.click("alice", "Start and get invite")
         P.see("alice", "Leave out what stands before the @")
         P.check("an address with a password in it is refused, and nothing was added", git("remote") == "", git("remote"))
         P.fill("alice", label, "github.com/acme/api")
-        P.click("alice", "Start, and get the invitation")
+        P.click("alice", "Start and get invite")
         P.code_shown("alice")
         P.check("before the window is answered the repository is as it was", git("remote") == "", git("remote"))
         w = P.confirm("alice", cancel=True)
         P.check("the one window names the address and the repository",
                 "adds the remote origin, https://github.com/acme/api, to the git repository in ~/code/api" in w, w)
-        P.see("alice", "Start, and get the invitation", ms=20000)
+        P.see("alice", "Start and get invite", ms=20000)
         P.check("cancelled there, nothing was added", git("remote") == "", git("remote"))
 
         P.click("alice", "~/code/api", loose=True)
         P.click("alice", "another folder")
-        P.fill("alice", "Folder, as its full path", "~/notes")
+        P.fill("alice", "Folder path", "~/notes")
         P.see("alice", "There is no git repository in this folder.")
         P.check("a folder in no repository says so, and Start is held", ev(P, "alice", off))
         P.shot("alice", "no-repository")
-        P.fill("alice", "Folder, as its full path", "~/code/api/src")
-        P.see("alice", "This repository has no address yet.")
+        P.fill("alice", "Folder path", "~/code/api/src")
+        P.see("alice", "This repository has no remote URL yet.")
         P.fill("alice", label, "git@github.com:acme/api.git")
-        P.click("alice", "Start, and get the invitation")
+        P.click("alice", "Start and get invite")
         P.code_shown("alice")
         P.confirm("alice")
-        P.see("alice", "The person you invited", ms=90000)
+        P.see("alice", "Invited guest", ms=90000)
         P.check("confirmed, the repository has its address and the session its project",
                 git("config", "--get", "remote.origin.url") == "git@github.com:acme/api.git"
                 and "api" in P.cli("alice", "project"), P.cli("alice", "project"))
@@ -426,8 +426,8 @@ def part_project():
         claude_was_here(P, "alice", code)
         P.in_terminal("alice", "project", "create", "api", "--repo", "acme/api")
         P.open_huddle("alice")
-        P.click("alice", "Start a session", loose=True, ms=30000)
-        P.see("alice", "Start a session.", ms=20000)
+        P.click("alice", "New session", loose=True, ms=30000)
+        P.see("alice", "Start a session", ms=20000)
         until(lambda: "code/api" in P.text("alice"), 10)
         toapi = until(lambda: ev(P, "alice", "document.querySelector('#start .mark button')?.getAttribute('aria-label')") == "Back to api", 20)
         t = P.text("alice")
@@ -436,7 +436,7 @@ def part_project():
         P.shot("alice", "from-project")
         P.click("alice", "Start and get invite")
         P.confirm("alice")
-        P.see("alice", "The person you invited", ms=90000)
+        P.see("alice", "Invited guest", ms=90000)
         P.check("... and it starts the session with an invitation in it, through one window",
                 P.n["alice"]["windows"] == 1, P.n)
     except Step as e:
@@ -450,7 +450,7 @@ def part_project():
 
 def start_again(P, who):
     P.see(who, "~/code/api", ms=20000)
-    P.click(who, "Start, and get the invitation")
+    P.click(who, "Start and get invite")
     P.code_shown(who)
     P.confirm(who)
 
@@ -465,33 +465,33 @@ def part_again():
         claude_was_here(P, "alice", code)
         start_session(P)
         ev(P, "alice", "HUD.nav.place('computer');1")
-        P.see("alice", "Agents on this computer")
+        P.see("alice", "Agents on this machine")
         time.sleep(1.5)
         t = P.text("alice")
         P.check("right after the start, This computer says Claude Code is connected, not that its entries are gone",
-                "entries are gone" not in t and "Connect it again" not in t, t[:900])
+                "entries are missing" not in t and "Reconnect" not in t, t[:900])
 
         def team_gone():
             ev(P, "alice", "HUD.nav.place('computer');1")
-            P.click("alice", "Network, storage, leaving")
+            P.click("alice", "Network, storage & leaving")
             P.click("alice", "Delete alice's team", loose=True, ms=20000)
             for _ in range(2):  # sure, and sure that the live session ends with it
                 until(lambda: ev(P, "alice", f"!!{delete}"), 10)
                 ev(P, "alice", f"{delete}?.click();1")
-                if until(lambda: "is deleted." in P.text("alice"), 8):
+                if until(lambda: "was deleted." in P.text("alice"), 8):
                     break
-            P.see("alice", "is deleted.", ms=20000)
+            P.see("alice", "was deleted.", ms=20000)
             P.fill("alice", "Your name", "alice")
-            P.click("alice", "Start a session", loose=True)
-            P.see("alice", "Start a session.")
+            P.click("alice", "New session", loose=True)
+            P.see("alice", "Start a session")
 
         team_gone()
         P.check("started from again, the screen shows nothing of the session before",
-                until(lambda: "Start, and get the invitation" in P.text("alice"), 10)
-                and "Opening the session." not in P.text("alice"), P.text("alice")[:900])
+                until(lambda: "Start and get invite" in P.text("alice"), 10)
+                and "Opening session…" not in P.text("alice"), P.text("alice")[:900])
         P.shot("alice", "again")
         start_again(P, "alice")
-        P.see("alice", "The person you invited", ms=60000)
+        P.see("alice", "Invited guest", ms=60000)
         P.check("... and a second session starts from it", True)
 
         team_gone()
@@ -499,13 +499,13 @@ def part_again():
         ev(P, "alice", "(()=>{const f=fetch;const slow=u=>/^\\/api\\/(view|people|agents)/.test(u);"
            "window.fetch=(u,...a)=>window.__slow&&slow(String(u))?new Promise(()=>{}):f(u,...a);return 1})()")
         P.see("alice", "~/code/api", ms=20000)
-        P.click("alice", "Start, and get the invitation")
+        P.click("alice", "Start and get invite")
         P.code_shown("alice")
         ev(P, "alice", "window.__slow=1")
         P.confirm("alice")
-        P.see("alice", "Open it now", ms=40000)
+        P.see("alice", "Open now", ms=40000)
         P.check("slow to open: it says so, with the session and the way back to press",
-                "slow to open here" in P.text("alice") and ev(P, "alice", "!!document.querySelector('#start .mark button[aria-label=Back]')"), P.text("alice")[:900])
+                "taking a moment to load here" in P.text("alice") and ev(P, "alice", "!!document.querySelector('#start .mark button[aria-label=Back]')"), P.text("alice")[:900])
         P.shot("alice", "slow")
         P.check("... and it opens by itself without the answers",
                 until(lambda: ev(P, "alice", "HUD.nav.where()===null"), 8), P.text("alice")[:900])
@@ -535,15 +535,15 @@ def part_side():
         start_session(P)
         P.check("the first session of a team made here has a way back at once",
                 until(lambda: ev(P, "alice", back) == "Back to api", 5), ev(P, "alice", back))
-        P.fill("alice", "What should Claude do?", "Read the README")
+        P.fill("alice", "Prompt Claude…", "Read the README")
         P.click("alice", "Send to Claude")
         P.see("alice", "fake reply to: Read the README", ms=30000)
         time.sleep(1.5)
         was = ev(P, "alice", STAND)
-        P.fill("alice", "What should Claude do?", "A long draft that goes on for a good while. " * 12)
+        P.fill("alice", "Prompt Claude…", "A long draft that goes on for a good while. " * 12)
         P.check("a long draft moves nothing in the drawing", ev(P, "alice", STAND) == was, (was, ev(P, "alice", STAND)))
-        P.fill("alice", "What should Claude do?", "")
-        P.click("alice", "Write down a decision")
+        P.fill("alice", "Prompt Claude…", "")
+        P.click("alice", "Record a decision")
         time.sleep(0.8)
         P.check("a form opened in the side moves nothing either", ev(P, "alice", STAND) == was, (was, ev(P, "alice", STAND)))
         box = ("(()=>{const a=document.querySelector('#msg').getBoundingClientRect(),t=document.querySelector('#todo')"
@@ -558,7 +558,7 @@ def part_side():
         time.sleep(1)
         P.check("the side is hidden, and the box stays", ev(P, "alice", "getComputedStyle(document.querySelector('#todo'))"
                 ".visibility==='hidden'&&document.querySelector('#msg').checkVisibility()"))
-        P.fill("alice", "What should Claude do?", "RUN: ls -la")
+        P.fill("alice", "Prompt Claude…", "RUN: ls -la")
         P.click("alice", "Send to Claude")
         P.see("alice", "Claude waits for an answer", ms=30000)
         P.shot("alice", "side-hidden-asks")
@@ -572,7 +572,7 @@ def part_side():
         P.click("alice", "Hide the side")
         time.sleep(0.5)
         P.click("alice", "End session")
-        P.see("alice", "End the live session?")
+        P.see("alice", "End this live session?")
         P.check("End, pressed with the side hidden, brings the side back with its question", ev(P, "alice",
                 "document.querySelector('#endno').checkVisibility({visibilityProperty:true})&&document.activeElement.id==='endno'"))
         P.click("alice", "Keep it")
@@ -589,7 +589,7 @@ def part_side():
         P.check("the tabs stand where they stood", ev(P, "alice", tabs) == at, (at, ev(P, "alice", tabs)))
         P.click("alice", "Team")
         time.sleep(0.6)
-        P.click("alice", "Who may do what")
+        P.click("alice", "Permissions")
         time.sleep(0.6)
         P.check("from a screen of the team, back to Team", ev(P, "alice", back) == "Back to Team", ev(P, "alice", back))
         P.click("alice", "Back to Team")

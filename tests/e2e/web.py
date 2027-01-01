@@ -433,7 +433,7 @@ try:
     os.makedirs(proj)
     with open(os.path.join(proj, CLAUDE_ID + ".jsonl"), "w") as f:
         f.write(json.dumps({"type": "user", "sessionId": CLAUDE_ID, "cwd": REPO, "permissionMode": "default",
-                            "message": {"role": "user", "content": "earlier turn"}}) + "\n")
+                            "message": {"role": "user", "content": "prior turn"}}) + "\n")
         f.write(json.dumps({"type": "assistant", "sessionId": CLAUDE_ID, "cwd": REPO,
                             "message": {"role": "assistant", "model": "fake-model-1",
                                         "content": [{"type": "text", "text": "earlier reply"}]}}) + "\n")
@@ -511,7 +511,7 @@ try:
     check("the launch file is gone once claimed", until(lambda: not os.path.exists(f), 5), f)
     r = claim(port, code)
     check("the same code a second time opens nothing", status(r) == 403 and b'"token"' not in body_of(r)
-          and b"This code was used once already." in body_of(r), r[:300])
+          and b"Launch code already used." in body_of(r), r[:300])
     s1, v = api(port, tok, "GET", "/api/view")
     check("and the first page's token was dropped with it", s1 == 403, (s1, v))
 
@@ -778,9 +778,9 @@ try:
         check("letting bob drive shows a code", B.wait("alice", "!!document.querySelector('.cw9')||document.querySelector('#tell').textContent.includes('Type')", 15),
               B.js("alice", "document.body.innerText.slice(0,900)"))
     # the code as the page shows it beside bob's name; the line for screen readers (#tell) may come a moment later
-    pc = B.js("alice", "((document.querySelector('.cw9')?.textContent||'').match(/^Type (\\w+) into/)||"
+    pc = B.js("alice", "((document.querySelector('.cw9')?.textContent||'').match(/^(?:Type|Enter) (\\w+) in/)||"
                        "(document.querySelector('.cw9b strong')?.textContent||'').match(/^(\\w{4})$/)||"
-                       "document.querySelector('#tell').textContent.match(/Type ((?:\\w ){3}\\w)/)||[])[1]")
+                       "document.querySelector('#tell').textContent.match(/(?:Type|Enter) ((?:\\w ){3}\\w)/)||[])[1]")
     write_answer("alice", "confirm\n" + (pc or "").replace(" ", ""))
     if WRITE:
         check("bob writes, with nothing to take first", B.wait("bob", "(document.querySelector('#send')?.getAttribute('aria-label')||'').startsWith('Send to')", 30)
@@ -890,7 +890,7 @@ try:
         B.js("bob", f"{row}.querySelector('button').click()")
         check("its button opens the window and shows the code", B.wait("bob", f"!!{row}?.querySelector('.cw9')", 15),
               B.js("bob", "document.body.innerText.slice(0,1500)"))
-        code = re.search(r"Type (\w{4}) ", B.js("bob", f"{row}.querySelector('.cw9').textContent")).group(1)
+        code = re.search(r"(?:Type|Enter) (\w{4}) ", B.js("bob", f"{row}.querySelector('.cw9').textContent")).group(1)
         time.sleep(1)
         check("opening it answered nothing", g.poll() is None)
         write_answer("bob", f"allow\n{code}\n" if allow else "refuse\n\nnot today")

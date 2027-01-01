@@ -95,7 +95,7 @@ def words_ok(tag):
 
 
 def type_send(who, text):
-    P.fill(who, "What should Claude do?", text)
+    P.fill(who, "Prompt Claude…", text)
     P.click(who, "Send to Claude")
 
 
@@ -132,7 +132,7 @@ try:
     check("the window says what writing together means", "bob may write to Claude" in w and "one at a time" in w, w[:600])
     P.do("alice", "hover", css="#msg")  # (under the pointer the band says how to undo it)
     check("the band reaches writes only once the window is answered", until(lambda: level("alice") == 2, 15)
-          and "Writes to Claude" in view("alice"), view("alice")[:1200])
+          and "Prompts Claude" in view("alice"), view("alice")[:1200])
     check("bob reads it on his own page, and cannot press it", until(lambda: level("bob", "You") == 2, 15)
           and L.ev(P, "bob", "document.querySelector('.kn9[aria-label=\"You\"]')?.classList.contains('fixed')"), view("bob")[:1200])
     check("bob's page has the box for Claude", until(lambda: send_label("bob") == "Send to Claude", 15), P.text("bob")[:1200])
@@ -201,7 +201,7 @@ try:
     check("bob's dropped one never went in", "b-dropped" not in stream())
     let_go("four")  # (it was stopped: nothing holds now)
     shots("only-watch")
-    words_ok("only watch")
+    words_ok("watch only")
     # 5. A second Let write: no window.
     let_write()
     check("a second Let write needs no window", until(lambda: send_label("bob") == "Send to Claude", 10), P.text("alice")[-600:])
@@ -239,22 +239,22 @@ try:
     # 8. bob suggests while he only watches; alice turns it down: both read Decline.
     L.send(P, "bob", "Try a smaller fix", suggest=True)
     P.click("alice", "Decline bob\u2019s suggestion", ms=20000)
-    P.fill("alice", "Why, bob sees it", "not this time")
+    P.fill("alice", "Reason (shown to bob)", "not this time")
     P.click("alice", "Decline")
     check("alice reads she turned it down", until(lambda: "Turned down bob\u2019s suggestion" in P.text("alice"), 10), P.text("alice")[-600:])
-    check("bob reads alice turned it down", until(lambda: "alice turned down your suggestion: not this time" in view("bob"), 15), view("bob")[-900:])
+    check("bob reads alice turned it down", until(lambda: "alice declined your suggestion: not this time" in view("bob"), 15), view("bob")[-900:])
     # 9. bob leaves: the time, the turns kept, and a way back.
     P.click("bob", "Leave", ms=10000)
     left = lambda: L.ev(P, "bob", "document.body.innerText") or ""
     check("bob's page says when he left", until(lambda: re.search(r"You left at \d\d:\d\d", left()), 15), left()[:900])
     check("bob's page keeps the turns", "HOLD: six" in left() and "Say a-kept" in left(), left()[:1500])
-    check("bob's page offers to come back", "Join again" in left(), left()[:900])
+    check("bob's page offers to come back", "Rejoin" in left(), left()[:900])
     time.sleep(10)
     check("ten seconds later his page still says so, with the turns and Join again",
-          re.search(r"You left at \d\d:\d\d", left()) and "Say a-kept" in left() and "Join again" in left()
+          re.search(r"You left at \d\d:\d\d", left()) and "Say a-kept" in left() and "Rejoin" in left()
           and "Follow it" not in left(), left()[:1500])
     shots("left")
-    P.click("bob", "Join again")
+    P.click("bob", "Rejoin")
     check("bob is back in", until(lambda: "Your suggestion" in view("bob"), 20), view("bob")[:900])
     # 10. alice ends the session: bob's turned-down suggestion still says so, never that it waits.
     P.click("alice", "End session")

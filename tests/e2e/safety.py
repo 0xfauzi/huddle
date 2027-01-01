@@ -140,7 +140,7 @@ def part_guest():
         r = L.api(P, "bob", "view('%s')" % ("no-such-" + X)) if L.ev(P, "bob", "typeof HUD.api.view") == "function" else None
         print("bob's view of another session:", str(r)[:200], flush=True)
         # Words: a suggestion with markup.
-        L.send(P, "bob", XSS, suggest=True) if "Suggest something to alice" in P.text("bob") else act(P, "bob", {"act": "input", "text": XSS})
+        L.send(P, "bob", XSS, suggest=True) if "Suggest a prompt to alice…" in P.text("bob") else act(P, "bob", {"act": "input", "text": XSS})
         time.sleep(3)
         for w in ("alice", "bob"):
             P.check(f"{w}'s page ran nothing of bob's words", L.ev(P, w, f"!window.__pwned&&!document.getElementById('{X}')"),
@@ -284,20 +284,20 @@ def part_handed():
     right back before he types its code."""
     def go(P):
         L.live_pair(P)
-        P.click("alice", "Let bob answer for you", ms=30000)
+        P.click("alice", "Let bob approve", ms=30000)
         P.confirm("alice")
         P.see("alice", "Take it back", ms=20000)
         L.send(P, "alice", "RUN: git commit --allow-empty -m handed-" + X)
-        P.see("bob", "Open the window", ms=60000)
+        P.see("bob", "Open dialog", ms=60000)
         time.sleep(1)
-        P.click("bob", "Open the window")
+        P.click("bob", "Open dialog")
         code = P.code_shown("bob")
         print("bob's window code:", code, flush=True)
         # (the page shows Deny while it waits, and Take it back once it is answered: here the take-back is the page's call)
         r = L.api(P, "alice", "unhand(HUD.wheelCtx.sid())")
         print("alice takes it back:", r, flush=True)
         t0 = time.time()
-        back = until(lambda: "Allow once" in P.text("alice") or "Do not allow" in P.text("alice"), 10)
+        back = until(lambda: "Allow once" in P.text("alice") or "Deny" in P.text("alice"), 10)
         P.check("taken back, the commit comes back to alice at once", back and time.time() - t0 < 5,
                 (time.time() - t0, P.text("alice")[-700:]))
         P.answer_window("bob", code)
@@ -313,11 +313,11 @@ def part_revoke():
     def go(P):
         L.live_pair(P)
         # 1. approve, while a commit waits for bob
-        P.click("alice", "Let bob answer for you", ms=30000)
+        P.click("alice", "Let bob approve", ms=30000)
         P.confirm("alice")
         P.see("alice", "Take it back", ms=20000)
         L.send(P, "alice", "RUN: git commit --allow-empty -m revoked-" + X)
-        P.see("bob", "Open the window", ms=60000)
+        P.see("bob", "Open dialog", ms=60000)
         time.sleep(1)
         out = P.in_terminal("alice", "revoke", "--to", "bob", "--right", "approve")
         print("revoke approve:", out[-300:], flush=True)
@@ -325,11 +325,11 @@ def part_revoke():
         back = until(lambda: "Allow once" in P.text("alice"), 10)
         P.check("approve taken back: the commit waits for alice again, and she can allow it", back,
                 (time.time() - t0, P.text("alice")[-700:]))
-        P.check("bob is no longer asked", until(lambda: "Open the window" not in P.text("bob"), 5), P.text("bob")[-500:])
+        P.check("bob is no longer asked", until(lambda: "Open dialog" not in P.text("bob"), 5), P.text("bob")[-500:])
         q = asks(P, "alice")
         print("alice's page holds:", q, flush=True)
         time.sleep(1)
-        P.click("alice", "Do not allow")
+        P.click("alice", "Deny")
         if not until(lambda: "fake reply to: RUN: git commit" in P.text("alice"), 10):
             qq = list(q.values())[0] if q else {"request": "x", "hash": ""}
             r = act(P, "alice", {"act": "answer", "request": qq["request"], "hash": qq["hash"], "answer": {"decision": "deny", "message": ""}})

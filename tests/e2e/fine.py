@@ -31,10 +31,10 @@ def live(P, who):
         P.open_huddle(who)
         time.sleep(2)
         b = buttons(P, who)
-        if "Start a session" in b or "a folder" in b or time.time() > end:
+        if "New session" in b or "a folder" in b or time.time() > end:
             break
-    if "Start a session" in b:
-        P.click(who, "Start a session")
+    if "New session" in b:
+        P.click(who, "New session")
     P.click(who, "a folder")
     P.fill(who, "Another folder, as its full path", os.path.join(P.home(who), "code", "web"))
     P.click(who, "Check it")
@@ -44,8 +44,8 @@ def live(P, who):
     ps.until(lambda: "Open" in buttons(P, who) or None, 60)
     P.click(who, "Open")
     time.sleep(2)
-    if "Write and answer here" in buttons(P, who):
-        P.click(who, "Write and answer here")
+    if "Activate this tab" in buttons(P, who):
+        P.click(who, "Activate this tab")
         P.confirm(who)
     try:
         assert ps.until(lambda: "Send to Claude" in buttons(P, who) or None, 30)
@@ -101,22 +101,22 @@ def main():
         P.in_terminal("bob", "grant", "--project", "web", "alice", "watch-full", "--for", "1h")
         time.sleep(3)
         join(P, "alice", "bob")
-        P.fill("bob", "What should Claude do?", "Run exactly this one Bash command and nothing else: git commit --allow-empty -m 'empty'")
+        P.fill("bob", "Prompt Claude…", "Run exactly this one Bash command and nothing else: git commit --allow-empty -m 'empty'")
         P.click("bob", "Send to Claude")
-        P.see("alice", "Tell bob it is fine", ms=90000)
+        P.see("alice", "Tell bob it\u2019s fine", ms=90000)
         P.check("bob: the request is bob's to answer", "Allow once" in P.text("bob") or "Scroll to the end" in P.text("bob"), P.text("bob"))
         P.check("alice: no Allow once for alice", "Allow once" not in P.text("alice"), P.text("alice"))
         P.check("alice: the band shows the request and the two keys",
-                ap.wait_cap("alice", "Claude waits for bob to allow", 15) and "tell bob it is fine" in ap.cap("alice"), ap.cap("alice"))
+                ap.wait_cap("alice", "Claude is waiting for bob to approve", 15) and "tell bob it is fine" in ap.cap("alice"), ap.cap("alice"))
         P.shot("alice", "fine-guest")
         # 2. alice: fine, with a word, from the page.
-        P.click("alice", "Add a word for bob", ms=8000)
-        P.fill("alice", "A word for bob", "I asked for it")
-        P.click("alice", "Tell bob it is fine")
+        P.click("alice", "Add a note for bob", ms=8000)
+        P.fill("alice", "Optional note for bob", "I asked for it")
+        P.click("alice", "Tell bob it\u2019s fine")
         P.see("bob", "alice says: fine, I asked for it.", ms=15000)
         P.check("bob reads alice's word at the request", "alice says: fine, I asked for it." in P.text("bob"))
         P.see("alice", "You told bob it is fine", ms=10000)
-        P.check("alice: told, and bob still answers it", "Tell bob it is fine" not in P.text("alice"), P.text("alice"))
+        P.check("alice: told, and bob still answers it", "Tell bob it\u2019s fine" not in P.text("alice"), P.text("alice"))
         P.check("bob still answers it: nothing was allowed for bob", "finished" not in P.text("bob").split("alice says")[-1][:200])
         P.shot("bob", "fine-host")
         P.shot("alice", "fine-said")
@@ -125,14 +125,14 @@ def main():
         P.check("alice: the request is gone", ps.until(lambda: "You told bob" not in P.text("alice") or None, 20) is not None)
 
         # 3. alice: deny, from her band (key 2).
-        P.fill("bob", "What should Claude do?", "Run exactly this one Bash command and nothing else: git commit --allow-empty -m 'second'")
+        P.fill("bob", "Prompt Claude…", "Run exactly this one Bash command and nothing else: git commit --allow-empty -m 'second'")
         P.click("bob", "Send to Claude")
         P.check("alice: the band shows the next request", ap.wait_cap("alice", "tell bob to deny", 90), ap.cap("alice"))
         ap.keys("alice", "2")
         P.see("bob", "alice says: deny it.", ms=15000)
         P.check("alice's band says what she told bob", ap.wait_cap("alice", "You told bob to deny it", 10), ap.cap("alice"))
-        P.click("bob", "Do not allow")
-        P.check("bob's own answer ends the request", ps.until(lambda: "Do not allow" not in buttons(P, "bob") or None, 30) is not None)
+        P.click("bob", "Deny")
+        P.check("bob's own answer ends the request", ps.until(lambda: "Deny" not in buttons(P, "bob") or None, 30) is not None)
 
         # 4. carol's Huddle is too old: alice reads it, nothing is sent.
         P.click("alice", "Leave", ms=10000)
@@ -140,7 +140,7 @@ def main():
         P.in_terminal("carol", "grant", "--project", "web", "alice", "watch-full", "--for", "1h")
         time.sleep(3)
         join(P, "alice", "carol")
-        P.fill("carol", "What should Claude do?", "Run exactly this one Bash command and nothing else: git commit --allow-empty -m 'third'")
+        P.fill("carol", "Prompt Claude…", "Run exactly this one Bash command and nothing else: git commit --allow-empty -m 'third'")
         P.click("carol", "Send to Claude")
         P.check("carol: the request waits for carol", ps.until(lambda: "Allow once" in buttons(P, "carol") or None, 90) is not None,
                 P.text("carol")[-500:])
@@ -151,8 +151,8 @@ def main():
             print("alice:", P.text("alice")[-800:])
             raise
         P.shot("alice", "fine-old")
-        P.check("alice: no buttons for an old Huddle", "Tell carol it is fine" not in P.text("alice"), P.text("alice"))
-        P.check("alice's band: the request, no keys", ap.wait_cap("alice", "Claude waits for carol to allow", 15)
+        P.check("alice: no buttons for an old Huddle", "Tell carol it\u2019s fine" not in P.text("alice"), P.text("alice"))
+        P.check("alice's band: the request, no keys", ap.wait_cap("alice", "Claude is waiting for carol to approve", 15)
                 and "tell carol" not in ap.cap("alice"), ap.cap("alice"))
         logs = "".join(open(os.path.join(P.hh(w), f)).read() for w in ("alice", "bob", "carol") for f in os.listdir(P.hh(w))
                        if f.endswith(".log"))

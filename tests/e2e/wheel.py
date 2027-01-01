@@ -27,7 +27,7 @@ check = P.check
 def take():
     """bob says yes to the wheel alice offers him."""
     P.see("bob", "offers you the wheel", ms=15000)
-    P.click("bob", "Take it", ms=10000)
+    P.click("bob", "Accept", ms=10000)
 
 
 try:
@@ -38,7 +38,7 @@ try:
     P.click("alice", "Let drive")
     P.confirm("alice")
     take()
-    check("alice reads who drives when this turn ends", until(lambda: "bob drives when this turn ends." in P.text("alice"), 8))
+    check("alice reads who drives when this turn ends", until(lambda: "bob takes the wheel when this turn ends." in P.text("alice"), 8))
     check("bob reads he drives when this turn ends", until(lambda: "take over when this turn ends." in P.text("bob"), 8))
     check("bob does not drive while alice's turn runs", "Send to Claude" not in P.text("bob"))
     check("bob drives once the turn ended", until(lambda: "Give back" in P.text("bob"), 15))
@@ -48,7 +48,7 @@ try:
     time.sleep(1.5)
     P.click("alice", "Take back")
     check("bob's turn is stopped by the take-back", until(lambda: "alice took the wheel back. Your turn stopped; what was changed stays." in P.text("bob"), 8), P.text("bob")[-900:])
-    P.fill("alice", "Why, for bob (optional)", "I want to read the change first")
+    P.fill("alice", "Reason for bob (optional)", "I want to read the change first")
     P.click("alice", "Send to bob")
     check("bob reads alice's why", until(lambda: "alice says why" in P.text("bob") and "I want to read the change first" in P.text("bob"), 8))
     # 3. A second Let drive: no window.
@@ -56,7 +56,7 @@ try:
     take()
     check("the second Let drive needs no window", until(lambda: "Give back" in P.text("bob"), 8))
     # 4. Send this, then give the wheel back: the prompt runs to its end.
-    P.fill("bob", "What should Claude do?", "Say goodbye")
+    P.fill("bob", "Prompt Claude…", "Say goodbye")
     P.click("bob", "Send this, then give the wheel back")
     check("bob's last prompt runs to its end", until(lambda: "fake reply to: Say goodbye" in P.text("alice"), 15))
     check("bob's own prompt is not called a suggestion of his", "with your words" not in P.text("bob"), P.text("bob")[-900:])
@@ -95,13 +95,13 @@ try:
     # 6b. bob's computer sleeps with a suggestion of his waiting; alice sends it while he is away: it goes, and once he
     # is back his page says it went (the receipt sent over the closed link is given again when his Huddle asks).
     L.send(P, "bob", "Suggested before the sleep", suggest=True)
-    P.see("alice", "Send bob\u2019s to Claude", ms=15000)
+    P.see("alice", "Send bob\u2019s suggestion to Claude", ms=15000)
     bp = P.pid("bob")
     os.kill(bp, signal.SIGSTOP)
     try:
         away = until(lambda: re.search(r"\nbob\n(not reached|lost)", P.text("alice")) is not None, 75, step=2)
         print("alice sees bob away:", away, flush=True)
-        P.click("alice", "Send bob\u2019s to Claude")
+        P.click("alice", "Send bob\u2019s suggestion to Claude")
         time.sleep(2)
         r = P.text("alice")[-700:]
         print("alice sends bob's suggestion while he sleeps:", r, flush=True)
@@ -111,7 +111,7 @@ try:
     check("alice's session got it", until(lambda: "fake reply to:" in P.text("alice") and "Suggested before the sleep" in P.text("alice"), 20))
     bob_page = lambda: L.ev(P, "bob", "document.body.innerText") or ""
     check("back, bob's page says his suggestion went in",
-          until(lambda: "alice sent it, with your words." in bob_page() and "dropped" not in bob_page(), 60),
+          until(lambda: "alice sent your suggestion as written." in bob_page() and "dropped" not in bob_page(), 60),
           bob_page()[-1500:])
     # 6c. At 720 wide, Join on the day opens the session: there is no room beside the day to show it.
     P.click("bob", "Leave", role="button", ms=10000)

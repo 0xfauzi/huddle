@@ -17,7 +17,7 @@ class Night(D.World):
 
 def day(P, who, name):
     P.open_huddle(who)
-    P.see(who, "New session", ms=20000)
+    P.see(who, "New project", ms=20000)
     time.sleep(1.5)
     out = {}
     for tag, w, h, dark in (("1440", 1440, 900, False), ("1280", 1280, 640, True), ("720", 720, 900, False)):

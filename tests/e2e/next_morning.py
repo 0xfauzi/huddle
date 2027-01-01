@@ -53,7 +53,7 @@ def morning(P, bob_off):
     if bob_off:
         L.crash_page(P, "bob")
     else:
-        until(lambda: "not reached" in P.text("bob") or "stopped answering" in P.text("bob"), 30)
+        until(lambda: "unreachable" in P.text("bob") or "stopped answering" in P.text("bob"), 30)
         P.B("close", "bob")
         P.opened.pop("bob", None)
     P.morning()
@@ -72,7 +72,7 @@ def morning(P, bob_off):
     b = P.text("bob")
     P.check("Session reads yesterday's as ended, not as running", "runs it live now" not in b
             and ("nded yesterday at" in b or "Yesterday at" in b and "computer stopped." in b or "is over" in b), b[:1500])
-    P.check("and alice is there: her computer is reached", "not reached" not in b, b[:900])
+    P.check("and alice is there: her computer is reached", "unreachable" not in b, b[:900])
 
 
 class Terminal:

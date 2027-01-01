@@ -483,7 +483,7 @@ def part_codex():
         P.click("bob", "Open", ms=30000)
         P.see("bob", "Your suggestion", ms=30000)
         P.check("bob joins alice's live Codex session from his page", True)
-        P.fill("bob", "Suggest something to alice", "Say what is in this folder")
+        P.fill("bob", "Suggest a prompt to alice…", "Say what is in this folder")
         P.click("bob", "Suggest to alice")
         waiting = lambda: next((it.get("code") for e in events() if e.get("e") == "waiting" for it in e.get("items", [])
                                 if "Say what is in this folder" in it.get("text", "")), None)
@@ -567,7 +567,7 @@ def part_claude():
         P.open_huddle("alice")
         P.open_huddle("bob")
         # nothing ran in api yet: the day offers Start a session, which opens the New session row
-        P.click("alice", "Start a session", ms=30000)
+        P.click("alice", "New session", ms=30000)
         P.click("alice", "a folder")
         P.fill("alice", "Another folder, as its full path", code)
         P.click("alice", "Check it")
@@ -576,7 +576,7 @@ def part_claude():
         P.see("alice", "You drive", ms=60000)
         P.check("the real Claude Code starts live from alice's page", True)
         P.click("alice", "Open")
-        P.fill("alice", "What should Claude do?", "Reply with the single word ready, and nothing else.")
+        P.fill("alice", "Prompt Claude…", "Reply with the single word ready, and nothing else.")
         P.click("alice", "Send to Claude")
         P.check("alice's first turn: the real Claude answers on her page",
                 until(lambda: re.search(r"\bready\b", P.text("alice").split("and nothing else.", 1)[-1],
@@ -595,13 +595,13 @@ def part_claude():
         # says it last is this window's.
         js = "[...document.querySelectorAll('[role=status]')].map(e=>e.innerText).join(' || ')"
         def new_code():
-            found = re.findall(r"Type ((?:[A-Z0-9] ){3}[A-Z0-9]) into the window", P.B("eval", "alice", js=js).get("value") or "")
+            found = re.findall(r"(?:Type|Enter) ((?:[A-Z0-9] ){3}[A-Z0-9]) in", P.B("eval", "alice", js=js).get("value") or "")
             return found[-1].replace(" ", "") if found else None
         w = P.answer_window("alice", until(new_code, 20))
         P.check("passing the wheel to bob goes through Huddle's window, which names him", "bob" in w, w)
         P.take_wheel("bob")
         time.sleep(1)
-        P.fill("bob", "What should Claude do?",
+        P.fill("bob", "Prompt Claude…",
                "Use the Bash tool to run exactly this command: touch made-by-bob.txt. Then reply done.")
         P.click("bob", "Send to Claude")
         P.see("alice", "It wants to run this on your computer", ms=90000)
@@ -623,7 +623,7 @@ def part_claude():
 
         # Claude asks alice a question; she answers on her page
         until(lambda: "Send to Claude" in P.text("alice"), 60)
-        P.fill("alice", "What should Claude do?",
+        P.fill("alice", "Prompt Claude…",
                "Use the AskUserQuestion tool to ask me one question, 'Which colour?', with the options Red and Blue."
                " If I answer Red, use the Bash tool to run: touch red.txt. If I answer Blue, run: touch blue.txt.")
         P.click("alice", "Send to Claude")
@@ -872,7 +872,7 @@ while True:
 
         # ---- alice starts acme with its own server; nothing runs there yet ----
         laptop("alice")
-        P.click("alice", "Start a session", loose=True)
+        P.click("alice", "New session", loose=True)
         P.click("alice", "Start a team without a session")
         P.fill("alice", "Team name", "acme")
         P.click("alice", "Next")
@@ -880,7 +880,7 @@ while True:
         P.fill("alice", "The relay\u2019s address", ADDR)
         P.click("alice", "Test it")
         P.see("alice", f"Nothing answered at {ADDR}")
-        P.click("alice", "Copy the line")
+        P.click("alice", "Copy command")
         line = P.B("clipboard", "alice").get("value") or ""
         team_key = cli("alice", "relay", "key").strip()
         P.check("nothing answers yet: the page gives the line that starts the relay with the team's key, at its port",
@@ -894,7 +894,7 @@ while True:
         P.click("alice", "Start acme")
         P.check("acme starts on its own server, and alice's computer is on it",
                 until(lambda: "This computer is on it now" in cli("alice", "relay"), 60), cli("alice", "relay"))
-        P.click("alice", "Copy the link")
+        P.click("alice", "Copy link")
         link = P.B("clipboard", "alice").get("value") or ""
         P.click("alice", "Connect Claude Code")
         P.confirm("alice")
@@ -933,7 +933,7 @@ while True:
         P.click("carol", "Join acme as carol")
         both = lambda: ways("carol").get("alice") == "relay" and ways("carol").get("bob") == "relay"
         P.check("carol joins on her page and reaches alice and bob only through the relay", until(both, 90), cli("carol", "team"))
-        P.see("carol", "You are in acme.", ms=60000)  # the page is back from the restart that joining makes
+        P.see("carol", "You joined acme.", ms=60000)  # the page is back from the restart that joining makes
         P.shot("carol", "joined")
 
         # ---- traffic to carol goes through the relay ----
@@ -951,10 +951,10 @@ while True:
 
         # ---- bob makes a project with carol from her row: the form names her, and adding her follows ----
         nav("bob", "Team")
-        P.click("bob", "Make a project with carol")
+        P.click("bob", "New project with carol")
         P.see("bob", "Then carol is added to it, through Huddle\u2019s window.")
         P.fill("bob", "Project name", "docs")
-        P.fill("bob", "Repository, as owner/name", "acme/docs")
+        P.fill("bob", "Repository (owner/name)", "acme/docs")
         P.click("bob", "Make docs")
         P.see("bob", "Add carol to docs.")
         P.shot("bob", "make-with")
@@ -964,7 +964,7 @@ while True:
 
         # ---- what needs a screen, in the workspace ----
         nav("carol", "Team")
-        P.click("carol", "Compare words", loose=True)
+        P.click("carol", "Verify", loose=True)
         P.see("carol", "This computer has no screen")
         P.check("Compare words in the workspace: They all match is marked as needing Huddle's window",
                 "Needs Huddle\u2019s window" in P.text("carol"), P.text("carol")[-800:])
@@ -980,9 +980,9 @@ while True:
         seen = P.B("eval", "carol", js="JSON.stringify({relay:HUD.state?.team?.relay||HUD.state?.relay,online:(HUD.state?.team?.people||[]).map(p=>[p.name,p.online])})").get("value")
         P.check("carol's Team page says why, and does not call the others away",
                 said and "has been offline" not in P.text("carol"), (seen, P.text("carol")[:600]))
-        nav("carol", "This computer")
+        nav("carol", "This machine")
         P.check("carol's This computer says what to do about the team's own relay, once",
-                until(lambda: "Keys for a relay server" in P.text("carol"), 60)
+                until(lambda: "Relay server keys" in P.text("carol"), 60)
                 and P.text("carol").count("Daemon\u2019s relay") + P.text("carol").count("Daemon's relay") <= 1, P.text("carol")[:1500])
         P.shot("carol", "health-down")
         nav("alice", "Team")

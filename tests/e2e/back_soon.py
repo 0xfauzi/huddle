@@ -42,7 +42,7 @@ def suggests(P):
 
 
 def says(P, who, text):
-    P.fill(who, "What should Claude do?", text)
+    P.fill(who, "Prompt Claude…", text)
     P.click(who, "Send to Claude")
 
 
@@ -113,7 +113,7 @@ def part_write(P):
     P.check("alice's page has him at Writes again", until(lambda: L.ev(P, "alice", "document.querySelectorAll('.kn9[aria-label=\"bob\"] button[aria-pressed=true]').length") == 2, 10), row(P, "alice"))
     shots(P, "back")
     P.check("the prompt that waited as he went never went in", "b-waits" not in stream(P), stream(P)[-600:])
-    P.fill("bob", "What should Claude do?", "Say b-after")
+    P.fill("bob", "Prompt Claude…", "Say b-after")
     P.click("bob", "Send to Claude")
     P.check("what he sends now goes in", until(lambda: "fake reply to: Say b-after" in P.text("alice"), 20), stream(P)[-600:])
     # taken back while he is away
@@ -140,7 +140,7 @@ def part_wheel(P):
     P.check("bob's turn runs", until(lambda: "HOLD: one" in stream(P), 15), stream(P)[-400:])
 
     def then():
-        P.check("alice drives while he is away", until(lambda: drives(P, "alice"), 10), P.text("alice")[-600:])
+        P.check("alice drives while he is offline", until(lambda: drives(P, "alice"), 10), P.text("alice")[-600:])
         shots(P, "wheel-away")
     asleep(P, "asleep once", then)
     P.check("bob drives again, and nobody was asked", until(lambda: drives(P) and "drive" in row(P, "bob"), 15), P.text("bob")[-900:])
@@ -193,7 +193,7 @@ def part_over(P):
     P.confirm("alice")
     P.check("bob writes", until(lambda: writes(P), 20), P.text("bob")[-600:])
     asleep(P, "too long", lambda: P.check("the time over, alice's page says he is not reached, with nothing to take back",
-                                          until(lambda: "not reached" in row(P, "alice") and "Take back" not in row(P, "alice"), 15), row(P, "alice")))
+                                          until(lambda: "unreachable" in row(P, "alice") and "Take back" not in row(P, "alice"), 15), row(P, "alice")))
     stays_watching(P, "too long")
 
 

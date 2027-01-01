@@ -78,7 +78,7 @@ def body():
 
     way = r"(directly|through (the|this computer.s) relay), (\d+|under 5) ms"
     net = "[...document.querySelectorAll('.net9 .kl')].map(e=>e.textContent).join(' | ')"
-    P.click("alice", "Network, storage, leaving")
+    P.click("alice", "Network, storage & leaving")
     t = until(lambda: (lambda t: re.search(way, t) and t)(js("alice", net)), 40) or js("alice", net)
     P.check("This computer: how bob's is reached and how fast it answers", re.search(way, t), t)
     P.check("... rounded", all(int(n) % 5 == 0 for n in re.findall(r"(\d+) ms", t)), t)
@@ -127,7 +127,7 @@ def body():
     finally:
         srv.stdin.close()
         srv.wait(10)
-    P.click("alice", "Network, storage, leaving")
+    P.click("alice", "Network, storage & leaving")
     P.check("linked: the speed is said", until(lambda: " ms" in (js("alice", net) or ""), 40), js("alice", net))
     P.cli("bob", "stop", timeout=60)
     t = until(lambda: (lambda t: t is not None and "offline" in t and " ms" not in t and [t])(js("alice", net)), 60)

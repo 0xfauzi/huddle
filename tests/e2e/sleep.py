@@ -60,8 +60,8 @@ def host_asleep(P):
     P.check("bob's page never said the command ran while alice slept", "ran" not in seen, seen.get("ran"))
     P.check("bob's page never called alice's Huddle too old while it slept", "too old" not in seen, seen.get("too old"))
     if "link to alice" in asleep or "lost" in asleep:
-        P.check("once the link is said lost, the command had no answer yet", "no answer yet" in asleep, asleep[-1200:])
-    back = until(lambda: (fine_wait(P, "bob") or {}).get("away") is False or "no answer yet" not in P.text("bob"), 60)
+        P.check("once the link is said lost, the command had no answer yet", "no response yet" in asleep, asleep[-1200:])
+    back = until(lambda: (fine_wait(P, "bob") or {}).get("away") is False or "no response yet" not in P.text("bob"), 60)
     took = time.time() - t0
     print(f"together link back on bob's side {took:.1f}s after alice's computer woke", flush=True)
     watch(P, "bob", 6, bad, seen, step=2)

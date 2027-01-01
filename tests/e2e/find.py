@@ -132,7 +132,7 @@ def main():
                                                     "f:document.activeElement===e}})()"), 20)
         P.check("pressing the found message opens the conversation at that message, in view and focused",
                 hit and MSG in hit.get("t", "") and hit.get("in") and hit.get("f"), hit)
-        P.check("... and not the comparing of words", "They all match" not in P.text("alice"), P.text("alice")[:600])
+        P.check("... and not the comparing of words", "Words match" not in P.text("alice"), P.text("alice")[:600])
         P.shot("alice", "message-opened")
         td = P.do("alice", "eval", js="[...document.querySelectorAll('[aria-label=\"What bob did today\"] li')].map(e=>e.textContent)")
         P.check("bob's panel says first what he did today, with what changed, and what is not shown and why",

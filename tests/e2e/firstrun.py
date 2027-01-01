@@ -165,7 +165,7 @@ try:
     types("Your name", "Alexandria Montgomery-Wells")
     P.do("alice", "press", key="ControlOrMeta+a")
     types("Your name", "alice")
-    P.click("alice", "Start a session", loose=True)
+    P.click("alice", "New session", loose=True)
     P.click("alice", "Start a team without a session")
     time.sleep(1)
     step("naming the team")
@@ -173,7 +173,7 @@ try:
     P.do("alice", "press", key="Enter")
     time.sleep(1.2)
     step("how it connects")
-    P.click("alice", "None yet", loose=True)
+    P.click("alice", "None for now", loose=True)
     still("how it connects")
     P.click("alice", "Start friends of the far north", loose=True)
     # the team shows at once; if starting it takes longer, a dot goes along the line meanwhile, and it moves
@@ -192,7 +192,7 @@ try:
     still("the agents found, with two at work")
 
     P.click("alice", "Connect all four")
-    s = when("/moment|Type this code/.test(document.querySelector('#p9').innerText)", 2)
+    s = when("/moment|Enter this code/.test(document.querySelector('#p9').innerText)", 2)
     P.check(f"pressing Connect says at once that something is happening ({s} s)", s is not None and s < 0.5, s)
     code = P.code_shown("alice", ms=15000)
     time.sleep(1)

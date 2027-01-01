@@ -94,7 +94,7 @@ def body():
     P.open_huddle("alice")
     project("alice")
     until(lambda: "Nothing ran" in P.text("alice"), 10)
-    P.check("with nothing there, the day says so", "Nothing ran in api today" in P.text("alice"), P.text("alice"))
+    P.check("with nothing there, the day says so", "No sessions in api today" in P.text("alice"), P.text("alice"))
 
     at("alice", A, "listen", "--as", "inbox", "--wait", "0")
     at("bob", B, "listen", "--as", "review", "--wait", "0")
@@ -108,7 +108,7 @@ def body():
     P.check("alice's own mailbox too", r and "Your terminal mailbox" in r and "acme/api" in r, r)
     t = P.text("alice")
     P.check("and nothing says that nothing ran", "Nothing ran" not in t, t)
-    P.check("no mailbox is said to run, or offered to join", "Running now" not in t and "Join" not in t, t)
+    P.check("no mailbox is said to run, or offered to join", "Running" not in t and "Join" not in t, t)
     P.shot("alice", "boxes")
 
     write("alice", "review")

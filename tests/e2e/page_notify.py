@@ -51,11 +51,11 @@ def hhmm(t):
 
 def panel(P, who):
     P.click(who, "Project", within="Zoom", withinRole="navigation")
-    if P.B("count", who, text="Before an agent acts", exact=True).get("value"):
+    if P.B("count", who, text="Approval rules", exact=True).get("value"):
         return
-    P.click(who, "Settings of api: people, repositories, rules")
-    P.see(who, "On this computer\u2019s screen", ms=20000)
-    P.see(who, "Something waits for you", ms=20000)
+    P.click(who, "api settings: members, repositories, approval rules")
+    P.see(who, "Desktop notifications", ms=20000)
+    P.see(who, "Something is waiting for you", ms=20000)
 
 
 def write(P, words):
@@ -175,7 +175,7 @@ def part():
         # ---- alice: what bob writes to her session is held for her; the screen says so, not his words ----
         behind(P, "alice")
         write(P, "Can we pair at three?")
-        m = shown_with(P, "alice", "is held for you")
+        m = shown_with(P, "alice", "is held for review")
         P.check("bob's message, held for alice, reaches her screen as held, from bob", m and "bob" in m[0], shown(P, "alice"))
         P.check("... and not its words", m and not any("pair at three" in l for l in shown(P, "alice")), shown(P, "alice"))
 
@@ -199,7 +199,7 @@ def part():
         f = shown_with(P, "alice", "finished its turn", 20)
         P.check("chosen, her finished turn reaches her screen", f, shown(P, "alice"))
         panel(P, "alice")
-        P.check("muted with one switch", choose(P, "alice", "On this computer\u2019s screen", False) is not None)
+        P.check("muted with one switch", choose(P, "alice", "Desktop notifications", False) is not None)
         P.see("alice", "Nothing of api shows", ms=10000)
         pictures(P, "alice", "muted")
         P.click("alice", "Close")
@@ -243,7 +243,7 @@ def part():
                 shown(P, "bob")[before:])
         P.check("... naming alice's ask, not her words", q and "alice asks you to look at" in q[0]
                 and "tests" not in q[0], q)
-        P.check("... and that alice is blocked on what he asked for, once, not her words", q and "alice is blocked on work you asked for in api"
+        P.check("... and that alice is blocked on what he asked for, once, not her words", q and "alice is blocked on your task in api"
                 in q[0] and "certificate" not in q[0] and len([l for l in shown(P, "bob") if "alice is blocked" in l]) == 1, q)
         print(f"[{time.time() - T0:.0f}s] quiet hours", flush=True)
 
@@ -317,7 +317,7 @@ def choices():
         time.sleep(4)
         P.check("by default a finished turn in no project does not show", not any("finished its turn" in l for l in shown(P, "alice")), shown(P, "alice"))
         ev(P, "alice", "HUD.nav.place('computer');1")
-        P.see("alice", "A turn of yours ends", ms=20000)
+        P.see("alice", "Your session finishes a turn", ms=20000)
         ev(P, "alice", "document.querySelector('[data-kit=\"sw:notify.finished\"],[data-k=\"sw:notify.finished\"]').click()")
         P.check("chosen on This computer, it is kept", until(lambda: "finished = true" in text_of(os.path.join(P.hh("alice"), "config.toml")), 10), text_of(os.path.join(P.hh("alice"), "config.toml")))
         ev(P, "alice", "document.querySelector('[data-kit=\"sw:notify.finished\"],[data-k=\"sw:notify.finished\"]').scrollIntoView({block:'center'})")

@@ -239,7 +239,7 @@ try:
     s, j = post("/api/agents/take-off", {})
     gone = until(lambda: not os.path.exists(entry) and not os.path.exists(fixed) and not daemon_pid(), 20)
     check("taking Huddle off from the page removes the entry and setup's copy, and Huddle stops",
-          s == 200 and j.get("stopping") is True and "page closes" in j.get("next", "") and before and gone,
+          s == 200 and j.get("stopping") is True and "tab will close" in j.get("next", "") and before and gone,
           f"{s} {j} entry={os.path.exists(entry)} copy={os.path.exists(fixed)} pid={daemon_pid()}")
     check("the record of the copy goes with it", not os.path.exists(os.path.join(HH, "program-copy")))
 
@@ -273,7 +273,7 @@ try:
     a = alerts()
     report = os.path.join(HOME, "huddle-doctor.txt")
     check(f"when Huddle cannot start, a message says so, with the log and the report ({took:.1f} s)",
-          code == 1 and a and a[-1]["title"] == "Huddle could not open" and "daemon.log" in a[-1]["text"]
+          code == 1 and a and a[-1]["title"] == "Couldn't open Huddle" and "daemon.log" in a[-1]["text"]
           and "huddle-doctor.txt" in a[-1]["text"] and os.path.exists(report) and "huddle doctor" in a[-1]["text"],
           f"{code} {out} {a[-1:] if a else a}")
 finally:

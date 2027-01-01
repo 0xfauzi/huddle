@@ -138,9 +138,9 @@ def main():
         P.open_huddle("bob")
         P.do("alice", "eval", js="HUD.nav.project('api');1")
         P.do("bob", "eval", js="HUD.nav.project('api');1")
-        P.see("alice", "Ask for work")
+        P.see("alice", "Assign task")
         P.check("nothing asked yet: the ways to ask are there, beside the people, and no empty part of the page",
-                "Hand over" in P.text("alice") and "Work asked for" not in P.text("alice"), P.text("alice")[-600:])
+                "Hand over" in P.text("alice") and "Tasks" not in P.text("alice"), P.text("alice")[-600:])
 
         # 1. alice asks bob in the page; bob's page and command line have it, and it waits for him (black bar).
         P.click("alice", "Assign task")
@@ -173,7 +173,7 @@ def main():
         P.do("alice", "eval", js="(()=>{const A=HUD.api,f=A.tasks;A.tasks=async q=>{A.tasks=f;const r=await f(q);window.read9=1;"
              "await new Promise(r=>setTimeout(r,4000));return r};HUD.tasks.got({seq:0});return 1})()")
         S.until(lambda: P.do("alice", "eval", js="!!window.read9"), 5)
-        press(P, "bob", "Review the login redirect change", "Take it")
+        press(P, "bob", "Review the login redirect change", "Accept")
         t0 = time.time()
         P.see("alice", "bob took it")
         P.check("news that comes while the list is being read is not lost", time.time() - t0 < 12, round(time.time() - t0, 1))
@@ -200,7 +200,7 @@ def main():
         P.check("... without his words or the title", b and not any("staging database" in l or "redirect" in l for l in b), b)
         n = S.until(lambda: (lambda n: n if "Blocked since" in n[2] else None)(news(P)), 15) or news(P)
         P.check("alice's row says it is blocked, in bob's words, and that she can answer", all(w in n[2] for w in
-                ("Review the login redirect change", "Blocked since", "staging database is down", "Answer bob")) and not n[0], n)
+                ("Review the login redirect change", "Blocked since", "staging database is down", "Reply to bob")) and not n[0], n)
         P.check("... and the tab counts it", n[1].startswith("("), n)
         w = pill(P, "alice")
         P.check("the line at the top names the task, as a message's does", "bob is blocked on Review the login redirect change" in w, w)
@@ -217,7 +217,7 @@ def main():
         P.check("its title opens it, and it is read: the tab counts it no more, the row still says it is blocked",
                 S.until(lambda: news(P)[1] == "Huddle", 15) and "Blocked since" in news(P)[2] and P.do("alice", "eval", js="document.activeElement?.dataset.k||''").startswith("tt:"), news(P))
         pictures(P, "alice", "blocked-row", "[...document.querySelectorAll('#tasks9 .tsk9r button')].find(b=>b.textContent==='Answer bob')")
-        press(P, "alice", "Review the login redirect change", "Answer bob")
+        press(P, "alice", "Review the login redirect change", "Reply to bob")
         P.check("Answer bob opens Write to bob with the task quoted", S.until(lambda: P.do("alice", "eval", js="(t=>!!t&&/Review the login redirect change/.test(t.value)&&/staging database is down/.test(t.value))(document.querySelector('#wtext9'))"), 10),
                 P.text("alice")[-800:])
         P.see("alice", "Send to bob")
@@ -227,7 +227,7 @@ def main():
         behind(P, "alice")
         press(P, "bob", "Review the login redirect change", "Submit result")
         P.fill("bob", "Result", "Fine, with one change: reject protocol-relative URLs.")
-        press(P, "bob", "Review the login redirect change", "Give it")
+        press(P, "bob", "Review the login redirect change", "Submit")
         P.see("alice", "Done at")
         f = told(P, "bob finished your task in api", 60)
         P.check("alice's screen says bob finished it, once, without his words", len(f) == 1 and "protocol-relative" not in f[0],
@@ -275,7 +275,7 @@ def main():
         P.see("alice", "bob\u2019s Claude Code asked you, for bob")
         listed = tool(ma, 12, "tasks", {})
         P.check("alice's agent reads it fenced, as information", "<huddle-task" in listed and "no permission" in listed.lower()
-                or "gives no right" in listed.lower(), listed[:1500])
+                or "grant permissions" in listed.lower(), listed[:1500])
 
         bs = S.until(lambda: P.do("alice", "eval", js="(HUD.core.view().sessions||[]).filter(s=>s.person==='bob'&&!s.end).map(s=>s.id)[0]||''"), 10) or ""
         # 5. alice's agent prepares a handover for bob's session; she reads it whole, changes it, sends it
@@ -286,7 +286,7 @@ def main():
                                           "tests": "cargo test webhook (14 passed)", "files": ["src/webhook/retry.rs", "src/config.rs"]})
         P.check("nothing goes to bob before alice sends it", "Nothing went to bob" in out, out)
         P.check("not even listed on bob's computer", "webhook" not in P.cli("bob", "task", "list"))
-        P.see("alice", "Your Claude Code prepared a handover for bob")
+        P.see("alice", "Your Claude Code drafted a handover for bob")
         P.click("alice", "Review & send")
         P.see("alice", "What you see here is what bob gets")
         P.fill("alice", "Title", "Finish the webhook retries")
@@ -318,7 +318,7 @@ def main():
         P.do("bob", "eval", js="[...document.querySelectorAll('#tasks9 .nm9')].find(e=>e.textContent==='Finish the webhook retries').click()")
         P.see("bob", "your session is on retry-cap")
         P.see("bob", "grant permissions")
-        P.see("bob", "It reached your computer.")
+        P.see("bob", "Reached your machine.")
 
         # 6. bob's computer off: what alice asks waits, and goes when it is back; a restart forgets nothing
         mb.kill(); bg.remove(mb) if mb in bg else None

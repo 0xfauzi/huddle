@@ -164,7 +164,7 @@ try:
     out = until("nina", ["team"], lambda o: sees("nina", "alex")(o) and sees("nina", "olga")(o))
     check("nina sees alex and olga connected", sees("nina", "alex")(out) and sees("nina", "olga")(out), out)
     check("…the team with no relay on this build, and the older computers named as still on Reason's",
-          "relay: none yet" in out
+          "relay: none configured" in out
           and (not before_relays or re.search(r"(alex/laptop|olga/oldbox).*older Huddle", out)), out)
     out = until("olga", ["team"], sees("olga", "nina"))
     check("the older olga sees nina connected", sees("olga", "nina")(out), out)
@@ -189,7 +189,7 @@ try:
     check("alex upgrades: this build starts on the older one's state, in the same team",
           "team mixed" in out and "alex  laptop  this machine" in out, out)
     check("…which now says it has no relay, and names nothing of Reason's or n0's",
-          "relay: none yet" in out and "Reason" not in out.split("\n")[0], out)
+          "relay: none configured" in out and "Reason" not in out.split("\n")[0], out)
     out = until("alex", ["team"], lambda o: sees("alex", "olga")(o) and sees("alex", "nina")(o))
     check("the upgraded alex reaches the older olga and nina", sees("alex", "olga")(out) and sees("alex", "nina")(out),
           out)

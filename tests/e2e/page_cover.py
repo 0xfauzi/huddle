@@ -380,8 +380,8 @@ def check_week(P):
             and "api" in al.get("projects", {}) and len(al["projects"]["api"]["sessions"]) == 14,
             list(al.get("projects", {})))
     # refusals, in plain words
-    for call, want in ((f"HUD.api.sum('api',{t},{f})", "covers a day"),
-                       (f"HUD.api.sum('api',{f},{f}+40*864e5)", "covers a day"),
+    for call, want in ((f"HUD.api.sum('api',{t},{f})", "Summary range"),
+                       (f"HUD.api.sum('api',{f},{f}+40*864e5)", "Summary range"),
                        (f"HUD.api.sum('nope',{f},{t})", "no project called nope"),
                        (f"HUD.api.sum({{person:'zed'}},{f},{t})", "nobody called zed")):
         e = api(P, "alice", call).get("error") or ""
@@ -467,19 +467,19 @@ def go(P, who, place):
     if place in ("day", "newproj"):
         zoom("Project")
         # the day whole: the project's panel, open from a row before, is closed
-        if P.B("count", who, text="Before an agent acts", exact=True).get("value"):
+        if P.B("count", who, text="Approval rules", exact=True).get("value"):
             P.click(who, "Close")
-            P.see(who, "Before an agent acts", not_=True, ms=10000)
+            P.see(who, "Approval rules", not_=True, ms=10000)
         if place == "newproj":
             P.click(who, "New project")
     elif place == "proj":
         zoom("Project")
         # the panel read afresh: closed first when it is open (its button opens and closes it)
-        if P.B("count", who, text="Before an agent acts", exact=True).get("value"):
+        if P.B("count", who, text="Approval rules", exact=True).get("value"):
             P.click(who, "Close")
-            P.see(who, "Before an agent acts", not_=True, ms=10000)
-        P.click(who, "Settings of api: people, repositories, rules")
-        P.see(who, "Before an agent acts", ms=20000)
+            P.see(who, "Approval rules", not_=True, ms=10000)
+        P.click(who, "api settings: members, repositories, approval rules")
+        P.see(who, "Approval rules", ms=20000)
     elif place in ("team", "invite", "person", "who"):
         zoom("Team")
         if place == "invite":
@@ -488,12 +488,12 @@ def go(P, who, place):
             P.click(who, "bob")
         if place == "who":
             # (Team is drawn: This computer is an icon there, found by its name)
-            if not S.until(lambda: P.B("count", who, role="button", name="This computer").get("value"), 20):
+            if not S.until(lambda: P.B("count", who, role="button", name="This machine").get("value"), 20):
                 raise S.Step(f"{who}: Team has no This computer")
-            P.click(who, "Who may do what")
+            P.click(who, "Permissions")
     elif place in ("computer", "more", "record", "health"):
         zoom("Team")
-        P.click(who, "This computer")
+        P.click(who, "This machine")
         P.see(who, "Agents on this machine", ms=20000)
         if place in ("more", "record"):
             P.click(who, "Network, storage & leaving")
@@ -616,7 +616,7 @@ def rights(P, dirs):
             g.wait(90)
         # alice's day no longer shows the one before, so that what she presses is this one
         go(P, "alice", "day")
-        P.see("alice", "bob asks for your approval", not_=True, ms=30000)
+        P.see("alice", "bob requests your approval", not_=True, ms=30000)
         p = {"session_id": "bob-0", "cwd": dirs["bob"], "permission_mode": "default", "hook_event_name": "PreToolUse",
              "tool_name": "Bash", "tool_input": {"command": "git push origin main"}, "tool_use_id": f"toolu_ask{len(asked)}"}
         g = subprocess.Popen([S.BIN, "gate-hook", "claude-code", "--budget", "60"], env=P.env("bob"),
@@ -626,7 +626,7 @@ def rights(P, dirs):
         asked.append(g)
         if not until(lambda: "git push origin main" in P.cli("alice", "approvals"), 20):
             raise Step("bob's agent's call does not wait for alice")
-        P.see("alice", "bob asks for your approval", ms=20000)
+        P.see("alice", "bob requests your approval", ms=20000)
     return ask, asked
 
 
@@ -637,7 +637,7 @@ def part_tour():
         ask, asked = rights(P, dirs)
         P.open_huddle("alice")
         P.open_huddle("dave")
-        P.see("dave", "Start a session", ms=30000)
+        P.see("dave", "New session", ms=30000)
         before = {k: ask for k in ("huddle approvals", "huddle approvals refuse", "huddle approvals refuse --note",
                                    "Approvals: waiting for you; your sessions' requests; refuse with a note")}
         # the row of turning the rules on again: they are off on alice's computer first, as from her terminal

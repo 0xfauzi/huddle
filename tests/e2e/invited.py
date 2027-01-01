@@ -229,7 +229,7 @@ def story(P):
     r = a.post("/api/invited/start", {"folder": code, "may": "write", "reach": "near", "person": "zed"})
     P.check("before a team, another name than Huddle's is refused in words", "goes by alice" in (r.get("error") or ""), r)
     P.check("and nothing was made by any of these", "not in a team" in P.cli("alice", "team").lower()
-            or "no team" in P.cli("alice", "team").lower(), P.cli("alice", "team"))
+            or "isn't in a team" in P.cli("alice", "team").lower(), P.cli("alice", "team"))
 
     # ---- the start: ONE window ----
     c = a.post("/api/invited/start", {"folder": code, "may": "write", "reach": "near", "person": "alice"})

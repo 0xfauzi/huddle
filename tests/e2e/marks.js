@@ -85,7 +85,7 @@ function team(root,W,k='team'){
    const nx=lim-b.offsetWidth-14;if(nx>=lo+10&&nx>=todayX0-20&&!lb.dataset.ended){lb.style.left=nx+'px';lb.style.maxWidth=(b.offsetWidth+14)+'px'}else{lb.style.display='none';continue}}
   else lb.style.maxWidth=(lim-x0)+'px';
   const q=lb.getBoundingClientRect();obs.push([q.left-sb.left,q.top-sb.top,q.right-sb.left,q.bottom-sb.top])}
- for(const f of fileLabs){const t=D.stitchWords(f.file,'changed by both');stage.append(t);
+ for(const f of fileLabs){const t=D.stitchWords(f.file,'edited by both');stage.append(t);
   const gaps=[];for(let g=f.y2-P/2;g>f.y1;g-=P)gaps.push(g);gaps.push(f.y2+P/2,f.y1-P/2);let done=false;
   for(const one of[P<60,true,'name']){t.classList.toggle('one',!!one);if(one==='name')t.lastChild.style.display='none';const w=t.offsetWidth,hh=t.offsetHeight;
    place:for(const g of gaps)for(const side of[1,-1]){const x0=side>0?f.x+10:f.x-10-w;if(x0<todayX0||x0+w>nowX-4)continue;

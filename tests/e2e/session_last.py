@@ -123,9 +123,9 @@ def moment2():
     shots("m2-point")
     # bob's box: empty, then with words
     t = P.text("bob")
-    P.check("bob reads over his box who sees that he writes", "alice sees that you are typing" in t or "alice can see when you" in t or "alice sees that you are writing" in t, t[-400:])
+    P.check("bob reads over his box who sees that he writes", "alice sees that you are typing" in t or "alice can see when you" in t or "alice sees that you are typing" in t, t[-400:])
     ev("bob", "(()=>{const t=document.querySelector('#msg');t.focus();t.select();document.execCommand('insertText',false,'and add a test for it');return 1})()")
-    P.see("alice", "is writing", ms=8000)
+    P.see("alice", "typing", ms=8000)
     time.sleep(1)
     shots("m2-writing")
     P.do("alice", "size", width=720, height=900)
@@ -136,7 +136,7 @@ def moment2():
 
 def moment3():
     L.send(P, "bob", "Fix line 11 so it re-raises the last error instead of calling again", suggest=True)
-    P.see("alice", "Send bob\u2019s to Claude", ms=15000)
+    P.see("alice", "Send bob\u2019s suggestion to Claude", ms=15000)
     time.sleep(2)
     shots("m3-waits")
     P.do("alice", "size", width=720, height=900)
@@ -156,7 +156,7 @@ def moment3():
     for who in ("alice", "bob"):
         d = ev(who, "[...document.querySelectorAll('#braid circle.sg9')].map(c=>c.getAttribute('r'))")
         P.check(f"{who}: one round dot while bob's suggestion waits", d == ["5"], d)
-    P.click("alice", "Send bob\u2019s to Claude", ms=15000)
+    P.click("alice", "Send bob\u2019s suggestion to Claude", ms=15000)
     P.see("bob", "with your words", ms=20000)
     time.sleep(3)
     shots("m3-sent")
@@ -177,7 +177,7 @@ def moment5():
     P.click("alice", "Let drive")
     P.confirm("alice")
     P.see("bob", "offers you the wheel", ms=15000)
-    P.click("bob", "Take it", ms=10000)
+    P.click("bob", "Accept", ms=10000)
     until(lambda: "Give back" in P.text("bob"), 15)
     time.sleep(1.5)
     n = ev("bob", "document.querySelectorAll('.wop9').length")
@@ -188,7 +188,7 @@ def moment5():
     P.click("alice", "Take back")
     until(lambda: "took the wheel back" in P.text("bob"), 10)
     try:
-        P.fill("alice", "Why, for bob (optional)", "the commit has to wait for carol")
+        P.fill("alice", "Reason for bob (optional)", "the commit has to wait for carol")
         P.click("alice", "Send to bob")
         P.see("bob", "says why", ms=8000)
     except Exception as e:
@@ -208,7 +208,7 @@ def moment7():
     t = P.text("bob")
     P.check("bob's own stopped prompt is not said to have missed Claude", "did not reach" not in t, [l for l in t.splitlines() if "reach" in l])
     try:
-        P.click("alice", "Give it to Claude", ms=8000)
+        P.click("alice", "Deliver to Claude", ms=8000)
         code = P.code_shown("alice", ms=6000)
         if code:
             P.answer_window("alice", code, False)
@@ -227,7 +227,7 @@ def moment7():
     P.cli("bob", "send", "alice/api-claude", "can I take the next turn?")
     time.sleep(6)
     try:
-        P.click("alice", "Answer bob", ms=8000)
+        P.click("alice", "Reply to bob", ms=8000)
         time.sleep(3)
         shots("m7-answer", who=("alice",))
         ev("alice", "(()=>{const t=document.activeElement;if(!t||!('value' in t))return 0;document.execCommand('insertText',false,'yes, after this one');return 1})()")

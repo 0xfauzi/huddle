@@ -41,7 +41,7 @@ SIZES = ((1440, 900), (720, 900), (1100, 760))
 # Who drives, by what the rows of names say of each person (never by a button's words, "Let drive"). Where the host may
 # always write (an older Huddle has the wheel), her row says "started it", and she drives when nobody else does.
 DRIVES = ("(()=>{const L=[...document.querySelectorAll('#ends .end')].map(e=>[e.querySelector('b')?.innerText||'',"
-          "e.querySelector('b+span')?.innerText.trim()||'']);const r=L.find(x=>/^drives?(, older Huddle)?(, is writing)?$/.test(x[1]))||L.find(x=>/^started it(, is writing)?$/.test(x[1]));"
+          "e.querySelector('b+span')?.innerText.trim()||'']);const r=L.find(x=>/^drives?(, older Huddle)?(, typing)?$/.test(x[1]))||L.find(x=>/^started it(, typing)?$/.test(x[1]));"
           "return r?r.join(' '):''})()")
 BOX = "document.querySelector('#msg')"
 
@@ -156,7 +156,7 @@ class Robot:
         # (a prompt that waited its turn may ask for the next command at once: that is another request, not this one again)
         asked = "(c=>c?c.textContent:'')(document.querySelector('#stop .cmd'))"
         this = self.ev("alice", asked)
-        say, over = self.r.choice(("Allow once", "Do not allow")), lambda: not self.waiting() or self.ev("alice", asked) != this
+        say, over = self.r.choice(("Allow once", "Deny")), lambda: not self.waiting() or self.ev("alice", asked) != this
         self.P.click("alice", say, ms=8000)
         # (a press within a quarter of a second of the row moving is not taken, page.js SLID: the robot points and presses
         # in one go, a person who sees nothing happen presses again. Said each time, so that a press that is often lost shows)
@@ -205,16 +205,16 @@ class Robot:
         if not self.ev(who, "!!document.querySelector('#map:not([hidden])')"):
             # (a session with a request that waits for her says so instead)
             # (and after their own Huddle started again, it no longer knows they were in it: they join again)
-            S.until(lambda: self.button(who, "Answer") or self.button(who, "Open") or self.button(who, "Join"), 15)
+            S.until(lambda: self.button(who, "Reply") or self.button(who, "Open") or self.button(who, "Join"), 15)
             if self.button(who, "Join"):
                 self.P.click(who, "Join", ms=15000)
                 S.until(lambda: self.button(who, "Open"), 15)
-            self.P.click(who, "Answer" if self.button(who, "Answer") else "Open", ms=15000)
+            self.P.click(who, "Reply" if self.button(who, "Reply") else "Open", ms=15000)
             self.drawn(who)
         self.place[who] = "?"
         if who == "alice":
             self.at_session("alice")
-            self.P.click("alice", "Write and answer here", ms=15000)
+            self.P.click("alice", "Activate this tab", ms=15000)
             self.P.confirm("alice")
             if not self.P.B("wait", "alice", js="!!document.querySelector('#msg')?.offsetParent", ms=20000).get("ok"):
                 self.fault("reopen", "alice's new page may act, and shows no box to write in")
@@ -319,7 +319,7 @@ class Robot:
             P.see("alice", "Send to Claude", ms=60000)
             self.driver = "alice"
             # (the session's page says "Join again", the project's "Join")
-            back = S.until(lambda: next((b for b in ("Join again", "Join") if self.button("bob", b)), None), 40)
+            back = S.until(lambda: next((b for b in ("Rejoin", "Join") if self.button("bob", b)), None), 40)
             if not back:
                 return self.fault("rough", "40 s after alice is live again, bob's page does not offer to join again")
             P.click("bob", back)
@@ -331,7 +331,7 @@ class Robot:
                 self.fault("rough", f"{who}'s page does not come back within 30 s of their Huddle")
             time.sleep(6)  # (each Huddle hears that the other is back)
             for w in ("bob",):
-                for b in ("Join again", "Join"):
+                for b in ("Rejoin", "Join"):
                     if self.button(w, b):
                         P.click(w, b, ms=15000)
                         if S.until(lambda: self.button(w, "Open"), 5):
@@ -400,9 +400,9 @@ class Robot:
         t = self.ev(who, "(()=>{const o=[...document.querySelectorAll('#tell,#tip9')].map(e=>[e,e.style.display]);o.forEach(([e])=>e.style.display='none');"
                          "const t=document.body.innerText;o.forEach(([e,d])=>e.style.display=d);return t})()") or ""
         # offered once, as the wheel comes back: a word on why
-        t = re.sub(r"Why, for \w+ \(optional\)\n+Send to \w+\n+Not now\n", "", t)
+        t = re.sub(r"Reason for \w+ \(optional\)\n+Send to \w+\n+Not now\n", "", t)
         t = re.sub(r"\b\d\d:\d\d\b", "HH:MM", t)
-        t = re.sub(r"What you typed here before is back in the box\.\s*Huddle kept it on this computer\.", "", t)
+        t = re.sub(r"Restored your previous draft from local memory\.", "", t)
         return [x.strip() for x in t.split("\n") if x.strip() and x.strip() != "HH:MM"]
 
     def true(self):
@@ -442,7 +442,7 @@ class Robot:
             if x != y and w == "bob" and self.forgot:
                 # (known, not fixed: a Huddle started again does not know what its person suggested before, so a
                 # page loaded again no longer shows it; it still waits for alice)
-                mine = {k for i, l in enumerate(x) if l == "You suggest to alice" and x[i + 2:i + 3] == ["It waits for alice."]
+                mine = {k for i, l in enumerate(x) if l == "You suggested to alice" and x[i + 2:i + 3] == ["Waiting for alice."]
                         for k in (i, i + 1, i + 2)}
                 x = [l for i, l in enumerate(x) if i not in mine]
             if x != y:

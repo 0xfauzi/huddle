@@ -183,7 +183,7 @@ def build(guests, empty):
         until(lambda: "api" in P.cli(g, "project"), 30)
         print(P.in_terminal("alice", "grant", g, "watch-full", "--project", "api", "--for", "8h")[-120:], flush=True)
     P.open_huddle("alice")
-    P.click("alice", "Start a session", ms=30000)
+    P.click("alice", "New session", ms=30000)
     P.click("alice", "a folder")
     P.fill("alice", "Another folder, as its full path", code)
     P.click("alice", "Check it")

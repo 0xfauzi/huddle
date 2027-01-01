@@ -55,10 +55,10 @@ def part_person():
         P.check("bob writes to alice by name, with no project and no agent of hers: it goes to her Huddle page",
                 "Huddle page" in out and "no session" not in out, out)
         P.open_huddle("alice")
-        P.see("alice", "bob wrote to you")
+        P.see("alice", "bob messaged you")
         P.check("opened, alice's page is on Team, where what bob wrote waits",
                 P.do("alice", "eval", js="document.querySelector('[data-z=team]')?.getAttribute('aria-current')||''") != ""
-                or "bob wrote to you" in P.text("alice"))
+                or "bob messaged you" in P.text("alice"))
         P.check("alice's page shows what bob wrote, as from bob himself", "Are you free at eight?" in P.text("alice"))
         P.open_huddle("bob")
         shown = until(lambda: [m for m in between(P, "bob", "alice") if m.get("stage") == "shown"] or None, 20)
@@ -76,8 +76,8 @@ def part_person():
         out = P.cli("bob", "send", "alice", "Second question: the retry branch, tonight?")
         P.open_huddle("alice")
         P.see("alice", "the retry branch")
-        P.click("alice", "Answer")
-        P.fill("alice", "What you write", "Yes, at eight.")
+        P.click("alice", "Reply")
+        P.fill("alice", "Message", "Yes, at eight.")
         P.do("alice", "press", key="Control+Enter")
         P.see("alice", "Answered at")
         P.open_huddle("bob")
@@ -140,8 +140,8 @@ def part_two():
         P.cli("bob", "send", "alice", "And one to answer.")
         P.see("alice", "one to answer")
         P.see("alice2", "one to answer")
-        P.click("alice", "Answer")
-        P.fill("alice", "What you write", "Answered from mbp.")
+        P.click("alice", "Reply")
+        P.fill("alice", "Message", "Answered from mbp.")
         P.do("alice", "press", key="Control+Enter")
         P.see("alice", "Answered at")
         gone = until(lambda: "one to answer" not in P.text("alice2") or None, 30)
@@ -185,8 +185,8 @@ def part_agent():
         P.see("alice", "the tests pass")
         t = P.text("alice")
         P.check("alice's page says whose agent wrote it", "bob\u2019s Claude Code" in t, t[:600])
-        P.click("alice", "Answer")
-        P.fill("alice", "What you write", "Thanks, tell bob I will look.")
+        P.click("alice", "Reply")
+        P.fill("alice", "Message", "Thanks, tell bob I will look.")
         P.do("alice", "press", key="Control+Enter")
         got = until(lambda: (lambda x: x if "I will look" in x else None)(ag.tool("check_inbox")), 30)
         P.check("alice's answer goes back to that agent, with no project in common", bool(got))
@@ -227,8 +227,8 @@ def part_away():
         team(P, "bob")
         P.click("bob", "alice")
         P.click("bob", "Add files to what you write to alice")
-        P.fill("bob", "What you write", "Around later?")
-        P.see("bob", "computers are away")
+        P.fill("bob", "Message", "Around later?")
+        P.see("bob", "machines are offline")
         P.do("bob", "press", key="Control+Enter")
         P.see("bob", "Sent at")
         # before sending: alice's computers are away; once sent: it waits on his computer, and goes when one is back
@@ -266,8 +266,8 @@ def part_real():
         t = P.text("alice")
         P.check("alice's page says it is bob's Claude Code, not bob", "bob\u2019s Claude Code" in t, t[:700])
         P.shot("alice", "real-wait")
-        P.click("alice", "Answer")
-        P.fill("alice", "What you write", "Yes, the deploy is done.")
+        P.click("alice", "Reply")
+        P.fill("alice", "Message", "Yes, the deploy is done.")
         P.shot("alice", "real-answer")
         P.do("alice", "press", key="Control+Enter")
         P.see("alice", "Answered at")
@@ -310,7 +310,7 @@ def part_waits():
         P.cli("bob", "send", "alice", "Can we talk about the retry branch?")
         line = until(lambda: (P.do("alice", "eval", js="const w=document.getElementById('waits');w.hidden?'':w.innerText")
                               or None), 20)
-        P.check("on a session's page, the header says what waits: bob wrote to her", "bob wrote to you" in (line or ""),
+        P.check("on a session's page, the header says what waits: bob wrote to her", "bob messaged you" in (line or ""),
                 line)
         P.check("the header line is the only change: the session's own page is still in view",
                 P.do("alice", "eval", js="HUD.nav.shown()") == sid)
@@ -321,7 +321,7 @@ def part_waits():
         P.see("alice", "Can we talk about the retry branch?")
         time.sleep(1.5)
         P.check("a press on the line goes where it is answered, the keyboard on its first button",
-                P.do("alice", "focused") in ("Answer", "Seen"), P.do("alice", "focused"))
+                P.do("alice", "focused") in ("Reply", "Seen"), P.do("alice", "focused"))
         later = P.do("alice", "eval", js="HUD.api.view(Date.now()-1000).then(r=>JSON.stringify(((r.view||r).shown||[]).map(m=>m.text)))")
         P.check("a view of a later day still has the message that was not seen", "retry branch" in (later or ""), later)
         ag.p.kill()
@@ -353,7 +353,7 @@ def part_seen():
         P.cli("bob", "send", "alice", "It throws when n is zero.")
         P.open_huddle("bob")
         P.open_huddle("alice")
-        P.see("alice", "bob wrote to you")
+        P.see("alice", "bob messaged you")
         until(lambda: title(P, "alice").startswith("(1)"), 10)
         team(P, "alice")
         time.sleep(1.5)
@@ -364,7 +364,7 @@ def part_seen():
         newest = P.do("alice", "eval", js="(HUD.core.view().shown||[]).sort((a,b)=>b.at-a.at)[0]?.id")
         P.do("alice", "eval", js=f"HUD.told.boot('team shown:{newest}');1")
         time.sleep(2.5)
-        P.check("a press on the notification puts the keyboard on Answer", P.do("alice", "focused") == "Answer",
+        P.check("a press on the notification puts the keyboard on Answer", P.do("alice", "focused") == "Reply",
                 P.do("alice", "focused"))
         for _ in range(4):  # (past the quick answers, which come before Answer)
             P.do("alice", "press", key="Shift+Tab")
@@ -381,7 +381,7 @@ def part_seen():
         P.check("one field for what you write on the page: no second, hidden, of the same id",
                 P.do("alice", "eval", js="document.querySelectorAll('#wtext9,#wmsg').length") == 1,
                 P.do("alice", "eval", js="[...document.querySelectorAll('textarea')].map(t=>[t.id,!!t.offsetParent])"))
-        P.fill("alice", "What you write", "On it, thanks.")
+        P.fill("alice", "Message", "On it, thanks.")
         P.do("alice", "press", key="Control+Enter")
         P.see("alice", "Sent at")
         seen = until(lambda: [m for m in between(P, "bob", "alice") if "guard" in (m.get("text") or "")
@@ -394,9 +394,9 @@ def part_seen():
 
         # an answer that comes in while its conversation is open and in view is seen
         team(P, "bob")
-        P.see("bob", "alice wrote to you")
-        P.click("bob", "Answer")
-        P.fill("bob", "What you write", "Good, see you tomorrow.")
+        P.see("bob", "alice messaged you")
+        P.click("bob", "Reply")
+        P.fill("bob", "Message", "Good, see you tomorrow.")
         P.do("bob", "press", key="Control+Enter")
         P.see("bob", "Answered at")
         P.see("alice", "see you tomorrow", ms=30000)
@@ -417,8 +417,8 @@ def part_seen():
         time.sleep(1)
         P.cli("bob", "send", "alice", "Separate note: the docs moved to the wiki.")
         time.sleep(1)
-        P.click("bob", "Answer")
-        P.fill("bob", "What you write", "Yes. All green, at ten.")
+        P.click("bob", "Reply")
+        P.fill("bob", "Message", "Yes. All green, at ten.")
         P.do("bob", "press", key="Control+Enter")
         P.see("bob", "Answered at")
         line = until(lambda: (lambda x: x if x and "and one more" in x[1] else None)(pill(P, "alice")), 30)

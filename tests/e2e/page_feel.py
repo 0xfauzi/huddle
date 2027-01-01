@@ -50,10 +50,10 @@ COMPUTER = "[aria-label='This computer']"
 # what each place is, how to come to it, and which of its controls are pressed (never one that ends or removes something)
 PLACES = [
     ("Project", None, r"^(Last hour|Last 15 minutes|All of today|Files|Turns|New project|Host it|What happened today|Ask for work|Hand over|Settings of)"),
-    ("Project", SETTINGS, r"^(Something waits|Pushes|Commands|Changes|.*waits? for|Someone asks|A turn of yours|Work you asked|Quiet hours|On this computer|Close|.*repositor)"),
-    ("Team", None, r"^(Invite|This computer|Write to everyone|Who may do what|What last week)"),
-    ("Team", COMPUTER, r"^(refused|Names and words|an hour|Check again|See every check|Keep a folder|The full path|Network, storage)"),
-    ("Session", None, r"^(Turn|File|Write to|Read the record)$"),
+    ("Project", SETTINGS, r"^(Something is waiting|Pushes|Commands|Changes|.*waits? for|Someone asks|Your session finishes|Task updates|Quiet hours|Desktop notifications|Close|.*repositor)"),
+    ("Team", None, r"^(Invite|This machine|Message everyone|Permissions|Last week)"),
+    ("Team", COMPUTER, r"^(refused|Names & text|an hour|Check again|View all|Exclude a folder|Share full|Network, storage)"),
+    ("Session", None, r"^(Turn|File|Message|View summary)$"),
 ]
 
 

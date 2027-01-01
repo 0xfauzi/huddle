@@ -128,7 +128,7 @@ def main():
                 wait_cap("alice", "bob's Claude asks you, for bob", 20), cap("alice"))
         P.check("bob: the band says where it stands", wait_cap("bob", "Sent to alice, from your Claude", 10))
         P.open_huddle("alice")
-        P.see("alice", "bob\u2019s Claude asks you, for bob")
+        P.see("alice", "bob\u2019s Claude is asking you (on behalf of bob)")
         P.shot("alice", "askp-page-ask")
         # 2. alice answers after Claude Code's own 60 s limit for a tool call.
         time.sleep(65)
@@ -138,7 +138,7 @@ def main():
         time.sleep(0.4)
         keys("alice", "Enter")
         P.check("alice: told it went", wait_cap("alice", "Answered bob's Claude", 15), cap("alice"))
-        P.check("bob: the band shows alice's answer", wait_cap("bob", "alice answered your Claude: 5 at most", 15))
+        P.check("bob: the band shows alice's answer", wait_cap("bob", "alice replied to your Claude: 5 at most", 15))
         P.check("bob's Claude got alice's words in the same turn", wait_cap("bob", "5", 60) and wait_cap("bob", "done", 60),
                 cap("bob"))
         tr = subprocess.run(["grep", "-rho", "alice answered (a person[^\\\\]*", os.path.join(P.home("bob"), ".claude")],

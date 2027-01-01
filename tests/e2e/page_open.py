@@ -34,7 +34,7 @@ def main():
             for k in range(3):
                 s.prompt(f"{n}, step {k}").edit(f"src/{n}{k}.md").stop()
         P.open_huddle("alice")
-        P.see("alice", "What happened today", ms=20000)
+        P.see("alice", "Today\u2019s activity", ms=20000)
         time.sleep(2)
         P.do("alice", "eval", js=SLOW)
         row = "document.querySelector('#proj section.sess[aria-label=\"%s\"] .lb button')"

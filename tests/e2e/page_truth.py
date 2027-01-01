@@ -205,7 +205,7 @@ def part_rights():
         r = until(lambda: (lambda v: v if v.get("why_not") else None)(api(P, "alice", "rights('bob')")), 30) \
             or api(P, "alice", "rights('bob')")
         P.check("alice's page knows before any click that no right can go to bob, and names pi",
-                "pi" in (r.get("why_not") or "") and "Compare words with bob" in (r.get("why_not") or ""), r)
+                "pi" in (r.get("why_not") or "") and "Verify bob" in (r.get("why_not") or ""), r)
         P.click("alice", "Project")
         P.click("alice", "bob", loose=True, within="People in this project", withinRole="list")
         P.see("alice", "came after you compared words", ms=20000)
@@ -235,7 +235,7 @@ def part_live():
         P.in_terminal("alice", "grant", "bob", "watch-full", "--project", "api", "--for", "1h")
         P.open_huddle("alice")
         # nothing ran in api yet: the day offers Start a session, which opens the New session row
-        P.click("alice", "Start a session", ms=30000)
+        P.click("alice", "New session", ms=30000)
         P.click("alice", "a folder")
         P.fill("alice", "Another folder, as its full path", code)
         P.click("alice", "Check it")
@@ -261,7 +261,7 @@ def part_live():
         P.check("bob's session page says it is live, not 'Not live'", "Not live" not in t, t[-1200:])
         P.says_true("bob", "session-live")
         P.shot("bob", "session-live")
-        P.click("bob", "Join it", ms=20000)
+        P.click("bob", "Join", ms=20000)
         P.see("bob", f"alice hosts {label} now.", not_=True, ms=30000)
         P.see("bob", f"You joined {label}.", ms=30000)
         P.check("bob joins it from there", True)
@@ -279,7 +279,7 @@ def part_alone():
         P.cli("alice", "init", "solo", "--as", "alice", "--no-setup")
         P.open_huddle("alice")
         P.do("alice", "eval", js="HUD.nav.place('computer')")
-        P.click("alice", "Network, storage, leaving")
+        P.click("alice", "Network, storage & leaving")
         P.click("alice", "Delete solo")  # (alone in it, leaving ends it: the action says so)
         P.see("alice", "Nobody else is in solo", ms=15000)
         t = P.text("alice")
@@ -301,7 +301,7 @@ def part_alone():
                 P.do("alice", "eval", js="HUD.nav.where()") == "computer"
                 and P.do("alice", "eval", js="document.querySelectorAll('.sure').length") == 1, P.text("alice")[-800:])
         P.click("alice", "Delete solo", within="Delete solo?")
-        P.see("alice", "solo is deleted.", ms=20000)
+        P.see("alice", "solo was deleted.", ms=20000)
         P.check("deleted: the page says so, and this computer is in no team", "solo" not in P.cli("alice", "team")
                 or "not in a team" in P.cli("alice", "team").lower(), P.cli("alice", "team"))
         P.shot("alice", "deleted")

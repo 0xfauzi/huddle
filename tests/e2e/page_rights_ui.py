@@ -64,7 +64,7 @@ def pick(P, who, label, option=None, index=None):
 
 
 def code_on(P, who):
-    q = ("(()=>{const s=[...document.querySelectorAll('[role=status]')].filter(e=>/Type this code/.test(e.innerText));"
+    q = ("(()=>{const s=[...document.querySelectorAll('[role=status]')].filter(e=>/(?:Type|Enter) this code/.test(e.innerText));"
          "return s.length?s[s.length-1].querySelector('strong').textContent.trim():null})()")
     c = until(lambda: js(P, who, q), 20)
     if not c:
@@ -113,21 +113,21 @@ def part_give():
         place(P, "alice", "rights")
         # nothing given either way: a sentence and the step, and no empty clock; the step names who can be given one
         P.check("alice: nothing given yet, said in a sentence, with Give a right and no empty clock",
-                has(P, "alice", "No one may watch, approve in or drive your sessions.")
-                and "Give a right" in P.text("alice") and not js(P, "alice", "!!document.querySelector('.rg-stage')"),
+                has(P, "alice", "No active grants on your sessions.")
+                and "Grant access" in P.text("alice") and not js(P, "alice", "!!document.querySelector('.rg-stage')"),
                 P.text("alice")[:800])
         words(P, "alice", "rights, none given yet")
-        press(P, "alice", "Give a right")
+        press(P, "alice", "Grant access")
         P.click("alice", "carol", within="Who", withinRole="group")
-        P.check("carol: no right can go to her yet, and why, with a way on", has(P, "alice", "Compare words with carol") and switches(P, "alice") == [],
+        P.check("carol: no right can go to her yet, and why, with a way on", has(P, "alice", "Verify carol") and switches(P, "alice") == [],
                 P.text("alice")[:900])
         P.click("alice", "bob", within="Who", withinRole="group")
         where = pick(P, "alice", "Sessions", index=1)
         P.check("alice: her open sessions in api can be chosen, each alone", where.endswith(" only"), where)
         where = where[:-5]
         # the window names a session as the page does (its label, else its prompt); where they differ the page says so
-        called = re.search(r"window calls it (.+?)\.(?:\s|$)", P.text("alice"))
-        turn(P, "alice", "Approve commands")
+        called = re.search(r"dialog calls it (.+?)\.(?:\s|$)", P.text("alice"))
+        turn(P, "alice", "Approve tool calls")
         text = confirm(P, "alice")
         P.check("the window says who gets what, over which session, and until when",
                 "bob" in text and "approve" in text and (where in text or bool(called and called.group(1) in text)) and re.search(r"until \d\d:\d\d", text),
@@ -151,10 +151,10 @@ def part_give():
                 and 7000 < (drive[0]["expires_at"] - drive[0]["issued_at"]) / 1000 <= 7201
                 and until(lambda: mine(access(P, "bob"), right="watch-full", grantor="alice", live=True), 10), drive)
         # a press in the window that says no gives nothing, and the page says so
-        turn(P, "alice", "Approve commands")
+        turn(P, "alice", "Approve tool calls")
         confirm(P, "alice", cancel=True)
         P.check("Cancel in the window: nothing given, said where it was asked, and the switch stands off",
-                has(P, "alice", "Nothing was given") and until(lambda: switches(P, "alice") == [1, 1, 0], 5), (switches(P, "alice"), P.text("alice")[:900]))
+                has(P, "alice", "Access wasn\u2019t granted") and until(lambda: switches(P, "alice") == [1, 1, 0], 5), (switches(P, "alice"), P.text("alice")[:900]))
         P.click("alice", "Close")
         words(P, "alice", "rights, three given")
         P.shot("alice", "given")
@@ -195,7 +195,7 @@ def part_give():
         place(P, "carol", "rights")
         P.check("carol: no one may do anything in her sessions, and she may not in anyone's",
                 has(P, "carol", "No active grants on your sessions"), P.text("carol")[:600])
-        press(P, "carol", "Give a right")
+        press(P, "carol", "Grant access")
         P.check("carol is told to compare words first, with a way to do it", has(P, "carol", "Verify ")
                 and "permissions can only be granted to verified teammates" in P.text("carol"), P.text("carol")[:800])
         words(P, "carol", "rights, refused")
@@ -211,13 +211,13 @@ def part_person():
     try:
         place(P, "alice", "rights", {"who": "bob"})
         P.check("alice: bob's panel, his rights and his messages", has(P, "alice", "Messages from bob"), P.text("alice")[:900])
-        P.click("alice", "Try to reach them now")
+        P.click("alice", "Test connectivity")
         P.check("reaching bob's computer now: it answered, and how", has(P, "alice", "Answered"), P.text("alice")[-900:])
-        P.click("alice", "Refused", role="radio", within="Messages from bob\u2019s agents", withinRole="radiogroup")
+        P.click("alice", "Block", role="radio", within="Messages from bob\u2019s agents", withinRole="radiogroup")
         P.check("refused at once, no window: alice's daemon refuses bob's messages",
                 until(lambda: (person_of(access(P, "alice"), "bob") or {}).get("inbound") == "refuse", 10),
                 person_of(access(P, "alice"), "bob"))
-        P.click("alice", "Delivered", role="radio", within="Messages from bob\u2019s agents", withinRole="radiogroup")
+        P.click("alice", "Auto-deliver", role="radio", within="Messages from bob\u2019s agents", withinRole="radiogroup")
         text = confirm(P, "alice")
         P.check("delivering them goes through the window, which says so", "bob" in text, text)
         P.check("alice's daemon delivers bob's messages",
@@ -230,8 +230,8 @@ def part_person():
         # off takes back at once, with no window; watching taken back takes driving with it.
         P.click("alice", "Team", within="Zoom", withinRole="navigation")
         P.click("alice", "bob")
-        P.see("alice", "bob may, in your sessions", ms=20000)
-        turn(P, "alice", "Drive when you let them")
+        P.see("alice", "bob\u2019s access to your sessions", ms=20000)
+        turn(P, "alice", "Drive when handed the wheel")
         c1 = code_on(P, "alice")
         first = P.answer_window("alice", c1, False)
         P.check("switching drive on: one window names watching in full and driving, and not approving",
@@ -243,15 +243,15 @@ def part_person():
         P.check("the switches stand so", until(lambda: switches(P, "alice") == [1, 1, 0], 10), switches(P, "alice"))
         P.shot("alice", "switches")
         team = control(P, "alice")
-        turn(P, "alice", "Drive when you let them")
+        turn(P, "alice", "Drive when handed the wheel")
         P.check("switching it off: drive is taken back at once, with no window, and watching stays",
                 until(lambda: both() == {"watch-full"}, 10) and not P.code_shown("alice", ms=800), both())
         # on the project's day his panel holds the same control: the same words, lengths of time and order
         js(P, "alice", "HUD.nav.project('api')")
-        P.click("alice", "Settings of api: people, repositories, rules", ms=20000)
+        P.click("alice", "api settings: members, repositories, approval rules", ms=20000)
         P.click("alice", "bob", loose=True, within="People in this project", withinRole="list")
         P.check("bob's panel on the project's day shows what Team showed: watching on", until(lambda: switches(P, "alice") == [1, 0, 0], 15), switches(P, "alice"))
-        turn(P, "alice", "Drive when you let them")
+        turn(P, "alice", "Drive when handed the wheel")
         P.answer_window("alice", code_on(P, "alice"), False)
         until(lambda: switches(P, "alice") == [1, 1, 0], 15)
         day = control(P, "alice")
@@ -351,7 +351,7 @@ def part_project():
         time.sleep(1)
         js(P, "alice", "HUD.core.openSide({p9:'api'})")
         P.check("alice: the project's panel, hers, with its people and its rules", has(P, "alice", "Repositories")
-                and "Before an agent acts" in P.text("alice"), P.text("alice")[-900:])
+                and "Approval rules" in P.text("alice"), P.text("alice")[-900:])
         js(P, "alice", "document.querySelector('#side button[aria-label^=\\'bob,\\']').click()")
         time.sleep(.5)
         press(P, "alice", "Make admin")
@@ -365,8 +365,8 @@ def part_project():
         # Repositories: each with Take out (as design3 ?p9=proj-panel), which asks on the page first
         js(P, "alice", "document.querySelector('#side button[aria-label^=\"Take acme/api out\"]').click()")
         P.check("taking acme/api out: the page says first that its rules go, and that the window asks",
-                has(P, "alice", "Take acme/api out?") and "stop applying to it" in P.text("alice"), P.text("alice")[-900:])
-        press(P, "alice", "Take it out")
+                has(P, "alice", "Remove acme/api?") and "stop applying to it" in P.text("alice"), P.text("alice")[-900:])
+        press(P, "alice", "Remove")
         text = confirm(P, "alice")
         P.check("the window names the rules that go", "bob" in text and ("rule" in text or "wait" in text), text)
         P.check("bob's daemon: api has no repository left",
@@ -379,11 +379,11 @@ def part_project():
         time.sleep(1)
         js(P, "carol", "HUD.core.openSide({p9:'api'})")
         P.check("carol may not change api, and the panel says who may", has(P, "carol", "Only alice and bob may change it")
-                and "End this project" not in P.text("carol"), P.text("carol")[-700:])
+                and "Archive project" not in P.text("carol"), P.text("carol")[-700:])
         words(P, "carol", "a project she may not change")
 
-        press(P, "alice", "End this project")
-        P.check("ending api: the page says first what goes", has(P, "alice", "End api?"), P.text("alice")[-700:])
+        press(P, "alice", "Archive project")
+        P.check("ending api: the page says first what goes", has(P, "alice", "Archive api?"), P.text("alice")[-700:])
         P.shot("alice", "end-sure")
         press(P, "alice", "End api")
         confirm(P, "alice")

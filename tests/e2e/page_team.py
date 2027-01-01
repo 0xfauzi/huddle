@@ -320,7 +320,7 @@ def look(name, who, out, widths=(1440, 720, 400), dark=False, scale=1, js=None, 
                 P.B("click", who, text="Team", exact=True)
             if place == "computer":
                 time.sleep(0.8)
-                P.click(who, "This computer")
+                P.click(who, "This machine")
             time.sleep(1.5)
             for c in clicks:
                 P.click(who, c)
@@ -346,7 +346,7 @@ SHELLISH = re.compile(r"`|(?-i:\bhuddle )(verify|relay|join|init|setup|up|stop|d
 def no_shell(P, who, where):
     """No words that send a person to a terminal, on the page and in every check, each with what it found."""
     P.do(who, "click", text="All checks", exact=True)
-    P.see(who, "Every check")
+    P.see(who, "All checks")
     said = P.do(who, "eval", js="""[...document.querySelectorAll('.hcx li')].map(l=>[l.querySelector('b')?.innerText||'',
         l.querySelector('span')?.innerText||''])""")
     said = said if isinstance(said, list) else []
@@ -369,9 +369,9 @@ def conf(P, who):
 
 
 # the settings of This computer that are on or off are switches: (the switch's data-k, the words that mean on, its name)
-SWITCH = {"What teammates see": ("sw:share_paths", "the full path", "Share full directory paths"),
-          "Sessions started without Huddle": ("sw:share_unmanaged", "shown", "Share unmanaged sessions"),
-          "What sessions do": ("sw:activity.capture", "shown", "Record session activity"),
+SWITCH = {"Visibility & sharing": ("sw:share_paths", "full paths", "Share full directory paths"),
+          "Share unmanaged sessions": ("sw:share_unmanaged", "shown", "Share unmanaged sessions"),
+          "Record session activity": ("sw:activity.capture", "shown", "Record session activity"),
           "Debug log": ("sw:debug_log", "written", "Enable debug logging"),
           "Local network": ("sw:lan", "looks", "Local network discovery")}
 
@@ -418,25 +418,25 @@ def part_computer():
         page_story.team_cli(P)
         P.open_huddle("alice")
         P.do("alice", "click", text="Team", exact=True)
-        P.click("alice", "This computer")
+        P.click("alice", "This machine")
         P.see("alice", "Incoming messages")
-        P.says_true("alice", "This computer")
+        P.says_true("alice", "This machine")
         P.shot("alice", "before")
-        no_shell(P, "alice", "This computer")
+        no_shell(P, "alice", "This machine")
         P.shot("alice", "every-check")
         P.do("alice", "eval", js="HUD.nav.place('computer')")
-        P.see("alice", "What reaches you")
+        P.see("alice", "Incoming & notifications")
         c = lambda: conf(P, "alice")
         # the daily four
-        change(P, "alice", "Messages from teammates\u2019 agents", "Held for you", "Refused")
+        change(P, "alice", "Messages from teammates\u2019 agents", "Held for you", "Block")
         P.check("refused: saved at once", until(lambda: re.search(r'default\s*=\s*"refuse"', c()), 10), c())
-        change(P, "alice", "Visibility", "the last folder and the branch", "the full path", window=True)
+        change(P, "alice", "Visibility", "the last folder and the branch", "full paths", window=True)
         P.check("the full path: through the window, then saved", until(lambda: re.search(r"share_paths\s*=\s*true", c()), 15), c())
         number(P, "alice", "Max grant duration (hours)", 3)
         P.check("access lasts at most 3 hours: saved at once", until(lambda: re.search(r"max_hours\s*=\s*3\b", c()), 10), c())
-        change(P, "alice", "Sessions started without Huddle", "not shown", "shown", window=True)
+        change(P, "alice", "Share unmanaged sessions", "not shown", "shown", window=True)
         P.check("sessions started without Huddle shown", until(lambda: re.search(r"share_unmanaged\s*=\s*true", c()), 15), c())
-        change(P, "alice", "What sessions do", "shown", "disabled")
+        change(P, "alice", "Record session activity", "shown", "disabled")
         P.check("activity disabled", until(lambda: re.search(r"capture\s*=\s*false", c()), 10), c())
         # the rare ones
         P.click("alice", "Network, storage & leaving")
@@ -482,15 +482,15 @@ def part_computer():
         P.cli("alice", "stop")
         P.open_huddle("alice")
         P.do("alice", "click", text="Team", exact=True)
-        P.click("alice", "This computer")
+        P.click("alice", "This machine")
         P.see("alice", "Incoming messages")
         # what is on its first screen, on Network and on what this computer keeps, read one after another
         NUMS = "[...document.querySelectorAll('input.num9')].map(i=>i.getAttribute('aria-label')+'='+i.value)"
-        names = ["Messages from teammates\u2019 agents", "What teammates see", "Sessions started without Huddle", "What sessions do"]
+        names = ["Messages from teammates\u2019 agents", "Visibility & sharing", "Share unmanaged sessions", "Record session activity"]
         t = P.text("alice")
         got = {k: setting(P, "alice", k) for k in names}
         vals = P.do("alice", "eval", js=NUMS)
-        P.click("alice", "Network, storage, leaving")
+        P.click("alice", "Network, storage & leaving")
         P.see("alice", "Write a debug log")
         t += P.text("alice")
         got["Debug log"] = setting(P, "alice", "Debug log")
@@ -499,8 +499,8 @@ def part_computer():
         vals += P.do("alice", "eval", js=NUMS)
         want = ["lasts at most", "stay off the network", "on port"]
         # each choice and switch stands as it was changed: read from the control itself, not from words near it
-        states = {"Messages from teammates\u2019 agents": "Block", "What teammates see": "the full path",
-                  "Sessions started without Huddle": "shown", "What sessions do": "off", "Debug log": "written"}
+        states = {"Messages from teammates\u2019 agents": "Block", "Visibility & sharing": "full paths",
+                  "Share unmanaged sessions": "shown", "Record session activity": "off", "Debug log": "written"}
         P.check("after Huddle started again, the page shows every change", all(w in t for w in want)
                 and got == states and c() == before, ([w for w in want if w not in t], got))
         P.check("... and every number", all(x in vals for x in ["Max grant duration (hours)=3", "Days kept=7",
@@ -519,7 +519,7 @@ def part_computer():
 
 def to_computer(P, who):
     P.do(who, "click", text="Team", exact=True)
-    P.click(who, "This computer")
+    P.click(who, "This machine")
     P.see(who, "Incoming messages")
     P.click(who, "Network, storage & leaving")
     P.see(who, "What this computer keeps")
@@ -624,7 +624,7 @@ def part_relay():
         P.shot("bob", "own")
         # ---- and none again ----
         P.click("alice", "How computers connect:", loose=True)
-        P.click("alice", "None yet", loose=True)
+        P.click("alice", "None for now", loose=True)
         bob_restarts = restarts(P, "bob")
         P.click("alice", "Use it")
         if P.code_shown("alice", 4000):
@@ -688,7 +688,7 @@ def part_nowindow():
                 any("Needs native dialog" in x for x in n), n)
         P.shot("alice", "team")
         P.do("alice", "click", role="button", name="Close")
-        P.click("alice", "This computer")
+        P.click("alice", "This machine")
         P.see("alice", "Incoming messages")
         t = P.text("alice")
         P.check("This computer: the full path is not offered, and the sentence says why",
@@ -699,10 +699,10 @@ def part_nowindow():
         opts_js = "[...document.querySelectorAll('[role=radiogroup][aria-label^=Messages] [role=radio]')].map(b=>b.innerText)"
         until(lambda: P.do("alice", "eval", js=opts_js), 10)  # the choices open under the sentence once it redraws
         opts = P.do("alice", "eval", js=opts_js)
-        P.check("delivered is not among the choices here", "Delivered" not in opts and "Held for you" in opts, opts)
+        P.check("delivered is not among the choices here", "Auto-deliver" not in opts and "Held for you" in opts, opts)
         P.click("alice", "Held for you", role="radio")
         P.check("sessions started without Huddle cannot be shown, and it says why", "Showing them needs the window too" in t, t[:1500])
-        P.click("alice", "Network, storage, leaving")
+        P.click("alice", "Network, storage & leaving")
         P.click("alice", "What this computer keeps")
         P.see("alice", "What sessions did")
         t = P.text("alice")
@@ -787,7 +787,7 @@ def part_five():
         st = W.do("alice", "eval", js="[...document.querySelectorAll('#team .tm-fl')].map(e=>e.innerText.replace(/\\s+/g,' '))")
         W.check("Team: a file changed in two sessions says who changed it",
                 st and any(re.search(r"changed by (you|\w+) and (you|\w+)", x) for x in st)
-                and not any("changed by both" in x for x in st), st)
+                and not any("edited by both" in x for x in st), st)
         W.check("Team: the team's button says its name whole",
                 W.B("count", "alice", role="button", name="acme, 5 people, 4 here", exact=True).get("value") == 1)
         t = W.text("alice")
@@ -796,12 +796,12 @@ def part_five():
         W.shot("alice", "team")
         # carol's panel open; alice gives carol approve over the session from her page's route, as Give does
         W.click("alice", "carol", exact=True)
-        W.see("alice", "carol may, in your sessions")
+        W.see("alice", "carol\u2019s access to your sessions")
         r = W.page("alice").post("/api/rights/give", {"to": "carol", "right": "approve", "project": "api",
                                                       "minutes": 60, "session": info["live"]})
         W.check("alice gave carol approve over retry-timeouts-claude",
                 (W.page("alice").window(r) or {}).get("state") == "confirmed", r)
-        rows = until(lambda: (lambda v: v if any("Approve commands" in x for x in v) else None)(
+        rows = until(lambda: (lambda v: v if any("Approve tool calls" in x for x in v) else None)(
             W.do("alice", "eval", js="[...document.querySelectorAll('#side9 li')].map(e=>e.innerText.replace(/\\s+/g,' '))") or []), 20)
         W.check("the open panel shows the right within seconds, named as the window named the session",
                 rows and any("Approve commands retry-timeouts-claude in api" in x for x in rows), rows)
@@ -862,11 +862,11 @@ def part_evening():
                 W.do(who, "eval", js="document.querySelector('#team .tm-lede')?.innerText||''")or ""), 20) or \
                 W.do(who, "eval", js="document.querySelector('#team .tm-lede')?.innerText||''")
             W.check(f"{who}'s headline says when the two were in the session together yesterday",
-                    re.search(r"You were in \S+ together yesterday, 18:4\d to 18:4\d\.", lede or ""), lede)
+                    re.search(r"You shared \S+ yesterday, 18:4\d–18:4\d\.", lede or ""), lede)
             ledes[who] = re.findall(r"\d\d:\d\d to \d\d:\d\d", lede or "")
             t = W.text(who)
             W.check(f"{who}'s Team never says that nobody had a session",
-                    not re.search(r"has no session|have no session|No session has reached|No session with anyone",
+                    not re.search(r"has no session|have no session|No sessions recorded|No session with anyone",
                                   t), t[:900])
             W.shot(who, "morning-team")
         # the two screens say the same stretch: the guest's Huddle keeps the session to its end, as the host's does
@@ -874,14 +874,14 @@ def part_evening():
                 ledes.get("alice") and ledes.get("alice") == ledes.get("bob") and ledes["bob"][0].endswith("18:48"), ledes)
         # a person's panel: a link beside a heading is not read as part of it (keyboard.json 15)
         W.click("alice", "bob", exact=True)
-        W.see("alice", "Computers")
+        W.see("alice", "Machines")
         hs = W.do("alice", "eval", js="[...document.querySelectorAll('#side9 h3')].map(e=>[e.innerText,e.querySelectorAll('button,a').length])")
         W.check("alice's panel for bob: no heading holds a button or a link",
-                hs and all(n == 0 for _, n in hs) and any(t == "Computers" for t, _ in hs), hs)
+                hs and all(n == 0 for _, n in hs) and any(t == "Machines" for t, _ in hs), hs)
         W.shot("alice", "morning-bob")
         W.do("alice", "click", role="button", name="Close")
         # the record says what it holds: a request alice allows on her own is not in it (newcomers.json 8)
-        W.click("alice", "This computer")
+        W.click("alice", "This machine")
         W.click("alice", "Network, storage & leaving")
         W.click("alice", "Approval log")
         W.see("alice", "Cryptographically signed log")
@@ -951,7 +951,7 @@ def part_evening5():
             lede = W.do(who, "eval", js=LEDE_JS)
             W.check(f"{who}'s headline takes the keyboard with no ring around it", lede and lede[1] == "none", lede)
         W.click("dana", "Invite someone", exact=True)
-        W.see("dana", "The team link")
+        W.see("dana", "Team link")
         rows = W.do("dana", "eval", js=ROWS_JS)
         W.check("dana's Team with the Invite panel open: buttons still above the next name", no_overlap(rows), rows)
         W.shot("dana", "invite")
@@ -1256,20 +1256,20 @@ def part_small():
                     "Read water.py" not in t, t[:800])
             W.shot(who, "team")
         for who in ("ana", "luis"):
-            W.click(who, "This computer")
+            W.click(who, "This machine")
             W.click(who, "Network, storage & leaving")
             W.click(who, "Approval log")
             W.see(who, "Cryptographically signed log")
             # (the heading shows before the list has been read)
             rec = until(lambda: W.do(who, "eval", js=RECORD_JS) or None, 20) or []
             W.check(f"{who}'s record of approvals says the refused command whole",
-                    any(info["cmd"] in r and ("Refused by luis" in r or "Refused by you" in r) for r in rec), rec)
+                    any(info["cmd"] in r and ("Declined by luis" in r or "Declined by you" in r) for r in rec), rec)
             W.shot(who, "record")
         # it began today here, so there is no earlier time to choose, and the page says since when it is kept
         W.check("ana's record of approvals says it began today, and offers no choice of time",
                 "today (since" in W.text("ana") and "Showing" not in W.text("ana"), W.text("ana")[:600])
         W.do("ana", "eval", js="HUD.nav.project('plants'); HUD.core.openSide({p9: 'plants'})")
-        W.see("ana", "Before an agent acts")
+        W.see("ana", "Approval rules")
         W.do("ana", "eval", js="document.querySelector('#side [data-k=\"pn:luis\"]').click()")
         side = until(lambda: (lambda t: t if "may approve" in t else None)(
             W.do("ana", "eval", js="document.querySelector('#side')?.innerText || ''") or ""), 10) or ""
@@ -1325,7 +1325,7 @@ def part_names():
         W.shot("bob", "project")
         # Who may do what, on alice's page: carol's drive, 18:48 to 18:52
         # (Who may do what stands in the team's row of icons: no More to open first)
-        W.click("alice", "Who may do what")
+        W.click("alice", "Permissions")
         W.see("alice", "taken back 18:52")
         geo = W.do("alice", "eval", js="""(() => { const st = document.querySelector('.rg-stage'), sb = st.getBoundingClientRect();
           const now = st.querySelector('.tm-now, line.tm-now'); const nx = now ? now.getBoundingClientRect().left : null;
@@ -1366,7 +1366,7 @@ def part_last():
         t = P.text("alice")
         P.check("who may do what: the headline names both live rights of bob, beside 'Take back all 2'",
                 re.search(r"bob may approve commands in [^.]*and watch [^.]*until \d\d:\d\d( tomorrow)?\.", t) is not None
-                and "Take back all 2" in t, t[:600])
+                and "Revoke all 2" in t, t[:600])
         g = P.B("eval", "alice", js=r"""(()=>{const th=[...document.querySelectorAll('#rights .rg-th')].map(e=>[e.classList.contains('old'),e.getBBox().y]);
           const old=th.find(x=>x[0]),live=th.filter(x=>!x[0]).map(x=>x[1]);
           const ax=[...document.querySelectorAll('#rights .tm-axis .tm-t:not(.now):not(.st)')].map(e=>[e.textContent,e.getBoundingClientRect()]).filter(x=>/^\d\d:\d\d$/.test(x[0]));
@@ -1383,8 +1383,8 @@ def part_last():
         P.B("eval", "alice", js="HUD.nav.place('team')")
         time.sleep(2)
         P.B("eval", "alice", js="document.querySelector('button.nm[data-k=\"nm:carol\"]').click()")
-        P.click("alice", "Take carol out of acme")
-        P.click("alice", "Take carol out")
+        P.click("alice", "Remove carol from acme")
+        P.click("alice", "Remove carol")
         P.confirm("alice")
         time.sleep(5)
         P.B("close", "bob")
@@ -1393,14 +1393,14 @@ def part_last():
         until(lambda: "out of acme" in P.text("bob"), 30)
         t = P.text("bob")
         P.check("bob reads that alice took carol out, in the headline and in carol's row",
-                "where alice took carol out" in t and "taken out by alice" in t, t[:800])
+                "where alice took carol out" in t and "removed by alice" in t, t[:800])
         P.shot("bob", "last-bob-carol-out")
         P.B("close", "alice")
         P.open_huddle("alice")
         P.do("alice", "click", text="Team", exact=True)
         until(lambda: "out of acme" in P.text("alice"), 30)
         t = P.text("alice")
-        P.check("alice reads that she took carol out", "where you took carol out" in t and "taken out by you" in t, t[:800])
+        P.check("alice reads that she took carol out", "where you took carol out" in t and "removed by you" in t, t[:800])
     except Exception as e:
         P.check(f"part ran to the end ({type(e).__name__}: {e})", False, traceback.format_exc()[-1500:])
     finally:
@@ -1444,9 +1444,9 @@ def part_out():
             P.do(w, "click", text="Project", exact=True)
             time.sleep(2)
             try:
-                P.click(w, "Start a session", ms=5000)
+                P.click(w, "New session", ms=5000)
             except Step:
-                P.click(w, "Start it", ms=20000)
+                P.click(w, "Start session", ms=20000)
             time.sleep(2)
             if "Start in ~/code/web" not in P.text(w):
                 # (Start it opens the folders when none is chosen; "a folder" opens them otherwise, and a second press closes them)
@@ -1519,7 +1519,7 @@ def part_out():
         P.do("alice", "click", text="Project", exact=True)
         time.sleep(3)
         t = P.text("alice")
-        P.check("alice's Project day: nothing offers to write to dana, who is out", "Write to dana" not in t, t[:1200])
+        P.check("alice's Project day: nothing offers to write to dana, who is out", "Message dana" not in t, t[:1200])
         P.shot("alice", "out-project-alice")
         # a right for one session is named by that session
         v = P.B("eval", "alice", js="JSON.stringify(HUD.core.view().sessions.filter(s=>s.person==='alice'&&(s.live||s.hosted)).map(s=>[s.id,s.label]))").get("value")
@@ -1537,18 +1537,18 @@ def part_out():
         time.sleep(2)
         P.B("eval", "alice", js="HUD.screens.team.openPerson('bob')")
         # the field stands in what the two wrote, at its end
-        P.fill("alice", None, "Tomorrow at nine I pair with you.", role="textbox", name="Write to bob")
+        P.fill("alice", None, "Tomorrow at nine I pair with you.", role="textbox", name="Message bob")
         P.click("alice", "Send to bob")
         time.sleep(3)
         P.B("eval", "alice", js="HUD.screens.team.openPerson('bob')")
         time.sleep(3)
         order = P.B("eval", "alice", js="(()=>{const hs=[...document.querySelectorAll('h2,h3,h4')].map(e=>e.textContent.trim());return hs})()").get("value") or []
         iy = next((i for i, x in enumerate(order) if x == "You and bob"), None)
-        ic = next((i for i, x in enumerate(order) if x == "Computers"), None)
+        ic = next((i for i, x in enumerate(order) if x == "Machines"), None)
         P.check("alice's panel for bob: what the two wrote comes before his computers and rights",
                 iy is not None and ic is not None and iy < ic, order)
         t = P.text("alice")
-        P.check("the panel says once how bob's agents' messages are delivered", t.count("From now on") <= 1, t[-900:])
+        P.check("the panel says once how bob's agents' messages are delivered", t.count("will now be") <= 1, t[-900:])
         P.shot("alice", "out-panel-bob")
     except Exception as e:
         P.check(f"part ran to the end ({type(e).__name__}: {e})", False, traceback.format_exc()[-1500:])
@@ -1567,8 +1567,8 @@ def part_open():
             P.open_huddle(w)
             P.do(w, "click", text="Team", exact=True)
         P.click("alice", "Invite someone")
-        P.click("alice", "Make four words")
-        P.see("alice", "Not used yet")
+        P.click("alice", "Generate four words")
+        P.see("alice", "Pending invitations")
         words = P.do("alice", "eval", js="document.querySelector('#side9 .code9b.w').innerText").strip()
         P.do("alice", "eval", js="location.reload()")
         P.see("alice", "Nobody yet", ms=20000)
@@ -1582,7 +1582,7 @@ def part_open():
         P.check("its words are on neither page, nor in what Huddle tells it", words and "until" in str(told) and words not in seen and words.replace("-", " ") not in seen, words)
         P.click("bob", "Nobody has come in yet", loose=True)
         P.click("bob", "Take back alice\u2019s invitation", loose=True)
-        gone = lambda w: until(lambda: "Nobody yet" not in P.text(w) and "Not used yet" not in P.text(w), 20)
+        gone = lambda w: until(lambda: "Nobody yet" not in P.text(w) and "Pending invitations" not in P.text(w), 20)
         P.check("bob takes it back at once, with no window, and it is gone from his page", gone("bob"), P.text("bob")[-600:])
         P.do("alice", "eval", js="HUD.screens.team.refresh()")
         P.check("... and from alice's", gone("alice"), P.text("alice")[-600:])

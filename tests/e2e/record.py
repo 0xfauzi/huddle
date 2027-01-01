@@ -27,7 +27,7 @@ def run():
     P = S.Part("record", {"alice": "mbp", "bob": "xps"})
     try:
         L.live_pair(P)
-        P.click("alice", "Write down a decision")
+        P.click("alice", "Record a decision")
         P.fill("alice", "What did you decide?", DECIDED)
         P.click("alice", "Record decision")
         P.check("bob sees the decision as text", until(lambda: re.search(r"alice decided at \d\d:\d\d: " + re.escape(DECIDED), P.text("bob")), 15) is not None, P.text("bob")[-900:])
@@ -52,7 +52,7 @@ def run():
         P.click("alice", "End session")
         P.click("alice", "End session")
         for who in ("alice", "bob"):
-            P.click(who, "Read the record", ms=20000)
+            P.click(who, "View summary", ms=20000)
             P.check(f"{who} reads the record", until(lambda: "Counted from what happened" in P.text(who), 10))
         rec = L.ev(P, "bob", "[...HUD.rec9.recs.values()].map(v=>v.rec&&v.rec.text).filter(Boolean)[0]||''")
         P.check("the record's text names turns, decision and computer",

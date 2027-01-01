@@ -101,7 +101,7 @@ def begin(P, who, team, name=None):
     P.open_huddle(who)
     P.see(who, "Pair with teammates in Claude Code.")
     P.fill(who, "Your name", name or who)
-    P.click(who, "Start a session", loose=True)
+    P.click(who, "New session", loose=True)
     P.click(who, "Start a team without a session")
     P.fill(who, "Team name", team)
     P.click(who, "Next")
@@ -139,7 +139,7 @@ def part_first():
         P.check("choosing a way brings the button that starts the team into sight at 1440 by 900", box and box <= 900, box)
         P.shot("alice", "relay-here")
         P.click("alice", "Start acme")
-        P.see("alice", "acme has started.", ms=60000)
+        P.see("alice", "acme is ready.", ms=60000)
         P.see("alice", "Not found here:")
         P.see("alice", "config.toml", ms=20000)
         t = P.text("alice")
@@ -160,17 +160,17 @@ def part_first():
         P.check("the agents keep the order they had before connecting", order == ["Claude Code", "Codex"], order)
         time.sleep(1.0)  # the connected fibres draw themselves in once
         looks(P, "alice", "agents-done")
-        P.click("alice", "Copy the link")
+        P.click("alice", "Copy link")
         link = P.do("alice", "clipboard")
         paste(P, "bob", link)
-        P.see("bob", "The link is for acme.")
+        P.see("bob", "Team link for acme.")
         looks(P, "bob", "join-read")
         before = P.do("bob", "eval", js=JOINER)
         P.check("before bob is in, nothing of his is ink: his strand, ring and field line have the colour of the second person in a team, which bob will be, and the field line is the prototype's 2 px",
                 bool(before) and before["strand"] == before["p1"] and before["ring"] == before["p1"] and before["line"] == [before["p1"], "2px"]
                 and before["p1"] not in (before["ink"], before["p0"]), before)
         P.click("bob", "Join acme as bob")
-        P.see("bob", "You are in acme.", ms=60000)
+        P.see("bob", "You joined acme.", ms=60000)
         time.sleep(1.6)
         came = P.do("bob", "eval", js=CAME)
         # where bob's strand touches alice's at the time he was let in, the touch is its one mark there; a strand that
@@ -300,7 +300,7 @@ def part_relay():
                 "lets in only computers of teams set to use it" in P.text("alice"), P.text("alice")[-700:])
         P.shot("alice", "relay-ok")
         P.click("alice", "Start acme")
-        P.see("alice", "acme has started.", ms=60000)
+        P.see("alice", "acme is ready.", ms=60000)
         team = P.cli("alice", "team")
         P.check("acme started on the relay the page tested", f"relay: http://127.0.0.1:{port}" in team, team)
     except Step as e:
@@ -319,15 +319,15 @@ def part_states():
         link1 = json.loads(P.cli("alice", "init", "acme", "--as", "alice", "--no-setup", "--no-relay", "--json"))["link"]
         # a link a mail program wrapped (a space inside it) is still the link
         paste(P, "carol", link1[:30] + " " + link1[30:], "alice")
-        P.see("carol", "The link is for acme.")
+        P.see("carol", "Team link for acme.")
         P.check("a link with a space inside it is read as the link, never as cut off", "cut off" not in P.text("carol"))
         P.click("carol", "Join acme as alice")
-        P.see("carol", "acme has an alice already.", ms=60000)
+        P.see("carol", "acme already has an alice.", ms=60000)
         P.check("a taken name: the page asks for another, in its own words", "--as" not in P.text("carol"), P.text("carol"))
         P.shot("carol", "taken")
         P.fill("carol", "Your name in acme", "carol")
         P.click("carol", "Join acme as carol")
-        P.see("carol", "You are in acme.", ms=60000)
+        P.see("carol", "You joined acme.", ms=60000)
         P.check("... and with another, carol is in", True)
         link2 = json.loads(P.cli("alice", "link", "--new", "--json"))["link"]
         # a name field the person emptied stays empty when the page draws again: what is typed next is not added
@@ -338,7 +338,7 @@ def part_states():
                  "()=>r(document.querySelector('[aria-label=\"Your name\"]').value)))})")
         P.check("an emptied name field stays empty when the page draws again", v == "", repr(v))
         paste(P, "dan", link1)
-        P.see("dan", "The link is for acme.")
+        P.see("dan", "Team link for acme.")
         P.click("dan", "Join acme as dan")
         P.see("dan", "This link has been rotated.", ms=60000)
         P.shot("dan", "old")
@@ -348,28 +348,28 @@ def part_states():
         P.see("dan", "Huddle doesn\u2019t recognize these four words.", ms=10000)
         P.fill("dan", "Invite, team link, or four words", words)
         # the field reads what is pasted in it, without a press; the computer that made the words names the team
-        P.see("dan", "The words are for acme.", ms=30000)
+        P.see("dan", "Invite code for acme.", ms=30000)
         # a taken name, by four words: the advice is about words, never "instead of using the team link"
         P.fill("dan", "Your name", "alice")
         P.click("dan", "Join acme as alice")
-        P.see("dan", "acme has an alice already.", ms=60000)
+        P.see("dan", "acme already has an alice.", ms=60000)
         t = P.text("dan")
         P.check("a taken name after four words: the advice speaks of words for another computer of yours, not of a link",
                 "instead of using the team link" not in t and "Another machine of yours" in t, t[:900])
         P.fill("dan", "Your name in acme", "dan")
         P.click("dan", "Join acme as dan")
-        P.see("dan", "You are in acme.", ms=60000)
+        P.see("dan", "You joined acme.", ms=60000)
         P.check("an old link says so, and four words from alice let dan in", True)
         P.shot("dan", "words-in")
         # alice writes to dan while his joined screen shows: the screen says it at once, at its top, and leads to it
         P.cli("alice", "send", "dan", "welcome, dan", timeout=60)
-        P.see("dan", "alice wrote to you", ms=30000)
+        P.see("dan", "alice messaged you", ms=30000)
         line = P.do("dan", "eval", js="(()=>{const e=document.querySelector('#start .jw9');if(!e)return null;const r=e.getBoundingClientRect();return [e.innerText,Math.round(r.top),Math.round(document.querySelector('#start h1').getBoundingClientRect().top)]})()")
         P.check("a message on the joined screen stands in its header row, with its words, above the headline",
-                line and "alice wrote to you" in line[0] and "welcome, dan" in line[0] and line[1] < line[2], line)
+                line and "alice messaged you" in line[0] and "welcome, dan" in line[0] and line[1] < line[2], line)
         P.shot("dan", "words-in-message")
-        P.click("dan", "alice wrote to you", loose=True)
-        P.see("dan", "Answer", ms=20000)
+        P.click("dan", "alice messaged you", loose=True)
+        P.see("dan", "Reply", ms=20000)
         P.check("... and pressing it opens Team, where the message is answered", "welcome, dan" in P.text("dan"), P.text("dan")[:600])
         # erin is in zeta with frank, and asks to join acme from the page
         lz = json.loads(P.cli("erin", "init", "zeta", "--as", "erin", "--no-setup", "--no-relay", "--json"))["link"]
@@ -389,17 +389,17 @@ def part_states():
         # a name Huddle cannot keep is said on the first screen, in the page's words, where it is typed
         P.open_huddle("gina")
         P.fill("gina", "Your name", "!!!")
-        P.click("gina", "Start a session", loose=True)
+        P.click("gina", "New session", loose=True)
         P.see("gina", "That name cannot be used", ms=10000)
         P.check("'!!!' as a name is refused on the first screen, never three steps on",
                 "Pair with teammates in Claude Code." in P.text("gina") and "Name your team." not in P.text("gina")
                 and P.do("gina", "eval", js="document.activeElement?.getAttribute('aria-label')") == "Your name", P.text("gina")[:500])
         paste(P, "gina", link)
-        P.see("gina", "The link is for acme.")
+        P.see("gina", "Team link for acme.")
         P.click("gina", "Join acme as gina")
-        P.see("gina", "No one in acme answered.", ms=90000)
+        P.see("gina", "No one in acme responded.", ms=90000)
         P.check("everyone offline: the page says none of the computers answered, and offers to try again",
-                "Try again" in P.text("gina"), P.text("gina")[:800])
+                "Test again" in P.text("gina"), P.text("gina")[:800])
         P.shot("gina", "offline")
         for w in ("carol", "dan", "erin", "gina"):
             P.says_true(w, "a join state")
@@ -456,7 +456,7 @@ def part_second():
         P.check("the name field on its strand has the strand for its line, focused or not, as in the prototype (first, joining, at 1440 and 400)",
                 first == ["none", "none"] and joinln == ["none", "none"] and narrow == ["none", "none"], [first, joinln, narrow])
         P.fill("alice2", "Invite, team link, or four words", code)
-        P.see("alice2", "Add this computer to acme.", ms=30000)
+        P.see("alice2", "Link this machine to acme.", ms=30000)
         form = P.do("alice2", "eval", js="(()=>{const n=document.querySelector('[aria-label=\"Your name\"]');return {name:n&&n.value,fixed:n&&n.disabled,"
                     "pc:document.querySelector('[aria-label=\"This computer\u2019s name\"]')?.value||null}})()") or {}
         P.check("words for bob's own computers are known while reading: his name fixed, this computer's name offered",
@@ -470,9 +470,9 @@ def part_second():
         P.check("bob's second computer is drawn in bob's colour (the second to join: orange) before it is in: strand, ring and field line, not the first screen's blue",
                 hue.get("strand") == hue.get("p1") and hue.get("ring") == hue.get("p1") and hue.get("line") == hue.get("p1") and hue.get("p0") != hue.get("p1"), hue)
         P.shot("alice2", "second")
-        P.fill("alice2", "This computer\u2019s name", "bob-studio-2")
+        P.fill("alice2", "Machine name", "bob-studio-2")
         P.click("alice2", "Join as bob")
-        P.see("alice2", "This computer is in acme.", ms=90000)
+        P.see("alice2", "This machine is linked to acme.", ms=90000)
         team = P.cli("alice", "team")
         P.check("reading the words used nothing: the same words then let the computer in, under bob, by the name given on the page", "bob-studio-2" in team, team)
         joined = until(lambda: "bob-studio-2" in P.text("bob"), 30)
@@ -527,7 +527,7 @@ def part_third():
         P.check("the third to join is in the third colour before joining, by words", until(lambda: js(hue), 10))
         P.click("carol", "Not now")
         P.click("carol", "Open an invitation", loose=True)
-        P.fill("carol", "Invitation, team link or four words", link)
+        P.fill("carol", "Invite, team link, or four words", link)
         P.see("carol", "Join acme as carol", ms=30000)
         P.check("... and by the link, which does not carry it", until(lambda: js(hue), 10))
         time.sleep(1)
@@ -593,8 +593,8 @@ def part_nowindow():
         P.shot("wes", "first-nowindow-open")
         P.click("wes", "Less")
         P.check("with no name known, the name field shows where to type it",
-                P.do("wes", "eval", js="document.querySelector('[aria-label=\"Your name\"]')?.placeholder") == "Type your name")
-        P.click("wes", "Start a session", loose=True)
+                P.do("wes", "eval", js="document.querySelector('[aria-label=\"Your name\"]')?.placeholder") == "Enter your name")
+        P.click("wes", "New session", loose=True)
         P.see("wes", "Type the name teammates will see")
         P.check("... and Start a session without one says so and goes there", P.do("wes", "focused") == "Your name", P.do("wes", "focused"))
         P.do("wes", "reload")
@@ -608,11 +608,11 @@ def part_nowindow():
         P.do("wes", "press", key="Tab")
         P.check("the name typed is the one teammates will see, as Huddle keeps it",
                 P.do("wes", "eval", js="document.querySelector('[aria-label=\"Your name\"]').value") == "wes-okafor")
-        P.click("wes", "Start a session", loose=True)
+        P.click("wes", "New session", loose=True)
         P.click("wes", "Start a team without a session")
         P.fill("wes", "Team name", "cloud")
         P.click("wes", "Next")
-        P.click("wes", "None yet", loose=True)
+        P.click("wes", "None for now", loose=True)
         P.click("wes", "Start cloud")
         P.see("wes", "connected.", ms=60000)
         t = P.text("wes")
@@ -637,16 +637,16 @@ def part_twowin():
         subprocess.run([S.BIN, "page", "--app"], env=P.env("alice"), capture_output=True, timeout=60, stdin=subprocess.DEVNULL)
         files = until(lambda: S.text_of(f).split()[before:] or None, 30)
         P.B("open", "alice2", file=files[-1], width=1440, height=900)
-        P.click("alice", "None yet", loose=True)
+        P.click("alice", "None for now", loose=True)
         P.click("alice", "Start acme")
-        P.see("alice", "acme has started.", ms=60000)
-        r = P.B("see", "alice2", text="acme has started.", ms=30000)
+        P.see("alice", "acme is ready.", ms=60000)
+        r = P.B("see", "alice2", text="acme is ready.", ms=30000)
         t = P.B("text", "alice2").get("value") or ""
         P.check("the other window says acme has started, not that someone let this computer in",
                 r.get("ok") and "let you in" not in t and "You are in" not in t, t[:600])
         # A browser that does not let the page copy: the link stands whole, selected, and the button says what to press.
         P.do("alice", "eval", js="(()=>{navigator.clipboard.writeText=()=>Promise.reject(new Error('denied'));return 1})()")
-        P.click("alice", "Copy the link")
+        P.click("alice", "Copy link")
         look = lambda: P.do("alice", "eval", js="(()=>{const e=document.querySelector('[data-link]');return [e.textContent===e.dataset.link,String(getSelection())===e.dataset.link,[...document.querySelectorAll('button')].some(b=>/^Press (Control|Command) C$/.test(b.textContent))]})()")
         got = until(lambda: look() == [True, True, True] and [True, True, True], 5) or look()
         P.check("copy refused: the whole link stands selected, and the button names the keys that copy it", got == [True, True, True], got)
@@ -665,7 +665,7 @@ def part_again():
     try:
         BL.live_pair(P)
         shown = P.do("alice", "eval", js="HUD.nav.shown()")
-        P.fill("alice", "What should Claude do?", "half a thought")
+        P.fill("alice", "Prompt Claude…", "half a thought")
         P.do("alice", "press", key="F5")
         P.do("alice", "reload")
         P.see("alice", "fake reply to: Say hello", ms=30000)
@@ -677,7 +677,7 @@ def part_again():
         P.check("... with the words not yet sent", draft == "half a thought", draft)
         P.check("... and the code it came back with is gone from the tab's store",
                 P.do("alice", "eval", js="sessionStorage.getItem('huddle.again')") is None)
-        P.fill("alice", "What should Claude do?", "Again")
+        P.fill("alice", "Prompt Claude…", "Again")
         P.click("alice", "Send to Claude")
         P.see("alice", "fake reply to: Again", ms=30000)
         P.see("bob", "fake reply to: Again", ms=30000)
@@ -689,7 +689,7 @@ def part_again():
                 and "huddle page" in t, t[:600])
         P.shot("alice2", "second-tab")
         P.B("close", "alice2")
-        P.fill("alice", "What should Claude do?", "Once more")
+        P.fill("alice", "Prompt Claude…", "Once more")
         P.click("alice", "Send to Claude")
         P.see("alice", "fake reply to: Once more", ms=30000)
         P.check("... and the first tab goes on as before", True)
@@ -708,17 +708,17 @@ def part_again():
                 "the one your own Huddle page shows now" in w and "the code Huddle's page shows" in w and "terminal" not in w
                 and "huddle live" not in w, w)
         P.opened["alice3"] = True
-        P.fill("alice3", "What should Claude do?", "From the new page")
+        P.fill("alice3", "Prompt Claude…", "From the new page")
         P.click("alice3", "Send to Claude")
         P.see("alice3", "fake reply to: From the new page", ms=30000)
         P.see("alice", "Read-only tab", ms=30000)
         P.check("... the new page acts once she confirmed, and the first one only watches", True)
         # Codex is not on this computer: New session offers Claude Code alone, and sends nobody to a terminal.
         P.click("alice3", "Project")
-        P.see("alice3", "New session", ms=30000)
+        P.see("alice3", "New project", ms=30000)
         t = P.do("alice3", "eval", js="document.querySelector('#newsess')?.innerText||''")
         P.check("with no Codex here, New session neither offers it nor speaks of a terminal",
-                "New session" in t and "Start Claude Code in" in t.replace("\n", " ") and "Codex" not in t and "terminal" not in t, t[:1500])
+                "New project" in t and "Start Claude Code in" in t.replace("\n", " ") and "Codex" not in t and "terminal" not in t, t[:1500])
         P.shot("alice3", "new-session-no-codex")
     except Step as e:
         P.check("the story goes on in the page", False, e)
@@ -735,7 +735,7 @@ def part_late():
         # the page's stream opens 2.5 s late after a reload, and the page keeps the code its tab showed to come back
         P.open_huddle("alice", init="(()=>{try{window.__was=JSON.parse(sessionStorage.getItem('huddle.again')||'{}').code}catch(e){}"
                       "const f=window.fetch;window.fetch=async(u,...a)=>{if(String(u)==='/events'&&window.__was)await new Promise(r=>setTimeout(r,2500));return f(u,...a)}})()")
-        P.see("alice", "Work with someone in Claude Code.")
+        P.see("alice", "Pair with teammates in Claude Code.")
         P.fill("alice", "Your name", "alice")
         for _ in range(3):
             P.B("reload", "alice")
@@ -752,12 +752,12 @@ def part_late():
                 return False
 
         ok = until(there, 15)
-        P.see("alice", "Work with someone in Claude Code.")
+        P.see("alice", "Pair with teammates in Claude Code.")
         t = P.text("alice")
         P.check("the tab's page comes back by itself, and does not say it closed",
-                ok and "Work with someone in Claude Code." in t and "closed" not in t and "stopped" not in t, t[:600])
+                ok and "Pair with teammates in Claude Code." in t and "closed" not in t and "stopped" not in t, t[:600])
         P.B("reload", "alice")
-        P.see("alice", "Work with someone in Claude Code.")
+        P.see("alice", "Pair with teammates in Claude Code.")
         P.check("... and a reload brings it back as before", True)
     except Step as e:
         P.check("the story goes on in the page", False, e)
@@ -780,13 +780,13 @@ def part_morning():
                 "friends’ computers" in t and "friends’s" not in t and "friends's" not in t, t[-900:])
         P.shot("alice", "relay-friends")
         P.click("alice", "Start friends")
-        P.see("alice", "friends has started.", ms=60000)
-        P.click("alice", "Copy the link")
+        P.see("alice", "friends is ready.", ms=60000)
+        P.click("alice", "Copy link")
         link = P.do("alice", "clipboard")
         paste(P, "bob", link)
-        P.see("bob", "The link is for friends.")
+        P.see("bob", "Team link for friends.")
         P.click("bob", "Join friends as bob")
-        P.see("bob", "You are in friends.", ms=60000)
+        P.see("bob", "You joined friends.", ms=60000)
         P.see("alice", "Reached directly", ms=30000)
         P.click("alice", "Connect Claude Code")
         P.confirm("alice")
@@ -799,12 +799,12 @@ def part_morning():
         code = P.code_shown("alice")
         w = P.answer_window("alice", code)
         P.check("the window for words for another computer speaks plain English and sends nobody to a terminal",
-                re.search(r"A computer that uses (them|it) within 24 hours", w) and " are used" not in w and "terminal" not in w
+                re.search(r"Any machine that uses (them|it) within 24 hours", w) and " are used" not in w and "terminal" not in w
                 and "the code Huddle's page shows" in w and "each project alice is in" in w, w)
-        P.see("alice", "for another computer of yours", ms=30000)
+        P.see("alice", "for another machine of yours", ms=30000)
         made = P.text("alice")
         P.check("... and what it said it makes is what the page shows: four words, or a one-time link",
-                ("Four words for another computer" in made) == ("four words" in w), [w[:200], made[-400:]])
+                ("Four-word code for another machine" in made) == ("a four-word code" in w), [w[:200], made[-400:]])
         # the evening ends: alice's computer is off. In the morning bob's computer starts, and alice's is still off.
         P.cli("alice", "stop", timeout=60)
         P.cli("bob", "stop", timeout=60)
@@ -842,11 +842,11 @@ def part_stay():
     try:
         begin(P, "alice", "acme", name="zoe")
         was = P.pid("alice")
-        P.click("alice", "None yet", loose=True)
+        P.click("alice", "None for now", loose=True)
         P.do("alice", "eval", js="window.words9=[];new MutationObserver(()=>words9.push(document.querySelector('h1')?.innerText||'')).observe(document.body,{subtree:true,childList:true});true")
         t0 = time.time()
         P.click("alice", "Start acme", loose=True)
-        P.see("alice", "acme has started.")
+        P.see("alice", "acme is ready.")
         took = time.time() - t0
         P.check("a team is there without Huddle starting again", P.pid("alice") == was and was, [was, P.pid("alice")])
         print(f"      made in {took:.1f} s", flush=True)
@@ -863,7 +863,7 @@ def part_stay():
         t0 = time.time()
         P.cli("bob", "join", link, "--as", "bea", "--no-setup")
         print(f"      joined from a terminal in {time.time() - t0:.1f} s", flush=True)
-        P.see("bob", "You are in acme.")
+        P.see("bob", "You joined acme.")
         P.check("a join from a terminal did not start Huddle again, and the open page went on to the team",
                 P.pid("bob") == was and P.do("bob", "eval", js="HUD.state.me") == "bea", [was, P.pid("bob")])
         P.shot("bob", "stay-joined")

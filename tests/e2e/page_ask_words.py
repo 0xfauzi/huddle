@@ -52,7 +52,7 @@ def run(width):
         if not until(lambda: "api" in P.cli("bob", "project"), 30):
             raise Step("bob is not in api")
         P.open_huddle("alice", width=width)
-        P.click("alice", "Start a session", ms=30000)
+        P.click("alice", "New session", ms=30000)
         P.click("alice", "a folder")
         P.fill("alice", "Another folder, as its full path", code)
         P.click("alice", "Check it")
@@ -68,14 +68,14 @@ def run(width):
         P.see("alice", "bob asks to join", ms=30000)
         if not until(lambda: ev(P, "alice", HIT)["asks"] == 1, 30):
             raise Step("the ask never stood at the session's row on alice's day")
-        offers = ev(P, "alice", "[...document.querySelectorAll('button')].filter(b=>b.offsetParent&&/^Let bob (?:watch it|join)$/.test(b.textContent.trim())).length")
+        offers = ev(P, "alice", "[...document.querySelectorAll('button')].filter(b=>b.offsetParent&&/^Let bob (?:watch|join)$/.test(b.textContent.trim())).length")
         if offers:
             raise Step("before the words were compared, the page offers Let bob join (refused when pressed)")
-        check(P, "1-first", ["Compare words with bob"])
-        P.click("alice", "Compare words with bob")
-        P.see("alice", "They all match", ms=20000)
-        check(P, "2-words", ["They all match", "They do not", "Later"])
-        P.click("alice", "They all match")
+        check(P, "1-first", ["Verify bob"])
+        P.click("alice", "Verify bob")
+        P.see("alice", "Words match", ms=20000)
+        check(P, "2-words", ["Words match", "They don\u2019t match", "Later"])
+        P.click("alice", "Words match")
         P.confirm("alice")
         P.see("alice", "Let bob join", ms=30000)
         check(P, "3-let-in", ["Let bob join", "Not now"])
@@ -89,9 +89,9 @@ def run(width):
         P.click("alice", "Project")
         if not until(lambda: ev(P, "alice", HIT)["asks"] == 1, 30):
             raise Step("after a visit to Team, bob's ask is gone from the day")
-        check(P, "4-back", ["Let bob join", "Not now", "Answer"])
+        check(P, "4-back", ["Let bob join", "Not now", "Reply"])
         # Answer opens the writing to bob, the ask still there behind it
-        P.click("alice", "Answer")
+        P.click("alice", "Reply")
         P.see("alice", "opens it.", ms=15000)
         P.shot("alice", "askwords-5-answer")
         # the writing panel stands where the right column was; closed without sending, the ask is back
@@ -101,7 +101,7 @@ def run(width):
         P.click("alice", "Let bob join")
         P.confirm("alice")
         P.click("bob", "Join", ms=30000)
-        if "into the window" in P.text("bob"):
+        if "in Huddle\u2019s" in P.text("bob"):
             P.confirm("bob")
         # in: the session itself (1440 goes there), or the day saying so (at 720 the day stays, with the write panel)
         if not until(lambda: re.search(r"\bLeave\b|You are in it", P.text("bob")), 30):

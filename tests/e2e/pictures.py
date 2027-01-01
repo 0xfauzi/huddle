@@ -79,7 +79,7 @@ def shots(P, who, name):
     P.B("dark", who, dark=False)
 
 
-def ask(P, who, words, button="Send to Claude", label="What should Claude do?"):
+def ask(P, who, words, button="Send to Claude", label="Prompt Claude…"):
     S.until(lambda: button in P.text(who), 60)
     time.sleep(1)
     P.fill(who, label, words)
@@ -89,12 +89,12 @@ def ask(P, who, words, button="Send to Claude", label="What should Claude do?"):
 def window(P, who):
     js = "[...document.querySelectorAll('[role=status]')].map(e=>e.innerText).join(' || ')"
     def code():
-        f = re.findall(r"Type ((?:[A-Z0-9] ){3}[A-Z0-9]) into the window", P.B("eval", who, js=js).get("value") or "")
+        f = re.findall(r"(?:Type|Enter) ((?:[A-Z0-9] ){3}[A-Z0-9]) in", P.B("eval", who, js=js).get("value") or "")
         return f[-1].replace(" ", "") if f else None
     return P.answer_window(who, S.until(code, 20))
 
 
-WAITS = "It wants to"
+WAITS = "Wants to"
 
 
 def answer_until(P, who, done, limit=180):
@@ -150,7 +150,7 @@ def main():
             P.in_terminal(A, "grant", B, right, "--project", "webhooks", "--for", "1h")
         for w in (A, B):
             P.open_huddle(w, width=1200, height=720, scale=2)
-        P.click(A, "Start a session", ms=30000)
+        P.click(A, "New session", ms=30000)
         P.click(A, "a folder")
         P.fill(A, "Another folder, as its full path", code)
         P.click(A, "Check it")

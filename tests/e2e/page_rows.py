@@ -86,7 +86,7 @@ def body(P, agents):
     until(lambda: (js("alice", "document.querySelectorAll('#side .th9').length") or 0) >= 3, 20)
     time.sleep(1.5)
     js("alice", WATCH)
-    P.click("alice", "Show both answers")
+    P.click("alice", "Show both replies")
     time.sleep(1.3)
     F = js("alice", "window.__far")
     moving = [f for f in F if f[2]]

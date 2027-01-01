@@ -20,7 +20,7 @@ class Part(fp.Part):
 
 
 def write_down(P, who, words):
-    P.click(who, "Write down a decision", ms=20000)
+    P.click(who, "Record a decision", ms=20000)
     P.fill(who, "What did you decide?", words)
     P.click(who, "Record decision")
 
@@ -55,10 +55,10 @@ def main():
         P.in_terminal("bob", "grant", "--project", "web", "alice", "watch-full", "--for", "1h")
         time.sleep(3)
         fp.join(P, "alice", "bob")
-        P.fill("bob", "What should Claude do?", "Reply with the one word ok, and do nothing else.")
+        P.fill("bob", "Prompt Claude…", "Reply with the one word ok, and do nothing else.")
         P.click("bob", "Send to Claude")
         P.see("bob", "Claude finished", ms=90000)
-        P.see("alice", "Write down a decision", ms=30000)
+        P.see("alice", "Record a decision", ms=30000)
         write_down(P, "alice", "Keep five tries; raise the last error")
         # (the time stands inside the sentence: "alice decided at 19:30: ...")
         P.see("bob", "Keep five tries; raise the last error", ms=15000)
@@ -73,7 +73,7 @@ def main():
         P.click("bob", "End session")
         P.click("bob", "End session")
         try:
-            P.click("bob", "Read the record", ms=30000)
+            P.click("bob", "View summary", ms=30000)
         except Exception:
             P.shot("bob", "guestdecide-ended-failed")
             print("bob:", fp.buttons(P, "bob"), P.text("bob")[-700:])

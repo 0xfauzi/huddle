@@ -489,7 +489,7 @@ try:
     os.makedirs(proj)
     with open(os.path.join(proj, CLAUDE_ID + ".jsonl"), "w") as f:
         f.write(json.dumps({"type": "user", "sessionId": CLAUDE_ID, "cwd": REPO, "permissionMode": "default",
-                            "message": {"role": "user", "content": "earlier turn"}}) + "\n")
+                            "message": {"role": "user", "content": "prior turn"}}) + "\n")
     lf = open(os.path.join(D, "open.out"), "w")
     op = subprocess.Popen([BIN, "fake-claude-session", "--session-id", CLAUDE_ID, "--cwd", REPO, "--log", FAKE_LOG,
                            "--step-ms", "300"], env=env("alice"), stdin=subprocess.PIPE, stdout=lf,

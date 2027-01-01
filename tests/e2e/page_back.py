@@ -68,10 +68,10 @@ def part_stop():
     P = Part("stop", {"alice": "mbp"})
     try:
         P.open_huddle("alice")
-        P.see("alice", "Start a session")
+        P.see("alice", "New session")
         port = port_of(P, "alice")
         P.cli("alice", "stop")
-        P.see("alice", "Huddle on this computer stopped", ms=20000)
+        P.see("alice", "Huddle stopped at", ms=20000)
         P.shot("alice", "stopped")
         P.says_true("alice", "Huddle stopped by hand")
         time.sleep(8)
@@ -102,7 +102,7 @@ def part_stop():
         P.cli("alice", "init", "acme", "--as", "alice", "--no-setup")
         P.see("alice", "acme", ms=30000)
         P.cli("alice", "stop")
-        P.see("alice", "Huddle on this computer stopped", ms=20000)
+        P.see("alice", "Huddle stopped at", ms=20000)
         P.cli("alice", "team")
         P.check("started by any command, the page came back again", back_on_its_own(P, "alice"), P.text("alice")[:600])
         P.see("alice", "acme")
@@ -118,10 +118,10 @@ def part_taken():
     other = None
     try:
         P.open_huddle("alice")
-        P.see("alice", "Start a session")
+        P.see("alice", "New session")
         port = port_of(P, "alice")
         P.cli("alice", "stop")
-        P.see("alice", "Huddle on this computer stopped", ms=20000)
+        P.see("alice", "Huddle stopped at", ms=20000)
         # another program takes the port while Huddle is stopped
         def free():
             try:
@@ -314,7 +314,7 @@ def part_window():
         cx.prompt("Add a test for a()")
         P.open_huddle("alice")
         P.click("alice", "Team")
-        P.click("alice", "This computer")
+        P.click("alice", "This machine")
         P.see("alice", "Messages from teammates\u2019 agents to yours")
         P.click("alice", "Project")
         for n, text in enumerate(("Can I join your session?", "Shall I take the tests?")):
@@ -322,7 +322,7 @@ def part_window():
             P.check(f"bob's message {n + 1} is held for alice", until(lambda: text in P.cli("alice", "held"), 20), out)
         P.see("alice", "Can I join your session?", ms=30000)
         # the first: the window is closed without an answer
-        P.click("alice", "Give it to Codex")
+        P.click("alice", "Deliver to Codex")
         code_ = P.code_shown("alice")
         P.answer_window("alice", cancel=True)
         t = time.time()
@@ -332,7 +332,7 @@ def part_window():
         P.shot("alice", "window-closed")
         P.says_true("alice", "the window closed")
         # again, and answered
-        P.click("alice", "Give it to Codex")
+        P.click("alice", "Deliver to Codex")
         P.confirm("alice")
         t = time.time()
         P.see("alice", "Type", not_=True, ms=10000)
@@ -358,8 +358,8 @@ def part_typing():
         PS.project_cli(P, code)
         P.open_huddle("alice")
         # nothing ran in api yet: the day offers Start a session, which opens the New session row
-        P.click("alice", "Start a session", ms=30000)
-        P.see("alice", "New session", ms=10000)
+        P.click("alice", "New session", ms=30000)
+        P.see("alice", "New project", ms=10000)
         P.click("alice", "a folder")
         P.see("alice", "Check it", ms=20000)
         # the page redraws every 40 ms while the field has the focus (a view that changes, many times over)
@@ -467,9 +467,9 @@ def part_looks():
         P.check("every window has one address", all(port_of(P, n) == port for n in W))
         P.cli("alice", "stop")
         for n in W:
-            P.see(n, "Huddle on this computer stopped", ms=20000)
+            P.see(n, "Huddle stopped at", ms=20000)
             shot(P, n, "stopped")
-        P.check("the keyboard lands on Try now", all(ev(P, n, "document.activeElement?.textContent") == "Try now" for n in W),
+        P.check("the keyboard lands on Try now", all(ev(P, n, "document.activeElement?.textContent") == "Retry now" for n in W),
                 [ev(P, n, "document.activeElement?.textContent") for n in W])
         P.check("the bar fits each width (nothing wider than the window)",
                 all(ev(P, n, "document.getElementById('halt').scrollWidth<=innerWidth") for n in W))
@@ -480,7 +480,7 @@ def part_looks():
             shot(P, n, "back")
         P.cli("alice", "stop")
         for n in W:
-            P.see(n, "Huddle on this computer stopped", ms=20000)
+            P.see(n, "Huddle stopped at", ms=20000)
         def free():
             try:
                 socket.create_connection(("127.0.0.1", port), 0.3).close()
@@ -496,7 +496,7 @@ def part_looks():
             shot(P, n, "taken")
         P.check("the taken bar fits each width", all(ev(P, n, "document.getElementById('halt').scrollWidth<=innerWidth") for n in W))
         other.kill(); other.wait(); other = None
-        P.see("w720d", "Huddle on this computer stopped", ms=15000)
+        P.see("w720d", "Huddle stopped at", ms=15000)
         P.check("the other program let go: the page says Huddle is stopped again", True)
         subprocess.run([BIN, "page", "--app"], env=P.env("alice"), capture_output=True, timeout=120, stdin=subprocess.DEVNULL)
         P.check("once the other program let go, the windows came back", all(back_on_its_own(P, n, 40) for n in W),

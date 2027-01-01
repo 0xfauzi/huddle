@@ -514,7 +514,7 @@ def codex_part(ids):
         return [x for x in ev(name, "notice") if x.get("kind") == kind and text in x.get("text", "")]
 
     for event in ("session-start", "user-prompt-submit"):
-        r = hook(event, prompt="earlier turn")
+        r = hook(event, prompt="prior turn")
     S = [None]
 
     def own_session():
@@ -575,7 +575,7 @@ def codex_part(ids):
     check("codex: bob joins and gets the live stream", until(lambda: info("cxb", "live").get("host") == "alice", 45),
           text_of(out_of("cxb"))[-1500:])
     check("codex: and sees the turn from before it went live, from alice's hooks", until(
-        lambda: any(r.get("prompt") == "earlier turn" and r.get("by") == "alice" for r in rows("cxb", "earlier")), 30),
+        lambda: any(r.get("prompt") == "prior turn" and r.get("by") == "alice" for r in rows("cxb", "earlier")), 30),
         text_of(out_of("cxb"))[:1500])
 
     # A turn alice types in her Codex terminal.
@@ -813,7 +813,7 @@ try:
         os.makedirs(proj)
         with open(os.path.join(proj, CLAUDE_ID + ".jsonl"), "w") as f:
             f.write(json.dumps({"type": "user", "sessionId": CLAUDE_ID, "cwd": REPO, "permissionMode": "acceptEdits",
-                                "message": {"role": "user", "content": "earlier turn"}}) + "\n")
+                                "message": {"role": "user", "content": "prior turn"}}) + "\n")
             f.write(json.dumps({"type": "assistant", "sessionId": CLAUDE_ID, "cwd": REPO,
                                 "message": {"role": "assistant", "model": "fake-model-1",
                                             "content": [{"type": "text", "text": "earlier reply"}]}}) + "\n")

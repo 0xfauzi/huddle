@@ -590,7 +590,7 @@ def check_busy(W):
         if g.get("loose"):
             raise Step(f"{name}: a message line runs back in time: {g['loose']}")
     plat = got["day-busy-platform-1440"]["waits"]
-    for want in ("bob asks for your approval", "Your Claude asks you"):
+    for want in ("bob requests your approval", "Your Claude is asking you"):
         if not any(want in w for w in plat):
             raise Step(f"platform at 1440 does not show {want!r}: {plat}")
     if not any("wrote to your Claude Code" in w for w in plat):
@@ -618,7 +618,7 @@ def check_quiet(W):
         {"name": "day-none-ring", "js": pick(0), "eval": "(()=>{const q=s=>document.querySelector(s)?.getBoundingClientRect(),n=q('#cv .nw'),r=q('#nonesess svg [data-ring],#nonesess svg circle'),b=q('#nonesess .en button');return n&&r&&b?{off:Math.abs(r.x+r.width/2-n.x),level:Math.abs(r.y+r.height/2-b.y-b.height/2),right:b.x>n.x}:null})()"},
         {"name": "day-one-1440", "js": pick(1), "eval": LOOK},
         {"name": "day-one-400", "w": 400, "h": 900, "js": pick(1), "eval": LOOK}])
-    if not re.search(r"Nothing ran in \S+ today", got["day-none-1440"]):
+    if not re.search(r"No sessions in \S+ today", got["day-none-1440"]):
         raise Step("the empty day: " + got["day-none-1440"][:300])
     ring = got["day-none-ring"]
     if not ring or ring["off"] > 2 or ring["level"] > 4 or not ring["right"]:

@@ -382,7 +382,7 @@ class Robot:
                 # (a panel opened for another person or project keeps its own draft)
                 self.draft[who] = self.ev(who, "document.querySelector('#wtext9').value")
         t = self.words(who)
-        self.P.fill(who, "What you write", t)
+        self.P.fill(who, "Message", t)
         self.draft[who] = t
 
     def look(self, who):

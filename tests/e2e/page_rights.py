@@ -138,7 +138,7 @@ def part_give():
         bob, carol = person_of(v, "bob"), person_of(v, "carol")
         P.check("alice: bob can be given a right; carol cannot, because they compared no words",
                 bob and bob["can_give"] and bob["projects"] == ["api"] and carol and not carol["can_give"]
-                and carol["why_not"]["kind"] == "words" and "Compare words with carol" in carol["why_not"]["words"], v)
+                and carol["why_not"]["kind"] == "words" and "Verify carol" in carol["why_not"]["words"], v)
         ss = v["sessions"]
         P.check("alice: her two sessions of the week are offered, newest first, in project api, each with a name",
                 [s["line"] for s in ss] == ["Say what went wrong in plain words", "Make 409 final and add a test"]
@@ -238,7 +238,7 @@ def part_give():
                 vc)
         r = api(P, "carol", "grant", "alice", "watch-full", "api", 30)
         P.check("carol's give is refused before any window, in the page's words",
-                not r["ok"] and r["why"] == "words" and "Compare words with alice first" in r["error"]
+                not r["ok"] and r["why"] == "words" and "Verify alice first" in r["error"]
                 and not os.path.exists(os.path.join(P.hh("carol"), "confirm-text")), r)
         r = api(P, "carol", "revoke", "0" * 26)
         P.check("carol takes back what she does not have: nothing happens", r["ok"] and r["v"]["taken"] == [], r)
@@ -287,7 +287,7 @@ def part_person():
         m = (r.get("v") or {}).get("machines") or []
         P.check("reach bob now: xps answered, directly, with how long it took", r["ok"] and len(m) == 1
                 and m[0]["machine"] == "xps" and m[0]["reached"] and m[0]["link"] == "direct"
-                and m[0]["said"] == "Answered, directly." and m[0]["was_online"], r)
+                and m[0]["said"] == "Connected directly." and m[0]["was_online"], r)
         P.cli("carol", "stop", timeout=60)
         r = api(P, "alice", "reach", "carol")
         m = (r.get("v") or {}).get("machines") or []
@@ -297,7 +297,7 @@ def part_person():
         r = api(P, "alice", "reach", "dave")
         P.check("reach someone not in the team: refused in plain words", not r["ok"] and "No one called dave" in r["error"], r)
         r = api(P, "alice", "reach", "alice")
-        P.check("reach yourself: refused, pointing to This computer", not r["ok"] and "This computer" in r["error"], r)
+        P.check("reach yourself: refused, pointing to This computer", not r["ok"] and "This machine" in r["error"], r)
     except Step as e:
         P.check("the part ran to its end", False, e)
     finally:
@@ -424,7 +424,7 @@ def part_project():
         r = api(P, "alice", "projectRepo", "api", "acme/web", False)
         text, st = window(P, "alice", r, cancel=True)
         P.check("alice takes acme/web out: the window names the rules that stop counting; cancelled",
-                "Take acme/web out of project api" in text and "changes and commands waited for bob" in text
+                "Remove acme/web from project api" in text and "changes and commands waited for bob" in text
                 and st.get("state") != "confirmed", text + json.dumps(st))
         P.check("cancelled: acme/web is still in api, on bob's daemon too",
                 "acme/web" in projects("alice")["repos"] and "acme/web" in projects("bob")["repos"])
@@ -480,18 +480,18 @@ def part_rules():
                                input=json.dumps(pl).encode(), capture_output=True, timeout=60)
             return r.returncode, r.stdout.decode()
         P.click("alice", "Project", within="Zoom", withinRole="navigation")
-        P.click("alice", "Settings of api: people, repositories, rules")
-        P.see("alice", "Before an agent acts", ms=20000)
+        P.click("alice", "api settings: members, repositories, approval rules")
+        P.see("alice", "Approval rules", ms=20000)
         t = P.text("alice")
         P.check("with no rule: nothing waits for anyone else, and Claude Code asks as its own settings say",
-                "Nothing waits" in t and P.B("count", "alice", role="button", name="What waits: Git push waits",
+                "No approval rules" in t and P.B("count", "alice", role="button", name="What waits: Git push waits",
                                              pressed=False).get("value")
                 and "Claude Code uses its own permission settings. Project rules here add on top." in t,
-                t[t.find("Before an agent acts"):][:600])
+                t[t.find("Approval rules"):][:600])
         P.shot("alice", "rules-none")
-        P.click("alice", "What waits: Shell commands", within="What waits", withinRole="group")
+        P.click("alice", "What waits: Shell commands", within="Require approval for", withinRole="group")
         P.see("alice", "Shell commands", ms=20000)
-        P.click("alice", "What waits: Edits & commands", within="What waits", withinRole="group")
+        P.click("alice", "What waits: Edits & commands", within="Require approval for", withinRole="group")
         P.see("alice", "Edits & commands", ms=20000)
         P.check("moving the band up, from commands to changes and commands, is set at once with no window",
                 until(lambda: set((gate_of() or {}).get("rules") or []) == {"writes", "class:shell"}, 10)
@@ -502,7 +502,7 @@ def part_rules():
         P.check("a new rule waits for alice herself, set at once with no window", g.get("approvers") == ["@you"]
                 and P.B("count", "alice", role="radio", name="You", checked=True).get("value")
                 and "prompt via Huddle, so matching calls are denied." in t
-                and not P.code_shown("alice", ms=1500), [g, t[t.find("Before an agent acts"):][:700]])
+                and not P.code_shown("alice", ms=1500), [g, t[t.find("Approval rules"):][:700]])
         P.shot("alice", "rules-you")
         code, out = push("toolu_r1")
         P.check("her agent's push: Claude Code is told to ask her, in a mode its own settings would let it run",
@@ -584,13 +584,13 @@ def part_end():
         P.check("alice's rules: commands wait", r["ok"], r)
         # anyone she lets approve may say yes, and she let nobody: the project's panel says so, once
         P.click("alice", "Project", within="Zoom", withinRole="navigation")
-        P.click("alice", "Settings of api: people, repositories, rules")
-        P.see("alice", "Before an agent acts", ms=20000)
+        P.click("alice", "api settings: members, repositories, approval rules")
+        P.see("alice", "Approval rules", ms=20000)
         nobody = lambda: P.text("alice").count("Nobody may approve")
         until(lambda: nobody() > 0, 15)
         t = P.text("alice")
         P.check("alice's panel says once that nobody may approve, so these calls are refused at once",
-                nobody() == 1 and "Nobody may approve here now, so these calls are refused." in t, t[t.find("Before an agent acts"):][:900])
+                nobody() == 1 and "Nobody may approve here now, so these calls are refused." in t, t[t.find("Approval rules"):][:900])
         P.shot("alice", "nobody-approves")
         l = api(P, "alice", "loosens", "api", None, True)
         P.check("what ending api would drop, asked before", l["ok"] and l["v"]["window"]
@@ -705,7 +705,7 @@ def part_health():
     P = world("health", sessions=False)
     try:
         P.do("alice", "click", text="Team", exact=True)
-        P.click("alice", "This computer")
+        P.click("alice", "This machine")
         P.see("alice", "Not found here")
         P.click("alice", "other agent", loose=True)  # folded: the names open as chips
         P.click("alice", "Codex")
@@ -735,8 +735,8 @@ def part_health():
         P.click("alice", "Network, storage & leaving")
         P.click("alice", "Approval log")
         P.see("alice", "The rules:")
-        P.click("alice", "Settings of api")
-        P.see("alice", "Before an agent acts")
+        P.click("alice", "api settings")
+        P.see("alice", "Approval rules")
         P.check("the record of approvals leads to the project's Settings", True)
         P.shot("alice", "record-settings")
     except Step as e:

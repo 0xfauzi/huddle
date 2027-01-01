@@ -27,7 +27,7 @@ def part_reload():
     try:
         L.live_pair(P)
         time.sleep(1)
-        P.fill("alice", "What should Claude do?", "a thought not sent")
+        P.fill("alice", "Prompt Claude…", "a thought not sent")
         lost = []
         for k in range(10):
             w = ("alice", "bob")[k % 2]
@@ -57,7 +57,7 @@ def part_back():
     try:
         L.live_pair(P)
         time.sleep(1)
-        P.fill("alice", "What should Claude do?", "a thought not sent")
+        P.fill("alice", "Prompt Claude…", "a thought not sent")
         for tab in ("Project", "Team", "Session", "Turn"):
             P.click("alice", tab)
             time.sleep(1)
@@ -70,7 +70,7 @@ def part_back():
         P.click("alice", "Session")
         time.sleep(1)
         n = L.ev(P, "alice", "history.length")
-        P.fill("bob", "Suggest something to alice", "one more")
+        P.fill("bob", "Suggest a prompt to alice…", "one more")
         P.click("bob", "Suggest to alice")
         P.see("alice", "one more")
         time.sleep(2)
@@ -95,7 +95,7 @@ def part_press():
         L.live_pair(P)
         time.sleep(1)
         for k in range(3):
-            P.fill("alice", "What should Claude do?", f"held press {k}")
+            P.fill("alice", "Prompt Claude…", f"held press {k}")
             L.ev(P, "alice", "setTimeout(()=>{document.body.style.paddingRight='%dpx'},250)" % (16 * ((k + 1) % 2)))
             P.do("alice", "hold", role="button", name="Send to Claude", ms=700)
             try:
@@ -106,14 +106,14 @@ def part_press():
             P.check(f"press {k}, held while the width changes, is sent", ok, L.ev(P, "alice", "document.querySelector('#msg').value"))
         # what stands above grows under the press, so the button slides from under a pointer that kept still
         for k in range(3):
-            P.fill("alice", "What should Claude do?", f"slid press {k}")
+            P.fill("alice", "Prompt Claude…", f"slid press {k}")
             L.ev(P, "alice", "setTimeout(()=>{document.querySelector('#msg').style.minHeight='%dpx'},250)" % (180 + 90 * k))
             P.do("alice", "hold", role="button", name="Send to Claude", ms=700)
             time.sleep(4)
             got = P.text("alice").count(f"fake reply to: slid press {k}")
             P.check(f"press {k}, with the button sliding away under it, is sent once", got == 1, f"{got} answers")
         # another button stood at this very place a moment ago: the press is not taken, and the button says so; the next is
-        P.fill("alice", "What should Claude do?", "came under the hand")
+        P.fill("alice", "Prompt Claude…", "came under the hand")
         time.sleep(1.5)
         L.ev(P, "alice", """(()=>{const S=()=>document.querySelector('#send'),r=S().getBoundingClientRect(),x=document.createElement('button');
           x.id='stood';x.style.cssText=`position:fixed;left:${r.x}px;top:${r.y}px;width:${r.width}px;height:${r.height}px`;document.querySelector('#next').append(x);
@@ -128,7 +128,7 @@ def part_press():
         P.see("alice", "fake reply to: came under the hand", ms=8000)
         P.check("the next press is taken", True)
         # a press that is moved off the button is given up, as everywhere
-        P.fill("alice", "What should Claude do?", "given up")
+        P.fill("alice", "Prompt Claude…", "given up")
         L.ev(P, "alice", """(()=>{const b=document.querySelector('#send'),r=b.getBoundingClientRect(),o=(x,y)=>({bubbles:true,isPrimary:true,button:0,clientX:x,clientY:y});
           b.dispatchEvent(new PointerEvent('pointerdown',o(r.x+9,r.y+9)));document.body.dispatchEvent(new PointerEvent('pointerup',o(r.x-200,r.y+200)));return 1})()""")
         time.sleep(1)
@@ -148,13 +148,13 @@ def part_room():
     try:
         L.live_pair(P)
         P.B("size", "alice", width=1440, height=900)
-        P.fill("alice", "What should Claude do?", "RUN: " + " && ".join(f"echo checked line {i} of the notes" for i in range(9)))
+        P.fill("alice", "Prompt Claude…", "RUN: " + " && ".join(f"echo checked line {i} of the notes" for i in range(9)))
         P.click("alice", "Send to Claude")
-        P.see("alice", "Do not allow", ms=30000)
+        P.see("alice", "Deny", ms=30000)
         time.sleep(1.5)
         b = L.ev(P, "alice", box)
         P.check("the command shows whole, Allow once on", b == {"whole": True, "yes": "Allow once", "off": False, "seen": True}, b)
-        P.fill("alice", "What should Claude do?", "And after that, please look at the notes again. " * 9)
+        P.fill("alice", "Prompt Claude…", "And after that, please look at the notes again. " * 9)
         time.sleep(1)
         b = L.ev(P, "alice", box)
         P.check("a long prompt, in the box under the drawing, takes nothing from the command", b["whole"] and b["seen"], b)
@@ -164,7 +164,7 @@ def part_room():
         P.check("in a narrow, low window under a long prompt the command scrolls and every answer stays in the window", not b["whole"] and b["seen"], b)
         P.check("seen whole before, it is not held again", b["yes"] == "Allow once" and not b["off"], b)
         P.shot("alice", "room-long-prompt")
-        P.fill("alice", "What should Claude do?", "")
+        P.fill("alice", "Prompt Claude…", "")
         P.B("size", "alice", width=1440, height=900)
         time.sleep(1)
         b = L.ev(P, "alice", box)
@@ -185,7 +185,7 @@ def part_next():
     try:
         L.live_pair(P)
         time.sleep(1)
-        P.fill("alice", "What should Claude do?", "Wait a while\nRUN: sleep 14; echo waited")
+        P.fill("alice", "Prompt Claude…", "Wait a while\nRUN: sleep 14; echo waited")
         P.click("alice", "Send to Claude")
         P.see("alice", "Wants to run", ms=30000)
         time.sleep(1)
@@ -195,7 +195,7 @@ def part_next():
         run = L.ev(P, "alice", "document.querySelector('#map .ran')?.innerText||''")
         P.check("a command that runs now is not said to have run", run.endswith("is running"), run)
         for text in ("a second one, meanwhile", "and a third"):
-            P.fill("alice", "What should Claude do?", text)
+            P.fill("alice", "Prompt Claude…", text)
             P.click("alice", "Send to Claude")
         P.see("alice", "Goes to Claude next", ms=5000)
         time.sleep(1)

@@ -107,7 +107,7 @@ def part_waits():
         # alice's live session, started from her page
         P.open_huddle("alice")
         P.click("alice", "Project")
-        P.click("alice", "Start a session")
+        P.click("alice", "New session")
         P.click("alice", "a folder")
         P.fill("alice", "Another folder, as its full path", code)
         P.click("alice", "Check it")
@@ -130,8 +130,8 @@ def part_waits():
         P.shot("bob", "ask-shown")
         P.shot("alice", "ask-project")
         P.click("alice", "Session")
-        P.see("alice", "You, next", ms=20000)
-        P.see("alice", "bob asks to join api-claude", ms=20000)
+        P.see("alice", "Next prompt", ms=20000)
+        P.see("alice", "bob asked to join api-claude", ms=20000)
         fit = until(lambda: (lambda f: f if f == "fits" else None)(header_fits(P, "alice")), 5) or header_fits(P, "alice")
         P.check("on her session's page, the header's line of what waits keeps to its row, beside the tabs", fit == "fits",
                 fit)
@@ -152,7 +152,7 @@ def part_waits():
         P.do("alice", "size", width=1440, height=900)
         js(P, "alice", "[...document.querySelectorAll('#waits button')].find(b=>b.textContent==='Let bob join')"
                         ".click();1")
-        P.see("alice", "into the window", ms=20000)
+        P.see("alice", "in Huddle\u2019s", ms=20000)
         fit = header_fits(P, "alice")
         P.check("... with Huddle's window code in it too", fit == "fits", fit)
         P.shot("alice", "ask-code")
@@ -171,13 +171,13 @@ def part_waits():
         P.see("bob", "Can I join api-claude?", ms=10000)  # what he asked her about this session stands there
         P.fill("bob", "Write to alice, on alice\u2019s Huddle page, about api-claude", "Sorry about the crash! Want me to try again tomorrow?")
         P.click("bob", "Send to alice")
-        P.see("alice", "bob wrote to you", ms=30000)
+        P.see("alice", "bob messaged you", ms=30000)
         P.see("bob", "On alice\u2019s page since", ms=20000)
         time.sleep(4)
         P.check("what bob wrote about her open session shows in alice's header line, and stays not seen",
                 (lambda r: "not seen" in r and "alice saw it" not in r)(js(P, "bob",
                 "[...document.querySelectorAll('#side ol.mx9 li')].find(e=>e.textContent.includes('Sorry about the crash'))"
-                "?.innerText||''")) and "bob wrote to you" in (js(P, "alice",
+                "?.innerText||''")) and "bob messaged you" in (js(P, "alice",
                 "document.getElementById('waits')?.innerText") or ""), P.text("bob")[:800])
         title = js(P, "alice", "document.title")
         P.check("... and her page's title counts it", title.startswith("(1)"), title)
@@ -188,7 +188,7 @@ def part_waits():
         P.click("alice", "Project")
         js(P, "alice", "document.querySelector('#who button[data-w=\"bob\"]').click();1")
         P.shot("alice", "person-panel")
-        P.click("alice", "Write to bob")
+        P.click("alice", "Message bob")
         if not until(lambda: js(P, "alice", "!!document.querySelector('#wtext9')?.offsetParent"), 10):
             raise Step("alice: Write to bob opened no write panel")
         time.sleep(1)
@@ -223,14 +223,14 @@ def part_waits():
         t = P.text("alice")
         P.check("one message from each one's agent: each is whole, and says whose agent wrote it and that it waits for her",
                 all(f"{p}\u2019s Claude Code wrote to your Claude Code in api-claude" in t for p in ("bob", "carol"))
-                and "Claude Code gets it only if you give it." in t, t[:1500])
+                and "Claude Code only sees this if you deliver it." in t, t[:1500])
         P.shot("alice", "held")
         # she says not now to carol's and keeps bob's
         js(P, "alice", "(()=>{const b=[...document.querySelectorAll('#map button,#waits button,button')].filter(b=>(b.textContent||b.getAttribute('aria-label'))==='Not now');"
                        "const c=b.find(b=>{let e=b;while(e&&!/wrote to your/.test(e.innerText))e=e.parentElement;return e&&/parser change/.test(e.innerText)&&!/flaky/.test(e.innerText)});c.click();return 1})()")
         P.see("alice", "Is the parser change ready to merge?", ms=20000, not_=True)
         P.check("the one she did not answer still waits, with its answers",
-                "The login test is flaky again." in P.text("alice") and "Give it to Claude Code" in P.text("alice"),
+                "The login test is flaky again." in P.text("alice") and "Deliver to Claude Code" in P.text("alice"),
                 P.text("alice")[:900])
         P.shot("alice", "held-refused-one")
         told = until(lambda: (lambda t: t if "refused your message" in t else None)(agents[1].tool("check_inbox")), 30)
@@ -240,13 +240,13 @@ def part_waits():
         # ---- edge: alice answers bob from Team: the drawing ends where the page's words do ----
         P.cli("bob", "send", "alice", "Can you review my branch?")
         P.see("alice", "Can you review my branch?", ms=30000)
-        P.click("alice", "Answer")
+        P.click("alice", "Reply")
         time.sleep(1.5)
         line = js(P, "alice", "(()=>{const w=document.getElementById('waits');return w.hidden?'':w.innerText})()")
         P.check("with Answer open beside it, the header line does not say the message the panel quotes",
                 "review my branch" not in (line or ""), line)
-        P.fill("alice", "What you write", "Yes, after lunch.")
-        P.click("alice", "Send the answer")
+        P.fill("alice", "Message", "Yes, after lunch.")
+        P.click("alice", "Send reply")
         P.see("alice", "Answered at", ms=20000)
         time.sleep(1)
         edge = js(P, "alice", "(()=>{const g=document.querySelector('#side9 svg.mw9g,#side svg.mw9g')"
@@ -258,7 +258,7 @@ def part_waits():
 
         # ---- edit: a long change keeps its buttons in sight ----
         P.click("alice", "Session")
-        P.fill("alice", "What should Claude do?", "EDIT: src/lib.rs 20")
+        P.fill("alice", "Prompt Claude…", "EDIT: src/lib.rs 20")
         P.click("alice", "Send to Claude")
         P.see("alice", "Scroll to the end to allow", ms=30000)
         box = js(P, "alice", "(()=>{const b=[...document.querySelectorAll('#stop button')].filter(x=>/allow/i.test("
@@ -285,11 +285,11 @@ def part_waits():
                             "?.disabled===false")
         P.check("... and once the whole change was seen, Allow once can be pressed", on is True, on)
         time.sleep(1)  # (an answer counts once the request has been in sight a moment)
-        P.click("alice", "Do not allow")
+        P.click("alice", "Deny")
         P.see("alice", "Wants to edit this file", ms=20000, not_=True)
 
         # ---- an edit between lines it keeps: the change reads as a change, the kept lines as kept ----
-        P.fill("alice", "What should Claude do?", "INSERT: src/lib.rs 2")
+        P.fill("alice", "Prompt Claude…", "INSERT: src/lib.rs 2")
         P.click("alice", "Send to Claude")
         P.see("alice", "Wants to edit this file", ms=30000)
         df = js(P, "alice", "[...document.querySelectorAll('#stop .df div')].map(d=>[d.className,d.textContent])")
@@ -298,11 +298,11 @@ def part_waits():
                 and any(c == "cx" and "pub fn a()" in t for c, t in df), df)
         P.shot("alice", "edit-kept")
         time.sleep(1)
-        P.click("alice", "Do not allow")
+        P.click("alice", "Deny")
         P.see("alice", "Wants to edit this file", ms=20000, not_=True)
 
         # ---- gate: carol's five minutes, and a wait that ends when the hook stops ----
-        P.fill("alice", "What should Claude do?", "RUN: ls -la src")
+        P.fill("alice", "Prompt Claude…", "RUN: ls -la src")
         P.click("alice", "Send to Claude")
         P.see("alice", "for carol to approve this", ms=30000)
         look = js(P, "alice", "(()=>{const b=document.querySelector('#stop');return [b.className,getComputedStyle(b)"
@@ -317,7 +317,7 @@ def part_waits():
                 "waiting for your answer" not in P.text("alice"), P.text("alice")[:1500])
         P.open_huddle("carol")
         P.click("carol", "Project")
-        P.see("carol", "alice asks for your approval", ms=30000)
+        P.see("carol", "alice requests your approval", ms=30000)
         P.click("carol", "Team")
         P.see("carol", "alice asks you to approve: api-claude wants to run ls -la src", ms=20000)
         P.check("carol's Team says what alice's session wants, in the notification's words, not 'a command'", True)
@@ -328,7 +328,7 @@ def part_waits():
         P.click("bob", "Project")
         if js(P, "bob", "!!document.querySelector('#side,#side9')"):
             P.click("bob", "Close")  # (the panel bob wrote in stands where the day's right column is)
-        P.see("bob", "Waits for carol", ms=30000)
+        P.see("bob", "Waiting for carol", ms=30000)
         P.check("bob, in the project but not its approver, sees that alice's session waits for carol",
                 "to approve a command, until" in P.text("bob"), P.text("bob")[:1500])
         P.shot("bob", "gated-bob")
@@ -337,13 +337,13 @@ def part_waits():
         for pid in hooks:
             os.kill(pid, signal.SIGKILL)
         P.see("alice", "for carol to approve this", ms=30000, not_=True)
-        P.see("carol", "alice asks for your approval", ms=30000, not_=True)
+        P.see("carol", "alice requests your approval", ms=30000, not_=True)
         P.check("when the hook stops waiting, the wait is gone from alice's page and from carol's", True)
         # the stand-in then asks its host, as Claude Code does
-        P.see("alice", "Do not allow", ms=30000)
+        P.see("alice", "Deny", ms=30000)
         time.sleep(1.2)  # (an answer counts once the request has been in sight a moment)
-        P.click("alice", "Do not allow")
-        P.see("alice", "Do not allow", ms=20000, not_=True)
+        P.click("alice", "Deny")
+        P.see("alice", "Deny", ms=20000, not_=True)
 
         # ---- followed: bob asks to join carol's session, which is not live ----
         agents[1].prompt("Look at the parser")
@@ -356,8 +356,8 @@ def part_waits():
         # one press asks, also for a session that is not live
         P.see("bob", "Asked carol to let you join api-claude.", ms=10000)
         P.click("carol", "Team")
-        P.see("carol", "bob asks to join api-claude", ms=30000)
-        P.see("carol", "Let bob watch it", ms=10000)
+        P.see("carol", "bob asked to join api-claude", ms=30000)
+        P.see("carol", "Let bob watch", ms=10000)
         P.check("an ask about carol's session that is not live has Let bob watch it on her page", True)
         P.shot("carol", "followed")
         P.click("carol", "Seen")
@@ -380,11 +380,11 @@ def part_waits():
         P.check("... and it waits on his page no more", t is not None, t)
         # a request to alice and a suggestion from bob at once: both are drawn on her project day
         P.click("alice", "Session")
-        P.fill("alice", "What should Claude do?", "INSERT: src/lib.rs 2")
+        P.fill("alice", "Prompt Claude…", "INSERT: src/lib.rs 2")
         P.click("alice", "Send to Claude")
         P.see("alice", "Wants to edit this file", ms=30000)
         P.click("bob", "Session")
-        P.fill("bob", "Suggest something to alice", "Also check the README.")
+        P.fill("bob", "Suggest a prompt to alice…", "Also check the README.")
         P.click("bob", "Suggest to alice")
         P.click("alice", "Team")
         P.see("alice", "Your Claude Code in api-claude wants to", ms=20000)
@@ -402,9 +402,9 @@ def part_waits():
                 all("README" in c[1] for c in drawn) and (bool(drawn) or "suggests" in line), [claimed, line])
         P.shot("alice", "request-and-suggestion")
         P.click("alice", "Session")
-        P.see("alice", "Do not allow", ms=20000)
+        P.see("alice", "Deny", ms=20000)
         time.sleep(1.2)
-        P.click("alice", "Do not allow")
+        P.click("alice", "Deny")
         P.see("alice", "Wants to edit this file", ms=20000, not_=True)
         P.click("alice", "Session")
         P.click("alice", "Let drive", ms=20000)
@@ -413,20 +413,20 @@ def part_waits():
                 "wait for carol" in (w or "") and "cannot answer them" not in (w or ""), (w or "")[:900])
         P.click("bob", "Session")
         P.take_wheel("bob")
-        P.fill("bob", "What should Claude do?", "RUN: cargo test login")
+        P.fill("bob", "Prompt Claude…", "RUN: cargo test login")
         P.click("bob", "Send to Claude")
         time.sleep(1)
         if "took the wheel" in P.text("bob"):
             P.click("bob", "Send to Claude")
         P.click("carol", "Project")
-        P.see("carol", "bob asks for your approval", ms=30000)
-        P.see("carol", "bob drives alice\u2019s api-claude.", ms=5000)
+        P.see("carol", "bob requests your approval", ms=30000)
+        P.see("carol", "bob is driving alice\u2019s api-claude.", ms=5000)
         P.click("carol", "Team")
         P.see("carol", "bob drives alice\u2019s api-claude, which wants to run cargo test login. bob asks you to approve it.", ms=10000)
         P.check("carol's page says bob asks, in alice's session: not that alice asks", "alice asks" not in P.text("carol"),
                 P.text("carol")[:800])
         P.click("carol", "Project")
-        P.click("carol", "Open the window")
+        P.click("carol", "Open dialog")
         text = allow_in_window(P, "carol")
         P.check("Huddle's window says bob drives it", "Driven by: bob" in text, text[:800])
         P.see("carol", "You allowed it at", ms=45000)
@@ -441,11 +441,11 @@ def part_waits():
             a.close()
         agents = []
         P.cli("carol", "stop")
-        P.see("carol", "Huddle on this computer stopped", ms=30000)
+        P.see("carol", "Huddle stopped at", ms=30000)
         P.click("bob", "Project")
         js(P, "bob", "document.querySelector('#who button[data-w=\"carol\"]').click();1")
-        P.click("bob", "Write to carol")
-        P.fill("bob", "What you write", "The parser test passes here.")
+        P.click("bob", "Message carol")
+        P.fill("bob", "Message", "The parser test passes here.")
         P.click("bob", "Send to carol")
         P.see("bob", "Waits on your computer since", ms=30000)
         P.see("bob", "It goes to carol when their computer is back.", ms=5000)

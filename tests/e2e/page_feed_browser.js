@@ -40,12 +40,12 @@ const A = {
   const shot = n => p.screenshot({ path: `${process.env.FEED_SHOTS || out}/${n}.png` });
 
   // ---- nothing yet ----
-  check('nothing yet: the day says so, once, and no account stands there empty', await until(async () => /Nothing ran in web today/.test(await text('#proj')) && !(await acct()), 20), await text('#proj'));
+  check('nothing yet: the day says so, once, and no account stands there empty', await until(async () => /No sessions in web today/.test(await text('#proj')) && !(await acct()), 20), await text('#proj'));
   await shot('nothing');
   check('nothing yet: no session is said to run', !/Running now|Working|Idle/.test(await text('#proj')), await text('#proj'));
   // ---- only a mailbox ----
   cli('bob', ['listen', '--as', 'inbox', '--wait', '0'], DIRS.bob);
-  check('only a mailbox: its row says that it is one, whose, and claims no work for it', await until(async () => /bob\u2019s terminal mailbox/.test(await row(/inbox/)), 30) && !/Running now|Working|Idle|[Cc]hanged|Last news|last news/.test(await row(/inbox/)), await row(/inbox/));
+  check('only a mailbox: its row says that it is one, whose, and claims no work for it', await until(async () => /bob\u2019s terminal mailbox/.test(await row(/inbox/)), 30) && !/Running now|Working|Idle|[Cc]hanged|Last update|last activity/.test(await row(/inbox/)), await row(/inbox/));
   await shot('mailbox');
 
   // ---- bob's session, as alice's page shows it ----
@@ -54,7 +54,7 @@ const A = {
   check('bob\u2019s change reaches the account without a reload', await until(async () => /bob\u2019s .+ changed cart\.ts/.test(await acct()), 30), await acct());
   check('bob\u2019s row says that his session runs and what it changed', await until(async () => /(Running now|Working|Idle)/.test(await row(/bob\u2019s computer/)) && /Changed cart\.ts/.test(await row(/bob\u2019s computer/)), 20), await row(/./));
   // the account is one press away from the top of the day, which says how many of its lines are new
-  check('at the top: What happened, which goes to the account', await until(async () => /What happened/.test(await people()), 20) && await p.evaluate(async () => { const b = document.querySelector('#who .hap9go button'), r0 = b.getBoundingClientRect(); b.click(); await new Promise(r => setTimeout(r, 900)); const r = document.querySelector('#feed9 .hap9l').getBoundingClientRect(); return r0.bottom < 140 && r.bottom <= innerHeight + 1; }), await people());
+  check('at the top: What happened, which goes to the account', await until(async () => /Activity/.test(await people()), 20) && await p.evaluate(async () => { const b = document.querySelector('#who .hap9go button'), r0 = b.getBoundingClientRect(); b.click(); await new Promise(r => setTimeout(r, 900)); const r = document.querySelector('#feed9 .hap9l').getBoundingClientRect(); return r0.bottom < 140 && r.bottom <= innerHeight + 1; }), await people());
   check('nothing the day says is said a second time above it', !(await p.evaluate(() => !!document.querySelector('#hap9top,.hap9now'))), '');
   await shot('one-session');
   const body = await p.evaluate(() => document.body.innerText);
@@ -181,11 +181,11 @@ const A = {
   const order = await p.evaluate(() => { const ids = [...document.querySelectorAll('#feed9 .hap9r')].map(e => e.dataset.id), ts = [...document.querySelectorAll('#feed9 .hap9r time')].map(e => Date.parse(e.getAttribute('datetime'))); return { dup: ids.length - new Set(ids).size, sorted: ts.every((t, i) => !i || t >= ts[i - 1]), n: ids.length }; });
   check('no line twice', order.dup === 0, JSON.stringify(order));
   check('lines in time order', order.sorted, JSON.stringify(order));
-  check('the gap is said as a gap', /could not reach Huddle from \d\d:\d\d to \d\d:\d\d/.test(await acct()), await acct());
+  check('the gap is said as a gap', /reach Huddle from \d\d:\d\d to \d\d:\d\d/.test(await acct()), await acct());
 
   // ---- bob's computer away ----
   cli('bob', ['stop']);
-  check('the people\u2019s line and bob\u2019s row say that bob is away', await until(async () => /bob.*away/.test(await people()) && /bob is away/.test(await row(/bob\u2019s computer/)), 50), await people() + await row(/./));
+  check('the people\u2019s line and bob\u2019s row say that bob is away', await until(async () => /bob.*away/.test(await people()) && /bob is offline/.test(await row(/bob\u2019s computer/)), 50), await people() + await row(/./));
   await shot('away');
 
   // ---- long words: a long prompt and long file names stay on their lines ----

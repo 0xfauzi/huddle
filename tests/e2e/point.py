@@ -95,7 +95,7 @@ def go(P):
     P.check("alice's Turn view marks line 11 in bob's colour",
             until(lambda: ev(P, "alice", "(()=>{const e=document.querySelector('#map .pl9.pt9');return !!e&&e.dataset.n==='11'})()"), 10), "")
     L.shot(P, "alice", "pointed")
-    P.click("alice", "Put in my prompt")
+    P.click("alice", "Add to prompt")
     box = ev(P, "alice", "document.querySelector('#msg')?.value||''")
     P.check("Put in my prompt only fills alice's box", box.startswith("retry.py line 11 (return call()): "), box)
     ev(P, "alice", "(()=>{const t=document.querySelector('#msg');t.focus();t.select();document.execCommand('delete')})()")
@@ -126,7 +126,7 @@ def go(P):
     time.sleep(3)
     point(P, "bob", 7, "and this one inside the loop")
     P.check("bob reads that carol's Huddle is too old to see points",
-            until(lambda: "carol\u2019s Huddle is too old to see points." in P.text("bob"), 15), P.text("bob")[-700:])
+            until(lambda: "carol\u2019s Huddle version is too old to see points." in P.text("bob"), 15), P.text("bob")[-700:])
     P.check("alice reads bob's new point, and only it", until(lambda: "bob points at retry.py, line 7" in P.text("alice"), 15)
             and "line 11, in Claude" not in P.text("alice"), P.text("alice")[-700:])
 
@@ -134,7 +134,7 @@ def go(P):
     ev(P, "bob", "(()=>{const l=[...document.querySelectorAll('#map pre.cb .pl9')].find(e=>e.dataset.n==='9');"
                  "l.scrollIntoView({block:'center'});l.dispatchEvent(new MouseEvent('mouseover',{bubbles:true}))})()")
     P.click("bob", "Point here", ms=5000)
-    P.fill("bob", "Why you point at line 9", "half a thought")
+    P.fill("bob", "Why you\u2019re pointing at line 9", "half a thought")
     L.send(P, "alice", "Say thanks")
     P.check("the point fades when the next turn ends",
             until(lambda: "bob points at" not in P.text("alice") and "has faded" in P.text("bob"), 30), P.text("bob")[-500:])

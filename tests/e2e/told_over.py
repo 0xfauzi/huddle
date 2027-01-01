@@ -55,7 +55,7 @@ def main():
         if not until(lambda: "api" in P.cli("bob", "project"), 30):
             raise Step("bob is not in api")
         P.open_huddle("alice")
-        P.click("alice", "Start a session", ms=30000)
+        P.click("alice", "New session", ms=30000)
         P.click("alice", "a folder")
         P.fill("alice", "Another folder, as its full path", code)
         P.click("alice", "Check it")
@@ -94,7 +94,7 @@ def main():
         P.do("bob", "eval", js="HUD.screens.write.sendToPerson('alice','Can I join api-claude? Only after lunch though',"
                                f"{{session:{json.dumps(sid)},ask:true}}).then(()=>1)")
         P.check("... one with words of his own still waits to be read",
-                until(lambda: any("bob wrote to you" in x for x in waits(P, "alice")["w"]) or None, 15) is not None,
+                until(lambda: any("bob messaged you" in x for x in waits(P, "alice")["w"]) or None, 15) is not None,
                 waits(P, "alice"))
         api(P, "alice", "seen(HUD.told.waits.find(x=>x.kind==='message').key.slice(6))")
         nothing(P, "... until she says she saw it")

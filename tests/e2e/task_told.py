@@ -55,14 +55,14 @@ def main():
         second_computer(P)
         P.open_huddle("alice")
         P.do("alice", "eval", js="HUD.nav.project('api');1")
-        P.see("alice", "Ask for work")
+        P.see("alice", "Assign task")
 
         # 1. asked while bob's computer is away; it comes back with a Huddle too old for tasks
         title = "Review the login redirect change"
         P.cli("bob", "stop", timeout=60)
         S.until(lambda: "bob" in P.cli("alice", "team") and not re.search(
             r"direct \d|relay \d", P.cli("alice", "team").split("  bob ", 1)[-1][:200]), 60)
-        P.click("alice", "Ask for work")
+        P.click("alice", "Assign task")
         P.fill("alice", "Title", title)
         P.fill("alice", "Goal", "Check that the redirect keeps the next parameter.")
         P.click("alice", "Send to bob")
@@ -128,10 +128,10 @@ def main():
         P.open_huddle("bob")
         behind(P, "bob")
         two = idof(P.cli("alice", "task", "ask", "bob", "Bump the TLS library", "--project", "api"))
-        leads("bob", "alice asked you for work in api", ("Bump the TLS library", title))  # (told of both at once)
+        leads("bob", "alice assigned you a task in api", ("Bump the TLS library", title))  # (told of both at once)
         behind(P, "alice")
         P.cli("bob", "task", "decline", two, "No time this week.")
-        leads("alice", "bob declined work you asked for in api", ("Bump the TLS library",))
+        leads("alice", "bob declined your task in api", ("Bump the TLS library",))
 
         # 3. what alice reads on one of her two computers is read on the other
         unread = "(HUD.told?.news||[]).filter(t=>/^bob declined /.test(t.title)).length"

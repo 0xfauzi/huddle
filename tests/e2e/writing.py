@@ -43,8 +43,8 @@ def run(P):
         raise Step("alice's page has no live session open")
     # 1. bob types: alice sees that he writes, not his words.
     ev(P, "bob", "(()=>{const t=document.querySelector('#msg');t.focus();t.select();document.execCommand('insertText',false,%s);return 1})()" % json.dumps(SECRET))
-    ok = until(lambda: "is writing" in P.text("alice"), 6)
-    P.check("alice sees that bob is writing", ok, P.text("alice")[-300:])
+    ok = until(lambda: "typing" in P.text("alice"), 6)
+    P.check("alice sees that bob is typing", ok, P.text("alice")[-300:])
     P.check("alice does not see bob's words", SECRET not in P.text("alice"))
     P.shot("alice", "writing-mark")
     ev(P, "bob", "(()=>{const t=document.querySelector('#msg');t.focus();t.select();document.execCommand('insertText',false,%s);return 1})()" % json.dumps(WORDS))
@@ -126,8 +126,8 @@ def draft():
         P = S.Part("draft-away", {"alice": "mbp", "bob": "xps"})
         try:
             L.live_pair(P, drive=False)
-            for who, other, want in (("bob", "alice", "alice\u2019s computer is not connected now: nobody sees your words until it is back."),
-                                     ("alice", "bob", "bob is not connected now, and will see your words once back.")):
+            for who, other, want in (("bob", "alice", "alice\u2019s machine is offline—nobody sees your draft until it reconnects."),
+                                     ("alice", "bob", "bob is offline and will see your draft once back.")):
                 shows(P, who, WORDS)
                 P.check(f"{who} shows the words, {other} reads them", until(lambda: WORDS in P.text(other), 10), P.text(other)[-400:])
                 pid, said, old = P.pid(other), False, None
@@ -147,10 +147,10 @@ def draft():
                 P.check(f"{other}'s computer asleep: {who}'s page never calls its Huddle too old", not old, (old or "")[-500:])
                 P.check("... and says what is so", said, P.text(who)[-500:])
                 if who == "bob":  # (long asleep, the link is said lost: he joins again)
-                    until(lambda: "Join again" in P.text("bob") or "not connected now" not in P.text("bob"), 30)
+                    until(lambda: "Rejoin" in P.text("bob") or "not connected now" not in P.text("bob"), 30)
                     time.sleep(2)
-                    if "Join again" in P.text("bob"):
-                        P.click("bob", "Join again")
+                    if "Rejoin" in P.text("bob"):
+                        P.click("bob", "Rejoin")
                         until(lambda: "Suggest to alice" in P.text("bob"), 20)
         except Exception as e:
             P.check("ran", False, f"{type(e).__name__}: {e}")

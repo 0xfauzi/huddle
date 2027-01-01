@@ -149,18 +149,18 @@ def body():
             c and c[0] == c[1] and c[2] == "var(--mid)", c)
 
     # answering one thread from the page; drafts kept per thread
-    press("alice", "Answer")  # the first thread's
+    press("alice", "Reply")  # the first thread's
     write("alice", "Half a note about the clock")
     js("alice", "document.activeElement?.blur();1")
     btn = js("alice", "[...document.querySelectorAll('#side .an9 button')].length")
     js("alice", "document.querySelectorAll('#side .an9 button')[%d].click();1" % (btn - 1))
     empty = field()
     write("alice", "Thanks, the buffer change is good to merge.")
-    sent = press("alice", "Send the answer")
+    sent = press("alice", "Send reply")
     got = b1.inbox_until("buffer change is good", 20)
     P.check("an answer from the page reaches bob's agent as the answer to his message",
             sent and "buffer change is good" in got and r3b in got, got[-400:])
-    press("alice", "Answer")
+    press("alice", "Reply")
     back = field()
     P.check("a half written answer stays with its thread", empty == "" and back == "Half a note about the clock",
             [empty, back])
@@ -228,7 +228,7 @@ def body():
     until(lambda: "cache" in P.cli("alice", "held"), 20)
     P.open_huddle("alice")
     told = until(lambda: js("alice", "document.querySelector('#tell')?.innerText||''"), 15) or ""
-    P.check("opened again, the page says a message is held", "held for you" in told, told)
+    P.check("opened again, the page says a message is held", "held for review" in told, told)
 
     # cleared: gone from the conversation and the day at once
     P.cli("alice", "history", "clear")
