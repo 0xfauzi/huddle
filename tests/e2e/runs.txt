@@ -96,6 +96,7 @@ page_threads.py
 intent.py
 invited.py
 both_write.py
+both_restart.py
 page_invited.py
 page_live_motion.py
 rights_end.py goes out

@@ -40,9 +40,8 @@ or keeps someone out. Everything else is written here and does not hold anything
 - An invitation opened on a computer whose Huddle is newer than the maker's says the maker's computer did not answer,
   not that its Huddle is too old to make one.
 - A folder without a git remote cannot be invited into; the start refuses it in words rather than offering to add one.
-- Writing together: a host restart ends the session as before, so both_write.py checks a guest's restart and lost link,
-  not the host's; and the forged checks use the page's API and a stale signature, not a frame replayed on the wire
-  (the unit tests in src/daemon/joined.rs cover a replayed frame).
+- Writing together: the e2e checks of forged acts (both_write.py) use the page's API and a stale signature, not a frame
+  replayed on the wire (the unit tests in src/daemon/joined.rs cover a replayed frame).
 - Writing together: the other e2e parts stand each Huddle in for one without live-write-v1 (page_story.Part, write=False),
   so they keep testing the wheel an older guest gets; only both_write.py runs the new default.
 - A handover being written: once on GitHub's slow machine, twelve redraws moved the page by 450 px while it was open
