@@ -15,11 +15,6 @@ or keeps someone out. Everything else is written here and does not hold anything
   out during a turn, and Codex.
 - After the first full release: replaying a finished session, and viewing the page from another device (which needs a
   design for who may see what before anything is built).
-- Notification choices per project (issue 23): the writer of a message reads "it waits on their page" when any one of
-  the person's projects is muted or quiet now, not only the project the message belongs to. It says less, never more,
-  but it is less exact than it could be.
-- A finished turn of a session in no project never reaches the screen: there is no project to choose it in.
-- Quiet hours are typed as 24-hour times (22:00); "10pm" is refused with a line that says how to write it.
 - The theme's own check (`theme/check.js` beside the prototypes) was not at hand in this container, so the project
   panel's new part was checked by eye at 200% only.
 - Work asked for: taking someone out of a project does not bump the tasks' sequence; the page reads again when the

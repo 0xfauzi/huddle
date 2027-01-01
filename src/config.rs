@@ -82,6 +82,10 @@ pub struct NotifyConfig {
     /// Teammates who write to this person while it is quiet are told so (off: they are not).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub tell_quiet: bool,
+    /// A session of the person's own, on this computer and in no project, finished its turn: shown. One in a project
+    /// shows where that project chose it (`ProjectNotify::finished`).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub finished: bool,
     /// `[notify.projects.<name>]`: what of each project reaches this computer's screen, as this person chose here
     /// (never sent to anyone). A project with no entry: `ProjectNotify::default()`.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
@@ -106,7 +110,7 @@ pub struct ProjectNotify {
     /// Nothing of the project reaches the screen.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub mute: bool,
-    /// Quiet every day from this local time (`HH:MM`) to `quiet_to`; both empty: never. What waits is told once
+    /// Quiet every day from this local time (`minutes`: `22:00`, `10pm`) to `quiet_to`; both empty: never. What waits is told once
     /// when it ends, as after `quiet_until`.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub quiet_from: String,
@@ -128,14 +132,32 @@ impl Default for ProjectNotify {
     }
 }
 
-/// `HH:MM` as minutes of the day.
-pub fn minutes(hhmm: &str) -> Option<u32> {
-    let (h, m) = hhmm.split_once(':')?;
-    if h.len() != 2 || m.len() != 2 {
-        return None;
-    }
-    let (h, m) = (h.parse::<u32>().ok()?, m.parse::<u32>().ok()?);
+/// A time of day as people write it, as minutes of the day: `22:00`, `8:00`, `10pm`, `10 PM`, `10:30 p.m.`. A number
+/// alone is none: `8` may mean the morning or the evening.
+pub fn minutes(t: &str) -> Option<u32> {
+    let t: String = t.to_lowercase().chars().filter(|c| !c.is_whitespace() && *c != '.').collect();
+    let (t, half) = match (t.strip_suffix("am"), t.strip_suffix("pm")) {
+        (Some(t), _) => (t, Some(0)),
+        (_, Some(t)) => (t, Some(12)),
+        _ => (t.as_str(), None),
+    };
+    let (h, m) = match t.split_once(':') {
+        Some((h, m)) if m.len() == 2 => (h, m),
+        None if half.is_some() => (t, "00"),
+        _ => return None,
+    };
+    let num = |s: &str| s.parse::<u32>().ok().filter(|_| s.len() <= 2 && s.bytes().all(|b| b.is_ascii_digit()));
+    let (h, m) = (num(h)?, num(m)?);
+    let h = match half {
+        Some(half) => (1..=12).contains(&h).then_some(h % 12 + half)?,
+        None => h,
+    };
     (h < 24 && m < 60).then_some(h * 60 + m)
+}
+
+/// The time `t` means, as Huddle says it (`22:00`); as written where it is none.
+pub fn clock(t: &str) -> String {
+    minutes(t).map_or_else(|| t.to_string(), |m| format!("{:02}:{:02}", m / 60, m % 60))
 }
 
 impl ProjectNotify {
@@ -760,6 +782,27 @@ pub fn off_by(folder: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_time_of_day_is_read_as_people_write_it() {
+        for (t, says) in [
+            ("22:00", "22:00"),
+            ("8:05", "08:05"),
+            ("10pm", "22:00"),
+            ("10 pm", "22:00"),
+            ("10:30 PM", "22:30"),
+            ("7 a.m.", "07:00"),
+            ("12am", "00:00"),
+            ("12 pm", "12:00"),
+        ] {
+            assert_eq!(clock(t), says, "{t}");
+        }
+        for t in ["", "8", "22", "24:00", "13pm", "0am", "10:5", "10:60pm", "pm", "+1:00", "ten"] {
+            assert_eq!(minutes(t), None, "{t}");
+        }
+        let night = ProjectNotify { quiet_from: "10pm".into(), quiet_to: "8 am".into(), ..Default::default() };
+        assert!(night.quiet_at(23 * 60) && night.quiet_at(7 * 60) && !night.quiet_at(12 * 60));
+    }
 
     #[test]
     fn a_workspace_page_address_and_no_screen_read_and_fail_closed() {

@@ -567,7 +567,8 @@ by anyone near the screen). "Quiet" is no, an hour or until tomorrow (8:00), and
 This computer is a switch; a choice of four or fewer stands open; where Huddle's window cannot open, the side that
 shows teammates more cannot be chosen, and the page says so. When
 quiet ends, what came meanwhile and still waits is told once, together ("While it was quiet"). The tab's count is
-there whatever is chosen. `[notify] show`, `quiet_until`, `tell_quiet` in config.toml.
+there whatever is chosen. "A turn of yours ends" shows the finished turns of sessions in no project (off until chosen);
+those of a project are chosen in its panel. `[notify] show`, `quiet_until`, `tell_quiet`, `finished` in config.toml.
 
 **Choosing, per project** (issue 23; the project's panel, "On this computer's screen"; `src/web/notice.js`). One switch for
 all of it, in the heading (off: "Nothing of api shows"), and under it one for each kind: "Something waits for you" (a
@@ -575,7 +576,7 @@ request to answer or a message held; on), "Someone asks you to look or to join" 
 "Work you asked for moves on" (blocked, finished or declined; on). Then "Quiet hours": switched on, 22:00 to 08:00, on
 a bar whose two ends are pulled or moved with the arrows by a quarter of an hour, in this computer's time. All of it is
 the person's, on this computer only, in config.toml (`[notify.projects.api]`, keys `waits`, `finished`, `asks`, `answers`,
-`mute`, `quiet_from`, `quiet_to`); it never travels to teammates and needs no window, as it gives nobody more.
+`mute`, `quiet_from`, `quiet_to`; written there by hand, a time may be `22:00` or `10pm`, and is shown as 22:00); it never travels to teammates and needs no window, as it gives nobody more.
 - *Only the screen.* What is not shown still waits on the page, where it always does: its row, the tab's count and its
   place. A request is answered, refused or runs out by its deadline as before; no right, window or approval reads a
   project choice (`foryou.rs`, `gate`, is only asked before the computer's own notification). Finished turns are in
@@ -585,16 +586,18 @@ the person's, on this computer only, in config.toml (`[notify.projects.api]`, ke
   those projects is not muted, has its kind chosen (where it is one of the four kinds) and is not in its quiet hours.
   What is none of the four kinds (the wheel, a guest who came, what became of a suggestion) is kept off the screen
   by Mute and quiet hours only. Something of no project (a message to the person's own mailbox, a session in no
-  project) is kept off the screen only by the computer's own choices above, except a finished turn, which shows only
-  where a project chose it. Something only of projects this computer is no longer in is not shown at all.
+  project) is kept off the screen only by the computer's own choices above; a finished turn shows only where it was
+  chosen. Something only of projects this computer is no longer in is not shown at all.
 - *Quiet hours.* What comes during them and still waits is told once when they end ("While it was quiet"); what was
   answered meanwhile is not. Muted is never told later.
 - *A teammate's link.* When a teammate's computer drops off and comes back, nothing they let one join is told again,
   and a guest whose link drops and joins again within 30 minutes is not told as having come in again.
 - *Tasks.* One asked of the person counts as `asks`, what became of one they asked for as `answers` (`cat_of` in
   `foryou.rs`).
-- The writer of a message to a person whose project is muted or quiet now reads that it waits on that person's page
-  (as with quiet above), never that it showed.
+- The writer of a message to a session in a project that is muted or quiet now reads that it waits on that person's page
+  (as with quiet above), never that it showed, and never why. A project the writer is not in changes nothing of it. A
+  writer in two projects, one of them kept off the screen, reads the same in both: else the two together would tell them
+  which one the person muted, or its quiet hours.
 
 **Writing to someone who is quiet.** By default the writer is not told that the person is quiet: the writer reads what
 is true of any message to a person, that it waits on their page. Being quiet says where a person is (away, busy, asleep),

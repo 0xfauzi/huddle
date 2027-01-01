@@ -58,6 +58,7 @@ places.py --small
 timeline.py
 page_feed.py
 page_notify.py
+page_notify.py choices
 reach_boxes.py
 reach_when.py
 reach_health.py

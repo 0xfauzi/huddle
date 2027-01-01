@@ -335,8 +335,8 @@ enum Gate {
 /// computer is in shows when one of them lets it and is not quiet; one about only projects it left never shows.
 fn gate(t: &Thing, cfg: &crate::config::NotifyConfig, mine: &HashSet<String>, minute: u32) -> Gate {
     if t.projects.is_empty() {
-        // A finished turn is told only where a project chose it.
-        return if t.cat == Some("finished") { Gate::Never } else { Gate::Show };
+        // A finished turn of a session in no project is told where the person chose it for those.
+        return if t.cat == Some("finished") && !cfg.finished { Gate::Never } else { Gate::Show };
     }
     let mut later = false;
     for p in t.projects.iter().filter(|p| mine.contains(*p)) {
@@ -1069,11 +1069,12 @@ impl Daemon {
     }
 
     /// The turns of this person's own sessions on this computer that finished since the last look, as things for the
-    /// screen: only where a project of theirs has chosen to be told (`finished`), else the reading only moves on.
+    /// screen: only where they chose to be told, in a project or for the sessions in none (`finished`), else the reading
+    /// only moves on.
     fn foryou_finished(&self, projects_of: &HashMap<String, Vec<String>>) -> Vec<Thing> {
         let after = self.foryou.lock().unwrap().act_after;
         let cfg = self.cfg().notify.clone();
-        let wanted = cfg.projects.values().any(|p| p.finished && !p.mute);
+        let wanted = cfg.finished || cfg.projects.values().any(|p| p.finished && !p.mute);
         let read = {
             let g = self.inner.lock().unwrap();
             if after == 0 || !wanted {
@@ -1579,6 +1580,10 @@ mod tests {
         assert_eq!(gate(&t("finished", &["api"]), &cfg, &mine, 600), Gate::Never);
         assert_eq!(gate(&t("finished", &[]), &cfg, &mine, 600), Gate::Never);
         assert_eq!(gate(&t("message", &[]), &cfg, &mine, 600), Gate::Show);
+        // a finished turn in no project, chosen for those: no project's turns come with it
+        cfg.finished = true;
+        assert_eq!(gate(&t("finished", &[]), &cfg, &mine, 600), Gate::Show);
+        assert_eq!(gate(&t("finished", &["api"]), &cfg, &mine, 600), Gate::Never);
         // a project left: never, whatever was chosen
         assert_eq!(gate(&t("approval", &["old"]), &cfg, &mine, 600), Gate::Never);
         // muted: never; another project of the same session still tells it
