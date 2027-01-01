@@ -282,7 +282,7 @@ END;
 ";
 
 const ACTIVITY_COLS: &str =
-    "id, origin, session, seq, at, person, label, agent, repo, kind, tool, class, target, received_at";
+    "id, origin, session, seq, at, person, label, agent, repo, kind, tool, class, target, received_at, branch";
 
 /// One session of the activity log, summed up: see [`Store::activity_spans`].
 #[derive(Debug, Clone, PartialEq)]
@@ -537,6 +537,10 @@ impl Store {
         // The folder a session of this machine's ran in, for the page (recorded from phase 9 on; older rows have none).
         if !db.prepare("SELECT 1 FROM pragma_table_info('activity_sessions') WHERE name='cwd'")?.exists([])? {
             db.execute("ALTER TABLE activity_sessions ADD COLUMN cwd TEXT", [])?;
+        }
+        // The branch an event's folder was on (older rows, and teammates' older Huddles, have none).
+        if !db.prepare("SELECT 1 FROM pragma_table_info('activity') WHERE name='branch'")?.exists([])? {
+            db.execute("ALTER TABLE activity ADD COLUMN branch TEXT", [])?;
         }
         // The `ts` of the member entry that was verified (see `verify::Record`). Rows from before it get 0, which no
         // entry has, so those machines show as changed until verified again.
@@ -2001,7 +2005,7 @@ impl Store {
         {
             let mut insert = transaction.prepare_cached(
                 "INSERT OR IGNORE INTO activity (origin, session, seq, at, person, label, agent, repo, kind, tool, class,
-                 target, received_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
+                 target, received_at, branch) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)",
             )?;
             for e in events {
                 let w = &e.ev;
@@ -2018,7 +2022,8 @@ impl Store {
                     w.tool,
                     w.class,
                     w.target,
-                    e.received_at
+                    e.received_at,
+                    w.branch
                 ])?;
                 if n == 1 {
                     ids.push(transaction.last_insert_rowid());
@@ -2664,6 +2669,7 @@ fn activity_event(r: &Row) -> rusqlite::Result<Event> {
             tool: r.get(10)?,
             class: r.get(11)?,
             target: r.get(12)?,
+            branch: r.get(14)?,
         },
     })
 }
@@ -3583,6 +3589,7 @@ mod tests {
                 tool: Some("Edit".into()),
                 class: Some("edit".into()),
                 target: Some("src/lib.rs".into()),
+                branch: None,
             },
         }
     }

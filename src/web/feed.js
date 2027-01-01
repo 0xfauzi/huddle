@@ -120,7 +120,8 @@ function put(el,nodes,more=''/* what the drawing does not show, but holds */){co
 const cur=()=>ui.proj&&C.proj().find(p=>p.name===ui.proj)||null;
 const whose=P=>kept('w\n'+P.name,()=>{const L=[...LINES.values()].filter(l=>inProject(l,P));return[[...new Set(L.map(l=>l.person))].filter(p=>p!==C.me()).sort(),[...new Set(L.map(l=>l.agent))].sort()]});
 /* the repositories, branches and files there are to choose from; one alone is no choice. A branch is the one its turn
-   began on, where this computer keeps that turn; of the others it is not known, and that is a choice too. The files
+   began on, where this computer keeps that turn; a teammate's, the one their computer says it was on (an older Huddle says none). Where it is not known, that is a
+   choice too. The files
    are those changed last, each by as much of its path as tells it apart */
 const FILES=20;
 const wheres=P=>kept(['f',P.name,ui.repo,ui.branch,ui.file].join('\n'),()=>wheres0(P));
@@ -160,6 +161,10 @@ function list9(items){const was=LIST.was9||new Map(),now=new Map();let at=LIST.f
  for(const[k,o]of was)if(now.get(k)?.el!==o.el)o.el.remove();at=LIST.firstChild;
  for(const{el}of now.values()){if(el===at)at=at.nextSibling;else LIST.insertBefore(el,at)}
  while(at){const n=at.nextSibling;at.remove();at=n}LIST.was9=now}
+/* the strands follow the choice: one with no line in the list steps back, where it stands. What waits for the reader
+   never does, nor the right column of any row, and a row pointed at is whole again (page.css, .fdq9) */
+function quiet(P){const on=narrowed()?new Set(rows(P).map(r=>r.session)):null;
+ for(const e of document.querySelectorAll('#cv>section.sess[data-s]'))e.classList.toggle('fdq9',!!on&&!on.has(e.dataset.s)&&!!sessOf(e.dataset.s)&&!e.querySelector('.tm-blk')&&!(C.view()?.waiting||[]).some(w=>w.session===e.dataset.s))}
 /* read upward to the first line drawn: those before it come, and what one reads stays where it is */
 function earlier(){const P=cur();if(!P||rows(P).length<=SHOW)return;const y=LIST.scrollHeight-LIST.scrollTop;SHOW+=PAGE;ui.painting=true;list9(build(P));const d=LIST.scrollHeight-LIST.scrollTop-y;if(Math.abs(d)>1)LIST.scrollTop+=d;ui.painting=false}
 function paint(){const P=cur();if(!P||!SEC||!SEC.isConnected)return;const keep=LIST?LIST.scrollTop:0,wasEnd=atEnd();
@@ -174,6 +179,7 @@ function paint(){const P=cur();if(!P||!SEC||!SEC.isConnected)return;const keep=L
  ui.painting=true;list9(any?R:[{k:'none',w:P.name+narrowed(),f:()=>h('li',{cls:'hap9e'},narrowed()?`Nothing that happened in ${P.name} today matches what you chose.`:`Nothing happened in ${P.name} today.`)},...R]);
  NOTE=NOTE||h('p',{cls:'hap9t'});
  /* the parts themselves stay where they are: one put in anew loses the keyboard's place and where it was scrolled to */
+ quiet(P);
  PICK=PICK||h('div',{cls:'hap9k'});const choose=narrowed()||rows(P).length>MANY;put(PICK,choose?[filters(P)]:[],choose?[...whose(P).flat(),...Object.values(wheres(P)).flat(2)].join('|'):''/* a closed choice does not show what can be chosen */);
  LEFT=LEFT||h('div',{cls:'hap9a'},h('h2',{id:'hap9h'},'What happened today'),PICK,LIST,NOTE);NOTE.hidden=!any;
  if(LEFT.parentNode!==SEC)SEC.replaceChildren(LEFT);

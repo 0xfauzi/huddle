@@ -3142,6 +3142,7 @@ mod tests {
             tool: None,
             class: None,
             target: None,
+            branch: None,
         };
         let cursor = Cursor { session: event.session.clone(), after: 3 };
         for w in [

@@ -1108,7 +1108,10 @@ Each agent session's hooks log typed events: `start`, `prompt`, `tool`, `stop` a
 classes go between machines as strings checked against fixed lists (`KINDS`, `CLASSES`), not as enum variants, so a
 value an older reader doesn't know can't make it fail a whole frame. An event (`WireEvent`) has an opaque session id (a
 ULID made by the machine that hosts the session, never the agent's own key), a number per session, a time, a label,
-the agent, the repository, the kind, and for a tool call its tool name, class and target. No field holds free text.
+the agent, the repository, the kind, and for a tool call its tool name, class and target. It may also have the branch
+the session's folder was on, only when that folder is a checkout of the event's own repository (whoever sees events of
+another one is not told), and only a plain name (`activity::plain_branch`); the field is optional, older builds neither
+send nor read it, and no agent is shown it. No field holds free text.
 
 Only the daemon that hosts a session gives it its id and numbers (`activity_sessions`, keyed by the agent key, which
 stays on that machine), so only that machine writes that session's log. An event names no origin and no person: the

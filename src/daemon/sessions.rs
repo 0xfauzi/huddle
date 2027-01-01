@@ -557,7 +557,8 @@ impl Daemon {
         if text.is_some() {
             return Ok(HookReply { text, ids, ..Default::default() });
         }
-        if let Some(input) = h.activity {
+        if let Some(mut input) = h.activity {
+            input.on = self.activity_on(h.cwd.as_deref()).await;
             let known = {
                 let g = self.inner.lock().unwrap();
                 self.label_of(&g, &key)?
@@ -727,7 +728,7 @@ impl Daemon {
             keep,
             through_reason,
             codex_home,
-            activity,
+            mut activity,
             seen: _,
             claude: _,
             subagent: _,
@@ -761,6 +762,10 @@ impl Daemon {
         }
         // Only in folders that are on (again): it left the one that is off.
         self.inner.lock().unwrap().off.remove(&key);
+        if let Some(input) = activity.as_mut().filter(|_| event != "doing") {
+            let lives = self.inner.lock().unwrap().live.get(&key).map(|l| l.reg.cwd.clone());
+            input.on = self.activity_on(cwd.as_deref().or(lives.as_deref())).await;
+        }
         if event == "end" {
             // Hosting it ends with it.
             self.joined_session_ended(&key);
@@ -2394,6 +2399,7 @@ mod tests {
             activity: Some(ActivityInput {
                 tool: (event == "tool").then(|| "Edit".into()),
                 targets: if event == "tool" { vec!["src/lib.rs".into()] } else { Vec::new() },
+                on: None,
             }),
             ..claude_hook("a", event)
         };
@@ -2525,7 +2531,7 @@ mod tests {
         std::fs::create_dir_all(elsewhere.join(".git")).unwrap();
         let call = |cwd: &str, targets: Vec<String>| HookCall {
             cwd: Some(cwd.into()),
-            activity: Some(ActivityInput { tool: Some("Edit".into()), targets }),
+            activity: Some(ActivityInput { tool: Some("Edit".into()), targets, ..Default::default() }),
             ..claude_hook("a", "tool")
         };
         d.hook(call(&elsewhere.display().to_string(), vec!["acquisition-plan.md".into()])).await.unwrap();
@@ -2540,6 +2546,55 @@ mod tests {
             [(None, Some("acquisition-plan.md")), (Some("acme/api"), Some("src/lib.rs")), (Some("acme/api"), None)]
         );
         let _ = std::fs::remove_dir_all(&elsewhere);
+    }
+
+    #[tokio::test]
+    async fn an_event_says_the_branch_of_its_own_repository_only_and_the_one_it_is_on_now() {
+        let d = Arc::new(super::super::test_daemon(Default::default()));
+        let dir = |name: &str| {
+            let at = std::env::temp_dir().join(format!("huddle-branch-{}", ulid::Ulid::generate())).join(name);
+            std::fs::create_dir_all(&at).unwrap();
+            let run = std::process::Command::new("git").arg("-C").arg(&at).args(["init", "-q", "-b", "one"]).status();
+            assert!(run.unwrap().success());
+            at
+        };
+        let (api, other) = (dir("api"), dir("other"));
+        let on = |at: &std::path::Path, b: &str| {
+            std::fs::write(at.join(".git/HEAD"), format!("ref: refs/heads/{b}\n")).unwrap();
+        };
+        let git =
+            GitInfo { root: Some(api.display().to_string()), repo: Some("api".into()), branch: Some("one".into()) };
+        d.register_quiet(None, claude("a"), git).unwrap();
+        let call = |cwd: &std::path::Path, targets: Vec<String>| HookCall {
+            cwd: Some(cwd.display().to_string()),
+            activity: Some(ActivityInput { tool: Some("Edit".into()), targets, ..Default::default() }),
+            ..claude_hook("a", "tool")
+        };
+        d.hook(call(&api, vec!["a.rs".into()])).await.unwrap();
+        on(&api, "feat/two");
+        d.hook(call(&api, vec!["a.rs".into()])).await.unwrap();
+        // Another repository's folder: its own branch with its own file, none with an event of the session's.
+        d.hook(call(&other, vec!["b.rs".into()])).await.unwrap();
+        d.hook(call(&other, Vec::new())).await.unwrap();
+        // A name that is not plain is left out.
+        on(&api, "say it out loud");
+        d.hook(call(&api, vec!["a.rs".into()])).await.unwrap();
+        let rows = activity_of(&d);
+        let got: Vec<(Option<&str>, Option<&str>)> =
+            rows.iter().map(|e| (e.ev.repo.as_deref(), e.ev.branch.as_deref())).collect();
+        assert_eq!(
+            got,
+            [
+                (Some("api"), Some("one")),
+                (Some("api"), Some("feat/two")),
+                (Some("other"), Some("one")),
+                (Some("api"), None),
+                (Some("api"), None),
+            ]
+        );
+        for at in [api, other] {
+            let _ = std::fs::remove_dir_all(at.parent().unwrap());
+        }
     }
 
     #[tokio::test]

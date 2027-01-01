@@ -95,13 +95,16 @@ impl Daemon {
                 "kind": kind,
                 "inside": inside,
             });
-            // Of the turn it was part of; where that is not known here (a teammate's session, before the first turn)
-            // it is null, never the branch the session is on now.
+            // Of the turn it was part of; of a teammate's session, the one its computer said it was on then. Where
+            // neither is known (an older Huddle there, before the first turn) it is null, never the branch of now.
+            line["branch"] = json!(e.ev.branch);
             if inside {
                 let bs = branches
                     .entry(e.ev.session.clone())
                     .or_insert_with(|| self.hist.with(|h| h.turn_branches(&e.ev.session)).unwrap_or_default());
-                line["branch"] = json!(branch_at(bs, e.ev.at, kind));
+                if let Some(b) = branch_at(bs, e.ev.at, kind) {
+                    line["branch"] = json!(b);
+                }
             }
             if kind == "change" {
                 line["file"] = json!(e.ev.target);

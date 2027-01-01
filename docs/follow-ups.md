@@ -3,7 +3,9 @@
 A fault stops a merge only when it loses someone's work, does something other than what was asked, weakens a safety rule,
 or keeps someone out. Everything else is written here and does not hold anything up.
 
-- Now and then a second press is needed when a button has moved in the quarter of a second before the first.
+- Now and then a second press is needed when a button has moved in the quarter of a second before the first: a guard,
+  so that nothing is answered by mistake. The button says so ("This just moved here. Press again."). What moves them is
+  a request or a line coming in above; to keep those from moving anything, the box would need room held for them always.
 - A stopped `huddle listen` mailbox in a folder its owner then turned off (`huddle folder <path> off`) refuses every
   message, also the owner's own: Huddle leaves offline sessions of an off folder out of who is there, and a live one
   cannot start there. The rule stays; what is missing is a sentence that names the folder instead of "no session called".
@@ -30,8 +32,6 @@ or keeps someone out. Everything else is written here and does not hold anything
 - Quiet hours are typed as 24-hour times (22:00); "10pm" is refused with a line that says how to write it.
 - The theme's own check (`theme/check.js` beside the prototypes) was not at hand in this container, so the project
   panel's new part was checked by eye at 200% only.
-- What happened today: a teammate's lines have no branch, as their computer does not send it; the strands of the day
-  are not narrowed with the lines.
 - A page reloaded three times within about half a second once said "This page closed" (GitHub, one run; not seen in 84
   tries here). Opening Huddle again brings it back and nothing is lost.
 - An invitation opened on a computer whose Huddle is newer than the maker's says the maker's computer did not answer,
@@ -72,13 +72,8 @@ or keeps someone out. Everything else is written here and does not hold anything
   value shows no choice pressed.
 - Two choices can hold more than four answers and still open a list: Of what in the summing up (projects and people),
   and the relay in Network (Choose a relay, no relay).
-- The feed's rows carry no action of their own today, only links to a session or a turn, so no icons appear at their end on
-  hover; when a row gets one (answer, write to its person), it goes there, quiet until hover or focus.
 - start.js still draws "and one more" as an underlined word on the start screen's header row; the page header has the kit's
   count instead. The start screen belongs to the way in.
-- kit.js: when a container is drawn again with replaceChildren, a kit control that is a direct child of it vanishes (K.stay
-  moves the old control into the new drawing, then the old children are removed, the moved one with them). Keeping it in
-  kit.js moved Allow on the session screen by 8 px (web.py), so the waits pill puts its controls in a span instead.
 - Four words are looked for on the local network by multicast (mDNS). With about ten Huddles started at once on one
   machine (page_start.py, all parts together) a search sometimes finds nobody in its 30 s; alone it works each time. Not
   yet measured on a real network with many Huddles. An invitation carries its own address and does not depend on this.

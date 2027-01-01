@@ -64,11 +64,15 @@ and the reference differ, this text decides. A rule that cannot hold is changed 
   whose sessions (the people in their colours, pressed again for everyone), what (All, Files, Turns, Starts and ends),
   which agent where there is more than one, and, only where there is more than one to choose from, in which repository, on
   which branch and changing which file (the 20 changed last, each by as much of its path as tells it apart). A line's
-  branch is the one its turn began on, which only the computer it ran on keeps: a teammate's is "a branch not known here",
-  never guessed, and with a branch chosen the lines left out for that are counted. What matches nothing says so ("Nothing
+  branch is the one its turn began on; a teammate's, the one their computer says it was on then, which goes only with an
+  event of that branch's own repository. Where none is known (an older Huddle there, a checkout on no branch, a name that
+  is not plain) it is "a branch not known here", never guessed, and with a branch chosen the lines left out for that are
+  counted. A
+  line has no action of its own: it says what is past, and who can be answered or written to has that at their row above. What matches nothing says so ("Nothing
   that happened in api today matches what you chose."), and "Show everything" (a cross, there only while something is
   chosen) takes all choices back in one press. A choice that fits one line stands open; a longer one opens a list. The
-  strands above are not narrowed. A line that reached this computer late keeps its own row and says when it came and from
+  strands above follow: a session with no line left in the list steps back where it stands (faint until pointed at), but
+  never one that waits for the reader, nor what any row offers in the right column. A line that reached this computer late keeps its own row and says when it came and from
   which computer; a time the page could not reach Huddle, or Huddle started again, is a line of its own. A teammate's
   session one is not in shows only that it started, the files it changed and that it ended, as its strand does.
 - What is true now is said once, on the day's rows, never in a list beside them: who runs, what waits, whose computer is
@@ -1023,7 +1027,7 @@ in a repository no project of this person's (shared with its owner) lists appear
   `kind`: `start`, `end`, `change` (an edit or write, `file`), and only for a session this person is in (`inside`):
   `prompt` (with the turn's first line and its time, from history) and `stop`. A teammate's event only where a project
   both computers are in lists its repository now. `told` is when it reached this computer; `here`, that this
-  computer's own hook saw it; `branch`, on `inside` lines, the branch its turn began on, null when not known; `up`, when this Huddle started (a change says it started again).
+  computer's own hook saw it; `branch`, the branch it was on (on `inside` lines, the one its turn began on), null when not known; `up`, when this Huddle started (a change says it started again).
 - `GET /api/view`: each session also has `overlaps: [{file, session, person, at}]`: for each file another person's
   session also changed (`also_changing`), that session's activity id, its person, and when the overlap was found (the
   later of the two changes); only where this person may see the other session. At most 50 a session.
