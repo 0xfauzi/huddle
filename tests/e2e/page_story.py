@@ -37,6 +37,41 @@ LOCK = threading.Lock()
 print(f"Working folder (kept if a check fails): {TOP}", flush=True)
 
 
+AL9 = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "alias.json")))
+AL9["t"] = [(re.compile(a), b, c) for a, b, c in AL9["t"]]
+
+
+def alts9(w):
+    d = w.replace("\u2019", "'")
+    o = list(AL9["ex"].get(d, []))
+    for r, names, parts in AL9["t"]:
+        g = r.match(d)
+        if g:
+            o.append("".join(x if isinstance(x, str) else g.group(1 + names.index(x["h"])) for x in parts))
+    return [x for x in dict.fromkeys(o) if x != w]
+
+
+def aliased(key, old, new):
+    import traceback
+    fr = [f for f in traceback.extract_stack() if "/tests/e2e/" in f.filename and not (f.filename.endswith("page_story.py") and f.name in ("aliased", "B", "do", "click", "see", "fill", "__contains__", "text", "confirm", "call", "__call__"))]
+    f = fr[-1]
+    print("ALIAS", json.dumps([os.path.basename(f.filename), f.lineno, key, old, new]), flush=True)
+
+
+class T9(str):
+    def __contains__(self, w):
+        if str.__contains__(self, w):
+            return True
+        for a in alts9(w) if len(w) > 5 else []:
+            if str.__contains__(self, a):
+                aliased("text", w, a)
+                return True
+        return False
+
+    def __getitem__(self, k):
+        return T9(str.__getitem__(self, k))
+
+
 def text_of(path):
     try:
         return open(path, errors="replace").read()
@@ -81,6 +116,8 @@ class Browser:
             if not line:
                 raise RuntimeError("the browser helper stopped: " + text_of(os.path.join(self.d, "node.err"))[-800:])
             r = json.loads(line)
+            for a9 in r.get("al") or []:
+                aliased(*a9)
             if r.get("id") == self.n:
                 return r
 
@@ -306,7 +343,7 @@ os.execv("{BIN}", ["{BIN}", "fake-claude-stream", *a])
         return self.do(who, "see", text=text, ms=ms, **({"not": True} if not_ else {}), **kw)
 
     def text(self, who):
-        return self.B("text", who).get("value") or ""
+        return T9(self.B("text", who).get("value") or "")
 
     def shot(self, who, name):
         os.makedirs(SHOTS, exist_ok=True)

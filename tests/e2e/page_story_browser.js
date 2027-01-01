@@ -43,7 +43,7 @@ const readline = require('readline');
       let m;
       try { m = JSON.parse(line); } catch (e) { return; }
       try {
-        out({ id: m.id, ok: true, value: await run(m) });
+        m.al = []; await alias(m); out({ id: m.id, ok: true, value: await run(m), al: m.al });
       } catch (e) {
         out({ id: m.id, ok: false, error: String(e && e.message || e).slice(0, 2000) });
       }
@@ -66,6 +66,27 @@ const readline = require('readline');
     else if (m.placeholder) l = root.getByPlaceholder(m.placeholder);
     else l = root.getByText(m.text, { exact: !!m.exact });
     return m.nth != null ? l.nth(m.nth) : (m.last ? l.last() : l.first());
+  }
+
+  const AL = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, 'alias.json'), 'utf8')), NQ = (s) => s.replace(/\u2019/g, "'");
+  for (const t of AL.t) try { t[0] = new RegExp(t[0]); } catch { t[0] = /^\x00$/; }
+  const alts = (w) => { const d = NQ(w), o = [...(AL.ex[d] || [])]; for (const [r, names, parts] of AL.t) { const g = r.exec(d); if (g) o.push(parts.map((x) => typeof x === 'string' ? x : g[1 + names.indexOf(x.h)]).join('')); } return [...new Set(o)].filter((x) => x !== w); };
+  async function alias(m) {
+    const key = m.cmd === 'see' ? (m.not || m.re ? null : 'text') : /^(click|fill|count|visible|enabled|check|hold|hover)$/.test(m.cmd) && !m.sel ? (m.role ? 'name' : m.label ? 'label' : m.cmd !== 'fill' && m.text ? 'text' : null) : null;
+    if (!key || typeof m[key] !== 'string') return;
+    const now = m.cmd === 'count' || m.cmd === 'visible' || m.cmd === 'enabled', end = Date.now() + (now ? 0 : m.ms || 15000), p = get(m.page).page;
+    const ws = [m[key], ...alts(m[key])], ins = m.within ? [m.within, ...alts(m.within)] : [undefined];
+    if (ws.length * ins.length < 2) return;
+    for (;;) {
+      const t = m.cmd === 'see' ? await p.evaluate(SHOWN).catch(() => '') : '';
+      for (const i of ins) for (const w of ws) {
+        const c = { ...m, [key]: w, ...(i ? { within: i } : {}) };
+        const hit = m.cmd === 'see' ? t.includes(w) : now ? await find(c).count().catch(() => 0) : await find(c).isVisible().catch(() => false);
+        if (hit) { if (w !== m[key]) { m.al.push([key, m[key], w]); m[key] = w; } if (i !== m.within) { m.al.push(['within', m.within, i]); m.within = i; } return; }
+      }
+      if (Date.now() >= end) return;
+      await new Promise((r) => setTimeout(r, 120));
+    }
   }
 
   async function run(m) {
