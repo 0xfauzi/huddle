@@ -2617,20 +2617,43 @@ mod tests {
             g.store.delivery_status("claude-code:z", &[id.into()]).unwrap()[0]["stage"].as_str().unwrap().to_string()
         };
         let carol = iroh::SecretKey::generate();
-        d.fate(&carol.public(), id, "rejected");
+        d.fate(&carol.public(), id, "rejected", None);
         assert_eq!(stage(), "queued", "a machine not in the team");
-        d.fate(&bob.public(), id, "deleted");
+        d.fate(&bob.public(), id, "deleted", None);
         assert_eq!(stage(), "queued", "a stage Huddle does not know");
-        d.fate(&bob.public(), id, "held");
+        d.fate(&bob.public(), id, "held", None);
         assert_eq!(stage(), "held");
-        d.fate(&bob.public(), id, "handed_to_agent");
+        d.fate(&bob.public(), id, "handed_to_agent", None);
         assert_eq!(stage(), "handed_to_agent");
-        d.fate(&bob.public(), id, "rejected");
+        d.fate(&bob.public(), id, "rejected", None);
         assert_eq!(stage(), "handed_to_agent", "never back from given");
-        d.fate(&bob.public(), id, "replied");
+        d.fate(&bob.public(), id, "replied", None);
         assert_eq!(stage(), "replied");
-        d.fate(&bob.public(), id, "held");
+        d.fate(&bob.public(), id, "held", None);
         assert_eq!(stage(), "replied", "never back from answered");
+    }
+
+    /// What the person wrote on another computer of theirs: the computer it went to says here too what became of it, and
+    /// nobody else's does. A unit test because no real Huddle speaks for a message it never had.
+    #[test]
+    fn what_became_of_a_message_written_on_another_computer_is_taken_from_the_one_it_went_to() {
+        let (d, bob) = with_bob(memory_store(), false);
+        let id = "01JA000000000000000000000A";
+        let m = Message { id: id.into(), from: d.addr("terminal"), to: "bob/terminal".into(), ..from_bob(&d, "x") };
+        let told = || {
+            let g = d.inner.lock().unwrap();
+            (g.store.mail_told(0).unwrap().contains(id), g.store.stage_of_mine(id).unwrap().map(|s| s.0))
+        };
+        d.inner.lock().unwrap().store.keep_mail(true);
+        d.inner.lock().unwrap().store.keep_mirror_sent(&m).unwrap();
+        assert_eq!(told(), (false, None), "only that it was written is known");
+        d.fate(&iroh::SecretKey::generate().public(), id, "seen", None);
+        d.fate(&bob.public(), id, "queued", None);
+        assert_eq!(told(), (false, None), "not in the team; and only one's own computer says it waits there");
+        d.fate(&bob.public(), id, "seen", None);
+        assert_eq!(told(), (true, Some("seen".into())));
+        d.fate(&bob.public(), id, "shown", None);
+        assert_eq!(told(), (true, Some("seen".into())), "never back");
     }
 
     #[test]

@@ -391,8 +391,10 @@ whether their page is open or not, and with their computer off (then it waits, a
   `shown` to the writer); seen, "alice saw it at 15:20."; answered, "alice answered at 15:21" (or "alice answered 3 times,
   the newest at 15:40"). With her computers away: "Waits on yours: alice's computers are away since 15:10. It goes when
   one is back." What an agent of one's own wrote to her and she refused: "Refused by alice at 15:26: alice refuses
-  messages from your agents. You can still write to alice." Written on another computer of one's own: "Written on mbp:
-  how far it went shows there."
+  messages from your agents. You can still write to alice." Written on another computer of one's own, it says
+  the same as there, with the same times: that computer tells it (`Wire::Fate` with `at`), and so does the one it went to,
+  also while the first is off. Not yet taken by any of hers: "Waits on mbp. It goes to alice when both are connected."
+  Where neither tells it (an older Huddle): "Written on mbp: how far it went shows there."
 - **One exchange.** "You and alice" on alice's place on Team (the person panel, after what alice may do): what the two
   wrote to each other, both sides in order, each on its writer's colour rule as Answer quotes a message, the last six
   with "N earlier"; under each of yours, how far it went; under each of theirs you answered, "You answered at 16:09 on
@@ -975,7 +977,7 @@ suggestion, driving, an approval, rights taken back, and leaving. Its parts run 
 Each of the other `tests/e2e/page_*.py` is one area of the page used the same way, against real daemons: back
 (`page_back.py`, `page_back_live.py`: restarts, crashes, a cut network, removal, reloads), cover (`page_cover.py`: what
 a day or a week came to, and the tour of `docs/page-coverage.md`), the project day (`page_day.py`), live sessions
-(`page_live.py`), the account under the day (`page_feed.py`), the loose ends (`page_loose.py`), mailboxes and shell sessions (`page_mailboxes.py`), messages (`page_messages.py`, `page_p2p.py`), rights
+(`page_live.py`), the account under the day (`page_feed.py`), the loose ends (`page_loose.py`), mailboxes and shell sessions (`page_mailboxes.py`), messages (`page_messages.py`, `page_p2p.py`; one person on two computers: `page_two_of_mine.py`), rights
 (`page_rights.py`, `page_rights_ui.py`), sessions (`page_sessions.py`), the start (`page_start.py`), Team
 (`page_team.py`), what the page says being true (`page_truth.py`), a VPN (`page_vpn.py`, as root, in network
 namespaces) and what waits (`page_waits.py`); `page_data.py` reads the drawings' data by HTTP. Each is cut into parts

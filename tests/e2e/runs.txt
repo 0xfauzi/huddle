@@ -30,6 +30,7 @@ firstrun.py groups
 page_messages.py screens
 page_messages.py many
 page_p2p.py
+page_two_of_mine.py
 page_sessions.py host
 approval.py
 grants.py

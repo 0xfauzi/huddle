@@ -281,6 +281,24 @@ CREATE TRIGGER IF NOT EXISTS mail_kept_gone AFTER DELETE ON messages WHEN OLD.re
 END;
 ";
 
+/// The stages of a sent message that `stage` does not take the place of, as a list for SQL: none goes back.
+fn final_after(stage: &str) -> String {
+    let keep: &[&str] = match stage {
+        "replied" => &["replied"],
+        // Seen by the person it was written to (their own mailbox): only an answer comes after.
+        "seen" => &["seen", "replied"],
+        // Drawn on a Huddle page of theirs: only seen or an answer comes after.
+        "shown" => &["shown", "seen", "replied", "handed_to_agent", "rejected"],
+        // Told on their screen (the computer's own notification): drawn on their page, seen or answered after.
+        "told" => &["told", "shown", "seen", "replied", "handed_to_agent", "rejected"],
+        "handed_to_agent" => &["handed_to_agent", "replied", "seen"],
+        // Not yet taken by any computer of theirs: only the first word on it.
+        "queued" => &["queued", "accepted", "held", "handed_to_agent", "replied", "rejected", "seen", "shown", "told"],
+        _ => &["handed_to_agent", "replied", "rejected", "seen", "shown", "told"],
+    };
+    keep.iter().map(|s| format!("'{s}'")).collect::<Vec<_>>().join(",")
+}
+
 const ACTIVITY_COLS: &str =
     "id, origin, session, seq, at, person, label, agent, repo, kind, tool, class, target, received_at";
 
@@ -573,6 +591,9 @@ impl Store {
             ("place", "TEXT"),
             // Written to the person: when a Huddle page of theirs first drew it (its writer is told: `shown`).
             ("shown_at", "INTEGER"),
+            // Written by the person on another computer of theirs: this one was told what became of it, so its stage here
+            // is known (NULL: only that it was written).
+            ("told", "INTEGER"),
         ] {
             if !db.prepare("SELECT 1 FROM pragma_table_info('mail_kept') WHERE name=?1")?.exists([column])? {
                 db.execute(&format!("ALTER TABLE mail_kept ADD COLUMN {column} {definition}"), [])?;
@@ -738,6 +759,61 @@ impl Store {
             )?;
         }
         Ok(())
+    }
+
+    /// What became of a message the person wrote to someone, for their other computers: its stage and since when. From
+    /// its receipt where it was sent from here, else as this computer was told (`fate_of_mine`).
+    pub fn stage_of_mine(&self, id: &str) -> Result<Option<(String, i64)>> {
+        let two = |r: &rusqlite::Row| Ok((r.get(0)?, r.get(1)?));
+        let sent =
+            self.db.query_row("SELECT stage, updated_at FROM sent_receipts WHERE id = ?1", [id], two).optional()?;
+        if sent.is_some() {
+            return Ok(sent);
+        }
+        Ok(self
+            .db
+            .query_row(
+                "SELECT stage, updated_at FROM mail_kept WHERE dir = 'sent' AND id = ?1 AND told IS NOT NULL",
+                [id],
+                two,
+            )
+            .optional()?)
+    }
+
+    /// Who the person wrote message `id` to from another computer of theirs, when a copy of it is kept here.
+    pub fn mirrored_recipient(&self, id: &str) -> Result<Option<String>> {
+        Ok(self
+            .db
+            .query_row(
+                "SELECT recipient FROM mail_kept WHERE dir = 'sent' AND id = ?1
+                 AND NOT EXISTS (SELECT 1 FROM sent_receipts r WHERE r.id = ?1)",
+                [id],
+                |r| r.get(0),
+            )
+            .optional()?)
+    }
+
+    /// What became of a message the person wrote on another computer of theirs (`stage`, since `at`), told by that
+    /// computer or by the one it went to: only forward, as a receipt goes (`receipt_fate`).
+    pub fn fate_of_mine(&self, id: &str, stage: &str, at: i64) -> Result<bool> {
+        Ok(self.db.execute(
+            &format!(
+                "UPDATE mail_kept SET stage = ?2, updated_at = ?3, told = 1 WHERE dir = 'sent' AND id = ?1
+                 AND (told IS NULL OR stage NOT IN ({}))",
+                final_after(stage)
+            ),
+            params![id, stage, at],
+        )? > 0)
+    }
+
+    /// The messages the person wrote on other computers of theirs, from `since` on, of which this one was told what
+    /// became.
+    pub fn mail_told(&self, since: i64) -> Result<HashSet<String>> {
+        let mut st = self
+            .db
+            .prepare_cached("SELECT id FROM mail_kept WHERE dir = 'sent' AND told IS NOT NULL AND sent_at >= ?1")?;
+        let rows = st.query_map([since], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
+        Ok(rows)
     }
 
     /// What this person wrote to someone from another computer of theirs, kept here too so that the exchange is whole
@@ -1037,21 +1113,17 @@ impl Store {
     /// What the machine a message went to says became of it (`Wire::Fate`): never back from given or answered, and
     /// never from refused to anything but itself.
     pub fn receipt_fate(&self, id: &str, stage: &str) -> Result<()> {
-        let keep: &[&str] = match stage {
-            "replied" => &["replied"],
-            // Seen by the person it was written to (their own mailbox): only an answer comes after.
-            "seen" => &["seen", "replied"],
-            // Drawn on a Huddle page of theirs: only seen or an answer comes after.
-            "shown" => &["shown", "seen", "replied", "handed_to_agent", "rejected"],
-            // Told on their screen (the computer's own notification): drawn on their page, seen or answered after.
-            "told" => &["told", "shown", "seen", "replied", "handed_to_agent", "rejected"],
-            "handed_to_agent" => &["handed_to_agent", "replied", "seen"],
-            _ => &["handed_to_agent", "replied", "rejected", "seen", "shown", "told"],
-        };
-        let keep = keep.iter().map(|s| format!("'{s}'")).collect::<Vec<_>>().join(",");
+        self.receipt_fate_at(id, stage, crate::util::now_ms())
+    }
+
+    /// The same, since `at`.
+    pub fn receipt_fate_at(&self, id: &str, stage: &str, at: i64) -> Result<()> {
         self.db.execute(
-            &format!("UPDATE sent_receipts SET stage=?2,updated_at=?3 WHERE id=?1 AND stage NOT IN ({keep})"),
-            params![id, stage, crate::util::now_ms()],
+            &format!(
+                "UPDATE sent_receipts SET stage=?2,updated_at=?3 WHERE id=?1 AND stage NOT IN ({})",
+                final_after(stage)
+            ),
+            params![id, stage, at],
         )?;
         Ok(())
     }

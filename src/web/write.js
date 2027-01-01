@@ -570,7 +570,7 @@ const fromWords=(m,p)=>{if(m.by_my_agent){const s=sessOf(m.from_session),box=Str
  if(m.by_person)return[h('b',{},p)];const s=sessOf(m.from_session);return[h('b',{},`${p}’s ${AG(s?.agent||'claude-code')}`),` in ${s?.label||m.agent_session}`]};
 function reachOf(m,p,M=[]){const t=C.hm(m.stage_at||m.at),to=String(m.to).split('@')[0].split('/')[1],mach=String(m.to).split('@')[1]||'';
  if(m.by_my_agent&&m.stage==='rejected')return{stop:'cut',say:`Refused by ${p} at ${t}: ${p} refuses messages from your agents. You can still write to ${p}.`};
- if(!m.sent_here&&!m.by_my_agent){const on=String(m.from).split('@')[1];return{stop:'off',say:on?`Written on ${on}: how far it went shows there.`:'Written on another computer of yours: how far it went shows there.'}}
+ if(!m.sent_here&&!m.told&&!m.by_my_agent){const on=String(m.from).split('@')[1];return{stop:'off',say:on?`Written on ${on}: how far it went shows there.`:'Written on another computer of yours: how far it went shows there.'}}
  if(to&&to!=='terminal'){const ag=AG(sessOf(m.to_session)?.agent||'claude-code');
   /* (its answer, where it is here: the two meet) */const an=M.filter(x=>x.reply_to===m.id).at(-1);if(an)return{stop:'through',end:'ans',gap:0,say:`${p}\u2019s ${ag} answered at ${C.hm(an.at)}.`};
   if(m.ag&&m.stage==='replied')return{stop:'through',end:'dot',gap:18,say:m.ag.said};
@@ -579,6 +579,7 @@ function reachOf(m,p,M=[]){const t=C.hm(m.stage_at||m.at),to=String(m.to).split(
  const ans=M.filter(x=>x.dir!=='sent'&&x.reply_to===m.id).sort((a,b)=>a.at-b.at);
  if(ans.length)return{stop:'through',end:'ans',gap:0,say:ans.length>1?`${p} answered ${words(ans.length)} times, the newest at ${C.hm(ans.at(-1).at)}.`:`${p} answered at ${C.hm(ans[0].at)}.`};
  const x=pageStage(m.stage,t,p,mach);if(x)return x;
+ /* (written on another computer of this person's, and still there) */if(m.told&&m.stage==='queued')return{stop:'away',hair:1,say:`Waits on ${String(m.from).split('@')[1]||'your other computer'}. It goes to ${p} when both are connected.`};
  switch(m.stage){
   case'held':return{stop:'held',gap:40,say:`Shown to ${p} at ${t}.`};
   case'rejected':return{stop:'cut',say:`${p}’s computer refused it at ${t}.`};
@@ -627,7 +628,7 @@ const between9=(p,o)=>{const A=o.about,/* (one's own session, or a mailbox: noth
  const O=f.out,got=O&&M.filter(x=>x.dir==='sent'&&!x.by_my_agent&&x.text===O.text&&x.at>=O.at-5000).at(-1),going=O&&!got&&(f.busy||T9&&Date.now()-O.at<8000)?O:null,
   outRow=()=>{const li=h('li',{cls:'me','data-g':O.g},h('small',{},h('b',{},'You'),`, ${D.when(O.at)}`),h('p',{},O.text),h('div',{cls:'mx9r mxln'},reachFull(O.g,{},p),h('span',{cls:'mx9w',role:'status'},`On its way to ${T9?T9.at:p}.`)));li.style.setProperty('--who',col(me()));return li};
  /* (it keeps the key it was sent with, also once the next one is sent) */if(got)SENTG.set(got.id,O.g);const gOf=m=>SENTG.get(m.id)||m.id;
- const mineTo=x=>x.dir==='sent'&&x.sent_here&&!x.by_my_agent&&x.ag?.to!==me(),own9=M.filter(mineTo).at(-1);
+ const mineTo=x=>x.dir==='sent'&&(x.sent_here||x.told)&&!x.by_my_agent&&x.ag?.to!==me(),own9=M.filter(mineTo).at(-1);
  const field=re=>A&&!A.field?[]:more(re);
  const h3=h('h3',{tabindex:-1,id:'mx9h'},`You and ${p}`);if(!A)out.push(h3);
  if(!b.data&&!own&&!M.length){out.push(b.err?D.say(`Huddle could not read what you and ${p} wrote: ${b.err}`,'m'):null,...field());return out}

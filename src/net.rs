@@ -66,6 +66,10 @@ pub enum Wire {
     Fate {
         id: String,
         stage: String,
+        /// When it happened, where one of the person's own computers says it to another (it may say it days later, as the
+        /// two connect). An engine from before this leaves it out, and ignores it.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        at: Option<i64>,
     },
     /// Nothing but that this end is there, every `BEAT`. Only on a link whose other end announced `BEAT_FEATURE` on it:
     /// an engine from before it would drop the link.
@@ -1806,12 +1810,13 @@ impl Net {
         }
     }
 
-    /// Tells `peer` what became of its message `id` (`Wire::Fate`), if it takes that on its link now. Whether it went.
-    pub fn send_fate(&self, peer: &EndpointId, id: &str, stage: &str) -> bool {
+    /// Tells `peer` what became of its message `id` (`Wire::Fate`), if it takes that on its link now; with `at`, when it
+    /// happened (to this person's own other computers). Whether it went.
+    pub fn send_fate(&self, peer: &EndpointId, id: &str, stage: &str, at: Option<i64>) -> bool {
         let links = self.links.lock().unwrap();
         let Some(l) = links.get(peer) else { return false };
         announced(&self.fate_links.lock().unwrap(), peer, l.id)
-            && l.tx.send(Wire::Fate { id: id.to_string(), stage: stage.to_string() }).is_ok()
+            && l.tx.send(Wire::Fate { id: id.to_string(), stage: stage.to_string(), at }).is_ok()
     }
 
     /// Sends a working-together frame to `peer`, if its other end announced `together::FEATURE` on the link it is on
@@ -2379,8 +2384,8 @@ impl Net {
                 };
                 let _ = tx.send(Wire::Ack { id, state, note, to });
             }
-            Wire::Fate { id, stage } if announced(&self.fate_links.lock().unwrap(), &peer, link) => {
-                daemon.fate(&peer, &id, &stage)
+            Wire::Fate { id, stage, at } if announced(&self.fate_links.lock().unwrap(), &peer, link) => {
+                daemon.fate(&peer, &id, &stage, at)
             }
             Wire::Fate { .. } | Wire::Beat => {}
             Wire::Ack { id, state, note, to } => {

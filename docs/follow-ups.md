@@ -12,7 +12,6 @@ or keeps someone out. Everything else is written here and does not hold anything
 - After the host's computer crashes, a guest still reads "live" for about six seconds. The state comes every 5 s and the
   link is taken for dead after 8 s of silence; saying "not answering" within two or three seconds needs a faster probe
   on the link that both Huddles understand, which is a new frame, not a change to the page.
-- Receipts are not copied between two computers of one person.
 - `huddle send` typed in an agent's shell goes out under the person's name.
 - `tests/e2e/lines.py` runs only inside a lab.
 - Loading a page again drops lines that are said once ("A message from carol is held for you."); the message itself stays
