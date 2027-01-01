@@ -365,7 +365,70 @@ def part_slept():
     return P
 
 
-PARTS = {"goes": part_goes, "out": part_out, "old": part_old, "several": part_several, "away": part_away, "slept": part_slept}
+def part_answers(old=False):
+    """alice lets bob answer the deletes, commits and pushes of her live session; carol, who only watches, reads who
+    answers them, before one is asked, while it waits and after it is taken back. With `old`, alice's Huddle is one that
+    does not say it: carol's page says nothing untrue and goes on working."""
+    from back_soon import carol_in
+    P = S.Part("answers-old" if old else "answers", {"alice": "mbp", "bob": "xps", "carol": "nuc"}, write=True)
+    if old:
+        P.extra = {"alice": {"HUDDLE_TEST_NO_FEATURE": "answers-v1"}}
+    band = lambda who, p: L.ev(P, who, f"(()=>{{const g=[...document.querySelectorAll('.kn9')].find(e=>e.getAttribute('aria-label')===\"{p}\");"
+                               "return g?[...g.querySelectorAll('button')].map(b=>(b.getAttribute('aria-pressed')==='true'?'*':'')+b.getAttribute('aria-label')):null})()") or []
+    last = "Answers deletes, commits and pushes"
+    try:
+        L.live_pair(P, guests=("bob", "carol"), after_team=carol_in)
+        P.open_huddle("carol")
+        P.click("carol", "Join", ms=30000)
+        P.click("carol", "Open", ms=30000)
+        P.see("carol", "fake reply to: Say hello", ms=30000)
+        on = lambda who, p: [x.split(": ")[-1].lstrip("*") for x in band(who, p) if x.startswith("*")]
+        if not old:
+            P.check("before: carol reads that bob answers nothing", until(lambda: len(band("carol", "bob")) == 3 and on("carol", "bob") == ["Sees"], 15), band("carol", "bob"))
+        P.click("alice", f"bob: {last}", loose=True, ms=20000)
+        P.confirm("alice")
+        P.check("alice's page: bob answers them", says(P, "alice", "bob answers the deletes, commits and pushes"), side(P, "alice")[:1500])
+        if old:
+            time.sleep(4)
+            for who, p in (("carol", "bob"), ("bob", "You")):
+                P.check(f"{who}'s page, which alice's older Huddle does not tell, leaves it out rather than say that nobody does",
+                        band(who, p) and not any(last in x for x in band(who, p)), band(who, p))
+        else:
+            P.check("carol reads that bob answers them, though he only watches", until(lambda: on("carol", "bob") == ["Sees", last], 8), band("carol", "bob"))
+            P.check("bob reads it of himself", until(lambda: on("bob", "You") == ["Sees", last], 8), band("bob", "You"))
+            P.check("... and carol that she does not", on("carol", "You") == ["Sees"] and len(band("carol", "You")) == 3, band("carol", "You"))
+            shots(P, "given", ("bob", "carol"))
+        L.send(P, "alice", "RUN: git commit --allow-empty -m x")
+        P.see("bob", "Open the window", ms=60000)
+        P.check("a commit: carol reads that it waits for bob", says(P, "carol", "for bob to approve this") and "Only alice" not in side(P, "carol"), side(P, "carol")[:900])
+        P.click("bob", "Deny")
+        P.see("alice", "fake reply to: RUN: git commit", ms=30000)
+        time.sleep(1)
+        L.send(P, "alice", "RUN: ls")
+        P.see("alice", "Allow once", ms=60000)
+        P.check("what is none of these waits for alice, and carol reads so", says(P, "carol", "waits for alice to allow"), side(P, "carol")[:900])
+        time.sleep(1)
+        P.click("alice", "Allow once")
+        P.see("alice", "fake reply to: RUN: ls", ms=30000)
+        if not old:
+            P.click("alice", "bob: Writes to Claude", loose=True)  # (he has the right to: no window)
+            P.check("bob writes too: carol reads all three", until(lambda: on("carol", "bob") == ["Sees", "Writes to Claude", last], 15), band("carol", "bob"))
+            P.click("alice", f"bob: {last}", loose=True)
+            t0 = time.time()
+            ok = until(lambda: on("carol", "bob") == ["Sees", "Writes to Claude"], 8)
+            P.check("taken back: carol's page says so at once", ok and time.time() - t0 < 2, (time.time() - t0, band("carol", "bob")))
+        for w in ("alice", "bob", "carol"):
+            P.says_true(w, "answers")
+    except Step as e:
+        P.check("the story goes on in the page", False, e)
+        for w in P.opened:
+            P.shot(w, f"failed-{w}")
+    finally:
+        P.finish()
+    return P
+
+
+PARTS = {"answers": part_answers, "answers-old": lambda: part_answers(old=True), "goes": part_goes, "out": part_out, "old": part_old, "several": part_several, "away": part_away, "slept": part_slept}
 
 if __name__ == "__main__":
     want = sys.argv[1:] or list(PARTS)

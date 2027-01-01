@@ -649,7 +649,8 @@ under the people: "Let alice answer deletes, commits and pushes"; Huddle's windo
 those kinds of command; the right is an approve right over that one session and ends with it). Such a request then waits
 for that guest, not the host:
 - the host reads, in the guest's colour, "alice answers this one. Claude waits.", the command whole, Deny, and that
-  they can still deny it themselves; "Take it back" is beside the line that says who answers, and works at once;
+  they can still deny it themselves; "Take it back" is beside the line that says who answers, and works at once; every guest's page says who answers
+  (`Info::answers`, from the host's Huddle; with an older one, which does not say, the page leaves that step of the band out);
 - the guest reads it in black: "bob's Claude wants to run, in your turn", the command whole, "Asked for:" the prompt,
   "This turn so far:" what ran and whether it worked (the host's Huddle's word), Open the window (only Huddle's window
   allows, and it shows the hash) and Deny with a word; no answer in 3 minutes is a no;

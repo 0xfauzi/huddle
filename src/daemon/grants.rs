@@ -692,6 +692,10 @@ impl Daemon {
         }
         let w = Wire::Grant { grant: Box::new(signed.clone()), proof: proof.map(Box::new) };
         self.send_grant(&team, &signed.body, &w, None);
+        if signed.body.right == Right::Approve && signed.body.session.is_some() {
+            // A live session's guests read who answers: told now, not at the next look.
+            self.joined_changed.notify_waiters();
+        }
         Ok(signed.body.clone())
     }
 

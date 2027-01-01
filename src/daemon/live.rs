@@ -256,6 +256,8 @@ pub(super) struct RunState {
     /// The guests the stream goes to: their machine and link, replayed to on join.
     peers: HashSet<(EndpointId, u64)>,
     last_info: Option<Info>,
+    /// Who answers the deletes, commits and pushes here (`handed_grant`), read at each `live_sync`.
+    answers: Option<String>,
     last_waiting: Vec<WaitingItem>,
     /// The first `init` was checked.
     first_init: bool,
@@ -2934,7 +2936,10 @@ impl Daemon {
                 .collect();
             (guests, waiting)
         };
+        let answers = (!crate::paths::test_no_feature(crate::together::ANSWERS_FEATURE))
+            .then(|| self.handed_grant(&run.session).map(|h| h.0).unwrap_or_default());
         let mut st = run.st.lock().unwrap();
+        st.answers = answers;
         let now_peers: HashSet<(EndpointId, u64)> =
             guests.into_iter().filter(|(p, l)| self.live_capable(p, *l)).collect();
         let home = crate::paths::user_home().display().to_string();
@@ -3078,6 +3083,7 @@ impl Daemon {
             next: next.into_iter().map(|(_, n)| n).collect(),
             older: self.older_guests(&run.session),
             away: self.away_of(&run.session),
+            answers: st.answers.clone(),
         }
     }
 

@@ -347,11 +347,11 @@ const id9=(id,b)=>{b.id=id;return b};
 /* what shows more or less of a thing: the kit's icon with its word (docs/look.md), keeping the id and class it is known by */
 const tg9=(icon,word,f,o={})=>{const b=HUD.kit.act(icon,word,f,{key:o.key,more:o.more,label:o.label});if(o.id)b.id=o.id;if(o.cls)b.classList.add(o.cls);return b};
 const band9s=()=>!!S?.live&&together()&&S.people.some(p=>p!==S.host&&!older9(p)&&(!S.here||S.here.has(p))/* (one who left has no band: no room is kept for it) */);
-function band9(p,cd){const ap=HUD.approve?.handed?.(S)||{},w=writes9(p),at=w?(ap.to===p?2:1):0,wait=cd?.pass===p?1:ap.wait===p?2:null,host=me();
+function band9(p,cd){const host=me(),/* (a guest's page knows it from the host's Huddle; an older one does not say) */told=S.info?.answers!=null,ap=host?HUD.approve?.handed?.(S)||{}:{to:S.info?.answers||null},w=writes9(p),only=!host&&!w&&ap.to===p/* answers, and does not write: that step is not drawn */,at=w?(ap.to===p?2:1):only?1:0,wait=cd?.pass===p?1:ap.wait===p?2:null;
  if(host&&!w&&S.info?.no_pass&&wait==null)return h('span',{cls:'cw9'},`Cannot write: ${S.info.no_pass}`);
  return HUD.kit.band({key:`band9:${S.sid}:${p}`,who:p,label:p===ME?'You':p,at,wait,fixed:!host,undo:'Press again to undo',
-  stops:[['watch','see','Sees','Sees'],['write','pen',`Writes to ${S.ag}`,`Writes to ${S.ag}`],/* only the host's Huddle knows who answers for the host: a guest's page leaves the step out rather than say that nobody does */...(host?[['allow','ok','Answers deletes, commits and pushes','Allows risky steps']]:[])],
-  set:(v,i)=>{if(i<2&&ap.to===p)HUD.approve.unhand(S);if(i===0&&w)act({act:'may',person:p,may:'watch'},()=>{});else if(i===1&&!w)act({act:'may',person:p,may:'write'},()=>{});else if(i===2)HUD.approve.hand(S,p)}})}
+  stops:[['watch','see','Sees','Sees'],...(only?[]:[['write','pen',`Writes to ${S.ag}`,`Writes to ${S.ag}`]]),/* where the host's Huddle does not say who answers, a guest's page leaves the step out rather than say that nobody does */...(host||told?[['allow','ok','Answers deletes, commits and pushes','Allows risky steps']]:[])],
+  set:(v,i)=>{if(i<2&&w&&ap.to===p)/* lowered (one who answers and is only now let write keeps it) */HUD.approve.unhand(S);if(i===0&&w)act({act:'may',person:p,may:'watch'},()=>{});else if(i===1&&!w)act({act:'may',person:p,may:'write'},()=>{});else if(i===2)HUD.approve.hand(S,p)}})}
 const me=()=>S.isHost,last=()=>S.turns.at(-1)||{id:0,st:'',d:{},n:{},steps:''},busy=()=>last().st==='works',HOLD=()=>!!S.over||S.st==='elsewhere',byOf=id=>S.turns.find(t=>t.id===id)?.by;
 const ok=t=>!/Failed|Not|Stopped/.test(t.ran?.[1]||'');
 /* a command as a person reads it: without the shell's plumbing (2>&1, a head or tail at the end, brackets round it);
