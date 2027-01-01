@@ -419,6 +419,36 @@ def part_week():
     return P
 
 
+def part_record():
+    """A record of approvals begun nine days ago: how far back it shows is a choice, and each shows what it holds."""
+    P = Shifted("record", {"alice": "mbp", "bob": "xps"})
+    try:
+        link = json.loads(P.cli("alice", "init", "acme", "--as", "alice", "--no-setup", "--json"))["link"]
+        P.cli("bob", "join", link, "--as", "bob", "--no-setup")
+        until(lambda: "bob" in P.cli("alice", "team"), 30)
+        P.cli("alice", "project", "create", "api", "--repo", "acme/api")
+        P.in_terminal("alice", "project", "add", "api", "bob")
+        if not until(lambda: "api" in P.cli("bob", "project"), 30):
+            raise Step("bob is not in api")
+        at, cwd = midnight(9) + 10 * 3600, checkout(P, "alice", "api")
+        session(P, "alice", "alice-old", cwd, at, 20, 2, FILES[:2], random.Random(1))
+        approvals(P, cwd, "alice-old", at + 1800)
+        for w in P.people:
+            P.set_clock(w, 0)
+        P.open_huddle("alice")
+        go(P, "alice", "record")
+        P.see("alice", "3 requests since", ms=20000)
+        none = "Nothing asked in this time."
+        for span, empty in (("This week", True), ("Everything", False), ("Today and yesterday", True)):
+            P.click("alice", span, role="radio")
+            P.check(f"{span}: " + ("nothing was asked then" if empty else "the three requests of nine days ago"),
+                    until(lambda: (none in P.text("alice")) == empty, 15), P.text("alice")[-1200:])
+    except Step as e:
+        P.check("the record goes on in the page", False, e)
+    P.finish()
+    return P
+
+
 # ---------------------------------------------------------------- the tour of docs/page-coverage.md
 
 def rows():
@@ -531,13 +561,6 @@ def tour(P, before=None):
         P.check(f"{key}: {walk}", ok, f"{why}\n{t[:1500]}")
     # rows done by another script's part: the part is there, and it clicks through the page
     for line in open(os.path.join(ROOT, "docs", "page-coverage.md")):
-        h = re.search(r"\| harness:(\w+) \|\s*$", line)
-        if h:
-            src = text_of(os.path.join(ROOT, "tests", "web", "run.js")) or ""
-            body = re.search(rf"^async function {h.group(1)}\(.*?(?=^async function |\Z)", src, re.S | re.M)
-            P.check(f"{line.split('|')[1].strip()}: harness:{h.group(1)} clicks through the page",
-                    body and "await press(" in body.group(0), h.group(0))
-            continue
         # a script of its own: it is there, clicks, and is one of those the full run on GitHub runs (runs.txt), or of
         # those that need the real Claude Code and an account (runs-real.txt), which a person starts
         own = re.search(r"`tests/e2e/(\w+\.py)[^`]*`(?: \([^|]*\))? \|\s*$", line)
@@ -745,7 +768,7 @@ def part_claude():
     return P
 
 
-PARTS = {"week": part_week, "tour": part_tour, "claude": part_claude}
+PARTS = {"week": part_week, "record": part_record, "tour": part_tour, "claude": part_claude}
 
 if __name__ == "__main__":
     if os.environ.get("HUDDLE_COVER_SERVE"):

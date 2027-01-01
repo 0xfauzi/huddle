@@ -16,6 +16,9 @@
   the team, which he changes, and Join as bob; the team then has that computer under bob. Bob is the second to join
   acme, so it is drawn in his orange from the moment the words are read, never in the first screen's blue (alice's
   would hide the difference). The name field on its strand has the strand for its line, focused or not.
+- third: carol is the third to join. Four words written with spaces, pasted where her name is typed, are opened, and the
+  name she had typed stays; a name of four words is no invitation. The link's computers say how many joined before her,
+  so her strand is in her own colour before she joins. At 720 px the team stands beside the form, whole in the window.
 - twowin: two windows of the page on one computer; a team started in one is told as started in the other. Where the
   browser does not let the page copy the link, the link stands whole and selected, and the button says what to press.
 - nowindow: a workspace (`huddle up`, no screen, no name known), opened from its launch page by pasting the whole
@@ -30,8 +33,10 @@
 - again: alice's live session with bob in it (page_back_live.py's). F5 on her page brings the same page back, on the
   same session, with her unsent words, and no browser question; she still acts in it. Her page's address in a second
   tab opens no page and says what to do; neither page loses anything.
+- late: a page is reloaded several times in a row, and the request of an earlier reload, which the browser gave up, is
+  read after the last one's: the tab's page still comes back, and does not say that it closed.
 """
-import json, os, re, subprocess, sys, threading, time
+import json, os, re, subprocess, sys, threading, time, urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import page_story as S
@@ -338,6 +343,9 @@ def part_states():
         P.see("dan", "That link was replaced.", ms=60000)
         P.shot("dan", "old")
         words = re.search(r"\b([a-z]+-[a-z]+-[a-z]+-[a-z]+)\b", P.cli("alice", "invite", "--code")).group(1)
+        # one of them mistyped: that is what it says, not that these are no four words
+        P.fill("dan", "Invitation, team link or four words", "amber river stone kite")
+        P.see("dan", "Huddle does not know these four words.", ms=10000)
         P.fill("dan", "Invitation, team link or four words", words)
         # the field reads what is pasted in it, without a press; the computer that made the words names the team
         P.see("dan", "The words are for acme.", ms=30000)
@@ -487,6 +495,56 @@ def part_second():
         for w in P.people:
             if w in P.opened:
                 P.shot(w, f"failed-{w}")
+    finally:
+        P.finish()
+    return P
+
+
+PASTED = ("(()=>{const f=document.querySelector('[aria-label=\"Your name\"]'),d=new DataTransfer();d.setData('text/plain',%s);"
+          "f.focus();f.dispatchEvent(new ClipboardEvent('paste',{clipboardData:d,bubbles:true,cancelable:true}));return 1})()")
+
+
+def part_third():
+    P = Part("third", {"alice": "mbp", "bob": "xps", "carol": "x1"})
+    try:
+        link = json.loads(P.cli("alice", "init", "acme", "--as", "alice", "--no-setup", "--no-relay", "--json"))["link"]
+        P.cli("bob", "join", link, "--as", "bob", "--no-setup")
+        out = P.in_terminal("alice", "invite", "--code")
+        code = re.search(r"\b[a-z]+(?:-[a-z]+){3}\b", out).group(0)
+        P.open_huddle("carol", width=720, height=900)
+        P.fill("carol", "Your name", "carol")
+        js = lambda s: P.do("carol", "eval", js=s)
+        js(PASTED % json.dumps("Mary Ann van Dyke"))
+        time.sleep(1.5)
+        P.check("four words that are no invitation, pasted where the name is typed, stay a name", "Open an invitation" in P.text("carol"), P.text("carol")[:500])
+        js(PASTED % json.dumps(code.replace("-", " ").title()))
+        P.see("carol", "Join acme as carol", ms=30000)
+        P.check("four words written with spaces, pasted on the first screen, are opened, and the name typed stays",
+                js("document.querySelector('[aria-label=\"Your name\"]').value") == "carol")
+        hue = ("(()=>{const c=v=>{const t=document.createElement('i');t.style.color=v;document.body.append(t);const k=getComputedStyle(t).color;t.remove();return k};"
+               "const p=[...document.querySelectorAll('#sdraw svg path')].find(p=>parseFloat(getComputedStyle(p).strokeWidth)>=8);"
+               "return p&&getComputedStyle(p).stroke===c('var(--p2)')})()")
+        P.check("the third to join is in the third colour before joining, by words", until(lambda: js(hue), 10))
+        P.click("carol", "Not now")
+        P.click("carol", "Open an invitation", loose=True)
+        P.fill("carol", "Invitation, team link or four words", link)
+        P.see("carol", "Join acme as carol", ms=30000)
+        P.check("... and by the link, which does not carry it", until(lambda: js(hue), 10))
+        time.sleep(1)
+        P.shot("carol", "720")
+        box = js("(()=>{const t=document.querySelector('.team9').getBoundingClientRect(),f=document.querySelector('.step9').getBoundingClientRect();"
+                 "return [t.left>=f.right,t.right<=innerWidth,t.top>=0&&t.bottom<=innerHeight,t.top<f.top,document.querySelector('#scroll').scrollWidth<=innerWidth]})()")
+        P.check("at 720 px the team stands beside the form and above its end, whole in the window", box == [True] * 5, box)
+        P.check("... and no strand runs through a word", js(ON_STRAND) == [], js(ON_STRAND))
+        P.click("carol", "Join acme as carol")
+        P.see("carol", "acme", ms=60000)
+        until(lambda: js("HUD.state?.me") == "carol", 30)
+        P.check("once in, carol keeps that colour", until(lambda: js(COLOURS.replace("NAMES", "['carol']") + "?.carol?.[0]")
+                == js("(()=>{const t=document.createElement('i');t.style.color='var(--p2)';document.body.append(t);const k=getComputedStyle(t).color;t.remove();return k})()"), 20))
+    except Step as e:
+        P.check("the story goes on in the page", False, e)
+        for w in P.opened:
+            P.shot(w, f"failed-{w}")
     finally:
         P.finish()
     return P
@@ -671,6 +729,43 @@ def part_again():
     return P
 
 
+def part_late():
+    P = Part("late", {"alice": "mbp"})
+    try:
+        # the page's stream opens 2.5 s late after a reload, and the page keeps the code its tab showed to come back
+        P.open_huddle("alice", init="(()=>{try{window.__was=JSON.parse(sessionStorage.getItem('huddle.again')||'{}').code}catch(e){}"
+                      "const f=window.fetch;window.fetch=async(u,...a)=>{if(String(u)==='/events'&&window.__was)await new Promise(r=>setTimeout(r,2500));return f(u,...a)}})()")
+        P.see("alice", "Work with someone in Claude Code.")
+        P.fill("alice", "Your name", "alice")
+        for _ in range(3):
+            P.B("reload", "alice")
+        was, origin = P.do("alice", "eval", js="[window.__was,location.origin]")
+        r = urllib.request.Request(origin + "/claim", data=f"again={was}".encode(), method="POST",
+                                   headers={"Origin": origin, "Content-Type": "application/x-www-form-urlencoded"})
+        P.check("the request of an earlier reload is read late, and answered", urllib.request.urlopen(r, timeout=10).status == 200)
+        time.sleep(3.5)
+        # (a page Huddle refused looks for it after 3 s, and is loaded once more)
+        def there():
+            try:  # (asked while it loads, it has no answer)
+                return P.do("alice", "eval", js="HUD.api.state().then(s=>!!s.machine,()=>false)")
+            except Step:
+                return False
+
+        ok = until(there, 15)
+        P.see("alice", "Work with someone in Claude Code.")
+        t = P.text("alice")
+        P.check("the tab's page comes back by itself, and does not say it closed",
+                ok and "Work with someone in Claude Code." in t and "closed" not in t and "stopped" not in t, t[:600])
+        P.B("reload", "alice")
+        P.see("alice", "Work with someone in Claude Code.")
+        P.check("... and a reload brings it back as before", True)
+    except Step as e:
+        P.check("the story goes on in the page", False, e)
+    finally:
+        P.finish()
+    return P
+
+
 def part_morning():
     P = Part("morning", {"alice": "mbp", "bob": "xps"})
     try:
@@ -793,7 +888,7 @@ def part_stay():
     return P
 
 
-PARTS = {"stay": part_stay, "again": part_again, "first": part_first, "relay": part_relay, "states": part_states, "second": part_second, "nowindow": part_nowindow, "twowin": part_twowin, "morning": part_morning}
+PARTS = {"stay": part_stay, "again": part_again, "late": part_late, "first": part_first, "relay": part_relay, "states": part_states, "second": part_second, "third": part_third, "nowindow": part_nowindow, "twowin": part_twowin, "morning": part_morning}
 
 if __name__ == "__main__":
     want = sys.argv[1:] or list(PARTS)

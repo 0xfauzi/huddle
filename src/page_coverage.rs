@@ -95,7 +95,7 @@ fn every_command_flag_and_setting_has_a_row() {
         .filter(|r| r.starts_with("huddle") || r.starts_with("config: "))
         .filter(|r| !want.contains(*r))
         // the stand-in for Claude Code that the tests start is only in debug builds on Unix (main.rs)
-        .filter(|r| cfg!(all(debug_assertions, unix)) || !r.starts_with("huddle fake-claude-"))
+        .filter(|r| cfg!(all(debug_assertions, unix)) || !r.starts_with("huddle fake-"))
         .collect();
     assert!(gone.is_empty(), "docs/page-coverage.md has rows for what the program no longer has:\n{gone:?}");
 }

@@ -61,6 +61,8 @@ pub(super) enum Kind {
     Ended,
     /// The computer that made it did not answer.
     Offline,
+    /// It answered, and its Huddle knows no invitations.
+    TooOld,
     /// This computer is in another team, with other people in it.
     OtherTeam,
     /// Someone in the team goes by that name.
@@ -96,6 +98,7 @@ impl<'de> Deserialize<'de> for KindIn {
             Kind::TakenBack,
             Kind::Ended,
             Kind::Offline,
+            Kind::TooOld,
             Kind::OtherTeam,
             Kind::Taken,
             Kind::Name,
@@ -199,6 +202,8 @@ pub(super) enum Reach {
 struct Steps {
     team: Option<RelaySet>,
     connect: bool,
+    /// The address to add as origin to the folder's repository, which has none.
+    origin: Option<String>,
     project: Result<Project, String>,
 }
 
@@ -206,7 +211,7 @@ struct Steps {
 /// run: `{step, state, said}`, state one of waiting, doing, done, failed, skipped.
 type Progress = Arc<Mutex<Vec<Value>>>;
 
-const STEPS: [&str; 6] = ["team", "reach", "claude", "project", "session", "invitation"];
+const STEPS: [&str; 7] = ["team", "reach", "claude", "remote", "project", "session", "invitation"];
 
 fn step_set(p: &Progress, step: &str, state: &str) {
     if let Some(v) = p.lock().unwrap().iter_mut().find(|v| v["step"] == step) {
@@ -221,6 +226,7 @@ fn stays_said(stays: &[&str], project: &str) -> String {
         .filter_map(|s| match *s {
             "team" => Some("your team".to_string()),
             "claude" => Some("Claude Code connected".to_string()),
+            "remote" => Some("the repository's address".to_string()),
             "project" => Some(format!("project {project}")),
             "session" => Some("the live session".to_string()),
             _ => None,
@@ -915,18 +921,31 @@ impl Daemon {
         may: &str,
         reach: &Reach,
         person: &str,
+        remote: Option<&str>,
     ) -> Result<ConfirmStarted> {
         self.invited_window_here()?;
         let folder = self.new_session_folder(folder).map_err(|_| {
             anyhow!("{} is not a folder on this computer (any more): pick another one.", util::one_line(folder, 200))
         })?;
         let shown = util::tilde(&folder);
-        let Some(repo) = remote_repo(&folder) else {
-            bail!(
+        // A repository others can tell from another: its origin remote's, or the address the person gave for one that has
+        // none, which is added only once the window was confirmed.
+        let lacks = crate::git::no_origin(&folder);
+        let (repo, origin) = match (remote_repo(&folder), &lacks, remote) {
+            (Some(repo), _, _) => (repo, None),
+            (None, Some(crate::git::NoOrigin::NoRemote { root, .. }), Some(typed)) => {
+                let (url, repo) = crate::git::remote_address(typed).map_err(|e| anyhow!(e))?;
+                (repo, Some((url, util::tilde(root))))
+            }
+            (None, Some(crate::git::NoOrigin::NoRemote { .. }), None) => bail!(
                 "{shown} has no git remote. A session is shared through the project that lists its repository, and a \
-                 checkout without a remote is known only by its folder's name, which other checkouts share. Add a \
-                 remote there (git remote add origin, with the repository's address), or pick another folder."
-            );
+                 checkout without a remote is known only by its folder's name, which other checkouts share. Give the \
+                 repository's address, or pick another folder."
+            ),
+            (None, ..) => bail!(
+                "There is no git repository in {shown}. A session is shared through the project that lists its \
+                 repository: pick a folder that holds one."
+            ),
         };
         let program = self.agent_bin("claude").map(|p| p.display().to_string());
         if program.is_none() {
@@ -961,6 +980,7 @@ impl Daemon {
                 }
             },
             connect: !crate::claude::wired(),
+            origin: origin.as_ref().map(|(url, _)| url.clone()),
             project: match team.as_ref().and_then(|t| self.invited_project(t, &repo)) {
                 Some(p) => Ok(p),
                 None => Err(project_name_for(team.as_ref(), &repo)),
@@ -995,6 +1015,11 @@ impl Daemon {
             body.push(format!(
                 "- connects Claude Code on this computer. This changes its settings{}.",
                 if files.is_empty() { String::new() } else { format!(": {}", files.join(", ")) }
+            ));
+        }
+        if let Some((url, root)) = &origin {
+            body.push(format!(
+                "- adds the remote origin, {url}, to the git repository in {root}. Nothing is fetched or pushed."
             ));
         }
         let project_name = match &steps.project {
@@ -1041,6 +1066,7 @@ impl Daemon {
                     },
                 ),
                 "claude" => (steps.connect, "Claude Code connected on this computer".into()),
+                "remote" => (steps.origin.is_some(), format!("The repository's address, {repo}")),
                 "project" => (steps.project.is_err(), format!("Project {project_name}, listing {repo}")),
                 "session" => (true, format!("A new live session in {shown}")),
                 _ => (true, "The invitation, for one computer".into()),
@@ -1049,6 +1075,8 @@ impl Daemon {
         let progress: Progress = Arc::new(Mutex::new(
             STEPS
                 .iter()
+                // Most repositories have their address: a step nobody needs is not drawn as one skipped.
+                .filter(|step| **step != "remote" || steps.origin.is_some())
                 .map(|step| {
                     let (needed, said) = said_of(step);
                     json!({ "step": step, "state": if needed { "waiting" } else { "skipped" }, "said": said })
@@ -1064,7 +1092,7 @@ impl Daemon {
             Box::new(move |d| {
                 Box::pin(async move {
                     let name = project_name.clone();
-                    let r = d.invited_steps(steps, repo, project_name, go, &may, &prog).await;
+                    let r = d.invited_steps(steps, folder, repo, project_name, go, &may, &prog).await;
                     let (said, v) = match r {
                         Ok((session, inv)) => (
                             "Your session is live and the invitation is made: send it to the person you invite."
@@ -1121,9 +1149,11 @@ impl Daemon {
 
     /// The start's steps, in order, once the window was confirmed: the session's id and the invitation's, or the step
     /// that failed, what stays of the steps before it, and why.
+    #[allow(clippy::too_many_arguments)]
     async fn invited_steps(
         self: &Arc<Self>,
         steps: Steps,
+        folder: String,
         repo: String,
         project_name: String,
         go: super::live::NewLive,
@@ -1160,6 +1190,22 @@ impl Daemon {
             }
             stays.push("claude");
             step_set(prog, "claude", "done");
+        }
+        if let Some(url) = &steps.origin {
+            step_set(prog, "remote", "doing");
+            let failed = |e: anyhow::Error| ("remote", stays.clone(), e);
+            match remote_repo(&folder) {
+                // Added since the window opened, by the person: it is the same repository, or not what was agreed to.
+                Some(r) if r == repo => {}
+                Some(r) => {
+                    return Err(failed(anyhow!("The folder has a remote now, for {r}: nothing was changed there.")));
+                }
+                None => crate::git::add_origin(&folder, url).map_err(|e| {
+                    failed(anyhow!("git did not add the repository's address: {}", util::one_line(&e, 200)))
+                })?,
+            }
+            stays.push("remote");
+            step_set(prog, "remote", "done");
         }
         let team = self.team_state().ok_or_else(|| ("project", stays.clone(), anyhow!("not in a team")))?;
         if self.invited_project(&team, &repo).is_none() {
@@ -1264,7 +1310,7 @@ impl Daemon {
                 }
             }
         };
-        let info = match reply.map_err(|_| offline())? {
+        let info = match reply.map_err(unanswered)? {
             InvitedReply::Read { info } | InvitedReply::Opened { info, .. } => info,
             InvitedReply::Err { kind, error, free } => return Err(No(Kind::of(&kind), error, free)),
         };
@@ -1356,7 +1402,7 @@ impl Daemon {
             }
             r
         };
-        let (info, state) = match reply.map_err(|_| offline())? {
+        let (info, state) = match reply.map_err(unanswered)? {
             InvitedReply::Opened { info, state } => (info, state),
             InvitedReply::Read { .. } => {
                 return no(Kind::Failed, "The computer that made it answered a join as a read.");
@@ -1411,7 +1457,16 @@ fn peek_of(line: &Line) -> InvitedAsk {
     InvitedAsk { secret: line.secret.clone(), open: false, person: String::new(), machine: String::new() }
 }
 
-fn offline() -> No {
+/// Why the computer that made it gave no answer that can be used.
+fn unanswered(e: anyhow::Error) -> No {
+    if e.to_string() == net::TOO_OLD {
+        return No::of(
+            Kind::TooOld,
+            "The computer that made the invitation answered, and its Huddle is too old for invitations. Ask the person \
+             who sent it to update Huddle and make a new one. Nothing was used."
+                .into(),
+        );
+    }
     No::of(
         Kind::Offline,
         "The computer that made the invitation did not answer: it may be off, asleep, or on another network. Try again \
@@ -1497,6 +1552,20 @@ fn remote_repo(folder: &str) -> Option<String> {
     git.repo
 }
 
+/// What a folder lacks for an invitation, as the page reads it: null when it has an origin remote, else `{git, root,
+/// other}`: whether it is in a git repository, where, and its one other remote (`{name, url}`), to take the address of.
+pub(super) fn no_remote(folder: &str) -> Value {
+    match crate::git::no_origin(folder) {
+        None => Value::Null,
+        Some(crate::git::NoOrigin::NoRepo) => json!({ "git": false, "root": null, "other": null }),
+        Some(crate::git::NoOrigin::NoRemote { root, other }) => json!({
+            "git": true,
+            "root": util::tilde(&root),
+            "other": other.map(|(name, url)| json!({ "name": name, "url": url })),
+        }),
+    }
+}
+
 /// Where Claude Code last worked on this computer, from its own records of sessions (the transcripts Huddle already
 /// reads): newest first, each folder once, at most `FOLDERS`. A folder that is not there any more is left out.
 fn invited_folders() -> Vec<Value> {
@@ -1523,7 +1592,8 @@ fn invited_folders() -> Vec<Value> {
             continue;
         }
         let repo = remote_repo(&cwd);
-        out.push(json!({ "path": cwd, "shown": util::tilde(&cwd), "repo": repo, "last_ms": ms }));
+        out.push(json!({ "path": cwd, "shown": util::tilde(&cwd), "repo": repo, "last_ms": ms,
+                          "no_remote": if repo.is_some() { Value::Null } else { no_remote(&cwd) } }));
         if out.len() >= FOLDERS {
             break;
         }
@@ -1537,6 +1607,10 @@ mod tests {
     fn what_stays_is_one_sentence() {
         assert_eq!(super::stays_said(&[], "api"), "Nothing was made.");
         assert_eq!(super::stays_said(&["team"], "api"), "Made and kept: your team.");
+        assert_eq!(
+            super::stays_said(&["claude", "remote"], "api"),
+            "Made and kept: Claude Code connected, and the repository's address."
+        );
         assert_eq!(
             super::stays_said(&["team", "claude", "project"], "api"),
             "Made and kept: your team, Claude Code connected, and project api."

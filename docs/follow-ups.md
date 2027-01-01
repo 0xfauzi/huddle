@@ -7,20 +7,8 @@ or keeps someone out. Everything else is written here and does not hold anything
   so that nothing is answered by mistake. The button says so ("This just moved here. Press again."). What moves them is
   a request or a line coming in above; to keep those from moving anything, the box would need room held for them always.
 - `huddle send` typed in an agent's shell goes out under the person's name.
-- `tests/e2e/lines.py` runs only inside a lab.
-- Sessions, projects and rights have their own random user now (`robot_team.py`); removing someone from the team, folders
-  and answers to messages are not in it yet.
-- Not tried by the safety script: a hand-written client of the connection between computers, a right to drive that runs
-  out during a turn, and Codex.
 - After the first full release: replaying a finished session, and viewing the page from another device (which needs a
   design for who may see what before anything is built).
-- The theme's own check (`theme/check.js` beside the prototypes) was not at hand in this container, so the project
-  panel's new part was checked by eye at 200% only.
-- A page reloaded three times within about half a second once said "This page closed" (GitHub, one run; not seen in 84
-  tries here). Opening Huddle again brings it back and nothing is lost.
-- An invitation opened on a computer whose Huddle is newer than the maker's says the maker's computer did not answer,
-  not that its Huddle is too old to make one.
-- A folder without a git remote cannot be invited into; the start refuses it in words rather than offering to add one.
 - Writing together: the e2e checks of forged acts (both_write.py) use the page's API and a stale signature, not a frame
   replayed on the wire (the unit tests in src/daemon/joined.rs cover a replayed frame).
 - Writing together: the other e2e parts stand each Huddle in for one without live-write-v1 (page_story.Part, write=False),
@@ -39,31 +27,20 @@ or keeps someone out. Everything else is written here and does not hold anything
 - The project day's Start a session opens the start screen only when Huddle knows a folder that holds the project's
   repository; with none known it opens the day's own row, which also starts other agents.
   Left so: the row becomes that one where it stands, and asks for the folder there.
-- The start screen starts Claude Code only; Codex and others start from the project day's New session row.
-- The page harness's stub daemon (tests/web/stub.js) has no invitation routes, so the harness walks the new first
-  screen only as far as Start a team without a session; the invitation's screens are walked by page_invited.py.
-- docs/two-person-test.md still walks the longer way in (a team link, twelve words first, the wheel). It works, but the
-  start of docs/get-started.md is the way to try first.
 - Panels: with a passkey in place of Huddle's window, letting a person drive who may not watch yet, or go on with several
   rights, asks once per right: each answer is a proof of one grant, which other computers check whole.
-- start.js still draws "and one more" as an underlined word on the start screen's header row; the page header has the kit's
-  count instead. The start screen belongs to the way in.
-- Four words are looked for on the local network by multicast (mDNS). With about ten Huddles started at once on one
-  machine (page_start.py, all parts together) a search sometimes finds nobody in its 30 s; alone it works each time. Not
-  yet measured on a real network with many Huddles. An invitation carries its own address and does not depend on this.
 - In a window 640 px high a second thing that waits stands under the edge while a request is open. The request comes first
   there; the rest is reached by scrolling the side. At 720 px wide the dock cuts the buttons of a suggestion that waits under
   a request of five lines, until one scrolls.
 - On a phone's width, where one drives (an older Huddle), a guest who has just come reads "started it" beside the host's
   name on two lines, 2 px over the next name: Follow takes the room beside it.
-- tests/web/run.js (the page on a stub, not in CI) has fallen behind the page: "Give it to", "Give ben more" and "Try now"
-  are no longer where it presses, and it calls "text over text" for a person's line on the project's day that a picture
-  shows clean. The same in 0.1.8.
-- The page is looked at in WebKit by hand only; CI runs Chromium.
-- A person who joins a team of more than two by its link sees their strand in the second colour until the team answers, then
-  in their own: the link does not say how many joined before them.
-- Four words with nothing after them pasted on the first screen are read as an invitation only when written with dashes,
-  as Huddle shows them; typed with spaces they go into the field of Open an invitation.
 - Starting a team asks how its computers reach each other with nothing chosen. Choosing "None yet" for the person would save
   a press, but two people in different places would then have a team that does not connect; left as the owner's choice.
-- At 720 px the team on the way in by a link stands below the form and is cut at the window's end.
+- Codex is not tried by the safety script.
+- Huddle starts Claude Code only, on the start screen and from a project's day (choosing Codex there says to run it in a
+  terminal): it joins a Codex session that runs already, and has no way to start one that a person can then type in. The
+  start screen says so where a computer has Codex and no Claude Code.
+- On the local network the library Huddle finds computers with lets about two of them answer each question, so on a network
+  with many it takes tens of seconds to hear one of them. Four words are not held up by it any more (`net::Lan`). A team
+  link still is, when its maker is off and another computer of the team, whose address the link does not carry, is to let
+  one in. Letting all of a large team answer each question would fill a Wi-Fi with multicast.

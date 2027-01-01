@@ -207,12 +207,17 @@ impl Daemon {
                 v["here"] = self.page_team()["team"].clone();
                 reply_json(v)
             }
-            // Four words, read at the computer that made them: the team, and whose own computers they are for.
+            // Four words, read at the computer that made them: the team, and whose own computers they are for. A team
+            // link, for how many joined before.
             "peek" => {
                 let Some(b) = parse::<ReadBody>(body) else { return refuse(StatusCode::BAD_REQUEST) };
                 match self.peek_words(&b.link).await {
-                    Ok((team, person, rank)) => reply_json(json!({ "team": team, "person": person, "rank": rank })),
-                    Err(e) => reply_json(json!({ "error": format!("{e:#}"), "refusal": invite::refusal(&e, true) })),
+                    Ok(p) => {
+                        reply_json(json!({ "team": p.team, "person": p.person, "rank": p.rank, "people": p.people }))
+                    }
+                    Err(e) => reply_json(
+                        json!({ "error": format!("{e:#}"), "refusal": invite::refusal(&e, !crate::team::Ticket::is_ticket(b.link.trim())) }),
+                    ),
                 }
             }
             "join" => {

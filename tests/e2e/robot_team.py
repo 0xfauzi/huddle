@@ -6,11 +6,14 @@ Code runs it (page_messages.py's Agent).
 
     python3 tests/e2e/robot_team.py [--seed N] [--steps N]
 
-alice made acme; bob and carol joined. alice and bob compared words; carol compared with no one. Project api holds
-alice and bob, project web holds alice and carol; each person has one agent session in each project they are in.
+alice made acme; bob, carol and dave joined. alice and bob compared words; carol and dave compared with no one. Project
+api holds alice and bob, project web holds alice and carol, dave is in none; each person has one agent session in each
+project they are in, and a second folder of that repository.
 The acts: write to a teammate's page or to their agent, hold or pass on what is held, refuse it, give a right through
 the window (or cancel it), take one back, make a project and add a repository to it, take someone out of a project
-and put them back, move between Team and Project, type in the Write panel without sending, change size (1440 and
+and put them back, take dave out of the team (or cancel it) and let them in again by a new link, answer a message (on
+the page, or the agent it was written to), work in the second folder, keep that folder off the network and let it on
+again, move between Team and Project, type in the Write panel without sending, change size (1440 and
 720 wide), and load the page again.
 
 What must be true after every few acts, whatever they were:
@@ -21,6 +24,9 @@ What must be true after every few acts, whatever they were:
             and within seconds on the other; one whose window was cancelled never is
   apart     nothing of project api (its sessions, its messages) reaches carol, and nothing of web reaches bob
   same      both sides show the same facts: who is in which project, which rights are live
+  answers   an answer reaches whoever wrote, once, and is tied to the message it answers
+  folders   a file changed in a folder kept off the network never reaches a teammate; one changed before or after does
+  out       whoever was taken out is in nobody's team, and nothing they write arrives; whoever was not, is
   reload    a page loaded again comes back (what it says differently is printed as KNOWN, not failed: a line
             said once, as a message arrives, is not said again)
 
@@ -32,6 +38,7 @@ import json
 import os
 import random
 import re
+import subprocess
 import sys
 import time
 
@@ -43,7 +50,7 @@ from page_messages import Agent  # noqa: E402
 A = argparse.ArgumentParser()
 A.add_argument("--seed", type=int, default=None)
 A.add_argument("--steps", type=int, default=50)
-PEOPLE = {"alice": "mbp", "bob": "xps", "carol": "nuc"}
+PEOPLE = {"alice": "mbp", "bob": "xps", "carol": "nuc", "dave": "air"}
 IN = {"api": {"alice", "bob"}, "web": {"alice", "carol"}}
 SIZES = ((1440, 900), (720, 900))
 RIGHTS = ("watch-full", "approve", "drive")
@@ -60,6 +67,9 @@ class Robot:
         self.grants = {}  # grant id -> {frm, to, right, project, live}
         self.cancelled = []  # (frm, to, right, project) whose window was cancelled
         self.extra = []  # projects made by the robot
+        self.out = set()  # who is out of the team now
+        self.off = set()  # (person, project) whose second folder is kept off the network
+        self.side = []  # {file, who, project, off, for}: changed in a second folder, and who was in the project then
         self.known = []  # what is printed, not failed: see `true`
 
     # ---- small things ----
@@ -99,12 +109,14 @@ class Robot:
     # ---- the acts: each says whether it could be done (False: not now) ----
     def write_agent(self, who):
         """A message to a teammate's agent in a project both are in."""
-        ps = self.projects_of(who)
+        ps = [p for p in self.projects_of(who) if p in ("api", "web") and len(IN[p]) > 1]
+        if not ps:
+            return False
         p = self.r.choice(ps)
         to = self.r.choice(sorted(IN[p] - {who}))
         to_ = self.api(who, "writeTo()").get("v") or {}
         keys = [s["session"] for s in to_.get("sessions", []) if s["person"] == to and s["repo"] == f"acme/{p}"
-                and s["status"] != "offline"]
+                and s["status"] != "offline" and "second" not in s["name"]]
         if not keys:
             return False
         t = self.words(who)
@@ -119,9 +131,12 @@ class Robot:
                           "ids": r["v"].get("ids", [])})
 
     def write_page(self, who):
-        to = self.r.choice(sorted(set(PEOPLE) - {who}))
+        to = self.r.choice(sorted(set(PEOPLE) - {who} - self.out))
         t = self.words(who)
         r = self.api(who, f"writeSend({json.dumps([{'kind': 'page', 'person': to}])},{json.dumps(t)})")
+        if who in self.out:  # (never said to have gone, and never there: `true` looks)
+            self.msgs.append({"text": t, "frm": who, "to": ("page", to), "state": "out", "ids": []})
+            return
         if not r["ok"]:
             self.fault("arrives", f"{who} could not write to {to}'s page: {r}")
             return
@@ -129,7 +144,9 @@ class Robot:
 
     def hold(self, who):
         """Choose whether one teammate's messages to one's agents are held or given at once (holding is at once)."""
-        other = self.r.choice(sorted(set(PEOPLE) - {who}))
+        other = self.r.choice(sorted(set(PEOPLE) - {who} - self.out))
+        if who in self.out:
+            return False
         pol = self.r.choice(("hold", "hold", "accept"))
         r = self.api(who, f"inbound({json.dumps(other)},{json.dumps(pol)})")
         if r["ok"] and (r.get("v") or {}).get("confirm"):
@@ -153,13 +170,15 @@ class Robot:
 
     def give(self, who):
         """alice or bob gives the other a right (they compared words); carol's attempt must be refused without a window."""
-        if who == "carol":
+        if who in self.out:
+            return False
+        if who in ("carol", "dave"):
             to = self.r.choice(("alice", "bob"))
-            r = self.api("carol", f"grant({json.dumps(to)},'watch-full','web',30)")
+            r = self.api(who, f"grant({json.dumps(to)},'watch-full','web',30)")
             if r["ok"]:
-                self.fault("rights", f"carol, who compared no words, was offered a window to give {to} a right: {r}")
+                self.fault("rights", f"{who}, who compared no words, was offered a window to give {to} a right: {r}")
                 if (r.get("v") or {}).get("confirm"):
-                    self.window("carol", r, cancel=True)
+                    self.window(who, r, cancel=True)
             return
         to = "bob" if who == "alice" else "alice"
         right = self.r.choice(RIGHTS)
@@ -244,6 +263,101 @@ class Robot:
         if not r["ok"]:
             self.fault("act", f"alice could not change who is in {p} ({other}): {r}")
 
+    def answer(self, who):
+        """An answer to a message: on the page by whoever got it, or by the agent it was written to."""
+        ms = [m for m in self.msgs if m["state"] == "sent" and m["ids"] and m["frm"] not in self.out and not m.get("answered")
+              and m["to"][1] == who]
+        if not ms or who in self.out:
+            return False
+        m = self.r.choice(ms)
+        t = self.words(who)
+        if m["to"][0] == "page":
+            r = self.api(who, f"writeSend([],{json.dumps(t)},{{reply:{json.dumps(m['ids'][0])}}})")
+            if not r["ok"]:
+                self.fault("answers", f"{who} could not answer {m['text']!r}: {r}")
+                return
+        else:
+            k = m["to"][1:]
+            if m["text"] not in (until(lambda: (lambda x: x if m["text"] in x else None)(self.inbox(k)), 10) or ""):
+                return False  # (`true` says whether it arrives)
+            said = self.agents[k].tool("send_message", to=f"{m['frm']}", message=t, reply_to=m["ids"][0])
+            if "message id" not in said:
+                self.fault("answers", f"{who}'s agent could not answer {m['text']!r}: {said}")
+                return
+        m["answered"] = True
+        self.msgs.append({"text": t, "frm": who, "to": ("page", m["frm"]), "state": "sent", "ids": [], "answers": m["ids"][0]})
+
+    def work(self, who):
+        """A file changed in one's second folder of a project's repository."""
+        mine = [k for k in self.second if k[0] == who and who in IN[k[1]]]
+        if not mine or who in self.out:
+            return False
+        k = self.r.choice(mine)
+        self.n += 1
+        f = f"side-{self.n}-{who}.rs"
+        self.sides[k].hook("post-tool-use", hook_event_name="PostToolUse", tool_name="Edit",
+                           tool_input={"file_path": os.path.join(self.second[k], "src", f), "old_string": "a", "new_string": "b"})
+        self.side.append({"file": f, "who": who, "project": k[1], "off": k in self.off, "for": IN[k[1]] - {who}})
+        time.sleep(0.3)
+
+    def folder(self, who):
+        """The second folder kept off the network, at once; or let on again, through the window. Huddle starts again."""
+        mine = [k for k in self.second if k[0] == who]
+        if not mine or who in self.out:
+            return False
+        k = self.r.choice(mine)
+        on = k in self.off
+        r = self.api(who, f"{'folderOn' if on else 'folderOff'}({json.dumps(self.second[k])})")
+        if not r["ok"]:
+            self.fault("folders", f"{who} could not keep {self.second[k]} {'on' if on else 'off'}: {r}")
+            return
+        if on:
+            if not (r.get("v") or {}).get("confirm"):
+                self.fault("folders", f"a folder let on again asked for no window: {r}")
+                return
+            cancel = self.r.random() < 0.3
+            self.window(who, r, cancel)
+            if cancel:
+                return
+        (self.off.discard if on else self.off.add)(k)
+        self.again(who)
+
+    def again(self, who):
+        """Huddle on `who`'s computer starts again: until it answers and sees the others."""
+        time.sleep(1.5)
+        if not until(lambda: (self.api(who, "state()").get("v") or {}).get("machine"), 40):
+            self.fault("reload", f"{who}'s page does not come back after Huddle started again")
+        if who not in self.out:
+            self.reach(who)
+
+    def reach(self, who):
+        others = len(PEOPLE) - len(self.out) - 1
+        if not until(lambda: len(re.findall(r"direct \d|relay \d", self.P.cli(who, "team"))) >= others, 40):
+            self.fault("same", f"{who}'s Huddle does not reach the others: " + self.P.cli(who, "team"))
+
+    def team(self, who):
+        """dave is taken out of the team, by alice or bob, through the window or not; or comes in again by a new link."""
+        if "dave" in self.out:
+            link = re.search(r"hd1-\S+", self.P.cli("alice", "link")).group(0)
+            r = self.api("dave", f"joinTeam({json.dumps(link)},'dave',true)")
+            if not r["ok"]:
+                self.fault("out", f"dave could not come in again by a new link: {r}")
+                return
+            self.out.discard("dave")
+            self.again("dave")
+            return
+        if who not in ("alice", "bob"):
+            return False
+        r = self.api(who, "removeFromTeam('dave')")
+        cancel = self.r.random() < 0.3
+        text, st = self.window(who, r, cancel)
+        if st is None:
+            self.fault("out", f"taking dave out asked for no window: {r}")
+            return
+        if not cancel:
+            self.out.add("dave")
+            self.draft["dave"] = ""
+
     def type(self, who):
         """Words in the Write panel, not sent."""
         if not self.ev(who, "!!document.querySelector('#wtext9')?.offsetParent"):
@@ -297,7 +411,8 @@ class Robot:
         time.sleep(self.r.choice((0.2, 1, 2)))
 
     ACTS = (("write_agent", 6), ("write_page", 5), ("hold", 2), ("held", 4), ("give", 4), ("take", 4), ("make", 1),
-            ("member", 2), ("type", 4), ("look", 5), ("size", 2), ("reload", 3), ("rest", 1))
+            ("member", 2), ("type", 4), ("look", 5), ("size", 2), ("reload", 3), ("rest", 1),
+            ("answer", 5), ("work", 5), ("folder", 2), ("team", 2))
 
     # ---- what must be true ----
     def access(self, who):
@@ -319,7 +434,20 @@ class Robot:
             self.inbox(k)
         pages = {w: json.dumps(self.api(w, "view(0)").get("v") or {}) for w in PEOPLE}
         for m in self.msgs:
-            if m["to"][0] == "agent":
+            if m["state"] == "out":
+                if any(m["text"] in pages[w] for w in set(PEOPLE) - {m["frm"]}):
+                    self.fault("out", f"{m['frm']} was out of the team when they wrote {m['text']!r}, and it arrived")
+            elif m["to"][1] in self.out:
+                continue
+            elif m.get("answers"):
+                def there():
+                    b = (self.api(m["to"][1], f"writeBetween({json.dumps(m['frm'])})").get("v") or {}).get("messages", [])
+                    return [x for x in b if x["text"] == m["text"]]
+                x = until(there, 10) or []
+                if len(x) != 1 or x[0]["reply_to"] != m["answers"]:
+                    self.fault("answers", f"{m['frm']}'s answer {m['text']!r} to {m['answers']} is with {m['to'][1]} as {x}")
+                    m["state"], m["answers"] = "counted", None
+            elif m["to"][0] == "agent":
                 _, to, p = m["to"]
                 k = (to, p)
                 if m["state"] == "sent":
@@ -345,6 +473,21 @@ class Robot:
                     if m["text"] not in b:
                         self.fault("arrives", f"{m['frm']} wrote {m['text']!r} to {to}'s page; it is not there")
                         m["state"] = "counted"
+        # folders
+        for x in self.side:
+            for w in sorted(x["for"] if not x["off"] else set(PEOPLE) - {x["who"]}):
+                if x["off"] and x["file"] in json.dumps(self.api(w, "view(0)")):
+                    self.fault("folders", f"{x['who']} changed {x['file']} in a folder kept off the network, and {w}'s Huddle has it")
+                elif not x["off"] and w in IN[x["project"]] and x["who"] in IN[x["project"]] and not x.get("seen") \
+                        and not until(lambda: x["file"] in json.dumps(self.api(w, "view(0)")), 15):
+                    self.fault("folders", f"{x['who']} changed {x['file']} in {x['project']}, and {w}'s Huddle has nothing of it")
+            x["seen"] = True
+        # out: who is in the team, on every computer that is
+        for w in sorted(set(PEOPLE) - self.out):
+            def team():
+                return {p["name"] for p in (self.api(w, "people()").get("v") or {}).get("people", []) if not p["removed"]}
+            if not until(lambda: team() == set(PEOPLE) - self.out, 15):
+                self.fault("out", f"{w}'s Huddle says the team is {sorted(team())}; {sorted(self.out)} are out")
         # apart: what is in one project does not reach someone who is not in it
         for w in PEOPLE:
             v = pages[w]
@@ -381,9 +524,10 @@ class Robot:
                 self.fault("rights", f"{w}'s Huddle does not have live what was given and not taken back: {want - live}")
             if live & gone:
                 self.fault("rights", f"{w}'s Huddle has live what was taken back: {live & gone}")
-        vc = self.access("carol")
-        if [g for g in vc["grants"] if g.get("live")]:
-            self.fault("rights", f"carol, who compared no words and was given nothing, has a live right: {vc['grants']}")
+        for w in {"carol", "dave"} - self.out:
+            vc = self.access(w)
+            if [g for g in vc["grants"] if g.get("live")]:
+                self.fault("rights", f"{w}, who compared no words and was given nothing, has a live right: {vc['grants']}")
         # drafts
         for w in PEOPLE:
             d = self.draft[w]
@@ -406,7 +550,7 @@ class Robot:
                 self.fault("drafts", f"{w} typed {want!r} in the Write panel and did not send it; the box holds {v!r}")
             self.draft[w] = v or ""
         # reload
-        for w in PEOPLE:
+        for w in sorted(set(PEOPLE) - self.out):
             x = self.still(w)
             P.do(w, "reload")
             self.drawn(w)
@@ -448,10 +592,10 @@ class Robot:
     def setup(self):
         P = self.P
         link = json.loads(P.cli("alice", "init", "acme", "--as", "alice", "--no-setup", "--json"))["link"]
-        for w in ("bob", "carol"):
+        for w in ("bob", "carol", "dave"):
             P.cli(w, "join", link, "--as", w, "--no-setup")
-        if not until(lambda: all(len(re.findall(r"direct \d|relay \d", P.cli(w, "team"))) >= 2 for w in PEOPLE), 60):
-            raise Step("the three computers do not reach each other: " + P.cli("alice", "team"))
+        if not until(lambda: all(len(re.findall(r"direct \d|relay \d", P.cli(w, "team"))) >= 3 for w in PEOPLE), 60):
+            raise Step("the computers do not reach each other: " + P.cli("alice", "team"))
         for x, y in (("alice", "bob"), ("bob", "alice")):
             P.in_terminal(x, "verify", y)
         for w in PEOPLE:
@@ -468,10 +612,19 @@ class Robot:
         self.agents = {k: Agent(P, k[0], c) for k, c in code.items()}
         for k, a in self.agents.items():
             a.prompt(f"Work on {k[1]}")
+        # the second folder, a clone of the same repository, with a session of its own
+        self.second, self.sides = {}, {}
+        for (w, p), c in code.items():
+            d = self.second[(w, p)] = c + "-second"
+            subprocess.run(["cp", "-r", c, d], check=True)
+            self.sides[(w, p)] = Agent(P, w, d)
         for w in PEOPLE:
             P.open_huddle(w)
         until(lambda: all(len([s for s in (self.api(w, "writeTo()").get("v") or {}).get("sessions", [])
                                if s["status"] != "offline"]) >= 3 for w in ("alice",)), 30)
+        names = [s["name"] for s in (self.api("bob", "writeTo()").get("v") or {}).get("sessions", []) if s["person"] == "alice"]
+        if sorted("second" in n for n in names) != [False, True]:
+            raise Step(f"alice's two sessions in api are not told apart by name: {names}")
 
     def run(self):
         P = self.P
@@ -501,7 +654,7 @@ class Robot:
                 P.shot(w, f"stopped-{w}")
         finally:
             print("acts:", json.dumps(self.acts), flush=True)
-            for a in getattr(self, "agents", {}).values():
+            for a in [*getattr(self, "agents", {}).values(), *getattr(self, "sides", {}).values()]:
                 a.close()
             P.finish()
         return P

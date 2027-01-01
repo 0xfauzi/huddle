@@ -13,8 +13,11 @@ before: no team, no project, no words compared.
 - rule: a project's rule covers the session: bob writes once Claude Code was heard to run its hooks, and both pages say so.
 - no: what a person can act on when an invitation does not work: a line that is no invitation, one taken back, one
   opened already. Reading one uses nothing up.
+- remote: a repository with no remote: the page says what is missing and takes the address, the one window names it,
+  and it is in the repository only once that window was confirmed. A folder in no repository says so.
+- old: an invitation whose maker's Huddle does not know how to answer one: it is there, and too old, not away.
 
-    cargo build && python3 tests/e2e/page_invited.py [again|way|rule|no|project]
+    cargo build && python3 tests/e2e/page_invited.py [again|way|rule|no|old|project|remote|side]
 
 Screenshots go to HUDDLE_STORY_SHOTS (or the working folder, kept when a check fails).
 """
@@ -315,6 +318,105 @@ def part_no():
     return P
 
 
+def part_old():
+    """alice's Huddle does not take an invitation's question, as one from before invitations: carol reads that it is too
+    old, and is not sent to ask whether alice's computer is on."""
+    P = Counted("old", {"alice": "mbp", "carol": "x1"})
+    P.extra = {"alice": {"HUDDLE_TEST_NO_FEATURE": "invitations"}}
+    try:
+        code = checkout(P, "alice")
+        claude_was_here(P, "alice", code)
+        start_session(P)
+        P.click("alice", "Copy the invitation")
+        msg = P.do("alice", "clipboard") or ""
+        P.open_huddle("carol")
+        # a computer with Codex and no Claude Code: the start says what Huddle starts, and the way a Codex session takes
+        ev(P, "carol", "(()=>{const f=window.fetch;window.fetch=async(u,...a)=>{const r=await f(u,...a);"
+                       "if(!/^\\/api\\/invited\\/start/.test(String(u)))return r;const v=await r.json();"
+                       "return new Response(JSON.stringify({...v,claude:{found:false,connected:false}}),{headers:{'Content-Type':'application/json'}})};"
+                       "window.__f=()=>{window.fetch=f};return 1})()")
+        P.click("carol", "Start a session", loose=True)
+        P.see("carol", "Claude Code is not on this computer.")
+        ev(P, "carol", "HUD.state.agentsFound=['codex'];HUD.core.redraw();1")
+        P.check("without Claude Code, a computer with Codex is told how a Codex session goes live",
+                until(lambda: "Codex is here, and starts in its own terminal" in P.text("carol"), 10), P.text("carol")[:800])
+        P.shot("carol", "codex-only")
+        ev(P, "carol", "__f();1")
+        P.click("carol", "Back")
+        P.click("carol", "Open an invitation", loose=True)
+        P.fill("carol", "Invitation, team link or four words", msg)
+        P.see("carol", "Their Huddle is too old for this.", ms=30000)
+        t = P.text("carol")
+        P.check("a maker whose Huddle is too old is said to be that, and not to be away", "did not answer" not in t, t[:800])
+        P.shot("carol", "too-old")
+    except Step as e:
+        P.check("the story goes on in the page", False, e)
+        for w in P.opened:
+            P.shot(w, f"failed-{w}")
+    finally:
+        P.finish()
+    return P
+
+
+def part_remote():
+    """A repository without a remote: what is missing is said, its address is taken in the page and named in the one
+    window, and the repository is changed only after it. A folder in no repository has another way on."""
+    P = Counted("remote", {"alice": "mbp"})
+    label = "The repository's address".replace("'", "\u2019")
+    try:
+        code = checkout(P, "alice")
+        git = lambda *a: subprocess.run(["git", "-C", code, *a], capture_output=True, text=True).stdout.strip()
+        git("remote", "remove", "origin")
+        claude_was_here(P, "alice", code)
+        notes = os.path.join(P.home("alice"), "notes")
+        os.makedirs(notes)
+        P.open_huddle("alice")
+        P.fill("alice", "Your name", "alice")
+        P.click("alice", "Start a session", loose=True)
+        P.see("alice", "This repository has no address yet.")
+        off = "document.querySelector('[data-k=way-start]')?.disabled"
+        P.check("a repository without a remote: the page says what is missing, and Start waits for it", ev(P, "alice", off))
+        P.shot("alice", "missing")
+        P.fill("alice", label, "https://me:secret@github.com/acme/api")
+        P.click("alice", "Start, and get the invitation")
+        P.see("alice", "Leave out what stands before the @")
+        P.check("an address with a password in it is refused, and nothing was added", git("remote") == "", git("remote"))
+        P.fill("alice", label, "github.com/acme/api")
+        P.click("alice", "Start, and get the invitation")
+        P.code_shown("alice")
+        P.check("before the window is answered the repository is as it was", git("remote") == "", git("remote"))
+        w = P.confirm("alice", cancel=True)
+        P.check("the one window names the address and the repository",
+                "adds the remote origin, https://github.com/acme/api, to the git repository in ~/code/api" in w, w)
+        P.see("alice", "Start, and get the invitation", ms=20000)
+        P.check("cancelled there, nothing was added", git("remote") == "", git("remote"))
+
+        P.click("alice", "~/code/api", loose=True)
+        P.click("alice", "another folder")
+        P.fill("alice", "Folder, as its full path", "~/notes")
+        P.see("alice", "There is no git repository in this folder.")
+        P.check("a folder in no repository says so, and Start is held", ev(P, "alice", off))
+        P.shot("alice", "no-repository")
+        P.fill("alice", "Folder, as its full path", "~/code/api/src")
+        P.see("alice", "This repository has no address yet.")
+        P.fill("alice", label, "git@github.com:acme/api.git")
+        P.click("alice", "Start, and get the invitation")
+        P.code_shown("alice")
+        P.confirm("alice")
+        P.see("alice", "The person you invited", ms=90000)
+        P.check("confirmed, the repository has its address and the session its project",
+                git("config", "--get", "remote.origin.url") == "git@github.com:acme/api.git"
+                and "api" in P.cli("alice", "project"), P.cli("alice", "project"))
+        P.shot("alice", "in")
+    except Step as e:
+        P.check("the story goes on in the page", False, e)
+        for w in P.opened:
+            P.shot(w, f"failed-{w}")
+    finally:
+        P.finish()
+    return P
+
+
 def part_project():
     P = Counted("project", {"alice": "mbp"})
     try:
@@ -501,7 +603,7 @@ def part_side():
     return P
 
 
-PARTS = {"side": part_side, "again": part_again, "way": part_way, "rule": part_rule, "no": part_no, "project": part_project}
+PARTS = {"side": part_side, "again": part_again, "way": part_way, "rule": part_rule, "no": part_no, "old": part_old, "remote": part_remote, "project": part_project}
 
 if __name__ == "__main__":
     want = sys.argv[1:] or list(PARTS)

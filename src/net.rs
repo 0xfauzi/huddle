@@ -31,6 +31,9 @@ use std::{
 };
 use tokio::sync::{Notify, mpsc, oneshot};
 
+#[cfg(all(debug_assertions, unix))]
+pub mod hand;
+
 // Wire identifiers shared with every peer: never change them. They are this fork's own: a build without projects
 // would show every teammate its sessions and take anyone's messages, so it is not let into a team at all.
 pub const ALPN: &[u8] = b"tincan-projects/1";
@@ -379,7 +382,7 @@ pub enum InvitedReply {
 }
 
 /// Asks the computer that made an invitation, from `endpoint`, waiting at most `wait` for it. A computer that does not
-/// answer (off, asleep, on another network, or a Huddle from before invitations) is an error of kind `offline`.
+/// answer (off, asleep, on another network) is `OFFLINE`; one whose Huddle knows no invitations is `TOO_OLD`.
 pub async fn ask_invited(
     endpoint: &Endpoint,
     peer: &EndpointAddr,
@@ -420,7 +423,7 @@ pub async fn ask_invited(
             }
             Ok(Err(e)) => {
                 log(&format!("invitation: {} did not answer: {e:#}", peer.id.fmt_short()));
-                bail!(OFFLINE)
+                bail!(if no_such_protocol(&e) { TOO_OLD } else { OFFLINE })
             }
             Err(_) => bail!(OFFLINE),
         }
@@ -429,6 +432,19 @@ pub async fn ask_invited(
 
 /// Said when the computer that made an invitation does not answer.
 pub const OFFLINE: &str = "the computer that made the invitation did not answer";
+/// Said when it answers, and its Huddle does not know invitations (it went back to an older one, say).
+pub const TOO_OLD: &str = "the Huddle on the computer that made the invitation is too old for it";
+
+/// Whether the computer at the other end is there and speaks none of the protocols asked for: TLS says so with an
+/// alert of its own (120, no_application_protocol), which QUIC carries as 0x100 + 120.
+fn no_such_protocol(e: &anyhow::Error) -> bool {
+    use iroh::endpoint::ConnectionError;
+    e.chain().any(|c| match c.downcast_ref::<ConnectionError>() {
+        Some(ConnectionError::ConnectionClosed(f)) => u64::from(f.error_code) == 0x178,
+        Some(ConnectionError::TransportError(t)) => u64::from(t.code) == 0x178,
+        _ => false,
+    })
+}
 
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(tag = "t", rename_all = "snake_case")]
@@ -446,7 +462,20 @@ enum JoinReply {
         person: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         rank: Option<usize>,
+        /// How many people joined before whoever opens it, those who left included: a newcomer's place in that order.
+        /// Builds before this leave it out.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        people: Option<usize>,
     },
+}
+
+/// What an invite is, read without using it (`peek`).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Peeked {
+    pub team: String,
+    pub person: Option<String>,
+    pub rank: Option<usize>,
+    pub people: Option<usize>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -602,9 +631,9 @@ pub struct Bound {
 /// An endpoint on the team's own relay (`relay`) or on none, the way that last got through, at once. A
 /// running network that stays off its relays tries the other way itself (see `route_loop`). On UDP `port` if one is
 /// set and free (the network's own endpoint; anything else would take it from that one).
-pub async fn bind(key: SecretKey, relay: Option<&str>, lan: bool, port: Option<u16>) -> Result<Bound> {
+pub async fn bind(key: SecretKey, relay: Option<&str>, lan: impl Into<Lan>, port: Option<u16>) -> Result<Bound> {
     let relays = relays_for(relay)?;
-    endpoint(&key, &relays, lan, route(&relays), port).await
+    endpoint(&key, &relays, lan.into(), route(&relays), port).await
 }
 
 /// The same, for something a person waits on anyway (a join, checking a relay): if no relay answers the usual way
@@ -612,6 +641,8 @@ pub async fn bind(key: SecretKey, relay: Option<&str>, lan: bool, port: Option<u
 pub async fn bind_settled(key: SecretKey, relay: Option<&str>, lan: bool) -> Result<(Endpoint, Vec<RelayUrl>)> {
     let relays = relays_for(relay)?;
     let first = route(&relays);
+    // It is open only while it asks: nobody has to find it.
+    let lan = if lan { Lan::Asks } else { Lan::Off };
     let endpoint = self::endpoint(&key, &relays, lan, first.clone(), None).await?.endpoint;
     let Some(proxy) = proxy_for(&relays) else { return Ok((endpoint, relays)) };
     if tokio::time::timeout(FIRST_WAY, endpoint.online()).await.is_ok() {
@@ -633,7 +664,7 @@ pub async fn bind_settled(key: SecretKey, relay: Option<&str>, lan: bool) -> Res
 /// stays as it is). The machine's key, while its own endpoint is not on the relay: Huddle's own relay lets in only the
 /// team's computers.
 async fn reaches(key: &SecretKey, relays: &[RelayUrl], proxy: &Option<RelayUrl>) -> bool {
-    let Ok(Bound { endpoint: probe, .. }) = endpoint(key, relays, false, proxy.clone(), None).await else {
+    let Ok(Bound { endpoint: probe, .. }) = endpoint(key, relays, Lan::Off, proxy.clone(), None).await else {
         return false;
     };
     let reached = tokio::time::timeout(OTHER_WAY, probe.online()).await.is_ok();
@@ -662,10 +693,40 @@ fn proxy_tls() -> Result<iroh::tls::CaTlsConfig> {
     Ok(tls.with_extra_roots(roots))
 }
 
+/// What an endpoint does on the local network (mDNS).
+///
+/// The library rations the answers to one question: a computer that has heard two of them keeps its own to itself, so
+/// that a large network is not flooded, and everyone is heard in time. Four words are looked for for seconds, and only
+/// one computer can answer for them: with 30 others there, it was silent for more than ten seconds in four of six
+/// searches. How many answers it lets pass grows with the time between its own questions (2.5 a second), so an endpoint
+/// that only waits to be found asks rarely, and then answers each question of anyone's: measured with 2, 30 and 60
+/// others, ninety searches took a second at most. It works for an older Huddle that asks, too.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Lan {
+    /// Nothing is asked or said there.
+    Off,
+    /// The network's own endpoint: finds teammates, and is found.
+    Member,
+    /// Open for one question or join: finds a computer, and does not say where it is itself (its own answer would be
+    /// one of the two after which the one it looks for keeps silent).
+    Asks,
+    /// Four words: waits to be found.
+    Answers,
+}
+
+impl From<bool> for Lan {
+    fn from(on: bool) -> Lan {
+        if on { Lan::Member } else { Lan::Off }
+    }
+}
+
+/// How often an endpoint that waits to be found asks who is there. It then lets 25 answers pass before it keeps its own.
+const ANSWERS_CADENCE: Duration = Duration::from_secs(10);
+
 async fn endpoint(
     key: &SecretKey,
     relays: &[RelayUrl],
-    lan: bool,
+    lan: Lan,
     proxy: Option<RelayUrl>,
     port: Option<u16>,
 ) -> Result<Bound> {
@@ -688,8 +749,15 @@ async fn endpoint(
         if let Some(at) = &at {
             b = b.proxy_url(at.clone().into()).ca_tls_config(proxy_tls()?);
         }
-        if lan {
-            b = b.address_lookup(NoRelays(MdnsAddressLookup::builder().build(key.public())?));
+        let mdns = MdnsAddressLookup::builder();
+        let mdns = match lan {
+            Lan::Off => None,
+            Lan::Member => Some(mdns),
+            Lan::Asks => Some(mdns.advertise(false)),
+            Lan::Answers => Some(mdns.discovery_cadence(ANSWERS_CADENCE)),
+        };
+        if let Some(m) = mdns {
+            b = b.address_lookup(NoRelays(m.build(key.public())?));
         }
         Ok(b)
     };
@@ -1383,12 +1451,7 @@ pub async fn join(endpoint: &Endpoint, relays: &[RelayUrl], peers: &[EndpointAdd
 
 /// Reads four words at the computer that made them without using them (`JoinRequest::peek`): the team's name, and the
 /// person whose own computers they are for, if they were made for that. Waits at most `wait` for that computer.
-pub async fn peek(
-    endpoint: &Endpoint,
-    peer: &EndpointAddr,
-    req: &JoinRequest,
-    wait: Duration,
-) -> Result<(String, Option<String>, Option<usize>)> {
+pub async fn peek(endpoint: &Endpoint, peer: &EndpointAddr, req: &JoinRequest, wait: Duration) -> Result<Peeked> {
     let attempt = || async {
         let conn = endpoint.connect(peer.clone(), JOIN_ALPN).await?;
         let (mut send, mut recv) = conn.open_bi().await?;
@@ -1405,7 +1468,7 @@ pub async fn peek(
             Ok(Err(e)) if unpublished(&e) && tokio::time::Instant::now() + Duration::from_secs(2) < deadline => {
                 tokio::time::sleep(Duration::from_secs(2)).await;
             }
-            Ok(Ok(JoinReply::Peek { team, person, rank })) => return Ok((team, person, rank)),
+            Ok(Ok(JoinReply::Peek { team, person, rank, people })) => return Ok(Peeked { team, person, rank, people }),
             Ok(Ok(JoinReply::Err { error })) => bail!(error.replace(char::is_control, " ")),
             Ok(Ok(JoinReply::Ok { .. })) => bail!("the computer that made the words answered a read as a join"),
             // No computer has published itself for these words (a word misheard, or theirs is offline): as unreached.
@@ -1530,7 +1593,7 @@ impl ProtocolHandler for JoinProto {
             let daemon = net.daemon.upgrade().ok_or_else(|| anyhow!("shutting down"))?;
             let reply = if req.peek {
                 match daemon.peek_invite(&req) {
-                    Ok((team, person, rank)) => JoinReply::Peek { team, person, rank },
+                    Ok(Peeked { team, person, rank, people }) => JoinReply::Peek { team, person, rank, people },
                     Err(e) => JoinReply::Err { error: format!("{e:#}") },
                 }
             } else {
@@ -1568,13 +1631,14 @@ impl Net {
         let Bound { endpoint, proxy, at, udp } = bound;
         let net = Arc::new_cyclic(|weak: &Weak<Net>| Net {
             me: endpoint.id(),
-            router: Mutex::new(Some(
-                Router::builder(endpoint.clone())
+            router: Mutex::new(Some({
+                let r = Router::builder(endpoint.clone())
                     .accept(ALPN, PeerProto(weak.clone()))
-                    .accept(JOIN_ALPN, JoinProto(weak.clone()))
-                    .accept(INVITED_ALPN, InvitedProto(weak.clone()))
-                    .spawn(),
-            )),
+                    .accept(JOIN_ALPN, JoinProto(weak.clone()));
+                // (an older Huddle, in a test)
+                let old = crate::paths::test_no_feature("invitations");
+                if old { r } else { r.accept(INVITED_ALPN, InvitedProto(weak.clone())) }.spawn()
+            })),
             invites: Default::default(),
             endpoint,
             relays,
@@ -1671,6 +1735,7 @@ impl Net {
         relay: Option<&str>,
         lan: bool,
     ) -> Result<()> {
+        let lan = if lan { Lan::Answers } else { Lan::Off };
         let endpoint = bind(key, relay, lan, None).await?.endpoint;
         let id = endpoint.id();
         let router = Router::builder(endpoint).accept(JOIN_ALPN, JoinProto(Arc::downgrade(self))).spawn();
@@ -2909,6 +2974,64 @@ mod tests {
             r.add(&req(Some("jws"), owner_only), same.into()).unwrap();
             r.add(&req(Some("jws"), owner_only), taken.into()).unwrap();
             assert_eq!(r.0.as_deref(), Some(same), "the same account, once known, is what it says in the end");
+        }
+    }
+
+    /// An invitation asked of a computer that is there, with a Huddle from before invitations: told apart from one that
+    /// does not answer.
+    #[tokio::test]
+    async fn an_invitation_says_its_maker_is_too_old_not_away() {
+        let (key, ask) = (
+            SecretKey::generate(),
+            InvitedAsk { secret: String::new(), open: false, person: String::new(), machine: String::new() },
+        );
+        let old = bind(key.clone(), None, false, None).await.unwrap().endpoint;
+        old.set_alpns(vec![JOIN_ALPN.to_vec()]);
+        let port = udp_port(&old);
+        let at = old.clone();
+        tokio::spawn(async move {
+            while let Some(c) = at.accept().await {
+                let _ = c.await;
+            }
+        });
+        let (asks, _) = bind_settled(SecretKey::generate(), None, false).await.unwrap();
+        let peer = EndpointAddr::new(key.public()).with_ip_addr((Ipv4Addr::LOCALHOST, port).into());
+        let said = ask_invited(&asks, &peer, &ask, Duration::from_secs(5)).await.unwrap_err();
+        assert_eq!(said.to_string(), TOO_OLD);
+        old.close().await;
+        let said = ask_invited(&asks, &peer, &ask, Duration::from_secs(1)).await.unwrap_err();
+        assert_eq!(said.to_string(), OFFLINE);
+        asks.close().await;
+    }
+
+    /// Four words, asked for on a network with twenty other computers: each search finds the one computer that made
+    /// them within seconds (see `Lan`).
+    #[cfg(target_os = "linux")]
+    #[tokio::test(flavor = "multi_thread")]
+    async fn four_words_are_found_among_many_computers() {
+        let mut others = Vec::new();
+        for _ in 0..20 {
+            others.push(bind(SecretKey::generate(), None, true, None).await.unwrap().endpoint);
+        }
+        let key = SecretKey::generate();
+        let made = bind(key.clone(), None, Lan::Answers, None).await.unwrap().endpoint;
+        made.set_alpns(vec![JOIN_ALPN.to_vec()]);
+        let at = made.clone();
+        tokio::spawn(async move {
+            while let Some(c) = at.accept().await {
+                tokio::spawn(async move {
+                    if let Ok(c) = c.await {
+                        c.closed().await;
+                    }
+                });
+            }
+        });
+        tokio::time::sleep(Duration::from_secs(3)).await;
+        for n in 0..3 {
+            let (asks, _) = bind_settled(SecretKey::generate(), None, true).await.unwrap();
+            let r = tokio::time::timeout(Duration::from_secs(5), asks.connect(key.public(), JOIN_ALPN)).await;
+            assert!(matches!(r, Ok(Ok(_))), "search {n} found nobody: {r:?}");
+            asks.close().await;
         }
     }
 

@@ -836,6 +836,14 @@ enum Cmd {
     /// The menu bar icon (macOS; the background service starts it)
     #[command(hide = true)]
     Tray,
+    /// Debug builds only: a hand-written client of the connection between computers, for the safety tests
+    #[cfg(all(debug_assertions, unix))]
+    #[command(hide = true)]
+    FakePeer {
+        to: String,
+        #[arg(long)]
+        stranger: bool,
+    },
     /// Debug builds only: stands in for one Claude Code session, for end-to-end tests. Never contacts a model
     #[cfg(all(debug_assertions, unix))]
     #[command(hide = true)]
@@ -2066,6 +2074,8 @@ async fn cli(cmd: Cmd) -> Result<()> {
         | Cmd::Up { .. } => {
             unreachable!("handled in main")
         }
+        #[cfg(all(debug_assertions, unix))]
+        Cmd::FakePeer { to, stranger } => net::hand::run(&to, stranger).await?,
         #[cfg(all(debug_assertions, unix))]
         Cmd::FakeClaudeSession { .. } | Cmd::FakeClaudeStream { .. } => unreachable!("handled in main"),
     }

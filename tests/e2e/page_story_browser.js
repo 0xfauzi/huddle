@@ -23,13 +23,16 @@
 const SHOWN = () => document.body.innerText + '\n' + [...document.querySelectorAll('button[aria-label],a[aria-label],[role=switch][aria-label]')]
   .filter((e) => (e.checkVisibility ? e.checkVisibility({ opacityProperty: true, visibilityProperty: true }) : e.offsetParent) && !e.innerText.includes(e.getAttribute('aria-label')))
   .map((e) => e.getAttribute('aria-label')).join('\n');
-const { chromium } = require('playwright');
+const playwright = require('playwright');
+// HUDDLE_BROWSER=webkit: the same in Safari's engine. It gives a script no right to the clipboard, so what the page copies
+// is kept beside it there, and read from that.
+const ENGINE = process.env.HUDDLE_BROWSER || 'chromium', CHROME = ENGINE === 'chromium';
 const readline = require('readline');
 
 (async () => {
   // HUDDLE_STORY_RESOLVE: host names mapped as a workspace provider's DNS would (a page opened at another address)
   const rules = process.env.HUDDLE_STORY_RESOLVE ? ['--no-proxy-server', `--host-resolver-rules=${process.env.HUDDLE_STORY_RESOLVE}`] : [];
-  const browser = await chromium.launch({ args: rules });
+  const browser = await playwright[ENGINE].launch(CHROME ? { args: rules } : {});
   const pages = {};
   const out = (o) => process.stdout.write(JSON.stringify(o) + '\n');
   const rl = readline.createInterface({ input: process.stdin });
@@ -71,18 +74,23 @@ const readline = require('readline');
       case 'open': {
         if (pages[m.page]) await pages[m.page].ctx.close();
         const ctx = await browser.newContext({ viewport: { width: m.width || 1440, height: m.height || 900 },
-          deviceScaleFactor: m.scale || 1, colorScheme: m.dark || process.env.HUDDLE_FILM_DARK ? 'dark' : 'light', permissions: ['clipboard-read', 'clipboard-write'],
+          deviceScaleFactor: m.scale || 1, colorScheme: m.dark || process.env.HUDDLE_FILM_DARK ? 'dark' : 'light', ...(CHROME ? { permissions: ['clipboard-read', 'clipboard-write'] } : {}),
           ignoreHTTPSErrors: !!m.origin,
           // HUDDLE_FILM=<folder>: a film of the page, to judge how it moves
           ...(process.env.HUDDLE_FILM ? { recordVideo: { dir: process.env.HUDDLE_FILM, size: { width: m.width || 1440, height: m.height || 900 } } } : {}) });
+        if (!CHROME) await ctx.addInitScript(() => { navigator.clipboard.writeText = async (t) => { window.copied9 = String(t); }; });
         // `shift`: the page's clock runs this many ms from the real one (a world on another day: page_back_live.py)
         if (m.shift) await ctx.clock.install({ time: Date.now() + m.shift });
         // `init`: a script that runs before the page's own (firstrun.py records every painted frame from the first)
         if (m.init) await ctx.addInitScript(m.init);
         const page = await ctx.newPage();
         const rec = { ctx, page, log: [], requests: [] };
-        page.on('console', (c) => { if (c.type() === 'error' || c.type() === 'warning') rec.log.push(c.type() + ': ' + c.text()); });
-        page.on('pageerror', (e) => rec.log.push('pageerror: ' + e.message));
+        // WebKit only: Playwright puts one <style> of its own in the page for each picture, which the page's CSP refuses:
+        // that one report is not the page's. All others are.
+        page.on('console', (c) => { if (rec.shooting && c.text().startsWith('Refused to apply a stylesheet')) { rec.shooting = false; return; } if (c.type() === 'error' || c.type() === 'warning') rec.log.push(c.type() + ': ' + c.text()); });
+        // The page draws again in the same frame when the window's width changes, so that no frame is drawn for the old
+        // width. Every browser notes that; only WebKit's driver calls the note an error.
+        page.on('pageerror', (e) => { if (!/^ResizeObserver loop completed/.test(e.message)) rec.log.push('pageerror: ' + e.message); });
         page.on('dialog', (d) => { rec.log.push('dialog: ' + d.message()); d.dismiss(); });
         // `origin`: the page is served at another address too (a workspace's forwarded port or the provider's address)
         page.on('request', (r) => { if (!/^http:\/\/(127\.0\.0\.1|localhost):\d+\//.test(r.url()) && !(m.origin && r.url().startsWith(m.origin + '/')) && !r.url().startsWith('file:') && !r.url().startsWith('data:') && !r.url().startsWith('blob:')) rec.requests.push(r.url()); });
@@ -183,10 +191,10 @@ const readline = require('readline');
       case 'text': return await get(m.page).page.evaluate(SHOWN);
       case 'eval': return await get(m.page).page.evaluate(m.js);
       case 'focused': return await get(m.page).page.evaluate(() => { const e = document.activeElement; return e ? (e.getAttribute('aria-label') || e.innerText || e.value || e.tagName).slice(0, 200) : null; });
-      case 'clipboard': return await get(m.page).page.evaluate(() => navigator.clipboard.readText());
+      case 'clipboard': return await get(m.page).page.evaluate((c) => c ? navigator.clipboard.readText() : window.copied9 || '', CHROME);
       case 'shot': {
-        const p = get(m.page).page;
-        await p.screenshot({ path: m.path, fullPage: !!m.full, animations: 'disabled' });
+        const r = get(m.page); r.shooting = !CHROME;
+        try { await r.page.screenshot({ path: m.path, fullPage: !!m.full, animations: 'disabled' }); } finally { r.shooting = false; }
         return m.path;
       }
       // what moves, frame by frame (docs/look.md, "Motion"): `filmon` before the press, `filmoff` puts the frames since

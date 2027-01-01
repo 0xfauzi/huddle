@@ -110,6 +110,8 @@ const VIEW_CHECK_SECS: u64 = 5;
 /// How long a restarting daemon waits after handing its pages their codes, for the codes and the reply that asked for
 /// the restart to go out (a choice).
 pub(super) const HAND_OVER_WAIT: Duration = Duration::from_millis(400);
+/// How many codes a page reloaded before its stream opened is found by (`Page::came`; a choice).
+const MAX_CAME: usize = 8;
 /// The hand-over file, in the launch files' folder.
 const HAND_OVER_FILE: &str = "hand-over.json";
 /// The standing hand-over, in the same folder: each open page's code hash, answer and key, written whenever the pages
@@ -532,8 +534,10 @@ struct Page {
     /// Opened from a launch an agent's program asked for: it shows, and acts for nobody (`web_post` refuses).
     agent: Option<String>,
     /// The code it came back with (a reload), until its event stream opens: a second reload that cut the first short
-    /// shows that code again, as the page the first one was sent never ran.
-    came: Option<String>,
+    /// shows that code again, as the page the first one was sent never ran. With it, the codes of the pages sent for
+    /// that same code whose streams never opened either: a request the browser gave up can be read here after the one
+    /// that followed it, and the page the tab then holds is the earlier of the two. All of them end as a stream opens.
+    came: Vec<String>,
 }
 
 impl Page {
@@ -547,7 +551,7 @@ impl Page {
             bye: (random_hex(), random_hex()),
             said_bye: None,
             agent: None,
-            came: None,
+            came: Vec::new(),
         }
     }
 
@@ -1527,7 +1531,7 @@ impl Daemon {
                 let old = w
                     .pages
                     .iter()
-                    .find(|(_, p)| &p.bye.0 == again || !p.streamed && p.came.as_ref() == Some(again))
+                    .find(|(_, p)| &p.bye.0 == again || !p.streamed && p.came.contains(again))
                     .map(|(t, _)| t.clone());
                 match old.and_then(|t| w.pages.remove(&t)) {
                     Some(was) => {
@@ -1536,7 +1540,14 @@ impl Daemon {
                         let mut page = Page::new(was.conn, key.clone(), now);
                         // A page an agent's program opened stays one that acts for nobody.
                         page.agent = was.agent;
-                        page.came = Some(again.clone());
+                        // Shown a code from before its own, it may be the later of two requests to go: see `Page::came`.
+                        page.came = vec![again.clone()];
+                        if was.bye.0 != *again {
+                            page.came = was.came;
+                            page.came.push(was.bye.0);
+                            let over = page.came.len().saturating_sub(MAX_CAME);
+                            page.came.drain(1..1 + over);
+                        }
                         let back = page.back();
                         w.pages.insert(token.clone(), page);
                         Ok((token, key, None, (None, None), back, true))
@@ -1735,7 +1746,7 @@ impl Daemon {
                 let Some(f) = q.get("folder").filter(|f| !f.is_empty() && f.len() <= 4096) else {
                     return refuse(StatusCode::BAD_REQUEST);
                 };
-                match self.page_folder_check(f) {
+                match self.page_folder_check(f, q.get("remote").map(String::as_str).filter(|r| r.len() <= 4096)) {
                     Ok(v) => reply_json(v),
                     Err(e) => said_no(e),
                 }

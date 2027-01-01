@@ -45,6 +45,9 @@ pub(super) fn hint_ips(here: Option<&EndpointAddr>, relay: bool) -> Vec<std::net
     ips
 }
 
+/// How many of a team link's computers are asked about it at once.
+const PEEK_PEERS: usize = 6;
+
 impl Daemon {
     pub fn team_state(&self) -> Option<TeamState> {
         self.inner.lock().unwrap().team.clone()
@@ -328,7 +331,7 @@ impl Daemon {
     /// What an invite is, asked by someone who holds it, without using it (`net::peek`): the team's name, and whose own
     /// computers it is for, with that person's place in the order people joined: the page draws the new computer in
     /// their colour before it is in. The order is the page's (`/api/people`): first let in, then by name.
-    pub fn peek_invite(&self, req: &JoinRequest) -> Result<(String, Option<String>, Option<usize>)> {
+    pub fn peek_invite(&self, req: &JoinRequest) -> Result<net::Peeked> {
         let team = self.team_state().ok_or_else(|| anyhow!("this machine is not in a team any more"))?;
         if !req.team.is_empty() && req.team != team.id {
             bail!("this invite is for a different team");
@@ -348,37 +351,61 @@ impl Daemon {
             order.sort();
             order.iter().position(|(_, n)| n == p)
         });
-        Ok((team.shown_name(), person, rank))
+        let people = team.members.values().map(|s| s.body.person.as_str()).collect::<HashSet<_>>().len();
+        Ok(net::Peeked { team: team.shown_name(), person, rank, people: Some(people) })
     }
 
     /// Reads four words at the computer that made them, before joining: which team, and whether they were made for
     /// another computer of one person's (`huddle invite --me`), so the page asks for no name it would refuse. Nothing is
     /// used. From a key of its own, so it never stands in for this computer on the network.
-    pub(super) async fn peek_words(&self, text: &str) -> Result<(String, Option<String>, Option<usize>)> {
-        let invite::Invitation::Words(code) = invite::read(text)? else { bail!("{}", invite::NOT_AN_INVITE) };
-        let req = JoinRequest {
-            team: String::new(),
-            secret: invite::secret(&code),
+    ///
+    /// A team link is read here (`invite::link_holds`), and asked about only for how many people joined before: what it
+    /// does not carry, and what gives a newcomer their colour before they are in.
+    pub(super) async fn peek_words(&self, text: &str) -> Result<net::Peeked> {
+        let ask = |team: String, secret: String| JoinRequest {
+            team,
+            secret,
             person: String::new(),
             machine: String::new(),
             proof: None,
             owner_only: false,
             peek: true,
         };
-        let peer = EndpointAddr::new(invite::key(&code).public());
-        // The question goes out on the local network as single packets that may be lost: measured, most words are found
-        // within a second and one in thirty takes over four. So it is asked anew, twice more, before nobody answered.
-        let mut tries = 0;
-        loop {
-            let (endpoint, _) = net::bind_settled(iroh::SecretKey::generate(), None, self.cfg().lan()).await?;
-            let r = net::peek(&endpoint, &peer, &req, Duration::from_secs(5)).await;
-            endpoint.close().await;
-            tries += 1;
-            match r {
-                Err(e) if tries < 3 && invite::refusal(&e, true) == invite::Refusal::Unanswered => continue,
-                r => return r,
+        // Words are found by the key they make (`invite::key`); a link names its team's computers.
+        let (req, relay, peers, wait) = match invite::read(text)? {
+            invite::Invitation::Words(code) => {
+                let peer = EndpointAddr::new(invite::key(&code).public());
+                (ask(String::new(), invite::secret(&code)), None, vec![peer], Duration::from_secs(15))
+            }
+            invite::Invitation::Link(t) => {
+                let peers = t.addrs().into_iter().take(PEEK_PEERS).collect();
+                (ask(t.team, t.secret), t.relay, peers, Duration::from_secs(8))
+            }
+            invite::Invitation::Line(_) => bail!("{}", invite::NOT_AN_INVITE),
+        };
+        let key = iroh::SecretKey::generate();
+        if let Some(url) = relay.as_deref() {
+            let _ = crate::relay::show_pass(url, &team::hash(&req.secret), &key).await;
+        }
+        // One endpoint for the whole search: it asks the local network anew every second, and keeps what it has heard.
+        // A computer with an older Huddle answers only now and then where many computers are (`net::Lan`).
+        let (endpoint, _) = net::bind_settled(key, relay.as_deref(), self.cfg().lan()).await?;
+        let mut asked = tokio::task::JoinSet::new();
+        for peer in peers {
+            let (endpoint, req) = (endpoint.clone(), req.clone());
+            asked.spawn(async move { net::peek(&endpoint, &peer, &req, wait).await });
+        }
+        // The first computer that answers says it; the last refusal stands when none does.
+        let mut r = Err(anyhow!("the invite lists no machines"));
+        while let Some(one) = asked.join_next().await {
+            r = one?;
+            if r.is_ok() {
+                break;
             }
         }
+        asked.abort_all();
+        endpoint.close().await;
+        r
     }
 
     /// Starts a team, on the relay it chose (its own, or none yet) from the first moment.

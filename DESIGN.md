@@ -4300,8 +4300,11 @@ show again; after Huddle starts again it cannot be shown, and the page says to t
   nobody joined is replaced, as joining by a link does.
 - **A folder with no git remote** is refused before the window: a session is shared through the project that lists
   its repository, and a checkout without a remote is known to sessions only by its folder's name, which every
-  checkout of that name shares, so a project listing it would show others' sessions too. The page says to add a remote
-  or pick another folder.
+  checkout of that name shares, so a project listing it would show others' sessions too. The page says what is
+  missing. For a repository without an `origin` it takes the address (https, http or ssh, on another computer, with no
+  password or token in it), and adds it once Huddle's window for the invitation, which names it, is confirmed
+  (`git::remote_address`, `git::add_origin`): only that repository's settings change, and nothing is fetched or pushed.
+  For a folder that is no repository it says to pick another.
 - **Grant length**: the rights last until the session ends, and at most the person's setting for how long a right
   lasts (`grants.max_hours`, 8 hours by default, at most 168), counted from when the invitation is opened. The window
   says both. In a session that runs longer the maker can let the person go on, in the window, with what the invitation
