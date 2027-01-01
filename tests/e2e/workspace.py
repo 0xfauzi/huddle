@@ -168,7 +168,7 @@ def one_shot(who, args):
             if not chunk:
                 break
             out += chunk
-        m = re.search(rb"type this code into it: (\w{4})", out)
+        m = re.search(rb"(?:type this code into it|[Ee]nter this code(?: to (?:confirm|approve))?): (\w{4})", out)
         if m and not answered and who == "alice":
             answered = True
             write_answer("confirm\n" + m.group(1).decode())
@@ -451,7 +451,7 @@ try:
 
     out = cli("bob", "join", link, "--no-setup")
     check("in the workspace, a join without --as is refused ($USER is the same for everyone)",
-          "add --as <your name>" in out and not os.path.exists(os.path.join(state_dir("bob"), "machine.key")), out)
+          "with --as <name>" in out and not os.path.exists(os.path.join(state_dir("bob"), "machine.key")), out)
     out = cli("bob", "join", link, "--as", "bob", "--no-setup")
     check("bob joins from the workspace's terminal", "bob" in out and "ws" in out, out)
     check("the join made his identity", os.path.exists(os.path.join(state_dir("bob"), "machine.key")))

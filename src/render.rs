@@ -121,14 +121,15 @@ pub fn directory(d: &Directory, agent: bool, paint: Paint) -> String {
         people.dedup();
         let _ = writeln!(
             out,
-            "people: {} (to write to a person, not their agents, send to their name: it shows on their Huddle page)",
+            "people: {} (to message a person directly rather than their agents, send to their name — it appears on their Huddle page)",
             people.join(", ")
         );
     }
     // Never the team link itself: it is a standing way into the team, and an agent's context ends up in its provider's
     // logs.
     if agent && d.team.is_some() {
-        let _ = writeln!(out, "To invite people, your user runs `{} invite` on one of their computers.", crate::CLI);
+        let _ =
+            writeln!(out, "To invite teammates, your user can run `{} invite` on one of their machines.", crate::CLI);
     }
     if !d.sessions.is_empty() && d.sessions.iter().any(|s| s.reach.is_none()) {
         if agent {
@@ -246,24 +247,26 @@ fn link(m: &MachineInfo, now: i64) -> String {
 
 /// What a team without a relay of its own has (DESIGN.md, "Relays").
 pub fn no_relay() -> String {
-    "none yet (direct connections only)".into()
+    "none configured (direct connections only)".into()
 }
 
 /// Why `relay default` is refused.
-pub const NO_PUBLIC_RELAY: &str = "Huddle no longer uses Reason's or anyone else's public relays. Give the team's own \
-     relay (`huddle relay https://relay.example.com`), or `huddle relay none` for direct connections only";
+pub const NO_PUBLIC_RELAY: &str = "Huddle doesn't use public relays. Configure your team's own relay \
+     (`huddle relay https://relay.example.com`), or run `huddle relay none` for direct connections only";
 
 /// What `init` says about the relay a team started with.
 pub fn relay_chosen(r: &RelaySet, asked: bool) -> String {
     match &r.choice {
         RelayChoice::Own { url } if r.unchecked => {
-            format!("Relay: {url}, kept without checking it answers. Until it does, computers connect only directly.")
+            format!(
+                "Relay: {url} (saved without verifying connectivity — machines will connect directly until it responds)."
+            )
         }
-        RelayChoice::Own { url } => format!("Relay: {url}, the team's own. Huddle uses no other."),
+        RelayChoice::Own { url } => format!("Relay: {url} (team relay; no other relay is used)."),
         RelayChoice::Direct => format!(
-            "Relay: {}none yet. Computers connect only directly: on the same network, or over a VPN. A relay of the \
-             team's own lets them reach each other from anywhere: `{} relay <url>`.",
-            if asked { "" } else { "not given (--relay or --no-relay), so " },
+            "Relay: {}none configured. Machines connect directly on the same local network or VPN. Add a team relay \
+             anytime with `{} relay <url>` to connect across networks.",
+            if asked { "" } else { "not specified (--relay or --no-relay), so " },
             crate::CLI
         ),
     }
@@ -274,21 +277,21 @@ pub fn relay_chosen(r: &RelaySet, asked: bool) -> String {
 pub fn history_stats(st: &crate::history::Stats, cleared: bool) -> String {
     let mut out = String::new();
     if cleared {
-        out.push_str("Deleted everything history kept on this machine.\n");
+        out.push_str("Cleared all local session history on this machine.\n");
     }
     if st.keep_days == 0 {
-        out.push_str("History is off: nothing is kept ([history] keep_days = 0 in config.toml).\n");
+        out.push_str("History is off — nothing is stored ([history] keep_days = 0 in config.toml).\n");
     } else {
         out.push_str(&format!(
-            "History keeps your own sessions' turns here for {} days (`[history] keep_days` in config.toml; 0 keeps \
-             nothing). When you host a live session, the people who join it get its earlier turns, tool inputs \
-             included (`huddle live SESSION --from-now` sends none). Nothing else of it is sent to another computer.\n",
+            "History retains your local session turns for {} days (`[history] keep_days` in config.toml; set to 0 to \
+             disable). When you host a live session, guests receive its earlier turns, including tool inputs \
+             (use `huddle live SESSION --from-now` to omit them). Nothing else is sent off this machine.\n",
             st.keep_days
         ));
     }
     let mb = |b: u64| format!("{:.1} MB", b as f64 / 1_048_576.0);
     out.push_str(&format!(
-        "{} sessions, {} turns, {} messages; {} in the database, {} of snapshots.\n",
+        "{} sessions, {} turns, {} messages; {} database, {} snapshots.\n",
         st.sessions,
         st.turns,
         st.messages,
@@ -296,7 +299,7 @@ pub fn history_stats(st: &crate::history::Stats, cleared: bool) -> String {
         mb(st.snapshot_bytes)
     ));
     if let Some(at) = st.oldest {
-        out.push_str(&format!("Oldest turn kept: {}.\n", crate::util::ago(at, crate::util::now_ms())));
+        out.push_str(&format!("Oldest retained turn: {} ago.\n", crate::util::ago(at, crate::util::now_ms())));
     }
     out
 }
@@ -306,18 +309,13 @@ pub fn projects(projects: &[ProjectInfo]) -> String {
     if projects.is_empty() {
         let _ = writeln!(
             out,
-            "No projects yet, so teammates see none of each other's sessions.\n`{} project create <name>` in a repository starts one.",
+            "No projects yet — teammates can't see each other's sessions until a project exists.\nRun `{} project create <name>` inside a repository to create one.",
             crate::CLI
         );
     }
     for p in projects {
-        let _ = writeln!(
-            out,
-            "{}{} ({})",
-            p.name,
-            if p.mine { "" } else { " · you are not in it" },
-            &p.id[..8.min(p.id.len())]
-        );
+        let _ =
+            writeln!(out, "{}{} ({})", p.name, if p.mine { "" } else { " · not a member" }, &p.id[..8.min(p.id.len())]);
         let repos = if p.repos.is_empty() { "none".to_string() } else { p.repos.join(", ") };
         let _ = writeln!(out, "  repositories: {repos}");
         for (person, machines) in &p.people {
@@ -328,12 +326,12 @@ pub fn projects(projects: &[ProjectInfo]) -> String {
             } else {
                 ""
             };
-            let on = if machines.is_empty() { "no machine in the team now".to_string() } else { machines.join(", ") };
+            let on = if machines.is_empty() { "no machines in the team".to_string() } else { machines.join(", ") };
             let keys = match p.keys.get(person) {
                 Some(KeyCheck::Verified) => " · keys verified",
-                Some(KeyCheck::Unverified) => " · keys not verified",
+                Some(KeyCheck::Unverified) => " · keys unverified",
                 Some(KeyCheck::Changed) => " · keys changed",
-                Some(KeyCheck::Invited) => " · came in by your invitation",
+                Some(KeyCheck::Invited) => " · joined via your invite",
                 // Your own, or an engine that doesn't say.
                 Some(KeyCheck::You) | None => "",
             };
@@ -342,7 +340,7 @@ pub fn projects(projects: &[ProjectInfo]) -> String {
         if !p.left_out.is_empty() {
             let _ = writeln!(
                 out,
-                "  not in it yet: {} (`{} project add {} <person>` adds a person's machines)",
+                "  not in project: {} (`{} project add {} <person>` adds their machines)",
                 p.left_out.join(", "),
                 crate::CLI,
                 p.name
@@ -365,23 +363,24 @@ pub fn team(t: &TeamInfo) -> String {
         let _ = writeln!(out, "{}", line.trim_end());
     }
     if t.machines.iter().any(|m| matches!(m.keys, KeyCheck::Unverified | KeyCheck::Changed | KeyCheck::Invited)) {
-        let _ = writeln!(out, "`{} verify <person>` compares a code with them to verify their keys.", crate::CLI);
+        let _ =
+            writeln!(out, "Run `{} verify <person>` to compare verification words and verify their keys.", crate::CLI);
     }
     let older: Vec<String> =
         t.machines.iter().filter(|m| m.older_network).map(|m| format!("{}/{}", m.person, m.machine)).collect();
     if !older.is_empty() {
         let _ = writeln!(
             out,
-            "{} run(s) an older Huddle, which still uses Reason's relays and public address lookup from its side: \
-             update Huddle there.",
+            "{} running an older Huddle build that still uses Reason relays and public address lookup — update Huddle \
+             there.",
             older.join(", ")
         );
     }
     if t.relay.is_none() && t.machines.iter().any(|m| !m.is_me && !m.online) {
         let _ = writeln!(
             out,
-            "No relay: a computer not on this network or a VPN with this one is not reached. `{} relay <url>` sets \
-             the team's own.",
+            "No relay configured: machines outside your local network or VPN can't connect. Run `{} relay <url>` to \
+             configure one.",
             crate::CLI
         );
     }
@@ -393,9 +392,9 @@ fn keys(k: KeyCheck, person: &str) -> String {
     match k {
         KeyCheck::You => String::new(),
         KeyCheck::Verified => "keys verified".into(),
-        KeyCheck::Unverified => "keys not verified".into(),
-        KeyCheck::Changed => format!("new or returning key since you verified {person}: not verified"),
-        KeyCheck::Invited => "came in by your invitation: keys not compared".into(),
+        KeyCheck::Unverified => "keys unverified".into(),
+        KeyCheck::Changed => format!("key changed since you verified {person} — unverified"),
+        KeyCheck::Invited => "joined via your invite (keys not yet verified)".into(),
     }
 }
 
@@ -446,15 +445,15 @@ pub fn verify(v: &VerifyInfo) -> String {
     let mut out = String::new();
     let status = match v.status {
         KeyCheck::Verified => "verified on this machine",
-        KeyCheck::Changed => "changed since you verified them: not verified",
-        _ => "not verified",
+        KeyCheck::Changed => "changed since last verified — unverified",
+        _ => "unverified",
     };
     let _ = writeln!(out, "{}'s keys: {status}", v.person);
     if v.legacy {
         let _ = writeln!(
             out,
-            "This machine marked {} verified before Huddle asked in a window. That mark no longer counts: compare the \
-             words again.",
+            "This machine verified {} before Huddle required a confirmation dialog. That verification no longer \
+             counts — compare the words again.",
             v.person
         );
     }
@@ -467,11 +466,11 @@ pub fn verify(v: &VerifyInfo) -> String {
     let _ = writeln!(out, "{}'s machines: {}", v.person, v.theirs.join(", "));
     let _ = writeln!(
         out,
-        "\nAsk {p} to run `{cli} verify` with your name. Then, by voice or in person (not through Huddle or a chat, which \
-         whoever is in the middle could change):\n\
-         - {p} reads you their {n} words: all {n} must match.\n\
-         - You each read out your own machines' names and short keys, and the other checks them against the list here.\n\
-         Matching words show only that you both see the same machines. The lists show that each of them is really {p}'s.",
+        "\nAsk {p} to run `{cli} verify` with your name. Over voice or in person (not over Huddle or chat, where an \
+         attacker could tamper with them):\n\
+         - {p} reads you their {n} words — all {n} must match.\n\
+         - Each of you reads out your own machines' names and short keys, and the other checks them against the list above.\n\
+         Matching words confirm you both see the same machine list; checking the lists confirms every machine belongs to {p}.",
         p = v.person,
         cli = crate::CLI,
         n = v.words.len()
@@ -1142,11 +1141,10 @@ pub fn found(v: &serde_json::Value) -> String {
     let n = |x: &serde_json::Value| x.as_u64().unwrap_or(0);
     let mut out = String::new();
     let k = &v["kept"];
-    let from =
-        |x: &serde_json::Value| x.as_i64().map(date_time).unwrap_or_else(|| "nowhere: history keeps nothing".into());
+    let from = |x: &serde_json::Value| x.as_i64().map(date_time).unwrap_or_else(|| "nowhere (history is off)".into());
     let _ = writeln!(
         out,
-        "This computer keeps what agents did since {}, and what was said in your sessions and messages since {}.",
+        "Local history has agent activity since {}, and your sessions and messages since {}.",
         from(&k["changes_from"]),
         from(&k["turns_from"])
     );
@@ -1154,16 +1152,16 @@ pub fn found(v: &serde_json::Value) -> String {
     let recorded = n(&rec["turns"]) + n(&rec["changes"]) + n(&rec["messages"]);
     let total = n(&v["total"]);
     if !v["searched"].as_bool().unwrap_or(false) {
-        let _ = writeln!(out, "Give words to find, or narrow with --person, --file, --repo, --branch or --since.");
+        let _ = writeln!(out, "Provide search terms, or filter with --person, --file, --repo, --branch, or --since.");
         return out;
     }
     if total == 0 {
         if recorded == 0 {
-            let _ = writeln!(out, "Nothing is recorded here for what you narrowed to, so there is nothing to find.");
+            let _ = writeln!(out, "No local history matches those filters.");
         } else {
             let _ = writeln!(
                 out,
-                "No match in what is recorded for it: {} turns, {} changes and {} messages.",
+                "No matches across {} turns, {} changes, and {} messages.",
                 n(&rec["turns"]),
                 n(&rec["changes"]),
                 n(&rec["messages"])
@@ -1172,7 +1170,7 @@ pub fn found(v: &serde_json::Value) -> String {
     } else {
         let _ = writeln!(
             out,
-            "{total} {} (showing {}), from {} turns, {} changes and {} messages recorded:",
+            "{total} {} (showing {}) across {} turns, {} changes, and {} messages:",
             if total == 1 { "match" } else { "matches" },
             n(&v["shown"]),
             n(&rec["turns"]),
@@ -1181,7 +1179,7 @@ pub fn found(v: &serde_json::Value) -> String {
         );
     }
     if n(&v["no_branch"]) > 0 {
-        let _ = writeln!(out, "{} records with no branch kept here are left out.", n(&v["no_branch"]));
+        let _ = writeln!(out, "Excluded {} record(s) without branch metadata.", n(&v["no_branch"]));
     }
     for h in v["hits"].as_array().into_iter().flatten() {
         let at = date_time(h["at"].as_i64().unwrap_or(0));
@@ -1204,9 +1202,9 @@ pub fn found(v: &serde_json::Value) -> String {
         match h["kind"].as_str() {
             Some("turn") => {
                 let what = match h["field"].as_str() {
-                    Some("prompt") => "asked",
-                    Some("reply") => "answered",
-                    _ => "changed files",
+                    Some("prompt") => "prompted",
+                    Some("reply") => "replied",
+                    _ => "edited files",
                 };
                 let _ = writeln!(out, "{at}  {}, {}: {what}", s(&h["person"]), place(h));
                 if !h["line"].is_null() {
@@ -1227,7 +1225,7 @@ pub fn found(v: &serde_json::Value) -> String {
                 };
                 let _ = writeln!(out, "{at}  {}, {} on {}: {what}", s(&h["person"]), place(h), s(&h["machine"]));
                 if h["shared_only"].as_bool().unwrap_or(false) {
-                    let _ = writeln!(out, "    Only that it happened is kept here: no words of it.");
+                    let _ = writeln!(out, "    Metadata only — full text isn't stored locally.");
                 }
             }
             _ => {
@@ -1488,7 +1486,7 @@ mod tests {
         assert!(out.contains("w0 w1 w2 w3\n"), "{out}");
         assert!(out.contains("Your machines: laptop (1a2b3c4d5e)\n"), "{out}");
         assert!(out.contains("bob's machines: xps (5e4d3c2b1a), mini (0011223344)\n"), "{out}");
-        assert!(out.contains("read out your own machines' names and short keys"), "{out}");
+        assert!(out.contains("reads out your own machines' names and short keys"), "{out}");
         assert!(out.contains("all 12 must match"), "{out}");
         // The digest the confirmation takes is never shown.
         assert!(!out.contains(&v.digest), "{out}");
@@ -1497,8 +1495,8 @@ mod tests {
         let out = verify(&VerifyInfo { legacy: true, ..v });
         assert!(
             out.contains(
-                "This machine marked bob verified before Huddle asked in a window. That mark no longer counts: compare \
-                 the words again.\n"
+                "This machine verified bob before Huddle required a confirmation dialog. That verification no longer \
+                 counts — compare the words again.\n"
             ),
             "{out}"
         );
@@ -1520,7 +1518,7 @@ mod tests {
             messages: Vec::new(),
             udp: None,
         };
-        assert_eq!(team(&t), "team vibes · relay: none yet (direct connections only)\n");
+        assert_eq!(team(&t), "team vibes · relay: none configured (direct connections only)\n");
         // A teammate not reached: without a relay, say why and what to do; one on an older Huddle, say so.
         t.machines.push(MachineInfo {
             person: "bob".into(),
@@ -1537,9 +1535,9 @@ mod tests {
             older_network: true,
         });
         let out = team(&t);
-        assert!(out.contains("bob/pad run(s) an older Huddle, which still uses Reason's relays"), "{out}");
+        assert!(out.contains("bob/pad running an older Huddle build that still uses Reason relays"), "{out}");
         assert!(
-            out.contains("No relay: a computer not on this network or a VPN with this one is not reached."),
+            out.contains("No relay configured: machines outside your local network or VPN can't connect."),
             "{out}"
         );
         t.relay = Some("https://relay.example.com".into());
@@ -1551,10 +1549,10 @@ mod tests {
     #[test]
     fn init_says_which_relay_the_team_started_with() {
         let none = relay_chosen(&RelayChoice::Direct.into(), false);
-        assert!(none.contains("not given (--relay or --no-relay)") && none.contains("only directly"), "{none}");
-        assert!(!relay_chosen(&RelayChoice::Direct.into(), true).contains("not given"));
+        assert!(none.contains("not specified (--relay or --no-relay)") && none.contains("connect directly"), "{none}");
+        assert!(!relay_chosen(&RelayChoice::Direct.into(), true).contains("not specified"));
         let own = RelaySet { choice: RelayChoice::Own { url: "https://r.example".into() }, unchecked: true };
-        assert!(relay_chosen(&own, false).contains("kept without checking"));
+        assert!(relay_chosen(&own, false).contains("saved without verifying"));
     }
 
     #[test]
@@ -1596,8 +1594,8 @@ mod tests {
         let line = |machine: &str| out.lines().find(|l| l.contains(machine)).unwrap().to_string();
         assert!(line("mbp").ends_with("this machine"), "{out}");
         assert!(line("xps").ends_with("direct 4ms    keys verified"), "{out}");
-        assert!(line("tablet").ends_with("new or returning key since you verified bob: not verified"), "{out}");
-        assert!(line("air").ends_with("keys not verified"), "{out}");
+        assert!(line("tablet").ends_with("key changed since you verified bob — unverified"), "{out}");
+        assert!(line("air").ends_with("keys unverified"), "{out}");
         assert!(out.contains("huddle verify <person>"), "{out}");
 
         let p = ProjectInfo {
@@ -1723,7 +1721,7 @@ mod tests {
     #[test]
     fn agents_are_told_who_invites_people() {
         let mut d = bobs("vibes", "bob", "acme/api", "main", "x");
-        let pointer = "To invite people, your user runs `huddle invite` on one of their computers.\n";
+        let pointer = "To invite teammates, your user can run `huddle invite` on one of their machines.\n";
         assert!(directory_for_agent(&d).contains(pointer), "{}", directory_for_agent(&d));
         assert!(!directory(&d, false, Paint::PLAIN).contains("invite"));
         // With no team yet, there is no one to invite to.

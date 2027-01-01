@@ -52,7 +52,7 @@ def ended(P):
     for x in ("alice", "bob"):
         L.ev(P, x, WATCH)
     time.sleep(0.5)  # (pressed once it stands)
-    P.click("alice", "End it")
+    P.click("alice", "End session")
     P.see("bob", "alice ended it", ms=15000)
     time.sleep(3)
     a, b = frames(P, "alice"), frames(P, "bob")

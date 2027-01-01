@@ -29,7 +29,7 @@ def run():
         L.live_pair(P)
         P.click("alice", "Write down a decision")
         P.fill("alice", "What did you decide?", DECIDED)
-        P.click("alice", "Write it down")
+        P.click("alice", "Record decision")
         P.check("bob sees the decision as text", until(lambda: re.search(r"alice decided at \d\d:\d\d: " + re.escape(DECIDED), P.text("bob")), 15) is not None, P.text("bob")[-900:])
         P.check("no markup from the decision",
                 not L.ev(P, "bob", "[...document.querySelectorAll('#todo b')].some(e=>e.textContent==='today')"))
@@ -50,7 +50,7 @@ def run():
         time.sleep(4)
         P.check("a reload is not a leave", "bob left" not in ends(P, "alice") and "Leave" in P.text("bob"), ends(P, "alice"))
         P.click("alice", "End session")
-        P.click("alice", "End it")
+        P.click("alice", "End session")
         for who in ("alice", "bob"):
             P.click(who, "Read the record", ms=20000)
             P.check(f"{who} reads the record", until(lambda: "Counted from what happened" in P.text(who), 10))

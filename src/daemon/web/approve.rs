@@ -76,8 +76,10 @@ impl Daemon {
                     self.handed_back(&b.session, to, &format!("{} took it back from {to}", self.person));
                 }
                 match who {
-                    Some(to) => reply_json(json!({ "said": format!("{to} no longer answers for this session.") })),
-                    None => reply_json(json!({ "said": "Nobody else answers for this session." })),
+                    Some(to) => {
+                        reply_json(json!({ "said": format!("Revoked {to}'s approval access for this session.") }))
+                    }
+                    None => reply_json(json!({ "said": "No one else has approval access for this session." })),
                 }
             }
             _ => refuse(StatusCode::NOT_FOUND),

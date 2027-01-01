@@ -442,7 +442,7 @@ impl Daemon {
             self.send_frame(&m, &Frame::Longer { session: session.to_string(), what: "no".into() });
         }
         self.foryou_poke();
-        format!("{person}'s time stays as it is.")
+        format!("{person}'s access remains unchanged.")
     }
 
     /// The host lets `person` go on in `session`: one window, which names every right they use there (and those of
@@ -478,7 +478,7 @@ impl Daemon {
         }
         let first = lasts.iter().filter_map(|(_, l)| l.map(|l| l.until)).min();
         if plans.is_empty() {
-            bail!("{person} may go on in {label} until {} already.", hhmm(first.unwrap_or(until)));
+            bail!("{person} already has access to {label} until {}.", hhmm(first.unwrap_or(until)));
         }
         // With a passkey each right is confirmed on its own, as its proof is of one grant: the first now, and the page
         // offers the next.
@@ -489,7 +489,7 @@ impl Daemon {
         let writes = gone.contains(&Right::Drive);
         let text = self.longer_text(person, &label, until, first.filter(|_| gone.is_empty()), &plans, writes);
         let (s, p) = (session.to_string(), person.to_string());
-        let said = format!("Confirm in the window Huddle opened. {person}'s time stays as it is until you do.");
+        let said = format!("Confirm in Huddle's dialog. {person}'s access stays unchanged until you confirm.");
         if alone && let Some((plan, right)) = plans.pop() {
             let then = move |d: &Arc<Daemon>| Ok(d.longer_given(&s, &p, &machine, &[]));
             return Ok((said, self.begin_confirm_giving(text, plan, right, Box::new(then))?));
@@ -543,27 +543,27 @@ impl Daemon {
         writes: bool,
     ) -> ConfirmText {
         let was = match ends {
-            Some(t) => format!("What you let {person} do in {label} runs out at {}.", hhmm(t)),
-            None => format!("What you let {person} do in {label} ran out."),
+            Some(t) => format!("{person}'s access to {label} expires at {}.", hhmm(t)),
+            None => format!("{person}'s access to {label} expired."),
         };
         let mut body = format!(
-            "{was} {person} would go on for {} from now, until {}:\n\n{}",
+            "{was} Extend {person}'s access for {} from now (until {}):\n\n{}",
             super::grants::duration(plans.first().map_or(0, |(p, _)| p.minutes)),
             hhmm(until),
             self.several_text(plans, until)
         );
         let drives = plans.iter().any(|(_, r)| *r == Right::Drive);
         if writes && !drives {
-            body.push_str(&format!("\n\n{person} also writes to Claude again, as before."));
+            body.push_str(&format!("\n\n{person} can also send prompts to Claude again."));
         }
         if drives || writes {
             body.push_str(&format!(
-                "\n\nWhat {person} writes goes in without you reading it first, and uses your plan and your permission \
-                 settings: calls your settings allow run without asking."
+                "\n\n{person}'s prompts go directly to the agent without your review, using your plan and permission \
+                 settings: tool calls your settings allow will run automatically."
             ));
         }
         ConfirmText {
-            action: format!("Let {person} go on in {label}"),
+            action: format!("Extend {person}'s access to {label}"),
             body,
             command: super::confirm::ON_THE_PAGE.to_string(),
         }
@@ -582,9 +582,9 @@ impl Daemon {
         let until = self.longer_lasts(person, machine, Right::WatchFull, &sref, util::now_ms());
         let until = until.map(|l| format!(" until {}", hhmm(l.until))).unwrap_or_default();
         if guests.iter().any(|(p, ..)| p == person) {
-            format!("{person} goes on{until}. Taking it back works at once.")
+            format!("Extended {person}'s access{until}. You can revoke it anytime.")
         } else {
-            format!("{person} can join again, and may go on{until}.")
+            format!("{person} can rejoin and stay in the session{until}.")
         }
     }
 
@@ -652,14 +652,14 @@ impl Daemon {
             self.live_guest_seat(session).ok_or_else(|| anyhow!("You are not in this session."))?;
         match self.host_takes(&origin, together::LONGER_FEATURE) {
             HostTakes::Takes => {}
-            HostTakes::Old => bail!("{host}'s Huddle is too old to be asked here: ask {host} yourself."),
-            HostTakes::Away => bail!("{host}'s computer is being reached again: ask once it is."),
+            HostTakes::Old => bail!("{host}'s Huddle is too old for in-app extension requests: ask {host} directly."),
+            HostTakes::Away => bail!("Reconnecting to {host}'s machine—try again once connected."),
         }
         if !self.send_frame(&origin, &Frame::Longer { session: session.to_string(), what: "ask".into() }) {
-            bail!("{host}'s computer is not reached now: nothing was asked.");
+            bail!("Can't reach {host}'s machine right now; request wasn't sent.");
         }
         self.longer.lock().unwrap().mine = Some((session.to_string(), util::now_ms(), None));
-        Ok(format!("You asked {host} to let you go on."))
+        Ok(format!("Asked {host} to extend your access."))
     }
 
     // ---- both ----

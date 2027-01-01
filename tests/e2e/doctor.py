@@ -152,7 +152,7 @@ def check_proxy_ca(relay):
 
     trusted = probe(HUDDLE_RELAY_CA_FILE=ca)
     check("configured CA authenticates the relay through the proxy",
-          "answers as a relay" in trusted and "through the proxy" in trusted, trusted)
+          "responding as a relay" in trusted and "through the proxy" in trusted, trusted)
     untrusted = probe()
     check("without that CA the same certificate is rejected",
           "PROBLEM" in untrusted and "certificate" in untrusted.lower(), untrusted)
@@ -195,8 +195,8 @@ try:
     print(out)
     check("the daemon runs, answers, and has this command's version",
           line(out, "ok", "daemon: running") is not None and line(out, "ok", "daemon version:") is not None, out)
-    check("bob's machine is connected now", line(out, "ok", "bob/xps: connected now") is not None, out)
-    check("and answers when dialed (--peer)", line(out, "ok", "peer bob/xps: answered") is not None, out)
+    check("bob's machine is connected now", line(out, "ok", "bob/xps: connected,") is not None, out)
+    check("and answers when dialed (--peer)", line(out, "ok", "peer bob/xps: responded") is not None, out)
     check("Claude Code's hooks and MCP entry are installed and current",
           line(out, "ok", "hooks: installed and current") is not None
           and line(out, "ok", "MCP entry:") is not None, out)
@@ -208,7 +208,7 @@ try:
     check("the window helper is named, and no window opened",
           line(out, "ok", "helper: a test's stand-in") is not None and not os.path.exists(WINDOW_OPENED), out)
     check("a team without a relay says so, and that nothing is looked up on public servers",
-          line(out, "-", "relay: none yet") is not None and line(out, "-", "address lookup: none on public servers")
+          line(out, "-", "relay: none configured") is not None and line(out, "-", "address lookup: no public discovery servers")
           is not None and "relay https://" not in out, out)
     text = open(report).read() if os.path.exists(report) else ""
     check("--report writes the same report to the file", text and text.strip() in out, text[:300])
@@ -245,7 +245,7 @@ try:
     l = line(out, "PROBLEM", "relay https://relay.invalid")
     check("a proxy that refuses the relay is named with its answer",
           l is not None and "the proxy refused: HTTP/1.1 403 Forbidden" in l and "from https_proxy" in l, out)
-    check("and the line after says to have the proxy allow it", "ask whoever runs it to allow relay.invalid:443" in out,
+    check("and the line after says to have the proxy allow it", "ask your admin to allow relay.invalid:443" in out,
           out)
 
     # Codex launches the installed commands in a fresh shell, outside the setup environment.

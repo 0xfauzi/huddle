@@ -89,7 +89,7 @@ try:
         code, out = run(home, "v9.9.9", shell=shell, HUDDLE_DOWNLOAD_URL=URL)
         dest = os.path.join(home, ".local", "bin", "huddle")
         check(f"{shell}: installs into ~/.local/bin", code == 0 and os.access(dest, os.X_OK), out)
-        check(f"{shell}: the archive was checked first", f"Checksum ok (sha256 {good})" in out, out)
+        check(f"{shell}: the archive was checked first", f"Checksum verified (sha256 {good})" in out, out)
         check(f"{shell}: the program runs", subprocess.run([dest, "--version"], capture_output=True, text=True)
               .stdout.startswith("huddle "), out)
         check(f"{shell}: says the folder is not on PATH, and how to add it",
@@ -106,22 +106,22 @@ try:
     home = os.path.join(D, "home-bad")
     os.makedirs(home)
     code, out = run(home, "v9.9.8", HUDDLE_DOWNLOAD_URL=URL)
-    check("a wrong checksum is refused", code != 0 and "does not match its checksum" in out
-          and "nothing was installed" in out, out)
+    check("a wrong checksum is refused", code != 0 and "checksum mismatch" in out
+          and "nothing installed" in out, out)
     code, out = run(home, "v9.9.7", HUDDLE_DOWNLOAD_URL=URL)
     check("a .sha256 file for another archive is refused", code != 0 and 'is for "huddle-other.tar.gz"' in out, out)
     code, out = run(home, "v1.0.0", HUDDLE_DOWNLOAD_URL=URL)
     check("a version that does not exist: says there is no such release, and how to build from source",
-          code != 0 and "there is no release v1.0.0 of huddle" in out and "git clone https://github.com/0xfauzi/huddle"
+          code != 0 and "release v1.0.0 not found" in out and "git clone https://github.com/0xfauzi/huddle"
           in out and "cargo install --locked --path . && huddle page" in out and "private" not in out, out)
     code, out = run(home, "not-a-version")
-    check("a version that is not one is refused", code != 0 and "a version looks like v0.1.0" in out, out)
+    check("a version that is not one is refused", code != 0 and "expected format like v0.1.0" in out, out)
     check("none of them installed anything", files_under(home) == [], str(files_under(home)))
 
     home = os.path.join(D, "home-crlf")
     os.makedirs(home)
     code, out = run(home, "v9.9.6", "--dir=~/bin", HUDDLE_DOWNLOAD_URL=URL)
-    check("a .sha256 file with Windows line ends is read", code == 0 and "Checksum ok" in out, out)
+    check("a .sha256 file with Windows line ends is read", code == 0 and "Checksum verified" in out, out)
     check("--dir=~/bin is the home folder's bin", files_under(home) == ["bin/huddle"]
           and f'export PATH="{home}/bin:' in out, str(files_under(home)) + out)
 
@@ -130,18 +130,18 @@ try:
     os.makedirs(home)
     given = os.path.join(REL, "v9.9.9", ASSET)
     code, out = run(home, "--file", given)
-    check("--file: an archive with its .sha256 beside it is checked and installed", code == 0 and "Checksum ok" in out
+    check("--file: an archive with its .sha256 beside it is checked and installed", code == 0 and "Checksum verified" in out
           and os.path.exists(os.path.join(home, ".local", "bin", "huddle")), out)
     art = os.path.join(D, "artifact.zip")
     subprocess.run(["zip", "-qj", art, given, given + ".sha256"], check=True)
     code, out = run(home, "--file", art)
     check("--file: the artifact zip is opened, checked and installed, and says it replaced one", code == 0
-          and "Checksum ok" in out and "This replaced an earlier huddle" in out, out)
+          and "Checksum verified" in out and "Replaced an existing huddle binary" in out, out)
     home = os.path.join(D, "home-given-bad")
     os.makedirs(home)
     code, out = run(home, "--file", os.path.join(REL, "v9.9.8", ASSET))
     check("--file: an archive that does not match its .sha256 is refused", code != 0
-          and "does not match its checksum" in out and files_under(home) == [], out)
+          and "checksum mismatch" in out and files_under(home) == [], out)
 
     home = os.path.join(D, "home-file")
     os.makedirs(home)
@@ -166,7 +166,7 @@ try:
     os.makedirs(home)
     code, out = run(home, "v9.9.9", HUDDLE_DOWNLOAD_URL=URL, DISPLAY=":99", HUDDLE_NO_OPEN="1")
     check("with HUDDLE_NO_OPEN: nothing opened, and it says to run huddle page",
-          code == 0 and "Next: `huddle page`" in out and "huddle init" not in out
+          code == 0 and "Next: run `huddle page`" in out and "huddle init" not in out
           and files_under(home) == [".local/bin/huddle"], out)
 
     # From GitHub, with no release published yet: stand-in curl and wget, so nothing reaches the network. This curl
@@ -182,7 +182,7 @@ try:
     for shell in ("sh", "bash"):
         code, out = run(os.path.join(D, f"home-none-{shell}"), shell=shell, path=fake + os.pathsep + os.environ["PATH"])
         check(f"{shell}: no release yet: says so, and gives the two lines that build from source",
-              code != 0 and "no release of huddle is published yet" in out
+              code != 0 and "no GitHub release has been published yet" in out
               and "git clone https://github.com/0xfauzi/huddle && cd huddle" in out
               and "cargo install --locked --path . && huddle page" in out and "private" not in out and "gh " not in out, out)
     # The network refused: no status at all. Says what the download needs, and still how to build from source.
@@ -190,7 +190,7 @@ try:
         f.write("#!/bin/sh\nexit 7\n")
     code, out = run(os.path.join(D, "home-cut"), "v9.9.9", path=fake + os.pathsep + os.environ["PATH"])
     check("no network: says what it needs, and how to build from source", code != 0
-          and "a network that reaches github.com" in out and "cargo install --locked --path ." in out and "private" not in out,
+          and "network access to github.com" in out and "cargo install --locked --path ." in out and "private" not in out,
           out)
     check("none of those installed anything", not any(
         os.path.exists(os.path.join(D, h, ".local", "bin", "huddle")) for h in ("home-none-sh", "home-none-bash", "home-cut")))

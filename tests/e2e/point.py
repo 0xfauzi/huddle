@@ -40,7 +40,7 @@ def point(P, w, line, words):
     ev(P, w, f"(()=>{{const l=[...document.querySelectorAll('#map pre.cb .pl9')].find(e=>e.dataset.n==='{line}');"
              "l.scrollIntoView({block:'center'});l.dispatchEvent(new MouseEvent('mouseover',{bubbles:true}))})()")
     P.click(w, "Point here", ms=5000)
-    P.fill(w, f"Why you point at line {line}", words)
+    P.fill(w, f"Why you\u2019re pointing at line {line}", words)
     P.click(w, "Point")
 
 

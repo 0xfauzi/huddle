@@ -1,48 +1,37 @@
 # Contributing
 
-Huddle tries to stay small and to just work: a change that removes code or a step is worth more than a new
-option. [DESIGN.md](DESIGN.md) explains how the pieces fit, and [Build and test](#build-and-test) below
-says how to try a change.
+Huddle aims to stay small and reliable: a change that removes code or eliminates a manual step is usually better than adding a new option. See [DESIGN.md](DESIGN.md) for the architecture overview and [Build and test](#build-and-test) below to run checks locally.
 
-- One change per pull request, saying what it changes and why. CI runs fmt, clippy and the tests on Linux, macOS and
-  Windows.
-- Match the code around you: plain names, few comments, and comments that say why.
-- Never change the wire identifiers in `src/net.rs`, `src/team.rs` and `src/invite.rs`: every peer speaks them.
-- Unless you explicitly state otherwise, any contribution intentionally submitted for inclusion in the work by you,
-  as defined in the Apache-2.0 license, shall be dual licensed as MIT OR Apache-2.0, without any additional terms or
-  conditions.
+- Keep pull requests focused on one change, with a clear description of what changed and why. CI runs `fmt`, `clippy`, and the test suite on Linux, macOS, and Windows.
+- Match the surrounding codebase: plain names, minimal comments, and comments that explain *why* rather than *what*.
+- Never change the wire identifiers in `src/net.rs`, `src/team.rs`, or `src/invite.rs`—all peers depend on them.
+- Unless you explicitly state otherwise, any contribution intentionally submitted for inclusion in this work (as defined in the Apache-2.0 license) is dual-licensed as MIT OR Apache-2.0, without any additional terms or conditions.
 
-Security issues go through private reporting instead: see [SECURITY.md](SECURITY.md).
+To report a security issue, use private disclosure instead—see [SECURITY.md](SECURITY.md).
 
 ## Build and test
 
 ```sh
 cargo fmt && cargo clippy --all-targets -- -D warnings && cargo test
-cargo build && python3 tests/e2e/projects.py   # three machines on one box: what each is told, who can message whom
-cargo build && python3 tests/e2e/joined.py      # five machines on one box: a hosted session, guests, suggestions
-cargo build && python3 tests/e2e/robot.py       # uses a live session as two people, in a new order each time; --seed N repeats one
-HUDDLE_OLD=/path/to/older/huddle python3 tests/e2e/mixed_session.py    # two friends, one of whom has not updated yet
-cargo build && python3 tests/e2e/doctor.py      # two machines on one box: what doctor says, healthy and not
-cargo build && python3 tests/e2e/install.py     # install.sh against a local stand-in release: checksums, gh fallback
-cargo build && python3 tests/e2e/hooks.py     # hooks and setup of five agents, the team link kept out of what agents read
-cargo build && python3 tests/e2e/names.py     # a session keeps its name and mail across restarts and computers
-cargo build && python3 tests/e2e/reconnect.py # a reconnect or a restart never delivers a message twice
-cargo build && python3 tests/e2e/open.py        # the app entry, the program's fixed place, the message, take off
-cargo build && python3 tests/e2e/web.py         # the page in Chromium (Playwright), as host and guest, and its server
-cargo build && python3 tests/e2e/page_story.py  # the whole story in the page: two people, clicks and typing only
-cargo build && python3 tests/e2e/page_team.py five   # one part of one area of the page (each page_*.py lists its PARTS)
+cargo build && python3 tests/e2e/projects.py    # 3 local peers: project scoping and message filtering
+cargo build && python3 tests/e2e/joined.py      # 5 local peers: hosted session, guests, and suggestions
+cargo build && python3 tests/e2e/robot.py       # randomized two-person live session (--seed N to replay)
+HUDDLE_OLD=/path/to/older/huddle python3 tests/e2e/mixed_session.py  # mixed-version compatibility
+cargo build && python3 tests/e2e/doctor.py      # healthy and unhealthy `huddle doctor` checks
+cargo build && python3 tests/e2e/install.py     # install.sh against a local mock release (checksums, gh fallback)
+cargo build && python3 tests/e2e/hooks.py       # hook setup across five agents and team-link isolation
+cargo build && python3 tests/e2e/names.py       # session naming and mail persistence across restarts/machines
+cargo build && python3 tests/e2e/reconnect.py   # no duplicate message delivery across reconnects/restarts
+cargo build && python3 tests/e2e/open.py        # desktop app entry, binary placement, notifications, uninstall
+cargo build && python3 tests/e2e/web.py         # web dashboard in Chromium (Playwright) as host and guest
+cargo build && python3 tests/e2e/page_story.py  # end-to-end two-person flow via browser clicks and typing only
+cargo build && python3 tests/e2e/page_team.py five  # run a single sub-test (each page_*.py lists its PARTS)
 ```
 
-CI runs `hooks.py`, `names.py` and `reconnect.py`. The `page_*.py` scripts use the page as people do, against real
-daemons, one area each; docs/page.md, "Checks", lists them. They need Node.js with Playwright and its Chromium
-(`NODE_PATH=$(npm root -g)`), and each part opens a browser of its own, so run a few parts at a time.
+CI runs `hooks.py`, `names.py`, and `reconnect.py`. The `page_*.py` suites exercise individual areas of the web UI against real daemons (see `docs/page.md` under "Checks"). They require Node.js with Playwright and Chromium (`NODE_PATH=$(npm root -g)`). Each part launches its own browser, so run only a few parts at once.
 
-`web.py` needs Node.js with the `playwright` package and its Chromium installed; `HUDDLE_WEB_SHOTS=DIR` keeps its
-screenshots.
+`web.py` also requires Node.js, `playwright`, and Chromium; set `HUDDLE_WEB_SHOTS=DIR` to save screenshots.
 
-When a check in `grants.py` or `joined.py` fails, the script keeps its working folder and prints its path last:
-`output.log` holds all it printed, each machine's folder its full `daemon.log`, and the wire taps are beside them.
-When every check passes the folder is removed (`HUDDLE_E2E_KEEP=1` keeps it).
+When a test in `grants.py` or `joined.py` fails, it preserves its temporary working directory and prints the path at the end: `output.log` contains full output, each machine directory contains its `daemon.log`, and wire taps sit alongside them. Passing runs clean up automatically (set `HUDDLE_E2E_KEEP=1` to keep the directory).
 
-The other scripts in `tests/e2e` each check or measure one feature; the top of each says what it needs and how to
-run it. macOS and Windows builds are not yet checked.
+The remaining scripts in `tests/e2e` test or benchmark individual features; see the header comment in each script for prerequisites and usage. Full macOS and Windows e2e coverage is not yet in place.

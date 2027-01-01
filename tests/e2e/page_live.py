@@ -66,7 +66,7 @@ def send(P, who, text, suggest=False):
 
 
 def allow(P):
-    P.see("alice", "It wants to run this", ms=30000)
+    P.see("alice", "Wants to run", ms=30000)
     time.sleep(0.9)
     P.click("alice", "Allow once")
 
@@ -86,7 +86,7 @@ def part_live_session():
         P.fill("alice", "Project name", "api")
         P.fill("alice", "Repository, as owner/name", "acme/api")
         P.click("alice", "Make api")
-        P.see("alice", "Made just now.")
+        P.see("alice", "Just created.")
         # the panel's People: a teammate outside the project is a short line; pressing it adds them
         P.click("alice", "bob, not in api. Add bob")
         w = P.confirm("alice")
@@ -121,7 +121,7 @@ def part_live_session():
         ran = js(P, "alice", q)
         P.check("the command run shows in the commands' type, with how it ended under it", "mono worked" in (ran or ""), ran)
         send(P, "alice", "Write a README\nRUN: printf '# api\\n\\nA small library.\\n' > README.md && printf 'target/\\n' > .gitignore")
-        P.see("alice", "It wants to run this", ms=30000)
+        P.see("alice", "Wants to run", ms=30000)
         stop = js(P, "alice", "(()=>{const b=document.getElementById('stopc'),h=document.querySelector('header');"
                   "if(!b)return 'none';const r=b.getBoundingClientRect(),q=h.getBoundingClientRect();"
                   "return getComputedStyle(b).position+' '+(r.top<q.bottom&&r.bottom>q.top)})()")
@@ -227,13 +227,13 @@ def part_live_session():
 
         # alice ends it, on the page
         P.click("alice", "End session")
-        P.see("alice", "End the live session?")
+        P.see("alice", "End this live session?")
         time.sleep(0.5)  # (pressed once it stands: where another button stood a moment before, a press is not taken)
-        P.click("alice", "End it")
+        P.click("alice", "End session")
         P.see("bob", "alice ended it at ", ms=30000)
         P.check("ending asked on the page and bob's page says it ended", True)
         P.shot("bob", "ended")
-        P.see("alice", "Its turns stay on this computer", ms=20000)
+        P.see("alice", "Its turns stay on this machine", ms=20000)
         P.check("alice's ended session says where its turns go away: This computer, Network, storage",
                 P.B("count", "alice", role="button", name="Network, storage").get("value"), P.text("alice")[-900:])
         P.shot("alice", "ended-host")
@@ -288,7 +288,7 @@ def answer_asked(P, who, words, tries=20):
                 if not c:
                     break
                 out += c
-            m = re.search(rb"type this code into it[^:]*: (\w{4})", out)
+            m = re.search(rb"(?:type this code into it|[Ee]nter this code)[^:]*: (\w{4})", out)
             if m and not done:
                 done = True
                 part = os.path.join(P.hh(who), "confirm-answer.part")
@@ -325,7 +325,7 @@ def part_live_last():
         P.fill("alice", "Project name", "api")
         P.fill("alice", "Repository, as owner/name", "acme/api")
         P.click("alice", "Make api")
-        P.see("alice", "Made just now.")
+        P.see("alice", "Just created.")
         P.click("alice", "bob, not in api. Add bob")
         P.confirm("alice")
         P.in_terminal("alice", "project", "add", "api", "carol")
@@ -387,8 +387,8 @@ def part_live_last():
         P.click("alice", "Session", within="Zoom", withinRole="navigation")
         send(P, "alice", "List the files\nRUN: ls -la src")
         P.see("alice", "Waiting for carol", ms=30000)
-        until(lambda: "Waiting for carol" not in P.text("alice") or "It wants to run this" in P.text("alice"), 60, step=2)
-        if "It wants to run this" in P.text("alice"):
+        until(lambda: "Waiting for carol" not in P.text("alice") or "Wants to run" in P.text("alice"), 60, step=2)
+        if "Wants to run" in P.text("alice"):
             P.click("alice", "Do not allow")
         until(lambda: "Waiting for carol" not in P.text("alice") and "Waiting for carol" not in P.text("bob"), 20)
         P.check("a rule's wait that ran out is no longer said to wait, on either page",
@@ -396,7 +396,7 @@ def part_live_last():
         send(P, "alice", "Show the head\nRUN: head -3 src/lib.rs")
         P.see("alice", "Waiting for carol", ms=30000)
         approve_window(P, "carol")
-        P.see("alice", "It wants to run this", ms=30000)
+        P.see("alice", "Wants to run", ms=30000)
         time.sleep(2)
         # both pages read the session again while it waits for alice (as any change makes them do)
         for w in ("alice", "bob"):
@@ -415,7 +415,7 @@ def part_live_last():
         P.shot("bob", "ran-reopened")
         P.click("alice", "End session")
         time.sleep(0.5)  # (pressed once it stands: where another button stood a moment before, a press is not taken)
-        P.click("alice", "End it")
+        P.click("alice", "End session")
         P.see("bob", "alice ended it at ", ms=30000)
         time.sleep(2)
         for w in ("alice", "bob"):
@@ -551,7 +551,7 @@ def part_live_friends():
         send(P, "alice", "Try it in a scratch folder\nRUN: " + long)
         P.see("alice", "Waiting for carol", ms=30000)
         approve_window(P, "carol")
-        P.see("alice", "It wants to run this", ms=30000)
+        P.see("alice", "Wants to run", ms=30000)
         time.sleep(1.5)
         b = js(P, "alice", BOX)
         P.check("at 1440x900 the long command shows whole in the approval box, Allow once on", b == "whole on Allow once", b)
@@ -570,7 +570,7 @@ def part_live_friends():
                        f"{P.cli('alice', 'approvals')[-800:]}\n--- requests: "
                        f"{P.B('log', 'alice').get('value', {}).get('requests', [])[-12:]}") from None
         approve_window(P, "carol")
-        P.see("alice", "It wants to run this", ms=30000)
+        P.see("alice", "Wants to run", ms=30000)
         time.sleep(1.5)
         b = js(P, "alice", BOX)
         P.check("in a short window the command is cut and Allow once is off until it is read",
@@ -682,9 +682,9 @@ def part_live_friends():
         time.sleep(1.5)
         h = js(P, "alice", HEADS) or ""
         P.check("yesterday's turns keep their times in their headings", all(re.search(r"\d\d:\d\d", x) for x in h.split(" | ")), h)
-        g = js(P, "alice", "(()=>{const bs=[...document.querySelectorAll('button')],l=bs.find(b=>b.textContent==='What they see from its start'),b=bs.find(b=>b.textContent==='Go live');"
+        g = js(P, "alice", "(()=>{const bs=[...document.querySelectorAll('button')],l=bs.find(b=>b.textContent==='What\u2019s shared from the start'),b=bs.find(b=>b.textContent==='Go live');"
                "if(!l||!b)return 'none';return Math.abs(l.getBoundingClientRect().top+l.offsetHeight/2-b.getBoundingClientRect().top-b.offsetHeight/2)<14?'one line':'apart'})()")
-        P.check("not live: Go live stands on the line of What they see from its start (the box no taller than the turns)", g == "one line", g)
+        P.check("not live: Go live stands on the line of What\u2019s shared from the start (the box no taller than the turns)", g == "one line", g)
         # while what Huddle keeps is read again (slowly here), and the page is drawn meanwhile, Go live stays
         js(P, "alice", "(()=>{const f=window.fetch;window.fetch=async(...a)=>{if(/session=/.test(String(a[0]?.url||a[0]))&&!window.__slow){window.__slow=1;await new Promise(r=>setTimeout(r,1500))}return f(...a)};"
                        "HUD.core.refetch(0);setTimeout(()=>HUD.core.redraw(),900);return 1})()")
@@ -769,7 +769,7 @@ def part_live_close():
         bl.let_drive(P)
         # alice refuses the command of bob's next turn, and allows the one after
         send(P, "bob", "Show the shop\nRUN: cat src/shop_items.rs")
-        P.see("alice", "It wants to run this", ms=30000)
+        P.see("alice", "Wants to run", ms=30000)
         time.sleep(1)
         P.click("alice", "Do not allow")
         P.see("alice", "fake reply to: Show the shop", ms=30000)

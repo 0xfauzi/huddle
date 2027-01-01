@@ -23,7 +23,7 @@ const read=async sid=>{const was=I.read.get(sid);if(was&&performance.now()-was<(
  catch(e){/* an older Huddle has no invitations: nothing is drawn */if(e.why==='missing')I.lists.set(sid,[])}};
 const waiting=sid=>(I.lists.get(sid)||[]).some(x=>x.state==='waiting');
 setInterval(()=>{const sid=HUD.nav.shown();if(!sid||document.hidden)return;if(I.lists.has(sid))read(sid);/* the words are open: whether they were compared is read again, so the page says so once the window was answered */if(I.check)people()},3200);
-const arrived=x=>x?.by?`${x.by.person} came in by your invitation, from ${x.by.machine}, at ${hm(x.by.at)}.`:'';
+const arrived=x=>x?.by?`${x.by.person} joined via your invite from ${x.by.machine} at ${hm(x.by.at)}.`:'';
 /* the people of the team, for whether words were compared: read now and then, not at every draw */
 const people=async()=>{if(performance.now()-I.peopleAt<(I.check?3000:10000))return I.people;I.peopleAt=performance.now();try{I.people=await A.people();C.redraw()}catch(e){}return I.people};
 /* true: words compared for every computer of theirs; false: not; null: not known yet */
@@ -32,26 +32,26 @@ const compared=p=>{const q=(I.people?.people||[]).find(x=>x.name===p);if(!q)retu
 /* ---- the message they get: Huddle's own words, drawn as text: the address grey, the line in the type for codes ---- */
 const message=t=>{const L=String(t?.text||'').split('\n');return h('p',{cls:'iv9msg'},L.map((l,i)=>[i?h('br'):null,/^\s*hd2-/.test(l)?h('span',{cls:'mono iv9line'},l.trim()):l.split(/(\b(?:https?:\/\/)?github\.com\/\S+)/).map((x,j)=>j%2?h('span',{cls:'iv9addr'},x):x)]))};
 /* copy: the whole message; where the browser does not let the page copy, the message is selected and the button says what to press */
-const copy=async x=>{const t=I.texts.get(x.id)?.text;if(!t)return;try{await navigator.clipboard.writeText(t);I.copied={id:x.id,at:Date.now()};C.say('Copied. Send it to the person you want in the session.');C.redraw();setTimeout(()=>{if(I.copied?.id===x.id&&Date.now()-I.copied.at>=4000){I.copied=null;C.redraw()}},4200)}
- catch(e){const m=document.querySelector(`[data-iv="${CSS.escape(x.id)}"] .iv9msg`);if(m){const r=document.createRange();r.selectNodeContents(m);const s=getSelection();s.removeAllRanges();s.addRange(r)}const k=HUD.state?.os==='mac'?'Command C':'Ctrl C';/* the button says it, through the kit: it stays the same control */I.press={id:x.id,k};C.redraw();C.say(`This browser did not let the page copy it. The message is selected: press ${k}.`)}};
+const copy=async x=>{const t=I.texts.get(x.id)?.text;if(!t)return;try{await navigator.clipboard.writeText(t);I.copied={id:x.id,at:Date.now()};C.say('Invite copied. Send it privately to your teammate.');C.redraw();setTimeout(()=>{if(I.copied?.id===x.id&&Date.now()-I.copied.at>=4000){I.copied=null;C.redraw()}},4200)}
+ catch(e){const m=document.querySelector(`[data-iv="${CSS.escape(x.id)}"] .iv9msg`);if(m){const r=document.createRange();r.selectNodeContents(m);const s=getSelection();s.removeAllRanges();s.addRange(r)}const k=HUD.state?.os==='mac'?'Command C':'Ctrl C';/* the button says it, through the kit: it stays the same control */I.press={id:x.id,k};C.redraw();C.say(`Clipboard access blocked by the browser. The invite is selected—press ${k} to copy.`)}};
 /* taking it back: at once, no window */
-const back=async x=>{if(I.busy)return;I.busy=true;try{const r=await A.invitedBack(x.id);I.gone.set(x.id,Date.now());setTimeout(()=>C.redraw(),30100);C.say(r.said||'Taken back. Nobody can open it now.');I.read.delete(x.session);await read(x.session)}catch(e){I.err={id:x.id,t:e.message};C.say(e.message)}I.busy=false;C.redraw()};
+const back=async x=>{if(I.busy)return;I.busy=true;try{const r=await A.invitedBack(x.id);I.gone.set(x.id,Date.now());setTimeout(()=>C.redraw(),30100);C.say(r.said||'Invite revoked. It can no longer be used.');I.read.delete(x.session);await read(x.session)}catch(e){I.err={id:x.id,t:e.message};C.say(e.message)}I.busy=false;C.redraw()};
 /* another invitation into the same session: the window says what it gives, as the first one did */
 const make=async(sid,may)=>{if(I.busy)return;I.busy=true;I.err=null;try{const r=await A.invitedMake(sid,may);if(r.confirm)C.showCode('invite:'+sid,r.confirm,r.said)}catch(e){I.err={id:'make:'+sid,t:e.message};C.say(e.message)}I.busy=false;I.open=null;C.redraw()};
 I.confirmed=(where,s)=>{if(where.startsWith('invite:')){const sid=where.slice(7);I.read.delete(sid);read(sid);return true}if(where.startsWith('iv-check:')){I.check=null;I.peopleAt=0;people();return false}return false};
 
 /* ---- the row under the strand (no turn yet) or in the column at the right (once turns stand there) ---- */
 const rowOf=(S,x,wide)=>{const t=I.texts.get(x.id),cp=I.copied?.id===x.id,watch=x.may==='watch';
- return h('div',{cls:'iv9'+(wide?' w':''),'data-iv':x.id,role:'group','aria-label':'Your invitation'},
-  h('b',{cls:'iv9who'},'The person you invited'),
-  h('span',{cls:'iv9sub'},`Has not opened it yet. It works once, ${until(x.expires)}.${watch?' They can watch, and not write to Claude.':''}`),
+ return h('div',{cls:'iv9'+(wide?' w':''),'data-iv':x.id,role:'group','aria-label':'Session invite'},
+  h('b',{cls:'iv9who'},'Invited guest'),
+  h('span',{cls:'iv9sub'},`Not opened yet · single-use, valid ${until(x.expires)}.${watch?' Watch-only (cannot prompt Claude).':''}`),
   /* its two controls in one small place (docs/look.md): copy, and take back, which is at once */
-  h('div',{cls:'iv9act'},K().btn('copy',cp?'Copied':I.press?.id===x.id?`Press ${I.press.k}`:'Copy the invitation',()=>copy(x),{key:'iv-copy',off:!t}),K().act('x','Take it back',()=>back(x),{key:'iv-back'})),
+  h('div',{cls:'iv9act'},K().btn('copy',cp?'Copied':I.press?.id===x.id?`Press ${I.press.k}`:'Copy invite',()=>copy(x),{key:'iv-copy',off:!t}),K().act('x','Revoke',()=>back(x),{key:'iv-back'})),
   I.err?.id===x.id?D.bad(I.err.t):null,
   t?[h('small',{cls:'iv9h'},'What they get'),message(t)]:null)};
 /* how it ended, when nobody opened it: one grey line, and the way to another. Taken back here, it is said for half a minute
    (they did it themselves); run out, for an hour (it may be news): then the column says nothing of it */
-const endOf=x=>x.state==='taken_back'?Date.now()-(I.gone.get(x.id)||0)<30000&&'You took the invitation back. Nobody can open it now.':x.state==='late'&&Date.now()-x.expires<36e5?`The invitation ran out at ${hm(x.expires)}; nobody opened it.`:null;
+const endOf=x=>x.state==='taken_back'?Date.now()-(I.gone.get(x.id)||0)<30000&&'Invite revoked. It can no longer be used.':x.state==='late'&&Date.now()-x.expires<36e5?`Invite expired at ${hm(x.expires)} without being opened.`:null;
 
 /* the hair from the host's strand to the ring, drawn once the row stands and again while the session scrolls under the strand */
 /* the host's strand, as it is drawn: the shape on the line of their name; where it starts, and how thick it is a little after that */
@@ -72,32 +72,32 @@ const column=(S,L,todo,inRow)=>{const sid=S.sid,opened=L.filter(x=>x.state==='op
  if(!inRow)for(const x of L.filter(x=>x.state==='waiting'))out.push(rowOf(S,x,false));
  for(const x of L.filter(x=>x.state==='taken_back'||x.state==='late').slice(-1))if(!L.some(y=>y.state==='waiting'||y.state==='opened'&&y.made>x.made)){const e=endOf(x);if(e)out.push(h('p',{cls:'iv9end'},e))}
  for(const x of opened){const p=x.by.person;if(!S.people.includes(p))continue;heard(S,p);const cmp=compared(p);if(cmp==null||I.check?.person===p)people();if(cmp&&I.check?.person===p)I.check=null;
-  out.push(h('div',{cls:'iv9chk'},cmp?h('p',{cls:'iv9said'},`You compared words with ${p}.`):[K().act('same',`Check that this is ${p}`,()=>openCheck(p,sid),{key:'iv-check:'+p,more:String(I.check?.person===p)}),h('small',{},I.check?.person===p?null:'You have not compared words yet.')],I.check?.person===p&&!cmp?checkBox(p,true):null))}
+  out.push(h('div',{cls:'iv9chk'},cmp?h('p',{cls:'iv9said'},`Verified with ${p}.`):[K().act('same',`Verify ${p}`,()=>openCheck(p,sid),{key:'iv-check:'+p,more:String(I.check?.person===p)}),h('small',{},I.check?.person===p?null:'Not verified yet.')],I.check?.person===p&&!cmp?checkBox(p,true):null))}
  /* another person into this session */
- if(cd)out.push(h('div',{cls:'cw9b',role:'status'},h('strong',{cls:'mono'},cd.code),h('p',{},'Type this code into the window Huddle opened. It makes one more invitation into this session.')));
- else if(I.open===sid){const may=I.openMay||'write';out.push(h('div',{cls:'iv9mk',role:'group','aria-label':'Invite someone else'},h('p',{},'The next person can'),K().one({key:'iv-may',label:'What they can do',at:may,opts:[['write','write to Claude too','pen'],['watch','only watch','see']],set:v=>{I.openMay=v;C.redraw()}}),D.row(D.win(K().btn('invite','Get the invitation',()=>make(sid,may),{key:'iv-make'})),K().ib('x','Not now',()=>{I.open=null;C.redraw()},{key:'iv-notnow',cls:'q'}))))}
+ if(cd)out.push(h('div',{cls:'cw9b',role:'status'},h('strong',{cls:'mono'},cd.code),h('p',{},'Enter this code in Huddle\u2019s confirmation dialog to create another invite for this session.')));
+ else if(I.open===sid){const may=I.openMay||'write';out.push(h('div',{cls:'iv9mk',role:'group','aria-label':'Invite someone else'},h('p',{},'Guest permissions'),K().one({key:'iv-may',label:'Guest permissions',at:may,opts:[['write','prompt Claude too','pen'],['watch','watch only','see']],set:v=>{I.openMay=v;C.redraw()}}),D.row(D.win(K().btn('invite','Create invite',()=>make(sid,may),{key:'iv-make'})),K().ib('x','Not now',()=>{I.open=null;C.redraw()},{key:'iv-notnow',cls:'q'}))))}
  else if(!L.some(x=>x.state==='waiting'))out.push(h('p',{cls:'iv9more'},K().act('invite',opened.length?'Invite someone else':'Invite someone',()=>{I.open=sid;I.openMay='write';C.redraw();requestAnimationFrame(()=>document.querySelector('.iv9mk [role=radio][aria-checked=true]')?.focus())},{key:'iv-more',more:'false'})));
  if(I.err?.id==='make:'+sid)out.push(D.bad(I.err.t));
  if(out.length)todo.append(h('section',{cls:'iv9col','aria-label':'Invitations'},out))};
 
-/* Check that this is bob: the twelve words, the same on both screens; read aloud, and They all match goes through the window */
+/* Verify bob: the twelve words, the same on both screens; read aloud, and Words match goes through the window */
 /* opening them tells the other person's page, which opens its own words for you beside the same session: both screens at
    once (a message with the session as its place and `check`, at most one in five minutes; it carries no words) */
 I.told=new Map;I.heard=new Set;
 const tell=(p,sid)=>{const t=I.told.get(p+'|'+sid);if(t&&Date.now()-t<300000)return;I.told.set(p+'|'+sid,Date.now());const me=HUD.state?.me||'Your teammate',lab=C.view()?.sessions?.find(x=>x.id===sid)?.label||'the session';
- HUD.screens.write?.sendToPerson?.(p,`${me} opened the twelve words to compare with you, in ${lab}. Yours are on your screen beside it: read them to each other.`,{session:sid,check:true}).catch(()=>{I.told.delete(p+'|'+sid)})};
+ HUD.screens.write?.sendToPerson?.(p,`${me} opened the 12-word verification code for ${lab}. Your matching words are open beside the session—read them aloud to verify.`,{session:sid,check:true}).catch(()=>{I.told.delete(p+'|'+sid)})};
 const openCheck=async(p,sid,theirs)=>{if(I.check?.person===p&&!theirs){I.check=null;C.redraw();return}if(I.check?.person===p)return;I.check={person:p,keys:null};C.redraw();if(sid&&!theirs)tell(p,sid);
  try{I.check={person:p,keys:await A.keys(p)}}catch(e){I.check={person:p,err:e.message}}C.redraw()};
 /* the other person opened theirs, about this session, in the last five minutes: yours open beside it, once */
 const heard=(S,p)=>{const now=Date.now();for(const m of C.view()?.shown||[]){if(I.heard.has(m.id)||!m.place?.check||m.place.session!==S.sid||String(m.from).split('/')[0]!==p||now-m.at>300000)continue;/* (not known yet whether words were compared: asked, and read again at the next draw) */const cmp=compared(p);if(cmp==null){people();return}I.heard.add(m.id);if(cmp===false)openCheck(p,S.sid,true)}};
-const checkBox=(p,host)=>{const k=I.check?.keys,cd=C.CODES.get('iv-check:'+p);if(I.check?.err)return D.bad(I.check.err);if(!k)return h('p',{cls:'iv9said',role:'status'},'Reading the words.');
- return h('div',{cls:'iv9w'},h('ol',{cls:'words n9 mono','aria-label':'The twelve words'},k.words.map(w=>h('li',{},w))),
-  h('p',{},`The same twelve words are on ${C.poss(p)} screen now, beside this session. Read yours aloud, or ask ${p} to read theirs. One word wrong means another computer: then ${host?`take ${p} out of the session`:'leave the session, and tell '+p+' another way'}.`),
-  cd?h('div',{cls:'cw9b',role:'status'},h('strong',{cls:'mono'},cd.code),h('p',{},'Type this code into the window Huddle opened.')):D.row(D.win(K().btn('same','They all match',async()=>{try{const r=await A.compare(p,k.digest);if(r.confirm)C.showCode('iv-check:'+p,r.confirm,r.said)}catch(e){C.say(e.message)}},{key:'iv-match:'+p})),K().ib('x','Not now',()=>{I.check=null;C.redraw()},{key:'iv-close:'+p,cls:'q'})))};
+const checkBox=(p,host)=>{const k=I.check?.keys,cd=C.CODES.get('iv-check:'+p);if(I.check?.err)return D.bad(I.check.err);if(!k)return h('p',{cls:'iv9said',role:'status'},'Loading verification words…');
+ return h('div',{cls:'iv9w'},h('ol',{cls:'words n9 mono','aria-label':'Verification words'},k.words.map(w=>h('li',{},w))),
+  h('p',{},`The same 12 words are open on ${C.poss(p)} screen beside this session. Read them aloud over voice or in person. If any word differs, ${host?`remove ${p} from the session`:'leave the session and contact '+p+' on another channel'}.`),
+  cd?h('div',{cls:'cw9b',role:'status'},h('strong',{cls:'mono'},cd.code),h('p',{},'Enter this code in Huddle\u2019s confirmation dialog.')):D.row(D.win(K().btn('same','Words match',async()=>{try{const r=await A.compare(p,k.digest);if(r.confirm)C.showCode('iv-check:'+p,r.confirm,r.said)}catch(e){C.say(e.message)}},{key:'iv-match:'+p})),K().ib('x','Not now',()=>{I.check=null;C.redraw()},{key:'iv-close:'+p,cls:'q'})))};
 
 /* the guest who came in by an invitation: the same check from their side, in their own time */
 const guestCheck=(S,todo)=>{const host=S.host;if(!host||S.isHost)return;const cmp=compared(host);if(cmp==null||I.check?.person===host)people();if(cmp==null)return;if(cmp){if(I.check?.person===host)I.check=null;return}
- todo.append(h('section',{cls:'iv9col','aria-label':'Check'},h('div',{cls:'iv9chk'},K().act('same',`Check that this is ${host}`,()=>openCheck(host,S.sid),{key:'iv-check:'+host,more:String(I.check?.person===host)}),I.check?.person===host?checkBox(host,false):h('small',{},'You have not compared words yet.'))))};
+ todo.append(h('section',{cls:'iv9col','aria-label':'Verify host'},h('div',{cls:'iv9chk'},K().act('same',`Verify ${host}`,()=>openCheck(host,S.sid),{key:'iv-check:'+host,more:String(I.check?.person===host)}),I.check?.person===host?checkBox(host,false):h('small',{},'Not verified yet.'))))};
 
 /* Ask to join (walk "new", 9): one press sends the ask, to the host's own page with the session as its place, never to
    their agent. Then the writing panel opens to the host about that session, empty, for a note if they want one; it shows
@@ -135,7 +135,7 @@ I.place=(S,o)=>{if(!S?.live||!S.sid)return;const sid=S.sid;if(o.me)read(sid);
  if(!o.me){if(S.host)heard(S,S.host);/* in now: an empty note asking to join this session has nothing left to say, and would stand over the session's own field */const ab=W()?.about?.();if(ab?.place?.session===sid&&!ab.written){I.asks.delete(sid);requestAnimationFrame(()=>{W().close();C.redraw()})}guestCheck(S,o.todo);return}
  const L=I.lists.get(sid);if(!L)return;const w=L.filter(x=>x.state==='waiting'),row=!S.turns.length&&!o.tiny&&w.length===1;
  /* no turn yet and one invitation waits: its row under your strand, and the words of the first cell say what comes */
- if(row){const none=o.kids.map(k=>k.querySelector?.('.none9 .said')).find(Boolean);if(none)none.textContent=`Ask ${S.ag||'Claude'} something, or wait for the person you invited.`;
+ if(row){const none=o.kids.map(k=>k.querySelector?.('.none9 .said')).find(Boolean);if(none)none.textContent=`Prompt ${S.ag||'Claude'} now, or wait for your guest to join.`;
   const cell=rowOf(S,w[0],true);o.at(cell,'2/-2',3);hair(cell,S.host)}
  column(S,L,o.todo,row)};
 }

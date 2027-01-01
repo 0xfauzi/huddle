@@ -86,10 +86,10 @@ try:
     ep = {who: cli(who, "endpoint") for who in PEOPLE}
     out = cli("alex", "init", "acme", "--as", "alex", "--no-setup", "--no-relay")
     check("init --no-relay starts the team and says it has no relay and how to add one",
-          "Created team acme. You are alex on mbp." in out and "Relay: none yet. Computers connect only directly" in out
+          "Created team acme. You are alex on mbp." in out and "Relay: none configured" in out
           and "huddle relay <url>" in out and "not given" not in out, out)
     out = cli("alex", "team")
-    check("team says it has no relay", "relay: none yet (direct connections only)" in out, out)
+    check("team says it has no relay", "relay: none configured (direct connections only)" in out, out)
 
     link = re.search(r"(hd1-\S+)", cli("alex", "link")).group(1)
     out = cli("bob", "join", link, "--as", "bob", "--no-setup")
@@ -133,13 +133,13 @@ try:
     check("…which learns the new address from the connection", first.endswith(":47812"), book("carol"))
 
     out = cli("bob", "doctor")
-    check("doctor says there is no relay, and what to do", "none yet: only computers on the same network or a VPN" in out
+    check("doctor says there is no relay, and what to do", "none configured — only machines on the same network or VPN" in out
           and "huddle relay <url>" in out, out)
-    check("…that nothing is looked up on public servers", "none on public servers" in out, out)
+    check("…that nothing is looked up on public servers", "no public discovery servers" in out, out)
     check("…and names no public service", not re.search(r"iroh\.link|reasonmachines|\bn0\b", out), out)
 
     out = cli("bob", "relay", "default")
-    check("`relay default` is refused: there are no public relays", "no longer uses Reason's" in out and "relay none" in out, out)
+    check("`relay default` is refused: there are no public relays", "doesn't use public relays" in out and "relay none" in out, out)
     out = cli("bob", "relay", "http://127.0.0.1:9", timeout=120)
     check("a relay that does not answer is refused", "couldn't reach relay http://127.0.0.1:9" in out and "now uses" not in out, out)
     out = cli("bob", "relay", "http://127.0.0.1:9", "--anyway", timeout=120)

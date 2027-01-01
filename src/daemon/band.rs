@@ -301,17 +301,17 @@ impl Daemon {
             l1 = match l["state"].as_str() {
                 Some("in") => {
                     let drives = l["drives"].as_str().unwrap_or(host);
-                    let mut parts = vec![format!("You look at {label}"), format!("{drives} drives")];
+                    let mut parts = vec![format!("Watching {label}"), format!("{drives} drives")];
                     let w: Vec<String> = strs(&l["writing"]).into_iter().filter(|w| *w != self.person).collect();
                     if !w.is_empty() {
-                        parts.push(format!("{} {} writing", and_list(&w), if w.len() == 1 { "is" } else { "are" }));
+                        parts.push(format!("{} {} typing", and_list(&w), if w.len() == 1 { "is" } else { "are" }));
                     }
                     parts.join(" · ")
                 }
                 Some("refused") => {
-                    format!("You cannot look at {label}: {}", l["why"].as_str().unwrap_or("its host's Huddle said no"))
+                    format!("Can't watch {label}: {}", l["why"].as_str().unwrap_or("request declined"))
                 }
-                _ => format!("You look at {label} as soon as {host}'s computer answers."),
+                _ => format!("Waiting for {host}'s machine to connect to {label}..."),
             };
         } else if let Some(m) = mine {
             let label = m["label"].as_str().unwrap_or_default();
@@ -332,19 +332,11 @@ impl Daemon {
             let writing: Vec<String> = strs(&m["writing"]).into_iter().filter(|w| *w != self.person).collect();
             let mut parts = Vec::new();
             if !follows.is_empty() {
-                parts.push(format!(
-                    "{} {} looking at {label}",
-                    and_list(&follows),
-                    if follows.len() == 1 { "is" } else { "are" }
-                ));
+                parts.push(format!("{} watching {label}", and_list(&follows)));
                 writes_to = me.map(|m| m.0.clone());
             }
             if !writing.is_empty() {
-                parts.push(format!(
-                    "{} {} writing for {label}",
-                    and_list(&writing),
-                    if writing.len() == 1 { "is" } else { "are" }
-                ));
+                parts.push(format!("{} {} typing", and_list(&writing), if writing.len() == 1 { "is" } else { "are" }));
             }
             if let Some(d) = m["drives"].as_str().filter(|d| *d != self.person) {
                 parts.push(format!("{d} drives"));
@@ -375,7 +367,7 @@ impl Daemon {
                 .unwrap_or_default();
             if s["people"].as_array().is_some_and(|p| !p.is_empty()) {
                 l1 = if online.is_empty() {
-                    "huddle · nobody else on the team is online".into()
+                    "huddle · no teammates online".into()
                 } else {
                     format!("huddle · {} online", and_list(&online))
                 };
@@ -449,10 +441,10 @@ impl Daemon {
             }
         }
         if more > 0 {
-            l3 = format!("{more} more {} for you: /answer shows them.", if more == 1 { "waits" } else { "wait" });
+            l3 = format!("{more} more waiting — use /answer to see them.");
         }
         if !addon.is_empty() && addon != addon_version() {
-            l3 = "Huddle was updated: type /reload-plugins, or start Claude Code again.".into();
+            l3 = "Huddle updated — run /reload-plugins or restart Claude Code.".into();
         }
         let pane = looking.as_ref().filter(|l| l["state"] == "in").map(|l| self.band_pane(l));
         json!({
@@ -520,20 +512,20 @@ impl Daemon {
         match c.cmd.as_str() {
             "knock" => {
                 if args.is_empty() {
-                    return no("Whom? /knock NAME what it is about");
+                    return no("Usage: /knock NAME [note]");
                 }
                 match word {
                     "withdraw" => match self.band_last_asked() {
                         Some(id) => run(act(json!({ "act": "withdraw", "id": id }))).await,
-                        None => no("No knock of yours waits."),
+                        None => no("No pending knock to withdraw."),
                     },
                     "instead" if !rest.is_empty() => match self.band_last_asked() {
                         Some(id) => run(act(json!({ "act": "instead", "id": id, "to": rest }))).await,
-                        None => no("No knock of yours waits."),
+                        None => no("No pending knock to redirect."),
                     },
                     _ => {
                         let Some((id, _)) = &me else {
-                            return no("Huddle does not see this session yet: send it a first prompt, then knock.");
+                            return no("Huddle hasn't seen this session yet — send a prompt first, then knock.");
                         };
                         run(act(json!({ "act": "knock", "to": word, "session": id, "words": rest }))).await
                     }
@@ -562,14 +554,14 @@ impl Daemon {
             }
             "tell" => {
                 if word.is_empty() || rest.is_empty() {
-                    return no("/tell NAME words: a message to a teammate, never to their agent.");
+                    return no("Usage: /tell NAME message (messages a teammate directly, not their agent).");
                 }
                 let to = crate::util::slug(word);
                 if self.together_strip()["people"]
                     .as_array()
                     .is_none_or(|p| !p.iter().any(|x| x["name"] == to.as_str()))
                 {
-                    return no(format!("Nobody called {to} is in the team."));
+                    return no(format!("No teammate named {to} is on the team."));
                 }
                 let from = self.terminal().await;
                 let body = crate::together::plain(rest, 4000);
@@ -710,7 +702,7 @@ impl Daemon {
                     Some((who, words, _, _)) => {
                         said(format!("{who} writes: {words}  (/answer yes, later, no, or your words)"))
                     }
-                    None => no("Nothing waits for you."),
+                    None => no("Nothing waiting for you."),
                 };
             }
             return match self.answer_waiting(args.split_whitespace().map(str::to_string).collect()).await {

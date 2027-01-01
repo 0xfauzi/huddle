@@ -501,7 +501,7 @@ pub fn person_for_team(given: Option<String>) -> Result<String> {
         return Ok(p);
     }
     if cfg.person.is_none() && record().is_some() {
-        bail!("Say who you are in the team: add --as <your name> (in a workspace, $USER is the same for everyone)");
+        bail!("Specify your team name with --as <name> (in a remote workspace, $USER is generic)");
     }
     Ok(cfg.person())
 }
@@ -514,13 +514,13 @@ pub async fn page_link(link: &std::sync::Arc<crate::client::Link>, join: Option<
     println!("Open your Huddle page in a browser:");
     if let Some(o) = &l.origin {
         println!("  {o}/#c={}", l.code);
-        println!("or, through a port forwarded from here (SSH, your editor):");
+        println!("or via port forwarding (SSH or your editor):");
     } else {
-        println!("  through a port forwarded from here (SSH, your editor; any local port):");
+        println!("  via port forwarding (SSH or your editor, on any local port):");
     }
     println!("  {local}");
     println!(
-        "If a sign-in page comes first and Huddle then asks for a code, paste {}. It works once, for {} minutes.",
+        "If a sign-in redirect strips the URL fragment and Huddle asks for a code, paste {}. Single-use, valid for {} minutes.",
         l.code, l.minutes
     );
     if let Some(b) = std::env::var_os("BROWSER").filter(|b| !b.is_empty()) {
@@ -565,39 +565,35 @@ pub fn doctor_section() -> crate::doctor::Section {
     if !home.join("machine.key").exists() {
         c.push(Check::info(
             "identity",
-            "none here yet: it is made when this computer starts or joins a team. If this is a rebuilt workspace, its \
-             state was not kept: join again",
+            "none yet — generated when this machine creates or joins a team. If this workspace was rebuilt, its \
+             Huddle state wasn't persisted; join the team again",
         ));
     }
     match screen_here() {
         Ok(()) if headless() => c.push(Check::info("screen", "no display is named: `huddle page` prints a link")),
-        Ok(()) => c.push(Check::ok("screen", "a display answers")),
+        Ok(()) => c.push(Check::ok("screen", "display available")),
         Err(why) => c.push(Check::info(
             "screen",
             &format!(
-                "{why}: no window is shown here. What your teammates' computers act on (allowing their calls, grants, \
-                 projects) you confirm with your passkey on the Huddle page here; what counts only here, on a \
-                 computer of yours with a screen"
+                "{why} — no confirmation dialog can open here. Confirm team-wide actions (approvals, grants, project \
+                 changes) with a passkey on your Huddle page; confirm local-only actions on a machine with a screen"
             ),
         )),
     }
     let web = crate::config::Config::load().web;
-    let port = web.port.map_or_else(|| "a port chosen when a page opens".to_string(), |p| format!("port {p}, always"));
+    let port = web.port.map_or_else(|| "dynamic port when page opens".to_string(), |p| format!("fixed port {p}"));
     match web.origin.as_deref().map(parse_origin) {
-        Some(Ok(o)) => c.push(Check::ok("page", &format!("{port}; also at {}", o.origin))),
+        Some(Ok(o)) => c.push(Check::ok("page", &format!("{port}; also reachable at {}", o.origin))),
         Some(Err(e)) => c.push(Check::problem(
             "page",
-            &format!("{port}; [web] origin is not used: {e}"),
+            &format!("{port}; [web] origin ignored: {e}"),
             "fix it in config.toml, or run `huddle up --origin <address>`",
         )),
-        None => c.push(Check::info(
-            "page",
-            &format!("{port}; at this computer's own addresses, and through a forwarded port"),
-        )),
+        None => c.push(Check::info("page", &format!("{port}; reachable on localhost or via a forwarded port"))),
     }
     let offer = offer_here(web.port.unwrap_or(DEFAULT_PORT));
     if let Some(p) = offer.product {
-        c.push(Check::info("product", &format!("looks like {p} (only defaults come from this)")));
+        c.push(Check::info("product", &format!("detected {p} (used for defaults only)")));
     }
     crate::doctor::Section { title: "Remote workspace".into(), checks: c, next: None }
 }

@@ -78,22 +78,22 @@ impl Daemon {
     /// `GET /api/sum`: `from` and `to` are the page's own day or week (its clock and time zone), in ms.
     pub(super) fn page_sum(&self, scope: SumScope, from: i64, to: i64) -> Result<Value> {
         if to <= from || to - from > MAX_DAYS * DAY_MS {
-            bail!("A summary covers a day, a week or up to {MAX_DAYS} days, from its start to its end.");
+            bail!("Summary range must be between 1 millisecond and {MAX_DAYS} days.");
         }
-        let team = self.team_state().ok_or_else(|| anyhow!("This computer is in no team yet."))?;
+        let team = self.team_state().ok_or_else(|| anyhow!("This machine isn't in a team yet."))?;
         let mine = |p: &Project| p.people.contains_key(self.person.get());
         let (projects, kind, named): (Vec<Project>, &str, Option<String>) = match &scope {
             SumScope::Project(name) => {
-                let p = team.project(name).map_err(|_| anyhow!("There is no project called {name} in your team."))?;
+                let p = team.project(name).map_err(|_| anyhow!("Project {name} doesn't exist in your team."))?;
                 if !mine(&p) {
-                    bail!("You are not in {}: only its people see what it came to.", p.name);
+                    bail!("You're not a member of {}, so you can't view its summary.", p.name);
                 }
                 let n = p.name.clone();
                 (vec![p], "project", Some(n))
             }
             SumScope::Person(who) => {
                 if !team.active().any(|m| &m.person == who) {
-                    bail!("There is nobody called {who} in your team.");
+                    bail!("{who} isn't in your team.");
                 }
                 let ps: Vec<Project> = team
                     .projects()
@@ -101,7 +101,7 @@ impl Daemon {
                     .filter(|p| !p.archived && mine(p) && p.people.contains_key(who.as_str()))
                     .collect();
                 if ps.is_empty() && *who != self.person {
-                    bail!("You and {who} share no project, so this computer holds nothing of what {who} did.");
+                    bail!("You and {who} don't share any projects, so there's no local activity to show.");
                 }
                 (ps, "person", Some(who.clone()))
             }

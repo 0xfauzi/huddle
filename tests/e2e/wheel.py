@@ -39,7 +39,7 @@ try:
     P.confirm("alice")
     take()
     check("alice reads who drives when this turn ends", until(lambda: "bob drives when this turn ends." in P.text("alice"), 8))
-    check("bob reads he drives when this turn ends", until(lambda: "You drive when this turn ends." in P.text("bob"), 8))
+    check("bob reads he drives when this turn ends", until(lambda: "take over when this turn ends." in P.text("bob"), 8))
     check("bob does not drive while alice's turn runs", "Send to Claude" not in P.text("bob"))
     check("bob drives once the turn ended", until(lambda: "Give back" in P.text("bob"), 15))
     time.sleep(1)  # a press as the wheel changes hands is not sent (page.js RW, 0.7 s): a person looks first
@@ -140,15 +140,15 @@ try:
     early = L.ev(P, "alice", "new Promise(r=>{const t=setInterval(()=>{const y=document.querySelector('#yes');"
                              "if(y){clearInterval(t);const a=y.offsetTop;y.click();setTimeout(()=>r(`${document.body.innerText}\\nmoved by ${document.querySelector('#yes').offsetTop-a}`),200)}},20)})")
     check("an answer pressed as the request appears says why nothing happened",
-          "appeared just now" in (early or ""), (early or "")[-600:])
+          "just appeared" in (early or ""), (early or "")[-600:])
     check("and moves nothing under the pointer", (early or "").endswith("moved by 0"), (early or "")[-60:])
     time.sleep(1)
     at = L.ev(P, "alice", "document.querySelector('#stop')?.innerText")
     P.click("alice", "Allow once")
-    check("said in the request itself", "appeared just now" in (at or ""), at)
+    check("said in the request itself", "just appeared" in (at or ""), at)
     check("pressed again, the answer counts", until(lambda: "early-press" in P.text("alice") and "Allow once" not in P.text("alice"), 10),
           P.text("alice")[-600:])
-    check("and the line is gone with the request", until(lambda: "appeared just now" not in P.text("alice"), 5), P.text("alice")[-600:])
+    check("and the line is gone with the request", until(lambda: "just appeared" not in P.text("alice"), 5), P.text("alice")[-600:])
     # 9. A prompt of alice's that waits its turn is taken back: it does not go in, and its words are in her box again.
     time.sleep(1)
     nap = 20 if os.environ.get("WHEEL_SHOTS") else 12

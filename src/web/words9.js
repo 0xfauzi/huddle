@@ -58,7 +58,7 @@ function keep(sid,t){const f=FOLLOW.get(sid);if(!f||!saw(sid,t))return;/* (for t
    up to about 340 px, so that what was run stays in sight under it, then "Show all of it") */
 const OPENED=new Set;
 function done(t){const k=String(t.lid??t.id),e=C.h('div',{cls:'said live9 done9'+(OPENED.has(k)?' open9':'')});e.replaceChildren(...C.md(String(t.said||'')));
- /* (page.js calls it before it measures the rows, or they would shut over the button and open again) */let ended=false;e._end=()=>{if(ended||OPENED.has(k)||!e.isConnected)return;ended=true;/* (page.js, clampWords, ended it on a whole word; its title then holds the whole) */if(e.title||e.scrollHeight>e.clientHeight+1){e.classList.add('cut9');e.after(C.h('button',{cls:'lnk more9a',on:ev=>{ev.stopPropagation();OPENED.add(k);e.classList.remove('cut9');e.classList.add('open9');e.removeAttribute('title');e.replaceChildren(...C.md(String(t.said||'')));ev.currentTarget.remove()}},'Show all of it'))}};requestAnimationFrame(()=>e._end());return e}
+ /* (page.js calls it before it measures the rows, or they would shut over the button and open again) */let ended=false;e._end=()=>{if(ended||OPENED.has(k)||!e.isConnected)return;ended=true;/* (page.js, clampWords, ended it on a whole word; its title then holds the whole) */if(e.title||e.scrollHeight>e.clientHeight+1){e.classList.add('cut9');e.after(C.h('button',{cls:'lnk more9a',on:ev=>{ev.stopPropagation();OPENED.add(k);e.classList.remove('cut9');e.classList.add('open9');e.removeAttribute('title');e.replaceChildren(...C.md(String(t.said||'')));ev.currentTarget.remove()}},'Show more'))}};requestAnimationFrame(()=>e._end());return e}
 
 /* a live session gone from this page, or ended: nothing of it is held */
 function drop(sid){W.delete(sid)}

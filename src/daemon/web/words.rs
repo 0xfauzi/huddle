@@ -73,7 +73,7 @@ const RULES: &[Rule] = &[
     Rule {
         line: "that includes this machine; use `{CLI} leave` instead",
         from: "that includes this machine; use `huddle leave` instead",
-        to: "that includes this computer: leave the team instead, on the Team page",
+        to: "that includes this machine — leave the team instead on the Team page",
     },
     Rule {
         line: "(`{CLI} link` shows the new one)",
@@ -93,7 +93,7 @@ const RULES: &[Rule] = &[
     Rule {
         line: "or use --force (they'll",
         from: "Try again when one is, or use --force (they'll need to `huddle remove` it then)",
-        to: "Try again when one is, or leave anyway: then a teammate takes this computer out of the team on their page",
+        to: "Try again when one is online, or leave anyway (a teammate will need to remove this machine from the Team page)",
     },
     Rule {
         line: "Team links from before stop working: `{CLI} link` shows the new one.",
@@ -114,33 +114,33 @@ const RULES: &[Rule] = &[
     Rule {
         line: "run `{CLI} verify {to}` together first",
         from: ": run `huddle verify {}` together first",
-        to: ": compare words with {1} first, on the Team page",
+        to: ": verify {1} first on the Team page",
     },
     Rule {
         line: "`{CLI} verify {to}` together again",
         from: "`huddle verify {}` together again",
-        to: "compare words with {1} again, on the Team page",
+        to: "re-verify {1} on the Team page",
     },
     Rule {
         line: "since the code was shown: run `{CLI} verify {person}` again",
         from: ": run `huddle verify {}` again",
-        to: ": compare words with {1} again",
+        to: ": re-verify {1}",
     },
     Rule {
         line: "`{CLI} verify {}` to verify yours.",
         from: "{} runs `huddle verify {}` to verify yours.",
-        to: "{1} compares words with you on their own page to verify yours.",
+        to: "{1} can verify you from their Team page.",
     },
     Rule {
         line: "`{CLI} revoke {}` takes it back.",
         from: " `huddle revoke {}` takes it back.",
-        to: " Taking it back works at once.",
+        to: " You can revoke it anytime.",
     },
     // approvals (approver.rs)
     Rule {
         line: "This request is too long for the window to show whole. Run `{CLI} approvals answer {}` in a",
         from: "This request is too long for the window to show whole. Run `huddle approvals answer {}` in a terminal, which shows all of it.",
-        to: "This request is too long for Huddle's window to show whole, so it cannot be allowed from here. Refuse it with a note saying why, and the session can ask again in shorter steps.",
+        to: "This request is too long to display completely in the confirmation dialog, so it can't be approved here. Deny it with a note so the session can break it into smaller steps.",
     },
     Rule {
         line: "more waiting: run `{CLI} approvals answer` again.",
@@ -168,25 +168,24 @@ const RULES: &[Rule] = &[
         line: "for {label}: ask {host} to run `{} grant {} watch-full",
         from: "You hold no live watch-full grant from {} for {}: ask {} to run `huddle grant {} watch-full --session \
                {}`.",
-        to: "{1} has not let you watch {2} in full now, so you cannot join it. {1} can let you, on their Huddle page.",
+        to: "{1} hasn't granted you watch-full access to {2}, so you can't join it. Ask {1} to grant access from their Huddle page.",
     },
     Rule {
         line: "help, {label} is not live now (`{} host {label}` there), or you hold no live watch-full grant for",
         from: "{}'s computer ({}) did not answer yet: it may be busy, so try again. If that does not help, {} is not \
                live now (`huddle host {}` there), or you hold no live watch-full grant for it or are not in its \
                project.",
-        to: "{1}'s computer ({2}) did not answer yet: it may be busy, so press Join again. If that does not help, {3} \
-             is not live now, or {1} no longer lets you watch it in full, or you are not in its project.",
+        to: "{1}'s machine ({2}) didn't respond yet — it may be busy, so click Join again. Otherwise {3} isn't live, you no longer have watch-full access, or you aren't in its project.",
     },
     Rule {
         line: "That is your own session: run `{} host {session}` to host it.",
         from: "That is your own session: run `huddle host {}` to host it.",
-        to: "That is your own session: it goes live from its place on the project's day.",
+        to: "That's your own session — start it live from its project page.",
     },
     Rule {
         line: "run `huddle setup` and trust the hook in Codex, then pass again",
         from: "run `huddle setup` and trust the hook in Codex, then pass again",
-        to: "connect Codex again on This computer and trust the hook in Codex, then pass again",
+        to: "reconnect Codex under This machine and trust the hook in Codex, then try again",
     },
     Rule {
         line: "run list_team (or `{CLI} who`) to see who is around",
@@ -202,65 +201,65 @@ const RULES: &[Rule] = &[
     Rule {
         line: "see the Computer page of `huddle page`",
         from: "see the Computer page of `huddle page`",
-        to: "see Your passkey on This computer",
+        to: "see Passkey under This machine",
     },
     Rule {
         line: "add one on the Computer page of `huddle page`, then have a teammate with a screen bind it",
         from: "add one on the Computer page of `huddle page`, then have a teammate with a screen bind it",
-        to: "add one under Your passkey on This computer, then have a teammate with a screen bind it",
+        to: "add one under Passkey on This machine, then have a teammate with a screen bind it",
     },
     Rule {
         line: "on the Team page of `huddle page`, show it in Huddle's window; then a teammate confirms it on theirs",
         from: "on the Team page of `huddle page`, show it in Huddle's window; then a teammate confirms it on theirs",
-        to: "on the Team page, show it in Huddle's window; then a teammate confirms it on theirs",
+        to: "on the Team page, show it in Huddle's confirmation dialog; then a teammate confirms it on theirs",
     },
     // words for another computer of one's own, asked in a workspace's terminal (teamops.rs)
     Rule {
         line: "computer of its own as you. Make them on your Huddle page here (`{CLI} page`), where you confirm them \\",
         from: "Make them on your Huddle page here (`huddle page`), where you confirm them",
-        to: "Make them here, on Team, Invite someone, where you confirm them",
+        to: "Generate it here under Team → Invite, where you confirm it",
     },
     // a project change on a computer without a screen, sent without a passkey (teamops.rs)
     Rule {
         line: "Huddle page here (`{CLI} page`), where you confirm it with your passkey",
         from: "Huddle page here (`huddle page`), where you confirm it with your passkey",
-        to: "Huddle page, where you confirm it with your passkey (add one under Your passkey on This computer)",
+        to: "Huddle page, where you confirm it with your passkey (add one under Passkey on This machine)",
     },
     Rule {
         line: "run `{CLI} stop`; the next command starts the new one",
         from: "run `huddle stop`; the next command starts the new one",
-        to: "restart Huddle once: it then runs the new copy",
+        to: "restart Huddle once to run the new version",
     },
     Rule {
         line: "none here (no `systemctl --user`): Huddle starts when you run `{CLI}` or open its page",
         from: "none here (no `systemctl --user`): Huddle starts when you run `huddle` or open its page",
-        to: "none here: Huddle starts when it is used or its page is opened",
+        to: "none here — Huddle starts when used or when its page is opened",
     },
     Rule {
         line: "run `{CLI} gate on`",
         from: ": run `huddle gate on`",
-        to: ": turn it on again under Rules on This computer",
+        to: ": turn it back on under Approval rules on This machine",
     },
     Rule {
         line: "run `{CLI} setup` (`{CLI} setup --dry-run` shows what it would change)",
         from: "run `huddle setup` (`huddle setup --dry-run` shows what it would change)",
-        to: "connect it again under Agents on this computer (Huddle's window lists what that changes)",
+        to: "reconnect it under Connected agents on This machine (the confirmation dialog lists what changes)",
     },
     Rule {
         line: "run `{CLI} setup`",
         from: "run `huddle setup`",
-        to: "connect it again under Agents on this computer",
+        to: "reconnect it under Connected agents on This machine",
     },
     Rule {
         line: "not set (`{CLI} setup` sets Huddle's where none is set)",
         from: "not set (`huddle setup` sets Huddle's where none is set)",
-        to: "not set (connecting Claude Code sets Huddle's where none is set)",
+        to: "not set (connecting Claude Code configures Huddle's status line if none is set)",
     },
     Rule { line: "Huddle's (`huddle statusline`)", from: "Huddle's (`huddle statusline`)", to: "Huddle's" },
     Rule {
         line: "(`{CLI} setup` brings it up to date)",
         from: " (`huddle setup` brings it up to date)",
-        to: " (connecting it again brings it up to date)",
+        to: " (reconnecting updates it)",
     },
     Rule {
         line: "your own, and it runs `huddle statusline`",
@@ -270,12 +269,12 @@ const RULES: &[Rule] = &[
     Rule {
         line: "user-scope `huddle` server",
         from: "no user-scope `huddle` server",
-        to: "Huddle's server is not in its settings for every folder",
+        to: "Huddle's MCP server isn't configured in user settings",
     },
     Rule {
         line: "user-scope `huddle` server",
         from: "user-scope `huddle` server runs",
-        to: "Huddle's server in its settings for every folder runs",
+        to: "Huddle's user-scope MCP server runs",
     },
     Rule {
         line: "(`{CLI} up` did not run here)",
@@ -285,49 +284,53 @@ const RULES: &[Rule] = &[
     Rule {
         line: "no display is named: `huddle page` prints a link",
         from: "no display is named: `huddle page` prints a link",
-        to: "no display is named: the page opens from a link",
+        to: "no display detected — open the page via its launch URL",
     },
     Rule {
         line: "`{CLI} doctor --report` writes this to",
         from: "`huddle doctor --report` writes this to {} to send to a teammate.",
-        to: "Save the report keeps a copy of this to send to a teammate.",
+        to: "Use Save report to export a copy you can share with a teammate.",
     },
-    Rule { line: "\"huddle doctor, {}: {}\\n\"", from: "huddle doctor, ", to: "Huddle's health checks, " },
+    Rule { line: "\"huddle doctor, {}: {}\\n\"", from: "huddle doctor, ", to: "Huddle diagnostics, " },
     Rule {
         line: "then run `huddle setup`",
         from: "install one (Claude Code, Codex, ...), then run `huddle setup`",
-        to: "install one (Claude Code, Codex, ...), then connect it on This computer",
+        to: "install one (Claude Code, Codex, …), then connect it under This machine",
     },
     Rule {
         line: "run `{CLI} gate` for the details",
         from: "run `huddle gate` for the details",
-        to: "the rules of each project show the details",
+        to: "check each project's approval rules for details",
     },
     Rule {
         line: "`{CLI} team` lists the names",
         from: "`huddle team` lists the names",
-        to: "the Team page shows the names",
+        to: "the Team page lists everyone",
     },
-    Rule { line: "allows (`{CLI} relay <url>`)", from: " (`huddle relay <url>`)", to: " (Network, on This computer)" },
+    Rule {
+        line: "allows (`{CLI} relay <url>`)",
+        from: " (`huddle relay <url>`)",
+        to: " (Network, under This machine)",
+    },
     Rule {
         line: "the team needs its own: `{CLI} relay <url>`",
         from: "the team needs its own: `huddle relay <url>`",
-        to: "the team needs its own: choose it under Network, on This computer",
+        to: "the team needs a relay: configure one under Network on This machine",
     },
     Rule {
         line: "runs `{CLI} doctor` without problems",
         from: "check that their computer is on and runs `huddle doctor` without problems",
-        to: "check that their computer is on and that its own Health shows no problem",
+        to: "check that their machine is online and passes Health checks",
     },
     Rule {
         line: "have them run `huddle doctor` and compare the relay lines",
         from: "have them run `huddle doctor` and compare the relay lines",
-        to: "have them open Health on their page and compare the relay lines",
+        to: "have them open Health on their page and compare relay settings",
     },
     Rule {
         line: "then run `huddle doctor` again",
         from: "send one prompt in the agent (or app) you want to check, then run `huddle doctor` again",
-        to: "send one prompt in the agent (or app) you want to check, then check again",
+        to: "send one prompt in that agent, then re-run the check",
     },
     // a shell reports itself from the shell: nothing to press on the page
     Rule {
@@ -343,12 +346,12 @@ const RULES: &[Rule] = &[
     Rule {
         line: "without it `huddle verify`, grants and approvals",
         from: "without it `huddle verify`, grants and approvals",
-        to: "without it comparing words, giving rights and approvals",
+        to: "without it, verification, grants, and approvals",
     },
     Rule {
         line: "(and unset HUDDLE_NO_MDNS), then `huddle stop`",
         from: "remove `lan = false` from ~/.huddle/config.toml (and unset HUDDLE_NO_MDNS), then `huddle stop`",
-        to: "turn on Local network under Sharing, on This computer",
+        to: "enable Local network under Sharing on This machine",
     },
     // Huddle's window, where it cannot open (confirm.rs): what is wrong, said without the commands that put it right
     // in a terminal (`huddle doctor` keeps them).
@@ -357,8 +360,8 @@ const RULES: &[Rule] = &[
         from: "the daemon has neither WAYLAND_DISPLAY nor DISPLAY set. If it runs as a systemd user service, run \
                `systemctl --user import-environment WAYLAND_DISPLAY DISPLAY XAUTHORITY` from your desktop session and \
                then `huddle stop`, so it starts again with them",
-        to: "Huddle was started without a link to your desktop, as a service that starts at login can be, so its \
-             window cannot appear on your screen",
+        to: "Huddle started without access to your desktop display (common for login services), so confirmation dialogs \
+             can't appear on screen",
     },
     // a copy of the approval record checked on the page (approval.rs)
     Rule {
@@ -505,17 +508,17 @@ pub(super) fn health_words(v: Value) -> Value {
     if let Some(sections) = v.get_mut("sections").and_then(Value::as_array_mut) {
         for c in sections.iter_mut().filter_map(|s| s.get_mut("checks")).filter_map(Value::as_array_mut).flatten() {
             if c["what"] == "login service" && c["todo"].is_string() {
-                c["todo"] = Value::String("choose on This computer that Huddle starts when you log in".into());
+                c["todo"] = Value::String("enable Launch Huddle at login under This machine".into());
             }
             // Fixes made by editing Huddle's settings file by hand: the page says what is wrong and what it can do.
             let todo = c["todo"].as_str().unwrap_or_default().to_string();
             let said = match c["what"].as_str().unwrap_or_default() {
-                "config.toml" => Some("whoever changed Huddle's settings file by hand can put it right"),
-                "folders" => Some("choose the folders to keep off the network on This computer instead"),
-                "UDP port" => Some("close the program that holds that port, and Huddle takes it again"),
+                "config.toml" => Some("fix the syntax error in Huddle's settings file"),
+                "folders" => Some("manage excluded folders under This machine instead"),
+                "UDP port" => Some("close the program using that port so Huddle can bind it"),
                 _ if todo.contains("set HTTPS_PROXY") => Some(
-                    "check the internet connection and any firewall; where the internet is reached only through a \
-                     proxy, Huddle has to be started knowing it",
+                    "check your internet connection and firewall; if you're behind a proxy, start Huddle with \
+                     HTTPS_PROXY configured",
                 ),
                 _ => None,
             };
@@ -589,16 +592,15 @@ mod tests {
             (
                 "You hold no live watch-full grant from felix for ledger-claude: ask felix to run `huddle grant noor \
                  watch-full --session ledger-claude`.",
-                "felix has not let you watch ledger-claude in full now, so you cannot join it. felix can let you, on \
-                 their Huddle page.",
+                "felix hasn't granted you watch-full access to ledger-claude, so you can't join it. Ask felix to grant \
+                 access from their Huddle page.",
             ),
             (
                 "felix's computer (felix-tp) did not answer yet: it may be busy, so try again. If that does not help, \
                  ledger-claude is not live now (`huddle host ledger-claude` there), or you hold no live watch-full \
                  grant for it or are not in its project.",
-                "felix's computer (felix-tp) did not answer yet: it may be busy, so press Join again. If that does \
-                 not help, ledger-claude is not live now, or felix no longer lets you watch it in full, or you are \
-                 not in its project.",
+                "felix's machine (felix-tp) didn't respond yet — it may be busy, so click Join again. Otherwise \
+                 ledger-claude isn't live, you no longer have watch-full access, or you aren't in its project.",
             ),
             (
                 "Huddle keeps none of it on disk. While you host a session with `huddle host`, guests also see it.",
@@ -610,17 +612,17 @@ mod tests {
             ),
             (
                 "ana's machine keys are not verified on this machine: run `huddle verify ana` together first",
-                "ana's machine keys are not verified on this machine: compare words with ana first, on the Team page",
+                "ana's machine keys are not verified on this machine: verify ana first on the Team page",
             ),
             (
                 "Verified ana's 2 machines on this machine. Your other machines verify on their own; ana runs `huddle \
                  verify bo` to verify yours.",
-                "Verified ana's 2 machines on this machine. Your other machines verify on their own; ana compares \
-                 words with you on their own page to verify yours.",
+                "Verified ana's 2 machines on this machine. Your other machines verify on their own; ana can verify \
+                 you from their Team page.",
             ),
             (
                 "Gave ana approve over api until 17:00 (grant 01J). `huddle revoke 01J` takes it back.",
-                "Gave ana approve over api until 17:00 (grant 01J). Taking it back works at once.",
+                "Gave ana approve over api until 17:00 (grant 01J). You can revoke it anytime.",
             ),
             (
                 "bo has not joined web: bo runs `huddle join-session ana/web` first.",

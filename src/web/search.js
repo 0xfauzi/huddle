@@ -17,7 +17,7 @@ const SR={};HUD.search=SR;
 const ui={open:null,q:'',n:{},limit:100,r:null,err:null,seq:0,busy:false,timer:0,back:null,scroll:0,typed:false};
 /* what dropping one narrowing gives back, in words */
 const ANY={person:'anyone',kind:'any kind',repo:'any repository',project:'any project',file:'any file',period:'any time',branch:'any branch',session:'any session'};
-const KINDS={turn:'asked or answered',change:'what agents did',message:'messages'};
+const KINDS={turn:'prompts & replies',change:'agent activity',message:'messages'};
 const midnight=t=>{const d=new Date(t);d.setHours(0,0,0,0);return d.getTime()};
 const MON=['January','February','March','April','May','June','July','August','September','October','November','December'];
 const DOW=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
@@ -54,20 +54,20 @@ function marked(text,words){const t=String(text||''),low=t.toLowerCase(),out=[];
 const kept=r=>{const k=r.kept||{};const t=k.turns_from,c=k.changes_from,b=k.began;
  /* a computer that began keeping after the kept period starts says that, not dates it holds nothing from */
  if(b&&b>Math.min(t??Infinity,c??Infinity)+DAY/2){const d=b>=midnight(Date.now())?'today':'on '+dateOnly(b);
-  return t?`This computer keeps what was said in your sessions and messages for ${plural(k.history_days,'day')} and what agents did for ${plural(k.activity_days,'day')}. It began keeping ${d}, so nothing older is here.`:`This computer keeps what agents did for ${plural(k.activity_days,'day')}, and no words of sessions or messages. It began keeping ${d}.`}
+  return t?`This machine keeps session prompts and messages for ${plural(k.history_days,'day')} and agent activity for ${plural(k.activity_days,'day')}. Recording started ${d}, so nothing older is stored here.`:`This machine keeps agent activity for ${plural(k.activity_days,'day')} (without prompt or message text). Recording started ${d}.`}
  return kept0(r,t,c)};
 const kept0=(r,t,c)=>{const k=r.kept||{};
- if(!t)return`This computer keeps what agents did for ${plural(k.activity_days,'day')}, and keeps no words of sessions or messages.`;
- if(k.activity_days===k.history_days)return`This computer keeps the last ${plural(k.history_days,'day')}, since ${dateOnly(t)}.`;
- return`This computer keeps what was said in your sessions and messages for ${plural(k.history_days,'day')}, since ${dateOnly(t)}, and what agents did for ${plural(k.activity_days,'day')}, since ${dateOnly(c)}.`};
-const holds=rc=>C.list([[rc.turns,'turn','asked and answered'],[rc.changes,'change','agents made'],[rc.messages,'message','']].filter(([n])=>n).map(([n,a,b])=>`${plural(n,a)}${b?' '+b:''}`))||'nothing';
+ if(!t)return`This machine keeps agent activity for ${plural(k.activity_days,'day')} (without prompt or message text).`;
+ if(k.activity_days===k.history_days)return`This machine keeps the last ${plural(k.history_days,'day')} of history (since ${dateOnly(t)}).`;
+ return`This machine keeps session prompts and messages for ${plural(k.history_days,'day')} (since ${dateOnly(t)}) and agent activity for ${plural(k.activity_days,'day')} (since ${dateOnly(c)}).`};
+const holds=rc=>C.list([[rc.turns,'turn',''],[rc.changes,'agent event',''],[rc.messages,'message','']].filter(([n])=>n).map(([n,a,b])=>`${plural(n,a)}${b?' '+b:''}`))||'nothing';
 const narrowWords=()=>{const n=ui.n,w=[];if(n.person)w.push(n.person===C.me()?'you':n.person);if(n.repo)w.push(n.repo);if(n.branch)w.push(`branch ${n.branch}`);if(n.file)w.push(base(n.file));if(n.project)w.push(n.project);if(n.kind)w.push(KINDS[n.kind]);if(n.period)w.push(n.period==='today'?'today':n.period==='week'?'the last 7 days':'the last 30 days');return w};
 function said(r){const rec=r.recorded||{},all=(rec.turns||0)+(rec.changes||0)+(rec.messages||0),ws=r.words||[];
  if(!r.searched)return'';
- if(!r.total){if(!all)return`Nothing is recorded here for ${C.list(narrowWords())||'this'}, so there is nothing to find. `;
-  return`Nothing matches ${ws.length?C.list(ws.map(Q)):'that'}${narrowWords().length?` for ${C.list(narrowWords())}`:''} in what is recorded: ${holds(rec)}. `}
+ if(!r.total){if(!all)return`Nothing is recorded here for ${C.list(narrowWords())||'this'}. `;
+  return`No matches for ${ws.length?C.list(ws.map(Q)):'that'}${narrowWords().length?` in ${C.list(narrowWords())}`:''} across local history (${holds(rec)}). `}
  const f=r.facets?.kind||[],c=Object.fromEntries(f),parts=[];
- if(c.turn)parts.push(`${n0(c.turn)} in what was asked or answered`);if(c.change)parts.push(`${n0(c.change)} in what agents did`);if(c.message)parts.push(`${n0(c.message)} in messages`);
+ if(c.turn)parts.push(`${n0(c.turn)} in prompts & replies`);if(c.change)parts.push(`${n0(c.change)} in agent activity`);if(c.message)parts.push(`${n0(c.message)} in messages`);
  return`${plural(r.total,'match','matches')}${parts.length>1?': '+C.list(parts):parts.length?', '+parts[0].replace(/^\d[\d,]* /,''):''}. `}
 
 /* ---- going there, and coming back ---- */
@@ -93,26 +93,26 @@ S.refresh=()=>{if(ui.r)run(true)};
 S.head=()=>{const h1=$('h1');h1.hidden=false;h1.textContent=HUD.state?.team?.name||'Huddle'};
 let restored=false;
 S.draw=()=>{const root=$('#p9'),Wd=D.width()-(D.narrow()?32:56);const r=ui.r;
- const field=h('input',{cls:'tm-lede sr9q',type:'search','aria-label':'Find what was said or changed','data-k':'sr9q',placeholder:'Find what was said or changed',autocomplete:'off',spellcheck:'false',maxlength:'400','aria-describedby':'sr9say','aria-controls':'sr9list'});
+ const field=h('input',{cls:'tm-lede sr9q',type:'search','aria-label':'Search prompts, replies, changes, and messages','data-k':'sr9q',placeholder:'Search prompts, replies, changes, and messages',autocomplete:'off',spellcheck:'false',maxlength:'400','aria-describedby':'sr9say','aria-controls':'sr9list'});
  field.value=ui.q;
  field.oninput=()=>{ui.q=field.value;ui.limit=100;run(false)};
  field.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();run(true)}else if(e.key==='ArrowDown'){const f=$('#sr9list .sr9go');if(f){e.preventDefault();f.focus()}}else if(e.key==='Escape'&&ui.q){e.preventDefault();e.stopPropagation();ui.q='';ui.r=null;ui.n={};C.redraw()}};
  const top=h('div',{cls:'tm-top sr9top'},h('div',{cls:'sr9h'+(ui.slow?' sr9lk':'')},h('div',{cls:'sr9l'},field),h('p',{id:'sr9say',cls:'sr9say','aria-live':'off'},...sentence(r))));
  const nodes=[top];if(!ui.q.trim()&&HUD.guide)nodes.push(HUD.kit.act('see','Show the guide',()=>HUD.guide.show(),{key:'sr9:guide'}));
  if(r&&!r.older&&!ui.err){if(r.searched)nodes.push(narrow(r));const d=!r.total?drawing(r,Wd):null;if(d)nodes.push(d);nodes.push(list(r))}
- D.graft(root,[h('section',{id:'sr9','aria-label':'What this computer keeps'},nodes)]);
+ D.graft(root,[h('section',{id:'sr9','aria-label':'Local search'},nodes)]);
  if(!restored||!root.contains(document.activeElement)||document.activeElement===root){const f=$('#p9 .sr9q');if(f&&(!document.activeElement||document.activeElement===document.body||!root.contains(document.activeElement))){f.focus({preventScroll:true});restored=true}}
  if(ui.scroll){const s=ui.scroll;ui.scroll=0;requestAnimationFrame(()=>{$('#scroll').scrollTop=s})}};
 function sentence(r){
  if(ui.err)return[h('span',{cls:'ink'},ui.err)];
- if(r?.older)return['Huddle on this computer is older than this page and cannot search what it keeps yet.'];
- if(ui.busy&&!r)return ui.slow?['Looking in what this computer keeps.']:['\u00a0'];
- if(!r||!r.searched){const rc=r?.recorded||{};return[`Words from what was asked, answered or written, or a file\u2019s name. `,r?kept(r)+' ':'',r?`It holds ${holds(rc)}. Nothing is asked of a teammate\u2019s computer.`:'']}
- const s=said(r);const cl=s.search(/[:,] /);return[...(r.total&&cl>0?[h('span',{cls:'ink'},s.slice(0,cl+1)),s.slice(cl+1)]:[h('span',{cls:'ink'},s)]),r.total?'':kept(r),r.no_branch?` ${plural(r.no_branch,'record')} with no branch kept here ${r.no_branch===1?'is':'are'} left out.`:'',r.turns_cut?' The newest 2,000 turns that match are read: narrow it to reach older ones.':''];}
+ if(r?.older)return['This version of Huddle is older than the page and doesn\u2019t support local search yet.'];
+ if(ui.busy&&!r)return ui.slow?['Searching local history\u2026']:['\u00a0'];
+ if(!r||!r.searched){const rc=r?.recorded||{};return[`Search prompts, replies, messages, or file paths. `,r?kept(r)+' ':'',r?`Indexed locally: ${holds(rc)}. Nothing is sent to teammates\u2019 machines.`:'']}
+ const s=said(r);const cl=s.search(/[:,] /);return[...(r.total&&cl>0?[h('span',{cls:'ink'},s.slice(0,cl+1)),s.slice(cl+1)]:[h('span',{cls:'ink'},s)]),r.total?'':kept(r),r.no_branch?` ${plural(r.no_branch,'record')} without branch info excluded.`:'',r.turns_cut?' Only the newest 2,000 matching turns are scanned\u2014narrow your filters to reach older ones.':''];}
 
 /* what narrowing would leave: the people, repositories, branches, files and kinds of the matches, and when */
 function narrow(r){const F=r.facets||{},n=ui.n,on=narrowWords().length;
- const set=(k,v)=>{ui.n={...ui.n,[k]:v};ui.limit=100;C.say(v==null?'Showing more again.':`Narrowed to ${k==='person'?who(v):k==='kind'?KINDS[v]:k==='period'?(v==='today'?'today':v==='week'?'the last 7 days':'the last 30 days'):v}.`);run(true);C.redraw()};
+ const set=(k,v)=>{ui.n={...ui.n,[k]:v};ui.limit=100;C.say(v==null?'Filter cleared.':`Filtered to ${k==='person'?who(v):k==='kind'?KINDS[v]:k==='period'?(v==='today'?'today':v==='week'?'the last 7 days':'the last 30 days'):v}.`);run(true);C.redraw()};
  const rows=[];
  const line=(label,k,items,fmt)=>{if(n[k]!=null)return;const xs=(items||[]).filter(([v])=>v!=null&&v!=='');if(xs.length<2&&!(k==='period'))return;
   rows.push([label,k,()=>xs.slice(0,k==='file'?5:6).flatMap(([v,c])=>[h('button',{cls:'sr9nb',on:()=>set(k,v),'aria-label':`Only ${fmt?fmt(v):v}: ${plural(c,'match','matches')}`},fmt?fmt(v):v),h('span',{cls:'sr9c'},` ${n0(c)}`)])])};
@@ -137,7 +137,7 @@ function narrow(r){const F=r.facets||{},n=ui.n,on=narrowWords().length;
  const vals=open?h('p',{cls:'sr9n sr9vals',id:'sr9vals'},h('span',{cls:'sr9nl'},open[0]),...open[2]()):null;
  /* what it is narrowed to, each undone by its own cross; everything again in one press */
  const shown=Object.entries(n).filter(([k,v])=>v!=null&&v!==''&&k!=='person'&&k!=='period');
- const act=on?h('div',{cls:'sr9on9'},...shown.map(([k,v])=>h('span',{cls:'sr9chip'},h('b',{},k==='kind'?KINDS[v]:k==='branch'?`branch ${v}`:k==='file'?base(v):v),K.ib('x',`Stop narrowing to ${v}`,()=>set(k,null),{key:'sr9:x:'+k,cls:'q'}))),K.act('x','Show everything again',()=>{ui.n={};ui.limit=100;C.say('Showing every match again.');run(true);C.redraw()},{key:'sr9:all'})):null;
+ const act=on?h('div',{cls:'sr9on9'},...shown.map(([k,v])=>h('span',{cls:'sr9chip'},h('b',{},k==='kind'?KINDS[v]:k==='branch'?`branch ${v}`:k==='file'?base(v):v),K.ib('x',`Remove ${v} filter`,()=>set(k,null),{key:'sr9:x:'+k,cls:'q'}))),K.act('x','Clear filters',()=>{ui.n={};ui.limit=100;C.say('Filters cleared.');run(true);C.redraw()},{key:'sr9:all'})):null;
  const by=whoEl||whenEl||more?h('div',{cls:'sr9fr'},whoEl,whenEl,more,act):act;
  return h('div',{cls:'sr9nar'},by,vals)}
 
@@ -192,7 +192,7 @@ function row(m,ws){
  else if(m.kind==='change'){const by=m.by_class||{},verb=by.edit||by.write?'Changed':by.read?'Read':by.shell?'Ran':'Worked in';
   what=m.command?['Ran \u201c',...marked(m.file,ws),'\u201d',m.n>1?` ${n0(m.n)} times`:'']:m.file?[verb+' ',...marked(m.file,ws),m.n>1?` ${n0(m.n)} times`:'']:[`${plural(m.n,'thing')} it did`,...(m.repo?[' in ',...marked(m.repo,ws)]:[])];
   const k1=`${m.person}\n${m.machine}`,first=m.shared_only&&!said1.has(k1);said1.add(k1);
-  more=first?(m.person===C.me()?`On your ${m.machine}: only what it did is kept here, no words.`:`${m.person}\u2019s ${m.machine} shared only that this happened: no words of it reach this computer.`):null}
+  more=first?(m.person===C.me()?`On your ${m.machine}: only activity metadata is stored here, not prompt text.`:`${m.person}\u2019s ${m.machine} only shared activity metadata\u2014no prompt text is sent to this machine.`):null}
  else{what=['\u201c',m.cut_before?'\u2026':'',...marked(m.line,ws),m.cut_after?'\u2026':'','\u201d'];more=m.stage==='held'?`Held for ${who(m.dir==='sent'?m.other:C.me())}.`:null}
  const b=h('button',{cls:'sr9go','data-k':`sr9:${m.kind}:${m.session||''}:${m.id||''}:${m.at}:${m.file||''}`,on:()=>open(m)},h('b',{},place));
  const li=h('li',{cls:'sr9r'},h('span',{cls:'sr9at'},C.hm(m.at)),b,h('span',{cls:'sr9w'},h('span',{},...what),more?h('small',{},more):null),h('span',{cls:'sr9t'},meta));
@@ -209,6 +209,6 @@ addEventListener('keydown',e=>{if(e.key!=='/'||e.ctrlKey||e.metaKey||e.altKey||d
 /* a line at the end of the large-project Find's answers: how many matches what this computer keeps holds */
 const MORE={q:'',el:null,seq:0};
 SR.more=q=>{q=String(q||'').trim();if(q.length<2)return null;if(MORE.q===q&&MORE.el)return MORE.el;MORE.q=q;const my=++MORE.seq;
- const el=h('div',{cls:'fa9g sr9fa'},h('h3',{},'Said and changed'),h('p',{cls:'fa9n'},'Looking\u2026'));MORE.el=el;
- A.search({q,limit:1}).then(r=>{if(my!==MORE.seq||!r)return;el.onkeydown=e=>{if(e.key==='ArrowUp'||e.key==='Escape'){e.preventDefault();e.stopPropagation();$('#find9f')?.focus()}};el.replaceChildren(h('h3',{},'Said and changed'),r.total?h('div',{},HUD.kit.act('find',plural(r.total,'match','matches'),()=>{HUD.parts?.closeFind?.(false);HUD.nav.place('search',{q})},{key:'sr9:show',label:`Show ${plural(r.total,'match','matches')} in what was said and changed`})):h('p',{cls:'fa9n'},'Nothing matches.'))}).catch(()=>el.remove());return el};
+ const el=h('div',{cls:'fa9g sr9fa'},h('h3',{},'Local history'),h('p',{cls:'fa9n'},'Searching\u2026'));MORE.el=el;
+ A.search({q,limit:1}).then(r=>{if(my!==MORE.seq||!r)return;el.onkeydown=e=>{if(e.key==='ArrowUp'||e.key==='Escape'){e.preventDefault();e.stopPropagation();$('#find9f')?.focus()}};el.replaceChildren(h('h3',{},'Local history'),r.total?h('div',{},HUD.kit.act('find',plural(r.total,'match','matches'),()=>{HUD.parts?.closeFind?.(false);HUD.nav.place('search',{q})},{key:'sr9:show',label:`Show ${plural(r.total,'match','matches')} in local history`})):h('p',{cls:'fa9n'},'No matches.'))}).catch(()=>el.remove());return el};
 }

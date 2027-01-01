@@ -245,7 +245,7 @@ def rows(name, kind=None):
 
 
 def codes(name):
-    return re.findall(r"type this code into it: (\w{4})", text_of(out_of(name)))
+    return re.findall(r"(?:type this code into it|[Ee]nter this code(?: to (?:confirm|approve))?): (\w{4})", text_of(out_of(name)))
 
 
 def answer_window(name, answer="confirm", limit=30):
@@ -285,7 +285,7 @@ def one_shot(who, args, answer="confirm"):
             if not chunk:
                 break
             out += chunk
-        m = re.search(rb"type this code into it: (\w{4})", out)
+        m = re.search(rb"(?:type this code into it|[Ee]nter this code(?: to (?:confirm|approve))?): (\w{4})", out)
         if m and not answered:
             answered = True
             write_answer(who, "confirm\n" + m.group(1).decode() if answer == "confirm" else "cancel\n")
@@ -639,7 +639,7 @@ def codex_part(ids):
     ctl("set", values={"trust": "untrusted"})
     out = one_shot("alice", ["pass", "bob", "--direct"])
     check("codex: a pass is refused while Codex has not trusted Huddle's gate hook (R3)",
-          "has not trusted Huddle's gate hook" in out and "type this code" not in out, out)
+          "has not trusted Huddle's gate hook" in out and "enter this code" not in out, out)
     ctl("set", values={"trust": "trusted"})
     out = one_shot("alice", ["pass", "bob", "--direct", "--for", "30m"])
     check("codex: with the hook trusted, alice passes to bob in the window",
@@ -752,7 +752,7 @@ def codex_part(ids):
                   B.js("alice", "document.body.innerText.slice(0,900)"))
             B("click", "alice", sel=f"{sel} .nm9")
             check("codex: her page has no box for prompts: she writes in Codex itself",
-                  B.wait("alice", "document.body.innerText.includes('Write in Codex itself')"
+                  B.wait("alice", "document.body.innerText.includes('Type directly in Codex.')"
                                   "&&!document.querySelector('#msg')", 15),
                   B.js("alice", "document.body.innerText.slice(0,1200)"))
             ctl("set", values={"network": True})
@@ -960,7 +960,7 @@ try:
         check("bob's `huddle live allow` is refused: only the host answers", "Only the host answers" in out, out)
         out = one_shot("alice", ["live", "allow", r1], answer="cancel")
         check("a one-shot `huddle live allow` on alice's machine opens a window (cancelled here)",
-              "type this code into it" in out, out)
+              "enter this code" in out, out)
         time.sleep(1)
         check("and a cancelled window answers nothing", not answered("view1", r1), str(events("view1")[-3:]))
         bob_out = [x["frame"].get("t") for x in tap_lines("bob") if x["dir"] == "out" and x["peer"] == ids["alice"]]

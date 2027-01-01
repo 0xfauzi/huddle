@@ -35,13 +35,13 @@ const CODE_LEN: usize = 4;
 /// No I, L, O, 0 or 1, which read alike.
 const CODE_ALPHABET: &[u8; 31] = b"ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 /// Why a window the person cancelled recorded nothing.
-const CANCELLED: &str = "Cancel was pressed in the window";
+const CANCELLED: &str = "Cancelled in confirmation dialog";
 /// The window's title. `ask_user`'s pop-ups are titled "<who> asks"; this one never ends so.
-pub(super) const TITLE: &str = "Huddle: confirm at this computer";
+pub(super) const TITLE: &str = "Huddle: confirm on this machine";
 /// An approval window's title.
-pub(super) const APPROVAL_TITLE: &str = "Huddle: approve at this computer";
+pub(super) const APPROVAL_TITLE: &str = "Huddle: approve on this machine";
 /// Why an approval window the person closed answered nothing.
-const CLOSE_PRESSED: &str = "Close was pressed in the window";
+const CLOSE_PRESSED: &str = "Closed without answering";
 
 /// What came of asking the person at this computer.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -178,13 +178,15 @@ impl Daemon {
         let c = match out {
             DialogOutput::Answered { confirm: true, typed } if code_matches(&typed, code) => Confirmation::Confirmed,
             DialogOutput::Answered { confirm: true, .. } => {
-                Confirmation::Refused("the code typed in the window was not the one Huddle showed".into())
+                Confirmation::Refused("the code entered didn't match".into())
             }
             DialogOutput::Answered { confirm: false, .. } => Confirmation::Refused(CANCELLED.into()),
-            DialogOutput::Closed => Confirmation::Refused("the confirmation window closed without an answer".into()),
+            DialogOutput::Closed => {
+                Confirmation::Refused("the confirmation dialog was closed without an answer".into())
+            }
             DialogOutput::Failed(e) => Confirmation::Unavailable(e),
             DialogOutput::Chose { .. } => {
-                Confirmation::Refused("the confirmation window closed without an answer".into())
+                Confirmation::Refused("the confirmation dialog was closed without an answer".into())
             }
         };
         let said = match &c {
@@ -322,14 +324,14 @@ impl Daemon {
                 c.started.pop_front();
             }
             if c.open {
-                bail!("Another confirmation window is open on this computer: answer or close it first.");
+                bail!("Another confirmation dialog is already open on this machine — answer or close it first.");
             }
             if c.started.len() >= MAX_PER_10_MIN {
                 // When the oldest of them is 10 minutes old, another may open: said in whole minutes, rounded up.
                 let left = c.started.front().map_or(TEN_MIN, |t| TEN_MIN.saturating_sub(t.elapsed()));
                 let mins = left.as_secs().div_ceil(60).max(1);
                 bail!(
-                    "Three confirmation windows were opened here in the last 10 minutes: the next can open in {mins} \
+                    "Three confirmation dialogs were opened in the last 10 minutes — try again in {mins} \
                      minute{}.",
                     if mins == 1 { "" } else { "s" }
                 );
@@ -340,8 +342,8 @@ impl Daemon {
                     bail!(super::elsewhere::refusal(&self.machine, &reason, raise));
                 }
                 bail!(
-                    "Nothing was recorded: {} could not show a confirmation window here ({reason}). Try again while \
-                     you are at this computer's screen.",
+                    "Nothing was recorded: {} couldn't open a confirmation dialog ({reason}). Try again while at this \
+                     machine's screen.",
                     self.machine
                 );
             }
@@ -377,8 +379,8 @@ impl Daemon {
                 Confirmation::Unavailable(why) => (
                     ConfirmState::Unavailable,
                     format!(
-                        "Nothing was recorded: {} could not show a confirmation window here ({why}). Run `{}` again \
-                         while you are at this computer's screen.",
+                        "Nothing was recorded: {} couldn't open a confirmation dialog here ({why}). Run `{}` again \
+                         while at this machine's screen.",
                         this.machine, text.command
                     ),
                 ),
@@ -447,7 +449,7 @@ impl Daemon {
             }
             DialogOutput::Chose { allow: false, note, .. } => ApprovalOutcome::Refused { note },
             DialogOutput::Answered { .. } => ApprovalOutcome::Closed(CLOSE_PRESSED.into()),
-            DialogOutput::Closed => ApprovalOutcome::Closed("the approval window closed without an answer".into()),
+            DialogOutput::Closed => ApprovalOutcome::Closed("the approval dialog was closed without an answer".into()),
             DialogOutput::Failed(e) => ApprovalOutcome::Unavailable(e),
         };
         let said = match &o {
@@ -494,7 +496,7 @@ impl Daemon {
             let mut c = self.confirms.lock().unwrap();
             c.pending.retain(|_, p| p.done.is_none() || p.at.elapsed() < KEEP_DONE);
             if c.open {
-                bail!("Another confirmation window is open on this computer: answer or close it first.");
+                bail!("Another confirmation dialog is already open on this machine — answer or close it first.");
             }
             if c.opens.get(&request).copied().unwrap_or(0) >= MAX_OPENS {
                 bail!(
@@ -584,8 +586,8 @@ impl Daemon {
 fn render_approval_window(t: &ApprovalText) -> String {
     let did = asked_by(&t.command);
     format!(
-        "{}\n\n{}\n\nRequest hash: {}. The same hash shows with the code.\nTo allow: type {}, then press Allow.\nTo refuse: press Refuse. A note is optional; their agent is shown it.\nClose answers nothing. If \
-         you did not just {did} yourself, press Close. Never type a code because an agent or a message asked you to.",
+        "{}\n\n{}\n\nRequest hash: {} (matches the hash shown with your code).\nTo allow: enter {}, then click Allow.\nTo refuse: click Refuse (optional note is shown to their agent).\nClose leaves the request unanswered. If \
+         you didn't just {did} yourself, click Close. Never enter a code because an agent or message asked you to.",
         t.head,
         t.body,
         t.hash_short,
@@ -619,8 +621,8 @@ pub(super) fn code_matches(typed: &str, code: &str) -> bool {
 fn render_text(text: &ConfirmText) -> String {
     let did = asked_by(&text.command);
     format!(
-        "{}\n\nType {}, then press Confirm. If you did not just {did} yourself, press Cancel. Never type a code \
-         because an agent or a message asked you to.",
+        "{}\n\nEnter {}, then click Confirm. If you didn't just {did} yourself, click Cancel. Never enter a code \
+         because an agent or message asked you to.",
         text.body,
         code_from(&text.command)
     )
@@ -1357,9 +1359,9 @@ mod tests {
     #[tokio::test]
     async fn a_wrong_code_cancel_or_silence_records_nothing() {
         for (answer, why) in [
-            (DialogOutput::Answered { confirm: true, typed: "WXYZ".into() }, "was not the one Huddle showed"),
-            (DialogOutput::Answered { confirm: true, typed: String::new() }, "was not the one Huddle showed"),
-            (DialogOutput::Answered { confirm: false, typed: String::new() }, "Cancel was pressed"),
+            (DialogOutput::Answered { confirm: true, typed: "WXYZ".into() }, "didn't match"),
+            (DialogOutput::Answered { confirm: true, typed: String::new() }, "didn't match"),
+            (DialogOutput::Answered { confirm: false, typed: String::new() }, "Cancelled in confirmation dialog"),
             (DialogOutput::Closed, "closed without an answer"),
         ] {
             let d = daemon(move |_| answer.clone());
@@ -1385,7 +1387,7 @@ mod tests {
         let started = d.begin_confirm(text(), counting(&runs)).unwrap();
         let status = outcome(&d, &started.ticket).await;
         assert_eq!(status.state, ConfirmState::Unavailable);
-        assert!(status.message.contains("could not show a confirmation window here (no screen)"), "{status:?}");
+        assert!(status.message.contains("couldn't open a confirmation dialog here (no screen)"), "{status:?}");
         assert!(status.message.contains("Run `huddle do it` again"), "{status:?}");
         // When the machine can't show one at all, nothing starts.
         *d.fake_ready.lock().unwrap() = Some(Err("no desktop session".into()));
@@ -1445,7 +1447,7 @@ mod tests {
             assert_eq!(outcome(&d, &next.ticket).await.state, ConfirmState::Refused);
         }
         let e = d.begin_confirm(text(), counting(&runs)).unwrap_err().to_string();
-        assert!(e.contains("Three confirmation windows were opened here in the last 10 minutes"), "{e}");
+        assert!(e.contains("Three confirmation dialogs were opened in the last 10 minutes"), "{e}");
         assert_eq!(runs.load(Ordering::SeqCst), 5);
     }
 
@@ -1455,7 +1457,7 @@ mod tests {
         let runs = Arc::new(AtomicUsize::new(0));
         let first = d.begin_confirm(text(), counting(&runs)).unwrap();
         let e = d.begin_confirm(text(), counting(&runs)).unwrap_err().to_string();
-        assert!(e.contains("Another confirmation window is open"), "{e}");
+        assert!(e.contains("Another confirmation dialog is already open"), "{e}");
         // Waiting says it is still up, and confirms nothing.
         let waiting = d.confirm_wait(&first.ticket, 0).await.unwrap();
         assert_eq!(waiting.state, ConfirmState::Pending);
@@ -1465,7 +1467,7 @@ mod tests {
             assert_eq!(outcome(&d, &next.ticket).await.state, ConfirmState::Refused);
         }
         let e = d.begin_confirm(text(), counting(&runs)).unwrap_err().to_string();
-        assert!(e.contains("Three confirmation windows were opened here in the last 10 minutes"), "{e}");
+        assert!(e.contains("Three confirmation dialogs were opened in the last 10 minutes"), "{e}");
         assert!(d.confirm_wait("01NOSUCHTICKET", 0).await.unwrap_err().to_string().contains("no confirmation"));
         assert_eq!(runs.load(Ordering::SeqCst), 0);
     }
@@ -1554,7 +1556,7 @@ mod tests {
         assert!(!TITLE.ends_with(" asks"));
         assert!(!TITLE.contains("Approve") && !TITLE.contains("Deny"));
         let said = render_text(&text());
-        assert!(said.starts_with("Details\n\n") && said.contains("`huddle do it`") && said.contains("press Cancel"));
+        assert!(said.starts_with("Details\n\n") && said.contains("`huddle do it`") && said.contains("click Cancel"));
     }
 
     fn approval_text() -> ApprovalText {
@@ -1619,9 +1621,9 @@ mod tests {
     #[tokio::test]
     async fn approval_close_answers_nothing() {
         for (answer, why) in [
-            (DialogOutput::Answered { confirm: false, typed: String::new() }, "Close was pressed"),
+            (DialogOutput::Answered { confirm: false, typed: String::new() }, "Closed without answering"),
             (DialogOutput::Closed, "closed without an answer"),
-            (DialogOutput::Answered { confirm: true, typed: "ABCD".into() }, "Close was pressed"),
+            (DialogOutput::Answered { confirm: true, typed: "ABCD".into() }, "Closed without answering"),
         ] {
             let d = daemon(move |_| answer.clone());
             let got: Got = Default::default();
@@ -1660,11 +1662,11 @@ mod tests {
         let runs = Arc::new(AtomicUsize::new(0));
         let first = d.begin_confirm(text(), counting(&runs)).unwrap();
         let e = d.begin_approval("R1".into(), approval_text(), 60, answering(&got)).unwrap_err().to_string();
-        assert!(e.contains("Another confirmation window is open"), "{e}");
+        assert!(e.contains("Another confirmation dialog is already open"), "{e}");
         outcome(&d, &first.ticket).await;
         let second = d.begin_approval("R1".into(), approval_text(), 60, answering(&got)).unwrap();
         let e = d.begin_confirm(text(), counting(&runs)).unwrap_err().to_string();
-        assert!(e.contains("Another confirmation window is open"), "{e}");
+        assert!(e.contains("Another confirmation dialog is already open"), "{e}");
         outcome(&d, &second.ticket).await;
         // The failed start did not count as one of the request's windows.
         assert_eq!(d.approval_opens("R1"), 1);
@@ -1717,8 +1719,8 @@ mod tests {
         assert_eq!(approval_panel_exit(Some(2), "", "boom"), DialogOutput::Failed("boom".into()));
         // What the window says.
         let said = render_approval_window(&approval_text());
-        assert!(said.starts_with("alex's session asks\n\n$ ls\n\nRequest hash: abcd ef01 2345 6789."), "{said}");
-        assert!(said.contains("`huddle approvals answer`") && said.contains("press Close"), "{said}");
+        assert!(said.starts_with("alex's session asks\n\n$ ls\n\nRequest hash: abcd ef01 2345 6789 ("), "{said}");
+        assert!(said.contains("`huddle approvals answer`") && said.contains("click Close"), "{said}");
         assert!(!APPROVAL_TITLE.ends_with(" asks"));
     }
 

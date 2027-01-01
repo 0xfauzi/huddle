@@ -48,16 +48,16 @@ const whose=(g,o)=>{if(!g.session)return`${o}\u2019s sessions in ${g.project}`;c
 const MAYT={'drive':(g,o)=>`drive ${whose(g,o)}`,'watch-full':(g,o)=>`watch ${whose(g,o)} in full`,'approve':(g,o)=>`approve commands in ${whose(g,o)}`};
 R.may=(g,me)=>g.grantor===me?MAY[g.right](g):MAYT[g.right](g,g.grantor);
 /* why nothing was given, as the window's answer says it: a wrong code is not a closed window */
-R.notGiven=s=>s.state==='unavailable'&&s.message?s.message:s.state==='refused'&&s.message?s.message.replace(/^Nothing was recorded/,'Nothing was given'):'Nothing was given: the window was closed before the code was typed.';
+R.notGiven=s=>s.state==='unavailable'&&s.message?s.message:s.state==='refused'&&s.message?s.message.replace(/^Nothing was recorded/,'Access wasn\u2019t granted'):'Access wasn\u2019t granted: the dialog was closed before entering the code.';
 /* a time in a sentence: 17:00 today, 01:59 tomorrow, else its day */
 const when=ms=>D.today(ms)?hm(ms):K.midnight(ms)-K.midnight(Date.now())===86400000||Math.round((K.midnight(ms)-K.midnight(Date.now()))/86400000)===1?`${hm(ms)} tomorrow`:`${D.day(ms)}, ${hm(ms)}`;
 R.when=when;
-R.endWords=(g,me)=>g.state==='live'?`until ${when(g.expires_at)}`:g.state==='expired'?`ran out at ${when(g.expires_at)}`:
- g.ended_by===me?`${g.grantee===me?'given':'taken'} back at ${when(g.ended_at)}`:g.ended_by&&g.ended_by===g.grantee?`${g.grantee} gave it back at ${when(g.ended_at)}`:g.ended_by?`${g.ended_by} took it back at ${when(g.ended_at)}`:`${g.state==='void'?'ended':'taken back'} at ${when(g.ended_at)}`;
+R.endWords=(g,me)=>g.state==='live'?`until ${when(g.expires_at)}`:g.state==='expired'?`expired at ${when(g.expires_at)}`:
+ g.ended_by===me?`${g.grantee===me?'dropped':'revoked'} at ${when(g.ended_at)}`:g.ended_by&&g.ended_by===g.grantee?`${g.grantee} dropped it at ${when(g.ended_at)}`:g.ended_by?`${g.ended_by} revoked it at ${when(g.ended_at)}`:`${g.state==='void'?'ended':'revoked'} at ${when(g.ended_at)}`;
 /* the whole sentence: for a screen reader, the panel, and narrow screens */
-R.sentence=(g,me)=>{const who=g.grantor===me?g.grantee:'You';const s=`${who} ${g.state==='live'?'may':'could'} ${R.may(g,me)}`;
- return s+(g.state==='live'?`, until ${when(g.expires_at)}.`:g.state==='expired'?`. It ran out at ${when(g.expires_at)}.`:g.ended_by?`. ${g.ended_by===me?'You':g.ended_by} ${g.ended_by===g.grantee?'gave it back':'took it back'} at ${when(g.ended_at)}.`:`. It ${g.state==='void'?'ended':'was taken back'} at ${when(g.ended_at)}.`)};
-R.late=g=>g.late&&g.late.length?`${C.list(g.late)} ${g.late.length>1?'have':'has'} not heard yet. It stops when it does, and at ${hm(g.expires_at)} at the latest.`:'';
+R.sentence=(g,me)=>{const who=g.grantor===me?g.grantee:'You';const s=`${who} ${g.state==='live'?'can':'could'} ${R.may(g,me)}`;
+ return s+(g.state==='live'?`, until ${when(g.expires_at)}.`:g.state==='expired'?`. Expired at ${when(g.expires_at)}.`:g.ended_by?`. ${g.ended_by===me?'You':g.ended_by} ${g.ended_by===g.grantee?'dropped it':'revoked it'} at ${when(g.ended_at)}.`:`. ${g.state==='void'?'Ended':'Revoked'} at ${when(g.ended_at)}.`)};
+R.late=g=>g.late&&g.late.length?`${C.list(g.late)} ${g.late.length>1?'haven\u2019t':'hasn\u2019t'} received the revocation yet\u2014it takes effect as soon as they reconnect, or at ${hm(g.expires_at)} at the latest.`:'';
 const left=ms=>{const m=Math.max(0,Math.round((ms-Date.now())/MIN));return m<60?C.plural(m,'minute'):m%60?`${Math.floor(m/60)} h ${m%60} min`:C.plural(m/60,'hour')};
 R.left=left;
 const STR={'drive':3,'approve':2,'watch-full':1};
@@ -97,10 +97,10 @@ R.model=(A,team,o={})=>{R.names(team.map(p=>p.name));const me=A.me,now=A.now,m0=
  return{now,me,since:m0,max:A.max_hours,rows:out,quiet,grants:A.grants,A}};
 /* what is true of a person now that the threads do not already say: here or away, in your session now, words */
 function sayRow(r,me,now){const x=[];const tl=r.they.filter(t=>t.g.state==='live');
- if(!r.p.online)x.push(`away since ${hm(r.p.last_seen||now)}`);
+ if(!r.p.online)x.push(`offline since ${hm(r.p.last_seen||now)}`);
  const using=tl.find(t=>(t.g.watching||[]).length);if(using)x.push(using.g.session?`in ${where(using.g)} now`:'watching now');
- if(r.a.words==='changed')x.push('words to compare again');else if(r.a.words==='unverified')x.push('words not compared');
- const late=[...r.they,...r.you].find(t=>t.g.late&&t.g.late.length);if(late)x.push(`${late.g.late[0]} has not heard yet`);
+ if(r.a.words==='changed')x.push('needs re-verification');else if(r.a.words==='unverified')x.push('not verified');
+ const late=[...r.they,...r.you].find(t=>t.g.late&&t.g.late.length);if(late)x.push(`${late.g.late[0]} hasn\u2019t synced yet`);
  return{d:x[0]||'',x:x.slice(1).map(cap).join('. ')}}
 
 /* ---------- the drawing ---------- */
@@ -119,7 +119,7 @@ R.access=(M,o)=>{const Wd=o.width,narrow=!!o.narrow,me=M.me,now=M.now;
  for(const r of M.rows){r.items=[...r.they,...r.you].map(t=>({...t}));
   if(G&&G.to===r.name)r.items.push({g:{id:'~give',grantor:me,grantee:r.name,right:G.right,project:G.project,label:G.label,issued_at:now,expires_at:now+G.hours*HOUR,state:'give',wait:G.wait},side:'they'});
   for(const t of r.items){const g=t.g;t.live=g.state==='live'||g.state==='give';t.tag=R.tag(g,me);t.lw=narrow?0:tw(t.tag,14,600)+8;
-   t.end=g.state==='give'?`until ${hm(g.expires_at)}`:g.state==='live'?hm(g.expires_at):g.state==='expired'?`ran out ${hm(g.expires_at)}`:g.ended_by&&g.ended_by!==me?`${g.ended_by} ${g.ended_by===g.grantee?'gave it back':'took it back'} ${hm(g.ended_at)}`:!g.ended_by&&g.state==='void'?`ended ${hm(g.ended_at)}`:`${g.ended_by===me&&g.grantee===me?'given':'taken'} back ${hm(g.ended_at)}`;
+   t.end=g.state==='give'?`until ${hm(g.expires_at)}`:g.state==='live'?hm(g.expires_at):g.state==='expired'?`expired ${hm(g.expires_at)}`:g.ended_by&&g.ended_by!==me?`${g.ended_by} ${g.ended_by===g.grantee?'dropped it':'revoked it'} ${hm(g.ended_at)}`:!g.ended_by&&g.state==='void'?`ended ${hm(g.ended_at)}`:`${g.ended_by===me&&g.grantee===me?'dropped':'revoked'} ${hm(g.ended_at)}`;
    t.ew=narrow?0:tw(t.end,14)+(t.live&&g.state!=='give'?28:0);
    /* a right taken back within minutes: its words stand with its name, before it, out of the way of the rights that
       rise beside it (and the clock makes room for them there) */
@@ -228,7 +228,7 @@ R.access=(M,o)=>{const Wd=o.width,narrow=!!o.narrow,me=M.me,now=M.now;
  return{stage,c,nameX,threads}};
 
 /* the cross at a right's end: take it back, or drop one of yours, at once */
-R.takeX=(g,me,f,k)=>{const gave=g.grantor===me;return HUD.kit.ib('x',(gave?'Take back: ':'Drop: ')+R.sentence(g,me),f,{key:k+g.id,tip:gave?'Take back':'Drop it',cls:'q rg-take'})};
+R.takeX=(g,me,f,k)=>{const gave=g.grantor===me;return HUD.kit.ib('x',(gave?'Revoke: ':'Drop: ')+R.sentence(g,me),f,{key:k+g.id,tip:gave?'Revoke':'Drop',cls:'q rg-take'})};
 /* hover or focus a right: it stands out. A press does the same on a touch screen. */
 R.hover=(stage,o={})=>{const on=id=>{stage.classList.toggle('hot',!!id);for(const e of stage.querySelectorAll('[data-g],[data-ge]'))e.classList.toggle('on',!!id&&(e.dataset.g===id||e.dataset.ge===id))};
  const keep=()=>o.sel||null;
@@ -297,7 +297,7 @@ R.reload=load;/* read ahead while a project's day is looked at (day.js): its set
 const HELD=new Map(),codeOf=key=>D.code(key)||HELD.get(key)||null,unhold=key=>HELD.delete(key),hideCode=key=>{HELD.delete(key);D.hide(key)},answering=()=>[...HELD.keys()].some(k=>!D.code(k));
 const settle=(key,then)=>{const c=C.CODES.get(key);if(!c)return;const t=c.ticket,end=Date.now()+600000;HELD.set(key,{code:c.code,at:performance.now()});
  const look=async()=>{if(Date.now()>end){if(HELD.delete(key))C.redraw();return}if(C.CODES.get(key)?.ticket===t){setTimeout(look,80);return}
-  let s=null;try{s=await API.confirm(t)}catch(e){s=/^no confirmation/.test(e.message||'')?{state:'unavailable',message:'Huddle on this computer was started again, and its window closed with it. Nothing was given.'}:{state:'pending'}}
+  let s=null;try{s=await API.confirm(t)}catch(e){s=/^no confirmation/.test(e.message||'')?{state:'unavailable',message:'Huddle restarted and closed the confirmation dialog. Access wasn\u2019t granted.'}:{state:'pending'}}
   /* the code was hidden and the window is still open: nothing was answered yet */
   if(s?.state==='pending'){setTimeout(look,1000);return}
   try{await then(s||{})}finally{if(HELD.delete(key))C.redraw()}};setTimeout(look,80)};
@@ -327,31 +327,31 @@ S.confirmed=()=>load();
 /* the headline: who may act in your sessions now (black), what runs out soon, and whose sessions you may enter (grey) */
 function lede(M){const me=M.me,live=M.grants.filter(g=>g.state==='live'),gave=live.filter(g=>g.grantor===me),got=live.filter(g=>g.grantee===me),now=M.now;
  const STR={'drive':3,'approve':2,'watch-full':1};
- if(!M.grants.some(g=>g.state==="live"||(g.ended_at||0)>=M.since))return['No one may watch, approve in or drive your sessions.',' And you may not in anyone\u2019s.'];
+ if(!M.grants.some(g=>g.state==="live"||(g.ended_at||0)>=M.since))return['No active grants on your sessions.',' And you don\u2019t hold any on teammates\u2019 sessions.'];
  const by=new Map();for(const g of[...gave].sort((a,b)=>STR[b.right]-STR[a.right]||(!!b.label)-(!!a.label)||b.expires_at-a.expires_at))if(!by.has(g.grantee))by.set(g.grantee,g);
  const first=[...by.values()];let black;
- if(!first.length){const last=M.grants.filter(g=>g.grantor===me&&g.state!=='live').sort((a,b)=>(b.ended_at||0)-(a.ended_at||0))[0];black='No one may act in your sessions now.'+(last?` The last right ${last.state==='expired'?'ran out':'was taken back'} at ${hm(last.ended_at||last.expires_at)}.`:'')}
+ if(!first.length){const last=M.grants.filter(g=>g.grantor===me&&g.state!=='live').sort((a,b)=>(b.ended_at||0)-(a.ended_at||0))[0];black='No one currently has access to your sessions.'+(last?` The last grant ${last.state==='expired'?'expired':'was revoked'} at ${hm(last.ended_at||last.expires_at)}.`:'')}
  else{const a=first[0],also=gave.filter(g=>g!==a&&g.grantee===a.grantee).sort((x,y)=>STR[y.right]-STR[x.right]);
   /* every live right of the one named first is said, not the strongest alone: "Take back all 2" then reads true */
   const one=also.every(g=>Math.abs(g.expires_at-a.expires_at)<MIN);
-  black=one?`${a.grantee} may ${C.list([a,...also].map(g=>R.may(g,me)))} until ${when(a.expires_at)}.`:`${a.grantee} may ${R.may(a,me)} until ${when(a.expires_at)}, and ${C.list(also.map(g=>`${R.may(g,me)} until ${when(g.expires_at)}`))}.`;
+  black=one?`${a.grantee} can ${C.list([a,...also].map(g=>R.may(g,me)))} until ${when(a.expires_at)}.`:`${a.grantee} can ${R.may(a,me)} until ${when(a.expires_at)}, and ${C.list(also.map(g=>`${R.may(g,me)} until ${when(g.expires_at)}`))}.`;
   /* the others who may do the very same as long are named with the first */
-  const same=first.slice(1).filter(g=>one&&!also.length&&R.may(g,me)===R.may(a,me)&&Math.abs(g.expires_at-a.expires_at)<MIN&&!gave.some(q=>q!==g&&q.grantee===g.grantee));if(same.length)black=`${C.list([a,...same].map(g=>g.grantee).sort())} may ${R.may(a,me)} until ${when(a.expires_at)}.`;
+  const same=first.slice(1).filter(g=>one&&!also.length&&R.may(g,me)===R.may(a,me)&&Math.abs(g.expires_at-a.expires_at)<MIN&&!gave.some(q=>q!==g&&q.grantee===g.grantee));if(same.length)black=`${C.list([a,...same].map(g=>g.grantee).sort())} can ${R.may(a,me)} until ${when(a.expires_at)}.`;
   const others=first.slice(1).filter(g=>!same.includes(g));
   const soon=gave.filter(g=>g!==a&&!also.includes(g)&&g.expires_at-now<30*MIN).sort((x,y)=>x.expires_at-y.expires_at)[0];
-  if(soon)black+=` ${soon.grantee}\u2019s right to ${R.may(soon,me).replace(/ in full$/,'')} runs out at ${hm(soon.expires_at)}.`;
-  else if(others.length)black+=` ${C.list(others.map(g=>g.grantee))} ${others.length>1?'have':'has'} rights in yours too.`}
+  if(soon)black+=` ${soon.grantee}\u2019s access to ${R.may(soon,me).replace(/ in full$/,'')} expires at ${hm(soon.expires_at)}.`;
+  else if(others.length)black+=` ${C.list(others.map(g=>g.grantee))} also ${others.length>1?'have':'has'} access.`}
  /* only got, none given: what you may do leads, and that no one may act in yours is said after it */
  if(!first.length&&got.length){const b=[...got].sort((x,y)=>STR[y.right]-STR[x.right]||y.expires_at-x.expires_at)[0],more=[...new Set(got.filter(g=>g.grantor!==b.grantor).map(g=>g.grantor))];
-  black=`You may ${R.may(b,me)} until ${when(b.expires_at)}.`;
+  black=`You can ${R.may(b,me)} until ${when(b.expires_at)}.`;
   const nb=t=>t.replace(/(\S)-(?=\S)/g,'$1\u2011');
-  return[nb(black),` ${more.length?`${C.list(more)} ${more.length===1?'lets':'let'} you into theirs too. `:''}No one may act in yours now.`]}
+  return[nb(black),` ${more.length?`${C.list(more)} also granted you access. `:''}No one currently has access to yours.`]}
  const gn=[...new Set(got.map(g=>g.grantor))];
- const grey=got.length===1?` You may ${R.may(got[0],me)} until ${when(got[0].expires_at)}.`:gn.length?` ${C.list(gn)} ${gn.length===1?'lets':'let'} you into theirs.`:'';
+ const grey=got.length===1?` You can ${R.may(got[0],me)} until ${when(got[0].expires_at)}.`:gn.length?` ${C.list(gn)} granted you access to theirs.`:'';
  /* a session called api-claude-2 must not break at its hyphens in the big type: non-breaking ones there */
  const nb=t=>t.replace(/(\S)-(?=\S)/g,'$1\u2011');
  return[nb(black),nb(grey)]}
-S.draw=()=>{if(!ui.A||!ui.T){D.mount(ui.err?h('section',{id:'rights'},h('p',{cls:'lead9'},ui.err)):HUD.teamdraw.reading('rights','Reading who may do what'));if(!ui.loading&&!ui.err)load();
+S.draw=()=>{if(!ui.A||!ui.T){D.mount(ui.err?h('section',{id:'rights'},h('p',{cls:'lead9'},ui.err)):HUD.teamdraw.reading('rights','Loading permissions'));if(!ui.loading&&!ui.err)load();
   /* Huddle did not answer: asked again a little later, without a button to press */
   else if(ui.err&&!ui.retry)ui.retry=setTimeout(()=>{ui.retry=null;load()},3000);return}
  if(ui.pendingGive){startGive(ui.pendingGive);ui.pendingGive=null}
@@ -369,9 +369,9 @@ S.draw=()=>{if(!ui.A||!ui.T){D.mount(ui.err?h('section',{id:'rights'},h('p',{cls
  if(any)sec.append(G.stage);
  if(narrow&&any&&!asks)sec.append(R.list(M,{sel:ui.sel,onSel:id=>{ui.sel=id;C.redraw()},onTake:g=>take(g),onName:n=>openPerson(n)}));
  if(ui.said)sec.append(h('p',{cls:'say did9 rg-said',role:'status'},ui.said));
- if(any)sec.append(HUD.teamdraw.how('rights',`Above a strand, in that person\u2019s colour: what they may do in your sessions. Below it, in yours: what you may do in theirs. Fine is watching in full, middle approving commands, thick driving. Each live right runs past now to the ring where it ends; ${A.max_hours} ${A.max_hours===1?'hour is':'hours is'} the longest this computer lets one last.`,M.quiet.length&&M.rows.length?`${C.list(M.quiet)}: nothing given either way today.`:null));
+ if(any)sec.append(HUD.teamdraw.how('rights',`Above a line, in their color: access you granted them. Below it, in yours: access they granted you. Thin is watching in full, medium approving tool calls, thick driving. Active grants extend past now to their expiry ring; max ${C.plural(A.max_hours,'hour')} on this machine.`,M.quiet.length&&M.rows.length?`${C.list(M.quiet)}: no grants either way today.`:null));
  /* what agents may do without a person is each project's: its Settings (walks/day.md finding 5) */
- {const L9=HUD.screens.day?.settingsLinks?.()||[];if(L9.length)sec.append(h('p',{cls:'rg-key'},'What agents may do without a yes: ',...L9,'.'))}
+ {const L9=HUD.screens.day?.settingsLinks?.()||[];if(L9.length)sec.append(h('p',{cls:'rg-key'},'Approval rules for tool calls: ',...L9,'.'))}
  R.hover(G.stage,{sel:ui.sel,onSel:id=>{ui.sel=id;C.redraw()}});
  if(ui.cutNow){const id=ui.cutNow;ui.cutNow=null;requestAnimationFrame(()=>R.cutMotion(G.stage,id))}
  if(ui.inkNow){const id=ui.inkNow;ui.inkNow=null;requestAnimationFrame(()=>R.inkMotion(G.stage,id))}
@@ -384,31 +384,31 @@ const closePerson=()=>{const w=ui.panel;ui.panel=null;C.redraw();requestAnimatio
 addEventListener('keydown',e=>{if(e.key!=='Escape'||e.defaultPrevented||HUD.nav.where()!=='rights')return;if(ui.panel){e.preventDefault();closePerson()}else if(ui.give||ui.sureAll){e.preventDefault();shutGive()}});
 /* taking back (or dropping) works at once; the daemon's sentences say what happened */
 const takeWords=(g,r,me)=>{const rest=(r.said||'').split(/(?<=\.)\s+/).slice(1).join(' ');
- return(g.grantor===me?`${g.grantee} may no longer ${R.may(g,me)}.`:`You dropped it: you may no longer ${R.may(g,me)}.`)+(rest?' '+rest:'')};
+ return(g.grantor===me?`Revoked: ${g.grantee} can no longer ${R.may(g,me)}.`:`Dropped: you can no longer ${R.may(g,me)}.`)+(rest?' '+rest:'')};
 async function take(g){const me=ui.A.me,r=await D.ask('rtake',g.grantor===me?API.revoke(g.id):API.drop(g.id));if(!r.ok)return;
  noteLate(r.taken);
  /* the daemon says it per kind of right ("bob may no longer approve commands in your sessions"), which is wrong when bob keeps
     another right of that kind; one taken back is named by its place. Its later sentences (who has not heard yet) stay. */
  r.said=takeWords(g,r,me);
- ui.said=r.said;ui.cutNow=g.id;ui.sel=null;ui.focusTo=NEXTTAKE;C.say(r.said||'Taken back.');await load()}
+ ui.said=r.said;ui.cutNow=g.id;ui.sel=null;ui.focusTo=NEXTTAKE;C.say(r.said||'Revoked.');await load()}
 async function takeAll(){const me=ui.A.me,to=[...new Set(ui.A.grants.filter(g=>g.state==='live'&&g.grantor===me).map(g=>g.grantee))];ui.sureAll=false;
  const rs=await Promise.all(to.map(w=>D.ask('rtake',API.revokeAll(w))));const said=rs.filter(r=>r.ok).map(r=>r.said).filter(Boolean);for(const r of rs)noteLate(r.taken);
- ui.said=said.join(' ')||null;ui.cutNow='*';ui.focusTo=NEXTTAKE;C.say(ui.said||'Taken back.');await load()}
+ ui.said=said.join(' ')||null;ui.cutNow='*';ui.focusTo=NEXTTAKE;C.say(ui.said||'Revoked.');await load()}
 /* what can be done from here, at the names' x as on Team: give a right (alone, invite someone first), take all back */
 function acts(M){const K=HUD.kit,gave=M.grants.filter(g=>g.state==='live'&&g.grantor===M.me),alone=!ui.A.people.length;
- return h('div',{cls:'tm-acts rg-acts kl9'},alone?K.act('invite','Invite',()=>HUD.nav.place('team',{invite:1}),{key:'rg:invite',label:'Invite someone'}):K.act('plus','Give a right',()=>{startGive(null);ui.focusTo=['#side9 .kp9 [aria-pressed=true]','#side9 .rgs9 button'];C.redraw()},{key:'rggive'}),
-  gave.length>1?K.act('x',`Take back all ${gave.length}`,()=>{ui.give=null;ui.sureAll=true;ui.focusTo='#side9 button.k';C.redraw()},{key:'rgall'}):null,K.ib('computer','This computer',()=>HUD.nav.place('computer'),{key:'rg:computer',cls:'q'}))}
+ return h('div',{cls:'tm-acts rg-acts kl9'},alone?K.act('invite','Invite',()=>HUD.nav.place('team',{invite:1}),{key:'rg:invite',label:'Invite someone'}):K.act('plus','Grant access',()=>{startGive(null);ui.focusTo=['#side9 .kp9 [aria-pressed=true]','#side9 .rgs9 button'];C.redraw()},{key:'rggive'}),
+  gave.length>1?K.act('x',`Revoke all ${gave.length}`,()=>{ui.give=null;ui.sureAll=true;ui.focusTo='#side9 button.k';C.redraw()},{key:'rgall'}):null,K.ib('computer','This machine',()=>HUD.nav.place('computer'),{key:'rg:computer',cls:'q'}))}
 /* giving, and taking all back, stand over the right column as a person does: the drawing stays where it is */
 const shutGive=()=>{ui.give=null;ui.sureAll=false;ui.focusTo=GIVEB;C.redraw()};
 function giveAside(M){const X=HUD.kit.ib('x','Close',shutGive,{key:'rgg-shut',cls:'shut'});
- if(ui.give)return h('aside',{id:'side9','aria-label':'Give a right'},X,h('h2',{tabindex:-1},'Give a right'),...giveBlock());
+ if(ui.give)return h('aside',{id:'side9','aria-label':'Grant access'},X,h('h2',{tabindex:-1},'Grant access'),...giveBlock());
  const gave=M.grants.filter(g=>g.state==='live'&&g.grantor===M.me);
- return h('aside',{id:'side9','aria-label':'Take back every right'},X,h('h2',{tabindex:-1},`Take back all ${gave.length}?`),h('p',{cls:'say'},(L=>`${C.list(L)} ${L.length===1?'loses':'lose'} them at once. What others gave you stays.`)([...new Set(gave.map(g=>g.grantee))])),h('div',{cls:'row9'},D.btn('Take them all back',()=>takeAll(),'k'),D.btn('Keep them',shutGive,'k o')))}
+ return h('aside',{id:'side9','aria-label':'Revoke all grants'},X,h('h2',{tabindex:-1},`Revoke all ${gave.length}?`),h('p',{cls:'say'},(L=>`${C.list(L)} will lose access immediately. Grants others issued to you are unaffected.`)([...new Set(gave.map(g=>g.grantee))])),h('div',{cls:'row9'},D.btn('Revoke all',()=>takeAll(),'k'),D.btn('Keep them',shutGive,'k o')))}
 
 /* ---------- giving ---------- whom, then the same control as their panel has */
 const GIVEB='#rights .rg-acts button.ka9';
 /* after a take-back the keyboard goes on to the next one there is to take back, or to Give a right */
-const NEXTTAKE=['#rights button[aria-label^="Take back:"],#rights button[aria-label^="Drop:"]',GIVEB];
+const NEXTTAKE=['#rights button[aria-label^="Revoke:"],#rights button[aria-label^="Drop:"]',GIVEB];
 function startGive(o){const rows=ui.A.people;ui.give={to:o?.to||ui.panel||(rows.find(p=>p.can_give)||rows[0])?.person||null};ui.panel=null;ui.said=null;ui.sel=null;ui.sureAll=false}
 /* what the drawing shows of a change made in the panel: a cut, or the new right running out from now */
 const drawn=x=>{if(x?.took)ui.cutNow=x.took.length>1?'*':x.took[0].id;if(x?.gave)ui.inkNow=x.gave;load()};
@@ -434,26 +434,26 @@ R.personRefresh=async w=>{const s=pst(w);if(s.loading||!s.A)return;s.at=Date.now
 /* a heading with a link beside it: the link sits next to the heading, not inside it, so a screen reader's list of
    headings reads 'Computers', not 'ComputersTry to reach them now' */
 R.h3=(t,link)=>link?h('div',{cls:'rg-h3'},h('h3',{},t),link):h('h3',{cls:'rg-h3'},t);
-R.reachLink=w=>{const s=pst(w);return s.reach&&s.reach.state==='trying'?null:HUD.kit.ib('again',s.reach?'Try again':'Try to reach them now',()=>reachNow(w),{key:'rgreach:'+w})};
+R.reachLink=w=>{const s=pst(w);return s.reach&&s.reach.state==='trying'?null:HUD.kit.ib('again',s.reach?'Test again':'Test connectivity',()=>reachNow(w),{key:'rgreach:'+w})};
 async function reachNow(w){const s=pst(w);s.reach={state:'trying',res:null};C.redraw();try{const r=await API.reach(w);s.reach={state:'done',res:r}}catch(e){s.reach={state:'done',err:e.message}}C.redraw()}
 R.reach9=(w,machines)=>{const s=pst(w);if(!s.reach)return null;const out=[];
  if(s.reach.err)out.push(D.bad(s.reach.err));
  else out.push(R.reach(machines.map(m=>({name:m.name})),s.reach.res,{width:PW(),who:w,me:C.me()}));
- out.push(s.reach.state==='trying'?D.say('Huddle dials each one from here and waits up to 10 seconds.','m'):s.reach.res?D.say(`Asked at ${hm(s.reach.res.at||Date.now())}.`,'m'):null);
+ out.push(s.reach.state==='trying'?D.say('Probing each machine (up to 10 s timeout)…','m'):s.reach.res?D.say(`Tested at ${hm(s.reach.res.at||Date.now())}.`,'m'):null);
  return out};
 /* ---------- what a teammate may do in your sessions ---------- one control wherever it is chosen: in their panel on Team
-   and on a project's day, in their panel here, and under Give a right. Where, for how long, then each right as a switch
+   and on a project's day, in their panel here, and under Grant access. Where, for how long, then each right as a switch
    with its end: the daemon keeps each apart, so each is given and taken back apart, and what they hold is read in one
    look. On goes through Huddle's window; off is at once. What they hold elsewhere stands under it, each with its cross.
    Driving is of use only to someone who may be there, so it takes watching in full with it, named in the same window;
    and with watching goes the driving that has no other way in. */
-const RT9=[['watch-full','see','Watch in full'],['drive','pen','Drive when you let them'],['approve','ok','Approve commands']],RW9=Object.fromEntries(RT9.map(x=>[x[0],x[2]]));
-const RGT={'watch-full':'Watch in full','drive':'Drive when they let you','approve':'Approve commands'};
+const RT9=[['watch-full','see','Watch in full'],['drive','pen','Drive when handed the wheel'],['approve','ok','Approve tool calls']],RW9=Object.fromEntries(RT9.map(x=>[x[0],x[2]]));
+const RGT={'watch-full':'Watch in full','drive':'Drive when handed the wheel','approve':'Approve tool calls'};
 /* a right over one session names it as Huddle's window named it when it was given */
 const place9=g=>g.session?`${g.label||where(g)} in ${g.project}`:`all of ${g.project}`;
 /* given while a computer of theirs was away: it learns it when it is back (design3 offline) */
 const notYet9=(g,ms)=>{const got=new Set((g.to||[]).map(x=>String(x).replace(/ \(.*\)$/,''))),off=(ms||[]).filter(m=>!m.online&&!got.has(m.name)).map(m=>m.name);
- return off.length?`. Given ${hm(g.issued_at)}: ${C.list(off)} ${off.length>1?'learn':'learns'} it when ${off.length>1?'they are':'it is'} back`:''};
+ return off.length?`. Granted ${hm(g.issued_at)}\u2014${C.list(off)} will receive it when back online`:''};
 const HRS9=A=>{const mx=A.max_hours||8;return[[.5,'30 min'],[1,'1 h'],[2,'2 h'],[4,'4 h']].filter(l=>l[0]<mx).concat([[mx,`${mx} h`]])};
 const covers=(w,g)=>w.right==='watch-full'&&w.project===g.project&&(!w.session||w.session===g.session);
 /* taking `gs` back, and the driving that is left with no way in */
@@ -464,15 +464,15 @@ function given9(S9,w,s,A,a,o){const KT=HUD.kit,me=C.me(),key='rpgive:'+w,gave=A.
  const back=()=>{if(document.activeElement&&document.activeElement!==document.body)return;const b=[...document.querySelectorAll(':is(#side,#side9) :is(.rgs9,.rgl9) button')].find(b=>b.offsetParent)||document.querySelector(':is(#side,#side9) h2');b?.focus({preventScroll:true})};
  const after=async(gs,said)=>{/* the switch shows it: the words are for who hears the page */s.err=null;C.say(said);await personLoad(w);o.changed?.({took:gs});requestAnimationFrame(back)};
  const take=async gs=>{const rs=await Promise.all(gs.map(g=>D.ask('rtake',API.revoke(g.id)))),ok=gs.filter((g,i)=>rs[i].ok);if(!ok.length)return;for(const r of rs)noteLate(r.taken);
-  await after(ok,ok.length>1?`${w} may no longer ${C.list(ok.map(g=>R.may(g,me)))}.`:takeWords(ok[0],rs[gs.indexOf(ok[0])],me))};
- S9.push((e=>{e.classList.add('rgh9');return e})(R.h3(`${w} may, in your sessions`,n>1?KT.act('x',`Take back all ${n}`,async()=>{const r=await D.ask('rtake',API.revokeAll(w));if(r.ok){noteLate(r.taken);await after(gave,r.said||`${w} may do nothing in your sessions now.`)}},{key:'rgall:'+w}):h('i',{}))));
+  await after(ok,ok.length>1?`Revoked: ${w} can no longer ${C.list(ok.map(g=>R.may(g,me)))}.`:takeWords(ok[0],rs[gs.indexOf(ok[0])],me))};
+ S9.push((e=>{e.classList.add('rgh9');return e})(R.h3(`${w}\u2019s access to your sessions`,n>1?KT.act('x',`Revoke all ${n}`,async()=>{const r=await D.ask('rtake',API.revokeAll(w));if(r.ok){noteLate(r.taken);await after(gave,r.said||`Revoked all grants for ${w}.`)}},{key:'rgall:'+w}):h('i',{}))));
  /* the place: the project the panel stands in, else where they hold something, else the first they share with you */
  if(o.project&&s.on!==o.project){s.on=o.project;s.pj=o.project;s.ses=null}
  if(!pjs.includes(s.pj)){s.pj=pjs.find(p=>gave.some(g=>g.project===p))||pjs[0]||null;s.ses=null}if(s.hours==null)s.hours=1;
  const pj=s.pj,open=(A.sessions||[]).filter(x=>!x.end&&(x.projects||[]).includes(pj)).sort((x,y)=>(y.live-x.live)||(y.last_at-x.last_at));if(s.ses&&!open.some(x=>x.id===s.ses))s.ses=null;
  const ses=s.ses,nm=ses?open.find(x=>x.id===ses):null,cd=codeOf(key),ask=s.ask,own=r=>gave.find(g=>g.right===r&&g.project===pj&&(ses?g.session===ses:!g.session)),wide=r=>ses?gave.find(g=>g.right===r&&g.project===pj&&!g.session):null;
  const nowin=HUD.state?.window?.ok===false&&!HUD.passkey?.ready(),can=!!a.can_give&&!!pj,end=()=>Date.now()+s.hours*HOUR,lasts=g=>g&&g.expires_at>=end()-MIN;
- const next=async()=>{const k=s.ask;if(!k)return;if(!k.left.length){s.ask=null;const nw=s.A.grants.find(g=>!k.had.has(g.id)&&g.grantor===me&&g.state==='live');C.say(`${w} may ${C.list(k.all.map(r=>R.may({right:r,project:k.pj,session:k.ses,label:k.label,grantor:me},me)))} until ${when(Date.now()+k.hours*HOUR)}.`);C.redraw();o.changed?.({gave:nw?.id});return}
+ const next=async()=>{const k=s.ask;if(!k)return;if(!k.left.length){s.ask=null;const nw=s.A.grants.find(g=>!k.had.has(g.id)&&g.grantor===me&&g.state==='live');C.say(`Granted: ${w} can ${C.list(k.all.map(r=>R.may({right:r,project:k.pj,session:k.ses,label:k.label,grantor:me},me)))} until ${when(Date.now()+k.hours*HOUR)}.`);C.redraw();o.changed?.({gave:nw?.id});return}
   /* one window names them all; with a passkey each is confirmed on its own, as its proof is of one right */
   const all=k.left.length>1&&!HUD.passkey?.ready(),min=Math.round(k.hours*60);let moved=false;const on=async()=>{if(moved)return;moved=true;if(all)k.left=[];else k.left.shift();await personLoad(w);next()};
   const x=await ask9(key,all?API.grants(w,k.left,k.pj,min,k.ses):API.grant(w,k.left[0],k.pj,min,k.ses),async st=>{if(st.state==='confirmed')return on();s.ask=null;s.err=R.notGiven(st);C.redraw()});
@@ -481,56 +481,56 @@ function given9(S9,w,s,A,a,o){const KT=HUD.kit,me=C.me(),key='rpgive:'+w,gave=A.
  const give=rs=>{if(s.ask)return;s.err=null;s.ask={pj,ses,label:nm?sname(nm)||nm.name:null,hours:s.hours,all:rs,left:[...rs],had:new Set(A.grants.map(g=>g.id))};C.redraw();next()};
  const set=(r,on)=>{if(on)give(r==='drive'&&!lasts(own('watch-full'))&&!lasts(wide('watch-full'))?['watch-full',r]:[r]);else take(drops([own(r),wide(r)].filter(Boolean),gave))};
  const pick=f=>{if(!s.ask){f();s.err=null;C.redraw()}};
- if(can||gave.some(g=>g.project===pj)){const every=pjs.length>1?'every session':`every session of ${pj}`;
+ if(can||gave.some(g=>g.project===pj)){const every=pjs.length>1?'all sessions':`all sessions in ${pj}`;
   if(can)S9.push(h('div',{cls:'rgw9'},
    h('div',{},h('span',{},'In'),h('div',{},pjs.length<2?null:pjs.length<5?KT.one({key:'rgpj:'+w,label:'Project',opts:pjs.map(p=>[p,p]),at:pj,set:v=>pick(()=>{s.pj=v;s.ses=null})}):KT.list({label:'Project',opts:pjs.map(p=>[p,p]),at:pj,set:v=>pick(()=>{s.pj=v;s.ses=null})}),
     open.length?KT.list({label:'Sessions',opts:[[null,every],...open.map(x=>[x.id,`${sname(x)||x.name} only`])],at:ses,set:v=>pick(()=>{s.ses=v})}):h('b',{},every))),
-   h('div',{},h('span',{},'For'),KT.one({key:'rgh:'+w,label:'For how long',opts:HRS9(A),at:s.hours,set:v=>pick(()=>{s.hours=v;s.touched=true})}))));
-  S9.push(h('div',{cls:'rgs9',role:'group','aria-label':`What ${w} may do in ${ses?sname(nm)||nm.name:pj}`},RT9.map(([r,ic,t])=>{const g=own(r)||wide(r),wt=!g&&!!ask&&ask.pj===pj&&ask.ses===ses&&ask.all.includes(r);
-   return KT.sw({key:`rg:${w}:${r}`,icon:ic,word:t,on:!!g,wait:wt,off:!g&&(!can||nowin||!!ask),sub:g?`${own(r)?'Until':`In all of ${pj}, until`} ${when(g.expires_at)}${notYet9(g,o.machines)}`:null,set:v=>set(r,v)})})));
+   h('div',{},h('span',{},'For'),KT.one({key:'rgh:'+w,label:'Duration',opts:HRS9(A),at:s.hours,set:v=>pick(()=>{s.hours=v;s.touched=true})}))));
+  S9.push(h('div',{cls:'rgs9',role:'group','aria-label':`${w}\u2019s access in ${ses?sname(nm)||nm.name:pj}`},RT9.map(([r,ic,t])=>{const g=own(r)||wide(r),wt=!g&&!!ask&&ask.pj===pj&&ask.ses===ses&&ask.all.includes(r);
+   return KT.sw({key:`rg:${w}:${r}`,icon:ic,word:t,on:!!g,wait:wt,off:!g&&(!can||nowin||!!ask),sub:g?`${own(r)?'Until':`All sessions in ${pj}, until`} ${when(g.expires_at)}${notYet9(g,o.machines)}`:null,set:v=>set(r,v)})})));
   /* a longer time chosen while they hold something here: the same rights, for that long */
   const more=can&&s.touched&&!ask?RT9.map(x=>x[0]).filter(r=>own(r)&&!lasts(own(r))):[];
-  if(more.length)S9.push(D.row(D.win(KT.act('again',`Let ${w} go on until ${when(end())}`,()=>give(more),{key:'rgon:'+w}))));
+  if(more.length)S9.push(D.row(D.win(KT.act('again',`Extend until ${when(end())}`,()=>give(more),{key:'rgon:'+w}))));
   /* the window names a session as the page does, by its name where it has one: said where it reads otherwise */
-  if(nm&&!nm.label&&nm.name&&sname(nm)!==nm.name)S9.push(D.say(`Huddle\u2019s window calls it ${nm.name}.`,'m'))}
- if(cd&&ask)S9.push(D.wcode(cd.code,`The window says what ${w} may do, where, and until when.${ask.left.length>1&&HUD.passkey?.ready()?' Then it asks for the next one.':''}`,()=>{s.ask=null;hideCode(key)}));
+  if(nm&&!nm.label&&nm.name&&sname(nm)!==nm.name)S9.push(D.say(`Huddle\u2019s dialog calls it ${nm.name}.`,'m'))}
+ if(cd&&ask)S9.push(D.wcode(cd.code,`The dialog shows what ${w} can do, where, and until when.${ask.left.length>1&&HUD.passkey?.ready()?' Next confirmation follows after.':''}`,()=>{s.ask=null;hideCode(key)}));
  if(s.err)S9.push(D.bad(s.err,true));
- if(can&&nowin)S9.push(D.say('Giving needs Huddle\u2019s window, which cannot open on this computer.','m'));
+ if(can&&nowin)S9.push(D.say('Granting access requires Huddle\u2019s confirmation dialog, which can\u2019t open on this machine.','m'));
  const shown=new Set(RT9.flatMap(([r])=>[own(r),wide(r)]).filter(Boolean)),rest=gave.filter(g=>!shown.has(g));
- if(rest.length)S9.push(h('ul',{cls:'l9 rgl9','aria-label':'Elsewhere'},rest.map(g=>h('li',{},h('div',{},h('b',{},RW9[g.right]||g.right),h('span',{},`${place9(g)}, until ${when(g.expires_at)}${notYet9(g,o.machines)}`)),KT.ib('x',`Take back: ${RW9[g.right]||g.right}, ${place9(g)}`,()=>take(drops([g],gave)),{key:'rtk:'+g.id,cls:'q'})))));
- if(!a.can_give&&a.why_not){S9.push(D.say(a.why_not.words,'m rg-why'));if(a.why_not.kind==='words'&&o.compare&&!o.compareShown)o.cmp=true,S9.push(D.row(KT.btn('same',`Compare words with ${w}`,o.compare,{open:true,key:'rgcmp:'+w})))}
- else if(!pj&&!n)S9.push(D.say(`You and ${w} are in no project together. A right is over sessions in a project you share.`,'m'));
+ if(rest.length)S9.push(h('ul',{cls:'l9 rgl9','aria-label':'Elsewhere'},rest.map(g=>h('li',{},h('div',{},h('b',{},RW9[g.right]||g.right),h('span',{},`${place9(g)}, until ${when(g.expires_at)}${notYet9(g,o.machines)}`)),KT.ib('x',`Revoke: ${RW9[g.right]||g.right}, ${place9(g)}`,()=>take(drops([g],gave)),{key:'rtk:'+g.id,cls:'q'})))));
+ if(!a.can_give&&a.why_not){S9.push(D.say(a.why_not.words,'m rg-why'));if(a.why_not.kind==='words'&&o.compare&&!o.compareShown)o.cmp=true,S9.push(D.row(KT.btn('same',`Verify ${w}`,o.compare,{open:true,key:'rgcmp:'+w})))}
+ else if(!pj&&!n)S9.push(D.say(`No shared projects with ${w}. Grants are scoped to shared projects.`,'m'));
  const lateW=A.grants.filter(g=>g.grantor===me&&g.grantee===w&&g.state!=='live'&&ui.late[g.id]).map(g=>R.late({...g,late:ui.late[g.id]})).filter(Boolean);
  if(lateW.length)S9.push(D.say([...new Set(lateW)].join(' '),'m'))}
 /* what they let you do: each with Drop */
 function got9(S9,w,s,A,o){const me=C.me(),got=A.grants.filter(g=>g.grantee===me&&g.grantor===w&&g.state==='live');if(!got.length)return;
- S9.push(h('h3',{},`You may, in ${w}\u2019s sessions`),h('ul',{cls:'l9 rgl9'},got.map(g=>h('li',{},h('div',{},h('b',{},RGT[g.right]||g.right),h('span',{},`${place9(g)}, until ${when(g.expires_at)}`)),HUD.kit.ib('x',`Drop: ${RGT[g.right]||g.right}, ${place9(g)}`,async()=>{const r=await D.ask('rtake',API.drop(g.id));if(!r.ok)return;noteLate(r.taken);C.say(takeWords(g,r,me));await personLoad(w);o.changed?.({took:[g]})},{key:'rdr:'+g.id,cls:'q'})))))}
+ S9.push(h('h3',{},`Your access to ${w}\u2019s sessions`),h('ul',{cls:'l9 rgl9'},got.map(g=>h('li',{},h('div',{},h('b',{},RGT[g.right]||g.right),h('span',{},`${place9(g)}, until ${when(g.expires_at)}`)),HUD.kit.ib('x',`Drop: ${RGT[g.right]||g.right}, ${place9(g)}`,async()=>{const r=await D.ask('rtake',API.drop(g.id));if(!r.ok)return;noteLate(r.taken);C.say(takeWords(g,r,me));await personLoad(w);o.changed?.({took:[g]})},{key:'rdr:'+g.id,cls:'q'})))))}
 /* o: project (the panel stands in it), machines, compare (opens it), compareShown, changed({took, gave}), after(S9), msgs */
 R.rights=(S9,w,o={})=>{const s=pst(w);
  /* the team screen hears of every change (words compared, a right given or taken elsewhere): then the panel reads again, keeping what it shows meanwhile */
  const TS=HUD.screens.team;if(TS&&!TS.rgHooked){const st=()=>{for(const k in ui.pp)ui.pp[k].stale=true};for(const f of['refresh','open']){const f0=TS[f];if(f0)TS[f]=(...a)=>{st();return f0(...a)}}TS.rgHooked=true}
  if(!s.A&&ui.A){s.A=ui.A;s.stale=true}if(!s.loading&&(!s.A||s.stale)){s.stale=false;personLoad(w)}/* drawn again with news: what was given or taken elsewhere shows, read at most every 3 s and never missed */else if(!s.soon){const d=3000-(Date.now()-(s.at||0));if(d<=0)R.personRefresh(w);else s.soon=setTimeout(()=>{s.soon=0;if(document.querySelector(':is(#side,#side9) .rgh9'))R.personRefresh(w)},d)}
- const A=s.A;if(!A){S9.push(h('h3',{},`${w} may, in your sessions`),s.err?D.say(s.err,'m'):HUD.teamdraw.rows('Reading the rights'));return}
+ const A=s.A;if(!A){S9.push(h('h3',{},`${w}\u2019s access to your sessions`),s.err?D.say(s.err,'m'):HUD.teamdraw.rows('Loading permissions'));return}
  const a=A.people.find(p=>p.person===w)||{};o={...o,machines:o.machines||ui.T?.people.find(p=>p.name===w)?.machines};
  given9(S9,w,s,A,a,o);o.after?.(S9);got9(S9,w,s,A,o);if(o.msgs)msgs9(S9,w,s,A,a,C.me());return !!o.cmp};
 function msgs9(S9,w,s,A,a,me,open=0){
  /* their agents' messages: what they get here, and a word to change it (design3: "Held for you, as for everyone. Change") */
  const pol=a.inbound||A.inbound_default||'hold',pcd=D.code('rpol:'+w);
- const opts=[['accept','delivered'],['hold','held for you'],['refuse','refused']].filter(x=>!(HUD.state?.window?.ok===false&&!HUD.passkey?.ready()&&x[0]==='accept'&&pol!=='accept'));
+ const opts=[['accept','delivered'],['hold','held for review'],['refuse','blocked']].filter(x=>!(HUD.state?.window?.ok===false&&!HUD.passkey?.ready()&&x[0]==='accept'&&pol!=='accept'));
  const ch=pcd?null:(async v=>{if(v===pol)return;s.polSaid=null;s.polAsk=v;
-  const r=await ask9('rpol:'+w,API.inbound(w,v),async()=>{await personLoad(w);const now=s.A.people.find(p=>p.person===w);s.polSaid=now&&now.inbound===v?(v==='accept'?`What ${w}\u2019s agents send now reaches your agents without asking you.`:v==='hold'?`From now on what ${w}\u2019s agents send waits for you.`:`From now on it is refused, and ${w}\u2019s agent is told.`):null;C.redraw()});
-  if(r.ok&&!r.confirm){s.polSaid=r.said||(v==='hold'?`From now on what ${w}\u2019s agents send waits for you.`:v==='refuse'?`From now on it is refused, and ${w}\u2019s agent is told.`:`What ${w}\u2019s agents send now reaches your agents without asking you.`);/* the sentence above already says "From now on they are delivered": said once (FOUND) */await personLoad(w)}else C.redraw()});
- const W9={accept:['Delivered','pass'],hold:['Held for you','hold'],refuse:['Refused','no']},one=HUD.kit.one({key:'rgpol:'+w,label:`Messages from ${w}\u2019s agents`,opts:opts.map(x=>[x[0],...W9[x[0]]]),at:pol,set:v=>{if(ch)ch(v)}});
+  const r=await ask9('rpol:'+w,API.inbound(w,v),async()=>{await personLoad(w);const now=s.A.people.find(p=>p.person===w);s.polSaid=now&&now.inbound===v?(v==='accept'?`Messages from ${w}\u2019s agents now go straight to yours.`:v==='hold'?`Messages from ${w}\u2019s agents will now be held for your review.`:`Messages from ${w}\u2019s agents will now be blocked (and their agent notified).`):null;C.redraw()});
+  if(r.ok&&!r.confirm){s.polSaid=r.said||(v==='hold'?`Messages from ${w}\u2019s agents will now be held for your review.`:v==='refuse'?`Messages from ${w}\u2019s agents will now be blocked (and their agent notified).`:`Messages from ${w}\u2019s agents now go straight to yours.`);/* the sentence above already says "From now on they are delivered": said once (FOUND) */await personLoad(w)}else C.redraw()});
+ const W9={accept:['Auto-deliver','pass'],hold:['Hold for review','hold'],refuse:['Block','no']},one=HUD.kit.one({key:'rgpol:'+w,label:`Messages from ${w}\u2019s agents`,opts:opts.map(x=>[x[0],...W9[x[0]]]),at:pol,set:v=>{if(ch)ch(v)}});
  const held=Math.max(0,(a.held||0)-open);
  /* "as for everyone but eli": who has a choice of their own that differs */
  const but=A.people.filter(p=>p.person!==w&&p.inbound_own&&p.inbound!==pol).map(p=>p.person);
- S9.push(h('h3',{},`Messages from ${w}\u2019s agents`),one,a.inbound_own?null:D.say(`As for everyone${but.length?' but '+C.list(but):''}.`,'m'),
+ S9.push(h('h3',{},`Messages from ${w}\u2019s agents`),one,a.inbound_own?null:D.say(`Same as default${but.length?' (except '+C.list(but)+')':''}.`,'m'),
   /* a message to the person themselves is not their agents': it shows on their Huddle page whatever this says */
   /* holding is for what their agents write to your agents; what is written to you yourself is never held */
   /* (said once a choice is made for them alone: as for everyone, the choice's own words say enough) */
-  open||!a.inbound_own?null:D.say(pol==='refuse'?`What their agents write to you is refused too. What ${w} writes still shows on your Huddle page.`:'What is written to you yourself always shows.','m'),
-  held?D.say(open?(held===1?'One more waits for you.':`${C.plural(held,'more message')} wait for you.`):held===1?`One waits for you, since ${hm(a.held_since)}.`:`${C.plural(held,'message')} wait for you, the oldest since ${hm(a.held_since)}.`,'m'):null);
- if(pcd)S9.push(D.wcode(pcd.code,s.polAsk==='accept'?`Delivered means ${w}\u2019s agents reach yours without asking you first.`:`More of what ${w}\u2019s agents send would reach your agents.`,()=>D.hide('rpol:'+w)));
+  open||!a.inbound_own?null:D.say(pol==='refuse'?`Messages their agents send to you directly are blocked too. Messages ${w} sends personally still appear on your dashboard.`:'Direct messages to you are never held.','m'),
+  held?D.say(open?(held===1?'One more waiting for review.':`${C.plural(held,'more message')} waiting for review.`):held===1?`1 message waiting since ${hm(a.held_since)}.`:`${C.plural(held,'message')} waiting (oldest from ${hm(a.held_since)}).`,'m'):null);
+ if(pcd)S9.push(D.wcode(pcd.code,s.polAsk==='accept'?`Auto-deliver lets ${w}\u2019s agents message yours without asking you first.`:`This allows more messages from ${w}\u2019s agents through.`,()=>D.hide('rpol:'+w)));
  else if(s.polSaid)S9.push(D.done(s.polSaid))}
 /* the held message's panel on Team: how that person's agents' messages are handled here */
 /* (o.open: how many of the held ones the panel already shows; they are not counted again under it) */
@@ -538,33 +538,33 @@ R.teamMsgs=(S9,w,o={})=>{const s=pst(w),me=C.me();if(!s.loading&&(!s.A||s.stale)
 /* here, beside Who may do what: the person, as on Team */
 function personAside(M){const w=ui.panel,p=ui.T.people.find(q=>q.name===w),me=M.me,S9=[];
  if(!p){ui.panel=null;return null}
- S9.push(HUD.kit.ib('x','Close',closePerson,{key:'rgp-shut',cls:'shut'}),R.name(w),h('p',{cls:'as'},`In ${ui.T.name} since ${D.day(p.joined)}.${p.by?` ${p.by===me?'You':p.by} let ${w} in.`:''}`));
+ S9.push(HUD.kit.ib('x','Close',closePerson,{key:'rgp-shut',cls:'shut'}),R.name(w),h('p',{cls:'as'},`On ${ui.T.name} since ${D.day(p.joined)}.${p.by?` Admitted by ${p.by===me?'you':p.by}.`:''}`));
  R.rights(S9,w,{compare:toCompare(w),changed:drawn,machines:p.machines,msgs:true});
- S9.push(R.h3('Computers',R.reachLink(w)));
+ S9.push(R.h3('Machines',R.reachLink(w)));
  const rr=R.reach9(w,p.machines);
  if(rr)S9.push(...rr);
  else S9.push(h('ul',{cls:'pc9'},p.machines.map(m=>{const sw=D.svg(30,12);sw.append(D.fibre(m.online?'M2 6H28':'M2 6H18',D.col(w),5,{dash:D.dash(w)}));if(!m.online)sw.append(D.ring(24,6,D.col(w),3.6));
-  return h('li',{},sw,h('div',{},h('b',{},m.name),h('span',{cls:m.compared===false?'w':''},m.online?`Here${m.via==='relay'?', through the relay':m.via?', directly':''}.${m.compared?' Words compared.':m.compared===false?' Came after you compared words. ':''}`:`Away${m.seen?' since '+hm(m.seen):''}.${m.compared?' Words compared.':''}`,m.compared===false&&p.machines.some(x=>x.compared)?HUD.kit.act('again','Compare again',()=>HUD.nav.place('team',{who:w})):null)))})));
- S9.push(h('div',{cls:'mt3'},HUD.kit.act('out',`Take ${w} out of ${ui.T.name}`,()=>HUD.nav.place('team',{person:w}),{key:'rgrm:'+w})));
+  return h('li',{},sw,h('div',{},h('b',{},m.name),h('span',{cls:m.compared===false?'w':''},m.online?`Online${m.via==='relay'?', via relay':m.via?', direct':''}.${m.compared?' Verified.':m.compared===false?' Added after verification. ':''}`:`Offline${m.seen?' since '+hm(m.seen):''}.${m.compared?' Verified.':''}`,m.compared===false&&p.machines.some(x=>x.compared)?HUD.kit.act('again','Re-verify',()=>HUD.nav.place('team',{who:w})):null)))})));
+ S9.push(h('div',{cls:'mt3'},HUD.kit.act('out',`Remove ${w} from ${ui.T.name}`,()=>HUD.nav.place('team',{person:w}),{key:'rgrm:'+w})));
  return h('aside',{id:'side9','aria-label':w},...S9)}
 
 /* ---------- This computer: the report of Huddle's checks, read before it is saved ---------- */
 const saveFile=(name,text,type)=>{const u=URL.createObjectURL(new Blob([text],{type}));const a=h('a',{href:u,download:name});document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),2000)};
-const back=()=>HUD.kit.act('back','Back to This computer',()=>HUD.nav.place('computer'));
-const WHAT={'home folder':'your home folder','account name':'your account\u2019s name','email address':'your email address'};
+const back=()=>HUD.kit.act('back','Back to This machine',()=>HUD.nav.place('computer'));
+const WHAT={'home folder':'your home directory','account name':'your username','email address':'your email address'};
 const what=r=>WHAT[r.what]||r.what;
 const RP={err:null,saved:null};RP.data=null;
 const SR={};HUD.screens.report=SR;
 SR.open=()=>{RP.saved=null;RP.data=null;RP.err=null;API.report().then(r=>{RP.data=r;C.redraw()},e=>{RP.err=e.message;C.redraw()})};
 SR.head=()=>HUD.screens.team?.head?.();
 SR.draw=()=>{const sec=h('section',{id:'comp',cls:'rg-sec'}),RPd=RP.data,narrow=D.narrow();
- if(!RPd){if(!RP.err){const w=HUD.teamdraw.reading(sec.id,'Huddle is checking this computer, the network and the agents');D.mount(w);return}sec.append(h('h1',{cls:'lede c rg-v'},'Huddle could not write the report.',h('span',{},' '+RP.err)));D.mount(sec);return}
+ if(!RPd){if(!RP.err){const w=HUD.teamdraw.reading(sec.id,'Checking this machine, network, and connected agents');D.mount(w);return}sec.append(h('h1',{cls:'lede c rg-v'},'Couldn\u2019t generate diagnostic report.',h('span',{},' '+RP.err)));D.mount(sec);return}
  const lines=RPd.text.replace(/\n+$/,'').split('\n'),probs=lines.filter(l=>/^\s+PROBLEM\s/.test(l)).length,unk=lines.filter(l=>/^\s+unknown\s/.test(l)).length,rm=RPd.removed||[];
- const names=/names of the team/.test((RPd.holds||[]).join(' '));
- sec.append(h('h1',{cls:'lede c rg-v'},RP.saved?'Saved.':'Read it before you send it.',h('span',{},` It names ${ui.T?.name||HUD.state?.team?.name||'the team'}${names?', its people and computers, and the address teammates reach this one at':''}.${rm.length?` ${R.cap(C.list(rm.map(what)))} ${rm.length>1?'are':'is'} taken out.`:' Nothing private was found in it to take out.'}`)));
+ const names=/names of the team|member, and machine names/.test((RPd.holds||[]).join(' '));
+ sec.append(h('h1',{cls:'lede c rg-v'},RP.saved?'Saved.':'Review before sharing.',h('span',{},` Includes ${ui.T?.name||HUD.state?.team?.name||'your team'}${names?', member and machine names, and your reachable address':''}.${rm.length?` Redacted: ${C.list(rm.map(what))}.`:' No private details were found to redact.'}`)));
  const grid=h('div',{cls:'rg-rep'});sec.append(grid);
  /* the file, every line as it will be saved; the gutter marks each check: a dot ok, black a problem, a ring unknown */
- const doc=h('div',{cls:'rg-doc','data-file':'report',role:'region','aria-label':'The report, as it will be saved'});grid.append(doc);
+ const doc=h('div',{cls:'rg-doc','data-file':'report',role:'region','aria-label':'Diagnostic report preview'});grid.append(doc);
  const pre=h('div',{cls:'rg-lines'});doc.append(pre);const marks=[];
  for(const l of lines){const m=l.match(/^  (ok|PROBLEM|unknown|-)\s+(.*)$/),fix=/^\s+->/.test(l),sect=/^[A-Z][a-z]/.test(l)&&!/^huddle/.test(l)&&!/^\d/.test(l);
   const p=h('p',{cls:(m?'ck '+m[1].toLowerCase():fix?'fx':sect?'sc':l?'tx':'bl')},m?[h('span',{cls:'st'},m[1]),' ',m[2]]:fix?l.trim():l||'\u00a0');pre.append(p);if(m)marks.push([p,m[1]])}
@@ -572,10 +572,10 @@ SR.draw=()=>{const sec=h('section',{id:'comp',cls:'rg-sec'}),RPd=RP.data,narrow=
   for(const[p,st]of marks){const r=p.getBoundingClientRect(),lh=parseFloat(getComputedStyle(p).lineHeight)||21,y=r.top-b.top+lh/2;
    if(st==='ok')svg.append(sv('circle',{cx:6,cy:y,r:3.2,style:`fill:${D.col(C.me())}`}));else if(st==='PROBLEM')svg.append(sv('rect',{x:3.5,y:y-9,width:5,height:18,rx:2.5,class:'tm-blk'}));else if(st==='unknown')svg.append(sv('circle',{cx:6,cy:y,r:3.8,class:'tm-ring',style:'stroke:var(--mid)'}));else svg.append(sv('circle',{cx:6,cy:y,r:1.8,style:'fill:var(--dot)'}))}});
  const side=h('div',{cls:'rg-rside'});grid.append(side);
- side.append(h('p',{cls:'sent2'},probs||unk?`${probs?C.plural(probs,'problem'):'No problem'}${unk?` and ${unk} that could not be checked`:''}. `:'Every check passed. ',h('span',{cls:'m'},probs&&unk?'The bars are the problems; the ring, what could not be checked.':probs?`The bar${probs>1?'s are the problems':' is the problem'}; the dots passed.`:unk?'The ring is what could not be checked.':'Each dot is a check that passed.')));
- side.append(h('p',{cls:'say m'},rm.length?`Taken out before you see it: ${C.list(rm.map(r=>`${what(r)} (${r.count===1?'once':r.count===2?'twice':r.count+' times'})`))}.${rm.some(r=>r.what==='home folder')?' Your home folder is written as ~.':''}`:'Nothing was taken out: no home folder, account name or email address was in it.'));
- if(RP.saved)side.append(D.done(`Saved as ${RPd.file} in your downloads.`));
- else side.append(D.row(D.btn('Save the report',()=>{saveFile(RPd.file,RPd.text,'text/plain');RP.saved=Date.now();C.say(`Saved as ${RPd.file}.`);C.redraw()},'k o')));
+ side.append(h('p',{cls:'sent2'},probs||unk?`${probs?C.plural(probs,'issue'):'No issues'}${unk?` and ${unk} unchecked`:''}. `:'All checks passed. ',h('span',{cls:'m'},probs&&unk?'Bars mark issues; rings mark unchecked items.':probs?`Bar${probs>1?'s mark issues':' marks an issue'}; dots passed.`:unk?'Rings mark unchecked items.':'Every dot passed.')));
+ side.append(h('p',{cls:'say m'},rm.length?`Redacted automatically: ${C.list(rm.map(r=>`${what(r)} (${r.count===1?'once':r.count===2?'twice':r.count+' times'})`))}.${rm.some(r=>r.what==='home folder')?' Your home directory is shown as ~.':''}`:'Nothing needed redaction (no home directory, username, or email address found).'));
+ if(RP.saved)side.append(D.done(`Saved as ${RPd.file} in your Downloads folder.`));
+ else side.append(D.row(D.btn('Save report',()=>{saveFile(RPd.file,RPd.text,'text/plain');RP.saved=Date.now();C.say(`Saved as ${RPd.file}.`);C.redraw()},'k o')));
  if(narrow)grid.prepend(side);
  D.mount(sec)};
 
@@ -593,9 +593,9 @@ function daysOf(copy){const rows=(copy?.rows||[]).filter(r=>r&&r.at);if(!rows.le
  const span=oneDay?(D.today(lo)?'today':`on ${D.day(lo)}`):`${D.day(a)} to ${D.day(hi)}`;
  return{from:a,to:hi,days,oneDay,span,first:oneDay?hm(a):D.day(a),last:oneDay?hm(b+HR):D.day(hi),at:i=>a+i*U,dayOf:ms=>Math.round((fl(ms)-a)/U)}}
 async function readRecord(f){if(!f)return;CK.file=f.name;CK.res=null;CK.err=null;
- if(f.size>8e6){CK.st='unreadable';CK.err=`${f.name} is larger than any record Huddle writes.`;C.redraw();return}
+ if(f.size>8e6){CK.st='unreadable';CK.err=`${f.name} is larger than any approval log Huddle exports.`;C.redraw();return}
  const text=await f.text().catch(()=>null);let copy=null;try{copy=JSON.parse(text)}catch(e){}
- if(!copy||copy.kind!=='huddle-approval-record'){CK.st='unreadable';CK.err=/\.(png|jpe?g|gif|webp|heic)$/i.test(f.name)?`${f.name} is a picture. Ask for the file their Huddle saved.`:`${f.name} is not one. Ask for the file their Huddle saved.`;C.redraw();return}
+ if(!copy||copy.kind!=='huddle-approval-record'){CK.st='unreadable';CK.err=/\.(png|jpe?g|gif|webp|heic)$/i.test(f.name)?`${f.name} is an image. Ask for the JSON export from Huddle.`:`${f.name} isn\u2019t a Huddle approval log. Ask for the exported JSON file.`;C.redraw();return}
  CK.copy=copy;CK.st='checking';C.redraw();
  try{CK.res=await API.approvalsCheck(copy);CK.st=CK.res.held_to_this_team===false?'other':CK.res.report?.ok?'ok':'bad'}catch(e){CK.st='unreadable';CK.err=e.message}C.redraw()}
 function emptyRecord(st){const box=h('div',{cls:'rg-vt rg-empty'+(st==='over'?' over':'')});
@@ -605,18 +605,18 @@ function emptyRecord(st){const box=h('div',{cls:'rg-vt rg-empty'+(st==='over'?' 
  return box}
 SC.draw=()=>{const sec=h('section',{id:'comp',cls:'rg-sec'}),st=CK.st;
  if(st==='choose'||st==='over'){const inp=h('input',{type:'file',id:'rgf',cls:'file9',accept:'.json,.huddle,application/json'});inp.onchange=()=>readRecord(inp.files[0]);
-  sec.append(h('h1',{cls:'lede c rg-v'},'Check a record someone sent you.',h('span',{},' Huddle checks every signature, and that no row is missing, changed or used twice. Nothing leaves this computer.')));
-  const drop=h('div',{cls:'rg-drop'+(st==='over'?' over':'')},h('p',{cls:'big'},st==='over'?'Let go to check it.':['Drop the file here, or ',h('label',{for:'rgf'},'choose it'),'.']),inp,emptyRecord(st));
+  sec.append(h('h1',{cls:'lede c rg-v'},'Verify an exported approval log.',h('span',{},' Huddle checks every signature and verifies no entry was deleted, modified, or replayed. Runs locally\u2014nothing is uploaded.')));
+  const drop=h('div',{cls:'rg-drop'+(st==='over'?' over':'')},h('p',{cls:'big'},st==='over'?'Drop to verify.':['Drop the file here, or ',h('label',{for:'rgf'},'browse'),'.']),inp,emptyRecord(st));
   drop.ondragover=e=>{e.preventDefault();if(CK.st!=='over'){CK.st='over';C.redraw()}};drop.ondragleave=()=>{CK.st='choose';C.redraw()};drop.ondrop=e=>{e.preventDefault();readRecord(e.dataTransfer.files[0])};
-  sec.append(drop,h('p',{cls:'say m'},'Its sender saves it from their record with \u201cSave a copy\u201d.'));D.mount(sec);return}
- if(st==='checking'){sec.append(h('h1',{cls:'lede c rg-v'},`Checking ${CK.file}\u2026`,h('span',{},` ${C.plural((CK.copy?.rows||[]).length,'row')}.`)),h('div',{cls:'rg-drop'},emptyRecord('checking')));D.mount(sec);return}
- if(st==='unreadable'){sec.append(h('h1',{cls:'lede c rg-v'},'That is not an approval record.',h('span',{},' '+(CK.err||''))),D.row(HUD.kit.act('file','Choose another file',()=>{SC.open();C.redraw()})));D.mount(sec);return}
- const res=CK.res,r=res.report||{},c=r.counts||{},who=res.person||CK.copy.person||'their',mach=res.machine_name||'their computer',dd=daysOf(CK.copy),bad=st==='bad',other=st==='other';
+  sec.append(drop,h('p',{cls:'say m'},'Exported from Approval log via \u201cExport copy\u201d.'));D.mount(sec);return}
+ if(st==='checking'){sec.append(h('h1',{cls:'lede c rg-v'},`Verifying ${CK.file}\u2026`,h('span',{},` ${C.plural((CK.copy?.rows||[]).length,'entry')}.`)),h('div',{cls:'rg-drop'},emptyRecord('checking')));D.mount(sec);return}
+ if(st==='unreadable'){sec.append(h('h1',{cls:'lede c rg-v'},'Not a valid approval log.',h('span',{},' '+(CK.err||''))),D.row(HUD.kit.act('file','Choose another file',()=>{SC.open();C.redraw()})));D.mount(sec);return}
+ const res=CK.res,r=res.report||{},c=r.counts||{},who=res.person||CK.copy.person||'their',mach=res.machine_name||'their machine',dd=daysOf(CK.copy),bad=st==='bad',other=st==='other';
  const fail=(r.failures||[])[0],badRow=fail?(CK.copy.rows||[]).find(x=>x.seq===fail.seq):null,nf=(r.failures||[]).length;
  const span=dd?dd.span:'';
- sec.append(h('h1',{cls:'lede c rg-v'},bad?[`${who}\u2019s record does not hold.`,h('span',{},fail?` Row ${fail.seq}${badRow?`, dated ${D.day(badRow.at)} at ${hm(badRow.at)},`:''} ${/changed|hash/.test(fail.detail||fail.check||'')?'was changed after it was signed':String(fail.detail||fail.check||'does not hold')}.${nf>1?` ${nf-1} more ${nf-1===1?'row does':'rows do'} not hold either.`:''} The other ${r.rows-nf} rows hold.`:'')]:
-  other?['Its signatures hold, but not in '+(ui.T?.name||'this team')+'.',h('span',{},' The record belongs to another team, so it says nothing about anyone here.')]:
-  [`${who}\u2019s record holds.`,h('span',{},` ${C.plural(c.requests||0,'request')} on ${mach}${span?', '+span:''}.`)]));
+ sec.append(h('h1',{cls:'lede c rg-v'},bad?[`${who}\u2019s log failed verification.`,h('span',{},fail?` Row ${fail.seq}${badRow?` (${D.day(badRow.at)} at ${hm(badRow.at)})`:''} ${/changed|hash/.test(fail.detail||fail.check||'')?'was modified after signing':String(fail.detail||fail.check||'failed verification')}.${nf>1?` ${nf-1} more ${nf-1===1?'row':'rows'} also failed.`:''} The remaining ${r.rows-nf} rows are valid.`:'')]:
+  other?['Valid signatures, but from another team.',h('span',{},` This log doesn\u2019t belong to ${ui.T?.name||'your team'}.`)]:
+  [`${who}\u2019s log is valid.`,h('span',{},` ${C.plural(c.requests||0,'request')} on ${mach}${span?', '+span:''}.`)]));
  const draw=h('div',{cls:'rg-vt'});sec.append(draw);
  requestAnimationFrame(()=>{if(!dd)return;const Wd=Math.min(1100,draw.getBoundingClientRect().width),n=dd.days.length,x=i=>n===1?Wd/2:(i+.5)/n*(Wd-20)+10,y=58,Hh=128,s=sv('svg',{width:Wd,height:Hh,'aria-hidden':'true',class:'s9'});draw.prepend(s);draw.style.height=Hh+'px';
   const col=other?'var(--dot)':D.col(who),bi=bad&&badRow?dd.dayOf(badRow.at):null;
@@ -624,12 +624,12 @@ SC.draw=()=>{const sec=h('section',{id:'comp',cls:'rg-sec'}),st=CK.st;
   dd.days.forEach((k,i)=>{if(!k||i===bi)return;const w=Math.min(44,3+k*2.6);s.append(sv('rect',{x:x(i)-3.5,y:y-w/2,width:7,height:w,rx:Math.min(3.5,w/2),style:`fill:${col}`}))});
   draw.append(D.at(h('span',{cls:'rg-vl'},dd.first),Math.min(x(0),10)-3,y-44),D.at(h('span',{cls:'rg-vl en'},dd.last),Math.max(x(n-1),Wd-10)+3,y-44));
   if(bi!=null){const bx=x(bi);s.append(sv('rect',{x:bx-3.5,y:y-20,width:7,height:40,rx:3.5,class:'tm-blk'}));draw.append(D.at(h('span',{cls:'rg-vl b'+(bx>Wd*.6?' en':'')},`row ${fail.seq}, ${dd.oneDay?hm(badRow.at):D.day(badRow.at)}`),bx+(bx>Wd*.6?-10:10),y+22))}
-  else if(!other)draw.append(D.at(h('span',{cls:'rg-vl'},`${c.allowed||0} allowed, ${c.refused||0} refused, ${c.timed_out||0} with no answer in time`),Math.min(x(0),10)-3,y+30));
-  else draw.append(D.at(h('span',{cls:'rg-vl'},`${C.plural(r.rows||0,'row')}, signed in a team that is not ${ui.T?.name||'this one'}`),Math.min(x(0),10)-3,y+30))});
- const facts=bad?`Each row is signed by the computer that wrote it and holds the one before it, so a changed row shows, and the rest are still checked. What row ${fail?.seq} says now cannot be trusted; ask ${who} for the record again.`:
-  other?'Every row is signed and none is missing, but by computers this team does not know. Ask the sender which team it is from.':
-  `Every row is signed by the computer that wrote it; none is missing or used twice.${c.guest_turns?` ${C.plural(c.guest_turns,'turn')} ${c.guest_turns===1?'was':'were'} by a guest.`:''}${c.driver_changes?` The driver changed ${c.driver_changes===1?'once':c.driver_changes===2?'twice':c.driver_changes+' times'}.`:''}${res.commands_left_out?' Its commands were left out by its sender; the rest is whole.':''}`;
- sec.append(h('p',{cls:'sent2 rg-facts'},facts),h('p',{cls:'say m'},`From ${CK.file}, saved on ${mach}${res.exported_at?` on ${D.day(res.exported_at)} at ${hm(res.exported_at)}`:''}. Checked here at ${hm(Date.now())}.`),D.row(HUD.kit.act('file','Check another file',()=>{SC.open();C.redraw()})));
+  else if(!other)draw.append(D.at(h('span',{cls:'rg-vl'},`${c.allowed||0} allowed, ${c.refused||0} denied, ${c.timed_out||0} timed out`),Math.min(x(0),10)-3,y+30));
+  else draw.append(D.at(h('span',{cls:'rg-vl'},`${C.plural(r.rows||0,'row')}, signed for a different team`),Math.min(x(0),10)-3,y+30))});
+ const facts=bad?`Every entry is hash-chained and signed by the machine that wrote it, so tampering shows up immediately. Row ${fail?.seq} can\u2019t be trusted\u2014ask ${who} for a fresh export.`:
+  other?'All signatures and hashes are valid, but the signing machines aren\u2019t on your team. Check which team the sender exported from.':
+  `All entries are validly signed and chained, with no gaps or replays.${c.guest_turns?` ${C.plural(c.guest_turns,'turn')} from guests.`:''}${c.driver_changes?` Driver changed ${c.driver_changes===1?'once':c.driver_changes===2?'twice':c.driver_changes+' times'}.`:''}${res.commands_left_out?' Commands were redacted by the sender; signatures and metadata are intact.':''}`;
+ sec.append(h('p',{cls:'sent2 rg-facts'},facts),h('p',{cls:'say m'},`From ${CK.file}, exported from ${mach}${res.exported_at?` on ${D.day(res.exported_at)} at ${hm(res.exported_at)}`:''}. Verified at ${hm(Date.now())}.`),D.row(HUD.kit.act('file','Verify another file',()=>{SC.open();C.redraw()})));
  D.mount(sec)};
 
 /* ---------- This computer, less often: a relay server of the team's own, and the keys it needs ---------- */
@@ -637,39 +637,39 @@ const KY={err:null,copied:null};KY.data=null;
 const SK={};HUD.screens.relaykeys=SK;
 SK.open=()=>{KY.copied=null;API.relayKeys().then(r=>{KY.data=r;C.redraw()},e=>{KY.err=e.message;C.redraw()});if(!ui.T)load()};
 SK.head=()=>HUD.screens.team?.head?.();
-const copy=(t,k)=>navigator.clipboard?.writeText(t).then(()=>{KY.copied=k;C.say('Copied');C.redraw()},()=>C.say('This browser did not let the page copy. Select the text and copy it.'));
+const copy=(t,k)=>navigator.clipboard?.writeText(t).then(()=>{KY.copied=k;C.say('Copied');C.redraw()},()=>C.say('Clipboard access was blocked. Select the text and copy it.'));
 SK.draw=()=>{const sec=h('section',{id:'comp',cls:'rg-sec'}),Y=KY.data,narrow=D.narrow();
- if(!Y){if(!KY.err){D.mount(HUD.teamdraw.reading(sec.id,'Reading the keys'));return}sec.append(h('p',{cls:'lead9'},KY.err),D.row(back()));D.mount(sec);return}
- const team=Y.team||'the team';
- if(!Y.team_key){sec.append(h('h1',{cls:'lede c rg-v'},'This computer is in no team yet.',h('span',{},' A relay server is started with a team\u2019s key, so there is none to give yet.'))),sec.append(h('div',{cls:'rg-keys'},h('div',{},h('p',{cls:'say'},h('b',{},'This computer\u2019s key')),h('code',{cls:'mono'},Y.machine_key),HUD.kit.act('copy',KY.copied==='machine'?'Copied':'Copy it',()=>copy(Y.machine_key,'machine'),{key:'ky:machine'}))),D.row(back()));D.mount(sec);return}
- sec.append(h('h1',{cls:'lede c rg-v'},`A relay server of ${C.poss(team)} own is started with ${C.poss(team)} key.`,h('span',{},` It then lets ${C.poss(team)} computers through, and no one else\u2019s.`)));
- sec.append(h('p',{cls:'say m m9t'},'On the server, with Huddle installed there, run:'),h('div',{cls:'copy rg-cmd'},h('code',{cls:'mono'},...String(Y.serve).split(' ').flatMap((w,i)=>[i?' ':'',/^-/.test(w)?h('span',{cls:'nwr9'},w):w])),D.btn(KY.copied==='serve'?'Copied':'Copy',()=>copy(Y.serve,'serve'),'k o s')));
+ if(!Y){if(!KY.err){D.mount(HUD.teamdraw.reading(sec.id,'Loading keys'));return}sec.append(h('p',{cls:'lead9'},KY.err),D.row(back()));D.mount(sec);return}
+ const team=Y.team||'your team';
+ if(!Y.team_key){sec.append(h('h1',{cls:'lede c rg-v'},'This machine isn\u2019t in a team yet.',h('span',{},' A relay server requires a team key, so there isn\u2019t one to show yet.'))),sec.append(h('div',{cls:'rg-keys'},h('div',{},h('p',{cls:'say'},h('b',{},'This machine\u2019s key')),h('code',{cls:'mono'},Y.machine_key),HUD.kit.act('copy',KY.copied==='machine'?'Copied':'Copy',()=>copy(Y.machine_key,'machine'),{key:'ky:machine'}))),D.row(back()));D.mount(sec);return}
+ sec.append(h('h1',{cls:'lede c rg-v'},`Start a self-hosted relay using ${C.poss(team)} key.`,h('span',{},` Only machines belonging to ${team} will be accepted.`)));
+ sec.append(h('p',{cls:'say m m9t'},'On a server with Huddle installed, run:'),h('div',{cls:'copy rg-cmd'},h('code',{cls:'mono'},...String(Y.serve).split(' ').flatMap((w,i)=>[i?' ':'',/^-/.test(w)?h('span',{cls:'nwr9'},w):w])),D.btn(KY.copied==='serve'?'Copied':'Copy',()=>copy(Y.serve,'serve'),'k o s')));
  /* who goes through a relay now: from this computer, straight to those reached directly, through the relay to the rest */
- const ps=(ui.T?.people||[]).filter(p=>!p.me&&!p.removed),rlNow=HUD.state?.team?.relay||HUD.state?.relay,down=!!rlNow&&rlNow.kind!=='none'&&rlNow.reached===false,net=ps.flatMap(p=>p.machines.map(m=>[m.name,p.name,m.online?(m.via==='relay'?'through the relay':'directly'):down&&m.lastVia==='relay'?'not reached: the relay is down':'offline']));
+ const ps=(ui.T?.people||[]).filter(p=>!p.me&&!p.removed),rlNow=HUD.state?.team?.relay||HUD.state?.relay,down=!!rlNow&&rlNow.kind!=='none'&&rlNow.reached===false,net=ps.flatMap(p=>p.machines.map(m=>[m.name,p.name,m.online?(m.via==='relay'?'via relay':'direct'):down&&m.lastVia==='relay'?'unreachable: relay is down':'offline']));
  /* HUD.state.relay is {kind:'own',url}|{kind:'here',address}|{kind:'none'|'unset'}: only a chosen one has a name to draw */
  const rs=HUD.state?.relay||{},relay=rs.kind==='own'&&rs.url||rs.kind==='here'&&(rs.address||Y.machine)||null,relayName=relay?String(relay).replace(/^\w+:\/\//,'').replace(/[:/].*$/,''):null;
- if(net.length){const Wd=Math.min(1100,D.width()-(narrow?32:56)),box=h('div',{cls:'rg-net'}),n=net.length,pitch=narrow?50:40,anyRelay=net.some(x=>x[2]==='through the relay'),top=narrow?28:0,H=top+n*pitch+(anyRelay?(narrow?64:54):14);box.style.height=H+'px';sec.append(box);
+ if(net.length){const Wd=Math.min(1100,D.width()-(narrow?32:56)),box=h('div',{cls:'rg-net'}),n=net.length,pitch=narrow?50:40,anyRelay=net.some(x=>x[2]==='via relay'),top=narrow?28:0,H=top+n*pitch+(anyRelay?(narrow?64:54):14);box.style.height=H+'px';sec.append(box);
   const s=sv('svg',{width:Wd,height:H,'aria-hidden':'true',class:'s9'});box.append(s);
   /* narrow, this computer's name stands over its dot at the top, and the ways fan out below it: both ends of every
      strand are named */
   const ax=narrow?6:150,ay=narrow?top+14:Math.min(H/2,(n-1)*pitch/2+14),rx=narrow?Wd*.42:Wd*.36,ry=H-34,ex=narrow?Wd-150:Wd*.62;
   s.append(sv('circle',{cx:ax,cy:ay,r:4.2,style:`fill:${D.col(C.me())}`}));
   net.forEach(([m,p,how],i)=>{const y=top+14+i*pitch,col=D.col(p);
-   if(how==='directly')s.append(sv('path',{d:D.curve(ax,ay,ex,y),style:`fill:none;stroke:${col};stroke-width:2`}));
-   else if(how==='offline'||/^not reached/.test(how))s.append(sv('path',{d:D.curve(ax,ay,ex-10,y),style:'fill:none;stroke:var(--life);stroke-width:1.5'}),sv('circle',{cx:ex,cy:y,r:4.2,class:'tm-ring',style:`stroke:${col}`}));
+   if(how==='direct')s.append(sv('path',{d:D.curve(ax,ay,ex,y),style:`fill:none;stroke:${col};stroke-width:2`}));
+   else if(how==='offline'||/^unreachable/.test(how))s.append(sv('path',{d:D.curve(ax,ay,ex-10,y),style:'fill:none;stroke:var(--life);stroke-width:1.5'}),sv('circle',{cx:ex,cy:y,r:4.2,class:'tm-ring',style:`stroke:${col}`}));
    else s.append(sv('path',{d:`${D.curve(ax,ay,rx,ry,.55)}${D.curve(rx,ry,ex,y,.55).replace(/^M[^C]+/,'')}`,style:`fill:none;stroke:${col};stroke-width:2`}));
    box.append(D.at(h('span',{cls:'rg-nl'+(narrow?' two':'')},h('b',{},m),narrow?h('br'):' ',h('span',{},how)),ex+12,y-10))});
   if(anyRelay){s.append(sv('circle',{cx:rx,cy:ry,r:6,class:'tm-ring',style:'stroke:var(--ink)'}));box.append(D.at(h('span',{cls:'rg-nl'},h('b',{},relayName||'the relay')),rx-50,ry+12))}
-  box.append(D.at(h('span',{cls:'rg-nl'},h('b',{},Y.machine||HUD.state?.machine||'this computer')),0,narrow?ay-36:ay-10));
+  box.append(D.at(h('span',{cls:'rg-nl'},h('b',{},Y.machine||HUD.state?.machine||'this machine')),0,narrow?ay-36:ay-10));
   /* this computer cannot reach the relay now: who went through it is not reached through it today */
-  const cutOff=net.filter(x=>x[2]==='not reached: the relay is down').map(x=>x[0]);
-  if(cutOff.length)sec.append(h('p',{cls:'say m'},`${C.list(cutOff)} ${cutOff.length===1?'comes':'come'} through ${relayName||'the relay'}, which this computer cannot reach now. Started again with the line above, it lets ${cutOff.length===1?'it':'them'} through again.`));else sec.append(h('p',{cls:'say m'},anyRelay?`Today ${C.list(net.filter(x=>x[2]==='through the relay').map(x=>x[0]))} ${net.filter(x=>x[2]==='through the relay').length===1?'is':'are'} reached through ${relayName||'a relay'}.`:relay?`Every computer of ${team} that is on is reached directly now; ${relayName} is there for when one is not.`:`${team} has no relay yet: every computer that is on is reached directly, on this network.`))}
+  const cutOff=net.filter(x=>x[2]==='unreachable: relay is down').map(x=>x[0]);
+  if(cutOff.length)sec.append(h('p',{cls:'say m'},`${C.list(cutOff)} ${cutOff.length===1?'connects':'connect'} via ${relayName||'the relay'}, which this machine can\u2019t reach right now. Restart the relay with the command above to restore connectivity.`));else sec.append(h('p',{cls:'say m'},anyRelay?`Currently connecting via ${relayName||'relay'}: ${C.list(net.filter(x=>x[2]==='via relay').map(x=>x[0]))}.`:relay?`All online machines in ${team} are connected directly; ${relayName} is available as a fallback.`:`${team} has no relay configured\u2014all online machines are connected directly.`))}
  sec.append(h('div',{cls:'rg-keys'},
-  h('div',{},h('p',{cls:'say'},h('b',{},`${C.poss(team)} key`)),h('code',{cls:'mono'},Y.team_key),HUD.kit.act('copy',KY.copied==='team'?'Copied':'Copy it',()=>copy(Y.team_key,'team'),{key:'ky:team'})),
+  h('div',{},h('p',{cls:'say'},h('b',{},`${C.poss(team)} key`)),h('code',{cls:'mono'},Y.team_key),HUD.kit.act('copy',KY.copied==='team'?'Copied':'Copy',()=>copy(Y.team_key,'team'),{key:'ky:team'})),
   /* from real data, a team's key is the key of the computer that founded it, so on that computer the two are one */
-  Y.machine_key===Y.team_key?h('div',{},h('p',{cls:'say'},h('b',{},'This computer\u2019s key'),h('span',{cls:'m'},` is the same one: ${Y.machine||'this computer'} started ${team}, and a team\u2019s key is the key of the computer that started it. A relay asks for a computer\u2019s key when it lets one computer through by itself.`))):
-  h('div',{},h('p',{cls:'say'},h('b',{},'This computer\u2019s key'),h('span',{cls:'m'},', which a relay asks for when it lets one computer through by itself.')),h('code',{cls:'mono'},Y.machine_key),HUD.kit.act('copy',KY.copied==='machine'?'Copied':'Copy it',()=>copy(Y.machine_key,'machine'),{key:'ky:machine'}))));
- sec.append(h('p',{cls:'say m'},'Neither key is a secret: a key says who a computer or a team is, and lets no one in alone.'));
+  Y.machine_key===Y.team_key?h('div',{},h('p',{cls:'say'},h('b',{},'This machine\u2019s key'),h('span',{cls:'m'},` is identical because ${Y.machine||'this machine'} created ${team}. (A machine key is only needed if you allowlist an individual machine.)`))):
+  h('div',{},h('p',{cls:'say'},h('b',{},'This machine\u2019s key'),h('span',{cls:'m'},' (used if a relay allowlists individual machines).')),h('code',{cls:'mono'},Y.machine_key),HUD.kit.act('copy',KY.copied==='machine'?'Copied':'Copy',()=>copy(Y.machine_key,'machine'),{key:'ky:machine'}))));
+ sec.append(h('p',{cls:'say m'},'Neither key is secret\u2014they are public keys used for identity and don\u2019t grant team access on their own.'));
  D.mount(sec)};
 
 /* ---------- the project panel (day.js asks for it) ----------
@@ -686,75 +686,75 @@ R.project=(P,sm,o)=>{/* the panel is for the project the side was opened for; on
  /* read the project afresh each time its panel opens: a change made from another computer shows */
  if(PUside!==C.side()){PUside=C.side();queueMicrotask(()=>o.refresh())}
  if(PUfor!==P.name){Object.assign(PU,{pick:null,step:null,repo:null,lo:null,said:null,addRepo:false,typed:'',adding:null});PUfor=P.name}
- out.push(h('h2',{tabindex:-1,cls:'rg-ph'},`Settings of ${P.name}`));
+ out.push(h('h2',{tabindex:-1,cls:'rg-ph'},`${P.name} settings`));
  /* done (a repository out, the project ended): the keyboard starts again from the panel's heading, once it is drawn anew */
  if(PU.headNext&&Date.now()-PU.headNext<3000)requestAnimationFrame(()=>{const a=document.activeElement;if(!a||a===document.body)C.$('#side h2,#side9 h2')?.focus()});
- if(!p){out.push(o.error()?D.say(o.error(),'m'):HUD.teamdraw.rows('Reading the project'));return out}
+ if(!p){out.push(o.error()?D.say(o.error(),'m'):HUD.teamdraw.rows('Loading project'));return out}
  /* someone taken out of the team is in none of its projects any more, whatever the project's own list still holds */
  {const gone=new Set((ui.T?.people||[]).filter(q=>q.removed).map(q=>q.name));if(p.people.some(n=>gone.has(n)))p={...p,people:p.people.filter(n=>!gone.has(n)),admins:p.admins.filter(n=>!gone.has(n))}}
  const ended=PU.ended&&PU.ended.name===P.name,own=p.owner===me,can=!ended&&(own||p.admins.includes(me)),others=p.people.filter(x=>x!==me);
  const made=p.created_at||HUD.screens.day?.madeAt?.(P.name),fresh=own&&made&&Date.now()-made<10*60000;
  /* (yours alone, it says nothing: the drawing below starts with you) */
- const as=ended?`You ended it at ${hm(PU.ended.at)}.`:own?(p.admins.filter(a=>a!==me).length?`Yours. ${C.list(p.admins.filter(a=>a!==me))} may change it too.`:fresh?'Made just now.':''):can?`${p.owner}\u2019s. You may change it.`:`${p.owner}\u2019s. Only ${C.list([p.owner,...p.admins.filter(a=>a!==p.owner)])} may change it.`;
+ const as=ended?`Archived at ${hm(PU.ended.at)}.`:own?(p.admins.filter(a=>a!==me).length?`Owned by you. ${C.list(p.admins.filter(a=>a!==me))} can also manage it.`:fresh?'Just created.':''):can?`Owned by ${p.owner}. You can manage it.`:`Owned by ${p.owner}. Only ${C.list([p.owner,...p.admins.filter(a=>a!==p.owner)])} can manage it.`;
  if(as)out.push(h('p',{cls:'as'+(fresh&&!ended?' as9new':'')},as));
  /* who holds which right is read again when it is older than a quarter minute: the rules' sentence below says who may approve now */
  if(!ui.loading&&(!ui.T||!ui.Aat||Date.now()-ui.Aat>15000))load();
  const team=(ui.T?.people||[]).filter(q=>!q.removed&&!q.me).map(q=>q.name),outside=can?team.filter(n=>!p.people.includes(n)):[];
  const adding=outside.find(n=>D.code('rpadd:'+n))||(PU.adding&&outside.includes(PU.adding)?PU.adding:null);
- out.push(h('h3',{cls:'h9'},'People'),projDraw(p,{can,ended,outside,adding,Wd:D.narrow()?Math.min(420,D.width()-32):340,
+ out.push(h('h3',{cls:'h9'},'Members'),projDraw(p,{can,ended,outside,adding,Wd:D.narrow()?Math.min(420,D.width()-32):340,
   pick:n=>{if(ended)return;if(outside.includes(n)){if(D.code('rpadd:'+n))return;PU.adding=n;PU.pick=null;PU.still=true;C.redraw();ask9('rpadd:'+n,API.projectAdd(P.name,n),()=>{PU.adding=null;o.refresh();C.refetch(100)}).then(r=>{if(r.ok&&!r.confirm){PU.adding=null;o.refresh();C.refetch(100)}else if(!r.ok)PU.adding=null;C.redraw()});return}
    PU.pick=PU.pick===n?null:n;PU.step=null;PU.addRepo=false;C.redraw()}}));
  const reload=()=>{o.refresh();C.refetch(100)};
  /* a computer of a member that joined with the team link: said at once, let in with one press */
- for(const w of ended?[]:p.waiting||[]){const cdL=D.code('rplet:'+w.machine);out.push(h('p',{cls:'say w9'},`${w.machine} is not in yet. It joined with the team link, so ${P.name} does not count it as ${w.person}\u2019s by itself.`));
-  if(can)out.push(cdL?D.wcode(cdL.code,`${w.machine} would see the sessions of ${P.name} and could write to them.`,()=>D.hide('rplet:'+w.machine)):D.row(D.win(HUD.kit.btn('into',`Let ${w.machine} in`,()=>ask9('rplet:'+w.machine,API.projectLet(P.name,w.machine),()=>reload()).then(r=>{if(r.ok&&!r.confirm)reload()}),{key:'rplet:'+w.machine}),1)))}
- if(adding){const cd=D.code('rpadd:'+adding);out.push(h('p',{cls:'give'},'Add ',h('b',{},adding),` to ${P.name}.`),cd?D.wcode(cd.code,`${adding} would see the sessions of ${P.name} and could write to them.`,()=>{PU.adding=null;D.hide('rpadd:'+adding)}):D.say('Huddle opens its window','m'))}
+ for(const w of ended?[]:p.waiting||[]){const cdL=D.code('rplet:'+w.machine);out.push(h('p',{cls:'say w9'},`${w.machine} isn\u2019t admitted yet. It joined via the team link, so ${P.name} requires explicit approval to treat it as ${w.person}\u2019s.`));
+  if(can)out.push(cdL?D.wcode(cdL.code,`${w.machine} will be able to see and message sessions in ${P.name}.`,()=>D.hide('rplet:'+w.machine)):D.row(D.win(HUD.kit.btn('into',`Admit ${w.machine}`,()=>ask9('rplet:'+w.machine,API.projectLet(P.name,w.machine),()=>reload()).then(r=>{if(r.ok&&!r.confirm)reload()}),{key:'rplet:'+w.machine}),1)))}
+ if(adding){const cd=D.code('rpadd:'+adding);out.push(h('p',{cls:'give'},'Add ',h('b',{},adding),` to ${P.name}.`),cd?D.wcode(cd.code,`${adding} will be able to see and message sessions in ${P.name}.`,()=>{PU.adding=null;D.hide('rpadd:'+adding)}):D.say('Opening confirmation dialog\u2026','m'))}
  /* a person picked on the drawing: what they may do here, and what you can change */
  const pk=PU.pick;
  if(pk&&!ended&&!adding&&p.people.includes(pk)){const adm=p.admins.includes(pk),cdA=D.code('rpadm:'+pk),info=h('div',{cls:'pinfo'});out.push(info);
-  info.append(h('p',{cls:'say'},pk===me?(own?`You own ${P.name}.`:adm?`You may change ${P.name}.`:`You see the sessions of ${P.name} and can write to them.`):pk===p.owner?`${pk} owns ${P.name}.`:adm?`${pk} may change the project.`:`${pk} sees and writes in ${P.name}.`,' ',
+  info.append(h('p',{cls:'say'},pk===me?(own?`You own ${P.name}.`:adm?`You can manage ${P.name}.`:`You can view and message sessions in ${P.name}.`):pk===p.owner?`${pk} owns ${P.name}.`:adm?`${pk} can manage this project.`:`${pk} can view and message sessions in ${P.name}.`,' ',
    null));
-  const KT=HUD.kit,takeBack=can&&pk!==me&&pk!==p.owner&&adm&&!cdA?KT.act('less','Take that back',async()=>{const r=await D.ask('rpadm:'+pk,API.projectAdmin(P.name,pk,false));if(r.ok){PU.said={who:pk,t:`${pk} may no longer change ${P.name}.`};reload()}},{key:'rpadm0:'+pk}):null,
-   letChange=can&&pk!==me&&pk!==p.owner&&!adm&&!cdA?KT.act('key','Let them change the project',async()=>{const r=await ask9('rpadm:'+pk,API.projectAdmin(P.name,pk,true),async()=>{await o.refresh();const q=o.proj(P.name);if(q&&q.admins.includes(pk))PU.said={who:pk,t:`${pk} may change ${P.name} now.`};C.redraw()});if(r.ok&&!r.confirm)reload()},{key:'rpadm1:'+pk}):null,
-   takeOut=can&&pk!==me&&pk!==p.owner&&!adm?KT.act('out',`Take ${pk} out`,async()=>{const r=await D.ask('rprm:'+pk,API.projectRemove(P.name,pk));if(r.ok){PU.pick=null;PU.said={who:pk,t:`${pk} is out of ${P.name}.`};reload()}},{key:'rprm:'+pk}):null;
+  const KT=HUD.kit,takeBack=can&&pk!==me&&pk!==p.owner&&adm&&!cdA?KT.act('less','Remove admin',async()=>{const r=await D.ask('rpadm:'+pk,API.projectAdmin(P.name,pk,false));if(r.ok){PU.said={who:pk,t:`${pk} is no longer an admin of ${P.name}.`};reload()}},{key:'rpadm0:'+pk}):null,
+   letChange=can&&pk!==me&&pk!==p.owner&&!adm&&!cdA?KT.act('key','Make admin',async()=>{const r=await ask9('rpadm:'+pk,API.projectAdmin(P.name,pk,true),async()=>{await o.refresh();const q=o.proj(P.name);if(q&&q.admins.includes(pk))PU.said={who:pk,t:`${pk} can now manage ${P.name}.`};C.redraw()});if(r.ok&&!r.confirm)reload()},{key:'rpadm1:'+pk}):null,
+   takeOut=can&&pk!==me&&pk!==p.owner&&!adm?KT.act('out',`Remove ${pk}`,async()=>{const r=await D.ask('rprm:'+pk,API.projectRemove(P.name,pk));if(r.ok){PU.pick=null;PU.said={who:pk,t:`Removed ${pk} from ${P.name}.`};reload()}},{key:'rprm:'+pk}):null;
   /* and what they may do in the sessions of this project now, given by you or to you (Team > their name says it too) */
   {const gs=(ui.A?.grants||[]).filter(g=>g.state==='live'&&g.project===P.name&&(pk===me?g.grantee===me:(g.grantor===me&&g.grantee===pk)||(g.grantee===me&&g.grantor===pk)));
    if(gs.length)info.append(h('ul',{cls:'l9 rg-pk'},gs.map(g=>h('li',{},h('span',{},R.sentence(g,me))))));
-   else if(pk!==me)info.append(D.say('No rights either way.','m'))}
+   else if(pk!==me)info.append(D.say('No active grants either way.','m'))}
   if(PU.said&&PU.said.who===pk)info.append(D.done(PU.said.t));
-  if(cdA&&!adm)info.append(D.wcode(cdA.code,`${pk} could then add people, take out repositories and loosen the rules.`,()=>D.hide('rpadm:'+pk)));
+  if(cdA&&!adm)info.append(D.wcode(cdA.code,`${pk} will be able to add members, remove repos, and relax approval rules.`,()=>D.hide('rpadm:'+pk)));
   if(takeBack||letChange||takeOut)info.append(h('div',{cls:'row9 pk9a'},letChange,takeBack,takeOut))}
  else if(PU.said&&PU.said.who&&!p.people.includes(PU.said.who))out.push(D.done(PU.said.t));
- if(!ended&&!adding&&!(pk&&p.people.includes(pk))&&can&&outside.length&&!others.length)out.push(D.say(`Press a name to add them: they see and write in ${P.name}. ${HUD.passkey?.ready()?'Your passkey confirms it.':'Huddle\u2019s window asks first.'}`,'m'));
+ if(!ended&&!adding&&!(pk&&p.people.includes(pk))&&can&&outside.length&&!others.length)out.push(D.say(`Select a name to add them to ${P.name}. ${HUD.passkey?.ready()?'Confirmed with your passkey.':'Confirmed in Huddle\u2019s dialog.'}`,'m'));
  /* repositories */
  const adds=can&&!PU.addRepo&&step()!=='repo'&&!D.code('rprepo');
- out.push(h('div',{cls:'rp9h'},h('h3',{cls:'h9'},'Repositories'),adds?HUD.kit.ib('plus','Add a repository',()=>{PU.addRepo=true;PU.pick=null;C.redraw();requestAnimationFrame(()=>C.$('#side .opts9 button,#side input.f9')?.focus())},{key:'rprepo+'}):null));
+ out.push(h('div',{cls:'rp9h'},h('h3',{cls:'h9'},'Repositories'),adds?HUD.kit.ib('plus','Add repository',()=>{PU.addRepo=true;PU.pick=null;C.redraw();requestAnimationFrame(()=>C.$('#side .opts9 button,#side input.f9')?.focus())},{key:'rprepo+'}):null));
  const repoOut=PU.said&&PU.said.repo;
- out.push(h('ul',{cls:'repo9'},p.repos.map(r=>h('li',{},h('code',{},r),can?HUD.kit.ib('x',`Take ${r} out of ${P.name}`,()=>openLoosen({name:p.name},r,o),{key:'rpout:'+r,cls:'q'}):null))));
+ out.push(h('ul',{cls:'repo9'},p.repos.map(r=>h('li',{},h('code',{},r),can?HUD.kit.ib('x',`Remove ${r} from ${P.name}`,()=>openLoosen({name:p.name},r,o),{key:'rpout:'+r,cls:'q'}):null))));
  if(repoOut)out.push(D.done(PU.said.t));
  if(step()==='repo'){const r=PU.repo,cd=D.code('rpout');
-  if(!PU.lo)out.push(PU.loErr?D.say(PU.loErr,'m'):HUD.teamdraw.rows('Huddle reads what would stop counting',2));
-  else{   out.push(h('div',{cls:'sure'},h('p',{},h('b',{},`Take ${r} out?`),' ',`Its sessions stop being shared in ${P.name}.`,' ',PU.lo.window?`The rules before an agent acts stop counting in it, so ${HUD.passkey?.ready()?'you confirm it with your passkey':'Huddle asks in its window'} first.`:'Nothing is deleted from anyone\u2019s computer.'),
-    cd?D.wcode(cd.code,'The window names the rules that go.',()=>D.hide('rpout')):D.row(PU.lo.window?D.win(D.btn('Take it out',()=>outRepo(P,r,o))):D.btn('Take it out',()=>outRepo(P,r,o)),D.btn('Keep it',()=>{PU.step=null;C.redraw()},'k o'))))}}
+  if(!PU.lo)out.push(PU.loErr?D.say(PU.loErr,'m'):HUD.teamdraw.rows('Checking affected rules',2));
+  else{   out.push(h('div',{cls:'sure'},h('p',{},h('b',{},`Remove ${r}?`),' ',`Sessions in this repo will no longer be shared in ${P.name}.`,' ',PU.lo.window?`Approval rules will stop applying to it, so ${HUD.passkey?.ready()?'passkey confirmation':'confirmation in Huddle\u2019s dialog'} is required.`:'No local files are deleted.'),
+    cd?D.wcode(cd.code,'The dialog lists the rules being removed.',()=>D.hide('rpout')):D.row(PU.lo.window?D.win(D.btn('Remove',()=>outRepo(P,r,o))):D.btn('Remove',()=>outRepo(P,r,o)),D.btn('Cancel',()=>{PU.step=null;C.redraw()},'k o'))))}}
  if(can){const cd=D.code('rprepo');
-  if(cd)out.push(D.wcode(cd.code,`${PU.repoAdding} would show its sessions to everyone in ${P.name}.`,()=>D.hide('rprepo')));
+  if(cd)out.push(D.wcode(cd.code,`Sessions in ${PU.repoAdding} will be shared with everyone in ${P.name}.`,()=>D.hide('rprepo')));
   else if(PU.addRepo){const seen=(o.seen()||[]).filter(r=>!p.repos.includes(r)),add=r=>{PU.repoAdding=r;ask9('rprepo',API.projectRepo(P.name,r,true),()=>{PU.addRepo=false;reload()}).then(x=>{if(x.ok&&!x.confirm){PU.addRepo=false;reload()}C.redraw()})};
-   if(seen.length)out.push(D.say('Seen on this computer:','m'),h('div',{cls:'opts9 big',role:'group','aria-label':'Repositories seen on this computer'},seen.map(r=>h('button',{cls:'mono',on:()=>add(r)},r))));
-   out.push(D.field('sm mono m9t','Repository, as owner/name',{placeholder:seen.length?'or type owner/name':'owner/name',value:PU.typed,input:v=>{PU.typed=v},enter:()=>{const r=C.repoOf(PU.typed);if(r)add(r);else C.say('A repository is written owner/name, or as its address.')}}),D.row(HUD.kit.ib('x','Cancel',()=>{PU.addRepo=false;C.redraw()},{key:'rprepo-',cls:'q'})))}}
- out.push(h('h3',{cls:'h9'},'Before an agent acts'),ended?D.say('Nothing waits any more: changes and commands run without asking anyone.','m'):o.gate(p,can,ui.A));
+   if(seen.length)out.push(D.say('Detected on this machine:','m'),h('div',{cls:'opts9 big',role:'group','aria-label':'Repositories detected on this machine'},seen.map(r=>h('button',{cls:'mono',on:()=>add(r)},r))));
+   out.push(D.field('sm mono m9t','Repository (owner/name)',{placeholder:seen.length?'or enter owner/name':'owner/name',value:PU.typed,input:v=>{PU.typed=v},enter:()=>{const r=C.repoOf(PU.typed);if(r)add(r);else C.say('Enter a repository as owner/name or a git URL.')}}),D.row(HUD.kit.ib('x','Cancel',()=>{PU.addRepo=false;C.redraw()},{key:'rprepo-',cls:'q'})))}}
+ out.push(h('h3',{cls:'h9'},'Approval rules'),ended?D.say('No rules active\u2014tool calls run without approval.','m'):o.gate(p,can,ui.A));
  /* what of it reaches this computer's screen: this person's own choice, here only (notice.js) */
  if(!ended&&HUD.notice&&p.people.includes(me))out.push(...HUD.notice.section(P,{ended}));
  if(step()==='end'){const cd=D.code('rpend');
-  if(!PU.lo)out.push(PU.loErr?D.say(PU.loErr,'m'):HUD.teamdraw.rows('Huddle reads what would stop counting',2));
-  else{   out.push(h('div',{cls:'sure mt3'},h('p',{},h('b',{},`End ${P.name}?`),` ${others.length?`Its sessions stop being shared with ${C.list(others)}.`:'No one else is in it.'} `,PU.lo.window?`Its rules before an agent acts go with it, so ${HUD.passkey?.ready()?'you confirm it with your passkey':'Huddle asks in its window'} first. `:'',`Nothing is deleted from anyone\u2019s computer.`),
-    cd?D.wcode(cd.code,'The window names the rules that go.',()=>D.hide('rpend')):D.row(PU.lo.window?D.win(D.btn(`End ${P.name}`,()=>endIt(P,o))):D.btn(`End ${P.name}`,()=>endIt(P,o)),D.btn('Keep it',()=>{PU.step=null;C.redraw();requestAnimationFrame(()=>[...document.querySelectorAll('#side button,#side9 button')].find(b=>b.textContent==='End this project')?.focus())},'k o'))))}}
- else if(ended)out.push(D.say('What happened in it stays in each person\u2019s history and record. To share again, make a new project.','m'));
- else if(can)out.push(h('div',{cls:'mt3'},HUD.kit.act('end','End this project',()=>openLoosen(P,null,o),{key:'rpend+'})));
+  if(!PU.lo)out.push(PU.loErr?D.say(PU.loErr,'m'):HUD.teamdraw.rows('Checking affected rules',2));
+  else{   out.push(h('div',{cls:'sure mt3'},h('p',{},h('b',{},`Archive ${P.name}?`),` ${others.length?`Sessions will stop being shared with ${C.list(others)}.`:'No other members are in this project.'} `,PU.lo.window?`Its approval rules will be cleared, so ${HUD.passkey?.ready()?'passkey confirmation':'confirmation in Huddle\u2019s dialog'} is required. `:'',`No local files are deleted.`),
+    cd?D.wcode(cd.code,'The dialog lists the rules being cleared.',()=>D.hide('rpend')):D.row(PU.lo.window?D.win(D.btn(`Archive ${P.name}`,()=>endIt(P,o))):D.btn(`Archive ${P.name}`,()=>endIt(P,o)),D.btn('Cancel',()=>{PU.step=null;C.redraw();requestAnimationFrame(()=>[...document.querySelectorAll('#side button,#side9 button')].find(b=>b.textContent==='Archive project')?.focus())},'k o'))))}}
+ else if(ended)out.push(D.say('Past activity stays in local history and approval logs. Create a new project to share again.','m'));
+ else if(can)out.push(h('div',{cls:'mt3'},HUD.kit.act('end','Archive project',()=>openLoosen(P,null,o),{key:'rpend+'})));
  return out};
 const step=()=>PU.step;
 async function openLoosen(P,repo,o){PU.step=repo?'repo':'end';PU.repo=repo;PU.lo=null;PU.loErr=null;PU.pick=null;PU.addRepo=false;PU.said=null;C.redraw();
  try{PU.lo=await API.loosens(P.name,repo,!repo)}catch(e){PU.loErr=e.message}C.redraw();requestAnimationFrame(()=>{const q=C.$('#side .sure,#side9 .sure');q?.scrollIntoView({block:'nearest'});q?.querySelector('button')?.focus({preventScroll:true})})}
-async function outRepo(P,r,o){const done=()=>{PU.step=null;PU.said={repo:r,t:`${r} is out of ${P.name}.${PU.lo&&PU.lo.window?' Its sessions run their tool calls without asking anyone.':''}`};PU.headNext=Date.now();o.refresh();C.refetch(100);C.redraw()};
+async function outRepo(P,r,o){const done=()=>{PU.step=null;PU.said={repo:r,t:`Removed ${r} from ${P.name}.${PU.lo&&PU.lo.window?' Tool calls in its sessions will no longer wait for approval.':''}`};PU.headNext=Date.now();o.refresh();C.refetch(100);C.redraw()};
  const x=await ask9('rpout',API.projectRepo(P.name,r,false),async s=>{await o.refresh();const q=o.proj(P.name);if(q&&!q.repos.includes(r))done();else{PU.step=null;C.redraw()}});if(x.ok&&!x.confirm)done()}
 async function endIt(P,o){const snap=o.proj(P.name);const done=()=>{PU.step=null;PU.ended={...snap,name:P.name,at:Date.now()};PU.headNext=Date.now();o.refresh();C.refetch(100);C.redraw()};
  const x=await ask9('rpend',API.projectEnd(P.name),async s=>{await o.refresh();if(!o.proj(P.name)||s.state==='confirmed')done();else{PU.step=null;C.redraw()}});if(x.ok&&!x.confirm)done()}

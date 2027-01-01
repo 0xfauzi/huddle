@@ -102,7 +102,7 @@ def pictures(P, who, name, to):
 
 
 def copies(P, who, name):
-    """Press Copy its address in view on who's page: what went to the clipboard, and what the button says then."""
+    """Press Copy address in view on who's page: what went to the clipboard, and what the button says then."""
     P.do(who, "eval", js="(()=>{Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:t=>{window.__copied=t;return Promise.resolve()}}});return 1})()")
     P.click(who, name, loose=True)
     S.until(lambda: P.do(who, "eval", js="[...document.querySelectorAll('button')].some(b=>(b.getAttribute('aria-label')||b.textContent)==='Copied.')"), 5)
@@ -143,8 +143,8 @@ def main():
                 "Hand over" in P.text("alice") and "Work asked for" not in P.text("alice"), P.text("alice")[-600:])
 
         # 1. alice asks bob in the page; bob's page and command line have it, and it waits for him (black bar).
-        P.click("alice", "Ask for work")
-        P.see("alice", "It needs a title first.")
+        P.click("alice", "Assign task")
+        P.see("alice", "Title is required.")
         P.fill("alice", "Title", "Review the login redirect change")
         P.check("a title alone is enough to send it", P.do("alice", "eval", js="!document.querySelector('#ask9 .tsk9b .k').classList.contains('idle')&&document.querySelector('#ask9 .tsk9n').hidden"))
         P.fill("alice", "Goal", "Check that the redirect keeps the next parameter and refuses other hosts.")
@@ -153,10 +153,10 @@ def main():
         P.click("alice", "Send to bob")
         P.see("bob", "Review the login redirect change")
         P.see("bob", "alice asked you")
-        P.check("bob's row offers Take it and Decline", S.until(lambda: "Take it" in news(P, "bob")[2] and "Decline" in news(P, "bob")[2], 20), news(P, "bob"))
-        P.check("alice's row says it is on bob's computer, and offers no answer", S.until(lambda: "On bob\u2019s computer since" in news(P)[2], 30)
-                and "Take it" not in news(P)[2], news(P))
-        P.check("bob's command line lists it, asked of him", "Asked of you" in P.cli("bob", "task", "list"), P.cli("bob", "task", "list"))
+        P.check("bob's row offers Take it and Decline", S.until(lambda: "Accept" in news(P, "bob")[2] and "Decline" in news(P, "bob")[2], 20), news(P, "bob"))
+        P.check("alice's row says it is on bob's machine, and offers no answer", S.until(lambda: "On bob\u2019s machine since" in news(P)[2], 30)
+                and "Accept" not in news(P)[2], news(P))
+        P.check("bob's command line lists it, asked of him", "Assigned to you" in P.cli("bob", "task", "list"), P.cli("bob", "task", "list"))
         P.check("it waits for bob: one black bar", P.do("bob", "eval", js="document.querySelectorAll('#tasks9 .tm-blk').length") == 1)
         P.shot("bob", "asked")
         P.check("it is among what waits for bob, as the header's line counts it", S.until(lambda: P.do("bob", "eval",
@@ -178,13 +178,13 @@ def main():
         P.see("alice", "bob took it")
         P.check("news that comes while the list is being read is not lost", time.time() - t0 < 12, round(time.time() - t0, 1))
         P.see("bob", "You took it")
-        press(P, "bob", "Review the login redirect change", "Say how it goes")
-        P.fill("bob", "How it goes", "Read the diff; running the tests now.")
+        press(P, "bob", "Review the login redirect change", "Post an update")
+        P.fill("bob", "Progress update", "Read the diff; running the tests now.")
         press(P, "bob", "Review the login redirect change", "Send")
         P.see("alice", "Read the diff; running the tests now.")
         behind(P, "alice")
         press(P, "bob", "Review the login redirect change", "Blocked")
-        P.fill("bob", "What blocks it", "The staging database is down.")
+        P.fill("bob", "What\u2019s blocking it?", "The staging database is down.")
         press(P, "bob", "Review the login redirect change", "Send")
         P.see("alice", "Blocked since")
         P.shot("alice", "blocked")
@@ -195,7 +195,7 @@ def main():
                 [P.do(w, "eval", js=stop) for w in ("alice", "bob")])
         # it is told to alice on her computer's own screen (her page is open, behind another window), once, without
         # bob's words; Now says it is new for her, and nothing counts it as waiting
-        b = told(P, "bob is blocked on work you asked for in api")
+        b = told(P, "bob is blocked on your task in api")
         P.check("alice's screen says bob is blocked on what she asked for", len(b) == 1, shown(P, "alice"))
         P.check("... without his words or the title", b and not any("staging database" in l or "redirect" in l for l in b), b)
         n = S.until(lambda: (lambda n: n if "Blocked since" in n[2] else None)(news(P)), 15) or news(P)
@@ -225,11 +225,11 @@ def main():
         P.do("alice", "eval", js="(()=>{const t=document.querySelector('#wtext9');t.value='';t.dispatchEvent(new Event('input'));return 1})()")
         P.click("alice", "Close")
         behind(P, "alice")
-        press(P, "bob", "Review the login redirect change", "Give the result")
-        P.fill("bob", "The result", "Fine, with one change: reject protocol-relative URLs.")
+        press(P, "bob", "Review the login redirect change", "Submit result")
+        P.fill("bob", "Result", "Fine, with one change: reject protocol-relative URLs.")
         press(P, "bob", "Review the login redirect change", "Give it")
         P.see("alice", "Done at")
-        f = told(P, "bob finished work you asked for in api", 60)
+        f = told(P, "bob finished your task in api", 60)
         P.check("alice's screen says bob finished it, once, without his words", len(f) == 1 and "protocol-relative" not in f[0],
                 shown(P, "alice"))
         P.check("the row says Seen while it is new", S.until(lambda: "Review the login" in news(P)[0] and "Done at" in news(P)[0], 10), news(P))
@@ -247,20 +247,20 @@ def main():
         no = idof(P.cli("alice", "task", "ask", "bob", "Update the changelog"))
         S.until(lambda: "Update the changelog" in P.cli("bob", "task", "list"), 30)
         P.cli("bob", "task", "decline", no, "No time this week.")
-        d = told(P, "bob declined work you asked for in api", 200)
+        d = told(P, "bob declined your task in api", 200)
         P.check("alice's screen says bob declined it, once, without his words", len(d) == 1 and "No time" not in d[0], shown(P, "alice"))
-        P.check("what bob himself answers is not told to bob", not shown(P, "bob", "work you asked for"), shown(P, "bob"))
+        P.check("what bob himself answers is not told to bob", not shown(P, "bob", "your task"), shown(P, "bob"))
 
         # a session's exact address: at the end of its head on the page, and in the panel a teammate's row opens
         P.do("alice", "eval", js="HUD.nav.session(HUD.core.view().sessions.find(s=>s.mine&&!s.end).id);1")
-        P.see("alice", "Copy its address", ms=20000)
+        P.see("alice", "Copy address", ms=20000)
         pictures(P, "alice", "address-head", "document.querySelector('header')")
-        got = copies(P, "alice", "Copy its address")
+        got = copies(P, "alice", "Copy address")
         P.check("alice's session: its address is copied, and the button says so", got[1] and re.fullmatch(r"alice/[\w-]+", got[0] or ""), got)
         P.do("alice", "eval", js="HUD.nav.project('api');HUD.core.openSide({talk:HUD.core.view().sessions.find(s=>s.person==='bob'&&!s.end).id});1")
-        P.see("alice", "Copy its address", ms=20000)
+        P.see("alice", "Copy address", ms=20000)
         pictures(P, "alice", "address-panel", "document.querySelector('#side .tk2:last-child')")
-        got = copies(P, "alice", "Copy its address")
+        got = copies(P, "alice", "Copy address")
         P.check("bob's session: the address copied is one huddle send takes", got[1] and re.fullmatch(r"bob/[\w-]+", got[0] or ""), got)
         sent = P.cli("alice", "send", got[0], "Is the staging copy back?")
         P.check("huddle send takes it", "no session" not in sent.lower() and "bob/" in sent, sent)
@@ -287,7 +287,7 @@ def main():
         P.check("nothing goes to bob before alice sends it", "Nothing went to bob" in out, out)
         P.check("not even listed on bob's computer", "webhook" not in P.cli("bob", "task", "list"))
         P.see("alice", "Your Claude Code prepared a handover for bob")
-        P.click("alice", "Read and send")
+        P.click("alice", "Review & send")
         P.see("alice", "What you see here is what bob gets")
         P.fill("alice", "Title", "Finish the webhook retries")
         P.fill("alice", "Tests run", "")
@@ -317,7 +317,7 @@ def main():
         # (its title in Now goes to the row; the row's own title opens it)
         P.do("bob", "eval", js="[...document.querySelectorAll('#tasks9 .nm9')].find(e=>e.textContent==='Finish the webhook retries').click()")
         P.see("bob", "your session is on retry-cap")
-        P.see("bob", "A task gives no right")
+        P.see("bob", "grant permissions")
         P.see("bob", "It reached your computer.")
 
         # 6. bob's computer off: what alice asks waits, and goes when it is back; a restart forgets nothing
@@ -338,7 +338,7 @@ def main():
         # 7. alice cancels one; bob's page says so
         c = idof(P.cli("alice", "task", "ask", "bob", "Pair on the release notes"))
         P.see("alice", "Pair on the release notes")
-        press(P, "alice", "Pair on the release notes", "Cancel it")
+        press(P, "alice", "Pair on the release notes", "Cancel")
         P.see("bob", "alice cancelled it")
 
         # 8. bob leaves the project before taking one: he can no longer take it, and both are told who left

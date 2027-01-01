@@ -116,7 +116,7 @@ impl Daemon {
             "why" => self.bc_why(me, args),
             "decide" => self.bc_decide(args),
             "record" => self.bc_record(me),
-            other => no(format!("Huddle knows no /{other}.")),
+            other => no(format!("Unknown command /{other}.")),
         }
     }
 
@@ -131,59 +131,57 @@ impl Daemon {
             ("not", Some(_)) if rest == "now" => return res(self.wheel_guest_offer(false)),
             ("", Some((_, host, label, live))) => {
                 if self.guest_drives(&guest.as_ref().unwrap().0) == Some(true) {
-                    return said(format!("You drive {label} already. /back gives the wheel back to {host}."));
+                    return said(format!("You're already driving {label}. Use /back to hand control back to {host}."));
                 }
                 if !live {
                     return no(format!(
-                        "{host} runs {label} in their own Claude Code: ask {host} with /tell, and {host} lets you \
-                         drive with /drive {}.",
+                        "{host} is running {label} in their own Claude Code — ask {host} with /tell, and they can \
+                         pass driving with /drive {}.",
                         self.person
                     ));
                 }
                 return match self.wheel_guest_ask(true) {
-                    Ok(w) => said(format!("{w} /drive withdraw takes the ask back.")),
+                    Ok(w) => said(format!("{w} Use /drive withdraw to cancel.")),
                     Err(e) => no(format!("{e:#}")),
                 };
             }
             ("", None) if host_of.is_some() => {
-                return no(
-                    "Whom? /drive NAME lets a teammate in this session drive it. /drive NAME 3 for three turns.",
-                );
+                return no("Usage: /drive NAME [TURNS] to let a teammate drive this session (e.g. /drive alice 3).");
             }
             ("", None) => {
-                return no("You are in no teammate's session: /look NAME first, then /drive asks for the wheel.");
+                return no("Not in a teammate's session — use /look NAME first, then /drive to request control.");
             }
             _ => {}
         }
         let Some((id, label)) = host_of else {
-            return no("You host no session here that someone joined: /drive NAME is for the host.");
+            return no("No hosted session with guests here — /drive NAME is for the session host.");
         };
         let person = crate::util::slug(word);
         let turns = match rest {
             "" => None,
             n => match n.parse::<u32>() {
                 Ok(n) if (1..=MAX_TURNS).contains(&n) => Some(n),
-                _ => return no(format!("Counted turns go from 1 to {MAX_TURNS}, as /drive {person} 3.")),
+                _ => return no(format!("Turn limit must be between 1 and {MAX_TURNS} (e.g. /drive {person} 3).")),
             },
         };
         let r = if self.is_live(&id) {
             let asked = self.wheel_info(&id).is_some_and(|w| w.asked.contains(&person));
-            let then = if asked { String::new() } else { format!(" Then {person} says yes or not now.") };
+            let then = if asked { String::new() } else { format!(" Then {person} can accept or decline.") };
             self.wheel_let(&id, &person, turns, false).map(|(w, c)| match c {
                 Some(c) if !c.code.is_empty() => {
-                    format!("Huddle's window asks you first: type {} into it.{then}", c.code)
+                    format!("Confirm in Huddle's dialog by entering {}.{then}", c.code)
                 }
                 _ => w,
             })
         } else {
             if turns.is_some() {
                 return no(format!(
-                    "Counted turns are for a session Huddle runs live. /drive {person} lets {person} drive {label} \
-                     until you take it back."
+                    "Turn limits require a live session managed by Huddle. Run /drive {person} to let {person} drive \
+                     {label} until you reclaim control."
                 ));
             }
             self.pass(&person, Some(&id), 60, true, None, false).map(|c| {
-                format!("Huddle's window asks you first: type {} into it. /back takes it back at once.", c.code)
+                format!("Confirm in Huddle's dialog by entering {}. Use /back anytime to reclaim control.", c.code)
             })
         };
         match r {
@@ -307,7 +305,7 @@ impl Daemon {
                 return json!({ "ok": true, "words": super::decide::record_text(&r, &self.machine), "quiet": true });
             }
         }
-        no("Huddle keeps no record of this session yet: it begins with the first turn Huddle sees.")
+        no("No session history recorded yet — it starts with the first turn Huddle sees.")
     }
 }
 
@@ -315,7 +313,7 @@ impl Daemon {
 fn plain_err(e: &str, person: &str, label: &str) -> String {
     if e.contains("has not joined") {
         return format!(
-            "{person} has not joined {label}: {person} looks first (/look in their Claude Code, or Join on the page)."
+            "{person} hasn't joined {label} yet — they can join via /look in Claude Code or from their Huddle page."
         );
     }
     e.to_string()

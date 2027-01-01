@@ -1013,7 +1013,7 @@ impl Daemon {
             // Only what changes: a line that says what Huddle leaves alone is for `huddle setup`, not for this window.
             let files: Vec<_> = connect_files.iter().filter(|l| !l.starts_with("not ")).cloned().collect();
             body.push(format!(
-                "- connects Claude Code on this computer. This changes its settings{}.",
+                "- connects Claude Code on this machine (updates its settings{}).",
                 if files.is_empty() { String::new() } else { format!(": {}", files.join(", ")) }
             ));
         }

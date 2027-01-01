@@ -33,18 +33,18 @@ const one=s=>Array.isArray(s)?s.filter(Boolean).join(' '):s;
    `{restart:{code,answer}}` (Huddle starts again; the code lets this page back in). A route that answers both
    (`said` for what happened at once, `error` for the part that needs the window and could not) is not a refusal. */
 async function call(path,body){/* (the page's own reading, and a read that waits for news, are no answer to a press: with them the dot under what was pressed ran on for as long as a live session was open) */const end=/^\/api\/(feed|front)\b|[?&]wait=/.test(path)?null:HUD.kit?.sent?.();try{return await call0(path,body)}finally{end?.()}}
-async function call0(path,body){let r;const sent=TOKEN;try{r=await fetch(path,opts(body))}catch(e){throw new Error('Huddle on this computer does not answer.')}
+async function call0(path,body){let r;const sent=TOKEN;try{r=await fetch(path,opts(body))}catch(e){throw new Error('Huddle on this machine is not responding.')}
  /* a request sent with the token from before a restart, answered after the page came back, says nothing of now */
  if(r.status===403){if(sent===TOKEN)lost(403);throw new Error('This page can no longer reach Huddle.')}
- if(r.status===404){const e=new Error('This Huddle does not do that yet.');e.why='missing';throw e}
- if(!r.ok)throw new Error(`Huddle refused that (${r.status}).`);
+ if(r.status===404){const e=new Error('This version of Huddle doesn\u2019t support that yet.');e.why='missing';throw e}
+ if(!r.ok)throw new Error(`Request failed (${r.status}).`);
  const j=await r.json();
  if(j&&j.restart&&j.restart.code)expect(j.restart);
  if(j&&j.said!=null)j.said=one(j.said);
  /* a computer without a screen: the person's passkey answers on the relay's page, in the window's place (passkey.js) */
  for(const k of['confirm','window'])if(j&&j[k]?.passkey){const r=await INSTEAD(j[k].passkey);delete j[k];j.said=r.said;if(j.words!=null)j.words=r.said;return j}
  if(j&&j.error&&!j.said&&!j.confirm){const coded=j.ok===false&&j.words/* (working together: `error` is the code, `words` what a person reads) */,e=new Error(coded?j.words:j.error);e.why=coded?j.error:j.refusal?.kind||(j.live?'live':null)||j.why||null;e.data=j;throw e}return j}
-let INSTEAD=async()=>{throw new Error('This needs your passkey: load the page again.')};
+let INSTEAD=async()=>{throw new Error('Passkey confirmation required\u2014reload the page and try again.')};
 const ANSWERS=new Map();
 function expect(r){ANSWERS.set(r.code,{answer:r.answer,id:r.id})}
 const get=(p,o)=>call(o?p+'?'+q(o):p),post=(p,b)=>call(p,b||{});
@@ -74,7 +74,7 @@ function people(r){const ps=(r.people||[]).map(p=>{const st=p.keys||null;
  return{name:r.team,me:r.me,machine:r.machine,since:Math.min(...ps.map(p=>p.joined||Infinity)),people:ps,/* the invitations nobody has used (null from an older Huddle, which does not say) */invites:Array.isArray(r.invites)?r.invites:null}}
 /* What `huddle doctor` says to do, as the page can do it: the setup it names is connecting again, here; any other
    command is left out, since the page never sends a person to a terminal. */
-const todo=(t,agent=true)=>!t?null:/`huddle setup/.test(t)?(agent?'Connect it again here to finish':null):/`/.test(t)?null:t;
+const todo=(t,agent=true)=>!t?null:/`huddle setup/.test(t)?(agent?'Reconnect it here to finish':null):/`/.test(t)?null:t;
 /* GET /api/agents: each agent found here; the days with sessions, counted on this computer's days */
 const LABEL={claude:'claude-code'};
 function agents(r){const since=r.since||Date.now()-14*DAY,from=midnight(Date.now())-13*DAY;
@@ -92,7 +92,7 @@ function settings(r){const v=r.values||{},ppl={};for(const[k,x]of Object.entries
   port:v.port||null,debug_log:!!v.debug_log,guide_seen:v.guide_seen!==false,tray:r.menu_bar?!!v.tray:null,pending:r.pending_restart||[],warning:r.warning||null,file:r.file||null,defaults:r.defaults||{}}}
 /* GET /api/health: the checks of `huddle doctor`, by section */
 function health(r){const checks=[];(r.sections||[]).forEach((s,si)=>(s.checks||[]).forEach((c,ci)=>checks.push({id:`${si}.${ci}`,section:s.title,title:c.what,detail:c.detail||'',todo:todo(c.todo,/claude|codex|gemini|hook|agent|MCP/i.test(s.title+' '+c.what)),state:c.state})));
- const rep=r.repairs||[];for(const x of rep){const c=x.id==='agents'?checks.find(c=>c.state==='problem'&&/claude|codex|gemini|hook|agent/i.test(c.section+' '+c.title)):x.id==='gate'?checks.find(c=>c.state==='problem'&&/gate/i.test(c.section+' '+c.title)):null;if(c){c.fix=x.id;c.fix_label=x.id==='agents'?'Put them back':'Write them again';c.window=!!x.window}}
+ const rep=r.repairs||[];for(const x of rep){const c=x.id==='agents'?checks.find(c=>c.state==='problem'&&/claude|codex|gemini|hook|agent/i.test(c.section+' '+c.title)):x.id==='gate'?checks.find(c=>c.state==='problem'&&/gate/i.test(c.section+' '+c.title)):null;if(c){c.fix=x.id;c.fix_label=x.id==='agents'?'Reconnect':'Repair rules';c.window=!!x.window}}
  return{at:r.at,checks,sections:r.sections||[],report:r.report||'',repairs:rep}}
 /* GET /api/projects with GET /api/gate: each project with its people as names, who is not in yet, and its rules */
 function projects(r,g){const pol=new Map((g?.policies||[]).map(p=>[p.project,p]));

@@ -63,7 +63,7 @@ const send=body=>{const k=K(body.session,body.owner);let o=OUT.get(k);if(!o){o={
 async function flush(){if(busy)return;busy=true;try{while(OUT.size){const[k,o]=OUT.entries().next().value;OUT.delete(k);GOING=[k,o.ops];
   const body={session:o.session,owner:o.owner};if(o.shown!=null){body.shown=o.shown;body.open=o.open;body.whole=o.whole}if(o.ops.length)body.ops=o.ops;if(o.caret)body.caret=o.caret;if(o.away)body.away=true;
   try{const r=await A.writing(body);if(r&&(r.sees||r.old))sees9(body.session,r)}
-  catch(e){if(!e.why&&/does not answer/.test(e.message)){/* again, before what came since */const n=OUT.get(k);OUT.delete(k);const m={...o,ops:[...o.ops,...(n?.ops||[])],caret:n?.caret||o.caret,away:n?.away||o.away};if(n?.shown!=null){m.shown=n.shown;m.open=n.open;m.whole=n.whole}const rest=[...OUT];OUT.clear();OUT.set(k,m);for(const[a,b]of rest)OUT.set(a,b);await new Promise(r=>setTimeout(r,500))}else C.say(e.message)}}}
+  catch(e){if(!e.why&&/does not answer|not responding/.test(e.message)){/* again, before what came since */const n=OUT.get(k);OUT.delete(k);const m={...o,ops:[...o.ops,...(n?.ops||[])],caret:n?.caret||o.caret,away:n?.away||o.away};if(n?.shown!=null){m.shown=n.shown;m.open=n.open;m.whole=n.whole}const rest=[...OUT];OUT.clear();OUT.set(k,m);for(const[a,b]of rest)OUT.set(a,b);await new Promise(r=>setTimeout(r,500))}else C.say(e.message)}}}
  finally{busy=false;GOING=null}}
 /* The box whole, as Huddle has it, in place of this page's copy. What this person wrote and Huddle does not have yet is
    put back into it, and the count of letters goes on from where it was: a letter is never given an id that another has
@@ -148,7 +148,7 @@ function bind(b,ta){if(ta._w===b){return}ta._w=b;
 const MARKS=new Map(),QUIET=new Set();
 function marksPaint(){const ends=C.$('#ends');if(!ends)return;const now=Date.now();
  for(const e of ends.querySelectorAll('.end[data-p]')){const p=e.dataset.p,sp=e.querySelector(':scope>span');if(!sp)continue;const on=[...MARKS].some(([k,t])=>k.endsWith('\n'+p)&&t>now);
-  const m=sp.querySelector('.wmk9'),f=sp.firstChild;/* "alice is writing" while they write, in place of the plain "follows" (prototype, moment 3); what else the row says stays */if(on&&!m){if(f?.nodeType===3&&f.data.trim()==='follows'){sp._f9=f.data;f.data=''}sp.append(h('span',{cls:'wmk9'},sp.textContent.trim()?', is writing':innerWidth<900?'writes':'is writing'))}else if(!on&&m){m.remove();if(sp._f9&&sp.firstChild?.nodeType===3&&!sp.firstChild.data)sp.firstChild.data=sp._f9;sp._f9=null}}}
+  const m=sp.querySelector('.wmk9'),f=sp.firstChild;/* "alice typing" while they type, in place of the plain "watching"/"follows" (prototype, moment 3); what else the row says stays */if(on&&!m){if(f?.nodeType===3&&/^(?:follows|watching)$/.test(f.data.trim())){sp._f9=f.data;f.data=''}sp.append(h('span',{cls:'wmk9'},sp.textContent.trim()?', typing':'typing'))}else if(!on&&m){m.remove();if(sp._f9&&sp.firstChild?.nodeType===3&&!sp.firstChild.data)sp.firstChild.data=sp._f9;sp._f9=null}}}
 setInterval(marksPaint,1000);
 W.got=m=>{if(m.mark!=null&&m.session&&m.who){const k=K(m.session,m.who);if(m.mark)MARKS.set(k,Date.now()+3500);else MARKS.delete(k);marksPaint();return}
  if(!m.session||!m.owner)return;const k=K(m.session,m.owner);
@@ -196,12 +196,12 @@ W.room=(S,todo,ta,line)=>{if(!S?.live||!S.sid)return;const sid=S.sid,me=ME();ask
  /* one control, always there while someone else is in it, so that nothing comes and goes as one types: it says how much
     the others see of what is written, and opened, the four ways: none of it, that one writes, the words, or write in it too */
  const at=mine.open?'open':mine.shown?'words':QUIET.has(sid)?'none':'mark',one=sees.length===1,ns=sees.length>3?`${sees.length} people`:who,v=(a,b)=>one?a:b;
- if(sees.length&&line&&HUD.screens.write?.modeBox){/* (none of them is connected now) */const later=sees.every(p=>(sv?.away||[]).includes(p)),MO=[['none','off',v('does not see that you write','do not see that you write'),'Not even that you write.','They see nothing of it'],['mark','pen',v('sees that you are writing','see that you are writing'),'Not the words.','They see that you are writing'],['words','see',later?v('sees your words once back','see your words once back'):v('sees your words as you write','see your words as you write'),'You still send them.','They see your words as you write'],
-   ...(drives||mine.open?[['open','team',v('writes in this box with you','write in this box with you'),'Each in their own colour. You send it.','They write in this box with you']]:[])];MO.label='What the others see of what you write';
+ if(sees.length&&line&&HUD.screens.write?.modeBox){/* (none of them is connected now) */const later=sees.every(p=>(sv?.away||[]).includes(p)),MO=[['none','off',v('can\u2019t see you typing','can\u2019t see you typing'),'Typing indicator hidden.','Typing hidden'],['mark','pen',v('sees when you\u2019re typing','see when you\u2019re typing'),'Text stays hidden.','Typing indicator only'],['words','see',later?v('will see your draft once back','will see your draft once back'):v('sees your draft as you type','see your draft as you type'),'Only you can send it.','Live draft visible'],
+   ...(drives||mine.open?[['open','team',v('can edit this draft with you','can edit this draft with you'),'Each in their own color. Only you can send it.','Shared draft editing']]:[])];MO.label='Draft visibility for teammates';
   line.append(HUD.screens.write.modeBox('sees:'+sid,ns,at,async to=>{if(to==='none'){QUIET.add(sid);A.writing({session:sid,owner:me,writing:false}).catch(()=>{})}else QUIET.delete(sid);
    if(to==='words'||to==='open')await set(S,ta,true,to==='open');else if(mine.shown)await set(S,ta,false,false);C.redraw()},false,MO))}
- const L=old.length?[say(`${C.list?C.list(old):old.join(' and ')}\u2019s Huddle is too old to show words as they are written: they see only what is sent.`)]:[];
- /* (not connected now: that says nothing of their Huddle's age) */const off=(sv?.away||[]).filter(p=>others.includes(p));if(off.length)L.push(say(off.includes(S.host)?`${S.host}\u2019s computer is not connected now: nobody sees your words until it is back.`:`${C.list(off)} ${off.length>1?'are':'is'} not connected now, and will see your words once back.`));
+ const L=old.length?[say(`${C.list?C.list(old):old.join(' and ')}\u2019s Huddle version is too old for live drafts\u2014they\u2019ll only see messages once sent.`)]:[];
+ /* (not connected now: that says nothing of their Huddle's age) */const off=(sv?.away||[]).filter(p=>others.includes(p));if(off.length)L.push(say(off.includes(S.host)?`${S.host}\u2019s machine is offline\u2014nobody sees your draft until it reconnects.`:`${C.list(off)} ${off.length>1?'are':'is'} offline and will see your draft once back.`));
  /* (said when the words are shown; and where nobody can see them, in place of the control that is not there) */const un=L.length&&(mine.shown||mine.open||!sees.length)?h('div',{cls:'un9 unx9 wun9'},L):null;put0(...(un?[un]:[]),...theirs);
  /* your own box, when others type in it: their words in their colour behind your letters */
  const wrap=ta.parentElement;if(wrap&&(mine.open||mine.shown)){let bk=wrap.querySelector(':scope>.wbk9');if(!bk){bk=h('div',{cls:'wbk9','aria-hidden':'true'});wrap.insertBefore(bk,ta)}wrap.classList.add('wrel9');mine.els.add(wrap);requestAnimationFrame(()=>fill(mine,bk,ta))}};
@@ -214,7 +214,7 @@ const ch=(...L)=>{const p=h('p',{cls:'say9 ch9'},L.flatMap((x,i)=>i?[h('span',{c
  const fit=()=>{if(!p.isConnected)return;for(const d of p.querySelectorAll('.dot9'))d.style.visibility=d.nextElementSibling.offsetTop>d.previousElementSibling.offsetTop+2?'hidden':''};
  requestAnimationFrame(fit);if(window.ResizeObserver)new ResizeObserver(fit).observe(p);return p};
 /* (docs/look.md) an action is the kit's icon with its word, never an underlined word; one that goes to a place stays a link */
-const ICON9=t=>/^Open |^and \d|^and [a-z]+ more/.test(t)?null:/^Take (it )?back|^Withdraw/.test(t)?'back':/^Not now|^Do not send/.test(t)?'no':/^Stop/.test(t)?'stop':/^Follow/.test(t)?'see':/^Done/.test(t)?'ok':/^Hide/.test(t)?'off':/^End/.test(t)?'end':/^Copy/.test(t)?'copy':/^Let .*see/.test(t)?'see':/^Let /.test(t)?'hand':/join|^Join/.test(t)?'into':/^Host/.test(t)?'start':/^Write alone/.test(t)?'pen':/^Write together/.test(t)?'team':/^Write unseen/.test(t)?'off':/^Show/.test(t)?'see':/^Cancel/.test(t)?'x':null;
+const ICON9=t=>/^Open |^and \d|^and [a-z]+ more/.test(t)?null:/^Take (it )?back|^Withdraw/.test(t)?'back':/^Not now|^Do not send|^Decline/.test(t)?'no':/^Stop/.test(t)?'stop':/^Follow/.test(t)?'see':/^Done/.test(t)?'ok':/^Hide/.test(t)?'off':/^End/.test(t)?'end':/^Copy/.test(t)?'copy':/^Let .*see/.test(t)?'see':/^Let /.test(t)?'hand':/join|^Join/.test(t)?'into':/^Host/.test(t)?'start':/^(?:Write|Edit) alone/.test(t)?'pen':/^(?:Write|Edit) together/.test(t)?'team':/^Write unseen/.test(t)?'off':/^(?:Show|Share)/.test(t)?'see':/^Cancel/.test(t)?'x':null;
 const kl9=(pre,t,on,o={})=>{const i=typeof t==='string'?ICON9(t):null;if(!i)return null;const b=HUD.kit.act(i,t,on,{key:pre+':'+(o['aria-label']||t),label:o['aria-label'],more:o['aria-expanded']});for(const k of ['id','title'])if(o[k])b[k]=o[k];return b};
 const lnk=(t,f)=>kl9('wr',t,f)||h('button',{cls:'lnk',on:f},t);
 async function set(S,ta,shown,open){const b=box(S.sid,ME());
@@ -222,29 +222,29 @@ async function set(S,ta,shown,open){const b=box(S.sid,ME());
  b.shown=shown;b.open=open;
  await send({session:S.sid,owner:ME(),shown,open,whole:shown?b.doc.whole():[]});
  if(!shown){b.doc=new Doc();b.view=[];b.carets.clear();const bk=ta.parentElement?.querySelector(':scope>.wbk9');bk?.remove();ta.classList.remove('wtx9')}
- C.say(!shown?'Nobody sees your words now.':open?'They may write in your box now.':'They see your words as you write.');C.redraw()}
+ C.say(!shown?'Your draft is private again.':open?'Teammates can now edit your draft with you.':'Teammates can see your draft as you type.');C.redraw()}
 
 /* someone's words, shown to you: as they write them, in their colour, with their cursor */
 function words(b,e){const v=viewOf(b),c=b.carets.get(b.o),i=c&&Date.now()-c.at<30000?placeIn(b,c.a):-1,t=textOf(v);
  const p=e.querySelector('p');p.replaceChildren(i<0?t||'\u2026':h('span',{},t.slice(0,[...t].slice(0,i).join('').length)),i<0?'':cur(b.o,false),i<0?'':t.slice([...t].slice(0,i).join('').length))}
-function shownBox(S,b,drives){const e=h('div',{cls:'q wsh9'},h('small',{},`${b.o} writes for ${S.label||'this session'}; you see the words`),h('p',{}),
-  drives?h('div',{},h('button',{cls:'k s',on:()=>takeIn(b)},'Take in')):null);e.style.setProperty('--who',C.col(b.o));e._w=b;words(b,e);return e}
+function shownBox(S,b,drives){const e=h('div',{cls:'q wsh9'},h('small',{},`${b.o}\u2019s draft for ${S.label||'this session'} (live view)`),h('p',{}),
+  drives?h('div',{},h('button',{cls:'k s',on:()=>takeIn(b)},'Pull in')):null);e.style.setProperty('--who',C.col(b.o));e._w=b;words(b,e);return e}
 /* a box opened to you: you type in it, in your colour; its writer sends it */
 const OPEN=new Map();
 function openBox(S,b,drives){let e=OPEN.get(K(b.s,b.o));
- if(!e){const ta=h('textarea',{rows:1,maxlength:16000,'data-k':'wbox:'+b.o,'aria-label':`${b.o}\u2019s box, written together`,placeholder:`Write with ${b.o}`});
+ if(!e){const ta=h('textarea',{rows:1,maxlength:16000,'data-k':'wbox:'+b.o,'aria-label':`${b.o}\u2019s shared draft`,placeholder:`Edit with ${b.o}`});
   const wrap=h('div',{cls:'wrel9'},h('div',{cls:'wbk9','aria-hidden':'true'}),ta);
-  e=h('div',{cls:'q wop9'},h('small',{},`${b.o}\u2019s box, open to you. ${b.o} sees your words in your colour; ${b.o} sends it.`),wrap,h('div',{cls:'wtk9'}));
+  e=h('div',{cls:'q wop9'},h('small',{},`${b.o}\u2019s shared draft. Your edits appear in your color; ${b.o} sends it.`),wrap,h('div',{cls:'wtk9'}));
   ta.onkeydown=ev=>ev.stopPropagation();const fit=()=>{ta.style.height='0';ta.style.height=ta.scrollHeight+'px'};ta.oninput=fit;
   bind(b,ta);b.els.add(wrap);OPEN.set(K(b.s,b.o),e)}
  e.style.setProperty('--who',C.col(b.o));e.style.setProperty('--mine',C.col(ME()));
  const ta=e.querySelector('textarea');b.els.add(e.querySelector('.wrel9'));
- const tk=e.querySelector('.wtk9');tk.replaceChildren(drives?h('button',{cls:'k s',on:()=>takeIn(b)},'Take in'):'');
+ const tk=e.querySelector('.wtk9');tk.replaceChildren(drives?h('button',{cls:'k s',on:()=>takeIn(b)},'Pull in'):'');
  requestAnimationFrame(()=>{put(b,ta);ta.oninput?.()});return e}
 /* the driver takes someone's shown words into their own box (prototype: Take in) */
 function takeIn(b){const ta=C.$('#msg');if(!ta)return;const t=b.doc.text();if(!t.trim())return;ta.focus();const v=ta.value,sep=v&&!/\s$/.test(v)?' ':'';ta.setSelectionRange(v.length,v.length);
  /* as if typed: so a box shown or written together sends it as this person's change */
- if(!document.execCommand||!document.execCommand('insertText',false,sep+t)){ta.value=v+sep+t;ta.dispatchEvent(new Event('input'))}C.say(`${b.o}\u2019s words are in your box.`)}
+ if(!document.execCommand||!document.execCommand('insertText',false,sep+t)){ta.value=v+sep+t;ta.dispatchEvent(new Event('input'))}C.say(`Added ${b.o}\u2019s draft to your input.`)}
 
 /* while an input method composes, the session's page waits to draw again */
 W.composing=()=>document.activeElement?.dataset?.ime==='1';

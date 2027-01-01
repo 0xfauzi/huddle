@@ -278,70 +278,69 @@ impl Standing {
 /// `huddle task`: what a person does from a terminal.
 #[derive(Subcommand, Debug)]
 pub enum TaskCmd {
-    /// The tasks of your projects: asked of you, asked by you, and the others you can see
+    /// List tasks across your projects (assigned to you, requested by you, and others visible)
     List {
-        /// Only tasks in this project
+        /// Filter by project
         #[arg(long)]
         project: Option<String>,
-        /// Also those done, declined or cancelled
+        /// Include completed, declined, and cancelled tasks
         #[arg(long)]
         all: bool,
         #[arg(long)]
         json: bool,
     },
-    /// One task whole: what it is, the context it carries, and everything that happened to it
+    /// Show full details, handover context, and activity for a single task
     Show {
         id: String,
         #[arg(long)]
         json: bool,
     },
-    /// Ask someone for work: a person (`alice`) or one of their sessions (`alice/api-claude`)
+    /// Assign a task to a teammate (`alice`) or one of their sessions (`alice/api-claude`)
     Ask {
         to: String,
-        /// The title: what is asked, in a line
+        /// One-line task title
         title: Vec<String>,
-        /// What it is for
+        /// Context and goal for the task
         #[arg(long)]
         goal: Option<String>,
-        /// How to tell it is done
+        /// Acceptance criteria / how to know it's done
         #[arg(long = "done-when")]
         done_when: Option<String>,
-        /// The project (default: the one this folder's repository is in)
+        /// Project name (defaults to the current repository's project)
         #[arg(long)]
         project: Option<String>,
-        /// Reuse this key when trying again: the same key makes no second task
+        /// Idempotency key to prevent duplicate tasks on retry
         #[arg(long)]
         key: Option<String>,
         #[arg(long)]
         json: bool,
     },
-    /// Hand over work in this folder: shows the whole handover, and sends it only with --send. Change it first with
-    /// the flags, or on Huddle's page
+    /// Prepare a structured handover for work in this directory (preview only unless --send is passed)
     Handover {
         to: String,
-        /// What it is for
+        /// Goal of the work being handed over
         #[arg(long)]
         goal: String,
         #[arg(long)]
         decisions: Option<String>,
-        /// What remains to do
+        /// Remaining work to finish
         #[arg(long)]
         remaining: Option<String>,
-        /// The tests run, and how they went
+        /// Tests run and their results
         #[arg(long)]
         tests: Option<String>,
-        /// A file that matters (repeat for more)
+        /// Relevant file path (repeatable)
         #[arg(long = "file")]
         files: Vec<String>,
-        /// The title (default: the goal's first line)
+        /// Handover title (defaults to the first line of --goal)
         #[arg(long)]
         title: Option<String>,
-        /// The task it belongs to
+        /// Existing task ID this handover belongs to
         #[arg(long)]
         task: Option<String>,
         #[arg(long)]
         project: Option<String>,
-        /// Send it as shown
+        /// Send immediately instead of saving as a draft
         #[arg(long)]
         send: bool,
         #[arg(long)]
@@ -349,21 +348,21 @@ pub enum TaskCmd {
         #[arg(long)]
         json: bool,
     },
-    /// Send a handover that waits to be sent (one you or your agent prepared)
+    /// Send a draft handover
     Send { id: String },
-    /// Throw away a handover that waits to be sent
+    /// Discard a draft handover
     Discard { id: String },
-    /// Take a task asked of you
+    /// Accept a task assigned to you
     Take { id: String, words: Vec<String> },
-    /// Decline a task asked of you, with why
+    /// Decline a task assigned to you, with a reason
     Decline { id: String, words: Vec<String> },
-    /// Say how a task of yours goes
+    /// Post a progress update on a task you took
     Progress { id: String, words: Vec<String> },
-    /// Say what blocks a task of yours
+    /// Mark a task as blocked and explain why
     Blocked { id: String, words: Vec<String> },
-    /// Give the result of a task of yours: it is done
+    /// Mark a task complete and share the result
     Done { id: String, words: Vec<String> },
-    /// Cancel a task you asked for
+    /// Cancel a task you created
     Cancel { id: String, words: Vec<String> },
 }
 
@@ -524,10 +523,10 @@ pub async fn cli(link: &std::sync::Arc<crate::client::Link>, cmd: TaskCmd) -> an
         }
         let me = v["me"].as_str().unwrap_or_default();
         for (title, pick) in [
-            ("Asked of you", "for_me"),
-            ("Asked by you", "by_me"),
-            ("Handovers not sent yet", "draft"),
-            ("Others in your projects", ""),
+            ("Assigned to you", "for_me"),
+            ("Requested by you", "by_me"),
+            ("Draft handovers", "draft"),
+            ("Other project tasks", ""),
         ] {
             let these: Vec<&serde_json::Value> = ts.iter().filter(|t| t["mine"] == pick).collect();
             if these.is_empty() {
@@ -615,11 +614,11 @@ fn shown_whole(t: &serde_json::Value) -> String {
         block(&mut o, "Files", &files.join("\n"));
     }
     if let Some(ev) = t["events"].as_array().filter(|e| !e.is_empty()) {
-        let _ = writeln!(o, "What happened");
+        let _ = writeln!(o, "Activity");
         for e in ev {
             let who = if s(e, "agent").is_empty() { s(e, "by") } else { format!("{}'s {}", s(e, "by"), s(e, "agent")) };
             let w = if s(e, "words").is_empty() { String::new() } else { format!(": {}", s(e, "words")) };
-            let not = if e["counted"] == false { " (not counted: it came after it was settled)" } else { "" };
+            let not = if e["counted"] == false { " (ignored — arrived after task closed)" } else { "" };
             let _ = writeln!(
                 o,
                 "  {} {who} {}{w}{not}",
@@ -628,7 +627,7 @@ fn shown_whole(t: &serde_json::Value) -> String {
             );
         }
     }
-    let _ = writeln!(o, "Now\n  {}", s(t, "line"));
+    let _ = writeln!(o, "Status\n  {}", s(t, "line"));
     if let Some(l) = t["left"].as_str() {
         let _ = writeln!(o, "  {l}.");
     }

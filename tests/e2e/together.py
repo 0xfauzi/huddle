@@ -143,7 +143,7 @@ def in_terminal(who, args, confirm=True):
             if not chunk:
                 break
             out += chunk
-        m = re.search(rb"type this code into it: (\w{4})", out)
+        m = re.search(rb"(?:type this code into it|[Ee]nter this code(?: to (?:confirm|approve))?): (\w{4})", out)
         if m and typed is None:
             until(lambda: os.path.exists(os.path.join(H[who], "confirm-text")), 20)
             part = os.path.join(H[who], "confirm-answer.part")

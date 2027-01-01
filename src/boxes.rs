@@ -66,10 +66,10 @@ pub struct BoxDone {
 /// "1 unread, from bob", "2 unread (1 held for you), from bob and carol", "nothing unread".
 pub fn unread_words(b: &BoxRow) -> String {
     if b.unread == 0 {
-        return "nothing unread".into();
+        return "no unread messages".into();
     }
-    let held = if b.held > 0 { format!(" ({} held for you)", b.held) } else { String::new() };
-    let from = if b.from.is_empty() { String::new() } else { format!(", from {}", and_list(&b.from)) };
+    let held = if b.held > 0 { format!(" ({} held for review)", b.held) } else { String::new() };
+    let from = if b.from.is_empty() { String::new() } else { format!(" from {}", and_list(&b.from)) };
     format!("{} unread{held}{from}", b.unread)
 }
 
@@ -89,38 +89,38 @@ pub fn render(l: &BoxList, now: i64) -> String {
     let line = |b: &BoxRow| {
         let mut s = format!("  {:w$}  last used {} · {}", b.name, ago(b.last_used), unread_words(b));
         if b.listening {
-            s.push_str(" · a `huddle listen` waits on it now");
+            s.push_str(" · listening now");
         }
         if b.own {
-            s.push_str(" · your own address");
+            s.push_str(" · personal mailbox");
         }
         s + "\n"
     };
-    let mut out = format!("Your mailboxes on {}, reachable as {}/<name>:\n", l.machine, l.person);
+    let mut out = format!("Mailboxes on {}, reachable as {}/<name>:\n", l.machine, l.person);
     for b in l.boxes.iter().filter(|b| !b.away) {
         out.push_str(&line(b));
     }
     let away: Vec<&BoxRow> = l.boxes.iter().filter(|b| b.away).collect();
     if !away.is_empty() {
-        out.push_str("Put away (not in `huddle who`, their mail kept):\n");
+        out.push_str("Archived (hidden from `huddle who`, mail kept):\n");
         for b in away {
             out.push_str(&line(b));
         }
     }
     if !l.gone.is_empty() {
-        out.push_str("Names given up:\n");
+        out.push_str("Renamed or retired:\n");
         for g in &l.gone {
             match &g.to {
                 Some(to) => {
-                    out.push_str(&format!("  {}  renamed to {to} {}: its mail goes there\n", g.name, ago(g.at)))
+                    out.push_str(&format!("  {}  renamed to {to} {} (mail forwards there)\n", g.name, ago(g.at)))
                 }
-                None => out.push_str(&format!("  {}  retired {}: mail to it is refused\n", g.name, ago(g.at))),
+                None => out.push_str(&format!("  {}  retired {} (mail rejected)\n", g.name, ago(g.at))),
             }
         }
     }
     out.push_str(&format!(
-        "Change one with `{c} mailbox rename OLD NEW`, `{c} mailbox archive NAME`, `{c} mailbox restore NAME` or \
-         `{c} mailbox retire NAME`: each says first what happens to its mail.\n",
+        "Manage with `{c} mailbox rename OLD NEW`, `{c} mailbox archive NAME`, `{c} mailbox restore NAME`, or \
+         `{c} mailbox retire NAME` (previewed before applying with --yes).\n",
         c = crate::CLI
     ));
     out

@@ -137,21 +137,20 @@ pub(super) fn page_name(
 
 pub(super) fn explain(right: Right, grantee: &str, one: bool) -> String {
     // one session, or every session of the project: the words say which
-    let those = if one { "that session" } else { "those sessions" };
+    let those = if one { "this session" } else { "these sessions" };
     match right {
         Right::WatchFull => format!(
-            "Watch in full: {grantee} sees the prompts, commands, file edits and tool output of {those} as they \
-             happen, including any secrets in them. While you host {}, {grantee} can join it and also sees \
-             the agent's replies in it; {grantee}'s Huddle keeps what they saw there for as long as their computer keeps \
-             the turns of sessions they were in (30 days unless they changed it).",
-            if one { "it" } else { "one of them" }
+            "Watch in full: {grantee} can see prompts, commands, file edits, and tool output from {those} in real \
+             time, including any secrets in them. While you host {}, {grantee} can join and see the agent's replies; \
+             their machine retains history from sessions they join per their retention setting (default 30 days).",
+            if one { "it" } else { "any of them" }
         ),
         Right::Approve if one => format!(
-            "Approve commands: {grantee} may allow the deletes, commits and pushes the agent asks to run in that \
-             session, until it ends. You can still deny any request yourself, and take this back at once."
+            "Approve commands: {grantee} can approve gated commands (deletes, commits, pushes) requested in this \
+             session until it ends. You can still deny any request yourself and revoke access anytime."
         ),
-        Right::Approve => format!("Approve commands: {grantee} may answer approval requests from {those}."),
-        Right::Drive => format!("Drive: {grantee} may send prompts into {those}."),
+        Right::Approve => format!("Approve commands: {grantee} can answer gated approval requests from {those}."),
+        Right::Drive => format!("Drive: {grantee} can send prompts directly into {those}."),
     }
 }
 
@@ -279,7 +278,7 @@ impl Daemon {
             action: format!("Let {to} {} in {scope}", crate::boxes::and_list(&words)),
             command: super::confirm::ON_THE_PAGE.into(),
             body: format!(
-                "Someone at this computer asked to let {to} do {} things in {scope} for {}, until {}.\n\n{}",
+                "Someone on this machine requested {} permissions for {to} in {scope} for {} (until {}):\n\n{}",
                 plans.len(),
                 duration(minutes),
                 hhmm(until),
@@ -412,13 +411,12 @@ impl Daemon {
         if let Some(had) = had {
             let until = until.max(had.expires_at);
             return ConfirmText {
-                action: format!("Let {grantee} {plain} in {scope} for longer"),
+                action: format!("Extend {grantee}'s {plain} access on {scope}"),
                 command: format!("{CLI} grant {grantee} {r} ..."),
                 body: format!(
-                    "Someone at this computer asked to let {grantee} {plain} in {scope} again. {grantee} may \
-                     already, until {}: it would last until {} instead, as one right.\n\n{}\n\n{grantee}'s \
-                     machines that get it: {}\n\nYou can take it back at any time, on Huddle's page or \
-                     with `{CLI} revoke`.",
+                    "Extend {grantee}'s permission to {plain} on {scope}? {grantee} already has access until {} — \
+                     this extends it until {}.\n\n{}\n\n{grantee}'s machines:\n{}\n\nYou can revoke this anytime on \
+                     Huddle's page or with `{CLI} revoke`.",
                     hhmm(had.expires_at),
                     hhmm(until),
                     explain(right, grantee, plan.session.is_some()),
@@ -427,11 +425,11 @@ impl Daemon {
             };
         }
         ConfirmText {
-            action: format!("Let {grantee} {plain} in {scope}"),
+            action: format!("Grant {grantee} {plain} access on {scope}"),
             command: format!("{CLI} grant {grantee} {r} ..."),
             body: format!(
-                "Someone at this computer asked to let {grantee} {plain} in {scope} for {}, until {}.\n\n{}\n\n\
-                 {grantee}'s machines that get it: {}\n\nYou can take it back at any time, on Huddle's page or \
+                "Grant {grantee} permission to {plain} on {scope} for {} (until {}).\n\n{}\n\n\
+                 {grantee}'s machines:\n{}\n\nYou can revoke this anytime on Huddle's page or \
                  with `{CLI} revoke`.",
                 duration(plan.minutes),
                 hhmm(until),

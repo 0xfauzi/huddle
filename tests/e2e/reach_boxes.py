@@ -4,7 +4,7 @@
 
 - alice opens two mailboxes with `huddle listen --as`; bob writes to both. `huddle mailbox` says what is unread and
   from whom; a rename first says what happens to its mail, and only `--yes` does it.
-- On the page (This computer, Your mailboxes here): the sentence before the button says what happens to the mail;
+- On the page (This computer, Local mailboxes): the sentence before the button says what happens to the mail;
   Put away takes the mailbox out of `huddle who` on both sides; Bring back puts it back.
 - After a restart of alice's daemon, what was renamed and retired holds: mail bob sends to the old name reaches the
   same mailbox under its new name, and he is told; to the retired name it is refused with the reason.
@@ -46,19 +46,19 @@ try:
     says("huddle mailbox: unread and from whom", P.cli("alice", "mailbox") + sent, "review", "1 unread, from bob")
     out = P.cli("alice", "mailbox", "rename", "review", "api-review")
     says("a rename says first what happens to its mail", out, "moves with it to alice/api-review",
-         "Nothing has changed yet")
+         "No changes made yet")
     says("and nothing changed", P.cli("alice", "mailbox"), "  review ")
 
     # The page: put notes away, see it leave `who`, bring it back.
     P.open_huddle("alice")
     P.do("alice", "eval", js="HUD.nav.place('computer')")
-    P.click("alice", "Network, storage, leaving")
-    P.click("alice", "Your mailboxes here")
+    P.click("alice", "Network, storage & leaving")
+    P.click("alice", "Local mailboxes")
     P.see("alice", "where teammates write to you")
     P.click("alice", "Put away notes")
     P.see("alice", "Its 1 unread message, from bob, stays in it.")
     P.shot("alice", "boxes-put-away")
-    P.click("alice", "Put it away")
+    P.click("alice", "Archive")
     P.see("alice", "Put notes away. Its mail is kept.")
     P.check("put away: out of who for alice", "notes" not in P.cli("alice", "who"))
     P.check("put away: out of who for bob", S.until(lambda: "notes" not in P.cli("bob", "who"), 15))

@@ -255,9 +255,9 @@ pub fn check(now: &Config, key: &str, v: &Value) -> Result<Change> {
                 // Kept and said as the time it means.
                 let t = crate::config::clock(t);
                 let said = match (f, t.is_empty()) {
-                    (_, true) => format!("{p} has no quiet hours on this computer's screen."),
-                    ("quiet_from", false) => format!("{p} is quiet on this computer's screen every day from {t}."),
-                    _ => format!("{p} is quiet on this computer's screen every day until {t}."),
+                    (_, true) => format!("Quiet hours disabled for {p} on this machine."),
+                    ("quiet_from", false) => format!("Quiet hours for {p} on this machine start daily at {t}."),
+                    _ => format!("Quiet hours for {p} on this machine end daily at {t}."),
                 };
                 (if t.is_empty() { None } else { Some(toml_edit::Value::from(t)) }, false, said)
             }
@@ -265,22 +265,15 @@ pub fn check(now: &Config, key: &str, v: &Value) -> Result<Change> {
                 let b = flag(v, key)?;
                 let said = match (f, b) {
                     ("mute", true) => {
-                        format!("Nothing of {p} shows on this computer's screen. Its page still has all of it.")
+                        format!("Desktop notifications for {p} are muted. Activity still appears on the dashboard.")
                     }
-                    ("mute", false) => format!("{p} shows on this computer's screen again, as you chose."),
-                    ("waits", b) => format!("What waits for you in {p} {} on this computer's screen.", shows(b)),
-                    ("finished", b) => format!(
-                        "A session of yours in {p} that finishes its turn {} on this computer's screen.",
-                        shows(b)
-                    ),
-                    ("answers", b) => format!(
-                        "Work you asked for in {p} that is blocked, finished or declined {} on this computer's screen.",
-                        shows(b)
-                    ),
-                    (_, b) => format!(
-                        "Someone who asks you to look at or join a session in {p} {} on this computer's screen.",
-                        shows(b)
-                    ),
+                    ("mute", false) => format!("Desktop notifications for {p} are unmuted."),
+                    ("waits", b) => format!("Action-needed notifications for {p} {} on this machine.", shows(b)),
+                    ("finished", b) => {
+                        format!("Turn-finished notifications for your sessions in {p} {} on this machine.", shows(b))
+                    }
+                    ("answers", b) => format!("Task status notifications in {p} {} on this machine.", shows(b)),
+                    (_, b) => format!("Session join/view requests in {p} {} on this machine.", shows(b)),
                 };
                 (Some(b.into()), false, said)
             }
@@ -440,8 +433,8 @@ pub fn check(now: &Config, key: &str, v: &Value) -> Result<Change> {
             }
             "guide_seen" => {
                 let b = flag(v, key)?;
-                let said = if b { "has been shown on this computer" } else { "comes by itself again" };
-                (Some(b.into()), false, format!("The page's guide {said}."))
+                let said = if b { "marked as seen on this machine" } else { "will show automatically again" };
+                (Some(b.into()), false, format!("The onboarding guide is {said}."))
             }
             "notify.show" => {
                 let w = v.as_str().ok_or_else(|| anyhow!("{key}: expected names, words, plain or off"))?;
@@ -457,22 +450,16 @@ pub fn check(now: &Config, key: &str, v: &Value) -> Result<Change> {
                     false,
                     match after {
                         Show::Names => {
-                            "What is for you shows on this computer's screen with who and what, not the words anyone \
-                             wrote."
-                                .into()
+                            "Desktop notifications show who and what, without message or command contents.".into()
                         }
                         Show::Words => {
-                            "What is for you shows on this computer's screen with who and what, and the words: a \
-                             message, a command to approve."
-                                .into()
+                            "Desktop notifications include full details (messages, commands, and prompts).".into()
                         }
                         Show::Plain => {
-                            "What is for you shows on this computer's screen without its words: only that something \
-                             waits."
-                                .into()
+                            "Desktop notifications hide details—only showing that something needs attention.".into()
                         }
                         Show::Off => {
-                            "Nothing shows on this computer's screen; Huddle's page still counts what waits.".into()
+                            "Desktop notifications are off; Huddle's dashboard still shows waiting items.".into()
                         }
                     },
                 )
@@ -489,9 +476,9 @@ pub fn check(now: &Config, key: &str, v: &Value) -> Result<Change> {
                     Some(toml_edit::Value::from(n)),
                     false,
                     if n == 0 {
-                        "What is for you shows on this computer's screen again.".into()
+                        "Desktop notifications are active again on this machine.".into()
                     } else {
-                        format!("Nothing shows on this computer's screen until {}.", crate::render::hhmm(n))
+                        format!("Desktop notifications paused until {}.", crate::render::hhmm(n))
                     },
                 )
             }
@@ -501,9 +488,9 @@ pub fn check(now: &Config, key: &str, v: &Value) -> Result<Change> {
                     Some(b.into()),
                     b && !now.notify.tell_quiet,
                     if b {
-                        "Teammates who write to you while it is quiet are told until when.".into()
+                        "Teammates who message you during quiet hours are told when quiet hours end.".into()
                     } else {
-                        "Teammates who write to you while it is quiet are not told so.".into()
+                        "Teammates who message you during quiet hours won't be told you're in quiet hours.".into()
                     },
                 )
             }
@@ -513,7 +500,7 @@ pub fn check(now: &Config, key: &str, v: &Value) -> Result<Change> {
                     Some(b.into()),
                     false,
                     format!(
-                        "A session of yours in no project that finishes its turn {} on this computer's screen.",
+                        "Turn-finished notifications for sessions outside any project {} on this machine.",
                         shows(b)
                     ),
                 )

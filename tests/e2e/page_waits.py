@@ -286,12 +286,12 @@ def part_waits():
         P.check("... and once the whole change was seen, Allow once can be pressed", on is True, on)
         time.sleep(1)  # (an answer counts once the request has been in sight a moment)
         P.click("alice", "Do not allow")
-        P.see("alice", "It wants to change this file", ms=20000, not_=True)
+        P.see("alice", "Wants to edit this file", ms=20000, not_=True)
 
         # ---- an edit between lines it keeps: the change reads as a change, the kept lines as kept ----
         P.fill("alice", "What should Claude do?", "INSERT: src/lib.rs 2")
         P.click("alice", "Send to Claude")
-        P.see("alice", "It wants to change this file", ms=30000)
+        P.see("alice", "Wants to edit this file", ms=30000)
         df = js(P, "alice", "[...document.querySelectorAll('#stop .df div')].map(d=>[d.className,d.textContent])")
         P.check("an edit shows only what changes as added (the lines it keeps stay plain, not removed and added again)",
                 df and [c for c, _ in df].count("ad") == 3 and not any(c == "rm" for c, _ in df)
@@ -299,7 +299,7 @@ def part_waits():
         P.shot("alice", "edit-kept")
         time.sleep(1)
         P.click("alice", "Do not allow")
-        P.see("alice", "It wants to change this file", ms=20000, not_=True)
+        P.see("alice", "Wants to edit this file", ms=20000, not_=True)
 
         # ---- gate: carol's five minutes, and a wait that ends when the hook stops ----
         P.fill("alice", "What should Claude do?", "RUN: ls -la src")
@@ -382,7 +382,7 @@ def part_waits():
         P.click("alice", "Session")
         P.fill("alice", "What should Claude do?", "INSERT: src/lib.rs 2")
         P.click("alice", "Send to Claude")
-        P.see("alice", "It wants to change this file", ms=30000)
+        P.see("alice", "Wants to edit this file", ms=30000)
         P.click("bob", "Session")
         P.fill("bob", "Suggest something to alice", "Also check the README.")
         P.click("bob", "Suggest to alice")
@@ -405,7 +405,7 @@ def part_waits():
         P.see("alice", "Do not allow", ms=20000)
         time.sleep(1.2)
         P.click("alice", "Do not allow")
-        P.see("alice", "It wants to change this file", ms=20000, not_=True)
+        P.see("alice", "Wants to edit this file", ms=20000, not_=True)
         P.click("alice", "Session")
         P.click("alice", "Let drive", ms=20000)
         w = P.confirm("alice")

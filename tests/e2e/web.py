@@ -175,7 +175,7 @@ def one_shot(who, args):
             if not chunk:
                 break
             out += chunk
-        m = re.search(rb"type this code into it: (\w{4})", out)
+        m = re.search(rb"(?:type this code into it|[Ee]nter this code(?: to (?:confirm|approve))?): (\w{4})", out)
         if m and not answered:
             answered = True
             write_answer(who, "confirm\n" + m.group(1).decode())
@@ -881,7 +881,7 @@ try:
                              stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         g.stdin.write(json.dumps(call).encode())
         g.stdin.close()
-        row = "[...document.querySelectorAll('#proj .sess .en')].find(e=>e.innerText.includes('asks for your approval'))"
+        row = "[...document.querySelectorAll('#proj .sess .en')].find(e=>e.innerText.includes('requested approval'))"
         check(f"alice's request shows on her session's strand on bob's page ({allow})",
               B.wait("bob", f"!!{row} && {row}.innerText.includes('page-{allow}')", 30)
               and B.js("bob", "!document.querySelector('#stray')"), B.js("bob", "document.body.innerText.slice(0,1500)"))

@@ -47,10 +47,8 @@ pub async fn from_entry(link: &Arc<Link>) -> i32 {
         Ok(f) => f,
         Err(e) => {
             let why = crate::util::one_line(&format!("{e:#}"), 400);
-            failed(&format!(
-                "Huddle is not running here, and it did not start, so its page cannot open. It said: {why}"
-            ))
-            .await;
+            failed(&format!("Huddle isn't running and failed to start, so its page couldn't open.\n\nDetails: {why}"))
+                .await;
             return 1;
         }
     };
@@ -62,10 +60,10 @@ pub async fn from_entry(link: &Arc<Link>) -> i32 {
         Ok(()) => 0,
         Err(why) => {
             alert(
-                "Huddle's page did not open",
+                "Couldn't open Huddle page",
                 &format!(
-                    "Huddle runs, but no browser took its page ({why}). Within a minute, open this file in your \
-                     browser:\n\n{file}"
+                    "Huddle is running, but couldn't launch your browser ({why}). Open this file in your browser \
+                     within a minute:\n\n{file}"
                 ),
             );
             1
@@ -94,18 +92,15 @@ async fn failed(what: &str) {
     let report = crate::doctor::default_report();
     let wrote = matches!(tokio::time::timeout(REPORT_WAIT, crate::doctor::write_report(&report)).await, Ok(Ok(())));
     let tilde = |p: &std::path::Path| crate::util::tilde(&p.display().to_string());
-    let mut text = format!("{what}\n\nWhat Huddle did is in its log: {}.", tilde(&paths::log()));
+    let mut text = format!("{what}\n\nLog file: {}.", tilde(&paths::log()));
     if wrote {
-        text.push_str(&format!(
-            " A report of what it checked on this computer is in {}. Read it before you send it to anyone.",
-            tilde(&report)
-        ));
+        text.push_str(&format!(" A diagnostic report was saved to {} (review it before sharing).", tilde(&report)));
     }
     text.push_str(&format!(
-        "\n\nTo look again, open a terminal and run `{} doctor`. Opening Huddle from your applications tries again.",
+        "\n\nRun `{} doctor` in a terminal to diagnose, or open Huddle from Applications to try again.",
         crate::CLI
     ));
-    alert("Huddle could not open", &text);
+    alert("Couldn't open Huddle", &text);
 }
 
 /// A message in a window of the system's own, with one button: osascript on macOS, PowerShell on Windows, zenity or

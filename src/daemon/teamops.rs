@@ -1444,7 +1444,10 @@ mod tests {
         let old: Request = serde_json::from_str(r#"{"op":"set_relay"}"#).unwrap();
         let Request::SetRelay { url, relays } = old else { panic!() };
         assert!(
-            asked_relay(url, relays, crate::render::NO_PUBLIC_RELAY).unwrap_err().to_string().contains("no longer")
+            asked_relay(url, relays, crate::render::NO_PUBLIC_RELAY)
+                .unwrap_err()
+                .to_string()
+                .contains("doesn't use public relays")
         );
     }
 

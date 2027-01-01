@@ -296,9 +296,9 @@ def story(P):
     P.check("bob is in alice's team", "alice" in P.cli("bob", "team"), P.cli("bob", "team"))
     P.check("alice's list says bob on xps opened it", (state_of(a, inv).get("by") or {}).get("person") == "bob"
             and state_of(a, inv)["by"]["machine"] == "xps" and state_of(a, inv)["state"] == "opened", state_of(a, inv))
-    S.until(lambda: "came in by your invitation" in P.cli("alice", "team"), 30)
+    S.until(lambda: "joined via your invite" in P.cli("alice", "team"), 30)
     P.check("alice's team says bob came in by her invitation, not that words were compared",
-            "came in by your invitation" in P.cli("alice", "team") and "verified" not in
+            "joined via your invite" in P.cli("alice", "team") and "verified" not in
             [l for l in P.cli("alice", "team").splitlines() if "bob" in l][0].lower(), P.cli("alice", "team"))
     b = S.until(lambda: _page_or_none(P, "bob"), 60)
     last = {}
@@ -419,7 +419,7 @@ def story(P):
     S.until(lambda: "ipad" in P.cli("alice", "team"), 60)
     tm = P.cli("alice", "team")
     P.check("once bob adds a computer, the invitation no longer vouches for him",
-            "came in by your invitation" not in [l for l in tm.splitlines() if "bob" in l][0], tm)
+            "joined via your invite" not in [l for l in tm.splitlines() if "bob" in l][0], tm)
     b2 = Page(P, "bob2")
     r = b2.post("/api/join", {"host": "alice", "session": session})
     P.check("and his second computer cannot join the session", not (r.get("joined") or {}).get("joined"), r)
@@ -459,7 +459,7 @@ def story(P):
     S.until(lambda: "xps" in P.cli("alice", "team"), 60)
     tm = P.cli("alice", "team")
     P.check("bob's entry changed: the invitation no longer vouches for him",
-            "came in by your invitation" not in tm, tm)
+            "joined via your invite" not in tm, tm)
     b = S.until(lambda: _page_or_none(P, "bob"), 60)
     r = b.post("/api/join", {"host": "alice", "session": session})
     P.check("and the rights it gave do not hold for the new entry", not (r.get("joined") or {}).get("joined"), r)

@@ -1,28 +1,28 @@
-name: Something is broken
-description: Huddle did something wrong, or did nothing
+name: Bug report
+description: Report broken behavior or unexpected failures in Huddle
 body:
   - type: textarea
     id: what
     attributes:
       label: What happened, and what did you expect?
-      description: What you pressed or typed, and what you saw. A picture helps. Leave out team links, prompts and anything private.
+      description: Describe what you ran or clicked and what you observed. Screenshots help. Please redact team links, prompts, and any private data.
     validations:
       required: true
   - type: textarea
     id: doctor
     attributes:
-      label: What `huddle doctor` says
-      description: It names your team, its people and computers. Read it and take out what you do not want to be public.
+      label: Output of `huddle doctor`
+      description: This includes your team, member names, and machine names. Review it and remove anything you don't want public.
       render: text
   - type: input
     id: where
     attributes:
-      label: Your system, browser and agent
+      label: OS, browser, and agent
       placeholder: macOS 15, Safari, Claude Code 2.1
     validations:
       required: true
   - type: dropdown
     id: reach
     attributes:
-      label: How do your computers reach each other?
-      options: [One network, A VPN, Our own relay, Only my computer, I do not know]
+      label: How do your machines connect?
+      options: [Same network, VPN, Self-hosted relay, Single machine only, Not sure]

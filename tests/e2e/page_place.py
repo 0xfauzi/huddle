@@ -187,7 +187,7 @@ def part_next():
         time.sleep(1)
         P.fill("alice", "What should Claude do?", "Wait a while\nRUN: sleep 14; echo waited")
         P.click("alice", "Send to Claude")
-        P.see("alice", "It wants to run", ms=30000)
+        P.see("alice", "Wants to run", ms=30000)
         time.sleep(1)
         P.click("alice", "Allow once")
         P.see("alice", "Claude is working")

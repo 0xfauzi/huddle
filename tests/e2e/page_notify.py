@@ -186,7 +186,7 @@ def part():
         P.check("by default, her finished turn does not reach her screen",
                 not any("finished its turn" in l for l in shown(P, "alice")), shown(P, "alice"))
         panel(P, "alice")
-        P.check("the switch says her finished turns show", choose(P, "alice", "A turn of yours ends", True))
+        P.check("the switch says her finished turns show", choose(P, "alice", "Your session finishes a turn", True))
         cfg = text_of(os.path.join(P.hh("alice"), "config.toml"))
         P.check("the choice is kept on alice's computer only, for project api", "[notify.projects.api]" in cfg
                 and "finished = true" in cfg and "notify" not in text_of(os.path.join(P.hh("bob"), "config.toml")), cfg)
@@ -249,7 +249,7 @@ def part():
 
         # ---- bob chooses not to be shown what becomes of work he asked for: his page says it all the same ----
         panel(P, "bob")
-        P.check("the switch says work he asked for does not show", choose(P, "bob", "Work you asked for moves on", False))
+        P.check("the switch says work he asked for does not show", choose(P, "bob", "Task updates", False))
         pictures(P, "bob", "answers")
         P.check("the choice is kept on bob's computer", "answers = false" in text_of(os.path.join(P.hh("bob"), "config.toml")),
                 text_of(os.path.join(P.hh("bob"), "config.toml")))

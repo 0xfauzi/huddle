@@ -19,16 +19,16 @@ async function set(name,what,value){ui.bad=null;const r=await D.ask('ntf:'+name+
 /* the panel's part: a heading and its switches (ended: nothing to choose) */
 N.section=(P,o={})=>{if(o.ended)return[];const name=P.name,v=load(name),g=got.get(name);
  const out=[],K=HUD.kit;
- if(!v){out.push(h('h3',{cls:'h9'},'On this computer\u2019s screen'));out.push(D.say(g?.err||'Reading what you chose here.',g?.err?'m':'m slow3r'));return out}
+ if(!v){out.push(h('h3',{cls:'h9'},'Desktop notifications'));out.push(D.say(g?.err||'Loading notification settings\u2026',g?.err?'m':'m slow3r'));return out}
  const sw=(what,icon,word)=>K.sw({key:`ntf:${name}:${what}`,icon,word,on:v[what],set:x=>set(name,what,x)}),quiet=!!(v.quiet_from&&v.quiet_to&&v.quiet_from!==v.quiet_to);
  /* the two ends of the quiet hours are kept one after the other, the second only when the first was */
  const hours=async(a,b)=>{if(a!==v.quiet_from&&!await set(name,'quiet_from',a))return;if(b!==v.quiet_to)await set(name,'quiet_to',b)};
- out.push(h('div',{cls:'ntf9'},h('h3',{cls:'h9'},K.sw({key:`ntf:${name}:mute`,head:1,word:'On this computer\u2019s screen',on:!v.mute,set:x=>set(name,'mute',!x)})),
-  K.fold(`ntf:${name}:all`,!v.mute,sw('waits','hold','Something waits for you'),sw('asks','invite','Someone asks you to look or to join'),sw('finished','end','A turn of yours ends'),sw('answers','flag','Work you asked for moves on'),
+ out.push(h('div',{cls:'ntf9'},h('h3',{cls:'h9'},K.sw({key:`ntf:${name}:mute`,head:1,word:'Desktop notifications',on:!v.mute,set:x=>set(name,'mute',!x)})),
+  K.fold(`ntf:${name}:all`,!v.mute,sw('waits','hold','Something is waiting for you'),sw('asks','invite','Someone asks to join or look'),sw('finished','end','Your session finishes a turn'),sw('answers','flag','Task updates'),
    K.sw({key:`ntf:${name}:quiet`,icon:'moon',word:'Quiet hours',on:quiet,set:x=>x?hours('22:00','08:00'):hours('','')}),
    K.fold(`ntf:${name}:hours`,quiet,K.span({key:`ntf:${name}:span`,label:'Quiet hours',from:v.quiet_from,to:v.quiet_to,set:hours})))));
  if(ui.bad&&ui.bad.name===name)out.push(D.bad(ui.bad.t,true));
  /* what this does not change, said once something that waits is off (a turn's end waits for no one; quiet for an hour is on This computer) */
- if(v.show==='off'||v.quiet_until>Date.now()||v.mute||quiet||['waits','asks','answers'].some(k=>!v[k]))out.push(D.say(v.show==='off'?'This computer shows nothing on its screen at all now: This computer, What is for you.':v.quiet_until>Date.now()?`This computer is quiet until ${C.hm(v.quiet_until)}.`:v.mute?`Nothing of ${name} shows. It still waits on this page.`:'What is off still waits on this page.','m'));
+ if(v.show==='off'||v.quiet_until>Date.now()||v.mute||quiet||['waits','asks','answers'].some(k=>!v[k]))out.push(D.say(v.show==='off'?'Desktop notifications are currently disabled under This machine \u2192 Notifications.':v.quiet_until>Date.now()?`Notifications are snoozed until ${C.hm(v.quiet_until)}.`:v.mute?`Notifications for ${name} are muted. Items still appear on this page.`:'Muted items still appear on this page.','m'));
  return out};
 }

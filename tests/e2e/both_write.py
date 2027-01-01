@@ -236,11 +236,11 @@ try:
     P.open_huddle("bob", scale=L.SCALE)
     P.click("bob", "Join", ms=30000)
     P.click("bob", "Open", ms=30000)
-    # 8. bob suggests while he only watches; alice turns it down: both read Turn down.
+    # 8. bob suggests while he only watches; alice turns it down: both read Decline.
     L.send(P, "bob", "Try a smaller fix", suggest=True)
-    P.click("alice", "Turn down bob\u2019s suggestion", ms=20000)
+    P.click("alice", "Decline bob\u2019s suggestion", ms=20000)
     P.fill("alice", "Why, bob sees it", "not this time")
-    P.click("alice", "Turn down")
+    P.click("alice", "Decline")
     check("alice reads she turned it down", until(lambda: "Turned down bob\u2019s suggestion" in P.text("alice"), 10), P.text("alice")[-600:])
     check("bob reads alice turned it down", until(lambda: "alice turned down your suggestion: not this time" in view("bob"), 15), view("bob")[-900:])
     # 9. bob leaves: the time, the turns kept, and a way back.

@@ -164,7 +164,7 @@ mod mac {
             Some(t) => items.push(Box::new(info(&format!("{t} · you're {}", v.me)))),
             None => {
                 items.push(Box::new(info("Not in a team yet")));
-                items.push(Box::new(info("Open Huddle to start a team or join one")));
+                items.push(Box::new(info("Open Huddle to create or join a team")));
             }
         }
         items.push(Box::new(sep()));
@@ -195,7 +195,7 @@ mod mac {
                 }
             }
             if *without > 0 {
-                let _ = sub.append(&info(&format!("+ {without} without Huddle")));
+                let _ = sub.append(&info(&format!("+ {without} not connected to Huddle")));
             }
             let _ = sub.append(&sep());
             let _ = sub.append(&info("Click a session to copy its address"));
@@ -219,7 +219,7 @@ mod mac {
             (true, Some(l), Some(r), _) => format!("{l} {r}ms"),
             (true, ..) => "connected".into(),
             (false, _, _, Some(t)) => format!("offline {}", util::ago(t, util::now_ms())),
-            _ => "not seen yet".into(),
+            _ => "never seen".into(),
         }
     }
 

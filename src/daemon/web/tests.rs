@@ -228,7 +228,7 @@ fn an_address_huddle_does_not_answer_to_is_named_with_the_setting_that_would() {
     let text = String::from_utf8_lossy(&body);
     assert!(text.contains("ws.example.com&lt;b&gt;") && !text.contains("<b>"), "{text}");
     assert!(text.contains("huddle up --origin https://"), "{text}");
-    assert!(text.contains("Never give it an address other pages share"), "{text}");
+    assert!(text.contains("Never allow a hostname shared with other web apps"), "{text}");
 }
 
 #[test]
@@ -935,10 +935,10 @@ async fn every_new_route_takes_only_its_own_fields() {
     assert_eq!(r.await.unwrap().status(), StatusCode::BAD_REQUEST);
     let both = br#"{"to":"bob","right":"drive","project":"api","session":"s","minutes":5}"#;
     let v = body_of(d.web_actions_post(TOKEN, 0, "/api/rights/give", both).await.unwrap()).await;
-    assert!(v["error"].as_str().unwrap().contains("no team") && v["why"] == "team", "{v}");
+    assert!(v["error"].as_str().unwrap().contains("isn't in a team") && v["why"] == "team", "{v}");
     // Before a team: plain refusals, nothing done.
     let v = body_of(d.web_actions_get("/api/people", &HashMap::new()).await.unwrap()).await;
-    assert!(v["error"].as_str().unwrap().contains("no team"), "{v}");
+    assert!(v["error"].as_str().unwrap().contains("isn't in a team"), "{v}");
 }
 
 #[tokio::test]
@@ -1030,7 +1030,7 @@ async fn additions_to_a_project_share_one_window_that_names_them_all() {
         "tablet",
         "air",
         "acme/web",
-        "Let bob change project web",
+        "Make bob an admin of project web",
         ONLY_IF_TEXT,
     ] {
         assert!(text.contains(said), "{said} in:\n{text}");
@@ -1060,7 +1060,7 @@ async fn additions_to_a_project_share_one_window_that_names_them_all() {
     assert!(v["confirm"].is_null() && v["error"].is_string(), "{v}");
 }
 
-const ONLY_IF_TEXT: &str = "Confirm only if you just asked for this on your Huddle page.";
+const ONLY_IF_TEXT: &str = "Confirm only if you just requested this on your Huddle page.";
 
 #[test]
 fn rules_that_ask_no_less_are_told_apart() {
@@ -1159,7 +1159,7 @@ async fn a_computer_that_joins_while_the_window_is_open_is_not_let_in_unnamed() 
     let said = seen.lock().unwrap().join("\n");
     assert!(said.contains("air") && !said.contains("pi"), "{said}");
     assert_eq!(done.state, crate::proto::ConfirmState::Refused, "{}", done.message);
-    assert!(done.message.contains("changed while the window was open"), "{}", done.message);
+    assert!(done.message.contains("changed while the confirmation dialog was open"), "{}", done.message);
     let p = w.a.team_state().unwrap().project("web").unwrap();
     assert!(!p.people.contains_key("carol"), "carol came in with a computer the window did not name");
 }
@@ -1181,7 +1181,7 @@ async fn rules_added_while_the_window_is_open_are_not_taken_away_unsaid() {
     *typed.lock().unwrap() = v["confirm"]["code"].as_str().unwrap_or_else(|| panic!("{v}")).to_string();
     let done = w.a.confirm_wait(v["confirm"]["ticket"].as_str().unwrap(), 10).await.unwrap();
     assert_eq!(done.state, crate::proto::ConfirmState::Refused, "{}", done.message);
-    assert!(done.message.contains("changed while the window was open"), "{}", done.message);
+    assert!(done.message.contains("updated while the confirmation dialog was open"), "{}", done.message);
     let rules = w.a.gate_shown().policies.into_iter().find(|p| p.name == "api").map(|p| p.rules);
     assert_eq!(rules.map(|r| r.len()), Some(2), "the rules stay");
 }
@@ -1270,7 +1270,7 @@ async fn a_restart_now_is_not_mixed_with_a_change_that_waits_for_the_window() {
     let before = std::fs::read(crate::paths::config()).ok();
     let body = json!({ "changes": { "lan": false, "share_paths": true } });
     let v = body_of(d.web_actions_post(TOKEN, 0, "/api/settings", body.to_string().as_bytes()).await.unwrap()).await;
-    assert!(v["error"].as_str().is_some_and(|e| e.contains("one after the other")), "{v}");
+    assert!(v["error"].as_str().is_some_and(|e| e.contains("Apply them separately")), "{v}");
     assert!(v["confirm"].is_null() && v["restart"].is_null(), "{v}");
     assert_eq!(std::fs::read(crate::paths::config()).ok(), before, "nothing written");
     assert!(seen.lock().unwrap().is_empty());
@@ -1492,7 +1492,10 @@ fn the_page_knows_beforehand_whether_a_window_can_open() {
     assert_eq!(window_state(&w(Some(&exe), None)), json!({ "ok": true, "why": null }));
     let none = window_state(&w(None, None));
     assert_eq!(none["ok"], json!(false));
-    assert!(none["why"].as_str().unwrap().contains("no zenity"), "{none}");
+    assert!(
+        none["why"].as_str().unwrap().contains("zenity") && none["why"].as_str().unwrap().contains("wasn't found"),
+        "{none}"
+    );
     // A stand-in named but not there opens nothing either.
     assert_eq!(window_state(&w(Some("/nonexistent/asker"), None))["ok"], json!(false));
     let headless = window_state(&w(Some(&exe), Some("no display: DISPLAY and WAYLAND_DISPLAY are not set")));

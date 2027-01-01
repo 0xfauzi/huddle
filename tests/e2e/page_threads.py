@@ -121,9 +121,9 @@ def body():
     r3b = send(b1, A, "Second look: reuse one buffer for every token, which halves the time.", q3)
     th = until(lambda: (lambda x: x if len(x) == 2 and x[1]["more"] else None)(threads()), 20) or threads()
     P.check("mixed: two threads, each question with its answers, folded to the last",
-            len(th) == 2 and "flaky login" in th[0]["q"] and "parser change" in th[1]["q"] and "Show both answers" in th[1]["more"], th)
+            len(th) == 2 and "flaky login" in th[0]["q"] and "parser change" in th[1]["q"] and "Show both replies" in th[1]["more"], th)
     P.shot("alice", "mixed")
-    press("alice", "Show both answers")
+    press("alice", "Show both replies")
     th = threads()
     P.check("opened, the thread shows all its answers", th and th[-1]["a"] == 2, th)
     time.sleep(1)  # (the rows glide to their place first)
@@ -184,8 +184,8 @@ def body():
         js("alice", "document.querySelector('#side .talk')?.innerText||''")), 20) or ""
     th = [x for x in threads() if "flaky login" in x["q"]]
     P.check("bob answers the same question from his second computer: it joins that question's thread, saying from where",
-            "other laptop" in t and " on xps2, " in t and th and "Show both answers" in th[0]["more"], [out[-200:], th, t[-500:]])
-    press("alice", "Show both answers")
+            "other laptop" in t and " on xps2, " in t and th and "Show both replies" in th[0]["more"], [out[-200:], th, t[-500:]])
+    press("alice", "Show both replies")
     time.sleep(1)  # (the rows glide to their place: the lines meet the dots once they stand)
     j = js("alice", JOINS)
     P.check("threads opened and moved: each line still ends in its dots", j and len(j) == 2 and all(

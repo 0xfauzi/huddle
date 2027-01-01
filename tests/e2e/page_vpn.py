@@ -5,7 +5,7 @@
 Two network namespaces stand for two computers at two homes: each has a home network of its own (with the same address,
 as homes do) and they can reach each other only over an interface called tailscale0 with addresses of 100.64.0.0/10,
 packets of 1280 bytes and no multicast, as Tailscale gives them. No relay, no other server. It is not Tailscale itself.
-alice chooses "We use a VPN" with none on, turns it on, looks again and starts the team; bob reads the link before the
+alice chooses "Mesh VPN" with none on, turns it on, looks again and starts the team; bob reads the link before the
 VPN is on (the page says so), turns it on and joins. `--cut` also takes the VPN away and gives it back, and says how
 long each took to show (about a minute more). Needs Linux, root and `ip`. Pictures: HUDDLE_STORY_SHOTS.
 """
@@ -74,14 +74,14 @@ def main():
         ps.subprocess.run, ps.Browser = inside, Browsers
         P = ps.Part("vpn", {"alice": "mbp", "bob": "xps"})
         P.open_huddle("alice")
-        P.see("alice", "Work with someone in Claude Code.")
+        P.see("alice", "Pair with teammates in Claude Code.")
         P.fill("alice", "Your name", "alice")
         P.click("alice", "Start a session", loose=True)
         P.click("alice", "Start a team without a session")
         P.fill("alice", "Team name", "acme")
         P.click("alice", "Next")
-        P.click("alice", "We use a VPN", loose=True)
-        P.see("alice", "Huddle sees no VPN on this computer.")
+        P.click("alice", "Mesh VPN", loose=True)
+        P.see("alice", "No VPN detected on this machine.")
         P.shot("alice", "vpn-none")
         vpn("alice", True)
         P.click("alice", "Look again")
@@ -92,12 +92,12 @@ def main():
         P.B("size", "alice", width=1440, height=900)
         P.click("alice", "Start acme")
         P.see("alice", "acme has started.", ms=60000)
-        P.see("alice", "They turn on your VPN first.")
+        P.see("alice", "They\u2019ll need your VPN connected first.")
         link = re.search(r"hd1-\S+", P.cli("alice", "link"))[0]
         P.open_huddle("bob")
         P.fill("bob", "Your name", "bob")
         P.click("bob", "Open an invitation", loose=True)
-        P.fill("bob", "Invitation, team link or four words", link)
+        P.fill("bob", "Invite, team link, or four words", link)
         P.see("bob", "acme connects over a VPN, and Huddle sees none on this computer.")
         P.shot("bob", "vpn-join")
         vpn("bob", True)

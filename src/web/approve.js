@@ -37,14 +37,14 @@ HUD.approve={
   return h('p',{cls:'did9 blk ap9d'},`${who} ${e.outcome==='approved'?'allowed':'did not allow'} it at ${C.hm(it[i].at)}.`,g?h('span',{cls:'mono all9'},String(g.shown||'')):null)}return null},
  todo(S,o){if(!S.live)return[];const done=HUD.approve.last(S);if(!o.me)return done?[done]:[];const d=state(S.sid),cd=C.CODES.get(S.sid);const out=[];
   if(done)out.push(done);
-  if(cd?.hand)out.push(h('div',{cls:'cw9b ap9c',role:'status'},h('strong',{cls:'mono'},cd.code),h('p',{},`Type this code into the window Huddle opened. Then ${cd.hand} answers the ${RULES} Claude asks to run here.`)));
+  if(cd?.hand)out.push(h('div',{cls:'cw9b ap9c',role:'status'},h('strong',{cls:'mono'},cd.code),h('p',{},`Enter this code in Huddle\u2019s confirmation dialog. ${cd.hand} will then approve ${RULES} that Claude requests here.`)));
   const band9=!!S.info?.together;
   if(d?.hand&&band9&&(S.info?.writers||[]).some(w=>w.person===d.hand.to))return out;
-  if(d?.hand){const p=d.hand.to;out.push(ofWho(h('div',{cls:'q ap9h'},h('p',{},`${p} answers the ${RULES} ${S.ag} asks to run here, until this session ends or ${C.hm(d.hand.until)}. You can still deny any of them yourself.`),h('div',{},HUD.kit.act('back','Take it back',()=>unhand(S),{key:'ap9u:'+S.sid}))),p));return out}
+  if(d?.hand){const p=d.hand.to;out.push(ofWho(h('div',{cls:'q ap9h'},h('p',{},`${p} approves ${RULES} that ${S.ag} requests here until this session ends or ${C.hm(d.hand.until)}. You can still deny any request yourself.`),h('div',{},HUD.kit.act('back','Revoke',()=>unhand(S),{key:'ap9u:'+S.sid}))),p));return out}
   if(cd?.hand)return out;
   /* the window closed without a yes: said here, where it was asked and where its code stood */if(C.ANSWERED?.get(S.sid)?.hand){const no=C.winNoEl(S.sid);if(no)out.push(no)}
   const guests=(S.info?.people||[]).filter(q=>q.name!==S.host&&q.connected!==false).map(q=>q.name).filter(p=>!band9||(S.info?.older||[]).includes(p)/* (the others: the band at their row) */).slice(0,2);
-  if(guests.length)out.push(h('div',{cls:'ap9l'},...guests.map(p=>HUD.kit.act('hand',`Let ${p} answer for you`,()=>hand(S,p),{key:`ap9h:${S.sid}:${p}`,tip:`${p} answers the ${RULES} Claude asks to run here`}))));
+  if(guests.length)out.push(h('div',{cls:'ap9l'},...guests.map(p=>HUD.kit.act('hand',`Let ${p} approve`,()=>hand(S,p),{key:`ap9h:${S.sid}:${p}`,tip:`${p} approves ${RULES} that Claude requests here`}))));
   return out},
  /* a request the host let a teammate answer (Event::Gate of a handed session): null for one this does not draw */
  gate(S,q,o){const who=q.who,all=q.all||[who];if(!all.includes(who))return null;const d=state(S.sid);
@@ -52,26 +52,26 @@ HUD.approve={
   /* a rule of the project asks them, the host handed nothing over: page.js draws it, with how long it waits */if(o.me&&!q.handed)return null;
   if(o.me){/* the host: who answers it, and Deny, which is always there */
    /* drawn as the drawing (8b): in black, as the request it is, with Deny, which is always there; taking the right back stays under the people once it is answered */
-   return h('section',{id:'stop',cls:'stop ap9a ap9g','aria-label':`A request ${who} answers`},h('h3',{},`${who} answers this one. ${S.ag} waits.`),cmd(),h('div',{cls:'btns ap9b'},btn('Deny',()=>o.act({act:'answer',request:q.id,hash:'',answer:{decision:'deny',message:''}}),'k o',{id:'no'})),h('p',{cls:'also'},`You let ${who} allow what ${S.ag} asks to run in ${S.L?.label||S.s?.label||'this session'} until it ends. You can still deny it yourself.`))}
+   return h('section',{id:'stop',cls:'stop ap9a ap9g','aria-label':`Request for ${who} to approve`},h('h3',{},`Waiting on ${who} to approve.`),cmd(),h('div',{cls:'btns ap9b'},btn('Deny',()=>o.act({act:'answer',request:q.id,hash:'',answer:{decision:'deny',message:''}}),'k o',{id:'no'})),h('p',{cls:'also'},`You delegated approvals in ${S.L?.label||S.s?.label||'this session'} to ${who} until the session ends. You can still deny this request yourself.`))}
   if(!all.includes(C.me()))return null;
   /* the one asked: in black, with what led to it, as the host's Huddle says; only the window allows */
   const ask=(C.view()?.waiting||[]).find(w=>w.kind==='approval'&&w.session===S.sid)||(C.view()?.waiting||[]).find(w=>w.kind==='approval'&&String(w.from).startsWith(S.host+'/'));
   const ctx=ask?(d?.asks||[]).find(a=>a.id===ask.id):null;const turn=S.turns.at(-1),own=turn?.by===C.me();
   const cd=C.CODES.get(S.sid),win=ask&&cd?.approval===ask.id;
-  const nt=h('input',{cls:'f9 sm ap9n','aria-label':`A word for ${S.host}`,placeholder:`A word for ${S.host}, if you deny`,maxlength:500});if(ask){nt.value=NOTE.get(ask.id)||'';nt.oninput=()=>NOTE.set(ask.id,nt.value);nt.onkeydown=e=>{e.stopPropagation();if(e.key==='Enter')refuse(S,ask.id)}}
+  const nt=h('input',{cls:'f9 sm ap9n','aria-label':`Optional note for ${S.host}`,placeholder:`Optional note for ${S.host} if denying`,maxlength:500});if(ask){nt.value=NOTE.get(ask.id)||'';nt.oninput=()=>NOTE.set(ask.id,nt.value);nt.onkeydown=e=>{e.stopPropagation();if(e.key==='Enter')refuse(S,ask.id)}}
   const left=q.deadline?Math.max(0,Math.round((q.deadline-Date.now())/60000)):0;
   /* data-fy: shown here, so the line of what waits (told.js) does not say it a second time */
-  return h('section',{id:'stop',cls:'stop ap9a','aria-label':'A request for you to answer',...(ask?{'data-fy':`approval:${ask.id}`}:{})},
-   h('h3',{},`${S.host}\u2019s ${S.ag} wants to run, in ${own?'your':(turn?.by||S.host)+'\u2019s'} turn`),cmd(),
+  return h('section',{id:'stop',cls:'stop ap9a','aria-label':'Approval request for you',...(ask?{'data-fy':`approval:${ask.id}`}:{})},
+   h('h3',{},`${S.host}\u2019s ${S.ag} wants to run this (${own?'your':(turn?.by||S.host)+'\u2019s'} turn)`),cmd(),
    /* one paragraph, as drawn: whose prompt it came from, then what the turn did before it */
-   ctx?.prompt||ctx?.so_far?.length?h('p',{cls:'ln1'},[ctx?.prompt?`Asked for: ${ctx.prompt} (${own?'your':(turn?.by||S.host)+'\u2019s'} prompt)`:null,ctx?.so_far?.length?`This turn so far: ${ctx.so_far.join(', ')}.`:null].filter(Boolean).join(' ')):null,
-   ctx?.reason?h('p',{cls:'ln1'},`${S.ag} says why: ${ctx.reason}`):null,
-   win?h('div',{cls:'cw9b',role:'status'},h('strong',{cls:'mono'},cd.code),h('p',{},`Type this code into the window Huddle opened. It shows the command whole, with the prompt it came from. A note you write there goes to ${S.host}.`)):null,
+   ctx?.prompt||ctx?.so_far?.length?h('p',{cls:'ln1'},[ctx?.prompt?`Prompt: ${ctx.prompt} (${own?'yours':turn?.by||S.host})`:null,ctx?.so_far?.length?`Turn so far: ${ctx.so_far.join(', ')}.`:null].filter(Boolean).join(' ')):null,
+   ctx?.reason?h('p',{cls:'ln1'},`${S.ag}\u2019s reason: ${ctx.reason}`):null,
+   win?h('div',{cls:'cw9b',role:'status'},h('strong',{cls:'mono'},cd.code),h('p',{},`Enter this code in Huddle\u2019s confirmation dialog. It shows the full command and triggering prompt. Any note you add is sent to ${S.host}.`)):null,
    ask&&C.ANSWERED?.get(S.sid)?.approval===ask.id?C.winNoEl(S.sid):null,/* (the window closed without an answer: said here, where it was asked) */
-   win?null:ask?h('div',{cls:'btns ap9b'},btn('Open the window',()=>openWin(S,ask.id),'k',{id:'yes'}),btn('Deny',()=>refuse(S,ask.id),'k o',{id:'no'})):h('p',{cls:'inherit'},'Your Huddle has not heard of it yet.'),
+   win?null:ask?h('div',{cls:'btns ap9b'},btn('Open dialog',()=>openWin(S,ask.id),'k',{id:'yes'}),btn('Deny',()=>refuse(S,ask.id),'k o',{id:'no'})):h('p',{cls:'inherit'},'Waiting for the request to reach your machine\u2026'),
    ask&&!win?nt:null,
-   h('p',{cls:'also'},left>=1?`No answer in ${left} minute${left===1?'':'s'} is a no.`:'No answer soon is a no.'))},
+   h('p',{cls:'also'},left>=1?`Auto-denies in ${left} minute${left===1?'':'s'} if unanswered.`:'Auto-denies shortly if unanswered.'))},
  /* who answered a handed request, for the line where it stood (a GateSettled the session's stream kept) */
- said(g){if(!g?.by)return null;return g.outcome==='approved'?`${g.by===C.me()?'You':g.by} allowed it.`:`${g.by===C.me()?'You':g.by} did not allow it.`}
+ said(g){if(!g?.by)return null;return g.outcome==='approved'?`${g.by===C.me()?'You':g.by} approved it.`:`${g.by===C.me()?'You':g.by} denied it.`}
 };
 }

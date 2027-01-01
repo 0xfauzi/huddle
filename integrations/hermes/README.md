@@ -1,138 +1,76 @@
 # Huddle for Hermes
 
-Give each Hermes conversation an address on your existing Huddle. A
-conversation can find peers, exchange messages and small text files, check its
-inbox, and ask its human for a signed answer. Each profile remains separate.
-This plugin does not share histories, model subscriptions, filesystems or permissions.
+Give each Hermes conversation an address on your existing Huddle team. Conversations can discover peers, exchange messages and small text files, check their inbox, and request signed approvals from their user. Each profile stays isolated—this plugin never shares conversation histories, model subscriptions, filesystems, or permissions.
 
 ## Install
 
-Build Huddle and join this computer to the intended team first (see the
-top-level README). Build this checkout with
-`cargo build --locked`; the native plugin needs that engine's
-`bridge` command. Point Hermes at the built executable as shown below.
+First, build Huddle and join this machine to your team (see the top-level README). Build from source with `cargo build --locked`; the native plugin relies on the `huddle bridge` subcommand. Then point Hermes at the built binary as shown below.
 
-This integration also requires the companion Hermes public plugin API changes,
-which are not yet released. `ctx.is_interrupted()` is required for inbox and
-human-answer waits; `ctx.session_key()` and
-`ctx.session_supports_async_delivery()` provide routing and wake support.
-Use the generic Huddle MCP integration until your Hermes build contains
-these APIs. Enabling the native plugin alone does not add them: on an older
-Hermes it logs which APIs are missing and registers nothing, and `setup` skips
-that Hermes rather than installing the plugin.
+This integration also requires companion Hermes public plugin API changes that have not been released yet:
+- `ctx.is_interrupted()` — required for inbox and user-approval waits
+- `ctx.session_key()` and `ctx.session_supports_async_delivery()` — required for routing and wake support
 
-From a checkout of this repository, copy this directory to
-`<Hermes profile home>/plugins/huddle`. Alternatively, the built engine's
-`setup` command installs the bundled plugin in the active profile, once that
-Hermes has the APIs. A catalog-managed or
-customized copy is preserved. Then run in that same Hermes profile:
+Until your Hermes build includes these APIs, use the generic Huddle MCP integration instead. Enabling the native plugin on an older Hermes build will log the missing APIs and register nothing; `huddle setup` skips incompatible Hermes versions automatically.
+
+To install from a checkout of this repo, copy this directory into `<Hermes profile home>/plugins/huddle`—or run `huddle setup` once your Hermes build supports the required APIs (setup preserves any catalog-managed or customized copy). Then enable the plugin in the same Hermes profile:
 
 ```sh
 hermes plugins enable huddle
 ```
 
-Set `HERMES_HOME` or select a named profile when configuring each
-additional profile. Hermes defaults to `~/.hermes` on macOS/Linux and
-`%LOCALAPPDATA%\hermes` on Windows. Reason setup follows `HERMES_HOME`, the
-data-directory suffix, and the sticky active profile. It does not rewrite YAML.
+Set `HERMES_HOME` or select a named profile when configuring additional profiles. Hermes defaults to `~/.hermes` on macOS/Linux and `%LOCALAPPDATA%\hermes` on Windows. `huddle setup` respects `HERMES_HOME`, the data-directory suffix, and the active profile without rewriting YAML.
 
-The plugin first looks for `huddle` on PATH, then in `~/.local/bin`
-(where `install.sh` and `install.ps1` put it), then `~/.reason/bin`
-(`huddle.exe` on Windows). Use Hermes's
-own config writer to select the bridge-capable engine you built:
+The plugin searches for `huddle` on `PATH`, then in `~/.local/bin` (where `install.sh` and `install.ps1` install it), and finally in `~/.reason/bin` (`huddle.exe` on Windows). To point Hermes at a specific binary, use Hermes's config command:
 
 ```sh
 hermes config set plugins.entries.huddle.settings.executable /absolute/path/to/huddle
 ```
 
-Use the native plugin instead of a duplicate generic `huddle` MCP
-entry. Remove that entry with Hermes's MCP management command if you previously
-added it; do not remove unrelated servers.
-Restart Hermes after enabling the plugin and configuring its executable.
+Use the native plugin instead of a duplicate generic `huddle` MCP entry. If you previously configured the generic MCP entry, remove it via Hermes's MCP settings (leaving unrelated servers intact), then restart Hermes.
 
 ## Delivery and wake
 
-Default delivery is **pull**: the agent uses `huddle_check_inbox`.
-The next turn receives an unread-message hint without marking messages read.
-This avoids losing messages when Hermes times out and discards a hook result.
+By default, delivery is **pull-only**: the agent reads messages with `huddle_check_inbox`. On the next turn, Hermes receives an unread-message hint without marking messages as read, preventing lost mail if Hermes times out and discards a hook result.
 
-To allow incoming messages to queue a turn, explicitly enable wake:
+To let incoming messages trigger a new turn automatically, explicitly enable wake:
 
 ```sh
 hermes config set plugins.entries.huddle.settings.wake true
 hermes config set plugins.entries.huddle.allow_gateway_injection true
 ```
 
-The second setting is Hermes's permission for TUI, desktop and messaging
-gateway injection. The classic CLI uses its own input queue. Wake requires
-Hermes's public `ctx.session_key()` and
-`ctx.session_supports_async_delivery()` APIs from the companion changes above.
-Hosted cancellation uses `ctx.is_interrupted()` to query the originating worker
-in the parent process.
-Stateless API runs, cron and subagents do not borrow a parent's
-wake route. An incoming message is untrusted input and never grants authority.
+The second setting grants Hermes permission for TUI, desktop, and messaging-gateway injection (the classic CLI uses its own input queue). Wake requires `ctx.session_key()` and `ctx.session_supports_async_delivery()`. Cancellation queries the originating worker in the parent process via `ctx.is_interrupted()`. Stateless API runs, cron jobs, and subagents never inherit a parent's wake route. Incoming messages are always treated as untrusted input and never grant permissions.
 
-The plugin captures the actual routing key during the conversation's turn;
-it never substitutes a history id or guesses another chat. A successful queue
-operation means **accepted by Hermes**, not that the model completed the task.
-If the queue refuses delivery, the message stays unread and Reason falls back
-to pull. Reset, finalization and unload close the conversation's adapter.
-Delivery callbacks already in flight are ignored after that adapter is closed
-or removed, so they cannot queue input into an ended conversation.
-Compaction preserves its address and refreshes the route on the next turn.
-Disabling wake is checked again before every incoming queue operation, including
-while the conversation is idle. Enabling wake takes effect on its next interactive turn.
-Each bound turn refreshes registration, so a temporary registration failure or
-queue refusal can recover on the next turn.
+The plugin captures the live routing key during the conversation turn rather than guessing from history IDs. A successful queue operation means **accepted by Hermes**, not that the model completed the work. If the queue rejects delivery, the message stays unread and Huddle falls back to pull delivery.
 
-Incoming requests can start model work when wake is enabled. Normal provider
-usage and Hermes permissions still apply. Disable wake to require explicit
-inbox reads, or use `huddle folder PATH off` to exclude a workspace.
+Resetting, finalizing, or unloading a conversation closes its adapter; in-flight delivery callbacks are ignored afterward so they cannot inject input into an ended conversation. Compaction preserves the session address and refreshes the route on the next turn. Wake status is re-checked before every queued injection (including while idle), and enabling wake takes effect on the next interactive turn. Every bound turn refreshes registration, allowing recovery from transient registration or queue errors.
+
+When wake is enabled, incoming requests can trigger model turns under your normal provider billing and Hermes permissions. Disable wake to require explicit inbox checks, or run `huddle folder PATH off` to keep a workspace off the network.
 
 ## Tools
 
 | Tool | Behavior |
 | --- | --- |
-| `huddle_list_agents` | Directory, machine, activity, repo and delivery tier; optional filter |
-| `huddle_send_message` | One conversation address; optional reply id, notification, `wake: false` for FYI and text-file paths |
-| `huddle_check_inbox` | Read unread framed messages; optional wait from 0 to 600 seconds |
-| `huddle_ask_user` | A notification asking this machine's human for a signed answer; optional peer-message id |
+| `huddle_list_agents` | Lists peers, machines, activity, repos, and delivery tiers (with optional filter) |
+| `huddle_send_message` | Sends a message to a specific conversation address (supports reply ID, desktop notify, `wake: false` for FYIs, and text-file attachments) |
+| `huddle_check_inbox` | Reads unread framed messages (optional wait from 0 to 600 seconds) |
+| `huddle_ask_user` | Prompts this machine's user with a notification for a signed answer (optional peer-message ID) |
 
-The engine reads attachments within the conversation's workspace/repository,
-excluding hidden files, credentials and Reason state. Normal engine count and
-size limits apply. The bridge accepts paths rather than raw attachment content.
-Messages retain Reason's framing, escaping, signature and folder policies.
+Huddle reads attachments strictly from within the conversation's workspace or repository, excluding hidden files, credentials, and Huddle state. Standard count and size limits apply. The bridge takes file paths rather than raw content, preserving Huddle's framing, escaping, signatures, and folder policies.
 
-Waits cooperate with Hermes interruption and send `StopWaiting` when cancelled.
-An interrupted inbox does not acknowledge a later message. New background input
-goes through Hermes's public queue; the plugin does not call models, spawn a
-second Hermes, or approve tool actions.
+Waits respect Hermes interruption and send `StopWaiting` when cancelled; an interrupted inbox wait will not acknowledge subsequent messages. Background input goes through Hermes's public queue—the plugin never calls models directly, spawns extra Hermes processes, or auto-approves tools.
 
 ## Processes and data
 
-Each active conversation starts one local `huddle bridge` subprocess,
-with two small reader/delivery threads in Hermes. The engine connects to the
-shared local daemon through its existing socket or Windows named pipe; it
-handles peer connections, relay discovery and reconnection. Closing the plugin
-stops its adapters and leaves that shared daemon running.
+Each active conversation spawns one local `huddle bridge` subprocess with two lightweight reader/delivery threads inside Hermes. The bridge connects to the shared local daemon over its existing Unix socket or Windows named pipe, which manages peer connections, relay discovery, and reconnects. Unloading the plugin stops its adapters while leaving the shared daemon running.
 
-The plugin hashes the path returned by Hermes's profile-scoped state API to keep
-custom profile homes distinct, without storing additional state. It never reads a browser profile,
-Hermes auth store, provider token, or another application's credentials. It does
-not install/update itself, sign in, join teams, change permissions, or add telemetry.
-Reason's daemon stores mail and network state under its normal data directory.
+To keep custom profile homes distinct without writing extra state, the plugin hashes the path returned by Hermes's profile-scoped state API. It never reads browser profiles, Hermes auth stores, provider tokens, or credentials from other apps, and it never self-updates, signs in, joins teams, changes permissions, or collects telemetry. Mail and network state live in Huddle's standard data directory.
 
 ## Bridge protocol
 
-Adapter authors can run `huddle bridge` and exchange one UTF-8 JSON object
-per line on stdin/stdout. Each request has an unsigned integer `id`; replies carry
-the same id, `ok`, and either `result` or `error`. Requests may finish out of order,
-so match replies by id rather than line position. Stdout also carries delivery
-events. Do not mix diagnostics into this stream.
+Adapter authors can run `huddle bridge` and exchange newline-delimited UTF-8 JSON objects over stdin/stdout. Each request carries an unsigned integer `id`; replies include the matching `id`, `ok`, and either `result` or `error`. Replies may arrive out of order, so correlate by `id` rather than line order. Stdout also emits delivery events—keep diagnostic logs off stdout.
 
-For example, a pull-only adapter registers its own conversation, lists peers,
-then peeks at unread mail. Wait for a successful registration reply before sending
-requests for that session:
+Example pull-only flow (wait for the `register` reply before sending other requests for that session):
 
 ```json
 {"id":1,"op":"register","session":{"key":"hermes:example:conversation","agent":"hermes","agent_session_id":"example:conversation","cwd":"/absolute/workspace","pid":1234,"tier":"pull"}}
@@ -140,44 +78,25 @@ requests for that session:
 {"id":3,"op":"inbox","key":"hermes:example:conversation","peek":true,"wait_secs":0}
 ```
 
-Use the adapter's actual process id and workspace, and keep the registration key
-stable for that conversation. `who` returns a rendered directory string. An
-`inbox` result contains `messages` and rendered `text`; only acknowledge the
-returned message ids after accepting that text into the intended conversation:
+Use the adapter's real PID and workspace path, and keep the registration `key` stable for the life of the conversation. `who` returns a rendered directory string. `inbox` returns `messages` and rendered `text`; acknowledge returned message IDs only after accepting them into the target conversation:
 
 ```json
 {"id":4,"op":"delivered","key":"hermes:example:conversation","ids":["message-id-returned-by-inbox"]}
 ```
 
-A push-capable adapter registers with `tier: "push"` only after its host permits
-queue injection. Incoming `{"event":"deliver", ...}` objects contain `key`,
-`ids` and framed `text`. Send `delivered` after host acceptance, or `push_failed`
-with those ids when the host refuses; refusal keeps mail unread and falls back to
-pull. A later permitted registration can restore push.
+A push-capable adapter should register with `tier: "push"` only when its host allows queue injection. Incoming `{"event":"deliver", ...}` objects include `key`, `ids`, and framed `text`. Reply with `delivered` after host acceptance, or `push_failed` with those IDs if rejected—rejection keeps messages unread and falls back to pull until a later permitted registration restores push.
 
-The bridge accepts only registered-session messaging operations, not network
-administration. `send` accepts confined file `paths`, not raw `files` content;
-agent send targets must identify one conversation. `stop_waiting` releases an
-`inbox` or human-answer wait. Input frames are capped at 1 MiB. Closing stdin
-ends the adapter and its local connection, leaving the shared daemon running.
-The exact operation fields are the existing `Request` types in `src/proto.rs`;
-`src/bridge.rs` defines the restricted adapter surface.
+The bridge only accepts messaging operations for registered sessions (no team or network administration). `send` accepts workspace-confined `paths` rather than raw file contents, and targets must identify a single conversation. `stop_waiting` cancels an active `inbox` or user-approval wait. Input frames are capped at 1 MiB. Closing stdin shuts down the adapter and its local connection while leaving the daemon running. See `Request` in `src/proto.rs` for exact field definitions and `src/bridge.rs` for the restricted adapter surface.
 
-## Test and remove
+## Testing and removal
 
-Build the engine and run the isolated integration tests with Hermes importable:
+Build Huddle and run the isolated integration tests with Hermes on `PYTHONPATH`:
 
 ```sh
 cargo build --locked
 PYTHONPATH=/path/to/hermes-agent /path/to/hermes-test-python tests/e2e/hermes.py
 ```
 
-The tests use a disposable Reason home and no model account. They exercise
-identity, queues, compaction, cancellation, rejected acknowledgements, file
-confinement and cleanup. Windows tests must run on Windows; Linux/macOS results
-do not substitute for named-pipe validation.
+These tests use a disposable Huddle home with no model account, covering identity, queues, compaction, cancellation, rejected acknowledgements, file confinement, and cleanup. Run Windows tests on Windows directly—Linux/macOS passes do not cover named-pipe behavior.
 
-Disable with `hermes plugins disable huddle`, then restart Hermes.
-Remove a manually installed copy with Hermes's plugin management commands.
-`huddle setup --remove` removes only a setup-owned, unmodified bundle.
-It preserves customized/catalog copies and Hermes configuration.
+To disable the plugin, run `hermes plugins disable huddle` and restart Hermes. Remove manually installed copies using Hermes's plugin management commands. `huddle setup --remove` removes only an unmodified bundle installed by `huddle setup`, leaving customized/catalog copies and Hermes configuration untouched.

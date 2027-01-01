@@ -87,6 +87,7 @@ def go(P):
         check(f"{who}'s log has no panic and no message text", "panicked" not in log and "pair at 3" not in log and "retry()" not in log, log[-400:])
 
 
+
 if __name__ == "__main__":
     P = L.run("lines", {"alice": "mbp", "bob": "xps"}, go)
     bad = [r[0] for r in P.results if not r[1]]

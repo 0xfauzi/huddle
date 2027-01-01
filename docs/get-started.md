@@ -1,27 +1,21 @@
-# Get started
+# Get Started
 
-Two people, each on their own computer, from nothing to one Claude Code session they both work in. The words in
-quotes are the page's buttons. Every step here was walked on Linux, two people on one computer
-([two-person-test.md](two-person-test.md) has what is still to try on two).
+This walkthrough takes two people on separate machines from a fresh install to a shared live Claude Code session. Quoted labels match the buttons in the Huddle web UI. Every step below has been verified on Linux with two local peers ([two-person-test.md](two-person-test.md) tracks what still needs live two-machine testing).
 
-**What each of you needs**
+## Prerequisites
 
-- **A way for the two computers to reach each other.** On the same network (one office, one home Wi-Fi) nothing more
-  is needed. From two places, both of you turn on the same VPN, such as [Tailscale](https://tailscale.com), before
-  you start, or the team gets a relay of its own ([How it works](manual.md#how-it-works)). Huddle uses no public relay and no
-  public server, so without one of these two computers in two homes do not find each other.
-- **The program**, with the install script below: macOS, Linux and Windows. Both of you take the same version.
-- **A browser** for the Huddle page, and on Linux zenity or kdialog, which show Huddle's confirmation windows.
-- **Claude Code**, installed and signed in, on the computer of whoever runs the session. The other person needs it
-  only for sessions of their own.
+- **Network reachability:** On the same LAN (office or home Wi-Fi), Huddle discovers peers automatically. Across different networks, connect both machines to the same VPN (such as [Tailscale](https://tailscale.com)) or deploy a [self-hosted relay](relay-server.md). Huddle uses no public relays or discovery servers.
+- **Huddle CLI:** Installed via the script below on macOS, Linux, or Windows (both teammates should run the same version).
+- **Browser & dialog helper:** Any modern browser for the Huddle dashboard. On Linux, install `zenity` or `kdialog` for confirmation dialogs.
+- **Claude Code:** Installed and signed in on the host's machine. Guests don't need Claude Code installed to join a session.
 
-**1. Install (both).** The script picks the archive for your computer, checks its checksum, and puts
-`huddle` in `~/.local/bin` (Windows: `%LOCALAPPDATA%\Programs\huddle`), with no administrator rights. Read it, then
-run it:
+## 1. Install Huddle (both teammates)
+
+The installer downloads the right archive for your OS/architecture, verifies its SHA-256 checksum, and installs `huddle` into `~/.local/bin` (Windows: `%LOCALAPPDATA%\Programs\huddle`) without requiring admin rights. Inspect the script, then run it:
 
 ```sh
 curl -fsSLO https://raw.githubusercontent.com/0xfauzi/huddle/main/install.sh
-sh install.sh                # the latest release; or name one: sh install.sh v0.1.0
+sh install.sh                # latest release; or specify one: sh install.sh v0.1.0
 ```
 
 ```powershell
@@ -29,68 +23,61 @@ Invoke-WebRequest https://raw.githubusercontent.com/0xfauzi/huddle/main/install.
 powershell -ExecutionPolicy Bypass -File install.ps1            # or -Version v0.1.0
 ```
 
-To build it yourself instead you need git and Rust 1.85 or later (from https://rustup.rs; on a Mac it asks for Apple's
-command line tools, on Windows for Microsoft's C++ build tools). The build took about 11 minutes on a 4-core Linux
-computer:
+To build from source instead, you'll need Git and Rust 1.85+ ([rustup.rs](https://rustup.rs); Xcode Command Line Tools on macOS, C++ Build Tools on Windows). Expect ~11 minutes on a 4-core Linux machine:
 
 ```sh
 git clone https://github.com/0xfauzi/huddle && cd huddle
 cargo install --locked --path . && huddle page
 ```
 
-`cargo install` puts `huddle` in `~/.cargo/bin`, which rustup put on your PATH. If someone gives you the archive for
-your computer (`huddle-<target>.tar.gz` and its `.sha256`, or the zip of a build's artifact from the repository's
-Actions page), `sh install.sh --file huddle-<target>.tar.gz` checks it and installs it the same way. Builds are not
-signed: docs/two-person-test.md, step 0, says what macOS and Windows may show the first time. install.ps1 is run by
-the release build on GitHub's Windows machines; nobody has yet used Huddle on a Windows desktop.
+`cargo install` places `huddle` in `~/.cargo/bin`. If you already have a release archive (`huddle-<target>.tar.gz` + `.sha256`, or a GitHub Actions artifact zip), run `sh install.sh --file huddle-<target>.tar.gz` to verify and install it locally. Release binaries are unsigned—see [two-person-test.md](two-person-test.md#0-install-both) for first-run OS prompts. Note: `install.ps1` is tested in GitHub's Windows CI, though Huddle hasn't been used interactively on a Windows desktop yet.
 
-**2. Start a session (you).** `huddle page` opens your Huddle page (on a computer with a desktop the install script
-already did). Type your name and press "Start a session". One sentence says what will happen, and each part of it can
-be changed: the folder Claude Code works in (a git repository; the page asks for its address where it has none),
-whether the person you invite can "write to Claude too" or "only watch", and whether they are "on my network" or
-somewhere else (then: over your VPN or your own relay). Press "Start, and get the invitation", and type the code the
-page shows into the window Huddle opens. That one window covers everything: it connects Claude Code, makes a team and
-a project for the folder's repository, starts Claude Code there, and lets one person in.
+## 2. Start a session (host)
 
-**3. Send the invitation (you).** Under your line in the session, press "Copy the invitation" and send it to your friend
-privately. It works once, for a day, and only into this session. Whoever opens it first is the one who comes in, so
-send it where only your friend reads. "Take it back" ends it at once.
+Run `huddle page` to open the dashboard (the desktop installer opens it automatically). Enter your name and click **Start a session**.
 
-**4. Come in (your friend).** They install Huddle, run `huddle page`, press "Open an invitation" and paste what you sent.
-The page says who invites them, into what, and what you will see of them. "Join as <name>" brings them into the
-session, from its first turn. They need no code, no window, and no Claude Code of their own.
+Review the summary—you can customize the repo folder Claude Code will run in (a Git clone with a remote), whether your guest can **prompt Claude too** or **watch only**, and whether you're **on the same network** or connecting remotely (via VPN or a self-hosted relay).
 
-**5. Work.** Both of you have a box to write in. What you send goes to Claude in the order it was sent; "Next" shows
-what waits, and "Take it out" takes yours out again. Claude Code's permission requests come only to you ("Allow
-once"). The band under your friend's name says how far they reach: "Sees" stops their writing and their running turn
-at once, and "Writes to Claude" gives it back. "Leave" takes them out and keeps what they saw; "End session", then
-"End it", stops Claude Code. To go on alone in a terminal afterwards, run `claude --continue` in that folder: every
-turn is there.
+Click **Start and get invite**, then type the confirmation code shown in your browser into Huddle's confirmation dialog. That single confirmation connects Claude Code, creates your team and a project for the repo, launches Claude Code, and generates a single-use invite.
 
-**6. Check that it is really them, before you trust them with more.** Press "Check that this is <name>": the same twelve
-words open on both pages. Read them to each other by voice; if they match, press "They all match". Only after this can
-someone be let into other sessions, or allow what an agent asks to do in your place.
+## 3. Share the invite (host)
 
-**More people, more projects.** "Invite someone else" makes another invitation into the same session. For a team that
-works together every day, "Team" and "Project" at the top hold the rest: a link that lets people into the team, which
-repositories a project shares and with whom, and what waits for whom. Only sessions in a project's repositories are
-shared, only with its people. "Start a team without a session" on the first page starts there instead. To share a Claude
-Code session you already have open, type `/exit` in it, run `huddle page` again, and press "Go live" on it.
+Under your session header, click **Copy invite** and send it privately to your teammate. Each invite works once, expires after 24 hours, and grants access only to this session—anyone who opens it first gets in, so don't post it in a public channel. Click **Revoke** at any time to invalidate it immediately.
 
-"Write to ..." beside a person sends them a message that shows on their page.
+## 4. Join the session (guest)
 
-**The next day.** `huddle page` starts Huddle again where the computer has no login service (`huddle doctor` says),
-and the team, projects and sessions are where you left them. A live session ends when Huddle stops (a restart,
-`huddle stop`): its turns are kept, and "Go live" on it starts it again.
+Your teammate installs Huddle, runs `huddle page`, clicks **Open an invitation**, and pastes the invite. The dashboard shows who invited them, which session they're joining, and what the host will see. Clicking **Join as `<name>`** brings them straight into the session from its first turn—no confirmation code, dialog, or local Claude Code install required.
 
-**Update.** Install again the same way (the script, `--file`, or `git pull` and the same `cargo install` line), then
-`huddle stop`: the running Huddle goes on with the earlier copy until it stops, and the next `huddle` command or page
-starts the new one. `huddle doctor` says when the running one is the earlier copy. Nothing updates itself.
+## 5. Collaborate
 
-**In a remote developer workspace** (a dev container, GitHub Codespaces, Coder, a server over SSH), the workspace's
-start hook runs `huddle up`, which keeps Huddle's state where the workspace keeps files and starts it in the
-background; you open the page through a forwarded port, and confirm trust on a computer of yours with a screen.
-[workspaces.md](workspaces.md) has the steps for each product, the dev container feature
-(`deploy/devcontainer/huddle`) and the Coder module (`deploy/coder`).
+Both of you get a prompt input box. Prompts queue in order; **Next** shows queued items, and **Remove** pulls yours back before it runs. Claude Code's tool permission requests appear only on the host's screen (**Allow once** / **Deny**).
 
-Everything the page does has a command too: [manual.md](manual.md#from-a-terminal).
+- The permission band under your teammate's name controls their access: switching to **Watch** stops their active turn and revokes prompt access immediately; switching back to **Prompt Claude** restores it.
+- Guests click **Leave** to disconnect while keeping their local copy of what they saw.
+- Hosts click **End session** → **End session** to stop Claude Code. To resume solo in a terminal later, run `claude --continue` in the repo folder—all turns are preserved.
+
+## 6. Verify identities before granting broader access
+
+Click **Verify `<name>`** to display the same 12-word verification code on both dashboards. Read the words aloud over voice or in person; if they match, click **Words match**. Key verification is required before granting access to other sessions or letting a teammate approve gated tool calls.
+
+## Scaling up: more teammates and projects
+
+- Click **Invite someone else** to add another guest to the same session.
+- For ongoing team collaboration, use **Team** and **Project** in the top navigation to manage team invite links, shared repositories, and approval rules. Sessions are only shared with members of a project that includes their repository.
+- Prefer to set up a team first? Click **Start a team without a session** on the welcome screen.
+- Want to share an existing Claude Code terminal session? Run `/exit` inside Claude Code, reopen `huddle page`, and click **Go live** on that session.
+- Click **Message `<name>`** beside a teammate to send a direct message that appears on their dashboard.
+
+## Coming back the next day
+
+If your machine doesn't run a background login service (`huddle doctor` will tell you), running `huddle page` starts the daemon back up—your team, projects, and session history remain intact. Live sessions end when Huddle stops (`huddle stop` or a reboot), but their turn history is saved and you can click **Go live** to resume.
+
+## Updating
+
+Re-run the install script (or `--file`, or `git pull && cargo install --locked --path .`), then run `huddle stop` so the next command or dashboard visit launches the new binary. `huddle doctor` warns if the running daemon is older than your installed CLI. Huddle never auto-updates.
+
+## Remote developer workspaces
+
+In dev containers, GitHub Codespaces, Coder, or SSH servers, run `huddle up` from your workspace start hook to persist state across rebuilds and run Huddle in the background. Open the dashboard over a forwarded port and use browser passkeys to confirm trust-elevating actions. See [workspaces.md](workspaces.md) for setup guides, the dev container feature (`deploy/devcontainer/huddle`), and the Coder module (`deploy/coder`).
+
+Prefer the terminal? Every web UI action also has a CLI command—see [manual.md](manual.md#from-a-terminal).

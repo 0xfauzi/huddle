@@ -85,7 +85,7 @@ def in_terminal(who, args, answer=None, agent=False):
             if not chunk:
                 break
             out += chunk
-        m = re.search(rb"type this code into it: (\w{4})", out)
+        m = re.search(rb"(?:type this code into it|[Ee]nter this code(?: to (?:confirm|approve))?): (\w{4})", out)
         if m and not answered:
             answered = True
             if answer is not None:
@@ -203,10 +203,10 @@ try:
           str(team("alex")))
     out = cli("alex", "verify", "bob")
     check("without a terminal, verify shows the words and records nothing",
-          all(w in out for w in alex_bob.get("words", ["?"])) and "Nothing was recorded" in out
+          all(w in out for w in alex_bob.get("words", ["?"])) and "Verification not recorded" in out
           and keys("alex", "xps") == "unverified", out)
     out = in_terminal("alex", ["verify", "bob"], agent=True)
-    check("nor in an agent's terminal", "Nothing was recorded" in out and "type this code" not in out
+    check("nor in an agent's terminal", "Verification not recorded" in out and "enter this code" not in out
           and keys("alex", "xps") == "unverified", out)
 
     # The socket: what an agent's shell tool, or any program of this user, can send.
@@ -229,14 +229,14 @@ try:
     # the person at the screen can answer it, and nobody does.
     out = in_terminal("bob", ["verify", "alex"])
     check("a CLI run on a pseudo-terminal by no person: the window closes unanswered and nothing is recorded",
-          "type this code into it" in out and "closed without an answer" in out
+          "enter this code" in out and "closed without an answer" in out
           and keys("bob", "laptop") == "unverified", out)
 
     out = in_terminal("alex", ["verify", "bob"], lambda code: "cancel\n")
-    check("Cancel in the window records nothing", "Cancel was pressed in the window" in out
+    check("Cancel in the window records nothing", "Cancelled in confirmation dialog" in out
           and keys("alex", "xps") == "unverified", out)
     out = in_terminal("alex", ["verify", "bob"], lambda code: "confirm\n" + ("ZZZZ" if code != "ZZZZ" else "YYYY"))
-    check("a wrong code in the window records nothing", "not the one Huddle showed" in out
+    check("a wrong code in the window records nothing", "didn't match" in out
           and keys("alex", "xps") == "unverified", out)
     if HOST_WINDOW:
         print("SKIP: no window program: this host has an X display and zenity or kdialog, which carol's daemon finds")
@@ -244,9 +244,9 @@ try:
         out = in_terminal("carol", ["verify", "bob"], lambda code: "confirm\n" + code)
         check("no screen: nothing recorded, and it says what to do today",
               "there is no screen here to ask you on" in out and "Do it on your Huddle page here instead" in out
-              and "type this code" not in out and keys("carol", "xps") == "unverified", out)
+              and "enter this code" not in out and keys("carol", "xps") == "unverified", out)
     out = in_terminal("alex", ["verify", "bob"], lambda code: "confirm\n" + code.lower())
-    check("alex confirms in the window", "Verified bob's 1 machine" in out and "A Huddle window is open" in out
+    check("alex confirms in the window", "Verified bob's 1 machine" in out and "Huddle's confirmation dialog is open" in out
           and "bob's machines: xps (" in out, out)
     check("alex now shows bob's keys verified", keys("alex", "xps") == "verified", str(team("alex")))
     project = json.loads(cli("alex", "project", "--json") or "[]")
@@ -257,7 +257,7 @@ try:
     db_set_confirmed("alex", 0)
     out = cli("alex", "verify", "bob")
     check("a row written before this change does not count", keys("alex", "xps") == "unverified"
-          and "That mark no longer counts" in out, out + str(team("alex")))
+          and "That verification no longer counts" in out, out + str(team("alex")))
     # The documented limit: a program running as this user can write the database itself (DESIGN.md, "Confirming
     # in person"). This keeps that sentence honest.
     db_set_confirmed("alex", 1)
@@ -271,14 +271,14 @@ try:
     check("alex shows bob's new machine as a changed key, and the old one still verified",
           until(lambda: keys("alex", "mini") == "changed") and keys("alex", "xps") == "verified", str(team("alex")))
     out = cli("alex", "team")
-    check("team says so", "new or returning key since you verified bob: not verified" in out, out)
+    check("team says so", "key changed since you verified bob — unverified" in out, out)
     check("project says bob's keys changed", until(lambda: "keys changed" in cli("alex", "project")),
           cli("alex", "project"))
     out = cli("alex", "verify", "bob", "--json")
     check("the code with bob is now another one", json.loads(out).get("words") != alex_bob.get("words"), out)
 
     out = cli("alex", "verify", "bob", "--forget")
-    check("without a terminal, forget changes nothing", "Nothing was forgotten" in out
+    check("without a terminal, forget changes nothing", "Not cleared:" in out
           and keys("alex", "xps") == "verified", out)
     out = in_terminal("alex", ["verify", "bob", "--forget"])
     check("forget drops it", keys("alex", "xps") == "unverified" and keys("alex", "mini") == "unverified",

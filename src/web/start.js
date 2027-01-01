@@ -15,7 +15,7 @@ const slug9=s=>C.slug(s)||String(s||'').trim();
 const named9=()=>{if(/name/i.test(ui.err?.msg||'')&&!ui.err.name){ui.err=null;for(const b of document.querySelectorAll('#p9 p.bad'))if(/name/i.test(b.textContent))b.remove()}};
 /* a name shown back that is wider than its place before the fork: set a little smaller, down to 15 px, so no letter is cut. A field that is typed in keeps its size and its letters': a longer name moves along inside it, as in any field, and its end gives way to an ellipsis once the keyboard leaves it */
 /* what Huddle will call a person: a typed name with accents, capitals or spaces is kept as its plain form (util::slug), so the page says that form before Start or Join */
-const seeAs=v=>{const t=String(v||'').trim(),sl=C.slug(t),first=ui.step==='first'&&!ui.left?.people?.length;return sl&&sl!==t?(first?`Your name. They see you as ${sl}.`:`Teammates see you as ${sl}.`):first?'Your name, as they see it.':'Teammates see it.'};
+const seeAs=v=>{const t=String(v||'').trim(),sl=C.slug(t),first=ui.step==='first'&&!ui.left?.people?.length;return sl&&sl!==t?(first?`Your name · teammates see ${sl}.`:`Teammates see ${sl}.`):first?'Your name, shown to teammates.':'Shown to teammates.'};
 /* a name that can be changed says so: a pencil just after its letters (grey; ink on hover and focus), which puts the caret there */
 const penBy=(nm,me)=>{const pen=h('label',{cls:'pen9',for:'nm9','aria-hidden':'true','data-k':'pen9'},HUD.kit.icon('pen',{size:20}));me.append(pen);
  const at=()=>{if(!nm.isConnected)return;const cs=getComputedStyle(nm),c=penBy.c||(penBy.c=document.createElement('canvas').getContext('2d'));c.font=cs.font;const t=nm.value||nm.placeholder||'',w=c.measureText(t).width+(parseFloat(cs.letterSpacing)||0)*t.length+(parseFloat(cs.paddingLeft)||0);
@@ -32,29 +32,29 @@ const outAt=ms=>{const d=new Date(ms),t=new Date();t.setHours(0,0,0,0);const n=M
 /* what joining shows, said once, under the headline */
 const shows9=()=>`Joining shows you to everyone in ${ui.read.team} and them to you. Nothing else is shared until a project includes you.`;
 const HEAD={
- first:()=>['Work with someone in Claude Code.','You both see what Claude does, and you can both tell it what to do.'],
- left:()=>ui.left.out?[`This computer is no longer in ${ui.left.team}.`,`${ui.left.by?`${ui.left.by} took it out`:`Someone in ${ui.left.team} took it out`}${ui.left.when?` ${outAt(ui.left.when)}`:''}${ui.left.session?`, and with it this computer left ${ui.left.session.host}\u2019s session ${ui.left.session.label}`:''}. Start a new team, or join one with a new link.`]:ui.left.ended?[`${ui.left.team} is deleted.`,'Nobody else was in it. This computer is on its own again, with its own sessions. Start a new team, or join one.']:[`You left ${ui.left.team}.`,ui.left.others?.length?`This computer is on its own again. ${C.list(ui.left.others)} ${ui.left.others.length===1?'is':'are'} still in ${ui.left.team}. Start a new team, or join one.`:'This computer is on its own again. Start a new team, or join one.'],
- name:()=>['Name the team.','Teammates see the name. This computer is the first in it.'],
- relay:()=>[`How ${ui.team} connects.`,`On one network, or on one VPN, computers reach each other directly. In different places they need a VPN or a relay of your own: Huddle uses no public one. A relay sees which computers connect and when, never what they say.`],
- working:()=>[`Starting ${ui.team}.`,'Making the team on this computer.'],
- restart:()=>['Huddle is starting again.',`It restarts once to join the network as ${ui.team||ui.read?.team||'the team'}. This page comes back by itself.`],
- fail:()=>['Huddle did not come back.',`${ui.team||ui.read?.team} was made before Huddle stopped. ${HUD.stoppedHow?.()||''}`],
- done:()=>[`${ui.team} has started.`,'Connect your agents, then send the link to the people you work with.'],
- 'agents-done':()=>[ui.connected?.length?(ui.connected.length===1?`${ui.connected[0]} is connected.`:`${cap1(['two','three','four','five','six','seven','eight','nine'][ui.connected.length-2]||String(ui.connected.length))} agents are connected.`):`${ui.team} has started.`,ui.unfinished?.length?`${C.list(ui.unfinished)} ${ui.unfinished.length===1?'needs':'need'} one more step there. Then send the link.`:'Send the link to the people you work with.'],
- paste:()=>['Open an invitation.','Paste the line someone sent you, or their whole message. A team link or four words work here too.'],
- read:()=>ui.read.kind==='me'?[ui.read.team?`Add this computer to ${ui.read.team}.`:`Add this computer as ${ui.read.name}.`,'Type the four words your other computer showed. This computer joins as you, not as a new person.']:ui.read.kind==='words'?(ui.read.team?[`The words are for ${ui.read.team}.`,shows9()]:['Four words.','Joining asks the computer that made them. Who is in the team shows once you are in.']):[`The link is for ${ui.read.team}.`,shows9()],
- joining:()=>[ui.read.team?`Joining ${ui.read.team}.`:'Joining.',ui.read.kind==='link'?`Asking the computers on the link to let ${HUD.state?.machine||'this computer'} in.`:`Asking the computer that made the words to let ${HUD.state?.machine||'this computer'} in.`],
+ first:()=>['Pair with teammates in Claude Code.','See what Claude does in real time and prompt it together.'],
+ left:()=>ui.left.out?[`This machine was removed from ${ui.left.team}.`,`${ui.left.by?`${ui.left.by} removed it`:`Someone in ${ui.left.team} removed it`}${ui.left.when?` ${outAt(ui.left.when)}`:''}${ui.left.session?`, disconnecting you from ${ui.left.session.host}\u2019s session ${ui.left.session.label}`:''}. Start a new team or join with a fresh link.`]:ui.left.ended?[`${ui.left.team} was deleted.`,'No other members remained. Your local sessions are still intact\u2014start a new team or join one.']:[`You left ${ui.left.team}.`,ui.left.others?.length?`This machine is standalone again. ${C.list(ui.left.others)} ${ui.left.others.length===1?'is':'are'} still in ${ui.left.team}. Start a new team or join one.`:'This machine is standalone again. Start a new team or join one.'],
+ name:()=>['Name your team.','Visible to teammates. This machine will be the first member.'],
+ relay:()=>[`How ${ui.team} connects.`,`Machines on the same LAN or VPN connect directly. Across separate networks, use a VPN or a self-hosted relay\u2014Huddle never uses public relays. Relays see connection metadata, never your encrypted traffic.`],
+ working:()=>[`Creating ${ui.team}\u2026`,'Setting up the team on this machine.'],
+ restart:()=>['Restarting Huddle\u2026',`Restarting once to connect as ${ui.team||ui.read?.team||'your team'}. This tab will reconnect automatically.`],
+ fail:()=>['Huddle didn\u2019t reconnect.',`${ui.team||ui.read?.team} was created before Huddle stopped. ${HUD.stoppedHow?.()||''}`],
+ done:()=>[`${ui.team} is ready.`,'Connect your local agents, then share the invite link with teammates.'],
+ 'agents-done':()=>[ui.connected?.length?(ui.connected.length===1?`${ui.connected[0]} is connected.`:`${cap1(['two','three','four','five','six','seven','eight','nine'][ui.connected.length-2]||String(ui.connected.length))} agents connected.`):`${ui.team} is ready.`,ui.unfinished?.length?`${C.list(ui.unfinished)} ${ui.unfinished.length===1?'needs':'need'} one more step. Then share the invite link.`:'Share the invite link with your teammates.'],
+ paste:()=>['Open an invitation.','Paste the invite line or full message someone sent you\u2014team links and four-word codes work here too.'],
+ read:()=>ui.read.kind==='me'?[ui.read.team?`Link this machine to ${ui.read.team}.`:`Link this machine as ${ui.read.name}.`,'Enter the four words from your other machine. This machine will join under your account, not as a new member.']:ui.read.kind==='words'?(ui.read.team?[`Invite code for ${ui.read.team}.`,shows9()]:['Four-word invite.','Connecting to the machine that issued it. You\u2019ll see the team roster once you join.']):[`Team link for ${ui.read.team}.`,shows9()],
+ joining:()=>[ui.read.team?`Joining ${ui.read.team}\u2026`:'Joining\u2026',ui.read.kind==='link'?`Contacting peers on the link to add ${HUD.state?.machine||'this machine'}.`:`Contacting the issuing machine to add ${HUD.state?.machine||'this machine'}.`],
  /* a link cut short (a message wrapped it, a copy stopped early) starts with hd1- too: Huddle says it is damaged */
  /* what is wrong is said at the field, where it is mended: the headline stays the step's own */
- 'not-link':()=>['Open an invitation.','Paste the line someone sent you, or their whole message. A team link or four words work here too.'],
- old:()=>['That link was replaced.',`Someone in ${ui.read?.team||'the team'} made a newer link, or the computer that made this one left. It no longer lets anyone in.`],
- used:()=>['Those words were used.','Four words let in one computer, once, within the hours they were made for.'],
- taken:()=>[`${ui.read.team||'The team'} has ${/^[aeiou]/i.test(ui.err.name)?'an':'a'} ${ui.err.name} already.`,`Names in a team are unique. Pick another, or join as the ${ui.err.name} you already are.`],
- other:()=>{const o=(HUD.state?.people||[]).filter(n=>n!==HUD.state?.me);return[`This computer is in ${ui.err.other}${o.length?`, with ${C.list(o.length>3?[...o.slice(0,3),`${o.length-3} more`]:o)}`:''}.`,'A computer is in one team at a time.']},
- unanswered:()=>ui.peeked?['Nobody answered these words.','Check each word with the person who gave them: a word misheard reaches no computer.']:['Those words failed.','Four words let in one computer, once.'],
- 'name-bad':()=>['That name cannot be used.','A name needs letters or digits. Type another.'],
- offline:()=>[`No one in ${ui.read.team} answered.`,`Huddle asked the ${count(ui.read.computers,'computer')} the link names. None answered: they may be asleep or offline.`],
- joined:()=>mineToo()?[`This computer is in ${ui.read?.team||ui.teamData?.name||'the team'}.`,`It is one of ${C.me()||'your'}’s computers. ${ui.by||'Your other computer'} let it in, so your projects count it as yours.`]:[`You are in ${ui.read?.team||ui.team}.`,`${ui.byWho||ui.by||'Someone in the team'} let you in. ${inProj().length?`${projSaid()} The sessions in it show there.`:'Nothing is shared yet: a project decides who sees whose sessions.'}`]};
+ 'not-link':()=>['Open an invitation.','Paste the invite line or full message someone sent you—team links and four-word codes work here too.'],
+ old:()=>['This link has been rotated.',`Someone in ${ui.read?.team||'the team'} generated a new link, or the issuing machine left the team. Ask for the latest link.`],
+ used:()=>['This code was already used.','Four-word codes are single-use and expire automatically.'],
+ taken:()=>[`${ui.read.team||'The team'} already has ${/^[aeiou]/i.test(ui.err.name)?'an':'a'} ${ui.err.name}.`,`Usernames must be unique. Pick another name, or link this machine to your existing ${ui.err.name} account.`],
+ other:()=>{const o=(HUD.state?.people||[]).filter(n=>n!==HUD.state?.me);return[`This machine is already in ${ui.err.other}${o.length?` with ${C.list(o.length>3?[...o.slice(0,3),`${o.length-3} more`]:o)}`:''}.`,'A machine can only belong to one team at a time.']},
+ unanswered:()=>ui.peeked?['No peer answered this code.','Double-check each word with the sender—a typo won\u2019t reach any machine.']:['Couldn\u2019t join with these words.','Four-word codes are single-use and require the issuing machine to be online.'],
+ 'name-bad':()=>['Invalid username.','Use letters or numbers and try again.'],
+ offline:()=>[`No one in ${ui.read.team} responded.`,`Tried ${count(ui.read.computers,'machine')} from the link—they may be offline or asleep.`],
+ joined:()=>mineToo()?[`This machine is linked to ${ui.read?.team||ui.teamData?.name||'the team'}.`,`Added as one of ${C.poss(C.me()||'your')} machines via ${ui.by||'your other machine'}. Your projects now include it.`]:[`You joined ${ui.read?.team||ui.team}.`,`Admitted by ${ui.byWho||ui.by||'a teammate'}. ${inProj().length?`${projSaid()} Shared sessions appear there.`:'Nothing is shared yet—projects control which repos and sessions are visible.'}`]};
 /* the projects this person is in now (someone may add them while this page is open) */
 const inProj=()=>(C.view()?.projects||[]).filter(p=>p.people?.some(q=>q.me));
 const projSaid=()=>{const L=inProj(),o=[...new Set(L.flatMap(p=>p.people.filter(q=>!q.me).map(q=>q.name)))];return`You are in ${C.list(L.map(p=>p.name))}${o.length?` with ${C.list(o)}`:''}.`};
@@ -326,19 +326,19 @@ function fork(dw,svg,B,F,W,narrow){const k=ui.step,col=mine(),joinish=['paste','
    thread from one point under the team's strand; the chosen one is inked and its one follow-up opens under the four.
    The strand keeps one width from your name to the team's, so it bends without a kink; the team's name sits clear above
    it; the choice and Start stay in the first screen at 1440 by 900. */
-const RELAY_OPT=[['pc','One of our computers',t=>`Huddle on it carries traffic for ${C.poss(t)} computers, and only theirs. It must stay on, where everyone can reach it.${HUD.state?.window?.ok===false?' This one has no screen: if it is a workspace that sleeps, pick a server instead.':''}`],
- ['own','Our own server',()=>'A relay set up once for everyone, in your cloud for example. You paste its address.'],
- ['vpn','We use a VPN, such as Tailscale',()=>'Computers on it reach each other directly. Every teammate has to be on it.'],
- ['none','None yet',()=>'Only computers on one network connect. A relay or a VPN can come later.']];
+const RELAY_OPT=[['pc','One of our machines',t=>`Relays encrypted traffic for ${C.poss(t)} machines only. Must stay online and reachable by the team.${HUD.state?.window?.ok===false?' This machine is headless—if it sleeps like a cloud workspace, use a dedicated server instead.':''}`],
+ ['own','Self-hosted relay',()=>'A standalone relay server (for example in your cloud or VPC). Paste its URL below.'],
+ ['vpn','Mesh VPN (such as Tailscale)',()=>'Peers connect directly over your VPN. Every teammate must be connected to it.'],
+ ['none','None for now',()=>'Connects on the same local network only. You can add a relay or VPN later.']];
 /* A VPN is no relay of Huddle's: the team's computers connect directly over it. What this computer can see of it is
    said (an address on a VPN, or none), and what a VPN such as Tailscale does through servers of its own. `mark` draws the
    short thread beside what was found; `look` reads this computer's addresses again. The row of buttons
    stands between what was found and the note. Used on This computer too. */
 HUD.vpnSays=(team,mark,look)=>{const A=(HUD.state?.relayAddresses||[]).filter(a=>a.kind==='vpn'),v=A.find(a=>!a.address.includes(':'))||A[0];
- return{found:h('p',{cls:'ra9r',role:'status'},mark(!!v),v?h('span',{},h('b',{},'This computer is on a VPN, at ',h('span',{cls:'mono'},v.address),'. '),'Teammates turn on the same one before they open the team link.')
-   :h('span',{},h('b',{},'Huddle sees no VPN on this computer. '),'Turn it on, then look again. Some company VPNs look like any other network: if yours is on, go ahead.',/* each look is seen, also when it finds the same */HUD.vpnLooked?` Looked again at ${C.hm(HUD.vpnLooked)}: still none.`:'')),
-  look:v?null:D.btn('Look again',async()=>{await look();HUD.vpnLooked=Date.now();C.redraw()},'k o'),
-  note:D.say('Tailscale\u2019s servers introduce your computers, and carry their traffic, encrypted, when two cannot connect directly. Headscale is a version you run yourself.','m')}};
+ return{found:h('p',{cls:'ra9r',role:'status'},mark(!!v),v?h('span',{},h('b',{},'VPN detected at ',h('span',{cls:'mono'},v.address),'. '),'Make sure teammates connect to the same VPN before opening the team link.')
+   :h('span',{},h('b',{},'No VPN detected on this machine. '),'Connect to your VPN and check again. Some corporate VPNs appear as regular interfaces—if yours is active, you can continue.',HUD.vpnLooked?` Checked again at ${C.hm(HUD.vpnLooked)}: still none detected.`:'')),
+  look:v?null:D.btn('Check again',async()=>{await look();HUD.vpnLooked=Date.now();C.redraw()},'k o'),
+  note:D.say('Tailscale coordinates peer discovery and relays encrypted traffic when direct connections aren\u2019t possible. Headscale is a self-hosted alternative.','m')}};
 /* how far the line under the team's name is below the top of its field, whatever the size of the letters */
 /* the team's field lies on the strand: once drawn, its line (2px, at the bottom of the input) is moved onto y in the drawing, measured, so no step shows where the strand meets it (a rounded height leaves a pixel or so) */
 const onStrand9=(el,inp,svg,y)=>after9(()=>{if(!el.isConnected||!svg.isConnected)return;const d=svg.getBoundingClientRect().top+y-(inp.getBoundingClientRect().bottom-1);if(Math.abs(d)>.01&&Math.abs(d)<6)el.style.top=(parseFloat(el.style.top)||0)+d+'px'});
@@ -406,10 +406,10 @@ function relayStep(dw,svg,B,F,W,narrow){const col=mine(),team=ui.team.trim();/* 
   /* a relay that is not running yet is started with this team's key, which only this page can give before the team
      exists: said where the person finds out that nothing answers (docs/relay-server.md, step 1) */
   if(ui.relayTest==='bad'&&ui.relayKey&&['nothing','slow','name',undefined,null].includes(ui.relayWhy)){const k=ui.relayKey,line=serveLine(k,u);
-   f.append(h('p',{cls:'say m m9t'},`Not set up yet? A Huddle relay lets in only the teams whose key it is given. Start it on the server with ${C.poss(team)} key (this computer\u2019s, the same once ${team} starts):`),h('pre',{cls:'cmd9 mono'},...cmdWords(line)),D.row(copyBtn(k,'Copy the key','k o s'),copyBtn(line,'Copy the line','k o s')))}}
+   f.append(h('p',{cls:'say m m9t'},`Not set up yet? A Huddle relay only accepts teams whose key it\u2019s configured with. Start it on your server with ${C.poss(team)} key (this machine\u2019s key, which becomes the team key once ${team} starts):`),h('pre',{cls:'cmd9 mono'},...cmdWords(line)),D.row(copyBtn(k,'Copy key','k o s'),copyBtn(line,'Copy command','k o s')))}}
  const V=ui.relay==='vpn'?HUD.vpnSays(team,ok=>mark(ok),async()=>{try{HUD.state=await API.state()||HUD.state}catch(e){}C.redraw()}):null;if(V)f.append(V.found);
- if(ui.relay==='none')f.append(D.say(`The Team page says which computers cannot connect. You add a relay later on This computer.`,'m'));
- const ready=ui.relay&&!(ui.relay==='own'&&ui.relayTest!=='ok'),begin=()=>{if(ui.relay==='pc'&&!(ui.relayAddr||'').trim()){ui.err={msg:'Type the address teammates reach this computer at first.'};C.redraw();return}create()};
+ if(ui.relay==='none')f.append(D.say(`Machines that can\u2019t reach each other directly won\u2019t connect\u2014the Team page shows which ones. You can add a relay later under This machine.`,'m'));
+ const ready=ui.relay&&!(ui.relay==='own'&&ui.relayTest!=='ok'),begin=()=>{if(ui.relay==='pc'&&!(ui.relayAddr||'').trim()){ui.err={msg:'Enter the address teammates should use to reach this machine.'};C.redraw();return}create()};
  f.append(ui.err?D.bad(ui.err.msg):null,D.row(ready?D.btn(`Start ${team}`,begin):null,V?.look),V?V.note:'');
  after9(()=>{const t=Math.max(yl+30,tf.offsetTop+tf.offsetHeight+(narrow?0:18));if(!narrow&&t>yl+30){box.style.top=t+'px';lay()}const need=Math.max(box.offsetTop+box.offsetHeight+20,y0+(narrow?110:140));dw.style.minHeight=need+'px';svg.setAttribute('height',need)})}
 
@@ -430,32 +430,32 @@ function joinField(dw,B,F,o){const{W,y0,fx,ex,yd,col,narrow}=o,k=ui.step,r=ui.re
     for(const e of fb.tagName==='path'?[fb]:fb.querySelectorAll('path'))e.setAttribute('d',at(y));rg.setAttribute('cy',y)})}}
  const mv=[];/* narrow: the team stands under the form, moved down when the form runs long */
  if(showTeam){/* only what the link holds: the team's name and the computers it names, without names */
-  const tb=D.at(h('div',{cls:'team9'},h('div',{cls:'nmb'},r.team),h('small',{},off?`None of the ${count(r.computers,'computer')} on the link answered.`:r.kind==='me'?'Your other computer made these words.':`${cap1(count(r.computers,'computer'))} on the link. Their people show once you are in.`)),narrow&&!mid?0:bx,by-(mid?116:narrow?110:130),mid?{w:W-bx}:undefined);dw.append(tb);mv.push(tb);
+  const tb=D.at(h('div',{cls:'team9'},h('div',{cls:'nmb'},r.team),h('small',{},off?`None of the ${count(r.computers,'machine')} in this link answered.`:r.kind==='me'?'Created on your other machine.':`${cap1(count(r.computers,'machine'))} in this link. Teammates appear once you join.`)),narrow&&!mid?0:bx,by-(mid?116:narrow?110:130),mid?{w:W-bx}:undefined);dw.append(tb);mv.push(tb);
   const n=Math.max(1,Math.min(3,r.computers||1));for(let i=0;i<n;i++){const y=by+i*22;const l=D.fibre(`M${bx} ${y}H${W-(off?22:4)}`,off?'var(--life)':'var(--dot)',off?1.5:3);B.push(l);mv.push(l);if(off){const rg=D.ring(W-14,y,'var(--dot)');F.push(rg);mv.push(rg)}}
   if(!off){const y=by+n*22,l=D.fibre(`M${bx} ${y}H${W-4}`,col,1.5);B.push(l);mv.push(l);
    /* narrow: the strand stops short, under the form, so the line is named; wide, the strand itself comes into it */
    if(narrow&&!mid){const yo=D.at(h('div',{cls:'pn','aria-hidden':'true'},h('span',{'data-k':'join-you'},joinAs()||'you')),null,y,{right:W-bx+12});dw.append(yo);mv.push(yo)}}}
  const f=D.at(h('div',{cls:'step9'}),0,fieldTop,{w:Math.min(630,mid&&showTeam?bx-36:narrow?W:bx-40)});f.style.setProperty('--mine',col);dw.append(f);
- const inp=D.field('code','Invitation, team link or four words',{placeholder:'hd2-\u2026 or the whole message',value:ui.text,max:2000,input:v=>{ui.text=v;clearTimeout(readT);/* read when typing pauses (a paste is read at once), never on each key */if(v.trim().length>12)readT=setTimeout(read,v.length-(ui.typed9||0)>8?150:1200);ui.typed9=v.length},enter:read});inp.dataset.first=1;f.append(inp);
- if(k==='paste')f.append(ui.invAsking?h('p',{cls:'cap m9t',role:'status'},'Asking the computer that made it what it is for. Nothing is used by asking.'):null,JR(JB('see','Read it',read,'jn:read',1)));
- if(k==='inv-no'){const kd=ui.err?.kind,tried=kd==='offline';f.append(D.bad((INV_NO[kd]||INV_NO.bad)()[1]),ui.err?.msg&&!INV_NO[kd]?D.say(ui.err.msg,'m'):null,JR(tried?JB('again','Try again',ui.inv?joinInv:read,'jn:again',1):JB('see','Read it',read,'jn:read',1)),tried&&ui.tried?h('p',{cls:'cap m9t'},`Tried at ${C.hm(ui.tried)}.`):null)}
- if(k==='read'&&r.kind!=='me')f.append(h('p',{cls:'say st9m'},'You join as ',h('span',{'data-k':'join-name'},joinAs()||'the name above'),', with this computer, ',h('span',{cls:'nwr9'},HUD.state?.machine||'this computer'),'.',r.team?null:' Joining shows you to everyone in the team and them to you. Nothing else is shared until a project includes you.',r.here&&!r.here.others?` This computer leaves ${r.here.name}, where it is alone.`:''),/* the link's computer is on a VPN and the team has no relay: said before joining fails, unless this computer is on one */
-  r.vpn&&!(HUD.state?.relayAddresses||[]).some(a=>a.kind==='vpn')?h('p',{cls:'say st9m'},h('b',{},`${r.team||'This team'} connects over a VPN, and Huddle sees none on this computer. `),'Turn it on before you join, unless you are on the same network as whoever sent the link.'):null,r.asking?h('p',{cls:'cap m9t'},'Asking the computer that made them which team they are for.'):null,ui.err?D.bad(ui.err.msg):null,JR(/* no Join for words not read yet: the computer that made them answers first */r.asking?null:JB('into',joinLabel(r),()=>join(false),'join-read'),SA('x','Not now',()=>home())));
+ const inp=D.field('code','Invite, team link, or four words',{placeholder:'hd2-\u2026 or paste the full message',value:ui.text,max:2000,input:v=>{ui.text=v;clearTimeout(readT);/* read when typing pauses (a paste is read at once), never on each key */if(v.trim().length>12)readT=setTimeout(read,v.length-(ui.typed9||0)>8?150:1200);ui.typed9=v.length},enter:read});inp.dataset.first=1;f.append(inp);
+ if(k==='paste')f.append(ui.invAsking?h('p',{cls:'cap m9t',role:'status'},'Checking the invite with the host machine. Nothing is used yet.'):null,JR(JB('see','Check',read,'jn:read',1)));
+ if(k==='inv-no'){const kd=ui.err?.kind,tried=kd==='offline';f.append(D.bad((INV_NO[kd]||INV_NO.bad)()[1]),ui.err?.msg&&!INV_NO[kd]?D.say(ui.err.msg,'m'):null,JR(tried?JB('again','Try again',ui.inv?joinInv:read,'jn:again',1):JB('see','Check',read,'jn:read',1)),tried&&ui.tried?h('p',{cls:'cap m9t'},`Tried at ${C.hm(ui.tried)}.`):null)}
+ if(k==='read'&&r.kind!=='me')f.append(h('p',{cls:'say st9m'},'You\u2019ll join as ',h('span',{'data-k':'join-name'},joinAs()||'the name above'),', on this machine, ',h('span',{cls:'nwr9'},HUD.state?.machine||'this machine'),'.',r.team?null:' Everyone in the team will see you and you\u2019ll see them. Nothing else is shared until you\u2019re in a project.',r.here&&!r.here.others?` This machine will leave ${r.here.name} (you\u2019re the only member).`:''),/* the link's computer is on a VPN and the team has no relay: said before joining fails, unless this computer is on one */
+  r.vpn&&!(HUD.state?.relayAddresses||[]).some(a=>a.kind==='vpn')?h('p',{cls:'say st9m'},h('b',{},`${r.team||'This team'} connects over a VPN, and Huddle doesn\u2019t detect one on this machine. `),'Connect to your VPN before joining, unless you\u2019re on the same network as the sender.'):null,r.asking?h('p',{cls:'cap m9t'},'Checking which team these words belong to\u2026'):null,ui.err?D.bad(ui.err.msg):null,JR(/* no Join for words not read yet: the computer that made them answers first */r.asking?null:JB('into',joinLabel(r),()=>join(false),'join-read'),SA('x','Not now',()=>home())));
  /* as one more of a person's computers: the one sentence, and this computer's name in the team, which may be changed */
  if(k==='read'&&r.kind==='me'){if(ui.machine==null||ui.machineFor!==ui.text){ui.machine=HUD.state?.machine||'';ui.machineFor=ui.text}
-  const mn=D.field('mid','This computer\u2019s name',{value:ui.machine,input:v=>{ui.machine=v},enter:()=>join(false),max:32});
-  f.append(h('p',{cls:'say st9m'},`They let this computer into ${r.team||'the team'} as ${r.name}, as one more of your computers.`),h('div',{cls:'mt2 mc9'},mn,h('span',{cls:'cap'},`This computer\u2019s name in ${r.team||'the team'}.`)),ui.err?D.bad(ui.err.msg):null,JR(JB('into',`Join as ${r.name}`,()=>join(false),'join-me'),SA('x','Not now',()=>home())))}
- if(k==='unanswered')f.append(ui.peeked?D.say('If every word is right, their time is over or the computer that made them is offline. Ask for new words, made while that computer is online, or for the team link.','m'):[D.bad('Huddle cannot tell whether a word is misheard, their time is over, or their computer is offline.'),D.say('Check each word with the person who gave them. Or ask for new words, made while that computer is online, or for the team link.','m')],JR(ui.peeked?JB('again','Read them again',()=>{ui.peeked=false;read()},'jn:again',1):JB('again','Try again',()=>join(false),'jn:again',1)),h('p',{cls:'cap m9t'},`Tried at ${C.hm(ui.tried)}.`));
+  const mn=D.field('mid','Machine name',{value:ui.machine,input:v=>{ui.machine=v},enter:()=>join(false),max:32});
+  f.append(h('p',{cls:'say st9m'},`These words add this machine to ${r.team||'the team'} as another machine for ${r.name}.`),h('div',{cls:'mt2 mc9'},mn,h('span',{cls:'cap'},`This machine\u2019s name in ${r.team||'the team'}.`)),ui.err?D.bad(ui.err.msg):null,JR(JB('into',`Join as ${r.name}`,()=>join(false),'join-me'),SA('x','Not now',()=>home())))}
+ if(k==='unanswered')f.append(ui.peeked?D.say('If the words are right, they\u2019ve expired or the machine that created them is offline. Ask for a fresh set of words (while that machine is online) or a team link.','m'):[D.bad('Huddle couldn\u2019t connect\u2014a word may be wrong, they may have expired, or the host machine may be offline.'),D.say('Double-check each word, or ask for a fresh set of words (while that machine is online) or a team link.','m')],JR(ui.peeked?JB('again','Try again',()=>{ui.peeked=false;read()},'jn:again',1):JB('again','Try again',()=>join(false),'jn:again',1)),h('p',{cls:'cap m9t'},`Tried at ${C.hm(ui.tried)}.`));
  if(k==='name-bad'){const nm=D.field('mid','Another name',{value:'',input:v=>{ui.joinName=v;ui.name=v},max:32,placeholder:'Another name'});nm.dataset.first=1;
-  f.append(h('div',{cls:'mt2'},nm,h('span',{cls:'cap m9t'},'Teammates will see this name.')),JR(JB('into','Join',()=>join(false),'jn:join')))}
- if(k==='not-link')f.append(cutOff()?[D.bad('The link looks cut off: it starts as a team link does, but its end is missing.'),D.say('Copy the whole link from the message: it is one long line. If the message itself ends there, ask the person who sent it to send the link again.','m')]:/^\s*[a-z]+([\s\-]+[a-z]+){3}\s*$/i.test(ui.text||'')?[D.bad('Huddle does not know these four words.'),D.say('One of them may be misspelled. Check them with the person who sent them.','m')]:[D.bad(/^\s*https?:\/\//i.test(ui.text||'')?'This looks like a link to a chat, not an invitation.':'That is not an invitation, a team link or four words.'),D.say('An invitation starts with hd2-, a team link with hd1-, and four words look like plum-tiger-lake-orbit. Copy the whole message it came in, and paste it here.','m')],JR(JB('see','Read it',read,'jn:read',1)));
- if(k==='old')f.append(D.bad('Ask the person who sent it for the new link, and paste it here.'));
- if(k==='used')f.append(D.bad('These were used, or their hours are over.'),D.say('Ask the person who gave them to you for new ones.','m'));
+  f.append(h('div',{cls:'mt2'},nm,h('span',{cls:'cap m9t'},'Shown to your teammates.')),JR(JB('into','Join',()=>join(false),'jn:join')))}
+ if(k==='not-link')f.append(cutOff()?[D.bad('This link looks truncated\u2014it starts like a team link, but the end is missing.'),D.say('Copy the entire link from the message (it\u2019s one long line). If it\u2019s cut off there too, ask the sender to resend it.','m')]:/^\s*[a-z]+([\s\-]+[a-z]+){3}\s*$/i.test(ui.text||'')?[D.bad('Unrecognized four-word code.'),D.say('One of the words may be misspelled\u2014check with the sender.','m')]:[D.bad(/^\s*https?:\/\//i.test(ui.text||'')?'That looks like a URL, not an invitation.':'Not a valid invite, team link, or four-word code.'),D.say('Invites start with hd2-, team links with hd1-, and four-word codes look like plum-tiger-lake-orbit. Paste the full line or message here.','m')],JR(JB('see','Check',read,'jn:read',1)));
+ if(k==='old')f.append(D.bad('Ask the sender for a fresh link and paste it here.'));
+ if(k==='used')f.append(D.bad('These words were already used or have expired.'),D.say('Ask them for a fresh set.','m'));
  if(k==='taken'){const nm=D.field('mid',`Your name in ${r.team}`,{value:ui.joinName===ui.err.name?'':ui.joinName,input:v=>{ui.joinName=v},max:32,placeholder:'Another name'});
   nm.dataset.first=1;inp.removeAttribute('data-first');nm.oninput=()=>{ui.joinName=nm.value;const b=f.querySelector('[data-k=join-as] span');if(b)b.textContent=nm.value.trim()&&nm.value.trim()!==ui.err.name?`Join ${r.team} as ${nm.value.trim()}`:`Join ${r.team}`};
-  f.append(D.say(ui.read?.kind==='words'?`If that ${ui.err.name} is you on another computer, these words are for a new person: on that computer, open Invite someone on Team, make the words under Another computer of yours, and type those here instead.`:`If that ${ui.err.name} is you on another computer, use four words from that computer instead of the link.`,'m m9t'),h('div',{cls:'mt2'},nm,h('span',{cls:'cap m9t'},`Your name in ${r.team}.`)),JR(JB('into',ui.joinName&&ui.joinName!==ui.err.name?`Join ${r.team} as ${ui.joinName}`:`Join ${r.team}`,()=>{if(!ui.joinName?.trim()||ui.joinName.trim()===ui.err.name){nm.focus();return}join(false)},'join-as')))}
- if(k==='other')f.append(D.bad(`Leave ${ui.err.other} to join ${r.team}?`),D.say(`Joining ${r.team||'that team'} takes this computer out of ${ui.err.other}: ${(()=>{const o=(HUD.state?.people||[]).filter(n=>n!==HUD.state?.me);return o.length===1?`${o[0]} stops`:o.length?C.list(o.length>3?[...o.slice(0,3),'the others']:o)+' stop':`${ui.err.other}\u2019s people stop`})()} seeing it, and you leave its projects. Coming back takes a new link from ${ui.err.other}.`,'m'),JR(JB('out',`Leave ${ui.err.other} and join ${r.team}`,()=>join(true),'jn:leave'),JB('team',`Stay in ${ui.err.other}`,()=>home(),'jn:stay',1)));
- if(k==='offline')f.append(r.vpn?D.say(`${r.team} connects over a VPN: check that it is on here.`,'m'):null,D.say('Ask the person who sent it to open Huddle on their computer, or for a new link made while they are online. Then try again.','m'),JR(JB('again','Try again',()=>join(false),'jn:again',1)),h('p',{cls:'cap m9t'},`Tried at ${C.hm(ui.tried)}.`));
+  f.append(D.say(ui.read?.kind==='words'?`If ${ui.err.name} is you on another machine, these words are for a new teammate: on your other machine, open Team \u2192 Invite someone \u2192 Another machine of yours, and enter those words here instead.`:`If ${ui.err.name} is you on another machine, generate a four-word code on that machine instead of using the team link.`,'m m9t'),h('div',{cls:'mt2'},nm,h('span',{cls:'cap m9t'},`Your name in ${r.team}.`)),JR(JB('into',ui.joinName&&ui.joinName!==ui.err.name?`Join ${r.team} as ${ui.joinName}`:`Join ${r.team}`,()=>{if(!ui.joinName?.trim()||ui.joinName.trim()===ui.err.name){nm.focus();return}join(false)},'join-as')))}
+ if(k==='other')f.append(D.bad(`Leave ${ui.err.other} to join ${r.team}?`),D.say(`Joining ${r.team||'that team'} removes this machine from ${ui.err.other}: ${(()=>{const o=(HUD.state?.people||[]).filter(n=>n!==HUD.state?.me);return o.length===1?`${o[0]} will stop`:o.length?C.list(o.length>3?[...o.slice(0,3),'the others']:o)+' will stop':`members of ${ui.err.other} will stop`})()} seeing this machine, and you\u2019ll leave its projects. Rejoining ${ui.err.other} requires a new link.`,'m'),JR(JB('out',`Leave ${ui.err.other} and join ${r.team}`,()=>join(true),'jn:leave'),JB('team',`Stay in ${ui.err.other}`,()=>home(),'jn:stay',1)));
+ if(k==='offline')f.append(r.vpn?D.say(`${r.team} connects over a VPN\u2014make sure yours is connected.`,'m'):null,D.say('Ask the sender to open Huddle on their machine (or send a fresh link while they\u2019re online), then try again.','m'),JR(JB('again','Try again',()=>join(false),'jn:again',1)),h('p',{cls:'cap m9t'},`Tried at ${C.hm(ui.tried)}.`));
  const need=Math.max(fieldTop+(narrow?380:320),by+120);dw.style.minHeight=need+'px';dw.querySelector('svg').setAttribute('height',need);
  if(narrow&&!mid&&mv.length)after9(()=>{const d=Math.max(0,f.offsetTop+f.offsetHeight+56-(by-110));if(!d)return;for(const e of mv){if(e instanceof SVGElement)e.setAttribute('transform',`translate(0 ${d})`);else e.style.top=parseFloat(e.style.top)+d+'px'}const n2=need+d;dw.style.minHeight=n2+'px';dw.querySelector('svg').setAttribute('height',n2)})}
 
@@ -466,7 +466,7 @@ function joinField(dw,B,F,o){const{W,y0,fx,ex,yd,col,narrow}=o,k=ui.step,r=ui.re
    start a hair to an open ring, where someone new comes in with the link. Whoever joined since branches from there
    too, in their own colour. */
 /* one the window was asked to connect, and Huddle could not: why, in its words */
-const notIn=(asked,said)=>{ui.notIn={};for(const a of ui.agents||[])if(asked.has(a.id)&&a.state==='found'){const p=a.name+': skipped (',l=String(said||'').split('\n').find(x=>x.startsWith(p));ui.notIn[a.id]=l?l.slice(p.length,-1):'Huddle wrote its settings, and they do not read back'}};
+const notIn=(asked,said)=>{ui.notIn={};for(const a of ui.agents||[])if(asked.has(a.id)&&a.state==='found'){const p=a.name+': skipped (',l=String(said||'').split('\n').find(x=>x.startsWith(p));ui.notIn[a.id]=l?l.slice(p.length,-1):'Huddle wrote the config, but couldn\u2019t verify it back'}};
 const files=a=>{const ls=(ui.files?.[a.id]||[]).map(l=>(String(l).match(/(~?\/[^\s;,]+|[A-Za-z]:\\[^\s;,]+)/)||[])[1]).filter(Boolean),out=[];
  for(const p of ls){const prev=out.length?ls[out.length-1]:null,d=q=>q.replace(/[\\/][^\\/]*$/,'');out.push(prev&&d(prev)===d(p)?p.slice(d(p).length+1):p)}return out.length?C.list(out):null};
 /* the link on one line at every width: whole when it fits the column, else cut in its middle, as hd1-25ED9d6L\u2026ch0938SL4Q.
@@ -476,7 +476,7 @@ const fitLink=(el,L)=>{if(!el||!L||!el.isConnected)return;el.textContent=L;const
 /* the agents keep one order on every screen, the order they were found in: what is true of each is said in its row */
 function firstRun(dw,svg,B,F,W,narrow){const col=mine(),done=ui.step==='agents-done',cd=D.code('agents'),AG=ui.agents||[],st=HUD.state||{},lock=done||!!cd||!!ui.busy9,tiny=D.width()<560;
  const noWin=st.window&&st.window.ok===false,pitch=narrow?78:70,xj=Math.round(narrow?W*.95:W*.44),xlW=Math.round(narrow?W*.7:420);
- if(!ui.agents)dw.append(D.at(D.say('Looking for agents on this computer.','m'),0,0));
+ if(!ui.agents)dw.append(D.at(D.say('Looking for agents on this machine\u2026','m'),0,0));
  if(ui.agents&&!ui.files&&!ui.filesAsked&&AG.some(a=>a.state==='found')){ui.filesAsked=true;API.agentFiles().then(f=>{ui.files=f;C.redraw()},()=>{ui.files={}})}
  /* the agents, one under another */
  /* Every fibre ties into the trunk at one joint (xj). At 1440, as the prototype: each runs level from its name to one x,
@@ -497,42 +497,42 @@ function firstRun(dw,svg,B,F,W,narrow){const col=mine(),done=ui.step==='agents-d
   for(const a of onF.filter(curlOff)){const up=Math.max(0,...AG.slice(0,AG.indexOf(a)).filter(q=>LN.has(q)).map(q=>LN.get(q))),xe=xj-up-17;CU.set(a,{xs:xe-30,xe})}}
  const laneMax=i=>Math.max(0,...AG.slice(0,i+1).filter(a=>LN.has(a)).map(a=>LN.get(a))),clear=R=>Math.round(xj-R-(tiny?14:18));
  const rowW=a=>CU.has(a)?Math.min(xlW,CU.get(a).xs-10):narrow&&laneMax(AG.indexOf(a))?Math.min(xlW,clear(laneMax(AG.indexOf(a)))):xlW,allW=narrow&&onF.length?clear(laneMax(AG.length)):1e9;
- const rows=AG.map((a,i)=>{const txt=a.on?(done?(a.state==='unfinished'?stepLeft(a):/* restarting is asked only of sessions that are open: Claude Code's are known, the others' are not */(a.open===0?'Connected.':a.open>0?`Connected. Restart its ${a.open===1?'open session':a.open+' open sessions'}: they get Huddle once they start again.`:'Connected. Sessions of it already open get Huddle once they start again.')):ui.busy9==='doing'||cd?.doing?STEP9[stepOf(a)]:a.state==='connected'?'Connected already.':a.state==='unfinished'?stepLeft(a):files(a)||'Found on this computer.')
-   :(done&&ui.notIn?.[a.id]?`Not connected: ${ui.notIn[a.id]}.`:done?'Left out. Connect it later from This computer.':lock?'Left out.':'Left out. Press to include.');
+ const rows=AG.map((a,i)=>{const txt=a.on?(done?(a.state==='unfinished'?stepLeft(a):/* restarting is asked only of sessions that are open: Claude Code's are known, the others' are not */(a.open===0?'Connected.':a.open>0?`Connected. Restart its ${a.open===1?'open session':a.open+' open sessions'} to pick up Huddle.`:'Connected. Restart any open sessions to pick up Huddle.')):ui.busy9==='doing'||cd?.doing?STEP9[stepOf(a)]:a.state==='connected'?'Already connected.':a.state==='unfinished'?stepLeft(a):files(a)||'Found on this machine.')
+   :(done&&ui.notIn?.[a.id]?`Not connected: ${ui.notIn[a.id]}.`:done?'Skipped. You can connect it later under This machine.':lock?'Skipped.':'Skipped. Click to include.');
   const nb=D.at(h(lock?'div':'button',{cls:'agp'+(a.on?'':' out')+(done&&a.on&&a.state==='unfinished'?' w':''),'aria-pressed':lock?null:String(!!a.on),'data-k':'ag:'+a.id,on:lock?null:()=>{a.on=!a.on;C.redraw()}},h('b',{},a.name),h('span',{},txt)),0,0,{w:rowW(a)});
   if(!lock&&i===0)nb.dataset.first=1;dw.append(nb);return{a,nb,txt}});
  /* the agents not found here: one line under the ones found */
  const miss=ui.missing||[];let mi=null;
  if(miss.length&&!done){const few=ui.missAll||miss.length<=3,names=few?miss:miss.slice(0,2);
-  mi=D.at(h('p',{cls:'ag9miss'},AG.length?'Not found here: ':'Huddle works with ',C.list(few?names:[...names,`${miss.length-2}\u00a0more`]),few?'.':'',few?null:' ',few?null:h('span',{cls:'nwr9'},SA('more','Name them',()=>{ui.missAll=true;C.redraw()}))),0,0,{w:narrow?Math.min(xlW,allW):Math.max(xlW,Math.min(500,xj-60))});dw.append(mi)}
- if(AG.length===0&&ui.agents){mi=mi||D.at(h('p',{cls:'ag9miss'}),0,0,{w:Math.min(560,W)});if(!mi.isConnected)dw.append(mi);mi.prepend('No agent was found on this computer. Install one, then connect it from This computer. ')}
+  mi=D.at(h('p',{cls:'ag9miss'},AG.length?'Not found here: ':'Huddle supports ',C.list(few?names:[...names,`${miss.length-2}\u00a0more`]),few?'.':'',few?null:' ',few?null:h('span',{cls:'nwr9'},SA('more','Show all',()=>{ui.missAll=true;C.redraw()}))),0,0,{w:narrow?Math.min(xlW,allW):Math.max(xlW,Math.min(500,xj-60))});dw.append(mi)}
+ if(AG.length===0&&ui.agents){mi=mi||D.at(h('p',{cls:'ag9miss'}),0,0,{w:Math.min(560,W)});if(!mi.isConnected)dw.append(mi);mi.prepend('No supported agents found on this machine. Install one, then connect it under This machine. ')}
  /* what to do now */
  const cz=D.at(h('div',{cls:'cz'}),narrow?0:xj+34,0,{w:narrow?Math.min(Math.round(W*.74),allW):Math.min(560,W-xj-40)});dw.append(cz);
  const on=AG.filter(a=>a.on&&a.state==='found');
- if(done)cz.append(h('div',{cls:'row9 jn-b'},D.btn('Open the team',()=>HUD.nav.place('team'),'k o'),SA('plus','Make a project',()=>HUD.screens.day.newProject())));
+ if(done)cz.append(h('div',{cls:'row9 jn-b'},D.btn('Open team',()=>HUD.nav.place('team'),'k o'),SA('plus','New project',()=>HUD.screens.day.newProject())));
  else if(ui.busy9==='doing'||cd?.doing){const q=AG.filter(a=>a.on),n=q.filter(a=>stepOf(a)==='in').length;follow9('agents');cz.append(D.doing('Connecting your agents.',saidIn(n,q.length),true))}
- else if(ui.busy9)cz.append(D.doing('Looking at your agents\u2019 settings.','Huddle\u2019s window opens in a moment.',true));
- else if(cd)cz.append(D.wcode(cd.code,'It lists the same files. Nothing is written until you confirm there.',()=>D.hide('agents')));
- else cz.append(ui.agentsNo?h('p',{cls:'say m',role:'status'},ui.agentsNo):null,h('div',{cls:'row9 jn-b'},D.win(D.btn(on.length?'Connect '+(on.length>2?`all ${['three','four','five','six','seven','eight','nine'][on.length-3]||on.length}`:C.list(on.map(a=>a.name))):'Connect nothing yet',connect),'screen'),noWin?SA('pass','Go on without them',()=>go('agents-done',{connected:[],unfinished:[]})):null),
-   noWin?null:h('div',{cls:'m9t'},HUD.kit.sw({key:'st:service',word:'Start Huddle when you log in',sub:'In the background',on:!!ui.service,set:v=>{ui.service=v;C.redraw()}})));
+ else if(ui.busy9)cz.append(D.doing('Checking agent settings.','Huddle\u2019s confirmation dialog will open shortly.',true));
+ else if(cd)cz.append(D.wcode(cd.code,'The dialog lists the exact files to update. Nothing is written until you confirm.',()=>D.hide('agents')));
+ else cz.append(ui.agentsNo?h('p',{cls:'say m',role:'status'},ui.agentsNo):null,h('div',{cls:'row9 jn-b'},D.win(D.btn(on.length?'Connect '+(on.length>2?`all ${['three','four','five','six','seven','eight','nine'][on.length-3]||on.length}`:C.list(on.map(a=>a.name))):'Skip for now',connect),'screen'),noWin?SA('pass','Continue without connecting',()=>go('agents-done',{connected:[],unfinished:[]})):null),
+   noWin?null:h('div',{cls:'m9t'},HUD.kit.sw({key:'st:service',word:'Launch Huddle at login',sub:'Runs in the background',on:!!ui.service,set:v=>{ui.service=v;C.redraw()}})));
  /* this computer's strand, in the team since it began */
- const pn=h('div',{cls:'pn'},ui.team+' ',h('span',{},`since ${C.hm(st.team?.since||ui.teamData?.since||Date.now())}, ${st.machine||ui.machine||'this computer'}`));dw.append(pn);
+ const pn=h('div',{cls:'pn'},ui.team+' ',h('span',{},`since ${C.hm(st.team?.since||ui.teamData?.since||Date.now())}, ${st.machine||ui.machine||'this machine'}`));dw.append(pn);
  /* whoever joined since, then someone new with the link: each branches from the strand's start to an open ring */
  const x1=Math.round(W*.06),xr=Math.round(narrow?W*.16:W*.14),bx=xr+(narrow?16:22),bw=narrow?W-bx:Math.min(760,W-bx-8),lead=others().length>0,cdC=D.code('compare-run');
  const joined=others().map(p=>{const pc=D.col(p.name),m=p.machines[0]||{},onl=p.machines.some(x=>x.online);
   const via=D.way(m,Date.now());
-  const blk=D.at(h('div',{cls:'lk9 jn9'},h('b',{},p.name),h('span',{},`joined at ${C.hm(p.joined)} on ${p.machines.map(x=>x.name).join(' and ')}. `,onl?(via?`Reached ${via}.`:'Here now.'):`Away since ${C.hm(m.since||m.seen||p.joined)}.`,p.keys==='verified'?' Words compared.':'')),bx,0,{w:bw});
-  if(ui.cmpWho===p.name&&ui.cmp&&!cdC)blk.append(h('p',{cls:'say b m9t'},`Compare words with ${p.name}, by voice or in person.`),...wordsBlock(ui.cmp,p.name),D.row(D.btn('They all match',async()=>{await D.ask('compare-run',API.compare(p.name,ui.cmp.digest))}),D.btn('They do not',()=>{ui.cmpBad=true;C.redraw()},'k o'),SA('clock','Later',()=>{ui.cmp=null;C.redraw()})),ui.cmpBad?h('div',{cls:'sure'},h('p',{},`Then someone may be in ${ui.team} as ${p.name}. Tell ${p.name} another way, and give no one access until you know.`)):null);
-  else if(cdC&&ui.cmpWho===p.name)blk.append(D.wcode(cdC.code,'The window shows the words and computers again.',()=>D.hide('compare-run')));
-  else blk.append(D.row(D.btn(`Make a project with ${p.name}`,()=>HUD.screens.day.newProject(p.name)),p.keys!=='verified'?D.win(D.btn(`Compare words with ${p.name}`,async()=>{try{ui.cmp=await API.keys(p.name);ui.cmpWho=p.name;ui.cmpBad=false;C.redraw()}catch(e){C.alert9(e.message)}},'k o')):null),
-   h('p',{cls:'say m m9t'},`A project decides who sees whose sessions: until one includes you both, ${p.name} sees only that you are in ${ui.team}.`));
+  const blk=D.at(h('div',{cls:'lk9 jn9'},h('b',{},p.name),h('span',{},`joined at ${C.hm(p.joined)} on ${p.machines.map(x=>x.name).join(' and ')}. `,onl?(via?`Connected ${via}.`:'Online.'):`Offline since ${C.hm(m.since||m.seen||p.joined)}.`,p.keys==='verified'?' Verified.':'')),bx,0,{w:bw});
+  if(ui.cmpWho===p.name&&ui.cmp&&!cdC)blk.append(h('p',{cls:'say b m9t'},`Verify these words with ${p.name} over voice or in person.`),...wordsBlock(ui.cmp,p.name),D.row(D.btn('Words match',async()=>{await D.ask('compare-run',API.compare(p.name,ui.cmp.digest))}),D.btn('They don\u2019t match',()=>{ui.cmpBad=true;C.redraw()},'k o'),SA('clock','Later',()=>{ui.cmp=null;C.redraw()})),ui.cmpBad?h('div',{cls:'sure'},h('p',{},`Someone else may be impersonating ${p.name} in ${ui.team}. Contact ${p.name} outside Huddle and don\u2019t grant access until you\u2019ve verified.`)):null);
+  else if(cdC&&ui.cmpWho===p.name)blk.append(D.wcode(cdC.code,'The confirmation dialog shows the same words and machines.',()=>D.hide('compare-run')));
+  else blk.append(D.row(D.btn(`New project with ${p.name}`,()=>HUD.screens.day.newProject(p.name)),p.keys!=='verified'?D.win(D.btn(`Verify ${p.name}`,async()=>{try{ui.cmp=await API.keys(p.name);ui.cmpWho=p.name;ui.cmpBad=false;C.redraw()}catch(e){C.alert9(e.message)}},'k o')):null),
+   h('p',{cls:'say m m9t'},`Projects control session visibility\u2014until you share a project, ${p.name} only sees that you\u2019re on ${ui.team}.`));
   dw.append(blk);return{blk,pc,name:p.name,onl}});
- const lk=D.at(h('div',{cls:'lk9'}),bx,0,{w:bw});dw.append(lk);lk.append(h('b',{cls:'nmn'},lead?'Someone else':'Someone new'));
+ const lk=D.at(h('div',{cls:'lk9'}),bx,0,{w:bw});dw.append(lk);lk.append(h('b',{cls:'nmn'},lead?'Invite another teammate':'Invite a teammate'));
  /* words work once: retired here the moment someone comes in with them, as on Team (team.js), with new ones a press away */
  {const by=ui.words?.id?others().find(q=>q.machines.some(m=>m.invite===ui.words.id)):null;if(by){ui.wordsUsed={name:by.name,at:(by.machines.find(m=>m.invite===ui.words.id)||{}).joined||Date.now()};ui.words=null}}
- if(!ui.words&&ui.wordsUsed)lk.append(D.say(`${ui.wordsUsed.name} used the four words at ${C.hm(ui.wordsUsed.at)}. They worked once and no longer do.`,'m'),D.row(SA('again','Four new words',async()=>{const r=await D.ask('words',API.invite(false,24));if(r.ok&&r.words){ui.words={words:r.words,hours:r.hours||24,id:r.id||null};ui.wordsUsed=null;C.redraw()}})));
- if(ui.words)lk.append(h('p',{cls:'code9b w mono'},ui.words.words),D.say(`Give these to one person. They work once, within ${ui.words.hours} hours, while this computer is online.`,'m'),D.row(copyBtn(ui.words.words,'Copy the words','k o'),SA('link','The link instead',()=>{ui.words=null;C.redraw()})));
- else lk.append(h('p',{cls:'link9 one mono',title:ui.link||null,'data-link':ui.link||null},ui.link||'Getting the link.'),D.row(ui.link?copyBtn(ui.link,'Copy the link',done&&!lead?'k':'k o'):null,SA('person','Four words for one person instead',async()=>{const r=await D.ask('words',API.invite(false,24));if(r.ok&&r.words){ui.words={words:r.words,hours:r.hours||24,id:r.id||null};ui.wordsUsed=null;C.redraw()}})),D.say(`Anyone with it can join ${ui.team}, so send it privately.${ui.relay==='vpn'?' They turn on your VPN first.':''}`,'m'));
+ if(!ui.words&&ui.wordsUsed)lk.append(D.say(`${ui.wordsUsed.name} used this code at ${C.hm(ui.wordsUsed.at)}. It was single-use and is now spent.`,'m'),D.row(SA('again','New four-word code',async()=>{const r=await D.ask('words',API.invite(false,24));if(r.ok&&r.words){ui.words={words:r.words,hours:r.hours||24,id:r.id||null};ui.wordsUsed=null;C.redraw()}})));
+ if(ui.words)lk.append(h('p',{cls:'code9b w mono'},ui.words.words),D.say(`Share with one person. Single-use, valid for ${ui.words.hours} hours while this machine is online.`,'m'),D.row(copyBtn(ui.words.words,'Copy words','k o'),SA('link','Use team link instead',()=>{ui.words=null;C.redraw()})));
+ else lk.append(h('p',{cls:'link9 one mono',title:ui.link||null,'data-link':ui.link||null},ui.link||'Generating link\u2026'),D.row(ui.link?copyBtn(ui.link,'Copy link',done&&!lead?'k':'k o'):null,SA('person','Use a four-word code instead',async()=>{const r=await D.ask('words',API.invite(false,24));if(r.ok&&r.words){ui.words={words:r.words,hours:r.hours||24,id:r.id||null};ui.wordsUsed=null;C.redraw()}})),D.say(`Anyone with this link can join ${ui.team}, so share it privately.${ui.relay==='vpn'?' They\u2019ll need your VPN connected first.':''}`,'m'));
  /* placed from the heights: estimated first, measured once they stand */
  const g=C.sv('g',{}),gf=C.sv('g',{});B.push(g);F.push(gf);
  const place=m=>{g.replaceChildren();gf.replaceChildren();let yy=18;const ys=[];
@@ -579,9 +579,9 @@ const lc1=t=>/^(If|In|Start|Type|Open|Run|Restart|Choose|Press|Then|Once|When|Qu
 const stepLeft=a=>{const t=a.problems?.[0]?.todo;return t&&!/`/.test(t)?`One step left: ${lc1(t.replace(/\.$/,''))}.`:a.note||'One step left there.'};
 /* the people in the team besides you, in the order they joined */
 const others=()=>(ui.teamData?.people||[]).filter(p=>!p.me&&!p.removed).sort((a,b)=>(a.joined||0)-(b.joined||0));
-const saidIn=(n,all)=>n?n===all?'Done. Reading them back.':`${cap1(NUMW[n]||String(n))} of ${NUMW[all]||all} connected.`:'Huddle writes each one\u2019s settings and reads them back.';
+const saidIn=(n,all)=>n?n===all?'Done. Verifying…':`${cap1(NUMW[n]||String(n))} of ${NUMW[all]||all} connected.`:'Huddle updates each agent\u2019s config and verifies it.';
 /* how far one being connected is, as Huddle says it (`/api/agents/progress`), asked while the connecting goes on */
-const STEP9={waits:'Next.',read:'Reading its settings.',turn:'Settings read.',write:'Connecting.',in:'Connected.',not:'Not connected.'},/* until Huddle's first answer the first one asked for is the one it is at: its words never change for one frame */
+const STEP9={waits:'Up next.',read:'Reading config\u2026',turn:'Config read.',write:'Connecting\u2026',in:'Connected.',not:'Not connected.'},/* until Huddle's first answer the first one asked for is the one it is at: its words never change for one frame */
  stepOf=a=>a.state==='connected'?'in':ui.steps?.[a.id]||(!Object.keys(ui.steps||{}).length&&a===(ui.agents||[]).find(x=>x.on&&x.state==='found')?'read':'waits');
 let following9=false;async function follow9(where){if(following9)return;following9=true;ui.steps={};const t0=Date.now();
  while(Date.now()-t0<120000&&(ui.busy9==='doing'||D.code(where)?.doing)){const x=await API.connectProgress().catch(()=>null);if(x&&JSON.stringify(x)!==JSON.stringify(ui.steps)){ui.steps=x;ui.grew=true;C.redraw()}await new Promise(f=>setTimeout(f,120))}following9=false}
@@ -603,7 +603,7 @@ const whole9=text=>{const el=[...document.querySelectorAll('[data-link]')].find(
  el.textContent=text;el.classList.remove('one');el.classList.add('whole9');const r=document.createRange();r.selectNodeContents(el);const s=getSelection();s.removeAllRanges();s.addRange(r);return true};
 document.addEventListener('copy',e=>{const s=getSelection(),el=s?.anchorNode&&(s.anchorNode.nodeType===1?s.anchorNode:s.anchorNode.parentElement)?.closest?.('[data-link]');
  if(el&&el.contains(s.focusNode)&&el.textContent!==el.dataset.link){e.clipboardData.setData('text/plain',el.dataset.link);e.preventDefault()}});
-const copyBtn=(text,label,cls)=>D.btn(label,e=>{const b=e.currentTarget;const no=()=>{const w=whole9(text);b.textContent=w?(HUD.state?.os==='mac'?'Press Command C':'Press Control C'):'Select it and copy';C.say(w?'This browser did not let the page copy. It is selected whole: press Control C, or Command C on a Mac.':'This browser did not let the page copy. Select the text and copy it.')};
+const copyBtn=(text,label,cls)=>D.btn(label,e=>{const b=e.currentTarget;const no=()=>{const w=whole9(text);b.textContent=w?(HUD.state?.os==='mac'?'Press Cmd+C':'Press Ctrl+C'):'Select and copy';C.say(w?'Clipboard access was blocked. The text is selected\u2014press Ctrl+C (or Cmd+C on Mac).':'Clipboard access was blocked. Select the text and copy it.')};
  if(!navigator.clipboard?.writeText){no();return}navigator.clipboard.writeText(text).then(()=>{b.textContent='Copied';C.say('Copied');/* true for a moment, then the button is itself again */setTimeout(()=>{if(b.textContent==='Copied')b.textContent=label},4000)},no)},cls);
 D.copyBtn=copyBtn;
 
@@ -673,7 +673,7 @@ function joinedTime(dw,svg,B,F,W,narrow){const t=ui.teamData,second=mineToo(),st
   /* the words of the joint: measured, then where they stand decides where the strand comes in from. It comes in level
      from the left of the joint (the prototype's run of about 100 px, at least 60, so that it bends softly); its words end before it. Where a
      joint early on the clock leaves no room for them there, they stand after the joint, at the height it comes from */
-  const by=here.by_machine;ev=h('span',{cls:'jn-t',title:by?`${here.name} let in by ${ui.byWho||by} at ${C.hm(here.joined||now)}`:null},here.name,narrow||!by?null:h('span',{},` let in by ${ui.byWho||by} at ${C.hm(here.joined||now)}`));
+  const by=here.by_machine;ev=h('span',{cls:'jn-t',title:by?`${here.name} admitted by ${ui.byWho||by} at ${C.hm(here.joined||now)}`:null},here.name,narrow||!by?null:h('span',{},` admitted by ${ui.byWho||by} at ${C.hm(here.joined||now)}`));
   /* measured in the page itself (the drawing is not in it yet), then put in the drawing */
   document.body.append(ev);const ew=Math.ceil(ev.getBoundingClientRect().width)||evW;dw.append(ev);const run=narrow?56:100,lw=ew+14;let xa1=xa,evAt=null;
   if(ya9!=null){const a=Math.max(x0,xt-run),soft=narrow?40:60;xa1=Math.min(xt-soft,Math.max(a,lw));
@@ -695,33 +695,33 @@ function joinedTime(dw,svg,B,F,W,narrow){const t=ui.teamData,second=mineToo(),st
  /* the names */
  for(const p of ps){const ms=p.machines,k=ms.length,away=ms.filter(m=>!m.online&&!m.here).length,mine=p.me,onl=mine||away<k;
   const one=ms[0],ls=one&&seen(one);
-  const b=mine&&!second&&comes?(tiny?'just now':`${here.name}, in since ${C.hm(here.joined||now)}`)
-   :k>1?(tiny?`${k} computers`:`${k} computers, ${!away?(k===2?'both here':'all here'):away===k?(k===2?'both away':'all away'):`${away} away`}`)
-   :!away?'here':ls?`away since ${when(ls)}`:'not reached yet';
+  const b=mine&&!second&&comes?(tiny?'just now':`${here.name}, joined at ${C.hm(here.joined||now)}`)
+   :k>1?(tiny?`${k} machines`:`${k} machines, ${!away?(k===2?'both online':'all online'):away===k?(k===2?'both offline':'all offline'):`${away} offline`}`)
+   :!away?'online':ls?`offline since ${when(ls)}`:'unreachable';
   dw.append(D.at(h('div',{cls:'jn-r'+(mine?' me':'')+(onl?'':' off'),'data-who':p.name},h('b',{},mine?'You':p.name),h('span',{},b)),nameX,Y[p.name],{w:nameW}))}
  /* what comes next: under the drawing, from your row's side; the key at the left where the drawing leaves room */
  const nz=D.at(h('div',{cls:'cz jn-next'}),narrow?0:nameX,Hh+26,{w:narrow?W:nameW});dw.append(nz);
- const key=D.at(h('p',{cls:'say m jn-key'},`Each line is a computer, from the ${long?'day':'moment'} it joined ${t.name}. Lines end at the name of the person they belong to.${rings?' An open ring is the last time an offline computer was seen.':''}`),0,Hh+26,{w:narrow?W:Math.min(560,nameX-60)});
+ const key=D.at(h('p',{cls:'say m jn-key'},`Each line is a machine, from the ${long?'day':'moment'} it joined ${t.name}, grouped by owner.${rings?' An open ring marks when an offline machine was last seen.':''}`),0,Hh+26,{w:narrow?W:Math.min(560,nameX-60)});
  const cdA=D.code('agents-join'),cdC=D.code('compare-join'),found=(ui.agents||[]).filter(a=>a.state==='found'),who=inv&&!inv.me?inv.name:null;
  const cmpOpen=ui.cmp&&!cdC||cdC&&ui.cmp;
  if(cmpOpen){const cw=D.at(h('div',{cls:'jn-cmp'}),0,Hh+26,{w:narrow?W:nameX-60});dw.append(cw);cw.dataset.k='cmp';
-  cw.append(h('p',{cls:'say b'},`Compare words with ${who}, by voice or in person.`),...wordsBlock(ui.cmp,who),
-   cdC?D.wcode(cdC.code,'The window shows the words and computers again.',()=>D.hide('compare-join'))
-   :D.row(D.btn('They all match',async()=>{await D.ask('compare-join',API.compare(who,ui.cmp.digest))}),D.btn('They do not',()=>{ui.cmpBad=true;C.redraw()},'k o'),SA('clock','Later',()=>{ui.cmp=null;C.redraw()})),
-   ui.cmpBad?h('div',{cls:'sure'},h('p',{},`Then someone may be in ${t.name} as ${who}, or as you. Tell ${who} another way, and give no one access until you know.`)):null)}
+  cw.append(h('p',{cls:'say b'},`Verify these words with ${who} over voice or in person.`),...wordsBlock(ui.cmp,who),
+   cdC?D.wcode(cdC.code,'The confirmation dialog shows the same words and machines.',()=>D.hide('compare-join'))
+   :D.row(D.btn('Words match',async()=>{await D.ask('compare-join',API.compare(who,ui.cmp.digest))}),D.btn('They don\u2019t match',()=>{ui.cmpBad=true;C.redraw()},'k o'),SA('clock','Later',()=>{ui.cmp=null;C.redraw()})),
+   ui.cmpBad?h('div',{cls:'sure'},h('p',{},`Someone else may be impersonating ${who} (or you) in ${t.name}. Contact ${who} outside Huddle and don\u2019t grant access until you\u2019ve verified.`)):null)}
  else if(!narrow)dw.append(key);
  if(ui.busy9||cdA?.doing){const q=ui.agents?.filter(a=>ui.steps?.[a.id])||[],n=q.filter(a=>stepOf(a)==='in').length;follow9('agents-join');nz.append(D.doing('Connecting your agents.',saidIn(n,q.length)))}
  else if(cdA)nz.append(D.wcode(cdA.code,connectsSaid(found),()=>D.hide('agents-join')));
- else if(cdC&&!ui.cmp)nz.append(D.wcode(cdC.code,'The window shows the words and computers again.',()=>D.hide('compare-join')));
+ else if(cdC&&!ui.cmp)nz.append(D.wcode(cdC.code,'The confirmation dialog shows the same words and machines.',()=>D.hide('compare-join')));
  else if(!cmpOpen){const agentsBtn=found.length&&!ui.joinedAgents,cmpBtn=who&&!second&&!ui.compared&&inv.keys!=='verified',fn=C.list(found.map(a=>a.name)),
    /* what is connected, said by name, and what could not be */onS=onSaid();
-  const conn=()=>D.win(D.btn(!second?'Connect your agents':found.length>2?`Connect all ${NUMW[found.length]||found.length}`:`Connect ${fn}`,async()=>{const r=await D.ask('agents-join',API.connectAgents(found.map(a=>a.id),null));if(r.ok&&!r.confirm)joinedConnected()}),'screen');
-  const team=SA('team','Open the team',()=>HUD.nav.place('team'));
-  if(second)nz.append(h('p',{cls:'say'},ui.joinedAgents&&onS?`${onS} here.`:found.length?`${fn} ${found.length===1?'was':'were'} found here.`:'Your projects let it in.'),D.row(agentsBtn?conn():null,team));
-  else{nz.append(agentsBtn||cmpBtn?h('div',{cls:'row9 jn-b'},agentsBtn?conn():null,cmpBtn?D.win(D.btn(`Compare words with ${who}`,async()=>{try{ui.cmp=await API.keys(who);ui.cmpBad=false;C.redraw()}catch(e){C.alert9(e.message)}},agentsBtn?'k o':'k')):null):null,
-   h('p',{cls:'say m'+(agentsBtn||cmpBtn?' m9t':'')},onS&&(ui.joinedAgents||!found.length)?`${onS}. `:found.length?`${fn} ${found.length===1?'was':'were'} found on this computer. `:'',ui.compared&&who?`Words compared with ${who}. `:'',
-    inProj().length?projSaid():`Ask ${C.list(ps.filter(p=>!p.me).slice(0,3).map(p=>p.name)).replace(/ and ([^ ]+)$/,' or $1')||'someone in the team'} to add you to a project, or make one.`),
-   D.row(inProj().length?SA('folder',`Open ${inProj()[0].name}`,()=>HUD.nav.project(inProj()[0].name)):SA('plus','Make a project',()=>HUD.screens.day.newProject()),team))}}
+  const conn=()=>D.win(D.btn(!second?'Connect agents':found.length>2?`Connect all ${NUMW[found.length]||found.length}`:`Connect ${fn}`,async()=>{const r=await D.ask('agents-join',API.connectAgents(found.map(a=>a.id),null));if(r.ok&&!r.confirm)joinedConnected()}),'screen');
+  const team=SA('team','Open team',()=>HUD.nav.place('team'));
+  if(second)nz.append(h('p',{cls:'say'},ui.joinedAgents&&onS?`${onS} here.`:found.length?`${fn} ${found.length===1?'was':'were'} found here.`:'Your projects will automatically include this machine.'),D.row(agentsBtn?conn():null,team));
+  else{nz.append(agentsBtn||cmpBtn?h('div',{cls:'row9 jn-b'},agentsBtn?conn():null,cmpBtn?D.win(D.btn(`Verify ${who}`,async()=>{try{ui.cmp=await API.keys(who);ui.cmpBad=false;C.redraw()}catch(e){C.alert9(e.message)}},agentsBtn?'k o':'k')):null):null,
+   h('p',{cls:'say m'+(agentsBtn||cmpBtn?' m9t':'')},onS&&(ui.joinedAgents||!found.length)?`${onS}. `:found.length?`${fn} ${found.length===1?'was':'were'} found on this machine. `:'',ui.compared&&who?`Verified ${who}. `:'',
+    inProj().length?projSaid():`Ask ${C.list(ps.filter(p=>!p.me).slice(0,3).map(p=>p.name)).replace(/ and ([^ ]+)$/,' or $1')||'a teammate'} to add you to a project, or create one.`),
+   D.row(inProj().length?SA('folder',`Open ${inProj()[0].name}`,()=>HUD.nav.project(inProj()[0].name)):SA('plus','New project',()=>HUD.screens.day.newProject()),team))}}
  after9(()=>{const bot=Math.max(Hh,...[...dw.children].filter(c=>c!==svg&&!c.classList.contains('tm-axis')).map(c=>c.offsetTop+c.offsetHeight));svg.setAttribute('height',Hh+10);dw.style.minHeight=(bot+30)+'px'});
  svg.setAttribute('height',Hh+10);dw.style.minHeight=(Hh+200)+'px'}
 function joinedDraw(dw,svg,B,F,W,narrow){const k=ui.step,again=k==='restart',joining=k==='joining'||again,second=ui.read?.kind==='me',t=ui.teamData,col=mine();
@@ -735,20 +735,20 @@ function joinedDraw(dw,svg,B,F,W,narrow){const k=ui.step,again=k==='restart',joi
     own row; the team's label stands clear above where the strand passes, never under it */
  const y0=by-64,ye=by+row,sx=bx-(narrow?90:180),xe=bx+(narrow?100:200),dx=(xe-sx)*.55,yAt=x=>{let lo=0,hi=1;for(let n=0;n<28;n++){const m=(lo+hi)/2,u=1-m;if(u*u*u*sx+3*u*u*m*(sx+dx)+3*u*m*m*(xe-dx)+m*m*m*xe<x)lo=m;else hi=m}const u=1-lo;return u*u*u*y0+3*u*u*lo*y0+3*u*lo*lo*ye+lo*lo*lo*ye};
  const d=`M2 ${y0}H${sx}C${sx+dx} ${y0} ${xe-dx} ${ye} ${xe} ${ye}H${W-4}`;
- if(joining)dw.append(D.at(h('div',{cls:'pn'},(ui.read?.team||'')+' ',h('span',{},ui.read?.kind==='link'?C.plural(ui.read.computers,'computer')+' on the link':'the computer that made the words')),bx,Math.min(by-34,yAt(bx)-21)));
+ if(joining)dw.append(D.at(h('div',{cls:'pn'},(ui.read?.team||'')+' ',h('span',{},ui.read?.kind==='link'?C.plural(ui.read.computers,'machine')+' in link':'host machine')),bx,Math.min(by-34,yAt(bx)-21)));
  if(joining){/* on your way: your strand stops short of theirs, and they meet when you are in. While Huddle starts again it lies still */const to=D.long(`M2 ${y0}H${sx}`)/D.long(d);B.push(D.fibre(d,'var(--bar)',1.5),D.grow('join',d,col,5,to,{from:to}));if(!again)B.push(D.light(d,5,{col,to,age:since(),after:700}))}else B.push(D.halo(d,10,60),D.fibre(d,col,5));
- dw.append(D.at(h('div',{cls:'pn'},second?(HUD.state?.machine||'this computer'):(C.me()||ui.joinName||'you')+' ',second?null:h('span',{},'you')),null,ye,{right:W-bx+12}));
- if(joining){/* after a join Huddle starts again: the same drawing, and what the page does meanwhile */if(again)dw.append(D.at(h('p',{cls:'cap'},'Huddle is starting again in the team. Looking for it every second.'),bx,by+team.length*row+24,{w:narrow?W-bx:Math.min(520,W-bx)}));
+ dw.append(D.at(h('div',{cls:'pn'},second?(HUD.state?.machine||'this machine'):(C.me()||ui.joinName||'you')+' ',second?null:h('span',{},'you')),null,ye,{right:W-bx+12}));
+ if(joining){/* after a join Huddle starts again: the same drawing, and what the page does meanwhile */if(again)dw.append(D.at(h('p',{cls:'cap'},'Huddle is restarting with your team. Reconnecting\u2026'),bx,by+team.length*row+24,{w:narrow?W-bx:Math.min(520,W-bx)}));
   const Hh=by+5*row+40;svg.setAttribute('height',Hh);dw.style.minHeight=Hh+'px';return}
  const nz=D.at(h('div',{cls:'cz'}),narrow?0:bx,by+team.length*row+24,{w:narrow?W:Math.min(720,W-bx)});dw.append(nz);
  const cdA=D.code('agents-join'),cdC=D.code('compare-join'),found=(ui.agents||[]).filter(a=>a.state==='found'),who=inv?.name;
  if(ui.busy9||cdA?.doing){const q=ui.agents?.filter(a=>ui.steps?.[a.id])||[],n=q.filter(a=>stepOf(a)==='in').length;follow9('agents-join');nz.append(D.doing('Connecting your agents.',saidIn(n,q.length)))}
  else if(cdA)nz.append(D.wcode(cdA.code,connectsSaid(found),()=>D.hide('agents-join')));
- else if(ui.cmp&&!cdC){nz.append(h('p',{cls:'say b'},`Compare words with ${who}, by voice or in person.`),wordsBlock(ui.cmp,who),D.row(D.btn('They all match',async()=>{await D.ask('compare-join',API.compare(who,ui.cmp.digest))}),D.btn('They do not',()=>{ui.cmpBad=true;C.redraw()},'k o'),SA('clock','Later',()=>{ui.cmp=null;C.redraw()})),ui.cmpBad?h('div',{cls:'sure'},h('p',{},`Then someone may be in ${t?.name} as ${who}, or as you. Tell ${who} another way, and give no one access until you know.`)):null);nz.dataset.k='cmp'}
- else if(cdC)nz.append(D.wcode(cdC.code,'The window shows the words and computers again.',()=>D.hide('compare-join')));
- else nz.append(D.row(found.length&&!ui.joinedAgents?D.btn('Connect your agents',async()=>{const r=await D.ask('agents-join',API.connectAgents(found.map(a=>a.id),null));if(r.ok&&!r.confirm)joinedConnected()}):null,
-   who&&!second&&!ui.compared?D.btn(`Compare words with ${who}`,async()=>{try{ui.cmp=await API.keys(who);ui.cmpBad=false;C.redraw()}catch(e){C.alert9(e.message)}},found.length&&!ui.joinedAgents?'k o':'k'):null,SA('team','Open the team',()=>HUD.nav.place('team'))),
-   h('p',{cls:'say m m9t'},ui.joinedAgents&&onSaid()?onSaid()+'. ':found.length?`${C.list(found.map(a=>a.name))} ${found.length===1?'was':'were'} found on this computer. `:'',ui.compared&&who?`Words compared with ${who}. `:'',second?'Your projects let it in.':`Ask ${C.list((t?.people||[]).filter(p=>!p.me).slice(0,3).map(p=>p.name))||'someone in the team'} to add you to a project.`));
+ else if(ui.cmp&&!cdC){nz.append(h('p',{cls:'say b'},`Verify these words with ${who} over voice or in person.`),wordsBlock(ui.cmp,who),D.row(D.btn('Words match',async()=>{await D.ask('compare-join',API.compare(who,ui.cmp.digest))}),D.btn('They don\u2019t match',()=>{ui.cmpBad=true;C.redraw()},'k o'),SA('clock','Later',()=>{ui.cmp=null;C.redraw()})),ui.cmpBad?h('div',{cls:'sure'},h('p',{},`Someone else may be impersonating ${who} (or you) in ${t?.name}. Contact ${who} outside Huddle and don\u2019t grant access until you\u2019ve verified.`)):null);nz.dataset.k='cmp'}
+ else if(cdC)nz.append(D.wcode(cdC.code,'The confirmation dialog shows the same words and machines.',()=>D.hide('compare-join')));
+ else nz.append(D.row(found.length&&!ui.joinedAgents?D.btn('Connect agents',async()=>{const r=await D.ask('agents-join',API.connectAgents(found.map(a=>a.id),null));if(r.ok&&!r.confirm)joinedConnected()}):null,
+   who&&!second&&!ui.compared?D.btn(`Verify ${who}`,async()=>{try{ui.cmp=await API.keys(who);ui.cmpBad=false;C.redraw()}catch(e){C.alert9(e.message)}},found.length&&!ui.joinedAgents?'k o':'k'):null,SA('team','Open team',()=>HUD.nav.place('team'))),
+   h('p',{cls:'say m m9t'},ui.joinedAgents&&onSaid()?onSaid()+'. ':found.length?`${C.list(found.map(a=>a.name))} ${found.length===1?'was':'were'} found on this machine. `:'',ui.compared&&who?`Verified ${who}. `:'',second?'Your projects will automatically include this machine.':`Ask ${C.list((t?.people||[]).filter(p=>!p.me).slice(0,3).map(p=>p.name))||'a teammate'} to add you to a project.`));
  const Hh=by+team.length*row+(ui.cmp?380:150);svg.setAttribute('height',Hh);dw.style.minHeight=Hh+'px'}
 /* the twelve words, and both people's computers with their keys (in fours, as people read them out) */
 /* grouped as Team and This computer group it */const key4=k=>{const t=String(k||'').toUpperCase(),n=t.length,g=[4,5,3].find(q=>n%q===0)||4;return t.replace(new RegExp(`(.{${g}})(?=.)`,'g'),'$1 ')};
@@ -764,9 +764,9 @@ let aheadAt=-1e9,ahead=null;const readAhead=()=>{if(performance.now()-aheadAt>20
  return ahead.then(()=>{if(!ui.files&&!ui.filesAsked&&ui.agents?.some(a=>a.state==='found')){ui.filesAsked=true;API.agentFiles().then(f=>{ui.files=f;if(['done','joined'].includes(ui.step))C.redraw()},()=>{ui.files={}})}})};
 S.joinedAgentsLoad=()=>readAhead();
 /* what the window will change, as the prototype says it: the files of each agent it connects */
-const connectsSaid=found=>{const fs=found.map(a=>[a.name,files(a)]);if(!fs.length)return'It connects the agents found on this computer.';
- if(fs.length===1)return`It connects ${fs[0][0]}, found on this computer${fs[0][1]?`: ${fs[0][1]}`:''}.`;
- return`It connects ${C.list(fs.map(x=>x[0]))}, found on this computer${fs.some(x=>x[1])?`: ${fs.filter(x=>x[1]).map(x=>`${x[1]} for ${x[0]}`).join('; ')}`:''}.`};
+const connectsSaid=found=>{const fs=found.map(a=>[a.name,files(a)]);if(!fs.length)return'Connects the agents found on this machine.';
+ if(fs.length===1)return`Connects ${fs[0][0]}, found on this machine${fs[0][1]?`: ${fs[0][1]}`:''}.`;
+ return`Connects ${C.list(fs.map(x=>x[0]))}, found on this machine${fs.some(x=>x[1])?`: ${fs.filter(x=>x[1]).map(x=>`${x[1]} for ${x[0]}`).join('; ')}`:''}.`};
 const _res=S.resumed;S.resumed=async()=>{await S.joinedAgentsLoad();return _res()};
 /* the steps drawn as the way in's pictures have them: the page starts higher */
 const WAY9=['first','session','paste','not-link','inv-no','invited','inv-joining'];
@@ -795,20 +795,20 @@ const wayFolder=()=>ui.wOther?String(ui.wTyped||'').trim():ui.wFolder;
 const wayReach=()=>ui.wReach==='vpn'?'vpn':ui.wReach==='relay'?{relay:String(ui.wst?.reach?.relay||ui.wRelay||'').trim()}:'near';
 /* what stops it here, said in this screen with what to do: no Claude Code, no window, no folder, no way to reach them */
 const wayBlocks=()=>{const s=ui.wst,out=[];if(!s)return out;
- if(s.claude&&!s.claude.found)out.push({k:'claude',b:'Claude Code is not on this computer.',t:'Install Claude Code and open it once, then look again. Huddle starts the session in it.'+(/* Huddle joins a Codex session, and cannot start one */(HUD.state?.agentsFound||[]).includes('codex')?` Codex is here, and starts in its own terminal: ${s.team?'run it in your repository there, then go live from its session\u2019s page.':'start a team without a session, run Codex in your repository there, then go live from its session\u2019s page.'}`:''),look:true});
- if(s.window===false)out.push({k:'window',b:'Huddle cannot open its window on this computer.',t:`${String(s.why_not||'').replace(/^Huddle cannot open its window on this computer[:.]?\s*/,'').replace(/^./,c=>c.toUpperCase())} Starting a session with someone needs that window, once. A computer without a screen keeps the way it has today: start a team, and confirm with your passkey.`.trim()});
- if(!wayFolder())out.push({k:'folder',b:(s.folders||[]).length?'Type the folder first.':'Huddle found no folder Claude Code worked in on this computer.',t:'Type the full path of the folder Claude Code should work in, such as the checkout of your repository.',quiet:true});
- const no=wayLack();if(no&&!no.git)out.push({k:'folder',b:'There is no git repository in this folder.',t:'Huddle shares a session through the project of its repository. Pick the folder that holds yours.'});
+ if(s.claude&&!s.claude.found)out.push({k:'claude',b:'Claude Code isn\u2019t installed on this machine.',t:'Install Claude Code and run it once, then check again. Huddle launches the session inside it.'+(/* Huddle joins a Codex session, and cannot start one */(HUD.state?.agentsFound||[]).includes('codex')?` Codex is installed and runs in its own terminal: ${s.team?'run it in your repository, then go live from its session page.':'start a team without a session, run Codex in your repository, then go live from its session page.'}`:''),look:true});
+ if(s.window===false)out.push({k:'window',b:'Huddle can\u2019t open its confirmation dialog on this machine.',t:`${String(s.why_not||'').replace(/^Huddle (?:cannot|can\u2019t) open its (?:window|confirmation dialog) on this (?:computer|machine)[:.]?\s*/,'').replace(/^./,c=>c.toUpperCase())} Starting an invited session requires the native dialog once. On headless machines, start a team instead and confirm with a passkey.`.trim()});
+ if(!wayFolder())out.push({k:'folder',b:(s.folders||[]).length?'Enter a folder path first.':'No recent Claude Code folders found on this machine.',t:'Enter the full path to the directory you want Claude Code to work in.',quiet:true});
+ const no=wayLack();if(no&&!no.git)out.push({k:'folder',b:'No git repository found in this folder.',t:'Huddle scopes shared sessions to a git repository. Pick a folder inside your repo.'});
  else if(no&&!wayAddr())out.push({k:'addr',quiet:true});
  if(ui.wReach==='relay'&&!s.reach?.relay&&!/^\w+:\/\/\S+|^[\w.-]+:\d+$/.test(String(ui.wRelay||'').trim()))out.push({k:'relay',quiet:true});
  return out};
 const wayReady=()=>!!ui.wst&&!wayBlocks().length&&!ui.wNo;
 /* Start: the person's name, before anything; then Huddle's window (the code takes the button's place) */
 async function wayBegin(){if(!wayReady()||D.code('invited'))return;const person=(HUD.state?.me||ui.name||HUD.state?.suggest||'').trim();
- if(!person){ui.err={msg:'Type your name first, on the screen before this one.'};go('first');return}
- ui.wRun=null;ui.wFail=null;ui.err=null;/* a folder typed just now: what it lacks is asked for here, not refused after */await wayCheck();if(!wayReady()){C.redraw();requestAnimationFrame(()=>C.$('#p9 [data-k^="f:The repository"]')?.focus());return}
+ if(!person){ui.err={msg:'Go back and enter your name first.'};go('first');return}
+ ui.wRun=null;ui.wFail=null;ui.err=null;/* a folder typed just now: what it lacks is asked for here, not refused after */await wayCheck();if(!wayReady()){C.redraw();requestAnimationFrame(()=>C.$('#p9 [data-k^="f:Repository"]')?.focus());return}
  /* an address that is none is said under its line, before any window */
- if(wayLack()?.git){const no=await API.folderCheck(wayFolder(),wayAddr()).then(r=>r.remote_no||null,()=>null);if(no){ui.wAddrNo=no;C.redraw();requestAnimationFrame(()=>C.$('#p9 [data-k^="f:The repository"]')?.focus());return}}
+ if(wayLack()?.git){const no=await API.folderCheck(wayFolder(),wayAddr()).then(r=>r.remote_no||null,()=>null);if(no){ui.wAddrNo=no;C.redraw();requestAnimationFrame(()=>C.$('#p9 [data-k^="f:Repository"]')?.focus());return}}
  const r=await D.ask('invited',API.invitedBegin(wayFolder(),ui.wMay,wayReach(),slug9(person),wayLack()?.git?wayAddr():null));
  if(!r.ok){ui.wFail={msg:r.error};C.redraw()}}
 /* while Huddle does it: each step as it stands, read from the window's ticket */
@@ -836,12 +836,12 @@ const wayDone=async s=>{const seen=HUD.ticketSteps?.ticket===ui.wTicket&&HUD.tic
  if(s?.session){let n=0;const cur=(had||wayPlan().map(step=>({step,state:'waiting'}))).map(x=>x.state==='done'||x.state==='skipped'?{...x,now:false}:{...x,state:'done',now:true,at:40*n++});
   still9(ui.wRun={steps:cur,done:true});C.redraw();await wayOpen(s.session);return true}
  if(s?.state==='failed'&&s.step&&had){ui.wRun={steps:had.map(x=>x.step===s.step?{...x,state:'failed'}:x.state==='doing'?{...x,state:'waiting'}:x)};
-  ui.wFail={step:s.step,msg:String(s.message||'It stopped.'),stays:s.stays?`${s.stays} Try again goes on from here.`:'Nothing was made. Try again starts it again.'};C.redraw();return true}
+  ui.wFail={step:s.step,msg:String(s.message||'Setup stopped.'),stays:s.stays?`${s.stays} Try again will resume from here.`:'Nothing was created. Click Try again to restart.'};C.redraw();return true}
  const plan=wayPlan();let d=null;for(let i=0;i<4&&!d&&ui.wTicket;i++){try{d=(await API.invitedStart(ui.wTicket)).done||null}catch(e){}if(!d)await new Promise(f=>setTimeout(f,400))}
  if(d?.session){ui.wRun={steps:plan.map(step=>({step,state:'done'})),done:true};C.redraw();await wayOpen(d.session);return true}
  if(d?.failed){const stays=(d.stays||[]).filter(x=>STAY9[x]);ui.wRun={steps:plan.map(step=>({step,state:stays.includes(step)?'done':step===d.failed?'failed':'waiting'}))};
-  ui.wFail={step:d.failed,msg:String(d.why||'It stopped.'),stays:stays.length?`What was done stays: ${C.list(stays.map(x=>STAY9[x]))}. Try again goes on from here.`:'Nothing was made. Try again starts it again.'};C.redraw();return true}
- ui.wRun=null;ui.wFail=s.state==='confirmed'?null:{msg:String(s.message||'The window was closed. Nothing was started.'),window:true};C.redraw();return true};
+  ui.wFail={step:d.failed,msg:String(d.why||'Setup stopped.'),stays:stays.length?`Already completed: ${C.list(stays.map(x=>STAY9[x]))}. Try again will resume from here.`:'Nothing was created. Click Try again to restart.'};C.redraw();return true}
+ ui.wRun=null;ui.wFail=s.state==='confirmed'?null:{msg:String(s.message||'Confirmation dialog was closed. Nothing was started.'),window:true};C.redraw();return true};
 /* into the session: Huddle (maybe started again in a team) is read, then the session is opened as any other */
 /* (each read has three seconds: the session opens without what a slow computer has not answered yet, and the page reads
    it again there. After four, this screen says so and offers the session and the way back: it never holds anyone.) */
@@ -851,7 +851,7 @@ const wayOpen=async id=>{ui.wGo=id;ui.wSlow=false;setTimeout(()=>{if(ui.wGo===id
  try{await within(C.load(),3000)}catch(e){}if(HUD.nav.where()!=='start'||ui.wGo!==id)return;wayGo(id)};
 /* there: what this screen holds of it goes with it */
 const wayGo=id=>{HUD.stream?.();HUD.nav.session(id);wayFresh()};
-const WSTEP9={team:['Your team','Making your team','Your team'],claude:['Claude Code connected to Huddle','Connecting Claude Code to Huddle','Claude Code'],reach:['A way to reach them','Setting up the way to reach them','The way to reach them'],connect:['Claude Code connected to Huddle','Connecting Claude Code to Huddle','Claude Code'],remote:['The repository\u2019s address','Adding the repository\u2019s address','The repository\u2019s address'],project:['The project','Making the project','The project'],session:['The session, live','Claude Code is starting','The session'],invitation:['The invitation','Making the invitation','The invitation']};
+const WSTEP9={team:['Team ready','Creating team','Team'],claude:['Claude Code connected','Connecting Claude Code','Claude Code'],reach:['Connection ready','Configuring connection','Connection'],connect:['Claude Code connected','Connecting Claude Code','Claude Code'],remote:['Repository remote','Adding repository remote','Repository remote'],project:['Project ready','Creating project','Project'],session:['Session live','Starting Claude Code','Session'],invitation:['Invite ready','Creating invite','Invite']};
 /* an action off the main way: its icon and its word, never an underlined word (docs/look.md) */
 /* the way in's own buttons: an icon and its word, filled (or open), on one row with room between them */
 const JB=(ic,t,f,key,open)=>HUD.kit.btn(ic,t,f,{key,open:!!open}),JR=(...k)=>h('div',{cls:'row9 jr9'},...k);
@@ -863,39 +863,39 @@ const STEPI={team:'team',reach:'relay',claude:'link',connect:'link',remote:'fold
 const stepLine=(x,col)=>{const K=HUD.kit,done=x.state==='done'||x.state==='skipped',ic=K.icon(done?'ok':x.state==='failed'?'no':STEPI[x.step]||'more',{size:20});ic.classList.add('st9i',x.state);if(x.now){ic.classList.add('now');if(x.at)ic.style.setProperty('--at',x.at+'ms')}if(done)ic.style.color=col;return ic};
 
 function sessionStep(dw,svg,B,F,W,narrow){const col=mine(),s=ui.wst,F0=s?.folders||[],c=D.code('invited'),run=ui.wRun,fail=ui.wFail,busy=!!c||!!run&&!fail;
- if(!s&&!ui.wNo){/* said only when the answer is slow: a quick one never flashes it */if(!ui.wAsk){ui.wAsk=Date.now();setTimeout(()=>{if(!ui.wst&&!ui.wNo)C.redraw()},320)}wayLoad();if(Date.now()-ui.wAsk>=300)dw.before(h('p',{cls:'way9n m',role:'status'},'Looking at this computer.'));dw.style.minHeight='200px';return}
+ if(!s&&!ui.wNo){/* said only when the answer is slow: a quick one never flashes it */if(!ui.wAsk){ui.wAsk=Date.now();setTimeout(()=>{if(!ui.wst&&!ui.wNo)C.redraw()},320)}wayLoad();if(Date.now()-ui.wAsk>=300)dw.before(h('p',{cls:'way9n m',role:'status'},'Checking this machine\u2026'));dw.style.minHeight='200px';return}
  /* the sentence: what will be true, each choice underlined in place */
  const lock=busy,pk=(v,o,f,l)=>lock?h('b',{cls:'pk9 on'},v):D.pick(v,o,f,l);
  const fShown=ui.wOther?(ui.wTyped?.trim()?'this folder':'a folder'):(F0.find(f=>f.path===ui.wFolder)?.shown||ui.wFolder);
  const fOpts=[...F0.map(f=>[f.path,f.shown]),['\u0000other',F0.length?'another folder':'a folder']];
- const l1=h('span',{},'Claude Code works in ',F0.length||!ui.wOther?pk(fShown,fOpts,v=>{ui.wAddr=ui.wAddrNo=null;if(v==='\u0000other'){ui.wOther=true;C.redraw();requestAnimationFrame(()=>C.$('#p9 [data-k="f:Folder, as its full path"]')?.focus())}else{ui.wOther=false;ui.wFolder=v;C.redraw()}},'The folder'):h('b',{cls:'pk9 on'},'a folder'),' on this computer.');
+ const l1=h('span',{},'Run Claude Code in ',F0.length||!ui.wOther?pk(fShown,fOpts,v=>{ui.wAddr=ui.wAddrNo=null;if(v==='\u0000other'){ui.wOther=true;C.redraw();requestAnimationFrame(()=>C.$('#p9 [data-k="f:Folder path"]')?.focus())}else{ui.wOther=false;ui.wFolder=v;C.redraw()}},'Folder'):h('b',{cls:'pk9 on'},'a folder'),' on this machine.');
  /* a choice of two or three stands open, all in view (docs/look.md); only the folder opens a list */
  const K=HUD.kit,one=(key,label,at,opts,set)=>lock?h('b',{cls:'pk9 on'},opts.find(x=>x[0]===at)?.[1]):K.one({key,label,at,opts,set});
- const mayT={write:'write to Claude too',watch:'only watch'},l2=h('span',{},'The person I invite can ',one('way:may','What they can do',ui.wMay,[['write',mayT.write,'pen'],['watch',mayT.watch,'see']],v=>{ui.wMay=v;C.redraw()}),lock?'.':null);
- const vpn=s?.reach?.vpn?.name||null,rel=s?.reach?.relay||null,far=ui.wReach!=='near',how=[vpn&&['vpn',vpn],['relay',rel?'our relay':'a relay of our own']].filter(Boolean);
- const meet=w=>w==='vpn'?`we both use ${vpn}`:`we meet at ${rel?'our relay':'a relay of our own'}`;
- const l3=h('span',{},'They are ',one('way:far','Where they are',far?'far':'near',[['near','on my network','computer'],['far','somewhere else','relay']],v=>{ui.wReach=v==='near'?'near':vpn?'vpn':'relay';C.redraw()}),
-  far?[', and ',how.length>1?one('way:how','How you reach each other',ui.wReach,how.map(([v])=>[v,meet(v)]),v=>{ui.wReach=v;C.redraw()}):h('b',{cls:'pk9 on'},meet(ui.wReach)),how.length>1&&!lock?null:'.']:lock?'.':null);
+ const mayT={write:'prompt Claude too',watch:'watch only'},l2=h('span',{},'My guest can ',one('way:may','Guest permissions',ui.wMay,[['write',mayT.write,'pen'],['watch',mayT.watch,'see']],v=>{ui.wMay=v;C.redraw()}),lock?'.':null);
+ const vpn=s?.reach?.vpn?.name||null,rel=s?.reach?.relay||null,far=ui.wReach!=='near',how=[vpn&&['vpn',vpn],['relay',rel?'our relay':'a self-hosted relay']].filter(Boolean);
+ const meet=w=>w==='vpn'?`connect over ${vpn}`:`connect through ${rel?'our relay':'a self-hosted relay'}`;
+ const l3=h('span',{},'They\u2019re ',one('way:far','Network',far?'far':'near',[['near','on the same network','computer'],['far','remote','relay']],v=>{ui.wReach=v==='near'?'near':vpn?'vpn':'relay';C.redraw()}),
+  far?[', and we\u2019ll ',how.length>1?one('way:how','Connection method',ui.wReach,how.map(([v])=>[v,meet(v)]),v=>{ui.wReach=v;C.redraw()}):h('b',{cls:'pk9 on'},meet(ui.wReach)),how.length>1&&!lock?null:'.']:lock?'.':null);
  const sent=[h('p',{cls:'way9s'},l1),h('p',{cls:'way9s rest9'},l2,l3)];
  /* what Huddle chose for the person, and why: one grey line */
- const fromRan=!ui.wOther&&!ui.wPreset&&F0[0]&&ui.wFolder===F0[0].path,saw=ui.wReach==='vpn'&&vpn?`saw ${vpn} on this computer`:ui.wReach==='relay'&&rel?`found your relay, ${rel.replace(/^\w+:\/\//,'')}`:null;
+ const fromRan=!ui.wOther&&!ui.wPreset&&F0[0]&&ui.wFolder===F0[0].path,saw=ui.wReach==='vpn'&&vpn?`detected ${vpn}`:ui.wReach==='relay'&&rel?`found your relay (${rel.replace(/^\w+:\/\//,'')})`:null;
  const byRepo=!ui.wOther&&!ui.wPreset&&ui.wRepo&&F0.find(f=>f.path===ui.wFolder)?.repo===ui.wRepo;
- const said=[byRepo?`picked the folder that holds ${ui.wRepo}`:fromRan?'picked the folder Claude Code last worked in':ui.wPreset&&!ui.wOther?'took the folder of the project you came from':null,saw].filter(Boolean);
- const note=said.length?h('p',{cls:'way9n'},`Huddle ${said.join(', and ')}.`):null;
+ const said=[byRepo?`selected the checkout for ${ui.wRepo}`:fromRan?'selected Claude Code\u2019s most recent folder':ui.wPreset&&!ui.wOther?'pre-selected the project folder':null,saw].filter(Boolean);
+ const note=said.length?h('p',{cls:'way9n'},`Auto-selected: ${said.join('; ')}.`):null;
  /* the folder typed, under the line that names it */
- const fld=ui.wOther&&!lock?h('div',{cls:'way9f'},D.field('code','Folder, as its full path',{value:ui.wTyped||'',placeholder:'~/code/api',max:1000,input:v=>{const was=!!wayFolder();ui.wTyped=v;ui.wAddr=ui.wAddrNo=null;clearTimeout(chkT);chkT=setTimeout(wayCheck,600);if(!!v.trim()!==was)C.redraw()}})):null;
+ const fld=ui.wOther&&!lock?h('div',{cls:'way9f'},D.field('code','Folder path',{value:ui.wTyped||'',placeholder:'~/code/api',max:1000,input:v=>{const was=!!wayFolder();ui.wTyped=v;ui.wAddr=ui.wAddrNo=null;clearTimeout(chkT);chkT=setTimeout(wayCheck,600);if(!!v.trim()!==was)C.redraw()}})):null;
  /* a repository with no address: what is missing, and the line to give it in; Start adds it, after Huddle's window */
- const lk=!lock&&wayLack()?.git?wayLack():null,addr=lk?h('div',{cls:'way9w'},h('p',{},h('b',{},'This repository has no address yet. '),'Huddle tells repositories apart by the address they are cloned from. Give it here: Start adds it to the repository on this computer, and sends nothing there.'),
-  h('div',{cls:'way9f'},D.field('code','The repository\u2019s address',{value:ui.wAddr??lk.other?.url??'',placeholder:'https://github.com/acme/api',max:300,input:v=>{const was=wayReady();ui.wAddr=v;const no=ui.wAddrNo;ui.wAddrNo=null;if(no||wayReady()!==was)C.redraw()}})),
+ const lk=!lock&&wayLack()?.git?wayLack():null,addr=lk?h('div',{cls:'way9w'},h('p',{},h('b',{},'This repository has no remote URL yet. '),'Huddle identifies repositories by their remote URL. Enter one here\u2014Start adds it locally and pushes nothing.'),
+  h('div',{cls:'way9f'},D.field('code','Repository URL',{value:ui.wAddr??lk.other?.url??'',placeholder:'https://github.com/acme/api',max:300,input:v=>{const was=wayReady();ui.wAddr=v;const no=ui.wAddrNo;ui.wAddrNo=null;if(no||wayReady()!==was)C.redraw()}})),
   ui.wAddrNo?D.bad(ui.wAddrNo):null,
-  lk.other&&wayAddr()===lk.other.url?h('p',{cls:'cap'},`It is the address of ${lk.other.name}, which the repository has already.`):null):null;
+  lk.other&&wayAddr()===lk.other.url?h('p',{cls:'cap'},`Matches existing remote ${lk.other.name}.`):null):null;
  /* far, and no way known: the two ways said plainly, and a relay of their own to paste */
- const two=far&&!vpn&&!rel&&!lock?h('div',{cls:'way9w'},h('p',{},h('b',{},'Huddle sees no VPN on this computer, and your team has no relay. '),'Two computers in different places reach each other in one of two ways: the same VPN, such as Tailscale, turned on on both; or a relay of your own that both can reach. Huddle never sends your session through anyone else\u2019s.'),
-  h('div',{cls:'row9'},D.field('code','Your relay\u2019s address',{value:ui.wRelay||'',placeholder:'https://relay.example.com',max:300,input:v=>{const was=wayReady();ui.wRelay=v;if(wayReady()!==was)C.redraw()}}),HUD.kit.act('again','Look again',()=>wayLoad(true),{key:'way-look1'})),
-  ui.wLooked?h('p',{cls:'cap'},`Looked again at ${C.hm(ui.wLooked)}.`):null):null;
+ const two=far&&!vpn&&!rel&&!lock?h('div',{cls:'way9w'},h('p',{},h('b',{},'No VPN detected and no team relay configured. '),'To connect across networks, either join the same VPN (like Tailscale) or paste your self-hosted relay URL. Huddle never routes traffic through public servers.'),
+  h('div',{cls:'row9'},D.field('code','Relay URL',{value:ui.wRelay||'',placeholder:'https://relay.example.com',max:300,input:v=>{const was=wayReady();ui.wRelay=v;if(wayReady()!==was)C.redraw()}}),HUD.kit.act('again','Check again',()=>wayLoad(true),{key:'way-look1'})),
+  ui.wLooked?h('p',{cls:'cap'},`Checked at ${C.hm(ui.wLooked)}.`):null):null;
  /* what stops it here, with what to do */
- const bk=wayBlocks().filter(b=>b.b&&!(b.quiet&&ui.wOther&&b.k==='folder'&&F0.length)),say9=bl=>bl.length&&!lock?h('div',{cls:'way9w',role:'note'},bl.map(b=>h('p',{},h('b',{},b.b+' '),b.t)),bl.some(b=>b.look)?D.row(HUD.kit.act('again','Look again',()=>wayLoad(true),{key:'way-look2'}),ui.wLooked?h('span',{cls:'cap'},`Looked again at ${C.hm(ui.wLooked)}.`):null):null):null,isF=b=>b.k==='folder';
- const no=ui.wNo?h('div',{cls:'way9w',role:'alert'},h('p',{},h('b',{},'Huddle could not say what this computer has. '),ui.wNo.why==='missing'?'This Huddle cannot start a session with someone yet: update it.':ui.wNo.msg),D.row(HUD.kit.act('again','Look again',()=>wayLoad(true),{key:'way-look3'}))):null;
+ const bk=wayBlocks().filter(b=>b.b&&!(b.quiet&&ui.wOther&&b.k==='folder'&&F0.length)),say9=bl=>bl.length&&!lock?h('div',{cls:'way9w',role:'note'},bl.map(b=>h('p',{},h('b',{},b.b+' '),b.t)),bl.some(b=>b.look)?D.row(HUD.kit.act('again','Check again',()=>wayLoad(true),{key:'way-look2'}),ui.wLooked?h('span',{cls:'cap'},`Checked at ${C.hm(ui.wLooked)}.`):null):null):null,isF=b=>b.k==='folder';
+ const no=ui.wNo?h('div',{cls:'way9w',role:'alert'},h('p',{},h('b',{},'Couldn\u2019t inspect this machine. '),ui.wNo.why==='missing'?'Update Huddle to start invited sessions from here.':ui.wNo.msg),D.row(HUD.kit.act('again','Check again',()=>wayLoad(true),{key:'way-look3'}))):null;
  dw.before(...[sent[0],fld,say9(bk.filter(isF)),addr,sent[1],note,two,say9(bk.filter(b=>!isF(b))),no].filter(Boolean));dw.classList.add('way9d');
  /* the drawing: your strand, the full band of a live session to be; a hair from it to an open ring, the person invited */
  const xs=narrow?W-2:Math.round(W*.746),y=46,xr=narrow?110:284,yr=y+76;
@@ -904,15 +904,15 @@ function sessionStep(dw,svg,B,F,W,narrow){const col=mine(),s=ui.wst,F0=s?.folder
  if(c?.doing&&!fail&&!run?.done)B.push(D.light(band,22,{col,age:c.at9||(c.at9=performance.now())}));
  B.push(inOnce(D.fibre(`M${xr-102} ${y+14}C${xr-52} ${y+14} ${xr-62} ${yr} ${xr-6} ${yr}`,'var(--bar)',1.5),1400));F.push(D.ring(xr,yr,'var(--bar)',{r:5,sw:2.5}));
  const watch=ui.wMay==='watch';
- dw.append(D.at(h('div',{cls:'way9p'},h('b',{},'The person you invite'),h('span',{},watch?'Sees the session from its start, in full, and only watches. Permission requests come only to you.':'Sees the session from its start, in full. Permission requests come only to you.')),xr+18,yr-13,{w:narrow?W-xr-18:Math.min(620,xs-xr-30)}));
+ dw.append(D.at(h('div',{cls:'way9p'},h('b',{},'Your guest'),h('span',{},watch?'Sees the session in full (watch-only). Tool permission prompts stay with you.':'Sees the session in full and can prompt Claude. Tool permission prompts stay with you.')),xr+18,yr-13,{w:narrow?W-xr-18:Math.min(620,xs-xr-30)}));
  /* at the strand's end: Start; the window's code; each step; or the step that failed, with what stays */
  const xb=narrow?0:xs+30,yb=narrow?yr+80:y-20,wb=narrow?W:W-xb,side=D.at(h('div',{cls:'way9b'}),xb,yb,{w:wb});
- if(fail&&!fail.window){const sp=run?.steps;side.style.top=(narrow?yb:y-42)+'px';side.append(h('p',{cls:'way9t'},'It stopped.'),sp?h('ol',{cls:'way9l'},sp.map(x=>h('li',{cls:x.state},stepLine(x,col),h('span',{},stepWords(x))))):null,D.bad(fail.msg),fail.stays?D.say(fail.stays,'m'):null,D.row(D.win(HUD.kit.btn('again','Try again',()=>{ui.wFail=null;ui.wRun=null;wayBegin()},{key:'way-again'})),HUD.kit.act('pen','Change it',()=>{ui.wFail=null;ui.wRun=null;C.redraw()},{key:'way-change'})))}
- else if(c&&!c.doing&&!run){side.style.top=(narrow?yb:y-42)+'px';side.append(h('div',{cls:'way9c',role:'status'},h('strong',{cls:'mono','aria-label':'Code '+c.code.split('').join(' ')},c.code),h('p',{},'Type this into the window Huddle opened. It is the only one until you both work.')))}
- else if(busy){side.style.top=(narrow?yb:y-42)+'px';const sp=run?.steps;side.append(h('p',{cls:'way9t',role:'status'},run?.done?'Opening the session.':'Confirmed. Huddle is starting it.'),sp?h('ol',{cls:'way9l'},sp.map(x=>h('li',{cls:x.state},stepLine(x,col),h('span',{},stepWords(x))))):h('p',{cls:'cap'},'Each step is safe to do again if one stops.'),
-  ...(run?.done&&ui.wSlow&&ui.wGo?[h('p',{cls:'cap'},'It is live, and slow to open here.'),JR(JB('into','Open it now',()=>wayGo(ui.wGo),'way-now'))]:[]))}
- else{const b=D.win(HUD.kit.btn('start','Start, and get the invitation',wayBegin,{key:'way-start'}));const bt=b.tagName==='BUTTON'?b:b.querySelector('button');if(!wayReady()){bt.disabled=true;bt.setAttribute('aria-disabled','true')}
-  side.append(b,fail?.window?D.bad(fail.msg):h('p',{cls:'cap way9u'},'Huddle asks you once, in a window of its own.'))}
+ if(fail&&!fail.window){const sp=run?.steps;side.style.top=(narrow?yb:y-42)+'px';side.append(h('p',{cls:'way9t'},'Setup stopped.'),sp?h('ol',{cls:'way9l'},sp.map(x=>h('li',{cls:x.state},stepLine(x,col),h('span',{},stepWords(x))))):null,D.bad(fail.msg),fail.stays?D.say(fail.stays,'m'):null,D.row(D.win(HUD.kit.btn('again','Try again',()=>{ui.wFail=null;ui.wRun=null;wayBegin()},{key:'way-again'})),HUD.kit.act('pen','Edit settings',()=>{ui.wFail=null;ui.wRun=null;C.redraw()},{key:'way-change'})))}
+ else if(c&&!c.doing&&!run){side.style.top=(narrow?yb:y-42)+'px';side.append(h('div',{cls:'way9c',role:'status'},h('strong',{cls:'mono','aria-label':'Code '+c.code.split('').join(' ')},c.code),h('p',{},'Enter this code in Huddle\u2019s confirmation dialog to launch the session.')))}
+ else if(busy){side.style.top=(narrow?yb:y-42)+'px';const sp=run?.steps;side.append(h('p',{cls:'way9t',role:'status'},run?.done?'Opening session\u2026':'Confirmed\u2014starting session\u2026'),sp?h('ol',{cls:'way9l'},sp.map(x=>h('li',{cls:x.state},stepLine(x,col),h('span',{},stepWords(x))))):h('p',{cls:'cap'},'Safe to retry if a step fails.'),
+  ...(run?.done&&ui.wSlow&&ui.wGo?[h('p',{cls:'cap'},'Session is live, taking a moment to load here.'),JR(JB('into','Open now',()=>wayGo(ui.wGo),'way-now'))]:[]))}
+ else{const b=D.win(HUD.kit.btn('start','Start and get invite',wayBegin,{key:'way-start'}));const bt=b.tagName==='BUTTON'?b:b.querySelector('button');if(!wayReady()){bt.disabled=true;bt.setAttribute('aria-disabled','true')}
+  side.append(b,fail?.window?D.bad(fail.msg):h('p',{cls:'cap way9u'},'Confirmed once in Huddle\u2019s native dialog.'))}
  dw.append(side);if(c&&!c.doing)wayWatch();else if(c?.doing&&!wayT)wayWatch();
  /* a team alone, as before: someone who only wants that, or one more computer of theirs, goes the old way */
  const low=narrow?yb+124:yr+100;if(!HUD.state?.team&&!busy&&!fail)dw.append(D.at(h('p',{cls:'way9q'},HUD.kit.act('team','Start a team without a session',()=>go('name',{err:null}),{key:'way-team'})),0,low));
@@ -924,52 +924,52 @@ const invLine=t=>(String(t||'').match(/hd2-[A-Za-z0-9_-]{8,}/)||[])[0]||null;
 async function readInv(){clearTimeout(readT);const t=String(ui.text||'').trim(),line=invLine(t);if(!line)return;const n=++readN;ui.invAsking=true;C.redraw();const r=await quiet(API.invitedRead(t));ui.invAsking=false;if(n!==readN)return;if(!r.ok)r.why=r.answer?.kind||r.why;
  if(!r.ok){if(r.why&&r.why!=='bad')ui.text=line;go('inv-no',{inv:null,tried:Date.now(),err:{kind:r.why||'bad',msg:r.error}});return}ui.text=line;go('invited',{inv:{...r,text:t},err:null})}
 const may9=r=>r.may==='watch'?'watch':'write';
-const INV_NO={bad:()=>['That is not an invitation.','An invitation is one line that starts with hd2-. Copy that whole line, or the whole message it came in, and paste it again.'],
- used:()=>['This invitation was opened already.','An invitation lets in one computer, once. Ask the person who sent it for a new one.'],
- late:()=>['This invitation ran out.','An invitation works for a day at most. Ask the person who sent it for a new one.'],
- taken_back:()=>['This invitation was taken back.','The person who sent it took it back. Ask them for a new one if you still want to join.'],
- ended:()=>['That session has ended.','The invitation was for that session only. Ask for a new one into the next.'],
- offline:()=>['Their computer does not answer.','The invitation is read on the computer that made it, and it is offline or Huddle is not open there. Nothing was used: ask them to open Huddle, then try again.'],
- too_old:()=>['Their Huddle is too old for this.','The computer that made the invitation answered, and its Huddle does not know invitations. Nothing was used: ask the person who sent it to update Huddle and make a new one.'],
- changed:()=>['What the invitation gave is not true any more.','The project or what its maker may give changed since it was made. Nothing was used: ask for a new one.'],
- other_team:()=>[`This computer is in ${HUD.state?.team?.name||'another team'}.`,`The invitation is into another team, and a computer is in one team at a time. Open it on a computer of yours in no team, or leave ${HUD.state?.team?.name||'this team'} on This computer first.`]};
+const INV_NO={bad:()=>['Not a valid invitation.','Invitations are single lines starting with hd2-. Copy the full line (or the entire message) and paste again.'],
+ used:()=>['This invite was already used.','Session invites are single-use. Ask the host for a fresh one.'],
+ late:()=>['This invite expired.','Session invites are valid for up to 24 hours. Ask the host for a fresh one.'],
+ taken_back:()=>['This invite was revoked.','The host revoked this invite. Ask them for a new one if you still want to join.'],
+ ended:()=>['That session has ended.','This invite was scoped to that session. Ask for a new invite to their next session.'],
+ offline:()=>['Host machine unreachable.','Invitations are verified directly by the host\u2019s machine, which appears offline or has Huddle stopped. Nothing was consumed\u2014ask them to open Huddle and try again.'],
+ too_old:()=>['Host is running an older Huddle version.','The host\u2019s machine doesn\u2019t support session invites yet. Nothing was consumed\u2014ask them to update Huddle and send a new invite.'],
+ changed:()=>['This invite is no longer valid.','The project or host permissions changed since it was created. Nothing was consumed\u2014ask for a new one.'],
+ other_team:()=>[`This machine is already in ${HUD.state?.team?.name||'another team'}.`,`This invite belongs to a different team, and a machine can only join one team at a time. Open it on another machine, or leave ${HUD.state?.team?.name||'your current team'} under This machine first.`]};
 HEAD['inv-no']=()=>[(INV_NO[ui.err?.kind]||INV_NO.bad)()[0],null];
-HEAD.invited=()=>{const r=ui.inv;return[`${r.from} invites you into ${C.agentName(r.agent||'claude-code')}.`,`On ${r.project||r.session}, on ${C.poss(r.from)} computer. You see it from its start${r.started?` at ${C.hm(r.started)}`:''}, ${may9(r)==='write'?`and you can write to ${claudeOf(r)} too.`:`and you only watch: ${r.from} writes to ${claudeOf(r)}.`}`]};
+HEAD.invited=()=>{const r=ui.inv;return[`${r.from} invited you to ${C.agentName(r.agent||'claude-code')}.`,`In ${r.project||r.session} on ${C.poss(r.from)} machine. You\u2019ll see the session from the start${r.started?` (${C.hm(r.started)})`:''}, ${may9(r)==='write'?`and you can prompt ${claudeOf(r)} directly.`:`watch-only (${r.from} drives ${claudeOf(r)}).`}`]};
 HEAD['inv-joining']=()=>HEAD.invited();
-HEAD.session=()=>['Start a session.',null];
+HEAD.session=()=>['Start a session',null];
 const claudeOf=r=>/codex/i.test(r.agent||'')?'Codex':'Claude';
 const invAs=()=>ui.inv?.mine||slug9((ui.joinName??ui.name??HUD.state?.me??HUD.state?.suggest??'').trim());
-async function joinInv(){const r=ui.inv,person=invAs();if(!person){ui.err={msg:'Type your name: they see it.'};C.redraw();requestAnimationFrame(()=>C.$('#p9 [aria-label="Your name"]')?.focus());return}
+async function joinInv(){const r=ui.inv,person=invAs();if(!person){ui.err={msg:'Enter your name so the host knows who joined.'};C.redraw();requestAnimationFrame(()=>C.$('#p9 [aria-label="Your name"]')?.focus());return}
  ui.from='invited';ui.invGo=null;go('inv-joining',{err:null});const x=await quiet(API.invitedJoin(r.text,person));if(!x.ok)x.why=x.answer?.kind||x.why;
  /* opened: into the session, once Huddle has started again as a member when this computer was not one */
  if(x.ok){if(x.session){ui.invGo={session:x.session,host:x.host,label:x.label};C.redraw();if(!x.restart)await invEnter()}return}
  /* a name someone in the team has: the free one Huddle offers stands in the field, and nothing joins until Join is pressed */
- if(x.why==='taken'&&x.answer?.refusal?.free){const fr=String(x.answer.refusal.free);ui.joinName=ui.name=fr;go('invited',{err:{msg:`${person} is taken in this team. ${fr} is free: press Join as ${fr}, or type another name.`}});requestAnimationFrame(()=>C.$('#p9 [aria-label="Your name"]')?.focus());return}
+ if(x.why==='taken'&&x.answer?.refusal?.free){const fr=String(x.answer.refusal.free);ui.joinName=ui.name=fr;go('invited',{err:{msg:`${person} is already taken on this team. ${fr} is available\u2014click Join as ${fr}, or enter another name.`}});requestAnimationFrame(()=>C.$('#p9 [aria-label="Your name"]')?.focus());return}
  if(x.why==='taken'||x.why==='name'){go('invited',{err:{msg:x.error}});requestAnimationFrame(()=>C.$('#p9 [aria-label="Your name"]')?.focus());return}
  go(x.why&&INV_NO[x.why]?'inv-no':'invited',{tried:Date.now(),err:x.why&&INV_NO[x.why]?{kind:x.why,msg:x.error}:{msg:x.error}})}
 /* joining the session the invitation opened: as any join (the host and the session), tried again while the two
    computers find each other after a restart; then the session opens */
 async function invEnter(){const g=ui.invGo;if(!g)return;let last=null;
  for(let i=0,t0=Date.now();Date.now()-t0<12000&&ui.invGo===g;i++){try{const r=await API.joinSession(g.host,g.label||g.session);if(!r?.joined||r.joined.joined!==false){await wayOpen(g.session);ui.invGo=null;return}last=r.joined.why||null}catch(e){last=e.message}/* (the two computers find each other within a few hundred ms, most often) */await new Promise(f=>setTimeout(f,Math.min(1000,100*1.5**i)))}
- if(ui.invGo!==g)return;ui.invGo=null;go('invited',{err:{msg:`You are in ${C.poss(g.host)} team, but the session did not open: ${last||'no answer'}. Open it from the project.`}})}
+ if(ui.invGo!==g)return;ui.invGo=null;go('invited',{err:{msg:`You joined ${C.poss(g.host)} team, but the session didn\u2019t open (${last||'no response'}). Open it from the project page.`}})}
 function invitedStep(dw,svg,B,F,W,narrow){const r=ui.inv,k=ui.step,joining=k==='inv-joining',host=r.mine&&D.LOOK[r.from]?D.col(r.from):'var(--p0)',me=r.mine&&D.LOOK[r.mine]?D.col(r.mine):'var(--p1)';
  const xs=narrow?W-2:Math.round(W*.746),y=80,xj=narrow?Math.round(W*.42):Math.round(W*.442),xr=narrow?Math.round(W*.6):Math.round(W*.538),yb=y+104;
  dw.append(D.at(h('div',{cls:'wnm9'},r.from),0,y-46));{const l=D.fibre(`M11 ${y}H${xs-11}`,host,22);l.dataset.moves='';/* (it is drawn once for one invitation: not again when Join is pressed or refused) */if(joining)r.seen9=1;B.push(r.seen9?l:inOnce(l))}
  const branch=`M${xj} ${y+14}C${xj+72} ${y+14} ${xr-78} ${yb} ${xr} ${yb}H${xs-4}`,mineL=`M${xs-4} ${yb}H${xr}C${xr-78} ${yb} ${xj+72} ${y+14} ${xj} ${y+14}`,own=(xs-4-xr)/D.long(mineL);/* your strand comes from the right, where what has not happened is: up to the ring while you read; past it once you press Join, further once their Huddle let you in, and it meets theirs where the session opens */
  B.push(D.fibre(branch,'var(--bar)',1.5),D.grow('inv',mineL,me,4,joining?own+(1-own)*(ui.invGo?.75:.35):own,{ms:joining?420:700}));if(joining)B.push(D.light(mineL,4,{col:me,to:own+(1-own)*(ui.invGo?.75:.35),age:since(),after:700}));F.push(D.ring(xr,yb,me,{r:5.5,sw:2.5}));
  /* your name, typed where it will stand; fixed when this computer is that person in the team already */
- const nm=D.field('mid','Your name',{value:r.mine||ui.joinName||ui.name||HUD.state?.me||HUD.state?.suggest||'',placeholder:'Type your name',max:32,input:v=>{ui.joinName=v;ui.name=v;const b=C.$('#p9 [data-k=inv-join] span');if(b)b.textContent=`Join as ${invAs()||'you'}`},enter:joinInv});
+ const nm=D.field('mid','Your name',{value:r.mine||ui.joinName||ui.name||HUD.state?.me||HUD.state?.suggest||'',placeholder:'Enter your name',max:32,input:v=>{ui.joinName=v;ui.name=v;const b=C.$('#p9 [data-k=inv-join] span');if(b)b.textContent=`Join as ${invAs()||'you'}`},enter:joinInv});
  if(r.mine||joining)nm.disabled=true;nm.id='nm9';nm.style.setProperty('--mine',me);
  nm.addEventListener('blur',()=>{const v=slug9(nm.value.trim());if(v&&v!==nm.value&&!nm.disabled){nm.value=v;ui.name=ui.joinName=v}});
- const who=D.at(h('div',{cls:'me9 inv9me'},nm,h('label',{cls:'cap',for:'nm9'},r.mine?`You are ${r.mine} in ${C.poss(r.from)} team.`:`Your name, as ${r.from} sees it.`)),0,yb-46,{w:narrow?W*.4:Math.min(xj-40,360)});who.style.setProperty('--mine',me);dw.append(who);fitName(nm);if(!nm.disabled)penBy(nm,who);
+ const who=D.at(h('div',{cls:'me9 inv9me'},nm,h('label',{cls:'cap',for:'nm9'},r.mine?`You\u2019re already ${r.mine} on ${C.poss(r.from)} team.`:`Shown to ${r.from}.`)),0,yb-46,{w:narrow?W*.4:Math.min(xj-40,360)});who.style.setProperty('--mine',me);dw.append(who);fitName(nm);if(!nm.disabled)penBy(nm,who);
  const xb=narrow?0:xs+30,bt=narrow?yb+70:yb-20,side=D.at(h('div',{cls:'way9b'}),xb,bt,{w:narrow?W:W-xb});
  const jb=joining?h('p',{cls:'say b',role:'status'},`Joining ${C.poss(r.from)} session.`):JB('into',`Join as ${invAs()||'you'}`,joinInv,'inv-join');if(r.mine&&!joining)jb.dataset.first=1;
  side.append(JR(jb,joining?null:SA('x','Not now',()=>go('paste',{inv:null,text:'',err:null}))),ui.err?.msg?D.bad(ui.err.msg):null);
  dw.append(side);
  /* what they see of you, and what stays yours */
  const yi=narrow?bt+130:yb+116,cw=narrow?W:320;
- dw.append(D.at(h('div',{cls:'inv9i'},h('small',{},`${r.from} sees`),h('p',{},`Your name, this computer\u2019s name, ${HUD.state?.machine||'this computer'}, and what you write in the session.`)),0,yi,{w:cw}),
-  D.at(h('div',{cls:'inv9i'},h('small',{},'Not shared'),h('p',{},`Your own code, your own ${C.agentName(r.agent||'claude-code')} and its sessions. Nothing is installed in it.`)),narrow?0:352,narrow?yi+96:yi,{w:cw}));
+ dw.append(D.at(h('div',{cls:'inv9i'},h('small',{},`${r.from} will see`),h('p',{},`Your name, this machine (${HUD.state?.machine||'this machine'}), and prompts you send in this session.`)),0,yi,{w:cw}),
+  D.at(h('div',{cls:'inv9i'},h('small',{},'Stays private'),h('p',{},`Your local code, your own ${C.agentName(r.agent||'claude-code')} setup, and your other sessions. Nothing is installed in your agent.`)),narrow?0:352,narrow?yi+96:yi,{w:cw}));
  if(!r.mine&&!joining)requestAnimationFrame(()=>{if(document.activeElement===document.body||!document.activeElement)C.$('#p9 [data-k=inv-join]')?.focus({preventScroll:true})});
  const need=(narrow?yi+200:yi+110);dw.style.minHeight=need+'px';svg.setAttribute('height',need)}
 /* the page came back after Huddle started again (in a team now): the session it was going to opens */

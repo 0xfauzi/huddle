@@ -354,7 +354,7 @@ if not match:
     raise SystemExit("cannot test invite redaction without a join command")
 invite, ticket = match.group(0), match.group(1)
 secret = base64.urlsafe_b64decode(ticket[4:] + "=" * (-len(ticket[4:]) % 4))[16:32].hex()
-check("link still prints the invite line", "Whoever runs this line" in link)
+check("link still prints the invite line", "Anyone who runs this command" in link)
 # A first prompt that is the pasted invite line: the session's title, or its task, is made from it.
 pasted = os.path.join(D, "pasted-transcript.jsonl")
 with open(pasted, "w") as f:
@@ -382,7 +382,7 @@ seen["the tools' descriptions"] = json.dumps(reply(cx, 9))
 seen["the MCP instructions"] = initialized
 for what, out in seen.items():
     check(f"{what}: no team link, nor its secret", "hd1-" not in out and "tincan1" not in out and secret not in out, out)
-check("list_team says who invites people", "your user runs `huddle invite` on one of their computers" in listing, listing)
+check("list_team says who invites people", "your user can run `huddle invite` on one of their machines" in listing, listing)
 rpc(cx, {"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "check_inbox", "arguments": {"wait_secs": 60}, "_meta": cmeta}})
 time.sleep(1.5)
 rpc(cx, {"jsonrpc": "2.0", "method": "notifications/cancelled", "params": {"requestId": 3, "reason": "user pressed Esc"}})

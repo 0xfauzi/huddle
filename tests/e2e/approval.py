@@ -65,7 +65,7 @@ def cli(who, *args, cwd=None, **extra):
     return (r.stdout + r.stderr).strip()
 
 
-def in_terminal(who, args, answer=None, code_re=rb"type this code into it(?: to allow)?: (\w+)"):
+def in_terminal(who, args, answer=None, code_re=rb"(?:type this code into it(?: to allow)?|[Ee]nter this code(?: to (?:confirm|approve))?): (\w+)"):
     """Runs the CLI on a terminal; once it shows the code for the window, the person answers with `answer(code)`."""
     pid, fd = pty.fork()
     if pid == 0:
@@ -362,8 +362,8 @@ try:
 
     G1 = grant_bob("1h")
     out = in_terminal("alice", ["gate", "set", "web", "writes", "--approver", "bob"])
-    check("alice sets web's policy: writes, approved by bob", "now wait for bob's approval" in out
-          and "Recorded in the approval record" in out, out)
+    check("alice sets web's policy: writes, approved by bob", "now require approval from bob" in out
+          and "Recorded in the approval log" in out, out)
     entry = gate_entries()
     check("Claude Code's settings hold the gate entry: onFailure block, timeout 340 s, matcher *, budget 320",
           len(entry) == 1 and entry[0].get("onFailure") == "block" and entry[0].get("timeout") == 340
@@ -467,7 +467,7 @@ try:
 
     # 4. The policy names carol, who holds no grant.
     out = in_terminal("alice", ["gate", "set", "web", "writes", "--approver", "carol"])
-    check("alice names carol as the approver", "now wait for carol's approval" in out, out)
+    check("alice names carol as the approver", "now require approval from carol" in out, out)
     mark = len(tap_lines("alice"))
     g = gate(payload())
     code, stdout, stderr, took = done(g)
@@ -478,13 +478,13 @@ try:
     check("and no approval_ask frame left alice's machine",
           not frames("alice", "approval_ask", tap_lines("alice")[mark:]))
     out = in_terminal("alice", ["gate", "set", "web", "writes", "--approver", "bob"])
-    check("alice names bob again", "now wait for bob's approval" in out, out)
+    check("alice names bob again", "now require approval from bob" in out, out)
 
     # 4b. The rule waits for alice herself: Claude Code asks her, also in a mode its settings would let a call run in;
     # Codex cannot ask, so there the call is refused; nothing goes to a teammate.
     out = in_terminal("alice", ["gate", "set", "web", "writes", "--approver", "me"])
     check("alice sets web's rule to wait for her own yes",
-          "now wait for your own yes" in out, out)
+          "now require your own confirmation" in out, out)
     mark = len(tap_lines("alice"))
     for mode in ("default", "acceptEdits", "plan", "auto"):
         p = payload()
@@ -504,7 +504,7 @@ try:
     check("no approval_ask left alice's machine for any of them",
           not frames("alice", "approval_ask", tap_lines("alice")[mark:]))
     out = in_terminal("alice", ["gate", "set", "web", "writes", "--approver", "bob"])
-    check("alice names bob once more", "now wait for bob's approval" in out, out)
+    check("alice names bob once more", "now require approval from bob" in out, out)
 
     # 5. Expired. From revoking G1 until G4 is held, bob holds a live grant only while G2 and G3 are live: the tap
     # indexes of the stretches without one are kept for case 15.
@@ -656,7 +656,7 @@ try:
 
     # 14. Off.
     out = in_terminal("alice", ["gate", "off"])
-    check("14. gate_off_passes_and_is_recorded: huddle gate off says so", "The approval gate is off" in out, out)
+    check("14. gate_off_passes_and_is_recorded: huddle gate off says so", "Approval gate paused on this machine" in out, out)
     check("the entry is gone from Claude Code's settings", not gate_entries(), json.dumps(settings()))
     check("a gate_off row is in alice's record", any(r["kind"] == "gate_off" for r in record("alice")))
     mark = len(tap_lines("alice"))
@@ -673,7 +673,7 @@ try:
     check("the call ran with the gate off: an ungated row that says so", until(lambda: ungated(), 10)
           and ungated()[0]["body"]["gate_off"] is True, str(rows_for("alice", P14["tool_use_id"])))
     out = in_terminal("alice", ["gate", "on"])
-    check("huddle gate on puts the entry back, with a gate_on row", "is on" in out and len(gate_entries()) == 1
+    check("huddle gate on puts the entry back, with a gate_on row", "Approval gate enabled" in out and len(gate_entries()) == 1
           and any(r["kind"] == "gate_on" for r in record("alice")), out)
     on_rows = [r for r in record("alice") if r["kind"] == "settings"]
     check("and the settings watch recorded it back, with onFailure block", on_rows

@@ -134,7 +134,7 @@ def in_terminal(who, args, answer=None):
             if not chunk:
                 break
             out += chunk
-        m = re.search(rb"type this code into it: (\w{4})", out)
+        m = re.search(rb"(?:type this code into it|[Ee]nter this code(?: to (?:confirm|approve))?): (\w{4})", out)
         if m and not answered:
             answered = True
             if answer is not None:
@@ -329,14 +329,14 @@ try:
     S = S[0] or "?"
     check("statusline: alice's daemon sees the session", until(lambda: status_is("huddle: on | bob, carol and dave online"), 20), str(statusline()))
     code, out = statusline(session=str(uuid.uuid4()))
-    check("statusline: a session no hook has named", code == 0 and out.strip() == "huddle: does not see this session yet | bob, carol and dave online",
+    check("statusline: a session no hook has named", code == 0 and out.strip() == "huddle: session not tracked yet | bob, carol and dave online",
           out)
     for raw in ("", "not json", '{"session_id": "../../x"}', '{"session_id": 7}'):
         code, out = statusline(raw=raw)
         check(f"statusline: prints nothing and exits 0 for {raw!r}", code == 0 and out == "", out)
     code, out = statusline(HUDDLE_HOME=os.path.join(D, "nobody"))
     check("statusline: with no daemon it says so, starts none, and exits 0",
-          code == 0 and out.strip() == "huddle: not running (huddle doctor says why)"
+          code == 0 and out.strip() == "huddle: not running (run `huddle doctor`)"
           and not os.path.exists(os.path.join(D, "nobody")), out)
     STATUS_MS.clear()
     for _ in range(30):

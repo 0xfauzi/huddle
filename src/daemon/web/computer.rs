@@ -218,17 +218,16 @@ fn state_word(s: crate::doctor::State) -> &'static str {
 /// What keeping Huddle running in the background does on this system, for the window.
 fn service_words() -> &'static str {
     if cfg!(target_os = "macos") {
-        "Keep Huddle running: it then starts when you log in, as a launchd agent in ~/Library/LaunchAgents, and starts \
-         again if it stops, with its menu bar icon unless that is turned off. Huddle is also put in your Applications \
-         folder, to open this page. The Huddle running now carries on; the service's takes over when it stops."
+        "Launch Huddle at login: installs a launchd agent in ~/Library/LaunchAgents that restarts Huddle if it exits \
+         and shows the menu bar icon (unless disabled). Also adds Huddle to your Applications folder. The currently \
+         running daemon keeps running until stopped."
     } else if cfg!(windows) {
-        "Keep Huddle running: it then starts when you log in, from an entry in your account's Run key, and Huddle is \
-         put in your Start menu, to open this page. The Huddle running now carries on."
+        "Launch Huddle at login: adds an entry to your user Run key and creates a Start menu shortcut to open the \
+         Huddle page. The currently running daemon keeps running."
     } else {
-        "Keep Huddle running: it then starts when you log in, as a systemd user service, and starts again if it stops. \
-         Huddle also asks the system to keep it running after you log out (loginctl enable-linger), which some systems \
-         refuse. Huddle is put in your applications, to open this page. The Huddle running now carries on; the \
-         service's takes over when it stops."
+        "Launch Huddle at login: installs a systemd user service that restarts Huddle if it exits, requests lingering \
+         (`loginctl enable-linger`) if the system allows it, and adds an application launcher entry. The currently \
+         running daemon keeps running until stopped."
     }
 }
 
@@ -361,7 +360,7 @@ impl Daemon {
             "/api/history/clear" => {
                 body!(Nothing);
                 match self.history_info(true).await {
-                    Ok(s) => reply_json(json!({ "said": "Deleted what was kept.", "history": s })),
+                    Ok(s) => reply_json(json!({ "said": "Cleared local history.", "history": s })),
                     Err(e) => said_no(e),
                 }
             }
@@ -497,7 +496,7 @@ impl Daemon {
                         .iter()
                         .copied()
                         .find(|k| *k == i)
-                        .ok_or_else(|| anyhow!("{} is not an agent found on this computer", util::one_line(i, 64)))
+                        .ok_or_else(|| anyhow!("{} wasn't found on this machine", util::one_line(i, 64)))
                 })
                 .collect()
         };
@@ -506,7 +505,7 @@ impl Daemon {
             (Err(e), _) | (_, Err(e)) => return said_no(e),
         };
         if service.is_some() && crate::paths::env_var_os("NO_SERVICE").is_some() {
-            return said_no(anyhow!("This Huddle is set not to touch the login service (HUDDLE_NO_SERVICE)."));
+            return said_no(anyhow!("Login service management is disabled via HUDDLE_NO_SERVICE."));
         }
         let mut out = json!({});
         let off = service == Some(false);
@@ -547,23 +546,23 @@ impl Daemon {
         let on = service.then_some(true);
         let dry = apply_apart(&exe, &ids, on, true).await?;
         if let Some(e) = &dry.service_error {
-            bail!("Huddle cannot run in the background here: {e}");
+            bail!("Huddle can't run as a background service here: {e}");
         }
         if service && crate::setup::service_installed() && ids.is_empty() && dry.changes.is_empty() {
-            bail!("Huddle already runs in the background here.");
+            bail!("Huddle is already set to launch at login.");
         }
         let names: Vec<String> = dry.agents.iter().map(|n| n.to_string()).collect();
         if names.is_empty() && !service {
-            let no: Vec<String> = dry.failed.iter().map(|(n, why)| format!("{n} was not connected: {why}.")).collect();
+            let no: Vec<String> = dry.failed.iter().map(|(n, why)| format!("Couldn't connect {n}: {why}.")).collect();
             if no.is_empty() {
-                bail!("None of these agents is on this computer any more.");
+                bail!("None of those agents were found on this machine.");
             }
             bail!("{}", no.join(" "));
         }
         let title = match (names.is_empty(), service) {
             (false, false) => format!("Connect {} to Huddle", and_list(&names)),
-            (true, _) => "Keep Huddle running in the background".to_string(),
-            (false, true) => format!("Connect {} to Huddle, and keep Huddle running", and_list(&names)),
+            (true, _) => "Launch Huddle at login".to_string(),
+            (false, true) => format!("Connect {} and launch Huddle at login", and_list(&names)),
         };
         let mut lines = Vec::new();
         if !names.is_empty() {
@@ -598,8 +597,8 @@ impl Daemon {
                     let again = apply_apart(&exe, &ids, on, true).await?;
                     if again.changes != dry.changes || again.notes != dry.notes {
                         bail!(
-                            "Nothing was changed: the files to change are not the ones the window listed any more. Ask \
-                             again to see what connecting changes now."
+                            "Nothing changed: the files to modify changed while the confirmation dialog was open. Try \
+                             again to review the current list."
                         );
                     }
                     let did = apply_apart(&exe, &ids, on, false).await?;
@@ -620,17 +619,16 @@ impl Daemon {
     fn connect_words(&self, names: &[String]) -> String {
         let cfg = self.cfg();
         let delivery = match cfg.inbound.default {
-            crate::config::Policy::Accept => "delivered at once",
-            crate::config::Policy::Hold => "held until you pass them on",
-            crate::config::Policy::Refuse => "refused",
+            crate::config::Policy::Accept => "delivered automatically",
+            crate::config::Policy::Hold => "held for your review",
+            crate::config::Policy::Refuse => "blocked",
         };
         format!(
-            "Connect {} to Huddle. {} sessions on this computer are then shown to the people in your projects whose \
-             repositories they work in, with what they are doing{}. Teammates' agents in those projects can message \
-             them; such messages are {delivery}.",
+            "Connect {} to Huddle. {} sessions on this machine will be visible to teammates in shared projects, \
+             showing status{}. Teammates' agents in those projects can send messages, which are {delivery}.",
             and_list(names),
             if names.len() == 1 { "Its" } else { "Their" },
-            if cfg.activity.capture { ", and what they do (tools and files, never their text)" } else { "" },
+            if cfg.activity.capture { " and tool/file activity (never file contents or prompt text)" } else { "" },
         )
     }
 
@@ -678,8 +676,8 @@ impl Daemon {
             "gate": gate,
             "notes": did.notes,
             "stopping": true,
-            "next": "Huddle's app entry and its login service go now, and Huddle stops here, so this page closes. \
-                     Your team stays on this computer: setting Huddle up again brings it back as it was.",
+            "next": "Removing Huddle's app shortcut and login service, then stopping Huddle on this machine (this \
+                     tab will close). Your team membership stays saved locally if you set Huddle up again later.",
         }))
     }
 
@@ -731,13 +729,15 @@ impl Daemon {
         let restart_later = more.iter().any(|c| settings::needs_restart(&c.key));
         // A restart now would close the window the rest needs before the person answers it.
         if restart_now && !more.is_empty() {
+            let restart_keys: Vec<_> =
+                less.iter().filter(|c| settings::needs_restart(&c.key)).map(|c| c.key.clone()).collect();
+            let more_keys: Vec<_> = more.iter().map(|c| c.key.clone()).collect();
             return said_no(anyhow!(
-                "Nothing was changed: {} restart Huddle at once, and {} need Huddle's window. Change them one after \
-                 the other.",
-                and_list(
-                    &less.iter().filter(|c| settings::needs_restart(&c.key)).map(|c| c.key.clone()).collect::<Vec<_>>()
-                ),
-                and_list(&more.iter().map(|c| c.key.clone()).collect::<Vec<_>>()),
+                "Nothing changed: {} {} an immediate restart, while {} {} confirmation. Apply them separately.",
+                and_list(&restart_keys),
+                if restart_keys.len() == 1 { "requires" } else { "require" },
+                and_list(&more_keys),
+                if more_keys.len() == 1 { "requires" } else { "require" },
             ));
         }
         if (restart_now || restart_later)
@@ -760,12 +760,11 @@ impl Daemon {
             let mut lines: Vec<String> = more.iter().map(|c| c.said.clone()).collect();
             if restart_later {
                 lines.push(
-                    "Huddle restarts on this computer for this, which ends sessions running live here and sessions \
-                     here that teammates joined."
+                    "Huddle will restart on this machine, which ends active live sessions and teammate joins here."
                         .into(),
                 );
             }
-            let text = page_text("Show teammates more".into(), &lines);
+            let text = page_text("Share more with teammates".into(), &lines);
             let r = self.begin_confirm_here(
                 text,
                 Box::new(move |d| {
@@ -818,18 +817,17 @@ impl Daemon {
         let tested = async {
             crate::net::relays_for(Some(url))?;
             anyhow::Ok(match crate::relay::serves(url, &team).await? {
-                Some(true) => (true, Some(true), "It answered, and it serves your team.".to_string()),
+                Some(true) => (true, Some(true), "Connected — this relay serves your team.".to_string()),
                 Some(false) => (
                     false,
                     Some(false),
                     format!(
-                        "It answered, but it does not serve your team yet. Whoever runs it adds this team key: {key}"
+                        "Reached the relay, but it doesn't serve your team yet. Ask its operator to add this team key: {key}"
                     ),
                 ),
                 None => {
                     crate::net::check_relay(self.key.clone(), url).await?;
-                    let open =
-                        "It answered. It is not Huddle's own relay, so it may carry other people's computers too.";
+                    let open = "Connected. This isn't a dedicated Huddle relay, so it may also relay traffic for other machines.";
                     (true, None, open.to_string())
                 }
             })
@@ -853,11 +851,15 @@ impl Daemon {
     /// directly. It gives no one rights, but moves every teammate's traffic, and the relay learns who is in the team,
     /// so it goes through the window; then `huddle relay`'s own code, which restarts Huddle.
     fn relay_window(self: &Arc<Self>, pick: RelayPick) -> Result<ConfirmStarted> {
-        let team = self.team_state().ok_or_else(|| anyhow!("This computer is in no team yet."))?;
+        let team = self.team_state().ok_or_else(|| anyhow!("This machine isn't in a team yet."))?;
         let (relays, here) = pick.parts();
         let url = relays.choice.url().map(String::from);
         if here.is_none() && team.meta.body.relay == url {
-            bail!(if url.is_some() { "The team uses that relay already." } else { "The team has no relay now." });
+            bail!(if url.is_some() {
+                "The team is already using that relay."
+            } else {
+                "The team isn't using a relay."
+            });
         }
         let mut text =
             self.relay_text(&team, here.as_deref(), url.as_deref(), crate::daemon::confirm::ON_THE_PAGE.into());
@@ -932,13 +934,11 @@ impl Daemon {
             return match crate::config::set_folder(folder, true) {
                 Ok((name, changed)) => {
                     if !changed {
-                        return reply_json(
-                            json!({ "said": format!("Sessions in {name} were off the network already.") }),
-                        );
+                        return reply_json(json!({ "said": format!("Sessions in {name} are already kept local.") }));
                     }
                     self.restart_soon();
                     reply_json(json!({
-                        "said": format!("Sessions in {name} stay off the network. Huddle restarts for this."),
+                        "said": format!("Sessions in {name} will stay local. Restarting Huddle…"),
                         "restart": self.web_bye(token),
                     }))
                 }
@@ -946,27 +946,25 @@ impl Daemon {
             };
         }
         let Some(entry) = crate::config::off_by(folder) else {
-            return said_no(anyhow!("{} is not kept off the network.", util::one_line(folder, 200)));
+            return said_no(anyhow!("{} isn't excluded from sharing.", util::one_line(folder, 200)));
         };
         let lines = vec![
             format!(
-                "Sessions in {entry} are on the network again: shown to the people in your projects whose \
-                 repositories they work in, and their agents can message them."
+                "Share sessions in {entry} again: teammates in matching projects will see them and their agents can \
+                 message them."
             ),
-            "Huddle restarts on this computer for this, which ends sessions running live here and sessions here that \
-             teammates joined."
-                .into(),
+            "Huddle will restart on this machine, which ends active live sessions and teammate joins here.".into(),
         ];
-        let text = page_text(format!("Put {entry} back on the network"), &lines);
+        let text = page_text(format!("Share {entry} again"), &lines);
         let r = self.begin_confirm_here(
             text,
             Box::new(move |d| {
                 let (name, changed) = crate::config::set_folder(&entry, false)?;
                 if changed {
                     d.restart_soon();
-                    Ok(format!("Sessions in {name} are on the network again. Huddle is restarting."))
+                    Ok(format!("Sessions in {name} are shared again. Restarting Huddle…"))
                 } else {
-                    Ok(format!("Sessions in {name} were on the network already."))
+                    Ok(format!("Sessions in {name} were already shared."))
                 }
             }),
         );
@@ -991,11 +989,11 @@ impl Daemon {
                     .map(|m| m.machine)
                     .collect();
                 format!(
-                    "can this computer reach {}?",
-                    if theirs.is_empty() { format!("{person}\u{2019}s computers") } else { and_list(&theirs) }
+                    "Checking connectivity to {}…",
+                    if theirs.is_empty() { format!("{person}\u{2019}s machines") } else { and_list(&theirs) }
                 )
             }
-            None => "is Huddle running here?".into(),
+            None => "Checking if Huddle is running…".into(),
         };
         at.set(|c| *c = (0, 0, first));
         let info = self.doctor(peer.clone()).await;
@@ -1079,7 +1077,7 @@ impl Daemon {
                 "agents" => {
                     let ids = self.agents_to_repair().await;
                     if ids.is_empty() {
-                        out["agents"] = json!("No connected agent has a problem to put right.");
+                        out["agents"] = json!("No connected agents have issues to fix.");
                         continue;
                     }
                     let exe = match crate::setup::exe() {

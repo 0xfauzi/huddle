@@ -835,12 +835,12 @@ pub fn claude_version_warning(v: Option<(u32, u32, u32)>) -> Option<String> {
     match v {
         Some(v) if v >= CLAUDE_ON_FAILURE => None,
         Some((a, b, c)) => Some(format!(
-            "Claude Code {a}.{b}.{c} may not know onFailure: if huddle crashed or went missing, gated calls would then \
-             run. Update Claude Code."
+            "Claude Code {a}.{b}.{c} may not support `onFailure`: if huddle crashes or is missing, gated calls could \
+             run anyway. Update Claude Code."
         )),
         None => Some(
-            "Claude Code of unknown version may not know onFailure: if huddle crashed or went missing, gated calls \
-             would then run. Update Claude Code."
+            "Couldn't detect Claude Code's version — older versions may not support `onFailure`, so gated calls could \
+             run if huddle crashes. Update Claude Code."
                 .into(),
         ),
     }
@@ -949,13 +949,13 @@ fn codex(exe: &Path, remove: bool, dry: bool) -> Result<Option<Report>> {
         did = r.write_json(&hooks_path, &v, dry)?;
     } else if !remove {
         r.notes.push(format!(
-            "Codex cannot read {}: it is not laid out as Codex expects, so no hook in it runs in Codex. Another tool may \
-             have written it. Huddle leaves it as it is and keeps its own hooks in config.toml.",
+            "Codex can't parse {} (likely written by another tool), so hooks in that file won't run. Huddle left it \
+             untouched and wrote its hooks to config.toml instead.",
             hooks_path.display()
         ));
     }
     if did && !remove {
-        r.notes.push("Codex asks once to trust Huddle's hooks: choose \"Trust all and continue\".".into());
+        r.notes.push("Codex will prompt once to trust Huddle's hooks — choose \"Trust all and continue\".".into());
     }
     Ok(Some(r))
 }
@@ -2012,17 +2012,17 @@ pub struct Found {
 /// folder it keeps its settings in. For the page's "Not found here".
 pub fn looked_for(name: &str) -> Option<String> {
     let dir = |p: PathBuf| crate::util::tilde(&p.to_string_lossy());
-    let prog = |p: &str| format!("a program called {p} on this computer's PATH");
+    let prog = |p: &str| format!("`{p}` on PATH");
     Some(match name {
         "Claude Code" => prog("claude"),
-        "Codex" => format!("{}, and the folder {}", prog("codex"), dir(codex_home())),
-        "Command Code" => format!("its program, and the folder {}", dir(command_code_home())),
-        "Grok CLI" => format!("{}, and the folder {}", prog("grok"), dir(grok_home())),
-        "Cursor" => format!("{}, and the folder {}", prog("cursor-agent"), dir(home().join(".cursor"))),
-        "Gemini CLI" => format!("{}, and the folder {}", prog("gemini"), dir(gemini_home())),
-        "Copilot CLI" => format!("{}, and the folder {}", prog("copilot"), dir(home().join(".copilot"))),
-        "opencode" => format!("{}, and the folder {}", prog("opencode"), dir(opencode_home())),
-        "pi" => format!("{}, and the folder {}", prog("pi"), dir(pi_home())),
+        "Codex" => format!("{} or {}", prog("codex"), dir(codex_home())),
+        "Command Code" => format!("its binary or {}", dir(command_code_home())),
+        "Grok CLI" => format!("{} or {}", prog("grok"), dir(grok_home())),
+        "Cursor" => format!("{} or {}", prog("cursor-agent"), dir(home().join(".cursor"))),
+        "Gemini CLI" => format!("{} or {}", prog("gemini"), dir(gemini_home())),
+        "Copilot CLI" => format!("{} or {}", prog("copilot"), dir(home().join(".copilot"))),
+        "opencode" => format!("{} or {}", prog("opencode"), dir(opencode_home())),
+        "pi" => format!("{} or {}", prog("pi"), dir(pi_home())),
         _ => return None,
     })
 }
@@ -2519,8 +2519,8 @@ mod tests {
         assert_eq!(claude_version_warning(Some((2, 1, 295))), None);
         assert_eq!(claude_version_warning(Some((2, 2, 0))), None);
         let w = claude_version_warning(Some((2, 1, 294))).unwrap();
-        assert!(w.starts_with("Claude Code 2.1.294 may not know onFailure"), "{w}");
-        assert!(claude_version_warning(None).unwrap().starts_with("Claude Code of unknown version"));
+        assert!(w.starts_with("Claude Code 2.1.294 may not support `onFailure`"), "{w}");
+        assert!(claude_version_warning(None).unwrap().starts_with("Couldn't detect Claude Code's version"));
         assert_eq!(parse_version("2.1.353 (Claude Code)"), Some((2, 1, 353)));
         assert_eq!(parse_version("claude v10.0.1\n"), Some((10, 0, 1)));
         assert_eq!(parse_version("no version"), None);
