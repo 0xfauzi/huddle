@@ -12,8 +12,9 @@ before: no team, no project, no words compared.
 - again: a session started, its team deleted, and another started on the same page; then with a Huddle slow to answer.
 - no: what a person can act on when an invitation does not work: a line that is no invitation, one taken back, one
   opened already. Reading one uses nothing up.
+- old: an invitation whose maker's Huddle does not know how to answer one: it is there, and too old, not away.
 
-    cargo build && python3 tests/e2e/page_invited.py [again|way|no|project]
+    cargo build && python3 tests/e2e/page_invited.py [again|way|no|old|project|side]
 
 Screenshots go to HUDDLE_STORY_SHOTS (or the working folder, kept when a check fails).
 """
@@ -251,6 +252,33 @@ def part_no():
     return P
 
 
+def part_old():
+    """alice's Huddle does not take an invitation's question, as one from before invitations: carol reads that it is too
+    old, and is not sent to ask whether alice's computer is on."""
+    P = Counted("old", {"alice": "mbp", "carol": "x1"})
+    P.extra = {"alice": {"HUDDLE_TEST_NO_FEATURE": "invitations"}}
+    try:
+        code = checkout(P, "alice")
+        claude_was_here(P, "alice", code)
+        start_session(P)
+        P.click("alice", "Copy the invitation")
+        msg = P.do("alice", "clipboard") or ""
+        P.open_huddle("carol")
+        P.click("carol", "Open an invitation", loose=True)
+        P.fill("carol", "Invitation, team link or four words", msg)
+        P.see("carol", "Their Huddle is too old for this.", ms=30000)
+        t = P.text("carol")
+        P.check("a maker whose Huddle is too old is said to be that, and not to be away", "did not answer" not in t, t[:800])
+        P.shot("carol", "too-old")
+    except Step as e:
+        P.check("the story goes on in the page", False, e)
+        for w in P.opened:
+            P.shot(w, f"failed-{w}")
+    finally:
+        P.finish()
+    return P
+
+
 def part_project():
     P = Counted("project", {"alice": "mbp"})
     try:
@@ -437,7 +465,7 @@ def part_side():
     return P
 
 
-PARTS = {"side": part_side, "again": part_again, "way": part_way, "no": part_no, "project": part_project}
+PARTS = {"side": part_side, "again": part_again, "way": part_way, "no": part_no, "old": part_old, "project": part_project}
 
 if __name__ == "__main__":
     want = sys.argv[1:] or list(PARTS)

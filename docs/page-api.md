@@ -118,7 +118,7 @@ unsent, since the page cannot tell it from closing the tab.
 | `invitedText(id)` | `GET /api/invited/text?id=` | | `{text, line}`: the whole message to send, and the `hd2-` line alone |
 | `invitedMake(session, may)` | `POST /api/invited/make` | `{session, may}` | `ConfirmStarted`: another person into a session that runs |
 | `invitedBack(id)` | `POST /api/invited/back` | `{id}` | `{said}`, at once, no window |
-| `invitedRead(text)` | `POST /api/invited/read` | `{text}`: the line or a whole message | `{from, machine, project, session, agent, started, may, expires, mine}`; refusals by `kind`: bad, used, late, taken_back, ended, offline, other_team. Reading uses nothing |
+| `invitedRead(text)` | `POST /api/invited/read` | `{text}`: the line or a whole message | `{from, machine, project, session, agent, started, may, expires, mine}`; refusals by `kind`: bad, used, late, taken_back, ended, offline, too_old (it answered, with a Huddle from before invitations), other_team. Reading uses nothing |
 | `invitedJoin(text, person)` | `POST /api/invited/join` | `{text, person}` | `{session}`: team, project and session in one step |
 | `invite(me, hours)` | `POST /api/team/words` | `{me, hours}` | someone new: `{kind, words, link, hours}`; another computer of mine: `{confirm}` |
 | `people()` | `GET /api/people` | | `{name, since, people: [{name, me, joined, let_in_by, removed_at, computers: [{name, joined, let_in_by: {person, machine}, online, last_seen, older, removed_at, link, keys, here, compared, compared_at}]}]}` |
@@ -660,7 +660,7 @@ people's computers that had nothing set up. A refusal of reading or opening one 
 `kind`, a name nobody in the team has, when the name is taken); the other routes' is `{error, kind}`. `kind` is one of `bad` (not a line, cut off,
 or unknown on the computer it names), `used` (another computer opened it first), `late`, `taken_back`, `ended` (the
 session ended, or the maker's computer is in no team), `offline` (the maker's computer did not answer: nothing was
-used, try again), `other_team` (this computer is in another team with others: nothing was used), `taken` (the name is
+used, try again), `too_old` (the maker's computer answers, and its Huddle does not know invitations), `other_team` (this computer is in another team with others: nothing was used), `taken` (the name is
 someone else's in that team: type another), `name` (no name with letters or digits), `changed` (something the window
 agreed to changed: the words say what), `failed` (anything else, in words).
 

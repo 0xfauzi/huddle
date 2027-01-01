@@ -903,6 +903,7 @@ const INV_NO={bad:()=>['That is not an invitation.','An invitation is one line t
  taken_back:()=>['This invitation was taken back.','The person who sent it took it back. Ask them for a new one if you still want to join.'],
  ended:()=>['That session has ended.','The invitation was for that session only. Ask for a new one into the next.'],
  offline:()=>['Their computer does not answer.','The invitation is read on the computer that made it, and it is offline or Huddle is not open there. Nothing was used: ask them to open Huddle, then try again.'],
+ too_old:()=>['Their Huddle is too old for this.','The computer that made the invitation answered, and its Huddle does not know invitations. Nothing was used: ask the person who sent it to update Huddle and make a new one.'],
  changed:()=>['What the invitation gave is not true any more.','The project or what its maker may give changed since it was made. Nothing was used: ask for a new one.'],
  other_team:()=>[`This computer is in ${HUD.state?.team?.name||'another team'}.`,`The invitation is into another team, and a computer is in one team at a time. Open it on a computer of yours in no team, or leave ${HUD.state?.team?.name||'this team'} on This computer first.`]};
 HEAD['inv-no']=()=>[(INV_NO[ui.err?.kind]||INV_NO.bad)()[0],null];

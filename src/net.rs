@@ -368,7 +368,7 @@ pub enum InvitedReply {
 }
 
 /// Asks the computer that made an invitation, from `endpoint`, waiting at most `wait` for it. A computer that does not
-/// answer (off, asleep, on another network, or a Huddle from before invitations) is an error of kind `offline`.
+/// answer (off, asleep, on another network) is `OFFLINE`; one whose Huddle knows no invitations is `TOO_OLD`.
 pub async fn ask_invited(
     endpoint: &Endpoint,
     peer: &EndpointAddr,
@@ -409,7 +409,7 @@ pub async fn ask_invited(
             }
             Ok(Err(e)) => {
                 log(&format!("invitation: {} did not answer: {e:#}", peer.id.fmt_short()));
-                bail!(OFFLINE)
+                bail!(if no_such_protocol(&e) { TOO_OLD } else { OFFLINE })
             }
             Err(_) => bail!(OFFLINE),
         }
@@ -418,6 +418,19 @@ pub async fn ask_invited(
 
 /// Said when the computer that made an invitation does not answer.
 pub const OFFLINE: &str = "the computer that made the invitation did not answer";
+/// Said when it answers, and its Huddle does not know invitations (it went back to an older one, say).
+pub const TOO_OLD: &str = "the Huddle on the computer that made the invitation is too old for it";
+
+/// Whether the computer at the other end is there and speaks none of the protocols asked for: TLS says so with an
+/// alert of its own (120, no_application_protocol), which QUIC carries as 0x100 + 120.
+fn no_such_protocol(e: &anyhow::Error) -> bool {
+    use iroh::endpoint::ConnectionError;
+    e.chain().any(|c| match c.downcast_ref::<ConnectionError>() {
+        Some(ConnectionError::ConnectionClosed(f)) => u64::from(f.error_code) == 0x178,
+        Some(ConnectionError::TransportError(t)) => u64::from(t.code) == 0x178,
+        _ => false,
+    })
+}
 
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(tag = "t", rename_all = "snake_case")]
@@ -1596,13 +1609,14 @@ impl Net {
         let Bound { endpoint, proxy, at, udp } = bound;
         let net = Arc::new_cyclic(|weak: &Weak<Net>| Net {
             me: endpoint.id(),
-            router: Mutex::new(Some(
-                Router::builder(endpoint.clone())
+            router: Mutex::new(Some({
+                let r = Router::builder(endpoint.clone())
                     .accept(ALPN, PeerProto(weak.clone()))
-                    .accept(JOIN_ALPN, JoinProto(weak.clone()))
-                    .accept(INVITED_ALPN, InvitedProto(weak.clone()))
-                    .spawn(),
-            )),
+                    .accept(JOIN_ALPN, JoinProto(weak.clone()));
+                // (an older Huddle, in a test)
+                let old = crate::paths::test_no_feature("invitations");
+                if old { r } else { r.accept(INVITED_ALPN, InvitedProto(weak.clone())) }.spawn()
+            })),
             invites: Default::default(),
             endpoint,
             relays,
@@ -2921,6 +2935,33 @@ mod tests {
             r.add(&req(Some("jws"), owner_only), taken.into()).unwrap();
             assert_eq!(r.0.as_deref(), Some(same), "the same account, once known, is what it says in the end");
         }
+    }
+
+    /// An invitation asked of a computer that is there, with a Huddle from before invitations: told apart from one that
+    /// does not answer.
+    #[tokio::test]
+    async fn an_invitation_says_its_maker_is_too_old_not_away() {
+        let (key, ask) = (
+            SecretKey::generate(),
+            InvitedAsk { secret: String::new(), open: false, person: String::new(), machine: String::new() },
+        );
+        let old = bind(key.clone(), None, false, None).await.unwrap().endpoint;
+        old.set_alpns(vec![JOIN_ALPN.to_vec()]);
+        let port = udp_port(&old);
+        let at = old.clone();
+        tokio::spawn(async move {
+            while let Some(c) = at.accept().await {
+                let _ = c.await;
+            }
+        });
+        let (asks, _) = bind_settled(SecretKey::generate(), None, false).await.unwrap();
+        let peer = EndpointAddr::new(key.public()).with_ip_addr((Ipv4Addr::LOCALHOST, port).into());
+        let said = ask_invited(&asks, &peer, &ask, Duration::from_secs(5)).await.unwrap_err();
+        assert_eq!(said.to_string(), TOO_OLD);
+        old.close().await;
+        let said = ask_invited(&asks, &peer, &ask, Duration::from_secs(1)).await.unwrap_err();
+        assert_eq!(said.to_string(), OFFLINE);
+        asks.close().await;
     }
 
     /// Four words, asked for on a network with twenty other computers: each search finds the one computer that made

@@ -61,6 +61,8 @@ pub(super) enum Kind {
     Ended,
     /// The computer that made it did not answer.
     Offline,
+    /// It answered, and its Huddle knows no invitations.
+    TooOld,
     /// This computer is in another team, with other people in it.
     OtherTeam,
     /// Someone in the team goes by that name.
@@ -96,6 +98,7 @@ impl<'de> Deserialize<'de> for KindIn {
             Kind::TakenBack,
             Kind::Ended,
             Kind::Offline,
+            Kind::TooOld,
             Kind::OtherTeam,
             Kind::Taken,
             Kind::Name,
@@ -1231,7 +1234,7 @@ impl Daemon {
                 }
             }
         };
-        let info = match reply.map_err(|_| offline())? {
+        let info = match reply.map_err(unanswered)? {
             InvitedReply::Read { info } | InvitedReply::Opened { info, .. } => info,
             InvitedReply::Err { kind, error, free } => return Err(No(Kind::of(&kind), error, free)),
         };
@@ -1323,7 +1326,7 @@ impl Daemon {
             }
             r
         };
-        let (info, state) = match reply.map_err(|_| offline())? {
+        let (info, state) = match reply.map_err(unanswered)? {
             InvitedReply::Opened { info, state } => (info, state),
             InvitedReply::Read { .. } => {
                 return no(Kind::Failed, "The computer that made it answered a join as a read.");
@@ -1378,7 +1381,16 @@ fn peek_of(line: &Line) -> InvitedAsk {
     InvitedAsk { secret: line.secret.clone(), open: false, person: String::new(), machine: String::new() }
 }
 
-fn offline() -> No {
+/// Why the computer that made it gave no answer that can be used.
+fn unanswered(e: anyhow::Error) -> No {
+    if e.to_string() == net::TOO_OLD {
+        return No::of(
+            Kind::TooOld,
+            "The computer that made the invitation answered, and its Huddle is too old for invitations. Ask the person \
+             who sent it to update Huddle and make a new one. Nothing was used."
+                .into(),
+        );
+    }
     No::of(
         Kind::Offline,
         "The computer that made the invitation did not answer: it may be off, asleep, or on another network. Try again \
