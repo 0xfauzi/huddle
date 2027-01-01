@@ -37,7 +37,7 @@ let ahead9=0;S.after=(P,V,g)=>{if(!PJ&&!loadingP)loadP();
  /* narrow, New session stands over the day (wide, it is the day's first row: S.newRow). A day where nothing ran says so with
     one Start a session, which opens it */
  if(g.sm&&(g.n||ui.nsOpen[P.name])){const ns=newSmall(P,g),at=(C.side()?.w9||C.side()?.n9||C.side()?.t9?C.$('#side',V):null)||C.$(':scope>.none',V)||C.$('#cv',V);/* (the panel's own parts say .none too) */at?at.before(ns):put(ns)}
- if(ui.nsOpen[P.name])C.$(':scope>.none .row9',V)?.remove();
+ if(ui.nsOpen[P.name])C.$(':scope>.none',V)?.remove();
  /* work asked for and handed over (tasks.js), then the days before today (sum.js; nothing when they had no work) */
  {const t=HUD.tasks?.section(P,g);if(t)put(t)}
  {const wk=HUD.screens.sum?.before?.(P.name);if(wk)put(wk)}
@@ -346,10 +346,15 @@ function newParts(P,g){let go;const st=ui.ns[P.name]||(ui.ns[P.name]={agent:'cla
 /* the typed folder once Huddle has checked it: the sentence names it, and its own "Start in" is the one start */
 const checked=()=>ui.checked&&!ui.checked.error&&!ui.checked.wait&&ui.checked.path===ui.typed.trim()?ui.checked:null;
 const lineTo=(x0,x)=>{const s=D.svg(x+20,30);s.classList.add('ns9l');s.append(D.fibre(`M${x0} 15H${x-7}`,D.col(C.me()),1.5),D.ring(x,15,C.me(),{r:5.5}));return s};
-S.newRow=(P,g)=>{if(P.loose||!HUD.state?.team||!g.n&&!ui.nsOpen[P.name])return null;
- const{lab,act}=newParts(P,g),lb=h('div',{cls:'lb'},...lab),en=h('div',{cls:'en'},...act),ln=lineTo(Math.max(g.LW+6,g.now-190),g.now);
+/* a day where nothing ran is drawn as the one it will be: its strand not begun, the ring at now. What is pressed stands where
+   every row's does; pressed with no folder known, the same row becomes New session */
+const noneParts=P=>{const rp=P.repos||C.view()?.projects?.find(p=>p.name===P.name)?.repos||[];return{lab:[h('h2',{cls:'nm9'},`Nothing ran in ${P.name} today`),h('p',{},`Start an agent in ${rp.length?C.list(rp).replace(/ and /,' or '):'one of its folders'} and its session shows here.`)],act:[HUD.kit.btn('start','Start a session',()=>S.startHere(P),{key:'ns9:none:'+P.name,open:true})]}};
+S.newRow=(P,g)=>{if(P.loose||!HUD.state?.team)return null;
+ const none=!g.n&&!ui.nsOpen[P.name],{lab,act}=none?noneParts(P):newParts(P,g),lb=h('div',{cls:'lb'},...lab),en=h('div',{cls:'en'},...act),ln=lineTo(Math.max(g.LW+6,g.now-190),g.now);
  /* (its line is drawn near now only: the words may run on to it) */lb.style.cssText=`left:0;top:-13px;width:${Math.max(g.LW-24,g.now-220)}px`;en.style.cssText=`left:${g.cw+34}px;top:-18px;width:${g.right-34}px`;ln.style.cssText='position:absolute;left:0;top:-15px';
- return h('section',{cls:'nsr9',id:'newsess','data-s':'new9','aria-label':'New session'},ln,lb,en)};
+ return h('section',{cls:'nsr9',id:none?'nonesess':'newsess','data-s':'new9','aria-label':none?'Nothing today':'New session'},ln,lb,en)};
+/* narrow: the same under each other, the strand beside the button */
+S.noneSmall=(P,W)=>{if(P.loose||!HUD.state?.team||ui.nsOpen[P.name])return null;const{lab,act}=noneParts(P),w=Math.max(60,W-32-190),ln=lineTo(4,w-14);return h('section',{cls:'nsec none9s',id:'nonesess','aria-label':'Nothing today'},h('div',{cls:'ns9 lab'},lab),h('div',{cls:'nl9s'},act,ln))};
 function newSmall(P,g){const{lab,act}=newParts(P,g);return h('section',{cls:'nsec',id:'newsess','aria-label':'New session'},h('div',{cls:'ns9 lab'},...lab),h('div',{cls:'ns9 act'},...act))}
 /* where it starts, over the right column: each folder your sessions of this project ran in, a thread of your colour as thick
    as it is chosen. A browser cannot give the page a folder's full path, so any other folder is typed, and Check it asks

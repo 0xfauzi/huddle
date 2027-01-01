@@ -21,7 +21,8 @@ and the reference differ, this text decides. A rule that cannot hold is changed 
   three hang from one line, the strand's. A row is as high as its highest part, and the next begins 26 px under it. A
   vertical line marks now. Nothing of it moves when a panel opens: the panel stands over the right column.
 - The first row is New session: the folder it starts in, how it asks, and Start it. Its folder opens "Where it starts" in
-  the panel: the folders sessions ran in, and one typed. An empty day has one "Start a session" instead.
+  the panel: the folders sessions ran in, and one typed. On a day where nothing ran the row says so, its strand not begun and its ring at now, and its one button is
+  "Start a session".
 - Beside the people: Write, Ask for work, Hand over; at the right column's edge "What happened", with how many of its
   lines are new, which goes to the account under the day.
 - What a strand may show: for a session this person hosts or takes part in, who drove and when. For any other session only what Huddle already shares: one thin strand in the host's colour that swells where activity was, and changed files. Never the prompts, commands, output or drivers of a session the person is not in.
