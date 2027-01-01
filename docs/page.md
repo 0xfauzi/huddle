@@ -250,7 +250,8 @@ their rules, starts a session, and looks after this computer.
   in a repository of the project. A browser cannot give a page a folder's full path, so there is no folder dialog. The
   sentence changes with the choice.
 - **Huddle stopped.** A bar over whatever is open; the page behind fades; Huddle is looked for every few seconds and
-  nothing moves while it waits. A planned restart says so, and the page comes back by itself with the code Huddle handed
+  nothing moves while it waits. Back again, the bar says so for a second with its strand whole, over the page that is still
+  pale, and goes up as it came: its words never lie over a page one can use. A planned restart says so, and the page comes back by itself with the code Huddle handed
   it, only if the next Huddle gives the answer the one before promised.
 - **Arrive.** A guest who joins a live session sees it from its start (built before, in `page.js`).
 - **No screen, a passkey.** On a computer with no screen (a workspace), `passkey.js` sends what Huddle's window

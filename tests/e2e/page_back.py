@@ -76,6 +76,11 @@ def part_stop():
         P.says_true("alice", "Huddle stopped by hand")
         time.sleep(8)
         P.check("while Huddle is stopped, the page does not say it is back", api(P, "alice", "alive()") is False)
+        # every frame of the return: while the bar stands over the page, the page under it is pale (one never sees its
+        # words over the first line of a page one can use), and the bar is gone within a second and a half
+        ev(P, "alice", """(()=>{const R=window.ret9={over:0,from:null,gone:null};const f=()=>{const b=document.querySelector('#halt'),n=performance.now(),
+ back=/Huddle is back/.test(b?.textContent||'');if(back){R.from??=n;if(!document.body.classList.contains('stopped9')||+getComputedStyle(document.querySelector('#scroll')).opacity>.5)R.over++}
+ else if(R.from!=null&&!b){R.gone=n;return}requestAnimationFrame(f)};f();return 1})()""")
         t0 = time.time()
         opened = os.path.join(P.D, "opened-alice")
         before = len(text_of(opened).split())
@@ -90,6 +95,9 @@ def part_stop():
                 new and text_of(new[-1])[:300])
         P.shot("alice", "back")
         P.see("alice", "Huddle is back", not_=True, ms=8000)
+        r = until(lambda: (lambda v: v if v and v.get("gone") else None)(ev(P, "alice", "window.ret9")), 5) or ev(P, "alice", "window.ret9")
+        P.check("\"Huddle is back.\" is said over the pale page only, and goes within 1.5 s",
+                r and r.get("gone") and r["over"] == 0 and r["gone"] - r["from"] < 1500, r)
         # a second stop and start, now with a team: the page comes back to the team
         P.cli("alice", "init", "acme", "--as", "alice", "--no-setup")
         P.see("alice", "acme", ms=30000)
