@@ -214,6 +214,11 @@ def part_way():
     return P
 
 
+# the thin line to the invitation's ring: how far under the strand it starts, and how far from the ring it ends
+HAIR = """(()=>{const g=x=>document.querySelector(x)?.getBoundingClientRect(),h=g('.iv9hair path'),s=g('#ends .end'),w=g('.iv9who');
+ return h&&{top:document.querySelector('#scroll').scrollTop,from:h.top-s.top-s.height/2,to:h.bottom-w.top-w.height/2}})()"""
+
+
 def part_rule():
     """A project's rule covers the session, and Claude Code's first hook comes only with its first prompt: until then
     nothing shows that the rule runs there, so bob does not write yet. Both pages say what is waited for, and then bob
@@ -223,6 +228,15 @@ def part_rule():
     try:
         claude_was_here(P, "alice", checkout(P, "alice"))
         start_session(P)
+        P.B("size", "alice", width=1280, height=640)
+        for y in (0, 60, 999):
+            ev(P, "alice", f"document.querySelector('#scroll').scrollTop={y};1")
+            time.sleep(0.4)
+            h = ev(P, "alice", HAIR)
+            P.check(f"scrolled by {h and h['top']}: the thin line goes from alice's strand to the invitation's ring", h
+                    and 0 <= h["from"] <= 16 and abs(h["to"]) <= 2, h)
+        ev(P, "alice", "document.querySelector('#scroll').scrollTop=0;1")
+        P.B("size", "alice", width=1440, height=900)
         P.click("alice", "Copy the invitation")
         msg = P.do("alice", "clipboard") or ""
         P.in_terminal("alice", "gate", "set", "api", "writes")

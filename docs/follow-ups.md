@@ -59,8 +59,6 @@ or keeps someone out. Everything else is written here and does not hold anything
   not say so, so Huddle refuses those calls there; once the documents say it, they could be asked instead.
 - pair.md F9, F11 and F14 are in the live session's view and its windows, which another part of this work changes;
   they are left to it.
-- The thin line from the host's strand to the invitation's ring is drawn once where the strand stands; while the
-  session scrolls under the sticky strand it is not drawn again.
 - The project day's Start a session opens the start screen only when Huddle knows a folder that holds the project's
   repository; with none known it opens the day's own row, which also starts other agents.
 - The start screen starts Claude Code only; Codex and others start from the project day's New session row.
