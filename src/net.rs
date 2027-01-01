@@ -31,6 +31,9 @@ use std::{
 };
 use tokio::sync::{Notify, mpsc, oneshot};
 
+#[cfg(all(debug_assertions, unix))]
+pub mod hand;
+
 // Wire identifiers shared with every peer: never change them. They are this fork's own: a build without projects
 // would show every teammate its sessions and take anyone's messages, so it is not let into a team at all.
 pub const ALPN: &[u8] = b"tincan-projects/1";

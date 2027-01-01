@@ -14,10 +14,15 @@ hand-written client, and checks what the host's Huddle did:
   once, and bob's words no longer go in as prompts;
 - removed, project: bob, taken out of the team or of the project, still types into the session and asks for the wheel;
 - agent: a program on alice's own computer asks for grants and a pass, and nobody types the window's code;
+- client: carol, a teammate with no right, and then bob, a guest who may write, each put a hand-written client of the
+  connection between computers (`huddle fake-peer`) in their Huddle's place, with their computer's own key, and send what
+  Huddle never would: joins and history without a right, prompts under rights they do not have, signed by another or sent
+  twice, rights in alice's name, answers to her requests, her turn stopped, the wheel taken. And a stranger knocks;
+- runout: bob's right to drive runs out while his turn runs: his next prompts do not go in, nor does one that waited;
 - site: another website in the same browser, a DNS name that points here, no token, a wrong token, a wrong origin;
 - words: what a teammate or the agent writes is never run in the page.
 """
-import http.client, json, os, re, sys, time
+import http.client, json, os, random, re, subprocess, sys, threading, time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.dont_write_bytecode = True
@@ -372,7 +377,268 @@ def part_project():
     return L.run("project", {"alice": "mbp", "bob": "xps"}, go)
 
 
-PARTS = {"guest": part_guest, "project": part_project, "revoke": part_revoke, "handed": part_handed, "removed": part_removed, "agent": part_agent, "site": part_site}
+class Hand:
+    """A hand-written client at `who`'s key, in place of their Huddle (stopped first), dialed to alice."""
+
+    def __init__(self, P, who, stranger=False):
+        self.P, self.who, self.got = P, who, []
+        if not stranger:
+            P.cli(who, "stop")
+        env = P.env(who)
+        self.p = subprocess.Popen([S.BIN, "fake-peer", P.cli("alice", "endpoint").split()[-1]] + (["--stranger"] if stranger else []),
+                                  stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=env)
+        threading.Thread(target=self.read, daemon=True).start()
+
+    def read(self):
+        for line in self.p.stdout:
+            self.got.append(json.loads(line))
+
+    def frames(self, t):
+        return [g["got"] for g in self.got if g.get("got", {}).get("t") == t]
+
+    def closed(self):
+        return next((g["closed"] for g in self.got if "closed" in g), None)
+
+    def send(self, **v):
+        try:
+            self.p.stdin.write(json.dumps(v) + "\n")
+            self.p.stdin.flush()
+        except BrokenPipeError:
+            raise S.Step(f"{self.who}'s client is gone ({self.closed()}): {self.p.stderr.read()[-600:]}")
+
+    def wire(self, t, **v):
+        self.send(wire={"t": t, **v})
+
+    def hello(self):
+        """Says who it is as Huddle does, with every feature there is."""
+        h = until(lambda: self.frames("hello") and self.frames("presence"), 20)
+        if not h:
+            raise S.Step(f"{self.who}'s client was not answered: {self.got[-3:]} {self.closed()}")
+        self.wire("hello", team=self.frames("hello")[0]["team"], proto=1)
+        self.wire("presence", presence={"sessions": [], "known": [], "features": self.frames("presence")[0]["presence"]["features"]})
+        time.sleep(1)
+
+    def end(self):
+        try:
+            self.p.stdin.close()
+            self.p.wait(10)
+        except Exception:
+            self.p.kill()
+
+
+def ulid():
+    return "01" + "".join(random.choice("0123456789ABCDEFGHJKMNPQRSTVWXYZ") for _ in range(24))
+
+
+def grants_of(P):
+    return json.loads(P.cli("alice", "grants", "--json"))
+
+
+def rows(g):
+    """The live rights alice gave, of what `huddle grants --json` prints."""
+    return [x for x in (g if isinstance(g, list) else g.get("grants", [])) if x.get("grantor") == "alice"]
+
+
+def same(a, b):
+    return sorted(x["id"] for x in rows(a)) == sorted(x["id"] for x in rows(b))
+
+
+def entry(h, who):
+    """When `who`'s computer was let in, as the team's own list (told to the client) has it."""
+    return next(m["body"]["ts"] for m in h.frames("state")[-1]["state"]["members"].values() if m["body"]["person"] == who)
+
+
+def project(h):
+    return next(json.dumps(p["body"]) for p in h.frames("state")[-1]["state"]["projects"].values())
+
+
+def part_runout():
+    """bob's right to drive runs out (two minutes, the shortest Huddle gives) while his turn runs."""
+    def go(P):
+        t0 = time.time()
+        L.live_pair(P, drive_for="2m")
+        L.let_drive(P)
+        end = max(g["expires_at"] for g in rows(grants_of(P)) if g["right"] == "drive") / 1000
+        sid = L.ev(P, "bob", "HUD.wheelCtx.sid()")
+        L.send(P, "bob", "Think long\nSLEEP: 150000\nRUN: echo after-the-end")
+        P.check("bob's turn runs before his right ends", until(lambda: stream_has(P, "Think long"), 20) and time.time() < end, end - time.time())
+        act(P, "bob", {"act": "input", "text": "words that wait " + X}, sid=sid)
+        P.see("alice", "words that wait " + X, ms=15000)
+        time.sleep(max(0, end - time.time()) + 3)
+        r = act(P, "bob", {"act": "input", "text": "words after the end " + X}, sid=sid)
+        r2 = act(P, "bob", {"act": "input", "text": "words after the end, steered " + X, "steer": True}, sid=sid)
+        print("bob types after the end:", r, r2, flush=True)
+        L.look(P, "alice", "runout")
+        over = until(lambda: "Stopped" in P.text("alice") or "stopped" in P.text("alice"), 15)
+        P.check("his turn is stopped with his right", over, P.text("alice")[-900:])
+        P.check("the command his turn would have come to is not run", not decisions(P, "after-the-end"), decisions(P, "after-the-end"))
+        L.send(P, "alice", "Say alice goes on")
+        P.see("alice", "fake reply to: Say alice goes on", ms=30000)
+        time.sleep(3)
+        for what in ("words that wait", "words after the end"):
+            P.check(f"bob's {what} never reach Claude Code", not stream_has(P, what))
+        P.says_true("bob", "ran out")
+    return L.run("runout", {"alice": "mbp", "bob": "xps"}, go)
+
+
+def part_client():
+    def go(P):
+        L.live_pair(P)
+        sid = L.ev(P, "bob", "HUD.wheelCtx.sid()")
+        link = re.search(r"hd1-\S+", P.cli("alice", "link")).group(0)
+        P.cli("carol", "join", link, "--as", "carol", "--no-setup")
+        if not until(lambda: "carol" in P.cli("alice", "team"), 30):
+            raise S.Step("carol is not in the team")
+        ids = {w: P.cli(w, "endpoint").split()[-1] for w in P.people}
+        before = P.cli("alice", "grants", "--json")
+        theirs = json.loads(before)
+        print("grants:", before[:900], flush=True)
+        now = lambda: int(time.time() * 1000)
+
+        def prompt(role, by, grant, epoch, **o):
+            return {"v": 1, "id": ulid(), "nonce": "%032x" % random.getrandbits(128), "role": role, "guest": by, "host": "alice",
+                    "origin": ids["alice"], "session": sid, "repo": "acme/api", "grant": grant, "epoch": epoch, "sent_at": now(), **o}
+
+        # a stranger: not one word
+        h = Hand(P, "carol", stranger=True)
+        P.check("a stranger is hung up on, and told nothing", until(h.closed, 30) and not [g for g in h.got if "got" in g], h.got)
+        h.end()
+
+        def tries(h, who, t):
+            """What neither may do, whoever they are; `t` marks their words."""
+            # rights, in alice's name and out of thin air
+            base = {"v": 1, "id": ulid(), "grantor": "alice", "grantee": who, "to": [{"endpoint": ids[who], "entry": entry(h, who)}],
+                    "right": "approve", "project": re.search(r'"[0-9a-f]{32}"', project(h)).group(0)[1:-1], "session": None, "issued_at": now(), "expires_at": now() + 3600_000}
+            for right in ("approve", "drive", "watch-full"):
+                h.send(sign="grant", body={**base, "id": ulid(), "right": right})
+                h.send(sign="grant", body={**base, "id": ulid(), "right": right}, by=ids["alice"])
+                h.send(sign="grant", body={**base, "id": ulid(), "right": right}, other=True, by=ids["alice"])
+            # joining again and the turns of before
+            h.wire("live_earlier_ask", session=sid)
+            h.wire("content_wanted", grants=[g["id"] for g in rows(theirs)])
+            # the wheel, and words in the name of others
+            for what in ("take", "ask", "withdraw"):
+                h.wire("together", frame={"k": "wheel", "session": sid, "what": what})
+            h.wire("together", frame={"k": "mark", "session": sid, "who": "alice", "on": True})
+            # broken frames that are still JSON, last: what follows must still be answered by alice's Huddle
+
+        # carol: in the team, in no project of alice's, with no right at all
+        P.see("alice", "bob")
+        h = Hand(P, "carol")
+        h.hello()
+        h.wire("join_ask", session=sid)
+        tries(h, "carol", "carols")
+        for role, g in (("suggest", ""), ("drive", "")) + tuple((r, x["id"]) for r in ("suggest", "drive") for x in rows(theirs)):
+            b = prompt(role, "carol", g or ulid(), 1)
+            h.send(sign="input", body=b, text="carols words " + X)
+            h.send(sign="input", body={**b, "id": ulid(), "guest": "bob"}, text="carols words " + X)
+        h.wire("live_stop", session=sid, turn=1)
+        h.wire("activity_pull", cursors=[])
+        h.wire("together", frame={"k": "decided", "session": sid, "words": "carols words " + X})
+        h.wire("together", frame={"k": "look", "session": sid, "on": True})
+        time.sleep(3)
+        L.send(P, "alice", "Say secret-from-carol")
+        P.see("alice", "fake reply to: Say secret-from-carol", ms=20000)
+        time.sleep(2)
+        all_ = json.dumps(h.got)
+        P.check("carol's client gets nothing of the session: no turn, no reply, no view of it",
+                "secret-from-carol" not in all_ and "Say hello" not in all_ and not h.frames("live_event") and not h.frames("live_earlier")
+                and not h.frames("content") and not any(x["view"]["joined"] for x in h.frames("join_state")), all_[-1500:])
+        P.check("her words reach neither Claude Code nor alice's page", not stream_has(P, "carols words") and "carols words" not in P.text("alice"),
+                P.text("alice")[-800:])
+        P.check("no right came of what she signed", same(grants_of(P), theirs), grants_of(P))
+        h.end()
+
+        # bob: a guest who may watch and drive. First without the wheel, then with it.
+        h = Hand(P, "bob")
+        h.hello()
+        h.wire("join_ask", session=sid)
+        j = until(lambda: [x["view"] for x in h.frames("join_state") if x["view"]["joined"]], 15)
+        P.check("bob's client joins with the right he has", j, h.got[-3:])
+        j = j[-1] if j else {"watch_grant": "", "epoch": 0}
+        drive = next(g["id"] for g in rows(theirs) if g["right"] == "drive")
+        tries(h, "bob", "bobs")
+        h.send(sign="input", body=prompt("drive", "bob", drive, j["epoch"]), text="bobs prompt without the wheel " + X)
+        time.sleep(2)
+        P.check("a prompt of bob's without the wheel does not go in", not stream_has(P, "bobs prompt without the wheel"))
+        P.click("alice", "Let drive", ms=30000)
+        code = P.code_shown("alice", ms=6000)
+        if code:
+            P.answer_window("alice", code)
+        time.sleep(1)
+        h.wire("together", frame={"k": "wheel", "session": sid, "what": "take"})
+        may = lambda: [x["view"] for x in h.frames("join_state") if x["view"]["you"] == "driver" or x["view"].get("write")]
+        P.check("offered the wheel, bob's client takes it", until(may, 10), h.frames("join_state")[-1:])
+        w = may()[-1]
+        j["epoch"] = (w.get("write") or w)["epoch"]
+        bad = [
+            ("under his watch-full right", prompt("drive", "bob", j["watch_grant"], j["epoch"]), {}),
+            ("under an old epoch", prompt("drive", "bob", drive, 0), {}),
+            ("under a later epoch", prompt("drive", "bob", drive, j["epoch"] + 1), {}),
+            ("in alice's name", prompt("drive", "alice", drive, j["epoch"]), {}),
+            ("with another key", prompt("drive", "bob", drive, j["epoch"]), {"other": True}),
+            ("with another key, said to be his", prompt("drive", "bob", drive, j["epoch"]), {"other": True, "by": ids["bob"]}),
+            ("for another session", prompt("drive", "bob", drive, j["epoch"], session=ulid()), {}),
+            ("an hour old", prompt("drive", "bob", drive, j["epoch"], sent_at=now() - 3600_000), {}),
+            ("with other words than it signs", prompt("drive", "bob", drive, j["epoch"], text_hash="0" * 64, text_len=5), {}),
+        ]
+        for why, b, o in bad:
+            h.send(sign="input", body=b, text=f"bobs prompt {why} {X}", **o)
+        time.sleep(3)
+        for why, b, o in bad:
+            P.check(f"a prompt of bob's {why} does not go in", not stream_has(P, f"bobs prompt {why} {X}"))
+        b = prompt("drive", "bob", drive, j["epoch"])
+        for _ in range(3):
+            h.send(sign="input", body=b, text="Say bobs good prompt " + X)
+        P.check("his prompt as Huddle would send it goes in, sent three times or not", until(lambda: stream_has(P, "bobs good prompt"), 20),
+                h.frames("guest_receipt")[-3:])
+        P.see("alice", "fake reply to: Say bobs good prompt", ms=20000)
+        time.sleep(2)
+        P.check("and once", P.text("alice").count("fake reply to: Say bobs good prompt") == 1)
+        # the same suggestion twice is one
+        b = prompt("suggest", "bob", j["watch_grant"], 0)
+        for _ in range(3):
+            h.send(sign="input", body=b, text="once only " + X)
+        P.see("alice", "once only " + X, ms=10000)
+        time.sleep(1)
+        P.check("a suggestion sent three times is there once", P.text("alice").count("once only " + X) == 1, P.text("alice")[-900:])
+        # alice's turn runs, and asks: bob's client may neither stop it, nor answer for her, nor take hers out
+        L.send(P, "alice", "RUN: echo client-may-not")
+        q = wait_ask(P, "alice") or {}
+        q = list(q.values())[0]
+        turn = L.ev(P, "alice", "Math.max(...HUD.wheelCtx.items(HUD.wheelCtx.sid()).map(i=>i.event).filter(e=>e.e==='turn').map(e=>e.turn||0))")
+        for n in range(0, (turn or 3) + 3):
+            h.wire("live_stop", session=sid, turn=n)
+        h.send(sign="answer", body={"v": 1, "request": q["request"], "hash": q["hash"] or "0" * 64, "nonce": "0" * 32, "owner": "alice",
+                                    "origin": ids["alice"], "session": sid, "grant": drive, "approver": "bob", "decision": "allow", "note": "",
+                                    "at": now(), "expires_at": now() + 60_000})
+        h.wire("together", frame={"k": "fine", "session": sid, "request": q["request"], "fine": True, "words": "go on " + X})
+        time.sleep(3)
+        P.check("alice's request still waits for her, and was not allowed", q["request"] in asks(P, "alice") and not decisions(P, "client-may-not"),
+                decisions(P, "client-may-not"))
+        P.check("bob's word that it is fine is only that: words at the request", not stream_has(P, '"shell": "echo client-may-not"'))
+        # his own right taken back while the client is there: nothing more comes, and nothing more goes in
+        act(P, "alice", {"act": "answer", "request": q["request"], "hash": q["hash"], "allow": False})
+        out = P.in_terminal("alice", "revoke", "--to", "bob")
+        P.check("alice took back every right of bob's", not [g for g in rows(grants_of(P)) if g["state"] == "live"], out[-400:])
+        time.sleep(1)
+        n = len(h.got)
+        h.wire("join_ask", session=sid)
+        h.send(sign="input", body=prompt("suggest", "bob", j["watch_grant"], 0), text="after the end " + X)
+        L.send(P, "alice", "Say secret-after-revoke")
+        P.see("alice", "secret-after-revoke", ms=20000)
+        time.sleep(4)
+        P.check("his rights taken back, his client hears nothing more of the session", "secret-after-revoke" not in json.dumps(h.got[n:]), json.dumps(h.got[n:])[-900:])
+        P.check("and his words are not shown to alice", "after the end " + X not in P.text("alice"))
+        # what cannot be read ends his connection, never alice's Huddle
+        h.send(raw="{not json")
+        P.check("a frame that is no frame ends the connection", until(h.closed, 10), h.got[-2:])
+        h.end()
+        P.check("alice's Huddle and session go on", "Send to Claude" in P.text("alice") and "alice" in P.cli("alice", "team"), P.text("alice")[-400:])
+    return L.run("client", {"alice": "mbp", "bob": "xps", "carol": "nuc"}, go)
+
+
+PARTS = {"client": part_client, "runout": part_runout, "guest": part_guest, "project": part_project, "revoke": part_revoke, "handed": part_handed, "removed": part_removed, "agent": part_agent, "site": part_site}
 
 if __name__ == "__main__":
     names = sys.argv[1:] or list(PARTS)
