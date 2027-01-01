@@ -928,7 +928,7 @@ impl Daemon {
                 let before = s.role.as_deref() == Some("guest");
                 let (title, body) = if before {
                     (
-                        format!("Rejoin {name}"),
+                        format!("Join {name} again"),
                         format!("Still running on {who}'s machine — rejoin from your Huddle page."),
                     )
                 } else if drive {

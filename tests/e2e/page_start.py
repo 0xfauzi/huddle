@@ -208,7 +208,7 @@ def part_first():
         P.check("bob comes in on alice's page while it is open", re.search(r"bob\s+joined at \d\d:\d\d on xps", P.text("alice")),
                 P.text("alice")[:1200])
         P.see("alice", "Connected directly", ms=30000)
-        P.see("bob", "xps, in since", ms=30000)
+        P.see("bob", "xps, joined at", ms=30000)
         looks(P, "alice", "bob-came")
         looks(P, "bob", "joined")
         P.says_true("bob", "you are in acme")
@@ -369,7 +369,7 @@ def part_states():
                 line and "alice messaged you" in line[0] and "welcome, dan" in line[0] and line[1] < line[2], line)
         P.shot("dan", "words-in-message")
         P.click("dan", "alice messaged you", loose=True)
-        P.see("dan", "Reply", ms=20000)
+        P.see("dan", "Answer", ms=20000)
         P.check("... and pressing it opens Team, where the message is answered", "welcome, dan" in P.text("dan"), P.text("dan")[:600])
         # erin is in zeta with frank, and asks to join acme from the page
         lz = json.loads(P.cli("erin", "init", "zeta", "--as", "erin", "--no-setup", "--no-relay", "--json"))["link"]
@@ -816,7 +816,7 @@ def part_morning():
         lede = P.do("bob", "eval", js="(document.querySelector('#scroll h1, h1')||{}).innerText||''")
         t = P.text("bob")
         P.check("bob's Team says it cannot reach friends’ relay, never friends’s",
-                "cannot reach friends’ relay" in t and "friends’s" not in t, [t[:900], rl])
+                "Can’t reach friends’ relay" in t and "friends’s" not in t, [t[:900], rl])
         P.check("... and says the relay runs on alice's mbp, which is off: Huddle knows where it is",
                 "runs on alice’s mbp" in t.replace("\n", " ") and "Whoever runs" not in t, [t[:900], rl])
         P.check("... with no capital in the middle of a sentence", not re.search(r"[;,] [A-Z]", lede.replace("\n", " ")), lede)

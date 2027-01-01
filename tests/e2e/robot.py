@@ -205,11 +205,11 @@ class Robot:
         if not self.ev(who, "!!document.querySelector('#map:not([hidden])')"):
             # (a session with a request that waits for her says so instead)
             # (and after their own Huddle started again, it no longer knows they were in it: they join again)
-            S.until(lambda: self.button(who, "Reply") or self.button(who, "Open") or self.button(who, "Join"), 15)
+            S.until(lambda: self.button(who, "Answer") or self.button(who, "Open") or self.button(who, "Join"), 15)
             if self.button(who, "Join"):
                 self.P.click(who, "Join", ms=15000)
                 S.until(lambda: self.button(who, "Open"), 15)
-            self.P.click(who, "Reply" if self.button(who, "Reply") else "Open", ms=15000)
+            self.P.click(who, "Answer" if self.button(who, "Answer") else "Open", ms=15000)
             self.drawn(who)
         self.place[who] = "?"
         if who == "alice":

@@ -61,6 +61,6 @@ const asking=(S,m)=>{const hs=m.host;
 
 /* the guest whose time ran out: asking to go on, and the way back in once the host let them */
 L.out=(S,join)=>{const m=state(S.sid).mine;if(!m)return[];
- if(m.watch?.until)return[soft(`${m.host} extended your access until ${C.hm(m.watch.until)}.`),row(act('into','Rejoin',join,'join'))];
+ if(m.watch?.until)return[soft(`${m.host} extended your access until ${C.hm(m.watch.until)}.`),row(act('into','Join again',join,'join'))];
  return m.watch?.ended?asking(S,m):[]};
 }

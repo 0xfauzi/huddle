@@ -553,7 +553,7 @@ def part_rules():
         r = api(P, "alice", "gateSet", "api", (gate_of() or {}).get("rules"), ["bob"], 180)
         if (r.get("v") or {}).get("confirm"):
             window(P, "alice", r)
-        P.click("alice", "api settings: members, repositories, rules")
+        P.click("alice", "api settings: members, repositories, approval rules")
         wait = lambda: P.do("alice", "eval", js="[...document.querySelectorAll('[role=radiogroup][aria-label=\"Auto-deny after\"] [role=radio]')].filter(e=>e.offsetParent)"
                             ".map(e=>(e.getAttribute('aria-checked')==='true'?'*':'')+e.innerText.trim())")
         P.check("a wait of 3 minutes, set elsewhere, stands among the four as the one that holds",

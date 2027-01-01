@@ -235,7 +235,7 @@ def part_live_session():
         P.shot("bob", "ended")
         P.see("alice", "Its turns stay on this machine", ms=20000)
         P.check("alice's ended session says where its turns go away: This computer, Network, storage",
-                P.B("count", "alice", role="button", name="Network, storage").get("value"), P.text("alice")[-900:])
+                P.B("count", "alice", role="button", name="Network & storage").get("value"), P.text("alice")[-900:])
         P.shot("alice", "ended-host")
         for w in ("alice", "bob"):
             lg = [x for x in (P.B("log", w).get("value") or []) if "dialog" in str(x)]
@@ -457,9 +457,9 @@ def part_live_last():
         for w, whose in (("alice", "on your computer"), ("bob", "on alice\u2019s machine")):
             # as the owner did: the project's Before today, Open the day, and on that day its lane
             P.click(w, "Project", within="Navigation", withinRole="navigation")
-            lab = until(lambda: js(P, w, "[...document.querySelectorAll('button')].find(b=>b.textContent==='Open the day')"
+            lab = until(lambda: js(P, w, "[...document.querySelectorAll('button')].find(b=>b.textContent==='Open day')"
                                    "?.getAttribute('aria-label')||null"), 30)
-            P.click(w, lab or "Open the day", ms=30000)
+            P.click(w, lab or "Open day", ms=30000)
             # the day's lane of that Claude Code opens its one session
             lane = until(lambda: js(P, w, "document.querySelector('#p9 .cv-ln')?.getAttribute('aria-label')||null"), 30)
             P.click(w, lane, ms=30000)
@@ -1094,7 +1094,7 @@ def part_live_again():
             P.shot(w, f"ended-{w}")
         t = {w: P.text(w) for w in ("alice", "bob")}
         P.check("after the crash bob's suggestion reads the same on both pages: not sent, the session ended",
-                all("Run the Safari test next" in t[w] and "Not sent: the session ended." in t[w] and "Waiting on alice" not in t[w]
+                all("Run the Safari test next" in t[w] and "Not sent: the session ended." in t[w] and "Waiting for alice" not in t[w]
                     for w in t), t["bob"][:1500])
         names = js(P, "alice", "JSON.stringify([...document.querySelectorAll('#braid text')].map(t=>t.textContent))")
         e = json.loads(js(P, "alice", ENDS))
@@ -1155,7 +1155,7 @@ def part_live_again():
         time.sleep(1)
         b = P.text("bob")
         P.check("bob's suggestion from before the crash is not said to wait for alice in the new run",
-                "Waiting on alice" not in b and ("Not sent: the session ended." in b or "Run the Safari test next" not in b), b[:1500])
+                "Waiting for alice" not in b and ("Not sent: the session ended." in b or "Run the Safari test next" not in b), b[:1500])
     except Exception as e:
         P.check("the part ran to its end", False, str(e)[:2500])
         for w in P.opened:

@@ -578,7 +578,7 @@ def part_screens():
                 P.B("count", "bob", role="button", name="Remove notes.md").get("value") == 1, P.text("bob")[:1200])
         # to one session it can also show on that person's screen: the choice is there and holds; then back to everyone
         P.click("bob", "alice", within="Who gets it", withinRole="group")
-        P.click("bob", "Notify alice on screen", role="switch", ms=20000)
+        P.click("bob", "Also notify me on screen", role="switch", ms=20000)
         P.check("... to one session, it can also show on the person's screen: the choice holds",
                 until(lambda: P.do("bob", "eval", js="document.querySelector('[data-k=\"mw9:screen\"]')?.getAttribute('aria-checked')")
                       == "true", 10), P.text("bob")[:1500])
@@ -623,7 +623,7 @@ def part_screens():
         for s, day in zip(tos * 2, ("today", "tomorrow", "on Friday", "next week")):  # (over three wait in one panel)
             b1.tool("send_message", to=f"alice/{s['name']}", message=f"Can I rebase your branch onto main {day}?")
         # (one name for one sender: his agent by its name, as everywhere else)
-        P.see("alice", "Four held messages from bob\u2019s Claude Code", ms=30000)
+        P.see("alice", "Four messages from bob\u2019s Claude Code are held for you", ms=30000)
         P.click("alice", "Read them")
         P.click("alice", "Decline all four")
         P.see("alice", "Decline all four?")

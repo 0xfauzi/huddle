@@ -298,8 +298,8 @@ def story(P):
             and state_of(a, inv)["by"]["machine"] == "xps" and state_of(a, inv)["state"] == "opened", state_of(a, inv))
     S.until(lambda: "joined via your invite" in P.cli("alice", "team"), 30)
     P.check("alice's team says bob came in by her invitation, not that words were compared",
-            "joined via your invite" in P.cli("alice", "team") and "verified" not in
-            [l for l in P.cli("alice", "team").splitlines() if "bob" in l][0].lower(), P.cli("alice", "team"))
+            "joined via your invite (keys not yet verified)" in
+            [l for l in P.cli("alice", "team").splitlines() if "bob" in l][0], P.cli("alice", "team"))
     b = S.until(lambda: _page_or_none(P, "bob"), 60)
     last = {}
     def joined():

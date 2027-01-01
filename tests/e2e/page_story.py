@@ -518,7 +518,7 @@ def part_team():
         # ---- a setting that shows teammates less (at once), and one that shows more (through the window) ----
         P.click("alice", "This machine")
         P.see("alice", "Messages from teammates")
-        P.click("alice", "Block", role="radio")
+        P.click("alice", "Blocked", role="radio")
         conf = lambda: text_of(os.path.join(P.hh("alice"), "config.toml"))
         P.check("a stricter setting is saved at once", until(lambda: re.search(r'default\s*=\s*"refuse"', conf()), 10), conf())
         P.click("alice", "Share full directory paths", role="switch", loose=True)
@@ -661,7 +661,7 @@ def part_live():
         # what Claude said without that frame (page_live part end): a second answer on bob's page
         if not until(lambda: P.text("bob").count("fake reply to:") >= 2, 30):
             raise Step("bob's page shows no answer to the suggestion alice sent on:\n" + P.text("bob")[-800:])
-        P.see("bob", "Waiting on alice", not_=True, ms=10000)
+        P.see("bob", "Waiting for alice", not_=True, ms=10000)
         P.check("alice sends bob's suggestion on, and both pages show Claude's answer", True)
 
         # ---- alice lets bob drive: first the right, then the wheel ----
@@ -707,7 +707,7 @@ def part_live():
         P.click("alice", "bob", loose=True, within="People in this project", withinRole="list")
         P.click("alice", "Drive when handed the wheel", role="switch", loose=True)
         P.click("alice", "Watch in full", role="switch", loose=True)
-        P.see("bob", "alice no longer shares", ms=20000)
+        P.see("bob", "alice stopped sharing", ms=20000)
         P.check("taking back watching ends bob's view at once, and his page says so (not a lost connection)",
                 "connection" not in P.text("bob"), P.text("bob")[:2000])
         P.shot("bob", "rights-back")

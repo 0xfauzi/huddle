@@ -311,7 +311,7 @@ W.panel=(o={})=>{if(!ui.open)return null;const sent=ui.phase==='sent',K=HUD.kit,
   else if(!near().length)fk.append(h('p',{cls:'mw9none'},ui.proj?`No reachable agents running in ${ui.proj} right now.`:'No reachable agents running right now.'));
   /* waking is offered only where Huddle can wake one of them: an agent reached by hooks alone reads it at its next pause, whatever is chosen (the check says so per row); a live session wakes for nothing but its host's or driver's prompt */
   const outs0=chosen.map(s=>ui.check?.[s.session]),cant=!ui.fyi&&outs0.every(w=>w&&/^(pause|inbox|turn)$/.test(w.will)),turn=n===1&&outs0[0]?.will==='turn';
-  const wake=n&&!cant&&!turn?K.sw({key:'mw9:wake',icon:'bell',word:n===1?'Wake agent':'Wake agents',on:!ui.fyi,set:x=>{ui.fyi=!x;ui.checkKey='';settle();C.redraw()}}):null,scr=n===1&&!turn&&ui.notifyOk!==false?K.sw({key:'mw9:screen',icon:'computer',word:`Notify ${chosen[0].person} on screen`,on:ui.notify,set:x=>{ui.notify=x;ui.checkKey='';settle();C.redraw()}}):null;
+  const wake=n&&!cant&&!turn?K.sw({key:'mw9:wake',icon:'bell',word:n===1?'Wake agent':'Wake agents',on:!ui.fyi,set:x=>{ui.fyi=!x;ui.checkKey='';settle();C.redraw()}}):null,scr=n===1&&!turn&&ui.notifyOk!==false?K.sw({key:'mw9:screen',icon:'computer',word:chosen[0].person===me()?'Also notify me on screen':`Notify ${chosen[0].person} on screen`,on:ui.notify,set:x=>{ui.notify=x;ui.checkKey='';settle();C.redraw()}}):null;
   if(wake||scr)fk.append(h('div',{cls:'mw9sw'},wake,scr))}
  const motion=ui.motion;ui.motion=null;later(sec,{motion,sent});return sec};
 const ready=()=>ui.phase==='draft'&&!!ui.text.trim()&&!ui.fileErr&&!!chosenList().length;

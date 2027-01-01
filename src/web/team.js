@@ -663,7 +663,7 @@ function personPanel(S9,M,w,p,top,inSince){const me=C.me(),mp=M.people.find(q=>q
   /* (the daemon sends them with today's view: GET /api/view `gates`, the calls of your sessions that wait at the gate) */
   {const V=C.view()||{};for(const g of (V.gates||[]).filter(x=>(x.approvers||[]).some(a=>a.name===w&&a.online===false)).slice(0,2)){/* (one it could not reach: the others see it on their page) */
    const sx=(V.sessions||[]).find(x=>x.id===g.session)||(V.sessions||[]).find(x=>x.person===me&&(x.label===g.session||lab(x)===g.session)),pj=sx?.projects?.[0],oth=(g.approvers||[]).map(a=>a.name).filter(n=>n!==w&&n!==me);
-   S.push(h('h3',{},`Waiting on ${w}`),D.say(`An approval request from your ${sx?C.agentName(sx.agent,1):'agent'}${sx?` in ${lab(sx)}`:''}.${oth.length?` ${C.list(oth)} can also answer.`:''}${g.deadline?` Auto-denied at ${hm(g.deadline)} if unanswered.`:''}`,'m'),
+   S.push(h('h3',{},`Waiting for ${w}`),D.say(`An approval request from your ${sx?C.agentName(sx.agent,1):'agent'}${sx?` in ${lab(sx)}`:''}.${oth.length?` ${C.list(oth)} can also answer.`:''}${g.deadline?` Auto-denied at ${hm(g.deadline)} if unanswered.`:''}`,'m'),
     pj?D.row(D.btn(`View in ${pj}`,()=>HUD.nav.project(pj),'k o')):null)}}};
  const cmp9=w!==me&&HUD.rights.rights(S9,w,o);
  const n00=Date.now(),any0=!DAYS||!mp||K.days(n00).some((d,i)=>(!M.from||d.end>M.from)&&mp.hist[i])||mp.solos.some(x=>(x.end??n00)>=K.midnight(n00))||M.ropes.some(r=>r.members.some(m=>m.name===w)&&(r.end??n00)>=K.midnight(n00))||(DAYS?.sessions||[]).some(x=>x.person===w&&(x.end??n00)>=K.midnight(n00));

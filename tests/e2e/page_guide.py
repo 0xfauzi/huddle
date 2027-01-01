@@ -133,13 +133,13 @@ def part_full():
         P.click("alice", "Team")
         P.click("alice", "This machine")
         P.click("alice", "Network, storage & leaving")
-        P.click("alice", "Show the guide")
+        P.click("alice", "Show guide")
         look(P, "alice", 1, "Your team", "bob")
         P.do("alice", "press", key="Escape")
         P.check("Escape ends it at once", gone(P, "alice"))
         P.check("and does nothing else: the page is where it was", ev(P, "alice", "HUD.nav.where()") == "team")
         P.click("alice", "Find")
-        P.click("alice", "Show the guide")
+        P.click("alice", "Show guide")
         look(P, "alice", 1, "Your team", "bob")
 
         # doing what it is about, and going one's own way

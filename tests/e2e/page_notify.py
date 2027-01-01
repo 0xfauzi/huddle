@@ -241,7 +241,7 @@ def part():
         q = shown_with(P, "bob", "While it was quiet", 20)
         P.check("when they end, what came meanwhile and still waits is told once: 'While it was quiet'", q,
                 shown(P, "bob")[before:])
-        P.check("... naming alice's ask, not her words", q and "alice asks you to look at" in q[0]
+        P.check("... naming alice's ask, not her words", q and "alice invited you to look at" in q[0]
                 and "tests" not in q[0], q)
         P.check("... and that alice is blocked on what he asked for, once, not her words", q and "alice is blocked on your task in api"
                 in q[0] and "certificate" not in q[0] and len([l for l in shown(P, "bob") if "alice is blocked" in l]) == 1, q)
@@ -255,7 +255,7 @@ def part():
                 text_of(os.path.join(P.hh("bob"), "config.toml")))
         before = len(shown(P, "bob"))
         P.cli("alice", "task", "done", work, "The staging copy is back.")
-        P.check("Now on bob's page says it is new for him", until(lambda: "alice finished Check the staging copy" in P.text("bob"), 20),
+        P.check("Now on bob's page says it is new for him", until(lambda: "alice completed Check the staging copy" in P.text("bob"), 20),
                 P.text("bob")[-1500:])
         time.sleep(8)
         P.check("... and nothing shows on his screen", len(shown(P, "bob")) == before, shown(P, "bob")[before:])
@@ -339,7 +339,7 @@ def choices():
         # ---- 10pm ----
         r = api(P, "alice", "setting('notify.projects.api.quiet_from','10pm')")
         r2 = api(P, "alice", "setting('notify.projects.api.quiet_to','8 am')")
-        P.check("10pm is understood, and said as 22:00", "from 22:00" in json.dumps(r) and "until 08:00" in json.dumps(r2), [r, r2])
+        P.check("10pm is understood, and said as 22:00", "start daily at 22:00" in json.dumps(r) and "end daily at 08:00" in json.dumps(r2), [r, r2])
         r = api(P, "alice", "setting('notify.projects.api.quiet_from','8')")
         P.check("a bare 8 is asked to be written in full", "22:00 or 10pm" in json.dumps(r), r)
         f = os.path.join(P.hh("alice"), "config.toml")

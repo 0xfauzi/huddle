@@ -52,7 +52,7 @@ HUD.approve={
   /* a rule of the project asks them, the host handed nothing over: page.js draws it, with how long it waits */if(o.me&&!q.handed)return null;
   if(o.me){/* the host: who answers it, and Deny, which is always there */
    /* drawn as the drawing (8b): in black, as the request it is, with Deny, which is always there; taking the right back stays under the people once it is answered */
-   return h('section',{id:'stop',cls:'stop ap9a ap9g','aria-label':`Request for ${who} to approve`},h('h3',{},`Waiting on ${who} to approve.`),cmd(),h('div',{cls:'btns ap9b'},btn('Deny',()=>o.act({act:'answer',request:q.id,hash:'',answer:{decision:'deny',message:''}}),'k o',{id:'no'})),h('p',{cls:'also'},`You delegated approvals in ${S.L?.label||S.s?.label||'this session'} to ${who} until the session ends. You can still deny this request yourself.`))}
+   return h('section',{id:'stop',cls:'stop ap9a ap9g','aria-label':`Request for ${who} to approve`},h('h3',{},`Waiting for ${who} to approve.`),cmd(),h('div',{cls:'btns ap9b'},btn('Deny',()=>o.act({act:'answer',request:q.id,hash:'',answer:{decision:'deny',message:''}}),'k o',{id:'no'})),h('p',{cls:'also'},`You delegated approvals in ${S.L?.label||S.s?.label||'this session'} to ${who} until the session ends. You can still deny this request yourself.`))}
   if(!all.includes(C.me()))return null;
   /* the one asked: in black, with what led to it, as the host's Huddle says; only the window allows */
   const ask=(C.view()?.waiting||[]).find(w=>w.kind==='approval'&&w.session===S.sid)||(C.view()?.waiting||[]).find(w=>w.kind==='approval'&&String(w.from).startsWith(S.host+'/'));

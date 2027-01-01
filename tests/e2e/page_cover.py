@@ -616,7 +616,7 @@ def rights(P, dirs):
             g.wait(90)
         # alice's day no longer shows the one before, so that what she presses is this one
         go(P, "alice", "day")
-        P.see("alice", "bob requests your approval", not_=True, ms=30000)
+        P.see("alice", "bob requested approval", not_=True, ms=30000)
         p = {"session_id": "bob-0", "cwd": dirs["bob"], "permission_mode": "default", "hook_event_name": "PreToolUse",
              "tool_name": "Bash", "tool_input": {"command": "git push origin main"}, "tool_use_id": f"toolu_ask{len(asked)}"}
         g = subprocess.Popen([S.BIN, "gate-hook", "claude-code", "--budget", "60"], env=P.env("bob"),
@@ -626,7 +626,7 @@ def rights(P, dirs):
         asked.append(g)
         if not until(lambda: "git push origin main" in P.cli("alice", "approvals"), 20):
             raise Step("bob's agent's call does not wait for alice")
-        P.see("alice", "bob requests your approval", ms=20000)
+        P.see("alice", "bob requested approval", ms=20000)
     return ask, asked
 
 

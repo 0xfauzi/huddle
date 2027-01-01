@@ -262,7 +262,7 @@ try:
     P.do("alice", "eval", js="(()=>{const b=[...document.querySelectorAll('button')].filter(b=>/^End( the| this)? session$|^End it$/.test(b.textContent.trim())).pop();b&&b.click();return 1})()")
     until(lambda: "ended" in left().lower(), 20)
     time.sleep(1)
-    check("after the end, bob's turned-down suggestion says so", "turned down your suggestion" in left() or "alice turned it down" in left(), left()[:1500])
+    check("after the end, bob's turned-down suggestion says so", "alice declined your suggestion" in left(), left()[:1500])
     check("and never that it waits", "It waits for alice" not in left(), left()[:1500])
     shots("ended")
     # 11. The record verifies, with this build and the oldest one.

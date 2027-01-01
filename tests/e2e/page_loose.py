@@ -952,7 +952,7 @@ while True:
         # ---- bob makes a project with carol from her row: the form names her, and adding her follows ----
         nav("bob", "Team")
         P.click("bob", "New project with carol")
-        P.see("bob", "Then carol is added to it, through Huddle\u2019s window.")
+        P.see("bob", "carol will be added next (confirmed in Huddle\u2019s dialog).")
         P.fill("bob", "Project name", "docs")
         P.fill("bob", "Repository (owner/name)", "acme/docs")
         P.click("bob", "Make docs")

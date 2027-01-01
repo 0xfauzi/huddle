@@ -101,7 +101,7 @@ impl Daemon {
             h.away.insert(*peer, a.clone());
             a
         };
-        let what = if a.had == Had::Write { "can write" } else { "drives" };
+        let what = if a.had == Had::Write { "can write" } else { "drive" };
         Some(format!("If {} reconnects within {}, they {what} again.", a.person, time_words()))
     }
 

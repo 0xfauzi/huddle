@@ -108,7 +108,7 @@ def main():
 
         # (b) bob's watch-full right ends: he is told so and sees no more.
         P.in_terminal("alice", "revoke", "--to", "bob", "--right", "watch-full")
-        told = ps.until(lambda: "alice no longer shares" in P.text("bob") or None, 30)
+        told = ps.until(lambda: "alice stopped sharing" in P.text("bob") or None, 30)
         P.shot("bob", "realwheel-b-told")
         note("bob's page after revoke: " + P.text("bob")[:800].replace("\n", " | "))
         P.check("(b) bob is told his right ended", told, P.text("bob")[:800])
@@ -138,7 +138,7 @@ def main():
 
         # (c) A right that ends by its own time (the shortest, one minute): bob reads the time is over, sees no more.
         P.in_terminal("alice", "revoke", "--to", "bob", "--right", "watch-full")
-        ps.until(lambda: "alice no longer shares" in P.text("bob") or None, 30)
+        ps.until(lambda: "alice stopped sharing" in P.text("bob") or None, 30)
         P.in_terminal("alice", "grant", "--project", "web", "bob", "watch-full", "--for", "1m")
         t_g = time.time()
         P.click("bob", "Join again", ms=30000)

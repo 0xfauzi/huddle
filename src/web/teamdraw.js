@@ -134,7 +134,7 @@ G.yaxis=(ax,c,tiny)=>{const{h}=C,placed=[],m0=K.midnight(c.now);
 /* what the marks of a drawing mean: one quiet line under it, which opens the words for whoever wants them */
 const HOW=new Set();G.how=(key,...words)=>{const K=HUD.kit,on=HOW.has(key);return h('div',{cls:'tm-how'},K.act('see','What the marks mean',()=>{on?HOW.delete(key):HOW.add(key);C.redraw()},{key:'how:'+key,cls:'q',more:String(on)}),K.fold('how:'+key+':w',on,words.filter(Boolean).map(w=>w.nodeType?w:h('p',{},w))))};
 /* the one thing to do in the line under a name: the kit's icon with its word */
-G.step=([word,f,label],n)=>HUD.kit.act(/^Compare/.test(word)?'same':/^Take/.test(word)?'x':'pass',word,f,{key:'step:'+word+':'+n,label,cls:'tm-step'});
+G.step=([word,f,label],n)=>HUD.kit.act(/^(Compare|Verify|Re-verify)/.test(word)?'same':/^Take/.test(word)?'x':'pass',word,f,{key:'step:'+word+':'+n,label,cls:'tm-step'});
 /* a panel that comes in comes in whole: what is read meanwhile is drawn once it stands */
 G.still=async()=>{const a=document.querySelector('#side9')?.getAnimations?.().find(q=>q.playState==='running');if(a)await a.finished.catch(()=>{})};
 /* a page that is being read draws its lines in: a row for each person of the team (Huddle knows how many before it knows who),

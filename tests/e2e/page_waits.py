@@ -222,12 +222,12 @@ def part_waits():
         P.see("alice", "Is the parser change ready to merge?", ms=30000)
         t = P.text("alice")
         P.check("one message from each one's agent: each is whole, and says whose agent wrote it and that it waits for her",
-                all(f"{p}\u2019s Claude Code messaged your Claude Code in api-claude" in t for p in ("bob", "carol"))
+                all(f"{p}\u2019s Claude Code wrote to your Claude Code in api-claude" in t for p in ("bob", "carol"))
                 and "Claude Code only sees this if you deliver it." in t, t[:1500])
         P.shot("alice", "held")
         # she says not now to carol's and keeps bob's
-        js(P, "alice", "(()=>{const b=[...document.querySelectorAll('#map button,#waits button,button')].filter(b=>(b.textContent||b.getAttribute('aria-label'))==='Not now');"
-                       "const c=b.find(b=>{let e=b;while(e&&!/messaged your/.test(e.innerText))e=e.parentElement;return e&&/parser change/.test(e.innerText)&&!/flaky/.test(e.innerText)});c.click();return 1})()")
+        js(P, "alice", "(()=>{const b=[...document.querySelectorAll('#map button,#waits button,button')].filter(b=>(b.textContent||b.getAttribute('aria-label'))==='Decline');"
+                       "const c=b.find(b=>{let e=b;while(e&&!/wrote to your/.test(e.innerText))e=e.parentElement;return e&&/parser change/.test(e.innerText)&&!/flaky/.test(e.innerText)});c.click();return 1})()")
         P.see("alice", "Is the parser change ready to merge?", ms=20000, not_=True)
         P.check("the one she did not answer still waits, with its answers",
                 "The login test is flaky again." in P.text("alice") and "Deliver to Claude Code" in P.text("alice"),
@@ -240,14 +240,14 @@ def part_waits():
         # ---- edge: alice answers bob from Team: the drawing ends where the page's words do ----
         P.cli("bob", "send", "alice", "Can you review my branch?")
         P.see("alice", "Can you review my branch?", ms=30000)
-        P.click("alice", "Reply")
+        P.click("alice", "Answer")
         time.sleep(1.5)
         line = js(P, "alice", "(()=>{const w=document.getElementById('waits');return w.hidden?'':w.innerText})()")
         P.check("with Answer open beside it, the header line does not say the message the panel quotes",
                 "review my branch" not in (line or ""), line)
         P.fill("alice", "Message", "Yes, after lunch.")
         P.click("alice", "Send reply")
-        P.see("alice", "Answered at", ms=20000)
+        P.see("alice", "Replied at", ms=20000)
         time.sleep(1)
         edge = js(P, "alice", "(()=>{const g=document.querySelector('#side9 svg.mw9g,#side svg.mw9g')"
                               ".getBoundingClientRect(),t=[...document.querySelectorAll('header button')].filter(b=>b.offsetWidth).reduce((a,b)=>b.getBoundingClientRect().right>a.getBoundingClientRect().right?b:a)"
@@ -261,7 +261,7 @@ def part_waits():
         P.fill("alice", "What should Claude do?", "EDIT: src/lib.rs 20")
         P.click("alice", "Send to Claude")
         P.see("alice", "Scroll to the end to allow", ms=30000)
-        box = js(P, "alice", "(()=>{const b=[...document.querySelectorAll('#stop button')].filter(x=>/allow/i.test("
+        box = js(P, "alice", "(()=>{const b=[...document.querySelectorAll('#stop button')].filter(x=>/allow|^Deny$/i.test("
                              "x.textContent)).map(x=>[x.textContent,x.disabled,Math.round(x.getBoundingClientRect()"
                              ".bottom)]);return {b,h:innerHeight}})()")
         P.check("a change of twenty lines keeps Allow once and Do not allow in sight, Allow once waiting for the end",
@@ -317,9 +317,9 @@ def part_waits():
                 "waiting for your answer" not in P.text("alice"), P.text("alice")[:1500])
         P.open_huddle("carol")
         P.click("carol", "Project")
-        P.see("carol", "alice requests your approval", ms=30000)
+        P.see("carol", "alice requested approval", ms=30000)
         P.click("carol", "Team")
-        P.see("carol", "alice asks you to approve: api-claude wants to run ls -la src", ms=20000)
+        P.see("carol", "alice requested your approval: api-claude wants to run ls -la src", ms=20000)
         P.check("carol's Team says what alice's session wants, in the notification's words, not 'a command'", True)
         P.shot("carol", "gated-team")
         P.click("carol", "Project")
@@ -328,7 +328,7 @@ def part_waits():
         P.click("bob", "Project")
         if js(P, "bob", "!!document.querySelector('#side,#side9')"):
             P.click("bob", "Close")  # (the panel bob wrote in stands where the day's right column is)
-        P.see("bob", "Waiting for carol", ms=30000)
+        P.see("bob", "Waits for carol", ms=30000)
         P.check("bob, in the project but not its approver, sees that alice's session waits for carol",
                 "to approve a command, until" in P.text("bob"), P.text("bob")[:1500])
         P.shot("bob", "gated-bob")
@@ -337,7 +337,7 @@ def part_waits():
         for pid in hooks:
             os.kill(pid, signal.SIGKILL)
         P.see("alice", "for carol to approve this", ms=30000, not_=True)
-        P.see("carol", "alice requests your approval", ms=30000, not_=True)
+        P.see("carol", "alice requested approval", ms=30000, not_=True)
         P.check("when the hook stops waiting, the wait is gone from alice's page and from carol's", True)
         # the stand-in then asks its host, as Claude Code does
         P.see("alice", "Deny", ms=30000)
@@ -419,10 +419,10 @@ def part_waits():
         if "took the wheel" in P.text("bob"):
             P.click("bob", "Send to Claude")
         P.click("carol", "Project")
-        P.see("carol", "bob requests your approval", ms=30000)
+        P.see("carol", "bob requested approval", ms=30000)
         P.see("carol", "bob is driving alice\u2019s api-claude.", ms=5000)
         P.click("carol", "Team")
-        P.see("carol", "bob drives alice\u2019s api-claude, which wants to run cargo test login. bob asks you to approve it.", ms=10000)
+        P.see("carol", "bob is driving alice\u2019s api-claude, which wants to run cargo test login. bob requested your approval", ms=10000)
         P.check("carol's page says bob asks, in alice's session: not that alice asks", "alice asks" not in P.text("carol"),
                 P.text("carol")[:800])
         P.click("carol", "Project")

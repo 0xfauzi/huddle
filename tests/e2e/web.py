@@ -872,7 +872,7 @@ try:
     out = one_shot("alice", ["grant", "bob", "approve", "--project", "web", "--for", "1h"])
     check("alice gives bob approve", re.search(r"\(grant [0-9A-Z]{26}\)", out), out)
     out = one_shot("alice", ["gate", "set", "web", "class:shell", "--approver", "bob"])
-    check("alice's gate asks bob before shell commands", "now wait for bob's approval" in out, out)
+    check("alice's gate asks bob before shell commands", "now require approval from bob" in out, out)
     for allow in (True, False):
         call = {"session_id": "busy3", "cwd": REPO, "permission_mode": "default", "hook_event_name": "PreToolUse",
                 "tool_name": "Bash", "tool_input": {"command": f"git push origin page-{allow}"},

@@ -655,7 +655,7 @@ try:
     live("place", who="alice", project="web")
     t = live("text", who="alice")["text"]
     check("L0d. and nothing runs", "web-claude" not in t, t[:600])
-    live("press", who="alice", name="New session", quick=True)
+    live("press", who="alice", name="Start a session", quick=True)
     live("press", who="alice", name="a folder", quick=True)
     live("fill", who="alice", label="Another folder, as its full path", value=CODE)
     live("press", who="alice", name="Check it", quick=True)

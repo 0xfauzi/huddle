@@ -81,7 +81,7 @@ def main():
                 P.text("alice")[:1500])
         if os.environ.get("HUDDLE_STORY_SHOTS"):
             P.shot("alice", "too-old-elsewhere")
-        notes = lambda: [l for l in S.text_of(os.path.join(P.hh("alice"), "notified")).splitlines() if "couldn't reach bob" in l]
+        notes = lambda: [l for l in S.text_of(os.path.join(P.hh("alice"), "notified")).splitlines() if "couldn't be delivered" in l]
         P.check("alice's computer said so once, without the task's words", S.until(notes, 10) and len(notes()) == 1 and "redirect" not in notes()[0], notes())
         P.do("alice", "eval", js="HUD.nav.project('api');1")
         S.until(lambda: "did not reach bob" in row(P, "alice", title), 10)

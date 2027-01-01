@@ -209,7 +209,7 @@ def part_out():
         P.check("one press and one window, which names both rights", P.n["alice"]["presses"] == n["presses"] + 1
                 and P.n["alice"]["windows"] == n["windows"] + 1 and "Watch in full" in w and "Drive" in w, w)
         P.check("bob reads that he can join again", says(P, "bob", r"alice extended your access until"), side(P, "bob")[:1500])
-        P.click("bob", "Rejoin", loose=True)
+        P.click("bob", "Join again", loose=True)
         P.check("in again, he writes at once, with nothing more for alice to press", until(lambda: label(P, "bob").startswith("Send to"), 30), side(P, "bob")[:1500])
         P.check("... with what he was writing in his box", "half a thought of bob's" in (box(P, "bob") or ""), box(P, "bob"))
         P.check("alice's page says nothing of it any more", until(lambda: not re.search("expired|extend|rejoin", side(P, "alice"), re.I), 15), side(P, "alice")[:1500])
@@ -293,7 +293,7 @@ def part_away():
         pid = P.pid("bob")
         os.kill(pid, signal.SIGSTOP)
         P.check("alice's page says bob is away with Take back at his row, and when his time runs out under the people",
-                until(lambda: "away" in row(P, "alice") and "Take back" in row(P, "alice") and re.search(r"What you let bob do here runs out at \d\d:\d\d", side(P, "alice")), 30), side(P, "alice")[:900])
+                until(lambda: "away" in row(P, "alice") and "Take back" in row(P, "alice") and re.search(r"bob\u2019s access expires at \d\d:\d\d", side(P, "alice")), 30), side(P, "alice")[:900])
         shots(P, "asleep", ("alice",))
         P.click("alice", "Extend bob\u2019s access", loose=True)
         P.confirm("alice")
@@ -347,11 +347,11 @@ def part_slept():
         P.check("... what he was writing is kept, and he does not write", "half a thought of bob's" in side(P, "bob") and not label(P, "bob").startswith("Send to"), side(P, "bob")[:1500])
         shots(P, "awake", ("bob",))
         P.click("bob", "Ask alice to extend")
-        P.check("alice reads that he asks", says(P, "alice", r"bob asks to go on in"), side(P, "alice")[:1500])
+        P.check("alice reads that he asks", says(P, "alice", r"bob asked to extend access in"), side(P, "alice")[:1500])
         P.click("alice", "Extend bob\u2019s access", loose=True)
         w = P.confirm("alice")
         P.check("one window names both rights", "Watch in full" in w and "Drive" in w, w)
-        P.click("bob", "Rejoin", loose=True, ms=20000)
+        P.click("bob", "Join again", loose=True, ms=20000)
         P.check("in again, he writes at once", until(lambda: label(P, "bob").startswith("Send to"), 30), side(P, "bob")[:1500])
         P.check("... with what he was writing in his box", "half a thought of bob's" in (box(P, "bob") or ""), box(P, "bob"))
     except Exception as e:

@@ -188,7 +188,7 @@ def part_hoststop():
         # the live Claude Code it closed does not start it again on its way out
         a = body(P, "alice")
         P.check("alice's Huddle stays stopped after huddle stop", "Huddle on this machine has stopped" in a
-                and "Huddle is back." not in a and "Go live again" not in a, a[:800])
+                and "Huddle is back" not in a.replace("when Huddle is back", "") and "Go live again" not in a, a[:800])
         not_ended_by_her(P, "her Huddle was stopped")
         back_at = time.time() * 1000
         P.cli("alice", "team")
@@ -1210,7 +1210,7 @@ def part_watchagain():
     def go(P):
         live_pair(P, drive=False)
         print(P.in_terminal("alice", "revoke", "--to", "bob", "--right", "watch-full"), flush=True)
-        P.see("bob", "alice no longer shares", ms=30000)
+        P.see("bob", "alice stopped sharing", ms=30000)
         first = end_at(P)
         observe(P, "taken1", n=900)
         time.sleep(3)
@@ -1326,7 +1326,7 @@ def part_crashwhy():
         look(P, "alice", "crashed")
         a = body(P, "alice")
         P.check("alice reads which file the question was for, by its name in the folder, whole",
-                f"was waiting for you to approve it to edit {LONG} in bob\u2019s turn" in a and code not in a, a[:2500])
+                f"was waiting for you to allow it to edit {LONG} in bob\u2019s turn" in a and code not in a, a[:2500])
         ok, a = why_row(P, "alice", "bob\u2019s")
         P.check("alice's Session says bob's turn stopped as his computer stopped answering", ok, a[:2500])
         P.check("nothing of the words runs past the right edge of alice's page",
@@ -1334,13 +1334,13 @@ def part_crashwhy():
                 "")
         P.cli("bob", "team")
         P.open_huddle("bob", scale=SCALE)
-        P.see("bob", "Join again api-claude", ms=30000)
+        P.see("bob", "Join api-claude again", ms=30000)
         time.sleep(2)
         observe(P, "bob-opens", ("bob",), 1500)
         look(P, "bob", "bob-opens")
         title = ev(P, "bob", "document.title")
         P.check("what waits for bob after his crash says what it is, where its black bar and Join are",
-                title == "(1) Huddle" and "Join again api-claude" in body(P, "bob"), (title, body(P, "bob")[:1200]))
+                title == "(1) Huddle" and "Join api-claude again" in body(P, "bob"), (title, body(P, "bob")[:1200]))
         P.click("bob", "Join", ms=30000)
         P.click("bob", "Open", ms=30000)
         P.see("bob", "Your suggestion", ms=30000)
@@ -1785,7 +1785,7 @@ def part_pressacts():
         P.click("alice", "Send bob\u2019s suggestion to Claude", last=True, ms=30000)
         P.check("alice's new page sent bob's suggestion to Claude",
                 until(lambda: body(P, "alice").count("fake reply to:") >= 2, 30), body(P, "alice")[:1500])
-        ok = until(lambda: body(P, "bob").count("Waiting on alice") < 2 and body(P, "bob").count("fake reply to:") >= 2, 30)
+        ok = until(lambda: body(P, "bob").count("Waiting for alice") < 2 and body(P, "bob").count("fake reply to:") >= 2, 30)
         time.sleep(1.5)
         shot(P, "bob", "after-send")
         P.check("bob sees his suggestion go to Claude as a turn, and only the other one still waits", ok, body(P, "bob")[:1500])

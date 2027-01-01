@@ -10,7 +10,7 @@
    - Nothing there yet (no session, nobody else): the step draws what will stand there and points at the action that
      makes it appear.
    - It comes by itself once on a computer: Huddle keeps that (`guide_seen` in config.toml). A page opened for something
-     (a notification, an invitation) goes there first. "Show the guide" on This computer, and in Find, brings it back. */
+     (a notification, an invitation) goes there first. "Show guide" on This computer, and in Find, brings it back. */
 {
 const C=HUD.core,D=HUD.draw,K=HUD.kit,{h,sv}=C,$=q=>document.querySelector(q);
 const MS=280,TOP=12,GAP=9,R=4.2,edge=()=>innerWidth<900?16:28;
