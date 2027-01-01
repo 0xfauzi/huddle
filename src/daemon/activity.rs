@@ -29,13 +29,13 @@ const DAY_MS: i64 = 86_400_000;
 impl Daemon {
     /// The repository and the branch of `cwd`, for the log. The branch is read now, not from what is remembered of the
     /// folder: it is switched in the middle of a session.
-    pub(super) async fn activity_on(&self, cwd: Option<&str>) -> Option<(String, String)> {
+    pub(super) async fn activity_on(&self, cwd: Option<&str>) -> Option<Box<(String, String)>> {
         if !self.cfg().activity.capture {
             return None;
         }
         let git = self.git(cwd.filter(|c| !c.is_empty())?).await;
         let branch = super::history::head_branch(std::path::Path::new(&git.root?))?;
-        Some((git.repo?, branch))
+        Some(Box::new((git.repo?, branch)))
     }
 
     /// Logs a hook event of the session `key`: one event per target, or one with none. Only metadata: the tool's name,
@@ -82,7 +82,7 @@ impl Daemon {
         let count = targets.len().max(1) as u64;
         let (session, first, label) = g.store.activity_next(key, count, now, &label_slug(label))?;
         // Only with an event of that very repository: who may see another one is not told what this one is on.
-        let branch = on.filter(|(r, b)| Some(r.as_str()) == repo && activity::plain_branch(b)).map(|(_, b)| b);
+        let branch = on.filter(|on| Some(on.0.as_str()) == repo && activity::plain_branch(&on.1)).map(|on| on.1);
         let wire = |seq: u64, target: Option<String>| WireEvent {
             session: session.clone(),
             seq,

@@ -249,7 +249,7 @@ pub struct ActivityInput {
     pub targets: Vec<String>,
     /// The repository and the branch the session's folder is on. The daemon reads them itself, never a hook's word.
     #[serde(skip)]
-    pub on: Option<(String, String)>,
+    pub on: Option<Box<(String, String)>>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
