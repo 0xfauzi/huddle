@@ -27,6 +27,17 @@ const HISTORY_READ: usize = 2000;
 const DAY_MS: i64 = 86_400_000;
 
 impl Daemon {
+    /// The repository and the branch of `cwd`, for the log. The branch is read now, not from what is remembered of the
+    /// folder: it is switched in the middle of a session.
+    pub(super) async fn activity_on(&self, cwd: Option<&str>) -> Option<Box<(String, String)>> {
+        if !self.cfg().activity.capture {
+            return None;
+        }
+        let git = self.git(cwd.filter(|c| !c.is_empty())?).await;
+        let branch = super::history::head_branch(std::path::Path::new(&git.root?))?;
+        Some(Box::new((git.repo?, branch)))
+    }
+
     /// Logs a hook event of the session `key`: one event per target, or one with none. Only metadata: the tool's name,
     /// its class (worked out here, whatever the hook said) and targets that pass [`activity::valid_target`]. Returns
     /// the events it kept, for the network to pass on.
@@ -52,6 +63,7 @@ impl Daemon {
         if !self.cfg().activity.capture || agent == "cli" || !activity::KINDS.contains(&kind) {
             return Ok(Vec::new());
         }
+        let on = input.on;
         let (tool, class, targets) = if kind == "tool" {
             let tool = input.tool.as_deref().and_then(activity::tool_name);
             let class = tool.as_deref().map(|t| activity::classify(agent, t));
@@ -69,6 +81,8 @@ impl Daemon {
         };
         let count = targets.len().max(1) as u64;
         let (session, first, label) = g.store.activity_next(key, count, now, &label_slug(label))?;
+        // Only with an event of that very repository: who may see another one is not told what this one is on.
+        let branch = on.filter(|on| Some(on.0.as_str()) == repo && activity::plain_branch(&on.1)).map(|on| on.1);
         let wire = |seq: u64, target: Option<String>| WireEvent {
             session: session.clone(),
             seq,
@@ -80,6 +94,7 @@ impl Daemon {
             tool: tool.clone(),
             class: class.map(str::to_string),
             target,
+            branch: branch.clone(),
         };
         let targets: Vec<Option<String>> =
             if targets.is_empty() { vec![None] } else { targets.into_iter().map(Some).collect() };
@@ -888,7 +903,11 @@ mod tests {
     }
 
     fn edit(targets: &[&str]) -> Option<ActivityInput> {
-        Some(ActivityInput { tool: Some("Edit".into()), targets: targets.iter().map(|t| t.to_string()).collect() })
+        Some(ActivityInput {
+            tool: Some("Edit".into()),
+            targets: targets.iter().map(|t| t.to_string()).collect(),
+            on: None,
+        })
     }
 
     fn rows(d: &super::Daemon) -> Vec<crate::activity::Event> {
@@ -903,7 +922,11 @@ mod tests {
         d.hook(hook("codex", "t1", "tool", edit(&["src/a.rs", "src/b.rs", "/etc/passwd", "../x", "src/a.rs"])))
             .await
             .unwrap();
-        let shell = Some(ActivityInput { tool: Some("Bash".into()), targets: vec!["git push --force S3CRET".into()] });
+        let shell = Some(ActivityInput {
+            tool: Some("Bash".into()),
+            targets: vec!["git push --force S3CRET".into()],
+            on: None,
+        });
         d.hook(hook("codex", "t1", "tool", shell)).await.unwrap();
         d.hook(hook("codex", "t2", "start", Some(ActivityInput::default()))).await.unwrap();
         d.hook(hook("codex", "t1", "end", Some(ActivityInput::default()))).await.unwrap();
@@ -1068,6 +1091,7 @@ mod tests {
             tool: Some("Edit".into()),
             class: Some("edit".into()),
             target: Some("src/lib.rs".into()),
+            branch: None,
         }
     }
 

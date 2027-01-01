@@ -41,6 +41,8 @@ One frame for every screen from 900 px up, so that going from one to the next, o
 - **The header is one row, always as high.** From the left: back, the name, what belongs to it (as icons), then what waits,
   the side's own button, the five tabs, Find. Each stands at the same place on every screen, whether something waits or not.
   Where the row is full, the name's own words give way; it never takes a second row.
+- **The headline** has one size on every page (`.tm-lede` and those beside it in page.css), and its first line begins 34 px
+  under the header. The way in has its own; in a summing up the choice of days stands over it.
 - **The right column is 360 px**, 28 from the window's edge; what is left of it ends 34 before it. On Team it holds the
   people, on a project what each session waits for, in a session who is in it and what can be done.
 - **What opens, opens over the right column**, as wide as it, and covers it: a person, Invite, Write, a project's settings.

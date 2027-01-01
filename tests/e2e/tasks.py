@@ -54,8 +54,11 @@ def behind(P, who):
 
 def pill(P, who):
     """The header's line, with Now and the task's row out of sight (a low window: on a short day all is in view)."""
-    js = ("(()=>{document.activeElement?.blur();for(const e of [document.scrollingElement,...document.querySelectorAll('*')])if(e.scrollTop)e.scrollTop=0;return new Promise(r=>setTimeout(()=>{const w=document.querySelector('#waits');"
-          "r(w.hidden?'':w.innerText)},1600))})()")
+    # (read until it is there: the page looks once a second, and on a busy computer a look itself takes its time)
+    js = ("(()=>{document.activeElement?.blur();const t0=Date.now();return new Promise(r=>{const look=()=>{"
+          "for(const e of [document.scrollingElement,...document.querySelectorAll('*')])if(e.scrollTop)e.scrollTop=0;"
+          "const w=document.querySelector('#waits');if(!w.hidden||Date.now()-t0>10000)r(w.hidden?'':w.innerText);else setTimeout(look,200)};"
+          "setTimeout(look,1600)})})()")
     P.B("size", who, width=1440, height=420)
     try:
         return P.do(who, "eval", js=js)
@@ -166,8 +169,14 @@ def main():
         P.check("and says so the second time", "already" in a2.lower(), a2)
 
         # 3. bob takes it, says how it goes, is blocked, gives the result; alice's page follows each
+        # (what alice's page was reading as the news came is older than it: one read is held open here over bob's answer)
+        P.do("alice", "eval", js="(()=>{const A=HUD.api,f=A.tasks;A.tasks=async q=>{A.tasks=f;const r=await f(q);window.read9=1;"
+             "await new Promise(r=>setTimeout(r,4000));return r};HUD.tasks.got({seq:0});return 1})()")
+        S.until(lambda: P.do("alice", "eval", js="!!window.read9"), 5)
         press(P, "bob", "Review the login redirect change", "Take it")
+        t0 = time.time()
         P.see("alice", "bob took it")
+        P.check("news that comes while the list is being read is not lost", time.time() - t0 < 12, round(time.time() - t0, 1))
         P.see("bob", "You took it")
         press(P, "bob", "Review the login redirect change", "Say how it goes")
         P.fill("bob", "How it goes", "Read the diff; running the tests now.")
@@ -179,6 +188,11 @@ def main():
         press(P, "bob", "Review the login redirect change", "Send")
         P.see("alice", "Blocked since")
         P.shot("alice", "blocked")
+        stop = ("(()=>{const r=[...document.querySelectorAll('#tasks9 .tsk9r')].find(r=>r.dataset.state==='blocked'),b=r?.querySelector('.tsk9d .tm-blk');"
+                "return b?b.style.fill||'ink':''})()")
+        P.check("blocked is drawn as a wait: black for alice, whose answer it waits for, in her colour for bob",
+                P.do("alice", "eval", js=stop) == "ink" and S.until(lambda: P.do("bob", "eval", js=stop) not in ("", "ink"), 10),
+                [P.do(w, "eval", js=stop) for w in ("alice", "bob")])
         # it is told to alice on her computer's own screen (her page is open, behind another window), once, without
         # bob's words; Now says it is new for her, and nothing counts it as waiting
         b = told(P, "bob is blocked on work you asked for in api")

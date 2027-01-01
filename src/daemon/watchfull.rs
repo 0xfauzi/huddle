@@ -741,7 +741,7 @@ mod tests {
             dirs: Vec::new(),
             keep: false,
             codex_home: None,
-            activity: Some(ActivityInput { tool: Some("Bash".into()), targets: Vec::new() }),
+            activity: Some(ActivityInput { tool: Some("Bash".into()), ..Default::default() }),
             seen: None,
         }
     }

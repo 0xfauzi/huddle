@@ -2296,6 +2296,7 @@ pub(crate) mod tests {
                 tool: None,
                 class: None,
                 target: None,
+                branch: None,
             },
         };
         b.inner.lock().unwrap().store.activity_insert(&[ev]).unwrap();

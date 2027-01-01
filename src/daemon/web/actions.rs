@@ -349,7 +349,7 @@ impl Daemon {
 
     /// `GET /api/people`: each person in the team, with who let them in and when, their computers (online, how
     /// reached, last seen, who let each in), and whether this computer compared words with them. People taken out are
-    /// listed too, as `removed`, with when.
+    /// listed too, as `removed`, with when. And the invitations nobody has used yet, as `invites`.
     pub(super) fn page_people(&self) -> Result<Value> {
         let team = self.team_state().ok_or_else(|| anyhow!("This computer is in no team yet."))?;
         let me = self.key.public();
@@ -402,7 +402,7 @@ impl Daemon {
             };
             people.entry(m.person.clone()).or_default().push(json!({
                 "came_by": came_by,
-                "invite": used.map(|(h, _)| h.clone()),
+                "invite": used.map(|(h, _)| self.invite_id(h)),
                 "machine": m.machine,
                 "key": m.endpoint.fmt_short().to_string(),
                 "me": m.endpoint == me,
@@ -453,7 +453,31 @@ impl Daemon {
                 })
             })
             .collect();
-        Ok(json!({ "team": team.shown_name(), "me": self.person, "machine": self.machine, "people": out }))
+        // The invitations nobody has used: who made each and how long it works, never its words or its link. One for
+        // another computer of a person's is shown to that person only.
+        let invites: Vec<Value> = team
+            .open_invites()
+            .into_iter()
+            .filter(|i| i.body.person.as_ref().is_none_or(|p| *p == self.person))
+            .filter_map(|i| {
+                let (person, machine) = name(&i.by)?;
+                Some(json!({
+                    "id": self.invite_id(&i.body.hash),
+                    "by": person,
+                    "machine": machine,
+                    "own": i.body.person.is_some(),
+                    "made": i.body.ts,
+                    "until": i.body.expires,
+                }))
+            })
+            .collect();
+        Ok(json!({
+            "team": team.shown_name(),
+            "me": self.person,
+            "machine": self.machine,
+            "people": out,
+            "invites": invites,
+        }))
     }
 
     /// `GET /api/projects`: the team's projects as `huddle project` lists them, and the repositories this computer's

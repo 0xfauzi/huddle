@@ -21,7 +21,8 @@ and the reference differ, this text decides. A rule that cannot hold is changed 
   three hang from one line, the strand's. A row is as high as its highest part, and the next begins 26 px under it. A
   vertical line marks now. Nothing of it moves when a panel opens: the panel stands over the right column.
 - The first row is New session: the folder it starts in, how it asks, and Start it. Its folder opens "Where it starts" in
-  the panel: the folders sessions ran in, and one typed. An empty day has one "Start a session" instead.
+  the panel: the folders sessions ran in, and one typed. On a day where nothing ran the row says so, its strand not begun and its ring at now, and its one button is
+  "Start a session".
 - Beside the people: Write, Ask for work, Hand over; at the right column's edge "What happened", with how many of its
   lines are new, which goes to the account under the day.
 - What a strand may show: for a session this person hosts or takes part in, who drove and when. For any other session only what Huddle already shares: one thin strand in the host's colour that swells where activity was, and changed files. Never the prompts, commands, output or drivers of a session the person is not in.
@@ -63,13 +64,18 @@ and the reference differ, this text decides. A rule that cannot hold is changed 
   whose sessions (the people in their colours, pressed again for everyone), what (All, Files, Turns, Starts and ends),
   which agent where there is more than one, and, only where there is more than one to choose from, in which repository, on
   which branch and changing which file (the 20 changed last, each by as much of its path as tells it apart). A line's
-  branch is the one its turn began on, which only the computer it ran on keeps: a teammate's is "a branch not known here",
-  never guessed, and with a branch chosen the lines left out for that are counted. What matches nothing says so ("Nothing
-  that happened in api today matches what you chose."), and "Show everything" (a cross, there only while something is
-  chosen) takes all choices back in one press. A choice that fits one line stands open; a longer one opens a list. The
-  strands above are not narrowed. A line that reached this computer late keeps its own row and says when it came and from
-  which computer; a time the page could not reach Huddle, or Huddle started again, is a line of its own. A teammate's
-  session one is not in shows only that it started, the files it changed and that it ended, as its strand does.
+  branch is the one its turn began on; a teammate's, the one their computer says it was on then, which goes only with
+  an event of that branch's own repository. Where none is known (an older Huddle there, a checkout on no branch, a
+  name that is not plain) it is "a branch not known here", never guessed, and with a branch chosen the lines left out
+  for that are counted. A line has no action of its own: it says what is past, and who can be answered or written to
+  has that at their row above. What matches nothing says so ("Nothing that happened in api today matches what you
+  chose."), and "Show everything" (a cross, there only while something is chosen) takes all choices back in one press.
+  A choice that fits one line stands open; a longer one opens a list. The strands above follow: a session with no line
+  left in the list steps back where it stands (faint until pointed at), but never one that waits for the reader, nor
+  what any row offers in the right column. A line that reached this computer late keeps its own row and says when it
+  came and from which computer; a time the page could not reach Huddle, or Huddle started again, is a line of its own.
+  A teammate's session one is not in shows only that it started, the files it changed and that it ended, as its strand
+  does.
 - What is true now is said once, on the day's rows, never in a list beside them: who runs, what waits, whose computer is
   away. Nothing is said from silence: the last news has a time, and is never idle, stuck or done; the agent's own busy or
   idle is said as it says it.
@@ -190,7 +196,8 @@ their rules, starts a session, and looks after this computer.
   first three days) draws its own clock and, where the strands would meet, an open ring and the one step that gets
   them there. One panel holds a person (their 13 days, computers, what each of you may do in the other's sessions,
   their agents' messages, take out), a held message, compare words, give access (a sentence with changeable words),
-  and invite (the link, four words, another computer of yours through the window). It stands over the names, 360 px
+  and invite (the link, four words, another computer of yours through the window, and under "Not used yet" each open
+  invitation with Take it back, at once; the drawing has one line with nobody on it while there is one). It stands over the names, 360 px
   wide, and nothing else moves. Escape closes it and gives focus back to the name. Every action is an icon, with a word
   where it is unusual; what the marks mean is one press away under the drawing. On Who may do what, a right being
   chosen lies dotted on the person's own strand until it is given.
@@ -250,7 +257,8 @@ their rules, starts a session, and looks after this computer.
   in a repository of the project. A browser cannot give a page a folder's full path, so there is no folder dialog. The
   sentence changes with the choice.
 - **Huddle stopped.** A bar over whatever is open; the page behind fades; Huddle is looked for every few seconds and
-  nothing moves while it waits. A planned restart says so, and the page comes back by itself with the code Huddle handed
+  nothing moves while it waits. Back again, the bar says so for a second with its strand whole, over the page that is still
+  pale, and goes up as it came: its words never lie over a page one can use. A planned restart says so, and the page comes back by itself with the code Huddle handed
   it, only if the next Huddle gives the answer the one before promised.
 - **Arrive.** A guest who joins a live session sees it from its start (built before, in `page.js`).
 - **No screen, a passkey.** On a computer with no screen (a workspace), `passkey.js` sends what Huddle's window
@@ -905,7 +913,8 @@ task's row keeps that strand until it is answered, and when it is taken the two 
   asked for, not answered: in the right column, their own strand from the right with a gap to a short piece of the
   other's; the gap is narrower once it reached that computer, and nothing moves while that computer is away. The line at
   the left of now: the black bar, it waits for you; the owner's strand from a dot of the asker's colour, someone has it;
-  between two others, an open ring at now (not on their computer yet) or that dot (it is there). What is settled,
+  that strand stopped short of now by the bar, it is blocked (the bar black when it waits for you, else in the colour of
+  who asked); between two others, an open ring at now (not on their computer yet) or that dot (it is there). What is settled,
   or with someone who left the project, has no drawing: its words say it.
 - **Order.** What waits for you, what is open, what is blocked, what is with someone no longer in the project, then what
   is done, declined or cancelled (the last five; the rest behind "Show N more"). With more than six, filters stand open
@@ -1031,7 +1040,7 @@ in a repository no project of this person's (shared with its owner) lists appear
   `kind`: `start`, `end`, `change` (an edit or write, `file`), and only for a session this person is in (`inside`):
   `prompt` (with the turn's first line and its time, from history) and `stop`. A teammate's event only where a project
   both computers are in lists its repository now. `told` is when it reached this computer; `here`, that this
-  computer's own hook saw it; `branch`, on `inside` lines, the branch its turn began on, null when not known; `up`, when this Huddle started (a change says it started again).
+  computer's own hook saw it; `branch`, the branch it was on (on `inside` lines, the one its turn began on), null when not known; `up`, when this Huddle started (a change says it started again).
 - `GET /api/view`: each session also has `overlaps: [{file, session, person, at}]`: for each file another person's
   session also changed (`also_changing`), that session's activity id, its person, and when the overlap was found (the
   later of the two changes); only where this person may see the other session. At most 50 a session.

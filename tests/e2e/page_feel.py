@@ -41,6 +41,10 @@ SIDEWAYS = """(()=>{const o=[],d=document.scrollingElement;if(d.scrollWidth>d.cl
 
 GRADIENTS = """[...document.querySelectorAll('linearGradient,radialGradient')].map(e=>e.id||e.tagName)"""
 
+# how far under the header each page's headline begins, and how large it is
+HEADS = """(()=>{const e=[...document.querySelectorAll('#p9 h1')].find(e=>e.getClientRects().length);if(!e)return null;
+ return[Math.round(e.getBoundingClientRect().top-document.querySelector('header').getBoundingClientRect().bottom),getComputedStyle(e).fontSize]})()"""
+
 SETTINGS = "[aria-label^='Settings of adhd']"
 COMPUTER = "[aria-label='This computer']"
 # what each place is, how to come to it, and which of its controls are pressed (never one that ends or removes something)
@@ -91,6 +95,14 @@ def main(widths):
         for width in widths:
             P.do("fauzi", "size", width=width, height=900)
             time.sleep(0.6)
+            heads = {}
+            for to in ("team", "rights", "computer", "newproj", "recordcheck", "relaykeys"):
+                P.do("fauzi", "eval", js=f"(HUD.nav.place('{to}'),1)")
+                S.until(lambda: P.do("fauzi", "eval", js=f"HUD.nav.where()==='{to}'&&!!document.querySelector('#p9 h1')"), 10)
+                time.sleep(0.4)
+                heads[to] = P.do("fauzi", "eval", js=HEADS)
+            P.check(f"{width}: every page's headline stands at one height, in one size",
+                    None not in heads.values() and len({str(v) for v in heads.values()}) == 1, heads)
             for place, panel, which in PLACES:
                 at = f"{width}, {place}" + {None: "", SETTINGS: ", its settings", COMPUTER: ", this computer"}[panel]
                 come(P, place, panel)

@@ -155,7 +155,7 @@ const THREAD=(jx,y0,yn,endX)=>{const rr=Math.max(2,Math.min(16,endX-jx-2,Math.ab
 /* an invitation nobody has used: a line with nobody on it. It leaves the strand of who made it at that moment, comes down
    to a row of its own and runs on to now, where its end stands open. Now and then a swell runs along it, then it rests.
    `o.open`: {at, took}; `took`: when somebody came in with it: the line gives way towards now, where theirs begins */
-const openLine=(d,o,r)=>{const g=sv('g',{class:'tm-open'}),age=Date.now()-(o.took||o.at),mk=(t,a)=>{const e=sv(t,a);e.dataset.moves='';e.style.animationDelay=a.class==='tm-or'?`${500-age}ms, ${-age}ms`:-age+'ms';return e};g.dataset.moves='';g.style.setProperty('--mine9',D.mine());
+const openLine=(d,o,r)=>{const g=sv('g',{class:'tm-open'}),age=Date.now()-(o.took||o.at),mk=(t,a)=>{const e=sv(t,a);e.dataset.moves='';e.style.animationDelay=a.class==='tm-or'?`${500-age}ms, ${-age}ms`:-age+'ms';return e};g.dataset.moves='';g.style.setProperty('--mine9',o.by&&o.by!==C.me()?D.col(o.by):D.mine());
  g.append(mk('path',{d,pathLength:100,class:'tm-ol'}));if(!o.took)g.append(mk('path',{d,pathLength:100,class:'tm-ob'}),mk('circle',{cx:r.x,cy:r.y,r:r.r,class:'tm-or'}));if(o.took)g.classList.add('took');return g};
 const INV='\u0000invite';
 G.draw=(M,o)=>{
@@ -340,7 +340,7 @@ G.draw=(M,o)=>{
   /* drawn in once, the first time the page shows them (none when less motion is asked for) */
   if(!G.shown.has(n))G.shown.set(n,Date.now());const ago=Date.now()-G.shown.get(n);if(ago<2000&&!matchMedia('(prefers-reduced-motion: reduce)').matches){for(const e of[th,halo,ring]){e.dataset.moves='';e.style.setProperty('--ago',-ago+'ms')}ring.classList.add('tm-pop');requestAnimationFrame(()=>{if(!th.isConnected)return;const L=th.getTotalLength();for(const e of[th,halo]){e.style.setProperty('--len',L);e.classList.add('tm-draw')}})}strand[n]=[{x:jx+rr,y:yn,w:1.8},{x:endX,y:yn,w:1.8}]}
 
- if(inv&&Y[INV]!=null&&Y[me]!=null){const jx=Math.round(Math.max(todayX0,Math.min(nowX-24,X(inv.at)))),sp=strand[me]||[],q=sp.length?sp.reduce((u,v)=>Math.abs(v.x-jx)<Math.abs(u.x-jx)?v:u):{y:Y[me],w:hair};let sy=q.y,sw=q.w;for(const id in R){const B=R[id].B;if(B.pts[me]?.length){sy=B.laneY(me,jx);sw=B.width(me,jx)}}
+ /* it leaves the strand of who made it */const iw=inv?.by&&Y[inv.by]!=null?inv.by:me;if(inv&&Y[INV]!=null&&Y[iw]!=null){const jx=Math.round(Math.max(todayX0,Math.min(nowX-24,X(inv.at)))),sp=strand[iw]||[],q=sp.length?sp.reduce((u,v)=>Math.abs(v.x-jx)<Math.abs(u.x-jx)?v:u):{y:Y[iw],w:hair};let sy=q.y,sw=q.w;for(const id in R){const B=R[id].B;if(B.pts[iw]?.length){sy=B.laneY(iw,jx);sw=B.width(iw,jx)}}
   const rr=tiny?3.6:4.6;gHair.append(openLine(THREAD(jx,sy+sw/2+1,Y[INV],endX-(inv.took?0:rr*2+3)),inv,{x:endX-rr-2,y:Y[INV],r:rr}))}
  /* ---- marks between strands ---- */
  const ownerOf=id=>{if(R[id])return{rope:R[id]};for(const p of M.people)if(p.solos.some(s=>s.id===id))return{who:p.name};return null};
@@ -429,7 +429,7 @@ G.draw=(M,o)=>{
   {const mx=r.querySelector('.x .mwd9');if(mx)mx.closest('.x').title=mx.closest('.x').textContent}
   /* (someone just in: their name comes when their line has come to it) */{const ago=G.shown.has(n)?Date.now()-G.shown.get(n):1e9;if(ago<1600){r.classList.add('tm-namein');r.style.animationDelay=600-ago+'ms';r.dataset.moves=''}}
   if(nameW<360)r.classList.add('x3');D.at(r,nameX,yy,{w:nameW});stage.append(r);names.push(r)});
- if(inv&&!inv.took&&Y[INV]!=null){const r=h('div',{cls:'tm-r off tm-nob9'+(two?' two':''),'data-k':'row:invite'},h('div',{cls:'l1'},h('button',{cls:'nm','data-k':'nm:invite','aria-label':`Nobody has used your invitation yet. ${inv.say} Open Invite`,on:inv.go},'Nobody yet')),two?h('p',{cls:'x'},inv.say):null);if(nameW<360)r.classList.add('x3');D.at(r,nameX,Y[INV],{w:nameW});stage.append(r);names.push(r)}
+ if(inv&&!inv.took&&Y[INV]!=null){const r=h('div',{cls:'tm-r off tm-nob9'+(two?' two':''),'data-k':'row:invite'},h('div',{cls:'l1'},h('button',{cls:'nm','data-k':'nm:invite','aria-label':`Nobody has come in yet. ${inv.say} Open Invite`,on:inv.go},'Nobody yet')),two?h('p',{cls:'x'},inv.say):null);if(nameW<360)r.classList.add('x3');D.at(r,nameX,Y[INV],{w:nameW});stage.append(r);names.push(r)}
  function ropeOfName(n){for(const id in R)if(R[id].members.some(m=>m.name===n))return id;return null}
 
  /* ---- every word keeps clear of the ink ---- */

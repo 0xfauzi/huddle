@@ -3,7 +3,9 @@
 A fault stops a merge only when it loses someone's work, does something other than what was asked, weakens a safety rule,
 or keeps someone out. Everything else is written here and does not hold anything up.
 
-- Now and then a second press is needed when a button has moved in the quarter of a second before the first.
+- Now and then a second press is needed when a button has moved in the quarter of a second before the first: a guard,
+  so that nothing is answered by mistake. The button says so ("This just moved here. Press again."). What moves them is
+  a request or a line coming in above; to keep those from moving anything, the box would need room held for them always.
 - After the host's computer crashes, a guest still reads "live" for about six seconds. The state comes every 5 s and the
   link is taken for dead after 8 s of silence; saying "not answering" within two or three seconds needs a faster probe
   on the link that both Huddles understand, which is a new frame, not a change to the page.
@@ -17,16 +19,8 @@ or keeps someone out. Everything else is written here and does not hold anything
   design for who may see what before anything is built).
 - The theme's own check (`theme/check.js` beside the prototypes) was not at hand in this container, so the project
   panel's new part was checked by eye at 200% only.
-- Work asked for: taking someone out of a project does not bump the tasks' sequence; the page reads again when the
-  project's people change and every 30 s.
-- What happened today: a teammate's lines have no branch, as their computer does not send it; the strands of the day
-  are not narrowed with the lines.
-- Work asked for: Taken and Blocked draw the same line; the words say which. A drawing for blocked needs a mark
-  THEME.md does not have yet.
 - A page reloaded three times within about half a second once said "This page closed" (GitHub, one run; not seen in 84
   tries here). Opening Huddle again brings it back and nothing is lost.
-- What happened today, scrolled up: "N new lines since you scrolled up" once said 24 where 3 were new (one run on a
-  busy computer; the next run was right). The lines themselves were right.
 - An invitation opened on a computer whose Huddle is newer than the maker's says the maker's computer did not answer,
   not that its Huddle is too old to make one.
 - A folder without a git remote cannot be invited into; the start refuses it in words rather than offering to add one.
@@ -35,12 +29,9 @@ or keeps someone out. Everything else is written here and does not hold anything
   (the unit tests in src/daemon/joined.rs cover a replayed frame).
 - Writing together: the other e2e parts stand each Huddle in for one without live-write-v1 (page_story.Part, write=False),
   so they keep testing the wheel an older guest gets; only both_write.py runs the new default.
-- A handover being written: once on GitHub's slow machine, twelve redraws moved the page by 450 px while it was open
-  (tests/e2e/tasks.py, "a redraw with the handover open"); not seen on a faster one. What was written stays.
 - The day: a row where a question and a held message both wait is as high as the two in the right column (286 px at 1440
   wide), so its left side stands empty under three lines. Nothing pads it; one of the two would have to stand elsewhere.
-- The day: a project with nothing yet says so in a sentence with a button; it is not drawn as a strand yet to start, as
-  New session is on a day with sessions.
+  Left so: both are decisions of the reader, and the right column is the one place for what there is to do.
 - Rules that wait for you: a verifier from before this change reports the new `asked_here` record rows as unknown
   and so says the record does not check out; it does not pass a record it cannot read.
 - Rules that wait for you: Claude Code's terminal prompt for an "ask" was measured headless (its permission request
@@ -55,6 +46,7 @@ or keeps someone out. Everything else is written here and does not hold anything
   Claude Code's first hook was heard; before that the host presses "Let write" (no window).
 - The project day's Start a session opens the start screen only when Huddle knows a folder that holds the project's
   repository; with none known it opens the day's own row, which also starts other agents.
+  Left so: the row becomes that one where it stands, and asks for the folder there.
 - The start screen starts Claude Code only; Codex and others start from the project day's New session row.
 - The page harness's stub daemon (tests/web/stub.js) has no invitation routes, so the harness walks the new first
   screen only as far as Start a team without a session; the invitation's screens are walked by page_invited.py.
@@ -69,17 +61,8 @@ or keeps someone out. Everything else is written here and does not hold anything
   value shows no choice pressed.
 - Two choices can hold more than four answers and still open a list: Of what in the summing up (projects and people),
   and the relay in Network (Choose a relay, no relay).
-- The feed's rows carry no action of their own today, only links to a session or a turn, so no icons appear at their end on
-  hover; when a row gets one (answer, write to its person), it goes there, quiet until hover or focus.
-- tasks.py, "the line at the top names the task": once in six runs, under load, the header's line was hidden when read;
-  the same check passes alone. Its wait of 1.6 s after scrolling to the top may be short on a busy machine.
-- Team draws an invitation nobody has used as a line with nobody on it only while the page that made it stays open: Huddle
-  does not list a team's open invitations to the page. After a reload the line is gone, though the words still work.
 - start.js still draws "and one more" as an underlined word on the start screen's header row; the page header has the kit's
   count instead. The start screen belongs to the way in.
-- kit.js: when a container is drawn again with replaceChildren, a kit control that is a direct child of it vanishes (K.stay
-  moves the old control into the new drawing, then the old children are removed, the moved one with them). Keeping it in
-  kit.js moved Allow on the session screen by 8 px (web.py), so the waits pill puts its controls in a span instead.
 - Four words are looked for on the local network by multicast (mDNS). With about ten Huddles started at once on one
   machine (page_start.py, all parts together) a search sometimes finds nobody in its 30 s; alone it works each time. Not
   yet measured on a real network with many Huddles. An invitation carries its own address and does not depend on this.
@@ -112,7 +95,5 @@ or keeps someone out. Everything else is written here and does not hold anything
 - At 720 px the team on the way in by a link stands below the form and is cut at the window's end.
 - What a teammate may do is chosen in three ways: a band per project in their panel on Team, three "Allow for 1 hour"
   buttons in their panel on a project's day (page.js `access`), and a sentence with choices on Who may do what.
-- The headline of This computer stands about 15 px higher than those of Team and Who may do what.
-- "Huddle is back." lies over the first line of the page for the moments it is shown.
 - A live session that ends says "You ended it" first and Go live again about half a second later, once Huddle has answered
   what can be done with it.

@@ -343,6 +343,29 @@ impl TeamState {
         self.invites.insert(body.hash.clone(), Signed::new(body, key, &self.id, "invite"));
     }
 
+    /// The invitations for one that still work: unused, in time, made by a computer that is in the team. Newest first.
+    pub fn open_invites(&self) -> Vec<&Signed<Invite>> {
+        let now = util::now_ms();
+        let mut open: Vec<_> = self
+            .invites
+            .values()
+            .filter(|i| !i.body.reusable && i.body.used_by.is_none() && i.body.expires > now && self.is_active(&i.by))
+            .collect();
+        open.sort_by_key(|i| std::cmp::Reverse(i.body.ts));
+        open
+    }
+
+    /// Takes back an invitation nobody has used (`open_invites`), by its hash: its time is over from now on. False when
+    /// it is not open any more.
+    pub fn take_back_invite(&mut self, key: &SecretKey, hash: &str) -> bool {
+        let Some(inv) = self.open_invites().into_iter().find(|i| i.body.hash == hash).map(|i| i.body.clone()) else {
+            return false;
+        };
+        let over = Invite { expires: util::now_ms(), ts: next_ts(inv.ts), ..inv };
+        self.invites.insert(hash.into(), Signed::new(over, key, &self.id, "invite"));
+        true
+    }
+
     /// Whether the invite for `secret` is known here and its time is not over, used or not.
     pub fn invite_in_time(&self, secret: &str) -> bool {
         self.invites.get(&hash(secret)).is_some_and(|i| i.body.expires > util::now_ms())
@@ -626,10 +649,11 @@ impl TeamState {
         Ok(s)
     }
 
-    /// Drops invites that expired more than a week ago.
+    /// Drops invites that expired longer ago than any invite lasts, so a copy from before one was taken back or replaced
+    /// never counts as news. A replaced team link lasted for good, and is kept.
     pub fn prune_invites(&mut self) {
-        let cutoff = util::now_ms() - 7 * 86_400_000;
-        self.invites.retain(|_, i| i.body.expires > cutoff);
+        let cutoff = util::now_ms() - 31 * 24 * 3_600_000;
+        self.invites.retain(|_, i| i.body.reusable || i.body.expires > cutoff);
     }
 }
 
@@ -1078,6 +1102,37 @@ mod tests {
             s.redeem(&a, &from_b, "sam", c.public(), None, false).is_err(),
             "invites by a removed machine are dead"
         );
+    }
+
+    #[test]
+    fn an_open_invite_is_listed_and_taken_back_for_everyone() {
+        let (a, b, c) = (key(), key(), key());
+        let mut s = TeamState::found("vibes", "alex", "mbp", &a);
+        s.put_member(&a, b.public(), "bob", "xps", true);
+        s.new_link(&a);
+        assert!(s.open_invites().is_empty(), "the team link is not one of them");
+        let (first, second) = (random_secret(), random_secret());
+        s.invite(&a, &first, 24, None);
+        s.invite(&b, &second, 24, None);
+        let mut other = s.clone();
+        let before = s.clone();
+        assert_eq!(s.open_invites().len(), 2);
+        assert!(s.take_back_invite(&a, &hash(&first)));
+        assert!(!s.take_back_invite(&a, &hash(&first)), "only once");
+        assert!(s.redeem(&a, &first, "carol", c.public(), None, false).is_err());
+        // Another computer hears of it, and the copy from before changes nothing here.
+        assert!(other.merge(&s).unwrap());
+        assert!(other.redeem(&b, &first, "carol", c.public(), None, false).is_err());
+        assert!(!s.merge(&before).unwrap());
+        // Used: no longer open, and nothing to take back.
+        s.redeem(&a, &second, "carol", c.public(), None, false).unwrap();
+        assert!(s.open_invites().is_empty());
+        assert!(!s.take_back_invite(&a, &hash(&second)));
+        // What was taken back or replaced is still known well after, while an older copy could come from somewhere.
+        let week = 8 * 24 * 3_600_000;
+        s.invites.get_mut(&hash(&first)).unwrap().body.expires -= week;
+        s.prune_invites();
+        assert!(s.invites.contains_key(&hash(&first)));
     }
 
     #[test]

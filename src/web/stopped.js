@@ -11,10 +11,10 @@ HUD.stoppedHow=()=>{const s=HUD.state||{},os=s.os,svc=s.service;
  /* (an agent here that uses Huddle, Claude Code say, starts it again when it needs it: said, so "stopped" is not taken for "stays stopped") */
  const by=os==='windows'?'On Windows Huddle does not start again by itself, only when an agent on this computer that uses Huddle asks for it.':svc?'It starts again by itself, and this page comes back with it.':'An agent on this computer that uses Huddle starts it again when it needs it.';
  const open=svc&&os!=='windows'?'':s.app?(os==='windows'?' Open Huddle from the Start menu to start it again: this page comes back with it.':' Open Huddle from your applications to start it again: this page comes back with it.'):/* nothing starts it but the person: how, the one place the page names a terminal (it starts Huddle) */' To start it yourself, type huddle in a terminal and press Enter: this page comes back with it.';return by+open};
-function show(title,text,o={}){bar?.remove();document.body.classList.add('stopped9');const s=D.svg(300,20);s.classList.add('hstrand');s.append(D.fibre('M3 10H160',col(),5));
+function show(title,text,o={}){/* (back: the bar that stood says it, as high as it was) */const high=o.back&&bar?.offsetHeight;bar?.remove();document.body.classList.add('stopped9');const s=D.svg(300,20);s.classList.add('hstrand');s.append(D.fibre('M3 10H160',col(),5));
  if(o.back)s.append(D.drawIn(D.fibre('M160 10H297',col(),5)));else s.append(D.fibre('M168 10H178',col(),5,{op:.45}),D.fibre('M188 10H192',col(),5,{op:.3}));
  bar=h('div',{id:'halt',role:'alert'},s,h('h2',{},title),D.say(text,'m'),o.back||o.dead||o.upd?null:D.row(HUD.kit.btn('again','Try now',()=>look(true),{key:'halt:now',open:true}),h('span',{cls:'say m'},'This page looks for it every few seconds.')),o.dead?D.row(HUD.kit.btn('again','Look again',()=>look(true),{key:'halt:again',open:true})):null,o.upd?D.row(HUD.kit.btn('pass','Go on with this page',hide,{key:'halt:on',open:true})):null);
- document.body.append(bar);bar.querySelector('button')?.focus({preventScroll:true})}
+ if(high)bar.style.minHeight=high+'px';document.body.append(bar);bar.querySelector('button')?.focus({preventScroll:true})}
 function hide(){bar?.remove();bar=null;document.body.classList.remove('stopped9')}
 /* One look at a time, and none that waits for ever: a Huddle that does not answer (its computer asleep) holds a
    request open, and "Try now" pressed again and again would pile them up, all answered at once when it wakes. */
@@ -39,8 +39,9 @@ function cameBack(p){HUD.back();if(p&&HUD.nav.where()==='start'){hide();HUD.scre
  /* Huddle came back as a newer build (an update while this page was open): this page is the old one, said until put away */
  const was=HUD.state?.version;API.state().then(st=>{if(!st||!was||!st.version||st.version===was)return;HUD.state={...HUD.state,version:st.version};
   show('Huddle was updated while this page was open.',`Huddle on this computer is ${st.version} now, and this page is from ${was}: some of it may not work. Open Huddle again ${st.app?'from your applications ':''}to get the page that goes with it.`,{upd:true})}).catch(()=>{});
- /* the band fades as the page comes back under it (at once when less motion is asked for) */
- const b=bar;document.body.classList.remove('stopped9');/* (the page is live from now: not pale a moment longer) */setTimeout(()=>{if(bar!==b)return;if(C.still?.matches)return hide();b.classList.add('fade');setTimeout(()=>{if(bar===b)hide()},600)},1600)}
+ /* The bar goes up as it came, and the page stands clear under it: its words never lie over a page one can use. Until then
+    the page is what it was before the stop, pale, and is read again meanwhile. Any key or press sends it up at once */
+ const b=bar,W=['pointerdown','keydown'],up=()=>{for(const w of W)removeEventListener(w,up,true);if(bar!==b)return;HUD.kit.leave(b,'drop');hide()};for(const w of W)addEventListener(w,up,true);setTimeout(up,900)}
 const S=at=>{if(planned)return;since=Date.now();said=at;show(`Huddle on this computer stopped at ${C.hm(at)}.`,'Nothing reaches this page now. '+HUD.stoppedHow());timer=setTimeout(look,3000)};
 S.silent=at=>{if(planned)return;since=Date.now();said=at;show(`Huddle on this computer stopped answering at ${C.hm(at)}.`,'Nothing reaches this page while it does not answer: its computer may be asleep. This page comes back by itself once it answers.');timer=setTimeout(look,3000)};
 S.restart=r=>{planned=r||{code:null};since=Date.now();if(!(HUD.nav.where()==='start'&&HUD.screens.start.restarting()))show('Huddle is starting again.','This page comes back by itself.');clearTimeout(timer);timer=setTimeout(look,800)};

@@ -112,6 +112,21 @@ def part_press():
             time.sleep(4)
             got = P.text("alice").count(f"fake reply to: slid press {k}")
             P.check(f"press {k}, with the button sliding away under it, is sent once", got == 1, f"{got} answers")
+        # another button stood at this very place a moment ago: the press is not taken, and the button says so; the next is
+        P.fill("alice", "What should Claude do?", "came under the hand")
+        time.sleep(1.5)
+        L.ev(P, "alice", """(()=>{const S=()=>document.querySelector('#send'),r=S().getBoundingClientRect(),x=document.createElement('button');
+          x.id='stood';x.style.cssText=`position:fixed;left:${r.x}px;top:${r.y}px;width:${r.width}px;height:${r.height}px`;document.querySelector('#next').append(x);
+          setTimeout(()=>{const there=x.isConnected;x.remove();setTimeout(()=>{const b=S(),r=b.getBoundingClientRect();b.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,isPrimary:true,button:0,clientX:r.x+r.width/2,clientY:r.y+r.height/2}));
+            setTimeout(()=>{window.told9=document.querySelector('#tip9.on')?.textContent||'nothing said, '+(there?'the other stood':'the other was drawn away')},120)},40)},700);return 1})()""")
+        time.sleep(1.2)
+        P.shot("alice", "moved")
+        P.check("a press on a button that has just come there is not taken, and the button says so",
+                L.ev(P, "alice", "window.told9") == "This just moved here. Press again." and L.ev(P, "alice", "document.querySelector('#msg').value") == "came under the hand",
+                L.ev(P, "alice", "window.told9"))
+        P.click("alice", "Send to Claude")
+        P.see("alice", "fake reply to: came under the hand", ms=8000)
+        P.check("the next press is taken", True)
         # a press that is moved off the button is given up, as everywhere
         P.fill("alice", "What should Claude do?", "given up")
         L.ev(P, "alice", """(()=>{const b=document.querySelector('#send'),r=b.getBoundingClientRect(),o=(x,y)=>({bubbles:true,isPrimary:true,button:0,clientX:x,clientY:y});

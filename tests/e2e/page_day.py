@@ -614,10 +614,15 @@ return new Promise(r=>setTimeout(()=>r(s.textContent.length),400))})()""" % json
 def check_quiet(W):
     got = browser(W, "alice", [
         {"name": "day-none-1440", "js": pick(0), "eval": "document.querySelector('#proj')?.innerText||document.body.innerText"},
+        # drawn as a day yet to begin: now, and your strand's open ring on it, with the button where a row has its own
+        {"name": "day-none-ring", "js": pick(0), "eval": "(()=>{const q=s=>document.querySelector(s)?.getBoundingClientRect(),n=q('#cv .nw'),r=q('#nonesess svg [data-ring],#nonesess svg circle'),b=q('#nonesess .en button');return n&&r&&b?{off:Math.abs(r.x+r.width/2-n.x),level:Math.abs(r.y+r.height/2-b.y-b.height/2),right:b.x>n.x}:null})()"},
         {"name": "day-one-1440", "js": pick(1), "eval": LOOK},
         {"name": "day-one-400", "w": 400, "h": 900, "js": pick(1), "eval": LOOK}])
     if not re.search(r"Nothing ran in \S+ today", got["day-none-1440"]):
         raise Step("the empty day: " + got["day-none-1440"][:300])
+    ring = got["day-none-ring"]
+    if not ring or ring["off"] > 2 or ring["level"] > 4 or not ring["right"]:
+        raise Step(f"the empty day's strand: {ring}")
     for name in ("day-one-1440", "day-one-400"):
         g = got[name]
         if g["hits"] or not g["wide"]:

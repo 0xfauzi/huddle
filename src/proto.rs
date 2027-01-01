@@ -247,6 +247,9 @@ pub struct ActivityInput {
     /// Paths relative to the repository's root (at most 16), or exactly one command kind.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub targets: Vec<String>,
+    /// The repository and the branch the session's folder is on. The daemon reads them itself, never a hook's word.
+    #[serde(skip)]
+    pub on: Option<Box<(String, String)>>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -2111,7 +2114,7 @@ mod tests {
         assert!(v.get("activity").is_none());
         assert_eq!(h.activity, None);
         // A hook's activity reads back as sent; an empty one (an event that is not a tool call) as an empty object.
-        let input = ActivityInput { tool: Some("Edit".into()), targets: vec!["src/lib.rs".into()] };
+        let input = ActivityInput { tool: Some("Edit".into()), targets: vec!["src/lib.rs".into()], on: None };
         let v = serde_json::to_value(Request::Hook(HookCall { activity: Some(input.clone()), ..h.clone() })).unwrap();
         assert_eq!(v["activity"], serde_json::json!({"tool": "Edit", "targets": ["src/lib.rs"]}));
         let Request::Hook(back) = serde_json::from_value(v).unwrap() else { panic!("a hook") };

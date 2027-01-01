@@ -70,6 +70,8 @@ const A = {
   await until(() => p.evaluate(() => !!document.querySelector('#feed9 .hap9l')), 10);
 
   // ---- following the newest, and holding still when scrolled up ----
+  // the pointer rests on the list from before they come, as after a press in it
+  await p.locator('#feed9 .hap9l').hover();
   for (let i = 0; i < 20; i++) { A.edit('bob', 'b1', DIRS.bob, `src/b${i}.ts`); A.prompt('alice', 'a1', DIRS.alice, `step ${i}`); }
   await until(async () => /step 19/.test(await acct()), 30);
   const atEnd = () => p.evaluate(() => { const l = document.querySelector('#feed9 .hap9l'); return l.scrollHeight - l.scrollTop - l.clientHeight < 6; });
@@ -77,6 +79,7 @@ const A = {
   check('what bob\u2019s session did within a minute is one line, not twenty', bobs >= 1 && bobs <= 2, String(bobs));
   check('every prompt line has its words, also when many come at once', !/ asked .+ something\s*$/m.test(await acct()), await acct());
   check('the account follows the newest', await until(atEnd, 10), '');
+  check('with the pointer on it, lines in sight at its end are not called new', await until(async () => !/new below/.test(await text('#feed9 .hap9t')), 5), await text('#feed9 .hap9t'));
   await p.locator('#feed9 .hap9l').hover();
   await p.mouse.wheel(0, -2000);
   await p.mouse.move(5, 5);
@@ -123,6 +126,9 @@ const A = {
     await p.waitForTimeout(300); };
   const shots = async n => { if (!SHOTS) return; for (const [w, h] of [[1440, 900], [1280, 640], [720, 900]]) for (const dark of [false, true]) { await p.setViewportSize({ width: w, height: h }); await p.emulateMedia({ colorScheme: dark ? 'dark' : 'light' }); await p.waitForTimeout(700); await p.evaluate(() => document.querySelector('#feed9').scrollIntoView()); await p.waitForTimeout(300); await shot(`${n}-${w}${dark ? '-dark' : ''}`); } await p.setViewportSize({ width: 1440, height: 900 }); await p.emulateMedia({ colorScheme: 'light' }); await p.waitForTimeout(500); };
   check('one repository: no choice of repository; files: a choice', !/every repository/.test(await says()) && /any file/.test(await says()), await says());
+  // (bob on a branch of their own; the docs on none, as in the middle of a rebase)
+  execFileSync('git', ['-C', DIRS.bob, 'checkout', '-q', '-B', 'cart-fix']); execFileSync('git', ['-C', DIRS.alice_docs, '-c', 'user.name=a', '-c', 'user.email=a@example.com', 'commit', '-q', '--allow-empty', '-m', 'first']); execFileSync('git', ['-C', DIRS.alice_docs, 'checkout', '-q', '--detach']);
+  A.edit('bob', 'b1', DIRS.bob, 'src/cart-fix.ts');
   execFileSync('git', ['-C', DIRS.alice, 'checkout', '-q', '-B', 'footer']);
   A.prompt('alice', 'a1', DIRS.alice, 'now on the footer branch'); A.edit('alice', 'a1', DIRS.alice, 'src/on-footer.tsx');
   A.start('alice', 'd1', DIRS.alice_docs); A.prompt('alice', 'd1', DIRS.alice_docs, 'write the guide'); A.edit('alice', 'd1', DIRS.alice_docs, 'src/cart.ts');
@@ -139,10 +145,18 @@ const A = {
   r9 = await rowsNow();
   check('narrowed to a branch: only what its turns did, not the turns before it on another', r9.some(t => /now on the footer branch/.test(t)) && r9.some(t => /on-footer\.tsx/.test(t)) && !r9.some(t => /small screens|^bob/.test(t)), r9.join('\n'));
   check('what has no branch known here is counted as left out', /whose branch is not known here (is|are) left out/.test(await says()), await says());
+  // the strands above follow: a session with no line in the list steps back, and nothing moves
+  const strands = () => p.evaluate(() => [...document.querySelectorAll('#cv>section.sess[data-s]')].filter(e => e.querySelector('.lb')).map(e => ({ who: e.querySelector('.lb').innerText.split('\n')[0], off: e.classList.contains('fdq9'), y: Math.round(e.querySelector('.lb').getBoundingClientRect().top + document.querySelector('#scroll').scrollTop) })));
+  const st = await strands();
+  check('narrowed to a branch: the strands with nothing on it step back, the others stand', st.some(s => s.off && /^bob/.test(s.who)) && st.some(s => !s.off && !/^bob/.test(s.who)), JSON.stringify(st));
   await shots('branch');
+  await choose(/^On which branch$/, /^cart-fix$/);
+  r9 = await rowsNow();
+  check('narrowed to bob\u2019s branch: what bob did on it, as their computer says, and nothing of before', r9.length > 0 && r9.every(t => /^bob/.test(t)) && r9.some(t => /cart-fix\.ts/.test(t)), r9.join('\n'));
   await choose(/^On which branch$/, 'a branch not known here');
   r9 = await rowsNow();
-  check('bob\u2019s lines are said to be on a branch not known here, never on one', r9.some(t => /^bob/.test(t)) && !r9.some(t => /footer branch/.test(t)), r9.join('\n'));
+  check('what was done on no branch is said to be on one not known here, never on one', r9.some(t => /write the guide/.test(t)) && !r9.some(t => /footer branch|^bob/.test(t)), r9.join('\n'));
+  await choose(/^On which branch$/, /^cart-fix$/);
   await choose(/^What$/, 'Turns');
   check('nothing matches: said so, not that nothing happened', await until(async () => /Nothing that happened in web today matches what you chose/.test(await acct()) && !/Nothing happened in web today/.test(await acct()), 5), await acct());
   await shots('no-match');

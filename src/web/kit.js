@@ -128,6 +128,7 @@ const ghost=e=>{const r=e.getBoundingClientRect();if(!r.width||!r.height)return 
 /* (made ahead, while nothing goes on: the first thing that closes does not wait for it) */const rules=()=>{if(!SHEET){SHEET=new CSSStyleSheet;SHEET.replaceSync([...document.styleSheets].flatMap(s=>[...s.cssRules]).filter(r=>r.type!==5).map(r=>r.cssText).join('\n'))}};addEventListener('load',()=>setTimeout(()=>(window.requestIdleCallback||setTimeout)(rules),1500));
 const leave=(g,how,ms=180)=>{if(!g||C.still.matches||document.hidden)return;rules()
  const o=h('div',{'aria-hidden':'true',cls:'gone9'});o.inert=true;o.style.zIndex=g.z==='auto'?4:g.z;const R=o.attachShadow({mode:'closed'});R.adoptedStyleSheets=[SHEET];R.append(g.c);document.body.append(o);const all=[g.c,...g.c.querySelectorAll('*')];for(const[i,y]of g.tops)all[i].scrollTop=y;
+ /* (the picture of it begins no movement of its own again: a strand that had drawn itself stands drawn) */for(const x of g.c.getAnimations({subtree:true}))if(x.effect.getComputedTiming().endTime!==Infinity)x.finish();
  const a=g.c.animate(HOW[how],{duration:ms,easing:'cubic-bezier(.4,0,.8,.4)',fill:'forwards'});a.onfinish=a.oncancel=()=>o.remove()};
 K.leave=(e,how,ms)=>e&&leave(ghost(e),how,ms);
 /* what opens over the page comes down from the line it hangs on */K.come=(e,up,gone=0)=>{if(!e||C.still.matches||gone>=MS)return;/* (`up`: it stands over what opened it, and rises from there. `gone`: how long it has been coming, where it is drawn anew on its way) */const a=go(e,[{clipPath:up?'inset(100% 0 0 0)':'inset(0 0 100% 0)'},{clipPath:'inset(0 0 0 0)'}],MS);if(gone)a.currentTime=gone};
@@ -160,6 +161,11 @@ const hush=()=>{clearTimeout(wait);if(tip?.classList.contains('on'))warm=perform
 const near=e=>{const t=e.target.closest?.('[data-tip]');if(t===over)return;if(t&&t===shut)return;shut=null;if(!t){hush();return}const on=tip?.classList.contains('on')||performance.now()-warm<300;clearTimeout(wait);over=t;if(on)show();else wait=setTimeout(show,e.type==='focusin'?0:420)};
 addEventListener('pointerover',e=>{if(e.pointerType!=='touch')near(e)});addEventListener('focusin',e=>{if(e.target.matches?.(':focus-visible'))near(e)});addEventListener('focusout',hush);
 addEventListener('pointerdown',()=>{shut=over;hush()},true);addEventListener('scroll',hush,true);addEventListener('blur',hush);addEventListener('keydown',e=>{if(e.key==='Escape'){shut=over||shut;hush()}},true);
+
+/* a press that was not taken, as the button had only just come to where the pointer is (page.js, SLID): the button says
+   so itself, at once. Without it the page would look as if it had not heard */
+K.moved=b=>setTimeout(()=>{/* (after the press itself, which sends any label away) */if(!b.isConnected)return;hush();over=b;if(!tip){tip=h('div',{id:'tip9','aria-hidden':'true'});document.body.append(tip)}tip.replaceChildren('This just moved here. Press again.');tip.classList.add('jump');place();void tip.offsetWidth;tip.classList.add('on');
+ b.animate([{outline:'2px solid currentColor',outlineOffset:'3px'},{outline:'2px solid transparent',outlineOffset:'3px'}],{duration:900,easing:'ease-in'});const me=tip.firstChild;setTimeout(()=>{if(tip.firstChild===me&&over===b)hush()},2600)},0);
 
 /* ---------- actions ---------- */
 /* pressed: the icon makes its movement once more, whatever the pointer does */

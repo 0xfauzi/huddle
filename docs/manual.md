@@ -90,7 +90,7 @@ A `prompt` event says only that a prompt was submitted. A `tool` event has the t
 `write`, `shell`, `search`, `web`, `subagent`, `mcp`, `todo` or `other`) and a target: for a file tool, the file's
 path relative to the repository root; for a shell tool, a command kind such as `git push`, `cargo test` or `other`.
 Other classes have no target. Each event also has the session's name from before any title renamed it, the agent, the
-repository and the time. Which agents send which events: [docs/agent-capabilities.md](agent-capabilities.md#activity-capture-phase-1).
+repository, the branch if its name is plain, and the time. Which agents send which events: [docs/agent-capabilities.md](agent-capabilities.md#activity-capture-phase-1).
 
 **What is never captured:** prompt text, command lines, file contents, tool output, search patterns, URLs and queries,
 and paths outside the repository (such a call is logged with its class and no target). The names of files inside the
@@ -475,7 +475,7 @@ longer (up to 0.7 s here), as its snapshot stores the whole tree. Details: [DESI
 - **A menu bar icon** on macOS shows who is online and what they are doing.
 - **An activity log.** Each session's hooks log what it does as metadata only: session start and end, that a prompt
   was submitted, each tool call with its tool name, its class (read, edit, shell, ...) and its target (a path inside the
-  repository, or a command kind such as `cargo test`), and stops. Never prompt text, command lines, file contents or
+  repository, or a command kind such as `cargo test`), stops, and the branch it was on. Never prompt text, command lines, file contents or
   tool output. `huddle watch` follows it and `huddle digest` sums it up, with a warning when two people's sessions
   edit the same file. Teammates' machines get the events of the sessions their projects let them see, history
   included, and drop them when they lose sight of them. Set `[activity] capture = false` to log nothing. See

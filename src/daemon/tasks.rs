@@ -43,6 +43,8 @@ pub(super) struct State {
     asked_at: Vec<i64>,
     /// Whether each teammate's computer heard from since this Huddle started takes tasks (`tasks_heard`).
     takes: BTreeMap<EndpointId, bool>,
+    /// Who is in the team and its projects, as last saved (`tasks_team`).
+    team: Vec<String>,
 }
 
 /// What a surface asks for: the page (`POST /api/tasks`), the command line and agents' tools (`Request::Task`).
@@ -150,6 +152,20 @@ impl Daemon {
         let mut t = self.tasks.lock().unwrap();
         t.seq += 1;
         t.changed.notify_waiters();
+    }
+
+    /// The team was saved: who is in a project decides what its tasks say (someone taken out: nothing more comes or goes
+    /// for theirs), so a change of it is a change of the tasks. Called with `inner` held.
+    pub(super) fn tasks_team(&self, team: Option<&crate::team::TeamState>) {
+        let now: Vec<String> = team.map_or_else(Vec::new, |t| {
+            t.projects.values().map(|p| p.sig.clone()).chain(t.members.values().map(|m| m.sig.clone())).collect()
+        });
+        let mut t = self.tasks.lock().unwrap();
+        if t.team != now {
+            t.team = now;
+            t.seq += 1;
+            t.changed.notify_waiters();
+        }
     }
 
     /// How many times tasks changed since this Huddle started, and what wakes on the next change (the page's stream).

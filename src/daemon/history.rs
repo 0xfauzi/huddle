@@ -339,7 +339,7 @@ fn held_turn(session: &str, t: &live::EarlierTurn) -> h::TurnFull {
 
 /// The work tree of a folder: the git repository it is in, unless that is the home folder or above it.
 /// The branch a checkout is on, from its HEAD file (no git process): None when HEAD is detached or cannot be read.
-fn head_branch(work: &Path) -> Option<String> {
+pub(super) fn head_branch(work: &Path) -> Option<String> {
     let mut git = work.join(".git");
     if git.is_file() {
         // A worktree: `.git` names the folder that holds its HEAD.
@@ -1892,7 +1892,7 @@ mod tests {
 
     fn tool(repo: &Path, call: &str, failed: bool) -> HookCall {
         HookCall {
-            activity: Some(ActivityInput { tool: Some("Bash".into()), targets: Vec::new() }),
+            activity: Some(ActivityInput { tool: Some("Bash".into()), targets: Vec::new(), on: None }),
             claude: Some(Box::new(ClaudeFacts { drive_epoch: None, tool_failed: failed, permission_mode: None })),
             seen: Some(SeenCall {
                 tool_use_id: call.into(),
@@ -1932,6 +1932,7 @@ mod tests {
                 tool: None,
                 class: None,
                 target: None,
+                branch: None,
             },
         };
         let (start, prompt, end, again) = (ev(1, "start"), ev(2, "prompt"), ev(3, "end"), ev(4, "start"));
@@ -2122,6 +2123,7 @@ mod tests {
                 tool: class.map(|_| "Edit".into()),
                 class: class.map(str::to_string),
                 target: target.map(str::to_string),
+                branch: None,
             },
         };
         d.inner

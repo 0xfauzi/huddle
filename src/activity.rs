@@ -134,7 +134,8 @@ pub fn command_kinds() -> &'static BTreeSet<String> {
 }
 
 /// One event as it goes between machines. No field holds free text: label and agent are slugs, repo is a repo_key,
-/// tool matches `[A-Za-z0-9_.:-]`, and target is a repo-relative path or a command kind from [`command_kinds`].
+/// tool matches `[A-Za-z0-9_.:-]`, target is a repo-relative path or a command kind from [`command_kinds`], and branch
+/// is a name without spaces, of letters, digits and `/._-+#@=` ([`plain_branch`]).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct WireEvent {
     /// An opaque id: a ULID made by the origin. Never the agent's key.
@@ -158,6 +159,10 @@ pub struct WireEvent {
     pub class: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub target: Option<String>,
+    /// The branch its folder was on then, if its name is plain ([`plain_branch`]). Older builds send none and leave out
+    /// what they are sent. For the page only: nothing an agent reads says it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub branch: Option<String>,
 }
 
 /// An event as stored and shown here.
@@ -231,7 +236,13 @@ pub fn tidy(mut ev: WireEvent, now: i64, keep_ms: i64) -> Option<WireEvent> {
     if ev.target.as_deref().is_some_and(|t| !ev.class.as_deref().is_some_and(|c| valid_target(c, t))) {
         ev.target = None;
     }
+    ev.branch = ev.branch.filter(|b| plain_branch(b));
     Some(ev)
+}
+
+/// Whether a branch's name is one the log keeps: 1 to 100 letters, digits and `/._-+#@=`. Any other is left out.
+pub fn plain_branch(s: &str) -> bool {
+    (1..=100).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_alphanumeric() || b"/._-+#@=".contains(&b))
 }
 
 /// A tool's name as the log keeps it: `mcp:<server>:<tool>` for an MCP tool Claude Code names `mcp__<server>__<tool>`,
@@ -471,7 +482,7 @@ pub fn reduce(agent: &str, ev: &str, payload: &Value, cwd: Option<&Path>) -> Opt
         "shell" => targets.extend(shell_command(&input).map(|c| command_kind(&c))),
         _ => {}
     }
-    Some(ActivityInput { tool: Some(tool), targets })
+    Some(ActivityInput { tool: Some(tool), targets, on: None })
 }
 
 /// A tool call's input, wherever the agent's hook payload puts it.
@@ -1101,12 +1112,19 @@ mod tests {
             tool: Some("Edit".into()),
             class: Some("edit".into()),
             target: Some("src/lib.rs".into()),
+            branch: None,
         }
     }
 
     #[test]
     fn tidy_keeps_only_what_a_well_formed_event_can_hold() {
         let (now, keep) = (1_000_500, 1_000);
+        // A branch: a plain name, or none. An older build's event, which has none, is the same event.
+        for (b, kept) in [("feat/login-2", true), ("a b", false), ("x\u{202e}y", false), ("", false)] {
+            let e = WireEvent { branch: Some(b.into()), ..wire(1) };
+            assert_eq!(tidy(e, now, keep).unwrap().branch.as_deref(), kept.then_some(b));
+        }
+        assert!(!serde_json::to_string(&wire(1)).unwrap().contains("branch"));
         let ok = tidy(wire(1), now, keep).unwrap();
         // The repository as projects list it.
         assert_eq!(ok.repo.as_deref(), Some("acme/api"));

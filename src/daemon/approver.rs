@@ -801,6 +801,7 @@ mod tests {
                 tool: None,
                 class: None,
                 target: None,
+                branch: None,
             },
         };
         let put = |e| w.b.inner.lock().unwrap().store.activity_insert(&[e]).unwrap();
