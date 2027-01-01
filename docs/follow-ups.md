@@ -95,8 +95,6 @@ or keeps someone out. Everything else is written here and does not hold anything
   alice can answer" also when carol may. The host's info would have to carry it to every guest.
 - In a window 640 px high a second thing that waits stands under the edge while a request is open. The request comes first
   there; the rest is reached by scrolling the side.
-- As a guest joins again, the first line of the side stands over "Sees" under their name for about 0.2 s, until the
-  strands' row has its new height.
 - A teammate's session is drawn twice: on its own page (`P9.outside`) and, for one of many files opened from the day, by
   its folders (`HUD.screens.theirs`), whose times are those of the turn, not of the file. The second has its own place in
   the way back and in the checks of large projects, so making them one is a piece of work of its own.
