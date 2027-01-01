@@ -533,7 +533,8 @@ join") and may not watch it yet, it is told as "alice asks to join api-claude", 
 the session's page, with Let them watch. Once they may watch, however they were let in, it waits no more, and nor does
 anything else they asked for the same: a second ask, or an ask to look at it. An ask with words of its own sent after
 they were let in is a message ("alice wrote to you"), which waits until it is seen. When the session ends, no ask about it
-waits. That someone opened the twelve words waits for five minutes at most, and not once they were compared.
+waits. An ask to go on for longer is over once every right they use was given anew, by the ask or any other way. That
+someone opened the twelve words waits for five minutes at most, and not once they were compared.
 
 What waited is kept for the report (`foryou-waited` in Huddle's folder: the kind, the end of its id, who it came from, when
 it began and when it stopped, never what it said): the end of `huddle doctor` and of the report lists the last 200.

@@ -84,6 +84,8 @@ pub(super) struct State {
 struct Lasts {
     until: i64,
     given: i64,
+    /// When it was given.
+    at: i64,
 }
 
 impl Lasts {
@@ -134,7 +136,11 @@ impl Daemon {
             .filter(|h| grant::may_use(&ctx, std::slice::from_ref(h), person, machine, right, sref, now).is_ok())
             .map(|h| {
                 let b = &h.signed.body;
-                Lasts { until: grant::effective_expiry(b, h.received_at), given: b.expires_at - b.issued_at }
+                Lasts {
+                    until: grant::effective_expiry(b, h.received_at),
+                    given: b.expires_at - b.issued_at,
+                    at: b.issued_at,
+                }
             })
             .max_by_key(|l| l.until)
     }
@@ -177,7 +183,11 @@ impl Daemon {
         let domain = grant::domain(g.team.as_ref()?);
         let (s, at, reason) = g.store.grant(&domain, id).ok().flatten()?;
         let until = grant::effective_expiry(&s.body, at);
-        (reason.is_none() && now >= until).then_some(Lasts { until, given: s.body.expires_at - s.body.issued_at })
+        (reason.is_none() && now >= until).then_some(Lasts {
+            until,
+            given: s.body.expires_at - s.body.issued_at,
+            at: s.body.issued_at,
+        })
     }
 
     /// `rights` of `person`, a guest on `machine`, end in `session` with the grant `id`: remembered if its time ran
@@ -342,14 +352,38 @@ impl Daemon {
         }
     }
 
+    /// Who asked to go on and was given it since another way than by the ask (on the session's page, or in Who may do
+    /// what): every right they use, or used until it ran out, was given anew after they asked. Their ask is answered, as
+    /// their own page takes it to be.
+    fn longer_given_since(&self) -> Vec<(Who, i64)> {
+        let now = util::now_ms();
+        let (asked, over) = {
+            let st = self.longer.lock().unwrap();
+            (st.asked.clone(), st.over.clone())
+        };
+        let given = |((session, person), (at, machine)): &(Who, (i64, EndpointId))| {
+            let (repo, guests) = self.longer_guests(session);
+            let mut rights: Vec<Right> =
+                guests.into_iter().filter(|(p, m, _)| p == person && m == machine).flat_map(|(.., r)| r).collect();
+            rights.extend(
+                over.get(&(session.clone(), person.clone())).into_iter().flat_map(|o| o.rights.iter().copied()),
+            );
+            let sref = SessionRef { session: session.clone(), repo };
+            let anew = |r: &Right| self.longer_lasts(person, machine, *r, &sref, now).is_some_and(|l| l.at > *at);
+            !rights.is_empty() && rights.iter().all(anew)
+        };
+        asked.into_iter().filter(given).map(|(who, (at, _))| (who, at)).collect()
+    }
+
     /// Who asks to go on in a live session here, and since when.
     pub(super) fn longer_waits(&self) -> Vec<(String, String, i64)> {
         let live: Vec<String> = {
             let st = self.joined.lock().unwrap();
             st.hosted.keys().cloned().collect()
         };
+        let given = self.longer_given_since();
         let mut st = self.longer.lock().unwrap();
-        st.asked.retain(|(s, _), _| live.contains(s));
+        st.asked.retain(|who, (at, _)| live.contains(&who.0) && !given.iter().any(|(w, t)| w == who && t == at));
         st.over.retain(|(s, _), _| live.contains(s));
         st.asked.iter().map(|((s, p), (at, _))| (s.clone(), p.clone(), *at)).collect()
     }
@@ -599,7 +633,7 @@ impl Daemon {
             }
             heard = heard.max(at);
             if live.is_none_or(|l| l.until < until) {
-                live = Some(Lasts { until, given: b.expires_at - b.issued_at });
+                live = Some(Lasts { until, given: b.expires_at - b.issued_at, at: b.issued_at });
             }
         }
         (live, if live.is_some() { None } else { ended }, heard)
@@ -699,7 +733,7 @@ mod tests {
     #[test]
     fn the_end_is_said_in_time_and_never_for_most_of_a_short_right() {
         let min = 60_000;
-        let l = |given: i64, left: i64| Lasts { until: left * min, given: given * min }.soon(0);
+        let l = |given: i64, left: i64| Lasts { until: left * min, given: given * min, at: 0 }.soon(0);
         // An invitation's 8 hours: half an hour before.
         assert!(!l(480, 31));
         assert!(l(480, 30));
@@ -780,6 +814,21 @@ mod tests {
     fn held(w: &World) -> usize {
         let domain = grant::domain(&w.a.team_state().unwrap());
         w.a.inner.lock().unwrap().store.grants(&domain).unwrap().len()
+    }
+
+    #[tokio::test]
+    async fn an_ask_is_answered_by_the_right_given_anew_in_any_way() {
+        let w = world();
+        grant(&w, "bob");
+        live(&w).await;
+        bob_in(&w).await;
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        w.a.take_longer(w.b.key.public(), "bob", &w.id, "ask");
+        assert_eq!(w.a.longer_waits().len(), 1);
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        // Not by the ask: as from Who may do what, or the session's page.
+        grant(&w, "bob");
+        assert!(w.a.longer_waits().is_empty());
     }
 
     #[tokio::test]
