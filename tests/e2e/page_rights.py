@@ -566,7 +566,7 @@ def part_rules():
         P.see("alice", "Disabled on this machine", ms=20000)
         P.click("alice", "Enforced on this machine", role="switch", loose=True)
         P.see("alice", "Disabled on this machine", ms=20000, not_=True)
-        P.check("the rules count here again, with no window", not P.code_shown("alice", ms=800) and until(lambda: "on on this machine" in P.cli("alice", "gate", "show"), 20))
+        P.check("the rules count here again, with no window", not P.code_shown("alice", ms=800) and until(lambda: "enabled on this machine" in P.cli("alice", "gate", "show"), 20))
     except Step as e:
         P.check("the part ran to its end", False, e)
     finally:
