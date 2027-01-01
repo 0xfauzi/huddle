@@ -74,9 +74,10 @@ function sr(q){srQ.push(...q);if(srT)return;const t0=Date.now();srLog=srLog.filt
 
 /* WHAT HAPPENED ONCE (who came in, the wheel, what became of a suggestion) is told to the pages open then. A page loaded
    again, or whose link to Huddle broke, asks for what was told meanwhile: the number of the last one a page of this tab
-   said is kept in the tab for a minute. What waits needs none of it: a page opened says what waits. */
-let spoke=0,known9=false;const LAST9='huddle.told';try{const l=JSON.parse(sessionStorage.getItem(LAST9)||'null');if(l&&Date.now()-l.at<60000){T.said=spoke=l.seq;known9=true}}catch(e){}
-addEventListener('pagehide',()=>{try{sessionStorage.setItem(LAST9,JSON.stringify({seq:spoke,at:Date.now()}))}catch(e){}});
+   said goes with what a reload comes back to (page.js, API.keep), and counts for a minute. What waits needs none of it:
+   a page opened says what waits. */
+let spoke=0,known9=false;{const l=HUD.boot?.again?.told;if(l&&Number.isInteger(l.seq)&&Date.now()-l.at<60000){T.said=spoke=l.seq;known9=true}}
+T.kept=()=>({seq:spoke,at:Date.now()});
 const named9=L=>(L||[]).map(t=>t.named?{...t,title:t.named}:t);
 /* where the screen in view draws it, its words are there to read: the title is said, not the words again */
 const words9=L=>{const here=t=>document.visibilityState==='visible'&&t.places.includes(place());
