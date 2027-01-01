@@ -26,6 +26,8 @@ page_team.py last
 page_rights_ui.py
 page_start.py first stay
 page_start.py second
+page_start.py states third nowindow late
+page_start.py again relay twowin morning
 firstrun.py list
 firstrun.py groups
 page_messages.py screens

@@ -275,7 +275,7 @@ def part_old():
         P.see("carol", "Claude Code is not on this computer.")
         ev(P, "carol", "HUD.state.agentsFound=['codex'];HUD.core.redraw();1")
         P.check("without Claude Code, a computer with Codex is told how a Codex session goes live",
-                "Codex is here, and starts in its own terminal" in P.text("carol"), P.text("carol")[:800])
+                until(lambda: "Codex is here, and starts in its own terminal" in P.text("carol"), 10), P.text("carol")[:800])
         P.shot("carol", "codex-only")
         ev(P, "carol", "__f();1")
         P.click("carol", "Back")
