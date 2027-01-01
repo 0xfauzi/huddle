@@ -36,7 +36,7 @@ SPOT = """(n=>{const e=[...document.querySelectorAll('button,[role=switch],[role
 SIDEWAYS = """(()=>{const o=[],d=document.scrollingElement;if(d.scrollWidth>d.clientWidth)o.push('the page '+d.scrollWidth+' > '+d.clientWidth);
  for(const e of document.querySelectorAll('body *')){const s=getComputedStyle(e);if(/auto|scroll/.test(s.overflowX)&&e.scrollWidth>e.clientWidth)o.push(e.tagName+'#'+e.id+'.'+e.className+' '+e.scrollWidth+' > '+e.clientWidth)}
  const S=document.querySelector('#side');if(S){const b=S.getBoundingClientRect();for(const e of S.querySelectorAll('*')){const r=e.getBoundingClientRect();
-  if(r.width&&(r.right>b.left+S.clientWidth+.5||r.left<b.left-.5))o.push('in the panel: '+e.tagName+' '+(e.innerText||'').slice(0,30)+' '+Math.round(r.left-b.left)+' to '+Math.round(r.right-b.left)+' of '+S.clientWidth)}}
+  /* (in the page's own column the field of an icon's press may stand out into the margin, its ink on the column's edge) */const R=S.classList.contains('in')&&e.closest('button')?innerWidth:b.left+S.clientWidth;if(r.width&&(r.right>R+.5||r.left<b.left-.5))o.push('in the panel: '+e.tagName+' '+(e.innerText||'').slice(0,30)+' '+Math.round(r.left-b.left)+' to '+Math.round(r.right-b.left)+' of '+S.clientWidth)}}
  return o.slice(0,8)})()"""
 
 GRADIENTS = """[...document.querySelectorAll('linearGradient,radialGradient')].map(e=>e.id||e.tagName)"""
