@@ -185,7 +185,7 @@ def body():
     P.open_huddle("alice")
     project("alice")
     until(lambda: row("alice", "api-codex"), 15)
-    t = codex_side("Only you see")
+    t = codex_side("Let bob watch")
     P.check("a Codex session that runs: how to let bob into it, no path, no jargon", "Let bob watch" in t and plain(t), t)
     P.open_huddle("alice")
     project("alice")
