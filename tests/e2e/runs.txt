@@ -88,8 +88,10 @@ session_last.py
 workspace.py
 safety.py guest project revoke handed removed agent site
 safety.py client
+safety.py client_both
 lines.py
 safety.py runout
+safety.py runout_both
 robot_team.py --seed 6 --steps 30
 passkeys.py
 tasks.py

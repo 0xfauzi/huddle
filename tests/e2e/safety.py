@@ -452,12 +452,29 @@ def project(h):
     return next(json.dumps(p["body"]) for p in h.frames("state")[-1]["state"]["projects"].values())
 
 
-def part_runout():
+def offer(P, button="Let drive"):
+    P.click("alice", button, ms=30000)
+    code = P.code_shown("alice", ms=6000)
+    if code:
+        P.answer_window("alice", code)
+    time.sleep(1)
+
+
+def let_write(P):
+    offer(P, "bob: Writes to Claude")
+
+
+def writing(name, people):
+    """Huddles as they come today, where several write at once; the other parts stand in for older ones, with one wheel."""
+    return S.Part(name, people, write=True)
+
+
+def part_runout(together=False):
     """bob's right to drive runs out (two minutes, the shortest Huddle gives) while his turn runs."""
     def go(P):
         t0 = time.time()
         L.live_pair(P, drive_for="2m")
-        L.let_drive(P)
+        L.let_drive(P) if not together else let_write(P)
         end = max(g["expires_at"] for g in rows(grants_of(P)) if g["right"] == "drive") / 1000
         sid = L.ev(P, "bob", "HUD.wheelCtx.sid()")
         L.send(P, "bob", "Think long\nSLEEP: 150000\nRUN: echo after-the-end")
@@ -478,10 +495,10 @@ def part_runout():
         for what in ("words that wait", "words after the end"):
             P.check(f"bob's {what} never reach Claude Code", not stream_has(P, what))
         P.says_true("bob", "ran out")
-    return L.run("runout", {"alice": "mbp", "bob": "xps"}, go)
+    return L.run("runout" + "_both" * together, {"alice": "mbp", "bob": "xps"}, go, writing if together else None)
 
 
-def part_client():
+def part_client(together=False):
     def go(P):
         L.live_pair(P)
         sid = L.ev(P, "bob", "HUD.wheelCtx.sid()")
@@ -561,11 +578,7 @@ def part_client():
         h.send(sign="input", body=prompt("drive", "bob", drive, j["epoch"]), text="bobs prompt without the wheel " + X)
         time.sleep(2)
         P.check("a prompt of bob's without the wheel does not go in", not stream_has(P, "bobs prompt without the wheel"))
-        P.click("alice", "Let drive", ms=30000)
-        code = P.code_shown("alice", ms=6000)
-        if code:
-            P.answer_window("alice", code)
-        time.sleep(1)
+        let_write(P) if together else offer(P)
         h.wire("together", frame={"k": "wheel", "session": sid, "what": "take"})
         may = lambda: [x["view"] for x in h.frames("join_state") if x["view"]["you"] == "driver" or x["view"].get("write")]
         P.check("offered the wheel, bob's client takes it", until(may, 10), h.frames("join_state")[-1:])
@@ -635,10 +648,11 @@ def part_client():
         P.check("a frame that is no frame ends the connection", until(h.closed, 10), h.got[-2:])
         h.end()
         P.check("alice's Huddle and session go on", "Send to Claude" in P.text("alice") and "alice" in P.cli("alice", "team"), P.text("alice")[-400:])
-    return L.run("client", {"alice": "mbp", "bob": "xps", "carol": "nuc"}, go)
+    return L.run("client" + "_both" * together, {"alice": "mbp", "bob": "xps", "carol": "nuc"}, go, writing if together else None)
 
 
-PARTS = {"client": part_client, "runout": part_runout, "guest": part_guest, "project": part_project, "revoke": part_revoke, "handed": part_handed, "removed": part_removed, "agent": part_agent, "site": part_site}
+PARTS = {"client": part_client, "runout": part_runout,
+         "client_both": lambda: part_client(True), "runout_both": lambda: part_runout(True), "guest": part_guest, "project": part_project, "revoke": part_revoke, "handed": part_handed, "removed": part_removed, "agent": part_agent, "site": part_site}
 
 if __name__ == "__main__":
     names = sys.argv[1:] or list(PARTS)
