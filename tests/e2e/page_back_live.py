@@ -1597,11 +1597,15 @@ def part_outopen():
 
 
 def part_leftend():
-    """bob left, then alice ends it: his page says that it ended, and not that he may join again."""
+    """bob left, then alice ends it: his page says that it ended, and not that he may join again; on alice's his strand stays as long as it was."""
     def go(P):
         live_pair(P)
+        send(P, "alice", "Hello")
+        P.see("bob", "fake reply to: Hello", ms=30000)
+        time.sleep(3)
         P.click("bob", "Leave")
         P.see("bob", "until you join again", ms=15000)
+        time.sleep(5)
         P.click("alice", "End session")
         time.sleep(0.5)  # (pressed once it stands)
         P.click("alice", "End it")
@@ -1609,6 +1613,15 @@ def part_leftend():
         t = body(P, "bob")
         P.check("one who left before it ended reads that it ended, with no way back into it",
                 "until you join again" not in t and "Join again" not in t, t[:600])
+        # where his strand ends on alice's page is a time in the session: an hour later it stands where it stood
+        ends = """(()=>{const i=document.createElement('i');i.style.color=HUD.core.col('bob');document.body.append(i);const c=getComputedStyle(i).color;i.remove();
+          return Math.round(Math.max(0,...[...document.querySelectorAll('#braid path')].filter(e=>{const s=getComputedStyle(e);return s.fill===c||s.stroke===c}).map(e=>{const r=e.getBBox();return r.x+r.width})))})()"""
+        time.sleep(2)
+        was = P.do("alice", "eval", js=ends)
+        P.do("alice", "eval", js="(()=>{const n=Date.now.bind(Date);Date.now=()=>n()+36e5;HUD.core.redraw()})(),1")
+        time.sleep(1.5)
+        now = P.do("alice", "eval", js=ends)
+        P.check("the strand of one who left ends where they left, also an hour after the session ended", was and abs(was - now) <= 2, [was, now])
     return run("leftend", {"alice": "mbp", "bob": "xps"}, go)
 
 

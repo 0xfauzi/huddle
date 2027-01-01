@@ -2352,7 +2352,7 @@ header.finding9~#scroll,header.finding9~#dock{opacity:.28;transition:opacity .2s
 #plm9{position:fixed;left:0;right:0;top:var(--hd9,58px);z-index:20;background:var(--bg);padding:10px 28px 22px 68px;display:flex;flex-wrap:wrap;gap:10px 28px;max-height:60vh;overflow:auto;border-bottom:1.5px solid var(--ink)}
 #plm9 b{font-size:22px;line-height:32px;letter-spacing:-.03em;font-weight:600}#plm9 button{color:var(--mid)}#plm9 button:is(:hover,:focus-visible){color:var(--ink)}#plm9 span{font-size:13px;margin-left:6px}
 header.more9h~#scroll{opacity:.28;transition:opacity .2s}
-@media(max-width:899px){header.kl9{align-items:center}#plist>button[aria-pressed]{position:relative;top:-2px}#plist{flex-wrap:nowrap;align-items:center}#plm9{padding:10px 16px 18px}#where .wa9{display:inline-flex;vertical-align:middle;margin:-12px 0}}
+@media(max-width:899px){header.kl9{align-items:center}#plist>button[aria-pressed]{position:relative;top:-2px}#plist{flex-wrap:nowrap;align-items:center}#plm9{padding:10px 16px 18px}#where .wa9{display:inline-flex;vertical-align:middle;margin:-12px 0;position:relative;z-index:1/* (its icons reach under the line, where an ended session's first words have a ground of their own) */}}
 header.kl9>.kb9,header .kl9>.kb9,header .kl9>.told9a .kb9{align-self:center;margin-top:0;margin-bottom:0;transform:none}#waits>.k.k{min-width:min(180px,100%)}
 #waits.f3 .d9:not(.dl9){display:none}/* (short of room, a time that is no deadline gives way first) */
 /* lines not shown: how many; in File a press brings them */
