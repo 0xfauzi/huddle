@@ -44,3 +44,8 @@ or keeps someone out. Everything else is written here and does not hold anything
   with many it takes tens of seconds to hear one of them. Four words are not held up by it any more (`net::Lan`). A team
   link still is, when its maker is off and another computer of the team, whose address the link does not carry, is to let
   one in. Letting all of a large team answer each question would fill a Wi-Fi with multicast.
+- In a window 640 px high: with four people the box that asks lies over the last name; the page of a session that ended,
+  Start a session and the words to compare need a scroll to their last line.
+- Escape does not go back from Start a session, and a long folder's path is cut in its field there.
+- While Claude Code is closing, a guest's page still looks live for that moment.
+- The headline of Who may do what goes from one line to two as rights are given, and what is under it moves with it.

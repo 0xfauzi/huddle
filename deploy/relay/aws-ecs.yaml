@@ -21,7 +21,7 @@ Parameters:
     Type: String
     Description: >-
       The relay image in your own registry, with its tag, for example
-      123456789012.dkr.ecr.eu-west-1.amazonaws.com/huddle-relay:0.1.11 (see the guide; no public image is used).
+      123456789012.dkr.ecr.eu-west-1.amazonaws.com/huddle-relay:0.1.12 (see the guide; no public image is used).
     AllowedPattern: "^\\S+$"
   CpuArchitecture:
     Type: String
