@@ -102,7 +102,84 @@ def run(P):
     return out
 
 
+class Older(S.Part):
+    def env(self, who):
+        e = super().env(who)
+        if who == "bob":
+            e["HUDDLE_TEST_NO_FEATURE"] = "together-v1"  # an older Huddle, as far as this goes
+        return e
+
+
+def shows(P, who, words):
+    """`who` writes and lets the others see the words."""
+    ev(P, who, "(()=>{const t=document.querySelector('#msg');t.focus();t.select();document.execCommand('insertText',false,%s);return 1})()" % json.dumps(words))
+    P.sees(who, "words")
+
+
+def draft():
+    """What is said of one who does not get the words: that their Huddle is too old only where it is, and that they are not
+    connected where that is all there is to say."""
+    import signal
+    import threading
+
+    def away():
+        P = S.Part("draft-away", {"alice": "mbp", "bob": "xps"})
+        try:
+            L.live_pair(P, drive=False)
+            for who, other, want in (("bob", "alice", "alice\u2019s computer is not connected now: nobody sees your words until it is back."),
+                                     ("alice", "bob", "bob is not connected now, and will see your words once back.")):
+                shows(P, who, WORDS)
+                P.check(f"{who} shows the words, {other} reads them", until(lambda: WORDS in P.text(other), 10), P.text(other)[-400:])
+                pid, said, old = P.pid(other), False, None
+                os.kill(pid, signal.SIGSTOP)  # (their computer sleeps)
+                try:
+                    end = time.time() + 16
+                    while time.time() < end:
+                        t = P.text(who)
+                        old = old or ("too old" in t and t)
+                        # (a link that stays away is said lost, in place of everything about it)
+                        if not said and (want in t or "lost the link to bob" in t or "link to alice\u2019s computer was lost" in t):
+                            said = True
+                            P.shot(who, f"{other}-away")
+                        time.sleep(0.25)
+                finally:
+                    os.kill(pid, signal.SIGCONT)
+                P.check(f"{other}'s computer asleep: {who}'s page never calls its Huddle too old", not old, (old or "")[-500:])
+                P.check("... and says what is so", said, P.text(who)[-500:])
+                if who == "bob":  # (long asleep, the link is said lost: he joins again)
+                    until(lambda: "Join again" in P.text("bob") or "not connected now" not in P.text("bob"), 30)
+                    time.sleep(2)
+                    if "Join again" in P.text("bob"):
+                        P.click("bob", "Join again")
+                        until(lambda: "Suggest to alice" in P.text("bob"), 20)
+        except Exception as e:
+            P.check("ran", False, f"{type(e).__name__}: {e}")
+        P.finish()
+        return P
+
+    def old():
+        P = Older("draft-old", {"alice": "mbp", "bob": "xps"})
+        try:
+            L.live_pair(P, drive=False)
+            P.check("bob's Huddle too old: alice reads so", until(lambda: "bob\u2019s Huddle is too old to show words as they are written" in P.text("alice"), 15), P.text("alice")[-600:])
+            P.check("... and not that he is not connected", "not connected" not in P.text("alice"))
+            P.shot("alice", "bob-old")
+        except Exception as e:
+            P.check("ran", False, f"{type(e).__name__}: {e}")
+        P.finish()
+        return P
+    out = []
+    ts = [threading.Thread(target=lambda f=f: out.append(f())) for f in (away, old)]
+    [t.start() for t in ts]
+    [t.join() for t in ts]
+    bad = [r for P in out for r in P.results if not r[1]]
+    print("draft: fine" if not bad else f"draft: {len(bad)} failed")
+    sys.exit(bool(bad) or len(out) < 2)
+
+
 if __name__ == "__main__":
+    if "draft" in sys.argv:
+        draft()
     P = S.Part("writing", {"alice": "mbp", "bob": "xps"})
     try:
         L.live_pair(P)

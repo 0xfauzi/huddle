@@ -502,7 +502,7 @@ impl Daemon {
                             .map(|r| r.last_seen + crate::daemon::sessions::FORGET_MS);
                         ("waits", String::new(), until)
                     }
-                    Some(Target::Remote { machine, machine_name, online, .. }) => {
+                    Some(Target::Remote { machine, online, .. }) => {
                         let rem = remotes.get(machine);
                         let takes_files = rem.is_some_and(|r| r.presence.has(crate::files::FEATURE));
                         match rem.and_then(|r| r.presence.inbound) {
@@ -510,14 +510,14 @@ impl Daemon {
                             // A person's own page: what they hold or refuse is their agents' mail, never what a
                             // teammate writes to them.
                             _ if rec.agent == "person" && !b.files.is_empty() && !takes_files => {
-                                ("refused", format!("{machine_name} runs an older Huddle that takes no files."), None)
+                                ("refused", format!("{}\u{2019}s Huddle is too old to take files.", rec.person), None)
                             }
                             _ if rec.agent == "person" => ("now", String::new(), None),
                             Some(Policy::Refuse) => {
                                 ("refused", format!("{} does not take messages from you.", rec.person), None)
                             }
                             _ if !b.files.is_empty() && !takes_files => {
-                                ("refused", format!("{machine_name} runs an older Huddle that takes no files."), None)
+                                ("refused", format!("{}\u{2019}s Huddle is too old to take files.", rec.person), None)
                             }
                             // The same answer `huddle who` and list_team give (reach.rs).
                             _ => match crate::daemon::reach::remote_will(

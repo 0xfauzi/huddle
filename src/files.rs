@@ -436,10 +436,9 @@ impl Quota {
 }
 
 /// For a recipient whose engine can't take files: the message's text with them written out in it, as fenced blocks,
-/// if all of it fits in `max` bytes.
-pub fn inline(body: &str, files: &[Attachment], recipient: &str, max: usize) -> Option<String> {
-    let mut out =
-        format!("{body}\n\n({recipient} runs an older Huddle that can't take files, so they are written out below.)");
+/// if all of it fits in `max` bytes. `why`: why they are not files there.
+pub fn inline(body: &str, files: &[Attachment], why: &str, max: usize) -> Option<String> {
+    let mut out = format!("{body}\n\n({why}, so the files are written out below.)");
     for f in files {
         let longest = f.content.split(|c| c != '`').map(str::len).max().unwrap_or(0);
         let fence = "`".repeat(longest.max(2) + 1);
@@ -866,8 +865,8 @@ mod tests {
     #[test]
     fn inlined_files_keep_their_fences_and_fit_or_dont() {
         let files = vec![file("a.md", "```rust\nfn x() {}\n```\n"), file("b.txt", "plain")];
-        let out = inline("see these", &files, "bob/api", 64 * 1024).unwrap();
-        assert!(out.starts_with("see these\n\n(bob/api runs an older Huddle"), "{out}");
+        let out = inline("see these", &files, "The Huddle of bob/api is too old to take files", 64 * 1024).unwrap();
+        assert!(out.starts_with("see these\n\n(The Huddle of bob/api is too old"), "{out}");
         assert!(out.contains("a.md:\n````\n```rust\nfn x() {}\n```\n````"), "{out}");
         assert!(out.ends_with("b.txt:\n```\nplain\n```"), "{out}");
         assert_eq!(inline("x", &[file("a", &"y".repeat(100))], "bob/api", 100), None);

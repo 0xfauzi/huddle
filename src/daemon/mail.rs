@@ -509,7 +509,7 @@ impl Daemon {
                         self.deliver_offline(&mut g, r.as_ref(), vec![msg.clone()], wake)
                     }
                     Target::Remote { machine, .. } => {
-                        let takes_files = remotes.get(&machine).is_some_and(|r| r.presence.has(files::FEATURE));
+                        let takes_files = remotes.get(&machine).map(|r| r.presence.has(files::FEATURE));
                         match for_machine(msg.clone(), takes_files) {
                             Ok(m) => {
                                 msg = m;
@@ -1855,16 +1855,22 @@ fn mirror_copy(msg: &Message) -> Message {
 
 /// A message as it goes to a teammate's machine. One whose engine doesn't take files (its presence doesn't say so)
 /// would drop them without a word: they are written out in the text instead, if that fits, and otherwise it isn't sent.
-fn for_machine(mut msg: Message, takes_files: bool) -> Result<Message, String> {
-    if msg.files.is_empty() || takes_files {
+/// `takes_files`: None where it was never heard from, which says nothing of its age.
+fn for_machine(mut msg: Message, takes_files: Option<bool>) -> Result<Message, String> {
+    if msg.files.is_empty() || takes_files == Some(true) {
         return Ok(msg);
     }
-    match files::inline(&msg.body, &msg.files, &msg.to, MAX_BODY) {
+    let why = match takes_files {
+        Some(_) => format!("The Huddle of {} is too old to take files", msg.to),
+        None => format!("{} was never reached from here", msg.to),
+    };
+    match files::inline(&msg.body, &msg.files, &why, MAX_BODY) {
         Some(body) => {
             (msg.body, msg.files) = (body, Vec::new());
             Ok(msg)
         }
-        None => Err(format!("{} needs to update Huddle to receive files", msg.to)),
+        None if takes_files.is_none() => Err(format!("{why}: it takes files once it was")),
+        None => Err(why),
     }
 }
 
@@ -3094,19 +3100,19 @@ mod tests {
             place: None,
         };
         // An engine that takes files gets them as they are.
-        assert_eq!(for_machine(msg("port = 1"), true).unwrap().files.len(), 1);
+        assert_eq!(for_machine(msg("port = 1"), Some(true)).unwrap().files.len(), 1);
         // One that doesn't: written out in the text, as nothing it doesn't know would be dropped.
-        let sent = for_machine(msg("port = 1"), false).unwrap();
+        let sent = for_machine(msg("port = 1"), Some(false)).unwrap();
         assert!(sent.files.is_empty());
-        assert!(sent.body.starts_with("the config\n\n(bob/api runs an older Huddle"), "{}", sent.body);
+        assert!(sent.body.starts_with("the config\n\n(The Huddle of bob/api is too old"), "{}", sent.body);
         assert!(sent.body.ends_with("app.toml:\n```\nport = 1\n```"), "{}", sent.body);
         // Too much to write out: not sent, and the sender is told why.
-        let e = for_machine(msg(&"x".repeat(MAX_BODY)), false).unwrap_err();
-        assert_eq!(e, "bob/api needs to update Huddle to receive files");
+        let e = for_machine(msg(&"x".repeat(MAX_BODY)), Some(false)).unwrap_err();
+        assert_eq!(e, "The Huddle of bob/api is too old to take files");
         // Nothing to carry: as it is.
         let mut plain = msg("");
         plain.files.clear();
-        assert_eq!(for_machine(plain, false).unwrap().body, "the config");
+        assert_eq!(for_machine(plain, Some(false)).unwrap().body, "the config");
         // What an older engine reads of a message with files: the message, without them (hence the above).
         #[derive(Deserialize)]
         struct Older {

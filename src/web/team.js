@@ -288,7 +288,7 @@ function say(M,p){const me=C.me(),big=M.people.length>8,inR=M.ropes.filter(x=>x.
  /* another computer of yours, while its words wait and once it is in (design3 invite-me-words, invite-me-joined) */
  if(p.me){const ml=meLine(T.people.find(q=>q.me)||{});if(ml){x=ml;xl=null}}
  /* (said last, so that no other line hides it, also for someone new) */
- const old=ms.filter(m=>m.older).map(m=>m.name);if(old.length)x=`${C.list(old)} ${old.length>1?'run':'runs'} an older Huddle, on public servers.`,xl=null;
+ const old=ms.filter(m=>m.older).map(m=>m.name);if(old.length)x=`The Huddle on ${C.list(old)} is too old: it uses public servers.`,xl=null;
  else if(big&&!r&&!p.me)x=lets;
  /* (ds: the phrase said shorter, where a long name leaves no room for the whole one beside it; the whole stays in
     its label and on hover) */

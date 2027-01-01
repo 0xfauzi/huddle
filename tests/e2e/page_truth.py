@@ -357,15 +357,15 @@ def part_older():
              "return new Response(JSON.stringify(v),{status:r.status,headers:{'Content-Type':'application/json'}})};"
              "HUD.nav.place('computer');setTimeout(()=>HUD.nav.place('team'),500);return 1})()")
         try:
-            P.see("alice", "xps runs an older Huddle", ms=20000)
+            P.see("alice", "The Huddle on xps is too old", ms=20000)
         except Step:
             P.shot("alice", "older-not")
             raise Step(P.text("alice"))
         P.says_true("alice", "older")
         P.shot("alice", "older")
         t = P.text("alice")
-        P.check("alice's Team page says under bob that xps runs an older Huddle, once",
-                t.count("runs an older Huddle") == 1, t[-1500:])
+        P.check("alice's Team page says under bob that the Huddle on xps is too old, once",
+                t.count("is too old") == 1, t[-1500:])
     except Step as e:
         P.check("the part ran to its end", False, e)
     finally:

@@ -167,10 +167,9 @@ impl Daemon {
 
     /// The others in the room whose Huddle is too old to see points.
     fn point_old(&self, r: &Room) -> Vec<String> {
-        let Some(net) = self.net() else { return Vec::new() };
         let mut old = Vec::new();
         if let Some(o) = r.origin {
-            if !net.peer_has(&o, together::POINT_FEATURE) {
+            if self.too_old(&o, together::POINT_FEATURE) {
                 old.push(r.host.clone());
             }
             // The other guests: the host's computer passes a point on only to a computer that takes it.
@@ -181,7 +180,7 @@ impl Daemon {
             }
         } else {
             for (p, m) in &r.members {
-                if !net.peer_has(m, together::POINT_FEATURE) {
+                if self.too_old(m, together::POINT_FEATURE) {
                     old.push(p.clone());
                 }
             }

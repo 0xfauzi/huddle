@@ -170,18 +170,24 @@ impl Daemon {
         json!({ "session": session, "owner": owner, "shown": b.shown, "open": b.open, "whole": b.doc.whole(), "carets": carets })
     }
 
-    /// Who sees `owner`'s box in the room now, and who cannot for their Huddle is too old.
-    fn writing_audience(&self, r: &Room) -> (Vec<String>, Vec<String>) {
+    /// Who sees `owner`'s box in the room now, who cannot for their Huddle is too old, and who does not for no computer
+    /// that could bring it to them is connected now.
+    fn writing_audience(&self, r: &Room) -> (Vec<String>, Vec<String>, Vec<String>) {
         let net = self.net();
-        let mut sees = Vec::new();
-        let mut old = Vec::new();
+        let (mut sees, mut old, mut away) = (Vec::new(), Vec::new(), Vec::new());
         for p in self.writing_others(r) {
             // A guest's computer reaches the others through the host's: the host's must take the frames.
             let machine = if r.origin.is_some() { r.origin } else { r.guests.get(&p).copied() };
             let takes = machine.is_some_and(|m| net.as_ref().is_some_and(|n| n.together_link(&m)));
-            if takes { sees.push(p) } else { old.push(p) }
+            if takes {
+                sees.push(p)
+            } else if machine.is_some_and(|m| self.too_old(&m, crate::together::FEATURE)) {
+                old.push(p)
+            } else {
+                away.push(p)
+            }
         }
-        (sees, old)
+        (sees, old, away)
     }
 
     /// `GET /api/writing?session=`.
@@ -215,7 +221,7 @@ impl Daemon {
                 );
             }
         }
-        let (sees, old) = self.writing_audience(&r);
+        let (sees, old, away) = self.writing_audience(&r);
         let w = self.writing.lock().unwrap();
         let boxes: Vec<Value> = w
             .boxes
@@ -224,7 +230,7 @@ impl Daemon {
             .map(|((s, o), b)| self.box_value(s, o, b))
             .collect();
         json!({
-            "in": true, "me": self.person, "host": r.host, "sees": sees, "old": old, "boxes": boxes,
+            "in": true, "me": self.person, "host": r.host, "sees": sees, "old": old, "away": away, "boxes": boxes,
             "bytes_out": w.bytes_out, "bytes_in": w.bytes_in, "frames_out": w.frames_out, "frames_in": w.frames_in,
         })
     }
@@ -307,9 +313,9 @@ impl Daemon {
                 };
                 self.writing_send(&o, f);
             }
-            let (sees, old) = self.writing_audience(&r);
+            let (sees, old, away) = self.writing_audience(&r);
             self.writing_push(json!({ "k": "writing", "session": key.0, "owner": me, "shown": shown, "open": open, "by": me, "set": true }));
-            return json!({ "ok": true, "sees": sees, "old": old });
+            return json!({ "ok": true, "sees": sees, "old": old, "away": away });
         }
         // Changes and the cursor, in a box that is shown.
         let (ops, caret, shown, open) = {

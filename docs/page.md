@@ -362,6 +362,9 @@ whether their page is open or not, and with their computer off (then it waits, a
   The receiving computer decides as mail arrives (`daemon/boxes.rs`, kept in the store, so it holds after a restart);
   teammates' computers hear of the names given up in their presence (`Presence.boxes_gone`, which an older Huddle
   ignores) and say so before sending to a retired one.
+  A mailbox (or a session) in a folder its owner turned off takes nothing: the owner reads which folder ("notes takes no
+  messages: its folder, ~/code/api, is off for Huddle. Nothing was sent."), an agent of theirs only that its folder is
+  off, a teammate only "no session called alice/notes on mbp".
 - **When it will be read, before it is written.** Under the field beside the day for a teammate's agent, and on each
   row of the Write panel, the sentence `huddle who` and `list_team` say too (`src/daemon/reach.rs`, read through the
   write check by `src/web/reach.js`, asked again after 8 s at most): at once, at its next step, in its next turn, only
@@ -787,7 +790,10 @@ frame's size only), and nothing reaches an agent until the driver sends it (`src
   brings the whole box again; a change not acknowledged goes again. Only changes are sent (about 300 bytes a key);
   composing (an input method) is never cut, and undo undoes one's own typing only.
 - **Unhappy paths.** A person who leaves stops seeing the box at once (the host drops them); a Huddle that restarts
-  starts empty; a teammate whose Huddle is too old is named once ("alice's Huddle is too old to show words as they are written: they see only what is sent.").
+  starts empty; a teammate whose Huddle is too old is named once ("alice's Huddle is too old to show words as they are written: they see only what is sent.") One who is only
+  not connected is never called old: "alice's computer is not connected now: nobody sees your words until it is back."
+  Everywhere, a Huddle is called too old only where its own word of what it takes lacks it (`Daemon::too_old`), in the
+  same words: "bob's Huddle is too old to take files."
 
 ## Places (giant projects)
 
