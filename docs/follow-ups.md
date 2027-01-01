@@ -14,8 +14,6 @@ or keeps someone out. Everything else is written here and does not hold anything
   on the link that both Huddles understand, which is a new frame, not a change to the page.
 - `huddle send` typed in an agent's shell goes out under the person's name.
 - `tests/e2e/lines.py` runs only inside a lab.
-- Loading a page again drops lines that are said once ("A message from carol is held for you."); the message itself stays
-  in the held list.
 - Sessions, projects and rights have their own random user now (`robot_team.py`); removing someone from the team, folders
   and answers to messages are not in it yet.
 - Not tried by the safety script: a hand-written client of the connection between computers, a right to drive that runs

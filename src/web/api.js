@@ -321,6 +321,7 @@ HUD.api={
  goLive:(session,from_now)=>post('/api/start',{session,from_now}),
  bind:session=>post('/api/bind',{session}),
  joinSession:(host,session)=>post('/api/join',{host,session}),
+ /* what was told after number `after` */foryou:after=>get('/api/foryou',{after}),
  front:(front,place,keys)=>post('/api/front',{front,place,keys}),
  /* what was typed in a session's box and not sent, held in the memory of Huddle on this computer (src/daemon/web/drafts.rs) */
  drafts:()=>get('/api/drafts'),
