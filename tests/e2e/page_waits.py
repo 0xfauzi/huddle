@@ -245,7 +245,7 @@ def part_waits():
         line = js(P, "alice", "(()=>{const w=document.getElementById('waits');return w.hidden?'':w.innerText})()")
         P.check("with Answer open beside it, the header line does not say the message the panel quotes",
                 "review my branch" not in (line or ""), line)
-        P.fill("alice", "Message text", "Yes, after lunch.")
+        P.fill("alice", "Message", "Yes, after lunch.")
         P.click("alice", "Send reply")
         P.see("alice", "Answered at", ms=20000)
         time.sleep(1)
@@ -445,7 +445,7 @@ def part_waits():
         P.click("bob", "Project")
         js(P, "bob", "document.querySelector('#who button[data-w=\"carol\"]').click();1")
         P.click("bob", "Message carol")
-        P.fill("bob", "Message text", "The parser test passes here.")
+        P.fill("bob", "Message", "The parser test passes here.")
         P.click("bob", "Send to carol")
         P.see("bob", "Waits on your computer since", ms=30000)
         P.see("bob", "It goes to carol when their computer is back.", ms=5000)

@@ -23,7 +23,7 @@ def go(P):
                               capture_output=True, text=True, timeout=20).stdout
 
     def gives():
-        return open(os.path.join(P.hh("alice"), "daemon.log")).read().count("confirmation for Pass on one held message: confirmed")
+        return open(os.path.join(P.hh("alice"), "daemon.log")).read().count("confirmation for Deliver 1 held message: confirmed")
 
     L.team_cli(P)
     web = L.checkout(P, "alice", "web")
@@ -72,7 +72,7 @@ def go(P):
     P.click("bob", L.ev(P, "bob", "[...document.querySelectorAll('button')].map(e=>e.getAttribute('aria-label')||e.innerText).find(x=>/^\\d+ messages$/.test(x))"))
     time.sleep(2)
     t = P.text("bob")
-    check("bob's way back: given to alice's agent, and alice said not now", "alice’s Claude Code has it since" in t and "alice said not now" in t, t[-600:])
+    check("bob's way back: given to alice's agent, and alice said not now", "has it since" in t and "alice said not now" in t, t[-600:])
     check("no session title shows a raw message frame", "<huddle-message" not in t and "<huddle-message" not in P.text("alice"))
 
     r = subprocess.run([S.BIN, "mcp"], env=P.env("alice"), capture_output=True, text=True, timeout=20, input="\n".join(json.dumps(x) for x in [

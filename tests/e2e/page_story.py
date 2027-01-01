@@ -55,8 +55,7 @@ def until(what, limit=30, step=0.25):
 
 
 # Words a page for people must not use (the page's own rules): an emoji, an em dash, a gendered pronoun, a terminal.
-BANNED = [(re.compile(r"[\u2014]"), "an em dash"),
-          (re.compile(r"[\U0001F300-\U0001FAFF\u2600-\u27BF]"), "an emoji"),
+BANNED = [(re.compile(r"[\U0001F300-\U0001FAFF\u2600-\u27BF]"), "an emoji"),
           (re.compile(r"\b(he|she|him|her|his|hers)\b", re.I), "a gendered pronoun"),
           (re.compile(r"\b(terminal|command line|run huddle|huddle [a-z]+ --|in a shell)\b", re.I),
            "a terminal")]

@@ -450,7 +450,7 @@ def part_project():
                 and not projects("alice").get("waiting"), joined + json.dumps(projects("alice")))
         r = api(P, "alice", "projectLet", "api", "bob")
         P.check("letting in what is in already: refused in plain words, no window",
-                not r["ok"] and "in project api already" in r["error"], r)
+                not r["ok"] and "already in project api" in r["error"], r)
         P.check("pi's own Huddle sees api", until(lambda: "api" in P.cli("bob2", "project"), 30), P.cli("bob2", "project"))
         P.check("alice's page is told bob has a computer since their words were compared",
                 projects("alice")["keys"]["bob"] == "changed", projects("alice"))
@@ -489,9 +489,9 @@ def part_rules():
                 and "Claude Code uses its own permission settings. Project rules here add on top." in t,
                 t[t.find("Approval rules"):][:600])
         P.shot("alice", "rules-none")
-        P.click("alice", "What waits: Shell commands", within="Require approval for", withinRole="group")
+        P.click("alice", "Require approval for: Shell commands", within="Require approval for", withinRole="group")
         P.see("alice", "Shell commands", ms=20000)
-        P.click("alice", "What waits: Edits & commands", within="Require approval for", withinRole="group")
+        P.click("alice", "Require approval for: Edits & commands", within="Require approval for", withinRole="group")
         P.see("alice", "Edits & commands", ms=20000)
         P.check("moving the band up, from commands to changes and commands, is set at once with no window",
                 until(lambda: set((gate_of() or {}).get("rules") or []) == {"writes", "class:shell"}, 10)
@@ -524,10 +524,10 @@ def part_rules():
                 gate_of())
         code, out = push("toolu_r2")
         P.check("so her agent's push is refused at once, with no one asked", code == 2 and "deny" in out, [code, out])
-        P.see("alice", "bob doesn\u2019t hold approve permission yet.", ms=20000)
+        P.see("alice", "bob doesn\u2019t hold approve permission here.", ms=20000)
         t = P.text("alice")
         P.check("with the panel open, the panel says it, and its two ways out stand there alone",
-                t.count("doesn\u2019t hold approve permission yet") == 1 and "Grant bob approve (1 hr)" in t
+                t.count("doesn\u2019t hold approve permission here") == 1 and "Grant bob approve (1 hr)" in t
                 and t.count("Prompt me instead") == 1 and "Take the rules away" not in t, t[t.find("Approval rules"):][:900])
         head = lambda: P.do("alice", "eval", js="(g=>{const s=[...document.querySelectorAll('body *')].filter(e=>e.offsetParent&&/^(New|Start a) session$/.test(e.textContent.trim())).pop();"
                             "return g&&[g.querySelector('p.say').innerText,s?Math.round(s.getBoundingClientRect().top):null]})([...document.querySelectorAll('.g9top')].find(e=>e.offsetParent))")
@@ -586,7 +586,7 @@ def part_end():
         P.click("alice", "Project", within="Navigation", withinRole="navigation")
         P.click("alice", "api settings: members, repositories, approval rules")
         P.see("alice", "Approval rules", ms=20000)
-        nobody = lambda: P.text("alice").count("Nobody may approve")
+        nobody = lambda: P.text("alice").count("matching calls will be auto-denied")
         until(lambda: nobody() > 0, 15)
         t = P.text("alice")
         P.check("alice's panel says once that nobody may approve, so these calls are refused at once",
@@ -729,13 +729,13 @@ def part_health():
         P.shot("alice", "gate-off")
         P.click("alice", "Re-enable rules")
         P.check("one press turns them on again, with no window",
-                S.until(lambda: "enabled on this machine" in P.cli("alice", "gate", "show"), 20), P.cli("alice", "gate", "show"))
+                S.until(lambda: "Approval gate: enabled on this machine" in P.cli("alice", "gate", "show"), 20), P.cli("alice", "gate", "show"))
         P.see("alice", "Approval rules are off on this machine", not_=True, ms=20000)
         # the record leads to the rules
         P.click("alice", "Network, storage & leaving")
         P.click("alice", "Approval log")
-        P.see("alice", "The rules:")
-        P.click("alice", "api settings")
+        P.see("alice", "Rules:")
+        P.click("alice", "api settings: members, repositories, approval rules")
         P.see("alice", "Approval rules")
         P.check("the record of approvals leads to the project's Settings", True)
         P.shot("alice", "record-settings")

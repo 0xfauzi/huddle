@@ -562,7 +562,7 @@ def part_screens():
         P.click("bob", "Write to alice")  # (one teammate: the line names them; everyone is one choice further)
         P.click("bob", "Their agents", role="radio")
         P.click("bob", "You", within="Who gets it", withinRole="group")
-        P.fill("bob", "Message text", "The login test is flaky on main. Please do not merge into main until I write again.")
+        P.fill("bob", "Message", "The login test is flaky on main. Please do not merge into main until I write again.")
         P.see("bob", "Held for review until alice delivers it.")
         P.check("before: bob's Write panel says who gets it and what happens at each",
                 until(lambda: P.text("bob").count("Held for review until alice delivers it.") >= 2
@@ -688,7 +688,7 @@ def part_claude():
         P.do("bob", "eval", js="HUD.nav.project('api')")
         P.click("bob", "Message alice")  # (one teammate: the line names them; everyone is one choice further)
         P.click("bob", "Their agent", role="radio")
-        P.fill("bob", "Message text", ask)
+        P.fill("bob", "Message", ask)
         P.see("bob", "Claude Code reads it at once")
         P.check("before: bob's Write panel says her Claude Code reads it at once", "Claude Code reads it at once" in P.text("bob"),
                 P.text("bob")[:1200])

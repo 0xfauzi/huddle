@@ -2722,7 +2722,7 @@ fn approvals_text(list: &ApprovalsList, now: i64) -> String {
 
 /// What `huddle gate` prints.
 fn gate_text(g: &GateShown) -> String {
-    let mut out = format!("Approval gate: {} on this machine\n", if g.on { "on" } else { "off" });
+    let mut out = format!("Approval gate: {} on this machine\n", if g.on { "enabled" } else { "paused" });
     if g.policies.is_empty() {
         out.push_str("No policy: no tool call needs approval.\n");
     }

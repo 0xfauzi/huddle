@@ -184,12 +184,12 @@ def part_give():
         # take back all (two live: drive and watch)
         until(lambda: len(mine(access(P, "bob"), grantor="alice", live=True)) == 2, 20)
         place(P, "alice", "rights")
-        js(P, "alice", "[...document.querySelectorAll('button')].find(e=>e.textContent.startsWith('Take back all')).click()")
+        js(P, "alice", "[...document.querySelectorAll('button')].find(e=>e.textContent.startsWith('Revoke all')).click()")
         time.sleep(.6)
         press(P, "alice", "Revoke all 2")
         P.check("alice takes back everything: bob's daemon has no right from her left",
                 until(lambda: not mine(access(P, "bob"), grantor="alice", live=True), 15), access(P, "bob")["grants"])
-        P.check("the ended ones stay on the clock, with who ended them", "taken back" in P.text("alice"), P.text("alice")[:800])
+        P.check("the ended ones stay on the clock, with who ended them", "revoked" in P.text("alice"), P.text("alice")[:800])
 
         # carol, with no rights and no words compared
         place(P, "carol", "rights")

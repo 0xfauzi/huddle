@@ -62,7 +62,7 @@ const readline = require('readline');
     let l;
     if (m.sel) l = root.locator(m.sel);
     else if (m.role) l = root.getByRole(m.role, { name: m.name, exact: !m.loose, ...(m.pressed != null ? { pressed: m.pressed } : {}), ...(m.checked != null ? { checked: m.checked } : {}) });
-    else if (m.label) l = root.getByLabel(m.label, { exact: !m.loose });
+    else if (m.label) l = root.getByLabel(m.label, { exact: !m.loose }).and(root.locator('input,textarea,select,[contenteditable]'));
     else if (m.placeholder) l = root.getByPlaceholder(m.placeholder);
     else l = root.getByText(m.text, { exact: !!m.exact });
     return m.nth != null ? l.nth(m.nth) : (m.last ? l.last() : l.first());
