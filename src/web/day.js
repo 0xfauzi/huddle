@@ -276,7 +276,7 @@ function gate(p,can,A){const g0=p.gate?.rules?.length?p.gate:{rules:[],approvers
   if(g.tools!=='off'){const am=pend?.approvers?mode(pend.approvers):null,pn=new Set((pend?.approvers||[]).filter(n=>n!==YOU9&&n!=='*'));
    /* choosing named people asks nothing yet: it opens the names, and pressing one is what asks (nobody is named for you) */
    const GM=ui.gateMode||(ui.gateMode={}),cur=mode(g.approvers);if(GM[p.name]&&GM[p.name]===cur)delete GM[p.name];const shown=GM[p.name]||cur;
-   out.push(h('div',{cls:'g9who'},KT.one({key:`gate:${p.name}:mode`,label:'Approvers',opts:[['you','You','person'],['named','Specific people','team'],['any','Any approver','ok']].filter(o=>o[0]!=='named'||people.length),at:shown,
+   out.push(h('div',{cls:'g9who'},KT.one({key:`gate:${p.name}:mode`,label:'Approvers',opts:[['you','You','person'],['named','Named people','team'],['any','Any approver','ok']].filter(o=>o[0]!=='named'||people.length),at:shown,
      set:v=>{if(v==='named'){GM[p.name]='named';C.redraw();return}delete GM[p.name];send(v==='you'?{approvers:[YOU9]}:{approvers:[]})}}),
     am&&am!==cur?h('p',{cls:'say m g9ask'},`Requested: ${apwOf(pend.approvers)}.`):null,
     shown==='named'||am==='named'?KT.who({key:`gate:${p.name}:named`,label:'Allowed approvers',people,on:new Set(named0),wait:pn.size?new Set([...pn].filter(n=>!named0.includes(n))):null,

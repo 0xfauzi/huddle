@@ -217,7 +217,7 @@ def part_person():
         P.check("refused at once, no window: alice's daemon refuses bob's messages",
                 until(lambda: (person_of(access(P, "alice"), "bob") or {}).get("inbound") == "refuse", 10),
                 person_of(access(P, "alice"), "bob"))
-        P.click("alice", "Auto-deliver", role="radio", within="Messages from bob\u2019s agents", withinRole="radiogroup")
+        P.click("alice", "Deliver", role="radio", within="Messages from bob\u2019s agents", withinRole="radiogroup")
         text = confirm(P, "alice")
         P.check("delivering them goes through the window, which says so", "bob" in text, text)
         P.check("alice's daemon delivers bob's messages",

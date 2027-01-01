@@ -520,7 +520,7 @@ function msgs9(S9,w,s,A,a,me,open=0){
  const ch=pcd?null:(async v=>{if(v===pol)return;s.polSaid=null;s.polAsk=v;
   const r=await ask9('rpol:'+w,API.inbound(w,v),async()=>{await personLoad(w);const now=s.A.people.find(p=>p.person===w);s.polSaid=now&&now.inbound===v?(v==='accept'?`Messages from ${w}\u2019s agents now go straight to yours.`:v==='hold'?`Messages from ${w}\u2019s agents will now be held for your review.`:`Messages from ${w}\u2019s agents will now be blocked (and their agent notified).`):null;C.redraw()});
   if(r.ok&&!r.confirm){s.polSaid=r.said||(v==='hold'?`Messages from ${w}\u2019s agents will now be held for your review.`:v==='refuse'?`Messages from ${w}\u2019s agents will now be blocked (and their agent notified).`:`Messages from ${w}\u2019s agents now go straight to yours.`);/* the sentence above already says "From now on they are delivered": said once (FOUND) */await personLoad(w)}else C.redraw()});
- const W9={accept:['Auto-deliver','pass'],hold:['Hold for review','hold'],refuse:['Block','no']},one=HUD.kit.one({key:'rgpol:'+w,label:`Messages from ${w}\u2019s agents`,opts:opts.map(x=>[x[0],...W9[x[0]]]),at:pol,set:v=>{if(ch)ch(v)}});
+ const W9={accept:['Deliver','pass'],hold:['Hold for review','hold'],refuse:['Block','no']},one=HUD.kit.one({key:'rgpol:'+w,label:`Messages from ${w}\u2019s agents`,opts:opts.map(x=>[x[0],...W9[x[0]]]),at:pol,set:v=>{if(ch)ch(v)}});
  const held=Math.max(0,(a.held||0)-open);
  /* "as for everyone but eli": who has a choice of their own that differs */
  const but=A.people.filter(p=>p.person!==w&&p.inbound_own&&p.inbound!==pol).map(p=>p.person);
@@ -530,7 +530,7 @@ function msgs9(S9,w,s,A,a,me,open=0){
   /* (said once a choice is made for them alone: as for everyone, the choice's own words say enough) */
   open||!a.inbound_own?null:D.say(pol==='refuse'?`Messages their agents send to you directly are blocked too. Messages ${w} sends personally still appear on your dashboard.`:'Direct messages to you are never held.','m'),
   held?D.say(open?(held===1?'One more waiting for review.':`${C.plural(held,'more message')} waiting for review.`):held===1?`1 message waiting since ${hm(a.held_since)}.`:`${C.plural(held,'message')} waiting (oldest from ${hm(a.held_since)}).`,'m'):null);
- if(pcd)S9.push(D.wcode(pcd.code,s.polAsk==='accept'?`Auto-deliver lets ${w}\u2019s agents message yours without asking you first.`:`This allows more messages from ${w}\u2019s agents through.`,()=>D.hide('rpol:'+w)));
+ if(pcd)S9.push(D.wcode(pcd.code,s.polAsk==='accept'?`Auto-delivery lets ${w}\u2019s agents message yours without asking you first.`:`This allows more messages from ${w}\u2019s agents through.`,()=>D.hide('rpol:'+w)));
  else if(s.polSaid)S9.push(D.done(s.polSaid))}
 /* the held message's panel on Team: how that person's agents' messages are handled here */
 /* (o.open: how many of the held ones the panel already shows; they are not counted again under it) */

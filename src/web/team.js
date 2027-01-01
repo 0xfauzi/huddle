@@ -325,7 +325,7 @@ function lede(M){const me=C.me(),ps=M.people.filter(p=>!p.me&&!p.removed),big=M.
  /* someone came in: the headline while nothing else goes on in your projects; once sessions run there, those come
     first and the coming in is said after them (bob's "eli joined acme" stood all evening over alice's session) */
  const busyNow=M.ropes.some(r=>r.end==null)||ps.some(p=>p.solos.some(s=>s.end==null));
- if(neu&&!busyNow){const who=neu.by===me?'You':neu.by;return[`${neu.name} joined ${M.name} ${justNow(neu.joined)}.`,who?` Admitted by ${who} (${cameBy(neu)}).`:'']}
+ if(neu&&!busyNow){const who=neu.by===me?'you':neu.by;return[`${neu.name} joined ${M.name} ${justNow(neu.joined)}.`,who?` Admitted by ${who} (${cameBy(neu)}).`:'']}
  /* this computer is on no relay and reaches no one: those it shows as away may be at their computers, so the
     sentence says why first (the relay's own state, from the daemon) */
  const rl=HUD.state?.team?.relay||HUD.state?.relay;

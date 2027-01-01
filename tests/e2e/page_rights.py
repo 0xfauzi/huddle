@@ -509,7 +509,7 @@ def part_rules():
                 code == 0 and '"permissionDecision":"ask"' in out, [code, out])
         P.check("nothing went to bob", not (json.loads(P.cli("bob", "approvals", "--json") or "{}").get("inbound")),
                 P.cli("bob", "approvals", "--json"))
-        P.click("alice", "Specific people", role="radio")
+        P.click("alice", "Named people", role="radio")
         P.check("choosing named people asks nothing until a name is pressed",
                 (gate_of() or {}).get("approvers") == ["@you"] and not P.code_shown("alice", ms=800), gate_of())
         P.click("alice", "bob", within="Allowed approvers", withinRole="group")

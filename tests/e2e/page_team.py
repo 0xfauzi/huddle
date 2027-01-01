@@ -428,7 +428,7 @@ def part_computer():
         P.see("alice", "Incoming & notifications")
         c = lambda: conf(P, "alice")
         # the daily four
-        change(P, "alice", "Messages from teammates\u2019 agents", "Held for review", "Blocked")
+        change(P, "alice", "Messages from teammates\u2019 agents", "Hold for review", "Block")
         P.check("refused: saved at once", until(lambda: re.search(r'default\s*=\s*"refuse"', c()), 10), c())
         change(P, "alice", "Visibility", "the last folder and the branch", "full paths", window=True)
         P.check("the full path: through the window, then saved", until(lambda: re.search(r"share_paths\s*=\s*true", c()), 15), c())
@@ -499,7 +499,7 @@ def part_computer():
         vals += P.do("alice", "eval", js=NUMS)
         want = ["lasts at most", "stay off the network", "on port"]
         # each choice and switch stands as it was changed: read from the control itself, not from words near it
-        states = {"Messages from teammates\u2019 agents": "Blocked", "Visibility & sharing": "full paths",
+        states = {"Messages from teammates\u2019 agents": "Block", "Visibility & sharing": "full paths",
                   "Share unmanaged sessions": "shown", "Record session activity": "off", "Debug log": "written"}
         P.check("after Huddle started again, the page shows every change", all(w in t for w in want)
                 and got == states and c() == before, ([w for w in want if w not in t], got))
@@ -693,14 +693,14 @@ def part_nowindow():
         t = P.text("alice")
         P.check("This computer: the full path is not offered, and the sentence says why",
                 "Share full directory paths" in t and "which can\u2019t open on this machine" in t, t[:1500])
-        change(P, "alice", "Messages from teammates\u2019 agents", "Held for review", "Blocked")
+        change(P, "alice", "Messages from teammates\u2019 agents", "Hold for review", "Block")
         P.check("what shows teammates less is still changed at once",
                 until(lambda: re.search(r'default\s*=\s*"refuse"', conf(P, "alice")), 10), conf(P, "alice"))
         opts_js = "[...document.querySelectorAll('[role=radiogroup][aria-label^=Messages] [role=radio]')].map(b=>b.innerText)"
         until(lambda: P.do("alice", "eval", js=opts_js), 10)  # the choices open under the sentence once it redraws
         opts = P.do("alice", "eval", js=opts_js)
-        P.check("delivered is not among the choices here", "Auto-delivered" not in opts and "Held for review" in opts, opts)
-        P.click("alice", "Held for review", role="radio")
+        P.check("delivered is not among the choices here", "Deliver" not in opts and "Hold for review" in opts, opts)
+        P.click("alice", "Hold for review", role="radio")
         P.check("sessions started without Huddle cannot be shown, and it says why", "Showing them needs the window too" in t, t[:1500])
         P.click("alice", "Network, storage & leaving")
         P.click("alice", "Local retention")
