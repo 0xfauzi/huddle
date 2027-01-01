@@ -69,6 +69,13 @@ struct LinkBody {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct BackBody {
+    /// What `GET /api/people` lists it as, under `invites`.
+    id: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct WordsBody {
     /// For another computer of this person's (through the window), not for someone new.
     #[serde(default)]
@@ -294,11 +301,20 @@ impl Daemon {
                     Ok(i) => reply_json(json!({
                         "kind": if i.code == i.ticket { "link" } else { "words" },
                         // what `GET /api/people` names as the invite a computer came in with, once they are used
-                        "id": (i.code != i.ticket).then(|| crate::team::hash(&crate::invite::secret(&i.code))),
+                        "id": (i.code != i.ticket)
+                            .then(|| self.invite_id(&crate::team::hash(&crate::invite::secret(&i.code)))),
                         "words": i.code,
                         "link": i.ticket,
                         "hours": i.hours,
                     })),
+                    Err(e) => said_no(e),
+                }
+            }
+            // An invitation nobody has used, taken back: at once, no window.
+            "back" => {
+                let Some(b) = parse::<BackBody>(body) else { return refuse(StatusCode::BAD_REQUEST) };
+                match self.take_back_invite(&b.id) {
+                    Ok(said) => reply_json(json!({ "said": said })),
                     Err(e) => said_no(e),
                 }
             }

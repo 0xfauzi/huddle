@@ -406,13 +406,23 @@ setInterval(()=>{const w=ui.who;if(!w||w===C.me()||document.visibilityState!=='v
    and the team read again when it changed, so who is away and who only cannot be reached is said true */
 setInterval(async()=>{const rl=HUD.state?.team?.relay;if(!rl||rl.kind==='none'||document.visibilityState!=='visible'||!document.querySelector('#team'))return;
  const tn=await API.teamNow().catch(()=>null);if(tn?.relay&&tn.relay.reached!==HUD.state.team?.relay?.reached)load()},15000);
-/* An invitation this page saw go out, until somebody has come in with it: the four words, or the team link once it was
-   copied. It is drawn on Team as a line with nobody on it (teamdraw.js). Kept for as long as the page is open: Huddle does not
-   tell the page which words made earlier are still good. */
+/* The invitations nobody has used: the ones Huddle lists (made here or by a teammate, on whatever page), and the team link once
+   it was copied here. Drawn on Team as one line with nobody on it (teamdraw.js), from the strand of who made the newest;
+   each is taken back in the panel Invite. An older Huddle lists none: then the line is there while this page is open */
 const invited=(kind,o={})=>{ui.invite={kind,at:Date.now(),...o}};
-function invite(){const v=ui.invite;if(!v||!T)return null;if(!v.took){const p=T.people.filter(q=>!q.me&&!q.removed&&(v.id?q.machines.some(m=>m.invite===v.id):q.joined>v.at)).sort((a,b)=>a.joined-b.joined)[0];if(p){v.took=Date.now();v.who=p.name}else if(v.until&&v.until<Date.now()){ui.invite=null;return null}}
- if(v.took&&Date.now()-v.took>1500){ui.invite=null;return null}
- return{...v,go:()=>openPanel('invite',null),say:v.kind==='words'?`Four words, until ${v.until-Date.now()<12*HOUR?hm(v.until):K.midnight(v.until)===K.midnight(Date.now())?hm(v.until):`${new Date(v.until).toLocaleDateString('en-GB',{weekday:'long'})} ${hm(v.until)}`}.`:`You copied the link at ${hm(v.at)}.`}}
+const until9=t=>t-Date.now()<12*HOUR||K.midnight(t)===K.midnight(Date.now())?hm(t):`${new Date(t).toLocaleDateString('en-GB',{weekday:'long'})} ${hm(t)}`;
+const openOnes=()=>(T?.invites||[]).filter(v=>v.until>Date.now());
+function invite(){if(!T)return null;let v=ui.invite;const L=openOnes(),came=v=>T.people.filter(q=>v.id?q.machines.some(m=>m.invite===v.id):!q.me&&!q.removed&&q.joined>v.at).sort((a,b)=>a.joined-b.joined)[0];
+ if(v&&!v.took){const p=came(v);if(p&&!p.me){v.took=Date.now();v.who=p.name}else if(p||v.until&&v.until<Date.now()||v.id&&T.invites&&T.read>v.at&&!L.some(x=>x.id===v.id))v=ui.invite=null}
+ if(v?.took&&Date.now()-v.took>1500)v=ui.invite=null;
+ if(!v&&L.length){const n=L[0];v=ui.invite={kind:'words',at:n.made,until:n.until,id:n.id,by:n.by,own:n.own}}
+ if(!v)return null;
+ const n=L.length+(v.kind==='link'?1:0),last=Math.max(...L.map(x=>x.until));
+ return{...v,go:()=>{openPanel('invite',null);requestAnimationFrame(()=>C.$('#side9 .inv9o')?.scrollIntoView({block:'nearest'}))},say:n>1?`${n} invitations.`:v.kind==='link'?`You copied the link at ${hm(v.at)}.`:`${v.own?'For a computer of yours':v.by&&v.by!==C.me()?`${C.poss(v.by)} invitation`:'Your invitation'}, until ${until9(v.until)}.`}}
+/* each of them, in the panel: whose, how long, and taking it back, which is at once */
+function openList(){const L=openOnes();if(!L.length)return null;
+ const back=async v=>{const r=await D.ask('back:'+v.id,API.takeBack(v.id));if(r.ok){if(ui.words?.id===v.id)ui.words=null;if(v.own&&L.filter(x=>x.own).length===1)ui.meWait=ui.meWords=null;ui.backNo=null}else ui.backNo=r.error;await load()};
+ return h('div',{cls:'inv9o'},h('h3',{},'Not used yet'),h('ul',{},L.map(v=>h('li',{},h('span',{},v.own?'For a computer of yours':v.by===C.me()?'Yours':C.poss(v.by),h('small',{},`until ${until9(v.until)}`)),HUD.kit.act('back','Take it back',()=>back(v),{key:'tm:back:'+v.id,label:`Take back ${v.own?'the invitation for a computer of yours':v.by===C.me()?'your invitation':`${C.poss(v.by)} invitation`}, made at ${hm(v.made)}`})))),ui.backNo?D.bad(ui.backNo):null)}
 let WAS9=new Set();
 function openPanel(kind,who,held){if(!ui.panel){ui.opener=D.spot(document.activeElement);ui.y9=D.narrow()?C.$('#scroll').scrollTop:null}ui.panel=kind;ui.who=who;ui.held=held||null;ui.passed=null;ui.sureMachine=null;ui.sureTeam=false;ui.outBad=null;ui.cmpBad=false;ui.newLink=false;ui.noWin=null;ui.keys=null;loadPanel();C.redraw();requestAnimationFrame(()=>C.$(kind==='w9'?'#wtext9':'#side9 h2')?.focus())}
 async function loadPanel(){const w=ui.who,k=ui.panel;try{if(k==='invite'){if(!ui.link){ui.linkNo=null;try{ui.link=(await API.link(false)).link}catch(e){ui.linkNo=e.message||String(e)}}}else if(w&&w!==C.me()){const a=await API.keys(w).catch(()=>null);if(ui.who!==w)return;ui.keys=a}}catch(e){C.say(e.message)}await G.still();C.redraw()}
@@ -543,7 +553,8 @@ function sidePanel(M){const k=ui.panel,w=ui.who,p=T.people.find(q=>q.name===w),S
   S9.push(h('h3',{},'Four words for one person'),admit(byWords,{label:ui.words?['one person, once',`within ${C.plural(ui.words.hours,'hour')}`]:'one person, once'}));
   if(ui.wordsUsed&&!ui.words)S9.push(D.say(`${ui.wordsUsed.name} came in with the four words at ${hm(ui.wordsUsed.at)}. They worked once and no longer do.`,'m'));
   if(ui.words)S9.push(h('p',{cls:'code9b w mono'},ui.words.words),D.say(`They work once, within ${ui.words.hours} hours, while this computer is online.`,'m'),D.row(D.copyBtn(ui.words.words,'Copy the words','k')));
-  else S9.push(D.row(D.btn('Make four words',async()=>{ui.noWin=null;const r=await D.ask('words',API.invite(false,24));if(said(r))return;if(r.ok&&r.words){ui.words={words:r.words,hours:r.hours||24,id:r.id||null};invited('words',{id:r.id||null,until:Date.now()+(r.hours||24)*HOUR});ui.wordsUsed=null;C.redraw()}},'k o')));
+  else S9.push(D.row(D.btn('Make four words',async()=>{ui.noWin=null;const r=await D.ask('words',API.invite(false,24));if(said(r))return;if(r.ok&&r.words){ui.words={words:r.words,hours:r.hours||24,id:r.id||null};invited('words',{id:r.id||null,until:Date.now()+(r.hours||24)*HOUR});ui.wordsUsed=null;C.redraw();load()}},'k o')));
+  S9.push(openList());
   /* your other computers, on the days they joined as you */
   const mine=(mp?.machines||[]).filter(m=>m.name!==here).map(m=>({name:m.name,who:mp.name,at:m.joined}));
   S9.push(h('h3',{},'Another computer of yours'),admit(mine,{label:'joins as you',mine:mp?.name}));const cd=D.code('me-words'),mw=ui.meWait&&!ui.meWait.joined?ui.meWait:null;

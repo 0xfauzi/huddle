@@ -969,6 +969,33 @@ async fn people_say_who_let_whom_in_and_whose_words_were_compared() {
     assert_eq!(me["computers"][0]["compared"], Value::Null, "one's own computer is not compared");
     assert_eq!(me["me"], json!(true));
     assert_eq!(me["let_in_by"], Value::Null, "the founder let nobody's computer in but its own");
+    // The invitations nobody has used: no words, no hash of them; one taken back is gone at once.
+    assert_eq!(v["invites"], json!([]), "{v}");
+    let secrets = ["one-for-anyone", "one-for-alex", "one-for-bob"];
+    let hash = crate::team::hash(secrets[0]);
+    {
+        let mut g = w.a.inner.lock().unwrap();
+        let t = g.team.as_mut().unwrap();
+        t.invite(&w.a.key, secrets[0], 24, None);
+        t.invite(&w.a.key, secrets[1], 24, Some(w.a.person.clone()));
+        t.invite(&w.a.key, secrets[2], 24, Some("bob".into()));
+    }
+    let v = w.a.page_people().unwrap();
+    let open = v["invites"].as_array().unwrap();
+    assert_eq!(open.len(), 2, "bob's own is not shown to alex: {v}");
+    assert!(!v.to_string().contains(&hash) && !v.to_string().contains(secrets[0]), "{v}");
+    let one = open.iter().find(|i| i["own"] == json!(false)).unwrap();
+    assert!(one["by"] == json!(w.a.person) && one["until"].as_i64() > one["made"].as_i64(), "{one}");
+    let back = |id: String| {
+        let d = w.a.clone();
+        async move { body_of(d.web_team(TOKEN, "back", json!({ "id": id }).to_string().as_bytes()).await).await }
+    };
+    let id = one["id"].as_str().unwrap().to_string();
+    assert!(back(id.clone()).await["said"].is_string());
+    assert!(back(id).await["error"].as_str().unwrap().contains("not open any more"));
+    let theirs = w.a.invite_id(&crate::team::hash(secrets[2]));
+    assert!(back(theirs).await["error"].is_string(), "bob's own is bob's to take back");
+    assert_eq!(w.a.page_people().unwrap()["invites"].as_array().unwrap().len(), 1);
     // Taken out: still listed, as removed.
     w.a.remove("carol").unwrap();
     let v = w.a.page_people().unwrap();

@@ -1557,7 +1557,45 @@ def part_out():
     return P
 
 
-PARTS = {"computer": part_computer, "relay": part_relay, "nowindow": part_nowindow, "evening": part_evening, "five": part_five, "evening5": part_evening5,
+def part_open():
+    """An invitation nobody has used is Huddle's to tell, not one page's: it is on Team after the page is read again, on
+    bob's page too, never with its words, and one press takes it back for both."""
+    P = Part("open", {"alice": "alice-laptop", "bob": "bob-xps"})
+    try:
+        page_story.team_cli(P)
+        for w in ("alice", "bob"):
+            P.open_huddle(w)
+            P.do(w, "click", text="Team", exact=True)
+        P.click("alice", "Invite someone")
+        P.click("alice", "Make four words")
+        P.see("alice", "Not used yet")
+        words = P.do("alice", "eval", js="document.querySelector('#side9 .code9b.w').innerText").strip()
+        P.do("alice", "eval", js="location.reload()")
+        P.see("alice", "Nobody yet", ms=20000)
+        P.check("after the page is read again the line with nobody on it is there, with its end",
+                re.search(r"Nobody yet\s+Your invitation, until \w* ?\d\d:\d\d\.", P.text("alice")), P.text("alice")[-500:])
+        P.do("bob", "eval", js="HUD.screens.team.refresh()")
+        P.see("bob", "alice\u2019s invitation, until", ms=20000)
+        told = P.do("bob", "eval", js="HUD.api.people().then(r=>JSON.stringify(r))") or ""
+        seen = P.text("alice") + P.text("bob") + str(told)
+        P.check("its words are on neither page, nor in what Huddle tells it", words and "until" in str(told) and words not in seen and words.replace("-", " ") not in seen, words)
+        P.click("bob", "Nobody has come in yet", loose=True)
+        P.click("bob", "Take back alice\u2019s invitation", loose=True)
+        gone = lambda w: until(lambda: "Nobody yet" not in P.text(w) and "Not used yet" not in P.text(w), 20)
+        P.check("bob takes it back at once, with no window, and it is gone from his page", gone("bob"), P.text("bob")[-600:])
+        P.do("alice", "eval", js="HUD.screens.team.refresh()")
+        P.check("... and from alice's", gone("alice"), P.text("alice")[-600:])
+        said = P.do("bob", "eval", js=f"HUD.api.peekWords({json.dumps(words)}).then(r=>JSON.stringify(r),e=>String(e.message||e))")
+        P.check("its words let nobody in any more", "expired" in str(said) or "error" in str(said).lower(), said)
+    except Exception as e:
+        traceback.print_exc()
+        P.check("the open part ran to its end", False, e)
+    finally:
+        P.finish()
+    return P
+
+
+PARTS = {"open": part_open, "computer": part_computer, "relay": part_relay, "nowindow": part_nowindow, "evening": part_evening, "five": part_five, "evening5": part_evening5,
          "night": part_night, "names": part_names, "small": part_small,
          "last": part_last, "out": part_out}
 

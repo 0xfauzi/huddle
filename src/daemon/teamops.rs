@@ -724,6 +724,38 @@ impl Daemon {
         Ok(InviteInfo { code, ticket: ticket.encode(), hours })
     }
 
+    /// What the page calls an invitation: the same for as long as it is open, and nothing its words could be tried
+    /// against (they are four words; the hash that stands in the team's state is not shown).
+    pub(super) fn invite_id(&self, hash: &str) -> String {
+        let key = blake3::derive_key("huddle 2026 the page's name for an invitation", &self.key.to_bytes());
+        blake3::keyed_hash(&key, hash.as_bytes()).to_hex()[..16].to_string()
+    }
+
+    /// Takes back an invitation nobody has used, by `invite_id`: at once, here and on every teammate's computer. One for
+    /// another computer of a person's is theirs alone to take back.
+    pub(super) fn take_back_invite(&self, id: &str) -> Result<String> {
+        let state = {
+            let mut g = self.inner.lock().unwrap();
+            let team = g.team.as_mut().ok_or_else(|| anyhow!("not in a team"))?;
+            let hash = team
+                .open_invites()
+                .into_iter()
+                .filter(|i| i.body.person.as_ref().is_none_or(|p| *p == self.person))
+                .map(|i| i.body.hash.clone())
+                .find(|h| self.invite_id(h) == id);
+            if !hash.is_some_and(|h| team.take_back_invite(&self.key, &h)) {
+                bail!("This invitation is not open any more: someone came in with it, or its time is over.");
+            }
+            let state = team.clone();
+            self.save_team(&g)?;
+            state
+        };
+        if let Some(net) = self.net() {
+            net.broadcast(&Wire::State { state: Box::new(state) });
+        }
+        Ok("Taken back. Nobody can join with it now.".into())
+    }
+
     /// A ticket for `secret`: this machine first, then a few teammates, so whoever is online can let them in.
     pub(super) fn ticket(&self, team: &TeamState, secret: String) -> Ticket {
         let me = self.key.public();

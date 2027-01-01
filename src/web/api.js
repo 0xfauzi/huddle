@@ -71,7 +71,7 @@ function people(r){const ps=(r.people||[]).map(p=>{const st=p.keys||null;
   /* who took them out, as their computers say (the latest one taken out) */const outBy=left?null:[...(p.computers||[])].filter(c=>c.out_by).sort((a,b)=>(b.removed_at||0)-(a.removed_at||0))[0]?.out_by||null;
   /* how they came in: with the first computer's invite (four words, or the team link) */const first=[...machines].sort((a,b)=>(a.joined||0)-(b.joined||0))[0];
   return{name:p.person,me:!!p.me,joined:p.joined||null,by:p.let_in_by||null,came:first?.came||null,invites:machines.map(m=>m.invite).filter(Boolean),removed:p.removed?(removedAt||true):null,left,outBy,online:!!p.online,keys:st,machines,gone}});
- return{name:r.team,me:r.me,machine:r.machine,since:Math.min(...ps.map(p=>p.joined||Infinity)),people:ps}}
+ return{name:r.team,me:r.me,machine:r.machine,since:Math.min(...ps.map(p=>p.joined||Infinity)),people:ps,/* the invitations nobody has used (null from an older Huddle, which does not say) */invites:Array.isArray(r.invites)?r.invites:null}}
 /* What `huddle doctor` says to do, as the page can do it: the setup it names is connecting again, here; any other
    command is left out, since the page never sends a person to a terminal. */
 const todo=(t,agent=true)=>!t?null:/`huddle setup/.test(t)?(agent?'Connect it again here to finish':null):/`/.test(t)?null:t;
@@ -165,6 +165,7 @@ HUD.api={
  invitedJoin:(text,person)=>post('/api/invited/join',{text,person}),
  invite:(me,hours)=>(me&&pk({invite_me:{hours}}))||post('/api/team/words',{me:!!me,hours}),
  /* a person, or one computer of theirs */
+ takeBack:id=>post('/api/team/back',{id}),
  removeFromTeam:(person,machine)=>pk({remove:{who:machine?`${person}/${machine}`:person}})||post('/api/people/remove',{who:machine?`${person}/${machine}`:person}),
  /* the twelve words, and the computers they cover */
  async keys(person){const v=await get('/api/people/words',{person});return{words:v.words,digest:v.digest,status:v.status,legacy:!!v.legacy,mine:(v.mine||[]).map(nameKey),theirs:(v.theirs||[]).map(nameKey)}},

@@ -191,7 +191,8 @@ their rules, starts a session, and looks after this computer.
   first three days) draws its own clock and, where the strands would meet, an open ring and the one step that gets
   them there. One panel holds a person (their 13 days, computers, what each of you may do in the other's sessions,
   their agents' messages, take out), a held message, compare words, give access (a sentence with changeable words),
-  and invite (the link, four words, another computer of yours through the window). It stands over the names, 360 px
+  and invite (the link, four words, another computer of yours through the window, and under "Not used yet" each open
+  invitation with Take it back, at once; the drawing has one line with nobody on it while there is one). It stands over the names, 360 px
   wide, and nothing else moves. Escape closes it and gives focus back to the name. Every action is an icon, with a word
   where it is unusual; what the marks mean is one press away under the drawing. On Who may do what, a right being
   chosen lies dotted on the person's own strand until it is given.
