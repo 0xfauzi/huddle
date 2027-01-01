@@ -350,6 +350,10 @@ const ink=e=>{const o=[],w=document.createTreeWalker(e,4);while(w.nextNode()){if
 B.forEach((a,i)=>B.forEach((b,j)=>{if(j>i&&hit(a.b,b.b))out.push('overlap '+i+' '+j+' ('+a.n+' / '+b.n+')')}));return out})()"""
 
 
+WIDE_FONT = r"""(()=>{const t=new CSSStyleSheet(),s=document.querySelector('#scroll');t.replaceSync("*{font-family:'DejaVu Sans Mono',monospace!important}");
+document.adoptedStyleSheets=[t];const n=s.scrollWidth-s.clientWidth;document.adoptedStyleSheets=[];return n})()"""
+
+
 def layout_round(b, who, what, widths=(1440, 1280, 1100, 720, 400)):
     """The layout checks at each width, light and dark, with a screenshot of each."""
     bad = []
@@ -361,6 +365,9 @@ def layout_round(b, who, what, widths=(1440, 1280, 1100, 720, 400)):
             r = ["(no answer)"] if r is None else r
             bad += [f"{w} {'dark' if dark else 'light'}: {x}" for x in r]
             shot(b, who, f"{what}-{'dark' if dark else 'light'}-{w}", full=w < 900)
+            if w == 400 and not dark:  # and in a wider font than the page's own: nothing may lean on the fonts there are
+                wide = b.js(who, WIDE_FONT)
+                bad += [] if wide == 0 else [f"{w}, in a wide font: sideways {wide}"]
     b("size", who, width=1440, height=900, dark=False)
     return bad
 
