@@ -86,6 +86,7 @@ impl Daemon {
             None => g.store.delete_prefix("team"),
         }?;
         self.relay_team_changed(g.team.as_ref());
+        self.tasks_team(g.team.as_ref());
         Ok(())
     }
 

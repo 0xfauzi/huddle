@@ -996,8 +996,10 @@ async fn people_say_who_let_whom_in_and_whose_words_were_compared() {
     let theirs = w.a.invite_id(&crate::team::hash(secrets[2]));
     assert!(back(theirs).await["error"].is_string(), "bob's own is bob's to take back");
     assert_eq!(w.a.page_people().unwrap()["invites"].as_array().unwrap().len(), 1);
-    // Taken out: still listed, as removed.
+    // Taken out: still listed, as removed. What their tasks say changes with it, so the page is told.
+    let before = w.a.tasks_seq().0;
     w.a.remove("carol").unwrap();
+    assert!(w.a.tasks_seq().0 > before);
     let v = w.a.page_people().unwrap();
     let carol = v["people"].as_array().unwrap().iter().find(|x| x["person"] == json!("carol")).unwrap().clone();
     assert_eq!(carol["removed"], json!(true), "{carol}");

@@ -168,5 +168,5 @@ const stop=x=>String(x).replace(/[\s.!?,:;]+$/,'');
 T.label=(words,said,more)=>`${stop(words)}${said?`: ${stop(said.slice(0,200))}`:''}${more?`, and ${nw(more)} more`:''}. Go to it`;
 T.first=()=>{const out=[...T.waits].sort((a,c)=>rank(a)-rank(c)||(a.kind==='message'?c.at-a.at:a.at-c.at));if(!out.length)return null;const t=out[0],dl=t.until?`, answer by ${C.hm(t.until)}`:'';
  return{t,more:out.length-1,when:dl||dayOf(t),said:t.kind==='message'&&t.body?String(t.body).replace(/\s+/g,' ').trim():'',keys:out.map(x=>x.key),go:()=>go(t),nw}};
-T.pill=()=>pill();T.room=()=>{tab();pill()};setInterval(()=>pill(),1000);setInterval(()=>{if(teamless()&&T.waits.length)tab()},1000);addEventListener('scroll',()=>requestAnimationFrame(()=>pill()),{passive:true,capture:true});
+T.pill=()=>pill();T.room=()=>{tab();pill()};setInterval(()=>pill(),1000);setInterval(()=>{if(teamless()&&T.waits.length)tab()},1000);for(const k of['scroll','resize'])addEventListener(k,()=>requestAnimationFrame(()=>pill()),{passive:true,capture:true});
 }

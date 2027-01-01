@@ -47,19 +47,24 @@ function drawing(t){if(t.state!=='taken')WAS.set(t.id,t.state);if(SETTLED.has(t.
  if(t.state==='asked'&&!t.draft&&!t.arrived){if(t.away!=null||t.old)s.append(D.fibre(`M${X0} ${Y}H${X1-60}`,D.col(from),1.5),...[].concat(D.away(X1-60,Y,to,{to:X1})));else s.append(...expected(from))}
  else if(held||t.state==='asked'){const k=D.thread({x:X0,y:Y},{x:X1,y:Y},from,{level:true,end:held?'held':'given'});s.append(...k.line,...k.end)}
  else{/* someone has it: the asker's thread gives it at a dot of its colour, and the owner's strand runs from there to now */
-  const mid=92;const a=D.fibre(`M${X0} ${Y}H${mid}`,D.col(from),1.5),b=D.fibre(`M${mid} ${Y}H${X1+6}`,D.col(to),4),d=D.pin(mid,Y,from,{r:3.6});s.append(a,b,d);if(t.state==='taken')meet(t,a,b,d)}
+  /* blocked: it stops short of now at the bar of a wait, black where it waits for this person, else in the colour of who
+     asked, whose answer it waits for */
+  const mid=92,stop=t.state==='blocked',xb=X1-34,a=D.fibre(`M${X0} ${Y}H${mid}`,D.col(from),1.5),b=D.fibre(`M${mid} ${Y}H${stop?xb:X1+6}`,D.col(to),4),d=D.pin(mid,Y,from,{r:3.6});s.append(a,b,d);
+  if(stop){const w=D.wait(xb,Y,{hw:5});if(!you(from))w.style.fill=D.col(from);s.append(w)}else if(t.state==='taken')meet(t,a,b,d)}
  return s}
 /* the person whose part it is now: the one asked, once it is theirs */
 
 /* ---------- data ---------- */
-function load(name){if(loading.has(name))return;loading.add(name);
- API.tasks({project:name}).then(r=>{LIST.set(name,r)},e=>{LIST.set(name,{error:e.message,tasks:[]})}).finally(()=>{loading.delete(name);C.redraw()})}
+/* news that comes while the list is being read may be younger than what that read brings: it is read once more, after it */
+const AGAIN=new Set();
+function load(name,news){if(loading.has(name)){if(news)AGAIN.add(name);return}loading.add(name);
+ API.tasks({project:name}).then(r=>{LIST.set(name,r)},e=>{LIST.set(name,{error:e.message,tasks:[]})}).finally(()=>{loading.delete(name);if(AGAIN.delete(name))load(name);C.redraw()})}
 function loadFull(id){return API.task(id).then(r=>{FULL.set(id,r);C.redraw();return r},e=>{C.say(e.message)})}
 /* the stream says the tasks changed (here, or another computer's news arrived): read again what is shown */
 /* (the 30 s tick too: who is in the project, or which computer is away, changes what a task says without a new event) */
-T.got=m=>{seq=m.seq;for(const n of LIST.keys())load(n);if(ui.open)loadFull(ui.open)};
+T.got=m=>{seq=m.seq;for(const n of LIST.keys())load(n,1);if(ui.open)loadFull(ui.open)};
 async function act(b,ok){if(ui.busy)return;ui.busy=true;ui.err=null;C.redraw();
- try{const r=await API.taskAct(b);ui.busy=false;ok?.(r);if(r?.said)C.say(r.said);for(const n of LIST.keys())load(n);if(ui.open)loadFull(ui.open);return r}
+ try{const r=await API.taskAct(b);ui.busy=false;ok?.(r);if(r?.said)C.say(r.said);for(const n of LIST.keys())load(n,1);if(ui.open)loadFull(ui.open);return r}
  catch(e){ui.busy=false;ui.err=e.message;C.redraw();return null}}
 
 /* blocked waits for the one who asked: a message to the one it is with, the task quoted, theirs to finish */
@@ -75,7 +80,7 @@ T.show=id=>{const at=()=>document.querySelector(`#tasks9 [data-k="tt:${id}"]`),t
 /* ---------- the section ---------- */
 T.section=(P,g)=>{const L=LIST.get(P.name);if(!L){load(P.name);return null}filled=0;
  const vp=C.view()?.projects?.find(p=>p.name===P.name);
- /* someone came into the project or left it: what its tasks say changes with it */const pk=(vp?.people||[]).map(q=>q.name+(q.online?'+':'')).join();if(PEOPLE.get(P.name)!==pk){const was=PEOPLE.has(P.name);PEOPLE.set(P.name,pk);if(was)load(P.name)}
+ /* someone came into the project or left it: what its tasks say changes with it */const pk=(vp?.people||[]).map(q=>q.name+(q.online?'+':'')).join();if(PEOPLE.get(P.name)!==pk){const was=PEOPLE.has(P.name);PEOPLE.set(P.name,pk);if(was)load(P.name,1)}
  /* nothing asked for: nothing is said of it (docs/look.md) */if(!(L.tasks||[]).length&&!L.error)return null;
  const sm=g.sm;
  const sec=h('section',{cls:'tsk9'+(sm?' sm':''),id:'tasks9','aria-label':'Work asked for'});if(!sm)sec.style.setProperty('--tskc',`${Math.round(g.cw-14-X1-5-24)}px ${SW}px ${g.right-34}px`);

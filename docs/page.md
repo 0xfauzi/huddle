@@ -896,7 +896,8 @@ task's row keeps that strand until it is answered, and when it is taken the two 
   asked for, not answered: in the right column, their own strand from the right with a gap to a short piece of the
   other's; the gap is narrower once it reached that computer, and nothing moves while that computer is away. The line at
   the left of now: the black bar, it waits for you; the owner's strand from a dot of the asker's colour, someone has it;
-  between two others, an open ring at now (not on their computer yet) or that dot (it is there). What is settled,
+  that strand stopped short of now by the bar, it is blocked (the bar black when it waits for you, else in the colour of
+  who asked); between two others, an open ring at now (not on their computer yet) or that dot (it is there). What is settled,
   or with someone who left the project, has no drawing: its words say it.
 - **Order.** What waits for you, what is open, what is blocked, what is with someone no longer in the project, then what
   is done, declined or cancelled (the last five; the rest behind "Show N more"). With more than six, filters stand open

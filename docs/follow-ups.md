@@ -30,12 +30,8 @@ or keeps someone out. Everything else is written here and does not hold anything
 - Quiet hours are typed as 24-hour times (22:00); "10pm" is refused with a line that says how to write it.
 - The theme's own check (`theme/check.js` beside the prototypes) was not at hand in this container, so the project
   panel's new part was checked by eye at 200% only.
-- Work asked for: taking someone out of a project does not bump the tasks' sequence; the page reads again when the
-  project's people change and every 30 s.
 - What happened today: a teammate's lines have no branch, as their computer does not send it; the strands of the day
   are not narrowed with the lines.
-- Work asked for: Taken and Blocked draw the same line; the words say which. A drawing for blocked needs a mark
-  THEME.md does not have yet.
 - A page reloaded three times within about half a second once said "This page closed" (GitHub, one run; not seen in 84
   tries here). Opening Huddle again brings it back and nothing is lost.
 - An invitation opened on a computer whose Huddle is newer than the maker's says the maker's computer did not answer,
@@ -46,8 +42,6 @@ or keeps someone out. Everything else is written here and does not hold anything
   (the unit tests in src/daemon/joined.rs cover a replayed frame).
 - Writing together: the other e2e parts stand each Huddle in for one without live-write-v1 (page_story.Part, write=False),
   so they keep testing the wheel an older guest gets; only both_write.py runs the new default.
-- A handover being written: once on GitHub's slow machine, twelve redraws moved the page by 450 px while it was open
-  (tests/e2e/tasks.py, "a redraw with the handover open"); not seen on a faster one. What was written stays.
 - The day: a row where a question and a held message both wait is as high as the two in the right column (286 px at 1440
   wide), so its left side stands empty under three lines. Nothing pads it; one of the two would have to stand elsewhere.
 - Rules that wait for you: a verifier from before this change reports the new `asked_here` record rows as unknown
@@ -80,8 +74,6 @@ or keeps someone out. Everything else is written here and does not hold anything
   and the relay in Network (Choose a relay, no relay).
 - The feed's rows carry no action of their own today, only links to a session or a turn, so no icons appear at their end on
   hover; when a row gets one (answer, write to its person), it goes there, quiet until hover or focus.
-- tasks.py, "the line at the top names the task": once in six runs, under load, the header's line was hidden when read;
-  the same check passes alone. Its wait of 1.6 s after scrolling to the top may be short on a busy machine.
 - start.js still draws "and one more" as an underlined word on the start screen's header row; the page header has the kit's
   count instead. The start screen belongs to the way in.
 - kit.js: when a container is drawn again with replaceChildren, a kit control that is a direct child of it vanishes (K.stay
