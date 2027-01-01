@@ -17,8 +17,6 @@ or keeps someone out. Everything else is written here and does not hold anything
 - `tests/e2e/lines.py` runs only inside a lab.
 - Loading a page again drops lines that are said once ("A message from carol is held for you."); the message itself stays
   in the held list.
-- Sessions, projects and rights have their own random user now (`robot_team.py`); removing someone from the team, folders
-  and answers to messages are not in it yet.
 - Not tried by the safety script: a hand-written client of the connection between computers, a right to drive that runs
   out during a turn, and Codex.
 - After the first full release: replaying a finished session, and viewing the page from another device (which needs a
