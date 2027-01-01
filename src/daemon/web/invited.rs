@@ -5,7 +5,7 @@
 //! - `GET /api/invited/start[?ticket=T]`: what the start screen offers (folders Claude Code worked in here, Claude Code
 //!   found and connected, ways to reach this computer, the team, the person, whether Huddle's window can open), and,
 //!   for a start's ticket, what its window led to (`done`: `{session, invitation}` or `{failed, why, stays}`).
-//! - `POST /api/invited/start {folder, may, reach, person}`: the one window of the start.
+//! - `POST /api/invited/start {folder, may, reach, person, remote?}`: the one window of the start.
 //! - `GET /api/invited?session=ID`: the invitations made here into that session.
 //! - `GET /api/invited/text?id=ID`: the message to send, and the line alone.
 //! - `POST /api/invited/make {session, may}`: another person into a session that runs, through the window.
@@ -39,6 +39,8 @@ struct StartBody {
     may: String,
     reach: Reach,
     person: String,
+    /// The address to add as origin to a repository that has none (`invited_start`).
+    remote: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -119,13 +121,17 @@ impl Daemon {
         match path {
             "/api/invited/start" => {
                 let Some(b) = parse::<StartBody>(body) else { return refuse(StatusCode::BAD_REQUEST) };
-                if !may_ok(&b.may) || b.folder.len() > MAX_FIELD || b.person.len() > MAX_FIELD {
+                if !may_ok(&b.may)
+                    || b.folder.len() > MAX_FIELD
+                    || b.person.len() > MAX_FIELD
+                    || b.remote.as_ref().is_some_and(|r| r.len() > MAX_FIELD)
+                {
                     return refuse(StatusCode::BAD_REQUEST);
                 }
                 if matches!(&b.reach, Reach::Relay { relay } if relay.len() > MAX_FIELD) {
                     return refuse(StatusCode::BAD_REQUEST);
                 }
-                confirm(self.invited_start(conn, &b.folder, &b.may, &b.reach, &b.person).await)
+                confirm(self.invited_start(conn, &b.folder, &b.may, &b.reach, &b.person, b.remote.as_deref()).await)
             }
             "/api/invited/make" => {
                 let Some(b) = parse::<MakeBody>(body) else { return refuse(StatusCode::BAD_REQUEST) };

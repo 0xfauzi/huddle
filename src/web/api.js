@@ -156,7 +156,7 @@ HUD.api={
  link:renew=>post('/api/team/link',{new:!!renew}),
  /* the way in (journey/CONTRACT.md): start a session with someone, an invitation into it, and opening one */
  invitedStart:ticket=>get('/api/invited/start',ticket?{ticket}:undefined),
- invitedBegin:(folder,may,reach,person)=>post('/api/invited/start',{folder,may,reach,person}),
+ invitedBegin:(folder,may,reach,person,remote)=>post('/api/invited/start',{folder,may,reach,person,...remote?{remote}:{}}),
  invitedList:session=>get('/api/invited',{session}),
  invitedText:id=>get('/api/invited/text',{id}),
  invitedMake:(session,may)=>post('/api/invited/make',{session,may}),
@@ -263,7 +263,7 @@ HUD.api={
  folders:async()=>{const f=await get('/api/folders');return{off:f.off||[],seen:f.sessions_ran_in||[],ran:f.ran||null}},
  startNew:(folder,mode)=>post('/api/sessions/new',mode?{folder,mode}:{folder}),
  /* "Check it": the folder as the session would start in it and its repository, or why it cannot (web/folder.rs) */
- folderCheck:folder=>get('/api/folders/check',{folder}),
+ folderCheck:(folder,remote)=>get('/api/folders/check',{folder,...remote?{remote}:{}}),
  refuse:(id,note)=>post('/api/approvals/refuse',{request:id,note:note||''}),
 
  /* ---- writing to many, and all held messages at once (src/daemon/web/write.rs; shapes in docs/page-api.md) ---- */

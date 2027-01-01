@@ -222,8 +222,8 @@ def story(P):
             st.get("team") is None and st["claude"] == {"found": True, "connected": False} and st.get("window") is True
             and st.get("person") == "alice", st)
     r = a.post("/api/invited/start", {"folder": nogit, "may": "write", "reach": "near", "person": "alice"})
-    P.check("a folder with no git remote is refused in words, before any window",
-            "git remote" in (r.get("error") or "") and P.windows("alice") == 0, r)
+    P.check("a folder in no git repository, or one without a remote, is refused in words, before any window",
+            "no git re" in (r.get("error") or "") and P.windows("alice") == 0, r)
     r = a.post("/api/invited/start", {"folder": gone, "may": "write", "reach": "near", "person": "alice"})
     P.check("a folder that is gone is refused in words", "not a folder" in (r.get("error") or ""), r)
     r = a.post("/api/invited/start", {"folder": code, "may": "write", "reach": "near", "person": "zed"})

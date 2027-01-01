@@ -1735,7 +1735,7 @@ impl Daemon {
                 let Some(f) = q.get("folder").filter(|f| !f.is_empty() && f.len() <= 4096) else {
                     return refuse(StatusCode::BAD_REQUEST);
                 };
-                match self.page_folder_check(f) {
+                match self.page_folder_check(f, q.get("remote").map(String::as_str).filter(|r| r.len() <= 4096)) {
                     Ok(v) => reply_json(v),
                     Err(e) => said_no(e),
                 }

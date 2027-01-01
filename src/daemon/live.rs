@@ -985,7 +985,6 @@ impl Daemon {
             }
             n
         };
-        let repo = git.repo.clone();
         let shown = util::tilde(&folder);
         let body = format!(
             "Huddle will start {program} in {shown}, as a new Claude Code session, live from its start, until you end it.\n\n\
@@ -1020,6 +1019,9 @@ impl Daemon {
             new: true,
         };
         let then = move |d: &Arc<Daemon>| -> Result<(String, String)> {
+            // The repository as it is now: the invitation's start may have given it its remote since (`invited.rs`).
+            let git = crate::git::lookup(&spec.folder);
+            let repo = git.repo.clone();
             // Its activity id now, under the name it will show by, so the live run and its hooks agree on it.
             let id = {
                 let g = d.inner.lock().unwrap();

@@ -40,7 +40,6 @@ or keeps someone out. Everything else is written here and does not hold anything
   tries here). Opening Huddle again brings it back and nothing is lost.
 - What happened today, scrolled up: "N new lines since you scrolled up" once said 24 where 3 were new (one run on a
   busy computer; the next run was right). The lines themselves were right.
-- A folder without a git remote cannot be invited into; the start refuses it in words rather than offering to add one.
 - Writing together: a host restart ends the session as before, so both_write.py checks a guest's restart and lost link,
   not the host's; and the forged checks use the page's API and a stale signature, not a frame replayed on the wire
   (the unit tests in src/daemon/joined.rs cover a replayed frame).
