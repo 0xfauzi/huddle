@@ -10,14 +10,15 @@ before: no team, no project, no words compared.
 - project: someone already in a team, with a project: the project day's Start a session opens the same screen with the
   folder that holds the project's repository filled in.
 - again: a session started, its team deleted, and another started on the same page; then with a Huddle slow to answer.
+- rule: a project's rule covers the session: bob writes once Claude Code was heard to run its hooks, and both pages say so.
 - no: what a person can act on when an invitation does not work: a line that is no invitation, one taken back, one
   opened already. Reading one uses nothing up.
 
-    cargo build && python3 tests/e2e/page_invited.py [again|way|no|project]
+    cargo build && python3 tests/e2e/page_invited.py [again|way|rule|no|project]
 
 Screenshots go to HUDDLE_STORY_SHOTS (or the working folder, kept when a check fails).
 """
-import json, os, re, sys, threading, time
+import json, os, re, subprocess, sys, threading, time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.dont_write_bytecode = True
@@ -204,6 +205,55 @@ def part_way():
         P.see("alice", "Copy the invitation", ms=30000)
         P.check("Invite someone else makes another invitation into the same session, through the window", True)
         P.shot("alice", "another")
+    except Step as e:
+        P.check("the story goes on in the page", False, e)
+        for w in P.opened:
+            P.shot(w, f"failed-{w}")
+    finally:
+        P.finish()
+    return P
+
+
+def part_rule():
+    """A project's rule covers the session, and Claude Code's first hook comes only with its first prompt: until then
+    nothing shows that the rule runs there, so bob does not write yet. Both pages say what is waited for, and then bob
+    writes without a press of alice's."""
+    P = Counted("rule", {"alice": "mbp", "bob": "xps"})
+    P.extra = {"alice": {"HUDDLE_FAKE_LATE_HOOK": "1"}}
+    try:
+        claude_was_here(P, "alice", checkout(P, "alice"))
+        start_session(P)
+        P.click("alice", "Copy the invitation")
+        msg = P.do("alice", "clipboard") or ""
+        P.in_terminal("alice", "gate", "set", "api", "writes")
+        # Claude Code's MCP server of Huddle makes the session known without a hook; the stand-in has none, so a hook of
+        # another process than the live one does (it says nothing of whether the live one runs its hooks)
+        with open(os.path.join(P.D, "stream-alice.log")) as f:
+            a = next(m["msg"]["args"] for m in map(json.loads, f) if m["dir"] == "args")
+        known = {"session_id": a[a.index("--session-id") + 1], "cwd": os.path.join(P.home("alice"), "code", "api"), "hook_event_name": "Stop"}
+        subprocess.run([P.bins["alice"], "hook", "claude-code", "stop"], input=json.dumps(known), text=True,
+                       env=P.env("alice"), capture_output=True, timeout=30)
+        P.open_huddle("bob")
+        P.click("bob", "Open an invitation", loose=True)
+        P.fill("bob", "Invitation, team link or four words", msg)
+        P.see("bob", "alice invites you into Claude Code.", ms=30000)
+        P.fill("bob", "Your name", "bob")
+        P.click("bob", "Join as bob")
+        send = lambda: ev(P, "bob", "document.querySelector('#send')?.getAttribute('aria-label')") or ""
+        P.check("bob is in, and suggests: no hook of Claude Code was heard yet",
+                until(lambda: send().startswith("Suggest"), 90) and writes(P) is False, [send(), P.text("bob")[:900]])
+        band = lambda who: ev(P, who, "[...document.querySelectorAll('#ends .end[data-p=bob] .sd')].map(e=>e.textContent).join()")
+        for w in ("alice", "bob"):
+            P.check(f"{w}'s page says what bob's writing waits for", until(lambda: band(w) == "Writes after the first prompt", 15), band(w))
+            P.shot(w, f"waits-{w}")
+        n = P.n["alice"]["presses"]
+        ask(P, "alice", "alice asks first")
+        P.check("after the first prompt bob writes, with no press and no window", until(lambda: writes(P) and send().startswith("Send to"), 30)
+                and P.n["alice"]["windows"] == 1 and P.n["alice"]["presses"] == n + 2, [send(), band("alice"), P.n])
+        ask(P, "bob", "bob asks next")
+        P.check("... and what bob writes goes to Claude", until(lambda: "fake reply to: bob asks" in P.text("alice"), 40), P.text("alice")[:1500])
+        for w in ("alice", "bob"):
+            P.says_true(w, "a rule's first prompt")
     except Step as e:
         P.check("the story goes on in the page", False, e)
         for w in P.opened:
@@ -437,7 +487,7 @@ def part_side():
     return P
 
 
-PARTS = {"side": part_side, "again": part_again, "way": part_way, "no": part_no, "project": part_project}
+PARTS = {"side": part_side, "again": part_again, "way": part_way, "rule": part_rule, "no": part_no, "project": part_project}
 
 if __name__ == "__main__":
     want = sys.argv[1:] or list(PARTS)

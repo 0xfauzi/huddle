@@ -787,7 +787,10 @@ pub fn run_stream(args: &[String]) {
     let source = if new { "startup" } else { "resume" };
     let hook_name = format!("SessionStart:{source}");
     s.system("hook_started", json!({ "hook_name": hook_name, "hook_event": "SessionStart" }));
-    s.hook("session-start", "SessionStart", json!({ "source": source }));
+    // (`HUDDLE_FAKE_LATE_HOOK`: its first hook comes with its first prompt, as when a slow one is cut off)
+    if crate::paths::env_var("FAKE_LATE_HOOK").is_err() {
+        s.hook("session-start", "SessionStart", json!({ "source": source }));
+    }
     s.system(
         "hook_response",
         json!({ "hook_name": hook_name, "hook_event": "SessionStart",

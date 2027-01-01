@@ -179,24 +179,24 @@ K.btn=(icon,word,f,o={})=>{const b=h('button',{cls:(o.open?'k o':'k')+' ki9','da
 /* ---------- how far: the band ----------
    A right is a band in the person's colour that reaches as far as it goes. o: key; who (a name, for the colour; none:
    ink); label; stops [[value, icon, what it says]]; at (index, -1: none); wait (index asked for in Huddle's window, -1 for
-   none: the band has not moved yet; what would be given is an open outline, what would be taken
+   none: the band has not moved yet; waits: what it waits for, if not that; stay: what a press on the stop it stands at says and does then, to wait no more; what would be given is an open outline, what would be taken
    away is pale, and the stop asked for breathes); set(value|null, index); fixed (only shows); none (said
    when nothing is given); undo (what the line says pressing the last filled stop does, if not "Press to take it back"). Pressing a stop asks for as far as that; pressing the last one that is filled takes it back.
    The line under it names where the band ends, and the stop one looks at. */
 const LOOK=new Map;
 K.band=o=>{const n=o.stops.length,at=o.at,last=n-1,look=LOOK.get(o.key),is=look!=null&&look<n?look:at;
- const said=look==null&&o.wait!=null&&o.wait!==at?'Waits for your yes in Huddle’s window':is<0?o.none||'Nothing':(u=>/* (a stop's fourth: fewer words for the one line under a name, and how to undo in its place) */u&&o.stops[is][3]?u:(o.stops[is][3]||o.stops[is][2])+(u?'. '+u:''))(look===at&&!o.fixed&&at>=0&&(at>0||o.empty)?o.undo||'Press to take it back':'');
+ const said=look===at&&o.stay?o.stay:look==null&&o.wait!=null&&o.wait!==at?o.waits||'Waits for your yes in Huddle’s window':is<0?o.none||'Nothing':(u=>/* (a stop's fourth: fewer words for the one line under a name, and how to undo in its place) */u&&o.stops[is][3]?u:(o.stops[is][3]||o.stops[is][2])+(u?'. '+u:''))(look===at&&!o.fixed&&at>=0&&(at>0||o.empty)?o.undo||'Press to take it back':'');
  /* looked at: it shows how far it would reach (the words under it say the same) */const wt=o.wait!=null&&o.wait!==at?o.wait:!o.fixed&&is!==at&&is>=0?is:null,peek=wt!=null&&wt===is&&wt!==o.wait;
  const pos=i=>last?`calc((100% - 34px)*${+(i/last).toFixed(4)})`:'0px';
  const g=h('div',{cls:'kn9'+(o.who?'':' ink')+(o.fixed?' fixed':'')+(at<0?' none':'')+(wt==null?'':(peek?' peek':'')+(wt>at?' asks':' asks drops')),role:'group','aria-label':o.label,'data-n':n},
-  h('div',{cls:'tr'},h('i',{cls:'hair'}),h('i',{cls:'asks'}),h('i',{cls:'band'}),...o.stops.map((s,i)=>h('button',{cls:(i<=at?'in':'')+(i===wt&&i!==at?' wt':''),'aria-label':(o.label?o.label+': ':'')+s[2],'aria-pressed':String(i<=at),'data-k':`${o.key}:${i}`,'aria-disabled':o.fixed||i===0&&at===0&&!o.empty?'true':null,'data-i':String(i)},K.icon(s[1])))),
+  h('div',{cls:'tr'},h('i',{cls:'hair'}),h('i',{cls:'asks'}),h('i',{cls:'band'}),...o.stops.map((s,i)=>h('button',{cls:(i<=at?'in':'')+(i===wt&&i!==at?' wt':''),'aria-label':(o.label?o.label+': ':'')+s[2],'aria-pressed':String(i<=at),'data-k':`${o.key}:${i}`,'aria-disabled':o.fixed||i===0&&at===0&&!o.empty&&!o.stay?'true':null,'data-i':String(i)},K.icon(s[1])))),
   h('p',{cls:'sd','aria-hidden':'true'},said));
  if(o.who)g.style.setProperty('--kc',D.col(o.who));if(o.who)g.style.setProperty('--ko',D.col(o.who).replace('--p','--on-p'));
  const tr=g.firstChild;tr.style.setProperty('--to',pos(Math.max(0,at)));tr.style.setProperty('--ask',wt<0?'-34px':pos(wt??0));
  [...tr.querySelectorAll('button')].forEach((b,i)=>b.style.left=pos(i));
  const upd=(k,i)=>{if(LOOK.get(k)===i)return;i==null?LOOK.delete(k):LOOK.set(k,i);const e=document.querySelector(`[data-kit="${CSS.escape(k)}"]`);if(e){const m=K.band(o);take(e,m)}};
  const give=x=>[...x.querySelectorAll('button')].forEach((b,i)=>{const s=o.stops[i];b.onpointerenter=e=>{if(e.pointerType!=='touch')upd(o.key,i)};b.onpointerleave=()=>upd(o.key,null);b.onfocus=e=>{if(e.currentTarget.matches(':focus-visible'))upd(o.key,i)};b.onblur=()=>upd(o.key,null);
-  b.onclick=e=>{if(o.fixed)return;did(e);LOOK.delete(o.key);if(i===at){if(i===0&&!o.empty)return;const to=i-1;o.set(to<0?null:o.stops[to][0],to)}else o.set(s[0],i)};
+  b.onclick=e=>{if(o.fixed)return;did(e);LOOK.delete(o.key);if(i===at){if(i===0&&o.stay){o.set(s[0],0);return}if(i===0&&!o.empty)return;const to=i-1;o.set(to<0?null:o.stops[to][0],to)}else o.set(s[0],i)};
   b.onkeydown=e=>{const d=/^Arrow(Right|Up)$/.test(e.key)?1:/^Arrow(Left|Down)$/.test(e.key)?-1:0;if(!d)return;e.preventDefault();e.stopPropagation();const L=[...e.currentTarget.parentNode.querySelectorAll('button')];L[Math.max(0,Math.min(n-1,i+d))].focus()}});
  return kit(o.key,g,give)};
 

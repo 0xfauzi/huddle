@@ -2677,6 +2677,11 @@ gate is off, and until the daemon has had a hook event from the live process for
 (`disableAllHooks`) would run a guest's calls past a gate that never ran. Both are checked again before every guest
 turn. The host's own prompts are not held back by this, as in any session of theirs.
 
+One whom an invitation lets write waits for the same first hook: `Info.write_waits` names them, both pages say that they
+write after the first prompt, and the first hook heard lets them write by every check of a join (`invited_write_on_join`),
+with no press of the host's. The host's press on "Sees" meanwhile sets them to only watch, and then the hook changes
+nothing. An older Huddle does not know the field: its page shows that they only watch, as before.
+
 ### What a guest's text may hold
 
 Checked by the host's daemon when it releases a guest's text into a live session (a driver's prompt, or a suggestion

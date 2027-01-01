@@ -595,6 +595,39 @@ impl Daemon {
         }
     }
 
+    /// The guests in `session` whom an invitation lets write into it and who do not, though nobody set them to only
+    /// watch.
+    pub(super) fn invited_not_writing(&self, session: &str) -> Vec<(String, EndpointId)> {
+        let guests: Vec<(String, EndpointId)> = {
+            let st = self.joined.lock().unwrap();
+            let Some(h) = st.hosted.get(session) else { return Vec::new() };
+            let only =
+                |m: &EndpointId, p: &String| h.together.watched.contains(p) || h.together.writers.contains_key(m);
+            h.guests.iter().filter(|(m, g)| !only(m, &g.person)).map(|(m, g)| (g.person.clone(), *m)).collect()
+        };
+        if guests.is_empty() {
+            return guests;
+        }
+        let rows = self.invited_rows();
+        let lets = |p: &str, m: &EndpointId| {
+            rows.iter().any(|r| {
+                r.session == session
+                    && r.state == "opened"
+                    && r.may == "write"
+                    && r.by.as_ref().is_some_and(|b| b.endpoint == *m && b.person == p)
+            })
+        };
+        guests.into_iter().filter(|(p, m)| lets(p, m) && self.writes_together(m)).collect()
+    }
+
+    /// The live Claude Code of `session` runs its hooks (its first one was heard): who waited only for that writes, by
+    /// every check of `invited_write_on_join`.
+    pub(super) fn invited_write_waiting(&self, session: &str) {
+        for (person, machine) in self.invited_not_writing(session) {
+            self.invited_write_on_join(session, &person, &machine);
+        }
+    }
+
     /// What gives `person`, who came into `session` by an invitation on `machine`, `right` again for `minutes`: what
     /// the invitation gave and nothing else, over this session and for that one computer. None: they did not come in
     /// so, the invitation did not give it, or the computer is not the one it let in any more.
@@ -1595,6 +1628,60 @@ mod tests {
         for r in [row("write", "taken_back", entry), row("write", "ended", entry), row("write", "opened", entry - 1)] {
             keep(r);
             assert!(plan("bob", &xps, Right::WatchFull).is_none());
+        }
+    }
+
+    /// A project's rule covers the session: one invited to write writes as soon as the live Claude Code was heard to
+    /// run its hooks, and not before; whoever the host set to only watch meanwhile does not.
+    #[tokio::test]
+    async fn one_invited_to_write_waits_for_the_first_hook_and_then_writes() {
+        use super::super::live::tests::{bob_in, live};
+        for only_watch in [false, true] {
+            let w = super::super::joined::tests::world();
+            let (team, xps) = (w.a.team_state().unwrap(), w.b.key.public());
+            live(&w).await;
+            w.a.gate_set("web", &["writes".into()], &[], None).unwrap();
+            let drive = w.a.give_confirmed("bob", Right::Drive, None, Some("web"));
+            let by = By {
+                person: "bob".into(),
+                machine: "xps".into(),
+                endpoint: xps,
+                entry: team.member(&xps).unwrap().ts,
+                at: 0,
+            };
+            let row = Row {
+                id: "i1".into(),
+                hash: "h".into(),
+                team: team.id.clone(),
+                session: w.id.clone(),
+                label: "web-1".into(),
+                agent: "claude-code".into(),
+                started: 0,
+                project: team.projects()[0].id.clone(),
+                project_name: "web".into(),
+                repo: "acme/web".into(),
+                may: "write".into(),
+                made: util::now_ms(),
+                expires: i64::MAX,
+                state: "opened".into(),
+                by: Some(by),
+                grants: vec![drive],
+            };
+            w.a.invited_change(|rows| *rows = vec![row]).unwrap();
+            bob_in(&w).await;
+            let info = || w.a.live_info_for_test(&w.id);
+            assert!(!w.a.writes_in(&w.id, "bob"), "no hook was heard");
+            assert_eq!(info().write_waits, ["bob"], "both pages can say what is waited for");
+            // Another Claude Code's hook is not this one's.
+            w.a.live_hook(&w.key, "prompt", Some(1));
+            assert!(!w.a.writes_in(&w.id, "bob"));
+            if only_watch {
+                w.a.live_may(&w.id, "bob", "watch", true).unwrap();
+                assert!(info().write_waits.is_empty());
+            }
+            w.a.live_hook(&w.key, "start", Some(4242) /* (`Engine::Test`) */);
+            assert_eq!(w.a.writes_in(&w.id, "bob"), !only_watch);
+            assert!(info().write_waits.is_empty());
         }
     }
 }

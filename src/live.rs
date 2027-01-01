@@ -320,6 +320,10 @@ pub struct Info {
     /// The guests who may write now, the host not among them.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub writers: Vec<Writer>,
+    /// The guests an invitation lets write, who do not yet: a project's rule covers the session, and Huddle has not
+    /// heard the live Claude Code run its hooks. They write as soon as it has.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub write_waits: Vec<String>,
     /// The prompts that wait, in the order they will go in; the host may take out any, a guest their own.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub next: Vec<Next>,

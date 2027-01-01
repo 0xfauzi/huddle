@@ -2636,7 +2636,12 @@ impl Daemon {
                 continue;
             }
             if pid == Some(run.engine.pid()) {
-                st.hooked = true;
+                let first = !std::mem::replace(&mut st.hooked, true);
+                drop(st);
+                if first {
+                    self.invited_write_waiting(&run.session);
+                    self.live_info_now(&run.session, None);
+                }
             } else if event == "start" && st.open_elsewhere.is_none() {
                 let text = format!(
                     "Claude Code (pid {}) has opened this session too. Type /exit there; until then nothing is sent.",
@@ -2983,6 +2988,23 @@ impl Daemon {
         }
     }
 
+    /// The guests an invitation lets write, who wait only for the first hook of the live Claude Code
+    /// (`live_pass_fault`).
+    fn write_waits_of(&self, run: &Run, st: &RunState, repo: Option<&str>, together: bool) -> Vec<String> {
+        let waits = together && !st.hooked && !run.codex() && st.ended.is_none();
+        if !waits || !self.gate_covers(repo) || self.gate.lock().unwrap().off {
+            return Vec::new();
+        }
+        self.invited_not_writing(&run.session).into_iter().map(|(p, _)| p).collect()
+    }
+
+    #[cfg(test)]
+    pub(super) fn live_info_for_test(&self, id: &str) -> Info {
+        let run = self.live_run(id).unwrap();
+        let st = run.st.lock().unwrap();
+        self.info_of(&run, &st)
+    }
+
     fn info_of(&self, run: &Run, st: &RunState) -> Info {
         let (driver, version, people, repo) = {
             let js = self.joined.lock().unwrap();
@@ -3035,7 +3057,7 @@ impl Daemon {
         Info {
             session: run.session.clone(),
             label: run.label.clone(),
-            repo,
+            repo: repo.clone(),
             agent: run.agent.into(),
             host: self.person.clone(),
             machine: self.machine.clone(),
@@ -3075,6 +3097,7 @@ impl Daemon {
             asks: !run.codex(),
             together,
             writers,
+            write_waits: self.write_waits_of(run, st, repo.as_deref(), together),
             next: next.into_iter().map(|(_, n)| n).collect(),
             older: self.older_guests(&run.session),
             away: self.away_of(&run.session),

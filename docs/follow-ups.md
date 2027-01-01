@@ -61,8 +61,6 @@ or keeps someone out. Everything else is written here and does not hold anything
   they are left to it.
 - The thin line from the host's strand to the invitation's ring is drawn once where the strand stands; while the
   session scrolls under the sticky strand it is not drawn again.
-- A person invited to write into a session that a project's rule covers writes from the moment they are in only once
-  Claude Code's first hook was heard; before that the host presses "Let write" (no window).
 - The project day's Start a session opens the start screen only when Huddle knows a folder that holds the project's
   repository; with none known it opens the day's own row, which also starts other agents.
 - The start screen starts Claude Code only; Codex and others start from the project day's New session row.
