@@ -26,6 +26,8 @@ The plugin searches for `huddle` on `PATH`, then in `~/.local/bin` (where `insta
 hermes config set plugins.entries.huddle.settings.executable /absolute/path/to/huddle
 ```
 
+Restart Hermes after enabling the plugin and setting its executable.
+
 Use the native plugin instead of a duplicate generic `huddle` MCP entry. If you previously configured the generic MCP entry, remove it via Hermes's MCP settings (leaving unrelated servers intact), then restart Hermes.
 
 ## Delivery and wake

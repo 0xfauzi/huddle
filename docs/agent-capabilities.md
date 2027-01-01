@@ -92,7 +92,7 @@ Results from 2026-12-21 (Linux):
 **Caveats:**
 - **Codex:** Because `codex exec` silently skips untrusted hooks, the harness passes `--dangerously-bypass-hook-trust` for that single run.
 - **Antigravity:** `agy -p` runs headless with project hooks and a temporary `HOME` containing copied auth tokens. The Antigravity desktop app requires manual steps (`--manual antigravity --scenario S --workdir DIR`, then `--analyze`).
-- **Temporary auth copies:** For Codex, Gemini CLI, and Antigravity CLI, the harness temporarily copies auth files unless `OPENAI_API_KEY` or `GEMINI_API_KEY` is set, syncing back refreshed tokens safely and deleting copies on exit (`--manual` and `--run --workdir` refuse directories inside a Git worktree).
+- **Temporary auth copies:** For Codex, Gemini CLI, and Antigravity CLI, the harness temporarily copies auth files unless `OPENAI_API_KEY` or `GEMINI_API_KEY` is set, syncing back refreshed tokens safely and deleting copies when `--run` ends; with `--manual` they stay in the work folder until you run `--analyze` for that agent (`--manual` and `--run --workdir` refuse directories inside a Git worktree).
 - **Copilot, Cursor, opencode:** User-level hooks and plugins (including Huddle's) also run during test sessions.
 - **Claude Code:** Verified on Linux (`2.1.353`) across all five scenarios; writes to `~/.claude.json` and `~/.claude/projects` unless isolated with temporary `HOME`/`CLAUDE_CONFIG_DIR`. Other CLI invocations (`gemini`, `copilot`, `cursor-agent`, `opencode`) remain unverified live.
 

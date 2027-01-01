@@ -36,7 +36,7 @@ Clients verify the relay's TLS certificate against their OS trust store, so cert
 
 ## 3. Deployment steps
 
-**Step 1: Get your team key.** On a team machine (or the machine that will create the team), run `huddle relay key`. It prints a 64-character hex public key identifying the team's founding machine (it does not grant access on its own). Separate multiple team keys with commas. You can also copy the key and ready-to-run `huddle relay serve` command from the Huddle dashboard (**This machine → Advanced → Relay server keys**, or during team creation when selecting **Self-hosted server**).
+**Step 1: Get your team key.** On a team machine (or the machine that will create the team), run `huddle relay key`. It prints a 64-character hex public key identifying the team's founding machine (it does not grant access on its own). Separate multiple team keys with commas. You can also copy the key and ready-to-run `huddle relay serve` command from the Huddle dashboard (**This machine → Network, storage & leaving → Relay server keys**, or during team creation when selecting **Self-hosted relay**).
 
 **Step 2: Build and push the container image.** No prebuilt image is published—build and push it to your own ECR repository. Pick `x86_64` (`X86_64` on Fargate) or `aarch64` (`ARM64` on Fargate):
 
@@ -106,7 +106,7 @@ aws cloudformation describe-stacks --stack-name huddle-relay --query "Stacks[0].
 
 Copy `RelayAddress`. If you omitted `HostedZoneId`, create the CNAME record listed in `DnsRecordToCreate` first. Verify health with `curl https://relay.example.com/healthz` (expected output: `ok`).
 
-**Step 6: Configure Huddle.** Paste the URL during team creation (**Self-hosted server → Test connection**), or for an existing team via the dashboard (**This machine → Advanced → Network & storage**) or CLI (`huddle relay https://relay.example.com`). Huddle verifies the relay by pushing the team member list and connecting, then switches the entire team over. You can also test from any machine with `huddle doctor --relay https://relay.example.com`. If the relay doesn't allowlist your team key, Huddle prints the exact key to add.
+**Step 6: Configure Huddle.** Paste the URL during team creation (**Self-hosted relay → Test it**), or for an existing team via the dashboard (**This machine → Network, storage & leaving**) or CLI (`huddle relay https://relay.example.com`). Huddle verifies the relay by pushing the team member list and connecting, then switches the entire team over. You can also test from any machine with `huddle doctor --relay https://relay.example.com`. If the relay doesn't allowlist your team key, Huddle prints the exact key to add.
 
 ## 4. Developer workspaces
 
@@ -130,8 +130,8 @@ In local testing (outside Fargate), the relay binary uses ~8 MB RAM at startup a
 
 ## 6. Updating the relay
 
-- **Upgrade Huddle:** Build and push the new image tag (Step 2), then re-run `aws cloudformation deploy` with `--parameter-overrides Image=$REPO:NEW_VERSION` (omitted parameters keep their existing values).
-- **Add or remove teams:** Re-run with `Teams=KEY1,KEY2`.
+- **Upgrade Huddle:** Build and push the new image tag (Step 2), then run `aws cloudformation deploy --stack-name huddle-relay --template-file deploy/relay/aws-ecs.yaml --capabilities CAPABILITY_IAM --parameter-overrides Image=$REPO:NEW_VERSION` (omitted parameters keep their existing values).
+- **Add or remove teams:** Run the same command with `Teams=KEY1,KEY2` as the override.
 - **Update the template:** Re-run with the updated template file.
 
 ECS stops the old task before starting the new one so a team never splits across two relay instances. During the brief cutover, peers stay connected directly if possible and reconnect to the relay automatically once it's back—the relay URL does not change.

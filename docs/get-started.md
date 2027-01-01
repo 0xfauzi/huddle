@@ -50,9 +50,9 @@ Your teammate installs Huddle, runs `huddle page`, clicks **Open an invitation**
 
 ## 5. Collaborate
 
-Both of you get a prompt input box. Prompts queue in order; **Next** shows queued items, and **Remove** pulls yours back before it runs. Claude Code's tool permission requests appear only on the host's screen (**Allow once** / **Deny**).
+Both of you get a prompt input box. Prompts queue in order; **Next** shows queued items, and **Take it out** (the x button) pulls yours back before it runs. Claude Code's tool permission requests appear on the host's screen (**Allow once** / **Deny**).
 
-- The permission band under your teammate's name controls their access: switching to **Watch** stops their active turn and revokes prompt access immediately; switching back to **Prompt Claude** restores it.
+- The permission band under your teammate's name controls their access: switching to **Watches** stops their active turn and revokes prompt access immediately; switching back to **Prompts Claude** restores it. The third step, **Approves deletes, commits & pushes**, lets that one guest answer those requests instead of you.
 - Guests click **Leave** to disconnect while keeping their local copy of what they saw.
 - Hosts click **End session** → **End session** to stop Claude Code. To resume solo in a terminal later, run `claude --continue` in the repo folder—all turns are preserved.
 

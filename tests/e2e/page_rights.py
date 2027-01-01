@@ -480,7 +480,7 @@ def part_rules():
                                input=json.dumps(pl).encode(), capture_output=True, timeout=60)
             return r.returncode, r.stdout.decode()
         P.click("alice", "Project", within="Navigation", withinRole="navigation")
-        P.click("alice", "api settings: members, repositories, approval rules")
+        P.click("alice", "Settings of api")
         P.see("alice", "Approval rules", ms=20000)
         t = P.text("alice")
         P.check("with no rule: nothing waits for anyone else, and Claude Code asks as its own settings say",
@@ -524,7 +524,7 @@ def part_rules():
                 gate_of())
         code, out = push("toolu_r2")
         P.check("so her agent's push is refused at once, with no one asked", code == 2 and "deny" in out, [code, out])
-        P.see("alice", "bob doesn\u2019t hold approve permission here.", ms=20000)
+        P.see("alice", "bob doesn\u2019t hold approve permission here, so", ms=20000)
         t = P.text("alice")
         P.check("with the panel open, the panel says it, and its two ways out stand there alone",
                 t.count("doesn\u2019t hold approve permission here") == 1 and "Grant bob approve (1 hr)" in t
@@ -533,9 +533,9 @@ def part_rules():
                             "return g&&[g.querySelector('p.say').innerText,s?Math.round(s.getBoundingClientRect().top):null]})([...document.querySelectorAll('.g9top')].find(e=>e.offsetParent))")
         until(lambda: (lambda a: time.sleep(0.4) or a == head())(head()), 10)  # (the line opens in the head: where the day rests)
         opened = head()
-        P.check("the project's head goes on saying it while the panel is open", opened and opened[1] and "who currently lack approve permission" in opened[0], opened)
+        P.check("the project's head goes on saying it while the panel is open", opened and opened[1] and "who currently lacks approve permission" in opened[0], opened)
         P.click("alice", "Close", loose=True)
-        P.see("alice", "Change rule", ms=20000)
+        P.see("alice", "Edit rule", ms=20000)
         until(lambda: (lambda a: time.sleep(0.4) or a == head())(head()), 10)
         closed = head()
         P.check("... and the day under it does not move as the panel closes", closed and closed[0] == opened[0]
@@ -584,7 +584,7 @@ def part_end():
         P.check("alice's rules: commands wait", r["ok"], r)
         # anyone she lets approve may say yes, and she let nobody: the project's panel says so, once
         P.click("alice", "Project", within="Navigation", withinRole="navigation")
-        P.click("alice", "api settings: members, repositories, approval rules")
+        P.click("alice", "Settings of api")
         P.see("alice", "Approval rules", ms=20000)
         nobody = lambda: P.text("alice").count("matching calls will be auto-denied")
         until(lambda: nobody() > 0, 15)
@@ -720,7 +720,7 @@ def part_health():
         c = (r.get("confirm") or {})
         P.check("turning the rules off asks the window first", bool(c.get("code")), r)
         P.answer_window("alice", c.get("code"), False)
-        P.check("... then they are off", S.until(lambda: "off on this machine" in P.cli("alice", "gate", "show"), 20),
+        P.check("... then they are off", S.until(lambda: "paused on this machine" in P.cli("alice", "gate", "show"), 20),
                 P.cli("alice", "gate", "show"))
         P.do("alice", "eval", js="location.reload()")  # the page stays on This computer
         P.see("alice", "Approval rules are disabled on this machine", ms=30000)
@@ -735,7 +735,7 @@ def part_health():
         P.click("alice", "Network, storage & leaving")
         P.click("alice", "Approval log")
         P.see("alice", "Rules:")
-        P.click("alice", "api settings: members, repositories, approval rules")
+        P.click("alice", "Settings of api")
         P.see("alice", "Approval rules")
         P.check("the record of approvals leads to the project's Settings", True)
         P.shot("alice", "record-settings")

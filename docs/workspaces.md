@@ -80,13 +80,13 @@ Revoking permissions, removing someone from a project, or denying an approval ne
 
 One-time codes for adding another machine of yours are verified only locally: the added machine joins under your name, cannot access projects until explicitly added, and isn't trusted as a screened machine until a teammate confirms it—so an agent cannot escalate privileges beyond the workspace itself.
 
-**Setting up a passkey:** Open **This machine** in the workspace's Huddle UI and click **Add passkey**. Your browser creates the passkey on your team relay's confirmation page and displays a six-word verification code (keep the page open). Read those six words aloud to a teammate who has a screened machine within 10 minutes. Their Team page shows your pending request with the same six words; once matched, they click **Bind passkey** and confirm in their native dialog. From that point on, the entire team enforces passkeys.
+**Setting up a passkey:** Open **This machine** in the workspace's Huddle UI and click **Add a passkey**. Your browser creates the passkey on your team relay's confirmation page and displays a six-word verification code (keep the page open). Read those six words aloud to a teammate who has a screened machine within 10 minutes. Their Team page shows your pending request with the same six words; once matched, they click **Bind passkey** and confirm in their native dialog. From that point on, the entire team enforces passkeys.
 
 Only a verified screened machine can bind passkeys—either the laptop that created the team or another laptop confirmed by a teammate. Always create a team that will use workspaces from a laptop rather than a headless workspace (the UI warns if no machine can bind).
 
-Once passkey enforcement is enabled, any laptop that joined earlier via team link must also confirm its screen before its project changes are accepted by teammates: click **Open confirmation dialog** on its Team page and have a teammate confirm in person or by voice.
+Once passkey enforcement is enabled, any laptop that joined earlier via team link must also confirm its screen before its project changes are accepted by teammates: click **Open dialog** on its Team page and have a teammate confirm in person or by voice.
 
-Removing a passkey (**This machine → Remove passkey**) requires no confirmation. Because a workspace agent could trigger it, both your **This machine** page and teammates' Team panels display a 7-day notice showing which machine removed it and when.
+Removing a passkey (**This machine → Take it away**) needs no passkey or dialog. Because a workspace agent could trigger it, both your **This machine** page and teammates' Team panels display a 7-day notice showing which machine removed it and when.
 
 You can still host live sessions from a workspace, invite teammates to watch or drive, and pass control back and forth (re-passing control to the same teammate in a session requires no second confirmation, just like on a laptop).
 

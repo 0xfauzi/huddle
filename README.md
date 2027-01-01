@@ -20,7 +20,7 @@ Everything runs peer-to-peer on your own machines—end-to-end encrypted, with n
 
 ## What you can do
 
-**Pair inside one live session.** Launch Claude Code from Huddle or share an existing session. Teammates see the session from its first turn and can prompt Claude alongside you—or watch and send suggestions. You control access and can revoke it at any moment, and tool permission prompts always stay with the host.
+**Pair inside one live session.** Launch Claude Code from Huddle or share an existing session. Teammates see the session from its first turn and can prompt Claude alongside you—or watch and send suggestions. You control access and can revoke it at any moment, and tool permission prompts come to the host unless the host lets one guest approve deletes, commits and pushes.
 
 **Track attribution per turn.** Every turn is tied to a teammate, and every changed line links back to the turn that introduced it.
 
@@ -66,7 +66,7 @@ cargo install --locked --git https://github.com/0xfauzi/huddle
 3. Copy the single-use invite and send it privately to your teammate.
 4. They click **Open an invitation**, paste the invite, and join—you both see Claude's output in real time and can prompt it together.
 
-Tool permission requests always route exclusively to you as the host, and you can switch a teammate back to watch-only with one click. Before granting broader permissions (like driving other sessions or approving commands), verify each other's identity by comparing a 12-word code over voice.
+Permission prompts come to you, the host, unless you let one guest approve deletes, commits and pushes in that session (confirmed in the dialog, revocable at once). You can switch a teammate back to watch-only with one click. Before granting broader permissions (like driving other sessions or approving commands), verify each other's identity by comparing a 12-word code over voice.
 
 **Working remotely?** Your machines need a network path between them: connect to the same VPN (such as [Tailscale](https://tailscale.com)) or deploy your team's [self-hosted relay](docs/relay-server.md). On the same LAN, nothing extra is required.
 
@@ -86,7 +86,7 @@ Claude Code and Codex have been tested end-to-end on Linux. Integrations in the 
 
 - **Peer-to-peer by default.** Machines connect directly or through a relay your team hosts—which only sees encrypted bytes. Huddle runs no public servers and collects no telemetry.
 - **Project-scoped visibility.** Teammates only see sessions in repositories explicitly shared within a project you both belong to.
-- **Explicit human confirmation.** Inviting someone into a session, granting permissions, or passing control always opens a native confirmation dialog with a one-time code (or a passkey check in headless workspaces). Revoking access takes effect immediately.
+- **Explicit human confirmation.** Inviting someone into a session, granting permissions, or first passing control to someone in a session opens a native confirmation dialog with a one-time code (or a passkey check in headless workspaces). Revoking access takes effect immediately.
 - **Honest local boundary.** Huddle doesn't sandbox your local OS user—any process running as you has the same permissions you do. [Read about the web UI security model →](docs/manual.md#the-web-ui)
 
 ## Project status

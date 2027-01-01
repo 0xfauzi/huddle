@@ -186,7 +186,7 @@ def part_give():
         place(P, "alice", "rights")
         js(P, "alice", "[...document.querySelectorAll('button')].find(e=>e.textContent.startsWith('Revoke all')).click()")
         time.sleep(.6)
-        press(P, "alice", "Revoke all 2")
+        press(P, "alice", "Revoke all")
         P.check("alice takes back everything: bob's daemon has no right from her left",
                 until(lambda: not mine(access(P, "bob"), grantor="alice", live=True), 15), access(P, "bob")["grants"])
         P.check("the ended ones stay on the clock, with who ended them", "revoked" in P.text("alice"), P.text("alice")[:800])
@@ -212,7 +212,7 @@ def part_person():
         place(P, "alice", "rights", {"who": "bob"})
         P.check("alice: bob's panel, his rights and his messages", has(P, "alice", "Messages from bob"), P.text("alice")[:900])
         P.click("alice", "Test connectivity")
-        P.check("reaching bob's computer now: it answered, and how", has(P, "alice", "Answered"), P.text("alice")[-900:])
+        P.check("reaching bob's computer now: it answered, and how", has(P, "alice", "Connected directly, in"), P.text("alice")[-900:])
         P.click("alice", "Block", role="radio", within="Messages from bob\u2019s agents", withinRole="radiogroup")
         P.check("refused at once, no window: alice's daemon refuses bob's messages",
                 until(lambda: (person_of(access(P, "alice"), "bob") or {}).get("inbound") == "refuse", 10),

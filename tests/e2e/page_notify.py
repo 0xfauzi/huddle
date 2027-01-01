@@ -133,7 +133,7 @@ def part():
         j = shown_with(P, "bob", "shared api-claude with you")
         P.check("bob's screen says alice lets him watch her session (he may join it)", j, shown(P, "bob"))
         knock(P, "alice", "bob", "Look at the parser please")
-        k = shown_with(P, "bob", "asks you to look at")
+        k = shown_with(P, "bob", "invited you to look at")
         P.check("alice's knock reaches bob's screen: she asks him to look", k, shown(P, "bob"))
         P.check("... without her words (none show unless he chose so)",
                 k and not any("parser" in l for l in shown(P, "bob")), shown(P, "bob"))

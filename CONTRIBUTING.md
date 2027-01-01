@@ -28,7 +28,7 @@ cargo build && python3 tests/e2e/page_story.py  # end-to-end two-person flow via
 cargo build && python3 tests/e2e/page_team.py five  # run a single sub-test (each page_*.py lists its PARTS)
 ```
 
-CI runs `hooks.py`, `names.py`, and `reconnect.py`. The `page_*.py` suites exercise individual areas of the web UI against real daemons (see `docs/page.md` under "Checks"). They require Node.js with Playwright and Chromium (`NODE_PATH=$(npm root -g)`). Each part launches its own browser, so run only a few parts at once.
+On every push CI runs `hooks.py`, `names.py`, `reconnect.py`, `press.py`, `robot.py`, `page_story.py`, `page_start.py first`, `page_truth.py alone` and `page_screens.py`; on `main` it runs every script in `tests/e2e/runs.txt`. The `page_*.py` suites exercise individual areas of the web UI against real daemons (see `docs/page.md` under "Checks"). They require Node.js with Playwright and Chromium (`NODE_PATH=$(npm root -g)`). Each part launches its own browser, so run only a few parts at once.
 
 `web.py` also requires Node.js, `playwright`, and Chromium; set `HUDDLE_WEB_SHOTS=DIR` to save screenshots.
 

@@ -108,7 +108,7 @@ max_events = 50000      # max retained local events (and separate cap for teamma
 overlap_minutes = 120   # time window for flagging concurrent edits to the same file
 ```
 
-**Disabling capture:** Set `capture = false` and run `huddle stop` so the daemon reloads (hooks pick it up immediately; unreadable config values also default to off). Use `huddle folder <path> off` to exclude a single directory from both activity logging and the network. Previously recorded events remain until `keep_days` expires them.
+**Disabling capture:** Set `capture = false` and run `huddle stop` so the daemon reloads (hooks pick it up immediately; unreadable config values also default to off). Use `huddle folder <path> off` to exclude a single directory from both activity logging and the network. Previously recorded events remain until `keep_days` expires them, here and on teammates' machines that already received them.
 
 **Measured overhead** (`tests/e2e/activity_bench.py`, 2026-12-20, 4-vCPU Linux container, Intel Xeon 2.30 GHz, release build, single run):
 - Claude Code `PostToolUse` hook (200 runs each): 16.53 ms median with capture on vs. 16.10 ms off.
@@ -196,7 +196,7 @@ See [two-person-test.md](two-person-test.md) and [DESIGN.md](../DESIGN.md#joined
 
 ### Live sessions (Claude Code and Codex)
 
-A live session streams directly to every participant in real time—Huddle manages turn submission automatically while keeping all agent permission prompts strictly with the host.
+A live session streams directly to every participant in real time—Huddle manages turn submission automatically while keeping agent permission prompts with the host, unless the host lets one guest approve deletes, commits and pushes in that session.
 
 - **Claude Code:** Huddle runs Claude Code directly in `stream-json` mode, resuming your session. Exit the session in your terminal first (`/exit`); Huddle refuses to take over an active terminal session. You type prompts in the web UI or `huddle live` terminal view.
 - **Codex:** Keep working in your existing Codex terminal. Huddle attaches as an additional client to Codex's managed app-server daemon (default; incompatible with `--no-daemon`), so guest turns appear right in your terminal. Verified on Linux; macOS is unverified; Windows stays in forward mode. If Huddle can't attach, it explains why and falls back to `huddle host SESSION`.
@@ -215,7 +215,7 @@ huddle live end                                        # end live session (print
 
 **History sharing on join:** By default, guests joining a live session receive its prior local turns (up to 2,000, newest first): sender, timestamp, prompt, final reply, tool calls with commands/inputs (including written file text up to 4,000 chars per tool call) and pass/fail status, and changed filenames with line counts—all sanitized with home paths shortened to `~`. To share only new turns going forward, pass `--from-now` (`huddle live web-1 --from-now`) or select **From now** in the web UI before clicking **Go live**. Guests only receive history while their `watch-full` grant remains active, and their local retention follows their own `[history] keep_days`.
 
-**Live view controls & safety:** In `huddle live`, type normally to send prompts (Claude Code) or use `:allow ID`, `:deny ID [REASON]`, `:stop`, `:take`, `:pass NAME`, `:send CODE`, and `:end`. Huddle refuses unsafe agent modes (`bypassPermissions` in Claude Code, never-ask policies in Codex) and requires explicit confirmation for unsandboxed Codex sessions. Permission requests never auto-approve—they wait for the host (Codex requests asking for broader session/network permissions display read-only on the web UI so you can answer them in your Codex terminal). Taking back control immediately stops the guest's turn (and terminates spawned Codex shell commands; background commands in Claude Code are blocked during guest turns and flagged if allowed in host turns). If the host closes their dashboard while a guest drives, control automatically returns to the host after 30 seconds; if the host's daemon drops, guests see a disconnect warning after 20 seconds.
+**Live view controls & safety:** In `huddle live`, type normally to send prompts (Claude Code) or use `:allow ID`, `:deny ID [REASON]`, `:stop`, `:take`, `:pass NAME`, `:send CODE`, and `:end`. Huddle refuses unsafe agent modes (`bypassPermissions` in Claude Code, never-ask policies in Codex) and requires explicit confirmation for unsandboxed Codex sessions. Permission requests never auto-approve—they wait for the host, or for the one guest the host let approve deletes, commits and pushes (Codex requests asking for broader session/network permissions display read-only on the web UI so you can answer them in your Codex terminal). Taking back control immediately stops the guest's turn (and terminates spawned Codex shell commands; background commands in Claude Code are blocked during guest turns and flagged if allowed in host turns). If the host closes their dashboard while a guest drives, control automatically returns to the host after 30 seconds; if the host's daemon drops, guests see a disconnect warning after 20 seconds.
 
 See [DESIGN.md](../DESIGN.md#live-sessions) for architecture and real-agent test notes.
 
@@ -244,7 +244,7 @@ huddle history view --since 2h         # export dashboard JSON view
 huddle history view --session ID       # export full JSON detail for one session
 ```
 
-- **Local storage:** Lives in `~/.huddle/history/` (mode `700`) and the mail database. Nothing leaves your machine except prior turn summaries shared with authorized guests when hosting a live session (disable with `--from-now`; snapshots, raw diffs, permission requests, and messages are never shared).
+- **Local storage:** Lives in `~/.huddle/history/` (mode `700`) and the mail database. Any program running as your user, agents included, can read it through Huddle. Nothing leaves your machine except prior turn summaries shared with authorized guests when hosting a live session (disable with `--from-now`; snapshots, raw diffs, permission requests, and messages are never shared).
 - **Retention:** 30 days by default; configure `[history] keep_days` in `~/.huddle/config.toml` (`0` disables retention and purges existing history).
 - **Zero impact on your Git repo:** Snapshots use a separate internal Git object store and index—your `.git` directory, staging area, stash, and refs are never modified. Dotfiles (like `.env`) and `.gitignore`d files are excluded. Snapshots time out after 2 seconds so turns never block.
 - **Known gaps:** Outside live sessions, terminal permission prompts aren't visible to hooks; Codex hooks don't report tool failures; non-Claude/Codex agents don't report final replies; joined live turns don't compute local diff line counts (files live on the host).
@@ -300,7 +300,7 @@ huddle status --session review --state end
 - Appears as `shell` in `huddle who` for teammates sharing a project for that repo. Omitting the status text clears it.
 - `listen` reads pending mail once per call; shell sessions emit no transcripts or tool events and don't count as native hooks in `huddle doctor`.
 - `end` clears live presence (offline mail rules still apply). Sessions time out after 6 hours without an update or on daemon restart—re-report before listening again.
-- Permanent mailboxes created with `listen --as` are managed via `huddle mailbox` (`rename`, `archive`, `restore`, `retire`). Each subcommand previews its effect on pending/future mail and applies only with `--yes`. Mail to a renamed mailbox forwards automatically with a notice; mail to a retired mailbox is rejected.
+- Permanent mailboxes created with `listen --as` are managed via `huddle mailbox` (`rename`, `archive`, `restore`, `retire`). `rename`, `archive` and `retire` preview their effect on pending and future mail and apply only with `--yes`; `restore` applies at once. Anyone you share any project with can see and write to these mailboxes. Mail to a renamed mailbox forwards automatically with a notice; retiring is permanent: unread mail is dropped and later mail is refused.
 
 ## How it works
 
@@ -359,7 +359,7 @@ huddle: on | bob, carol joined | bob drives (direct)
 huddle: on | bob joined | you drive | halted: run huddle resume
 ```
 
-It displays tracking status (`on`, `off` for excluded folders, `not running`, or `does not see this session yet`), active guests, current driver, and take-back halt instructions. It never starts the daemon, adds 6–13 ms overhead (`DESIGN.md`), prints no sensitive text, and exits `0` silently on errors. Terminal-only (not shown in Claude Code desktop or editor extensions).
+It displays tracking status (`on`, `off` for excluded folders, `not running`, or `session not tracked yet`), active guests, current driver, and take-back halt instructions. It never starts the daemon, adds 6–13 ms overhead (`DESIGN.md`), prints no sensitive text, and exits `0` silently on errors. Terminal-only (not shown in Claude Code desktop or editor extensions).
 
 If you already use a custom status line, `huddle setup` leaves it untouched. Pipe stdin through `huddle statusline` in your own script to combine them:
 
@@ -406,5 +406,7 @@ This adds your CA roots to proxied iroh TLS connections (relay and HTTPS endpoin
 ```sh
 huddle leave && huddle setup --remove && huddle stop && rm -rf ~/.huddle
 ```
+
+If no teammate is online, `huddle leave` stops there: use `huddle leave --force` instead. `rm -rf ~/.huddle` also deletes your local history and approval log.
 
 Then remove the binary: `cargo uninstall huddle` (source builds) or `rm ~/.local/bin/huddle` (installer; Windows: delete `%LOCALAPPDATA%\Programs\huddle`). `huddle setup --remove` cleans up all agent hooks, MCP entries, Huddle's status line, desktop app entries, login services, and any copied binary from a download folder.

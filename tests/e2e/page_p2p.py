@@ -85,10 +85,10 @@ def part_person():
         team(P, "bob")
         P.click("bob", "alice")
         P.see("bob", "You and alice")
-        P.see("bob", "alice replied at", ms=20000)
+        P.see("bob", "alice answered at", ms=20000)
         t = P.text("bob")
         P.check("bob's Team page keeps both sides as one exchange, with how far each went",
-                all(x in t for x in ("You and alice", "Are you free at eight?", "Yes, at eight.", "alice replied at")),
+                all(x in t for x in ("You and alice", "Are you free at eight?", "Yes, at eight.", "alice answered at")),
                 t[t.find("You and alice"):][:600])
         P.shot("bob", "exchange")
         # (last round) reading the whole exchange counts as seen, on both sides: no Seen to press
@@ -233,7 +233,7 @@ def part_away():
         P.see("bob", "Sent at")
         # before sending: alice's computers are away; once sent: it waits on his computer, and goes when one is back
         P.check("bob's page says it waits on his computer", re.search(r"Waits on your computer since \d\d:\d\d\. It goes to "
-                r"alice when one of their computers is back\.", P.text("bob")), P.text("bob")[:800])
+                r"alice when one of their machines is back online\.", P.text("bob")), P.text("bob")[:800])
         P.cli("alice", "team", timeout=60)  # mbp is back first; air stays off
         P.open_huddle("alice")
         P.see("alice", "Around later?", ms=40000)
@@ -426,7 +426,7 @@ def part_seen():
                 "never 'bob answered you, two times'",
                 bool(line) and line[0].startswith("bob answered you") and "two times" not in line[0] and "+1" in line[0], pill(P, "alice"))
         P.check("... and its spoken words have no doubled stop", bool(line) and ".," not in line[1] and ".." not in line[1]
-                and line[1].endswith("and one more. Go to it"), line)
+                and line[1].endswith("and one more. Open"), line)
         P.shot("alice", "answer-and-message")
         for w in (1440, 720):
             for dark in (False, True):

@@ -156,7 +156,7 @@ def body():
     js("alice", "document.querySelectorAll('#side .an9 button')[%d].click();1" % (btn - 1))
     empty = field()
     write("alice", "Thanks, the buffer change is good to merge.")
-    sent = press("alice", "Send reply")
+    sent = press("alice", "Send the answer")
     got = b1.inbox_until("buffer change is good", 20)
     P.check("an answer from the page reaches bob's agent as the answer to his message",
             sent and "buffer change is good" in got and r3b in got, got[-400:])

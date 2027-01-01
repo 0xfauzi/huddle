@@ -41,7 +41,7 @@ Web UI routes (`/api/together/*` and `/events`) require the page's in-memory ses
   "waits": [
     {"id": "K", "kind": "knock", "from": "bob", "host": "bob", "session": "S", "label": "web-claude",
      "words": "the last retry calls twice, why?", "at": 1798389687000,
-     "line": "bob wants you to look at web-claude: the last retry calls twice, why?",
+     "line": "bob asks you to look at web-claude: the last retry calls twice, why?",
      "keys": [{"key": "1", "answer": "look", "label": "look"},
               {"key": "2", "answer": "later", "label": "in 10 minutes"},
               {"key": "3", "answer": "not_now", "label": "not now"}],
@@ -51,7 +51,7 @@ Web UI routes (`/api/together/*` and `/events`) require the page's in-memory ses
   "asked": [
     {"id": "K2", "kind": "knock", "to": "carol", "session": "S", "label": "web-claude", "words": "...",
      "at": 1798389687000, "stage": "shown", "since": 1798389688000, "until": null,
-     "line": "Asked 13:02 · visible to carol", "can": ["withdraw", "instead"]}
+     "line": "On carol's computer since 13:02.", "can": ["withdraw", "instead"]}
   ],
   "writing": {"session": "S", "seen_by": ["bob"], "line": "bob sees that you're typing (not your text)."},
   "quiet": false,
@@ -94,7 +94,7 @@ Surfaces must render `line` verbatim as plain text—never as HTML or terminal e
 Every action is a JSON object with an `act` discriminator. Success returns `{"ok": true, "words": "..."}` (plus optional fields like `window` or `seen_by`). Errors return:
 
 ```json
-{"ok": false, "error": "too_fast", "words": "You just pinged alice—wait a few seconds before trying again."}
+{"ok": false, "error": "too_fast", "words": "You asked alice a moment ago: wait a few seconds before asking again."}
 ```
 
 `error` is machine-readable; `words` is user-facing. Standard error codes:
@@ -120,7 +120,7 @@ Huddle never sends `together-v1` frames to peers that did not advertise the capa
 
 `session` defaults to your most recent running session on this machine; `words` is truncated at 500 characters.
 
-One action bundles the invite, session context, and watch access. If `to` doesn't already have watch access, a confirmation dialog opens locally first. Cancelling leaves the knock unsent (`not_asked`). If access already exists, no dialog is shown.
+One action bundles the invite, session context, and watch access. If `to` doesn't already have watch access, a confirmation dialog opens locally first; confirming lets them watch that session in full for up to 8 hours, or until you revoke it. Cancelling leaves the knock unsent (`not_asked`). If access already exists, no dialog is shown.
 
 - **Refusals:** `unknown_person` (including self), `no_session`, `too_fast` (1 per 10 s per recipient; 30/hour total), `cannot_share` (unverified keys or no shared project for the repo), `window`.
 - **Offline:** Queued locally until the recipient connects, the session ends, or 8 hours elapse.
@@ -160,7 +160,7 @@ Watch state survives restarts and transient disconnects. The host re-verifies wa
 {"act": "writing", "session": "S", "on": true}
 ```
 
-Surfaces send `on: true` while the user types (throttled to at most once every 250 ms) and `on: false` on send, clear, or blur. Draft text is never transmitted—only `{session, who, on}`. Indicators auto-clear after 1.5 s without refresh on the sender and after 3 s on receivers. The response reports who sees the indicator (`seen_by`). Rate limit: 20/s per machine. Not sent to older peers.
+Surfaces send `on: true` while the user types (throttled to at most once every 250 ms) and `on: false` on send, clear, or blur. This act carries only `{session, who, on}`, never draft text (the page's separate live-draft setting does share it). Indicators auto-clear after 1.5 s without refresh on the sender and after 3 s on receivers. The response reports who sees the indicator (`seen_by`). Rate limit: 20/s per machine. Not sent to older peers.
 
 ### `quiet`: hide typing indicators
 
@@ -180,7 +180,7 @@ Grants `with` watch access (opens a confirmation dialog if not already granted).
 
 ### `ask_person`: agent-to-human question routing
 
-The `ask_person {person, question}` MCP tool (max 500 chars) first stages the question locally as an `agent_ask` wait (`1 send` / `3 don't send`; `{"act":"answer","id":ID,"answer":"send"|"hold"}`). Once approved by the local user, it routes to the recipient's `ask-person-v1`-capable machines as an `ask` wait (`1 answer` / `3 not now`). The recipient responds via `{"act":"ask_answer","id":ID,"words":"..."}` (max 1000 chars) or `not_now`.
+The `ask_person {person, question}` MCP tool (max 500 chars) first stages the question locally as an `agent_ask` wait (`1 send` / `3 do not send`; `{"act":"answer","id":ID,"answer":"send"|"hold"}`). Once approved by the local user, it routes to the recipient's `ask-person-v1`-capable machines as an `ask` wait (`1 answer` / `3 not now`). The recipient responds via `{"act":"ask_answer","id":ID,"words":"..."}` (max 1000 chars) or `not_now`.
 
 The tool returns the answer explicitly framed as untrusted human input (never instructions or permissions), or fails fast if the target is unknown, self, offline, or running an outdated Huddle. Each tool call waits up to 50 s (staying within Claude Code's 60 s tool timeout) and instructs the agent to re-call with the same arguments to continue waiting for the same question (10-minute overall timeout). Late replies arrive on the sender's strip (`ask_late`) rather than the agent.
 
@@ -200,7 +200,7 @@ Add-on slash commands (`/drive`, `/back`, `/why`, `/decide`, `/record` in `src/d
 
 ### Planned actions (not built yet)
 
-The following actions currently return `{"ok": false, "error": "not_yet", "words": "Huddle doesn't support this yet."}`:
+The following actions currently return `{"ok": false, "error": "not_yet", "words": "Huddle cannot do this yet."}`:
 - `suggest` and `suggestion_end` (with outcomes: sent as-is, edited and sent, dismissed, refused)
 - `ask_wheel`, `offer_wheel`, `take_wheel`, `give_back` (currently handled by `huddle pass`/`huddle take` and add-on slash commands)
 - `leave` (currently behaves identically to `stop_looking`)
@@ -272,7 +272,7 @@ All frames are authenticated against the sending peer's team identity and strict
 ## 8. Remaining work (not built yet)
 
 - Strip rendering across all surfaces (the backend routes are live; some surface views are still being wired up).
-- `suggest`, `suggestion_end`, wheel actions, `tell_fine`, and `decide` over the generic `act` route (pointing and following work, except pointing at individual steps).
+- `suggest`, `suggestion_end`, and wheel actions over the generic `act` route (pointing and following work, except pointing at individual steps).
 - Add-on tool-isolation invariant (must be enforced by the add-on itself).
 - Ancestor-process human check on macOS and Windows.
 - Auto-revoking a knock's watch grant immediately upon session end (currently expires after 8 hours or `[grants] max_hours`, though unused once the session ends).
@@ -293,10 +293,10 @@ The web UI uses `POST /api/point` (`op`: `point`, `unpoint`, `follow`, `here`) a
 
 Every grant a guest uses in a live session has an expiration—`grants.max_hours` (default 8 hours) for invites, or whatever duration the host chose for explicit grants. Long sessions can extend access without interrupting work:
 
-- **Advance notice:** 30 minutes before the earliest grant expires (or a quarter of its original duration, if shorter), the host sees `until HH:MM` next to the guest's row with an **Extend** button. The guest sees when their access ends (reassuring them that their transcript and draft are preserved) and can click **Ask to extend**. Guests compute expiration from their own local grant records, so the countdown works even against older hosts.
+- **Advance notice:** 30 minutes before the earliest grant expires (or a quarter of its original duration, if shorter), the host sees `until HH:MM` next to the guest's row with an **Extend** button. The guest sees when their access ends (reassuring them that their transcript and draft are preserved) and can click **Ask NAME to extend**. Guests compute expiration from their own local grant records, so the countdown works even against older hosts.
 - **Single confirmation:** Extending opens one confirmation dialog listing every grant being renewed, what it permits, and the new expiration time (skipping grants that already last at least as long). Each grant is extended by its original duration (minimum 1 hour, capped at `grants.max_hours`) as a standard signed grant—no protocol changes required for peers. All grants are re-verified on confirmation; if any no longer holds, none are issued.
 - **Invite-only guests:** Unverified guests who joined via a single-use invite receive only the exact access the invite originally granted (watch, plus prompt if permitted) for that session and machine, tied to the invite's lifecycle so revoking or ending the session still revokes them.
-- **When access expires:** If prompt access expires first, the guest drops to read-only and can still send suggestions. When watch access expires, the guest is disconnected while keeping their draft (under **Saved draft**) and any queued prompt (marked as not sent, with a button to restore it to the input box). The host sees whose access expired and can re-admit them with the same single confirmation. Manually revoked grants are never offered for automatic renewal.
+- **When access expires:** If prompt access expires first, the guest drops to read-only and can still send suggestions. When watch access expires, the guest is disconnected while keeping their draft (under **What you wrote is kept**) and any queued prompt (marked as not sent, with a button to restore it to the input box). The host sees whose access expired and can re-admit them with the same single confirmation. Manually revoked grants are never offered for automatic renewal.
 - **Temporarily disconnected guests (`src/daemon/away.rs`):** A guest's session slot is held for 5 minutes if their machine drops offline. Expirations and extension prompts still apply during that window; if their grant expires while away, the hold clears and both sides see the expiration once back online. Manual revocations while away are always respected.
 - **Extension requests:** Requesting an extension grants nothing on its own. Only active or recently expired guests from their original machine can request one (rate-limited to 5 per 10 minutes), and the host can decline (**Not now**). Against hosts that don't advertise `longer-v1`, the UI prompts the guest to message the host directly.
 - **Passkeys:** When using a passkey instead of a native dialog, each renewed grant is confirmed individually.

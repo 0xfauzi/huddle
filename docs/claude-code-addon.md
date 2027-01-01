@@ -6,13 +6,13 @@ The Claude Code add-on (`integrations/claude-code/`) embeds Huddle directly abov
 
 - **Line 1 (Presence & session status):** Shows who's online (`huddle · bob online`), the session you're watching and who's driving (`Watching web-claude · bob drives`), who's watching your session (`alice is watching web-claude`), and who's currently typing.
 - **Line 2 (Actionable items with hotkeys):** Displays the top item waiting for you:
-  - A knock: `bob wants you to look at web-claude: why? [1 look] [2 in 10 minutes] [3 not now]`
+  - A knock: `bob asks you to look at web-claude: why? [1 look] [2 in 10 minutes] [3 not now]`
   - A suggestion for your session: `alice suggests: ... [1 put in my prompt] [2 send as written] [3 not now]`
   - A teammate pointing at a line: `alice points at retry.py line 11: this return runs after the last sleep [1 put in my prompt] [2 open on the page]` (with the referenced line from your local checkout shown on Line 3)
-  - A direct message from a teammate: `alice: ... [1 yes] [2 later] [3 no]`
-  - An agent question awaiting your approval before sending: `Your Claude wants to ask alice: ... [1 send] [3 don't send]` (also `/answer send` or `/answer do not send`)
+  - A direct message from a teammate: `alice writes: ... [1 yes] [2 later] [3 no]`
+  - An agent question awaiting your approval before sending: `Your Claude wants to ask alice: ... [1 send] [3 do not send]` (also `/answer send` or `/answer do not send`)
   - A question from a teammate's agent: `bob's Claude asks you (for bob): ... [1 answer] [3 not now]` (`1` pre-fills `/answer ` in the input box; results show on Line 3)
-  - For guests in a live session, a pending host permission request: `Claude is waiting for bob to allow: git commit ... [1 tell bob it's fine] [2 tell bob to deny]` (advisory only—the host still decides; use `/answer fine <note>` or `/answer deny <note>` to include context; hotkeys are omitted if the host runs an older Huddle)
+  - For guests in a live session, a pending host permission request: `Claude waits for bob to allow: git commit ... [1 tell bob it's fine] [2 tell bob to deny]` (advisory only—the host still decides; use `/answer fine <note>` or `/answer deny <note>` to include context; hotkeys are omitted if the host runs an older Huddle)
   
   Hotkeys (`1`, `2`, `3`) only fire when your prompt input is empty, matching Claude Code's built-in shortcuts.
 - **Line 3 (In-flight status & notices):** Shows active pointers, outgoing knock status, suggestion outcomes, typing indicators, `N more waiting`, or `Huddle updated: run /reload-plugins`.
@@ -20,7 +20,7 @@ The Claude Code add-on (`integrations/claude-code/`) embeds Huddle directly abov
 
 ## Slash commands
 
-- `/knock <name> [note]` — Invite a teammate to look at your current session (the first time triggers a confirmation dialog on your machine to grant watch access).
+- `/knock <name> [note]` — Invite a teammate to look at your current session (the first time triggers a confirmation dialog on your machine to grant watch access: they can then watch that session in full for up to 8 hours, or until you revoke it).
 - `/look <name>` or `/look stop` — Start or stop watching a teammate's session.
 - `/answer ...` — Respond to the top waiting item (`look`, `later`, `not now`, `on my way`, `share`, or reply text for a suggestion/message).
 - `/tell <name> <message>` — Send a direct message to a teammate (shown to the person, never their agent).
@@ -38,7 +38,7 @@ The Claude Code add-on (`integrations/claude-code/`) embeds Huddle directly abov
 - `/record` — Print a summary of the current session's local history into the transcript.
 - **Target resolution:** When multiple sessions exist, commands target the hosted session where a guest is currently driving, then your hosted session with active guests, then a session you joined, then your own session.
 
-`/together` is reserved for a future release (use the toggle above the prompt box in the web UI—"Teammates see your draft as you type"—for now).
+`/together` is reserved for a future release (for now, use the draft setting by the prompt box in the web UI: "Live draft visible").
 
 In 80-column terminals where a request and its hotkeys won't fit on one line, hotkeys wrap onto their own line automatically (falling back to 80 columns if Claude Code doesn't report width).
 
