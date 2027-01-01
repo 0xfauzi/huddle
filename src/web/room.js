@@ -38,9 +38,10 @@ async function act(a,ok){if(R.busy)return null;R.busy=true;let r=null;try{r=awai
 /* ---- a knock for this person: the black box ---- */
 /* Look joins in one press: Huddle on this computer says it looks, and the page opens the session: joined, when it runs
    live; else followed in full, as the right the knock carried allows */
-async function look(w){const r=await act({act:'answer',id:w.id,answer:'look'});if(!r||r.ok===false)return;const v=C.view(),s=v?.sessions?.find(x=>x.id===w.session);
- if(s&&!s.mine&&!s.end&&!(C.live(w.session)&&!HUD.guestLeft?.(w.session)))await HUD.nav.join(w.host,s.label||w.label);HUD.nav.session(w.session)}
-function knockBox(w,col){if(HUD.askp?.is(w))return HUD.askp.box(w,col);const keys={look:()=>look(w),later:()=>act({act:'answer',id:w.id,answer:'later'}),not_now:()=>act({act:'answer',id:w.id,answer:'not_now'}),on_my_way:()=>act({act:'answer',id:w.id,answer:'on_my_way'})};
+async function look(w,el){/* (back into a session one left: the side says so from the press on, and Join again does not come between) */const J=HUD.guestLeft?.(w.session)?HUD.rejoin.on(w.session,el):null;if(J)C.redraw();let ok=false;
+ try{const r=await act({act:'answer',id:w.id,answer:'look'});if(!r||r.ok===false)return;const v=C.view(),s=v?.sessions?.find(x=>x.id===w.session);
+  if(s&&!s.mine&&!s.end&&!(C.live(w.session)&&!HUD.guestLeft?.(w.session)))ok=await HUD.nav.join(w.host,s.label||w.label);HUD.nav.session(w.session)}finally{if(J)HUD.rejoin.off(J,ok)}}
+function knockBox(w,col){if(HUD.askp?.is(w))return HUD.askp.box(w,col);const keys={look:e=>look(w,e?.currentTarget),later:()=>act({act:'answer',id:w.id,answer:'later'}),not_now:()=>act({act:'answer',id:w.id,answer:'not_now'}),on_my_way:()=>act({act:'answer',id:w.id,answer:'on_my_way'})};
  const title=w.kind==='share'?`${w.from} asks to look at ${w.label} with you`:`${w.from} asks you to look at ${w.label}`;
  const b=w.kind==='share'?[btn('Share it',()=>act({act:'answer',id:w.id,answer:'share'}),'k s'),HUD.kit.ib('clock','Not now',keys.not_now,{key:'room:nn:'+w.id,cls:'q'})]
   /* three answers, as drawn (moment 1); "on my way" stays a word of the band and of `huddle look` */:[btn('Look',keys.look,'k s'),btn('In 10 minutes',keys.later),HUD.kit.ib('clock','Not now',keys.not_now,{key:'room:nn:'+w.id,cls:'q'})];
@@ -78,7 +79,7 @@ function askedLines(S){const out=[],now=Date.now();
 /* what the session's column carries of the room, after what the page put there itself (page.js, sessionDraw) */
 R.column=S=>{if(!R.strip||!S?.sid)return[];R.cur=S.sid;const out=[];
  /* a knock for this person first, wherever they are: the one black box (the header's line leaves it out, told.js drawn()) */
- const w=R.waits()[0];if(w&&!document.querySelector('#todo .stop:not(.room9k)'))out.push(knockBox(w,true));
+ const w=R.waits()[0];if(w&&!HUD.rejoin.is(w.session)&&!document.querySelector('#todo .stop:not(.room9k)'))out.push(knockBox(w,true));
  const mine=S.s?S.s.mine:S.role!=='guest'&&S.host===me();
  if(mine&&!S.over&&!S.ended){const c=C.CODES.get('room:'+S.sid);
   if(c)out.push(h('div',{cls:'room9c',role:'status'},h('p',{cls:'big'},h('strong',{'aria-label':'Code '+c.code.split('').join(' ')},c.code)),h('p',{cls:'sub'},h('b',{},'Type this code into the window Huddle opened.')),c.said?h('p',{cls:'sub'},String(c.said).replace(/^Huddle's window asks you: type \w+ there\.\s*/,'')):null));

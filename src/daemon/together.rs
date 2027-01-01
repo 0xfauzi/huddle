@@ -753,6 +753,25 @@ impl Daemon {
         Ok(json!({ "ok": true, "words": words }))
     }
 
+    /// This person joined `host`'s session: that is what a knock of `host`'s for it asked, so it is answered too,
+    /// also one put off till later.
+    pub(super) fn joined_answers_knock(&self, host: &str, session: &str) {
+        let now = util::now_ms();
+        let found: Vec<In> = {
+            let t = self.together.lock().unwrap();
+            t.inn
+                .values()
+                .filter(|i| i.k.kind == "knock" && i.k.host == host && i.k.session == session)
+                .filter(|i| i.waits(now) || i.stage == "later")
+                .cloned()
+                .collect()
+        };
+        for i in found {
+            self.start_looking(&i.k.host, &i.k.session, &i.k.label, i.origin.parse().ok());
+            self.answer_with(&i.k.id, "looking", None);
+        }
+    }
+
     /// Sets what this person answered to a knock, and tells the asker.
     fn answer_with(&self, id: &str, stage: &str, until: Option<i64>) {
         let to = {

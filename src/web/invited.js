@@ -52,13 +52,19 @@ const rowOf=(S,x,wide)=>{const t=I.texts.get(x.id),cp=I.copied?.id===x.id,watch=
 /* how it ended, when nobody opened it: one grey line, and the way to another */
 const endOf=x=>x.state==='taken_back'?'You took the invitation back. Nobody can open it now.':x.state==='late'?`The invitation ran out at ${hm(x.expires)}; nobody opened it.`:null;
 
-/* the hair from the host's strand to the ring, drawn once the row stands: the strand's height is read from the drawing */
-const hair=cell=>requestAnimationFrame(()=>{if(!cell.isConnected)return;/* the host's strand: the thick line of the braid (a horizontal path: its box has no height, its stroke says how thick) */const band=[...document.querySelectorAll('#braid path')].find(p=>parseFloat(p.getAttribute('stroke-width'))>=18);if(!band)return;
- const ring=cell.querySelector('.iv9who');let cr=cell.getBoundingClientRect(),br=band.getBoundingClientRect(),sw=parseFloat(band.getAttribute('stroke-width'));
- /* the ring stands 76 px under the strand, as drawn: the row's top space is set from where the strand is */{const rr=ring.getBoundingClientRect(),d=br.top+br.height/2+76-(rr.top+rr.height/2),pt=parseFloat(getComputedStyle(cell).paddingTop);if(Math.abs(d)>.5){cell.style.paddingTop=Math.max(0,pt+d)+'px';cr=cell.getBoundingClientRect();br=band.getBoundingClientRect()}}
- const sy=br.top+br.height/2-cr.top,x0=br.left-sw/2-cr.left,rr=ring.getBoundingClientRect(),ry=rr.top+rr.height/2-cr.top,rx=rr.left-cr.left-18;
- const s=D.svg(Math.ceil(rx+10),Math.ceil(ry-sy+20));s.classList.add('iv9hair');s.style.top=`${sy-10}px`;s.style.left='0px';const y0=10+sw/2+3,y1=ry-sy+10,a=x0+24;
- const p=D.fibre(`M${a} ${y0}C${a+50} ${y0} ${rx-58} ${y1} ${rx-6} ${y1}`,'var(--bar)',1.5);/* drawn in once for each invitation, not at every draw of the session */if(!I.drawn.has(cell.dataset.iv)){I.drawn.add(cell.dataset.iv);D.drawIn(p)}s.append(p,D.ring(rx,y1,'var(--bar)',{r:5,sw:2.5}));cell.querySelector('.iv9hair')?.remove();cell.prepend(s)});
+/* the hair from the host's strand to the ring, drawn once the row stands and again while the session scrolls under the strand */
+/* the host's strand, as it is drawn: the shape on the line of their name; where it starts, and how thick it is a little after that */
+const strandOf=host=>{const e=document.querySelector(`#ends .end[data-p="${CSS.escape(host||'')}"]`)?.getBoundingClientRect();if(!e)return null;const y=e.top+e.height/2;let to=null;
+ for(const p of document.querySelectorAll('#braid path')){const r=p.getBoundingClientRect(),sw=p.getAttribute('stroke-width')?parseFloat(p.getAttribute('stroke-width')):0;if(r.width<60||Math.abs(r.top+r.height/2-y)>4||to&&to.x<=r.left-sw/2)continue;
+  const m=p.getScreenCTM(),in9=d=>p.isPointInFill(new DOMPoint(r.left+24,y+d).matrixTransform(m.inverse()));to={x:r.left-sw/2,y:r.top+r.height/2,t:sw?sw/2:in9(r.height/2-2)?r.height/2:2}}return to};
+function hairNow(cell){const st=strandOf(cell.dataset.h),ring=cell.querySelector('.iv9who'),was=cell.querySelector('.iv9hair'),top=document.getElementById('scroll')?.scrollTop||0;if(!st)return was?.remove();
+ /* the ring stands 76 px under the strand, as drawn: the row's top space is set from where the strand is, and kept while the session is scrolled (the strand stands still then) */const k=cell.dataset.iv;if(top<1){const rr=ring.getBoundingClientRect(),d=st.y+76-(rr.top+rr.height/2);if(Math.abs(d)>.5)cell.style.paddingTop=Math.max(0,parseFloat(getComputedStyle(cell).paddingTop)+d)+'px';I.pad=[k,cell.style.paddingTop]}else if(I.pad?.[0]===k&&cell.style.paddingTop!==I.pad[1])cell.style.paddingTop=I.pad[1];
+ const cr=cell.getBoundingClientRect(),rr=ring.getBoundingClientRect(),sy=st.y-cr.top,rx=rr.left-cr.left-18,y0=10+st.t+3,y1=rr.top+rr.height/2-st.y+10,a=st.x-cr.left+24;
+ /* (gone up to the strand or under it: nothing is between the two any more) */if(y1<y0+22)return was?.remove();
+ const s=D.svg(Math.ceil(rx+10),Math.ceil(y1+10));s.classList.add('iv9hair');s.style.top=`${sy-10}px`;s.style.left='0px';
+ const p=D.fibre(`M${a} ${y0}C${a+50} ${y0} ${rx-58} ${y1} ${rx-6} ${y1}`,'var(--bar)',1.5);/* drawn in once for each invitation, not at every draw of the session */if(!I.drawn.has(k)){I.drawn.add(k);D.drawIn(p)}s.append(p,D.ring(rx,y1,'var(--bar)',{r:5,sw:2.5}));was?.remove();cell.prepend(s)}
+const hair=(cell,host)=>{cell.dataset.h=host;requestAnimationFrame(()=>{if(cell.isConnected)hairNow(cell)})};
+document.addEventListener('scroll',()=>{for(const c of document.querySelectorAll('#map .iv9.w'))hairNow(c)},{capture:true,passive:true});
 
 /* the column at the right: who came by the invitation (and whether you checked it is them), another invitation */
 const column=(S,L,todo,inRow)=>{const sid=S.sid,opened=L.filter(x=>x.state==='opened'&&x.by),cd=C.CODES.get('invite:'+sid),out=[];
@@ -129,6 +135,6 @@ I.place=(S,o)=>{if(!S?.live||!S.sid)return;const sid=S.sid;if(o.me)read(sid);
  const L=I.lists.get(sid);if(!L)return;const w=L.filter(x=>x.state==='waiting'),row=!S.turns.length&&!o.tiny&&w.length===1;
  /* no turn yet and one invitation waits: its row under your strand, and the words of the first cell say what comes */
  if(row){const none=o.kids.map(k=>k.querySelector?.('.none9 .said')).find(Boolean);if(none)none.textContent=`Ask ${S.ag||'Claude'} something, or wait for the person you invited.`;
-  const cell=rowOf(S,w[0],true);o.at(cell,'2/-2',3);hair(cell)}
+  const cell=rowOf(S,w[0],true);o.at(cell,'2/-2',3);hair(cell,S.host)}
  column(S,L,o.todo,row)};
 }

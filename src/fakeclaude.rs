@@ -787,7 +787,10 @@ pub fn run_stream(args: &[String]) {
     let source = if new { "startup" } else { "resume" };
     let hook_name = format!("SessionStart:{source}");
     s.system("hook_started", json!({ "hook_name": hook_name, "hook_event": "SessionStart" }));
-    s.hook("session-start", "SessionStart", json!({ "source": source }));
+    // (`HUDDLE_FAKE_LATE_HOOK`: its first hook comes with its first prompt, as when a slow one is cut off)
+    if crate::paths::env_var("FAKE_LATE_HOOK").is_err() {
+        s.hook("session-start", "SessionStart", json!({ "source": source }));
+    }
     s.system(
         "hook_response",
         json!({ "hook_name": hook_name, "hook_event": "SessionStart",
@@ -813,6 +816,10 @@ pub fn run_stream(args: &[String]) {
             continue;
         }
         let _ = s.pump(Duration::from_millis(50), false, None);
+    }
+    // (`HUDDLE_FAKE_SLOW_END`: this many ms to close, as one with work of its own to put away)
+    if let Some(ms) = crate::paths::env_var("FAKE_SLOW_END").ok().and_then(|v| v.parse().ok()) {
+        std::thread::sleep(Duration::from_millis(ms));
     }
     s.hook("session-end", "SessionEnd", json!({ "reason": "other" }));
     s.note("ended", &json!(null));

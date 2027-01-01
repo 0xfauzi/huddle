@@ -228,6 +228,7 @@ def part_live_session():
         # alice ends it, on the page
         P.click("alice", "End session")
         P.see("alice", "End the live session?")
+        time.sleep(0.5)  # (pressed once it stands: where another button stood a moment before, a press is not taken)
         P.click("alice", "End it")
         P.see("bob", "alice ended it at ", ms=30000)
         P.check("ending asked on the page and bob's page says it ended", True)
@@ -413,6 +414,7 @@ def part_live_last():
                 js(P, "bob", RAN))
         P.shot("bob", "ran-reopened")
         P.click("alice", "End session")
+        time.sleep(0.5)  # (pressed once it stands: where another button stood a moment before, a press is not taken)
         P.click("alice", "End it")
         P.see("bob", "alice ended it at ", ms=30000)
         time.sleep(2)

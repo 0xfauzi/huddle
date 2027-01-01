@@ -3,12 +3,22 @@
 A fault stops a merge only when it loses someone's work, does something other than what was asked, weakens a safety rule,
 or keeps someone out. Everything else is written here and does not hold anything up.
 
+<<<<<<< HEAD
 - Now and then a second press is needed when a button has moved in the quarter of a second before the first: a guard,
   so that nothing is answered by mistake. The button says so ("This just moved here. Press again."). What moves them is
   a request or a line coming in above; to keep those from moving anything, the box would need room held for them always.
 - After the host's computer crashes, a guest still reads "live" for about six seconds. The state comes every 5 s and the
   link is taken for dead after 8 s of silence; saying "not answering" within two or three seconds needs a faster probe
   on the link that both Huddles understand, which is a new frame, not a change to the page.
+=======
+- Now and then a second press is needed when a button has moved in the quarter of a second before the first.
+- A stopped `huddle listen` mailbox in a folder its owner then turned off (`huddle folder <path> off`) refuses every
+  message, also the owner's own: Huddle leaves offline sessions of an off folder out of who is there, and a live one
+  cannot start there. The rule stays; what is missing is a sentence that names the folder instead of "no session called".
+- The page does not say everywhere that a teammate's Huddle is too old; a shared draft also says so when that person is
+  only not connected.
+- Receipts are not copied between two computers of one person.
+>>>>>>> origin/claude/followup-live
 - `huddle send` typed in an agent's shell goes out under the person's name.
 - `tests/e2e/lines.py` runs only inside a lab.
 - Sessions, projects and rights have their own random user now (`robot_team.py`); removing someone from the team, folders
@@ -24,9 +34,8 @@ or keeps someone out. Everything else is written here and does not hold anything
 - An invitation opened on a computer whose Huddle is newer than the maker's says the maker's computer did not answer,
   not that its Huddle is too old to make one.
 - A folder without a git remote cannot be invited into; the start refuses it in words rather than offering to add one.
-- Writing together: a host restart ends the session as before, so both_write.py checks a guest's restart and lost link,
-  not the host's; and the forged checks use the page's API and a stale signature, not a frame replayed on the wire
-  (the unit tests in src/daemon/joined.rs cover a replayed frame).
+- Writing together: the e2e checks of forged acts (both_write.py) use the page's API and a stale signature, not a frame
+  replayed on the wire (the unit tests in src/daemon/joined.rs cover a replayed frame).
 - Writing together: the other e2e parts stand each Huddle in for one without live-write-v1 (page_story.Part, write=False),
   so they keep testing the wheel an older guest gets; only both_write.py runs the new default.
 - The day: a row where a question and a held message both wait is as high as the two in the right column (286 px at 1440
@@ -40,10 +49,6 @@ or keeps someone out. Everything else is written here and does not hold anything
   not say so, so Huddle refuses those calls there; once the documents say it, they could be asked instead.
 - pair.md F9, F11 and F14 are in the live session's view and its windows, which another part of this work changes;
   they are left to it.
-- The thin line from the host's strand to the invitation's ring is drawn once where the strand stands; while the
-  session scrolls under the sticky strand it is not drawn again.
-- A person invited to write into a session that a project's rule covers writes from the moment they are in only once
-  Claude Code's first hook was heard; before that the host presses "Let write" (no window).
 - The project day's Start a session opens the start screen only when Huddle knows a folder that holds the project's
   repository; with none known it opens the day's own row, which also starts other agents.
   Left so: the row becomes that one where it stands, and asks for the folder there.
@@ -69,6 +74,7 @@ or keeps someone out. Everything else is written here and does not hold anything
 - Who was handed a session's answers is known only to its host's page and to that person's: another guest reads "Only
   alice can answer" also when carol may. The host's info would have to carry it to every guest.
 - In a window 640 px high a second thing that waits stands under the edge while a request is open. The request comes first
+<<<<<<< HEAD
   there; the rest is reached by scrolling the side.
 - One who left a live session and is asked in again has two buttons for one thing, Join again and Look. Look also answers
   who asked; one of the two could go, once Join again answers too.
@@ -80,12 +86,17 @@ or keeps someone out. Everything else is written here and does not hold anything
   the way back and in the checks of large projects, so making them one is a piece of work of its own.
 - Writing together at 720 and below, the line under a person's band shows only on hover, focus and while it waits for
   Huddle's window: the strands stand closer there.
+=======
+  there; the rest is reached by scrolling the side. At 720 px wide the dock cuts the buttons of a suggestion that waits under
+  a request of five lines, until one scrolls.
+- The look: the messages (write.js) keep a few underlined actions.
+- On a phone's width, where one drives (an older Huddle), a guest who has just come reads "started it" beside the host's
+  name on two lines, 2 px over the next name: Follow takes the room beside it.
+>>>>>>> origin/claude/followup-live
 - tests/web/run.js (the page on a stub, not in CI) has fallen behind the page: "Give it to", "Give ben more" and "Try now"
   are no longer where it presses, and it calls "text over text" for a person's line on the project's day that a picture
   shows clean. The same in 0.1.8.
 - The page is looked at in WebKit by hand only; CI runs Chromium.
-- At a window 720 px wide, in a session with two people, "Ask to drive" under "You follow" stands almost on the next
-  person's name (2 px of air).
 - A person who joins a team of more than two by its link sees their strand in the second colour until the team answers, then
   in their own: the link does not say how many joined before them.
 - Four words with nothing after them pasted on the first screen are read as an invitation only when written with dashes,
@@ -95,5 +106,10 @@ or keeps someone out. Everything else is written here and does not hold anything
 - At 720 px the team on the way in by a link stands below the form and is cut at the window's end.
 - What a teammate may do is chosen in three ways: a band per project in their panel on Team, three "Allow for 1 hour"
   buttons in their panel on a project's day (page.js `access`), and a sentence with choices on Who may do what.
+<<<<<<< HEAD
 - A live session that ends says "You ended it" first and Go live again about half a second later, once Huddle has answered
   what can be done with it.
+=======
+- The headline of This computer stands about 15 px higher than those of Team and Who may do what.
+- "Huddle is back." lies over the first line of the page for the moments it is shown.
+>>>>>>> origin/claude/followup-live

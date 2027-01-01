@@ -408,8 +408,13 @@ pub(super) struct State {
 impl GuestLive {
     /// The host said that the live session ended (its last event, or its state).
     fn over(&self) -> bool {
-        self.info.as_ref().is_some_and(|i| i.state == "ended")
-            || self.items.back().is_some_and(|i| matches!(i.event, Event::Ended { .. }))
+        self.info.as_ref().is_some_and(|i| i.state == "ended") || self.told()
+    }
+
+    /// How it ended stands on this machine too. The host says that it is over before its agent closes, which takes as
+    /// long as the agent takes, and why it ended after that.
+    fn told(&self) -> bool {
+        self.items.back().is_some_and(|i| matches!(i.event, Event::Ended { .. }))
     }
 
     /// The host's machine, which says every `beat_ms` that the session is still live, has said nothing for
@@ -2636,7 +2641,12 @@ impl Daemon {
                 continue;
             }
             if pid == Some(run.engine.pid()) {
-                st.hooked = true;
+                let first = !std::mem::replace(&mut st.hooked, true);
+                drop(st);
+                if first {
+                    self.invited_write_waiting(&run.session);
+                    self.live_info_now(&run.session, None);
+                }
             } else if event == "start" && st.open_elsewhere.is_none() {
                 let text = format!(
                     "Claude Code (pid {}) has opened this session too. Type /exit there; until then nothing is sent.",
@@ -2983,6 +2993,23 @@ impl Daemon {
         }
     }
 
+    /// The guests an invitation lets write, who wait only for the first hook of the live Claude Code
+    /// (`live_pass_fault`).
+    fn write_waits_of(&self, run: &Run, st: &RunState, repo: Option<&str>, together: bool) -> Vec<String> {
+        let waits = together && !st.hooked && !run.codex() && st.ended.is_none();
+        if !waits || !self.gate_covers(repo) || self.gate.lock().unwrap().off {
+            return Vec::new();
+        }
+        self.invited_not_writing(&run.session).into_iter().map(|(p, _)| p).collect()
+    }
+
+    #[cfg(test)]
+    pub(super) fn live_info_for_test(&self, id: &str) -> Info {
+        let run = self.live_run(id).unwrap();
+        let st = run.st.lock().unwrap();
+        self.info_of(&run, &st)
+    }
+
     fn info_of(&self, run: &Run, st: &RunState) -> Info {
         let (driver, version, people, repo) = {
             let js = self.joined.lock().unwrap();
@@ -3035,7 +3062,7 @@ impl Daemon {
         Info {
             session: run.session.clone(),
             label: run.label.clone(),
-            repo,
+            repo: repo.clone(),
             agent: run.agent.into(),
             host: self.person.clone(),
             machine: self.machine.clone(),
@@ -3075,6 +3102,7 @@ impl Daemon {
             asks: !run.codex(),
             together,
             writers,
+            write_waits: self.write_waits_of(run, st, repo.as_deref(), together),
             next: next.into_iter().map(|(_, n)| n).collect(),
             older: self.older_guests(&run.session),
             away: self.away_of(&run.session),
@@ -3288,6 +3316,7 @@ impl Daemon {
                     acting,
                     others_act: acts.is_some() && !acting,
                     lost: false,
+                    quiet: false,
                     left_at: None,
                     left_closed: false,
                     left_for: None,
@@ -3329,6 +3358,7 @@ impl Daemon {
                     l.guest.origin.map(|o| (o, l.guest.session.clone()))
                 };
                 let ended_there = joined_of.as_ref().is_some_and(|(o, s)| self.join_ended_with(o, s));
+                let quiet = joined_of.as_ref().is_some_and(|(o, s)| self.host_is_quiet(o, s));
                 let mine = joined_of.as_ref().map(|(_, s)| self.guest_mine(s)).unwrap_or_default();
                 let takes_out = joined_of.as_ref().is_some_and(|(o, s)| self.guest_takes_out(o, s));
                 let l = self.live.lock().unwrap();
@@ -3337,12 +3367,15 @@ impl Daemon {
                     && sel.is_none_or(|s| s == g.session || g.info.as_ref().is_some_and(|i| i.label == s))
                 {
                     let items = take(&g.items);
-                    let ended = g.over();
+                    // Over for the page once it can say how, as on the host's; without a word more, when its host's
+                    // machine is gone or quiet too long.
+                    let ended = g.told() || g.over() && (ended_there || now() - g.heard > live::LOST_AFTER_MS);
                     // Gone: the host's machine went quiet, or the join ended from its side (the link closed). A join
                     // this machine ended itself is left, not lost.
                     let lost = !ended && g.left.is_none() && (g.lost(now()) || ended_there);
                     return Ok(LivePage {
                         lost,
+                        quiet: quiet && !ended && g.left.is_none(),
                         left_at: g.left.filter(|_| !ended).map(|(at, _)| at),
                         left_closed: g.left.is_some_and(|(_, closed)| closed),
                         left_for: g.left_for.clone().filter(|_| !ended && g.left.is_some()),
@@ -4073,7 +4106,7 @@ impl Daemon {
     pub(super) fn live_guest_closed(&self, peer: &EndpointId, session: &str, why: &str) {
         let mut l = self.live.lock().unwrap();
         let g = &mut l.guest;
-        if g.origin != Some(*peer) || g.session != session || g.over() {
+        if g.origin != Some(*peer) || g.session != session || g.told() {
             return;
         }
         let seq = g.items.back().map_or(1, |i| i.seq + 1);
@@ -5026,6 +5059,35 @@ pub(crate) mod tests {
     }
 
     #[tokio::test]
+    async fn a_guest_s_page_reads_that_it_ended_with_how_it_ended_and_not_before() {
+        let w = world();
+        let run = live(&w).await;
+        bob_in(&w).await;
+        // The host's state says it is over while the agent still closes.
+        let over = |on: bool| {
+            let mut l = w.b.live.lock().unwrap();
+            l.guest.info.as_mut().unwrap().state = if on { "ended" } else { "live" }.into();
+        };
+        over(true);
+        let page = w.b.live_page(None, None, 0).unwrap();
+        assert!(!page.ended && !page.lost, "no reason yet");
+        // No word more from the host's machine: over all the same.
+        w.b.live.lock().unwrap().guest.heard -= live::LOST_AFTER_MS + 1;
+        assert!(w.b.live_page(None, None, 0).unwrap().ended);
+        w.b.live.lock().unwrap().guest.heard = now();
+        over(false);
+        w.a.live_end(&run.session, "alice ended it").await;
+        pump_all(&w);
+        let page = w.b.live_page(None, None, 0).unwrap();
+        assert!(page.ended);
+        assert!(
+            page.items.iter().any(|i| matches!(&i.event, Event::Ended { why, .. } if why == "alice ended it")),
+            "{:?}",
+            page.items
+        );
+    }
+
+    #[tokio::test]
     async fn a_guest_s_machine_shows_the_host_gone_when_its_beat_stops() {
         let w = world();
         let run = live(&w).await;
@@ -5050,9 +5112,18 @@ pub(crate) mod tests {
         }
         w.b.live.lock().unwrap().guest.heard -= 10 * live::LOST_AFTER_MS;
         assert!(!w.b.live_page(None, None, 0).unwrap().lost);
+        // Her computer does not answer (`net::beats`): said at once, and the link is not given up yet; what bob writes
+        // goes into it.
+        w.b.host_quiet(&w.a.key.public(), true);
+        let page = w.b.live_page(None, None, 0).unwrap();
+        assert!(page.quiet && !page.lost && !page.ended);
+        w.b.host_quiet(&w.a.key.public(), false);
+        assert!(!w.b.live_page(None, None, 0).unwrap().quiet);
+        w.b.host_quiet(&w.a.key.public(), true);
         // The link closing ends the join from alice's side: gone at once, beat or not.
         w.b.joined_link_closed(&w.a.key.public(), B_LINK);
-        assert!(w.b.live_page(None, None, 0).unwrap().lost);
+        let page = w.b.live_page(None, None, 0).unwrap();
+        assert!(page.lost && !page.quiet);
     }
 
     #[tokio::test]

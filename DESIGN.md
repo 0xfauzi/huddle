@@ -2680,6 +2680,11 @@ gate is off, and until the daemon has had a hook event from the live process for
 (`disableAllHooks`) would run a guest's calls past a gate that never ran. Both are checked again before every guest
 turn. The host's own prompts are not held back by this, as in any session of theirs.
 
+One whom an invitation lets write waits for the same first hook: `Info.write_waits` names them, both pages say that they
+write after the first prompt, and the first hook heard lets them write by every check of a join (`invited_write_on_join`),
+with no press of the host's. The host's press on "Sees" meanwhile sets them to only watch, and then the hook changes
+nothing. An older Huddle does not know the field: its page shows that they only watch, as before.
+
 ### What a guest's text may hold
 
 Checked by the host's daemon when it releases a guest's text into a live session (a driver's prompt, or a suggestion
@@ -2913,6 +2918,18 @@ hold", and no open-session warning. Any failure: refused, with a receipt and a r
 pressed Leave or their page closed (`left`), the link closed (`lost`), they joined from another computer (`replaced`),
 their drive grant ended or was revoked (`grant-ended`, found by the 2-second check and at once on a revoke, and checked
 again at release), or their computer left the team.
+
+**The host's computer stops answering** (`net::beats`). A guest's page may not read "live" for the 6 to 8 s until the link
+is given up. While a computer is a guest it sends a beat every 250 ms and looks at whether any packet at all came back:
+QUIC acknowledges each beat within a round trip, whatever else is on its way, so nothing new goes over the wire and every
+Huddle that announces `beat-v1` answers. After 2.25 s without one packet its page says "alice's computer does not
+answer", and takes it back with the next packet. Measured with `tests/e2e/linkquiet.py`: said 2.3 to 2.5 s after the
+host's Huddle stopped dead. With the host alive, the longest time without a packet was 0.75 s over a link of 300 ms each
+way with 200 ms of jitter, and under 0.5 s over one of 32 KB/s that was kept full, one that loses a tenth of its packets,
+and with three busy programs a core. A frame sent for the purpose would not have done: over 8 KB/s, or with three packets
+in ten lost, frames were up to 6.9 s apart, and packets were not. It was said wrongly once, as the delay of a link went
+from nothing to between 0.9 and 1.8 s each way at one moment. Nothing but the page goes by it: no right ends, and the
+link is given up after 8 s as before.
 
 **A short absence** (`away.rs`). The link counts as closed after 8 s of silence, so a laptop lid or a change of network
 closes it. Everything above still happens at once: their running turn is stopped, their waiting prompts are dropped, they

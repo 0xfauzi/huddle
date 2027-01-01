@@ -1596,6 +1596,22 @@ def part_outopen():
     return run("outopen", {"alice": "mbp", "bob": "xps"}, go)
 
 
+def part_leftend():
+    """bob left, then alice ends it: his page says that it ended, and not that he may join again."""
+    def go(P):
+        live_pair(P)
+        P.click("bob", "Leave")
+        P.see("bob", "until you join again", ms=15000)
+        P.click("alice", "End session")
+        time.sleep(0.5)  # (pressed once it stands)
+        P.click("alice", "End it")
+        P.see("bob", "It ended at ", ms=30000)
+        t = body(P, "bob")
+        P.check("one who left before it ended reads that it ended, with no way back into it",
+                "until you join again" not in t and "Join again" not in t, t[:600])
+    return run("leftend", {"alice": "mbp", "bob": "xps"}, go)
+
+
 def part_endit():
     """alice ends the live session from her page. Her Session tab and her Project day say the same of it: that she
     ended it, and that she can go live again from the page; bob's says that she ended it."""
@@ -1603,6 +1619,7 @@ def part_endit():
         live_pair(P)
         P.click("alice", "End session")
         P.see("alice", "End the live session?")
+        time.sleep(0.5)  # (pressed once it stands: where another button stood a moment before, a press is not taken)
         P.click("alice", "End it")
         P.see("bob", "alice ended it at ", ms=30000)
         time.sleep(3)
@@ -1806,7 +1823,7 @@ def part_killask():
     return run("killask", {"alice": "mbp", "bob": "xps"}, go)
 
 
-PARTS = {"saidonce": part_saidonce, "boxstays": part_boxstays, "slidepress": part_slidepress, "heirless": part_heirless, "twicereload": part_twicereload, "portagain": part_portagain, "sentback": part_sentback, "cutallow": part_cutallow, "slowreload": part_slowreload, "answerseen": part_answerseen, "heldprompt": part_heldprompt, "codereload": part_codereload, "boxes": part_boxes, "caret": part_caret, "typeon": part_typeon, "pressacts": part_pressacts, "killask": part_killask, "guestsleep": part_guestsleep, "guestsleep2": lambda: part_guestsleep(True), "endit": part_endit, "outopen": part_outopen, "outreload": part_outreload, "outreload2": lambda: part_outreload(True), "outreload3": lambda: part_outreload("kill"), "crashwhy": part_crashwhy, "guestcrash": part_guestcrash, "morning": part_morning, "outstopped": part_outstopped,
+PARTS = {"saidonce": part_saidonce, "boxstays": part_boxstays, "slidepress": part_slidepress, "heirless": part_heirless, "twicereload": part_twicereload, "portagain": part_portagain, "sentback": part_sentback, "cutallow": part_cutallow, "slowreload": part_slowreload, "answerseen": part_answerseen, "heldprompt": part_heldprompt, "codereload": part_codereload, "boxes": part_boxes, "caret": part_caret, "typeon": part_typeon, "pressacts": part_pressacts, "killask": part_killask, "guestsleep": part_guestsleep, "guestsleep2": lambda: part_guestsleep(True), "endit": part_endit, "leftend": part_leftend, "outopen": part_outopen, "outreload": part_outreload, "outreload2": lambda: part_outreload(True), "outreload3": lambda: part_outreload("kill"), "crashwhy": part_crashwhy, "guestcrash": part_guestcrash, "morning": part_morning, "outstopped": part_outstopped,
          "watchagain": part_watchagain, "twogrants": part_twogrants, "drivekill": part_drivekill, "rejoin": part_rejoin, "hostback": part_hostback, "update": part_update, "join2": part_join2, "relay": part_relay, "net": part_net, "nowin": part_nowin, "fourth": part_fourth, "runout": part_runout, "removed": part_removed, "race": part_race,
          "twice": part_twice, "look": part_look, "hoststop": part_hoststop, "hostkill": part_hostkill, "guestkill": part_guestkill,
          "crash": part_crash}

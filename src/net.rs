@@ -305,6 +305,13 @@ pub const BEAT_FEATURE: &str = "beat-v1";
 /// off, a dock unplugged), it can stay stuck for a minute though other addresses work (`tests/e2e/linkmove.py`).
 const BEAT: Duration = Duration::from_secs(2);
 const SILENT: Duration = Duration::from_secs(8);
+/// While this computer is a guest of the one at the other end, its page has to say within three seconds that the host's
+/// computer no longer answers, long before the link is given up. So a guest beats this often, and goes by what QUIC
+/// hears at all, not by the frames: each beat is acknowledged within a round trip, whatever else is on its way, while
+/// a frame waits behind those written before it. Nothing new goes over the wire, so an older Huddle answers as well.
+const GUEST_BEAT: Duration = Duration::from_millis(250);
+/// How long a guest hears nothing whatever before its page says so (measured: `tests/e2e/linkquiet.py`).
+const QUIET: Duration = Duration::from_millis(2250);
 
 impl Presence {
     pub fn has(&self, feature: &str) -> bool {
@@ -2312,12 +2319,7 @@ impl Net {
                     && l.id == link
                     && !std::mem::replace(&mut l.beats, true)
                 {
-                    let (tx, conn) = (l.tx.clone(), l.conn.clone());
-                    tokio::spawn(async move {
-                        while conn.close_reason().is_none() && tx.send(Wire::Beat).is_ok() {
-                            tokio::time::sleep(BEAT).await;
-                        }
-                    });
+                    tokio::spawn(beats(l.tx.clone(), l.conn.clone(), self.daemon.clone(), peer));
                 }
                 // Approval frames likewise; the first time, this machine sends the answers it could not deliver.
                 let approvals_first = {
@@ -2567,6 +2569,28 @@ fn keeps_old(
     keep: EndpointId,
 ) -> bool {
     outgoing || is_duplicate(old_dialer, old_age, new_dialer, keep)
+}
+
+/// Beats on a link for as long as it is there; faster while this computer is a guest of the one at its other end, and
+/// then says when nothing comes from there any more, and when something does again.
+async fn beats(tx: mpsc::UnboundedSender<Wire>, conn: Connection, daemon: Weak<Daemon>, peer: EndpointId) {
+    let (mut heard, mut quiet) = (0, Duration::ZERO);
+    while conn.close_reason().is_none() && tx.send(Wire::Beat).is_ok() {
+        let Some(d) = daemon.upgrade() else { return };
+        if !d.guest_of(&peer) {
+            quiet = Duration::ZERO;
+            drop(d);
+            tokio::time::sleep(BEAT).await;
+            continue;
+        }
+        let n = conn.stats().udp_rx.datagrams;
+        // Counted in this computer's own ticks: one that slept or stood still itself says nothing of the other.
+        quiet = if n == heard { quiet + GUEST_BEAT } else { Duration::ZERO };
+        heard = n;
+        d.host_quiet(&peer, quiet >= QUIET);
+        drop(d);
+        tokio::time::sleep(GUEST_BEAT).await;
+    }
 }
 
 /// Whether a new connection to a teammate is the second of two opened at once, and so to be dropped. Both sides keep the

@@ -173,7 +173,13 @@ impl Daemon {
                 Ok((format!("{person} only watches now."), None))
             }
             "watch" => {
-                self.write_stop(id, &machine, "watch", None);
+                if !self.write_stop(id, &machine, "watch", None) {
+                    // They do not write yet, though an invitation lets them: it does not by itself any more.
+                    if let Some(h) = self.joined.lock().unwrap().hosted.get_mut(id) {
+                        h.together.watched.insert(person.to_string());
+                    }
+                    self.write_changed(id, None);
+                }
                 Ok((format!("{person} only watches now."), None))
             }
             "write" if older => self.wheel_let(id, person, None, true),

@@ -336,7 +336,13 @@ In a live Claude Code session where the host and guests write in one queue (DESI
 session's state (`info` in each live answer) also has `together` (true for such a session), `writers: [{person,
 machine, since}]` (the guests who may write now), `next: [{id, by, text, at}]` (what waits to go in, in the order it
 goes; `by` null for the host's own) and `older: [names]` (guests whose Huddle is older: they keep the wheel). Each
-guest's role in `people` is `writer` while they may write.
+guest's role in `people` is `writer` while they may write. `write_waits: [names]` (left out when empty) are the guests
+an invitation lets write who do not yet, because a project's rule covers the session and Claude Code's first hook was
+not heard; they write once it is.
+
+A guest's live answer has `quiet: true` while the host's computer does not answer and the link is not given up yet
+(`lost` comes after it). The stream's message that a session ended carries `ready` for its host: that session's row of
+`GET /api/view`'s `ready`, so what can be done next is known with the end.
 
 | Function | Route | Sends | Gets |
 |---|---|---|---|
