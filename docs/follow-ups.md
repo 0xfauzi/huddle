@@ -64,8 +64,10 @@ or keeps someone out. Everything else is written here and does not hold anything
 - A person invited to write into a session that a project's rule covers writes from the moment they are in only once
   Claude Code's first hook was heard; before that the host presses "Let write" (no window).
 - The project day's Start a session opens the start screen only when Huddle knows a folder that holds the project's
-  repository; with none known it opens the day's own row, which also starts other agents.
-- The start screen starts Claude Code only; Codex and others start from the project day's New session row.
+  repository; with none known it opens the day's own row.
+- Huddle starts Claude Code only, on the start screen and from a project's day (choosing Codex there says to run it in a
+  terminal): it joins a Codex session that runs already, and has no way to start one that a person can then type in. The
+  start screen says so where a computer has Codex and no Claude Code.
 - The page harness's stub daemon (tests/web/stub.js) has no invitation routes, so the harness walks the new first
   screen only as far as Start a team without a session; the invitation's screens are walked by page_invited.py.
 - docs/two-person-test.md still walks the longer way in (a team link, twelve words first, the wheel). It works, but the

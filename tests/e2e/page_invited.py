@@ -266,6 +266,19 @@ def part_old():
         P.click("alice", "Copy the invitation")
         msg = P.do("alice", "clipboard") or ""
         P.open_huddle("carol")
+        # a computer with Codex and no Claude Code: the start says what Huddle starts, and the way a Codex session takes
+        ev(P, "carol", "(()=>{const f=window.fetch;window.fetch=async(u,...a)=>{const r=await f(u,...a);"
+                       "if(!/^\\/api\\/invited\\/start/.test(String(u)))return r;const v=await r.json();"
+                       "return new Response(JSON.stringify({...v,claude:{found:false,connected:false}}),{headers:{'Content-Type':'application/json'}})};"
+                       "window.__f=()=>{window.fetch=f};return 1})()")
+        P.click("carol", "Start a session", loose=True)
+        P.see("carol", "Claude Code is not on this computer.")
+        ev(P, "carol", "HUD.state.agentsFound=['codex'];HUD.core.redraw();1")
+        P.check("without Claude Code, a computer with Codex is told how a Codex session goes live",
+                "Codex is here, and starts in its own terminal" in P.text("carol"), P.text("carol")[:800])
+        P.shot("carol", "codex-only")
+        ev(P, "carol", "__f();1")
+        P.click("carol", "Back")
         P.click("carol", "Open an invitation", loose=True)
         P.fill("carol", "Invitation, team link or four words", msg)
         P.see("carol", "Their Huddle is too old for this.", ms=30000)
