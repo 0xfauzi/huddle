@@ -561,11 +561,11 @@ def part_rules():
         P.click("alice", "2 min", role="radio")
         P.check("... and goes once another is chosen", until(lambda: wait() == ["30 s", "*2 min", "5 min", "9 min"], 20), wait())
         # this computer's own switch: off goes through the window, on is at once
-        P.click("alice", "Enforced on this machine", role="switch", loose=True)
+        P.click("alice", "Enforce rules on this machine", role="switch", loose=True)
         P.confirm("alice")
-        P.see("alice", "Disabled on this machine", ms=20000)
-        P.click("alice", "Enforced on this machine", role="switch", loose=True)
-        P.see("alice", "Disabled on this machine", ms=20000, not_=True)
+        P.see("alice", "Disabled locally", ms=20000)
+        P.click("alice", "Enforce rules on this machine", role="switch", loose=True)
+        P.see("alice", "Disabled locally", ms=20000, not_=True)
         P.check("the rules count here again, with no window", not P.code_shown("alice", ms=800) and until(lambda: "enabled on this machine" in P.cli("alice", "gate", "show"), 20))
     except Step as e:
         P.check("the part ran to its end", False, e)

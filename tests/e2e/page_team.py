@@ -419,7 +419,7 @@ def part_computer():
         P.open_huddle("alice")
         P.do("alice", "click", text="Team", exact=True)
         P.click("alice", "This machine")
-        P.see("alice", "Incoming messages")
+        P.see("alice", "Incoming & notifications")
         P.says_true("alice", "This machine")
         P.shot("alice", "before")
         no_shell(P, "alice", "This machine")
@@ -483,7 +483,7 @@ def part_computer():
         P.open_huddle("alice")
         P.do("alice", "click", text="Team", exact=True)
         P.click("alice", "This machine")
-        P.see("alice", "Incoming messages")
+        P.see("alice", "Incoming & notifications")
         # what is on its first screen, on Network and on what this computer keeps, read one after another
         NUMS = "[...document.querySelectorAll('input.num9')].map(i=>i.getAttribute('aria-label')+'='+i.value)"
         names = ["Messages from teammates\u2019 agents", "Visibility & sharing", "Share unmanaged sessions", "Record session activity"]
@@ -494,8 +494,8 @@ def part_computer():
         P.see("alice", "Enable debug logging")
         t += P.text("alice")
         got["Debug log"] = setting(P, "alice", "Debug log")
-        P.click("alice", "What this computer keeps")
-        P.see("alice", "What sessions did")
+        P.click("alice", "Local retention")
+        P.see("alice", "Activity log")
         vals += P.do("alice", "eval", js=NUMS)
         want = ["lasts at most", "stay off the network", "on port"]
         # each choice and switch stands as it was changed: read from the control itself, not from words near it
@@ -520,9 +520,9 @@ def part_computer():
 def to_computer(P, who):
     P.do(who, "click", text="Team", exact=True)
     P.click(who, "This machine")
-    P.see(who, "Incoming messages")
+    P.see(who, "Incoming & notifications")
     P.click(who, "Network, storage & leaving")
-    P.see(who, "What this computer keeps")
+    P.see(who, "Local retention")
 
 
 def relay_words(P, who):
@@ -689,7 +689,7 @@ def part_nowindow():
         P.shot("alice", "team")
         P.do("alice", "click", role="button", name="Close")
         P.click("alice", "This machine")
-        P.see("alice", "Incoming messages")
+        P.see("alice", "Incoming & notifications")
         t = P.text("alice")
         P.check("This computer: the full path is not offered, and the sentence says why",
                 "Share full directory paths" in t and "which can\u2019t open on this machine" in t, t[:1500])
@@ -703,8 +703,8 @@ def part_nowindow():
         P.click("alice", "Held for review", role="radio")
         P.check("sessions started without Huddle cannot be shown, and it says why", "Showing them needs the window too" in t, t[:1500])
         P.click("alice", "Network, storage & leaving")
-        P.click("alice", "What this computer keeps")
-        P.see("alice", "What sessions did")
+        P.click("alice", "Local retention")
+        P.see("alice", "Activity log")
         t = P.text("alice")
         P.check("what is kept: more days and more events say so, the window named once", "Increasing retention" in t
                 and t.count("which can\u2019t open on this machine") == 1,
@@ -1537,7 +1537,7 @@ def part_out():
         time.sleep(2)
         P.B("eval", "alice", js="HUD.screens.team.openPerson('bob')")
         # the field stands in what the two wrote, at its end
-        P.fill("alice", None, "Tomorrow at nine I pair with you.", role="textbox", name="Message")
+        P.fill("alice", None, "Tomorrow at nine I pair with you.", role="textbox", name="Write to bob")
         P.click("alice", "Send to bob")
         time.sleep(3)
         P.B("eval", "alice", js="HUD.screens.team.openPerson('bob')")

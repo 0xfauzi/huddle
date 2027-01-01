@@ -91,7 +91,7 @@ def run(width):
             raise Step("after a visit to Team, bob's ask is gone from the day")
         check(P, "4-back", ["Let bob join", "Not now", "Answer"])
         # Answer opens the writing to bob, the ask still there behind it
-        P.click("alice", "Reply")
+        P.click("alice", "Answer")
         P.see("alice", "opens it.", ms=15000)
         P.shot("alice", "askwords-5-answer")
         # the writing panel stands where the right column was; closed without sending, the ask is back

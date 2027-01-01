@@ -378,9 +378,9 @@ def part_states():
         P.open_huddle("erin")
         P.do("erin", "eval", js="HUD.nav.place('start',{join:true})")
         P.fill("erin", "Invite, team link, or four words", link)
-        P.see("erin", "This computer is in zeta, with frank.", ms=60000)
+        P.see("erin", "This machine is already in zeta with frank.", ms=60000)
         P.check("a computer in a team with someone is asked to leave it first, and told who stops seeing it",
-                "Leave zeta and join acme" in P.text("erin") and "frank stop" in P.text("erin"), P.text("erin")[:900])
+                "Leave zeta and join acme" in P.text("erin") and "frank will stop" in P.text("erin"), P.text("erin")[:900])
         P.shot("erin", "other")
         P.click("erin", "Stay in zeta")
         P.check("... staying goes back to zeta's Team, not to the first screen", "Pair with teammates in Claude Code." not in P.text("erin"))
@@ -399,7 +399,7 @@ def part_states():
         P.click("gina", "Join acme as gina")
         P.see("gina", "No one in acme responded.", ms=90000)
         P.check("everyone offline: the page says none of the computers answered, and offers to try again",
-                "Test again" in P.text("gina"), P.text("gina")[:800])
+                "Try again" in P.text("gina"), P.text("gina")[:800])
         P.shot("gina", "offline")
         for w in ("carol", "dan", "erin", "gina"):
             P.says_true(w, "a join state")

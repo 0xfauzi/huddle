@@ -538,13 +538,13 @@ def part_team():
         w = P.confirm("alice", cancel=True)
         P.check("taking bob out asks in Huddle's window, which names bob's computers",
                 "bob leaves the team" in w and "xps" in w and "on your Huddle page" in w, w)
-        P.see("alice", "Nobody was removed")
+        P.see("alice", "Member wasn\u2019t removed")
         P.check("cancelled there, bob is still in acme", "xps" in P.cli("alice", "team"), P.cli("alice", "team"))
         P.click("alice", "Remove bob")
         P.shot("alice", "remove-code")
         P.confirm("alice")
         P.see("alice", "bob\u2019s machines can no longer connect to yours.", ms=20000)
-        P.check("alice's page says bob is taken out", re.search(r"bob\s+taken out (by you )?at \d\d:\d\d", P.text("alice")),
+        P.check("alice's page says bob is taken out", re.search(r"bob\s+removed (by you )?at \d\d:\d\d", P.text("alice")),
                 P.text("alice")[:600])
         team = P.cli("alice", "team")
         P.check("confirmed, bob is out of acme at once", "xps" not in team or "removed" in team.lower(), team)
@@ -553,7 +553,7 @@ def part_team():
         P.shot("alice", "removed")
         P.see("bob", "This machine was removed from acme.", ms=40000)
         P.check("bob's page says he is out of acme, and offers to start or join a team",
-                "New session" in P.text("bob") and "Open an invitation" in P.text("bob"), P.text("bob")[:800])
+                "Start a session" in P.text("bob") and "Open an invitation" in P.text("bob"), P.text("bob")[:800])
         P.shot("bob", "removed")
     except Step as e:
         P.check("the story goes on in the page", False, e)
@@ -719,7 +719,7 @@ def part_live():
         P.click("bob", "Network, storage & leaving")
         P.click("bob", "Leave acme")
         P.click("bob", "Leave acme", within="Remove this machine from acme?")
-        P.see("bob", "New session", ms=30000)
+        P.see("bob", "Start a session", ms=30000)
         P.see("bob", "Huddle is starting again", not_=True, ms=30000)
         P.check("bob's page, after he leaves, offers to start or join a team", True)
         P.shot("bob", "left")

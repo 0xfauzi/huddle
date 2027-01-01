@@ -454,7 +454,7 @@ def part_live_last():
             # the page's own clock, a day on as the computer's
             js(P, w, "(()=>{const D=Date,S=%d;class F extends D{constructor(...a){if(!a.length)super(D.now()+S);"
                "else super(...a)}static now(){return D.now()+S}};window.Date=F;HUD.back();return 1})()" % pd.DAY)
-        for w, whose in (("alice", "on your computer"), ("bob", "on alice\u2019s machine")):
+        for w, whose in (("alice", "on your computer"), ("bob", "on alice\u2019s computer")):
             # as the owner did: the project's Before today, Open the day, and on that day its lane
             P.click(w, "Project", within="Navigation", withinRole="navigation")
             lab = until(lambda: js(P, w, "[...document.querySelectorAll('button')].find(b=>b.textContent==='Open day')"
