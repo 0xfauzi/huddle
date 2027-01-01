@@ -447,14 +447,19 @@ S.draw=()=>{if(!T){D.mount(err?h('section',{id:'team'},h('p',{cls:'lead9'},err))
  if(M.people.every(p=>p.me||p.removed)){const p=M.people.find(q=>q.me);if(p?.say?.acts){top.append(h('div',{cls:'row9 tm-first'},p.say.acts.map(([t,f,a],i)=>D.btn(t,f,i?'k o':'k',a?{'aria-label':a}:undefined))));p.say={...p.say,acts:null}}}
  /* what waits for you stands under the headline, side by side in the page's columns (docs/look.md): three at most, then
     how many more, which opens them; only the first has a filled button */
- if(WT9.length){const shown=ui.allWaits||WT9.length<=3?WT9:WT9.slice(0,3),more=WT9.length-shown.length;
-  const els=shown.map((w,i)=>{const e=w.el||h('div',{cls:'tm-wait','data-fy':w.k||null},h('p',{},w.t),w.b?(w.later?D.row(D.btn(w.b,w.go,'k s',w.a?{'aria-label':w.a}:{}),HUD.kit.ib('clock','Not now',w.later,{key:'tm:later:'+(w.k||i),cls:'q'})):D.btn(w.b,w.go,'k s',w.a?{'aria-label':w.a}:{})):null);for(const b of e.querySelectorAll('button.k:not(.o)')){if(i)b.classList.add('o');else if(ui.panel&&ui.out9){/* (outlined in the last drawing: it starts so, and is not seen to fade) */b.classList.add('o');b.dataset.one=''}}/* (it moves as one, bar, words and buttons, when a panel comes: kit.js glide) */e.dataset.k||='wt:'+(w.k||e.textContent.slice(0,60));return e});
+ if(!ui.panel&&WT9.length<=3)ui.allWaits=false;
+ if(WT9.length){const shown=ui.allWaits||WT9.length<=3?WT9:WT9.slice(0,3);
+  /* an open panel stands over the right column: what lies under it stays there (nothing moves), and is counted with the
+     rest; opened, all of them stand in the columns left of the panel (page.css, .pnl9) */
+  const wide9=ui.panel&&innerWidth>=900,under=i=>!ui.allWaits&&wide9&&(innerWidth>=1200?i%3===2:i%2===1),hid=shown.filter((w,i)=>under(i)),more=WT9.length-shown.length+hid.length,to=hid.length?shown.indexOf(hid[0]):3;
+  const els=shown.map((w,i)=>{const e=w.el||h('div',{cls:'tm-wait','data-fy':w.k||null},h('p',{},w.t),w.b?(w.later?D.row(D.btn(w.b,w.go,'k s',w.a?{'aria-label':w.a}:{}),HUD.kit.ib('clock','Not now',w.later,{key:'tm:later:'+(w.k||i),cls:'q'})):D.btn(w.b,w.go,'k s',w.a?{'aria-label':w.a}:{})):null);for(const b of e.querySelectorAll('button.k:not(.o)')){if(i)b.classList.add('o');else if(ui.panel&&ui.out9){/* (outlined in the last drawing: it starts so, and is not seen to fade) */b.classList.add('o');b.dataset.one=''}}/* (it moves as one, bar, words and buttons, when a panel comes: kit.js glide) */e.dataset.k||='wt:'+(w.k||e.textContent.slice(0,60));
+   /* (under the panel it is not in sight: the line that counts it has its key, told.js) */if(under(i)){if(e.dataset.fy){e.dataset.fy0=e.dataset.fy;delete e.dataset.fy}}else if(e.dataset.fy0){e.dataset.fy=e.dataset.fy0;delete e.dataset.fy0}return e});
   /* what moves up into the panel's place as the panel opens never stood there: it is not shown on its way under it */
   const wk9=shown.map(w=>w.k||w.t?.textContent||String(w.t||w.el?.textContent||''));if(!ui.panel)WAS9=new Set(wk9);else els.forEach((e,i)=>{if(!WAS9.has(wk9[i]))e.classList.add('unw9')});
-  if(more)els.push(h('div',{cls:'tm-wmore','data-fy':WT9.slice(shown.length).map(w=>w.k).filter(Boolean).join(' ')||null},HUD.kit.act('down',`${more} more`,()=>{ui.allWaits=true;C.redraw();requestAnimationFrame(()=>C.$('#team .tm-waits .tm-wait:nth-child(4) button')?.focus())},{key:'tm:waits',label:`${capital(num(more))} more ${more===1?'waits':'wait'} for you`})));
+  if(more)els.push(h('div',{cls:'tm-wmore','data-fy':[...hid,...WT9.slice(shown.length)].map(w=>w.k).filter(Boolean).join(' ')||null},HUD.kit.act('down',`${more} more`,()=>{ui.allWaits=true;C.redraw();requestAnimationFrame(()=>C.$(`#team .tm-waits .tm-wait:nth-child(${to+1}) button`)?.focus())},{key:'tm:waits',label:`${capital(num(more))} more ${more===1?'waits':'wait'} for you`})));
   /* opened, it closes the same way */
-  else if(ui.allWaits&&WT9.length>3)els.push(h('div',{cls:'tm-wmore up9'},HUD.kit.act('down','Fewer',()=>{ui.allWaits=false;C.redraw();requestAnimationFrame(()=>C.$('#team .tm-wmore button')?.focus())},{key:'tm:waits',label:'Show three of what waits for you'})));
-  top.append(h('div',{cls:'tm-waits',role:'region','aria-label':'Waits for you'},els))}
+  else if(ui.allWaits&&(WT9.length>3||wide9&&WT9.length>(innerWidth>=1200?2:1)))els.push(h('div',{cls:'tm-wmore up9'},HUD.kit.act('down','Fewer',()=>{ui.allWaits=false;C.redraw();requestAnimationFrame(()=>C.$('#team .tm-wmore button')?.focus())},{key:'tm:waits',label:'Show fewer of what waits for you'})));
+  top.append(h('div',{cls:'tm-waits'+(wide9&&ui.allWaits?' pnl9':''),role:'region','aria-label':'Waits for you'},els))}
  if(Q9.length)top.append(h('div',{cls:'tm-quiet'},Q9.map(w=>w.el)));
  /* No window on this computer: nothing up front; what needs it says so on itself (D.win), This computer says why */
  const big=M.people.length>8;

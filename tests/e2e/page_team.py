@@ -1559,7 +1559,7 @@ def part_out():
 
 def part_open():
     """An invitation nobody has used is Huddle's to tell, not one page's: it is on Team after the page is read again, on
-    bob's page too, never with its words, and one press takes it back for both."""
+    bob's page too, never with its words, and one press takes it back for both. Then what waits while a panel is open."""
     P = Part("open", {"alice": "alice-laptop", "bob": "bob-xps"})
     try:
         page_story.team_cli(P)
@@ -1587,6 +1587,31 @@ def part_open():
         P.check("... and from alice's", gone("alice"), P.text("alice")[-600:])
         said = P.do("bob", "eval", js=f"HUD.api.peekWords({json.dumps(words)}).then(r=>JSON.stringify(r),e=>String(e.message||e))")
         P.check("its words let nobody in any more", "expired" in str(said) or "error" in str(said).lower(), said)
+        # what waits under an open panel is counted in "N more", never only covered; pressed, all of it stands beside the panel
+        P.do("alice", "eval", js="""(()=>{const C=HUD.core,v=C.view;window.wait9=n=>{const w=Array.from({length:n},(_,i)=>({kind:'question',id:'under'+i,session:'',from:'alice/x',text:'q',at:Date.now()}));
+          C.view=()=>({...v(),waiting:w});C.redraw()};return 1})()""")
+        seen = """(()=>{const s=document.querySelector('#side9')?.getBoundingClientRect(),W=[...document.querySelectorAll('#team .tm-waits>.tm-wait')],
+          free=e=>{const r=e.getBoundingClientRect();return getComputedStyle(e).visibility==='visible'&&(!s||innerWidth<900||r.right<=s.left+1)};
+          return [W.filter(free).length,+(document.querySelector('#team .tm-wmore')?.innerText.match(/\\d+/)||[0])[0],W.filter(e=>!free(e)&&e.dataset.fy).length]})()"""
+        P.do("alice", "eval", js="wait9(0)")
+        own = P.do("alice", "eval", js="document.querySelectorAll('#team .tm-waits>.tm-wait').length")  # what the team itself asks
+        for w, h in ((1440, 900), (1280, 640), (1000, 800)):
+            P.do("alice", "size", width=w, height=h)
+            for n in (1, 3, 6):
+                P.do("alice", "eval", js=f"wait9({n - own})")
+                P.click("alice", "Invite someone")
+                time.sleep(0.8)
+                a = P.do("alice", "eval", js=seen)
+                b = [n, 0]
+                if a[1]:
+                    P.do("alice", "eval", js="document.querySelector('#team .tm-wmore button').click()")
+                    time.sleep(0.6)
+                    b = P.do("alice", "eval", js=seen)
+                    P.do("alice", "eval", js="document.querySelector('#team .tm-wmore button').click()")
+                P.check(f"{n} waiting, the panel open at {w}: each is in sight or counted, and a press shows them all",
+                        a[0] + a[1] == n and not a[2] and b[0] == n, (a, b))
+                P.do("alice", "press", key="Escape")
+                time.sleep(0.4)
     except Exception as e:
         traceback.print_exc()
         P.check("the open part ran to its end", False, e)

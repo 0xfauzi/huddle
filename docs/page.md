@@ -72,7 +72,7 @@ and the reference differ, this text decides. A rule that cannot hold is changed 
   chose."), and "Show everything" (a cross, there only while something is chosen) takes all choices back in one press.
   A choice that fits one line stands open; a longer one opens a list. The strands above follow: a session with no line
   left in the list steps back where it stands (faint until pointed at), but never one that waits for the reader, nor
-  what any row offers in the right column. A line that reached this computer late keeps its own row and says when it
+  what any row offers in the right column, nor Let go. A line that reached this computer late keeps its own row and says when it
   came and from which computer; a time the page could not reach Huddle, or Huddle started again, is a line of its own.
   A teammate's session one is not in shows only that it started, the files it changed and that it ended, as its strand
   does.
@@ -185,7 +185,7 @@ their rules, starts a session, and looks after this computer.
   own words. The first run connects your agents and puts the link on a dotted thread for someone new.
 - **Team.** Who is with whom, on what, and what waits for you. A sentence at the top (black for what concerns you,
   grey for the rest), and under it, side by side, each thing waiting for you with its one button (a held message, a
-  computer new since you compared words): three at most, then how many more. Under them the team gathered: a strand for each person over their last 13 days (a bead a day
+  computer new since you compared words): three at most, then how many more. What an open panel covers is counted there too, and pressed, all of it stands beside the panel. Under them the team gathered: a strand for each person over their last 13 days (a bead a day
   where they worked in a project you share) and today; people in one session together lie in one braid, the thick
   strand drove, a handover reads "bob 11:02", and in a small team what each driver asked stands over their stretch.
   Someone alone has a strand that swells with their session's work, named by what the session called itself (else its

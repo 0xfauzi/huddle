@@ -390,8 +390,10 @@ body.side9on #tdraw .tax:not(.now){color:var(--off)}
 .tm-wait{border-left:3px solid var(--ink);padding:0 0 0 16px;min-width:0}.tm-waits>.tm-wait{margin:0}.tm-waits .tm-wait>p:first-child{margin-top:-2px}.tm-wait .row9>.kb9{margin-block:-4px}.tm-wmore{grid-column:1/-1;margin-top:-8px}.tm-wmore.up9 svg{transform:rotate(180deg)}.tm-wait .cw9{display:block;margin:10px 0 14px}.tm-wait>.mx9p:has(+.row9){margin-bottom:12px}.tm-wait .cw9 b{font-size:17px;letter-spacing:.04em;color:var(--ink)}.tm-quiet{margin-top:18px}
 @media(max-width:1199px){.tm-waits{grid-template-columns:minmax(0,1fr) 360px}}
 /* what stands in the right column is under a panel whole, never cut by it: the headline keeps to the left of it */
-@media(min-width:900px) and (max-width:1199px){#p9 .tm-top>.tm-lede{max-width:calc(100% - 394px)}#p9:has(#side9) .tm-waits>.tm-wait:nth-child(2n){visibility:hidden;animation:under9 .28s linear}}
-@media(min-width:1200px){#p9:has(#side9) .tm-waits>.tm-wait:nth-child(3n){visibility:hidden;animation:under9 .28s linear}}
+@media(min-width:900px) and (max-width:1199px){#p9 .tm-top>.tm-lede{max-width:calc(100% - 394px)}#p9:has(#side9) .tm-waits:not(.pnl9)>.tm-wait:nth-child(2n){visibility:hidden;animation:under9 .28s linear}}
+@media(min-width:1200px){#p9:has(#side9) .tm-waits:not(.pnl9)>.tm-wait:nth-child(3n){visibility:hidden;animation:under9 .28s linear}}
+/* all of them asked for while a panel is open: in the columns it leaves free */
+.tm-waits.pnl9>.tm-wait{grid-column:1}@media(min-width:1200px){.tm-waits.pnl9>.tm-wait:nth-child(2n){grid-column:2}}
 #p9:has(#side9) .tm-waits>.tm-wait.unw9:nth-child(n){animation:none}
 .tm-wait p{margin:0 0 10px;font-size:16px;line-height:22px;font-weight:600;text-wrap:pretty;overflow-wrap:anywhere}
 .tm-stage{position:relative;margin-top:40px}
@@ -1629,7 +1631,7 @@ textarea.wtx9::selection{color:transparent;background:color-mix(in srgb,var(--mi
 .mx9r.mxln{display:block;margin-left:-14px}.mx9r.mxln .rch9{margin:0 0 2px}.mx9r.mxln .mx9w{padding-left:14px}
 .mw9was>*{transition:none!important}.mw9dim>svg{opacity:.18}.mw9dim>.lb,.mw9dim>.en{opacity:.3}
 /* What happened, narrowed: a strand that has no line in the list (feed.js) */
-#cv>section.sess.fdq9:not(:hover,:focus-within)>svg{opacity:.18}#cv>section.sess.fdq9:not(:hover,:focus-within)>.lb{opacity:.3}
+#cv>section.sess.fdq9:not(:hover,:focus-within)>svg{opacity:.18}/* (what can be pressed there stays whole) */#cv>section.sess.fdq9:not(:hover,:focus-within)>.lb>:not(.hold9,:has(.hold9)){opacity:.3}#cv>section.sess.fdq9:not(:hover,:focus-within)>.lb :is(.hold9,:has(>.hold9)),#cv>section.sess.fdq9:not(:hover,:focus-within)>.lb .hold9 :not(.ka9,.ka9 *){color:color-mix(in srgb,var(--mid) 42%,var(--bg))}
 /* Find: a field in the tabs' place */
 #find9{margin-left:14px;color:var(--mid)}#find9:hover{color:var(--ink)}
 header.finding9 #zoom,header.finding9 #find9{display:none}
