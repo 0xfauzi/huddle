@@ -1167,6 +1167,19 @@ impl Inner {
             self.live.iter().filter(|(_, l)| l.goes_by(name)).partition(|(_, l)| l.name == name);
         named.into_iter().chain(former).next().map(|(k, _)| k.clone())
     }
+
+    /// The repository of this person's own session or mailbox here at `address`, live or remembered. `None`: it is the
+    /// person themselves (their own mailbox), or nothing here.
+    pub(super) fn repo_of(&self, address: &str) -> Option<Option<String>> {
+        let name = crate::render::without_machine(address).split_once('/')?.1.to_string();
+        if name == "terminal" {
+            return None;
+        }
+        match self.live_called(&name) {
+            Some(k) => Some(self.live[&k].git.repo.clone()),
+            None => self.store.session_by_name(&name).ok().flatten().map(|r| r.repo),
+        }
+    }
 }
 
 /// Whether a title may still name this session: a Claude Code conversation (whose title Claude Code writes; not one of

@@ -4,7 +4,8 @@
 //! whether they show with their words, without, or not at all, and turn them off in their system's settings too.
 
 use super::{Daemon, log};
-use crate::{agent, proto::Message, util};
+use crate::{agent, config::NotifyConfig, proto::Message, team::TeamState, util};
+use iroh::EndpointId;
 use std::process::{Command, Stdio};
 #[cfg(all(unix, not(target_os = "macos")))]
 use std::time::{Duration, Instant};
@@ -12,11 +13,52 @@ use std::time::{Duration, Instant};
 /// Older than this (it waited in an outbox while this machine was off), it no longer pops up.
 const STALE_MS: i64 = 15 * 60 * 1000;
 
+/// The projects that decide whether a message shows on the person's screen, and what its sender reads of that.
+#[derive(Debug, Default)]
+pub(super) struct About {
+    /// Those of the session it was sent to; none for one to the person themselves.
+    of: Vec<String>,
+    /// For a teammate's: every project they and this person are both in.
+    shared: Vec<String>,
+}
+
+impl About {
+    /// `repo`: of the session it was sent to (`None`: to the person themselves). `from`: the teammate who sent it.
+    pub(super) fn new(
+        team: Option<&TeamState>,
+        me: &EndpointId,
+        repo: Option<Option<&str>>,
+        from: Option<&str>,
+    ) -> About {
+        let mut about = About::default();
+        for p in team.iter().flat_map(|t| t.projects()).filter(|p| !p.archived && p.has(me)) {
+            if repo.is_some_and(|r| p.lists(r)) {
+                about.of.push(p.name.clone());
+            }
+            if from.is_some_and(|f| p.people.contains_key(f)) {
+                about.shared.push(p.name);
+            }
+        }
+        about
+    }
+
+    /// Whether the sender is not told that it showed: the message is only of projects kept off the screen now
+    /// (`foryou`'s `gate`), or a teammate sent it and any project they share is. One in a project that shows and one in
+    /// a project that does not would else read differently, and tell them which project this person muted, or when its
+    /// quiet hours are. A project they are not in changes nothing of what they read.
+    fn kept_off(&self, cfg: &NotifyConfig, minute: u32) -> bool {
+        let of = |name: &String| cfg.projects.get(name);
+        let off = |name: &String| of(name).is_some_and(|p| p.mute || p.quiet_at(minute));
+        !self.of.is_empty() && self.of.iter().all(off)
+            || self.shared.iter().any(|name| off(name) || of(name).is_some_and(|p| !p.asks))
+    }
+}
+
 impl Daemon {
     /// A message that asked to be shown on this machine's person's screen (`--notify`) arrived. It is shown as
     /// everything for the person is (`foryou`): once, within the limits, and as they chose on This computer. Returns
-    /// whether it may show, and a note for the sender.
-    pub(super) fn notify(&self, msg: &Message) -> (bool, String) {
+    /// whether it may show, and a note for the sender. `about`: the projects that decide it.
+    pub(super) fn notify(&self, msg: &Message, about: &About) -> (bool, String) {
         if util::now_ms() - msg.sent_at > STALE_MS {
             return (false, "not popped up: it's over 15 minutes old".into());
         }
@@ -36,10 +78,10 @@ impl Daemon {
             // every message to a person: it waits on their page.
             return (true, format!("it waits on {}'s page", self.person));
         }
-        // A project kept off the screen here (muted, or in its quiet hours) may be what this is about: the sender reads
-        // what is true of every message, not that it showed, nor why it did not.
+        // What it is about may be kept off the screen here: the sender reads what is true of every message, not that it
+        // showed, nor why it did not.
         let (_, _, _, h, m, _) = crate::render::local(util::now_ms());
-        let held_back = cfg.projects.values().any(|p| p.mute || p.quiet_at(h * 60 + m));
+        let held_back = about.kept_off(&cfg, h * 60 + m);
         if cfg.show == crate::config::Show::Off || !has_desktop() || held_back {
             return (true, format!("it waits on {}'s page", self.person));
         }
@@ -435,5 +477,33 @@ mod tests {
     fn a_notification_server_the_bus_starts_on_demand_is_a_desktop() {
         let Some(on) = notifications_on_bus(&["org.freedesktop.Notifications"]) else { return };
         assert!(on);
+    }
+
+    #[test]
+    fn what_a_sender_reads_follows_the_messages_project_and_tells_no_other_choice() {
+        use crate::config::ProjectNotify;
+        let mut cfg = NotifyConfig::default();
+        let names = |l: &[&str]| l.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        let about = |of: &[&str], shared: &[&str]| About { of: names(of), shared: names(shared) };
+        let noon = 12 * 60;
+        assert!(!about(&["api"], &["api"]).kept_off(&cfg, noon));
+        cfg.projects.insert("web".into(), ProjectNotify { mute: true, ..Default::default() });
+        // A project the sender is not in says nothing of itself; the person's own message is of its project alone.
+        assert!(!about(&["api"], &["api"]).kept_off(&cfg, noon));
+        assert!(!about(&["api"], &[]).kept_off(&cfg, noon));
+        assert!(about(&["web"], &[]).kept_off(&cfg, noon));
+        // Of two projects, one lets it on the screen.
+        assert!(!about(&["api", "web"], &[]).kept_off(&cfg, noon));
+        // A sender in both reads the same in each, and to the person themselves.
+        for of in [&["api"][..], &["web"], &[]] {
+            assert!(about(of, &["api", "web"]).kept_off(&cfg, noon), "{of:?}");
+        }
+        // Quiet hours hold only while they do; asks kept off the screen are never said to have shown.
+        let quiet = ProjectNotify { quiet_from: "22:00".into(), quiet_to: "08:00".into(), ..Default::default() };
+        cfg.projects.insert("web".into(), quiet);
+        assert!(!about(&["web"], &["web"]).kept_off(&cfg, noon));
+        assert!(about(&["web"], &["web"]).kept_off(&cfg, 23 * 60));
+        cfg.projects.insert("web".into(), ProjectNotify { asks: false, ..Default::default() });
+        assert!(about(&["web"], &["web"]).kept_off(&cfg, noon));
     }
 }

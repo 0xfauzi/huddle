@@ -4,7 +4,7 @@
 //! with `Delivered`. Messages handed to a push channel or a hook are "in flight" meanwhile, so the inbox and hooks
 //! don't show them a second time.
 
-use super::{Daemon, Inner, directory::Target, log};
+use super::{Daemon, Inner, directory::Target, log, notify::About};
 use crate::{
     agent, claude, codex,
     config::Policy,
@@ -367,7 +367,7 @@ impl Daemon {
                 };
                 *may_have_dispatched = true;
                 g.store.keep_for_person(&msg, &self.addr("terminal"))?;
-                let (sent, note) = self.notify(&msg);
+                let (sent, note) = self.notify(&msg, &About::default());
                 let state = if sent { "notified" } else { "not notified" };
                 res.recipients.push(Recipient { address: format!("{to}@{}", self.machine), state: state.into(), note });
                 for m in g.team.iter().flat_map(|t| t.active()).filter(|m| m.person == to) {
@@ -534,7 +534,10 @@ impl Daemon {
                     let _ = g.store.count(now, Counted::Received);
                 }
                 if notify && here && state != "refused" {
-                    note = format!("{note}; {}", self.notify(&msg).1);
+                    let repo = g.repo_of(&msg.to);
+                    let about =
+                        About::new(g.team.as_ref(), &self.key.public(), repo.as_ref().map(|r| r.as_deref()), None);
+                    note = format!("{note}; {}", self.notify(&msg, &about).1);
                 }
                 // Written to this person themselves, here: it shows on their page (and their other computers').
                 let mine = self.addr("terminal");
@@ -1117,7 +1120,7 @@ impl Daemon {
                 bail!("a pop-up without a session is only for your own user");
             }
             self.inner.lock().unwrap().store.keep_for_person(&msg, &self.addr("terminal"))?;
-            let (sent, note) = self.notify(&msg);
+            let (sent, note) = self.notify(&msg, &About::default());
             return Ok((if sent { "notified" } else { "not notified" }.into(), note));
         };
         if person != self.person {
@@ -1227,6 +1230,7 @@ impl Daemon {
                 return Ok(("refused".into(), note));
             }
             *to = went;
+            let from_person = sender.to_string();
             // Each machine has its own terminal: replies go back to the one this came from.
             // An agent's to the person too: the person's answer goes back to that session on that machine, which may be
             // one no project here shows.
@@ -1263,7 +1267,12 @@ impl Daemon {
             };
             // Written to the person themselves while it is quiet here: the writer reads so, where the person chose it.
             match self.quiet_note() {
-                _ if msg.notify => (state, format!("{note}; {}", self.notify(&msg).1)),
+                _ if msg.notify => {
+                    let from = Some(from_person.as_str()).filter(|p| *p != self.person);
+                    let of = (!to_person).then_some(repo.as_deref());
+                    let about = About::new(g.team.as_ref(), &self.key.public(), of, from);
+                    (state, format!("{note}; {}", self.notify(&msg, &about).1))
+                }
                 Some(q) if to_person && state != "refused" => (state, format!("{note}; {q}")),
                 _ => (state, note),
             }
