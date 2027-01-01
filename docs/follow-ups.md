@@ -91,7 +91,8 @@ or keeps someone out. Everything else is written here and does not hold anything
 - Who was handed a session's answers is known only to its host's page and to that person's: another guest reads "Only
   alice can answer" also when carol may. The host's info would have to carry it to every guest.
 - In a window 640 px high a second thing that waits stands under the edge while a request is open. The request comes first
-  there; the rest is reached by scrolling the side.
+  there; the rest is reached by scrolling the side. At 720 px wide the dock cuts the buttons of a suggestion that waits under
+  a request of five lines, until one scrolls.
 - The look: the messages (write.js) keep a few underlined actions.
 - On a phone's width, where one drives (an older Huddle), a guest who has just come reads "started it" beside the host's
   name on two lines, 2 px over the next name: Follow takes the room beside it.
