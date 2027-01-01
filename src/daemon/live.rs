@@ -408,8 +408,13 @@ pub(super) struct State {
 impl GuestLive {
     /// The host said that the live session ended (its last event, or its state).
     fn over(&self) -> bool {
-        self.info.as_ref().is_some_and(|i| i.state == "ended")
-            || self.items.back().is_some_and(|i| matches!(i.event, Event::Ended { .. }))
+        self.info.as_ref().is_some_and(|i| i.state == "ended") || self.told()
+    }
+
+    /// How it ended stands on this machine too. The host says that it is over before its agent closes, which takes as
+    /// long as the agent takes, and why it ended after that.
+    fn told(&self) -> bool {
+        self.items.back().is_some_and(|i| matches!(i.event, Event::Ended { .. }))
     }
 
     /// The host's machine, which says every `beat_ms` that the session is still live, has said nothing for
@@ -3362,7 +3367,9 @@ impl Daemon {
                     && sel.is_none_or(|s| s == g.session || g.info.as_ref().is_some_and(|i| i.label == s))
                 {
                     let items = take(&g.items);
-                    let ended = g.over();
+                    // Over for the page once it can say how, as on the host's; without a word more, when its host's
+                    // machine is gone or quiet too long.
+                    let ended = g.told() || g.over() && (ended_there || now() - g.heard > live::LOST_AFTER_MS);
                     // Gone: the host's machine went quiet, or the join ended from its side (the link closed). A join
                     // this machine ended itself is left, not lost.
                     let lost = !ended && g.left.is_none() && (g.lost(now()) || ended_there);
@@ -4099,7 +4106,7 @@ impl Daemon {
     pub(super) fn live_guest_closed(&self, peer: &EndpointId, session: &str, why: &str) {
         let mut l = self.live.lock().unwrap();
         let g = &mut l.guest;
-        if g.origin != Some(*peer) || g.session != session || g.over() {
+        if g.origin != Some(*peer) || g.session != session || g.told() {
             return;
         }
         let seq = g.items.back().map_or(1, |i| i.seq + 1);
@@ -5049,6 +5056,35 @@ pub(crate) mod tests {
         assert_eq!(run.st.lock().unwrap().view_gone(now()), None);
         w.a.live_conn_closed(901);
         assert!(run.st.lock().unwrap().view_gone(now()).unwrap() < 1000);
+    }
+
+    #[tokio::test]
+    async fn a_guest_s_page_reads_that_it_ended_with_how_it_ended_and_not_before() {
+        let w = world();
+        let run = live(&w).await;
+        bob_in(&w).await;
+        // The host's state says it is over while the agent still closes.
+        let over = |on: bool| {
+            let mut l = w.b.live.lock().unwrap();
+            l.guest.info.as_mut().unwrap().state = if on { "ended" } else { "live" }.into();
+        };
+        over(true);
+        let page = w.b.live_page(None, None, 0).unwrap();
+        assert!(!page.ended && !page.lost, "no reason yet");
+        // No word more from the host's machine: over all the same.
+        w.b.live.lock().unwrap().guest.heard -= live::LOST_AFTER_MS + 1;
+        assert!(w.b.live_page(None, None, 0).unwrap().ended);
+        w.b.live.lock().unwrap().guest.heard = now();
+        over(false);
+        w.a.live_end(&run.session, "alice ended it").await;
+        pump_all(&w);
+        let page = w.b.live_page(None, None, 0).unwrap();
+        assert!(page.ended);
+        assert!(
+            page.items.iter().any(|i| matches!(&i.event, Event::Ended { why, .. } if why == "alice ended it")),
+            "{:?}",
+            page.items
+        );
     }
 
     #[tokio::test]

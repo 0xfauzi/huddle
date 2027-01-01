@@ -817,6 +817,10 @@ pub fn run_stream(args: &[String]) {
         }
         let _ = s.pump(Duration::from_millis(50), false, None);
     }
+    // (`HUDDLE_FAKE_SLOW_END`: this many ms to close, as one with work of its own to put away)
+    if let Some(ms) = crate::paths::env_var("FAKE_SLOW_END").ok().and_then(|v| v.parse().ok()) {
+        std::thread::sleep(Duration::from_millis(ms));
+    }
     s.hook("session-end", "SessionEnd", json!({ "reason": "other" }));
     s.note("ended", &json!(null));
     let _ = std::fs::remove_file(&entry);

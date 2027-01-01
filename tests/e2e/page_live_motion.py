@@ -75,6 +75,8 @@ BAND = """(()=>{const e=document.querySelector('#ends .end[data-p=bob]'),b=[...e
 def together():
     """The end again, where the two write together: the strands stand further apart there."""
     P = S.Part("page_live_motion_both", {"alice": "mbp", "bob": "xps"}, write=True)
+    # Claude Code takes its time to close: bob's page says nothing of an end before it can say how it ended
+    P.extra = {"alice": {"HUDDLE_FAKE_SLOW_END": "2500"}}
     try:
         L.live_pair(P, drive=False)
         time.sleep(1)
