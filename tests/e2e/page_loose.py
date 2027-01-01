@@ -965,7 +965,7 @@ while True:
         # ---- what needs a screen, in the workspace ----
         nav("carol", "Team")
         P.click("carol", "Verify", loose=True)
-        P.see("carol", "This computer has no screen")
+        P.see("carol", "This machine has no display")
         P.check("Compare words in the workspace: They all match is marked as needing Huddle's window",
                 "Needs native dialog" in P.text("carol"), P.text("carol")[-800:])
         P.shot("carol", "compare-noscreen")
@@ -975,7 +975,7 @@ while True:
         relay_stop()
         P.check("without the relay, carol's computer reaches no one",
                 until(lambda: "relay" not in ways("carol").values(), 120, 2), cli("carol", "team"))
-        said = until(lambda: "cannot reach acme\u2019s relay" in P.text("carol"), 90, 2)
+        said = until(lambda: "Can\u2019t reach acme\u2019s relay" in P.text("carol"), 90, 2)
         P.shot("carol", "relay-down")
         seen = P.B("eval", "carol", js="JSON.stringify({relay:HUD.state?.team?.relay||HUD.state?.relay,online:(HUD.state?.team?.people||[]).map(p=>[p.name,p.online])})").get("value")
         P.check("carol's Team page says why, and does not call the others away",
@@ -998,7 +998,7 @@ while True:
         # ---- alice moves the team to her own computer, and back ----
         nav("alice", "Team", "This machine", "Network, storage & leaving")
         P.B("eval", "alice", js="[...document.querySelectorAll('button')].find(b=>/self-hosted relay|our own server/i.test(b.getAttribute('aria-label')||b.textContent)).click()")
-        P.click("alice", "One of our machines", loose=True)
+        P.click("alice", "Host relay on this machine", loose=True)
         P.fill("alice", "The address teammates reach it at", HOST)
         P.click("alice", "Use it")
         P.confirm("alice")
