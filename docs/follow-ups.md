@@ -75,11 +75,6 @@ or keeps someone out. Everything else is written here and does not hold anything
   start of docs/get-started.md is the way to try first.
 - Panels: with a passkey in place of Huddle's window, letting a person drive who may not watch yet, or go on with several
   rights, asks once per right: each answer is a proof of one grant, which other computers check whole.
-- Panels: the project panel is 127 words of 185 (bob picked: 139 of 207), not yet half; about 45 are the notices' part.
-- Panels: the day's notice that nobody may approve hides while the project's panel is open (said there, once); with
-  the panel closed it stands at the top as before.
-- Panels: the rules choose among four waits (30 s, 2, 5, 9 min) as before; a wait set from the terminal to another
-  value shows no choice pressed.
 - Two choices can hold more than four answers and still open a list: Of what in the summing up (projects and people),
   and the relay in Network (Choose a relay, no relay).
 - The feed's rows carry no action of their own today, only links to a session or a turn, so no icons appear at their end on

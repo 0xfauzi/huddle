@@ -345,7 +345,7 @@ button.wy9::after{content:none}button.wy9{animation:bre9 2.4s ease-in-out var(--
 #plist .kb9.p9n{position:relative;top:-1.2px;margin-left:-6px;font-size:22px}/* (on the line of the name beside it: the kit line centres it on the x-height of its own size) */
 #plist .kb9.p9s{margin-left:-14px;margin-right:-14px;font-size:22px}#who:empty{margin:0 0 14px}:is(#side,#side9) .pd9+.rp9h.rp9h{margin-top:28px}
 .pd9{position:relative;margin:8px 0 6px}.pdn{position:absolute;left:0;width:var(--nw,88px);text-align:left;font-size:16px;line-height:22px;font-weight:600;padding-right:4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.pdn.out{color:var(--mid);font-weight:500}.pdn:not(:disabled):hover{text-decoration:underline;text-underline-offset:3px}.pdn[aria-pressed=true]{text-decoration:underline;text-decoration-thickness:2px}.pdn:disabled{cursor:default;color:var(--ink)}
+.pdn.out{color:var(--mid);font-weight:500;width:calc(var(--nw,88px) + 68px)}.pdn.out span{display:block;max-width:var(--nw,88px);overflow:hidden;text-overflow:ellipsis}.pd9p{fill:none;stroke:var(--mid);stroke-width:1.6;stroke-linecap:round}.pdn:not(:disabled):hover{text-decoration:underline;text-underline-offset:3px}.pdn[aria-pressed=true]{text-decoration:underline;text-decoration-thickness:2px}.pdn:disabled{cursor:default;color:var(--ink)}
 .pinfo{margin-top:10px}.repo9{list-style:none;display:flex;flex-direction:column;gap:6px;margin:4px 0 0;padding:0;font-size:15px}.repo9 code{font-size:15px;overflow-wrap:anywhere}
 /* the project's panel on the kit: a heading with its icon at the right, each repository with its own, the picked person's actions on one row */
 :is(#side,#side9) .rp9h{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:28px 0 2px}:is(#side,#side9) .rp9h>h3.h9{margin:0}.rp9h .kb9{margin-right:-13px}
@@ -2211,7 +2211,7 @@ ul.tsk9f{display:block;list-style:none;margin:0;padding:0;font-size:14px;line-he
 #todo .iv9chk small{margin-top:2px}#todo .iv9w{margin-top:10px}#todo .iv9w p{font-size:14px;line-height:20px}
 #todo .iv9mk p{font-size:15px;line-height:22px}
 /* a rule nobody can answer, said at the top of the project (day.js): on its own line under the people, in the list's flow */
-#who li.g9top{flex-basis:100%;order:99;margin:4px 0 0;color:var(--ink)}#who li.g9top .say{margin:0;max-width:640px;font-size:15px;line-height:22px}#who li.g9top .row9{margin-top:6px}#who li.g9top:has(.g9topa){display:flex;flex-wrap:wrap;align-items:center;gap:4px 18px}#who li.g9top .g9topa{display:flex;flex-wrap:wrap;gap:4px 14px}
+#who li.g9top{flex-basis:100%;order:99;margin:4px 0 0;color:var(--ink)}#who li.g9top .say{margin:0;max-width:640px;font-size:15px;line-height:22px}#who li.g9top .row9{margin-top:6px}#who li.g9top:not(:has(.wc)){display:flex;flex-wrap:wrap;align-items:center;gap:4px 18px;min-height:44px}#who li.g9top .g9topa{display:flex;flex-wrap:wrap;gap:4px 14px}
 /* a name on Team opens that person (what they did today, the conversation, the rights, taking them out): it looks pressable,
    as every other word that does something (walks/day.md finding 14); hover still draws the line in their colour */
 .tm-r .nm{text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:5px;text-decoration-color:var(--bar)}

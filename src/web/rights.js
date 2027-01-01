@@ -725,7 +725,7 @@ R.project=(P,sm,o)=>{/* the panel is for the project the side was opened for; on
   if(cdA&&!adm)info.append(D.wcode(cdA.code,`${pk} could then add people, take out repositories and loosen the rules.`,()=>D.hide('rpadm:'+pk)));
   if(takeBack||letChange||takeOut)info.append(h('div',{cls:'row9 pk9a'},letChange,takeBack,takeOut))}
  else if(PU.said&&PU.said.who&&!p.people.includes(PU.said.who))out.push(D.done(PU.said.t));
- if(!ended&&!adding&&!(pk&&p.people.includes(pk))&&(others.length||outside.length))out.push(D.say(can&&outside.length&&!others.length?`Press a name to add them: they see and write in ${P.name}. ${HUD.passkey?.ready()?'Your passkey confirms it.':'Huddle\u2019s window asks first.'}`:can&&outside.length?'Press a name to see it, a grey one to add them.':'Press a name to see it.','m'));
+ if(!ended&&!adding&&!(pk&&p.people.includes(pk))&&can&&outside.length&&!others.length)out.push(D.say(`Press a name to add them: they see and write in ${P.name}. ${HUD.passkey?.ready()?'Your passkey confirms it.':'Huddle\u2019s window asks first.'}`,'m'));
  /* repositories */
  const adds=can&&!PU.addRepo&&step()!=='repo'&&!D.code('rprepo');
  out.push(h('div',{cls:'rp9h'},h('h3',{cls:'h9'},'Repositories'),adds?HUD.kit.ib('plus','Add a repository',()=>{PU.addRepo=true;PU.pick=null;C.redraw();requestAnimationFrame(()=>C.$('#side .opts9 button,#side input.f9')?.focus())},{key:'rprepo+'}):null));
@@ -767,10 +767,10 @@ function projDraw(p,o){const{can,ended,outside,adding,Wd,pick}=o,me=C.me(),rowH=
  /* the names move when one is pressed: the one now under a pointer that has not moved is not lit by it (only the pressed one is in ink) */
  const box=h('div',{cls:'pd9'+(PU.still?' nh9':'')},svg);box.style.height=Hh+'px';box.style.setProperty('--nw',nw+'px');box.onmousemove=()=>{if(PU.still){PU.still=false;box.classList.remove('nh9')}};
  rows.forEach(([n,state],i)=>{const y=12+i*rowH,dy=yb+(Math.min(i,ins.length)-(ins.length-1)/2)*6,d=`M${nx} ${y}C${xb-70} ${y} ${xb-60} ${dy} ${xb} ${dy}H${ended?xb+30:Wd}`,col=D.col(n);
-  if(state==='out')svg.append(D.fibre(`M${nx} ${y}H${nx+34}`,col,3,{op:.5}));
+  if(state==='out')svg.append(D.fibre(`M${nx} ${y}H${nx+34}`,col,3,{op:.5}),/* a plus at its end: pressing adds them */sv('path',{d:`M${nx+46} ${y}h10M${nx+51} ${y-5}v10`,class:'pd9p'}));
   else if(state==='adding')svg.append(D.fibre(d,'var(--life)',1.5),D.ring(nx+6,y,col,{r:4.5}));
   else svg.append(D.halo(d,7,30),D.fibre(d,ended?'var(--dot)':col,3.5,{who:n}));
-  const lab=n===me?'You':n,b=h('button',{cls:'pdn'+(state==='out'?' out':''),'aria-pressed':String(PU.pick===n),'aria-label':state==='in'?`${lab}, in ${p.name}`:`${lab}, not in ${p.name}. Add ${lab}`,'data-k':'pn:'+n,on:()=>pick(n)},lab);b.style.top=y-11+'px';box.append(b)});
+  const lab=n===me?'You':n,b=h('button',{cls:'pdn'+(state==='out'?' out':''),'aria-pressed':String(PU.pick===n),'aria-label':state==='in'?`${lab}, in ${p.name}`:`${lab}, not in ${p.name}. Add ${lab}`,'data-k':'pn:'+n,on:()=>pick(n)},state==='out'?h('span',{},lab):lab);b.style.top=y-11+'px';box.append(b)});
  wait.forEach((w,j)=>{const y=12+rows.length*rowH+j*rowH;svg.append(D.fibre(`M${nx} ${y}C${xb-90} ${y} ${xb-90} ${y} ${xb-40} ${y}`,'var(--life)',1.5),D.ring(xb-34,y,D.col(w.person),{r:4.5}));
   const t=h('span',{cls:'pdn w'},w.machine);t.style.top=y-11+'px';box.append(t)});
  if(ended)svg.append(sv('line',{x1:xb+32,x2:xb+32,y1:yb-24,y2:yb+24,class:'tm-cut'}));
