@@ -75,8 +75,6 @@ or keeps someone out. Everything else is written here and does not hold anything
   start of docs/get-started.md is the way to try first.
 - Panels: with a passkey in place of Huddle's window, letting a person drive who may not watch yet, or go on with several
   rights, asks once per right: each answer is a proof of one grant, which other computers check whole.
-- Two choices can hold more than four answers and still open a list: Of what in the summing up (projects and people),
-  and the relay in Network (Choose a relay, no relay).
 - The feed's rows carry no action of their own today, only links to a session or a turn, so no icons appear at their end on
   hover; when a row gets one (answer, write to its person), it goes there, quiet until hover or focus.
 - tasks.py, "the line at the top names the task": once in six runs, under load, the header's line was hidden when read;
