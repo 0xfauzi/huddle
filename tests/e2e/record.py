@@ -45,7 +45,7 @@ def run():
         P.click("bob", "Join", ms=30000)
         P.click("bob", "Open", ms=30000)
         P.check("bob is told what happened since he left",
-                until(lambda: re.search(r"While you were away, (at )?\d\d:\d\d", P.text("bob")) and "alice drove 1 turn." in P.text("bob"), 15))
+                until(lambda: re.search(r"While you were away(, at | \()\d\d:\d\d", P.text("bob")) and "alice drove 1 turn." in P.text("bob"), 15))
         P.B("reload", "bob")
         time.sleep(4)
         P.check("a reload is not a leave", "bob left" not in ends(P, "alice") and "Leave" in P.text("bob"), ends(P, "alice"))
