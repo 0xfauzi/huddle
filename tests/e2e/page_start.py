@@ -16,6 +16,9 @@
   the team, which he changes, and Join as bob; the team then has that computer under bob. Bob is the second to join
   acme, so it is drawn in his orange from the moment the words are read, never in the first screen's blue (alice's
   would hide the difference). The name field on its strand has the strand for its line, focused or not.
+- third: carol is the third to join. Four words written with spaces, pasted where her name is typed, are opened, and the
+  name she had typed stays; a name of four words is no invitation. The link's computers say how many joined before her,
+  so her strand is in her own colour before she joins. At 720 px the team stands beside the form, whole in the window.
 - twowin: two windows of the page on one computer; a team started in one is told as started in the other. Where the
   browser does not let the page copy the link, the link stands whole and selected, and the button says what to press.
 - nowindow: a workspace (`huddle up`, no screen, no name known), opened from its launch page by pasting the whole
@@ -492,6 +495,56 @@ def part_second():
     return P
 
 
+PASTED = ("(()=>{const f=document.querySelector('[aria-label=\"Your name\"]'),d=new DataTransfer();d.setData('text/plain',%s);"
+          "f.focus();f.dispatchEvent(new ClipboardEvent('paste',{clipboardData:d,bubbles:true,cancelable:true}));return 1})()")
+
+
+def part_third():
+    P = Part("third", {"alice": "mbp", "bob": "xps", "carol": "x1"})
+    try:
+        link = json.loads(P.cli("alice", "init", "acme", "--as", "alice", "--no-setup", "--no-relay", "--json"))["link"]
+        P.cli("bob", "join", link, "--as", "bob", "--no-setup")
+        out = P.in_terminal("alice", "invite", "--code")
+        code = re.search(r"\b[a-z]+(?:-[a-z]+){3}\b", out).group(0)
+        P.open_huddle("carol", width=720, height=900)
+        P.fill("carol", "Your name", "carol")
+        js = lambda s: P.do("carol", "eval", js=s)
+        js(PASTED % json.dumps("Mary Ann van Dyke"))
+        time.sleep(1.5)
+        P.check("four words that are no invitation, pasted where the name is typed, stay a name", "Open an invitation" in P.text("carol"), P.text("carol")[:500])
+        js(PASTED % json.dumps(code.replace("-", " ").title()))
+        P.see("carol", "Join acme as carol", ms=30000)
+        P.check("four words written with spaces, pasted on the first screen, are opened, and the name typed stays",
+                js("document.querySelector('[aria-label=\"Your name\"]').value") == "carol")
+        hue = ("(()=>{const c=v=>{const t=document.createElement('i');t.style.color=v;document.body.append(t);const k=getComputedStyle(t).color;t.remove();return k};"
+               "const p=[...document.querySelectorAll('#sdraw svg path')].find(p=>parseFloat(getComputedStyle(p).strokeWidth)>=8);"
+               "return p&&getComputedStyle(p).stroke===c('var(--p2)')})()")
+        P.check("the third to join is in the third colour before joining, by words", until(lambda: js(hue), 10))
+        P.click("carol", "Not now")
+        P.click("carol", "Open an invitation", loose=True)
+        P.fill("carol", "Invitation, team link or four words", link)
+        P.see("carol", "Join acme as carol", ms=30000)
+        P.check("... and by the link, which does not carry it", until(lambda: js(hue), 10))
+        time.sleep(1)
+        P.shot("carol", "720")
+        box = js("(()=>{const t=document.querySelector('.team9').getBoundingClientRect(),f=document.querySelector('.step9').getBoundingClientRect();"
+                 "return [t.left>=f.right,t.right<=innerWidth,t.top>=0&&t.bottom<=innerHeight,t.top<f.top,document.querySelector('#scroll').scrollWidth<=innerWidth]})()")
+        P.check("at 720 px the team stands beside the form and above its end, whole in the window", box == [True] * 5, box)
+        P.check("... and no strand runs through a word", js(ON_STRAND) == [], js(ON_STRAND))
+        P.click("carol", "Join acme as carol")
+        P.see("carol", "acme", ms=60000)
+        until(lambda: js("HUD.state?.me") == "carol", 30)
+        P.check("once in, carol keeps that colour", until(lambda: js(COLOURS.replace("NAMES", "['carol']") + "?.carol?.[0]")
+                == js("(()=>{const t=document.createElement('i');t.style.color='var(--p2)';document.body.append(t);const k=getComputedStyle(t).color;t.remove();return k})()"), 20))
+    except Step as e:
+        P.check("the story goes on in the page", False, e)
+        for w in P.opened:
+            P.shot(w, f"failed-{w}")
+    finally:
+        P.finish()
+    return P
+
+
 def part_nowindow():
     P = Part("nowindow", {"wes": "ws-box"})
     try:
@@ -793,7 +846,7 @@ def part_stay():
     return P
 
 
-PARTS = {"stay": part_stay, "again": part_again, "first": part_first, "relay": part_relay, "states": part_states, "second": part_second, "nowindow": part_nowindow, "twowin": part_twowin, "morning": part_morning}
+PARTS = {"stay": part_stay, "again": part_again, "first": part_first, "relay": part_relay, "states": part_states, "second": part_second, "third": part_third, "nowindow": part_nowindow, "twowin": part_twowin, "morning": part_morning}
 
 if __name__ == "__main__":
     want = sys.argv[1:] or list(PARTS)

@@ -92,7 +92,13 @@ const home=()=>{if(HUD.state?.team){ui.read=null;ui.text='';ui.err=null;HUD.nav.
 const KEEP9=['name','relay','paste','session'],keep9=()=>{try{if(KEEP9.includes(ui.step))sessionStorage.setItem('huddle.start',JSON.stringify({step:ui.step,name:ui.name,team:ui.team,relay:ui.relay,relayAddr:ui.relayAddr,relayUrl:ui.relayUrl,text:ui.text}));else sessionStorage.removeItem('huddle.start')}catch(e){}};
 /* an invitation, a team link or four words pasted anywhere on the first screen is opened there and then: the step with the
    field for it is only for who does not know that */
-const LINK9=/\bhd[12]-[A-Za-z0-9_-]{8,}/;addEventListener('paste',e=>{if(HUD.nav.where()!=='start'||ui.step!=='first'||!e.clipboardData)return;const t=e.clipboardData.getData('text').trim();if(!LINK9.test(t)&&!/^[a-z]+(-[a-z]+){3}$/i.test(t))return;e.preventDefault();e.stopPropagation();if(!nameOk9())return;go('paste',{text:t,err:null});read()},true);
+const LINK9=/\bhd[12]-[A-Za-z0-9_-]{8,}/,open9=t=>{if(!nameOk9())return;go('paste',{text:t,err:null});read()};
+/* four words written with spaces could be a name: Huddle reads them (here, asking nobody), and what was typed in the field
+   they were pasted into comes back before they are opened */
+addEventListener('paste',e=>{if(HUD.nav.where()!=='start'||ui.step!=='first'||!e.clipboardData)return;const t=e.clipboardData.getData('text').trim();
+ if(LINK9.test(t)||/^[a-z]+(-[a-z]+){3}$/i.test(t)){e.preventDefault();e.stopPropagation();open9(t);return}
+ if(t.length>400||(t.match(/[a-z]+/gi)||[]).length<4)return;const f=e.target.closest?.('input,textarea'),was=f?.value,name=ui.name;
+ API.readLink(t).then(r=>{if(r.kind!=='words'||ui.step!=='first'||HUD.nav.where()!=='start')return;if(f?.isConnected){f.value=was;ui.name=name}open9(t)},()=>{})},true);
 addEventListener('pagehide',keep9);let back9=false;const comeBack9=()=>{if(back9)return;back9=true;let v=null;try{v=JSON.parse(sessionStorage.getItem('huddle.start')||'null')}catch(e){}
  if(v&&KEEP9.includes(v.step)&&ui.step==='first'&&!ui.left&&!ui.from&&!HUD.state?.team){const{step,...rest}=v;for(const[k2,x]of Object.entries(rest))if(x!=null)ui[k2]=x;ui.step=step}};
 /* the steps before a team exists are the browser's too: Back and Forward move between them inside this page, where
@@ -111,10 +117,10 @@ const go=(step,o={})=>{Object.assign(ui,o);ui.step=step;keep9();mark9();C.redraw
    where they stand in the order people joined, and the first eight take the first eight colours (D.teamColours), so
    it is known before the team answers; a later one's colour depends on the whole team and keeps the first colour until
    it answers. Joining a team
-   someone else started, the colour follows the order people joined, which the link does not carry. It is never the first
-   colour, which is that of whoever started the team: from the paste step on it is the second, which is right for two
-   people, and in a larger team it turns to its own once the team answers (joinedTime). */
-const JOIN9=['paste','read','not-link','old','used','taken','other','offline','unanswered','name-bad','inv-no','joining'],mine=()=>{const me=HUD.state?.me,own=ui.read?.kind==='me'?ui.read.name:null,rank=ui.read?.kind==='me'?ui.read.rank:null;/* (the team is there a moment before this person's place in it: the colour stays until the join is over) */if((!HUD.state?.team||ui.step==='joining')&&!own&&rank==null&&JOIN9.includes(ui.step)&&ui.read?.kind!=='me')return'var(--p1)';return me&&D.LOOK[me]?D.col(me):own&&D.LOOK[own]?D.col(own):rank!=null&&rank<8?`var(--p${rank})`:'var(--p0)'};
+   someone else started, the colour follows the order people joined: the team's computers say how many did, asked as soon
+   as the link or the words are read (an older Huddle does not say). Until then it is the second, which is right for two
+   people; it is never the first colour, which is that of whoever started the team. */
+const JOIN9=['paste','read','not-link','old','used','taken','other','offline','unanswered','name-bad','inv-no','joining'],mine=()=>{const me=HUD.state?.me,own=ui.read?.kind==='me'?ui.read.name:null,rank=ui.read?.kind==='me'?ui.read.rank:null;/* (the team is there a moment before this person's place in it: the colour stays until the join is over) */if((!HUD.state?.team||ui.step==='joining')&&!own&&rank==null&&JOIN9.includes(ui.step)&&ui.read?.kind!=='me'){const n=ui.read?.people;return n>=1&&n<8?`var(--p${n})`:'var(--p1)'};return me&&D.LOOK[me]?D.col(me):own&&D.LOOK[own]?D.col(own):rank!=null&&rank<8?`var(--p${rank})`:'var(--p0)'};
 /* motion comes once, on the first draw of a step: a redraw soon after (the team read again, a resize) goes on from where
    the motion is, never from its start, and later ones draw still */
 const anim={t:0},since=()=>performance.now()-anim.t;
@@ -212,11 +218,13 @@ async function read(){clearTimeout(readT);if(invLine(ui.text))return readInv();c
  /* four words: the computer that made them says, before joining, which team and whether they are for another computer
     of one person's (then this one joins as them, with no name to type); nothing is used by asking */
  if(r.kind==='words'&&API.peekWords){ui.read.asking=true;go('read');const p=await quiet(API.peekWords(t));if(n!==readN||ui.step!=='read')return;ui.read.asking=false;
-  if(p.ok){ui.read.team=p.team||null;if(p.person){ui.read.kind='me';ui.read.name=p.person;ui.read.rank=Number.isInteger(p.rank)?p.rank:null}go('read')}
+  if(p.ok){ui.read.team=p.team||null;ui.read.people=p.people||null;if(p.person){ui.read.kind='me';ui.read.name=p.person;ui.read.rank=Number.isInteger(p.rank)?p.rank:null}go('read')}
   else if(p.why==='used'||p.why==='old')go(p.why,{read:null,err:{msg:p.error}});
   /* nobody answered: most often a word misheard (those words reach no computer), so no Join is offered for words not read */
   else if(p.why==='unanswered')go('unanswered',{tried:Date.now(),peeked:true});else go('read',{err:p.error?{msg:p.error}:null});return}
- go('read')}
+ go('read');
+ /* how many joined before, for this person's colour; nothing waits for it, and no answer changes nothing */
+ if(r.kind==='link'){const p=await quiet(API.peekWords(t));if(n===readN&&p.ok&&p.people>1&&ui.read&&!ui.read.people){ui.read.people=p.people;if(ui.step==='read')C.redraw()}}}
 /* a refusal here has its own step that says it in the page's words: Huddle's own sentence is not announced over it */
 const quiet=async p=>{try{const r=await p;if(r.restart)HUD.screens.stopped?.restart(r.restart);return{ok:true,...r}}catch(e){return{ok:false,error:e.message,why:e.why||null,answer:e.data||null}}};
 /* Each refusal is told apart by Huddle (src/invite.rs, Refusal), and each has its own step here. */
@@ -407,8 +415,11 @@ function relayStep(dw,svg,B,F,W,narrow){const col=mine(),team=ui.team.trim();/* 
 
 /* the field where the link is put, and what the link says before joining */
 function joinField(dw,B,F,o){const{W,y0,fx,ex,yd,col,narrow}=o,k=ui.step,r=ui.read,showTeam=r&&r.team&&r.kind==='link'&&['read','taken','offline'].includes(k),off=k==='offline';
- const fieldTop=narrow?y0+60:yd+24,bx=narrow?56:W*.56,by=narrow?fieldTop+(k==='read'?430:300):y0-40;
- if(narrow){B.push(D.fibre(`M2 ${y0}H${W*.62}`,col,8));F.push(D.ring(W*.62+8,y0,col,5.5))}else{/* once the link is read, the strand runs to its place in the team, the thin line under the team's computers, and
+ /* between a phone and a wide window (720 px): the team stands beside the form, as in a wide one, and is never under
+    the window's end; on a phone it stands under the form */
+ const mid=narrow&&W>=600,fieldTop=narrow?y0+60:yd+24,bx=mid?W*.66:narrow?56:W*.56,by=mid?y0-22:narrow?fieldTop+(k==='read'?430:300):y0-40;
+ if(mid){const meet=showTeam&&!off,yT=meet?by+Math.max(1,Math.min(3,r.computers||1))*22:y0;B.push(D.fibre(meet&&yT!==y0?`M2 ${y0}H${W*.5}C${W*.57} ${y0} ${W*.57} ${yT} ${bx-16} ${yT}`:`M2 ${y0}H${W*.62}`,col,8));F.push(D.ring(meet?bx-8:W*.62+8,yT,col,5.5))}
+ else if(narrow){B.push(D.fibre(`M2 ${y0}H${W*.62}`,col,8));F.push(D.ring(W*.62+8,y0,col,5.5))}else{/* once the link is read, the strand runs to its place in the team, the thin line under the team's computers, and
    its ring stands where that line begins: the name at the strand's start says whose it is */
   const meet=showTeam&&!off,yT=meet?by+Math.max(1,Math.min(3,r.computers||1))*22:yd,xe=meet?bx-8:bx-62;
   if(meet||off){B.push(D.fibre(`M${fx} ${y0}C${fx+60} ${y0} ${ex-70} ${yT} ${ex} ${yT}H${xe-8}`,col,8));F.push(D.ring(xe,yT,col,5.5))}
@@ -419,12 +430,12 @@ function joinField(dw,B,F,o){const{W,y0,fx,ex,yd,col,narrow}=o,k=ui.step,r=ui.re
     for(const e of fb.tagName==='path'?[fb]:fb.querySelectorAll('path'))e.setAttribute('d',at(y));rg.setAttribute('cy',y)})}}
  const mv=[];/* narrow: the team stands under the form, moved down when the form runs long */
  if(showTeam){/* only what the link holds: the team's name and the computers it names, without names */
-  const tb=D.at(h('div',{cls:'team9'},h('div',{cls:'nmb'},r.team),h('small',{},off?`None of the ${count(r.computers,'computer')} on the link answered.`:r.kind==='me'?'Your other computer made these words.':`${cap1(count(r.computers,'computer'))} on the link. Their people show once you are in.`)),narrow?0:bx,by-(narrow?110:130));dw.append(tb);mv.push(tb);
+  const tb=D.at(h('div',{cls:'team9'},h('div',{cls:'nmb'},r.team),h('small',{},off?`None of the ${count(r.computers,'computer')} on the link answered.`:r.kind==='me'?'Your other computer made these words.':`${cap1(count(r.computers,'computer'))} on the link. Their people show once you are in.`)),narrow&&!mid?0:bx,by-(mid?116:narrow?110:130),mid?{w:W-bx}:undefined);dw.append(tb);mv.push(tb);
   const n=Math.max(1,Math.min(3,r.computers||1));for(let i=0;i<n;i++){const y=by+i*22;const l=D.fibre(`M${bx} ${y}H${W-(off?22:4)}`,off?'var(--life)':'var(--dot)',off?1.5:3);B.push(l);mv.push(l);if(off){const rg=D.ring(W-14,y,'var(--dot)');F.push(rg);mv.push(rg)}}
   if(!off){const y=by+n*22,l=D.fibre(`M${bx} ${y}H${W-4}`,col,1.5);B.push(l);mv.push(l);
    /* narrow: the strand stops short, under the form, so the line is named; wide, the strand itself comes into it */
-   if(narrow){const yo=D.at(h('div',{cls:'pn','aria-hidden':'true'},h('span',{'data-k':'join-you'},joinAs()||'you')),null,y,{right:W-bx+12});dw.append(yo);mv.push(yo)}}}
- const f=D.at(h('div',{cls:'step9'}),0,fieldTop,{w:Math.min(630,narrow?W:bx-40)});f.style.setProperty('--mine',col);dw.append(f);
+   if(narrow&&!mid){const yo=D.at(h('div',{cls:'pn','aria-hidden':'true'},h('span',{'data-k':'join-you'},joinAs()||'you')),null,y,{right:W-bx+12});dw.append(yo);mv.push(yo)}}}
+ const f=D.at(h('div',{cls:'step9'}),0,fieldTop,{w:Math.min(630,mid&&showTeam?bx-36:narrow?W:bx-40)});f.style.setProperty('--mine',col);dw.append(f);
  const inp=D.field('code','Invitation, team link or four words',{placeholder:'hd2-\u2026 or the whole message',value:ui.text,max:2000,input:v=>{ui.text=v;clearTimeout(readT);/* read when typing pauses (a paste is read at once), never on each key */if(v.trim().length>12)readT=setTimeout(read,v.length-(ui.typed9||0)>8?150:1200);ui.typed9=v.length},enter:read});inp.dataset.first=1;f.append(inp);
  if(k==='paste')f.append(ui.invAsking?h('p',{cls:'cap m9t',role:'status'},'Asking the computer that made it what it is for. Nothing is used by asking.'):null,JR(JB('see','Read it',read,'jn:read',1)));
  if(k==='inv-no'){const kd=ui.err?.kind,tried=kd==='offline';f.append(D.bad((INV_NO[kd]||INV_NO.bad)()[1]),ui.err?.msg&&!INV_NO[kd]?D.say(ui.err.msg,'m'):null,JR(tried?JB('again','Try again',ui.inv?joinInv:read,'jn:again',1):JB('see','Read it',read,'jn:read',1)),tried&&ui.tried?h('p',{cls:'cap m9t'},`Tried at ${C.hm(ui.tried)}.`):null)}
@@ -446,7 +457,7 @@ function joinField(dw,B,F,o){const{W,y0,fx,ex,yd,col,narrow}=o,k=ui.step,r=ui.re
  if(k==='other')f.append(D.bad(`Leave ${ui.err.other} to join ${r.team}?`),D.say(`Joining ${r.team||'that team'} takes this computer out of ${ui.err.other}: ${(()=>{const o=(HUD.state?.people||[]).filter(n=>n!==HUD.state?.me);return o.length===1?`${o[0]} stops`:o.length?C.list(o.length>3?[...o.slice(0,3),'the others']:o)+' stop':`${ui.err.other}\u2019s people stop`})()} seeing it, and you leave its projects. Coming back takes a new link from ${ui.err.other}.`,'m'),JR(JB('out',`Leave ${ui.err.other} and join ${r.team}`,()=>join(true),'jn:leave'),JB('team',`Stay in ${ui.err.other}`,()=>home(),'jn:stay',1)));
  if(k==='offline')f.append(r.vpn?D.say(`${r.team} connects over a VPN: check that it is on here.`,'m'):null,D.say('Ask the person who sent it to open Huddle on their computer, or for a new link made while they are online. Then try again.','m'),JR(JB('again','Try again',()=>join(false),'jn:again',1)),h('p',{cls:'cap m9t'},`Tried at ${C.hm(ui.tried)}.`));
  const need=Math.max(fieldTop+(narrow?380:320),by+120);dw.style.minHeight=need+'px';dw.querySelector('svg').setAttribute('height',need);
- if(narrow&&mv.length)after9(()=>{const d=Math.max(0,f.offsetTop+f.offsetHeight+56-(by-110));if(!d)return;for(const e of mv){if(e instanceof SVGElement)e.setAttribute('transform',`translate(0 ${d})`);else e.style.top=parseFloat(e.style.top)+d+'px'}const n2=need+d;dw.style.minHeight=n2+'px';dw.querySelector('svg').setAttribute('height',n2)})}
+ if(narrow&&!mid&&mv.length)after9(()=>{const d=Math.max(0,f.offsetTop+f.offsetHeight+56-(by-110));if(!d)return;for(const e of mv){if(e instanceof SVGElement)e.setAttribute('transform',`translate(0 ${d})`);else e.style.top=parseFloat(e.style.top)+d+'px'}const n2=need+d;dw.style.minHeight=n2+'px';dw.querySelector('svg').setAttribute('height',n2)})}
 
 /* the first run after starting: the agents found here join this computer's strand; the link waits on a thread for
    someone new, and whoever joins comes in on that thread, in their own colour */

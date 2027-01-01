@@ -448,7 +448,20 @@ enum JoinReply {
         person: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         rank: Option<usize>,
+        /// How many people joined before whoever opens it, those who left included: a newcomer's place in that order.
+        /// Builds before this leave it out.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        people: Option<usize>,
     },
+}
+
+/// What an invite is, read without using it (`peek`).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Peeked {
+    pub team: String,
+    pub person: Option<String>,
+    pub rank: Option<usize>,
+    pub people: Option<usize>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -1424,12 +1437,7 @@ pub async fn join(endpoint: &Endpoint, relays: &[RelayUrl], peers: &[EndpointAdd
 
 /// Reads four words at the computer that made them without using them (`JoinRequest::peek`): the team's name, and the
 /// person whose own computers they are for, if they were made for that. Waits at most `wait` for that computer.
-pub async fn peek(
-    endpoint: &Endpoint,
-    peer: &EndpointAddr,
-    req: &JoinRequest,
-    wait: Duration,
-) -> Result<(String, Option<String>, Option<usize>)> {
+pub async fn peek(endpoint: &Endpoint, peer: &EndpointAddr, req: &JoinRequest, wait: Duration) -> Result<Peeked> {
     let attempt = || async {
         let conn = endpoint.connect(peer.clone(), JOIN_ALPN).await?;
         let (mut send, mut recv) = conn.open_bi().await?;
@@ -1446,7 +1454,7 @@ pub async fn peek(
             Ok(Err(e)) if unpublished(&e) && tokio::time::Instant::now() + Duration::from_secs(2) < deadline => {
                 tokio::time::sleep(Duration::from_secs(2)).await;
             }
-            Ok(Ok(JoinReply::Peek { team, person, rank })) => return Ok((team, person, rank)),
+            Ok(Ok(JoinReply::Peek { team, person, rank, people })) => return Ok(Peeked { team, person, rank, people }),
             Ok(Ok(JoinReply::Err { error })) => bail!(error.replace(char::is_control, " ")),
             Ok(Ok(JoinReply::Ok { .. })) => bail!("the computer that made the words answered a read as a join"),
             // No computer has published itself for these words (a word misheard, or theirs is offline): as unreached.
@@ -1571,7 +1579,7 @@ impl ProtocolHandler for JoinProto {
             let daemon = net.daemon.upgrade().ok_or_else(|| anyhow!("shutting down"))?;
             let reply = if req.peek {
                 match daemon.peek_invite(&req) {
-                    Ok((team, person, rank)) => JoinReply::Peek { team, person, rank },
+                    Ok(Peeked { team, person, rank, people }) => JoinReply::Peek { team, person, rank, people },
                     Err(e) => JoinReply::Err { error: format!("{e:#}") },
                 }
             } else {

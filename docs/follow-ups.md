@@ -85,8 +85,6 @@ or keeps someone out. Everything else is written here and does not hold anything
   the same check passes alone. Its wait of 1.6 s after scrolling to the top may be short on a busy machine.
 - Team draws an invitation nobody has used as a line with nobody on it only while the page that made it stays open: Huddle
   does not list a team's open invitations to the page. After a reload the line is gone, though the words still work.
-- start.js still draws "and one more" as an underlined word on the start screen's header row; the page header has the kit's
-  count instead. The start screen belongs to the way in.
 - kit.js: when a container is drawn again with replaceChildren, a kit control that is a direct child of it vanishes (K.stay
   moves the old control into the new drawing, then the old children are removed, the moved one with them). Keeping it in
   kit.js moved Allow on the session screen by 8 px (web.py), so the waits pill puts its controls in a span instead.
@@ -115,13 +113,8 @@ or keeps someone out. Everything else is written here and does not hold anything
 - The page is looked at in WebKit by hand only; CI runs Chromium.
 - At a window 720 px wide, in a session with two people, "Ask to drive" under "You follow" stands almost on the next
   person's name (2 px of air).
-- A person who joins a team of more than two by its link sees their strand in the second colour until the team answers, then
-  in their own: the link does not say how many joined before them.
-- Four words with nothing after them pasted on the first screen are read as an invitation only when written with dashes,
-  as Huddle shows them; typed with spaces they go into the field of Open an invitation.
 - Starting a team asks how its computers reach each other with nothing chosen. Choosing "None yet" for the person would save
   a press, but two people in different places would then have a team that does not connect; left as the owner's choice.
-- At 720 px the team on the way in by a link stands below the form and is cut at the window's end.
 - What a teammate may do is chosen in three ways: a band per project in their panel on Team, three "Allow for 1 hour"
   buttons in their panel on a project's day (page.js `access`), and a sentence with choices on Who may do what.
 - The headline of This computer stands about 15 px higher than those of Team and Who may do what.
