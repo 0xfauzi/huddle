@@ -44,6 +44,7 @@ or keeps someone out. Everything else is written here and does not hold anything
   so they keep testing the wheel an older guest gets; only both_write.py runs the new default.
 - The day: a row where a question and a held message both wait is as high as the two in the right column (286 px at 1440
   wide), so its left side stands empty under three lines. Nothing pads it; one of the two would have to stand elsewhere.
+  Left so: both are decisions of the reader, and the right column is the one place for what there is to do.
 - Rules that wait for you: a verifier from before this change reports the new `asked_here` record rows as unknown
   and so says the record does not check out; it does not pass a record it cannot read.
 - Rules that wait for you: Claude Code's terminal prompt for an "ask" was measured headless (its permission request
@@ -58,6 +59,7 @@ or keeps someone out. Everything else is written here and does not hold anything
   Claude Code's first hook was heard; before that the host presses "Let write" (no window).
 - The project day's Start a session opens the start screen only when Huddle knows a folder that holds the project's
   repository; with none known it opens the day's own row, which also starts other agents.
+  Left so: the row becomes that one where it stands, and asks for the folder there.
 - The start screen starts Claude Code only; Codex and others start from the project day's New session row.
 - The page harness's stub daemon (tests/web/stub.js) has no invitation routes, so the harness walks the new first
   screen only as far as Start a team without a session; the invitation's screens are walked by page_invited.py.

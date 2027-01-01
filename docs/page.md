@@ -64,17 +64,18 @@ and the reference differ, this text decides. A rule that cannot hold is changed 
   whose sessions (the people in their colours, pressed again for everyone), what (All, Files, Turns, Starts and ends),
   which agent where there is more than one, and, only where there is more than one to choose from, in which repository, on
   which branch and changing which file (the 20 changed last, each by as much of its path as tells it apart). A line's
-  branch is the one its turn began on; a teammate's, the one their computer says it was on then, which goes only with an
-  event of that branch's own repository. Where none is known (an older Huddle there, a checkout on no branch, a name that
-  is not plain) it is "a branch not known here", never guessed, and with a branch chosen the lines left out for that are
-  counted. A
-  line has no action of its own: it says what is past, and who can be answered or written to has that at their row above. What matches nothing says so ("Nothing
-  that happened in api today matches what you chose."), and "Show everything" (a cross, there only while something is
-  chosen) takes all choices back in one press. A choice that fits one line stands open; a longer one opens a list. The
-  strands above follow: a session with no line left in the list steps back where it stands (faint until pointed at), but
-  never one that waits for the reader, nor what any row offers in the right column. A line that reached this computer late keeps its own row and says when it came and from
-  which computer; a time the page could not reach Huddle, or Huddle started again, is a line of its own. A teammate's
-  session one is not in shows only that it started, the files it changed and that it ended, as its strand does.
+  branch is the one its turn began on; a teammate's, the one their computer says it was on then, which goes only with
+  an event of that branch's own repository. Where none is known (an older Huddle there, a checkout on no branch, a
+  name that is not plain) it is "a branch not known here", never guessed, and with a branch chosen the lines left out
+  for that are counted. A line has no action of its own: it says what is past, and who can be answered or written to
+  has that at their row above. What matches nothing says so ("Nothing that happened in api today matches what you
+  chose."), and "Show everything" (a cross, there only while something is chosen) takes all choices back in one press.
+  A choice that fits one line stands open; a longer one opens a list. The strands above follow: a session with no line
+  left in the list steps back where it stands (faint until pointed at), but never one that waits for the reader, nor
+  what any row offers in the right column. A line that reached this computer late keeps its own row and says when it
+  came and from which computer; a time the page could not reach Huddle, or Huddle started again, is a line of its own.
+  A teammate's session one is not in shows only that it started, the files it changed and that it ended, as its strand
+  does.
 - What is true now is said once, on the day's rows, never in a list beside them: who runs, what waits, whose computer is
   away. Nothing is said from silence: the last news has a time, and is never idle, stuck or done; the agent's own busy or
   idle is said as it says it.
