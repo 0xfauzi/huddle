@@ -105,7 +105,7 @@ S.draw=()=>{NWsaid=false;LAY=[];if(ui.gone){D.mount(h('section',{id:'comp'},h('h
  if(!M){D.mount(h('section',{id:'comp'},h('p',{cls:'lead9'},err||'Loading machine info\u2026')));if(!err&&!loading)load();return}
  const team=HUD.state?.team?.name||M.team,rare=!!ui.open,narrow=D.narrow();
  const sec=h('section',{id:'comp',cls:rare?'rare9':null});
- const top=h('div',{cls:'c9top'});top.append(h('h1',{cls:'lede c'},M.machine),NOWIN()?h('p',{cls:'sr',id:'nw9'},'Huddle can\u2019t open its confirmation dialog on this machine'+(HUD.state.window.why?': '+String(HUD.state.window.why).replace(/^Huddle (?:cannot|can\u2019t) open its (?:window|confirmation dialog) on this (?:computer|machine):\s*/,''):'.')):null,h('p',{cls:'lead9'},`This machine, on ${team} as ${C.me()}. `,M.service?'Launches in the background at login.':M.byUp?'Starts automatically with this workspace.':'Does not launch automatically at login.'));
+ const top=h('div',{cls:'c9top'});top.append(h('h1',{cls:'lede c'},M.machine),NOWIN()?h('p',{cls:'sr',id:'nw9'},'Huddle can\u2019t open its confirmation dialog on this machine'+(HUD.state.window.why?': '+String(HUD.state.window.why).replace(/^Huddle(?:(?: cannot| can['\u2019]t) open its (?:window|confirmation dialog)|['\u2019]s confirmation dialog can['\u2019]t open) on this (?:computer|machine):\s*/,''):'.')):null,h('p',{cls:'lead9'},`This machine, on ${team} as ${C.me()}. `,M.service?'Launches in the background at login.':M.byUp?'Starts automatically with this workspace.':'Does not launch automatically at login.'));
  const grid=h('div',{cls:'cgrid'}),L=h('div',{cls:'c9l'}),R=h('div',{cls:'c9r'});sec.append(grid);/* the headline stands in the left column: the right one begins beside it, as on Team */
  if(!rare){grid.append(L,R);L.append(top);
   /* whether it all works is said first, always in the same place: a problem has its one filled button there */
@@ -396,7 +396,7 @@ function tidy(d){if(!d?.checks)return d;for(const c of d.checks){const t=String(
   if(c.state==='unknown'&&/^[^\/]+: (folder trusted|last event|connected)$/.test(t)){c.state='info';continue}
   /* no agent here is connected yet: that none has reached Huddle is no news, and the agents' rows say Connect */
   if(/^hook events$/i.test(t)&&c.state==='unknown'&&!(M?.agents||[]).some(a=>a.state==='connected'||a.state==='unfinished'||(a.spans||[]).length)){c.state='info';continue}
-  if(c.state==='problem'&&whose(t)&&/^not connected/.test(String(c.detail||''))){const mc=t.split('/')[1],n=(M?.net||[]).find(x=>x.machine===mc);
+  if(c.state==='problem'&&whose(t)&&/^(?:not connected|offline)/.test(String(c.detail||''))){const mc=t.split('/')[1],n=(M?.net||[]).find(x=>x.machine===mc);
    const rl=HUD.state?.team?.relay||HUD.state?.relay,cut=n?.lastVia==='relay'&&rl&&rl.kind!=='none'&&rl.reached===false;
    c.state='unknown';c.todo=null;c.detail=cut?`not reached: it came through the relay, which this computer cannot reach now`:`did not answer; it is offline${n?.since?` since ${C.hm(n.since)}`:''}, so that says nothing about the network`}
   else if(c.state==='unknown'&&/: hosted by$/i.test(t))c.state='info';
@@ -460,7 +460,7 @@ function listed(all){const out=[],agents=new Map(),worst=(a,b)=>({problem:0,unkn
    if(r&&c.state==='ok'&&where)r.line=r.line.replace(/\.$/,/^run /.test(where)?'; it ran headless.':`, ${/SDK/.test(where)?'from '+where:'in '+where}.`);continue}
   if((m=/^(Claude Code|Codex|Gemini CLI|opencode|[A-Z][\w .-]+?): (.+)$/.exec(t))&&(/agent/i.test(c.section||'')||c.section===m[1])){const a=agents.get(m[1])||{c,state:'ok',bad:null};a.state=worst(c.state,a.state);if(c.state==='problem'&&!a.bad)a.bad=c;if(!agents.has(m[1])){agents.set(m[1],a);out.push(a);a.name=m[1]}continue}
   if(whose(t)||/^peer /i.test(t)){const mc=t.replace(/^peer /i,'').split('/')[1]||t,way=/relay/.test(d)?'Through the relay.':/direct/.test(d)?'Directly.':sentence(d);
-   const had=out.find(r=>r.machine===mc);const r={c,state:c.state,machine:mc,title:c.state==='ok'?`This computer reaches ${mc}`:c.state==='unknown'?(/^not reached/.test(d)?`${mc} is not reached`:`${mc} did not answer`):`This computer did not reach ${mc}`,line:c.state==='ok'?way:sentence(c.state==='unknown'?d.replace(/^did not answer;\s*/,''):d)};
+   const had=out.find(r=>r.machine===mc);const r={c,state:c.state,machine:mc,title:c.state==='ok'?`This computer reaches ${mc}`:c.state==='unknown'?(/^(?:not reached|unreachable)/.test(d)?`${mc} is not reached`:`${mc} did not answer`):`This computer did not reach ${mc}`,line:c.state==='ok'?way:sentence(c.state==='unknown'?d.replace(/^did not answer;\s*/,''):d)};
    if(had){if(worst(c.state,had.state)===c.state)Object.assign(had,r)}else out.push(r);continue}
   if(/^state$/i.test(t)&&/workspace/i.test(c.section||'')){const[at,...rest]=plain(d).split(/;\s*/);out.push({c,state:c.state,title:'Where Huddle keeps its state',line:`${at}.${rest.length?' '+rest.join('; ').replace(/^./,x=>x.toUpperCase()).replace(/([^.])$/,'$1.').replace(/is not known\.$/,'is not known here.'):''}`});continue}
   if(/^approval record$/i.test(t)){out.push({c,state:c.state,title:c.state==='ok'?'Approval log verified':'Approval log verification failed',line:c.state==='ok'?'Every entry is validly signed and hash-chained.':sentence(d)});continue}

@@ -899,7 +899,7 @@ async function sendBox(b){const t=b.ta.value.trim();if(!t){b.ta.focus();return}i
   const x=(await API.writeSend([{kind:'session',session:b.to.session}],t,{})).recipients?.[0]||{};
   if(x.state==='refused'){no('Not sent: '+(x.note||'Huddle refused it.'));return}
   if(b.ta.value.trim()===t)b.ta.value='';b.no.hidden=true;b.said=`Sent at ${C.hm(Date.now())}.${b.will?' '+b.will:''}`;how(b);b.fit();C.say(b.said);C.refetch?.(50)}
- catch(e){no(e.message&&!/fetch|network|Failed|does not answer/i.test(e.message)?e.message:'Local Huddle daemon didn\u2019t respond. Nothing was sent; your draft is preserved.')}finally{b.busy=false}}
+ catch(e){no(e.message&&!/fetch|network|Failed|does not answer|not responding/i.test(e.message)?e.message:'Local Huddle daemon didn\u2019t respond. Nothing was sent; your draft is preserved.')}finally{b.busy=false}}
 
 /* From a session's page: Write on its project, with only that session chosen. */
 W.writeIt=async(id,proj,only)=>{await loadTo();const v=(C.view()?.sessions||[]).find(x=>x.id===id),s=(ui.to?.sessions||[]).find(x=>x.activity===id)||v&&(ui.to?.sessions||[]).find(x=>x.person===v.person&&x.name===v.label);if(!s){C.say('Huddle cannot reach that session now.');return false}ui.touched=false;const o={where:'project',proj:proj||ui.proj,how:'one:'+s.session,one:s.session};if(only)W.open(o);else W.start(o);return true};

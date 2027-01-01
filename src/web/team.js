@@ -190,7 +190,7 @@ function twoLines(t){const cx=document.createElement('canvas').getContext('2d');
  if(t.length<=keep)return t;const tail=Math.min(12,Math.floor(keep/3));return t.slice(0,keep-1-tail)+'\u2026'+t.slice(-tail)}
 /* the daemon's sentence for another computer's words or link: "Four words for another computer of yours: W. They
    work once, within 24 hours, ..." */
-const meWords=t=>{t=String(t||'');const w=t.match(/\b([a-z]+(?:-[a-z]+){3})\b/),l=t.match(/: (\S+)\. It works once/),hr=+(t.match(/within (\d+) hours?/)||[])[1]||24;
+const meWords=t=>{t=String(t||'');const w=t.match(/\b([a-z]+(?:-[a-z]+){3})\b/),l=t.match(/: (\S+)\. (?:It w|W)orks once/),hr=+(t.match(/within (\d+) hours?/)||[])[1]||24;
  return w?{code:w[1],kind:'words',hours:hr}:l?{code:l[1],kind:'link',hours:hr}:null};
 /* under You, while those words wait for your other computer, and once it is in */
 function meLine(p){const w=ui.meWait;if(!w)return null;const now=Date.now(),mine=p.machines||[];
@@ -591,9 +591,9 @@ function sidePanel(M){const k=ui.panel,w=ui.who,p=T.people.find(q=>q.name===w),S
    const nw=HUD.state?.window&&HUD.state.window.ok===false?HUD.state.window:null;
    /* the window's reason, then what to do about it, ending in the step (design3 compare-nowin): They all match stays
       the filled main step, pressing it tries the window again */
-   const why=nw?String(nw.why||'').replace(/^Huddle (?:cannot|can\u2019t) open its (?:window|confirmation dialog) on this (?:computer|machine):\s*/,'').split(/(?<=\.)\s+/).filter(x=>!/`/.test(x)).join(' ').replace(/^./,c=>c.toUpperCase()).replace(/\.?$/,'.'):'',fix=nw&&/\b(Add|Install)\b/.test(why);
+   const why=nw?String(nw.why||'').replace(/^Huddle(?:(?: cannot| can['\u2019]t) open its (?:window|confirmation dialog)|['\u2019]s confirmation dialog can['\u2019]t open) on this (?:computer|machine):\s*/,'').split(/(?<=\.)\s+/).filter(x=>!/`/.test(x)).join(' ').replace(/^./,c=>c.toUpperCase()).replace(/\.?$/,'.'):'',fix=nw&&/\b(Add|Install)\b/.test(why);
    /* no screen at all (a workspace, a server): it will never open here, so the page says what can be done instead */
-   const none=nw&&/^(Huddle (?:cannot|can\u2019t) open its (?:window|confirmation dialog) on this (?:computer|machine):\s*)?no screen/i.test(String(nw.why||''));
+   const none=nw&&/^(Huddle(?:(?: cannot| can['\u2019]t) open its (?:window|confirmation dialog)|['\u2019]s confirmation dialog can['\u2019]t open) on this (?:computer|machine):\s*)?no screen/i.test(String(nw.why||''));
    if(ui.noWin)S9.push(h('p',{cls:'bad'},String(ui.noWin).split(/(?<=\.)\s+/).filter(x=>!/`/.test(x)).join(' ')));
    else if(none&&HUD.passkey?.ready())S9.push(D.say(`Confirm with your passkey via your team relay. Applies to this machine only.`,'m'));
    else if(none)S9.push(h('p',{cls:'bad'},'This machine has no display, so verification can\u2019t be saved here without a passkey.'),D.say(`You can still compare words so ${w} can verify you on their machine. To save ${w}\u2019s verification, verify from a machine with a display or set up a passkey.`,'m'));

@@ -591,7 +591,7 @@ let TAP=null;const FAILS=new Map(),TAPS=new Map();
 const tapOf=b=>({t:b.textContent.trim(),l:b.getAttribute('aria-label')||''});
 document.addEventListener('click',e=>{const b=e.target.closest?.('button,a,[role=button]');if(!b)return;TAP=tapOf(b);if(FAILS.size){FAILS.clear();for(const x of document.querySelectorAll('.fail9'))x.remove()}},true);
 /* a refusal that names its way out (compare words first) carries it as a button in the same line: never a dead end */
-const wayOut=(t,why)=>{const m=why==='words'&&(/(?:Compare (?:words|them) with|Verify) ([^\s.,:]+)/.exec(t||''));return m?[`Verify ${m[1]}`,()=>HUD.nav.place('team',{who:m[1]})]:null};
+const wayOut=(t,why)=>{const m=why==='words'&&(/(?:Compare (?:words|them) with|(?:Re-v|V)erify) ([^\s.,:]+)/.exec(t||''));return m?[`Verify ${m[1]}`,()=>HUD.nav.place('team',{who:m[1]})]:null};
 function failed(key,t,why){const d=TAPS.get(key)||TAP;TAPS.delete(key);if(!d||!t){alert9(t);return}FAILS.set(key,{t:vist(plainSaid(t)),d,at:Date.now(),act:wayOut(t,why)});requestAnimationFrame(placeFails);setTimeout(()=>{const f=FAILS.get(key);if(f&&!f.placed)alert9(f.t)},900)}
 /* a screen that says the failure in its own place already (a field's error line) is not told twice */
 const saidElsewhere=t=>{/* (a screen says it in its own words: Nobody was taken out, Nothing was given) */const p=t.replace(/^Nothing was recorded: /,'').slice(0,60);for(const e of document.querySelectorAll('#scroll *,#side *,#side9 *')){if(e.childElementCount||e.closest('#tell,.fail9'))continue;if(e.textContent.includes(p)&&e.offsetParent)return true}return false};
