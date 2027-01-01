@@ -189,7 +189,7 @@ HUD.api={
   const R=rightsOf(all,person),S=settings(s),mine=pr.me||HUD.state?.me||HUD.boot.me,shared=(pr.projects||[]).filter(p=>p.people&&p.people[person]&&p.people[mine]!==undefined).map(p=>p.name);
   return{...R,max_hours:S.grants_max_hours,projects:shared,sessions:(v.view?.sessions||[]).filter(x=>x.mine).map(x=>({id:x.id,label:x.label,project:x.projects?.[0]||null})),inbound:S.inbound_people[person]||S.inbound,inbound_default:S.inbound,inbound_own:!!S.inbound_people[person],why_not:who&&!who.can_give?who.why_not?.words||null:null}},
  /* several rights of one person over a project, in one window that names each */
- grants:(to,rights,project,minutes)=>post('/api/rights/give',{to,rights,project,minutes}),
+ grants:(to,rights,project,minutes,session)=>post('/api/rights/give',{to,rights,project,minutes,...(session?{session}:{})}),
  grant:(to,right,project,minutes,session)=>pk({grant:session?{to,right,session,project:project||undefined,minutes}:{to,right,project,minutes}})||post('/api/rights/give',session?{to,right,session,project:project||undefined,minutes}:{to,right,project,minutes}),
  /* rights and checks (src/daemon/web/rights.rs, docs/page-api.md "Rights and checks"): everything given and got, live
     and ended, each teammate with whether a right can be given now and why not, their messages here, the windows left,

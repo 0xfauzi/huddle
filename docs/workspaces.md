@@ -97,7 +97,7 @@ browser asks for the passkey there. The computers that act on it check the passk
 | On the Huddle page in a workspace | Confirmed with | Checked by |
 |---|---|---|
 | Allow a teammate's call that waits for you (where it waits, beside the session) | your passkey | the teammate's computer, and `huddle approvals verify` again later from the record |
-| Give a right (Team page, a teammate, Give) | your passkey | each computer of the teammate, and of yours |
+| Give a right (Team page, a teammate) | your passkey | each computer of the teammate, and of yours |
 | Let a teammate drive (the session) | your passkey | this computer, and the teammate's when it makes a new drive grant |
 | Let a person, a computer, a repository or an admin into a project | your passkey | every computer of the team, each time it works out the project |
 | Move the team to another relay (Computer page) | your passkey | every computer of the team |

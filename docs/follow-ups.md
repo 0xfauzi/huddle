@@ -73,8 +73,8 @@ or keeps someone out. Everything else is written here and does not hold anything
   screen only as far as Start a team without a session; the invitation's screens are walked by page_invited.py.
 - docs/two-person-test.md still walks the longer way in (a team link, twelve words first, the wheel). It works, but the
   start of docs/get-started.md is the way to try first.
-- Panels: with a passkey in place of Huddle's window, raising a person's band by more than one stop, or letting them go
-  on with more than one right, asks once per right: each answer is a proof of one grant, which other computers check.
+- Panels: with a passkey in place of Huddle's window, letting a person drive who may not watch yet, or go on with several
+  rights, asks once per right: each answer is a proof of one grant, which other computers check whole.
 - Panels: the project panel is 127 words of 185 (bob picked: 139 of 207), not yet half; about 45 are the notices' part.
 - Panels: the day's notice that nobody may approve hides while the project's panel is open (said there, once); with
   the panel closed it stands at the top as before.
@@ -122,8 +122,6 @@ or keeps someone out. Everything else is written here and does not hold anything
 - Starting a team asks how its computers reach each other with nothing chosen. Choosing "None yet" for the person would save
   a press, but two people in different places would then have a team that does not connect; left as the owner's choice.
 - At 720 px the team on the way in by a link stands below the form and is cut at the window's end.
-- What a teammate may do is chosen in three ways: a band per project in their panel on Team, three "Allow for 1 hour"
-  buttons in their panel on a project's day (page.js `access`), and a sentence with choices on Who may do what.
 - The headline of This computer stands about 15 px higher than those of Team and Who may do what.
 - "Huddle is back." lies over the first line of the page for the moments it is shown.
 - A live session that ends says "You ended it" first and Go live again about half a second later, once Huddle has answered

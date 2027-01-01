@@ -1,16 +1,16 @@
 """Rights and checks on the page, by clicks: the screens of src/web/rights.js on three real daemons (alice founded acme;
 alice and bob compared words; carol is in the team and the project with no right and compared no words). Every step
-is what a person does: a click, a pick in a sentence, a file chosen, a code typed into Huddle's window (its
+is what a person does: a click, a choice, a file chosen, a code typed into Huddle's window (its
 stand-in, as in page_story.py). What happened is read off the other person's daemon, not off the page alone.
 
     build && clean python3 tests/e2e/page_rights_ui.py [part ...]
 
 Parts (each with its own people, run side by side):
-- give: alice gives bob "approve" over ONE session through the sentence and the window, then "drive" over the whole
-  project for 2 hours; bob's daemon has both; alice takes the session one back from the clock, and the page names
+- give: alice gives bob "approve" over ONE session through Give a right and the window, then "drive" over the whole
+  project for 2 hours, watching with it; bob's daemon has them; alice takes the session one back from the clock, and the page names
   it; bob drops one he got from his own page; alice takes back all; carol is told to compare words first.
 - person: on bob's panel alice reaches bob's computers now, holds his agents' messages at once, and lets them be
-  delivered again through the window.
+  delivered again through the window. What bob may do is one control on Team, on the project's day and here.
 - checks: the report read before it is saved, saved as it was shown; the relay keys; alice's record of approvals
   saved with its commands left out from her page, and checked on carol's page from the file; a changed copy does
   not hold.
@@ -49,10 +49,10 @@ def press(P, who, text, within=None):
 
 def pick(P, who, label, option=None, index=None):
     """A pick in a sentence: open the one called `label`, choose `option` (or the option at `index`)."""
-    ok = js(P, who, "(()=>{const b=[...document.querySelectorAll('button.pick')].find(e=>(e.getAttribute('aria-label')||'')"
-                    f".startsWith({json.dumps(label + ':')}));if(!b)return false;b.click();return true}})()")
+    ok = until(lambda: js(P, who, "(()=>{const b=[...document.querySelectorAll('button.pick')].find(e=>(e.getAttribute('aria-label')||'')"
+                                  f".startsWith({json.dumps(label + ':')}));if(!b)return false;b.click();return true}})()"), 10)
     if not ok:
-        raise Step(f"{who}: no pick {label!r}")
+        raise Step(f"{who}: no pick {label!r}:\n{P.text(who)[:1500]}")
     time.sleep(.3)
     chosen = js(P, who, "(()=>{const g=[...document.querySelectorAll('.opts9 button')];"
                         f"const o={json.dumps(option)}!==null?g.find(e=>e.textContent.trim()==={json.dumps(option)}):g[{index or 0}];"
@@ -74,6 +74,24 @@ def code_on(P, who):
 
 def confirm(P, who, cancel=False):
     return P.answer_window(who, code_on(P, who), cancel)
+
+
+RIGHTS = "[...document.querySelectorAll('.rgs9 [role=switch]')].filter(b=>b.getClientRects().length)"
+
+
+def switches(P, who):
+    """The three rights as they stand on the page: watching in full, driving, approving."""
+    return js(P, who, RIGHTS + ".map(b=>+(b.getAttribute('aria-checked')==='true'))")
+
+
+def turn(P, who, right):
+    P.click(who, right, role="switch", loose=True)
+
+
+def control(P, who):
+    """What the control says, wherever it stands: the heading, the lengths of time, each right (its time left out)."""
+    return js(P, who, "(()=>{const s=" + RIGHTS + "[0];if(!s)return null;const a=s.closest('#side,#side9'),v=q=>[...a.querySelectorAll(q)].map(e=>e.innerText.trim());"
+                      "return JSON.stringify([v('.rgh9 h3'),v('.rgw9>div>span'),v('.rgw9 [role=radio]'),v('.rgs9 .w').map(t=>t.replace(/\\s*Until.*/s,''))])})()")
 
 
 def words(P, who, where):
@@ -100,33 +118,45 @@ def part_give():
                 P.text("alice")[:800])
         words(P, "alice", "rights, none given yet")
         press(P, "alice", "Give a right")
-        pick(P, "alice", "Who", "carol")
-        pick(P, "alice", "Who", "bob")
-        pick(P, "alice", "May do what", "approve commands in")
-        where = pick(P, "alice", "Where", index=0)
-        P.check("alice: the places offered start with her open sessions in api", where != "all of api", where)
-        # the window names a session as the page does (its label, else its prompt); where they differ the page says
-        # what the window calls it
-        called = re.search(r"where it is called (.+?)\.(?:\s|$)", P.text("alice"))
-        press(P, "alice", "Give it")
+        P.click("alice", "carol", within="Who", withinRole="group")
+        P.check("carol: no right can go to her yet, and why, with a way on", has(P, "alice", "Compare words with carol") and switches(P, "alice") == [],
+                P.text("alice")[:900])
+        P.click("alice", "bob", within="Who", withinRole="group")
+        where = pick(P, "alice", "Sessions", index=1)
+        P.check("alice: her open sessions in api can be chosen, each alone", where.endswith(" only"), where)
+        where = where[:-5]
+        # the window names a session as the page does (its label, else its prompt); where they differ the page says so
+        called = re.search(r"window calls it (.+?)\.(?:\s|$)", P.text("alice"))
+        turn(P, "alice", "Approve commands")
         text = confirm(P, "alice")
         P.check("the window says who gets what, over which session, and until when",
-                "bob" in text and "approve" in text and (where in text or bool(called and called.group(1) in text)),
-                (called and called.group(1), text))
-        P.check("alice's page says it was given", has(P, "alice", "Given. bob may approve commands in " + where), P.text("alice")[:800])
+                "bob" in text and "approve" in text and (where in text or bool(called and called.group(1) in text)) and re.search(r"until \d\d:\d\d", text),
+                (where, called and called.group(1), text))
         got = until(lambda: mine(access(P, "bob"), right="approve", grantor="alice", live=True), 30)
         P.check("bob's daemon: he may approve in that one session", got and got[0].get("session"), got)
-        press(P, "alice", "Give another")
-        pick(P, "alice", "May do what", "drive")
-        pick(P, "alice", "Where", "all of api")
-        pick(P, "alice", "For how long", "2 hours")
-        press(P, "alice", "Give it")
-        confirm(P, "alice")
+        P.check("alice's page shows it on, and until when", until(lambda: switches(P, "alice") == [0, 0, 1], 15)
+                and re.search(r"Approve commands\s+Until \d\d:\d\d", P.text("alice")), P.text("alice")[:900])
+        pick(P, "alice", "Sessions", index=0)
+        P.check("over every session of hers she gave him nothing: the one over a session stands under it",
+                until(lambda: switches(P, "alice") == [0, 0, 0], 5)
+                and js(P, "alice", "[...document.querySelectorAll('#side9 .rgl9 li')].map(e=>e.innerText).join()").startswith("Approve commands"), P.text("alice")[:900])
+        P.click("alice", "2 h", role="radio", within="For how long", withinRole="radiogroup")
+        # driving is of use only to one who may be there: watching comes with it, named in the same window
+        turn(P, "alice", "Drive when you let them")
+        text = confirm(P, "alice")
+        P.check("one window names watching in full and driving, and not approving",
+                "Watch in full:" in text and "Drive:" in text and "Approve commands:" not in text, text)
         drive = until(lambda: mine(access(P, "bob"), right="drive", live=True), 30)
-        P.check("bob's daemon: he may drive all of api for 2 hours", drive and not drive[0].get("session")
-                and 7000 < (drive[0]["expires_at"] - drive[0]["issued_at"]) / 1000 <= 7201, drive)
-        press(P, "alice", "Done")
-        words(P, "alice", "rights, two given")
+        P.check("bob's daemon: he may drive all of api for 2 hours, and watch there", drive and not drive[0].get("session")
+                and 7000 < (drive[0]["expires_at"] - drive[0]["issued_at"]) / 1000 <= 7201
+                and until(lambda: mine(access(P, "bob"), right="watch-full", grantor="alice", live=True), 10), drive)
+        # a press in the window that says no gives nothing, and the page says so
+        turn(P, "alice", "Approve commands")
+        confirm(P, "alice", cancel=True)
+        P.check("Cancel in the window: nothing given, said where it was asked, and the switch stands off",
+                has(P, "alice", "Nothing was given") and until(lambda: switches(P, "alice") == [1, 1, 0], 5), (switches(P, "alice"), P.text("alice")[:900]))
+        P.click("alice", "Close")
+        words(P, "alice", "rights, three given")
         P.shot("alice", "given")
 
         # take back the session one, from the clock
@@ -148,11 +178,10 @@ def part_give():
                                                "if(!b)return false;b.click();return true})()"), 15)
         P.check("alice's panel of bob has Drop beside what bob gave her", dropped, P.text("alice")[:800])
         P.check("alice drops what bob gave her: bob's daemon sees it end",
-                until(lambda: not mine(access(P, "bob"), right="watch-full", live=True), 15), access(P, "bob")["grants"])
+                until(lambda: not mine(access(P, "bob"), right="watch-full", grantor="bob", live=True), 15), access(P, "bob")["grants"])
         P.click("alice", "Close")
 
-        # take back all (two live: drive, and a watch given here as a setting)
-        window(P, "alice", api(P, "alice", "grant", "bob", "watch-full", "api", 30))
+        # take back all (two live: drive and watch)
         until(lambda: len(mine(access(P, "bob"), grantor="alice", live=True)) == 2, 20)
         place(P, "alice", "rights")
         js(P, "alice", "[...document.querySelectorAll('button')].find(e=>e.textContent.startsWith('Take back all')).click()")
@@ -168,7 +197,7 @@ def part_give():
                 has(P, "carol", "No one may watch"), P.text("carol")[:600])
         press(P, "carol", "Give a right")
         P.check("carol is told to compare words first, with a way to do it", has(P, "carol", "Compare words with")
-                and "a right goes only to someone whose words you compared" in P.text("carol"), P.text("carol")[:800])
+                and "a right goes only to someone whose words you compared" in P.text("carol").replace("A right", "a right"), P.text("carol")[:800])
         words(P, "carol", "rights, refused")
     except Step as e:
         P.check("the part ran to its end", False, e)
@@ -197,27 +226,42 @@ def part_person():
         words(P, "alice", "bob's panel")
         P.shot("alice", "bob")
 
-        # Team, bob: what he may do in api is a band in his colour. Raising it to drive asks one window, which names each
-        # right it adds (watch in full and drive); lowering it takes back at once, with no window.
+        # Team, bob: the same control as on the rights page. Drive asks one window, which names watching in full too;
+        # off takes back at once, with no window; watching taken back takes driving with it.
         P.click("alice", "Team", within="Zoom", withinRole="navigation")
         P.click("alice", "bob")
         P.see("alice", "bob may, in your sessions", ms=20000)
-        P.click("alice", "What bob may do in api: Drive when you let them", within="What bob may do in api", withinRole="group")
+        turn(P, "alice", "Drive when you let them")
         c1 = code_on(P, "alice")
         first = P.answer_window("alice", c1, False)
-        P.check("raising the band to drive: one window names watching in full and driving, and not approving",
+        P.check("switching drive on: one window names watching in full and driving, and not approving",
                 "bob" in first and "Watch in full:" in first and "Drive:" in first and "Approve commands:" not in first, first)
         P.check("... and no second one comes", not until(lambda: (lambda c: c if c and c != c1 else None)(P.code_shown("alice", ms=500)), 4))
         both = lambda: {g["right"] for g in mine(access(P, "bob"), grantor="alice", live=True)}
         P.check("bob's daemon: he may watch in full and drive, over all of api", until(lambda: both() == {"watch-full", "drive"}, 20)
                 and not any(g.get("session") for g in mine(access(P, "bob"), grantor="alice", live=True)), both())
-        P.check("the band stands at drive, pressed", until(lambda: P.B("count", "alice", role="button",
-                name="What bob may do in api: Drive when you let them", pressed=True).get("value"), 10))
-        P.shot("alice", "band")
-        P.click("alice", "What bob may do in api: Drive when you let them", within="What bob may do in api", withinRole="group")
-        P.check("lowering it: drive is taken back at once, with no window, and watching stays",
+        P.check("the switches stand so", until(lambda: switches(P, "alice") == [1, 1, 0], 10), switches(P, "alice"))
+        P.shot("alice", "switches")
+        team = control(P, "alice")
+        turn(P, "alice", "Drive when you let them")
+        P.check("switching it off: drive is taken back at once, with no window, and watching stays",
                 until(lambda: both() == {"watch-full"}, 10) and not P.code_shown("alice", ms=800), both())
-        words(P, "alice", "bob's band")
+        # on the project's day his panel holds the same control: the same words, lengths of time and order
+        js(P, "alice", "HUD.nav.project('api')")
+        P.click("alice", "Settings of api: people, repositories, rules", ms=20000)
+        P.click("alice", "bob", loose=True, within="People in this project", withinRole="list")
+        P.check("bob's panel on the project's day shows what Team showed: watching on", until(lambda: switches(P, "alice") == [1, 0, 0], 15), switches(P, "alice"))
+        turn(P, "alice", "Drive when you let them")
+        P.answer_window("alice", code_on(P, "alice"), False)
+        until(lambda: switches(P, "alice") == [1, 1, 0], 15)
+        day = control(P, "alice")
+        place(P, "alice", "rights", {"who": "bob"})
+        until(lambda: switches(P, "alice") == [1, 1, 0], 15)
+        P.check("the same words, lengths of time and order on Team, on the day and on Who may do what", team and team == day == control(P, "alice"),
+                (team, day, control(P, "alice")))
+        turn(P, "alice", "Watch in full")
+        P.check("watching taken back in one press: driving, which needs it, goes too", until(lambda: both() == set(), 10), both())
+        words(P, "alice", "what bob may do")
     except Step as e:
         P.check("the part ran to its end", False, e)
     finally:

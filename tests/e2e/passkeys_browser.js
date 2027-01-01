@@ -78,7 +78,7 @@ const until = async (p, want, ms = 30000) => {
     await p.waitForTimeout(100);
   }
 };
-const button = (p, name) => name.endsWith('…') ? p.getByRole('button', { name: new RegExp('^' + name.slice(0, -1).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')) }).first() : p.getByRole('button', { name, exact: true }).first();
+const button = (p, name) => name.startsWith('switch:') ? p.getByRole('switch', { name: name.slice(7) }).first() : name.endsWith('…') ? p.getByRole('button', { name: new RegExp('^' + name.slice(0, -1).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')) }).first() : p.getByRole('button', { name, exact: true }).first();
 /* Presses `name` on the Huddle page, and does what the person does on the relay's page that opens: reads it, presses
    Confirm (or, with `phone`, narrows it to a phone and confirms from the keyboard). */
 async function confirmVia(p, name, { phone, shotName } = {}) {

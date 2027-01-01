@@ -118,10 +118,10 @@ A row whose check fails in the tour fails the part.
 | `huddle verify` | Team: Compare words (the twelve words, then Huddle's window); then when they were compared | `team = Compare words` |
 | `huddle verify --forget` | Team: a teammate, Forget the compared words | `person = Forget the compared words` |
 | `huddle verify --json` | No screen: agents and scripts | - |
-| `huddle grant` | Team: a teammate, the band of what bob may do; Give bob more (a sentence, then Huddle's window), which beside a band reads Give bob a right over one session; or Who may do what (an icon on Team), Give a right | `person = Give bob more` |
-| `huddle grant --session` | Give bob more: Sessions, every session or one of yours in the project | `person > Give bob more > Sessions: every session. Change = only` |
-| `huddle grant --project` | Give bob more: Project, each project you share | `person > Give bob more = in api` |
-| `huddle grant --for` | Give bob more: For how long, 30 minutes to the longest this computer allows | `person > Give bob more > For how long: 1 hour. Change = 8 hours, the longest you allow` |
+| `huddle grant` | Team: a teammate, bob may, in your sessions: each right a switch (on goes through Huddle's window); the same in their panel on a project's day, and on Who may do what (an icon on Team), Give a right | `person = Approve commands` |
+| `huddle grant --session` | The same: In, every session or one of yours in the project | e2e:page_rights_ui give |
+| `huddle grant --project` | The same: In, each project you share | `person = every session` |
+| `huddle grant --for` | The same: For, 30 minutes to the longest this computer allows | `person = 8 h` |
 | `huddle grant --json` | No screen: agents and scripts | - |
 | `huddle grants` | Team: a teammate, bob may, in your sessions, and You may, in bob's sessions; Who may do what (an icon on Team): each right on a strand, to the ring where it ends | `person = bob may, in your sessions` |
 | `huddle grants --all` | Who may do what: a right that ended today stays on its strand, greyed, with when it ended | `who = taken back` |
@@ -139,7 +139,7 @@ A row whose check fails in the tour fails the part.
 | `huddle strip --follow` | No screen: agents and scripts (the add-on and the status line follow the strip on their own socket) | - |
 | `huddle strip --json` | No screen: agents and scripts | - |
 | `huddle revoke` | The project, a person in it: Take back, beside each right | story:live |
-| `huddle revoke --to` | Team: a teammate, Take back everything | `person = Take back everything` |
+| `huddle revoke --to` | Team: a teammate, Take back all, beside what they may do | `person = Take back all 2` |
 | `huddle revoke --right` | Who may do what: Take back, beside each right (one right at a time; there is no taking back by kind) | `who = Take back` |
 | `huddle revoke --all` | Who may do what: Take back all, every right you gave; each right you got has its own Drop, on that person's panel | `who = Take back all 2` |
 | `huddle approvals` | What waits for you, above the project day: bob asks for your approval, with the command | `day = bob asks for your approval` |

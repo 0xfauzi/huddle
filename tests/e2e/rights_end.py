@@ -242,17 +242,26 @@ def part_several():
         P.open_huddle("alice")
         P.click("alice", "Team")
         P.click("alice", "bob", loose=True)
-        P.click("alice", "What bob may do in api: Approve commands", loose=True)
+        P.click("alice", "Drive when you let them", role="switch", loose=True)
         w = P.confirm("alice")
-        P.check("one window names all three rights, and until when", all(x in w for x in ("Watch in full", "Drive", "Approve commands"))
+        P.check("one window names both rights, and until when", "Watch in full:" in w and "Drive:" in w and "Approve commands:" not in w
                 and re.search(r"until \d\d:\d\d", w), w)
         rights = lambda: {g["right"] for g in grants(P)}
-        P.check("one answer gives the three, each a right of its own", until(lambda: rights() == {"watch-full", "drive", "approve"}, 10), rights())
-        P.check("bob's computer holds the three", until(lambda: len(grants(P, "bob")) == 3, 15), grants(P, "bob"))
+        P.check("one answer gives the two, each a right of its own", until(lambda: rights() == {"watch-full", "drive"}, 10), rights())
+        P.check("bob's computer holds the two", until(lambda: len(grants(P, "bob")) == 2, 15), grants(P, "bob"))
         P.check("no second window comes", not until(lambda: P.B("eval", "alice", js="document.querySelector('.cw9b strong,.cwin strong')?.textContent||null").get("value"), 3))
         shots(P, "several", ("alice",))
-        P.click("alice", "What bob may do in api: Watch in full", loose=True)
-        P.check("lowered at once, with no window", until(lambda: rights() == {"watch-full"}, 10), rights())
+        P.click("alice", "Approve commands", role="switch", loose=True)
+        w = P.confirm("alice")
+        P.check("approving stands apart: its window names it alone", "approve commands" in w and "Watch in full:" not in w and "Drive:" not in w, w)
+        P.check("bob holds the three", until(lambda: rights() == {"watch-full", "drive", "approve"}, 10), rights())
+        P.click("alice", "2 h", role="radio")
+        P.click("alice", "Let bob go on until", loose=True)
+        w = P.confirm("alice")
+        P.check("a longer time for what bob holds: one window names all three rights", all(x in w for x in ("Watch in full:", "Drive:", "Approve commands:")), w)
+        P.click("alice", "Watch in full", role="switch", loose=True)
+        P.check("watching taken back: driving, which needs it, goes with it, at once and with no window; approving stays",
+                until(lambda: rights() == {"approve"}, 10), rights())
     except Step as e:
         P.check("the story goes on in the page", False, e)
         for w in P.opened:
