@@ -149,6 +149,8 @@ const A = {
   const strands = () => p.evaluate(() => [...document.querySelectorAll('#cv>section.sess[data-s]')].filter(e => e.querySelector('.lb')).map(e => ({ who: e.querySelector('.lb').innerText.split('\n')[0], off: e.classList.contains('fdq9'), y: Math.round(e.querySelector('.lb').getBoundingClientRect().top + document.querySelector('#scroll').scrollTop) })));
   const st = await strands();
   check('narrowed to a branch: the strands with nothing on it step back, the others stand', st.some(s => s.off && /^bob/.test(s.who)) && st.some(s => !s.off && !/^bob/.test(s.who)), JSON.stringify(st));
+  const act = await p.evaluate(() => { const b = document.querySelector('#cv>section.sess.fdq9 .hold9 .ka9'); if (!b) return 'no row that stepped back has it'; let o = 1; for (let e = b; e.id !== 'cv'; e = e.parentElement) o *= +getComputedStyle(e).opacity; const m = document.createElement('i'); m.style.color = 'var(--mid)'; document.body.append(m); const same = getComputedStyle(b).color === getComputedStyle(m).color; m.remove(); return o === 1 && same ? '' : `opacity ${o}, ${getComputedStyle(b).color}`; });
+  check('on a row that stepped back, Let go stays at full strength', act === '', act);
   await shots('branch');
   await choose(/^On which branch$/, /^cart-fix$/);
   r9 = await rowsNow();
