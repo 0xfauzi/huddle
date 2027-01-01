@@ -66,8 +66,6 @@ or keeps someone out. Everything else is written here and does not hold anything
 - Huddle starts Claude Code only, on the start screen and from a project's day (choosing Codex there says to run it in a
   terminal): it joins a Codex session that runs already, and has no way to start one that a person can then type in. The
   start screen says so where a computer has Codex and no Claude Code.
-- The page harness's stub daemon (tests/web/stub.js) has no invitation routes, so the harness walks the new first
-  screen only as far as Start a team without a session; the invitation's screens are walked by page_invited.py.
 - Panels: with a passkey in place of Huddle's window, raising a person's band by more than one stop, or letting them go
   on with more than one right, asks once per right: each answer is a proof of one grant, which other computers check.
 - Panels: the project panel is 127 words of 185 (bob picked: 139 of 207), not yet half; about 45 are the notices' part.
@@ -105,10 +103,6 @@ or keeps someone out. Everything else is written here and does not hold anything
 - The look: the messages (write.js) keep a few underlined actions.
 - Writing together at 720 and below, the line under a person's band shows only on hover, focus and while it waits for
   Huddle's window: the strands stand closer there.
-- tests/web/run.js (the page on a stub, not in CI) has fallen behind the page: "Give it to", "Give ben more" and "Try now"
-  are no longer where it presses, and it calls "text over text" for a person's line on the project's day that a picture
-  shows clean. The same in 0.1.8.
-- The page is looked at in WebKit by hand only; CI runs Chromium.
 - At a window 720 px wide, in a session with two people, "Ask to drive" under "You follow" stands almost on the next
   person's name (2 px of air).
 - Starting a team asks how its computers reach each other with nothing chosen. Choosing "None yet" for the person would save

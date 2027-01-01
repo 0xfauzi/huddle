@@ -15,6 +15,7 @@ web.py write
 page_live.py again
 page_team.py out
 page_cover.py week
+page_cover.py record
 page_live.py friends
 page_live.py session
 page_live.py end
@@ -107,3 +108,5 @@ page_open.py
 back_soon.py
 suggestion_back.py
 next_morning.py
+page_screens.py way rest
+page_screens.py day

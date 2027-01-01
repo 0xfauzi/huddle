@@ -957,12 +957,11 @@ thing it is about, ending in an open ring, as pointing at a turn has it. It is n
   from there, to Team or a project.
 
 ## Checks
-`tests/web/run.js` drives the page by real clicks against a stub daemon (`tests/web/stub.js`): a new person starts
-a team, a second person joins, both reach a live session, then every screen and state on a full sample team and on
-one of 20 people. At 1440, 720 and 400 wide, light and dark, it fails on sideways scroll, text over text, cut text,
-contrast under 4.5:1 that is not deliberately faded, a CSP or page error, and markup from a name or text that ran; a
-sweep presses every control of the main states and fails on one that does nothing; and it measures the colours of
-neighbours in the team. Run: `NODE_PATH=$(npm root -g) node tests/web/run.js` (`--quick` for one width and theme).
+`tests/e2e/page_screens.py` measures the main screens where they stand, against real daemons: the way in, a session of
+two, a team's day, week, people and settings. At 1440x900, 1280x640 and 720x900, light and dark, it fails on sideways
+scroll, words over words or over a strand, words cut off, contrast under 4.5:1 that is not deliberately faded, and a
+script or CSP error; it first puts such faults in and sees them found. GitHub runs it in WebKit, Safari's engine, on every
+push (`HUDDLE_BROWSER=webkit`, which every page script takes). That a press shows something at once is `page_feel.py`.
 
 `tests/e2e/page_story.py` is the same story with no stub: real daemons, two people with homes of their own, Claude
 Code's stand-in, Huddle's window's stand-in, and only clicks and typing in the page (through

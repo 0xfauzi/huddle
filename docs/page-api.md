@@ -31,8 +31,7 @@ there, and `tests/e2e/page_story.py` drives the page against real daemons throug
   Tailscale's ranges, so that whoever joins is told before trying.
 
 Where a route is missing (an older daemon answers 404), the page says what it cannot show and draws nothing in its
-place (`maybe()` in `api.js`). `tests/web/stub.js` answers every route here with these shapes, the relay ones too, so
-the page can be driven end to end without a daemon.
+place (`maybe()` in `api.js`).
 
 ## Rules every route keeps
 
