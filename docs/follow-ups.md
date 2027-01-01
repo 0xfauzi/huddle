@@ -93,9 +93,10 @@ or keeps someone out. Everything else is written here and does not hold anything
 - kit.js: when a container is drawn again with replaceChildren, a kit control that is a direct child of it vanishes (K.stay
   moves the old control into the new drawing, then the old children are removed, the moved one with them). Keeping it in
   kit.js moved Allow on the session screen by 8 px (web.py), so the waits pill puts its controls in a span instead.
-- Four words are looked for on the local network by multicast (mDNS). With about ten Huddles started at once on one
-  machine (page_start.py, all parts together) a search sometimes finds nobody in its 30 s; alone it works each time. Not
-  yet measured on a real network with many Huddles. An invitation carries its own address and does not depend on this.
+- On the local network the library Huddle finds computers with lets about two of them answer each question, so on a network
+  with many it takes tens of seconds to hear one of them. Four words are not held up by it any more (`net::Lan`). A team
+  link still is, when its maker is off and another computer of the team, whose address the link does not carry, is to let
+  one in. Letting all of a large team answer each question would fill a Wi-Fi with multicast.
 - Who was handed a session's answers is known only to its host's page and to that person's: another guest reads "Only
   alice can answer" also when carol may. The host's info would have to carry it to every guest.
 - One who left a live session and is asked in again has two buttons for one thing, Join again and Look. Look also answers

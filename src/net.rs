@@ -591,9 +591,9 @@ pub struct Bound {
 /// An endpoint on the team's own relay (`relay`) or on none, the way that last got through, at once. A
 /// running network that stays off its relays tries the other way itself (see `route_loop`). On UDP `port` if one is
 /// set and free (the network's own endpoint; anything else would take it from that one).
-pub async fn bind(key: SecretKey, relay: Option<&str>, lan: bool, port: Option<u16>) -> Result<Bound> {
+pub async fn bind(key: SecretKey, relay: Option<&str>, lan: impl Into<Lan>, port: Option<u16>) -> Result<Bound> {
     let relays = relays_for(relay)?;
-    endpoint(&key, &relays, lan, route(&relays), port).await
+    endpoint(&key, &relays, lan.into(), route(&relays), port).await
 }
 
 /// The same, for something a person waits on anyway (a join, checking a relay): if no relay answers the usual way
@@ -601,6 +601,8 @@ pub async fn bind(key: SecretKey, relay: Option<&str>, lan: bool, port: Option<u
 pub async fn bind_settled(key: SecretKey, relay: Option<&str>, lan: bool) -> Result<(Endpoint, Vec<RelayUrl>)> {
     let relays = relays_for(relay)?;
     let first = route(&relays);
+    // It is open only while it asks: nobody has to find it.
+    let lan = if lan { Lan::Asks } else { Lan::Off };
     let endpoint = self::endpoint(&key, &relays, lan, first.clone(), None).await?.endpoint;
     let Some(proxy) = proxy_for(&relays) else { return Ok((endpoint, relays)) };
     if tokio::time::timeout(FIRST_WAY, endpoint.online()).await.is_ok() {
@@ -622,7 +624,7 @@ pub async fn bind_settled(key: SecretKey, relay: Option<&str>, lan: bool) -> Res
 /// stays as it is). The machine's key, while its own endpoint is not on the relay: Huddle's own relay lets in only the
 /// team's computers.
 async fn reaches(key: &SecretKey, relays: &[RelayUrl], proxy: &Option<RelayUrl>) -> bool {
-    let Ok(Bound { endpoint: probe, .. }) = endpoint(key, relays, false, proxy.clone(), None).await else {
+    let Ok(Bound { endpoint: probe, .. }) = endpoint(key, relays, Lan::Off, proxy.clone(), None).await else {
         return false;
     };
     let reached = tokio::time::timeout(OTHER_WAY, probe.online()).await.is_ok();
@@ -651,10 +653,40 @@ fn proxy_tls() -> Result<iroh::tls::CaTlsConfig> {
     Ok(tls.with_extra_roots(roots))
 }
 
+/// What an endpoint does on the local network (mDNS).
+///
+/// The library rations the answers to one question: a computer that has heard two of them keeps its own to itself, so
+/// that a large network is not flooded, and everyone is heard in time. Four words are looked for for seconds, and only
+/// one computer can answer for them: with 30 others there, it was silent for more than ten seconds in four of six
+/// searches. How many answers it lets pass grows with the time between its own questions (2.5 a second), so an endpoint
+/// that only waits to be found asks rarely, and then answers each question of anyone's: measured with 2, 30 and 60
+/// others, ninety searches took a second at most. It works for an older Huddle that asks, too.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Lan {
+    /// Nothing is asked or said there.
+    Off,
+    /// The network's own endpoint: finds teammates, and is found.
+    Member,
+    /// Open for one question or join: finds a computer, and does not say where it is itself (its own answer would be
+    /// one of the two after which the one it looks for keeps silent).
+    Asks,
+    /// Four words: waits to be found.
+    Answers,
+}
+
+impl From<bool> for Lan {
+    fn from(on: bool) -> Lan {
+        if on { Lan::Member } else { Lan::Off }
+    }
+}
+
+/// How often an endpoint that waits to be found asks who is there. It then lets 25 answers pass before it keeps its own.
+const ANSWERS_CADENCE: Duration = Duration::from_secs(10);
+
 async fn endpoint(
     key: &SecretKey,
     relays: &[RelayUrl],
-    lan: bool,
+    lan: Lan,
     proxy: Option<RelayUrl>,
     port: Option<u16>,
 ) -> Result<Bound> {
@@ -677,8 +709,15 @@ async fn endpoint(
         if let Some(at) = &at {
             b = b.proxy_url(at.clone().into()).ca_tls_config(proxy_tls()?);
         }
-        if lan {
-            b = b.address_lookup(NoRelays(MdnsAddressLookup::builder().build(key.public())?));
+        let mdns = MdnsAddressLookup::builder();
+        let mdns = match lan {
+            Lan::Off => None,
+            Lan::Member => Some(mdns),
+            Lan::Asks => Some(mdns.advertise(false)),
+            Lan::Answers => Some(mdns.discovery_cadence(ANSWERS_CADENCE)),
+        };
+        if let Some(m) = mdns {
+            b = b.address_lookup(NoRelays(m.build(key.public())?));
         }
         Ok(b)
     };
@@ -1660,6 +1699,7 @@ impl Net {
         relay: Option<&str>,
         lan: bool,
     ) -> Result<()> {
+        let lan = if lan { Lan::Answers } else { Lan::Off };
         let endpoint = bind(key, relay, lan, None).await?.endpoint;
         let id = endpoint.id();
         let router = Router::builder(endpoint).accept(JOIN_ALPN, JoinProto(Arc::downgrade(self))).spawn();
@@ -2880,6 +2920,37 @@ mod tests {
             r.add(&req(Some("jws"), owner_only), same.into()).unwrap();
             r.add(&req(Some("jws"), owner_only), taken.into()).unwrap();
             assert_eq!(r.0.as_deref(), Some(same), "the same account, once known, is what it says in the end");
+        }
+    }
+
+    /// Four words, asked for on a network with twenty other computers: each search finds the one computer that made
+    /// them within seconds (see `Lan`).
+    #[cfg(target_os = "linux")]
+    #[tokio::test(flavor = "multi_thread")]
+    async fn four_words_are_found_among_many_computers() {
+        let mut others = Vec::new();
+        for _ in 0..20 {
+            others.push(bind(SecretKey::generate(), None, true, None).await.unwrap().endpoint);
+        }
+        let key = SecretKey::generate();
+        let made = bind(key.clone(), None, Lan::Answers, None).await.unwrap().endpoint;
+        made.set_alpns(vec![JOIN_ALPN.to_vec()]);
+        let at = made.clone();
+        tokio::spawn(async move {
+            while let Some(c) = at.accept().await {
+                tokio::spawn(async move {
+                    if let Ok(c) = c.await {
+                        c.closed().await;
+                    }
+                });
+            }
+        });
+        tokio::time::sleep(Duration::from_secs(3)).await;
+        for n in 0..3 {
+            let (asks, _) = bind_settled(SecretKey::generate(), None, true).await.unwrap();
+            let r = tokio::time::timeout(Duration::from_secs(5), asks.connect(key.public(), JOIN_ALPN)).await;
+            assert!(matches!(r, Ok(Ok(_))), "search {n} found nobody: {r:?}");
+            asks.close().await;
         }
     }
 

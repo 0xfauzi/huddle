@@ -365,19 +365,12 @@ impl Daemon {
             peek: true,
         };
         let peer = EndpointAddr::new(invite::key(&code).public());
-        // The question goes out on the local network as single packets that may be lost: measured, most words are found
-        // within a second and one in thirty takes over four. So it is asked anew, twice more, before nobody answered.
-        let mut tries = 0;
-        loop {
-            let (endpoint, _) = net::bind_settled(iroh::SecretKey::generate(), None, self.cfg().lan()).await?;
-            let r = net::peek(&endpoint, &peer, &req, Duration::from_secs(5)).await;
-            endpoint.close().await;
-            tries += 1;
-            match r {
-                Err(e) if tries < 3 && invite::refusal(&e, true) == invite::Refusal::Unanswered => continue,
-                r => return r,
-            }
-        }
+        // One endpoint for the whole search: it asks the local network anew every second, and keeps what it has heard.
+        // A computer with an older Huddle answers only now and then where many computers are (`net::Lan`).
+        let (endpoint, _) = net::bind_settled(iroh::SecretKey::generate(), None, self.cfg().lan()).await?;
+        let r = net::peek(&endpoint, &peer, &req, Duration::from_secs(15)).await;
+        endpoint.close().await;
+        r
     }
 
     /// Starts a team, on the relay it chose (its own, or none yet) from the first moment.
