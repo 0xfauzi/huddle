@@ -67,12 +67,25 @@ def ended(P):
         P.check(f"{who}: the strands stand as far apart after it ended as before", len(rows) == 1, rows)
 
 
+BAND = """(()=>{const e=document.querySelector('#ends .end[data-p=bob]'),b=[...e.querySelectorAll('.kn9 button')].map(x=>x.getBoundingClientRect()),
+ w=[...e.querySelectorAll('b+span,.sd')].find(x=>x.textContent&&x.checkVisibility({visibilityProperty:true})),r=w?.getBoundingClientRect();
+ return{x:b.map(q=>Math.round(q.x)),right:Math.round(b.at(-1)?.right),word:!!r&&r.top>=b[0].bottom-2&&w.textContent}})()"""
+
+
 def together():
     """The end again, where the two write together: the strands stand further apart there."""
     P = S.Part("page_live_motion_both", {"alice": "mbp", "bob": "xps"}, write=True)
     try:
         L.live_pair(P, drive=False)
         time.sleep(1)
+        for w in (720, 390):
+            P.B("size", "alice", width=w, height=844)
+            time.sleep(0.6)
+            b = L.ev(P, "alice", BAND)
+            P.check(f"at {w} px the band beside bob has its three steps side by side, with its word under them, in the window",
+                    b and len(b["x"]) == 3 and min(y - x for x, y in zip(b["x"], b["x"][1:])) >= 34 and b["right"] <= w and b["word"], b)
+        P.B("size", "alice", width=1440, height=900)
+        time.sleep(0.6)
         ended(P)
     except Exception as e:
         P.check("no step failed", False, f"{type(e).__name__}: {e}")

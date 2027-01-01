@@ -99,14 +99,12 @@ or keeps someone out. Everything else is written here and does not hold anything
   its folders (`HUD.screens.theirs`), whose times are those of the turn, not of the file. The second has its own place in
   the way back and in the checks of large projects, so making them one is a piece of work of its own.
 - The look: the messages (write.js) keep a few underlined actions.
-- Writing together at 720 and below, the line under a person's band shows only on hover, focus and while it waits for
-  Huddle's window: the strands stand closer there.
+- On a phone's width, where one drives (an older Huddle), a guest who has just come reads "started it" beside the host's
+  name on two lines, 2 px over the next name: Follow takes the room beside it.
 - tests/web/run.js (the page on a stub, not in CI) has fallen behind the page: "Give it to", "Give ben more" and "Try now"
   are no longer where it presses, and it calls "text over text" for a person's line on the project's day that a picture
   shows clean. The same in 0.1.8.
 - The page is looked at in WebKit by hand only; CI runs Chromium.
-- At a window 720 px wide, in a session with two people, "Ask to drive" under "You follow" stands almost on the next
-  person's name (2 px of air).
 - A person who joins a team of more than two by its link sees their strand in the second colour until the team answers, then
   in their own: the link does not say how many joined before them.
 - Four words with nothing after them pasted on the first screen are read as an invitation only when written with dashes,
