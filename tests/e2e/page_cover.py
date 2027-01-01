@@ -691,8 +691,7 @@ def part_claude():
         P.check("... and last week, opened from Team, says it cannot know, not that nobody worked",
                 "does not know what last week came to" in P.text("alice") and "Nobody worked" not in P.text("alice"),
                 P.text("alice")[:800])
-        P.click("alice", "Of what:", loose=True)
-        P.click("alice", "api", exact=True)
+        P.click("alice", "api", role="radio", within="Of what", withinRole="radiogroup")  # four answers stand open
         P.click("alice", "Today", role="radio")  # the four usual spans stand open
         until(lambda: "worked in api today" in P.text("alice"), 40)
         t = until(lambda: (lambda x: "Reading " not in x and x)(P.text("alice")), 40) or P.text("alice")
@@ -728,8 +727,7 @@ def part_claude():
         P.click("bob", "Project", within="Zoom", withinRole="navigation")
         P.see("bob", "Before today", ms=30000)
         week_of(P, "bob", "alice")
-        P.click("bob", "Of what:", loose=True)
-        P.click("bob", "api", exact=True)
+        P.click("bob", "api", role="radio", within="Of what", withinRole="radiogroup")  # four answers stand open
         P.click("bob", "Today", role="radio")  # the four usual spans stand open
         until(lambda: "worked in api today" in P.text("bob"), 40)
         t = until(lambda: (lambda x: "Reading " not in x and "lib.rs" in x and x)(P.text("bob")), 60) or P.text("bob")

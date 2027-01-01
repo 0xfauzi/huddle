@@ -334,6 +334,10 @@ pub struct Info {
     /// in time (`daemon::away`). The host's views only.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub away: Vec<Away>,
+    /// The guest the host lets answer the deletes, commits and pushes of this session; empty when nobody does. Absent
+    /// from older Huddles: their guests are told nothing of it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub answers: Option<String>,
 }
 
 /// A guest who is away, and what is held for them.

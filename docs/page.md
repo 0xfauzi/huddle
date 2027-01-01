@@ -195,7 +195,7 @@ their rules, starts a session, and looks after this computer.
   projects today are names in two short lines (here, away), and a person can be found by name. A young team (its
   first three days) draws its own clock and, where the strands would meet, an open ring and the one step that gets
   them there. One panel holds a person (their 13 days, computers, what each of you may do in the other's sessions,
-  their agents' messages, take out), a held message, compare words, give access (a sentence with changeable words),
+  their agents' messages, take out), a held message, compare words,
   and invite (the link, four words, another computer of yours through the window, and under "Not used yet" each open
   invitation with Take it back, at once; the drawing has one line with nobody on it while there is one). It stands over the names, 360 px
   wide, and nothing else moves. Escape closes it and gives focus back to the name. Every action is an icon, with a word
@@ -231,15 +231,17 @@ their rules, starts a session, and looks after this computer.
 - **Rights and checks** (`rights.js`). "Who may do what" on the team: today's clock, a strand per person, each right a
   thread off it (above, what they may do in your sessions, in their colour; below, what you may do in theirs; fine for
   watching, middle for approving, thick for driving), running past now to a ring where it ends; taken back is a cut,
-  ran out bends back. A right is given by a sentence (who, what, one open session or the whole project, for how long up
-  to `grants.max_hours`), confirmed in Huddle's window; one is taken back from the clock at once, or all to a person,
+  ran out bends back. One is taken back from the clock at once, or all to a person,
   or all. The person panel holds their rights on a short clock, how their agents' messages are handled (stricter at
-  once, looser through the window) and reaching their computers now. On Team, what a person may do over a project you
-  share is a band in their colour: see (watch in full), write (drive), allow (approve commands), filled from the left.
-  The daemon keeps each right apart, so raising the band asks Huddle's window for each right it adds, one after
-  another, and lowering it takes back what is above at once; rights over one session, or a set that does not fill the
-  band from the left, stay a list, each with its own way to take it back. How long a right lasts is chosen once a stop
-  is given; beside a band, Give X more reads Give X a right over one session. The panel opens with the person's name and
+  once, looser through the window) and reaching their computers now. What a teammate may do is one control wherever it
+  is chosen (`R.rights`): their panel on Team, on a project's day and here, and Give a right, which asks whom first. In
+  (the project, every session or one), For (30 min to `grants.max_hours`), then three switches in one order: watch in
+  full, drive when you let them, approve commands, each with its end. The daemon keeps each right apart, so each is a
+  switch of its own and not a stop on a band, which would give driving to one who is only to approve. On goes through
+  Huddle's window; off is at once. Driving is of use only to one who may be there, so switching it on asks for watching
+  too, both named in one window (with a passkey, one after the other), and taking back watching takes back the driving
+  left with no way in. A longer time chosen offers to let them go on until then. What they hold elsewhere stands under
+  it, each with its cross. The panel opens with the person's name and
   dot, what they do now with Write to them, and their computers; what is empty (a day with nothing of theirs) is not
   drawn. Its actions are the kit's: Close a cross, reaching their computers again, taking one computer out and writing
   to them icons, each naming itself under the pointer. This computer gains the report read before it is
@@ -664,7 +666,8 @@ under the people: "Let alice answer deletes, commits and pushes"; Huddle's windo
 those kinds of command; the right is an approve right over that one session and ends with it). Such a request then waits
 for that guest, not the host:
 - the host reads, in the guest's colour, "alice answers this one. Claude waits.", the command whole, Deny, and that
-  they can still deny it themselves; "Take it back" is beside the line that says who answers, and works at once;
+  they can still deny it themselves; "Take it back" is beside the line that says who answers, and works at once; every guest's page says who answers
+  (`Info::answers`, from the host's Huddle; with an older one, which does not say, the page leaves that step of the band out);
 - the guest reads it in black: "bob's Claude wants to run, in your turn", the command whole, "Asked for:" the prompt,
   "This turn so far:" what ran and whether it worked (the host's Huddle's word), Open the window (only Huddle's window
   allows, and it shows the hash) and Deny with a word; no answer in 3 minutes is a no;

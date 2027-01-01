@@ -486,7 +486,7 @@ def part_rules():
         P.check("with no rule: nothing waits for anyone else, and Claude Code asks as its own settings say",
                 "Nothing waits" in t and P.B("count", "alice", role="button", name="What waits: Git push waits",
                                              pressed=False).get("value")
-                and "Claude Code asks you as its own settings say. A rule here comes on top." in t,
+                and "Claude Code still asks you as its own settings say." in t,
                 t[t.find("Before an agent acts"):][:600])
         P.shot("alice", "rules-none")
         P.click("alice", "What waits: Commands wait", within="What waits", withinRole="group")
@@ -501,7 +501,7 @@ def part_rules():
         g = gate_of() or {}
         P.check("a new rule waits for alice herself, set at once with no window", g.get("approvers") == ["@you"]
                 and P.B("count", "alice", role="radio", name="You", checked=True).get("value")
-                and "Codex cannot ask you through Huddle, so there they are refused." in t
+                and "Codex cannot ask you, so there they are refused." in t
                 and not P.code_shown("alice", ms=1500), [g, t[t.find("Before an agent acts"):][:700]])
         P.shot("alice", "rules-you")
         code, out = push("toolu_r1")
@@ -526,11 +526,16 @@ def part_rules():
         P.check("so her agent's push is refused at once, with no one asked", code == 2 and "deny" in out, [code, out])
         P.see("alice", "bob may not approve here now, so these calls are refused.", ms=20000)
         t = P.text("alice")
-        P.check("with the panel open, the fault is said once, in the panel, with its two ways out beside it",
-                t.count("may not approve here now") == 1 and "Let bob approve for an hour" in t
-                and "Wait for you instead" in t and "Take the rules away" not in t, t[t.find("Before an agent acts"):][:900])
+        P.check("with the panel open, the panel says it, and its two ways out stand there alone",
+                t.count("may not approve here now, so") == 1 and "Let bob approve for an hour" in t
+                and t.count("Wait for you instead") == 1 and "Take the rules away" not in t, t[t.find("Before an agent acts"):][:900])
+        head = lambda: P.do("alice", "eval", js="(g=>{const s=[...document.querySelectorAll('body *')].filter(e=>e.offsetParent&&/^(New|Start a) session$/.test(e.textContent.trim())).pop();"
+                            "return g&&[g.querySelector('p.say').innerText,s?Math.round(s.getBoundingClientRect().top):null]})([...document.querySelectorAll('.g9top')].find(e=>e.offsetParent))")
+        opened = head()
+        P.check("the project's head goes on saying it while the panel is open", opened and opened[1] and "who may not approve here now" in opened[0], opened)
         P.click("alice", "Close", loose=True)
-        P.see("alice", "who may not approve here now", ms=20000)
+        P.see("alice", "Change the rule", ms=20000)
+        P.check("... and the day under it does not move as the panel closes", head() == opened, [opened, head()])
         t = P.text("alice")
         P.check("the project's head says every such call is refused, with the ways out",
                 "also your own agent" in t and "Wait for you instead" in t, t[:900])
@@ -540,6 +545,24 @@ def part_rules():
         P.check("back to waiting for alice, through the window",
                 until(lambda: (gate_of() or {}).get("approvers") == ["@you"], 30), gate_of())
         P.see("alice", "who may not approve here now", ms=15000, not_=True)
+        # a wait set in the terminal to a time that is none of the four is shown as the one that holds
+        r = api(P, "alice", "gateSet", "api", (gate_of() or {}).get("rules"), ["bob"], 180)
+        if (r.get("v") or {}).get("confirm"):
+            window(P, "alice", r)
+        P.click("alice", "Settings of api: people, repositories, rules")
+        wait = lambda: P.do("alice", "eval", js="[...document.querySelectorAll('[role=radiogroup][aria-label=\"Unanswered, refused after\"] [role=radio]')].filter(e=>e.offsetParent)"
+                            ".map(e=>(e.getAttribute('aria-checked')==='true'?'*':'')+e.innerText.trim())")
+        P.check("a wait of 3 minutes, set elsewhere, stands among the four as the one that holds",
+                until(lambda: wait() == ["30 s", "2 min", "*3 min", "5 min", "9 min"], 20), wait())
+        P.click("alice", "2 min", role="radio")
+        P.check("... and goes once another is chosen", until(lambda: wait() == ["30 s", "*2 min", "5 min", "9 min"], 20), wait())
+        # this computer's own switch: off goes through the window, on is at once
+        P.click("alice", "Counts on this computer", role="switch", loose=True)
+        P.confirm("alice")
+        P.see("alice", "Off here, as you chose", ms=20000)
+        P.click("alice", "Counts on this computer", role="switch", loose=True)
+        P.see("alice", "Off here, as you chose", ms=20000, not_=True)
+        P.check("the rules count here again, with no window", not P.code_shown("alice", ms=800) and until(lambda: "on on this machine" in P.cli("alice", "gate", "show"), 20))
     except Step as e:
         P.check("the part ran to its end", False, e)
     finally:

@@ -47,7 +47,7 @@ header p{margin:0;color:var(--mid)}
 #side{position:fixed;right:28px;top:76px;bottom:64px;width:360px;overflow:auto;background:var(--bg);z-index:4;padding-bottom:8px;scrollbar-width:thin}#side.in :is(.kn9,.kw9,.kq9){max-width:none}#side.in{position:static;width:auto;box-sizing:border-box;overflow:visible;margin:8px 16px 32px}/* the messages panel: its name and Close stay as it scrolls */#side:not(.in):has(>.talk)>h2{position:sticky;top:-8px;z-index:2;background:var(--bg);margin:-8px 0 0;padding:8px 60px 8px 0}#side:not(.in):has(>.talk)>#shut{position:sticky;top:-7px;z-index:3}#side.in.ur9w{position:absolute;left:0;right:0;bottom:auto;margin:0 16px;z-index:4}#side.in.ur9w>h2{font-size:17px;line-height:25px;letter-spacing:-.01em}#side h2{font-size:21px;line-height:25px;letter-spacing:-.025em;font-weight:600;margin:0 60px 8px 0}#shut{float:right;font-size:14px;color:var(--mid);text-decoration:underline;text-underline-offset:3px;line-height:25px}#side p{margin:0 0 10px}.as{font-size:13px;line-height:18px;color:var(--mid)}.talk p,#side .talk p{margin:1px 0 2px}#side .talk p.as{font-size:13px;line-height:18px;margin-top:10px}.code9{font-size:64px;line-height:1;letter-spacing:.06em;margin:18px 0 20px;font-weight:500}.write+.as,.write .as{margin-top:8px!important}
 #past{padding:26px 0 40px}#past h2{font-size:15px;font-weight:600;margin:0 0 6px}#past ul{list-style:none;margin:0;padding:0}.was{display:grid;grid-template-columns:220px 1fr auto;gap:16px;padding:8px 0;font-size:14px;line-height:19px;color:var(--mid);border-top:1px solid var(--rule)}.was b{font-weight:600;color:var(--ink)}.was b::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--who);margin-right:8px}.none{font-size:19px;line-height:26px;color:var(--ink);max-width:46ch}.none .row9{display:flex;margin-top:18px}@media(max-width:899px){.was{grid-template-columns:1fr;gap:0}.lb p{max-width:90%}.en{transform:none;display:flex;flex-wrap:wrap;gap:2px 12px;align-items:center;background:none}.en .k{margin:0}}
 #stray{display:flex;flex-wrap:wrap;gap:20px 48px}#stray .en{position:static;transform:none;max-width:420px}#who{list-style:none;display:flex;flex-wrap:wrap;gap:4px 28px;margin:10px 0 18px;font-size:14px;line-height:24px;color:var(--mid)}#who b{font-weight:600;color:var(--ink)}#who b::before{content:"";display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--who);margin-right:8px}
-#access{margin:18px 0 0;font-size:15px;line-height:21px}#access p{margin:0;max-width:62ch}#access>div:has(>.ka9){margin:0 0 10px -3px}#access ul{list-style:none;margin:0;padding:0}#access p+ul{margin-top:12px}#access li{display:grid;grid-template-columns:1fr auto;align-items:center;gap:0 12px;padding:10px 0;border-top:1px solid var(--rule)}#access li .k,#access li .cw{grid-column:2;grid-row:1/3}#access li .cw{max-width:130px;font-size:13px;line-height:17px}#access li b{font-weight:500}#access li>span{color:var(--mid)}#access .copy{display:inline-flex}
+#access{margin:14px 0 0;font-size:15px;line-height:21px}#access>div:first-child{margin:0 0 0 -3px}
 #no-send{margin:8px 0 0;font-size:14px;line-height:19px;color:var(--ink);font-weight:500}.fail9{margin:8px 0 0;font-size:14px;line-height:19px;color:var(--ink);font-weight:500;max-width:560px;overflow-wrap:anywhere}.df{font-size:13px;line-height:19px;margin-bottom:18px}.df div{display:grid;grid-template-columns:38px 1fr;color:var(--invmid)}.df .ad{color:var(--inv)}.df i{font-style:normal}.df span{overflow-wrap:anywhere;white-space:pre-wrap}.plan{margin:6px 0 18px;padding-left:20px;font-size:15px;line-height:21px}.plan li{margin-bottom:6px}.row9+.fail9{margin-top:12px}
 
 .bind{background:var(--bg);position:relative;display:flex;align-items:center;gap:28px}.held{border-left:5px solid var(--who);padding-left:18px}.held blockquote{margin:4px 0 2px;font-size:19px;line-height:25px;letter-spacing:-.015em;font-weight:500;max-width:56ch;text-wrap:pretty}.two{margin-left:auto;display:flex;gap:8px;flex:none}.bind strong{font-size:44px;line-height:1;letter-spacing:.08em;font-weight:500}.bind b{font-size:15px}.bind p{margin:2px 0 0;font-size:13px;line-height:18px;color:var(--mid);max-width:62ch}.bind .k{margin-left:auto;flex:none}
@@ -346,7 +346,7 @@ button.wy9::after{content:none}button.wy9{animation:bre9 2.4s ease-in-out var(--
 #plist .kb9.p9n{position:relative;top:-1.2px;margin-left:-6px;font-size:22px}/* (on the line of the name beside it: the kit line centres it on the x-height of its own size) */
 #plist .kb9.p9s{margin-left:-14px;margin-right:-14px;font-size:22px}#who:empty{margin:0 0 14px}:is(#side,#side9) .pd9+.rp9h.rp9h{margin-top:28px}
 .pd9{position:relative;margin:8px 0 6px}.pdn{position:absolute;left:0;width:var(--nw,88px);text-align:left;font-size:16px;line-height:22px;font-weight:600;padding-right:4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.pdn.out{color:var(--mid);font-weight:500}.pdn:not(:disabled):hover{text-decoration:underline;text-underline-offset:3px}.pdn[aria-pressed=true]{text-decoration:underline;text-decoration-thickness:2px}.pdn:disabled{cursor:default;color:var(--ink)}
+.pdn.out{color:var(--mid);font-weight:500;width:calc(var(--nw,88px) + 68px)}.pdn.out span{display:block;max-width:var(--nw,88px);overflow:hidden;text-overflow:ellipsis}.pd9p{fill:none;stroke:var(--mid);stroke-width:1.6;stroke-linecap:round}.pdn:not(:disabled):hover{text-decoration:underline;text-underline-offset:3px}.pdn[aria-pressed=true]{text-decoration:underline;text-decoration-thickness:2px}.pdn:disabled{cursor:default;color:var(--ink)}
 .pinfo{margin-top:10px}.repo9{list-style:none;display:flex;flex-direction:column;gap:6px;margin:4px 0 0;padding:0;font-size:15px}.repo9 code{font-size:15px;overflow-wrap:anywhere}
 /* the project's panel on the kit: a heading with its icon at the right, each repository with its own, the picked person's actions on one row */
 :is(#side,#side9) .rp9h{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:28px 0 2px}:is(#side,#side9) .rp9h>h3.h9{margin:0}.rp9h .kb9{margin-right:-13px}
@@ -449,12 +449,12 @@ body.side9on #tdraw .tax:not(.now){color:var(--off)}
 .tm-list li.tm-lh{border:0;padding:22px 0 2px}.tm-list li.tm-lh p{font-size:14px;color:var(--mid);font-weight:600}
 .tm-days{display:block;overflow:visible;margin:8px 0 6px}
 .tm-dl{font-size:13px;fill:var(--mid);font-family:Host,sans-serif}.tm-dl.now{fill:var(--ink);font-weight:600}
-.tm-pl{font-size:17px;line-height:24px;margin:10px 0 0;text-wrap:pretty}#side9 h2>.dot9p{display:inline-block;width:10px;height:10px;border-radius:5px;margin:0 10px 2px 0;vertical-align:middle}
+.tm-pl{font-size:17px;line-height:24px;margin:10px 0 0;text-wrap:pretty}:is(#side,#side9) h2>.dot9p{display:inline-block;width:10px;height:10px;border-radius:5px;margin:0 10px 2px 0;vertical-align:middle}
 /* what they do now, with Write to them as an icon at the line's end; a computer's Take out at its row's end */
 .tm-pl9{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin:10px 0 0}.tm-pl9>.tm-pl{margin:0}.tm-pl9>.kb9{margin:-8px -11px 0 0}
 #side9 ul.pc9>li>.kb9{margin:-8px -12px 0 auto;align-self:flex-start}
 /* the person's panel in the same rhythm: a control's own line 8 px under it, the next control 20, a group 44 */
-#side9 ul.pc9+.row9.r0{margin-top:0}#side9 .kn9+.row9.rg-more{margin-top:20px}#side9>.ko9+p.say{margin-top:8px}#side9>.mt3{margin-top:44px}
+#side9 ul.pc9+.row9.r0{margin-top:0}#side9>.ko9+p.say{margin-top:8px}#side9>.mt3{margin-top:44px}
 .tm-how{margin:10px 0 0 -14px}.tm-how p{margin:0 0 6px 14px;font-size:14px;line-height:20px;color:var(--mid);max-width:58ch;text-wrap:pretty}.tm-how .ka9{font-size:14px}
 .tm-r .x .tm-step,.tm-list .x .tm-step{min-height:0;gap:5px;font-size:inherit;line-height:inherit;vertical-align:bottom}.tm-step .ic9{width:18px;height:18px}
 .held9{font-size:21px;line-height:29px;margin:18px 0 10px;overflow-wrap:anywhere}.held9 p{margin:0 0 8px}
@@ -640,7 +640,6 @@ span.tg-keep{display:inline!important;white-space:nowrap;color:inherit!important
 #side9 .wc p{font-size:16px;line-height:23px;max-width:56ch}#side9 .wc p b{font-weight:600;font-size:16px;display:block;margin-bottom:6px}
 #side9 .wc p .wch{display:block;margin-top:14px}#side9 .wc p .lnk{font-size:14px}
 /* the row of words under what they may (design3 team-bob): Give X more, Take back everything, Write to X, at 14px */
-#side9 .rg-more .lnk{font-size:14px}
 /* compare words: three columns of words, each after its number (design3 .words) */
 #side9 .words9{display:grid;grid-template-columns:repeat(3,auto);justify-content:start;gap:6px 22px;margin:14px 0 16px;padding:0;list-style:none;counter-reset:w9;font:500 19px/25px Spline,monospace}
 #team .tm-r .x:has(.mwd9){display:block;overflow:visible;-webkit-line-clamp:none}#team .tm-r .x .mwp9{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#team .tm-r .x .mwl9{display:flex;white-space:nowrap}#team .tm-r .x .mwd9{flex:none}#team .tm-r .x .mwt9{min-width:0;overflow:hidden;text-overflow:ellipsis}#team .x .mwd9{font-size:15px}#team .tm-r .x .mwd9{font-size:14px}#team .tm-list .x .mwd9{white-space:nowrap}#side9 .words9 li{counter-increment:w9}#side9 .words9 li::before{content:counter(w9);color:var(--mid);font-size:13px;margin-right:6px;font-variant-numeric:tabular-nums}
@@ -955,14 +954,9 @@ button.mr9b:hover .mr9n b{text-decoration:underline;text-decoration-thickness:2p
 /* Who may do what: the top is Team's (tm-top, tm-lede, tm-waits); the drawing is Team's stage with threads */
 .rg-acts.nar .kb9{margin-left:-6px}
 #rights>.rg-said{margin:18px 0 0}
-.rg-stage .tm-acts:not(.nar){margin-top:-1.5px}.rg-give>*+*{margin-top:14px}.rg-give{margin-top:18px}
-.rg-sent{margin:0}.rg-sent .pick{font-weight:600}
+.rg-stage .tm-acts:not(.nar){margin-top:-1.5px}
 /* targets: a short pick ("bob") and a link are pressed over a larger box than their words */
-.rg-sent .pick{position:relative}.rg-sent .pick::after{content:'';position:absolute;left:-6px;top:-4px;bottom:-4px;right:-6px;min-width:44px}
-.rg-give .lnk,.rg-h3 .lnk{padding-block:3px}
-@media (max-width:560px){.rg-sent .pick::after{top:-12px;bottom:-12px}}
-.rg-sent.s{font-size:17px;line-height:28px}
-.rg-give .row9{column-gap:20px}.rg-give .wc{padding-top:0}
+.rg-h3 .lnk{padding-block:3px}
 .rg-stage .tm-axis{height:34px}
 .rg-stage .tm-t.rg-after{color:var(--mid)}
 .rg-band{stroke:none;transition:fill .28s}
@@ -1004,15 +998,6 @@ button.mr9b:hover .mr9n b{text-decoration:underline;text-decoration-thickness:2p
 .rg-list .rg-take{opacity:1;font-size:16px;text-decoration:underline;text-underline-offset:4px;padding:2px 0;margin:0}
 .rg-lw{color:var(--mid)}
 /* the person's panel */
-.rg-strip{position:relative;margin-top:8px}
-.rg-sax{position:relative;height:24px}
-.rg-si{display:flex;align-items:baseline;gap:14px;margin-top:10px}
-.rg-si>p{margin:0;font-size:15px;line-height:20px;flex:1;min-width:0;text-wrap:pretty}
-.rg-si .w{font-weight:600}.rg-si .e{color:var(--mid);font-variant-numeric:tabular-nums}
-.rg-sgone{margin:12px 0 0;font-size:14px;line-height:20px;text-wrap:pretty}
-.rg-si.old .w{color:var(--mid);font-weight:500}.rg-si.give .w,.rg-si.give .e{color:var(--mid)}
-.rg-srow{display:block;margin-top:2px}
-.rg-si .lnk{flex:none;font-size:15px;color:var(--ink)}
 #side9 .rg-h3{display:flex;align-items:center;justify-content:space-between;gap:12px}
 #side9 .rg-h3 .lnk{margin-left:auto;font-size:15px;font-weight:400}
 #side9 div.rg-h3{margin:44px 0 8px}#side9 div.rg-h3>h3{margin:0}#side9 div.rg-h3>.kb9{margin:-8px -12px -8px 0}
@@ -1020,12 +1005,15 @@ button.mr9b:hover .mr9n b{text-decoration:underline;text-decoration-thickness:2p
    switches do: each glyph's own width differs, so each its own margin */
 #side>#shut.kb9{float:right;margin:-7px -14px 0 8px;text-decoration:none;line-height:normal;color:var(--mid)}#side>#shut.kb9:hover{color:var(--ink)}
 #side9 .kb9.shut{float:right;margin:-7px -14px 0 8px;padding:0;text-decoration:none;line-height:normal;color:var(--mid)}#side9 .kb9.shut:hover{color:var(--ink)}#side9 .kb9.shut::after{display:none}
-/* a person on the kit: the band of what they may do in their colour, for how long, the messages as one of three */
-#side9 .ko9{margin:8px 0 6px}#side9 .rg9h{margin-top:12px}#side9 .rg-more{gap:0 18px}#side9 ul.l9 li .kb9{flex:none;margin-right:-10px}
+/* what a teammate may do (rights.js, R.rights), the same in a person's panel on Team, on a project's day and under Who
+   may do what: where and for how long, each on its line with its word, then a switch for each right */
+:is(#side,#side9) .rgw9{display:grid;gap:8px;margin:10px 0 0}.rgw9>div{display:grid;grid-template-columns:32px minmax(0,1fr);font-size:15px;line-height:20px;color:var(--mid)}.rgw9>div>span{line-height:34px}
+.rgw9>div>div{display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-width:0;min-height:34px}.rgw9 b{font-weight:500;color:var(--ink)}:is(#side,#side9) .rgw9 .ko9{margin:0}
+:is(#side,#side9) .rgs9{margin:14px 0 0}.rgs9 .kw9{max-width:none;min-height:48px}.rgs9 .kw9 .w{font-weight:500}.rgs9 .kw9 .w small{font-weight:400}.rgs9 .kw9.wt .w{color:var(--ink)}:is(#side,#side9) .rg-h3 .ka9{margin-block:-8px;flex:none}
+:is(#side,#side9) .rgl9{margin-top:6px}:is(#side,#side9) ul.rgl9 li .kb9{margin-right:-10px}:is(#side,#side9) :is(.rgs9,.rgl9)+:is(.row9,.wc,p.say){margin-top:12px}
+#side9 .ko9{margin:8px 0 6px}#side9 ul.l9 li .kb9{flex:none;margin-right:-10px}
+:is(#side,#side9) .rg-h3 h3,#side h3.rg-h3,#side #access h3{font-size:16px;font-weight:600;line-height:24px}#side #access h3{margin:44px 0 8px}#side .rg-h3{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:28px 0 8px;min-height:24px}#side9 .rgh9{min-height:24px}#side #access .rg-h3 h3{margin:0}#side9 .kp9+.rg-h3{margin-top:28px}
 #side9 .rg-why{margin-top:8px}
-.rg-msg{position:relative;margin:10px 0 4px}
-.rg-ml{position:absolute;font-size:13px;line-height:16px;color:var(--mid);white-space:nowrap}
-.rg-nextblk{fill:var(--dot)}
 .rg-reach{position:relative;margin:12px 0 4px}
 .rg-rtry,.rg-rno{fill:none;stroke:var(--dot);stroke-width:1.6}
 .rg-rok{fill:none;stroke-width:1.8}
@@ -2201,7 +2189,7 @@ ul.tsk9f{display:block;list-style:none;margin:0;padding:0;font-size:14px;line-he
 #todo .iv9chk small{margin-top:2px}#todo .iv9w{margin-top:10px}#todo .iv9w p{font-size:14px;line-height:20px}
 #todo .iv9mk p{font-size:15px;line-height:22px}
 /* a rule nobody can answer, said at the top of the project (day.js): on its own line under the people, in the list's flow */
-#who li.g9top{flex-basis:100%;order:99;margin:4px 0 0;color:var(--ink)}#who li.g9top .say{margin:0;max-width:640px;font-size:15px;line-height:22px}#who li.g9top .row9{margin-top:6px}#who li.g9top:has(.g9topa){display:flex;flex-wrap:wrap;align-items:center;gap:4px 18px}#who li.g9top .g9topa{display:flex;flex-wrap:wrap;gap:4px 14px}
+#who li.g9top{flex-basis:100%;order:99;margin:4px 0 0;color:var(--ink)}#who li.g9top .say{margin:0;max-width:640px;font-size:15px;line-height:22px}#who li.g9top .row9{margin-top:6px}#who li.g9top:not(:has(.wc)){display:flex;flex-wrap:wrap;align-items:center;gap:4px 18px;min-height:44px}#who li.g9top .g9topa{display:flex;flex-wrap:wrap;gap:4px 14px}
 /* a name on Team opens that person (what they did today, the conversation, the rights, taking them out): it looks pressable,
    as every other word that does something (walks/day.md finding 14); hover still draws the line in their colour */
 .tm-r .nm{text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:5px;text-decoration-color:var(--bar)}

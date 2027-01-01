@@ -629,10 +629,11 @@ SC.bar=(Md,ui,go)=>{const P=Md.P,pw=W.periodWords(P,Md.now),wk=P.kind==='week',n
  /* the four usual spans stand open (docs/look.md); any other day or week is named beside them */
  const atP=PO.find(o=>o[1]===pw.name)?.[0]||null,per=[atP?null:h('b',{cls:'cv-name'},pw.name),HUD.kit.one({key:'sum:days',label:'Which days',at:atP,opts:PO,set:v=>go({period:v})})];
  const sc=Md.scope,SO=[...(ui.projects.length?ui.projects:sc.kind==='project'?[sc.project]:[]).map(p=>[`p:${p}`,p]),['all','all projects'],...ui.team.slice(0,12).map(p=>[`u:${p}`,p===C.me()?'you':p])];
- const scw=sc.kind==='project'?sc.project:sc.kind==='all'?'all projects':W.who(sc.person);
- const scope=D.pick(scw,SO,v=>go({scope:v}),'Of what');
+ const atS=sc.kind==='project'?`p:${sc.project}`:sc.kind==='all'?'all':`u:${sc.person}`;if(!SO.some(o=>o[0]===atS))SO.push([atS,sc.person===C.me()?'you':sc.person||sc.project]);
+ /* up to four stand open (docs/look.md); projects and people together are soon more: then the kit's list */
+ const few=SO.length<5,scope=few?HUD.kit.one({key:'sum:of',label:'Of what',opts:SO,at:atS,set:v=>go({scope:v})}):HUD.kit.list({label:'Of what',opts:SO,at:atS,set:v=>go({scope:v})});
  return h('nav',{cls:'cv-bar','aria-label':'Which days, of what'},
-  h('div',{cls:'cv-days'},...per),h('p',{cls:'cv-say'},h('span',{cls:'cv-date'},pw.date===pw.name||!atP?'':`${pw.date}, `),sc.kind==='person'?['for ',scope]:['in ',scope]),
+  h('div',{cls:'cv-days'},...per),h('p',{cls:'cv-say'},h('span',{cls:'cv-date'},pw.date===pw.name||!atP?'':few?pw.date:`${pw.date}, `),few?null:sc.kind==='person'?['for ',scope]:['in ',scope]),few?scope:null,
   ui.older?null:h('span',{cls:'cv-steps'},HUD.kit.ib('prev',wk?'The week before':'The day before',()=>go({from:prev,dir:-1}),{key:'sum:prev'}),/* (its place stays when nothing comes after, so the arrow before it never moves) */hasNext?HUD.kit.ib('next',wk?'The week after':'The day after',()=>go({from:next,dir:1}),{key:'sum:next'}):h('span',{cls:'cv-nonext','aria-hidden':'true'}),
    /* (the week of a day the four spans do not reach: the week they have is a press away beside them) */
    wk||atP||['This week','Last week'].includes(W.periodWords(W.period('week',P.from,now),now).name)?null:HUD.kit.act('day',`All of ${W.periodWords(W.period('week',P.from,now),now).short}`,()=>go({kind:'week',from:P.from,dir:0,zoomOut:P.from}),{key:'sum:week'}),

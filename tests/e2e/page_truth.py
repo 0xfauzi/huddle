@@ -210,8 +210,8 @@ def part_rights():
         P.click("alice", "bob", loose=True, within="People in this project", withinRole="list")
         P.see("alice", "came after you compared words", ms=20000)
         t = P.text("alice")
-        P.check("where the right is chosen (bob in project api), the words say why, and no Allow button",
-                "pi came after you compared words" in t and "Allow for 1 hour" not in t, t[-1500:])
+        P.check("where the right is chosen (bob in project api), the words say why, and no right can be switched on (the one he has can go)",
+                "pi came after you compared words" in t and P.B("eval", "alice", js="[...document.querySelectorAll('.rgs9 [role=switch]')].filter(b=>b.offsetParent).map(b=>b.getAttribute('aria-checked')+b.getAttribute('aria-disabled')).join()").get("value") == "truenull,falsetrue,falsetrue", t[-1500:])
         P.says_true("alice", "give-blocked")
         P.shot("alice", "give-blocked")
     except Step as e:

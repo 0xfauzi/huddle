@@ -188,6 +188,8 @@ impl Daemon {
     /// The host took the right back, or `to` left the session: what still waits for them in `session` goes back to the
     /// host at once, as any request (their computer is told the ask is withdrawn; an answer from them is refused).
     pub(super) fn handed_back(&self, session: &str, to: &str, why: &str) {
+        // The guests' pages say who answers: told now, not at the next look.
+        self.joined_changed.notify_waiters();
         let back: Vec<(String, tokio::task::AbortHandle)> = {
             let mut st = self.approve.lock().unwrap();
             let ids: Vec<String> = st.tasks.iter().filter(|(_, (s, _))| s == session).map(|(r, _)| r.clone()).collect();

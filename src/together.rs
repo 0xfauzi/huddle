@@ -21,6 +21,9 @@ pub const MAX_ANSWER: usize = 1000;
 pub const FINE_FEATURE: &str = "fine-v1";
 /// Announced by an engine that takes a guest's ask to go on before their rights run out (`Frame::Longer`).
 pub const LONGER_FEATURE: &str = "longer-v1";
+/// Not announced: an engine with it says in the session's `Info` who answers for the host (`Info::answers`). The name is
+/// for tests, where an engine stands in for one without it.
+pub const ANSWERS_FEATURE: &str = "answers-v1";
 /// Announced by an engine that takes a decision a guest wrote down (`Frame::Decided`).
 pub const DECIDE_FEATURE: &str = "decide-v1";
 /// A guest's word with "it is fine" or "deny it", at most (characters).

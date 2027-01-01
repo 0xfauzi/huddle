@@ -118,10 +118,10 @@ A row whose check fails in the tour fails the part.
 | `huddle verify` | Team: Compare words (the twelve words, then Huddle's window); then when they were compared | `team = Compare words` |
 | `huddle verify --forget` | Team: a teammate, Forget the compared words | `person = Forget the compared words` |
 | `huddle verify --json` | No screen: agents and scripts | - |
-| `huddle grant` | Team: a teammate, the band of what bob may do; Give bob more (a sentence, then Huddle's window), which beside a band reads Give bob a right over one session; or Who may do what (an icon on Team), Give a right | `person = Give bob more` |
-| `huddle grant --session` | Give bob more: Sessions, every session or one of yours in the project | `person > Give bob more > Sessions: every session. Change = only` |
-| `huddle grant --project` | Give bob more: Project, each project you share | `person > Give bob more = in api` |
-| `huddle grant --for` | Give bob more: For how long, 30 minutes to the longest this computer allows | `person > Give bob more > For how long: 1 hour. Change = 8 hours, the longest you allow` |
+| `huddle grant` | Team: a teammate, bob may, in your sessions: each right a switch (on goes through Huddle's window); the same in their panel on a project's day, and on Who may do what (an icon on Team), Give a right | `person = Approve commands` |
+| `huddle grant --session` | The same: In, every session or one of yours in the project | e2e:page_rights_ui give |
+| `huddle grant --project` | The same: In, each project you share | `person = every session` |
+| `huddle grant --for` | The same: For, 30 minutes to the longest this computer allows | `person = 8 h` |
 | `huddle grant --json` | No screen: agents and scripts | - |
 | `huddle grants` | Team: a teammate, bob may, in your sessions, and You may, in bob's sessions; Who may do what (an icon on Team): each right on a strand, to the ring where it ends | `person = bob may, in your sessions` |
 | `huddle grants --all` | Who may do what: a right that ended today stays on its strand, greyed, with when it ended | `who = taken back` |
@@ -139,7 +139,7 @@ A row whose check fails in the tour fails the part.
 | `huddle strip --follow` | No screen: agents and scripts (the add-on and the status line follow the strip on their own socket) | - |
 | `huddle strip --json` | No screen: agents and scripts | - |
 | `huddle revoke` | The project, a person in it: Take back, beside each right | story:live |
-| `huddle revoke --to` | Team: a teammate, Take back everything | `person = Take back everything` |
+| `huddle revoke --to` | Team: a teammate, Take back all, beside what they may do | `person = Take back all 2` |
 | `huddle revoke --right` | Who may do what: Take back, beside each right (one right at a time; there is no taking back by kind) | `who = Take back` |
 | `huddle revoke --all` | Who may do what: Take back all, every right you gave; each right you got has its own Drop, on that person's panel | `who = Take back all 2` |
 | `huddle approvals` | What waits for you, above the project day: bob asks for your approval, with the command | `day = bob asks for your approval` |
@@ -171,8 +171,8 @@ A row whose check fails in the tour fails the part.
 | `huddle gate set --approver` | The project's panel: Who may say yes: You, Named people (each in their colour), Any approver | `proj = Named people` |
 | `huddle gate set --wait` | The project's panel: Unanswered, refused after 30 s, 2 min, 5 min or 9 min | `proj = 9 min` |
 | `huddle gate clear` | The project's panel: What waits, pressed back to its empty end (through Huddle's window) | `proj = Commands wait` |
-| `huddle gate off` | The project's panel: The rules count on this computer, switched off (through Huddle's window) | `proj = Turning them off asks first` |
-| `huddle gate on` | The project's panel, once off here: The rules count on this computer, switched on (at once: it is stricter) | `proj > The rules count on this computer = Turning them off asks first` |
+| `huddle gate off` | The project's panel: Counts on this computer, switched off (through Huddle's window) | e2e:page_rights rules |
+| `huddle gate on` | The project's panel, once off here: Counts on this computer, switched on (at once: it is stricter) | e2e:page_rights rules |
 
 ### Messages
 
@@ -429,7 +429,7 @@ A row whose check fails in the tour fails the part.
 | One project: members, admins, repositories, machines not in yet; changes; archive | The project's panel, beside its day: People, Repositories, Before an agent acts, End this project | `proj = Yours. carol may change it too.` |
 | Rights: given and got, give with length and scope, take back, drop, ended today | Team: a teammate, bob may, its band or its list, Give bob more; Who may do what (an icon on Team) | `who = watch all of api` |
 | Approvals: waiting for you; your sessions' requests; refuse with a note | What waits for you, above the project day: Open the window, Refuse | `day = Open the window` |
-| Gate per project; gate on this computer | The project's panel: Before an agent acts | `proj = The rules count on this computer` |
+| Gate per project; gate on this computer | The project's panel: Before an agent acts | `proj = Counts on this computer` |
 | The record: log, export (download) | This computer: The record of approvals | `record = Save a copy` |
 | Agents: found and wired, found and not, not found; changes; apply; done with notes | This computer: Agents on this computer | `computer = Not found here` |
 | Background service: on or off | This computer: when you log in | `computer = when you log in` |

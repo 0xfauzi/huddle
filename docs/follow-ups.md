@@ -44,22 +44,13 @@ or keeps someone out. Everything else is written here and does not hold anything
   screen only as far as Start a team without a session; the invitation's screens are walked by page_invited.py.
 - docs/two-person-test.md still walks the longer way in (a team link, twelve words first, the wheel). It works, but the
   start of docs/get-started.md is the way to try first.
-- Panels: with a passkey in place of Huddle's window, raising a person's band by more than one stop, or letting them go
-  on with more than one right, asks once per right: each answer is a proof of one grant, which other computers check.
-- Panels: the project panel is 127 words of 185 (bob picked: 139 of 207), not yet half; about 45 are the notices' part.
-- Panels: the day's notice that nobody may approve hides while the project's panel is open (said there, once); with
-  the panel closed it stands at the top as before.
-- Panels: the rules choose among four waits (30 s, 2, 5, 9 min) as before; a wait set from the terminal to another
-  value shows no choice pressed.
-- Two choices can hold more than four answers and still open a list: Of what in the summing up (projects and people),
-  and the relay in Network (Choose a relay, no relay).
+- Panels: with a passkey in place of Huddle's window, letting a person drive who may not watch yet, or go on with several
+  rights, asks once per right: each answer is a proof of one grant, which other computers check whole.
 - start.js still draws "and one more" as an underlined word on the start screen's header row; the page header has the kit's
   count instead. The start screen belongs to the way in.
 - Four words are looked for on the local network by multicast (mDNS). With about ten Huddles started at once on one
   machine (page_start.py, all parts together) a search sometimes finds nobody in its 30 s; alone it works each time. Not
   yet measured on a real network with many Huddles. An invitation carries its own address and does not depend on this.
-- Who was handed a session's answers is known only to its host's page and to that person's: another guest reads "Only
-  alice can answer" also when carol may. The host's info would have to carry it to every guest.
 - In a window 640 px high a second thing that waits stands under the edge while a request is open. The request comes first
   there; the rest is reached by scrolling the side. At 720 px wide the dock cuts the buttons of a suggestion that waits under
   a request of five lines, until one scrolls.
@@ -76,5 +67,3 @@ or keeps someone out. Everything else is written here and does not hold anything
 - Starting a team asks how its computers reach each other with nothing chosen. Choosing "None yet" for the person would save
   a press, but two people in different places would then have a team that does not connect; left as the owner's choice.
 - At 720 px the team on the way in by a link stands below the form and is cut at the window's end.
-- What a teammate may do is chosen in three ways: a band per project in their panel on Team, three "Allow for 1 hour"
-  buttons in their panel on a project's day (page.js `access`), and a sentence with choices on Who may do what.

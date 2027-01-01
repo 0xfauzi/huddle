@@ -7,7 +7,8 @@ heavily", then "Yes build it, just ensure it's very well executed with ridiculou
 1. **What can be done is an icon.** One that everybody knows (close, find, add, send, settings) stands alone and says its
    name on hover and focus. One that is unusual, or that cannot be undone, carries a word. Never an underlined word for an
    action. An underlined word is a link to a place: a session, a file, a person.
-2. **A choice stands open.** On or off is a switch. How far a person may go is a band. One of two to four is `one`, all in
+2. **A choice stands open.** On or off is a switch. How far a person may go is a band, where each
+   step holds the one before it; rights that stand apart are a switch each. One of two to four is `one`, all in
    view. Which people are their names in their colours. A list that has to be opened only where there are many (folders,
    branches, the people of a big team).
 3. **Few words.** One line for a control at most. A sentence never explains what the control beside it shows. What a right
