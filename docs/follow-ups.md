@@ -14,7 +14,6 @@ or keeps someone out. Everything else is written here and does not hold anything
   on the link that both Huddles understand, which is a new frame, not a change to the page.
 - Receipts are not copied between two computers of one person.
 - `huddle send` typed in an agent's shell goes out under the person's name.
-- `tests/e2e/lines.py` runs only inside a lab.
 - Loading a page again drops lines that are said once ("A message from carol is held for you."); the message itself stays
   in the held list.
 - Codex is not tried by the safety script.
@@ -25,8 +24,6 @@ or keeps someone out. Everything else is written here and does not hold anything
   but it is less exact than it could be.
 - A finished turn of a session in no project never reaches the screen: there is no project to choose it in.
 - Quiet hours are typed as 24-hour times (22:00); "10pm" is refused with a line that says how to write it.
-- The theme's own check (`theme/check.js` beside the prototypes) was not at hand in this container, so the project
-  panel's new part was checked by eye at 200% only.
 - Work asked for: taking someone out of a project does not bump the tasks' sequence; the page reads again when the
   project's people change and every 30 s.
 - What happened today: a teammate's lines have no branch, as their computer does not send it; the strands of the day

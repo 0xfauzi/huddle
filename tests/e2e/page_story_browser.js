@@ -85,8 +85,12 @@ const readline = require('readline');
         if (m.init) await ctx.addInitScript(m.init);
         const page = await ctx.newPage();
         const rec = { ctx, page, log: [], requests: [] };
-        page.on('console', (c) => { if (c.type() === 'error' || c.type() === 'warning') rec.log.push(c.type() + ': ' + c.text()); });
-        page.on('pageerror', (e) => rec.log.push('pageerror: ' + e.message));
+        // WebKit only: Playwright puts one <style> of its own in the page for each picture, which the page's CSP refuses:
+        // that one report is not the page's. All others are.
+        page.on('console', (c) => { if (rec.shooting && c.text().startsWith('Refused to apply a stylesheet')) { rec.shooting = false; return; } if (c.type() === 'error' || c.type() === 'warning') rec.log.push(c.type() + ': ' + c.text()); });
+        // The page draws again in the same frame when the window's width changes, so that no frame is drawn for the old
+        // width. Every browser notes that; only WebKit's driver calls the note an error.
+        page.on('pageerror', (e) => { if (!/^ResizeObserver loop completed/.test(e.message)) rec.log.push('pageerror: ' + e.message); });
         page.on('dialog', (d) => { rec.log.push('dialog: ' + d.message()); d.dismiss(); });
         // `origin`: the page is served at another address too (a workspace's forwarded port or the provider's address)
         page.on('request', (r) => { if (!/^http:\/\/(127\.0\.0\.1|localhost):\d+\//.test(r.url()) && !(m.origin && r.url().startsWith(m.origin + '/')) && !r.url().startsWith('file:') && !r.url().startsWith('data:') && !r.url().startsWith('blob:')) rec.requests.push(r.url()); });
@@ -189,8 +193,8 @@ const readline = require('readline');
       case 'focused': return await get(m.page).page.evaluate(() => { const e = document.activeElement; return e ? (e.getAttribute('aria-label') || e.innerText || e.value || e.tagName).slice(0, 200) : null; });
       case 'clipboard': return await get(m.page).page.evaluate((c) => c ? navigator.clipboard.readText() : window.copied9 || '', CHROME);
       case 'shot': {
-        const p = get(m.page).page;
-        await p.screenshot({ path: m.path, fullPage: !!m.full, animations: 'disabled' });
+        const r = get(m.page); r.shooting = !CHROME;
+        try { await r.page.screenshot({ path: m.path, fullPage: !!m.full, animations: 'disabled' }); } finally { r.shooting = false; }
         return m.path;
       }
       // what moves, frame by frame (docs/look.md, "Motion"): `filmon` before the press, `filmoff` puts the frames since
