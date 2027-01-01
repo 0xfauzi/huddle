@@ -932,7 +932,7 @@ button.mr9b:hover .mr9n b{text-decoration:underline;text-decoration-thickness:2p
 #mx9h{outline:none}.mx9{list-style:none;margin:0 0 8px;padding:0}.mx9>li{border-left:5px solid var(--who);padding:2px 0 2px 14px;margin:0 0 18px}
 .mx9>li>small{display:block;font-size:14px;line-height:19px;color:var(--mid)}.mx9>li>small b{color:var(--ink);font-weight:600}
 .mx9>li>p{margin:4px 0 0;font-size:17px;line-height:24px;text-wrap:pretty;white-space:pre-line;overflow-wrap:anywhere}
-.mx9>li>small.mono{font-size:13px;margin-top:4px}.mx9p{margin-top:6px}.mx9p .lnk{font-size:14px}
+.mx9>li>small.mono{font-size:13px;margin-top:4px}.mx9p{margin-top:6px}/* what to do about what a sentence says: under it, by its icon */.ka9.mk9{display:flex;width:max-content;max-width:100%;margin:0 0 0 -3px}.mx9p .lnk{font-size:14px}
 .mx9r{display:flex;gap:12px;margin:6px 0 0 -14px}.mx9r.no9{margin-left:0}.mx9g{flex:none;overflow:visible}
 .mx9w{display:block;font-size:14px;line-height:22px;color:var(--mid)}.mx9w.mg{font-weight:600;color:var(--ink)}
 .mx9a{display:flex;gap:18px;margin:2px 0 -6px -3px}.mx9e{margin:-6px 0 6px -3px}

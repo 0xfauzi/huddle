@@ -95,7 +95,6 @@ or keeps someone out. Everything else is written here and does not hold anything
 - A teammate's session is drawn twice: on its own page (`P9.outside`) and, for one of many files opened from the day, by
   its folders (`HUD.screens.theirs`), whose times are those of the turn, not of the file. The second has its own place in
   the way back and in the checks of large projects, so making them one is a piece of work of its own.
-- The look: the messages (write.js) keep a few underlined actions.
 - Writing together at 720 and below, the line under a person's band shows only on hover, focus and while it waits for
   Huddle's window: the strands stand closer there.
 - tests/web/run.js (the page on a stub, not in CI) has fallen behind the page: "Give it to", "Give ben more" and "Try now"

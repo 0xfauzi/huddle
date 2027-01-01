@@ -61,9 +61,14 @@ const ANS=new Map;
    each answer's dot (draw.js D.branch). A thread whose question is not here starts at the top. */
 /* (from the layout, not from where they are on the screen: rows that still glide to their place would give a line that misses its dots for good) */
 const at=(e,li)=>{let x=e.offsetWidth/2,y=e.offsetHeight/2;for(let n=e;n&&n!==li;n=n.offsetParent){x+=n.offsetLeft;y+=n.offsetTop}return{x,y}};
-const line=li=>{li.querySelector(':scope>svg.br9')?.remove();const as=[...li.querySelectorAll(':scope>.ans9>.a9 i.dt9')];if(!as.length||!HUD.draw?.branch)return;
- const q=li.querySelector(':scope>.q9 i.dt9'),e=as.map(x=>at(x,li)),top=q?at(q,li):{x:4,y:0},g=HUD.draw.branch(top,e,'var(--th)',li.offsetWidth,li.offsetHeight);g.classList.add('br9');li.prepend(g)};
-const RO=typeof ResizeObserver==='function'?new ResizeObserver(es=>{for(const x of es){if(!x.target.isConnected){RO.unobserve(x.target);continue}line(x.target)}}):null;
+const now=(e,li)=>{const a=e.getBoundingClientRect(),b=li.getBoundingClientRect();return{x:a.left+a.width/2-b.left,y:a.top+a.height/2-b.top}};
+const line=(li,moving)=>{li.querySelector(':scope>svg.br9')?.remove();const as=[...li.querySelectorAll(':scope>.ans9>.a9 i.dt9')];if(!as.length||!HUD.draw?.branch)return;
+ const q=li.querySelector(':scope>.q9 i.dt9'),w=moving?now:at,e=as.map(x=>w(x,li)),top=q?w(q,li):{x:4,y:0},g=HUD.draw.branch(top,e,'var(--th)',li.offsetWidth,li.offsetHeight);g.classList.add('br9');li.prepend(g)};
+/* while its rows glide to their place (kit.js) the line goes with them: drawn each frame through the dots where they are,
+   and once more from the layout when the last has come to rest */
+const GO=new WeakSet,moves=li=>li.getAnimations({subtree:true}).some(a=>a.glide&&a.playState==='running'),
+ follow=li=>{if(GO.has(li))return;GO.add(li);const step=()=>{const on=li.isConnected&&moves(li);if(li.isConnected)line(li,on);if(on)requestAnimationFrame(step);else GO.delete(li)};step()};
+const RO=typeof ResizeObserver==='function'?new ResizeObserver(es=>{for(const x of es){if(!x.target.isConnected){RO.unobserve(x.target);continue}follow(x.target)}}):null;
 /* a message's dot as an element of its own, so that the line meets it exactly */
 const dot=li=>{const b=li.querySelector('small>b');if(b&&!b.querySelector('i.dt9'))b.prepend(C.h('i',{cls:'dt9','aria-hidden':'true'}));return li};
 /* the scrolling box a node is in */

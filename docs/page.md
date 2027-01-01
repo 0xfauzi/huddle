@@ -400,7 +400,8 @@ whether their page is open or not, and with their computer off (then it waits, a
   Where neither tells it (an older Huddle): "Written on mbp: how far it went shows there."
 - **One exchange.** "You and alice" on alice's place on Team (the person panel, after what alice may do): what the two
   wrote to each other, both sides in order, each on its writer's colour rule as Answer quotes a message, the last six
-  with "N earlier"; under each of yours, how far it went; under each of theirs you answered, "You answered at 16:09 on
+  with "N earlier"; under each of yours, how far it went (several in a row with the same to say: once, under the last,
+  "The same for the five above."); under each of theirs you answered, "You answered at 16:09 on
   mbp."; the newest of theirs with Seen, and
   Answer where the field is not right under it. **The field stands at the end of the exchange**, also when nothing is
   written yet: "Write to alice", or "Answer alice" when a person's message is the last (it is then sent as the answer
