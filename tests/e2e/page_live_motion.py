@@ -51,6 +51,7 @@ def ended(P):
     P.click("alice", "End session")
     for x in ("alice", "bob"):
         L.ev(P, x, WATCH)
+    time.sleep(0.5)  # (pressed once it stands)
     P.click("alice", "End it")
     P.see("bob", "alice ended it", ms=15000)
     time.sleep(3)
@@ -76,7 +77,7 @@ def together():
     except Exception as e:
         P.check("no step failed", False, f"{type(e).__name__}: {e}")
         for w in P.opened:
-            P.shot(w, "failed")
+            P.shot(w, f"failed-{w}")
     P.finish()
     return P
 
@@ -115,7 +116,7 @@ def run():
     except Exception as e:
         P.check("no step failed", False, f"{type(e).__name__}: {e}")
         for w in P.opened:
-            P.shot(w, "failed")
+            P.shot(w, f"failed-{w}")
     P.finish()
     return P
 
