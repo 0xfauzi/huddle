@@ -1635,6 +1635,8 @@ def part_endit():
         time.sleep(0.5)  # (pressed once it stands: where another button stood a moment before, a press is not taken)
         P.click("alice", "End it")
         P.see("bob", "alice ended it at ", ms=30000)
+        gone = "!document.querySelector('#where [data-k^=\"addr:\"]')"
+        P.check("its address goes from both headers as it ends", until(lambda: ev(P, "alice", gone) and ev(P, "bob", gone), 2))
         time.sleep(3)
         observe(P, "ended", n=1500)
         look(P, "alice", "ended")

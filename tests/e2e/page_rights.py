@@ -531,10 +531,12 @@ def part_rules():
                 and t.count("Wait for you instead") == 1 and "Take the rules away" not in t, t[t.find("Before an agent acts"):][:900])
         head = lambda: P.do("alice", "eval", js="(g=>{const s=[...document.querySelectorAll('body *')].filter(e=>e.offsetParent&&/^(New|Start a) session$/.test(e.textContent.trim())).pop();"
                             "return g&&[g.querySelector('p.say').innerText,s?Math.round(s.getBoundingClientRect().top):null]})([...document.querySelectorAll('.g9top')].find(e=>e.offsetParent))")
+        until(lambda: (lambda a: time.sleep(0.4) or a == head())(head()), 10)  # (the line opens in the head: where the day rests)
         opened = head()
         P.check("the project's head goes on saying it while the panel is open", opened and opened[1] and "who may not approve here now" in opened[0], opened)
         P.click("alice", "Close", loose=True)
         P.see("alice", "Change the rule", ms=20000)
+        until(lambda: (lambda a: time.sleep(0.4) or a == head())(head()), 10)
         closed = head()
         P.check("... and the day under it does not move as the panel closes", closed and closed[0] == opened[0]
                 and abs(closed[1] - opened[1]) <= 1, [opened, closed])  # (a pixel: the number is rounded)
