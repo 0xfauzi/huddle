@@ -44,8 +44,8 @@ def live(P, who):
     ps.until(lambda: "Open" in buttons(P, who) or None, 60)
     P.click(who, "Open")
     time.sleep(2)
-    if "Activate this tab" in buttons(P, who):
-        P.click(who, "Activate this tab")
+    if "Control from this tab" in buttons(P, who):
+        P.click(who, "Control from this tab")
         P.confirm(who)
     try:
         assert ps.until(lambda: "Send to Claude" in buttons(P, who) or None, 30)

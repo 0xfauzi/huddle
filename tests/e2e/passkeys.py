@@ -562,7 +562,7 @@ try:
     check("X2. the workspace's terminal refuses it and says where", "Huddle page" in out and "passkey" in out, out)
     browser("place", who="alice", place="team")
     browser("click", who="alice", sel='#p9 [data-k="nm:mallory"]')
-    browser("panel", who="alice", want="Take mallory out of")
+    browser("panel", who="alice", want="Remove mallory from")
     browser("press", who="alice", name="Remove mallory from acme", quick=True)
     browser("panel", who="alice", want="confirm it with your passkey")
     browser("shot", who="alice", name="remove-sure")

@@ -154,13 +154,13 @@ def main():
         P.see("bob", "Review the login redirect change")
         P.see("bob", "alice asked you")
         P.check("bob's row offers Take it and Decline", S.until(lambda: "Accept" in news(P, "bob")[2] and "Decline" in news(P, "bob")[2], 20), news(P, "bob"))
-        P.check("alice's row says it is on bob's machine, and offers no answer", S.until(lambda: "On bob\u2019s machine since" in news(P)[2], 30)
+        P.check("alice's row says it is on bob's machine, and offers no answer", S.until(lambda: "On bob\u2019s computer since" in news(P)[2], 30)
                 and "Accept" not in news(P)[2], news(P))
         P.check("bob's command line lists it, asked of him", "Assigned to you" in P.cli("bob", "task", "list"), P.cli("bob", "task", "list"))
         P.check("it waits for bob: one black bar", P.do("bob", "eval", js="document.querySelectorAll('#tasks9 .tm-blk').length") == 1)
         P.shot("bob", "asked")
         P.check("it is among what waits for bob, as the header's line counts it", S.until(lambda: P.do("bob", "eval",
-                js="(HUD.told?.waits||[]).some(t=>t.kind==='task'&&t.title==='alice asked you for work in api')"), 15))
+                js="(HUD.told?.waits||[]).some(t=>t.kind==='task'&&t.title==='alice assigned you a task in api')"), 15))
 
         # 2. the same ask twice with one key is one task
         k = ["task", "ask", "bob", "Bump the TLS library", "--goal", "0.23 fixes the handshake bug.", "--key", "tls-1"]
@@ -229,7 +229,7 @@ def main():
         P.fill("bob", "Result", "Fine, with one change: reject protocol-relative URLs.")
         press(P, "bob", "Review the login redirect change", "Submit")
         P.see("alice", "Done at")
-        f = told(P, "bob finished your task in api", 60)
+        f = told(P, "bob completed your task in api", 60)
         P.check("alice's screen says bob finished it, once, without his words", len(f) == 1 and "protocol-relative" not in f[0],
                 shown(P, "alice"))
         P.check("the row says Seen while it is new", S.until(lambda: "Review the login" in news(P)[0] and "Done at" in news(P)[0], 10), news(P))
@@ -237,7 +237,7 @@ def main():
         P.do("alice", "eval", js="document.querySelector('#scroll').scrollTop=0;1")
         P.do("alice", "size", width=1280, height=400)  # (taller, the row itself is in view as the page opens, and says it)
         w = pill(P, "alice")
-        P.check("the line at the top names it", "bob finished Review the login redirect change" in w, w)
+        P.check("the line at the top names it", "bob completed Review the login redirect change" in w, w)
         P.do("alice", "size", width=1440, height=900)
         pictures(P, "alice", "done-pill", "document.querySelector('header')")
         pictures(P, "alice", "new-in-row", "[...document.querySelectorAll('#tasks9 .tsk9r button')].find(b=>b.textContent.trim()==='Seen')")

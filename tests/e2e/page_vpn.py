@@ -98,7 +98,7 @@ def main():
         P.fill("bob", "Your name", "bob")
         P.click("bob", "Open an invitation", loose=True)
         P.fill("bob", "Invite, team link, or four words", link)
-        P.see("bob", "acme connects over a VPN, and Huddle sees none on this computer.")
+        P.see("bob", "acme connects over a VPN, and Huddle doesn\u2019t detect one on this machine.")
         P.shot("bob", "vpn-join")
         vpn("bob", True)
         P.click("bob", "Join acme as bob", loose=True)

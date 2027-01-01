@@ -101,7 +101,7 @@ def body(P, agents):
     P.click("bob", "Read them")
     P.see("bob", "Your agents haven\u2019t seen these yet")
     b = js("bob", "(()=>{const b=document.querySelector('.mh9 .mh9s button');return b&&[b.innerText,b.className]})()")
-    P.check("the rule for what is held is changed by a button with its icon", b and b[0] == "Change it" and "ka9" in b[1], b)
+    P.check("the rule for what is held is changed by a button with its icon", b and b[0] == "Change" and "ka9" in b[1], b)
     looks(P, "bob", "held")
     # opened again, it is drawn at once from what it knew, before it has read again
     js("bob", "document.querySelector('#shut9').click();1")

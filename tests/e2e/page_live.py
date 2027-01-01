@@ -174,7 +174,7 @@ def part_live_session():
         P.take_wheel("bob")
         time.sleep(1)
         send(P, "bob", "List the files\nRUN: ls -la src")
-        P.see("bob", "alice answers on alice\u2019s computer", ms=30000)
+        P.see("bob", "alice responds on alice\u2019s machine", ms=30000)
         P.check("while a request waits, bob's page says for whom, not that Claude works",
                 "Claude is working" not in P.text("bob"), P.text("bob")[-600:])
         P.shot("bob", "request")
@@ -386,15 +386,15 @@ def part_live_last():
         # a command carol never answers: the rule's wait runs out. The next one carol allows, then alice
         P.click("alice", "Session", within="Navigation", withinRole="navigation")
         send(P, "alice", "List the files\nRUN: ls -la src")
-        P.see("alice", "Waiting on carol", ms=30000)
-        until(lambda: "Waiting on carol" not in P.text("alice") or "Wants to run" in P.text("alice"), 60, step=2)
+        P.see("alice", "Waiting for carol", ms=30000)
+        until(lambda: "Waiting for carol" not in P.text("alice") or "Wants to run" in P.text("alice"), 60, step=2)
         if "Wants to run" in P.text("alice"):
             P.click("alice", "Deny")
-        until(lambda: "Waiting on carol" not in P.text("alice") and "Waiting on carol" not in P.text("bob"), 20)
+        until(lambda: "Waiting for carol" not in P.text("alice") and "Waiting for carol" not in P.text("bob"), 20)
         P.check("a rule's wait that ran out is no longer said to wait, on either page",
-                "Waiting on carol" not in P.text("alice") + P.text("bob"), P.text("bob")[-700:])
+                "Waiting for carol" not in P.text("alice") + P.text("bob"), P.text("bob")[-700:])
         send(P, "alice", "Show the head\nRUN: head -3 src/lib.rs")
-        P.see("alice", "Waiting on carol", ms=30000)
+        P.see("alice", "Waiting for carol", ms=30000)
         approve_window(P, "carol")
         P.see("alice", "Wants to run", ms=30000)
         time.sleep(2)
@@ -615,7 +615,7 @@ def part_live_friends():
                     "cargo test login Not run: carol did not allow it" in r and "login Failed" not in r, r)
 
         # the page opened again only watches: alice lets it act (Huddle's window), as the host's page that drives
-        P.click("alice", "Activate this tab")
+        P.click("alice", "Control from this tab")
         cd = until(lambda: (re.search(r"\n([A-Z0-9]{4})\n", P.text("alice")) or [None, None])[1], 20)
         P.answer_window("alice", cd)
         P.see("alice", "Send to Claude", ms=30000)
@@ -833,7 +833,7 @@ def part_live_close():
         send(P, "alice", "EDIT: src/lib.rs 20")
         P.see("alice", "Deny", ms=30000)
         time.sleep(1.5)
-        EB = ("(()=>{const b=[...document.querySelectorAll('#stop button')].filter(x=>/allow/i.test(x.textContent)).map(x=>[x.textContent,x.disabled,Math.round(x.getBoundingClientRect().bottom)]);return {b,h:innerHeight}})()")
+        EB = ("(()=>{const b=[...document.querySelectorAll('#stop button')].filter(x=>/allow|^Deny$/i.test(x.textContent)).map(x=>[x.textContent,x.disabled,Math.round(x.getBoundingClientRect().bottom)]);return {b,h:innerHeight}})()")
         for hgt in (900, 760):
             P.B("size", "alice", width=1440, height=hgt)
             time.sleep(1.5)
@@ -1104,7 +1104,7 @@ def part_live_again():
         c = P.code_shown("alice")
         P.answer_window("alice", c)
         P.see("alice", "Send to Claude", ms=60000)
-        P.see("bob", "Rejoin", ms=40000)
+        P.see("bob", "Join again", ms=40000)
         time.sleep(2)
         for w in ("alice", "bob"):
             P.shot(w, f"again-{w}")
@@ -1122,7 +1122,7 @@ def part_live_again():
                 "Claude waits for" not in row and "Join" in row, row[:1200])
         P.click("bob", "Session", within="Navigation", withinRole="navigation")
         time.sleep(1.5)
-        P.click("bob", "Rejoin")
+        P.click("bob", "Join again")
         P.see("bob", "Your suggestion", ms=30000)
         time.sleep(3)
         for w in ("alice", "bob"):

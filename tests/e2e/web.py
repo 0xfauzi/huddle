@@ -610,12 +610,12 @@ try:
     # Opened first: the session says who sees what, with how many earlier turns, and offers "from now".
     B.ok("click", "alice", sel=f"{sel} .nm9")
     check("before going live, her session says people who join see it from its start, with how many turns",
-          B.wait("alice", "(document.querySelector('#next .share')?.innerText||'').includes('from its start (1 earlier "
+          B.wait("alice", "(document.querySelector('#next .share')?.innerText||'').includes('from the start (1 prior "
                           "turn)')", 20), B.js("alice", "document.querySelector('#next')?.innerText"))
     B.js("alice", "document.querySelector('#next .share button').click()")
     check("... and pressed, offers from now", B.wait("alice", "document.querySelector('#next').innerText.includes('from now')", 10),
           B.js("alice", "document.querySelector('#next')?.innerText"))
-    B.js("alice", "[...document.querySelectorAll('#next button')].find(b=>b.innerText.startsWith('from its start')).click()")
+    B.js("alice", "[...document.querySelectorAll('#next button')].find(b=>b.innerText.startsWith('from the start')).click()")
     shot(B, "alice", "host-golive-share-1440")
     B.ok("press", "alice", key="Escape")
     check("and Escape goes back to the project", B.wait("alice", f"!!document.querySelector('{sel} .en button')?.offsetParent"),
@@ -680,7 +680,7 @@ try:
           B.js("alice", "document.body.innerText.slice(0,900)"))
     check("bob's page shows the request, says only alice can answer, and has no Allow",
           B.wait("bob", "!!document.querySelector('#stop')", 20) and B.js("bob", "!document.querySelector('#yes')")
-          and B.js("bob", "document.querySelector('#stop').innerText.includes('alice answers on alice\u2019s computer')"),
+          and B.js("bob", "document.querySelector('#stop').innerText.includes('alice responds on alice\u2019s machine')"),
           B.js("bob", "document.querySelector('#stop')?.innerText"))
     check("the command is shown whole, as text", B.js("alice", "document.querySelector('#stop .cmd').textContent.includes('<img src=x')")
           and B.js("alice", SAFE) and B.js("bob", SAFE), B.js("alice", "document.querySelector('#stop')?.innerText"))

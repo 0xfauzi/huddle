@@ -211,7 +211,7 @@ def part_rights():
         P.see("alice", "since you last verified them", ms=20000)
         t = P.text("alice")
         P.check("where the right is chosen (bob in project api), the words say why, and no right can be switched on (the one he has can go)",
-                "pi came after you compared words" in t and P.B("eval", "alice", js="[...document.querySelectorAll('.rgs9 [role=switch]')].filter(b=>b.offsetParent).map(b=>b.getAttribute('aria-checked')+b.getAttribute('aria-disabled')).join()").get("value") == "truenull,falsetrue,falsetrue", t[-1500:])
+                "bob added machine pi since you last verified them" in t and P.B("eval", "alice", js="[...document.querySelectorAll('.rgs9 [role=switch]')].filter(b=>b.offsetParent).map(b=>b.getAttribute('aria-checked')+b.getAttribute('aria-disabled')).join()").get("value") == "truenull,falsetrue,falsetrue", t[-1500:])
         P.says_true("alice", "give-blocked")
         P.shot("alice", "give-blocked")
     except Step as e:
@@ -287,7 +287,7 @@ def part_alone():
                 "the only member on solo, so leaving deletes it" in t and "Teammates will stop seeing" not in t, t[-1500:])
         P.says_true("alice", "leave-alone")
         P.shot("alice", "leave-alone")
-        P.click("alice", "Stay")
+        P.click("alice", "Cancel")
         P.click("alice", "Join another team")
         P.see("alice", "Open an invitation.", ms=15000)
         P.shot("alice", "join-another")
@@ -357,7 +357,7 @@ def part_older():
              "return new Response(JSON.stringify(v),{status:r.status,headers:{'Content-Type':'application/json'}})};"
              "HUD.nav.place('computer');setTimeout(()=>HUD.nav.place('team'),500);return 1})()")
         try:
-            P.see("alice", "The Huddle on xps is too old", ms=20000)
+            P.see("alice", "xps runs an older Huddle", ms=20000)
         except Step:
             P.shot("alice", "older-not")
             raise Step(P.text("alice"))
@@ -365,7 +365,7 @@ def part_older():
         P.shot("alice", "older")
         t = P.text("alice")
         P.check("alice's Team page says under bob that the Huddle on xps is too old, once",
-                t.count("is too old") == 1, t[-1500:])
+                t.count("an older Huddle") == 1, t[-1500:])
     except Step as e:
         P.check("the part ran to its end", False, e)
     finally:
@@ -463,7 +463,7 @@ def part_days():
         P.see("alice", "bob", ms=20000)
         time.sleep(2)
         P.do("alice", "eval", js="document.querySelector('button.nm[data-k=\"nm:bob\"]').click()")
-        want = "bob worked in your projects today and on 3 of the 13 days before"
+        want = "bob worked in your projects today and on 3 of the previous 13 days"
         name = "document.querySelector('#side9 .strip9')?.getAttribute('aria-label')"
         ok = bool(until(lambda: (P.do("alice", "eval", js=name) or "") == want, 20))
         P.check("alice's Team page counts bob's days as its strip draws them: today and 3 before", ok,

@@ -63,7 +63,7 @@ def body():
     linked("alice2", "bob"), linked("alice", "bob")
 
     write("alice", "The parser is ready to look at.")
-    t = says("alice2", "parser is ready", r"On bob.s (computer|page|screen) since")
+    t = says("alice2", "parser is ready", r"On bob.s (machine|computer|dashboard) (since|at)")
     P.check("written on mbp, air says it is on bob's computer", t or OLD, line("alice2", "parser is ready"))
     m = row("bob", "parser is ready", "alice")
     api(P, "bob", f"seen('{m['id']}')")

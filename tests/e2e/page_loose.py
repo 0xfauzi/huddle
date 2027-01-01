@@ -967,7 +967,7 @@ while True:
         P.click("carol", "Verify", loose=True)
         P.see("carol", "This computer has no screen")
         P.check("Compare words in the workspace: They all match is marked as needing Huddle's window",
-                "Needs Huddle\u2019s window" in P.text("carol"), P.text("carol")[-800:])
+                "Needs native dialog" in P.text("carol"), P.text("carol")[-800:])
         P.shot("carol", "compare-noscreen")
         P.click("carol", "Close")
 

@@ -282,7 +282,7 @@ bob = dict(env("alice"), HUDDLE_HOME=os.path.join(D, "bob"), HUDDLE_MACHINE="nuc
 out = cli("alex", "invite", "--code")
 out_codes += out
 # Local-network discovery is off here, and a code's machine is found nowhere else: the long form.
-code = re.search(r"One-time code for a teammate: (hd1-\S+)", out)
+code = re.search(r"One-time invite code for a teammate: (hd1-\S+)", out)
 check("invite --code without local discovery gives the long form", bool(code), out)
 r = subprocess.run([BIN, "join", code.group(1), "--as", "bob", "--no-setup"], env=bob,
                    capture_output=True, text=True, timeout=90)

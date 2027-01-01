@@ -68,7 +68,7 @@ try:
     P.see("alice", "Send to Claude", ms=20000)
     if not until(lambda: re.search(r"\bJoin again\b|\bJoin\b", P.text("bob")), 40):
         raise S.Step("bob finds no way back in:\n" + P.text("bob")[:1200])
-    P.click("bob", "Rejoin" if "Rejoin" in P.text("bob") else "Join", ms=20000)
+    P.click("bob", "Join again" if "Join again" in P.text("bob") else "Join", ms=20000)
     check("bob is in it again, and only watches", until(lambda: level() == 1 and send_label().startswith("Suggest"), 30),
           [level(), send_label(), P.text("bob")[:900]])
     write("alice", "Say a-after")

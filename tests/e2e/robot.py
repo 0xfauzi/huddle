@@ -214,7 +214,7 @@ class Robot:
         self.place[who] = "?"
         if who == "alice":
             self.at_session("alice")
-            self.P.click("alice", "Activate this tab", ms=15000)
+            self.P.click("alice", "Control from this tab", ms=15000)
             self.P.confirm("alice")
             if not self.P.B("wait", "alice", js="!!document.querySelector('#msg')?.offsetParent", ms=20000).get("ok"):
                 self.fault("reopen", "alice's new page may act, and shows no box to write in")
@@ -319,7 +319,7 @@ class Robot:
             P.see("alice", "Send to Claude", ms=60000)
             self.driver = "alice"
             # (the session's page says "Join again", the project's "Join")
-            back = S.until(lambda: next((b for b in ("Rejoin", "Join") if self.button("bob", b)), None), 40)
+            back = S.until(lambda: next((b for b in ("Join again", "Join") if self.button("bob", b)), None), 40)
             if not back:
                 return self.fault("rough", "40 s after alice is live again, bob's page does not offer to join again")
             P.click("bob", back)
@@ -331,7 +331,7 @@ class Robot:
                 self.fault("rough", f"{who}'s page does not come back within 30 s of their Huddle")
             time.sleep(6)  # (each Huddle hears that the other is back)
             for w in ("bob",):
-                for b in ("Rejoin", "Join"):
+                for b in ("Join again", "Join"):
                     if self.button(w, b):
                         P.click(w, b, ms=15000)
                         if S.until(lambda: self.button(w, "Open"), 5):

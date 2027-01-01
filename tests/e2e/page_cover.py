@@ -438,7 +438,7 @@ def part_record():
         P.open_huddle("alice")
         go(P, "alice", "record")
         P.see("alice", "3 requests since", ms=20000)
-        none = "Nothing asked in this time."
+        none = "No requests in this range."
         for span, empty in (("This week", True), ("Everything", False), ("Today and yesterday", True)):
             P.click("alice", span, role="radio")
             P.check(f"{span}: " + ("nothing was asked then" if empty else "the three requests of nine days ago"),

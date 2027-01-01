@@ -72,7 +72,7 @@ def main():
         old(P, "bob", True)
         linked(P)
         got = S.until(lambda: (lambda t: t if "too old" in t else None)(row(P, "alice", title)), 20) or row(P, "alice", title)
-        P.check("the task's line says it couldn't reach bob, and why", "couldn't reach bob" in got and "too old" in got, got)
+        P.check("the task's line says it did not reach bob, and why", "did not reach bob" in got and "too old" in got, got)
         P.check("... and what happens once bob updates", "update" in got, got)
         P.do("alice", "eval", js="HUD.nav.place('team');1")
         lost = "(HUD.told?.waits||[]).filter(t=>/couldn't reach bob$/.test(t.title)).length"
@@ -84,10 +84,10 @@ def main():
         notes = lambda: [l for l in S.text_of(os.path.join(P.hh("alice"), "notified")).splitlines() if "couldn't reach bob" in l]
         P.check("alice's computer said so once, without the task's words", S.until(notes, 10) and len(notes()) == 1 and "redirect" not in notes()[0], notes())
         P.do("alice", "eval", js="HUD.nav.project('api');1")
-        S.until(lambda: "couldn't reach bob" in row(P, "alice", title), 10)
+        S.until(lambda: "did not reach bob" in row(P, "alice", title), 10)
         act(P, "alice", title, "Seen")
         P.check("read, it waits for her no more, and the row still says it", S.until(lambda: P.do("alice", "eval", js=lost) == 0, 15)
-                and "couldn't reach bob" in row(P, "alice", title), row(P, "alice", title))
+                and "did not reach bob" in row(P, "alice", title), row(P, "alice", title))
         out = P.cli("alice", "task", "list")
         P.check("the command line says the same", "too old" in out, out)
         pictures(P, "alice", "too-old", ROW % title)

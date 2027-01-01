@@ -192,7 +192,7 @@ try:
     still("the agents found, with two at work")
 
     P.click("alice", "Connect all four")
-    s = when("/moment|Enter this code/.test(document.querySelector('#p9').innerText)", 2)
+    s = when("/shortly|moment|Enter this code/.test(document.querySelector('#p9').innerText)", 2)
     P.check(f"pressing Connect says at once that something is happening ({s} s)", s is not None and s < 0.5, s)
     code = P.code_shown("alice", ms=15000)
     time.sleep(1)

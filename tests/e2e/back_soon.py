@@ -193,7 +193,7 @@ def part_over(P):
     P.confirm("alice")
     P.check("bob writes", until(lambda: writes(P), 20), P.text("bob")[-600:])
     asleep(P, "too long", lambda: P.check("the time over, alice's page says he is not reached, with nothing to take back",
-                                          until(lambda: "unreachable" in row(P, "alice") and "Take back" not in row(P, "alice"), 15), row(P, "alice")))
+                                          until(lambda: "not reached" in row(P, "alice") and "Take back" not in row(P, "alice"), 15), row(P, "alice")))
     stays_watching(P, "too long")
 
 

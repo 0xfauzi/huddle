@@ -590,10 +590,10 @@ def check_busy(W):
         if g.get("loose"):
             raise Step(f"{name}: a message line runs back in time: {g['loose']}")
     plat = got["day-busy-platform-1440"]["waits"]
-    for want in ("bob requests your approval", "Your Claude is asking you"):
+    for want in ("bob requested approval", "Your Claude is asking you"):
         if not any(want in w for w in plat):
             raise Step(f"platform at 1440 does not show {want!r}: {plat}")
-    if not any("wrote to your Claude Code" in w for w in plat):
+    if not any("messaged your Claude Code" in w for w in plat):
         raise Step(f"platform at 1440 does not show the held message: {plat}")
     for name, f in (("storefront", "cart.ts"), ("billing", "tax.ts")):
         if f not in got[f"day-busy-{name}-1440"]["stitch"]:

@@ -55,7 +55,7 @@ try:
     P.click("alice", "Network, storage & leaving")
     P.click("alice", "Local mailboxes")
     P.see("alice", "for direct messages from teammates")
-    P.click("alice", "Put away notes")
+    P.click("alice", "Archive notes")
     P.see("alice", "Its 1 unread message, from bob, stays in it.")
     P.shot("alice", "boxes-put-away")
     P.click("alice", "Archive")
@@ -64,7 +64,7 @@ try:
     P.check("put away: out of who for bob", S.until(lambda: "notes" not in P.cli("bob", "who"), 15))
     says("mail to it is kept, and bob is told", P.cli("bob", "send", "alice/notes", "still there?"),
          "put the mailbox notes away")
-    P.click("alice", "Bring back notes")
+    P.click("alice", "Restore notes")
     P.see("alice", "Brought notes back: 2 unread wait in it.")
 
     # Rename and retire, then a restart of alice's daemon.

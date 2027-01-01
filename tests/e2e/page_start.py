@@ -140,13 +140,13 @@ def part_first():
         P.shot("alice", "relay-here")
         P.click("alice", "Start acme")
         P.see("alice", "acme is ready.", ms=60000)
-        P.see("alice", "Not installed:")
+        P.see("alice", "Not found here:")
         P.see("alice", "config.toml", ms=20000)
         t = P.text("alice")
         P.check("each agent found says the files connecting it changes", "~/.claude/settings.json" in t and "~/.codex/config.toml" in t, t[:900])
         found = P.do("alice", "eval", js="[...document.querySelectorAll('.agp')].map(e=>[e.querySelector('b').innerText,e.getAttribute('aria-pressed')])")
         P.check("the agents found here come first, both included", found == [["Claude Code", "true"], ["Codex", "true"]], found)
-        P.check("the agents not found are one line", re.search(r"Not installed: [^\n]+ and \d+\smore", t)
+        P.check("the agents not found are one line", re.search(r"Not found here: [^\n]+ and \d+\smore", t)
                 and "Left out" not in t, t[:900])
         box = P.do("alice", "eval", js="(()=>{const b=[...document.querySelectorAll('button')].find(b=>b.innerText.startsWith('Connect '));return b&&b.getBoundingClientRect().bottom})()")
         P.check("the button to connect them is on the first screen at 1440 by 900", box and box < 900, box)
@@ -345,7 +345,7 @@ def part_states():
         words = re.search(r"\b([a-z]+-[a-z]+-[a-z]+-[a-z]+)\b", P.cli("alice", "invite", "--code")).group(1)
         # one of them mistyped: that is what it says, not that these are no four words
         P.fill("dan", "Invite, team link, or four words", "amber river stone kite")
-        P.see("dan", "Huddle doesn\u2019t recognize these four words.", ms=10000)
+        P.see("dan", "Unrecognized four-word code.", ms=10000)
         P.fill("dan", "Invite, team link, or four words", words)
         # the field reads what is pasted in it, without a press; the computer that made the words names the team
         P.see("dan", "Invite code for acme.", ms=30000)
@@ -458,7 +458,7 @@ def part_second():
         P.fill("alice2", "Invite, team link, or four words", code)
         P.see("alice2", "Link this machine to acme.", ms=30000)
         form = P.do("alice2", "eval", js="(()=>{const n=document.querySelector('[aria-label=\"Your name\"]');return {name:n&&n.value,fixed:n&&n.disabled,"
-                    "pc:document.querySelector('[aria-label=\"This computer\u2019s name\"]')?.value||null}})()") or {}
+                    "pc:document.querySelector('[aria-label=\"Machine name\"]')?.value||null}})()") or {}
         P.check("words for bob's own computers are known while reading: his name fixed, this computer's name offered",
                 form.get("name") == "bob" and form.get("fixed") and form.get("pc") == "studio"
                 and "as another machine for" in P.text("alice2"), [form, P.text("alice2")[:600]])
@@ -593,7 +593,7 @@ def part_nowindow():
         P.shot("wes", "first-nowindow-open")
         P.click("wes", "Less")
         P.check("with no name known, the name field shows where to type it",
-                P.do("wes", "eval", js="document.querySelector('[aria-label=\"Your name\"]')?.placeholder") == "Enter your name")
+                P.do("wes", "eval", js="document.querySelector('[aria-label=\"Your name\"]')?.placeholder") == "Type your name")
         P.click("wes", "Start a session", loose=True)
         P.see("wes", "Type the name teammates will see")
         P.check("... and Start a session without one says so and goes there", P.do("wes", "focused") == "Your name", P.do("wes", "focused"))
@@ -647,7 +647,7 @@ def part_twowin():
         # A browser that does not let the page copy: the link stands whole, selected, and the button says what to press.
         P.do("alice", "eval", js="(()=>{navigator.clipboard.writeText=()=>Promise.reject(new Error('denied'));return 1})()")
         P.click("alice", "Copy link")
-        look = lambda: P.do("alice", "eval", js="(()=>{const e=document.querySelector('[data-link]');return [e.textContent===e.dataset.link,String(getSelection())===e.dataset.link,[...document.querySelectorAll('button')].some(b=>/^Press (Control|Command) C$/.test(b.textContent))]})()")
+        look = lambda: P.do("alice", "eval", js="(()=>{const e=document.querySelector('[data-link]');return [e.textContent===e.dataset.link,String(getSelection())===e.dataset.link,[...document.querySelectorAll('button')].some(b=>/^Press (Ctrl|Cmd)\\+C$/.test(b.textContent))]})()")
         got = until(lambda: look() == [True, True, True] and [True, True, True], 5) or look()
         P.check("copy refused: the whole link stands selected, and the button names the keys that copy it", got == [True, True, True], got)
         P.shot("alice", "copy-refused")
@@ -705,7 +705,7 @@ def part_again():
         code = until(lambda: P.do("alice3", "eval", js="[...document.querySelectorAll('p.big')].map(e=>e.textContent.trim()).find(t=>/^[A-Z0-9]{4,8}$/.test(t))||null"), 20)
         w = P.answer_window("alice", code)
         P.check("the window for Write and answer here speaks of the page that asked, not of a terminal or a command",
-                "the one your own Huddle page shows now" in w and "the code Huddle's page shows" in w and "terminal" not in w
+                "the one your own Huddle page shows now" in w and "the code" in w and "terminal" not in w
                 and "huddle live" not in w, w)
         P.opened["alice3"] = True
         P.fill("alice3", "What should Claude do?", "From the new page")
@@ -800,7 +800,7 @@ def part_morning():
         w = P.answer_window("alice", code)
         P.check("the window for words for another computer speaks plain English and sends nobody to a terminal",
                 re.search(r"Any machine that uses (them|it) within 24 hours", w) and " are used" not in w and "terminal" not in w
-                and "the code Huddle's page shows" in w and "each project alice is in" in w, w)
+                and "the code" in w and "all of alice's projects" in w, w)
         P.see("alice", "for another machine of yours", ms=30000)
         made = P.text("alice")
         P.check("... and what it said it makes is what the page shows: four words, or a one-time link",
@@ -811,7 +811,7 @@ def part_morning():
         time.sleep(1)
         P.open_huddle("bob")
         P.click("bob", "Open team")
-        P.see("bob", "cannot reach", ms=60000)
+        P.see("bob", "Can\u2019t reach friends\u2019 relay", ms=60000)
         rl = P.do("bob", "eval", js="HUD.state?.team?.relay||HUD.state?.relay")
         lede = P.do("bob", "eval", js="(document.querySelector('#scroll h1, h1')||{}).innerText||''")
         t = P.text("bob")

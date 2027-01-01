@@ -480,7 +480,7 @@ def part_rules():
                                input=json.dumps(pl).encode(), capture_output=True, timeout=60)
             return r.returncode, r.stdout.decode()
         P.click("alice", "Project", within="Navigation", withinRole="navigation")
-        P.click("alice", "Settings of api")
+        P.click("alice", "api settings: members, repositories, approval rules")
         P.see("alice", "Approval rules", ms=20000)
         t = P.text("alice")
         P.check("with no rule: nothing waits for anyone else, and Claude Code asks as its own settings say",
@@ -584,7 +584,7 @@ def part_end():
         P.check("alice's rules: commands wait", r["ok"], r)
         # anyone she lets approve may say yes, and she let nobody: the project's panel says so, once
         P.click("alice", "Project", within="Navigation", withinRole="navigation")
-        P.click("alice", "Settings of api")
+        P.click("alice", "api settings: members, repositories, approval rules")
         P.see("alice", "Approval rules", ms=20000)
         nobody = lambda: P.text("alice").count("matching calls will be auto-denied")
         until(lambda: nobody() > 0, 15)

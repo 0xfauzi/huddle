@@ -66,7 +66,7 @@ def walk(old):
         time.sleep(1)  # (a press just after a change of driver is not taken)
 
         send(P, "bob", "RUN: echo from-bob")
-        P.see("alice", "Do not allow", ms=20000)
+        P.see("alice", "Deny", ms=20000)
         P.check("what bob asks for waits for alice", "echo from-bob" in body(P, "alice"))
         time.sleep(1)
         P.click("alice", "Allow once")

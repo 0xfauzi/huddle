@@ -511,7 +511,7 @@ def part_team():
         P.click("alice", "Words match")
         P.confirm("alice")
         # the page comes back to the team, and the line under bob says it (design3 compare-done)
-        P.see("alice", "Words compared just now", ms=20000)
+        P.see("alice", "Verified just now", ms=20000)
         P.check("alice compares words with bob in the page", True)
         P.shot("alice", "compared")
 
@@ -587,7 +587,7 @@ def part_live():
         P.click("alice", "New project")
         P.fill("alice", "Project name", "api")
         P.fill("alice", "Repository (owner/name)", "acme/api")
-        P.click("alice", "Make api")
+        P.click("alice", "Create api")
         P.see("alice", "Just created.")
         # the panel's People: a teammate outside the project is a short line; pressing it adds them
         P.click("alice", "bob, not in api. Add bob")

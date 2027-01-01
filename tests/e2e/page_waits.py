@@ -192,7 +192,7 @@ def part_waits():
         if not until(lambda: js(P, "alice", "!!document.querySelector('#wtext9')?.offsetParent"), 10):
             raise Step("alice: Write to bob opened no write panel")
         time.sleep(1)
-        more = js(P, "alice", "(()=>{const m=[...document.querySelectorAll('#waits *')].find(e=>/^and one more:/i"
+        more = js(P, "alice", "(()=>{const m=[...document.querySelectorAll('#waits *')].find(e=>/^and one more/i"
                               ".test(e.getAttribute('aria-label')||'')&&e.textContent.trim()==='+1');return [!!m&&!!m.offsetParent&&m.getBoundingClientRect().width>0,"
                               "document.title]})()")
         P.check("at 720 with a panel open, the line says one more waits, as the title counts two",
@@ -222,12 +222,12 @@ def part_waits():
         P.see("alice", "Is the parser change ready to merge?", ms=30000)
         t = P.text("alice")
         P.check("one message from each one's agent: each is whole, and says whose agent wrote it and that it waits for her",
-                all(f"{p}\u2019s Claude Code wrote to your Claude Code in api-claude" in t for p in ("bob", "carol"))
+                all(f"{p}\u2019s Claude Code messaged your Claude Code in api-claude" in t for p in ("bob", "carol"))
                 and "Claude Code only sees this if you deliver it." in t, t[:1500])
         P.shot("alice", "held")
         # she says not now to carol's and keeps bob's
         js(P, "alice", "(()=>{const b=[...document.querySelectorAll('#map button,#waits button,button')].filter(b=>(b.textContent||b.getAttribute('aria-label'))==='Not now');"
-                       "const c=b.find(b=>{let e=b;while(e&&!/wrote to your/.test(e.innerText))e=e.parentElement;return e&&/parser change/.test(e.innerText)&&!/flaky/.test(e.innerText)});c.click();return 1})()")
+                       "const c=b.find(b=>{let e=b;while(e&&!/messaged your/.test(e.innerText))e=e.parentElement;return e&&/parser change/.test(e.innerText)&&!/flaky/.test(e.innerText)});c.click();return 1})()")
         P.see("alice", "Is the parser change ready to merge?", ms=20000, not_=True)
         P.check("the one she did not answer still waits, with its answers",
                 "The login test is flaky again." in P.text("alice") and "Deliver to Claude Code" in P.text("alice"),
@@ -448,7 +448,7 @@ def part_waits():
         P.fill("bob", "Message", "The parser test passes here.")
         P.click("bob", "Send to carol")
         P.see("bob", "Waits on your computer since", ms=30000)
-        P.see("bob", "It goes to carol when their computer is back.", ms=5000)
+        P.see("bob", "It goes to carol when their machine is back online.", ms=5000)
         P.check("bob's receipt says it waits on his computer until carol's is back, naming her", True)
         P.shot("bob", "away")
     except Step as e:

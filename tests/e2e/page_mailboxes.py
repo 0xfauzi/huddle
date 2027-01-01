@@ -200,7 +200,7 @@ def body():
     r = [row("alice", n) for n in ("review", "docs", "inbox", "cloud", "build")]
     P.check("after Huddle starts again, the same rows", all(r), r)
     # not running any more: why it cannot go live in plain words; what is behind it is one press away
-    t = codex_side("read its turns")
+    t = codex_side("still read its turns")
     P.check("a Codex session that does not run: what still works, no path, no jargon", "You can still read its turns" in t
             and plain(t), t)
     P.shot("alice", "codex")

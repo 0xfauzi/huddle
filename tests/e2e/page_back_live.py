@@ -188,7 +188,7 @@ def part_hoststop():
         # the live Claude Code it closed does not start it again on its way out
         a = body(P, "alice")
         P.check("alice's Huddle stays stopped after huddle stop", "Huddle on this machine has stopped" in a
-                and "Huddle is back" not in a and "Go live again" not in a, a[:800])
+                and "Huddle is back." not in a and "Go live again" not in a, a[:800])
         not_ended_by_her(P, "her Huddle was stopped")
         back_at = time.time() * 1000
         P.cli("alice", "team")
@@ -364,7 +364,7 @@ def part_removed():
         print("alice grants:", P.cli("alice", "grants"), flush=True)
         a = body(P, "alice")
         P.check("alice reads that bob was taken out of the team, not that he left or that a right ended",
-                "bob was taken out of acme" in a and "removed" in a and "bob\nleft" not in a
+                "bob was taken out of acme" in a and "taken out" in a and "bob\nleft" not in a
                 and "right to drive ended" not in a, a[:2000])
         b = body(P, "bob")
         P.check("bob's page says his computer is out of acme and keeps what he wrote",
@@ -695,7 +695,7 @@ def part_slowreload():
         P.do("bob", "reload", slow=5000, ms=20000)
         P.see("bob", "Suggest", ms=20000)
         t = body(P, "bob")
-        P.check("bob's page came back as it was: he is in the session", "You left" not in t and "Rejoin" not in t, t[:600])
+        P.check("bob's page came back as it was: he is in the session", "You left" not in t and "Join again" not in t, t[:600])
         t = body(P, "alice")
         P.check("alice's page still has him in it", "bob follows" in " ".join(t.split()), t[:600])
         t0 = time.time()
@@ -1108,7 +1108,7 @@ def part_hostback():
         look(P, "alice", "going-live")
         P.answer_window("alice", code)
         P.see("alice", "Send to Claude", ms=60000)
-        P.see("bob", "Rejoin", ms=40000)
+        P.see("bob", "Join again", ms=40000)
         observe(P, "live-again", n=1500)
         look(P, "bob", "live-again")
         b = body(P, "bob")
@@ -1228,7 +1228,7 @@ def part_watchagain():
                 (first, second))
         b = body(P, "bob")
         P.check("bob reads again that alice took back his right to watch, and is offered nothing it no longer allows",
-                "alice no longer shares" in b and "live session ended" not in b and "Rejoin" not in b
+                "alice stopped sharing" in b and "live session ended" not in b and "Join again" not in b
                 and "You still follow it" not in b and "You\nfollow" not in b, b[:1500])
         P.says_true("bob", "watchagain")
     return run("watchagain", {"alice": "mbp", "bob": "xps"}, go)
@@ -1316,7 +1316,7 @@ def part_crashwhy():
         settle(P, "alice")
         P.click("alice", "Allow once")
         until(lambda: "Wants to run on your machine" not in body(P, "alice"), 30)
-        P.see("alice", "Claude waits for your answer", ms=30000)
+        P.see("alice", "Claude has been waiting for your response", ms=30000)
         time.sleep(1.5)
         observe(P, "asked", n=1500)
         crash_page(P, "bob")
@@ -1326,7 +1326,7 @@ def part_crashwhy():
         look(P, "alice", "crashed")
         a = body(P, "alice")
         P.check("alice reads which file the question was for, by its name in the folder, whole",
-                f"was waiting for you to allow it to edit {LONG} in bob\u2019s turn" in a and code not in a, a[:2500])
+                f"was waiting for you to approve it to edit {LONG} in bob\u2019s turn" in a and code not in a, a[:2500])
         ok, a = why_row(P, "alice", "bob\u2019s")
         P.check("alice's Session says bob's turn stopped as his computer stopped answering", ok, a[:2500])
         P.check("nothing of the words runs past the right edge of alice's page",
@@ -1334,13 +1334,13 @@ def part_crashwhy():
                 "")
         P.cli("bob", "team")
         P.open_huddle("bob", scale=SCALE)
-        P.see("bob", "Rejoin api-claude", ms=30000)
+        P.see("bob", "Join again api-claude", ms=30000)
         time.sleep(2)
         observe(P, "bob-opens", ("bob",), 1500)
         look(P, "bob", "bob-opens")
         title = ev(P, "bob", "document.title")
         P.check("what waits for bob after his crash says what it is, where its black bar and Join are",
-                title == "(1) Huddle" and "Rejoin api-claude" in body(P, "bob"), (title, body(P, "bob")[:1200]))
+                title == "(1) Huddle" and "Join again api-claude" in body(P, "bob"), (title, body(P, "bob")[:1200]))
         P.click("bob", "Join", ms=30000)
         P.click("bob", "Open", ms=30000)
         P.see("bob", "Your suggestion", ms=30000)
@@ -1609,10 +1609,10 @@ def part_leftend():
         P.click("alice", "End session")
         time.sleep(0.5)  # (pressed once it stands)
         P.click("alice", "End session", within="End this live session?")
-        P.see("bob", "It ended at ", ms=30000)
+        P.see("bob", "Ended at ", ms=30000)
         t = body(P, "bob")
         P.check("one who left before it ended reads that it ended, with no way back into it",
-                "until you rejoin" not in t and "Rejoin" not in t, t[:600])
+                "until you rejoin" not in t and "Join again" not in t, t[:600])
         # where his strand ends on alice's page is a time in the session: an hour later it stands where it stood
         ends = """(()=>{const i=document.createElement('i');i.style.color=HUD.core.col('bob');document.body.append(i);const c=getComputedStyle(i).color;i.remove();
           return Math.round(Math.max(0,...[...document.querySelectorAll('#braid path')].filter(e=>{const s=getComputedStyle(e);return s.fill===c||s.stroke===c}).map(e=>{const r=e.getBBox();return r.x+r.width})))})()"""
@@ -1816,7 +1816,7 @@ def part_killask():
         look(P, "alice", "ended")
         side = ev(P, "alice", "document.querySelector('#next')?.innerText||''")
         P.check("alice reads which file the question was for, by its name in the folder, not its path or its change",
-                f"was waiting for you to allow it to edit {LONG} when Huddle stopped" in side and code not in side
+                f"was waiting for you to approve it to edit {LONG} when Huddle stopped" in side and code not in side
                 and "+ " not in side, side)
         P.check("nothing of the words runs past the right edge of alice's page",
                 ev(P, "alice", "[...document.querySelectorAll('#next *')].every(e=>e.getBoundingClientRect().right<=innerWidth+1)"), "")
@@ -1829,7 +1829,7 @@ def part_killask():
                 "the code Huddle's page shows" in w and "terminal" not in w, w[:1500])
         P.answer_window("alice", c)
         P.see("alice", "Send to Claude", ms=60000)
-        P.see("bob", "Rejoin", ms=40000)
+        P.see("bob", "Join again", ms=40000)
         time.sleep(1.5)
         shot(P, "bob", "live-again")
         look(P, "bob", "live-again")

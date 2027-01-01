@@ -83,7 +83,7 @@ def back(P, who):
     """Out of the session: in again from the page."""
     if not until(lambda: re.search(r"\bJoin again\b|\bJoin\b", P.text(who)), 20):
         raise Step(f"{who} finds no way back in:\n" + P.text(who)[:1500])
-    P.click(who, "Rejoin" if "Rejoin" in P.text(who) else "Join", loose=True)
+    P.click(who, "Join again" if "Join again" in P.text(who) else "Join", loose=True)
 
 
 def claude_was_here(P, who, folder):

@@ -36,15 +36,15 @@ def ask_bob(P, words):
 
 def asked_back(P):
     """One who left and is asked in again has one way back in, and either way of joining answers who asked."""
-    for n, way in enumerate(("Look", "Rejoin")):
+    for n, way in enumerate(("Look", "Join again")):
         words = f"once more, {n + 1}"
         P.click("bob", "Leave")
         P.see("bob", "You left at", ms=15000)
         P.check("bob left: Join again is the way back in", until(lambda: "Join again" in P.text("bob"), 15), P.text("bob")[:600])
         P.check("bob reads in the side that alice asks again", ask_bob(P, words), P.text("bob")[:600])
         side = L.ev(P, "bob", "document.querySelector('#todo').innerText")
-        P.check("asked in again: Look, and no Join again beside it", "Look" in side and "Rejoin" not in side, side)
-        if way == "Rejoin":
+        P.check("asked in again: Look, and no Join again beside it", "Look" in side and "Join again" not in side, side)
+        if way == "Join again":
             P.click("bob", "In 10 minutes", ms=10000)
             P.check("put off: Join again is there", until(lambda: "Join again" in P.text("bob"), 15), P.text("bob")[:600])
         L.ev(P, "bob", SIDE)

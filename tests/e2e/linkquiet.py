@@ -75,7 +75,7 @@ def one(how, so, secs, done, ready, parts):
         took = time.time() - t
         P.check(f"{how}: alice's Huddle stopped dead, and bob read it within three seconds", said and took <= 3, f"{took:.1f} s")
         print(f"  {how}: read after {took:.2f} s", flush=True)
-        P.check(f"{how}: bob is not offered to join again meanwhile", "Rejoin" not in P.text("bob"), P.text("bob")[:600])
+        P.check(f"{how}: bob is not offered to join again meanwhile", "Join again" not in P.text("bob"), P.text("bob")[:600])
         time.sleep(2)
         os.kill(pid, signal.SIGCONT)
         P.check(f"{how}: once alice's computer answers, bob is in the session again", until(lambda: SAYS not in P.text("bob") and "Suggest" in P.text("bob"), 20),

@@ -119,7 +119,7 @@ def main():
         P.check("(b) bob sees nothing of alice's next turn", "PELICAN" not in P.text("bob"), P.text("bob")[:800])
         # Asking to look again (joining cannot work without the right), pressed through to alice's yes.
         P.check("(b) bob is offered Ask to look again, not Join again",
-                "Ask to look again" in P.text("bob") and "Rejoin" not in fp.buttons(P, "bob"), fp.buttons(P, "bob"))
+                "Ask to look again" in P.text("bob") and "Join again" not in fp.buttons(P, "bob"), fp.buttons(P, "bob"))
         P.click("bob", "Ask alice to look at web-claude together")
         P.click("bob", "Ask alice", ms=10000)
         P.check("alice's band: bob asks to look, 1 share it", ap.wait_cap("alice", "share it", 30), ap.cap("alice")[-800:])
@@ -141,7 +141,7 @@ def main():
         ps.until(lambda: "alice no longer shares" in P.text("bob") or None, 30)
         P.in_terminal("alice", "grant", "--project", "web", "bob", "watch-full", "--for", "1m")
         t_g = time.time()
-        P.click("bob", "Rejoin", ms=30000)
+        P.click("bob", "Join again", ms=30000)
         P.check("(c) bob is in again under the one-minute right",
                 ps.until(lambda: ("Leave" in fp.buttons(P, "bob")) or None, 30), P.text("bob")[:600])
         over = ps.until(lambda: "has expired" in P.text("bob") or None, 120)

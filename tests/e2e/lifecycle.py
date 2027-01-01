@@ -330,7 +330,7 @@ try:
     check("alice starts acme from the page", s == 200 and r.get("team") == "acme" and r.get("person") == "alice", r)
     stayed(A, r, old, "start")
     check("the browser's page, which did not ask for it, goes on to the team by itself",
-          B.wait("alice", "document.body.innerText.includes('acme has started')", 20)
+          B.wait("alice", "document.body.innerText.includes('acme is ready')", 20)
           and not B.js("alice", "document.body.innerText.includes('has stopped')"),
           B.js("alice", "document.body.innerText.slice(0,3000)"))
     s, t = A.get("/api/team")

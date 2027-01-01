@@ -248,13 +248,13 @@ try:
     left = lambda: L.ev(P, "bob", "document.body.innerText") or ""
     check("bob's page says when he left", until(lambda: re.search(r"You left at \d\d:\d\d", left()), 15), left()[:900])
     check("bob's page keeps the turns", "HOLD: six" in left() and "Say a-kept" in left(), left()[:1500])
-    check("bob's page offers to come back", "Rejoin" in left(), left()[:900])
+    check("bob's page offers to come back", "Join again" in left(), left()[:900])
     time.sleep(10)
     check("ten seconds later his page still says so, with the turns and Join again",
-          re.search(r"You left at \d\d:\d\d", left()) and "Say a-kept" in left() and "Rejoin" in left()
+          re.search(r"You left at \d\d:\d\d", left()) and "Say a-kept" in left() and "Join again" in left()
           and "Follow it" not in left(), left()[:1500])
     shots("left")
-    P.click("bob", "Rejoin")
+    P.click("bob", "Join again")
     check("bob is back in", until(lambda: "Your suggestion" in view("bob"), 20), view("bob")[:900])
     # 10. alice ends the session: bob's turned-down suggestion still says so, never that it waits.
     P.click("alice", "End session")

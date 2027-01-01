@@ -305,7 +305,7 @@ try:
 
     # 3. Refusals: nothing is stored, nothing is sent.
     out = in_terminal("alex", ["grant", "carol", "watch-full", "--session", S])
-    check("a grant for carol, not verified, is refused", "unverified" in out and "enter this code" not in out, out)
+    check("a grant for carol, not verified, is refused", "not verified" in out and "enter this code" not in out, out)
     out = in_terminal("alex", ["grant", "dave", "watch-full", "--project", "api"])
     check("a grant for dave, outside the project, is refused", "has no machine in project api" in out
           and "enter this code" not in out, out)

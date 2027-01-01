@@ -64,7 +64,7 @@ def run(P):
     P.shot("alice", "writing-shown"); P.shot("bob", "writing-shown")
     # 3. alice, who drives, takes bob's words in.
     ev(P, "alice", "(()=>{const t=document.querySelector('#msg');t.focus();t.select();document.execCommand('insertText',false,'Fix line 11 so it');return 1})()")
-    P.click("alice", "Take in")
+    P.click("alice", "Pull in")
     v = ev(P, "alice", "document.querySelector('#msg').value")
     P.check("Take in puts bob's words in alice's box", v.endswith(WORDS + " instead of calling again"), v)
     # 4. alice writes together; both type at once under delay and loss.
@@ -147,10 +147,10 @@ def draft():
                 P.check(f"{other}'s computer asleep: {who}'s page never calls its Huddle too old", not old, (old or "")[-500:])
                 P.check("... and says what is so", said, P.text(who)[-500:])
                 if who == "bob":  # (long asleep, the link is said lost: he joins again)
-                    until(lambda: "Rejoin" in P.text("bob") or "not connected now" not in P.text("bob"), 30)
+                    until(lambda: "Join again" in P.text("bob") or "not connected now" not in P.text("bob"), 30)
                     time.sleep(2)
-                    if "Rejoin" in P.text("bob"):
-                        P.click("bob", "Rejoin")
+                    if "Join again" in P.text("bob"):
+                        P.click("bob", "Join again")
                         until(lambda: "Suggest to alice" in P.text("bob"), 20)
         except Exception as e:
             P.check("ran", False, f"{type(e).__name__}: {e}")
@@ -161,7 +161,7 @@ def draft():
         P = Older("draft-old", {"alice": "mbp", "bob": "xps"})
         try:
             L.live_pair(P, drive=False)
-            P.check("bob's Huddle too old: alice reads so", until(lambda: "bob\u2019s Huddle is too old to show words as they are written" in P.text("alice"), 15), P.text("alice")[-600:])
+            P.check("bob's Huddle too old: alice reads so", until(lambda: "bob\u2019s Huddle version is too old for live drafts" in P.text("alice"), 15), P.text("alice")[-600:])
             P.check("... and not that he is not connected", "not connected" not in P.text("alice"))
             P.shot("alice", "bob-old")
         except Exception as e:

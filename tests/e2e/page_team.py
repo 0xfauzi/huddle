@@ -440,7 +440,7 @@ def part_computer():
         P.check("activity disabled", until(lambda: re.search(r"capture\s*=\s*false", c()), 10), c())
         # the rare ones
         P.click("alice", "Network, storage & leaving")
-        P.click("alice", "Local storage")
+        P.click("alice", "Local retention")
         number(P, "alice", "Days kept", 7)
         P.check("activity kept 7 days", until(lambda: re.search(r"keep_days\s*=\s*7\b", c()), 10), c())
         number(P, "alice", "Events kept", 20000)
@@ -472,7 +472,7 @@ def part_computer():
         P.do("alice", "eval", js="HUD.nav.place('computer')")
         P.click("alice", "Exclude a folder")
         os.makedirs(os.path.join(P.home("alice"), "private"), exist_ok=True)
-        P.fill("alice", "A folder\u2019s full path", os.path.join(P.home("alice"), "private"))
+        P.fill("alice", "Folder path", os.path.join(P.home("alice"), "private"))
         P.click("alice", "Exclude")
         P.see("alice", "Huddle is starting again", not_=True, ms=60000)
         P.see("alice", "stay off the network", ms=60000)
@@ -491,7 +491,7 @@ def part_computer():
         got = {k: setting(P, "alice", k) for k in names}
         vals = P.do("alice", "eval", js=NUMS)
         P.click("alice", "Network, storage & leaving")
-        P.see("alice", "Write a debug log")
+        P.see("alice", "Enable debug logging")
         t += P.text("alice")
         got["Debug log"] = setting(P, "alice", "Debug log")
         P.click("alice", "What this computer keeps")
@@ -710,7 +710,7 @@ def part_nowindow():
                 and t.count("which can\u2019t open on this machine") == 1,
                 [t[max(0, m.start() - 200):m.end()] for m in re.finditer("which can\u2019t open on this machine", t)] or t[-1500:])
         number(P, "alice", "Days kept", 30)
-        P.see("alice", "30 is not kept: from 1 to 14 days.")  # said under its sentence, in words
+        P.see("alice", "30 isn\u2019t valid: enter a number from 1 to 14 days.")  # said under its sentence, in words
         P.check("a number that shows teammates more cannot go above what it is",
                 not re.search(r"\[activity\][^\[]*keep_days\s*=\s*30", conf(P, "alice")), conf(P, "alice"))
         number(P, "alice", "Days kept", 5)
@@ -786,7 +786,7 @@ def part_five():
                 held)
         st = W.do("alice", "eval", js="[...document.querySelectorAll('#team .tm-fl')].map(e=>e.innerText.replace(/\\s+/g,' '))")
         W.check("Team: a file changed in two sessions says who changed it",
-                st and any(re.search(r"changed by (you|\w+) and (you|\w+)", x) for x in st)
+                st and any(re.search(r"edited by (you|\w+) and (you|\w+)", x) for x in st)
                 and not any("edited by both" in x for x in st), st)
         W.check("Team: the team's button says its name whole",
                 W.B("count", "alice", role="button", name="acme, 5 people, 4 here", exact=True).get("value") == 1)
@@ -1271,7 +1271,7 @@ def part_small():
         W.do("ana", "eval", js="HUD.nav.project('plants'); HUD.core.openSide({p9: 'plants'})")
         W.see("ana", "Approval rules")
         W.do("ana", "eval", js="document.querySelector('#side [data-k=\"pn:luis\"]').click()")
-        side = until(lambda: (lambda t: t if "may approve" in t else None)(
+        side = until(lambda: (lambda t: t if "can approve" in t else None)(
             W.do("ana", "eval", js="document.querySelector('#side')?.innerText || ''") or ""), 10) or ""
         W.check("ana's project panel: luis, pressed, says what he may do in plants",
                 "luis can watch all of plants in full" in side and "luis can approve commands in all of plants" in side
@@ -1329,7 +1329,7 @@ def part_names():
         W.see("alice", "revoked 18:52")
         geo = W.do("alice", "eval", js="""(() => { const st = document.querySelector('.rg-stage'), sb = st.getBoundingClientRect();
           const now = st.querySelector('.tm-now, line.tm-now'); const nx = now ? now.getBoundingClientRect().left : null;
-          const w = [...st.querySelectorAll('.rg-end')].find(e => /taken back 18:52/.test(e.textContent));
+          const w = [...st.querySelectorAll('.rg-end')].find(e => /revoked 18:52/.test(e.textContent));
           const g = w && st.querySelector(`.rg-th[data-g="${w.dataset.ge}"] .rg-band`); const b = g && g.getBoundingClientRect();
           const cut = w && st.querySelector(`.rg-cut[data-g="${w.dataset.ge}"]`); const c = cut && cut.getBoundingClientRect();
           return {now: nx, words: w && w.getBoundingClientRect().right, band: b && [b.left, b.right, b.top], cut: c && [c.left, c.top + 5]}; })()""")
@@ -1509,7 +1509,7 @@ def part_out():
         P.check("bob's Team: carol's ended session is called web-claude, never by the project's name",
                 "web-claude" in t and not re.search(r"\b(?<!every session )(in|works in) web(?![-\w])", t), t[:900])
         P.check("bob's Team: who took dana out and when, as a person says it",
-                re.search(r"taken out by alice at \d\d:\d\d\b", t) is not None and "at yesterday" not in t and "at today" not in t, t[:900])
+                re.search(r"Their timeline ends where alice removed them\.", t) is not None and "at yesterday" not in t and "at today" not in t, t[:900])
         lab = P.B("eval", "bob", js="[...document.querySelectorAll('#team button,#team .lb,#team .tm-lb')].map(e=>e.getAttribute('aria-label')||'').filter(x=>/session/.test(x))").get("value") or []
         P.check("bob's Team: no session is labelled by its project", not any(re.search(r"session web(?![-\w])", x) for x in lab), lab)
         P.shot("bob", "out-team-bob")

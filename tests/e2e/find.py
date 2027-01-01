@@ -73,7 +73,7 @@ def main():
         P.open_huddle("alice", scale=2)
         P.click("alice", "Find", ms=30000)
         P.see("alice", "This machine keeps")
-        P.check("with nothing kept yet the screen says it holds nothing", "It holds nothing" in say(P), say(P))
+        P.check("with nothing kept yet the screen says it holds nothing", "Indexed locally: nothing" in say(P), say(P))
         P.shot("alice", "nothing-kept")
         ca, cb = S.checkout(P, "alice"), S.checkout(P, "bob")
         cs = S.checkout(P, "bob", "secret")  # acme/secret: in no project
@@ -108,7 +108,7 @@ def main():
         P.check("bob finds the message alice wrote him, by a word of it",
                 [x.get("kind") for x in r.get("hits", [])] == ["message"], kinds(r))
         out = P.cli("alice", "find", "zebrafishes")
-        P.check("the terminal says no match and what is recorded", "No match" in out and "recorded" in out, out)
+        P.check("the terminal says no match and what is recorded", "No matches across 1 turns" in out, out)
 
         # 2. In the page.
         P.fill("alice", "Search prompts, replies, changes, and messages", WORD)
@@ -139,7 +139,7 @@ def main():
                 td and any("billing.rs" in x for x in td) and "stay private unless you join" in P.text("alice"), td)
         P.click("alice", "Find")
         P.fill("alice", "Search prompts, replies, changes, and messages", WORD)
-        P.see("alice", "1 match, in what was asked or answered")
+        P.see("alice", "1 match, in prompts & replies")
         P.do("alice", "press", key="ArrowDown")
         P.do("alice", "press", key="Enter")
         P.see("alice", "make login keep the session", ms=20000)
@@ -148,12 +148,12 @@ def main():
         P.do("alice", "press", key="Escape")
         P.see("alice", "Not live", ms=10000)
         P.do("alice", "press", key="Escape")
-        P.see("alice", "1 match, in what was asked or answered", ms=10000)
+        P.see("alice", "1 match, in prompts & replies", ms=10000)
         v = P.do("alice", "eval", js="document.querySelector('.sr9q')?.value")
         P.check("Escape comes back to the same results", v == WORD, v)
         P.fill("alice", "Search prompts, replies, changes, and messages", "zebrafishes")
         P.see("alice", "No matches for")
-        P.check("a word that is nowhere says no match with what is recorded", "1 turn asked and answered" in say(P), say(P))
+        P.check("a word that is nowhere says no match with what is recorded", "(1 turn," in say(P), say(P))
 
         # 3. bob is taken out of api: nothing of alice's work there is in his search any more.
         r = S.until(lambda: (lambda v: v if any(x.get("person") == "alice" for x in v.get("hits", [])) else None)(

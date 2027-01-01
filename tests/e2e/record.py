@@ -53,7 +53,7 @@ def run():
         P.click("alice", "End session", within="End this live session?")
         for who in ("alice", "bob"):
             P.click(who, "View summary", ms=20000)
-            P.check(f"{who} reads the record", until(lambda: "Counted from what happened" in P.text(who), 10))
+            P.check(f"{who} reads the record", until(lambda: "Generated from session events" in P.text(who), 10))
         rec = L.ev(P, "bob", "[...HUD.rec9.recs.values()].map(v=>v.rec&&v.rec.text).filter(Boolean)[0]||''")
         P.check("the record's text names turns, decision and computer",
                 all(w in rec for w in ("Turns: alice 2", f"Decided: {DECIDED} (alice", "kept on xps.")), rec)
