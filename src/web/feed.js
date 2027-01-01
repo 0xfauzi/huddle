@@ -86,7 +86,9 @@ const newest=P=>{let m=0;if(P)for(const r of rows(P))if(r.max>m)m=r.max;return m
 const unseen=P=>{let n=0;for(const r of rows(P))if(r.max>ui.seen)n++;return n};
 F.unseen=()=>{const P=cur();return P?unseen(P):0};
 function settle(){if(!LIST)return;const P=cur();if(!P)return;
- if(ui.follow&&!ui.hold){LIST.scrollTop=LIST.scrollHeight;if(ui.shown)ui.seen=newest(P)}
+ if(ui.follow&&!ui.hold)LIST.scrollTop=LIST.scrollHeight;
+ /* what stands at the list's end, in sight, is seen: also under a pointer that has rested on it since before it came */
+ if(ui.follow&&(ui.shown||ui.hold)&&atEnd())ui.seen=newest(P);
  note(P)}
 function note(P){if(!NOTE||!P)return;/* the list is let go of as another screen opens: no project is shown then */const n=unseen(P);
  put(NOTE,[h('span',{},...(ui.follow&&!ui.hold?[]

@@ -70,6 +70,8 @@ const A = {
   await until(() => p.evaluate(() => !!document.querySelector('#feed9 .hap9l')), 10);
 
   // ---- following the newest, and holding still when scrolled up ----
+  // the pointer rests on the list from before they come, as after a press in it
+  await p.locator('#feed9 .hap9l').hover();
   for (let i = 0; i < 20; i++) { A.edit('bob', 'b1', DIRS.bob, `src/b${i}.ts`); A.prompt('alice', 'a1', DIRS.alice, `step ${i}`); }
   await until(async () => /step 19/.test(await acct()), 30);
   const atEnd = () => p.evaluate(() => { const l = document.querySelector('#feed9 .hap9l'); return l.scrollHeight - l.scrollTop - l.clientHeight < 6; });
@@ -77,6 +79,7 @@ const A = {
   check('what bob\u2019s session did within a minute is one line, not twenty', bobs >= 1 && bobs <= 2, String(bobs));
   check('every prompt line has its words, also when many come at once', !/ asked .+ something\s*$/m.test(await acct()), await acct());
   check('the account follows the newest', await until(atEnd, 10), '');
+  check('with the pointer on it, lines in sight at its end are not called new', await until(async () => !/new below/.test(await text('#feed9 .hap9t')), 5), await text('#feed9 .hap9t'));
   await p.locator('#feed9 .hap9l').hover();
   await p.mouse.wheel(0, -2000);
   await p.mouse.move(5, 5);
