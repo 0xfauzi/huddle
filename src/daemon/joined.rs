@@ -163,6 +163,8 @@ pub(super) struct GuestSide {
     /// The join ended because the link to the host's machine closed (its computer asleep, the network gone), not by
     /// the host: it is asked again, once, when the link is back.
     link_lost: bool,
+    /// The host's computer has not answered for a few seconds, the link still there (`net::beats`).
+    quiet: bool,
     /// Asked again after `link_lost`: the host's answer sends what was not answered.
     rejoining: bool,
 }
@@ -843,6 +845,7 @@ impl Daemon {
             ));
             v.back_soon = true;
             g.link_lost = true;
+            g.quiet = false;
             g.rejoining = false;
             let session = g.session.clone();
             let note = format!(
@@ -1562,6 +1565,7 @@ impl Daemon {
                 sent: HashMap::new(),
                 unanswered: HashMap::new(),
                 link_lost: false,
+                quiet: false,
                 rejoining: false,
             });
             before
@@ -1621,6 +1625,29 @@ impl Daemon {
         st.as_guest
             .as_ref()
             .is_some_and(|g| g.origin == *origin && g.session == session && g.view.as_ref().is_some_and(|v| !v.joined))
+    }
+
+    /// Whether this machine is in a session hosted on `peer` now.
+    pub fn guest_of(&self, peer: &EndpointId) -> bool {
+        let st = self.joined.lock().unwrap();
+        st.as_guest.as_ref().is_some_and(|g| g.origin == *peer && g.view.as_ref().is_some_and(|v| v.joined))
+    }
+
+    /// The computer that hosts the session this machine is in does not answer, or answers again.
+    pub fn host_quiet(&self, peer: &EndpointId, quiet: bool) {
+        {
+            let mut st = self.joined.lock().unwrap();
+            let Some(g) = st.as_guest.as_mut().filter(|g| g.origin == *peer && g.quiet != quiet) else { return };
+            g.quiet = quiet;
+        }
+        log(&format!("{} {}", peer.fmt_short(), if quiet { "does not answer" } else { "answers again" }));
+        self.live_changed.notify_waiters();
+    }
+
+    /// Whether the host of `session` on `origin`, which this machine is in, does not answer now.
+    pub(super) fn host_is_quiet(&self, origin: &EndpointId, session: &str) -> bool {
+        let st = self.joined.lock().unwrap();
+        st.as_guest.as_ref().is_some_and(|g| g.origin == *origin && g.session == session && g.quiet)
     }
 
     /// Forgets this machine's join through `conn`, telling the host's machine.

@@ -6,9 +6,10 @@ Two people against real daemons, with Huddle's stand-in for Claude Code:
 bob watches alice's live session and suggests something: his words leave the box, go to the side and are never read in
 two places at once. He leaves, and leaves again after the next turn: on alice's page his strand breaks off and does not first fall together to a dot. He
 joins again and alice ends it: bob's page says how it ended once, never first in other words, and never that the
-session runs live again; alice's page has nothing under the end's words that is pushed down later.
+session runs live again; on alice's page Go live again comes with the words that it ended, and no strand moves nearer another (also where the two write together).
 """
 import os, sys, time
+from concurrent.futures import ThreadPoolExecutor
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import page_story as S
@@ -23,7 +24,8 @@ if(c.visibility==='hidden'||c.display==='none'||+c.opacity<.5)return false}retur
 const read=()=>{const it=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);let n=0;while(it.nextNode()){const t=it.currentNode;if(t.data.includes(%r)&&!t.parentNode.closest('[aria-live],.sr')&&vis(t.parentNode))n++}
 if(document.querySelector('#msg')?.value.includes(%r))n++;
 const big=document.querySelector('#next .big'),go=[...document.querySelectorAll('#todo button')].find(b=>b.textContent==='Go live again');
-F.push({n,big:big&&vis(big)?big.textContent:null,all:document.querySelector('#map').innerText.includes('live again.'),go:go&&vis(go)?Math.round(go.getBoundingClientRect().top-document.querySelector('#ends').getBoundingClientRect().bottom):null});
+const rows=[...document.querySelectorAll('#ends .end>b')].map(e=>{const r=e.getBoundingClientRect();return r.top+r.height/2}).sort((a,b)=>a-b);
+F.push({n,rows:rows.slice(1).map((y,i)=>Math.round(y-rows[i])).join(),big:big&&vis(big)?big.textContent:null,all:document.querySelector('#map').innerText.includes('live again.'),go:go&&vis(go)?Math.round(go.getBoundingClientRect().top-document.querySelector('#ends').getBoundingClientRect().bottom):null});
 if(!stop9)requestAnimationFrame(read)};requestAnimationFrame(read)})(),1""" % (WORDS, WORDS)
 
 # every frame: the length of bob's strand on alice's page (the widest thing drawn in his colour)
@@ -43,6 +45,40 @@ def spread(xs):
         if x is not None and (not out or out[-1] != x):
             out.append(x)
     return out
+
+
+def ended(P):
+    P.click("alice", "End session")
+    for x in ("alice", "bob"):
+        L.ev(P, x, WATCH)
+    P.click("alice", "End it")
+    P.see("bob", "alice ended it", ms=15000)
+    time.sleep(3)
+    a, b = frames(P, "alice"), frames(P, "bob")
+    said = spread(f["big"] for f in b)
+    P.check("bob reads how it ended once, in the words that stay", len(said) == 1 and said[0].startswith("alice ended it"), said)
+    P.check("and never that it runs live again", not any(f["all"] for f in b))
+    go = spread(f["go"] for f in a)
+    P.check("alice's Go live again comes where it stays", go and max(go) - min(go) <= 24, go)
+    P.check("and it is there in the very frame that says so", a and all(f["go"] is not None for f in a if f["big"]), [(f["big"], f["go"]) for f in a if f["big"]][:3])
+    for who, fs in (("alice", a), ("bob", b)):
+        rows = spread(f["rows"] for f in fs)
+        P.check(f"{who}: the strands stand as far apart after it ended as before", len(rows) == 1, rows)
+
+
+def together():
+    """The end again, where the two write together: the strands stand further apart there."""
+    P = S.Part("page_live_motion_both", {"alice": "mbp", "bob": "xps"}, write=True)
+    try:
+        L.live_pair(P, drive=False)
+        time.sleep(1)
+        ended(P)
+    except Exception as e:
+        P.check("no step failed", False, f"{type(e).__name__}: {e}")
+        for w in P.opened:
+            P.shot(w, "failed")
+    P.finish()
+    return P
 
 
 def run():
@@ -75,18 +111,7 @@ def run():
             P.click("bob", "Join again", ms=15000)
             until(lambda: "Leave" in P.text("bob"), 20)
             time.sleep(2)
-        P.click("alice", "End session")
-        for x in ("alice", "bob"):
-            L.ev(P, x, WATCH)
-        P.click("alice", "End it")
-        P.see("bob", "alice ended it", ms=15000)
-        time.sleep(3)
-        a, b = frames(P, "alice"), frames(P, "bob")
-        said = spread(f["big"] for f in b)
-        P.check("bob reads how it ended once, in the words that stay", len(said) == 1 and said[0].startswith("alice ended it"), said)
-        P.check("and never that it runs live again", not any(f["all"] for f in b))
-        go = spread(f["go"] for f in a)
-        P.check("alice's Go live again comes where it stays", go and max(go) - min(go) <= 24, go)
+        ended(P)
     except Exception as e:
         P.check("no step failed", False, f"{type(e).__name__}: {e}")
         for w in P.opened:
@@ -96,9 +121,10 @@ def run():
 
 
 if __name__ == "__main__":
-    P = run()
-    bad = [n for n, ok, *_ in P.results if not ok]
-    print(f"\n{len(P.results) - len(bad)}/{len(P.results)} checks passed" + (f"; failed: {bad}" if bad else ""))
+    with ThreadPoolExecutor() as pool:
+        R = [r for f in [pool.submit(run), pool.submit(together)] for r in f.result().results]
+    bad = [n for n, ok, *_ in R if not ok]
+    print(f"\n{len(R) - len(bad)}/{len(R)} checks passed" + (f"; failed: {bad}" if bad else ""))
     if not bad and os.environ.get("HUDDLE_E2E_KEEP") != "1":
         import shutil
         shutil.rmtree(S.TOP, ignore_errors=True)

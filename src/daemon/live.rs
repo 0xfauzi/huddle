@@ -3288,6 +3288,7 @@ impl Daemon {
                     acting,
                     others_act: acts.is_some() && !acting,
                     lost: false,
+                    quiet: false,
                     left_at: None,
                     left_closed: false,
                     left_for: None,
@@ -3329,6 +3330,7 @@ impl Daemon {
                     l.guest.origin.map(|o| (o, l.guest.session.clone()))
                 };
                 let ended_there = joined_of.as_ref().is_some_and(|(o, s)| self.join_ended_with(o, s));
+                let quiet = joined_of.as_ref().is_some_and(|(o, s)| self.host_is_quiet(o, s));
                 let mine = joined_of.as_ref().map(|(_, s)| self.guest_mine(s)).unwrap_or_default();
                 let takes_out = joined_of.as_ref().is_some_and(|(o, s)| self.guest_takes_out(o, s));
                 let l = self.live.lock().unwrap();
@@ -3343,6 +3345,7 @@ impl Daemon {
                     let lost = !ended && g.left.is_none() && (g.lost(now()) || ended_there);
                     return Ok(LivePage {
                         lost,
+                        quiet: quiet && !ended && g.left.is_none(),
                         left_at: g.left.filter(|_| !ended).map(|(at, _)| at),
                         left_closed: g.left.is_some_and(|(_, closed)| closed),
                         left_for: g.left_for.clone().filter(|_| !ended && g.left.is_some()),
@@ -5050,9 +5053,18 @@ pub(crate) mod tests {
         }
         w.b.live.lock().unwrap().guest.heard -= 10 * live::LOST_AFTER_MS;
         assert!(!w.b.live_page(None, None, 0).unwrap().lost);
+        // Her computer does not answer (`net::beats`): said at once, and the link is not given up yet; what bob writes
+        // goes into it.
+        w.b.host_quiet(&w.a.key.public(), true);
+        let page = w.b.live_page(None, None, 0).unwrap();
+        assert!(page.quiet && !page.lost && !page.ended);
+        w.b.host_quiet(&w.a.key.public(), false);
+        assert!(!w.b.live_page(None, None, 0).unwrap().quiet);
+        w.b.host_quiet(&w.a.key.public(), true);
         // The link closing ends the join from alice's side: gone at once, beat or not.
         w.b.joined_link_closed(&w.a.key.public(), B_LINK);
-        assert!(w.b.live_page(None, None, 0).unwrap().lost);
+        let page = w.b.live_page(None, None, 0).unwrap();
+        assert!(page.lost && !page.quiet);
     }
 
     #[tokio::test]

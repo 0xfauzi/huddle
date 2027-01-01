@@ -62,6 +62,7 @@ agent_keys.py
 mod.py
 restart.py
 linkmove.py
+linkquiet.py
 page_ask.py
 sleep.py
 actions.py

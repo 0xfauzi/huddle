@@ -1881,6 +1881,9 @@ pub struct LivePage {
     /// connection to it counts as gone and nothing is sent.
     #[serde(default)]
     pub lost: bool,
+    /// A guest's page: the host's computer does not answer now (`net::beats`); the link to it is not given up yet.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub quiet: bool,
     /// A guest's page: when this machine's join ended from here (the person left, or the last page holding it
     /// closed, `left_closed`), so the page says they left and when, not that a connection was lost.
     #[serde(default, skip_serializing_if = "Option::is_none")]

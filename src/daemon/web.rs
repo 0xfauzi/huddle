@@ -284,7 +284,7 @@ type Body = UnsyncBoxBody<Bytes, Infallible>;
 type Response = hyper::Response<Body>;
 /// What a page was last sent of a live session (acting, bound, lost, earlier, mine, window, others act): sent again
 /// when it changes.
-type LiveSaid = (bool, bool, bool, u64, u64, bool, bool, Option<i64>);
+type LiveSaid = (bool, bool, (bool, bool), u64, u64, bool, bool, Option<i64>);
 
 /// The web server's state, in memory only.
 #[derive(Default)]
@@ -1907,6 +1907,14 @@ impl Daemon {
         }
     }
 
+    /// What going live with the session `id` here would meet, as the page reads it.
+    fn ready_of(&self, id: &str) -> Value {
+        let (state, why) = self.live_ready(id);
+        // What people who join would see: its earlier turns kept here (0 with history off).
+        let earlier = self.earlier_kept(id, i64::MAX);
+        json!({ "state": state, "why": why, "earlier": earlier, "history": self.history_on() })
+    }
+
     /// The project view as the page reads it: the daemon's view, and for each of this person's sessions here what
     /// going live would meet.
     fn page_view(&self, since: Option<i64>, session: Option<String>) -> Result<Value> {
@@ -1920,13 +1928,7 @@ impl Daemon {
             let agent_ok = s.agent == crate::agent::CLAUDE_CODE || s.agent == crate::agent::CODEX;
             if s.mine && !s.live && agent_ok && s.machine == self.machine && n < 40 {
                 n += 1;
-                let (state, why) = self.live_ready(&s.id);
-                // What people who join would see: its earlier turns kept here (0 with history off).
-                let earlier = self.earlier_kept(&s.id, i64::MAX);
-                ready.insert(
-                    s.id.clone(),
-                    json!({ "state": state, "why": why, "earlier": earlier, "history": self.history_on() }),
-                );
+                ready.insert(s.id.clone(), self.ready_of(&s.id));
             }
         }
         // Before there is a team, the view says so.
@@ -2088,7 +2090,7 @@ impl Daemon {
                 let state = (
                     page.acting,
                     page.bound,
-                    page.lost,
+                    (page.lost, page.quiet),
                     page.earlier,
                     mine,
                     page.window.is_some(),
@@ -2103,6 +2105,10 @@ impl Daemon {
                 let mut v = json!(page);
                 v["k"] = json!("live");
                 v["s"] = json!(id);
+                // Its host reads what they can do next with the words that it ended, not after them.
+                if page.ended && page.role == "host" {
+                    v["ready"] = self.ready_of(id);
+                }
                 if tx.send(line(v)).await.is_err() {
                     return;
                 }

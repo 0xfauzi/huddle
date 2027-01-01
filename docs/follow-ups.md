@@ -9,9 +9,6 @@ or keeps someone out. Everything else is written here and does not hold anything
   cannot start there. The rule stays; what is missing is a sentence that names the folder instead of "no session called".
 - The page does not say everywhere that a teammate's Huddle is too old; a shared draft also says so when that person is
   only not connected.
-- After the host's computer crashes, a guest still reads "live" for about six seconds. The state comes every 5 s and the
-  link is taken for dead after 8 s of silence; saying "not answering" within two or three seconds needs a faster probe
-  on the link that both Huddles understand, which is a new frame, not a change to the page.
 - Receipts are not copied between two computers of one person.
 - `huddle send` typed in an agent's shell goes out under the person's name.
 - `tests/e2e/lines.py` runs only inside a lab.
@@ -102,7 +99,6 @@ or keeps someone out. Everything else is written here and does not hold anything
   who asked; one of the two could go, once Join again answers too.
 - As a guest joins again, the first line of the side stands over "Sees" under their name for about 0.2 s, until the
   strands' row has its new height.
-- A live session's strands stand 56 px apart and those of an ended one 47 px: they move once when it ends.
 - A teammate's session is drawn twice: on its own page (`P9.outside`) and, for one of many files opened from the day, by
   its folders (`HUD.screens.theirs`), whose times are those of the turn, not of the file. The second has its own place in
   the way back and in the checks of large projects, so making them one is a piece of work of its own.
@@ -126,5 +122,3 @@ or keeps someone out. Everything else is written here and does not hold anything
   buttons in their panel on a project's day (page.js `access`), and a sentence with choices on Who may do what.
 - The headline of This computer stands about 15 px higher than those of Team and Who may do what.
 - "Huddle is back." lies over the first line of the page for the moments it is shown.
-- A live session that ends says "You ended it" first and Go live again about half a second later, once Huddle has answered
-  what can be done with it.
