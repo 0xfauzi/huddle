@@ -1157,6 +1157,39 @@ async fn rules_added_while_the_window_is_open_are_not_taken_away_unsaid() {
     assert_eq!(rules.map(|r| r.len()), Some(2), "the rules stay");
 }
 
+/// A page reloaded several times in a row: a request the browser gave up is read after the one that followed it. The
+/// page the tab holds still comes back by its own code, until a stream opened; then only that page's code does.
+#[tokio::test]
+async fn a_reload_given_up_and_read_late_does_not_close_the_page() {
+    let d = crate::daemon::approvals::tests::world().a.clone();
+    let claim = |body: String| {
+        let r = d.web_claim(body.as_bytes());
+        async move {
+            let ok = r.status() == StatusCode::OK;
+            let html = String::from_utf8(r.into_body().collect().await.unwrap().to_bytes().to_vec()).unwrap();
+            let after = |k: &str| html.split_once(k).map(|(_, t)| t.split('"').next().unwrap().to_string());
+            (ok, after("\"token\":\""), after("\"code\":\""))
+        }
+    };
+    let mut page = Page::new(d.web_conn(), random_hex(), now_ms());
+    page.streamed = true;
+    let first = page.bye.0.clone();
+    d.web.lock().unwrap().pages.insert(random_hex(), page);
+    // The second reload's request is read and its page runs; then the first's, which the browser gave up.
+    let (_, _, second) = claim(format!("again={first}")).await;
+    let (ok, _, third) = claim(format!("again={first}")).await;
+    assert!(ok);
+    let (ok, token, fourth) = claim(format!("again={}", second.clone().unwrap())).await;
+    assert!(ok, "the page the tab held comes back");
+    assert_eq!(d.web.lock().unwrap().pages.len(), 1, "one page all along");
+    // Its stream opens: the codes from before open nothing any more.
+    d.web_events(&token.unwrap(), 0);
+    for old in [first, second.unwrap(), third.unwrap()] {
+        assert!(!claim(format!("again={old}")).await.0);
+    }
+    assert!(claim(format!("again={}", fourth.unwrap())).await.0);
+}
+
 /// Two restarts asked for close together (two pages, or a page and a terminal): the second keeps each page's code,
 /// which the page may have on its stream already and is told only once, and the file holds that code's id.
 #[tokio::test]

@@ -33,8 +33,10 @@
 - again: alice's live session with bob in it (page_back_live.py's). F5 on her page brings the same page back, on the
   same session, with her unsent words, and no browser question; she still acts in it. Her page's address in a second
   tab opens no page and says what to do; neither page loses anything.
+- late: a page is reloaded several times in a row, and the request of an earlier reload, which the browser gave up, is
+  read after the last one's: the tab's page still comes back, and does not say that it closed.
 """
-import json, os, re, subprocess, sys, threading, time
+import json, os, re, subprocess, sys, threading, time, urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import page_story as S
@@ -724,6 +726,43 @@ def part_again():
     return P
 
 
+def part_late():
+    P = Part("late", {"alice": "mbp"})
+    try:
+        # the page's stream opens 2.5 s late after a reload, and the page keeps the code its tab showed to come back
+        P.open_huddle("alice", init="(()=>{try{window.__was=JSON.parse(sessionStorage.getItem('huddle.again')||'{}').code}catch(e){}"
+                      "const f=window.fetch;window.fetch=async(u,...a)=>{if(String(u)==='/events'&&window.__was)await new Promise(r=>setTimeout(r,2500));return f(u,...a)}})()")
+        P.see("alice", "Work with someone in Claude Code.")
+        P.fill("alice", "Your name", "alice")
+        for _ in range(3):
+            P.B("reload", "alice")
+        was, origin = P.do("alice", "eval", js="[window.__was,location.origin]")
+        r = urllib.request.Request(origin + "/claim", data=f"again={was}".encode(), method="POST",
+                                   headers={"Origin": origin, "Content-Type": "application/x-www-form-urlencoded"})
+        P.check("the request of an earlier reload is read late, and answered", urllib.request.urlopen(r, timeout=10).status == 200)
+        time.sleep(3.5)
+        # (a page Huddle refused looks for it after 3 s, and is loaded once more)
+        def there():
+            try:  # (asked while it loads, it has no answer)
+                return P.do("alice", "eval", js="HUD.api.state().then(s=>!!s.machine,()=>false)")
+            except Step:
+                return False
+
+        ok = until(there, 15)
+        P.see("alice", "Work with someone in Claude Code.")
+        t = P.text("alice")
+        P.check("the tab's page comes back by itself, and does not say it closed",
+                ok and "Work with someone in Claude Code." in t and "closed" not in t and "stopped" not in t, t[:600])
+        P.B("reload", "alice")
+        P.see("alice", "Work with someone in Claude Code.")
+        P.check("... and a reload brings it back as before", True)
+    except Step as e:
+        P.check("the story goes on in the page", False, e)
+    finally:
+        P.finish()
+    return P
+
+
 def part_morning():
     P = Part("morning", {"alice": "mbp", "bob": "xps"})
     try:
@@ -846,7 +885,7 @@ def part_stay():
     return P
 
 
-PARTS = {"stay": part_stay, "again": part_again, "first": part_first, "relay": part_relay, "states": part_states, "second": part_second, "third": part_third, "nowindow": part_nowindow, "twowin": part_twowin, "morning": part_morning}
+PARTS = {"stay": part_stay, "again": part_again, "late": part_late, "first": part_first, "relay": part_relay, "states": part_states, "second": part_second, "third": part_third, "nowindow": part_nowindow, "twowin": part_twowin, "morning": part_morning}
 
 if __name__ == "__main__":
     want = sys.argv[1:] or list(PARTS)

@@ -29,7 +29,7 @@ async function look(now){if(looking)return;looking=true;clearTimeout(timer);let 
  if(a==='refused'){if(await API.resume(planned)){const p=planned;planned=null;cameBack(p);return}if(!planned||Date.now()-since>45000)return dead()}
  if(planned&&Date.now()-since>60000){const p=planned;planned=null;if(HUD.nav.where()==='start'){HUD.screens.start.failed();return}show('Huddle did not come back.',HUD.stoppedHow(),{});timer=setTimeout(look,3000);return}
  timer=setTimeout(look,now?3000:planned?1000:3000)}
-function dead(){show('Huddle is back, but not for this page.','It started again without a way back for pages opened before. Open Huddle again to get a new page.',{dead:true})}
+function dead(){if(API.late())return;show('Huddle is back, but not for this page.','It started again without a way back for pages opened before. Open Huddle again to get a new page.',{dead:true})}
 /* another program took this page's address while Huddle was stopped: Huddle cannot come back here while it holds it */
 /* said once: a bar drawn anew every 5 s would move and take the focus each time */
 function taken(){if(bar?.dataset.taken){timer=setTimeout(look,5000);return}show('Another program now uses this page\u2019s address.','Huddle cannot come back to this page while it does. Open Huddle again to get a new page.',{dead:true});bar.dataset.taken=1;timer=setTimeout(look,5000)}

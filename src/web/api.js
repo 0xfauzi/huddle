@@ -12,7 +12,7 @@ let TOKEN=B.token;
 const PAGE9=[...crypto.getRandomValues(new Uint8Array(8))].map(x=>x.toString(16).padStart(2,'0')).join('');let SAVE9=0;
 /* the code this page comes back with when Huddle restarts or stops and starts again: given with the token, so a page
    whose stream was not open at that moment (a busy computer) comes back all the same */
-let BACK=B.back||null,KEPT=false;
+let BACK=B.back||null,KEPT=false,HEARD=false;
 /* A reload (F5) brings this same page back (web.rs, again_page): as the page goes, it leaves that code, where it was and
    what it had typed in this tab's own storage (pagehide, page.js), which no other tab shares; the next document of the
    tab takes the code out at once and hands it to Huddle, and this page takes the rest out here. */
@@ -114,7 +114,10 @@ HUD.api={
  /* (a page already on its way out may still finish drawing: what it left for the next one stays) */
  ready(){if(KEPT)return;try{sessionStorage.removeItem('huddle.again')}catch(e){}},
  keep(rec){KEPT=true;if(!BACK?.code)return;try{sessionStorage.setItem('huddle.again',JSON.stringify({...rec,code:BACK.code,at:Date.now()}))}catch(e){}},
- events:()=>fetch('/events',{headers:HDR(),cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer'}),
+ events:async()=>{const r=await fetch('/events',{headers:HDR(),cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer'});if(r.ok)HEARD=true;return r},
+ /* A page brought back by a reload, which Huddle refused before it ever heard it: a request of an earlier reload was read
+    after this page's own and another page was made for it (web.rs, Page::came). Loaded once more, this tab gets that one. */
+ late(){if(!B.again||HEARD||KEPT||!BACK?.code)return false;HUD.api.keep(AGAIN||{});location.reload();return true},
  /* After a restart: the code from `{restart:{code,id,answer}}` lets this page in again, with a new token. No token
     is sent: the old one died with the old Huddle. The code's id goes first, and the code only to a server that says
     the answer this page was given for it: a program that took the port in the gap never learns the code. */

@@ -36,8 +36,6 @@ or keeps someone out. Everything else is written here and does not hold anything
   are not narrowed with the lines.
 - Work asked for: Taken and Blocked draw the same line; the words say which. A drawing for blocked needs a mark
   THEME.md does not have yet.
-- A page reloaded three times within about half a second once said "This page closed" (GitHub, one run; not seen in 84
-  tries here). Opening Huddle again brings it back and nothing is lost.
 - What happened today, scrolled up: "N new lines since you scrolled up" once said 24 where 3 were new (one run on a
   busy computer; the next run was right). The lines themselves were right.
 - Writing together: a host restart ends the session as before, so both_write.py checks a guest's restart and lost link,
