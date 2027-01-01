@@ -664,7 +664,7 @@ try:
     r = live("confirm", who="alice", name="Start in ~/code/web", shot="confirm-live")
     shown = r.get("shown", "")
     check("L1. alice starts a session on her page: the relay's page says what Huddle would start, and where",
-          "Start a new live Claude Code session" in shown and "code/web" in shown and "counts only on alice/" in shown, json.dumps(r)[:900])
+          "Start a new live Claude Code session" in shown and "code/web" in shown and "Verified by alice/" in shown, json.dumps(r)[:900])
     t = live("panel", who="alice", want="You drive", ms=40000)
     check("L2. confirmed with her passkey, it is live in the workspace", "You drive" in t.get("text", ""), json.dumps(r)[:600] + t.get("text", "")[:600])
     live("shot", who="alice", name="live-on")
@@ -732,7 +732,7 @@ try:
     browser("place", who="alice", place="computer")
     browser("press", who="alice", name="Network, storage & leaving", quick=True)
     browser("press", who="alice", name="How computers connect:…", quick=True)
-    browser("press", who="alice", name="Our own server…", quick=True)
+    browser("press", who="alice", name="Self-hosted relay server…", quick=True)
     browser("fill", who="alice", label="The relay’s address", value=url)
     t = browser("press", who="alice", name="Test it", quick=True)
     time.sleep(4)

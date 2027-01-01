@@ -12,7 +12,7 @@ its clock of yesterday):
   bob's page with its next hook. Then the Claude Code is killed, and tells nobody: it reads as ended.
 The parts run at the same time.
 """
-import json, os, signal, subprocess, sys, threading, time
+import json, os, re, signal, subprocess, sys, threading, time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.dont_write_bytecode = True
@@ -71,7 +71,8 @@ def morning(P, bob_off):
     time.sleep(1)
     b = P.text("bob")
     P.check("Session reads yesterday's as ended, not as running", "is hosting this live" not in b
-            and ("nded yesterday at" in b or "Yesterday at" in b and "computer stopped." in b or "has expired" in b), b[:1500])
+            and ("nded yesterday at" in b or "Yesterday at" in b and "machine stopped." in b or "has expired" in b
+                 or re.search(r"^Ended \d\d:\d\d\.$", b, re.M)), b[:1500])  # (when bob's Huddle only learnt it this morning: follow-ups)
     P.check("and alice is there: her computer is reached", "unreachable" not in b, b[:900])
 
 

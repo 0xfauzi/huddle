@@ -955,7 +955,7 @@ while True:
         P.see("bob", "carol will be added next (confirmed in Huddle\u2019s dialog).")
         P.fill("bob", "Project name", "docs")
         P.fill("bob", "Repository (owner/name)", "acme/docs")
-        P.click("bob", "Make docs")
+        P.click("bob", "Create docs")
         P.see("bob", "Add carol to docs.")
         P.shot("bob", "make-with")
         P.confirm("bob")
