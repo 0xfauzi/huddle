@@ -36,19 +36,19 @@ function list(L,one,o={}){const {h}=C,G=group(L),conv=o.conv||'',ok=k=>OPEN.has(
  const gone=li=>{li.append(h('small',{cls:'gone9'},'It answers a message this computer does not have.'));return li};
  /* (only once the whole conversation as kept is read: until then its question may simply be older than the day) */
  const draw=e=>{if(e.m)return e.gone&&o.whole!==false?gone(one(e.m)):one(e.m);const t=e.t,open=ok(t.key),n=t.answers.length,last=t.answers[n-1],
-   tg=ev=>{const was=OPEN.has(conv+'\n'+t.key),b=ev?.currentTarget,low=b?.dataset.low==='1',y0=b?.getBoundingClientRect().top,sc=scroller(b);if(was)OPEN.delete(conv+'\n'+t.key);else OPEN.add(conv+'\n'+t.key);o.redraw?.(t.key);
+   tg=(ev,low)=>{const was=OPEN.has(conv+'\n'+t.key),sc=scroller(ev?.currentTarget);if(was)OPEN.delete(conv+'\n'+t.key);else OPEN.add(conv+'\n'+t.key);o.redraw?.(t.key);
     /* closed from the button under the answers: the last answer ends where that button was, so the place is kept */
     if(was&&low&&sc)requestAnimationFrame(()=>{const n=[...document.querySelectorAll('li.th9')].find(x=>x.dataset.th===t.key),a=n&&[...n.querySelectorAll(':scope>.ans9>.a9')].pop();if(a)sc.scrollTop+=a.getBoundingClientRect().bottom-y0})};
    const li=h('li',{cls:'th9'+(open?' open':''),'data-th':t.key});
    const q=t.q?dot(one(t.q,'q')):h('li',{cls:'q9 none'},h('small',{},h('i',{cls:'dt9 no9','aria-hidden':'true'}),o.whole===false?'An earlier message':'A message this computer does not have'));q.classList.add('q9');
    const ans=(open?t.answers:[last]).map(m=>{const a=dot(one(m,'a'));a.classList.add('a9');return a});
-   const more=n>1?h('li',{cls:'m9'},h('button',{cls:'less','aria-expanded':String(open),on:tg},open?'Show the last answer only':n===2?'Show both answers':`Show all ${n} answers`)):null,
+   const more=n>1?h('li',{cls:'m9'},HUD.kit.act(open?'less':'more',open?'Show the last answer only':n===2?'Show both answers':`Show all ${n} answers`,tg,{key:`th9:more:${conv}:${t.key}`,more:String(open)})):null,
    /* a long thread open: it can be closed from under its answers too */
-   less=open&&n>3?h('li',{cls:'m9 lo9'},h('button',{cls:'less','aria-expanded':'true','data-low':'1',on:tg},'Show the last answer only')):null;
+   less=open&&n>3?h('li',{cls:'m9 lo9'},HUD.kit.act('less','Show the last answer only',e=>tg(e,true),{key:`th9:low:${conv}:${t.key}`,more:'true'})):null;
    /* the button stays where it was pressed: above the answers, open or closed */
    const ol=h('ol',{cls:'ans9'},more,...ans,less);
    const them=o.answerTo?.(t);
-   li.append(q,ol,them?h('p',{cls:'an9'},h('button',{cls:'lnk',on:()=>o.answer(them,t)},o.answerWords?.(them)||'Answer')):'');/* the asker's colour; a question not here: its asker is who its answers went to, when they all went to one person,
+   li.append(q,ol,them?h('p',{cls:'an9'},HUD.kit.act('msg',o.answerWords?.(them)||'Answer',()=>o.answer(them,t),{key:`th9:ans:${conv}:${t.key}`})):'');/* the asker's colour; a question not here: its asker is who its answers went to, when they all went to one person,
       else no one's (grey), never the answerer's */
    const to=t.q?null:[...new Set(t.items.filter(m=>'gone:'+String(m.reply)===t.key).map(m=>m.toHost||''))];
    li.style.setProperty('--th',t.q?C.col(t.q.fromHost):to.length===1&&to[0]?C.col(to[0]):'var(--mid)');
