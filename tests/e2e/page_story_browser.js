@@ -105,8 +105,16 @@ const readline = require('readline');
         await l.waitFor({ timeout: ms });
         await new Promise(d => setTimeout(d, 260));
         // held as long as a person holds a press: what redraws the page in between must not lose it
-        await l.click({ timeout: ms, delay: +(process.env.HUDDLE_PRESS_MS ?? 100) });
-        return true;
+        // A row that slides while the button is held: the page gives the press to the button all the same (page.js, pressLand)
+        // and goes on, while Playwright saw it land beside it and would look for the button until its time is out.
+        const page = get(m.page).page, end = Date.now() + ms;
+        await page.evaluate(() => { if (!window.__landed) { window.__landed = []; addEventListener('click', (e) => { const b = !e.isTrusted && e.target.closest?.('button,a,summary,[role=button]'); if (b) window.__landed.push((b.getAttribute('aria-label') || b.textContent).trim()); }, true); } window.__landed.length = 0; }).catch(() => {});
+        for (;;) {
+          try { await l.click({ timeout: Math.max(1, Math.min(3000, end - Date.now())), delay: +(process.env.HUDDLE_PRESS_MS ?? 100) }); return true; } catch (e) {
+            if (/intercepts pointer events/.test(e.message) && m.name && (await page.evaluate(() => window.__landed || []).catch(() => [])).some((n) => m.loose ? n.includes(m.name) : n === m.name)) return true;
+            if (Date.now() >= end - 50 || !/Timeout/.test(e.message)) throw e;
+          }
+        }
       }
       // a press held `ms` long, while `js` runs in the page once a frame (what redraws it meanwhile)
       case 'hold': {
