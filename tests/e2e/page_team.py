@@ -1263,18 +1263,18 @@ def part_small():
             # (the heading shows before the list has been read)
             rec = until(lambda: W.do(who, "eval", js=RECORD_JS) or None, 20) or []
             W.check(f"{who}'s record of approvals says the refused command whole",
-                    any(info["cmd"] in r and ("Declined by luis" in r or "Declined by you" in r) for r in rec), rec)
+                    any(info["cmd"] in r and ("Denied by luis" in r or "Denied by you" in r) for r in rec), rec)
             W.shot(who, "record")
         # it began today here, so there is no earlier time to choose, and the page says since when it is kept
         W.check("ana's record of approvals says it began today, and offers no choice of time",
-                "today (since" in W.text("ana") and "Showing" not in W.text("ana"), W.text("ana")[:600])
+                "since today at" in W.text("ana") and "Showing" not in W.text("ana"), W.text("ana")[:600])
         W.do("ana", "eval", js="HUD.nav.project('plants'); HUD.core.openSide({p9: 'plants'})")
         W.see("ana", "Approval rules")
         W.do("ana", "eval", js="document.querySelector('#side [data-k=\"pn:luis\"]').click()")
         side = until(lambda: (lambda t: t if "may approve" in t else None)(
             W.do("ana", "eval", js="document.querySelector('#side')?.innerText || ''") or ""), 10) or ""
         W.check("ana's project panel: luis, pressed, says what he may do in plants",
-                "luis may watch all of plants in full" in side and "luis may approve commands in all of plants" in side
+                "luis can watch all of plants in full" in side and "luis can approve commands in all of plants" in side
                 and "Press a name to see" not in side, side[:700])
         W.shot("ana", "panel-luis")
     except Exception as e:
@@ -1326,7 +1326,7 @@ def part_names():
         # Who may do what, on alice's page: carol's drive, 18:48 to 18:52
         # (Who may do what stands in the team's row of icons: no More to open first)
         W.click("alice", "Permissions")
-        W.see("alice", "taken back 18:52")
+        W.see("alice", "revoked 18:52")
         geo = W.do("alice", "eval", js="""(() => { const st = document.querySelector('.rg-stage'), sb = st.getBoundingClientRect();
           const now = st.querySelector('.tm-now, line.tm-now'); const nx = now ? now.getBoundingClientRect().left : null;
           const w = [...st.querySelectorAll('.rg-end')].find(e => /taken back 18:52/.test(e.textContent));
@@ -1365,7 +1365,7 @@ def part_last():
         time.sleep(3)
         t = P.text("alice")
         P.check("who may do what: the headline names both live rights of bob, beside 'Take back all 2'",
-                re.search(r"bob may approve commands in [^.]*and watch [^.]*until \d\d:\d\d( tomorrow)?\.", t) is not None
+                re.search(r"bob can approve commands in [^.]*and watch [^.]*until \d\d:\d\d( tomorrow)?\.", t) is not None
                 and "Revoke all 2" in t, t[:600])
         g = P.B("eval", "alice", js=r"""(()=>{const th=[...document.querySelectorAll('#rights .rg-th')].map(e=>[e.classList.contains('old'),e.getBBox().y]);
           const old=th.find(x=>x[0]),live=th.filter(x=>!x[0]).map(x=>x[1]);
@@ -1375,7 +1375,7 @@ def part_last():
           return {old:bef?bef.getBoundingClientRect().top:null,live:[yOf(/^approve in /),yOf(/^watch /)],pace,bef:bef?bef.textContent:null}})()""").get("value") or {}
         P.check("who may do what: the right taken back at once lies nearest the strand, under the live ones",
                 g.get("old") is not None and all(y is not None and g["old"] > y for y in g.get("live") or [None]), json.dumps(g))
-        P.check("who may do what: its words stand before it, with its name", "taken back" in (g.get("bef") or ""), json.dumps(g))
+        P.check("who may do what: its words stand before it, with its name", "revoked" in (g.get("bef") or ""), json.dumps(g))
         pc = g.get("pace") or []
         P.check("who may do what: a minute is as wide before now as after", len(pc) >= 2 and max(pc) - min(pc) < 0.6,
                 json.dumps(pc))
@@ -1393,14 +1393,14 @@ def part_last():
         until(lambda: "out of acme" in P.text("bob"), 30)
         t = P.text("bob")
         P.check("bob reads that alice took carol out, in the headline and in carol's row",
-                "where alice took carol out" in t and "removed by alice" in t, t[:800])
+                "where alice removed them" in t and "removed by alice" in t, t[:800])
         P.shot("bob", "last-bob-carol-out")
         P.B("close", "alice")
         P.open_huddle("alice")
         P.do("alice", "click", text="Team", exact=True)
         until(lambda: "out of acme" in P.text("alice"), 30)
         t = P.text("alice")
-        P.check("alice reads that she took carol out", "where you took carol out" in t and "removed by you" in t, t[:800])
+        P.check("alice reads that she took carol out", "where you removed them" in t and "removed by you" in t, t[:800])
     except Exception as e:
         P.check(f"part ran to the end ({type(e).__name__}: {e})", False, traceback.format_exc()[-1500:])
     finally:
@@ -1444,7 +1444,7 @@ def part_out():
             P.do(w, "click", text="Project", exact=True)
             time.sleep(2)
             try:
-                P.click(w, "New session", ms=5000)
+                P.click(w, "Start a session", ms=5000)
             except Step:
                 P.click(w, "Start session", ms=20000)
             time.sleep(2)
@@ -1476,7 +1476,7 @@ def part_out():
         # carol's own live session, ended: on bob's Team it is web-claude, never "web"
         golive("carol", "Look at the web app", True)
         P.click("carol", "End session")
-        P.click("carol", "End session")
+        P.click("carol", "End session", within="End this live session?")
         time.sleep(8)
         P.B("eval", "alice", js="location.reload()")
         time.sleep(4)
@@ -1581,7 +1581,7 @@ def part_open():
         seen = P.text("alice") + P.text("bob") + str(told)
         P.check("its words are on neither page, nor in what Huddle tells it", words and "until" in str(told) and words not in seen and words.replace("-", " ") not in seen, words)
         P.click("bob", "Nobody has come in yet", loose=True)
-        P.click("bob", "Take back alice\u2019s invitation", loose=True)
+        P.click("bob", "Revoke alice\u2019s invitation", loose=True)
         gone = lambda w: until(lambda: "Nobody yet" not in P.text(w) and "Pending invitations" not in P.text(w), 20)
         P.check("bob takes it back at once, with no window, and it is gone from his page", gone("bob"), P.text("bob")[-600:])
         P.do("alice", "eval", js="HUD.screens.team.refresh()")

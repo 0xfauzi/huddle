@@ -42,7 +42,7 @@ def suggests(P):
 
 
 def says(P, who, text):
-    P.fill(who, "Prompt Claude…", text)
+    P.fill(who, "What should Claude do?", text)
     P.click(who, "Send to Claude")
 
 
@@ -93,7 +93,7 @@ def part_write(P):
     holds = os.path.join(P.D, "holds")
     base(P, holds)
     L.live_pair(P, drive=False)
-    P.click("alice", "bob: Writes to Claude", ms=20000)
+    P.click("alice", "bob: Prompts Claude", ms=20000)
     P.confirm("alice")
     P.check("bob writes", until(lambda: writes(P), 20), P.text("bob")[-600:])
     says(P, "bob", "HOLD: one")
@@ -113,7 +113,7 @@ def part_write(P):
     P.check("alice's page has him at Writes again", until(lambda: L.ev(P, "alice", "document.querySelectorAll('.kn9[aria-label=\"bob\"] button[aria-pressed=true]').length") == 2, 10), row(P, "alice"))
     shots(P, "back")
     P.check("the prompt that waited as he went never went in", "b-waits" not in stream(P), stream(P)[-600:])
-    P.fill("bob", "Prompt Claude…", "Say b-after")
+    P.fill("bob", "What should Claude do?", "Say b-after")
     P.click("bob", "Send to Claude")
     P.check("what he sends now goes in", until(lambda: "fake reply to: Say b-after" in P.text("alice"), 20), stream(P)[-600:])
     # taken back while he is away
@@ -121,7 +121,7 @@ def part_write(P):
         "Take back works at once", until(lambda: "away" not in row(P, "alice"), 5), row(P, "alice"))))
     stays_watching(P, "taken back")
     # the right revoked while he is away
-    P.click("alice", "bob: Writes to Claude")
+    P.click("alice", "bob: Prompts Claude")
     P.check("let write again, bob writes", until(lambda: writes(P), 20), P.text("bob")[-600:])
     asleep(P, "revoked", lambda: (P.in_terminal("alice", "revoke", "--to", "bob", "--right", "drive"), P.check(
         "a right that ended is not held", until(lambda: "away" not in row(P, "alice"), 6), row(P, "alice"))))
@@ -189,7 +189,7 @@ def part_over(P):
     P.more = {"HUDDLE_TEST_AWAY_MS": "6000"}
     base(P, os.path.join(P.D, "holds"))
     L.live_pair(P, drive=False)
-    P.click("alice", "bob: Writes to Claude", ms=20000)
+    P.click("alice", "bob: Prompts Claude", ms=20000)
     P.confirm("alice")
     P.check("bob writes", until(lambda: writes(P), 20), P.text("bob")[-600:])
     asleep(P, "too long", lambda: P.check("the time over, alice's page says he is not reached, with nothing to take back",

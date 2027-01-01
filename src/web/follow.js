@@ -49,7 +49,7 @@ const drivesAt=sid=>[...ROWS].reverse().find(r=>r.session===sid&&r.kind==='drive
 const backFrom=sid=>{const d=drivesAt(sid);return d?ROWS.find(r=>r.session===sid&&r.kind==='driver'&&r.at>=d&&!/^you drive/.test(r.note||''))||null:null};
 /* why a guest is out, in words a person knows: the daemon's reason ("your watch-full grant ended: it was taken back") is
    matched, never shown */
-const plainWhy=(w,host,label)=>{w=String(w||'');if(/taken back/.test(w))return `${host} no longer shares ${label} with you.`;if(/ran out/.test(w))return `The time ${host} shared ${label} with you for is over.`;if(/grant ended/.test(w))return `${host} no longer shares ${label} with you.`;return w.replace(/^./,c=>c.toUpperCase())+(/\.$/.test(w)?'':'.')};
+const plainWhy=(w,host,label)=>{w=String(w||'');if(/taken back/.test(w))return `${host} no longer shares ${label} with you.`;if(/ran out|expired/.test(w))return `The time ${host} shared ${label} with you for is over.`;if(/grant ended/.test(w))return `${host} no longer shares ${label} with you.`;return w.replace(/^./,c=>c.toUpperCase())+(/\.$/.test(w)?'':'.')};
 /* the watch-full grants this person got, by whom; and those they gave, with who watches now */
 const gotWatch=(person,s)=>(ACC?.grants||[]).filter(g=>g.got&&g.live&&(!g.expires_at||g.expires_at>Date.now())&&g.right==='watch-full'&&g.grantor===person&&(!g.session||g.session===s?.id||g.label===s?.label)&&(!g.project||(s?.projects||[]).includes(g.project)));
 const gaveWatch=s=>(ACC?.grants||[]).filter(g=>g.mine&&g.live&&g.right==='watch-full'&&(!g.session||g.session===s?.id||g.label===s?.label)&&(!g.project||(s?.projects||[]).includes(g.project)));

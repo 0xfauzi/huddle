@@ -286,7 +286,7 @@ def part_handed():
         L.live_pair(P)
         P.click("alice", "Let bob approve", ms=30000)
         P.confirm("alice")
-        P.see("alice", "Take it back", ms=20000)
+        P.see("alice", "Revoke", ms=20000)
         L.send(P, "alice", "RUN: git commit --allow-empty -m handed-" + X)
         P.see("bob", "Open dialog", ms=60000)
         time.sleep(1)
@@ -315,7 +315,7 @@ def part_revoke():
         # 1. approve, while a commit waits for bob
         P.click("alice", "Let bob approve", ms=30000)
         P.confirm("alice")
-        P.see("alice", "Take it back", ms=20000)
+        P.see("alice", "Revoke", ms=20000)
         L.send(P, "alice", "RUN: git commit --allow-empty -m revoked-" + X)
         P.see("bob", "Open dialog", ms=60000)
         time.sleep(1)
@@ -461,7 +461,7 @@ def offer(P, button="Let drive"):
 
 
 def let_write(P):
-    offer(P, "bob: Writes to Claude")
+    offer(P, "bob: Prompts Claude")
 
 
 def writing(name, people):

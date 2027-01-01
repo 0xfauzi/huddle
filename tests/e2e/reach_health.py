@@ -67,7 +67,7 @@ def body():
     out = P.cli("alice", "doctor")
     cc = section(out, "Claude Code")
     P.check("set up with no events: one section for Claude Code, its entries, nothing seen yet as unknown",
-            "ok       hooks: installed and current" in cc and "unknown  last event: none seen yet" in cc
+            "ok       hooks: installed and current" in cc and "unknown  last event: none yet" in cc
             and "unknown  connected:" in cc and "PROBLEM" not in cc, out)
     P.check("and one next step: send a prompt", cc.count("  next     ") == 1 and "send one prompt" in cc, cc)
     P.check("the old lists are gone", "\nSessions seen\n" not in out, out)

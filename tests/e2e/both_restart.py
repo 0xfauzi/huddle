@@ -42,13 +42,13 @@ def stream():
 
 
 def write(who, text):
-    P.fill(who, "Prompt Claude…", text)
+    P.fill(who, "What should Claude do?", text)
     P.click(who, "Send to Claude")
 
 
 try:
     L.live_pair(P, drive=False)
-    P.click("alice", "bob: Writes to Claude", ms=15000)
+    P.click("alice", "bob: Prompts Claude", ms=15000)
     P.confirm("alice")
     check("bob writes", until(lambda: level() == 2 and send_label() == "Send to Claude", 20), [level(), send_label()])
     write("alice", "HOLD: one")
@@ -74,7 +74,7 @@ try:
     write("alice", "Say a-after")
     check("the session goes on", until(lambda: "fake reply to: Say a-after" in P.text("alice"), 30), P.text("alice")[-900:])
     check("what bob wrote before the restart never went in", "b-waits" not in stream(), stream()[-600:])
-    P.click("alice", "bob: Writes to Claude")
+    P.click("alice", "bob: Prompts Claude")
     check("let write again: at once, with no window, as his right still holds",
           until(lambda: level() == 2 and send_label() == "Send to Claude", 20), [level(), send_label(), P.text("alice")[:900]])
     write("bob", "Say b-again")

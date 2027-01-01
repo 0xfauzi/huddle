@@ -26,7 +26,7 @@ def day(P, who, name):
         time.sleep(0.6)
         P.shot(who, f"{name}-{tag}")
         out[tag] = P.do(who, "eval", js="""(()=>({rows:[...document.querySelectorAll('#proj section.sess')].map(e=>e.getAttribute('aria-label')),
-          open:[...document.querySelectorAll('#proj section.sess')].filter(e=>/(Running now|Working|Idle)/.test(e.innerText)).map(e=>e.getAttribute('aria-label')),
+          open:[...document.querySelectorAll('#proj section.sess')].filter(e=>/(Running|Working|Idle)/.test(e.innerText)).map(e=>e.getAttribute('aria-label')),
           past:[...document.querySelectorAll('#past li b')].map(e=>e.textContent),hours:[...document.querySelectorAll('#cv .hr,#cv .nw b')].map(e=>e.textContent),
           bumps:[...document.querySelectorAll('#proj section.sess')].filter(e=>/api-reference/.test(e.getAttribute('aria-label'))).flatMap(e=>[...e.querySelectorAll('svg path')]).map(e=>e.getBBox()).filter(b=>b.width>100&&b.height>12).length,
           out:[...document.querySelectorAll('#cv section.sess .over')].filter(e=>e.offsetLeft<-1||e.offsetLeft+e.offsetWidth>document.querySelector('#cv').offsetWidth+1).length}))()""")
@@ -71,7 +71,7 @@ def main():
                 not any(h.startswith("0") and h < "09" for h in o["1440"]["hours"]), o["1440"])
         P.check("... the one that ended is an earlier one", "old-notes" in o["1440"]["past"], o["1440"])
         P.check("... what was done yesterday is said to be yesterday's, and not drawn at the same hour of today",
-                "last news yesterday 23:52" in t.replace("\xa0", " ") and o["1440"]["bumps"] == 0, [t[:2500], o["1440"]])
+                "last activity yesterday 23:52" in t.replace("\xa0", " ") and o["1440"]["bumps"] == 0, [t[:2500], o["1440"]])
     except S.Step as e:
         P.check("the part ran to its end", False, e)
     finally:

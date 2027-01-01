@@ -68,7 +68,7 @@ def part_stop():
     P = Part("stop", {"alice": "mbp"})
     try:
         P.open_huddle("alice")
-        P.see("alice", "New session")
+        P.see("alice", "Start a session")
         port = port_of(P, "alice")
         P.cli("alice", "stop")
         P.see("alice", "Huddle stopped at", ms=20000)
@@ -118,7 +118,7 @@ def part_taken():
     other = None
     try:
         P.open_huddle("alice")
-        P.see("alice", "New session")
+        P.see("alice", "Start a session")
         port = port_of(P, "alice")
         P.cli("alice", "stop")
         P.see("alice", "Huddle stopped at", ms=20000)
@@ -358,7 +358,7 @@ def part_typing():
         PS.project_cli(P, code)
         P.open_huddle("alice")
         # nothing ran in api yet: the day offers Start a session, which opens the New session row
-        P.click("alice", "New session", ms=30000)
+        P.click("alice", "Start a session", ms=30000)
         P.see("alice", "New project", ms=10000)
         P.click("alice", "a folder")
         P.see("alice", "Check it", ms=20000)

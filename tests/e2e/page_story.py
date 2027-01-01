@@ -383,7 +383,7 @@ os.execv("{BIN}", ["{BIN}", "fake-claude-stream", *a])
     def take_wheel(self, who):
         """What Let drive offers a guest who did not ask: they say yes, and then drive."""
         self.see(who, "offers you the wheel", ms=30000)
-        self.click(who, "Accept", ms=10000)
+        self.click(who, "Take it", ms=10000)
         self.see(who, "Send to Claude", ms=30000)
 
     def finish(self):
@@ -446,7 +446,7 @@ def part_team():
         P.open_huddle("alice")
         P.see("alice", "Pair with teammates in Claude Code.")
         P.fill("alice", "Your name", "alice")
-        P.click("alice", "New session", loose=True)
+        P.click("alice", "Start a session", loose=True)
         P.click("alice", "Start a team without a session")
         P.fill("alice", "Team name", "acme")
         P.click("alice", "Next")
@@ -601,7 +601,7 @@ def part_live():
         P.click("alice", "Close")
         # a new live session, in the checkout, typed as its full path: nothing ran yet, so the day offers one
         # Start a session, which opens the New session row (as design3's made project)
-        P.click("alice", "New session", loose=True)
+        P.click("alice", "Start a session", loose=True)
         P.click("alice", "a folder")
         P.fill("alice", "Another folder, as its full path", code)
         P.click("alice", "Check it")
@@ -613,7 +613,7 @@ def part_live():
         P.shot("alice", "live")
         # alice's first turn: bob, joining later, sees it from the start
         P.click("alice", "Open")
-        P.fill("alice", "Prompt Claude…", "Read src/lib.rs and say what it does")
+        P.fill("alice", "What should Claude do?", "Read src/lib.rs and say what it does")
         P.click("alice", "Send to Claude")
         P.see("alice", "fake reply to: Read src/lib.rs", ms=30000)
         P.check("alice's first turn runs, and the page shows Claude's answer", True)
@@ -652,7 +652,7 @@ def part_live():
         P.says_true("bob", "watching")
 
         # ---- bob suggests; alice sends his suggestion on ----
-        P.fill("bob", "Suggest a prompt to alice…", "Also list the tests")
+        P.fill("bob", "Suggest something to alice", "Also list the tests")
         P.click("bob", "Suggest to alice")
         P.click("alice", "Open")
         P.see("alice", "Also list the tests", ms=30000)
@@ -681,10 +681,10 @@ def part_live():
         P.check("bob's page says he drives", "drive" in P.text("bob"), P.text("bob")[:1500])
         P.shot("bob", "driving")
         time.sleep(1)  # a press right as the wheel changes hands is not taken (the page says so)
-        P.fill("bob", "Prompt Claude…", "RUN: ls src")
+        P.fill("bob", "What should Claude do?", "RUN: ls src")
         P.click("bob", "Send to Claude")
         # ---- an approval: alice answers it on her page ----
-        P.see("alice", "It wants to run this on your computer", ms=30000)
+        P.see("alice", "Wants to run on your machine", ms=30000)
         P.shot("alice", "approval")
         time.sleep(1)  # a press as a request appears is not taken
         P.click("alice", "Allow once")

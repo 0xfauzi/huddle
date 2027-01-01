@@ -185,7 +185,7 @@ def part_many():
                 c["counts"] == {"held": 2, "inbox": 1} and all(x["via"] == [0] for x in c["recipients"])
                 and c["files"]["ok"] and c["files"]["each"][0]["name"] == "notes.md", j(c)[:1500])
         P.check("... and that showing it on their screen is for one session only", c["notify"]["ok"] is False
-                and "one session" in c["notify"]["why"], j(c["notify"]))
+                and "single session" in c["notify"]["why"], j(c["notify"]))
         s = api(P, "bob", f"writeSend({choice},'Please look at the parser before Friday',{{files:window.F9}})")
         got = {(x["person"], x["state"]) for x in s.get("recipients", [])}
         P.check("after sending, what happened at each: held at alice's two, in his own's inbox",
@@ -215,7 +215,7 @@ def part_many():
         w = P.answer_window("alice", r["confirm"]["code"])
         P.check("the one window lists the message once, in words, with both sessions it goes to and its file",
                 w.count("Please look at the parser before Friday") == 1 and "bob, to your api-claude and api-claude-2"
-                in w and "notes.md" in w and "the 2 agents" in w and "terminal@" not in w, w)
+                in w and "notes.md" in w and "its 2 target agents" in w and "terminal@" not in w, w)
         g1, g2 = a1.inbox_until("before Friday"), a2.inbox_until("before Friday")
         P.check("both of alice's agents get it once passed on, with its file", "notes.md" in g1 and "notes.md" in g2,
                 g1 + g2)
@@ -559,10 +559,10 @@ def part_screens():
         a1, a2, b1 = agents
         wait_to(P, "bob", lambda r: sum(s["person"] == "alice" and s["status"] != "offline" for s in r["sessions"]) >= 2)
         P.do("bob", "eval", js="HUD.nav.project('api')")
-        P.click("bob", "Message alice")  # (one teammate: the line names them; everyone is one choice further)
+        P.click("bob", "Write to alice")  # (one teammate: the line names them; everyone is one choice further)
         P.click("bob", "Their agents", role="radio")
         P.click("bob", "You", within="Who gets it", withinRole="group")
-        P.fill("bob", "Message", "The login test is flaky on main. Please do not merge into main until I write again.")
+        P.fill("bob", "Message text", "The login test is flaky on main. Please do not merge into main until I write again.")
         P.see("bob", "Held for review until alice delivers it.")
         P.check("before: bob's Write panel says who gets it and what happens at each",
                 until(lambda: P.text("bob").count("Held for review until alice delivers it.") >= 2
@@ -688,7 +688,7 @@ def part_claude():
         P.do("bob", "eval", js="HUD.nav.project('api')")
         P.click("bob", "Message alice")  # (one teammate: the line names them; everyone is one choice further)
         P.click("bob", "Their agent", role="radio")
-        P.fill("bob", "Message", ask)
+        P.fill("bob", "Message text", ask)
         P.see("bob", "Claude Code reads it at once")
         P.check("before: bob's Write panel says her Claude Code reads it at once", "Claude Code reads it at once" in P.text("bob"),
                 P.text("bob")[:1200])

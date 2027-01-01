@@ -170,17 +170,17 @@ def body():
     a = Agent(P, "bob", B)
     a.prompt("Make the retry safe")
     r = waits_row("alice", "api-claude", "Claude Code on bob\u2019s computer", limit=15)
-    P.check("an agent's session stands beside them, not ended", r and "Claude Code on bob\u2019s computer" in r and re.search(r"Running now|Idle|Working", r) and "nded" not in r, r)
+    P.check("an agent's session stands beside them, not ended", r and "Claude Code on bob\u2019s computer" in r and re.search(r"Running|Idle|Working", r) and "nded" not in r, r)
     # a Codex session that runs, in a build with nothing for Huddle to run it live through: what can be done with it
     codex("alice", A, "session-start", source="startup")
     codex("alice", A, "user-prompt-submit", prompt="Read the retry code")
     codex("alice", A, "stop", last_assistant_message="Read it.")
     until(lambda: row("alice", "api-codex"), 15)
     js("alice", "HUD.nav.place('computer')")
-    until(lambda: "Not found here" in P.text("alice"), 15)
+    until(lambda: "Not installed" in P.text("alice"), 15)
     P.click("alice", "other agent", loose=True)  # folded: the names open as chips
     v = until(lambda: (lambda t: "Cursor" in t and t)(P.text("alice")), 15) or P.text("alice")
-    missing = v.partition("Not found here:")[2].partition("\n")[0]
+    missing = v.partition("Not installed:")[2].partition("\n")[0]
     P.check("an agent whose sessions reach Huddle is not said to be missing here", "Cursor" in missing and "Codex" not in missing, v)
     P.open_huddle("alice")
     project("alice")

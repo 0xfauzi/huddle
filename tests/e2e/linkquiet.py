@@ -20,7 +20,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 # bytes a second, delay ms, jitter ms, lost in 1000, ms of data held
 LINKS = {"good": (0, 0, 0, 0, 0), "far": (0, 300, 200, 0, 0), "thin": (32000, 40, 10, 0, 2000), "lossy": (0, 40, 20, 100, 0),
          "busy": (0, 0, 0, 0, 0)}
-SAYS = "alice\u2019s computer does not answer."
+SAYS = "alice\u2019s machine isn\u2019t responding."
 
 
 class Part(S.Part):

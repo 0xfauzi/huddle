@@ -165,7 +165,7 @@ try:
     types("Your name", "Alexandria Montgomery-Wells")
     P.do("alice", "press", key="ControlOrMeta+a")
     types("Your name", "alice")
-    P.click("alice", "New session", loose=True)
+    P.click("alice", "Start a session", loose=True)
     P.click("alice", "Start a team without a session")
     time.sleep(1)
     step("naming the team")

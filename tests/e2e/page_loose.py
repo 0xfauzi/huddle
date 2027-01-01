@@ -158,7 +158,7 @@ def part_service():
         if not code:
             raise Step(f"no window for keeping Huddle running: {r}")
         text = P.answer_window("alice", code)
-        P.check("the window says what keeping Huddle running does", "starts when you log in" in text, text)
+        P.check("the window says what keeping Huddle running does", "Launch Huddle at login" in text, text)
         unit = until(lambda: re.search(r"(huddle\.daemon[\w.]*\.service)\s+loaded\s+active\s+running", sd.units()), 20)
         P.check("systemd runs Huddle's service", unit, (sd.units(), sd.p.poll(), sd.ctl("status").stderr[-300:],
                                                        text_of(os.path.join(P.D, "systemd.log"))[-600:]))
@@ -266,12 +266,12 @@ def part_asleep():
         out = P.cli("alice", "send", "bob/t", "--from", "alice/t", "written while bob slept")
         print(f"      alice writes to bob's session: {out}", flush=True)
         # The team screen: "bob away since HH:MM" at his strand, and "2 people, 1 here" by the team's name.
-        away = lambda t: re.search(r"bob\s+away since \d\d:\d\d", t) and "1 here" in t
+        away = lambda t: re.search(r"bob\s+offline since \d\d:\d\d", t) and "1 online" in t
         until(lambda: away(P.text("alice")), 20)
         P.shot("alice", "bob-asleep")
         ta = P.text("alice")
         P.check("alice's page says bob is away, and since when", away(ta), ta[:800])
-        said = until(lambda: "stopped answering" in P.text("bob"), 45)  # (the page says so after 35 s of silence)
+        said = until(lambda: "is not responding" in P.text("bob"), 45)  # (the page says so after 35 s of silence)
         P.check("bob's own page says Huddle does not answer", said, P.text("bob")[:600])
         P.shot("bob", "own-page-asleep")
         print("      bob's page while his Huddle sleeps:\n        " + P.text("bob")[:400].replace("\n", " | "),
@@ -483,7 +483,7 @@ def part_codex():
         P.click("bob", "Open", ms=30000)
         P.see("bob", "Your suggestion", ms=30000)
         P.check("bob joins alice's live Codex session from his page", True)
-        P.fill("bob", "Suggest a prompt to alice…", "Say what is in this folder")
+        P.fill("bob", "Suggest something to alice", "Say what is in this folder")
         P.click("bob", "Suggest to alice")
         waiting = lambda: next((it.get("code") for e in events() if e.get("e") == "waiting" for it in e.get("items", [])
                                 if "Say what is in this folder" in it.get("text", "")), None)
@@ -567,7 +567,7 @@ def part_claude():
         P.open_huddle("alice")
         P.open_huddle("bob")
         # nothing ran in api yet: the day offers Start a session, which opens the New session row
-        P.click("alice", "New session", ms=30000)
+        P.click("alice", "Start a session", ms=30000)
         P.click("alice", "a folder")
         P.fill("alice", "Another folder, as its full path", code)
         P.click("alice", "Check it")
@@ -576,7 +576,7 @@ def part_claude():
         P.see("alice", "You drive", ms=60000)
         P.check("the real Claude Code starts live from alice's page", True)
         P.click("alice", "Open")
-        P.fill("alice", "Prompt Claude…", "Reply with the single word ready, and nothing else.")
+        P.fill("alice", "What should Claude do?", "Reply with the single word ready, and nothing else.")
         P.click("alice", "Send to Claude")
         P.check("alice's first turn: the real Claude answers on her page",
                 until(lambda: re.search(r"\bready\b", P.text("alice").split("and nothing else.", 1)[-1],
@@ -601,10 +601,10 @@ def part_claude():
         P.check("passing the wheel to bob goes through Huddle's window, which names him", "bob" in w, w)
         P.take_wheel("bob")
         time.sleep(1)
-        P.fill("bob", "Prompt Claude…",
+        P.fill("bob", "What should Claude do?",
                "Use the Bash tool to run exactly this command: touch made-by-bob.txt. Then reply done.")
         P.click("bob", "Send to Claude")
-        P.see("alice", "It wants to run this on your computer", ms=90000)
+        P.see("alice", "Wants to run on your machine", ms=90000)
         P.shot("alice", "approval")
         P.check("bob drives: the real Claude's command waits for alice, on her page",
                 "touch made-by-bob.txt" in P.text("alice"), P.text("alice")[:1500])
@@ -623,7 +623,7 @@ def part_claude():
 
         # Claude asks alice a question; she answers on her page
         until(lambda: "Send to Claude" in P.text("alice"), 60)
-        P.fill("alice", "Prompt Claude…",
+        P.fill("alice", "What should Claude do?",
                "Use the AskUserQuestion tool to ask me one question, 'Which colour?', with the options Red and Blue."
                " If I answer Red, use the Bash tool to run: touch red.txt. If I answer Blue, run: touch blue.txt.")
         P.click("alice", "Send to Claude")
@@ -635,7 +635,7 @@ def part_claude():
         P.click("alice", "Blue", loose=True, within="Claude asked")
         # The small model may take more than one command to get there: alice allows each, as she would.
         for _ in range(4):
-            until(lambda: "It wants to run this on your computer" in P.text("alice")
+            until(lambda: "Wants to run on your machine" in P.text("alice")
                   or os.path.exists(os.path.join(code, "blue.txt")), 90)
             if os.path.exists(os.path.join(code, "blue.txt")):
                 break
@@ -872,7 +872,7 @@ while True:
 
         # ---- alice starts acme with its own server; nothing runs there yet ----
         laptop("alice")
-        P.click("alice", "New session", loose=True)
+        P.click("alice", "Start a session", loose=True)
         P.click("alice", "Start a team without a session")
         P.fill("alice", "Team name", "acme")
         P.click("alice", "Next")
@@ -926,7 +926,7 @@ while True:
         P.check("the no-screen note is one line up front, what it changes folded",
                 "Sensitive actions (granting permissions" not in P.text("carol"), P.text("carol")[:900])
         P.click("carol", "Details")
-        P.see("carol", "Run these actions from another machine with a display")
+        P.see("carol", "confirmation in the native dialog on this machine")
         P.says_true("carol", "Starts automatically with this workspace")
         P.click("carol", "Less")
         P.fill("carol", "Invite, team link, or four words", link)

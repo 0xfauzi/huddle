@@ -72,11 +72,11 @@ def send_label(who):
 
 
 def let_write():
-    P.click("alice", "bob: Writes to Claude")
+    P.click("alice", "bob: Prompts Claude")
 
 
 def only_watch():
-    P.click("alice", "bob: Sees")
+    P.click("alice", "bob: Watches")
 
 
 def act(who, action):
@@ -95,7 +95,7 @@ def words_ok(tag):
 
 
 def type_send(who, text):
-    P.fill(who, "Prompt Claude…", text)
+    P.fill(who, "What should Claude do?", text)
     P.click(who, "Send to Claude")
 
 

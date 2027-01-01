@@ -60,19 +60,19 @@ def part_waits(P):
     for t in ("Say one", "Try two", "Try three", "Try four"):
         L.send(P, "bob", t, suggest=True)
         P.see("alice", t, ms=20000)
-    P.check("each of bob's waits, with Take back", until(lambda: len([n for n in notes(P, "bob") if "It waits for alice" in n and "Take back" in n]) == 4, 10), notes(P, "bob"))
+    P.check("each of bob's waits, with Take back", until(lambda: len([n for n in notes(P, "bob") if "Waiting for alice" in n and "Withdraw" in n]) == 4, 10), notes(P, "bob"))
     off(P)
-    until(lambda: "unreachable" in P.text("alice") or "stopped answering" in P.text("alice"), 30)
+    until(lambda: "not reached" in P.text("alice") or "stopped answering" in P.text("alice"), 30)
     P.click("alice", "Send bob\u2019s suggestion to Claude")  # (the first)
     P.see("alice", "with bob\u2019s words\nSay one", ms=30000)
     P.click("alice", "Decline bob\u2019s suggestion")
     P.fill("alice", "Reason (shown to bob)", "not this week")
     P.click("alice", "Decline")
-    P.check("two wait on alice's page", until(lambda: len([n for n in notes(P, "alice") if "bob suggests" in n]) == 2, 10), notes(P, "alice"))
+    P.check("two wait on alice's page", until(lambda: len([n for n in notes(P, "alice") if "bob suggested" in n]) == 2, 10), notes(P, "alice"))
     on(P)
-    waits = lambda: [n for n in notes(P, "bob") if "It waits for alice" in n]
+    waits = lambda: [n for n in notes(P, "bob") if "Waiting for alice" in n]
     P.check("bob's page shows the two that wait, each with Take back",
-            until(lambda: len(waits()) == 2 and all("Take back" in n for n in waits()), 20)
+            until(lambda: len(waits()) == 2 and all("Withdraw" in n for n in waits()), 20)
             and "Try three" in waits()[0] and "Try four" in waits()[1], notes(P, "bob"))
     P.check("and what became of the one alice turned down",
             until(lambda: any("alice declined your suggestion: not this week" in n for n in notes(P, "bob")), 5), notes(P, "bob"))
@@ -84,7 +84,7 @@ def part_waits(P):
     P.check("bob reads that it did not go", until(lambda: any("Try three" in n and "you took it out" in n for n in notes(P, "bob")), 10), notes(P, "bob"))
     shots(P, "taken-back")
     off(P)
-    until(lambda: "unreachable" in P.text("alice"), 30)
+    until(lambda: "not reached" in P.text("alice"), 30)
     on(P)
     P.check("back once more: only the fourth waits, once", until(lambda: len(waits()) == 1, 15) and "Try four" in waits()[0], notes(P, "bob"))
     P.click("alice", "Send bob\u2019s suggestion to Claude")
@@ -97,7 +97,7 @@ def part_old(P):
     L.live_pair(P, drive=False)
     L.send(P, "bob", "Say before", suggest=True)
     P.see("alice", "Say before", ms=20000)
-    P.check("an older Huddle on either side: no Take back is offered", not any("Take back" in n for n in notes(P, "bob")), notes(P, "bob"))
+    P.check("an older Huddle on either side: no Take back is offered", not any("Withdraw" in n for n in notes(P, "bob")), notes(P, "bob"))
     off(P)
     until(lambda: "unreachable" in P.text("alice"), 30)
     on(P)

@@ -87,7 +87,7 @@ def go(P):
 
     # ---- bob points; alice and carol read it ----
     point(P, "bob", 11, WHY)
-    P.check("bob reads his point and who sees it", until(lambda: "You point at line 11" in P.text("bob"), 15), P.text("bob")[-600:])
+    P.check("bob reads his point and who sees it", until(lambda: "Pointing at line 11" in P.text("bob"), 15), P.text("bob")[-600:])
     for w in ("alice", "carol"):
         P.check(f"{w} reads bob's point in the session's column",
                 until(lambda: "bob points at retry.py, line 11" in P.text(w) and WHY in P.text(w), 15), P.text(w)[-900:])
@@ -137,7 +137,7 @@ def go(P):
     P.fill("bob", "Why you\u2019re pointing at line 9", "half a thought")
     L.send(P, "alice", "Say thanks")
     P.check("the point fades when the next turn ends",
-            until(lambda: "bob points at" not in P.text("alice") and "has faded" in P.text("bob"), 30), P.text("bob")[-500:])
+            until(lambda: "bob points at" not in P.text("alice") and "faded when the next turn ended" in P.text("bob"), 30), P.text("bob")[-500:])
     left = ev(P, "bob", "(()=>{const i=document.querySelector('.pi9');return i&&i.offsetParent?i.value:null})()")
     P.check("the point bob is writing is still in sight once the next turn came", left == "half a thought", left)
     P.do("bob", "press", key="Escape")

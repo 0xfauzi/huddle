@@ -138,18 +138,18 @@ def main():
         P.open_huddle("bob")
         P.do("alice", "eval", js="HUD.nav.project('api');1")
         P.do("bob", "eval", js="HUD.nav.project('api');1")
-        P.see("alice", "Assign task")
+        P.see("alice", "Ask for work")
         P.check("nothing asked yet: the ways to ask are there, beside the people, and no empty part of the page",
                 "Hand over" in P.text("alice") and "Tasks" not in P.text("alice"), P.text("alice")[-600:])
 
         # 1. alice asks bob in the page; bob's page and command line have it, and it waits for him (black bar).
-        P.click("alice", "Assign task")
+        P.click("alice", "Ask for work")
         P.see("alice", "Title is required.")
         P.fill("alice", "Title", "Review the login redirect change")
         P.check("a title alone is enough to send it", P.do("alice", "eval", js="!document.querySelector('#ask9 .tsk9b .k').classList.contains('idle')&&document.querySelector('#ask9 .tsk9n').hidden"))
         P.fill("alice", "Goal", "Check that the redirect keeps the next parameter and refuses other hosts.")
         P.fill("alice", "Done when", "bob says it is fine, or lists what to change.")
-        P.see("alice", "What you see here is what bob gets")
+        P.see("alice", "Delivers when bob\u2019s machine is online")
         P.click("alice", "Send to bob")
         P.see("bob", "Review the login redirect change")
         P.see("bob", "alice asked you")
@@ -288,7 +288,7 @@ def main():
         P.check("not even listed on bob's computer", "webhook" not in P.cli("bob", "task", "list"))
         P.see("alice", "Your Claude Code drafted a handover for bob")
         P.click("alice", "Review & send")
-        P.see("alice", "What you see here is what bob gets")
+        P.see("alice", "Delivers when bob\u2019s machine is online")
         P.fill("alice", "Title", "Finish the webhook retries")
         P.fill("alice", "Tests run", "")
         # the day drawn anew with the handover open leaves the panel where alice scrolled to

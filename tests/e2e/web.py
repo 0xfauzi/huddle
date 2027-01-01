@@ -764,7 +764,7 @@ try:
         # with no wheel to offer or take.
         time.sleep(1)
         # (the band at bob's row, docs/look.md: its stop "Writes to Claude")
-        LET = "[aria-label='bob: Writes to Claude']"
+        LET = "[aria-label='bob: Prompts Claude']"
         B.wait("alice", f"!!document.querySelector(\"{LET}\")", 10)
         B.ok("click", "alice", sel=LET)
         # (beside bob's name, or over the box while the row is not drawn yet: page.js shows it in one of the two)
@@ -798,7 +798,7 @@ try:
     shot(B, "bob", "guest-drives-1440")
     shot(B, "alice", "host-guest-drives-1440")
     B.ok("type", "bob", sel="#msg", text="draft that must survive")
-    B.ok("click", "alice", sel="[aria-label='bob: Sees']" if WRITE else "#take")
+    B.ok("click", "alice", sel="[aria-label='bob: Watches']" if WRITE else "#take")
     check("alice takes back at once (Only watch, or the wheel); bob's page says so and keeps what he was writing",
           B.wait("bob", "(document.querySelector('#send')?.getAttribute('aria-label')||'').startsWith('Suggest')", 15)
           and B.js("bob", "document.querySelector('#msg')?.value==='draft that must survive'"),

@@ -45,7 +45,7 @@ def watch(P, who, secs, bad, seen, step=3):
 
 def host_asleep(P):
     L.send(P, "alice", "Read the library\nRUN: cat src/lib.rs")
-    P.see("alice", "It wants to run this on your computer", ms=30000)
+    P.see("alice", "Wants to run on your machine", ms=30000)
     P.check("bob is offered to tell alice", until(lambda: (fine_wait(P, "bob") or {}).get("away") is False, 20), fine_wait(P, "bob"))
     pid = P.pid("alice")
     bad = {"ran": FALSE_RAN, "too old": re.compile(r"too old[^.\n]*")}
@@ -80,7 +80,7 @@ def asleep_with_request(P, sleepers, driver):
     if driver == "bob":
         L.let_drive(P)
     L.send(P, driver, "Read the library\nRUN: cat src/lib.rs")
-    P.see("alice", "It wants to run this on your computer", ms=30000)
+    P.see("alice", "Wants to run on your machine", ms=30000)
     pids = [P.pid(w) for w in sleepers]
     bad = {"ran": FALSE_RAN, "too old": re.compile(r"too old[^.\n]*")}
     seen = {}
@@ -94,7 +94,7 @@ def asleep_with_request(P, sleepers, driver):
     t0 = time.time()
     # The request comes back, or, when the link closed as alice's computer woke while bob drove, the wheel came back
     # to alice and bob's turn stopped: then what is said must not put it on bob's computer.
-    back = until(lambda: "It wants to run this on your computer" in P.text("alice") or "stopped answering" in P.text("alice"), 60)
+    back = until(lambda: "Wants to run on your machine" in P.text("alice") or "stopped answering" in P.text("alice"), 60)
     print(f"{'+'.join(sleepers)} asleep {SLEEP}s, {driver} driving: pages settled {time.time() - t0:.1f}s after waking", flush=True)
     watch(P, "bob", 10, bad, seen, step=2)
     tag = f"{'+'.join(sleepers)} asleep, {driver} driving"
@@ -105,7 +105,7 @@ def asleep_with_request(P, sleepers, driver):
         P.check(f"{tag}: alice's page does not say bob's computer stopped answering",
                 "bob\u2019s computer stopped answering" not in P.text("alice") and "bob's computer stopped answering" not in P.text("alice"),
                 P.text("alice")[-900:])
-    if "It wants to run this on your computer" not in P.text("alice"):
+    if "Wants to run on your machine" not in P.text("alice"):
         P.shot("alice", f"{'-'.join(sleepers)}-after")
         return
     L.settle(P, "alice")

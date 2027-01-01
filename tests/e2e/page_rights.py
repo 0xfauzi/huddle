@@ -183,7 +183,7 @@ def part_give():
         gid = one[0]["id"]
         r = api(P, "bob", "drop", gid)
         P.check("bob drops the right over one session: said in the page's words, at once",
-                r["ok"] and "You dropped what alice gave you" in r["v"]["said"] and r["v"]["taken"][0]["id"] == gid, r)
+                r["ok"] and "Dropped alice's grant" in r["v"]["said"] and r["v"]["taken"][0]["id"] == gid, r)
         ended = until(lambda: (lambda g: g if g and not g[0]["live"] else None)(mine(access(P, "alice"), id=gid)), 30)
         P.check("alice's daemon: it ended, taken back by bob, and stays in the drawing",
                 ended and ended[0]["state"] == "revoked" and ended[0]["ended_by"] == "bob" and ended[0]["ended_at"],
@@ -199,12 +199,12 @@ def part_give():
         drive = mine(v, right="drive", live=True)[0]["id"]
         r = api(P, "alice", "revoke", drive)
         P.check("alice takes back one: bob may no longer drive", r["ok"] and r["v"]["said"].startswith(
-            "bob may no longer drive in your sessions"), r)
+            "Revoked bob's access to drive in your sessions"), r)
         until(lambda: not mine(access(P, "bob"), id=drive, live=True), 30)
         P.check("bob's daemon: drive ended", not mine(access(P, "bob"), id=drive, live=True))
         r = api(P, "alice", "revokeAll", "bob")
         P.check("alice takes back all of bob's: one sentence for both rights",
-                r["ok"] and len(r["v"]["taken"]) == 2 and "bob may no longer" in r["v"]["said"]
+                r["ok"] and len(r["v"]["taken"]) == 2 and "Revoked bob's access" in r["v"]["said"]
                 and " or " in r["v"]["said"], r)
         r = api(P, "alice", "revokeAll", "bob")
         P.check("again: nothing left to take back, said so", r["ok"] and r["v"]["taken"] == []
@@ -223,8 +223,8 @@ def part_give():
         until(lambda: len(mine(access(P, "alice"), live=True)) == 2, 30)
         r = api(P, "alice", "revokeEverything")
         P.check("alice takes back everything: what she gave and what she got",
-                r["ok"] and len(r["v"]["taken"]) == 2 and "bob may no longer approve commands" in r["v"]["said"]
-                and "You dropped what bob gave you" in r["v"]["said"], r)
+                r["ok"] and len(r["v"]["taken"]) == 2 and "Revoked bob's access to approve commands" in r["v"]["said"]
+                and "Dropped bob's grant" in r["v"]["said"], r)
         until(lambda: not mine(access(P, "bob"), live=True), 30)
         P.check("bob's daemon: nothing live after that", not mine(access(P, "bob"), live=True))
         P.check("a person filter keeps the drawing to one teammate",
@@ -295,7 +295,7 @@ def part_person():
                 r["ok"] and len(m) == 1 and not m[0]["reached"] and "No response after" in m[0]["said"]
                 and m[0]["last_seen"], r)
         r = api(P, "alice", "reach", "dave")
-        P.check("reach someone not in the team: refused in plain words", not r["ok"] and "No one called dave" in r["error"], r)
+        P.check("reach someone not in the team: refused in plain words", not r["ok"] and "dave isn't in acme" in r["error"], r)
         r = api(P, "alice", "reach", "alice")
         P.check("reach yourself: refused, pointing to This computer", not r["ok"] and "This machine" in r["error"], r)
     except Step as e:
@@ -457,7 +457,7 @@ def part_project():
         v = access(P, "alice", "bob")
         P.check("so a right to bob cannot be given now, and the page says why",
                 not v["people"][0]["can_give"] and v["people"][0]["why_not"]["kind"] == "words"
-                and "again" in v["people"][0]["why_not"]["words"], v["people"])
+                and "Re-verify bob" in v["people"][0]["why_not"]["words"], v["people"])
     except Step as e:
         P.check("the part ran to its end", False, e)
     finally:
@@ -479,12 +479,12 @@ def part_rules():
             r = subprocess.run([S.BIN, "gate-hook", "claude-code", "--budget", "40"], env=P.env("alice"),
                                input=json.dumps(pl).encode(), capture_output=True, timeout=60)
             return r.returncode, r.stdout.decode()
-        P.click("alice", "Project", within="Zoom", withinRole="navigation")
+        P.click("alice", "Project", within="Navigation", withinRole="navigation")
         P.click("alice", "api settings: members, repositories, approval rules")
         P.see("alice", "Approval rules", ms=20000)
         t = P.text("alice")
         P.check("with no rule: nothing waits for anyone else, and Claude Code asks as its own settings say",
-                "No approval rules" in t and P.B("count", "alice", role="button", name="What waits: Git push waits",
+                "No approval rules" in t and P.B("count", "alice", role="button", name="Require approval for: Git push",
                                              pressed=False).get("value")
                 and "Claude Code uses its own permission settings. Project rules here add on top." in t,
                 t[t.find("Approval rules"):][:600])
@@ -583,21 +583,21 @@ def part_end():
         r = api(P, "alice", "gateSet", "api", ["class:shell"], [], None)
         P.check("alice's rules: commands wait", r["ok"], r)
         # anyone she lets approve may say yes, and she let nobody: the project's panel says so, once
-        P.click("alice", "Project", within="Zoom", withinRole="navigation")
+        P.click("alice", "Project", within="Navigation", withinRole="navigation")
         P.click("alice", "api settings: members, repositories, approval rules")
         P.see("alice", "Approval rules", ms=20000)
         nobody = lambda: P.text("alice").count("Nobody may approve")
         until(lambda: nobody() > 0, 15)
         t = P.text("alice")
         P.check("alice's panel says once that nobody may approve, so these calls are refused at once",
-                nobody() == 1 and "Nobody may approve here now, so these calls are refused." in t, t[t.find("Approval rules"):][:900])
+                nobody() == 1 and "matching calls will be auto-denied." in t, t[t.find("Approval rules"):][:900])
         P.shot("alice", "nobody-approves")
         l = api(P, "alice", "loosens", "api", None, True)
         P.check("what ending api would drop, asked before", l["ok"] and l["v"]["window"]
-                and "End project api" in l["v"]["lines"][0] and "commands waited for anyone you let approve" in l["v"]["lines"][0], l)
+                and "Archive project api" in l["v"]["lines"][0] and "commands waited for anyone you let approve" in l["v"]["lines"][0], l)
         r = api(P, "alice", "projectEnd", "api")
         text, st = window(P, "alice", r)
-        P.check("ending api: the window names the rules that go; confirmed", "End project api" in text
+        P.check("ending api: the window names the rules that go; confirmed", "Archive project api" in text
                 and "commands waited" in text and st.get("state") == "confirmed", text + json.dumps(st))
         P.check("bob's daemon: api has ended", until(lambda: "api" not in listed("bob"), 30), listed("bob"))
         g = api(P, "alice", "projects").get("v") or {}
@@ -648,7 +648,7 @@ def part_lines():
             P.do("alice", "size", width=w, height=hgt)
             heads = {}
             for place in ("Team", "Project", "Session"):
-                P.click("alice", place, within="Zoom", withinRole="navigation")
+                P.click("alice", place, within="Navigation", withinRole="navigation")
                 time.sleep(2.5)
                 m = P.do("alice", "eval", js=LINES_JS)
                 at = f"{w}, {place}:"
@@ -663,7 +663,7 @@ def part_lines():
                             and all(abs(i["y"] - x) <= 1 for i in icons) and all(abs(v - x) <= 1.5 for v in words), m)
                     # alone in a project: Settings stands in the header beside the project's name, free to press
                     free = P.do("alice", "eval", js="(()=>{document.querySelectorAll('#who>li:has([data-w])').forEach(e=>e.remove());"
-                                "const b=document.querySelector('#plist [aria-label^=\"Settings of\"]'),r=b.getBoundingClientRect(),o=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);"
+                                "const b=document.querySelector('#plist [aria-label*=\" settings:\"]'),r=b.getBoundingClientRect(),o=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);"
                                 "return b.contains(o)})()")
                     P.check(f"{at} alone in the project, its Settings can still be pressed", free is True, free)
                 if place == "Team":
@@ -706,7 +706,7 @@ def part_health():
     try:
         P.do("alice", "click", text="Team", exact=True)
         P.click("alice", "This machine")
-        P.see("alice", "Not found here")
+        P.see("alice", "Not installed")
         P.click("alice", "other agent", loose=True)  # folded: the names open as chips
         P.click("alice", "Codex")
         P.see("alice", "Checked for")

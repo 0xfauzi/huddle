@@ -34,7 +34,7 @@ def live(P, who):
         if "New session" in b or "a folder" in b or time.time() > end:
             break
     if "New session" in b:
-        P.click(who, "New session")
+        P.click(who, "Start a session")
     P.click(who, "a folder")
     P.fill(who, "Another folder, as its full path", os.path.join(P.home(who), "code", "web"))
     P.click(who, "Check it")
@@ -101,7 +101,7 @@ def main():
         P.in_terminal("bob", "grant", "--project", "web", "alice", "watch-full", "--for", "1h")
         time.sleep(3)
         join(P, "alice", "bob")
-        P.fill("bob", "Prompt Claude…", "Run exactly this one Bash command and nothing else: git commit --allow-empty -m 'empty'")
+        P.fill("bob", "What should Claude do?", "Run exactly this one Bash command and nothing else: git commit --allow-empty -m 'empty'")
         P.click("bob", "Send to Claude")
         P.see("alice", "Tell bob it\u2019s fine", ms=90000)
         P.check("bob: the request is bob's to answer", "Allow once" in P.text("bob") or "Scroll to the end" in P.text("bob"), P.text("bob"))
@@ -125,7 +125,7 @@ def main():
         P.check("alice: the request is gone", ps.until(lambda: "You told bob" not in P.text("alice") or None, 20) is not None)
 
         # 3. alice: deny, from her band (key 2).
-        P.fill("bob", "Prompt Claude…", "Run exactly this one Bash command and nothing else: git commit --allow-empty -m 'second'")
+        P.fill("bob", "What should Claude do?", "Run exactly this one Bash command and nothing else: git commit --allow-empty -m 'second'")
         P.click("bob", "Send to Claude")
         P.check("alice: the band shows the next request", ap.wait_cap("alice", "tell bob to deny", 90), ap.cap("alice"))
         ap.keys("alice", "2")
@@ -140,7 +140,7 @@ def main():
         P.in_terminal("carol", "grant", "--project", "web", "alice", "watch-full", "--for", "1h")
         time.sleep(3)
         join(P, "alice", "carol")
-        P.fill("carol", "Prompt Claude…", "Run exactly this one Bash command and nothing else: git commit --allow-empty -m 'third'")
+        P.fill("carol", "What should Claude do?", "Run exactly this one Bash command and nothing else: git commit --allow-empty -m 'third'")
         P.click("carol", "Send to Claude")
         P.check("carol: the request waits for carol", ps.until(lambda: "Allow once" in buttons(P, "carol") or None, 90) is not None,
                 P.text("carol")[-500:])

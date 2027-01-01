@@ -29,7 +29,7 @@ def main():
         time.sleep(1)
         P.shot("bob", "bob-sends")
         P.click("bob", "Send to alice")
-        P.see("alice", "asks you, for bob", ms=20000)
+        P.see("alice", "is asking you (on behalf of bob)", ms=20000)
         time.sleep(1.5)
         P.shot("alice", "alice-asked")
         for name, width, height, dark in (("720", 720, 900, False), ("dark", 1440, 900, True)):
@@ -51,7 +51,7 @@ def main():
         time.sleep(1)
         P.shot("alice", "alice-answered")
         P.shot("bob", "bob-answered")
-        P.check("the box is gone from alice's session", "asks you, for bob" not in P.text("alice"), P.text("alice")[-500:])
+        P.check("the box is gone from alice's session", "is asking you (on behalf of bob)" not in P.text("alice"), P.text("alice")[-500:])
     except S.Step as e:
         P.check("the part ran to its end", False, e)
         for w in P.opened:

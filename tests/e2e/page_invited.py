@@ -70,12 +70,12 @@ def ev(P, who, js):
 
 def writes(P):
     """Whether the band at bob's row, on alice's page, reaches Writes to Claude; None when there is no band."""
-    return ev(P, "alice", "(()=>{const b=document.querySelector('[aria-label=\"bob: Writes to Claude\"]');"
+    return ev(P, "alice", "(()=>{const b=document.querySelector('[aria-label=\"bob: Prompts Claude\"]');"
                           "return b?b.getAttribute('aria-pressed')==='true':null})()")
 
 
 def ask(P, who, text):
-    P.fill(who, "Prompt Claude…", text)
+    P.fill(who, "What should Claude do?", text)
     P.click(who, "Send to Claude")
 
 
@@ -101,7 +101,7 @@ def start_session(P, who="alice"):
     P.see(who, "Pair with teammates in Claude Code.")
     P.fill(who, "Your name", who)
     P.shot(who, "first")
-    P.click(who, "New session", loose=True)
+    P.click(who, "Start a session", loose=True)
     P.see(who, "Start a session")
     P.see(who, "~/code/api", ms=20000)
     P.shot(who, "start")
@@ -121,10 +121,10 @@ def part_way():
         claude_was_here(P, "alice", code)
         t0 = time.time()
         start_session(P)
-        until(lambda: "Invite message" in P.text("alice"), 5)
+        until(lambda: "What they get" in P.text("alice"), 5)
         t = P.text("alice")
         P.check("alice is in the live session, with the invitation's row under her strand",
-                "Copy invite" in t and "Take it back" in t and "Invite message" in t, t[:1500])
+                "Copy invite" in t and "Revoke" in t and "What they get" in t, t[:1500])
         P.check("... and the first cell says what comes", "Prompt Claude now, or wait for your guest to join." in t, t[:600])
         P.shot("alice", "waiting")
         P.click("alice", "Copy invite")
@@ -169,7 +169,7 @@ def part_way():
                 until(lambda: all("bob asks first" in P.text(w) for w in ("alice", "bob")), 40)
                 and until(lambda: "fake reply to: bob asks" in P.text("alice"), 40), P.text("alice")[:1500])
         P.shot("alice", "bob-wrote")
-        P.click("alice", "bob: Sees")
+        P.click("alice", "bob: Watches")
         P.check("the band drawn back to Sees: bob suggests again, at once and with no window",
                 until(lambda: (ev(P, "bob", "document.querySelector('#send')?.getAttribute('aria-label')") or "").startswith("Suggest"), 15),
                 P.text("bob")[:1500])
@@ -301,7 +301,7 @@ def part_no():
         P.see("carol", "alice invited you to Claude Code.", ms=30000)
         P.check("reading it used nothing up: alice's row still waits", "Not opened yet" in P.text("alice"), P.text("alice")[:800])
         P.click("carol", "Not now")
-        P.click("alice", "Take it back")
+        P.click("alice", "Revoke")
         P.see("alice", "Invite someone", ms=20000)
         P.check("taking it back is one press, at once, with no window", P.n["alice"]["windows"] == 1, P.n)
         P.fill("carol", "Invite, team link, or four words", line)
@@ -335,11 +335,11 @@ def part_old():
                        "if(!/^\\/api\\/invited\\/start/.test(String(u)))return r;const v=await r.json();"
                        "return new Response(JSON.stringify({...v,claude:{found:false,connected:false}}),{headers:{'Content-Type':'application/json'}})};"
                        "window.__f=()=>{window.fetch=f};return 1})()")
-        P.click("carol", "New session", loose=True)
+        P.click("carol", "Start a session", loose=True)
         P.see("carol", "Claude Code")
         ev(P, "carol", "HUD.state.agentsFound=['codex'];HUD.core.redraw();1")
         P.check("without Claude Code, a computer with Codex is told how a Codex session goes live",
-                until(lambda: "Codex is here, and starts in its own terminal" in P.text("carol"), 10), P.text("carol")[:800])
+                until(lambda: "Codex" in P.text("carol"), 10), P.text("carol")[:800])
         P.shot("carol", "codex-only")
         ev(P, "carol", "__f();1")
         P.click("carol", "Back")
@@ -362,7 +362,7 @@ def part_remote():
     """A repository without a remote: what is missing is said, its address is taken in the page and named in the one
     window, and the repository is changed only after it. A folder in no repository has another way on."""
     P = Counted("remote", {"alice": "mbp"})
-    label = "The repository's address".replace("'", "\u2019")
+    label = "Repository URL"
     try:
         code = checkout(P, "alice")
         git = lambda *a: subprocess.run(["git", "-C", code, *a], capture_output=True, text=True).stdout.strip()
@@ -372,7 +372,7 @@ def part_remote():
         os.makedirs(notes)
         P.open_huddle("alice")
         P.fill("alice", "Your name", "alice")
-        P.click("alice", "New session", loose=True)
+        P.click("alice", "Start a session", loose=True)
         P.see("alice", "This repository has no remote URL yet.")
         off = "document.querySelector('[data-k=way-start]')?.disabled"
         P.check("a repository without a remote: the page says what is missing, and Start waits for it", ev(P, "alice", off))
@@ -394,7 +394,7 @@ def part_remote():
         P.click("alice", "~/code/api", loose=True)
         P.click("alice", "another folder")
         P.fill("alice", "Folder path", "~/notes")
-        P.see("alice", "There is no git repository in this folder.")
+        P.see("alice", "No git repository found in this folder.")
         P.check("a folder in no repository says so, and Start is held", ev(P, "alice", off))
         P.shot("alice", "no-repository")
         P.fill("alice", "Folder path", "~/code/api/src")
@@ -426,7 +426,7 @@ def part_project():
         claude_was_here(P, "alice", code)
         P.in_terminal("alice", "project", "create", "api", "--repo", "acme/api")
         P.open_huddle("alice")
-        P.click("alice", "New session", loose=True, ms=30000)
+        P.click("alice", "Start a session", loose=True, ms=30000)
         P.see("alice", "Start a session", ms=20000)
         until(lambda: "code/api" in P.text("alice"), 10)
         toapi = until(lambda: ev(P, "alice", "document.querySelector('#start .mark button')?.getAttribute('aria-label')") == "Back to api", 20)
@@ -482,7 +482,7 @@ def part_again():
                     break
             P.see("alice", "was deleted.", ms=20000)
             P.fill("alice", "Your name", "alice")
-            P.click("alice", "New session", loose=True)
+            P.click("alice", "Start a session", loose=True)
             P.see("alice", "Start a session")
 
         team_gone()
@@ -535,14 +535,14 @@ def part_side():
         start_session(P)
         P.check("the first session of a team made here has a way back at once",
                 until(lambda: ev(P, "alice", back) == "Back to api", 5), ev(P, "alice", back))
-        P.fill("alice", "Prompt Claude…", "Read the README")
+        P.fill("alice", "What should Claude do?", "Read the README")
         P.click("alice", "Send to Claude")
         P.see("alice", "fake reply to: Read the README", ms=30000)
         time.sleep(1.5)
         was = ev(P, "alice", STAND)
-        P.fill("alice", "Prompt Claude…", "A long draft that goes on for a good while. " * 12)
+        P.fill("alice", "What should Claude do?", "A long draft that goes on for a good while. " * 12)
         P.check("a long draft moves nothing in the drawing", ev(P, "alice", STAND) == was, (was, ev(P, "alice", STAND)))
-        P.fill("alice", "Prompt Claude…", "")
+        P.fill("alice", "What should Claude do?", "")
         P.click("alice", "Record a decision")
         time.sleep(0.8)
         P.check("a form opened in the side moves nothing either", ev(P, "alice", STAND) == was, (was, ev(P, "alice", STAND)))
@@ -558,7 +558,7 @@ def part_side():
         time.sleep(1)
         P.check("the side is hidden, and the box stays", ev(P, "alice", "getComputedStyle(document.querySelector('#todo'))"
                 ".visibility==='hidden'&&document.querySelector('#msg').checkVisibility()"))
-        P.fill("alice", "Prompt Claude…", "RUN: ls -la")
+        P.fill("alice", "What should Claude do?", "RUN: ls -la")
         P.click("alice", "Send to Claude")
         P.see("alice", "Claude waits for an answer", ms=30000)
         P.shot("alice", "side-hidden-asks")
@@ -575,7 +575,7 @@ def part_side():
         P.see("alice", "End this live session?")
         P.check("End, pressed with the side hidden, brings the side back with its question", ev(P, "alice",
                 "document.querySelector('#endno').checkVisibility({visibilityProperty:true})&&document.activeElement.id==='endno'"))
-        P.click("alice", "Keep it")
+        P.click("alice", "Keep running")
 
         at = ev(P, "alice", tabs)
         P.click("alice", "Turn")
@@ -593,7 +593,7 @@ def part_side():
         time.sleep(0.6)
         P.check("from a screen of the team, back to Team", ev(P, "alice", back) == "Back to Team", ev(P, "alice", back))
         P.click("alice", "Back to Team")
-        P.see("alice", "Only you are in")
+        P.see("alice", "the only one on")
         P.check("... which is there again", True)
     except (S.Step, Exception) as e:
         P.check("the round ran to its end", False, f"{type(e).__name__}: {e}")

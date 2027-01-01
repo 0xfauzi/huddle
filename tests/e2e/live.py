@@ -759,7 +759,7 @@ def codex_part(ids):
             ctl("type", text="RUN: curl example.org")
             check("codex: a request only the terminal answers shows with no Allow and no Deny",
                   B.wait("alice", "!!document.querySelector('#stop')&&document.querySelector('#stop').innerText"
-                                  ".includes('Answer it in Codex, where it runs')&&!document.querySelector('#yes')"
+                                  ".includes('Respond directly in Codex')&&!document.querySelector('#yes')"
                                   "&&!document.querySelector('#no')", 15),
                   B.js("alice", "document.body.innerText.slice(0,1500)"))
             ctl("approve", decision="decline")

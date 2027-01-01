@@ -42,17 +42,17 @@ const A = {
   // ---- nothing yet ----
   check('nothing yet: the day says so, once, and no account stands there empty', await until(async () => /No sessions in web today/.test(await text('#proj')) && !(await acct()), 20), await text('#proj'));
   await shot('nothing');
-  check('nothing yet: no session is said to run', !/Running now|Working|Idle/.test(await text('#proj')), await text('#proj'));
+  check('nothing yet: no session is said to run', !/Running|Working|Idle/.test(await text('#proj')), await text('#proj'));
   // ---- only a mailbox ----
   cli('bob', ['listen', '--as', 'inbox', '--wait', '0'], DIRS.bob);
-  check('only a mailbox: its row says that it is one, whose, and claims no work for it', await until(async () => /bob\u2019s terminal mailbox/.test(await row(/inbox/)), 30) && !/Running now|Working|Idle|[Cc]hanged|Last update|last activity/.test(await row(/inbox/)), await row(/inbox/));
+  check('only a mailbox: its row says that it is one, whose, and claims no work for it', await until(async () => /bob\u2019s terminal mailbox/.test(await row(/inbox/)), 30) && !/Running|Working|Idle|[Cc]hanged|Last update|last activity/.test(await row(/inbox/)), await row(/inbox/));
   await shot('mailbox');
 
   // ---- bob's session, as alice's page shows it ----
   A.start('bob', 'b1', DIRS.bob); A.prompt('bob', 'b1', DIRS.bob, 'SECRET-PROMPT-of-bob'); A.edit('bob', 'b1', DIRS.bob, 'src/cart.ts');
   A.start('bob', 'b2', DIRS.bob_other); A.edit('bob', 'b2', DIRS.bob_other, 'src/hidden-elsewhere.ts');
   check('bob\u2019s change reaches the account without a reload', await until(async () => /bob\u2019s .+ changed cart\.ts/.test(await acct()), 30), await acct());
-  check('bob\u2019s row says that his session runs and what it changed', await until(async () => /(Running now|Working|Idle)/.test(await row(/bob\u2019s computer/)) && /Changed cart\.ts/.test(await row(/bob\u2019s computer/)), 20), await row(/./));
+  check('bob\u2019s row says that his session runs and what it changed', await until(async () => /(Running|Working|Idle)/.test(await row(/bob\u2019s computer/)) && /Changed cart\.ts/.test(await row(/bob\u2019s computer/)), 20), await row(/./));
   // the account is one press away from the top of the day, which says how many of its lines are new
   check('at the top: What happened, which goes to the account', await until(async () => /Activity/.test(await people()), 20) && await p.evaluate(async () => { const b = document.querySelector('#who .hap9go button'), r0 = b.getBoundingClientRect(); b.click(); await new Promise(r => setTimeout(r, 900)); const r = document.querySelector('#feed9 .hap9l').getBoundingClientRect(); return r0.bottom < 140 && r.bottom <= innerHeight + 1; }), await people());
   check('nothing the day says is said a second time above it', !(await p.evaluate(() => !!document.querySelector('#hap9top,.hap9now'))), '');

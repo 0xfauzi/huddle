@@ -144,7 +144,7 @@ def main():
         P.click("bob", "Rejoin", ms=30000)
         P.check("(c) bob is in again under the one-minute right",
                 ps.until(lambda: ("Leave" in fp.buttons(P, "bob")) or None, 30), P.text("bob")[:600])
-        over = ps.until(lambda: "is over" in P.text("bob") or None, 120)
+        over = ps.until(lambda: "has expired" in P.text("bob") or None, 120)
         note(f"time over shown {time.time() - t_g:.0f}s after the grant; page: " + P.text("bob")[:500].replace("\n", " | "))
         P.shot("bob", "realwheel-c-over")
         P.check("(c) bob reads that the time is over", over, P.text("bob")[:800])

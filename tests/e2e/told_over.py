@@ -55,7 +55,7 @@ def main():
         if not until(lambda: "api" in P.cli("bob", "project"), 30):
             raise Step("bob is not in api")
         P.open_huddle("alice")
-        P.click("alice", "New session", ms=30000)
+        P.click("alice", "Start a session", ms=30000)
         P.click("alice", "a folder")
         P.fill("alice", "Another folder, as its full path", code)
         P.click("alice", "Check it")

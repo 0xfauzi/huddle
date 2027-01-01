@@ -98,12 +98,12 @@ def part_goes(old=False):
         P.extra = {"alice": {"HUDDLE_TEST_NO_FEATURE": "longer-v1"}}
     try:
         L.live_pair(P, drive=False)
-        P.click("alice", "bob: Writes to Claude")
+        P.click("alice", "bob: Prompts Claude")
         P.confirm("alice")
         P.check("bob writes", until(lambda: label(P, "bob") == "Send to Claude", 20), side(P, "bob")[:900])
         P.check("while there is time, no page says anything of it",
                 not re.search(r"until \d\d:\d\d|extend", side(P, "alice") + side(P, "bob"), re.I), side(P, "alice")[:1200])
-        P.fill("bob", "Prompt Claude…", "half a thought of bob's")
+        P.fill("bob", "What should Claude do?", "half a thought of bob's")
         for w in ("alice", "bob"):
             seam(P, w, "longer-soon-secs", 5 * 3600)
         P.check("bob reads until when, and that what he writes stays", says(P, "bob", r"Your access expires at \d\d:\d\d\. Everything you\u2019ve seen and drafted stays with you\."), side(P, "bob")[:1500])
@@ -145,7 +145,7 @@ def part_goes(old=False):
             seam(P, x, "longer-soon-secs", 9 * 3600)
         P.check("alice reads it at his row again", says(P, "alice", r"until \d\d:\d\d"), side(P, "alice")[:1200])
         time.sleep(1)
-        P.click("alice", "bob: Sees")
+        P.click("alice", "bob: Watches")
         P.check("taking back is still at once, with no window", until(lambda: label(P, "bob").startswith("Suggest"), 15), label(P, "bob"))
         for w in ("alice", "bob"):
             P.says_true(w, "goes")
@@ -186,13 +186,13 @@ def part_out():
         I.ask(P, "alice", "HOLD: a")
         I.ask(P, "bob", "a prompt of bob's that waits")
         P.check("bob's prompt waits", says(P, "alice", "a prompt of bob.s that waits"), side(P, "alice")[:1200])
-        P.fill("bob", "Prompt Claude…", "half a thought of bob's")
+        P.fill("bob", "What should Claude do?", "half a thought of bob's")
         P.check("bob reads until when", says(P, "bob", r"Your access expires at \d\d:\d\d", 40), side(P, "bob")[:1200])
-        P.check("bob's time runs out: his page says so", until(lambda: "with you for is over" in side(P, "bob") or "access expired" in side(P, "bob"), 80), side(P, "bob")[:1500])
+        P.check("bob's time runs out: his page says so", until(lambda: "Your shared access to" in side(P, "bob") and "has expired" in side(P, "bob"), 80), side(P, "bob")[:1500])
         t = side(P, "bob")
         P.check("... keeps what he was writing, and the prompt of his that had not gone in",
                 "half a thought of bob's" in t and "a prompt of bob's that waits" in t, t[:2000])
-        P.check("alice reads whose time ran out, and can let him back in", says(P, "alice", r"bob.s access expired at") and "Admit bob back" in side(P, "alice"), side(P, "alice")[:1500])
+        P.check("alice reads whose time ran out, and can let him back in", says(P, "alice", r"bob.s access expired at") and "Let bob back in" in side(P, "alice"), side(P, "alice")[:1500])
         P.check("... and why it did not go in: his time ended, not the session", "The session ended" not in t and "Your prompt access ended" in t, t[:2000])
         P.check("alice's page does not say he left", "bob\nleft" not in side(P, "alice") and "bob left" not in side(P, "alice"), side(P, "alice")[:1500])
         gap = "(()=>{const R=l=>[...document.querySelectorAll('#todo button')].find(b=>b.textContent.trim()===l)?.getBoundingClientRect(),a=R('Let bob back in'),b=R('Not now');return a&&b?(b.top>=a.bottom-1?99:b.left-a.right):null})()"
@@ -260,7 +260,7 @@ def part_several():
         P.check("approving stands apart: its window names it alone", "approve commands" in w and "Watch in full:" not in w and "Drive:" not in w, w)
         P.check("bob holds the three", until(lambda: rights() == {"watch-full", "drive", "approve"}, 10), rights())
         P.click("alice", "2 h", role="radio")
-        P.click("alice", "Let bob go on until", loose=True)
+        P.click("alice", "Extend until", loose=True)
         w = P.confirm("alice")
         P.check("a longer time for what bob holds: one window names all three rights", all(x in w for x in ("Watch in full:", "Drive:", "Approve commands:")), w)
         P.click("alice", "Watch in full", role="switch", loose=True)
@@ -284,10 +284,10 @@ def part_away():
     pid = None
     try:
         L.live_pair(P, drive=False)
-        P.click("alice", "bob: Writes to Claude")
+        P.click("alice", "bob: Prompts Claude")
         P.confirm("alice")
         P.check("bob writes", until(lambda: label(P, "bob") == "Send to Claude", 20), side(P, "bob")[:900])
-        P.fill("bob", "Prompt Claude…", "half a thought of bob's")
+        P.fill("bob", "What should Claude do?", "half a thought of bob's")
         had = {g["right"]: g["expires_at"] for g in grants(P)}
         seam(P, "alice", "longer-soon-secs", 5 * 3600)
         pid = P.pid("bob")
@@ -334,12 +334,12 @@ def part_slept():
         P.fill("bob", "Your name", "bob")
         P.click("bob", "Join as bob")
         P.check("bob is in it and writes", until(lambda: label(P, "bob").startswith("Send to"), 40), P.text("bob")[:1200])
-        P.fill("bob", "Prompt Claude…", "half a thought of bob's")
+        P.fill("bob", "What should Claude do?", "half a thought of bob's")
         pid = P.pid("bob")
         os.kill(pid, signal.SIGSTOP)
         P.check("bob's computer sleeps: alice's page says he is away", until(lambda: "away" in row(P, "alice"), 25), row(P, "alice"))
         P.check("his time runs out meanwhile: alice reads it, with nothing held any more, and can let him back in",
-                says(P, "alice", r"bob.s time here ran out at", 70) and "Admit bob back" in side(P, "alice") and "Take back" not in row(P, "alice"), side(P, "alice")[:1500])
+                says(P, "alice", r"bob.s access expired at", 70) and "Let bob back in" in side(P, "alice") and "Take back" not in row(P, "alice"), side(P, "alice")[:1500])
         seam(P, "alice", "invited-gives-mins", None)
         os.kill(pid, signal.SIGCONT)
         pid = None
@@ -411,7 +411,7 @@ def part_answers(old=False):
         P.click("alice", "Allow once")
         P.see("alice", "fake reply to: RUN: ls", ms=30000)
         if not old:
-            P.click("alice", "bob: Writes to Claude", loose=True)  # (he has the right to: no window)
+            P.click("alice", "bob: Prompts Claude", loose=True)  # (he has the right to: no window)
             P.check("bob writes too: carol reads all three", until(lambda: on("carol", "bob") == ["Sees", "Prompts Claude", last], 15), band("carol", "bob"))
             P.click("alice", f"bob: {last}", loose=True)
             t0 = time.time()

@@ -362,8 +362,8 @@ try:
     wt = text_of(os.path.join(H["alice"], "confirm-text"))
     # in plain words since b063700: each project alice is in, not each project of mbp's
     check("the window says what the words do", all(x in wt for x in (
-        "another computer of yours", "joins the team acme as alice", "counts as alice's computer in each project alice is in",
-        "within 24 hours", "while mbp is online", "once")), wt)
+        "another machine of yours", "will join acme as alice", "access to all of alice's projects",
+        "within 24 hours", "while mbp is online", "Works once")), wt)
 
     # ---- eli, before joining ----
     E = Page("eli")

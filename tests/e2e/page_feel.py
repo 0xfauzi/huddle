@@ -45,11 +45,11 @@ GRADIENTS = """[...document.querySelectorAll('linearGradient,radialGradient')].m
 HEADS = """(()=>{const e=[...document.querySelectorAll('#p9 h1')].find(e=>e.getClientRects().length);if(!e)return null;
  return[Math.round(e.getBoundingClientRect().top-document.querySelector('header').getBoundingClientRect().bottom),getComputedStyle(e).fontSize]})()"""
 
-SETTINGS = "[aria-label^='Settings of adhd']"
+SETTINGS = "[aria-label^='adhd settings:']"
 COMPUTER = "[aria-label='This computer']"
 # what each place is, how to come to it, and which of its controls are pressed (never one that ends or removes something)
 PLACES = [
-    ("Project", None, r"^(Last hour|Last 15 minutes|All of today|Files|Turns|New project|Host it|What happened today|Ask for work|Hand over|Settings of)"),
+    ("Project", None, r"^(Last hour|Last 15 minutes|All of today|Files|Turns|New project|Host it|What happened today|Ask for work|Hand over|[a-z]+ settings:)"),
     ("Project", SETTINGS, r"^(Something is waiting|Pushes|Commands|Changes|.*waits? for|Someone asks|Your session finishes|Task updates|Quiet hours|Desktop notifications|Close|.*repositor)"),
     ("Team", None, r"^(Invite|This machine|Message everyone|Permissions|Last week)"),
     ("Team", COMPUTER, r"^(refused|Names & text|an hour|Check again|View all|Exclude a folder|Share full|Network, storage)"),
@@ -81,7 +81,7 @@ def world():
 def come(P, place, panel):
     P.do("fauzi", "slow", wait=0)
     P.do("fauzi", "press", key="Escape")
-    P.click("fauzi", place, within="Zoom", withinRole="navigation")
+    P.click("fauzi", place, within="Navigation", withinRole="navigation")
     time.sleep(0.9)
     if panel:
         P.do("fauzi", "eval", js=f"document.querySelector(\"#side\")||document.querySelector(\"{panel}\").click()")

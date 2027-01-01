@@ -72,7 +72,7 @@ def main():
         # 0. Nothing kept yet: the screen says how far back it keeps things and that it holds nothing.
         P.open_huddle("alice", scale=2)
         P.click("alice", "Find", ms=30000)
-        P.see("alice", "This computer keeps")
+        P.see("alice", "This machine keeps")
         P.check("with nothing kept yet the screen says it holds nothing", "It holds nothing" in say(P), say(P))
         P.shot("alice", "nothing-kept")
         ca, cb = S.checkout(P, "alice"), S.checkout(P, "bob")

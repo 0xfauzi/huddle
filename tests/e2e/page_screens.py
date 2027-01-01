@@ -122,7 +122,7 @@ def part_rest():
         P.cli("alice", "init", "acme", "--as", "alice", "--no-setup")
         P.cli("alice", "setup", "--no-service")
         P.open_huddle("alice")
-        P.click("alice", "Project", within="Zoom", withinRole="navigation")
+        P.click("alice", "Project", within="Navigation", withinRole="navigation")
         P.see("alice", "No projects yet", ms=20000)
         measure(P, "alice", "a team with no project")
         # two people side by side: the first eight stand well apart, and none of fifty is close to the next (OKLab x 100)

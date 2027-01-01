@@ -155,7 +155,7 @@ def part_host():
         words_ok(P, "joining a session that is not hosted", (early.get("joined") or {}).get("why") or early.get("error"))
         r, w, s = host_it(P, sid)
         P.check("hosting goes through Huddle's window, which says nothing reaches Codex unless alice copies it in, and "
-                "when hosting ends", "copy it in yourself" in w and "no Huddle page is open" in w
+                "when hosting ends", "copy or discard it yourself" in w and "no Huddle page is open" in w
                 and "Codex" in w, w)
         P.check("... and once confirmed, it is hosted", s.get("state") == "confirmed", s)
         words_ok(P, "the hosting window", w, s.get("message"))
@@ -263,7 +263,7 @@ def part_host():
         P.check("passing again while bob drives is refused, with a reason", busy.get("why") == "driving", busy)
         tk = api(P, "alice", f"hostTake({json.dumps(sid)})")
         P.check("alice takes the wheel back, at once, and is told his waiting prompt went",
-                "You drive" in (tk.get("said") or "") and "1 waiting prompt of theirs was dropped" in tk.get("said", ""), tk)
+                "Took the wheel back" in (tk.get("said") or "") and "Dropped 1 queued prompt" in tk.get("said", ""), tk)
         words_ok(P, "taking back", tk.get("said"))
         r = api(P, "alice", "hosting(0,0)")
         P.check("... nobody else drives, nothing waits, and Codex has no halt", hosted_of(r, sid)["driver"] is None
@@ -274,7 +274,7 @@ def part_host():
 
         # stopping
         e = api(P, "alice", f"hostEnd({json.dumps(sid)})")
-        P.check("alice stops hosting, at once", "no longer host" in (e.get("said") or ""), e)
+        P.check("alice stops hosting, at once", "Stopped hosting" in (e.get("said") or ""), e)
         r = poll(P, "bob", "hosting(0,0)", lambda r: r.get("joined") is not None and not r["joined"]["joined"])
         P.check("bob's Huddle hears it ended, and why", r.get("joined") and r["joined"]["joined"] is False
                 and "alice stopped hosting" in (r["joined"].get("why") or ""), r.get("joined"))
@@ -595,7 +595,7 @@ def part_leftover():
         P.open_huddle("alice", scale=2 if SHOTS_OWNER else 1)
         # the project's day, as redesigned: its New session row, opened from "Start a session" when nothing ran today
         P.see("alice", "New session", ms=30000)
-        P.click("alice", "New session")
+        P.click("alice", "Start a session")
         P.click("alice", "a folder")
         P.fill("alice", "Another folder, as its full path", code)
         P.click("alice", "Check it")
@@ -603,7 +603,7 @@ def part_leftover():
         P.confirm("alice")
         P.see("alice", "You drive", ms=60000)
         P.click("alice", "Open")
-        P.fill("alice", "Prompt Claude…", "Use the Bash tool to run: sleep 150. Then say done.")
+        P.fill("alice", "What should Claude do?", "Use the Bash tool to run: sleep 150. Then say done.")
         P.click("alice", "Send to Claude")
         P.see("alice", "Stop Claude", ms=30000)
         reg = os.path.join(P.home("alice"), ".claude", "sessions")

@@ -382,13 +382,13 @@ class Robot:
                 # (a panel opened for another person or project keeps its own draft)
                 self.draft[who] = self.ev(who, "document.querySelector('#wtext9').value")
         t = self.words(who)
-        self.P.fill(who, "Message", t)
+        self.P.fill(who, "Message text", t)
         self.draft[who] = t
 
     def look(self, who):
         where = self.r.choice(("Team", "Project", "Team", "Project"))
         try:
-            self.P.click(who, where, within="Zoom", withinRole="navigation", ms=4000)
+            self.P.click(who, where, within="Navigation", withinRole="navigation", ms=4000)
         except Step:
             self.ev(who, f"document.querySelector('[data-z={where.lower()}]')?.click()")
 

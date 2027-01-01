@@ -40,19 +40,19 @@ def asked_back(P):
         words = f"once more, {n + 1}"
         P.click("bob", "Leave")
         P.see("bob", "You left at", ms=15000)
-        P.check("bob left: Join again is the way back in", until(lambda: "Rejoin" in P.text("bob"), 15), P.text("bob")[:600])
+        P.check("bob left: Join again is the way back in", until(lambda: "Join again" in P.text("bob"), 15), P.text("bob")[:600])
         P.check("bob reads in the side that alice asks again", ask_bob(P, words), P.text("bob")[:600])
         side = L.ev(P, "bob", "document.querySelector('#todo').innerText")
         P.check("asked in again: Look, and no Join again beside it", "Look" in side and "Rejoin" not in side, side)
         if way == "Rejoin":
             P.click("bob", "In 10 minutes", ms=10000)
-            P.check("put off: Join again is there", until(lambda: "Rejoin" in P.text("bob"), 15), P.text("bob")[:600])
+            P.check("put off: Join again is there", until(lambda: "Join again" in P.text("bob"), 15), P.text("bob")[:600])
         L.ev(P, "bob", SIDE)
         P.click("bob", way, within=words if way == "Look" else None)
         P.check(f"{way} puts bob back in", until(lambda: "Your suggestion" in P.text("bob"), 30), P.text("bob")[:800])
         seen = L.ev(P, "bob", "SIDE.slice(SIDE.findIndex(t=>t.includes('Joining again')))")
         P.check(f"... and from the press on no other way in was offered ({way})",
-                "Joining again" in seen[0] and not [t for t in seen if "Rejoin" in t or "asks you to look" in t], seen)
+                "Joining again" in seen[0] and not [t for t in seen if "Join again" in t or "asks you to look" in t], seen)
         P.check(f"alice's question is answered by {way}", until(lambda: L.ev(P, "bob", "HUD.room.waits().length") == 0
                 and L.ev(P, "alice", "HUD.room.strip.asked.find(o=>o.kind==='knock').stage") == "looking", 15),
                 L.ev(P, "alice", "JSON.stringify(HUD.room.strip.asked)"))
@@ -68,7 +68,7 @@ def go(P):
     P.fill("alice", "Note (shown to them first)", "the retry calls twice, why?")
     # "Write to bob" comes in above the form when bob's link is heard, and moves it: a press within a quarter of a second of
     # that is left out on purpose (page.js, SLID), and no person reads and presses that fast
-    until(lambda: "Message bob" in P.text("alice"), 15)
+    until(lambda: "Write to bob" in P.text("alice"), 15)
     time.sleep(0.5)
     P.click("alice", "Ask bob")
     ASKED[0] = time.time()
@@ -88,7 +88,7 @@ def go(P):
             break
     P.check("alice reads that bob is typing", seen, L.ev(P, "alice", "JSON.stringify(HUD.room.strip.sessions)") + P.text("alice")[-300:])
     P.check("and never his words", "the second call" not in P.text("alice"), "")
-    P.check("bob reads who sees that he writes", "alice sees that you are typing" in P.text("bob"), P.text("bob")[:800])
+    P.check("bob reads who sees that he writes", "alice sees when you\u2019re typing" in P.text("bob"), P.text("bob")[:800])
     L.shot(P, "alice", "follows-writing")
     asked_back(P)
     for w in ("alice", "bob"):

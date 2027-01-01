@@ -52,7 +52,7 @@ def ended(P):
     for x in ("alice", "bob"):
         L.ev(P, x, WATCH)
     time.sleep(0.5)  # (pressed once it stands)
-    P.click("alice", "End session")
+    P.click("alice", "End session", within="End this live session?")
     P.see("bob", "alice ended it", ms=15000)
     time.sleep(3)
     a, b = frames(P, "alice"), frames(P, "bob")
@@ -103,7 +103,7 @@ def run():
         L.live_pair(P, drive=False)
         time.sleep(1)
 
-        P.fill("bob", "Suggest a prompt to alice…", WORDS)
+        P.fill("bob", "Suggest something to alice", WORDS)
         L.ev(P, "bob", WATCH)
         L.ev(P, "bob", "document.querySelector('#send').click(),1")
         P.see("alice", WORDS, ms=20000)
@@ -124,7 +124,7 @@ def run():
             w = frames(P, "alice")
             P.check(f"bob's strand, who came {when}, breaks off where he left, never first a dot",
                     w and w[0] > 0 and min(w) >= min(w[0], w[-1]) - 3, spread(w))
-            P.click("bob", "Rejoin", ms=15000)
+            P.click("bob", "Join again", ms=15000)
             until(lambda: "Leave" in P.text("bob"), 20)
             time.sleep(2)
         ended(P)

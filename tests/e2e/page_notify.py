@@ -50,7 +50,7 @@ def hhmm(t):
 
 
 def panel(P, who):
-    P.click(who, "Project", within="Zoom", withinRole="navigation")
+    P.click(who, "Project", within="Navigation", withinRole="navigation")
     if P.B("count", who, text="Approval rules", exact=True).get("value"):
         return
     P.click(who, "api settings: members, repositories, approval rules")
@@ -130,7 +130,7 @@ def part():
         behind(P, "alice")
 
         # ---- bob: a session he may join, and alice's knock; who and what, never the words ----
-        j = shown_with(P, "bob", "lets you watch")
+        j = shown_with(P, "bob", "shared api-claude with you")
         P.check("bob's screen says alice lets him watch her session (he may join it)", j, shown(P, "bob"))
         knock(P, "alice", "bob", "Look at the parser please")
         k = shown_with(P, "bob", "asks you to look at")
@@ -156,7 +156,7 @@ def part():
         P.open_huddle("bob")
         P.click("bob", "Join", ms=30000)
         P.click("bob", "Open", ms=30000)
-        came = shown_with(P, "alice", "bob came into")
+        came = shown_with(P, "alice", "bob joined api-claude")
         P.check("alice's screen says bob came into her session", came, shown(P, "alice"))
         pid = P.pid("bob")
         os.kill(pid, signal.SIGSTOP)
@@ -166,7 +166,7 @@ def part():
             os.kill(pid, signal.SIGCONT)
         until(lambda: "bob\nfollows" in P.text("alice"), 40, step=1)
         time.sleep(6)
-        n = len([l for l in shown(P, "alice") if "bob came into" in l])
+        n = len([l for l in shown(P, "alice") if "bob joined api-claude" in l])
         joins = len([l for l in text_of(os.path.join(P.hh("alice"), "daemon.log")).splitlines() if "joined a hosted session" in l])
         P.check("bob's link dropped and he joined again (alice's Huddle saw two joins)", joins >= 2, joins)
         P.check("after bob's link dropped and came back, alice was told once that he came in", n == 1, shown(P, "alice"))
@@ -175,7 +175,7 @@ def part():
         # ---- alice: what bob writes to her session is held for her; the screen says so, not his words ----
         behind(P, "alice")
         write(P, "Can we pair at three?")
-        m = shown_with(P, "alice", "is held for review")
+        m = shown_with(P, "alice", "Held message from bob")
         P.check("bob's message, held for alice, reaches her screen as held, from bob", m and "bob" in m[0], shown(P, "alice"))
         P.check("... and not its words", m and not any("pair at three" in l for l in shown(P, "alice")), shown(P, "alice"))
 
@@ -192,7 +192,7 @@ def part():
                 and "finished = true" in cfg and "notify" not in text_of(os.path.join(P.hh("bob"), "config.toml")), cfg)
         pictures(P, "alice", "panel")
         P.click("alice", "Close")
-        P.click("alice", "Session", within="Zoom", withinRole="navigation")
+        P.click("alice", "Session", within="Navigation", withinRole="navigation")
         behind(P, "alice")
         send(P, "alice", "Count them again")
         P.see("alice", "fake reply to: Count them again", ms=30000)
@@ -203,7 +203,7 @@ def part():
         P.see("alice", "Nothing of api shows", ms=10000)
         pictures(P, "alice", "muted")
         P.click("alice", "Close")
-        P.click("alice", "Session", within="Zoom", withinRole="navigation")
+        P.click("alice", "Session", within="Navigation", withinRole="navigation")
         behind(P, "alice")
         before = len(shown(P, "alice"))
         send(P, "alice", "Once more")

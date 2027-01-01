@@ -50,7 +50,7 @@ def run():
         time.sleep(4)
         P.check("a reload is not a leave", "bob left" not in ends(P, "alice") and "Leave" in P.text("bob"), ends(P, "alice"))
         P.click("alice", "End session")
-        P.click("alice", "End session")
+        P.click("alice", "End session", within="End this live session?")
         for who in ("alice", "bob"):
             P.click(who, "View summary", ms=20000)
             P.check(f"{who} reads the record", until(lambda: "Counted from what happened" in P.text(who), 10))

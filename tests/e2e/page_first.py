@@ -45,7 +45,7 @@ def part_mode():
     try:
         I.claude_was_here(P, ME, S.checkout(P, ME))
         I.start_session(P, ME)
-        P.fill(ME, "Prompt Claude…", "RUN: touch one.txt")
+        P.fill(ME, "What should Claude do?", "RUN: touch one.txt")
         P.click(ME, "Send to Claude")
         said(P, "it starts in the way that asks, and does", S.until(lambda: asks(P), 20) and "asks before" in ev(P, MODE), ev(P, MODE))
         ev(P, "document.querySelector('.md9b').click();1")
@@ -114,7 +114,7 @@ def part_own():
             if ev(P, TOPS) != rest:
                 moved.append(i)
         said(P, "the pointer over an earlier turn moves nothing", not moved, moved)
-        P.fill(ME, "Message this Claude Code", "Also look at the logout")
+        P.fill(ME, "Write to this Claude Code", "Also look at the logout")
         ev(P, "document.querySelector('#mail9 #send').click();1")
         said(P, "sent from the box, which is empty again", S.until(lambda: ev(P, "document.querySelector('#mbox9').value") == ""
                 and "Sent at" in ev(P, "document.querySelector('#mhow9').textContent"), 10), ev(P, "document.querySelector('#mhow9').textContent"))

@@ -43,7 +43,7 @@ try:
         P.cli("alice", "listen", "--as", n, "--wait", "0")
     S.until(lambda: "review" in P.cli("bob", "who"), 20)
     sent = P.cli("bob", "send", "alice/review", "a first look") + P.cli("bob", "send", "alice/notes", "for the notes")
-    says("huddle mailbox: unread and from whom", P.cli("alice", "mailbox") + sent, "review", "1 unread, from bob")
+    says("huddle mailbox: unread and from whom", P.cli("alice", "mailbox") + sent, "review", "1 unread from bob")
     out = P.cli("alice", "mailbox", "rename", "review", "api-review")
     says("a rename says first what happens to its mail", out, "moves with it to alice/api-review",
          "No changes made yet")
@@ -54,7 +54,7 @@ try:
     P.do("alice", "eval", js="HUD.nav.place('computer')")
     P.click("alice", "Network, storage & leaving")
     P.click("alice", "Local mailboxes")
-    P.see("alice", "where teammates write to you")
+    P.see("alice", "for direct messages from teammates")
     P.click("alice", "Put away notes")
     P.see("alice", "Its 1 unread message, from bob, stays in it.")
     P.shot("alice", "boxes-put-away")

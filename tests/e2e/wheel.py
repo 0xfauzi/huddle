@@ -27,7 +27,7 @@ check = P.check
 def take():
     """bob says yes to the wheel alice offers him."""
     P.see("bob", "offers you the wheel", ms=15000)
-    P.click("bob", "Accept", ms=10000)
+    P.click("bob", "Take it", ms=10000)
 
 
 try:
@@ -47,7 +47,7 @@ try:
     L.send(P, "bob", "SLEEP: 8000")
     time.sleep(1.5)
     P.click("alice", "Take back")
-    check("bob's turn is stopped by the take-back", until(lambda: "alice took the wheel back. Your turn stopped; what was changed stays." in P.text("bob"), 8), P.text("bob")[-900:])
+    check("bob's turn is stopped by the take-back", until(lambda: "alice took back the wheel. Your turn was stopped; changes made so far are kept." in P.text("bob"), 8), P.text("bob")[-900:])
     P.fill("alice", "Reason for bob (optional)", "I want to read the change first")
     P.click("alice", "Send to bob")
     check("bob reads alice's why", until(lambda: "alice says why" in P.text("bob") and "I want to read the change first" in P.text("bob"), 8))
@@ -56,7 +56,7 @@ try:
     take()
     check("the second Let drive needs no window", until(lambda: "Give back" in P.text("bob"), 8))
     # 4. Send this, then give the wheel back: the prompt runs to its end.
-    P.fill("bob", "Prompt Claude…", "Say goodbye")
+    P.fill("bob", "What should Claude do?", "Say goodbye")
     P.click("bob", "Send this, then give the wheel back")
     check("bob's last prompt runs to its end", until(lambda: "fake reply to: Say goodbye" in P.text("alice"), 15))
     check("bob's own prompt is not called a suggestion of his", "with your words" not in P.text("bob"), P.text("bob")[-900:])
@@ -156,7 +156,7 @@ try:
     time.sleep(1)
     long = "Queued words to take back " + "and more of them " * 30 + "to the last word"
     L.send(P, "alice", long)
-    P.see("alice", "Goes to Claude next", ms=8000)
+    P.see("alice", "Queued next for Claude", ms=8000)
     if os.environ.get("WHEEL_SHOTS"):
         for wd in (1440, 720):
             for dk in (False, True):
@@ -168,7 +168,7 @@ try:
     L.ev(P, "alice", "(()=>{const t=document.querySelector('#msg');t.value='A thought begun since';"
                      "t.dispatchEvent(new Event('input',{bubbles:true}));return 1})()")
     P.click("alice", "Remove")
-    check("the waiting prompt is gone from the queue", until(lambda: "Goes to Claude next" not in P.text("alice"), 5),
+    check("the waiting prompt is gone from the queue", until(lambda: "Queued next for Claude" not in P.text("alice"), 5),
           P.text("alice")[-600:])
     box = L.ev(P, "alice", "document.querySelector('#msg')?.value") or ""
     check("all its words are back in alice's box, after what she was writing", box == "A thought begun since\n\n" + long, box)

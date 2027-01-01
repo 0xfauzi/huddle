@@ -184,7 +184,7 @@ check("…the same one each time", cli("alex", "endpoint") == ep["alex"], ep)
 out = cli("alex", "init", "vibes", "--as", "alex", "--no-setup", "--no-relay")
 check("init: the team and the name", "Created team vibes. You are alex on laptop." in out, out)
 check("…and says the team has no relay, what that means and how to add one",
-      "Relay: none yet. Computers connect only directly" in out and "huddle relay <url>" in out and "not specified" not in out, out)
+      "Relay: none configured. Machines connect directly" in out and "huddle relay <url>" in out and "not specified" not in out, out)
 check("…and prints the invite line", re.search(r"Invite people with this line:\nhuddle join hd1-\S+", out) is not None, out)
 out = cli("alex", "invite")
 link = re.search(r"huddle join (hd1-\S+)", out)

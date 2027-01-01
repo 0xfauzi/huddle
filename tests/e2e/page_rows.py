@@ -99,7 +99,7 @@ def body(P, agents):
         send(a1, B, f"Please look at {w}.")
     js("bob", "HUD.nav.place('team');1")
     P.click("bob", "Read them")
-    P.see("bob", "Your agents have not seen them")
+    P.see("bob", "Your agents haven\u2019t seen these yet")
     b = js("bob", "(()=>{const b=document.querySelector('.mh9 .mh9s button');return b&&[b.innerText,b.className]})()")
     P.check("the rule for what is held is changed by a button with its icon", b and b[0] == "Change it" and "ka9" in b[1], b)
     looks(P, "bob", "held")

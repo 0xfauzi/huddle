@@ -123,7 +123,7 @@ def moment2():
     shots("m2-point")
     # bob's box: empty, then with words
     t = P.text("bob")
-    P.check("bob reads over his box who sees that he writes", "alice sees that you are typing" in t or "alice can see when you" in t or "alice sees that you are typing" in t, t[-400:])
+    P.check("bob reads over his box who sees that he writes", "alice sees when you\u2019re typing" in t or "alice can see when you" in t or "alice sees when you\u2019re typing" in t, t[-400:])
     ev("bob", "(()=>{const t=document.querySelector('#msg');t.focus();t.select();document.execCommand('insertText',false,'and add a test for it');return 1})()")
     P.see("alice", "typing", ms=8000)
     time.sleep(1)
@@ -177,7 +177,7 @@ def moment5():
     P.click("alice", "Let drive")
     P.confirm("alice")
     P.see("bob", "offers you the wheel", ms=15000)
-    P.click("bob", "Accept", ms=10000)
+    P.click("bob", "Take it", ms=10000)
     until(lambda: "Give back" in P.text("bob"), 15)
     time.sleep(1.5)
     n = ev("bob", "document.querySelectorAll('.wop9').length")
@@ -219,7 +219,7 @@ def moment7():
     P.cli("bob", "send", "alice/api-claude", "is the flaky test on main too?")
     time.sleep(6)
     try:
-        P.click("alice", "Not now", ms=8000)
+        P.click("alice", "Decline", ms=8000)
         time.sleep(4)
         shots("m7-notnow")
     except Exception as e:
@@ -285,7 +285,7 @@ step("moment8", moment8)
 
 def ended():
     P.click("alice", "End session", ms=8000)
-    P.click("alice", "End session", ms=8000)
+    P.click("alice", "End session", within="End this live session?", ms=8000)
     time.sleep(5)
     shots("m9-ended", who=("alice",))
     P.do("alice", "size", width=1440, height=900)

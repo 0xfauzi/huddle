@@ -77,7 +77,7 @@ class Robot:
 
     def at_session(self, who):
         if self.place[who] != "Session":
-            self.P.click(who, "Session", within="Zoom", withinRole="navigation")
+            self.P.click(who, "Session", within="Navigation", withinRole="navigation")
             self.place[who] = "Session"
 
     # ---- the acts: each says whether it could be done ----
@@ -172,7 +172,7 @@ class Robot:
         p = self.r.choice(("Team", "Project", "Session", "Turn", "File"))
         if p in ("Turn", "File") and self.place[who] not in ("Session", "Turn", "File"):
             p = "Session"
-        self.P.click(who, p, within="Zoom", withinRole="navigation")
+        self.P.click(who, p, within="Navigation", withinRole="navigation")
         self.place[who] = p
 
     def reload(self, who):

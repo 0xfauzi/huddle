@@ -60,13 +60,13 @@ def walk(old):
         code = P.code_shown("alice") if old != "alice" else None
         P.answer_window("alice", code) if code else P.confirm("alice")
         if S.until(lambda: "offers you the wheel" in flat(P, "bob") or "You drive" in flat(P, "bob"), 20) and "offers you the wheel" in flat(P, "bob"):
-            P.click("bob", "Accept")
+            P.click("bob", "Take it")
         P.check("the wheel passes to bob, and both pages say so",
                 S.until(lambda: "You drive" in flat(P, "bob") and "bob drives" in flat(P, "alice"), 20), flat(P, "bob")[:500])
         time.sleep(1)  # (a press just after a change of driver is not taken)
 
         send(P, "bob", "RUN: echo from-bob")
-        P.see("alice", "Deny", ms=20000)
+        P.see("alice", "Do not allow", ms=20000)
         P.check("what bob asks for waits for alice", "echo from-bob" in body(P, "alice"))
         time.sleep(1)
         P.click("alice", "Allow once")

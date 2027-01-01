@@ -79,7 +79,7 @@ def shots(P, who, name):
     P.B("dark", who, dark=False)
 
 
-def ask(P, who, words, button="Send to Claude", label="Prompt Claude…"):
+def ask(P, who, words, button="Send to Claude", label="What should Claude do?"):
     S.until(lambda: button in P.text(who), 60)
     time.sleep(1)
     P.fill(who, label, words)
@@ -150,7 +150,7 @@ def main():
             P.in_terminal(A, "grant", B, right, "--project", "webhooks", "--for", "1h")
         for w in (A, B):
             P.open_huddle(w, width=1200, height=720, scale=2)
-        P.click(A, "New session", ms=30000)
+        P.click(A, "Start a session", ms=30000)
         P.click(A, "a folder")
         P.fill(A, "Another folder, as its full path", code)
         P.click(A, "Check it")

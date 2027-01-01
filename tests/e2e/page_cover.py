@@ -382,8 +382,8 @@ def check_week(P):
     # refusals, in plain words
     for call, want in ((f"HUD.api.sum('api',{t},{f})", "Summary range"),
                        (f"HUD.api.sum('api',{f},{f}+40*864e5)", "Summary range"),
-                       (f"HUD.api.sum('nope',{f},{t})", "no project called nope"),
-                       (f"HUD.api.sum({{person:'zed'}},{f},{t})", "nobody called zed")):
+                       (f"HUD.api.sum('nope',{f},{t})", "Project nope doesn't exist"),
+                       (f"HUD.api.sum({{person:'zed'}},{f},{t})", "zed isn't in your team")):
         e = api(P, "alice", call).get("error") or ""
         P.check(f"refused in plain words: {want}", want in e and not COMMAND.search(e), e)
     # carol's computer stops: alice's summary says up to when it was heard from
@@ -412,7 +412,7 @@ def part_week():
         f, t = P.B("eval", "dave", js=days_js(6, 7))["value"]
         e = until(lambda: (api(P, "dave", f"HUD.api.sum('api',{f},{t})").get("error") or "") if "dave" in
                   P.cli("dave", "team") else None, 30) or ""
-        P.check("someone in the team but not in api is not shown what it came to", "not in api" in e, e)
+        P.check("someone in the team but not in api is not shown what it came to", "not a member of api" in e, e)
     except Step as e:
         P.check("the week goes on in the page", False, e)
     P.finish()
@@ -463,7 +463,7 @@ def rows():
 
 def go(P, who, place):
     """`who`'s page at `place`, reached by clicking as a person does."""
-    zoom = lambda name: P.click(who, name, within="Zoom", withinRole="navigation")
+    zoom = lambda name: P.click(who, name, within="Navigation", withinRole="navigation")
     if place in ("day", "newproj"):
         zoom("Project")
         # the day whole: the project's panel, open from a row before, is closed
@@ -511,7 +511,7 @@ def go(P, who, place):
 
 def week_of(P, who, other):
     """Last week, as a person opens it from a teammate on Team (bob's last week); Of what then names the project."""
-    P.click(who, "Team", within="Zoom", withinRole="navigation")
+    P.click(who, "Team", within="Navigation", withinRole="navigation")
     P.click(who, other)
     P.click(who, f"{other}\u2019s last week")
     until(lambda: "Reading " not in P.text(who) and "last week" in P.text(who), 40)
@@ -637,7 +637,7 @@ def part_tour():
         ask, asked = rights(P, dirs)
         P.open_huddle("alice")
         P.open_huddle("dave")
-        P.see("dave", "New session", ms=30000)
+        P.see("dave", "Start a session", ms=30000)
         before = {k: ask for k in ("huddle approvals", "huddle approvals refuse", "huddle approvals refuse --note",
                                    "Approvals: waiting for you; your sessions' requests; refuse with a note")}
         # the row of turning the rules on again: they are off on alice's computer first, as from her terminal
@@ -701,7 +701,7 @@ def part_claude():
         out = cc.type("Use the Bash tool to run: ls src. Then say in one short sentence what is there.", wait_for="lib.rs")
         P.check("... and runs a command for her", "lib.rs" in out, out[-600:])
         P.open_huddle("alice")
-        P.click("alice", "Project", within="Zoom", withinRole="navigation")
+        P.click("alice", "Project", within="Navigation", withinRole="navigation")
         P.see("alice", "Before today", ms=30000)
         # Huddle on alice's computer began today: Before today says so, its links still open those days
         t = P.text("alice")
@@ -747,7 +747,7 @@ def part_claude():
                 P.text("alice")[:1200])
         # bob's page draws alice's session too, as her Claude Code with what it changed: her prompts stay on her computer
         P.open_huddle("bob")
-        P.click("bob", "Project", within="Zoom", withinRole="navigation")
+        P.click("bob", "Project", within="Navigation", withinRole="navigation")
         P.see("bob", "Before today", ms=30000)
         week_of(P, "bob", "alice")
         P.click("bob", "api", role="radio", within="Of what", withinRole="radiogroup")  # four answers stand open

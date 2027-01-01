@@ -74,7 +74,7 @@ def main():
         fp.join(P, "alice", "bob")
 
         # 80 columns: the request's words, then its keys on a line of their own.
-        P.fill("bob", "Prompt Claude…", "Run exactly this one Bash command and nothing else: git commit --allow-empty -m 'empty'")
+        P.fill("bob", "What should Claude do?", "Run exactly this one Bash command and nothing else: git commit --allow-empty -m 'empty'")
         P.click("bob", "Send to Claude")
         ok = ap.wait_cap("alice", "tell bob to deny", 90)
         c = ap.cap("alice")

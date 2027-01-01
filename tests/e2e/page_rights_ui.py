@@ -163,7 +163,7 @@ def part_give():
         js(P, "alice", "[...document.querySelectorAll('.rg-tag')].find(e=>e.textContent.startsWith('approve in')).click()")
         time.sleep(.5)
         js(P, "alice", "document.querySelector('.rg-take.on').click()")
-        P.check("alice's page names the one taken back", has(P, "alice", "bob may no longer approve commands in " + where),
+        P.check("alice's page names the one taken back", has(P, "alice", "bob can no longer approve commands in " + where),
                 P.text("alice")[:800])
         P.check("bob's daemon: that right has ended, taken back by alice, at once",
                 until(lambda: not mine(access(P, "bob"), right="approve", grantor="alice", live=True), 10),
@@ -186,7 +186,7 @@ def part_give():
         place(P, "alice", "rights")
         js(P, "alice", "[...document.querySelectorAll('button')].find(e=>e.textContent.startsWith('Take back all')).click()")
         time.sleep(.6)
-        press(P, "alice", "Revoke all")
+        press(P, "alice", "Revoke all 2")
         P.check("alice takes back everything: bob's daemon has no right from her left",
                 until(lambda: not mine(access(P, "bob"), grantor="alice", live=True), 15), access(P, "bob")["grants"])
         P.check("the ended ones stay on the clock, with who ended them", "taken back" in P.text("alice"), P.text("alice")[:800])
@@ -228,7 +228,7 @@ def part_person():
 
         # Team, bob: the same control as on the rights page. Drive asks one window, which names watching in full too;
         # off takes back at once, with no window; watching taken back takes driving with it.
-        P.click("alice", "Team", within="Zoom", withinRole="navigation")
+        P.click("alice", "Team", within="Navigation", withinRole="navigation")
         P.click("alice", "bob")
         P.see("alice", "bob\u2019s access to your sessions", ms=20000)
         turn(P, "alice", "Drive when handed the wheel")
@@ -360,12 +360,12 @@ def part_project():
         P.check("bob's daemon: bob may change api",
                 until(lambda: "bob" in json.dumps([p.get("admins") for p in (api(P, "bob", "projects").get("v") or {}).get("projects", [])
                                                    if p["name"] == "api"]), 20), api(P, "bob", "projects"))
-        P.check("the page says so", has(P, "alice", "bob may change api now"), P.text("alice")[-800:])
+        P.check("the page says so", has(P, "alice", "bob can now manage api"), P.text("alice")[-800:])
 
         # Repositories: each with Take out (as design3 ?p9=proj-panel), which asks on the page first
-        js(P, "alice", "document.querySelector('#side button[aria-label^=\"Take acme/api out\"]').click()")
+        js(P, "alice", "document.querySelector('#side button[aria-label^=\"Remove acme/api from\"]').click()")
         P.check("taking acme/api out: the page says first that its rules go, and that the window asks",
-                has(P, "alice", "Remove acme/api?") and "stop applying to it" in P.text("alice"), P.text("alice")[-900:])
+                has(P, "alice", "Remove acme/api?") and "approval rules" in P.text("alice").lower(), P.text("alice")[-900:])
         press(P, "alice", "Remove")
         text = confirm(P, "alice")
         P.check("the window names the rules that go", "bob" in text and ("rule" in text or "wait" in text), text)
@@ -378,16 +378,16 @@ def part_project():
         js(P, "carol", "HUD.nav.project('api')")
         time.sleep(1)
         js(P, "carol", "HUD.core.openSide({p9:'api'})")
-        P.check("carol may not change api, and the panel says who may", has(P, "carol", "Only alice and bob may change it")
+        P.check("carol may not change api, and the panel says who may", has(P, "carol", "Only alice and bob can manage it")
                 and "Archive project" not in P.text("carol"), P.text("carol")[-700:])
         words(P, "carol", "a project she may not change")
 
         press(P, "alice", "Archive project")
         P.check("ending api: the page says first what goes", has(P, "alice", "Archive api?"), P.text("alice")[-700:])
         P.shot("alice", "end-sure")
-        press(P, "alice", "End api")
+        press(P, "alice", "Archive api")
         confirm(P, "alice")
-        P.check("alice's page: ended", has(P, "alice", "You ended it at"), P.text("alice")[-700:])
+        P.check("alice's page: ended", has(P, "alice", "Archived at"), P.text("alice")[-700:])
         P.check("bob's daemon: api has ended",
                 until(lambda: "api" not in [p["name"] for p in (api(P, "bob", "projects").get("v") or {}).get("projects", [])
                                             if not p.get("archived")], 30), api(P, "bob", "projects"))

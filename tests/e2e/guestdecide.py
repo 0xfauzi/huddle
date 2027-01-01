@@ -55,7 +55,7 @@ def main():
         P.in_terminal("bob", "grant", "--project", "web", "alice", "watch-full", "--for", "1h")
         time.sleep(3)
         fp.join(P, "alice", "bob")
-        P.fill("bob", "Prompt Claude…", "Reply with the one word ok, and do nothing else.")
+        P.fill("bob", "What should Claude do?", "Reply with the one word ok, and do nothing else.")
         P.click("bob", "Send to Claude")
         P.see("bob", "Claude finished", ms=90000)
         P.see("alice", "Record a decision", ms=30000)
@@ -71,7 +71,7 @@ def main():
         P.shot("bob", "guestdecide-host")
         # 2. bob's record, once it ends: whose decision it is.
         P.click("bob", "End session")
-        P.click("bob", "End session")
+        P.click("bob", "End session", within="End this live session?")
         try:
             P.click("bob", "View summary", ms=30000)
         except Exception:

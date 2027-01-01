@@ -50,7 +50,7 @@ def run(P):
     ev(P, "bob", "(()=>{const t=document.querySelector('#msg');t.focus();t.select();document.execCommand('insertText',false,%s);return 1})()" % json.dumps(WORDS))
     # 2. bob shows his words; alice sees them as he types, each change within a moment.
     P.sees("bob", "words")
-    P.see("alice", f"bob writes for", ms=8000)
+    P.see("alice", "draft for this session", ms=8000)
     ev(P, "alice", """(()=>{window.__seen=[];new MutationObserver(()=>{const e=document.querySelector('.wsh9 p');if(e){const t=e.textContent;const l=window.__seen.at(-1);if(!l||l[1]!==t)window.__seen.push([Date.now(),t])}}).observe(document.body,{subtree:true,childList:true,characterData:true});return 1})()""")
     ev(P, "bob", """(()=>{window.__typed=[];const t=document.querySelector('#msg');t.addEventListener('input',e=>window.__typed.push([Date.now(),t.value]));t.focus();t.setSelectionRange(9e9,9e9);return 1})()""")
     for ch in " instead of calling again":
@@ -138,7 +138,7 @@ def draft():
                         t = P.text(who)
                         old = old or ("too old" in t and t)
                         # (a link that stays away is said lost, in place of everything about it)
-                        if not said and (want in t or "lost the link to bob" in t or "link to alice\u2019s computer was lost" in t):
+                        if not said and (want in t or "lost the link to bob" in t or "Lost connection to alice\u2019s machine" in t):
                             said = True
                             P.shot(who, f"{other}-away")
                         time.sleep(0.25)

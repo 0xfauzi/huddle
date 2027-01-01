@@ -622,7 +622,7 @@ try:
     sec = out[out.find("Remote workspace"):]
     check("doctor's workspace part names the state folder, the missing screen and the page's addresses",
           "state:" in sec and f"DISPLAY={DEAD} does not answer" in sec and ORIGIN.split("//")[1] in sec
-          and f"port {WPORT}, always" in sec, sec)
+          and f"fixed port {WPORT}" in sec, sec)
 
     # ---------- carol: only a folder outside the home is kept ----------
     os.makedirs(TMPS["carol"])
