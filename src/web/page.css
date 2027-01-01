@@ -144,7 +144,7 @@ button.ask:not(.open):hover b{text-decoration:underline;text-decoration-thicknes
 
 /* a stop: the only solid black in the picture */
 #todo{align-self:start;z-index:3;display:grid;gap:18px;padding-bottom:20px;position:sticky;top:var(--br8,140px)}#todo .q:not(.kb9){margin-left:22px}#todo:not(:has(.stop)){padding-top:16px}
-.stop{background:var(--ink);color:var(--inv);margin:-1px 0 0 -34px;padding:22px 22px 24px 56px;border-radius:0 18px 18px 18px;transform-origin:0 0;}
+.stop{background:var(--ink);color:var(--inv);margin:-1px 0 0 -34px;padding:22px 22px 24px 56px;border-radius:18px;transform-origin:0 0;}
 .stop p{margin:0;font-size:14px;color:var(--invmid)}
 .stop .cmd{font-size:19px;line-height:1.35;font-weight:500;margin:8px 0 18px;overflow-wrap:break-word;max-height:30vh;overflow:auto}
 .stop .cmd span{display:inline-block;max-width:100%;overflow-wrap:anywhere}
@@ -297,6 +297,8 @@ button.wy9::after{content:none}button.wy9{animation:bre9 2.4s ease-in-out var(--
 #comp .c9ft{border-top:1px solid var(--rule);padding-top:12px}
 /* whether everything works: one place, over the agents */
 #comp .c9hl{margin:0 0 34px;max-width:640px}#comp .c9hl .sent2 .ka9{margin-left:-2px}#comp .c9hl .sent2{margin:0;font-size:17px;line-height:26px}#comp .c9hl .hr9{display:flex;flex-wrap:wrap;align-items:center;gap:0 22px;margin-top:2px}#comp .c9hl .hr9.m{color:var(--mid);font-size:15px;line-height:22px}
+/* (what waits stands free of the verdict over it and the line under it) */#comp .c9hl .tm-wait.hw9{margin:14px 0 16px}
+/* (opened under its own name in the list, on a narrow page) */#comp .c9ds li[data-scroll]>.ka9+*{margin-top:18px;margin-bottom:26px}
 #comp .pkey9{max-width:640px;margin:0 0 34px}
 /* the rare things: their list at the right, the one that is open at the left */
 #comp .c9ds{list-style:none;margin:0;padding:0}#comp.rare9 .c9r{gap:22px}#comp .c9ds .ka9.on{color:var(--ink);font-weight:600}
@@ -2034,7 +2036,7 @@ ul.tsk9f{display:block;list-style:none;margin:0;padding:0;font-size:14px;line-he
 .hap9g span{grid-column:3;color:var(--ink);font-weight:500}.hap9g{border-top:1px dashed var(--bar);border-bottom:1px dashed var(--bar);margin:4px 0}
 .hap9l>.hap9e{display:block;color:var(--mid);font-size:15px;line-height:21px;max-width:60ch}
 /* (its line stands there empty while it follows the newest: a word that comes moves nothing) */.hap9t{margin:10px 0 0;min-height:18px;font-size:13px;line-height:18px;color:var(--mid)}.hap9t .lnk{font-size:13px}
-/* the way to it, at the end of the people's line, on the right column's edge */#who .hap9go{margin-left:auto;width:360px}#who .hap9go .ka9{margin-left:-2px}#who .hap9go b{font-weight:400;font-size:14px}#who .hap9go b::before{content:none}@media(max-width:899px){#who .hap9go{width:auto;margin-left:0}}
+/* the way to it, at the end of the people's line, on the right column's edge */#who .hap9go{margin-left:auto;width:360px}#who .hap9go .ka9{margin-left:-2px}#who .hap9go b{font-weight:400;font-size:14px}#who .hap9go b::before{content:none}@media(max-width:899px){#who{row-gap:10px}#who .hap9go{width:auto;margin-left:0}}
 .hold9 .ka9.tk9{display:flex;width:fit-content;min-height:28px;gap:6px;font-size:13px}.hold9 .ka9.tk9 .ic9{width:16px;height:16px}
 /* What of a project reaches this computer's screen (notice.js): sentences, the chosen words underlined; a time of day
    typed where it lives in the sentence */
