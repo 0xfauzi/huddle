@@ -43,8 +43,8 @@ async function look(w,el){/* (back into a session one left: the side says so fro
   if(s&&!s.mine&&!s.end&&!(C.live(w.session)&&!HUD.guestLeft?.(w.session)))ok=await HUD.nav.join(w.host,s.label||w.label);HUD.nav.session(w.session)}finally{if(J)HUD.rejoin.off(J,ok)}}
 function knockBox(w,col){if(HUD.askp?.is(w))return HUD.askp.box(w,col);const keys={look:e=>look(w,e?.currentTarget),later:()=>act({act:'answer',id:w.id,answer:'later'}),not_now:()=>act({act:'answer',id:w.id,answer:'not_now'}),on_my_way:()=>act({act:'answer',id:w.id,answer:'on_my_way'})};
  const title=w.kind==='share'?`${w.from} asks to look at ${w.label} with you`:`${w.from} asks you to look at ${w.label}`;
- const b=w.kind==='share'?[btn('Share it',()=>act({act:'answer',id:w.id,answer:'share'}),'k s'),HUD.kit.ib('clock','Not now',keys.not_now,{key:'room:nn:'+w.id,cls:'q'})]
-  /* three answers, as drawn (moment 1); "on my way" stays a word of the band and of `huddle look` */:[btn('Look',keys.look,'k s'),btn('In 10 minutes',keys.later),HUD.kit.ib('clock','Not now',keys.not_now,{key:'room:nn:'+w.id,cls:'q'})];
+ const b=w.kind==='share'?[btn('Share it',()=>act({act:'answer',id:w.id,answer:'share'}),'k s'),HUD.kit.act('x','Not now',keys.not_now,{key:'room:nn:'+w.id})]
+  /* three answers, as drawn (moment 1); "on my way" stays a word of the band and of `huddle look` */:[btn('Look',keys.look,'k s'),btn('In 10 minutes',keys.later),HUD.kit.act('x','Not now',keys.not_now,{key:'room:nn:'+w.id})];
  const e=h('section',{cls:'stop room9k','aria-label':title,'data-fy':'knock:'+w.id},h('h3',{},w.kind==='share'?`${w.from} asks to look at `:`${w.from} asks you to look at `,h('span',{cls:'nwrap9'},w.label),w.kind==='share'?' with you':''),w.words?h('p',{cls:'morex'},w.words):null,h('div',{cls:'btns'},b),w.said?h('p',{cls:'room9s'},`You said: ${w.said}. ${w.from} sees it.`):null);
  if(!col)e.classList.add('room9top');return e}
 R.waits=()=>(S0().waits||[]).filter(w=>!HUD.fine?.is(w)&&w.kind!=='wheel');
