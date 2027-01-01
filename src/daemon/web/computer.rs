@@ -1020,6 +1020,7 @@ impl Daemon {
         let report = crate::doctor::report_text(&sections, now, &opts);
         let shown: Vec<Value> = sections
             .iter()
+            .filter(|s| s.title != crate::doctor::WAITED)
             .map(|s| {
                 json!({
                     "title": s.title,

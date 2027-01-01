@@ -1158,6 +1158,7 @@ impl Daemon {
         &self,
         messages: &[h::MessageView],
         names: &HashMap<String, String>,
+        sessions: &[h::SessionView],
     ) -> Vec<h::Shown> {
         let Some(since) = messages.iter().map(|m| m.at).min() else { return Vec::new() };
         let mine = format!("{}/terminal", self.person);
@@ -1173,9 +1174,26 @@ impl Daemon {
             .filter(|(_, s)| s.is_some())
             .map(|(id, _)| id)
             .collect();
+        // What nobody can answer any more waits for nobody: an ask to join a session of the person's that has ended (it
+        // waits again if the session goes live again), and that someone opened the twelve words, once they were compared
+        // or are no longer fresh on their screen.
+        let (now, team) = (util::now_ms(), self.team_state());
+        let checks = team.as_ref().map(|t| self.key_checks(t)).unwrap_or_default();
+        let compared = |from: &str| {
+            let who = crate::render::without_machine(from).split('/').next().unwrap_or_default();
+            let mut all = team.iter().flat_map(|t| t.active()).filter(|m| m.person == who).peekable();
+            all.peek().is_some()
+                && all.all(|m| checks.get(&m.endpoint).is_some_and(|r| r.person == who && r.current && !r.invited))
+        };
+        let over = |m: &h::MessageView| {
+            let Some(p) = &m.place else { return false };
+            let ended = || sessions.iter().any(|s| s.id == p.session && s.person == self.person && s.end.is_some());
+            p.ask && asks_only(&m.body) && ended() || p.check && (now - m.at > CHECK_FRESH_MS || compared(&m.from))
+        };
         messages
             .iter()
             .filter(|m| m.dir == "received" && (m.notify || to_me(&m.to)))
+            .filter(|m| !over(m))
             .filter(|m| {
                 !seen.contains(&m.id) && !matches!(m.stage.as_str(), "held" | "replied" | "refused" | "dropped")
             })
@@ -1198,6 +1216,21 @@ impl Daemon {
             })
             .collect()
     }
+}
+
+/// How long "opened the twelve words to compare with you" is worth telling: the other page opens its words beside them
+/// for as long (src/web/invited.js, `heard`).
+const CHECK_FRESH_MS: i64 = 5 * 60_000;
+
+/// Whether an ask to join says nothing but that: the page's own words ("Can I join api-claude?"), so that nothing is
+/// left to read once it is answered.
+pub(in crate::daemon) fn asks_only(text: &str) -> bool {
+    let t = text.trim();
+    t.starts_with("Can I join ")
+        && t.ends_with('?')
+        && t.matches('?').count() == 1
+        && !t.contains('\n')
+        && t.len() <= 160
 }
 
 impl Choice {

@@ -468,7 +468,8 @@ other than G's endpoint in step T8.
 
 At the end, on each computer, run `huddle doctor --report`. It writes `~/huddle-doctor.txt`: the same report it
 prints, with paths under your home folder shortened to `~`, no keys beyond the short machine id Huddle already shows,
-no prompts or file contents, and no account name or email. It does name the team, its people and their machines. Read
+no prompts or file contents, and no account name or email. It does name the team, its people and their machines, and
+lists what waited for you there: what kind of thing, who from, and when it began and stopped, never what it said. Read
 it, then attach both.
 
 ```

@@ -652,6 +652,10 @@ huddle doctor --relay URL       # also check a relay, say before `huddle relay U
 huddle doctor --report          # also write the report to ~/huddle-doctor.txt (or --report FILE) to send a teammate
 ```
 
+At its end the report lists the last things that waited for you there (an ask to join, a message, a request to approve):
+what kind, who from, when it began to wait and when it stopped, and never what it said. An ask that went on standing
+after it was answered shows there.
+
 It checks: this program's and the daemon's versions; the team's relay, if it has one (reached directly, through the
 proxy in `HTTPS_PROXY`, or not, and why, such as a proxy that refuses it), and without one what that means; local-network
 discovery, and each teammate's machine (connected now, direct or relayed, or when last seen); then one section for

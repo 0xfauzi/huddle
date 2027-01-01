@@ -15,7 +15,7 @@
 'use strict';
 {
 const C=HUD.core,A=HUD.api,h=(...a)=>C.h(...a);
-const T={waits:[],news:[]/* new and not read, waiting for nothing: work asked for that is finished or declined */,said:0,quiet:null,seen:false};HUD.told=T;
+const T={waits:[],left:[],news:[]/* new and not read, waiting for nothing: work asked for that is finished or declined */,said:0,quiet:null,seen:false};HUD.told=T;
 
 /* where this page is, in Huddle's words: team, project, or session:<id> */
 function place(){const p=HUD.nav.where();if(p==='team')return'team';if(p==='sess')return'session:'+(HUD.screens.sess?.shownId?.()||'');if(p)return p;const s=HUD.nav.shown();return s?'session:'+s:'project'}
@@ -87,7 +87,7 @@ const missed9=async(from,first,had)=>{const r=await A.foryou(from).catch(()=>nul
  if(L.length)sr(L);else if(!srT)spoke=T.said};
 
 T.got=m=>{
- /* on the page a thing may be named by more than the computer's own screen says (the task's title) */const nm=named9;m={...m,waits:nm(m.waits),new:nm(m.new)};T.waits=m.waits;T.news=nm(m.news);T.quiet=m.quiet_until||null;tab();/* the header's line first: Huddle then hears it is drawn */pill();
+ /* on the page a thing may be named by more than the computer's own screen says (the task's title) */const nm=named9;m={...m,waits:nm(m.waits),new:nm(m.new)};T.left=m.waits.filter(t=>t.left)/* a session one left oneself: its row offers the way back, and it waits nowhere */;T.waits=m.waits.filter(t=>!t.left);T.news=nm(m.news);T.quiet=m.quiet_until||null;tab();/* the header's line first: Huddle then hears it is drawn */pill();
  if(saidOf&&!T.waits.some(w=>saidOf.keys.includes(w.key))){const el=document.getElementById('tell');if(el&&el.textContent.includes(saidOf.said.slice(0,40)))el.textContent='';saidOf=null}
  /* (Huddle started again counts from one again) */if((m.seq||0)<T.said)T.said=spoke=0;
  const fresh=(m.new||[]).filter(t=>t.seq>T.said),from=T.said,first=!T.heard,gap=(known9||!first)&&(m.seq||0)-from>fresh.length;T.said=Math.max(T.said,m.seq||0);
@@ -101,7 +101,7 @@ T.got=m=>{
 
 /* what waits for this person to join, for the screens that list what waits (team.js, page.js) */
 T.joins=()=>T.waits.filter(t=>t.kind==='join');
-T.joinOf=sid=>T.waits.find(t=>t.kind==='join'&&t.session===sid);
+T.joinOf=sid=>[...T.waits,...T.left].find(t=>t.kind==='join'&&t.session===sid);
 T.join=async t=>{C.say(`Asking to join ${t.label||'the session'}\u2026`);try{const r=await A.joinSession(t.from,t.label||t.session);if(r.joined&&!r.joined.joined){C.say(`Not joined: ${r.joined.why||'no reason given'}.`);return}C.say(`You joined ${t.label||'the session'}.`);HUD.nav.session(t.session)}catch(e){C.say(e.message)}};
 
 /* opened by a press on a notification: at the place it was about, the keyboard on the button of what it was about

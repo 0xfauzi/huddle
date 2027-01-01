@@ -7,7 +7,8 @@
 //!
 //! The report holds no secrets, no key beyond the short machine id Huddle already shows, no file contents, no prompts,
 //! and no account name or email; paths under the home folder are shortened to `~`. It does name the team, and the
-//! people and machines in it, by the names Huddle shows for them.
+//! people and machines in it, by the names Huddle shows for them, and says when what waited for the person began to wait
+//! and stopped (kind, who from, times; never what it said).
 
 use crate::{CLI, client::Link, net, proto::*, render, setup, util};
 use anyhow::Result;
@@ -203,7 +204,41 @@ pub async fn sections_told(daemon: Daemon, opts: &Options, tell: Tell<'_>) -> Ve
     tell(Some("is Huddle\u{2019}s folder in order?".into()));
     out.push(crate::workspace::doctor_section());
     tell(None);
+    if let Some(w) = info.and_then(|i| i.waited.as_ref()) {
+        out.push(waited_section(w, util::now_ms()));
+    }
     out
+}
+
+/// The title of what waited for the person here: in the report, and not among the checks on the page.
+pub const WAITED: &str = "What waited for you here";
+
+/// How long, to the second: whether an ask went at once when it was answered is what this is read for.
+fn waited_for(ms: i64) -> String {
+    let s = ms / 1000;
+    match (s / 3600, s / 60 % 60, s % 60) {
+        (0, 0, s) => format!("{s} s"),
+        (0, m, s) => format!("{m} min {s} s"),
+        (h, m, _) => format!("{h} h {m} min"),
+    }
+}
+
+/// What waited for the person, as facts: its kind, who from, when it began and how long it waited. Never what it said.
+fn waited_section(all: &[Waited], now: i64) -> Section {
+    let still = all.iter().filter(|w| w.ended.is_none()).count();
+    let mut c = vec![Check::info("now", &format!("{still} waiting; the last {} that did, oldest first", all.len()))];
+    for w in all {
+        let from = w.from.as_ref().map(|f| format!(" from {f}")).unwrap_or_default();
+        let end = match w.ended {
+            Some(at) => format!("until {} ({})", render::hms_date(at), waited_for((at - w.began).max(0))),
+            None => format!("still waiting ({})", waited_for((now - w.began).max(0))),
+        };
+        c.push(Check::info(
+            &format!("{} {}", w.kind, w.id),
+            &format!("since {}{from}, {end}", render::hms_date(w.began)),
+        ));
+    }
+    Section { title: WAITED.into(), checks: c, next: None }
 }
 
 /// The relays to check: those the running network uses, else none known; and those asked for besides.

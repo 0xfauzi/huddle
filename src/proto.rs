@@ -1329,6 +1329,22 @@ pub struct TeamInfo {
     pub restarts: bool,
 }
 
+/// One thing that waited for the person here, as `huddle doctor` tells it: its kind, who it came from, when it began to
+/// wait and when it stopped. Never what it said.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Waited {
+    pub kind: String,
+    /// The teammate it came from, where it came from one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from: Option<String>,
+    /// The last letters of its id: two asks of one person are told apart by them.
+    pub id: String,
+    pub began: i64,
+    /// None: it waits still.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ended: Option<i64>,
+}
+
 /// The daemon's side of `huddle doctor`.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct DoctorInfo {
@@ -1384,6 +1400,10 @@ pub struct DoctorInfo {
     /// Each agent's sessions here now: how many have Huddle's MCP server connected (see `doctor::agents`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub reach: Vec<AgentReach>,
+    /// What waited for the person here in the last days, oldest first (`foryou-waited` in Huddle's folder). Older
+    /// daemons leave it out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub waited: Option<Vec<Waited>>,
 }
 
 /// One agent's sessions as this daemon holds them now: those whose MCP server (`huddle mcp`) is connected to it, and

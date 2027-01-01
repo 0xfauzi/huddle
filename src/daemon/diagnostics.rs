@@ -85,6 +85,7 @@ impl Daemon {
             gate: self.approval_doctor(),
             started_at: Some(self.started_at()),
             reach: self.agents_reach(),
+            waited: Some(self.foryou_waited()),
         }
     }
 

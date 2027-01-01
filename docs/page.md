@@ -525,12 +525,18 @@ names (below): "Something is for you on Huddle's page" or "Three things are for 
 A session to join is one thing, whatever rights let the person in, and one key (`join:<session>`): a second right is
 no news, and the same session is never told again as new. Only a right to watch in full lets one in; a right to drive
 alone does not, so it alone is not told (it changes the words once the person may watch). When the person is in it,
-or was and left or lost it themselves, nothing waits on the screen: the page offers to join again and that is all.
+or was and left or lost it themselves, nothing waits on the screen: the page offers to join again and that is all. One
+they left themselves is not counted on the tab either.
 
 Asking to join: when someone writes to a person about their live session (from the session's own page, "Ask to
 join") and may not watch it yet, it is told as "alice asks to join api-claude", on Team, on the project's day and on
-the session's page, with Let them watch. Once they may watch, it is the message it always was ("alice wrote to you"),
-which waits until it is seen.
+the session's page, with Let them watch. Once they may watch, however they were let in, it waits no more, and nor does
+anything else they asked for the same: a second ask, or an ask to look at it. An ask with words of its own sent after
+they were let in is a message ("alice wrote to you"), which waits until it is seen. When the session ends, no ask about it
+waits. That someone opened the twelve words waits for five minutes at most, and not once they were compared.
+
+What waited is kept for the report (`foryou-waited` in Huddle's folder: the kind, the end of its id, who it came from, when
+it began and when it stopped, never what it said): the end of `huddle doctor` and of the report lists the last 200.
 
 The wheel: given and taken back within a few seconds is not told at all (it waits 3 seconds to see whether it stays);
 a "given" whose session the person no longer drives when it would be shown is dropped; of several turns of the wheel

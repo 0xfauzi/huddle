@@ -1269,9 +1269,9 @@ impl Daemon {
             });
         }
         let shown = if older.is_empty() {
-            self.shown_waiting(&messages, &names)
+            self.shown_waiting(&messages, &names, &sessions)
         } else {
-            self.shown_waiting(&[older, messages.clone()].concat(), &names)
+            self.shown_waiting(&[older, messages.clone()].concat(), &names, &sessions)
         };
         let mut questions: Vec<h::Waiting> = self
             .asks

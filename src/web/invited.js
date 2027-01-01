@@ -9,7 +9,7 @@
    of a live session. */
 {
 const C=HUD.core,A=HUD.api,D=HUD.draw,h=(...a)=>C.h(...a);
-const I={drawn:new Set,lists:new Map,texts:new Map,read:new Map,copied:null,err:null,open:null,check:null,keys:new Map,people:null,peopleAt:0,busy:false};HUD.invited=I;
+const I={drawn:new Set,lists:new Map,texts:new Map,read:new Map,gone:new Map,copied:null,err:null,open:null,check:null,keys:new Map,people:null,peopleAt:0,busy:false};HUD.invited=I;
 const K=()=>HUD.kit;
 const hm=ms=>C.hm(ms);
 /* until when it works, as a person says it: "until 18:34", "until tomorrow at 18:34" */
@@ -35,7 +35,7 @@ const message=t=>{const L=String(t?.text||'').split('\n');return h('p',{cls:'iv9
 const copy=async x=>{const t=I.texts.get(x.id)?.text;if(!t)return;try{await navigator.clipboard.writeText(t);I.copied={id:x.id,at:Date.now()};C.say('Copied. Send it to the person you want in the session.');C.redraw();setTimeout(()=>{if(I.copied?.id===x.id&&Date.now()-I.copied.at>=4000){I.copied=null;C.redraw()}},4200)}
  catch(e){const m=document.querySelector(`[data-iv="${CSS.escape(x.id)}"] .iv9msg`);if(m){const r=document.createRange();r.selectNodeContents(m);const s=getSelection();s.removeAllRanges();s.addRange(r)}const k=HUD.state?.os==='mac'?'Command C':'Ctrl C';/* the button says it, through the kit: it stays the same control */I.press={id:x.id,k};C.redraw();C.say(`This browser did not let the page copy it. The message is selected: press ${k}.`)}};
 /* taking it back: at once, no window */
-const back=async x=>{if(I.busy)return;I.busy=true;try{const r=await A.invitedBack(x.id);C.say(r.said||'Taken back. Nobody can open it now.');I.read.delete(x.session);await read(x.session)}catch(e){I.err={id:x.id,t:e.message};C.say(e.message)}I.busy=false;C.redraw()};
+const back=async x=>{if(I.busy)return;I.busy=true;try{const r=await A.invitedBack(x.id);I.gone.set(x.id,Date.now());setTimeout(()=>C.redraw(),30100);C.say(r.said||'Taken back. Nobody can open it now.');I.read.delete(x.session);await read(x.session)}catch(e){I.err={id:x.id,t:e.message};C.say(e.message)}I.busy=false;C.redraw()};
 /* another invitation into the same session: the window says what it gives, as the first one did */
 const make=async(sid,may)=>{if(I.busy)return;I.busy=true;I.err=null;try{const r=await A.invitedMake(sid,may);if(r.confirm)C.showCode('invite:'+sid,r.confirm,r.said)}catch(e){I.err={id:'make:'+sid,t:e.message};C.say(e.message)}I.busy=false;I.open=null;C.redraw()};
 I.confirmed=(where,s)=>{if(where.startsWith('invite:')){const sid=where.slice(7);I.read.delete(sid);read(sid);return true}if(where.startsWith('iv-check:')){I.check=null;I.peopleAt=0;people();return false}return false};
@@ -49,8 +49,9 @@ const rowOf=(S,x,wide)=>{const t=I.texts.get(x.id),cp=I.copied?.id===x.id,watch=
   h('div',{cls:'iv9act'},K().btn('copy',cp?'Copied':I.press?.id===x.id?`Press ${I.press.k}`:'Copy the invitation',()=>copy(x),{key:'iv-copy',off:!t}),K().act('x','Take it back',()=>back(x),{key:'iv-back'})),
   I.err?.id===x.id?D.bad(I.err.t):null,
   t?[h('small',{cls:'iv9h'},'What they get'),message(t)]:null)};
-/* how it ended, when nobody opened it: one grey line, and the way to another */
-const endOf=x=>x.state==='taken_back'?'You took the invitation back. Nobody can open it now.':x.state==='late'?`The invitation ran out at ${hm(x.expires)}; nobody opened it.`:null;
+/* how it ended, when nobody opened it: one grey line, and the way to another. Taken back here, it is said for half a minute
+   (they did it themselves); run out, for an hour (it may be news): then the column says nothing of it */
+const endOf=x=>x.state==='taken_back'?Date.now()-(I.gone.get(x.id)||0)<30000&&'You took the invitation back. Nobody can open it now.':x.state==='late'&&Date.now()-x.expires<36e5?`The invitation ran out at ${hm(x.expires)}; nobody opened it.`:null;
 
 /* the hair from the host's strand to the ring, drawn once the row stands and again while the session scrolls under the strand */
 /* the host's strand, as it is drawn: the shape on the line of their name; where it starts, and how thick it is a little after that */
@@ -69,7 +70,7 @@ document.addEventListener('scroll',()=>{for(const c of document.querySelectorAll
 /* the column at the right: who came by the invitation (and whether you checked it is them), another invitation */
 const column=(S,L,todo,inRow)=>{const sid=S.sid,opened=L.filter(x=>x.state==='opened'&&x.by),cd=C.CODES.get('invite:'+sid),out=[];
  if(!inRow)for(const x of L.filter(x=>x.state==='waiting'))out.push(rowOf(S,x,false));
- for(const x of L.filter(x=>x.state==='taken_back'||x.state==='late').slice(-1))if(!L.some(y=>y.state==='waiting'||y.state==='opened'&&y.made>x.made))out.push(h('p',{cls:'iv9end'},endOf(x)));
+ for(const x of L.filter(x=>x.state==='taken_back'||x.state==='late').slice(-1))if(!L.some(y=>y.state==='waiting'||y.state==='opened'&&y.made>x.made)){const e=endOf(x);if(e)out.push(h('p',{cls:'iv9end'},e))}
  for(const x of opened){const p=x.by.person;if(!S.people.includes(p))continue;heard(S,p);const cmp=compared(p);if(cmp==null||I.check?.person===p)people();if(cmp&&I.check?.person===p)I.check=null;
   out.push(h('div',{cls:'iv9chk'},cmp?h('p',{cls:'iv9said'},`You compared words with ${p}.`):[K().act('same',`Check that this is ${p}`,()=>openCheck(p,sid),{key:'iv-check:'+p,more:String(I.check?.person===p)}),h('small',{},I.check?.person===p?null:'You have not compared words yet.')],I.check?.person===p&&!cmp?checkBox(p,true):null))}
  /* another person into this session */

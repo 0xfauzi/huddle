@@ -11,7 +11,7 @@
 //! for something answered in that moment, never while a page in front shows that very thing, never past the limits
 //! (`LIMIT_*`, all kinds together), and only as the person chose on This computer (`[notify]`).
 
-use super::{Daemon, log, notify};
+use super::{Daemon, log, notify, web::write::asks_only};
 use crate::{config::Show, util};
 use serde::Serialize;
 use std::{
@@ -80,6 +80,9 @@ pub(super) struct Thing {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub until: Option<i64>,
     pub seq: u64,
+    /// A session they left themselves and may go back into: the page offers that at its row, and counts it nowhere.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub left: bool,
     /// It came while Huddle was off, and is told when it starts.
     #[serde(skip)]
     pub off: bool,
@@ -129,6 +132,7 @@ impl Thing {
             at: util::now_ms(),
             until: None,
             seq: 0,
+            left: false,
             off: false,
             projects: Vec::new(),
             cat: cat_of(kind),
@@ -487,6 +491,50 @@ fn told_file() -> std::path::PathBuf {
     crate::paths::home().join("foryou-told")
 }
 
+/// Where what waited is kept, for the report (`Daemon::foryou_waited`): one line as each thing begins to wait (`+`) and
+/// as it stops (`-`), with when, its kind, the end of its id and who it came from. Never what it said.
+fn waited_file() -> std::path::PathBuf {
+    crate::paths::home().join("foryou-waited")
+}
+
+/// The file starts again beyond this, with the one before kept beside it until then.
+const WAITED_BYTES: u64 = 128 * 1024;
+/// How many of them the report tells, the newest (a choice).
+const WAITED_TOLD: usize = 200;
+
+/// The end of a thing's id: enough to tell two of one person apart.
+fn id_end(key: &str) -> String {
+    let id: Vec<char> =
+        key.split_once(':').map_or(key, |x| x.1).chars().filter(|c| c.is_ascii_alphanumeric()).collect();
+    id[id.len().saturating_sub(6)..].iter().collect()
+}
+
+/// The lines of `waited_file` as what each thing did. A line of a thing that waits already (Huddle started again) or
+/// waits no more says nothing new; what is cut short is passed over.
+fn waited_from(text: &str) -> Vec<crate::proto::Waited> {
+    let mut out: Vec<crate::proto::Waited> = Vec::new();
+    for line in text.lines() {
+        let mut w = line.splitn(5, ' ');
+        let (Some(what), Some(Ok(at)), Some(kind), Some(id)) = (w.next(), w.next().map(str::parse), w.next(), w.next())
+        else {
+            continue;
+        };
+        let open = out.iter_mut().rev().find(|x| x.ended.is_none() && x.kind == kind && x.id == id);
+        match (what, open) {
+            ("+", None) => out.push(crate::proto::Waited {
+                kind: kind.into(),
+                from: w.next().filter(|f| !f.is_empty()).map(str::to_string),
+                id: id.into(),
+                began: at,
+                ended: None,
+            }),
+            ("-", Some(x)) => x.ended = Some(at),
+            _ => {}
+        }
+    }
+    out
+}
+
 /// What a tool does, in the words the page's request box uses ("run a command", not "Bash").
 fn tool_does(tool: &str) -> String {
     match tool {
@@ -758,7 +806,9 @@ impl Daemon {
             };
             // Written by one who could watch it already (a guest in it writing to its host): a message like any
             // other, never an ask that their right answers unread.
-            let asks = theirs.filter(|x| by == who && lets(x).is_none_or(|at| at > s.at));
+            // (One that says nothing but the ask is answered by their right whenever it came: they asked twice, or the
+            // two computers' clocks differ.)
+            let asks = theirs.filter(|x| by == who && lets(x).is_none_or(|at| at > s.at || asks_only(&s.text)));
             if let Some(x) = asks {
                 // Let in: the ask is answered, from wherever they were let in. It waits no more, on any screen or any
                 // computer of the person's, the next morning included, and its writer hears it was seen.
@@ -890,13 +940,13 @@ impl Daemon {
                 };
                 // One session, one thing, whatever rights come for it: a second right is no news. It waits since the
                 // first right let them in while it ran.
-                out.push(
-                    Thing::new(format!("join:{}", s.id), "join", who, title, body, "project")
-                        .about(&s.id, &name)
-                        .within(s.projects.clone())
-                        .waits(first.issued_at.max(s.start))
-                        .also("team"),
-                );
+                let mut t = Thing::new(format!("join:{}", s.id), "join", who, title, body, "project")
+                    .about(&s.id, &name)
+                    .within(s.projects.clone())
+                    .waits(first.issued_at.max(s.start))
+                    .also("team");
+                t.left = before && self.foryou.lock().unwrap().told.contains(&format!("left:{}", s.id));
+                out.push(t);
             }
         }
         // Work asked of the person that they have not answered, and a handover their own agent prepared that waits for
@@ -948,6 +998,13 @@ impl Daemon {
         // Someone knocks: asks the person to look at a session of theirs, or to look at one of the person's with them.
         // Only for the computer's own notification: the page draws knocks from the room (room.js).
         for k in self.knocks_waiting() {
+            // (an ask to look at a session of theirs that has ended since is over)
+            if k.kind == "share"
+                && view.sessions.iter().any(|s| s.id == k.session && s.person == self.person && s.end.is_some())
+            {
+                self.ask_ended(&k.id);
+                continue;
+            }
             let title = if k.kind == "share" {
                 format!("{} asks to look at {} with you", k.from, k.label)
             } else {
@@ -982,6 +1039,7 @@ impl Daemon {
     /// Looks at what waits now: what is new is told. At start, what earlier runs told is known (kept on disk); what
     /// was never told and is young came while Huddle was off, and is told as such, together.
     fn foryou_look(&self) {
+        self.asks_settled(true);
         let Looked { things: now_waits, joinable, away, projects_of, mine } = self.foryou_waits();
         let finished = self.foryou_finished(&projects_of);
         let in_it = self.guest_in();
@@ -998,8 +1056,11 @@ impl Daemon {
         // A session they may join that they are in, or were in and left or lost themselves: not news to them (the page
         // offers to join again). One no right covers any more is forgotten: a new right for it later is news. One whose
         // computer is not reached for a while is not forgotten: when the link comes back, it is no news.
-        if let Some(sid) = in_it.filter(|sid| joinable.contains(sid)) {
-            st.told(&format!("join:{sid}"));
+        if let Some(sid) = &in_it {
+            if joinable.contains(sid) {
+                st.told(&format!("join:{sid}"));
+            }
+            st.untold(&format!("left:{sid}"));
         }
         let gone: Vec<String> = st
             .told
@@ -1031,6 +1092,9 @@ impl Daemon {
         if open.keys().ne(st.open.keys()) {
             changed = true;
         }
+        if changed || first {
+            self.keep_waited(&st.open, &open, first);
+        }
         st.open = open;
         for t in finished {
             if !st.told(&t.key) {
@@ -1041,6 +1105,57 @@ impl Daemon {
         if changed {
             self.foryou_changed.notify_waiters();
         }
+    }
+
+    /// Keeps, for the report, what began to wait and what stopped since the last look. At the first look of this
+    /// Huddle: also that what the one before it left waiting stopped meanwhile.
+    fn keep_waited(&self, before: &BTreeMap<String, Thing>, now: &BTreeMap<String, Thing>, first: bool) {
+        use std::io::Write;
+        let at = util::now_ms();
+        let person = |t: &Thing| {
+            let who = self.team_state().is_some_and(|s| s.active().any(|m| m.person == t.from));
+            if who { t.from.clone() } else { String::new() }
+        };
+        let mut lines = String::new();
+        if first {
+            for w in self.foryou_waited().iter().filter(|w| w.ended.is_none()) {
+                if !now.values().any(|t| t.kind == w.kind && id_end(&t.key) == w.id) {
+                    lines.push_str(&format!("- {at} {} {}\n", w.kind, w.id));
+                }
+            }
+        }
+        for t in before.values().filter(|t| !now.contains_key(&t.key)) {
+            lines.push_str(&format!("- {at} {} {}\n", t.kind, id_end(&t.key)));
+        }
+        for t in now.values().filter(|t| !before.contains_key(&t.key)) {
+            lines.push_str(&format!("+ {at} {} {} {}\n", t.kind, id_end(&t.key), person(t)));
+        }
+        if lines.is_empty() {
+            return;
+        }
+        let path = waited_file();
+        if std::fs::metadata(&path).is_ok_and(|m| m.len() > WAITED_BYTES) {
+            let _ = std::fs::rename(&path, path.with_extension("old"));
+        }
+        let file = std::fs::OpenOptions::new().create(true).append(true).open(&path);
+        if let Err(e) = file.and_then(|mut f| f.write_all(lines.as_bytes())) {
+            log(&format!("what waits was not kept for the report: {e}"));
+        }
+    }
+
+    /// What waited for the person here lately, oldest first: for the report, so that an ask that goes on standing after
+    /// it was answered can be seen in it.
+    pub(super) fn foryou_waited(&self) -> Vec<crate::proto::Waited> {
+        let path = waited_file();
+        let read = |p: &std::path::Path| std::fs::read_to_string(p).unwrap_or_default();
+        let mut all = waited_from(&(read(&path.with_extension("old")) + &read(&path)));
+        all.split_off(all.len().saturating_sub(WAITED_TOLD))
+    }
+
+    /// This person left `session`, a teammate's, themselves: that they may go back in is no news to them.
+    pub(super) fn foryou_left(&self, session: &str) {
+        self.foryou.lock().unwrap().told(&format!("left:{session}"));
+        self.foryou_poke();
     }
 
     /// Something for the person that happens once (the wheel, a guest who came, what became of a suggestion).
@@ -1520,6 +1635,19 @@ mod tests {
     /// read from the stand-in's log in the end-to-end run, this only pins the plain form, which no test screen reads).
     /// A press opens the project a thing is about, never "the project in view"; one of no project, or of several, has
     /// only the day.
+    #[test]
+    fn what_waited_is_read_back_as_when_each_thing_began_and_ended() {
+        let t = "+ 10 asks AAAAAA bob\n+ 11 permission BBBBBB \n- 20 asks AAAAAA\n+ 25 permission BBBBBB \n+ 30 asks AAAAAA bob\n+ 3";
+        let w = super::waited_from(t);
+        let said: Vec<_> = w.iter().map(|w| (w.kind.as_str(), w.from.as_deref(), w.began, w.ended)).collect();
+        assert_eq!(
+            said,
+            [("asks", Some("bob"), 10, Some(20)), ("permission", None, 11, None), ("asks", Some("bob"), 30, None)]
+        );
+        assert_eq!(super::id_end("shown:01ABCDEFGHJK"), "EFGHJK");
+        assert_eq!(super::id_end("join:x"), "x");
+    }
+
     #[test]
     fn a_thing_opens_its_own_project() {
         let t = |p: &[&str], go: &str| {

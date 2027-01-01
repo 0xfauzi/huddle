@@ -49,3 +49,6 @@ or keeps someone out. Everything else is written here and does not hold anything
 - Escape does not go back from Start a session, and a long folder's path is cut in its field there.
 - While Claude Code is closing, a guest's page still looks live for that moment.
 - The headline of Who may do what goes from one line to two as rights are given, and what is under it moves with it.
+- On macOS a notification cannot be taken back once it is shown: it goes through `osascript`, which has no way to. An ask
+  that was answered stays in Notification Center until it is cleared there. Taking it back needs Huddle to be an app with
+  its own notifications.

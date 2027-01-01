@@ -169,6 +169,7 @@ fn stage_line(o: &Out, _now: i64) -> String {
             "not_now" => format!("{to}: not now."),
             "withdrawn" => "You took the ask back.".into(),
             "gone" => format!("{to} is no longer in the team."),
+            "ended" => format!("{label} ended: the ask waits no more."),
             "expired" => format!("{to} did not answer in time."),
             "as_message" => format!("{to}'s Huddle is too old to share from here: it went to {to} as a message."),
             s => s.to_string(),
@@ -193,6 +194,12 @@ fn stage_line(o: &Out, _now: i64) -> String {
         s => s.to_string(),
     }
 }
+
+/// How long what this person asked is kept after it was asked (a choice; nothing waits longer than `KNOCK_MAX_MS`).
+const KEPT_OUT_MS: i64 = 24 * 3_600_000;
+
+/// The stages that are a yes.
+const SHARED: [&str; 2] = ["looking", "shared"];
 
 /// A stage after which nothing more is said of a knock.
 fn settled(stage: &str) -> bool {
@@ -769,6 +776,37 @@ impl Daemon {
         for i in found {
             self.start_looking(&i.k.host, &i.k.session, &i.k.label, i.origin.parse().ok());
             self.answer_with(&i.k.id, "looking", None);
+        }
+    }
+
+    /// The session this ask to look is about has ended: it waits no more, and the asker is told.
+    pub(super) fn ask_ended(&self, id: &str) {
+        self.answer_with(id, "ended", None);
+    }
+
+    /// Asks to look at a session of this person's that wait for nothing any more: the asker may watch it now, however
+    /// they were let in (another ask of theirs, Let them watch, an invitation), or the session ended. `young`: this
+    /// daemon just started, and sessions register again.
+    pub(super) fn asks_settled(&self, young: bool) {
+        let asks: Vec<Knock> = {
+            let t = self.together.lock().unwrap();
+            t.inn
+                .values()
+                .filter(|i| i.k.kind == "share" && matches!(i.stage.as_str(), "waiting" | "later"))
+                .map(|i| i.k.clone())
+                .collect()
+        };
+        for k in asks {
+            let key =
+                || self.inner.lock().unwrap().store.activity_session_key(&k.session).ok().flatten().map(|(k, _)| k);
+            if self.may_watch_here(&k.from, &k.session) {
+                self.answer_with(&k.id, "shared", None);
+            } else if !young && key().is_none_or(|k| !self.session_runs(&k)) {
+                self.answer_with(&k.id, "ended", None);
+            } else {
+                continue;
+            }
+            self.foryou_poke();
         }
     }
 
@@ -1392,6 +1430,15 @@ impl Daemon {
                     v
                 })
                 .collect();
+            // What waits for no answer any more, for a computer of theirs that was not reached when that came to be: else it
+            // would go on asking there for hours.
+            let over = t.out.values().filter(|o| {
+                o.k.to == who
+                    && util::now_ms() - o.k.at <= 2 * together::KNOCK_MAX_MS
+                    && (settled(&o.stage) || SHARED.contains(&o.stage.as_str()))
+            });
+            let mut stages = stages;
+            stages.extend(over.map(|o| Frame::Withdraw { id: o.k.id.clone(), why: "answered".into() }));
             let look = t.looking.as_ref().is_some_and(|l| l.host == who);
             (knocks, stages, look)
         };
@@ -1526,6 +1573,7 @@ impl Daemon {
                     changed = true;
                 }
             }
+            t.out.retain(|_, o| now - o.k.at <= KEPT_OUT_MS);
             let before = t.inn.len();
             t.inn.retain(|_, i| member(&i.k.from) && now - i.k.at <= together::KNOCK_MAX_MS);
             for i in t.inn.values_mut() {
@@ -1543,6 +1591,7 @@ impl Daemon {
                 changed = true;
             }
         }
+        self.asks_settled(young);
         for (to, id, why) in withdraw {
             if why != "gone" {
                 self.send_to_person(&to, &Frame::Withdraw { id, why });

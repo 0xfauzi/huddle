@@ -3441,6 +3441,9 @@ impl Daemon {
         {
             let left = Event::Ended { why: "left".into(), reopen: None };
             self.history_live(&session, Some(&host), None, at, &left);
+            if !page_closed {
+                self.foryou_left(&session);
+            }
         }
         self.live_changed.notify_waiters();
     }
