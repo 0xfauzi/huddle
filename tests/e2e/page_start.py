@@ -343,6 +343,9 @@ def part_states():
         P.see("dan", "That link was replaced.", ms=60000)
         P.shot("dan", "old")
         words = re.search(r"\b([a-z]+-[a-z]+-[a-z]+-[a-z]+)\b", P.cli("alice", "invite", "--code")).group(1)
+        # one of them mistyped: that is what it says, not that these are no four words
+        P.fill("dan", "Invitation, team link or four words", "amber river stone kite")
+        P.see("dan", "Huddle does not know these four words.", ms=10000)
         P.fill("dan", "Invitation, team link or four words", words)
         # the field reads what is pasted in it, without a press; the computer that made the words names the team
         P.see("dan", "The words are for acme.", ms=30000)

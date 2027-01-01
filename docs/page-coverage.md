@@ -349,6 +349,7 @@ A row whose check fails in the tour fails the part.
 | `huddle fake-claude-session --step-ms` | No screen: agents and scripts (debug builds) | - |
 | `huddle fake-claude-stream` | No screen: agents and scripts (debug builds, for tests) | - |
 | `huddle fake-peer` | No screen: agents and scripts (debug builds, for tests) | - |
+| `huddle fake-peer --stranger` | No screen: agents and scripts (debug builds, for tests) | - |
 
 ## Settings (config.toml)
 
