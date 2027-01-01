@@ -195,7 +195,7 @@ def part_agent():
         P.check("her page does not say it was refused", "refused" not in P.text("alice"), P.text("alice")[:600])
         # the receipt's first words stand clear of the line that comes in over them
         gap = P.do("alice", "eval", js="(()=>{const s=document.querySelector('.mw9k>.mw9sum:first-child');if(!s)return null;"
-                                       "const r=s.getBoundingClientRect(),t=parseFloat(getComputedStyle(s).paddingTop);return t})()")
+                                       "const t=parseFloat(getComputedStyle(s).paddingTop);return t+s.getBoundingClientRect().top-s.parentElement.getBoundingClientRect().top})()")
         P.check("her answer's receipt: its first words keep room under the line drawn over them",
                 gap is None or gap >= 10, gap)
         P.shot("alice", "answer-agent-receipt")

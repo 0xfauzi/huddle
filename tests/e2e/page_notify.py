@@ -351,7 +351,7 @@ def choices():
         P.check("written by hand as 9:30 pm, the page reads 21:30", v, api(P, "alice", "projectNotify('api')"))
         ev(P, "alice", "HUD.nav.project('api');1")
         panel(P, "alice")
-        b = until(lambda: (lambda t: t if "21:30" in (t or "") else None)(ev(P, "alice", "document.querySelector('.ntf9 .kq9')?.innerText")), 10)
+        b = until(lambda: (lambda t: t if "21:30" in (t or "") else None)(ev(P, "alice", "document.querySelector('.ntf9 .kq9')?.innerText")), 25)  # (the page reads a project's choices again after 15 s)
         P.check("and the bar stands there", b, ev(P, "alice", "document.querySelector('.ntf9 .kq9')?.innerText"))
         P.shot("alice", "bar")
     except Exception as e:
