@@ -89,8 +89,8 @@ or keeps someone out. Everything else is written here and does not hold anything
 - Four words are looked for on the local network by multicast (mDNS). With about ten Huddles started at once on one
   machine (page_start.py, all parts together) a search sometimes finds nobody in its 30 s; alone it works each time. Not
   yet measured on a real network with many Huddles. An invitation carries its own address and does not depend on this.
-- In a window 640 px high a request for the host's answer covers the rows of who is in the session, and a second thing
-  that waits stands under the edge. The request comes first there; the rest is reached by scrolling the side.
+- In a window 640 px high a second thing that waits stands under the edge while a request is open. The request comes first
+  there; the rest is reached by scrolling the side.
 - One who left a live session and is asked in again has two buttons for one thing, Join again and Look. Look also answers
   who asked; one of the two could go, once Join again answers too.
 - As a guest joins again, the first line of the side stands over "Sees" under their name for about 0.2 s, until the

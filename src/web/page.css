@@ -2012,7 +2012,7 @@ section.fold9 svg path.tm-hair{stroke-linecap:round}
 /* the host's prompts that wait for the agent, under "Claude is working" */
 #todo>.nx9{margin-left:22px}#map.tiny #todo>.nx9{margin-left:0}.nx9 small{display:block;font-size:13px;line-height:18px;color:var(--mid)}.nx9 p{margin:2px 0 0;font-size:15px;line-height:21px;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.nx9 p+p,.nq9+.nq9{margin-top:6px}.nq9 .less{margin-top:1px}
 /* who said yes, over the answers of a request: air between its words and the buttons; and the three answers fit one row where the letters are drawn a pixel wider */
-.stop .early9{color:var(--inv);font-weight:500}.stop .inherit:has(+.btns){margin-bottom:16px}.stop .btns #yes:not(:disabled),.stop .btns #no{padding-left:13px;padding-right:13px}
+.stop .early9{color:var(--inv);font-weight:500}.stop .inherit:has(+.btns){margin-bottom:16px}.stop .btns #yes:not(:disabled),.stop .btns #no{padding-left:12px;padding-right:12px}
 /* while something waits for an answer, a long draft over it gives up lines and scrolls, so both answers stay in the window (roomAsk in page.js measures how many) */
 #map:not(.tiny):has(#stop) :is(#next,#mail9) textarea{max-height:min(40vh,285px,var(--cap9,285px))}
 #ends .cw9 strong{font-weight:600;color:var(--ink)}/* (who drives, with Take back beside it: the older Huddle matters where Let drive is offered) */#ends .end:has(>#take) .old9w{display:none}.stop .ka9{color:var(--inv)}/* (a command cut to the room there is: a line says it goes on, as under a long one) */.stop .cut9{box-shadow:0 1px 0 var(--invmid)}
@@ -2233,7 +2233,7 @@ body:has(#stop) #dock :is(#next,#mail9)>textarea{max-height:min(calc(round(down,
 #dock :is(#next,#mail9)>:is(p,div,.cw9b){margin:10px 0 0}
 #dock .peek9:only-child{margin-bottom:0!important;min-height:40px}#dock .peek9{display:flex;align-items:center;gap:12px;margin:0 0 12px 144px;font-size:15px}#dock .peek9>.ic9{margin:0 -6px 0 -8px;flex:none}#dock .peek9 .mono{color:var(--mid);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #map:not(.tiny) #todo{overflow:hidden auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--bar) transparent;align-content:start;margin-right:-28px;padding-right:28px}
-/* what waits reaches out to its strand, over the side's edge */#map:not(.tiny) #todo:has(>.stop){margin-top:-1px;margin-left:-36px;padding-top:1px;padding-left:36px}@media(max-width:899px){#map:not(.tiny) #todo{margin-right:-16px;padding-right:16px}}
+/* what waits reaches out to its strand, over the side's edge */#map:not(.tiny) #todo:has(>.stop){margin-top:-1px;margin-left:calc(-36px - var(--w8,0px));padding-top:1px;padding-left:calc(36px + var(--w8,0px))}@media(max-width:899px){#map:not(.tiny) #todo{margin-right:-16px;padding-right:16px}}
 #map.shut9{overflow-x:clip}#map.shut9>#next{display:none}#map.shut9 :is(#todo,#ends,#next){visibility:hidden;overflow:hidden}#map.shut9 #todo{max-height:0!important;padding:0;margin:0}
 /* its ring stays whole at the panel's edge */:is(#side,#side9)>:is(#shut,.shut).kb9:focus-visible{outline-offset:-3px}
 /* back, and the side's own control: always in the same place in the header */
@@ -2320,8 +2320,8 @@ body:has(#stop) #dock :is(#next,#mail9)>textarea{max-height:min(calc(round(down,
 #map:not(.tiny):has(.end.wt9) #todo:has(>.stop){margin-top:calc(-1px - var(--up9,0px))}#map:not(.tiny):has(.end.wt9) #todo:has(>.form8){background:var(--bg) content-box}#map:not(.tiny):has(.end.wt9) #todo:has(>.form8):not(:has(>.stop)){margin-top:calc(0px - var(--up9,0px))}
 /* what waits for an answer, where the window is low: its box over the names (page.js, roomAsk) */
 #map:not(.tiny):has(.end.wt9) #todo:has(>.stop,>.form8){z-index:5;top:calc(var(--br8,140px) - var(--up9,0px))}
-.stop p.since8{margin:-8px 0 10px}.stop .cmd.mid{font-weight:500}.stop .btns .ka9{min-height:40px;padding:0 6px 0 0;color:var(--inv);font-size:14px}.stop .btns .ka9 .ic9{width:18px;height:18px}
-@media(max-width:899px){#ends .end.wt9:not(:hover):not(:focus-within) .pfw9:not(.on){position:absolute;opacity:0}}
+.stop p.since8{margin:-8px 0 10px}.stop .cmd.mid{font-weight:500}.stop .btns .ka9{min-height:40px;padding:0;color:var(--inv);font-size:14px}.stop .btns .ka9 .ic9{width:18px;height:18px}
+@media(max-width:899px){#ends .end.wt9:not(:hover):not(:focus-within) .pfw9:not(.on){position:absolute;opacity:0;pointer-events:none}}
 .said.live9{font-weight:400}.said.live9>:first-child{margin-top:0;padding-top:0}
 /* an older turn's command: three lines, how it went under it; the newest one is read whole */
 #map .cell.now .ran b.mono.rlg9:has(+.how9){display:-webkit-box;-webkit-line-clamp:4}#map .cell.now .ran b.rlg9+.how9{display:block}#map .cell:not(.now) .ran b.mono:has(+.how9){display:-webkit-box;-webkit-line-clamp:3}#map .cell:not(.now) .ran .how9{display:block}
@@ -2447,3 +2447,8 @@ header.kl9>.kb9,header .kl9>.kb9,header .kl9>.told9a .kb9{align-self:center;marg
 #ask9 .tsk9s.from9{margin:18px 0 0}#ask9>[data-k='tsk:more:add']{margin-top:8px}
 /* End it, pressed: the same as Leave (#leave.wy8), until the session has ended */.btns.ge9{pointer-events:none}.btns.ge9 #endno{opacity:.4;transition:opacity .12s}.btns.ge9 #endyes{animation:bre9 1.6s ease-in-out infinite}@media(prefers-reduced-motion:reduce){.btns.ge9 #endyes{animation:none;opacity:.5}}
 /* one column: what is done stands at the column's own edge, as the words over it do */#map.tiny #todo>:is(.extra,.working,.say9,.room9c){margin-left:0}
+/* a request: its two answers and the word with them on one row, as much room under them as over the first line */.stop{padding-bottom:22px}.stop .btns{gap:8px 6px;margin-right:-12px}.stop .btns .k{padding:0 12px}.stop .btns .ka9 .ic9{margin:0 -2px 0 0}.stop .btns>*{max-width:100%}#map.tiny .stop .btns{margin-right:0}
+/* where the window is low it grows to the left, and is lower for it (page.js, roomAsk): the names over it stay. It closes outside the map, so these do not name the map */.stop.wide8{margin-left:calc(-34px - var(--w8,0px));padding:14px 22px 14px 24px;border-radius:18px}.stop.wide8 .cmd{margin:5px 0 10px}.stop.wide8>h3{margin:2px 0 8px}.stop.row8:has(>h3+p)>:is(h3,h3+p){display:inline;margin:0}.stop.row8:has(>h3+p)>h3+p{margin-left:10px}#todo:has(>.wide8){pointer-events:none}#todo:has(>.wide8)>*{pointer-events:auto}
+/* the word with an answer, once asked for, is written in the place of its button */.stop.row8 .btns #why{flex:1 1 200px;width:auto;min-width:0;margin-left:6px}.stop.row8 .fine9{display:flex;flex-wrap:wrap;align-items:center;gap:0 18px}.stop.row8 .fine9 .btns{margin:0}.stop.row8 .fine9 input.fl9.inv9{flex:1 1 200px;width:auto;min-width:0;margin:0}.stop.row8 .fine9 p{flex-basis:100%}
+/* a phone: what one may do with a person stands beside the whole name, as words alone, and never past the edge */#map.tiny #ends .end>.ka9{min-width:0;padding:0;flex:0 1 auto}#map.tiny #ends .end>.ka9:not(#let,#take,#give) .ic9{display:none}#map.tiny #ends .end>.ka9>span{overflow:hidden;text-overflow:ellipsis;text-decoration:underline;text-decoration-color:var(--bar);text-underline-offset:4px}#map.tiny #ends .end:has(>.ka9)>b{flex:0 0 auto;max-width:60%}
+/* Follow comes in after a row's own button, never in its place: the button under the pointer stays there */@media(max-width:899px){#ends .end.wt9:not(:has(>.kn9))>.pfw9.pf9:not(.on){order:9}}
