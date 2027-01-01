@@ -849,6 +849,9 @@ impl Daemon {
                 // A mailbox name its person gave up or put away: said, or sent where its mail goes now (`boxes`).
                 let gone =
                     if found.is_empty() && machine.is_none() { self.box_hint(g, remotes, person, name) } else { None };
+                if person == self.person && found.is_empty() && gone.is_none() && at.is_none_or(|m| m == self.machine) {
+                    self.off_hint(g, name, agent.is_some())?;
+                }
                 if let Some(t) = gone {
                     vec![t?]
                 } else {
@@ -871,12 +874,37 @@ impl Daemon {
                 &target,
             )?
         } else {
-            self.pick(cands.iter().copied().filter(|c| c.name == spec).collect(), spec, &target)?
+            let found: Vec<&Cand> = cands.iter().copied().filter(|c| c.name == spec).collect();
+            if found.is_empty() && at.is_none_or(|m| m == self.machine) {
+                self.off_hint(g, spec, agent.is_some())?;
+            }
+            self.pick(found, spec, &target)?
         };
         if targets.is_empty() {
             bail!("nobody matches '{to}' right now; run list_team (or `{CLI} who`) to see who is around");
         }
         Ok(targets)
+    }
+
+    /// This person's own session or mailbox `name` here takes no message because its folder is off: refused with that, and
+    /// which folder, for its owner at a terminal or on the page. An agent reads that the folder is off, not which: what is
+    /// in an off folder stays out of every session's words. A teammate's computer is told none of it (`receive_to`).
+    fn off_hint(&self, g: &super::Inner, name: &str, agent: bool) -> Result<()> {
+        let formers = g.store.formers().unwrap_or_default();
+        let called = |r: &Remembered| r.name == name || formers.get(&r.name).is_some_and(|f| f == name);
+        let Some(r) = g.store.sessions()?.into_iter().find(|r| called(r) && self.cfg().off_in(&r.cwd)) else {
+            return Ok(());
+        };
+        if agent {
+            bail!("{name} takes no messages: its folder is off for Huddle on this computer. Nothing was sent.");
+        }
+        match self.cfg().off_by(&r.cwd) {
+            Some(f) => {
+                bail!("{name} takes no messages: its folder, {}, is off for Huddle. Nothing was sent.", util::tilde(f))
+            }
+            // (the settings cannot be read: nobody turned it off)
+            None => bail!("{name} takes no messages now. {}", self.cfg().off_message(&r.cwd)),
+        }
     }
 
     /// One session among same-named candidates: the live one, else an offline one to queue for.

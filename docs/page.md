@@ -370,6 +370,9 @@ whether their page is open or not, and with their computer off (then it waits, a
   The receiving computer decides as mail arrives (`daemon/boxes.rs`, kept in the store, so it holds after a restart);
   teammates' computers hear of the names given up in their presence (`Presence.boxes_gone`, which an older Huddle
   ignores) and say so before sending to a retired one.
+  A mailbox (or a session) in a folder its owner turned off takes nothing: the owner reads which folder ("notes takes no
+  messages: its folder, ~/code/api, is off for Huddle. Nothing was sent."), an agent of theirs only that its folder is
+  off, a teammate only "no session called alice/notes on mbp".
 - **When it will be read, before it is written.** Under the field beside the day for a teammate's agent, and on each
   row of the Write panel, the sentence `huddle who` and `list_team` say too (`src/daemon/reach.rs`, read through the
   write check by `src/web/reach.js`, asked again after 8 s at most): at once, at its next step, in its next turn, only
@@ -399,11 +402,14 @@ whether their page is open or not, and with their computer off (then it waits, a
   `shown` to the writer); seen, "alice saw it at 15:20."; answered, "alice answered at 15:21" (or "alice answered 3 times,
   the newest at 15:40"). With her computers away: "Waits on yours: alice's computers are away since 15:10. It goes when
   one is back." What an agent of one's own wrote to her and she refused: "Refused by alice at 15:26: alice refuses
-  messages from your agents. You can still write to alice." Written on another computer of one's own: "Written on mbp:
-  how far it went shows there."
+  messages from your agents. You can still write to alice." Written on another computer of one's own, it says
+  the same as there, with the same times: that computer tells it (`Wire::Fate` with `at`), and so does the one it went to,
+  also while the first is off. Not yet taken by any of hers: "Waits on mbp. It goes to alice when both are connected."
+  Where neither tells it (an older Huddle): "Written on mbp: how far it went shows there."
 - **One exchange.** "You and alice" on alice's place on Team (the person panel, after what alice may do): what the two
   wrote to each other, both sides in order, each on its writer's colour rule as Answer quotes a message, the last six
-  with "N earlier"; under each of yours, how far it went; under each of theirs you answered, "You answered at 16:09 on
+  with "N earlier"; under each of yours, how far it went (several in a row with the same to say: once, under the last,
+  "The same for the five above."); under each of theirs you answered, "You answered at 16:09 on
   mbp."; the newest of theirs with Seen, and
   Answer where the field is not right under it. **The field stands at the end of the exchange**, also when nothing is
   written yet: "Write to alice", or "Answer alice" when a person's message is the last (it is then sent as the answer
@@ -570,7 +576,8 @@ by anyone near the screen). "Quiet" is no, an hour or until tomorrow (8:00), and
 This computer is a switch; a choice of four or fewer stands open; where Huddle's window cannot open, the side that
 shows teammates more cannot be chosen, and the page says so. When
 quiet ends, what came meanwhile and still waits is told once, together ("While it was quiet"). The tab's count is
-there whatever is chosen. `[notify] show`, `quiet_until`, `tell_quiet` in config.toml.
+there whatever is chosen. "A turn of yours ends" shows the finished turns of sessions in no project (off until chosen);
+those of a project are chosen in its panel. `[notify] show`, `quiet_until`, `tell_quiet`, `finished` in config.toml.
 
 **Choosing, per project** (issue 23; the project's panel, "On this computer's screen"; `src/web/notice.js`). One switch for
 all of it, in the heading (off: "Nothing of api shows"), and under it one for each kind: "Something waits for you" (a
@@ -578,7 +585,7 @@ request to answer or a message held; on), "Someone asks you to look or to join" 
 "Work you asked for moves on" (blocked, finished or declined; on). Then "Quiet hours": switched on, 22:00 to 08:00, on
 a bar whose two ends are pulled or moved with the arrows by a quarter of an hour, in this computer's time. All of it is
 the person's, on this computer only, in config.toml (`[notify.projects.api]`, keys `waits`, `finished`, `asks`, `answers`,
-`mute`, `quiet_from`, `quiet_to`); it never travels to teammates and needs no window, as it gives nobody more.
+`mute`, `quiet_from`, `quiet_to`; written there by hand, a time may be `22:00` or `10pm`, and is shown as 22:00); it never travels to teammates and needs no window, as it gives nobody more.
 - *Only the screen.* What is not shown still waits on the page, where it always does: its row, the tab's count and its
   place. A request is answered, refused or runs out by its deadline as before; no right, window or approval reads a
   project choice (`foryou.rs`, `gate`, is only asked before the computer's own notification). Finished turns are in
@@ -588,16 +595,18 @@ the person's, on this computer only, in config.toml (`[notify.projects.api]`, ke
   those projects is not muted, has its kind chosen (where it is one of the four kinds) and is not in its quiet hours.
   What is none of the four kinds (the wheel, a guest who came, what became of a suggestion) is kept off the screen
   by Mute and quiet hours only. Something of no project (a message to the person's own mailbox, a session in no
-  project) is kept off the screen only by the computer's own choices above, except a finished turn, which shows only
-  where a project chose it. Something only of projects this computer is no longer in is not shown at all.
+  project) is kept off the screen only by the computer's own choices above; a finished turn shows only where it was
+  chosen. Something only of projects this computer is no longer in is not shown at all.
 - *Quiet hours.* What comes during them and still waits is told once when they end ("While it was quiet"); what was
   answered meanwhile is not. Muted is never told later.
 - *A teammate's link.* When a teammate's computer drops off and comes back, nothing they let one join is told again,
   and a guest whose link drops and joins again within 30 minutes is not told as having come in again.
 - *Tasks.* One asked of the person counts as `asks`, what became of one they asked for as `answers` (`cat_of` in
   `foryou.rs`).
-- The writer of a message to a person whose project is muted or quiet now reads that it waits on that person's page
-  (as with quiet above), never that it showed.
+- The writer of a message to a session in a project that is muted or quiet now reads that it waits on that person's page
+  (as with quiet above), never that it showed, and never why. A project the writer is not in changes nothing of it. A
+  writer in two projects, one of them kept off the screen, reads the same in both: else the two together would tell them
+  which one the person muted, or its quiet hours.
 
 **Writing to someone who is quiet.** By default the writer is not told that the person is quiet: the writer reads what
 is true of any message to a person, that it waits on their page. Being quiet says where a person is (away, busy, asleep),
@@ -793,7 +802,10 @@ frame's size only), and nothing reaches an agent until the driver sends it (`src
   brings the whole box again; a change not acknowledged goes again. Only changes are sent (about 300 bytes a key);
   composing (an input method) is never cut, and undo undoes one's own typing only.
 - **Unhappy paths.** A person who leaves stops seeing the box at once (the host drops them); a Huddle that restarts
-  starts empty; a teammate whose Huddle is too old is named once ("alice's Huddle is too old to show words as they are written: they see only what is sent.").
+  starts empty; a teammate whose Huddle is too old is named once ("alice's Huddle is too old to show words as they are written: they see only what is sent.") One who is only
+  not connected is never called old: "alice's computer is not connected now: nobody sees your words until it is back."
+  Everywhere, a Huddle is called too old only where its own word of what it takes lacks it (`Daemon::too_old`), in the
+  same words: "bob's Huddle is too old to take files."
 
 ## Places (giant projects)
 
@@ -984,7 +996,7 @@ suggestion, driving, an approval, rights taken back, and leaving. Its parts run 
 Each of the other `tests/e2e/page_*.py` is one area of the page used the same way, against real daemons: back
 (`page_back.py`, `page_back_live.py`: restarts, crashes, a cut network, removal, reloads), cover (`page_cover.py`: what
 a day or a week came to, and the tour of `docs/page-coverage.md`), the project day (`page_day.py`), live sessions
-(`page_live.py`), the account under the day (`page_feed.py`), the loose ends (`page_loose.py`), mailboxes and shell sessions (`page_mailboxes.py`), messages (`page_messages.py`, `page_p2p.py`), rights
+(`page_live.py`), the account under the day (`page_feed.py`), the loose ends (`page_loose.py`), mailboxes and shell sessions (`page_mailboxes.py`), messages (`page_messages.py`, `page_p2p.py`; one person on two computers: `page_two_of_mine.py`), rights
 (`page_rights.py`, `page_rights_ui.py`), sessions (`page_sessions.py`), the start (`page_start.py`), Team
 (`page_team.py`), what the page says being true (`page_truth.py`), a VPN (`page_vpn.py`, as root, in network
 namespaces) and what waits (`page_waits.py`); `page_data.py` reads the drawings' data by HTTP. Each is cut into parts

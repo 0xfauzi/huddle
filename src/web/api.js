@@ -88,7 +88,7 @@ function settings(r){const v=r.values||{},ppl={};for(const[k,x]of Object.entries
  /* what of each project reaches this computer's screen (notify.projects.<name>.<what>): only projects someone chose for */
  const npj={};for(const[k,x]of Object.entries(v)){const m=/^notify\.projects\.([^.]+)\.(\w+)$/.exec(k);if(m)(npj[m[1]]||(npj[m[1]]={}))[m[2]]=x}
  return{inbound:v['inbound.default']||'hold',inbound_people:ppl,share_paths:!!v.share_paths,share_unmanaged:!!v.share_unmanaged,activity_capture:v['activity.capture']!==false,lan:!!v.lan,
-  grants_max_hours:v['grants.max_hours']??8,notify_show:v['notify.show']||'names',quiet_until:v['notify.quiet_until']||0,tell_quiet:!!v['notify.tell_quiet'],notify_projects:npj,activity_keep_days:v['activity.keep_days']??14,max_events:v['activity.max_events']??50000,overlap_minutes:v['activity.overlap_minutes']??120,history_keep_days:v['history.keep_days']??30,
+  grants_max_hours:v['grants.max_hours']??8,notify_show:v['notify.show']||'names',quiet_until:v['notify.quiet_until']||0,tell_quiet:!!v['notify.tell_quiet'],notify_finished:!!v['notify.finished'],notify_projects:npj,activity_keep_days:v['activity.keep_days']??14,max_events:v['activity.max_events']??50000,overlap_minutes:v['activity.overlap_minutes']??120,history_keep_days:v['history.keep_days']??30,
   port:v.port||null,debug_log:!!v.debug_log,guide_seen:v.guide_seen!==false,tray:r.menu_bar?!!v.tray:null,pending:r.pending_restart||[],warning:r.warning||null,file:r.file||null,defaults:r.defaults||{}}}
 /* GET /api/health: the checks of `huddle doctor`, by section */
 function health(r){const checks=[];(r.sections||[]).forEach((s,si)=>(s.checks||[]).forEach((c,ci)=>checks.push({id:`${si}.${ci}`,section:s.title,title:c.what,detail:c.detail||'',todo:todo(c.todo,/claude|codex|gemini|hook|agent|MCP/i.test(s.title+' '+c.what)),state:c.state})));
@@ -322,6 +322,7 @@ HUD.api={
  goLive:(session,from_now)=>post('/api/start',{session,from_now}),
  bind:session=>post('/api/bind',{session}),
  joinSession:(host,session)=>post('/api/join',{host,session}),
+ /* what was told after number `after` */foryou:after=>get('/api/foryou',{after}),
  front:(front,place,keys)=>post('/api/front',{front,place,keys}),
  /* what was typed in a session's box and not sent, held in the memory of Huddle on this computer (src/daemon/web/drafts.rs) */
  drafts:()=>get('/api/drafts'),

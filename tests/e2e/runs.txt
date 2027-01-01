@@ -30,6 +30,7 @@ firstrun.py groups
 page_messages.py screens
 page_messages.py many
 page_p2p.py
+page_two_of_mine.py
 page_sessions.py host
 approval.py
 grants.py
@@ -43,6 +44,7 @@ history.py
 lifecycle.py
 verify.py
 page_mailboxes.py
+page_mailboxes.py off
 press.py
 wheel.py
 point.py
@@ -50,11 +52,13 @@ room.py
 record.py
 words.py
 writing.py
+writing.py draft
 places.py
 places.py --small
 timeline.py
 page_feed.py
 page_notify.py
+page_notify.py choices
 reach_boxes.py
 reach_when.py
 reach_health.py
@@ -79,6 +83,7 @@ page_ask_words.py
 page_data.py
 page_loose.py
 page_rights.py
+page_rows.py
 page_team_last.py
 page_truth.py names who rights live alone words older days
 page_vpn.py

@@ -382,6 +382,7 @@ A row whose check fails in the tour fails the part.
 | `config: notify.show` | This computer: What is for you shows on this screen: with who and what, without anyone's words (the default), with the words, without names or words, or not at all, one under another | `computer = What is for you, on this screen` |
 | `config: notify.quiet_until` | This computer: Quiet for an hour or until tomorrow | `computer = Quiet` |
 | `config: notify.tell_quiet` | This computer: a switch, Tell who writes while it is quiet (off by default) | `computer = Tell who writes while it is quiet` |
+| `config: notify.finished` | This computer: a switch, A turn of yours ends, for sessions of no project (off until chosen) | `computer = A turn of yours ends` |
 | `config: notify.projects.NAME.waits` | The project's panel, On this computer's screen: Something waits for you | `proj = Something waits for you` |
 | `config: notify.projects.NAME.finished` | The project's panel, On this computer's screen: A turn of yours ends (off until chosen) | `proj = A turn of yours ends` |
 | `config: notify.projects.NAME.asks` | The project's panel, On this computer's screen: Someone asks you to look or to join | `proj = Someone asks you to look or to join` |

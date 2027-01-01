@@ -37,6 +37,7 @@ pub const SETTINGS: &[Setting] = &[
     Setting { key: "notify.show", restart: false },
     Setting { key: "notify.quiet_until", restart: false },
     Setting { key: "notify.tell_quiet", restart: false },
+    Setting { key: "notify.finished", restart: false },
 ];
 
 /// The longest quiet the page may set (a choice: until tomorrow morning, from any time today).
@@ -75,7 +76,7 @@ fn project_value(c: &Config, p: &str, f: &str) -> Value {
         "asks" => json!(n.asks),
         "answers" => json!(n.answers),
         "mute" => json!(n.mute),
-        "quiet_from" => json!(n.quiet_from),
+        "quiet_from" => json!(crate::config::clock(&n.quiet_from)),
         _ => json!(n.quiet_to),
     }
 }
@@ -155,6 +156,7 @@ pub fn value(c: &Config, key: &str) -> Value {
         "notify.show" => json!(show_word(c.notify.show)),
         "notify.quiet_until" => json!(c.notify.quiet_until),
         "notify.tell_quiet" => json!(c.notify.tell_quiet),
+        "notify.finished" => json!(c.notify.finished),
         _ => Value::Null,
     }
 }
@@ -248,8 +250,10 @@ pub fn check(now: &Config, key: &str, v: &Value) -> Result<Change> {
             "quiet_from" | "quiet_to" => {
                 let t = v.as_str().map(str::trim).ok_or_else(|| anyhow!("{key}: expected a time, as 22:00"))?;
                 if !t.is_empty() && crate::config::minutes(t).is_none() {
-                    bail!("{} is not a time of day: write it as 22:00.", util::one_line(t, 16));
+                    bail!("{} is not a time of day: write it as 22:00 or 10pm.", util::one_line(t, 16));
                 }
+                // Kept and said as the time it means.
+                let t = crate::config::clock(t);
                 let said = match (f, t.is_empty()) {
                     (_, true) => format!("{p} has no quiet hours on this computer's screen."),
                     ("quiet_from", false) => format!("{p} is quiet on this computer's screen every day from {t}."),
@@ -501,6 +505,17 @@ pub fn check(now: &Config, key: &str, v: &Value) -> Result<Change> {
                     } else {
                         "Teammates who write to you while it is quiet are not told so.".into()
                     },
+                )
+            }
+            "notify.finished" => {
+                let b = flag(v, key)?;
+                (
+                    Some(b.into()),
+                    false,
+                    format!(
+                        "A session of yours in no project that finishes its turn {} on this computer's screen.",
+                        shows(b)
+                    ),
                 )
             }
             _ => bail!("{} is not a setting the page changes", util::one_line(key, 64)),

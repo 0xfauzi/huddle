@@ -6,30 +6,17 @@ or keeps someone out. Everything else is written here and does not hold anything
 - Now and then a second press is needed when a button has moved in the quarter of a second before the first: a guard,
   so that nothing is answered by mistake. The button says so ("This just moved here. Press again."). What moves them is
   a request or a line coming in above; to keep those from moving anything, the box would need room held for them always.
-- A stopped `huddle listen` mailbox in a folder its owner then turned off (`huddle folder <path> off`) refuses every
-  message, also the owner's own: Huddle leaves offline sessions of an off folder out of who is there, and a live one
-  cannot start there. The rule stays; what is missing is a sentence that names the folder instead of "no session called".
-- The page does not say everywhere that a teammate's Huddle is too old; a shared draft also says so when that person is
-  only not connected.
 - After the host's computer crashes, a guest still reads "live" for about six seconds. The state comes every 5 s and the
   link is taken for dead after 8 s of silence; saying "not answering" within two or three seconds needs a faster probe
   on the link that both Huddles understand, which is a new frame, not a change to the page.
-- Receipts are not copied between two computers of one person.
 - `huddle send` typed in an agent's shell goes out under the person's name.
 - `tests/e2e/lines.py` runs only inside a lab.
-- Loading a page again drops lines that are said once ("A message from carol is held for you."); the message itself stays
-  in the held list.
 - Sessions, projects and rights have their own random user now (`robot_team.py`); removing someone from the team, folders
   and answers to messages are not in it yet.
 - Not tried by the safety script: a hand-written client of the connection between computers, a right to drive that runs
   out during a turn, and Codex.
 - After the first full release: replaying a finished session, and viewing the page from another device (which needs a
   design for who may see what before anything is built).
-- Notification choices per project (issue 23): the writer of a message reads "it waits on their page" when any one of
-  the person's projects is muted or quiet now, not only the project the message belongs to. It says less, never more,
-  but it is less exact than it could be.
-- A finished turn of a session in no project never reaches the screen: there is no project to choose it in.
-- Quiet hours are typed as 24-hour times (22:00); "10pm" is refused with a line that says how to write it.
 - The theme's own check (`theme/check.js` beside the prototypes) was not at hand in this container, so the project
   panel's new part was checked by eye at 200% only.
 - A page reloaded three times within about half a second once said "This page closed" (GitHub, one run; not seen in 84
@@ -91,7 +78,6 @@ or keeps someone out. Everything else is written here and does not hold anything
 - A teammate's session is drawn twice: on its own page (`P9.outside`) and, for one of many files opened from the day, by
   its folders (`HUD.screens.theirs`), whose times are those of the turn, not of the file. The second has its own place in
   the way back and in the checks of large projects, so making them one is a piece of work of its own.
-- The look: the messages (write.js) keep a few underlined actions.
 - Writing together at 720 and below, the line under a person's band shows only on hover, focus and while it waits for
   Huddle's window: the strands stand closer there.
 - tests/web/run.js (the page on a stub, not in CI) has fallen behind the page: "Give it to", "Give ben more" and "Try now"

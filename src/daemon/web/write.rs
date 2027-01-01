@@ -502,7 +502,7 @@ impl Daemon {
                             .map(|r| r.last_seen + crate::daemon::sessions::FORGET_MS);
                         ("waits", String::new(), until)
                     }
-                    Some(Target::Remote { machine, machine_name, online, .. }) => {
+                    Some(Target::Remote { machine, online, .. }) => {
                         let rem = remotes.get(machine);
                         let takes_files = rem.is_some_and(|r| r.presence.has(crate::files::FEATURE));
                         match rem.and_then(|r| r.presence.inbound) {
@@ -510,14 +510,14 @@ impl Daemon {
                             // A person's own page: what they hold or refuse is their agents' mail, never what a
                             // teammate writes to them.
                             _ if rec.agent == "person" && !b.files.is_empty() && !takes_files => {
-                                ("refused", format!("{machine_name} runs an older Huddle that takes no files."), None)
+                                ("refused", format!("{}\u{2019}s Huddle is too old to take files.", rec.person), None)
                             }
                             _ if rec.agent == "person" => ("now", String::new(), None),
                             Some(Policy::Refuse) => {
                                 ("refused", format!("{} does not take messages from you.", rec.person), None)
                             }
                             _ if !b.files.is_empty() && !takes_files => {
-                                ("refused", format!("{machine_name} runs an older Huddle that takes no files."), None)
+                                ("refused", format!("{}\u{2019}s Huddle is too old to take files.", rec.person), None)
                             }
                             // The same answer `huddle who` and list_team give (reach.rs).
                             _ => match crate::daemon::reach::remote_will(
@@ -1020,12 +1020,15 @@ impl Daemon {
             .take(100)
             .collect();
         let stages = self.stages("cli:terminal", &ids);
+        // Written on another computer of this person's, and what became of it known here too (`Daemon::fate`).
+        let told = self.inner.lock().unwrap().store.mail_told(now - 30 * 86_400_000)?;
         let out: Vec<Value> = rows
             .iter()
             .map(|m| {
                 let agent = agents.contains(&m.id);
                 // An agent's: its receipt is its session's, and the kept copy follows it (`mail_kept_sent`).
-                let kept = agent.then(|| json!({ "stage": m.stage, "updatedAt": m.stage_at }));
+                let told = told.contains(&m.id);
+                let kept = (agent || told).then(|| json!({ "stage": m.stage, "updatedAt": m.stage_at }));
                 let st = kept.as_ref().or_else(|| stages.get(&m.id).filter(|s| s["stage"] != "unknown"));
                 json!({
                     "id": m.id, "dir": m.dir, "at": m.at, "text": m.body, "reply_to": m.reply_to,
@@ -1036,7 +1039,8 @@ impl Daemon {
                     "from_session": m.from_session, "place": m.place, "files": m.files,
                     "stage": st.map_or(json!(m.stage), |s| s["stage"].clone()),
                     "stage_at": st.map_or(Value::Null, |s| s["updatedAt"].clone()),
-                    "sent_here": m.dir != "sent" || st.is_some(),
+                    "sent_here": m.dir != "sent" || st.is_some() && !told,
+                    "told": told,
                     "seen_at": m.seen_at,
                 })
             })

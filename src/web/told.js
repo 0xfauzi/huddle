@@ -70,18 +70,31 @@ let saidOf=null;
 const GAP=5000,AGAIN=60000;let srAt=-AGAIN,srQ=[],srT=0,srLog=[];
 function sr(q){srQ.push(...q);if(srT)return;const t0=Date.now();srLog=srLog.filter(x=>t0-x.at<AGAIN);
  const again=srQ.every(t=>srLog.filter(x=>x.titles.includes(t.title)).length>=2);
- srT=setTimeout(()=>{srT=0;const now=srQ.filter(t=>!t.waits||T.waits.some(w=>w.key===t.key));srQ=[];if(!now.length)return;srAt=Date.now();srLog.push({at:srAt,titles:now.map(t=>t.title)});const said=line(now);C.say(said);saidOf=now.every(t=>t.waits)?{keys:now.map(t=>t.key),said}:null},Math.max(0,srAt+(again?AGAIN:GAP)-t0))}
+ srT=setTimeout(()=>{srT=0;spoke=T.said;const now=srQ.filter(t=>!t.waits||T.waits.some(w=>w.key===t.key));srQ=[];if(!now.length)return;srAt=Date.now();srLog.push({at:srAt,titles:now.map(t=>t.title)});const said=line(now);C.say(said);saidOf=now.every(t=>t.waits)?{keys:now.map(t=>t.key),said}:null},Math.max(0,srAt+(again?AGAIN:GAP)-t0))}
+
+/* WHAT HAPPENED ONCE (who came in, the wheel, what became of a suggestion) is told to the pages open then. A page loaded
+   again, or whose link to Huddle broke, asks for what was told meanwhile: the number of the last one a page of this tab
+   said goes with what a reload comes back to (page.js, API.keep), and counts for a minute. What waits needs none of it:
+   a page opened says what waits. */
+let spoke=0,known9=false;{const l=HUD.boot?.again?.told;if(l&&Number.isInteger(l.seq)&&Date.now()-l.at<60000){T.said=spoke=l.seq;known9=true}}
+T.kept=()=>({seq:spoke,at:Date.now()});
+const named9=L=>(L||[]).map(t=>t.named?{...t,title:t.named}:t);
+/* where the screen in view draws it, its words are there to read: the title is said, not the words again */
+const words9=L=>{const here=t=>document.visibilityState==='visible'&&t.places.includes(place());
+ return L.filter(t=>!saysItself(t)).map(t=>here(t)?{...t,body:t.kind==='join'?'It waits for you to join.':''}:t.kind==='join'?{...t,body:'It runs now and waits for you to join.'}:t)};
+const missed9=async(from,first,had)=>{const r=await A.foryou(from).catch(()=>null);if(!r)return;
+ /* (what came on the stream meanwhile has a later number, and is said from there) */const L=words9(named9(r.new).filter(t=>t.seq<=T.said&&!had.has(t.seq)&&!(first&&t.waits)));
+ if(L.length)sr(L);else if(!srT)spoke=T.said};
 
 T.got=m=>{
- /* on the page a thing may be named by more than the computer's own screen says (the task's title) */const nm=L=>(L||[]).map(t=>t.named?{...t,title:t.named}:t);m={...m,waits:nm(m.waits),new:nm(m.new)};T.waits=m.waits;T.news=nm(m.news);T.quiet=m.quiet_until||null;tab();/* the header's line first: Huddle then hears it is drawn */pill();
+ /* on the page a thing may be named by more than the computer's own screen says (the task's title) */const nm=named9;m={...m,waits:nm(m.waits),new:nm(m.new)};T.waits=m.waits;T.news=nm(m.news);T.quiet=m.quiet_until||null;tab();/* the header's line first: Huddle then hears it is drawn */pill();
  if(saidOf&&!T.waits.some(w=>saidOf.keys.includes(w.key))){const el=document.getElementById('tell');if(el&&el.textContent.includes(saidOf.said.slice(0,40)))el.textContent='';saidOf=null}
- const fresh=(m.new||[]).filter(t=>t.seq>T.said);T.said=Math.max(T.said,m.seq||0);
+ /* (Huddle started again counts from one again) */if((m.seq||0)<T.said)T.said=spoke=0;
+ const fresh=(m.new||[]).filter(t=>t.seq>T.said),from=T.said,first=!T.heard,gap=(known9||!first)&&(m.seq||0)-from>fresh.length;T.said=Math.max(T.said,m.seq||0);
+ if(gap)missed9(from,first,new Set(fresh.map(t=>t.seq)));
  /* a page opened, or loaded again, says once what waits now: what was said on the page before is not lost with it */
  if(!T.heard){T.heard=true;for(const t of T.waits)if(!fresh.some(x=>x.key===t.key))fresh.push(t)}
- /* where the screen in view draws it, its words are there to read: the title is said, not the words again */
- const here=t=>document.visibilityState==='visible'&&t.places.includes(place());
- const say=fresh.filter(t=>!saysItself(t)).map(t=>here(t)?{...t,body:t.kind==='join'?'It waits for you to join.':''}:t.kind==='join'?{...t,body:'It runs now and waits for you to join.'}:t);
- if(say.length)sr(say);
+ const say=words9(fresh);if(say.length)sr(say);else if(!gap&&!srT)spoke=T.said;
  /* drawn at once: the screen in view reads Huddle again now; then Huddle hears what it draws */
  C.refetch(0);HUD.screens[HUD.nav.where()]?.refresh?.();for(const ms of[300,800,1100])setTimeout(()=>front(true),ms)
 };

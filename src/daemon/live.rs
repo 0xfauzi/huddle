@@ -339,8 +339,8 @@ impl EarlierHeld {
     fn note(&self, host: &str) -> Option<String> {
         if self.old {
             return Some(format!(
-                "{host}'s Huddle is an older version that does not send turns from before you joined: you see this \
-                 session from when you joined."
+                "{host}'s Huddle is too old to send the turns from before you joined: you see this session from when \
+                 you joined."
             ));
         }
         match self.state.as_deref() {
@@ -5624,7 +5624,7 @@ pub(crate) mod tests {
         assert!(held(&w).is_empty());
         assert!(!take_sent(&w.b, &w.a.key.public()).iter().any(|f| matches!(f, Wire::LiveEarlierAsk { .. })));
         let note = w.b.view_detail(&w.id).unwrap().earlier.unwrap();
-        assert!(note.contains("older version"), "{note}");
+        assert!(note.contains("too old to send"), "{note}");
         // An older guest: alice's machine sends it nothing, even when asked.
         let w = world_keeping(30, 0);
         kept_turns(&w, 3);

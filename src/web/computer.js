@@ -176,6 +176,7 @@ function told(s){const q=asked('notify.quiet_until',s.quiet_until),quiet=q>Date.
  return[blk(swW('notify.show','bell','What is for you, on this screen','Off: it waits on your page',on,x=>set('notify.show',x?ui.showWas||'names':'off'),false),
   K9.fold('c9-told',on,h('div',{cls:'c9f'},K9.one({key:'pick:What shows on this screen',label:'What shows on this screen',at:on?SHOW.some(x=>x[0]===v)?v:'names':ui.showWas||'names',opts:SHOW,set:k=>set('notify.show',k)}),
    h('div',{cls:'c9qr'},h('p',{cls:'c9h'},'Quiet',quiet?h('span',{},` until ${C.hm(q)}${new Date(q).getDate()!==new Date().getDate()?' tomorrow':''}`):null),K9.one({key:'pick:Quiet',label:'Quiet',at:!quiet?'no':far?'day':'hour',opts:[['no','No'],['hour','An hour'],['day','Until tomorrow']],set:k=>set('notify.quiet_until',k==='no'?0:k==='hour'?Date.now()+3600000:morning())})),
+   /* a turn that ends in a project is that project's to show (its panel, notice.js) */swW('notify.finished','end','A turn of yours ends','In a session of no project',asked('notify.finished',s.notify_finished),x=>set('notify.finished',x),false),
    swW('notify.tell_quiet','msg','Tell who writes while it is quiet','Until when, and no more',tq,k=>set('notify.tell_quiet',k),true,'telling them',waitsFor('notify.tell_quiet',s.tell_quiet)),code('notify.tell_quiet','Teammates learn when you are away from this screen.'))))]}
 
 /* The agents on this computer, each a thread on the Team clock: its sessions here over the 13 days before today (a

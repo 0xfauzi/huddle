@@ -46,8 +46,10 @@ W.Doc=Doc;W.runs=runs;
 
 /* ---- the boxes this page holds: key session + "\n" + whose ---- */
 const BOX=new Map(),K=(s,o)=>s+'\n'+o;
-/* this page's last word from Huddle about each session: who sees, whose Huddle is too old */
+/* this page's last word from Huddle about each session: who sees, whose Huddle is too old, who is not connected */
 const SEES=new Map();
+/* (who cannot see it changed: what is said of them is drawn again at once) */
+const sees9=(sid,r)=>{const w=SEES.get(sid),k=x=>JSON.stringify([x?.old||[],x?.away||[]]);SEES.set(sid,{sees:r.sees||[],old:r.old||[],away:r.away||[],at:Date.now()});if(k(w)!==k(r))C.redraw()};
 const box=(s,o)=>{let b=BOX.get(K(s,o));if(!b){b={s,o,doc:new Doc(),shown:false,open:false,carets:new Map(),undo:[],redo:[],view:[],els:new Set()};BOX.set(K(s,o),b)}return b};
 
 /* what is sent: changes go at once; while one send is on its way, what follows waits and goes with the next, as one
@@ -60,7 +62,7 @@ const send=body=>{const k=K(body.session,body.owner);let o=OUT.get(k);if(!o){o={
  return flush()};
 async function flush(){if(busy)return;busy=true;try{while(OUT.size){const[k,o]=OUT.entries().next().value;OUT.delete(k);GOING=[k,o.ops];
   const body={session:o.session,owner:o.owner};if(o.shown!=null){body.shown=o.shown;body.open=o.open;body.whole=o.whole}if(o.ops.length)body.ops=o.ops;if(o.caret)body.caret=o.caret;if(o.away)body.away=true;
-  try{const r=await A.writing(body);if(r&&(r.sees||r.old))SEES.set(body.session,{sees:r.sees||[],old:r.old||[],at:Date.now()})}
+  try{const r=await A.writing(body);if(r&&(r.sees||r.old))sees9(body.session,r)}
   catch(e){if(!e.why&&/does not answer/.test(e.message)){/* again, before what came since */const n=OUT.get(k);OUT.delete(k);const m={...o,ops:[...o.ops,...(n?.ops||[])],caret:n?.caret||o.caret,away:n?.away||o.away};if(n?.shown!=null){m.shown=n.shown;m.open=n.open;m.whole=n.whole}const rest=[...OUT];OUT.clear();OUT.set(k,m);for(const[a,b]of rest)OUT.set(a,b);await new Promise(r=>setTimeout(r,500))}else C.say(e.message)}}}
  finally{busy=false;GOING=null}}
 /* The box whole, as Huddle has it, in place of this page's copy. What this person wrote and Huddle does not have yet is
@@ -165,14 +167,14 @@ W.got=m=>{if(m.mark!=null&&m.session&&m.who){const k=K(m.session,m.who);if(m.mar
 /* the page opens a live session: what is shown in it now */
 const asked=new Map();
 function ask(sid){const t=asked.get(sid)||0;if(Date.now()-t<4000)return;asked.set(sid,Date.now());
- A.writingGet(sid).then(r=>{if(!r)return;SEES.set(sid,{sees:r.sees||[],old:r.old||[],at:Date.now()});let ch=false;
+ A.writingGet(sid).then(r=>{if(!r)return;sees9(sid,r);let ch=false;
   for(const x of r.boxes||[]){const b=box(sid,x.owner);if(x.owner===ME()&&b.shown)continue;afresh(K(sid,x.owner),b,x.whole);b.shown=!!x.shown;b.open=!!x.open;b.view=viewOf(b);ch=true;/* your own box, shown since before this page came: the box reads what they see */if(x.owner===ME()){const ta=C.$('#msg');if(ta&&ta._w===b){b.view=[];put(b,ta)}}}
   W.bytes={out:r.bytes_out,in:r.bytes_in,fout:r.frames_out,fin:r.frames_in};if(ch)C.redraw()}).catch(()=>{})}
 W.stats=sid=>A.writingGet(sid);
 /* every few seconds while boxes are shown: what this page holds is made whole with what Huddle holds (a change the
    stream did not bring is taken; nothing typed here is lost, the two are joined) */
 setInterval(()=>{if(document.hidden)return;const S=new Set([...BOX.values()].filter(b=>b.shown||b.o!==ME()).map(b=>b.s));
- for(const sid of S)A.writingGet(sid).then(r=>{if(!r)return;if(r.sees||r.old)SEES.set(sid,{sees:r.sees||[],old:r.old||[],at:Date.now()});
+ for(const sid of S)A.writingGet(sid).then(r=>{if(!r)return;if(r.sees||r.old)sees9(sid,r);
   for(const x of r.boxes||[]){const b=BOX.get(K(sid,x.owner));if(!b)continue;const t0=b.doc.text();b.doc.merge(x.whole);if(b.doc.text()!==t0){const ta=[...b.els].map(e=>e.querySelector('textarea')).find(Boolean);if(ta&&ta._w===b)put(b,ta);else{b.view=viewOf(b);paint(b)}for(const e of document.querySelectorAll('.wsh9'))if(e._w===b)words(b,e)}}}).catch(()=>{})},3000);
 
 /* ---- what the session's page draws: who sees what of your box, on the line over it, and the others' shown boxes ---- */
@@ -194,12 +196,13 @@ W.room=(S,todo,ta,line)=>{if(!S?.live||!S.sid)return;const sid=S.sid,me=ME();ask
  /* one control, always there while someone else is in it, so that nothing comes and goes as one types: it says how much
     the others see of what is written, and opened, the four ways: none of it, that one writes, the words, or write in it too */
  const at=mine.open?'open':mine.shown?'words':QUIET.has(sid)?'none':'mark',one=sees.length===1,ns=sees.length>3?`${sees.length} people`:who,v=(a,b)=>one?a:b;
- if(sees.length&&line&&HUD.screens.write?.modeBox){const MO=[['none','off',v('does not see that you write','do not see that you write'),'Not even that you write.','They see nothing of it'],['mark','pen',v('sees that you are writing','see that you are writing'),'Not the words.','They see that you are writing'],['words','see',v('sees your words as you write','see your words as you write'),'You still send them.','They see your words as you write'],
+ if(sees.length&&line&&HUD.screens.write?.modeBox){/* (none of them is connected now) */const later=sees.every(p=>(sv?.away||[]).includes(p)),MO=[['none','off',v('does not see that you write','do not see that you write'),'Not even that you write.','They see nothing of it'],['mark','pen',v('sees that you are writing','see that you are writing'),'Not the words.','They see that you are writing'],['words','see',later?v('sees your words once back','see your words once back'):v('sees your words as you write','see your words as you write'),'You still send them.','They see your words as you write'],
    ...(drives||mine.open?[['open','team',v('writes in this box with you','write in this box with you'),'Each in their own colour. You send it.','They write in this box with you']]:[])];MO.label='What the others see of what you write';
   line.append(HUD.screens.write.modeBox('sees:'+sid,ns,at,async to=>{if(to==='none'){QUIET.add(sid);A.writing({session:sid,owner:me,writing:false}).catch(()=>{})}else QUIET.delete(sid);
    if(to==='words'||to==='open')await set(S,ta,true,to==='open');else if(mine.shown)await set(S,ta,false,false);C.redraw()},false,MO))}
- const L=old.length?[say(`${C.list?C.list(old):old.join(' and ')}\u2019s Huddle is too old to show words as they are written: ${old.length>1?'they see':'they see'} only what is sent.`)]:[];
- const un=L.length&&(mine.shown||mine.open)?h('div',{cls:'un9 unx9 wun9'},L):null;put0(...(un?[un]:[]),...theirs);
+ const L=old.length?[say(`${C.list?C.list(old):old.join(' and ')}\u2019s Huddle is too old to show words as they are written: they see only what is sent.`)]:[];
+ /* (not connected now: that says nothing of their Huddle's age) */const off=(sv?.away||[]).filter(p=>others.includes(p));if(off.length)L.push(say(off.includes(S.host)?`${S.host}\u2019s computer is not connected now: nobody sees your words until it is back.`:`${C.list(off)} ${off.length>1?'are':'is'} not connected now, and will see your words once back.`));
+ /* (said when the words are shown; and where nobody can see them, in place of the control that is not there) */const un=L.length&&(mine.shown||mine.open||!sees.length)?h('div',{cls:'un9 unx9 wun9'},L):null;put0(...(un?[un]:[]),...theirs);
  /* your own box, when others type in it: their words in their colour behind your letters */
  const wrap=ta.parentElement;if(wrap&&(mine.open||mine.shown)){let bk=wrap.querySelector(':scope>.wbk9');if(!bk){bk=h('div',{cls:'wbk9','aria-hidden':'true'});wrap.insertBefore(bk,ta)}wrap.classList.add('wrel9');mine.els.add(wrap);requestAnimationFrame(()=>fill(mine,bk,ta))}};
 

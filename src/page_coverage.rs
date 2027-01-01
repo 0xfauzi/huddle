@@ -45,6 +45,7 @@ fn settings() -> BTreeSet<String> {
     c.notify.show = crate::config::Show::Words;
     c.notify.quiet_until = 1;
     c.notify.tell_quiet = true;
+    c.notify.finished = true;
     let every = crate::config::ProjectNotify {
         mute: true,
         quiet_from: "22:00".into(),

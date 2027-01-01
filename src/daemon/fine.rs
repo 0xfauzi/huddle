@@ -83,12 +83,18 @@ impl Daemon {
         self.host_takes(origin, together::FINE_FEATURE)
     }
 
+    /// Whether the Huddle on `m` is too old for `feature`: only where it said what it takes (on this link or before) and
+    /// that was not among it. One never heard from, or not connected now, is not called old for that.
+    pub(super) fn too_old(&self, m: &EndpointId, feature: &str) -> bool {
+        self.net().is_some_and(|n| n.peer_known(m) && !n.peer_has(m, feature))
+    }
+
     /// Whether the host's computer `origin` takes a frame that needs `feature` now: it does; its Huddle is too old
     /// (its last presence, on this link or before, did not announce it); or it is not reached on a link that takes
     /// working-together frames right now (asleep, or the link is being made again), which says nothing of its age.
     pub(super) fn host_takes(&self, origin: &EndpointId, feature: &str) -> HostTakes {
         let Some(n) = self.net() else { return HostTakes::Away };
-        if n.peer_known(origin) && !n.peer_has(origin, feature) {
+        if self.too_old(origin, feature) {
             return HostTakes::Old;
         }
         if n.together_link(origin) && n.peer_has(origin, feature) { HostTakes::Takes } else { HostTakes::Away }

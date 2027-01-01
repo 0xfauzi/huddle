@@ -13,6 +13,11 @@ alice hosts a live session in project api; bob may watch it. It checks, in order
 - bob's quiet hours for api keep alice's next knock off his screen while his page has it, and when they end it is
   told once ("While it was quiet"); so is what became of work he asked alice for (blocked), which he can also choose
   not to be shown at all.
+`choices`, apart (no live session):
+- what the writer of a message reads is the project's it belongs to: a project bob is not in, muted, changes nothing of
+  it; one he is in does, in every project of his;
+- a finished turn of a session in no project shows once she chooses it on This computer, and none of a project with it;
+- quiet hours written as 10pm are 22:00, in what Huddle says, in the file and on the panel's bar.
 Pictures of the panel go to HUDDLE_STORY_SHOTS: 1440x900, 1280x640 and 720, light and dark.
 """
 import json, os, re, signal, sys, time
@@ -20,6 +25,7 @@ import json, os, re, signal, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import page_story as S
 from page_story import Step, until, text_of
+from page_messages import Agent
 from page_back_live import live_pair, notifying, ev, api, send, settle
 
 T0 = time.time()
@@ -267,8 +273,98 @@ def part():
     return P
 
 
+def choices():
+    P = S.Part("choices", {"alice": "mbp", "bob": "xps"})
+    agents = []
+    try:
+        notifying(P)
+        S.team_cli(P)
+        for w in ("alice", "bob"):
+            P.cli(w, "setup", "--no-service")
+        ca, cw = S.checkout(P, "alice"), S.checkout(P, "alice", "web")
+        home = os.path.join(P.home("alice"), "code", "notes")
+        os.makedirs(home)
+        P.cli("alice", "project", "create", "api", "--repo", "acme/api")
+        P.cli("alice", "project", "create", "web", "--repo", "acme/web")
+        P.cli("alice", "project", "add", "api", "bob")
+        agents = [Agent(P, "alice", d) for d in (ca, home)]
+        agents[0].prompt("Make the parser faster")
+        P.open_huddle("alice")
+        P.open_huddle("bob")
+        behind(P, "alice")
+
+        def reads(words):
+            r = write(P, words)
+            return (r.get("screen") or {}).get("shown"), r.get("note")
+        chosen = lambda p, f, v: api(P, "alice", "setting('notify.projects.%s.%s',%s)" % (p, f, json.dumps(v)))
+        P.check("nothing chosen: bob reads that it shows", reads("One")[0] is True)
+        chosen("web", "mute", True)
+        r = reads("Two")
+        P.check("a project he is not in is muted: he reads the same", r[0] is True, r)
+        P.cli("alice", "project", "add", "web", "bob")
+        until(lambda: "web" in P.cli("bob", "project"), 30)
+        r = reads("Three")
+        P.check("he is in that one too: what he writes in the other no longer says that it shows", r[0] is False and "waits on alice's page" in r[1], r)
+        chosen("web", "mute", False)
+        P.check("shown again, he reads so", reads("Four")[0] is True)
+        chosen("api", "mute", True)
+        r = reads("Five")
+        P.check("the message's own project muted: it waits on her page, and not why", r[0] is False and "mute" not in r[1] and "quiet" not in r[1], r)
+        chosen("api", "mute", False)
+
+        # ---- a turn that ends in no project ----
+        agents[1].prompt("Sort my notes")
+        time.sleep(4)
+        P.check("by default a finished turn in no project does not show", not any("finished its turn" in l for l in shown(P, "alice")), shown(P, "alice"))
+        ev(P, "alice", "HUD.nav.place('computer');1")
+        P.see("alice", "A turn of yours ends", ms=20000)
+        ev(P, "alice", "document.querySelector('[data-kit=\"sw:notify.finished\"],[data-k=\"sw:notify.finished\"]').click()")
+        P.check("chosen on This computer, it is kept", until(lambda: "finished = true" in text_of(os.path.join(P.hh("alice"), "config.toml")), 10), text_of(os.path.join(P.hh("alice"), "config.toml")))
+        ev(P, "alice", "document.querySelector('[data-kit=\"sw:notify.finished\"],[data-k=\"sw:notify.finished\"]').scrollIntoView({block:'center'})")
+        for w, hgt, dark in ((1440, 900, False), (1280, 640, True), (720, 900, False)):
+            P.B("size", "alice", width=w, height=hgt)
+            P.B("dark", "alice", dark=dark)
+            time.sleep(0.6)
+            P.shot("alice", f"computer-{w}{'-dark' if dark else ''}")
+        P.B("size", "alice", width=1440, height=900)
+        P.B("dark", "alice", dark=False)
+        agents[1].prompt("Sort them by day")
+        f = shown_with(P, "alice", "finished its turn", 20)
+        P.check("then it shows, and no project is named", f and "Your Claude Code session." in f[0], shown(P, "alice"))
+        n = len(f)
+        agents[0].prompt("And the lexer")
+        time.sleep(5)
+        P.check("a finished turn in a project shows only where that project chose it", len([l for l in shown(P, "alice") if "finished its turn" in l]) == n, shown(P, "alice"))
+
+        # ---- 10pm ----
+        r = api(P, "alice", "setting('notify.projects.api.quiet_from','10pm')")
+        r2 = api(P, "alice", "setting('notify.projects.api.quiet_to','8 am')")
+        P.check("10pm is understood, and said as 22:00", "from 22:00" in json.dumps(r) and "until 08:00" in json.dumps(r2), [r, r2])
+        r = api(P, "alice", "setting('notify.projects.api.quiet_from','8')")
+        P.check("a bare 8 is asked to be written in full", "22:00 or 10pm" in json.dumps(r), r)
+        f = os.path.join(P.hh("alice"), "config.toml")
+        t = text_of(f)
+        P.check("the file holds the time it means", 'quiet_from = "22:00"' in t and 'quiet_to = "08:00"' in t, t)
+        with open(f, "w") as o:
+            o.write(t.replace('"22:00"', '"9:30 pm"'))
+        v = until(lambda: (lambda v: v if v.get("quiet_from") == "21:30" else None)(api(P, "alice", "projectNotify('api')") or {}), 10)
+        P.check("written by hand as 9:30 pm, the page reads 21:30", v, api(P, "alice", "projectNotify('api')"))
+        ev(P, "alice", "HUD.nav.project('api');1")
+        panel(P, "alice")
+        b = until(lambda: (lambda t: t if "21:30" in (t or "") else None)(ev(P, "alice", "document.querySelector('.ntf9 .kq9')?.innerText")), 10)
+        P.check("and the bar stands there", b, ev(P, "alice", "document.querySelector('.ntf9 .kq9')?.innerText"))
+        P.shot("alice", "bar")
+    except Exception as e:
+        P.check("the part went on to its end", False, repr(e)[:1500])
+    finally:
+        for a in agents:
+            a.close()
+        P.finish()
+    return P
+
+
 if __name__ == "__main__":
-    P = part()
+    P = choices() if "choices" in sys.argv else part()
     bad = [n for n, ok in P.results if not ok]
     print(f"{len(P.results) - len(bad)} of {len(P.results)} checks hold, in {time.time() - T0:.0f}s")
     sys.exit(1 if bad else 0)

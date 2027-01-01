@@ -180,7 +180,7 @@ HUD.passkey = {
     { const r = removedSay(C().me(), true), last = Math.max(0, ...(S.removed?.[C().me()] || []).map(x => x.at)), since = (S.keys || []).some(k => k.at > last);
       if (r) sec.append(h('p', { cls: 'pkn9' }, r, since ? ' If you did not do it, an agent here may have: tell your teammates.' : ' If you did not do it, an agent here may have: bind a new one, and tell your teammates.')); }
     for (const u of S.unconfirmed || []) sec.append(h('p', { cls: 'bad' }, `Your change to project ${u.project} does not count on your teammates\u2019 computers: ${u.why}. Make it again; you confirm it with your passkey.`));
-    if (S.checking && S.not_checking?.length) sec.append(h('p', { cls: 'pkn9' }, `${C().list(S.not_checking)} ${S.not_checking.length === 1 ? 'runs' : 'run'} an older Huddle that does not check passkeys.`));
+    if (S.checking && S.not_checking?.length) sec.append(h('p', { cls: 'pkn9' }, `The Huddle of ${C().list(S.not_checking)} is too old to check passkeys.`));
     if (said) sec.append(h('p', { cls: said.bad ? 'bad' : 'say', role: said.bad ? 'alert' : 'status' }, said.t));
     return sec;
   },

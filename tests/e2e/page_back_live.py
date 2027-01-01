@@ -608,6 +608,46 @@ def part_sentback():
     return run("sentback", {"alice": "mbp", "bob": "xps"}, go)
 
 
+def part_saidonce():
+    """What happens once and waits for nothing is told once to a screen reader, also when bob loads his page again before it
+    was said, or his page missed it: alice sets three suggestions of his aside, each with her reason."""
+    SAID = "(()=>{const t=document.getElementById('tell');window.L9=[];new MutationObserver(()=>{t.textContent&&L9.push(t.textContent)}).observe(t,{childList:true,characterData:true,subtree:true});return 1})()"
+
+    def go(P):
+        live_pair(P, drive=False)
+        for w in ("The names are too long", "Cache the lexer", "Drop the old flag"):
+            send(P, "bob", w, suggest=True)
+            until(lambda: w in P.text("alice"), 15)
+        ev(P, "bob", "HUD.nav.place('team');1")
+        codes = until(lambda: (lambda l: l if len(l) == 3 else None)(ev(P, "alice", "[...document.querySelectorAll('[data-k^=\"sg:\"][data-k$=\":down\"]')].map(b=>b.dataset.k.split(':')[1])")), 15) or []
+        why = ["They are short now.", "It is cached already.", "The flag stays a week."]
+
+        def aside(n):
+            r = api(P, "alice", "act(HUD.nav.shown(),{act:'dismiss',code:%s,why:%s})" % (json.dumps(codes[n]), json.dumps(why[n])))
+            if not r or r.get("error"):
+                raise Step(f"alice could not set it aside: {r}")
+            return until(lambda: any(why[n] in (t.get("body") or "") for t in api(P, "bob", "foryou(0)").get("new", [])), 10)
+        time.sleep(5)  # (the line before is said: the first of these comes at once, the second waits five seconds for it)
+        ev(P, "bob", SAID)
+        told = aside(0) and until(lambda: any(why[0] in l for l in ev(P, "bob", "L9")), 10)
+        P.check("bob hears what became of his suggestion", told, ev(P, "bob", "L9"))
+        aside(1)
+        P.check("the second is not said yet as he loads his page again", not any(why[1] in l for l in ev(P, "bob", "L9")), ev(P, "bob", "L9"))
+        P.do("bob", "reload")
+        ev(P, "bob", SAID)
+        P.check("loaded again, it is said", until(lambda: any(why[1] in l for l in ev(P, "bob", "L9")), 12), ev(P, "bob", "L9"))
+        # (his link to Huddle breaks as the third comes: the page is not told it)
+        ev(P, "bob", "(()=>{const g=HUD.told.got;let n=1;HUD.told.got=m=>{if((m.new||[]).length&&n-->0)return;g(m)};return 1})()")
+        aside(2)
+        time.sleep(1)
+        ev(P, "bob", "HUD.api.foryou(1e15).then(r=>HUD.told.got(r)),1")
+        P.check("what came while the link was broken is said", until(lambda: any(why[2] in l for l in ev(P, "bob", "L9")), 12), ev(P, "bob", "L9"))
+        time.sleep(6)
+        L = ev(P, "bob", "L9")
+        P.check("each once, and the first not again", [sum(w in l for l in L) for w in why] == [0, 1, 1], L)
+    return run("saidonce", {"alice": "mbp", "bob": "xps"}, go)
+
+
 def part_cutallow():
     """A long command waits while bob drives; alice's page, half a screen wide with a long draft, is loaded again: whenever the
     command is cut, Allow once waits until its end was seen."""
@@ -1766,7 +1806,7 @@ def part_killask():
     return run("killask", {"alice": "mbp", "bob": "xps"}, go)
 
 
-PARTS = {"boxstays": part_boxstays, "slidepress": part_slidepress, "heirless": part_heirless, "twicereload": part_twicereload, "portagain": part_portagain, "sentback": part_sentback, "cutallow": part_cutallow, "slowreload": part_slowreload, "answerseen": part_answerseen, "heldprompt": part_heldprompt, "codereload": part_codereload, "boxes": part_boxes, "caret": part_caret, "typeon": part_typeon, "pressacts": part_pressacts, "killask": part_killask, "guestsleep": part_guestsleep, "guestsleep2": lambda: part_guestsleep(True), "endit": part_endit, "outopen": part_outopen, "outreload": part_outreload, "outreload2": lambda: part_outreload(True), "outreload3": lambda: part_outreload("kill"), "crashwhy": part_crashwhy, "guestcrash": part_guestcrash, "morning": part_morning, "outstopped": part_outstopped,
+PARTS = {"saidonce": part_saidonce, "boxstays": part_boxstays, "slidepress": part_slidepress, "heirless": part_heirless, "twicereload": part_twicereload, "portagain": part_portagain, "sentback": part_sentback, "cutallow": part_cutallow, "slowreload": part_slowreload, "answerseen": part_answerseen, "heldprompt": part_heldprompt, "codereload": part_codereload, "boxes": part_boxes, "caret": part_caret, "typeon": part_typeon, "pressacts": part_pressacts, "killask": part_killask, "guestsleep": part_guestsleep, "guestsleep2": lambda: part_guestsleep(True), "endit": part_endit, "outopen": part_outopen, "outreload": part_outreload, "outreload2": lambda: part_outreload(True), "outreload3": lambda: part_outreload("kill"), "crashwhy": part_crashwhy, "guestcrash": part_guestcrash, "morning": part_morning, "outstopped": part_outstopped,
          "watchagain": part_watchagain, "twogrants": part_twogrants, "drivekill": part_drivekill, "rejoin": part_rejoin, "hostback": part_hostback, "update": part_update, "join2": part_join2, "relay": part_relay, "net": part_net, "nowin": part_nowin, "fourth": part_fourth, "runout": part_runout, "removed": part_removed, "race": part_race,
          "twice": part_twice, "look": part_look, "hoststop": part_hoststop, "hostkill": part_hostkill, "guestkill": part_guestkill,
          "crash": part_crash}
