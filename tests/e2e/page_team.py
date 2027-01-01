@@ -1572,6 +1572,7 @@ def part_open():
         words = P.do("alice", "eval", js="document.querySelector('#side9 .code9b.w').innerText").strip()
         P.do("alice", "eval", js="location.reload()")
         P.see("alice", "Nobody yet", ms=20000)
+        P.see("alice", "Your invitation, until", ms=20000)
         P.check("after the page is read again the line with nobody on it is there, with its end",
                 re.search(r"Nobody yet\s+Your invitation, until \w* ?\d\d:\d\d\.", P.text("alice")), P.text("alice")[-500:])
         P.do("bob", "eval", js="HUD.screens.team.refresh()")

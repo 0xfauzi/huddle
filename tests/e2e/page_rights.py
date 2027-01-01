@@ -535,7 +535,9 @@ def part_rules():
         P.check("the project's head goes on saying it while the panel is open", opened and opened[1] and "who may not approve here now" in opened[0], opened)
         P.click("alice", "Close", loose=True)
         P.see("alice", "Change the rule", ms=20000)
-        P.check("... and the day under it does not move as the panel closes", head() == opened, [opened, head()])
+        closed = head()
+        P.check("... and the day under it does not move as the panel closes", closed and closed[0] == opened[0]
+                and abs(closed[1] - opened[1]) <= 1, [opened, closed])  # (a pixel: the number is rounded)
         t = P.text("alice")
         P.check("the project's head says every such call is refused, with the ways out",
                 "also your own agent" in t and "Wait for you instead" in t, t[:900])
