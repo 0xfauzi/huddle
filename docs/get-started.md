@@ -46,11 +46,11 @@ the release build on GitHub's Windows machines; nobody has yet used Huddle on a 
 
 **2. Start a session (you).** `huddle page` opens your Huddle page (on a computer with a desktop the install script
 already did). Type your name and press "Start a session". One sentence says what will happen, and each part of it can
-be changed: the folder Claude Code works in (a clone with a remote), whether the person you invite can "write to Claude
-too" or "only watch", and whether they are "on my network" or somewhere else (then: over your VPN or your own relay).
-Press "Start, and get the invitation", and type the code the page shows into the window Huddle opens. That one window
-covers everything: it connects Claude Code, makes a team and a project for the folder's repository, starts Claude Code
-there, and lets one person in.
+be changed: the folder Claude Code works in (a git repository; the page asks for its address where it has none),
+whether the person you invite can "write to Claude too" or "only watch", and whether they are "on my network" or
+somewhere else (then: over your VPN or your own relay). Press "Start, and get the invitation", and type the code the
+page shows into the window Huddle opens. That one window covers everything: it connects Claude Code, makes a team and
+a project for the folder's repository, starts Claude Code there, and lets one person in.
 
 **3. Send the invitation (you).** Under your line in the session, press "Copy the invitation" and send it to your friend
 privately. It works once, for a day, and only into this session. Whoever opens it first is the one who comes in, so
@@ -60,11 +60,12 @@ send it where only your friend reads. "Take it back" ends it at once.
 The page says who invites them, into what, and what you will see of them. "Join as <name>" brings them into the
 session, from its first turn. They need no code, no window, and no Claude Code of their own.
 
-**5. Work.** Both of you have a box to write in. What you send goes to Claude in the order it was sent; "Next" shows what
-waits, and "Take it out" takes yours out again. Claude Code's permission requests come only to you ("Allow once"). "Only
-watch" beside your friend's name stops their writing and their running turn at once; "Let write" gives it back. "Leave"
-takes them out and keeps what they saw; "End session", then "End it", stops Claude Code. To go on alone in a terminal
-afterwards, run `claude --continue` in that folder: every turn is there.
+**5. Work.** Both of you have a box to write in. What you send goes to Claude in the order it was sent; "Next" shows
+what waits, and "Take it out" takes yours out again. Claude Code's permission requests come only to you ("Allow
+once"). The band under your friend's name says how far they reach: "Sees" stops their writing and their running turn
+at once, and "Writes to Claude" gives it back. "Leave" takes them out and keeps what they saw; "End session", then
+"End it", stops Claude Code. To go on alone in a terminal afterwards, run `claude --continue` in that folder: every
+turn is there.
 
 **6. Check that it is really them, before you trust them with more.** Press "Check that this is <name>": the same twelve
 words open on both pages. Read them to each other by voice; if they match, press "They all match". Only after this can
