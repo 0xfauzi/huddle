@@ -43,7 +43,7 @@ async function call0(path,body){let r;const sent=TOKEN;try{r=await fetch(path,op
  if(j&&j.said!=null)j.said=one(j.said);
  /* a computer without a screen: the person's passkey answers on the relay's page, in the window's place (passkey.js) */
  for(const k of['confirm','window'])if(j&&j[k]?.passkey){const r=await INSTEAD(j[k].passkey);delete j[k];j.said=r.said;if(j.words!=null)j.words=r.said;return j}
- if(j&&j.error&&!j.said&&!j.confirm){const e=new Error(j.error);e.why=j.refusal?.kind||(j.live?'live':null)||j.why||null;e.data=j;throw e}return j}
+ if(j&&j.error&&!j.said&&!j.confirm){const coded=j.ok===false&&j.words/* (working together: `error` is the code, `words` what a person reads) */,e=new Error(coded?j.words:j.error);e.why=coded?j.error:j.refusal?.kind||(j.live?'live':null)||j.why||null;e.data=j;throw e}return j}
 let INSTEAD=async()=>{throw new Error('This needs your passkey: load the page again.')};
 const ANSWERS=new Map();
 function expect(r){ANSWERS.set(r.code,{answer:r.answer,id:r.id})}

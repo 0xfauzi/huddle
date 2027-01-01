@@ -1595,7 +1595,10 @@ impl Daemon {
                 }
             };
             match view {
-                Some(v) if v.joined => return Ok(v),
+                Some(v) if v.joined => {
+                    self.joined_answers_knock(&host, &id);
+                    return Ok(v);
+                }
                 Some(v) => {
                     self.joined_clear_guest(conn);
                     bail!(
