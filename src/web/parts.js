@@ -322,50 +322,33 @@ P9.notKept=(err,t)=>{if(err!==NK)return undefined;if(!S9.nk.has(SID()+':'+t.hid)
 const SID=()=>HUD.nav.shown()||'';
 
 /* ---------- a teammate's session: its strand and its files, not its lines ---------- */
-const TH={d:null,open:null,file:null};
-P9.openTheirs=(s,file)=>{if(S9.findOn)closeFind(false);TH.d=null;TH.id=s.id;TH.open=null;TH.file=file||null;HUD.nav.place('theirs');get('theirs',{session:s.id}).then(d=>{/* (the way back opens it by its id alone) */s=C.view()?.sessions.find(x=>x.id===s.id)||s;const gone=s.person&&HUD.state?.people?.length&&!HUD.state.people.includes(s.person);TH.d=(gone&&(!d||d.error))?{error:`${s.person} is no longer in the team, so there is nothing more of this session here than its lines in the project.`}:d||{error:'Huddle could not read this session just now. Open it again from the day.'};if(!d||d.error){C.redraw();return}if(file){const fa=new Map;for(const t of d.turns)for(const p of t.files)if(!fa.has(p))fa.set(p,t.at);const rr=R.rows([...fa].map(([path,at])=>({path,at})),12);const r=rr.rows.find(r=>r.files.includes(file));TH.open=r?r.dir+(r.own?'/.':''):null}C.redraw()})};
+const TH={d:null,file:null};
+/* each file a session changed, with the minutes it did (GET /api/theirs: a turn's `ats`, in the order of its files) */
+const timesOf9=d=>{const at=new Map;for(const t of d?.turns||[])t.files.forEach((p,i)=>{if(!at.has(p))at.set(p,[]);at.get(p).push(t.ats?.[i]??t.last??t.at)});return at};
+/* many files by their folders, and what is in no folder's row; which folder stands open, of each session */
+const FOLD9=new Map,rowsOf9=(l,n)=>{const rr=R.rows(l,n),out=rr.rows.map(r=>({...r,key:r.dir+(r.own?'/.':'')}));
+ if(rr.sweep)out.push({key:'*sweep',words:`${rr.sweep.name} in ${rr.sweep.folders} folders`,files:rr.sweep.files.map(x=>x.path),n:rr.sweep.files.length,dir:''});
+ if(rr.shared.length)out.push({key:'*shared',words:`${plural(rr.shared.length,'file')} many people change`,files:rr.shared,n:rr.shared.length,dir:'',shared:1});return out};
+P9.openTheirs=(s,file)=>{if(S9.findOn)closeFind(false);TH.d=null;TH.id=s.id;TH.scrolled=0;TH.file=file||null;HUD.nav.place('theirs');get('theirs',{session:s.id}).then(d=>{/* (the way back opens it by its id alone) */s=C.view()?.sessions.find(x=>x.id===s.id)||s;const gone=s.person&&HUD.state?.people?.length&&!HUD.state.people.includes(s.person);TH.d=(gone&&(!d||d.error))?{error:`${s.person} is no longer in the team, so there is nothing more of this session here than its lines in the project.`}:d||{error:'Huddle could not read this session just now. Open it again from the day.'};if(!d||d.error){C.redraw();return}if(file)FOLD9.set(d.id,rowsOf9([...timesOf9(d)].map(([path,t])=>({path,at:Math.min(...t)})),12).find(r=>r.files.includes(file))?.key);C.redraw()})};
 HUD.screens.theirs={zoom:()=>'project',keep:()=>TH.id?{id:TH.id,file:TH.file}:null,again:o=>P9.openTheirs({id:o.id},o.file||null),head(){keepHead();if(busy())findBtn()},draw(){const m=$('#p9');m.className='th9';const d=TH.d;if(!d){m.replaceChildren(h('h1',{cls:'h9'},'\u00a0'));return}if(d.error){m.replaceChildren(h('div',{cls:'th9w'},h('h1',{},'A teammate\u2019s session'),h('p',{cls:'held9'},d.error),h('p',{},h('button',{cls:'lnk',on:()=>HUD.nav.project()},'Back to the day'))));return}
  const W=$('#scroll').clientWidth,sm=W<900,pad=sm?16:28,cw=W-pad*2,me=ME(),sx=C.view()?.sessions.find(x=>x.id===d.id);
- const ag=d.agent==='codex'?'Codex':'Claude Code',end=d.end||Date.now(),all=[...new Set(d.turns.flatMap(t=>t.files))];
+ const ag=d.agent==='codex'?'Codex':'Claude Code',times=timesOf9(d),all=[...times.keys()],/* of an earlier day it is not in the view: what this computer holds of it says from when to when */s9=sx||{id:d.id,start:d.start,end:d.end,last_at:d.end,repo:d.repo,files:all,minutes:[...new Set([...times.values()].flat())].map(t=>[(t-d.start)/MIN])};
  const back=h('button',{cls:'lnk',on:()=>HUD.nav.project()},'Back to the day');
- const head=h('div',{cls:'th9h'},h('h1',{},d.label),h('p',{cls:'as'},`${ag} on ${d.who}\u2019s computer, ${dayOf(d.start)} ${hm(d.start)}${d.end&&hm(d.end)===hm(d.start)&&d.end-d.start<36e5?'':' to '+(d.end?(d.end>=midnight()&&d.start<midnight()?'today ':'')+hm(d.end):'now')}. `,h('button',{cls:'lnk',on:()=>C.openSide?.({talk:d.id})},`Write to ${d.who}`)),
+ const head=h('div',{cls:'th9h'},h('h1',{},d.label),h('p',{cls:'as'},`${ag} on ${d.who}\u2019s computer, ${dayOf(s9.start)} ${hm(s9.start)}${s9.end&&hm(s9.end)===hm(s9.start)&&s9.end-s9.start<36e5?'':' to '+(s9.end?(s9.end>=midnight()&&s9.start<midnight()?'today ':'')+hm(s9.end):'now')}. `,h('button',{cls:'lnk',on:()=>C.openSide?.({talk:d.id})},`Write to ${d.who}`)),
   h('p',{cls:'held9'},`Huddle has the files ${d.who}\u2019s agent changed, not their lines: you are not in this session.`));
- /* its strand over its own hours, a bell at each turn as strong as the files it changed */
- const t0=d.start,t1=end,/* at 1440 the strand starts where the rows' turn ticks start, past the folder names, so a tick stands under its bell */off=sm?12:316,X=t=>off+(t-t0)/Math.max(1,t1-t0)*(cw-off-12-(sm?0:340)),wd=sm?cw:cw-340;
- const M=D.M(sm?'narrow':'wide'),svg=sv('svg',{width:wd,height:70,'aria-hidden':'true',style:'overflow:visible'}),mx=Math.max(1,...d.turns.map(t=>t.files.length));
- /* bells as wide as the drawing allows, so a long hair with three turns keeps soft swells, not points (round 4) *//* round 5: turns closer than a bell's width make one bell, at their middle, as strong as the strongest: overlapping bells
-    summed to a flat top with shoulders (THEME 1) */const sp9=Math.max(7,Math.min(22,(X(t1)-X(t0))/Math.max(1,d.turns.length)/4));
- svg.append(...D.strand(X(t0),X(t1),40,d.who,{M,hair:3.4,sw:3.4,work:[{a:X(t0),b:X(t1),xs:bellsOf(d.turns.filter(t=>t.files.length).map(t=>[X(t.at),.6+.4*t.files.length/mx]),sp9*2.6)}],amp:12,spread:sp9,ramp:.01}).els);
- const ax=h('div',{cls:'th9ax'},h('span',{cls:'hr'},hm(t0)),h('span',{cls:'hr e'},d.end?(hm(t1)===hm(t0)?'':hm(t1)):'now'));ax.lastChild.style.left=X(t1)+'px';ax.firstChild.style.left=X(t0)+'px';
- const draw9=h('div',{cls:'th9d'},ax,svg);draw9.style.width=wd+'px';
- /* the rows by folder, at most 12; each opens into its files */
- const firstAt=new Map;for(const t of d.turns)for(const p of t.files)if(!firstAt.has(p))firstAt.set(p,t.at);const rr=R.rows([...firstAt].map(([path,at])=>({path,at})),12),rows=[...rr.rows.map(r=>({...r,key:r.dir+(r.own?'/.':'')}))];
- if(rr.sweep)rows.push({key:'*sweep',words:`${rr.sweep.name} in ${rr.sweep.folders} folders`,files:rr.sweep.files.map(x=>x.path),n:rr.sweep.files.length,dir:''});
- if(rr.shared.length)rows.push({key:'*shared',words:`${plural(rr.shared.length,'file')} many people change`,files:rr.shared,n:rr.shared.length,dir:'',shared:1});
- const big=rows.filter(r=>r.key[0]!=='*').sort((a,b)=>b.n-a.n),ones=rows.filter(r=>r.n===1&&r.key[0]!=='*'),dirs=new Set(all.map(R.folder)).size;
+ const rows=rowsOf9(all.map(p=>({path:p,at:Math.min(...times.get(p))})),12),big=rows.filter(r=>r.key[0]!=='*').sort((a,b)=>b.n-a.n),dirs=new Set(all.map(R.folder)).size;
  const ovs=(sx?.overlaps||[]).filter(o=>o.session),mine=(sx?.near||[]);
  /* your files said once: "a and b, which you changed Sun 13 Dec" when the day is the same, never the clause twice */
  const sameDay=mine.length>1&&when(mine[0].mine_at)===when(mine[1].mine_at);
  /* round 5: the owner's rule first (other sessions of today, yours among them, that changed one of these files), then a
     file you changed lately; never "one file each", which is not a reason */
- const fk=p=>h('button',{cls:'tk',type:'button',title:p,on:e=>{e?.preventDefault?.();const r=rr.rows.find(r=>r.files.includes(p));TH.open=r?r.dir+(r.own?'/.':''):null;TH.file=p;TH.scrolled=0;C.redraw()}},fname(p));
+ const fk=p=>h('button',{cls:'tk',type:'button',title:p,on:e=>{e?.preventDefault?.();FOLD9.set(d.id,rows.find(r=>r.files.includes(p))?.key);TH.file=p;TH.scrolled=0;C.redraw()}},fname(p));
  const lookT=(d.look||[]).slice(0,2).map(e=>[...e.files.slice(0,2).flatMap((f,i)=>[i?' and ':'',fk(f)]),e.files.length>2?` and ${e.files.length-2} more`:'',`, which ${e.person===me?'your':e.person+'\u2019s'} ${e.label} ${e.live?'is changing':'changed'} too today`]);
  const lat=mine.filter(n=>!(d.look||[]).some(e=>e.files.includes(n.path)));
  const look=[...lookT,...(lat.length?[[...lat.slice(0,2).flatMap((n,i)=>[i?' and ':'',fk(n.path)]),lat.length>2?` and ${lat.length-2} more`:'',`, which you changed ${when(lat[0].mine_at)}`]]:[])];
- const say=h('div',{cls:'vs9'},h('p',{},`${plural(all.length,'file')} in ${plural(dirs,'folder')}`,...(big.length?[', most in ',mono(big[0].words),` (${big[0].n})`,...(big[1]&&big[1].n>1?[' and ',mono(big[1].words),` (${big[1].n})`]:[]),'.']:['.'])),h('p',{cls:'g9'},...(look.length?[h('b',{},'Look first: '),...look.flatMap((x,i)=>[i?'; ':'',...x])]:['No other session of today changed one of these files in a turn of 40 files or fewer, and none is a file you changed']),'.'));
- const tick=(t,n)=>{const e=h('i',{cls:'tk9'});e.style.left=X(t)+'px';e.style.height=Math.min(15,5+2.3*Math.sqrt(n))+'px';e.style.background=col(d.who);return e};
- const list9=h('div',{cls:'th9r'},rows.map(r=>{const op=TH.open===r.key,turns=d.turns.filter(t=>t.files.some(p=>r.files.includes(p)));
-  const row=h('div',{cls:'th9row'+(op?' open':'')},h('button',{cls:'th9n','aria-expanded':String(op),title:r.dir?r.dir+'/':'',on:()=>{TH.open=op?null:r.key;C.redraw()}},...rowW(r)),
-   h('div',{cls:'th9t'},turns.map(t=>tick(t.at,t.files.filter(p=>r.files.includes(p)).length))),
-   r.key[0]!=='*'?h('button',{cls:'lnk th9f',on:()=>P9.openFolder(d.repo,r.dir)},'The folder\u2019s page'):null);
-  const out=[row];if(op)out.push(h('ul',{cls:'th9files'},r.files.map(p=>{const at=Math.max(...d.turns.filter(t=>t.files.includes(p)).map(t=>t.at));return h('li',{cls:p===TH.file?'hit':''},h('span',{cls:'mono'},p.split('/').slice(-2,-1)[0]?'\u2026/'+p.split('/').slice(-2,-1)[0]+'/':'',h('b',{},base(p))),h('small',{},`changed ${hm(at)}`))})));return out}));
- /* under 5 files (FAULTS2 16): no folder sentence; each file is a row with the times it was changed, its ticks under the
-    strand's bells, and its folder's page */
- if(all.length<5){const at=p=>d.turns.filter(t=>t.files.includes(p)).map(t=>t.at),lk5=look.filter(x=>!/^One file/.test(String(x[0])));
-  const say5=h('div',{cls:'vs9'},h('p',{},'Changed ',...all.flatMap((p,i)=>[i?(i===all.length-1?' and ':', '):'',mono(base(p)),` at ${list(at(p).map(hm))}`]),'.'),lk5.length?h('p',{cls:'g9'},'Look first: ',...lk5.flatMap((x,i)=>[i?'. ':'',...x]),'.'):null);
-  const rows5=h('div',{cls:'th9r'},all.map(p=>h('div',{cls:'th9row'},h('span',{cls:'th9n'},h('span',{cls:'v9w',title:p},h('span',{},R.say(R.folder(p))),h('wbr'),h('b',{},base(p)))),h('div',{cls:'th9t'},at(p).map(t=>tick(t,1))),h('button',{cls:'lnk th9f',on:()=>P9.openFolder(d.repo,R.folder(p))},'The folder\u2019s page'))));
-  m.replaceChildren(h('div',{cls:'th9w'},head,draw9,say5,rows5));return}
- m.replaceChildren(h('div',{cls:'th9w'},head,draw9,say,list9));if(TH.file){const e=m.querySelector('li.hit');if(e&&!TH.scrolled){TH.scrolled=1;e.scrollIntoView({block:'center'})}}}};
+ /* (up to twelve, each file has its row: nothing to sum up) */const say=all.length>12||look.length?h('div',{cls:'vs9'},all.length>12?h('p',{},`${plural(all.length,'file')} in ${plural(dirs,'folder')}`,...(big.length?[', most in ',mono(big[0].words),` (${big[0].n})`,...(big[1]&&big[1].n>1?[' and ',mono(big[1].words),` (${big[1].n})`]:[]),'.']:['.'])):null,h('p',{cls:'g9'},...(look.length?[h('b',{},'Look first: '),...look.flatMap((x,i)=>[i?'; ':'',...x])]:['No other session of today changed one of these files in a turn of 40 files or fewer, and none is a file you changed']),'.')):null;
+ /* the same drawing as on the session's own page */
+ m.replaceChildren(h('div',{cls:'th9w'},head,P9.outside(s9,{w:cw,g:sm?84:300,host:d.who,sm,d,live:!!sx?.hosted&&!s9.end,mid:say,hit:TH.file})));if(TH.file){const e=m.querySelector('.ou9r.hit');if(e&&!TH.scrolled){TH.scrolled=1;e.scrollIntoView({block:'center'})}}}};
 
 /* ---------- a teammate's session one is not in, on the session's own screen ----------
    What Huddle knows of it from the team's day, in the place its turns would stand: whose strand, from when to when, a swell
@@ -375,7 +358,7 @@ const TS=new Map;/* session -> {at, d}: read again when the session moved */
 const theirs9=s=>{const k=s.last_at||s.end||0,c=TS.get(s.id);if(!c||c.k!==k){const o={k,d:c?.d||null};TS.set(s.id,o);get('theirs',{session:s.id}).then(d=>{if(d&&!d.error){o.d=d;C.redraw()}})}return TS.get(s.id).d};
 /* a live session's strand while nothing was asked: a thread from its start, a band only at now */
 P9.swell=(x0,x1,y,p)=>{const f=x1-Math.min(150,(x1-x0)*.35),m=f+52,e=x1-11;return sv('path',{d:`M${x0+2} ${y-2}H${f}C${f+26} ${y-2} ${m-26} ${y-11} ${m} ${y-11}H${e}A11 11 0 0 1 ${e} ${y+11}H${m}C${m-26} ${y+11} ${f+26} ${y+2} ${f} ${y+2}H${x0+2}A2 2 0 0 1 ${x0+2} ${y-2}Z`,style:`fill:${col(p)}`})};
-P9.outside=(s,{w,g,host,own,note,live,sm,reach})=>{const d=own?null:theirs9(s),/* their computer is away: the strand ends where Huddle last knew it, and from there to now the line is dotted */away=!s.end&&!live&&!own&&s.online===false,t0=s.start,t1=Math.max(t0+MIN,s.end||Date.now()),run=!s.end&&t1>=Date.now()-2000;
+P9.outside=(s,{w,g,host,own,note,live,sm,reach,d:d0,mid,hit})=>{const d=own?null:d0||theirs9(s),/* their computer is away: the strand ends where Huddle last knew it, and from there to now the line is dotted */away=!s.end&&!live&&!own&&s.online===false,t0=s.start,t1=Math.max(t0+MIN,s.end||Date.now()),run=!s.end&&t1>=Date.now()-2000;
  const x0=sm?0:g,x1=w-(sm?2:own?10:74)/* (the last times stand in a column of their own, past every mark) */,X=t=>x0+(Math.min(Math.max(t,t0),t1)-t0)/(t1-t0)*(x1-x0),y=30,M=D.M(sm?'narrow':'wide');
  const wk=(s.minutes||[]).map(([m])=>X(t0+m*MIN)),svg=sv('svg',{width:w,height:60,'aria-hidden':'true',style:'overflow:visible'});
  if(live&&!(s.minutes||[]).some(([m])=>m>0)&&x1-x0>200)svg.append(P9.swell(x0,x1,y,host));else if(live)svg.append(D.band(x0+11,x1-11,y,host,{M,w:22}));
@@ -384,13 +367,14 @@ P9.outside=(s,{w,g,host,own,note,live,sm,reach})=>{const d=own?null:theirs9(s),/
  const nm=h('b',{cls:'ou9n'},own?'You':host),h0=h('span',{cls:'hr'},hm(t0)),h1=h('span',{cls:'hr e'},run?'now':hm(t1));h0.style.left=x0+'px';h1.style.right=`calc(100% - ${x1}px)`;
  const rch=reach?.(x1),draw=h('div',{cls:'ou9d'},sm?null:nm,h0,h1,svg,rch);if(rch){rch.style.left=x1+'px'}draw.style.height='60px';
  /* each file: when, as far as it is known; else its name alone */
- const at=new Map;for(const t of d?.turns||[])t.files.forEach((p,i)=>{if(!at.has(p))at.set(p,[]);at.get(p).push(t.ats?.[i]??t.last??t.at)});
+ const at=timesOf9(d);
  const all=at.size?[...at.keys()]:(s.files||[]).slice(),marks=(ps,n)=>{const l=[...new Set(ps.flatMap(p=>at.get(p)||[]))].sort((a,b)=>a-b);return[h('div',{cls:'ou9t'},l.map(t=>{const e=h('i',{cls:'tk9'});e.style.left=X(t)-x0+'px';e.style.background=col(host);return e})),h('small',{cls:'ou9w'},l.length?hm(l[l.length-1]):'')]};
  const row=(name,ps,title,on)=>{const e=h('div',{cls:'ou9r'},on?h('button',{cls:'ou9f',title,on},name):h('div',{cls:'ou9f',title},name),...marks(ps));e.style.gridTemplateColumns=sm?'minmax(0,1fr) auto':`${x0-14}px ${x1-x0}px 1fr`;return e};
- let rows;if(all.length<=12)rows=all.map(p=>row([h('span',{},...slb(R.folder(p)?R.folder(p)+'/':'')),h('b',{},...slb(base(p)))],[p],p));
- else{const rr=R.rows(all.map(p=>({path:p,at:(at.get(p)||[0])[0]})),10);rows=rr.rows.map(r=>row([h('b',{},...slb(R.say(r.dir))),h('span',{},plural(r.n,'file'))],r.files,r.dir,s.repo?()=>P9.openFolder(s.repo,r.dir):null));
-  const rest=[...rr.shared,...(rr.sweep?.files||[]).map(x=>x.path)];if(rest.length)rows.push(row([h('b',{},plural(rest.length,'more file'))],rest,''))}
- const O9=h('div',{cls:'ou9'+(sm?' sm9':'')},note?h('p',{cls:'said'},note):null,draw,rows.length?h('div',{cls:'ou9l'},rows):own?null:h('p',{cls:'ou9no'},s.end?'It changed no file.':'No file changed yet.'));O9.style.setProperty('--g9',x0+'px');return O9};
+ const one=p=>{const e=row([h('span',{},...slb(R.folder(p)?R.folder(p)+'/':'')),h('b',{},...slb(base(p)))],[p],p);if(p===hit)e.classList.add('hit');return e};
+ /* more than twelve: by folder; a folder pressed opens into its files, each with its own minutes, and the way to the folder's page */let rows;if(all.length<=12)rows=all.map(one);
+ else rows=rowsOf9(all.map(p=>({path:p,at:Math.min(...at.get(p)||[0])})),d0?12:10).flatMap(r=>{const op=FOLD9.get(s.id)===r.key,e=row(rowW(r),r.files,r.dir?r.dir+'/':'',()=>{FOLD9.set(s.id,op?null:r.key);C.redraw()});e.firstChild.setAttribute('aria-expanded',String(op));if(!op)return[e];e.classList.add('open');
+  return[e,...r.files.map(p=>{const x=one(p);x.classList.add('in');x.querySelector('.ou9f span').replaceChildren();/* (a long name breaks between its words) */x.querySelector('.ou9f b').replaceChildren(...(p.startsWith(r.dir+'/')?p.slice(r.dir.length+1):p).split(/(?<=[\/_-])|(?=\.)/).flatMap((y,i)=>i?[h('wbr'),y]:[y]));return x}),r.key[0]!=='*'&&s.repo?h('p',{cls:'ou9p'},h('button',{cls:'lnk',on:()=>P9.openFolder(s.repo,r.dir)},'The folder\u2019s page')):null].filter(Boolean)});
+ const O9=h('div',{cls:'ou9'+(sm?' sm9':'')},note?h('p',{cls:'said'},note):null,draw,mid||null,rows.length?h('div',{cls:'ou9l'},rows):own?null:h('p',{cls:'ou9no'},s.end?'It changed no file.':'No file changed yet.'));O9.style.setProperty('--g9',x0+'px');return O9};
 
 /* ---------- a folder's page ---------- */
 const FO={d:null};

@@ -92,9 +92,6 @@ or keeps someone out. Everything else is written here and does not hold anything
   alice can answer" also when carol may. The host's info would have to carry it to every guest.
 - In a window 640 px high a second thing that waits stands under the edge while a request is open. The request comes first
   there; the rest is reached by scrolling the side.
-- A teammate's session is drawn twice: on its own page (`P9.outside`) and, for one of many files opened from the day, by
-  its folders (`HUD.screens.theirs`), whose times are those of the turn, not of the file. The second has its own place in
-  the way back and in the checks of large projects, so making them one is a piece of work of its own.
 - The look: the messages (write.js) keep a few underlined actions.
 - On a phone's width, where one drives (an older Huddle), a guest who has just come reads "started it" beside the host's
   name on two lines, 2 px over the next name: Follow takes the room beside it.

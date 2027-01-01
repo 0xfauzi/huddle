@@ -140,6 +140,18 @@ def world(W, size=None):
     return {"limits": limits, "live": [a, b, c, d]}
 
 
+# the files that stand open in a drawing of a session (parts.js, P9.outside): how many, and whose marks are off by more
+# than 2 px from where the file's own minutes put them on the strand
+DRAWN = """(async()=>{const d=await HUD.api.places('theirs',{session:'%s'}),root=document.querySelector('%s'),at=new Map;
+for(const t of d.turns)t.files.forEach((p,i)=>at.set(p,[...(at.get(p)||[]),t.ats[i]]));
+const s=(r=>(r.view||r).sessions)(await HUD.api.view({since:new Date().setHours(0,0,0,0)})).find(x=>x.id===d.id),t0=s.start,t1=Math.max(t0+6e4,s.end||Date.now());
+const rows=[...root.querySelectorAll('.ou9r.in')],off=[];
+for(const r of rows){const p=r.querySelector('.ou9f').title,w=r.querySelector('.ou9t').getBoundingClientRect().width,want=[...new Set(at.get(p))].sort((a,b)=>a-b).map(t=>(t-t0)/(t1-t0)*w),
+ got=[...r.querySelectorAll('.tk9')].map(e=>parseFloat(e.style.left));if(want.length!==got.length||want.some((x,i)=>Math.abs(x-got[i])>2))off.push([p,want,got])}
+const hit=root.querySelector('.ou9r.hit'),q=hit?.getBoundingClientRect();
+return{files:rows.length,off:off.slice(0,3),hit:q&&q.top>0&&q.bottom<innerHeight?hit.querySelector('b').textContent.split('/').pop():null,wide:document.documentElement.scrollWidth<=innerWidth}})()"""
+
+
 def check(W, info):
     pg = W.pages.get("alice") or Page(W, "alice")
     W.pages["alice"] = pg
@@ -179,8 +191,19 @@ def check(W, info):
              {"name": "places-folder-720", "w": 720, "h": 900, "dark": 1,
               "js": "HUD.parts.openFolder('acme/web','services/ledger/rules')",
               "eval": "(()=>({wide:document.documentElement.scrollWidth<=innerWidth,text:document.body.innerText.slice(0,400)}))()"}]
+    # a teammate's session, on a place of its own and on the session's page: one drawing, each file's marks where it changed
+    held = max((f for t in th["turns"] for f in t["files"]), key=lambda f: f.startswith("pkg/queue/"))
+    specs += [{"name": f"places-theirs-{w}", "w": w, "h": 900, "dark": 0,
+               "js": f"HUD.parts.openTheirs({{id:{big['id']!r}}},{held!r})", "eval": DRAWN % (big["id"], "#p9")} for w in (1440, 720)]
+    specs += [{"name": "places-session-1440", "w": 1440, "h": 900, "dark": 0,
+               "js": f"HUD.nav.session({big['id']!r});setTimeout(()=>{{const b=document.querySelector('#map .ou9f[aria-expanded=false]');b?.click()}},900)",
+               "eval": DRAWN % (big["id"], "#map")}]
     got = page_day.browser(W, "alice", specs)
     for name, g in got.items():
+        if "files" in g and (g["files"] < 2 or g["off"]):
+            raise Step(f"{name}: a file's marks do not stand where it changed: {g}")
+        if name.startswith("places-theirs") and g["hit"] != held.rsplit("/", 1)[-1]:
+            raise Step(f"{name}: the file it was opened for is not shown: {g}")
         if not g.get("wide", True):
             raise Step(f"{name}: the page is wider than the window")
         if g.get("hits"):

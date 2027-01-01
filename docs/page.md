@@ -831,7 +831,8 @@ older Huddle) shows nothing and breaks nothing: a route that answers 404 is said
   many they are; in File a press opens them, 100 from each side of a long stretch. A prompt is read whole in Turn, in a
   smaller size the longer it is; past 900 characters it is ten lines and Read the rest.
 - **A teammate's session by its files** (`GET /api/theirs`): their session's files in folder rows, opened from
-  their row on a busy project, since Huddle shows nobody's prompts.
+  their row on a busy project, since Huddle shows nobody's prompts. It is the drawing of the session's own page
+  (`P9.outside`): each mark stands at the minute its file changed, and past 12 files a folder opens to its files.
 - **Session and Turn by folder.** Past 12 files in Session, or 8 in a Turn, the rows are folders ("views/dashboards,
   31 files"), each opening to its files in place; nothing is drawn per file past what is shown, so a session of
   5,000 files costs what one of 20 does. The band's counts are words, "6 tools, 431 files", never a number beside a

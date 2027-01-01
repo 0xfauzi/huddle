@@ -1665,23 +1665,6 @@ header.finding9 #zoom,header.finding9 #find9{display:none}
 .th9h h1,.fo9w h1{font-size:40px;line-height:1.1;letter-spacing:-.035em;font-weight:500;margin:12px 0 6px;overflow-wrap:anywhere}
 .th9h .as{font-size:15px;line-height:21px}
 .th9h .as .lnk{font-size:15px}
-.th9d{position:relative;margin:22px 0 8px;padding-top:22px}
-.th9ax .hr{top:0}
-.th9ax .hr.e{transform:translateX(-50%)}
-.th9r{margin-top:16px}
-.th9row{position:relative;display:grid;grid-template-columns:300px 1fr auto;gap:16px;align-items:center;min-height:44px;border-top:1px solid var(--rule)}
-.th9n{text-align:left;display:flex;flex-direction:column;padding:6px 0}
-.th9n .mono{font-size:13px;color:var(--ink);overflow-wrap:anywhere}
-.th9n small{font-size:12.5px;color:var(--mid)}
-.th9n:hover .mono{text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--bar)}
-.th9t{position:absolute;left:0;top:12px;width:100%;height:20px;pointer-events:none}
-.th9t .tk9{position:absolute;bottom:2px;width:3px;margin-left:-1.5px;border-radius:2px}
-.th9f{font-size:13px}
-.th9files{list-style:none;margin:0 0 8px;padding:0 0 0 18px}
-.th9files li{display:flex;gap:14px;align-items:baseline;padding:3px 0;font-size:13px;color:var(--mid)}
-.th9files li .mono{font-size:12.5px}
-.th9files li b{font-weight:600;color:var(--ink)}
-.th9files li.hit b{text-decoration:underline;text-underline-offset:3px}
 /* a folder's page */
 .fo9p{margin:0;font-size:15px;line-height:21px;color:var(--mid)}
 .fo9p .lnk{font-size:13.5px}
@@ -1711,8 +1694,6 @@ header.finding9 #zoom,header.finding9 #find9{display:none}
  .awr9 li{grid-template-columns:1fr;gap:2px}
  header.finding9 #find9f{flex-basis:100%;width:100%;margin:6px 0 0;order:9}
  .th9h h1,.fo9w h1{font-size:28px}
- .th9row{grid-template-columns:1fr;gap:0}
- .th9t{position:relative;top:0;height:18px}
  .fo9g{grid-template-columns:1fr;gap:28px}
  #cv .lb.fold9 .nm9{font-size:19px}
 }
@@ -1729,8 +1710,6 @@ header.finding9 #zoom,header.finding9 #find9{display:none}
 /* at 400 the fold's words keep no room above for bells (it has none), and its sentence is never cut */
 @media(max-width:899px){.lb.fold9{padding-top:0}}
 .lb.fold9 p{-webkit-line-clamp:unset;line-clamp:unset;display:block;overflow:visible}
-.th9row>.th9f{grid-column:3}
-@media(max-width:899px){.th9row>.th9f{grid-column:1}}
 /* ---- round 2 ---- */
 /* a near row's meta stays within 640 px and wraps under itself; the row never widens */
 #cv .lb small.meta9:has(.near9){display:inline-block;max-width:640px}
@@ -1857,12 +1836,8 @@ section.fold9 svg path.tm-hair{stroke-linecap:round}
 .early9 .was{font-size:15px;line-height:21px;color:var(--mid)}
 .early9 .was small.near9{font-size:15px;line-height:21px}
 @media(max-width:899px){.early9 .was{grid-template-columns:1fr;gap:0}.lead9{margin:10px 16px 18px}}
-.th9n{flex-direction:row;flex-wrap:wrap;align-items:baseline;gap:0 6px;font-size:15px;line-height:21px}
-.th9n .v9w{color:var(--mid);overflow-wrap:normal;word-break:normal}
-.th9n .v9w b{color:var(--ink);font-weight:600}
-.th9n .v9n{font-size:15px;color:var(--mid)}
-.th9n:hover .v9w b{text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--bar)}
-.th9h+.th9d+.vs9 .tk,.vs9 .tk{color:inherit;text-decoration:underline;text-decoration-color:var(--bar);text-underline-offset:3px}
+#p9 .vs9 p .mono{font:inherit}
+.vs9 .tk{color:inherit;text-decoration:underline;text-decoration-color:var(--bar);text-underline-offset:3px}
 .fo9d{position:relative;min-height:54px}
 .fo9s.late9{padding:8px 0}
 .fo9l.late9{position:absolute;left:0;top:50%;transform:translateY(-50%);text-align:right}
@@ -1874,7 +1849,6 @@ section.fold9 svg path.tm-hair{stroke-linecap:round}
 /* a file under an open folder row: its path from that folder and its name on one line (round 5) */
 @media(min-width:900px){#map:has(.v9w) .cell.g:not(:has(.v9w)){display:block;padding-top:8px;padding-bottom:8px;align-self:start}#map:has(.v9w) .cell.g:not(:has(.v9w))>*{display:inline}#map:has(.v9w) .cell.g:not(:has(.v9w))>span{color:var(--mid)}}
 /* round 5: a folder named on a teammate's session page is set as the owner's rows set it (Host 15/21), not in a smaller mono */
-.th9n .mono,#p9 .vs9 p .mono{font:inherit}
 /* round 5: a title over its strand at 720 keeps its whole line (no clamp cutting "static/app/." off) */
 #cv .lb.sm9r p{-webkit-line-clamp:unset;display:block;overflow:visible;height:auto}
 
@@ -2358,6 +2332,7 @@ ul.opts9:is(.theirs9 *) li{color:var(--ink);border-left-color:var(--bar)}#map:no
 .ou9l{margin-top:14px}.ou9r{display:grid;column-gap:14px;align-items:center;min-height:56px;border-top:1px solid var(--rule);position:relative}
 .ou9f{text-align:left;display:block;font-size:14px;line-height:18px;min-width:0;padding:8px 0}.ou9f span{display:block;font-size:13px;color:var(--mid)}.ou9f b{font-weight:600;color:var(--ink);overflow-wrap:anywhere}button.ou9f:hover b{text-decoration:underline;text-underline-offset:3px}
 .ou9t{position:relative;height:16px}.ou9t .tk9{position:absolute;top:0;width:4px;height:16px;margin-left:-2px;border-radius:2px}
+/* a folder's files, under it: lower rows, named from the folder on */.ou9r.in{min-height:36px;border-top:0}.ou9r.in .ou9f{padding:5px 0 5px 18px}.ou9r.in .ou9f b{font-weight:400}.ou9r.hit .ou9f b{font-weight:600;text-decoration:underline;text-underline-offset:3px}.ou9p{margin:2px 0 14px;padding-left:18px;font-size:13px}.ou9f .v9n{font-size:13px;color:var(--mid)}.ou9f .v9w{font-size:14px;line-height:19px}.ou9f .v9w span{display:inline;font-size:inherit}.th9w .ou9{margin-top:22px}.th9w .ou9 .vs9{margin:14px 0 18px}
 .ou9w{justify-self:end;padding-right:10px;font-size:13px;color:var(--mid);font-variant-numeric:tabular-nums}
 .ou9.sm9 .ou9r{min-height:48px}.ou9.sm9 .ou9t{grid-column:1/-1;grid-row:2;margin-bottom:8px}.ou9.sm9 .ou9w{padding:0}
 .ou9no{margin:14px 0 0 var(--g9);font-size:15px;color:var(--mid)}.ou9.sm9 .ou9no{margin-left:0}
