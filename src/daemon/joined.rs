@@ -1985,14 +1985,22 @@ impl Daemon {
         if !view.joined {
             return;
         }
-        let new: Vec<Became> = {
+        let (behind, new): (Vec<Became>, Vec<Became>);
+        {
             let st = self.joined.lock().unwrap();
             let Some(g) = st.as_guest.as_ref().filter(|g| g.origin == peer && g.session == view.session) else {
                 return;
             };
             let of = view.mine.iter().flatten().take(joined::MAX_MINE);
-            of.filter(|m| !g.sent.contains_key(&m.id)).cloned().collect()
-        };
+            (behind, new) = of
+                .filter(|m| g.sent.get(&m.id).is_none_or(|(_, s)| s == "sent" && m.state != "sent"))
+                .cloned()
+                .partition(|m| g.sent.contains_key(&m.id));
+        }
+        // Known here as on its way, and there already: its receipt was lost with a link that closed.
+        for m in behind {
+            self.receipt_taken(peer, m.id, m.state, m.note, Some(m.at), true);
+        }
         for m in new {
             use crate::approval::RecordBody;
             let rows = self.inner.lock().unwrap().store.record_for_request(&m.id).unwrap_or_default();
@@ -2064,6 +2072,11 @@ impl Daemon {
         };
         let mut r = row("receipt", &session, said);
         (r.code, r.state) = (Some(id.clone()), Some(state.clone()));
+        // (that it waits is heard twice when it was sent again over a new link: one row says it)
+        let same = |x: &&JoinRow| x.kind == r.kind && x.code == r.code;
+        if state == "queued" && st.rows.iter().rfind(same).is_some_and(|x| x.state == r.state && x.note == r.note) {
+            return;
+        }
         st.push_at(r, at.unwrap_or_else(util::now_ms));
         let (label, agent) = st
             .as_guest
@@ -2779,6 +2792,16 @@ pub(crate) mod tests {
         // The same state again adds nothing.
         w.b.take_join_state(w.a.key.public(), v);
         assert_eq!(mine(&w).len(), 2);
+        // It waits there, and its receipt was lost with the link: here it was still on its way.
+        {
+            let mut st = w.b.joined.lock().unwrap();
+            st.as_guest.as_mut().unwrap().sent.insert(id.clone(), (Role::Suggest, "sent".into()));
+            st.rows.retain(|r| r.kind != "receipt");
+        }
+        for _ in 0..2 {
+            w.b.take_join_state(w.a.key.public(), view(&w));
+            assert_eq!(mine(&w), want);
+        }
         // Set aside while its Huddle is off (the receipt never came), then once more after it was heard.
         w.a.ignore(&waits).unwrap();
         for _ in 0..2 {
