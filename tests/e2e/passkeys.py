@@ -100,7 +100,7 @@ def answer_window(who, text):
     os.replace(os.path.join(H[who], "confirm-answer.part"), os.path.join(H[who], "confirm-answer"))
 
 
-def in_terminal(who, args, answer=None, code_re=rb"type this code into it(?: to allow)?: (\w+)"):
+def in_terminal(who, args, answer=None, code_re=rb"(?:type this code into it(?: to allow)?|[Ee]nter this code(?: to (?:confirm|approve))?): (\w+)"):
     pid, fd = pty.fork()
     if pid == 0:
         os.execve(BIN, [BIN, *args], env(who))
@@ -530,11 +530,11 @@ try:
     # but in no project and not as a computer with a screen until a teammate confirms it.
     browser("place", who="alice", place="team")
     browser("press", who="alice", name="Invite someone", quick=True)
-    browser("panel", who="alice", want="Another computer of yours")
-    r = browser("confirm", who="alice", name="Make the words", shot="confirm-invite-me")
+    browser("panel", who="alice", want="Another machine of yours")
+    r = browser("confirm", who="alice", name="Generate words", shot="confirm-invite-me")
     shown = r.get("shown", "")
     check("I2. alice makes words for another computer of hers on her page: the relay's page says what they do",
-          "Let another computer of yours join" in shown and "until a teammate confirms" in shown, shown)
+          "Link another machine" in shown and "until a teammate confirms" in shown, shown)
     words = re.findall(r"\b([a-z]+(?:-[a-z]+){3})\b", r.get("said", ""))
     check("I3. the words, confirmed with her passkey", words, json.dumps(r.get("told")) + json.dumps(r)[:600])
     if words:
@@ -615,9 +615,9 @@ try:
            lambda: api("alice", "/api/passkey/test-answer", {"request": rid3, "proof": {"record": rec3, "assertion": f["assertion"]}}),
            "signature does not verify")
     browser("place", who="alice", project="web")
-    seen = browser("panel", who="alice", want="did not take your allow", ms=30000)
+    seen = browser("panel", who="alice", want="rejected your approval", ms=30000)
     check("N2. alice's page says, beside the call, that bob's computer did not take the allow, and why",
-          "did not take your allow" in seen.get("text", "") and "signature" in seen.get("text", ""), json.dumps(seen)[-600:])
+          "rejected your approval" in seen.get("text", "") and "signature" in seen.get("text", ""), json.dumps(seen)[-600:])
     browser("shot", who="alice", name="not-taken")
     browser("shot", who="alice", name="owner-allow-not-taken-1440", width=1440, height=900, scale=2)
     browser("shot", who="alice", name="owner-allow-not-taken-400-dark", width=400, height=900, dark=True, scale=2)

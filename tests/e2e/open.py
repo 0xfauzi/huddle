@@ -173,7 +173,7 @@ try:
     code, out = run("page", "--app", FAKE_OPEN_FAILS="1")
     a = alerts()
     check("when no browser takes the page, a message says so and names the file to open",
-          code == 1 and len(a) == 1 and a[0]["title"] == "Huddle's page did not open"
+          code == 1 and len(a) == 1 and a[0]["title"] == "Couldn't open Huddle page"
           and text_of(OPENED).split()[-1] in a[0]["text"], f"{code} {out} {a}")
 
     # From the page: keeping Huddle running, where no user systemd is.
@@ -213,7 +213,7 @@ try:
               s == 200 and "confirm" in j, f"{s} {j}")
     else:
         check("keeping Huddle running from the page is refused with the reason, before any window",
-              s == 200 and "confirm" not in j and "cannot run in the background here" in j.get("error", ""),
+              s == 200 and "confirm" not in j and "can't run as a background service here" in j.get("error", ""),
               f"{s} {j}")
     s, j = post("/api/agents", {"service": True, "extra": 1})
     check("an unknown field is refused", s == 400, f"{s} {j}")

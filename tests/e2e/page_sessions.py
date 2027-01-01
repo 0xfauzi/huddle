@@ -155,7 +155,7 @@ def part_host():
         words_ok(P, "joining a session that is not hosted", (early.get("joined") or {}).get("why") or early.get("error"))
         r, w, s = host_it(P, sid)
         P.check("hosting goes through Huddle's window, which says nothing reaches Codex unless alice copies it in, and "
-                "when hosting ends", "copy it in yourself" in w and "no Huddle page has been open" in w
+                "when hosting ends", "copy it in yourself" in w and "no Huddle page is open" in w
                 and "Codex" in w, w)
         P.check("... and once confirmed, it is hosted", s.get("state") == "confirmed", s)
         words_ok(P, "the hosting window", w, s.get("message"))
@@ -510,7 +510,7 @@ def part_claude():
         until(lambda: (api(P, "bob", "hosting(0,0)").get("joined") or {}).get("you") == "driver", 20)
         tk = api(P, "alice", f"hostTake({json.dumps(sid)})")
         P.check("alice takes it back, and is told each tool call ends its turn until she lets it use tools again",
-                "Until you let it use tools again" in (tk.get("said") or ""), tk)
+                "tool calls stay paused until you resume them" in (tk.get("said") or ""), tk)
         r = api(P, "alice", "hosting(0,0)")
         hl = next((x for x in r.get("halts", []) if x.get("session") == sid), None)
         P.check("alice's Huddle shows the halt: on which session, why, since when, and that Claude Code still runs",
@@ -532,7 +532,7 @@ def part_claude():
         r = api(P, "alice", f"letToolsRun({json.dumps(sid)})")
         w, s = windowed(P, "alice", r)
         P.check("letting it use tools again goes through Huddle's window, which says why it stopped",
-                "tool calls run again" in w and "took back" in w, w)
+                "re-enables tool calls" in w and "took back" in w, w)
         words_ok(P, "the resume window", w, s.get("message"))
         P.check("... once confirmed, the halt is gone", s.get("state") == "confirmed"
                 and not api(P, "alice", "hosting(0,0)")["halts"], s)
@@ -637,7 +637,7 @@ def part_leftover():
         P.check("... Huddle says when it started again", isinstance(r.get("up_since"), int) and r["up_since"] > lo["started_at"],
                 r.get("up_since"))
         look(P, "alice", "leftover")
-        P.click("alice", "End it")
+        P.click("alice", "End session")
         P.see("alice", "has ended", ms=20000)
         P.see("alice", "Ended at", ms=15000)
         P.check("alice ends it from the page, and it has ended", until(lambda: not alive(pids[0]) or None, 10), pids)
@@ -869,9 +869,9 @@ def part_screens():
         P.see("alice", "Huddle ended this turn", ms=20000)
         look(P, "alice", "halt")
         look(P, "bob", "taken")
-        P.click("alice", "Let it use its tools again")
+        P.click("alice", "Resume tool calls")
         w = P.confirm("alice")
-        P.check("letting it use its tools again goes through Huddle's window", "tool calls run again" in w, w[:300])
+        P.check("letting it use its tools again goes through Huddle's window", "re-enables tool calls" in w, w[:300])
         P.see("alice", "uses its tools again", ms=20000)
         P.check("... and the halt is gone", not api(P, "alice", "hosting(0,0)")["halts"])
         look(P, "alice", "resumed")

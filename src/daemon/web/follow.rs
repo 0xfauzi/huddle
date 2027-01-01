@@ -213,7 +213,7 @@ impl Daemon {
             "/api/follow/stop" => {
                 body!(Nothing);
                 self.content_watch(conn, false);
-                reply_json(json!({ "said": "You no longer follow it." }))
+                reply_json(json!({ "said": "Stopped following." }))
             }
             "/api/host" => {
                 let b = body!(SessionOnly);
@@ -283,7 +283,7 @@ impl Daemon {
                 };
                 let joined = self.joined_since(u64::MAX, 0).await.joined.is_some_and(|v| v.joined || v.back_soon);
                 if !joined {
-                    return refused(no("not-joined", "You have not joined a session, or it ended."));
+                    return refused(no("not-joined", "You're not in a session, or it has ended."));
                 }
                 if let Some(Err(e)) = b.session.as_deref().map(|s| self.guest_is_in(s)) {
                     return refused(e);
@@ -308,19 +308,18 @@ impl Daemon {
             return Ok(());
         }
         if let Some(why) = super::super::confirm::window_check().not_ready {
-            return Err(no("no-window", format!("Huddle's window cannot open on this computer: {why}.")));
+            return Err(no("no-window", format!("Huddle's confirmation dialog can't open on this machine: {why}.")));
         }
         let (open, left, next) = self.window_room();
         if open {
-            return Err(no("window-open", "Huddle's window is open already: answer or close it first."));
+            return Err(no("window-open", "A confirmation dialog is already open — finish or close it first."));
         }
         if left == 0 {
             let mins = next.map_or(10, |at| (((at - util::now_ms()).max(0) + 59_999) / 60_000).max(1));
             return Err(no(
                 "windows",
                 format!(
-                    "Huddle opened its window three times in the last 10 minutes here: it opens again in {mins} \
-                     minute{}.",
+                    "Confirmation dialog limit reached (3 in 10 minutes). Try again in {mins} minute{}.",
                     if mins == 1 { "" } else { "s" }
                 ),
             ));
@@ -430,7 +429,10 @@ impl Daemon {
                     .iter()
                     .filter(|(p, ..)| x.driver.as_ref().is_none_or(|d| d.1 != *p))
                     .map(|(_, person, _)| {
-                        let why = x.driver.as_ref().map(|d| format!("{} drives now: take it back first.", d.0));
+                        let why = x
+                            .driver
+                            .as_ref()
+                            .map(|d| format!("{} is currently driving — take the wheel back first.", d.0));
                         json!({ "person": person, "why": why })
                     })
                     .collect();
@@ -561,9 +563,9 @@ impl Daemon {
             .filter(|(id, ..)| !hosted.contains(id))
             .map(|(id, name, agent, since)| {
                 let why = if team.is_none() {
-                    Some(("no-team", "This computer is in no team yet.".to_string()))
+                    Some(("no-team", "This machine isn't in a team yet.".to_string()))
                 } else if live.contains(&id) {
-                    Some(("live", "It is live: teammates join it as it is.".to_string()))
+                    Some(("live", "Already live — teammates can join it directly.".to_string()))
                 } else {
                     None
                 };
@@ -673,40 +675,40 @@ impl Daemon {
 
     /// The window for hosting `session` from the page; once confirmed, it is hosted on a connection of its own.
     fn page_host_window(self: &Arc<Self>, session: &str) -> Result<ConfirmStarted> {
-        self.team_state().ok_or_else(|| no("no-team", "This computer is in no team yet."))?;
+        self.team_state().ok_or_else(|| no("no-team", "This machine isn't in a team yet."))?;
         let (key, id, label, _) =
-            self.resolve_session(session).map_err(|_| no("not-yours", "That is not a session of yours here."))?;
+            self.resolve_session(session).map_err(|_| no("not-yours", "That isn't one of your local sessions."))?;
         if self.is_live(&id) {
-            return Err(no("live", format!("{label} is live: your teammates join it as it is.")));
+            return Err(no("live", format!("{label} is already live — teammates can join it directly.")));
         }
         if self.joined.lock().unwrap().hosted.contains_key(&id) {
-            return Err(no("hosted", format!("You host {label} already.")));
+            return Err(no("hosted", format!("Already hosting {label}.")));
         }
         if !self.inner.lock().unwrap().live.contains_key(&key) {
-            return Err(no("ended", format!("{label} has ended: there is nothing to join.")));
+            return Err(no("ended", format!("{label} has already ended.")));
         }
         self.window_free()?;
         let agent = crate::agent::display_name(&agent_of_key(self, &id)).to_string();
         let lines = vec![
             format!(
-                "Teammates you let watch {label} in full can join it from their page while you host it. They see what \
-                 {agent} does in it, in full, with its replies, and they can suggest what it should do next."
+                "Teammates with watch-full access to {label} can join from their Huddle page. They'll see {agent}'s \
+                 full output and replies, and can suggest next prompts."
             ),
             format!(
-                "Nothing they send reaches {agent}: you read each suggestion on your page, and copy it in yourself or \
-                 drop it."
+                "Their suggestions never reach {agent} automatically — you review each one on your page and copy or \
+                 discard it yourself."
             ),
-            "Hosting ends when you stop it, when the session ends, when no Huddle page has been open on this computer \
-             for half a minute, and when Huddle stops or starts again."
+            "Hosting stops when you end it, when the session ends, when no Huddle page is open for 30 seconds, or \
+             when Huddle restarts."
                 .to_string(),
         ];
-        let text = page_text(format!("Host {label} for your teammates"), &lines);
+        let text = page_text(format!("Host {label} for teammates"), &lines);
         let id2 = id.clone();
         self.begin_confirm_here(
             text,
             Box::new(move |d| {
                 if d.is_live(&id2) {
-                    bail!("Nothing was hosted: the session went live while the window was open.");
+                    bail!("Nothing hosted: the session went live while the confirmation dialog was open.");
                 }
                 let conn = d.web_conn();
                 match d.host(conn, &id2) {
@@ -717,7 +719,7 @@ impl Daemon {
                         HOSTS.lock().unwrap().get_or_insert_with(HashMap::new).insert(id2.clone(), conn);
                         let d2 = d.clone();
                         tokio::spawn(async move { d2.host_watch().await });
-                        Ok(format!("You host {}. Teammates you let watch it in full can join it now.", v.label))
+                        Ok(format!("Hosting {}. Teammates with watch-full access can join now.", v.label))
                     }
                     Err(e) => {
                         d.inner.lock().unwrap().conns.remove(&conn);
@@ -732,9 +734,9 @@ impl Daemon {
     fn page_host_end(&self, session: &str) -> Result<String> {
         let label = {
             let st = self.joined.lock().unwrap();
-            let h = st.hosted.get(session).ok_or_else(|| no("not-hosted", "That session is not hosted now."))?;
+            let h = st.hosted.get(session).ok_or_else(|| no("not-hosted", "That session isn't hosted."))?;
             if h.live {
-                return Err(no("live", format!("{} is live: end the live session instead.", h.label)));
+                return Err(no("live", format!("{} is a live session — end the live session instead.", h.label)));
             }
             h.label.clone()
         };
@@ -743,7 +745,7 @@ impl Daemon {
             Some(c) => self.drop_conn(c),
             None => self.end_hosting_now(session, &format!("{} stopped hosting {label}", self.person)),
         }
-        Ok(format!("You no longer host {label}. Whoever had joined it is told."))
+        Ok(format!("Stopped hosting {label}. Connected guests have been notified."))
     }
 
     /// Letting the guest `person` drive the hosted session `session` for `minutes`, in forward mode, through the window.
@@ -751,18 +753,21 @@ impl Daemon {
         let person = util::slug(person);
         {
             let st = self.joined.lock().unwrap();
-            let h = st.hosted.get(session).ok_or_else(|| no("not-hosted", "That session is not hosted now."))?;
+            let h = st.hosted.get(session).ok_or_else(|| no("not-hosted", "That session isn't hosted."))?;
             if h.live {
-                return Err(no("live", format!("{} is live: pass the wheel in the live session.", h.label)));
+                return Err(no("live", format!("{} is live — pass the wheel from the live session.", h.label)));
             }
             if !h.guests.values().any(|g| g.person == person) {
                 return Err(no(
                     "not-joined",
-                    format!("{person} has not joined {}: only someone in it can drive.", h.label),
+                    format!("{person} hasn't joined {} yet — they need to join before driving.", h.label),
                 ));
             }
             if let Some(d) = h.driver.person() {
-                return Err(no("driving", format!("{d} drives {} now: take it back first.", h.label)));
+                return Err(no(
+                    "driving",
+                    format!("{d} is currently driving {} — take the wheel back first.", h.label),
+                ));
             }
         }
         self.window_free()?;
@@ -773,28 +778,23 @@ impl Daemon {
     fn page_host_take(&self, session: &str, revoke: bool) -> Result<String> {
         let (label, key, driver, waiting) = {
             let st = self.joined.lock().unwrap();
-            let h = st.hosted.get(session).ok_or_else(|| no("not-hosted", "That session is not hosted now."))?;
+            let h = st.hosted.get(session).ok_or_else(|| no("not-hosted", "That session isn't hosted."))?;
             let n = h.waiting.iter().filter(|p| p.signed.body.role == Role::Drive).count();
             (h.label.clone(), h.key.clone(), h.driver.person().map(str::to_string), n)
         };
-        let Some(driver) = driver else { return Ok(format!("You drive {label} already.")) };
+        let Some(driver) = driver else { return Ok(format!("You're already driving {label}.")) };
         let said = self.take(Some(session), revoke)?;
         let halted = self.joined.lock().unwrap().halts.contains_key(&key);
-        let mut out = format!("You drive {label} again: {driver} can no longer send prompts into it.");
+        let mut out = format!("Took the wheel back on {label}. {driver} can no longer send prompts.");
         if waiting > 0 {
-            out.push_str(&format!(
-                " {waiting} waiting prompt{} of theirs {} dropped.",
-                if waiting == 1 { "" } else { "s" },
-                if waiting == 1 { "was" } else { "were" }
-            ));
+            out.push_str(&format!(" Dropped {waiting} queued prompt{}.", if waiting == 1 { "" } else { "s" }));
         }
         if revoke {
-            out.push_str(&format!(" {driver} may no longer drive it."));
+            out.push_str(&format!(" Revoked {driver}'s drive access."));
         }
         if halted {
             out.push_str(
-                " Its running turn ends after its next tool call. Until you let it use tools again here, each tool \
-                 call ends its turn.",
+                " The active turn will stop at its next tool call, and tool calls stay paused until you resume them.",
             );
         }
         log(&format!("took the wheel of {label} back from the page: {}", util::one_line(&said, 200)));
@@ -853,19 +853,17 @@ impl Daemon {
     /// The window for letting the halted session `session` run tool calls again.
     fn page_resume_window(self: &Arc<Self>, session: &str) -> Result<ConfirmStarted> {
         let (key, id, label, _) =
-            self.resolve_session(session).map_err(|_| no("not-yours", "That is not a session of yours here."))?;
+            self.resolve_session(session).map_err(|_| no("not-yours", "That isn't one of your local sessions."))?;
         let why = self.joined.lock().unwrap().halts.get(&key).cloned();
-        let Some(why) = why else { return Err(no("no-halt", format!("{label} has no halt: its tool calls run."))) };
+        let Some(why) = why else {
+            return Err(no("no-halt", format!("{label} isn't paused — its tool calls can run.")));
+        };
         self.window_free()?;
         let lines = vec![
-            format!(
-                "Since {why}, each tool call of {label} ends its turn, whoever asks for it, and no prompt changes that."
-            ),
-            "Once you confirm, its tool calls run again, as they did before: what Claude Code may do on this computer \
-             is what your own settings for it allow."
-                .to_string(),
+            format!("Since {why}, tool calls in {label} have been paused and end the turn immediately."),
+            "Confirming re-enables tool calls under your normal Claude Code settings.".to_string(),
         ];
-        let text = page_text(format!("Let {label} use tools again"), &lines);
+        let text = page_text(format!("Resume tool calls in {label}"), &lines);
         self.begin_confirm_here(text, Box::new(move |d| d.resume(Some(&id))))
     }
 
@@ -900,23 +898,21 @@ impl Daemon {
     /// Ends the leftover Claude Code process of the session `session`, if it is still the one Huddle started.
     async fn page_leftover_end(&self, session: &str) -> Result<String> {
         if self.live_ids().contains(session) {
-            return Err(no("live", "That session is live: end it from its page."));
+            return Err(no("live", "That session is live — end it from its session page."));
         }
         let all = self.running_started();
-        let s = all
-            .get(session)
-            .ok_or_else(|| no("gone", "Huddle started no process for that session that it still knows of."))?;
+        let s = all.get(session).ok_or_else(|| no("gone", "No tracked process found for that session."))?;
         let label = s["label"].as_str().unwrap_or("the session").to_string();
         let Some(pid) = started_still(s) else {
             self.forget_started(session);
-            return Ok(format!("The Claude Code Huddle started for {label} is gone already."));
+            return Ok(format!("The Claude Code process for {label} has already exited."));
         };
         if s["proc_start"].as_str().is_none() || !cfg!(target_os = "linux") {
             return Err(no(
                 "unchecked",
                 format!(
-                    "Huddle cannot check here that it is still the Claude Code it started for {label}, so it does not \
-                     end it. If it still runs, quit it as you quit any program on this computer, or leave it running."
+                    "Huddle can't verify that this is still the exact Claude Code process it started for {label}, so \
+                     it won't terminate it. Quit it manually if you don't want it running."
                 ),
             ));
         }
@@ -929,11 +925,12 @@ impl Daemon {
                 if started_still(s).is_none() {
                     self.forget_started(session);
                     log(&format!("ended the Claude Code (pid {pid}) left from the live session {label}"));
-                    return Ok(format!("Claude Code, left from {label}, has ended."));
+                    return Ok(format!("Stopped leftover Claude Code process for {label}."));
                 }
             }
             bail!(
-                "Claude Code, left from {label}, was asked to end and still runs. It may be finishing a step: try again."
+                "Sent termination signal to Claude Code for {label}, but it's still running. It may be finishing a \
+                 step — try again."
             )
         }
         #[cfg(not(unix))]
@@ -942,8 +939,8 @@ impl Daemon {
             Err(no(
                 "unchecked",
                 format!(
-                    "Huddle cannot end a program on this computer. If the Claude Code left from {label} still runs, \
-                     quit it as you quit any program, or leave it running."
+                    "Huddle can't terminate external processes on this platform. Quit the leftover Claude Code process \
+                     for {label} manually if needed."
                 ),
             ))
         }
@@ -973,16 +970,16 @@ impl Daemon {
         after: WatchCursor,
         wait: u64,
     ) -> Result<Value> {
-        let team = self.team_state().ok_or_else(|| no("no-team", "This computer is in no team yet."))?;
+        let team = self.team_state().ok_or_else(|| no("no-team", "This machine isn't in a team yet."))?;
         let person = util::slug(person);
         if person == self.person {
-            return Err(no("own", "That is your own session."));
+            return Err(no("own", "That's your own session."));
         }
         if !self.holds_watch_grant(&team, &person, session) {
             self.content_watch(conn, false);
             return Err(no(
                 "no-grant",
-                format!("{person} has not let you watch this session in full, or no longer does."),
+                format!("{person} hasn't granted you watch-full access to this session, or the grant expired."),
             ));
         }
         let until = self.watch_grant_until(&team, &person, session);

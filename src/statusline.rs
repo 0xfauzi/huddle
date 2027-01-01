@@ -36,7 +36,7 @@ async fn line() -> Option<String> {
 }
 
 /// What the line says while the daemon is not running.
-pub const DOWN: &str = "huddle: not running (huddle doctor says why)";
+pub const DOWN: &str = "huddle: not running (run `huddle doctor`)";
 
 /// The session id in Claude Code's JSON, if it looks like one: letters, digits, `-` and `_`, at most 128.
 pub fn session_id(input: &[u8]) -> Option<String> {
@@ -58,8 +58,8 @@ pub fn render(i: &StatusLineInfo) -> String {
     }
     let mut parts = vec![match i.seen.as_str() {
         "live" => "huddle: on".to_string(),
-        "off" => "huddle: off (this folder is off the network)".to_string(),
-        _ => "huddle: does not see this session yet".to_string(),
+        "off" => "huddle: off (folder excluded)".to_string(),
+        _ => "huddle: session not tracked yet".to_string(),
     }];
     // With the add-on every Claude Code session is shared in place from its start, so a session nobody joined says
     // nothing of hosting or driving: "hosting, nobody joined | you drive" read as if the person hosted the session
@@ -123,9 +123,9 @@ pub fn held_line(w: &Waits) -> String {
         None => "your agents".to_string(),
     };
     if w.count == 1 {
-        format!("{newest} wrote to {to}, it waits for you: {words}")
+        format!("{newest} messaged {to} (held for review): {words}")
     } else {
-        format!("{} wait for you before your agents get them, newest from {newest} to {to}: {words}", w.count)
+        format!("{} messages held for review, latest from {newest} to {to}: {words}", w.count)
     }
 }
 
@@ -167,8 +167,8 @@ mod tests {
     fn plain_states() {
         assert_eq!(render(&StatusLineInfo::default()), "huddle: not in a team");
         assert_eq!(render(&info("live")), "huddle: on");
-        assert_eq!(render(&info("off")), "huddle: off (this folder is off the network)");
-        assert_eq!(render(&info("unknown")), "huddle: does not see this session yet");
+        assert_eq!(render(&info("off")), "huddle: off (folder excluded)");
+        assert_eq!(render(&info("unknown")), "huddle: session not tracked yet");
     }
 
     #[test]
@@ -220,7 +220,7 @@ mod tests {
             first: "add a comment".into(),
             to: Some("this session".into()),
         };
-        assert_eq!(held_line(&held), "bob wrote to this session, it waits for you: add a comment");
+        assert_eq!(held_line(&held), "bob messaged this session (held for review): add a comment");
     }
 
     #[test]

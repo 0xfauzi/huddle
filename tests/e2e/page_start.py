@@ -62,7 +62,7 @@ ON_STRAND = ("(()=>{const T=[];const w=document.createTreeWalker(document.queryS
 # The joiner's marks while joining: the strand, its end ring, the field's line (colour and width), against --p1 and --ink.
 JOINER = r"""(()=>{const c=v=>{const t=document.createElement('i');t.style.color=v;document.body.append(t);const k=getComputedStyle(t).color;t.remove();return k};
 const p=[...document.querySelectorAll('#sdraw svg path')].find(p=>parseFloat(getComputedStyle(p).strokeWidth)>=8),r=document.querySelector('#sdraw svg circle.tm-ring'),
-f=document.querySelector('[aria-label="Invitation, team link or four words"]');f.focus();const sh=getComputedStyle(f).boxShadow;
+f=document.querySelector('[aria-label="Invite, team link, or four words"]');f.focus();const sh=getComputedStyle(f).boxShadow;
 return {strand:p&&getComputedStyle(p).stroke,ring:r&&getComputedStyle(r).stroke,line:[(sh.match(/rgba?\([^)]*\)/)||[''])[0],Math.abs(parseFloat((sh.match(/0px (-?[\d.]+)px/)||[0,0])[1]))+'px'],
 p0:c('var(--p0)'),p1:c('var(--p1)'),ink:c('var(--ink)')}})()"""
 # Once in: your strand, its pin and the touch, against your colour.
@@ -99,7 +99,7 @@ def with_agents(P, *names):
 
 def begin(P, who, team, name=None):
     P.open_huddle(who)
-    P.see(who, "Work with someone in Claude Code.")
+    P.see(who, "Pair with teammates in Claude Code.")
     P.fill(who, "Your name", name or who)
     P.click(who, "Start a session", loose=True)
     P.click(who, "Start a team without a session")
@@ -112,7 +112,7 @@ def paste(P, who, text, name=None):
     P.open_huddle(who)
     P.fill(who, "Your name", name or who)
     P.click(who, "Open an invitation", loose=True)
-    P.fill(who, "Invitation, team link or four words", text)
+    P.fill(who, "Invite, team link, or four words", text)
 
 
 def part_first():
@@ -120,7 +120,7 @@ def part_first():
     try:
         with_agents(P, "codex")
         begin(P, "alice", "acme")
-        P.click("alice", "One of our computers", loose=True)
+        P.click("alice", "One of our machines", loose=True)
         P.see("alice", "Run it on")
         n = P.do("alice", "eval", js="HUD.state.relayAddresses.length")
         offered = P.do("alice", "eval", js="[...document.querySelectorAll('[role=radio]')].map(e=>e.innerText)")
@@ -226,15 +226,15 @@ def part_first():
         P.do("bob", "size", width=1440, height=900)
         # bob connects his agents from a terminal while his joined page is open: when he comes back to the page, it no
         # longer offers to connect them nor says they were found (use4 03-dana-joining)
-        offered = "Connect your agents" in P.text("bob") or "Connect Claude Code" in P.text("bob")
+        offered = "Connect agents" in P.text("bob") or "Connect Claude Code" in P.text("bob")
         P.cli("bob", "setup", "--no-service")
         P.do("bob", "eval", js="window.dispatchEvent(new Event('focus'));true")
-        gone = lambda: not re.search(r"Connect your agents|Connect Claude Code|found on this computer", P.text("bob"))
+        gone = lambda: not re.search(r"Connect agents|Connect Claude Code|found on this computer", P.text("bob"))
         until(gone, 15)
         P.check("bob's joined page, offered to connect his agents, drops the offer once they were connected from a terminal",
                 offered and gone(), P.text("bob")[-700:])
         P.shot("bob", "joined-agents-from-terminal")
-        P.click("alice", "Open the team")
+        P.click("alice", "Open team")
         P.see("alice", "bob")
         P.check("... and still on alice's Team", colours(P, "alice", ["alice", "bob"]) == ca)
     except Step as e:
@@ -264,7 +264,7 @@ def part_relay():
         relay = serve(theirs)
         time.sleep(1.5)
         begin(P, "alice", "acme")
-        P.click("alice", "Our own server", loose=True)
+        P.click("alice", "Self-hosted relay", loose=True)
         # each way a test fails is told apart, in the page's words: nothing there, a web server that is no relay, not an
         # address; never Huddle's own error text
         web = subprocess.Popen(["python3", "-m", "http.server", str(port + 1), "--bind", "127.0.0.1"], cwd=P.D,
@@ -340,22 +340,22 @@ def part_states():
         paste(P, "dan", link1)
         P.see("dan", "The link is for acme.")
         P.click("dan", "Join acme as dan")
-        P.see("dan", "That link was replaced.", ms=60000)
+        P.see("dan", "This link has been rotated.", ms=60000)
         P.shot("dan", "old")
         words = re.search(r"\b([a-z]+-[a-z]+-[a-z]+-[a-z]+)\b", P.cli("alice", "invite", "--code")).group(1)
         # one of them mistyped: that is what it says, not that these are no four words
-        P.fill("dan", "Invitation, team link or four words", "amber river stone kite")
-        P.see("dan", "Huddle does not know these four words.", ms=10000)
-        P.fill("dan", "Invitation, team link or four words", words)
+        P.fill("dan", "Invite, team link, or four words", "amber river stone kite")
+        P.see("dan", "Huddle doesn\u2019t recognize these four words.", ms=10000)
+        P.fill("dan", "Invite, team link, or four words", words)
         # the field reads what is pasted in it, without a press; the computer that made the words names the team
         P.see("dan", "The words are for acme.", ms=30000)
-        # a taken name, by four words: the advice is about words, never "instead of the link"
+        # a taken name, by four words: the advice is about words, never "instead of using the team link"
         P.fill("dan", "Your name", "alice")
         P.click("dan", "Join acme as alice")
         P.see("dan", "acme has an alice already.", ms=60000)
         t = P.text("dan")
         P.check("a taken name after four words: the advice speaks of words for another computer of yours, not of a link",
-                "instead of the link" not in t and "Another computer of yours" in t, t[:900])
+                "instead of using the team link" not in t and "Another machine of yours" in t, t[:900])
         P.fill("dan", "Your name in acme", "dan")
         P.click("dan", "Join acme as dan")
         P.see("dan", "You are in acme.", ms=60000)
@@ -377,13 +377,13 @@ def part_states():
         link = link2
         P.open_huddle("erin")
         P.do("erin", "eval", js="HUD.nav.place('start',{join:true})")
-        P.fill("erin", "Invitation, team link or four words", link)
+        P.fill("erin", "Invite, team link, or four words", link)
         P.see("erin", "This computer is in zeta, with frank.", ms=60000)
         P.check("a computer in a team with someone is asked to leave it first, and told who stops seeing it",
                 "Leave zeta and join acme" in P.text("erin") and "frank stop" in P.text("erin"), P.text("erin")[:900])
         P.shot("erin", "other")
         P.click("erin", "Stay in zeta")
-        P.check("... staying goes back to zeta's Team, not to the first screen", "Work with someone in Claude Code." not in P.text("erin"))
+        P.check("... staying goes back to zeta's Team, not to the first screen", "Pair with teammates in Claude Code." not in P.text("erin"))
         for w in ("alice", "carol", "dan"):
             P.cli(w, "stop", timeout=60)
         # a name Huddle cannot keep is said on the first screen, in the page's words, where it is typed
@@ -392,7 +392,7 @@ def part_states():
         P.click("gina", "Start a session", loose=True)
         P.see("gina", "That name cannot be used", ms=10000)
         P.check("'!!!' as a name is refused on the first screen, never three steps on",
-                "Work with someone in Claude Code." in P.text("gina") and "Name the team." not in P.text("gina")
+                "Pair with teammates in Claude Code." in P.text("gina") and "Name your team." not in P.text("gina")
                 and P.do("gina", "eval", js="document.activeElement?.getAttribute('aria-label')") == "Your name", P.text("gina")[:500])
         paste(P, "gina", link)
         P.see("gina", "The link is for acme.")
@@ -432,7 +432,7 @@ def part_second():
         P.open_huddle("bob", width=1440)
         P.click("bob", "Team", exact=True)
         P.click("bob", "Invite someone")
-        P.click("bob", "Make the words")
+        P.click("bob", "Generate words")
         P.confirm("bob")
         if not until(lambda: re.search(r"\b[a-z]+(?:-[a-z]+){3}\b", P.text("bob")), 30):
             raise Step(f"no words on bob's page: {P.text('bob')[:900]}")
@@ -440,7 +440,7 @@ def part_second():
         time.sleep(1)
         P.shot("bob", "invite-me-words")
         P.open_huddle("alice2", width=1440)
-        P.see("alice2", "Work with someone in Claude Code.")
+        P.see("alice2", "Pair with teammates in Claude Code.")
         line = ("(()=>{const f=document.querySelector('[aria-label=\"Your name\"]');f.focus();const sh=getComputedStyle(f).boxShadow;"
                 "f.blur();return [sh,getComputedStyle(f).boxShadow]})()")
         first = P.do("alice2", "eval", js=line)
@@ -455,13 +455,13 @@ def part_second():
         looks(P, "alice2", "join-paste-focused")
         P.check("the name field on its strand has the strand for its line, focused or not, as in the prototype (first, joining, at 1440 and 400)",
                 first == ["none", "none"] and joinln == ["none", "none"] and narrow == ["none", "none"], [first, joinln, narrow])
-        P.fill("alice2", "Invitation, team link or four words", code)
+        P.fill("alice2", "Invite, team link, or four words", code)
         P.see("alice2", "Add this computer to acme.", ms=30000)
         form = P.do("alice2", "eval", js="(()=>{const n=document.querySelector('[aria-label=\"Your name\"]');return {name:n&&n.value,fixed:n&&n.disabled,"
                     "pc:document.querySelector('[aria-label=\"This computer\u2019s name\"]')?.value||null}})()") or {}
         P.check("words for bob's own computers are known while reading: his name fixed, this computer's name offered",
                 form.get("name") == "bob" and form.get("fixed") and form.get("pc") == "studio"
-                and "as one more of your computers" in P.text("alice2"), [form, P.text("alice2")[:600]])
+                and "as another machine for" in P.text("alice2"), [form, P.text("alice2")[:600]])
         time.sleep(1.5)
         hue = P.do("alice2", "eval", js="(()=>{const c=v=>{const t=document.createElement('i');t.style.color=v;document.body.append(t);const k=getComputedStyle(t).color;t.remove();return k};"
                    "const p=[...document.querySelectorAll('#sdraw svg path')].find(p=>parseFloat(getComputedStyle(p).strokeWidth)>=4),r=document.querySelector('#sdraw svg circle.tm-ring'),"
@@ -572,24 +572,24 @@ def part_nowindow():
         if not o.get("ok"):
             raise Step(f"the launch page did not open: {o}")
         P.opened["wes"] = True
-        P.see("wes", "Open your Huddle page.")
+        P.see("wes", "Open Huddle")
         st = P.do("wes", "eval", js="(()=>{const b=document.querySelector('button'),i=document.querySelector('input');return [getComputedStyle(document.body).fontFamily,getComputedStyle(b).borderRadius,getComputedStyle(i).borderTopStyle]})()")
         P.check("the launch page is in the page's type, with a pill button and an underlined field", st and "Host" in st[0] and st[1] not in ("0px", "") and st[2] in ("none", "hidden"), st)
         P.shot("wes", "launch")
-        P.fill("wes", "Code or address", url.group(1))
+        P.fill("wes", "Launch code or URL", url.group(1))
         P.click("wes", "Open")
-        P.see("wes", "Work with someone in Claude Code.")
+        P.see("wes", "Pair with teammates in Claude Code.")
         t = P.text("wes")
         P.check("no window here is said on the first screen, before anything starts",
-                "Huddle cannot open its window on this computer." in t, t[:900])
+                "Huddle can\u2019t open its confirmation dialog on this machine." in t, t[:900])
         # one line, so that both ways in stay on the first screen at 1440 by 900; what it changes is one press away
         time.sleep(1.0)
         low = P.do("wes", "eval", js="Math.max(...[...document.querySelectorAll('button')].filter(b=>/^(Start a session|Open an invitation)/.test(b.innerText)).map(b=>b.getBoundingClientRect().bottom))")
-        P.check("... in one line: Start a session and Open an invitation stay on the first screen", "Some changes are confirmed" not in t
+        P.check("... in one line: Start a session and Open an invitation stay on the first screen", "Sensitive actions (granting" not in t
                 and low and 0 < low <= 900, [low, t[:700]])
         P.shot("wes", "first-nowindow")
-        P.click("wes", "What that changes")
-        P.see("wes", "Some changes are confirmed only in that window")
+        P.click("wes", "Details")
+        P.see("wes", "Sensitive actions (granting permissions")
         P.shot("wes", "first-nowindow-open")
         P.click("wes", "Less")
         P.check("with no name known, the name field shows where to type it",
@@ -598,7 +598,7 @@ def part_nowindow():
         P.see("wes", "Type the name teammates will see")
         P.check("... and Start a session without one says so and goes there", P.do("wes", "focused") == "Your name", P.do("wes", "focused"))
         P.do("wes", "reload")
-        P.see("wes", "Work with someone in Claude Code.")
+        P.see("wes", "Pair with teammates in Claude Code.")
         log = P.B("log", "wes").get("value") or {}
         P.check("a reload through the forwarded port brings the page back, with no browser question",
                 not any(str(l).startswith("dialog") for l in log.get("log", [])), log)
@@ -685,7 +685,7 @@ def part_again():
         P.B("tab", "alice", **{"as": "alice2"})
         t = P.B("text", "alice2").get("value") or ""
         P.check("her page's address in a second tab opens no page, and says what to do",
-                "This address opens no page by itself." in t and "Go back to the tab where your Huddle page is open." in t
+                "be opened directly." in t and "Switch back to your existing Huddle tab instead." in t
                 and "huddle page" in t, t[:600])
         P.shot("alice2", "second-tab")
         P.B("close", "alice2")
@@ -700,8 +700,8 @@ def part_again():
         files = until(lambda: S.text_of(f).split()[before:] or None, 30)
         P.B("open", "alice3", file=files[-1], width=1440, height=900)
         P.click("alice3", "Open", ms=30000)
-        P.click("alice3", "Write and answer here", ms=30000)
-        # the code stands big under "This page is only for reading", where Send was
+        P.click("alice3", "Control from this tab", ms=30000)
+        # the code stands big under "Read-only tab", where Send was
         code = until(lambda: P.do("alice3", "eval", js="[...document.querySelectorAll('p.big')].map(e=>e.textContent.trim()).find(t=>/^[A-Z0-9]{4,8}$/.test(t))||null"), 20)
         w = P.answer_window("alice", code)
         P.check("the window for Write and answer here speaks of the page that asked, not of a terminal or a command",
@@ -711,7 +711,7 @@ def part_again():
         P.fill("alice3", "What should Claude do?", "From the new page")
         P.click("alice3", "Send to Claude")
         P.see("alice3", "fake reply to: From the new page", ms=30000)
-        P.see("alice", "This page is only for reading", ms=30000)
+        P.see("alice", "Read-only tab", ms=30000)
         P.check("... the new page acts once she confirmed, and the first one only watches", True)
         # Codex is not on this computer: New session offers Claude Code alone, and sends nobody to a terminal.
         P.click("alice3", "Project")
@@ -770,7 +770,7 @@ def part_morning():
     P = Part("morning", {"alice": "mbp", "bob": "xps"})
     try:
         begin(P, "alice", "friends")
-        P.click("alice", "One of our computers", loose=True)
+        P.click("alice", "One of our machines", loose=True)
         P.see("alice", "Run it on")
         port = 4400 + os.getpid() % 500
         P.fill("alice", "The address teammates reach it at", f"127.0.0.1:{port}")
@@ -792,10 +792,10 @@ def part_morning():
         P.confirm("alice")
         P.see("alice", "Claude Code is connected.", ms=30000)
         # alice asks, on the page, for words for another computer of hers: the window is read whole
-        P.click("alice", "Open the team")
+        P.click("alice", "Open team")
         P.see("alice", "bob")
         P.click("alice", "Invite someone", loose=True)
-        P.click("alice", "Make the words")
+        P.click("alice", "Generate words")
         code = P.code_shown("alice")
         w = P.answer_window("alice", code)
         P.check("the window for words for another computer speaks plain English and sends nobody to a terminal",
@@ -810,7 +810,7 @@ def part_morning():
         P.cli("bob", "stop", timeout=60)
         time.sleep(1)
         P.open_huddle("bob")
-        P.click("bob", "Open the team")
+        P.click("bob", "Open team")
         P.see("bob", "cannot reach", ms=60000)
         rl = P.do("bob", "eval", js="HUD.state?.team?.relay||HUD.state?.relay")
         lede = P.do("bob", "eval", js="(document.querySelector('#scroll h1, h1')||{}).innerText||''")
@@ -857,7 +857,7 @@ def part_stay():
                 P.do("alice", "eval", js="HUD.state.me") == "zoe" and "zoe" in P.cli("alice", "team"), P.cli("alice", "team"))
         # bob joins from a terminal while his page still offers it: the page goes on by itself
         P.open_huddle("bob")
-        P.see("bob", "Work with someone in Claude Code.")
+        P.see("bob", "Pair with teammates in Claude Code.")
         was = P.pid("bob")
         link = re.search(r"hd1-\S+", P.cli("alice", "link")).group(0)
         t0 = time.time()

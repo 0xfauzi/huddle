@@ -59,7 +59,7 @@ const outcome = async (p, before) => {
   for (const t0 = Date.now(); ; await p.waitForTimeout(50)) {
     const t = await status(p);
     if (t !== was) { was = t; since = Date.now(); }
-    const answer = t !== '|' && t !== before && !/^Confirm with your passkey on the page| asks you to approve\./.test(t);
+    const answer = t !== '|' && t !== before && !/^Confirm with your passkey (?:on|in) the page| asks you to approve\.| requested your approval/.test(t);
     if (answer && Date.now() - since >= 600) return t.replace('|', ' ');
     // (some answers are drawn where they were asked, with no word in the line: the check that needs one says so)
     if (t === '|' && Date.now() - since > 10000 || Date.now() - t0 > 30000) return t.replace('|', ' ');
@@ -208,8 +208,8 @@ const cmds = {
   async bind() {
     const p = pages.bob;
     await p.evaluate(() => { HUD.passkey.refresh(); HUD.nav.place('team'); });
-    const panel = await until(p, 'asks for a passkey on');
-    await button(p, 'Bind it').click();
+    const panel = await until(p, 'wants to bind a passkey for');
+    await button(p, 'Bind passkey').click();
     await p.waitForFunction(() => /Type .* into the window/.test(document.querySelector('#tell')?.textContent || ''), null, { timeout: 20000 });
     const said = (await p.textContent('#tell')).replace(/Type ((?:\S )+)into/, (m, c) => 'Type ' + c.replace(/ /g, '') + ' into');
     return { panel, said, shot: await shot(p, 'bind-panel') };
@@ -221,13 +221,13 @@ const cmds = {
     await p.evaluate(() => { HUD.passkey.refresh(); HUD.nav.project(); HUD.core.refetch(0); });
     // the day read again: a call answered a moment ago is gone from it
     await p.waitForTimeout(1500);
-    await p.getByRole('button', { name: 'Allow with your passkey' }).first().waitFor({ timeout: 40000 });
+    await p.getByRole('button', { name: 'Approve with passkey' }).first().waitFor({ timeout: 40000 });
     if (want) await until(p, want, 40000);
-    if (!swap) return confirmVia(p, 'Allow with your passkey', { phone });
+    if (!swap) return confirmVia(p, 'Approve with passkey', { phone });
     // The agent controls the Huddle page: it keeps the confirm page's window, as the page itself opens a new one each time.
     await p.evaluate(() => { window.__msgs = []; const o = window.open; window.open = (...a) => (window.__pkw = o.apply(window, a)); });
     const pop = popup();
-    await button(p, 'Allow with your passkey').click();
+    await button(p, 'Approve with passkey').click();
     const c = await pop;
     await c.waitForSelector('#inbox', { state: 'attached' });
     await c.waitForFunction(() => !document.querySelector('#input').hidden, null, { timeout: 20000 });

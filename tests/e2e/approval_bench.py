@@ -63,7 +63,7 @@ def cli(who, *args, cwd=None):
     return (r.stdout + r.stderr).strip()
 
 
-def in_terminal(who, args, answer=None, code_re=rb"type this code into it(?: to allow)?: (\w+)"):
+def in_terminal(who, args, answer=None, code_re=rb"(?:type this code into it(?: to allow)?|[Ee]nter this code(?: to (?:confirm|approve))?): (\w+)"):
     pid, fd = pty.fork()
     if pid == 0:
         os.execve(BIN, [BIN, *args], env(who))

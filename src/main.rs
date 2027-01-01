@@ -98,8 +98,8 @@ pub fn invite_line(link: &str) -> String {
 #[command(
     name = "huddle",
     version,
-    about = "Huddle: your agents, talking to your teammates' agents",
-    after_help = "Run it on its own to get set up, then to see who's working on what."
+    about = "Huddle: let your coding agents collaborate across your team",
+    after_help = "Run `huddle` with no arguments to set up a team, or see who is working on what."
 )]
 struct Cli {
     #[command(subcommand)]
@@ -108,57 +108,54 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum ApprovalsCmd {
-    /// Answer a request in a window on this computer's screen: the oldest deadline first, or the one named
+    /// Answer a pending approval request in a confirmation dialog (oldest deadline first, or by ID)
     Answer { id: Option<String> },
-    /// Refuse a request; the note is shown to the agent that asked
+    /// Deny a pending approval request with an optional note shown to the requesting agent
     Refuse {
         id: String,
         #[arg(long)]
         note: Option<String>,
     },
-    /// This machine's approval record, one row a line
+    /// Show this machine's approval log, one entry per line
     Log {
-        /// Only rows this recent (30m, 2h, 7d)
+        /// Only include entries within this duration (e.g. 30m, 2h, 7d)
         #[arg(long)]
         since: Option<String>,
         #[arg(long)]
         json: bool,
     },
-    /// Write this machine's approval record, signed, for `huddle approvals verify` anywhere
+    /// Export a signed copy of this machine's approval log for offline verification
     Export {
-        /// The file to write (mode 0600); stdout without it
+        /// Output file path (mode 0600); prints to stdout if omitted
         #[arg(long)]
         out: Option<std::path::PathBuf>,
-        /// Leave every tool call's input out: signatures still verify, the binding to the exact input is not checked
+        /// Omit tool call inputs (signatures still verify, but exact input binding is skipped)
         #[arg(long)]
         redact: bool,
     },
-    /// Check an approval record offline: its chain, signatures, grants and single use (exit 0 ok, 1 failures, 2
-    /// unreadable)
+    /// Verify an approval log offline: hash chain, signatures, grants, and single-use tokens (exit 0 ok, 1 failed, 2 unreadable)
     Verify {
-        /// Report findings of rows this recent only (the chain is checked whole)
+        /// Only report findings within this duration (the full hash chain is still verified)
         #[arg(long)]
         since: Option<String>,
         #[arg(long)]
         json: bool,
-        /// A bundle from `huddle approvals export`; without it, this machine's record
+        /// Bundle exported by `huddle approvals export`; defaults to this machine's log
         #[arg(long)]
         file: Option<std::path::PathBuf>,
-        /// An approver's own bundle to compare with (repeat for more)
+        /// An approver's exported bundle to cross-check against (repeatable)
         #[arg(long = "witness")]
         witnesses: Vec<std::path::PathBuf>,
-        /// Warnings fail too
+        /// Treat warnings as failures
         #[arg(long)]
         strict: bool,
-        /// The team you know the record must be of, as ID/FOUNDER_KEY
+        /// Expected team identity as ID/FOUNDER_KEY
         #[arg(long)]
         team: Option<String>,
-        /// An approver's machine key you know from elsewhere, as NAME=KEY (repeat for more): an answer in that
-        /// name signed by any other key fails
+        /// Pin an approver's machine key as NAME=KEY (repeatable); approvals signed by other keys fail
         #[arg(long = "approver")]
         approvers: Vec<String>,
-        /// A guest's machine key you know from elsewhere, as NAME=KEY (repeat for more): a guest turn in that name
-        /// signed by any other key fails
+        /// Pin a guest's machine key as NAME=KEY (repeatable); guest turns signed by other keys fail
         #[arg(long = "guest")]
         guests: Vec<String>,
     },
@@ -166,111 +163,105 @@ enum ApprovalsCmd {
 
 #[derive(Subcommand)]
 enum GateCmd {
-    /// Show whether the gate is on here, and each project's policy
+    /// Show whether the approval gate is enabled and list project policies
     Show {
         #[arg(long)]
         json: bool,
     },
-    /// Make tool calls in a project wait for a teammate's approval: rules such as writes, class:shell, `command:git
-    /// push`, path:migrations/** or tool:mcp__github__*, terms joined by +
+    /// Require teammate approval for matching tool calls in a project (e.g. writes, class:shell, `command:git push`, path:migrations/**, tool:mcp__github__*; combine with +)
     Set {
         project: String,
         #[arg(required = true)]
         rules: Vec<String>,
-        /// Who may answer (repeat for more): a teammate, or `me` (Claude Code then asks you itself; Codex is refused
-        /// these calls). Default: anyone you gave an approve grant
+        /// Allowed approvers (repeatable): teammate name or `me` (Claude Code prompts you locally; Codex rejects these calls). Defaults to anyone with an approve grant
         #[arg(long = "approver")]
         approvers: Vec<String>,
-        /// How long a call waits for an answer: 30s to 540s, or 1m to 9m (default 5m)
+        /// Timeout waiting for approval: 30s-540s or 1m-9m (default: 5m)
         #[arg(long)]
         wait: Option<String>,
     },
-    /// Take a project's policy away
+    /// Remove a project's approval policy
     Clear { project: String },
-    /// Let tool calls run without asking on this machine (kept in the approval record)
+    /// Pause the approval gate on this machine (recorded in the approval log)
     Off,
-    /// Turn the gate back on
+    /// Re-enable the approval gate on this machine
     On,
 }
 
 #[derive(Subcommand)]
 enum HistoryCmd {
-    /// Delete everything history keeps on this machine now: turns, snapshots, and the text of kept messages
+    /// Delete all local session history on this machine (turns, snapshots, and cached messages)
     Clear,
-    /// The project view as JSON, as the page will read it: sessions of the last 24 hours (or since --since), and one
-    /// session of yours in full with --session
+    /// Print the project view as JSON (last 24h or --since, or a single local session with --session)
     View {
-        /// An activity id: one session you host, take part in, or run here, in full
+        /// Activity ID of a session you host, joined, or run locally
         #[arg(long)]
         session: Option<String>,
-        /// How far back, like 2h or 3d
+        /// Time window to include (e.g. 2h, 3d)
         #[arg(long)]
         since: Option<String>,
     },
-    /// Do what the project view does, from JSON: {"act":"write","to":..,"body":..}, {"act":"held","id":..,"pass":
-    /// true}, {"act":"answer","id":..,"approve":true,"note":..}, {"act":"revoke","grant":..}
+    /// Execute a project view action from JSON: {"act":"write","to":..,"body":..}, {"act":"held","id":..,"pass": true}, {"act":"answer","id":..,"approve":true,"note":..}, {"act":"revoke","grant":..}
     #[command(hide = true)]
     Act { json: String },
 }
 
 #[derive(Subcommand)]
 enum ProjectCmd {
-    /// Start a project, with you as its owner
+    /// Create a new project with you as owner
     Create {
         name: String,
-        /// A repository it covers, as `who` shows it (`owner/name`); repeat for more. Default: the one you are in
+        /// Repository to include (`owner/name`, repeatable; defaults to the current git repo)
         #[arg(long = "repo")]
         repos: Vec<String>,
     },
-    /// Add people (also: add again the machines of someone who is in it already)
+    /// Add teammates to a project (or sync new machines for an existing member)
     Add { project: String, people: Vec<String> },
-    /// Remove people
+    /// Remove teammates from a project
     Remove { project: String, people: Vec<String> },
-    /// Add repositories to it, or remove them
+    /// Add or remove repositories from a project
     Repo {
         project: String,
         repos: Vec<String>,
         #[arg(long)]
         remove: bool,
     },
-    /// Let people change the project too, or stop them
+    /// Grant or revoke project admin access
     Admin {
         project: String,
         people: Vec<String>,
         #[arg(long)]
         remove: bool,
     },
-    /// End a project: its sessions are no longer shown to anyone through it
+    /// Archive a project so its sessions are no longer shared through it
     Archive { project: String },
 }
 
 #[derive(Subcommand)]
 enum LiveCmd {
-    /// What is live here, the live session you joined, and Claude Code processes a restart left
+    /// Show live sessions hosted here, joined sessions, and orphaned Claude Code processes
     Status,
-    /// End a live session: Claude Code exits, and you get the command that reopens it; Codex is let go and goes on in
-    /// your terminal
+    /// End a live session (Claude Code exits with a resume command; Codex detaches and keeps running)
     End { session: Option<String> },
-    /// Stop the running turn (the host: any; a guest: their own)
+    /// Stop the active turn (host can stop any turn; guests can stop their own)
     Stop { session: Option<String> },
-    /// Allow one permission request, once: a window shows it and you confirm it there
+    /// Approve a single permission request once via confirmation dialog
     Allow {
-        /// The request, as the view shows it
+        /// Permission request ID
         request: String,
-        /// For a question: the choice
+        /// Selected option for a multiple-choice prompt
         #[arg(long)]
         choice: Option<String>,
         #[arg(long)]
         session: Option<String>,
     },
-    /// Deny one permission request
+    /// Deny a permission request
     Deny {
         request: String,
         #[arg(long)]
         session: Option<String>,
     },
-    /// Send text: the host's prompt (a window shows it and you confirm it there), or a guest's suggestion, or their
-    /// prompt when they drive
+    /// Send a prompt (as host via confirmation dialog, or as guest/driver)
     Send {
         text: String,
         #[arg(long)]
@@ -280,236 +271,226 @@ enum LiveCmd {
 
 #[derive(Subcommand)]
 enum Cmd {
-    /// Show who is working on what, across the team
+    /// Show who is working on what across the team
     Who {
-        /// Only sessions matching this text
+        /// Filter sessions by substring
         filter: Option<String>,
-        /// Include sessions that went offline in the last day, and offline machines
+        /// Include offline machines and sessions from the last 24 hours
         #[arg(long)]
         all: bool,
         #[arg(long)]
         json: bool,
     },
-    /// Answer what a teammate wrote to you, in a word or a few: `huddle answer yes`, `huddle answer bob later`. It
-    /// answers the newest message that waits for you (from that person, when named); the status line shows which
+    /// Reply briefly to a pending message or knock (e.g. `huddle answer yes`, `huddle answer bob later`)
     Answer {
-        /// The person whose message you answer (optional), then your answer: yes, later, no, or your own words
+        /// Optional teammate name followed by your reply (yes, later, no, or custom text)
         #[arg(required = true, num_args = 1..)]
         words: Vec<String>,
     },
-    /// Send a message to an agent session (`person/session`), all of a person's (`person/*`), `repo:<name>` or `*`.
-    /// It comes from the agent session whose shell runs it, `--from <session>`, or from a plain terminal,
-    /// `<you>/terminal` (read replies with `listen --as terminal`)
+    /// Send a message to an agent (`person/session`), all of someone's agents (`person/*`), `repo:<name>`, or `*`
     Send {
-        /// Optional self-reported analytics category (review, delegate, status, question, handoff, other).
+        /// Optional analytics category (review, delegate, status, question, handoff, other)
         #[arg(long)]
         purpose: Option<String>,
         to: String,
-        /// The message; read from stdin when omitted or `-`
+        /// Message body (reads stdin if omitted or `-`)
         message: Vec<String>,
         #[arg(long)]
         reply_to: Option<String>,
-        /// Don't wake the recipient; it reads this at its next natural pause
+        /// Don't interrupt the recipient; deliver at its next natural pause
         #[arg(long)]
         fyi: bool,
-        /// Also pop it up on the person's screen (then `<to>` may be your own name)
+        /// Also show a desktop notification to the recipient (allows sending to yourself)
         #[arg(long, conflicts_with = "fyi")]
         notify: bool,
-        /// Send as this agent session here (e.g. one made with `listen --as <name>`)
+        /// Send as a specific local session (e.g. one created with `listen --as <name>`)
         #[arg(long)]
         from: Option<String>,
-        /// A text file to send with it (repeat for more): at most 10, 256 KB each, 512 KB in all
+        /// Attach a text file (repeatable; up to 10 files, 256 KB each, 512 KB total)
         #[arg(long = "file", value_name = "PATH")]
         files: Vec<String>,
     },
-    /// Set what the current agent session is doing (run from inside the agent's shell)
+    /// Update what the current agent session is working on (run from inside an agent's shell)
     Status {
         doing: Vec<String>,
-        /// Report a shell-only session in this directory, without hooks or MCP
+        /// Register a shell-only session in this directory without hooks or MCP
         #[arg(long, requires = "state", conflicts_with = "name")]
         session: Option<String>,
-        /// Explicit shell status. End withdraws the session from the live directory.
+        /// Shell session state (`end` removes it from the live directory)
         #[arg(long, requires = "session", value_parser = ["busy", "idle", "end"])]
         state: Option<String>,
-        /// Rename this session. Taking an offline conversation's name on this computer brings its waiting mail.
+        /// Rename this session (reusing an offline session's name on this machine claims its queued mail)
         #[arg(long)]
         name: Option<String>,
     },
-    /// Start a team, with you as its first member
+    /// Create a new team with you as the first member
     Init {
         team: Option<String>,
-        /// Your name in the team (default: $USER)
+        /// Your display name on the team (default: $USER)
         #[arg(long = "as")]
         person: Option<String>,
-        /// Don't configure agents or install the background service
+        /// Skip agent setup and login service installation
         #[arg(long)]
         no_setup: bool,
-        /// The team's own relay, from the start (see `relay`): checked from here first
+        /// Configure a team relay immediately (verified before saving)
         #[arg(long, conflicts_with = "no_relay")]
         relay: Option<String>,
-        /// No relay yet: computers connect only directly, on the same network or a VPN (the default without --relay)
+        /// Skip relay setup and connect directly on local networks or VPNs (default)
         #[arg(long)]
         no_relay: bool,
-        /// Keep the relay given with --relay even if it does not answer from here
+        /// Save --relay even if it doesn't respond from this machine
         #[arg(long, requires = "relay")]
         anyway: bool,
-        /// Print the result as JSON
+        /// Output JSON
         #[arg(long)]
         json: bool,
     },
-    /// Show the team link to send friends (or, with --me / --code, a one-time code)
+    /// Show the team invite link (or a one-time code with --me or --code)
     Invite {
-        /// A one-time code for another machine of yours
+        /// Generate a one-time code for another machine of yours
         #[arg(long)]
         me: bool,
-        /// A one-time four-word code instead of the link
+        /// Generate a one-time four-word code instead of the reusable team link
         #[arg(long)]
         code: bool,
-        /// Hours until it expires
+        /// Expiration in hours
         #[arg(long, default_value_t = 24)]
         hours: u64,
     },
-    /// Show the team link (anyone with it can join)
+    /// Show the reusable team invite link
     Link {
-        /// Replace it: the old link stops working
+        /// Rotate the team link (invalidates the previous link)
         #[arg(long)]
         new: bool,
         #[arg(long)]
         json: bool,
     },
-    /// Join a team with a team link (or an invite code)
+    /// Join a team using a team link or invite code
     Join {
         invite: Option<String>,
-        /// Your name in the team (default: $USER)
+        /// Your display name on the team (default: $USER)
         #[arg(long = "as")]
         person: Option<String>,
         #[arg(long)]
         no_setup: bool,
-        /// Print the result as JSON
+        /// Output JSON
         #[arg(long)]
         json: bool,
     },
-    /// Show the team's people and machines, and how each is reached
+    /// List team members, machines, and connection paths
     Team {
         #[arg(long)]
         json: bool,
     },
-    /// Print this machine's endpoint id: its public key, which is what teammates' machines know it by
+    /// Print this machine's endpoint ID (its public key)
     Endpoint,
-    /// Start Huddle in a remote developer workspace, from its start hook: keep the state in a folder that survives a
-    /// rebuild, set the page's address, add the agents' hooks and start Huddle in the background. Never starts or
-    /// joins a team, and always exits 0
+    /// Configure and start Huddle in a remote workspace (persists state, configures URL and agent hooks; exits 0)
     Up {
-        /// The folder that survives a rebuild (never inside a Git checkout); ~/.huddle becomes a link to it
+        /// Persistent directory outside git checkouts; ~/.huddle symlinks here
         #[arg(long, value_name = "DIR")]
         state: Option<std::path::PathBuf>,
-        /// The page's address on the workspace provider's proxy, up to the first / (e.g.
-        /// https://huddle--main--ws--alice.coder.example.com)
+        /// Public base URL of the workspace proxy (e.g. https://huddle--main--ws--alice.coder.example.com)
         #[arg(long, value_name = "URL")]
         origin: Option<String>,
-        /// The page's port on this computer, served while Huddle runs (default 7317)
+        /// Local port for the Huddle page (default: 7317)
         #[arg(long)]
         port: Option<u16>,
-        /// Your name in the team, used when you join
+        /// Your display name when joining a team
         #[arg(long)]
         name: Option<String>,
-        /// This computer's name in the team, used when it joins
+        /// Machine name when joining a team
         #[arg(long)]
         machine: Option<String>,
     },
-    /// What this machine keeps of your own sessions for the project view (turns, lines changed, messages): how much,
-    /// or delete it. Kept here only, for `[history] keep_days` days (30 unless set; 0 keeps nothing)
+    /// Inspect or clear local session history (retained for `[history] keep_days`, default 30 days)
     History {
         #[command(subcommand)]
         cmd: Option<HistoryCmd>,
         #[arg(long)]
         json: bool,
     },
-    /// Projects: who sees and can message which sessions. Without a subcommand, lists them
+    /// Manage projects (controls which sessions teammates can see and message)
     Project {
         #[command(subcommand)]
         cmd: Option<ProjectCmd>,
         #[arg(long)]
         json: bool,
     },
-    /// Verify a teammate's machine keys: you both compare a 12-word code, by voice or in person, then confirm in a window
+    /// Verify a teammate's machine keys by comparing a 12-word code over voice or in person
     Verify {
         person: String,
-        /// No longer count their keys as verified on this machine
+        /// Clear this machine's verification of their keys
         #[arg(long)]
         forget: bool,
-        /// Print the code as JSON, and record nothing
+        /// Print verification details as JSON without recording verification
         #[arg(long)]
         json: bool,
     },
-    /// Give a teammate one right over your sessions on this machine (watch-full, approve or drive), for a while: you
-    /// confirm it in a window. Needs their keys verified (`huddle verify`)
+    /// Grant a teammate temporary access (`watch-full`, `approve`, or `drive`) via confirmation dialog (requires verified keys)
     #[command(group(clap::ArgGroup::new("which").required(true).multiple(true).args(["session", "project"])))]
     Grant {
         person: String,
-        /// watch-full, approve or drive
+        /// Access level: watch-full, approve, or drive
         right: String,
-        /// One session of yours here, by name or by its id from `huddle watch --json`
+        /// Specific local session (name or ID from `huddle watch --json`)
         #[arg(long)]
         session: Option<String>,
-        /// Every session of yours in this project (with --session: the project the grant goes by)
+        /// All local sessions in this project (or the project scope when combined with --session)
         #[arg(long)]
         project: Option<String>,
-        /// How long it lasts: 30m, 2h, 1d (at most `[grants] max_hours` in config.toml)
+        /// Duration (e.g. 30m, 2h, 1d; capped by `[grants] max_hours` in config.toml)
         #[arg(long = "for", default_value = "1h")]
         for_: String,
-        /// Print the outcome as JSON
+        /// Output JSON
         #[arg(long)]
         json: bool,
     },
-    /// List the grants you gave and got that this machine holds
+    /// List active grants you issued or received on this machine
     Grants {
-        /// Also those that ended in the last day
+        /// Include grants that ended in the last 24 hours
         #[arg(long)]
         all: bool,
         #[arg(long)]
         json: bool,
     },
-    /// Take back grants you gave, or got: by id, by teammate, by right, or all
+    /// Revoke grants you issued or received (by ID, teammate, access level, or --all)
     Revoke {
         id: Option<String>,
-        /// The teammate the grants were given to
+        /// Revoke grants issued to this teammate
         #[arg(long)]
         to: Option<String>,
-        /// Only grants of this right
+        /// Only revoke grants of this access level
         #[arg(long)]
         right: Option<String>,
-        /// Every live grant you gave or got
+        /// Revoke every active grant
         #[arg(long)]
         all: bool,
     },
-    /// Tool calls waiting for a teammate's approval: those you are asked to answer, and your sessions' own
+    /// View or answer pending tool-call approval requests
     Approvals {
         #[command(subcommand)]
         cmd: Option<ApprovalsCmd>,
         #[arg(long)]
         json: bool,
     },
-    /// The approval gate: which of your sessions' tool calls wait for a teammate's approval
+    /// Configure the approval gate (which tool calls require teammate approval)
     Gate {
         #[command(subcommand)]
         cmd: Option<GateCmd>,
         #[arg(long)]
         json: bool,
     },
-    /// Work asked for, taken and handed over, in your projects: list, show, ask, handover, take, decline, progress,
-    /// blocked, done, cancel
+    /// Manage project tasks (list, show, ask, handover, take, decline, progress, blocked, done, cancel)
     Task {
         #[command(subcommand)]
         cmd: tasks::TaskCmd,
     },
-    /// Ask a teammate to come and look at a session of yours here (with Huddle's window, the first time they may
-    /// watch it). With --withdraw: take your knock to them back; with --instead OTHER: ask OTHER in their place
+    /// Invite a teammate to look at one of your sessions (or --withdraw / --instead OTHER to update a pending knock)
     Knock {
         person: String,
-        /// What it is about, in a few words
+        /// Brief note explaining what you want to look at
         words: Vec<String>,
-        /// The session, by name (default: your newest one running here)
+        /// Session name (defaults to your most recent active session)
         #[arg(long)]
         session: Option<String>,
         #[arg(long)]
@@ -519,8 +500,7 @@ enum Cmd {
         #[arg(long)]
         json: bool,
     },
-    /// Look at a teammate's session with them (if it is not shared with you yet, ask them to share it). With --stop:
-    /// stop looking
+    /// Follow a teammate's session (or request access if it isn't shared yet; --stop to leave)
     Look {
         person: Option<String>,
         words: Vec<String>,
@@ -531,40 +511,38 @@ enum Cmd {
         #[arg(long)]
         json: bool,
     },
-    /// Who is here, what waits for you and what you asked, as Huddle's surfaces show it. With --follow: each time it
-    /// changes
+    /// Show pending knocks, requests, and live sessions (use --follow to stream updates)
     Strip {
         #[arg(long)]
         follow: bool,
         #[arg(long)]
         json: bool,
     },
-    /// Remove a person (all their machines) or one machine from the team, once you confirm it in Huddle's window
+    /// Remove a member (all their machines) or a single machine from the team via confirmation dialog
     Remove { who: String },
     /// Leave the team on this machine
     Leave {
-        /// Leave even if no teammate is online to hear it
+        /// Leave even if no teammate is online to receive the update
         #[arg(long)]
         force: bool,
     },
-    /// Use the team's own relay (an https:// address), or `none` for direct connections only. Huddle uses no public relay.
-    /// With nothing: which relay the team uses, and whether it runs here
+    /// Configure the team's relay (`https://...` or `none` for direct-only); run without arguments to inspect
     #[command(args_conflicts_with_subcommands = true)]
     Relay {
         url: Option<String>,
-        /// Keep the relay even if it does not answer from here
+        /// Save the relay URL even if it doesn't respond from this machine
         #[arg(long)]
         anyway: bool,
         #[command(subcommand)]
         what: Option<RelayCmd>,
     },
-    /// Keep the agent sessions in a folder (and the folders in it) off the network, or put them back on
+    /// Exclude a directory (and its subdirectories) from Huddle, or re-enable it
     Folder {
         path: String,
         #[arg(value_parser = ["off", "on"])]
         state: String,
     },
-    /// List messages waiting for your approval (when `inbound` is `hold`)
+    /// List inbound messages held for review (when `inbound` is `hold`)
     Held,
     /// Deliver held messages
     Approve {
@@ -578,201 +556,185 @@ enum Cmd {
         #[arg(long)]
         all: bool,
     },
-    /// Wire Huddle into the agents on this machine and install the background service
+    /// Connect supported coding agents on this machine and install the login service
     Setup {
-        /// Show what would change without changing anything
+        /// Preview changes without modifying anything
         #[arg(long)]
         dry_run: bool,
-        /// Undo: remove Huddle from every agent and remove the service
+        /// Remove Huddle from all agents and uninstall the login service
         #[arg(long)]
         remove: bool,
-        /// Don't install the background service
+        /// Skip installing the login service
         #[arg(long)]
         no_service: bool,
-        /// Only put Huddle in your applications (an entry that opens your Huddle page), and the program in its fixed
-        /// place if it runs from a download folder: no agent, no service
+        /// Only install the app launcher (and move the binary out of Downloads if needed); skip agents and service
         #[arg(long, conflicts_with_all = ["remove", "no_service"])]
         app: bool,
-        /// Leave Huddle's Claude Code add-on out (the line above the prompt); `huddle setup` again puts it back
+        /// Skip Huddle's Claude Code add-on (re-running `huddle setup` re-enables it)
         #[arg(long, conflicts_with = "remove")]
         without_claude_addon: bool,
     },
-    /// Follow what agent sessions you may see are doing (metadata only)
+    /// Stream metadata activity from visible agent sessions
     Watch {
-        /// Only sessions this project covers
+        /// Filter by project
         #[arg(long)]
         project: Option<String>,
-        /// Only this person's sessions
+        /// Filter by teammate
         #[arg(long)]
         person: Option<String>,
-        /// How far back to start: 30m, 2h, 1d, 1w
+        /// Start window (e.g. 30m, 2h, 1d, 1w)
         #[arg(long, default_value = "1h")]
         since: String,
-        /// One JSON object per line
+        /// Output one JSON object per line
         #[arg(long)]
         json: bool,
-        /// Print what is there and exit
+        /// Print current events and exit
         #[arg(long)]
         once: bool,
     },
-    /// Summarize what agent sessions you may see did in a period (metadata only)
+    /// Summarize visible agent session activity over a time window (metadata only)
     Digest {
-        /// How far back: 30m, 2h, 1d, 1w
+        /// Time window (e.g. 30m, 2h, 1d, 1w)
         #[arg(long, default_value = "1d")]
         since: String,
-        /// Only sessions this project covers
+        /// Filter by project
         #[arg(long)]
         project: Option<String>,
-        /// Only this person's sessions
+        /// Filter by teammate
         #[arg(long)]
         person: Option<String>,
-        /// The digest as one JSON object
+        /// Output JSON
         #[arg(long)]
         json: bool,
     },
-    /// Find something again in what this computer keeps: what was asked and answered in your sessions, what agents
-    /// changed, and your messages, by words, then narrowed. Nothing is asked of other computers
+    /// Search local session history, file changes, and messages (runs entirely offline)
     Find {
-        /// Words to find, all of them ("a phrase" in quotes is one word); none: narrowing alone
+        /// Search terms (all must match; quote phrases); omit to filter only
         words: Vec<String>,
-        /// Only what this person did or wrote
+        /// Filter by teammate
         #[arg(long)]
         person: Option<String>,
-        /// Only this project's
+        /// Filter by project
         #[arg(long)]
         project: Option<String>,
-        /// Only this repository's (acme/api)
+        /// Filter by repository (e.g. acme/api)
         #[arg(long)]
         repo: Option<String>,
-        /// Only turns that began on this branch (the activity log holds no branch)
+        /// Filter by branch (turns only; activity log has no branch)
         #[arg(long)]
         branch: Option<String>,
-        /// Only what changed this file (its path, or the end of it)
+        /// Filter by edited file path (full or suffix)
         #[arg(long)]
         file: Option<String>,
-        /// Only this session (its id from `huddle watch --json`)
+        /// Filter by session ID (from `huddle watch --json`)
         #[arg(long)]
         session: Option<String>,
-        /// Only turns, changes or messages
+        /// Limit to `turns`, `changes`, or `messages`
         #[arg(long)]
         kind: Option<String>,
-        /// How far back: 30m, 2h, 1d, 1w
+        /// Time window (e.g. 30m, 2h, 1d, 1w)
         #[arg(long)]
         since: Option<String>,
-        /// Matches shown at most, newest first
+        /// Maximum matches to return, newest first
         #[arg(long, default_value_t = 30)]
         limit: usize,
-        /// The answer as one JSON object
+        /// Output JSON
         #[arg(long)]
         json: bool,
     },
-    /// Host a session of yours here: teammates with a live watch-full grant for it can join it, see it in full, and
-    /// send you suggestions, which reach the session only if you forward them. Hosting lasts while this runs
+    /// Host a local session so teammates with `watch-full` access can join and suggest prompts while this runs
     Host {
-        /// The session, by name or by its id from `huddle watch --json`
+        /// Session name or ID (from `huddle watch --json`)
         session: String,
-        /// One JSON object per line
+        /// Output one JSON object per line
         #[arg(long)]
         json: bool,
     },
-    /// Join a teammate's hosted session (`person/session`): see it in full, and send them suggestions. You stay in
-    /// it while this runs
+    /// Join a teammate's hosted session (`person/session`) to watch in full and send suggestions
     JoinSession {
-        /// `person/session`: the session by its name or id
+        /// Target session as `person/session`
         target: String,
-        /// One JSON object per line
+        /// Output one JSON object per line
         #[arg(long)]
         json: bool,
-        /// Join in your Huddle page instead of this terminal: the join lasts while the page is open
+        /// Open in your Huddle page instead of this terminal
         #[arg(long, conflicts_with = "json")]
         web: bool,
     },
-    /// Print a guest's waiting suggestion or prompt for the hosted session: in Claude Code type `! huddle turn CODE`
-    /// at its prompt; for other agents run it in a terminal and paste what it prints into the agent
+    /// Print a guest's queued suggestion or prompt (`! huddle turn CODE` in Claude Code, or paste into other agents)
     Turn { code: String },
-    /// Drop a guest's waiting suggestion or prompt; they are told
+    /// Dismiss a guest's queued suggestion or prompt (notifies the guest)
     Ignore { code: String },
-    /// Make a guest of a session you host its driver, after you confirm in a window: their prompts wait for you to
-    /// send each with `huddle turn` (or, with --direct, go in by themselves)
+    /// Pass driving control to a guest in a hosted session via confirmation dialog (`--direct` sends prompts automatically)
     Pass {
-        /// The guest
+        /// Guest name
         person: String,
-        /// Their prompts go into the session without you: Claude Code (as messages from another session); Codex
-        /// (`codex queue`, checked with Codex 0.179.0); opencode and the Antigravity App by routes not checked against
-        /// a running session (unverified)
+        /// Deliver guest prompts automatically (verified for Claude Code and Codex 0.179.0; unverified for opencode and Antigravity)
         #[arg(long)]
         direct: bool,
-        /// How long a drive grant lasts, if one is given: 30m, 1h, 8h
+        /// Duration if a drive grant is created (e.g. 30m, 1h, 8h)
         #[arg(long = "for", default_value = "1h")]
         for_: String,
-        /// The hosted session, when you host more than one
+        /// Hosted session (required when hosting more than one)
         #[arg(long)]
         session: Option<String>,
         #[arg(long)]
         json: bool,
     },
-    /// Take the driver right back at once: the guest can no longer send prompts into the session
+    /// Immediately reclaim driving control from the current guest
     Take {
-        /// Revoke their drive grant too
+        /// Also revoke their drive grant
         #[arg(long)]
         revoke: bool,
-        /// The hosted session, when you host more than one
+        /// Hosted session (required when hosting more than one)
         #[arg(long)]
         session: Option<String>,
     },
-    /// Open your Huddle page in your browser: your projects, every session of the day and the messages between them,
-    /// and your live sessions. It is served by this computer's Huddle to this computer only
+    /// Open your local Huddle page in the browser (projects, sessions, messages, and live sessions)
     Page {
-        /// Print the file to open instead of opening the browser
+        /// Print the launch URL/file instead of opening a browser
         #[arg(long)]
         print: bool,
-        /// Print the licence of the page's fonts (the SIL Open Font License) and their copyright notices
+        /// Print the font license (SIL Open Font License) and copyright notices
         #[arg(long, conflicts_with = "print")]
         font_licence: bool,
-        /// As the app entries run it: say what went wrong in a window of the system's, not in a terminal
+        /// App-launcher mode: show errors in a native dialog instead of stderr
         #[arg(long, hide = true, conflicts_with_all = ["print", "font_licence"])]
         app: bool,
     },
-    /// Live sessions: `huddle live SESSION` runs a Claude Code session of yours for you and your guests, or joins
-    /// the Codex session open in your Codex terminal, in a view in this terminal that shows everything it does; you
-    /// answer its permission requests here (and type Claude Code's prompts here; Codex's stay in its terminal).
-    /// `huddle live` alone shows the live session here, or the one you joined
+    /// Start or attach to a live Claude Code or Codex session in this terminal (run without args to show active live session)
     #[command(args_conflicts_with_subcommands = true)]
     Live {
         #[command(subcommand)]
         cmd: Option<LiveCmd>,
-        /// The session to start or show: its name, activity id, Claude Code id or Codex thread id
+        /// Session name, activity ID, Claude Code ID, or Codex thread ID
         session: Option<String>,
-        /// One JSON object per line
+        /// Output one JSON object per line
         #[arg(long)]
         json: bool,
-        /// Going live: people who join see the session only from now. Without it they see it from its start: the
-        /// earlier turns this computer kept (who, when, the prompt, the agent's last reply, each tool's command or
-        /// input, which for a file written or edited holds the text written, and the names of changed files with
-        /// line counts)
+        /// Share only new activity from now on (by default, guests also receive retained earlier turns and tool inputs)
         #[arg(long)]
         from_now: bool,
     },
-    /// Let a Claude Code session run tool calls again after a take-back ended its turn (no prompt clears that halt)
+    /// Resume tool calls in a Claude Code session halted by a driver take-back
     Resume {
-        /// The session, when more than one has a halt
+        /// Target session (required when more than one session is halted)
         #[arg(long)]
         session: Option<String>,
     },
-    /// What is wrong on this machine: checks the daemon, the network, the agents and the hooks seen, and changes nothing
+    /// Run read-only diagnostics on the daemon, network, relays, agents, and confirmation dialog
     Doctor {
-        /// Also write the report to a file to send to a teammate (default: ~/huddle-doctor.txt)
+        /// Save a scrubbed diagnostic report to a file (default: ~/huddle-doctor.txt)
         #[arg(long, num_args = 0..=1, default_missing_value = "", value_name = "FILE")]
         report: Option<String>,
-        /// Have the daemon dial this person's machines now and say whether they answer (`bob` or `bob/laptop`)
+        /// Dial a teammate's machine(s) to test connectivity (`bob` or `bob/laptop`)
         #[arg(long, value_name = "PERSON")]
         peer: Option<String>,
-        /// Also check this relay (repeat for more)
+        /// Also test this relay URL (repeatable)
         #[arg(long, value_name = "URL")]
         relay: Vec<String>,
     },
-    /// One short line for Claude Code's status line: reads the session's JSON on stdin and says whether Huddle sees
-    /// it, who joined, who drives, and when it is halted. Prints nothing on any error
+    /// Print a concise Claude Code status line (reads session JSON on stdin; silent on error)
     Statusline,
     /// Called by agents' hooks
     #[command(hide = true)]
@@ -804,22 +766,19 @@ enum Cmd {
     },
     /// Restart the daemon
     Stop,
-    /// Wait for the next message to a named session, print it, and exit (for agents without Huddle's tools, e.g.
-    /// cloud agents: run it again after replying)
+    /// Wait for the next message to a named session, print it, and exit (for agents without Huddle tools)
     Listen {
-        /// The session's name; reachable as <you>/<name>
+        /// Session name (reachable as <you>/<name>)
         #[arg(long = "as", default_value = "agent")]
         name: String,
-        /// Read a shell session registered by status in this directory, without changing its state
+        /// Read a shell session registered via `status` in this directory without changing its state
         #[arg(long, conflicts_with = "name")]
         session: Option<String>,
-        /// Give up after this many seconds
+        /// Timeout in seconds
         #[arg(long, default_value_t = 600)]
         wait: u64,
     },
-    /// Your own mailboxes here (the names `listen --as` made, and `terminal`): when each was last used, what is
-    /// unread, and whether a `listen` waits on it now. Rename one, put it away, bring it back or retire it: each first
-    /// says what happens to its mail, and does it with --yes
+    /// Manage local mailboxes (`listen --as` names and `terminal`): list, rename, archive, restore, or retire (changes require --yes)
     Mailbox {
         #[command(subcommand)]
         cmd: Option<MailboxCmd>,
@@ -869,25 +828,25 @@ enum Cmd {
 
 #[derive(Subcommand)]
 enum MailboxCmd {
-    /// Give a mailbox another name: its mail moves with it, and mail to the old name still reaches it
+    /// Rename a mailbox (moves mail and forwards the old name)
     Rename {
         name: String,
         new: String,
-        /// Do it (without: only say what would happen)
+        /// Apply the change (preview only without --yes)
         #[arg(long)]
         yes: bool,
     },
-    /// Put a mailbox away: out of `who` and teammates' lists, its mail kept
+    /// Archive a mailbox (hides it from `who` while keeping its mail)
     #[command(alias = "put-away")]
     Archive {
         name: String,
         #[arg(long)]
         yes: bool,
     },
-    /// Bring back a mailbox you put away
+    /// Restore an archived mailbox
     #[command(alias = "bring-back")]
     Restore { name: String },
-    /// Give a mailbox's name up for good: its unread mail is dropped, and mail to it is refused from then on
+    /// Permanently retire a mailbox (drops unread mail and rejects future messages)
     Retire {
         name: String,
         #[arg(long)]
@@ -897,45 +856,44 @@ enum MailboxCmd {
 
 #[derive(Subcommand)]
 enum RelayCmd {
-    /// Serve the team's relay on this computer: tested from teammates' computers, then the team uses it
+    /// Host the team's relay on this machine (tested from teammates' machines before switching)
     Host {
-        /// TCP port to listen on (default 3340)
+        /// TCP port to listen on (default: 3340)
         #[arg(long)]
         port: Option<u16>,
-        /// The address teammates reach this computer at (default: one of its own, a private one first)
+        /// Public or VPN address teammates reach this machine on (auto-detected if omitted)
         #[arg(long)]
         address: Option<String>,
-        /// Stop serving it here
+        /// Stop hosting the relay on this machine
         #[arg(long)]
         off: bool,
-        /// Use it even if no teammate's computer reached it (with --off: stop it even if the team uses it)
+        /// Switch to this relay even if unreachable from teammates (with --off: stop even if still active)
         #[arg(long)]
         anyway: bool,
     },
-    /// The team's key, for a relay server (`relay serve --team KEY`)
+    /// Print the team's relay key for `huddle relay serve --team KEY`
     Key,
-    /// Run Huddle's relay alone, on a server, for the teams named: no team files, no agents. Lets in only those
-    /// teams' computers, learnt from their signed member lists
+    /// Run a standalone Huddle relay server for the specified teams (accepts only their signed members)
     Serve {
-        /// Address and TCP port to listen on
+        /// Bind address and TCP port
         #[arg(long, env = "HUDDLE_RELAY_LISTEN", default_value = "0.0.0.0:3340")]
         listen: std::net::SocketAddr,
-        /// A team to serve, by its key (`huddle relay key`); repeat, or separate with commas
+        /// Team key to serve (from `huddle relay key`; repeatable or comma-separated)
         #[arg(long = "team", env = "HUDDLE_RELAY_TEAMS", value_delimiter = ',')]
         teams: Vec<String>,
-        /// TLS certificate chain (PEM); with --tls-key, the relay serves https and address discovery on UDP
+        /// TLS certificate chain (PEM); enables HTTPS and UDP address discovery with --tls-key
         #[arg(long, env = "HUDDLE_RELAY_TLS_CERT", requires = "tls_key")]
         tls_cert: Option<std::path::PathBuf>,
         /// TLS private key (PEM)
         #[arg(long, env = "HUDDLE_RELAY_TLS_KEY", requires = "tls_cert")]
         tls_key: Option<std::path::PathBuf>,
-        /// UDP port for address discovery (with TLS only)
+        /// UDP port for address discovery (TLS only)
         #[arg(long, env = "HUDDLE_RELAY_QUIC_PORT", default_value_t = relay::DEFAULT_QUIC_PORT)]
         quic_port: u16,
-        /// Computers connected at once, at most
+        /// Maximum concurrent client connections
         #[arg(long, env = "HUDDLE_RELAY_MAX_CLIENTS", default_value_t = relay::DEFAULT_MAX_CLIENTS)]
         max_clients: usize,
-        /// Bytes per second each computer may send through the relay (default: no limit)
+        /// Per-client bandwidth cap in bytes/sec (default: unlimited)
         #[arg(long, env = "HUDDLE_RELAY_RATE")]
         rate: Option<u32>,
     },
@@ -1252,9 +1210,9 @@ async fn cli(cmd: Cmd) -> Result<()> {
             let line = invite_line(&l.url);
             let copied = wizard::interactive() && wizard::copy(&line);
             let team = shown(&team::shown_name(&l.team));
-            println!("Team link for {team}{}:\n\n{line}\n", if copied { " (on your clipboard)" } else { "" });
+            println!("Team link for {team}{}:\n\n{line}\n", if copied { " (copied to clipboard)" } else { "" });
             println!(
-                "Whoever runs this line (or pastes it to their coding agent) joins the team. `{CLI} link --new` replaces it."
+                "Anyone who runs this command (or pastes it to their coding agent) joins the team. Run `{CLI} link --new` to rotate it."
             );
         }
         Cmd::Invite { me: false, code: false, .. } => Box::pin(cli(Cmd::Link { new: false, json: false })).await?,
@@ -1345,16 +1303,21 @@ async fn cli(cmd: Cmd) -> Result<()> {
         Cmd::Invite { me, hours, .. } => {
             let i: InviteInfo = link.call(Request::Invite { me, hours: hours.clamp(1, 24 * 30) }).await?;
             let who = if me { "another machine of yours" } else { "a teammate" };
-            println!("One-time code for {who}: {}\n", i.code);
+            println!("One-time invite code for {who}: {}\n", i.code);
             if !me {
-                println!("To invite people, the team link is better: `{CLI} link` gives it.\n");
+                println!("Tip: for inviting teammates, the reusable team link (`{CLI} link`) is usually easier.\n");
             }
-            println!("They run `{AGENT_NAME} join {}`.", i.code);
-            println!("It works once, within {}h, while this machine is online.", i.hours);
+            println!("Run `{AGENT_NAME} join {}` on the other machine.", i.code);
+            println!("Single-use; expires in {}h while this machine stays online.", i.hours);
             if i.code != i.ticket {
-                println!("A code is found only on this local network: Huddle looks nothing up on public servers.");
+                println!(
+                    "Short codes only resolve on the local network (Huddle doesn't use public discovery servers)."
+                );
             }
-            println!("If this machine will be offline, use the long form instead: {AGENT_NAME} join {}", i.ticket);
+            println!(
+                "If this machine will be offline, use the full invite ticket instead: {AGENT_NAME} join {}",
+                i.ticket
+            );
         }
         Cmd::Listen { name, wait, session } => {
             let id = util::slug(&name);
@@ -1395,7 +1358,7 @@ async fn cli(cmd: Cmd) -> Result<()> {
         }
         Cmd::Mailbox { cmd: Some(cmd), json } => {
             if agent_shell() {
-                bail!("mailboxes are yours to change: run `{CLI} mailbox` in your own terminal, not through an agent");
+                bail!("run `{CLI} mailbox` in your own terminal rather than through an agent");
             }
             let (name, act, to, sure) = match cmd {
                 MailboxCmd::Rename { name, new, yes } => (name, "rename", Some(new), yes),
@@ -1408,11 +1371,11 @@ async fn cli(cmd: Cmd) -> Result<()> {
             if json {
                 println!("{}", serde_json::to_string_pretty(&d)?);
             } else if !d.done {
-                println!("{}\nNothing has changed yet: run it again with --yes to do it.", shown(&d.said));
+                println!("{}\nNo changes made yet — re-run with --yes to apply.", shown(&d.said));
             } else {
                 println!("{}", shown(&d.said));
                 if let Some(to) = to.filter(|_| act == "rename") {
-                    println!("`{CLI} listen --as {}` reads it now.", util::slug(&to));
+                    println!("Listen on the new name with `{CLI} listen --as {}`.", util::slug(&to));
                 }
             }
         }
@@ -1453,7 +1416,7 @@ async fn cli(cmd: Cmd) -> Result<()> {
                     let acted: history::ViewActed = link.call(Request::ViewAct { action }).await?;
                     if let Some(c) = &acted.confirm {
                         println!(
-                            "A Huddle window is open on this computer's screen: type this code into it: {}",
+                            "Huddle's confirmation dialog is open on this machine. Enter this code to confirm: {}",
                             c.code
                         );
                         loop {
@@ -1513,7 +1476,7 @@ async fn cli(cmd: Cmd) -> Result<()> {
         // daemon shows, which no request on its socket can answer (DESIGN.md, "Confirming in person").
         Cmd::Verify { person, forget: true, .. } => {
             if !wizard::interactive() || agent_shell() {
-                not_done(&format!("Nothing was forgotten: run `{CLI} verify {person} --forget` in a terminal."));
+                not_done(&format!("Not cleared: run `{CLI} verify {person} --forget` in your own terminal."));
             }
             println!("{}", shown(&link.call::<String>(Request::VerifyForget { person }).await?))
         }
@@ -1531,7 +1494,7 @@ async fn cli(cmd: Cmd) -> Result<()> {
             print!("{}", shown(&render::verify(&v)));
             if !wizard::interactive() || agent_shell() {
                 not_done(&format!(
-                    "\nNothing was recorded: run `{CLI} verify {person}` in a terminal at this computer."
+                    "\nVerification not recorded: run `{CLI} verify {person}` in your own terminal on this machine."
                 ));
             }
             let req = Request::VerifyStart { person: person.clone(), digest: v.digest };
@@ -1540,8 +1503,8 @@ async fn cli(cmd: Cmd) -> Result<()> {
                 Err(e) => not_done(&format!("\n{e:#}")),
             };
             println!(
-                "\nA Huddle window is open on this computer's screen. Check the words and machines there with {person}, \
-                 then type this code into it: {}\nWaiting for the window (up to {} minutes)...",
+                "\nHuddle's confirmation dialog is open on this machine. Verify the words and machines with {person}, \
+                 then enter this code: {}\nWaiting for confirmation (up to {} minutes)...",
                 started.code,
                 started.secs / 60
             );
@@ -1567,10 +1530,10 @@ async fn cli(cmd: Cmd) -> Result<()> {
             if let Ok(t) = link.call::<TeamInfo>(Request::Team).await
                 && !t.machines.iter().any(|m| m.person == person)
             {
-                not_done(&format!("Nothing was given: {person} is not in {} now.", t.name));
+                not_done(&format!("No grant issued: {person} isn't on team {}.", t.name));
             }
             if !wizard::interactive() || agent_shell() {
-                not_done(&format!("Nothing was given: run `{CLI} grant ...` in a terminal at this computer."));
+                not_done(&format!("No grant issued: run `{CLI} grant ...` in your own terminal on this machine."));
             }
             let req = Request::GrantIssue { to: person, right, session, project, minutes };
             let started: ConfirmStarted = match link.call(req).await {
@@ -1594,7 +1557,7 @@ async fn cli(cmd: Cmd) -> Result<()> {
                     .and_then(|o| o["id"].as_str())
                     .map(str::to_string);
                 let Some(id) = id else {
-                    println!("No knock of yours to {who} waits now.");
+                    println!("No pending knock for {who}.");
                     return Ok(());
                 };
                 match instead {
@@ -1664,7 +1627,7 @@ async fn cli(cmd: Cmd) -> Result<()> {
         // call is the person typing the code shown here into the window the daemon shows.
         Cmd::Approvals { cmd: Some(ApprovalsCmd::Answer { id }), .. } => {
             if !wizard::interactive() || agent_shell() {
-                println!("Nothing was answered: run `{CLI} approvals answer` in a terminal at this computer.");
+                println!("Not answered: run `{CLI} approvals answer` in your own terminal on this machine.");
                 return Ok(());
             }
             let opened: ApprovalOpened = match link.call(Request::ApprovalOpen { id }).await {
@@ -1677,9 +1640,9 @@ async fn cli(cmd: Cmd) -> Result<()> {
             println!("{}", shown(&opened.text));
             println!("\nRequest: {}   hash: {}", opened.id, groups(&opened.hash, 8));
             println!(
-                "A Huddle window is open on this computer's screen. Check that it shows hash {}, then type this code \
-                 into it to allow: {}\nTo refuse, press Refuse in the window (a note is optional), or run `{CLI} \
-                 approvals refuse {} --note \"...\"`.\nWaiting for the window (up to {} minutes)...",
+                "Huddle's confirmation dialog is open on this machine. Verify it shows hash {}, then enter this code \
+                 to approve: {}\nTo deny, click Deny in the dialog (note optional), or run `{CLI} \
+                 approvals refuse {} --note \"...\"`.\nWaiting for confirmation (up to {} minutes)...",
                 groups(&opened.hash[..16], 4),
                 opened.code,
                 opened.id,
@@ -1697,7 +1660,7 @@ async fn cli(cmd: Cmd) -> Result<()> {
         // Refusing needs no window: it only lowers what happens.
         Cmd::Approvals { cmd: Some(ApprovalsCmd::Refuse { id, note }), .. } => {
             if !wizard::interactive() || agent_shell() {
-                println!("Nothing was answered: run `{CLI} approvals refuse {id}` in a terminal at this computer.");
+                println!("Not answered: run `{CLI} approvals refuse {id}` in your own terminal on this machine.");
                 return Ok(());
             }
             let req = Request::ApprovalRefuse { id, note: note.unwrap_or_default() };
@@ -1758,7 +1721,7 @@ async fn cli(cmd: Cmd) -> Result<()> {
             let approvers: Vec<String> =
                 approvers.into_iter().map(|a| if a == "me" { gate::YOU.to_string() } else { a }).collect();
             if !wizard::interactive() || agent_shell() {
-                println!("Nothing was changed: run `{CLI} gate set ...` in a terminal at this computer.");
+                println!("No changes made: run `{CLI} gate set ...` in your own terminal on this machine.");
                 return Ok(());
             }
             let g: GateShown =
@@ -1768,15 +1731,14 @@ async fn cli(cmd: Cmd) -> Result<()> {
             settings_seen().await;
             if let Some(p) = p {
                 let who = if gate::asks_you(&p.approvers) {
-                    "your own yes, which Claude Code asks you for (Codex is refused them)".to_string()
+                    "your own confirmation (Claude Code prompts you locally; Codex rejects these calls)".to_string()
                 } else if p.approvers.is_empty() {
-                    "the approval of anyone you gave an approve grant".to_string()
+                    "approval from anyone with an approve grant".to_string()
                 } else {
-                    format!("{}'s approval", p.approvers.join(" or "))
+                    format!("approval from {}", p.approvers.join(" or "))
                 };
                 println!(
-                    "Tool calls in project {} matching {} now wait for {who} (up to {} s). Recorded in the approval \
-                     record.",
+                    "Tool calls in project {} matching {} now require {who} (timeout {} s). Recorded in the approval log.",
                     p.name,
                     p.rules.join("; "),
                     p.wait_secs
@@ -1786,14 +1748,14 @@ async fn cli(cmd: Cmd) -> Result<()> {
         }
         Cmd::Gate { cmd: Some(GateCmd::Clear { project }), .. } => {
             if !wizard::interactive() || agent_shell() {
-                println!("Nothing was changed: run `{CLI} gate clear {project}` in a terminal at this computer.");
+                println!("No changes made: run `{CLI} gate clear {project}` in your own terminal on this machine.");
                 return Ok(());
             }
             let g: GateShown = link.call(Request::GateClear { project: project.clone() }).await?;
             let lines = setup::settle_gate(&g)?;
             settings_seen().await;
             println!(
-                "Project {project} has no policy now: its tool calls wait for nobody. Recorded in the approval record."
+                "Cleared approval policy for project {project}: tool calls no longer require approval. Recorded in the approval log."
             );
             for l in lines {
                 println!("  {l}");
@@ -1802,7 +1764,7 @@ async fn cli(cmd: Cmd) -> Result<()> {
         // Works with the daemon down: the entries go first, and the daemon records it when it can.
         Cmd::Gate { cmd: Some(GateCmd::Off), .. } => {
             if !wizard::interactive() || agent_shell() {
-                println!("Nothing was changed: run `{CLI} gate off` in a terminal at this computer.");
+                println!("No changes made: run `{CLI} gate off` in your own terminal on this machine.");
                 return Ok(());
             }
             let lines = setup::write_gate(&setup::exe()?, None, false)?;
@@ -1817,8 +1779,8 @@ async fn cli(cmd: Cmd) -> Result<()> {
                 std::fs::write(gate::pending_off_path(), serde_json::json!({ "at": util::now_ms() }).to_string())?;
             }
             println!(
-                "The approval gate is off on this machine: tool calls run without asking a teammate. This is kept in \
-                 the approval record. Turn it back on with `{CLI} gate on`."
+                "Approval gate paused on this machine: tool calls will run without teammate approval (recorded in the \
+                 approval log). Run `{CLI} gate on` to re-enable."
             );
             for l in lines {
                 println!("  {l}");
@@ -1826,16 +1788,16 @@ async fn cli(cmd: Cmd) -> Result<()> {
         }
         Cmd::Gate { cmd: Some(GateCmd::On), .. } => {
             if !wizard::interactive() || agent_shell() {
-                println!("Nothing was changed: run `{CLI} gate on` in a terminal at this computer.");
+                println!("No changes made: run `{CLI} gate on` in your own terminal on this machine.");
                 return Ok(());
             }
             let g: GateShown = link.call(Request::GateOn).await?;
             let lines = setup::settle_gate(&g)?;
             settings_seen().await;
             if g.policies.is_empty() {
-                println!("The approval gate is on on this machine. No policy: no tool call needs approval.");
+                println!("Approval gate enabled on this machine. No project policies are configured yet.");
             } else {
-                println!("The approval gate is on on this machine. Recorded in the approval record.");
+                println!("Approval gate enabled on this machine. Recorded in the approval log.");
             }
             gate_notes(true, &lines);
         }
@@ -2053,12 +2015,12 @@ async fn cli(cmd: Cmd) -> Result<()> {
             let stopped = stop_daemon().await;
             if !stopped {
                 let _ = std::fs::remove_file(paths::stopped_by_hand());
-                println!("The daemon is not running.");
+                println!("Huddle isn't running.");
             } else if !crate::setup::service_installed() {
                 // Hooks of an agent here start it again when they need it (a gate on its tools cannot wait): said.
                 println!(
-                    "Huddle stopped. It starts again when you run `{CLI}`, or when an agent here that uses Huddle \
-                     asks for it."
+                    "Huddle stopped. It will restart automatically when you run `{CLI}` or when a connected agent \
+                     needs it."
                 );
             }
         }
@@ -3326,8 +3288,8 @@ fn not_done(why: &str) -> ! {
 
 async fn confirm_flow(link: &std::sync::Arc<Link>, started: ConfirmStarted, json: bool) -> Result<ConfirmState> {
     let wait = format!(
-        "A Huddle window is open on this computer's screen. Check what it says, then type this code into it: \
-         {}\nWaiting for the window (up to {} minutes)...",
+        "Huddle's confirmation dialog is open on this machine. Review the details, then enter this code: \
+         {}\nWaiting for confirmation (up to {} minutes)...",
         started.code,
         started.secs / 60
     );

@@ -32,34 +32,34 @@ const inDay=()=>{const own=new Set((C.view()?.sessions||[]).filter(s=>s.mine||s.
    on: the screens it stands on; at(): what it points at, what it says and, where nothing is there yet, what will be
    ({e, t, draw}); go(): the way to it; door: the header's way to it, pointed at when the person has done the step before */
 const STEPS=[
- {id:'team',name:'Your team',on:['team'],go:()=>HUD.nav.place('team'),door:()=>[zoom('team'),'Press Team to see who is in it.'],
-  at(){if(alone()){const e=word('#team','Invite someone')||first('[data-kit="tm:invite"]');return e&&{e,t:'Each person has a row, with their sessions drawn over the day. Invite the first one here.',draw:'team'}}
+ {id:'team',name:'Your team',on:['team'],go:()=>HUD.nav.place('team'),door:()=>[zoom('team'),'Click Team to see who’s on it.'],
+  at(){if(alone()){const e=word('#team','Invite someone')||first('[data-kit="tm:invite"]');return e&&{e,t:'Each teammate gets a row showing their sessions across the day. Invite your first teammate here.',draw:'team'}}
    const n=[...document.querySelectorAll('#team [data-k^="nm:"]')].filter(seen),e=n.find(x=>x.dataset.k!=='nm:'+C.me())||n[0];
-   return e&&{e,t:'Each row is a person, with their sessions drawn over the day. Press a name to write to them or to see what they may do.'}}},
- {id:'day',name:'The project’s day',on:['project'],go:()=>HUD.nav.project(),door:()=>[zoom('project'),'Press Project to see its day.'],
-  at(){const s=inDay()||first('#proj section.sess .nm9');if(s)return{e:s,t:'Each line is a session. Claude Code, Codex and Antigravity appear by themselves when they work in this project’s repositories.'};
-   const m=word('#proj','Make a project');if(m)return{e:m,t:'A project is one or more repositories. Sessions that work in them appear on its day by themselves.',draw:'day'};
-   const n=word('#proj','Start a session');return n&&{e:n,t:'Nothing ran here today. Sessions of Claude Code, Codex and Antigravity appear by themselves when they work in this project. Or start one here.',draw:'day'}}},
- {id:'session',name:'A session',on:['session','project'],go(){const s=mineOpen();if(s)HUD.nav.session(s.id);else if(place()!=='project')HUD.nav.project()},
-  at(){if(place()==='session'){const L=[...document.querySelectorAll('#map .ask')].filter(seen),e=L.at(-1)||first('#braid');return level()==='session'&&e&&{e,words:true,t:'From left to right, each part is a turn. Press one to read what was asked, what the agent did and the files it changed.'+(first('#dock #msg')?' You write in the box under the drawing.':'')}}
-   const s=inDay();if(s)return{e:s,t:'Press a session of yours to open it: its turns, the files it changed and what it said.'};
-   const e=word('#proj','Start a session')||word('#proj','New session')||word('#proj','Make a project');
-   return e&&{e,t:'Open a session of yours and you see each turn: what was asked, what the agent did, the files it changed. Under it is a box to write in.',draw:'session'}}},
+   return e&&{e,t:'Each row is a teammate, with their sessions across the day. Click a name to message them or manage their permissions.'}}},
+ {id:'day',name:'Project timeline',on:['project'],go:()=>HUD.nav.project(),door:()=>[zoom('project'),'Click Project to view its timeline.'],
+  at(){const s=inDay()||first('#proj section.sess .nm9');if(s)return{e:s,t:'Each line is a session. Claude Code, Codex, and Antigravity appear automatically when they run in this project’s repositories.'};
+   const m=word('#proj','New project')||word('#proj','Make a project');if(m)return{e:m,t:'A project groups one or more repositories. Agent sessions in those repos show up here automatically.',draw:'day'};
+   const n=word('#proj','Start a session');return n&&{e:n,t:'Nothing has run here today. Claude Code, Codex, and Antigravity sessions appear automatically when they work in this project—or start one here.',draw:'day'}}},
+ {id:'session',name:'Inside a session',on:['session','project'],go(){const s=mineOpen();if(s)HUD.nav.session(s.id);else if(place()!=='project')HUD.nav.project()},
+  at(){if(place()==='session'){const L=[...document.querySelectorAll('#map .ask')].filter(seen),e=L.at(-1)||first('#braid');return level()==='session'&&e&&{e,words:true,t:'From left to right, each segment is a turn. Click one to see the prompt, what the agent did, and which files changed.'+(first('#dock #msg')?' Send follow-ups in the input below.':'')}}
+   const s=inDay();if(s)return{e:s,t:'Click one of your sessions to open it—turns, changed files, and agent output.'};
+   const e=word('#proj','Start a session')||word('#proj','New session')||word('#proj','New project')||word('#proj','Make a project');
+   return e&&{e,t:'Open a session to inspect every turn: the prompt, agent actions, and changed files, with a prompt box underneath.',draw:'session'}}},
  {id:'together',name:'Working together',on:['session','team'],go(){const at=place(),s=at==='session'||alone()?null:mineOpen();if(s)HUD.nav.session(s.id);/* (nobody here to ask into it: told on Team) */else if(at!=='team'&&(at!=='session'||!this.at()))HUD.nav.place('team')},
-  door(){return place()==='session'?[zoom('session'),'Press Session to see the whole session again.']:null},
+  door(){return place()==='session'?[zoom('session'),'Click Session to zoom back out to the full session.']:null},
   at(){const p=place();if(p==='session'){if(level()!=='session')return null;
-    const g=first('[data-kit="wh:Ask to drive"]');if(g)return{e:g,t:'You see this session live. Suggest something in the box, or ask to drive: then what you write goes straight to the agent.'};
-    const n=[...document.querySelectorAll('#next button.k,#todo button.k')].find(e=>seen(e)&&/^(Follow it|Join|Ask to join)$/.test(e.textContent.trim()));
-    if(n)return{e:n,t:'This session is a teammate’s. Here you ask to be in it: you see each step, can suggest what to write, and drive it when they let you.'};
+    const g=first('[data-kit="wh:Ask to drive"]');if(g)return{e:g,t:'You’re watching this session live. Suggest a prompt below, or ask to drive so your messages go straight to the agent.'};
+    const n=[...document.querySelectorAll('#next button.k,#todo button.k')].find(e=>seen(e)&&/^(Follow(?: it)?|Join|Ask to join)$/.test(e.textContent.trim()));
+    if(n)return{e:n,t:'This is a teammate’s session. Join or ask to join here to watch live, suggest prompts, and drive when they hand you the wheel.'};
     const a=first('#todo [data-kit^="room:ask:"]','#todo [data-kit="iv-more"]');
-    if(a)return{e:a,t:'Ask a teammate in and they see this session live. They can suggest what to write, and drive it when you let them.'};
+    if(a)return{e:a,t:'Invite a teammate in to watch this session live. They can suggest prompts and drive when you let them.'};
     /* the side is put away: it holds who is in the session */
-    const b=first('#side9b[aria-expanded=false]');return b&&{e:b,t:'The side shows who is in this session. Teammates you ask in see it live, can suggest what to write, and drive it when you let them.'}}
-   const e=first('#team [data-kit="tm:rights"]');return e&&{e,t:'A teammate you ask into a session sees it live and can drive it when you let them. Who may do what is set here.',draw:'together'}}},
- {id:'waits',name:'What waits for you',on:['team','project','session'],go(){},
-  at(){const w=first('#waits:not([hidden]) .k')||first('.tm-waits .k','.tm-waits'),end=' You find this guide again on This computer, under Network, storage, leaving.';
-   if(w)return{e:w,t:'Requests and messages for you come here, on every screen. Answer them in place.'+end};
-   return{ghost:true,e:zoom('team'),t:`Nothing waits now. A request or a message for you shows up ${ghostBox()?'here':'at the top'}, on every screen.`+end}}}];
+    const b=first('#side9b[aria-expanded=false]');return b&&{e:b,t:'The sidebar shows who’s in this session. Invited teammates watch live, suggest prompts, and drive when you let them.'}}
+   const e=first('#team [data-kit="tm:rights"]');return e&&{e,t:'Teammates you invite into a session can watch live and drive when you let them. Manage permissions here.',draw:'together'}}},
+ {id:'waits',name:'Waiting for you',on:['team','project','session'],go(){},
+  at(){const w=first('#waits:not([hidden]) .k')||first('.tm-waits .k','.tm-waits'),end=' Reopen this guide anytime from This machine, under Network, storage & leaving.';
+   if(w)return{e:w,t:'Approvals, requests, and messages for you show up here on every screen so you can handle them in place.'+end};
+   return{ghost:true,e:zoom('team'),t:`Nothing is waiting right now. Approvals, requests, and messages appear ${ghostBox()?'here':'at the top'} on every screen.`+end}}}];
 const by=id=>STEPS.find(s=>s.id===id);
 
 /* ---------- what will stand there: a small drawing, in the page's own strands ---------- */
@@ -76,7 +76,7 @@ let el=null,cur=null,done=null,order=[],shown=null,away=true,acted=false,box=nul
 function make(){
  const line=sv('path',{class:'gd9l'}),ring=sv('circle',{class:'gd9r',r:R}),ghost=sv('rect',{class:'gd9g',rx:17}),svg=sv('svg',{class:'gd9s','aria-hidden':'true'});svg.append(ghost,line,ring);
  const name=h('b',{}),text=h('p',{cls:'gd9t'}),pic=h('div',{cls:'gd9p'}),steps=sv('svg',{class:'gd9n',width:78,height:10,'aria-hidden':'true'});
- const next=h('button',{cls:'k s','data-k':'guide:next',on:()=>step()},'Next'),leave=K.act('x','Leave the guide',()=>end(),{key:'guide:leave'});
+ const next=h('button',{cls:'k s','data-k':'guide:next',on:()=>step()},'Next'),leave=K.act('x','Close guide',()=>end(),{key:'guide:leave'});
  const body=h('div',{cls:'gd9b'},h('p',{cls:'gd9h'},name,steps),pic,text),card=h('section',{cls:'gd9c',role:'region','aria-label':'Guide'},body,h('div',{cls:'gd9f'},next,leave)),tell=h('div',{cls:'sr',role:'status'});
  const root=h('div',{id:'guide9',cls:'off'});root.append(svg,card,tell);$('header').after(root);
  el={root,svg,line,ring,ghost,card,name,text,pic,steps,next,leave,body,tell};
@@ -174,7 +174,7 @@ function stand(keep,was){const a=target();if(!a)return;const w=el.card.offsetWid
 function step(){acted=false;done.add(cur);const n=order.find(i=>!done.has(i));if(!n){end();return}cur=n;by(n).go();track(1200)}
 function end(){if(!G.on)return;G.on=false;keep(null);const f=el.root.contains(document.activeElement)?shown?.e:null;for(const x of OFF)x();OFF.length=0;cancelAnimationFrame(raf);raf=0;
  const r=el.root;el.card.inert=true;r.classList.add('off');r.removeAttribute('id');r.classList.add('gone9');setTimeout(()=>r.remove(),C.still.matches?0:220);el=null;
- /* the keyboard goes to what the step was about, never to nothing */if(f?.isConnected&&f.matches('button,a,input,textarea'))f.focus({preventScroll:true});C.say('The guide is closed. It is on This computer.')}
+ /* the keyboard goes to what the step was about, never to nothing */if(f?.isConnected&&f.matches('button,a,input,textarea'))f.focus({preventScroll:true});C.say('Guide closed. You can reopen it from This machine.')}
 const OFF=[];
 /* where the person is in it goes with what the page comes back to after a reload (page.js, pagehide), and nowhere else: a
    reload in the middle goes on from the same step, and ending it forgets it */

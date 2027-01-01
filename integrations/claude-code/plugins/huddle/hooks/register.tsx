@@ -64,7 +64,7 @@ async function post($: any, path: string, body: unknown): Promise<any> {
     const text = typeof r.text === 'function' ? await r.text() : (r.body ?? r.text ?? '')
     return JSON.parse(String(text))
   } catch (e) {
-    return { ok: false, words: reached ? 'Huddle did not answer: try again in a moment.' : 'Huddle is not running on this computer.' }
+    return { ok: false, words: reached ? "Huddle didn't respond — try again in a moment." : "Huddle isn't running on this machine." }
   }
 }
 
@@ -130,7 +130,7 @@ async function listen($: any) {
       // Huddle stopped, restarted or ten minutes are up: say so if it is gone, and come back.
     }
     if (reached) {
-      band = { lines: ['Huddle is not answering on this computer. The band comes back when it runs again.'] }
+      band = { lines: ['Huddle is offline. This band will reconnect when it restarts.'] }
       reached = false
       $.ui.invalidate('ui.render')
     }
@@ -157,19 +157,19 @@ function marking($: any, text: string) {
 }
 
 const COMMANDS: [string, string, string][] = [
-  ['knock', 'Ask a teammate to come and look at this session', 'NAME what it is about'],
-  ['look', "Look at a teammate's session beside yours", 'NAME, or stop'],
-  ['tell', 'Write to a teammate (a person, never an agent)', 'NAME words'],
-  ['answer', 'Answer what waits for you', 'look, later, not now, or words'],
-  ['huddle', 'Huddle: share this session, the pane, what each key does', 'share NAME, pane, help'],
-  ['quiet', 'Write without teammates seeing that you write', 'off to stop'],
-  ['together', 'Let teammates see your words as you write', 'off to stop'],
-  ['point', 'Point at a line or a step of the session you look at', 'FILE:LINE note'],
-  ['drive', 'Ask for the wheel, or let someone drive', 'NAME, NAME TURNS, withdraw'],
-  ['back', 'Take the wheel back, or give it back', 'send, to send what you wrote too'],
-  ['why', 'Say why you took the wheel back', 'words'],
-  ['decide', 'Write down what was decided', 'words'],
-  ['record', 'What happened in this session, counted', ''],
+  ['knock', 'Invite a teammate to look at this session', 'NAME [note]'],
+  ['look', "Watch a teammate's session alongside yours", 'NAME or stop'],
+  ['tell', 'Message a teammate directly (not their agent)', 'NAME message'],
+  ['answer', 'Respond to a pending knock or message', 'look, later, not now, or text'],
+  ['huddle', 'Share this session, toggle the pane, or show help', 'share NAME | pane | help'],
+  ['quiet', 'Hide your typing indicator from teammates', '[off]'],
+  ['together', 'Share your draft live with teammates as you type', '[off]'],
+  ['point', 'Highlight a file line or step in the watched session', 'FILE:LINE [note]'],
+  ['drive', 'Request driving control, or pass it to a teammate', 'NAME [TURNS] | withdraw'],
+  ['back', 'Reclaim or hand back driving control', '[send]'],
+  ['why', 'Share why you reclaimed driving control', 'reason'],
+  ['decide', 'Record a decision in this live session', 'decision'],
+  ['record', 'Show summary counts for this session', ''],
 ]
 
 export const register: Register = on => {
@@ -274,7 +274,7 @@ export const register: Register = on => {
     if (!p) {
       return (
         <Box flexDirection="column">
-          <Text dimColor>You look at no session now. /look NAME looks at a teammate's.</Text>
+          <Text dimColor>Not watching a session. Use /look NAME to watch a teammate's session.</Text>
         </Box>
       )
     }

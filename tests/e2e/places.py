@@ -210,7 +210,7 @@ def check(W, info):
             raise Step(f"{name}: these overlap: {g['hits']}")
     if "rules" not in got["places-find-1440"]["text"]:
         raise Step("Find shows nothing for 'rules': " + got["places-find-1440"]["text"])
-    if "Open here now" not in got["places-folder-720"]["text"]:
+    if "Active here now" not in got["places-folder-720"]["text"]:
         raise Step("the folder page at 720 does not say who is open here now: " + got["places-folder-720"]["text"])
     print("browser:", ", ".join(got), flush=True)
 

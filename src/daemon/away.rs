@@ -102,7 +102,7 @@ impl Daemon {
             a
         };
         let what = if a.had == Had::Write { "can write" } else { "drives" };
-        Some(format!("Back within {}, {} {what} again.", time_words(), a.person))
+        Some(format!("If {} reconnects within {}, they {what} again.", a.person, time_words()))
     }
 
     /// `peer` joins `id` again: by itself after its link closed (`back`), or anew. What was held for it is over either
@@ -161,7 +161,7 @@ impl Daemon {
             h.together.watched.insert(person.to_string());
         }
         log(&format!("what was held for {person} in {id} is taken back"));
-        self.live_info_now(id, Some(format!("{person} may only watch now.")));
+        self.live_info_now(id, Some(format!("{person} is now view-only.")));
         true
     }
 

@@ -62,7 +62,7 @@ def run(width):
         P.open_huddle("bob", width=width)
         P.click("bob", "Project")
         P.see("bob", "Ask to join", ms=30000)
-        if "No two people changed one same file today" in P.text("bob"):
+        if "No two people edited the same file today" in P.text("bob"):
             raise Step("bob's day says no two people changed one same file, with only alice's session in it")
         P.click("bob", "Ask to join", ms=30000)
         P.see("alice", "bob asks to join", ms=30000)

@@ -22,7 +22,7 @@ class Part(fp.Part):
 def write_down(P, who, words):
     P.click(who, "Write down a decision", ms=20000)
     P.fill(who, "What did you decide?", words)
-    P.click(who, "Write it down")
+    P.click(who, "Record decision")
 
 
 def main():
@@ -71,7 +71,7 @@ def main():
         P.shot("bob", "guestdecide-host")
         # 2. bob's record, once it ends: whose decision it is.
         P.click("bob", "End session")
-        P.click("bob", "End it")
+        P.click("bob", "End session")
         try:
             P.click("bob", "Read the record", ms=30000)
         except Exception:

@@ -74,7 +74,7 @@ fn pairs(v: &[(i64, i64)]) -> Value {
 impl Daemon {
     /// `GET /api/team/days`.
     pub(super) fn page_team_days(&self) -> Result<Value> {
-        let team = self.team_state().ok_or_else(|| anyhow!("This computer is in no team yet."))?;
+        let team = self.team_state().ok_or_else(|| anyhow!("This machine isn't in a team yet."))?;
         let now = util::now_ms();
         let keep_days = self.cfg().activity.keep_days;
         let since = now - i64::from(keep_days) * DAY_MS;

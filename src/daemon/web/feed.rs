@@ -33,7 +33,7 @@ fn branch_at(turns: &[(i64, Option<String>)], at: i64, kind: &str) -> Option<Str
 impl Daemon {
     /// The events after `after` (an id of this computer's activity log; 0 for the first ask, which starts at `since`).
     pub(super) fn page_feed(&self, after: i64, since: i64) -> Result<Value> {
-        let team = self.team_state().ok_or_else(|| anyhow!("This computer is in no team yet."))?;
+        let team = self.team_state().ok_or_else(|| anyhow!("This machine isn't in a team yet."))?;
         let me = self.key.public();
         let here = me.to_string();
         let scope = team.scope(&me);

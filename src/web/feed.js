@@ -77,7 +77,7 @@ function lineEl(r){const go=()=>{if(r.kind==='prompt'||r.kind==='stop')HUD.nav.s
  const li=h('li',{'data-id':r.max,/* (a line goes to its new place as one: its colour with its words) */'data-k':'hap9:'+r.ids[0],cls:'hap9r'+(r.late?' late':'')},h('time',{datetime:new Date(r.at0).toISOString()},C.hm(r.at0)),
   h('i',{cls:'hap9s','aria-hidden':'true'}),h('span',{cls:'hap9c'},said,r.late?h('small',{},`came at ${C.hm(r.told)}, ${where(r)}`):null));
  li.style.setProperty('--who',C.col(r.person));return li}
-function gapEl(g){return h('li',{cls:'hap9g'},h('time',{},C.hm(g.from)),h('span',{},g.why==='restart'?`Huddle on this computer started again; this page heard nothing from ${C.hm(g.from)} to ${C.hm(g.to)}. What it kept of that time is in its place.`:`This page could not reach Huddle from ${C.hm(g.from)} to ${C.hm(g.to)}. What Huddle kept of that time is in its place.`))}
+function gapEl(g){return h('li',{cls:'hap9g'},h('time',{},C.hm(g.from)),h('span',{},g.why==='restart'?`Huddle on this machine restarted; no live updates received from ${C.hm(g.from)} to ${C.hm(g.to)}. Saved events appear in order.`:`Couldn\u2019t reach Huddle from ${C.hm(g.from)} to ${C.hm(g.to)}. Saved events appear in order.`))}
 
 /* ---------- following the newest ---------- */
 const atEnd=()=>!LIST||LIST.scrollHeight-LIST.scrollTop-LIST.clientHeight<6;
@@ -92,21 +92,21 @@ function settle(){if(!LIST)return;const P=cur();if(!P)return;
  note(P)}
 function note(P){if(!NOTE||!P)return;/* the list is let go of as another screen opens: no project is shown then */const n=unseen(P);
  put(NOTE,[h('span',{},...(ui.follow&&!ui.hold?[]
-  :ui.hold&&ui.follow?[n?`Held still while the pointer or keyboard is on it; ${n} new below.`:'']
-  :[n?`${n} new ${n===1?'line':'lines'} since you scrolled up. `:'You scrolled up: new lines wait below. ',D.lnk(n?'Go to them':'Go to the newest',()=>{ui.follow=true;ui.hold=false;LIST.scrollTop=LIST.scrollHeight;ui.seen=newest(P);note(P);LINE9()})]))]);
+  :ui.hold&&ui.follow?[n?`Paused while hovering or focused; ${n} new below.`:'']
+  :[n?`${n} new ${n===1?'event':'events'} since you scrolled up. `:'Scrolled up\u2014new events are below. ',D.lnk(n?'Jump to new':'Jump to latest',()=>{ui.follow=true;ui.hold=false;LIST.scrollTop=LIST.scrollHeight;ui.seen=newest(P);note(P);LINE9()})]))]);
  LINE9()}
 /* the way to the account, at the end of the people's line: how many of its lines are new since it was last in view */
 let GO=null;const LINE9=()=>{const P=cur();if(!P||!GO?.isConnected)return;const n=ui.shown?0:unseen(P),w=n?`, ${n} new`:'',any=rows(P).length||narrowed();GO.hidden=!any;
- if(GO.w9===w)return;GO.w9=w;GO.querySelector('b').textContent='What happened'+w;GO.firstChild.setAttribute('aria-label',`What happened today${w}`)};
+ if(GO.w9===w)return;GO.w9=w;GO.querySelector('b').textContent='Activity'+w;GO.firstChild.setAttribute('aria-label',`Today\u2019s activity${w}`)};
 const goTo=()=>{ui.follow=true;ui.hold=false;SEC?.scrollIntoView({block:'start',behavior:C.still.matches?'auto':'smooth'});settle()};
-F.line=(P,ul)=>{if(P.loose||!HUD.state?.team)return;GO=GO||h('li',{cls:'hap9go'},HUD.kit.act('down',h('b',{},'What happened'),goTo,{key:'hap9:all-today',label:'What happened today'}));ul.append(GO);LINE9()};
+F.line=(P,ul)=>{if(P.loose||!HUD.state?.team)return;GO=GO||h('li',{cls:'hap9go'},HUD.kit.act('down',h('b',{},'Activity'),goTo,{key:'hap9:all-today',label:'Today\u2019s activity'}));ul.append(GO);LINE9()};
 
 /* ---------- what a row of the day does not know by itself ---------- */
 /* silence is said as silence, with when it began: behind what the session says it does */
-F.quiet=s=>s.last_at&&Date.now()-s.last_at>QUIET&&(s.mine||s.online)?h('i',{},`, last news ${/^\d/.test(at9(s.last_at))?'at ':''}${at9(s.last_at)}`):null;
+F.quiet=s=>s.last_at&&Date.now()-s.last_at>QUIET&&(s.mine||s.online)?h('i',{},`, last activity ${/^\d/.test(at9(s.last_at))?'at ':''}${at9(s.last_at)}`):null;
 F.words=s=>{const out=[],V=C.view();if(!V||s.box||s.end)return out;
  const to=new Map;for(const m of V.messages||[])if(m.dir==='sent'&&m.stage==='held'&&m.from_session===s.id)to.set(String(m.to).split('/')[0],m.stage_at||m.at);
- for(const[p,at]of to)out.push(h('span',{},`Your message to ${p} is held on their computer since ${at9(at)}.`));
+ for(const[p,at]of to)out.push(h('span',{},`Your message to ${p} has been held on their machine since ${at9(at)}.`));
  return out};
 
 /* ---------- the section ---------- */
@@ -176,12 +176,12 @@ function paint(){const P=cur();if(!P||!SEC||!SEC.isConnected)return;const keep=L
   LIST.addEventListener('wheel',e=>{if(e.deltaY<0)up()},{passive:true});LIST.addEventListener('keydown',e=>{if(/^(ArrowUp|PageUp|Home)$/.test(e.key))up()});
   const hold=on=>()=>{/* pointed at or focused, the list is in sight, whatever the observer has said yet: what stands at its end is seen */if(on&&!ui.hold&&ui.follow&&atEnd()&&cur())ui.seen=newest(cur());ui.hold=on;if(!on&&ui.follow)settle();else note(cur())};
   LIST.addEventListener('pointerenter',hold(true));LIST.addEventListener('pointerleave',hold(false));LIST.addEventListener('focusin',hold(true));LIST.addEventListener('focusout',e=>{if(!LIST.contains(e.relatedTarget))hold(false)()})}
- ui.painting=true;list9(any?R:[{k:'none',w:P.name+narrowed(),f:()=>h('li',{cls:'hap9e'},narrowed()?`Nothing that happened in ${P.name} today matches what you chose.`:`Nothing happened in ${P.name} today.`)},...R]);
+ ui.painting=true;list9(any?R:[{k:'none',w:P.name+narrowed(),f:()=>h('li',{cls:'hap9e'},narrowed()?`No activity in ${P.name} today matches these filters.`:`No activity in ${P.name} today yet.`)},...R]);
  NOTE=NOTE||h('p',{cls:'hap9t'});
  /* the parts themselves stay where they are: one put in anew loses the keyboard's place and where it was scrolled to */
  quiet(P);
  PICK=PICK||h('div',{cls:'hap9k'});const choose=narrowed()||rows(P).length>MANY;put(PICK,choose?[filters(P)]:[],choose?[...whose(P).flat(),...Object.values(wheres(P)).flat(2)].join('|'):''/* a closed choice does not show what can be chosen */);
- LEFT=LEFT||h('div',{cls:'hap9a'},h('h2',{id:'hap9h'},'What happened today'),PICK,LIST,NOTE);NOTE.hidden=!any;
+ LEFT=LEFT||h('div',{cls:'hap9a'},h('h2',{id:'hap9h'},'Today\u2019s activity'),PICK,LIST,NOTE);NOTE.hidden=!any;
  if(LEFT.parentNode!==SEC)SEC.replaceChildren(LEFT);
  /* the list keeps its place: at the newest while it follows, where the person left it otherwise */
  if(ui.follow&&!ui.hold||wasEnd&&ui.follow)LIST.scrollTop=LIST.scrollHeight;else LIST.scrollTop=keep;

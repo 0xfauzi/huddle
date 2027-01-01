@@ -6,7 +6,7 @@
 <meta name="referrer" content="no-referrer">
 <link rel="stylesheet" href="/a/{{KEY}}/page.css">
 </head><body class="bare">
-<header class="kl9"><h1></h1><p id="where"></p><button id="leave" hidden></button><div id="waits" role="region" aria-label="What waits for you" hidden></div><nav id="zoom" aria-label="Zoom"><button data-z="team">Team</button><button data-z="project">Project</button><button data-z="session">Session</button><button data-z="turn">Turn</button><button data-z="file">File</button><i></i></nav></header>
+<header class="kl9"><h1></h1><p id="where"></p><button id="leave" hidden></button><div id="waits" role="region" aria-label="Waiting for you" hidden></div><nav id="zoom" aria-label="Navigation"><button data-z="team">Team</button><button data-z="project">Project</button><button data-z="session">Session</button><button data-z="turn">Turn</button><button data-z="file">File</button><i></i></nav></header>
 <div id="scroll" tabindex="-1"><main id="map" hidden></main><main id="proj" hidden></main><main id="p9" hidden></main></div><div class="sr" role="status" id="tell"></div>
 <script type="application/json" id="boot" nonce="{{NONCE}}">{{BOOT}}</script>
 <script nonce="{{NONCE}}">
@@ -16,7 +16,7 @@ try{window.history.replaceState(null,'',location.pathname)}catch(e){}
 {const c=JSON.parse(document.getElementById('boot').textContent).back?.code,k='huddle.again';let r={};try{r=JSON.parse(sessionStorage.getItem(k)||'{}')}catch(e){}let loud=false;
 addEventListener('error',e=>{if(e.target?.tagName!=='SCRIPT'||loud)return;loud=true;document.documentElement.dataset.gone='1';const n=(r.tries||0)+1;
 if(c&&n<3){try{sessionStorage.setItem(k,JSON.stringify({...r,code:c,at:Date.now(),tries:n}))}catch(e){}location.reload();return}
-addEventListener('load',()=>{/* (what was drawn of it stands under no sentence) */for(const e of document.querySelectorAll('header,#scroll'))e.hidden=true;const p=document.createElement('p');p.setAttribute('role','alert');p.style.cssText='position:fixed;left:28px;top:28px;max-width:560px;margin:0;font-size:19px;line-height:26px;font-weight:500';p.textContent='Part of this page did not load, so it cannot work. Close it, then open Huddle again.';document.body.append(p)})},true)}
+addEventListener('load',()=>{/* (what was drawn of it stands under no sentence) */for(const e of document.querySelectorAll('header,#scroll'))e.hidden=true;const p=document.createElement('p');p.setAttribute('role','alert');p.style.cssText='position:fixed;left:28px;top:28px;max-width:560px;margin:0;font-size:19px;line-height:26px;font-weight:500';p.textContent='Part of this page failed to load. Close this tab and reopen Huddle.';document.body.append(p)})},true)}
 </script>
 <script src="/a/{{KEY}}/api.js" nonce="{{NONCE}}"></script>
 <script src="/a/{{KEY}}/page.js" nonce="{{NONCE}}"></script>

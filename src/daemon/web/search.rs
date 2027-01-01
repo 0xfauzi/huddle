@@ -132,12 +132,12 @@ impl Daemon {
         let limit = ask.limit.unwrap_or(LIMIT).clamp(1, MAX_LIMIT);
         let kind = ask.kind.as_deref();
         if kind.is_some_and(|k| !matches!(k, "turn" | "change" | "message")) {
-            bail!("A search finds turns, changes or messages: there is no other kind.");
+            bail!("Search kind must be turn, change, or message.");
         }
         if let (Some(f), Some(t)) = (ask.from, ask.to)
             && t <= f
         {
-            bail!("A search's period has to end after it begins.");
+            bail!("End time must be after start time.");
         }
         let clean = |o: &Option<String>| o.as_deref().map(str::trim).filter(|s| !s.is_empty()).map(str::to_string);
         let (person, repo, branch, file, session) =
@@ -158,9 +158,9 @@ impl Daemon {
             Some(name) => match mine.iter().find(|p| p.name == name) {
                 Some(p) => Some(p.clone()),
                 None if team.as_ref().is_some_and(|t| t.project(name).is_ok()) => {
-                    bail!("You are not in {name}: only its people can search it.")
+                    bail!("You're not a member of {name}, so you can't search it.")
                 }
-                None => bail!("There is no project called {name} in your team."),
+                None => bail!("Project {name} doesn't exist in your team."),
             },
         };
         let scope = team.as_ref().map(|t| t.scope(&me));

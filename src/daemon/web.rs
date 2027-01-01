@@ -621,8 +621,9 @@ fn said_no(e: anyhow::Error) -> Response {
 }
 
 /// Said on a page an agent's program opened, for anything it would do in the person's name.
-pub(super) const AGENT_PAGE: &str = "This page was opened by a program an agent started, so it only shows. To act, open \
-                                     Huddle yourself: from your applications, or with huddle page in your own terminal.";
+pub(super) const AGENT_PAGE: &str = "This page was opened by a process an agent started, so it is read-only. To make \
+                                     changes, open Huddle yourself from your applications or by running `huddle page` \
+                                     in your own terminal.";
 
 /// Marks the launch `file` as asked for by a program an agent started: the page it opens only shows.
 pub(super) fn launch_by_agent(w: &mut Web, file: &str, why: String) {
@@ -639,8 +640,8 @@ pub(super) fn link_by_agent(w: &mut Web, code: &str, why: String) {
 }
 
 /// How a person opens their page again, said where a launch cannot be claimed.
-const AGAIN: &str = "Open Huddle again the way you opened it before, from your applications or with huddle page: \
-                     each time gives a new page, and nothing you did is lost.";
+const AGAIN: &str = "Reopen Huddle from your applications or run huddle page — you'll get a fresh tab, and none of \
+                     your work is lost.";
 
 /// The look of Huddle's few pages of its own (the launch page, an address refused, a page that cannot open, a reload):
 /// the page's type, colours, underlined field and pill button, in a style block of their own, with the two fonts in
@@ -724,17 +725,17 @@ fn notice(status: StatusCode, h1: &str, text: &str) -> Response {
 fn again_page(nonce: &str) -> String {
     let grace = PAGE_GRACE_MS;
     let body = format!(
-        "<div id=\"w\" hidden><p>A Huddle page opens once, from Huddle, so its address does not open another tab. \
-         Go back to the tab where your Huddle page is open.</p>\n<p>{}</p></div>\n<form method=\"post\" \
-         action=\"/claim\" id=\"f\" hidden><input type=\"hidden\" name=\"again\" id=\"c\"></form>\n",
+        "<div id=\"w\" hidden><p>Each Huddle tab opens with a one-time launch link, so copying the URL won&#8217;t \
+         open another tab. Switch back to your existing Huddle tab instead.</p>\n<p>{}</p></div>\n<form \
+         method=\"post\" action=\"/claim\" id=\"f\" hidden><input type=\"hidden\" name=\"again\" id=\"c\"></form>\n",
         said(AGAIN)
     );
     let script = format!(
         "let r=null;try{{r=JSON.parse(sessionStorage.getItem('huddle.again')||'null')}}catch(e){{}}\
          const c=r&&typeof r.code==='string'&&/^[0-9a-f]{{32}}$/.test(r.code)&&Date.now()-r.at<{grace}?r.code:null;\
          if(c){{document.getElementById('c').value=c;document.getElementById('f').submit()}}\
-         else{{sessionStorage.removeItem('huddle.again');document.querySelector('h1').textContent='This address \
-         opens no page by itself.';document.getElementById('w').hidden=false}}"
+         else{{sessionStorage.removeItem('huddle.again');document.querySelector('h1').textContent='This URL can\u{2019}t \
+         be opened directly.';document.getElementById('w').hidden=false}}"
     );
     small_page(nonce, "", &body, &script)
 }
@@ -754,11 +755,11 @@ fn again_response() -> Response {
 fn launch_page(nonce: &str) -> String {
     let minutes = LINK_MS / 60_000;
     let body = format!(
-        "<p id=\"say\">Paste the code <code>huddle page</code> printed, or the whole address.</p>\n\
-         <form method=\"post\" action=\"/claim\" id=\"f\"><label for=\"c\">Code or address</label>\
+        "<p id=\"say\">Paste the launch code or full URL printed by <code>huddle page</code>.</p>\n\
+         <form method=\"post\" action=\"/claim\" id=\"f\"><label for=\"c\">Launch code or URL</label>\
          <input id=\"c\" name=\"code\" autocomplete=\"off\" spellcheck=\"false\" maxlength=\"600\" required>\
-         <div class=\"row\"><button>Open</button></div></form>\n<p class=\"m\">Run <code>huddle page</code> where \
-         Huddle runs. It prints an address that opens your page, and its code. A code works once, for {minutes} \
+         <div class=\"row\"><button>Open</button></div></form>\n<p class=\"m\">Run <code>huddle page</code> on the \
+         machine running Huddle to print a launch URL and code. Each code works once and expires after {minutes} \
          minutes.</p>\n"
     );
     // A pasted address is cut down to its code here, and in `web_claim`, so either way works.
@@ -767,8 +768,8 @@ fn launch_page(nonce: &str) -> String {
          const m=/^#c=([0-9a-f]{32})$/.exec(location.hash);\
          if(location.hash)history.replaceState(null,'',location.pathname);\
          f.onsubmit=()=>{const k=code(c.value);if(k)c.value=k.toLowerCase()};\
-         if(m){document.getElementById('say').textContent='Opening your Huddle page\\u2026';c.value=m[1];f.submit()}";
-    small_page(nonce, "Open your Huddle page.", &body, script)
+         if(m){document.getElementById('say').textContent='Opening Huddle\\u2026';c.value=m[1];f.submit()}";
+    small_page(nonce, "Open Huddle", &body, script)
 }
 
 /// The launch page's response: its own policy (its form posts here; its referrer policy lets the browser send this
@@ -788,21 +789,21 @@ fn not_this_address(host: &str) -> Response {
     let line = esc(&format!("huddle up --origin https://{host}"));
     let host = esc(host);
     let body = format!(
-        "<p>If this address is Huddle&#8217;s alone (its own host name, such as an app subdomain of your workspace \
-         product), tell Huddle once, in a terminal where it runs:</p>\n<pre id=\"l\">{line}</pre>\n<div \
-         class=\"row\"><button id=\"c\" type=\"button\">Copy the line</button></div>\n<p class=\"m\">If Huddle runs \
-         already, it starts again to answer there. Write http:// if your browser shows http. Then open this address \
-         again.</p>\n<p class=\"m\">Never give it an address other pages share, such as your workspace product&#8217;s \
-         own dashboard with Huddle under a path: every page there could then act as Huddle&#8217;s. Through a \
-         forwarded port, open it at localhost instead.</p>\n"
+        "<p>If this hostname is dedicated to Huddle (for example, an app subdomain on your cloud workspace), allow it \
+         once in a terminal where Huddle is running:</p>\n<pre id=\"l\">{line}</pre>\n<div \
+         class=\"row\"><button id=\"c\" type=\"button\">Copy command</button></div>\n<p class=\"m\">If Huddle is \
+         already running, it will restart with the new origin. Use <code>http://</code> if your browser shows HTTP, \
+         then reload this page.</p>\n<p class=\"m\">Never allow a hostname shared with other web apps (such as a \
+         workspace dashboard serving Huddle under a subpath), or other pages on that origin could act as Huddle. If \
+         you&#8217;re using port forwarding, open <code>localhost</code> instead.</p>\n"
     );
     let script = "document.getElementById('c').onclick=e=>{const t=document.getElementById('l').textContent;\
          navigator.clipboard?.writeText(t).then(()=>{e.target.textContent='Copied'},()=>{e.target.textContent=\
-         'Select the line and copy it'})}";
+         'Select and copy the command'})}";
     small_response(
         StatusCode::FORBIDDEN,
         &nonce,
-        small_page(&nonce, &format!("Huddle does not answer to {host} yet."), &body, script),
+        small_page(&nonce, &format!("Huddle isn\u{2019}t configured for {host} yet."), &body, script),
         false,
     )
 }
@@ -1415,7 +1416,7 @@ impl Daemon {
                 }
                 // A person's browser posting a launch is told how to open it again.
                 if parts.method == Method::POST && parts.uri.path() == "/claim" {
-                    return notice(s, "This page cannot open.", AGAIN);
+                    return notice(s, "Couldn't open Huddle.", AGAIN);
                 }
                 return refuse(s);
             }
@@ -1518,8 +1519,8 @@ impl Daemon {
         if again.is_none() && code.is_none() {
             return notice(
                 StatusCode::FORBIDDEN,
-                "This is not a code Huddle gave.",
-                &format!("A code is the 32 letters and digits after #c= in the address huddle page printed. {AGAIN}"),
+                "Invalid launch code.",
+                &format!("A launch code is the 32 hex characters after #c= in the URL printed by huddle page. {AGAIN}"),
             );
         }
         let now = now_ms();
@@ -1553,9 +1554,8 @@ impl Daemon {
                         Ok((token, key, None, (None, None), back, true))
                     }
                     None => Err((
-                        "This page closed.",
-                        "It was closed too long ago to come back by itself (half a minute), or Huddle started again \
-                         since. AGAIN",
+                        "This session expired.",
+                        "This tab was closed for more than 30 seconds, or Huddle restarted since it was opened. AGAIN",
                     )),
                 }
             } else {
@@ -1563,8 +1563,8 @@ impl Daemon {
                 let state = w.launches.get(&code).map(|l| (l.claimed.clone(), now - l.at < LAUNCH_MS));
                 match state {
                     _ if w.pages.len() >= MAX_PAGES => Err((
-                        "Too many Huddle pages are open.",
-                        "Too many Huddle pages are open on this computer. Close one, then open Huddle again.",
+                        "Too many Huddle tabs open.",
+                        "Too many Huddle tabs are open on this machine. Close one and try again.",
                     )),
                     Some((None, true)) => {
                         let (token, key) = (random_hex(), random_hex());
@@ -1580,15 +1580,15 @@ impl Daemon {
                     Some((Some(t), _)) => {
                         dropped = w.pages.remove(&t).map(|p| p.conn);
                         Err((
-                            "This code was used once already.",
-                            "A Huddle page opens once from each code, and the page it opened was closed, in case it \
-                             was not yours. AGAIN",
+                            "Launch code already used.",
+                            "Each launch code works only once. As a precaution, the tab opened with it has been \
+                             closed. AGAIN",
                         ))
                     }
-                    Some((None, false)) => Err(("This code is too old.", "AGAIN")),
+                    Some((None, false)) => Err(("Launch code expired.", "AGAIN")),
                     None => Err((
-                        "This code opens no page now.",
-                        "It was used already, or it is from before Huddle last started. AGAIN",
+                        "Launch code invalid or expired.",
+                        "It was already used, or Huddle has restarted since it was generated. AGAIN",
                     )),
                 }
             }

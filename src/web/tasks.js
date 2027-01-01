@@ -83,24 +83,24 @@ T.section=(P,g)=>{const L=LIST.get(P.name);if(!L){load(P.name);return null}fille
  /* someone came into the project or left it: what its tasks say changes with it */const pk=(vp?.people||[]).map(q=>q.name+(q.online?'+':'')).join();if(PEOPLE.get(P.name)!==pk){const was=PEOPLE.has(P.name);PEOPLE.set(P.name,pk);if(was)load(P.name,1)}
  /* nothing asked for: nothing is said of it (docs/look.md) */if(!(L.tasks||[]).length&&!L.error)return null;
  const sm=g.sm;
- const sec=h('section',{cls:'tsk9'+(sm?' sm':''),id:'tasks9','aria-label':'Work asked for'});if(!sm)sec.style.setProperty('--tskc',`${Math.round(g.cw-14-X1-5-24)}px ${SW}px ${g.right-34}px`);
+ const sec=h('section',{cls:'tsk9'+(sm?' sm':''),id:'tasks9','aria-label':'Tasks'});if(!sm)sec.style.setProperty('--tskc',`${Math.round(g.cw-14-X1-5-24)}px ${SW}px ${g.right-34}px`);
  const all=L.tasks||[];
  /* the filter: by person, repository, branch; offered only where there is a choice */
  const people=[...new Set(all.flatMap(t=>[t.from,t.to]))].sort(),repos=[...new Set(all.map(t=>t.repo).filter(Boolean))].sort(),branches=[...new Set(all.map(t=>t.branch).filter(Boolean))].sort(),chosen=ui.who!=='Anyone'||ui.repo!=='Any repository'||ui.branch!=='Any branch',many=all.length>6||chosen;
  const show=all.filter(t=>(ui.who==='Anyone'||t.from===ui.who||t.to===ui.who||ui.who==='You'&&(you(t.from)||you(t.to)))&&(ui.repo==='Any repository'||t.repo===ui.repo)&&(ui.branch==='Any branch'||t.branch===ui.branch));
- sec.append(h('h2',{},'Work asked for'));
+ sec.append(h('h2',{},'Tasks'));
  /* the filters stand open: the people in their colours, one of a few; a list only where there are many */
  const K=HUD.kit,few=(key,label,at,any,L,set)=>L.length+1<=4?K.one({key,label,opts:[[any,any],...L.map(x=>[x,x])],at,set}):K.list({label,opts:[any,...L].map(x=>[x,x]),at,set}),filt=[];
- /* (what a few rows show at once needs no choosing) */if(many&&people.length>2){const ps=[...people.filter(you),...people.filter(p=>!you(p))],cur=ui.who==='You'?people.find(you):ui.who;filt.push(K.who({key:'tsk:who:'+P.name,label:'Whose work',people:ps,on:new Set(ui.who==='Anyone'?[]:[cur]),set:(p,x)=>{ui.who=x?(you(p)?'You':p):'Anyone';C.redraw()},say:p=>you(p)?'You':p}))}
+ /* (what a few rows show at once needs no choosing) */if(many&&people.length>2){const ps=[...people.filter(you),...people.filter(p=>!you(p))],cur=ui.who==='You'?people.find(you):ui.who;filt.push(K.who({key:'tsk:who:'+P.name,label:'Person',people:ps,on:new Set(ui.who==='Anyone'?[]:[cur]),set:(p,x)=>{ui.who=x?(you(p)?'You':p):'Anyone';C.redraw()},say:p=>you(p)?'You':p}))}
  if(many&&repos.length>1)filt.push(few('tsk:repo:'+P.name,'Repository',ui.repo,'Any repository',repos,v=>{ui.repo=v;C.redraw()}));
  if(many&&branches.length>1)filt.push(few('tsk:branch:'+P.name,'Branch',ui.branch,'Any branch',branches,v=>{ui.branch=v;C.redraw()}));
  if(filt.length)sec.append(h('div',{cls:'tsk9s tsk9f'},...filt));
- if(L.error)sec.append(D.say(`Huddle could not read the work asked for: ${L.error}`));
- if(all.length&&!show.length)sec.append(h('p',{cls:'tsk9e'},'Nothing asked for matches. ',HUD.kit.act('x','Show all of it',()=>{ui.who='Anyone';ui.repo='Any repository';ui.branch='Any branch';C.redraw()},{key:'tsk:all:'+P.name})));
+ if(L.error)sec.append(D.say(`Couldn\u2019t load tasks: ${L.error}`));
+ if(all.length&&!show.length)sec.append(h('p',{cls:'tsk9e'},'No matching tasks. ',HUD.kit.act('x','Clear filters',()=>{ui.who='Anyone';ui.repo='Any repository';ui.branch='Any branch';C.redraw()},{key:'tsk:all:'+P.name})));
  /* (what someone who left the project had stands apart: it waits for nobody, and only cancelling it is left) */const gone=show.filter(t=>t.left&&!SETTLED.has(t.state)),live=show.filter(t=>!gone.includes(t)),wait=live.filter(t=>t.draft||(t.mine==='for_me'&&t.state==='asked')),open=live.filter(t=>!wait.includes(t)&&(t.state==='asked'||t.state==='taken')),blocked=live.filter(t=>!wait.includes(t)&&t.state==='blocked'),done=live.filter(t=>SETTLED.has(t.state));
  for(const t of [...wait,...open,...blocked,...gone,...(ui.doneAll?done:done.slice(0,5))]){sec.append(row(t,g));if(ui.open===t.id)sec.append(detail(t))}
  /* the last few settled; the rest behind one press */const hid=done.length-5;
- if(hid>0)sec.append(h('p',{cls:'tsk9s more'},ui.doneAll?HUD.kit.act('up','The last five',()=>{ui.doneAll=false;C.redraw()},{key:'tsk:more:'+P.name,label:'Show the last five'}):HUD.kit.act('down',`${hid} more`,()=>{ui.doneAll=true;C.redraw()},{key:'tsk:more:'+P.name,label:`Show ${hid} more, done, declined or cancelled`})));
+ if(hid>0)sec.append(h('p',{cls:'tsk9s more'},ui.doneAll?HUD.kit.act('up','Show last 5',()=>{ui.doneAll=false;C.redraw()},{key:'tsk:more:'+P.name,label:'Show last 5'}):HUD.kit.act('down',`${hid} more`,()=>{ui.doneAll=true;C.redraw()},{key:'tsk:more:'+P.name,label:`Show ${hid} more completed, declined, or cancelled`})));
  return sec};
 /* beside the project's people: asking someone for work, and handing over. Alone in it, nobody can be asked */
 T.line=(P,ul)=>{const others=(C.view()?.projects?.find(p=>p.name===P.name)?.people||[]).filter(q=>!q.me).map(q=>q.name);if(!others.length||P.loose)return;
@@ -122,13 +122,13 @@ function row(t,g){const open=ui.open===t.id;
 /* (one kind of apostrophe on the page: the daemon's lines are also the command line's) */
 const q9=x=>String(x||'').replace(/'/g,'\u2019');
 function stateWords(t){
- if(t.left)return`${q9(t.left)}. ${SETTLED.has(t.state)?'':'Nothing more comes or goes for it.'}`;
+ if(t.left)return`${q9(t.left)}. ${SETTLED.has(t.state)?'':'No further updates will be sent or received.'}`;
  return q9(t.line)}
 /* how old the news is, and whether the other side can be reached to hear more */
 function news(t){if(t.draft)return null;const other=you(t.to)?t.from:t.to,out=[];
- if(!SETTLED.has(t.state)){if(t.away!=null&&t.arrived)out.push(`${other}\u2019s computer is away${t.away>0?' since '+D.when(t.away):''}: this is the last news from it.`);
-  else if(Date.now()-t.news>3*3600e3)out.push(`No news for ${ago(t.news).replace(' ago','')}.`);
-  else if(Date.now()-t.news>600e3)out.push(`Last news ${ago(t.news)}.`)}
+ if(!SETTLED.has(t.state)){if(t.away!=null&&t.arrived)out.push(`${other}\u2019s machine is offline${t.away>0?' since '+D.when(t.away):''} \u2014 showing last known status.`);
+  else if(Date.now()-t.news>3*3600e3)out.push(`No updates for ${ago(t.news).replace(' ago','')}.`);
+  else if(Date.now()-t.news>600e3)out.push(`Last update ${ago(t.news)}.`)}
  return out.length?h('small',{},out.join(' ')):null}
 /* one filled button on the screen: the first thing that waits for this person; the others are drawn open */
 /* what this person can do: the one asked takes, says how it goes, blocked, the result, or declines; the asker cancels */
@@ -137,40 +137,40 @@ function acts(t){const can=new Set(t.can||[]),A=ui.ans?.id===t.id?ui.ans:null;
  const out=[],say=(k,w)=>()=>{ui.more=null;ui.ans={id:t.id,kind:k,words:'',label:w};C.redraw();requestAnimationFrame(()=>C.$(`#tka9`)?.focus())};
  /* drawn as icons with a short word: what one would do next stands first, the other answers beside it, all in view (at most four: none behind a press, docs/look.md) */
  const K=HUD.kit,k=w=>`tsk:${t.id}:${w}`,open=()=>filled++>0;
- const A9={result:()=>K.act('ok','Result',say('result','The result'),{key:k('result'),label:'Give the result'}),progress:()=>K.act('msg','How it goes',say('progress','How it goes'),{key:k('progress'),label:'Say how it goes'}),
-  blocked:()=>K.act('hold','Blocked',say('blocked','What blocks it'),{key:k('blocked')}),decline:()=>K.act('no','Decline',say('decline','Why, if you want to say'),{key:k('decline')})};
+ const A9={result:()=>K.act('ok','Result',say('result','Result'),{key:k('result'),label:'Submit result'}),progress:()=>K.act('msg','Update',say('progress','Progress update'),{key:k('progress'),label:'Post an update'}),
+  blocked:()=>K.act('hold','Blocked',say('blocked','What\u2019s blocking it?'),{key:k('blocked')}),decline:()=>K.act('no','Decline',say('decline','Reason (optional)'),{key:k('decline')})};
  if(t.state!=='asked'&&can.has('result')){const blocked=t.state==='blocked',first=blocked?A9.progress():A9.result();
   const rest=[blocked?A9.result():A9.progress(),blocked?null:A9.blocked(),A9.decline()].filter(Boolean);
   out.push(first,...rest)}
- if(can.has('send'))out.push(K.btn('up','Read and send',()=>openDraft(t),{key:k('send'),open:open()}),K.ib('bin','Do not send',()=>act({act:'discard',id:t.id},()=>C.say('The handover was not sent, and is gone.')),{key:k('discard'),cls:'q'}));
- if(can.has('take'))out.push(K.btn('hand','Take it',()=>act({act:'answer',id:t.id,kind:'take',words:''}),{key:k('take'),open:open()}));
+ if(can.has('send'))out.push(K.btn('up','Review & send',()=>openDraft(t),{key:k('send'),open:open()}),K.ib('bin','Discard',()=>act({act:'discard',id:t.id},()=>C.say('Handover discarded.')),{key:k('discard'),cls:'q'}));
+ if(can.has('take'))out.push(K.btn('hand','Accept',()=>act({act:'answer',id:t.id,kind:'take',words:''}),{key:k('take'),open:open()}));
  if(can.has('decline')&&t.state==='asked')out.push(A9.decline());
- if(blockedMine(t)&&HUD.screens.write?.toPerson)out.push(K.btn('msg',`Answer ${t.to}`,()=>answer(t),{key:k('answer'),open:open()}));
- else if(t.unread)out.push(K.act('see','Seen',()=>read(t),{key:k('seen'),label:`Seen: ${t.title}`}));
- /* it cannot reach them as a task: as a message it does */if(t.old&&HUD.screens.write?.toPerson)out.push(K.btn('msg',`Write to ${t.to}`,()=>{read(t);tell(t)},{key:k('tell'),open:open()}));
- if(can.has('cancel'))out.push(K.act('x','Cancel it',()=>act({act:'answer',id:t.id,kind:'cancel',words:''}),{key:k('cancel')}));
+ if(blockedMine(t)&&HUD.screens.write?.toPerson)out.push(K.btn('msg',`Reply to ${t.to}`,()=>answer(t),{key:k('answer'),open:open()}));
+ else if(t.unread)out.push(K.act('see','Seen',()=>read(t),{key:k('seen'),label:`Mark seen: ${t.title}`}));
+ /* it cannot reach them as a task: as a message it does */if(t.old&&HUD.screens.write?.toPerson)out.push(K.btn('msg',`Message ${t.to}`,()=>{read(t);tell(t)},{key:k('tell'),open:open()}));
+ if(can.has('cancel'))out.push(K.act('x','Cancel',()=>act({act:'answer',id:t.id,kind:'cancel',words:''}),{key:k('cancel')}));
  if(ui.err&&ui.errFor===t.id)out.push(h('p',{cls:'tsk9err',role:'alert'},ui.err));
  return out.length?h('div',{cls:'tsk9b'},out):null}
 function answerForm(t,A){const need=A.kind!=='decline',ta=h('textarea',{id:'tka9',cls:'f9 sm tsk9t',rows:'2',maxlength:'1000','aria-label':A.label,placeholder:A.label});ta.value=A.words;
  const go=()=>{const w=A.words.trim();if(need&&!w){ta.focus();return}act({act:'answer',id:t.id,kind:A.kind,words:w},()=>{ui.ans=null})};
- const sb=D.btn(A.kind==='decline'?'Decline it':A.kind==='result'?'Give it':'Send',go,'k'+(need&&!A.words.trim()?' idle':''));
+ const sb=D.btn(A.kind==='decline'?'Decline':A.kind==='result'?'Submit':'Send',go,'k'+(need&&!A.words.trim()?' idle':''));
  ta.oninput=()=>{A.words=ta.value;sb.classList.toggle('idle',need&&!ta.value.trim())};ta.onkeydown=e=>{e.stopPropagation();if(e.key==='Enter'&&(e.metaKey||e.ctrlKey)){e.preventDefault();go()}if(e.key==='Escape'){ui.ans=null;C.redraw()}};
- return h('div',{cls:'tsk9w'},ta,h('div',{cls:'tsk9b'},sb,HUD.kit.act('no','Not now',()=>{ui.ans=null;C.redraw()},{key:'tsk:ansno'})),
-  h('small',{},A.kind==='result'?`${t.from} sees it, and the task is done.`:`${t.from} sees what you write.`),ui.err?h('p',{cls:'tsk9err',role:'alert'},ui.err):null)}
+ return h('div',{cls:'tsk9w'},ta,h('div',{cls:'tsk9b'},sb,HUD.kit.act('no','Cancel',()=>{ui.ans=null;C.redraw()},{key:'tsk:ansno'})),
+  h('small',{},A.kind==='result'?`${t.from} sees this, and the task is marked done.`:`${t.from} sees what you write.`),ui.err?h('p',{cls:'tsk9err',role:'alert'},ui.err):null)}
 
 /* the whole task, under its row: every word that was asked, and what happened, oldest first */
 function detail(t){const F=FULL.get(t.id)||t,H=F.handover;
  const part=(k,v)=>v&&String(v).trim()?[h('h4',{},k),h('p',{cls:'tsk9x'},v)]:null;
- const box=h('div',{cls:'tsk9o','aria-label':'The whole task'},
+ const box=h('div',{cls:'tsk9o','aria-label':'Task details'},
   part('Goal',F.goal),part('Done when',F.done_when),
   H?[part('Decisions made',H.decisions),part('Where',[F.repo,F.branch,H.revision?H.revision.slice(0,12):''].filter(Boolean).join(' \u00b7 ')),part('What remains',H.remaining),part('Tests run',H.tests),H.files?.length?[h('h4',{},'Files'),h('ul',{cls:'tsk9f'},H.files.map(f=>h('li',{cls:'mono'},f)))]:null]:null,
   F.elsewhere?h('p',{cls:'tsk9err'},F.elsewhere):null,
-  F.task?h('p',{cls:'tsk9s'},'It goes with ',D.lnk('the task it hands over',()=>{ui.open=F.task;loadFull(F.task);C.redraw()}),'.'):null,
+  F.task?h('p',{cls:'tsk9s'},'Linked to ',D.lnk('the task it hands over',()=>{ui.open=F.task;loadFull(F.task);C.redraw()}),'.'):null,
   sessLink(F),
-  F.events?h('ol',{cls:'tsk9h2'},F.events.filter(e=>e.kind!=='arrived'||true).map(e=>h('li',{cls:e.counted?'':'off'},h('span',{},D.when(e.at)),' ',...(e.kind==='arrived'?[`It reached ${you(e.by)?'your':e.by+'\u2019s'} computer.`]:[h('b',{},e.agent?`${you(e.by)?'Your':e.by+'\u2019s'} ${e.agent}`:Nm(e.by)),' ',said(e)]),e.counted?null:h('small',{},' (after it was settled: not counted)')))):null,
-  h('p',{cls:'tsk9s'},'A task gives no right: taking it approves, drives and watches nothing.'));
+  F.events?h('ol',{cls:'tsk9h2'},F.events.filter(e=>e.kind!=='arrived'||true).map(e=>h('li',{cls:e.counted?'':'off'},h('span',{},D.when(e.at)),' ',...(e.kind==='arrived'?[`Reached ${you(e.by)?'your':e.by+'\u2019s'} machine.`]:[h('b',{},e.agent?`${you(e.by)?'Your':e.by+'\u2019s'} ${e.agent}`:Nm(e.by)),' ',said(e)]),e.counted?null:h('small',{},' (after completion \u2014 not counted)')))):null,
+  h('p',{cls:'tsk9s'},'Tasks don\u2019t grant permissions \u2014 accepting one doesn\u2019t let anyone approve, drive, or watch sessions.'));
  return box}
-const said=e=>{const w=e.words?': '+e.words:'.';return{arrived:'reached their computer.',take:'took it.',decline:'declined it'+w,progress:'said how it goes'+w,blocked:'is blocked'+w,result:'gave the result'+w,cancel:'cancelled it.',refused:'could not take it'+w}[e.kind]||e.kind+w};
+const said=e=>{const w=e.words?': '+e.words:'.';return{arrived:'reached their machine.',take:'accepted it.',decline:'declined it'+w,progress:'posted an update'+w,blocked:'is blocked'+w,result:'submitted the result'+w,cancel:'cancelled it.',refused:'couldn\u2019t accept it'+w}[e.kind]||e.kind+w};
 /* the sessions it came from and is for, where this page has them */
 function sessLink(F){const V=C.view()?.sessions||[],L=[];
  const a=F.from_session&&V.find(s=>s.person===F.from&&s.id===F.from_session),b=F.to_session&&V.find(s=>s.person===F.to&&s.id===F.to_session);
@@ -198,15 +198,15 @@ const TALL=new Map();function form(P,others){const f=ui.form,hand=f.kind==='hand
  const fld=(key,label,o={})=>{const ta=h(o.one?'input':'textarea',{cls:'f9 '+(o.one&&key==='title'?'mid':o.one?'sm':'sm tsk9t'),'aria-label':label,'data-k':'f:'+label,maxlength:String(o.max||2000),placeholder:o.ph||'',rows:o.one?null:'1',spellcheck:'false'});ta.value=f[key];
   ta.oninput=()=>{f[key]=ta.value;grow(ta);const b=C.$('#ask9 .tsk9b .k');if(b)b.classList.toggle('idle',!f.title.trim());const n=C.$('#ask9 .tsk9n');if(n)n.hidden=!!f.title.trim()};ta.onkeydown=e=>{e.stopPropagation();/* closes as in every panel: what was typed is there again when it opens */if(e.key==='Escape'&&!e.isComposing){e.preventDefault();C.closeSide()}};/* as high as it was, so that a redraw moves nothing below it */if(TALL.has(key))ta.style.height=TALL.get(key);requestAnimationFrame(()=>{grow(ta);TALL.set(key,ta.style.height)});
   return h('label',{cls:'tsk9q'},h('span',{},label),ta)};
- const more={done:()=>fld('done','Done when',{max:800,ph:'How you will both know'}),decisions:()=>fld('decisions','Decisions made'),remaining:()=>fld('remaining','What remains'),tests:()=>fld('tests','Tests run'),files:()=>fld('files','Files, one a line',{rows:3,max:8200}),repo:()=>fld('repo','Repository',{one:1,max:200}),branch:()=>fld('branch','Branch',{one:1,max:200}),revision:()=>fld('revision','Revision',{one:1,max:64})},
+ const more={done:()=>fld('done','Done when',{max:800,ph:'Acceptance criteria'}),decisions:()=>fld('decisions','Decisions made'),remaining:()=>fld('remaining','What remains'),tests:()=>fld('tests','Tests run'),files:()=>fld('files','Files (one per line)',{rows:3,max:8200}),repo:()=>fld('repo','Repository',{one:1,max:200}),branch:()=>fld('branch','Branch',{one:1,max:200}),revision:()=>fld('revision','Revision',{one:1,max:64})},
   open9=k=>f.show.includes(k),rest=EXTRA.filter(k=>!open9(k)),/* (what goes is all in sight: what Huddle filled in is said in a line until its fields stand open) */from=rest.filter(k=>/^(repo|branch|revision)$/.test(k)&&f[k].trim()).map(k=>h('b',{},k==='revision'?f[k].trim().slice(0,10):f[k].trim()));
- return h('div',{id:'ask9',/* the handover being read is drawn: the header's line does not repeat it (told.js) */...(f.draft?{'data-fy':'task:'+f.draft}:{})},h('h2',{},hand?'Hand over':'Ask for work'),
-  h('p',{cls:'ask9to'},hand?'Hand your work over to ':'Ask ',f.draft?h('b',{},to):others.length<2?h('b',{},to):D.pick(to,others,v=>{f.to=v;f.sess='';C.redraw()},'To'),f.draft?null:[sess.length?[', in ',D.pick((S.find(x=>x[0]===f.sess)||S[0])[1],S,v=>{f.sess=v;C.redraw()},'Session')]:null],'.'),
-  fld('title','Title',{one:1,max:120,ph:hand?'What you hand over':'What you ask for'}),fld('goal','Goal',{ph:'What it is for'}),hand?null:more.done(),
-  hand?[EXTRA.filter(k=>open9(k)).map(k=>more[k]()),!f.more&&from.length?h('p',{cls:'tsk9s from9'},'From ',...from.flatMap((x,i)=>i?[', ',x]:[x]),'.'):null,!rest.length?null:f.more?h('div',{cls:'more9f'},rest.map(k=>more[k]())):HUD.kit.act('plus','Add decisions, tests and files',()=>{f.more=true;C.redraw();requestAnimationFrame(()=>C.$('#ask9 .more9f :is(input,textarea)')?.focus())},{key:'tsk:more:add',more:'false'})]:null,
-  ui.busy?h('div',{cls:'tsk9b tsk9g'},D.reach({key:'tsk:going',to,w:Math.min(360,D.width()-32),stub:true,gap:114,from:{...ui.went,dy:0,ago:performance.now()-(ui.went?.t||0)}}),h('p',{cls:'as',role:'status'},`On its way to ${to}`)):[h('div',{cls:'tsk9b'},D.btn(`Send to ${to}`,send,'k'+(ok?'':' idle')),HUD.kit.act('no',f.draft?'Not now':'Do not send',()=>{ui.form=null;ui.err=null;C.closeSide()},{key:'tsk:no'})),
-   h('p',{cls:'as tsk9n',hidden:ok},'It needs a title first.')],ui.err?h('p',{cls:'tsk9err',role:'alert'},ui.err):null,
+ return h('div',{id:'ask9',/* the handover being read is drawn: the header's line does not repeat it (told.js) */...(f.draft?{'data-fy':'task:'+f.draft}:{})},h('h2',{},hand?'Hand over':'Assign task'),
+  h('p',{cls:'ask9to'},hand?'Hand over to ':'Assign to ',f.draft?h('b',{},to):others.length<2?h('b',{},to):D.pick(to,others,v=>{f.to=v;f.sess='';C.redraw()},'To'),f.draft?null:[sess.length?[', in ',D.pick((S.find(x=>x[0]===f.sess)||S[0])[1],S,v=>{f.sess=v;C.redraw()},'Session')]:null],'.'),
+  fld('title','Title',{one:1,max:120,ph:hand?'Brief summary of what you\u2019re handing over':'Brief summary of the task'}),fld('goal','Goal',{ph:'Context and goal'}),hand?null:more.done(),
+  hand?[EXTRA.filter(k=>open9(k)).map(k=>more[k]()),!f.more&&from.length?h('p',{cls:'tsk9s from9'},'From ',...from.flatMap((x,i)=>i?[', ',x]:[x]),'.'):null,!rest.length?null:f.more?h('div',{cls:'more9f'},rest.map(k=>more[k]())):HUD.kit.act('plus','Add decisions, tests, and files',()=>{f.more=true;C.redraw();requestAnimationFrame(()=>C.$('#ask9 .more9f :is(input,textarea)')?.focus())},{key:'tsk:more:add',more:'false'})]:null,
+  ui.busy?h('div',{cls:'tsk9b tsk9g'},D.reach({key:'tsk:going',to,w:Math.min(360,D.width()-32),stub:true,gap:114,from:{...ui.went,dy:0,ago:performance.now()-(ui.went?.t||0)}}),h('p',{cls:'as',role:'status'},`Sending to ${to}\u2026`)):[h('div',{cls:'tsk9b'},D.btn(`Send to ${to}`,send,'k'+(ok?'':' idle')),HUD.kit.act('no',f.draft?'Not now':'Cancel',()=>{ui.form=null;ui.err=null;C.closeSide()},{key:'tsk:no'})),
+   h('p',{cls:'as tsk9n',hidden:ok},'Title is required.')],ui.err?h('p',{cls:'tsk9err',role:'alert'},ui.err):null,
   /* these fields are what goes, as they stand: nothing else is added, and what is left empty is not sent */
-  h('p',{cls:'as'},`What you see here is what ${to} gets, when their computer is on. Fields left empty are not sent. It gives no right to approve, drive or watch.`))}
+  h('p',{cls:'as'},`Delivers when ${to}\u2019s machine is online. Empty fields are omitted. Doesn\u2019t grant approval, driving, or watch permissions.`))}
 function grow(t){if(t.tagName!=='TEXTAREA')return;t.style.height='auto';t.style.height=t.scrollHeight+'px'}
 }

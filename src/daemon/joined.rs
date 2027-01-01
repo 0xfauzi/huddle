@@ -914,7 +914,7 @@ impl Daemon {
             };
             g.rejoining = false;
             let why = if ran_out {
-                "your watch-full grant ended: its time ran out".to_string()
+                "your watch-full grant ended: expired".to_string()
             } else {
                 format!(
                     "{}'s computer did not answer when you came back: it may be busy, or the session or your right to watch it ended",
@@ -1442,7 +1442,7 @@ impl Daemon {
                 let why = match &row {
                     Some((_, _, Some(_))) => "your watch-full grant ended: it was taken back",
                     Some((s, at, None)) if now >= crate::grant::effective_expiry(&s.body, *at) => {
-                        "your watch-full grant ended: its time ran out"
+                        "your watch-full grant ended: expired"
                     }
                     _ => "your watch-full grant ended",
                 };

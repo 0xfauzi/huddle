@@ -182,10 +182,10 @@ try:
     seen, made = set(), False
     for _ in range(12):
         seen.add(P.do("alice", "eval", js=LIGHT))
-        made = made or "Someone new" in P.do("alice", "text")
+        made = made or "Invite a teammate" in P.do("alice", "text")
         time.sleep(0.12)
     P.check("the team shows within two seconds, or a dot goes along the line meanwhile", made or len(seen - {None}) > 2, seen)
-    P.see("alice", "Someone new", ms=30000)
+    P.see("alice", "Invite a teammate", ms=30000)
     P.see("alice", "Connect all four", ms=15000)
     time.sleep(1)
     step("the team has started")
@@ -203,7 +203,7 @@ try:
     P.check(f"the code typed, the page says it is connecting ({s} s)", s is not None and s < 1, P.text("alice")[:900])
     if SHOTS:
         P.do("alice", "shot", path=os.path.join(SHOTS, f"{FORM}-connecting.png"))
-    s = when("/Open the team/.test(document.querySelector('#p9').innerText)", 20)
+    s = when("/Open team/.test(document.querySelector('#p9').innerText)", 20)
     P.check(f"and then that it is done ({s} s after)", s is not None, P.text("alice")[:900])
     time.sleep(1)
     step("the agents connected")
@@ -212,7 +212,7 @@ try:
     P.check("Claude Code, Cursor and Gemini CLI are connected; Codex has its one step left, said",
             t.count("Connected.") >= 3 and "One step left" in t and "Trust all" in t, t[:1200])
     still("the agents connected")
-    P.click("alice", "Open the team", loose=True)
+    P.click("alice", "Open team", loose=True)
     for place in ("team", "computer"):
         P.do("alice", "eval", js=f"HUD.nav.place('{place}')")
         time.sleep(5)

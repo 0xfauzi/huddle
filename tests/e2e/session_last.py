@@ -123,7 +123,7 @@ def moment2():
     shots("m2-point")
     # bob's box: empty, then with words
     t = P.text("bob")
-    P.check("bob reads over his box who sees that he writes", "alice sees that you are writing" in t, t[-400:])
+    P.check("bob reads over his box who sees that he writes", "alice sees that you are typing" in t or "alice can see when you" in t or "alice sees that you are writing" in t, t[-400:])
     ev("bob", "(()=>{const t=document.querySelector('#msg');t.focus();t.select();document.execCommand('insertText',false,'and add a test for it');return 1})()")
     P.see("alice", "is writing", ms=8000)
     time.sleep(1)
@@ -169,7 +169,7 @@ def moment3():
 def moment5():
     # alice opens her box to bob, then lets him drive
     P.sees("alice", "open")
-    P.see("bob", "open to you", ms=8000)
+    P.see("bob", "shared draft", ms=8000)
     time.sleep(1)
     ev("bob", "(()=>{const t=document.querySelector('textarea[data-k=\\'wbox:alice\\']');t.focus();t.setSelectionRange(0,0);document.execCommand('insertText',false,'In ');return 1})()")
     time.sleep(1.2)
@@ -268,7 +268,7 @@ def moment8():
     P.check("alice: 'Sent to bob: the commit has to wait' gone once a newer turn began", "Sent to bob: the commit" not in t, "")
     P.do("alice", "size", width=1440, height=900)
     time.sleep(1)
-    P.check("bob: 'sent it, with your words' gone once a newer turn began", "with your words." not in P.text("bob"), "")
+    P.check("bob: 'sent it, with your words' gone once a newer turn began", "your suggestion as written." not in P.text("bob"), "")
     P.check("alice: 'Sent, with bob's words' gone once a newer turn began", "Sent, with bob" not in P.text("alice"), "")
     for who in ("alice", "bob"):
         d = ev(who, "document.querySelectorAll('#braid path[stroke-dasharray]').length")
@@ -285,7 +285,7 @@ step("moment8", moment8)
 
 def ended():
     P.click("alice", "End session", ms=8000)
-    P.click("alice", "End it", ms=8000)
+    P.click("alice", "End session", ms=8000)
     time.sleep(5)
     shots("m9-ended", who=("alice",))
     P.do("alice", "size", width=1440, height=900)

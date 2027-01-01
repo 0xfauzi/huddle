@@ -4,7 +4,7 @@ bob in it, both pages open (page_story's Part; Huddle's stand-in for Claude Code
     build && clean python3 tests/e2e/writing.py
 
 Under a minute: bob's mark ("is writing") reaches alice without his words; bob shows his words and alice sees them as
-he types, then takes them in; alice opens her box (they write in it too) and both type in it at once at random places,
+he types, then takes them in; alice opens her box ("Edit together") and both type in it at once at random places,
 with each page's sends delayed and one in ten lost, until both boxes and both Huddles hold the same text; alice sends
 it; bob hides nothing he did not show; the daemons' logs and the debug frame log never hold the words.
 In the lab (bin/lab x), `exec` it with P already there: it skips the setup it finds done.
@@ -69,7 +69,7 @@ def run(P):
     P.check("Take in puts bob's words in alice's box", v.endswith(WORDS + " instead of calling again"), v)
     # 4. alice writes together; both type at once under delay and loss.
     P.sees("alice", "open")
-    P.see("bob", "open to you", ms=8000)
+    P.see("bob", "shared draft", ms=8000)
     ev(P, "alice", CHAOS + "('#msg',4,11)")
     ev(P, "bob", CHAOS + "('%s',4,29)" % BOB_BOX.replace("'", "\\'"))
     # Huddle sends a box whole now and then (a page that lagged, a link made again): here often, while letters are on their way

@@ -1,20 +1,20 @@
 #!/bin/sh
-# Installs huddle from a GitHub release of 0xfauzi/huddle, for macOS and Linux.
+# Installs huddle from a GitHub release of 0xfauzi/huddle (macOS and Linux).
 #
-#   sh install.sh                 the latest release
-#   sh install.sh v0.1.0          that release
-#   sh install.sh --dir ~/bin     somewhere else (default: ~/.local/bin)
-#   sh install.sh --file F        an archive you already have: huddle-<target>.tar.gz
-#                                 with its .sha256 file beside it, or the zip GitHub gives for a build's artifact
+#   sh install.sh                 latest release
+#   sh install.sh v0.1.0          specific release
+#   sh install.sh --dir ~/bin     custom install directory (default: ~/.local/bin)
+#   sh install.sh --file F        local archive (huddle-<target>.tar.gz + .sha256,
+#                                 or a GitHub Actions artifact zip)
 #
-# It downloads the archive for this computer and its .sha256 file, checks the archive against it before unpacking,
-# and puts `huddle` in the folder. With a desktop (macOS, or DISPLAY or WAYLAND_DISPLAY set) it then puts Huddle in
-# your applications (`huddle setup --app`) and opens your Huddle page, where you start or join a team; HUDDLE_NO_OPEN=1
-# skips that. It changes nothing else: no sudo, no shell profile, no service. When there is no release to download, it
-# says so and gives the two lines that build Huddle from source instead.
+# Downloads the archive and its .sha256 checksum for this machine, verifies the
+# checksum before unpacking, and installs `huddle`. On a desktop (macOS, or X11/
+# Wayland), registers the app launcher (`huddle setup --app`) and opens your
+# Huddle page (set HUDDLE_NO_OPEN=1 to skip). Makes no other system changes: no
+# sudo, no shell profile edits, and no background service.
 #
-# HUDDLE_DOWNLOAD_URL replaces https://github.com/0xfauzi/huddle/releases/download (a mirror, or a test): files are
-# then fetched from $HUDDLE_DOWNLOAD_URL/<version>/<file>, and a version must be named.
+# Set HUDDLE_DOWNLOAD_URL to override the GitHub releases base URL (requires an
+# explicit version).
 set -eu
 
 REPO="0xfauzi/huddle"
@@ -31,7 +31,7 @@ fail() {
 while [ $# -gt 0 ]; do
 	case "$1" in
 	--dir)
-		[ $# -ge 2 ] || fail "--dir needs a folder"
+		[ $# -ge 2 ] || fail "--dir requires a directory path"
 		dir="$2"
 		shift 2
 		;;
@@ -41,7 +41,7 @@ while [ $# -gt 0 ]; do
 		shift
 		;;
 	--file)
-		[ $# -ge 2 ] || fail "--file needs an archive"
+		[ $# -ge 2 ] || fail "--file requires an archive path"
 		file="$2"
 		shift 2
 		;;
@@ -53,7 +53,7 @@ while [ $# -gt 0 ]; do
 		sed -n '2,15p' "$0" 2>/dev/null | sed 's/^# \{0,1\}//'
 		exit 0
 		;;
-	-*) fail "unknown option $1 (try --help)" ;;
+	-*) fail "unknown option: $1 (try --help)" ;;
 	*)
 		version="$1"
 		shift
@@ -61,7 +61,7 @@ while [ $# -gt 0 ]; do
 	esac
 done
 
-[ -n "$dir" ] || fail "--dir needs a folder"
+[ -n "$dir" ] || fail "--dir requires a directory path"
 case "$dir" in
 "~") dir="$HOME" ;;
 "~/"*) dir="$HOME/${dir#"~/"}" ;;
@@ -72,7 +72,7 @@ esac
 case "$version" in
 latest | v[0-9]*) ;;
 [0-9]*) version="v$version" ;;
-*) fail "a version looks like v0.1.0, not $version" ;;
+*) fail "invalid version \"$version\" (expected format like v0.1.0)" ;;
 esac
 
 # The archive for this computer, as .github/workflows/release.yml names them.
@@ -81,7 +81,7 @@ arch=$(uname -m)
 case "$arch" in
 x86_64 | amd64) arch=x86_64 ;;
 arm64 | aarch64) arch=aarch64 ;;
-*) fail "no build for this processor ($arch): build from source (README.md)" ;;
+*) fail "no prebuilt binary for $arch — build from source instead (see README.md)" ;;
 esac
 case "$os" in
 Darwin)
@@ -92,7 +92,7 @@ Darwin)
 	target="$arch-apple-darwin"
 	;;
 Linux) target="$arch-unknown-linux-musl" ;;
-*) fail "no build for $os here: on Windows use install.ps1; elsewhere build from source (README.md)" ;;
+*) fail "no prebuilt binary for $os — on Windows use install.ps1; elsewhere build from source (see README.md)" ;;
 esac
 asset="huddle-$target.tar.gz"
 
@@ -101,7 +101,7 @@ if command -v sha256sum >/dev/null 2>&1; then
 elif command -v shasum >/dev/null 2>&1; then
 	hash_of() { shasum -a 256 "$1" | cut -d' ' -f1; }
 else
-	fail "neither sha256sum nor shasum is here, so the download cannot be checked"
+	fail "neither sha256sum nor shasum is installed; cannot verify download checksum"
 fi
 
 tmp=$(mktemp -d 2>/dev/null || mktemp -d -t huddle)
@@ -134,8 +134,8 @@ status() {
 }
 
 # What to do when there is nothing to download: build from source, in two lines.
-from_source="Build it from source instead (it needs git and Rust 1.85 or later, from https://rustup.rs; the build took
-  11 minutes on a 4-core Linux computer):
+from_source="Build from source instead (requires git and Rust 1.85+ from https://rustup.rs; ~11 minutes on a
+  4-core Linux machine):
     git clone https://github.com/$REPO && cd huddle
     cargo install --locked --path . && huddle page"
 
@@ -144,7 +144,7 @@ base="${HUDDLE_DOWNLOAD_URL:-}"
 proto='=https'
 [ -z "$base" ] || proto='=https,http,file'
 if [ -n "$base" ]; then
-	[ "$version" != latest ] || fail "with HUDDLE_DOWNLOAD_URL, name a version"
+	[ "$version" != latest ] || fail "HUDDLE_DOWNLOAD_URL requires an explicit version"
 	url="$base/$version"
 	how="from $base"
 elif [ "$version" = latest ]; then
@@ -157,18 +157,18 @@ fi
 
 if [ -n "$file" ]; then
 	case "$file" in /*) ;; *) file="$(pwd)/$file" ;; esac
-	[ -f "$file" ] || fail "there is no file $file"
-	say "Installing huddle from $file for $target"
+	[ -f "$file" ] || fail "file not found: $file"
+	say "Installing huddle from $file ($target)"
 	case "$file" in
 	*.zip)
 		# The zip GitHub gives for a build's artifact holds the archive and its .sha256.
-		command -v unzip >/dev/null 2>&1 || fail "unzip is needed to open $file"
+		command -v unzip >/dev/null 2>&1 || fail "unzip is required to extract $file"
 		unzip -q -o "$file" "$asset" "$asset.sha256" -d "$tmp" 2>/dev/null ||
-			fail "$file does not hold $asset and $asset.sha256: download the one for $target"
+			fail "$file doesn't contain $asset and $asset.sha256 — download the artifact for $target"
 		;;
 	*)
-		[ "$(basename "$file")" = "$asset" ] || fail "$file is not the archive for this computer: it needs $asset"
-		[ -f "$file.sha256" ] || fail "$asset.sha256 must be beside $file, to check it against"
+		[ "$(basename "$file")" = "$asset" ] || fail "$file doesn't match this machine's target (expected $asset)"
+		[ -f "$file.sha256" ] || fail "$asset.sha256 must be alongside $file for checksum verification"
 		cp "$file" "$tmp/$asset"
 		cp "$file.sha256" "$tmp/$asset.sha256"
 		;;
@@ -179,38 +179,38 @@ say "Installing huddle ($version) for $target"
 if ! { fetch "$url/$asset" "$asset" && fetch "$url/$asset.sha256" "$asset.sha256"; }; then
 	if [ "$(status "$url/$asset")" = 404 ]; then
 		if [ "$version" = latest ]; then
-			fail "no release of huddle is published yet, so there is nothing to download.
+			fail "no GitHub release has been published yet.
   $from_source"
 		fi
-		fail "there is no release $version of huddle${base:+ at $base}, so there is nothing to download.
-  The releases there are: https://github.com/$REPO/releases
+		fail "release $version not found${base:+ at $base}.
+  Available releases: https://github.com/$REPO/releases
   $from_source"
 	fi
 	[ -z "$base" ] || fail "could not download $url/$asset (or its .sha256)"
 	fail "could not download $asset ($version) from github.com/$REPO.
-  This needs curl or wget, and a network that reaches github.com. You can also download $asset and
-  $asset.sha256 from https://github.com/$REPO/releases in your browser, into one folder, and run
-  \`sh install.sh --file <that folder>/$asset\`: it checks the archive and installs it the same way.
+  Requires curl or wget and network access to github.com. Alternatively, download $asset and
+  $asset.sha256 from https://github.com/$REPO/releases in your browser into the same folder, then run:
+    sh install.sh --file <folder>/$asset
   $from_source"
 fi
 fi
 
 # Check before unpacking: the .sha256 file names this archive and holds its hash.
-[ -s "$tmp/$asset.sha256" ] || fail "$asset.sha256 is missing or empty: nothing was installed"
+[ -s "$tmp/$asset.sha256" ] || fail "$asset.sha256 is missing or empty — nothing installed"
 # A file saved on Windows may end its line with a carriage return.
 line=$(head -n 1 "$tmp/$asset.sha256" | tr -d '\r')
 want=$(printf '%s\n' "$line" | cut -d' ' -f1 | tr 'A-F' 'a-f')
 named=$(printf '%s\n' "$line" | sed 's/^[0-9a-fA-F]* [ *]\{0,1\}//')
-[ "$named" = "$asset" ] || fail "$asset.sha256 is for \"$named\", not $asset: nothing was installed"
+[ "$named" = "$asset" ] || fail "$asset.sha256 is for \"$named\", not $asset — nothing installed"
 got=$(hash_of "$tmp/$asset")
 if [ "$got" != "$want" ]; then
-	fail "the download does not match its checksum (expected $want, got $got): nothing was installed"
+	fail "checksum mismatch (expected $want, got $got) — nothing installed"
 fi
-say "Checksum ok (sha256 $got)"
+say "Checksum verified (sha256 $got)"
 
 mkdir "$tmp/unpacked"
-tar -xzf "$tmp/$asset" -C "$tmp/unpacked" huddle || fail "could not unpack $asset: nothing was installed"
-[ -f "$tmp/unpacked/huddle" ] || fail "$asset holds no huddle program: nothing was installed"
+tar -xzf "$tmp/$asset" -C "$tmp/unpacked" huddle || fail "could not extract $asset — nothing installed"
+[ -f "$tmp/unpacked/huddle" ] || fail "$asset doesn't contain a huddle binary — nothing installed"
 
 mkdir -p "$dir"
 earlier=""
@@ -222,21 +222,21 @@ mv -f "$dir/.huddle.new" "$dir/huddle"
 installed=$("$dir/huddle" --version 2>/dev/null || true)
 say "Installed $dir/huddle ($how)${installed:+: $installed}"
 if [ -n "$earlier" ]; then
-	say "This replaced an earlier huddle. If Huddle was running, it goes on with the earlier copy until you run"
-	say "\`huddle stop\` (it starts again by itself, as the new one; a live session you host ends)."
+	say "Replaced an existing huddle binary. If Huddle is already running, it will keep using the old"
+	say "version until you run \`huddle stop\` (it restarts automatically; any live session you host will end)."
 fi
 
 case ":$PATH:" in
 *":$dir:"*)
 	found=$(command -v huddle || true)
 	if [ -n "$found" ] && [ "$found" != "$dir/huddle" ]; then
-		say "$dir is on your PATH, but another huddle comes first there: $found"
+		say "$dir is on your PATH, but another huddle binary takes precedence: $found"
 	else
 		say "$dir is on your PATH."
 	fi
 	;;
 *)
-	say "$dir is not on your PATH. Add this line to your shell's startup file (~/.zshrc, ~/.bashrc) and open a new terminal:"
+	say "$dir is not on your PATH. Add this to your shell profile (~/.zshrc or ~/.bashrc) and open a new terminal:"
 	say "  export PATH=\"$dir:\$PATH\""
 	;;
 esac
@@ -250,10 +250,10 @@ if [ -z "${HUDDLE_NO_OPEN:-}" ]; then
 	fi
 fi
 if [ -n "$desktop" ] && "$dir/huddle" setup --app; then
-	say "Later, open Huddle from your applications to come back to your Huddle page."
-	"$dir/huddle" page || say "The page did not open: run \`$dir/huddle page\` to try again."
+	say "To come back later, open Huddle from your applications menu."
+	"$dir/huddle" page || say "Could not open the page automatically — run \`$dir/huddle page\` to try again."
 else
-	say "Next: \`huddle page\` opens your Huddle page, where you start or join a team. Without a screen here (a server over"
-	say "SSH, a dev container), start Huddle with \`huddle up\` first:"
-	say "https://github.com/$REPO/blob/main/docs/workspaces.md says how to reach the page from your own browser."
+	say "Next: run \`huddle page\` to open your Huddle page and start or join a team. On a headless machine"
+	say "(SSH server or dev container), run \`huddle up\` first — see:"
+	say "https://github.com/$REPO/blob/main/docs/workspaces.md"
 fi

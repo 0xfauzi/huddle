@@ -122,12 +122,12 @@ P9.foldRow=(m,g)=>{const{k,X,mins,sm}=g,v=V(),ls=m.list,n=ls.length,me=ME();
  /* round 3 of last-project: two short sentences at most. Who is in it, then the one file two of them met in, if any;
     the honest limit of what this computer holds is small grey text; the rule a session folds by is not explained,
     and the wide-change wording waits in the opened state */
- const line=[`By ${names(people,4)}. ${n===1?'It does not work near you now.':'None works near you now.'}`];
+ const line=[`By ${names(people,4)}. ${n===1?'Not working near your files.':'None working near your files.'}`];
  if(pr.length)line.push(` ${pr[0].a} and ${pr[0].b} both changed `,h('span',{cls:'mono'},base(pr[0].file)),'.',pr.length>1?' ':'',pr.length>1?h('button',{cls:'lnk fo9p',on:()=>toggleFold(m)},plural(pr.length-1,'more pair')):'');
- const lim=part?h('small',{cls:'fo9k'},`As far as this computer knows, since ${date(H.from)}.`):null;
+ const lim=part?h('small',{cls:'fo9k'},`Based on local history since ${date(H.from)}.`):null;
  const sw=ls.find(s=>s.near_sweep?.length),open9=[];if(sw){const f=sw.near_sweep[0],big=V().sessions.find(x=>x.person===me&&(x.files||[]).includes(f)&&(x.files||[]).length>R.WIDE);
-  open9.push(`${sw.person} did change `,h('span',{cls:'mono'},base(f)),big?`, which you changed only in your ${big.label}, a turn of over 40 files.`:', which you changed only in a turn of over 40 files.')}
- const tog=()=>h('div',{cls:'en9a'},HUD.kit.act('down',m.shown?'Fold them':'Show them',()=>toggleFold(m),{key:'fold9:t',more:String(!!m.shown),cls:'q fo9t9'}));
+  open9.push(`${sw.person} also changed `,h('span',{cls:'mono'},base(f)),big?`, which you only edited in ${big.label} (a turn touching over 40 files).`:', which you only edited in a turn touching over 40 files.')}
+ const tog=()=>h('div',{cls:'en9a'},HUD.kit.act('down',m.shown?'Hide':'Show',()=>toggleFold(m),{key:'fold9:t',more:String(!!m.shown),cls:'q fo9t9'}));
  const lb=h('div',{cls:'lb fold9'},h('button',{cls:'nm9',on:()=>toggleFold(m),'aria-expanded':String(m.shown)},nameT),m.shown?(open9.length?h('p',{},...open9):null):h('p',{},...line),m.shown?null:lim);
  const W0=sm?g.W-g.pad*2:g.cw,M=D.M(sm?'narrow':'wide');
  /* the mark of a folded session: one thin hairline in its owner's colour over its hours, nothing joining it to another
@@ -164,11 +164,11 @@ P9.after=(P,Vw,g)=>{const r9=FIND.r,q=findQ()&&r9&&(r9.folders.length||r9.files.
    const sp=a.e.querySelector(':scope>span'),lh=parseFloat(getComputedStyle(sp).lineHeight)||19,keep=Math.max(1,Math.floor((room-(r.height-sp.offsetHeight))/lh));
    sp.title=sp.textContent;Object.assign(sp.style,{display:'-webkit-box',webkitBoxOrient:'vertical',webkitLineClamp:String(keep),overflow:'hidden'})}}}
  /* Earlier: the newest 8 days' sessions stay, the rest fold under one link (60 rows were a wall) */
- {const ul=Vw.querySelector('#past ul'),li=ul?[...ul.children]:[];Vw.querySelector('#past .pm9')?.remove();if(li.length>10){const k=li.length-8;li.forEach((e,i)=>e.hidden=i>=8&&!S9.pastOpen);ul.after(h('p',{cls:'pm9'},S9.pastOpen?'':`and ${plural(k,'more session')} held, back to ${date(V().held?.from||Date.now())}. `,h('button',{cls:'lnk',on:()=>{S9.pastOpen=!S9.pastOpen;C.redraw()}},S9.pastOpen?'Fold them':'Show them')))}}
+ {const ul=Vw.querySelector('#past ul'),li=ul?[...ul.children]:[];Vw.querySelector('#past .pm9')?.remove();if(li.length>10){const k=li.length-8;li.forEach((e,i)=>e.hidden=i>=8&&!S9.pastOpen);ul.after(h('p',{cls:'pm9'},S9.pastOpen?'':`and ${plural(k,'more session')} back to ${date(V().held?.from||Date.now())}. `,h('button',{cls:'lnk',on:()=>{S9.pastOpen=!S9.pastOpen;C.redraw()}},S9.pastOpen?'Hide':'Show')))}}
  /* the first busy day, once; while you were away */
  const v=V();Vw.querySelector('.first9')?.remove();Vw.querySelector('.away9')?.remove();Vw.querySelector('.lead9')?.remove();
  const cv=Vw.querySelector('#cv');if(!cv)return;
- if(v.busy?.first&&!kv('firstSaid.'+P.name+'|'+dayKey()+'|shown')){{/* said where the folding is, in the fold row, not above the axis: the reader meets the rule at the thing it made */const lb=Vw.querySelector('section.fold9 .lb'),f9=h('p',{cls:'first9 in9'},'New today: from this day on, sessions near none of your work fold here.');if(lb)lb.children[0]?.after(f9);else cv.before(f9)}}
+ if(v.busy?.first&&!kv('firstSaid.'+P.name+'|'+dayKey()+'|shown')){{/* said where the folding is, in the fold row, not above the axis: the reader meets the rule at the thing it made */const lb=Vw.querySelector('section.fold9 .lb'),f9=h('p',{cls:'first9 in9'},'New today: sessions unrelated to your work collapse here automatically.');if(lb)lb.children[0]?.after(f9);else cv.before(f9)}}
  if(AWAY.got?.away)cv.before(awayEl(AWAY.got.away));
  /* round 5: the lead's day says first what needs them and whether two people met in a file (LEAD3 3) */
  if(isLead()&&v.sessions.length){const e9=Vw.querySelector('.early9'),l9=leadEl(v);if(l9)(e9||cv).before(l9)}};
@@ -179,9 +179,9 @@ function leadEl(v){const me=ME(),ap=(v.waiting||[]).filter(w=>w.kind==='approval
     and with fewer than two people who changed files today there is nothing to compare, so nothing is said */
  const ov9=pairsOf(day),who9=new Set(day.filter(s=>nf9(s)>0).map(s=>s.person));
  if(!pairs.length&&ov9.length){const o=ov9[0],a=day.find(s=>s.person===o.a&&(s.overlaps||[]).some(q=>q.file===o.file)),b=day.find(s=>s.person===o.b&&s.id!==a?.id&&(s.overlaps||[]).some(q=>q.file===o.file));if(a&&b)pairs.push({a,m:{session:b.id,person:b.person,label:b.label,files:[o.file]}})}
- if(!pairs.length){if(who9.size>=2)out.push('No two people changed one same file today.')}
- else{const{a,m}=pairs[0],f=m.files[0];out.push(`${a.person}\u2019s ${a.label} and ${m.person}\u2019s ${m.label} both changed `,h('button',{cls:'tk',type:'button',title:f,on:e=>{e?.preventDefault?.();P9.openTheirs(a,f)}},fname(f)),m.files.length>1?` and ${m.files.length-1} more`:'',pairs.length>1?`; ${plural(pairs.length-1,'more pair')} of people met in a file too.`:'; no other file was changed by two people in today\u2019s sessions.')}
- const wide=wideOf(day);if(wide.length)out.push(` ${wide.length===1?`${wide[0].person}\u2019s ${wide[0].label} changed ${nf9(wide[0])} files across the code.`:`${list(wide.map(x=>`${x.person}\u2019s ${x.label}`))} each changed over 100 files across the code.`}`);
+ if(!pairs.length){if(who9.size>=2)out.push('No two people edited the same file today.')}
+ else{const{a,m}=pairs[0],f=m.files[0];out.push(`${a.person}\u2019s ${a.label} and ${m.person}\u2019s ${m.label} both changed `,h('button',{cls:'tk',type:'button',title:f,on:e=>{e?.preventDefault?.();P9.openTheirs(a,f)}},fname(f)),m.files.length>1?` and ${m.files.length-1} more`:'',pairs.length>1?`; ${plural(pairs.length-1,'more pair')} of people overlapped in a file too.`:'; no other file was edited by multiple people today.')}
+ const wide=wideOf(day);if(wide.length)out.push(` ${wide.length===1?`${wide[0].person}\u2019s ${wide[0].label} changed ${nf9(wide[0])} files across the repo.`:`${list(wide.map(x=>`${x.person}\u2019s ${x.label}`))} each changed over 100 files across the repo.`}`);
  return out.length?h('p',{cls:'lead9'},...out):null}
 P9.isFoldShown=P=>isShown(P);
 
@@ -193,10 +193,10 @@ const NAMED=()=>innerWidth<900?1:2;
 const dshort=ms=>{const x=date(ms).split(' ');return x[0]+' '+x[1]};
 function awayEl(a){const fs=a.files,ppl=[...new Set(fs.flatMap(f=>f.everyone||[f.who]))],from=dshort(a.since),to=dshort(Date.now());
  const fl=f=>h('button',{cls:'tk',type:'button',title:f.path,on:e=>{e?.preventDefault?.();P9.openTheirs({id:f.session},f.path)}},fname(f.path));
- const head=fs.length?[`While you were away, ${from} to ${to}, ${names(ppl)} changed ${plural(fs.length,'file')} you had changed: `,...fs.slice(0,NAMED()).flatMap((f,i)=>[i?(fs.length>NAMED()?', ':' and '):'',fl(f),` (${f.who}, ${dayOf(f.at)})`]),fs.length>NAMED()?` and ${fs.length-NAMED()} more. `:'. ',h('button',{cls:'lnk',on:()=>{AWAY.open=!AWAY.open;C.redraw()},'aria-expanded':String(AWAY.open)},AWAY.open?'Fold them':'Show them')]
-  :[`While you were away, ${from} to ${to}, no teammate\u2019s agent changed a file you had changed.`];
+ const head=fs.length?[`While you were away (${from} to ${to}), ${names(ppl)} changed ${plural(fs.length,'file')} you had edited: `,...fs.slice(0,NAMED()).flatMap((f,i)=>[i?(fs.length>NAMED()?', ':' and '):'',fl(f),` (${f.who}, ${dayOf(f.at)})`]),fs.length>NAMED()?` and ${fs.length-NAMED()} more. `:'. ',h('button',{cls:'lnk',on:()=>{AWAY.open=!AWAY.open;C.redraw()},'aria-expanded':String(AWAY.open)},AWAY.open?'Hide':'Show')]
+  :[`While you were away (${from} to ${to}), no teammate\u2019s agent changed any files you had edited.`];
  /* round 5: what the count leaves out, said, so that 11 is not read as all of them (files many people change; changes of over 40 files) */
- const grey=a.skipped?h('p',{cls:'held9'},`Not counted: ${plural(a.skipped,'more file')} of yours that teammates changed only in turns of over 40 files, or that three or more people change.`):null;
+ const grey=a.skipped?h('p',{cls:'held9'},`Excluded: ${plural(a.skipped,'more file')} of yours edited only in bulk turns (over 40 files) or shared by three or more people.`):null;
  const el=h('section',{cls:'away9'},h('p',{cls:'aw9'},...head),grey,heldLine(a.held,'was'));
  if(AWAY.open&&fs.length)el.append(awayList(a));
  return el}
@@ -207,7 +207,7 @@ function awayList(a){const by=new Map;for(const f of a.all||a.files){if(!by.has(
  return h('ul',{cls:'awl9'},[...by.values()].sort((x,y)=>(y.end||Date.now())-(x.end||Date.now())).map(s=>{const li=h('li',{cls:'was'},h('b',{},h('button',{cls:'nm9',on:()=>P9.openTheirs({id:s.id},s.files[0])},s.label)),
   h('span',{},'Changed ',...s.files.slice(0,2).flatMap((p,i)=>[i?' and ':'',h('button',{cls:'tk',type:'button',title:p,on:e=>{e?.preventDefault?.();P9.openTheirs({id:s.id},p)}},fname(p))]),s.files.length>2?` and ${s.files.length-2} more`:'',` of yours${s.nfiles>s.files.length?`, of the ${s.nfiles} files it changed`:''}`),
   h('span',{},`${s.who}, ${when9(s)}`));li.style.setProperty('--who',col(s.who));return li}))}
-const heldLine=(H,was)=>{if(!H)return null;const out=[];const from=H.from;if(from&&from>Date.now()-13.5*DAY)out.push(`This computer holds teammates\u2019 work from ${date(from)}`);for(const a of H.away||[])out.push(`${a.person}\u2019s computer ${was?'was':'is'} away since ${date(a.since)} ${hm(a.since)}`);return out.length?h('p',{cls:'held9'},out.join('; ')+'.'):null};
+const heldLine=(H,was)=>{if(!H)return null;const out=[];const from=H.from;if(from&&from>Date.now()-13.5*DAY)out.push(`This machine has teammates\u2019 activity since ${date(from)}`);for(const a of H.away||[])out.push(`${a.person}\u2019s machine ${was?'was':'has been'} offline since ${date(a.since)} ${hm(a.since)}`);return out.length?h('p',{cls:'held9'},out.join('; ')+'.'):null};
 
 /* ---------- a session's rows by folder (Session over 12 files, Turn over 8) ---------- */
 const NK='That turn is not kept here.';
@@ -294,11 +294,11 @@ P9.session=(S,U)=>{S.vrow=null;S.vsay=null;if(U.level==='file')return;const real
  /* round 5: the turn by its time and size, as its header shows it (no header says "turn 10"); the files by folder and name */
  const outW=askOut.map(o=>[`${o.out.length===1?'the file':'the '+o.out.length+' files'} ${turn?'this turn':`the ${o.t.nf9}-file turn at ${hm(o.t.ms)}`} changed outside `,mono(o.under+'/'),', which its ask named: ',...o.out.slice(0,o.out.length>5?3:5).flatMap((p,i)=>[i?', ':'',h('span',{title:p},...p.split(/(?<=\/)/).flatMap((x,i)=>i?[h('wbr'),x]:[x]))]),o.out.length>5?` and ${o.out.length-3} more`:'']);
  const first9=[...outW,...lookW];
- const none=wideT?`a turn of over 40 files is not set against anyone\u2019s work`:`no teammate\u2019s session of today changed one of these files in a turn of 40 files or fewer`;
+ const none=wideT?`turns touching over 40 files aren\u2019t matched against teammates\u2019 work`:`no teammate\u2019s session today edited these files in a turn of 40 files or fewer`;
  S.vsay=h('div',{cls:'vs9'},h('p',{},`${N} files in ${plural(dirs,'folder')}`,...most),
   h('p',{cls:'g9 lf9'},...(first9.length?[h('b',{},'Look first: '),...first9.flatMap((x,i)=>[i?'; ':'',...x])]:[(t=>t.charAt(0).toUpperCase()+t.slice(1))(String(none))]),'. '),
-  !look.length&&wideW.length?h('p',{cls:'g9'},'Not near, because of its size: ',...wideW.flatMap(x=>[...x,'. '])):null,
-  h('p',{cls:'g9'},...oddW.flatMap(x=>[...x,'. ']),'Press a folder to see its files.'))};
+  !look.length&&wideW.length?h('p',{cls:'g9'},'Not flagged as overlapping due to turn size: ',...wideW.flatMap(x=>[...x,'. '])):null,
+  h('p',{cls:'g9'},...oddW.flatMap(x=>[...x,'. ']),'Click a folder to see its files.'))};
 /* bells closer than gap are one: each keeps the room of one bell, the strongest of those it stands for (a dense run keeps
    its rhythm, never a flat top with shoulders) */
 const bellsOf=(xs,gap)=>{const out=[];for(const[x,w]of[...xs].sort((a,b)=>a[0]-b[0])){const l=out[out.length-1];if(l&&x-l[0]<gap)l[1]=Math.max(l[1],w);else out.push([x,w])}return out};
@@ -329,13 +329,13 @@ const timesOf9=d=>{const at=new Map;for(const t of d?.turns||[])t.files.forEach(
 const FOLD9=new Map,rowsOf9=(l,n)=>{const rr=R.rows(l,n),out=rr.rows.map(r=>({...r,key:r.dir+(r.own?'/.':'')}));
  if(rr.sweep)out.push({key:'*sweep',words:`${rr.sweep.name} in ${rr.sweep.folders} folders`,files:rr.sweep.files.map(x=>x.path),n:rr.sweep.files.length,dir:''});
  if(rr.shared.length)out.push({key:'*shared',words:`${plural(rr.shared.length,'file')} many people change`,files:rr.shared,n:rr.shared.length,dir:'',shared:1});return out};
-P9.openTheirs=(s,file)=>{if(S9.findOn)closeFind(false);TH.d=null;TH.id=s.id;TH.scrolled=0;TH.file=file||null;HUD.nav.place('theirs');get('theirs',{session:s.id}).then(d=>{/* (the way back opens it by its id alone) */s=C.view()?.sessions.find(x=>x.id===s.id)||s;const gone=s.person&&HUD.state?.people?.length&&!HUD.state.people.includes(s.person);TH.d=(gone&&(!d||d.error))?{error:`${s.person} is no longer in the team, so there is nothing more of this session here than its lines in the project.`}:d||{error:'Huddle could not read this session just now. Open it again from the day.'};if(!d||d.error){C.redraw();return}if(file)FOLD9.set(d.id,rowsOf9([...timesOf9(d)].map(([path,t])=>({path,at:Math.min(...t)})),12).find(r=>r.files.includes(file))?.key);C.redraw()})};
-HUD.screens.theirs={zoom:()=>'project',keep:()=>TH.id?{id:TH.id,file:TH.file}:null,again:o=>P9.openTheirs({id:o.id},o.file||null),head(){keepHead();if(busy())findBtn()},draw(){const m=$('#p9');m.className='th9';const d=TH.d;if(!d){m.replaceChildren(h('h1',{cls:'h9'},'\u00a0'));return}if(d.error){m.replaceChildren(h('div',{cls:'th9w'},h('h1',{},'A teammate\u2019s session'),h('p',{cls:'held9'},d.error),h('p',{},h('button',{cls:'lnk',on:()=>HUD.nav.project()},'Back to the day'))));return}
+P9.openTheirs=(s,file)=>{if(S9.findOn)closeFind(false);TH.d=null;TH.id=s.id;TH.scrolled=0;TH.file=file||null;HUD.nav.place('theirs');get('theirs',{session:s.id}).then(d=>{/* (the way back opens it by its id alone) */s=C.view()?.sessions.find(x=>x.id===s.id)||s;const gone=s.person&&HUD.state?.people?.length&&!HUD.state.people.includes(s.person);TH.d=(gone&&(!d||d.error))?{error:`${s.person} is no longer on the team, so only project-level activity is available for this session.`}:d||{error:'Couldn\u2019t load this session right now. Try reopening it from the project view.'};if(!d||d.error){C.redraw();return}if(file)FOLD9.set(d.id,rowsOf9([...timesOf9(d)].map(([path,t])=>({path,at:Math.min(...t)})),12).find(r=>r.files.includes(file))?.key);C.redraw()})};
+HUD.screens.theirs={zoom:()=>'project',keep:()=>TH.id?{id:TH.id,file:TH.file}:null,again:o=>P9.openTheirs({id:o.id},o.file||null),head(){keepHead();if(busy())findBtn()},draw(){const m=$('#p9');m.className='th9';const d=TH.d;if(!d){m.replaceChildren(h('h1',{cls:'h9'},'\u00a0'));return}if(d.error){m.replaceChildren(h('div',{cls:'th9w'},h('h1',{},'Teammate\u2019s session'),h('p',{cls:'held9'},d.error),h('p',{},h('button',{cls:'lnk',on:()=>HUD.nav.project()},'Back to project'))));return}
  const W=$('#scroll').clientWidth,sm=W<900,pad=sm?16:28,cw=W-pad*2,me=ME(),sx=C.view()?.sessions.find(x=>x.id===d.id);
  const ag=d.agent==='codex'?'Codex':'Claude Code',times=timesOf9(d),all=[...times.keys()],/* of an earlier day it is not in the view: what this computer holds of it says from when to when */s9=sx||{id:d.id,start:d.start,end:d.end,last_at:d.end,repo:d.repo,files:all,minutes:[...new Set([...times.values()].flat())].map(t=>[(t-d.start)/MIN])};
- const back=h('button',{cls:'lnk',on:()=>HUD.nav.project()},'Back to the day');
- const head=h('div',{cls:'th9h'},h('h1',{},d.label),h('p',{cls:'as'},`${ag} on ${d.who}\u2019s computer, ${dayOf(s9.start)} ${hm(s9.start)}${s9.end&&hm(s9.end)===hm(s9.start)&&s9.end-s9.start<36e5?'':' to '+(s9.end?(s9.end>=midnight()&&s9.start<midnight()?'today ':'')+hm(s9.end):'now')}. `,h('button',{cls:'lnk',on:()=>C.openSide?.({talk:d.id})},`Write to ${d.who}`)),
-  h('p',{cls:'held9'},`Huddle has the files ${d.who}\u2019s agent changed, not their lines: you are not in this session.`));
+ const back=h('button',{cls:'lnk',on:()=>HUD.nav.project()},'Back to project');
+ const head=h('div',{cls:'th9h'},h('h1',{},d.label),h('p',{cls:'as'},`${ag} on ${d.who}\u2019s machine, ${dayOf(s9.start)} ${hm(s9.start)}${s9.end&&hm(s9.end)===hm(s9.start)&&s9.end-s9.start<36e5?'':' to '+(s9.end?(s9.end>=midnight()&&s9.start<midnight()?'today ':'')+hm(s9.end):'now')}. `,h('button',{cls:'lnk',on:()=>C.openSide?.({talk:d.id})},`Message ${d.who}`)),
+  h('p',{cls:'held9'},`Huddle shows which files ${d.who}\u2019s agent changed, not the diffs\u2014you aren\u2019t in this session.`));
  const rows=rowsOf9(all.map(p=>({path:p,at:Math.min(...times.get(p))})),12),big=rows.filter(r=>r.key[0]!=='*').sort((a,b)=>b.n-a.n),dirs=new Set(all.map(R.folder)).size;
  const ovs=(sx?.overlaps||[]).filter(o=>o.session),mine=(sx?.near||[]);
  /* your files said once: "a and b, which you changed Sun 13 Dec" when the day is the same, never the clause twice */
@@ -346,7 +346,7 @@ HUD.screens.theirs={zoom:()=>'project',keep:()=>TH.id?{id:TH.id,file:TH.file}:nu
  const lookT=(d.look||[]).slice(0,2).map(e=>[...e.files.slice(0,2).flatMap((f,i)=>[i?' and ':'',fk(f)]),e.files.length>2?` and ${e.files.length-2} more`:'',`, which ${e.person===me?'your':e.person+'\u2019s'} ${e.label} ${e.live?'is changing':'changed'} too today`]);
  const lat=mine.filter(n=>!(d.look||[]).some(e=>e.files.includes(n.path)));
  const look=[...lookT,...(lat.length?[[...lat.slice(0,2).flatMap((n,i)=>[i?' and ':'',fk(n.path)]),lat.length>2?` and ${lat.length-2} more`:'',`, which you changed ${when(lat[0].mine_at)}`]]:[])];
- /* (up to twelve, each file has its row: nothing to sum up) */const say=all.length>12||look.length?h('div',{cls:'vs9'},all.length>12?h('p',{},`${plural(all.length,'file')} in ${plural(dirs,'folder')}`,...(big.length?[', most in ',mono(big[0].words),` (${big[0].n})`,...(big[1]&&big[1].n>1?[' and ',mono(big[1].words),` (${big[1].n})`]:[]),'.']:['.'])):null,h('p',{cls:'g9'},...(look.length?[h('b',{},'Look first: '),...look.flatMap((x,i)=>[i?'; ':'',...x])]:['No other session of today changed one of these files in a turn of 40 files or fewer, and none is a file you changed']),'.')):null;
+ /* (up to twelve, each file has its row: nothing to sum up) */const say=all.length>12||look.length?h('div',{cls:'vs9'},all.length>12?h('p',{},`${plural(all.length,'file')} in ${plural(dirs,'folder')}`,...(big.length?[', most in ',mono(big[0].words),` (${big[0].n})`,...(big[1]&&big[1].n>1?[' and ',mono(big[1].words),` (${big[1].n})`]:[]),'.']:['.'])):null,h('p',{cls:'g9'},...(look.length?[h('b',{},'Look first: '),...look.flatMap((x,i)=>[i?'; ':'',...x])]:['No other session today edited these files in a turn of 40 files or fewer, and none overlap with yours']),'.')):null;
  /* the same drawing as on the session's own page */
  m.replaceChildren(h('div',{cls:'th9w'},head,P9.outside(s9,{w:cw,g:sm?84:300,host:d.who,sm,d,live:!!sx?.hosted&&!s9.end,mid:say,hit:TH.file})));if(TH.file){const e=m.querySelector('.ou9r.hit');if(e&&!TH.scrolled){TH.scrolled=1;e.scrollIntoView({block:'center'})}}}};
 
@@ -373,29 +373,29 @@ P9.outside=(s,{w,g,host,own,note,live,sm,reach,d:d0,mid,hit})=>{const d=own?null
  const one=p=>{const e=row([h('span',{},...slb(R.folder(p)?R.folder(p)+'/':'')),h('b',{},...slb(base(p)))],[p],p);if(p===hit)e.classList.add('hit');return e};
  /* more than twelve: by folder; a folder pressed opens into its files, each with its own minutes, and the way to the folder's page */let rows;if(all.length<=12)rows=all.map(one);
  else rows=rowsOf9(all.map(p=>({path:p,at:Math.min(...at.get(p)||[0])})),d0?12:10).flatMap(r=>{const op=FOLD9.get(s.id)===r.key,e=row(rowW(r),r.files,r.dir?r.dir+'/':'',()=>{FOLD9.set(s.id,op?null:r.key);C.redraw()});e.firstChild.setAttribute('aria-expanded',String(op));if(!op)return[e];e.classList.add('open');
-  return[e,...r.files.map(p=>{const x=one(p);x.classList.add('in');x.querySelector('.ou9f span').replaceChildren();/* (a long name breaks between its words) */x.querySelector('.ou9f b').replaceChildren(...(p.startsWith(r.dir+'/')?p.slice(r.dir.length+1):p).split(/(?<=[\/_-])|(?=\.)/).flatMap((y,i)=>i?[h('wbr'),y]:[y]));return x}),r.key[0]!=='*'&&s.repo?h('p',{cls:'ou9p'},h('button',{cls:'lnk',on:()=>P9.openFolder(s.repo,r.dir)},'The folder\u2019s page')):null].filter(Boolean)});
- const O9=h('div',{cls:'ou9'+(sm?' sm9':'')},note?h('p',{cls:'said'},note):null,draw,mid||null,rows.length?h('div',{cls:'ou9l'},rows):own?null:h('p',{cls:'ou9no'},s.end?'It changed no file.':'No file changed yet.'));O9.style.setProperty('--g9',x0+'px');return O9};
+  return[e,...r.files.map(p=>{const x=one(p);x.classList.add('in');x.querySelector('.ou9f span').replaceChildren();/* (a long name breaks between its words) */x.querySelector('.ou9f b').replaceChildren(...(p.startsWith(r.dir+'/')?p.slice(r.dir.length+1):p).split(/(?<=[\/_-])|(?=\.)/).flatMap((y,i)=>i?[h('wbr'),y]:[y]));return x}),r.key[0]!=='*'&&s.repo?h('p',{cls:'ou9p'},h('button',{cls:'lnk',on:()=>P9.openFolder(s.repo,r.dir)},'Open folder')):null].filter(Boolean)});
+ const O9=h('div',{cls:'ou9'+(sm?' sm9':'')},note?h('p',{cls:'said'},note):null,draw,mid||null,rows.length?h('div',{cls:'ou9l'},rows):own?null:h('p',{cls:'ou9no'},s.end?'No files changed.':'No files changed yet.'));O9.style.setProperty('--g9',x0+'px');return O9};
 
 /* ---------- a folder's page ---------- */
 const FO={d:null};
 P9.openFolder=(repo,dir,word)=>{if(S9.findOn)closeFind(false);FO.pastAll=false;FO.whoAll=false;FO.kidsAll=false;FO.d=null;FO.repo=repo;FO.dir=dir;FO.word=word||null;HUD.nav.place('folder');
  const dirs=word?word.folders.map(f=>f.dir):[dir];Promise.all(dirs.map(x=>get('folder',{repo,dir:x}))).then(ds=>{FO.d=ds.some(x=>!x)?{old:1}:ds;C.redraw()})};
 /* the project's name stays in the header on the two new places, and leads back to the day */
-const keepHead=extra=>{const P=C.proj()[0],h1=$('h1');if(P){h1.hidden=false;h1.textContent=P.name}$('#where').replaceChildren(h('button',{cls:'lnk',on:()=>HUD.nav.project()},'Back to the day'),...(extra||[]))};
+const keepHead=extra=>{const P=C.proj()[0],h1=$('h1');if(P){h1.hidden=false;h1.textContent=P.name}$('#where').replaceChildren(h('button',{cls:'lnk',on:()=>HUD.nav.project()},'Back to project'),...(extra||[]))};
 HUD.screens.folder={zoom:()=>'project',keep:()=>FO.repo!=null?{repo:FO.repo,dir:FO.dir,word:FO.word}:null,again:o=>P9.openFolder(o.repo,o.dir||'',o.word||null),head(){keepHead();if(busy())findBtn()},draw(){const m=$('#p9');m.className='fo9';const ds=FO.d;const W=$('#scroll').clientWidth,sm=W<900;
- const name=FO.dir.split('/').pop()||'the top';
- if(!ds){m.replaceChildren(h('div',{cls:'fo9w'},h('h1',{},name)));return}if(ds.old){m.replaceChildren(h('div',{cls:'fo9w'},h('h1',{},name),h('p',{cls:'fo9p'},`${FO.repo}: `,h('span',{cls:'mono'},(FO.dir||'the top')+'/')),h('p',{},'This Huddle is older than the page and keeps no page for a folder. ',h('button',{cls:'lnk',on:()=>HUD.nav.project()},'Back to the day'))));return}
+ const name=FO.dir.split('/').pop()||'root';
+ if(!ds){m.replaceChildren(h('div',{cls:'fo9w'},h('h1',{},name)));return}if(ds.old){m.replaceChildren(h('div',{cls:'fo9w'},h('h1',{},name),h('p',{cls:'fo9p'},`${FO.repo}: `,h('span',{cls:'mono'},(FO.dir||'root')+'/')),h('p',{},'This version of Huddle is older than the page and doesn\u2019t support folder views. ',h('button',{cls:'lnk',on:()=>HUD.nav.project()},'Back to project'))));return}
  const d=ds[0],v=C.view(),repo=FO.repo,P=C.proj()[0],me=ME(),now=Date.now();
  /* the folder by its whole path: two folders of one name are two pages (LEAD3 1) */
  const up=FO.dir.includes('/')?FO.dir.slice(0,FO.dir.lastIndexOf('/')):'';
- const paths=h('p',{cls:'fo9p'},`${repo}: `,h('span',{cls:'mono'},(FO.dir||'the top')+'/'),FO.dir?['. ',h('button',{cls:'lnk',on:()=>P9.openFolder(repo,up)},`Up to ${up?up.split('/').pop()+'/':'the top'}`)]:null);
+ const paths=h('p',{cls:'fo9p'},`${repo}: `,h('span',{cls:'mono'},(FO.dir||'root')+'/'),FO.dir?['. ',h('button',{cls:'lnk',on:()=>P9.openFolder(repo,up)},`Up to ${up?up.split('/').pop()+'/':'root'}`)]:null);
  /* today: the sessions that changed a file here, counted as near counts them (turns of 40 files or fewer, no common ground) */
  const ss=d.today.map(x=>({s:v.sessions.find(s=>s.id===x.id),here:x.here,all:x.all||x.here.length})).filter(x=>x.s).sort((a,b)=>(!!a.s.end-!!b.s.end)||(a.s.person===me?-1:b.s.person===me?1:0)||a.s.start-b.s.start);
  const open=ss.filter(x=>!x.s.end),byP=new Map;for(const x of open){const k=x.s.person===me?'you':x.s.person;if(!byP.has(k))byP.set(k,[]);byP.get(k).push(x.s)}
  const ord=[...byP].sort((a,b)=>(a[0]==='you'?-1:b[0]==='you'?1:0));
- const lead=h('p',{cls:'fo9o'},open.length?['Open here now: ',...ord.flatMap(([p,l],i)=>[i?(i===ord.length-1?' and ':', '):'',h('b',{},p),` (${l.map(s=>s.label).join(', ')})`]),'.',
-   d.wide&&ord.length>1?h('span',{cls:'fo9g9'},` This folder holds more than a quarter of what changed lately, so working in it together is not called near; its folders are.`):null]
-  :ss.length?'Nobody\u2019s session is open here now.':'No agent changed a file here today.');
+ const lead=h('p',{cls:'fo9o'},open.length?['Active here now: ',...ord.flatMap(([p,l],i)=>[i?(i===ord.length-1?' and ':', '):'',h('b',{},p),` (${l.map(s=>s.label).join(', ')})`]),'.',
+   d.wide&&ord.length>1?h('span',{cls:'fo9g9'},` This folder covers over a quarter of recent changes, so overlap is tracked per subfolder instead.`):null]
+  :ss.length?'No active sessions here right now.':'No agent edited any files here today.');
  /* while you were away (LEAD3 7): one sentence, since when, who changed what of yours here, a way in */
  let awayP=null;if(d.away){const a=d.away,ppl=a.people,yours=ppl.reduce((n,e)=>n+e.yours.length,0),all=new Set(ppl.flatMap(e=>e.files)).size;
   awayP=h('p',{cls:'fo9a'},ppl.length?[`Since you left ${date(a.since)} ${hm(a.since)}, `,...ppl.slice(0,3).flatMap((e,i)=>[i?(i===ppl.length-1?' and ':', '):'',h('button',{cls:'lnk',on:()=>P9.openTheirs({id:e.session})},e.who)]),ppl.length>3?` and ${ppl.length-3===1?'1 other':(ppl.length-3)+' others'}`:'',` changed ${plural(all,'file')} here`,yours?`, ${yours===all?(all===1?'it yours':'all of them yours'):`${yours} of them yours`}`:', none of them yours','.']:`Since you left ${date(a.since)} ${hm(a.since)}, no teammate\u2019s agent changed a file here.`)}
@@ -406,7 +406,7 @@ HUD.screens.folder={zoom:()=>'project',keep:()=>FO.repo!=null?{repo:FO.repo,dir:
  const row=({s,here,all})=>{const svg=sv('svg',{width:cw,height:30,'aria-hidden':'true',style:'overflow:visible'});
    const a=X(s.start),b=X(s.end||now),bw=X(s.start+(s.bucket_ms||6e5))-X(s.start);if(s.person===me)svg.append(D.band(a+8,Math.max(a+12,b-8),15,s.person,{M,w:12}));else svg.append(...D.strand(a,Math.max(a+16,b),15,s.person,{M,hair:3.4,sw:3.4,work:[{a,b:Math.max(a+16,b),xs:(s.activity||[]).map(([k,c])=>[X(s.start+k*s.bucket_ms+s.bucket_ms/2),.8])}],amp:12,/* soft bells, as wide as a bucket allows (round 4: they read as diamonds) */spread:Math.max(7,Math.min(18,bw*.45)),ramp:.01}).els);
    const act=s.person===me?h('button',{cls:'k o s',on:()=>HUD.nav.session(s.id)},'Open'):s.end?h('small',{cls:'fo9e'},`Ended ${hm(s.end)}`):h('button',{cls:'k o s',on:()=>C.openSide?.({talk:s.id})},'Ask to join');
-   /* the title stands over its strand's start, not at the page's edge (round 4) */const l9=h('div',{cls:'fo9l'},h('button',{cls:'nm9',on:()=>s.person===me?HUD.nav.session(s.id):P9.openTheirs(s)},s.label),h('small',{cls:'meta9'},`${s.agent==='codex'?'Codex':'Claude Code'} on ${s.person===me?'your':s.person+'\u2019s'} computer, changed `,h('span',{cls:'mono'},base(here[0])),all>1?` and ${all-1} more here`:' here'));/* round 5: as on the day, the title stands beside its strand's start, ending just left of it, at its height; only a
+   /* the title stands over its strand's start, not at the page's edge (round 4) */const l9=h('div',{cls:'fo9l'},h('button',{cls:'nm9',on:()=>s.person===me?HUD.nav.session(s.id):P9.openTheirs(s)},s.label),h('small',{cls:'meta9'},`${s.agent==='codex'?'Codex':'Claude Code'} on ${s.person===me?'your':s.person+'\u2019s'} machine, changed `,h('span',{cls:'mono'},base(here[0])),all>1?` and ${all-1} more here`:' here'));/* round 5: as on the day, the title stands beside its strand's start, ending just left of it, at its height; only a
      strand that starts at the left has its title over its start */
    const d9=h('div',{cls:'fo9d'},svg,act);if(!sm&&a>=300){l9.classList.add('late9');l9.style.width=a-14+'px';d9.prepend(l9);return h('div',{cls:'fo9s late9'},d9)}
    if(!sm)l9.style.marginLeft=Math.max(0,Math.min(a-8,cw-520))+'px';return h('div',{cls:'fo9s'},l9,d9)};
@@ -414,32 +414,32 @@ HUD.screens.folder={zoom:()=>'project',keep:()=>FO.repo!=null?{repo:FO.repo,dir:
  const ticks=[];if(drawn.length){const st=[1,2,5,10,15,30,60,120,180].find(m=>(X(t0+m*MIN)-X(t0))>=90)||240;let q=new Date(t0);q.setSeconds(0,0);q=Math.ceil(q.getTime()/(st*MIN))*st*MIN;for(;q<now;q+=st*MIN)if(X(q)-X(t0)>110&&X(now)-X(q)>70)ticks.push(q)}
  const ax=drawn.length?h('div',{cls:'fo9ax'},(e=>{e.style.left=X(t0)+'px';return e})(h('span',{cls:'hr'},hm(t0))),...ticks.map(q=>{const e=h('span',{cls:'hr'},hm(q));e.style.left=X(q)+'px';e.style.transform='translateX(-50%)';return e}),(e=>{e.style.left=X(now)+'px';return e})(h('span',{cls:'hr now9'},hm(now)))):null;
  const earlier=older.length?h('div',{cls:'fo9old'},h('h3',{},'Earlier today'),h('ul',{},older.map(({s,here,all})=>h('li',{},h('button',{cls:'lnk',on:()=>s.person===me?HUD.nav.session(s.id):P9.openTheirs(s)},s.label),`, ${s.person===me?'you':s.person}, ${s.start<midnight()?'from yesterday '+hm(s.start)+' to '+hm(s.end):hm(s.start)===hm(s.end)?hm(s.start):hm(s.start)+' to '+hm(s.end)}, ${plural(all,'file')} here`,...(()=>{const n=s.person!==me&&(s.near9||s.meet9?.[0]);if(!n)return[];const r=P9.nearLine(s)||P9.meetLine(s);return r?['. ',r]:[]})())))):null;
- const swept=d.swept?.length?h('p',{cls:'held9'},`Also through here, in changes of over 40 files (not near): ${list(d.swept.map(x=>`${x.who===me?'your':x.who+'\u2019s'} ${x.label} (${plural(x.n,'file')})`))}.`):null;
+ const swept=d.swept?.length?h('p',{cls:'held9'},`Also touched here in bulk changes (over 40 files): ${list(d.swept.map(x=>`${x.who===me?'your':x.who+'\u2019s'} ${x.label} (${plural(x.n,'file')})`))}.`):null;
  const dd=t=>t>=midnight()?'today '+hm(t):t>=midnight()-DAY?'yesterday':date(t);
  /* round 4: the days held before today, so the page does not stop halfway: one line a session, the latest first */
  const pastL=(d.past||[]).filter(x=>!d.today.some(t=>t.id===x.id));
  /* round 5: eight, then the rest behind "and N more", never a list that stops with nothing said (34 sessions touched one folder) */
  const pastS=FO.pastAll?pastL:pastL.slice(0,8);
  const past=pastL.length?h('div',{cls:'fo9old fo9past'},h('h3',{},'Before today'),h('ul',{},pastS.map(x=>h('li',{},h('button',{cls:'lnk',on:()=>x.who===me?HUD.nav.session(x.id):P9.openTheirs({id:x.id})},x.label),`, ${x.who===me?'you':x.who}, ${dd(x.end)} ${hm(x.start)===hm(x.end)?hm(x.start):hm(x.start)+' to '+hm(x.end)}, ${plural(x.n,'file')} here`+(x.sweep?`, part of a ${x.nf}-file change`:'')))),
-  pastL.length>8?h('p',{cls:'fa9m'},FO.pastAll?'':`and ${plural(pastL.length-8,'more session')}, back to ${date(Math.min(...pastL.map(x=>x.start)))}. `,h('button',{cls:'lnk',on:()=>{FO.pastAll=!FO.pastAll;C.redraw()}},FO.pastAll?'Fold them':'Show them')):null):null;
+  pastL.length>8?h('p',{cls:'fa9m'},FO.pastAll?'':`and ${plural(pastL.length-8,'more session')}, back to ${date(Math.min(...pastL.map(x=>x.start)))}. `,h('button',{cls:'lnk',on:()=>{FO.pastAll=!FO.pastAll;C.redraw()}},FO.pastAll?'Hide':'Show')):null):null;
  const today=h('section',{cls:'fo9t'},h('h2',{},'Today'),ax,...drawn.map(row),earlier,swept,!ss.length&&!swept?h('p',{cls:'fo9none'},'Nothing today.'):null,past);
  /* who knows it (LEAD3 6): teammates first, latest first, each with what and when; git's regulars only when no teammate
     is known. Never an order by amount, never hours */
  const tm=d.lately.filter(e=>e.who!==me);
- const who=tm.length?(FO.whoAll?tm:tm.slice(0,5)).map(e=>h('li',{},h('b',{},e.who),h('span',{cls:'g9w'},`, ${e.label}, ${dd(e.at)}${e.live?', open now':''}${e.n>1?`, and ${e.n-1} earlier ${e.n-1===1?'session':'sessions'} here`:''}, `),h('button',{cls:'lnk',on:()=>C.openSide?.({w9:1,to:e.who})},'Write')))
+ const who=tm.length?(FO.whoAll?tm:tm.slice(0,5)).map(e=>h('li',{},h('b',{},e.who),h('span',{cls:'g9w'},`, ${e.label}, ${dd(e.at)}${e.live?', active now':''}${e.n>1?`, and ${e.n-1} earlier ${e.n-1===1?'session':'sessions'} here`:''}, `),h('button',{cls:'lnk',on:()=>C.openSide?.({w9:1,to:e.who})},'Message')))
   :(d.git||[]).slice(0,4).map(g=>h('li',{},h('b',{},g.who),h('span',{cls:'g9w'},`, in git ${dd(g.last)}${g.person?'':', not in this team'}`)));
  const owners=d.owners,docs=d.docs||[];
- const know=h('section',{cls:'fo9k'},h('h2',{},'Who knows it'),d.checkout?null:h('p',{},`${repo} is not checked out on this computer, so git and CODEOWNERS are not read.`),
-  who.length?h('ul',{cls:'fo9who'},who):h('p',{},'No teammate\u2019s agent changed it in the days held, and nobody changed it twice in git in 90 days.'),
-  tm.length>5?h('p',{cls:'held9'},FO.whoAll?'':`and ${plural(tm.length-5,'more teammate')}. `,h('button',{cls:'lnk',on:()=>{FO.whoAll=!FO.whoAll;C.redraw()}},FO.whoAll?'Fold them':'Show them')):null,
-  h('p',{cls:'held9'},tm.length?'Teammates whose agents changed it, the latest first; not a change of over 40 files with only a few here.':'Nobody in the team changed it in the days held; these changed it in git in 90 days, the latest first.'),
-  owners?h('p',{},`CODEOWNERS names ${owners}.`):null,heldLine(d.held));
+ const know=h('section',{cls:'fo9k'},h('h2',{},'Who knows this folder'),d.checkout?null:h('p',{},`${repo} isn\u2019t checked out on this machine, so git history and CODEOWNERS aren\u2019t available.`),
+  who.length?h('ul',{cls:'fo9who'},who):h('p',{},'No teammate\u2019s agent edited this folder in recent history, and no one changed it more than once in git over the last 90 days.'),
+  tm.length>5?h('p',{cls:'held9'},FO.whoAll?'':`and ${plural(tm.length-5,'more teammate')}. `,h('button',{cls:'lnk',on:()=>{FO.whoAll=!FO.whoAll;C.redraw()}},FO.whoAll?'Hide':'Show')):null,
+  h('p',{cls:'held9'},tm.length?'Teammates whose agents edited here, most recent first (excluding bulk turns over 40 files).':'No recent team activity here; showing git contributors from the last 90 days, most recent first.'),
+  owners?h('p',{},`CODEOWNERS: ${owners}.`):null,heldLine(d.held));
  /* the way down: the folders right under this one where work was held, each its own page; the latest first. From the
     daemon's list (subs), else from what changed here today */
  const kids=(()=>{const ks=Array.isArray(d.kids)?d.kids:Array.isArray(d.subs)?d.subs:null;if(ks)return ks.map(k=>({dir:k.dir,n:k.n||0,last:k.at??k.last??null,who:k.who||k.people||[]}));const by=new Map,pre=FO.dir?FO.dir+'/':'';for(const x of d.today)for(const p of x.here){if(!p.startsWith(pre))continue;const rest=p.slice(pre.length),i=rest.indexOf('/');if(i<0)continue;const k=pre+rest.slice(0,i);const e=by.get(k)||{dir:k,n:0,files:new Set,last:0};e.files.add(p);by.set(k,e)}return[...by.values()].map(e=>({dir:e.dir,n:e.files.size,last:null}))})().sort((a,b)=>(b.last||0)-(a.last||0)||b.n-a.n);
- const down=kids.length?h('section',{cls:'fo9c fo9dn'},h('h2',{},'Folders in it'),h('ul',{},(FO.kidsAll?kids:kids.slice(0,8)).map(k=>h('li',{},h('button',{cls:'lnk mono',title:k.dir+'/',on:()=>P9.openFolder(repo,k.dir)},k.dir.split('/').pop()+'/'),h('span',{cls:'g9w'},`, ${plural(k.n,'file')} changed${(k.who||[]).length?' by '+list(k.who.map(w=>w===ME()?'you':w)):''}${k.last?', the latest '+dd(k.last):''}`)))),
-  kids.length>8?h('p',{cls:'held9'},FO.kidsAll?'':`and ${plural(kids.length-8,'more folder')}. `,h('button',{cls:'lnk',on:()=>{FO.kidsAll=!FO.kidsAll;C.redraw()}},FO.kidsAll?'Fold them':'Show them')):null):null;
- const code=docs.length?h('section',{cls:'fo9c'},h('h2',{},'In the code'),h('p',{},docs.flatMap((p,i)=>[i?', ':'',h('span',{cls:'mono'},p)]))):null;
+ const down=kids.length?h('section',{cls:'fo9c fo9dn'},h('h2',{},'Subfolders'),h('ul',{},(FO.kidsAll?kids:kids.slice(0,8)).map(k=>h('li',{},h('button',{cls:'lnk mono',title:k.dir+'/',on:()=>P9.openFolder(repo,k.dir)},k.dir.split('/').pop()+'/'),h('span',{cls:'g9w'},`, ${plural(k.n,'file')} changed${(k.who||[]).length?' by '+list(k.who.map(w=>w===ME()?'you':w)):''}${k.last?', latest '+dd(k.last):''}`)))),
+  kids.length>8?h('p',{cls:'held9'},FO.kidsAll?'':`and ${plural(kids.length-8,'more folder')}. `,h('button',{cls:'lnk',on:()=>{FO.kidsAll=!FO.kidsAll;C.redraw()}},FO.kidsAll?'Hide':'Show')):null):null;
+ const code=docs.length?h('section',{cls:'fo9c'},h('h2',{},'Docs in this folder'),h('p',{},docs.flatMap((p,i)=>[i?', ':'',h('span',{cls:'mono'},p)]))):null;
  const start=h('button',{cls:'k o',on:()=>{HUD.nav.project();setTimeout(()=>HUD.screens.day?.startHere?.(P),200)}},'Start a session here');
  m.replaceChildren(h('div',{cls:'fo9w'},h('h1',{},name),paths,awayP,lead,h('div',{cls:'fo9g'},today,h('aside',{cls:'fo9r'},know,down,code,h('div',{cls:'row9'},start)))))}};
 
@@ -449,7 +449,7 @@ const FIND={r:null,seq:0};
    page keeps one line): Find then stands at the end of the day's line of people, and "/" opens it everywhere */
 function findBtn(){if(!busy())return;const nav=$('#zoom');if(!nav)return;/* (narrow too: one Find, in the header, never a second among the people) */if(document.getElementById('find9'))return;const b=HUD.kit.ib('find','Find',openFind,{key:'hd:find9',keys:'/'});b.id='find9';b.classList.add('f9b');b.setAttribute('aria-keyshortcuts','/');nav.after(b)}
 addEventListener('resize',()=>{if(busy())findBtn();if(S9.findOn&&FIND.r)answers()});
-function openFind(){S9.findOn=true;$('header').classList.add('finding9');let f=$('#find9f');if(!f){f=h('input',{id:'find9f',type:'search',placeholder:'A folder, a file, a person or a session','aria-label':'Find a folder, a file, a person or a session',autocomplete:'off',spellcheck:'false'});f.oninput=()=>{S9.find=f.value;S9.sel=0;S9.fall=null;ask();C.redraw()};f.onkeydown=keys;$('#zoom').after(f)}
+function openFind(){S9.findOn=true;$('header').classList.add('finding9');let f=$('#find9f');if(!f){f=h('input',{id:'find9f',type:'search',placeholder:'Search folders, files, people, or sessions','aria-label':'Search folders, files, people, or sessions',autocomplete:'off',spellcheck:'false'});f.oninput=()=>{S9.find=f.value;S9.sel=0;S9.fall=null;ask();C.redraw()};f.onkeydown=keys;$('#zoom').after(f)}
  f.value=S9.find;f.hidden=false;f.focus();ask()}
 function closeFind(back=true){S9.findOn=false;S9.find='';FIND.r=null;{const i=$('#zoom i');if(i){i.style.transition='none';requestAnimationFrame(()=>requestAnimationFrame(()=>i.style.transition=''))}}$('header').classList.remove('finding9');$('#find9f')?.remove();HUD.kit.leave($('#find9a'),'drop');$('#find9a')?.remove();if(back)$('#find9')?.focus();C.redraw()}
 async function ask(){const q=S9.find.trim(),my=++FIND.seq;if(q.length<2){FIND.r=null;answers();return}const r=await get('find',{q});if(my!==FIND.seq)return;FIND.r=r||{folders:[],files:[],sessions:[],people:[],held:null,old:1};answers()}
@@ -467,8 +467,8 @@ function answers(){let a=$('#find9a');const r=FIND.r;if(!S9.findOn||!r){a?.remov
  const ppl=r.people.slice(0,5).map(p=>it(()=>{closeFind(false);C.openSide?.({who:p})},p,'',p,'',''));
  const none=!fol.length&&!fileItems.length&&!ses.length&&!ppl.length;
  const H=r.held;
- a.replaceChildren(...[none&&!r.old?h('p',{cls:'fa9n'},`No path or session name with ${list(words(q))} in what this computer holds. Huddle sees paths and session names, not what anyone wrote.`):null,grp('Folders',fol,tot('folders',fs9.length)-fol.length),grp('Files',fileItems,fl.length>8?tot('files',fl.length)-fl.length:tot('files',fl.length)-Math.min(lim('Files'),fl.length)),grp('Sessions',ses,tot('sessions',r.sessions.length)-ses.length),grp('People',ppl,r.people.length-ppl.length),
-  HUD.search?.more?.(q),r.old?h('p',{cls:'fa9h'},'This Huddle is older than the page and cannot search what it holds.'):H?.from?h('p',{cls:'fa9h'},`Paths and session names kept here since ${date(H.from)}.${(H.away||[]).map(x=>` ${x.person}\u2019s computer is away since ${date(x.since)} ${hm(x.since)}.`).join('')}`):null].filter(Boolean))}
+ a.replaceChildren(...[none&&!r.old?h('p',{cls:'fa9n'},`No matching paths or session names for ${list(words(q))} in local history. Huddle indexes paths and session names here, not file contents.`):null,grp('Folders',fol,tot('folders',fs9.length)-fol.length),grp('Files',fileItems,fl.length>8?tot('files',fl.length)-fl.length:tot('files',fl.length)-Math.min(lim('Files'),fl.length)),grp('Sessions',ses,tot('sessions',r.sessions.length)-ses.length),grp('People',ppl,r.people.length-ppl.length),
+  HUD.search?.more?.(q),r.old?h('p',{cls:'fa9h'},'This version of Huddle is older than the page and can\u2019t search local history.'):H?.from?h('p',{cls:'fa9h'},`Paths and session names kept locally since ${date(H.from)}.${(H.away||[]).map(x=>` ${x.person}\u2019s machine has been offline since ${date(x.since)} ${hm(x.since)}.`).join('')}`):null].filter(Boolean))}
 function keys(e){if(e.key==='Escape'){e.preventDefault();closeFind();return}if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();/* (past the last of them: what was said and changed) */const m=$('#find9a .sr9fa button');if(m&&e.key==='ArrowDown'&&S9.sel>=opens.length-1){m.focus();return}if(!opens.length)return;S9.sel=(S9.sel+(e.key==='ArrowDown'?1:-1)+opens.length)%opens.length;answers();$('#find9a .fa9i.on')?.scrollIntoView({block:'nearest'});return}if(e.key==='Enter'){e.preventDefault();opens[S9.sel]?.()}}
 addEventListener('keydown',e=>{if(e.key==='/'&&!S9.findOn&&busy()&&!/^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName||'')&&!document.activeElement?.isContentEditable){e.preventDefault();openFind()}
  else if(e.key==='Escape'&&!S9.findOn&&/^(folder|theirs)$/.test(HUD.nav.where()||'')){e.preventDefault();HUD.nav.project()}});
@@ -482,5 +482,5 @@ P9.findOn=()=>S9.findOn;P9.closeFind=closeFind;
 /* when this computer's holding of teammates' work starts, when that is within the 14 days kept (Team draws from there) */
 P9.heldFrom=()=>{const H=V()?.held;return H?.from&&H.from>Date.now()-13.5*DAY?H.from:0};
 P9.canTheirs=s=>!!V()?.busy&&(busy()||(s.nfiles9??(s.files||[]).length)>12);
-P9.theirsLink=s=>P9.canTheirs(s)?[' ',h('button',{cls:'tk',on:()=>P9.openTheirs(s)},'The files it changed')]:null;
+P9.theirsLink=s=>P9.canTheirs(s)?[' ',h('button',{cls:'tk',on:()=>P9.openTheirs(s)},'View changed files')]:null;
 })();

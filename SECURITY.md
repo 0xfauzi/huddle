@@ -1,17 +1,16 @@
-# Security
+# Security Policy
 
-Please do not write how a vulnerability in Huddle works in a public issue. If this repository's
-[Security page](https://github.com/0xfauzi/huddle/security) shows "Report a vulnerability", use that: only the
-maintainers read it. If it does not, open an issue that says only that you found a security problem, with no details,
-and we will arrange a private way to hear the rest. Say there what an attacker can do and how to reproduce it. (Reason
-Network, which Huddle forked, has its own repository and reporting.)
+Please do not disclose security vulnerabilities in public issues.
 
-What matters most:
+If the [Security tab](https://github.com/0xfauzi/huddle/security) shows **Report a vulnerability**, submit your report privately there so only the maintainers can see it. Otherwise, open a minimal issue noting that you found a security problem—without including exploit details—and we will arrange a private channel. In your report, include the impact (what an attacker can do) and steps to reproduce. (Reason Network, which Huddle forked from, has its own repository and disclosure process.)
 
-- Someone outside a team joining it, reading its messages or sessions, or sending into it.
-- A team member speaking for another person or machine.
-- Another local user or process talking to the daemon, or posing as it.
-- A message making an agent do more than its user would see in the `<huddle-message>` block.
+## High-priority areas
 
-Fixes land on the main branch and go out with the next release. Nothing updates itself: install the new release, or
-rebuild from source.
+- Unauthorized users joining a team, reading messages or sessions, or injecting input.
+- A team member spoofing another user or machine.
+- Another local user or process connecting to the daemon or impersonating it.
+- An incoming message causing an agent to act beyond what the user sees in the `<huddle-message>` block.
+
+## Updates
+
+Fixes land on `main` and ship in the next release. Huddle does not auto-update—re-run the install script or rebuild from source to upgrade.

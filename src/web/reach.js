@@ -18,7 +18,7 @@ const addr=id=>{const s=(TO||[]).find(x=>x.activity===id);if(!s)return null;retu
 /* one press copies it: at the end of a session's head, and of the panel a teammate's row opens (page.js) */
 let done=null;const OVER=new Map();
 R.copy=(id,alone,over)=>{/* it ended: its address goes at once, and comes back only if the list, read again a little later, still has it (its agent goes on alone) */if(!over)OVER.delete(id);else if(!OVER.has(id)){OVER.set(id,Date.now());toAt=Date.now()-27000}
- const a=R.addr(id);if(a&&over&&toAt<OVER.get(id))return null;if(!a)return null;const ok=done===id,b=HUD.kit[alone?'ib':'act'](ok?'ok':'copy',ok?'Copied.':'Copy its address',()=>{if(done===id)return;const no=()=>C.say(`This browser did not let the page copy. The address is ${a}.`);if(!navigator.clipboard?.writeText)return no();navigator.clipboard.writeText(a).then(()=>{C.say('Copied.');done=id;C.redraw();setTimeout(()=>{if(done===id){done=null;C.redraw()}},3000)},no)},{key:'addr:'+id,cls:alone?'q':''});return b};
+ const a=R.addr(id);if(a&&over&&toAt<OVER.get(id))return null;if(!a)return null;const ok=done===id,b=HUD.kit[alone?'ib':'act'](ok?'ok':'copy',ok?'Copied.':'Copy address',()=>{if(done===id)return;const no=()=>C.say(`Couldn\u2019t copy to clipboard. Address: ${a}`);if(!navigator.clipboard?.writeText)return no();navigator.clipboard.writeText(a).then(()=>{C.say('Copied.');done=id;C.redraw();setTimeout(()=>{if(done===id){done=null;C.redraw()}},3000)},no)},{key:'addr:'+id,cls:alone?'q':''});return b};
 /* the sentence under a write box: what reading it there waits for */
 R.words=(person,name,id)=>R.of(person,name,id)?.words||'';
 }

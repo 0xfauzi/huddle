@@ -91,7 +91,7 @@ def walk(old):
 
         P.click("alice", "End session")
         time.sleep(1)
-        if any(t in flat(P, "alice") for t in ("End session", "End the live session?")):
+        if any(t in flat(P, "alice") for t in ("End session", "End this live session?")):
             P.do("alice", "eval", js="(()=>{const b=[...document.querySelectorAll('button')].filter(b=>/^End( the| this)? session$|^End it$/.test(b.textContent.trim())).pop();b&&b.click();return 1})()")
         P.check("alice ends it, and bob is told", S.until(lambda: "ended" in flat(P, "bob").lower(), 20), flat(P, "bob")[:500])
     except Exception as e:

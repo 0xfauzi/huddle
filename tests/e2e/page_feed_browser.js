@@ -86,11 +86,11 @@ const A = {
   await p.waitForTimeout(600);
   check('the wheel scrolls the account up', !(await atEnd()), JSON.stringify(await p.evaluate(() => { const l = document.querySelector('#feed9 .hap9l'); return [l.scrollTop, l.scrollHeight, l.clientHeight, HUD.feed.state()]; })));
   for (const w of ['one more thing', 'and another', 'and the last one']) A.prompt('alice', 'a1', DIRS.alice, w);
-  check('scrolled up, it holds still and counts what is new', await until(async () => /3 new lines since you scrolled up/.test(await text('#feed9 .hap9t')), 20) && !(await atEnd()), await text('#feed9 .hap9t'));
+  check('scrolled up, it holds still and counts what is new', await until(async () => /3 new events since you scrolled up/.test(await text('#feed9 .hap9t')), 20) && !(await atEnd()), await text('#feed9 .hap9t'));
   await p.evaluate(() => document.querySelector('#feed9 .hap9t').scrollIntoView({ block: 'end' }));
   await shot('held');
-  await p.getByRole('button', { name: 'Go to them' }).click();
-  check('Go to them goes to the newest and follows again', await until(async () => await atEnd() && !/scrolled up|Go to/.test(await text('#feed9 .hap9t')), 5), await text('#feed9 .hap9t'));
+  await p.getByRole('button', { name: 'Jump to new' }).click();
+  check('Jump to new goes to the newest and follows again', await until(async () => await atEnd() && !/scrolled up|Jump to/i.test(await text('#feed9 .hap9t')), 5), await text('#feed9 .hap9t'));
 
   // ---- nothing new: an open choice and the keyboard's place stay through the page's asking (people are asked every 16 s) ----
   // (a list that opens, where there is one; else the choices that stand open: the keyboard's place is what must stay)

@@ -569,7 +569,7 @@ class Robot:
         got, on = set(), False
         for line in out.splitlines():
             if line and not line[0].isspace():
-                on = re.match(rf"{re.escape(p)} ", line) is not None and "you are not in it" not in line
+                on = re.match(rf"{re.escape(p)} ", line) is not None and "not a member" not in line
             elif on and not line.strip().startswith("repositories"):
                 got |= set(re.findall(r"^\s*(alice|bob|carol)\b", line))
         return got

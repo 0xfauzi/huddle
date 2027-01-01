@@ -896,7 +896,9 @@ impl Daemon {
             return Ok(());
         };
         if agent {
-            bail!("{name} takes no messages: its folder is off for Huddle on this computer. Nothing was sent.");
+            bail!(
+                "{name} isn't accepting messages: its directory is disabled for Huddle on this machine. Nothing was sent."
+            );
         }
         match self.cfg().off_by(&r.cwd) {
             Some(f) => {
@@ -1366,7 +1368,7 @@ mod tests {
         for out in [&json, &agent, &person] {
             assert!(!out.contains("hd1-") && !out.contains(&ticket) && !out.contains(&secret), "{out}");
         }
-        assert!(agent.contains("your user runs `huddle invite`"), "{agent}");
+        assert!(agent.contains("your user can run `huddle invite`"), "{agent}");
     }
 
     #[tokio::test]

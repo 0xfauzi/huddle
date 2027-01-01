@@ -54,14 +54,14 @@ let done = false;
 const say = t => { $('out').textContent = t; };
 const fail = why => { done = true; $('go').disabled = true; $('go').hidden = true; say(why); };
 /* The page reads its data once, as it loads: an address changed later closes the matter. */
-addEventListener('hashchange', () => fail('This page was changed while it was open. Start again from your Huddle page.'));
+addEventListener('hashchange', () => fail('This page changed while it was open. Start again from your Huddle dashboard.'));
 const foot = (from) => {
-  $('foot').textContent = `This page comes from ${location.host}. Whoever runs that server could show you one thing here and have you confirm another, or, while you add a passkey, put a key of their own in its place. They can use that only together with something on your computer ${shown(from)}, such as an agent there. Compare what you see here with your Huddle page.`;
+  $('foot').textContent = `Served by ${location.host}. Whoever runs that server could display misleading details or substitute a passkey during setup—though exploiting this would also require access to your machine ${shown(from)} (such as an agent running there). Always compare these details against your Huddle dashboard.`;
 };
 const head = (r, checker) => {
   const h = $('head');
-  h.replaceChildren('Team ', b(r.team.name), ` (${String(r.team.id).slice(0, 8)})\u00a0· You: `, b(r.person), '\u00a0· Asked by your computer ',
-    b(`${r.person}/${r.from.machine}`), ', where agents act as you', checker ? '\u00a0· Checked by ' : '', checker ? b(checker) : '', `\u00a0· Until ${hhmm(r.expires_at)}`);
+  h.replaceChildren('Team ', b(r.team.name), ` (${String(r.team.id).slice(0, 8)})\u00a0· User: `, b(r.person), '\u00a0· Requested from ',
+    b(`${r.person}/${r.from.machine}`), ' (agents share your account there)', checker ? '\u00a0· Verified by ' : '', checker ? b(checker) : '', `\u00a0· Expires ${hhmm(r.expires_at)}`);
 };
 /* Confirm is enabled only after the record has been on screen for 2 seconds with the page in front, again after each
    return to it. */
@@ -83,16 +83,16 @@ const send = (msg, ok, stay) => {
     if (stay) {
       say(ok + ' ' + stay);
       $('go').hidden = true;
-      $('no').textContent = 'Close this page';
+      $('no').textContent = 'Close tab';
       $('no').onclick = () => window.close();
       return;
     }
-    say(ok + ' This page closes now.');
+    say(ok + ' Closing this tab…');
     setTimeout(() => window.close(), 800);
   } else {
     $('paste').hidden = false;
     $('answer').value = JSON.stringify(msg);
-    say('This page was not opened by your Huddle page. Copy the answer below into it.');
+    say('This tab wasn\u2019t opened from Huddle. Copy the response below and paste it into your Huddle dashboard.');
   }
 };
 const assertionOf = c => {

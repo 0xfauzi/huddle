@@ -105,12 +105,12 @@ impl Daemon {
         }
         let words: Vec<String> = verify::words(&now).chunks(4).map(|g| g.join(" ")).collect();
         let mut text = ConfirmText {
-            action: format!("Mark {person}'s machine keys as verified"),
+            action: format!("Verify {person}'s machine keys"),
             command: format!("{CLI} verify {person}"),
             body: format!(
-                "Someone at this computer asked to mark {person}'s machine keys as verified on {}.\n\nGo on only if you \
-                 are comparing words with {person} right now, by voice or in person.\n\nThe words: {}\n{person}'s \
-                 machines: {}\nYour machines: {}",
+                "Mark {person}'s machine keys as verified on {}.\n\nOnly confirm if you are comparing these words \
+                 with {person} right now over voice or in person.\n\nWords: {}\n{person}'s machines: {}\nYour \
+                 machines: {}",
                 self.machine,
                 words.join("  "),
                 grouped(&shown(&team, &theirs)),
@@ -156,9 +156,9 @@ impl Daemon {
         let key = verify::team_key(&team.id, &team.founder);
         let n = self.inner.lock().unwrap().store.forget_key_checks(&key, person)?;
         Ok(if n == 0 {
-            format!("This machine had not verified {person}'s keys.")
+            format!("{person}'s keys weren't verified on this machine.")
         } else {
-            format!("This machine no longer counts {person}'s keys as verified.")
+            format!("Cleared key verification for {person} on this machine.")
         })
     }
 

@@ -1,3 +1,5 @@
-**What changes, and why**
+**Summary**
+What does this change, and why?
 
-**How you tried it** (what you did in Huddle, and what you saw)
+**Testing**
+How did you test it (commands run, UI flows checked, and observed results)?

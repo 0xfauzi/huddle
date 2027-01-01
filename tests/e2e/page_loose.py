@@ -18,7 +18,7 @@ Part: a HOME and a HUDDLE_HOME of their own per person, Chromium through page_st
   wakes both computers connect again within seconds, the queued message reaches his session, both pages come back by
   themselves, and messages go both ways as before.
 - relay (root, Linux network namespaces): a team of three on its own relay server, from nothing. alice starts acme on
-  her page with Our own server: nothing answers yet, so the page gives the line that starts it with the team's key
+  her page with Self-hosted relay: nothing answers yet, so the page gives the line that starts it with the team's key
   (and --listen, the server's relay port being 8080);
   that line, run on the server (a namespace of its own), and Test again says it is a Huddle relay. bob joins on his
   page. carol works in a remote workspace: a namespace whose only way out is TCP to the relay (UDP dropped, so no
@@ -292,7 +292,7 @@ def part_asleep():
         P.check("bob's page comes back by itself", until(lambda: page_call(P, "bob", "alive()") is True
                 and "stopped answering" not in P.text("bob") and "Huddle is back" not in P.text("bob"), 20),
                 P.text("bob")[:600])
-        here = lambda t: "both here" in t and not re.search(r"bob\s+away", t)
+        here = lambda t: "both online" in t and not re.search(r"bob\s+away", t)
         until(lambda: here(P.text("alice")), 30)
         P.check("alice's page says bob is here again", here(P.text("alice")), P.text("alice")[:800])
         P.shot("alice", "bob-awake")
@@ -447,7 +447,7 @@ def part_codex():
         out = os.path.join(P.D, "live-alice.out")
         live = subprocess.Popen([BIN, "live", sess or "?", "--json"], env=dict(P.env("alice"), CODEX_HOME=chome),
                                 stdin=subprocess.PIPE, stdout=open(out, "w"), stderr=subprocess.STDOUT, cwd=repo)
-        code = until(lambda: re.findall(r"type this code into it: (\w{4})", text_of(out)), 30)
+        code = until(lambda: re.findall(r"(?:type this code into it|[Ee]nter this code(?: to (?:confirm|approve))?): (\w{4})", text_of(out)), 30)
         if code:
             P.answer_window("alice", code[0])
         def info():
@@ -670,11 +670,11 @@ def part_relay():
     NS, SRV = f"hrw{pid}", f"hrs{pid}"
     VH, VW, VHS, VSH, VWS, VSW = (f"hr{x}{pid}" for x in ("h", "w", "a", "b", "c", "d"))
     HOST, WS, HOST_S, SRVIP, SRV_W, WS_S = (f"10.{a}.{n}.{b}" for a, b in ((231, 1), (231, 2), (232, 1), (232, 2), (233, 1), (233, 2)))
-    RPORT = 3340  # One of our computers: alice's, at the relay's own port
+    RPORT = 3340  # One of our machines: alice's, at the relay's own port
     SPORT = 8080  # the server's relay, at a port of its own: the line says --listen
     if subprocess.run(["ss", "-ltnH", "( sport = :3340 )"], capture_output=True, text=True).stdout.strip():
         P = Part("relay", {"alice": "mbp"})
-        print("      relay: port 3340 is taken on this computer (One of our computers needs it): skipped", flush=True)
+        print("      relay: port 3340 is taken on this computer (One of our machines needs it): skipped", flush=True)
         P.finish()
         return P
 
@@ -809,7 +809,7 @@ def part_relay():
     def nav(who, *names):
         # from the screen that follows starting or joining a team, as a person goes on
         t = P.text(who)
-        for on in ("Open the team", "Go on without them"):
+        for on in ("Open team", "Continue without connecting"):
             if on in t:
                 P.click(who, on)
                 time.sleep(1)
@@ -876,7 +876,7 @@ while True:
         P.click("alice", "Start a team without a session")
         P.fill("alice", "Team name", "acme")
         P.click("alice", "Next")
-        P.click("alice", "Our own server", loose=True)
+        P.click("alice", "Self-hosted relay", loose=True)
         P.fill("alice", "The relay\u2019s address", ADDR)
         P.click("alice", "Test it")
         P.see("alice", f"Nothing answered at {ADDR}")
@@ -898,12 +898,12 @@ while True:
         link = P.B("clipboard", "alice").get("value") or ""
         P.click("alice", "Connect Claude Code")
         P.confirm("alice")
-        P.see("alice", "Open the team", ms=30000)
+        P.see("alice", "Open team", ms=30000)
 
         # ---- bob joins on his page ----
         laptop("bob")
         P.click("bob", "Open an invitation", loose=True)
-        P.fill("bob", "Invitation, team link or four words", link)
+        P.fill("bob", "Invite, team link, or four words", link)
         P.click("bob", "Join acme as bob")
         P.check("bob joins acme on his page", until(lambda: "alice" in ways("bob"), 60), cli("bob", "team"))
 
@@ -922,14 +922,14 @@ while True:
         P.opened["carol"] = True
         P.click("carol", "Open an invitation", loose=True)
         # the no-screen note is one line, so that the start's choices stay in view; what it changes is one press away
-        P.see("carol", "Huddle cannot open its window on this computer.")
+        P.see("carol", "Huddle can\u2019t open its confirmation dialog on this machine.")
         P.check("the no-screen note is one line up front, what it changes folded",
-                "Some changes are confirmed only in that window" not in P.text("carol"), P.text("carol")[:900])
-        P.click("carol", "What that changes")
-        P.see("carol", "Make them on a computer of yours that has a screen")
-        P.says_true("carol", "workspace start")
+                "Sensitive actions (granting permissions" not in P.text("carol"), P.text("carol")[:900])
+        P.click("carol", "Details")
+        P.see("carol", "Run these actions from another machine with a display")
+        P.says_true("carol", "Starts automatically with this workspace")
         P.click("carol", "Less")
-        P.fill("carol", "Invitation, team link or four words", link)
+        P.fill("carol", "Invite, team link, or four words", link)
         P.click("carol", "Join acme as carol")
         both = lambda: ways("carol").get("alice") == "relay" and ways("carol").get("bob") == "relay"
         P.check("carol joins on her page and reaches alice and bob only through the relay", until(both, 90), cli("carol", "team"))
@@ -979,7 +979,7 @@ while True:
         P.shot("carol", "relay-down")
         seen = P.B("eval", "carol", js="JSON.stringify({relay:HUD.state?.team?.relay||HUD.state?.relay,online:(HUD.state?.team?.people||[]).map(p=>[p.name,p.online])})").get("value")
         P.check("carol's Team page says why, and does not call the others away",
-                said and "has been away" not in P.text("carol"), (seen, P.text("carol")[:600]))
+                said and "has been offline" not in P.text("carol"), (seen, P.text("carol")[:600]))
         nav("carol", "This computer")
         P.check("carol's This computer says what to do about the team's own relay, once",
                 until(lambda: "Keys for a relay server" in P.text("carol"), 60)
@@ -987,7 +987,7 @@ while True:
         P.shot("carol", "health-down")
         nav("alice", "Team")
         P.check("alice's Team page says carol is not reached because of the relay, not that she is away",
-                until(lambda: "not reached: the relay is down" in P.text("alice"), 90, 2), P.text("alice")[:900])
+                until(lambda: "unreachable: relay is down" in P.text("alice"), 90, 2), P.text("alice")[:900])
         P.shot("alice", "relay-down")
         nav("carol", "Team")
         t0 = time.time()
@@ -996,9 +996,9 @@ while True:
         print(f"      carol back on the relay {time.time() - t0:.0f} s after it started again", flush=True)
 
         # ---- alice moves the team to her own computer, and back ----
-        nav("alice", "Team", "This computer", "Network, storage, leaving")
-        P.B("eval", "alice", js="document.querySelector('button[aria-label^=\"How computers connect: our own server\"]').click()")
-        P.click("alice", "One of our computers", loose=True)
+        nav("alice", "Team", "This machine", "Network, storage & leaving")
+        P.B("eval", "alice", js="[...document.querySelectorAll('button')].find(b=>/self-hosted relay|our own server/i.test(b.getAttribute('aria-label')||b.textContent)).click()")
+        P.click("alice", "One of our machines", loose=True)
         P.fill("alice", "The address teammates reach it at", HOST)
         P.click("alice", "Use it")
         P.confirm("alice")
@@ -1016,8 +1016,8 @@ while True:
         P.see("alice", "this computer, mbp", ms=60000)
         P.see("alice", "devbox through this computer\u2019s relay", ms=30000)
         P.check("alice's choice closes once the change is made", "Use it" not in P.text("alice"), P.text("alice")[-900:])
-        P.B("eval", "alice", js="document.querySelector('button[aria-label^=\"How computers connect: this computer, mbp\"]').click()")
-        P.click("alice", "Our own server", loose=True)
+        P.B("eval", "alice", js="[...document.querySelectorAll('button')].find(b=>/this (?:computer|machine), mbp/i.test(b.getAttribute('aria-label')||b.textContent)).click()")
+        P.click("alice", "Self-hosted relay", loose=True)
         P.fill("alice", "The relay\u2019s address", ADDR)
         P.click("alice", "Test it")
         P.see("alice", "serves your team")

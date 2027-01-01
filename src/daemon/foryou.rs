@@ -163,8 +163,8 @@ impl Thing {
             format!("came:{session}:{guest}:{}", util::now_ms() / 60_000),
             "came",
             guest,
-            format!("{guest} came into {label}"),
-            format!("{guest} watches it with you now."),
+            format!("{guest} joined {label}"),
+            format!("{guest} is watching with you now."),
             &format!("session:{session}"),
         )
         // Team draws them joining its braid, and says so.
@@ -175,9 +175,15 @@ impl Thing {
     pub fn wheel((host, agent): (&str, &str), label: &str, session: &str, to_you: bool) -> Thing {
         let agent = if agent.is_empty() { "the agent" } else { crate::agent::display_name(agent) };
         let (title, body) = if to_you {
-            (format!("{host} lets you drive {label}"), format!("You drive now: what you write goes to {agent}."))
+            (
+                format!("{host} handed driving of {label} to you"),
+                format!("You're driving now — what you send goes to {agent}."),
+            )
         } else {
-            (format!("You no longer drive {label}"), format!("{host} drives it again. What you write is a suggestion."))
+            (
+                format!("You're no longer driving {label}"),
+                format!("{host} is driving again. What you send goes as a suggestion."),
+            )
         };
         Thing::new(
             format!("wheel:{session}:{}:{to_you}", util::now_ms()),
@@ -201,20 +207,20 @@ impl Thing {
         let (title, body) = match state {
             "released" => (format!("{host} sent your {noun} to {agent}"), format!("In {label}.")),
             "ignored" => match note.split_once(" aside: ") {
-                Some((_, why)) => (format!("{host} set your {noun} aside"), util::one_line(why, 160)),
-                None => (format!("{host} set your {noun} aside"), format!("In {label}. It was not sent.")),
+                Some((_, why)) => (format!("{host} dismissed your {noun}"), util::one_line(why, 160)),
+                None => (format!("{host} dismissed your {noun}"), format!("In {label}. Not sent.")),
             },
-            "taken" => (format!("{host} took your {noun} into their prompt"), format!("In {label}.")),
+            "taken" => (format!("{host} loaded your {noun} into their prompt"), format!("In {label}.")),
             "changed" => (
-                format!("{host} sent your {noun}, changed"),
+                format!("{host} edited and sent your {noun}"),
                 util::one_line(note.split_once(" changed: ").map_or(note, |x| x.1), 160),
             ),
             "answered" => (
-                format!("{host} answered your {noun}"),
+                format!("{host} replied to your {noun}"),
                 util::one_line(note.split_once(" answered: ").map_or(note, |x| x.1), 160),
             ),
             _ => (
-                format!("Your {noun} was not sent"),
+                format!("Your {noun} wasn't sent"),
                 format!("In {label}: {}.", util::one_line(note.trim_start_matches("not sent: "), 160)),
             ),
         };
@@ -717,9 +723,9 @@ impl Daemon {
                 _ => format!("{who} and {who}\u{2019}s agents"),
             };
             let title = if ws.len() == 1 {
-                format!("A message from {by} is held for you")
+                format!("Held message from {by}")
             } else {
-                format!("{} messages from {by} are held for you", number(ws.len()))
+                format!("{} held messages from {by}", number(ws.len()))
             };
             out.push(
                 Thing::new(format!("held:{who}"), "held", &who, title, body, "team")
@@ -773,8 +779,8 @@ impl Daemon {
                         format!("shown:{}", s.id),
                         "asks",
                         &who,
-                        format!("{who} asks to join {name}{}", earlier(s.at)),
-                        "Let them watch it from Huddle's page.".into(),
+                        format!("{who} asked to join {name}{}", earlier(s.at)),
+                        "Approve on your Huddle page.".into(),
                         "team",
                     )
                     .about(&x.id, &name)
@@ -790,7 +796,7 @@ impl Daemon {
                 Some(agent) => format!("Your {agent}"),
                 None => by,
             };
-            let title = if s.answers.is_some() { format!("{by} answered you") } else { format!("{by} wrote to you") };
+            let title = if s.answers.is_some() { format!("{by} answered you") } else { format!("{by} messaged you") };
             let title = format!("{title}{}", earlier(s.at));
             out.push(
                 Thing::new(format!("shown:{}", s.id), "message", &who, title, util::one_line(&s.text, 200), "team")
@@ -808,8 +814,8 @@ impl Daemon {
                     format!("wheel-ask:{sid}:{who}:{at}"),
                     "drive-ask",
                     &who,
-                    format!("{who} asks to drive {name}"),
-                    "Answer on Huddle's page. You keep the wheel until you do.".into(),
+                    format!("{who} asked to drive {name}"),
+                    "Respond on your Huddle page — you keep driving until you hand it over.".into(),
                     &format!("session:{sid}"),
                 )
                 .about(&sid, &name)
@@ -872,20 +878,18 @@ impl Daemon {
                 let before = s.role.as_deref() == Some("guest");
                 let (title, body) = if before {
                     (
-                        format!("You were in {name}"),
-                        format!(
-                            "It still runs on {who}'s computer, and {who} still lets you in: join it again from Huddle's page."
-                        ),
+                        format!("Rejoin {name}"),
+                        format!("Still running on {who}'s machine — rejoin from your Huddle page."),
                     )
                 } else if drive {
                     (
-                        format!("{who} lets you join {name}"),
-                        format!("It runs now on {who}'s computer. You drive when {who} hands it to you."),
+                        format!("{who} shared {name} with you"),
+                        format!("Running on {who}'s machine. You can drive once {who} hands over control."),
                     )
                 } else {
                     (
-                        format!("{who} lets you watch {name}"),
-                        format!("It runs now on {who}'s computer. Join it from Huddle's page."),
+                        format!("{who} shared {name} with you"),
+                        format!("Running on {who}'s machine. Join from your Huddle page."),
                     )
                 };
                 // One session, one thing, whatever rights come for it: a second right is no news. It waits since the
@@ -904,13 +908,13 @@ impl Daemon {
         // the project day, where its row is (`label`: the project's name).
         for t in self.tasks_waiting() {
             let (title, bare) = if t.draft {
-                (format!("Your {} prepared a handover for {}", t.agent, t.whom), String::new())
+                (format!("Your {} drafted a handover for {}", t.agent, t.whom), String::new())
             } else if t.handover {
-                (format!("{} handed work over to you in {}", t.from, t.project), String::new())
+                (format!("{} sent you a handover in {}", t.from, t.project), String::new())
             } else if t.agent.is_empty() {
-                (format!("{} asked you for work in {}", t.from, t.project), String::new())
+                (format!("{} assigned you a task in {}", t.from, t.project), String::new())
             } else {
-                (format!("{}\u{2019}s {} asked you for work in {}", t.from, t.agent, t.project), String::new())
+                (format!("{}\u{2019}s {} assigned you a task in {}", t.from, t.agent, t.project), String::new())
             };
             let mut th = Thing::new(format!("task:{}", t.id), "task", &t.from, title, t.title, "project")
                 .bare(bare)
@@ -926,17 +930,17 @@ impl Daemon {
             let did = match a.kind.as_str() {
                 "blocked" => "is blocked on",
                 "decline" => "declined",
-                _ => "finished",
+                _ => "completed",
             };
             // Nobody answered: it cannot get there (their Huddle is too old for tasks), and that is the asker's to go on from.
             let old = a.kind == "old";
             let title = if old {
-                format!("Work you asked {who} for in {} did not reach {who}", a.project)
+                format!("Your task for {who} in {} couldn't be delivered", a.project)
             } else {
-                format!("{who} {did} work you asked for in {}", a.project)
+                format!("{who} {did} your task in {}", a.project)
             };
             let named =
-                if old { format!("{} did not reach {who}", a.title) } else { format!("{who} {did} {}", a.title) };
+                if old { format!("{} couldn't reach {who}", a.title) } else { format!("{who} {did} {}", a.title) };
             let words = util::one_line(&a.words, 200);
             let mut th = Thing::new(format!("answer:{}", a.event), "answer", &a.by, title, words, "project")
                 .bare("")
@@ -949,9 +953,9 @@ impl Daemon {
         // Only for the computer's own notification: the page draws knocks from the room (room.js).
         for k in self.knocks_waiting() {
             let title = if k.kind == "share" {
-                format!("{} asks to look at {} with you", k.from, k.label)
+                format!("{} wants to look at {} with you", k.from, k.label)
             } else {
-                format!("{} asks you to look at {}", k.from, k.label)
+                format!("{} invited you to look at {}", k.from, k.label)
             };
             out.push(
                 Thing::new(

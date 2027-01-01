@@ -410,7 +410,7 @@ G.draw=(M,o)=>{
   sesLab({...s,who:n},X(s.start),Y[n]-(narrow?22:27)-(n===me?BG/2-SW/2:0))}}
 
  /* ---- the names, and what is true of each now; a word over a group that is set apart ---- */
- const HEAD={here:'Here, nothing in your projects today',away:'Away',new:`New in ${M.name}`};
+ const HEAD={here:'Online, no project activity today',away:'Offline',new:`New to ${M.name}`};
  for(const[t,yy]of heads){const e=D.at(h('p',{cls:'tm-gh'},HEAD[t]||t),nameX,yy);if(t==='new'){const ago=Math.min(1e9,...[...G.shown].filter(([n])=>rows.includes(n)).map(([,q])=>Date.now()-q));if(ago<1600){e.classList.add('tm-namein');e.style.animationDelay=600-ago+'ms';e.dataset.moves=''}}stage.append(e);
   /* (at the names' x, just above the first name it heads; where the name column is too narrow for it on one line, a
      phone, at the drawing's left edge over the strands, as the prototype's at 400: see place) */}
@@ -488,7 +488,7 @@ G.draw=(M,o)=>{
    const q=lb.getBoundingClientRect();obs.push([q.left-sb.left,q.top-sb.top,q.right-sb.left,q.bottom-sb.top])}
   /* the file two sessions change: its name beside the stitch, in the first free gap, right side first */
   const said=new Set();/* a file several stitches share is named once, beside the first that has room */
-  for(const f of fileLabs){if(said.has(f.file))continue;/* who changed it, by name (keyboard.json 17: 'changed by both' said not who) */const ws=[...f.who.filter(w=>w!==me),...f.who.filter(w=>w===me).map(()=>'you')];const t=D.stitchWords(f.file,ws.length>1?`changed by ${C.list(ws)}`:f.n>2?`changed by all ${['','','two','three','four','five','six','seven','eight'][f.n]||f.n}`:'changed by both');stage.append(t);
+  for(const f of fileLabs){if(said.has(f.file))continue;/* who changed it, by name (keyboard.json 17: 'changed by both' said not who) */const ws=[...f.who.filter(w=>w!==me),...f.who.filter(w=>w===me).map(()=>'you')];const t=D.stitchWords(f.file,ws.length>1?`edited by ${C.list(ws)}`:f.n>2?`edited by all ${['','','two','three','four','five','six','seven','eight'][f.n]||f.n}`:'edited by both');stage.append(t);
    const gaps=[];for(let g=f.y2-P/2;g>f.y1;g-=P)gaps.push(g);gaps.push((f.y1+f.y2)/2,f.y2+P/2,f.y1-P/2);let done=false;
    /* two lines where a gap is tall enough; else one; else the file's name alone, as the prototype's src/cache.ts
       between rows 39 px apart; left out only where not even that fits */

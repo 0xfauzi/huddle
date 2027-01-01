@@ -1,4 +1,4 @@
-"""Native Hermes integration. The installed Reason engine owns networking and policy."""
+"""Native Hermes integration. The installed Huddle daemon owns networking and policy."""
 from __future__ import annotations
 
 import json
@@ -45,7 +45,7 @@ class Bridge:
     def request(self, op, *, timeout=125, interrupted=None, **arguments):
         with self._lock:
             if not self.alive:
-                raise RuntimeError("Reason adapter stopped; retry after the next Hermes turn")
+                raise RuntimeError("Huddle adapter stopped; retry after the next Hermes turn")
             self._next += 1
             ident = self._next
             future = Future()
@@ -55,18 +55,18 @@ class Bridge:
                 self.process.stdin.flush()
             except (OSError, ValueError):
                 self._pending.pop(ident, None)
-                raise RuntimeError("Reason adapter connection closed") from None
+                raise RuntimeError("Huddle adapter connection closed") from None
         try:
             deadline = time.monotonic() + timeout
             while True:
                 if interrupted is not None and interrupted():
                     self.request("stop_waiting", key=arguments["key"], timeout=3)
-                    raise InterruptedError("Reason wait cancelled; messages remain unread")
+                    raise InterruptedError("Huddle wait cancelled; messages remain unread")
                 remaining = deadline - time.monotonic()
                 if remaining <= 0:
                     if op in {"inbox", "ask"}:
                         self.request("stop_waiting", key=arguments["key"], timeout=3)
-                    raise TimeoutError("Reason request timed out")
+                    raise TimeoutError("Huddle request timed out")
                 try:
                     return future.result(timeout=min(remaining, 0.1))
                 except TimeoutError:
@@ -89,16 +89,16 @@ class Bridge:
                     if reply.get("ok"):
                         future.set_result(reply.get("result"))
                     else:
-                        future.set_exception(RuntimeError(reply.get("error", "Reason request failed")))
+                        future.set_exception(RuntimeError(reply.get("error", "Huddle request failed")))
         except (OSError, ValueError):
-            log.warning("Reason adapter output closed or malformed")
+            log.warning("Huddle adapter output closed or malformed")
         finally:
             with self._lock:
                 self._closed = True
                 waiting = list(self._pending.values())
                 self._pending.clear()
             for future in waiting:
-                future.set_exception(RuntimeError("Reason adapter connection closed"))
+                future.set_exception(RuntimeError("Huddle adapter connection closed"))
             self._events.put(None)
 
     def _deliver(self):
@@ -106,7 +106,7 @@ class Bridge:
             try:
                 self._receive(event)
             except Exception:
-                log.exception("Reason delivery failed; message remains unread")
+                log.exception("Huddle delivery failed; message remains unread")
 
     def close(self):
         # Closing stdin ends only this adapter, never the shared network daemon.
@@ -166,7 +166,7 @@ class Network:
 
     def session(self, session_id, platform=None):
         if not session_id:
-            raise ValueError("Reason tools require an active Hermes conversation")
+            raise ValueError("Huddle tools require an active Hermes conversation")
         lock = self.turn_lock(session_id)
         with lock:
             previous = self.current(session_id)
@@ -186,7 +186,7 @@ class Network:
                 previous["bridge"].close()
             cwd = self.ctx.session_cwd()
             if not cwd:
-                raise ValueError("Reason needs the conversation's working directory")
+                raise ValueError("Huddle needs the conversation's working directory")
             route, interactive, wake = self.delivery_mode(platform)
             if self.profile_id is None:
                 self.profile_id = hashlib.sha256(str(self.ctx.state.data_dir).encode("utf-8")).hexdigest()[:32]
@@ -257,7 +257,7 @@ class Network:
             # Hook results can be discarded after a host timeout. Never acknowledge mail
             # here; an explicit inbox tool or accepted host queue is the delivery boundary.
             unread = session["bridge"].request("unread", key=session["key"])
-            inbox = f"You have {unread['count']} unread Reason messages. Check your inbox." if unread["count"] else ""
+            inbox = f"You have {unread['count']} unread Huddle messages. Check your inbox." if unread["count"] else ""
             address = session["registration"]["address"]
             return {"context": (
                 f"Your Huddle address is {address}. Use huddle_list_agents to find teammates, "
@@ -327,7 +327,7 @@ class Network:
             wait_secs=wait_secs, peek=True, timeout=wait_secs + 125, interrupted=self.interrupted)
         if self.interrupted():
             session["bridge"].request("stop_waiting", key=session["key"], timeout=3)
-            raise InterruptedError("Reason wait cancelled; messages remain unread")
+            raise InterruptedError("Huddle wait cancelled; messages remain unread")
         if result["messages"]:
             session["bridge"].request("delivered", key=session["key"], ids=[m["id"] for m in result["messages"]])
         return result["text"] or "No messages."
@@ -350,7 +350,7 @@ class Network:
             if operation == "ask_user":
                 return json.dumps(bridge.request("ask", key=key, question=args["question"],
                     about=args.get("about"), timeout=665, interrupted=self.interrupted), ensure_ascii=False)
-            raise ValueError("Unknown Reason tool")
+            raise ValueError("Unknown Huddle tool")
         except Exception as exc:
             return json.dumps({"error": str(exc)}, ensure_ascii=False)
 
@@ -369,7 +369,7 @@ def register(ctx):
     missing = missing_apis(ctx)
     if missing:
         log.warning("Huddle needs a newer Hermes (plugin APIs missing: %s); not loaded. "
-                    "Use Reason's MCP server with this Hermes instead.", ", ".join(missing))
+                    "Use Huddle's MCP server with this Hermes instead.", ", ".join(missing))
         return
     network = Network(ctx)
     ctx.on_unload(network.close)
@@ -381,15 +381,15 @@ def register(ctx):
     ):
         ctx.register_hook(name, callback)
     definitions = (
-        ("list_agents", "List Reason teammates, their conversations, activity and delivery tiers.",
+        ("list_agents", "List Huddle teammates, their active sessions, status, and delivery tiers.",
          {"filter": {"type": "string"}}, []),
-        ("send_message", "Message one Reason conversation address; files are confined text paths. Use wake=false for FYI.",
+        ("send_message", "Send a message to a Huddle session address; attach confined text file paths optionally. Use wake=false for FYI.",
          {"to": {"type": "string"}, "message": {"type": "string"}, "reply_to": {"type": "string"},
           "notify": {"type": "boolean"}, "wake": {"type": "boolean"},
           "files": {"type": "array", "items": {"type": "string"}}}, ["to", "message"]),
-        ("check_inbox", "Read unread Reason messages, optionally waiting up to 600 seconds.",
+        ("check_inbox", "Read unread Huddle messages, optionally waiting up to 600 seconds.",
          {"wait_secs": {"type": "integer", "minimum": 0, "maximum": 600}}, []),
-        ("ask_user", "Ask this machine's human a question and wait for a signed answer. about names a peer message.",
+        ("ask_user", "Prompt this machine's user and wait for a signed approval or denial. Pass `about` to link a peer message.",
          {"question": {"type": "string"}, "about": {"type": "string"}}, ["question"]),
     )
     def handler(operation):

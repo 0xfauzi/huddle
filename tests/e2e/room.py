@@ -65,7 +65,7 @@ def go(P):
         P.check("this Huddle has the strip of working together", False, "GET /api/together/strip is missing")
         return
     P.click("alice", "Ask someone in", ms=15000)
-    P.fill("alice", "Why (they read it first)", "the retry calls twice, why?")
+    P.fill("alice", "Note (shown to them first)", "the retry calls twice, why?")
     # "Write to bob" comes in above the form when bob's link is heard, and moves it: a press within a quarter of a second of
     # that is left out on purpose (page.js, SLID), and no person reads and presses that fast
     until(lambda: "Write to bob" in P.text("alice"), 15)

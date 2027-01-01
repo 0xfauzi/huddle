@@ -244,14 +244,14 @@ os.execv("{BIN}", ["{BIN}", "fake-claude-stream", *a])
                 if not chunk:
                     break
                 out += chunk
-            m = re.search(rb"type this code into it: (\w{4})", out)
+            m = re.search(rb"(?:type this code into it|[Ee]nter this code(?: to (?:confirm|approve))?): (\w{4})", out)
             if m and not answered:
                 answered = True
                 self.answer_window(who, m.group(1).decode())
         _, status = os.waitpid(pid, 0)
         out = out.decode(errors="replace")
         # A setup command that was refused is not to show later as a fault of the page.
-        if os.waitstatus_to_exitcode(status) and "Another confirmation window is open" in out and tries:
+        if os.waitstatus_to_exitcode(status) and ("Another confirmation dialog is already open" in out or "Another confirmation dialog is already open" in out) and tries:
             time.sleep(0.5)  # the window answered a moment ago is still closing: a script is faster than a person
             return self.in_terminal(who, *args, refused=refused, tries=tries - 1)
         if os.waitstatus_to_exitcode(status) and not refused:
@@ -319,9 +319,9 @@ os.execv("{BIN}", ["{BIN}", "fake-claude-stream", *a])
         # goes live with /exit in the terminal it runs in, DECISIONS 10), and the stopped bar's on a computer where
         # nothing else starts Huddle (no service, no app: back lane, decision 6, 23151c3)
         t = self.text(who)
-        for agreed in ("Codex starts in its own terminal: open one in the folder and run codex there.",
+        for agreed in ("Codex runs in its own terminal—open one in this folder and run codex.",
                        "Open in a terminal. Type /exit there to go live.",
-                       "To start it yourself, type huddle in a terminal and press Enter: this page comes back with it."):
+                       "To start it manually, run `huddle` in a terminal—this tab will reconnect automatically."):
             t = t.replace(agreed, "")
         t = t.replace("terminal mailbox", "")  # (what `huddle listen` in a terminal makes, by its agreed name)
         bad = [why + f' ("{m.group(0)}")' for rx, why in BANNED for m in [rx.search(t)] if m]
@@ -444,7 +444,7 @@ def part_team():
     P = Part("team", {"alice": "mbp", "bob": "xps"})
     try:
         P.open_huddle("alice")
-        P.see("alice", "Work with someone in Claude Code.")
+        P.see("alice", "Pair with teammates in Claude Code.")
         P.fill("alice", "Your name", "alice")
         P.click("alice", "Start a session", loose=True)
         P.click("alice", "Start a team without a session")
@@ -452,7 +452,7 @@ def part_team():
         P.click("alice", "Next")
         P.see("alice", "How acme connects.")
         P.shot("alice", "relay")
-        P.click("alice", "One of our computers", loose=True)
+        P.click("alice", "One of our machines", loose=True)
         P.fill("alice", "The address teammates reach it at", f"127.0.0.1:{3400 + os.getpid() % 400}")  # a port of its own: other runs may use the default
         P.click("alice", "Start acme")
         P.see("alice", "acme has started.", ms=60000)
@@ -476,7 +476,7 @@ def part_team():
         P.open_huddle("bob")
         P.fill("bob", "Your name", "bob")
         P.click("bob", "Open an invitation", loose=True)
-        P.fill("bob", "Invitation, team link or four words", link)
+        P.fill("bob", "Invite, team link, or four words", link)
         P.see("bob", "The link is for acme.")
         P.click("bob", "Join acme as bob")
         P.see("bob", "You are in acme.", ms=60000)
@@ -502,7 +502,7 @@ def part_team():
         cols = P.do("bob", "eval", js=strokes)
         P.check("... and still after comparing words", len(cols) >= 2,
                 f"{cols} {P.do('bob', 'eval', js='JSON.stringify(HUD.draw.LOOK)')}")
-        P.click("alice", "Open the team")
+        P.click("alice", "Open team")
         P.see("alice", "bob")
         P.click("alice", "Compare words")
         P.see("alice", "They all match")
@@ -522,7 +522,7 @@ def part_team():
         P.click("alice", "Refused", role="radio")
         conf = lambda: text_of(os.path.join(P.hh("alice"), "config.toml"))
         P.check("a stricter setting is saved at once", until(lambda: re.search(r'default\s*=\s*"refuse"', conf()), 10), conf())
-        P.click("alice", "The full path", role="switch", loose=True)
+        P.click("alice", "Share full directory paths", role="switch", loose=True)
         w = P.confirm("alice")
         P.check("a setting that shows teammates more goes through Huddle's window, which says so",
                 "full folder" in w, w)
@@ -589,7 +589,7 @@ def part_live():
         P.fill("alice", "Project name", "api")
         P.fill("alice", "Repository, as owner/name", "acme/api")
         P.click("alice", "Make api")
-        P.see("alice", "Made just now.")
+        P.see("alice", "Just created.")
         # the panel's People: a teammate outside the project is a short line; pressing it adds them
         P.click("alice", "bob, not in api. Add bob")
         w = P.confirm("alice")

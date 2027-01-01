@@ -149,8 +149,8 @@ struct CheckBody {
 }
 
 /// A gate window confirmed after the rules it described changed: nothing is done.
-const RULES_CHANGED: &str =
-    "Nothing was changed: the project's rules changed while the window was open. Ask again to see what it does now.";
+const RULES_CHANGED: &str = "Nothing changed: the project's approval rules were updated while the confirmation dialog was open. Try again to \
+     review the current rules.";
 
 /// The longest note on a refusal (a choice, the size the approval window's note takes).
 const MAX_NOTE: usize = 2000;
@@ -183,7 +183,7 @@ pub(super) fn and_list(v: &[String]) -> String {
 }
 
 /// The words every page window ends with.
-pub(super) const ONLY_IF: &str = "Confirm only if you just asked for this on your Huddle page.";
+pub(super) const ONLY_IF: &str = "Confirm only if you just requested this on your Huddle page.";
 
 /// A window for something the page asked for: `lines` say all it does, one paragraph each.
 pub(super) fn page_text(action: String, lines: &[String]) -> ConfirmText {
@@ -351,7 +351,7 @@ impl Daemon {
     /// reached, last seen, who let each in), and whether this computer compared words with them. People taken out are
     /// listed too, as `removed`, with when. And the invitations nobody has used yet, as `invites`.
     pub(super) fn page_people(&self) -> Result<Value> {
-        let team = self.team_state().ok_or_else(|| anyhow!("This computer is in no team yet."))?;
+        let team = self.team_state().ok_or_else(|| anyhow!("This machine isn't in a team yet."))?;
         let me = self.key.public();
         let checks = self.key_checks(&team);
         let compared_at = {
@@ -539,7 +539,9 @@ impl Daemon {
         match self.rules_dropped(&b.project, &less) {
             Ok(l) if !l.is_empty() => {
                 if more != Change::default() {
-                    return said_no(anyhow!("Take away and add in two steps: this change drops rules."));
+                    return said_no(anyhow!(
+                        "Make removals and additions separately — removing items drops approval rules."
+                    ));
                 }
                 return match self.project_less_window(&b.project, less) {
                     Ok(c) => reply_json(json!({ "confirm": c })),
@@ -557,7 +559,7 @@ impl Daemon {
         }
         if more != Change::default() {
             if less.archive {
-                return said_no(anyhow!("An ended project takes no one new."));
+                return said_no(anyhow!("Can't add people or repos to an archived project."));
             }
             match self.project_add_window(&b.project, more) {
                 Ok(c) => out["confirm"] = json!(c),
@@ -574,7 +576,7 @@ impl Daemon {
     /// repositories, admins. The change is tried on a copy of the team first, so a change that would be refused is
     /// refused before any window.
     fn project_add_window(self: &Arc<Self>, which: &str, change: Change) -> Result<ConfirmStarted> {
-        let team = self.team_state().ok_or_else(|| anyhow!("This computer is in no team yet."))?;
+        let team = self.team_state().ok_or_else(|| anyhow!("This machine isn't in a team yet."))?;
         let (p, lines) = project_add_lines(&self.key, &team, which, &change)?;
         let text = page_text(format!("Add to project {}", p.name), &lines);
         let which = p.id.clone();
@@ -583,12 +585,12 @@ impl Daemon {
             Box::new(move |d| {
                 // The window said who and what comes in. A computer that joined, or a change made, while it was open
                 // would let in more than it said: then nothing is added, and the page asks again.
-                let team = d.team_state().ok_or_else(|| anyhow!("This computer is in no team now."))?;
+                let team = d.team_state().ok_or_else(|| anyhow!("This machine isn't in a team anymore."))?;
                 let (p, now) = project_add_lines(&d.key, &team, &which, &change)?;
                 if now != lines {
                     bail!(
-                        "Nothing was added: project {} or the computers of the people named changed while the window \
-                         was open. Ask again to see what it adds now.",
+                        "Nothing added: project {} or its members' machines changed while the confirmation dialog was \
+                         open. Try again to review the updated changes.",
                         p.name
                     );
                 }
@@ -632,21 +634,20 @@ fn project_add_lines(
         }
         lines.push(if p.people.contains_key(person) {
             format!(
-                "Let {person}'s {} {} into project {}: {} shown the sessions there of everyone in it, and can \
-                     message them.",
-                if new.len() == 1 { "computer" } else { "computers" },
+                "Add {person}'s {} {} to project {}: {} will see teammates' sessions in this project and be able to \
+                 message them.",
+                if new.len() == 1 { "machine" } else { "machines" },
                 and_list(&new),
                 p.name,
-                if new.len() == 1 { "it is" } else { "they are" },
+                if new.len() == 1 { "it" } else { "they" },
             )
         } else {
             format!(
-                "Add {person} to project {}: {person}'s {} {} {} shown the sessions of everyone in it in its \
-                     repositories ({repos}), and can message them; {person}'s sessions there are shown to them.",
+                "Add {person} to project {}: {person}'s {} {} will see teammates' sessions in its repositories \
+                 ({repos}) and exchange messages; teammates will see {person}'s sessions there too.",
                 p.name,
-                if new.len() == 1 { "computer" } else { "computers" },
+                if new.len() == 1 { "machine" } else { "machines" },
                 and_list(&new),
-                if new.len() == 1 { "is" } else { "are" },
             )
         });
     }
@@ -654,10 +655,9 @@ fn project_add_lines(
     if !added_repos.is_empty() {
         let who: Vec<String> = after.people.keys().cloned().collect();
         lines.push(format!(
-            "Add {} to project {}: sessions there of everyone in it ({}) are shown to each other, and can message \
-                 each other.",
+            "Add {} to project {}: project members ({}) will see each other's sessions and exchange messages there.",
             if added_repos.iter().any(|r| r == crate::project::EVERY) {
-                "every repository, and sessions outside any,".to_string()
+                "all repositories (including sessions outside any repo)".to_string()
             } else {
                 and_list(&added_repos)
             },
@@ -668,13 +668,15 @@ fn project_add_lines(
     let added_admins: Vec<String> = after.admins.iter().filter(|a| !p.admins.contains(a)).cloned().collect();
     if !added_admins.is_empty() {
         lines.push(format!(
-            "Let {} change project {}: add and take out its people, repositories and admins, and end it.",
+            "Make {} {} of project {}: they can add or remove members, repositories, and admins, or archive the \
+             project.",
             and_list(&added_admins),
+            if added_admins.len() == 1 { "an admin" } else { "admins" },
             p.name
         ));
     }
     if lines.is_empty() {
-        bail!("Nothing to add: everyone and everything named is in project {} already.", p.name);
+        bail!("Nothing to add: everything listed is already in project {}.", p.name);
     }
     Ok((p, lines))
 }
@@ -704,9 +706,9 @@ impl Daemon {
             };
         }
         let who = if crate::gate::asks_you(&b.approvers) {
-            "you (Claude Code asks you itself; Codex is refused them)".to_string()
+            "you (Claude Code prompts you directly; Codex denies them)".to_string()
         } else if b.approvers.is_empty() {
-            "anyone you gave the right to approve".to_string()
+            "anyone with approval access".to_string()
         } else {
             b.approvers.join(" or ")
         };
@@ -714,7 +716,7 @@ impl Daemon {
         let words =
             |rules: &[String]| and_list(&rules.iter().map(|r| super::rights::rule_words(r)).collect::<Vec<_>>());
         let mut lines = vec![format!(
-            "In project {}, {} of your sessions wait for {who} to say yes, up to {}, then are refused.",
+            "In project {}, {} in your sessions will wait up to {} for approval from {who}, then be denied.",
             p.name,
             words(&policy.rules),
             // as the page says it: "5 minutes", "90 seconds"
@@ -730,15 +732,15 @@ impl Daemon {
                 let w = words(&dropped);
                 let mut c = w.chars();
                 let w = c.next().map(|f| f.to_uppercase().chain(c).collect::<String>()).unwrap_or_default();
-                lines.push(format!("{w} no longer wait: they run without asking anyone."));
+                lines.push(format!("{w} will no longer require approval and will run immediately."));
             }
             if old.approvers != policy.approvers {
                 lines.push(format!(
-                    "Until now they waited for {}.",
+                    "Previously required approval from {}.",
                     if crate::gate::asks_you(&old.approvers) {
                         "you".into()
                     } else if old.approvers.is_empty() {
-                        "anyone you gave the right to approve".into()
+                        "anyone with approval access".into()
                     } else {
                         old.approvers.join(" or ")
                     }
@@ -746,9 +748,12 @@ impl Daemon {
             }
         }
         if !shown.on {
-            lines.push("The gate is off on this computer: the rules count once it is on again.".into());
+            lines.push(
+                "The approval gate is currently off on this machine; rules take effect once it's turned back on."
+                    .into(),
+            );
         }
-        let text = page_text(format!("Change the rules of project {}", p.name), &lines);
+        let text = page_text(format!("Update approval rules for {}", p.name), &lines);
         let (project, rules, approvers, wait) = (b.project, b.rules, b.approvers, b.wait_secs);
         let id = p.id.clone();
         let r = self.begin_confirm_here_async(
@@ -761,7 +766,7 @@ impl Daemon {
                     }
                     d.gate_set(&project, &rules, &approvers, wait)?;
                     let settled = d.gate_settled().await;
-                    Ok(format!("The rules of project {project} are set. {}", settled["said"].as_str().unwrap_or("")))
+                    Ok(format!("Updated approval rules for {project}. {}", settled["said"].as_str().unwrap_or("")))
                 })
             }),
         );
@@ -778,14 +783,14 @@ impl Daemon {
             .policies
             .iter()
             .find(|x| x.project == p.id)
-            .ok_or_else(|| anyhow!("Project {} has no rules.", p.name))?;
+            .ok_or_else(|| anyhow!("Project {} has no approval rules.", p.name))?;
         let lines = vec![format!(
-            "Take the rules of project {} away: tool calls of your sessions there that match {} run without asking \
+            "Remove approval rules for project {}: matching tool calls ({}) in your sessions will run without asking \
              anyone.",
             p.name,
             and_list(&old.rules)
         )];
-        let text = page_text(format!("Take the rules of project {} away", p.name), &lines);
+        let text = page_text(format!("Remove approval rules for {}", p.name), &lines);
         let id = p.id.clone();
         let said = old.clone();
         self.begin_confirm_here_async(
@@ -797,7 +802,7 @@ impl Daemon {
                     }
                     d.gate_clear(&id)?;
                     let settled = d.gate_settled().await;
-                    Ok(format!("Project {} has no rules now. {}", p.name, settled["said"].as_str().unwrap_or("")))
+                    Ok(format!("Removed approval rules for {}. {}", p.name, settled["said"].as_str().unwrap_or("")))
                 })
             }),
         )
@@ -806,26 +811,26 @@ impl Daemon {
     fn page_gate_off_window(self: &Arc<Self>) -> Result<ConfirmStarted> {
         let shown = self.gate_shown();
         if !shown.on {
-            bail!("The gate is off on this computer already.");
+            bail!("The approval gate is already off on this machine.");
         }
         let names: Vec<String> = shown.policies.iter().map(|p| p.name.clone()).collect();
         let mut lines = vec![
-            "Turn the gate off on this computer: tool calls of your sessions here run without asking a teammate, in \
-             every project. Huddle's entries come out of Claude Code's and Codex's settings."
+            "Turn off the approval gate on this machine: tool calls in your local sessions will run without teammate \
+             approval in all projects, and Huddle's hook entries will be removed from Claude Code and Codex settings."
                 .to_string(),
         ];
         if !names.is_empty() {
-            lines.push(format!("Projects whose rules stop counting here: {}.", and_list(&names)));
+            lines.push(format!("Projects affected: {}.", and_list(&names)));
         }
-        lines.push("It is kept in the approval record, where teammates who check it see it.".into());
-        let text = page_text("Turn the approval gate off on this computer".into(), &lines);
+        lines.push("This change is recorded in the approval log so teammates auditing it can see it.".into());
+        let text = page_text("Turn off approval gate on this machine".into(), &lines);
         self.begin_confirm_here_async(
             text,
             Box::new(move |d| {
                 Box::pin(async move {
                     d.gate_turn(false)?;
                     let settled = d.gate_settled().await;
-                    Ok(format!("The gate is off on this computer. {}", settled["said"].as_str().unwrap_or("")))
+                    Ok(format!("Approval gate turned off on this machine. {}", settled["said"].as_str().unwrap_or("")))
                 })
             }),
         )
@@ -847,16 +852,16 @@ impl Daemon {
             Ok(l) => {
                 let changed: Vec<&String> = l.iter().filter(|l| l.starts_with("updated")).collect();
                 let said = if changed.is_empty() {
-                    "The agents' settings were as they should be.".to_string()
+                    "Agent settings are already up to date.".to_string()
                 } else {
                     format!(
-                        "Changed: {}.",
+                        "Updated: {}.",
                         changed.iter().map(|s| s.trim_start_matches("updated ")).collect::<Vec<_>>().join(", ")
                     )
                 };
                 (l, said)
             }
-            Err(e) => (Vec::new(), format!("The agents' settings could not be written: {e:#}")),
+            Err(e) => (Vec::new(), format!("Couldn't update agent settings: {e:#}")),
         };
         json!({ "gate": self.gate_shown(), "files": lines, "said": said, "spec": g.spec.as_ref().map(|s: &GateSpec| json!(s)) })
     }

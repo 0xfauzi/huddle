@@ -22,9 +22,9 @@ pub(crate) const ID: &str = "huddle@huddle";
 pub const CLAUDE_MIN: (u32, u32, u32) = (2, 1, 357);
 
 /// One line, for setup to say what it adds.
-pub const WHAT: &str = "a line above Claude Code's prompt that shows who is here and what waits for you, with keys \
-                        to answer, /knock /look /tell /answer, and > to suggest into a session you look at. Nothing \
-                        of it reaches Claude.";
+pub const WHAT: &str = "a status band above Claude Code's prompt showing who's online and what's waiting for you, \
+                        with quick-reply keys, /knock, /look, /tell, /answer, and > to suggest into a watched \
+                        session (never sent to Claude).";
 
 /// The add-on as this Huddle carries it: its version is Huddle's, with the module's own fingerprint, so a changed
 /// module is a new version even within one release.
@@ -145,8 +145,8 @@ fn put_in(bin: &Path, dry: bool, r: &mut Report) -> Result<()> {
         Some(v) if v >= CLAUDE_MIN => {}
         Some((a, b, c)) => {
             r.lines.push(format!(
-                "not adding Huddle beside the prompt: this Claude Code is {a}.{b}.{c}, and the add-on needs {}.{}.{} or \
-                 newer (update Claude Code, then run `{} setup`)",
+                "skipped Claude Code add-on: found Claude Code {a}.{b}.{c}, requires {}.{}.{} or newer (update \
+                 Claude Code, then re-run `{} setup`)",
                 CLAUDE_MIN.0,
                 CLAUDE_MIN.1,
                 CLAUDE_MIN.2,
@@ -155,16 +155,16 @@ fn put_in(bin: &Path, dry: bool, r: &mut Report) -> Result<()> {
             return Ok(());
         }
         None => {
-            r.lines.push("not adding Huddle beside the prompt: Claude Code did not say its version".into());
+            r.lines.push("skipped Claude Code add-on: couldn't detect Claude Code version".into());
             return Ok(());
         }
     }
     let wrote = write(dry)?;
     if installed() {
         if wrote {
-            r.did("updated Huddle beside the prompt (running sessions: type /reload-plugins)".into());
+            r.did("updated Claude Code add-on (run /reload-plugins in active sessions)".into());
         } else {
-            r.lines.push("Huddle beside the prompt already set".into());
+            r.lines.push("Claude Code add-on already installed".into());
         }
         return Ok(());
     }
@@ -183,10 +183,7 @@ fn put_in(bin: &Path, dry: bool, r: &mut Report) -> Result<()> {
             return Err(failed("claude plugin install", &out));
         }
     }
-    r.did(format!(
-        "added Huddle beside the prompt: {WHAT} (to leave it out: `{} setup --without-claude-addon`)",
-        crate::CLI
-    ));
+    r.did(format!("installed Claude Code add-on: {WHAT} (skip with `{} setup --without-claude-addon`)", crate::CLI));
     Ok(())
 }
 
@@ -209,7 +206,7 @@ fn take_out_now(bin: &Path, dry: bool, r: &mut Report) -> Result<()> {
         let _ = std::fs::remove_dir_all(dir());
     }
     if was || has_market {
-        r.did("took Huddle away from beside the prompt".into());
+        r.did("removed Claude Code add-on".into());
     }
     Ok(())
 }
@@ -221,8 +218,8 @@ pub fn refresh() -> Option<String> {
         return None;
     }
     Some(match write(false) {
-        Ok(_) => "wrote the Claude Code add-on again for this Huddle".into(),
-        Err(e) => format!("could not write the Claude Code add-on again: {e:#}"),
+        Ok(_) => "refreshed Claude Code add-on for this Huddle version".into(),
+        Err(e) => format!("couldn't refresh Claude Code add-on: {e:#}"),
     })
 }
 
@@ -230,7 +227,7 @@ pub fn refresh() -> Option<String> {
 pub fn health() -> Option<(bool, String)> {
     let bin = agent::find_bin("claude")?;
     if left_out() {
-        return Some((true, format!("Huddle beside the prompt: left out (`{} setup` asks again)", crate::CLI)));
+        return Some((true, format!("opted out (re-run `{} setup` to enable)", crate::CLI)));
     }
     let version = claude_version();
     if !installed() {
@@ -240,8 +237,7 @@ pub fn health() -> Option<(bool, String)> {
             return Some((
                 true,
                 format!(
-                    "Huddle beside the prompt: not added, this Claude Code is {}.{}.{} and it needs {a}.{b}.{c} or \
-                     newer (update Claude Code, then run `{} setup`)",
+                    "not installed — Claude Code {}.{}.{} is below {a}.{b}.{c} (update Claude Code, then run `{} setup`)",
                     v.0,
                     v.1,
                     v.2,
@@ -249,24 +245,24 @@ pub fn health() -> Option<(bool, String)> {
                 ),
             ));
         }
-        return Some((false, format!("Huddle beside the prompt is not installed: run `{} setup`", crate::CLI)));
+        return Some((false, format!("not installed (run `{} setup`)", crate::CLI)));
     }
     match version {
         Some(v) if v < CLAUDE_MIN => {
             return Some((
                 false,
                 format!(
-                    "Claude Code {}.{}.{} is too old for Huddle beside the prompt: it starts without the band and \
-                     without a word. Update Claude Code (it needs {}.{}.{} or newer).",
+                    "Claude Code {}.{}.{} is too old for the add-on (starts silently without the band). Update to \
+                     {}.{}.{} or newer.",
                     v.0, v.1, v.2, CLAUDE_MIN.0, CLAUDE_MIN.1, CLAUDE_MIN.2
                 ),
             ));
         }
-        None => return Some((false, "Claude Code did not say its version: the add-on may not run".into())),
+        None => return Some((false, "couldn't detect Claude Code version; add-on may not load".into())),
         _ => {}
     }
     if !plugin_dir().exists() {
-        return Some((false, format!("Huddle beside the prompt: its folder is gone; run `{} setup`", crate::CLI)));
+        return Some((false, format!("plugin directory missing (run `{} setup`)", crate::CLI)));
     }
     // Claude Code loads a broken module without a word and still lists the plugin as enabled: only validate says.
     let d = plugin_dir().display().to_string();
@@ -277,18 +273,17 @@ pub fn health() -> Option<(bool, String)> {
             return Some((
                 false,
                 format!(
-                    "Huddle beside the prompt is broken, and Claude Code shows no band and no word of it ({}): run \
-                     `{} setup` to write it again",
+                    "plugin validation failed ({}) — run `{} setup` to reinstall",
                     first.unwrap_or("claude plugin validate failed"),
                     crate::CLI
                 ),
             ));
         }
-        Err(e) => return Some((false, format!("could not check Huddle beside the prompt: {e}"))),
+        Err(e) => return Some((false, format!("couldn't validate add-on: {e}"))),
         _ => {}
     }
     if !current() {
-        return Some((false, format!("Huddle beside the prompt is not this Huddle's: run `{} setup`", crate::CLI)));
+        return Some((false, format!("out of date for this Huddle build (run `{} setup`)", crate::CLI)));
     }
-    Some((true, "Huddle beside the prompt: installed and sound".into()))
+    Some((true, "installed and valid".into()))
 }

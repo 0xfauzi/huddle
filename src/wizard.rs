@@ -31,36 +31,36 @@ pub async fn guided(f: impl std::future::Future<Output = Result<()>>) -> Result<
 }
 
 fn name_ok(s: &str) -> Result<(), &'static str> {
-    if util::slug(s).is_empty() { Err("letters or digits, please") } else { Ok(()) }
+    if util::slug(s).is_empty() { Err("Use letters or digits.") } else { Ok(()) }
 }
 
 fn invite_ok(s: &str) -> Result<(), &'static str> {
-    invite::read(s).map(|_| ()).map_err(|_| "paste the team link your friend sent")
+    invite::read(s).map(|_| ()).map_err(|_| "Paste a valid team link or invite code.")
 }
 
 /// The relay question of starting a team (DESIGN.md, "Relays"). Nothing is chosen for the person, and there is no
 /// public relay to offer: the team's own, or none yet.
 fn ask_relay() -> Result<RelaySet> {
     note(
-        "When computers are not on the same network",
-        "they reach each other through a relay. Huddle uses no public one: your team runs its own (on one of your \
-         computers, or a server such as a small cloud instance), or has none and connects only on the same network or \
-         a VPN. A relay sees which computers connect and when, never what they say.",
+        "Connecting across different networks",
+        "Machines on different networks connect through a relay. Huddle doesn't use a public relay: either run your \
+         own (on one of your machines or a small server), or skip it for now to connect only on the same local \
+         network or VPN. A relay sees which machines connect and when, never the contents of your traffic.",
     )?;
-    let own = select("Which relay does the team use?")
-        .item(true, "Our own relay", "paste its address")
-        .item(false, "None yet", "same network or VPN only; you can add one later with `huddle relay`")
+    let own = select("Which relay should this team use?")
+        .item(true, "Use our own relay", "enter its URL")
+        .item(false, "None for now", "same network or VPN only; add one anytime with `huddle relay`")
         .interact()?;
     if !own {
         return Ok(RelayChoice::Direct.into());
     }
-    let url: String = input("The relay's address")
+    let url: String = input("Relay URL")
         .placeholder("https://relay.example.com")
         .validate(|s: &String| {
             if s.trim().starts_with("https://") || s.trim().starts_with("http://") {
                 Ok(())
             } else {
-                Err("an address that starts with https://")
+                Err("Enter a URL starting with https://")
             }
         })
         .interact()?;
@@ -87,7 +87,7 @@ pub async fn onboard(
     let link = Link::new(None);
     if let Ok(t) = link.call::<TeamInfo>(Request::Team).await {
         log::info(crate::shown(&format!("You're in team {} as {} on {}.", shown_name(&t.name), t.person, t.machine)))?;
-        outro(format!("`{CLI}` shows who's around; `{CLI} invite` gives you the team link."))?;
+        outro(format!("Run `{CLI}` to see who's online, or `{CLI} invite` to get your team link."))?;
         return Ok(());
     }
     let mut person = match person {
@@ -97,8 +97,8 @@ pub async fn onboard(
     let start = match (start, &invite) {
         (Some(s), _) => s,
         (None, Some(_)) => false,
-        (None, None) => select("Start a new team, or join one?")
-            .item(false, "Join a team", "a friend sent me a link")
+        (None, None) => select("Start a new team or join an existing one?")
+            .item(false, "Join a team", "I have a team link or invite code")
             .item(true, "Start a new team", "")
             .interact()?,
     };
@@ -111,11 +111,7 @@ pub async fn onboard(
         let mut relays = ask_relay()?;
         let t: TeamInfo = loop {
             let sp = spinner();
-            sp.start(if relays.choice == RelayChoice::Direct {
-                "Creating the team..."
-            } else {
-                "Checking the relay..."
-            });
+            sp.start(if relays.choice == RelayChoice::Direct { "Creating team..." } else { "Checking relay..." });
             let req = Request::CreateTeam {
                 name: name.clone(),
                 person: person.clone(),
@@ -130,10 +126,10 @@ pub async fn onboard(
                 }
                 Err(e) if e.to_string().starts_with(RELAY_UNANSWERED) => {
                     sp.error(crate::shown(&format!("{e:#}")));
-                    let keep = select("What now?")
-                        .item(0, "Type the address again", "")
-                        .item(1, "Keep it anyway", "until it answers, computers connect only directly")
-                        .item(2, "No relay yet", "")
+                    let keep = select("How would you like to proceed?")
+                        .item(0, "Enter a different URL", "")
+                        .item(1, "Keep it anyway", "machines will connect directly until the relay responds")
+                        .item(2, "Skip relay for now", "")
                         .interact()?;
                     relays = match keep {
                         0 => ask_relay()?,
@@ -148,7 +144,7 @@ pub async fn onboard(
             }
         };
         let sp = spinner();
-        sp.start("Creating the team...");
+        sp.start("Creating team...");
         crate::wait_next(&t).await;
         sp.stop(crate::shown(&format!("Created team {}. You are {} on {}.", shown_name(&t.name), t.person, t.machine)));
     } else {
@@ -156,12 +152,13 @@ pub async fn onboard(
         loop {
             let text: String = match invite.take() {
                 Some(t) => t,
-                None => {
-                    input("Paste the team link").placeholder("hd1-…").validate(|s: &String| invite_ok(s)).interact()?
-                }
+                None => input("Paste the team link or invite code")
+                    .placeholder("hd1-…")
+                    .validate(|s: &String| invite_ok(s))
+                    .interact()?,
             };
             let sp = spinner();
-            sp.start("Joining...");
+            sp.start("Joining team...");
             match link
                 .call::<TeamInfo>(Request::Join { ticket: text.clone(), person: person.clone(), proof: None })
                 .await
@@ -179,8 +176,8 @@ pub async fn onboard(
                 Err(e) if refused(&e, &text) == invite::Refusal::Other => {
                     let why = e.to_string();
                     sp.error(crate::shown(&format!("You're {}.", why.split(". To switch").next().unwrap_or(&why))));
-                    if !confirm("Leave it and join this team instead?").initial_value(false).interact()? {
-                        return Err(anyhow!("not joined; you're still in your old team"));
+                    if !confirm("Leave your current team and join this one instead?").initial_value(false).interact()? {
+                        return Err(anyhow!("cancelled — still in your current team"));
                     }
                     let pid = crate::daemon_pid();
                     link.call::<String>(Request::Leave { force: false }).await?;
@@ -188,15 +185,16 @@ pub async fn onboard(
                     invite = Some(text);
                 }
                 Err(e) if refused(&e, &text) == invite::Refusal::Taken => {
-                    sp.error(format!("Someone in the team is already called {person}."));
-                    person =
-                        util::slug(&input("Pick another name").validate(|s: &String| name_ok(s)).interact::<String>()?);
+                    sp.error(format!("Someone on the team is already named {person}."));
+                    person = util::slug(
+                        &input("Choose another name").validate(|s: &String| name_ok(s)).interact::<String>()?,
+                    );
                     invite = Some(text);
                 }
                 Err(e) => {
                     sp.error(crate::shown(&format!("{e:#}")));
                     if !confirm("Try again?").initial_value(true).interact()? {
-                        return Err(anyhow!("not joined"));
+                        return Err(anyhow!("cancelled"));
                     }
                     // Nobody reachable: the same link may work in a moment. Anything else: ask for it again.
                     let r = refused(&e, &text);
@@ -210,14 +208,14 @@ pub async fn onboard(
 
     if start {
         let url = show_link(false).await?;
-        outro("Done. Ask any of your agents: \"who's on the team?\"")?;
+        outro("All set. Try asking any of your agents: \"who's on the team?\"")?;
         // Outside the frame, so the terminal copies it whole.
         println!("\n{url}\n");
     } else {
         if let Ok(t) = Link::new(None).call::<TeamInfo>(Request::Team).await {
             note("Your team", crate::shown(render::team(&t).trim_end()))?;
         }
-        outro("You're in. Ask any of your agents: \"who's on the team?\"")?;
+        outro("You're in. Try asking any of your agents: \"who's on the team?\"")?;
     }
     Ok(())
 }
@@ -233,15 +231,15 @@ async fn set_up_agents_with_defaults() -> Result<()> {
     let found = setup::detect(&exe);
     let ids: Vec<&str> = found.iter().map(|f| f.id).collect();
     let sp = spinner();
-    sp.start("Setting up your agents...");
+    sp.start("Connecting your agents...");
     crate::stop_daemon().await;
     let out = setup::apply(&exe, &ids, &[], Some(true), false).await;
     sp.stop(match out.agents.as_slice() {
-        [] => "No coding agents found on this machine (yet)".to_string(),
-        names => format!("Set up {}", and_list(names)),
+        [] => "No supported coding agents found on this machine".to_string(),
+        names => format!("Connected {}", and_list(names)),
     });
     if out.service == Some(true) {
-        log::success("Runs in the background, from login")?;
+        log::success("Launches automatically at login")?;
     }
     for n in &out.notes {
         log::warning(n)?;
@@ -265,12 +263,12 @@ pub async fn agents_and_preferences(ask_addon: bool) -> Result<()> {
     let found = setup::detect(&exe);
     let chosen: Vec<&str> = if found.is_empty() {
         log::warning(format!(
-            "No coding agents found here (Claude Code, Codex, Grok CLI, Cursor, ZCode Desktop, Gemini CLI, Copilot CLI, opencode, pi, DeepSeek Harness, Reason). Install one, then run `{CLI} setup`."
+            "No supported coding agents found on this machine (Claude Code, Codex, Grok CLI, Cursor, ZCode Desktop, Gemini CLI, Copilot CLI, opencode, pi, DeepSeek Harness, Reason). Install one, then run `{CLI} setup`."
         ))?;
         Vec::new()
     } else {
         let initial: Vec<&str> = found.iter().filter(|f| f.wired).map(|f| f.id).collect();
-        let mut pick = multiselect("Which agents should be on Huddle?  (space to toggle, enter to confirm)")
+        let mut pick = multiselect("Which agents should connect to Huddle? (Space to toggle, Enter to confirm)")
             .required(false)
             .initial_values(initial);
         for f in &found {
@@ -279,21 +277,19 @@ pub async fn agents_and_preferences(ask_addon: bool) -> Result<()> {
         pick.interact()?
     };
     if ask_addon && chosen.contains(&"claude") {
-        let add = confirm(format!("Add Huddle beside Claude Code's prompt? It adds {}", setup::claude_addon::WHAT))
+        let add = confirm(format!("Enable Huddle's Claude Code add-on? It adds {}", setup::claude_addon::WHAT))
             .initial_value(!setup::claude_addon::left_out())
             .interact()?;
         setup::claude_addon::leave_out(!add)?;
     }
-    let service = confirm("Keep Huddle running in the background, so teammates can always reach you?")
-        .initial_value(true)
-        .interact()?;
+    let service = confirm("Launch Huddle at login so teammates can reach you?").initial_value(true).interact()?;
     let mut cfg = Config::load_strict().map_err(|e| anyhow!("fix {} first: {e}", crate::paths::config().display()))?;
     cfg.inbound.default = select("When a teammate's agent messages one of yours")
-        .item(Policy::Hold, "Hold it until I pass it on", "recommended: on your Huddle page, or with `huddle held`")
-        .item(Policy::Accept, "Deliver it", "it starts a turn of your agent at once")
+        .item(Policy::Hold, "Hold for review (recommended)", "approve on your Huddle page or via `huddle held`")
+        .item(Policy::Accept, "Deliver automatically", "starts a turn in your agent immediately")
         .initial_value(cfg.inbound.default)
         .interact()?;
-    cfg.share_paths = confirm("Show teammates your full working directories? (otherwise just the folder name)")
+    cfg.share_paths = confirm("Share full working directory paths with teammates? (Otherwise only the folder name)")
         .initial_value(cfg.share_paths)
         .interact()?;
     if cfg!(target_os = "macos") && service {
@@ -303,7 +299,7 @@ pub async fn agents_and_preferences(ask_addon: bool) -> Result<()> {
 
     let remove: Vec<&str> = found.iter().filter(|f| f.wired && !chosen.contains(&f.id)).map(|f| f.id).collect();
     let sp = spinner();
-    sp.start("Setting up...");
+    sp.start("Applying setup...");
     // The daemon reads its config at start: restart it (the service manager or the next command brings it back).
     crate::stop_daemon().await;
     let service = if service { Some(true) } else { setup::service_installed().then_some(false) };
@@ -325,11 +321,11 @@ pub async fn show_link(new: bool) -> Result<String> {
     let copied = copy(&l.url);
     let team = crate::shown(&shown_name(&l.team));
     let title =
-        if copied { format!("Team link for {team} (on your clipboard)") } else { format!("Team link for {team}") };
+        if copied { format!("Team link for {team} (copied to clipboard)") } else { format!("Team link for {team}") };
     note(
         title,
         format!(
-            "Send it as the invite line, {CLI} join <link>: whoever runs it joins.\nIt works for everyone until `{CLI} link --new`."
+            "Share this command — anyone who runs `{CLI} join <link>` joins the team.\nReusable until you rotate it with `{CLI} link --new`."
         ),
     )?;
     Ok(l.url)
@@ -338,11 +334,11 @@ pub async fn show_link(new: bool) -> Result<String> {
 /// A one-time code (for reading out loud, or for another machine of yours).
 pub async fn show_code(me: bool) -> Result<()> {
     let i: InviteInfo = Link::new(None).call(Request::Invite { me, hours: 24 }).await?;
-    let who = if me { "your other machine" } else { "your teammate" };
+    let who = if me { "your other machine" } else { "your teammate's machine" };
     note(
         format!("Invite code: {}", i.code),
         format!(
-            "On {who}: `{AGENT_NAME} join {}`\nWorks once, within {}h, while this machine is online.",
+            "Run on {who}: `{AGENT_NAME} join {}`\nSingle-use; expires in {}h while this machine stays online.",
             i.code, i.hours
         ),
     )?;
@@ -376,16 +372,16 @@ pub fn copy(text: &str) -> bool {
 pub async fn invite() -> Result<()> {
     intro(format!(" {CLI} invite "))?;
     let what = select("Who's joining?")
-        .item(0, "Friends", "the team link, works for everyone")
-        .item(1, "Another machine of mine", "a one-time code")
+        .item(0, "Teammates", "reusable team link")
+        .item(1, "Another machine of mine", "one-time invite code")
         .interact()?;
     if what == 0 {
         let url = show_link(false).await?;
-        outro(format!("They'll show up in `{CLI}` once they've joined."))?;
+        outro(format!("They'll appear in `{CLI}` once they join."))?;
         println!("\n{url}\n");
     } else {
         show_code(true).await?;
-        outro(format!("It'll show up in `{CLI}` once it has joined."))?;
+        outro(format!("Your machine will appear in `{CLI}` once it joins."))?;
     }
     Ok(())
 }

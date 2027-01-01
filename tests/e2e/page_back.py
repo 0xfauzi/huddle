@@ -135,7 +135,7 @@ def part_taken():
         until(lambda: not free(), 10)
         subprocess.run([BIN, "page", "--app"], env=P.env("alice"), capture_output=True, timeout=120,
                        stdin=subprocess.DEVNULL)
-        P.see("alice", "Another program now uses this page", ms=20000)
+        P.see("alice", "Another process is using this port", ms=20000)
         P.shot("alice", "taken")
         P.says_true("alice", "the port taken")
     except Step as e:
@@ -326,7 +326,7 @@ def part_window():
         code_ = P.code_shown("alice")
         P.answer_window("alice", cancel=True)
         t = time.time()
-        P.see("alice", "The window closed without an answer.", ms=10000)
+        P.see("alice", "The dialog closed without an answer.", ms=10000)
         P.check(f"closed: the page says so at once ({time.time() - t:.1f} s), not the code",
                 time.time() - t < 3 and code_ not in P.text("alice"), P.text("alice")[:1500])
         P.shot("alice", "window-closed")
@@ -340,7 +340,7 @@ def part_window():
         P.shot("alice", "window-answered")
         txt = P.text("alice")
         P.check(f"answered: the page says what came of it at once ({took:.1f} s)", took < 3
-                and "The window closed without an answer." not in txt, txt[:1500])
+                and "The dialog closed without an answer." not in txt, txt[:1500])
         print(txt[:1500], flush=True)
     except Step as e:
         P.check("the part went through", False, e)
@@ -492,7 +492,7 @@ def part_looks():
                                  cwd=P.D, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         until(lambda: not free(), 10)
         for n in W:
-            P.see(n, "Another program now uses this page", ms=20000)
+            P.see(n, "Another process is using this port", ms=20000)
             shot(P, n, "taken")
         P.check("the taken bar fits each width", all(ev(P, n, "document.getElementById('halt').scrollWidth<=innerWidth") for n in W))
         other.kill(); other.wait(); other = None

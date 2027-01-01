@@ -98,7 +98,7 @@ pub fn all(found: Vec<crate::setup::AgentChecks>, seen: Option<&Seen>, now: i64)
         for h in s.hooks {
             if !out.iter().any(|a| a.agent == h.agent) {
                 let name = crate::doctor::agent_name(&h.agent).to_string();
-                let program = Check::info("program", "not found here by its program or settings folder");
+                let program = Check::info("program", "binary and config directory not found on this machine");
                 out.push(one_named(None, h.agent.clone(), name, vec![program], seen, now));
             }
         }
@@ -137,41 +137,40 @@ fn one_named(
             (Some(h), _) => Check::ok(
                 what,
                 &format!(
-                    "its hooks ran ({}), so it trusted that session's folder; it asks once for each new folder and \
-                     runs no hook there before yes",
+                    "hooks ran ({}), so that session's folder was trusted (prompts once per new folder)",
                     clock(h.at, now)
                 ),
             ),
             (None, Some(_)) => Check::unknown(
                 what,
                 &format!(
-                    "{name} asks once for each folder whether to trust it, and runs no hook there before yes; nothing \
-                     has come yet, so Huddle cannot tell"
+                    "no hook events received yet, so Huddle can't tell ({name} prompts once per folder before running \
+                     hooks)"
                 ),
                 "",
             ),
-            (None, None) => Check::unknown(what, "not known: the daemon did not answer", ""),
+            (None, None) => Check::unknown(what, "not checked: daemon did not respond", ""),
         });
     }
     let what = "last event";
     checks.push(match (&last, seen) {
-        (_, None) => Check::unknown(what, "not checked: the daemon did not answer", ""),
+        (_, None) => Check::unknown(what, "not checked: daemon did not respond", ""),
         (None, Some(_)) => Check::unknown(
             what,
             &match &start {
-                Some(s) => format!("none seen yet (Huddle has run here since {s})"),
-                None => "none seen yet".into(),
+                Some(s) => format!("none yet (Huddle running since {s})"),
+                None => "none yet".into(),
             },
             "",
         ),
-        (Some(h), _) if h.live => Check::ok(what, &format!("{} at {}, since Huddle last started", h.event, at(h.at))),
+        (Some(h), _) if h.live => Check::ok(what, &format!("{} at {} (since Huddle last started)", h.event, at(h.at))),
         (Some(h), _) => Check::unknown(
             what,
             &format!(
-                "{} at {}, before Huddle last started{}; nothing since",
+                "{} at {}, before Huddle last started{} (nothing since)",
                 h.event,
                 at(h.at),
-                start.as_ref().map(|s| format!(" (at {s})")).unwrap_or_default()
+                start.as_ref().map(|s| format!(" at {s}")).unwrap_or_default()
             ),
             "",
         ),
@@ -184,30 +183,28 @@ fn one_named(
     }
     let what = "connected";
     checks.push(match seen {
-        None => Check::unknown(what, "not checked: the daemon did not answer", ""),
+        None => Check::unknown(what, "not checked: daemon did not respond", ""),
         Some(_) if reach.connected > 0 => Check::ok(
             what,
             &format!(
-                "{} with Huddle's MCP server connected now{}",
+                "{} connected to Huddle's MCP server{}",
                 sessions(reach.connected),
-                reach.since.map(|s| format!(", the first since {}", clock(s, now))).unwrap_or_default()
+                reach.since.map(|s| format!(" (first since {})", clock(s, now))).unwrap_or_default()
             ),
         ),
         Some(_) if reach.hooks_only > 0 => Check::problem(
             what,
             &format!(
-                "{} {} through hooks but no MCP server of Huddle's is connected to {}: the agent there has no \
-                 Huddle tools",
+                "{} {} via hooks, but Huddle's MCP server isn't connected — {} no Huddle tools",
                 sessions(reach.hooks_only),
-                if reach.hooks_only == 1 { "reaches Huddle" } else { "reach Huddle" },
-                if reach.hooks_only == 1 { "it" } else { "them" },
+                if reach.hooks_only == 1 { "is reaching Huddle" } else { "are reaching Huddle" },
+                if reach.hooks_only == 1 { "this session has" } else { "these sessions have" },
             ),
-            "start that session again, so it loads Huddle's MCP server",
+            "restart the session so it loads Huddle's MCP server",
         ),
         Some(_) => Check::unknown(
             what,
-            "no session has Huddle's MCP server connected now (each session connects it when it starts, and it goes \
-             when the session ends)",
+            "no active session connected to Huddle's MCP server (sessions connect when started)",
             "",
         ),
     });
@@ -250,29 +247,24 @@ fn next_step(
         return (Next::Restart, format!("{}{how}", c.todo.clone().unwrap_or_default()));
     }
     match last {
-        None if !program => (
-            Next::Install,
-            format!("its program is not on PATH here: start {name} the way you usually do and send one prompt"),
-        ),
+        None if !program => {
+            (Next::Install, format!("binary not on PATH — launch {name} as you normally do and send one prompt"))
+        }
         None => (
             Next::Prompt,
             format!(
                 "start {name} in a project folder{} and send one prompt, then run `{CLI} doctor` again",
-                if name == "Claude Code" || name == "Gemini CLI" {
-                    ", say yes if it asks to trust the folder,"
-                } else {
-                    ""
-                }
+                if name == "Claude Code" || name == "Gemini CLI" { ", trust the folder if prompted," } else { "" }
             ),
         ),
         Some(h) if !h.live => (
             Next::PromptAgain,
             format!(
-                "send one prompt in {name}: Huddle started again{} and has heard nothing from it since",
+                "send one prompt in {name} — Huddle restarted{} and hasn't heard from it since",
                 start.as_ref().map(|s| format!(" at {s}")).unwrap_or_default()
             ),
         ),
-        Some(_) => (Next::Nothing, "nothing: it reaches Huddle".into()),
+        Some(_) => (Next::Nothing, "nothing to do — connected to Huddle".into()),
     }
 }
 

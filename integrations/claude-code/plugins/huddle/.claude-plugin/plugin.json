@@ -1,1 +1,1 @@
-{ "name": "huddle", "version": "@VERSION@", "description": "Huddle beside the conversation: who is here, what waits for you, and keys to answer" }
+{ "name": "huddle", "version": "@VERSION@", "description": "Huddle status band for Claude Code: see who's online, respond to knocks and messages, and collaborate on live sessions" }

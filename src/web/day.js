@@ -26,12 +26,12 @@ let ahead9=0;S.after=(P,V,g)=>{if(!PJ&&!loadingP)loadP();
  if(pl)pl.hidden=false;
  if(P.loose)return;
  clearTimeout(ahead9);ahead9=setTimeout(()=>{if(C.view()?.projects.find(p=>p.name===P.name)?.people?.some(q=>q.me)){HUD.notice?.ahead(P.name);HUD.rights?.ahead?.()}},400);
- const who=C.$('#who',V);if(who){const open=C.side()?.p9===P.name;{const b=HUD.kit.ib('set',`Settings of ${P.name}: people, repositories, rules`,()=>C.side()?.p9===P.name?C.closeSide():C.openSide({p9:P.name}),{key:'hd:settings',tip:'Settings',more:String(!!open),cls:'q'});b.classList.add('p9s');const on=pl?.querySelector('button[aria-pressed=true]');on?on.after(b):who.append(h('li',{},b))}}
+ const who=C.$('#who',V);if(who){const open=C.side()?.p9===P.name;{const b=HUD.kit.ib('set',`${P.name} settings: members, repositories, approval rules`,()=>C.side()?.p9===P.name?C.closeSide():C.openSide({p9:P.name}),{key:'hd:settings',tip:'Settings',more:String(!!open),cls:'q'});b.classList.add('p9s');const on=pl?.querySelector('button[aria-pressed=true]');on?on.after(b):who.append(h('li',{},b))}}
  /* a rule that counts here and nobody can answer: every call it holds is refused, the person's own agent's too. Said at
     the top of the project, with the ways out (walks/day.md finding 1) */
  /* (with the project's panel open it stands as it stood, so the day does not move; its ways out are the panel's then) */
- {const un=S.unanswered(P.name),inP=C.side()?.p9===P.name;if(un&&!C.$('.g9top',V)){const p=un.p,cdT=D.code('gate-top');const say=h('li',{cls:'g9top'},h('p',{cls:'say warn'},`In ${P.name} ${un.named.length?`the rule waits for ${C.list(un.named)}, who may not approve here now`:'nobody may approve now'}: its calls are refused at once, also your own agent\u2019s.`),
-   cdT?D.wcode(cdT.code,'The rule would wait for you: Claude Code asks you before each of these calls.',()=>D.hide('gate-top')):inP?null:/* (its two ways out stand beside it, as the kit draws actions: the rule's panel is "Change the rule", not a second Settings) */h('span',{cls:'g9topa'},HUD.kit.act('person','Wait for you instead',()=>D.ask('gate-top',API.gateSet(P.name,p.gate.rules,[YOU9],p.gate.wait_s)).then(r=>{if(r.ok&&!r.confirm)loadP()}),{key:'gate-top:you:'+P.name}),HUD.kit.act('set','Change the rule',()=>C.openSide({p9:P.name}),{key:'gate-top:set:'+P.name,label:`Change the rule: settings of ${P.name}`})));
+ {const un=S.unanswered(P.name),inP=C.side()?.p9===P.name;if(un&&!C.$('.g9top',V)){const p=un.p,cdT=D.code('gate-top');const say=h('li',{cls:'g9top'},h('p',{cls:'say warn'},`In ${P.name}, ${un.named.length?`approval rules require ${C.list(un.named)}, who currently lack approve permission`:'no one currently holds approve permission'}\u2014matching tool calls (including your own agent\u2019s) are auto-denied.`),
+   cdT?D.wcode(cdT.code,'Matching tool calls will prompt you directly in Claude Code.',()=>D.hide('gate-top')):inP?null:/* (its two ways out stand beside it, as the kit draws actions: the rule's panel is "Change the rule", not a second Settings) */h('span',{cls:'g9topa'},HUD.kit.act('person','Prompt me instead',()=>D.ask('gate-top',API.gateSet(P.name,p.gate.rules,[YOU9],p.gate.wait_s)).then(r=>{if(r.ok&&!r.confirm)loadP()}),{key:'gate-top:you:'+P.name}),HUD.kit.act('set','Edit rule',()=>C.openSide({p9:P.name}),{key:'gate-top:set:'+P.name,label:`Edit rule: ${P.name} settings`})));
   if(who)who.append(say);else V.prepend(say)}}
  const past=C.$('#past',V),put=e=>past?V.insertBefore(e,past):V.append(e);
  /* narrow, New session stands over the day (wide, it is the day's first row: S.newRow). A day where nothing ran says so with
@@ -102,16 +102,16 @@ function repoDraw(W,mode,rows,o={}){const sz=D.size(),narrow=sz!=='wide',tiny=sz
  return{box,knot,yP,nowX,Hh,c}}
 /* no project yet: your own sessions on this computer, by repository, and the one that ran last made a project */
 function none(){const R=ranRows(),box=h('div',{cls:'pbox'}),sc=C.$('#scroll'),narrow=D.size()!=='wide';
- box.append(h('h1',{cls:'lede'},'You are in no project yet.'));
- const team=HUD.state?.team?.name,open=D.lnk('Open the team',()=>HUD.nav.place('team'));
- if(!R||!R.rows.length){box.append(h('p',{cls:'lede2'},`A project shares the sessions of some repositories with some people. Make one, or ask someone in ${team} to add you to theirs.`),R?.error?D.bad(R.error):null,D.row(D.btn('Make a project',()=>HUD.nav.place('newproj')),open));return box}
- box.append(h('p',{cls:'lede2'},'These are your own sessions on this computer, by repository. Only you see them. A project shares the sessions of some repositories with some people.'));
+ box.append(h('h1',{cls:'lede'},'No projects yet.'));
+ const team=HUD.state?.team?.name,open=D.lnk('Open team',()=>HUD.nav.place('team'));
+ if(!R||!R.rows.length){box.append(h('p',{cls:'lede2'},`Projects share sessions from selected repositories with chosen teammates. Create one, or ask someone on ${team} to add you to theirs.`),R?.error?D.bad(R.error):null,D.row(D.btn('New project',()=>HUD.nav.place('newproj')),open));return box}
+ box.append(h('p',{cls:'lede2'},'Your local sessions on this machine, grouped by repo (visible only to you). Create a project to share sessions with teammates.'));
  const W=(sc?.clientWidth||innerWidth)-(narrow?32:56),G=repoDraw(W,'none',R.rows);G.box.style.marginTop='44px';box.append(G.box);
  const top=R.rows.find(r=>!r.folder)||R.rows[0],today=top.today.length||top.last>=HUD.clock.midnight(Date.now());
  const go=()=>{NP.pre=top.folder?null:top.n;HUD.nav.place('newproj')};
- if(R.more)box.append(D.say(`And ${R.more===1?'1 more repository':R.more+' more repositories'} before these.`,'m'));
- if(!narrow)G.box.append(h('div',{cls:'rp9-side',css:`left:${G.nowX+60}px;top:${G.yP-60}px;width:${W-G.nowX-60}px`},h('p',{cls:'say'},`${top.n} ran here ${today?'today':D.when(top.last)}. Make it a project, and the people you add see its sessions as you do theirs.`),D.row(D.btn(top.folder?'Make a project':`Make a project of ${top.n}`,go),open)));
- else box.append(h('div',{cls:'row9 mt4'},D.btn('Make a project',go),open));
+ if(R.more)box.append(D.say(`Plus ${R.more===1?'1 more repository':R.more+' more repositories'}.`,'m'));
+ if(!narrow)G.box.append(h('div',{cls:'rp9-side',css:`left:${G.nowX+60}px;top:${G.yP-60}px;width:${W-G.nowX-60}px`},h('p',{cls:'say'},`${top.n} ran here ${today?'today':D.when(top.last)}. Turn it into a project to share sessions with teammates you add.`),D.row(D.btn(top.folder?'New project':`Create project for ${top.n}`,go),open)));
+ else box.append(h('div',{cls:'row9 mt4'},D.btn('New project',go),open));
  return box}
 
 /* ---------- what collides ---------- */
@@ -241,13 +241,13 @@ S.unanswered=n=>{const p=proj(n);if(!p?.gate?.rules?.length||!PJ?.gate_here||!AC
    and until it is answered the band, the choice and the names show what holds, with what was asked for breathing
    (`wait`). The few sentences that stay are the ones a person must know: what Claude Code then does, and when nobody
    could say yes. */
-const GSTOPS=[['push','up','Git push waits'],['commands','run','Commands wait'],['changes','pen','Changes and commands wait'],['all','hold','Every tool call waits']];
+const GSTOPS=[['push','up','Git push'],['commands','run','Shell commands'],['changes','pen','Edits & commands'],['all','hold','Every tool call']];
 const GWT=[[30,'30 s','30 seconds'],[120,'2 min','2 minutes'],[300,'5 min','5 minutes'],[540,'9 min','9 minutes']];
 /* a wait set elsewhere to another time is one of the choices while it holds, in its place among them */
 const waitOf=s=>GWT.find(x=>x[0]===s)||(s%60?[s,`${s} s`,C.plural(s,'second')]:[s,`${s/60} min`,C.plural(s/60,'minute')]),waits=s=>GWT.some(x=>x[0]===s)?GWT:[...GWT,waitOf(s)].sort((a,b)=>a[0]-b[0]);
-function gate(p,can,A){const g0=p.gate?.rules?.length?p.gate:{rules:[],approvers:[YOU9],wait_s:300},g={...g0,tools:ruleKey(g0.rules)},TL={off:'nothing',all:'every tool call',changes:'changes and commands',commands:'commands',push:'git push'};
+function gate(p,can,A){const g0=p.gate?.rules?.length?p.gate:{rules:[],approvers:[YOU9],wait_s:300},g={...g0,tools:ruleKey(g0.rules)},TL={off:'nothing',all:'every tool call',changes:'edits and commands',commands:'shell commands',push:'git push'};
  const KT=HUD.kit,me=C.me(),people=[...new Set([...p.people,me])].filter(n=>n!==me);
- /* no approver named: anyone the session's owner let approve may say yes (approvals.rs: an empty list stops no one who holds approve) */const apwOf=a=>a.includes(YOU9)?'you':!a.length||a.includes('*')?'anyone you let approve':a.join(' or ');
+ /* no approver named: anyone the session's owner let approve may say yes (approvals.rs: an empty list stops no one who holds approve) */const apwOf=a=>a.includes(YOU9)?'you':!a.length||a.includes('*')?'any approver':a.join(' or ');
  /* while Huddle's window asks about a looser rule, what holds stays drawn, and what was asked for waits beside it */
  const pend=D.code('gate')&&ui.gatePend||null;
  const apw=apwOf(g.approvers),wt=waitOf(g.wait_s)[2];
@@ -269,26 +269,26 @@ function gate(p,can,A){const g0=p.gate?.rules?.length?p.gate:{rules:[],approvers
  const at=GSTOPS.findIndex(s=>s[0]===g.tools),asked=pend&&pend.tools!=null?(pend.tools==='off'?-1:GSTOPS.findIndex(s=>s[0]===pend.tools)):null;
  const odd=g.tools!=='off'&&at<0/* rules written by hand: shown as they are */;
  const out=[];
- if(!can){out.push(h('p',{cls:'give g9r'},g.tools==='off'?`In ${p.name}, nothing waits for anyone else.`:apw==='you'?`In ${p.name}, ${TL[g.tools]||g.tools} ${ONE9[g.tools]?'waits':'wait'} for ${p.owner===me?'you':'the person whose session it is'} to say yes.`:`In ${p.name}, ${TL[g.tools]||g.tools} ${ONE9[g.tools]?'waits':'wait'} for ${apw} to say yes, up to ${wt}.`))}
+ if(!can){out.push(h('p',{cls:'give g9r'},g.tools==='off'?`No approval rules set for ${p.name}.`:apw==='you'?`In ${p.name}, ${TL[g.tools]||g.tools} ${ONE9[g.tools]?'requires':'require'} approval from ${p.owner===me?'you':'the session host'}.`:`In ${p.name}, ${TL[g.tools]||g.tools} ${ONE9[g.tools]?'requires':'require'} approval from ${apw} (timeout: ${wt}).`))}
  else{
   out.push(odd?h('p',{cls:'say g9r'},`In ${p.name}: ${g.tools}.`):null,
-   KT.band({key:`gate:${p.name}:what`,label:'What waits',stops:GSTOPS,at:odd?-1:at,wait:asked,empty:true,none:'Nothing waits',set:v=>send({tools:v??'off'})}));
+   KT.band({key:`gate:${p.name}:what`,label:'Require approval for',stops:GSTOPS,at:odd?-1:at,wait:asked,empty:true,none:'No approval rules',set:v=>send({tools:v??'off'})}));
   if(g.tools!=='off'){const am=pend?.approvers?mode(pend.approvers):null,pn=new Set((pend?.approvers||[]).filter(n=>n!==YOU9&&n!=='*'));
    /* choosing named people asks nothing yet: it opens the names, and pressing one is what asks (nobody is named for you) */
    const GM=ui.gateMode||(ui.gateMode={}),cur=mode(g.approvers);if(GM[p.name]&&GM[p.name]===cur)delete GM[p.name];const shown=GM[p.name]||cur;
-   out.push(h('div',{cls:'g9who'},KT.one({key:`gate:${p.name}:mode`,label:'Who may say yes',opts:[['you','You','person'],['named','Named people','team'],['any','Any approver','ok']].filter(o=>o[0]!=='named'||people.length),at:shown,
+   out.push(h('div',{cls:'g9who'},KT.one({key:`gate:${p.name}:mode`,label:'Approvers',opts:[['you','You','person'],['named','Specific people','team'],['any','Any approver','ok']].filter(o=>o[0]!=='named'||people.length),at:shown,
      set:v=>{if(v==='named'){GM[p.name]='named';C.redraw();return}delete GM[p.name];send(v==='you'?{approvers:[YOU9]}:{approvers:[]})}}),
-    am&&am!==cur?h('p',{cls:'say m g9ask'},`Asked for: ${apwOf(pend.approvers)}.`):null,
-    shown==='named'||am==='named'?KT.who({key:`gate:${p.name}:named`,label:'People who may say yes',people,on:new Set(named0),wait:pn.size?new Set([...pn].filter(n=>!named0.includes(n))):null,
+    am&&am!==cur?h('p',{cls:'say m g9ask'},`Requested: ${apwOf(pend.approvers)}.`):null,
+    shown==='named'||am==='named'?KT.who({key:`gate:${p.name}:named`,label:'Allowed approvers',people,on:new Set(named0),wait:pn.size?new Set([...pn].filter(n=>!named0.includes(n))):null,
      set:(n,on)=>{const now=on?[...named0,n]:named0.filter(x=>x!==n);send({approvers:now.length?now:[YOU9]})}}):null,
-    shown==='named'&&!named0.length&&!pn.size?h('p',{cls:'say m'},'Press who may say yes.'):null,
-    apw==='you'?null:h('div',{cls:'g9wt'},h('span',{},'Unanswered, refused after'),KT.one({key:`gate:${p.name}:wait`,label:'Unanswered, refused after',opts:waits(g.wait_s).map(x=>[x[0],x[1]]),at:g.wait_s,set:v=>send({wait_s:v})}))))}}
+    shown==='named'&&!named0.length&&!pn.size?h('p',{cls:'say m'},'Select who can approve.'):null,
+    apw==='you'?null:h('div',{cls:'g9wt'},h('span',{},'Auto-deny after'),KT.one({key:`gate:${p.name}:wait`,label:'Auto-deny after',opts:waits(g.wait_s).map(x=>[x[0],x[1]]),at:g.wait_s,set:v=>send({wait_s:v})}))))}}
  /* what Claude Code does by itself, and what a rule for you adds (gatehook: an "ask"; Codex cannot ask, so it is refused) */
  /* (what a rule for others adds is said by Huddle's window when it is set: no line of its own here) */
- if(g.tools==='off'||apw==='you')out.push(h('p',{cls:'say m g9n'},g.tools==='off'?'Claude Code still asks you as its own settings say.':'Claude Code asks you before each, whatever its settings say. Codex cannot ask you, so there they are refused.'));
+ if(g.tools==='off'||apw==='you')out.push(h('p',{cls:'say m g9n'},g.tools==='off'?'Claude Code uses its own permission settings. Project rules here add on top.':'Claude Code will prompt you before each matching call, even if auto-approved in its own settings. Codex can\u2019t prompt via Huddle, so matching calls are denied.'));
  /* the second press: what turning it on would do while nobody can answer */
  const sq=ui.gateSure&&ui.gateSure.name===p.name?ui.gateSure:null;
- if(sq){const ap=sq.approvers??g.approvers,nm=ap.filter(n=>n!=='*');const box=D.sure('Nobody could say yes now',`${nm.length?`${C.list(nm)} may not approve in ${p.name} now`:`Nobody holds the right to approve in ${p.name} now`}, so each of these calls would be refused at once, also your own agent\u2019s, without asking anyone.`,'Turn it on anyway',()=>send({...sq,sure:true}),'Not now',()=>{ui.gateSure=null;C.redraw()});box.classList.add('g9sure');box.append(h('div',{cls:'row9'},KT.act('person','Wait for you instead',()=>send({...sq,approvers:[YOU9]}),{key:`gate:${p.name}:you1`})));out.push(box)}
+ if(sq){const ap=sq.approvers??g.approvers,nm=ap.filter(n=>n!=='*');const box=D.sure('No active approvers',`${nm.length?`${C.list(nm)} currently lacks approve permission in ${p.name}`:`No one currently holds approve permission in ${p.name}`}, so matching tool calls (including your own agent\u2019s) will be auto-denied immediately.`,'Enable anyway',()=>send({...sq,sure:true}),'Cancel',()=>{ui.gateSure=null;C.redraw()});box.classList.add('g9sure');box.append(h('div',{cls:'row9'},KT.act('person','Prompt me instead',()=>send({...sq,approvers:[YOU9]}),{key:`gate:${p.name}:you1`})));out.push(box)}
  /* who may say yes now: a call asks only those who hold approve over the project, given here (approvals.rs); a named
     approver whose right ran out or was taken back is not asked, and the call is refused at once */
  const holds=n=>(A?.grants||[]).some(x=>x.right==='approve'&&x.state==='live'&&x.expires_at>Date.now()&&x.grantor===me&&x.grantee===n&&(!x.project||x.project===p.name)),
@@ -298,18 +298,18 @@ function gate(p,can,A){const g0=p.gate?.rules?.length?p.gate:{rules:[],approvers
     fault is said once, where it is fixed, with its ways out beside it: the right for an hour (Huddle's window), or
     waiting for you; turning the rules off is the band's empty end */
  const lack=can&&A&&g.tools!=='off'&&!pend?named.filter(n=>!holds(n)):[],cdG=D.code('gate-give');
- const gives=lack.length&&!cdG?lack.map(n=>D.win(KT.act('ok',`Let ${n} approve for an hour`,()=>D.ask('gate-give',API.grant(n,'approve',p.name,60,null)).then(r=>{if(r.ok&&!r.confirm)loadP()}),{key:`gate:${p.name}:give:${n}`}),1)):[];
+ const gives=lack.length&&!cdG?lack.map(n=>D.win(KT.act('ok',`Grant ${n} approve (1 hr)`,()=>D.ask('gate-give',API.grant(n,'approve',p.name,60,null)).then(r=>{if(r.ok&&!r.confirm)loadP()}),{key:`gate:${p.name}:give:${n}`}),1)):[];
  /* anyone let approve, and nobody is: said when this page does not know the rights given here */
  const nobody=can&&ACC9&&g.tools!=='off'&&!g.approvers.includes(YOU9)&&(!g.approvers.length||g.approvers.includes('*'))&&!(ACC9.grants||[]).some(x=>x.right==='approve'&&x.live&&x.given&&(!x.project||x.project===p.name));
- if(none||nobody)out.push(h('div',{cls:'g9f'},h('p',{cls:'say g9n'},`${named.length?`${C.list(named)} may not`:'Nobody may'} approve here now${lastA&&HUD.rights?.endWords?` (the right you gave ${lastA.grantee} ${/* a whole clause: it was taken back, it ran out */HUD.rights.endWords(lastA.state==='live'?{...lastA,state:'expired'}:lastA,me).replace(/^(taken|given) /,'was $1 ').replace(/^(\S+) (took|gave) it back/,(_,w,v)=>`was ${v==='took'?'taken':'given'} back${w===lastA.grantee?'':' by '+w}`)})`:''}, so these calls are refused.`),
-  can?h('div',{cls:'row9 r0'},...gives,KT.act('person','Wait for you instead',()=>send({approvers:[YOU9]}),{key:`gate:${p.name}:you2`})):null));
- else if(gives.length)out.push(h('div',{cls:'g9f'},h('p',{cls:'say g9n'},`${C.list(lack)} may not approve here yet.`),h('div',{cls:'row9 r0'},...gives)));
- const why=!pend?'':(()=>{const was={tools:ruleKey(g0.rules),approvers:g0.approvers};return pend.tools!=null&&pend.tools!==was.tools?(pend.tools==='off'?'No call would wait for anyone.':`Fewer calls would wait for ${apwOf(was.approvers)}.`):pend.approvers?`${apwOf(pend.approvers)} could say yes, where ${apwOf(was.approvers)} could before.`:pend.wait_s!=null?`A call would wait up to ${waitOf(pend.wait_s)[2]} before it is refused.`:''})();
- const wc0=cd?D.wcode(cd.code,why?why[0].toUpperCase()+why.slice(1):'The rules would ask less.',()=>D.hide('gate')):null;wc0?.classList.add('gate9');/* right under what was pressed: the band, or who may say yes */if(wc0){const i=out.findIndex(e=>e?.matches?.(pend?.tools!=null?'.kn9':'.g9who'));i<0?out.push(wc0):out.splice(i+1,0,wc0)}
- const wcG=cdG?D.wcode(cdG.code,`It lets ${C.list(lack.length?lack:named)} approve commands in ${p.name}, for an hour.`,()=>D.hide('gate-give')):null;wcG?.classList.add('gate9');out.push(wcG);
+ if(none||nobody)out.push(h('div',{cls:'g9f'},h('p',{cls:'say g9n'},`${named.length?`${C.list(named)} doesn\u2019t`:'No one currently'} hold approve permission here${lastA&&HUD.rights?.endWords?` (${lastA.grantee}\u2019s grant ${HUD.rights.endWords(lastA.state==='live'?{...lastA,state:'expired'}:lastA,me).replace(/^(revoked|dropped) /,'was $1 ').replace(/^(\S+) (revoked|dropped) it/,(_,w,v)=>`was ${v}${w===lastA.grantee?'':' by '+w}`)})`:''}, so matching calls will be auto-denied.`),
+  can?h('div',{cls:'row9 r0'},...gives,KT.act('person','Prompt me instead',()=>send({approvers:[YOU9]}),{key:`gate:${p.name}:you2`})):null));
+ else if(gives.length)out.push(h('div',{cls:'g9f'},h('p',{cls:'say g9n'},`${C.list(lack)} doesn\u2019t hold approve permission yet.`),h('div',{cls:'row9 r0'},...gives)));
+ const why=!pend?'':(()=>{const was={tools:ruleKey(g0.rules),approvers:g0.approvers};return pend.tools!=null&&pend.tools!==was.tools?(pend.tools==='off'?'All approval rules will be cleared.':`Fewer calls will require approval from ${apwOf(was.approvers)}.`):pend.approvers?`${apwOf(pend.approvers)} will be able to approve instead of ${apwOf(was.approvers)}.`:pend.wait_s!=null?`Requests will wait up to ${waitOf(pend.wait_s)[2]} before timing out.`:''})();
+ const wc0=cd?D.wcode(cd.code,why?why[0].toUpperCase()+why.slice(1):'This relaxes the approval rules.',()=>D.hide('gate')):null;wc0?.classList.add('gate9');/* right under what was pressed: the band, or who may say yes */if(wc0){const i=out.findIndex(e=>e?.matches?.(pend?.tools!=null?'.kn9':'.g9who'));i<0?out.push(wc0):out.splice(i+1,0,wc0)}
+ const wcG=cdG?D.wcode(cdG.code,`Grants ${C.list(lack.length?lack:named)} permission to approve tool calls in ${p.name} for 1 hour.`,()=>D.hide('gate-give')):null;wcG?.classList.add('gate9');out.push(wcG);
  /* this computer's own switch for the rules: turning them off asks the window, on is at once */
- if(g.tools!=='off'||cdH||!PJ.gate_here)out.push(can||!PJ.gate_here?KT.sw({key:`gate:${p.name}:here`,icon:'computer',word:'Counts on this computer',sub:PJ.gate_here?null:'Off here, as you chose',on:!!PJ.gate_here,busy:!!cdH,set:v=>D.ask('gate-here',API.gateHere(v)).then(r=>{if(r.ok&&!r.confirm)loadP()})}):null,
-  cdH?D.wcode(cdH.code,'Calls on this computer would run without asking anyone.',()=>D.hide('gate-here')):null);
+ if(g.tools!=='off'||cdH||!PJ.gate_here)out.push(can||!PJ.gate_here?KT.sw({key:`gate:${p.name}:here`,icon:'computer',word:'Enforce rules on this machine',sub:PJ.gate_here?null:'Disabled locally',on:!!PJ.gate_here,busy:!!cdH,set:v=>D.ask('gate-here',API.gateHere(v)).then(r=>{if(r.ok&&!r.confirm)loadP()})}):null,
+  cdH?D.wcode(cdH.code,'Tool calls on this machine will run without approval checks.',()=>D.hide('gate-here')):null);
  return[h('div',{cls:'g9'},...out.filter(Boolean))]}
 
 /* ---------- a new session, and the folder it starts in ---------- */
@@ -337,20 +337,20 @@ function newParts(P,g){let go;const st=ui.ns[P.name]||(ui.ns[P.name]={agent:'cla
  const ck=ui.checked,away=!open&&ck&&!ck.error&&!ck.wait&&(ck.shown||ck.path)===st.folder&&!inRepos(P,ck.repo);
  const lab=[h('h2',{cls:'nm9'},'New session'),h('p',{},'Start ',hasCodex?D.pick(AG.find(a=>a[0]===st.agent)[1],AG,v=>{st.agent=v;C.redraw()},'Agent'):'Claude Code',' in ',h('span',{cls:'fs9'},fb,'.')),
   /* how it asks before it acts: as the last one did, unless another way is chosen here (Huddle's window names it) */codex?null:HUD.screens.write?.modeBox?.('new:'+P.name,'It',st.mode||HUD.state?.mode||'default',v=>{st.mode=v;C.redraw()},true),
-  codex?h('small',{},'Codex starts in its own terminal: open one in this folder and run codex there.'):/* a checked folder outside the project: said, since the session would not show here */away?h('small',{},...pathWords(ckSaid(P,ck))):null].filter(Boolean);
+  codex?h('small',{},'Codex runs in its own terminal\u2014open one in this folder and run codex.'):/* a checked folder outside the project: said, since the session would not show here */away?h('small',{},...pathWords(ckSaid(P,ck))):null].filter(Boolean);
  go=async()=>{/* a path typed and not yet checked is the folder meant; none: the list opens, or says what is missing */if(open&&ui.typed.trim()){/* checked first, as Check it would: a folder outside the project's repositories is said, and its own Start in starts it */const p=ui.typed.trim();if(ui.checked?.path!==p||ui.checked.wait){await check(P,st);if(ui.checked?.path!==p||ui.checked.error||!inRepos(P,ui.checked.repo))return}st.folder=ui.checked.shown||p}
   if(!st.folder){if(open){ui.checked={error:'Type the folder\u2019s full path first, for example ~/code/web.'};C.redraw();C.$('#fold9 .ft9 textarea')?.focus()}else C.openSide({n9:P.name});return}
   if(C.side()?.n9)C.closeSide();const r=await D.ask('new:'+P.name,API.startNew(st.folder,st.mode));if(r.ok&&!r.confirm)C.refetch(100)};ui.go=go;
  /* Start it cannot be pressed where Huddle's window cannot open: why, once, under it (the button points to it) */
- const act=[ckd&&!cd?null:cd?D.wcode(cd.code,'It shows the folder and who may join. Nothing has started yet.',()=>D.hide('new:'+P.name)):codex?null:[D.win(HUD.kit.btn('start','Start it',go,{key:'ns9:start:'+P.name,open:true})),h('small',{},'Live from the start')],
-  codex||cd?null:HUD.passkey?.ready()?D.say('You confirm it with your passkey first.','m'):D.winNote()].flat().filter(Boolean);
+ const act=[ckd&&!cd?null:cd?D.wcode(cd.code,'The dialog shows the folder and who can join. Nothing has started yet.',()=>D.hide('new:'+P.name)):codex?null:[D.win(HUD.kit.btn('start','Start session',go,{key:'ns9:start:'+P.name,open:true})),h('small',{},'Live from the start')],
+  codex||cd?null:HUD.passkey?.ready()?D.say('Confirmed with your passkey first.','m'):D.winNote()].flat().filter(Boolean);
  return{lab,act}}
 /* the typed folder once Huddle has checked it: the sentence names it, and its own "Start in" is the one start */
 const checked=()=>ui.checked&&!ui.checked.error&&!ui.checked.wait&&ui.checked.path===ui.typed.trim()?ui.checked:null;
 const lineTo=(x0,x)=>{const s=D.svg(x+20,30);s.classList.add('ns9l');s.append(D.fibre(`M${x0} 15H${x-7}`,D.col(C.me()),1.5),D.ring(x,15,C.me(),{r:5.5}));return s};
 /* a day where nothing ran is drawn as the one it will be: its strand not begun, the ring at now. What is pressed stands where
    every row's does; pressed with no folder known, the same row becomes New session */
-const noneParts=P=>{const rp=P.repos||C.view()?.projects?.find(p=>p.name===P.name)?.repos||[];return{lab:[h('h2',{cls:'nm9'},`Nothing ran in ${P.name} today`),h('p',{},`Start an agent in ${rp.length?C.list(rp).replace(/ and /,' or '):'one of its folders'} and its session shows here.`)],act:[HUD.kit.btn('start','Start a session',()=>S.startHere(P),{key:'ns9:none:'+P.name,open:true})]}};
+const noneParts=P=>{const rp=P.repos||C.view()?.projects?.find(p=>p.name===P.name)?.repos||[];return{lab:[h('h2',{cls:'nm9'},`No sessions in ${P.name} today`),h('p',{},`Start an agent in ${rp.length?C.list(rp).replace(/ and /,' or '):'one of its folders'} to see sessions here.`)],act:[HUD.kit.btn('start','Start a session',()=>S.startHere(P),{key:'ns9:none:'+P.name,open:true})]}};
 S.newRow=(P,g)=>{if(P.loose||!HUD.state?.team)return null;
  const none=!g.n&&!ui.nsOpen[P.name],{lab,act}=none?noneParts(P):newParts(P,g),lb=h('div',{cls:'lb'},...lab),en=h('div',{cls:'en'},...act),ln=lineTo(Math.max(g.LW+6,g.now-190),g.now);
  /* (its line is drawn near now only: the words may run on to it) */lb.style.cssText=`left:0;top:-13px;width:${Math.max(g.LW-24,g.now-220)}px`;en.style.cssText=`left:${g.cw+34}px;top:-18px;width:${g.right-34}px`;ln.style.cssText='position:absolute;left:0;top:-15px';
@@ -395,22 +395,22 @@ S.refusedLine=sid=>{const now=Date.now();for(const[k,r]of REFUSED)if(now-r.at>60
  return h('p',{cls:'did9 blk','data-at':r.at},`You refused ${r.who}\u2019s request at ${C.hm(r.at)}`,r.note?`: ${r.note}`:'.',h('span',{cls:'mono all9'},r.cmd))};
 S.refuseBox=w0=>{const who=w0.from.split('/')[0];
  if(RF.said)return[h('b',{},RF.said)];
- const nt=h('input',{cls:'f9 sm','aria-label':`Why, for ${who}\u2019s agent`,placeholder:'Why not, in a few words',maxlength:2000});nt.value=RF.note;
+ const nt=h('input',{cls:'f9 sm','aria-label':`Reason for ${who}\u2019s agent`,placeholder:'Optional reason (sent to the agent)',maxlength:2000});nt.value=RF.note;
  nt.onkeydown=e=>{e.stopPropagation();if(e.key==='Enter')go();if(e.key==='Escape'){RF=null;C.redraw()}};nt.oninput=()=>{RF.note=nt.value};nt.onfocus=()=>{RF.focus=true};nt.onblur=()=>{RF.focus=false};
  if(RF.focus)requestAnimationFrame(()=>{if(nt.isConnected&&document.activeElement!==nt){nt.focus();nt.setSelectionRange(nt.value.length,nt.value.length)}});
- const go=async()=>{const r=await D.ask('refuse:'+w0.id,API.refuse(w0.id,RF.note.trim()));if(r.ok){REFUSED.set(w0.id,{session:w0.session||null,at:Date.now(),who,note:RF.note.trim(),cmd:String(w0.text||'').trim().replace(/^[A-Z][\w.-]*:\s+/,'').replace(/^\$\s+/,'')});RF.said=r.said||`Refused. ${who}\u2019s agent got your note.`;C.say(RF.said);C.redraw();C.refetch(300);setTimeout(()=>{if(RF?.id===w0.id){RF=null;C.redraw()}},8000)}};
+ const go=async()=>{const r=await D.ask('refuse:'+w0.id,API.refuse(w0.id,RF.note.trim()));if(r.ok){REFUSED.set(w0.id,{session:w0.session||null,at:Date.now(),who,note:RF.note.trim(),cmd:String(w0.text||'').trim().replace(/^[A-Z][\w.-]*:\s+/,'').replace(/^\$\s+/,'')});RF.said=r.said||`Denied. Your note was sent to ${who}\u2019s agent.`;C.say(RF.said);C.redraw();C.refetch(300);setTimeout(()=>{if(RF?.id===w0.id){RF=null;C.redraw()}},8000)}};
  /* design3's refuse: the request as it stood, the note on one line with Refuse and Cancel beside it */
- return[h('b',{},`${w0.by||who} asks for your approval`),C.cmdAll(w0.text),h('div',{cls:'rf9r'},nt,h('div',{cls:'row9 r0'},D.btn('Refuse',go,'k s'),HUD.kit.act('x','Cancel',()=>{RF=null;C.redraw()},{key:'refuse:no'})))]};
+ return[h('b',{},`${w0.by||who} requests your approval`),C.cmdAll(w0.text),h('div',{cls:'rf9r'},nt,h('div',{cls:'row9 r0'},D.btn('Deny',go,'k s'),HUD.kit.act('x','Cancel',()=>{RF=null;C.redraw()},{key:'refuse:no'})))]};
 /* a call of yours that waits at the gate (the view's `gates`): for whom, and whether they can answer now. The one named
    first is the first of the project's approvers it waits for; one whose computers Huddle cannot reach is offline */
 S.gateWait=w0=>{/* one asked while their computer was on may have gone since: the team view says who is away now */const away=n=>(C.view()?.projects||[]).some(P=>P.people?.some(q=>q.name===n&&!q.me&&q.online===false)),ap=(w0.approvers||[]).map(a=>a.online&&away(a.name)?{...a,online:false}:a),pol=(PJ?.projects||[]).find(p=>p.people.includes(C.me())&&C.view()?.sessions?.find(s=>s.id===w0.session)?.projects?.includes(p.name))?.gate?.approvers||[];
  const rank=a=>{const i=pol.indexOf(a.name);return i<0?99:i},L=[...ap].sort((a,b)=>rank(a)-rank(b)),first=L[0]?.name,off=L.filter(a=>!a.online),on=L.filter(a=>a.online&&a.name!==first);
  const since=a=>a.since?(D.today(a.since)?` since ${C.hm(a.since)}`:` since ${D.day(a.since)}`):'';
- const said=[...off.map(a=>`${a.name} is offline${since(a)}.`),on.length?`${C.list(on.map(a=>a.name))} may answer too.`:'',w0.deadline?`If no one does by ${C.hm(w0.deadline)}, it is refused.`:''].filter(Boolean).join(' ');
+ const said=[...off.map(a=>`${a.name} is offline${since(a)}.`),on.length?`${C.list(on.map(a=>a.name))} can also approve.`:'',w0.deadline?`Auto-denied at ${C.hm(w0.deadline)} if unanswered.`:''].filter(Boolean).join(' ');
  const cmd=C.cmd9(w0.text);
  /* the one named first cannot answer: ask one who can, on their own Huddle page */
  const ask=first&&off.some(a=>a.name===first)&&on[0]&&HUD.screens.write?.toPerson?on[0].name:null,proj=(PJ?.projects||[]).find(p=>C.view()?.sessions?.find(s=>s.id===w0.session)?.projects?.includes(p.name))?.name;
- return[h('span',{cls:'gw9h'},first?`Waits for ${first}\u2019s approval`:'Waits for approval'),C.cmdAll(w0.text),h('span',{cls:'gw9'},said),ask?h('span',{cls:'gw9a'},D.btn(`Ask ${ask}`,()=>HUD.screens.write.toPerson(ask,proj,`Could you approve ${cmd.slice(0,80)}? It waits for an answer${w0.deadline?` until ${C.hm(w0.deadline)}`:''}.`),'k s o')):null]};
+ return[h('span',{cls:'gw9h'},first?`Waiting for ${first}\u2019s approval`:'Waiting for approval'),C.cmdAll(w0.text),h('span',{cls:'gw9'},said),ask?h('span',{cls:'gw9a'},D.btn(`Ping ${ask}`,()=>HUD.screens.write.toPerson(ask,proj,`Could you approve ${cmd.slice(0,80)}? Expires at ${w0.deadline?C.hm(w0.deadline):'soon'}.`),'k s o')):null]};
 
 /* ---------- make a project ---------- */
 const NP={name:'',repos:new Set(),own:new Set(),typed:'',err:null,rerr:null};
@@ -420,21 +420,21 @@ HUD.screens.newproj={open(){const pre=NP.pre;NP.pre=null;NP.with=HUD.screens.new
  /* design3's "make a project": your repositories on the clock; the pressed ones bend into one strand, the project,
     and its name is typed where that strand runs */
  draw(){const seen=PJ?.repos_seen||[],box=h('div',{cls:'pbox'}),R=ranRows(),narrow=D.size()!=='wide',me=C.me();
-  const rows=(R?.rows||[]).filter(r=>!r.folder);for(const r of seen)if(rows.length<8&&!rows.some(x=>x.n===r))rows.push({n:r,c:'Seen on this computer',past:[],today:[],starts:[]});
-  /* one typed and added with Enter is a row like the others */for(const n of NP.own)if(!rows.some(x=>x.n===n))rows.push({n,c:'You typed it',past:[],today:[],starts:[]});
+  const rows=(R?.rows||[]).filter(r=>!r.folder);for(const r of seen)if(rows.length<8&&!rows.some(x=>x.n===r))rows.push({n:r,c:'Detected locally',past:[],today:[],starts:[]});
+  /* one typed and added with Enter is a row like the others */for(const n of NP.own)if(!rows.some(x=>x.n===n))rows.push({n,c:'Added manually',past:[],today:[],starts:[]});
   /* as agreed (?p9=proj-new): the repository that ran last is pressed to start with, its strand already in your colour */
   if(!NP.auto&&!NP.repos.size&&R?.rows){NP.auto=true;if(rows[0])NP.repos.add(rows[0].n)}
   for(const r of rows)r.on=NP.repos.has(r.n);
   /* said as Huddle keeps it (util::slug): "Tienda Web" is made as tienda-web, and the button and a line say so before it is pressed */
-  const label=()=>{const n=NP.name.trim();return n?`Make ${C.slug(n)||n}`:'Make it'},asIs=()=>{const n=NP.name.trim(),sl=C.slug(n);return sl&&sl!==n?`Its name in Huddle: ${sl}.`:''};
-  const nm=D.field('big','Project name',{placeholder:'Name it',value:NP.name,input:v=>{NP.name=v;unbad();const b=C.$('#pmake9');if(b){b.textContent=label();b.classList.toggle('idle',!NP.name.trim())}const a=C.$('#pas9');if(a)a.textContent=asIs()},enter:make,max:40});nm.dataset.first=1;
-  const typed=D.field('sm mono','Repository, as owner/name',{placeholder:rows.length?'Another repository: owner/name':'Repository: owner/name',value:NP.typed,input:v=>{NP.typed=v;unbad()},/* Enter adds it to those above, pressed; with none above there is nothing to add it to, and Enter makes the project */enter:()=>{if(!rows.length)return make();const t=NP.typed.trim(),q=t&&C.repoOf(t);if(!t)return;if(q){NP.own.add(q);NP.repos.add(q);NP.typed='';/* (a field with the keyboard keeps its words over a redraw) */const f=document.activeElement;if(f?.matches('input'))f.value='';NP.rerr=null}else NP.rerr=RBAD;C.redraw()}}),typedBad=NP.rerr?D.bad(NP.rerr):null;
+  const label=()=>{const n=NP.name.trim();return n?`Create ${C.slug(n)||n}`:'Create project'},asIs=()=>{const n=NP.name.trim(),sl=C.slug(n);return sl&&sl!==n?`Slug: ${sl}`:''};
+  const nm=D.field('big','Project name',{placeholder:'Project name',value:NP.name,input:v=>{NP.name=v;unbad();const b=C.$('#pmake9');if(b){b.textContent=label();b.classList.toggle('idle',!NP.name.trim())}const a=C.$('#pas9');if(a)a.textContent=asIs()},enter:make,max:40});nm.dataset.first=1;
+  const typed=D.field('sm mono','Repository (owner/name)',{placeholder:rows.length?'Add another repo: owner/name':'Repository: owner/name',value:NP.typed,input:v=>{NP.typed=v;unbad()},/* Enter adds it to those above, pressed; with none above there is nothing to add it to, and Enter makes the project */enter:()=>{if(!rows.length)return make();const t=NP.typed.trim(),q=t&&C.repoOf(t);if(!t)return;if(q){NP.own.add(q);NP.repos.add(q);NP.typed='';/* (a field with the keyboard keeps its words over a redraw) */const f=document.activeElement;if(f?.matches('input'))f.value='';NP.rerr=null}else NP.rerr=RBAD;C.redraw()}}),typedBad=NP.rerr?D.bad(NP.rerr):null;
   /* adding someone is confirmed in Huddle's window: where it cannot open (a workspace), the project is made, and adding is said to need a computer with a screen */
   const noWin=HUD.state?.window?.ok===false&&!HUD.passkey?.ready();
-  const after=[h('p',{cls:'say m',id:'pas9'},asIs()),D.say(NP.with?(noWin?`It is made here. Adding ${NP.with} needs Huddle\u2019s window, which cannot open on this computer: add ${NP.with} from a computer of yours with a screen.`:`Then ${NP.with} is added to it, ${HUD.passkey?.ready()?'confirmed with your passkey':'through Huddle\u2019s window'}.`):'Only you are in it until you add people.','m'),NP.err?D.bad(NP.err):null,D.row(D.btn(label(),make,'k'+(NP.name.trim()?'':' idle'),{id:'pmake9'}),HUD.kit.act('x','Cancel',()=>HUD.nav.project(null),{key:'np:cancel'}))];
-  box.append(h('h1',{cls:'lede'},'Make a project.'));
-  if(!rows.length){box.append(h('p',{cls:'lede2'},'A project shares the sessions of some repositories with some people. No session has run here yet, so type its repository the way its remote names it: owner/name.'),h('div',{cls:'rp9-name mt4'},nm),h('div',{cls:'m9t mw'},typed,typedBad),h('div',{cls:'rp9-after'},...after));nm.style.setProperty('--mine',D.col(me));D.mount(box);return}
-  box.append(h('p',{cls:'lede2'},'Press the repositories it holds. Sessions in them belong to the project. These ran on this computer.'));
+  const after=[h('p',{cls:'say m',id:'pas9'},asIs()),D.say(NP.with?(noWin?`Project will be created locally. Adding ${NP.with} requires Huddle\u2019s confirmation dialog, which can\u2019t open on this machine\u2014add them from a machine with a display.`:`${NP.with} will be added next (${HUD.passkey?.ready()?'confirmed with your passkey':'confirmed in Huddle\u2019s dialog'}).`):'Only you are in this project until you add teammates.','m'),NP.err?D.bad(NP.err):null,D.row(D.btn(label(),make,'k'+(NP.name.trim()?'':' idle'),{id:'pmake9'}),HUD.kit.act('x','Cancel',()=>HUD.nav.project(null),{key:'np:cancel'}))];
+  box.append(h('h1',{cls:'lede'},'New project'));
+  if(!rows.length){box.append(h('p',{cls:'lede2'},'Projects share sessions from selected repositories with chosen teammates. No sessions have run here yet\u2014enter a repo as owner/name.'),h('div',{cls:'rp9-name mt4'},nm),h('div',{cls:'m9t mw'},typed,typedBad),h('div',{cls:'rp9-after'},...after));nm.style.setProperty('--mine',D.col(me));D.mount(box);return}
+  box.append(h('p',{cls:'lede2'},'Select the repositories to include. Recent local repos are shown below.'));
   const sc=C.$('#scroll'),W=(sc?.clientWidth||innerWidth)-(narrow?32:56);
   const G=repoDraw(W,'project',rows,{pick:r=>{NP.repos.has(r.n)?NP.repos.delete(r.n):NP.repos.add(r.n);NP.err=null;C.redraw()}});G.box.style.marginTop='44px';box.append(G.box);
   const nb=h('div',{cls:'rp9-name'},nm),ab=h('div',{cls:'rp9-after'},...after);nb.style.setProperty('--mine',D.col(me));
@@ -442,11 +442,11 @@ HUD.screens.newproj={open(){const pre=NP.pre;NP.pre=null;NP.with=HUD.screens.new
   box.append(h('div',{cls:'np9t'},typed,typedBad));
   D.mount(box)}};
 /* a fault said is gone as soon as a field changes: it said what was wrong before, not now */
-const RBAD='A repository is written owner/name, or as its address.',unbad=()=>{if(!NP.err&&!NP.rerr)return;NP.err=NP.rerr=null;for(const e of document.querySelectorAll('.pbox p.bad'))e.remove()};
+const RBAD='Enter a repository as owner/name or a git URL.',unbad=()=>{if(!NP.err&&!NP.rerr)return;NP.err=NP.rerr=null;for(const e of document.querySelectorAll('.pbox p.bad'))e.remove()};
 /* every fault at once, never one after the other: a name with accents or spaces is made as Huddle keeps it (said under the field), a repository's full address is read as owner/name */
 async function make(){const name=C.slug(NP.name.trim()),repos=[...NP.repos],t=NP.typed.trim(),bad=[];if(t){const r=C.repoOf(t);if(r){if(!repos.includes(r))repos.push(r)}else NP.rerr=RBAD}
- if(!name)bad.push(NP.name.trim()?'A project name needs a letter or a number.':'Type a name for the project.');if(!repos.length&&!t)bad.push('Choose or type at least one repository.');
- if((PJ?.projects||C.view()?.projects||[]).some(p=>p.name===name))bad.push(`There is already a project called ${name}.`);
+ if(!name)bad.push(NP.name.trim()?'Project names need at least one letter or number.':'Enter a project name.');if(!repos.length&&!t)bad.push('Select or enter at least one repository.');
+ if((PJ?.projects||C.view()?.projects||[]).some(p=>p.name===name))bad.push(`A project named ${name} already exists.`);
  if(bad.length||NP.rerr){NP.err=bad.join(' ')||null;C.redraw();return}NP.err=null;
  const r=await D.ask('pmake',API.projectCreate(name,repos));if(!r.ok){NP.err=r.error;C.redraw();return}MADE.set(name,Date.now());await Promise.all([loadP(),C.load()]);HUD.nav.project(name,{p9:name});C.openSide({p9:name});
  /* made from someone's row (Make a project with them): adding them is asked at once, its code in the panel */

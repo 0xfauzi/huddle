@@ -103,7 +103,7 @@ def term(P, who, args, answer=None):
             if not chunk:
                 break
             out += chunk
-        m = re.search(rb"type this code into it(?: to allow)?: (\w+)", out)
+        m = re.search(rb"(?:type this code into it(?: to allow)?|[Ee]nter this code(?: to (?:confirm|approve))?): (\w+)", out)
         if m and not answered:
             answered = True
             part = os.path.join(P.hh(who), "confirm-answer.part")
@@ -494,17 +494,17 @@ def go(P, who, place):
     elif place in ("computer", "more", "record", "health"):
         zoom("Team")
         P.click(who, "This computer")
-        P.see(who, "Agents on this computer", ms=20000)
+        P.see(who, "Agents on this machine", ms=20000)
         if place in ("more", "record"):
-            P.click(who, "Network, storage, leaving")
+            P.click(who, "Network, storage & leaving")
         if place == "record":
-            P.click(who, "The record of approvals")
+            P.click(who, "Approval log")
         if place == "health":
             P.see(who, "Checked ", ms=60000)
     elif place == "start":
         # each row from the first screen again: the start page keeps the step a person is on
         P.open_huddle(who)
-        P.see(who, "Work with someone in Claude Code.", ms=30000)
+        P.see(who, "Pair with teammates in Claude Code.", ms=30000)
     else:
         raise Step(f"no place called {place}")
 
@@ -580,7 +580,7 @@ def tour(P, before=None):
                 body and re.search(r"\b[PW]\.click\(", body.group(1)), m.group(0))
     # the words of every place walked keep the page's rules; the two sentences of the agreed prototypes that name a
     # terminal because it is the only true way are kept out (as page_story.says_true does)
-    agreed = ("Codex starts in its own terminal: open one in the folder and run codex there.",
+    agreed = ("Codex runs in its own terminal—open one in this folder and run codex.",
               "Open in a terminal. Type /exit there to go live.")
     clean = lambda t: functools.reduce(lambda a, x: a.replace(x, ""), agreed, t)
     bad = sorted({context(t, m) for t in map(clean, seen.values()) for m in [COMMAND.search(t)] if m})

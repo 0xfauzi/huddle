@@ -38,7 +38,7 @@ const LINKS5=[{t:'msg',from:'re',to:'rt',at:'09:58',arr:'10:05',who:'dana',held:
 const SAY5={
  alice:{d:'host retry-timeouts',x:'On alice-laptop. alice-studio is offline since 09:12.'},
  bob:{d:'drives since 13:25',x:'May drive until 17:00.',act:['Take back','give']},
- carol:{d:'watches since 10:12',x:'Words not compared.',xl:['Compare words','compare']},
+ carol:{d:'watches since 10:12',x:'Not verified.',xl:['Compare words','compare']},
  dana:{d:'away since 11:40',x:'dana-desktop is offline. Words compared.',off:1},
  eli:{d:'alone since 11:50',x:'On eli-laptop. Words compared.',act:['Ask to join']}};
 
@@ -79,12 +79,12 @@ function fmt(m){return String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60)
 function teamData(k){
  if(/^person-/.test(k)&&!PEOPLE5.some(p=>p.n===k.slice(7)))k='team-20';
  if(k==='team-first')return{count:'1 person',t0:'14:00',first:1,
-  lede:['Only you are in acme.',' Send the link to the people you work with. Their rows start here.'],
+  lede:['You\u2019re the only one on acme.',' Share the team link with teammates\u2014their timelines will appear here.'],
   ppl:[{n:'alice',me:1,pcs:[{n:'alice-laptop',on:1}],joined:{t:'14:18'},hist:{}}],ses:[],solo:[],links:[],
   say:{alice:{d:'started acme at 14:18',x:'On alice-laptop. No session has reached Huddle yet.'}},
   groups:[['alice']],waits:[]};
  if(k==='team-two')return{count:'2 people, both here',t0:'09:00',
-  lede:['bob joined acme at 09:40.',' Put the two of you in a project to see each other\u2019s sessions.'],
+  lede:['bob joined acme at 09:40.',' Add each other to a project to see each other\u2019s sessions.'],
   ppl:[{n:'alice',me:1,pcs:[{n:'alice-laptop',on:1}],joined:{t:'09:12'},hist:{}},{n:'bob',pcs:[{n:'bob-studio',on:1}],joined:{t:'09:40',by:'alice'},hist:{}}],
   ses:[{id:'rp',kind:'braid',name:'readme-pass',host:'alice',start:'09:31',status:'Say in the readme how to run the tests.',lanes:[['09:31',{alice:0}]],drive:[['09:31','alice']],turns:['09:44','09:58','10:31','11:20','12:05','13:12','13:50']}],solo:[],links:[],
   say:{alice:{d:'started acme at 09:12',x:'On alice-laptop.'},bob:{d:'joined at 09:40',x:'You let bob in, with the team link. You share no project yet, so Huddle shows none of bob\u2019s sessions.',acts:[['Make a project with bob','proj-new'],['Compare words','compare']]}},
@@ -94,7 +94,7 @@ function teamData(k){
   ppl:B.ppl,ses:[RT],solo:B.solo,say:B.say,
   links:[...LINKS5,{t:'msg',from:'ivan',to:'rt',at:'12:58',arr:'13:08',who:'ivan'},{t:'file',a:'gus',b:'hana',at:'12:05',file:'src/cache.ts'}],
   groups:[['alice','bob','carol','dana','ivan','eli','gus','hana','jun','kim'],['lena','mo','noor','omar'],['pia','quinn','rosa','sam','tao','uma']],
-  heads:[null,'Here, nothing in your projects today','Away'],waits:WAITS5}}
+  heads:[null,'Online, no project activity today','Away'],waits:WAITS5}}
  const d={count:'5 people, 4 here',t0:'08:00',
   lede:['bob and carol are in retry-timeouts with you.',' eli works in faster-ci. dana has been away since 11:40.'],
   ppl:PEOPLE5.map(p=>({...p})),ses:[RT],solo:SOLO5,links:LINKS5,say:{...SAY5},groups:[['alice','bob','carol','dana','eli']],waits:WAITS5};
@@ -111,4 +111,4 @@ function teamData(k){
 }
 const WAITS5=[
  {t:'dana\u2019s Codex wrote to retry-timeouts at 10:05. It is held for you.',b:'Read it',go:'held'},
- {t:'bob-studio is new since you compared words with bob.',b:'Compare again',go:'compare'}];
+ {t:'bob-studio is new since you compared words with bob.',b:'Re-verify',go:'compare'}];

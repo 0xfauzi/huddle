@@ -35,24 +35,24 @@ W.row=(S,p,b,isHost)=>{const w=S.info?.wheel||{};/* the host: one the wheel goes
 W.lines=(S,isHost)=>{const out=[],w=S.info?.wheel||{},ME=HUD.boot?.me,ag=S.ag||'Claude',L=label(S),hs=S.host;if(!S.live)return out;
  if(isHost){
   if((w.asked||[]).length)W.why.delete(S.sid);/* (they ask again: the line why it was taken back is past) */
-  for(const p of w.asked||[])out.push(stop(`${p} asks to drive ${L}`,`${p}\u2019s prompts go into your ${ag==='Claude'?'Claude Code':ag} without you. ${ag}\u2019s requests still come to you. You can take the wheel back at once.`,
+  for(const p of w.asked||[])out.push(stop(`${p} asks to drive ${L}`,`${p}\u2019s prompts will go straight to your ${ag==='Claude'?'Claude Code':ag}. Tool approvals still come to you, and you can take the wheel back anytime.`,
    [yes(`Let ${p} drive`,()=>act({act:'pass',person:p})),no('Not now',()=>act({act:'wheel',what:'not_now',person:p}))]));
-  if(w.offered)out.push(soft(`You offered ${w.offered} the wheel. It moves when ${w.offered} says yes.`),HUD.draw.reach({key:'offer:'+S.sid,to:w.offered,w:300,stub:true,gap:66}),h('p',{cls:'wh9u'},lnk('Withdraw',()=>act({act:'wheel',what:'withdraw'}))));
-  if(w.next)out.push(ink(`${w.next} drives when this turn ends.`),h('p',{cls:'wh9u'},lnk('Keep the wheel',()=>act({act:'wheel',what:'cancel'}))));
-  if(S.driver&&S.driver!==hs&&w.turns)out.push(ink(`${S.driver} drives, turn ${Math.max(1,w.turns[0])} of ${w.turns[1]}. The wheel comes back to you after the last.`));
+  if(w.offered)out.push(soft(`You offered ${w.offered} the wheel. Control transfers once they accept.`),HUD.draw.reach({key:'offer:'+S.sid,to:w.offered,w:300,stub:true,gap:66}),h('p',{cls:'wh9u'},lnk('Withdraw',()=>act({act:'wheel',what:'withdraw'}))));
+  if(w.next)out.push(ink(`${w.next} takes the wheel when this turn ends.`),h('p',{cls:'wh9u'},lnk('Keep the wheel',()=>act({act:'wheel',what:'cancel'}))));
+  if(S.driver&&S.driver!==hs&&w.turns)out.push(ink(`${S.driver} is driving (turn ${Math.max(1,w.turns[0])} of ${w.turns[1]}). The wheel returns to you after the last turn.`));
   /* just taken back: why, in one line, for the one who drove (optional) */
-  const to=W.why.get(S.sid);if(to&&(!S.driver||S.driver===hs)&&!w.offered&&!w.next&&!(w.asked||[]).length){const f=h('input',{cls:'why9',id:'why9','aria-label':`Why, for ${to} (optional)`,maxlength:300,placeholder:`${to} reads it`});/* what is typed stays through a redraw (the turn that was stopped ends a moment later, and the page draws again) */f.value=W.whyT.get(S.sid)||'';f.oninput=()=>W.whyT.set(S.sid,f.value);
+  const to=W.why.get(S.sid);if(to&&(!S.driver||S.driver===hs)&&!w.offered&&!w.next&&!(w.asked||[]).length){const f=h('input',{cls:'why9',id:'why9','aria-label':`Reason for ${to} (optional)`,maxlength:300,placeholder:`Shown to ${to}`});/* what is typed stays through a redraw (the turn that was stopped ends a moment later, and the page draws again) */f.value=W.whyT.get(S.sid)||'';f.oninput=()=>W.whyT.set(S.sid,f.value);
    const send=()=>{const t=f.value.trim();if(!t)return;W.why.delete(S.sid);W.whyT.delete(S.sid);act({act:'why',text:t})};f.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();send()}e.stopPropagation()};
-   out.push(h('div',{cls:'wh9w'},h('label',{cls:'wh9l',for:'why9'},`Why, for ${to} (optional)`),f,h('div',{cls:'wh9b'},btn(`Send to ${to}`,send,'k s'),lnk('Not now',()=>{W.why.delete(S.sid);X().redraw()}))))}
+   out.push(h('div',{cls:'wh9w'},h('label',{cls:'wh9l',for:'why9'},`Reason for ${to} (optional)`),f,h('div',{cls:'wh9b'},btn(`Send to ${to}`,send,'k s'),lnk('Not now',()=>{W.why.delete(S.sid);X().redraw()}))))}
  }else{
-  if(w.offered===ME)out.push(stop(`${hs} offers you the wheel of ${L}`,`Your prompts go into ${hs}\u2019s ${ag==='Claude'?'Claude Code':ag} without ${hs}. ${hs} can take it back at once.`,
+  if(w.offered===ME)out.push(stop(`${hs} offers you the wheel of ${L}`,`Your prompts go straight to ${hs}\u2019s ${ag==='Claude'?'Claude Code':ag}. ${hs} can take the wheel back anytime.`,
    [yes('Take it',()=>act({act:'wheel',what:'take_it'})),no('Not now',()=>act({act:'wheel',what:'not_now'}))]));
   if((w.asked||[]).includes(ME))out.push(soft(`You asked ${hs} for the wheel of ${L}.`),HUD.draw.reach({key:'wheel:'+S.sid,to:hs,w:300,stub:true,gap:66}),h('p',{cls:'wh9u'},lnk('Withdraw',()=>act({act:'wheel',what:'withdraw'}))));
-  if(w.next===ME)out.push(ink(`${hs} lets you drive. You drive when this turn ends.`));
-  else if(w.next)out.push(ink(`${w.next} drives when this turn ends.`));
-  if(S.driver===ME){out.push(ink(`You drive ${L}${w.turns?`, turn ${Math.max(1,w.turns[0])} of ${w.turns[1]}`:''}. Prompts go into ${hs}\u2019s ${ag==='Claude'?'Claude Code':ag}. ${hs} can take the wheel back at any time.`));
+  if(w.next===ME)out.push(ink(`${hs} handed you the wheel. You\u2019ll take over when this turn ends.`));
+  else if(w.next)out.push(ink(`${w.next} takes the wheel when this turn ends.`));
+  if(S.driver===ME){out.push(ink(`You drive ${L}${w.turns?` (turn ${Math.max(1,w.turns[0])} of ${w.turns[1]})`:''}. Your prompts go straight to ${hs}\u2019s ${ag==='Claude'?'Claude Code':ag}, and ${hs} can take the wheel back anytime.`));
    /* one last prompt, then the wheel goes back: what is in the box is sent, and the wheel goes once it has gone in */
-   out.push(h('p',{cls:'wh9u'},lnk('Send this, then give the wheel back',()=>{const t=(document.getElementById('msg')?.value||'').trim();if(!t){C().say('Write the last prompt first.');return}const was=document.getElementById('msg').value,sid=S.sid;act({act:'give_back_after',text:t},()=>C().sentOut(sid,was))},{id:'giveafter'})))}
+   out.push(h('p',{cls:'wh9u'},lnk('Send this, then give the wheel back',()=>{const t=(document.getElementById('msg')?.value||'').trim();if(!t){C().say('Write your prompt first.');return}const was=document.getElementById('msg').value,sid=S.sid;act({act:'give_back_after',text:t},()=>C().sentOut(sid,was))},{id:'giveafter'})))}
  }
  /* the host's why, to the one who drove: the newest, while nothing newer about the wheel came (no new driver) */
  const its=X().items(S.sid).filter(i=>i.event.e==='notice'&&(i.event.kind==='why'||i.event.kind==='wheel'||i.event.kind==='driver')&&Date.now()-(i.at||0)<10*60e3),it=its.map(i=>i.event);let last=it.at(-1);/* the why goes as soon as a newer turn begins, as "sent it, with your words" does */if(last?.kind==='why'&&(S.turns||[]).some(t=>t.ms>(its.at(-1).at||0)+1500))last=null;

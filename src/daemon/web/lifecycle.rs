@@ -102,9 +102,11 @@ pub(super) fn window_state(c: &crate::proto::WindowCheck) -> Value {
     let found = c.found.as_ref().filter(|p| std::path::Path::new(p).exists());
     let why = match (&c.not_ready, found) {
         (Some(why), _) => {
-            Some(format!("Huddle cannot open its window on this computer: {}.", why.trim_end_matches('.')))
+            Some(format!("Huddle's confirmation dialog can't open on this machine: {}.", why.trim_end_matches('.')))
         }
-        (None, None) => Some(format!("Huddle cannot open its window on this computer: no {} was found.", c.helper)),
+        (None, None) => {
+            Some(format!("Huddle's confirmation dialog can't open on this machine: {} wasn't found.", c.helper))
+        }
         (None, Some(_)) => None,
     };
     // In the page's words: what is wrong, never the commands that put it right in a terminal.
@@ -175,7 +177,7 @@ impl Daemon {
                     .unwrap_or_else(|| crate::workspace::person_for_team(None))
                 {
                     Ok(p) => p,
-                    Err(_) => return reply_json(json!({ "error": "Say who you are in the team: type your name." })),
+                    Err(_) => return reply_json(json!({ "error": "Enter your name for this team." })),
                 };
                 let Some(pick) = b.relay else {
                     return reply_json(json!({ "error": super::super::teamops::CHOOSE_RELAY }));
@@ -241,7 +243,7 @@ impl Daemon {
                     .unwrap_or_else(|| crate::workspace::person_for_team(None))
                 {
                     Ok(p) => p,
-                    Err(_) => return reply_json(json!({ "error": "Say who you are in the team: type your name." })),
+                    Err(_) => return reply_json(json!({ "error": "Enter your name for this team." })),
                 };
                 let left = if b.leave && self.team_state().is_some() {
                     match self.leave_now(false).await {
@@ -333,7 +335,7 @@ impl Daemon {
         let ends = self.restart_ends();
         (!ends.is_empty() && !anyway).then(|| {
             reply_json(json!({
-                "error": format!("Huddle restarts for this, which ends: {}.", ends.join(", ")),
+                "error": format!("Restarting Huddle will end active sessions: {}.", ends.join(", ")),
                 "live": ends,
             }))
         })
@@ -342,23 +344,20 @@ impl Daemon {
     /// Four words that let another computer join as this person: they add a computer that counts as this person's, so
     /// the page gets them only once the person confirms in Huddle's window. The window says all they do.
     fn words_for_me_window(self: &Arc<Self>, hours: u64) -> Result<ConfirmStarted> {
-        let team = self.team_state().ok_or_else(|| anyhow!("This computer is in no team yet."))?;
+        let team = self.team_state().ok_or_else(|| anyhow!("This machine isn't in a team yet."))?;
         // four words only where the local network finds this computer (`invite`): elsewhere the long form
         let own_relay = !self.cfg().lan();
-        let what = if own_relay { "a one-time link" } else { "four words" };
-        let them = if own_relay { "it" } else { "them" };
-        let reach = if own_relay { String::new() } else { format!(", while {} is online", self.machine) };
+        let what = if own_relay { "a one-time link" } else { "a four-word code" };
+        let reach = if own_relay { String::new() } else { format!(" while {} is online", self.machine) };
         let text = super::super::confirm::ConfirmText {
-            action: format!("Let another computer join {} as {}", team.shown_name(), self.person),
+            action: format!("Add another machine to {} as {}", team.shown_name(), self.person),
             body: format!(
-                "This makes {what} for another computer of yours. A computer that uses {them} within {hours} {}{reach} \
-                 joins the team {} as {}, and counts as {}'s computer in each project {} is in. {} once.",
+                "Generate {what} for another machine of yours. Any machine that uses it within {hours} {}{reach} will \
+                 join {} as {} and gain access to all of {}'s projects. Works once.",
                 if hours == 1 { "hour" } else { "hours" },
                 team.shown_name(),
                 self.person,
                 self.person,
-                self.person,
-                if own_relay { "It works" } else { "They work" },
             ),
             // asked on the page: the code to type stands there, not in a terminal
             command: super::super::confirm::ON_THE_PAGE.into(),
@@ -378,10 +377,10 @@ impl Daemon {
 /// What the page is told of words made for another computer of this person's (team.js reads the words from it).
 pub(in crate::daemon) fn me_words_said(i: &crate::proto::InviteInfo) -> String {
     if i.code == i.ticket {
-        format!("A one-time link for another computer of yours: {}. It works once, within {} hours.", i.code, i.hours)
+        format!("One-time link for another machine of yours: {}. Works once, within {} hours.", i.code, i.hours)
     } else {
         format!(
-            "Four words for another computer of yours: {}. They work once, within {} hours, while this computer is \
+            "Four-word code for another machine of yours: {}. Works once, within {} hours, while this machine is \
              online.",
             i.code, i.hours
         )

@@ -320,14 +320,14 @@ try:
     s, g = A.get("/api/gate")
     check("looser rules only through the window, which says what runs unasked; cancelled, nothing changes",
           # the window says the rules in the page's words (b7c35f5): what waits now, and what no longer waits
-          "changes to files of your sessions wait" in text and "Commands no longer wait: they run without asking anyone." in text
+          "changes to files in your sessions will wait" in text and "Commands will no longer require approval and will run immediately." in text
           and out.get("state") == "refused"
           and g["policies"][0]["rules"] == ["class:shell"], f"{text}\n{out}\n{g}")
     s, r = A.post("/api/gate/off", {})
     text, out = window(A, r)
     s, g = A.get("/api/gate")
     check("the gate off goes through the window, and its entry leaves Claude Code's settings",
-          "run without asking a teammate" in text and out.get("state") == "confirmed" and not g["on"]
+          "run without teammate approval" in text and out.get("state") == "confirmed" and not g["on"]
           and not gate_entry("alice"), f"{text}\n{out}\n{g}")
     s, r = A.post("/api/gate/on", {})
     check("on again at once, and the entry is back", r.get("gate", {}).get("on") and gate_entry("alice"), r)
@@ -372,7 +372,7 @@ try:
     s, r = A.post("/api/agents", {"connect": ["claude"]})
     text, out = window(A, r, meanwhile=lambda: cli("alice", "setup", "--no-service"))
     check("files changed while the connect window was up: nothing is done unsaid",
-          out.get("state") == "refused" and "not the ones the window listed" in out.get("message", ""), f"{text}\n{out}")
+          out.get("state") == "refused" and "changed while the confirmation dialog was open" in out.get("message", ""), f"{text}\n{out}")
 
     # ---- settings ----
     cfg = os.path.join(H["alice"], "config.toml")
@@ -420,13 +420,13 @@ try:
     back = A.comes_back()
     s, f = A.get("/api/folders")
     check("on again only through the window, which says Huddle restarts; the page comes back",
-          "on the network again" in text and "restarts" in text and out.get("state") == "confirmed" and back
+          "Share sessions in" in text and "restart" in text and out.get("state") == "confirmed" and back
           and pid("alice") != old and not f.get("off"), f"{text}\n{out}\n{f}")
 
     # ---- history ----
     s, hst = A.get("/api/history")
     s, r = A.post("/api/history/clear", {})
-    check("history: its size, and deleting it", s == 200 and "Deleted" in str(r.get("said")), f"{hst} {r}")
+    check("history: its size, and deleting it", s == 200 and "Cleared" in str(r.get("said")), f"{hst} {r}")
 
     # ---- health ----
     st = claude_settings("alice")
@@ -437,7 +437,7 @@ try:
     s, h = A.get("/api/health")
     ids = [x["id"] for x in h.get("repairs", [])]
     check("health: the doctor's sections, and the broken gate entry offered as a repair",
-          s == 200 and len(h.get("sections", [])) >= 4 and "health checks, " in h.get("report", "") and "gate" in ids,
+          s == 200 and len(h.get("sections", [])) >= 4 and "Huddle diagnostics, " in h.get("report", "") and "gate" in ids,
           json.dumps({"status": s, "sections": len(h.get("sections", [])), "report": h.get("report", "")[:100],
                       "repairs": ids}))
     s, r = A.post("/api/health/repair", {"repairs": ["gate"]})

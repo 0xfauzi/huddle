@@ -401,11 +401,11 @@ def part_rules():
         alice = j([{"kind": "person", "person": "alice"}])
         no = lambda r, words: bool(r.get("error")) and words in r["error"]
         r = api(P, "bob", f"writeSend({alice},'hi',{{notify:true}})")
-        P.check("showing it on their screen is refused for more than one session", no(r, "one session at a time"), j(r))
+        P.check("showing it on their screen is refused for more than one session", no(r, "a single session"), j(r))
         r = api(P, "bob", f"writeSend({alice},'   ')")
         P.check("nothing written is refused", no(r, "Write something first"), j(r))
         r = api(P, "bob", "writeSend([],'hi')")
-        P.check("nobody chosen is refused", no(r, "Choose who gets it"), j(r))
+        P.check("nobody chosen is refused", no(r, "Pick at least one recipient"), j(r))
         r = api(P, "bob", f"writeSend({j([{'kind': 'person', 'person': 'zed'}])},'hi')")
         P.check("someone not in the team: nobody gets it, and it says why", no(r, "Nobody called zed"), j(r))
         r = api(P, "bob", f"writeSend({j([{'kind': 'session', 'session': 'alice/x@nowhere'}])},'hi')")
@@ -565,14 +565,14 @@ def part_screens():
         P.fill("bob", "What you write", "The login test is flaky on main. Please do not merge into main until I write again.")
         P.see("bob", "Held until alice passes it on.")
         P.check("before: bob's Write panel says who gets it and what happens at each",
-                until(lambda: P.text("bob").count("Held until alice passes it on.") >= 2
+                until(lambda: P.text("bob").count("Held for review until alice delivers it.") >= 2
                       and P.do("bob", "eval", js="document.querySelector('[data-k=send]')?.getAttribute('aria-label')") == "Send to three sessions", 10),
                 P.text("bob")[:1800])
-        # a file chosen in the browser's own dialog, from Add files: it is listed, to go with the message
+        # a file chosen in the browser's own dialog, from Attach files: it is listed, to go with the message
         note = os.path.join(P.D, "notes.md")
         with open(note, "w") as f:
             f.write("# Login test\n\n- fails one run in five on main\n")
-        P.do("bob", "upload", role="button", name="Add files", path=note)
+        P.do("bob", "upload", role="button", name="Attach files", path=note)
         P.see("bob", "notes.md", ms=10000)
         P.check("... the file is listed with the message, to take off again if wanted",
                 P.B("count", "bob", role="button", name="Take notes.md off").get("value") == 1, P.text("bob")[:1200])
@@ -604,14 +604,14 @@ def part_screens():
         t = P.text("alice")
         P.check("one message to her two sessions is one wait, from bob himself, not his agent",
                 "bob\u2019s agent" not in t and "bob\u2019s Claude Code" not in t and t.count("The login test is flaky on main") == 1
-                and "They get it only if you give it." in t, t[:1500])
+                and "Your agents only see this if you deliver it." in t, t[:1500])
         P.shot("alice", "held-one")
         P.click("alice", "Give it to both")
         code = P.code_shown("alice")
         w = P.answer_window("alice", code)
         P.check("one window lists it once, whole, to both of her sessions",
                 w.count("The login test is flaky on main") == 1 and "api-claude and api-claude-2" in w, w)
-        P.see("alice", "They get it only if you give it.", not_=True)
+        P.see("alice", "Your agents only see this if you deliver it.", not_=True)
         P.shot("alice", "held-passed")
         g1, g2 = a1.inbox_until("flaky on main"), a2.inbox_until("flaky on main")
         P.check("her agents have it, with the file chosen in the page", g1 and g2 and "notes.md" in g1, g1 + g2)

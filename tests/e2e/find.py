@@ -111,18 +111,18 @@ def main():
         P.check("the terminal says no match and what is recorded", "No match" in out and "recorded" in out, out)
 
         # 2. In the page.
-        P.fill("alice", "Find what was said or changed", WORD)
+        P.fill("alice", "Search prompts, replies, changes, and messages", WORD)
         P.see("alice", "1 match")
         P.shot("alice", "one")
-        P.fill("alice", "Find what was said or changed", "rs")
-        P.see("alice", "shared only that this happened", ms=20000)
+        P.fill("alice", "Search prompts, replies, changes, and messages", "rs")
+        P.see("alice", "only shared activity metadata", ms=20000)
         P.shot("alice", "two")
         P.click("alice", "bob 1", within="Only who", withinRole="group")  # (its count: one match is bob's)
         P.see("alice", "billing.rs")
         P.see("alice", "login.rs", not_=True, ms=5000)
         P.shot("alice", "narrowed")
-        P.click("alice", "Show everything again")
-        P.fill("alice", "Find what was said or changed", MSG)
+        P.click("alice", "Clear filters")
+        P.fill("alice", "Search prompts, replies, changes, and messages", MSG)
         P.see("alice", "five retries at most")
         P.shot("alice", "message")
         # pressing the message opens the conversation with bob at that message, not the comparing of words
@@ -136,9 +136,9 @@ def main():
         P.shot("alice", "message-opened")
         td = P.do("alice", "eval", js="[...document.querySelectorAll('[aria-label=\"What bob did today\"] li')].map(e=>e.textContent)")
         P.check("bob's panel says first what he did today, with what changed, and what is not shown and why",
-                td and any("billing.rs" in x for x in td) and "What bob asks an agent shows only in sessions you join." in P.text("alice"), td)
+                td and any("billing.rs" in x for x in td) and "stay private unless you join" in P.text("alice"), td)
         P.click("alice", "Find")
-        P.fill("alice", "Find what was said or changed", WORD)
+        P.fill("alice", "Search prompts, replies, changes, and messages", WORD)
         P.see("alice", "1 match, in what was asked or answered")
         P.do("alice", "press", key="ArrowDown")
         P.do("alice", "press", key="Enter")
@@ -151,8 +151,8 @@ def main():
         P.see("alice", "1 match, in what was asked or answered", ms=10000)
         v = P.do("alice", "eval", js="document.querySelector('.sr9q')?.value")
         P.check("Escape comes back to the same results", v == WORD, v)
-        P.fill("alice", "Find what was said or changed", "zebrafishes")
-        P.see("alice", "Nothing matches")
+        P.fill("alice", "Search prompts, replies, changes, and messages", "zebrafishes")
+        P.see("alice", "No matches for")
         P.check("a word that is nowhere says no match with what is recorded", "1 turn asked and answered" in say(P), say(P))
 
         # 3. bob is taken out of api: nothing of alice's work there is in his search any more.
@@ -161,7 +161,7 @@ def main():
         P.check("before: bob finds alice's change to login.rs", any(x.get("person") == "alice" for x in r.get("hits", [])),
                 kinds(r))
         P.cli("alice", "project", "remove", "api", "bob")
-        gone = S.until(lambda: "you are not in it" in P.cli("bob", "project"), 30)
+        gone = S.until(lambda: "not a member" in P.cli("bob", "project"), 30)
         P.check("bob's computer knows he is out of api", gone, P.cli("bob", "project"))
         r = find(P, "bob", "login")
         P.check("after bob is taken out of api his search finds nothing of alice's there",
@@ -172,8 +172,8 @@ def main():
         r = find(P, "alice", WORD)
         P.check("after history clear her turn is not found", not r.get("hits") and r["recorded"]["turns"] == 0,
                 json.dumps(r.get("recorded")) + " " + out[-200:])
-        P.fill("alice", "Find what was said or changed", WORD + " ")
-        P.see("alice", f"Nothing matches \u201c{WORD}\u201d", ms=10000)
+        P.fill("alice", "Search prompts, replies, changes, and messages", WORD + " ")
+        P.see("alice", f"No matches for \u201c{WORD}\u201d", ms=10000)
         P.shot("alice", "cleared")
         P.check("the page no longer counts any turn among what is recorded", "turn" not in say(P), say(P))
     except S.Step as e:

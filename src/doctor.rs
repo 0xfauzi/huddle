@@ -93,7 +93,7 @@ pub async fn run(opts: Options) -> Result<i32> {
     if let Some(file) = &opts.report {
         let path = if file.is_empty() { default_report() } else { PathBuf::from(file) };
         std::fs::write(&path, report_text(&sections, now, &opts))?;
-        println!("Report written to {} (read it before you send it).", util::tilde(&path.display().to_string()));
+        println!("Report saved to {} (review it before sharing).", util::tilde(&path.display().to_string()));
     }
     Ok(if sections.iter().flat_map(|s| &s.checks).any(|c| c.state == State::Problem) { 1 } else { 0 })
 }
@@ -189,18 +189,18 @@ pub async fn sections_told(daemon: Daemon, opts: &Options, tell: Tell<'_>) -> Ve
         Daemon::Answered(i) => Some(i.as_ref()),
         _ => None,
     };
-    tell(Some("is Huddle running here?".into()));
+    tell(Some("checking if Huddle is running".into()));
     let mut out = vec![huddle_section(&daemon)];
     tell(None);
     out.push(network_section(info, opts, tell).await);
     out.extend(agents_section(info, tell).await);
-    tell(Some("can Huddle\u{2019}s window open here?".into()));
+    tell(Some("checking confirmation dialog".into()));
     out.push(window_section(info));
     tell(None);
     if let Some(p) = info.and_then(|i| i.passkeys.as_ref()) {
         out.push(passkeys_section(p));
     }
-    tell(Some("is Huddle\u{2019}s folder in order?".into()));
+    tell(Some("checking Huddle data directory".into()));
     out.push(crate::workspace::doctor_section());
     tell(None);
     out
@@ -229,7 +229,7 @@ fn huddle_section(daemon: &Daemon) -> Section {
     }
     match daemon {
         Daemon::Answered(i) => {
-            c.push(Check::ok("daemon", "running, and it answers"));
+            c.push(Check::ok("daemon", "running and responding"));
             // The same number, but the file was replaced since the daemon started (an update): it still runs the old copy.
             let replaced = match (&i.program, util::program_stamp()) {
                 (Some((path, then)), Some((now_path, now))) => path == &now_path && *then != now,
@@ -238,35 +238,38 @@ fn huddle_section(daemon: &Daemon) -> Section {
             c.push(if i.version == mine && replaced {
                 Check::problem(
                     "daemon version",
-                    &format!("{} from before the program was installed again: it still runs the old copy", i.version),
+                    &format!(
+                        "{} — binary was updated on disk, but the daemon is still running the old copy",
+                        i.version
+                    ),
                     &format!("run `{CLI} stop`; the next command starts the new one"),
                 )
             } else if i.version == mine {
-                Check::ok("daemon version", &format!("{} (the same as this command)", i.version))
+                Check::ok("daemon version", &format!("{} (matches CLI)", i.version))
             } else {
                 Check::problem(
                     "daemon version",
-                    &format!("{} (this command is {mine})", i.version),
+                    &format!("{} (CLI is {mine})", i.version),
                     &format!("run `{CLI} stop`; the next command starts this version"),
                 )
             });
         }
         Daemon::Older => {
-            c.push(Check::ok("daemon", "running, and it answers"));
+            c.push(Check::ok("daemon", "running and responding"));
             c.push(Check::problem(
                 "daemon version",
-                &format!("older than this command ({mine}): it does not know doctor's question"),
+                &format!("older than CLI ({mine}) — doesn't support doctor checks"),
                 &format!("run `{CLI} stop`; the next command starts this version"),
             ));
         }
         Daemon::NotRunning => c.push(Check::problem(
             "daemon",
-            "not running (doctor does not start it)",
+            "not running (doctor doesn't start it)",
             &format!("run `{CLI} who` to start it; if it does not start, see ~/.huddle/daemon.log"),
         )),
         Daemon::NoAnswer(e) => c.push(Check::problem(
             "daemon",
-            &format!("running, but it did not answer: {e}"),
+            &format!("running, but didn't respond: {e}"),
             &format!("run `{CLI} stop` and try again; see ~/.huddle/daemon.log"),
         )),
     }
@@ -277,7 +280,7 @@ fn huddle_section(daemon: &Daemon) -> Section {
         // A workspace starts Huddle itself, at each of its starts (docs/workspaces.md): no login service to want.
         Check::info(
             "login service",
-            &format!("not used here: this workspace's start runs `{CLI} up`, which starts Huddle"),
+            &format!("not needed here — this workspace's start runs `{CLI} up`, which starts Huddle"),
         )
     } else if !setup::service_possible() {
         // No service manager to ask (a container, WSL): setup cannot install one, so it is not a problem to fix here.
@@ -286,11 +289,7 @@ fn huddle_section(daemon: &Daemon) -> Section {
             &format!("none here (no `systemctl --user`): Huddle starts when you run `{CLI}` or open its page"),
         )
     } else {
-        Check::problem(
-            "login service",
-            "not installed: the daemon does not start at login",
-            &format!("run `{CLI} setup`"),
-        )
+        Check::problem("login service", "not installed — daemon won't start at login", &format!("run `{CLI} setup`"))
     });
     let cfg = crate::config::Config::load();
     if let Some(w) = cfg.warning() {
@@ -299,12 +298,15 @@ fn huddle_section(daemon: &Daemon) -> Section {
     let odd = cfg.odd_folders();
     let off = cfg.folders.keys().filter(|k| !odd.iter().any(|(o, _)| o == k)).count();
     if off > 0 {
-        c.push(Check::info("folders off", &format!("{off} folder(s) kept off the network")));
+        c.push(Check::info("folders off", &format!("{off} excluded folder(s)")));
     }
     if !odd.is_empty() {
         c.push(Check::problem(
             "folders",
-            &format!("{} entries in [folders] are ignored (not a full path, or not \"off\")", odd.len()),
+            &format!(
+                "{} invalid entries in [folders] were ignored (must be an absolute path set to \"off\")",
+                odd.len()
+            ),
             "fix [folders] in ~/.huddle/config.toml",
         ));
     }
@@ -362,19 +364,19 @@ async fn ways_to(host: &str, port: u16) -> Ways {
 fn unreached_todo(host: &str, port: u16, ways: &Ways) -> String {
     match &ways.proxy {
         Some((_, at, Err(e), _)) if e.starts_with("the proxy refused") => format!(
-            "the proxy {} refuses {host}: ask whoever runs it to allow {host}:{port}, or have the team use a relay it \
+            "proxy {} blocked {host}: ask your admin to allow {host}:{port}, or switch the team to a relay it \
              allows (`{CLI} relay <url>`)",
             at.trim_start_matches("through the proxy at ")
         ),
-        Some(_) => format!("check the proxy setting and that this computer reaches {host}:{port}"),
+        Some(_) => format!("check your proxy settings and verify this machine can reach {host}:{port}"),
         // The computer answered, but nothing listens on the port: the relay is not running there (or on another port).
         None if ways.direct.as_ref().is_err_and(|e| e.contains("refused")) => format!(
-            "{host} answers but nothing listens on port {port}: start the relay there again (`{CLI} relay serve`, \
+            "{host} responded, but nothing is listening on port {port}: start the relay there again (`{CLI} relay serve`, \
              with the team's key), or check the port"
         ),
         None => format!(
-            "check the network connection and any firewall for {host}:{port}; if the internet is reached only \
-             through a proxy, set HTTPS_PROXY where the daemon runs"
+            "check your network connection and firewall for {host}:{port}; if outbound traffic requires a proxy, \
+             set HTTPS_PROXY where the daemon runs"
         ),
     }
 }
@@ -387,7 +389,7 @@ async fn network_section(info: Option<&DoctorInfo>, opts: &Options, tell: Tell<'
     if info.is_none() {
         c.push(Check::unknown(
             "relays in use",
-            "the daemon did not answer, so the team's own relay (if it has one) is not known",
+            "daemon did not respond, so the team's relay (if any) couldn't be checked",
             &format!("start the daemon (`{CLI} who`) and run `{CLI} doctor` again"),
         ));
     }
@@ -395,24 +397,24 @@ async fn network_section(info: Option<&DoctorInfo>, opts: &Options, tell: Tell<'
     let checks: Vec<_> = relays.iter().map(|url| tokio::spawn(relay_check(url.clone()))).collect();
     for (url, check) in relays.iter().zip(checks) {
         let host = url.trim_start_matches("https://").trim_start_matches("http://").trim_end_matches('/');
-        tell(Some(format!("can this computer reach {host}?")));
-        c.push(check.await.unwrap_or_else(|e| Check::unknown(&format!("relay {url}"), &e.to_string(), "run it again")));
+        tell(Some(format!("checking connection to {host}")));
+        c.push(check.await.unwrap_or_else(|e| Check::unknown(&format!("relay {url}"), &e.to_string(), "try again")));
         tell(None);
     }
     if let Some(i) = info.filter(|i| i.network_up && !i.relays.is_empty()) {
         let on: Vec<&RelayState> = i.relays.iter().filter(|r| r.connected).collect();
         let way = i.way.clone().unwrap_or_default();
         c.push(match on.first() {
-            Some(r) => Check::ok("daemon's relay", &format!("on {} ({way})", r.url)),
+            Some(r) => Check::ok("daemon's relay", &format!("connected to {} ({way})", r.url)),
             None => {
-                let why = i.relays.iter().find_map(|r| r.error.clone()).unwrap_or_else(|| "no answer yet".into());
+                let why = i.relays.iter().find_map(|r| r.error.clone()).unwrap_or_else(|| "no response yet".into());
                 Check::problem(
                     "daemon's relay",
                     &format!(
-                        "on no relay now: {why}. Until it is, teammates are reached only directly (the same network, \
-                         a VPN)"
+                        "not connected to any relay: {why}. Until connected, teammates can only connect directly \
+                         (same network or VPN)"
                     ),
-                    "see the relay lines above for why",
+                    "see the relay checks above for details",
                 )
             }
         });
@@ -421,10 +423,10 @@ async fn network_section(info: Option<&DoctorInfo>, opts: &Options, tell: Tell<'
         c.push(Check::info(
             "relay",
             &format!(
-                "none yet: only computers on the same network or a VPN with this one connect. To reach teammates from \
-                 anywhere, the team needs its own: `{CLI} relay <url>`{}",
+                "none configured — only machines on the same network or VPN can connect. To connect across networks, \
+                 the team needs its own: `{CLI} relay <url>`{}",
                 if i.machines.iter().any(|m| !m.is_me && !m.online) {
-                    " (a teammate is not connected now)"
+                    " (at least one teammate is currently offline)"
                 } else {
                     ""
                 }
@@ -435,12 +437,11 @@ async fn network_section(info: Option<&DoctorInfo>, opts: &Options, tell: Tell<'
     if info.is_some_and(|i| i.team.is_some()) {
         c.push(Check::info(
             "address lookup",
-            "none on public servers: teammates are found through the team's relay, the addresses teammates pass on, \
-             and this network",
+            "no public discovery servers — peers are found via the team relay, peer gossip, and local network",
         ));
     }
     if let Some(i) = info.filter(|i| i.network_up && !i.direct.is_empty()) {
-        c.push(Check::info("direct addresses", &format!("teammates reach this computer at {}", i.direct.join(", "))));
+        c.push(Check::info("direct addresses", &format!("reachable on {}", i.direct.join(", "))));
     }
     let lan = info.map_or_else(|| crate::config::Config::load().lan(), |i| i.lan);
     c.push(if lan {
@@ -448,8 +449,7 @@ async fn network_section(info: Option<&DoctorInfo>, opts: &Options, tell: Tell<'
     } else {
         Check::problem(
             "local-network discovery",
-            "off: teammates on this network are found only at the addresses in the team link and those teammates pass \
-             on, or through the team's relay",
+            "off — peers on the local network are only found via team-link addresses, peer gossip, or the team relay",
             "remove `lan = false` from ~/.huddle/config.toml (and unset HUDDLE_NO_MDNS), then `huddle stop`",
         )
     });
@@ -481,28 +481,28 @@ async fn network_section(info: Option<&DoctorInfo>, opts: &Options, tell: Tell<'
             ));
             let now = util::now_ms();
             for m in others {
-                tell(Some(format!("can this computer reach {}?", m.machine)));
+                tell(Some(format!("checking connection to {}", m.machine)));
                 let who = format!("{}/{}", m.person, m.machine);
                 c.push(if m.online {
                     let rtt = m.rtt_ms.map(|r| format!(", {r} ms")).unwrap_or_default();
-                    Check::ok(&who, &format!("connected now, {}{rtt}", m.link.as_deref().unwrap_or("path unknown")))
+                    Check::ok(&who, &format!("connected, {}{rtt}", m.link.as_deref().unwrap_or("path unknown")))
                 } else {
-                    let seen = m.last_seen.map_or("never seen by this machine".into(), |t| {
+                    let seen = m.last_seen.map_or("never seen from this machine".into(), |t| {
                         format!("last seen {} ago", util::ago(t, now))
                     });
                     let todo = format!("check that their computer is on and runs `{CLI} doctor` without problems");
                     let todo = if i.own_relay {
                         todo
                     } else {
-                        todo + "; the team has no relay, so it must be on the same network or a VPN with this one"
+                        todo + "; without a relay, both machines must be on the same network or VPN"
                     };
-                    Check::problem(&who, &format!("not connected; {seen}"), &todo)
+                    Check::problem(&who, &format!("offline; {seen}"), &todo)
                 });
                 if m.older_network {
                     c.push(Check::problem(
                         &who,
-                        "runs an older Huddle, which still uses Reason's relays and public address lookup from its side",
-                        "update Huddle on that computer",
+                        "running an older Huddle build that still uses Reason relays and public address lookup",
+                        "update Huddle on that machine",
                     ));
                 }
                 tell(None);
@@ -515,7 +515,7 @@ async fn network_section(info: Option<&DoctorInfo>, opts: &Options, tell: Tell<'
         match info.and_then(|i| i.peer.as_ref()) {
             Some(p) if p.machines.is_empty() => c.push(Check::problem(
                 &format!("peer {asked}"),
-                if info.is_some_and(|i| i.network_up) { "no such teammate's machine" } else { "the network is not up" },
+                if info.is_some_and(|i| i.network_up) { "no matching teammate machine" } else { "network is not up" },
                 &format!("`{CLI} team` lists the names"),
             )),
             Some(p) => {
@@ -526,15 +526,12 @@ async fn network_section(info: Option<&DoctorInfo>, opts: &Options, tell: Tell<'
                         let rtt = m.rtt_ms.map(|r| format!(", {r} ms")).unwrap_or_default();
                         Check::ok(
                             &who,
-                            &format!(
-                                "answered after {secs:.1} s, {}{rtt}",
-                                m.link.as_deref().unwrap_or("path unknown")
-                            ),
+                            &format!("responded in {secs:.1} s, {}{rtt}", m.link.as_deref().unwrap_or("path unknown")),
                         )
                     } else {
                         Check::problem(
                             &who,
-                            &format!("no answer within {secs:.0} s"),
+                            &format!("no response within {secs:.0} s"),
                             "have them run `huddle doctor` and compare the relay lines",
                         )
                     });
@@ -542,7 +539,7 @@ async fn network_section(info: Option<&DoctorInfo>, opts: &Options, tell: Tell<'
             }
             None => c.push(Check::unknown(
                 &format!("peer {asked}"),
-                "not asked: the daemon did not answer",
+                "not checked: daemon did not respond",
                 &format!("start it with `{CLI} who`"),
             )),
         }
@@ -554,45 +551,39 @@ async fn network_section(info: Option<&DoctorInfo>, opts: &Options, tell: Tell<'
 async fn relay_check(url: String) -> Check {
     let what = format!("relay {url}");
     let Ok(parsed) = url.parse::<iroh::RelayUrl>() else {
-        return Check::problem(&what, "not a relay address", "give a URL such as https://relay.example.com");
+        return Check::problem(&what, "invalid relay URL", "use a URL like https://relay.example.com");
     };
     let Some(host) = parsed.host_str().map(str::to_string) else {
-        return Check::problem(&what, "no host in it", "give a URL such as https://relay.example.com");
+        return Check::problem(&what, "missing hostname", "use a URL like https://relay.example.com");
     };
     let port = parsed.port_or_known_default().unwrap_or(443);
     let ways = ways_to(&host, port).await;
     match ways.working() {
-        None => Check::problem(&what, &format!("not reached ({})", ways.said()), &unreached_todo(&host, port, &ways)),
+        None => Check::problem(&what, &format!("unreachable ({})", ways.said()), &unreached_todo(&host, port, &ways)),
         Some(way) => {
             let how = net::way_shown(way.as_ref());
             match net::relay_answers(&parsed, way).await {
-                Ok(true) => Check::ok(&what, &format!("answers as a relay, {how} ({})", ways.said())),
+                Ok(true) => Check::ok(&what, &format!("responding as a relay, {how} ({})", ways.said())),
                 Err(e) => Check::problem(
                     &what,
                     &format!("reached {how}, but {e}"),
-                    "check the relay address and certificate; for a trusted proxy CA, check HUDDLE_RELAY_CA_FILE",
+                    "check the relay URL and TLS certificate; for a custom proxy CA, check HUDDLE_RELAY_CA_FILE",
                 ),
                 // It refuses a test from outside its teams: the daemon's own line says whether this computer is on it.
                 Ok(false) if crate::relay::is_huddle(&url).await => Check::ok(
                     &what,
-                    &format!(
-                        "answers as Huddle's own relay, which lets in only its teams' computers ({})",
-                        ways.said()
-                    ),
+                    &format!("responding as a Huddle relay (only accepts machines in its teams; {})", ways.said()),
                 ),
                 Ok(false) if crate::relay::untrusted_certificate(&url).await => Check::problem(
                     &what,
-                    &format!(
-                        "reached {how}: it answered, with a certificate this computer does not trust ({})",
-                        ways.said()
-                    ),
-                    "if it is your company's own certificate, install the company's certificate authority on this \
-                     computer; otherwise give the relay a certificate from a public authority",
+                    &format!("reached {how}, but this machine doesn't trust its TLS certificate ({})", ways.said()),
+                    "if it's an internal CA certificate, install that CA on this machine; otherwise use a certificate \
+                     from a public CA",
                 ),
                 Ok(false) => Check::problem(
                     &what,
-                    &format!("reached {how}, but it did not answer as a relay within 10 s ({})", ways.said()),
-                    "check the address: is an iroh relay running there?",
+                    &format!("reached {how}, but didn't respond as a relay within 10 s ({})", ways.said()),
+                    "check the URL — is an iroh relay running there?",
                 ),
             }
         }
@@ -625,12 +616,12 @@ async fn agents_section(info: Option<&DoctorInfo>, tell: Tell<'_>) -> Vec<Sectio
             tell(None);
         }
         on = true;
-        tell(Some(format!("does {n} have Huddle?")));
+        tell(Some(format!("checking {n} setup")));
     }
     if on {
         tell(None);
     }
-    tell(Some("have the agents reached Huddle?".into()));
+    tell(Some("checking agent activity".into()));
     let (found, missing) = job.await.unwrap_or_default();
     let seen = info.map(|i| crate::agent_health::Seen { hooks: &i.hooks, reach: &i.reach, started_at: i.started_at });
     let all = crate::agent_health::all(found, seen.as_ref(), util::now_ms());
@@ -647,7 +638,7 @@ async fn agents_section(info: Option<&DoctorInfo>, tell: Tell<'_>) -> Vec<Sectio
         c.push(Check::info("not found here", &missing.join(", ")));
     }
     // Huddle beside Claude Code's prompt: broken, or a Claude Code too old for it, shows nothing in Claude Code itself.
-    tell(Some("is Huddle beside Claude Code's prompt sound?".into()));
+    tell(Some("checking Claude Code add-on".into()));
     let addon = tokio::task::spawn_blocking(setup::claude_addon::health).await.ok().flatten();
     tell(None);
     if let Some((fine, line)) = addon {
@@ -684,7 +675,7 @@ async fn agents_section(info: Option<&DoctorInfo>, tell: Tell<'_>) -> Vec<Sectio
         }
         None => c.push(Check::unknown(
             "approval gate",
-            "not checked: the daemon did not answer",
+            "not checked: daemon did not respond",
             &format!("start it with `{CLI} who`"),
         )),
     }
@@ -744,7 +735,7 @@ fn window_section(info: Option<&DoctorInfo>) -> Section {
     };
     let found = w.found.as_deref().map(|p| format!("found at {p}")).unwrap_or_else(|| "not found".into());
     let check = match (&w.found, &w.not_ready) {
-        (Some(_), None) => Check::ok("helper", &format!("{}, {found}, {whose}; no window was opened", w.helper)),
+        (Some(_), None) => Check::ok("helper", &format!("{}, {found}, {whose} (no dialog opened)", w.helper)),
         // A remote workspace or a server has no screen by its nature: a fact, with nothing to repair here.
         (_, Some(why))
             if crate::workspace::record().is_some()
@@ -754,8 +745,8 @@ fn window_section(info: Option<&DoctorInfo>) -> Section {
             Check::info(
                 "helper",
                 &format!(
-                    "no window opens here ({why}); what needs Huddle's window (codes, approvals, grants) is done on a \
-                     computer of yours with a screen"
+                    "no confirmation dialog available here ({why}); actions that require confirmation (verifications, \
+                     approvals, grants) must be confirmed on a machine with a screen or via a passkey"
                 ),
             )
         }
@@ -766,7 +757,7 @@ fn window_section(info: Option<&DoctorInfo>) -> Section {
         ),
         (None, None) => Check::problem(&w.helper, &format!("{found}, {whose}"), "install it"),
     };
-    Section { title: "Confirmation window".into(), checks: vec![check], next: None }
+    Section { title: "Confirmation dialog".into(), checks: vec![check], next: None }
 }
 
 /// Passkeys: whether this computer confirms with one, and what of the team does not check them.
@@ -777,56 +768,54 @@ fn passkeys_section(p: &crate::proto::PasskeyDoctor) -> Section {
             (Some(why), _) => Check::problem("your passkey", why, "see the Computer page of `huddle page`"),
             (None, 0) => Check::problem(
                 "your passkey",
-                "none yet: allowing teammates' calls, grants and project changes cannot be confirmed here",
+                "none registered — approvals, grants, and project changes can't be confirmed from this machine",
                 "add one on the Computer page of `huddle page`, then have a teammate with a screen bind it",
             ),
-            (None, n) => {
-                Check::ok("your passkey", &format!("{n} of yours count; you confirm on your Huddle page here"))
-            }
+            (None, n) => Check::ok("your passkey", &format!("{n} active; confirmations happen on your Huddle page")),
         });
     }
     match &p.origin {
-        Some(o) => c.push(Check::ok("confirm page", &format!("the team confirms passkeys at {o}"))),
+        Some(o) => c.push(Check::ok("confirm page", &format!("team verifies passkeys at {o}"))),
         None if p.checks => c.push(Check::problem(
             "confirm page",
-            "the team checks passkeys, but no confirm page counts now: allows from computers without a screen are refused",
-            "a teammate with a screen binds a passkey again",
+            "team enforces passkeys, but no confirmation origin is active — approvals from headless machines are rejected",
+            "have a teammate with a screen re-bind a passkey",
         )),
-        None => c.push(Check::info("confirm page", "nobody in the team has a passkey yet; nothing is checked")),
+        None => c.push(Check::info("confirm page", "no teammate has registered a passkey yet")),
     }
     if p.checks && !p.not_checking.is_empty() {
         c.push(Check::problem(
             "older Huddle",
-            &format!("{} do not check passkeys", p.not_checking.join(", ")),
-            "update Huddle there",
+            &format!("{} don't verify passkeys", p.not_checking.join(", ")),
+            "update Huddle on those machines",
         ));
     }
     if p.checks && !p.no_screen && !p.screen {
         c.push(Check::problem(
-            "this computer",
-            "the team does not count it as a computer with a screen yet, so what you change in projects here does not count on your teammates' computers",
+            "this machine",
+            "not yet recognized by the team as a machine with a screen, so project changes made here won't be accepted by teammates",
             "on the Team page of `huddle page`, show it in Huddle's window; then a teammate confirms it on theirs",
         ));
     }
     for (who, why) in &p.removals_unconfirmed {
         c.push(Check::problem(
-            &format!("{who} taken out"),
-            &format!("your teammates' computers still count it in the team: {why}"),
-            "take it out again on your Huddle page, where you confirm it with your passkey",
+            &format!("{who} removed"),
+            &format!("teammates' machines still treat it as part of the team: {why}"),
+            "remove it again from your Huddle page and confirm with your passkey",
         ));
     }
     if let Some(why) = &p.relay_unconfirmed {
         c.push(Check::problem(
             "relay",
-            &format!("your teammates' computers do not take the relay you chose: {why}"),
-            "choose it again on your Huddle page, where you confirm it with your passkey",
+            &format!("teammates' machines didn't accept the relay change: {why}"),
+            "select the relay again on your Huddle page and confirm with your passkey",
         ));
     }
     for (project, why) in &p.unconfirmed {
         c.push(Check::problem(
             &format!("project {project}"),
-            &format!("your teammates' computers do not count your change: {why}"),
-            "make the change again on your Huddle page, where you confirm it with your passkey",
+            &format!("teammates' machines didn't accept your change: {why}"),
+            "repeat the change on your Huddle page and confirm with your passkey",
         ));
     }
     Section { title: "Passkeys".into(), checks: c, next: None }

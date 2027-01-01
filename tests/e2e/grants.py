@@ -106,7 +106,7 @@ def in_terminal(who, args, answer=None):
             if not chunk:
                 break
             out += chunk
-        m = re.search(rb"type this code into it: (\w{4})", out)
+        m = re.search(rb"(?:type this code into it|[Ee]nter this code(?: to (?:confirm|approve))?): (\w{4})", out)
         if m and not answered:
             answered = True
             if answer is not None:
@@ -305,16 +305,16 @@ try:
 
     # 3. Refusals: nothing is stored, nothing is sent.
     out = in_terminal("alex", ["grant", "carol", "watch-full", "--session", S])
-    check("a grant for carol, not verified, is refused", "not verified" in out and "type this code" not in out, out)
+    check("a grant for carol, not verified, is refused", "not verified" in out and "enter this code" not in out, out)
     out = in_terminal("alex", ["grant", "dave", "watch-full", "--project", "api"])
     check("a grant for dave, outside the project, is refused", "has no machine in project api" in out
-          and "type this code" not in out, out)
+          and "enter this code" not in out, out)
     r = rpc("alex", "grant_issue", to="bob", right="watch-full", session=S, minutes=60)
     w = rpc("alex", "confirm_wait", ticket=(r.get("result") or {}).get("ticket", "?"), wait_secs=90)
     check("a grant asked for on the socket, with nobody at the window, gives nothing",
           r.get("ok") and "closed without an answer" in ((w.get("result") or {}).get("message") or ""), f"{r} {w}")
     out = in_terminal("alex", ["grant", "bob", "watch-full", "--session", S], lambda code: "cancel\n")
-    check("Cancel in the window gives nothing", "Cancel was pressed" in out, out)
+    check("Cancel in the window gives nothing", "Cancelled in confirmation dialog" in out, out)
     check("no grant is stored on alex's machine", db_rows("alex", "SELECT count(*) FROM grants") == [(0,)],
           str(db_rows("alex", "SELECT * FROM grants")))
     check("and no grant frame is in any tap", not any(frames(w, "grant") for w in PEOPLE),

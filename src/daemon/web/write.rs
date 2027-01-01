@@ -361,35 +361,35 @@ impl Daemon {
             let (picked, why): (Vec<&Rec>, Option<String>) = match c {
                 Choice::Session { session } => match all.iter().find(|s| &s.key == session) {
                     Some(s) => (vec![s], None),
-                    None => (Vec::new(), Some("Huddle knows no such session now.".into())),
+                    None => (Vec::new(), Some("Session not found.".into())),
                 },
                 Choice::Person { person } if !people.contains(person) && person != &self.person => {
-                    (Vec::new(), Some(format!("Nobody called {person} is in the team.")))
+                    (Vec::new(), Some(format!("{person} isn't in the team.")))
                 }
                 Choice::Person { person } => {
                     let p: Vec<&Rec> = all.iter().filter(|s| &s.person == person).filter(running).collect();
                     let why = p.is_empty().then(|| {
                         if person == &self.person {
-                            "None of your agents runs with Huddle now.".to_string()
+                            "None of your agents are currently running with Huddle.".to_string()
                         } else {
-                            format!("None of {person}'s agents runs with Huddle now.")
+                            format!("None of {person}'s agents are currently running with Huddle.")
                         }
                     });
                     (p, why)
                 }
                 Choice::Project { project } => match projects.iter().find(|p| &p.name == project) {
                     Some(p) if !p.people.contains_key(self.person.get()) => {
-                        (Vec::new(), Some(format!("You are not in {project}.")))
+                        (Vec::new(), Some(format!("You're not in {project}.")))
                     }
                     Some(p) => {
                         let got: Vec<&Rec> = all.iter().filter(running).filter(|s| in_project(s, p)).collect();
-                        let why = got.is_empty().then(|| format!("No agent works in {project} now."));
+                        let why = got.is_empty().then(|| format!("No agents are currently active in {project}."));
                         (got, why)
                     }
-                    None => (Vec::new(), Some(format!("There is no project called {project}."))),
+                    None => (Vec::new(), Some(format!("Project {project} doesn't exist."))),
                 },
                 Choice::Page { person } if !people.contains(person) || person == &self.person => {
-                    (Vec::new(), Some(format!("Nobody called {person} is in the team.")))
+                    (Vec::new(), Some(format!("{person} isn't in the team.")))
                 }
                 Choice::Page { person } => {
                     let page = self.page_rec(person, &machines);
@@ -402,7 +402,8 @@ impl Daemon {
                 }
                 Choice::Everyone => {
                     let got: Vec<&Rec> = all.iter().filter(running).collect();
-                    let why = got.is_empty().then(|| "No agent in the team runs with Huddle now.".to_string());
+                    let why =
+                        got.is_empty().then(|| "No agents in the team are currently running with Huddle.".to_string());
                     (got, why)
                 }
             };
@@ -452,7 +453,7 @@ impl Daemon {
             .unwrap()
             .store
             .mail_kept_received(id)?
-            .ok_or_else(|| anyhow!("Huddle no longer keeps the message you answer."))
+            .ok_or_else(|| anyhow!("The message you're replying to is no longer in local history."))
     }
 
     /// What would happen at each session, sent now. `will`: `now` (given to the agent now: it is woken, or reads it
@@ -480,7 +481,7 @@ impl Daemon {
             let (will, why, until) = match self.resolve(&g, &remotes, &rec.key, Some(&from)) {
                 Err(e) => ("refused", util::one_line(&format!("{e:#}"), 300), None),
                 Ok(targets) => match targets.first() {
-                    None => ("refused", "Nobody matches it now.".to_string(), None),
+                    None => ("refused", "No matching recipients right now.".to_string(), None),
                     Some(Target::Session { key: Some(k), .. }) => {
                         // A live session takes it in its next turn; else as the sending will do it (mail.rs,
                         // `deliver`): the preview never promises a wake the result then takes back.
@@ -509,16 +510,20 @@ impl Daemon {
                             _ if !online => ("offline", String::new(), Some(now + OUTBOX_MS)),
                             // A person's own page: what they hold or refuse is their agents' mail, never what a
                             // teammate writes to them.
-                            _ if rec.agent == "person" && !b.files.is_empty() && !takes_files => {
-                                ("refused", format!("{}\u{2019}s Huddle is too old to take files.", rec.person), None)
-                            }
+                            _ if rec.agent == "person" && !b.files.is_empty() && !takes_files => (
+                                "refused",
+                                format!("{}\u{2019}s Huddle version doesn\u{2019}t support attachments.", rec.person),
+                                None,
+                            ),
                             _ if rec.agent == "person" => ("now", String::new(), None),
                             Some(Policy::Refuse) => {
-                                ("refused", format!("{} does not take messages from you.", rec.person), None)
+                                ("refused", format!("{} isn\u{2019}t accepting messages from you.", rec.person), None)
                             }
-                            _ if !b.files.is_empty() && !takes_files => {
-                                ("refused", format!("{}\u{2019}s Huddle is too old to take files.", rec.person), None)
-                            }
+                            _ if !b.files.is_empty() && !takes_files => (
+                                "refused",
+                                format!("{}\u{2019}s Huddle version doesn\u{2019}t support attachments.", rec.person),
+                                None,
+                            ),
                             // The same answer `huddle who` and list_team give (reach.rs).
                             _ => match crate::daemon::reach::remote_will(
                                 rem,
@@ -553,11 +558,11 @@ impl Daemon {
         }
         drop(g);
         let notify = if b.notify && out.len() != 1 {
-            json!({ "ok": false, "why": "Showing it on their screen is for one session at a time." })
+            json!({ "ok": false, "why": "Desktop notifications are only available when messaging a single session." })
         } else if out.len() == 1 {
             json!({ "ok": out[0]["will"] != "refused", "why": Value::Null })
         } else {
-            json!({ "ok": false, "why": "Only for one session at a time." })
+            json!({ "ok": false, "why": "Only available for a single session." })
         };
         let mut counts: BTreeMap<String, usize> = BTreeMap::new();
         for v in &out {
@@ -598,7 +603,7 @@ impl Daemon {
     async fn write_send(self: &Arc<Self>, b: SendBody) -> Result<Value> {
         let body = b.body.trim();
         if body.is_empty() {
-            bail!("Write something first.");
+            bail!("Write a message first.");
         }
         let answering = b.to.is_empty() && b.reply_to.is_some();
         let (recs, choices) = if answering {
@@ -608,17 +613,17 @@ impl Daemon {
             self.expand(&b.to).await?
         };
         if b.to.is_empty() && !answering {
-            bail!("Choose who gets it first.");
+            bail!("Pick at least one recipient.");
         }
         if recs.is_empty() {
             let why: Vec<String> = choices.iter().filter_map(|c| c["why"].as_str().map(str::to_string)).collect();
-            bail!("Nobody gets it now. {}", why.join(" "));
+            bail!("No recipients available. {}", why.join(" "));
         }
         if recs.len() > MAX_TO {
-            bail!("That is {} sessions; one message goes to at most {MAX_TO}.", recs.len());
+            bail!("Too many recipients ({} sessions; max {MAX_TO} per message).", recs.len());
         }
         if b.notify && recs.len() != 1 {
-            bail!("Showing it on their screen is for one session at a time.");
+            bail!("Desktop notifications are only available when messaging a single session.");
         }
         // Held to the limits and names `huddle send --file` is. The browser read the files the person chose, so there is
         // no path on this computer to check: only their names, which `files::check` makes plain names.
@@ -745,7 +750,7 @@ impl Daemon {
         let (who, text) = if named { (Some(words[0].clone()), &words[1..]) } else { (None, &words[..]) };
         let text = text.join(" ");
         if text.trim().is_empty() {
-            bail!("Say your answer: huddle answer yes, later, no, or your own words.");
+            bail!("Include a reply: huddle answer yes, later, no, or your own message.");
         }
         let rows = {
             let g = self.inner.lock().unwrap();
@@ -754,8 +759,8 @@ impl Daemon {
         let person_of = |from: &str| crate::render::without_machine(from).split('/').next().unwrap_or("").to_string();
         let Some(m) = rows.iter().rev().find(|m| who.as_ref().is_none_or(|w| &person_of(&m.from) == w)) else {
             return Ok(match who {
-                Some(w) => format!("Nothing from {w} waits for you."),
-                None => "Nothing waits for you.".into(),
+                Some(w) => format!("No pending messages from {w}."),
+                None => "No pending messages.".into(),
             });
         };
         let to = person_of(&m.from);
@@ -824,7 +829,7 @@ impl Daemon {
         let held = self.inner.lock().unwrap().store.held()?;
         let picked: Vec<_> = held.into_iter().filter(|m| b.ids.is_empty() || b.ids.contains(&m.id)).collect();
         if picked.is_empty() {
-            bail!("Nothing is held now.");
+            bail!("No messages are currently held.");
         }
         let ids: Vec<String> = picked.iter().map(|m| m.id.clone()).collect();
         // Never through the window for someone no longer in the team (settle_by refuses it too)
@@ -844,9 +849,9 @@ impl Daemon {
         if !b.pass {
             let n = self.settle_by(&ids, false, &self.page_refuser(conn))?;
             let said = match n {
-                0 => "They were no longer held.".to_string(),
-                1 => "Refused one message.".to_string(),
-                n => format!("Refused {n} messages."),
+                0 => "Those messages were no longer held.".to_string(),
+                1 => "Declined 1 message.".to_string(),
+                n => format!("Declined {n} messages."),
             };
             return Ok(json!({ "said": said, "refused": n, "ids": ids }));
         }
@@ -899,32 +904,32 @@ impl Daemon {
         }
         let n = picked.len();
         let what = match (groups.len(), n) {
-            (1, 1) => "this message you held to the agent it was written to".to_string(),
-            (1, n) => format!("this message you held to the {n} agents it was written to"),
-            (g, _) => format!("these {g} messages you held to the agents they were written to"),
+            (1, 1) => "this held message to its target agent".to_string(),
+            (1, n) => format!("this held message to its {n} target agents"),
+            (g, _) => format!("these {g} held messages to their target agents"),
         };
         let text = super::super::confirm::ConfirmText {
             action: match groups.len() {
-                1 => "Pass on one held message".into(),
-                g => format!("Pass on {g} held messages"),
+                1 => "Deliver 1 held message".into(),
+                g => format!("Deliver {g} held messages"),
             },
-            body: format!("Pass on {what}:\n\n{list}Confirm only if you chose this on your Huddle page just now."),
+            body: format!("Deliver {what}:\n\n{list}Confirm only if you just requested this on your Huddle page."),
             command: super::super::confirm::ON_THE_PAGE.into(),
         };
         // Given once in the window from this page: from then on, until the page closes, one press gives (see GIVERS).
         if givers().lock().unwrap().contains(&conn) {
             let k = self.settle(&ids, true)?;
             let said = match k {
-                0 => "They were no longer held.".to_string(),
-                1 => "Given to your agent.".to_string(),
-                k => format!("Given to your agents: {k} messages."),
+                0 => "Those messages were no longer held.".to_string(),
+                1 => "Delivered to your agent.".to_string(),
+                k => format!("Delivered {k} messages to your agents."),
             };
             return Ok(json!({ "said": said, "given": k, "ids": ids }));
         }
         let text = super::super::confirm::ConfirmText {
             body: format!(
-                "{}\n\nConfirming also lets this Huddle page give what is held to your agents with one press, until \
-                 the page is closed or Huddle restarts. Nothing else can do that without this window.",
+                "{}\n\nConfirming also allows one-click delivery of held messages from this tab until you close it or \
+                 restart Huddle. Nothing else can deliver held messages without confirmation.",
                 text.body
             ),
             ..text
@@ -941,9 +946,9 @@ impl Daemon {
                 }
                 let k = d.settle(&ids, true)?;
                 Ok(match k {
-                    0 => "They were no longer held.".into(),
-                    1 => "Passed on one message.".into(),
-                    k => format!("Passed on {k} messages."),
+                    0 => "Those messages were no longer held.".into(),
+                    1 => "Delivered 1 message.".into(),
+                    k => format!("Delivered {k} messages."),
                 })
             }),
         )?;
@@ -973,7 +978,7 @@ impl Daemon {
     fn write_between(&self, person: &str) -> Result<Value> {
         let people: Vec<String> = self.team_state().map(|t| t.people()).unwrap_or_default();
         if person == self.person || !people.iter().any(|p| p == person) {
-            bail!("There is nobody called {person} in your team.");
+            bail!("{person} isn't in your team.");
         }
         let now = util::now_ms();
         let mut all = self.inner.lock().unwrap().store.mail_kept(now - 30 * 86_400_000, now + 1, 5000)?;
@@ -1240,14 +1245,14 @@ fn file_limits(files: &[FileSize]) -> Value {
         .iter()
         .map(|f| {
             let why = (f.bytes > MAX_FILE)
-                .then(|| format!("{} KB; a file can be at most {} KB.", f.bytes.div_ceil(1024), MAX_FILE / 1024));
+                .then(|| format!("{} KB (max {} KB per file).", f.bytes.div_ceil(1024), MAX_FILE / 1024));
             json!({ "name": crate::files::safe_name(&f.name), "bytes": f.bytes, "ok": why.is_none(), "why": why })
         })
         .collect();
     let why = if files.len() > MAX_FILES {
-        Some(format!("{} files; a message carries at most {MAX_FILES}.", files.len()))
+        Some(format!("{} files attached (max {MAX_FILES} per message).", files.len()))
     } else if total > MAX_TOTAL {
-        Some(format!("{} KB in all; a message carries at most {} KB of files.", total.div_ceil(1024), MAX_TOTAL / 1024))
+        Some(format!("{} KB total (max {} KB per message).", total.div_ceil(1024), MAX_TOTAL / 1024))
     } else {
         each.iter()
             .find(|e| e["ok"] == false)

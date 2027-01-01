@@ -136,19 +136,19 @@ impl Daemon {
         project: Option<&str>,
         minutes: u64,
     ) -> Option<WhyNot> {
-        let Some(team) = self.team_state() else { return why("team", "This computer is in no team yet.") };
+        let Some(team) = self.team_state() else { return why("team", "This machine isn't in a team yet.") };
         if to == self.person {
-            return why("self", "A right is for a teammate, not for you.");
+            return why("self", "Permissions can only be granted to teammates, not yourself.");
         }
         if !team.active().any(|m| m.person == to) {
-            return why("person", format!("No one called {to} is in {}.", team.shown_name()));
+            return why("person", format!("{to} isn't in {}.", team.shown_name()));
         }
         let max = self.cfg().grants.max_hours.min(MAX_GRANT_HOURS);
         if minutes == 0 || minutes > u64::from(max) * 60 {
             return why(
                 "long",
                 format!(
-                    "A right given from this computer lasts {} at most. This computer's settings say how long.",
+                    "Grants from this machine can last at most {} (configurable under This machine).",
                     if max == 1 { "1 hour".to_string() } else { format!("{max} hours") }
                 ),
             );
@@ -174,34 +174,33 @@ impl Daemon {
                     return why(
                         "words",
                         format!(
-                            "This computer joined the team again after you compared words with {to}, and a right goes \
-                             only to a teammate whose words you compared since. Compare words with {to} again first."
+                            "This machine rejoined the team after you last verified {to}. Re-verify {to} before \
+                             granting access."
                         ),
                     );
                 }
-                let (which, came) = match new.len() {
-                    0 => (format!("{to} has a computer that"), "came"),
-                    1 => (format!("{to}\u{2019}s computer {}", new[0]), "came"),
-                    _ => (format!("{to}\u{2019}s computers {}", super::actions::and_list(&new)), "came"),
+                let which = match new.len() {
+                    0 => format!("{to} added a new machine"),
+                    1 => format!("{to} added machine {}", new[0]),
+                    _ => format!("{to} added machines {}", super::actions::and_list(&new)),
                 };
                 return why(
                     "words",
                     format!(
-                        "{which} {came} after you compared words, and a right goes only to a teammate whose every \
-                         computer you compared. Compare words with {to} again first."
+                        "{which} since you last verified them. Re-verify {to} so all their machines are covered first."
                     ),
                 );
             }
             KeyCheck::Unverified if self.legacy(&team, to) => {
                 return why(
                     "words",
-                    format!("You compared words with {to} before Huddle asked in its window. Compare them again."),
+                    format!("You verified {to} before confirmation dialogs were required. Re-verify {to} first."),
                 );
             }
             KeyCheck::Unverified | KeyCheck::Invited => {
                 return why(
                     "words",
-                    format!("Compare words with {to} first: a right goes only to someone whose words you compared."),
+                    format!("Verify {to} first — permissions can only be granted to verified teammates."),
                 );
             }
         }
@@ -214,21 +213,21 @@ impl Daemon {
         if shared.is_empty() {
             return why(
                 "project",
-                format!("You and {to} are in no project together. A right is over sessions in a project you share."),
+                format!("You and {to} don't share any project. Permissions apply to sessions in a shared project."),
             );
         }
         if let Some(name) = project {
             match shared.iter().find(|p| p.name == name || p.id == name) {
                 Some(_) => {}
-                None if team.project(name).is_err() => return why("project", format!("There is no project {name}.")),
-                None => return why("project", format!("You and {to} are not both in {name}.")),
+                None if team.project(name).is_err() => return why("project", format!("Project {name} doesn't exist.")),
+                None => return why("project", format!("You and {to} aren't both in {name}.")),
             }
         }
         if let Some(s) = session {
             let Ok((_, _, label, repo)) = self.resolve_session(s) else {
                 return why(
                     "session",
-                    "That session is not one of yours on this computer: give it from the computer it runs on.",
+                    "That session isn't running on this machine — grant access from the machine hosting it.",
                 );
             };
             let covers: Vec<&crate::project::Project> = shared
@@ -238,11 +237,11 @@ impl Daemon {
                 .collect();
             let place = repo.as_deref().unwrap_or("no repository");
             match (covers.len(), project) {
-                (0, Some(n)) => return why("session", format!("{label} works in {place}, which {n} does not list.")),
+                (0, Some(n)) => return why("session", format!("{label} is in {place}, which isn't listed in {n}.")),
                 (0, None) => {
                     return why(
                         "session",
-                        format!("{label} works in {place}, which no project of yours and {to} lists."),
+                        format!("{label} is in {place}, which isn't in any project you share with {to}."),
                     );
                 }
                 (1, _) => {}
@@ -250,7 +249,10 @@ impl Daemon {
                     let names: Vec<String> = covers.iter().map(|p| p.name.clone()).collect();
                     return why(
                         "which",
-                        format!("{label} is in {} with {to}: say which.", super::actions::and_list(&names)),
+                        format!(
+                            "{label} matches multiple shared projects with {to} ({}) — pick one.",
+                            super::actions::and_list(&names)
+                        ),
                     );
                 }
                 _ => {}
@@ -258,7 +260,7 @@ impl Daemon {
         }
         let live = self.grants_list(false).map(|g| g.iter().filter(|g| g.mine).count()).unwrap_or(0);
         if live >= grant::MAX_LIVE_PER_GRANTOR {
-            return why("many", format!("You have {live} rights given that are still on. Take some back first."));
+            return why("many", format!("You already have {live} active grants. Revoke some before adding more."));
         }
         None
     }
@@ -286,7 +288,7 @@ impl Daemon {
         minutes: u64,
     ) -> Response {
         if session.is_none() && project.is_none() {
-            return said_no(anyhow!("Give it over one session or over a project."));
+            return said_no(anyhow!("Select a session or a project."));
         }
         if let Some(w) = self.give_why_not(to, session.as_deref(), project.as_deref(), minutes) {
             return reply_json(json!({ "error": w.words, "why": w.kind }));
@@ -311,14 +313,14 @@ impl Daemon {
         all: bool,
     ) -> Response {
         if id.is_none() && to.is_none() && !all {
-            return said_no(anyhow!("Say which: one, everything given to someone, or everything."));
+            return said_no(anyhow!("Specify a grant, a person, or all grants to revoke."));
         }
         let taken = match self.grant_take(id, to, right, all) {
             Ok(t) => t,
             Err(e) => return said_no(e),
         };
         if taken.is_empty() {
-            return reply_json(json!({ "said": "Nothing to take back: it had already ended.", "taken": [] }));
+            return reply_json(json!({ "said": "Nothing to revoke — already expired or revoked.", "taken": [] }));
         }
         let me = &self.person;
         let mut lines: Vec<String> = Vec::new();
@@ -338,9 +340,9 @@ impl Daemon {
             let rights: Vec<String> = rights.iter().map(|s| s.to_string()).collect();
             let rights = super::actions::and_list(&rights).replacen(" and ", " or ", usize::from(rights.len() == 2));
             lines.push(if *given {
-                format!("{who} may no longer {rights} in your sessions.")
+                format!("Revoked {who}'s access to {rights} in your sessions.")
             } else {
-                format!("You dropped what {who} gave you: you may no longer {rights} in {who}'s sessions.")
+                format!("Dropped {who}'s grant — you can no longer {rights} in {who}'s sessions.")
             });
         }
         let late: Vec<String> = {
@@ -351,12 +353,9 @@ impl Daemon {
         };
         if !late.is_empty() {
             lines.push(format!(
-                "{} {} not heard yet and {} when {} next {} from you, at the latest when it would have ended.",
+                "{} {} offline and will apply the revocation upon reconnecting (or when the grant expires).",
                 super::actions::and_list(&late),
-                if late.len() == 1 { "has" } else { "have" },
-                if late.len() == 1 { "stops" } else { "stop" },
-                if late.len() == 1 { "it" } else { "they" },
-                if late.len() == 1 { "hears" } else { "hear" },
+                if late.len() == 1 { "is" } else { "are" },
             ));
         }
         let rows: Vec<Value> = taken
@@ -377,7 +376,7 @@ impl Daemon {
     /// their agents' messages are handled here and how many wait; the longest a right may last; the windows Huddle may
     /// still open; and this person's sessions on this computer of the last week, which a right can be given over.
     pub(super) fn page_access(&self, person: Option<&str>) -> Result<Value> {
-        let team = self.team_state().ok_or_else(|| anyhow!("This computer is in no team yet."))?;
+        let team = self.team_state().ok_or_else(|| anyhow!("This machine isn't in a team yet."))?;
         let domain = grant::domain(&team);
         let (ended, by, held) = {
             let g = self.inner.lock().unwrap();
@@ -506,18 +505,18 @@ impl Daemon {
     /// `GET /api/reach?person=`: what `huddle doctor --peer` does. Dials each computer of that person (`bob`, or
     /// `bob/laptop` for one) now, waits for each, and says how each answered, with when it was last seen before.
     async fn page_reach(self: &Arc<Self>, person: &str) -> Result<Value> {
-        let team = self.team_state().ok_or_else(|| anyhow!("This computer is in no team yet."))?;
+        let team = self.team_state().ok_or_else(|| anyhow!("This machine isn't in a team yet."))?;
         let who = person.split_once('/').map_or(person, |(p, _)| p);
         if who == self.person {
-            bail!("These are your own computers: This computer shows how they are reached.");
+            bail!("Those are your own machines — check This machine for their connection status.");
         }
         if !team.active().any(|m| m.person == who) {
-            bail!("No one called {who} is in {}.", team.shown_name());
+            bail!("{who} isn't in {}.", team.shown_name());
         }
         let before: HashMap<String, crate::proto::MachineInfo> =
             self.machines().into_iter().map(|m| (format!("{}/{}", m.person, m.machine), m)).collect();
         let started = util::now_ms();
-        let Some(net) = self.net() else { bail!("This computer is not on the network now, so it reaches no one.") };
+        let Some(net) = self.net() else { bail!("This machine is offline and can't reach any teammates.") };
         let probe = self.probe_person(&net, person.to_string()).await;
         let machines: Vec<Value> = probe
             .machines
@@ -535,12 +534,12 @@ impl Daemon {
                     "last_seen": b.and_then(|i| i.last_seen),
                     "said": if m.reached {
                         match m.link.as_deref() {
-                            Some("direct") => "Answered, directly.".to_string(),
-                            Some("relay") => "Answered, through the relay.".to_string(),
-                            _ => "Answered.".to_string(),
+                            Some("direct") => "Connected directly.".to_string(),
+                            Some("relay") => "Connected via relay.".to_string(),
+                            _ => "Connected.".to_string(),
                         }
                     } else {
-                        format!("No answer in {secs} seconds. It may be asleep, off, or on a network yours cannot reach without a relay.")
+                        format!("No response after {secs} seconds. It may be asleep, offline, or unreachable without a relay.")
                     },
                 })
             })
@@ -572,8 +571,8 @@ impl Daemon {
             "removed": removed.iter().map(|(what, n)| json!({ "what": what, "count": n })).collect::<Vec<_>>(),
             "file": file.file_name().map(|f| f.to_string_lossy().to_string()),
             "holds": [
-                "the checks: Huddle's version, the network and how teammates' computers are reached, the agents connected, sessions, Huddle's window",
-                "the names of the team, its people and their computers, and the addresses teammates reach this computer at",
+                "diagnostic checks: Huddle version, network & peer connectivity, connected agents, sessions, and confirmation dialogs",
+                "team, member, and machine names, plus reachable addresses for this machine",
             ],
         })
     }
@@ -598,17 +597,17 @@ impl Daemon {
         if change.remove_repos.is_empty() && !change.archive {
             return Ok(Vec::new());
         }
-        let team = self.team_state().ok_or_else(|| anyhow!("This computer is in no team yet."))?;
+        let team = self.team_state().ok_or_else(|| anyhow!("This machine isn't in a team yet."))?;
         let p = team.project(which)?;
         let me = self.key.public();
         let shown = self.gate_shown();
         let Some(pol) = shown.policies.iter().find(|x| x.project == p.id) else { return Ok(Vec::new()) };
         let mut lines = Vec::new();
-        let others = "Rules others in it set on their own computers stop counting there too.";
+        let others = "Teammates' approval rules for this project will also stop applying.";
         if change.archive {
             lines.push(format!(
-                "End project {}. Its rules before an agent acts go: in its repositories ({}), {}. Your sessions there \
-                 run their tool calls without asking anyone.",
+                "Archive project {}. Its approval rules will stop applying in its repositories ({}): {}. Tool calls \
+                 in your sessions there will run without asking anyone.",
                 p.name,
                 super::actions::and_list(&p.repos),
                 policy_words(pol)
@@ -632,8 +631,8 @@ impl Daemon {
             return Ok(Vec::new());
         }
         lines.push(format!(
-            "Take {} out of project {}. The project's rules stop counting there: {}. Your sessions in {} run their \
-             tool calls without asking anyone.",
+            "Remove {} from project {}. Its approval rules will stop applying there ({}). Tool calls in your sessions \
+             in {} will run without asking anyone.",
             super::actions::and_list(&freed),
             p.name,
             policy_words(pol),
@@ -647,12 +646,12 @@ impl Daemon {
     /// project and its rules are still as the window said.
     pub(super) fn project_less_window(self: &Arc<Self>, which: &str, change: Change) -> Result<ConfirmStarted> {
         let lines = self.rules_dropped(which, &change)?;
-        let team = self.team_state().ok_or_else(|| anyhow!("This computer is in no team yet."))?;
+        let team = self.team_state().ok_or_else(|| anyhow!("This machine isn't in a team yet."))?;
         let p = team.project(which)?;
         let action = if change.archive {
-            format!("End project {} and its rules", p.name)
+            format!("Archive project {} and drop its approval rules", p.name)
         } else {
-            format!("Take repositories out of project {} and its rules", p.name)
+            format!("Remove repositories from {} and drop approval rules", p.name)
         };
         let text = super::actions::page_text(action, &lines);
         let id = p.id.clone();
@@ -661,8 +660,8 @@ impl Daemon {
             Box::new(move |d| {
                 if d.rules_dropped(&id, &change)? != lines {
                     bail!(
-                        "Nothing was changed: the project or its rules changed while the window was open. Ask again \
-                         to see what it drops now."
+                        "Nothing changed: the project or its approval rules changed while the confirmation dialog was \
+                         open. Try again to review what would be removed."
                     );
                 }
                 d.project_change(&id, &change)

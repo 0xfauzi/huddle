@@ -751,7 +751,7 @@ impl Daemon {
         let ix = self.places_index()?;
         let now = util::now_ms();
         let midnight = since.unwrap_or(now - now.rem_euclid(DAY_MS));
-        let Some(s) = ix.get(id) else { return Ok(json!({ "error": "This computer holds nothing of that session." })) };
+        let Some(s) = ix.get(id) else { return Ok(json!({ "error": "No local history found for that session." })) };
         let live = self.places_running(&HashMap::new());
         let fs: HashSet<u32> = ix.counted(s).into_iter().collect();
         let mut look: Vec<(bool, usize, Value)> = ix

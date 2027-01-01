@@ -25,7 +25,7 @@ impl Daemon {
         }
         let v = match serde_json::from_slice::<crate::together::Act>(body) {
             Ok(act) => self.together_act(act, Ok(())).await,
-            Err(e) => crate::daemon::together::refused("bad_request", format!("Huddle cannot read this act: {e}")),
+            Err(e) => crate::daemon::together::refused("bad_request", format!("Invalid action: {e}")),
         };
         full(StatusCode::OK, "application/json", serde_json::to_vec(&v).expect("json"))
     }

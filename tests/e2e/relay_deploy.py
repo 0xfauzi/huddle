@@ -429,7 +429,7 @@ try:
     check("alex reaches carol through the relay", out, cli("alex", "team"))
 
     out = cli("alex", "doctor", timeout=180)
-    check("doctor on alex's computer says it is on the team's relay", "Huddle's own relay" in out or url in out, out)
+    check("doctor on alex's computer says it is on the team's relay", "Huddle relay" in out or url in out, out)
 
     for s in servers:
         s.stop()

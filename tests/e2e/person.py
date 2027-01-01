@@ -28,7 +28,7 @@ def confirming(args, env, timeout, answer=lambda code: f"confirm\n{code}", **pop
     try:
         for line in p.stdout:
             out += line
-            if m := re.search(r"type this code into it: (\w{4})", line):
+            if m := re.search(r"(?:type this code into it|[Ee]nter this code(?: to (?:confirm|approve))?): (\w{4})", line):
                 f = os.path.join(env["HUDDLE_HOME"], "confirm-answer")
                 with open(f + ".part", "w") as w:
                     w.write(answer(m.group(1)))

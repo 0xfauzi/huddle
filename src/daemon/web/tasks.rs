@@ -17,7 +17,7 @@ impl Daemon {
     pub(super) fn web_tasks_get(&self, q: &HashMap<String, String>) -> Response {
         let v = match (q.get("id"), q.get("project")) {
             (Some(id), _) if crate::tasks::id_ok(id) => {
-                self.task_view(id, true).ok_or_else(|| anyhow!("There is no such task here."))
+                self.task_view(id, true).ok_or_else(|| anyhow!("Task not found."))
             }
             (Some(_), _) => return refuse(StatusCode::NOT_FOUND),
             (None, p) => self.tasks_list(p.map(|p| p.as_str()).filter(|p| !p.is_empty() && p.len() <= 200), true),

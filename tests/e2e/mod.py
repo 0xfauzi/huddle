@@ -78,7 +78,7 @@ def installed():
 
 
 def addon_line(out):
-    return next((l for l in out.splitlines() if "beside the prompt" in l), "")
+    return next((l for l in out.splitlines() if "add-on" in l), "")
 
 
 class Unix(hc.HTTPConnection):
@@ -108,24 +108,24 @@ try:
     out = cli("setup", "--no-service")
     line = addon_line(out)
     check("setup says in one line what the add-on adds, and how to leave it out",
-          "added Huddle beside the prompt" in line and "--without-claude-addon" in line, out)
+          "installed Claude Code add-on" in line and "--without-claude-addon" in line, out)
     got = installed()
     check("Claude Code lists it as installed, for this person", bool(got) and got[0].get("scope") == "user", got)
     version = (got or [{}])[0].get("version", "")
     check("at this Huddle's version", version.startswith(cli("--version").split()[-1]), (version, cli("--version")))
 
     out = cli("doctor")
-    check("doctor: sound", "Huddle beside the prompt: installed and sound" in out, out)
+    check("doctor: sound", "add-on: installed and valid" in out, out)
 
     module = os.path.join(HH, "claude-addon", "plugins", "huddle", "hooks", "register.tsx")
     with open(module, "a") as f:
         f.write("\nexport const = ;\n")
     out = cli("doctor")
     check("doctor: a broken module is said, which Claude Code itself never says",
-          "is broken, and Claude Code shows no band" in out, out)
+          "plugin validation failed" in out, out)
     out = cli("setup", "--no-service")
-    check("setup writes it again", "updated Huddle beside the prompt" in addon_line(out), out)
-    check("and doctor is content", "installed and sound" in cli("doctor"))
+    check("setup writes it again", "updated Claude Code add-on" in addon_line(out), out)
+    check("and doctor is content", "installed and valid" in cli("doctor"))
 
     claude_as("2.1.42")
     out = cli("doctor")
@@ -133,13 +133,13 @@ try:
     claude_as()
 
     out = cli("setup", "--no-service", "--without-claude-addon")
-    check("--without-claude-addon takes it out", "took Huddle away from beside the prompt" in out and not installed(),
+    check("--without-claude-addon takes it out", "removed Claude Code add-on" in out and not installed(),
           out)
     out = cli("setup", "--no-service", "--without-claude-addon")
-    check("and keeps it out", not installed() and "added Huddle" not in out, out)
-    check("doctor says it is left out", "left out" in cli("doctor"))
+    check("and keeps it out", not installed() and "installed Claude Code add-on" not in out, out)
+    check("doctor says it is left out", "opted out" in cli("doctor"))
     out = cli("setup", "--no-service")
-    check("huddle setup puts it back", "added Huddle beside the prompt" in out and installed(), out)
+    check("huddle setup puts it back", "installed Claude Code add-on" in out and installed(), out)
 
     st, v = band("GET", "/band")
     check("the band's socket: a band frame with this Huddle's add-on version",

@@ -24,20 +24,20 @@ const ready = () => !!(S && S.no_screen && S.passkeys > 0 && !S.why_not);
 /* One confirmation: the relay's page opened inside the click, then the answer. Resolves as a Huddle answer does
    (`{said}`), or throws its refusal in plain words. */
 /* why a waiting call can no longer be allowed here, in a person's words */
-const cannotSay = w => w && w.cannot ? ({ 'the grant was revoked': `${w.owner} took back your right to approve`, 'the grant has expired': 'your right to approve has run out' }[w.cannot] || w.cannot) : null;
+const cannotSay = w => w && w.cannot ? ({ 'the grant was revoked': `${w.owner} revoked your approval access`, 'the grant has expired': 'your approval access has expired' }[w.cannot] || w.cannot) : null;
 function confirm(ask) {
-  if (flow) return Promise.reject(new Error('A confirm page is open already: finish there, or close it.'));
+  if (flow) return Promise.reject(new Error('A confirmation page is already open. Finish or close it first.'));
   const gone = ask.request && cannotSay((S?.waiting || []).find(x => x.id === ask.request));
-  if (gone) return Promise.reject(new Error(`You can no longer allow it: ${gone}. Nothing ran.`));
+  if (gone) return Promise.reject(new Error(`You can no longer approve this: ${gone}. Nothing ran.`));
   // a new window each time: one still open from before (the register page stays open with its words) would only get
   // a new #fragment, which does not load the page again
   return answered(() => API.passkeyBegin(ask, location.origin), ask);
 }
 /* opens the relay's confirm page `begin` gives, and waits for its answer */
 function answered(begin, ask) {
-  if (flow) return Promise.reject(new Error('A confirm page is open already: finish there, or close it.'));
+  if (flow) return Promise.reject(new Error('A confirmation page is already open. Finish or close it first.'));
   const w = window.open('about:blank', 'huddle-passkey-' + Date.now());
-  if (!w) return Promise.reject(new Error('Your browser kept the confirm page from opening. Let this page open pop-ups, then press again.'));
+  if (!w) return Promise.reject(new Error('Your browser blocked the confirmation pop-up. Allow pop-ups for this page and try again.'));
   return new Promise((resolve, reject) => {
     const done = (f, x) => { if (!flow) return; clearInterval(flow.watch); removeEventListener('message', flow.on); flow = null; f(x); load(); };
     flow = { w, on: null, watch: 0 };
@@ -55,11 +55,11 @@ function answered(begin, ask) {
     };
     addEventListener('message', flow.on);
     /* a page closed without an answer gives the button back; checked only while one is open */
-    flow.watch = setInterval(() => { if (w.closed && flow && !flow.finishing) done(reject, new Error('The confirm page was closed. Nothing was confirmed.')); }, 700);
+    flow.watch = setInterval(() => { if (w.closed && flow && !flow.finishing) done(reject, new Error('Confirmation page closed. Nothing was confirmed.')); }, 700);
     begin().then(r => {
       if (!flow) return;
       flow.r = r; w.location.assign(r.url);
-      C()?.say?.('Confirm with your passkey on the page that opened. It names exactly what you confirm.');
+      C()?.say?.('Confirm with your passkey in the page that opened.');
     }, x => { try { w.close(); } catch (y) {} done(reject, x); });
   });
 }
@@ -120,7 +120,7 @@ HUD.passkey = {
   ready,
   refresh: load,
   /* the words for a button where the thing waits */
-  label: kind => ready() ? (kind === 'approval' ? 'Allow with your passkey' : null) : null,
+  label: kind => ready() ? (kind === 'approval' ? 'Approve with passkey' : null) : null,
   /* why a call allowed with a passkey here did not count at its owner's computer, beside that call */
   notTaken(id) {
     const w = (S?.waiting || []).find(x => x.id === id);
@@ -128,19 +128,19 @@ HUD.passkey = {
        did not take comes back as it was): read again, then draw again */
     if ((!w && S && !seen.has(id)) || Date.now() - loadedAt > 5000) { seen.add(id); load(); }
     if (!w || !w.not_taken) return null;
-    return h('span', { cls: 'pkey9n', role: 'alert' }, `${w.owner}\u2019s computer did not take your allow: ${String(w.not_taken).replace(/^not taken:\s*/, '').replace(/[.\s]*$/, '.')} Nothing ran. Allow it again, or refuse it.`);
+    return h('span', { cls: 'pkey9n', role: 'alert' }, `${w.owner}\u2019s machine rejected your approval: ${String(w.not_taken).replace(/^not taken:\s*/, '').replace(/[.\s]*$/, '.')} Nothing ran. Approve again, or deny.`);
   },
   /* in place of Allow and Refuse, on a call this person can no longer answer (a right taken back while it waited) */
   cannot(id) {
     const w = (S?.waiting || []).find(x => x.id === id), gone = cannotSay(w);
-    return gone ? h('span', { cls: 'pkey9n', role: 'status' }, `You can no longer answer it: ${gone}. Nothing ran. It ends by itself at ${new Date(w.deadline).toTimeString().slice(0, 5)}.`) : null;
+    return gone ? h('span', { cls: 'pkey9n', role: 'status' }, `You can no longer respond: ${gone}. Nothing ran. Expires at ${new Date(w.deadline).toTimeString().slice(0, 5)}.`) : null;
   },
   /* the note on a page whose window cannot open here: what the passkey covers, or how to have one */
   note() {
     if (!S || !S.no_screen) return null;
     if (S.why_not) return h('p', {}, S.why_not);
-    if (!S.passkeys) return h('p', {}, 'Going live, giving rights, letting someone drive, allowing teammates\u2019 calls and comparing words need that window, or your passkey. You have none yet. ', HUD.nav.where() === 'computer' ? 'Add one under Your passkey.' : h('button', { cls: 'lnk', on: () => HUD.nav.place('computer') }, 'Add one on This computer'), ' Connecting agents needs a computer of yours with a screen.');
-    return h('p', {}, 'What Huddle would ask in that window you confirm with your passkey instead: going live, giving rights, letting someone drive, letting people into a project. Connecting agents needs a computer of yours with a screen.');
+    if (!S.passkeys) return h('p', {}, 'Going live, granting permissions, handing over control, approving commands, and verifying teammates require either a native confirmation dialog or a passkey. You haven\u2019t added a passkey yet. ', HUD.nav.where() === 'computer' ? 'Add one under Passkey below.' : h('button', { cls: 'lnk', on: () => HUD.nav.place('computer') }, 'Add one under This machine'), ' Connecting local agents still requires a machine with a desktop display.');
+    return h('p', {}, 'You can confirm going live, granting permissions, handing over control, and adding project members with your passkey instead of a native dialog. Connecting local agents still requires a machine with a desktop display.');
   },
   /* the Computer page's part: on a computer without a screen, the person's passkeys, each as who bound it and when,
      with a way to take it away at once (a lost phone); never a credential id */
@@ -209,22 +209,22 @@ HUD.passkey = {
     /* a laptop of this person's that the team does not count as one with a screen yet, once the team checks: what it
        changes in projects does not count on teammates' computers, and the way out is drawn here */
     if (S && S.checks && !S.no_screen && !S.screen) {
-      const lost = (S.unconfirmed || []).map(u => u.project), me = HUD.state?.machine || 'This computer';
-      const what = lost.length ? `What you changed in ${C().list(lost)} does not count on your teammates\u2019 computers` : 'What you change in projects does not count on your teammates\u2019 computers';
-      if (S.declared !== 'screen') one('pk:screen', [`${what}: ${me} is not known to have a screen yet.`],
-        'Open the window', () => API.passkeyScreen(), 'Then tell a teammate, in person or by voice, to confirm it on their Team page.');
-      else out.push({ t: `${what} until a teammate confirms that ${me} has a screen. Ask them, in person or by voice, to press Confirm it on their Team page.` });
+      const lost = (S.unconfirmed || []).map(u => u.project), me = HUD.state?.machine || 'This machine';
+      const what = lost.length ? `Your changes to ${C().list(lost)} aren\u2019t trusted by teammates\u2019 machines yet` : 'Your project changes aren\u2019t trusted by teammates\u2019 machines yet';
+      if (S.declared !== 'screen') one('pk:screen', [`${what}: ${me} isn\u2019t verified as having a local display yet.`],
+        'Open dialog', () => API.passkeyScreen(), 'Then ask a teammate over voice or in person to confirm it on their Team page.');
+      else out.push({ t: `${what} until a teammate confirms that ${me} has a local display. Ask them over voice or in person to click Confirm on their Team page.` });
     }
-    for (const a of S?.asks || []) one('pk:' + a.ask, [`${a.person} asks for a passkey on ${a.machine}. Bind it only while ${a.person} reads you these six words, in person or by voice:`, h('span', { cls: 'pkw9' }, a.words)],
-      'Bind it', () => API.passkeyBind(a.ask), `The window shows the same six words. Once it is bound, ${a.person} confirms with it what your computers act on.`);
+    for (const a of S?.asks || []) one('pk:' + a.ask, [`${a.person} wants to bind a passkey for ${a.machine}. Only bind while ${a.person} reads these six words aloud over voice or in person:`, h('span', { cls: 'pkw9' }, a.words)],
+      'Bind passkey', () => API.passkeyBind(a.ask), `Huddle\u2019s dialog shows the same six words. Once bound, ${a.person} can confirm sensitive actions with this passkey.`);
     /* what confirming allows, and "Not now", which puts it away while this page stays open (walks/day.md finding 11;
        the page keeps nothing in the browser's storage) */
     const later = k => { LATER.add(k.endpoint); redraw(); };
     const put = k => LATER.has(k.endpoint);
     for (const k of (S?.kinds || []).filter(k => !put(k))) {
       /* one line; what confirming allows, and what stays not counted until then, is said in Huddle's window, where it is decided */
-      one('pk:' + k.endpoint, [`${k.person} says ${k.machine} is their own computer. Is that so?`],
-        'Confirm it', () => API.passkeyKind(k.endpoint), `Then ${k.machine} counts as a computer with a screen.`);
+      one('pk:' + k.endpoint, [`${k.person} says ${k.machine} is their desktop machine. Confirm?`],
+        'Confirm', () => API.passkeyKind(k.endpoint), `${k.machine} will be trusted as a machine with a local display.`);
       out[out.length - 1].later = () => later(k);
     }
     return out;

@@ -181,7 +181,7 @@ def part_rights():
         first = until(lambda: grants_of(P, "alice", "bob"), 20) or []
         out2 = P.in_terminal("alice", "grant", "bob", "watch-full", "--project", "api", "--for", "2h")
         w = said[-1] if len(said) == 2 else ""
-        P.check("Huddle's window for the same right again says it lasts longer", "instead, as one right" in w, (w, out2[-600:]))
+        P.check("Huddle's window for the same right again says it lasts longer", "this extends it until" in w, (w, out2[-600:]))
         time.sleep(2)
         both = grants_of(P, "alice", "bob")
         P.check("alice gives bob the same right twice: one right on her computer, ending later",
@@ -284,7 +284,7 @@ def part_alone():
         P.see("alice", "Nobody else is in solo", ms=15000)
         t = P.text("alice")
         P.check("leaving a team one is alone in says that it ends it, before the click",
-                "Nobody else is in solo, so leaving ends it" in t and "Teammates stop seeing" not in t, t[-1500:])
+                "Nobody else is in solo, so leaving ends it" in t and "Teammates will stop seeing" not in t, t[-1500:])
         P.says_true("alice", "leave-alone")
         P.shot("alice", "leave-alone")
         P.click("alice", "Stay")

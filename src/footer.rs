@@ -18,7 +18,7 @@ pub fn tool() -> Tool {
     let schema = json!({"type": "object", "properties": {}});
     let mut t = Tool::new(
         TOOL,
-        "Huddle's footer: who is here, who drives and what waits for you. It shows by itself; there is nothing to call.",
+        "Huddle status footer showing online teammates, active driver, and pending items (updates automatically; no need to call).",
         Arc::new(schema.as_object().cloned().unwrap_or_default()),
     );
     t.title = Some("Huddle".into());

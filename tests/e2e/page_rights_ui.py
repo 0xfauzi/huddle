@@ -135,14 +135,14 @@ def part_give():
         got = until(lambda: mine(access(P, "bob"), right="approve", grantor="alice", live=True), 30)
         P.check("bob's daemon: he may approve in that one session", got and got[0].get("session"), got)
         P.check("alice's page shows it on, and until when", until(lambda: switches(P, "alice") == [0, 0, 1], 15)
-                and re.search(r"Approve commands\s+Until \d\d:\d\d", P.text("alice")), P.text("alice")[:900])
+                and re.search(r"Approve tool calls\s+Until \d\d:\d\d", P.text("alice")), P.text("alice")[:900])
         pick(P, "alice", "Sessions", index=0)
         P.check("over every session of hers she gave him nothing: the one over a session stands under it",
                 until(lambda: switches(P, "alice") == [0, 0, 0], 5)
-                and js(P, "alice", "[...document.querySelectorAll('#side9 .rgl9 li')].map(e=>e.innerText).join()").startswith("Approve commands"), P.text("alice")[:900])
-        P.click("alice", "2 h", role="radio", within="For how long", withinRole="radiogroup")
+                and js(P, "alice", "[...document.querySelectorAll('#side9 .rgl9 li')].map(e=>e.innerText).join()").startswith("Approve tool calls"), P.text("alice")[:900])
+        P.click("alice", "2 h", role="radio", within="Duration", withinRole="radiogroup")
         # driving is of use only to one who may be there: watching comes with it, named in the same window
-        turn(P, "alice", "Drive when you let them")
+        turn(P, "alice", "Drive when handed the wheel")
         text = confirm(P, "alice")
         P.check("one window names watching in full and driving, and not approving",
                 "Watch in full:" in text and "Drive:" in text and "Approve commands:" not in text, text)
@@ -186,7 +186,7 @@ def part_give():
         place(P, "alice", "rights")
         js(P, "alice", "[...document.querySelectorAll('button')].find(e=>e.textContent.startsWith('Take back all')).click()")
         time.sleep(.6)
-        press(P, "alice", "Take them all back")
+        press(P, "alice", "Revoke all")
         P.check("alice takes back everything: bob's daemon has no right from her left",
                 until(lambda: not mine(access(P, "bob"), grantor="alice", live=True), 15), access(P, "bob")["grants"])
         P.check("the ended ones stay on the clock, with who ended them", "taken back" in P.text("alice"), P.text("alice")[:800])
@@ -194,10 +194,10 @@ def part_give():
         # carol, with no rights and no words compared
         place(P, "carol", "rights")
         P.check("carol: no one may do anything in her sessions, and she may not in anyone's",
-                has(P, "carol", "No one may watch"), P.text("carol")[:600])
+                has(P, "carol", "No active grants on your sessions"), P.text("carol")[:600])
         press(P, "carol", "Give a right")
-        P.check("carol is told to compare words first, with a way to do it", has(P, "carol", "Compare words with")
-                and "a right goes only to someone whose words you compared" in P.text("carol").replace("A right", "a right"), P.text("carol")[:800])
+        P.check("carol is told to compare words first, with a way to do it", has(P, "carol", "Verify ")
+                and "permissions can only be granted to verified teammates" in P.text("carol"), P.text("carol")[:800])
         words(P, "carol", "rights, refused")
     except Step as e:
         P.check("the part ran to its end", False, e)
@@ -273,14 +273,14 @@ def part_checks():
     P = world("ui-checks")
     try:
         place(P, "alice", "computer")
-        press(P, "alice", "See every check")
-        press(P, "alice", "Save the report")
-        P.check("the report, to read before it is saved", has(P, "alice", "Read it before you send it"), P.text("alice")[:600])
+        press(P, "alice", "All checks")
+        press(P, "alice", "Save diagnostic report")
+        P.check("the report, to read before it is saved", has(P, "alice", "Review before sharing"), P.text("alice")[:600])
         shown = js(P, "alice", "document.querySelector('[data-file=report]').innerText")
         user = os.environ.get("USER") or ""
         P.check("nothing private in what is shown: no home folder", P.home("alice") not in (shown or ""), shown[:400] if shown else shown)
         path = os.path.join(P.D, "report.txt")
-        r = P.B("download", "alice", role="button", name="Save the report", path=path)
+        r = P.B("download", "alice", role="button", name="Save report", path=path)
         saved = open(path).read() if os.path.exists(path) else ""
         P.check("the saved report is what was shown", r.get("ok") and saved.strip()
                 and saved.split()[:6] == (shown or "").split()[:6] and P.home("alice") not in saved, (r, saved[:300]))
@@ -311,18 +311,18 @@ def part_checks():
         g.wait(60)
 
         place(P, "alice", "computer")
-        press(P, "alice", "Network, storage, leaving")
-        press(P, "alice", "The record of approvals")
+        press(P, "alice", "Network, storage & leaving")
+        press(P, "alice", "Approval log")
         copy = os.path.join(P.D, "alice-record.json")
-        r = P.B("download", "alice", text="Save a copy without commands and paths", path=copy)
+        r = P.B("download", "alice", text="Export redacted copy", path=copy)
         body = open(copy).read() if os.path.exists(copy) else ""
         P.check("alice saves her record with the commands left out, from her page", r.get("ok") and body
                 and "git push" not in body and "huddle-approval-record" in body, (r, body[:200]))
         place(P, "carol", "computer")
-        press(P, "carol", "Network, storage, leaving")
-        press(P, "carol", "The record of approvals")
+        press(P, "carol", "Network, storage & leaving")
+        press(P, "carol", "Approval log")
         # checked in place under the record, as ?p9=record-check
-        press(P, "carol", "Check a copy someone sent you")
+        press(P, "carol", "Verify an exported log")
         P.check("carol: the place to check a record", has(P, "carol", "Choose the file"), P.text("carol")[-700:])
         P.B("upload", "carol", text="Choose the file", path=copy)
         P.check("carol checks it from the file: alice's record checks out, its one request in it",
@@ -354,7 +354,7 @@ def part_project():
                 and "Before an agent acts" in P.text("alice"), P.text("alice")[-900:])
         js(P, "alice", "document.querySelector('#side button[aria-label^=\\'bob,\\']').click()")
         time.sleep(.5)
-        press(P, "alice", "Let them change the project")
+        press(P, "alice", "Make admin")
         text = confirm(P, "alice")
         P.check("the window asks before bob may change api", "bob" in text, text)
         P.check("bob's daemon: bob may change api",
@@ -365,7 +365,7 @@ def part_project():
         # Repositories: each with Take out (as design3 ?p9=proj-panel), which asks on the page first
         js(P, "alice", "document.querySelector('#side button[aria-label^=\"Take acme/api out\"]').click()")
         P.check("taking acme/api out: the page says first that its rules go, and that the window asks",
-                has(P, "alice", "Take acme/api out?") and "stop counting in it" in P.text("alice"), P.text("alice")[-900:])
+                has(P, "alice", "Take acme/api out?") and "stop applying to it" in P.text("alice"), P.text("alice")[-900:])
         press(P, "alice", "Take it out")
         text = confirm(P, "alice")
         P.check("the window names the rules that go", "bob" in text and ("rule" in text or "wait" in text), text)

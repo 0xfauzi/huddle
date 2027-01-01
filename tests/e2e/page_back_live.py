@@ -180,14 +180,14 @@ def part_hoststop():
     def go(P):
         live_pair(P)
         said = P.cli("alice", "stop")
-        P.check("huddle stop says who starts it again", "when an agent here that uses Huddle asks for it" in said, said)
+        P.check("huddle stop says who starts it again", "when a connected agent needs it" in said, said)
         time.sleep(4)
         observe(P, "stopped4")
         time.sleep(25)
         observe(P, "stopped30")
         # the live Claude Code it closed does not start it again on its way out
         a = body(P, "alice")
-        P.check("alice's Huddle stays stopped after huddle stop", "Huddle on this computer stopped at" in a
+        P.check("alice's Huddle stays stopped after huddle stop", "Huddle stopped at" in a
                 and "Huddle is back" not in a and "Go live again" not in a, a[:800])
         not_ended_by_her(P, "her Huddle was stopped")
         back_at = time.time() * 1000
@@ -306,7 +306,7 @@ def part_nowin():
         time.sleep(2)
         observe(P, "start", ("alice",), 2500)
         P.check("Start it cannot be pressed, and the page says why once",
-                ev(P, "alice", "document.querySelector('#nw9')?.innerText||''").startswith("Huddle cannot open its window"),
+                ev(P, "alice", "document.querySelector('#nw9')?.innerText||''").startswith("Huddle can\u2019t open its confirmation dialog"),
                 body(P, "alice")[:1500])
         P.says_true("alice", "no window")
     return run("nowin", {"alice": "mbp", "bob": "xps"}, go)
@@ -1004,9 +1004,9 @@ def part_update():
         P.cli("alice", "team")
         time.sleep(10)
         observe(P, "updated", ("alice",), 1500)
-        P.check("the page says Huddle was updated", "Huddle was updated while this page was open" in body(P, "alice"),
+        P.check("the page says Huddle was updated", "Huddle updated while this tab was open" in body(P, "alice"),
                 body(P, "alice")[:800])
-        P.click("alice", "Go on with this page")
+        P.click("alice", "Continue anyway")
         time.sleep(1)
         observe(P, "went-on", ("alice", "bob"), 1500)
     return run("update", {"alice": "mbp", "bob": "xps"}, go)
@@ -1099,7 +1099,7 @@ def part_hostback():
         P.see("alice", "Go live again", ms=40000)
         observe(P, "ended", n=1800)
         a, b = body(P, "alice"), body(P, "bob")
-        P.check("alice's page gives no terminal command", "claude --resume" not in a and "Copy" not in a.replace("Copy its address", ""), a[:1500])
+        P.check("alice's page gives no terminal command", "claude --resume" not in a and "Copy" not in a.replace("Copy address", ""), a[:1500])
         P.check("bob is not offered to follow a session that does not run", "Follow it" not in b, b[:1500])
         P.click("alice", "Go live again")
         code = P.code_shown("alice")
@@ -1282,13 +1282,13 @@ def part_guestcrash():
         b = body(P, "bob")
         # Words not sent are held in memory only, never on disk: they go with the computer, and nothing says they are back.
         P.check("what bob had typed before his computer went off was kept nowhere, and his page claims nothing else",
-                "Then also check" not in draft_of(P, "bob") and "What you typed here before is back in the box" not in b,
+                "Then also check" not in draft_of(P, "bob") and "Restored your previous draft" not in b,
                 (draft_of(P, "bob"), b[:1500]))
         P.check("bob reads the question was his turn's, in his words", "in your turn" in b
                 and "Not run: your computer stopped answering" in b, b[:1500])
         send(P, "bob", "Then also check that base is used for the wait", suggest=True)
         P.see("alice", "Then also check that base is used for the wait", ms=30000)
-        P.see("bob", "What you typed here before is back", not_=True, ms=10000)
+        P.see("bob", "Restored your previous draft", not_=True, ms=10000)
         P.says_true("alice", "guestcrash")
         P.says_true("bob", "guestcrash")
     return run("guestcrash", {"alice": "mbp", "bob": "xps"}, go)
@@ -1557,9 +1557,9 @@ def part_outstopped():
         observe(P, "new-page", ("bob",), 1500)
         look(P, "bob", "new-page")
         b = body(P, "bob")
-        P.check("a new page says it too, not only 'Work with someone in Claude Code.'",
+        P.check("a new page says it too, not only 'Pair with teammates in Claude Code.'",
                 "no longer in acme" in b and re.search(r"alice took it out at \d\d:\d\d", b) is not None
-                and "Work with someone in Claude Code." not in b, b[:1200])
+                and "Pair with teammates in Claude Code." not in b, b[:1200])
         P.says_true("bob", "outstopped")
     return run("outstopped", {"alice": "mbp", "bob": "xps"}, go)
 
@@ -1631,9 +1631,9 @@ def part_endit():
     def go(P):
         live_pair(P)
         P.click("alice", "End session")
-        P.see("alice", "End the live session?")
+        P.see("alice", "End this live session?")
         time.sleep(0.5)  # (pressed once it stands: where another button stood a moment before, a press is not taken)
-        P.click("alice", "End it")
+        P.click("alice", "End session")
         P.see("bob", "alice ended it at ", ms=30000)
         gone = "!document.querySelector('#where [data-k^=\"addr:\"]')"
         P.check("its address goes from both headers as it ends", until(lambda: ev(P, "alice", gone) and ev(P, "bob", gone), 2))
@@ -1643,7 +1643,7 @@ def part_endit():
         a = body(P, "alice")
         P.check("alice's Session tab says she ended it, and offers to go live again",
                 re.search(r"You ended it at \d\d:\d\d", a) is not None and "Go live again" in a, a[:1500])
-        P.check("alice's page gives no terminal command", "claude --resume" not in a and "Copy" not in a.replace("Copy its address", ""), a[:1500])
+        P.check("alice's page gives no terminal command", "claude --resume" not in a and "Copy" not in a.replace("Copy address", ""), a[:1500])
         tab(P, "alice", "Project")
         time.sleep(2)
         observe(P, "ended-project", ("alice",), 2500)
@@ -1769,14 +1769,14 @@ def part_pressacts():
             return
         P.B("open", "alice", file=files[-1], width=1440, height=900, scale=SCALE)
         P.opened["alice"] = True
-        P.see("alice", "This page is only for reading", ms=30000)
+        P.see("alice", "Read-only tab", ms=30000)
         time.sleep(1.5)
         shot(P, "alice", "opened-watching")
         look(P, "alice", "opened-watching")
         side = ev(P, "alice", "document.querySelector('#next')?.innerText||''")
         P.check("the new page says it only watches in one line, with the one press that lets it act",
-                [x for x in side.splitlines() if x.strip()][:3] == ["This page is only for reading", "A new page starts this way.", "Write and answer here"], side)
-        P.click("alice", "Write and answer here")
+                [x for x in side.splitlines() if x.strip()][:3] == ["Read-only tab", "New tabs start in read-only mode until you activate them.", "Control from this tab"], side)
+        P.click("alice", "Control from this tab")
         code = P.code_shown("alice")
         w = P.window_text("alice")
         P.check("Huddle's window says the code stands on the page, not in a terminal",
