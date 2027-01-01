@@ -465,7 +465,7 @@ def part_second():
         time.sleep(1.5)
         hue = P.do("alice2", "eval", js="(()=>{const c=v=>{const t=document.createElement('i');t.style.color=v;document.body.append(t);const k=getComputedStyle(t).color;t.remove();return k};"
                    "const p=[...document.querySelectorAll('#sdraw svg path')].find(p=>parseFloat(getComputedStyle(p).strokeWidth)>=4),r=document.querySelector('#sdraw svg circle.tm-ring'),"
-                   "f=document.querySelector('[aria-label=\"This computer\u2019s name\"]'),sh=getComputedStyle(f).boxShadow;"
+                   "f=document.querySelector('[aria-label=\"Machine name\"]'),sh=getComputedStyle(f).boxShadow;"
                    r"return {strand:p&&getComputedStyle(p).stroke,ring:r&&getComputedStyle(r).stroke,line:(sh.match(/rgba?\([^)]*\)/)||[''])[0],p1:c('var(--p1)'),p0:c('var(--p0)')}})()") or {}
         P.check("bob's second computer is drawn in bob's colour (the second to join: orange) before it is in: strand, ring and field line, not the first screen's blue",
                 hue.get("strand") == hue.get("p1") and hue.get("ring") == hue.get("p1") and hue.get("line") == hue.get("p1") and hue.get("p0") != hue.get("p1"), hue)

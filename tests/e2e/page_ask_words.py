@@ -89,7 +89,7 @@ def run(width):
         P.click("alice", "Project")
         if not until(lambda: ev(P, "alice", HIT)["asks"] == 1, 30):
             raise Step("after a visit to Team, bob's ask is gone from the day")
-        check(P, "4-back", ["Let bob join", "Not now", "Reply"])
+        check(P, "4-back", ["Let bob join", "Not now", "Answer"])
         # Answer opens the writing to bob, the ask still there behind it
         P.click("alice", "Reply")
         P.see("alice", "opens it.", ms=15000)

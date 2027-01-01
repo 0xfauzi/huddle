@@ -46,7 +46,7 @@ HEADS = """(()=>{const e=[...document.querySelectorAll('#p9 h1')].find(e=>e.getC
  return[Math.round(e.getBoundingClientRect().top-document.querySelector('header').getBoundingClientRect().bottom),getComputedStyle(e).fontSize]})()"""
 
 SETTINGS = "[aria-label^='adhd settings:']"
-COMPUTER = "[aria-label='This computer']"
+COMPUTER = "[aria-label='This machine']"
 # what each place is, how to come to it, and which of its controls are pressed (never one that ends or removes something)
 PLACES = [
     ("Project", None, r"^(Last hour|Last 15 minutes|All of today|Files|Turns|New project|Host it|What happened today|Ask for work|Hand over|[a-z]+ settings:)"),

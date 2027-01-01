@@ -81,7 +81,7 @@ try:
     t.send("alex" + ENTER)
     t.expect(r"Start a new team or join an existing one\?")
     t.send(DOWN + ENTER)
-    t.expect(r"Team name")
+    t.expect(r"Name your team")
     t.send("the boys" + ENTER)
     t.expect(r"Which relay should this team use\?")
     t.send(DOWN + ENTER)  # none yet: these three are on one computer

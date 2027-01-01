@@ -564,7 +564,7 @@ try:
     browser("click", who="alice", sel='#p9 [data-k="nm:mallory"]')
     browser("panel", who="alice", want="Remove mallory from")
     browser("press", who="alice", name="Remove mallory from acme", quick=True)
-    browser("panel", who="alice", want="confirm it with your passkey")
+    browser("panel", who="alice", want="onfirm with your passkey")
     browser("shot", who="alice", name="remove-sure")
     r = browser("confirm", who="alice", name="Remove mallory", shot="confirm-remove")
     shown = r.get("shown", "")

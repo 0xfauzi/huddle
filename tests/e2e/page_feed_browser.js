@@ -162,7 +162,7 @@ const A = {
   check('what was done on no branch is said to be on one not known here, never on one', r9.some(t => /write the guide/.test(t)) && !r9.some(t => /footer branch|^bob/.test(t)), r9.join('\n'));
   await choose(/^On which branch$/, /^cart-fix$/);
   await choose(/^What$/, 'Turns');
-  check('nothing matches: said so, not that nothing happened', await until(async () => /Nothing that happened in web today matches what you chose/.test(await acct()) && !/Nothing happened in web today/.test(await acct()), 5), await acct());
+  check('nothing matches: said so, not that nothing happened', await until(async () => /No activity in web today matches these filters/.test(await acct()) && !/No activity in web today yet/.test(await acct()), 5), await acct());
   await shots('no-match');
   await p.getByRole('button', { name: 'Show everything' }).click();
   await choose(/^Which file/, /web.*cart\.ts|^cart\.ts/);
