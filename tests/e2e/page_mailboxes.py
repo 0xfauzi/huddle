@@ -9,6 +9,8 @@ daemons and a real browser. Uses Part from page_story.py.
 - A half-written message stays with the one it was written to: another recipient's field is empty, going back finds it.
 - Shell sessions stand on the day here and on the teammate's, with the task they report and whether they work.
 - A Codex session that cannot go live says what still works, and keeps the technical reason for whoever asks.
+- `off`: a mailbox in a folder alice turned off takes nothing. She reads which folder; her agent that it is off; bob, as
+  before, only that there is no such session.
 - After Huddle is stopped and started, the same rows are there; a shell session that ends says so.
 """
 import json, os, re, subprocess, sys, time
@@ -219,8 +221,28 @@ def body():
     a.close()
 
 
+def off():
+    team_cli(P)
+    A, B = checkout(P, "alice"), checkout(P, "bob")
+    P.cli("alice", "project", "create", "api", "--repo", "acme/api")
+    P.in_terminal("alice", "project", "add", "api", "bob")
+    until(lambda: "api" in P.cli("bob", "project"), 20)
+    at("alice", A, "listen", "--as", "notes", "--wait", "0")
+    until(lambda: "notes" in P.cli("bob", "who"), 20)
+    at("alice", A, "send", "alice", "--from", "alice/notes", "The notes are in.")
+    at("alice", A, "folder", A, "off")
+    home = os.path.dirname(os.path.dirname(A))
+    for to in ("notes", "alice/notes", "alice/notes@mbp"):
+        r = until(lambda: (lambda t: t if "notes" in t else None)(at("alice", home, "send", to, "Ready?")), 15) or ""
+        P.check(f"alice, to {to}: which folder is off", "its folder, ~/code/api, is off for Huddle" in r, r)
+    r = at("alice", home, "send", "alice/nobody", "Ready?")
+    P.check("a name nobody has: no session called so", "no session called" in r, r)
+    r = at("bob", B, "send", "alice/notes", "Ready?")
+    P.check("bob is told no folder, and not that one is off", "code/api" not in r and " off" not in r and "no session called" in r, r)
+
+
 try:
-    body()
+    off() if "off" in sys.argv else body()
 finally:
     P.finish()
 sys.exit(0 if P.results and all(ok for _, ok in P.results) else 1)

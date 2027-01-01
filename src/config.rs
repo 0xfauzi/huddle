@@ -595,12 +595,14 @@ impl Config {
         if self.all_folders_off {
             return true;
         }
-        if self.folders.is_empty() {
-            return false;
-        }
-        let off = |cwd: &str| folder_rule(&self.folders, &home(), cwd).is_some_and(|(_, v)| v == "off");
+        !self.folders.is_empty() && self.off_by(cwd).is_some()
+    }
+
+    /// The entry of `folders` that keeps `cwd` off the network (`None`: every folder is off, or none that holds it).
+    pub fn off_by(&self, cwd: &str) -> Option<&str> {
+        let off = |cwd: &str| folder_rule(&self.folders, &home(), cwd).filter(|(_, v)| *v == "off").map(|(k, _)| k);
         // An agent may report the folder by a path with a link in it (`/var/…` for macOS's `/private/var/…`).
-        off(cwd) || std::fs::canonicalize(cwd).is_ok_and(|real| off(&real.display().to_string()))
+        off(cwd).or_else(|| off(&std::fs::canonicalize(cwd).ok()?.display().to_string()))
     }
 
     /// `folders` entries this version ignores: a value other than `off`, or not a full path.
